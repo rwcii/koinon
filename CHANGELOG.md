@@ -6,9 +6,9 @@ into a dated release section when promoted to `main`.
 ## Unreleased
 
 - The guidance block that Koinon writes into a project's `AGENTS.md` (catalog item
-  `setup.guidance`), and Koinon's own `AGENTS.md`, now say that the maintainer's approved
-  verdict on the decision board approves the exact action that its card recommends, at the
-  card's Where, and no other action (#824). Codex's automatic command reviewer trusts
+  `setup.guidance`), and Koinon's own `AGENTS.md`, now say that the maintainer's verdict on the
+  decision board approves the action that the approved revision of its card recommends, at the
+  repository, pull request and head that its Where names, and no other action (#824). Codex's automatic command reviewer trusts
   `AGENTS.md` but not tool output, so it did not accept a verdict that `decision_get` returned,
   and a Codex session asked the maintainer again. A test did not yet show that the reviewer
   accepts the sentence for an action that needs authorization. A project with the earlier
