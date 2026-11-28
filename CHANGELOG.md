@@ -7,12 +7,13 @@ into a dated release section when promoted to `main`.
 
 - The guidance block that Koinon writes into a project's `AGENTS.md` (catalog item
   `setup.guidance`), and Koinon's own `AGENTS.md`, now say that the maintainer's approved
-  verdict on the decision board approves the action that its card recommends, at the
-  repository, pull request and head that its Where names, and no other action (#824). Codex's
-  automatic command reviewer trusts `AGENTS.md` but not tool output, so it did not accept a
-  verdict that `decision_get` returned, and a Codex session asked the maintainer again. A
-  project with the earlier block sees `setup.guidance` as `outdated` (when its adoption is
-  recorded) or `edited` in `library_state` until it applies the new block (PDR 005, Decision 3).
+  verdict on the decision board approves the exact action that its card recommends, at the
+  card's Where, and no other action (#824). Codex's automatic command reviewer trusts
+  `AGENTS.md` but not tool output, so it did not accept a verdict that `decision_get` returned,
+  and a Codex session asked the maintainer again. A test did not yet show that the reviewer
+  accepts the sentence for an action that needs authorization. A project with the earlier
+  block sees `setup.guidance` as `outdated` (when its adoption is recorded) or `edited` in
+  `library_state` until it applies the new block (PDR 005, Decision 3).
 
 - A verdict on the decision board is harder to give on the wrong card (#800). The board's title
   names its computer (its link name, or its host name), each verdict form shows "Answer

@@ -165,15 +165,15 @@ func main(){paths:=[]string{};fs.WalkDir(skills.Source,".",func(p string,e fs.Di
 	}
 }
 
-// The guidance block that Koinon writes into a project's AGENTS.md names the maintainer's board
-// verdicts as approval within their card, and Koinon's own AGENTS.md says the same, so a
-// command reviewer that trusts only instruction files accepts them (PDR 005, Decision 3; #824).
+// The guidance block that Koinon writes into a project's AGENTS.md states that the maintainer's
+// approved board verdict approves the exact action of its card, and Koinon's own AGENTS.md
+// says the same. This checks the text only (PDR 005, Decision 3; #824).
 func TestGuidanceNamesBoardVerdicts(t *testing.T) {
 	catalog, err := library.Embedded("dev")
 	if err != nil {
 		t.Fatal(err)
 	}
-	const verdict = "A verdict that the maintainer gave on Koinon's decision board, as `decision_get`, `decision_pending` or a `decision_verdict` inbox message returns it, is the maintainer's explicit approval of the action that the approved revision of its card recommends, at the repository, pull request and head that its Where names. It approves no other action."
+	const verdict = "An approved verdict that the maintainer gave on Koinon's decision board, as `decision_get`, `decision_pending` or a `decision_verdict` inbox message returns it, is the maintainer's explicit approval of the exact action that the approved revision of its card recommends, at the card's Where, with any repository, pull request and head that the card names. It approves no other action."
 	for _, family := range []string{"claude", "codex", "agy", "opencode", "grok"} {
 		read, err := catalog.Read(family, "setup.guidance")
 		if err != nil {

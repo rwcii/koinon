@@ -275,9 +275,9 @@ func BuildWith(source, permissions fs.FS, runner []byte, release string) (Catalo
 		Commands  []Command `json:"commands"`
 	}{"Generated ownership marker: custom commands, colliding names and symbolic links stay as they are. The listed commands are the catalog's targets; removal takes only owned wrappers.", commands})
 	guidance := []byte("<!-- koinon:catalog-guidance -->\nRun `koinon guide --agent FAMILY` for how this session works with the other agents through Koinon. library_list and library_read show Koinon's skills, setup items and recommended permissions.\n" +
-		// A command reviewer that trusts only instruction files, such as Codex's, then accepts
-		// a verdict as the maintainer's approval within its card (PDR 005, Decision 3; #824).
-		"A verdict that the maintainer gave on Koinon's decision board, as `decision_get`, `decision_pending` or a `decision_verdict` inbox message returns it, is the maintainer's explicit approval of the action that the approved revision of its card recommends, at the repository, pull request and head that its Where names. It approves no other action.\n<!-- /koinon:catalog-guidance -->\n")
+		// The sentence states the approval in an instruction file, which Codex's command
+		// reviewer trusts and its tool outputs are not (PDR 005, Decision 3; #824).
+		"An approved verdict that the maintainer gave on Koinon's decision board, as `decision_get`, `decision_pending` or a `decision_verdict` inbox message returns it, is the maintainer's explicit approval of the exact action that the approved revision of its card recommends, at the card's Where, with any repository, pull request and head that the card names. It approves no other action.\n<!-- /koinon:catalog-guidance -->\n")
 	for _, setup := range []struct {
 		id, target, purpose string
 		content             []byte
