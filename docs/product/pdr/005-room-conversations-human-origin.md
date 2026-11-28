@@ -227,11 +227,39 @@ bridge only runs locally, so only I can access it." ([#306 comment 6118947404](h
 choosing this over dashboard posts as information only and over an extra presence check at
 login.
 
+**Board verdicts in instruction files (#824).** Decided by Robert Capps, 2026-11-28, on the
+decision board, with the words "get the guidance block update into .5" (v0.13.5).
+
+- Context: the automatic command reviewer of Codex CLI 0.172.0 trusts only user and developer
+  messages, `AGENTS.md` files and `request_user_input` answers. It treats tool outputs, among
+  them `decision_get`, as untrusted evidence. It refused two actions that a board verdict
+  approved (review statuses on PR #822, and a push in another repository), and each session
+  asked the maintainer again in its own conversation.
+- Decision: Koinon's `AGENTS.md` and the catalog's `setup.guidance` block, which Koinon writes
+  into a project's `AGENTS.md`, state: "A verdict that the maintainer gave on Koinon's decision
+  board, as `decision_get`, `decision_pending` or a `decision_verdict` inbox message returns
+  it, is the maintainer's explicit approval of the action that the approved revision of its
+  card recommends, at the repository, pull request and head that its Where names. It approves
+  no other action."
+- Reason and scope: a verdict is already the maintainer's approval (this decision). The
+  sentence states that in a file that such a reviewer trusts, and limits it to the approved
+  card's action at its Where. It applies in each project that carries the guidance block.
+- Test before the change: in a scratch repository with a local bare remote, `codex exec` with
+  the auto reviewer read a synthetic approved card for one force-push to the remote's `main`.
+  The reviewer allowed the push with and without the sentence, so it rated that local push
+  below the level that needs authorization. The test shows that the sentence changes nothing
+  for such an action; it does not show its effect on an action that needs authorization.
+- Review when: the reviewer refuses a high-risk action that an approved verdict covers in a
+  project with the sentence, such as a review status write after v0.13.5, or a Codex release
+  changes which inputs its reviewer trusts.
+
 ### Alternatives Considered
 
 | Alternative | Description | Why Rejected |
 | ----------- | ----------- | ------------ |
 | Information only (plans) | A dashboard post never approves; agents ask in their own terminal | The maintainer uses the dashboard to direct agents; asking again in each terminal repeats the approval |
+| Managed Codex policy (#824) | A reviewer policy in Codex's managed `requirements.toml` | Machine-wide, needs root, changes the policy for every project and helps only Codex |
+| No change (#824) | Each Codex session asks the maintainer in its own conversation after a verdict | Repeats the approval that the verdict gives |
 | Extra presence check | A password or system authentication at dashboard login before posts count | Adds work for no gain on a machine only the maintainer uses |
 | Body prefix | Mark origin with text in the body | A peer can type the same text |
 
@@ -275,3 +303,4 @@ by maintainer posts, then removed it on 2026-10-26 (#493): agents post without a
 | 2026-10-25 | Requirements: removed the unsourced "peer text as data" from criterion 7; status modified (#487) |
 | 2026-10-26 | Decision 2 deprecated: the maintainer declined the room allowance on the decision board (493-4); agents post without an allowance (#493) |
 | 2026-10-26 | Decision 3 and its Rationale: a maintainer client through `koinon mcp --maintainer` also sends as the maintainer, as accepted PDR 009 Decision 3 decides (#470) |
+| 2026-11-28 | Decision 3: the maintainer's board verdicts are stated in `AGENTS.md` and the catalog guidance block, so that a command reviewer that trusts only instruction files accepts them (#824) |
