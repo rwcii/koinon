@@ -97,6 +97,11 @@ func validAddress(address string) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
+// gitResolveTimeout bounds the daemon's one lookup of its Git at start, inside the 20 seconds
+// that install waits for the daemon to answer. A lookup that ends without a Git leaves the
+// daemon on Git from PATH.
+var gitResolveTimeout = 10 * time.Second
+
 func Start(c Config) (*Daemon, error) {
 	catalog, err := library.Embedded(c.Release)
 	if err != nil {
@@ -121,6 +126,15 @@ func Start(c Config) (*Daemon, error) {
 	if err != nil {
 		return nil, err
 	}
+	// The daemon finds its Git beside the rest of the start, and listens only after that, so
+	// no request pays for the first lookup of the macOS Git shim (#811).
+	resolved := make(chan struct{})
+	go func() {
+		defer close(resolved)
+		ctx, cancel := context.WithTimeout(context.Background(), gitResolveTimeout)
+		defer cancel()
+		platform.ResolveGit(ctx)
+	}()
 	d := &Daemon{release: c.Release, lock: lock, errors: make(chan error, 3), stop: make(chan struct{}), root: root, launch: runLauncher, catalog: catalog, workNoticeSignal: make(chan struct{}, 1), notices: make(chan struct{}, 1)}
 	d.logEvent = c.LogEvent
 	d.remote.manager = remote.Manager{Adapter: c.Tailscale}
@@ -162,6 +176,7 @@ func Start(c Config) (*Daemon, error) {
 	if d.dashboard, err = d.dashboardHandler(); err != nil {
 		return nil, err
 	}
+	<-resolved
 	for _, address := range c.Listen {
 		network := "tcp4"
 		host, _, _ := net.SplitHostPort(address)

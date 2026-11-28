@@ -1,0 +1,58 @@
+package platform
+
+import (
+	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"sync"
+)
+
+// git is the developer tools' Git behind the macOS /usr/bin/git shim, once ResolveGit finds
+// it. The shim asks xcrun for that Git on each call. Without the xcrun cache its first call
+// took 0.5 to 1 second on a macOS runner, against 6 to 8 milliseconds for that Git itself,
+// and a daemon's first call took 6.2 seconds in a failed CI run (#811).
+var git struct {
+	sync.Mutex
+	developer string
+}
+
+// ResolveGit finds the Git that the PATH Git stands for, when that Git is a shim. The daemon
+// calls it once before it serves, so no request waits for the shim's first lookup.
+func ResolveGit(ctx context.Context) {
+	found := ""
+	if gitShim != "" {
+		if path, err := developerGit(ctx); err == nil {
+			found = executableGit(path)
+		}
+	}
+	git.Lock()
+	git.developer = found
+	git.Unlock()
+}
+
+// GitExecutable is the Git that the daemon runs: the developer tools' Git while PATH still
+// gives the shim, and otherwise Git from PATH.
+func GitExecutable() string {
+	git.Lock()
+	developer := git.developer
+	git.Unlock()
+	if developer != "" {
+		if path, err := exec.LookPath("git"); err == nil && path == gitShim {
+			return developer
+		}
+	}
+	return "git"
+}
+
+// executableGit is path when it names an executable file other than the shim, or "".
+func executableGit(path string) string {
+	if !filepath.IsAbs(path) || filepath.Clean(path) == gitShim {
+		return ""
+	}
+	info, err := os.Stat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0111 == 0 {
+		return ""
+	}
+	return filepath.Clean(path)
+}

@@ -1,0 +1,65 @@
+package platform
+
+import (
+	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"testing"
+	"time"
+)
+
+// A slow Git shim on PATH, as /usr/bin/git on macOS before the xcrun cache exists, is not
+// run after ResolveGit found the Git behind it; another Git first on PATH is run (#811).
+func TestGitExecutableSkipsResolvedShim(t *testing.T) {
+	shimDir, developerDir, otherDir := t.TempDir(), t.TempDir(), t.TempDir()
+	shim := filepath.Join(shimDir, "git")
+	developer := filepath.Join(developerDir, "git")
+	for path, script := range map[string]string{
+		shim:                           "#!/bin/sh\nexec /bin/sleep 30\n",
+		developer:                      "#!/bin/sh\necho developer\n",
+		filepath.Join(otherDir, "git"): "#!/bin/sh\necho other\n",
+	} {
+		if err := os.WriteFile(path, []byte(script), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	notExecutable := filepath.Join(developerDir, "plain")
+	if err := os.WriteFile(notExecutable, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	previousShim, previousFind := gitShim, developerGit
+	t.Cleanup(func() {
+		gitShim, developerGit = previousShim, previousFind
+		ResolveGit(context.Background())
+	})
+	gitShim = shim
+	resolve := func(path string) {
+		developerGit = func(context.Context) (string, error) { return path, nil }
+		ResolveGit(context.Background())
+	}
+	t.Setenv("PATH", shimDir)
+
+	resolve(developer)
+	if got := GitExecutable(); got != developer {
+		t.Fatalf("PATH gives the shim: runs %q, want %q", got, developer)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if out, err := exec.CommandContext(ctx, GitExecutable(), "--version").Output(); err != nil || string(out) != "developer\n" {
+		t.Fatalf("resolved Git: %q %v", out, err)
+	}
+
+	t.Setenv("PATH", otherDir+string(os.PathListSeparator)+shimDir)
+	if got := GitExecutable(); got != "git" {
+		t.Fatalf("another Git first on PATH: runs %q, want git from PATH", got)
+	}
+	t.Setenv("PATH", shimDir)
+	for name, path := range map[string]string{"the shim itself": shim, "a relative path": "git",
+		"a file that is not executable": notExecutable, "a missing file": filepath.Join(developerDir, "missing"), "a directory": developerDir} {
+		resolve(path)
+		if got := GitExecutable(); got != "git" {
+			t.Fatalf("xcrun answers %s: runs %q, want git from PATH", name, got)
+		}
+	}
+}
