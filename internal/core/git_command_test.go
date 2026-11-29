@@ -1,12 +1,16 @@
 package core
 
 import (
+	"context"
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"net"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 // Each Git call of the daemon goes through gitCommand, so it runs the Git that Start resolved
@@ -33,6 +37,42 @@ func TestDaemonGitCallsUseGitCommand(t *testing.T) {
 	}
 	if checked < 10 {
 		t.Fatalf("checked %d files, want the package's source files", checked)
+	}
+}
+
+// Start finishes its Git lookup before it listens, so no request runs the macOS Git shim
+// (#811): the lookup finds the daemon's address closed, and it has ended when Start returns.
+func TestStartResolvesGitBeforeItListens(t *testing.T) {
+	probe, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	address := probe.Addr().String()
+	probe.Close()
+	var ended, listening atomic.Bool
+	previous := resolveGit
+	t.Cleanup(func() { resolveGit = previous })
+	resolveGit = func(context.Context) {
+		time.Sleep(200 * time.Millisecond)
+		if conn, err := net.DialTimeout("tcp", address, 100*time.Millisecond); err == nil {
+			conn.Close()
+			listening.Store(true)
+		}
+		ended.Store(true)
+	}
+	root := filepath.Join(t.TempDir(), "state")
+	seedState(t, root)
+	d, err := Start(Config{StateDir: root, Listen: []string{address}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := d.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	if !ended.Load() || listening.Load() {
+		t.Fatalf("lookup ended %v before Start returned, daemon listening during the lookup %v", ended.Load(), listening.Load())
 	}
 }
 

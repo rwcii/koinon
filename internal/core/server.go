@@ -102,6 +102,9 @@ func validAddress(address string) bool {
 // daemon on Git from PATH.
 var gitResolveTimeout = 10 * time.Second
 
+// resolveGit is the daemon's lookup of its Git; a test replaces it to see when Start runs it.
+var resolveGit = platform.ResolveGit
+
 func Start(c Config) (*Daemon, error) {
 	catalog, err := library.Embedded(c.Release)
 	if err != nil {
@@ -133,7 +136,7 @@ func Start(c Config) (*Daemon, error) {
 		defer close(resolved)
 		ctx, cancel := context.WithTimeout(context.Background(), gitResolveTimeout)
 		defer cancel()
-		platform.ResolveGit(ctx)
+		resolveGit(ctx)
 	}()
 	d := &Daemon{release: c.Release, lock: lock, errors: make(chan error, 3), stop: make(chan struct{}), root: root, launch: runLauncher, catalog: catalog, workNoticeSignal: make(chan struct{}, 1), notices: make(chan struct{}, 1)}
 	d.logEvent = c.LogEvent

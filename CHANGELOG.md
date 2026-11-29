@@ -12,7 +12,8 @@ into a dated release section when promoted to `main`.
   an idle macOS runner, against 6 to 8 ms for the developer tools' Git itself, and a daemon's
   first call took 6.2 seconds in a failed CI run. The daemon now asks `xcrun` once at start,
   before it listens, and runs the Git that `xcrun` names while PATH still gives the shim. A
-  hung Git still ends with `repository_git_timeout`.
+  hung Git still ends with `repository_git_timeout`. A session that the dashboard starts runs
+  its launcher as a separate process, which still runs Git from PATH (#840).
 
 ## 2026-11-29 — Enter after the inbox notice in Codex panes with warnings, and board verdicts in the guidance block
 

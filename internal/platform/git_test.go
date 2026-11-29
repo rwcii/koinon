@@ -5,6 +5,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 )
@@ -69,10 +71,21 @@ func TestGitExecutableSkipsResolvedShim(t *testing.T) {
 // A lookup whose command leaves a child that holds its output open ends at the deadline, so
 // the daemon's start is bounded as PROTOCOL.md says (#811).
 func TestFindOutputEndsAtTheDeadline(t *testing.T) {
-	script := filepath.Join(t.TempDir(), "find")
-	if err := os.WriteFile(script, []byte("#!/bin/sh\n/bin/sleep 30 &\nexec /bin/sleep 30\n"), 0700); err != nil {
+	dir := t.TempDir()
+	script, pidFile := filepath.Join(dir, "find"), filepath.Join(dir, "child.pid")
+	if err := os.WriteFile(script, []byte("#!/bin/sh\n/bin/sleep 30 &\necho $! > \""+pidFile+"\"\nexec /bin/sleep 30\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
+	// The child that holds the output open is this test's own; it ends with the test.
+	t.Cleanup(func() {
+		if data, err := os.ReadFile(pidFile); err == nil {
+			if pid, err := strconv.Atoi(strings.TrimSpace(string(data))); err == nil {
+				if p, err := os.FindProcess(pid); err == nil {
+					p.Kill()
+				}
+			}
+		}
+	})
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 	defer cancel()
 	started := time.Now()
