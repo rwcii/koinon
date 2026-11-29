@@ -338,16 +338,37 @@ func TestCodexWakeAttemptsThroughTheScheduler(t *testing.T) {
 	}
 }
 
-// Enter is sent only after the composer shows exactly the notice.
+// Enter is sent only after the composer shows exactly the notice. A failed read-back has its
+// own reason, so the record shows that no Enter was sent (#827).
 func TestCodexWakeReadsTheComposerBackBeforeEnter(t *testing.T) {
 	f := newCodexFixture(t)
 	p := f.pane("noecho", "")
-	if got := f.s.providerWake(context.Background(), f.session(p.host, p.id, "idle"), codexTestNotice); got != uncertain("pane_submission_unconfirmed") {
+	if got := f.s.providerWake(context.Background(), f.session(p.host, p.id, "idle"), codexTestNotice); got != uncertain("pane_enter_not_sent") {
 		t.Fatalf("wake: %v", got)
 	}
 	time.Sleep(200 * time.Millisecond)
 	if got := f.received(p); got != "" {
 		t.Fatalf("Enter was sent without a read-back: received %q", got)
+	}
+}
+
+// A failure to type the notice sends no Enter and records that no Enter was sent (#827).
+func TestCodexWakeTypingFailureSendsNoEnter(t *testing.T) {
+	f := newCodexFixture(t)
+	p := f.pane("idle", "")
+	real := f.s.tmux
+	enters := 0
+	f.s.tmux = func(ctx context.Context, executable, socket string, args ...string) (string, error) {
+		switch {
+		case args[0] == "send-keys" && len(args) > 3 && args[3] == "-l":
+			return "", errors.New("synthetic send-keys failure")
+		case args[0] == "send-keys" && args[len(args)-1] == "Enter":
+			enters++
+		}
+		return real(ctx, executable, socket, args...)
+	}
+	if got := f.s.providerWake(context.Background(), f.session(p.host, p.id, "idle"), codexTestNotice); got != uncertain("pane_enter_not_sent") || enters != 0 {
+		t.Fatalf("wake: %v, enters %d", got, enters)
 	}
 }
 

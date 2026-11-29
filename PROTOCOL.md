@@ -1801,7 +1801,10 @@ an 80-column pane where the status line wraps (#761), or the startup warnings ma
 (#825). A screen without that footer counts as busy. Each attempt sends the notice once with `send-keys -l`,
 reads the input back, and sends Enter once, only when the input holds exactly the notice. It
 records `notified` only when a later read shows the input empty and the notice as the latest
-submitted prompt; otherwise `uncertain` with `pane_submission_unconfirmed`. The read wait and
+submitted prompt. When typing the notice, the pause after it or the read-back fails, it sends
+no Enter and records `uncertain` with `pane_enter_not_sent`; the typed text can stay in the
+input, and the next attempt waits as `receiver_busy` while it is there. After Enter, a read that
+does not show the submitted notice records `uncertain` with `pane_submission_unconfirmed`. The read wait and
 retries above apply unchanged: a message still unread after its read wait gets a new attempt. A
 session inbox notice, a session without a pane and a direct start keep the queue.
 
