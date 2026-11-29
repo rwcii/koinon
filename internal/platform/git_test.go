@@ -54,6 +54,20 @@ func TestGitExecutableSkipsResolvedShim(t *testing.T) {
 		t.Fatalf("resolved Git: %q %v", out, err)
 	}
 
+	// A developer Git removed after the start, as a renamed Xcode, gives the shim again.
+	if err := os.Rename(developer, developer+".moved"); err != nil {
+		t.Fatal(err)
+	}
+	if got := GitExecutable(); got != "git" {
+		t.Fatalf("developer Git removed after the start: runs %q, want git from PATH", got)
+	}
+	if err := os.Rename(developer+".moved", developer); err != nil {
+		t.Fatal(err)
+	}
+	if got := GitExecutable(); got != developer {
+		t.Fatalf("developer Git back: runs %q, want %q", got, developer)
+	}
+
 	t.Setenv("PATH", otherDir+string(os.PathListSeparator)+shimDir)
 	if got := GitExecutable(); got != "git" {
 		t.Fatalf("another Git first on PATH: runs %q, want git from PATH", got)

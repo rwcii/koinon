@@ -1704,8 +1704,8 @@ calls for one request share a six-second limit. A `repository_git_timeout` refus
 On macOS the daemon asks `xcrun` once at start for the developer tools' Git, and listens only
 after that lookup, which is bounded at ten seconds. While PATH gives the `/usr/bin/git` shim,
 as it does for a launchd job, the daemon runs that Git, so no request pays for the shim's
-lookup; without an answer from `xcrun`, or with another Git first on PATH, it runs Git from
-PATH.
+lookup; without an answer from `xcrun`, when that Git is no longer an executable file, or
+with another Git first on PATH, it runs Git from PATH.
 Invalid-input/repository validation remains unchanged. Mutations commit before replying. A lost reply does not prove rollback;
 read the retained record before retrying.
 

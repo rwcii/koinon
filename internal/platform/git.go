@@ -35,12 +35,14 @@ func ResolveGit(ctx context.Context) {
 }
 
 // GitExecutable is the Git that the daemon runs: the developer tools' Git while PATH still
-// gives the shim, and otherwise Git from PATH.
+// gives the shim and that Git is still an executable file, and otherwise Git from PATH. A
+// developer directory removed or replaced after the start, such as a renamed Xcode, gives the
+// shim, which follows the current developer tools.
 func GitExecutable() string {
 	git.Lock()
 	developer := git.developer
 	git.Unlock()
-	if developer != "" {
+	if developer != "" && executableGit(developer) != "" {
 		if path, err := exec.LookPath("git"); err == nil && path == gitShim {
 			return developer
 		}
