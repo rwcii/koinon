@@ -131,12 +131,13 @@ func Start(c Config) (*Daemon, error) {
 	}
 	// The daemon finds its Git beside the rest of the start, and listens only after that, so
 	// no request pays for the first lookup of the macOS Git shim (#811).
-	resolved := make(chan struct{})
+	// The lookup is read here, so a lookup that outlives a failed start reads no package state.
+	resolved, lookup := make(chan struct{}), resolveGit
 	go func() {
 		defer close(resolved)
 		ctx, cancel := context.WithTimeout(context.Background(), gitResolveTimeout)
 		defer cancel()
-		resolveGit(ctx)
+		lookup(ctx)
 	}()
 	d := &Daemon{release: c.Release, lock: lock, errors: make(chan error, 3), stop: make(chan struct{}), root: root, launch: runLauncher, catalog: catalog, workNoticeSignal: make(chan struct{}, 1), notices: make(chan struct{}, 1)}
 	d.logEvent = c.LogEvent

@@ -19,7 +19,8 @@ var git struct {
 	developer string
 }
 
-// ResolveGit finds the Git that the PATH Git stands for, when that Git is a shim. The daemon
+// ResolveGit asks for the Git behind the platform's Git shim, on each start where the
+// platform has one (macOS); GitExecutable runs it only while PATH gives the shim. The daemon
 // calls it once before it serves, so no request waits for the shim's first lookup.
 func ResolveGit(ctx context.Context) {
 	found := ""

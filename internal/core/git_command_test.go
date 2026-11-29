@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"errors"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -9,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -43,13 +45,8 @@ func TestDaemonGitCallsUseGitCommand(t *testing.T) {
 // Start finishes its Git lookup before it listens, so no request runs the macOS Git shim
 // (#811): the lookup finds the daemon's address closed, and it has ended when Start returns.
 func TestStartResolvesGitBeforeItListens(t *testing.T) {
-	probe, err := net.Listen("tcp4", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	address := probe.Addr().String()
-	probe.Close()
 	var ended, listening atomic.Bool
+	address := ""
 	previous := resolveGit
 	t.Cleanup(func() { resolveGit = previous })
 	resolveGit = func(context.Context) {
@@ -62,9 +59,24 @@ func TestStartResolvesGitBeforeItListens(t *testing.T) {
 	}
 	root := filepath.Join(t.TempDir(), "state")
 	seedState(t, root)
-	d, err := Start(Config{StateDir: root, Listen: []string{address}})
-	if err != nil {
-		t.Fatal(err)
+	// The address is a free port found just before; another process can take it in between,
+	// so a start that cannot bind tries a new one.
+	var d *Daemon
+	for attempt := 0; attempt < 3 && d == nil; attempt++ {
+		probe, err := net.Listen("tcp4", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		address = probe.Addr().String()
+		probe.Close()
+		ended.Store(false)
+		listening.Store(false)
+		if d, err = Start(Config{StateDir: root, Listen: []string{address}}); err != nil && !errors.Is(err, syscall.EADDRINUSE) {
+			t.Fatal(err)
+		}
+	}
+	if d == nil {
+		t.Fatal("no free port in three attempts")
 	}
 	t.Cleanup(func() {
 		if err := d.Close(); err != nil {
