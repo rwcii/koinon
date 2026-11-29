@@ -6,10 +6,11 @@ into a dated release section when promoted to `main`.
 ## Unreleased
 
 - A Codex pane wake that sends no Enter now says so in its delivery record (#827). When typing
-  the notice or its read-back before Enter fails, the wake ends `uncertain` with
-  `pane_enter_not_sent`, and the typed text can stay in the input. Before, it ended
-  `pane_submission_unconfirmed`, the same reason as a wake whose Enter was sent but whose
-  notice did not show as submitted; that reason now means only the second case.
+  the notice, the pause after it, its read-back or the pane's proof before Enter fails, the
+  wake ends `uncertain` with `pane_enter_not_sent`, and the typed text can stay in the input.
+  Before, it ended `pane_submission_unconfirmed`. In a Codex pane that reason now means that
+  Enter was sent, or that sending it failed, and the notice did not show as submitted. The
+  Grok pane wake keeps `pane_submission_unconfirmed` for both cases.
 
 ## 2026-11-29 — Enter after the inbox notice in Codex panes with warnings, and board verdicts in the guidance block
 
