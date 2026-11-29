@@ -50,13 +50,18 @@ func GitExecutable() string {
 	return "git"
 }
 
-// executableGit is path when it names an executable file other than the shim, or "".
+// executableGit is path when it names a regular file other than the shim that this user can
+// run, or "". exec.LookPath of an absolute path checks the user's own execute access, so a
+// file whose execute bit is only another user's is not taken.
 func executableGit(path string) string {
 	if !filepath.IsAbs(path) || filepath.Clean(path) == gitShim {
 		return ""
 	}
 	info, err := os.Stat(path)
-	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0111 == 0 {
+	if err != nil || !info.Mode().IsRegular() {
+		return ""
+	}
+	if _, err := exec.LookPath(path); err != nil {
 		return ""
 	}
 	return filepath.Clean(path)

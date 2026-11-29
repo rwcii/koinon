@@ -30,6 +30,14 @@ func TestGitExecutableSkipsResolvedShim(t *testing.T) {
 	if err := os.WriteFile(notExecutable, nil, 0600); err != nil {
 		t.Fatal(err)
 	}
+	// Only another user's execute bit: the owner cannot run it (#841 review).
+	othersOnly := filepath.Join(developerDir, "others-only")
+	if err := os.WriteFile(othersOnly, []byte("#!/bin/sh\necho others\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(othersOnly, 0001); err != nil {
+		t.Fatal(err)
+	}
 	previousShim, previousFind := gitShim, developerGit
 	t.Cleanup(func() {
 		gitShim, developerGit = previousShim, previousFind
@@ -73,8 +81,13 @@ func TestGitExecutableSkipsResolvedShim(t *testing.T) {
 		t.Fatalf("another Git first on PATH: runs %q, want git from PATH", got)
 	}
 	t.Setenv("PATH", shimDir)
-	for name, path := range map[string]string{"the shim itself": shim, "a relative path": "git",
-		"a file that is not executable": notExecutable, "a missing file": filepath.Join(developerDir, "missing"), "a directory": developerDir} {
+	refused := map[string]string{"the shim itself": shim, "a relative path": "git",
+		"a file that is not executable": notExecutable, "a missing file": filepath.Join(developerDir, "missing"), "a directory": developerDir}
+	// Root may run any file with an execute bit, so the case holds only for another user.
+	if os.Geteuid() != 0 {
+		refused["a file that only another user can run"] = othersOnly
+	}
+	for name, path := range refused {
 		resolve(path)
 		if got := GitExecutable(); got != "git" {
 			t.Fatalf("xcrun answers %s: runs %q, want git from PATH", name, got)
