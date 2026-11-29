@@ -31,7 +31,9 @@ func TestGitExecutableSkipsResolvedShim(t *testing.T) {
 	previousShim, previousFind := gitShim, developerGit
 	t.Cleanup(func() {
 		gitShim, developerGit = previousShim, previousFind
-		ResolveGit(context.Background())
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		ResolveGit(ctx)
 	})
 	gitShim = shim
 	resolve := func(path string) {
