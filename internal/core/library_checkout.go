@@ -3,7 +3,6 @@ package core
 import (
 	"bytes"
 	"context"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
@@ -37,8 +36,7 @@ func LibraryCheckout(ctx context.Context, registeredDirectory, directory, regist
 	}
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", "-C", base.Directory, "worktree", "list", "--porcelain", "-z")
-	cmd.Env = CleanGitEnvironment()
+	cmd := gitCommand(ctx, "-C", base.Directory, "worktree", "list", "--porcelain", "-z")
 	data, err := cmd.Output()
 	if err != nil {
 		return Checkout{}, checkoutRefusal("project_context_unavailable", "git worktree list failed for the registered checkout")
@@ -74,8 +72,7 @@ func LibraryCheckout(ctx context.Context, registeredDirectory, directory, regist
 
 // mainWorktree is the work tree of the Git directory gitDir, from its own configuration.
 func mainWorktree(ctx context.Context, gitDir string) (string, error) {
-	cmd := exec.CommandContext(ctx, "git", "--git-dir="+gitDir, "rev-parse", "--show-toplevel")
-	cmd.Env = CleanGitEnvironment()
+	cmd := gitCommand(ctx, "--git-dir="+gitDir, "rev-parse", "--show-toplevel")
 	data, err := cmd.Output()
 	if err != nil {
 		return "", err
