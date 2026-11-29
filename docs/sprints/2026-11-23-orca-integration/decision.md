@@ -66,7 +66,10 @@ computers. Today:
     into .5".
   - **Context:** Codex sessions on several computers held the wake notice unsent, because
     v0.13.4 sent no Enter in a pane with startup warnings (#825). The fix was in develop, not
-    in a release. Chunks 03, 05 and 06 had not merged.
+    in a release. Chunks 03, 05 and 06 had not merged. The options were this release, waiting
+    for the planned release while the Codex panes need a carriage return by hand, or removing
+    the Codex startup warnings on each computer, which changes each computer's Codex
+    configuration and stops working when new warnings come.
   - **Decision:** v0.13.5 is develop with the #825 fix and the guidance block update (#824).
     Chunks 03, 05 and 06 go into the release after v0.13.5.
   - **Reason and scope:** the card's text, written by the author: "A release is the only way it
