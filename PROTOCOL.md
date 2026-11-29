@@ -554,8 +554,8 @@ applied at start, and the defaults apply.
 ### Context policy
 
 The managed context handoff (#196, PDR 006) is configured per family and switched on per
-session; chunk 01 adds the policy, the Enable switch and the trigger selection, and no cycle
-runs yet. The `settings` table holds `context_mode_FAMILY` (0 `observe`, 1
+session; chunk 01 added the policy, the Enable switch and the trigger selection, and the
+cycle itself is under Managed context cycles. The `settings` table holds `context_mode_FAMILY` (0 `observe`, 1
 `native_compaction`, 2 `handoff_cycle`) and `context_threshold_FAMILY` (1–100 percent of the
 context limit) for each supported family. Defaults: Claude `handoff_cycle`, Codex
 `native_compaction`, every other family `observe`; threshold 75. `native_compaction` is
@@ -584,7 +584,10 @@ Schema 27 (#391) adds `context_enables.threshold`: a session's own threshold, 1 
 for its family's threshold. The trigger, the admission and the Sessions page use the session's
 threshold while it is set. Changing it keeps the Enable and its revision, so an admitted cycle
 continues; for a session without an Enable row it adds a row that is off, pinned as an Enable
-would be. A verified reset moves the threshold to the successor with the Enable. The dashboard
+would be. A verified reset moves the threshold to the successor with the Enable. A
+`same_host` succession in the same tmux socket and pane, such as an MCP restart, also moves an
+Enable still pinned to the former session's host, pane and participant, with its threshold, to
+the successor; it carries no observation and no unfinished cycle (#621). The dashboard
 action `context-threshold` (`peer`, `threshold` 0 to 100) sets it.
 
 The same changes have `/v1` routes for the command line and MCP (#391). Each runs the
@@ -637,8 +640,9 @@ Chunk 02 adds the durable cycle. A context observation that makes an enabled ses
 admits a cycle when the family has a registered cycle adapter, the session still has the host
 and tmux pane that its Enable pinned, it has no unfinished cycle (nor has its host), and fewer
 than 16 cycles are unfinished. Chunk 03 registers the Claude Code adapter, chunk 04 the Codex
-adapter, #512 the agy adapter, #513 the OpenCode adapter, #514 the DeepSeek adapter and #515 the Grok adapter; the
-other families have none, so their Enable is refused. Admission is one ordinary transaction: the
+adapter, #512 the agy adapter, #513 the OpenCode adapter, #514 the DeepSeek adapter and #515
+the Grok adapter, so every family has one; each adapter's probe limits it to the platforms
+where its native checks passed and checks no version (PDR 006, Decision 5). Admission is one ordinary transaction: the
 cycle row, its first event `requested admitted`, an audit record and the typed request in the
 session's own inbox. The request's sender is the reserved system identity `overwatch`
 (`sender_family` and `sender_id` `overwatch`, `sender_name` `overwatch`), with `system_kind`
@@ -1701,7 +1705,7 @@ Invalid-input/repository validation remains unchanged. Mutations commit before r
 read the retained record before retrying.
 
 Launch creation takes `family` (`claude`, `codex`, `agy`, `opencode`, `grok`), absolute `directory` and `cli`,
-and positive `host_pid`. Grok may add `session_id`, a canonical lower-case UUID that the
+and positive `host_pid`, and an optional `role` (see Participants and roles). Grok may add `session_id`, a canonical lower-case UUID that the
 launcher passes to Grok as `--session-id`; other families refuse it. OpenCode also requires `address` (literal loopback with a nonzero
 port) and `password` (64 hex characters). Other families refuse those credential fields.
 Optional `background: true` is accepted only for Claude; `job_id` cannot be supplied at
@@ -1790,8 +1794,11 @@ the foreground is refused. Otherwise the wake waits with `codex_target_unavailab
 observed activity to be `idle`. An unknown or busy activity waits with `receiver_busy`, as does
 a screen that shows the running-turn status (`Working (… esc to interrupt)`) or whose input
 area holds text: any text after the mark (`›`) other than the dim placeholder, or on any row
-from there down to the footer, the last run of at most two rows after a blank row. A screen
-without that footer counts as busy. Each attempt sends the notice once with `send-keys -l`,
+from there down to the footer. The footer is the last run of rows after a blank row: at most
+two rows, or three or four rows whose last row is the shortcut hint (`? for shortcuts`), as in
+an 80-column pane where the status line wraps (#761), or the startup warnings mark alone
+(`⚠ N warnings · f2 to view`), which Codex CLI 0.172.0 keeps there while the input holds text
+(#825). A screen without that footer counts as busy. Each attempt sends the notice once with `send-keys -l`,
 reads the input back, and sends Enter once, only when the input holds exactly the notice. It
 records `notified` only when a later read shows the input empty and the notice as the latest
 submitted prompt; otherwise `uncertain` with `pane_submission_unconfirmed`. The read wait and
@@ -2421,7 +2428,10 @@ of items. Reads move no inbox read or acknowledgement marker and no memory curso
   deadline beyond the idempotency period `invalid_request`. A used reference is
   `reference_in_use`. The result has `reference`, `revision`, `state` and the recipients'
   resolution, and `form_notes` when the text of a `decision` item does not follow the card form:
-  a list of what to correct, from the request, so a retry gets the same notes. A note refuses
+  a list of what to correct, from the request, so a retry gets the same notes. A `decision` or
+  `task` item whose request leaves `recipients` out and that has none also gets a note about
+  the missing recipients, because its verdict reaches only its author; an explicit empty list
+  gets none (#805). A note refuses
   nothing and changes no state. Expired retry records are deleted by the maintenance sweep in bounded control
   deletions.
 - `POST /v1/decisions/edit` takes `caller`, `reference`, `if_revision` and at least one
@@ -2429,7 +2439,8 @@ of items. Reads move no inbox read or acknowledgement marker and no memory curso
   `stale_revision` with `current_revision`. An edit of a `returned`, `in_progress` or
   `archived` item reopens it: the item becomes `active`, its current verdict gets `superseded_at`, in the
   same transaction; the verdict's deliveries do not change. The result is the full item at
-  its new revision, with `form_notes` for the item's text as on a create.
+  its new revision, with `form_notes` for the item's text as on a create, and the recipients
+  note when the edit leaves `recipients` out of a `decision` or `task` item that has none.
 - `POST /v1/decisions/list` takes `caller`, `filter` (`waiting`: active `decision` and
   `task` items; `active`, `returned`, `in_progress`, `archived`; or `mine`: items with a recipient name that is now the
   caller's peer name or the participant address it holds, also when the name did not resolve
@@ -3156,7 +3167,7 @@ from elsewhere. Peer message bodies appear here, escaped, and nowhere else outsi
     `fragment=1` it is 303 to `/dashboard/settings?remote_status=1#remote-access`.
     `GET /dashboard/remote/qr` is a PNG QR of the dashboard URL only (`ORIGIN/dashboard/`),
     404 when remote access is off.
-- **Views.** `sessions` (100 per page, with the counts of active, expired and retired
+- **Views.** `attention` (`GET /dashboard/attention`, below), `sessions` (100 per page, with the counts of active, expired and retired
   sessions; names, family, repository and working directory, state and times, the
   observations below with their source and time, and the live claims held under the session
   key `FAMILY:ID`; `q=TEXT`, at most 256 bytes, lists only the sessions whose peer name,
@@ -3204,14 +3215,18 @@ from elsewhere. Peer message bodies appear here, escaped, and nowhere else outsi
   one item with its full scope, checkpoint, progress, references, outcome, frozen report and
   verdict (a reported item offers no edit or finish action, and the dashboard records no
   verdict) and its newest 200
-  events with their writers), `audit` (the audit log, 100 per page) and `health` (start time,
+  events with their writers), `settings` (the session timing and context values; see Session
+  timing settings), `audit` (the audit log, 100 per page) and `health` (start time,
   revision, schema, listeners, session counts, storage and the work maintenance sweep). With
   `fragment=1` a view returns its list alone; the page script fetches it every 5 seconds while the
   page is visible, with the page's own query. The search and recipient filter forms sit outside
   the list, so a refresh never resets them. Content replacement waits while a disclosure in the
   list is open, a form field in it has focus, or a field holds unsent input (a text value,
-  select or checkbox that differs from the loaded one, with or without focus, #510), so
-  an open confirmation, edit form, or verdict note stays. Connectivity reads can continue
+  select or checkbox that differs from the loaded one, with or without focus, #510), so an
+  open confirmation, edit form or verdict note stays. On the decision board it also waits
+  while the pointer is over a card (`:hover`, only when the main pointer can hover, so not on a
+  touch screen) and while any part of a text selection is in the list, so the list does not
+  move under a click (PDR 007, Decision 2). Connectivity reads can continue
   while replacement is held; they do not make the displayed data fresh. The page shows
   the host, connection state and last successful displayed-data refresh, and labels data
   stale after 15 seconds without one. Foregrounding or reconnecting requests an immediate
@@ -3257,8 +3272,13 @@ from elsewhere. Peer message bodies appear here, escaped, and nowhere else outsi
   `koinon-speak`, removing a sentence only at the utterance's end.
 - **Actions.** Each action is a `POST` under `/dashboard/actions/` with the request protection
   above, and answers `303` to the view it changed with a fixed `notice` code, so a reload never
-  repeats it. Forms are limited to 4 KiB; the send form takes up to 3 × 65,536 + 4,096 bytes of
-  URL-encoded input, and its decoded body must be 1–65,536 bytes of UTF-8.
+  repeats it. Each action has a base limit of URL-encoded input: 4,096 bytes, unless its entry
+  below gives another, as for `memory-record` and the decision actions; for `send` and
+  the dashboard's `room-post` 3 × 65,536 + 4,096 bytes, with a decoded body of 1–65,536 bytes of
+  UTF-8; for `bulk` 100 × 3 × 515 + 4,096 bytes; and for `work-create`, `work-edit` and
+  `work-finish` 3 × 3 × 8,192 + 4,096 bytes. Each action form also carries its encoded `back`
+  field, so the reader takes up to `len("&back=")` + 3 × 13,824 = 41,478 bytes more than the
+  base limit.
   - `remote-enable`, `remote-disable` (no fields): the same lifecycle as `koinon remote`, then
     303 to the remote panel. The notice is `remote_enabled` or `remote_disabled`;
     `remote_secret_required` when no secret is set; `remote_setup_required` for another
@@ -3356,7 +3376,12 @@ from elsewhere. Peer message bodies appear here, escaped, and nowhere else outsi
     3 × 4,096 + 4,096 bytes. The verdict is the maintainer's instruction and approval (PDR 005,
     Decision 3). The notices are `decision_approved`, `decision_declined`, `decision_feedback`,
     `decision_completed` and `decision_acknowledged`; refusals are `stale_revision`,
-    `decided`, `invalid_verdict`, `feedback_required` and `hidden_command`.
+    `decided`, `invalid_verdict`, `feedback_required` and `hidden_command`. The board's title
+    names this computer, by its link name or, without one, its host name; the list refresh
+    carries the title, so a changed link name reaches the heading and the tab title as well as
+    the forms. Each verdict form shows "Answer REFERENCE, revision N, on COMPUTER" above buttons that name the
+    reference, such as "Approve REFERENCE" (PDR 007, Decision 2). The verdict's audit record
+    ends with `at HOST`, the Host of the page that posted it.
   - `send` (`to`, `body`): a message from `maintainer`; the recipient's wake works as for any
     message.
   - `launch` (`family` `claude`, `codex`, `agy`, `opencode` or `grok`; `directory`; optional `name`): the daemon runs
@@ -3368,7 +3393,8 @@ from elsewhere. Peer message bodies appear here, escaped, and nowhere else outsi
     repositories; the sessions view shows the launch record's list with each session registered with it.
 - **Audit log.** A request that fails the session, host, origin or CSRF check writes no record.
   After those checks, each action writes one record: time, action, target (which ends with
-  ` by dashboard`, PDR 009, Decision 4), result (`accepted`,
+  ` by dashboard`, PDR 009, Decision 4, followed for a verdict by ` at HOST`, the Host of the
+  page that posted it, PDR 007, Decision 2), result (`accepted`,
   `refused`, `started` while a launch runs, or `unknown`) and a fixed reason code. A record never
   holds a message body, a credential or a secret; a send records the peer name of the session
   that received it, the body size, the message ID and, for a send to an alias, `via ALIAS`. An

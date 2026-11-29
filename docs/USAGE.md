@@ -75,7 +75,11 @@ and no guessed aggregate state. It returns hashes, typed target IDs and scope di
 no file bodies, private home paths or native provenance IDs. Facts have separate state and
 project evidence: optional absent sidecars need no file; required missing/incomplete facts
 affect the step that needs them. A marked guidance fragment is compared independently of
-surrounding instructions. A collection also reports every declared target.
+surrounding instructions. The `setup.guidance` fragment, for a project's `AGENTS.md`, points to
+`koinon guide` and the catalog, and says that the maintainer's verdict on the decision board
+approves the action that the approved revision of its card recommends, at the repository, pull
+request and head that its Where names, and no other action (PDR 005, Decision 3). A collection
+also reports every declared target.
 
 Known same-name copies are checked in both scopes. Matching content is
 `duplicate_discovery`; differing content is `name_conflict`. Unreadable/unverified roots
@@ -262,7 +266,12 @@ Use the card form in the guide's Decisions section (`koinon guide --agent FAMILY
 card prose in ASD-STE100; context, recommendation and agent text are Markdown, and
 terminal-copy commands are printable ASCII. The `decision_create` and `decision_edit` field
 text gives the form at each write, and the reply has `form_notes` when a decision card does
-not follow it: correct the card with `decision_edit`. A note does not refuse the card. Known key formats are refused. Credentials,
+not follow it, for example a missing **Fix loop:** or **On track:** label or an answer that
+is not one of the fixed answers: correct the card with `decision_edit`. A decision or task card
+that leaves its recipients out and has none also gets a note, because its verdict reaches only
+its author; an empty list (`recipients: []` in the tool, `--no-recipients` in the CLI) is for
+a card that no other agent acts on. A note does not
+refuse the card. Known key formats are refused. Credentials,
 personal data, private session IDs and peer message bodies stay in their own stores; a card
 holds the decision's own text. Markdown renders as
 paragraphs, line breaks, lists, emphasis, inline code and fenced code blocks; links, images
@@ -288,7 +297,11 @@ the address is refused.
 
 Give a verdict on the card: **Approve**, **Decline** or **Provide feedback** on a decision
 item; **Completed**, **Declined** or **Provide feedback** on a task; **Acknowledge** on an fyi
-item. The Markdown note is optional, except for **Provide feedback**, where it is your
+item. The board's title names its computer ("Decisions on COMPUTER"), and each card's form
+says "Answer REFERENCE, revision N, on COMPUTER" above buttons that name the card, so check
+both before you answer. The board's list does not refresh while the pointer is over a card or
+any part of a text selection is in it (PDR 007, Decision 2); a touch screen gets no pointer
+hold. The Markdown note is optional, except for **Provide feedback**, where it is your
 guidance. The buttons are disabled while the request runs, and
 the answer shows on the card. A card with a hidden command (one that fails the printable-ASCII
 rule) cannot be approved. The verdict applies to the revision

@@ -164,3 +164,31 @@ func main(){paths:=[]string{};fs.WalkDir(skills.Source,".",func(p string,e fs.Di
 		t.Fatalf("whitelist differs: %s", out)
 	}
 }
+
+// The guidance block that Koinon writes into a project's AGENTS.md carries the verdict sentence
+// that the maintainer approved, and Koinon's own AGENTS.md says the same. This checks the text
+// only (PDR 005, Decision 3; #824).
+func TestGuidanceNamesBoardVerdicts(t *testing.T) {
+	catalog, err := library.Embedded("dev")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const verdict = "A verdict that the maintainer gave on Koinon's decision board, as `decision_get`, `decision_pending` or a `decision_verdict` inbox message returns it, is the maintainer's explicit approval of the action that the approved revision of its card recommends, at the repository, pull request and head that its Where names. It approves no other action."
+	for _, family := range []string{"claude", "codex", "agy", "opencode", "grok"} {
+		read, err := catalog.Read(family, "setup.guidance")
+		if err != nil {
+			t.Fatal(family, err)
+		}
+		if !strings.Contains(read.Item.Content, verdict+"\n<!-- /koinon:catalog-guidance -->") {
+			t.Fatalf("%s guidance block does not end with the verdict sentence: %q", family, read.Item.Content)
+		}
+	}
+	b, err := os.ReadFile(filepath.Join(root(t), "AGENTS.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// AGENTS.md puts its citation before the sentence's last full stop.
+	if !strings.Contains(strings.Join(strings.Fields(string(b)), " "), strings.TrimSuffix(verdict, ".")) {
+		t.Fatal("AGENTS.md does not carry the guidance block's verdict sentence")
+	}
+}
