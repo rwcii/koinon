@@ -5,7 +5,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync"
+	"time"
 )
 
 // git is the developer tools' Git behind the macOS /usr/bin/git shim, once ResolveGit finds
@@ -55,4 +57,13 @@ func executableGit(path string) string {
 		return ""
 	}
 	return filepath.Clean(path)
+}
+
+// findOutput runs one lookup command and returns its trimmed output. A child that keeps the
+// output open cannot hold the daemon's start past the lookup's deadline.
+func findOutput(ctx context.Context, name string, args ...string) (string, error) {
+	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.WaitDelay = 100 * time.Millisecond
+	data, err := cmd.Output()
+	return strings.TrimSpace(string(data)), err
 }

@@ -1701,10 +1701,11 @@ the message codes above, or `storage_error` (500). Repository discovery reports 
 execution or timeout category without returning command stderr or machine paths. Its Git
 calls for one request share a six-second limit. A `repository_git_timeout` refusal gives
 `details.calls_ms`, the time of each Git call of the request in order, and `details.limit_ms`.
-On macOS, when PATH gives the `/usr/bin/git` shim, as it does for a launchd job, the daemon
-asks `xcrun` once at start for the developer tools' Git and runs that Git, so no request pays
-for the shim's lookup. It listens only after that lookup, which is bounded at ten seconds;
-without an answer it runs Git from PATH.
+On macOS the daemon asks `xcrun` once at start for the developer tools' Git, and listens only
+after that lookup, which is bounded at ten seconds. While PATH gives the `/usr/bin/git` shim,
+as it does for a launchd job, the daemon runs that Git, so no request pays for the shim's
+lookup; without an answer from `xcrun`, or with another Git first on PATH, it runs Git from
+PATH.
 Invalid-input/repository validation remains unchanged. Mutations commit before replying. A lost reply does not prove rollback;
 read the retained record before retrying.
 

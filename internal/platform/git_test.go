@@ -63,3 +63,21 @@ func TestGitExecutableSkipsResolvedShim(t *testing.T) {
 		}
 	}
 }
+
+// A lookup whose command leaves a child that holds its output open ends at the deadline, so
+// the daemon's start is bounded as PROTOCOL.md says (#811).
+func TestFindOutputEndsAtTheDeadline(t *testing.T) {
+	script := filepath.Join(t.TempDir(), "find")
+	if err := os.WriteFile(script, []byte("#!/bin/sh\n/bin/sleep 30 &\nexec /bin/sleep 30\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	started := time.Now()
+	if _, err := findOutput(ctx, script); err == nil {
+		t.Fatal("lookup succeeded")
+	}
+	if elapsed := time.Since(started); elapsed > 5*time.Second {
+		t.Fatalf("lookup took %v", elapsed)
+	}
+}
