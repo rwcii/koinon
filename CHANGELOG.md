@@ -5,15 +5,32 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+## 2026-11-29 — Enter after the inbox notice in Codex panes with warnings, and board verdicts in the guidance block
+
+This release sends Enter after the wake notice and the pickup command again in a Codex pane
+that shows startup warnings (#825), states the maintainer's board verdicts in the guidance
+block that Koinon writes into a project's `AGENTS.md` (#824), names the card and the computer
+on each verdict form (#800), gives a form note to a card that leaves out its recipients
+(#805), and matches the docs to the code (#822). The store stays at schema 40.
+
+- Koinon submits a wake notice or a pickup command in a Codex pane with startup warnings again
+  (#825). In an 80-column pane, Codex CLI 0.172.0 keeps the mark `⚠ N warnings · f2 to view`
+  alone on the last footer row while the input holds text. The daemon did not read that row
+  as the footer, so its read-back of the typed text failed and it did not press Enter: the
+  wake ended `pane_submission_unconfirmed` and the pickup `typed_not_read_back`, with the text
+  left in the input. A footer of three or four rows that ends with that mark now counts as
+  the footer.
+
 - The guidance block that Koinon writes into a project's `AGENTS.md` (catalog item
   `setup.guidance`), and Koinon's own `AGENTS.md`, now say that the maintainer's verdict on the
   decision board approves the action that the approved revision of its card recommends, at the
-  repository, pull request and head that its Where names, and no other action (#824). Codex's automatic command reviewer trusts
-  `AGENTS.md` but not tool output, so it did not accept a verdict that `decision_get` returned,
-  and a Codex session asked the maintainer again. A test did not yet show that the reviewer
-  accepts the sentence for an action that needs authorization. A project with the earlier
-  block sees `setup.guidance` as `outdated` (when its adoption is recorded) or `edited` in
-  `library_state` until it applies the new block (PDR 005, Decision 3).
+  repository, pull request and head that its Where names, and no other action (#824). Codex's
+  automatic command reviewer trusts `AGENTS.md` but not tool output, so it did not accept a
+  verdict that `decision_get` returned, and a Codex session asked the maintainer again. A test
+  did not yet show that the reviewer accepts the sentence for an action that needs
+  authorization. A project with the earlier block sees `setup.guidance` as `outdated` (when its
+  adoption is recorded) or `edited` in `library_state` until it applies the new block (PDR 005,
+  Decision 3).
 
 - A verdict on the decision board is harder to give on the wrong card (#800). The board's title
   names its computer (its link name, or its host name), each verdict form shows "Answer
@@ -29,14 +46,6 @@ into a dated release section when promoted to `main`.
   (`recipients: []`, or `--no-recipients` in the CLI) is still for a card that no other agent
   acts on, and gets no note.
 
-- Koinon submits a wake notice or a pickup command in a Codex pane with startup warnings again
-  (#825). In an 80-column pane, Codex CLI 0.172.0 keeps the mark `⚠ N warnings · f2 to view`
-  alone on the last footer row while the input holds text. The daemon did not read that row
-  as the footer, so its read-back of the typed text failed and it did not press Enter: the
-  wake ended `pane_submission_unconfirmed` and the pickup `typed_not_read_back`, with the text
-  left in the input. A footer of three or four rows that ends with that mark now counts as
-  the footer.
-
 - The docs match the code at the head: README describes the install's three dashboard
   answers and the network address (`--dashboard-address`, port 8443, the certificate
   fingerprint); INSTALL lists the full `--plan` order (no user service manager, the status
@@ -47,6 +56,24 @@ into a dated release section when promoted to `main`.
   name the required `decision-citations` check, WDR 004 also the `refusal-review` status and
   the lifecycle exemption without `agents/`; PDR 002 and PDR 007 say that the managed cycle and
   the decision board are built.
+
+Upgrade from v0.13.4 with Homebrew: run `brew update` and `brew upgrade koinon`. The daemon
+restarts on the new binary. The store stays at schema 40, so v0.13.4 can still read it. The
+restart ends current local dashboard logins: log in again with the Koinon password, or run
+`koinon dashboard` for a one-time link. A remote sign-in keeps the rest of its fixed 48-hour
+window. Run `koinon install --plan` to check. A running `koinon mcp` server runs the new release
+without a session restart.
+
+Upgrade notes:
+
+- Upgrade each computer: only a daemon of this release sends Enter in a Codex pane with
+  startup warnings.
+- A project that uses the `setup.guidance` block applies the new block to get the verdict
+  sentence; `library_state` shows the item as `outdated` or `edited` until then.
+- A host without a service manager, such as a container, runs the daemon in the background:
+  after `brew upgrade koinon`, run `koinon install` there to start it on the new binary.
+- A macOS system-mode daemon (`--system`) keeps a copy; upgrade it with
+  `$(brew --prefix)/bin/koinon install --system`.
 
 ## 2026-11-24 — Merge gates, parallel sprint chunks, Orca launch, and signed answers
 

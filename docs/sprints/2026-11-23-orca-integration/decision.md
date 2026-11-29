@@ -59,6 +59,21 @@ computers. Today:
   - **Decision:** the card that puts #814 in v0.13.4 was approved with no note.
   - **Reason and scope:** the card's text, written by the author: "you added #812 to v0.13.4
     for adoption". Scope: #814 only.
+- **Changed on 2026-11-28: v0.13.5 is a fix release before the remaining chunks.**
+  - **Decided by:** Robert Capps. **Date:** 2026-11-28, decision board: approved, with no note,
+    a card titled "Release develop as v0.13.5, so that Codex panes with a warnings mark get
+    Enter after the inbox notice again"; then, in the terminal, "get the guidance block update
+    into .5".
+  - **Context:** Codex sessions on several computers held the wake notice unsent, because
+    v0.13.4 sent no Enter in a pane with startup warnings (#825). The fix was in develop, not
+    in a release. Chunks 03, 05 and 06 had not merged. The options were this release, waiting
+    for the planned release while the Codex panes need a carriage return by hand, or removing
+    the Codex startup warnings on each computer, which changes each computer's Codex
+    configuration and stops working when new warnings come.
+  - **Decision:** v0.13.5 is develop with the #825 fix and the guidance block update (#824).
+    Chunks 03, 05 and 06 go into the release after v0.13.5.
+  - **Reason and scope:** the card's text, written by the author: "A release is the only way it
+    reaches the running daemons." Scope: the v0.13.5 contents; the sprint's chunks do not change.
 
 ### Node keys in the mesh (spec section 3)
 
