@@ -11,6 +11,15 @@ into a dated release section when promoted to `main`.
   Before, it ended `pane_submission_unconfirmed`. In a Codex pane that reason now means that
   Enter was sent, or that sending it failed, and the notice did not show as submitted. The
   Grok pane wake keeps `pane_submission_unconfirmed` for both cases.
+- On macOS, registration and the other daemon Git calls no longer fail with
+  `repository_git_timeout` because the first Git call is slow (#811). A launchd daemon gets
+  `/usr/bin/git` from PATH, and that file is a shim that asks `xcrun` for the developer tools'
+  Git on each call. Without the `xcrun` cache, the shim's first call took 0.5 to 1 second on
+  an idle macOS runner, against 6 to 8 ms for the developer tools' Git itself, and a daemon's
+  first call took 6.2 seconds in a failed CI run. The daemon now asks `xcrun` once at start,
+  before it listens, and runs the Git that `xcrun` names while PATH still gives the shim. A
+  hung Git still ends with `repository_git_timeout`. A session that the dashboard starts runs
+  its launcher as a separate process, which still runs Git from PATH (#840).
 
 ## 2026-11-29 — Enter after the inbox notice in Codex panes with warnings, and board verdicts in the guidance block
 
