@@ -321,8 +321,8 @@ func TestGrokProbe(t *testing.T) {
 			t.Fatalf("%s: %+v", name, probe)
 		}
 	}
-	// The pinned host must be a Grok terminal session: grok-native or the grok link, never a
-	// shell that the same PID and start now run, Grok's leader, or an unreadable command.
+	// The pinned host must still be a Grok terminal session after a possible exec.
+	// Refuse a shell, Grok's leader, or an unreadable command.
 	for _, host := range []struct {
 		executable string
 		args       []string
@@ -330,6 +330,9 @@ func TestGrokProbe(t *testing.T) {
 	}{
 		{"/usr/local/bin/grok", []string{"grok", "--session-id", "grok-a"}, true},
 		{"/home/agent/.grok/bin/grok-native", []string{"grok-native"}, true},
+		{"/home/agent/.grok/downloads/grok-linux-x86_64", []string{"grok"}, true},
+		{"/home/agent/.grok/downloads/grok-linux-aarch64", []string{"grok"}, true},
+		{"/home/agent/.grok/downloads/grok-linux-x86_64 (deleted)", []string{"grok"}, true},
 		{"/bin/bash", []string{"bash"}, false},
 		{"/home/agent/.grok/bin/grok-native", []string{"grok-native", "agent", "leader"}, false},
 		{"", nil, false},
