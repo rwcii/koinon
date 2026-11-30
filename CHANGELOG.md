@@ -5,6 +5,9 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- Grok Build can connect to Koinon and use managed context cycles with the Linux x86_64 and
+  arm64 installer executables (#843).
+
 - On macOS, registration and the other daemon Git calls no longer fail with
   `repository_git_timeout` because the first Git call is slow (#811). A launchd daemon gets
   `/usr/bin/git` from PATH, and that file is a shim that asks `xcrun` for the developer tools'

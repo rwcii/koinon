@@ -23,19 +23,32 @@ func ClaudeCommand(executable string, args []string) bool {
 	return false
 }
 
+// GrokExecutable reports whether the executable basename is a Grok Build name.
+func GrokExecutable(executable string) bool {
+	switch filepath.Base(executable) {
+	case "grok", "grok-native", "grok-linux-x86_64", "grok-linux-aarch64":
+		return true
+	default:
+		return false
+	}
+}
+
 // AgentCommand reports whether a process with this executable and these arguments runs an
 // agent CLI: Claude Code, Codex, agy, OpenCode or Grok.
 func AgentCommand(executable string, args []string) bool {
 	if ClaudeCommand(executable, args) {
 		return true
 	}
-	names := []string{filepath.Base(executable)}
+	names := []string{executable}
 	if len(args) > 0 {
-		names = append(names, filepath.Base(args[0]))
+		names = append(names, args[0])
 	}
-	for _, name := range names {
-		switch name {
-		case "codex", "agy", "opencode", "grok", "grok-native":
+	for _, candidate := range names {
+		if GrokExecutable(candidate) {
+			return true
+		}
+		switch filepath.Base(candidate) {
+		case "codex", "agy", "opencode":
 			return true
 		}
 	}
