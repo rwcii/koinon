@@ -346,8 +346,8 @@ func testCodexWakeThroughScheduler(t *testing.T, failReadback bool, firstEnters 
 	step(t, f.s)
 	if failReadback {
 		// The retained draft keeps the pane busy on the next attempt.
-		if captures <= 3 || typed != 1 || enters != 0 {
-			t.Fatalf("after a failed read-back: captures %d, typed %d, enters %d", captures, typed, enters)
+		if row := messageRow(t, f.s, message.ID); captures <= 3 || typed != 1 || enters != 0 || row.state != "waiting" || row.wake != "receiver_busy" {
+			t.Fatalf("after a failed read-back: captures %d, typed %d, enters %d, %+v", captures, typed, enters, row)
 		}
 		return
 	}
@@ -370,23 +370,55 @@ func TestCodexWakeReadsTheComposerBackBeforeEnter(t *testing.T) {
 	}
 }
 
-// A failure to type the notice sends no Enter and records that no Enter was sent (#827).
-func TestCodexWakeTypingFailureSendsNoEnter(t *testing.T) {
-	f := newCodexFixture(t)
-	p := f.pane("idle", "")
-	real := f.s.tmux
-	enters := 0
-	f.s.tmux = func(ctx context.Context, executable, socket string, args ...string) (string, error) {
-		switch {
-		case args[0] == "send-keys" && len(args) > 3 && args[3] == "-l":
-			return "", errors.New("synthetic send-keys failure")
-		case args[0] == "send-keys" && args[len(args)-1] == "Enter":
-			enters++
-		}
-		return real(ctx, executable, socket, args...)
-	}
-	if got := f.s.providerWake(context.Background(), f.session(p.host, p.id, "idle"), codexTestNotice); got != uncertain("pane_enter_not_sent") || enters != 0 {
-		t.Fatalf("wake: %v, enters %d", got, enters)
+// Failures before Enter keep the same reason even after the notice reached the composer.
+func TestCodexWakePreEnterFailures(t *testing.T) {
+	for _, phase := range []string{"typing", "pause", "foreground proof"} {
+		t.Run(phase, func(t *testing.T) {
+			f := newCodexFixture(t)
+			p := f.pane("idle", "")
+			session := f.session(p.host, p.id, "idle")
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+
+			realTmux, realGroups := f.s.tmux, f.s.processGroups
+			typed, readBack, checkedForeground := false, false, false
+			enters := 0
+			f.s.tmux = func(ctx context.Context, executable, socket string, args ...string) (string, error) {
+				switch {
+				case args[0] == "send-keys" && len(args) > 3 && args[3] == "-l":
+					if phase == "typing" {
+						return "", errors.New("synthetic typing failure")
+					}
+					out, err := realTmux(ctx, executable, socket, args...)
+					typed = err == nil
+					if typed && phase == "pause" {
+						cancel()
+					}
+					return out, err
+				case args[0] == "capture-pane" && typed:
+					readBack = true
+				case args[0] == "send-keys" && args[len(args)-1] == "Enter":
+					enters++
+				}
+				return realTmux(ctx, executable, socket, args...)
+			}
+			f.s.processGroups = func() (map[int]platform.ProcessGroup, error) {
+				groups, err := realGroups()
+				if typed && phase == "foreground proof" && err == nil {
+					checkedForeground = true
+					host := groups[p.host]
+					host.Foreground = 0
+					groups[p.host] = host
+				}
+				return groups, err
+			}
+			got := f.s.providerWake(ctx, session, codexTestNotice)
+			if got != uncertain("pane_enter_not_sent") || enters != 0 ||
+				typed != (phase != "typing") || readBack != (phase == "foreground proof") || readBack != checkedForeground {
+				t.Fatalf("wake: %v, typed %t, read-back %t, rechecked foreground %t, enters %d",
+					got, typed, readBack, checkedForeground, enters)
+			}
+		})
 	}
 }
 

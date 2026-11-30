@@ -10,7 +10,8 @@ into a dated release section when promoted to `main`.
   wake ends `uncertain` with `pane_enter_not_sent`, and the typed text can stay in the input.
   Before, it ended `pane_submission_unconfirmed`. In a Codex pane that reason now means that
   Enter was sent, or that sending it failed, and the notice did not show as submitted. The
-  Grok pane wake keeps `pane_submission_unconfirmed` for both cases.
+  Grok pane wake uses `pane_submission_unconfirmed` for a typing failure or an unconfirmed
+  submission.
 
 - Koinon recognizes the Grok Build Linux x86_64 and arm64 installer executables for MCP
   registration and managed context cycles (#843). A nested Grok process with either name
