@@ -1091,7 +1091,10 @@ the host leading the terminal's foreground process group, every other member of 
 ancestor of the host or a descendant that is no agent CLI (Grok keeps its `koinon mcp` servers
 and its status-line command in their own groups), and the cycle's fence. The host's command is
 also read at each proof, because an exec keeps the PID and start: it must be a Grok terminal
-session, `grok-native` or the `grok` link, and not Grok's leader (`grok-native agent leader`).
+session using `grok-native`, `grok`, `grok-linux-x86_64`, or `grok-linux-aarch64` (see the
+[Linux installer evidence](docs/sprints/2026-10-12-grok-family/spike.md#linux-installer-executable-names-843)).
+The Grok executable check ignores the ` (deleted)` suffix that Linux reports for a replaced
+executable. Koinon refuses a Grok process with arguments that begin with `agent leader`.
 Typed text that is not submitted is cleared with `C-u`, which clears the whole input box, only
 while a fresh read shows exactly that text.
 
@@ -1716,6 +1719,11 @@ the message codes above, or `storage_error` (500). Repository discovery reports 
 execution or timeout category without returning command stderr or machine paths. Its Git
 calls for one request share a six-second limit. A `repository_git_timeout` refusal gives
 `details.calls_ms`, the time of each Git call of the request in order, and `details.limit_ms`.
+On macOS the daemon asks `xcrun` once at start for the developer tools' Git, and listens only
+after that lookup, which is bounded at ten seconds. While PATH gives the `/usr/bin/git` shim,
+as it does for a launchd job, the daemon runs that Git, so no request pays for the shim's
+lookup; without an answer from `xcrun`, when that Git is no longer an executable file, or
+with another Git first on PATH, it runs Git from PATH.
 Invalid-input/repository validation remains unchanged. Mutations commit before replying. A lost reply does not prove rollback;
 read the retained record before retrying.
 
@@ -2748,7 +2756,7 @@ call whose arguments hold `caller`, `family`, `id`, `as`, `session` or `session_
 | Antigravity | `_meta["antigravity.google/conversation_id"]`. |
 | Claude | `CLAUDE_CODE_SESSION_ID` in the server's environment, only when `initialize` names the client `claude-code` and the server's parent process is a Claude Code executable. |
 | OpenCode | The `koinon_session` argument that the Koinon plugin sets from the calling session's ID; accepted only from the `opencode` client. |
-| Grok | `GROK_SESSION_ID` in the server's environment, only when `initialize` names the client `grok-shell-koinon` and the server's parent process is a Grok terminal session: the `grok-native` executable (started as `grok`) whose arguments do not begin with `agent leader`. A parent that is Grok's leader process (`grok-native agent leader`) returns `grok_leader_mode`: Koinon supports Grok's default mode only, because a leader-mode server has the first terminal's directory and pane. A Grok sub-agent's call carries its parent's `GROK_SESSION_ID` with no per-call marker and acts as the parent session (PDR 001, Decision 2). |
+| Grok | `GROK_SESSION_ID` in the server's environment, only when `initialize` names the client `grok-shell-koinon` and the server's parent is a Grok terminal process. The parent's executable basename must be `grok-native`, `grok`, `grok-linux-x86_64`, or `grok-linux-aarch64`. Koinon ignores the Linux ` (deleted)` executable suffix. The arguments only distinguish the leader from a terminal session. Koinon returns `grok_leader_mode` for arguments that begin with `agent leader`. Koinon supports Grok's default mode only, because a leader-mode server has the first terminal's directory and pane. A Grok sub-agent's call carries its parent's `GROK_SESSION_ID` with no per-call marker and acts as the parent session (PDR 001, Decision 2). |
 
 DeepSeek has no MCP identity source yet and uses the `koinon` commands with `--as`. For the
 other families, the server registers the native session at its first call, with the working
