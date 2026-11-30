@@ -265,10 +265,18 @@ fi`, 1)
 	f.untouched(p)
 }
 
-// Through the scheduler, each attempt types the notice once and presses Enter once. An
-// unconfirmed submission is uncertain, and the existing read wait (#250) offers the unread
-// message again after it, as for every provider.
+// The scheduler records whether the pane wake failed before or after attempting Enter.
 func TestCodexWakeAttemptsThroughTheScheduler(t *testing.T) {
+	t.Run("read-back fails before Enter", func(t *testing.T) {
+		testCodexWakeThroughScheduler(t, true, 0, "pane_enter_not_sent")
+	})
+	t.Run("submission remains unconfirmed", func(t *testing.T) {
+		testCodexWakeThroughScheduler(t, false, 1, "pane_submission_unconfirmed")
+	})
+}
+
+func testCodexWakeThroughScheduler(t *testing.T, failReadback bool, firstEnters int, reason string) {
+	t.Helper()
 	f := newCodexFixture(t)
 	ctx := context.Background()
 	p := f.pane("idle", "")
@@ -309,10 +317,12 @@ func TestCodexWakeAttemptsThroughTheScheduler(t *testing.T) {
 		switch {
 		case args[0] == "capture-pane":
 			captures++
-			// The reads after Enter fail: the submission stays unconfirmed. The busy check, the
-			// read before typing and the readback come first (#758).
-			if captures >= 4 && captures <= 8 {
-				return "", errors.New("synthetic capture failure")
+			// The busy check and the read before typing come before read-back (#758).
+			if failReadback && captures == 3 {
+				return "", errors.New("synthetic read-back failure")
+			}
+			if !failReadback && captures >= 4 && captures <= 8 {
+				return "", errors.New("synthetic post-Enter capture failure")
 			}
 		case args[0] == "send-keys" && len(args) > 3 && args[3] == "-l":
 			typed++
@@ -323,9 +333,10 @@ func TestCodexWakeAttemptsThroughTheScheduler(t *testing.T) {
 	}
 	f.s.wake.send = f.s.providerWake
 	step(t, f.s)
-	if row := messageRow(t, f.s, message.ID); typed != 1 || enters != 1 || row.state != "uncertain" || row.wake != "pane_submission_unconfirmed" {
+	if row := messageRow(t, f.s, message.ID); typed != 1 || enters != firstEnters || row.state != "uncertain" || row.wake != reason {
 		t.Fatalf("first attempt: typed %d, enters %d, %+v", typed, enters, row)
 	}
+	// The read wait (#250) delays another attempt for an unread message.
 	step(t, f.s)
 	if typed != 1 {
 		t.Fatalf("typed again within the read wait: %d", typed)
@@ -333,6 +344,13 @@ func TestCodexWakeAttemptsThroughTheScheduler(t *testing.T) {
 	clock = clock.Add(wakeReadWait + time.Millisecond)
 	idle()
 	step(t, f.s)
+	if failReadback {
+		// The retained draft keeps the pane busy on the next attempt.
+		if captures <= 3 || typed != 1 || enters != 0 {
+			t.Fatalf("after a failed read-back: captures %d, typed %d, enters %d", captures, typed, enters)
+		}
+		return
+	}
 	if typed != 2 || enters != 2 {
 		t.Fatalf("after the read wait: typed %d, enters %d", typed, enters)
 	}
