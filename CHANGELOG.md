@@ -11,6 +11,14 @@ into a dated release section when promoted to `main`.
   Before, it ended `pane_submission_unconfirmed`. In a Codex pane that reason now means that
   Enter was sent, or that sending it failed, and the notice did not show as submitted. The
   Grok pane wake keeps `pane_submission_unconfirmed` for both cases.
+
+- Koinon recognizes the Grok Build Linux x86_64 and arm64 installer executables for MCP
+  registration and managed context cycles (#843). A nested Grok process with either name
+  counts as an agent CLI in pane proofs, Grok pane wakes, and terminal naming. The x86_64
+  executable name and version were read on a live host. Registration and the pane checks
+  were tested with synthetic fixtures for both names. The arm64 name comes from the installer
+  text. Koinon still recognizes a running Grok process after its executable file is replaced.
+
 - On macOS, registration and the other daemon Git calls no longer fail with
   `repository_git_timeout` because the first Git call is slow (#811). A launchd daemon gets
   `/usr/bin/git` from PATH, and that file is a shim that asks `xcrun` for the developer tools'

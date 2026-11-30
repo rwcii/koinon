@@ -3,7 +3,6 @@ package mcp
 import (
 	"encoding/json"
 	"errors"
-	"path/filepath"
 	"strings"
 
 	"github.com/rwcii/koinon/internal/core"
@@ -26,12 +25,11 @@ type grokParent int
 const (
 	grokNone   grokParent = iota // the parent is not a Grok process
 	grokTUI                      // a Grok terminal session in the default mode
-	grokLeader                   // Grok's leader process (`grok-native agent leader`)
+	grokLeader                   // Grok process with arguments that begin with `agent leader`
 )
 
-// grokProcess classifies the server's parent by its executable: grok-native, or the grok
-// link that macOS ps can report for it. The arguments only tell the leader
-// (`grok-native agent leader ...`) from a terminal session; they never admit a process.
+// grokProcess recognizes the server's parent by executable basename. Arguments that begin
+// with `agent leader` distinguish the leader from a terminal session.
 func grokProcess(command func(int) (string, []string, error), pid int) grokParent {
 	if command == nil || pid <= 1 {
 		return grokNone
@@ -40,7 +38,7 @@ func grokProcess(command func(int) (string, []string, error), pid int) grokParen
 	if err != nil {
 		return grokNone
 	}
-	if name := filepath.Base(executable); name != "grok-native" && name != "grok" {
+	if !platform.GrokExecutable(executable) {
 		return grokNone
 	}
 	if len(args) >= 3 && args[1] == "agent" && args[2] == "leader" {

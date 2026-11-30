@@ -110,3 +110,26 @@ Models reach MCP tools through Grok's `search_tool`/`use_tool` meta-tools.
 
 Chunks 02 and 03 are specified from these facts in `chunks/02-adapter.md` and
 `chunks/03-wake.md`.
+
+## Linux installer executable names (#843)
+
+This #843 check ran on 2026-11-30 on a Linux x86_64 workstation outside a container, separate
+from the 2026-10-12 container evidence above. The workstation had Grok Build 1.0.92 stable
+(build `b06756fd6256`) from the vendor's standalone installer. The Grok configuration recorded
+`installer = "internal"`.
+Running `readlink -f "$(command -v grok)"` resolved the installed command to
+`~/.grok/downloads/grok-linux-x86_64` (home directory abbreviated). Running that build with
+`--version` confirmed the version above.
+
+The [vendor installer](https://x.ai/cli/install.sh), read on 2026-11-30, maps Linux to
+`linux`, maps x86_64 and arm64 to `x86_64` and `aarch64`, and names the destination file
+`grok-$platform` in the download directory. It links `grok` to that file, giving
+`grok-linux-x86_64` and `grok-linux-aarch64`. Only the x86_64 executable ran on the host.
+The arm64 filename comes from the installer text, and arm64 coverage used synthetic tests.
+The host check recorded the executable name and version. The registration and foreground
+checks were exercised by the Go regression tests.
+
+The installer moves the completed download into the fixed destination path. A Linux check
+with a temporary stand-in executable confirmed that replacing its file while it was running
+changed the `/proc/PID/exe` basename from `grok-linux-x86_64` to
+`grok-linux-x86_64 (deleted)`.
