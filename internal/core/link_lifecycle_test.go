@@ -5,12 +5,10 @@ package core
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
-	"fmt"
 	"net"
 	"net/http"
-	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -337,16 +335,40 @@ func TestLinkSetupServeConflictKeepsSavedLink(t *testing.T) {
 	}
 }
 
-// A Tailscale diagnostic answers with its own code and next step, not storage_error (#788).
-func TestFailureAnswersTailscaleDiagnostic(t *testing.T) {
-	w := httptest.NewRecorder()
-	failure(w, fmt.Errorf("link name: %w", &remote.Diagnostic{Code: "tailscale_serve_conflict", Next: "choose another link port"}))
-	var body map[string]any
-	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+// The first `link name` without a port uses the default. An existing Serve forward must
+// produce the diagnostic and leave both the unnamed daemon and that forward alone (#788).
+func TestLinkNameRouteRefusesUsedDefaultPortBeforeSaving(t *testing.T) {
+	d, root, fake := remoteFixture(t)
+	if err := d.remoteEnable(context.Background(), 0); err != nil {
 		t.Fatal(err)
 	}
-	if w.Code != http.StatusConflict || body["code"] != "tailscale_serve_conflict" || body["error"] != "choose another link port" {
-		t.Fatalf("diagnostic answer: %d %v", w.Code, body)
+	port := strconv.Itoa(link.DefaultPort)
+	foreign := remote.TCPConfig{TCPForward: "127.0.0.1:1"}
+	fake.mu.Lock()
+	fake.config.TCP[port] = foreign
+	fake.mu.Unlock()
+
+	h := &linkHost{d: d, root: root}
+	bearer := linkBearer(t, h)
+	token := newMaintainerToken(t, d, bearer, "link-conflict-test")
+	status, reply := maintainerCall(t, d, bearer, token, "link-name", map[string]any{"name": "alpha"})
+	next, _ := reply["error"].(string)
+	if status != http.StatusConflict || reply["code"] != "tailscale_serve_conflict" ||
+		!strings.Contains(next, "TCP port "+port) || !strings.Contains(next, "choose another link port") {
+		t.Errorf("diagnostic answer: %d %v", status, reply)
+	}
+	if s := h.state(t); s.Name != "" || s.Port != 0 {
+		t.Errorf("a refused first setup saved name %q and port %d", s.Name, s.Port)
+	}
+	c, err := ReadRemoteConfig(root)
+	if err != nil || c == nil || c.Link != nil || c.LinkOwned {
+		t.Errorf("a refused first setup changed the link journal: %+v, %v", c, err)
+	}
+	fake.mu.Lock()
+	got := fake.config.TCP[port]
+	fake.mu.Unlock()
+	if got != foreign {
+		t.Errorf("a refused first setup changed the foreign forward: %+v", got)
 	}
 }
 
