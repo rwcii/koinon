@@ -114,6 +114,11 @@ The arm64 filename comes from the installer text, and arm64 coverage used synthe
 The host check recorded the executable name and version. The registration and foreground
 checks were exercised by the Go regression tests.
 
+The installer moves the completed download into the fixed destination path. A Linux check
+with a temporary stand-in executable confirmed that replacing its file while it was running
+changed the `/proc/PID/exe` basename from `grok-linux-x86_64` to
+`grok-linux-x86_64 (deleted)`.
+
 ## Consequences for the plan
 
 - Per-call identity exists for top-level sessions: one MCP server per session with the
