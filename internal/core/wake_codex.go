@@ -66,17 +66,19 @@ func (s *Store) wakeCodexPane(ctx context.Context, session Session, activity Ses
 	if !codexIdle(before) {
 		return waiting("receiver_busy"), true
 	}
-	// The fixed notice as literal keys, then Enter: nothing else reaches the pane.
+	// The fixed notice as literal keys, then Enter: nothing else reaches the pane. A failure
+	// before Enter has its own reason, so the delivery record shows that no Enter was sent and
+	// that typed text can stay in the composer (#827).
 	if _, err := h.tmux(ctx, socket, "send-keys", "-t", pane, "-l", notice); err != nil {
-		return uncertain("pane_submission_unconfirmed"), true
+		return uncertain("pane_enter_not_sent"), true
 	}
 	if !pause(ctx, codexSubmitPause) {
-		return uncertain("pane_submission_unconfirmed"), true
+		return uncertain("pane_enter_not_sent"), true
 	}
 	// Enter only when the composer holds exactly the notice and the pane is still proven.
 	typed, err := h.tmux(ctx, socket, "capture-pane", "-p", "-e", "-J", "-t", pane)
 	if err != nil || squeeze(codexDraft(typed)) != squeeze(notice) || codexForeground(ctx, h, pid, start, socket, pane) != nil {
-		return uncertain("pane_submission_unconfirmed"), true
+		return uncertain("pane_enter_not_sent"), true
 	}
 	if _, err := h.tmux(ctx, socket, "send-keys", "-t", pane, "Enter"); err != nil {
 		return uncertain("pane_submission_unconfirmed"), true

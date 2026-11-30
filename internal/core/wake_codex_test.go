@@ -265,10 +265,18 @@ fi`, 1)
 	f.untouched(p)
 }
 
-// Through the scheduler, each attempt types the notice once and presses Enter once. An
-// unconfirmed submission is uncertain, and the existing read wait (#250) offers the unread
-// message again after it, as for every provider.
+// The scheduler records whether the pane wake failed before or after attempting Enter.
 func TestCodexWakeAttemptsThroughTheScheduler(t *testing.T) {
+	t.Run("read-back fails before Enter", func(t *testing.T) {
+		testCodexWakeThroughScheduler(t, true, 0, "pane_enter_not_sent")
+	})
+	t.Run("submission remains unconfirmed", func(t *testing.T) {
+		testCodexWakeThroughScheduler(t, false, 1, "pane_submission_unconfirmed")
+	})
+}
+
+func testCodexWakeThroughScheduler(t *testing.T, failReadback bool, firstEnters int, reason string) {
+	t.Helper()
 	f := newCodexFixture(t)
 	ctx := context.Background()
 	p := f.pane("idle", "")
@@ -309,10 +317,12 @@ func TestCodexWakeAttemptsThroughTheScheduler(t *testing.T) {
 		switch {
 		case args[0] == "capture-pane":
 			captures++
-			// The reads after Enter fail: the submission stays unconfirmed. The busy check, the
-			// read before typing and the readback come first (#758).
-			if captures >= 4 && captures <= 8 {
-				return "", errors.New("synthetic capture failure")
+			// The busy check and the read before typing come before read-back (#758).
+			if failReadback && captures == 3 {
+				return "", errors.New("synthetic read-back failure")
+			}
+			if !failReadback && captures >= 4 && captures <= 8 {
+				return "", errors.New("synthetic post-Enter capture failure")
 			}
 		case args[0] == "send-keys" && len(args) > 3 && args[3] == "-l":
 			typed++
@@ -323,9 +333,10 @@ func TestCodexWakeAttemptsThroughTheScheduler(t *testing.T) {
 	}
 	f.s.wake.send = f.s.providerWake
 	step(t, f.s)
-	if row := messageRow(t, f.s, message.ID); typed != 1 || enters != 1 || row.state != "uncertain" || row.wake != "pane_submission_unconfirmed" {
+	if row := messageRow(t, f.s, message.ID); typed != 1 || enters != firstEnters || row.state != "uncertain" || row.wake != reason {
 		t.Fatalf("first attempt: typed %d, enters %d, %+v", typed, enters, row)
 	}
+	// The read wait (#250) delays another attempt for an unread message.
 	step(t, f.s)
 	if typed != 1 {
 		t.Fatalf("typed again within the read wait: %d", typed)
@@ -333,21 +344,81 @@ func TestCodexWakeAttemptsThroughTheScheduler(t *testing.T) {
 	clock = clock.Add(wakeReadWait + time.Millisecond)
 	idle()
 	step(t, f.s)
+	if failReadback {
+		// The retained draft keeps the pane busy on the next attempt.
+		if row := messageRow(t, f.s, message.ID); captures <= 3 || typed != 1 || enters != 0 || row.state != "waiting" || row.wake != "receiver_busy" {
+			t.Fatalf("after a failed read-back: captures %d, typed %d, enters %d, %+v", captures, typed, enters, row)
+		}
+		return
+	}
 	if typed != 2 || enters != 2 {
 		t.Fatalf("after the read wait: typed %d, enters %d", typed, enters)
 	}
 }
 
-// Enter is sent only after the composer shows exactly the notice.
+// Enter is sent only after the composer shows exactly the notice. A failed read-back has its
+// own reason, so the record shows that no Enter was sent (#827).
 func TestCodexWakeReadsTheComposerBackBeforeEnter(t *testing.T) {
 	f := newCodexFixture(t)
 	p := f.pane("noecho", "")
-	if got := f.s.providerWake(context.Background(), f.session(p.host, p.id, "idle"), codexTestNotice); got != uncertain("pane_submission_unconfirmed") {
+	if got := f.s.providerWake(context.Background(), f.session(p.host, p.id, "idle"), codexTestNotice); got != uncertain("pane_enter_not_sent") {
 		t.Fatalf("wake: %v", got)
 	}
 	time.Sleep(200 * time.Millisecond)
 	if got := f.received(p); got != "" {
 		t.Fatalf("Enter was sent without a read-back: received %q", got)
+	}
+}
+
+// Failures before Enter keep the same reason even after the notice reached the composer.
+func TestCodexWakePreEnterFailures(t *testing.T) {
+	for _, phase := range []string{"typing", "pause", "foreground proof"} {
+		t.Run(phase, func(t *testing.T) {
+			f := newCodexFixture(t)
+			p := f.pane("idle", "")
+			session := f.session(p.host, p.id, "idle")
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+
+			realTmux, realGroups := f.s.tmux, f.s.processGroups
+			typed, readBack, checkedForeground := false, false, false
+			enters := 0
+			f.s.tmux = func(ctx context.Context, executable, socket string, args ...string) (string, error) {
+				switch {
+				case args[0] == "send-keys" && len(args) > 3 && args[3] == "-l":
+					if phase == "typing" {
+						return "", errors.New("synthetic typing failure")
+					}
+					out, err := realTmux(ctx, executable, socket, args...)
+					typed = err == nil
+					if typed && phase == "pause" {
+						cancel()
+					}
+					return out, err
+				case args[0] == "capture-pane" && typed:
+					readBack = true
+				case args[0] == "send-keys" && args[len(args)-1] == "Enter":
+					enters++
+				}
+				return realTmux(ctx, executable, socket, args...)
+			}
+			f.s.processGroups = func() (map[int]platform.ProcessGroup, error) {
+				groups, err := realGroups()
+				if typed && phase == "foreground proof" && err == nil {
+					checkedForeground = true
+					host := groups[p.host]
+					host.Foreground = 0
+					groups[p.host] = host
+				}
+				return groups, err
+			}
+			got := f.s.providerWake(ctx, session, codexTestNotice)
+			if got != uncertain("pane_enter_not_sent") || enters != 0 ||
+				typed != (phase != "typing") || readBack != (phase == "foreground proof") || readBack != checkedForeground {
+				t.Fatalf("wake: %v, typed %t, read-back %t, rechecked foreground %t, enters %d",
+					got, typed, readBack, checkedForeground, enters)
+			}
+		})
 	}
 }
 
