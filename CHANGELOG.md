@@ -20,6 +20,14 @@ into a dated release section when promoted to `main`.
   `computer_offline` answer, audit refusal codes and operation receipts. A dashboard notice
   shows the code only, except for `tailscale_serve_conflict`.
 
+- A Codex pane wake that sends no Enter now says so in its delivery record (#827). When typing
+  the notice, the pause after it, its read-back or the pane's proof before Enter fails, the
+  wake ends `uncertain` with `pane_enter_not_sent`, and the typed text can stay in the input.
+  Before, it ended `pane_submission_unconfirmed`. In a Codex pane that reason now means that
+  Enter was sent, or that sending it failed, and the notice did not show as submitted. The
+  Grok pane wake uses `pane_submission_unconfirmed` for a typing failure or an unconfirmed
+  submission.
+
 - Koinon recognizes the Grok Build Linux x86_64 and arm64 installer executables for MCP
   registration and managed context cycles (#843). A nested Grok process with either name
   counts as an agent CLI in pane proofs, Grok pane wakes, and terminal naming. The x86_64

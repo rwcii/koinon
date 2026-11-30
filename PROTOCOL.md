@@ -1825,9 +1825,15 @@ an 80-column pane where the status line wraps (#761), or the startup warnings ma
 (#825). A screen without that footer counts as busy. Each attempt sends the notice once with `send-keys -l`,
 reads the input back, and sends Enter once, only when the input holds exactly the notice. It
 records `notified` only when a later read shows the input empty and the notice as the latest
-submitted prompt; otherwise `uncertain` with `pane_submission_unconfirmed`. The read wait and
-retries above apply unchanged: a message still unread after its read wait gets a new attempt. A
-session inbox notice, a session without a pane and a direct start keep the queue.
+submitted prompt. When typing the notice, the pause after it, the read-back or the pane's proof
+before Enter fails, it sends no Enter and records `uncertain` with `pane_enter_not_sent`; the
+typed text can stay in the input. A later attempt that reads the retained draft in a
+proven pane waits as `receiver_busy`. If the pane cannot be proved, the attempt can wait as
+`codex_target_unavailable` or `tmux_unavailable`. When sending Enter fails, or a read after
+Enter does not show the submitted notice, it records `uncertain` with
+`pane_submission_unconfirmed`. Enter may have reached the pane. The read wait and retries
+above apply. A message still unread after its read wait gets a new attempt. A session inbox
+notice, a session without a pane and a direct start keep the queue.
 
 The `codex queue` command has 3 seconds, or less when the session expires sooner. Exit 0 is
 `accepted`. A normal non-zero exit is `waiting` with `queue_failed`: the queue did not take the
