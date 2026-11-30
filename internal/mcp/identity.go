@@ -25,11 +25,11 @@ type grokParent int
 const (
 	grokNone   grokParent = iota // the parent is not a Grok process
 	grokTUI                      // a Grok terminal session in the default mode
-	grokLeader                   // Grok's leader process (`grok-native agent leader`)
+	grokLeader                   // Grok process with arguments that begin with `agent leader`
 )
 
-// grokProcess classifies the server's parent by its executable. Arguments distinguish
-// the leader (`grok agent leader ...`) from a terminal session.
+// grokProcess recognizes the server's parent by executable basename. Arguments that begin
+// with `agent leader` distinguish the leader from a terminal session.
 func grokProcess(command func(int) (string, []string, error), pid int) grokParent {
 	if command == nil || pid <= 1 {
 		return grokNone

@@ -98,6 +98,22 @@ Claude-style `.claude/settings*.json`. MCP tools are named `server__tool`; the n
 rule for Koinon's tools is `MCPTool(koinon__*)` (or `mcp__koinon` in the Claude spelling).
 Models reach MCP tools through Grok's `search_tool`/`use_tool` meta-tools.
 
+## Linux installer executable names (#843)
+
+On 2026-11-30, the Linux x86_64 host had Grok Build 1.0.92 stable (build `b06756fd6256`)
+from the vendor's standalone installer. The Grok configuration recorded `installer = "internal"`.
+Running `readlink -f "$(command -v grok)"` resolved the installed command to
+`~/.grok/downloads/grok-linux-x86_64` (home directory abbreviated). Running that build with
+`--version` confirmed the version above.
+
+The [vendor installer](https://x.ai/cli/install.sh), read on 2026-11-30, maps Linux to
+`linux`, maps x86_64 and arm64 to `x86_64` and `aarch64`, and names the destination file
+`grok-$platform` in the download directory. It links `grok` to that file, giving
+`grok-linux-x86_64` and `grok-linux-aarch64`. Only the x86_64 executable ran on the host.
+The arm64 filename comes from the installer text, and arm64 coverage used synthetic tests.
+The host check recorded the executable name and version. The registration and foreground
+checks were exercised by the Go regression tests.
+
 ## Consequences for the plan
 
 - Per-call identity exists for top-level sessions: one MCP server per session with the
