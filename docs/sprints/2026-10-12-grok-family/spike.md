@@ -98,10 +98,25 @@ Claude-style `.claude/settings*.json`. MCP tools are named `server__tool`; the n
 rule for Koinon's tools is `MCPTool(koinon__*)` (or `mcp__koinon` in the Claude spelling).
 Models reach MCP tools through Grok's `search_tool`/`use_tool` meta-tools.
 
+## Consequences for the plan
+
+- Per-call identity exists for top-level sessions: one MCP server per session with the
+  session's `GROK_SESSION_ID`. A subagent's call carries its parent's ID at the server; only a
+  `PreToolUse` hook sees the real caller, and it can refuse the call but not relabel it.
+- Host, pane and directory evidence from process ancestry and environment holds only in the
+  default mode. In leader mode it names the leader and the first TUI for every session.
+- An exact-session wake exists only in leader mode.
+- `/clear` leaves the previous session's MCP server running.
+
+Chunks 02 and 03 are specified from these facts in `chunks/02-adapter.md` and
+`chunks/03-wake.md`.
+
 ## Linux installer executable names (#843)
 
-On 2026-11-30, the Linux x86_64 host had Grok Build 1.0.92 stable (build `b06756fd6256`)
-from the vendor's standalone installer. The Grok configuration recorded `installer = "internal"`.
+This #843 check ran on 2026-11-30 on a Linux x86_64 workstation outside a container, separate
+from the 2026-10-12 container evidence above. The workstation had Grok Build 1.0.92 stable
+(build `b06756fd6256`) from the vendor's standalone installer. The Grok configuration recorded
+`installer = "internal"`.
 Running `readlink -f "$(command -v grok)"` resolved the installed command to
 `~/.grok/downloads/grok-linux-x86_64` (home directory abbreviated). Running that build with
 `--version` confirmed the version above.
@@ -118,16 +133,3 @@ The installer moves the completed download into the fixed destination path. A Li
 with a temporary stand-in executable confirmed that replacing its file while it was running
 changed the `/proc/PID/exe` basename from `grok-linux-x86_64` to
 `grok-linux-x86_64 (deleted)`.
-
-## Consequences for the plan
-
-- Per-call identity exists for top-level sessions: one MCP server per session with the
-  session's `GROK_SESSION_ID`. A subagent's call carries its parent's ID at the server; only a
-  `PreToolUse` hook sees the real caller, and it can refuse the call but not relabel it.
-- Host, pane and directory evidence from process ancestry and environment holds only in the
-  default mode. In leader mode it names the leader and the first TUI for every session.
-- An exact-session wake exists only in leader mode.
-- `/clear` leaves the previous session's MCP server running.
-
-Chunks 02 and 03 are specified from these facts in `chunks/02-adapter.md` and
-`chunks/03-wake.md`.

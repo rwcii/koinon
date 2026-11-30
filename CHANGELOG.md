@@ -8,9 +8,9 @@ into a dated release section when promoted to `main`.
 - Koinon recognizes the Grok Build Linux x86_64 and arm64 installer executables for MCP
   registration and managed context cycles (#843). A nested Grok process with either name
   counts as an agent CLI in pane proofs, Grok pane wakes, and terminal naming. The x86_64
-  executable was checked on a live host. The arm64 name comes from the installer text and
-  was tested with synthetic fixtures only. Koinon still recognizes a running Grok process
-  after its executable file is replaced.
+  executable name and version were read on a live host. Registration and the pane checks
+  were tested with synthetic fixtures for both names. The arm64 name comes from the installer
+  text. Koinon still recognizes a running Grok process after its executable file is replaced.
 
 - On macOS, registration and the other daemon Git calls no longer fail with
   `repository_git_timeout` because the first Git call is slow (#811). A launchd daemon gets
