@@ -68,6 +68,8 @@ type PermissionsResult struct {
 	SettingsFile string `json:"settings_file,omitempty"`
 	// AdditionalSettingsFile is the Codex command rules file when both files need a rule.
 	AdditionalSettingsFile string `json:"additional_settings_file,omitempty"`
+	// CommandRuleNote names a Codex command rules file that could not be read or written.
+	CommandRuleNote string `json:"command_rule_note,omitempty"`
 	// Outcome is present, missing, added, different, unreadable or manual.
 	Outcome string   `json:"outcome"`
 	Missing []string `json:"missing,omitempty"`
@@ -128,7 +130,7 @@ func Permissions(o Options, add bool) (PermissionsResult, error) {
 	case "codex":
 		var root string
 		if root, err = codexHome(o); err == nil {
-			err = codexPermissions(&result, root, add)
+			err = codexPermissions(&result, root, add, o.codexConfigOnly)
 		}
 	case "opencode":
 		var root string
@@ -304,15 +306,22 @@ func codexApproval(result *PermissionsResult, path string, add bool) error {
 	})
 }
 
-func codexPermissions(result *PermissionsResult, root string, add bool) error {
+func codexPermissions(result *PermissionsResult, root string, add, configOnly bool) error {
 	configFile := filepath.Join(root, "config.toml")
+	if configOnly {
+		return codexApproval(result, configFile, add)
+	}
 	rules := statusLine{settings: filepath.Join(root, "rules", "koinon.rules"), label: "Codex command rules"}
 	if err := codexApproval(result, configFile, false); err != nil {
 		return err
 	}
 	raw, err := rules.readRaw()
 	if err != nil {
-		return err
+		result.CommandRuleNote = fmt.Sprintf("%s: %v", rules.settings, err)
+		if add && result.Outcome == "missing" {
+			return codexApproval(result, configFile, true)
+		}
+		return nil
 	}
 	for line := range strings.SplitSeq(string(raw), "\n") {
 		if strings.TrimSpace(line) == codexVerdictRule {
@@ -343,17 +352,22 @@ func codexPermissions(result *PermissionsResult, root string, add bool) error {
 		}
 		return nil
 	}
-	if err := os.MkdirAll(filepath.Dir(rules.settings), 0700); err != nil {
-		return err
-	}
 	var data bytes.Buffer
 	data.Write(raw)
 	if len(raw) > 0 && raw[len(raw)-1] != '\n' {
 		data.WriteByte('\n')
 	}
 	fmt.Fprintln(&data, codexVerdictRule)
-	if err := rules.writeRaw(raw, data.Bytes()); err != nil {
-		return err
+	write := os.MkdirAll(filepath.Dir(rules.settings), 0700)
+	if write == nil {
+		write = rules.writeRaw(raw, data.Bytes())
+	}
+	if write != nil {
+		result.CommandRuleNote = fmt.Sprintf("%s: %v", rules.settings, write)
+		if result.Outcome == "different" {
+			return nil
+		}
+		return write
 	}
 	result.Added = append(slices.Clone(result.Added), codexVerdictRule)
 	if result.Outcome != "different" {
@@ -532,6 +546,10 @@ func Offer(o Options, permissions func(Options, bool) (PermissionsResult, error)
 	if result.ProjectCheckNote != "" {
 		fmt.Fprintf(tell, "%s: %s\n", o.Family, result.ProjectCheckNote)
 	}
+	commandRuleNote := result.CommandRuleNote
+	if commandRuleNote != "" {
+		fmt.Fprintf(tell, "%s: command rule skipped: %s\n", o.Family, commandRuleNote)
+	}
 	switch result.Outcome {
 	case "missing", "different":
 		files := result.SettingsFile
@@ -549,6 +567,7 @@ func Offer(o Options, permissions func(Options, bool) (PermissionsResult, error)
 		if err != nil || !yes {
 			return result, err
 		}
+		o.codexConfigOnly = commandRuleNote != ""
 		if result, err = permissions(o, true); err != nil {
 			var refused SettingsError
 			result.Reason = err.Error()
@@ -562,6 +581,11 @@ func Offer(o Options, permissions func(Options, bool) (PermissionsResult, error)
 				result.Outcome = "unreadable"
 				fmt.Fprintf(tell, "%s: not changed: %v\n", o.Family, err)
 			}
+		} else if result.CommandRuleNote != "" {
+			fmt.Fprintf(tell, "%s: command rule skipped: %s\n", o.Family, result.CommandRuleNote)
+		}
+		if o.codexConfigOnly {
+			result.CommandRuleNote = commandRuleNote
 		}
 	case "manual":
 		fmt.Fprintf(tell, "%s: %s\n", o.Family, result.Note)

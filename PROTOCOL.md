@@ -2527,7 +2527,8 @@ of items. Reads move no inbox read or acknowledgement marker and no memory curso
 - `POST /v1/decisions/get` takes `caller` and `reference` and returns every field with
   `state`, `revision`, `author_family`, `author_name`, times, the last close (`closed_by`,
   `closed_at`, `outcome_note`), the current `verdict` with its snapshot and deliveries (or
-  `null`) and `verdicts`, the number of verdicts in its history. A deep-archived reference
+  `null`), `verdicts` (the number of verdicts in its history), and `runs` (up to 16 retained
+  command run records, newest first, when available). A deep-archived reference
   is `deep_archived` with `details` `moved_at` and `restore`. An unknown reference is
   `not_found`. Recipients are resolved again on each read: `kind` `participant` (an address)
   or `peer` (a peer name), or `resolved: false` with `reason` `unknown_name`. A recipient
@@ -3455,8 +3456,8 @@ from elsewhere. Peer message bodies appear here, escaped, and nowhere else outsi
     argument is accepted. The action never waits for the agent to register. The launcher's
     `--tmux-session` result adds `nested` and `nested_incomplete` when it found nested
     repositories; the sessions view shows the launch record's list with each session registered with it.
-- **Audit log.** A request that fails the session, host, origin or CSRF check writes no record.
-  After those checks, each action writes one record: time, action, target (which ends with
+- **Audit log.** A dashboard request that fails the session, host, origin or CSRF check writes no record.
+  After those checks, each dashboard action writes one record: time, action, target (which ends with
   ` by dashboard`, PDR 009, Decision 4, followed for a verdict by ` at HOST`, the Host of the
   page that posted it, PDR 007, Decision 2), result (`accepted`,
   `refused`, `started` while a launch runs, or `unknown`) and a fixed reason code. A record never
@@ -3468,9 +3469,11 @@ from elsewhere. Peer message bodies appear here, escaped, and nowhere else outsi
   refusal is recorded only when storage can hold it. A launch writes its record first and sets
   the result when the launcher returns; when that update cannot be written, the notice says
   `launched_unrecorded` or `launch_refused_unrecorded`, and the maintenance loop writes the
-  result later without starting anything again. A daemon start sets every launch record still
-  `started` to `unknown` with `daemon_restarted`. The maintenance sweep keeps 90 days and at
-  most 10,000 records.
+  result later without starting anything again. Approved command runs also use the audit log.
+  Their action is `verdict-exec`, their target is `REF verdict N command M`, and their result
+  is `started`, `completed`, `refused` or `unknown`. At startup, the daemon marks any launch
+  or approved command still `started` as `unknown` with `daemon_restarted`. The maintenance
+  sweep keeps 90 days and at most 10,000 records.
 
 Observations are memory-only, allowlisted values: a model ID (at most 128 printable characters),
 context limit and used tokens, an activity state (`busy`, `idle` or `waiting`) and a tmux socket,
@@ -3739,7 +3742,9 @@ An explicit Codex MCP mode keeps `outcome: "different"` and `settings_file` for
 with its file in `additional_settings_file`. If the MCP rule was added and the command
 rule write failed, the report is `added` with a `reason` and lists the `config.toml`
 change in `changed`.
-The agy result can include `project_check_source` for the discovered facts file
+A Codex command rule file error sets `command_rule_note` to the diagnostic and that
+file’s path. It leaves the MCP setting outcome available and offers only the rules that
+can be read. The agy result can include `project_check_source` for the discovered facts file
 and `project_check_note` for a lookup, read or validation failure. Missing Git, a missing
 worktree or a missing facts file gives no note. Setup skips the lookup when it removes the
 agy status line. Non-terminal setup and the corresponding `agents` entry for

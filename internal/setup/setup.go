@@ -31,6 +31,8 @@ type Options struct {
 	Opencode string // OpenCode global configuration directory; default $XDG_CONFIG_HOME/opencode
 	// CodexHome holds the Codex hooks.json; default $CODEX_HOME, else ~/.codex.
 	CodexHome string
+	// codexConfigOnly limits an accepted offer to the settings file shown in its prompt.
+	codexConfigOnly bool
 	// Claude status line: the Go state directory that keeps the saved entry, the Claude
 	// configuration directory (default $CLAUDE_CONFIG_DIR, else ~/.claude), and a removal.
 	StateDir         string

@@ -156,6 +156,34 @@ func TestDecisionBoard(t *testing.T) {
 	}
 }
 
+func TestDecisionBoardLoadsCommandRunsOnlyInLookup(t *testing.T) {
+	d, root := startTestDaemon(t)
+	client := newActionClient(t, d, root)
+	ctx := context.Background()
+	peer := join(t, d.store, "claude", "synthetic-board-run", "")
+	const ref = "EXEC-LOOKUP"
+	mustCreate(t, d.store, Key{"claude", peer.ID}, ref, DecisionFields{
+		Title: ptr("Publish the fixture branch"), Kind: ptr("decision"),
+		Commands: &[]string{"synthetic-command"},
+	})
+	mustVerdict(t, d.store, ref, 1, "approved")
+	target := fmt.Sprintf("%s verdict %d command %d", ref, 1, 1)
+	if _, err := fixtureExec(d.store, "INSERT INTO audit(at,action,target,result,reason) VALUES (?, 'verdict-exec', ?, 'unknown', 'command_unconfirmed')",
+		d.store.now().UnixMilli(), target); err != nil {
+		t.Fatal(err)
+	}
+	grid, err := d.store.dashboardDecisions(ctx, url.Values{})
+	if err != nil || len(grid.Cards) != 1 || len(grid.Cards[0].Runs) != 0 {
+		t.Fatalf("grid cards = %+v, error = %v", grid.Cards, err)
+	}
+	lookup := dashboardDo(t, d, "GET", "/dashboard/decisions?ref="+ref, client.cookie, nil, nil)
+	for _, want := range []string{"Command runs", target, "command_unconfirmed"} {
+		if lookup.status != 200 || !strings.Contains(lookup.body, want) {
+			t.Fatalf("lookup missing %q: status %d, body %s", want, lookup.status, lookup.body)
+		}
+	}
+}
+
 // TestDecisionBoardSubagentRow shows an active subagent like any other agent session: its
 // public name, its native work and the waiting references that name it.
 func TestDecisionBoardSubagentRow(t *testing.T) {

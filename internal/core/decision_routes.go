@@ -18,8 +18,8 @@ func (d *Daemon) decisionRoutes(mux *http.ServeMux) {
 			failure(w, err)
 			return
 		}
-		_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(VerdictExecTimeout + 5*time.Second))
-		ctx, cancel := context.WithTimeout(r.Context(), VerdictExecTimeout)
+		_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(verdictResponseTimeout))
+		ctx, cancel := context.WithTimeout(r.Context(), verdictExecTimeout)
 		defer cancel()
 		id, err := d.store.executeVerdict(ctx, d.root, req, runVerdictCommand)
 		if err != nil {

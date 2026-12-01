@@ -301,17 +301,23 @@ The Codex implementation and Claude coordination for #852 made these design choi
   If the daemon cannot record the result, the row stays running until daemon startup
   marks it unknown. The user checks the live target before retrying an unknown result.
 
-**Command binding, 2026-12-01, 03:17 UTC.** Robert Capps considered whether a precheck of the PR
-creation branch was sufficient or the operation itself should enforce the approved target.
-His board verdict was “Approved” for “Bind supported commands to their target and defer
-commands that cannot enforce the binding.” The command must name the same repository,
-PR or branch, and SHA as the card. A direct merge uses GitHub's head match.
-A push names the full source commit and uses an explicit destination lease, including an
-empty lease when the card approves creating a missing branch. A precheck alone leaves a
-window for the branch to move. Release PR creation and general commands are deferred
-until the operation can enforce their approved targets at execution. Codex and Claude
-limited the first implementation to GitHub.com so that the isolated push and merge use
-the same fixed host as the approved target and the local GitHub CLI credentials.
+- The first implementation uses GitHub.com. Codex and Claude chose the fixed host so
+  the isolated push and merge use the host named by the approved target and the local
+  GitHub CLI credentials.
+
+**Command binding**
+
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-01, 03:17 UTC, on the decision board.
+- **Context:** A precheck of the PR creation branch could confirm the approved target before
+  execution, or the operation could enforce the target when it ran.
+- **Decision:** Robert approved “Bind supported commands to their target and defer commands
+  that cannot enforce the binding.”
+- **Reason and scope:** A precheck leaves time for a branch to move. The command must bind the
+  repository, PR or branch, and SHA to the card. A direct merge uses GitHub's head match.
+  A push names the full source commit and uses the approved destination lease, including an
+  empty lease for branch creation. Release PR creation and general commands wait until
+  the operation can enforce the approved target at execution.
 
 The merge target follows [WDR 004, Decision 8](../../engineering/wdr/004-publication-and-verification.md#9-decision-8-preflight-and-the-maintainers-approval-before-develop-the-maintainer-merges-main).
 

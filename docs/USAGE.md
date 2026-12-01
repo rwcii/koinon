@@ -265,17 +265,8 @@ change them with `decision_edit` (`koinon decision edit --reference REF --if-rev
 Agents read decision status with `decision_list` (`--filter waiting|active|returned|in_progress|archived|mine`,
 paged with `--after`) and `decision_get` (`--reference REF`).
 
-### Run an approved command
-
-Put the exact command in the card's command list. For a GitHub merge, use
-`OWNER/REPO#PR->BASE@FULLHEAD` in Where. For a GitHub push, use
-`OWNER/REPO:refs/heads/BRANCH@DESTINATION_SHA` and run from the source checkout.
-After approval, run `koinon verdict exec --reference REF -- COMMAND...`. The card shows
-each run and its result. If the result is unconfirmed, check the live target before
-retrying. See the supported GitHub command forms and native rules in
-[Permissions](PERMISSIONS.md#run-a-command-from-an-approved-card).
-
 ### Write and read cards
+
 Use the card form in the guide's Decisions section (`koinon guide --agent FAMILY`) and write
 card prose in ASD-STE100; context, recommendation and agent text are Markdown, and
 terminal-copy commands are printable ASCII. The `decision_create` and `decision_edit` field
@@ -372,6 +363,16 @@ acknowledged, Koinon moves the whole record to `decisions/YYYY-MM.jsonl` in its 
 directory. `decision_get` then answers `deep_archived`, and `decision_restore` (`koinon
 decision restore --reference REF`) brings the item back into the archive, with its
 withdrawals.
+
+### Run an approved command
+
+Put the exact command in the card's command list. For a GitHub merge, use
+`OWNER/REPO#PR->BASE@FULLHEAD` in Where. For a GitHub push, use
+`OWNER/REPO:refs/heads/BRANCH@DESTINATION_SHA` and run from the source checkout.
+After approval, run `koinon verdict exec --reference REF -- COMMAND...`. The card shows
+each run and its result. If the result is unconfirmed, check the live target before
+retrying. See the supported GitHub command forms and native rules in
+[Permissions](PERMISSIONS.md#run-a-command-from-an-approved-card).
 
 ## Peer status
 

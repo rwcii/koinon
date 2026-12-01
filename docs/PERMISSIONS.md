@@ -27,6 +27,8 @@ their output reports each family's rules in `permissions`: `present`, `missing`,
 `config.toml`, it can still offer the command rule in the separate file named by
 `additional_settings_file`. If the MCP rule was added and the command rule write failed,
 the report is `added` with a `reason` and lists the `config.toml` change in `changed`.
+A command rule file error is reported in `command_rule_note` with that file’s path. An
+unreadable command rules file leaves the MCP setting available for review and acceptance.
 A symbolic link, a file without
 user ownership, a file over 1 MiB or a file in an unexpected form is refused. `koinon
 uninstall` leaves the rules in place.
@@ -40,6 +42,9 @@ Koinon checks the local board's approved revision, matches the exact arguments a
 the live target. The dashboard card and audit log show the run. On a refusal, open a decision
 card with the command and the refusal text, and continue work that can proceed. See PDR 005,
 Decision 3. Other approved commands follow their existing procedures.
+
+Native matching for the three `koinon verdict exec` rules in this document has yet to be
+verified in the corresponding native clients.
 
 The supported forms use GitHub.com. Replace each placeholder with the actual value before
 you add the command to the card.

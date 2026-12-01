@@ -587,6 +587,38 @@ func TestOpenCodeOfferKeepsDifferentPermission(t *testing.T) {
 	}
 }
 
+func TestCodexOfferReadsConfigWhenCommandRulesAreUnreadable(t *testing.T) {
+	root := t.TempDir()
+	config := filepath.Join(root, "config.toml")
+	rules := filepath.Join(root, "rules", "koinon.rules")
+	if err := os.WriteFile(config, []byte("[mcp_servers.koinon]\ncommand = 'k'\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Dir(rules), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("unreadable-target", rules); err != nil {
+		t.Fatal(err)
+	}
+	var tell bytes.Buffer
+	prompted := false
+	result, err := Offer(Options{Family: "codex", CodexHome: root}, Permissions, func(prompt string) (bool, error) {
+		prompted = true
+		if want := "Add them to " + config + "?"; prompt != want {
+			t.Fatalf("prompt %q, want %q", prompt, want)
+		}
+		// A rule that becomes readable at confirmation still needs its own offer.
+		return true, os.Remove(rules)
+	}, &tell)
+	if err != nil || !prompted || result.Outcome != "added" || result.AddedSettingsFile() != config ||
+		!slices.Equal(result.Added, CodexPermissions) || !strings.Contains(tell.String(), rules) {
+		t.Fatalf("result %+v, error %v, output %q", result, err, tell.String())
+	}
+	if _, err := os.Stat(rules); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("unoffered command rule was written: %v", err)
+	}
+}
+
 func TestCodexOfferReportsPartialAdd(t *testing.T) {
 	root := t.TempDir()
 	config := filepath.Join(root, "config.toml")
@@ -616,6 +648,34 @@ func TestCodexOfferReportsPartialAdd(t *testing.T) {
 	}
 	if _, err := os.Stat(rules); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("command rules file: %v", err)
+	}
+}
+
+func TestCodexOfferKeepsDifferentConfigWhenCommandRuleWriteFails(t *testing.T) {
+	root := t.TempDir()
+	config := filepath.Join(root, "config.toml")
+	rules := filepath.Join(root, "rules", "koinon.rules")
+	original := []byte("[mcp_servers.koinon]\ncommand = 'k'\ndefault_tools_approval_mode = 'prompt'\n")
+	if err := os.WriteFile(config, original, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(root, "rules", ".koinon.rules.koinon", "occupied"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	var tell bytes.Buffer
+	result, err := Offer(Options{Family: "codex", CodexHome: root}, Permissions, func(prompt string) (bool, error) {
+		if want := "Add them to " + rules + "?"; prompt != want {
+			t.Fatalf("prompt %q, want %q", prompt, want)
+		}
+		return true, nil
+	}, &tell)
+	if err != nil || result.Outcome != "different" || result.SettingsFile != config ||
+		result.AdditionalSettingsFile != rules || !strings.Contains(result.CommandRuleNote, "koinon.rules") ||
+		!strings.Contains(tell.String(), "command rule skipped") || len(result.Added) != 0 {
+		t.Fatalf("result %+v, error %v, output %q", result, err, tell.String())
+	}
+	if data, err := os.ReadFile(config); err != nil || !bytes.Equal(data, original) {
+		t.Fatalf("config %q, error %v", data, err)
 	}
 }
 

@@ -92,6 +92,19 @@ computers. Today:
     The card gives the v0.13.6 scope without naming those chunks. Promotion and publication
     follow WDR 004, Decision 8.
 
+- **Order after v0.13.6.**
+  - **Decided by:** Robert Capps. **Date:** 2026-12-01, 16:49 UTC, on the decision board.
+  - **Context:** The third preflight at `38273cc` deferred #852 from v0.13.6. The choice was
+    whether to fix execution of approved commands first or first automate idle Antigravity
+    wakes (#844), with the pair-quality metrics (#858) also due after v0.13.6.
+  - **Decision:** Do #852 first, then #844, then #858. The #852 work starts on its feature
+    branch while the release proceeds. The branch push and merge each require their own
+    approval. Review the repaired head, then run one preflight, make one fix if needed and
+    run preflight once more. Ask Robert before an additional round.
+  - **Reason and scope:** #852 removes repeated requests for decisions Robert already made.
+    #844 removes a manual wake. #858 measures pair quality. The order applies after v0.13.6
+    and leaves the remaining defects, records and skills ahead of #782.
+
 ### Node keys in the mesh (spec section 3)
 
 - **Decided by:** Robert Capps. **Date:** 2026-11-23, terminal.

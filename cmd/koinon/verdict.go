@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"time"
 
 	"github.com/rwcii/koinon/internal/core"
 	"github.com/rwcii/koinon/internal/platform"
@@ -36,7 +35,7 @@ func verdictCommand(ctx context.Context, args []string, out io.Writer) error {
 		return err
 	}
 	data, err := core.CallTimeout(ctx, address, secret, "/v1/decisions/exec",
-		map[string]any{"reference": args[2], "directory": directory, "command": args[4:]}, core.VerdictExecTimeout+5*time.Second)
+		map[string]any{"reference": args[2], "directory": directory, "command": args[4:]}, core.VerdictExecClientTimeout)
 	if err != nil {
 		return err
 	}

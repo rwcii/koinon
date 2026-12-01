@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 const testVerdictSHA = "0123456789abcdef0123456789abcdef01234567"
@@ -17,8 +18,8 @@ const testVerdictSHA = "0123456789abcdef0123456789abcdef01234567"
 func TestExecuteVerdictBindsPullRequestAndRecordsRun(t *testing.T) {
 	ctx := context.Background()
 	for _, tt := range []struct {
-		name, live, reply, code, runResult string
-		otherRepo, oldForm, canceled       bool
+		name, live, reply, code, runResult     string
+		otherRepo, oldForm, canceled, timesOut bool
 	}{
 		{name: "success", live: "open " + testVerdictSHA + " develop", reply: `{"merged":true}`, runResult: "completed"},
 		{name: "stale SHA", live: "open " + strings.Repeat("a", 40) + " develop", code: "verdict_target_stale"},
@@ -28,6 +29,7 @@ func TestExecuteVerdictBindsPullRequestAndRecordsRun(t *testing.T) {
 		{name: "different repo", otherRepo: true, code: "verdict_target_mismatch"},
 		{name: "unconfirmed", live: "open " + testVerdictSHA + " develop", reply: `{}`, code: "verdict_run_unconfirmed", runResult: "unknown"},
 		{name: "canceled during command", live: "open " + testVerdictSHA + " develop", canceled: true, code: "verdict_run_unconfirmed", runResult: "unknown"},
+		{name: "deadline during command", live: "open " + testVerdictSHA + " develop", timesOut: true, code: "verdict_run_unconfirmed", runResult: "unknown"},
 		{name: "definite refusal", live: "open " + testVerdictSHA + " develop", reply: `{"merged":false}`, code: "verdict_remote_refused", runResult: "refused"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -50,7 +52,7 @@ func TestExecuteVerdictBindsPullRequestAndRecordsRun(t *testing.T) {
 				t.Fatal(err)
 			}
 			var executed bool
-			runner := func(_ context.Context, dir string, _ []string, got ...string) ([]byte, error) {
+			runner := func(runCtx context.Context, dir string, _ []string, got ...string) ([]byte, error) {
 				if dir != root || tt.otherRepo || tt.oldForm {
 					t.Fatalf("unexpected invocation in %q: %q", dir, got)
 				}
@@ -65,7 +67,16 @@ func TestExecuteVerdictBindsPullRequestAndRecordsRun(t *testing.T) {
 					cancel()
 					return nil, context.Canceled
 				}
+				if tt.timesOut {
+					<-runCtx.Done()
+					return nil, runCtx.Err()
+				}
 				return []byte(tt.reply), nil
+			}
+			if tt.timesOut {
+				timed, stop := context.WithTimeout(ctx, 500*time.Millisecond)
+				defer stop()
+				ctx = timed
 			}
 			id, err := f.s.executeVerdict(ctx, root, verdictExecution{Reference: ref, Directory: t.TempDir(), Command: argv}, runner)
 			if tt.code == "" && err != nil {
@@ -417,8 +428,8 @@ func TestApprovedVerdictCommand(t *testing.T) {
 }
 
 func TestVerdictCommandText(t *testing.T) {
-	argv := []string{"gh", "--title", "Robert's fix", "", "$literal;"}
-	if got, want := verdictCommandText(argv), `gh --title 'Robert'"'"'s fix' '' '$literal;'`; got != want {
+	argv := []string{"gh", "--title", "Fixture's fix", "", "$literal;"}
+	if got, want := verdictCommandText(argv), `gh --title 'Fixture'"'"'s fix' '' '$literal;'`; got != want {
 		t.Fatalf("command text = %q, want %q", got, want)
 	}
 }

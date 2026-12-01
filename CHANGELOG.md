@@ -8,11 +8,11 @@ into a dated release section when promoted to `main`.
 - `koinon verdict exec` runs a GitHub merge or Git push bound to an approved local decision
   card and records the attempt on the card (#852). Merge cards must name the base branch
   and full head. The executor and `board-verdict.sh` refuse the old form without a base.
-  Install and setup
-  can offer the native command rule for Codex, Claude Code and Antigravity. The permissions
-  report names Codex's separate command rules file in `additional_settings_file` when
+  Install and setup can offer the native command rule for Codex, Claude Code and Antigravity.
+  The permissions report names Codex's separate command rules file in `additional_settings_file` when
   both files are involved. Codex can accept the command rule while keeping an explicit
-  MCP approval mode.
+  MCP approval mode. A command rule file error leaves the MCP rule offer available and names
+  the affected file in the report.
 
 ## 2026-12-01 — Codex wake retries, Grok Build recognition, and built artifact checks
 

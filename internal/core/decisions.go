@@ -737,6 +737,10 @@ func decisionRow(ctx context.Context, q querier, reference string) (int64, Decis
 // decisionItem reads the full record. Commands that fail the printable-ASCII rule are
 // hidden; recipients are resolved again.
 func decisionItem(ctx context.Context, q querier, reference string) (DecisionItem, error) {
+	return readDecisionItem(ctx, q, reference, true)
+}
+
+func readDecisionItem(ctx context.Context, q querier, reference string, includeRuns bool) (DecisionItem, error) {
 	id, item, err := decisionRow(ctx, q, reference)
 	if err != nil {
 		return item, err
@@ -770,7 +774,7 @@ func decisionItem(ctx context.Context, q querier, reference string) (DecisionIte
 	if item.Verdict, err = currentVerdict(ctx, q, id, true); err != nil {
 		return item, err
 	}
-	if item.Verdicts > 0 {
+	if includeRuns && item.Verdicts > 0 {
 		if item.Runs, err = decisionRuns(ctx, q, reference); err != nil {
 			return item, err
 		}

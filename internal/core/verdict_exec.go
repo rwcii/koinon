@@ -18,7 +18,13 @@ import (
 	"github.com/rwcii/koinon/internal/platform"
 )
 
-const VerdictExecTimeout = 2 * time.Minute
+const (
+	verdictExecTimeout       = 2 * time.Minute
+	verdictWaitDelay         = time.Second
+	verdictAuditTimeout      = 5 * time.Second
+	verdictResponseTimeout   = verdictExecTimeout + verdictWaitDelay + verdictAuditTimeout + 4*time.Second
+	VerdictExecClientTimeout = verdictResponseTimeout + 5*time.Second
+)
 
 const missingRefSHA = "0000000000000000000000000000000000000000"
 
@@ -225,7 +231,7 @@ func runVerdictCommand(ctx context.Context, directory string, env []string, argv
 		}
 	}
 	cmd := exec.CommandContext(ctx, name, argv[1:]...)
-	cmd.Dir, cmd.Env, cmd.WaitDelay = directory, env, time.Second
+	cmd.Dir, cmd.Env, cmd.WaitDelay = directory, env, verdictWaitDelay
 	return cmd.Output()
 }
 
@@ -302,7 +308,7 @@ func (s *Store) executeVerdict(ctx context.Context, state string, req verdictExe
 		result, reason = "unknown", "command_unconfirmed"
 	}
 	// Finalize an already admitted run even if the command timed out or the client disconnected.
-	auditCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	auditCtx, cancel := context.WithTimeout(context.Background(), verdictAuditTimeout)
 	defer cancel()
 	if err := s.finishVerdictRun(auditCtx, id, result, reason); err != nil {
 		return id, workError("verdict_result_unrecorded", "the command was attempted but its result could not be recorded; check the live target before retrying")
