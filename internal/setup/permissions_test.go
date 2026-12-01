@@ -383,22 +383,30 @@ func TestAgyAllowList(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(o.AgySettings), 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(o.AgySettings, []byte(`{"permissions":{"allow":["command(ls)","command(koinon)"]},"trustedWorkspaces":["/w"]}`), 0600); err != nil {
+	if err := os.WriteFile(o.AgySettings, []byte(`{"permissions":{"allow":["command(ls)","command(koinon)","command(git)"],"deny":["command(git push)"]},"trustedWorkspaces":["/w"]}`), 0600); err != nil {
 		t.Fatal(err)
 	}
+	o.AgyChecks = AgyCheckFacts{required: []agyCommandGrant{agyProjectGrants[0], agyProjectGrants[2]}}
+	want := append([]string{"mcp(koinon/*)"}, o.AgyChecks.rules()...)
 	result, err := Permissions(o, false)
-	if err != nil || result.Outcome != "missing" || !slices.Equal(result.Missing, []string{"mcp(koinon/*)"}) {
+	if err != nil || result.Outcome != "missing" || !slices.Equal(result.Missing, want) {
 		t.Fatalf("check: %+v %v", result, err)
 	}
-	if result, err = Permissions(o, true); err != nil || result.Outcome != "added" {
+	if result, err = Permissions(o, true); err != nil || result.Outcome != "added" || !slices.Equal(result.Added, want) {
 		t.Fatalf("add: %+v %v", result, err)
 	}
 	var got map[string]any
 	data, _ := os.ReadFile(o.AgySettings)
 	if json.Unmarshal(data, &got) != nil || !reflect.DeepEqual(got, map[string]any{
-		"permissions":       map[string]any{"allow": []any{"command(ls)", "command(koinon)", "mcp(koinon/*)"}},
+		"permissions": map[string]any{
+			"allow": []any{"command(ls)", "command(koinon)", "command(git)", "mcp(koinon/*)", agyProjectGrants[0].rule(), agyProjectGrants[2].rule()},
+			"deny":  []any{"command(git push)"},
+		},
 		"trustedWorkspaces": []any{"/w"}}) {
 		t.Fatalf("settings: %s", data)
+	}
+	if again, err := Permissions(o, true); err != nil || again.Outcome != "present" {
+		t.Fatalf("repeat: %+v %v", again, err)
 	}
 	if err := os.WriteFile(o.AgySettings, []byte(`{"permissions":{"allow":[null]}}`), 0600); err != nil {
 		t.Fatal(err)
@@ -419,6 +427,28 @@ func TestAgyVerdictRuleUsesStandaloneArguments(t *testing.T) {
 		"koinon verdict help", "koinon verdict exec --reference FIXTURE --", "git push origin feature"} {
 		if pattern.MatchString(command) {
 			t.Errorf("native verdict rule matched %q", command)
+		}
+	}
+}
+
+func TestAgyExistingCommandRulesCoverChecks(t *testing.T) {
+	for _, rules := range []string{
+		`"command(*)"`,
+		`"command(koinon guide --agent agy)","command(koinon verdict exec)","command(git diff --check)","command(go test)"`,
+	} {
+		o := Options{Family: "agy", AgySettings: filepath.Join(t.TempDir(), "settings.json"),
+			AgyChecks: AgyCheckFacts{required: []agyCommandGrant{agyProjectGrants[0]}}}
+		data := []byte(`{"permissions":{"allow":["mcp(koinon/*)",` + rules + `]}}`)
+		if err := os.WriteFile(o.AgySettings, data, 0600); err != nil {
+			t.Fatal(err)
+		}
+		result, err := Permissions(o, true)
+		if err != nil || result.Outcome != "present" || len(result.Added) != 0 {
+			t.Fatalf("covering rules %s: %+v %v", rules, result, err)
+		}
+		after, err := os.ReadFile(o.AgySettings)
+		if err != nil || string(after) != string(data) {
+			t.Fatalf("covering rules changed: %s %v", after, err)
 		}
 	}
 }

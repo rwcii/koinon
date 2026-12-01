@@ -3710,7 +3710,12 @@ rules of docs/PERMISSIONS.md: `family`, `settings_file`, `outcome` and, by outco
 `manual` (Grok, DeepSeek). Only a yes at a terminal adds rules, with the same refusals as the
 status line. When both Codex files need a rule, `additional_settings_file` names the command
 rules file alongside `settings_file` for MCP configuration. The prompt names both files.
-`koinon install` at a terminal also reports `review`, one entry per family with
+The agy result can include `project_check_source` for the discovered facts file
+and `project_check_note` for a lookup, read or validation failure. Missing Git, a missing
+worktree or a missing facts file gives no note. Setup skips the lookup when it removes the
+agy status line. Non-terminal setup and the corresponding `agents` entry for
+`koinon install --agent agy` report proposed rules without adding them. `koinon install`
+at a terminal also reports `review`, one entry per family with
 `family`, `cli` and `configured` before its questions, `status_line` for a configured Claude,
 agy or Grok family (`current`, `needed`, `declined`, `changed` or `skipped`; when it cannot be
 read, `status_line_error` says why), and `permissions` for each family that is set up. A family

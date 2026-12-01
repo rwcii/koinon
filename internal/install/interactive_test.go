@@ -3,12 +3,111 @@ package install
 import (
 	"bytes"
 	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/rwcii/koinon/internal/core"
 	"github.com/rwcii/koinon/internal/setup"
 )
+
+func TestInstallOffersAgyProjectRules(t *testing.T) {
+	e := newEnv(t, "systemd")
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(root)
+	git := exec.Command("git", "init", "-q")
+	git.Env = core.CleanGitEnvironment()
+	if output, err := git.CombinedOutput(); err != nil {
+		t.Fatalf("initialize worktree: %v %s", err, output)
+	}
+	facts := filepath.Join(root, ".koinon", "skills", "check.md")
+	if err := os.MkdirAll(filepath.Dir(facts), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(facts, []byte("## Version\n1\n## Skill\ncheck\n## Sources\n- AGENTS.md\n## Base branch\norigin/develop\n## Required checks\ngo test -race -timeout 30m ./...\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	e.o.Agents = []string{"agy"}
+	e.o.AgyRoot = filepath.Join(t.TempDir(), "config")
+	e.o.ReadAgyCheckFacts = setup.ReadAgyCheckFacts
+	e.o.Inspect = func(_ context.Context, o setup.Options) setup.Inspection {
+		return setup.Inspection{Family: o.Family}
+	}
+	e.o.Permissions = setup.Permissions
+	var told bytes.Buffer
+	e.o.Tell = &told
+	e.o.Ask = func(q string) (bool, error) {
+		return strings.HasPrefix(q, "Add them to "), nil
+	}
+	r, err := Install(context.Background(), e.o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Permissions) != 1 || r.Permissions[0].Outcome != "added" ||
+		!slices.ContainsFunc(r.Permissions[0].Added, func(rule string) bool { return strings.HasPrefix(rule, `command(regex:^go\x20test`) }) ||
+		!slices.ContainsFunc(r.Permissions[0].Added, func(rule string) bool { return strings.HasPrefix(rule, `command(regex:^git\x20diff\x20--check`) }) {
+		t.Fatalf("permission report: %+v", r.Permissions)
+	}
+	if s := told.String(); !strings.Contains(s, "shared Koinon and Git check rules") || !strings.Contains(s, facts) ||
+		!strings.Contains(s, "apply in all workspaces") {
+		t.Fatalf("permission offer: %s", s)
+	}
+}
+
+func TestNonTerminalInstallReportsAgyProjectRules(t *testing.T) {
+	e := newEnv(t, "systemd")
+	e.o.Agents = []string{"agy"}
+	e.o.ReadAgyCheckFacts = func(context.Context) setup.AgyCheckFacts {
+		return setup.AgyCheckFacts{Source: "fixture/check.md", Note: "fixture note"}
+	}
+	e.o.Setup = func(_ context.Context, o setup.Options) (setup.Report, error) {
+		p, err := setup.Permissions(o, false)
+		return setup.Report{OK: true, Family: o.Family, Permissions: &p}, err
+	}
+	r, err := Install(context.Background(), e.o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Permissions) != 0 || len(r.Agents) != 1 || r.Agents[0].Permissions == nil ||
+		r.Agents[0].Permissions.ProjectCheckSource != "fixture/check.md" || r.Agents[0].Permissions.ProjectCheckNote != "fixture note" {
+		t.Fatalf("non-terminal report: %+v", r.Agents)
+	}
+}
+
+func TestTerminalInstallScopesAgyProjectLookup(t *testing.T) {
+	for _, installed := range []bool{false, true} {
+		e := newEnv(t, "systemd")
+		e.o.AgyRoot = filepath.Join(t.TempDir(), "config")
+		e.o.Inspect = func(_ context.Context, o setup.Options) setup.Inspection {
+			in := setup.Inspection{Family: o.Family}
+			if installed && o.Family == "agy" {
+				in.CLI, in.Configured = "/bin/agy", true
+			}
+			return in
+		}
+		calls := 0
+		e.o.ReadAgyCheckFacts = func(context.Context) setup.AgyCheckFacts {
+			calls++
+			return setup.AgyCheckFacts{Note: "fixture project check note"}
+		}
+		e.o.Permissions = setup.Permissions
+		e.o.Ask = func(string) (bool, error) { return false, nil }
+		var out bytes.Buffer
+		e.o.Tell = &out
+		if _, err := Install(context.Background(), e.o); err != nil {
+			t.Fatal(err)
+		}
+		if (calls == 1) != installed || calls > 1 || strings.Contains(out.String(), "agy: fixture project check note") != installed {
+			t.Fatalf("agy installed=%v: lookups=%d, output=%s", installed, calls, &out)
+		}
+	}
+}
 
 // At a terminal, install reviews the families, asks to set up each installed family that is
 // not set up, and offers each set-up family's missing permission rules (#449).

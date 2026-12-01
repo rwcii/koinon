@@ -40,6 +40,7 @@ type Options struct {
 	// status line; default antigravity-cli/settings.json beside AgyRoot, else
 	// ~/.gemini/antigravity-cli/settings.json.
 	AgySettings string
+	AgyChecks   AgyCheckFacts
 	// GrokHome holds Grok's config.toml and its status line (#515); default $GROK_HOME, else
 	// ~/.grok.
 	GrokHome string
