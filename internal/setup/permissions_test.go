@@ -467,6 +467,30 @@ func TestCodexOffersVerdictRuleWithExistingConfig(t *testing.T) {
 	}
 }
 
+func TestCodexVerdictRuleKeepsDifferentApprovalMode(t *testing.T) {
+	root := t.TempDir()
+	config := filepath.Join(root, "config.toml")
+	rules := filepath.Join(root, "rules", "koinon.rules")
+	const original = "[mcp_servers.koinon]\ncommand = 'k'\ndefault_tools_approval_mode = 'prompt'\n"
+	if err := os.WriteFile(config, []byte(original), 0600); err != nil {
+		t.Fatal(err)
+	}
+	o := Options{Family: "codex", CodexHome: root}
+	for _, add := range []bool{false, true} {
+		result, err := Permissions(o, add)
+		if err != nil || result.Outcome != "different" || result.SettingsFile != config || result.AdditionalSettingsFile != "" ||
+			!slices.Equal(result.Different, []string{`default_tools_approval_mode = "prompt"`}) || len(result.Added) != 0 || len(result.Missing) != 0 {
+			t.Fatalf("add=%v: %+v, %v", add, result, err)
+		}
+	}
+	if data, err := os.ReadFile(config); err != nil || string(data) != original {
+		t.Fatalf("config: %q, %v", data, err)
+	}
+	if _, err := os.Stat(rules); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("command rule file exists: %v", err)
+	}
+}
+
 func TestOpenCodePermission(t *testing.T) {
 	guide := `"koinon guide --agent opencode":"allow"`
 	cases := []struct {

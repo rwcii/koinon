@@ -302,6 +302,10 @@ func codexPermissions(result *PermissionsResult, root string, add bool) error {
 	if err := codexApproval(result, configFile, false); err != nil {
 		return err
 	}
+	if result.Outcome == "different" {
+		// Preserve the user's explicit approval policy and its configuration report (#449).
+		return nil
+	}
 	raw, err := rules.readRaw()
 	if err != nil {
 		return err
@@ -316,13 +320,16 @@ func codexPermissions(result *PermissionsResult, root string, add bool) error {
 		}
 	}
 	if result.Outcome == "missing" {
-		result.AdditionalSettingsFile = rules.settings
 		if add {
 			result.Missing = nil
 			if err := codexApproval(result, configFile, true); err != nil {
 				return err
 			}
+			if result.Outcome == "different" {
+				return nil
+			}
 		}
+		result.AdditionalSettingsFile = rules.settings
 	} else {
 		result.SettingsFile = rules.settings
 	}
