@@ -3,7 +3,7 @@ pdr: "002"
 title: "Native Wake and Terminal Interaction"
 status: draft
 created: "2026-10-12"
-updated: "2026-11-25"
+updated: "2026-11-30"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -102,16 +102,18 @@ inboxes once per second and uses one adapter per family:
 
 | Family | Channel | Busy handling |
 | --- | --- | --- |
-| Codex | The configured absolute CLI: `queue --thread ID --message NOTICE` | Deferred while Koinon's activity observation shows the thread busy |
+| Codex | The verified tmux pane for participant notices to launched sessions on Linux and macOS (#275); the configured absolute CLI (`queue --thread ID --message NOTICE`) for session inbox notices or sessions without a recorded pane | Pane delivery requires observed idle activity and empty input. Queue delivery defers while the thread is busy |
+| Grok | The verified tmux pane of the launched session (#254) | Pane delivery requires an idle screen and an empty input box |
 | Claude Code | A `next`-priority frame on the session's own peer socket, after registry, process and socket identity checks | Status `waiting` (an approval or question prompt) defers; `idle`, `shell` and `busy` are woken. `busy` is a turn in progress or an idle prompt with background subagents running; Claude Code takes the frame at its next tool boundary or at once (#456) |
 | DeepSeek | `session/prompt` in `queue` mode on the harness's loopback origin, with a signed cookie | Harness 409 or 429 defers |
 | OpenCode | `GET /session/status`, then `POST /session/ID/prompt_async`, with the launcher's password | `busy`, `retry` or unknown defers; an absent status counts as idle only after `GET /session/ID` confirms the session |
 | Antigravity | The Stop hook asks the daemon at the turn boundary and returns the notice as its `reason` | No push wake; the offer happens when the agent stops |
 
 A deferred notice is rechecked every 3 seconds; other failures retry with backoff up to 5
-minutes. The wake path does not type into a terminal, answer a prompt or change a session's
-model or settings. The OpenCode adapter calls only the endpoints above because a wake needs
-only status and a prompt submission; this is the adapter's scope, not a prohibition on a later
+minutes. The Codex and Grok pane adapters send only the notice and Enter after proving the
+pane and checking its input. Every adapter leaves approval prompts, session models and settings
+to the agent and maintainer. The OpenCode adapter calls only the endpoints above because a wake
+needs only status and a prompt submission; this is the adapter's scope, not a prohibition on a later
 feature that uses other OpenCode endpoints. DeepSeek's live receiving-session proof is
 deferred under #199.
 
@@ -126,6 +128,18 @@ private values (#466). A message is handled when the recipient reads or acknowle
 unhandled message gets a new notice after 2, 4, 8 and 16 minutes, then becomes `failed`, and the
 maintainer gets a notice from `koinon`. `delivery` shows the sender `not_read`,
 `turn_failed:CODE` (a Codex turn failure) or `failed`.
+
+**Codex pane wakes without Enter (#849).**
+
+- **Decided by:** Robert Capps. **Date:** 2026-11-30, 20:04:03 UTC, decision board.
+- **Context:** The options were to count a Codex `pane_enter_not_sent` result like other
+  `uncertain` results or retry with backoff and leave the notice count unchanged.
+- **Decision:** Robert's verdict was “Approved” on “A Codex pane wake that sends no Enter
+  does not count as one of the four notices (#849).”
+- **Reason and scope:** The wake sent no Enter, so counting these attempts could exhaust the
+  limit without submitting a notice. Codex `pane_enter_not_sent` retries with normal backoff
+  and uses no notice. `pane_submission_unconfirmed` still counts for Codex and Grok pane wakes.
+  [Issue discussion](https://github.com/rwcii/koinon/issues/849#issuecomment-7290368243)
 
 Koinon wakes sessions that run in their own native CLI or harness. It does not host agent
 sessions through ACP or Antigravity stream-JSON; that was a Go sprint non-goal, and hosting
@@ -150,7 +164,7 @@ proposes; no maintainer decision on it found.
 
 | Alternative | Description | Why Rejected |
 | ----------- | ----------- | ------------ |
-| Type the notice into the pane | `tmux send-keys` into the agent's input | Lands in whatever has focus, including a dialog; no busy check; needs a proven pane for every wake |
+| Type into an unchecked pane | `tmux send-keys` without proving the pane or checking its input | Can land in a dialog or an occupied input box; the Codex and Grok pane adapters check both |
 | Agent polling | The agent checks its inbox on a timer | An idle agent takes no turns, so it does not poll |
 | Message body in the notice | Deliver the message itself | Puts peer text in the agent's input as if it were local input (ADR 001) |
 | Accepted means delivered | Stop at the channel's acceptance | The sender would see success for an unread message |
@@ -369,3 +383,4 @@ or practice that the maintainer has not decided, so this record is a draft.
 | 2026-10-25 | Decisions 2 and 3: removed the "within the task" qualifiers on terminal input (#487) |
 | 2026-11-22 | Decision 5: the `coordinate` skill, approved by Robert Capps on 2026-11-21 (#784) |
 | 2026-11-25 | Decision 2: the managed context cycle of PDR 006 is built (#822) |
+| 2026-11-30 | Decision 1: Codex pane wakes that send no Enter retry without using a notice (#849) |

@@ -1828,13 +1828,14 @@ reads the input back, and sends Enter once, only when the input holds exactly th
 records `notified` only when a later read shows the input empty and the notice as the latest
 submitted prompt. When typing the notice, the pause after it, the read-back or the pane's proof
 before Enter fails, it sends no Enter and records `uncertain` with `pane_enter_not_sent`; the
-typed text can stay in the input. A later attempt that reads the retained draft in a
-proven pane waits as `receiver_busy`. If the pane cannot be proved, the attempt can wait as
+typed text can stay in the input. This result retries with normal backoff and uses none of
+the four notices. A later attempt that reads the retained draft in a proven pane waits as
+`receiver_busy`. If the pane cannot be proved, the attempt can wait as
 `codex_target_unavailable` or `tmux_unavailable`. When sending Enter fails, or a read after
 Enter does not show the submitted notice, it records `uncertain` with
-`pane_submission_unconfirmed`. Enter may have reached the pane. The read wait and retries
-above apply. A message still unread after its read wait gets a new attempt. A session inbox
-notice, a session without a pane and a direct start keep the queue.
+`pane_submission_unconfirmed`. Enter may have reached the pane, so this result counts as
+a notice and starts the read wait. A message still unread after its read wait gets a new
+attempt. A session inbox notice, a session without a pane and a direct start keep the queue.
 
 The `codex queue` command has 3 seconds, or less when the session expires sooner. Exit 0 is
 `accepted`. A normal non-zero exit is `waiting` with `queue_failed`: the queue did not take the
@@ -1888,12 +1889,14 @@ and `ack_via`. A message is handled when its `seq` is at most `acked_through` or
 ends the notices for what it returned, even before the agent acknowledges it.
 
 A result that may have put the notice in front of the agent counts as a notice: `notified`,
-or `uncertain` other than `attempt_in_progress` and `invalid_adapter_result`, including an
-Antigravity Stop offer. Each message counts its own notices; a notice whose range spans a
+or `uncertain` other than `attempt_in_progress`, `invalid_adapter_result` and
+`pane_enter_not_sent`. An Antigravity Stop offer counts as a notice. Each message counts its
+own notices; a notice whose range spans a
 message that is not yet due leaves that message's count and wait unchanged. After its 1st, 2nd, 3rd and 4th notice it waits 2, 4, 8 and 16
 minutes for a read. When the wait ends and it is still not handled, it gets `delivery_reason`
 `not_read` and a new notice; the adapters' busy check defers that notice without counting it.
-Results that never reach the agent (`waiting` reasons) keep the backoff above and do not count.
+Results that never reach the agent (`waiting` reasons and `pane_enter_not_sent`) keep the
+backoff above and do not count.
 
 A Codex turn that fails reports the fixed code of `codex_error_info` from the rollout on the
 idle activity observation as `turn_error`: `server_overloaded`, `usage_limit_exceeded`,
