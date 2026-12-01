@@ -75,6 +75,8 @@ func TestSharedSkillsAndGuidance(t *testing.T) {
 	}
 }
 
+// TestPairAndCheckNameTheSameArtifactFact checks the shared optional fact from #855
+// (WDR 003, Decision 2).
 func TestPairAndCheckNameTheSameArtifactFact(t *testing.T) {
 	const heading = "Built artifact checks"
 	check := read(t, "agents/skills/check/SKILL.md")

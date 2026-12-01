@@ -34,8 +34,11 @@ the observer reads committed checkpoints, the pair trades roles at a committed i
 other agent family reviews a frozen commit and records the verdict, and each change is built in
 its own worktree.
 
-The maintainer approved the driver and observer split and the checkpoint steps identified
-below. This record is a draft for the practices without a recorded maintainer decision.
+The maintainer approved the driver and observer split, the detached scratch copy for
+observers (#795), the 2026-11-01 steps against swapping roles with an accepted blocker
+or an unfinished fix or check, and the built artifact checks and checkpoint evidence (#855).
+The other practices shipped in the shared skills without a recorded maintainer decision.
+This record remains a draft.
 
 ---
 
@@ -158,21 +161,34 @@ that sentence from the skill; both are back, approved on the decision board, Rob
 2026-11-01 (RESTORE-STEPS-487 in PDR 006, Decision 3). Intent:
 each is a step of the procedure, so that drivers do not swap in the middle of a fix.
 
-**Built artifact checks at a checkpoint (#855):**
+**Built artifact checks and checkpoint evidence (#855):**
 
 - **Decided by:** Robert Capps. **Date:** 2026-12-01, board approval at 04:45 UTC.
 - **Context:** In a container deployment, source checks and reviews passed. The built program
   had mode 0700, so the runtime user could not start it. Robert said, “This should probably be
-  added to the koinon-pair skill,” as relayed by the Unify coordinator at about 04:40 UTC.
-  The options were a shared check fact, a pair instruction alone or deferral until after the release.
+  added to the koinon-pair skill,” as relayed by another project's coordinator on 2026-12-01
+  at about 04:40 UTC. The board asked whether to “Add a ‘Built artifact checks’ fact to the
+  check skill, and let pair require its evidence at a checkpoint.” The options were a shared
+  check fact, a pair instruction alone or deferral until after the release.
 - **Decision:** Robert's verdict was “Approved” for “Put the artifact command in the check facts,
-  and have pair require its evidence.” Each optional `Built artifact checks` entry names the
-  artifact, its build target or path glob, and one command for the built output. The command
-  uses the target runtime user and entry point and makes a health or version call. The driver
-  runs it once and gives the command, exit code and first output lines at the checkpoint hash.
-  The observer checks the evidence at that hash and repeats the check when possible.
+  and have pair require its evidence.” The approved card states:
+
+  > 1. The check skill gets a new optional fact heading, "Built artifact checks". Each entry
+  >    names the artifact (an image, a binary, an install script or a unit), what makes it
+  >    (a path glob or a build target), and one command. That command runs the built thing
+  >    in its target form: the target user, the target entry point, and a health or version
+  >    call. The default is none.
+  > 2. Check skill text: when the change builds an artifact that the facts name, run its
+  >    artifact check once on the built output, not on the source. Give the command, the
+  >    exit code and the first lines of the output as evidence.
+  > 3. Pair skill text, one sentence: a checkpoint that builds a named artifact carries
+  >    its artifact check evidence. The observer checks that evidence at the checkpoint
+  >    hash, and runs the check again when it can.
+
+  The check skill implements the evidence step in its existing exact-commit report.
 - **Reason and scope:** The check can expose file mode, runtime user and entry-point defects
-  that source review missed. A project supplies its own commands. The default is none.
+  that source review missed. The check step applies whenever a change builds an artifact
+  named by the project's facts. Pair carries that evidence at the checkpoint.
   The evidence covers startup in the target form and leaves production deployment checks to
   the project's release procedure.
 
@@ -302,8 +318,11 @@ writes to", and in PR #207 (merge commit 10ea1e4) for "in an isolated worktree" 
 Koinon currently pairs with one driver per checkout, trades roles at a committed and checked
 increment, and has the other agent family review a frozen commit, with the verdict recorded as
 a commit-bound comment and a `peer-review` status. Findings carry evidence, and the author
-triages each one with a reason. A checkpoint that builds an artifact named in the check facts
-carries the artifact check evidence for the observer (Decision 2).
+triages each one with a reason. The maintainer approved the driver and observer split, the
+detached scratch copy (#795), the 2026-11-01 steps against swapping roles with an accepted
+blocker or an unfinished fix or check, and the built artifact checks and checkpoint evidence (#855).
+The other practices shipped in the shared skills without a recorded maintainer decision.
+#487 removed the limits on the review and worktree steps described in Decisions 3, 4 and 5.
 
 ---
 
