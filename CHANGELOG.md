@@ -5,6 +5,10 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- The check skill accepts an optional `Built artifact checks` fact for commands that run
+  built output in its target form. The pair skill uses the command, exit code and first
+  output lines at the checkpoint hash (#855).
+
 - `koinon link name` checks the requested port before saving the name and port or changing
   the old Serve mapping (#788). If the check finds a conflict, the CLI, the JSON response
   and the dashboard notice give the next step for `tailscale_serve_conflict`. A failed step

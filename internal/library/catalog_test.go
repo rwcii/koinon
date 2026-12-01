@@ -179,8 +179,13 @@ func TestSchemaAndFactValues(t *testing.T) {
 	prefix := "# Facts\n## Version\n1\n## Skill\ncheck\n## Sources\n- AGENTS.md\n"
 	good := prefix + "## Base branch\norigin/example\n## Required checks\nfixture-check\n"
 	values, err := ParseFactValues([]byte(good), "check", schema)
-	if err != nil || values.Fields["Conditional checks"] != "none" {
+	if err != nil || values.Fields["Conditional checks"] != "none" || values.Fields["Built artifact checks"] != "none" {
 		t.Fatalf("defaults: %v %v", values, err)
+	}
+	const artifact = "- Binary: fixture; build target: fixture-bin; command: ./out/fixture --version"
+	values, err = ParseFactValues([]byte(good+"## Built artifact checks\n"+artifact+"\n"), "check", schema)
+	if err != nil || values.Fields["Built artifact checks"] != artifact {
+		t.Fatalf("artifact checks: %v %v", values, err)
 	}
 	for _, bad := range []string{prefix, good + "## Unknown\nx\n", good + "## Base branch\nother\n", strings.Replace(good, "AGENTS.md", "../private.md", 1), strings.Replace(good, "fixture-check", "bad\rvalue", 1), strings.Replace(good, "check\n## Sources", "wrong\n## Sources", 1)} {
 		if _, err := ParseFactValues([]byte(bad), "check", schema); err == nil {

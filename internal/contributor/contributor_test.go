@@ -18,6 +18,7 @@ import (
 	"testing"
 
 	"github.com/rwcii/koinon/internal/install"
+	"github.com/rwcii/koinon/internal/library"
 )
 
 func root(t *testing.T) string {
@@ -72,6 +73,25 @@ func TestSharedSkillsAndGuidance(t *testing.T) {
 			}
 		}
 	}
+}
+
+func TestPairAndCheckNameTheSameArtifactFact(t *testing.T) {
+	const heading = "Built artifact checks"
+	check := read(t, "agents/skills/check/SKILL.md")
+	pair := read(t, "agents/skills/pair/SKILL.md")
+	schema, err := library.ParseFacts([]byte(check), "check")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, field := range schema.Fields {
+		if field.Heading == heading && !field.Required && field.Default != nil && *field.Default == "none" {
+			if !strings.Contains(check, "`"+heading+"`") || !strings.Contains(pair, "`"+heading+"`") {
+				t.Fatalf("check and pair must both name the %q fact", heading)
+			}
+			return
+		}
+	}
+	t.Fatalf("check schema lacks the optional %q fact with default none", heading)
 }
 
 // raceTests is the race-enabled suite command. Under the race detector the core package runs

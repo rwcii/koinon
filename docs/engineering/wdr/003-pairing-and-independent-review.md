@@ -3,7 +3,7 @@ wdr: "003"
 title: "Pairing and Independent Review"
 status: draft
 created: "2026-10-12"
-updated: "2026-11-23"
+updated: "2026-12-01"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -34,8 +34,8 @@ the observer reads committed checkpoints, the pair trades roles at a committed i
 other agent family reviews a frozen commit and records the verdict, and each change is built in
 its own worktree.
 
-The driver and observer split comes from the maintainer's own words. The other choices shipped
-in the shared skills without a recorded maintainer decision, so this record is a draft.
+The maintainer approved the driver and observer split and the checkpoint steps identified
+below. This record is a draft for the practices without a recorded maintainer decision.
 
 ---
 
@@ -157,6 +157,24 @@ are unfinished" as a ban on an earlier, agreed swap. #487 removed the no-blocker
 that sentence from the skill; both are back, approved on the decision board, Robert Capps,
 2026-11-01 (RESTORE-STEPS-487 in PDR 006, Decision 3). Intent:
 each is a step of the procedure, so that drivers do not swap in the middle of a fix.
+
+**Built artifact checks at a checkpoint (#855):**
+
+- **Decided by:** Robert Capps. **Date:** 2026-12-01, board approval at 04:45 UTC.
+- **Context:** In a container deployment, source checks and reviews passed. The built program
+  had mode 0700, so the runtime user could not start it. Robert said, “This should probably be
+  added to the koinon-pair skill,” as relayed by the Unify coordinator at about 04:40 UTC.
+  The options were a shared check fact, a pair instruction alone or deferral until after the release.
+- **Decision:** Robert's verdict was “Approved” for “Put the artifact command in the check facts,
+  and have pair require its evidence.” Each optional `Built artifact checks` entry names the
+  artifact, its build target or path glob, and one command for the built output. The command
+  uses the target runtime user and entry point and makes a health or version call. The driver
+  runs it once and gives the command, exit code and first output lines at the checkpoint hash.
+  The observer checks the evidence at that hash and repeats the check when possible.
+- **Reason and scope:** The check can expose file mode, runtime user and entry-point defects
+  that source review missed. A project supplies its own commands. The default is none.
+  The evidence covers startup in the target form and leaves production deployment checks to
+  the project's release procedure.
 
 ### Alternatives Considered
 
@@ -284,8 +302,8 @@ writes to", and in PR #207 (merge commit 10ea1e4) for "in an isolated worktree" 
 Koinon currently pairs with one driver per checkout, trades roles at a committed and checked
 increment, and has the other agent family review a frozen commit, with the verdict recorded as
 a commit-bound comment and a `peer-review` status. Findings carry evidence, and the author
-triages each one with a reason. The driver and observer split is the maintainer's choice; the
-rest shipped in the shared skills, and #487 removed their limits.
+triages each one with a reason. A checkpoint that builds an artifact named in the check facts
+carries the artifact check evidence for the observer (Decision 2).
 
 ---
 
@@ -297,3 +315,4 @@ rest shipped in the shared skills, and #487 removed their limits.
 | 2026-10-25 | #487: Decisions 3, 4 and 5 state the review and worktree steps without their limits |
 | 2026-11-01 | Decision 2: no swap with an accepted blocker or during an unfinished fix or check, approved on the decision board (RESTORE-STEPS-487) |
 | 2026-11-23 | Decision 1: the observer's scratch copy is a detached worktree of the checkpoint (#795) |
+| 2026-12-01 | Decision 2: pair checkpoints carry evidence for the project's built artifact checks (#855) |
