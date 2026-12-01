@@ -500,7 +500,7 @@ func showMissingPermissions(tell io.Writer, o Options, missing []string) {
 		}
 	}
 	if len(sharedMissing) > 0 {
-		fmt.Fprintln(tell, "agy: shared Koinon and Git review rules to add to your user settings:")
+		fmt.Fprintln(tell, "agy: shared Koinon and Git check rules to add to your user settings:")
 		for _, rule := range sharedMissing {
 			fmt.Fprintln(tell, "  "+rule)
 		}

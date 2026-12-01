@@ -254,48 +254,39 @@ Install and setup append missing rules to `permissions.allow`. An existing liter
 prefix with the same leading words covers a narrower rule. An existing `command(*)` covers
 every command rule. Both forms leave the existing grant in place.
 
-For review work, `koinon install` and `koinon setup agy` also offer the following rules
-at a terminal (PDR 003, Decision 4).
-
-| Command | Shape covered |
-| --- | --- |
-| `git worktree add` | `--detach PATH REF` |
-| `git worktree remove` | `PATH`, with optional `--` |
-| `git worktree prune` | No arguments |
-| `git diff` | Check, stat, name and cached views, up to two refs and pathspecs after `--` |
-| `git apply` | Standard input or one relative patch file, with optional `--` |
-| `git checkout` | `REF -- PATH` for one file |
-
-The offer prints each full rule. The patterns use simple path tokens and reserve
-other forms, including quoted paths with spaces, for agy's normal permission flow.
-Worktree removal with these rules still requires a clean worktree. Reviewers use their
-own detached worktree when comparing output or applying test-only changes.
+For review work, `koinon install` and `koinon setup agy` offer `git diff --check A..B`
+at a terminal (PDR 003, Decision 4). `A` and `B` are commit names, such as `origin/develop`
+and `HEAD`. The rule takes no path arguments. Other Git review commands, including
+worktree, apply and checkout commands, use agy's normal permission flow.
 
 Run setup or install from a worktree to include its check rules. Koinon scans
 `Required checks` in `.koinon/skills/check.md`. Standalone lines, bullet entries, and
-lines inside a code fence can select the built-in rules for `go test`, `go vet`, and
-`gofmt -l`. Other programs, interpreter invocations, shell compositions and unsupported
-flags are skipped. A skipped line leaves subsequent checks eligible. The project rules
-appear under their own heading with the source file.
+lines inside a code fence can select exactly `go test ./...`, `go vet ./...`, or `gofmt -l .`.
+Other flags, operands or command lines leave that check in the normal permission flow.
+A skipped line leaves subsequent checks eligible. The project rules appear under their
+own heading with the source file.
 
 The Antigravity CLI permission file belongs to the user. The project check rules
 apply in every workspace after acceptance. Running a check such as `go test` executes
-code from the directory it runs in. The CLI documents a session-only `--settings`
+code from the directory it runs in. Go can fetch modules or its toolchain. The CLI documents a session-only `--settings`
 override and a global permission file. Koinon uses the global file for this offer.
 
 Non-terminal `koinon setup agy` and `koinon install --agent agy` report the proposed
-rules in the agy setup result. At a terminal, accepted rules appear in the existing
+rules in the agy setup result. For a manual merge, copy the full strings from
+`permissions.missing`. At a terminal, accepted rules appear in the existing
 `permissions.added` list. The report includes the check facts source and explains a
-lookup or validation failure when one occurs.
+lookup or validation failure when one occurs. A directory with no worktree or no eligible
+check gets no diagnostic.
 
 On Antigravity CLI **1.5.20**, headless `accept-edits` tests used disposable settings.
 An `&&` chain needed a matching rule for each command that required approval. The
 whole chain was denied when the Git rule was absent. A whitespace-separated regex
 matched leading tokens even with extra arguments. A single regex with escaped spaces
-and anchors matched the whole command, so a harmless extra flag was denied. With the
-offered rules, `go test -count=1 ./...` and `git diff --check` ran separately. The same
-commands in one `&&` chain were denied. Run each check as its own shell command to use
-the offered rules. A standalone `command(*)` allowed the control command. An embedded
+and anchors matched the whole command, so a harmless extra flag was denied. A compound
+invocation of commands covered by those regex rules was denied. Run each check as its
+own shell command to use the offered rules. In a disposable worktree, the four current
+rules allowed the three exact Go checks and `git diff --check HEAD^..HEAD`. A standalone
+`command(*)` allowed the control command. An embedded
 `*` inside a literal command rule did not match an argument. In `--print` mode,
 operations that would prompt were returned in `denied_actions`.
 

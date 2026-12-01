@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/rwcii/koinon/internal/core"
 	"github.com/rwcii/koinon/internal/setup"
 )
 
@@ -20,7 +21,9 @@ func TestInstallOffersAgyProjectRules(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Chdir(root)
-	if output, err := exec.Command("git", "init", "-q").CombinedOutput(); err != nil {
+	git := exec.Command("git", "init", "-q")
+	git.Env = core.CleanGitEnvironment()
+	if output, err := git.CombinedOutput(); err != nil {
 		t.Fatalf("initialize worktree: %v %s", err, output)
 	}
 	facts := filepath.Join(root, ".koinon", "skills", "check.md")
@@ -48,10 +51,10 @@ func TestInstallOffersAgyProjectRules(t *testing.T) {
 	}
 	if len(r.Permissions) != 1 || r.Permissions[0].Outcome != "added" ||
 		!slices.ContainsFunc(r.Permissions[0].Added, func(rule string) bool { return strings.HasPrefix(rule, `command(regex:^go\x20test`) }) ||
-		!slices.ContainsFunc(r.Permissions[0].Added, func(rule string) bool { return strings.HasPrefix(rule, `command(regex:^git\x20worktree\x20remove`) }) {
+		!slices.ContainsFunc(r.Permissions[0].Added, func(rule string) bool { return strings.HasPrefix(rule, `command(regex:^git\x20diff\x20--check`) }) {
 		t.Fatalf("permission report: %+v", r.Permissions)
 	}
-	if s := told.String(); !strings.Contains(s, "shared Koinon and Git review rules") || !strings.Contains(s, facts) ||
+	if s := told.String(); !strings.Contains(s, "shared Koinon and Git check rules") || !strings.Contains(s, facts) ||
 		!strings.Contains(s, "apply in all workspaces") {
 		t.Fatalf("permission offer: %s", s)
 	}

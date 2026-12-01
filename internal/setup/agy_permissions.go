@@ -11,16 +11,14 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rwcii/koinon/internal/core"
 	"github.com/rwcii/koinon/internal/library"
 	"github.com/rwcii/koinon/internal/platform"
 )
 
 const (
-	agyGitRef       = `[A-Za-z0-9_][A-Za-z0-9_./@~^+:-]*`
-	agyGitPath      = `[A-Za-z0-9_./][A-Za-z0-9_./+@~-]*`
-	agyPatchPath    = `[A-Za-z0-9_][A-Za-z0-9_./+@~-]*`
-	agyLocalPackage = `\.(|/[A-Za-z0-9_./+-]+)`
-	agyTestFlag     = `(-race|-v|-short|-failfast|-count[ =][0-9]+|-p[ =][0-9]+|-timeout[ =][0-9]+(ms|s|m|h)|-run[ =][A-Za-z0-9_/^]+[$]?)`
+	agyGitRefPart = `[A-Za-z0-9_][A-Za-z0-9_-]*(\.[A-Za-z0-9_-]+)*`
+	agyGitCommit  = agyGitRefPart + `(/` + agyGitRefPart + `)*([~^][0-9]*)*`
 )
 
 type agyCommandGrant struct {
@@ -36,19 +34,15 @@ func (g agyCommandGrant) rule() string {
 	return "command(regex:" + strings.ReplaceAll(g.pattern(), " ", `\x20`) + ")"
 }
 
-var agyGitReviewGrants = []agyCommandGrant{
-	{"git worktree add", ` --detach ` + agyGitPath + " " + agyGitRef},
-	{"git worktree remove", `( --)? ` + agyGitPath},
-	{"git worktree prune", ""},
-	{"git diff", `( (--check|--stat|--name-only|--name-status|--cached))*( ` + agyGitRef + `){0,2}( --( ` + agyGitPath + `)*)?`},
-	{"git apply", `( (-- )?` + agyPatchPath + `)?`},
-	{"git checkout", " " + agyGitRef + " -- " + agyGitPath},
-}
+// The shared review check takes one two-dot commit range and no path arguments
+// (#846, PDR 003 Decision 4).
+var agyGitReviewGrant = agyCommandGrant{"git diff --check", " " + agyGitCommit + `\.\.` + agyGitCommit}
 
+// Project facts select only these exact commands (#846, PDR 003 Decision 4).
 var agyProjectGrants = []agyCommandGrant{
-	{"go test", "( (" + agyTestFlag + "|" + agyLocalPackage + "))*"},
-	{"go vet", "( " + agyLocalPackage + ")*"},
-	{"gofmt -l", "( " + agyGitPath + ")+"},
+	{"go test", ` \./\.\.\.`},
+	{"go vet", ` \./\.\.\.`},
+	{"gofmt -l", ` \.`},
 }
 
 var agyProjectPatterns = func() []*regexp.Regexp {
@@ -76,10 +70,7 @@ func (facts AgyCheckFacts) rules() []string {
 }
 
 func agyPermissions(facts AgyCheckFacts) []string {
-	rules := slices.Clone(AgyPermissions)
-	for _, grant := range agyGitReviewGrants {
-		rules = append(rules, grant.rule())
-	}
+	rules := append(slices.Clone(AgyPermissions), agyGitReviewGrant.rule())
 	return append(rules, facts.rules()...)
 }
 
@@ -92,11 +83,12 @@ func agyCoveringRules(rule string) []string {
 	}
 	command = strings.TrimSuffix(command, ")")
 	if strings.HasPrefix(command, "regex:") {
-		for _, grants := range [][]agyCommandGrant{agyGitReviewGrants, agyProjectGrants} {
-			for _, grant := range grants {
-				if rule == grant.rule() {
-					return agyPrefixes(grant.command, true)
-				}
+		if rule == agyGitReviewGrant.rule() {
+			return agyPrefixes(agyGitReviewGrant.command, true)
+		}
+		for _, grant := range agyProjectGrants {
+			if rule == grant.rule() {
+				return agyPrefixes(grant.command, true)
 			}
 		}
 	}
@@ -121,11 +113,16 @@ func ReadAgyCheckFacts(ctx context.Context) AgyCheckFacts {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, platform.GitExecutable(), "rev-parse", "--show-toplevel")
+	cmd.Env = append(core.CleanGitEnvironment(), "LC_ALL=C")
 	cmd.WaitDelay = 100 * time.Millisecond
 	output, err := cmd.Output()
+	var exit *exec.ExitError
 	switch {
 	case ctx.Err() != nil:
 		return AgyCheckFacts{Note: "Git worktree lookup did not finish. Project check rules were skipped."}
+	case errors.As(err, &exit) && (strings.Contains(string(exit.Stderr), "not a git repository") ||
+		strings.Contains(string(exit.Stderr), "must be run in a work tree")):
+		return AgyCheckFacts{}
 	case err != nil:
 		return AgyCheckFacts{Note: "Git could not identify a worktree. Project check rules were skipped."}
 	}
@@ -177,9 +174,6 @@ func agyCheckFacts(root string) AgyCheckFacts {
 				result.required = append(result.required, agyProjectGrants[i])
 			}
 		}
-	}
-	if len(result.required) == 0 {
-		result.Note = "The project check facts contain no supported agy checks."
 	}
 	return result
 }

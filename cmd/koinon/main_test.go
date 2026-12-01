@@ -24,7 +24,9 @@ func TestSetupAgyReportsProjectCheckRules(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Chdir(root)
-	if output, err := exec.Command("git", "init", "-q").CombinedOutput(); err != nil {
+	git := exec.Command("git", "init", "-q")
+	git.Env = core.CleanGitEnvironment()
+	if output, err := git.CombinedOutput(); err != nil {
 		t.Fatalf("initialize worktree: %v %s", err, output)
 	}
 	facts := filepath.Join(root, ".koinon", "skills", "check.md")

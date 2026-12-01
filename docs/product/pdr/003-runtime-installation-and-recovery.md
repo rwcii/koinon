@@ -321,29 +321,33 @@ and Decision 6 gives what it then reports.
 
 **Provenance (agy review permission rules, #846):**
 
-- **Decided by:** Robert Capps, 2026-11-30, in the [approval on #846](https://github.com/rwcii/koinon/issues/846#issuecomment-7290350226).
-- **Context:** An agy reviewer repeatedly stopped at prompts for Git worktree and Go check
-  commands. Robert said, “I keep catching them. Otherwise they sit idle,” and “Agy issues
-  with prompts are also an area where we can improve agy permission setup at Koinon install.”
-  The options were review and project check rules, Git rules alone, or broad grants for
-  `go` and `gofmt`.
-- **Decision:** At a terminal, `koinon install` and `koinon setup agy` offer worktree add,
-  remove and prune, diff, apply, and file checkout rules. Reviewers use these for their
-  detached worktrees, for example to reproduce a test failure on the base. The offer names
-  the check facts source separately. From its `Required checks` section, the file can
-  select the built-in `go test`, `go vet`, and `gofmt -l` grants. The report lists the
-  offered or added rules. The CLI's user settings make an accepted grant apply in every
-  workspace. The Go test grant can execute code from the current worktree.
-- **Reason and scope:** The Git-only option would leave prompts for project checks. The
-  broad option would cover Go commands beyond the checks. Repository facts select only
-  built-in checks so they cannot define new user-wide grants. Conditional checks, other
-  programs, interpreter invocations, shell compositions and unsupported flags remain in
-  agy's normal permission flow. Conditional checks depend on the change. The offered grants
-  cover individual checks so their flags and operands stay bounded. Worktree add is detached
-  and remove has no force flag. Diff and apply omit options for redirecting writes. Checkout
-  names a ref and a single file, which covers the reviewer's restore step and leaves branch
-  switches to agy's normal permission flow. The other families and prompt reporting are
-  separate parts of #846.
+- **Decided by:** Robert Capps, 2026-11-30 and 2026-12-01.
+- **Context:** Which rules should install and setup offer to stop repeated reviewer prompts?
+  On 2026-11-30 Robert said, “I keep catching them. Otherwise they sit idle.” The choices
+  were review and project check rules, Git rules alone, or broad grants for `go` and `gofmt`.
+  After two reviews found that global Git rules could affect files beyond the review, the
+  2026-12-01 question was whether to offer exact checks now and defer the other Git rules,
+  keep working on the full set, or ship without #846.
+- **Decision, 2026-11-30:** Robert approved the recommended fix. The approval says install
+  and setup “add the commands that the shipped review and pair skills run” and setup “reads
+  the check commands from the project's check facts.” It requires a report of each added
+  rule and a native check of compound commands. Other family rules and prompt reporting are
+  distinct parts of the approved work. [Approval](https://github.com/rwcii/koinon/issues/846#issuecomment-7290350226)
+- **Decision, 2026-12-01:** The board verdict was “Approved” for “Ship only exact check
+  rules in #846 now, and move the other Git rules to an issue.” At a terminal, install and
+  setup offer `git diff --check A..B` for two commit names and three checks selected by
+  `Required checks` in `.koinon/skills/check.md`, `go test ./...`, `go vet ./...` and
+  `gofmt -l .`. The offer names the facts source and the report lists the offered or added
+  rules. Non-terminal setup and named agy install report the missing rules without adding
+  them. Worktree add, remove and prune, apply, and checkout move to #853 and use agy's
+  normal permission flow meanwhile.
+- **Reason and scope:** The agy CLI 1.5.20 stores these accepted rules in user settings
+  that apply in every workspace. The path-taking review rules could write outside the
+  intended checkout, remove another worktree or cause Git to read files as a no-index
+  comparison. Repository facts select the fixed check rules. The Go test rule can run
+  code in the worktree, and Go can fetch modules or a toolchain for either Go command.
+  Checks with other arguments, flags or shell compositions use agy's normal permission
+  flow. The narrowing covers the agy offer in #846.
 - **Review when:** agy's command matching changes or the review skills need a different command.
 
 ### Alternatives Considered
@@ -352,6 +356,10 @@ and Decision 6 gives what it then reports.
 | ----------- | ----------- | ------------ |
 | Fresh approval per step | Ask the maintainer before each install, restart or test step | Blocks work the maintainer already assigned |
 | Self-installing runtime | The daemon installs or repairs services on its own | A message would change the host without anyone running a command |
+| Git rules alone (#846) | Offer the review rules and leave out project checks | Keeps the prompts for Go checks |
+| Broad Go grants (#846) | Offer `command(go)` and `command(gofmt)` | Applies to Go commands beyond the project checks |
+| Repair the full Git set now (#846) | Keep the path-taking review commands and run another review | Two rounds found further risks in the user-wide path rules |
+| Defer all of #846 | Ship the release without the agy checks | Keeps the prompts for all of the checks |
 
 ### Rationale
 
@@ -513,4 +521,4 @@ the approval of a plan; the rest is shipped behavior the maintainer has not yet 
 | 2026-11-05 | Decision 4: the Claude permission rules decision (CLI-RULES-550), moved into this record (#623) |
 | 2026-11-06 | Decisions 4 and 6: the network dashboard questions of `koinon install` (#624, part 2) |
 | 2026-11-06 | Decision 4: install completes the status line of an older setup, and an empty earlier entry keeps agy's default line (AGY-STATUSLINE-631, #631) |
-| 2026-12-01 | Decision 4: record the approved agy review permission rules (#846) |
+| 2026-12-01 | Decision 4: record the agy review decision and its later narrowing to exact checks (#846, #853) |
