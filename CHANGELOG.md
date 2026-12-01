@@ -5,6 +5,13 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- `koinon install` and `koinon setup agy` now offer `git diff --check` with an optional
+  commit range and the exact Go checks selected by the project's check facts (#846).
+  The agy prompt lists the shared and project rules and names the source. An old setup can report
+  `missing` until the new checks are accepted or an existing literal prefix or
+  `command(*)` covers them. The report lists missing or added rules and includes
+  `project_check_source` and `project_check_note` when available.
+
 - `koinon link name` checks the requested port before saving the name and port or changing
   the old Serve mapping (#788). If the check finds a conflict, the CLI, the JSON response
   and the dashboard notice give the next step for `tailscale_serve_conflict`. A failed step
