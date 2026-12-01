@@ -76,18 +76,21 @@ computers. Today:
     reaches the running daemons." Scope: the v0.13.5 contents; the sprint's chunks do not change.
 
 - **Changed on 2026-12-01: v0.13.6 is a fix release.**
-  - **Decided by:** Robert Capps. **Date:** 2026-12-01, 08:41 UTC, decision board.
-  - **Context:** Robert's standing instruction from 2026-11-01 was “Leave 9. Clear the
-    version number with me on publishes.” On 2026-12-01 he said, “OK, we can follow up with
-    844 after the next release.” The options were v0.13.6 as a fix release or v0.14.0
-    to emphasize the optional built artifact fact and Antigravity rule offers.
-  - **Decision:** Robert's verdict was “Approved” for “Use v0.13.6 for this release,”
-    based on `develop` at `cb8294a`.
-  - **Reason and scope:** The release contains the fixes in #811, #843, #827, #849, #788
-    and #846 and the optional check fact in #855. The store stays at schema 40, so a
-    patch release fits the scope. #852, #844 and #858 remain for a later release.
-    The approval settles this version and preparation. Promotion and publication follow
-    the release procedure in WDR 004, Decision 8.
+  - **Decided by:** Robert Capps. **Date:** 2026-12-01, 08:41 UTC, decision board: approved,
+    with no note, a card titled "Release Koinon develop (cb8294a) as v0.13.6, a fix release
+    with the defect fixes of 2026-11-29 to 2026-12-01".
+  - **Context:** The question was which version number to use for `develop` at `cb8294a`.
+    The options were v0.13.6 as a fix release or v0.14.0 to mark the new built artifact
+    fact and Antigravity rule offers. The store stays at schema 40 from v0.13.5.
+  - **Decision:** The approved card's text: "Use v0.13.6 for this release."
+  - **Reason and scope:** The card's text, written by the author: "the content is fixes and
+    one optional skill fact, with no schema change and no removed behaviour. A patch number
+    says that to the people who upgrade." The release uses `develop` at `cb8294a`, with fixes
+    #811 (#840), #843, #827, #849 and #788, Antigravity check rule offers (#846) and optional
+    built artifact checks (#855). At `cb8294a`, #852, #844 and #858 are unmerged. The author
+    notes that chunks 03, 05 and 06 are still unmerged and will go into a later release.
+    The card gives the v0.13.6 scope without naming those chunks. Promotion and publication
+    follow WDR 004, Decision 8.
 
 ### Node keys in the mesh (spec section 3)
 

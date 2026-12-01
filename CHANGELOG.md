@@ -5,7 +5,7 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
-## v0.13.6 — 2026-12-01
+## 2026-12-01 — Codex wake retries, Grok Build recognition, and built artifact checks
 
 This release fixes Codex pane wake accounting, Grok Build Linux executable recognition,
 Git startup in the macOS daemon, and link setup when the requested Tailscale Serve port is
@@ -69,6 +69,8 @@ v0.13.5 can still read the schema 40 store. The restart ends current local dashb
 logins. Log in again with the Koinon password or run `koinon dashboard` for a one-time
 link. A remote sign-in keeps the rest of its fixed 48-hour window. The running
 `koinon mcp` server takes the new release without a session restart.
+
+Upgrade notes:
 
 - On a host without a service manager, run `koinon install` after the Homebrew upgrade
   to start the daemon on the new binary.
