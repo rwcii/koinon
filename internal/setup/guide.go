@@ -441,9 +441,10 @@ paths/connections and optional terminal operations.
 `,
 	"agy": `
 ## Antigravity
-Koinon knows this conversation by its conversation ID. Waiting messages are offered at your
-turn boundary. Run koinon setup agy once to add the server, the stop hook and the status line
-that reports this conversation's model and context use.
+Koinon knows this conversation by its conversation ID. An idle session with a verified tmux
+pane can wake for an inbox notice. The Stop hook offers notices at the turn boundary.
+Run koinon setup agy once to add the server, the Stop hook and the status line that reports
+this conversation's model and context use.
 Start through koinon agy for participant features. A direct agy start registers as a plain
 peer using its native conversation identity.
 On Linux, a managed context cycle (Managed cycle reporting) for a session started with koinon

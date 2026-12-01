@@ -223,8 +223,20 @@ func agyPrompts(c codexScreen, text string) int {
 		return -1
 	}
 	count := 0
+	want := squeeze(text)
 	for i := banner + 1; i+1 < l.upper; i++ {
-		if agyRule(c.plain[i]) && strings.TrimSpace(strings.TrimPrefix(c.plain[i+1], ">")) == text && strings.HasPrefix(c.plain[i+1], "> ") {
+		first, prompt := strings.CutPrefix(c.plain[i+1], "> ")
+		if !agyRule(c.plain[i]) || !prompt {
+			continue
+		}
+		var submitted strings.Builder
+		submitted.WriteString(first)
+		// The prompt renderer can put the rest of a long input on indented rows.
+		// The blank line after the prompt separates it from the response.
+		for j := i + 2; j < l.upper && strings.HasPrefix(c.plain[j], "  ") && strings.TrimSpace(c.plain[j]) != ""; j++ {
+			submitted.WriteString(c.plain[j])
+		}
+		if squeeze(submitted.String()) == want {
 			count++
 		}
 	}

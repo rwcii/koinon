@@ -1872,9 +1872,27 @@ until the holder's next call or turn. Tool-call stamps and observations are kept
 after a daemon restart the proof is the first registration until the session's server reports
 the rollout again. A session that holds no participant address keeps the queue.
 
+Antigravity (#844) can take a session or participant notice in its recorded tmux pane.
+A fresh `busy` or `waiting` activity observation defers with `receiver_busy`. With stale or
+missing activity, the pane itself can show that the session is idle. The daemon proves the
+same host and foreground group as the Antigravity cycle adapter, then reads for an empty
+composer with its menu closed and its idle footer. A draft, a running turn or an approval
+dialog defers with `receiver_busy`. A failed proof or capture waits with
+`agy_target_unavailable`, or `tmux_unavailable` when tmux could not run. The wake worker
+leaves a session or holder without a recorded pane for the Stop hook.
+
+The daemon types the literal notice once, proves the pane again and reads back the full
+notice before sending Enter once. A wrapped notice is compared across its rows. A new
+submitted notice above an empty composer records `notified`. An attempt that sends no
+Enter records `uncertain` with `pane_enter_not_sent` and uses no notice. A send or receipt
+failure at or after Enter records `uncertain` with `pane_submission_unconfirmed` and counts
+as a notice. The pane worker and Stop hook serialize their claims under the same lock.
+
 `POST /v1/wake/agy-stop` takes `caller` with family `agy` and the hook's native conversation ID.
-It offers a due unhandled notice at that turn boundary, leaving delivery `uncertain` with
-`stop_offered`; the offer counts as a notice (see Handled wakes). The
+It offers an unhandled notice at that turn boundary, leaving delivery `uncertain` with
+`stop_offered`. The offer counts as a notice (see Handled wakes). Stop can offer a notice
+during pane retry backoff when the pane sent no Enter. A pane wake that may have submitted
+the notice keeps its read wait. The
 Stop hook returns `{"decision":"continue","reason":NOTICE}` only for that offer; otherwise `{}`,
 including when the daemon is unavailable. `GET /v1/status` and dashboard health expose `wake`
 counts (`waiting`, `uncertain`, `notified`, `failed`), grouped fixed reason codes and a storage

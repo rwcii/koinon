@@ -122,6 +122,8 @@ func (s *Store) providerWake(ctx context.Context, session Session, notice string
 		return result
 	}
 	switch session.Family {
+	case "agy":
+		return s.wakeAgy(ctx, session, notice)
 	case "claude":
 		return s.wakeClaude(ctx, session, target, notice)
 	case "deepseek":
