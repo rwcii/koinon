@@ -3,7 +3,7 @@ pdr: "003"
 title: "Runtime Installation and Recovery"
 status: draft
 created: "2026-10-12"
-updated: "2026-11-06"
+updated: "2026-12-01"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -319,12 +319,59 @@ and Decision 6 gives what it then reports.
 - **Reason and scope:** a prompt for each agent command stops the work. The decision covers the
   offered Claude rules only.
 
+**Provenance (agy review permission rules, #846):**
+
+- **Decided by:** Robert Capps, 2026-11-30 and 2026-12-01.
+- **Context:** Which rules should install and setup offer to stop repeated reviewer prompts?
+  On 2026-11-30 Robert said, “I keep catching them. Otherwise they sit idle.” The choices
+  were review and project check rules, Git rules alone, or broad grants for `go` and `gofmt`.
+  After two reviews found that global Git rules could affect files beyond the review, the
+  2026-12-01 question was whether to offer exact checks now and defer the other Git rules,
+  keep working on the full set, or ship without #846. A third review found that the first
+  set of exact rules missed three checks in Koinon's own facts. The choices were to cover
+  those forms in one more preflight or defer #846 until after #852.
+- **Decision, 2026-11-30:** Robert's verdict was “Approved” for “Ship a review permission
+  set for agy, and add the project's check commands from its check facts.” The approved
+  text says install and setup “add the commands that the shipped review and pair skills
+  run” and setup “reads the check commands from the project's check facts” and “reports
+  each rule that it added.” It calls for a native check of compound commands. Other family
+  rules and prompt reporting are distinct parts of the approved work. [Issue approval](https://github.com/rwcii/koinon/issues/846#issuecomment-7290350226)
+- **Decision, 2026-12-01:** The board verdict was “Approved” for “Ship only exact check
+  rules in #846 now, and move the other Git rules to an issue. This defers part of your
+  2026-11-30 goal.” The approved scope says “#846 offers four exact, anchored agy rules:
+  `go test ./...`, `go vet ./...`, `gofmt -l .` and `git diff --check A..B` with two commit
+  names. None takes a file path.” Worktree add, remove and prune, apply, and checkout move
+  to #853 and use agy's normal permission flow meanwhile.
+- **Decision, 2026-12-01 04:22 UTC:** The board verdict was “Approved” for “Allow the exact
+  check forms of the facts, fix the install findings, and run preflight once more.” The
+  approved scope says “Add exact anchored rules for these forms, still with no path
+  argument: `go test` with only `-race` and `-timeout DURATION` before `./...`; `git diff
+  --check` alone, and with a two-dot or three-dot range of two commit names.” It also says
+  “Install reads the check facts only when agy is installed or chosen. A missing Git is
+  quiet. `koinon setup agy --remove-status-line` does not read them.” The Go rules come
+  from `Required checks` in `.koinon/skills/check.md`. The offer names the facts source
+  and the report lists the offered or added rules. Non-terminal setup and named agy
+  install report the missing rules without adding them. The last approved preflight
+  follows a full agy review. If that preflight rejects, #846 leaves this release.
+- **Reason and scope:** The agy CLI 1.5.20 stores these accepted rules in user settings
+  that apply in every workspace. The path-taking review rules could write outside the
+  intended checkout, remove another worktree or cause Git to read files as a no-index
+  comparison. Repository facts select the fixed check rules. The Go test rule can run
+  code in the worktree, and Go can fetch modules or a toolchain for either Go command.
+  Checks with other arguments, flags or shell compositions use agy's normal permission
+  flow. The narrowing covers the agy offer in #846.
+- **Review when:** agy's command matching changes or the review skills need a different command.
+
 ### Alternatives Considered
 
 | Alternative | Description | Why Rejected |
 | ----------- | ----------- | ------------ |
 | Fresh approval per step | Ask the maintainer before each install, restart or test step | Blocks work the maintainer already assigned |
 | Self-installing runtime | The daemon installs or repairs services on its own | A message would change the host without anyone running a command |
+| Git rules alone (#846) | Offer the review rules and leave out project checks | Keeps the prompts for Go checks |
+| Broad Go grants (#846) | Offer `command(go)` and `command(gofmt)` | Applies to Go commands beyond the project checks |
+| Repair the full Git set now (#846) | Keep the path-taking review commands and run another review | Two rounds found further risks in the user-wide path rules |
+| Defer all of #846 | Ship the release without the agy checks | Keeps the prompts for all of the checks |
 
 ### Rationale
 
@@ -486,3 +533,4 @@ the approval of a plan; the rest is shipped behavior the maintainer has not yet 
 | 2026-11-05 | Decision 4: the Claude permission rules decision (CLI-RULES-550), moved into this record (#623) |
 | 2026-11-06 | Decisions 4 and 6: the network dashboard questions of `koinon install` (#624, part 2) |
 | 2026-11-06 | Decision 4: install completes the status line of an older setup, and an empty earlier entry keeps agy's default line (AGY-STATUSLINE-631, #631) |
+| 2026-12-01 | Decision 4: record the agy review approval, its narrowing, and the exact check forms (#846, #853) |

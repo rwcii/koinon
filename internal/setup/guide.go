@@ -454,6 +454,10 @@ Merge into ~/.gemini/antigravity-cli/settings.json (not the Stop-hook customizat
   {"permissions":{"allow":["mcp(koinon/*)","command(koinon guide --agent agy)"]}}
 Antigravity 1.3.2: the JSON syntax follows the official documentation. Trust setup's Stop hook
 when Antigravity asks.
+At a terminal, install and setup also offer git diff --check with an optional two-dot or
+three-dot commit range and the Go checks selected by the project's check facts (#846, PDR 003 Decision 4).
+The offer shows the source and user-wide scope.
+The command matching details in the permissions reference were checked on Antigravity 1.5.20.
 See https://github.com/rwcii/koinon/blob/develop/docs/PERMISSIONS.md for tool purposes,
 paths/connections and optional terminal operations.
 

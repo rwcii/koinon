@@ -93,6 +93,7 @@ func newEnv(t *testing.T, backend string) *env {
 			e.setups = append(e.setups, o.Family+" "+o.Binary)
 			return setup.Report{OK: true, Family: o.Family}, nil
 		},
+		ReadAgyCheckFacts: func(context.Context) setup.AgyCheckFacts { return setup.AgyCheckFacts{} },
 		Adopt: func(_ context.Context, o setup.Options) (setup.Report, bool, error) {
 			e.adopts = append(e.adopts, o.Family+" "+o.Binary+" "+o.StateDir)
 			return setup.Report{OK: true, Family: o.Family, Changed: []string{o.Family + " CLI in launchers.json"}}, e.adopted[o.Family], nil

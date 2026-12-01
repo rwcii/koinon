@@ -9,6 +9,13 @@ into a dated release section when promoted to `main`.
   built output in its target form. The pair skill uses the command, exit code and first
   output lines at the checkpoint hash (#855).
 
+- `koinon install` and `koinon setup agy` now offer `git diff --check` with an optional
+  commit range and the exact Go checks selected by the project's check facts (#846).
+  The agy prompt lists the shared and project rules and names the source. An old setup can report
+  `missing` until the new checks are accepted or an existing literal prefix or
+  `command(*)` covers them. The report lists missing or added rules and includes
+  `project_check_source` and `project_check_note` when available.
+
 - `koinon link name` checks the requested port before saving the name and port or changing
   the old Serve mapping (#788). If the check finds a conflict, the CLI, the JSON response
   and the dashboard notice give the next step for `tailscale_serve_conflict`. A failed step
@@ -25,10 +32,12 @@ into a dated release section when promoted to `main`.
 - A Codex pane wake that sends no Enter now says so in its delivery record (#827). When typing
   the notice, the pause after it, its read-back or the pane's proof before Enter fails, the
   wake ends `uncertain` with `pane_enter_not_sent`, and the typed text can stay in the input.
-  Before, it ended `pane_submission_unconfirmed`. In a Codex pane that reason now means that
+  Before, it ended `pane_submission_unconfirmed` and used one of the four notices.
+  This result now retries with normal backoff and uses no notice (#849).
+  In a Codex pane, `pane_submission_unconfirmed` now means that
   Enter was sent, or that sending it failed, and the notice did not show as submitted. The
-  Grok pane wake uses `pane_submission_unconfirmed` for a typing failure or an unconfirmed
-  submission.
+  Grok pane wake uses `pane_submission_unconfirmed` for a typing failure, a failed attempt
+  to send Enter, or an unconfirmed submission.
 
 - Koinon recognizes the Grok Build Linux x86_64 and arm64 installer executables for MCP
   registration and managed context cycles (#843). A nested Grok process with either name
