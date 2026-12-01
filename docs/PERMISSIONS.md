@@ -59,7 +59,7 @@ entry point. The daemon checks the card and target for every run.
 | --- | --- | --- |
 | Codex | `rules/koinon.rules` in the Codex home | `prefix_rule(pattern=["koinon", "verdict", "exec"], decision="allow")` |
 | Claude Code | `settings.json` | `Bash(koinon verdict exec:*)` |
-| Antigravity | `antigravity-cli/settings.json` | `command(regex:^koinon\x20verdict\x20exec\x20--reference\x20[A-Za-z0-9-]{1,32}\x20--\x20[^\r\n]+$)` |
+| Antigravity | `antigravity-cli/settings.json` | `command(regex:^koinon\x20verdict\x20exec\x20--reference\x20[A-Za-z0-9-]{1,32}\x20--(\x20[A-Za-z0-9_./:=-]+)+$)` |
 
 ## What the Koinon tools enable
 
@@ -277,7 +277,7 @@ In `~/.gemini/antigravity-cli/settings.json`, merge:
     "allow": [
       "mcp(koinon/*)",
       "command(koinon guide --agent agy)",
-      "command(regex:^koinon\\x20verdict\\x20exec\\x20--reference\\x20[A-Za-z0-9-]{1,32}\\x20--\\x20[^\\r\\n]+$)"
+      "command(regex:^koinon\\x20verdict\\x20exec\\x20--reference\\x20[A-Za-z0-9-]{1,32}\\x20--(\\x20[A-Za-z0-9_./:=-]+)+$)"
     ]
   }
 }

@@ -461,7 +461,7 @@ agy in tmux enters /clear and /koinon-pickup in this pane; the new conversation 
 address at its first tool call and reports the pickup.
 ### Recommended permissions
 Merge into ~/.gemini/antigravity-cli/settings.json (not the Stop-hook customization root):
-  {"permissions":{"allow":["mcp(koinon/*)","command(koinon guide --agent agy)","command(regex:^koinon\\x20verdict\\x20exec\\x20--reference\\x20[A-Za-z0-9-]{1,32}\\x20--\\x20[^\\r\\n]+$)"]}}
+  {"permissions":{"allow":["mcp(koinon/*)","command(koinon guide --agent agy)","command(regex:^koinon\\x20verdict\\x20exec\\x20--reference\\x20[A-Za-z0-9-]{1,32}\\x20--(\\x20[A-Za-z0-9_./:=-]+)+$)"]}}
 Antigravity 1.3.2: the JSON syntax follows the official documentation. Trust setup's Stop hook
 when Antigravity asks.
 See https://github.com/rwcii/koinon/blob/develop/docs/PERMISSIONS.md for tool purposes,

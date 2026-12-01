@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -405,6 +406,20 @@ func TestAgyAllowList(t *testing.T) {
 	var refused SettingsError
 	if _, err := Permissions(o, true); !errors.As(err, &refused) || !strings.Contains(refused.Message, "Antigravity settings") {
 		t.Fatalf("refusal: %v", err)
+	}
+}
+
+func TestAgyVerdictRuleUsesStandaloneArguments(t *testing.T) {
+	pattern := regexp.MustCompile(strings.TrimSuffix(strings.TrimPrefix(agyVerdictRule, "command(regex:"), ")"))
+	const exec = "koinon verdict exec --reference FIXTURE -- git push --force-with-lease=refs/heads/feature: https://github.com/owner/repo.git deadbeef:refs/heads/feature"
+	if !pattern.MatchString(exec) {
+		t.Fatal("the documented verdict command shape must match the native rule")
+	}
+	for _, command := range []string{exec + " && true", exec + "; true", exec + " > fixture", exec + "\ntrue",
+		"koinon verdict help", "koinon verdict exec --reference FIXTURE --", "git push origin feature"} {
+		if pattern.MatchString(command) {
+			t.Errorf("native verdict rule matched %q", command)
+		}
 	}
 }
 
