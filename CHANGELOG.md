@@ -5,6 +5,13 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+## 2026-12-01 — Codex wake retries, Grok Build recognition, and built artifact checks
+
+This release fixes Codex pane wake accounting, Grok Build Linux executable recognition,
+Git startup in the macOS daemon, and link setup when the requested Tailscale Serve port is
+in use. It also adds Antigravity check rule offers and optional built artifact checks.
+The store stays at schema 40.
+
 - The check skill accepts an optional `Built artifact checks` fact for commands that run
   built output in its target form. The pair skill uses the command, exit code and first
   output lines at the checkpoint hash (#855).
@@ -55,6 +62,20 @@ into a dated release section when promoted to `main`.
   before it listens, and runs the Git that `xcrun` names while PATH still gives the shim. A
   hung Git still ends with `repository_git_timeout`. A session that the dashboard starts runs
   its launcher as a separate process, which still runs Git from PATH (#840).
+
+Upgrade from v0.13.5 with Homebrew. Run `brew update` and `brew upgrade koinon`, then
+`koinon install --plan` to check the installation. The daemon restarts on the new binary.
+v0.13.5 can still read the schema 40 store. The restart ends current local dashboard
+logins. Log in again with the Koinon password or run `koinon dashboard` for a one-time
+link. A remote sign-in keeps the rest of its fixed 48-hour window. The running
+`koinon mcp` server takes the new release without a session restart.
+
+Upgrade notes:
+
+- On a host without a service manager, run `koinon install` after the Homebrew upgrade
+  to start the daemon on the new binary.
+- For a macOS system-mode daemon, run `$(brew --prefix)/bin/koinon install --system`
+  after the Homebrew upgrade to update its separate copy.
 
 ## 2026-11-29 — Enter after the inbox notice in Codex panes with warnings, and board verdicts in the guidance block
 

@@ -3,8 +3,8 @@
 Each chunk cites `decision.md` and `definition-of-done.md`, and merges complete through ship
 into develop. Claude drives, Codex observes. One open pull request at a time. Release split
 (`decision.md`, Release number): v0.13.4 holds chunks 01, 02 and 04, the preflight wording
-lens (#812) and its runner for adopting projects (#814). v0.13.5 is a fix release without
-chunks; chunks 03, 05 and 06 go into the release after it. Scope review in `review.md`.
+lens (#812) and its runner for adopting projects (#814). v0.13.5 and v0.13.6 are fix releases
+without chunks. Chunks 03, 05 and 06 go into a later release. Scope review in `review.md`.
 
 | Chunk | Complete outcome | Definition of done | Depends on | Owns |
 | --- | --- | --- | --- | --- |
