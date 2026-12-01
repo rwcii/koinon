@@ -30,7 +30,7 @@ func TestInstallOffersAgyProjectRules(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(facts), 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(facts, []byte("## Version\n1\n## Skill\ncheck\n## Sources\n- AGENTS.md\n## Base branch\norigin/develop\n## Required checks\ngo test ./...\n"), 0600); err != nil {
+	if err := os.WriteFile(facts, []byte("## Version\n1\n## Skill\ncheck\n## Sources\n- AGENTS.md\n## Base branch\norigin/develop\n## Required checks\ngo test -race -timeout 30m ./...\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	e.o.Agents = []string{"agy"}
@@ -75,8 +75,37 @@ func TestNonTerminalInstallReportsAgyProjectRules(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(r.Permissions) != 0 || len(r.Agents) != 1 || r.Agents[0].Permissions == nil ||
-		r.Agents[0].Permissions.ProjectCheckSource != "fixture/check.md" {
+		r.Agents[0].Permissions.ProjectCheckSource != "fixture/check.md" || r.Agents[0].Permissions.ProjectCheckNote != "fixture note" {
 		t.Fatalf("non-terminal report: %+v", r.Agents)
+	}
+}
+
+func TestTerminalInstallScopesAgyProjectLookup(t *testing.T) {
+	for _, installed := range []bool{false, true} {
+		e := newEnv(t, "systemd")
+		e.o.AgyRoot = filepath.Join(t.TempDir(), "config")
+		e.o.Inspect = func(_ context.Context, o setup.Options) setup.Inspection {
+			in := setup.Inspection{Family: o.Family}
+			if installed && o.Family == "agy" {
+				in.CLI, in.Configured = "/bin/agy", true
+			}
+			return in
+		}
+		calls := 0
+		e.o.ReadAgyCheckFacts = func(context.Context) setup.AgyCheckFacts {
+			calls++
+			return setup.AgyCheckFacts{Note: "fixture project check note"}
+		}
+		e.o.Permissions = setup.Permissions
+		e.o.Ask = func(string) (bool, error) { return false, nil }
+		var out bytes.Buffer
+		e.o.Tell = &out
+		if _, err := Install(context.Background(), e.o); err != nil {
+			t.Fatal(err)
+		}
+		if (calls == 1) != installed || calls > 1 || strings.Contains(out.String(), "agy: fixture project check note") != installed {
+			t.Fatalf("agy installed=%v: lookups=%d, output=%s", installed, calls, &out)
+		}
 	}
 }
 

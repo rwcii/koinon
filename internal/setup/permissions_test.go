@@ -409,6 +409,28 @@ func TestAgyAllowList(t *testing.T) {
 	}
 }
 
+func TestAgyExistingCommandRulesCoverChecks(t *testing.T) {
+	for _, rules := range []string{
+		`"command(*)"`,
+		`"command(koinon guide --agent agy)","command(git diff --check)","command(go test)"`,
+	} {
+		o := Options{Family: "agy", AgySettings: filepath.Join(t.TempDir(), "settings.json"),
+			AgyChecks: AgyCheckFacts{required: []agyCommandGrant{agyProjectGrants[0]}}}
+		data := []byte(`{"permissions":{"allow":["mcp(koinon/*)",` + rules + `]}}`)
+		if err := os.WriteFile(o.AgySettings, data, 0600); err != nil {
+			t.Fatal(err)
+		}
+		result, err := Permissions(o, true)
+		if err != nil || result.Outcome != "present" || len(result.Added) != 0 {
+			t.Fatalf("covering rules %s: %+v %v", rules, result, err)
+		}
+		after, err := os.ReadFile(o.AgySettings)
+		if err != nil || string(after) != string(data) {
+			t.Fatalf("covering rules changed: %s %v", after, err)
+		}
+	}
+}
+
 func TestOpenCodePermission(t *testing.T) {
 	guide := `"koinon guide --agent opencode":"allow"`
 	cases := []struct {

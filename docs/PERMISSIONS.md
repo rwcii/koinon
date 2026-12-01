@@ -254,14 +254,16 @@ Install and setup append missing rules to `permissions.allow`. An existing liter
 prefix with the same leading words covers a narrower rule. An existing `command(*)` covers
 every command rule. Both forms leave the existing grant in place.
 
-For review work, `koinon install` and `koinon setup agy` offer `git diff --check A..B`
-at a terminal (PDR 003, Decision 4). `A` and `B` are commit names, such as `origin/develop`
-and `HEAD`. The rule takes no path arguments. Other Git review commands, including
+For review work, `koinon install` and `koinon setup agy` offer `git diff --check` at a
+terminal (PDR 003, Decision 4). The rule accepts the bare command or one range, `A..B`
+or `A...B`, between two commit names such as `origin/develop` and `HEAD`. It takes
+no path arguments. Other Git review commands, including
 worktree, apply and checkout commands, use agy's normal permission flow.
 
 Run setup or install from a worktree to include its check rules. Koinon scans
 `Required checks` in `.koinon/skills/check.md`. Standalone lines, bullet entries, and
-lines inside a code fence can select exactly `go test ./...`, `go vet ./...`, or `gofmt -l .`.
+lines inside a code fence can select `go test ./...`, `go vet ./...`, or `gofmt -l .`.
+For `go test`, `-race` and `-timeout DURATION` are optional and go before `./...`.
 Other flags, operands or command lines leave that check in the normal permission flow.
 A skipped line leaves subsequent checks eligible. The project rules appear under their
 own heading with the source file.
@@ -275,8 +277,10 @@ Non-terminal `koinon setup agy` and `koinon install --agent agy` report the prop
 rules in the agy setup result. For a manual merge, copy the full strings from
 `permissions.missing`. At a terminal, accepted rules appear in the existing
 `permissions.added` list. The report includes the check facts source and explains a
-lookup or validation failure when one occurs. A directory with no worktree or no eligible
-check gets no diagnostic.
+lookup or validation failure when one occurs. Missing Git, a directory with no worktree
+and a worktree with no eligible check get no diagnostic. Install reads the facts when
+it finds the agy CLI during its terminal review or when agy is selected. Removing the
+agy status line with `koinon setup agy --remove-status-line` skips the lookup.
 
 On Antigravity CLI **1.5.20**, headless `accept-edits` tests used disposable settings.
 An `&&` chain needed a matching rule for each command that required approval. The
@@ -284,8 +288,10 @@ whole chain was denied when the Git rule was absent. A whitespace-separated rege
 matched leading tokens even with extra arguments. A single regex with escaped spaces
 and anchors matched the whole command, so a harmless extra flag was denied. A compound
 invocation of commands covered by those regex rules was denied. Run each check as its
-own shell command to use the offered rules. In a disposable worktree, the four current
-rules allowed the three exact Go checks and `git diff --check HEAD^..HEAD`. A standalone
+own shell command to use the offered rules. In a disposable worktree, the initial four
+rules allowed the three exact Go checks and `git diff --check HEAD^..HEAD`. The updated
+rules allowed `git diff --check`, `git diff --check HEAD^...HEAD` and
+`go test -race -timeout 30m ./...` as separate commands. A standalone
 `command(*)` allowed the control command. An embedded
 `*` inside a literal command rule did not match an argument. In `--print` mode,
 operations that would prompt were returned in `denied_actions`.

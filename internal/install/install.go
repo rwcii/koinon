@@ -796,16 +796,18 @@ func Install(ctx context.Context, o Options) (Report, error) {
 			return r, err
 		}
 	}
-	if o.Ask != nil || slices.Contains(o.Agents, "agy") {
+	agents, err := reviewFamilies(ctx, o, &r)
+	if err != nil {
+		return r, err
+	}
+	if slices.Contains(agents, "agy") || slices.ContainsFunc(r.Review, func(in setup.Inspection) bool {
+		return in.Family == "agy" && in.CLI != ""
+	}) {
 		read := o.ReadAgyCheckFacts
 		if read == nil {
 			read = setup.ReadAgyCheckFacts
 		}
 		o.agyChecks = read(ctx)
-	}
-	agents, err := reviewFamilies(ctx, o, &r)
-	if err != nil {
-		return r, err
 	}
 	for _, agent := range agents {
 		report, err := o.Setup(ctx, setup.Options{Family: agent, Binary: r.Binary, StateDir: o.StateDir, ClaudeConfig: o.ClaudeConfig,
@@ -1350,7 +1352,7 @@ func reviewFamilies(ctx context.Context, o Options, r *Report) ([]string, error)
 	fmt.Fprintln(o.Tell, "Agent families on this computer:")
 	for _, family := range setupFamilies {
 		in := o.Inspect(ctx, setup.Options{Family: family, Binary: r.Binary, StateDir: o.StateDir, ClaudeConfig: o.ClaudeConfig,
-			AgyRoot: o.AgyRoot, GrokHome: o.GrokHome, AgyChecks: o.agyChecks})
+			AgyRoot: o.AgyRoot, GrokHome: o.GrokHome})
 		r.Review = append(r.Review, in)
 		state := "not installed"
 		switch {

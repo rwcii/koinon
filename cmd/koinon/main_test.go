@@ -59,6 +59,21 @@ func TestSetupAgyReportsProjectCheckRules(t *testing.T) {
 		!strings.Contains(strings.Join(p.Missing, "\n"), `command(regex:^go\x20vet`) || len(p.Added) != 0 {
 		t.Fatalf("setup permission report: %+v", p)
 	}
+
+	gitDir := t.TempDir()
+	marker := filepath.Join(gitDir, "called")
+	t.Setenv("KOINON_TEST_GIT_MARKER", marker)
+	if err := os.WriteFile(filepath.Join(gitDir, "git"), []byte("#!/bin/sh\n: > \"$KOINON_TEST_GIT_MARKER\"\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", gitDir)
+	out.Reset()
+	if err := run(context.Background(), append(args, "--remove-status-line"), strings.NewReader(""), &out); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(marker); !os.IsNotExist(err) {
+		t.Fatalf("removing status line tried to look up the Git worktree: %v", err)
+	}
 }
 
 type output struct{ ch chan []byte }

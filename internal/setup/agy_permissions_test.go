@@ -32,7 +32,7 @@ func TestAgyCheckFactsSelectOnlyKnownChecks(t *testing.T) {
 				t.Fatal(err)
 			}
 			got := agyCheckFacts(root)
-			want := []agyCommandGrant{agyProjectGrants[1], agyProjectGrants[2], agyProjectGrants[0]}
+			want := []agyCommandGrant{agyProjectGrants[1], agyProjectGrants[0], agyProjectGrants[2]}
 			if got.Source != file || got.Note != "" || !slices.Equal(got.required, want) {
 				t.Fatalf("project checks: got %+v, want %v", got, want)
 			}
@@ -70,20 +70,29 @@ func TestAgyRulesMatchWholeSafeCommandShapes(t *testing.T) {
 		allowed  bool
 		commands []string
 	}{
-		{true, []string{"git diff --check origin/develop..HEAD", "git diff --check release-0.14.0..HEAD^",
-			"go test ./...", "go vet ./...", "gofmt -l ."}},
-		{false, []string{"git diff --check", "git diff --check base...HEAD", "git diff --check base HEAD",
+		{true, []string{"git diff --check", "git diff --check origin/develop..HEAD", "git diff --check origin/develop...HEAD",
+			"git diff --check release-0.14.0..HEAD^", "go test ./...", "go test -race ./...", "go test -timeout 30m ./...",
+			"go test -race -timeout 30m ./...", "go test -timeout 1m30s -race ./...", "go vet ./...", "gofmt -l ."}},
+		{false, []string{"git diff --check base HEAD", "git diff --check base....HEAD", "git diff --check ...HEAD",
 			"git diff --check base..HEAD -- a.txt", "git diff --check -- a.txt b.txt", "git diff --check /tmp/a /tmp/b",
 			"git diff --check base..HEAD --output=fixture", "git diff --check --no-index base..HEAD",
 			"git worktree add --detach /tmp/review HEAD", "git worktree remove /tmp/review", "git worktree prune",
 			"git apply change.patch", "git checkout HEAD -- .", "git checkout HEAD -- a.txt",
-			"go test -race ./...", "go test ./../sibling/...", "go vet -vettool=helper ./...", "gofmt -l . -w"}},
+			"go test -race -race ./...", "go test -timeout 30 ./...", "go test -timeout 30m", "go test -count 1 ./...",
+			"go test -race ./... internal/setup", "go test ./../sibling/...", "go vet -vettool=helper ./...", "gofmt -l . -w"}},
 	} {
 		for _, command := range table.commands {
 			if match := slices.ContainsFunc(patterns, func(p *regexp.Regexp) bool { return p.MatchString(command) }); match != table.allowed {
 				t.Errorf("%q matched %v, want %v", command, match, table.allowed)
 			}
 		}
+	}
+}
+
+func TestReadAgyCheckFactsWithoutGitIsQuiet(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	if got := ReadAgyCheckFacts(context.Background()); got.Source != "" || got.Note != "" || len(got.required) != 0 {
+		t.Fatalf("missing Git: %+v", got)
 	}
 }
 

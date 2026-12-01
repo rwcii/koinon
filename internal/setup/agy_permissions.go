@@ -19,6 +19,8 @@ import (
 const (
 	agyGitRefPart = `[A-Za-z0-9_][A-Za-z0-9_-]*(\.[A-Za-z0-9_-]+)*`
 	agyGitCommit  = agyGitRefPart + `(/` + agyGitRefPart + `)*([~^][0-9]*)*`
+	agyGoDuration = `(0|([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+)`
+	agyGoTimeout  = ` -timeout ` + agyGoDuration
 )
 
 type agyCommandGrant struct {
@@ -34,13 +36,13 @@ func (g agyCommandGrant) rule() string {
 	return "command(regex:" + strings.ReplaceAll(g.pattern(), " ", `\x20`) + ")"
 }
 
-// The shared review check takes one two-dot commit range and no path arguments
+// The shared review check takes an optional commit range and no path arguments
 // (#846, PDR 003 Decision 4).
-var agyGitReviewGrant = agyCommandGrant{"git diff --check", " " + agyGitCommit + `\.\.` + agyGitCommit}
+var agyGitReviewGrant = agyCommandGrant{"git diff --check", "( " + agyGitCommit + `\.\.\.?` + agyGitCommit + `)?`}
 
 // Project facts select only these exact commands (#846, PDR 003 Decision 4).
 var agyProjectGrants = []agyCommandGrant{
-	{"go test", ` \./\.\.\.`},
+	{"go test", `( -race(` + agyGoTimeout + `)?|` + agyGoTimeout + `( -race)?)? \./\.\.\.`},
 	{"go vet", ` \./\.\.\.`},
 	{"gofmt -l", ` \.`},
 }
@@ -120,6 +122,8 @@ func ReadAgyCheckFacts(ctx context.Context) AgyCheckFacts {
 	switch {
 	case ctx.Err() != nil:
 		return AgyCheckFacts{Note: "Git worktree lookup did not finish. Project check rules were skipped."}
+	case errors.Is(err, exec.ErrNotFound):
+		return AgyCheckFacts{}
 	case errors.As(err, &exit) && (strings.Contains(string(exit.Stderr), "not a git repository") ||
 		strings.Contains(string(exit.Stderr), "must be run in a work tree")):
 		return AgyCheckFacts{}
