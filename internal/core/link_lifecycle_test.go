@@ -7,6 +7,8 @@ import (
 	"context"
 	"errors"
 	"net"
+	"net/http"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -295,5 +297,161 @@ func TestLinkOldJoinDoesNotSendInNewGeneration(t *testing.T) {
 	state := b.state(t)
 	if len(state.Pairs) != 0 || len(state.Invites) != 1 {
 		t.Fatalf("old join sent pair-hello in new generation: local error=%v, peer pairs=%d, peer invitations=%d", result, len(state.Pairs), len(state.Invites))
+	}
+}
+
+// A link port that Tailscale Serve already uses is refused with the Serve diagnostic, and the
+// saved name, port, link mapping and journal stay as they were (#788).
+func TestLinkSetupServeConflictKeepsSavedLink(t *testing.T) {
+	n := &linkNet{}
+	a := newLinkHost(t, n, "alpha", "100.64.0.1")
+	before, _ := ReadRemoteConfig(a.root)
+	a.fake.mu.Lock()
+	a.fake.config.TCP["47680"] = remote.TCPConfig{TCPForward: "127.0.0.1:1"}
+	a.fake.mu.Unlock()
+	err := a.d.linkSetup(context.Background(), "renamed", 47680)
+	var diagnostic *remote.Diagnostic
+	if !errors.As(err, &diagnostic) || diagnostic.Code != "tailscale_serve_conflict" || errorCode(err) != "tailscale_serve_conflict" {
+		t.Fatalf("setup on a used port: %v", err)
+	}
+	if s := a.state(t); s.Name != "alpha" || s.Port != link.DefaultPort {
+		t.Fatalf("a refused port changed the saved link: name %q port %d", s.Name, s.Port)
+	}
+	after, _ := ReadRemoteConfig(a.root)
+	if after.Link == nil || before.Link == nil || *after.Link != *before.Link || !after.LinkOwned {
+		t.Fatalf("a refused port changed the link journal: %+v, was %+v", after.Link, before.Link)
+	}
+	a.fake.mu.Lock()
+	_, kept := a.fake.config.TCP["47672"]
+	a.fake.mu.Unlock()
+	if !kept {
+		t.Fatal("a refused port removed the old Serve mapping")
+	}
+	if err := a.d.linkSetup(context.Background(), "renamed", 47681); err != nil {
+		t.Fatalf("a free port after the refusal: %v", err)
+	}
+	if s := a.state(t); s.Name != "renamed" || s.Port != 47681 {
+		t.Fatalf("setup on a free port: name %q port %d", s.Name, s.Port)
+	}
+}
+
+// The first `link name` without a port uses the default. An existing Serve forward must
+// produce the diagnostic and leave both the unnamed daemon and that forward alone (#788).
+func TestLinkNameRouteRefusesUsedDefaultPortBeforeSaving(t *testing.T) {
+	d, root, fake := remoteFixture(t)
+	if err := d.remoteEnable(context.Background(), 0); err != nil {
+		t.Fatal(err)
+	}
+	port := strconv.Itoa(link.DefaultPort)
+	foreign := remote.TCPConfig{TCPForward: "127.0.0.1:1"}
+	fake.mu.Lock()
+	fake.config.TCP[port] = foreign
+	fake.mu.Unlock()
+
+	h := &linkHost{d: d, root: root}
+	bearer := linkBearer(t, h)
+	token := newMaintainerToken(t, d, bearer, "link-conflict-test")
+	status, reply := maintainerCall(t, d, bearer, token, "link-name", map[string]any{"name": "alpha"})
+	next, _ := reply["error"].(string)
+	if status != http.StatusConflict || reply["code"] != "tailscale_serve_conflict" ||
+		!strings.Contains(next, "TCP port "+port) || !strings.Contains(next, "choose another link port") {
+		t.Errorf("diagnostic answer: %d %v", status, reply)
+	}
+	if s := h.state(t); s.Name != "" || s.Port != 0 {
+		t.Errorf("a refused first setup saved name %q and port %d", s.Name, s.Port)
+	}
+	c, err := ReadRemoteConfig(root)
+	if err != nil || c == nil || c.Link != nil || c.LinkOwned {
+		t.Errorf("a refused first setup changed the link journal: %+v, %v", c, err)
+	}
+	fake.mu.Lock()
+	got := fake.config.TCP[port]
+	fake.mu.Unlock()
+	if got != foreign {
+		t.Errorf("a refused first setup changed the foreign forward: %+v", got)
+	}
+}
+
+// A rename on the saved port whose Serve mapping now forwards to another target is refused at
+// the Serve check, before the name is saved (#788).
+func TestLinkSetupSamePortConflictKeepsName(t *testing.T) {
+	n := &linkNet{}
+	a := newLinkHost(t, n, "alpha", "100.64.0.1")
+	a.fake.mu.Lock()
+	owned := a.fake.config.TCP["47672"]
+	a.fake.config.TCP["47672"] = remote.TCPConfig{TCPForward: "127.0.0.1:9999"}
+	a.fake.mu.Unlock()
+	// The daemon's close removes its own mapping; give it back for the cleanup.
+	t.Cleanup(func() {
+		a.fake.mu.Lock()
+		a.fake.config.TCP["47672"] = owned
+		a.fake.mu.Unlock()
+	})
+	err := a.d.linkSetup(context.Background(), "beta", 0)
+	if errorCode(err) != "tailscale_serve_conflict" {
+		t.Fatalf("rename on a retargeted port: %v", err)
+	}
+	if s := a.state(t); s.Name != "alpha" || s.Port != link.DefaultPort {
+		t.Fatalf("a refused rename changed the saved link: name %q port %d", s.Name, s.Port)
+	}
+}
+
+// A changed port whose old mapping cannot be removed puts the saved name and port back and
+// opens the old link again (#788).
+func TestLinkSetupFailedRemoveRestoresSavedLink(t *testing.T) {
+	n := &linkNet{}
+	a := newLinkHost(t, n, "alpha", "100.64.0.1")
+	before, _ := ReadRemoteConfig(a.root)
+	a.fake.mu.Lock()
+	a.fake.fail = true
+	a.fake.mu.Unlock()
+	err := a.d.linkSetup(context.Background(), "renamed", 47681)
+	a.fake.mu.Lock()
+	a.fake.fail = false
+	a.fake.mu.Unlock()
+	if err == nil {
+		t.Fatal("setup with a failed Serve removal succeeded")
+	}
+	if s := a.state(t); s.Name != "alpha" || s.Port != link.DefaultPort {
+		t.Fatalf("a failed removal changed the saved link: name %q port %d", s.Name, s.Port)
+	}
+	after, _ := ReadRemoteConfig(a.root)
+	if after.Link == nil || *after.Link != *before.Link || !after.LinkOwned {
+		t.Fatalf("a failed removal changed the link journal: %+v, was %+v", after.Link, before.Link)
+	}
+	a.d.link.mu.Lock()
+	open := a.d.link.listener != nil
+	a.d.link.mu.Unlock()
+	if !open {
+		t.Fatal("a failed removal left the old link closed")
+	}
+}
+
+// A port change whose old Serve mapping someone else changed is refused with its own code,
+// not the advice to choose another port, and the saved link stays as it was (#788).
+func TestLinkSetupChangedOldMappingRefused(t *testing.T) {
+	n := &linkNet{}
+	a := newLinkHost(t, n, "alpha", "100.64.0.1")
+	a.fake.mu.Lock()
+	owned := a.fake.config.TCP["47672"]
+	a.fake.config.TCP["47672"] = remote.TCPConfig{TCPForward: "127.0.0.1:9999"}
+	a.fake.mu.Unlock()
+	t.Cleanup(func() {
+		a.fake.mu.Lock()
+		a.fake.config.TCP["47672"] = owned
+		a.fake.mu.Unlock()
+	})
+	err := a.d.linkSetup(context.Background(), "renamed", 47681)
+	if errorCode(err) != ErrLinkOldMapping.Code {
+		t.Fatalf("port change with a changed old mapping: %v", err)
+	}
+	if s := a.state(t); s.Name != "alpha" || s.Port != link.DefaultPort {
+		t.Fatalf("a refused port change changed the saved link: name %q port %d", s.Name, s.Port)
+	}
+	a.fake.mu.Lock()
+	_, added := a.fake.config.TCP["47681"]
+	a.fake.mu.Unlock()
+	if added {
+		t.Fatal("a refused port change added the new mapping")
 	}
 }
