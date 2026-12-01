@@ -825,8 +825,8 @@ func agentCommand(ctx context.Context, args []string, in io.Reader, out io.Write
 			return err
 		}
 		report.Permissions = &result
-		if result.Outcome == "added" || (result.Outcome == "different" && len(result.Added) > 0) {
-			report.Changed = append(report.Changed, o.Family+" permission rules in "+result.AddedSettingsFile())
+		for _, file := range result.AddedSettingsFiles() {
+			report.Changed = append(report.Changed, o.Family+" permission rules in "+file)
 		}
 	}
 	return json.NewEncoder(out).Encode(report)

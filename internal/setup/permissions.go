@@ -84,12 +84,18 @@ type PermissionsResult struct {
 
 const missingNote = "Run koinon install in a terminal to add them, or merge them by hand (docs/PERMISSIONS.md)."
 
-// AddedSettingsFile identifies the rule file when the Codex approval setting stayed different.
-func (r PermissionsResult) AddedSettingsFile() string {
-	if r.Outcome == "different" && r.AdditionalSettingsFile != "" {
-		return r.AdditionalSettingsFile
+// AddedSettingsFiles lists the settings files to which permission rules were added.
+func (r PermissionsResult) AddedSettingsFiles() []string {
+	if len(r.Added) == 0 {
+		return nil
 	}
-	return r.SettingsFile
+	if r.AdditionalSettingsFile != "" && slices.Contains(r.Added, codexVerdictRule) {
+		if r.Outcome == "different" {
+			return []string{r.AdditionalSettingsFile}
+		}
+		return []string{r.SettingsFile, r.AdditionalSettingsFile}
+	}
+	return []string{r.SettingsFile}
 }
 
 const claudeVerdictRule = "Bash(koinon verdict exec:*)"

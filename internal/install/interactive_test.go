@@ -237,6 +237,31 @@ func TestInstallReportsRulesAfterQuestion(t *testing.T) {
 	}
 }
 
+func TestInstallReportsBothChangedCodexPermissionFiles(t *testing.T) {
+	root := t.TempDir()
+	config := filepath.Join(root, "config.toml")
+	rules := filepath.Join(root, "rules", "koinon.rules")
+	if err := os.WriteFile(config, []byte("[mcp_servers.koinon]\ncommand = 'k'\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	o := Options{
+		Permissions: func(o setup.Options, add bool) (setup.PermissionsResult, error) {
+			o.CodexHome = root
+			return setup.Permissions(o, add)
+		},
+		Ask:  func(string) (bool, error) { return true, nil },
+		Tell: &bytes.Buffer{},
+	}
+	r := Report{Agents: []setup.Report{{Family: "codex"}}}
+	if err := offerPermissions(o, []string{"codex"}, &r); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"codex permission rules in " + config, "codex permission rules in " + rules}
+	if got := r.Agents[0].Changed; !slices.Equal(got, want) {
+		t.Fatalf("changed = %q, want %q", got, want)
+	}
+}
+
 // Without a terminal, install asks nothing, reviews nothing and changes no permission rule.
 func TestInstallWithoutTerminalAsksNothing(t *testing.T) {
 	e := newEnv(t, "systemd")

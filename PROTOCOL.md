@@ -2529,10 +2529,11 @@ of items. Reads move no inbox read or acknowledgement marker and no memory curso
   `state`, `revision`, `author_family`, `author_name`, times, the last close (`closed_by`,
   `closed_at`, `outcome_note`), the current `verdict` with its snapshot and deliveries (or
   `null`), `verdicts` (the number of verdicts in its history), and `runs` (up to 16 retained
-  command run records, newest first, when available). A deep-archived reference
-  is `deep_archived` with `details` `moved_at` and `restore`. An unknown reference is
-  `not_found`. Recipients are resolved again on each read: `kind` `participant` (an address)
-  or `peer` (a peer name), or `resolved: false` with `reason` `unknown_name`. A recipient
+  command run records, newest first, when available on the local board). Linked replies
+  omit `runs`. A deep-archived reference is `deep_archived` with `details` `moved_at` and
+  `restore`. An unknown reference is `not_found`. Recipients are resolved again on each read:
+  `kind` `participant` (an address) or `peer` (a peer name), or `resolved: false` with
+  `reason` `unknown_name`. A recipient
   `NAME@COMPUTER` resolves when the item is created or edited, against the computers paired
   then (#746): `kind` `remote` with `pair` (the pair ID) and `notice` (the state of its newest
   notice); it keeps that pair through a rename of the computer and later edits. A name for a
@@ -3738,6 +3739,7 @@ rules of docs/PERMISSIONS.md: `family`, `settings_file`, `outcome` and, by outco
 `manual` (Grok, DeepSeek). Only a yes at a terminal adds rules, with the same refusals as the
 status line. When both Codex files need a rule, `additional_settings_file` names the command
 rules file alongside `settings_file` for MCP configuration. The prompt names both files.
+If the user accepts and both writes succeed, `changed` lists both files.
 When only the command rule is missing or added, `settings_file` names `rules/koinon.rules`.
 An explicit Codex MCP mode keeps `outcome: "different"` and `settings_file` for
 `config.toml`. The command rule can still appear independently in `missing` or `added`,

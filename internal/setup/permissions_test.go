@@ -521,7 +521,7 @@ func TestCodexVerdictRuleKeepsDifferentApprovalMode(t *testing.T) {
 		return true, nil
 	}, io.Discard)
 	if err != nil || result.Outcome != "different" || result.SettingsFile != config ||
-		result.AddedSettingsFile() != rules || !slices.Equal(result.Added, []string{codexVerdictRule}) {
+		!slices.Equal(result.AddedSettingsFiles(), []string{rules}) || !slices.Equal(result.Added, []string{codexVerdictRule}) {
 		t.Fatalf("offer: %+v, %v", result, err)
 	}
 	if data, err := os.ReadFile(config); err != nil || string(data) != original {
@@ -610,7 +610,7 @@ func TestCodexOfferReadsConfigWhenCommandRulesAreUnreadable(t *testing.T) {
 		// A rule that becomes readable at confirmation still needs its own offer.
 		return true, os.Remove(rules)
 	}, &tell)
-	if err != nil || !prompted || result.Outcome != "added" || result.AddedSettingsFile() != config ||
+	if err != nil || !prompted || result.Outcome != "added" || !slices.Equal(result.AddedSettingsFiles(), []string{config}) ||
 		!slices.Equal(result.Added, CodexPermissions) || !strings.Contains(tell.String(), rules) {
 		t.Fatalf("result %+v, error %v, output %q", result, err, tell.String())
 	}
@@ -638,7 +638,7 @@ func TestCodexOfferReportsPartialAdd(t *testing.T) {
 		}
 		return true, nil
 	}, &tell)
-	if err != nil || result.Outcome != "added" || result.Reason == "" || result.AddedSettingsFile() != config ||
+	if err != nil || result.Outcome != "added" || result.Reason == "" || !slices.Equal(result.AddedSettingsFiles(), []string{config}) ||
 		result.AdditionalSettingsFile != rules || !slices.Equal(result.Added, CodexPermissions) ||
 		!strings.Contains(tell.String(), "could not add remaining rules") {
 		t.Fatalf("result %+v, error %v, output %q", result, err, tell.String())
