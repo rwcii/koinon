@@ -270,7 +270,13 @@ route to tailnet addresses, so the daemon makes each link connection through tai
 
 The link port is 47672 unless you choose another with `koinon link name --port PORT` or in
 Settings, Computers, **Change this computer's name or link port**. A paired computer learns
-a new port only when you unpair and pair again.
+a new port only when you unpair and pair again. If the initial check finds the requested
+port in use, setup returns `tailscale_serve_conflict` and keeps the saved name and port.
+If Serve takes the requested port after the check, a first setup or port change can return
+the same code after saving the requested values. Check link status for the saved name and
+port. If Serve still has a TCP entry for the old port, a port change returns
+`link_old_mapping_changed` when the entry differs from the journaled forward or a foreground
+Serve session also holds that port. A missing TCP entry lets the port change proceed.
 
 The tailnet policy must allow TCP on the link port between your computers, as for the
 dashboard's HTTPS port. `koinon remote status` shows an example entry only for the HTTPS
