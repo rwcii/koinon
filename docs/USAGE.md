@@ -369,9 +369,9 @@ withdrawals.
 Put the exact command in the card's command list. For a GitHub merge, use
 `OWNER/REPO#PR->BASE@FULLHEAD` in Where. For a GitHub push, use
 `OWNER/REPO:refs/heads/BRANCH@DESTINATION_SHA` and run from the source checkout.
-After approval, run `koinon verdict exec --reference REF -- COMMAND...`. The card shows
-each run and its result. If the result is unconfirmed, check the live target before
-retrying. See the supported GitHub command forms and native rules in
+After approval, run `koinon verdict exec --reference REF -- COMMAND...`. The card's lookup
+page and `decision_get` show each run and its result. If the result is unconfirmed, check
+the live target before retrying. See the supported GitHub command forms and native rules in
 [Permissions](PERMISSIONS.md#run-a-command-from-an-approved-card).
 
 ## Peer status

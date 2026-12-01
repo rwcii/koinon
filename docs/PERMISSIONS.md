@@ -39,9 +39,9 @@ For a supported merge or push, put the full command in the decision card's `comm
 and give its target in Where.
 After the maintainer approves the card, run `koinon verdict exec --reference REF -- COMMAND`.
 Koinon checks the local board's approved revision, matches the exact arguments and checks
-the live target. The dashboard card and audit log show the run. On a refusal, open a decision
-card with the command and the refusal text, and continue work that can proceed. See PDR 005,
-Decision 3. Other approved commands follow their existing procedures.
+the live target. The card's lookup page and `decision_get` show each run. On a refusal,
+open a decision card with the command and the refusal text, and continue work that can
+proceed. See PDR 005, Decision 3. Other approved commands follow their existing procedures.
 
 Native matching for the three `koinon verdict exec` rules in this document has yet to be
 verified in the corresponding native clients.

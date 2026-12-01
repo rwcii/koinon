@@ -274,9 +274,10 @@ login.
 - **Decision:** Robert's verdict was “Approved” for “Add `koinon verdict exec`, so that an
   approval check sees a verdict-bound command, and install offers one allow rule for it
   (#852).” [Approved criteria](https://github.com/rwcii/koinon/issues/852#issuecomment-7299401172)
-- **Reason and scope:** A local entry point lets the daemon check the maintainer's approval
-  and exact target. This decision applies to supported GitHub merges and pushes. Pull
-  request creation and generic commands are deferred under the command binding decision below.
+- **Reason and scope:** The agents' design uses a local entry point so the daemon can check
+  the maintainer's approval and exact target. This decision applies to supported GitHub merges
+  and pushes. The command binding decision below defers pull request creation and generic
+  commands.
 
 The Codex implementation and Claude coordination for #852 made these design choices:
 
@@ -285,6 +286,8 @@ The Codex implementation and Claude coordination for #852 made these design choi
   the approved snapshot and checks the live repository, PR or ref, and SHA against Where.
   After verification it runs the command and records the run against that card. A card
   with an empty command list cannot authorize a run because it names no argument list.
+  A command requires an approval on a card in progress and returns `verdict_not_approved`
+  for a closed card because the card's work is done.
 - Install and setup offer a native rule for this command per family. The forms for
   Codex, Claude Code and Antigravity are a `prefix_rule`, a `Bash(koinon verdict exec:*)`
   rule for the PATH name and installed binary, and an anchored command rule, respectively.
@@ -305,19 +308,21 @@ The Codex implementation and Claude coordination for #852 made these design choi
   the isolated push and merge use the host named by the approved target and the local
   GitHub CLI credentials.
 
-**Command binding**
+**Command binding (#852).**
 
 - **Decided by:** Robert Capps.
-- **Date:** 2026-12-01, 03:17 UTC, on the decision board.
+- **Date:** Decision board, 2026-12-01, 03:17 UTC. Robert approved, with no note, a card
+  titled “Choose the commands that verdict exec can bind to an exact target”.
 - **Context:** A precheck of the PR creation branch could confirm the approved target before
   execution, or the operation could enforce the target when it ran.
 - **Decision:** Robert approved “Bind supported commands to their target and defer commands
   that cannot enforce the binding.”
-- **Reason and scope:** A precheck leaves time for a branch to move. The command must bind the
-  repository, PR or branch, and SHA to the card. A direct merge uses GitHub's head match.
-  A push names the full source commit and uses the approved destination lease, including an
-  empty lease for branch creation. Release PR creation and general commands wait until
-  the operation can enforce the approved target at execution.
+- **Reason and scope:** The card's text, written by the author: “A ref can also change
+  between its lookup and the operation.” The agents' design binds the repository, PR or
+  branch, and SHA to the card. A direct merge uses GitHub's head match. A push names the
+  full source commit and uses the approved destination lease, including an empty lease for
+  branch creation. Release PR creation and general commands wait until the operation can
+  enforce the approved target at execution.
 
 The merge target follows [WDR 004, Decision 8](../../engineering/wdr/004-publication-and-verification.md#9-decision-8-preflight-and-the-maintainers-approval-before-develop-the-maintainer-merges-main).
 

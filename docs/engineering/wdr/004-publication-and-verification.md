@@ -567,11 +567,15 @@ below):
     fixed policy branch such as the default branch.
   - **Decision:** The verdict was “Approved” for “Add the base branch to the merge Where
     form, and check it live before the merge.” `board-verdict.sh` and `koinon verdict exec`
-    require `OWNER/REPO#PR->BASE@FULLHEAD`. An open approval with the old form needs a new
-    revision naming the base. The script checks live target fields before posting a status.
-  - **Reason and scope:** The maintainer approves the destination of the merge. The status
-    records the check when posted. The merge API enforces the head, and the approved design
-    accepts a remaining interval between the separate live base check and the merge.
+    require `OWNER/REPO#PR->BASE@FULLHEAD`. The approved card's text for the script: “It
+    refuses the old form `OWNER/REPO#PR@FULLHEAD`, so no card without a base can approve a
+    merge. An approved old-form card that is still open needs a new revision with the base.”
+    The script checks live target fields before posting a status.
+  - **Reason and scope:** The card's text, written by the author: “a merge approval must name
+    where the change goes. Without the base, the same approval can merge into main.” This
+    decision covers merge cards only. The status records the check when posted. The merge
+    API enforces the head, and the approved design accepts a remaining interval between the
+    separate live base check and the merge.
 
 - **Changed on 2026-11-23, decision board (Robert Capps), and superseded on 2026-11-24.**
   - 2026-11-23: the board recorded the maintainer's approval of a card that kept the

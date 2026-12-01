@@ -2463,7 +2463,8 @@ The route returns these refusal codes:
 
 | Code | Meaning |
 | --- | --- |
-| `verdict_not_approved`, `verdict_origin_unverified` | The card needs a current, verified maintainer approval. |
+| `verdict_not_approved` | A command needs a current approval on a card in progress. A closed card returns this code. |
+| `verdict_origin_unverified` | The card needs an approval from a verified maintainer. |
 | `verdict_no_commands`, `verdict_command_mismatch` | The approval must contain the exact argument list. |
 | `verdict_target_invalid`, `verdict_target_mismatch` | The approved target has an unsupported form or the command or live base differs from it. |
 | `verdict_target_unavailable`, `verdict_target_stale` | The live target could not be read, the PR closed, or the approved head or ref changed. |
@@ -3737,6 +3738,7 @@ rules of docs/PERMISSIONS.md: `family`, `settings_file`, `outcome` and, by outco
 `manual` (Grok, DeepSeek). Only a yes at a terminal adds rules, with the same refusals as the
 status line. When both Codex files need a rule, `additional_settings_file` names the command
 rules file alongside `settings_file` for MCP configuration. The prompt names both files.
+When only the command rule is missing or added, `settings_file` names `rules/koinon.rules`.
 An explicit Codex MCP mode keeps `outcome: "different"` and `settings_file` for
 `config.toml`. The command rule can still appear independently in `missing` or `added`,
 with its file in `additional_settings_file`. If the MCP rule was added and the command
