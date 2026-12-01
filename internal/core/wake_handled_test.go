@@ -517,6 +517,21 @@ func TestWakeQueueFailedNeverEndsNotRead(t *testing.T) {
 	}
 }
 
+func TestWakePaneEnterNotSentDoesNotExhaustNotices(t *testing.T) {
+	s, _, sender, receiver, message, clock := wakeFixture(t, "codex")
+	calls := countingWake(s, uncertain("pane_enter_not_sent"))
+	for attempt := int64(1); attempt <= wakeNoticeLimit+1; attempt++ {
+		step(t, s)
+		row := messageRow(t, s, message.ID)
+		delay := wakeBackoff(attempt)
+		if int64(*calls) != attempt || row.state != "uncertain" || row.reason != "" ||
+			row.wake != "pane_enter_not_sent" || row.notices != 0 || row.next != clock.Add(delay).UnixMilli() {
+			t.Fatalf("attempt %d: %d calls, %+v", attempt, *calls, row)
+		}
+		later(t, s, clock, delay, sender, receiver)
+	}
+}
+
 // Uncertain queue outcomes count under the notice limit, and the exhausted message keeps its
 // fixed queue reason, which tells it apart from an accepted notice that was not read (#466).
 func TestWakeQueueUncertainExhaustionKeepsReason(t *testing.T) {

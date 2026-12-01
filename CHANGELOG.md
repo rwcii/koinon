@@ -14,6 +14,17 @@ into a dated release section when promoted to `main`.
   both files are involved. Codex can accept the command rule while keeping an explicit
   MCP approval mode.
 
+## 2026-12-01 — Codex wake retries, Grok Build recognition, and built artifact checks
+
+This release fixes Codex pane wake accounting, Grok Build Linux executable recognition,
+Git startup in the macOS daemon, and link setup when the requested Tailscale Serve port is
+in use. It also adds Antigravity check rule offers and optional built artifact checks.
+The store stays at schema 40.
+
+- The check skill accepts an optional `Built artifact checks` fact for commands that run
+  built output in its target form. The pair skill uses the command, exit code and first
+  output lines at the checkpoint hash (#855).
+
 - `koinon install` and `koinon setup agy` now offer `git diff --check` with an optional
   commit range and the exact Go checks selected by the project's check facts (#846).
   The agy prompt lists the shared and project rules and names the source. An old setup can report
@@ -37,10 +48,12 @@ into a dated release section when promoted to `main`.
 - A Codex pane wake that sends no Enter now says so in its delivery record (#827). When typing
   the notice, the pause after it, its read-back or the pane's proof before Enter fails, the
   wake ends `uncertain` with `pane_enter_not_sent`, and the typed text can stay in the input.
-  Before, it ended `pane_submission_unconfirmed`. In a Codex pane that reason now means that
+  Before, it ended `pane_submission_unconfirmed` and used one of the four notices.
+  This result now retries with normal backoff and uses no notice (#849).
+  In a Codex pane, `pane_submission_unconfirmed` now means that
   Enter was sent, or that sending it failed, and the notice did not show as submitted. The
-  Grok pane wake uses `pane_submission_unconfirmed` for a typing failure or an unconfirmed
-  submission.
+  Grok pane wake uses `pane_submission_unconfirmed` for a typing failure, a failed attempt
+  to send Enter, or an unconfirmed submission.
 
 - Koinon recognizes the Grok Build Linux x86_64 and arm64 installer executables for MCP
   registration and managed context cycles (#843). A nested Grok process with either name
@@ -58,6 +71,20 @@ into a dated release section when promoted to `main`.
   before it listens, and runs the Git that `xcrun` names while PATH still gives the shim. A
   hung Git still ends with `repository_git_timeout`. A session that the dashboard starts runs
   its launcher as a separate process, which still runs Git from PATH (#840).
+
+Upgrade from v0.13.5 with Homebrew. Run `brew update` and `brew upgrade koinon`, then
+`koinon install --plan` to check the installation. The daemon restarts on the new binary.
+v0.13.5 can still read the schema 40 store. The restart ends current local dashboard
+logins. Log in again with the Koinon password or run `koinon dashboard` for a one-time
+link. A remote sign-in keeps the rest of its fixed 48-hour window. The running
+`koinon mcp` server takes the new release without a session restart.
+
+Upgrade notes:
+
+- On a host without a service manager, run `koinon install` after the Homebrew upgrade
+  to start the daemon on the new binary.
+- For a macOS system-mode daemon, run `$(brew --prefix)/bin/koinon install --system`
+  after the Homebrew upgrade to update its separate copy.
 
 ## 2026-11-29 — Enter after the inbox notice in Codex panes with warnings, and board verdicts in the guidance block
 
