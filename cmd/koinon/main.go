@@ -55,6 +55,8 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 		return roomCommand(ctx, args[1:], out)
 	case "decision":
 		return decisionCommand(ctx, args[1:], out)
+	case "verdict":
+		return verdictCommand(ctx, args[1:], out)
 	case "context":
 		return contextCommand(ctx, args[1:], out)
 	case "participant":
@@ -448,6 +450,7 @@ const usage = `Usage: koinon install [--prefix DIR] [--state-dir DIR] [--port N]
        koinon decision history --as FAMILY:ID --reference REF [--withdrawals] [--after ID] [--limit N]
        koinon decision pending --as FAMILY:ID [--after VERDICT_ID] [--limit N]
        koinon decision ack --as FAMILY:ID --verdict VERDICT_ID...
+       koinon verdict exec --reference REF -- COMMAND...
        koinon decision close --as FAMILY:ID --reference REF --if-revision N [--note TEXT] --key KEY --deadline UNIX_SECONDS
        koinon decision withdraw --as FAMILY:ID --reference REF --if-revision N --reason TEXT --key KEY --deadline UNIX_SECONDS
        koinon decision restore --as FAMILY:ID --reference REF [--if-revision N]

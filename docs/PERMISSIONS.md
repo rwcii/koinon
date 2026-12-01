@@ -27,6 +27,40 @@ their output reports each family's rules in `permissions`: `present`, `missing`,
 a file not in the expected form is refused without a change. `koinon uninstall` leaves the
 rules in place.
 
+## Run a command from an approved card
+
+Put the full command in the decision card's `commands` list and give its target in Where.
+After the maintainer approves the card, run `koinon verdict exec --reference REF -- COMMAND`.
+Koinon checks the local board's approved revision, matches the exact arguments and checks
+the live target. The dashboard card and audit log show the run. On a refusal, open a decision
+card with the command and the refusal text, and continue work that can proceed. See PDR 005,
+Decision 3.
+
+The supported forms use GitHub.com. Replace each placeholder with the actual value before
+you add the command to the card.
+
+- Pull request merge. Use Where `OWNER/REPO#PR@HEAD_SHA` and the command
+  `gh api --hostname github.com --method PUT repos/OWNER/REPO/pulls/PR/merge -f sha=HEAD_SHA -f merge_method=squash`.
+  `merge` and `rebase` are also valid merge methods. GitHub checks the approved head when it merges.
+- Git push. Use Where `OWNER/REPO:refs/heads/BRANCH@DESTINATION_SHA` and the command
+  `git push --force-with-lease=refs/heads/BRANCH:DESTINATION_SHA https://github.com/OWNER/REPO.git SOURCE_SHA:refs/heads/BRANCH`.
+  Use full commit SHAs and run from the checkout that holds `SOURCE_SHA`. The lease requires
+  the destination to retain its approved SHA. For a new branch, use 40 zeroes in Where and an
+  empty value after the lease's colon. Git then requires the destination ref to be absent.
+
+The daemon uses the local `gh` installation and its GitHub.com login. It executes the
+approved arguments directly and uses a temporary bare Git directory for pushes. If the
+result is unconfirmed, check the live target before you retry. PR creation is deferred.
+
+Install and setup can offer these native command rules. Each rule admits the Koinon
+entry point. The daemon checks the card and target for every run.
+
+| Family | File | Rule |
+| --- | --- | --- |
+| Codex | `rules/koinon.rules` in the Codex home | `prefix_rule(pattern=["koinon", "verdict", "exec"], decision="allow")` |
+| Claude Code | `settings.json` | `Bash(koinon verdict exec:*)` |
+| Antigravity | `antigravity-cli/settings.json` | `command(regex:^koinon\x20verdict\x20exec\x20--reference\x20[A-Za-z0-9-]{1,32}\x20--\x20[^\r\n]+$)` |
+
 ## What the Koinon tools enable
 
 The scoped server rules below cover every tool registered by `internal/mcp`, including
@@ -145,7 +179,8 @@ In `~/.claude/settings.json` (`$CLAUDE_CONFIG_DIR/settings.json` when overridden
       "Bash(koinon room read)",
       "Bash(koinon room read *)",
       "Bash(koinon library)",
-      "Bash(koinon library *)"
+      "Bash(koinon library *)",
+      "Bash(koinon verdict exec:*)"
     ]
   }
 }
@@ -241,7 +276,8 @@ In `~/.gemini/antigravity-cli/settings.json`, merge:
   "permissions": {
     "allow": [
       "mcp(koinon/*)",
-      "command(koinon guide --agent agy)"
+      "command(koinon guide --agent agy)",
+      "command(regex:^koinon\\x20verdict\\x20exec\\x20--reference\\x20[A-Za-z0-9-]{1,32}\\x20--\\x20[^\\r\\n]+$)"
     ]
   }
 }

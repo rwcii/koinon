@@ -29,8 +29,8 @@ var ClaudeCommands = []string{"guide", "status", "context show", "peers", "peer-
 // The recommended server-wide permission rules of docs/PERMISSIONS.md for each family: the
 // koinon server's tools and the commands that agents run.
 var (
-	ClaudePermissions = claudeBashRules("koinon")
-	AgyPermissions    = []string{"mcp(koinon/*)", "command(koinon guide --agent agy)"}
+	ClaudePermissions = append(claudeBashRules("koinon"), claudeVerdictRule)
+	AgyPermissions    = []string{"mcp(koinon/*)", "command(koinon guide --agent agy)", agyVerdictRule}
 	// CodexPermissions is the key that setup sets in the [mcp_servers.koinon] table.
 	CodexPermissions = []string{`default_tools_approval_mode = "approve"`}
 	// OpenCodePermissions are members of the permission object: a key, or bash.KEY.
@@ -64,6 +64,8 @@ const GrokPermissionNote = "Grok takes its rule at launch: koinon grok --allow '
 type PermissionsResult struct {
 	Family       string `json:"family"`
 	SettingsFile string `json:"settings_file,omitempty"`
+	// AdditionalSettingsFile is the Codex command rules file when both files need a rule.
+	AdditionalSettingsFile string `json:"additional_settings_file,omitempty"`
 	// Outcome is present, missing, added, different, unreadable or manual.
 	Outcome string   `json:"outcome"`
 	Missing []string `json:"missing,omitempty"`
@@ -75,6 +77,12 @@ type PermissionsResult struct {
 }
 
 const missingNote = "Run koinon install in a terminal to add them, or merge them by hand (docs/PERMISSIONS.md)."
+
+const claudeVerdictRule = "Bash(koinon verdict exec:*)"
+const agyVerdictRule = `command(regex:^koinon\x20verdict\x20exec\x20--reference\x20[A-Za-z0-9-]{1,32}\x20--\x20[^\r\n]+$)`
+
+// codexVerdictRule is the single native command rule from PDR 005 Decision 3 (#852).
+const codexVerdictRule = `prefix_rule(pattern=["koinon", "verdict", "exec"], decision="allow")`
 
 // Permissions reports the family's recommended rules that its settings file lacks. With add,
 // it adds them and keeps every other setting; without add, it changes nothing. A file that
@@ -112,7 +120,7 @@ func Permissions(o Options, add bool) (PermissionsResult, error) {
 	case "codex":
 		var root string
 		if root, err = codexHome(o); err == nil {
-			err = codexApproval(&result, filepath.Join(root, "config.toml"), add)
+			err = codexPermissions(&result, root, add)
 		}
 	case "opencode":
 		var root string
@@ -286,6 +294,58 @@ func codexApproval(result *PermissionsResult, path string, add bool) error {
 		}
 		return l.writeRaw(raw, data)
 	})
+}
+
+func codexPermissions(result *PermissionsResult, root string, add bool) error {
+	configFile := filepath.Join(root, "config.toml")
+	rules := statusLine{settings: filepath.Join(root, "rules", "koinon.rules"), label: "Codex command rules"}
+	if err := codexApproval(result, configFile, false); err != nil {
+		return err
+	}
+	raw, err := rules.readRaw()
+	if err != nil {
+		return err
+	}
+	for line := range strings.SplitSeq(string(raw), "\n") {
+		if strings.TrimSpace(line) == codexVerdictRule {
+			if add && result.Outcome == "missing" {
+				result.Missing = nil
+				return codexApproval(result, configFile, true)
+			}
+			return nil
+		}
+	}
+	if result.Outcome == "missing" {
+		result.AdditionalSettingsFile = rules.settings
+		if add {
+			result.Missing = nil
+			if err := codexApproval(result, configFile, true); err != nil {
+				return err
+			}
+		}
+	} else {
+		result.SettingsFile = rules.settings
+	}
+	if !add {
+		result.Missing = append(slices.Clone(result.Missing), codexVerdictRule)
+		result.Outcome = "missing"
+		return nil
+	}
+	if err := os.MkdirAll(filepath.Dir(rules.settings), 0700); err != nil {
+		return err
+	}
+	var data bytes.Buffer
+	data.Write(raw)
+	if len(raw) > 0 && raw[len(raw)-1] != '\n' {
+		data.WriteByte('\n')
+	}
+	fmt.Fprintln(&data, codexVerdictRule)
+	if err := rules.writeRaw(raw, data.Bytes()); err != nil {
+		return err
+	}
+	result.Added = append(slices.Clone(result.Added), codexVerdictRule)
+	result.Outcome = "added"
+	return nil
 }
 
 // codexServer parses a Codex configuration and returns its mcp_servers.koinon table, or nil.
@@ -462,7 +522,11 @@ func Offer(o Options, permissions func(Options, bool) (PermissionsResult, error)
 		for _, rule := range result.Missing {
 			fmt.Fprintln(tell, "  "+rule)
 		}
-		yes, err := ask("Add them to " + result.SettingsFile + "?")
+		files := result.SettingsFile
+		if result.AdditionalSettingsFile != "" {
+			files += " and " + result.AdditionalSettingsFile
+		}
+		yes, err := ask("Add them to " + files + "?")
 		if err != nil || !yes {
 			return result, err
 		}
@@ -472,7 +536,11 @@ func Offer(o Options, permissions func(Options, bool) (PermissionsResult, error)
 			if errors.As(err, &refused) {
 				result.Reason = refused.Code
 			}
-			fmt.Fprintf(tell, "%s: not changed: %v\n", o.Family, err)
+			if len(result.Added) > 0 {
+				fmt.Fprintf(tell, "%s: added %d rule(s), then could not add remaining rules: %v\n", o.Family, len(result.Added), err)
+			} else {
+				fmt.Fprintf(tell, "%s: not changed: %v\n", o.Family, err)
+			}
 		}
 	case "manual":
 		fmt.Fprintf(tell, "%s: %s\n", o.Family, result.Note)

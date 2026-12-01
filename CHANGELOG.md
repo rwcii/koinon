@@ -5,6 +5,10 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- `koinon verdict exec` runs a GitHub merge or Git push bound to an approved local decision
+  card and records the attempt on the card (#852). Install and setup can offer the native
+  command rule for Codex, Claude Code and Antigravity.
+
 - `koinon link name` checks the requested port before saving the name and port or changing
   the old Serve mapping (#788). If the check finds a conflict, the CLI, the JSON response
   and the dashboard notice give the next step for `tailscale_serve_conflict`. A failed step

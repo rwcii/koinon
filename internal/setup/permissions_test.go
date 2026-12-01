@@ -227,7 +227,7 @@ func claudeRules(dir string, add bool) (PermissionsResult, error) {
 // name and for the installed binary, and no command that changes the installation, the
 // service, the maintainer's settings or a login (CLI-RULES-550 in PDR 003, Decision 4).
 func TestClaudeRulesCoverAgentCommands(t *testing.T) {
-	if len(ClaudePermissions) != 1+2*len(ClaudeCommands) || ClaudePermissions[0] != "mcp__koinon__*" {
+	if len(ClaudePermissions) != 2+2*len(ClaudeCommands) || ClaudePermissions[0] != "mcp__koinon__*" {
 		t.Fatalf("rules: %q", ClaudePermissions)
 	}
 	for _, command := range []string{"status", "decision", "work", "claim renew", "memory", "room post", "library", "guide", "cycle-pickup"} {
@@ -246,7 +246,7 @@ func TestClaudeRulesCoverAgentCommands(t *testing.T) {
 			}
 		}
 	}
-	if len(claudeWant) != 1+4*len(ClaudeCommands) {
+	if len(claudeWant) != 2+4*len(ClaudeCommands) {
 		t.Fatalf("binary rules: %d", len(claudeWant))
 	}
 	// A path that the shell must quote is quoted, as setup quotes it in commands.
@@ -324,6 +324,13 @@ func TestCodexApproval(t *testing.T) {
 				}
 			}
 			o := Options{Family: "codex", CodexHome: dir}
+			rulesDir := filepath.Join(dir, "rules")
+			if err := os.Mkdir(rulesDir, 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(rulesDir, "koinon.rules"), []byte(codexVerdictRule+"\n"), 0600); err != nil {
+				t.Fatal(err)
+			}
 			check, err := Permissions(o, false)
 			wantCheck, checkReason := c.outcome, c.reason
 			if wantCheck == "added" {
@@ -398,6 +405,50 @@ func TestAgyAllowList(t *testing.T) {
 	var refused SettingsError
 	if _, err := Permissions(o, true); !errors.As(err, &refused) || !strings.Contains(refused.Message, "Antigravity settings") {
 		t.Fatalf("refusal: %v", err)
+	}
+}
+
+func TestCodexOffersVerdictRuleWithExistingConfig(t *testing.T) {
+	root := t.TempDir()
+	settings := filepath.Join(root, "config.toml")
+	rules := filepath.Join(root, "rules", "koinon.rules")
+	const config = "[mcp_servers.koinon]\ncommand = 'k'\n"
+	const existing = `prefix_rule(pattern=["koinon", "guide", "--agent", "codex"], decision="allow")`
+	if err := os.WriteFile(settings, []byte(config), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Dir(rules), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(rules, []byte(existing), 0600); err != nil {
+		t.Fatal(err)
+	}
+	o := Options{Family: "codex", CodexHome: root}
+	want := append(slices.Clone(CodexPermissions), codexVerdictRule)
+	result, err := Permissions(o, false)
+	if err != nil || result.Outcome != "missing" || result.SettingsFile != settings || result.AdditionalSettingsFile != rules || !slices.Equal(result.Missing, want) {
+		t.Fatalf("report: %+v %v", result, err)
+	}
+	observe, err := os.ReadFile(rules)
+	if err != nil || string(observe) != existing {
+		t.Fatalf("non-terminal setup changed command rules: %q %v", observe, err)
+	}
+	var tell bytes.Buffer
+	result, err = Offer(o, Permissions, func(prompt string) (bool, error) {
+		if !strings.Contains(prompt, settings) || !strings.Contains(prompt, rules) || !strings.Contains(tell.String(), codexVerdictRule) {
+			t.Fatalf("incomplete offer: %s %s", prompt, tell.String())
+		}
+		return true, nil
+	}, &tell)
+	if err != nil || result.Outcome != "added" || !slices.Equal(result.Added, want) {
+		t.Fatalf("add: %+v %v", result, err)
+	}
+	data, err := os.ReadFile(rules)
+	if err != nil || string(data) != existing+"\n"+codexVerdictRule+"\n" {
+		t.Fatalf("rules: %q %v", data, err)
+	}
+	if result, err = Permissions(o, true); err != nil || result.Outcome != "present" || len(result.Added) != 0 {
+		t.Fatalf("repeat: %+v %v", result, err)
 	}
 }
 

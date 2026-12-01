@@ -3,7 +3,7 @@ pdr: "005"
 title: "Room Conversations and Human Origin"
 status: modified
 created: "2026-10-12"
-updated: "2026-10-26"
+updated: "2026-12-01"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -264,6 +264,38 @@ login.
   authorization, such as a review status write after v0.13.5, shows whether it accepts the
   verdict; or a Codex release changes which inputs its reviewer trusts.
 
+**Running a command from an approved card (#852).** Robert Capps approved this design on
+2026-12-01 after a Codex command review refused to open a release pull request that the
+maintainer had approved on the board. He said "this needs to be fixed. all of the codex
+agents are misreading this." ([case and design](https://github.com/rwcii/koinon/issues/852#issuecomment-7299374724),
+[approved criteria](https://github.com/rwcii/koinon/issues/852#issuecomment-7299401172)).
+
+- `koinon verdict exec --reference REF -- COMMAND...` reads the local daemon's current
+  approval and checks that it came from the maintainer. It requires the exact command in
+  the approved snapshot and checks the live repository, PR or ref, and SHA against Where.
+  After verification it runs the command and records the run against that card. A card
+  with an empty command list cannot authorize a run.
+- Install and setup offer one rule for this command per family. The approved forms for
+  Codex, Claude Code and Antigravity are a `prefix_rule`, a `Bash(koinon verdict exec:*)`
+  rule and an anchored command rule, respectively. The board check binds each run to
+  its approved command. A bare Git or GitHub command rule would apply to other actions.
+- The guide tells every family to list an exact command in the card, use `verdict exec`
+  after approval, and bring a refusal with its command and reason to the board. Work
+  that can proceed continues. A paired agent can open the card if the first agent cannot.
+- The maintainer chose this design over a sentence in each machine's instructions, which
+  requires machine-by-machine setup and still depends on how the reviewer reads it, and
+  over bare merge and push rules, which omit the board, repository and head checks.
+
+**Command binding, 2026-12-01.** Robert Capps considered whether a precheck of the PR
+creation branch was sufficient or the operation itself should enforce the approved target.
+His board verdict was “Approved” for “Bind supported commands to their target and defer
+commands that cannot enforce the binding.” The command must name the same GitHub.com
+repository, PR or branch, and SHA as the card. A direct merge uses GitHub's head match.
+A push names the full source commit and uses an explicit destination lease, including an
+empty lease when the card approves creating a missing branch. A precheck alone leaves a
+window for the branch to move. Release PR creation and general commands are deferred
+until the operation can enforce their approved targets at execution.
+
 ### Alternatives Considered
 
 | Alternative | Description | Why Rejected |
@@ -315,3 +347,4 @@ by maintainer posts, then removed it on 2026-10-26 (#493): agents post without a
 | 2026-10-26 | Decision 2 deprecated: the maintainer declined the room allowance on the decision board (493-4); agents post without an allowance (#493) |
 | 2026-10-26 | Decision 3 and its Rationale: a maintainer client through `koinon mcp --maintainer` also sends as the maintainer, as accepted PDR 009 Decision 3 decides (#470) |
 | 2026-11-28 | Decision 3: the maintainer's board verdicts are stated in `AGENTS.md` and the catalog guidance block, a file that Codex's command reviewer trusts; the reviewer's acceptance is not yet established (#824) |
+| 2026-12-01 | Decision 3: bind command execution to a current maintainer verdict and the card's live target (#852) |

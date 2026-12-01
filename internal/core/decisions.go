@@ -195,6 +195,8 @@ type DecisionItem struct {
 	// verdicts in the item's history (decision_history pages them).
 	Verdict  *DecisionVerdict `json:"verdict"`
 	Verdicts int64            `json:"verdicts"`
+	// Runs contains the newest command runs retained in the audit log.
+	Runs []AuditRecord `json:"runs,omitempty"`
 	// Withdrawals are the newest agent withdrawals, newest first, and WithdrawalCount the
 	// number in the item's history (#504). Withdrawn is set while the latest one is not
 	// reopened.
@@ -767,6 +769,11 @@ func decisionItem(ctx context.Context, q querier, reference string) (DecisionIte
 	// The verdict count is stored on the item, so a read does not count the history.
 	if item.Verdict, err = currentVerdict(ctx, q, id, true); err != nil {
 		return item, err
+	}
+	if item.Verdicts > 0 {
+		if item.Runs, err = decisionRuns(ctx, q, reference); err != nil {
+			return item, err
+		}
 	}
 	if item.Verdict != nil && recordedVerdict(item.Verdict.Verdict) {
 		item.Record = &DecisionRecord{Instruction: decisionRecordInstruction,

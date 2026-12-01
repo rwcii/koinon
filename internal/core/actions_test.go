@@ -885,7 +885,7 @@ func TestLaunchResultWrittenAfterRecovery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := d.store.closeStartedLaunches(context.Background()); err != nil {
+	if err := d.store.closeStartedAuditRuns(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	var result, reason string
