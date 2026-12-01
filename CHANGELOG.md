@@ -13,6 +13,8 @@ into a dated release section when promoted to `main`.
   both files are involved. Codex can accept the command rule while keeping an explicit
   MCP approval mode. A command rule file error leaves the MCP rule offer available and names
   the affected file in the report.
+- The installed agent guide shows how to fill in merge and push cards and open a decision
+  card for an unresolved `verdict exec` refusal, with the paired agent as a fallback (#852).
 
 ## 2026-12-01 — Codex wake retries, Grok Build recognition, and built artifact checks
 

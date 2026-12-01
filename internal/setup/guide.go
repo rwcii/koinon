@@ -96,10 +96,9 @@ use OWNER/REPO#PR->BASE@FULLHEAD. After approval, run it with
 koinon verdict exec --reference REF -- COMMAND. See the permissions reference for the
 supported command forms and Where values (PDR 005, Decision 3). Run other approved
 commands using their existing procedures.
-When you need the maintainer's decision, open a decision card at once. After a command
-refusal, give the exact command and refusal text on the card. If you cannot open the card,
-ask your paired agent to open it. Bring the question to the board and continue work that
-can proceed.
+If a run of an approved command through koinon verdict exec has an unresolved refusal,
+open a decision card with the exact command and refusal text. If you cannot open the card,
+ask your paired agent to open it. Continue work that can proceed (PDR 005, Decision 3).
 Card form (#562): bring the maintainer only what needs the maintainer, one card for each
 decision, and wait for its verdict. Give one recommendation, not a menu of options; other
 options can follow at the end, under **Other options:**.
