@@ -3,7 +3,7 @@ pdr: "002"
 title: "Native Wake and Terminal Interaction"
 status: draft
 created: "2026-10-12"
-updated: "2026-11-25"
+updated: "2026-11-30"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -126,6 +126,13 @@ private values (#466). A message is handled when the recipient reads or acknowle
 unhandled message gets a new notice after 2, 4, 8 and 16 minutes, then becomes `failed`, and the
 maintainer gets a notice from `koinon`. `delivery` shows the sender `not_read`,
 `turn_failed:CODE` (a Codex turn failure) or `failed`.
+
+**Codex pane wakes without Enter (#849).** On 2026-11-30, Robert Capps decided whether a
+`pane_enter_not_sent` result should count under the four-notice limit. The approval states
+“`pane_enter_not_sent` does not count as one of the four notices.” Koinon sent no Enter, so
+the attempt uses normal backoff like `queue_failed` and leaves the notice count unchanged.
+Keeping the count would let four attempts exhaust the limit without submitting the notice.
+[Approval](https://github.com/rwcii/koinon/issues/849#issuecomment-7290368243)
 
 Koinon wakes sessions that run in their own native CLI or harness. It does not host agent
 sessions through ACP or Antigravity stream-JSON; that was a Go sprint non-goal, and hosting
@@ -369,3 +376,4 @@ or practice that the maintainer has not decided, so this record is a draft.
 | 2026-10-25 | Decisions 2 and 3: removed the "within the task" qualifiers on terminal input (#487) |
 | 2026-11-22 | Decision 5: the `coordinate` skill, approved by Robert Capps on 2026-11-21 (#784) |
 | 2026-11-25 | Decision 2: the managed context cycle of PDR 006 is built (#822) |
+| 2026-11-30 | Decision 1: Codex pane wakes that send no Enter retry without using a notice (#849) |
