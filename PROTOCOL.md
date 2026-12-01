@@ -106,26 +106,25 @@ hyphens and dots, at most 253 bytes, labels of 1 to 63 bytes with alphanumeric e
 port (1 to 65535, not the dashboard's HTTPS port; 47672 by default), checks the port with
 Serve (a new port, or the saved port of a rename) before it saves anything, journals the
 mapping, opens a `127.0.0.1` TLS listener and adds `tailscale serve --bg --tcp=PORT
-tcp://127.0.0.1:N`. A port that Serve already uses is refused with `tailscale_serve_conflict`
-(409) and its next step, and the saved name, port and mapping stay as they were (#788). A
-failed step after the save puts the saved name and port back, except after the new mapping is
-journaled (a first setup or a changed port). A failed removal of the old mapping also opens the
-old link again. If the old mapping was removed and writing the journal fails, the listener stays
-off. If Serve uses the old port for something other than the link's journaled forward, or a
-foreground Serve session holds it, the removal is refused with `link_old_mapping_changed` (409).
-A missing old mapping lets the port change proceed.
+tcp://127.0.0.1:N`. If the initial check finds the requested port in use, setup returns
+`tailscale_serve_conflict` (409) and its next step. The saved name, port and mapping stay as
+they were (#788). A failed step after the save puts the saved name and port back, except
+after the new mapping is journaled (a first setup or a changed port). A failed removal of the
+old mapping also opens the old link again. If the old mapping was removed and writing the
+journal fails, the listener stays off. If Serve still has a TCP entry for the old port,
+removal returns `link_old_mapping_changed` (409) when the entry differs from the journaled
+forward or a foreground Serve session also holds that port. A missing TCP entry lets the
+port change proceed.
 If Serve takes the requested port between the check and the attempt to add the new mapping,
 a first setup or port change can still return `tailscale_serve_conflict` after the journal write.
-Link status then shows the requested port. A maintainer route or another daemon route that meets
-a Tailscale diagnostic answers with its code (409) and its next step.
-The link status observation of a pair, the retry reason of a queued link message, the code in
-a `computer_offline` answer, the refusal code of an audit record and the code of an operation
-receipt also carry the diagnostic's code, such as `tailscale_missing`, in place of
-`storage_error`. A dashboard notice gives the next step only for `tailscale_serve_conflict`;
-for another diagnostic it shows the code. Remote enable and restore open the listener, then
-the mapping; remote disable closes link connections and the listener and cancels open
-invitations, then removes the mapping; pairs stay. A disable whose record write fails keeps
-the link closed.
+Link status then shows the requested port. The daemon's standard error response for a
+Tailscale diagnostic carries its code and next step (409). The dashboard link-name action
+also records the diagnostic code in its audit refusal. Its `tailscale_serve_conflict` notice
+gives recovery advice and directs the user to link status for the current saved values.
+A diagnostic without its own notice text appears by code. Remote enable and restore open
+the listener, then the mapping; remote disable closes link connections and the listener and
+cancels open invitations, then removes the mapping; pairs stay. A disable whose record
+write fails keeps the link closed.
 
 The listener takes TLS 1.3 only, with a client certificate required and session tickets off;
 `VerifyConnection` admits a paired or pending key, or any key while an invitation is open, and
@@ -162,8 +161,8 @@ bytes, valid 10 minutes. A join checks the pin before it sends the secret; a ref
 `link_name_invalid`, `link_name_used`, `link_port_invalid`, `link_old_mapping_changed`,
 `link_invitation_invalid`, `link_invitation_self`, `link_invitation_refused`, `link_already_paired`,
 `link_key_mismatch`, `link_unreachable`, `link_limit`, `link_pair_not_found`. A pair is shown as
-`connected` for 3 ping intervals after an authenticated connection of the open link's generation, `offline` (with
-the error), `pending`, or
+`connected` for 3 ping intervals after an authenticated connection of the open link's
+generation, `offline` (with the error), `pending`, or
 `rejected` (`link_key_mismatch`, or `link_key_refused` when the other computer refused this
 key). An observation counts only in the generation of its connection: one that ends after
 its generation closed is dropped.

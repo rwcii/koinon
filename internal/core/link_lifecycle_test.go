@@ -373,7 +373,7 @@ func TestLinkNameRouteRefusesUsedDefaultPortBeforeSaving(t *testing.T) {
 }
 
 // A rename on the saved port whose Serve mapping now forwards to another target is refused at
-// the Serve check, before the name is saved (#788 preflight).
+// the Serve check, before the name is saved (#788).
 func TestLinkSetupSamePortConflictKeepsName(t *testing.T) {
 	n := &linkNet{}
 	a := newLinkHost(t, n, "alpha", "100.64.0.1")
@@ -397,7 +397,7 @@ func TestLinkSetupSamePortConflictKeepsName(t *testing.T) {
 }
 
 // A changed port whose old mapping cannot be removed puts the saved name and port back and
-// opens the old link again (#788 preflight).
+// opens the old link again (#788).
 func TestLinkSetupFailedRemoveRestoresSavedLink(t *testing.T) {
 	n := &linkNet{}
 	a := newLinkHost(t, n, "alpha", "100.64.0.1")
@@ -428,7 +428,7 @@ func TestLinkSetupFailedRemoveRestoresSavedLink(t *testing.T) {
 }
 
 // A port change whose old Serve mapping someone else changed is refused with its own code,
-// not the advice to choose another port, and the saved link stays as it was (#788 preflight).
+// not the advice to choose another port, and the saved link stays as it was (#788).
 func TestLinkSetupChangedOldMappingRefused(t *testing.T) {
 	n := &linkNet{}
 	a := newLinkHost(t, n, "alpha", "100.64.0.1")

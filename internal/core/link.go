@@ -38,9 +38,8 @@ var (
 	ErrLinkPaired    = Refusal{"link_already_paired", "this computer is already paired with that computer; unpair it first to pair it again"}
 	ErrLinkNameUsed  = Refusal{"link_name_used", "another paired computer uses that name; choose another"}
 	ErrLinkPortSame  = Refusal{"link_port_invalid", "the link port must differ from the Remote dashboard port"}
-	// ErrLinkOldMapping is a port change whose old Serve mapping someone else changed: another
-	// port does not help (#788 preflight).
-	ErrLinkOldMapping  = Refusal{"link_old_mapping_changed", "Tailscale Serve no longer forwards the old link port to this computer's link; keep that configuration and move or remove it yourself, then try again"}
+	// ErrLinkOldMapping reports a conflict when removing the previous link's Serve entry (#788).
+	ErrLinkOldMapping  = Refusal{"link_old_mapping_changed", "The old link port has a different Tailscale Serve mapping or an active foreground Serve session. Koinon left that configuration in place. Move or remove the conflicting mapping or stop the foreground session, then try again"}
 	ErrLinkPortRange   = Refusal{"link_port_invalid", "use a link port of 1 to 65535 that differs from the Remote dashboard port"}
 	ErrLinkNameInvalid = Refusal{"link_name_invalid", "use lower-case letters, digits, hyphens and dots, at most 253 characters"}
 	ErrLinkTextInvalid = Refusal{"link_invitation_invalid", "paste the whole invitation from the other computer's Add a computer step"}

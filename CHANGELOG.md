@@ -5,21 +5,18 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
-- `koinon link name` with a link port that Tailscale Serve already uses answers
-  `tailscale_serve_conflict`, not `storage_error` (#788); the CLI, the JSON answer and the
-  dashboard notice give its next step. The saved name and port, and the old Serve mapping of a
-  changed port, now stay as they were; before, the refused port was saved and
-  `koinon link status` showed it with the listener off. A failed step after the save puts the
-  saved name and port back, except after the new mapping is journaled (a first setup or a
-  changed port). If the old mapping was removed and writing the journal fails, the listener
-  stays off. A port change whose old Serve mapping someone else changed answers
-  `link_old_mapping_changed`.
-  Other daemon routes that meet a Tailscale diagnostic also answer with its code (409) and its
-  next step, not
-  `storage_error`. The same code, such as `tailscale_missing`, now shows in place of
-  `storage_error` in a pair's link status observation, a queued link message's retry reason, a
-  `computer_offline` answer, audit refusal codes and operation receipts. A dashboard notice
-  shows the code only, except for `tailscale_serve_conflict`.
+- `koinon link name` checks the requested port before saving the name and port or changing
+  the old Serve mapping (#788). If the check finds a conflict, the CLI, the JSON response
+  and the dashboard notice give the next step for `tailscale_serve_conflict`. A failed step
+  after saving restores the previous name and port, except after the new mapping is journaled
+  (a first setup or a changed port). If Serve takes the requested port between the check and
+  the add, `tailscale_serve_conflict` can still occur after the requested values are saved.
+  If the old mapping was removed and writing the journal fails, the listener stays off.
+  A port change reports `link_old_mapping_changed` when Serve still has a TCP entry for the
+  old port and the entry differs from the journaled forward or a foreground Serve session
+  also holds that port. The daemon's standard error response now gives a Tailscale
+  diagnostic's own code (409) and next step. The dashboard link-name audit refusal records
+  that code, and its conflict notice points to link status for the current saved values.
 
 - A Codex pane wake that sends no Enter now says so in its delivery record (#827). When typing
   the notice, the pause after it, its read-back or the pane's proof before Enter fails, the
