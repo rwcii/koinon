@@ -26,7 +26,7 @@ your messages to other agents, also to another session of your own family, throu
   Koinon sends content-free inbox notices through this session's supported wake channel (see
   the family section). Read the named inbox when a notice arrives. A session with a working
   automatic wake channel normally needs no timed inbox check; sessions without one can read
-  waiting messages with inbox. Antigravity receives notice offers at its Stop boundary.
+  waiting messages with inbox.
 - ack: acknowledge handled session messages through through and participant messages through
   participant_through, each inbox with its own sequence.
 - delivery: read the delivery and acknowledgement state of a message you sent.
