@@ -274,11 +274,12 @@ report lists each rule added under `permissions.added`. These rules go into agy'
 user settings. The review skills say which worktree to use.
 
 On Antigravity CLI **1.5.20**, a session-only `--settings` test in headless
-`accept-edits` mode allowed `cd . && go version && git --version` with separate
-rules for `go version` and `git --version`. The same command was denied when the Git
-rule was absent. A rule for `go` did not cover `gofmt`, and `go version` did not cover
-`go env`. A bare `*` inside a literal command rule did not match an argument.
-In `--print` mode, operations that would prompt were returned in `denied_actions`.
+`accept-edits` mode allowed `cd fixture && go test -count=1 ./... && git diff --check`
+with `command(go test)` and `command(git diff)`. Without the Git rule, agy denied the
+whole chain before the fixture test ran. A rule for `go` did not cover `gofmt`, and
+`go version` did not cover `go env`. A bare `*` inside a literal command rule did not
+match an argument. In `--print` mode, operations that would prompt were returned in
+`denied_actions`.
 With the regex rule above, `git checkout HEAD -- a.txt` restored the fixture file.
 `git checkout other` was denied and the checkout stayed on its original branch.
 
