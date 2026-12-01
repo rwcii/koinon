@@ -108,14 +108,16 @@ Serve (a new port, or the saved port of a rename) before it saves anything, jour
 mapping, opens a `127.0.0.1` TLS listener and adds `tailscale serve --bg --tcp=PORT
 tcp://127.0.0.1:N`. A port that Serve already uses is refused with `tailscale_serve_conflict`
 (409) and its next step, and the saved name, port and mapping stay as they were (#788). A
-failed step after the save puts the saved name and port back, except after a changed port's
-new mapping is journaled; a failed removal of the old mapping also opens the old link again.
-If the old mapping was removed and writing the journal fails, the listener stays off.
-When Serve no longer forwards the old port to the link, the removal is refused with
-`link_old_mapping_changed` (409), because another port does not help.
-A change of Serve between the check and a changed port's new mapping can still give the code
-after the journal write; link status then shows the new port. A maintainer route or another
-daemon route that meets a Tailscale diagnostic answers with its code (409) and its next step.
+failed step after the save puts the saved name and port back, except after the new mapping is
+journaled (a first setup or a changed port). A failed removal of the old mapping also opens the
+old link again. If the old mapping was removed and writing the journal fails, the listener stays
+off. If Serve uses the old port for something other than the link's journaled forward, or a
+foreground Serve session holds it, the removal is refused with `link_old_mapping_changed` (409).
+A missing old mapping lets the port change proceed.
+If Serve takes the requested port between the check and the attempt to add the new mapping,
+a first setup or port change can still return `tailscale_serve_conflict` after the journal write.
+Link status then shows the requested port. A maintainer route or another daemon route that meets
+a Tailscale diagnostic answers with its code (409) and its next step.
 The link status observation of a pair, the retry reason of a queued link message, the code in
 a `computer_offline` answer, the refusal code of an audit record and the code of an operation
 receipt also carry the diagnostic's code, such as `tailscale_missing`, in place of
@@ -157,10 +159,10 @@ exactly, and saves new addresses only after a connection with the pinned key. A 
 base64url JSON (`v`, `dns`, `ips`, `port`, `pin`, `name`, `secret` of 128 bits), at most 2,048
 bytes, valid 10 minutes. A join checks the pin before it sends the secret; a refused key is
 `link_invitation_refused`. Refusals: `link_remote_required`, `link_setup_required`,
-`link_name_invalid`, `link_name_used`, `link_port_invalid`, `link_invitation_invalid`,
-`link_invitation_self`, `link_invitation_refused`, `link_already_paired`, `link_key_mismatch`,
-`link_unreachable`, `link_limit`, `link_pair_not_found`. A pair is shown as `connected` for 3
-ping intervals after an authenticated connection of the open link's generation, `offline` (with
+`link_name_invalid`, `link_name_used`, `link_port_invalid`, `link_old_mapping_changed`,
+`link_invitation_invalid`, `link_invitation_self`, `link_invitation_refused`, `link_already_paired`,
+`link_key_mismatch`, `link_unreachable`, `link_limit`, `link_pair_not_found`. A pair is shown as
+`connected` for 3 ping intervals after an authenticated connection of the open link's generation, `offline` (with
 the error), `pending`, or
 `rejected` (`link_key_mismatch`, or `link_key_refused` when the other computer refused this
 key). An observation counts only in the generation of its connection: one that ends after
