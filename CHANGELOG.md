@@ -6,9 +6,13 @@ into a dated release section when promoted to `main`.
 ## Unreleased
 
 - `koinon verdict exec` runs a GitHub merge or Git push bound to an approved local decision
-  card and records the attempt on the card (#852). Merge cards name the base branch and
-  full head. Install and setup can offer the native command rule for Codex, Claude Code
-  and Antigravity.
+  card and records the attempt on the card (#852). Merge cards must name the base branch
+  and full head. The executor and `board-verdict.sh` refuse the old form without a base.
+  Install and setup
+  can offer the native command rule for Codex, Claude Code and Antigravity. The permissions
+  report names Codex's separate command rules file in `additional_settings_file` when
+  both files are involved. Codex can accept the command rule while keeping an explicit
+  MCP approval mode.
 
 - `koinon install` and `koinon setup agy` now offer `git diff --check` with an optional
   commit range and the exact Go checks selected by the project's check facts (#846).

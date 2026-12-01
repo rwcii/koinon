@@ -535,6 +535,90 @@ func TestCodexVerdictRuleKeepsDifferentApprovalMode(t *testing.T) {
 	}
 }
 
+func TestOfferWithDifferentAndMissingRules(t *testing.T) {
+	for _, family := range []string{"claude", "agy", "codex", "opencode", "grok", "deepseek"} {
+		t.Run(family, func(t *testing.T) {
+			inspect := PermissionsResult{
+				Family: family, SettingsFile: "primary", Outcome: "different",
+				Different: []string{"existing rule"}, Missing: []string{"missing rule"},
+			}
+			if family == "codex" {
+				inspect.AdditionalSettingsFile = "secondary"
+			}
+			asked, added := false, false
+			var tell bytes.Buffer
+			result, err := Offer(Options{Family: family}, func(_ Options, add bool) (PermissionsResult, error) {
+				added = add
+				return inspect, nil
+			}, func(prompt string) (bool, error) {
+				asked = true
+				if prompt != "Add them to secondary?" {
+					t.Fatalf("unexpected prompt %q", prompt)
+				}
+				return true, nil
+			}, &tell)
+			wantOffer := family == "codex"
+			if err != nil || !reflect.DeepEqual(result, inspect) || asked != wantOffer || added != wantOffer ||
+				!strings.Contains(tell.String(), "kept your setting") || strings.Contains(tell.String(), "missing rule") != wantOffer {
+				t.Fatalf("result %+v, error %v, asked %t, added %t, output %q", result, err, asked, added, tell.String())
+			}
+		})
+	}
+}
+
+func TestOpenCodeOfferKeepsDifferentPermission(t *testing.T) {
+	root := t.TempDir()
+	settings := filepath.Join(root, "opencode.json")
+	original := []byte(`{"permission":{"koinon_*":"ask"}}`)
+	if err := os.WriteFile(settings, original, 0600); err != nil {
+		t.Fatal(err)
+	}
+	var tell bytes.Buffer
+	result, err := Offer(Options{Family: "opencode", Opencode: root}, Permissions, func(prompt string) (bool, error) {
+		t.Fatalf("unexpected OpenCode prompt %q", prompt)
+		return false, nil
+	}, &tell)
+	if err != nil || result.Outcome != "different" || len(result.Different) != 1 || len(result.Missing) != 1 ||
+		!strings.Contains(tell.String(), "kept your setting") {
+		t.Fatalf("result %+v, error %v, output %q", result, err, tell.String())
+	}
+	if got, err := os.ReadFile(settings); err != nil || !bytes.Equal(got, original) {
+		t.Fatalf("settings %q, error %v", got, err)
+	}
+}
+
+func TestCodexOfferReportsPartialAdd(t *testing.T) {
+	root := t.TempDir()
+	config := filepath.Join(root, "config.toml")
+	rules := filepath.Join(root, "rules", "koinon.rules")
+	if err := os.WriteFile(config, []byte("[mcp_servers.koinon]\ncommand = 'k'\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	// A nonempty directory at the temporary path prevents writing the rule file.
+	blocker := filepath.Join(root, "rules", ".koinon.rules.koinon")
+	if err := os.MkdirAll(filepath.Join(blocker, "occupied"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	var tell bytes.Buffer
+	result, err := Offer(Options{Family: "codex", CodexHome: root}, Permissions, func(prompt string) (bool, error) {
+		if want := "Add them to " + config + " and " + rules + "?"; prompt != want {
+			t.Fatalf("prompt %q, want %q", prompt, want)
+		}
+		return true, nil
+	}, &tell)
+	if err != nil || result.Outcome != "added" || result.Reason == "" || result.AddedSettingsFile() != config ||
+		result.AdditionalSettingsFile != rules || !slices.Equal(result.Added, CodexPermissions) ||
+		!strings.Contains(tell.String(), "could not add remaining rules") {
+		t.Fatalf("result %+v, error %v, output %q", result, err, tell.String())
+	}
+	if data, err := os.ReadFile(config); err != nil || !bytes.Contains(data, []byte(CodexPermissions[0])) {
+		t.Fatalf("config %q, error %v", data, err)
+	}
+	if _, err := os.Stat(rules); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("command rules file: %v", err)
+	}
+}
+
 func TestOpenCodePermission(t *testing.T) {
 	guide := `"koinon guide --agent opencode":"allow"`
 	cases := []struct {

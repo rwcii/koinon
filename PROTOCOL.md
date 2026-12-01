@@ -2447,12 +2447,14 @@ bytes. Target checks and command execution share a two-minute deadline. The daem
 card's maintainer origin and the exact snapshot entry against the supported target-bound
 forms in `docs/PERMISSIONS.md`. It checks the target and records an audit start under that
 verdict before running the command. A merge uses `OWNER/REPO#PR->BASE@FULLHEAD` and checks
-the live PR's state, head and base. Success returns `{"ok":true,"audit_id":N}`. The card's
+the live PR's state, head and base. The old merge form without a base is refused. Success
+returns `{"ok":true,"audit_id":N}`. The card's
 `runs` contains up to 16 retained audit entries with action `verdict-exec`, newest first.
 Each start identifies the card, verdict and command index. A confirmed rejection records
 `refused` with a fixed reason, such as `github_http_409`. An unconfirmed result records
 `unknown` with `command_unconfirmed`. Startup marks unfinished runs `unknown` with
-`daemon_restarted`.
+`daemon_restarted`. If writing the result fails, the run remains in progress until that
+startup recovery. Check the live target before retrying.
 
 The route returns these refusal codes:
 
@@ -2462,7 +2464,7 @@ The route returns these refusal codes:
 | `verdict_no_commands`, `verdict_command_mismatch` | The approval must contain the exact argument list. |
 | `verdict_target_invalid`, `verdict_target_mismatch` | The approved target has an unsupported form or the command or live base differs from it. |
 | `verdict_target_unavailable`, `verdict_target_stale` | The live target could not be read, the PR closed, or the approved head or ref changed. |
-| `verdict_checkout_required`, `verdict_source_unavailable` | A push requires a readable checkout and the named commit. |
+| `verdict_checkout_required`, `verdict_source_unavailable` | A push requires Git 2.31 or later, a readable checkout and the named commit. |
 | `verdict_changed` | The approval changed during the live target check. |
 | `verdict_run_in_progress`, `verdict_run_completed` | The same verdict and command index has a retained running or completed audit entry. |
 | `verdict_remote_refused`, `verdict_run_unconfirmed` | GitHub refused the merge or the command could not confirm its result. |
@@ -3725,13 +3727,15 @@ missing Grok home is skipped (`grok_config_missing`).
 `koinon setup FAMILY` also reports, in `permissions`, the family's recommended permission
 rules of docs/PERMISSIONS.md: `family`, `settings_file`, `outcome` and, by outcome, `missing`,
 `added`, `different`, `reason` or `note`. `outcome` is `present`, `missing`, `added`,
-`different` (the file sets a rule's key to another value; nothing is added), `unreadable` or
+`different` (the file sets a rule's key to another value and is kept), `unreadable` or
 `manual` (Grok, DeepSeek). Only a yes at a terminal adds rules, with the same refusals as the
 status line. When both Codex files need a rule, `additional_settings_file` names the command
 rules file alongside `settings_file` for MCP configuration. The prompt names both files.
 An explicit Codex MCP mode keeps `outcome: "different"` and `settings_file` for
 `config.toml`. The command rule can still appear independently in `missing` or `added`,
-with its file in `additional_settings_file`.
+with its file in `additional_settings_file`. If the MCP rule was added and the command
+rule write failed, the report is `added` with a `reason` and lists the `config.toml`
+change in `changed`.
 The agy result can include `project_check_source` for the discovered facts file
 and `project_check_note` for a lookup, read or validation failure. Missing Git, a missing
 worktree or a missing facts file gives no note. Setup skips the lookup when it removes the

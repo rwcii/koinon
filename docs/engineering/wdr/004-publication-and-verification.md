@@ -561,6 +561,7 @@ below):
     policy, so its run takes the head's policy and says so in its result.
 
 - **Merge base binding (#852). Decided by:** Robert Capps. **Date:** 2026-12-01, 05:39 UTC.
+  Decision board.
   - **Context:** The old Where form bound the repository, PR and head. Changing the PR's base
     keeps its head. The choices were to approve the base explicitly, leave it out, or use a
     fixed policy branch such as the default branch.
@@ -677,7 +678,7 @@ maintainer's board approval of its head, and the maintainer merges each release 
 | 2026-11-23 | Decision 7: a docs gate in `preflight` and `ship` (#792) |
 | 2026-11-23 | Decision 7: the docs gate in `release` too |
 | 2026-11-23 | Decision 8: preflight, the board approval of each head, and the maintainer's merge into `main` (#795) |
-| 2026-12-01 | Decision 8: bind merge cards to the pull request's live base branch and full head (#852) |
 | 2026-11-24 | Decision 8: a passing preflight is required; the card's Where target and content are the agents' design; the release bullet cites WDR 002, Decision 6, which it partly restores (#795) |
 | 2026-11-24 | Decision 8: the wording lens (#812) |
 | 2026-11-25 | Decision 3 and the Conclusion: the required `decision-citations` check and `refusal-review` status, and the lifecycle exemption without `agents/` (`docs/sprints/2026-10-11-skills-library/chunks/01-catalog.md`: skill changes no longer skip the native lifecycle proof), as `scripts/setup-repo.sh` and the workflows have them (#822) |
+| 2026-12-01 | Decision 8: bind merge cards to the pull request's live base branch and full head (#852) |

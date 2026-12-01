@@ -522,9 +522,8 @@ func Inspect(ctx context.Context, o Options) Inspection {
 	return in
 }
 
-// Offer shows the family's missing rules on tell and adds them when the person accepts at
-// ask; for another outcome it only tells why nothing was asked. permissions is Permissions,
-// or a test's stand-in.
+// Offer shows rules that can be added on tell and adds them when the person accepts at ask.
+// permissions is Permissions, or a test's stand-in.
 func Offer(o Options, permissions func(Options, bool) (PermissionsResult, error), ask func(string) (bool, error), tell io.Writer) (PermissionsResult, error) {
 	result, err := permissions(o, false)
 	if err != nil {
@@ -538,7 +537,7 @@ func Offer(o Options, permissions func(Options, bool) (PermissionsResult, error)
 		files := result.SettingsFile
 		if result.Outcome == "different" {
 			fmt.Fprintf(tell, "%s: kept your setting %s in %s\n", o.Family, strings.Join(result.Different, ", "), result.SettingsFile)
-			if len(result.Missing) == 0 {
+			if result.AdditionalSettingsFile == "" || len(result.Missing) == 0 {
 				return result, nil
 			}
 			files = result.AdditionalSettingsFile
@@ -552,13 +551,15 @@ func Offer(o Options, permissions func(Options, bool) (PermissionsResult, error)
 		}
 		if result, err = permissions(o, true); err != nil {
 			var refused SettingsError
-			result.Outcome, result.Reason = "unreadable", err.Error()
+			result.Reason = err.Error()
 			if errors.As(err, &refused) {
 				result.Reason = refused.Code
 			}
 			if len(result.Added) > 0 {
+				result.Outcome = "added"
 				fmt.Fprintf(tell, "%s: added %d rule(s), then could not add remaining rules: %v\n", o.Family, len(result.Added), err)
 			} else {
+				result.Outcome = "unreadable"
 				fmt.Fprintf(tell, "%s: not changed: %v\n", o.Family, err)
 			}
 		}

@@ -23,18 +23,23 @@ Without a terminal, as for scripts and agents, install and setup ask nothing and
 their output reports each family's rules in `permissions`: `present`, `missing`, `different`
 (the file sets a rule's key to another value; the file is not changed), `unreadable` (with
 `reason`) or
-`manual` (Grok, DeepSeek). A symbolic link, a file not owned by the user, a file over 1 MiB or
-a file not in the expected form is refused without a change. `koinon uninstall` leaves the
-rules in place.
+`manual` (Grok, DeepSeek). At a terminal, when Codex reports `different` for
+`config.toml`, it can still offer the command rule in the separate file named by
+`additional_settings_file`. If the MCP rule was added and the command rule write failed,
+the report is `added` with a `reason` and lists the `config.toml` change in `changed`.
+A symbolic link, a file without
+user ownership, a file over 1 MiB or a file in an unexpected form is refused. `koinon
+uninstall` leaves the rules in place.
 
 ## Run a command from an approved card
 
-Put the full command in the decision card's `commands` list and give its target in Where.
+For a supported merge or push, put the full command in the decision card's `commands` list
+and give its target in Where.
 After the maintainer approves the card, run `koinon verdict exec --reference REF -- COMMAND`.
 Koinon checks the local board's approved revision, matches the exact arguments and checks
 the live target. The dashboard card and audit log show the run. On a refusal, open a decision
 card with the command and the refusal text, and continue work that can proceed. See PDR 005,
-Decision 3.
+Decision 3. Other approved commands follow their existing procedures.
 
 The supported forms use GitHub.com. Replace each placeholder with the actual value before
 you add the command to the card.
@@ -43,17 +48,21 @@ you add the command to the card.
   `gh api --hostname github.com --method PUT repos/OWNER/REPO/pulls/PR/merge -f sha=HEAD_SHA -f merge_method=squash`.
   `merge` and `rebase` are also valid merge methods. Koinon verifies the base before
   the merge call. GitHub enforces the approved head during the merge, so a base change
-  between the live check and the merge call can still affect the destination.
+  between the live check and the merge call can still affect the destination. A card
+  using the old form without a base needs a new approved revision.
 - Git push. Use Where `OWNER/REPO:refs/heads/BRANCH@DESTINATION_SHA` and the command
   `git push --force-with-lease=refs/heads/BRANCH:DESTINATION_SHA https://github.com/OWNER/REPO.git SOURCE_SHA:refs/heads/BRANCH`.
-  Use full commit SHAs and run from the checkout that holds `SOURCE_SHA`. The lease requires
-  the destination to retain its approved SHA. For a new branch, use 40 zeroes in Where and an
-  empty value after the lease's colon. Git then requires the destination ref to be absent.
+  Use Git 2.31 or later and full commit SHAs. Run from the checkout that holds
+  `SOURCE_SHA`. The lease requires the destination to retain its approved SHA. For a
+  new branch, use 40 zeroes in Where and an empty value after the lease's colon. Git
+  then requires the destination ref to be absent.
 
 The daemon uses the local `gh` installation and its GitHub.com login. It executes the
 approved arguments directly and uses a temporary bare Git directory for pushes. If the
 result is unconfirmed, check the live target before you retry. An already completed
-command on that verdict cannot run again while its audit entry is retained. PR creation is deferred.
+command on that verdict cannot run again while its audit entry is retained. If the daemon
+cannot record the result, startup recovery marks the running entry unknown. PR creation
+is deferred.
 
 Install and setup can offer these native command rules. Each rule admits the Koinon
 entry point. The daemon checks the card and target for every run.
@@ -200,7 +209,9 @@ that agents run (CLI-RULES-550 in PDR 003, Decision 4): `guide`,
 offer each Bash rule for the absolute path of the installed binary, which the Claude
 configuration runs and agents also call, for example `Bash(/home/me/.local/share/koinon/go/bin/koinon status *)`;
 a path that the shell must quote is quoted, as in `Bash('/Users/Me Two/bin/koinon' status *)`.
-Claude Code 2.1.312 accepted these rules in `claude doctor`. Inspect the effective rules in
+The `verdict exec` entry permits the approved-card command (PDR 005, Decision 3). Install
+and setup offer it for the PATH name and installed binary. Claude Code 2.1.312 accepted
+the server rule and CLI-RULES-550 entries in `claude doctor`. Inspect the effective rules in
 `/permissions`. Repository-local permissions can instead live in `.claude/settings.local.json`.
 
 Install and setup check the user settings file. A rule counts as present when
@@ -216,8 +227,8 @@ for example of a merge, the classifier also refused `ack`, `peer_status` and
 `koinon context show` with the reason of that refusal (#446). The session then cannot
 acknowledge its inbox, read peer and cycle state or renew a work-item lease.
 
-Verified configuration syntax with Claude Code **2.1.307**, using isolated settings and
-`claude doctor`: the example produced no invalid-settings finding; a deliberately invalid
+Verified the server rule and CLI-RULES-550 entries with Claude Code **2.1.307**, using
+isolated settings and `claude doctor`. Those rules passed the check. A deliberately invalid
 MCP rule with parentheses produced one. Doctor can exit zero with invalid settings, so read
 its findings. This check parsed the settings; it made no model tool call. See the
 [Claude permission reference](https://code.claude.com/docs/en/permissions).

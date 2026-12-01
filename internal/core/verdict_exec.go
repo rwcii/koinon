@@ -355,7 +355,7 @@ func prepareVerdictPush(ctx context.Context, run verdictCommandRunner, env []str
 	data, err := run(ctx, checkout, env, "git", "rev-parse", "--path-format=absolute", "--git-path", "objects")
 	objects := strings.TrimSuffix(string(data), "\n")
 	if err != nil || !filepath.IsAbs(objects) || strings.ContainsAny(objects, "\r\n") {
-		return nil, workError("verdict_checkout_required", "could not open the checkout's Git objects")
+		return nil, workError("verdict_checkout_required", "could not open the checkout's Git objects (Git 2.31 or later is required for verdict exec pushes)")
 	}
 	env = append(env, "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_TERMINAL_PROMPT=0",
 		"GIT_CONFIG_COUNT=2", "GIT_CONFIG_KEY_0=credential.helper", verdictCredentialHelper,

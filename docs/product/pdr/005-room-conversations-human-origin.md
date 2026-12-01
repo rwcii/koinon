@@ -278,39 +278,42 @@ login.
   and exact target. This decision applies to supported GitHub merges and pushes. Pull
   request creation and generic commands are deferred under the command binding decision below.
 
+The Codex implementation and Claude coordination for #852 made these design choices:
+
 - `koinon verdict exec --reference REF -- COMMAND...` reads the local daemon's current
   approval and checks that it came from the maintainer. It requires the exact command in
   the approved snapshot and checks the live repository, PR or ref, and SHA against Where.
   After verification it runs the command and records the run against that card. A card
-  with an empty command list cannot authorize a run.
-- Install and setup offer a native rule for this command per family. The approved forms for
+  with an empty command list cannot authorize a run because it names no argument list.
+- Install and setup offer a native rule for this command per family. The forms for
   Codex, Claude Code and Antigravity are a `prefix_rule`, a `Bash(koinon verdict exec:*)`
   rule for the PATH name and installed binary, and an anchored command rule, respectively.
-  Codex offers the rule independently of its MCP approval mode. The board check binds each run to
-  its approved command. A bare Git or GitHub command rule would apply to other actions.
-- The guide tells every family to list an exact command in the card, use `verdict exec`
-  after approval, and bring a refusal with its command and reason to the board. Work
-  that can proceed continues. A paired agent can open the card if the first agent cannot.
+  These forms permit the Koinon entry point in each family's native syntax. The board
+  check binds each run to its approved command. Codex offers the rule independently of
+  its MCP approval mode because the two settings govern separate entry points.
+- The guide gives every family the card fields and execution steps for supported merges
+  and pushes. It sends an unresolved refusal to the board with the command and reason
+  so the maintainer can act on it while independent work continues. A paired agent can
+  open the card if the first agent cannot.
 - A retained running or completed audit record prevents another run of that verdict and
-  command. The execution route shares a two-minute deadline across the target check and
-  command to keep requests bounded. An attempt whose result cannot be confirmed is recorded
-  as unknown. The user checks the live target before retrying.
+  command to avoid overlapping or repeating a mutation. The execution route shares a
+  two-minute deadline across the target check and command to keep requests bounded.
+  If the daemon cannot record the result, the row stays running until daemon startup
+  marks it unknown. The user checks the live target before retrying an unknown result.
 
-**Command binding, 2026-12-01.** Robert Capps considered whether a precheck of the PR
+**Command binding, 2026-12-01, 03:17 UTC.** Robert Capps considered whether a precheck of the PR
 creation branch was sufficient or the operation itself should enforce the approved target.
 His board verdict was “Approved” for “Bind supported commands to their target and defer
-commands that cannot enforce the binding.” The command must name the same GitHub.com
-repository, PR or branch, and SHA as the card. A direct merge uses GitHub's head match.
+commands that cannot enforce the binding.” The command must name the same repository,
+PR or branch, and SHA as the card. A direct merge uses GitHub's head match.
 A push names the full source commit and uses an explicit destination lease, including an
 empty lease when the card approves creating a missing branch. A precheck alone leaves a
 window for the branch to move. Release PR creation and general commands are deferred
-until the operation can enforce their approved targets at execution.
+until the operation can enforce their approved targets at execution. Codex and Claude
+limited the first implementation to GitHub.com so that the isolated push and merge use
+the same fixed host as the approved target and the local GitHub CLI credentials.
 
-**Merge base binding, 2026-12-01, 05:39 UTC.** Robert Capps's verdict was “Approved” for
-“Add the base branch to the merge Where form, and check it live before the merge.”
-Both the command and the publication status check require `OWNER/REPO#PR->BASE@FULLHEAD`.
-WDR 004, Decision 8 records the decision and alternatives. GitHub enforces the head during
-the merge. The base is checked before the call, so a later retarget can still change the base.
+The merge target follows [WDR 004, Decision 8](../../engineering/wdr/004-publication-and-verification.md#9-decision-8-preflight-and-the-maintainers-approval-before-develop-the-maintainer-merges-main).
 
 ### Alternatives Considered
 

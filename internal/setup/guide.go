@@ -90,11 +90,12 @@ Simplified Technical English; context, recommendation and agent_text are Markdow
 and HTML show as literal text). Terminal-copy commands are printable ASCII only. Name recipients by participant address or
 peer name; an unknown name is flagged. Text in a known key format is refused. The maintainer
 gives the verdict in the dashboard or a maintainer client.
-For a command that requires approval, list each exact command in the card's commands field
-and put its repository, target and full SHA in Where. For a merge, use OWNER/REPO#PR->BASE@FULLHEAD.
-After approval, run the command with
+For a supported GitHub merge or push that requires approval, list the exact command in the
+card's commands field and put its repository, target and full SHA in Where. For a merge,
+use OWNER/REPO#PR->BASE@FULLHEAD. After approval, run it with
 koinon verdict exec --reference REF -- COMMAND. See the permissions reference for the
-supported command forms and Where values (PDR 005, Decision 3).
+supported command forms and Where values (PDR 005, Decision 3). Run other approved
+commands using their existing procedures.
 When you need the maintainer's decision, open a decision card at once. After a command
 refusal, give the exact command and refusal text on the card. If you cannot open the card,
 ask your paired agent to open it. Bring the question to the board and continue work that
