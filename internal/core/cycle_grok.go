@@ -15,6 +15,8 @@ import (
 	"time"
 
 	"github.com/BurntSushi/toml"
+
+	"github.com/rwcii/koinon/internal/platform"
 )
 
 // The Grok cycle adapter (#515). It acts only through the session's own tmux pane, after
@@ -390,9 +392,8 @@ func grokHome(t CycleTarget) (home, grok string, err error) {
 }
 
 // grokForeground proves the pane's foreground (agyForeground) and that the pinned host is still
-// a Grok terminal session: grok-native, or the grok link, and not Grok's leader process
-// (`grok-native agent leader`). An exec keeps the PID and start, so the command is read at each
-// proof.
+// a Grok terminal session. An exec keeps the PID and start, so each proof checks the
+// executable and rejects the leader's `agent leader` arguments.
 func grokForeground(ctx context.Context, t CycleTarget) error {
 	if err := agyForeground(ctx, t.tools, t.HostPID, t.HostStart, t.Socket, t.Pane); err != nil {
 		return err
@@ -401,7 +402,7 @@ func grokForeground(ctx context.Context, t CycleTarget) error {
 	if err != nil {
 		return errPaneUnproven
 	}
-	if name := filepath.Base(executable); name != "grok-native" && name != "grok" {
+	if !platform.GrokExecutable(executable) {
 		return errPaneUnproven
 	}
 	if len(args) >= 3 && args[1] == "agent" && args[2] == "leader" {

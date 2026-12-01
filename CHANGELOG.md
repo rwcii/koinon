@@ -5,6 +5,78 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+## 2026-12-01 — Codex wake retries, Grok Build recognition, and built artifact checks
+
+This release fixes Codex pane wake accounting, Grok Build Linux executable recognition,
+Git startup in the macOS daemon, and link setup when the requested Tailscale Serve port is
+in use. It also adds Antigravity check rule offers and optional built artifact checks.
+The store stays at schema 40.
+
+- The check skill accepts an optional `Built artifact checks` fact for commands that run
+  built output in its target form. The pair skill uses the command, exit code and first
+  output lines at the checkpoint hash (#855).
+
+- `koinon install` and `koinon setup agy` now offer `git diff --check` with an optional
+  commit range and the exact Go checks selected by the project's check facts (#846).
+  The agy prompt lists the shared and project rules and names the source. An old setup can report
+  `missing` until the new checks are accepted or an existing literal prefix or
+  `command(*)` covers them. The report lists missing or added rules and includes
+  `project_check_source` and `project_check_note` when available.
+
+- `koinon link name` checks the requested port before saving the name and port or changing
+  the old Serve mapping (#788). If the check finds a conflict, the CLI, the JSON response
+  and the dashboard notice give the next step for `tailscale_serve_conflict`. A failed step
+  after saving restores the previous name and port, except after the new mapping is journaled
+  (a first setup or a changed port). If Serve takes the requested port between the check and
+  the add, `tailscale_serve_conflict` can still occur after the requested values are saved.
+  If the old mapping was removed and writing the journal fails, the listener stays off.
+  A port change reports `link_old_mapping_changed` when Serve still has a TCP entry for the
+  old port and the entry differs from the journaled forward or a foreground Serve session
+  also holds that port. The daemon's standard error response now gives a Tailscale
+  diagnostic's own code (409) and next step. The dashboard link-name audit refusal records
+  that code, and its conflict notice points to link status for the current saved values.
+
+- A Codex pane wake that sends no Enter now says so in its delivery record (#827). When typing
+  the notice, the pause after it, its read-back or the pane's proof before Enter fails, the
+  wake ends `uncertain` with `pane_enter_not_sent`, and the typed text can stay in the input.
+  Before, it ended `pane_submission_unconfirmed` and used one of the four notices.
+  This result now retries with normal backoff and uses no notice (#849).
+  In a Codex pane, `pane_submission_unconfirmed` now means that
+  Enter was sent, or that sending it failed, and the notice did not show as submitted. The
+  Grok pane wake uses `pane_submission_unconfirmed` for a typing failure, a failed attempt
+  to send Enter, or an unconfirmed submission.
+
+- Koinon recognizes the Grok Build Linux x86_64 and arm64 installer executables for MCP
+  registration and managed context cycles (#843). A nested Grok process with either name
+  counts as an agent CLI in pane proofs, Grok pane wakes, and terminal naming. The x86_64
+  executable name and version were read on a live host. Registration and the pane checks
+  were tested with synthetic fixtures for both names. The arm64 name comes from the installer
+  text. Koinon still recognizes a running Grok process after its executable file is replaced.
+
+- On macOS, registration and the other daemon Git calls no longer fail with
+  `repository_git_timeout` because the first Git call is slow (#811). A launchd daemon gets
+  `/usr/bin/git` from PATH, and that file is a shim that asks `xcrun` for the developer tools'
+  Git on each call. Without the `xcrun` cache, the shim's first call took 0.5 to 1 second on
+  an idle macOS runner, against 6 to 8 ms for the developer tools' Git itself, and a daemon's
+  first call took 6.2 seconds in a failed CI run. The daemon now asks `xcrun` once at start,
+  before it listens, and runs the Git that `xcrun` names while PATH still gives the shim. A
+  hung Git still ends with `repository_git_timeout`. A session that the dashboard starts runs
+  its launcher as a separate process, which still runs Git from PATH (#840).
+
+Upgrade from v0.13.5 with Homebrew. Run `brew update` and `brew upgrade koinon`, then
+`koinon install --plan` to check the installation. The daemon restarts on the new binary.
+v0.13.5 can still read the schema 40 store. The restart ends current local dashboard
+logins. Log in again with the Koinon password or run `koinon dashboard` for a one-time
+link. A remote sign-in keeps the rest of its fixed 48-hour window. The running
+`koinon mcp` server takes the new release without a session restart.
+
+Upgrade notes:
+
+- On a host without a service manager, run `koinon install` after the Homebrew upgrade
+  to start the daemon on the new binary.
+- For a macOS system-mode daemon, run `$(brew --prefix)/bin/koinon install --system`
+  after the Homebrew upgrade to update its separate copy.
+
 ## 2026-11-29 — Enter after the inbox notice in Codex panes with warnings, and board verdicts in the guidance block
 
 This release sends Enter after the wake notice and the pickup command again in a Codex pane

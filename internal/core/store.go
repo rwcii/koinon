@@ -1121,8 +1121,7 @@ func repository(ctx context.Context, path string) (string, error) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, repositoryGitTimeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", "-C", path, "rev-parse", "--path-format=absolute", "--git-common-dir")
-	cmd.Env = CleanGitEnvironment()
+	cmd := gitCommand(ctx, "-C", path, "rev-parse", "--path-format=absolute", "--git-common-dir")
 	started := time.Now()
 	data, err := cmd.Output()
 	if err != nil {
@@ -1141,6 +1140,14 @@ func repository(ctx context.Context, path string) (string, error) {
 		return "", ErrInvalid
 	}
 	return common, nil
+}
+
+// gitCommand runs the daemon's Git with the clean environment: on macOS the developer tools'
+// Git that the /usr/bin/git shim stands for, once Start resolved it (#811).
+func gitCommand(ctx context.Context, args ...string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, platform.GitExecutable(), args...)
+	cmd.Env = CleanGitEnvironment()
+	return cmd
 }
 
 // CleanGitEnvironment is this process's environment without GIT_ variables, so a caller's

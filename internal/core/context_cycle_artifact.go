@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -235,8 +234,7 @@ func mainCheckout(ctx context.Context, directory, repository string) (string, er
 	}
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", "-C", base.Directory, "worktree", "list", "--porcelain", "-z")
-	cmd.Env = CleanGitEnvironment()
+	cmd := gitCommand(ctx, "-C", base.Directory, "worktree", "list", "--porcelain", "-z")
 	data, err := cmd.Output()
 	if err != nil {
 		return "", ErrInvalid
@@ -272,16 +270,14 @@ func mainCheckout(ctx context.Context, directory, repository string) (string, er
 func gitIgnored(ctx context.Context, root, relative string) bool {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", "-C", root, "check-ignore", "-q", "--no-index", "--", relative)
-	cmd.Env = CleanGitEnvironment()
+	cmd := gitCommand(ctx, "-C", root, "check-ignore", "-q", "--no-index", "--", relative)
 	return cmd.Run() == nil
 }
 
 func gitTracks(ctx context.Context, root, relative string) bool {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", "-C", root, "ls-files", "-z", "--", relative)
-	cmd.Env = CleanGitEnvironment()
+	cmd := gitCommand(ctx, "-C", root, "ls-files", "-z", "--", relative)
 	data, err := cmd.Output()
 	return err != nil || len(data) > 0
 }

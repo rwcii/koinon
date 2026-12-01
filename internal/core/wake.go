@@ -68,7 +68,8 @@ func readWait(notices int64) time.Duration {
 // a provider accepted it, or the transport cannot confirm that it did not.
 func reachedAgent(result wakeResult) bool {
 	return result.State == "notified" ||
-		result.State == "uncertain" && result.Reason != "attempt_in_progress" && result.Reason != "invalid_adapter_result"
+		result.State == "uncertain" && result.Reason != "attempt_in_progress" &&
+			result.Reason != "invalid_adapter_result" && result.Reason != "pane_enter_not_sent"
 }
 
 func wakeBackoff(attempts int64) time.Duration {

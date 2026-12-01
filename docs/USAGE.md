@@ -216,6 +216,8 @@ returned. A message that is neither read nor acknowledged gets a new notice afte
 `koinon`. A Codex wake whose `codex queue` command exits with a non-zero code (`wake_reason`
 `queue_failed`) is not a notice: it is retried with backoff and never ends as `not_read`, and
 the daemon log's `codex_queue` event gives its exit status and cleaned first error line (#466).
+A Codex pane wake with `pane_enter_not_sent` sent no Enter. Typed text can stay in the pane's
+input, and the wake retries with backoff without using a notice (#849).
 `delivery` shows the sender `delivery_reason` (`not_read`, or `turn_failed:CODE` when
 a Codex turn failed, for example `turn_failed:server_overloaded`), `wake_reason` and
 `notices`. An acknowledged message shows `acknowledged_session` and `acknowledged_via`.

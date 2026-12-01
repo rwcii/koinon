@@ -18,6 +18,11 @@ signature or native identifier. Report the exact commit and each result. When a 
 fails, fix the cause and run the check again. The project's required CI runs with the local
 checks.
 
+When the change builds an artifact named in `Built artifact checks`, run its check once
+on the built output. Use the target runtime user and entry point, and make the health or
+version call in the fact. Report the command, its exit code and the first lines of output for
+the exact commit (WDR 003, Decision 2).
+
 ## Repository facts
 
 The project's facts for this skill are local data in the file named below, in the current
@@ -25,6 +30,10 @@ worktree: Version 1, Skill, Sources and the headings declared here. An optional 
 the file leaves out takes its default, and a skill with no required heading works without the
 file. When a required fact is missing, derive it from the project's evidence and record it in
 the file. The parser reads the file as plain text, up to 64 KiB.
+
+Each entry under `Built artifact checks` gives the artifact name, the path glob or build target
+that produces it, and one command that runs the output in its target form. Artifacts include
+images, binaries, install scripts and units. Leave the heading out when there are no entries.
 
 <!-- koinon:repository-facts -->
 ```json
@@ -42,6 +51,11 @@ the file. The parser reads the file as plain text, up to 64 KiB.
     },
     {
       "heading": "Conditional checks",
+      "required": false,
+      "default": "none"
+    },
+    {
+      "heading": "Built artifact checks",
       "required": false,
       "default": "none"
     },

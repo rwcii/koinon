@@ -40,7 +40,7 @@ func (s Status) TCPMappingPresent(m TCPMapping) bool {
 }
 
 func tcpConflict(m TCPMapping) error {
-	return diagnostic("tailscale_serve_conflict", "Tailscale already uses TCP port "+m.portKey()+"; preserve that configuration and move or remove it explicitly, or choose another link port, before retrying")
+	return diagnostic("tailscale_serve_conflict", "Tailscale Serve already uses TCP port "+m.portKey()+". Koinon left the conflicting configuration in place. Move or remove it, or choose another link port before retrying")
 }
 
 func foregroundTCP(c ServeConfig, port string) bool {

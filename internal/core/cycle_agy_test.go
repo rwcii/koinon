@@ -294,6 +294,11 @@ func TestAgyProbe(t *testing.T) {
 			t.Fatalf("%s: %+v", name, probe)
 		}
 	}
+	a.commands[5152] = "/synthetic/grok-linux-x86_64"
+	if probe := (agyCycle{}).Probe(ctx, a.target()); probe.Reason != "pane_unproven" {
+		t.Fatalf("nested Grok in the foreground group: %+v", probe)
+	}
+	a.commands[5152] = "/synthetic/koinon"
 	// A process of the foreground group that is not the host's descendant is refused.
 	a.groups[6000] = platform.ProcessGroup{Group: 5151, Terminal: 7, Foreground: 5151}
 	a.commands[6000] = "/usr/bin/cat"

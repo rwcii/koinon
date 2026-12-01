@@ -31,13 +31,15 @@ const (
 
 // Link refusals.
 var (
-	ErrLinkRemoteOff   = Refusal{"link_remote_required", "turn Remote on with koinon remote enable on this computer first"}
-	ErrLinkNotSetUp    = Refusal{"link_setup_required", "set this computer's name first: Name this computer in Settings, Computers, or koinon link name"}
-	ErrLinkNoPair      = Refusal{"link_pair_not_found", "no paired computer has that name or ID; see koinon link status"}
-	ErrLinkSelf        = Refusal{"link_invitation_self", "this invitation is from this computer; paste it on the other computer"}
-	ErrLinkPaired      = Refusal{"link_already_paired", "this computer is already paired with that computer; unpair it first to pair it again"}
-	ErrLinkNameUsed    = Refusal{"link_name_used", "another paired computer uses that name; choose another"}
-	ErrLinkPortSame    = Refusal{"link_port_invalid", "the link port must differ from the Remote dashboard port"}
+	ErrLinkRemoteOff = Refusal{"link_remote_required", "turn Remote on with koinon remote enable on this computer first"}
+	ErrLinkNotSetUp  = Refusal{"link_setup_required", "set this computer's name first: Name this computer in Settings, Computers, or koinon link name"}
+	ErrLinkNoPair    = Refusal{"link_pair_not_found", "no paired computer has that name or ID; see koinon link status"}
+	ErrLinkSelf      = Refusal{"link_invitation_self", "this invitation is from this computer; paste it on the other computer"}
+	ErrLinkPaired    = Refusal{"link_already_paired", "this computer is already paired with that computer; unpair it first to pair it again"}
+	ErrLinkNameUsed  = Refusal{"link_name_used", "another paired computer uses that name; choose another"}
+	ErrLinkPortSame  = Refusal{"link_port_invalid", "the link port must differ from the Remote dashboard port"}
+	// ErrLinkOldMapping reports a conflict when removing the previous link's Serve entry (#788).
+	ErrLinkOldMapping  = Refusal{"link_old_mapping_changed", "The old link port has a different Tailscale Serve mapping or an active foreground Serve session. Koinon left that configuration in place. Move or remove the conflicting mapping or stop the foreground session, then try again"}
 	ErrLinkPortRange   = Refusal{"link_port_invalid", "use a link port of 1 to 65535 that differs from the Remote dashboard port"}
 	ErrLinkNameInvalid = Refusal{"link_name_invalid", "use lower-case letters, digits, hyphens and dots, at most 253 characters"}
 	ErrLinkTextInvalid = Refusal{"link_invitation_invalid", "paste the whole invitation from the other computer's Add a computer step"}
@@ -1338,16 +1340,6 @@ func (d *Daemon) linkSetupLocked(ctx context.Context, name string, port int) err
 	if port == rt.config.Mapping.Port() {
 		return ErrLinkPortSame
 	}
-	d.link.mu.Lock()
-	s, err := link.ReadState(d.root)
-	if err == nil {
-		s.Name, s.Port = name, port
-		err = link.WriteState(d.root, s)
-	}
-	d.link.mu.Unlock()
-	if err != nil {
-		return err
-	}
 	c, err := ReadRemoteConfig(d.root)
 	if err != nil {
 		return err
@@ -1355,30 +1347,58 @@ func (d *Daemon) linkSetupLocked(ctx context.Context, name string, port int) err
 	if c == nil || !c.Enabled {
 		return ErrLinkRemoteOff
 	}
+	// The name and the port are saved only after the port passes its Serve check, so a
+	// refused port leaves the saved name, port and mapping as they were (#788). The save comes
+	// before the old link closes, so a failed write changes nothing, and undo puts the saved
+	// name and port back when a later step fails, except after the new mapping is journaled
+	// (a first setup or a changed port).
+	var oldName string
+	var oldPort int
+	write := func(name string, port int) error {
+		d.link.mu.Lock()
+		defer d.link.mu.Unlock()
+		s, err := link.ReadState(d.root)
+		if err != nil {
+			return err
+		}
+		s.Name, s.Port = name, port
+		return link.WriteState(d.root, s)
+	}
+	save := func() error {
+		d.link.mu.Lock()
+		s, err := link.ReadState(d.root)
+		d.link.mu.Unlock()
+		if err != nil {
+			return err
+		}
+		oldName, oldPort = s.Name, s.Port
+		return write(name, port)
+	}
+	undo := func(err error) error {
+		return errors.Join(err, write(oldName, oldPort))
+	}
 	if c.Link != nil && c.Link.Port == port {
 		owned := c.LinkOwned
+		if err := rt.manager.CheckTCP(ctx, *c.Link, owned); err != nil {
+			return err
+		}
+		if err := save(); err != nil {
+			return err
+		}
 		if !owned {
 			c.LinkOwned = true
 			if err := writeRemoteConfig(d.root, c); err != nil {
-				return err
+				return undo(err)
 			}
 		}
 		rt.config = c
 		if err := d.openLinkLocked(nil); err != nil {
-			return err
+			return undo(err)
 		}
-		return rt.manager.EnsureTCP(ctx, *c.Link, owned)
-	}
-	if c.Link != nil && c.LinkOwned {
-		// A changed port: the old mapping goes first.
-		d.closeLinkLocked()
-		if err := rt.manager.RemoveTCP(ctx, *c.Link); err != nil {
-			return err
+		if err := rt.manager.EnsureTCP(ctx, *c.Link, owned); err != nil {
+			return undo(err)
 		}
-		c.LinkOwned = false
-		if err := writeRemoteConfig(d.root, c); err != nil {
-			return err
-		}
+		return nil
 	}
 	held, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
@@ -1389,10 +1409,34 @@ func (d *Daemon) linkSetupLocked(ctx context.Context, name string, port int) err
 		held.Close()
 		return err
 	}
+	if err := save(); err != nil {
+		held.Close()
+		return err
+	}
+	if c.Link != nil && c.LinkOwned {
+		// A changed port: the old mapping goes after the new port passed its check. When its
+		// removal fails, the old link opens again.
+		d.closeLinkLocked()
+		if err := rt.manager.RemoveTCP(ctx, *c.Link); err != nil {
+			held.Close()
+			var diagnostic *remote.Diagnostic
+			if errors.As(err, &diagnostic) && diagnostic.Code == "tailscale_serve_conflict" {
+				err = errors.Join(ErrLinkOldMapping, err)
+			}
+			// The saved name and port come back before the old link opens again.
+			err = undo(err)
+			return errors.Join(err, d.openLinkLocked(nil))
+		}
+		c.LinkOwned = false
+		if err := writeRemoteConfig(d.root, c); err != nil {
+			held.Close()
+			return undo(err)
+		}
+	}
 	c.Link, c.LinkOwned = &mapping, true
 	if err := writeRemoteConfig(d.root, c); err != nil {
 		held.Close()
-		return err
+		return undo(err)
 	}
 	rt.config = c
 	d.closeLinkLocked()
