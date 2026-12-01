@@ -39,9 +39,11 @@ Decision 3.
 The supported forms use GitHub.com. Replace each placeholder with the actual value before
 you add the command to the card.
 
-- Pull request merge. Use Where `OWNER/REPO#PR@HEAD_SHA` and the command
+- Pull request merge. Use Where `OWNER/REPO#PR->BASE@HEAD_SHA` and the command
   `gh api --hostname github.com --method PUT repos/OWNER/REPO/pulls/PR/merge -f sha=HEAD_SHA -f merge_method=squash`.
-  `merge` and `rebase` are also valid merge methods. GitHub checks the approved head when it merges.
+  `merge` and `rebase` are also valid merge methods. Koinon verifies the base before
+  the merge call. GitHub enforces the approved head during the merge, so a base change
+  between the live check and the merge call can still affect the destination.
 - Git push. Use Where `OWNER/REPO:refs/heads/BRANCH@DESTINATION_SHA` and the command
   `git push --force-with-lease=refs/heads/BRANCH:DESTINATION_SHA https://github.com/OWNER/REPO.git SOURCE_SHA:refs/heads/BRANCH`.
   Use full commit SHAs and run from the checkout that holds `SOURCE_SHA`. The lease requires
@@ -50,7 +52,8 @@ you add the command to the card.
 
 The daemon uses the local `gh` installation and its GitHub.com login. It executes the
 approved arguments directly and uses a temporary bare Git directory for pushes. If the
-result is unconfirmed, check the live target before you retry. PR creation is deferred.
+result is unconfirmed, check the live target before you retry. An already completed
+command on that verdict cannot run again while its audit entry is retained. PR creation is deferred.
 
 Install and setup can offer these native command rules. Each rule admits the Koinon
 entry point. The daemon checks the card and target for every run.
@@ -58,7 +61,7 @@ entry point. The daemon checks the card and target for every run.
 | Family | File | Rule |
 | --- | --- | --- |
 | Codex | `rules/koinon.rules` in the Codex home | `prefix_rule(pattern=["koinon", "verdict", "exec"], decision="allow")` |
-| Claude Code | `settings.json` | `Bash(koinon verdict exec:*)` |
+| Claude Code | `settings.json` | `Bash(koinon verdict exec:*)` and the same rule with the installed binary path |
 | Antigravity | `antigravity-cli/settings.json` | `command(regex:^koinon\x20verdict\x20exec\x20--reference\x20[A-Za-z0-9-]{1,32}\x20--(\x20[A-Za-z0-9_./:=-]+)+$)` |
 
 ## What the Koinon tools enable
@@ -252,7 +255,10 @@ For the startup guidance command, an optional rule in `$CODEX_HOME/rules/koinon.
 prefix_rule(pattern=["koinon", "guide", "--agent", "codex"], decision="allow")
 ```
 
-It covers that command prefix.
+It covers that command prefix. Install and setup also offer the
+`prefix_rule(pattern=["koinon", "verdict", "exec"], decision="allow")` entry for an
+approved card command. An explicit MCP approval mode in `config.toml` stays in place.
+The command rule is offered separately in that case.
 
 Verified configuration syntax with Codex **0.162.0** using isolated configuration and
 `codex app-server --strict-config`: server and per-tool entries were accepted, and an
@@ -283,8 +289,9 @@ In `~/.gemini/antigravity-cli/settings.json`, merge:
 }
 ```
 
-An individual tool entry is `mcp(koinon/inbox)`. The command entry covers the guidance
-subcommand. The CLI settings location differs from Koinon's default Stop-hook customization
+An individual tool entry is `mcp(koinon/inbox)`. The literal command rule covers the guidance
+subcommand. The anchored command rule covers approved-card execution. The CLI settings
+location differs from Koinon's default Stop-hook customization
 root, `~/.gemini/config`; put this example in the CLI settings file.
 Install and setup append missing rules to `permissions.allow`. An existing literal command
 prefix with the same leading words covers a narrower rule. An existing `command(*)` covers

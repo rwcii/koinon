@@ -91,7 +91,8 @@ and HTML show as literal text). Terminal-copy commands are printable ASCII only.
 peer name; an unknown name is flagged. Text in a known key format is refused. The maintainer
 gives the verdict in the dashboard or a maintainer client.
 For a command that requires approval, list each exact command in the card's commands field
-and put its repository, PR or ref, and SHA in Where. After approval, run the command with
+and put its repository, target and full SHA in Where. For a merge, use OWNER/REPO#PR->BASE@FULLHEAD.
+After approval, run the command with
 koinon verdict exec --reference REF -- COMMAND. See the permissions reference for the
 supported command forms and Where values (PDR 005, Decision 3).
 When you need the maintainer's decision, open a decision card at once. After a command

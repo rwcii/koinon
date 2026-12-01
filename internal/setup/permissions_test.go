@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -247,7 +248,8 @@ func TestClaudeRulesCoverAgentCommands(t *testing.T) {
 			}
 		}
 	}
-	if len(claudeWant) != 2+4*len(ClaudeCommands) {
+	if len(claudeWant) != 3+4*len(ClaudeCommands) ||
+		!slices.Contains(claudeWant, "Bash(/opt/koinon/bin/koinon verdict exec:*)") {
 		t.Fatalf("binary rules: %d", len(claudeWant))
 	}
 	// A path that the shell must quote is quoted, as setup quotes it in commands.
@@ -506,18 +508,30 @@ func TestCodexVerdictRuleKeepsDifferentApprovalMode(t *testing.T) {
 		t.Fatal(err)
 	}
 	o := Options{Family: "codex", CodexHome: root}
-	for _, add := range []bool{false, true} {
-		result, err := Permissions(o, add)
-		if err != nil || result.Outcome != "different" || result.SettingsFile != config || result.AdditionalSettingsFile != "" ||
-			!slices.Equal(result.Different, []string{`default_tools_approval_mode = "prompt"`}) || len(result.Added) != 0 || len(result.Missing) != 0 {
-			t.Fatalf("add=%v: %+v, %v", add, result, err)
+	check, err := Permissions(o, false)
+	if err != nil || check.Outcome != "different" || check.SettingsFile != config || check.AdditionalSettingsFile != rules ||
+		!slices.Equal(check.Different, []string{`default_tools_approval_mode = "prompt"`}) ||
+		!slices.Equal(check.Missing, []string{codexVerdictRule}) {
+		t.Fatalf("check: %+v, %v", check, err)
+	}
+	result, err := Offer(o, Permissions, func(q string) (bool, error) {
+		if want := "Add them to " + rules + "?"; q != want {
+			t.Fatalf("question = %q, want %q", q, want)
 		}
+		return true, nil
+	}, io.Discard)
+	if err != nil || result.Outcome != "different" || result.SettingsFile != config ||
+		result.AddedSettingsFile() != rules || !slices.Equal(result.Added, []string{codexVerdictRule}) {
+		t.Fatalf("offer: %+v, %v", result, err)
 	}
 	if data, err := os.ReadFile(config); err != nil || string(data) != original {
 		t.Fatalf("config: %q, %v", data, err)
 	}
-	if _, err := os.Stat(rules); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("command rule file exists: %v", err)
+	if data, err := os.ReadFile(rules); err != nil || string(data) != codexVerdictRule+"\n" {
+		t.Fatalf("command rule file: %s, %v", data, err)
+	}
+	if again, err := Permissions(o, true); err != nil || again.Outcome != "different" || len(again.Missing)+len(again.Added) != 0 {
+		t.Fatalf("repeat: %+v, %v", again, err)
 	}
 }
 

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -17,18 +18,27 @@ func TestExecuteVerdictBindsPullRequestAndRecordsRun(t *testing.T) {
 	ctx := context.Background()
 	for _, tt := range []struct {
 		name, live, reply, code, runResult string
-		otherRepo                          bool
+		otherRepo, oldForm, canceled       bool
 	}{
-		{name: "success", live: "open " + testVerdictSHA, reply: `{"merged":true}`, runResult: "completed"},
-		{name: "stale SHA", live: "open " + strings.Repeat("a", 40), code: "verdict_target_stale"},
-		{name: "closed", live: "closed " + testVerdictSHA, code: "verdict_target_stale"},
+		{name: "success", live: "open " + testVerdictSHA + " develop", reply: `{"merged":true}`, runResult: "completed"},
+		{name: "stale SHA", live: "open " + strings.Repeat("a", 40) + " develop", code: "verdict_target_stale"},
+		{name: "closed", live: "closed " + testVerdictSHA + " develop", code: "verdict_target_stale"},
+		{name: "base changed", live: "open " + testVerdictSHA + " main", code: "verdict_target_mismatch"},
+		{name: "old merge form", oldForm: true, code: "verdict_target_invalid"},
 		{name: "different repo", otherRepo: true, code: "verdict_target_mismatch"},
-		{name: "unconfirmed", live: "open " + testVerdictSHA, reply: `{"merged":false}`, code: "verdict_run_unconfirmed", runResult: "unknown"},
+		{name: "unconfirmed", live: "open " + testVerdictSHA + " develop", reply: `{}`, code: "verdict_run_unconfirmed", runResult: "unknown"},
+		{name: "canceled during command", live: "open " + testVerdictSHA + " develop", canceled: true, code: "verdict_run_unconfirmed", runResult: "unknown"},
+		{name: "definite refusal", live: "open " + testVerdictSHA + " develop", reply: `{"merged":false}`, code: "verdict_remote_refused", runResult: "refused"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(ctx)
+			defer cancel()
 			f := newVerdictFixture(t)
 			root := t.TempDir()
-			where := "owner/repo#12@" + testVerdictSHA
+			where := "owner/repo#12->develop@" + testVerdictSHA
+			if tt.oldForm {
+				where = "owner/repo#12@" + testVerdictSHA
+			}
 			argv := []string{"gh", "api", "--hostname", "github.com", "--method", "PUT", "repos/owner/repo/pulls/12/merge", "-f", "sha=" + testVerdictSHA, "-f", "merge_method=squash"}
 			if tt.otherRepo {
 				argv[6] = "repos/owner/other/pulls/12/merge"
@@ -41,16 +51,20 @@ func TestExecuteVerdictBindsPullRequestAndRecordsRun(t *testing.T) {
 			}
 			var executed bool
 			runner := func(_ context.Context, dir string, _ []string, got ...string) ([]byte, error) {
-				if dir != root || tt.otherRepo {
+				if dir != root || tt.otherRepo || tt.oldForm {
 					t.Fatalf("unexpected invocation in %q: %q", dir, got)
 				}
-				if slices.Equal(got, []string{"gh", "api", "--hostname", "github.com", "repos/owner/repo/pulls/12", "--jq", `.state+" "+.head.sha`}) {
+				if slices.Equal(got, []string{"gh", "api", "--hostname", "github.com", "repos/owner/repo/pulls/12", "--jq", `.state+" "+.head.sha+" "+.base.ref`}) {
 					return []byte(tt.live), nil
 				}
 				if !slices.Equal(got, argv) || tt.runResult == "" || executed {
 					t.Fatalf("unexpected mutation: %q", got)
 				}
 				executed = true
+				if tt.canceled {
+					cancel()
+					return nil, context.Canceled
+				}
 				return []byte(tt.reply), nil
 			}
 			id, err := f.s.executeVerdict(ctx, root, verdictExecution{Reference: ref, Directory: t.TempDir(), Command: argv}, runner)
@@ -63,7 +77,7 @@ func TestExecuteVerdictBindsPullRequestAndRecordsRun(t *testing.T) {
 					t.Fatalf("error = %v, want %s", err, tt.code)
 				}
 			}
-			item, err := f.s.DecisionGet(ctx, f.peerKey, ref)
+			item, err := f.s.DecisionGet(context.Background(), f.peerKey, ref)
 			wantRuns := 0
 			if tt.runResult != "" {
 				wantRuns = 1
@@ -85,7 +99,7 @@ func TestVerdictPushUsesApprovedLeaseAndIsolatesRepository(t *testing.T) {
 			ctx := context.Background()
 			f := newVerdictFixture(t)
 			state, checkout := t.TempDir(), t.TempDir()
-			env := CleanGitEnvironment()
+			env := append(CleanGitEnvironment(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1")
 			git := func(args ...string) string {
 				t.Helper()
 				out, err := runVerdictCommand(ctx, checkout, env, append([]string{"git"}, args...)...)
@@ -131,7 +145,7 @@ func TestVerdictPushUsesApprovedLeaseAndIsolatesRepository(t *testing.T) {
 					pushed = true
 					return nil, nil
 				}
-				return runVerdictCommand(ctx, dir, env, args...)
+				return runVerdictCommand(ctx, dir, append(env, "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1"), args...)
 			}
 			_, err := f.s.executeVerdict(ctx, state, verdictExecution{Reference: "EXEC-PUSH", Directory: checkout, Command: argv}, runner)
 			if err != nil || !pushed {
@@ -141,19 +155,100 @@ func TestVerdictPushUsesApprovedLeaseAndIsolatesRepository(t *testing.T) {
 	}
 }
 
+func TestVerdictPushRefusals(t *testing.T) {
+	const ref = "refs/heads/release"
+	const reference = "EXEC-PUSH"
+	for _, tt := range []struct {
+		name, code, lease, destination, objectKind, live string
+		missingDirectory                                 bool
+	}{
+		{name: "stale", code: "verdict_target_stale", live: strings.Repeat("b", 40) + "\t" + ref},
+		{name: "tag object", code: "verdict_source_unavailable", objectKind: "tag"},
+		{name: "missing directory", code: "verdict_checkout_required", missingDirectory: true},
+		{name: "lease differs", code: "verdict_target_mismatch", lease: strings.Repeat("b", 40)},
+		{name: "ref differs", code: "verdict_target_mismatch", destination: "refs/heads/other"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newVerdictFixture(t)
+			ctx := context.Background()
+			checkout, state := t.TempDir(), t.TempDir()
+			lease, destination := tt.lease, tt.destination
+			if lease == "" {
+				lease = testVerdictSHA
+			}
+			if destination == "" {
+				destination = ref
+			}
+			if tt.missingDirectory {
+				checkout = filepath.Join(checkout, "missing")
+			}
+			argv := []string{"git", "push", "--force-with-lease=" + ref + ":" + lease, "https://github.com/owner/repo.git", strings.Repeat("a", 40) + ":" + destination}
+			where := "owner/repo:" + ref + "@" + testVerdictSHA
+			mustCreate(t, f.s, f.peerKey, reference, DecisionFields{Title: ptr("Publish reviewed commit"), Kind: ptr("decision"),
+				Where: &where, Commands: &[]string{verdictCommandText(argv)}})
+			if _, err := f.s.DecisionVerdict(withOrigin(ctx, "dashboard"), reference, 1, "approved", ""); err != nil {
+				t.Fatal(err)
+			}
+			runner := func(_ context.Context, dir string, _ []string, args ...string) ([]byte, error) {
+				if tt.code == "verdict_target_mismatch" {
+					t.Fatal("started a command for a different lease or destination")
+				}
+				switch args[1] {
+				case "rev-parse":
+					if tt.missingDirectory {
+						return nil, os.ErrNotExist
+					}
+					return []byte(filepath.Join(checkout, ".git", "objects") + "\n"), nil
+				case "init":
+					return nil, os.MkdirAll(filepath.Join(dir, "objects", "info"), 0700)
+				case "cat-file":
+					if tt.objectKind != "" {
+						return []byte(tt.objectKind), nil
+					}
+					return []byte("commit"), nil
+				case "ls-remote":
+					return []byte(tt.live), nil
+				default:
+					t.Fatalf("unexpected mutation: %q", args)
+					return nil, nil
+				}
+			}
+			id, err := f.s.executeVerdict(ctx, state, verdictExecution{Reference: reference, Directory: checkout, Command: argv}, runner)
+			var refusal WorkRefusal
+			if id != 0 || !errors.As(err, &refusal) || refusal.Code != tt.code {
+				t.Fatalf("audit=%d error=%v, want %s", id, err, tt.code)
+			}
+		})
+	}
+}
+
+func TestVerdictMatchesExactRemoteRef(t *testing.T) {
+	target := verdictTarget{ref: "refs/heads/release", sha: testVerdictSHA}
+	other := testVerdictSHA + "\trefs/heads/other/refs/heads/release\n"
+	exact := testVerdictSHA + "\t" + target.ref + "\n"
+	if target.matchesRemoteRef([]byte(other)) || !target.matchesRemoteRef([]byte(other+exact)) {
+		t.Fatal("ref lookup must use the exact advertised ref")
+	}
+	target.sha = missingRefSHA
+	if !target.matchesRemoteRef([]byte(other)) || target.matchesRemoteRef([]byte(other+exact)) {
+		t.Fatal("a different advertised ref must not hide the missing target or match it")
+	}
+}
+
 func TestParseVerdictTarget(t *testing.T) {
 	const sha = "0123456789abcdef0123456789abcdef01234567"
 	for where, want := range map[string]verdictTarget{
-		"owner/repo#12@" + sha:                    {repo: "owner/repo", pr: 12, sha: sha},
+		"owner/repo#12->release/v1@" + sha:        {repo: "owner/repo", pr: 12, base: "release/v1", sha: sha},
 		"owner/repo:refs/heads/fix/change@" + sha: {repo: "owner/repo", ref: "refs/heads/fix/change", sha: sha},
 	} {
 		if got, err := parseVerdictTarget(where); err != nil || got != want {
 			t.Errorf("%q parsed as %#v, %v", where, got, err)
 		}
 	}
-	for _, where := range []string{"", "#12@" + sha, "owner/repo#12@0123456", "owner/repo#0@" + sha,
-		"owner/repo#9223372036854775808@" + sha, "owner/repo:fix/change@" + sha, "owner/repo#12@" + sha + " more",
-		"owner/..#12@" + sha, "owner/repo:refs/heads/../change@" + sha, "owner/repo:refs/heads//change@" + sha,
+	for _, where := range []string{"", "#12->develop@" + sha, "owner/repo#12->develop@0123456", "owner/repo#0->develop@" + sha,
+		"owner/repo#9223372036854775808->develop@" + sha, "owner/repo:fix/change@" + sha, "owner/repo#12->develop@" + sha + " more",
+		"owner/repo#12@" + sha, "owner/repo#12->@" + sha, "owner/repo#12->develop/../main@" + sha,
+		"owner/..#12->develop@" + sha, "owner/repo:refs/heads/../change@" + sha, "owner/repo:refs/heads//change@" + sha,
 		"owner/repo:refs/heads/change.lock@" + sha} {
 		if _, err := parseVerdictTarget(where); err == nil {
 			t.Errorf("parsed invalid target %q", where)
@@ -164,7 +259,7 @@ func TestParseVerdictTarget(t *testing.T) {
 func TestReadVerdictCommandUsesStoredOrigin(t *testing.T) {
 	f := newVerdictFixture(t)
 	ctx := context.Background()
-	where := "owner/repo#12@0123456789abcdef0123456789abcdef01234567"
+	where := "owner/repo#12->develop@" + testVerdictSHA
 	argv := []string{"gh", "pr", "view", "12", "--repo", "owner/repo"}
 	for _, ref := range []string{"EXEC-LEGACY", "EXEC-DASHBOARD"} {
 		mustCreate(t, f.s, f.peerKey, ref, DecisionFields{Title: ptr("Read the pull request"), Kind: ptr("decision"),
@@ -209,6 +304,70 @@ func TestBeginVerdictRunRecordsCheckedApproval(t *testing.T) {
 	err = f.s.db.QueryRow(`SELECT target,result FROM audit WHERE id=? AND action='verdict-exec'`, id).Scan(&target, &result)
 	if err != nil || target != fmt.Sprintf("EXEC-RUN verdict %d command 2", verdict.ID) || result != "started" {
 		t.Fatalf("audit = %q %q, error = %v", target, result, err)
+	}
+	var refusal WorkRefusal
+	if _, err := f.s.beginVerdictRun(ctx, "EXEC-RUN", verdict.ID, argv); !errors.As(err, &refusal) || refusal.Code != "verdict_run_in_progress" {
+		t.Fatalf("running command: %v", err)
+	}
+	if err := f.s.closeStartedAuditRuns(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var reason string
+	err = f.s.db.QueryRow(`SELECT result,reason FROM audit WHERE id=?`, id).Scan(&result, &reason)
+	if err != nil || result != "unknown" || reason != "daemon_restarted" {
+		t.Fatalf("restart audit = %q %q, error = %v", result, reason, err)
+	}
+	id, err = f.s.beginVerdictRun(ctx, "EXEC-RUN", verdict.ID, argv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.s.finishVerdictRun(ctx, id, "completed", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.s.beginVerdictRun(ctx, "EXEC-RUN", verdict.ID, argv); !errors.As(err, &refusal) || refusal.Code != "verdict_run_completed" {
+		t.Fatalf("completed command: %v", err)
+	}
+}
+
+func TestVerdictMergeResultKeepsOnlyKnownReason(t *testing.T) {
+	for _, tt := range []struct{ stderr, result, reason string }{
+		{"gh: private data from the remote (HTTP 403)\n", "refused", "github_http_403"},
+		{"gh: private data from the remote (HTTP 500)\n", "unknown", "command_unconfirmed"},
+		{"connection closed with private data\n", "unknown", "command_unconfirmed"},
+	} {
+		err := &exec.ExitError{Stderr: []byte(tt.stderr)}
+		if got, why := verdictMergeResult(nil, err); got != tt.result || why != tt.reason {
+			t.Errorf("result = %q %q, want %q %q", got, why, tt.result, tt.reason)
+		}
+	}
+}
+
+func TestVerdictRunnerResolvesGitHubCLIForGitAndHTTP(t *testing.T) {
+	home := filepath.Join(t.TempDir(), "fixture's home")
+	bin := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("PATH", bin)
+	local := filepath.Join(home, ".local", "bin")
+	if err := os.MkdirAll(local, 0700); err != nil {
+		t.Fatal(err)
+	}
+	gh := filepath.Join(local, "gh")
+	for path, script := range map[string]string{
+		gh:                        "#!/bin/sh\nprintf '%s\\n' \"$1\"\n",
+		filepath.Join(bin, "git"): "#!/bin/sh\nprintf '%s\\n' \"$GIT_CONFIG_VALUE_0\"\n",
+	} {
+		if err := os.WriteFile(path, []byte(script), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ctx := context.Background()
+	if out, err := runVerdictCommand(ctx, home, os.Environ(), "gh", "api"); err != nil || string(out) != "api\n" {
+		t.Fatalf("gh lookup: %q, %v", out, err)
+	}
+	env := append(os.Environ(), verdictCredentialHelper)
+	out, err := runVerdictCommand(ctx, home, env, "git", "ls-remote")
+	if want := "!" + verdictCommandText([]string{gh}) + " auth git-credential\n"; err != nil || string(out) != want {
+		t.Fatalf("credential helper = %q, want %q, error %v", out, want, err)
 	}
 }
 

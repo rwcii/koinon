@@ -442,6 +442,7 @@ const usage = `Usage: koinon install [--prefix DIR] [--state-dir DIR] [--port N]
        koinon decision create --as FAMILY:ID --reference REF --title TITLE --kind decision|task|fyi --key KEY --deadline UNIX_SECONDS [--order N] [--where TEXT] [--agent-text TEXT] [--context TEXT] [--recommendation TEXT] [--command CMD]... [--recipient NAME]... [--no-commands] [--no-recipients]
        koinon decision edit --as FAMILY:ID --reference REF --if-revision N [field flags as for create]
          --title: ` + core.CardTitleForm + `
+         --where: ` + core.CardWhereForm + `
          --context: ` + core.CardContextForm + `
          --recommendation: ` + core.CardRecommendationForm + `
          ` + core.CardFormReply + `
@@ -824,8 +825,8 @@ func agentCommand(ctx context.Context, args []string, in io.Reader, out io.Write
 			return err
 		}
 		report.Permissions = &result
-		if result.Outcome == "added" {
-			report.Changed = append(report.Changed, o.Family+" permission rules in "+result.SettingsFile)
+		if result.Outcome == "added" || (result.Outcome == "different" && len(result.Added) > 0) {
+			report.Changed = append(report.Changed, o.Family+" permission rules in "+result.AddedSettingsFile())
 		}
 	}
 	return json.NewEncoder(out).Encode(report)

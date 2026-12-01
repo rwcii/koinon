@@ -264,27 +264,37 @@ login.
   authorization, such as a review status write after v0.13.5, shows whether it accepts the
   verdict; or a Codex release changes which inputs its reviewer trusts.
 
-**Running a command from an approved card (#852).** Robert Capps approved this design on
-2026-12-01 after a Codex command review refused to open a release pull request that the
-maintainer had approved on the board. He said "this needs to be fixed. all of the codex
-agents are misreading this." ([case and design](https://github.com/rwcii/koinon/issues/852#issuecomment-7299374724),
-[approved criteria](https://github.com/rwcii/koinon/issues/852#issuecomment-7299401172)).
+**Running a command from an approved card (#852).**
+
+- **Decided by:** Robert Capps. **Date:** 2026-12-01, 03:09 UTC, decision board.
+- **Context:** A Codex command review refused to open a release pull request with board
+  approval. Robert said, “This needs to be fixed. All of the Codex agents are misreading
+  this.” The choices were a verdict-bound command, a sentence in each machine's
+  instructions, or bare Git and GitHub command rules. [Issue context](https://github.com/rwcii/koinon/issues/852#issuecomment-7299374724)
+- **Decision:** Robert's verdict was “Approved” for “Add `koinon verdict exec`, so that an
+  approval check sees a verdict-bound command, and install offers one allow rule for it
+  (#852).” [Approved criteria](https://github.com/rwcii/koinon/issues/852#issuecomment-7299401172)
+- **Reason and scope:** A local entry point lets the daemon check the maintainer's approval
+  and exact target. This decision applies to supported GitHub merges and pushes. Pull
+  request creation and generic commands are deferred under the command binding decision below.
 
 - `koinon verdict exec --reference REF -- COMMAND...` reads the local daemon's current
   approval and checks that it came from the maintainer. It requires the exact command in
   the approved snapshot and checks the live repository, PR or ref, and SHA against Where.
   After verification it runs the command and records the run against that card. A card
   with an empty command list cannot authorize a run.
-- Install and setup offer one rule for this command per family. The approved forms for
+- Install and setup offer a native rule for this command per family. The approved forms for
   Codex, Claude Code and Antigravity are a `prefix_rule`, a `Bash(koinon verdict exec:*)`
-  rule and an anchored command rule, respectively. The board check binds each run to
+  rule for the PATH name and installed binary, and an anchored command rule, respectively.
+  Codex offers the rule independently of its MCP approval mode. The board check binds each run to
   its approved command. A bare Git or GitHub command rule would apply to other actions.
 - The guide tells every family to list an exact command in the card, use `verdict exec`
   after approval, and bring a refusal with its command and reason to the board. Work
   that can proceed continues. A paired agent can open the card if the first agent cannot.
-- The maintainer chose this design over a sentence in each machine's instructions, which
-  requires machine-by-machine setup and still depends on how the reviewer reads it, and
-  over bare merge and push rules, which omit the board, repository and head checks.
+- A retained running or completed audit record prevents another run of that verdict and
+  command. The execution route shares a two-minute deadline across the target check and
+  command to keep requests bounded. An attempt whose result cannot be confirmed is recorded
+  as unknown. The user checks the live target before retrying.
 
 **Command binding, 2026-12-01.** Robert Capps considered whether a precheck of the PR
 creation branch was sufficient or the operation itself should enforce the approved target.
@@ -296,6 +306,12 @@ empty lease when the card approves creating a missing branch. A precheck alone l
 window for the branch to move. Release PR creation and general commands are deferred
 until the operation can enforce their approved targets at execution.
 
+**Merge base binding, 2026-12-01, 05:39 UTC.** Robert Capps's verdict was “Approved” for
+“Add the base branch to the merge Where form, and check it live before the merge.”
+Both the command and the publication status check require `OWNER/REPO#PR->BASE@FULLHEAD`.
+WDR 004, Decision 8 records the decision and alternatives. GitHub enforces the head during
+the merge. The base is checked before the call, so a later retarget can still change the base.
+
 ### Alternatives Considered
 
 | Alternative | Description | Why Rejected |
@@ -305,6 +321,9 @@ until the operation can enforce their approved targets at execution.
 | No change (#824) | Each Codex session asks the maintainer in its own conversation after a verdict | Repeats the approval that the verdict gives |
 | Extra presence check | A password or system authentication at dashboard login before posts count | Adds work for no gain on a machine only the maintainer uses |
 | Body prefix | Mark origin with text in the body | A peer can type the same text |
+| Machine instructions only (#852) | Add a sentence recognizing board approval | Requires configuration on each machine and still depends on the command reviewer's interpretation |
+| Bare Git and GitHub permissions (#852) | Allow the merge and push commands directly | They carry no check of the card, approved repository or target |
+| Approve unbound PR creation (#852) | Check the source branch before creating the PR | The branch can move between the check and creation |
 
 ### Rationale
 

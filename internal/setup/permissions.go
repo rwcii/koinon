@@ -52,7 +52,9 @@ func claudeBashRules(program string) []string {
 func claudePermissions(binary string) []string {
 	rules := slices.Clone(ClaudePermissions)
 	if binary != "" && binary != "koinon" {
-		rules = append(rules, claudeBashRules(ShellWord(binary))[1:]...)
+		word := ShellWord(binary)
+		rules = append(rules, claudeBashRules(word)[1:]...)
+		rules = append(rules, "Bash("+word+" verdict exec:*)")
 	}
 	return rules
 }
@@ -79,6 +81,14 @@ type PermissionsResult struct {
 }
 
 const missingNote = "Run koinon install in a terminal to add them, or merge them by hand (docs/PERMISSIONS.md)."
+
+// AddedSettingsFile identifies the rule file when the Codex approval setting stayed different.
+func (r PermissionsResult) AddedSettingsFile() string {
+	if r.Outcome == "different" && r.AdditionalSettingsFile != "" {
+		return r.AdditionalSettingsFile
+	}
+	return r.SettingsFile
+}
 
 const claudeVerdictRule = "Bash(koinon verdict exec:*)"
 const agyVerdictRule = `command(regex:^koinon\x20verdict\x20exec\x20--reference\x20[A-Za-z0-9-]{1,32}\x20--(\x20[A-Za-z0-9_./:=-]+)+$)`
@@ -300,10 +310,6 @@ func codexPermissions(result *PermissionsResult, root string, add bool) error {
 	if err := codexApproval(result, configFile, false); err != nil {
 		return err
 	}
-	if result.Outcome == "different" {
-		// Preserve the user's explicit approval policy and its configuration report (#449).
-		return nil
-	}
 	raw, err := rules.readRaw()
 	if err != nil {
 		return err
@@ -323,17 +329,18 @@ func codexPermissions(result *PermissionsResult, root string, add bool) error {
 			if err := codexApproval(result, configFile, true); err != nil {
 				return err
 			}
-			if result.Outcome == "different" {
-				return nil
-			}
 		}
+	}
+	if result.Outcome == "different" || result.Outcome == "missing" || len(result.Added) != 0 {
 		result.AdditionalSettingsFile = rules.settings
 	} else {
 		result.SettingsFile = rules.settings
 	}
 	if !add {
 		result.Missing = append(slices.Clone(result.Missing), codexVerdictRule)
-		result.Outcome = "missing"
+		if result.Outcome != "different" {
+			result.Outcome = "missing"
+		}
 		return nil
 	}
 	if err := os.MkdirAll(filepath.Dir(rules.settings), 0700); err != nil {
@@ -349,7 +356,9 @@ func codexPermissions(result *PermissionsResult, root string, add bool) error {
 		return err
 	}
 	result.Added = append(slices.Clone(result.Added), codexVerdictRule)
-	result.Outcome = "added"
+	if result.Outcome != "different" {
+		result.Outcome = "added"
+	}
 	return nil
 }
 
@@ -525,12 +534,18 @@ func Offer(o Options, permissions func(Options, bool) (PermissionsResult, error)
 		fmt.Fprintf(tell, "%s: %s\n", o.Family, result.ProjectCheckNote)
 	}
 	switch result.Outcome {
-	case "missing":
-		showMissingPermissions(tell, o, result.Missing)
+	case "missing", "different":
 		files := result.SettingsFile
-		if result.AdditionalSettingsFile != "" {
+		if result.Outcome == "different" {
+			fmt.Fprintf(tell, "%s: kept your setting %s in %s\n", o.Family, strings.Join(result.Different, ", "), result.SettingsFile)
+			if len(result.Missing) == 0 {
+				return result, nil
+			}
+			files = result.AdditionalSettingsFile
+		} else if result.AdditionalSettingsFile != "" {
 			files += " and " + result.AdditionalSettingsFile
 		}
+		showMissingPermissions(tell, o, result.Missing)
 		yes, err := ask("Add them to " + files + "?")
 		if err != nil || !yes {
 			return result, err
@@ -551,8 +566,6 @@ func Offer(o Options, permissions func(Options, bool) (PermissionsResult, error)
 		fmt.Fprintf(tell, "%s: %s\n", o.Family, result.Note)
 	case "unreadable":
 		fmt.Fprintf(tell, "%s: permission rules not read (%s): %s\n", o.Family, result.Reason, result.SettingsFile)
-	case "different":
-		fmt.Fprintf(tell, "%s: kept your setting %s in %s\n", o.Family, strings.Join(result.Different, ", "), result.SettingsFile)
 	}
 	return result, nil
 }

@@ -175,7 +175,9 @@ one gets a notice, reads the card with `decision_get` and acknowledges the verdi
 decision export` writes the board to a file. See [rooms](docs/USAGE.md#rooms),
 [decisions](docs/USAGE.md#decisions), [PDR
 005](docs/product/pdr/005-room-conversations-human-origin.md) and [PDR
-007](docs/product/pdr/007-human-decision-board.md).
+007](docs/product/pdr/007-human-decision-board.md). Use
+[`koinon verdict exec`](docs/USAGE.md#run-an-approved-command) to run a supported command
+that the maintainer approved on a local card.
 
 ## Context cycles and team skills
 

@@ -34,7 +34,7 @@ In short:
   (security, code, standards, refusal, wording), each in a fresh worker that writes nothing, with
   `scripts/preflight-run.sh`; after it opens, `scripts/preflight-publish.sh PR` posts the result
   and the `preflight` status on the head. After the reviews pass, the author puts a card on the
-  decision board whose Where field is exactly `OWNER/REPO#PR@HEAD`; after the maintainer
+  decision board whose Where field is exactly `OWNER/REPO#PR->BASE@FULLHEAD`. After the maintainer
   approves it, `scripts/board-verdict.sh --as FAMILY:ID PR HEAD REFERENCE` posts the
   `board-verdict` status (WDR 004, Decision 8). `scripts/setup-repo.sh` makes `preflight` and
   `board-verdict` required on `develop`: a pull request needs a passing preflight.

@@ -2442,12 +2442,31 @@ about 540 pages of 4 KiB under the ordinary admission.
 
 `POST /v1/decisions/exec` is a local bearer-authenticated command route used by
 `koinon verdict exec`. Its request has `reference`, `directory` (the client's current
-directory for Git push), and `command` (the argument list). The daemon checks the current
+directory for Git push), and `command` (the argument list). The request limit is 8192
+bytes. Target checks and command execution share a two-minute deadline. The daemon checks the current
 card's maintainer origin and the exact snapshot entry against the supported target-bound
 forms in `docs/PERMISSIONS.md`. It checks the target and records an audit start under that
-verdict before running the command. Success returns `{"ok":true,"audit_id":N}`. The card's
-`runs` contains up to 16 retained audit entries, newest first. If a run cannot confirm a
-result, its audit entry is marked unknown. A restart marks any unfinished attempt unknown.
+verdict before running the command. A merge uses `OWNER/REPO#PR->BASE@FULLHEAD` and checks
+the live PR's state, head and base. Success returns `{"ok":true,"audit_id":N}`. The card's
+`runs` contains up to 16 retained audit entries with action `verdict-exec`, newest first.
+Each start identifies the card, verdict and command index. A confirmed rejection records
+`refused` with a fixed reason, such as `github_http_409`. An unconfirmed result records
+`unknown` with `command_unconfirmed`. Startup marks unfinished runs `unknown` with
+`daemon_restarted`.
+
+The route returns these refusal codes:
+
+| Code | Meaning |
+| --- | --- |
+| `verdict_not_approved`, `verdict_origin_unverified` | The card needs a current, verified maintainer approval. |
+| `verdict_no_commands`, `verdict_command_mismatch` | The approval must contain the exact argument list. |
+| `verdict_target_invalid`, `verdict_target_mismatch` | The approved target has an unsupported form or the command or live base differs from it. |
+| `verdict_target_unavailable`, `verdict_target_stale` | The live target could not be read, the PR closed, or the approved head or ref changed. |
+| `verdict_checkout_required`, `verdict_source_unavailable` | A push requires a readable checkout and the named commit. |
+| `verdict_changed` | The approval changed during the live target check. |
+| `verdict_run_in_progress`, `verdict_run_completed` | The same verdict and command index has a retained running or completed audit entry. |
+| `verdict_remote_refused`, `verdict_run_unconfirmed` | GitHub refused the merge or the command could not confirm its result. |
+| `verdict_result_unrecorded` | The command was attempted and its result could not be recorded. Check the live target. |
 
 Schema 25 adds three ordinary tables (#206, chunk 01): `decision_items`, `decision_recipients`
 and `decision_replays`, with the indexes `(state, kind, id)`, `(state, id)` and
@@ -3710,6 +3729,9 @@ rules of docs/PERMISSIONS.md: `family`, `settings_file`, `outcome` and, by outco
 `manual` (Grok, DeepSeek). Only a yes at a terminal adds rules, with the same refusals as the
 status line. When both Codex files need a rule, `additional_settings_file` names the command
 rules file alongside `settings_file` for MCP configuration. The prompt names both files.
+An explicit Codex MCP mode keeps `outcome: "different"` and `settings_file` for
+`config.toml`. The command rule can still appear independently in `missing` or `added`,
+with its file in `additional_settings_file`.
 The agy result can include `project_check_source` for the discovered facts file
 and `project_check_note` for a lookup, read or validation failure. Missing Git, a missing
 worktree or a missing facts file gives no note. Setup skips the lookup when it removes the

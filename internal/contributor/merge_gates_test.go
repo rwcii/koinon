@@ -35,7 +35,7 @@ fi
 if [ "$1" = pr ]; then
 	case "$*" in
 	*--jq*) cat "$FAKE/head" ;;
-	*) jq -cn --arg h "$(cat "$FAKE/head")" '{headRefOid: $h, baseRefName: "develop"}' ;;
+	*) jq -cn --arg h "$(cat "$FAKE/head")" --arg b "$(cat "$FAKE/base" 2>/dev/null || echo develop)" '{headRefOid: $h, baseRefName: $b}' ;;
 	esac
 	exit 0
 fi
@@ -198,7 +198,7 @@ func card(verdict string, revision, approved int, text string) string {
 }
 
 func TestBoardVerdictScript(t *testing.T) {
-	names := "rwcii/koinon#42@" + gateHead
+	names := "rwcii/koinon#42->develop@" + gateHead
 	for _, c := range []struct {
 		name, card, prHead, want string
 		args                     []string
@@ -206,14 +206,16 @@ func TestBoardVerdictScript(t *testing.T) {
 	}{
 		{"approval of the exact head", card("approved", 3, 3, names), gateHead, "board-verdict: success on " + gateHead, nil, true},
 		{"the pull request moved", card("approved", 3, 3, names), strings.Repeat("f", 40), "a new head needs a new card", nil, false},
+		{"the pull request base moved", card("approved", 3, 3, names), gateHead, "is not the target rwcii/koinon#42->main@" + gateHead, nil, false},
+		{"old merge form", card("approved", 3, 3, "rwcii/koinon#42@"+gateHead), gateHead, "is not the target " + names, nil, false},
 		{"declined", card("declined", 3, 3, names), gateHead, "has no approval (verdict: declined)", nil, false},
 		{"no verdict", card("", 3, 0, names), gateHead, "has no approval (verdict: none)", nil, false},
 		{"approval of an earlier revision", card("approved", 4, 3, names), gateHead, "approval is for revision 3", nil, false},
-		{"the target only in other card text", strings.Replace(card("approved", 3, 3, "koinon"), `"where":"koinon"`, `"where":"koinon","commands":["scripts/board-verdict.sh --as FAMILY:ID 42 `+gateHead+` MERGE-42"],"context":"PR #42 at `+gateHead+`"`, 1), gateHead, "is not the target rwcii/koinon#42@" + gateHead, nil, false},
-		{"a target without the head", card("approved", 3, 3, "rwcii/koinon#42@"+strings.Repeat("e", 40)), gateHead, "is not the target", nil, false},
-		{"a target of another pull request", card("approved", 3, 3, "rwcii/koinon#421@"+gateHead), gateHead, "is not the target", nil, false},
-		{"the target with more text", card("approved", 3, 3, "rwcii/koinon#42@"+gateHead+" and rwcii/koinon#43@"+gateHead), gateHead, "is not the target", nil, false},
-		{"a target in another repository", card("approved", 3, 3, "other/koinon#42@"+gateHead), gateHead, "is not the target", nil, false},
+		{"the target only in other card text", strings.Replace(card("approved", 3, 3, "koinon"), `"where":"koinon"`, `"where":"koinon","commands":["scripts/board-verdict.sh --as FAMILY:ID 42 `+gateHead+` MERGE-42"],"context":"PR #42 at `+gateHead+`"`, 1), gateHead, "is not the target rwcii/koinon#42->develop@" + gateHead, nil, false},
+		{"a target without the head", card("approved", 3, 3, "rwcii/koinon#42->develop@"+strings.Repeat("e", 40)), gateHead, "is not the target", nil, false},
+		{"a target of another pull request", card("approved", 3, 3, "rwcii/koinon#421->develop@"+gateHead), gateHead, "is not the target", nil, false},
+		{"the target with more text", card("approved", 3, 3, "rwcii/koinon#42->develop@"+gateHead+" and rwcii/koinon#43->develop@"+gateHead), gateHead, "is not the target", nil, false},
+		{"a target in another repository", card("approved", 3, 3, "other/koinon#42->develop@"+gateHead), gateHead, "is not the target", nil, false},
 		{"short head", card("approved", 3, 3, names), gateHead, "full 40-character commit hash", []string{"--as", "claude:synthetic", "42", "0123456", "MERGE-42"}, false},
 		{"no caller", card("approved", 3, 3, names), gateHead, "--as FAMILY:ID is required", []string{"42", gateHead, "MERGE-42"}, false},
 		{"--as without a value", card("approved", 3, 3, names), gateHead, "--as needs FAMILY:ID", []string{"--as"}, false},
@@ -222,6 +224,9 @@ func TestBoardVerdictScript(t *testing.T) {
 			e := newGateEnv(t)
 			e.write(t, "card.json", c.card)
 			e.write(t, "head", c.prHead+"\n")
+			if c.name == "the pull request base moved" {
+				e.write(t, "base", "main\n")
+			}
 			args := c.args
 			if args == nil {
 				args = []string{"--as", "claude:synthetic", "42", gateHead, "MERGE-42"}

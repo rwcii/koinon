@@ -1,16 +1,15 @@
 #!/bin/sh
 # Post the board-verdict commit status on a pull request head after the maintainer approved a
-# decision card that names that pull request and its exact head (WDR 004, Decision 8).
+# decision card that names that pull request, base branch and exact head (WDR 004, Decision 8).
 #
 # Usage: scripts/board-verdict.sh --as FAMILY:ID PR HEAD REFERENCE
 #
 # --as names the calling Koinon session, as for other koinon commands. The script reads the
 # card with koinon decision get, and posts the status only when:
 #   - the card's current verdict is "approved", for the card's current revision;
-#   - the Where field that the maintainer approved is exactly the target OWNER/REPO#PR@HEAD,
-#     with this repository, the pull request and the full HEAD (other card text can name other
-#     heads and pull requests);
-#   - the pull request's head is HEAD.
+#   - the Where field that the maintainer approved is OWNER/REPO#PR->BASE@HEAD,
+#     with this repository, the pull request, its live base and the full HEAD;
+#   - the pull request's live head is HEAD.
 # It then reads the status back, up to 5 times, STATUS_READBACK_DELAY seconds apart (2 by
 # default), until the newest board-verdict status is the one it posted, by its status ID,
 # because GitHub can show a new status a few seconds late. A new head needs a new card or a
@@ -46,12 +45,14 @@ revision=$(printf '%s' "$card" | jq -r '.result.revision')
 approved=$(printf '%s' "$card" | jq -r '.result.verdict.revision')
 [ "$revision" = "$approved" ] || die "card $reference is at revision $revision, but the approval is for revision $approved"
 repo=$(gh repo view --json nameWithOwner --jq .nameWithOwner) || die "cannot read the repository name"
-target="$repo#$pr@$head"
+live=$(gh pr view "$pr" --repo "$repo" --json headRefOid,baseRefName) || die "cannot read pull request #$pr"
+base=$(printf '%s' "$live" | jq -er '.baseRefName | strings | select(length > 0)') || die "cannot read pull request #$pr base"
+current=$(printf '%s' "$live" | jq -er '.headRefOid | strings | select(length > 0)') || die "cannot read pull request #$pr head"
+target="$repo#$pr->$base@$head"
 where=$(printf '%s' "$card" | jq -r '.result.verdict.snapshot.where // ""')
 [ "$where" = "$target" ] ||
 	die "the approved Where field of card $reference is not the target $target"
 
-current=$(gh pr view "$pr" --json headRefOid --jq .headRefOid) || die "cannot read pull request #$pr"
 [ "$current" = "$head" ] || die "pull request #$pr is at $current, not $head; a new head needs a new card"
 
 status_id=$(gh api -X POST "repos/{owner}/{repo}/statuses/$head" -f state=success -f context=board-verdict \

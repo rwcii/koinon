@@ -26,14 +26,14 @@ func TestVerdictExecCLIUsesLocalBoard(t *testing.T) {
 		t.Fatal(err)
 	}
 	const sha = "0123456789abcdef0123456789abcdef01234567"
-	const where = "owner/repo#12@" + sha
+	const where = "owner/repo#12->develop@" + sha
 	const command = "gh api --hostname github.com --method PUT repos/owner/repo/pulls/12/merge -f sha=" + sha + " -f merge_method=squash"
 	const reference = "CLI-VERDICT"
 	bin := t.TempDir()
 	const script = `#!/bin/sh
 case "$*" in
-  'api --hostname github.com repos/owner/repo/pulls/12 --jq .state+" "+.head.sha')
-    printf 'open %s\n' '` + sha + `';;
+  'api --hostname github.com repos/owner/repo/pulls/12 --jq .state+" "+.head.sha+" "+.base.ref')
+    printf 'open %s develop\n' '` + sha + `';;
   'api --hostname github.com --method PUT repos/owner/repo/pulls/12/merge -f sha=` + sha + ` -f merge_method=squash')
     printf '%s\n' '{"merged":true}';;
   *) exit 1;;
@@ -71,6 +71,9 @@ esac
 	}
 	if err := json.Unmarshal(out.Bytes(), &reply); err != nil || !reply.OK || reply.AuditID == 0 {
 		t.Fatalf("response %q: %v", out.String(), err)
+	}
+	if err := run(ctx, args, nil, &out); !errors.As(err, &refusal) || refusal.Code != "verdict_run_completed" {
+		t.Fatalf("repeat execution: %v", err)
 	}
 	data, err := core.Call(ctx, address, secret, "/v1/decisions/get", map[string]any{"caller": caller, "reference": reference})
 	var card struct{ Result core.DecisionItem }

@@ -2,7 +2,9 @@ package core
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -23,31 +25,31 @@ const missingRefSHA = "0000000000000000000000000000000000000000"
 type verdictTarget struct {
 	repo string
 	pr   int64
+	base string
 	ref  string
 	sha  string
 }
 
-var verdictWhere = regexp.MustCompile(`^([A-Za-z0-9-]+/[A-Za-z0-9_.-]+)(?:#([1-9][0-9]*)|:(refs/heads/[A-Za-z0-9_./-]+))@([0-9a-f]{40})$`)
+var verdictWhere = regexp.MustCompile(`^([A-Za-z0-9-]+/[A-Za-z0-9_.-]+)(?:#([1-9][0-9]*)->([A-Za-z0-9_./-]+)|:(refs/heads/[A-Za-z0-9_./-]+))@([0-9a-f]{40})$`)
 
 var verdictSHA = regexp.MustCompile(`^[0-9a-f]{40}$`)
 
-// parseVerdictTarget accepts the board's existing PR form and the corresponding
-// repository-qualified branch form. It does not accept an implicit repository.
+// parseVerdictTarget accepts the board's merge and push forms.
 func parseVerdictTarget(where string) (verdictTarget, error) {
 	if parts := verdictWhere.FindStringSubmatch(where); parts != nil {
-		target := verdictTarget{repo: parts[1], ref: parts[3], sha: parts[4]}
+		target := verdictTarget{repo: parts[1], base: parts[3], ref: parts[4], sha: parts[5]}
 		_, repo, _ := strings.Cut(target.repo, "/")
 		if repo != "." && repo != ".." {
 			if parts[2] == "" && validVerdictRef(target.ref) {
 				return target, nil
 			}
-			if pr, err := strconv.ParseInt(parts[2], 10, 64); err == nil {
+			if pr, err := strconv.ParseInt(parts[2], 10, 64); err == nil && validVerdictRef("refs/heads/"+target.base) {
 				target.pr = pr
 				return target, nil
 			}
 		}
 	}
-	return verdictTarget{}, workError("verdict_target_invalid", "the approved Where field must name OWNER/REPO#PR@SHA or OWNER/REPO:refs/heads/BRANCH@SHA")
+	return verdictTarget{}, workError("verdict_target_invalid", "the approved Where field must name OWNER/REPO#PR->BASE@SHA or OWNER/REPO:refs/heads/BRANCH@SHA")
 }
 
 func validVerdictRef(ref string) bool {
@@ -139,6 +141,19 @@ func (s *Store) beginVerdictRun(ctx context.Context, reference string, checkedVe
 		return 0, workError("verdict_changed", "the approval changed during the live target check")
 	}
 	target := fmt.Sprintf("%s verdict %d command %d", reference, verdict.ID, index+1)
+	var previous string
+	err = tx.QueryRowContext(ctx, `SELECT result FROM audit
+		WHERE action='verdict-exec' AND target=? AND result IN ('started','completed')
+		ORDER BY id DESC LIMIT 1`, target).Scan(&previous)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+	case err != nil:
+		return 0, tx.fail(err)
+	case previous == "completed":
+		return 0, workError("verdict_run_completed", "the approved command already completed")
+	default:
+		return 0, workError("verdict_run_in_progress", "the approved command is already running")
+	}
 	result, err := tx.ExecContext(ctx, `INSERT INTO audit(at,action,target,result) VALUES (?,'verdict-exec',?,'started')`, now, target)
 	if err != nil {
 		return 0, tx.fail(err)
@@ -186,10 +201,28 @@ func decisionRuns(ctx context.Context, q querier, reference string) ([]AuditReco
 
 type verdictCommandRunner func(context.Context, string, []string, ...string) ([]byte, error)
 
+const verdictCredentialHelper = "GIT_CONFIG_VALUE_0=!gh auth git-credential"
+
 func runVerdictCommand(ctx context.Context, directory string, env []string, argv ...string) ([]byte, error) {
 	name := argv[0]
-	if name == "git" {
+	switch name {
+	case "gh":
+		var err error
+		if name, err = platform.GitHubExecutable(); err != nil {
+			return nil, err
+		}
+	case "git":
 		name = platform.GitExecutable()
+		if argv[1] == "ls-remote" || argv[1] == "push" {
+			if i := slices.Index(env, verdictCredentialHelper); i >= 0 {
+				gh, err := platform.GitHubExecutable()
+				if err != nil {
+					return nil, err
+				}
+				env = slices.Clone(env)
+				env[i] = "GIT_CONFIG_VALUE_0=!" + verdictCommandText([]string{gh}) + " auth git-credential"
+			}
+		}
 	}
 	cmd := exec.CommandContext(ctx, name, argv[1:]...)
 	cmd.Dir, cmd.Env, cmd.WaitDelay = directory, env, time.Second
@@ -226,12 +259,16 @@ func (s *Store) executeVerdict(ctx context.Context, state string, req verdictExe
 	env = append(env, "GH_PROMPT_DISABLED=1")
 	directory := state
 	if target.pr != 0 {
-		live, err := run(ctx, directory, env, "gh", "api", "--hostname", "github.com", target.prAPI(), "--jq", `.state+" "+.head.sha`)
+		live, err := run(ctx, directory, env, "gh", "api", "--hostname", "github.com", target.prAPI(), "--jq", `.state+" "+.head.sha+" "+.base.ref`)
 		if err != nil {
 			return 0, workError("verdict_target_unavailable", "could not read the approved pull request")
 		}
-		if strings.TrimSpace(string(live)) != "open "+target.sha {
+		fields := strings.Fields(string(live))
+		if len(fields) != 3 || fields[0] != "open" || fields[1] != target.sha {
 			return 0, workError("verdict_target_stale", "the approved pull request is closed or its head changed")
+		}
+		if fields[2] != target.base {
+			return 0, workError("verdict_target_mismatch", "the approved pull request base branch changed")
 		}
 	} else {
 		// Git uses a fresh bare repository for network calls. The checkout contributes
@@ -249,11 +286,7 @@ func (s *Store) executeVerdict(ctx context.Context, state string, req verdictExe
 		if err != nil {
 			return 0, workError("verdict_target_unavailable", "could not read the approved GitHub ref")
 		}
-		want := target.sha + "\t" + target.ref
-		if target.sha == missingRefSHA {
-			want = ""
-		}
-		if strings.TrimSpace(string(live)) != want {
+		if !target.matchesRemoteRef(live) {
 			return 0, workError("verdict_target_stale", "the approved GitHub ref changed")
 		}
 	}
@@ -262,23 +295,57 @@ func (s *Store) executeVerdict(ctx context.Context, state string, req verdictExe
 		return 0, err
 	}
 	data, runErr := run(ctx, directory, env, req.Command...)
-	if runErr == nil && target.pr != 0 {
-		var response struct{ Merged bool }
-		if json.Unmarshal(data, &response) != nil || !response.Merged {
-			runErr = ErrUnavailable
-		}
-	}
 	result, reason := "completed", ""
-	if runErr != nil {
+	if target.pr != 0 {
+		result, reason = verdictMergeResult(data, runErr)
+	} else if runErr != nil {
 		result, reason = "unknown", "command_unconfirmed"
 	}
-	if err := s.finishVerdictRun(ctx, id, result, reason); err != nil {
+	// Finalize an already admitted run even if the command timed out or the client disconnected.
+	auditCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := s.finishVerdictRun(auditCtx, id, result, reason); err != nil {
 		return id, workError("verdict_result_unrecorded", "the command was attempted but its result could not be recorded; check the live target before retrying")
 	}
-	if runErr != nil {
+	if result == "refused" {
+		return id, workError("verdict_remote_refused", "GitHub refused the approved merge ("+reason+")")
+	}
+	if result == "unknown" {
 		return id, workError("verdict_run_unconfirmed", "the approved command did not confirm success; check the live target before retrying")
 	}
 	return id, nil
+}
+
+func (target verdictTarget) matchesRemoteRef(data []byte) bool {
+	for line := range strings.SplitSeq(string(data), "\n") {
+		sha, ref, ok := strings.Cut(strings.TrimSuffix(line, "\r"), "\t")
+		if ok && ref == target.ref {
+			return sha == target.sha && target.sha != missingRefSHA
+		}
+	}
+	return target.sha == missingRefSHA
+}
+
+// Keep a fixed reason or status code. GitHub stderr may contain private data.
+var githubRefusal = regexp.MustCompile(`(?m)^gh: [^\r\n]* \(HTTP (401|403|404|405|409|422)\)\r?$`)
+
+func verdictMergeResult(data []byte, err error) (result, reason string) {
+	var exit *exec.ExitError
+	if errors.As(err, &exit) {
+		if match := githubRefusal.FindSubmatch(exit.Stderr); match != nil {
+			return "refused", "github_http_" + string(match[1])
+		}
+	}
+	if err == nil {
+		var response struct{ Merged *bool }
+		if json.Unmarshal(data, &response) == nil && response.Merged != nil {
+			if *response.Merged {
+				return "completed", ""
+			}
+			return "refused", "github_merge_refused"
+		}
+	}
+	return "unknown", "command_unconfirmed"
 }
 
 func prepareVerdictPush(ctx context.Context, run verdictCommandRunner, env []string, checkout, directory, source string) ([]string, error) {
@@ -291,7 +358,7 @@ func prepareVerdictPush(ctx context.Context, run verdictCommandRunner, env []str
 		return nil, workError("verdict_checkout_required", "could not open the checkout's Git objects")
 	}
 	env = append(env, "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_TERMINAL_PROMPT=0",
-		"GIT_CONFIG_COUNT=2", "GIT_CONFIG_KEY_0=credential.helper", "GIT_CONFIG_VALUE_0=!gh auth git-credential",
+		"GIT_CONFIG_COUNT=2", "GIT_CONFIG_KEY_0=credential.helper", verdictCredentialHelper,
 		"GIT_CONFIG_KEY_1=http.followRedirects", "GIT_CONFIG_VALUE_1=false")
 	if _, err := run(ctx, directory, env, "git", "init", "--bare", "--template="); err != nil {
 		return nil, workError("verdict_checkout_required", "could not prepare an isolated Git directory")

@@ -3,7 +3,7 @@ wdr: "004"
 title: "Publication and Verification"
 status: draft
 created: "2026-10-12"
-updated: "2026-11-25"
+updated: "2026-12-01"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -494,12 +494,12 @@ below):
   REJECT or a failed lens. It is a required status: a pull request merges only with a passing
   preflight on its head.
 - After `peer-review` and `refusal-review` pass, the author puts a card on the decision board
-  whose Where field is exactly the target `OWNER/REPO#PR@HEAD`, with the full head, and whose
+  whose Where field is exactly `OWNER/REPO#PR->BASE@FULLHEAD`, and whose
   context gives the preflight result and each open preflight finding with what the author did
   about it. After the maintainer approves it, `scripts/board-verdict.sh` reads the card, checks
   that the approval is for the card's current revision and that its approved Where field is the
-  target of this repository, pull request and head, checks the pull request's head, and posts
-  the `board-verdict` commit status. A new head needs a new card or revision. The required
+  target of this repository, pull request, live base and head, and posts the `board-verdict`
+  commit status. A new head or base needs a new card or revision. The required
   status holds the merge, so the author can set auto-merge before it posts.
 - The `release` skill stops when the promotion pull request and its evidence are ready and
   reports to the maintainer. The maintainer merges into `main`; the agent then pushes the tag
@@ -536,9 +536,9 @@ below):
     so a project without them keeps its steps (the plan review's refusal finding).
   - The revision check: `board-verdict.sh` takes only an approval of the card's current
     revision, so a new head needs a new card or revision.
-  - The card's Where target: the approved Where field must be exactly `OWNER/REPO#PR@HEAD`, so
-    an approval names one repository, pull request and head; a Where field with more text is
-    refused (the Codex peer review of #795).
+  - The original Where target named the repository, pull request and exact head. Extra
+    text in Where was refused (the Codex peer review of #795). The 2026-12-01 decision
+    adds the base branch.
   - The card's content: its context gives the preflight result and each open preflight finding
     with what the author did about it (the author's rule).
   - The workers: the `preflight` skill asks for a fresh worker with no forge credential. A
@@ -559,6 +559,18 @@ below):
     lens policy comes from that base.
   - The first-adoption exception: the change that adopts preflight has a base with no lens
     policy, so its run takes the head's policy and says so in its result.
+
+- **Merge base binding (#852). Decided by:** Robert Capps. **Date:** 2026-12-01, 05:39 UTC.
+  - **Context:** The old Where form bound the repository, PR and head. Changing the PR's base
+    keeps its head. The choices were to approve the base explicitly, leave it out, or use a
+    fixed policy branch such as the default branch.
+  - **Decision:** The verdict was “Approved” for “Add the base branch to the merge Where
+    form, and check it live before the merge.” `board-verdict.sh` and `koinon verdict exec`
+    require `OWNER/REPO#PR->BASE@FULLHEAD`. An open approval with the old form needs a new
+    revision naming the base. The script checks live target fields before posting a status.
+  - **Reason and scope:** The maintainer approves the destination of the merge. The status
+    records the check when posted. The merge API enforces the head, and the approved design
+    accepts a remaining interval between the separate live base check and the merge.
 
 - **Changed on 2026-11-23, decision board (Robert Capps), and superseded on 2026-11-24.**
   - 2026-11-23: the board recorded the maintainer's approval of a card that kept the
@@ -665,6 +677,7 @@ maintainer's board approval of its head, and the maintainer merges each release 
 | 2026-11-23 | Decision 7: a docs gate in `preflight` and `ship` (#792) |
 | 2026-11-23 | Decision 7: the docs gate in `release` too |
 | 2026-11-23 | Decision 8: preflight, the board approval of each head, and the maintainer's merge into `main` (#795) |
+| 2026-12-01 | Decision 8: bind merge cards to the pull request's live base branch and full head (#852) |
 | 2026-11-24 | Decision 8: a passing preflight is required; the card's Where target and content are the agents' design; the release bullet cites WDR 002, Decision 6, which it partly restores (#795) |
 | 2026-11-24 | Decision 8: the wording lens (#812) |
 | 2026-11-25 | Decision 3 and the Conclusion: the required `decision-citations` check and `refusal-review` status, and the lifecycle exemption without `agents/` (`docs/sprints/2026-10-11-skills-library/chunks/01-catalog.md`: skill changes no longer skip the native lifecycle proof), as `scripts/setup-repo.sh` and the workflows have them (#822) |
