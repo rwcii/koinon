@@ -5,6 +5,10 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- The check skill accepts an optional `Built artifact checks` fact for commands that run
+  built output in its target form. The pair skill uses the command, exit code and first
+  output lines at the checkpoint hash (#855).
+
 - `koinon install` and `koinon setup agy` now offer `git diff --check` with an optional
   commit range and the exact Go checks selected by the project's check facts (#846).
   The agy prompt lists the shared and project rules and names the source. An old setup can report
