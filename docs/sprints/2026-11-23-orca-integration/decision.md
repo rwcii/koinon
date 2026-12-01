@@ -75,6 +75,20 @@ computers. Today:
   - **Reason and scope:** the card's text, written by the author: "A release is the only way it
     reaches the running daemons." Scope: the v0.13.5 contents; the sprint's chunks do not change.
 
+- **Changed on 2026-12-01: v0.13.6 is a fix release.**
+  - **Decided by:** Robert Capps. **Date:** 2026-12-01, 08:41 UTC, decision board.
+  - **Context:** Robert's standing instruction from 2026-11-01 was “Leave 9. Clear the
+    version number with me on publishes.” On 2026-12-01 he said, “OK, we can follow up with
+    844 after the next release.” The options were v0.13.6 as a fix release or v0.14.0
+    to emphasize the optional built artifact fact and Antigravity rule offers.
+  - **Decision:** Robert's verdict was “Approved” for “Use v0.13.6 for this release,”
+    based on `develop` at `cb8294a`.
+  - **Reason and scope:** The release contains the fixes in #811, #843, #827, #849, #788
+    and #846 and the optional check fact in #855. The store stays at schema 40, so a
+    patch release fits the scope. #852, #844 and #858 remain for a later release.
+    The approval settles this version and preparation. Promotion and publication follow
+    the release procedure in WDR 004, Decision 8.
+
 ### Node keys in the mesh (spec section 3)
 
 - **Decided by:** Robert Capps. **Date:** 2026-11-23, terminal.
