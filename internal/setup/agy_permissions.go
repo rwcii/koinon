@@ -2,6 +2,8 @@ package setup
 
 import (
 	"context"
+	"errors"
+	"io/fs"
 	"os/exec"
 	"path/filepath"
 	"regexp"
@@ -13,111 +15,171 @@ import (
 	"github.com/rwcii/koinon/internal/platform"
 )
 
-const agyPathCheckout = `command(regex:git checkout [A-Za-z0-9_][A-Za-z0-9_./@~^+:-]* -- [A-Za-z0-9_./+@-]+)`
+const (
+	agyGitRef       = `[A-Za-z0-9_][A-Za-z0-9_./@~^+:-]*`
+	agyGitPath      = `[A-Za-z0-9_./][A-Za-z0-9_./+@~-]*`
+	agyPatchPath    = `[A-Za-z0-9_][A-Za-z0-9_./+@~-]*`
+	agyLocalPackage = `\.(|/[A-Za-z0-9_./+-]+)`
+	agyTestFlag     = `(-race|-v|-short|-failfast|-count[ =][0-9]+|-p[ =][0-9]+|-timeout[ =][0-9]+(ms|s|m|h)|-run[ =][A-Za-z0-9_/^]+[$]?)`
+)
 
-var agyGitReviewRules = []string{
-	"command(git worktree add)",
-	"command(git worktree remove)",
-	"command(git worktree prune)",
-	"command(git diff)",
-	"command(git apply)",
-	agyPathCheckout,
+type agyCommandGrant struct {
+	command string
+	args    string
 }
 
-func agyPermissions(checkCommands []string) []string {
-	rules := append(slices.Clone(AgyPermissions), agyGitReviewRules...)
-	for _, command := range checkCommands {
-		rule := "command(" + command + ")"
-		covered := slices.ContainsFunc(agyCoveringRules(rule), func(prefix string) bool {
-			return slices.Contains(rules, prefix)
-		})
-		if !slices.Contains(rules, rule) && !covered {
-			rules = append(rules, rule)
-		}
+func (g agyCommandGrant) pattern() string { return "^" + g.command + g.args + "$" }
+
+func (g agyCommandGrant) rule() string {
+	// Literal spaces split Antigravity regex rules into prefix tokens. Escape spaces
+	// so the anchors apply to the full command.
+	return "command(regex:" + strings.ReplaceAll(g.pattern(), " ", `\x20`) + ")"
+}
+
+var agyGitReviewGrants = []agyCommandGrant{
+	{"git worktree add", ` --detach ` + agyGitPath + " " + agyGitRef},
+	{"git worktree remove", `( --)? ` + agyGitPath},
+	{"git worktree prune", ""},
+	{"git diff", `( (--check|--stat|--name-only|--name-status|--cached))*( ` + agyGitRef + `){0,2}( --( ` + agyGitPath + `)*)?`},
+	{"git apply", `( (-- )?` + agyPatchPath + `)?`},
+	{"git checkout", " " + agyGitRef + " -- " + agyGitPath},
+}
+
+var agyProjectGrants = []agyCommandGrant{
+	{"go test", "( (" + agyTestFlag + "|" + agyLocalPackage + "))*"},
+	{"go vet", "( " + agyLocalPackage + ")*"},
+	{"gofmt -l", "( " + agyGitPath + ")+"},
+}
+
+var agyProjectPatterns = func() []*regexp.Regexp {
+	patterns := make([]*regexp.Regexp, len(agyProjectGrants))
+	for i, grant := range agyProjectGrants {
+		patterns[i] = regexp.MustCompile(grant.pattern())
+	}
+	return patterns
+}()
+
+// AgyCheckFacts is the result of reading the current worktree's check facts. Only the
+// built-in project grants can be selected by the file.
+type AgyCheckFacts struct {
+	Source   string
+	Note     string
+	required []agyCommandGrant
+}
+
+func (facts AgyCheckFacts) rules() []string {
+	var rules []string
+	for _, grant := range facts.required {
+		rules = append(rules, grant.rule())
 	}
 	return rules
 }
 
-// Agy matches literal command prefixes on token boundaries. Preserve existing broader
-// grants when they already cover one of the recommended literal commands.
-func agyCoveringRules(rule string) []string {
-	if rule == agyPathCheckout {
-		return []string{"command(*)", "command(git)", "command(git checkout)"}
+func agyPermissions(facts AgyCheckFacts) []string {
+	rules := slices.Clone(AgyPermissions)
+	for _, grant := range agyGitReviewGrants {
+		rules = append(rules, grant.rule())
 	}
+	return append(rules, facts.rules()...)
+}
+
+// Preserve existing grants that already cover a recommended command. For a regex
+// grant, use its literal command prefix to find broader native allow rules.
+func agyCoveringRules(rule string) []string {
 	command, ok := strings.CutPrefix(rule, "command(")
 	if !ok {
 		return nil
 	}
-	words := strings.Fields(strings.TrimSuffix(command, ")"))
+	command = strings.TrimSuffix(command, ")")
+	if strings.HasPrefix(command, "regex:") {
+		for _, grants := range [][]agyCommandGrant{agyGitReviewGrants, agyProjectGrants} {
+			for _, grant := range grants {
+				if rule == grant.rule() {
+					return agyPrefixes(grant.command, true)
+				}
+			}
+		}
+	}
+	return agyPrefixes(command, false)
+}
+
+func agyPrefixes(command string, includeExact bool) []string {
+	words := strings.Fields(command)
 	covering := []string{"command(*)"}
-	for end := 1; end < len(words); end++ {
+	limit := len(words)
+	if includeExact {
+		limit++
+	}
+	for end := 1; end < limit; end++ {
 		covering = append(covering, "command("+strings.Join(words[:end], " ")+")")
 	}
 	return covering
 }
 
-// AgyProjectCheckCommands reads the current worktree's check facts once so install and
-// setup can offer the same commands they later add. Outside Git there are no project rules.
-func AgyProjectCheckCommands(ctx context.Context) []string {
-	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+// ReadAgyCheckFacts takes one snapshot so setup offers the same rules it adds.
+func ReadAgyCheckFacts(ctx context.Context) AgyCheckFacts {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, platform.GitExecutable(), "rev-parse", "--show-toplevel")
 	cmd.WaitDelay = 100 * time.Millisecond
 	output, err := cmd.Output()
-	if err != nil {
-		return nil
+	switch {
+	case ctx.Err() != nil:
+		return AgyCheckFacts{Note: "Git worktree lookup did not finish. Project check rules were skipped."}
+	case err != nil:
+		return AgyCheckFacts{Note: "Git could not identify a worktree. Project check rules were skipped."}
 	}
 	root := strings.TrimSuffix(string(output), "\n")
 	if !filepath.IsAbs(root) {
-		return nil
+		return AgyCheckFacts{Note: "Git did not return an absolute worktree path. Project check rules were skipped."}
 	}
-	return agyCheckCommands(root)
+	return agyCheckFacts(root)
 }
 
-var agyCheckLine = regexp.MustCompile(`^(\./)?[A-Za-z0-9_][A-Za-z0-9_./+-]*( +[A-Za-z0-9_./+@:=,-]+)+$`)
-
-func agyCheckCommands(root string) []string {
+func agyCheckFacts(root string) AgyCheckFacts {
+	const filename = ".koinon/skills/check.md"
+	result := AgyCheckFacts{Source: filepath.Join(root, filename)}
+	readError := "Could not read the project check facts. Project check rules were skipped."
 	catalog, err := library.Embedded("")
 	if err != nil {
-		return nil
+		result.Note = readError
+		return result
 	}
 	index := slices.IndexFunc(catalog.Items, func(item library.Item) bool { return item.ID == "skill.check" })
 	if index < 0 || catalog.Items[index].Facts == nil {
-		return nil
+		result.Note = readError
+		return result
 	}
-	schema := catalog.Items[index].Facts
 	repository, err := library.OpenReadRoot(root)
 	if err != nil {
-		return nil
+		result.Note = readError
+		return result
 	}
 	defer repository.Close()
-	data, err := repository.ReadRegular(schema.Filename, library.MaxItemBytes)
+	data, err := repository.ReadRegular(filename, library.MaxItemBytes)
+	if errors.Is(err, fs.ErrNotExist) {
+		return AgyCheckFacts{}
+	}
 	if err != nil {
-		return nil
+		result.Note = readError
+		return result
 	}
-	facts, err := library.ParseFactValues(data, "check", schema)
+	facts, err := library.ParseFactValues(data, "check", catalog.Items[index].Facts)
 	if err != nil {
-		return nil
+		result.Note = "The project check facts are invalid. Project check rules were skipped."
+		return result
 	}
-	var commands []string
-	checks := facts.Fields["Required checks"]
-	if strings.HasPrefix(checks, "```") {
-		_, checks, _ = strings.Cut(checks, "\n")
-	}
-	for _, line := range strings.Split(checks, "\n") {
+	for _, line := range strings.Split(facts.Fields["Required checks"], "\n") {
 		line = strings.TrimSpace(line)
-		if !agyCheckLine.MatchString(line) {
-			break
-		}
-		words := strings.Fields(line)
-		switch strings.Join(words[:2], " ") {
-		case "go test", "go vet", "gofmt -l":
-			words = words[:2]
-		}
-		command := strings.Join(words, " ")
-		if !slices.Contains(commands, command) {
-			commands = append(commands, command)
+		line = strings.TrimPrefix(line, "- ")
+		for i, pattern := range agyProjectPatterns {
+			if pattern.MatchString(line) && !slices.Contains(result.required, agyProjectGrants[i]) {
+				result.required = append(result.required, agyProjectGrants[i])
+			}
 		}
 	}
-	return commands
+	if len(result.required) == 0 {
+		result.Note = "The project check facts contain no supported agy checks."
+	}
+	return result
 }

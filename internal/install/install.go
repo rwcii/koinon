@@ -91,12 +91,13 @@ type Options struct {
 	Remove             func(context.Context, setup.Options) (setup.Report, error)
 	// Ask puts a yes-or-no question to the person at the terminal; nil means no terminal,
 	// and install asks nothing (#449). Tell receives the review that the questions follow.
-	Ask              func(question string) (bool, error)
-	Tell             io.Writer
-	Inspect          func(context.Context, setup.Options) setup.Inspection
-	Permissions      func(setup.Options, bool) (setup.PermissionsResult, error)
-	agyCheckCommands []string
-	Status           func(ctx context.Context, address, secret string) (json.RawMessage, error)
+	Ask               func(question string) (bool, error)
+	Tell              io.Writer
+	Inspect           func(context.Context, setup.Options) setup.Inspection
+	Permissions       func(setup.Options, bool) (setup.PermissionsResult, error)
+	ReadAgyCheckFacts func(context.Context) setup.AgyCheckFacts
+	agyChecks         setup.AgyCheckFacts
+	Status            func(ctx context.Context, address, secret string) (json.RawMessage, error)
 	// Call calls a daemon route, as core.Call does; koinon remote configure reads the remote
 	// status through it (#685).
 	Call func(ctx context.Context, address, secret, path string, body any) (json.RawMessage, error)
@@ -795,8 +796,12 @@ func Install(ctx context.Context, o Options) (Report, error) {
 			return r, err
 		}
 	}
-	if o.Ask != nil {
-		o.agyCheckCommands = setup.AgyProjectCheckCommands(ctx)
+	if o.Ask != nil || slices.Contains(o.Agents, "agy") {
+		read := o.ReadAgyCheckFacts
+		if read == nil {
+			read = setup.ReadAgyCheckFacts
+		}
+		o.agyChecks = read(ctx)
 	}
 	agents, err := reviewFamilies(ctx, o, &r)
 	if err != nil {
@@ -804,7 +809,7 @@ func Install(ctx context.Context, o Options) (Report, error) {
 	}
 	for _, agent := range agents {
 		report, err := o.Setup(ctx, setup.Options{Family: agent, Binary: r.Binary, StateDir: o.StateDir, ClaudeConfig: o.ClaudeConfig,
-			AgyRoot: o.AgyRoot, AgyCheckCommands: o.agyCheckCommands})
+			AgyRoot: o.AgyRoot, AgyChecks: o.agyChecks})
 		r.Agents = append(r.Agents, report)
 		if err != nil {
 			return r, fmt.Errorf("setup %s: %w", agent, err)
@@ -1345,7 +1350,7 @@ func reviewFamilies(ctx context.Context, o Options, r *Report) ([]string, error)
 	fmt.Fprintln(o.Tell, "Agent families on this computer:")
 	for _, family := range setupFamilies {
 		in := o.Inspect(ctx, setup.Options{Family: family, Binary: r.Binary, StateDir: o.StateDir, ClaudeConfig: o.ClaudeConfig,
-			AgyRoot: o.AgyRoot, GrokHome: o.GrokHome, AgyCheckCommands: o.agyCheckCommands})
+			AgyRoot: o.AgyRoot, GrokHome: o.GrokHome, AgyChecks: o.agyChecks})
 		r.Review = append(r.Review, in)
 		state := "not installed"
 		switch {
@@ -1394,7 +1399,7 @@ func offerPermissions(o Options, agents []string, r *Report) error {
 			continue
 		}
 		so := setup.Options{Family: family, Binary: r.Binary, StateDir: o.StateDir, ClaudeConfig: o.ClaudeConfig,
-			AgyRoot: o.AgyRoot, AgyCheckCommands: o.agyCheckCommands}
+			AgyRoot: o.AgyRoot, AgyChecks: o.agyChecks}
 		result, err := setup.Offer(so, o.Permissions, o.Ask, o.Tell)
 		if err != nil {
 			return err

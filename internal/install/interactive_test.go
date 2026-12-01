@@ -15,7 +15,10 @@ import (
 
 func TestInstallOffersAgyProjectRules(t *testing.T) {
 	e := newEnv(t, "systemd")
-	root := t.TempDir()
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	t.Chdir(root)
 	if output, err := exec.Command("git", "init", "-q").CombinedOutput(); err != nil {
 		t.Fatalf("initialize worktree: %v %s", err, output)
@@ -29,11 +32,13 @@ func TestInstallOffersAgyProjectRules(t *testing.T) {
 	}
 	e.o.Agents = []string{"agy"}
 	e.o.AgyRoot = filepath.Join(t.TempDir(), "config")
+	e.o.ReadAgyCheckFacts = setup.ReadAgyCheckFacts
 	e.o.Inspect = func(_ context.Context, o setup.Options) setup.Inspection {
 		return setup.Inspection{Family: o.Family}
 	}
 	e.o.Permissions = setup.Permissions
-	e.o.Tell = &bytes.Buffer{}
+	var told bytes.Buffer
+	e.o.Tell = &told
 	e.o.Ask = func(q string) (bool, error) {
 		return strings.HasPrefix(q, "Add them to "), nil
 	}
@@ -42,9 +47,33 @@ func TestInstallOffersAgyProjectRules(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(r.Permissions) != 1 || r.Permissions[0].Outcome != "added" ||
-		!slices.Contains(r.Permissions[0].Added, "command(go test)") ||
-		!slices.Contains(r.Permissions[0].Added, "command(git worktree remove)") {
+		!slices.ContainsFunc(r.Permissions[0].Added, func(rule string) bool { return strings.HasPrefix(rule, `command(regex:^go\x20test`) }) ||
+		!slices.ContainsFunc(r.Permissions[0].Added, func(rule string) bool { return strings.HasPrefix(rule, `command(regex:^git\x20worktree\x20remove`) }) {
 		t.Fatalf("permission report: %+v", r.Permissions)
+	}
+	if s := told.String(); !strings.Contains(s, "shared Koinon and Git review rules") || !strings.Contains(s, facts) ||
+		!strings.Contains(s, "apply in all workspaces") {
+		t.Fatalf("permission offer: %s", s)
+	}
+}
+
+func TestNonTerminalInstallReportsAgyProjectRules(t *testing.T) {
+	e := newEnv(t, "systemd")
+	e.o.Agents = []string{"agy"}
+	e.o.ReadAgyCheckFacts = func(context.Context) setup.AgyCheckFacts {
+		return setup.AgyCheckFacts{Source: "fixture/check.md", Note: "fixture note"}
+	}
+	e.o.Setup = func(_ context.Context, o setup.Options) (setup.Report, error) {
+		p, err := setup.Permissions(o, false)
+		return setup.Report{OK: true, Family: o.Family, Permissions: &p}, err
+	}
+	r, err := Install(context.Background(), e.o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Permissions) != 0 || len(r.Agents) != 1 || r.Agents[0].Permissions == nil ||
+		r.Agents[0].Permissions.ProjectCheckSource != "fixture/check.md" {
+		t.Fatalf("non-terminal report: %+v", r.Agents)
 	}
 }
 

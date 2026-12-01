@@ -250,38 +250,54 @@ In `~/.gemini/antigravity-cli/settings.json`, merge:
 An individual tool entry is `mcp(koinon/inbox)`. The command entry covers the guidance
 subcommand. The CLI settings location differs from Koinon's default Stop-hook customization
 root, `~/.gemini/config`; put this example in the CLI settings file.
-Install and setup append the missing rules to `permissions.allow`; `command(koinon)` also
-covers the guide command.
+Install and setup append missing rules to `permissions.allow`. An existing literal command
+prefix with the same leading words covers a narrower rule. An existing `command(*)` covers
+every command rule. Both forms leave the existing grant in place.
 
-For review work, `koinon install` and `koinon setup agy` also offer these rules at a
-terminal (PDR 003, Decision 4):
+For review work, `koinon install` and `koinon setup agy` also offer the following rules
+at a terminal (PDR 003, Decision 4).
 
-```text
-command(git worktree add)
-command(git worktree remove)
-command(git worktree prune)
-command(git diff)
-command(git apply)
-command(regex:git checkout [A-Za-z0-9_][A-Za-z0-9_./@~^+:-]* -- [A-Za-z0-9_./+@-]+)
-```
+| Command | Shape covered |
+| --- | --- |
+| `git worktree add` | `--detach PATH REF` |
+| `git worktree remove` | `PATH`, with optional `--` |
+| `git worktree prune` | No arguments |
+| `git diff` | Check, stat, name and cached views, up to two refs and pathspecs after `--` |
+| `git apply` | Standard input or one relative patch file, with optional `--` |
+| `git checkout` | `REF -- PATH` for one file |
 
-Run setup or install from the project's worktree to include its check commands. Koinon
-reads the initial command list under `Required checks` in `.koinon/skills/check.md`,
-either as plain lines or in a code fence. It offers literal command rules and uses the
-subcommand or flag as the prefix for `go test`, `go vet`, and `gofmt -l` when the list
-uses them. Without check facts, the offer includes the shared review rules. The JSON
-report lists each rule added under `permissions.added`. These rules go into agy's
-user settings. The review skills say which worktree to use.
+The offer prints each full rule. The patterns use simple path tokens and reserve
+other forms, including quoted paths with spaces, for agy's normal permission flow.
+Worktree removal with these rules still requires a clean worktree. Reviewers use their
+own detached worktree when comparing output or applying test-only changes.
 
-On Antigravity CLI **1.5.20**, a session-only `--settings` test in headless
-`accept-edits` mode allowed `cd fixture && go test -count=1 ./... && git diff --check`
-with `command(go test)` and `command(git diff)`. Without the Git rule, agy denied the
-whole chain before the fixture test ran. A rule for `go` did not cover `gofmt`, and
-`go version` did not cover `go env`. A bare `*` inside a literal command rule did not
-match an argument. In `--print` mode, operations that would prompt were returned in
-`denied_actions`.
-With the regex rule above, `git checkout HEAD -- a.txt` restored the fixture file.
-`git checkout other` was denied and the checkout stayed on its original branch.
+Run setup or install from a worktree to include its check rules. Koinon scans
+`Required checks` in `.koinon/skills/check.md`. Standalone lines, bullet entries, and
+lines inside a code fence can select the built-in rules for `go test`, `go vet`, and
+`gofmt -l`. Other programs, interpreter invocations, shell compositions and unsupported
+flags are skipped. A skipped line leaves subsequent checks eligible. The project rules
+appear under their own heading with the source file.
+
+The Antigravity CLI permission file belongs to the user. The project check rules
+apply in every workspace after acceptance. Running a check such as `go test` executes
+code from the directory it runs in. The CLI documents a session-only `--settings`
+override and a global permission file. Koinon uses the global file for this offer.
+
+Non-terminal `koinon setup agy` and `koinon install --agent agy` report the proposed
+rules in the agy setup result. At a terminal, accepted rules appear in the existing
+`permissions.added` list. The report includes the check facts source and explains a
+lookup or validation failure when one occurs.
+
+On Antigravity CLI **1.5.20**, headless `accept-edits` tests used disposable settings.
+An `&&` chain needed a matching rule for each command that required approval. The
+whole chain was denied when the Git rule was absent. A whitespace-separated regex
+matched leading tokens even with extra arguments. A single regex with escaped spaces
+and anchors matched the whole command, so a harmless extra flag was denied. With the
+offered rules, `go test -count=1 ./...` and `git diff --check` ran separately. The same
+commands in one `&&` chain were denied. Run each check as its own shell command to use
+the offered rules. A standalone `command(*)` allowed the control command. An embedded
+`*` inside a literal command rule did not match an argument. In `--print` mode,
+operations that would prompt were returned in `denied_actions`.
 
 Antigravity **1.3.2** was inspected locally. The example passes JSON parsing and follows the
 [official CLI permission reference](https://www.antigravity.google/docs/permissions?tab=cli).

@@ -15,7 +15,49 @@ import (
 	"time"
 
 	"github.com/rwcii/koinon/internal/core"
+	"github.com/rwcii/koinon/internal/setup"
 )
+
+func TestSetupAgyReportsProjectCheckRules(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(root)
+	if output, err := exec.Command("git", "init", "-q").CombinedOutput(); err != nil {
+		t.Fatalf("initialize worktree: %v %s", err, output)
+	}
+	facts := filepath.Join(root, ".koinon", "skills", "check.md")
+	if err := os.MkdirAll(filepath.Dir(facts), 0700); err != nil {
+		t.Fatal(err)
+	}
+	data := "## Version\n1\n## Skill\ncheck\n## Sources\n- AGENTS.md\n## Base branch\norigin/develop\n## Required checks\n```sh\ngo vet ./...\n```\n"
+	if err := os.WriteFile(facts, []byte(data), 0600); err != nil {
+		t.Fatal(err)
+	}
+	binary, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("KOINON_FIXTURE_BINARY", binary)
+	cli := filepath.Join(root, "agy")
+	if err := os.WriteFile(cli, []byte("#!/bin/sh\nprintf 'koinon stdio enabled %s mcp\\n' \"$KOINON_FIXTURE_BINARY\"\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	args := []string{"setup", "agy", "--cli", cli, "--binary", binary, "--agy-config", filepath.Join(root, "config"), "--state-dir", filepath.Join(root, "state")}
+	var out bytes.Buffer
+	if err := run(context.Background(), args, strings.NewReader(""), &out); err != nil {
+		t.Fatal(err)
+	}
+	var report setup.Report
+	if err := json.Unmarshal(out.Bytes(), &report); err != nil {
+		t.Fatal(err)
+	}
+	if p := report.Permissions; p == nil || p.Outcome != "missing" || p.ProjectCheckSource != facts ||
+		!strings.Contains(strings.Join(p.Missing, "\n"), `command(regex:^go\x20vet`) || len(p.Added) != 0 {
+		t.Fatalf("setup permission report: %+v", p)
+	}
+}
 
 type output struct{ ch chan []byte }
 

@@ -323,16 +323,27 @@ and Decision 6 gives what it then reports.
 
 - **Decided by:** Robert Capps, 2026-11-30, in the [approval on #846](https://github.com/rwcii/koinon/issues/846#issuecomment-7290350226).
 - **Context:** An agy reviewer repeatedly stopped at prompts for Git worktree and Go check
-  commands. The options were the review and project check commands, the Git commands alone,
-  or broad grants for `go` and `gofmt`.
-- **Decision:** At a terminal, `koinon install` and `koinon setup agy` offer the Git commands
-  needed by the shipped review and pair skills, and the commands listed in the project's check
-  facts. Setup reports each rule it adds. `docs/PERMISSIONS.md` records how agy 1.5.20 handles
-  compound shell commands.
-- **Reason and scope:** The Git-only option would leave prompts for project checks. The broad
-  option would cover Go commands beyond the checks. This part of the decision covers agy's
-  offered rules for reviewers working in their own worktrees. The other families and prompt
-  reporting are separate parts of #846.
+  commands. Robert said, “I keep catching them. Otherwise they sit idle,” and “Agy issues
+  with prompts are also an area where we can improve agy permission setup at Koinon install.”
+  The options were review and project check rules, Git rules alone, or broad grants for
+  `go` and `gofmt`.
+- **Decision:** At a terminal, `koinon install` and `koinon setup agy` offer worktree add,
+  remove and prune, diff, apply, and file checkout rules. Reviewers use these for their
+  detached worktrees, for example to reproduce a test failure on the base. The offer names
+  the check facts source separately. From its `Required checks` section, the file can
+  select the built-in `go test`, `go vet`, and `gofmt -l` grants. The report lists the
+  offered or added rules. The CLI's user settings make an accepted grant apply in every
+  workspace. The Go test grant can execute code from the current worktree.
+- **Reason and scope:** The Git-only option would leave prompts for project checks. The
+  broad option would cover Go commands beyond the checks. Repository facts select only
+  built-in checks so they cannot define new user-wide grants. Conditional checks, other
+  programs, interpreter invocations, shell compositions and unsupported flags remain in
+  agy's normal permission flow. Conditional checks depend on the change. The offered grants
+  cover individual checks so their flags and operands stay bounded. Worktree add is detached
+  and remove has no force flag. Diff and apply omit options for redirecting writes. Checkout
+  names a ref and a single file, which covers the reviewer's restore step and leaves branch
+  switches to agy's normal permission flow. The other families and prompt reporting are
+  separate parts of #846.
 - **Review when:** agy's command matching changes or the review skills need a different command.
 
 ### Alternatives Considered

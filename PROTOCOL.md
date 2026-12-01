@@ -3699,7 +3699,10 @@ rules of docs/PERMISSIONS.md: `family`, `settings_file`, `outcome` and, by outco
 `added`, `different`, `reason` or `note`. `outcome` is `present`, `missing`, `added`,
 `different` (the file sets a rule's key to another value; nothing is added), `unreadable` or
 `manual` (Grok, DeepSeek). Only a yes at a terminal adds rules, with the same refusals as the
-status line. `koinon install` at a terminal also reports `review`, one entry per family with
+status line. The agy result can include `project_check_source` for the discovered facts file
+and `project_check_note` when project checks could not be selected. Non-terminal setup and
+the corresponding `agents` entry for `koinon install --agent agy` report proposed rules
+without adding them. `koinon install` at a terminal also reports `review`, one entry per family with
 `family`, `cli` and `configured` before its questions, `status_line` for a configured Claude,
 agy or Grok family (`current`, `needed`, `declined`, `changed` or `skipped`; when it cannot be
 read, `status_line_error` says why), and `permissions` for each family that is set up. A family

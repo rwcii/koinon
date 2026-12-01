@@ -5,9 +5,10 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
-- `koinon install` and `koinon setup agy` now offer the Git rules reviewers use in their
-  worktrees and the check command rules from the current project's check facts (#846).
-  The permission report lists each added rule.
+- `koinon install` and `koinon setup agy` now offer bounded Git review rules and the
+  supported Go checks selected by the current project's check facts (#846). The agy
+  prompt lists shared and project rules separately and names the source. Accepted rules
+  appear in the existing `permissions.added` list.
 
 - `koinon link name` checks the requested port before saving the name and port or changing
   the old Serve mapping (#788). If the check finds a conflict, the CLI, the JSON response

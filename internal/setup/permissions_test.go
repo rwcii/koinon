@@ -378,8 +378,8 @@ func TestAgyAllowList(t *testing.T) {
 	if err := os.WriteFile(o.AgySettings, []byte(`{"permissions":{"allow":["command(ls)","command(koinon)","command(git)"],"deny":["command(git push)"]},"trustedWorkspaces":["/w"]}`), 0600); err != nil {
 		t.Fatal(err)
 	}
-	o.AgyCheckCommands = []string{"go test", "gofmt -l", "git diff --check"}
-	want := []string{"mcp(koinon/*)", "command(go test)", "command(gofmt -l)"}
+	o.AgyChecks = AgyCheckFacts{required: []agyCommandGrant{agyProjectGrants[0], agyProjectGrants[2]}}
+	want := append([]string{"mcp(koinon/*)"}, o.AgyChecks.rules()...)
 	result, err := Permissions(o, false)
 	if err != nil || result.Outcome != "missing" || !slices.Equal(result.Missing, want) {
 		t.Fatalf("check: %+v %v", result, err)
@@ -391,7 +391,7 @@ func TestAgyAllowList(t *testing.T) {
 	data, _ := os.ReadFile(o.AgySettings)
 	if json.Unmarshal(data, &got) != nil || !reflect.DeepEqual(got, map[string]any{
 		"permissions": map[string]any{
-			"allow": []any{"command(ls)", "command(koinon)", "command(git)", "mcp(koinon/*)", "command(go test)", "command(gofmt -l)"},
+			"allow": []any{"command(ls)", "command(koinon)", "command(git)", "mcp(koinon/*)", agyProjectGrants[0].rule(), agyProjectGrants[2].rule()},
 			"deny":  []any{"command(git push)"},
 		},
 		"trustedWorkspaces": []any{"/w"}}) {

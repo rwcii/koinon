@@ -808,7 +808,7 @@ func agentCommand(ctx context.Context, args []string, in io.Reader, out io.Write
 		return errors.New("invalid setup options; use koinon --help")
 	}
 	if o.Family == "agy" {
-		o.AgyCheckCommands = setup.AgyProjectCheckCommands(ctx)
+		o.AgyChecks = setup.ReadAgyCheckFacts(ctx)
 	}
 	report, err := setup.Run(ctx, o)
 	if err != nil {
