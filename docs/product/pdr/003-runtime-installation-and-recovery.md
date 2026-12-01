@@ -3,7 +3,7 @@ pdr: "003"
 title: "Runtime Installation and Recovery"
 status: draft
 created: "2026-10-12"
-updated: "2026-11-06"
+updated: "2026-12-01"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -319,6 +319,22 @@ and Decision 6 gives what it then reports.
 - **Reason and scope:** a prompt for each agent command stops the work. The decision covers the
   offered Claude rules only.
 
+**Provenance (agy review permission rules, #846):**
+
+- **Decided by:** Robert Capps, 2026-11-30, in the [approval on #846](https://github.com/rwcii/koinon/issues/846#issuecomment-7290350226).
+- **Context:** An agy reviewer repeatedly stopped at prompts for Git worktree and Go check
+  commands. The options were the review and project check commands, the Git commands alone,
+  or broad grants for `go` and `gofmt`.
+- **Decision:** At a terminal, `koinon install` and `koinon setup agy` offer the Git commands
+  needed by the shipped review and pair skills, and the commands listed in the project's check
+  facts. Setup reports each rule it adds. `docs/PERMISSIONS.md` records how agy 1.5.20 handles
+  compound shell commands.
+- **Reason and scope:** The Git-only option would leave prompts for project checks. The broad
+  option would cover Go commands beyond the checks. This part of the decision covers agy's
+  offered rules for reviewers working in their own worktrees. The other families and prompt
+  reporting are separate parts of #846.
+- **Review when:** agy's command matching changes or the review skills need a different command.
+
 ### Alternatives Considered
 
 | Alternative | Description | Why Rejected |
@@ -486,3 +502,4 @@ the approval of a plan; the rest is shipped behavior the maintainer has not yet 
 | 2026-11-05 | Decision 4: the Claude permission rules decision (CLI-RULES-550), moved into this record (#623) |
 | 2026-11-06 | Decisions 4 and 6: the network dashboard questions of `koinon install` (#624, part 2) |
 | 2026-11-06 | Decision 4: install completes the status line of an older setup, and an empty earlier entry keeps agy's default line (AGY-STATUSLINE-631, #631) |
+| 2026-12-01 | Decision 4: record the approved agy review permission rules (#846) |

@@ -5,6 +5,10 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- `koinon install` and `koinon setup agy` now offer the Git rules reviewers use in their
+  worktrees and the check command rules from the current project's check facts (#846).
+  The permission report lists each added rule.
+
 - A Codex pane wake that sends no Enter now says so in its delivery record (#827). When typing
   the notice, the pause after it, its read-back or the pane's proof before Enter fails, the
   wake ends `uncertain` with `pane_enter_not_sent`, and the typed text can stay in the input.

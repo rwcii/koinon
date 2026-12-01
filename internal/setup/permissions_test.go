@@ -375,22 +375,30 @@ func TestAgyAllowList(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(o.AgySettings), 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(o.AgySettings, []byte(`{"permissions":{"allow":["command(ls)","command(koinon)"]},"trustedWorkspaces":["/w"]}`), 0600); err != nil {
+	if err := os.WriteFile(o.AgySettings, []byte(`{"permissions":{"allow":["command(ls)","command(koinon)","command(git)"],"deny":["command(git push)"]},"trustedWorkspaces":["/w"]}`), 0600); err != nil {
 		t.Fatal(err)
 	}
+	o.AgyCheckCommands = []string{"go test", "gofmt -l", "git diff --check"}
+	want := []string{"mcp(koinon/*)", "command(go test)", "command(gofmt -l)"}
 	result, err := Permissions(o, false)
-	if err != nil || result.Outcome != "missing" || !slices.Equal(result.Missing, []string{"mcp(koinon/*)"}) {
+	if err != nil || result.Outcome != "missing" || !slices.Equal(result.Missing, want) {
 		t.Fatalf("check: %+v %v", result, err)
 	}
-	if result, err = Permissions(o, true); err != nil || result.Outcome != "added" {
+	if result, err = Permissions(o, true); err != nil || result.Outcome != "added" || !slices.Equal(result.Added, want) {
 		t.Fatalf("add: %+v %v", result, err)
 	}
 	var got map[string]any
 	data, _ := os.ReadFile(o.AgySettings)
 	if json.Unmarshal(data, &got) != nil || !reflect.DeepEqual(got, map[string]any{
-		"permissions":       map[string]any{"allow": []any{"command(ls)", "command(koinon)", "mcp(koinon/*)"}},
+		"permissions": map[string]any{
+			"allow": []any{"command(ls)", "command(koinon)", "command(git)", "mcp(koinon/*)", "command(go test)", "command(gofmt -l)"},
+			"deny":  []any{"command(git push)"},
+		},
 		"trustedWorkspaces": []any{"/w"}}) {
 		t.Fatalf("settings: %s", data)
+	}
+	if again, err := Permissions(o, true); err != nil || again.Outcome != "present" {
+		t.Fatalf("repeat: %+v %v", again, err)
 	}
 	if err := os.WriteFile(o.AgySettings, []byte(`{"permissions":{"allow":[null]}}`), 0600); err != nil {
 		t.Fatal(err)

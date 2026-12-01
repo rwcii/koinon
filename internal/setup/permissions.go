@@ -103,12 +103,7 @@ func Permissions(o Options, add bool) (PermissionsResult, error) {
 			return []string{"Bash(" + program + " *)", "Bash(" + program + ":*)"}
 		}, add)
 	case "agy":
-		err = allowList(&result, statusLine{settings: agySettingsFile(o), label: "Antigravity settings"}, AgyPermissions, func(rule string) []string {
-			if strings.HasPrefix(rule, "command(") {
-				return []string{"command(koinon)"}
-			}
-			return nil
-		}, add)
+		err = allowList(&result, statusLine{settings: agySettingsFile(o), label: "Antigravity settings"}, agyPermissions(o.AgyCheckCommands), agyCoveringRules, add)
 	case "codex":
 		var root string
 		if root, err = codexHome(o); err == nil {
@@ -458,7 +453,7 @@ func Offer(o Options, permissions func(Options, bool) (PermissionsResult, error)
 	}
 	switch result.Outcome {
 	case "missing":
-		fmt.Fprintf(tell, "%s: these permission rules let its sessions use Koinon without a prompt for each call:\n", o.Family)
+		fmt.Fprintf(tell, "%s: permission rules to add:\n", o.Family)
 		for _, rule := range result.Missing {
 			fmt.Fprintln(tell, "  "+rule)
 		}

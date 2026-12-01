@@ -3,12 +3,50 @@ package install
 import (
 	"bytes"
 	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/rwcii/koinon/internal/setup"
 )
+
+func TestInstallOffersAgyProjectRules(t *testing.T) {
+	e := newEnv(t, "systemd")
+	root := t.TempDir()
+	t.Chdir(root)
+	if output, err := exec.Command("git", "init", "-q").CombinedOutput(); err != nil {
+		t.Fatalf("initialize worktree: %v %s", err, output)
+	}
+	facts := filepath.Join(root, ".koinon", "skills", "check.md")
+	if err := os.MkdirAll(filepath.Dir(facts), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(facts, []byte("## Version\n1\n## Skill\ncheck\n## Sources\n- AGENTS.md\n## Base branch\norigin/develop\n## Required checks\ngo test ./...\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	e.o.Agents = []string{"agy"}
+	e.o.AgyRoot = filepath.Join(t.TempDir(), "config")
+	e.o.Inspect = func(_ context.Context, o setup.Options) setup.Inspection {
+		return setup.Inspection{Family: o.Family}
+	}
+	e.o.Permissions = setup.Permissions
+	e.o.Tell = &bytes.Buffer{}
+	e.o.Ask = func(q string) (bool, error) {
+		return strings.HasPrefix(q, "Add them to "), nil
+	}
+	r, err := Install(context.Background(), e.o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Permissions) != 1 || r.Permissions[0].Outcome != "added" ||
+		!slices.Contains(r.Permissions[0].Added, "command(go test)") ||
+		!slices.Contains(r.Permissions[0].Added, "command(git worktree remove)") {
+		t.Fatalf("permission report: %+v", r.Permissions)
+	}
+}
 
 // At a terminal, install reviews the families, asks to set up each installed family that is
 // not set up, and offers each set-up family's missing permission rules (#449).

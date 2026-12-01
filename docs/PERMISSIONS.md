@@ -253,6 +253,35 @@ root, `~/.gemini/config`; put this example in the CLI settings file.
 Install and setup append the missing rules to `permissions.allow`; `command(koinon)` also
 covers the guide command.
 
+For review work, `koinon install` and `koinon setup agy` also offer these rules at a
+terminal (PDR 003, Decision 4):
+
+```text
+command(git worktree add)
+command(git worktree remove)
+command(git worktree prune)
+command(git diff)
+command(git apply)
+command(regex:git checkout [A-Za-z0-9_][A-Za-z0-9_./@~^+:-]* -- [A-Za-z0-9_./+@-]+)
+```
+
+Run setup or install from the project's worktree to include its check commands. Koinon
+reads the initial command list under `Required checks` in `.koinon/skills/check.md`,
+either as plain lines or in a code fence. It offers literal command rules and uses the
+subcommand or flag as the prefix for `go test`, `go vet`, and `gofmt -l` when the list
+uses them. Without check facts, the offer includes the shared review rules. The JSON
+report lists each rule added under `permissions.added`. These rules go into agy's
+user settings. The review skills say which worktree to use.
+
+On Antigravity CLI **1.5.20**, a session-only `--settings` test in headless
+`accept-edits` mode allowed `cd . && go version && git --version` with separate
+rules for `go version` and `git --version`. The same command was denied when the Git
+rule was absent. A rule for `go` did not cover `gofmt`, and `go version` did not cover
+`go env`. A bare `*` inside a literal command rule did not match an argument.
+In `--print` mode, operations that would prompt were returned in `denied_actions`.
+With the regex rule above, `git checkout HEAD -- a.txt` restored the fixture file.
+`git checkout other` was denied and the checkout stayed on its original branch.
+
 Antigravity **1.3.2** was inspected locally. The example passes JSON parsing and follows the
 [official CLI permission reference](https://www.antigravity.google/docs/permissions?tab=cli).
 `agy mcp list` lists the server configuration; it does not evaluate permission settings, and
