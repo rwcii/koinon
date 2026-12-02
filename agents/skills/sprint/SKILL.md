@@ -29,12 +29,15 @@ group holds chunks whose dependencies are in earlier groups. Two chunks of one g
 in common; two items are common when they are the same path, when one is a directory that holds
 the other, or when they name the same record, by its name or by its file. Each chunk is in one
 group. A coordinator dispatches a chunk when its dependencies have merged and no chunk in
-progress owns an item in common with it (WDR 002, Decision 7). Commit the plan
-under project policy, and have the other agent family review that hash with peer-review. Record
-each finding and its disposition in review.md; changed scope or tests get a bounded review.
-Build the chunks with ship and the project's Build checks, in dependency order. Correct the plan
-when evidence disproves it (WDR 001, Decision 2). Reuse the issue's work item across chunks, and
-release it at a driver handoff. Finish when every criterion and its evidence are in place.
+progress owns an item in common with it (WDR 002, Decision 7). Commit the plan under project policy, have the other agent family review that exact hash with
+peer-review, and publish the reviewed plan to the project's governing integration branch or
+configured integration target through the project's normal publication process at sprint start.
+Record each finding and its disposition in review.md; changed scope or tests get a bounded review.
+Build the chunks with ship and the project's Build checks, in dependency order. In the pull
+request to the project's configured integration target, list every planned chunk and its state.
+Correct the plan when evidence disproves it (WDR 001, Decision 2). Reuse the issue's work item
+across chunks, and release it at a driver handoff. Finish when every criterion and its evidence
+are in place.
 
 ## Repository facts
 

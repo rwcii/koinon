@@ -90,6 +90,13 @@ into a dated release section when promoted to `main`.
   missing-author trailers from totals and timeline and reporting the gap without printing
   comment bodies). Preflight records all model IDs observed for each lens and states that
   the declared Review publish command must post the lens trailers for that head (#874).
+- The `sprint`, `handoff`, `pickup` and `coordinate` skills now require publishing the tracked
+  sprint plan to the governing integration branch or `develop` at sprint start, carrying and
+  checking the plan path, governing branch, full chunk list with state, and user-visible
+  acceptance check across handoffs, listing every chunk and its state in the
+  integration-to-develop pull request, and verifying every planned chunk merged plus the
+  user-facing code path and acceptance result before reporting completion or starting release
+  (#873).
 
 ## 2026-12-02 — Pair quality reports and preflight evidence
 
