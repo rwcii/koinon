@@ -199,6 +199,15 @@ The `check` skill's general report already names the exact tested commit. It inc
 built artifact results with its other results. WDR 004, Decision 3 governs the underlying
 local checks.
 
+**Koinon's host-native artifact check and output redaction (#864 — Proposed, waiting for the
+maintainer's decision):** `.koinon/skills/check.md` names the host-native `./cmd/koinon`
+binary under `Built artifact checks`: when a change's checks build it, build it to a private
+temporary path, set `KOINON_BUILT_BINARY` to that exact path, run
+`"$KOINON_BUILT_BINARY" version` as the check user, and record the exit code and version
+output with the tested commit. Before sharing artifact output in review text, `check` removes
+private paths, credentials and private identifiers while keeping the local exit status and
+safe output. Native service-manager checks stay on disposable CI runners under WDR 006.
+
 ### Alternatives Considered
 
 | Alternative | Description | Why Rejected |
@@ -416,4 +425,5 @@ The other practices shipped in the shared skills without a recorded maintainer d
 | 2026-12-01 | Decision 2: pair checkpoints carry evidence for the project's built artifact checks (#855) |
 | 2026-12-01 | Decision 3: record model and family in paired review evidence and report it at sprint closeout (#858) |
 | 2026-12-02 | Decision 3: quote the pair quality approval and condition, and describe linked-issue checkpoints (#858) |
+| 2026-12-02 | Decision 2 (Proposed, waiting for the maintainer's decision): adopt `Built artifact checks` in `.koinon/skills/check.md` for `./cmd/koinon` and require redacting private paths, credentials and private identifiers before sharing artifact output (#864) |
 | 2026-12-02 | Decision 2: state the approved checkpoint evidence in the decision and clarify the check report scope (#864) |

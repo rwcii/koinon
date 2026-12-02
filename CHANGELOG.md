@@ -5,6 +5,10 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- Koinon's `.koinon/skills/check.md` now declares a `Built artifact checks` entry for the
+  host-native `./cmd/koinon` binary (`"$KOINON_BUILT_BINARY" version`), and the `check` skill
+  requires removing private paths, credentials and private identifiers from artifact output
+  before sharing it in review text (#864).
 - Paired pull requests and review comments record agent family, model and exact review head.
   At sprint closeout, `scripts/pair-quality.sh` reports the recorded review evidence and gaps
   by family and model. Adopting projects can get it as `setup.pair-quality-reporter` (#858).
