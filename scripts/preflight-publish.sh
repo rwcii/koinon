@@ -55,6 +55,8 @@ marker="<!-- koinon-preflight head=$head run=$run -->"
 formats="$(dirname "$0")/preflight-credential-formats.tsv"
 secrets=$(cut -f2- "$formats") || die "cannot read the shared credential formats"
 [ -n "$secrets" ] || die "the shared credential formats are empty"
+# grep accepts one pattern per line, while jq below takes a single expression.
+secrets=$(printf '%s\n' "$secrets" | paste -sd '|' -)
 private='/home/[A-Za-z0-9_]|/var/home/[A-Za-z0-9_]|/Users/[A-Za-z0-9_]|[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}'
 for report in "$dir"/*.md; do
 	[ -e "$report" ] || continue

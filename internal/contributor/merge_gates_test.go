@@ -463,6 +463,34 @@ func TestPreflightPublishScript(t *testing.T) {
 			})
 		}
 	})
+	t.Run("shared credential patterns redact public metadata", func(t *testing.T) {
+		e := newGateEnv(t)
+		repo, head, base := publishRepository(t, e)
+		reports := t.TempDir()
+		dir := writeResult(t, reports, head, base, "20261123T000000Z-0000000001", true, true)
+		model := "xapp-" + strings.Repeat("m", 24)
+		finding := "ASIA" + strings.Repeat("Q", 16)
+		resultPath := filepath.Join(dir, "result.json")
+		data, err := os.ReadFile(resultPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := strings.Replace(string(data), "example-review-model", model, 1)
+		text = strings.Replace(text, "synthetic-finding", finding, 1)
+		if err := os.WriteFile(resultPath, []byte(text), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if out, err := publish(t, e, repo, reports); err != nil {
+			t.Fatalf("publish: %v %s", err, out)
+		}
+		comments := e.read("comments.json")
+		if strings.Contains(comments, model) || strings.Contains(comments, finding) ||
+			!strings.Contains(comments, "model: unknown") ||
+			!strings.Contains(comments, "finding: unknown unknown unknown") {
+			t.Fatal("public metadata failed to redact the synthetic credentials")
+		}
+	})
+
 	t.Run("report cut retains an exact-boundary newline", func(t *testing.T) {
 		e := newGateEnv(t)
 		repo, head, base := publishRepository(t, e)
