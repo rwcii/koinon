@@ -34,8 +34,12 @@ Upgrade notes:
   to start the daemon on the new binary.
 - For a macOS system-mode daemon, run `$(brew --prefix)/bin/koinon install --system`
   after the Homebrew upgrade to update its separate copy.
-- Adopting projects can use `library_state` to check their copy of `setup.preflight-runner`
-  against the updated catalog.
+- Adopting projects can use `library_state` to check their adopted copies of
+  `setup.preflight-runner` and the `sprint-closeout`, `peer-review`, `pair`, `refusal-review`,
+  and `preflight` skills against the updated catalog (#880). The `sprint-closeout` skill adds
+  the optional `Pair quality report command` and `Pair quality provenance command` facts.
+  `peer-review` records the reviewer's family and model. `pair`, `refusal-review`, and
+  `preflight` update the instructions for recording `PAIR-FINDING` or `koinon-review` evidence.
 
 ## 2026-12-01 — Codex wake retries, Grok Build recognition, and built artifact checks
 
