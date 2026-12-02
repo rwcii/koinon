@@ -1726,6 +1726,9 @@ after that lookup, which is bounded at ten seconds. While PATH gives the `/usr/b
 as it does for a launchd job, the daemon runs that Git, so no request pays for the shim's
 lookup; without an answer from `xcrun`, when that Git is no longer an executable file, or
 with another Git first on PATH, it runs Git from PATH.
+The dashboard launcher and its tmux pane re-exec receive the daemon's resolved candidate.
+Each uses it only when its own PATH selects the shim and the candidate is still executable.
+This handoff stays in the launcher processes and avoids another `xcrun` call (#840).
 Invalid-input/repository validation remains unchanged. Mutations commit before replying. A lost reply does not prove rollback;
 read the retained record before retrying.
 

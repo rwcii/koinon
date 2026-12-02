@@ -56,6 +56,12 @@ func TestGitExecutableSkipsResolvedShim(t *testing.T) {
 	if got := GitExecutable(); got != developer {
 		t.Fatalf("PATH gives the shim: runs %q, want %q", got, developer)
 	}
+	if inherited := ResolvedGit(); inherited != developer || GitExecutableFor(inherited) != developer {
+		t.Fatalf("launcher Git candidate = %q, selection = %q", inherited, GitExecutableFor(inherited))
+	}
+	if got := GitExecutableFor(""); got != "git" {
+		t.Fatalf("launcher without a candidate selected %q", got)
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	if out, err := exec.CommandContext(ctx, GitExecutable(), "--version").Output(); err != nil || string(out) != "developer\n" {
@@ -79,6 +85,9 @@ func TestGitExecutableSkipsResolvedShim(t *testing.T) {
 	t.Setenv("PATH", otherDir+string(os.PathListSeparator)+shimDir)
 	if got := GitExecutable(); got != "git" {
 		t.Fatalf("another Git first on PATH: runs %q, want git from PATH", got)
+	}
+	if got := GitExecutableFor(developer); got != "git" {
+		t.Fatalf("launcher ignored its own PATH: %q", got)
 	}
 	t.Setenv("PATH", shimDir)
 	refused := map[string]string{"the shim itself": shim, "a relative path": "git",

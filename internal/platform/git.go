@@ -19,6 +19,9 @@ var git struct {
 	developer string
 }
 
+// LauncherGitEnv carries the daemon's Git lookup into the launcher and its tmux re-exec.
+const LauncherGitEnv = "KOINON_LAUNCHER_GIT"
+
 // ResolveGit asks for the Git behind the platform's Git shim, on each start where the
 // platform has one (macOS); GitExecutable runs it only while PATH gives the shim. The daemon
 // calls it once before it serves, so no request waits for the shim's first lookup.
@@ -39,10 +42,20 @@ func ResolveGit(ctx context.Context) {
 // developer directory removed or replaced after the start, such as a renamed Xcode, gives the
 // shim, which follows the current developer tools.
 func GitExecutable() string {
+	return GitExecutableFor(ResolvedGit())
+}
+
+// ResolvedGit returns the developer Git from the last lookup, or an empty string.
+func ResolvedGit() string {
 	git.Lock()
-	developer := git.developer
-	git.Unlock()
-	if developer != "" && executableGit(developer) != "" {
+	defer git.Unlock()
+	return git.developer
+}
+
+// GitExecutableFor checks a developer Git candidate against the current PATH. A launcher
+// may have a different PATH than the daemon that resolved its candidate.
+func GitExecutableFor(developer string) string {
+	if gitShim != "" && developer != "" && executableGit(developer) != "" {
 		if path, err := exec.LookPath("git"); err == nil && path == gitShim {
 			return developer
 		}
