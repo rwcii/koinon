@@ -8,9 +8,11 @@ import (
 
 // TestCoordinationAndHandoffFourCycleRequirements checks that the canonical coordinate,
 // handoff and pickup skills cover the four-cycle failure modes of #828 (WDR 002 Decision 3;
-// WDR 005 Decision 5): source-checked claim judgement before relay, one lead/design,
-// judgements in force separate from proposals without a runtime gate, role direction,
-// review-first next steps, and primary-source doubt verification on pickup.
+// WDR 005 Decision 5): review-before-relay as step 1 of team checks with decision/fix-loop
+// questions and split recommendation, porting of shared work, narrow approved-action refusal
+// reporting without blanket rules, full Judgements in force fields with no runtime gate,
+// role direction with corrections, review-first next steps, and primary-source doubt
+// verification with clear fallback paths on pickup.
 func TestCoordinationAndHandoffFourCycleRequirements(t *testing.T) {
 	cases := []struct {
 		skill   string
@@ -19,23 +21,35 @@ func TestCoordinationAndHandoffFourCycleRequirements(t *testing.T) {
 		{
 			skill: "coordinate",
 			phrases: []string{
-				"read the primary source and judge each member claim before relaying it",
-				"one lead and one design for shared work",
-				"check the premise against primary sources before writing a decision card",
-				"one scope per card",
+				"## review before you relay",
+				"is it true; should the thing exist; does a record, a standing decision or a catalog skill cover it; is it the smallest fix for the class; is it a fix loop",
+				"1. review before you relay:",
+				"have the other members port the shared implementation",
+				"read the premise source first",
+				"one card for one file or scope",
 				"use existing approvals",
+				"own check refuses an action that is already approved, report it in one line in the terminal with no new or duplicate card",
 				"corrections made",
-				"current team size",
+				"team size",
 				"inbox rate",
 				"context cycles today",
-				"refused attempt in one terminal line",
+				"recommend splitting the workload",
 			},
 		},
 		{
 			skill: "handoff",
 			phrases: []string{
 				"## judgements in force",
+				"deliverable or member",
+				"what it builds and why",
+				"the decider",
+				"accepted",
+				"unverified",
+				"rulings given",
+				"what to check next",
+				"changed understanding",
 				"role direction",
+				"each correction of the role",
 				"review-first",
 				"not blocked by any runtime gate",
 			},
@@ -44,8 +58,10 @@ func TestCoordinationAndHandoffFourCycleRequirements(t *testing.T) {
 			skill: "pickup",
 			phrases: []string{
 				"restate this session's role",
-				"read a primary source for the top unresolved doubt",
-				"reassess current work",
+				"no role direction or role correction",
+				"read one primary source for the top unresolved doubt",
+				"whether the work in flight still serves the goal",
+				"no open doubt",
 				"what you question first",
 				"today's handoff count",
 			},
@@ -59,6 +75,12 @@ func TestCoordinationAndHandoffFourCycleRequirements(t *testing.T) {
 				t.Errorf("%s SKILL.md missing #828 requirement %q", tc.skill, phrase)
 			}
 		}
+	}
+	coordText := read(t, filepath.Join("agents", "skills", "coordinate", "SKILL.md"))
+	reviewIdx := strings.Index(coordText, "## Review before you relay")
+	watchIdx := strings.Index(coordText, "## 1. Start the prompt watch")
+	if reviewIdx < 0 || watchIdx < 0 || reviewIdx >= watchIdx {
+		t.Errorf("coordinate SKILL.md must place Review before you relay before section 1")
 	}
 	handoffText := read(t, filepath.Join("agents", "skills", "handoff", "SKILL.md"))
 	judgementsIdx := strings.Index(handoffText, "## Judgements in force")

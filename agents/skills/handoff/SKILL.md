@@ -151,12 +151,17 @@ handoff names, with `decision_get` or the installed guide's command path. Write:
 ## Maintainer direction
 - "<the maintainer's words>" (<date>, <where: terminal, dashboard or board card REFERENCE>),
   answering: <the question or proposal it answered>
-- Role direction: "<the maintainer's words assigning or adjusting this session's role>" (<date>,
-  <where>)
+- Role direction: "<the maintainer's words assigning this session's role>" (<date>, <where>),
+  with each correction of the role
 
 ## Judgements in force
-- <each active judgement or design call in force, with its primary source and top open doubt;
-  none when none apply>
+- Deliverable or member: <what it builds and why>
+- Design decision in force: <the decision, its primary source, and who made it (the decider)>
+- Doubts: <open doubts bearing on work in flight; none when none apply>
+- Claims: accepted: <verified claims accepted>; unverified: <claims not yet verified>
+- Rulings given: <rulings issued during this session>
+- What to check next: <the next verification or primary-source check>
+- Changed understanding: <what changed in this session's understanding since the last handoff>
 
 ## My proposals not yet raised
 - <a draft, open point or idea of yours that the maintainer has not seen>
@@ -223,12 +228,14 @@ that the maintainer has not seen: write them as yours, not as questions from the
 as rules. The pause of a managed cycle is for that cycle; it is not a direction for the next
 session.
 
-Include the maintainer's role direction for this session under Maintainer direction. Judgements
-in force holds active judgements and design calls with their primary sources and any open doubt
-so they are not buried under proposals across context cycles; a handoff with no active
-judgements writes none and is not blocked by any runtime gate (#828; WDR 005, Decision 5). Put
-review-first steps at the top of Next steps when an open judgement, finding or review awaits
-verification before further implementation.
+Include the maintainer's role direction for this session and each correction of it under
+Maintainer direction. Judgements in force holds, per deliverable or member, what it builds and
+why, the design decision in force and its decider with primary sources, doubts bearing on work
+in flight (never buried under My proposals not yet raised), accepted and unverified claims,
+rulings given, what to check next, and what changed in understanding since the last handoff; a
+handoff with no active judgements writes none and is not blocked by any runtime gate (#828;
+WDR 005, Decision 5). Put review-first steps at the top of Next steps when an open judgement,
+finding or review awaits verification before further implementation.
 
 A decision waits for the maintainer only when a decision item on the board holds it. Name that
 item by its reference, with the state and revision that you read when you write the handoff;

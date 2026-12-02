@@ -264,13 +264,17 @@ record it as a rule for the next session.
 
 **Judgements in force, role direction and primary-source pickup (#828 — Proposed, waiting for
 the maintainer's decision):** Maintainer direction also carries the maintainer's role direction
-for the session. A Judgements in force section holds active judgements and design calls with
-their primary sources and top open doubt so they are not buried under proposals across context
-cycles; a handoff with no active judgements writes none and adds no runtime gate. Review-first
-steps lead Next steps when an open judgement, finding or review awaits verification. `pickup`
-restates the session's role from the maintainer's role direction, reads a primary source for
-the top unresolved doubt or judgement in force, reassesses current work against it, and reports
-what it questions first and today's handoff count.
+for the session and each correction of it. A Judgements in force section holds, per deliverable
+or member, what it builds and why, the design decision in force and its decider with primary
+sources, doubts bearing on work in flight (never buried under My proposals not yet raised),
+accepted and unverified claims, rulings given, what to check next, and what changed in
+understanding since the last handoff; a handoff with no active judgements writes none and adds
+no runtime gate. Review-first steps lead Next steps when an open judgement, finding or review
+awaits verification. `pickup` restates the session's role from the maintainer's role direction
+(keeping the current role when none is recorded), reads one primary source for the top
+unresolved doubt in Judgements in force and reassesses whether work in flight still serves the
+goal (proceeding directly to the next action when no doubt is open), and reports what it
+questions first and today's handoff count.
 
 A decision waits for the maintainer only when a decision item on the board holds it (#600). The
 handoff and the progress note name each such item by its reference, with the state and revision

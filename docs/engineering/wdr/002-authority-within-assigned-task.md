@@ -191,13 +191,19 @@ does not block file writes. Typing into another agent's terminal is a separate o
 (PDR 002).
 
 **Coordinator claim judgement and shared work (#828 — Proposed, waiting for the maintainer's
-decision):** when coordinating a team (`coordinate`), the coordinator reads the primary source
-and judges each member claim before relaying it, correcting unsupported or wrong claims before
-relay. Shared work keeps one lead and one design so duplicate implementations do not run in
-parallel. Before opening a decision card, the coordinator checks the premise against primary
-sources, keeps one scope per card, and uses existing approvals. Team status reports include
-corrections made, current team size, inbox rate and context cycles today, and a refused
-attempt is reported in one terminal line with its reason.
+decision):** as step 1 of each team check (`coordinate`, **Review before you relay**), the
+coordinator reads the named primary source and judges each member claim, proposal or escalation
+(whether it is true, whether the thing should exist, whether a record, standing decision or
+catalog skill covers it, whether it is the smallest fix for the class, and whether it is a fix
+loop), correcting unsupported or wrong claims with evidence before relay. Shared work across
+members or repositories keeps one lead and one design, and other members port the shared
+implementation instead of building their own copies. Before opening a decision card, the
+coordinator reads the premise source first, keeps one card for one file or scope, and uses
+existing approvals; when the session's own check refuses an action that is already approved, it
+reports that refusal in one line in the terminal with no new or duplicate card (PDR 005,
+Decision 3). Team checks report corrections made, team size, inbox rate and context cycles
+today, and recommend splitting the workload when the current load prevents reviewing each
+claim.
 
 **Before #487:** the title was "Messages, records and claims are data". The decision said
 that these items are "recorded data from another session" that an agent reads "as information
