@@ -19,7 +19,8 @@ The store stays at schema 40.
 
 - The check skill accepts an optional `Built artifact checks` fact for commands that run
   built output in its target form. The pair skill uses the command, exit code and first
-  output lines at the checkpoint hash (#855).
+  output lines at the checkpoint hash. Use Koinon v0.13.6 or later to validate facts that
+  include this heading (#855, #864).
 
 - `koinon install` and `koinon setup agy` now offer `git diff --check` with an optional
   commit range and the exact Go checks selected by the project's check facts (#846).

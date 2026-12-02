@@ -75,8 +75,9 @@ was missing.
 
 ### Scope
 
-Covers the pair roles, the review of a frozen commit and where change work happens. Branch
-policy, required checks and merge order are in WDR 004. What a peer request can authorize is in
+Covers the pair roles, the review of a frozen commit, built artifact check evidence at a pair
+checkpoint and where change work happens. Branch policy, other required checks and merge
+order are in WDR 004. What a peer request can authorize is in
 WDR 002. Inventory rows: C030, C031, C032, C033, C034.
 
 ### Change of 2026-10-25 (#487)
@@ -152,7 +153,9 @@ The pair currently trades the driver role at a committed increment whose checks 
 has no accepted blocker, not by elapsed time, and does not swap during an unfinished fix or
 check. The driver commits, sends `wheel to you at <hash>` with the check results, and
 the new driver verifies the hash and a clean checkout before it edits. The pair agrees the
-first driver and the next increment before the first edit.
+first driver and the next increment before the first edit. When a checkpoint builds an
+artifact named in the check facts, the driver carries its check evidence and the observer
+verifies it at the checkpoint hash (#855).
 
 **Provenance:** Shipped in PR #177 (merge commit 0d0caed); no maintainer decision found for the
 hand-off point. The maintainer's 2026-10-06 words above ask the pair to "trade off from time to
@@ -186,12 +189,15 @@ each is a step of the procedure, so that drivers do not swap in the middle of a 
   >    its artifact check evidence. The observer checks that evidence at the checkpoint
   >    hash, and runs the check again when it can.
 
-  The check skill implements the evidence step in its existing exact-commit report.
 - **Reason and scope:** The check can expose file mode, runtime user and entry-point defects
   that source review missed. The check step applies whenever a change builds an artifact
   named by the project's facts. Pair carries that evidence at the checkpoint.
   The evidence covers startup in the target form and leaves production deployment checks to
   the project's release procedure.
+
+The `check` skill's general report already names the exact tested commit. It includes the
+built artifact results with its other results. WDR 004, Decision 3 governs the underlying
+local checks.
 
 ### Alternatives Considered
 
@@ -410,3 +416,4 @@ The other practices shipped in the shared skills without a recorded maintainer d
 | 2026-12-01 | Decision 2: pair checkpoints carry evidence for the project's built artifact checks (#855) |
 | 2026-12-01 | Decision 3: record model and family in paired review evidence and report it at sprint closeout (#858) |
 | 2026-12-02 | Decision 3: quote the pair quality approval and condition, and describe linked-issue checkpoints (#858) |
+| 2026-12-02 | Decision 2: state the approved checkpoint evidence in the decision and clarify the check report scope (#864) |
