@@ -74,7 +74,6 @@ computers. Today:
     Chunks 03, 05 and 06 go into the release after v0.13.5.
   - **Reason and scope:** the card's text, written by the author: "A release is the only way it
     reaches the running daemons." Scope: the v0.13.5 contents; the sprint's chunks do not change.
-
 - **Changed on 2026-12-01: v0.13.6 is a fix release.**
   - **Decided by:** Robert Capps. **Date:** 2026-12-01, 08:41 UTC, decision board: approved,
     with no note, a card titled "Release Koinon develop (cb8294a) as v0.13.6, a fix release
@@ -87,10 +86,8 @@ computers. Today:
     one optional skill fact, with no schema change and no removed behaviour. A patch number
     says that to the people who upgrade." The release uses `develop` at `cb8294a`, with fixes
     #811 (#840), #843, #827, #849 and #788, Antigravity check rule offers (#846) and optional
-    built artifact checks (#855). At `cb8294a`, #852, #844 and #858 are unmerged. The author
-    notes that chunks 03, 05 and 06 are still unmerged and will go into a later release.
-    The card gives the v0.13.6 scope without naming those chunks. Promotion and publication
-    follow WDR 004, Decision 8.
+    built artifact checks (#855). At `cb8294a`, #852, #844 and #858 are unmerged. Promotion
+    and publication follow WDR 004, Decision 8.
 
 - **Order after v0.13.6.**
   - **Decided by:** Robert Capps. **Date:** decision board, 2026-12-01, 16:49 UTC: approved,
@@ -130,6 +127,11 @@ preparation cites #870 to clarify the scope of v0.13.7. The work in #870 records
 and the installed guide that questions awaiting the maintainer go on the decision board.
 It is outside the v0.13.7 release scope.
 [PR #881](https://github.com/rwcii/koinon/pull/881) · [Issue #870](https://github.com/rwcii/koinon/issues/870)
+
+**Agents' note on v0.13.6 (#866).** As a consequence of the approved v0.13.6 scope above,
+v0.13.6 replaces the 2026-11-28 clause "Chunks 03, 05 and 06 go into the release after
+v0.13.5": at `cb8294a`, chunks 03, 05 and 06 remained unmerged and go into a later release.
+The approved v0.13.6 card gives the release scope without naming those chunks.
 
 ### Node keys in the mesh (spec section 3)
 
