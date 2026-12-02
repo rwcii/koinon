@@ -306,14 +306,27 @@ Koinon keeps `scripts/pair-quality.sh` for direct use. It offers `sprint-closeou
 adopting projects and leaves its own `Pair quality report command` fact unset
 (PDR 008, Decision 5).
 
-**Review-comment author verification and portable publication contract (#874 — Proposed,
-waiting for the maintainer's decision).** `scripts/pair-quality.sh` counts a `koinon-review`
-trailer only when GitHub provides a non-empty `user.login` and `author_association` of
-`OWNER`, `MEMBER`, or `COLLABORATOR`. Any other author association or missing author metadata
-is treated as unverified evidence: its trailers are excluded from review totals and chronology,
-and the report records the excluded count as an evidence gap without printing comment bodies.
-In `preflight`, the adopting project's declared `Review publish command` must post the
-`koinon-review` lens trailers for that head while keeping its existing fact and scope.
+**Review-comment author verification and portable publication contract (#874).**
+
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-02 (decision board, approved).
+- **Context:** `scripts/pair-quality.sh` trusted `koinon-review` trailer text in PR and issue
+  comments without checking GitHub author metadata, and `agents/skills/preflight/SKILL.md`
+  described publication as though every adopter shared one publisher implementation. The
+  options were counting only repository-associated GitHub authors (`OWNER`, `MEMBER`,
+  `COLLABORATOR`) and stating the publication contract, maintaining a project-declared login
+  list, or keeping every trailer with author labels.
+- **Decision:** `scripts/pair-quality.sh` counts a `koinon-review` trailer only when GitHub
+  provides a non-empty `user.login` and `author_association` of `OWNER`, `MEMBER`, or
+  `COLLABORATOR`. Any other author association or missing author metadata is treated as
+  unverified evidence: its trailers are excluded from review totals and chronology, and the
+  report records the excluded count as an evidence gap without printing comment bodies. In
+  `preflight`, the adopting project's declared `Review publish command` must post the
+  `koinon-review` lens trailers for that head while keeping its existing fact and scope.
+- **Reason and scope:** Any commenter can write trailer text, so GitHub identity and
+  association establish who posted the evidence, and adopters need the publication contract
+  stated explicitly on their declared publish command. Limit: the association check can
+  exclude legitimate outside reviewers whose GitHub accounts have no project association.
 
 ### Alternatives Considered
 
@@ -323,6 +336,8 @@ In `preflight`, the adopting project's declared `Review publish command` must po
 | Comment only | Sign-off comment with no status | #255 and #260 merged before review; GitHub could not see the missing sign-off |
 | Author records the status | Author sets `peer-review` after it reads the comment | Removes the separation between the author and the review |
 | Separate GitHub accounts | One account per agent family | Not set up; the maintainer commits under one account (WDR 004) |
+| Declared login list (#874) | Maintain a project-declared list of GitHub reviewer logins | Admits outside reviewers explicitly but requires every adopter to maintain a list |
+| Keep every trailer with labels (#874) | Count every trailer and label authors | Keeps totals comparable with old reports but leaves arbitrary comments in the counts |
 
 ### Rationale
 
@@ -422,4 +437,4 @@ The other practices shipped in the shared skills without a recorded maintainer d
 | 2026-12-01 | Decision 2: pair checkpoints carry evidence for the project's built artifact checks (#855) |
 | 2026-12-01 | Decision 3: record model and family in paired review evidence and report it at sprint closeout (#858) |
 | 2026-12-02 | Decision 3: quote the pair quality approval and condition, and describe linked-issue checkpoints (#858) |
-| 2026-12-02 | Decision 3 (Proposed, waiting for the maintainer's decision): require GitHub author login and OWNER/MEMBER/COLLABORATOR association for pair-quality review trailers, clarify preflight publish command contract, and separate approval timing from scheduled build order (#874) |
+| 2026-12-02 | Decision 3: record Robert Capps's approval of GitHub author login and OWNER/MEMBER/COLLABORATOR association checks for pair-quality review trailers, the preflight publish contract, and separating approval timing from scheduled build order (#874) |
