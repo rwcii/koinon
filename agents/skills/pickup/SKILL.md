@@ -201,8 +201,15 @@ error, not as none and not as a wait, and continue the other steps.
 
 ## 5. Orient, then continue
 
+Before acting, restate this session's role from the handoff's maintainer role direction, read a
+primary source for the top unresolved doubt or judgement in force, and reassess current work
+against what that source shows (#828; WDR 005, Decision 5).
+
 Report briefly, the goal's hierarchy first:
 
+- Your restated role, what you question first (the top doubt from Judgements in force or the
+  live state, after reading its primary source), and today's handoff count (the number of
+  today's UTC timestamped handoff files in `$dir`).
 - The goal, with its source and success criteria: the outcome that the work serves, not the
   current pull request or task; unknown when the handoff records none. Asked for the goal, give
   this goal.

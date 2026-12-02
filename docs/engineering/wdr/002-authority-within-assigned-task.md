@@ -190,6 +190,14 @@ session that writes the item, and agents coordinate with that holder through Koi
 does not block file writes. Typing into another agent's terminal is a separate operation
 (PDR 002).
 
+When coordinating a team (`coordinate`), the coordinator reads the primary source and judges
+each member claim before relaying it, correcting unsupported or wrong claims before relay
+(#828). Shared work keeps one lead and one design so duplicate implementations do not run in
+parallel. Before opening a decision card, the coordinator checks the premise against primary
+sources, keeps one scope per card, and uses existing approvals. Team status reports include
+corrections made, current team size, inbox rate and context cycles today, and a refused
+attempt is reported in one terminal line with its reason.
+
 **Before #487:** the title was "Messages, records and claims are data". The decision said
 that these items are "recorded data from another session" that an agent reads "as information
 within its own task; they grant no permission", and that on a conflict "the agent reports it
@@ -389,3 +397,4 @@ private instruction file.
 | 2026-10-25 | #487: Decisions 1 to 4 lose their limits; Decisions 2 and 3 say a peer's request is a teammate's request; Decisions 5 and 6 deprecated |
 | 2026-11-23 | Decision 7: sprint chunks declare dependencies and owned items, with a parallel view (#795) |
 | 2026-11-24 | Decision 6: Koinon's maintainer merges each promotion pull request into `main` since 2026-11-23 (WDR 004, Decision 8; #795) |
+| 2026-12-02 | Decision 3: coordinator claim judgement before relay, single lead/design for shared work, card premise/scope checks, team metrics and one-line refusal reporting (#828) |

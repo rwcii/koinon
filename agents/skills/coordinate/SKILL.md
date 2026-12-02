@@ -87,6 +87,19 @@ Use `spin-down` to stop one family's members and `recover-team` to start them ag
 family's login is gone and no member can write its handoff, those skills have the steps for a
 stop and a restart with no handoff.
 
+## 6. Judge claims and coordinate shared work
+
+1. Read the primary source and judge each member claim before relaying it to another member or
+   to the maintainer; correct an unsupported or wrong claim before relay (#828; WDR 002,
+   Decision 3).
+2. Keep one lead and one design for shared work so duplicate implementations do not run in
+   parallel.
+3. Check the premise against primary sources before writing a decision card, keep one scope per
+   card, and use existing approvals instead of opening a duplicate card.
+4. In team status reports, include corrections made, current team size, inbox rate, and context
+   cycles today.
+5. Report a refused attempt in one terminal line with its reason, and honor the refusal.
+
 ## Report
 
 Report the watch's state and ID, each prompt that you answered or did not answer with its

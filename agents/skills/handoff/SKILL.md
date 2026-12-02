@@ -141,7 +141,7 @@ handoff names, with `decision_get` or the installed guide's command path. Write:
 ## Next steps
 1. <the first open task that you would do now: the next action>
 2. <the open tasks after it, in order, to the goal; a step that belongs to the maintainer or to
-   another agent names whose it is>
+   another agent names whose it is; put review-first checks ahead of new implementation>
 
 ## Where things stand
 - Branch, base, tip commit, clean or dirty
@@ -151,6 +151,12 @@ handoff names, with `decision_get` or the installed guide's command path. Write:
 ## Maintainer direction
 - "<the maintainer's words>" (<date>, <where: terminal, dashboard or board card REFERENCE>),
   answering: <the question or proposal it answered>
+- Role direction: "<the maintainer's words assigning or adjusting this session's role>" (<date>,
+  <where>)
+
+## Judgements in force
+- <each active judgement or design call in force, with its primary source and top open doubt;
+  none when none apply>
 
 ## My proposals not yet raised
 - <a draft, open point or idea of yours that the maintainer has not seen>
@@ -216,6 +222,13 @@ words can narrow it. My proposals not yet raised holds your own drafts, open poi
 that the maintainer has not seen: write them as yours, not as questions from the maintainer or
 as rules. The pause of a managed cycle is for that cycle; it is not a direction for the next
 session.
+
+Include the maintainer's role direction for this session under Maintainer direction. Judgements
+in force holds active judgements and design calls with their primary sources and any open doubt
+so they are not buried under proposals across context cycles; a handoff with no active
+judgements writes none and is not blocked by any runtime gate (#828; WDR 005, Decision 5). Put
+review-first steps at the top of Next steps when an open judgement, finding or review awaits
+verification before further implementation.
 
 A decision waits for the maintainer only when a decision item on the board holds it. Name that
 item by its reference, with the state and revision that you read when you write the handoff;
