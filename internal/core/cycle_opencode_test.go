@@ -142,8 +142,9 @@ type fakeOpenCode struct {
 }
 
 func newFakeOpenCode(t *testing.T) *fakeOpenCode {
+	// Clean t.TempDir() so an unclean TMPDIR does not mismatch filepath.Join-cleaned paths (#826).
 	f := &fakeOpenCode{password: strings.Repeat("ab", 32), titles: map[string]string{ocRequester: "requester"},
-		messages: map[string][]any{}, busy: map[string]bool{}, shown: ocRequester, home: t.TempDir(), dir: t.TempDir(), pid: 5151, start: 99}
+		messages: map[string][]any{}, busy: map[string]bool{}, shown: ocRequester, home: filepath.Clean(t.TempDir()), dir: filepath.Clean(t.TempDir()), pid: 5151, start: 99}
 	f.requesterReply("openrouter", "qwen/qwen3.6-35b-a3b")
 	f.installSkill(t, filepath.Join(f.home, ".config", "opencode", "skills"))
 	f.server = httptest.NewServer(http.HandlerFunc(f.serve))
@@ -370,7 +371,11 @@ func TestOpenCodeProbe(t *testing.T) {
 			f.commands[1].Template = strings.TrimSuffix(f.commands[1].Template, openCodeTemplateTail)
 		}},
 		{"unknown root", "pickup_entry_unverified", func(f *fakeOpenCode, _ *CycleTarget) {
-			f.commands[1].Template = strings.Replace(f.commands[1].Template, f.home, "/elsewhere", 1)
+			replaced := strings.Replace(f.commands[1].Template, f.home, "/elsewhere", 1)
+			if replaced == f.commands[1].Template {
+				t.Fatalf("template did not contain home %q", f.home)
+			}
+			f.commands[1].Template = replaced
 		}},
 		{"file differs", "pickup_entry_differs", func(f *fakeOpenCode, _ *CycleTarget) {
 			os.WriteFile(filepath.Join(f.home, ".config", "opencode", "skills", PickupSkillName, "SKILL.md"), []byte("other"), 0o600)

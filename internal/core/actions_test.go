@@ -860,7 +860,8 @@ func TestLaunchResultWrittenAfterRecovery(t *testing.T) {
 		d.store.storage.mu.Unlock()
 		return []byte(`{"ok":true,"session_id":"$7","pane_id":"%9"}`), nil
 	}
-	if got := client.do("launch", url.Values{"family": {"codex"}, "directory": {t.TempDir()}, "name": {"synthetic"}}); got != "launched_unrecorded" {
+	// Clean t.TempDir() so an unclean TMPDIR (e.g. //) does not fail filepath.Clean validation (#826).
+	if got := client.do("launch", url.Values{"family": {"codex"}, "directory": {filepath.Clean(t.TempDir())}, "name": {"synthetic"}}); got != "launched_unrecorded" {
 		t.Fatalf("notice: %s", got)
 	}
 	if records := auditAll(t, d.store); len(records) != 1 || records[0].Result != "started" {
