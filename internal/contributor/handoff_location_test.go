@@ -79,6 +79,155 @@ func TestHandoffLocationBlocksRun(t *testing.T) {
 	}
 }
 
+// The handoff and pickup location blocks resolve core.worktree from the common directory so
+// a submodule and a linked worktree of a submodule both write under the submodule checkout
+// instead of the parent's .git/modules, while a plain linked worktree resolves to its main
+// checkout (#831).
+func TestHandoffLocationSubmoduleAndWorktrees(t *testing.T) {
+	if _, err := exec.LookPath("bash"); err != nil {
+		t.Skip("bash is not installed")
+	}
+	write := skillBlock(t, "handoff", "## 2. Create and check the directory")
+	find := skillBlock(t, "pickup", "## 2. Read the progress note, then find the newest handoff")
+
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	git := func(dir string, args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+		cmd.Env = append(os.Environ(),
+			"HOME="+base,
+			"GIT_CONFIG_GLOBAL=/dev/null",
+			"GIT_CONFIG_NOSYSTEM=1",
+		)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git -C %s %v: %v\n%s", dir, args, err, out)
+		}
+	}
+	initCommit := func(dir string) {
+		t.Helper()
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		git(dir, "init", "-q")
+		git(dir, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+			"-c", "commit.gpgsign=false", "commit", "--allow-empty", "-q", "-m", "init")
+	}
+
+	// Build a plain repo + linked worktree, and a parent repo + submodule + linked worktree of the submodule.
+	plainRepo := filepath.Join(base, "plain")
+	initCommit(plainRepo)
+	plainWT := filepath.Join(base, "plain-wt")
+	git(plainRepo, "worktree", "add", "-q", "--detach", plainWT)
+
+	subOrigin := filepath.Join(base, "sub-origin")
+	initCommit(subOrigin)
+	parent := filepath.Join(base, "parent")
+	initCommit(parent)
+	git(parent, "-c", "protocol.file.allow=always", "submodule", "-q", "add", subOrigin, "sub")
+	git(parent, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+		"-c", "commit.gpgsign=false", "commit", "-q", "-m", "add submodule")
+
+	sub := filepath.Join(parent, "sub")
+	subWT := filepath.Join(base, "sub-wt")
+	git(sub, "worktree", "add", "-q", "--detach", subWT)
+
+	for _, tc := range []struct {
+		name     string
+		runDir   string
+		wantRoot string
+	}{
+		{"submodule", sub, sub},
+		{"submodule linked worktree", subWT, sub},
+		{"plain linked worktree", plainWT, plainRepo},
+		{"parent repository", parent, parent},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			wantDir := filepath.Join(tc.wantRoot, "_handoff", "claude")
+			out := runBlock(t, write, tc.runDir)
+			if !strings.Contains(out, "ready: "+wantDir) || strings.Contains(out, "not ready") {
+				t.Fatalf("handoff in %s: %s", tc.name, out)
+			}
+			snapshot := filepath.Join(wantDir, "2026-12-02-120000.md")
+			if err := os.WriteFile(snapshot, []byte("synthetic"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			out = runBlock(t, find, tc.runDir)
+			if !strings.Contains(out, "newest handoff: "+snapshot) {
+				t.Fatalf("pickup in %s: %s", tc.name, out)
+			}
+		})
+	}
+	if _, err := os.Stat(filepath.Join(parent, ".git", "modules", "_handoff")); !os.IsNotExist(err) {
+		t.Fatalf("submodule handoff leaked into parent .git/modules: err=%v", err)
+	}
+
+	t.Run("relative core.worktree with CDPATH", func(t *testing.T) {
+		common := filepath.Join(base, "separate-git-dir")
+		main := filepath.Join(common, "worktree")
+		shadow := filepath.Join(base, "cdpath")
+		for _, dir := range []string{main, filepath.Join(shadow, "worktree")} {
+			if err := os.MkdirAll(dir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		git(main, "init", "-q", "--separate-git-dir", common)
+		git(common, "config", "--file", "config", "core.worktree", "worktree")
+		git(main, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+			"-c", "commit.gpgsign=false", "commit", "--allow-empty", "-q", "-m", "init")
+		linked := filepath.Join(base, "separate-linked")
+		git(main, "worktree", "add", "-q", "--detach", linked)
+		t.Setenv("CDPATH", shadow)
+		wantDir := filepath.Join(main, "_handoff", "claude")
+		if out := runBlock(t, write, linked); !strings.Contains(out, "ready: "+wantDir) || strings.Contains(out, "not ready") {
+			t.Fatalf("handoff ignored Git's relative worktree: %s", out)
+		}
+		snapshot := filepath.Join(wantDir, "2026-12-02-120000.md")
+		if err := os.WriteFile(snapshot, []byte("synthetic"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if out := runBlock(t, find, linked); !strings.Contains(out, "newest handoff: "+snapshot) {
+			t.Fatalf("pickup ignored Git's relative worktree: %s", out)
+		}
+	})
+
+	// Finding 831-N1: when core.worktree points at a missing directory from a linked worktree,
+	// git rev-parse --git-common-dir still succeeds; ordinary sh without -e must report the
+	// failure and neither construct /_handoff/... nor touch info/exclude.
+	brokenParent := filepath.Join(base, "broken-parent")
+	initCommit(brokenParent)
+	git(brokenParent, "-c", "protocol.file.allow=always", "submodule", "-q", "add", subOrigin, "sub")
+	brokenSub := filepath.Join(brokenParent, "sub")
+	brokenWT := filepath.Join(base, "broken-sub-wt")
+	git(brokenSub, "worktree", "add", "-q", "--detach", brokenWT)
+	if err := os.RemoveAll(brokenSub); err != nil {
+		t.Fatal(err)
+	}
+	runSh := func(block string) string {
+		t.Helper()
+		cmd := exec.Command("sh", "-c", block)
+		cmd.Dir = brokenWT
+		cmd.Env = append(os.Environ(), "GIT_CEILING_DIRECTORIES="+base, "HOME="+base,
+			"GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1")
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("sh block exited %v:\n%s", err, out)
+		}
+		return string(out)
+	}
+	if out := runSh(write); !strings.Contains(out, "not ready: core.worktree could not be resolved") || strings.Contains(out, "ready: /_handoff") {
+		t.Fatalf("broken core.worktree handoff: %s", out)
+	}
+	if exclude, err := os.ReadFile(filepath.Join(brokenParent, ".git", "modules", "sub", "info", "exclude")); err == nil && strings.Contains(string(exclude), "/_handoff/") {
+		t.Fatalf("broken core.worktree touched info/exclude: %q", exclude)
+	}
+	if out := runSh(find); !strings.Contains(out, "no handoff root: core.worktree could not be resolved") || strings.Contains(out, "newest handoff:") {
+		t.Fatalf("broken core.worktree pickup: %s", out)
+	}
+}
+
 // The handoff skill seeds from the progress note only when the note is newer than the last
 // snapshot (HANDOFF-WORDS): a newer note, an older or equally old note, no note, an oversized
 // note and a note with no snapshot, in a directory whose path has spaces.

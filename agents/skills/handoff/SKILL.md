@@ -43,24 +43,34 @@ change nothing that already exists:
 
 ```sh
 if common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null); then
-  root=$(dirname "$common")
-  dir="$root/_handoff/<agent-id>"
-
-  # 1. Make sure Git ignores _handoff/ before anything is written there.
-  if ! git -C "$root" check-ignore -q "_handoff/<agent-id>/probe.md"; then
-    mkdir -p "$common/info"
-    printf '%s\n' '/_handoff/' >> "$common/info/exclude"
-  fi
-
-  # 2. Create the directory, private to this account, when it does not exist.
-  [ -d "$dir" ] || (umask 077 && mkdir -p "$dir")
-
-  # 3. Verify.
-  if git -C "$root" check-ignore -q "_handoff/<agent-id>/probe.md" \
-     && [ -z "$(git -C "$root" ls-files -- _handoff)" ] && [ -d "$dir" ]; then
-    echo "ready: $dir"
+  wt=$(git config --file "$common/config" --get core.worktree 2>/dev/null || true)
+  if [ -n "$wt" ]; then
+    if ! root=$(CDPATH= cd -- "$common" && CDPATH= cd -- "$wt" && pwd -P); then
+      echo "not ready: core.worktree could not be resolved"
+      root=""
+    fi
   else
-    echo "not ready: _handoff/ is not ignored, Git tracks files in it, or it could not be created"
+    root=$(dirname "$common")
+  fi
+  if [ -n "$root" ]; then
+    dir="$root/_handoff/<agent-id>"
+
+    # 1. Make sure Git ignores _handoff/ before anything is written there.
+    if ! git -C "$root" check-ignore -q "_handoff/<agent-id>/probe.md"; then
+      mkdir -p "$common/info"
+      printf '%s\n' '/_handoff/' >> "$common/info/exclude"
+    fi
+
+    # 2. Create the directory, private to this account, when it does not exist.
+    [ -d "$dir" ] || (umask 077 && mkdir -p "$dir")
+
+    # 3. Verify.
+    if git -C "$root" check-ignore -q "_handoff/<agent-id>/probe.md" \
+       && [ -z "$(git -C "$root" ls-files -- _handoff)" ] && [ -d "$dir" ]; then
+      echo "ready: $dir"
+    else
+      echo "not ready: _handoff/ is not ignored, Git tracks files in it, or it could not be created"
+    fi
   fi
 else
   # Outside a Git checkout: the directory where the session started.

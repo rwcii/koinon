@@ -33,6 +33,9 @@ into a dated release section when promoted to `main`.
   (#853). Both review skills point to the installed family guide for checkout and cleanup.
   The Antigravity guide supplies opt-in session settings with scoped managed commands and
   denials for raw Git review commands.
+- The `handoff` and `pickup` skills resolve `core.worktree` from `--git-common-dir` so a
+  submodule and its linked worktrees store `_handoff/` in the submodule checkout instead of
+  the parent repository's `.git/modules` (#831).
 
 ## 2026-12-02 — Pair quality reports and preflight evidence
 
