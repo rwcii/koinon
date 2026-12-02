@@ -106,6 +106,8 @@ Upgrade notes:
   to start the daemon on the new binary.
 - For a macOS system-mode daemon, run `$(brew --prefix)/bin/koinon install --system`
   after the Homebrew upgrade to update its separate copy.
+- An older Antigravity setup can report `missing` until the new #846 check rules are accepted
+  or an existing literal prefix or `command(*)` covers them (#866).
 
 ## 2026-11-29 — Enter after the inbox notice in Codex panes with warnings, and board verdicts in the guidance block
 
