@@ -267,6 +267,16 @@ Run each command from the source workspace. Use the ID from `add` for `remove`, 
 `apply` and `checkout`, with single quotes when it contains spaces. See the review checkout
 workflow in [Usage](USAGE.md#review-checkouts).
 
+To opt into review-session permissions, create a private settings file and load it with
+`--settings`. Copy the four scoped `koinon review-worktree` allow rules for `add`, `remove`,
+`apply`, and `checkout` from the setup offer into its `permissions.allow`. Add
+`command(git diff)`, `command(git checkout)`, `command(git apply)`,
+`command(git worktree add)`, `command(git worktree remove)`, and `command(git -C)` to
+`permissions.deny`. These prefixes deny every `git -C DIR ...` call in that session,
+including reads, and deny `git diff --check`. Run approved reads such as `git show` from
+the workspace. The setup offer still uses global settings for the allow rules. See
+[PDR 003, Decision 4](product/pdr/003-runtime-installation-and-recovery.md#5-decision-4-services-and-configuration-change-through-koinons-commands).
+
 Run setup or install from a worktree to include its check rules. Koinon scans
 `Required checks` in `.koinon/skills/check.md`. Standalone lines, bullet entries, and
 lines inside a code fence can select `go test ./...`, `go vet ./...`, or `gofmt -l .`.

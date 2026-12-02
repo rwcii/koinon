@@ -133,6 +133,26 @@ func TestReviewRootDoesNotFollowSymlink(t *testing.T) {
 	}
 }
 
+func TestReviewFilterOverridesPreserveEqualSigns(t *testing.T) {
+	repo := t.TempDir()
+	fixtureGit(t, repo, "init", "-q")
+	fixtureGit(t, repo, "config", "filter.a=b.smudge", "fixture-value")
+	fixtureGit(t, repo, "config", "filter.a=b.required", "true")
+	env := append(core.CleanGitEnvironment(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+os.DevNull)
+	env = append(env, filterOverrides("filter.a=b.smudge\x00filter.a=b.required\x00")...)
+	for _, tc := range []struct{ key, want string }{
+		{"filter.a=b.smudge", "\n"},
+		{"filter.a=b.required", "false\n"},
+	} {
+		cmd := exec.Command("git", "config", "--get", tc.key)
+		cmd.Dir, cmd.Env = repo, env
+		out, err := cmd.CombinedOutput()
+		if err != nil || string(out) != tc.want {
+			t.Fatalf("override %s: got %q, %v; want %q", tc.key, out, err, tc.want)
+		}
+	}
+}
+
 func fixtureGit(t *testing.T, dir string, args ...string) string {
 	t.Helper()
 	options := []string{"-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "-c", "commit.gpgsign=false"}

@@ -365,23 +365,32 @@ and Decision 6 gives what it then reports.
 **Managed Antigravity review sessions (#853)**
 
 - **Decided by:** Robert Capps.
-- **Date:** 2026-12-02 15:36 UTC.
+- **Date:** 2026-12-02 15:36:05 UTC.
 - **Context:** Antigravity 1.5.22 starts terminal calls in the workspace and has no
   working-directory field. In disposable checks, managed add ran directly, a managed
   operation wrapped in a `cd` chain prompted, and six raw Git cases also prompted.
   The choices were managed review IDs with a session-only denial of the raw forms, managed
   IDs with the raw forms left on the prompt path, and a denial in global settings.
-- **Decision:** Robert approved “Use managed checkout IDs and an opt-in Antigravity review
-  session that denies the raw Git commands.” From the source workspace, run each
-  `koinon review-worktree` operation as one command. `add FULL_HASH` returns a
+- **Decision:** Robert's decision-board verdict was “Approved” on “Use managed checkout IDs
+  and an opt-in Antigravity review session that denies the raw Git commands.” From the source
+  workspace, run each `koinon review-worktree` operation as one command. `add FULL_HASH` returns a
   `review.NNN` ID and checkout path. `remove ID`, `apply ID PATCH` and
   `checkout ID FULL_HASH PATH` check the ID, checkout path and Git identity. Cleanup keeps
   dirty checkouts, and checkout hooks stay disabled.
 - **Reason and scope:** The ID gives the standalone command its checkout without a
   working-directory chain. Reviewers can opt into a private `--settings` file with
   the four scoped `permissions.allow` rules from the Koinon review-worktree offer and the
-  deny rules below. The later #836 change uses the managed forms for Antigravity and
-  keeps the other families' cleanup forms.
+  deny rules below. #853 changes both review skills to refer to the installed family guide.
+  The Antigravity guide gives the managed forms. The follow-up in #836 replaces the raw
+  Antigravity cleanup grants and keeps the other families' cleanup forms.
+- **Implementation design:** The #853 review checkout uses committed Git content. It
+  disables hooks and external filters, which can run commands while Git checks out or reads
+  files. Repositories with content filters such as Git LFS show their stored Git content.
+  Removal preserves tracked changes and any untracked or ignored files so that it cannot
+  discard local review work and evidence. The private checkout path uses owner-controlled
+  directories so other users cannot replace path components before the Git operation.
+  These choices apply to the managed command and follow the path and execution boundaries
+  of [issue #853](https://github.com/rwcii/koinon/issues/853).
 
 **Antigravity deny prefix follow-up (#853)**
 
@@ -392,8 +401,10 @@ and Decision 6 gives what it then reports.
   diff, and the regex failed to deny the diff in print-mode controls. A prefix denied the
   direct command. The choices were prefix rules that also cover `git -C`, directory-specific
   prefixes, and keeping the prompts.
-- **Decision:** Robert approved replacing the regex deny with these `permissions.deny`
-  entries in the opt-in settings file and keeping the four scoped managed allows.
+- **Decision:** Robert's decision-board verdict was “Approved” on “Use scoped Koinon commands
+  for Antigravity review worktrees, with six prefix deny rules in place of the regex deny.”
+  The approved option says, “In the opt-in review-session settings file, replace the regex
+  deny with” the following entries, and “Keep the four scoped allow rules.”
 
   ```json
   [
@@ -406,10 +417,11 @@ and Decision 6 gives what it then reports.
   ]
   ```
 
-- **Reason and scope:** Prefix rules cannot skip an arbitrary directory argument. In the
-  opt-in session, `command(git -C)` also blocks read-only forms such as `git -C DIR status`,
-  `git -C DIR show HEAD`, and `git -C DIR worktree list`. Use bare `git show` or another
-  approved read from the workspace. The diff prefix includes `git diff --check`.
+- **Reason and scope:** Prefix rules cannot skip an arbitrary directory argument. The
+  approved option states, “In the opt-in session, every `git -C DIR ...` command is refused,
+  read-only ones too (status, log, show)” and “`git diff --check` is refused, as in r4.”
+  This includes `git -C DIR worktree list`. Use bare `git show` or another approved read
+  from the workspace.
   Ordinary sessions keep the existing #846 offers. In disposable Antigravity 1.5.22, the
   four managed operations ran without a prompt, 14 raw forms were denied in print mode, and
   six interactive raw forms were denied without a prompt. Bare `git status`, `git show HEAD`,
@@ -427,7 +439,7 @@ and Decision 6 gives what it then reports.
 | Broad Go grants (#846) | Offer `command(go)` and `command(gofmt)` | Applies to Go commands beyond the project checks |
 | Repair the full Git set now (#846) | Keep the path-taking review commands and run another review | Two rounds found further risks in the user-wide path rules |
 | Defer all of #846 | Ship the release without the agy checks | Keeps the prompts for all of the checks |
-| Managed IDs with raw Git prompts (#853) | Keep prompting for the raw Git review forms | Leaves the raw-case refusal requirement unmet |
+| Managed IDs with raw Git prompts (#853) | Keep prompting for the raw Git review forms | The #853 acceptance tests require the listed forms to be refused without a prompt |
 | Global raw Git denial (#853) | Deny the forms in ordinary Antigravity settings | Blocks legitimate author Git work across projects |
 | Anchored raw Git deny regex (#853) | Use one `command(regex:...)` entry with an optional `-C DIR` prefix | Antigravity 1.5.22 did not apply the deny entry |
 | Directory-specific `git -C` prefixes (#853) | Put each checkout directory before the command in its deny rule | Review checkout directories vary |

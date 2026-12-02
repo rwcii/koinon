@@ -11,6 +11,7 @@ import (
 
 	"github.com/rwcii/koinon/internal/core"
 	"github.com/rwcii/koinon/internal/library"
+	"github.com/rwcii/koinon/internal/setup"
 )
 
 func TestAntigravityReviewSessionDenyRules(t *testing.T) {
@@ -38,10 +39,17 @@ func TestAntigravityReviewSessionDenyRules(t *testing.T) {
 	}
 	for _, skill := range []string{"peer-review", "refusal-review"} {
 		doc := read(t, "agents/skills/"+skill+"/SKILL.md")
-		if !strings.Contains(doc, "private settings file with\n`--settings`") ||
-			!strings.Contains(doc, "all `git -C` calls in that session") {
-			t.Errorf("%s lacks the session-only scope or the git -C limit", skill)
+		if !strings.Contains(doc, "installed family guide") {
+			t.Errorf("%s lacks the installed family guide reference", skill)
 		}
+	}
+	var guide strings.Builder
+	if err := setup.Guide("agy", &guide); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(guide.String(), "opt into the review-session permissions") ||
+		!strings.Contains(guide.String(), "all git -C calls in that session") {
+		t.Error("Antigravity guide lacks the session-only scope or the git -C limit")
 	}
 }
 

@@ -23,21 +23,8 @@ End the verdict comment with the `koinon-review` block in WDR 003, Decision 3. U
 `kind: peer-review` and record the actual reviewer family and model when known.
 For each finding, keep its short identifier and first observed head in subsequent reviews.
 
-For Antigravity, fetch the exact commit into the source workspace. Run
-`koinon review-worktree add COMMIT` there as a standalone terminal call. Record the printed
-review ID and detached checkout path. Read the review files at that path. Run
-`koinon review-worktree apply ID PATCH` or
-`koinon review-worktree checkout ID COMMIT PATH` from the source workspace when needed,
-with file paths relative to the detached checkout. Keep each operation a separate terminal
-call. Save the review evidence outside the checkout, then run
-`koinon review-worktree remove ID` from the source workspace. Preserve and report the checkout
-path when it contains changes to keep or removal fails.
-
-For an opt-in Antigravity review session, load a private settings file with
-`--settings` containing the scoped worktree allows and raw Git deny prefixes in
-[PDR 003, Decision 4](https://github.com/rwcii/koinon/blob/develop/docs/product/pdr/003-runtime-installation-and-recovery.md#5-decision-4-services-and-configuration-change-through-koinons-commands).
-The prefixes cover all `git -C` calls in that session. Run approved reads such as
-`git show` from the workspace.
+When the installed family guide gives checkout and cleanup steps for reviews, follow those
+steps. Read the guide with `koinon guide --agent FAMILY`.
 
 ## Repository facts
 

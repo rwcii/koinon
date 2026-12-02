@@ -260,8 +260,11 @@ func reviewRoot(home string, create bool) (string, error) {
 			return "", err
 		}
 		stat, ok := info.Sys().(*syscall.Stat_t)
-		if !info.IsDir() || !ok || stat.Uid != uint32(os.Geteuid()) || info.Mode().Perm()&0022 != 0 {
+		if !info.IsDir() || !ok || stat.Uid != uint32(os.Geteuid()) {
 			return "", errors.New("review root must use real directories owned by the current user")
+		}
+		if info.Mode().Perm()&0022 != 0 {
+			return "", fmt.Errorf("review root directory %s must not be group- or other-writable", root)
 		}
 	}
 	return root, nil
@@ -293,26 +296,19 @@ func withinCheckout(root, cwd string) error {
 
 func git(ctx context.Context, cwd string, input io.Reader, args ...string) ([]byte, error) {
 	options := []string{"--literal-pathspecs", "-c", "core.hooksPath=" + os.DevNull, "-c", "core.fsmonitor=false", "-c", "protocol.allow=never", "-c", "submodule.recurse=false"}
+	env := append(core.CleanGitEnvironment(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+os.DevNull,
+		"GIT_NO_LAZY_FETCH=1", "GIT_NO_REPLACE_OBJECTS=1")
 	if args[0] != "rev-parse" && args[0] != "config" {
 		filters, err := git(ctx, cwd, nil, "config", "--null", "--name-only", "--get-regexp", `^filter\..*\.(process|smudge|clean|required)$`)
 		var exit *exec.ExitError
 		if err != nil && (!errors.As(err, &exit) || exit.ExitCode() != 1) {
 			return nil, err
 		}
-		for key := range strings.SplitSeq(strings.TrimSuffix(string(filters), "\x00"), "\x00") {
-			if key != "" {
-				value := ""
-				if strings.HasSuffix(key, ".required") {
-					value = "false"
-				}
-				options = append(options, "-c", key+"="+value)
-			}
-		}
+		env = append(env, filterOverrides(string(filters))...)
 	}
 	cmd := exec.CommandContext(ctx, platform.GitExecutable(), append(options, args...)...)
 	cmd.Dir = cwd
-	cmd.Env = append(core.CleanGitEnvironment(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+os.DevNull,
-		"GIT_NO_LAZY_FETCH=1", "GIT_NO_REPLACE_OBJECTS=1")
+	cmd.Env = env
 	cmd.Stdin = input
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
@@ -321,4 +317,25 @@ func git(ctx context.Context, cwd string, input io.Reader, args ...string) ([]by
 		return result, fmt.Errorf("git %s: %w: %s", args[0], err, strings.TrimSpace(stderr.String()))
 	}
 	return result, nil
+}
+
+// filterOverrides passes each full key separately from its value. Git's -c
+// KEY=VALUE syntax cannot represent a driver name that contains '='.
+func filterOverrides(keys string) []string {
+	var env []string
+	for key := range strings.SplitSeq(strings.TrimSuffix(keys, "\x00"), "\x00") {
+		if key == "" {
+			continue
+		}
+		index := len(env) / 2
+		value := ""
+		if strings.HasSuffix(key, ".required") {
+			value = "false"
+		}
+		env = append(env, fmt.Sprintf("GIT_CONFIG_KEY_%d=%s", index, key), fmt.Sprintf("GIT_CONFIG_VALUE_%d=%s", index, value))
+	}
+	if len(env) != 0 {
+		env = append(env, fmt.Sprintf("GIT_CONFIG_COUNT=%d", len(env)/2))
+	}
+	return env
 }

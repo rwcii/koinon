@@ -457,13 +457,28 @@ when Antigravity asks.
 At a terminal, install and setup also offer git diff --check with an optional two-dot or
 three-dot commit range and the Go checks selected by the project's check facts (#846, PDR 003 Decision 4).
 The offer shows the source and user-wide scope.
-The offer also includes koinon review-worktree add COMMIT, remove ID, apply ID PATCH and
-checkout ID COMMIT PATH (#853). Add prints the ID and a detached checkout path under
-~/.cache/koinon/review-worktrees. Run each command from the source workspace. Remove
-requires a clean checkout.
-The command matching details in the permissions reference were checked on Antigravity 1.5.20.
+Install and setup also offer the four managed review-worktree allow rules.
+The command matching for the check rules was verified on Antigravity 1.5.20. The managed
+review commands and the session-only rules were verified on Antigravity 1.5.22.
 See https://github.com/rwcii/koinon/blob/develop/docs/PERMISSIONS.md for tool purposes,
 paths/connections and optional terminal operations.
+
+### Review checkouts
+Fetch and verify the full commit hash in the source workspace. Run koinon review-worktree
+add COMMIT there as one terminal call. Record the printed review ID and checkout path. Read
+the review files at that path under ~/.cache/koinon/review-worktrees. The .cache, koinon and
+review-worktrees directories must be owned by you and writable only by you.
+Run koinon review-worktree apply ID PATCH or koinon review-worktree checkout ID COMMIT PATH
+from the source workspace when needed. Pass paths relative to the review checkout. Keep each
+operation a separate terminal call. Save evidence outside the checkout. Before removal,
+remove review-created patch and scratch files you no longer need and restore each changed
+tracked file from the original review commit. Then run koinon review-worktree remove ID.
+Preserve and report any checkout with changes to keep or a removal error.
+To opt into the review-session permissions, load a private file with --settings containing
+the four scoped review-worktree allow rules and the six deny prefixes in PDR 003, Decision 4.
+The deny rules cover all git -C calls in that session, including reads, and git diff --check.
+Run approved reads such as git show from the workspace. See the full settings instructions at
+https://github.com/rwcii/koinon/blob/develop/docs/PERMISSIONS.md#antigravity-cli.
 
 `,
 	"opencode": `
