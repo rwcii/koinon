@@ -3,7 +3,7 @@ pdr: "002"
 title: "Native Wake and Terminal Interaction"
 status: draft
 created: "2026-10-12"
-updated: "2026-11-30"
+updated: "2026-12-02"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -31,9 +31,9 @@ tags:
 ## Executive Summary
 
 Koinon currently tells an agent that it has mail through that agent family's own channel: a
-CLI queue command, a peer socket, a harness or server prompt API, or a turn-boundary hook. The
-notice names only the inbox and a sequence range, and a message counts as handled only when
-the agent reads or acknowledges it. Separately, agents interact with another agent's terminal
+verified tmux pane, a CLI queue command, a peer socket, a harness or server prompt API, or a
+turn-boundary hook. The notice names only the inbox and a sequence range. A message counts
+as handled only when the agent reads or acknowledges it. Separately, agents interact with another agent's terminal
 to launch it, clear its startup prompts and run its context handoff, and Koinon names an
 agent's own tmux session.
 
@@ -111,8 +111,8 @@ inboxes once per second and uses one adapter per family:
 
 A deferred notice is rechecked every 3 seconds; other failures retry with backoff up to 5
 minutes. The Codex and Grok pane adapters send only the notice and Enter after proving the
-pane and checking its input. Every adapter leaves approval prompts, session models and settings
-to the agent and maintainer. The OpenCode adapter calls only the endpoints above because a wake
+pane and checking its input. Wake adapters preserve approval prompts, session models and settings.
+The OpenCode adapter calls only the endpoints above because a wake
 needs only status and a prompt submission; this is the adapter's scope, not a prohibition on a later
 feature that uses other OpenCode endpoints. DeepSeek's live receiving-session proof is
 deferred under #199.
@@ -368,8 +368,9 @@ A cycled agent resumes with its participant address, claims and handoff.
 Koinon wakes agents through each family's native channel with a content-free notice and
 counts a message as handled only when the agent reads it. Agents interact with other agents'
 terminals to launch them and cycle their context, as the maintainer stated; Koinon's own
-naming touches only the agent's own terminal. Decisions 1, 3 and 4 describe shipped behavior
-or practice that the maintainer has not decided, so this record is a draft.
+naming touches only the agent's own terminal. Decision 1 records the wake behavior and the
+maintainer's decision on Codex attempts that send no Enter (#849). Decisions 3 and 4 document
+current practice. This record remains a draft.
 
 ---
 
@@ -384,3 +385,4 @@ or practice that the maintainer has not decided, so this record is a draft.
 | 2026-11-22 | Decision 5: the `coordinate` skill, approved by Robert Capps on 2026-11-21 (#784) |
 | 2026-11-25 | Decision 2: the managed context cycle of PDR 006 is built (#822) |
 | 2026-11-30 | Decision 1: Codex pane wakes that send no Enter retry without using a notice (#849) |
+| 2026-12-02 | Align the summary and conclusion with Decision 1 and clarify adapter behavior (#861) |

@@ -268,14 +268,17 @@ fi`, 1)
 // The scheduler records whether the pane wake failed before or after attempting Enter.
 func TestCodexWakeAttemptsThroughTheScheduler(t *testing.T) {
 	t.Run("read-back fails before Enter", func(t *testing.T) {
-		testCodexWakeThroughScheduler(t, true, 0, "pane_enter_not_sent")
+		testCodexWakeThroughScheduler(t, true, false, 0, "pane_enter_not_sent")
+	})
+	t.Run("read-back fails after an earlier notice", func(t *testing.T) {
+		testCodexWakeThroughScheduler(t, true, true, 0, "pane_enter_not_sent")
 	})
 	t.Run("submission remains unconfirmed", func(t *testing.T) {
-		testCodexWakeThroughScheduler(t, false, 1, "pane_submission_unconfirmed")
+		testCodexWakeThroughScheduler(t, false, false, 1, "pane_submission_unconfirmed")
 	})
 }
 
-func testCodexWakeThroughScheduler(t *testing.T, failReadback bool, firstEnters int, reason string) {
+func testCodexWakeThroughScheduler(t *testing.T, failReadback, priorNotice bool, firstEnters int, reason string) {
 	t.Helper()
 	f := newCodexFixture(t)
 	ctx := context.Background()
@@ -311,6 +314,21 @@ func testCodexWakeThroughScheduler(t *testing.T, failReadback bool, firstEnters 
 	if err != nil {
 		t.Fatal(err)
 	}
+	attempt, notices := int64(1), int64(0)
+	deliveryReason := ""
+	if priorNotice {
+		// Record an earlier offer through the real scheduler without typing in the fixture pane.
+		calls := countingWake(f.s, accepted())
+		step(t, f.s)
+		row := messageRow(t, f.s, message.ID)
+		if *calls != 1 || row.notices != 1 || row.next != clock.Add(readWait(1)).UnixMilli() {
+			t.Fatalf("earlier notice: calls %d, %+v", *calls, row)
+		}
+		clock = time.UnixMilli(row.next)
+		idle()
+		attempt, notices = 2, 1
+		deliveryReason = "not_read"
+	}
 	real := f.s.tmux
 	captures, typed, enters := 0, 0, 0
 	f.s.tmux = func(ctx context.Context, executable, socket string, args ...string) (string, error) {
@@ -333,15 +351,25 @@ func testCodexWakeThroughScheduler(t *testing.T, failReadback bool, firstEnters 
 	}
 	f.s.wake.send = f.s.providerWake
 	step(t, f.s)
-	if row := messageRow(t, f.s, message.ID); typed != 1 || enters != firstEnters || row.state != "uncertain" || row.wake != reason {
-		t.Fatalf("first attempt: typed %d, enters %d, %+v", typed, enters, row)
+	delay := wakeBackoff(attempt)
+	if !failReadback {
+		notices++
+		delay = readWait(notices)
 	}
-	// The read wait (#250) delays another attempt for an unread message.
+	next := clock.Add(delay).UnixMilli()
+	if row := messageRow(t, f.s, message.ID); typed != 1 || enters != firstEnters || row.state != "uncertain" || row.wake != reason ||
+		row.reason != deliveryReason || row.notices != notices || row.next != next {
+		t.Fatalf("pane attempt: typed %d, enters %d, %+v, want %d notices and next %d", typed, enters, row, notices, next)
+	}
+	// A failure before Enter waits for transport backoff. A possibly submitted notice
+	// keeps its read wait (#849, PDR 002 Decision 1).
+	clock = time.UnixMilli(next - 1)
+	idle()
 	step(t, f.s)
 	if typed != 1 {
-		t.Fatalf("typed again within the read wait: %d", typed)
+		t.Fatalf("typed again before the deadline: %d", typed)
 	}
-	clock = clock.Add(wakeReadWait + time.Millisecond)
+	clock = time.UnixMilli(next)
 	idle()
 	step(t, f.s)
 	if failReadback {
@@ -352,7 +380,7 @@ func testCodexWakeThroughScheduler(t *testing.T, failReadback bool, firstEnters 
 		return
 	}
 	if typed != 2 || enters != 2 {
-		t.Fatalf("after the read wait: typed %d, enters %d", typed, enters)
+		t.Fatalf("at the read deadline: typed %d, enters %d", typed, enters)
 	}
 }
 
