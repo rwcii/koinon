@@ -28,3 +28,29 @@ func TestGrokCommands(t *testing.T) {
 		})
 	}
 }
+
+func TestDeletedExecutableAgentChecks(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		executable string
+		claude     bool
+		agent      bool
+	}{
+		{"claude deleted", "/synthetic/bin/claude (deleted)", true, true},
+		{"codex deleted", "/synthetic/bin/codex (deleted)", false, true},
+		{"agy deleted", "/synthetic/bin/agy (deleted)", false, true},
+		{"opencode deleted", "/synthetic/bin/opencode (deleted)", false, true},
+		{"grok deleted", "/synthetic/bin/grok (deleted)", false, true},
+		{"other deleted", "/synthetic/bin/other (deleted)", false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			args := []string{"other"}
+			if got := ClaudeCommand(tc.executable, args); got != tc.claude {
+				t.Errorf("ClaudeCommand(%q, %q) = %v, want %v", tc.executable, args, got, tc.claude)
+			}
+			if got := AgentCommand(tc.executable, args); got != tc.agent {
+				t.Errorf("AgentCommand(%q, %q) = %v, want %v", tc.executable, args, got, tc.agent)
+			}
+		})
+	}
+}

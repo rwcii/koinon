@@ -5,6 +5,10 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- On Linux, agent process checks strip the ` (deleted)` suffix from `/proc/<pid>/exe` so
+  Claude, Codex, Antigravity, OpenCode and DeepSeek sessions keep their identity and pane
+  proofs after an in-place CLI update (#845).
+
 ## 2026-12-02 — Pair quality reports and preflight evidence
 
 This release adds a catalog setup item for pair quality at sprint closeout and records

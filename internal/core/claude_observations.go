@@ -6,6 +6,8 @@ import (
 	"errors"
 	"path/filepath"
 	"strings"
+
+	"github.com/rwcii/koinon/internal/platform"
 )
 
 // ObservationReporter pins the live native hook process while its request is served.
@@ -98,6 +100,7 @@ func (s *Store) claudeObservationCaller(ctx context.Context, caller Key, reporte
 }
 
 func observationAgentProcess(exe string, args []string) bool {
+	exe = platform.CleanExecutablePath(exe)
 	if strings.Contains(exe, "/claude/versions/") {
 		return true
 	}

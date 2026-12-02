@@ -10,7 +10,10 @@ import (
 
 // ProcessCommand reports a process's executable path and arguments.
 func ProcessCommand(pid int) (string, []string, error) {
-	base := "/proc/" + strconv.Itoa(pid)
+	return processCommandFrom("/proc/" + strconv.Itoa(pid))
+}
+
+func processCommandFrom(base string) (string, []string, error) {
 	executable, err := os.Readlink(base + "/exe")
 	if err != nil {
 		return "", nil, err
@@ -19,7 +22,7 @@ func ProcessCommand(pid int) (string, []string, error) {
 	if err != nil {
 		return "", nil, err
 	}
-	return executable, strings.Split(strings.TrimRight(string(data), "\x00"), "\x00"), nil
+	return CleanExecutablePath(executable), strings.Split(strings.TrimRight(string(data), "\x00"), "\x00"), nil
 }
 
 // ProcessParents reports the parent of every process this user can see. A process that
