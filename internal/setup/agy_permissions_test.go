@@ -67,6 +67,7 @@ func TestAgyRulesMatchWholeSafeCommandShapes(t *testing.T) {
 		t.Fatalf("got %d review and check rules, want 8", len(patterns))
 	}
 	head := strings.Repeat("a", 40)
+	const id = "review.12345678"
 	for _, table := range []struct {
 		allowed  bool
 		commands []string
@@ -74,8 +75,9 @@ func TestAgyRulesMatchWholeSafeCommandShapes(t *testing.T) {
 		{true, []string{"git diff --check", "git diff --check origin/develop..HEAD", "git diff --check origin/develop...HEAD",
 			"git diff --check release-0.14.0..HEAD^", "go test ./...", "go test -race ./...", "go test -timeout 30m ./...",
 			"go test -race -timeout 30m ./...", "go test -timeout 1m30s -race ./...", "go vet ./...", "gofmt -l .",
-			"koinon review-worktree add " + head, "koinon review-worktree remove", "koinon review-worktree apply review.patch",
-			"koinon review-worktree checkout " + head + " 'one file.txt'"}},
+			"koinon review-worktree add " + head, "koinon review-worktree remove " + id,
+			"koinon review-worktree apply " + id + " review.patch",
+			"koinon review-worktree checkout " + id + " " + head + " 'one file.txt'"}},
 		{false, []string{"git diff --check base HEAD", "git diff --check base....HEAD", "git diff --check ...HEAD",
 			"git diff --check base..HEAD -- a.txt", "git diff --check -- a.txt b.txt", "git diff --check /tmp/a /tmp/b",
 			"git diff --check base..HEAD --output=fixture", "git diff --check --no-index base..HEAD",
@@ -83,8 +85,10 @@ func TestAgyRulesMatchWholeSafeCommandShapes(t *testing.T) {
 			"git apply change.patch", "git checkout HEAD -- .", "git checkout HEAD -- a.txt",
 			"go test -race -race ./...", "go test -timeout 30 ./...", "go test -timeout 30m", "go test -count 1 ./...",
 			"go test -race ./... internal/setup", "go test ./../sibling/...", "go vet -vettool=helper ./...", "gofmt -l . -w",
-			"koinon review-worktree add " + head + " outside", "koinon review-worktree remove --force",
-			"koinon review-worktree apply $PATCH", "koinon review-worktree checkout " + head + " file other"}},
+			"koinon review-worktree add " + head + " outside", "koinon review-worktree remove",
+			"koinon review-worktree remove " + id + " --force", "koinon review-worktree remove ../" + id,
+			"koinon review-worktree apply " + id + " $PATCH",
+			"koinon review-worktree checkout " + id + " " + head + " file other"}},
 	} {
 		for _, command := range table.commands {
 			if match := slices.ContainsFunc(patterns, func(p *regexp.Regexp) bool { return p.MatchString(command) }); match != table.allowed {

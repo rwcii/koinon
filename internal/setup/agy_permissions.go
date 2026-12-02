@@ -45,9 +45,9 @@ const agyReviewPath = ` ([A-Za-z0-9._/-]+|'[^'\r\n]+')`
 
 var agyReviewTreeGrants = []agyCommandGrant{
 	{"koinon review-worktree add", " " + reviewtree.CommitPattern},
-	{"koinon review-worktree remove", ""},
-	{"koinon review-worktree apply", agyReviewPath},
-	{"koinon review-worktree checkout", " " + reviewtree.CommitPattern + agyReviewPath},
+	{"koinon review-worktree remove", " " + reviewtree.IDPattern},
+	{"koinon review-worktree apply", " " + reviewtree.IDPattern + agyReviewPath},
+	{"koinon review-worktree checkout", " " + reviewtree.IDPattern + " " + reviewtree.CommitPattern + agyReviewPath},
 }
 
 // Project facts select only these exact commands (#846, PDR 003 Decision 4).

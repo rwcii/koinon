@@ -19,33 +19,38 @@ import (
 	"github.com/rwcii/koinon/internal/platform"
 )
 
-const CommitPattern = `([0-9a-f]{40}|[0-9a-f]{64})`
+const (
+	CommitPattern = `([0-9a-f]{40}|[0-9a-f]{64})`
+	IDPattern     = `review\.[0-9]+`
+)
 
 var commit = regexp.MustCompile(`^` + CommitPattern + `$`)
+var reviewID = regexp.MustCompile(`^` + IDPattern + `$`)
 
-// Run accepts an operation in cwd. Add provides its own destination. The other
-// operations derive their destination from a checkout created by this command.
+// Run accepts an operation in cwd. Add provides its own destination and ID. Other
+// operations select a checkout by ID and verify that it belongs to this workspace.
 func Run(ctx context.Context, home, cwd string, args []string, out io.Writer) error {
 	if len(args) == 2 && args[0] == "add" && commit.MatchString(args[1]) {
 		return add(ctx, home, cwd, args[1], out)
 	}
-	if len(args) != 0 {
+	if len(args) >= 2 && reviewID.MatchString(args[1]) {
+		id := args[1]
 		switch args[0] {
 		case "remove":
-			if len(args) == 1 {
-				return remove(ctx, home, cwd)
+			if len(args) == 2 {
+				return remove(ctx, home, cwd, id)
 			}
 		case "apply":
-			if len(args) == 2 && validPath(args[1]) {
-				return apply(ctx, home, cwd, args[1])
+			if len(args) == 3 && validPath(args[2]) {
+				return apply(ctx, home, cwd, id, args[2])
 			}
 		case "checkout":
-			if len(args) == 3 && commit.MatchString(args[1]) && validPath(args[2]) {
-				return checkoutFile(ctx, home, cwd, args[1], args[2])
+			if len(args) == 4 && commit.MatchString(args[2]) && validPath(args[3]) {
+				return checkoutFile(ctx, home, cwd, id, args[2], args[3])
 			}
 		}
 	}
-	return errors.New("use koinon review-worktree add COMMIT, remove, apply PATCH, or checkout COMMIT PATH")
+	return errors.New("use koinon review-worktree add COMMIT, remove ID, apply ID PATCH, or checkout ID COMMIT PATH")
 }
 
 func add(ctx context.Context, home, cwd, head string, out io.Writer) error {
@@ -77,12 +82,12 @@ func add(ctx context.Context, home, cwd, head string, out io.Writer) error {
 		// if Git reports a failure after writing anything there.
 		return errors.Join(err, os.Remove(marker), os.Remove(entry))
 	}
-	_, err = fmt.Fprintln(out, checkout)
+	_, err = fmt.Fprintf(out, "%s\t%s\n", filepath.Base(entry), checkout)
 	return err
 }
 
-func remove(ctx context.Context, home, cwd string) error {
-	checkout, source, unlock, err := managed(ctx, home, cwd)
+func remove(ctx context.Context, home, cwd, id string) error {
+	checkout, source, unlock, err := managed(ctx, home, cwd, id)
 	if err != nil {
 		return err
 	}
@@ -101,8 +106,8 @@ func remove(ctx context.Context, home, cwd string) error {
 	return errors.Join(os.Remove(filepath.Join(entry, "source")), os.Remove(entry))
 }
 
-func apply(ctx context.Context, home, cwd, path string) error {
-	checkout, _, unlock, err := managed(ctx, home, cwd)
+func apply(ctx context.Context, home, cwd, id, path string) error {
+	checkout, _, unlock, err := managed(ctx, home, cwd, id)
 	if err != nil {
 		return err
 	}
@@ -129,8 +134,8 @@ func apply(ctx context.Context, home, cwd, path string) error {
 	return err
 }
 
-func checkoutFile(ctx context.Context, home, cwd, head, path string) error {
-	checkout, _, unlock, err := managed(ctx, home, cwd)
+func checkoutFile(ctx context.Context, home, cwd, id, head, path string) error {
+	checkout, _, unlock, err := managed(ctx, home, cwd, id)
 	if err != nil {
 		return err
 	}
@@ -185,21 +190,23 @@ func verifyCommit(ctx context.Context, directory, head string) error {
 	return nil
 }
 
-func managed(ctx context.Context, home, cwd string) (checkout, source string, unlock func(), err error) {
+func managed(ctx context.Context, home, cwd, id string) (checkout, source string, unlock func(), err error) {
 	root, err := reviewRoot(home, false)
 	if err != nil {
 		return "", "", nil, err
 	}
-	checkout, err = repository(ctx, cwd, "--show-toplevel")
+	entry := filepath.Join(root, id)
+	checkout = filepath.Join(entry, "checkout")
+	physical, err := filepath.EvalSymlinks(checkout)
+	if err != nil || physical != checkout {
+		return "", "", nil, errors.New("the review ID does not name a managed checkout path")
+	}
+	caller, err := repository(ctx, cwd, "--show-toplevel")
 	if err != nil {
 		return "", "", nil, err
 	}
-	if err := withinCheckout(checkout, cwd); err != nil {
+	if err := withinCheckout(caller, cwd); err != nil {
 		return "", "", nil, err
-	}
-	entry := filepath.Dir(checkout)
-	if filepath.Base(checkout) != "checkout" || filepath.Dir(entry) != root || !strings.HasPrefix(filepath.Base(entry), "review.") {
-		return "", "", nil, errors.New("run this operation inside a Koinon review checkout")
 	}
 	marker, err := platform.OpenPrivate(filepath.Join(entry, "source"), syscall.O_RDWR)
 	if err != nil {
@@ -216,6 +223,10 @@ func managed(ctx context.Context, home, cwd string) (checkout, source string, un
 		return "", "", nil, errors.New("review checkout has no recorded source")
 	}
 	source = string(sourceBytes)
+	if caller != source && caller != checkout {
+		unlock()
+		return "", "", nil, errors.New("the review ID belongs to a different workspace")
+	}
 	checkoutGit, err := repository(ctx, checkout, "--git-common-dir")
 	if err != nil {
 		unlock()

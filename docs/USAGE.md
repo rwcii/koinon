@@ -176,20 +176,21 @@ See WDR 003, Decision 3.
 
 ### Review checkouts
 
-From the source repository, run `koinon review-worktree add COMMIT` with the full hash of
-the commit already in Git. Record the printed path and use it as the working directory
-for the review. Koinon creates the detached checkout under `~/.cache/koinon/review-worktrees`.
-The command needs no daemon. Git checkout hooks and external filters are disabled (#853).
+From the source workspace, run `koinon review-worktree add COMMIT` with the full hash of
+the commit already in Git. Koinon prints the review ID, a tab, and the absolute checkout
+path. The detached checkout is under `~/.cache/koinon/review-worktrees`. The command needs
+no daemon. Git checkout hooks and external filters are disabled (#853).
 
-Run `koinon review-worktree apply PATCH` from that checkout to apply a regular patch file
-inside it. Run `koinon review-worktree checkout COMMIT PATH` there to restore one tracked
-regular file from a full local commit hash, including the index. Both paths are relative
-to the review checkout root. Quote paths with spaces.
+Use `koinon review-worktree apply ID PATCH` from the source workspace to apply a regular
+patch file stored in the review checkout. Run `koinon review-worktree checkout ID COMMIT PATH`
+to restore one tracked regular file from a full local commit hash, including the index.
+Both path operands are relative to the review checkout root. Quote paths with spaces.
 
 Keep the review report and needed files outside the checkout before cleanup. When the
-review has ended and the checkout is unused, run `koinon review-worktree remove` from it.
+review has ended and the checkout is unused, run `koinon review-worktree remove ID`.
 The command keeps the checkout if Git reports changes, untracked or ignored files, or
-another cleanup error. Return your shell to the surviving source checkout after removal.
+another cleanup error. Antigravity can run each command as a standalone tool call in its
+source workspace.
 
 ## Messages and participants
 

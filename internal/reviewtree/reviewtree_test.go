@@ -41,7 +41,10 @@ func TestReviewCheckoutLifecycle(t *testing.T) {
 	if err := Run(ctx, home, repo, []string{"add", head}, &out); err != nil {
 		t.Fatal(err)
 	}
-	checkout := strings.TrimSpace(out.String())
+	id, checkout, found := strings.Cut(strings.TrimSuffix(out.String(), "\n"), "\t")
+	if !found || !reviewID.MatchString(id) || id != filepath.Base(filepath.Dir(checkout)) {
+		t.Fatalf("unexpected review ID and path: %q", out.String())
+	}
 	reviewRoot, err := reviewRoot(home, false)
 	if err != nil || filepath.Dir(filepath.Dir(checkout)) != reviewRoot {
 		t.Fatalf("unexpected checkout %q in %q: %v", checkout, reviewRoot, err)
@@ -59,24 +62,24 @@ func TestReviewCheckoutLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, args := range [][]string{
-		{"apply", "--unsafe-paths", "review.patch"}, {"apply", "../review.patch"}, {"apply", "symlink.patch"},
-		{"checkout", head, "."}, {"checkout", head, ".. "}, {"checkout", head, "directory/"}, {"checkout", head, "directory"},
-		{"checkout", head, ".git"}, {"remove", "--force"},
+		{"apply", id, "--unsafe-paths", "review.patch"}, {"apply", id, "../review.patch"}, {"apply", id, "symlink.patch"},
+		{"checkout", id, head, "."}, {"checkout", id, head, ".. "}, {"checkout", id, head, "directory/"}, {"checkout", id, head, "directory"},
+		{"checkout", id, head, ".git"}, {"remove", id, "--force"}, {"remove", "../" + id},
 	} {
-		if err := Run(ctx, home, checkout, args, io.Discard); err == nil {
+		if err := Run(ctx, home, repo, args, io.Discard); err == nil {
 			t.Fatalf("accepted %q", args)
 		}
 	}
-	if err := Run(ctx, home, checkout, []string{"apply", "review.patch"}, io.Discard); err != nil {
+	if err := Run(ctx, home, repo, []string{"apply", id, "review.patch"}, io.Discard); err != nil {
 		t.Fatal(err)
 	}
 	file := filepath.Join("directory", "file.txt")
 	requireContents(t, filepath.Join(checkout, file), "changed\n")
 	requireContents(t, filepath.Join(repo, file), "original\n")
-	if err := Run(ctx, home, checkout, []string{"remove"}, io.Discard); err == nil {
+	if err := Run(ctx, home, repo, []string{"remove", id}, io.Discard); err == nil {
 		t.Fatal("removed a modified review checkout")
 	}
-	if err := Run(ctx, home, checkout, []string{"checkout", head, file}, io.Discard); err != nil {
+	if err := Run(ctx, home, repo, []string{"checkout", id, head, file}, io.Discard); err != nil {
 		t.Fatal(err)
 	}
 	requireContents(t, filepath.Join(checkout, file), "original\n")
@@ -86,14 +89,26 @@ func TestReviewCheckoutLifecycle(t *testing.T) {
 		}
 	}
 	writeFixture(t, checkout, "ignored.txt", "retain\n")
-	if err := Run(ctx, home, checkout, []string{"remove"}, io.Discard); err == nil {
+	if err := Run(ctx, home, repo, []string{"remove", id}, io.Discard); err == nil {
 		t.Fatal("removed a review checkout with an ignored file")
 	}
 	requireContents(t, filepath.Join(checkout, "ignored.txt"), "retain\n")
 	if err := os.Remove(filepath.Join(checkout, "ignored.txt")); err != nil {
 		t.Fatal(err)
 	}
-	if err := Run(ctx, home, checkout, []string{"remove"}, io.Discard); err != nil {
+	foreign := t.TempDir()
+	fixtureGit(t, foreign, "init", "-q")
+	if err := Run(ctx, home, foreign, []string{"remove", id}, io.Discard); err == nil {
+		t.Fatal("a different repository removed the review checkout")
+	}
+	alias := "review.99999999999"
+	if err := os.Symlink(filepath.Dir(checkout), filepath.Join(reviewRoot, alias)); err != nil {
+		t.Fatal(err)
+	}
+	if err := Run(ctx, home, repo, []string{"remove", alias}, io.Discard); err == nil {
+		t.Fatal("a symlinked ID removed the review checkout")
+	}
+	if err := Run(ctx, home, repo, []string{"remove", id}, io.Discard); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Dir(checkout)); !os.IsNotExist(err) {
