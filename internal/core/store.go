@@ -1168,9 +1168,6 @@ func (s *Store) Register(ctx context.Context, r Registration) (Session, error) {
 	if !validKey(r.Family, r.ID) || len(r.WakeTarget) > 8192 || !r.Tmux.valid() || r.Clear && (!r.ToolCall || r.Family != "codex") {
 		return Session{}, ErrInvalid
 	}
-	if err := s.waitWakeInFlight(ctx, Key{r.Family, r.ID}); err != nil {
-		return Session{}, err
-	}
 	duration, err := s.ttl(r.TTLSeconds)
 	if err != nil {
 		return Session{}, err
@@ -1208,6 +1205,26 @@ func (s *Store) Register(ctx context.Context, r Registration) (Session, error) {
 	}
 	if !json.Valid(r.WakeTarget) {
 		return Session{}, ErrInvalid
+	}
+	waitKeys := []Key{{r.Family, r.ID}}
+	if common != "" {
+		if rows, err := s.db.QueryContext(ctx, `SELECT name,holder_id FROM names WHERE kind='alias' AND family=? AND repository=?`, r.Family, common); err == nil {
+			for rows.Next() {
+				var address, holder string
+				if rows.Scan(&address, &holder) == nil {
+					if address != "" {
+						waitKeys = append(waitKeys, Key{r.Family, participantKey(address)})
+					}
+					if holder != "" {
+						waitKeys = append(waitKeys, Key{r.Family, holder})
+					}
+				}
+			}
+			rows.Close()
+		}
+	}
+	if err := s.waitWakeInFlight(ctx, waitKeys...); err != nil {
+		return Session{}, err
 	}
 	now := s.now().UnixMilli()
 	tx, err := s.begin(ctx, ordinary)
