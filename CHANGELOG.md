@@ -107,6 +107,7 @@ into a dated release section when promoted to `main`.
 - Preflight fails a lens when the worker reports a JSON error, even if it exits zero. The run
   reports the API status and a bounded reason. When every lens hits the same API error, the
   run explains once why the head was not reviewed. Worker response details stay local (#835).
+- `koinon review-worktree` reports local command errors separately from daemon connection errors (#890).
 
 ## 2026-12-02 — Pair quality reports and preflight evidence
 

@@ -30,7 +30,7 @@ func TestNewestHandoffLineIgnoresTheLocale(t *testing.T) {
 		}
 		var line string
 		for _, l := range strings.Split(string(text), "\n") {
-			if strings.HasPrefix(l, variable+"=$(ls \"$dir\"/") {
+			if strings.HasPrefix(strings.TrimSpace(l), variable+"=$(ls \"$dir\"/") {
 				line = l
 			}
 		}

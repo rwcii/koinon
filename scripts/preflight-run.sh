@@ -345,10 +345,11 @@ EOF
 		status=2
 		;;
 	esac
-	model=unknown
+	models='[]'
 	findings=
 	if [ "$verdict" != failed ]; then
-		model=$(jq -r '.modelUsage | if type == "object" and length == 1 then keys[0] else "unknown" end' "$raw")
+		models=$(jq -cs 'if length == 1 and (.[0].modelUsage | type) == "object"
+			then .[0].modelUsage | keys else [] end' "$raw")
 		# Use the contiguous metadata next to the verdict. The earlier report can quote any text.
 		findings=$(awk '
 			{ sub(/\r$/, "") }
@@ -361,8 +362,9 @@ EOF
 		' "$report")
 	fi
 	results="$results$(jq -cn --arg lens "$lens" --arg verdict "$verdict" --arg reason "$reason" \
-		--arg model "$model" --arg findings "$findings" --argjson worker_error "$recorded_error" '
-		{lens: $lens, verdict: $verdict, reason: $reason, model: $model,
+		--argjson models "$models" --arg findings "$findings" --argjson worker_error "$recorded_error" '
+		{lens: $lens, verdict: $verdict, reason: $reason,
+		 model: ($models | if length == 1 then .[0] else "unknown" end), observed_models: $models,
 		 findings: (if $findings == "" then null elif $findings == "none" then []
 		   else $findings | split("\n") end)}
 		+ (if $worker_error == null then {} else {worker_error: $worker_error} end)

@@ -421,6 +421,7 @@ decline keeps adopted digests. Page all relevant memory_recall receipts.
 - coordinate — Watch the running team and handle permission prompts.
 - handoff — Save your work before a reset or at the end of a session.
 - koinon-guide — Read the installed guidance for your agent family.
+- manage — Review lead coordinators’ evidence and cross-team decisions.
 - pair — Work as driver and observer through committed checkpoints.
 - peer-review — Review a peer's frozen commit and record the verdict.
 - peer-tmux — Inspect a peer's terminal or carry out a requested context reset.
