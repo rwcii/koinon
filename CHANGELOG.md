@@ -5,6 +5,9 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- `koinon review-worktree` manages detached review checkouts in a fixed private directory.
+  Antigravity setup offers exact rules for creating and removing those checkouts, applying a
+  patch within one, or restoring one regular file from a local commit (#853).
 - Paired pull requests and review comments record agent family, model and exact review head.
   At sprint closeout, `scripts/pair-quality.sh` reports the recorded review evidence and gaps
   by family and model. Adopting projects can get it as `setup.pair-quality-reporter` (#858).

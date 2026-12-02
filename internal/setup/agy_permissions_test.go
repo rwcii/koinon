@@ -63,27 +63,83 @@ func TestAgyRulesMatchWholeSafeCommandShapes(t *testing.T) {
 		}
 		patterns = append(patterns, regexp.MustCompile(strings.TrimSuffix(raw, ")")))
 	}
-	if len(patterns) != 4 {
-		t.Fatalf("got %d check rules, want 4", len(patterns))
+	if len(patterns) != 8 {
+		t.Fatalf("got %d review and check rules, want 8", len(patterns))
 	}
+	head := strings.Repeat("a", 40)
 	for _, table := range []struct {
 		allowed  bool
 		commands []string
 	}{
 		{true, []string{"git diff --check", "git diff --check origin/develop..HEAD", "git diff --check origin/develop...HEAD",
 			"git diff --check release-0.14.0..HEAD^", "go test ./...", "go test -race ./...", "go test -timeout 30m ./...",
-			"go test -race -timeout 30m ./...", "go test -timeout 1m30s -race ./...", "go vet ./...", "gofmt -l ."}},
+			"go test -race -timeout 30m ./...", "go test -timeout 1m30s -race ./...", "go vet ./...", "gofmt -l .",
+			"koinon review-worktree add " + head, "koinon review-worktree remove", "koinon review-worktree apply review.patch",
+			"koinon review-worktree checkout " + head + " 'one file.txt'"}},
 		{false, []string{"git diff --check base HEAD", "git diff --check base....HEAD", "git diff --check ...HEAD",
 			"git diff --check base..HEAD -- a.txt", "git diff --check -- a.txt b.txt", "git diff --check /tmp/a /tmp/b",
 			"git diff --check base..HEAD --output=fixture", "git diff --check --no-index base..HEAD",
 			"git worktree add --detach /tmp/review HEAD", "git worktree remove /tmp/review", "git worktree prune",
 			"git apply change.patch", "git checkout HEAD -- .", "git checkout HEAD -- a.txt",
 			"go test -race -race ./...", "go test -timeout 30 ./...", "go test -timeout 30m", "go test -count 1 ./...",
-			"go test -race ./... internal/setup", "go test ./../sibling/...", "go vet -vettool=helper ./...", "gofmt -l . -w"}},
+			"go test -race ./... internal/setup", "go test ./../sibling/...", "go vet -vettool=helper ./...", "gofmt -l . -w",
+			"koinon review-worktree add " + head + " outside", "koinon review-worktree remove --force",
+			"koinon review-worktree apply $PATCH", "koinon review-worktree checkout " + head + " file other"}},
 	} {
 		for _, command := range table.commands {
 			if match := slices.ContainsFunc(patterns, func(p *regexp.Regexp) bool { return p.MatchString(command) }); match != table.allowed {
 				t.Errorf("%q matched %v, want %v", command, match, table.allowed)
+			}
+		}
+	}
+}
+
+func TestAgyReviewPermissionsExcludeRawPathOperations(t *testing.T) {
+	root := t.TempDir()
+	repository := filepath.Join(root, "repository")
+	init := exec.Command("git", "init", "-q", repository)
+	init.Env = append(core.CleanGitEnvironment(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+os.DevNull)
+	if out, err := init.CombinedOutput(); err != nil {
+		t.Fatalf("initialize Git fixture: %v %s", err, out)
+	}
+	settings := filepath.Join(root, "agy.json")
+	offer, err := Permissions(Options{
+		Family: "agy", AgySettings: settings,
+		AgyChecks: AgyCheckFacts{required: agyProjectGrants},
+	}, false)
+	if err != nil || offer.Outcome != "missing" {
+		t.Fatalf("permissions offer: %+v, %v", offer, err)
+	}
+	worktree := ShellWord(filepath.Join(root, "review-worktrees", "review.example"))
+	inside := ShellWord(filepath.Join(repository, "tracked.txt"))
+	outside := ShellWord(filepath.Join(root, "outside.txt"))
+	commands := []string{
+		"git diff " + inside + " " + outside,
+		"git checkout HEAD -- .",
+		"git checkout HEAD -- '.. '",
+		"git checkout HEAD -- directory/",
+		"git worktree add " + ShellWord(filepath.Join(root, "outside-checkout")),
+		"git apply --unsafe-paths --directory=directory change.patch",
+		"git diff --output=report.txt HEAD^..HEAD",
+		"git worktree remove --force " + worktree,
+		"git worktree remove --force -- " + worktree,
+	}
+	for _, rule := range offer.Missing {
+		policy, ok := strings.CutPrefix(rule, "command(")
+		if !ok {
+			continue
+		}
+		policy = strings.TrimSuffix(policy, ")")
+		pattern := `^` + regexp.QuoteMeta(policy) + `(?: |$)`
+		if expression, ok := strings.CutPrefix(policy, "regex:"); ok {
+			pattern = expression
+		} else if policy == "*" {
+			pattern = `.*`
+		}
+		matches := regexp.MustCompile(pattern)
+		for _, command := range commands {
+			if matches.MatchString(command) {
+				t.Errorf("permission %q matches raw command %q", rule, command)
 			}
 		}
 	}

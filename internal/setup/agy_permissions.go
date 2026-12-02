@@ -14,6 +14,7 @@ import (
 	"github.com/rwcii/koinon/internal/core"
 	"github.com/rwcii/koinon/internal/library"
 	"github.com/rwcii/koinon/internal/platform"
+	"github.com/rwcii/koinon/internal/reviewtree"
 )
 
 const (
@@ -39,6 +40,15 @@ func (g agyCommandGrant) rule() string {
 // The shared review check takes an optional commit range and no path arguments
 // (#846, PDR 003 Decision 4).
 var agyGitReviewGrant = agyCommandGrant{"git diff --check", "( " + agyGitCommit + `\.\.\.?` + agyGitCommit + `)?`}
+
+const agyReviewPath = ` ([A-Za-z0-9._/-]+|'[^'\r\n]+')`
+
+var agyReviewTreeGrants = []agyCommandGrant{
+	{"koinon review-worktree add", " " + reviewtree.CommitPattern},
+	{"koinon review-worktree remove", ""},
+	{"koinon review-worktree apply", agyReviewPath},
+	{"koinon review-worktree checkout", " " + reviewtree.CommitPattern + agyReviewPath},
+}
 
 // Project facts select only these exact commands (#846, PDR 003 Decision 4).
 var agyProjectGrants = []agyCommandGrant{
@@ -73,6 +83,9 @@ func (facts AgyCheckFacts) rules() []string {
 
 func agyPermissions(facts AgyCheckFacts) []string {
 	rules := append(slices.Clone(AgyPermissions), agyGitReviewGrant.rule())
+	for _, grant := range agyReviewTreeGrants {
+		rules = append(rules, grant.rule())
+	}
 	return append(rules, facts.rules()...)
 }
 
@@ -88,9 +101,11 @@ func agyCoveringRules(rule string) []string {
 		if rule == agyGitReviewGrant.rule() {
 			return agyPrefixes(agyGitReviewGrant.command, true)
 		}
-		for _, grant := range agyProjectGrants {
-			if rule == grant.rule() {
-				return agyPrefixes(grant.command, true)
+		for _, grants := range [][]agyCommandGrant{agyProjectGrants, agyReviewTreeGrants} {
+			for _, grant := range grants {
+				if rule == grant.rule() {
+					return agyPrefixes(grant.command, true)
+				}
 			}
 		}
 	}

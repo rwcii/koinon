@@ -174,6 +174,23 @@ closing keyword such as `Fixes #31`. The results are `rows.tsv` and `report.md`,
 Use `--provenance FILE` for the output of the optional `Pair quality provenance command` fact, one `FULLSHA<TAB>MODEL-ID` record per line.
 See WDR 003, Decision 3.
 
+### Review checkouts
+
+From the source repository, run `koinon review-worktree add COMMIT` with the full hash of
+the commit already in Git. Record the printed path and use it as the working directory
+for the review. Koinon creates the detached checkout under `~/.cache/koinon/review-worktrees`.
+The command needs no daemon. Git checkout hooks and external filters are disabled (#853).
+
+Run `koinon review-worktree apply PATCH` from that checkout to apply a regular patch file
+inside it. Run `koinon review-worktree checkout COMMIT PATH` there to restore one tracked
+regular file from a full local commit hash, including the index. Both paths are relative
+to the review checkout root. Quote paths with spaces.
+
+Keep the review report and needed files outside the checkout before cleanup. When the
+review has ended and the checkout is unused, run `koinon review-worktree remove` from it.
+The command keeps the checkout if Git reports changes, untracked or ignored files, or
+another cleanup error. Return your shell to the surviving source checkout after removal.
+
 ## Messages and participants
 
 Add the [recommended native permissions](PERMISSIONS.md) for each family. The file gives

@@ -457,6 +457,9 @@ when Antigravity asks.
 At a terminal, install and setup also offer git diff --check with an optional two-dot or
 three-dot commit range and the Go checks selected by the project's check facts (#846, PDR 003 Decision 4).
 The offer shows the source and user-wide scope.
+The offer also includes koinon review-worktree add COMMIT, remove, apply PATCH and checkout
+COMMIT PATH (#853). Add prints a detached checkout under ~/.cache/koinon/review-worktrees.
+Run the other operations from that checkout. Remove requires a clean checkout.
 The command matching details in the permissions reference were checked on Antigravity 1.5.20.
 See https://github.com/rwcii/koinon/blob/develop/docs/PERMISSIONS.md for tool purposes,
 paths/connections and optional terminal operations.

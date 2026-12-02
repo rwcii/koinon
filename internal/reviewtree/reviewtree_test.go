@@ -1,0 +1,151 @@
+package reviewtree
+
+import (
+	"bytes"
+	"context"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/rwcii/koinon/internal/core"
+)
+
+func TestReviewCheckoutLifecycle(t *testing.T) {
+	ctx := context.Background()
+	home := t.TempDir()
+	repo := t.TempDir()
+	fixtureGit(t, repo, "init", "-q")
+	writeFixture(t, repo, ".gitignore", "ignored.txt\n")
+	writeFixture(t, repo, "directory/file.txt", "original\n")
+	writeFixture(t, repo, ".gitattributes", "directory/file.txt filter=review-fixture\n")
+	fixtureGit(t, repo, "add", ".")
+	fixtureGit(t, repo, "commit", "-qm", "original")
+	head := fixtureGit(t, repo, "rev-parse", "HEAD")
+	marker := filepath.Join(repo, "hook-ran")
+	hook := "#!/bin/sh\nprintf fixture > '" + marker + "'\n"
+	if err := os.WriteFile(filepath.Join(repo, ".git", "hooks", "post-checkout"), []byte(hook), 0700); err != nil {
+		t.Fatal(err)
+	}
+	fixtureGit(t, repo, "config", "filter.review-fixture.smudge", "exit 71")
+	fixtureGit(t, repo, "config", "filter.review-fixture.required", "true")
+
+	for _, args := range [][]string{{"add", "HEAD"}, {"add", head, filepath.Join(home, "outside")}, {"remove"}} {
+		if err := Run(ctx, home, repo, args, io.Discard); err == nil {
+			t.Fatalf("accepted %q", args)
+		}
+	}
+	var out bytes.Buffer
+	if err := Run(ctx, home, repo, []string{"add", head}, &out); err != nil {
+		t.Fatal(err)
+	}
+	checkout := strings.TrimSpace(out.String())
+	reviewRoot, err := reviewRoot(home, false)
+	if err != nil || filepath.Dir(filepath.Dir(checkout)) != reviewRoot {
+		t.Fatalf("unexpected checkout %q in %q: %v", checkout, reviewRoot, err)
+	}
+	if _, err := os.Stat(marker); !os.IsNotExist(err) {
+		t.Fatalf("post-checkout hook marker: %v", err)
+	}
+	if got := fixtureGit(t, checkout, "rev-parse", "HEAD"); got != head {
+		t.Fatalf("HEAD = %q, want %q", got, head)
+	}
+
+	patch := "diff --git a/directory/file.txt b/directory/file.txt\n--- a/directory/file.txt\n+++ b/directory/file.txt\n@@ -1 +1 @@\n-original\n+changed\n"
+	writeFixture(t, checkout, "review.patch", patch)
+	if err := os.Symlink(filepath.Join(checkout, "review.patch"), filepath.Join(checkout, "symlink.patch")); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{
+		{"apply", "--unsafe-paths", "review.patch"}, {"apply", "../review.patch"}, {"apply", "symlink.patch"},
+		{"checkout", head, "."}, {"checkout", head, ".. "}, {"checkout", head, "directory/"}, {"checkout", head, "directory"},
+		{"checkout", head, ".git"}, {"remove", "--force"},
+	} {
+		if err := Run(ctx, home, checkout, args, io.Discard); err == nil {
+			t.Fatalf("accepted %q", args)
+		}
+	}
+	if err := Run(ctx, home, checkout, []string{"apply", "review.patch"}, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join("directory", "file.txt")
+	requireContents(t, filepath.Join(checkout, file), "changed\n")
+	requireContents(t, filepath.Join(repo, file), "original\n")
+	if err := Run(ctx, home, checkout, []string{"remove"}, io.Discard); err == nil {
+		t.Fatal("removed a modified review checkout")
+	}
+	if err := Run(ctx, home, checkout, []string{"checkout", head, file}, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	requireContents(t, filepath.Join(checkout, file), "original\n")
+	for _, path := range []string{"review.patch", "symlink.patch"} {
+		if err := os.Remove(filepath.Join(checkout, path)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeFixture(t, checkout, "ignored.txt", "retain\n")
+	if err := Run(ctx, home, checkout, []string{"remove"}, io.Discard); err == nil {
+		t.Fatal("removed a review checkout with an ignored file")
+	}
+	requireContents(t, filepath.Join(checkout, "ignored.txt"), "retain\n")
+	if err := os.Remove(filepath.Join(checkout, "ignored.txt")); err != nil {
+		t.Fatal(err)
+	}
+	if err := Run(ctx, home, checkout, []string{"remove"}, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Dir(checkout)); !os.IsNotExist(err) {
+		t.Fatalf("removed checkout still has a reservation: %v", err)
+	}
+	if got := fixtureGit(t, repo, "worktree", "list", "--porcelain"); strings.Contains(got, checkout) {
+		t.Fatalf("stale Git worktree entry: %s", got)
+	}
+}
+
+func TestReviewRootDoesNotFollowSymlink(t *testing.T) {
+	home, outside := t.TempDir(), t.TempDir()
+	if err := os.Symlink(outside, filepath.Join(home, ".cache")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := reviewRoot(home, true); err == nil {
+		t.Fatal("accepted a symlink in the review root")
+	}
+	entries, err := os.ReadDir(outside)
+	if err != nil || len(entries) != 0 {
+		t.Fatalf("outside directory was changed: %v, %v", entries, err)
+	}
+}
+
+func fixtureGit(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	options := []string{"-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "-c", "commit.gpgsign=false"}
+	cmd := exec.Command("git", append(options, args...)...)
+	cmd.Dir = dir
+	cmd.Env = append(core.CleanGitEnvironment(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+os.DevNull)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %s: %v: %s", args[0], err, out)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+func writeFixture(t *testing.T, root, path, content string) {
+	t.Helper()
+	name := filepath.Join(root, path)
+	if err := os.MkdirAll(filepath.Dir(name), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(name, []byte(content), 0600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func requireContents(t *testing.T, path, want string) {
+	t.Helper()
+	got, err := os.ReadFile(path)
+	if err != nil || string(got) != want {
+		t.Fatalf("%s = %q, want %q: %v", path, got, want, err)
+	}
+}

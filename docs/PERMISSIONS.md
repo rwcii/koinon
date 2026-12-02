@@ -260,6 +260,12 @@ or `A...B`, between two commit names such as `origin/develop` and `HEAD`. It tak
 no path arguments. Other Git review commands, including
 worktree, apply and checkout commands, use agy's normal permission flow.
 
+The offer includes four anchored `koinon review-worktree` rules for #853. The rules match
+one command at a time. Koinon checks the actual repository and paths before it runs Git.
+Use a full local commit hash for `add` and `checkout`. Use a relative path for `apply`
+and `checkout`, with single quotes when it contains spaces. See the review checkout workflow
+in [Usage](USAGE.md#review-checkouts).
+
 Run setup or install from a worktree to include its check rules. Koinon scans
 `Required checks` in `.koinon/skills/check.md`. Standalone lines, bullet entries, and
 lines inside a code fence can select `go test ./...`, `go vet ./...`, or `gofmt -l .`.
