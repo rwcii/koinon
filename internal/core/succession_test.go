@@ -498,6 +498,7 @@ func TestToolCallRoutes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	seedState(t, root)
 	d, err := Start(Config{StateDir: root, Listen: []string{"127.0.0.1:0"}})
 	if err != nil {
 		t.Fatal(err)

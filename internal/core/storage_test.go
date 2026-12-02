@@ -152,7 +152,8 @@ func outsideReader(path string) int {
 // does: exclusive locking still keeps the log index in memory, and a second connection is
 // refused (#355).
 func TestReopenedStoreHasNoSharedMemory(t *testing.T) {
-	root := t.TempDir()
+	root := filepath.Join(t.TempDir(), "state")
+	seedState(t, root)
 	s, err := openStore(root)
 	if err != nil {
 		t.Fatal(err)
