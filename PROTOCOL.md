@@ -1793,11 +1793,14 @@ read precedes `/session/ID/prompt_async`; an omitted status counts as idle only 
 
 Grok (#254) types the notice into the session's own tmux pane: the socket and pane that
 `koinon mcp` proved at the launched session's registration to hold its host, never a path or
-pane from model input. Before each wake the daemon proves the pane again: the host process
+pane from model input. Its screen checks currently have Linux evidence (Grok Build 1.0.50 on
+Linux; macOS evidence is not yet recorded, #871). Before each wake the daemon proves the pane again: the host process
 still has its recorded start value, and the pane's process is the host or an ancestor of it
 with no other agent process between them. Otherwise the wake waits with
 `grok_target_unavailable` and sends nothing; when tmux could not run (see Verified succession),
-it waits with `tmux_unavailable`. It then reads the pane and types only when Grok
+it waits with `tmux_unavailable`. Before reading or typing into the pane it checks
+`#{pane_in_mode}` on the same tmux socket; when the pane is in a mode such as copy mode, it
+sends nothing, waits with `pane_in_mode`, and retries with normal backoff (#871). It then reads the pane and types only when Grok
 is idle: every line of the last input box (`│ ❯` and its bordered continuation lines) is
 empty, no line is the running-turn status (a spinner glyph that ends with `[stop]`), and no
 line below the box shows a cancel shortcut (Grok Build 1.0.50 keeps the box empty during a
@@ -1814,7 +1817,10 @@ key the daemon proves the pane as for Grok and proves that the pane's terminal g
 the host: the host shares the pane process's terminal and is in its foreground process group,
 and every other member of that group is an ancestor of the host. A child of the host that holds
 the foreground is refused. Otherwise the wake waits with `codex_target_unavailable`, or with
-`tmux_unavailable` when tmux could not run (#418); the message stays queued and is tried again. Codex CLI
+`tmux_unavailable` when tmux could not run (#418); the message stays queued and is tried again.
+Before reading or typing into the pane it checks `#{pane_in_mode}` on the same tmux socket; when
+the pane is in a mode such as copy mode, it sends nothing, waits with `pane_in_mode`, and retries
+with normal backoff (#871). Codex CLI
 0.162.0 shows no busy marker while a reply streams, so the wake also requires the session's
 observed activity to be `idle`. An unknown or busy activity waits with `receiver_busy`, as does
 a screen that shows the running-turn status (`Working (… esc to interrupt)`) or whose input

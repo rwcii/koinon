@@ -40,6 +40,9 @@ into a dated release section when promoted to `main`.
   so Claude, Codex, Antigravity, OpenCode and Grok sessions keep their identity and pane
   proofs after an in-place CLI update, and Claude observation ancestry checks keep
   recognizing replaced `deepseek` and `dsh` processes (#845).
+- Codex and Grok pane wakes check `#{pane_in_mode}` on the target pane's tmux socket before
+  capturing or typing; when the pane is in copy mode, they send no keys, record `pane_in_mode`,
+  and retry under the existing backoff (#871).
 
 ## 2026-12-02 — Pair quality reports and preflight evidence
 
