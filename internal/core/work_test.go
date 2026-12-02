@@ -1292,9 +1292,17 @@ func TestWorkCatalogRefusesExtraObjects(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.db.Close()
-	if reopened, err := openStore(root); err == nil {
-		reopened.db.Close()
-		t.Fatal("extra object in schema 4 accepted")
+	if reopened, err := openStore(root); err == nil || !strings.Contains(err.Error(), "schema objects") {
+		if reopened != nil {
+			reopened.db.Close()
+		}
+		t.Fatalf("open with an extra object in schema 4: %v", err)
+	}
+	raw := rawStore(t, root)
+	defer raw.Close()
+	var version int
+	if err := raw.QueryRow(`PRAGMA user_version`).Scan(&version); err != nil || version != 4 {
+		t.Fatalf("version after refusing an extra object: %d %v", version, err)
 	}
 }
 

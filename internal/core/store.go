@@ -275,38 +275,38 @@ func openStoreFile(root, name string) (*Store, error) {
 		db.Close()
 		return nil, errors.New("unsupported Go state schema")
 	}
-	// The catalog is checked as found and again after the migration, before any write.
+	// Check the catalog as found. An upgrade also validates the catalog it writes.
 	if err := checkCatalog(db, version); err != nil {
 		db.Close()
 		return nil, err
 	}
-	var links []migrationLink
-	if version > 0 && version < 40 {
-		// The reconciliation of schema 40 reads the paired computers. A missing link file is
-		// no pair; an unreadable one stops the open before the migration, so the one-time
-		// reconciliation is never skipped.
-		st, err := link.ReadState(root)
-		if err != nil {
+	if version < schemaVersion {
+		var links []migrationLink
+		if version > 0 && version < 40 {
+			// The reconciliation of schema 40 reads the paired computers. A missing link file is
+			// no pair; an unreadable one stops the open before the migration, so the one-time
+			// reconciliation is never skipped.
+			st, err := link.ReadState(root)
+			if err != nil {
+				db.Close()
+				return nil, err
+			}
+			links = append(links, migrationLink{pairs: pairRefs(st), now: time.Now().UnixMilli()})
+		}
+		if err := migrate(db, version, schemaVersion, links...); err != nil {
 			db.Close()
 			return nil, err
 		}
-		links = append(links, migrationLink{pairs: pairRefs(st), now: time.Now().UnixMilli()})
-	}
-	if err := migrate(db, version, schemaVersion, links...); err != nil {
-		db.Close()
-		return nil, err
-	}
-	if version < schemaVersion {
 		// A table rebuild frees the old table's pages; return them before the first
 		// write, so the page count that every ceiling reads holds only live pages.
 		if _, err := db.Exec("PRAGMA incremental_vacuum"); err != nil {
 			db.Close()
 			return nil, err
 		}
-	}
-	if err := checkCatalog(db, schemaVersion); err != nil {
-		db.Close()
-		return nil, err
+		if err := checkCatalog(db, schemaVersion); err != nil {
+			db.Close()
+			return nil, err
+		}
 	}
 	if err := configure(db); err != nil {
 		db.Close()
