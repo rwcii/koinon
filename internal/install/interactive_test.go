@@ -33,11 +33,29 @@ func TestInstallOffersAgyProjectRules(t *testing.T) {
 	if err := os.WriteFile(facts, []byte("## Version\n1\n## Skill\ncheck\n## Sources\n- AGENTS.md\n## Base branch\norigin/develop\n## Required checks\ngo test -race -timeout 30m ./...\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	e.o.Agents = []string{"agy"}
 	e.o.AgyRoot = filepath.Join(t.TempDir(), "config")
-	e.o.ReadAgyCheckFacts = setup.ReadAgyCheckFacts
+	settings := filepath.Join(filepath.Dir(e.o.AgyRoot), "antigravity-cli", "settings.json")
+	if err := os.MkdirAll(filepath.Dir(settings), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(settings, []byte(`{"permissions":{"allow":["mcp(koinon/*)","command(koinon guide --agent agy)","command(git diff --check)"]}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	lookups := 0
+	e.o.ReadAgyCheckFacts = func(ctx context.Context) setup.AgyCheckFacts {
+		lookups++
+		return setup.ReadAgyCheckFacts(ctx)
+	}
 	e.o.Inspect = func(_ context.Context, o setup.Options) setup.Inspection {
-		return setup.Inspection{Family: o.Family}
+		in := setup.Inspection{Family: o.Family}
+		if o.Family == "agy" {
+			p, err := setup.Permissions(o, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			in.CLI, in.Configured, in.Permissions = "/bin/agy", true, &p
+		}
+		return in
 	}
 	e.o.Permissions = setup.Permissions
 	var told bytes.Buffer
@@ -50,13 +68,12 @@ func TestInstallOffersAgyProjectRules(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(r.Permissions) != 1 || r.Permissions[0].Outcome != "added" ||
-		!slices.ContainsFunc(r.Permissions[0].Added, func(rule string) bool { return strings.HasPrefix(rule, `command(regex:^go\x20test`) }) ||
-		!slices.ContainsFunc(r.Permissions[0].Added, func(rule string) bool { return strings.HasPrefix(rule, `command(regex:^git\x20diff\x20--check`) }) {
+		!slices.ContainsFunc(r.Permissions[0].Added, func(rule string) bool { return strings.HasPrefix(rule, `command(regex:^go\x20test`) }) {
 		t.Fatalf("permission report: %+v", r.Permissions)
 	}
-	if s := told.String(); !strings.Contains(s, "shared Koinon and Git check rules") || !strings.Contains(s, facts) ||
-		!strings.Contains(s, "apply in all workspaces") {
-		t.Fatalf("permission offer: %s", s)
+	if s := told.String(); lookups != 1 || !strings.Contains(s, "set up (/bin/agy); permission rules missing") ||
+		!strings.Contains(s, facts) || !strings.Contains(s, "apply in all workspaces") {
+		t.Fatalf("permission offer with %d lookups: %s", lookups, s)
 	}
 }
 
@@ -81,13 +98,13 @@ func TestNonTerminalInstallReportsAgyProjectRules(t *testing.T) {
 }
 
 func TestTerminalInstallScopesAgyProjectLookup(t *testing.T) {
-	for _, installed := range []bool{false, true} {
+	for _, fixture := range []struct{ installed, configured bool }{{false, false}, {true, false}, {true, true}} {
 		e := newEnv(t, "systemd")
 		e.o.AgyRoot = filepath.Join(t.TempDir(), "config")
 		e.o.Inspect = func(_ context.Context, o setup.Options) setup.Inspection {
 			in := setup.Inspection{Family: o.Family}
-			if installed && o.Family == "agy" {
-				in.CLI, in.Configured = "/bin/agy", true
+			if fixture.installed && o.Family == "agy" {
+				in.CLI, in.Configured = "/bin/agy", fixture.configured
 			}
 			return in
 		}
@@ -103,8 +120,8 @@ func TestTerminalInstallScopesAgyProjectLookup(t *testing.T) {
 		if _, err := Install(context.Background(), e.o); err != nil {
 			t.Fatal(err)
 		}
-		if (calls == 1) != installed || calls > 1 || strings.Contains(out.String(), "agy: fixture project check note") != installed {
-			t.Fatalf("agy installed=%v: lookups=%d, output=%s", installed, calls, &out)
+		if (calls == 1) != fixture.installed || calls > 1 || strings.Contains(out.String(), "agy: fixture project check note") != fixture.installed {
+			t.Fatalf("agy installed=%v configured=%v: lookups=%d, output=%s", fixture.installed, fixture.configured, calls, &out)
 		}
 	}
 }

@@ -260,15 +260,21 @@ or `A...B`, between two commit names such as `origin/develop` and `HEAD`. It tak
 no path arguments. Other Git review commands, including
 worktree, apply and checkout commands, use agy's normal permission flow.
 
+The bare `git diff --check` reads the working tree and can refresh the index. During that
+work Git can invoke a `core.fsmonitor` hook or a `filter.<name>.clean` command configured
+in the repository's local Git configuration.
+The commit-range forms compare committed trees and skip the working-tree refresh.
+
 Run setup or install from a worktree to include its check rules. Koinon scans
-`Required checks` in `.koinon/skills/check.md`. Standalone lines, bullet entries, and
-lines inside a code fence can select `go test ./...`, `go vet ./...`, or `gofmt -l .`.
+`Required checks` in `.koinon/skills/check.md`. Standalone lines, `- ` and `* ` bullets,
+and lines inside a code fence can select `go test ./...`, `go vet ./...`, or `gofmt -l .`.
+An entire command on a line may be enclosed in single backticks.
 For `go test`, `-race` and `-timeout DURATION` are optional and go before `./...`.
 Other flags, operands or command lines leave that check in the normal permission flow.
 A skipped line leaves subsequent checks eligible. The project rules appear under their
 own heading with the source file.
 
-The Antigravity CLI permission file belongs to the user. The project check rules
+The Antigravity CLI permission file belongs to the user. The shared and project check rules
 apply in every workspace after acceptance. Running a check such as `go test` executes
 code from the directory it runs in. Go can fetch modules or its toolchain. The CLI documents a session-only `--settings`
 override and a global permission file. Koinon uses the global file for this offer.
@@ -277,8 +283,9 @@ Non-terminal `koinon setup agy` and `koinon install --agent agy` report the prop
 rules in the agy setup result. For a manual merge, copy the full strings from
 `permissions.missing`. At a terminal, accepted rules appear in the existing
 `permissions.added` list. The report includes the check facts source and explains a
-lookup or validation failure when one occurs. Missing Git, a directory with no worktree
-and a worktree with no eligible check get no diagnostic. Install reads the facts when
+lookup or validation failure when one occurs. Missing Git, including the macOS shim's
+missing developer tools response, a directory with no worktree, and a worktree with no
+eligible check get no diagnostic. Install reads the facts when
 it finds the agy CLI during its terminal review or when agy is selected. Removing the
 agy status line with `koinon setup agy --remove-status-line` skips the lookup.
 

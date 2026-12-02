@@ -125,7 +125,8 @@ func ReadAgyCheckFacts(ctx context.Context) AgyCheckFacts {
 	case errors.Is(err, exec.ErrNotFound):
 		return AgyCheckFacts{}
 	case errors.As(err, &exit) && (strings.Contains(string(exit.Stderr), "not a git repository") ||
-		strings.Contains(string(exit.Stderr), "must be run in a work tree")):
+		strings.Contains(string(exit.Stderr), "must be run in a work tree") ||
+		strings.Contains(string(exit.Stderr), "xcode-select: note: No developer tools were found")):
 		return AgyCheckFacts{}
 	case err != nil:
 		return AgyCheckFacts{Note: "Git could not identify a worktree. Project check rules were skipped."}
@@ -172,7 +173,12 @@ func agyCheckFacts(root string) AgyCheckFacts {
 	}
 	for _, line := range strings.Split(facts.Fields["Required checks"], "\n") {
 		line = strings.TrimSpace(line)
-		line = strings.TrimPrefix(line, "- ")
+		if strings.HasPrefix(line, "- ") || strings.HasPrefix(line, "* ") {
+			line = strings.TrimSpace(line[2:])
+		}
+		if strings.HasPrefix(line, "`") && strings.HasSuffix(line, "`") && strings.Count(line, "`") == 2 {
+			line = strings.TrimSpace(line[1 : len(line)-1])
+		}
 		for i, pattern := range agyProjectPatterns {
 			if pattern.MatchString(line) && !slices.Contains(result.required, agyProjectGrants[i]) {
 				result.required = append(result.required, agyProjectGrants[i])

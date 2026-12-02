@@ -5,6 +5,10 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- Antigravity install review uses the project check facts before showing permission state.
+  Facts accept Markdown bullets and inline code entries. The offer names the scope of both
+  rule groups, and a missing macOS developer Git stays quiet (#856).
+
 ## 2026-12-02 — Pair quality reports and preflight evidence
 
 This release adds a catalog setup item for pair quality at sprint closeout and records
