@@ -27,7 +27,10 @@ feature requirements, candidate destinations and any repository-fact schema. It 
 include this repository's fact values. `--state-dir` and `--address` select the daemon as
 for the other commands.
 
-Every connection's instructions and `koinon guide --agent FAMILY` mention the catalog.
+At each MCP connection, the instructions tell agents to read `koinon guide --agent FAMILY`
+at session start, put maintainer questions and requests on the decision board, and continue
+work that can proceed. The guide lists when to use each shipped skill (PDR 005, Decision 4).
+The instructions and guide both point to the catalog.
 Machine-wide skills are the recommended default; project-local adoption is an explicit
 alternative. Destination metadata includes native discovery evidence and identifies
 unverified support. List/read inspect no installed files and report no present, missing,

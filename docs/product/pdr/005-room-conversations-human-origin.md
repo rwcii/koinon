@@ -42,6 +42,8 @@ The reviewed plan answers all three. On 2026-10-12 the maintainer decided the ex
 and that a dashboard post is the maintainer's instruction and approval (#306), and approved
 the plan's room addressing and membership at Gate B (#217 comment 6129177109). On 2026-10-26
 the maintainer removed the exchange bound (#493): agents post in a room without an allowance.
+On 2026-12-01 the maintainer approved decision-board guidance and a skill index for the agent
+primer (#870).
 
 ---
 
@@ -52,8 +54,9 @@ the maintainer removed the exchange bound (#493): agents post in a room without 
 3. Decision 2: A maintainer-set allowance for agent posts (deprecated)
 4. Decision 3: A dashboard post is the maintainer's instruction and approval
 5. Decision 4: Sender session names in delivered messages
-6. Conclusion
-7. Document History
+6. Decision 5: Questions and approvals on the decision board
+7. Conclusion
+8. Document History
 
 ---
 
@@ -464,17 +467,74 @@ agent's terminal.
   verified session name, including existing rows and the current paired-computer wire
   format. [Issue #883](https://github.com/rwcii/koinon/issues/883)
 
-## Conclusion
+---
+
+## 6. Decision 5: Questions and approvals on the decision board
+
+**Decided by** Robert Capps. **Date** 2026-12-01, decision board. The primer card was
+approved at 23:03 UTC and the follow-up card at 23:04 UTC.
+
+### Context
+
+On 2026-10-26 Robert asked, “how would I know there were decisions if they were not
+posted to the decision board?” On 2026-10-27 he said, “remember, we have a decisions
+board for a reason.” On 2026-12-01 he asked, “Does our agent how-to primer on Koinon
+(received on first connect) include description of the Koinon tools and skills, and how
+and when to use them? I am constantly reminding the agents to not place things in the
+chat transcript and idle, and to use the decision board.”
+His follow-up question was “are there other items we should cover here?”
+[Maintainer approval and primer scope](https://github.com/rwcii/koinon/issues/870#issuecomment-7328724729)
+[Follow-up approval and scope](https://github.com/rwcii/koinon/issues/870#issuecomment-7328763431)
+
+The options were to update the record and guide alone or also update the first-connect
+instructions. The follow-up options were to include the five rules in this change or
+defer them to another pull request.
+
+### Decision
+
+Each question or request for the maintainer goes on the decision board at once through
+`decision_create`, including questions and requests raised in chat or a terminal. Only the
+action on the card waits for its verdict. The agent continues other work. At the start of each session the agent reads `koinon guide --agent FAMILY`.
+
+Robert also approved five rules for the guide:
+
+1. The author of an approved card does the work and runs its command. Robert, 2026-12-01:
+   “I thought I was approving the change. The agent should complete it.”
+2. File an issue at once for a defect found during use. Robert, 2026-10-13: “If you find
+   a bug during use, file them. Don't let it drop.”
+3. File an issue for deferred work. Robert, 2026-11-14: “File an issue to track any item
+   we push off, so it's not lost.”
+4. If a tool or approval check refuses an approved action, open a card at once with the
+   exact command and refusal text. Continue other work. This records the direction
+   relayed on 2026-12-01 to open the card in the same minute.
+5. Use synthetic details in public issues, pull requests and comments. Replace private
+   names, paths, addresses and workspace details. If a post discloses private details,
+   delete it and repost with synthetic details. An edit keeps the history. The approval
+   addressed a workspace disclosed in an issue on 2026-12-01 and an address disclosed in
+   a review on 2026-11-06.
+
+### Reason and scope
+
+The first-connect text reaches agents before they read the guide. It states the session-start
+command, board rule, rule for continuing work, and rules 1 and 4. The guide carries all five
+rules and one index line for each shipped skill. An agent receives the new instructions on
+its next connection to an updated server.
+
+---
+
+## 7. Conclusion
 
 #217 requests rooms, an ordered conversation and a bound on agent exchanges. The maintainer
 decided that a dashboard post is the maintainer's instruction and approval, because only the
 maintainer can reach the local bridge, and approved participant membership and the room tools
 at Gate B. The maintainer first set the bound as an allowance set in the dashboard and refilled
 by maintainer posts, then removed it on 2026-10-26 (#493): agents post without an allowance.
+The first-connect instructions and guide tell agents to use the decision board for maintainer
+questions and continue the work that can proceed (#870).
 
 ---
 
-## Document History
+## 8. Document History
 
 | Date       | Change           |
 | ---------- | ---------------- |
@@ -491,3 +551,4 @@ by maintainer posts, then removed it on 2026-10-26 (#493): agents post without a
 | 2026-12-01 | Decision 3: bind command execution to a current maintainer verdict and the card's live target (#852) |
 | 2026-12-02 | Decision 3: add item approval alongside the #824 separate-action wording, and record the exact reviewed-head merge design (#852) |
 | 2026-12-02 | Decision 4: store the sender's verified peer name in delivered messages (#883) |
+| 2026-12-01 | Decision 5: Record the board and agent workflow rules, the first-connect instructions, and the guide's skill index (#870) |

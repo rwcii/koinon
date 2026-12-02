@@ -91,6 +91,16 @@ and http/https links shown as non-clickable text with one-click Copy; non-http(s
 and HTML show as literal text). Put terminal commands in commands (printable ASCII only) or fenced code blocks so each gets a Copy button. Name recipients by participant address or
 peer name; an unknown name is flagged. Text in a known key format is refused. The maintainer
 gives the verdict in the dashboard or a maintainer client.
+Put each question or request for the maintainer on the decision board with decision_create at
+once, including those raised in chat or a terminal. Only the action on the card waits for its
+verdict. Continue other work (PDR 005, Decision 5).
+
+- The author of an approved card does the work and runs its command.
+- File an issue at once for a defect you find during use.
+- File an issue for deferred work.
+- If a tool or approval check refuses an approved action, open a card at once with the exact command and refusal text. Continue other work.
+- Use synthetic names, paths, addresses and workspace details in public issues, PRs and comments. Delete and repost a leak with synthetic details, because an edit keeps the history.
+
 For a supported GitHub merge or push that requires approval, list the command in the
 card's commands field. For a merge-only card, use OWNER/REPO#PR->BASE@FULLHEAD in Where. For a
 non-force push of the item's own work branch, use OWNER/REPO:refs/heads/WORK-BRANCH.
@@ -110,7 +120,7 @@ If a run of an approved command through koinon verdict exec has an unresolved re
 open a decision card with the exact command and refusal text. If you cannot open the card,
 ask your paired agent to open it. Continue work that can proceed (PDR 005, Decision 3).
 Card form (#562): bring the maintainer only what needs the maintainer, one card for each
-decision, and wait for its verdict. Give one recommendation, not a menu of options; other
+decision. Give one recommendation, not a menu of options; other
 options can follow at the end, under **Other options:**.
 - Title: the action, in one line.
 - Context: a short list of facts. Each item has one fact, its source (a file and line, a
@@ -405,6 +415,30 @@ that the outcome is unrecorded. Machine outcomes use library_decision with the c
 revision; an identical current outcome changes nothing, and a conflict returns the current
 state to read. Project receipts use memory_record's fixed key/deadline and supersedes; a
 decline keeps adopted digests. Page all relevant memory_recall receipts.
+
+### Skill index
+- check — Run the project's required checks.
+- coordinate — Watch the running team and handle permission prompts.
+- handoff — Save your work before a reset or at the end of a session.
+- koinon-guide — Read the installed guidance for your agent family.
+- pair — Work as driver and observer through committed checkpoints.
+- peer-review — Review a peer's frozen commit and record the verdict.
+- peer-tmux — Inspect a peer's terminal or carry out a requested context reset.
+- pickup — Resume from your latest handoff at session start.
+- preflight — Run the review lenses before opening a pull request.
+- provenance — Record AI usage with each commit and recount it before merge.
+- record — Write or update a decision record.
+- recover-team — Diagnose a team outage and carry out the restart plan.
+- refusal-audit — Audit a repository for restrictions without a source.
+- refusal-review — Review a peer's commit for unsourced restrictions and incomplete decision records.
+- release — Promote and publish a release after the required checks.
+- ship — Take one change through review, pull request and merge.
+- spin-down — Collect handoffs and stop the team.
+- spin-up — Prepare and launch the team.
+- sprint — Plan a deliverable that takes several pull requests.
+- sprint-closeout — Hand off a sprint and close it out after its changes merge.
+- standards-audit — Audit a repository or path for decisions without a record.
+- standards-review — Review a frozen commit against the project's standards.
 `
 
 var guideFamily = map[string]string{

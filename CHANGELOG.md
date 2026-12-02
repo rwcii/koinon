@@ -99,6 +99,8 @@ into a dated release section when promoted to `main`.
   (#873).
 - The `manage` skill reviews lead coordinators' evidence and cross-team decisions. Team
   launch, stop and recovery procedures can use teams in the private manifest (#829).
+- The MCP first-connect instructions explain when to use the decision board and keep
+  working. The agent guide adds the workflow rules and an index of shipped skills (#870).
 
 ## 2026-12-02 — Pair quality reports and preflight evidence
 
