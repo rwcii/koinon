@@ -125,9 +125,16 @@ lens=$(printf '%s\n' "$prompt" | sed -n 's/^You are the \([a-z-]*\) lens.*/\1/p'
 verdict=$(cat "$FAKE/verdict-$lens" 2>/dev/null || echo APPROVE)
 [ "$verdict" != EXIT ] || exit 3
 report="Synthetic $lens report."
+case $lens in
+  code) report="$report
+PAIR-FINDING: Medium $(git rev-parse HEAD) synthetic-finding" ;;
+  *) report="$report
+PAIR-FINDINGS: none" ;;
+esac
 [ "$verdict" = NONE ] || report="$report
 VERDICT: $verdict"
-jq -n --arg r "$report" '{result: $r, session_id: "synthetic", usage: {input_tokens: 10, output_tokens: 2}, total_cost_usd: 0.01}'
+jq -n --arg r "$report" '{result: $r, session_id: "synthetic", usage: {input_tokens: 10, output_tokens: 2},
+  modelUsage: {"example-review-model": {}}, total_cost_usd: 0.01}'
 `
 
 type gateEnv struct {
@@ -291,7 +298,10 @@ func writeResult(t *testing.T, reports, head, mergeBase, run string, approved bo
 	}
 	result := map[string]any{"head": head, "base": "origin/develop", "merge_base": mergeBase, "run": run,
 		"family": "claude", "policy": "the base", "approved": approved,
-		"lenses": []map[string]string{{"lens": "security", "verdict": "approve", "reason": ""}, {"lens": "code", "verdict": verdict, "reason": ""}}}
+		"lenses": []map[string]any{
+			{"lens": "security", "verdict": "approve", "reason": "", "model": "example-review-model", "findings": []string{}},
+			{"lens": "code", "verdict": verdict, "reason": "", "findings": []string{"Medium " + head + " synthetic-finding"}},
+		}}
 	b, _ := json.Marshal(result)
 	files := map[string]string{"result.json": string(b), "security.md": "No findings.\nVERDICT: APPROVE\n", "code.md": "A finding.\nVERDICT: " + strings.ToUpper(verdict) + "\n"}
 	if usage {
@@ -354,6 +364,17 @@ func TestPreflightPublishScript(t *testing.T) {
 		}
 		if s := statusOf(e); !strings.Contains(s, `"state":"success"`) || !strings.Contains(s, "example.invalid/comment/0") || !strings.Contains(s, head) {
 			t.Fatalf("status %q", s)
+		}
+		var posted []map[string]any
+		if err := json.Unmarshal([]byte(comments), &posted); err != nil {
+			t.Fatal(err)
+		}
+		body, _ := posted[len(posted)-1]["body"].(string)
+		for _, want := range []string{"```koinon-review\nreviewer: preflight-security\nfamily: claude\nmodel: example-review-model",
+			"kind: lens:code\nhead: " + head + "\nverdict: pass\nfinding: Medium " + head + " synthetic-finding\n```"} {
+			if !strings.Contains(body, want) {
+				t.Errorf("comment trailer lacks %q:\n%s", want, body)
+			}
 		}
 		out, err = publish(t, e, repo, reports)
 		if err != nil || !strings.Contains(out, "already posted") || strings.Count(e.read("calls"), "POST") != 2 {
@@ -638,7 +659,10 @@ func TestPreflightRunScript(t *testing.T) {
 		}
 		result := readResult(t, reports)
 		lenses, _ := json.Marshal(result["lenses"])
-		if result["approved"] != true || string(lenses) != `[{"lens":"security","reason":"","verdict":"approve"},{"lens":"code","reason":"","verdict":"approve"}]` {
+		head, _ := result["head"].(string)
+		want := `[{"findings":[],"lens":"security","model":"example-review-model","reason":"","verdict":"approve"},` +
+			`{"findings":["Medium ` + head + ` synthetic-finding"],"lens":"code","model":"example-review-model","reason":"","verdict":"approve"}]`
+		if result["approved"] != true || head == "" || string(lenses) != want {
 			t.Fatalf("result %v", result)
 		}
 		workers := e.read("workers")

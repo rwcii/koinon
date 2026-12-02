@@ -231,6 +231,59 @@ not authenticate the reviewer."
 commit-bound sign-off comment, and in PR #262 (merge commit ce75054) for the `peer-review`
 commit status; no maintainer decision found. Changed by #487 (Problem Context).
 
+**Pair quality at sprint closeout (#858).**
+
+- **Decided by** Robert Capps.
+- **Date** 2026-12-01, 04:50 UTC, decision board.
+- **Context** An earlier count across 56 PRs often lacked the observer, the order of the
+  approvals and findings, or the model. The alternatives were to add fixed evidence to PRs
+  and review comments or use only the optional provenance notes. The maintainer approved
+  the change after #855 and the release.
+- **Decision** Robert asked to “capture this data when agent pairs are in use.”
+  Each paired PR and each review or checkpoint comment records the evidence below.
+  Sprint closeout runs the project report command when pairs worked on the sprint and
+  gives one skip line when they did not.
+  [Maintainer approval and condition](https://github.com/rwcii/koinon/issues/858#issuecomment-7301161962)
+- **Reason and scope** A commit note can give the writer's model, but it cannot show
+  the order of verdict comments. A deterministic report compares the evidence by
+  model and by family. Missing evidence stays unknown. Older comments and review App
+  comments without the trailer can leave gaps. The review App's adoption is separate.
+
+Put `Written by: NAME, FAMILY, MODEL-ID` on its own line in the PR body. A known per-commit
+model from provenance takes precedence. End a peer-review, refusal-review, checkpoint or
+lens verdict comment with a visible fenced block like this. A preflight result comment
+can contain one consecutive block per lens.
+
+````markdown
+```koinon-review
+reviewer: example-observer
+family: codex
+model: example-model
+kind: peer-review
+head: 0123456789abcdef0123456789abcdef01234567
+verdict: reject
+finding: Medium 0123456789abcdef0123456789abcdef01234567 example-finding
+```
+````
+
+Use `refusal-review`, `checkpoint` or `lens:NAME` for those verdicts and `pass` or `reject`
+for the result. Use one `finding` line per finding, with severity `High`, `Medium`, `Low` or
+`unknown` and the stable short ID. Keep the first observed head and ID when reporting the
+same finding again. Omit finding lines when there are none. When the findings were not
+recorded, use `finding: unknown unknown unknown`. Use `unknown` for other missing fields.
+The report matches approval against the finding's first head and the comment order.
+
+The optional sprint-closeout fact `Pair quality report command` can use one of these forms.
+
+```sh
+scripts/pair-quality.sh --repo OWNER/REPO --milestone NAME --out docs/sprints/SPRINT
+scripts/pair-quality.sh --repo OWNER/REPO --prs 12,15 --out docs/sprints/SPRINT
+```
+
+If `Pair quality provenance command` is set, run it to obtain one `FULLSHA<TAB>MODEL-ID` line per
+recorded commit and pass the resulting file as `--provenance FILE`. The report lists
+unmerged PRs as skipped and writes `rows.tsv` and `report.md` for the closeout PR.
+
 ### Alternatives Considered
 
 | Alternative | Description | Why Rejected |
@@ -335,3 +388,4 @@ The other practices shipped in the shared skills without a recorded maintainer d
 | 2026-11-01 | Decision 2: no swap with an accepted blocker or during an unfinished fix or check, approved on the decision board (RESTORE-STEPS-487) |
 | 2026-11-23 | Decision 1: the observer's scratch copy is a detached worktree of the checkpoint (#795) |
 | 2026-12-01 | Decision 2: pair checkpoints carry evidence for the project's built artifact checks (#855) |
+| 2026-12-01 | Decision 3: record model and family in paired review evidence and report it at sprint closeout (#858) |

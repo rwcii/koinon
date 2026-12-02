@@ -9,7 +9,7 @@ Koinon's procedure source is [PDR 008](https://github.com/rwcii/koinon/blob/deve
 (WDR 002, Decision 1). Apply them with the adopting project's instructions, and use
 `agents/skills/AGENTS.md` when you edit a canonical skill.
 
-Load the Closeout procedure, Policy check command and Extra closeout steps facts. Read the
+Load the Closeout procedure, Policy check command, Extra closeout steps and pair quality facts. Read the
 Closeout procedure in full. If this skill and the procedure differ, follow the procedure.
 Closeout merges nothing. Each merge follows the project's merge policy.
 
@@ -55,6 +55,12 @@ Closeout merges nothing. Each merge follows the project's merge policy.
 1. Run each step of the Extra closeout steps fact, for example a usage aggregation over the
    merged commits.
 2. Report evidence that is not there as missing. Never report it as zero.
+3. When agent pairs worked on the sprint, run the Pair quality report command if configured.
+   Pass the sprint's milestone or its explicit PR list. If Pair quality provenance command is
+   set, run it and pass its commit and model TSV to the report command. Report failed reads as
+   missing evidence. Include `rows.tsv` and `report.md` in the sprint folder in the closeout PR
+   (WDR 003, Decision 3). For a sprint that used no agent pairs, write one line
+   “Pair quality report skipped because the sprint used no agent pairs.”
 
 ## 5. State the closeout
 
@@ -86,6 +92,16 @@ the file. The parser reads the file as plain text, up to 64 KiB.
     },
     {
       "heading": "Extra closeout steps",
+      "required": false,
+      "default": "none"
+    },
+    {
+      "heading": "Pair quality report command",
+      "required": false,
+      "default": "none"
+    },
+    {
+      "heading": "Pair quality provenance command",
       "required": false,
       "default": "none"
     }

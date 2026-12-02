@@ -135,7 +135,12 @@ The change, \`git diff $merge_base...$head\`, is in .preflight/change.diff, and 
 $brief
 
 Write your report in Markdown: each finding with its file and line, its failure and its
-evidence. End the report with exactly one last line, either
+evidence. Immediately before the verdict, put one line per finding with its severity, the
+full first head SHA and a short slug, in this format:
+PAIR-FINDING: SEVERITY FIRST-HEAD-SHA SHORT-ID
+Use High, Medium, Low, or unknown for severity. Use $head for a finding first seen
+in this review. If there are zero findings, write PAIR-FINDINGS: none instead.
+End the report with exactly one last line, either
 VERDICT: APPROVE
 or
 VERDICT: REJECT
@@ -186,8 +191,26 @@ EOF
 		status=2
 		;;
 	esac
+	model=unknown
+	findings=
+	if [ "$verdict" != failed ]; then
+		model=$(jq -r '.modelUsage | if type == "object" and length == 1 then keys[0] else "unknown" end' "$raw")
+		# Use the contiguous metadata next to the verdict. The earlier report can quote any text.
+		findings=$(awk '
+			{ sub(/\r$/, "") }
+			/^PAIR-FINDING: / { rows = rows substr($0, 15) "\n"; next }
+			/^PAIR-FINDINGS: none$/ { rows = rows "none\n"; next }
+			/^VERDICT: / { result = rows }
+			{ rows = "" }
+			END { printf "%s", result }
+		' "$report")
+	fi
 	results="$results$(jq -cn --arg lens "$lens" --arg verdict "$verdict" --arg reason "$reason" \
-		'{lens: $lens, verdict: $verdict, reason: $reason}')
+		--arg model "$model" --arg findings "$findings" '
+		{lens: $lens, verdict: $verdict, reason: $reason, model: $model,
+		 findings: (if $findings == "" then null elif $findings == "none" then []
+		   else $findings | split("\n") end)}
+	')
 "
 done
 
