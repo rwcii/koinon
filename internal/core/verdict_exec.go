@@ -358,10 +358,15 @@ func prepareVerdictPush(ctx context.Context, run verdictCommandRunner, env []str
 	if !filepath.IsAbs(checkout) {
 		return nil, workError("verdict_checkout_required", "run the push from the checkout containing the approved source commit")
 	}
-	data, err := run(ctx, checkout, env, "git", "rev-parse", "--path-format=absolute", "--git-path", "objects")
+	// Git 2.32 added GIT_CONFIG_GLOBAL, which isolates the push from user configuration.
+	data, err := run(ctx, directory, env, "git", "--version")
+	if err != nil || !supportsVerdictPushGit(string(data)) {
+		return nil, workError("verdict_checkout_required", "Git 2.32 or later is required for verdict exec pushes")
+	}
+	data, err = run(ctx, checkout, env, "git", "rev-parse", "--path-format=absolute", "--git-path", "objects")
 	objects := strings.TrimSuffix(string(data), "\n")
 	if err != nil || !filepath.IsAbs(objects) || strings.ContainsAny(objects, "\r\n") {
-		return nil, workError("verdict_checkout_required", "could not open the checkout's Git objects (Git 2.31 or later is required for verdict exec pushes)")
+		return nil, workError("verdict_checkout_required", "could not open the checkout's Git objects")
 	}
 	env = append(env, "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_TERMINAL_PROMPT=0",
 		"GIT_CONFIG_COUNT=2", "GIT_CONFIG_KEY_0=credential.helper", verdictCredentialHelper,
@@ -377,6 +382,21 @@ func prepareVerdictPush(ctx context.Context, run verdictCommandRunner, env []str
 		return nil, workError("verdict_source_unavailable", "the approved source SHA is not a commit in this checkout")
 	}
 	return env, nil
+}
+
+func supportsVerdictPushGit(output string) bool {
+	version, ok := strings.CutPrefix(output, "git version ")
+	fields := strings.Fields(version)
+	if !ok || len(fields) == 0 {
+		return false
+	}
+	parts := strings.SplitN(fields[0], ".", 3)
+	if len(parts) < 2 {
+		return false
+	}
+	major, majorErr := strconv.ParseUint(parts[0], 10, 32)
+	minor, minorErr := strconv.ParseUint(parts[1], 10, 32)
+	return majorErr == nil && minorErr == nil && (major > 2 || major == 2 && minor >= 32)
 }
 
 // verdictCommandText renders argv as one unambiguous terminal-copy command. Comparing

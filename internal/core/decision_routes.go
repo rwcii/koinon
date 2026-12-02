@@ -18,6 +18,7 @@ func (d *Daemon) decisionRoutes(mux *http.ServeMux) {
 			failure(w, err)
 			return
 		}
+		// decodeLimit consumes the body through EOF, where net/http clears the read deadline.
 		_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(verdictResponseTimeout))
 		ctx, cancel := context.WithTimeout(r.Context(), verdictExecTimeout)
 		defer cancel()

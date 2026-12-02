@@ -2468,7 +2468,7 @@ The route returns these refusal codes:
 | `verdict_no_commands`, `verdict_command_mismatch` | The approval must contain the exact argument list. |
 | `verdict_target_invalid`, `verdict_target_mismatch` | The approved target has an unsupported form or the command or live base differs from it. |
 | `verdict_target_unavailable`, `verdict_target_stale` | The live target could not be read, the PR closed, or the approved head or ref changed. |
-| `verdict_checkout_required`, `verdict_source_unavailable` | A push requires Git 2.31 or later, a readable checkout and the named commit. |
+| `verdict_checkout_required`, `verdict_source_unavailable` | A push requires Git 2.32 or later, a readable checkout and the named commit. |
 | `verdict_changed` | The approval changed during the live target check. |
 | `verdict_run_in_progress`, `verdict_run_completed` | The same verdict and command index has a retained running or completed audit entry. |
 | `verdict_remote_refused`, `verdict_run_unconfirmed` | GitHub refused the merge or the command could not confirm its result. |

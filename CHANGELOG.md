@@ -8,6 +8,7 @@ into a dated release section when promoted to `main`.
 - `koinon verdict exec` runs a GitHub merge or Git push bound to an approved local decision
   card and records the attempt on the local board (#852). Merge cards must name the base
   branch and full head. The executor and `board-verdict.sh` refuse the old form without a base.
+  Verdict pushes require Git 2.32 or later for isolated Git configuration.
   Install and setup can offer the native command rule for Codex, Claude Code and Antigravity.
   The permissions report names Codex's separate command rules file in
   `additional_settings_file` when both files are involved and lists both in `changed` when

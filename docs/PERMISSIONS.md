@@ -57,7 +57,7 @@ you add the command to the card.
   using the old form without a base needs a new approved revision.
 - Git push. Use Where `OWNER/REPO:refs/heads/BRANCH@DESTINATION_SHA` and the command
   `git push --force-with-lease=refs/heads/BRANCH:DESTINATION_SHA https://github.com/OWNER/REPO.git SOURCE_SHA:refs/heads/BRANCH`.
-  Use Git 2.31 or later and full commit SHAs. Run from the checkout that holds
+  Use Git 2.32 or later and full commit SHAs. Run from the checkout that holds
   `SOURCE_SHA`. The lease requires the destination to retain its approved SHA. For a
   new branch, use 40 zeroes in Where and an empty value after the lease's colon. Git
   then requires the destination ref to be absent.

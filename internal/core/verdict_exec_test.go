@@ -1,9 +1,14 @@
 package core
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -14,6 +19,53 @@ import (
 )
 
 const testVerdictSHA = "0123456789abcdef0123456789abcdef01234567"
+
+func TestVerdictExecHTTPOutlastsRequestReadTimeout(t *testing.T) {
+	f := newVerdictFixture(t)
+	const ref = "EXEC-HTTP"
+	where := "owner/repo#12->develop@" + testVerdictSHA
+	argv := []string{"gh", "api", "--hostname", "github.com", "--method", "PUT", "repos/owner/repo/pulls/12/merge",
+		"-f", "sha=" + testVerdictSHA, "-f", "merge_method=squash"}
+	mustCreate(t, f.s, f.peerKey, ref, DecisionFields{Title: ptr("Merge the reviewed head"), Kind: ptr("decision"),
+		Where: &where, Commands: &[]string{verdictCommandText(argv)}})
+	if _, err := f.s.DecisionVerdict(withOrigin(t.Context(), "dashboard"), ref, 1, "approved", ""); err != nil {
+		t.Fatal(err)
+	}
+	bin := t.TempDir()
+	stub := "#!/bin/sh\nif [ \"$4\" = --method ]; then\n  /bin/sleep 0.5\n  printf '%s\\n' '{\"merged\":true}'\n" +
+		"else\n  printf '%s\\n' 'open " + testVerdictSHA + " develop'\nfi\n"
+	if err := os.WriteFile(filepath.Join(bin, "gh"), []byte(stub), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+	d := &Daemon{store: f.s, root: t.TempDir(), secret: "fixture-verdict-token"}
+	server := httptest.NewUnstartedServer(d.handler())
+	server.Config.ReadTimeout = 200 * time.Millisecond
+	server.Config.WriteTimeout = 200 * time.Millisecond
+	server.Start()
+	t.Cleanup(server.Close)
+	client := server.Client()
+	client.Timeout = 5 * time.Second
+	body, err := json.Marshal(verdictExecution{Reference: ref, Command: argv})
+	if err != nil {
+		t.Fatal(err)
+	}
+	request, err := http.NewRequestWithContext(t.Context(), http.MethodPost, server.URL+"/v1/decisions/exec", bytes.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("Authorization", "Bearer "+d.secret)
+	response, err := client.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		body, err := io.ReadAll(response.Body)
+		t.Fatalf("verdict exec status %d: %s (read error %v)", response.StatusCode, body, err)
+	}
+}
 
 func TestExecuteVerdictBindsPullRequestAndRecordsRun(t *testing.T) {
 	ctx := context.Background()
@@ -170,12 +222,14 @@ func TestVerdictPushRefusals(t *testing.T) {
 	const ref = "refs/heads/release"
 	const reference = "EXEC-PUSH"
 	for _, tt := range []struct {
-		name, code, lease, destination, objectKind, live string
-		missingDirectory                                 bool
+		name, code, lease, destination, objectKind, live, version string
+		missingDirectory                                          bool
 	}{
 		{name: "stale", code: "verdict_target_stale", live: strings.Repeat("b", 40) + "\t" + ref},
 		{name: "tag object", code: "verdict_source_unavailable", objectKind: "tag"},
 		{name: "missing directory", code: "verdict_checkout_required", missingDirectory: true},
+		{name: "old Git", code: "verdict_checkout_required", version: "git version 2.31.9"},
+		{name: "unknown Git", code: "verdict_checkout_required", version: "unknown"},
 		{name: "lease differs", code: "verdict_target_mismatch", lease: strings.Repeat("b", 40)},
 		{name: "ref differs", code: "verdict_target_mismatch", destination: "refs/heads/other"},
 	} {
@@ -205,7 +259,15 @@ func TestVerdictPushRefusals(t *testing.T) {
 					t.Fatal("started a command for a different lease or destination")
 				}
 				switch args[1] {
+				case "--version":
+					if tt.version != "" {
+						return []byte(tt.version), nil
+					}
+					return []byte("git version 2.32.0 (Apple Git-123)\n"), nil
 				case "rev-parse":
+					if tt.version != "" {
+						t.Fatal("opened checkout with an unsupported Git version")
+					}
 					if tt.missingDirectory {
 						return nil, os.ErrNotExist
 					}
