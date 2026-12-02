@@ -152,6 +152,7 @@ func listItem(line string) (ordered bool, start int, rest string, ok bool) {
 // linear time.
 func writeInline(b *strings.Builder, s string) {
 	missing := map[string]bool{}
+	var linkParen []int
 	var prev rune
 	plain := 0
 	flush := func(to int) {
@@ -172,14 +173,14 @@ func writeInline(b *strings.Builder, s string) {
 		switch s[pos] {
 		case '!':
 			if pos+1 < len(s) && s[pos+1] == '[' {
-				if _, _, consumed, ok := matchMarkdownLink(s[pos+1:], missing); ok {
+				if _, _, consumed, ok := matchMarkdownLink(s, pos+1, missing, &linkParen); ok {
 					pos += 1 + consumed
 					continue
 				}
 			}
 			pos++
 		case '[':
-			if label, dest, consumed, ok := matchMarkdownLink(s[pos:], missing); ok {
+			if label, dest, consumed, ok := matchMarkdownLink(s, pos, missing, &linkParen); ok {
 				if hasHTTPURLHost(dest) {
 					flush(pos)
 					b.WriteByte('[')
@@ -327,6 +328,10 @@ func isURLStopRune(r rune) bool {
 	return unicode.IsSpace(r) || r < 0x20 || r == 0x7f || strings.ContainsRune("<>\"'`", r)
 }
 
+func isHostStartByte(b byte) bool {
+	return b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' || b >= '0' && b <= '9' || b == '['
+}
+
 func hasHTTPURLHost(raw string) bool {
 	scheme := ""
 	if strings.HasPrefix(raw, "https://") {
@@ -334,22 +339,46 @@ func hasHTTPURLHost(raw string) bool {
 	} else if strings.HasPrefix(raw, "http://") {
 		scheme = "http://"
 	}
-	if scheme == "" || len(raw) <= len(scheme) {
-		return false
-	}
-	first := raw[len(scheme)]
-	return first >= 'a' && first <= 'z' || first >= 'A' && first <= 'Z' || first >= '0' && first <= '9' || first == '['
+	return scheme != "" && len(raw) > len(scheme) && isHostStartByte(raw[len(scheme)])
 }
 
-// matchMarkdownLink parses [label](dest) at the start of s without trimming valid trailing
-// punctuation from the explicitly delimited destination. Balanced parentheses inside dest
-// stay part of dest. Unmatched closing delimiters are remembered so scanning stays linear.
-func matchMarkdownLink(s string, missing map[string]bool) (label, dest string, consumed int, ok bool) {
-	if missing["]"] || missing[")"] {
+// buildLinkParen maps each '(' in s to (closeIndex + 1) when it has a balanced ')' with no
+// URL stop rune in between, in a single linear pass. Unmatched '(' entries remain 0.
+func buildLinkParen(s string) []int {
+	match := make([]int, len(s))
+	var stack []int
+	for i := 0; i < len(s); {
+		r, size := utf8.DecodeRuneInString(s[i:])
+		if isURLStopRune(r) {
+			stack = stack[:0]
+			i += size
+			continue
+		}
+		switch r {
+		case '(':
+			stack = append(stack, i)
+		case ')':
+			if n := len(stack); n > 0 {
+				open := stack[n-1]
+				stack = stack[:n-1]
+				match[open] = i + 1
+			}
+		}
+		i += size
+	}
+	return match
+}
+
+// matchMarkdownLink parses [label](dest) at s[pos:] without trimming valid trailing
+// punctuation from the explicitly delimited destination. An unclosed outer destination
+// leaves its '(' unmatched (0 in linkParen) and never prevents a later complete link from
+// matching. Bracket and parenthesis matching are both linear across the line.
+func matchMarkdownLink(s string, pos int, missing map[string]bool, linkParen *[]int) (label, dest string, consumed int, ok bool) {
+	if missing["]"] {
 		return "", "", 0, false
 	}
 	closeBracket := -1
-	for i := 1; i < len(s); i++ {
+	for i := pos + 1; i < len(s); i++ {
 		if s[i] == '[' {
 			return "", "", 0, false
 		}
@@ -362,32 +391,22 @@ func matchMarkdownLink(s string, missing map[string]bool) (label, dest string, c
 		missing["]"] = true
 		return "", "", 0, false
 	}
-	if closeBracket+1 >= len(s) || s[closeBracket+1] != '(' {
+	open := closeBracket + 1
+	if open >= len(s) || s[open] != '(' {
 		return "", "", 0, false
 	}
-	start := closeBracket + 2
-	depth := 0
-	for i := start; i < len(s); {
-		r, size := utf8.DecodeRuneInString(s[i:])
-		if isURLStopRune(r) {
-			return "", "", 0, false
-		}
-		switch r {
-		case '(':
-			depth++
-		case ')':
-			if depth == 0 {
-				if i == start {
-					return "", "", 0, false
-				}
-				return s[1:closeBracket], s[start:i], i + 1, true
-			}
-			depth--
-		}
-		i += size
+	if *linkParen == nil {
+		*linkParen = buildLinkParen(s)
 	}
-	missing[")"] = true
-	return "", "", 0, false
+	closePlusOne := (*linkParen)[open]
+	if closePlusOne == 0 {
+		return "", "", 0, false
+	}
+	closeParen := closePlusOne - 1
+	if closeParen <= open+1 {
+		return "", "", 0, false
+	}
+	return s[pos+1 : closeBracket], s[open+1 : closeParen], closeParen + 1 - pos, true
 }
 
 // matchBareHTTPURL extracts a bare http:// or https:// URL at the start of s when preceded
@@ -395,6 +414,9 @@ func matchMarkdownLink(s string, missing map[string]bool) (label, dest string, c
 // and trimming trailing sentence punctuation and unmatched closing delimiters in one pass.
 func matchBareHTTPURL(s, scheme string, prev rune) (string, bool) {
 	if prev != 0 && !unicode.IsSpace(prev) && !strings.ContainsRune("([<\"'", prev) {
+		return "", false
+	}
+	if len(s) <= len(scheme) || !isHostStartByte(s[len(scheme)]) {
 		return "", false
 	}
 	end := len(scheme)

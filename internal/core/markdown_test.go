@@ -26,6 +26,8 @@ func TestRenderMarkdownSubset(t *testing.T) {
 		{"non-http links and images stay literal", "[x](javascript:alert(1)) ![i](http://e/i.png)", "<p>[x](javascript:alert(1)) ![i](http://e/i.png)</p>"},
 		{"https URL with trailing punctuation and underscores", "See https://example.com/a_b/pull/820.", `<p>See <span class="copy-link"><code>https://example.com/a_b/pull/820</code><button type="button" class="copy">Copy</button></span>.</p>`},
 		{"bracketed markdown link keeps exact destination punctuation", "Review [example](https://example.invalid/path!) first.", `<p>Review [example](<span class="copy-link"><code>https://example.invalid/path!</code><button type="button" class="copy">Copy</button></span>) first.</p>`},
+		{"unclosed outer destination does not break inner markdown link", "[outer](abc([inner](https://example.invalid/final!))", `<p>[outer](abc([inner](<span class="copy-link"><code>https://example.invalid/final!</code><button type="button" class="copy">Copy</button></span>))</p>`},
+		{"unclosed outer destination does not break multiple later links", "[a](x([b](https://example.invalid/one?k=1!) and [c](https://example.invalid/two?k=2!)", `<p>[a](x([b](<span class="copy-link"><code>https://example.invalid/one?k=1!</code><button type="button" class="copy">Copy</button></span>) and [c](<span class="copy-link"><code>https://example.invalid/two?k=2!</code><button type="button" class="copy">Copy</button></span>)</p>`},
 		{"bare URL stops at Unicode whitespace", "See https://example.invalid/a\u00a0prose", `<p>See <span class="copy-link"><code>https://example.invalid/a</code><button type="button" class="copy">Copy</button></span>` + "\u00a0prose</p>"},
 		{"https URL with balanced parentheses", "Read (https://en.wikipedia.org/wiki/Foo_(bar)) now", `<p>Read (<span class="copy-link"><code>https://en.wikipedia.org/wiki/Foo_(bar)</code><button type="button" class="copy">Copy</button></span>) now</p>`},
 		{"inline code URL stays literal", "run `curl https://example.com/a`", "<p>run <code>curl https://example.com/a</code></p>"},
@@ -64,7 +66,7 @@ func TestRenderMarkdownLinearTime(t *testing.T) {
 	inputs := []string{
 		"https://example.invalid/" + strings.Repeat(")", decisionContextLimit-32),
 	}
-	for _, unit := range []string{"*a ", "**a ", "_a ", "`a ", "``a ", "a_", "* ", "https:// ", "http:// ", "https://a.b/x ", "[a](https://a.b/x) ", "![a](https://a.b/x) ", "[a "} {
+	for _, unit := range []string{"*a ", "**a ", "_a ", "`a ", "``a ", "a_", "* ", "https:// ", "http:// ", "https:///a ", "https://a.b/x ", "[a](https://a.b/x) ", "![a](https://a.b/x) ", "[a ", "[a](x("} {
 		inputs = append(inputs, strings.Repeat(unit, decisionContextLimit/len(unit)))
 	}
 	for _, in := range inputs {
