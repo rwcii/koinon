@@ -295,8 +295,10 @@ a card that no other agent acts on. A note does not
 refuse the card. Known key formats are refused. Credentials,
 personal data, private session IDs and peer message bodies stay in their own stores; a card
 holds the decision's own text. Markdown renders as
-paragraphs, line breaks, lists, emphasis, inline code and fenced code blocks; links, images
-and HTML show as literal text. The kind says what the maintainer does with the item: a
+paragraphs, line breaks, lists, emphasis, inline code, fenced code blocks with one-click Copy
+and `http`/`https` links shown as non-clickable text with one-click Copy; non-`http(s)` links,
+images and HTML show as literal text. Put terminal commands in `commands` (or fenced code
+blocks) so each gets a one-click Copy button. The kind says what the maintainer does with the item: a
 **decision** item asks for a verdict, a **task** asks the maintainer to do work, and an **fyi**
 item gives information. An fyi that needs an answer is a decision item or a task.
 

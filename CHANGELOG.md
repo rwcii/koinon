@@ -5,6 +5,12 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- Decision cards now show one-click Copy buttons on fenced code blocks in card Markdown, on
+  verdict history snapshot commands, and next to `http://` and `https://` URLs (bare or in
+  bracketed Markdown links) in card prose, providing "a copyable version with a single click"
+  while keeping links non-clickable and raw HTML inert. Selecting text on the decision board
+  updates the refresh-paused status immediately on `selectionchange` and refreshes once the
+  selection clears or leaves the board (#820).
 - Paired pull requests and review comments record agent family, model and exact review head.
   At sprint closeout, `scripts/pair-quality.sh` reports the recorded review evidence and gaps
   by family and model. Adopting projects can get it as `setup.pair-quality-reporter` (#858).

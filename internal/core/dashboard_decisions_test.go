@@ -89,7 +89,8 @@ func TestDecisionBoard(t *testing.T) {
 		t.Errorf("card order: %s", got)
 	}
 	d1 := cardOf(t, body, "D-1")
-	for _, want := range []string{"Plain <strong>bold</strong> line<br>next line", "<pre><code>&lt;x&gt; héllo</code></pre>",
+	for _, want := range []string{"Plain <strong>bold</strong> line<br>next line",
+		`<div class="command"><pre><code>&lt;x&gt; héllo</code></pre><button type="button" class="copy">Copy</button></div>`,
 		"<ul><li>one</li><li>two</li></ul>", `<div class="command"><pre><code>koinon status</code></pre><button type="button" class="copy">Copy</button></div>`,
 		`<div class="command"><pre><code>go test ./...</code></pre>`, "/dashboard/actions/decision-approve", `name="revision" value="1"`} {
 		if !strings.Contains(d1, want) {
@@ -764,5 +765,71 @@ func TestDecisionBoardNamesCardAndComputer(t *testing.T) {
 	records := auditAll(t, d.store)
 	if want := "decision D-1 revision 1 approved verdict 1 by dashboard at " + d.Addresses()[0]; len(records) == 0 || records[0].Target != want {
 		t.Fatalf("audit: %+v, want target %q", records, want)
+	}
+}
+
+// Decision cards render one-click Copy buttons for fenced code blocks, http/https URLs in
+// prose, and verdict-history snapshot commands, without emitting clickable anchor tags (#820).
+func TestDashboardDecisionCopyControls(t *testing.T) {
+	d, root := startTestDaemon(t)
+	client := newActionClient(t, d, root)
+	peer := join(t, d.store, "claude", "synthetic-copy-peer", "")
+	key := Key{"claude", peer.ID}
+	title, kind := "Copy controls", "decision"
+	contextText := "See https://example.com/pull/820 and [issue](https://example.com/issues/820).\n\n```sh\ngit status -s\n```"
+	recText := "Avoid javascript:alert(1) and check https://example.com/docs/a_b."
+	commands := []string{"koinon status"}
+	recipients := []string{peer.Name}
+	mustCreate(t, d.store, key, "COPY-1", DecisionFields{
+		Title:          &title,
+		Kind:           &kind,
+		Context:        &contextText,
+		Recommendation: &recText,
+		Commands:       &commands,
+		Recipients:     &recipients,
+	})
+	page := dashboardDo(t, d, "GET", "/dashboard/decisions", client.cookie, nil, nil)
+	if page.status != 200 {
+		t.Fatalf("board: %d %s", page.status, page.body)
+	}
+	card := cardOf(t, page.body, "COPY-1")
+	for _, want := range []string{
+		`<span class="copy-link"><code>https://example.com/pull/820</code><button type="button" class="copy">Copy</button></span>`,
+		`[issue](<span class="copy-link"><code>https://example.com/issues/820</code><button type="button" class="copy">Copy</button></span>)`,
+		`<div class="command"><pre><code>git status -s</code></pre><button type="button" class="copy">Copy</button></div>`,
+		`<span class="copy-link"><code>https://example.com/docs/a_b</code><button type="button" class="copy">Copy</button></span>`,
+		`<div class="command"><pre><code>koinon status</code></pre><button type="button" class="copy">Copy</button></div>`,
+		`Avoid javascript:alert(1)`,
+	} {
+		if !strings.Contains(card, want) {
+			t.Errorf("COPY-1 card missing %q in:\n%s", want, card)
+		}
+	}
+	if strings.Contains(card, `href="https://`) || strings.Contains(card, `href="http://`) || strings.Contains(card, `href="javascript:`) {
+		t.Errorf("COPY-1 card emitted external/script anchor markup:\n%s", card)
+	}
+	if got := client.do("decision-approve", url.Values{"reference": {"COPY-1"}, "revision": {"1"}}); got != "decision_approved" {
+		t.Fatalf("approve: %s", got)
+	}
+	lookup := dashboardDo(t, d, "GET", "/dashboard/decisions?ref=COPY-1", client.cookie, nil, nil)
+	if lookup.status != 200 {
+		t.Fatalf("lookup: %d %s", lookup.status, lookup.body)
+	}
+	if want := `<div class="command"><pre><code>koinon status</code></pre><button type="button" class="copy">Copy</button></div>`; !strings.Contains(lookup.body, want) {
+		t.Errorf("verdict history snapshot missing copy button %q", want)
+	}
+	js := dashboardDo(t, d, "GET", "/dashboard/static/app.js", client.cookie, nil, nil)
+	if js.status != 200 {
+		t.Fatalf("app.js status=%d", js.status)
+	}
+	for _, want := range []string{
+		`return s !== null && !s.isCollapsed && s.rangeCount > 0 && s.containsNode(list, true);`,
+		`if (document.visibilityState !== "visible" || busy())`,
+		`document.addEventListener("selectionchange", function ()`,
+		`if (selectionHeld && !nowHeld) { nextRead = 0; refresh(); }`,
+	} {
+		if !strings.Contains(js.body, want) {
+			t.Errorf("app.js missing selection-hold wiring %q", want)
+		}
 	}
 }

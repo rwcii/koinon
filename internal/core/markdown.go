@@ -8,10 +8,11 @@ import (
 	"unicode/utf8"
 )
 
-// renderMarkdown renders the fixed Markdown subset of decision card text (#206, chunk 03):
-// paragraphs, line breaks, ordered and unordered lists, emphasis, inline code and fenced
-// code blocks. Every byte of the input is escaped; the renderer writes only the tags of
-// that subset. Raw HTML, links and images stay literal text.
+// renderMarkdown renders the fixed Markdown subset of decision card text (#206, chunk 03; #820):
+// paragraphs, line breaks, ordered and unordered lists, emphasis, inline code, fenced code
+// blocks with one-click copy, and http/https URLs with one-click copy. Every byte of the
+// input is escaped; the renderer writes only the tags of that subset. Raw HTML, non-http(s)
+// links and images stay literal text, and no anchor tag is emitted.
 func renderMarkdown(text string) template.HTML {
 	var b strings.Builder
 	lines := strings.Split(text, "\n")
@@ -44,9 +45,9 @@ func renderMarkdown(text string) template.HTML {
 				}
 				code = append(code, lines[i])
 			}
-			b.WriteString("<pre><code>")
+			b.WriteString(`<div class="command"><pre><code>`)
 			template.HTMLEscape(&b, []byte(strings.Join(code, "\n")))
-			b.WriteString("</code></pre>")
+			b.WriteString(`</code></pre><button type="button" class="copy">Copy</button></div>`)
 			continue
 		}
 		if strings.TrimSpace(line) == "" {
@@ -145,14 +146,34 @@ func listItem(line string) (ordered bool, start int, rest string, ok bool) {
 	return false, 0, "", false
 }
 
-// writeInline writes one line with inline code and emphasis. A delimiter without its match
-// is literal text. Each search for a closing delimiter is remembered when it fails, so a
-// line of unmatched delimiters takes linear time.
+// writeInline writes one line with inline code, emphasis and copyable http/https URLs.
+// A delimiter without its match is literal text. Each search for a closing delimiter or
+// missing URL scheme is remembered when it fails, so a line takes linear time.
 func writeInline(b *strings.Builder, s string) {
 	missing := map[string]bool{}
 	var prev rune
 	for s != "" {
 		i := strings.IndexAny(s, "`*_")
+		u, uScheme := nextHTTPURL(s, missing)
+		if u >= 0 && (i < 0 || u < i) {
+			if u > 0 {
+				template.HTMLEscape(b, []byte(s[:u]))
+				prev, _ = utf8.DecodeLastRuneInString(s[:u])
+				s = s[u:]
+			}
+			if raw, ok := matchHTTPURL(s, uScheme, prev); ok {
+				b.WriteString(`<span class="copy-link"><code>`)
+				template.HTMLEscape(b, []byte(raw))
+				b.WriteString(`</code><button type="button" class="copy">Copy</button></span>`)
+				prev, _ = utf8.DecodeLastRuneInString(raw)
+				s = s[len(raw):]
+				continue
+			}
+			template.HTMLEscape(b, []byte(s[:len(uScheme)]))
+			prev = '/'
+			s = s[len(uScheme):]
+			continue
+		}
 		if i < 0 {
 			template.HTMLEscape(b, []byte(s))
 			return
@@ -257,4 +278,77 @@ func emphasis(s string, prev rune, missing map[string]bool) (int, int) {
 
 func wordRune(r rune) bool {
 	return r == '_' || unicode.IsLetter(r) || unicode.IsDigit(r)
+}
+
+// nextHTTPURL returns the earliest offset of "http://" or "https://" in s, or -1.
+func nextHTTPURL(s string, missing map[string]bool) (int, string) {
+	best, scheme := -1, ""
+	for _, prefix := range []string{"https://", "http://"} {
+		if missing[prefix] {
+			continue
+		}
+		j := strings.Index(s, prefix)
+		if j < 0 {
+			missing[prefix] = true
+			continue
+		}
+		if best < 0 || j < best {
+			best, scheme = j, prefix
+		}
+	}
+	return best, scheme
+}
+
+// matchHTTPURL extracts an http:// or https:// URL at the start of s when preceded by a
+// safe boundary and followed by a host character, trimming trailing sentence punctuation
+// and unmatched closing delimiters.
+func matchHTTPURL(s, scheme string, prev rune) (string, bool) {
+	if prev != 0 && !unicode.IsSpace(prev) && !strings.ContainsRune("([<\"'", prev) {
+		return "", false
+	}
+	end := len(scheme)
+	for end < len(s) {
+		c := s[end]
+		if c <= 0x20 || c == 0x7f || strings.ContainsRune("<>\"'`", rune(c)) {
+			break
+		}
+		end++
+	}
+	raw := s[:end]
+	for len(raw) > len(scheme) {
+		last := raw[len(raw)-1]
+		switch last {
+		case '.', ',', ';', ':', '!', '?':
+			raw = raw[:len(raw)-1]
+		case ')':
+			if strings.Count(raw, ")") > strings.Count(raw, "(") {
+				raw = raw[:len(raw)-1]
+			} else {
+				goto done
+			}
+		case ']':
+			if strings.Count(raw, "]") > strings.Count(raw, "[") {
+				raw = raw[:len(raw)-1]
+			} else {
+				goto done
+			}
+		case '}':
+			if strings.Count(raw, "}") > strings.Count(raw, "{") {
+				raw = raw[:len(raw)-1]
+			} else {
+				goto done
+			}
+		default:
+			goto done
+		}
+	}
+done:
+	if len(raw) <= len(scheme) {
+		return "", false
+	}
+	first := raw[len(scheme)]
+	if !(first >= 'a' && first <= 'z' || first >= 'A' && first <= 'Z' || first >= '0' && first <= '9' || first == '[') {
+		return "", false
+	}
+	return raw, true
 }

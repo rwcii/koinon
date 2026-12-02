@@ -19,11 +19,16 @@ func TestRenderMarkdownSubset(t *testing.T) {
 		{"inline code", "run `koinon status` now", "<p>run <code>koinon status</code> now</p>"},
 		{"inline code keeps emphasis literal", "`*x*`", "<p><code>*x*</code></p>"},
 		{"double backtick code", "``a ` b``", "<p><code>a ` b</code></p>"},
-		{"fenced code", "```sh\necho *x* <b>\n```\nafter", "<pre><code>echo *x* &lt;b&gt;</code></pre><p>after</p>"},
-		{"tilde fence and unclosed fence", "~~~\na\n\nb", "<pre><code>a\n\nb</code></pre>"},
-		{"non-ASCII code for reading", "```\nprint(\"héllo ✓\")\n```", "<pre><code>print(&#34;héllo ✓&#34;)</code></pre>"},
+		{"fenced code", "```sh\necho *x* <b>\n```\nafter", `<div class="command"><pre><code>echo *x* &lt;b&gt;</code></pre><button type="button" class="copy">Copy</button></div><p>after</p>`},
+		{"tilde fence and unclosed fence", "~~~\na\n\nb", `<div class="command"><pre><code>a` + "\n\n" + `b</code></pre><button type="button" class="copy">Copy</button></div>`},
+		{"non-ASCII code for reading", "```\nprint(\"héllo ✓\")\n```", `<div class="command"><pre><code>print(&#34;héllo ✓&#34;)</code></pre><button type="button" class="copy">Copy</button></div>`},
 		{"raw HTML is inert", "<script>alert(1)</script><img src=x onerror=alert(1)>", "<p>&lt;script&gt;alert(1)&lt;/script&gt;&lt;img src=x onerror=alert(1)&gt;</p>"},
-		{"links and images are literal", "[x](javascript:alert(1)) ![i](http://e/i.png)", "<p>[x](javascript:alert(1)) ![i](http://e/i.png)</p>"},
+		{"non-http links stay literal and http(s) URLs get copy", "[x](javascript:alert(1)) ![i](http://e/i.png)", `<p>[x](javascript:alert(1)) ![i](<span class="copy-link"><code>http://e/i.png</code><button type="button" class="copy">Copy</button></span>)</p>`},
+		{"https URL with trailing punctuation and underscores", "See https://example.com/a_b/pull/820.", `<p>See <span class="copy-link"><code>https://example.com/a_b/pull/820</code><button type="button" class="copy">Copy</button></span>.</p>`},
+		{"bracketed markdown link with https URL", "Review [PR #820](https://example.com/pull/820) first.", `<p>Review [PR #820](<span class="copy-link"><code>https://example.com/pull/820</code><button type="button" class="copy">Copy</button></span>) first.</p>`},
+		{"https URL with balanced parentheses", "Read (https://en.wikipedia.org/wiki/Foo_(bar)) now", `<p>Read (<span class="copy-link"><code>https://en.wikipedia.org/wiki/Foo_(bar)</code><button type="button" class="copy">Copy</button></span>) now</p>`},
+		{"inline code URL stays literal", "run `curl https://example.com/a`", "<p>run <code>curl https://example.com/a</code></p>"},
+		{"prefixed scheme stays literal", "javascript:https://example.com foohttp://example.com https://", "<p>javascript:https://example.com foohttp://example.com https://</p>"},
 		{"HTML in emphasis and code is escaped", "**<i>x</i>** `<b>`", "<p><strong>&lt;i&gt;x&lt;/i&gt;</strong> <code>&lt;b&gt;</code></p>"},
 		{"quotes and ampersands", `a "b" & 'c'`, "<p>a &#34;b&#34; &amp; &#39;c&#39;</p>"},
 		{"tab is kept", "a\tb", "<p>a\tb</p>"},
@@ -37,9 +42,12 @@ func TestRenderMarkdownSubset(t *testing.T) {
 // TestRenderMarkdownOnlyEmitsSubsetTags renders hostile input and checks that every tag in
 // the output is one the subset writes.
 func TestRenderMarkdownOnlyEmitsSubsetTags(t *testing.T) {
-	in := "<a href=\"javascript:x\">a</a>\n<iframe src=//e></iframe>\n- <svg onload=x>\n```\n</code></pre><script>x</script>\n```\n*<style>*"
-	allowed := map[string]bool{"p": true, "br": true, "ul": true, "ol": true, "li": true, "em": true, "strong": true, "code": true, "pre": true}
+	in := "<a href=\"javascript:x\">a</a>\n<iframe src=//e></iframe>\n- <svg onload=x>\n```\n</code></pre><script>x</script>\n```\n*<style>*\nhttps://example.com/a?b=1&c=<script>"
+	allowed := map[string]bool{"p": true, "br": true, "ul": true, "ol": true, "li": true, "em": true, "strong": true, "code": true, "pre": true, "div": true, "span": true, "button": true}
 	out := string(renderMarkdown(in))
+	if strings.Contains(out, "<a") {
+		t.Fatalf("anchor markup in output: %q", out)
+	}
 	for i := strings.IndexByte(out, '<'); i >= 0; i = strings.IndexByte(out, '<') {
 		out = out[i+1:]
 		name := strings.TrimPrefix(out[:strings.IndexAny(out, " >")], "/")
@@ -52,7 +60,7 @@ func TestRenderMarkdownOnlyEmitsSubsetTags(t *testing.T) {
 // TestRenderMarkdownLinearTime renders the largest context field filled with unmatched
 // delimiters; each failed search is remembered, so this stays fast.
 func TestRenderMarkdownLinearTime(t *testing.T) {
-	for _, unit := range []string{"*a ", "**a ", "_a ", "`a ", "``a ", "a_", "* "} {
+	for _, unit := range []string{"*a ", "**a ", "_a ", "`a ", "``a ", "a_", "* ", "https:// ", "http:// "} {
 		in := strings.Repeat(unit, decisionContextLimit/len(unit))
 		start := time.Now()
 		renderMarkdown(in)
