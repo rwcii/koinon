@@ -32,24 +32,33 @@ so run them from that directory:
 
 ```sh
 if common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null); then
-  wt=$(git -C "$common" config --local --get core.worktree 2>/dev/null || true)
-  if [ -n "$wt" ]; then root=$(cd "$common" && cd "$wt" && pwd -P); else root=$(dirname "$common"); fi
+  wt=$(git config --file "$common/config" --get core.worktree 2>/dev/null || true)
+  if [ -n "$wt" ]; then
+    if ! root=$(cd "$common" && cd "$wt" && pwd -P); then
+      echo "no handoff root: core.worktree could not be resolved"
+      root=""
+    fi
+  else
+    root=$(dirname "$common")
+  fi
 else
   root=$PWD
 fi
-dir="$root/_handoff/<agent-id>"
-note="$dir/progress.md"
-if [ -f "$note" ] && [ "$(wc -c < "$note")" -le 4096 ]; then
-  cat "$note"
-else
-  echo "no usable progress note"
-fi
-file=$(ls "$dir"/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-[0-9][0-9][0-9][0-9][0-9][0-9]*.md 2>/dev/null | LC_ALL=C sort | tail -1)
-if [ -z "$file" ]; then
-  echo "no handoff for <agent-id>"
-  ls "$root/_handoff/"
-else
-  echo "newest handoff: $file"
+if [ -n "$root" ]; then
+  dir="$root/_handoff/<agent-id>"
+  note="$dir/progress.md"
+  if [ -f "$note" ] && [ "$(wc -c < "$note")" -le 4096 ]; then
+    cat "$note"
+  else
+    echo "no usable progress note"
+  fi
+  file=$(ls "$dir"/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-[0-9][0-9][0-9][0-9][0-9][0-9]*.md 2>/dev/null | LC_ALL=C sort | tail -1)
+  if [ -z "$file" ]; then
+    echo "no handoff for <agent-id>"
+    ls "$root/_handoff/"
+  else
+    echo "newest handoff: $file"
+  fi
 fi
 ```
 

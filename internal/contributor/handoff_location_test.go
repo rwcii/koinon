@@ -163,6 +163,40 @@ func TestHandoffLocationSubmoduleAndWorktrees(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(parent, ".git", "modules", "_handoff")); !os.IsNotExist(err) {
 		t.Fatalf("submodule handoff leaked into parent .git/modules: err=%v", err)
 	}
+
+	// Finding 831-N1: when core.worktree points at a missing directory from a linked worktree,
+	// git rev-parse --git-common-dir still succeeds; ordinary sh without -e must report the
+	// failure and neither construct /_handoff/... nor touch info/exclude.
+	brokenParent := filepath.Join(base, "broken-parent")
+	initCommit(brokenParent)
+	git(brokenParent, "-c", "protocol.file.allow=always", "submodule", "-q", "add", subOrigin, "sub")
+	brokenSub := filepath.Join(brokenParent, "sub")
+	brokenWT := filepath.Join(base, "broken-sub-wt")
+	git(brokenSub, "worktree", "add", "-q", "--detach", brokenWT)
+	if err := os.RemoveAll(brokenSub); err != nil {
+		t.Fatal(err)
+	}
+	runSh := func(block string) string {
+		t.Helper()
+		cmd := exec.Command("sh", "-c", block)
+		cmd.Dir = brokenWT
+		cmd.Env = append(os.Environ(), "GIT_CEILING_DIRECTORIES="+base, "HOME="+base,
+			"GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1")
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("sh block exited %v:\n%s", err, out)
+		}
+		return string(out)
+	}
+	if out := runSh(write); !strings.Contains(out, "not ready: core.worktree could not be resolved") || strings.Contains(out, "ready: /_handoff") {
+		t.Fatalf("broken core.worktree handoff: %s", out)
+	}
+	if exclude, err := os.ReadFile(filepath.Join(brokenParent, ".git", "modules", "sub", "info", "exclude")); err == nil && strings.Contains(string(exclude), "/_handoff/") {
+		t.Fatalf("broken core.worktree touched info/exclude: %q", exclude)
+	}
+	if out := runSh(find); !strings.Contains(out, "no handoff root: core.worktree could not be resolved") || strings.Contains(out, "newest handoff:") {
+		t.Fatalf("broken core.worktree pickup: %s", out)
+	}
 }
 
 // The handoff skill seeds from the progress note only when the note is newer than the last
