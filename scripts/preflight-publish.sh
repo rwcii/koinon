@@ -7,7 +7,8 @@
 # It reads the result that scripts/preflight-run.sh wrote for the pull request's current head,
 # and refuses when there is none. When a comment for that result is already on the pull
 # request, it prints its link and posts nothing. A value that the result does not have shows as
-# "unknown". It reads the posted status back, up to 5 times, STATUS_READBACK_DELAY seconds
+# "unknown". The comment ends with a koinon-review trailer for each lens (WDR 003, Decision 3).
+# It reads the posted status back, up to 5 times, STATUS_READBACK_DELAY seconds
 # apart (2 by default), until the newest preflight status is the one it posted, by its status
 # ID, because GitHub can show a new status a few seconds late.
 set -eu
@@ -160,6 +161,21 @@ trap 'exit 130' INT TERM
 		echo
 		echo "</details>"
 	done
+	jq -r --arg head "$head" --arg secrets "$secrets" '
+		def token: if type == "string" and test("^[A-Za-z0-9][A-Za-z0-9._:/+-]*$") and
+		  (test($secrets) | not) then . else "unknown" end;
+		(.family | token) as $family
+		| .lenses[] | select(.lens | test("^[a-z][a-z0-9-]*$"))
+		| "", "```koinon-review", "reviewer: preflight-\(.lens)", "family: \($family)",
+		  "model: \(.model | token)", "kind: lens:\(.lens)", "head: \($head)",
+		  "verdict: \(if .verdict == "approve" then "pass" elif .verdict == "reject" then "reject" else "unknown" end)",
+		  (if (.findings | type) != "array" or (.verdict == "reject" and (.findings | length) == 0) then
+		    "finding: unknown unknown unknown"
+		  else .findings[] | if type == "string" and (test($secrets) | not) and
+		    test("^(High|Medium|Low|unknown) [0-9a-f]{40} [A-Za-z0-9][A-Za-z0-9._-]*$") then "finding: \(.)"
+		    else "finding: unknown unknown unknown" end
+		  end), "```"
+	' "$result"
 } >"$body"
 
 url=$(gh api -X POST "repos/{owner}/{repo}/issues/$pr/comments" -F "body=@$body" --jq .html_url) ||

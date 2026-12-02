@@ -58,6 +58,7 @@ sh -n scripts/install-skills.sh      # when shell files change
 sh -n scripts/preflight-run.sh       # when shell files change
 sh -n scripts/preflight-publish.sh   # when shell files change
 sh -n scripts/board-verdict.sh       # when shell files change
+sh -n scripts/pair-quality.sh        # when shell files change
 bash -n scripts/homebrew-bottles.sh  # when shell files change
 bash -n scripts/homebrew-formula.sh  # when shell files change
 ```

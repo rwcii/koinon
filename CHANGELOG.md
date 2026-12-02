@@ -5,6 +5,10 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- Paired pull requests and review comments record agent family, model and exact review head.
+  At sprint closeout, `scripts/pair-quality.sh` reports the recorded review evidence and gaps
+  by family and model. Adopting projects can get it as `setup.pair-quality-reporter` (#858).
+- Preflight prompts ask for `PAIR-FINDING` evidence, `result.json` records each lens's `model` and `findings`, and publication adds a `koinon-review` block per lens (#858).
 - `koinon verdict exec` runs a GitHub merge or Git push bound to an approved local decision
   card and records the attempt on the local board (#852). Merge cards must name the base
   branch and full head. The executor and `board-verdict.sh` refuse the old form without a base.
