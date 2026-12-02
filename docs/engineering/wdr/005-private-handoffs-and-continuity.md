@@ -252,22 +252,25 @@ next session can use their results.
 
 ### Decision
 
-A handoff has a Maintainer direction section: each direction that is still in force, including
-the maintainer's role direction for the session, in the maintainer's own words, with its date,
-where it was given and the question or proposal it answered. A Judgements in force section
-holds active judgements and design calls with their primary sources and top open doubt so they
-are not buried under proposals across context cycles; a handoff with no active judgements
-writes none and adds no runtime gate (#828). Review-first steps lead Next steps when an open
-judgement, finding or review awaits verification. A My proposals not yet raised section holds
-the agent's own drafts, open points and ideas that the maintainer has not seen, written as the
-agent's, not as the maintainer's questions or rules. The progress note names its decisions with
-their sources and leaves the quotes to the snapshot. `pickup` reads these sections also when
-the note is usable, restates the session's role from the maintainer's role direction, reads a
-primary source for the top unresolved doubt or judgement in force, reassesses current work
-against it, and reports what it questions first and today's handoff count alongside the
-proposals as the agent's own; the maintainer's current instructions stay a direct source.
+A handoff has a Maintainer direction section: each direction that is still in force, in the
+maintainer's own words, with its date, where it was given and the question or proposal it
+answered. A My proposals not yet raised section holds the agent's own drafts, open points and
+ideas that the maintainer has not seen, written as the agent's, not as the maintainer's
+questions or rules. The progress note names its decisions with their sources and leaves the
+quotes to the snapshot. `pickup` reads both sections also when the note is usable and reports
+the proposals as the agent's own; the maintainer's current instructions stay a direct source.
 The managed cycle request says that its pause is for that cycle only, and the handoff does not
 record it as a rule for the next session.
+
+**Judgements in force, role direction and primary-source pickup (#828 — Proposed, waiting for
+the maintainer's decision):** Maintainer direction also carries the maintainer's role direction
+for the session. A Judgements in force section holds active judgements and design calls with
+their primary sources and top open doubt so they are not buried under proposals across context
+cycles; a handoff with no active judgements writes none and adds no runtime gate. Review-first
+steps lead Next steps when an open judgement, finding or review awaits verification. `pickup`
+restates the session's role from the maintainer's role direction, reads a primary source for
+the top unresolved doubt or judgement in force, reassesses current work against it, and reports
+what it questions first and today's handoff count.
 
 A decision waits for the maintainer only when a decision item on the board holds it (#600). The
 handoff and the progress note name each such item by its reference, with the state and revision
@@ -411,4 +414,4 @@ required on 2026-11-04.
 | 2026-11-03 | Decision 5: a handoff quotes the maintainer's directions and keeps the agent's proposals apart; Decision 3: the note seeds a handoff only when newer than the last snapshot, approved on the decision board (HANDOFF-WORDS) |
 | 2026-11-03 | Decision 5: a decision waits for the maintainer only when a board item holds it; pickup reads the board and reports other claims as differences (#600) |
 | 2026-11-04 | Decision 6: a handoff records the goal, its blockers, their tasks and the next steps, and pickup reads and reports them first (#602) |
-| 2026-12-02 | Decision 5: handoffs record judgements in force, maintainer role direction and review-first next steps; pickup restates the role, reads a primary source for the top doubt, reassesses work and reports what it questions first and today's handoff count (#828) |
+| 2026-12-02 | Decision 5 (Proposed, waiting for the maintainer's decision): handoffs record judgements in force, maintainer role direction and review-first next steps; pickup restates the role, reads a primary source for the top doubt, reassesses work and reports what it questions first and today's handoff count (#828) |
