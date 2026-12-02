@@ -493,11 +493,6 @@ below):
 - The `preflight` status is `success` only when all lenses approve, and `failure` on a
   REJECT or a failed lens. It is a required status: a pull request merges only with a passing
   preflight on its head.
-- A worker JSON error remains a failed lens. The run prints its HTTP status when available
-  and up to 240 characters of worker text. The local run's `result.json` puts the
-  classification in `reason` and the API flag, HTTP status and bounded text in
-  `worker_error`. The public preflight table uses `reason`. When every lens has the same
-  API error, the run prints one summary that the head was not reviewed (#835).
 - After `peer-review` and `refusal-review` pass, the author puts a card on the decision board
   whose Where field is exactly the target `OWNER/REPO#PR@HEAD`, with the full head, and whose
   context gives the preflight result and each open preflight finding with what the author did
@@ -564,6 +559,16 @@ below):
     lens policy comes from that base.
   - The first-adoption exception: the change that adopts preflight has a base with no lens
     policy, so its run takes the head's policy and says so in its result.
+
+- **The agents' worker-error handling design, 2026-12-02 (#835):** Antigravity reviewed the
+  change in Koinon pairing, and the code, standards and refusal lenses reviewed it in the
+  first local preflight. A worker response with `is_error: true` fails the lens even when the
+  worker exits zero, because the response reports an error and supplies no review verdict.
+  The run prints the HTTP status when available and up to 240 characters of worker text,
+  followed by an ellipsis when truncated. The local `result.json` keeps the classification in
+  `reason` and the API flag, HTTP status and bounded text in `worker_error`. The failed lens
+  has no report file for the publisher. The public preflight table uses `reason`. When every
+  lens has the same API error, the run prints one summary that the head was not reviewed.
 
 - **Changed on 2026-11-23, decision board (Robert Capps), and superseded on 2026-11-24.**
   - 2026-11-23: the board recorded the maintainer's approval of a card that kept the
@@ -673,3 +678,4 @@ maintainer's board approval of its head, and the maintainer merges each release 
 | 2026-11-24 | Decision 8: a passing preflight is required; the card's Where target and content are the agents' design; the release bullet cites WDR 002, Decision 6, which it partly restores (#795) |
 | 2026-11-24 | Decision 8: the wording lens (#812) |
 | 2026-11-25 | Decision 3 and the Conclusion: the required `decision-citations` check and `refusal-review` status, and the lifecycle exemption without `agents/` (`docs/sprints/2026-10-11-skills-library/chunks/01-catalog.md`: skill changes no longer skip the native lifecycle proof), as `scripts/setup-repo.sh` and the workflows have them (#822) |
+| 2026-12-02 | Decision 8: worker JSON errors fail the lens and diagnostics stay in the local run (#835) |

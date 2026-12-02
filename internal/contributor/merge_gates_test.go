@@ -758,6 +758,11 @@ func TestPreflightRunWorkerErrors(t *testing.T) {
 				if strings.Contains(out, all) || !strings.Contains(out, "code failed: "+label) {
 					t.Errorf("single error output: %s", out)
 				}
+				// The publisher includes any lens report file, even for a failed lens.
+				report := filepath.Join(reports, result["head"].(string), result["run"].(string), "code.md")
+				if _, err := os.Stat(report); !os.IsNotExist(err) {
+					t.Errorf("failed worker produced a publishable report or it could not be checked: %v", err)
+				}
 			}
 		})
 	}
