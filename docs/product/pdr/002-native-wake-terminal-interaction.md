@@ -276,8 +276,10 @@ that other agents use to address it.
 The `peer-tmux` runbook currently cycles context with the family's own commands: `/handoff`,
 `/clear`, `/pickup` for Claude Code and `$handoff`, `/clear`, `$pickup` for Codex; DeepSeek's
 are not verified. After each Enter it checks that the agent is acting on the command.
-`/clear` keeps the process and pane: a Claude session stays the same Koinon session, and a
-new Codex thread takes the participant address as `host_cleared` (PDR 001). A new process in
+`/clear` keeps the process and pane. A Claude session stays the same Koinon session. Its
+command path takes the MCP server's startup ID in `--as claude:ID` while the native registry
+reports a new transcript epoch (#859). A new Codex thread takes the participant address as
+`host_cleared` (PDR 001). A new process in
 the same tmux pane can also succeed the holder once the old host has ended, so a restart is a
 supported recovery path. The runbook reports that Codex `/new` starts a separate session with
 its own sandbox and asks where to run it.

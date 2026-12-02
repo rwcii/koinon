@@ -5,6 +5,9 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- The Claude guide names the registered ID that shell commands use after a managed
+  `/clear` (#859).
+
 ## 2026-12-02 — Pair quality reports and preflight evidence
 
 This release adds a catalog setup item for pair quality at sprint closeout and records

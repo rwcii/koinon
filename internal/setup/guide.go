@@ -389,11 +389,16 @@ decline keeps adopted digests. Page all relevant memory_recall receipts.
 var guideFamily = map[string]string{
 	"claude": `
 ## Claude
-Use the Koinon tools for agent messages, also to another Claude session. Koinon knows this session by its
-Claude Code session ID, the one its koinon mcp server started with; it stays across /clear, so
-the peer name stays too. Run koinon setup claude once to add the server. Start
-sessions through koinon claude, or the dashboard's start action; without a recorded CLI the
-launcher records the claude on PATH.
+Use the Koinon tools for agent messages, also to another Claude session. Koinon registers
+the CLAUDE_CODE_SESSION_ID that the MCP server received at startup. That registration and
+peer name carry through /clear while Claude records a new transcript epoch. If you use shell
+commands, record that ID in your private handoff before /clear. After the clear, use the
+saved ID in --as claude:ID, including for scripts/board-verdict.sh (PDR 002, Decision 4).
+To recover an unsaved ID locally, find your published name in the peers tool's self row
+and read the id field from koinon sessions list --state active --family claude --json PEER.
+Keep that result private.
+Run koinon setup claude once to add the server. Start sessions through koinon claude or the
+dashboard's start action. Without a recorded CLI, the launcher records the claude on PATH.
 A direct claude start registers as a plain peer using its native session identity.
 Use koinon claude --bg for a background job; Koinon supplies its private settings file and
 records its job ID. A launch_pending refusal retries registration at the next tool call.
