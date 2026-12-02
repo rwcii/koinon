@@ -5,6 +5,10 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- Codex and Grok pane wakes check `#{pane_in_mode}` on the target pane's tmux socket before
+  capturing or typing; when the pane is in copy mode, they send no keys, record `pane_in_mode`,
+  and retry under the existing backoff (#871).
+
 ## 2026-12-02 — Pair quality reports and preflight evidence
 
 This release adds a catalog setup item for pair quality at sprint closeout and records

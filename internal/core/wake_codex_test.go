@@ -530,3 +530,149 @@ func TestCodexIdleScreens(t *testing.T) {
 		t.Error("a repeated notice that was submitted again not read back")
 	}
 }
+
+func TestCodexWakeCopyMode(t *testing.T) {
+	ctx := context.Background()
+	s, _ := testStore(t)
+	clock := time.Now().UTC().Truncate(time.Second)
+	s.now = func() time.Time { return clock }
+	s.codexPane = true
+	s.wake.send = s.providerWake
+
+	const (
+		sock    = "/tmp/synthetic-codex.sock"
+		pane    = "%7"
+		hostPID = 200
+		start   = int64(12345)
+	)
+	mode := "1"
+	var sendKeys, captures, modeChecks int
+	var modeOnSecondCheck string
+	idleScreen := readCodexFixture(t, "idle")
+	typedScreen := readCodexFixture(t, "notice-typed")
+
+	sender := join(t, s, "claude", "synthetic-sender", "")
+	repo := namedRepo(t, "synthetic")
+	reg := joinAs(t, s, "codex", "synthetic-codex-holder", repo, "")
+	if reg.Address == "" {
+		t.Fatalf("expected participant address for %+v", reg)
+	}
+	if _, err := s.db.Exec(`UPDATE sessions SET host_pid=?,host_start=?,tmux_socket=?,tmux_pane=? WHERE family='codex' AND id=?`,
+		hostPID, start, sock, pane, reg.ID); err != nil {
+		t.Fatal(err)
+	}
+	s.processStart = func(pid int) (int64, error) {
+		if pid == hostPID {
+			return start, nil
+		}
+		return 0, platform.ErrProcessGone
+	}
+	s.processParent = func(pid int) (int, error) { return 1, nil }
+	s.processCommand = func(pid int) (string, []string, error) { return "/usr/bin/codex", []string{"codex"}, nil }
+	s.processGroups = func() (map[int]platform.ProcessGroup, error) {
+		return map[int]platform.ProcessGroup{
+			hostPID: {Parent: 1, Terminal: 10, Group: hostPID, Foreground: hostPID},
+		}, nil
+	}
+	s.tmux = func(_ context.Context, _ string, gotSock string, args ...string) (string, error) {
+		if gotSock != sock {
+			t.Errorf("tmux socket = %q, want %q", gotSock, sock)
+		}
+		if len(args) == 0 {
+			return "", errors.New("no args")
+		}
+		switch args[0] {
+		case "display-message":
+			last := args[len(args)-1]
+			if last == "#{pane_id} #{pane_pid}" {
+				return fmt.Sprintf("%s %d\n", pane, hostPID), nil
+			}
+			if last == "#{pane_in_mode}" {
+				modeChecks++
+				if modeOnSecondCheck != "" && modeChecks >= 3 {
+					return modeOnSecondCheck + "\n", nil
+				}
+				return mode + "\n", nil
+			}
+		case "capture-pane":
+			captures++
+			if sendKeys > 0 {
+				return typedScreen, nil
+			}
+			return idleScreen, nil
+		case "send-keys":
+			sendKeys++
+			if len(args) > 0 && args[len(args)-1] == "Enter" {
+				t.Errorf("unexpected Enter sent: %v", args)
+			}
+			return "", nil
+		}
+		return "", fmt.Errorf("unexpected tmux args: %v", args)
+	}
+	if err := s.Observe(ctx, Observation{
+		Caller:   Key{reg.Family, reg.ID},
+		Activity: &ObservedValue{Source: "codex_rollout", At: clock.UnixMilli(), State: "idle"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	sent, err := s.Send(ctx, Key{sender.Family, sender.ID}, reg.Address, "hello")
+	if err != nil {
+		t.Fatal(err)
+	}
+	clock = clock.Add(10 * time.Second)
+
+	// Copy mode: reports pane_in_mode, sends no keys, captures nothing, uses normal backoff.
+	if err := s.wakeStep(ctx); err != nil {
+		t.Fatal(err)
+	}
+	d, err := s.MessageOutcome(ctx, Key{sender.Family, sender.ID}, sent.ID)
+	if err != nil || d.DeliveryState != "waiting" || d.WakeReason != "pane_in_mode" || d.Notices != 0 {
+		t.Fatalf("delivery after copy mode: %+v %v (sendKeys=%d captures=%d modeChecks=%d)", d, err, sendKeys, captures, modeChecks)
+	}
+	if sendKeys != 0 || captures != 0 || modeChecks == 0 {
+		t.Fatalf("copy mode touched pane: sendKeys=%d captures=%d modeChecks=%d", sendKeys, captures, modeChecks)
+	}
+	// Retries follow wakeBackoff (1s after attempt 1): no retry before 1s, retries at 1s.
+	beforeChecks := modeChecks
+	clock = clock.Add(500 * time.Millisecond)
+	if err := s.wakeStep(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if modeChecks != beforeChecks {
+		t.Fatalf("retried before backoff elapsed: %d -> %d", beforeChecks, modeChecks)
+	}
+	clock = clock.Add(500 * time.Millisecond)
+	if err := s.wakeStep(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if modeChecks == beforeChecks || sendKeys != 0 {
+		t.Fatalf("expected backoff retry without typing: checks=%d->%d sendKeys=%d", beforeChecks, modeChecks, sendKeys)
+	}
+
+	// Unexpected pane_in_mode output fails closed as codex_target_unavailable without typing.
+	mode = "2"
+	clock = clock.Add(wakeBackoff(2))
+	if err := s.wakeStep(ctx); err != nil {
+		t.Fatal(err)
+	}
+	d, err = s.MessageOutcome(ctx, Key{sender.Family, sender.ID}, sent.ID)
+	if err != nil || d.DeliveryState != "waiting" || d.WakeReason != "codex_target_unavailable" || sendKeys != 0 {
+		t.Fatalf("unexpected mode output: %+v sendKeys=%d err=%v", d, sendKeys, err)
+	}
+
+	// Copy mode entered after typing prevents Enter and reports pane_enter_not_sent.
+	mode = "0"
+	modeChecks = 0
+	modeOnSecondCheck = "1"
+	typedScreen = strings.Replace(typedScreen,
+		`Koinon inbox "codex":"participant:codex-repo" has waiting sequence range 1-1. Read your Koinon inbox.`,
+		`Koinon inbox "codex":"participant:`+reg.Address+`" has waiting sequence range 1-1. Read your Koinon inbox.`, 1)
+	clock = clock.Add(wakeBackoff(3))
+	if err := s.wakeStep(ctx); err != nil {
+		t.Fatal(err)
+	}
+	d, err = s.MessageOutcome(ctx, Key{sender.Family, sender.ID}, sent.ID)
+	if err != nil || d.DeliveryState != "uncertain" || d.WakeReason != "pane_enter_not_sent" || d.Notices != 0 || sendKeys != 1 {
+		t.Fatalf("copy mode before Enter: %+v sendKeys=%d err=%v", d, sendKeys, err)
+	}
+}

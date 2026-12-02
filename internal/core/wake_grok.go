@@ -40,6 +40,21 @@ func (e tmuxUnavailableError) Is(target error) bool { return target == errTmuxUn
 // errPaneUnproven is a pane that tmux answered for but that does not hold the session's host.
 var errPaneUnproven = errors.New("pane_unproven")
 
+func checkPaneMode(ctx context.Context, h hostTools, socket, pane string) error {
+	mode, err := h.tmux(ctx, socket, "display-message", "-p", "-t", pane, "#{pane_in_mode}")
+	if err != nil {
+		return err
+	}
+	switch strings.TrimSpace(mode) {
+	case "0":
+		return nil
+	case "1":
+		return errPaneInMode
+	default:
+		return errPaneUnproven
+	}
+}
+
 // runTmux runs one tmux command on the server at socket, and never reads the user's
 // configuration for a new server. executable is the absolute tmux that the session's own
 // terminal runs, as koinon mcp reported it; it runs only after platform.TrustedExecutable
@@ -88,6 +103,12 @@ func (s *Store) wakeGrok(ctx context.Context, session Session, notice string) wa
 	}
 	h := s.hostTools(executable)
 	if err := provePane(ctx, h, pid, start, socket, pane); err != nil {
+		return waiting(tmuxReason(err, "grok_target_unavailable"))
+	}
+	if err := checkPaneMode(ctx, h, socket, pane); err != nil {
+		if errors.Is(err, errPaneInMode) {
+			return waiting(errPaneInMode.Error())
+		}
 		return waiting(tmuxReason(err, "grok_target_unavailable"))
 	}
 	screen, err := h.tmux(ctx, socket, "capture-pane", "-p", "-t", pane)
