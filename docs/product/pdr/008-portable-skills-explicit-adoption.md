@@ -432,17 +432,18 @@ procedures stay offered and not adopted.
 **Changed on 2026-12-02: pair quality at sprint closeout (#858).** WDR 003, Decision 3
 records the maintainer's decision and the agents' implementation. Stage 2 of `sprint-closeout`
 uses the optional `Pair quality report command` and `Pair quality provenance command` facts
-for paired sprints. The preflight runner asks its lenses for `PAIR-FINDING` evidence and
-writes per-lens `model` and `findings` in `result.json`.
+for paired sprints.
 
-- **Decided by:** Robert Capps. **Date:** 2026-12-02, decision board.
+- **Decided by:** Robert Capps. **Date:** 2026-12-02, 04:33 UTC, decision board.
 - **Context:** Preflight found that the report command was available only in Koinon's
   checkout. The options were to ship a catalog setup item or ask each project to copy
   the reporter from a Koinon checkout and maintain that copy.
-- **Decision:** Ship `scripts/pair-quality.sh` as a standalone setup item. The agents'
-  implementation uses ID `setup.pair-quality-reporter` and project path
-  `scripts/koinon-pair-quality.sh`. Adopting projects can set `Pair quality report command`
-  to invoke this copy using the usual library adoption procedure.
+- **Decision:** The card to ship `scripts/pair-quality.sh` as a standalone setup item was
+  approved with no note.
+- **The agents' design:** The item ID is `setup.pair-quality-reporter`, and its project path is
+  `scripts/koinon-pair-quality.sh`. Adopting projects can invoke it with the
+  `Pair quality report command` fact. The preflight runner asks its lenses for
+  `PAIR-FINDING` evidence and writes per-lens `model` and `findings` in `result.json`.
 - **Reason (the agent's text on the approved card):** “Without a shipped reporter,
   the approved closeout step runs in no project.”
 - **Scope:** Adopting projects receive a maintained copy. Koinon keeps the script in

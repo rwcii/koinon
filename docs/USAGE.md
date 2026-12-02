@@ -170,7 +170,8 @@ The report command needs `gh` with access to the repository and `jq` 1.6 or late
 milestone name with `--milestone NAME` or a list of pull request numbers with `--prs 12,15`.
 Use `--repo OWNER/REPO` to select the repository and `--out docs/sprints/SPRINT` for the
 output folder. The command matches checkpoint comments from issues that a PR links with a
-closing keyword such as `Fixes #31`. The results are `rows.tsv` and `report.md`.
+closing keyword such as `Fixes #31`. The results are `rows.tsv` and `report.md`, with unmerged PRs listed as skipped.
+Use `--provenance FILE` for the output of the optional `Pair quality provenance command` fact, one `FULLSHA<TAB>MODEL-ID` record per line.
 See WDR 003, Decision 3.
 
 ## Messages and participants
