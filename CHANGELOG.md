@@ -78,6 +78,12 @@ into a dated release section when promoted to `main`.
   host-native `./cmd/koinon` binary (`"$KOINON_BUILT_BINARY" version`), and the `check` skill
   requires removing private paths, credentials and private identifiers from artifact output
   before sharing it in review text (#864).
+- Decision cards now show one-click Copy buttons on fenced code blocks in card Markdown, on
+  verdict history snapshot commands, and next to `http://` and `https://` URLs (bare or in
+  bracketed Markdown links) in card prose, providing "a copyable version with a single click"
+  while keeping links non-clickable and raw HTML inert. Selecting text on the decision board
+  updates the refresh-paused status immediately on `selectionchange` and refreshes once the
+  selection clears or leaves the board (#820).
 
 ## 2026-12-02 — Pair quality reports and preflight evidence
 

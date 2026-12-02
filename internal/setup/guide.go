@@ -86,8 +86,9 @@ feedback), task (work that the maintainer must do: completed, declined or feedba
 (information, which the maintainer acknowledges); an fyi that needs an answer is a decision or
 a task; decision_edit needs the if_revision you read. Write card prose in ASD-STE100
 Simplified Technical English; context, recommendation and agent_text are Markdown
-(paragraphs, line breaks, lists, emphasis, inline code and fenced code blocks; links, images
-and HTML show as literal text). Terminal-copy commands are printable ASCII only. Name recipients by participant address or
+(paragraphs, line breaks, lists, emphasis, inline code, fenced code blocks with one-click Copy
+and http/https links shown as non-clickable text with one-click Copy; non-http(s) links, images
+and HTML show as literal text). Put terminal commands in commands (printable ASCII only) or fenced code blocks so each gets a Copy button. Name recipients by participant address or
 peer name; an unknown name is flagged. Text in a known key format is refused. The maintainer
 gives the verdict in the dashboard or a maintainer client.
 For a supported GitHub merge or push that requires approval, list the command in the
