@@ -274,6 +274,10 @@ input, and the wake retries with backoff without using a notice (#849).
 `delivery` shows the sender `delivery_reason` (`not_read`, or `turn_failed:CODE` when
 a Codex turn failed, for example `turn_failed:server_overloaded`), `wake_reason` and
 `notices`. An acknowledged message shows `acknowledged_session` and `acknowledged_via`.
+In `koinon inbox`, the MCP `inbox` tool, and room posts, `sender_name` is the reply
+address. `sender_session` is the sending session's peer name saved by the daemon at send
+time. New local maintainer messages use `maintainer`. Messages from a paired computer,
+system notices without a session, and messages stored before schema 41 use an empty string.
 A message with `sender_family` `maintainer` was sent by the maintainer, from the dashboard or
 through `koinon mcp --maintainer` with the maintainer secret; no agent MCP tool or other
 `koinon` command can send as that session. Koinon currently treats it as the

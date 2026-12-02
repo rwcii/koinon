@@ -32,6 +32,7 @@ type Message struct {
 	Seq            int64  `json:"seq"`
 	SenderFamily   string `json:"sender_family"`
 	SenderName     string `json:"sender_name"`
+	SenderSession  string `json:"sender_session"`
 	Body           string `json:"body"`
 	CreatedAt      int64  `json:"created_at"`
 	DeliveryState  string `json:"delivery_state"`
@@ -248,6 +249,29 @@ func (s *Store) Send(ctx context.Context, caller Key, to, body string) (Outcome,
 	return s.send(ctx, caller, to, body, false)
 }
 
+type messageSender struct {
+	name    string
+	session string
+}
+
+// resolveMessageSender reads the caller's peer name and reply address in the send
+// transaction. Only the address follows participant succession.
+func resolveMessageSender(ctx context.Context, tx *sql.Tx, now int64, caller Key) (messageSender, error) {
+	var session string
+	if err := tx.QueryRowContext(ctx, `SELECT name FROM names WHERE kind='peer' AND family=? AND session_id=?`,
+		caller.Family, caller.ID).Scan(&session); err != nil {
+		return messageSender{}, err
+	}
+	address, err := heldAddress(ctx, tx, now, caller)
+	if err != nil {
+		return messageSender{}, err
+	}
+	if address == "" {
+		address = session
+	}
+	return messageSender{name: address, session: session}, nil
+}
+
 func (s *Store) send(ctx context.Context, caller Key, to, body string, dashboard bool) (Outcome, error) {
 	if to == "" || len(to) > 256 || body == "" || len(body) > maxBody || !utf8.ValidString(body) {
 		return Outcome{}, ErrInvalid
@@ -289,7 +313,7 @@ func (s *Store) sendTx(ctx context.Context, tx *writeTx, caller Key, to, body st
 	if err != nil {
 		return Outcome{}, err
 	}
-	sender, err := senderName(ctx, tx.Tx, now, caller)
+	sender, err := resolveMessageSender(ctx, tx.Tx, now, caller)
 	if err != nil {
 		return Outcome{}, err
 	}
@@ -298,8 +322,8 @@ func (s *Store) sendTx(ctx context.Context, tx *writeTx, caller Key, to, body st
 		return Outcome{}, err
 	}
 	result, err := tx.ExecContext(ctx, `INSERT INTO messages(recipient_family,recipient_id,seq,sender_family,
-		sender_id,sender_name,body,created_at,delivery_updated_at) VALUES (?,?,?,?,?,?,?,?,?)`,
-		family, sessionID, seq, caller.Family, caller.ID, sender, body, now, now)
+		sender_id,sender_name,sender_session,body,created_at,delivery_updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)`,
+		family, sessionID, seq, caller.Family, caller.ID, sender.name, sender.session, body, now, now)
 	if err != nil {
 		return Outcome{}, tx.fail(err)
 	}
@@ -519,7 +543,7 @@ func readMessages(ctx context.Context, tx *sql.Tx, inbox Key, after, limit int64
 		inbox.Family, inbox.ID).Scan(&last, &acked); err != nil {
 		return 0, 0, false, err
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT id,seq,sender_family,sender_name,body,created_at,delivery_state,delivery_reason,maintainer_ack,
+	rows, err := tx.QueryContext(ctx, `SELECT id,seq,sender_family,sender_name,sender_session,body,created_at,delivery_state,delivery_reason,maintainer_ack,
 		ack_session,ack_via,room_id,room_revision,room_event,room_seq,room_origin,system_kind,cycle_id,cycle_enable_revision,
 		CASE WHEN link_pair IS NULL THEN '' ELSE 'link' END,decision_notice,COALESCE(link_pair,'') FROM messages
 		WHERE recipient_family=? AND recipient_id=? AND seq>? ORDER BY seq LIMIT ?`,
@@ -534,7 +558,7 @@ func readMessages(ctx context.Context, tx *sql.Tx, inbox Key, after, limit int64
 		var maintainer bool
 		var room RoomEvent
 		var notice, pair string
-		if err := rows.Scan(&m.ID, &m.Seq, &m.SenderFamily, &m.SenderName, &m.Body, &m.CreatedAt, &m.DeliveryState, &m.DeliveryReason, &maintainer,
+		if err := rows.Scan(&m.ID, &m.Seq, &m.SenderFamily, &m.SenderName, &m.SenderSession, &m.Body, &m.CreatedAt, &m.DeliveryState, &m.DeliveryReason, &maintainer,
 			&m.AcknowledgedSession, &m.AcknowledgedVia, &room.RoomID, &room.Revision, &room.Event, &room.Seq, &room.Origin,
 			&m.SystemKind, &m.CycleID, &m.CycleEnableRevision, &m.Origin, &notice, &pair); err != nil {
 			return 0, 0, false, err

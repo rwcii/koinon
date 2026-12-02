@@ -499,7 +499,8 @@ const usage = `Usage: koinon install [--prefix DIR] [--state-dir DIR] [--port N]
        koinon cycle-status --as deepseek:ID [--state-dir DIR] [--address 127.0.0.1:PORT]
        koinon cycle-ready --as deepseek:ID [--state-dir DIR] [--address 127.0.0.1:PORT] CYCLE_ID REVISION HANDOFF_FILE
        koinon cycle-pickup --as deepseek:ID [--state-dir DIR] [--address 127.0.0.1:PORT] CYCLE_ID REVISION HANDOFF_FILE resumed|paused REPORT
-A BODY of - reads the message body from standard input; a REPORT of - reads the pickup report.`
+A BODY of - reads the message body from standard input; a REPORT of - reads the pickup report.
+Inbox messages give the reply address in sender_name and the saved peer name in sender_session.`
 
 // DeepSeek's MCP support remains unverified. The harness's command path registers
 // its exact native session and wake metadata explicitly, without creating a session. The

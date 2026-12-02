@@ -1644,8 +1644,8 @@ its native session sent; another sender's message reads as
 
 - Send takes `caller`, `to` (a peer name or alias, or NAME@COMPUTER: see Messages under the
   link), an optional `reply_to`, and `body` (1–65,536 bytes of UTF-8; the
-  request may be up to 6 × 64 KiB + 4 KiB, for JSON escaping). The message, the sender's session
-  and sender name (participant address while held, otherwise peer name), and the next
+  request may be up to 6 × 64 KiB + 4 KiB, for JSON escaping). The message, the sender's peer name
+  and reply address (participant address while held, otherwise peer name), and the next
   sequence number of the receiving inbox are stored in one
   transaction; sequence numbers per inbox are gapless and ordered. The reply's `message` carries
   `id`, the receiving `recipient` peer name or participant address, `seq` and `delivery_state`. Errors:
@@ -1662,13 +1662,19 @@ its native session sent; another sender's message reads as
   inbox, session first then participant, and tagged `inbox: session|participant`. Each inbox
   page stops after about 1 MiB of bodies. Track and page both independent sequences;
   an explicit `participant_after` without a held participant returns `stale_holder`.
-  Each message has `id`, `seq`, `sender_family`, `sender_name`, `body`,
+  Each message has `id`, `seq`, `sender_family`, `sender_name`, `sender_session`, `body`,
   `created_at`, `delivery_state`, `delivery_reason`, `acknowledged` and, for an acknowledged
   message, `acknowledged_by`: `recipient` or `maintainer`. From schema 15 an acknowledged
   message also has `acknowledged_session` (the peer name of the session that acknowledged
   it, or `maintainer`) and `acknowledged_via` (`ack`, `participant_ack`, or `maintainer` for
   an acknowledgement by the maintainer). Agents do not see the maintainer's client (PDR 009,
   Decision 4); the dashboard and the maintainer mode show it as `dashboard` or `mcp:NAME`.
+  The daemon sets `sender_session` from the verified local caller's own peer name at send
+  time. It stays fixed if the reply address in `sender_name` changes holders. New local
+  maintainer messages, membership notices and verdict deliveries use `maintainer`.
+  Paired-computer messages and decision notices, system notices without a session, and
+  pre-schema-41 rows use the empty string. The paired link continues to supply
+  `sender_name` as `NAME@COMPUTER`. See PDR 005, Decision 4.
   A read records the highest sequence that it returned from each inbox as that inbox's
   `read_through`, when the read started at or below `max(read_through, acked_through)`; a
   read that skips unread messages records nothing (see Handled wakes).
@@ -2437,7 +2443,8 @@ retains at most 10,000 posts and 10,000 retry records (`room_post_limit`,
 `limit` (1–100). A current member reads the posts after its membership start, which an add
 or re-add sets to the room's post head; expiry, re-registration and a participant holder
 change keep it. It returns `{ok: true, result: {room_id, start, floor, head, posts, gaps,
-more, next_after?}}`: posts in order with `seq`, `sender_family`, `sender_name`, `origin`,
+more, next_after?}}`: posts in order with `seq`, `sender_family`, `sender_name`,
+`sender_session` (the same send-time value as in the inbox copies), `origin`,
 `body` and `created_at`, about one MiB of bodies per page, `gaps` with the `from`–`to`
 sequences in the page's range that retention no longer holds, and `floor`, the highest
 sequence below the room's oldest retained post (the head when none is retained). Membership,

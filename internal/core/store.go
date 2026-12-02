@@ -389,7 +389,7 @@ func checkFormat(db *sql.DB, path string) error {
 	return nil
 }
 
-const schemaVersion = 40
+const schemaVersion = 41
 
 // workItemsV16Columns are the work item columns before schema 17, which its rebuild copies.
 const workItemsV16Columns = `store,work_id,revision,lifecycle,title,criteria,non_goals,proposed_assignee,created_at,created_consumer,
@@ -1001,6 +1001,13 @@ func migrate(db *sql.DB, version, target int, links ...migrationLink) error {
 			if err := reconcileBoardV40(tx, l.now, l.pairs); err != nil {
 				return err
 			}
+		}
+	}
+	if version < 41 && target >= 41 {
+		// Version 41 stores the sender's peer name at send time (#883).
+		if _, err := tx.Exec(`ALTER TABLE messages ADD COLUMN sender_session TEXT NOT NULL DEFAULT '';
+			ALTER TABLE room_posts ADD COLUMN sender_session TEXT NOT NULL DEFAULT '';`); err != nil {
+			return err
 		}
 	}
 	if _, err := tx.Exec(fmt.Sprintf("PRAGMA user_version=%d", target)); err != nil {

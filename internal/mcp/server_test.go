@@ -286,13 +286,19 @@ func TestCodexThreadsAreSeparateSessions(t *testing.T) {
 	if len(names) != 2 {
 		t.Fatalf("sessions: %v", names)
 	}
+	if reply, isError := h.tool("send", map[string]any{
+		"to": names["synthetic-thread-b"], "body": "synthetic forged field", "sender_session": names["synthetic-thread-b"],
+	}, a); !isError {
+		t.Fatalf("sender_session argument accepted: %v", reply)
+	}
 	sent, isError := h.tool("send", map[string]any{"to": names["synthetic-thread-b"], "body": "synthetic hello"}, a)
 	if isError {
 		t.Fatal(sent)
 	}
 	inbox, _ := h.tool("inbox", map[string]any{}, b)
 	messages := inbox["inbox"].(map[string]any)["messages"].([]any)
-	if len(messages) != 1 || messages[0].(map[string]any)["body"] != "synthetic hello" {
+	if len(messages) != 1 || messages[0].(map[string]any)["body"] != "synthetic hello" ||
+		messages[0].(map[string]any)["sender_session"] != names["synthetic-thread-a"] {
 		t.Fatalf("inbox: %v", inbox)
 	}
 	if other, _ := h.tool("inbox", map[string]any{}, a); len(other["inbox"].(map[string]any)["messages"].([]any)) != 0 {
