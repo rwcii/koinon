@@ -264,18 +264,25 @@ The offer includes four anchored `koinon review-worktree` rules for #853. The ru
 one command at a time. Koinon checks the actual repository and paths before it runs Git.
 Run each command from the source workspace. Use the ID from `add` for `remove`, `apply`, and
 `checkout`. Use a full local commit hash for `add` and `checkout`. Use a relative path for
-`apply` and `checkout`, with single quotes when it contains spaces. See the review checkout
-workflow in [Usage](USAGE.md#review-checkouts).
+`apply` and `checkout`. Unquoted paths use letters, digits, `.`, `_`, `/` and `-`. Single-quote
+paths with other characters. The allow rules do not cover a path with a single quote or
+line break. See the review checkout workflow in [Usage](USAGE.md#review-checkouts).
 
 To opt into review-session permissions, create a private settings file and load it with
 `--settings`. Copy the four scoped `koinon review-worktree` allow rules for `add`, `remove`,
 `apply`, and `checkout` from the setup offer into its `permissions.allow`. Add
 `command(git diff)`, `command(git checkout)`, `command(git apply)`,
 `command(git worktree add)`, `command(git worktree remove)`, and `command(git -C)` to
-`permissions.deny`. These prefixes deny every `git -C DIR ...` call in that session,
-including reads, and deny `git diff --check`. Run approved reads such as `git show` from
-the workspace. The setup offer still uses global settings for the allow rules. See
+`permissions.deny`. These prefixes deny every `git -C DIR ...` and raw `git diff` call in
+that session, including read-only comparisons and `git diff --check`. Use `git show`,
+`git diff-tree` or a saved diff from the workspace. The setup offer still uses global
+settings for the allow rules. See
 [PDR 003, Decision 4](product/pdr/003-runtime-installation-and-recovery.md#5-decision-4-services-and-configuration-change-through-koinons-commands).
+
+In disposable Linux Antigravity 1.5.22 sessions, all four managed operations ran without a
+prompt. All 14 raw cases in print mode and six interactive cases were denied without a
+prompt. Bare `git status`, `git show HEAD`, `git worktree list` and `git diff-tree HEAD`
+remained available in the controls. macOS evidence is tracked in #872.
 
 Run setup or install from a worktree to include its check rules. Koinon scans
 `Required checks` in `.koinon/skills/check.md`. Standalone lines, bullet entries, and

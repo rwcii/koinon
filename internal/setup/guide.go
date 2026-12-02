@@ -469,15 +469,19 @@ add COMMIT there as one terminal call. Record the printed review ID and checkout
 the review files at that path under ~/.cache/koinon/review-worktrees. The .cache, koinon and
 review-worktrees directories must be owned by you and writable only by you.
 Run koinon review-worktree apply ID PATCH or koinon review-worktree checkout ID COMMIT PATH
-from the source workspace when needed. Pass paths relative to the review checkout. Keep each
-operation a separate terminal call. Save evidence outside the checkout. Before removal,
-remove review-created patch and scratch files you no longer need and restore each changed
-tracked file from the original review commit. Then run koinon review-worktree remove ID.
-Preserve and report any checkout with changes to keep or a removal error.
+from the source workspace when needed. Pass paths relative to the review checkout. Bare paths
+use letters, digits, dots, underscores, slashes and hyphens. Single-quote other paths. The allow
+rules cannot match a path containing a single quote or a line break. Keep each operation a
+separate terminal call. Save evidence outside the checkout. Before removal, remove unneeded
+patch and scratch files, including paths added by the patch. Restore changed tracked regular
+files from the original review commit. Then run koinon review-worktree remove ID. Preserve
+and report any checkout with changes that the managed restore cannot handle, changes to keep
+or a removal error. Use a fresh managed checkout if you need a clean copy.
 To opt into the review-session permissions, load a private file with --settings containing
 the four scoped review-worktree allow rules and the six deny prefixes in PDR 003, Decision 4.
-The deny rules cover all git -C calls in that session, including reads, and git diff --check.
-Run approved reads such as git show from the workspace. See the full settings instructions at
+The deny rules cover all git -C calls in that session, including reads, and every raw git diff
+form, including git diff --check. Use git show, git diff-tree or a saved diff from the workspace.
+See the full settings instructions and the native checks at
 https://github.com/rwcii/koinon/blob/develop/docs/PERMISSIONS.md#antigravity-cli.
 
 `,

@@ -180,6 +180,10 @@ From the source workspace, run `koinon review-worktree add COMMIT` with the full
 the commit already in Git. Koinon prints the review ID, a tab, and the absolute checkout
 path. The detached checkout is under `~/.cache/koinon/review-worktrees`. The command needs
 no daemon. Git checkout hooks and external filters are disabled (#853).
+Git uses the local objects and configuration, with hooks, filters, filesystem monitors,
+replacement objects and implicit fetches disabled. Use an ordinary local clone that Git
+accepts without a global or system `safe.directory` exception. Partial clones that need
+missing objects and checkouts that depend on such an exception are outside this workflow.
 The `.cache`, `koinon`, and `review-worktrees` directories in that path must be real
 directories owned by you and writable only by you. If one is group- or other-writable,
 the command names it so you can correct its permissions before retrying.
@@ -187,11 +191,16 @@ the command names it so you can correct its permissions before retrying.
 Use `koinon review-worktree apply ID PATCH` from the source workspace to apply a regular
 patch file stored in the review checkout. Run `koinon review-worktree checkout ID COMMIT PATH`
 to restore one tracked regular file from a full local commit hash, including the index.
-Both path operands are relative to the review checkout root. Quote paths with spaces.
+Both path operands are relative to the review checkout root. For the Antigravity allow
+rules, unquoted paths use letters, digits, `.`, `_`, `/` and `-`. Single-quote paths with
+other characters, except that a literal single quote or line break is outside the allow rule.
 
 Keep the review report and needed files outside the checkout before cleanup. After `apply`
-or `checkout`, remove review-created patch and scratch files you no longer need and restore
-each changed tracked file with `koinon review-worktree checkout ID ORIGINAL_COMMIT PATH`.
+or `checkout`, remove review-created patch and scratch files you no longer need, including
+files added by a patch. Restore changed tracked regular files with `koinon review-worktree
+checkout ID ORIGINAL_COMMIT PATH`. For changes involving a symlink or another path beyond
+the managed checkout command, preserve and report the checkout. Use a fresh managed
+checkout if the review needs a clean copy.
 When the review has ended and the checkout is unused, run `koinon review-worktree remove ID`.
 The command keeps the checkout if Git reports changes, untracked or ignored files, or
 another cleanup error. Antigravity can run each command as a standalone tool call in its
