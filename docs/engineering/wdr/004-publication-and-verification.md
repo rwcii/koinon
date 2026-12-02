@@ -635,6 +635,25 @@ below):
     skill at the policy's commit. A lens with neither text nor a standard lens stops the run
     before any worker starts, so no lens approves with an empty brief.
 
+- **Changed on 2026-12-02: preflight worker-error handling (#835, #884).**
+  - **Source:** the agents' design (not a maintainer decision).
+  - **Status:** active (in force; subject to maintainer review).
+  - **Scope:** Koinon's `scripts/preflight-run.sh` and adopting projects that install or update
+    the embedded catalog item `setup.preflight-runner`.
+  - **Review evidence:** Antigravity reviewed `#835` in Koinon pairing (`peer-review` and
+    `refusal-review` pass at `098837c`), and local preflight run 2 at `098837c`
+    (`20261202T165132Z-0000194926`) approved all five policy lenses (`security`: approve;
+    `code`: approve with one Low; `standards`: approve with two Lows; `refusal`: approve;
+    `wording`: approve). `#884` resolves those three Lows.
+  - **Behavior:** a worker response with `is_error: true` fails the lens even when the worker
+    exits zero, because the response reports an error and supplies no review verdict. The run
+    prints each lens's failure line to stderr when that lens ends, with the HTTP status when
+    available and up to 240 characters of worker text, followed by an ellipsis when truncated.
+    When every lens has the same API error, the run also prints a closing summary that none of
+    the lenses reviewed the head. The local `result.json` keeps the classification in `reason`
+    and the API flag, HTTP status and bounded text in `worker_error`. The failed lens has no
+    report file for the publisher, and the public preflight table uses `reason`.
+
 ### Alternatives Considered
 
 | Alternative | Description | Why Rejected |
@@ -698,3 +717,5 @@ merges each release into `main`.
 | 2026-11-25 | Decision 3 and the Conclusion: the required `decision-citations` check and `refusal-review` status, and the lifecycle exemption without `agents/` (`docs/sprints/2026-10-11-skills-library/chunks/01-catalog.md`: skill changes no longer skip the native lifecycle proof), as `scripts/setup-repo.sh` and the workflows have them (#822) |
 | 2026-12-01 | Decision 8: bind merge cards to the pull request's live base branch and full head (#852) |
 | 2026-12-02 | Decision 8: use PDR 005 item approval with exact-head review evidence and a named base (#852) |
+| 2026-12-02 | Decision 8: worker JSON errors fail the lens and diagnostics stay in the local run (#835) |
+| 2026-12-02 | Decision 8: print each lens failure line when its lens ends, and record scope, status, date order and all five preflight run-2 lens results for worker-error handling (#884) |

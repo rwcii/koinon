@@ -1,6 +1,7 @@
 package contributor
 
 import (
+	"bufio"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -9,7 +10,9 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/rwcii/koinon/internal/library"
 )
@@ -130,7 +133,8 @@ cat "$FAKE/card.json"
 
 // fakeWorker is a claude worker. It logs its directory and whether a forge or Koinon
 // variable reached it, and answers with the verdict in $FAKE/verdict-LENS: APPROVE, REJECT,
-// NONE (no verdict line) or EXIT (a failed worker).
+// NONE (no verdict line) or EXIT (a failed worker). A fixture can supply its raw JSON
+// answer and exit status independently.
 const fakeWorker = `#!/bin/sh
 prompt=$(cat)
 lens=$(printf '%s\n' "$prompt" | sed -n 's/^You are the \([a-z-]*\) lens.*/\1/p')
@@ -139,6 +143,13 @@ lens=$(printf '%s\n' "$prompt" | sed -n 's/^You are the \([a-z-]*\) lens.*/\1/p'
 	echo "GH_TOKEN=${GH_TOKEN:-unset} GITHUB_TOKEN=${GITHUB_TOKEN:-unset} KOINON_LAUNCH_ID=${KOINON_LAUNCH_ID:-unset} GH_CONFIG_DIR=${GH_CONFIG_DIR:-unset}"
 	echo "memory-off=${CLAUDE_CODE_DISABLE_AUTO_MEMORY:-unset} instructions-off=${CLAUDE_CODE_DISABLE_CLAUDE_MDS:-unset} args=$*"
 } >> "$FAKE/workers"
+if [ -f "$FAKE/block-$lens" ]; then
+	while [ -f "$FAKE/block-$lens" ]; do sleep 0.05; done
+fi
+if [ -f "$FAKE/answer-$lens.json" ]; then
+	cat "$FAKE/answer-$lens.json"
+	exit "$(cat "$FAKE/exit-$lens" 2>/dev/null || echo 1)"
+fi
 verdict=$(cat "$FAKE/verdict-$lens" 2>/dev/null || echo APPROVE)
 [ "$verdict" != EXIT ] || exit 3
 [ "$verdict" != HANG ] || exec sleep 3
@@ -895,6 +906,38 @@ func standardLensRepositoryWith(t *testing.T, skill string) string {
 	return repo
 }
 
+func TestPreflightPublishKeepsWorkerDiagnosticsLocal(t *testing.T) {
+	e := newGateEnv(t)
+	repo, head, base := publishRepository(t, e)
+	reports := t.TempDir()
+	const run = "20261123T000000Z-0000000001"
+	writeResult(t, reports, head, base, run, false, true)
+	result := readResult(t, reports)
+	lenses := result["lenses"].([]any)
+	failed := lenses[0].(map[string]any)
+	failed["verdict"] = "failed"
+	failed["worker_error"] = map[string]any{
+		"api": true, "http": 429, "message": "Limit details for fixture@example.invalid",
+	}
+	failed["reason"] = "Claude API error (HTTP 429)"
+	data, err := json.Marshal(result)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(reports, head, run, "result.json"), data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	out, err := e.run(t, repo, "preflight-publish.sh", []string{"PREFLIGHT_REPORTS=" + reports}, "42")
+	if err != nil {
+		t.Fatalf("publish: %v %s", err, out)
+	}
+	comments := e.read("comments.json")
+	if !strings.Contains(comments, "| security | failed (Claude API error (HTTP 429)) |") ||
+		strings.Contains(comments, "fixture@example.invalid") {
+		t.Fatalf("public comment: %s", comments)
+	}
+}
+
 func readResult(t *testing.T, reports string) map[string]any {
 	t.Helper()
 	found, _ := filepath.Glob(filepath.Join(reports, "*", "*", "result.json"))
@@ -973,6 +1016,163 @@ func TestPreflightWorkerDeadline(t *testing.T) {
 		next["verdict"] != "approve" {
 		t.Fatalf("lens results: %v", lenses)
 	}
+}
+
+func TestPreflightRunWorkerErrors(t *testing.T) {
+	for _, kind := range []string{"same API error", "different API errors", "JSON error with zero exit"} {
+		t.Run(kind, func(t *testing.T) {
+			e := newGateEnv(t)
+			repo := gateRepository(t, e, true)
+			reports := t.TempDir()
+			writeError := func(lens, message string) {
+				t.Helper()
+				data, err := json.Marshal(map[string]any{
+					"is_error": true, "terminal_reason": "api_error",
+					"api_error_status": 429, "result": message,
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+				e.write(t, "answer-"+lens+".json", string(data))
+			}
+
+			message := "Usage limit.\nResets at 15:00 UTC. " + strings.Repeat("x", 300) + "hidden tail"
+			writeError("code", message)
+			switch kind {
+			case "same API error":
+				writeError("security", message)
+			case "different API errors":
+				writeError("security", "Different provider error.")
+			case "JSON error with zero exit":
+				writeError("code", "Worker failed.\nVERDICT: APPROVE")
+				e.write(t, "exit-code", "0")
+			}
+			out, err := e.run(t, repo, "preflight-run.sh", []string{"PREFLIGHT_REPORTS=" + reports}, "--base", "base")
+			exit, _ := err.(*exec.ExitError)
+			result := readResult(t, reports)
+			if exit == nil || exit.ExitCode() != 2 || result["approved"] != false {
+				t.Fatalf("run: %v %s result=%v", err, out, result)
+			}
+			const label = "Claude API error (HTTP 429)"
+			for _, raw := range result["lenses"].([]any) {
+				lens := raw.(map[string]any)
+				if lens["lens"] == "security" && kind == "JSON error with zero exit" {
+					if lens["verdict"] != "approve" {
+						t.Fatalf("successful lens changed: %v", lens)
+					}
+					continue
+				}
+				detail, ok := lens["worker_error"].(map[string]any)
+				if !ok {
+					t.Errorf("missing worker error: %v", lens)
+					continue
+				}
+				text, _ := detail["message"].(string)
+				if lens["verdict"] != "failed" || lens["reason"] != label ||
+					detail["api"] != true || detail["http"] != float64(429) || text == "" ||
+					strings.ContainsAny(text, "\r\n") || len([]rune(text)) > 241 ||
+					strings.Contains(text, "hidden tail") {
+					t.Errorf("failure record: %v", lens)
+				}
+			}
+			all := "None of the 2 lenses reviewed the head."
+			switch kind {
+			case "same API error":
+				if !strings.Contains(out, all) || !strings.Contains(out, "security failed: "+label) ||
+					!strings.Contains(out, "code failed: "+label) || strings.Count(out, label) != 3 ||
+					!strings.Contains(out, "Resets at 15:00 UTC.") {
+					t.Errorf("common error output: %s", out)
+				}
+			case "different API errors":
+				if strings.Contains(out, all) || strings.Count(out, label) != 2 {
+					t.Errorf("different error output: %s", out)
+				}
+			case "JSON error with zero exit":
+				if strings.Contains(out, all) || !strings.Contains(out, "code failed: "+label) {
+					t.Errorf("single error output: %s", out)
+				}
+				// The publisher includes any lens report file, even for a failed lens.
+				report := filepath.Join(reports, result["head"].(string), result["run"].(string), "code.md")
+				if _, err := os.Stat(report); !os.IsNotExist(err) {
+					t.Errorf("failed worker produced a publishable report or it could not be checked: %v", err)
+				}
+			}
+		})
+	}
+	t.Run("prints failure line when lens ends before interrupt", func(t *testing.T) {
+		e := newGateEnv(t)
+		repo := gateRepository(t, e, true)
+		reports := t.TempDir()
+		data, err := json.Marshal(map[string]any{
+			"is_error": true, "terminal_reason": "api_error",
+			"api_error_status": 429, "result": "Usage limit.\nResets at 15:00 UTC.",
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		e.write(t, "answer-security.json", string(data))
+		e.write(t, "block-code", "1")
+		blockPath := filepath.Join(e.fake, "block-code")
+		t.Cleanup(func() { _ = os.Remove(blockPath) })
+
+		cmd := exec.Command(filepath.Join(root(t), "scripts", "preflight-run.sh"), "--base", "base")
+		cmd.Dir = repo
+		cmd.Env = append(os.Environ(), "PATH="+e.bin+string(os.PathListSeparator)+os.Getenv("PATH"), "FAKE="+e.fake,
+			"GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+os.DevNull, "GH_TOKEN=synthetic-forge-token",
+			"GITHUB_TOKEN=synthetic-forge-token", "KOINON_LAUNCH_ID=synthetic-launch", "TMPDIR="+t.TempDir(),
+			"STATUS_READBACK_DELAY=0", "PREFLIGHT_REPORTS="+reports)
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+		stderr, err := cmd.StderrPipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		lines := make(chan string, 16)
+		go func() {
+			sc := bufio.NewScanner(stderr)
+			for sc.Scan() {
+				lines <- sc.Text()
+			}
+			close(lines)
+		}()
+
+		const want = "preflight-run: security failed: Claude API error (HTTP 429). Usage limit. Resets at 15:00 UTC."
+		var seen []string
+		deadline := time.After(15 * time.Second)
+		matched := false
+		for !matched {
+			select {
+			case line, ok := <-lines:
+				if !ok {
+					t.Fatalf("stderr closed before failure line; saw %q", strings.Join(seen, "\n"))
+				}
+				seen = append(seen, line)
+				if line == want {
+					matched = true
+				}
+			case <-deadline:
+				_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+				_ = cmd.Wait()
+				t.Fatalf("timed out waiting for immediate failure line; saw %q", strings.Join(seen, "\n"))
+			}
+		}
+		// code is still blocked, proving security's failure printed before the run ended.
+		if _, err := os.Stat(blockPath); err != nil {
+			t.Fatalf("block-code missing before interrupt: %v", err)
+		}
+		if err := syscall.Kill(-cmd.Process.Pid, syscall.SIGINT); err != nil {
+			t.Fatalf("interrupt preflight-run: %v", err)
+		}
+		err = cmd.Wait()
+		if err == nil {
+			t.Fatalf("expected non-zero exit after interrupt")
+		}
+		if found, _ := filepath.Glob(filepath.Join(reports, "*", "*", "result.json")); len(found) != 0 {
+			t.Fatalf("interrupted run wrote result.json: %v", found)
+		}
+	})
 }
 
 func TestPreflightRunScript(t *testing.T) {

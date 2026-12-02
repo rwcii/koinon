@@ -223,9 +223,36 @@ git log --no-color --format='%H %s' "$merge_base..$head" >"$work/head/.preflight
 
 echo "preflight-run: head $head, base $base ($merge_base), lens policy from $policy_source"
 echo "preflight-run: reports in $out"
+# A JSON error may accompany either exit status. Keep its bounded display text separate
+# from the normalized error used to tell whether all lenses encountered the same error.
+worker_error() {
+	jq -cs '
+		select(length == 1) | .[0] | select(type == "object" and .is_error == true)
+		| (.api_error_status | try tonumber catch null
+			| if type == "number" and . >= 100 and . <= 599 and . == floor then . else null end) as $http
+		| {api: (.terminal_reason == "api_error" or $http != null), http: $http,
+		   message: (.result | if type == "string"
+			then gsub("[[:cntrl:][:space:]]+"; " ") | sub("^ "; "") | sub(" $"; "")
+			else "" end)}
+	' "$1"
+}
+
+worker_error_reason() {
+	jq -r '
+		(if .api then "Claude API error" +
+			(if .http == null then "" else " (HTTP \(.http))" end)
+		 else "Claude worker error" end)
+	'
+}
+
 status=0
 results=
+common_error=
+common_reason=
+all_same_api=true
+lens_count=0
 for lens in $lenses; do
+	lens_count=$((lens_count + 1))
 	brief=$(brief_of "$lens")
 	prompt=$out/$lens.prompt.md
 	cat >"$prompt" <<EOF
@@ -266,11 +293,33 @@ EOF
 	worker=$?
 	set -e
 	reason=
+	local_reason=
+	recorded_error=null
+	error=$(worker_error "$raw" 2>/dev/null) || error=
 	if [ -f "$timeout_flag" ] || { [ "$worker_timer" != perl ] && { [ "$worker" -eq 124 ] || [ "$worker" -eq 137 ]; }; }; then
 		reason="the claude worker timed out (limit ${worker_limit}s)"
+		all_same_api=false
+	elif [ -n "$error" ]; then
+		# Old publishers also read .reason, so only the classification goes there.
+		recorded_error=$(printf '%s' "$error" | jq -c '.message |= (if length > 240 then .[:240] + "…" else . end)')
+		reason=$(printf '%s' "$error" | worker_error_reason)
+		message=$(printf '%s' "$recorded_error" | jq -r .message)
+		local_reason="$reason${message:+. $message}"
+		if [ "$(printf '%s' "$error" | jq -r .api)" = true ]; then
+			if [ -z "$common_error" ]; then
+				common_error=$error
+				common_reason=$local_reason
+			elif [ "$common_error" != "$error" ]; then
+				all_same_api=false
+			fi
+		else
+			all_same_api=false
+		fi
 	elif [ "$worker" -ne 0 ]; then
+		all_same_api=false
 		reason="the claude worker exited with status $worker"
 	else
+		all_same_api=false
 		jq -r '.result // empty' "$raw" >"$report" 2>/dev/null || reason="the claude worker's answer is not JSON"
 		jq '{event_key: (.session_id // "unknown"), usage: (.usage // "unknown"), cost_usd: (.total_cost_usd // "unknown"),
 			denied_reads: ((.permission_denials // []) | length)}' \
@@ -292,15 +341,14 @@ EOF
 		[ "$status" -eq 2 ] || status=1
 		;;
 	failed)
-		echo "preflight-run: $lens failed: $reason" >&2
+		printf 'preflight-run: %s failed: %s\n' "$lens" "${local_reason:-$reason}" >&2
 		status=2
 		;;
 	esac
-	models='[]'
+	model=unknown
 	findings=
 	if [ "$verdict" != failed ]; then
-		models=$(jq -cs 'if length == 1 and (.[0].modelUsage | type) == "object"
-			then .[0].modelUsage | keys else [] end' "$raw")
+		model=$(jq -r '.modelUsage | if type == "object" and length == 1 then keys[0] else "unknown" end' "$raw")
 		# Use the contiguous metadata next to the verdict. The earlier report can quote any text.
 		findings=$(awk '
 			{ sub(/\r$/, "") }
@@ -313,14 +361,18 @@ EOF
 		' "$report")
 	fi
 	results="$results$(jq -cn --arg lens "$lens" --arg verdict "$verdict" --arg reason "$reason" \
-		--argjson models "$models" --arg findings "$findings" '
-		{lens: $lens, verdict: $verdict, reason: $reason,
-		 model: ($models | if length == 1 then .[0] else "unknown" end), observed_models: $models,
+		--arg model "$model" --arg findings "$findings" --argjson worker_error "$recorded_error" '
+		{lens: $lens, verdict: $verdict, reason: $reason, model: $model,
 		 findings: (if $findings == "" then null elif $findings == "none" then []
 		   else $findings | split("\n") end)}
+		+ (if $worker_error == null then {} else {worker_error: $worker_error} end)
 	')
 "
 done
+
+if [ "$all_same_api" = true ] && [ -n "$common_error" ]; then
+	printf 'preflight-run: None of the %s lenses reviewed the head. %s\n' "$lens_count" "$common_reason" >&2
+fi
 
 printf '%s' "$results" | jq -s --arg head "$head" --arg base "$base" --arg merge_base "$merge_base" --arg run "$run" \
 	--arg policy "$policy_source" --argjson status "$status" \

@@ -101,6 +101,12 @@ into a dated release section when promoted to `main`.
   launch, stop and recovery procedures can use teams in the private manifest (#829).
 - The MCP first-connect instructions explain when to use the decision board and keep
   working. The agent guide adds the workflow rules and an index of shipped skills (#870).
+- Preflight prints each lens failure line to stderr when that lens ends, so earlier failures
+  stay visible if a later lens hangs or the run is interrupted, while keeping the closing
+  summary when every lens hits the same API error (#884).
+- Preflight fails a lens when the worker reports a JSON error, even if it exits zero. The run
+  reports the API status and a bounded reason. When every lens hits the same API error, the
+  run explains once why the head was not reviewed. Worker response details stay local (#835).
 
 ## 2026-12-02 — Pair quality reports and preflight evidence
 
