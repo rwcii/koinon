@@ -383,15 +383,17 @@ and Decision 6 gives what it then reports.
   deny rules below. The later #836 change uses the managed forms for Antigravity and
   keeps the other families' cleanup forms.
 
-**Proposed prefix follow-up (#853)**
+**Antigravity deny prefix follow-up (#853)**
 
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-02 16:51:01 UTC.
 - **Context:** The original approval specified one anchored `command(regex:...)` deny for
   the raw commands, with optional `-C DIR`. Antigravity 1.5.22 prompted for an outside-path
   diff, and the regex failed to deny the diff in print-mode controls. A prefix denied the
   direct command. The choices were prefix rules that also cover `git -C`, directory-specific
   prefixes, and keeping the prompts.
-- **Proposed decision:** Replace the regex deny with these `permissions.deny` entries in the
-  opt-in settings file. Keep the four scoped managed allows.
+- **Decision:** Robert approved replacing the regex deny with these `permissions.deny`
+  entries in the opt-in settings file and keeping the four scoped managed allows.
 
   ```json
   [
@@ -427,6 +429,8 @@ and Decision 6 gives what it then reports.
 | Defer all of #846 | Ship the release without the agy checks | Keeps the prompts for all of the checks |
 | Managed IDs with raw Git prompts (#853) | Keep prompting for the raw Git review forms | Leaves the raw-case refusal requirement unmet |
 | Global raw Git denial (#853) | Deny the forms in ordinary Antigravity settings | Blocks legitimate author Git work across projects |
+| Anchored raw Git deny regex (#853) | Use one `command(regex:...)` entry with an optional `-C DIR` prefix | Antigravity 1.5.22 did not apply the deny entry |
+| Directory-specific `git -C` prefixes (#853) | Put each checkout directory before the command in its deny rule | Review checkout directories vary |
 
 ### Rationale
 
@@ -590,3 +594,4 @@ the approval of a plan; the rest is shipped behavior the maintainer has not yet 
 | 2026-11-06 | Decision 4: install completes the status line of an older setup, and an empty earlier entry keeps agy's default line (AGY-STATUSLINE-631, #631) |
 | 2026-12-01 | Decision 4: record the agy review approval, its narrowing, and the exact check forms (#846, #853) |
 | 2026-12-02 | Decision 4: use workspace-bound review IDs and a private opt-in Antigravity rule set (#853) |
+| 2026-12-02 | Decision 4: replace the Antigravity review-session deny regex with six command prefixes (#853) |
