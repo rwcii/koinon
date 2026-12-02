@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/rwcii/koinon/internal/platform"
 )
 
 // attachAgyWakePane gives the wake worker the same synthetic host and screen as the cycle tests.
@@ -129,10 +131,19 @@ func TestAgyWakeRequiresIdleScreen(t *testing.T) {
 			case "draft":
 				pane.input = "synthetic draft"
 			}
+			groups := s.processGroups
+			groupReads := 0
+			s.processGroups = func() (map[int]platform.ProcessGroup, error) {
+				groupReads++
+				return groups()
+			}
 			before := pane.screen()
 			step(t, s)
 			if len(pane.keys) != 0 || pane.screen() != before {
 				t.Fatalf("the %s pane was touched: keys %q", state, pane.keys)
+			}
+			if groupReads != 0 {
+				t.Fatalf("the %s pane required %d full process table reads", state, groupReads)
 			}
 			if row := messageRow(t, s, message.ID); row.wake != "receiver_busy" || row.notices != 0 {
 				t.Fatalf("busy pane result: %+v", row)
@@ -142,17 +153,22 @@ func TestAgyWakeRequiresIdleScreen(t *testing.T) {
 }
 
 func TestAgyWakeChecksNoticeAndPaneBeforeEnter(t *testing.T) {
-	for _, fault := range []string{"read-back mismatch", "changed pane", "changed draft", "unconfirmed Enter"} {
+	for _, fault := range []string{"read-back mismatch", "changed spacing", "changed pane", "changed draft", "copy mode after typing", "unconfirmed Enter"} {
 		t.Run(fault, func(t *testing.T) {
 			s, _, _, receiver, message, clock := wakeFixture(t, "agy")
 			pane := attachAgyWakePane(t, s, receiver)
 			tmux := s.tmux
 			capturesAfterKeys := 0
 			s.tmux = func(ctx context.Context, executable, socket string, args ...string) (string, error) {
+				if fault == "copy mode after typing" && len(pane.keys) > 0 && args[0] == "display-message" && slices.Contains(args, "#{pane_in_mode}") {
+					return "1\n", nil
+				}
 				out, err := tmux(ctx, executable, socket, args...)
 				switch {
 				case args[0] == "send-keys" && len(args) > 4 && fault == "read-back mismatch":
 					pane.input = "synthetic changed input"
+				case args[0] == "send-keys" && len(args) > 4 && fault == "changed spacing":
+					pane.input = strings.Replace(pane.input, "Koinon inbox", "Koinon  inbox", 1)
 				case args[0] == "send-keys" && len(args) > 4 && fault == "changed pane":
 					pane.start++
 				case args[0] == "capture-pane" && len(pane.keys) == 1 && fault == "changed draft":
@@ -178,12 +194,27 @@ func TestAgyWakeChecksNoticeAndPaneBeforeEnter(t *testing.T) {
 				}
 				return
 			}
-			if len(pane.keys) != 1 || !strings.HasPrefix(pane.keys[0], "-l Koinon inbox") || len(pane.said) != 0 {
+			wantKeys := 1
+			if fault == "changed draft" {
+				wantKeys = 2
+			}
+			if len(pane.keys) != wantKeys || !strings.HasPrefix(pane.keys[0], "-l Koinon inbox") || len(pane.said) != 0 {
 				t.Fatalf("keys %q, submitted %q", pane.keys, pane.said)
 			}
 			if row.wake != "pane_enter_not_sent" || row.state != "uncertain" ||
 				row.notices != 0 || row.next != clock.Add(wakeBackoff(1)).UnixMilli() {
 				t.Fatalf("no-Enter result: %+v", row)
+			}
+			if fault == "changed draft" {
+				if pane.keys[1] != "C-u" || pane.input != "" {
+					t.Fatalf("draft was not erased: keys %q, input %q", pane.keys, pane.input)
+				}
+				*clock = clock.Add(wakeBackoff(1) + time.Second)
+				step(t, s)
+				if after := messageRow(t, s, message.ID); after.wake != "accepted" || after.notices != 1 {
+					t.Fatalf("retry after cleanup did not submit: keys %q, result %+v", pane.keys, after)
+				}
+				return
 			}
 			if notice := offerAgyWake(t, s, receiver); notice == "" {
 				t.Fatal("Stop offer blocked after pane_enter_not_sent")
@@ -192,6 +223,84 @@ func TestAgyWakeChecksNoticeAndPaneBeforeEnter(t *testing.T) {
 				t.Fatalf("Stop did not use the first notice: %+v", after)
 			}
 		})
+	}
+}
+
+func TestAgyWakeLeavesCopyModeAlone(t *testing.T) {
+	s, _, _, receiver, message, _ := wakeFixture(t, "agy")
+	pane := attachAgyWakePane(t, s, receiver)
+	tmux := s.tmux
+	captures := 0
+	s.tmux = func(ctx context.Context, executable, socket string, args ...string) (string, error) {
+		if args[0] == "display-message" && slices.Contains(args, "#{pane_in_mode}") {
+			return "1\n", nil
+		}
+		if args[0] == "capture-pane" {
+			captures++
+		}
+		return tmux(ctx, executable, socket, args...)
+	}
+	step(t, s)
+	if row := messageRow(t, s, message.ID); captures != 0 || len(pane.keys) != 0 || row.wake != "pane_in_mode" || row.notices != 0 {
+		t.Fatalf("copy mode captures %d, keys %q, result %+v", captures, pane.keys, row)
+	}
+	if notice := offerAgyWake(t, s, receiver); notice == "" {
+		t.Fatal("copy mode blocked the Stop offer")
+	}
+}
+
+func TestAgyWakeHasTimeForReadBackAndReceipt(t *testing.T) {
+	s, _, _, receiver, message, _ := wakeFixture(t, "agy")
+	pane := attachAgyWakePane(t, s, receiver)
+	tmux := s.tmux
+	var proofTime, draftTime, receiptTime time.Duration
+	s.tmux = func(ctx context.Context, executable, socket string, args ...string) (string, error) {
+		if args[0] == "capture-pane" {
+			deadline, _ := ctx.Deadline()
+			remaining := time.Until(deadline)
+			switch len(pane.keys) {
+			case 0:
+				proofTime = remaining
+			case 1:
+				if draftTime == 0 {
+					draftTime = remaining
+				}
+			case 2:
+				receiptTime = remaining
+			}
+		}
+		return tmux(ctx, executable, socket, args...)
+	}
+	step(t, s)
+	if proofTime <= 3*time.Second || draftTime <= 0 || draftTime > agyKeyWait ||
+		receiptTime <= 0 || receiptTime > agyKeyWait {
+		t.Fatalf("wake budgets: proof %s, draft %s, receipt %s", proofTime, draftTime, receiptTime)
+	}
+	if row := messageRow(t, s, message.ID); row.wake != "accepted" {
+		t.Fatalf("wake with separate read budget: %+v", row)
+	}
+}
+
+func TestAgyWakeUnsupportedPlatformLeavesStopDue(t *testing.T) {
+	s, _, sender, receiver, message, _ := wakeFixture(t, "agy")
+	pane := attachAgyWakePane(t, s, receiver)
+	participant, err := s.Send(context.Background(), Key{sender.Family, sender.ID}, receiver.Address, "synthetic participant body")
+	if err != nil {
+		t.Fatal(err)
+	}
+	agyEvidencedPlatforms = nil // The fixture restores the platform map.
+	if result := s.providerWake(context.Background(), receiver, "synthetic notice"); result != waiting("platform_unverified") {
+		t.Fatalf("platform result: %+v", result)
+	}
+	beforeSession, beforeParticipant := messageRow(t, s, message.ID), messageRow(t, s, participant.ID)
+	step(t, s)
+	if len(pane.keys) != 0 || messageRow(t, s, message.ID) != beforeSession || messageRow(t, s, participant.ID) != beforeParticipant {
+		t.Fatalf("worker touched Stop-only platform inboxes, keys %q", pane.keys)
+	}
+	for _, id := range []int64{message.ID, participant.ID} {
+		if notice := offerAgyWake(t, s, receiver); notice == "" {
+			t.Fatalf("no Stop offer for %d on unsupported platform", id)
+		}
 	}
 }
 

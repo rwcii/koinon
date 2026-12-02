@@ -1872,19 +1872,26 @@ until the holder's next call or turn. Tool-call stamps and observations are kept
 after a daemon restart the proof is the first registration until the session's server reports
 the rollout again. A session that holds no participant address keeps the queue.
 
-Antigravity (#844) can take a session or participant notice in its recorded tmux pane.
+On Linux, Antigravity (#844) can take a session or participant notice in the tmux pane
+recorded by `koinon agy`. Other platforms have only the Stop hook (`platform_unverified`
+for a pane wake).
 A fresh `busy` or `waiting` activity observation defers with `receiver_busy`. With stale or
-missing activity, the pane itself can show that the session is idle. The daemon proves the
-same host and foreground group as the Antigravity cycle adapter, then reads for an empty
-composer with its menu closed and its idle footer. A draft, a running turn or an approval
-dialog defers with `receiver_busy`. A failed proof or capture waits with
+missing activity, the daemon proves the pane's ancestry and captures its screen. A draft, a
+running turn or an approval dialog defers with `receiver_busy`. An idle screen has an empty
+composer with its menu closed and its idle footer. Only then does the daemon prove the host
+and foreground group as the Antigravity cycle adapter does and read the screen again.
+Tmux copy mode defers with `pane_in_mode` and the daemon sends no keys while it is active.
+A failed proof or capture waits with
 `agy_target_unavailable`, or `tmux_unavailable` when tmux could not run. The wake worker
 leaves a session or holder without a recorded pane for the Stop hook.
 
 The daemon types the literal notice once, proves the pane again and reads back the full
 notice before sending Enter once. A wrapped notice is compared across its rows. A new
 submitted notice above an empty composer records `notified`. An attempt that sends no
-Enter records `uncertain` with `pane_enter_not_sent` and uses no notice. A send or receipt
+Enter records `uncertain` with `pane_enter_not_sent` and uses no notice. After such an
+attempt the daemon can send `C-u` to erase the draft only if it still proves the pane and a
+fresh read shows the full notice as the draft. The pane wake has up to 12 seconds, with up
+to 3 seconds for each read-back and less time if the session expires sooner. A send or receipt
 failure at or after Enter records `uncertain` with `pane_submission_unconfirmed` and counts
 as a notice. The pane worker and Stop hook serialize their claims under the same lock.
 

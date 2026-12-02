@@ -54,7 +54,11 @@ func boundedJSON(response *http.Response, value any) error {
 	return json.Unmarshal(data, value)
 }
 func (s *Store) providerWake(ctx context.Context, session Session, notice string) wakeResult {
-	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	timeout := 3 * time.Second
+	if session.Family == "agy" {
+		timeout = agyWakeTimeout
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	ctx, expires := context.WithDeadline(ctx, time.UnixMilli(session.ExpiresAt))
 	defer expires()

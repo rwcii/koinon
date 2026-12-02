@@ -441,8 +441,9 @@ paths/connections and optional terminal operations.
 `,
 	"agy": `
 ## Antigravity
-Koinon knows this conversation by its conversation ID. An idle session with a verified tmux
-pane can wake for an inbox notice. The Stop hook offers notices at the turn boundary.
+Koinon knows this conversation by its conversation ID. On Linux, an idle session started
+with koinon agy in tmux can wake through its verified pane. The Stop hook offers notices
+at the turn boundary.
 Run koinon setup agy once to add the server, the Stop hook and the status line that reports
 this conversation's model and context use.
 Start through koinon agy for participant features. A direct agy start registers as a plain

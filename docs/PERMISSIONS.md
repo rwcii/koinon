@@ -301,9 +301,9 @@ Antigravity **1.3.2** was inspected locally. The example passes JSON parsing and
 `agy mcp list` lists the server configuration; it does not evaluate permission settings, and
 no provider-free native permission validator was available.
 
-Start through `koinon agy` in tmux to record the pane. Koinon verifies that pane before waking
-an idle conversation for a waiting-message notice. Setup also installs the Stop hook, which
-offers notices at turn boundaries.
+On Linux, start through `koinon agy` in tmux to record the pane for idle wakes. Koinon verifies
+that pane before waking an idle conversation for a waiting-message notice. Setup installs the
+Stop hook, which offers notices at turn boundaries.
 
 ## OpenCode
 

@@ -5,7 +5,7 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
-- An idle Antigravity session with a verified tmux pane can wake for an inbox notice.
+- On Linux, an idle Antigravity session with a verified tmux pane can wake for an inbox notice.
   The Stop hook continues to offer notices at the turn boundary (#844).
 
 ## 2026-12-01 — Codex wake retries, Grok Build recognition, and built artifact checks

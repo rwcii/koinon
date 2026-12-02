@@ -168,8 +168,9 @@ const (
 
 // wakeKeysQuery lists up to 16 active inboxes with an unhandled message matching condition.
 // A worker submission needs a live participant holder and, for Antigravity, a recorded pane
-// on the target. Stop-only targets take no worker slot or retry backoff. The limit pass also
-// lists inboxes without an active holder or pane. GLOB matches the participant prefix with case.
+// on a supported platform. Stop-only targets take no worker slot or retry backoff. The
+// limit pass also lists inboxes without an active holder or pane. GLOB matches the
+// participant prefix with case.
 func wakeKeysQuery(condition string, submitting bool) string {
 	target := ""
 	if submitting {
@@ -180,6 +181,9 @@ func wakeKeysQuery(condition string, submitting bool) string {
  AND h.retired_at=0 AND h.expires_at>?
  AND (h.family!='agy' OR (h.host_pid>1 AND h.host_start>0 AND h.tmux_socket!='' AND h.tmux_pane!='')))
  ELSE (s.family!='agy' OR (s.host_pid>1 AND s.host_start>0 AND s.tmux_socket!='' AND s.tmux_pane!='')) END`
+		if !agyPaneWakeSupported() {
+			target += ` AND s.family!='agy'`
+		}
 	}
 	return `SELECT s.family,s.id FROM sessions s
  WHERE s.retired_at=0 AND s.expires_at>? AND s.family!='maintainer'` + target + `
