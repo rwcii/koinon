@@ -20,6 +20,11 @@ func awaitAgyWake(ctx context.Context, target CycleTarget, check func(codexScree
 	return awaitAgy(ctx, target, check)
 }
 
+const (
+	wakeNoticeRangeMarker = " has waiting sequence range "
+	wakeNoticeSuffix      = ". Read your Koinon inbox."
+)
+
 // The composer trims wrapped row edges. Compare the literal interior of each row
 // and account for a single notice space that may have fallen on the wrap.
 func agyWakeDraftMatches(screen codexScreen, notice string) bool {
@@ -35,6 +40,86 @@ func agyWakeDraftMatches(screen codexScreen, notice string) bool {
 		notice = strings.TrimPrefix(rest, " ")
 	}
 	return notice == ""
+}
+
+// agyWakeDraftMatchesNoticePrefix reports whether screen's composer holds a Koinon
+// wake notice for the same inbox as notice with any sequence range, so a leftover
+// draft from before a daemon restart can still be cleared and retried (#844).
+func agyWakeDraftMatchesNoticePrefix(screen codexScreen, notice string) bool {
+	prefix, rest, ok := strings.Cut(notice, wakeNoticeRangeMarker)
+	if !ok || !strings.HasSuffix(rest, wakeNoticeSuffix) {
+		return false
+	}
+	draft, ok := agyComposer(screen)
+	if !ok || len(draft.menu) != 0 || agyDialog(screen).dialog.Digest != "" || draft.text == "" {
+		return false
+	}
+	wantPrefix := prefix + wakeNoticeRangeMarker
+	rows := strings.Split(draft.text, "\n")
+	remPrefix := wantPrefix
+	var tail strings.Builder
+	for i, row := range rows {
+		if remPrefix != "" {
+			if len(row) <= len(remPrefix) {
+				var matched bool
+				remPrefix, matched = strings.CutPrefix(remPrefix, row)
+				if !matched {
+					return false
+				}
+				remPrefix = strings.TrimPrefix(remPrefix, " ")
+				continue
+			}
+			after, matched := strings.CutPrefix(row, remPrefix)
+			if !matched {
+				return false
+			}
+			remPrefix = ""
+			tail.WriteString(after)
+			if i+1 < len(rows) {
+				tail.WriteByte('\n')
+			}
+			continue
+		}
+		tail.WriteString(row)
+		if i+1 < len(rows) {
+			tail.WriteByte('\n')
+		}
+	}
+	if remPrefix != "" {
+		return false
+	}
+	tailStr := tail.String()
+	dot := strings.IndexByte(tailStr, '.')
+	if dot < 0 {
+		return false
+	}
+	rangePart := strings.ReplaceAll(tailStr[:dot], "\n", "")
+	first, last, ok := strings.Cut(rangePart, "-")
+	if !ok || !allASCIIDigits(first) || !allASCIIDigits(last) {
+		return false
+	}
+	wantSuffix := wakeNoticeSuffix
+	for row := range strings.SplitSeq(tailStr[dot:], "\n") {
+		var matched bool
+		wantSuffix, matched = strings.CutPrefix(wantSuffix, row)
+		if !matched {
+			return false
+		}
+		wantSuffix = strings.TrimPrefix(wantSuffix, " ")
+	}
+	return wantSuffix == ""
+}
+
+func allASCIIDigits(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 // wakeAgy uses the same pane and foreground proof as the managed cycle. A fresh
@@ -102,7 +187,9 @@ func (s *Store) wakeAgy(ctx context.Context, session Session, notice string) wak
 		if left == "esc to cancel" {
 			return false
 		}
-		return agyWakeDraftMatches(screen, notice) || (prevNotice != "" && agyWakeDraftMatches(screen, prevNotice))
+		return agyWakeDraftMatches(screen, notice) ||
+			(prevNotice != "" && agyWakeDraftMatches(screen, prevNotice)) ||
+			agyWakeDraftMatchesNoticePrefix(screen, notice)
 	}
 	// Busy panes need only the cheap pane proof and a capture. Only idle panes (or a
 	// leftover own notice) proceed to the foreground proof, which reads the whole process table.

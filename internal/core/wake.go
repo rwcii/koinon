@@ -374,8 +374,8 @@ func (s *Store) waitWakeInFlight(ctx context.Context, keys ...Key) error {
 
 // deliverWake claims a due batch under wake.mu, runs the wake adapter without holding
 // wake.mu so Stop hooks and unrelated sessions stay unblocked during pane I/O, and
-// records the result under wake.mu. Same-target Ack and ContextCycleReady wait on
-// inFlight until the send completes (#844).
+// records the result under wake.mu. Same-target Ack, ContextCycleReady, Register, Mutate,
+// chooseHolder, markPurge and stepCompaction synchronize on inFlight (#844).
 func (s *Store) deliverWake(ctx context.Context, key Key) error {
 	s.wake.mu.Lock()
 	if err := s.waitWakeInFlight(ctx, key); err != nil {

@@ -626,3 +626,197 @@ func TestAgyWakeRegisterSameHostSuccessorWaitsForInFlightSend(t *testing.T) {
 	}
 	wantSuccession(t, got.s, "succeeded", "same_host", holder.Name)
 }
+
+// stepCompaction defers while a Codex pane wake is in flight for the same session so
+// /compact and the wake notice never interleave in one pane (#844).
+func TestCompactionDefersWhileCodexWakeInFlight(t *testing.T) {
+	f := newCompactFixture(t)
+	ctx := context.Background()
+	sender := joinAs(t, f.s, "claude", "synthetic-sender", f.repo, "")
+	target, _, err := f.s.List(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var targetName string
+	for _, s := range target {
+		if s.Family == f.k.Family && s.ID == f.k.ID {
+			targetName = s.Name
+		}
+	}
+	if targetName == "" {
+		t.Fatalf("codex fixture session %+v not found", f.k)
+	}
+	// Enter compact_waiting without immediately compacting.
+	f.adapter.pane = PaneState{Seen: "turn_running"}
+	f.now(t, 800)
+	f.step(t)
+	if v := f.status(t, f.k); v == nil || v.State != cycleCompactWaiting {
+		t.Fatalf("expected compact_waiting, got %+v", v)
+	}
+	inspectBefore := f.compactor.count("inspect")
+
+	// Queue a message for the Codex session and hold its wake in flight.
+	if _, err := f.s.Send(ctx, Key{sender.Family, sender.ID}, targetName, "synthetic wake during compaction"); err != nil {
+		t.Fatal(err)
+	}
+	inSend, release := make(chan struct{}), make(chan struct{})
+	f.s.wake.send = func(context.Context, Session, string) wakeResult {
+		close(inSend)
+		<-release
+		return accepted()
+	}
+	wakeDone := make(chan error, 1)
+	go func() { wakeDone <- f.s.wakeStep(ctx) }()
+	select {
+	case <-inSend:
+	case <-time.After(2 * time.Second):
+		t.Fatal("codex wake never entered send")
+	}
+
+	// Even with an idle pane, stepCompaction must defer while the wake is in flight.
+	f.adapter.pane = PaneState{Idle: true}
+	f.step(t)
+	if v := f.status(t, f.k); v == nil || v.State != cycleCompactWaiting || f.compactor.count("inspect") != inspectBefore || f.compactor.count("enter") != 0 {
+		close(release)
+		t.Fatalf("compaction ran during in-flight wake: %+v calls=%v", v, f.compactor.calls)
+	}
+
+	close(release)
+	if err := <-wakeDone; err != nil {
+		t.Fatalf("wakeStep: %v", err)
+	}
+	// On the next tick after the wake finishes, compaction proceeds normally.
+	f.step(t)
+	if v := f.status(t, f.k); v == nil || v.State != cycleCompactSent || f.compactor.count("enter") != 1 {
+		t.Fatalf("compaction did not proceed after wake finished: %+v calls=%v", v, f.compactor.calls)
+	}
+}
+
+// markPurge waits for an in-flight wake on the session before retiring it and drops any
+// remembered Antigravity draft entry (#844).
+func TestMarkPurgeWaitsForInFlightWake(t *testing.T) {
+	s, _, _, receiver, _, _ := wakeFixture(t, "agy")
+	ctx := context.Background()
+	attachAgyWakePane(t, s, receiver)
+	key := Key{receiver.Family, receiver.ID}
+	s.wake.mu.Lock()
+	if s.wake.lastAgyNotice == nil {
+		s.wake.lastAgyNotice = map[Key]string{}
+	}
+	s.wake.lastAgyNotice[key] = "prior-notice"
+	s.wake.mu.Unlock()
+
+	started, release := make(chan struct{}), make(chan struct{})
+	s.wake.send = func(context.Context, Session, string) wakeResult {
+		close(started)
+		<-release
+		return accepted()
+	}
+	wakeDone := make(chan error, 1)
+	go func() { wakeDone <- s.wakeStep(ctx) }()
+	select {
+	case <-started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("wake never entered send")
+	}
+
+	purgeDone := make(chan error, 1)
+	go func() { purgeDone <- s.markPurge(ctx, key, receiver.Revision, true) }()
+	select {
+	case err := <-purgeDone:
+		close(release)
+		t.Fatalf("markPurge completed while wake was in flight: %v", err)
+	case <-time.After(150 * time.Millisecond):
+	}
+
+	close(release)
+	if err := <-wakeDone; err != nil {
+		t.Fatalf("wakeStep: %v", err)
+	}
+	if err := <-purgeDone; err != nil {
+		t.Fatalf("markPurge: %v", err)
+	}
+	s.wake.mu.Lock()
+	_, leftover := s.wake.lastAgyNotice[key]
+	s.wake.mu.Unlock()
+	if leftover {
+		t.Fatal("markPurge did not drop lastAgyNotice for retired session")
+	}
+}
+
+// A leftover Antigravity wake draft is recognized by its fixed notice prefix after a daemon
+// restart (empty in-memory lastAgyNotice), and retiring a session drops lastAgyNotice (#844).
+func TestAgyWakeRecoversLeftoverNoticeAfterRestart(t *testing.T) {
+	// Verify native wrapped draft prefix matching across widened ranges, rejecting other text.
+	data, err := os.ReadFile(filepath.Join("testdata", "agy-screens", "wake-wrapped-draft.ansi"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wrappedDraft := readCodexScreen(string(data))
+	const widenedNotice = `Koinon inbox "agy":"participant:synthetic-fixture" has waiting sequence range 1-9. Read your Koinon inbox.`
+	const otherSessionNotice = `Koinon inbox "agy":"participant:other-session" has waiting sequence range 1-2. Read your Koinon inbox.`
+	if !agyWakeDraftMatchesNoticePrefix(wrappedDraft, widenedNotice) {
+		t.Fatal("native wrapped draft did not match widened notice prefix")
+	}
+	if agyWakeDraftMatchesNoticePrefix(wrappedDraft, otherSessionNotice) {
+		t.Fatal("native wrapped draft matched a different session's notice prefix")
+	}
+
+	s, _, sender, receiver, message, clock := wakeFixture(t, "agy")
+	ctx := context.Background()
+	pane := attachAgyWakePane(t, s, receiver)
+	tmux := s.tmux
+	inCopyMode := false
+	s.tmux = func(ctx context.Context, executable, socket string, args ...string) (string, error) {
+		if inCopyMode && args[0] == "display-message" && slices.Contains(args, "#{pane_in_mode}") {
+			return "1\n", nil
+		}
+		out, err := tmux(ctx, executable, socket, args...)
+		if args[0] == "send-keys" && len(args) > 4 && len(pane.keys) == 1 {
+			inCopyMode = true
+		}
+		return out, err
+	}
+
+	step(t, s)
+	if row := messageRow(t, s, message.ID); row.state != "uncertain" || row.wake != "pane_enter_not_sent" || row.notices != 0 {
+		t.Fatalf("first pass with copy mode after typing: %+v", row)
+	}
+
+	// Simulate daemon restart: drop all in-memory lastAgyNotice state.
+	s.wake.mu.Lock()
+	s.wake.lastAgyNotice = nil
+	s.wake.mu.Unlock()
+
+	second, err := s.Send(ctx, Key{sender.Family, sender.ID}, receiver.Name, "message after restart")
+	if err != nil {
+		t.Fatal(err)
+	}
+	inCopyMode = false
+	*clock = clock.Add(wakeBackoff(1) + time.Millisecond)
+	step(t, s)
+	if row := messageRow(t, s, message.ID); row.state != "notified" || row.wake != "accepted" || row.notices != 1 {
+		t.Fatalf("post-restart recovery failed for first message: keys=%q result=%+v", pane.keys, row)
+	}
+	if row := messageRow(t, s, second.ID); row.state != "notified" || row.wake != "accepted" || row.notices != 1 {
+		t.Fatalf("post-restart recovery failed for second message: keys=%q result=%+v", pane.keys, row)
+	}
+	if !slices.Contains(pane.keys, "C-u") || len(pane.said) != 1 || !strings.Contains(pane.said[0], "1-2") {
+		t.Fatalf("expected C-u recovery and 1-2 submission after restart, keys=%q said=%q", pane.keys, pane.said)
+	}
+
+	// Retiring a session via Mutate also drops lastAgyNotice.
+	key := Key{receiver.Family, receiver.ID}
+	s.wake.mu.Lock()
+	s.wake.lastAgyNotice = map[Key]string{key: "leftover"}
+	s.wake.mu.Unlock()
+	if _, err := s.Mutate(ctx, Mutation{Family: receiver.Family, ID: receiver.ID, IfRevision: receiver.Revision}, true); err != nil {
+		t.Fatalf("Mutate retire: %v", err)
+	}
+	s.wake.mu.Lock()
+	_, leftover := s.wake.lastAgyNotice[key]
+	s.wake.mu.Unlock()
+	if leftover {
+		t.Fatal("Mutate retire did not drop lastAgyNotice for retired session")
+	}
+}

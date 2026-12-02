@@ -1479,7 +1479,13 @@ func (s *Store) Mutate(ctx context.Context, r Mutation, retire bool) (Session, e
 			return Session{}, err
 		}
 	}
-	return result, tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return Session{}, err
+	}
+	if retire {
+		delete(s.wake.lastAgyNotice, Key{r.Family, r.ID})
+	}
+	return result, nil
 }
 
 func (s *Store) List(ctx context.Context) ([]Session, bool, error) {

@@ -6,7 +6,8 @@ into a dated release section when promoted to `main`.
 ## Unreleased
 
 - On Linux, an idle Antigravity session with a verified tmux pane can wake for an inbox notice.
-  The Stop hook continues to offer notices at the turn boundary (#844).
+  The Stop hook continues to offer notices at the turn boundary. The managed context cycle's
+  pickup receipt also accepts a wrapped command or a scrolled-out banner (#844).
 - Paired pull requests and review comments record agent family, model and exact review head.
   At sprint closeout, `scripts/pair-quality.sh` reports the recorded review evidence and gaps
   by family and model. Adopting projects can get it as `setup.pair-quality-reporter` (#858).
