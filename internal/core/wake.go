@@ -28,6 +28,14 @@ type wakeState struct {
 	replyDone    chan struct{}
 	// turns is the time of each Codex session's failed turn that checkTurns applied.
 	turns map[Key]int64
+	// inFlight holds a done channel for each target and inbox currently in an adapter send
+	// outside wake.mu, so same-target Ack and ContextCycleReady wait without blocking other
+	// sessions, and same-target Stop offers never duplicate an active send (#844).
+	inFlight map[Key]chan struct{}
+	// lastAgyNotice remembers the last notice typed into each Antigravity target pane while
+	// it may still sit unsubmitted in the composer, so a later pass can recognize and erase
+	// it even if a new unread message expanded the sequence range (#844).
+	lastAgyNotice map[Key]string
 }
 type wakeResult struct{ State, Reason string }
 type wakeBatch struct {
@@ -266,60 +274,147 @@ func (s *Store) recordWake(ctx context.Context, b wakeBatch, result wakeResult, 
 	}
 	return tx.Commit()
 }
-func (s *Store) submitWake(ctx context.Context, key Key, offer bool) (string, error) {
+
+// claimWake selects and marks the due batch under wake.mu, returning the claimed batch and
+// notice for the caller to send without holding wake.mu (#844). For an Antigravity Stop
+// offer (offer=true), it records stop_offered immediately and returns no batch to send.
+func (s *Store) claimWake(ctx context.Context, key Key, offer bool) (batch *wakeBatch, notice string, attempts int64, send func(context.Context, Session, string) wakeResult, err error) {
 	// Caller holds wake.mu, also held by Ack, Retire and Register. No external
 	// provider response or error text is stored; reasons are fixed adapter codes.
 	b, err := s.pendingWake(ctx, key, offer)
 	if err != nil || b == nil {
-		return "", err
+		return nil, "", 0, nil, err
+	}
+	if s.wake.inFlight[key] != nil || s.wake.inFlight[Key{b.Target.Family, b.Target.ID}] != nil {
+		return nil, "", 0, nil, nil
 	}
 	if offer && b.Target.Family != "agy" {
-		return "", nil
+		return nil, "", 0, nil, nil
 	}
 	// A managed context cycle owns the target's pane from ready through pickup (#196): the
 	// wake waits, still due and not delivered, so no notice text interleaves with its input.
 	if held, err := s.paneHeldByCycle(ctx, Key{b.Target.Family, b.Target.ID}); err != nil || held {
-		return "", err
+		return nil, "", 0, nil, err
 	}
 	if b.Notices >= wakeNoticeLimit {
 		if err = s.failUnhandled(ctx, key); err != nil {
-			return "", err
+			return nil, "", 0, nil, err
 		}
 		if b, err = s.pendingWake(ctx, key, offer); err != nil || b == nil {
-			return "", err
+			return nil, "", 0, nil, err
 		}
 	}
-	attempts := b.Attempts + 1
+	attempts = b.Attempts + 1
 	if attempts > 64 {
 		attempts = 64
 	}
 	// Durable before the external side effect. A killed daemon leaves uncertainty
 	// that the restarted worker retries, even if the provider already accepted it.
 	if err = s.recordWake(ctx, *b, wakeResult{"uncertain", "attempt_in_progress"}, attempts, offer); err != nil {
-		return "", err
+		return nil, "", 0, nil, err
 	}
-	notice := wakeNotice(*b)
+	notice = wakeNotice(*b)
 	// A range that holds decision verdict messages names their verdict IDs (#206, chunk 02).
 	suffix, err := s.verdictNoticeSuffix(ctx, *b)
 	if err != nil {
-		return "", err
+		return nil, "", 0, nil, err
 	}
 	notice += suffix
 	// A range that holds an unfinished managed cycle's request names the cycle (#445).
 	if suffix, err = s.cycleNoticeSuffix(ctx, *b); err != nil {
-		return "", err
+		return nil, "", 0, nil, err
 	}
 	notice += suffix
 	if offer {
 		// The Stop hook returns the notice to the agent's turn: it counts as a notice (#250).
 		if err = s.recordWake(ctx, *b, uncertain("stop_offered"), attempts, offer); err != nil {
-			return "", err
+			return nil, "", 0, nil, err
 		}
-		return notice, nil
+		return nil, notice, attempts, nil, nil
+	}
+	return b, notice, attempts, s.wake.send, nil
+}
+
+// waitWakeInFlight waits for any in-flight wake submission targeting any of keys to finish,
+// releasing wake.mu while waiting so unrelated sessions stay unblocked (#844).
+// Caller holds wake.mu; wake.mu is held on return.
+func (s *Store) waitWakeInFlight(ctx context.Context, keys ...Key) error {
+	for {
+		var wait chan struct{}
+		for _, k := range keys {
+			if ch := s.wake.inFlight[k]; ch != nil {
+				wait = ch
+				break
+			}
+		}
+		if wait == nil {
+			return nil
+		}
+		s.wake.mu.Unlock()
+		select {
+		case <-wait:
+			s.wake.mu.Lock()
+		case <-ctx.Done():
+			s.wake.mu.Lock()
+			return ctx.Err()
+		}
+	}
+}
+
+// deliverWake claims a due batch under wake.mu, runs the wake adapter without holding
+// wake.mu so Stop hooks and unrelated sessions stay unblocked during pane I/O, and
+// records the result under wake.mu. Same-target Ack and ContextCycleReady wait on
+// inFlight until the send completes (#844).
+func (s *Store) deliverWake(ctx context.Context, key Key) error {
+	s.wake.mu.Lock()
+	if err := s.waitWakeInFlight(ctx, key); err != nil {
+		s.wake.mu.Unlock()
+		return err
+	}
+	b, notice, attempts, send, err := s.claimWake(ctx, key, false)
+	if err != nil || b == nil {
+		s.wake.mu.Unlock()
+		return err
+	}
+	targetKey := Key{b.Target.Family, b.Target.ID}
+	sessionKey := Key{b.Session.Family, b.Session.ID}
+	if s.wake.inFlight == nil {
+		s.wake.inFlight = map[Key]chan struct{}{}
+	}
+	done := make(chan struct{})
+	s.wake.inFlight[targetKey] = done
+	s.wake.inFlight[sessionKey] = done
+	s.wake.mu.Unlock()
+
+	result := wakeResult{"waiting", "adapter_unavailable"}
+	if send != nil {
+		result = send(ctx, b.Target, notice)
+	}
+	if result.State != "waiting" && result.State != "notified" && result.State != "uncertain" {
+		result = wakeResult{"uncertain", "invalid_adapter_result"}
+	}
+
+	s.wake.mu.Lock()
+	err = s.recordWake(ctx, *b, result, attempts, false)
+	if s.wake.inFlight[targetKey] == done {
+		delete(s.wake.inFlight, targetKey)
+	}
+	if s.wake.inFlight[sessionKey] == done {
+		delete(s.wake.inFlight, sessionKey)
+	}
+	close(done)
+	s.wake.mu.Unlock()
+	return err
+}
+
+func (s *Store) submitWake(ctx context.Context, key Key, offer bool) (string, error) {
+	b, notice, attempts, send, err := s.claimWake(ctx, key, offer)
+	if err != nil || b == nil {
+		return notice, err
 	}
 	result := wakeResult{"waiting", "adapter_unavailable"}
-	if s.wake.send != nil {
-		result = s.wake.send(ctx, b.Target, notice)
+	if send != nil {
+		result = send(ctx, b.Target, notice)
 	}
 	if result.State != "waiting" && result.State != "notified" && result.State != "uncertain" {
 		result = wakeResult{"uncertain", "invalid_adapter_result"}
@@ -535,10 +630,7 @@ func (s *Store) wakeStep(ctx context.Context) error {
 		if err = ctx.Err(); err != nil {
 			return err
 		}
-		s.wake.mu.Lock()
-		_, err = s.submitWake(ctx, k, false)
-		s.wake.mu.Unlock()
-		if err != nil {
+		if err = s.deliverWake(ctx, k); err != nil {
 			return wakePassError{"submit_wake", err}
 		}
 	}

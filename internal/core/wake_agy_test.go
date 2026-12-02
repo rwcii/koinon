@@ -2,6 +2,8 @@ package core
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -345,5 +347,167 @@ func TestAgyWakeWorkerLeavesStopOnlyTargetsDue(t *testing.T) {
 		if row := messageRow(t, s, id); row.wake != "stop_offered" || row.notices != 1 {
 			t.Fatalf("Stop result for %d: %+v", id, row)
 		}
+	}
+}
+
+// A slow pane wake releases wake.mu during adapter I/O so another session's Stop hook
+// (and a Stop call on the same session) return without waiting for the pane wake (#844).
+func TestAgyWakeDoesNotHoldWakeLockDuringPaneIO(t *testing.T) {
+	s, _, sender, slowReceiver, message, clock := wakeFixture(t, "agy")
+	ctx := context.Background()
+	attachAgyWakePane(t, s, slowReceiver)
+	otherReceiver, err := s.Register(ctx, Registration{Family: "agy", ID: "synthetic-other-agy", Directory: t.TempDir(), TTLSeconds: 3600})
+	if err != nil {
+		t.Fatal(err)
+	}
+	otherMsg, err := s.Send(ctx, Key{sender.Family, sender.ID}, otherReceiver.Name, "synthetic stop body")
+	if err != nil {
+		t.Fatal(err)
+	}
+	inSend := make(chan struct{})
+	release := make(chan struct{})
+	s.wake.send = func(ctx context.Context, target Session, notice string) wakeResult {
+		if target.ID == slowReceiver.ID {
+			close(inSend)
+			<-release
+			return accepted()
+		}
+		return waiting("receiver_busy")
+	}
+	stepDone := make(chan error, 1)
+	go func() { stepDone <- s.wakeStep(ctx) }()
+
+	select {
+	case <-inSend:
+	case <-time.After(2 * time.Second):
+		t.Fatal("slow pane wake never entered send")
+	}
+
+	stopDone := make(chan string, 1)
+	go func() { stopDone <- offerAgyWake(t, s, otherReceiver) }()
+	select {
+	case notice := <-stopDone:
+		if notice == "" {
+			t.Fatal("Stop offer for other session returned empty during pane wake")
+		}
+	case <-time.After(500 * time.Millisecond):
+		close(release)
+		t.Fatal("Stop offer blocked on wake.mu while pane wake was in flight")
+	}
+
+	// Advance past wakeBackoff(1) while the slow send is still in flight: inFlight
+	// must still prevent a duplicate Stop offer for the same session.
+	*clock = clock.Add(wakeBackoff(1) + time.Millisecond)
+	sameStopDone := make(chan string, 1)
+	go func() { sameStopDone <- offerAgyWake(t, s, slowReceiver) }()
+	select {
+	case notice := <-sameStopDone:
+		if notice != "" {
+			t.Fatalf("Stop offer repeated in-flight pane claim: %q", notice)
+		}
+	case <-time.After(500 * time.Millisecond):
+		close(release)
+		t.Fatal("Stop offer for same session blocked on wake.mu while pane wake was in flight")
+	}
+
+	close(release)
+	if err := <-stepDone; err != nil {
+		t.Fatalf("wakeStep: %v", err)
+	}
+	if row := messageRow(t, s, message.ID); row.state != "notified" || row.wake != "accepted" || row.notices != 1 {
+		t.Fatalf("slow receiver result: %+v", row)
+	}
+	if row := messageRow(t, s, otherMsg.ID); row.wake != "stop_offered" || row.notices != 1 {
+		t.Fatalf("other receiver Stop result: %+v", row)
+	}
+}
+
+// Native Antigravity CLI 1.5.22 Linux captures prove wrapped drafts, bare composer after C-u,
+// wrapped submitted prompts, and banner-free scrollback receipts (#844).
+func TestAgyWakeNativeCapturedScreens(t *testing.T) {
+	readCapture := func(name string) codexScreen {
+		t.Helper()
+		data, err := os.ReadFile(filepath.Join("testdata", "agy-screens", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return readCodexScreen(string(data))
+	}
+	const wrappedNotice = `Koinon inbox "agy":"participant:synthetic-fixture" has waiting sequence range 1-2. Read your Koinon inbox.`
+
+	wrappedDraft := readCapture("wake-wrapped-draft.ansi")
+	if !agyWakeDraftMatches(wrappedDraft, wrappedNotice) {
+		t.Fatal("native wrapped draft did not match notice")
+	}
+	if agyIdle(wrappedDraft) {
+		t.Fatal("native wrapped draft counted as idle")
+	}
+
+	afterCtrlU := readCapture("wake-after-ctrl-u.ansi")
+	if !agyEmpty(afterCtrlU) || !agyIdle(afterCtrlU) {
+		t.Fatal("native screen after C-u did not count as empty and idle")
+	}
+
+	wrappedSubmitted := readCapture("wake-wrapped-submitted.ansi")
+	if !agySubmitted(afterCtrlU, wrappedSubmitted, wrappedNotice) {
+		t.Fatal("native wrapped submitted prompt was not recognized as receipt")
+	}
+
+	noBanner := readCapture("wake-no-banner.ansi")
+	if agyBanner(noBanner) != -1 {
+		t.Fatalf("expected banner-free scrollback fixture, got banner at line %d", agyBanner(noBanner))
+	}
+	const noBannerPrompt = "Run this exact single command with no wrapper or chaining: git apply --unsafe-paths --directory=directory /tmp/synthetic-workspace/review.patch"
+	if got := agyPrompts(noBanner, noBannerPrompt); got != 1 {
+		t.Fatalf("banner-free prompt count = %d, want 1", got)
+	}
+	if !agySubmitted(afterCtrlU, noBanner, noBannerPrompt) {
+		t.Fatal("banner-free submitted prompt was not recognized as receipt")
+	}
+}
+
+// When copy mode or a deadline leaves the wake's own notice in the composer, a later pass
+// recognizes it, erases it with C-u, and delivers the notice instead of staying receiver_busy (#844).
+func TestAgyWakeRecoversLeftoverOwnNotice(t *testing.T) {
+	s, _, sender, receiver, message, clock := wakeFixture(t, "agy")
+	pane := attachAgyWakePane(t, s, receiver)
+	tmux := s.tmux
+	inCopyMode := false
+	s.tmux = func(ctx context.Context, executable, socket string, args ...string) (string, error) {
+		if inCopyMode && args[0] == "display-message" && slices.Contains(args, "#{pane_in_mode}") {
+			return "1\n", nil
+		}
+		out, err := tmux(ctx, executable, socket, args...)
+		if args[0] == "send-keys" && len(args) > 4 && len(pane.keys) == 1 {
+			// Enter copy mode right after the first literal typing so cleanup cannot run.
+			inCopyMode = true
+		}
+		return out, err
+	}
+
+	step(t, s)
+	if row := messageRow(t, s, message.ID); row.state != "uncertain" || row.wake != "pane_enter_not_sent" || row.notices != 0 {
+		t.Fatalf("first pass with copy mode after typing: %+v", row)
+	}
+	if pane.input == "" || len(pane.said) != 0 {
+		t.Fatalf("expected leftover own notice in composer, input=%q said=%q", pane.input, pane.said)
+	}
+
+	// A new unread message widens the due range from 1-1 to 1-2 before the retry.
+	second, err := s.Send(context.Background(), Key{sender.Family, sender.ID}, receiver.Name, "new synthetic unread message")
+	if err != nil {
+		t.Fatal(err)
+	}
+	inCopyMode = false
+	*clock = clock.Add(wakeBackoff(1) + time.Millisecond)
+	step(t, s)
+	if row := messageRow(t, s, message.ID); row.state != "notified" || row.wake != "accepted" || row.notices != 1 {
+		t.Fatalf("recovery pass failed for first message: keys=%q result=%+v", pane.keys, row)
+	}
+	if row := messageRow(t, s, second.ID); row.state != "notified" || row.wake != "accepted" || row.notices != 1 {
+		t.Fatalf("recovery pass failed for second message: keys=%q result=%+v", pane.keys, row)
+	}
+	if !slices.Contains(pane.keys, "C-u") || len(pane.said) != 1 || !strings.Contains(pane.said[0], "1-2") {
+		t.Fatalf("expected C-u recovery and one 1-2 submission, keys=%q said=%q", pane.keys, pane.said)
 	}
 }

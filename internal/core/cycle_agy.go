@@ -214,17 +214,21 @@ func agyCleared(c codexScreen) bool {
 	return true
 }
 
-// agyPrompts counts the submitted prompts with text below the latest banner: a rule followed
-// by "> text", above the composer.
+// agyPrompts counts the submitted prompts with text below the latest banner (or from the
+// start of the capture when the banner has scrolled out of history): a rule followed
+// by "> text", above the composer (#844).
 func agyPrompts(c codexScreen, text string) int {
 	l, ok := agyComposer(c)
-	banner := agyBanner(c)
-	if !ok || banner < 0 {
+	if !ok {
 		return -1
+	}
+	start := 0
+	if banner := agyBanner(c); banner >= 0 {
+		start = banner + 1
 	}
 	count := 0
 	want := squeeze(text)
-	for i := banner + 1; i+1 < l.upper; i++ {
+	for i := start; i+1 < l.upper; i++ {
 		first, prompt := strings.CutPrefix(c.plain[i+1], "> ")
 		if !agyRule(c.plain[i]) || !prompt {
 			continue

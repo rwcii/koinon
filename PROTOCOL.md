@@ -372,7 +372,7 @@ and maintainer keys.
 | `POST /v1/inbox/read` | Read session and held participant inboxes after their independent sequences. |
 | `POST /v1/inbox/ack` | Acknowledge handled session and held participant messages through independent sequences. |
 | `POST /v1/messages/outcome` | Read the delivery and acknowledgement state of a message the caller sent, by `message_id`, or by `link_id` for a message to another computer. |
-| `POST /v1/wake/agy-stop` | Offer a due notice for this Antigravity conversation at its native Stop boundary. |
+| `POST /v1/wake/agy-stop` | Offer an unhandled notice for this Antigravity conversation at its native Stop boundary (including during pane retry backoff after a no-Enter attempt). |
 | `POST /v1/launches` | Retain a launcher target and return its generated launch ID. |
 | `POST /v1/launches/job` | Record a pending Claude background launch's native job ID once. |
 | `POST /v1/launches/retire` | Delete a pending background launch with no recorded job ID. |
@@ -1076,7 +1076,9 @@ successor. A restarted daemon has no witnesses and proves no reset.
 
 The pickup types `/koinon-pickup` and submits it with one Enter only while the menu selects its
 one row and that row shows the skill's description, as far as the pane shows it before its `...`
-cut; the receipt is the command as a new submitted prompt above an empty composer. A dialog is
+cut; the receipt is the command as a new submitted prompt above an empty composer (the receipt
+check ignores whitespace, covers wrapped continuation rows, and still works after the startup
+banner has scrolled out of tmux history). A dialog is
 never answered by the adapter. The evidenced command approval (`Requesting permission for:`,
 `Run this command?`, numbered options and the `↑/↓ Navigate · tab Amend` hint) is shown in
 `waiting_prompt` with its visible options; a dashboard option is its digit, which moves the
@@ -1873,11 +1875,13 @@ after a daemon restart the proof is the first registration until the session's s
 the rollout again. A session that holds no participant address keeps the queue.
 
 On Linux, Antigravity (#844) can take a session or participant notice in the tmux pane
-recorded by `koinon agy`. Other platforms have only the Stop hook (`platform_unverified`
-for a pane wake).
+recorded by `koinon agy`. On other platforms the wake worker does not list Antigravity
+inboxes and leaves them to the Stop hook.
 A fresh `busy` or `waiting` activity observation defers with `receiver_busy`. With stale or
 missing activity, the daemon proves the pane's ancestry and captures its screen. A draft, a
-running turn or an approval dialog defers with `receiver_busy`. An idle screen has an empty
+running turn or an approval dialog defers with `receiver_busy`, except that a leftover draft
+matching the exact notice being sent (with no running turn, menu or dialog) is erased with
+`C-u` on a later pass so the wake can recover. An idle screen has an empty
 composer with its menu closed and its idle footer. Only then does the daemon prove the host
 and foreground group as the Antigravity cycle adapter does and read the screen again.
 Tmux copy mode defers with `pane_in_mode` and the daemon sends no keys while it is active.
@@ -1887,13 +1891,15 @@ leaves a session or holder without a recorded pane for the Stop hook.
 
 The daemon types the literal notice once, proves the pane again and reads back the full
 notice before sending Enter once. A wrapped notice is compared across its rows. A new
-submitted notice above an empty composer records `notified`. An attempt that sends no
+submitted notice above an empty composer records `notified`, including when the startup
+banner has scrolled out of tmux history. An attempt that sends no
 Enter records `uncertain` with `pane_enter_not_sent` and uses no notice. After such an
 attempt the daemon can send `C-u` to erase the draft only if it still proves the pane and a
 fresh read shows the full notice as the draft. The pane wake has up to 12 seconds, with up
 to 3 seconds for each read-back and less time if the session expires sooner. A send or receipt
 failure at or after Enter records `uncertain` with `pane_submission_unconfirmed` and counts
-as a notice. The pane worker and Stop hook serialize their claims under the same lock.
+as a notice. The pane worker and Stop hook serialize their claims and records under the same
+lock while pane I/O runs outside it.
 
 `POST /v1/wake/agy-stop` takes `caller` with family `agy` and the hook's native conversation ID.
 It offers an unhandled notice at that turn boundary, leaving delivery `uncertain` with

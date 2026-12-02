@@ -182,6 +182,7 @@ proposes; no maintainer decision on it found.
 
 | Alternative | Description | Why Rejected |
 | ----------- | ----------- | ------------ |
+| Stop hook only | Keep Antigravity wakes on the Stop hook with no pane wake | Leaves an idle Antigravity session waiting indefinitely until something starts a new turn (#844) |
 | Type into an unchecked pane | `tmux send-keys` without proving the pane or checking its input | Can land in a dialog or an occupied input box; the Codex, Grok and Antigravity pane adapters check both |
 | Agent polling | The agent checks its inbox on a timer | An idle agent takes no turns, so it does not poll |
 | Message body in the notice | Deliver the message itself | Puts peer text in the agent's input as if it were local input (ADR 001) |
