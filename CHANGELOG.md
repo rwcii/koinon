@@ -5,10 +5,25 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+## 2026-12-02 — Pair quality reports and preflight evidence
+
+This release adds a catalog setup item for pair quality at sprint closeout and records
+preflight finding evidence. The store stays at schema 40.
+
 - Paired pull requests and review comments record agent family, model and exact review head.
   At sprint closeout, `scripts/pair-quality.sh` reports the recorded review evidence and gaps
   by family and model. Adopting projects can get it as `setup.pair-quality-reporter` (#858).
 - Preflight prompts ask for `PAIR-FINDING` evidence, `result.json` records each lens's `model` and `findings`, and publication adds a `koinon-review` block per lens (#858).
+
+Upgrade from v0.13.6 with Homebrew. Run `brew update` and `brew upgrade koinon`, then
+`koinon install --plan` to check the installation.
+
+Upgrade notes:
+
+- On a host without a service manager, run `koinon install` after the Homebrew upgrade
+  to start the daemon on the new binary.
+- Adopting projects can use `library_state` to check their copy of `setup.preflight-runner`
+  against the updated catalog.
 
 ## 2026-12-01 — Codex wake retries, Grok Build recognition, and built artifact checks
 
