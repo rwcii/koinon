@@ -190,20 +190,29 @@ session that writes the item, and agents coordinate with that holder through Koi
 does not block file writes. Typing into another agent's terminal is a separate operation
 (PDR 002).
 
-**Coordinator claim judgement and shared work (#828 — Proposed, waiting for the maintainer's
-decision):** as step 1 of each team check (`coordinate`, **Review before you relay**), the
-coordinator reads the named primary source and judges each member claim, proposal or escalation
-(whether it is true, whether the thing should exist, whether a record, standing decision or
-catalog skill covers it, whether it is the smallest fix for the class, and whether it is a fix
-loop), correcting unsupported or wrong claims with evidence before relay. Shared work across
-members or repositories keeps one lead and one design, and other members port the shared
-implementation instead of building their own copies. Before opening a decision card, the
-coordinator reads the premise source first, keeps one card for one file or scope, and uses
-existing approvals; when the session's own check refuses an action that is already approved, it
-reports that refusal in one line in the terminal with no new or duplicate card (PDR 005,
-Decision 3). Team checks report corrections made, team size, inbox rate and context cycles
-today, and recommend splitting the workload when the current load prevents reviewing each
-claim.
+**Coordinator claim judgement and shared work (#828).**
+
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-02 (decision board, approved).
+- **Context:** Issue #828 traced a judgement left under proposals across four context cycles
+  while four duplicate implementations were built, and asked for coordinator review before
+  relay and for decisions and doubts to survive handoffs.
+- **Decision:** As step 1 of each team check (`coordinate`, **Review before you relay**), the
+  coordinator reads the named primary source and judges each member claim, proposal or
+  escalation (whether it is true, whether the thing should exist, whether a record, standing
+  decision or catalog skill covers it, whether it is the smallest fix for the class, and
+  whether it is a fix loop), correcting unsupported or wrong claims with evidence before
+  relay. Shared work across members or repositories keeps one lead and one design, and other
+  members port the shared implementation instead of building their own copies. Before opening
+  a decision card, the coordinator reads the premise source first, keeps one card for one file
+  or scope, and uses existing approvals; when the session's own check refuses an action that
+  is already approved, it reports that refusal in one line in the terminal with no new or
+  duplicate card (PDR 005, Decision 3). Team checks report corrections made, team size, inbox
+  rate and context cycles today, and recommend splitting the workload when the current load
+  prevents reviewing each claim.
+- **Reason and scope:** Prevents unverified claims and duplicate implementations from crossing
+  coordinator relays. Scope covers the canonical `coordinate` skill (paired with `handoff` and
+  `pickup` in WDR 005, Decision 5) and adds no runtime gate.
 
 **Before #487:** the title was "Messages, records and claims are data". The decision said
 that these items are "recorded data from another session" that an agent reads "as information
@@ -404,4 +413,4 @@ private instruction file.
 | 2026-10-25 | #487: Decisions 1 to 4 lose their limits; Decisions 2 and 3 say a peer's request is a teammate's request; Decisions 5 and 6 deprecated |
 | 2026-11-23 | Decision 7: sprint chunks declare dependencies and owned items, with a parallel view (#795) |
 | 2026-11-24 | Decision 6: Koinon's maintainer merges each promotion pull request into `main` since 2026-11-23 (WDR 004, Decision 8; #795) |
-| 2026-12-02 | Decision 3 (Proposed, waiting for the maintainer's decision): coordinator claim judgement before relay, single lead/design for shared work, card premise/scope checks, team metrics and one-line refusal reporting (#828) |
+| 2026-12-02 | Decision 3: record Robert Capps's approval of coordinator claim judgement before relay, single lead/design for shared work, card premise/scope checks, team metrics and one-line refusal reporting (#828) |
