@@ -177,7 +177,7 @@ func consumeWrappedPositiveInt(s string) (string, bool) {
 }
 
 // consumeWrappedVerdictSuffix matches verdictNoticeSuffix (" Decision verdicts N, ...[ +M more].")
-// across wrapped composer rows (#888).
+// across wrapped composer rows (#888). "+M more" is emitted only after all decisionNoticeIDs IDs.
 func consumeWrappedVerdictSuffix(s string) (string, bool) {
 	rem, ok := consumeWrappedLiteral(s, wakeVerdictSuffixPrefix)
 	if !ok {
@@ -187,7 +187,8 @@ func consumeWrappedVerdictSuffix(s string) (string, bool) {
 	if !ok {
 		return "", false
 	}
-	for count := 1; count < decisionNoticeIDs; count++ {
+	count := 1
+	for count < decisionNoticeIDs {
 		next, ok := consumeWrappedLiteral(rem, ", ")
 		if !ok {
 			break
@@ -196,22 +197,25 @@ func consumeWrappedVerdictSuffix(s string) (string, bool) {
 		if !ok {
 			return "", false
 		}
+		count++
 	}
-	if next, ok := consumeWrappedLiteral(rem, " +"); ok {
-		rem, ok = consumeWrappedPositiveInt(next)
-		if !ok {
-			return "", false
-		}
-		rem, ok = consumeWrappedLiteral(rem, " more")
-		if !ok {
-			return "", false
+	if count == decisionNoticeIDs {
+		if next, ok := consumeWrappedLiteral(rem, " +"); ok {
+			rem, ok = consumeWrappedPositiveInt(next)
+			if !ok {
+				return "", false
+			}
+			rem, ok = consumeWrappedLiteral(rem, " more")
+			if !ok {
+				return "", false
+			}
 		}
 	}
 	return consumeWrappedLiteral(rem, ".")
 }
 
 // consumeWrappedCycleSuffix matches cycleNoticeSuffix (" Managed context-cycle request ID: answer it before other work.")
-// across wrapped composer rows (#888).
+// across wrapped composer rows (#888). newCycleID emits 32 lowercase hex characters.
 func consumeWrappedCycleSuffix(s string) (string, bool) {
 	rem, ok := consumeWrappedLiteral(s, wakeCycleSuffixPrefix)
 	if !ok {
@@ -222,12 +226,12 @@ func consumeWrappedCycleSuffix(s string) (string, bool) {
 		return "", false
 	}
 	id := strings.ReplaceAll(rem[:colon], "\n", "")
-	if id == "" || strings.Contains(rem[:colon], "\n\n") {
+	if len(id) != 32 || strings.Contains(rem[:colon], "\n\n") {
 		return "", false
 	}
 	for i := 0; i < len(id); i++ {
 		c := id[i]
-		if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_') {
+		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) {
 			return "", false
 		}
 	}

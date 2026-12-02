@@ -924,8 +924,9 @@ func TestDeleteSessionDropsLastAgyNotice(t *testing.T) {
 // suffixes is recognized and cleared after a daemon restart, while arbitrary trailing text
 // is rejected (#888).
 func TestAgyWakeRecoversSuffixedLeftoverNoticeAfterRestart(t *testing.T) {
+	const testCycleID = "0123456789abcdef0123456789abcdef"
 	const baseNotice = `Koinon inbox "agy":"participant:synthetic-fixture" has waiting sequence range 3-4. Read your Koinon inbox.`
-	const suffixedNotice = baseNotice + ` Managed context-cycle request c1: answer it before other work.`
+	const suffixedNotice = baseNotice + wakeCycleSuffixPrefix + testCycleID + wakeCycleSuffixTail
 
 	screenWithDraft := func(draft string) codexScreen {
 		return readCodexScreen("────────────────────────────────────────────────────────────────────────────────\n" +
@@ -956,7 +957,7 @@ func TestAgyWakeRecoversSuffixedLeftoverNoticeAfterRestart(t *testing.T) {
 		{
 			name: "wrapped managed cycle suffix",
 			draft: "Koinon inbox \"agy\":\"participant:synthetic-fixture\" has waiting sequence range 3-3.\n" +
-				"Read your Koinon inbox." + strings.TrimSuffix(wakeCycleSuffixPrefix, " ") + "\nc1" + wakeCycleSuffixTail,
+				"Read your Koinon inbox." + strings.TrimSuffix(wakeCycleSuffixPrefix, " ") + "\n" + testCycleID + wakeCycleSuffixTail,
 			notice: suffixedNotice,
 			want:   true,
 		},
@@ -964,7 +965,7 @@ func TestAgyWakeRecoversSuffixedLeftoverNoticeAfterRestart(t *testing.T) {
 			name: "wrapped combined verdict and cycle suffix",
 			draft: "Koinon inbox \"agy\":\"participant:synthetic-fixture\" has waiting sequence range 1-3.\n" +
 				"Read your Koinon inbox." + wakeVerdictSuffixPrefix + "12, 34.\n" +
-				strings.TrimPrefix(wakeCycleSuffixPrefix, " ") + "abc-123: answer it before\nother work.",
+				strings.TrimPrefix(wakeCycleSuffixPrefix, " ") + testCycleID[:16] + "\n" + testCycleID[16:] + ": answer it before\nother work.",
 			notice: suffixedNotice,
 			want:   true,
 		},
@@ -975,8 +976,20 @@ func TestAgyWakeRecoversSuffixedLeftoverNoticeAfterRestart(t *testing.T) {
 			want:   false,
 		},
 		{
+			name:   "non-hex cycle id rejected",
+			draft:  `Koinon inbox "agy":"participant:synthetic-fixture" has waiting sequence range 1-2. Read your Koinon inbox.` + wakeCycleSuffixPrefix + "typed-not-a-cycle-id" + wakeCycleSuffixTail,
+			notice: baseNotice,
+			want:   false,
+		},
+		{
+			name:   "plus more after fewer than 8 verdicts rejected",
+			draft:  `Koinon inbox "agy":"participant:synthetic-fixture" has waiting sequence range 1-2. Read your Koinon inbox.` + wakeVerdictSuffixPrefix + "7 +1 more.",
+			notice: baseNotice,
+			want:   false,
+		},
+		{
 			name:   "reversed suffix order rejected",
-			draft:  `Koinon inbox "agy":"participant:synthetic-fixture" has waiting sequence range 1-2. Read your Koinon inbox.` + wakeCycleSuffixPrefix + "c1" + wakeCycleSuffixTail + wakeVerdictSuffixPrefix + "7.",
+			draft:  `Koinon inbox "agy":"participant:synthetic-fixture" has waiting sequence range 1-2. Read your Koinon inbox.` + wakeCycleSuffixPrefix + testCycleID + wakeCycleSuffixTail + wakeVerdictSuffixPrefix + "7.",
 			notice: baseNotice,
 			want:   false,
 		},
@@ -988,7 +1001,7 @@ func TestAgyWakeRecoversSuffixedLeftoverNoticeAfterRestart(t *testing.T) {
 		},
 		{
 			name:   "space in cycle id rejected",
-			draft:  `Koinon inbox "agy":"participant:synthetic-fixture" has waiting sequence range 1-2. Read your Koinon inbox.` + wakeCycleSuffixPrefix + "c1 extra" + wakeCycleSuffixTail,
+			draft:  `Koinon inbox "agy":"participant:synthetic-fixture" has waiting sequence range 1-2. Read your Koinon inbox.` + wakeCycleSuffixPrefix + testCycleID + " extra" + wakeCycleSuffixTail,
 			notice: baseNotice,
 			want:   false,
 		},
@@ -1066,7 +1079,7 @@ func TestAgyWakeRecoversSuffixedLeftoverNoticeAfterRestart(t *testing.T) {
 		ctx := context.Background()
 		pane := attachAgyWakePane(t, s, receiver)
 		pane.input = wakeNotice(wakeBatch{Session: receiver, First: message.Seq, Last: message.Seq}) +
-			" Managed context-cycle request c1: answer it before other work."
+			wakeCycleSuffixPrefix + testCycleID + wakeCycleSuffixTail
 		s.wake.mu.Lock()
 		s.wake.lastAgyNotice = nil
 		s.wake.mu.Unlock()
