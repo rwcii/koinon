@@ -572,7 +572,8 @@ below):
   `PREFLIGHT_WORKER_TIMEOUT_SECONDS` to a positive integer to change the deadline. The
   runner uses Perl or coreutils `timeout`, records an expired worker as failed and continues
   with the next lens. The public report scan and the decision daemon use the shared
-  credential formats shipped beside the publish script.
+  credential formats shipped beside the publish script. PDR 005, Decision 3 records
+  the change to decision card checks.
 
 - **Merge base binding (#852). Decided by:** Robert Capps. **Date:** 2026-12-01, 05:39 UTC.
   Decision board.

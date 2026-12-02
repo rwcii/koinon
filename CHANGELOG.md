@@ -51,7 +51,7 @@ into a dated release section when promoted to `main`.
 - Direct and participant inbox messages, room posts and local decision deliveries now
   show `sender_session`, saved at send time. `sender_name` stays the reply address (#883).
 - Upgrade from v0.13.7 migrates the store to schema 41. Binaries through v0.13.7 refuse
-  an upgraded store. Retained messages and room posts start with an empty `sender_session`.
+  an upgraded store. Retained messages and room posts start with an empty `sender_session` (#883).
 - `TestBoardRemoteFailures` now orders the local request cancellation from the receiver's
   `before-board` hook instead of a 50 ms wall-clock timer, preventing false timeouts before the
   send under load (#879).

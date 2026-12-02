@@ -270,6 +270,9 @@ func (s *Store) deleteInactive(ctx context.Context, counts *RetentionCounts) err
 func (s *Store) deleteSession(ctx context.Context, k Key, condition string, arg any) (bool, error) {
 	s.wake.mu.Lock()
 	defer s.wake.mu.Unlock()
+	if err := s.waitWakeInFlight(ctx, k); err != nil {
+		return false, err
+	}
 	tx, err := s.begin(ctx, control)
 	if err != nil {
 		return false, err

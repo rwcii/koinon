@@ -271,6 +271,14 @@ login.
   request despite board approval. The #852 decision below adds a separate way to run
   supported commands from approved cards.
 
+**Agents' implementation of the shared credential check (#802).** Decision card creation
+and editing use the same credential patterns as the public preflight report checker
+(WDR 004, Decision 8). This adds recognition of JWT-shaped strings, xAI and Google API
+keys, and shorter prefixed GitHub token values that match the shared pattern.
+The existing `credential_refused` response keeps these values out of card text that can
+be retained or delivered. The scope is the credential format table used by the card
+create and edit paths. The shared patterns are listed in PROTOCOL.
+
 **Running a command from an approved card (#852).**
 
 - **Decided by:** Robert Capps. **Date:** 2026-12-01, 03:09 UTC, decision board.
@@ -385,7 +393,10 @@ The merge target follows [WDR 004, Decision 8](../../engineering/wdr/004-publica
   A changed card revision requires its own verdict. The fixed-head merge form remains
   available. Koinon's executor and status script leave all Koinon promotion merges to
   the maintainer (WDR 004, Decision 8).
-- For an item card, Koinon's `board-verdict.sh` checks the live target and Koinon's
+- For an item card, Koinon's `board-verdict.sh` uses an approved card in progress
+  and the named work branch. It refuses `main`, `develop` and the base branch as the
+  work branch, just as the item executor does. Protected-branch pushes use separate
+  approvals. It checks the live target and Koinon's
   `preflight`, `peer-review` and `refusal-review` commit statuses before posting
   `board-verdict` on the exact head (WDR 004, Decision 8). Where the PR and linked review comments
   record their families, it checks that the peer and refusal reviews came from a
@@ -510,9 +521,10 @@ Robert also approved five rules for the guide:
    a bug during use, file them. Don't let it drop.”
 3. File an issue for deferred work. Robert, 2026-11-14: “File an issue to track any item
    we push off, so it's not lost.”
-4. If a tool or approval check refuses an approved action, open a card at once with the
-   exact command and refusal text. Continue other work. This records the direction
-   relayed on 2026-12-01 to open the card in the same minute.
+4. The recommendation Robert approved on the decision board at 23:04 UTC on 2026-12-01
+   says “A tool or approval check refuses an approved action: the agent opens a card at
+   once with the exact command and the refusal text, and keeps working.” The approval
+   followed a direction to open the card in the same minute, relayed that day.
 5. Use synthetic details in public issues, pull requests and comments. Replace private
    names, paths, addresses and workspace details. If a post discloses private details,
    delete it and repost with synthetic details. An edit keeps the history. The approval
@@ -558,3 +570,4 @@ questions and continue the work that can proceed (#870).
 | 2026-12-01 | Decision 5: Record the board and agent workflow rules, the first-connect instructions, and the guide's skill index (#870) |
 | 2026-12-02 | Decision 3: add item approval alongside the #824 separate-action wording, and record the exact reviewed-head merge design (#852) |
 | 2026-12-02 | Decision 4: store the sender's verified peer name in delivered messages (#883) |
+| 2026-12-02 | Decision 3: document the item-card status checks and shared credential format coverage (#852, #802) |

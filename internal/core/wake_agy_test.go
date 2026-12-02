@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -905,10 +906,27 @@ func TestDeleteSessionDropsLastAgyNotice(t *testing.T) {
 		s.wake.lastAgyNotice = map[Key]string{}
 	}
 	s.wake.lastAgyNotice[key] = "expired-leftover"
+	inFlight := make(chan struct{})
+	if s.wake.inFlight == nil {
+		s.wake.inFlight = map[Key]chan struct{}{}
+	}
+	s.wake.inFlight[key] = inFlight
 	s.wake.mu.Unlock()
 
 	*clock = clock.Add(2 * time.Hour)
-	deleted, err := s.deleteSession(ctx, key, `s.purge_at=0 AND s.last_seq=s.acked_through AND `+inactiveSince, clock.UnixMilli())
+	condition := `s.purge_at=0 AND s.last_seq=s.acked_through AND ` + inactiveSince
+	waitCtx, cancel := context.WithTimeout(ctx, 500*time.Millisecond)
+	defer cancel()
+	deleted, err := s.deleteSession(waitCtx, key, condition, clock.UnixMilli())
+	if deleted || !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("deleteSession during wake: deleted=%v err=%v", deleted, err)
+	}
+	s.wake.mu.Lock()
+	delete(s.wake.inFlight, key)
+	close(inFlight)
+	s.wake.mu.Unlock()
+
+	deleted, err = s.deleteSession(ctx, key, condition, clock.UnixMilli())
 	if err != nil || !deleted {
 		t.Fatalf("deleteSession: deleted=%v err=%v", deleted, err)
 	}

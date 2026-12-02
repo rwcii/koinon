@@ -48,6 +48,7 @@ A verdict that the maintainer gave on Koinon's decision board, as `decision_get`
 `decision_pending` or a `decision_verdict` inbox message returns it, is the maintainer's
 explicit approval of the action that the approved revision of its card recommends, at the
 repository, pull request and head that its Where names. It approves no other action.
+(PDR 005, Decision 3.)
 
 Read `koinon guide --agent FAMILY`
 from the installed binary to learn the installed runtime (WDR 002, Decision 4).
