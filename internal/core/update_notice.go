@@ -8,35 +8,67 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"sync"
 	"time"
 )
 
-// LocalUpdateNotice reports a local koinon binary whose version or content differs from the
-// running daemon (#782). It is derived strictly from read-only inspection of known local
-// installation paths with no process execution and no network call.
-type LocalUpdateNotice struct {
-	RunningVersion string `json:"running_version"`
-	LocalVersion   string `json:"local_version"`
-	NextStep       string `json:"next_step"`
-}
-
-type localUpdateCache struct {
-	mu            sync.Mutex
-	checked       time.Time
-	notice        *LocalUpdateNotice
-	probe         func(context.Context) *LocalUpdateNotice
-	planStep      func(ctx context.Context, candidate, candidateVersion string) string
-	candidates    func() []string
-	runningBinary string
-}
-
 const (
+	koinonBuildInfoPath     = "github.com/rwcii/koinon/cmd/koinon"
+	koinonBuildInfoMainPath = "github.com/rwcii/koinon"
+	dashboardUpdateNextStep = "koinon install --plan"
 	localUpdateCacheTTL     = time.Minute
 	maxCandidateBinaryBytes = 128 << 20
 )
+
+var pseudoVersionSuffix = regexp.MustCompile(`(?:^|-|\.)\d{14}-[0-9a-f]{12}(?:\+dirty)?$`)
+
+// LocalUpdateNotice reports a recognized local koinon binary whose SHA-256 differs from the
+// daemon's own executable recorded at startup (#782). It is derived strictly from read-only
+// inspection of known local installation paths with no process execution and no network call.
+type LocalUpdateNotice struct {
+	Path           string `json:"path"`
+	RunningVersion string `json:"running_version"`
+	LocalVersion   string `json:"local_version,omitempty"`
+	NextStep       string `json:"next_step"`
+}
+
+type selfBinaryIdentity struct {
+	Path    string
+	SHA256  []byte
+	Version string
+}
+
+type localUpdateCache struct {
+	mu         sync.Mutex
+	checked    time.Time
+	notice     *LocalUpdateNotice
+	self       selfBinaryIdentity
+	probe      func(context.Context) *LocalUpdateNotice
+	candidates func() []string
+}
+
+// recordSelfBinaryIdentity captures the running daemon executable's path, SHA-256 digest,
+// and compiled version at startup before serving (#782).
+func recordSelfBinaryIdentity(version string) selfBinaryIdentity {
+	id := selfBinaryIdentity{Version: version}
+	exePath, err := os.Executable()
+	if err == nil {
+		id.Path = strings.TrimSuffix(exePath, " (deleted)")
+	}
+	readPath := exePath
+	if runtime.GOOS == "linux" {
+		readPath = "/proc/self/exe"
+	}
+	if readPath != "" {
+		if sum, err := boundedSHA256(readPath); err == nil {
+			id.SHA256 = sum
+		}
+	}
+	return id
+}
 
 func (d *Daemon) localUpdateNotice(ctx context.Context) *LocalUpdateNotice {
 	d.update.mu.Lock()
@@ -51,35 +83,36 @@ func (d *Daemon) localUpdateNotice(ctx context.Context) *LocalUpdateNotice {
 	if !d.update.checked.IsZero() && now.Sub(d.update.checked) < localUpdateCacheTTL {
 		return d.update.notice
 	}
-	running := d.update.runningBinary
-	if running == "" {
-		if exe, err := os.Executable(); err == nil {
-			running = exe
-		}
+	self := d.update.self
+	if self.Version == "" {
+		self.Version = d.release
 	}
 	var candidates []string
 	if d.update.candidates != nil {
 		candidates = d.update.candidates()
 	} else {
-		candidates = localBinaryCandidates(running)
+		candidates = localBinaryCandidates(self.Path)
 	}
-	d.update.notice = detectLocalBinaryUpdate(ctx, d.release, running, candidates, d.update.planStep)
+	d.update.notice = detectLocalBinaryUpdate(self, candidates)
 	d.update.checked = now
 	return d.update.notice
 }
 
 // localBinaryCandidates returns known local installation paths for koinon without consulting
 // PATH or executing any file (#782).
-func localBinaryCandidates(runningBinary string) []string {
+func localBinaryCandidates(selfPath string) []string {
 	var raw []string
-	if runningBinary != "" {
-		raw = append(raw, runningBinary)
+	if selfPath != "" {
+		raw = append(raw, selfPath)
 	}
 	if home, err := os.UserHomeDir(); err == nil && home != "" {
 		raw = append(raw,
 			filepath.Join(home, ".local", "share", "koinon", "go", "bin", "koinon"),
 			filepath.Join(home, ".local", "bin", "koinon"),
 		)
+		if runtime.GOOS == "darwin" {
+			raw = append(raw, filepath.Join(home, "Library", "Application Support", "koinon", "go", "bin", "koinon"))
+		}
 	}
 	switch runtime.GOOS {
 	case "darwin":
@@ -88,6 +121,7 @@ func localBinaryCandidates(runningBinary string) []string {
 			"/opt/homebrew/bin/koinon",
 			"/usr/local/opt/koinon/bin/koinon",
 			"/usr/local/bin/koinon",
+			"/Library/Application Support/koinon/go/bin/koinon",
 		)
 	case "linux":
 		raw = append(raw,
@@ -114,53 +148,36 @@ func localBinaryCandidates(runningBinary string) []string {
 	return out
 }
 
-func detectLocalBinaryUpdate(ctx context.Context, runningVersion, runningBinary string, candidates []string, planStep func(ctx context.Context, candidate, candidateVersion string) string) *LocalUpdateNotice {
-	if runningVersion == "" {
+func detectLocalBinaryUpdate(self selfBinaryIdentity, candidates []string) *LocalUpdateNotice {
+	if self.Version == "" || len(self.SHA256) == 0 {
 		return nil
 	}
 	for _, candidate := range candidates {
-		info, err := os.Stat(candidate)
-		if err != nil || !info.Mode().IsRegular() || info.Size() <= 0 || info.Size() > maxCandidateBinaryBytes {
+		version, ok := inspectKoinonBinary(candidate)
+		if !ok {
 			continue
 		}
-		if v, ok := readBuildInfoVersion(candidate); ok && v != "" {
-			if v != runningVersion {
-				return &LocalUpdateNotice{
-					RunningVersion: runningVersion,
-					LocalVersion:   v,
-					NextStep:       resolveUpdateStep(ctx, planStep, candidate, v),
-				}
-			}
+		sum, err := boundedSHA256(candidate)
+		if err != nil {
 			continue
 		}
-		if runningBinary == "" {
-			continue
-		}
-		same, err := sameBinaryContent(candidate, runningBinary)
-		if err == nil && !same {
+		if !bytes.Equal(sum, self.SHA256) {
 			return &LocalUpdateNotice{
-				RunningVersion: runningVersion,
-				LocalVersion:   "differs",
-				NextStep:       resolveUpdateStep(ctx, planStep, candidate, ""),
+				Path:           candidate,
+				RunningVersion: self.Version,
+				LocalVersion:   version,
+				NextStep:       dashboardUpdateNextStep,
 			}
 		}
 	}
 	return nil
 }
 
-func resolveUpdateStep(ctx context.Context, planStep func(ctx context.Context, candidate, candidateVersion string) string, candidate, candidateVersion string) string {
-	if planStep != nil {
-		if step := strings.TrimSpace(planStep(ctx, candidate, candidateVersion)); step != "" {
-			return step
-		}
-	}
-	return "koinon install --plan"
-}
-
-// readBuildInfoVersion reads Go build info from binary without executing it, bounded by
-// maxCandidateBinaryBytes, and extracts the release version from -ldflags (-X main.version=...)
-// or module version metadata.
-func readBuildInfoVersion(binary string) (string, bool) {
+// inspectKoinonBinary reads Go build info from binary without executing it, bounded by
+// maxCandidateBinaryBytes. It returns ok=true only when the file is a recognized Koinon
+// binary (BuildInfo.Path == github.com/rwcii/koinon/cmd/koinon and
+// Main.Path == github.com/rwcii/koinon). Pseudo-versions and "(devel)" are returned as "".
+func inspectKoinonBinary(binary string) (string, bool) {
 	f, size, err := openRegularBounded(binary)
 	if err != nil {
 		return "", false
@@ -170,17 +187,25 @@ func readBuildInfoVersion(binary string) (string, bool) {
 	if err != nil {
 		return "", false
 	}
+	if bi.Path != koinonBuildInfoPath || bi.Main.Path != koinonBuildInfoMainPath {
+		return "", false
+	}
 	for _, s := range bi.Settings {
 		if s.Key == "-ldflags" {
-			if v := parseLdflagsVersion(s.Value); v != "" {
+			if v := cleanBuildInfoVersion(parseLdflagsVersion(s.Value)); v != "" {
 				return v, true
 			}
 		}
 	}
-	if bi.Main.Version != "" && bi.Main.Version != "(devel)" {
-		return bi.Main.Version, true
+	return cleanBuildInfoVersion(bi.Main.Version), true
+}
+
+func cleanBuildInfoVersion(v string) string {
+	v = strings.TrimSpace(v)
+	if v == "" || v == "(devel)" || strings.HasSuffix(v, "+dirty") || pseudoVersionSuffix.MatchString(v) {
+		return ""
 	}
-	return "", false
+	return v
 }
 
 func parseLdflagsVersion(ldflags string) string {
@@ -197,7 +222,7 @@ func parseLdflagsVersion(ldflags string) string {
 		default:
 			continue
 		}
-		for _, prefix := range []string{"main.version=", "github.com/rwcii/koinon/cmd/koinon.version="} {
+		for _, prefix := range []string{"main.version=", koinonBuildInfoPath + ".version="} {
 			if strings.HasPrefix(assign, prefix) {
 				if v := strings.TrimSpace(strings.TrimPrefix(assign, prefix)); v != "" {
 					return v
@@ -245,18 +270,6 @@ func splitShellLike(s string) []string {
 		out = append(out, cur.String())
 	}
 	return out
-}
-
-func sameBinaryContent(a, b string) (bool, error) {
-	da, err := boundedSHA256(a)
-	if err != nil {
-		return false, err
-	}
-	db, err := boundedSHA256(b)
-	if err != nil {
-		return false, err
-	}
-	return bytes.Equal(da, db), nil
 }
 
 func boundedSHA256(path string) ([]byte, error) {

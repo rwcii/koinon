@@ -367,15 +367,22 @@ maintainer's decision):** `koinon status` adds `cli_version` (the invoked CLI's 
 version) and, when it differs from the running daemon's `version`, adds `version_mismatch:
 true` and `next_step` derived from `install.PlanSteps` with the same planner inputs as
 `koinon install --plan` (`Version`, explicit `--state-dir`, source/Homebrew opt path, and
-`--system` selection). The dashboard inspects known local installation paths read-only (no
-process execution and no outbound network call) for every daemon build, including development
-builds, reading embedded Go build info with a size bound or falling back to a file-identity
-comparison (`differs`), and shows a short header notice and a Health view detail with the
-planner's next step when a local binary differs from the running daemon, and no notice when
-it matches. Checking for a newer published GitHub release is strictly on explicit request via
-`koinon version --check` (`latest_release`, `update_available`), comparing releases by SemVer
-2.0.0 precedence (development builds report `latest_release` with `update_available: false`).
-Plain `koinon version` and the daemon make no outbound release requests.
+`--system` selection). At startup, before serving, the daemon records its own executable's
+path, SHA-256 (from `/proc/self/exe` on Linux, `os.Executable` elsewhere), and compiled
+version. On dashboard reads, it hashes only recognized Koinon binaries at known installation
+paths (its own recorded path, user install paths, Homebrew opt/bin targets, and the macOS
+system copy) whose `debug/buildinfo` matches `BuildInfo.Path == github.com/rwcii/koinon/cmd/koinon`
+and `Main.Path == github.com/rwcii/koinon`, ignoring wrappers or other files and treating
+Go pseudo-versions as no version. Dashboard reads never execute any file, never invoke
+`install.PlanSteps`, and make no outbound network calls; they run for every daemon build
+including development builds. When a recognized candidate's SHA-256 differs from the recorded
+one (including an in-place replacement or after the original path is removed), the header
+notice and Health view show the path, the version when available, and `koinon install --plan`,
+and no notice when it matches. Checking for a newer published GitHub release is strictly on
+explicit request via `koinon version --check` (`latest_release`, `update_available`), comparing
+releases by SemVer 2.0.0 precedence (development builds report `latest_release` with
+`update_available: false`). Plain `koinon version` and the daemon make no outbound release
+requests.
 
 ### Alternatives Considered
 

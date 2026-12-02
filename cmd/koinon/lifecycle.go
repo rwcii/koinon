@@ -272,20 +272,6 @@ func statusNextStep(ctx context.Context, state string, stateGiven bool, address 
 	})
 }
 
-// dashboardUpdatePlanStep wires the daemon's local update detector to the same install
-// planner used by `koinon install --plan` (#782).
-func dashboardUpdatePlanStep(state string, stateGiven bool, address string) func(context.Context, string, string) string {
-	return func(ctx context.Context, candidate, candidateVersion string) string {
-		return planMismatchStep(ctx, install.Options{
-			Source:    candidate,
-			StateDir:  state,
-			PlanState: stateGiven,
-			Address:   address,
-			Version:   candidateVersion,
-		})
-	}
-}
-
 func planMismatchStep(ctx context.Context, o install.Options) string {
 	plan, err := install.PlanSteps(ctx, o)
 	if err == nil {

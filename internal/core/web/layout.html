@@ -26,7 +26,7 @@
 <span>Host <b>{{.Host}}</b></span> <span id="connection-state">{{if .Reload}}Connection unavailable{{else}}Connected{{end}}</span>
 <span>Last refresh <time id="refresh-time"{{if not .Reload}} datetime="{{.Now.Format "2006-01-02T15:04:05Z07:00"}}"{{end}}>{{if .Reload}}unknown{{else}}{{.Now.Format "15:04:05 MST"}}{{end}}</time></span>
 <button type="button" id="reconnect">Refresh now</button>
-{{with .UpdateNotice}}<span class="update-notice">Update available: local binary {{.LocalVersion}} (daemon {{.RunningVersion}}) — <a href="/dashboard/health">Health</a></span>{{end}}
+{{with .UpdateNotice}}<span class="update-notice">Update available: local binary{{with .LocalVersion}} {{.}}{{end}} at <code>{{.Path}}</code> (daemon {{.RunningVersion}}) — run <code>{{.NextStep}}</code> (<a href="/dashboard/health">Health</a>)</span>{{end}}
 <a id="sign-in" hidden target="_blank" rel="noopener" href="/dashboard/login">Sign in again</a>
 </div>{{end}}
 <div id="recovery-status" role="status"></div>
