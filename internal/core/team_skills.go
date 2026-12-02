@@ -74,7 +74,6 @@ func RemoveRetiredTeamSkill(path string) (string, error) {
 var retiredTeamSkillDescriptions = map[string][]string{
 	"koinon-refusal-review": {
 		"Review another agent family's frozen commit for new refusals, gates and restrictions that have no source, and for maintainer decisions recorded without their context, and record a commit-bound verdict.",
-		"Review another agent family's frozen commit for new refusals, gates and restrictions that have no source, and record a commit-bound verdict.",
 	},
 	"koinon-refusal-audit": {
 		"Audit a whole repository for refusal traps, once and on request. A refusal trap is text, a setting, a hook, a code condition or a test that blocks approved work with no source. Produces one inventory grouped by root cause, and one fix proposal for each root cause. Use when agents refuse legitimate work or ask for the same approval again and again.",
