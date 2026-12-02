@@ -2868,6 +2868,10 @@ call whose arguments hold `caller`, `family`, `id`, `as`, `session` or `session_
 | OpenCode | The `koinon_session` argument that the Koinon plugin sets from the calling session's ID; accepted only from the `opencode` client. |
 | Grok | `GROK_SESSION_ID` in the server's environment, only when `initialize` names the client `grok-shell-koinon` and the server's parent is a Grok terminal process. The parent's executable basename must be `grok-native`, `grok`, `grok-linux-x86_64`, or `grok-linux-aarch64`. Koinon ignores the Linux ` (deleted)` executable suffix. The arguments only distinguish the leader from a terminal session. Koinon returns `grok_leader_mode` for arguments that begin with `agent leader`. Koinon supports Grok's default mode only, because a leader-mode server has the first terminal's directory and pane. A Grok sub-agent's call carries its parent's `GROK_SESSION_ID` with no per-call marker and acts as the parent session (PDR 001, Decision 2). |
 
+Claude keeps the MCP server's startup `CLAUDE_CODE_SESSION_ID` as the registered caller
+through `/clear`. The registry's new transcript epoch proves the cycle while the registration
+stays active. Shell `--as claude:ID` uses the same startup ID (PDR 002, Decision 4).
+
 DeepSeek has no MCP identity source yet and uses the `koinon` commands with `--as`. For the
 other families, the server registers the native session at its first call, with the working
 directory and, inside Git, its repository, and registers it again after the renewal interval,

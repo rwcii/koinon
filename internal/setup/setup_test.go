@@ -570,6 +570,27 @@ func TestAdoptRecordsOnlyOwnConfiguredFamily(t *testing.T) {
 	}
 }
 
+func TestGuideClaudeCommandCallerAfterClear(t *testing.T) {
+	var out strings.Builder
+	if err := Guide("claude", &out); err != nil {
+		t.Fatal(err)
+	}
+	text := strings.Join(strings.Fields(out.String()), " ")
+	for _, want := range []string{
+		"the CLAUDE_CODE_SESSION_ID that the MCP server received at startup",
+		"record that ID in your private handoff before /clear",
+		"use the saved ID in --as claude:ID",
+		"a new transcript epoch",
+		"scripts/board-verdict.sh",
+		"koinon sessions list --state active --family claude --json PEER",
+		"Keep that result private.",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("Claude guide lacks %q", want)
+		}
+	}
+}
+
 // The guide's Team operations steps name the fact fields that give their project data, and
 // scope the idle-prompt condition to command and text input, so an authorized first-run or
 // permission answer stays available (#453, PDR 002 Decision 2).

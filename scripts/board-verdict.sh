@@ -4,8 +4,9 @@
 #
 # Usage: scripts/board-verdict.sh --as FAMILY:ID PR HEAD REFERENCE
 #
-# --as names the calling Koinon session, as for other koinon commands. The script reads the
-# card with koinon decision get, and posts the status only when:
+# --as names the calling Koinon session, as for other koinon commands. Claude uses the
+# MCP startup ID through /clear (docs/USAGE.md, #859). The script reads the card with
+# koinon decision get, and posts the status only when:
 #   - the card's current verdict is "approved", for the card's current revision;
 #   - the approved Where is OWNER/REPO#PR->BASE@HEAD or
 #     OWNER/REPO:refs/heads/WORK-BRANCH[#PR]->BASE (PR number optional);

@@ -244,7 +244,7 @@ A Grok sub-agent's Koinon calls act as its parent session (PDR 001, Decision 2).
 DeepSeek keeps its explicit registration command below.
 
 Prefer the configured MCP tools: `peers`, `send`, `inbox`, `ack`, `delivery`. The server obtains
-native identity on every call. A shell client names its exact current session explicitly:
+native identity on every call. A shell client names its registered session explicitly:
 
 ```sh
 koinon guide --agent codex
@@ -255,7 +255,16 @@ koinon ack --as "codex:$CODEX_THREAD_ID" LAST_HANDLED_SEQUENCE
 ```
 
 Options precede the positional peer/body or sequence. `send ... PEER -` reads stdin.
-Claude uses `CLAUDE_CODE_SESSION_ID`; DeepSeek uses `DSH_SESSION_ID` and registers with
+For Claude, `--as claude:ID` uses the `CLAUDE_CODE_SESSION_ID` that the Koinon MCP server
+received at startup. If you use shell commands, record that ID in your private handoff
+before `/clear`. The same registration carries through the clear even when Claude's shell
+and transcript show a new epoch. Use the saved startup ID for commands such as
+`scripts/board-verdict.sh` (PDR 002, Decision 4).
+To recover the ID locally, take your published name from the `peers` tool's self row and
+read the `id` field from `koinon sessions list --state active --family claude --json PEER`.
+Keep that result private.
+
+DeepSeek uses `DSH_SESSION_ID` and registers with
 `koinon register --as "deepseek:$DSH_SESSION_ID" --repository PATH`. Its harness must supply
 `DSH_WEB_URL` and `DSH_HOME` for wake metadata. Use the session's own native conversation ID.
 
