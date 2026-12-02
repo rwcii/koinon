@@ -22,8 +22,11 @@ func awaitAgyWake(ctx context.Context, target CycleTarget, check func(codexScree
 }
 
 const (
-	wakeNoticeRangeMarker = " has waiting sequence range "
-	wakeNoticeSuffix      = ". Read your Koinon inbox."
+	wakeNoticeRangeMarker   = " has waiting sequence range "
+	wakeNoticeSuffix        = ". Read your Koinon inbox."
+	wakeVerdictSuffixPrefix = " Decision verdicts "
+	wakeCycleSuffixPrefix   = " Managed context-cycle request "
+	wakeCycleSuffixTail     = ": answer it before other work."
 )
 
 // The composer trims wrapped row edges. Compare the literal interior of each row
@@ -44,11 +47,12 @@ func agyWakeDraftMatches(screen codexScreen, notice string) bool {
 }
 
 // agyWakeDraftMatchesNoticePrefix reports whether screen's composer holds a Koinon
-// wake notice for the same inbox as notice with any sequence range, so a leftover
-// draft from before a daemon restart can still be cleared and retried (#844).
+// wake notice for the same inbox as notice with any sequence range and optional
+// known suffixes, so a leftover draft from before a daemon restart can still be
+// cleared and retried (#844, #888).
 func agyWakeDraftMatchesNoticePrefix(screen codexScreen, notice string) bool {
 	prefix, rest, ok := strings.Cut(notice, wakeNoticeRangeMarker)
-	if !ok || !strings.HasSuffix(rest, wakeNoticeSuffix) {
+	if !ok || !strings.Contains(rest, wakeNoticeSuffix) {
 		return false
 	}
 	draft, ok := agyComposer(screen)
@@ -99,16 +103,135 @@ func agyWakeDraftMatchesNoticePrefix(screen codexScreen, notice string) bool {
 	if !ok || !validWakeSequenceRange(firstStr, lastStr) {
 		return false
 	}
-	wantSuffix := wakeNoticeSuffix
-	for row := range strings.SplitSeq(tailStr[dot:], "\n") {
-		var matched bool
-		wantSuffix, matched = strings.CutPrefix(wantSuffix, row)
-		if !matched {
-			return false
-		}
-		wantSuffix = strings.TrimPrefix(wantSuffix, " ")
+	rem, ok := consumeWrappedLiteral(tailStr[dot:], wakeNoticeSuffix)
+	if !ok {
+		return false
 	}
-	return wantSuffix == ""
+	if rem == "" {
+		return true
+	}
+	if next, ok := consumeWrappedVerdictSuffix(rem); ok {
+		rem = next
+	}
+	if rem == "" {
+		return true
+	}
+	if next, ok := consumeWrappedCycleSuffix(rem); ok {
+		rem = next
+	}
+	return rem == ""
+}
+
+// consumeWrappedLiteral matches literal at the start of s, allowing a single newline
+// in s to represent either a mid-word wrap or a single space lost at a line wrap (#888).
+func consumeWrappedLiteral(s, literal string) (string, bool) {
+	i, j := 0, 0
+	for j < len(literal) {
+		if i >= len(s) {
+			return "", false
+		}
+		if s[i] == '\n' {
+			if i+1 < len(s) && s[i+1] == '\n' {
+				return "", false
+			}
+			i++
+			if literal[j] == ' ' {
+				j++
+			}
+			continue
+		}
+		if s[i] != literal[j] {
+			return "", false
+		}
+		i++
+		j++
+	}
+	return s[i:], true
+}
+
+// consumeWrappedPositiveInt reads a canonical positive int64 from the start of s,
+// allowing single newlines inside the digits from terminal wrapping (#888).
+func consumeWrappedPositiveInt(s string) (string, bool) {
+	i := 0
+	var digits strings.Builder
+	for i < len(s) {
+		if s[i] == '\n' {
+			if digits.Len() == 0 || i+1 >= len(s) || s[i+1] < '0' || s[i+1] > '9' {
+				break
+			}
+			i++
+			continue
+		}
+		if s[i] < '0' || s[i] > '9' {
+			break
+		}
+		digits.WriteByte(s[i])
+		i++
+	}
+	text := digits.String()
+	v, err := strconv.ParseInt(text, 10, 64)
+	if err != nil || v < 1 || strconv.FormatInt(v, 10) != text {
+		return "", false
+	}
+	return s[i:], true
+}
+
+// consumeWrappedVerdictSuffix matches verdictNoticeSuffix (" Decision verdicts N, ...[ +M more].")
+// across wrapped composer rows (#888).
+func consumeWrappedVerdictSuffix(s string) (string, bool) {
+	rem, ok := consumeWrappedLiteral(s, wakeVerdictSuffixPrefix)
+	if !ok {
+		return "", false
+	}
+	rem, ok = consumeWrappedPositiveInt(rem)
+	if !ok {
+		return "", false
+	}
+	for count := 1; count < decisionNoticeIDs; count++ {
+		next, ok := consumeWrappedLiteral(rem, ", ")
+		if !ok {
+			break
+		}
+		rem, ok = consumeWrappedPositiveInt(next)
+		if !ok {
+			return "", false
+		}
+	}
+	if next, ok := consumeWrappedLiteral(rem, " +"); ok {
+		rem, ok = consumeWrappedPositiveInt(next)
+		if !ok {
+			return "", false
+		}
+		rem, ok = consumeWrappedLiteral(rem, " more")
+		if !ok {
+			return "", false
+		}
+	}
+	return consumeWrappedLiteral(rem, ".")
+}
+
+// consumeWrappedCycleSuffix matches cycleNoticeSuffix (" Managed context-cycle request ID: answer it before other work.")
+// across wrapped composer rows (#888).
+func consumeWrappedCycleSuffix(s string) (string, bool) {
+	rem, ok := consumeWrappedLiteral(s, wakeCycleSuffixPrefix)
+	if !ok {
+		return "", false
+	}
+	colon := strings.IndexByte(rem, ':')
+	if colon <= 0 {
+		return "", false
+	}
+	id := strings.ReplaceAll(rem[:colon], "\n", "")
+	if id == "" || strings.Contains(rem[:colon], "\n\n") {
+		return "", false
+	}
+	for i := 0; i < len(id); i++ {
+		c := id[i]
+		if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_') {
+			return "", false
+		}
+	}
+	return consumeWrappedLiteral(rem[colon:], wakeCycleSuffixTail)
 }
 
 // validWakeSequenceRange checks that firstStr-lastStr is a canonical positive int64

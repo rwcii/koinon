@@ -150,7 +150,8 @@ maintainer gets a notice from `koinon`. `delivery` shows the sender `not_read`,
   compared keeping Stop as the only channel with adding a pane wake using the cycle adapter's
   pane and screen checks.
 - **Design:** A proven idle pane can take the notice, including when activity is stale.
-  The pane wake runs on Linux, where the reused screen checks have native evidence.
+  The pane wake runs on Linux, where the reused screen checks and receipt check have native
+  evidence against Antigravity CLI 1.5.22.
   The worker rechecks the pane and the full notice before Enter. Stop continues to offer
   notices at turn boundaries. The two paths serialize their claims.
 - **Notice accounting and Stop backoff:** No maintainer decision found for these parts of

@@ -919,3 +919,171 @@ func TestDeleteSessionDropsLastAgyNotice(t *testing.T) {
 		t.Fatal("deleteSession did not drop lastAgyNotice for deleted session")
 	}
 }
+
+// A leftover Antigravity wake draft carrying Decision verdicts and/or Managed context-cycle
+// suffixes is recognized and cleared after a daemon restart, while arbitrary trailing text
+// is rejected (#888).
+func TestAgyWakeRecoversSuffixedLeftoverNoticeAfterRestart(t *testing.T) {
+	const baseNotice = `Koinon inbox "agy":"participant:synthetic-fixture" has waiting sequence range 3-4. Read your Koinon inbox.`
+	const suffixedNotice = baseNotice + ` Managed context-cycle request c1: answer it before other work.`
+
+	screenWithDraft := func(draft string) codexScreen {
+		return readCodexScreen("────────────────────────────────────────────────────────────────────────────────\n" +
+			"> " + strings.ReplaceAll(draft, "\n", "\n  ") + "\n" +
+			"────────────────────────────────────────────────────────────────────────────────\n" +
+			"                                            accept-edits · Gemini 4 Neon · medium\n")
+	}
+
+	for _, tc := range []struct {
+		name   string
+		draft  string
+		notice string
+		want   bool
+	}{
+		{
+			name:   "verdict suffix",
+			draft:  `Koinon inbox "agy":"participant:synthetic-fixture" has waiting sequence range 1-2. Read your Koinon inbox.` + wakeVerdictSuffixPrefix + "7.",
+			notice: baseNotice,
+			want:   true,
+		},
+		{
+			name: "wrapped multi-verdict plus more suffix",
+			draft: "Koinon inbox \"agy\":\"participant:synthetic-fixture\" has waiting sequence range\n" +
+				"1-10. Read your Koinon inbox.\n" + strings.TrimPrefix(wakeVerdictSuffixPrefix, " ") + "1, 2, 3, 4, 5, 6, 7, 8 +2\nmore.",
+			notice: baseNotice,
+			want:   true,
+		},
+		{
+			name: "wrapped managed cycle suffix",
+			draft: "Koinon inbox \"agy\":\"participant:synthetic-fixture\" has waiting sequence range 3-3.\n" +
+				"Read your Koinon inbox." + strings.TrimSuffix(wakeCycleSuffixPrefix, " ") + "\nc1" + wakeCycleSuffixTail,
+			notice: suffixedNotice,
+			want:   true,
+		},
+		{
+			name: "wrapped combined verdict and cycle suffix",
+			draft: "Koinon inbox \"agy\":\"participant:synthetic-fixture\" has waiting sequence range 1-3.\n" +
+				"Read your Koinon inbox." + wakeVerdictSuffixPrefix + "12, 34.\n" +
+				strings.TrimPrefix(wakeCycleSuffixPrefix, " ") + "abc-123: answer it before\nother work.",
+			notice: suffixedNotice,
+			want:   true,
+		},
+		{
+			name:   "arbitrary trailing user text rejected",
+			draft:  `Koinon inbox "agy":"participant:synthetic-fixture" has waiting sequence range 1-2. Read your Koinon inbox. Please check foo.`,
+			notice: baseNotice,
+			want:   false,
+		},
+		{
+			name:   "reversed suffix order rejected",
+			draft:  `Koinon inbox "agy":"participant:synthetic-fixture" has waiting sequence range 1-2. Read your Koinon inbox.` + wakeCycleSuffixPrefix + "c1" + wakeCycleSuffixTail + wakeVerdictSuffixPrefix + "7.",
+			notice: baseNotice,
+			want:   false,
+		},
+		{
+			name:   "non-numeric verdict id rejected",
+			draft:  `Koinon inbox "agy":"participant:synthetic-fixture" has waiting sequence range 1-2. Read your Koinon inbox.` + wakeVerdictSuffixPrefix + "abc.",
+			notice: baseNotice,
+			want:   false,
+		},
+		{
+			name:   "space in cycle id rejected",
+			draft:  `Koinon inbox "agy":"participant:synthetic-fixture" has waiting sequence range 1-2. Read your Koinon inbox.` + wakeCycleSuffixPrefix + "c1 extra" + wakeCycleSuffixTail,
+			notice: baseNotice,
+			want:   false,
+		},
+		{
+			name:   "missing trailing period rejected",
+			draft:  `Koinon inbox "agy":"participant:synthetic-fixture" has waiting sequence range 1-2. Read your Koinon inbox.` + wakeVerdictSuffixPrefix + "7",
+			notice: baseNotice,
+			want:   false,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := agyWakeDraftMatchesNoticePrefix(screenWithDraft(tc.draft), tc.notice); got != tc.want {
+				t.Fatalf("agyWakeDraftMatchesNoticePrefix(%q) = %v, want %v", tc.draft, got, tc.want)
+			}
+		})
+	}
+
+	// End-to-end: a suffixed notice typed before copy mode stays in the composer across a
+	// daemon restart (empty lastAgyNotice); the next wake clears it with C-u and submits.
+	t.Run("end-to-end verdict suffix after restart", func(t *testing.T) {
+		s, _, sender, receiver, message, clock := wakeFixture(t, "agy")
+		ctx := context.Background()
+		if _, err := s.db.ExecContext(ctx, `UPDATE messages SET decision_verdict=42 WHERE id=?`, message.ID); err != nil {
+			t.Fatal(err)
+		}
+		pane := attachAgyWakePane(t, s, receiver)
+		tmux := s.tmux
+		inCopyMode := false
+		s.tmux = func(ctx context.Context, executable, socket string, args ...string) (string, error) {
+			if inCopyMode && args[0] == "display-message" && slices.Contains(args, "#{pane_in_mode}") {
+				return "1\n", nil
+			}
+			out, err := tmux(ctx, executable, socket, args...)
+			if args[0] == "send-keys" && len(args) > 4 && len(pane.keys) == 1 {
+				inCopyMode = true
+			}
+			return out, err
+		}
+
+		step(t, s)
+		if row := messageRow(t, s, message.ID); row.state != "uncertain" || row.wake != "pane_enter_not_sent" || row.notices != 0 {
+			t.Fatalf("first pass with copy mode after typing suffixed notice: %+v", row)
+		}
+		wantVerdict := strings.TrimPrefix(wakeVerdictSuffixPrefix, " ") + "42."
+		if !strings.Contains(pane.input, wantVerdict) {
+			t.Fatalf("expected suffixed draft left in composer, got %q", pane.input)
+		}
+
+		// Simulate daemon restart: drop all in-memory lastAgyNotice state.
+		s.wake.mu.Lock()
+		s.wake.lastAgyNotice = nil
+		s.wake.mu.Unlock()
+
+		second, err := s.Send(ctx, Key{sender.Family, sender.ID}, receiver.Name, "message after restart")
+		if err != nil {
+			t.Fatal(err)
+		}
+		inCopyMode = false
+		*clock = clock.Add(wakeBackoff(1) + time.Millisecond)
+		step(t, s)
+		if row := messageRow(t, s, message.ID); row.state != "notified" || row.wake != "accepted" || row.notices != 1 {
+			t.Fatalf("post-restart recovery failed for first message: keys=%q result=%+v", pane.keys, row)
+		}
+		if row := messageRow(t, s, second.ID); row.state != "notified" || row.wake != "accepted" || row.notices != 1 {
+			t.Fatalf("post-restart recovery failed for second message: keys=%q result=%+v", pane.keys, row)
+		}
+		if !slices.Contains(pane.keys, "C-u") || len(pane.said) != 1 ||
+			!strings.Contains(pane.said[0], "1-2") || !strings.Contains(pane.said[0], wantVerdict) {
+			t.Fatalf("expected C-u recovery and suffixed 1-2 submission, keys=%q said=%q", pane.keys, pane.said)
+		}
+	})
+
+	t.Run("end-to-end managed cycle suffix after restart", func(t *testing.T) {
+		s, _, sender, receiver, message, _ := wakeFixture(t, "agy")
+		ctx := context.Background()
+		pane := attachAgyWakePane(t, s, receiver)
+		pane.input = wakeNotice(wakeBatch{Session: receiver, First: message.Seq, Last: message.Seq}) +
+			" Managed context-cycle request c1: answer it before other work."
+		s.wake.mu.Lock()
+		s.wake.lastAgyNotice = nil
+		s.wake.mu.Unlock()
+
+		second, err := s.Send(ctx, Key{sender.Family, sender.ID}, receiver.Name, "message after cycle draft")
+		if err != nil {
+			t.Fatal(err)
+		}
+		step(t, s)
+		if row := messageRow(t, s, message.ID); row.state != "notified" || row.wake != "accepted" || row.notices != 1 {
+			t.Fatalf("post-restart cycle suffix recovery failed for first message: keys=%q result=%+v", pane.keys, row)
+		}
+		if row := messageRow(t, s, second.ID); row.state != "notified" || row.wake != "accepted" || row.notices != 1 {
+			t.Fatalf("post-restart cycle suffix recovery failed for second message: keys=%q result=%+v", pane.keys, row)
+		}
+		if !slices.Contains(pane.keys, "C-u") || len(pane.said) != 1 || !strings.Contains(pane.said[0], "1-2") {
+			t.Fatalf("expected C-u recovery and 1-2 submission, keys=%q said=%q", pane.keys, pane.said)
+		}
+	})
+}

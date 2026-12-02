@@ -1076,9 +1076,9 @@ successor. A restarted daemon has no witnesses and proves no reset.
 
 The pickup types `/koinon-pickup` and submits it with one Enter only while the menu selects its
 one row and that row shows the skill's description, as far as the pane shows it before its `...`
-cut; the receipt is the command as a new submitted prompt above an empty composer (the receipt
-check ignores whitespace, covers wrapped continuation rows, and still works after the startup
-banner has scrolled out of tmux history). A dialog is
+cut; the receipt is the command as a new submitted prompt above an empty composer (checked against
+Antigravity CLI 1.5.22 on Linux: the receipt check ignores whitespace, covers wrapped
+continuation rows, and still works after the startup banner has scrolled out of tmux history). A dialog is
 never answered by the adapter. The evidenced command approval (`Requesting permission for:`,
 `Run this command?`, numbered options and the `↑/↓ Navigate · tab Amend` hint) is shown in
 `waiting_prompt` with its visible options; a dashboard option is its digit, which moves the
@@ -1874,9 +1874,9 @@ until the holder's next call or turn. Tool-call stamps and observations are kept
 after a daemon restart the proof is the first registration until the session's server reports
 the rollout again. A session that holds no participant address keeps the queue.
 
-On Linux, Antigravity (#844) can take a session or participant notice in the tmux pane
-recorded by `koinon agy`. On other platforms the wake worker does not list Antigravity
-inboxes and leaves them to the Stop hook.
+On Linux (checked against Antigravity CLI 1.5.22), Antigravity (#844) can take a session or
+participant notice in the tmux pane recorded by `koinon agy`. On other platforms the wake worker
+does not list Antigravity inboxes and leaves them to the Stop hook.
 A fresh `busy` or `waiting` activity observation defers with `receiver_busy`. With stale or
 missing activity, the daemon proves the pane's ancestry and captures its screen. A draft, a
 running turn or an approval dialog defers with `receiver_busy`, except that a leftover draft
