@@ -103,11 +103,28 @@ that write error. `remote-dashboard.json` adds `link` (the link port
 and the loopback target) and `link_owned`, under the same write-ahead ownership rules as the
 dashboard mapping. Setup (`link-name`) validates the name (lower-case letters, digits,
 hyphens and dots, at most 253 bytes, labels of 1 to 63 bytes with alphanumeric ends) and the
-port (1 to 65535, not the dashboard's HTTPS port; 47672 by default), journals the mapping,
-opens a `127.0.0.1` TLS listener and adds `tailscale serve --bg --tcp=PORT
-tcp://127.0.0.1:N`. Remote enable and restore open the listener, then the mapping; remote
-disable closes link connections and the listener and cancels open invitations, then removes
-the mapping; pairs stay. A disable whose record write fails keeps the link closed.
+port (1 to 65535, not the dashboard's HTTPS port; 47672 by default), checks the port with
+Serve (a new port, or the saved port of a rename) before it saves anything, journals the
+mapping, opens a `127.0.0.1` TLS listener and adds `tailscale serve --bg --tcp=PORT
+tcp://127.0.0.1:N`. If the initial check finds the requested port in use, setup returns
+`tailscale_serve_conflict` (409) and its next step. The saved name, port and mapping stay as
+they were (#788). A failed step after the save puts the saved name and port back, except
+after the new mapping is journaled (a first setup or a changed port). A failed removal of the
+old mapping also opens the old link again. If the old mapping was removed and writing the
+journal fails, the listener stays off. If Serve still has a TCP entry for the old port,
+removal returns `link_old_mapping_changed` (409) when the entry differs from the journaled
+forward or a foreground Serve session also holds that port. A missing TCP entry lets the
+port change proceed.
+If Serve takes the requested port between the check and the attempt to add the new mapping,
+a first setup or port change can still return `tailscale_serve_conflict` after the journal write.
+Link status then shows the requested port. The daemon's standard error response for a
+Tailscale diagnostic carries its code and next step (409). The dashboard link-name action
+also records the diagnostic code in its audit refusal. Its `tailscale_serve_conflict` notice
+gives recovery advice and directs the user to link status for the current saved values.
+A diagnostic without its own notice text appears by code. Remote enable and restore open
+the listener, then the mapping; remote disable closes link connections and the listener and
+cancels open invitations, then removes the mapping; pairs stay. A disable whose record
+write fails keeps the link closed.
 
 The listener takes TLS 1.3 only, with a client certificate required and session tickets off;
 `VerifyConnection` admits a paired or pending key, or any key while an invitation is open, and
@@ -141,11 +158,11 @@ exactly, and saves new addresses only after a connection with the pinned key. A 
 base64url JSON (`v`, `dns`, `ips`, `port`, `pin`, `name`, `secret` of 128 bits), at most 2,048
 bytes, valid 10 minutes. A join checks the pin before it sends the secret; a refused key is
 `link_invitation_refused`. Refusals: `link_remote_required`, `link_setup_required`,
-`link_name_invalid`, `link_name_used`, `link_port_invalid`, `link_invitation_invalid`,
-`link_invitation_self`, `link_invitation_refused`, `link_already_paired`, `link_key_mismatch`,
-`link_unreachable`, `link_limit`, `link_pair_not_found`. A pair is shown as `connected` for 3
-ping intervals after an authenticated connection of the open link's generation, `offline` (with
-the error), `pending`, or
+`link_name_invalid`, `link_name_used`, `link_port_invalid`, `link_old_mapping_changed`,
+`link_invitation_invalid`, `link_invitation_self`, `link_invitation_refused`, `link_already_paired`,
+`link_key_mismatch`, `link_unreachable`, `link_limit`, `link_pair_not_found`. A pair is shown as
+`connected` for 3 ping intervals after an authenticated connection of the open link's
+generation, `offline` (with the error), `pending`, or
 `rejected` (`link_key_mismatch`, or `link_key_refused` when the other computer refused this
 key). An observation counts only in the generation of its connection: one that ends after
 its generation closed is dropped.
@@ -554,8 +571,8 @@ applied at start, and the defaults apply.
 ### Context policy
 
 The managed context handoff (#196, PDR 006) is configured per family and switched on per
-session; chunk 01 adds the policy, the Enable switch and the trigger selection, and no cycle
-runs yet. The `settings` table holds `context_mode_FAMILY` (0 `observe`, 1
+session; chunk 01 added the policy, the Enable switch and the trigger selection, and the
+cycle itself is under Managed context cycles. The `settings` table holds `context_mode_FAMILY` (0 `observe`, 1
 `native_compaction`, 2 `handoff_cycle`) and `context_threshold_FAMILY` (1–100 percent of the
 context limit) for each supported family. Defaults: Claude `handoff_cycle`, Codex
 `native_compaction`, every other family `observe`; threshold 75. `native_compaction` is
@@ -584,7 +601,10 @@ Schema 27 (#391) adds `context_enables.threshold`: a session's own threshold, 1 
 for its family's threshold. The trigger, the admission and the Sessions page use the session's
 threshold while it is set. Changing it keeps the Enable and its revision, so an admitted cycle
 continues; for a session without an Enable row it adds a row that is off, pinned as an Enable
-would be. A verified reset moves the threshold to the successor with the Enable. The dashboard
+would be. A verified reset moves the threshold to the successor with the Enable. A
+`same_host` succession in the same tmux socket and pane, such as an MCP restart, also moves an
+Enable still pinned to the former session's host, pane and participant, with its threshold, to
+the successor; it carries no observation and no unfinished cycle (#621). The dashboard
 action `context-threshold` (`peer`, `threshold` 0 to 100) sets it.
 
 The same changes have `/v1` routes for the command line and MCP (#391). Each runs the
@@ -637,8 +657,9 @@ Chunk 02 adds the durable cycle. A context observation that makes an enabled ses
 admits a cycle when the family has a registered cycle adapter, the session still has the host
 and tmux pane that its Enable pinned, it has no unfinished cycle (nor has its host), and fewer
 than 16 cycles are unfinished. Chunk 03 registers the Claude Code adapter, chunk 04 the Codex
-adapter, #512 the agy adapter, #513 the OpenCode adapter, #514 the DeepSeek adapter and #515 the Grok adapter; the
-other families have none, so their Enable is refused. Admission is one ordinary transaction: the
+adapter, #512 the agy adapter, #513 the OpenCode adapter, #514 the DeepSeek adapter and #515
+the Grok adapter, so every family has one; each adapter's probe limits it to the platforms
+where its native checks passed and checks no version (PDR 006, Decision 5). Admission is one ordinary transaction: the
 cycle row, its first event `requested admitted`, an audit record and the typed request in the
 session's own inbox. The request's sender is the reserved system identity `overwatch`
 (`sender_family` and `sender_id` `overwatch`, `sender_name` `overwatch`), with `system_kind`
@@ -1072,7 +1093,10 @@ the host leading the terminal's foreground process group, every other member of 
 ancestor of the host or a descendant that is no agent CLI (Grok keeps its `koinon mcp` servers
 and its status-line command in their own groups), and the cycle's fence. The host's command is
 also read at each proof, because an exec keeps the PID and start: it must be a Grok terminal
-session, `grok-native` or the `grok` link, and not Grok's leader (`grok-native agent leader`).
+session using `grok-native`, `grok`, `grok-linux-x86_64`, or `grok-linux-aarch64` (see the
+[Linux installer evidence](docs/sprints/2026-10-12-grok-family/spike.md#linux-installer-executable-names-843)).
+The Grok executable check ignores the ` (deleted)` suffix that Linux reports for a replaced
+executable. Koinon refuses a Grok process with arguments that begin with `agent leader`.
 Typed text that is not submitted is cleared with `C-u`, which clears the whole input box, only
 while a fresh read shows exactly that text.
 
@@ -1697,11 +1721,16 @@ the message codes above, or `storage_error` (500). Repository discovery reports 
 execution or timeout category without returning command stderr or machine paths. Its Git
 calls for one request share a six-second limit. A `repository_git_timeout` refusal gives
 `details.calls_ms`, the time of each Git call of the request in order, and `details.limit_ms`.
+On macOS the daemon asks `xcrun` once at start for the developer tools' Git, and listens only
+after that lookup, which is bounded at ten seconds. While PATH gives the `/usr/bin/git` shim,
+as it does for a launchd job, the daemon runs that Git, so no request pays for the shim's
+lookup; without an answer from `xcrun`, when that Git is no longer an executable file, or
+with another Git first on PATH, it runs Git from PATH.
 Invalid-input/repository validation remains unchanged. Mutations commit before replying. A lost reply does not prove rollback;
 read the retained record before retrying.
 
 Launch creation takes `family` (`claude`, `codex`, `agy`, `opencode`, `grok`), absolute `directory` and `cli`,
-and positive `host_pid`. Grok may add `session_id`, a canonical lower-case UUID that the
+and positive `host_pid`, and an optional `role` (see Participants and roles). Grok may add `session_id`, a canonical lower-case UUID that the
 launcher passes to Grok as `--session-id`; other families refuse it. OpenCode also requires `address` (literal loopback with a nonzero
 port) and `password` (64 hex characters). Other families refuse those credential fields.
 Optional `background: true` is accepted only for Claude; `job_id` cannot be supplied at
@@ -1790,13 +1819,23 @@ the foreground is refused. Otherwise the wake waits with `codex_target_unavailab
 observed activity to be `idle`. An unknown or busy activity waits with `receiver_busy`, as does
 a screen that shows the running-turn status (`Working (… esc to interrupt)`) or whose input
 area holds text: any text after the mark (`›`) other than the dim placeholder, or on any row
-from there down to the footer, the last run of at most two rows after a blank row. A screen
-without that footer counts as busy. Each attempt sends the notice once with `send-keys -l`,
+from there down to the footer. The footer is the last run of rows after a blank row: at most
+two rows, or three or four rows whose last row is the shortcut hint (`? for shortcuts`), as in
+an 80-column pane where the status line wraps (#761), or the startup warnings mark alone
+(`⚠ N warnings · f2 to view`), which Codex CLI 0.172.0 keeps there while the input holds text
+(#825). A screen without that footer counts as busy. Each attempt sends the notice once with `send-keys -l`,
 reads the input back, and sends Enter once, only when the input holds exactly the notice. It
 records `notified` only when a later read shows the input empty and the notice as the latest
-submitted prompt; otherwise `uncertain` with `pane_submission_unconfirmed`. The read wait and
-retries above apply unchanged: a message still unread after its read wait gets a new attempt. A
-session inbox notice, a session without a pane and a direct start keep the queue.
+submitted prompt. When typing the notice, the pause after it, the read-back or the pane's proof
+before Enter fails, it sends no Enter and records `uncertain` with `pane_enter_not_sent`; the
+typed text can stay in the input. This result retries with normal backoff and uses none of
+the four notices. A later attempt that reads the retained draft in a proven pane waits as
+`receiver_busy`. If the pane cannot be proved, the attempt can wait as
+`codex_target_unavailable` or `tmux_unavailable`. When sending Enter fails, or a read after
+Enter does not show the submitted notice, it records `uncertain` with
+`pane_submission_unconfirmed`. Enter may have reached the pane, so this result counts as
+a notice and starts the read wait. A message still unread after its read wait gets a new
+attempt. A session inbox notice, a session without a pane and a direct start keep the queue.
 
 The `codex queue` command has 3 seconds, or less when the session expires sooner. Exit 0 is
 `accepted`. A normal non-zero exit is `waiting` with `queue_failed`: the queue did not take the
@@ -1850,12 +1889,14 @@ and `ack_via`. A message is handled when its `seq` is at most `acked_through` or
 ends the notices for what it returned, even before the agent acknowledges it.
 
 A result that may have put the notice in front of the agent counts as a notice: `notified`,
-or `uncertain` other than `attempt_in_progress` and `invalid_adapter_result`, including an
-Antigravity Stop offer. Each message counts its own notices; a notice whose range spans a
+or `uncertain` other than `attempt_in_progress`, `invalid_adapter_result` and
+`pane_enter_not_sent`. An Antigravity Stop offer counts as a notice. Each message counts its
+own notices; a notice whose range spans a
 message that is not yet due leaves that message's count and wait unchanged. After its 1st, 2nd, 3rd and 4th notice it waits 2, 4, 8 and 16
 minutes for a read. When the wait ends and it is still not handled, it gets `delivery_reason`
 `not_read` and a new notice; the adapters' busy check defers that notice without counting it.
-Results that never reach the agent (`waiting` reasons) keep the backoff above and do not count.
+Results that never reach the agent (`waiting` reasons and `pane_enter_not_sent`) keep the
+backoff above and do not count.
 
 A Codex turn that fails reports the fixed code of `codex_error_info` from the rollout on the
 idle activity observation as `turn_error`: `server_overloaded`, `usage_limit_exceeded`,
@@ -2421,7 +2462,10 @@ of items. Reads move no inbox read or acknowledgement marker and no memory curso
   deadline beyond the idempotency period `invalid_request`. A used reference is
   `reference_in_use`. The result has `reference`, `revision`, `state` and the recipients'
   resolution, and `form_notes` when the text of a `decision` item does not follow the card form:
-  a list of what to correct, from the request, so a retry gets the same notes. A note refuses
+  a list of what to correct, from the request, so a retry gets the same notes. A `decision` or
+  `task` item whose request leaves `recipients` out and that has none also gets a note about
+  the missing recipients, because its verdict reaches only its author; an explicit empty list
+  gets none (#805). A note refuses
   nothing and changes no state. Expired retry records are deleted by the maintenance sweep in bounded control
   deletions.
 - `POST /v1/decisions/edit` takes `caller`, `reference`, `if_revision` and at least one
@@ -2429,7 +2473,8 @@ of items. Reads move no inbox read or acknowledgement marker and no memory curso
   `stale_revision` with `current_revision`. An edit of a `returned`, `in_progress` or
   `archived` item reopens it: the item becomes `active`, its current verdict gets `superseded_at`, in the
   same transaction; the verdict's deliveries do not change. The result is the full item at
-  its new revision, with `form_notes` for the item's text as on a create.
+  its new revision, with `form_notes` for the item's text as on a create, and the recipients
+  note when the edit leaves `recipients` out of a `decision` or `task` item that has none.
 - `POST /v1/decisions/list` takes `caller`, `filter` (`waiting`: active `decision` and
   `task` items; `active`, `returned`, `in_progress`, `archived`; or `mine`: items with a recipient name that is now the
   caller's peer name or the participant address it holds, also when the name did not resolve
@@ -2722,7 +2767,7 @@ call whose arguments hold `caller`, `family`, `id`, `as`, `session` or `session_
 | Antigravity | `_meta["antigravity.google/conversation_id"]`. |
 | Claude | `CLAUDE_CODE_SESSION_ID` in the server's environment, only when `initialize` names the client `claude-code` and the server's parent process is a Claude Code executable. |
 | OpenCode | The `koinon_session` argument that the Koinon plugin sets from the calling session's ID; accepted only from the `opencode` client. |
-| Grok | `GROK_SESSION_ID` in the server's environment, only when `initialize` names the client `grok-shell-koinon` and the server's parent process is a Grok terminal session: the `grok-native` executable (started as `grok`) whose arguments do not begin with `agent leader`. A parent that is Grok's leader process (`grok-native agent leader`) returns `grok_leader_mode`: Koinon supports Grok's default mode only, because a leader-mode server has the first terminal's directory and pane. A Grok sub-agent's call carries its parent's `GROK_SESSION_ID` with no per-call marker and acts as the parent session (PDR 001, Decision 2). |
+| Grok | `GROK_SESSION_ID` in the server's environment, only when `initialize` names the client `grok-shell-koinon` and the server's parent is a Grok terminal process. The parent's executable basename must be `grok-native`, `grok`, `grok-linux-x86_64`, or `grok-linux-aarch64`. Koinon ignores the Linux ` (deleted)` executable suffix. The arguments only distinguish the leader from a terminal session. Koinon returns `grok_leader_mode` for arguments that begin with `agent leader`. Koinon supports Grok's default mode only, because a leader-mode server has the first terminal's directory and pane. A Grok sub-agent's call carries its parent's `GROK_SESSION_ID` with no per-call marker and acts as the parent session (PDR 001, Decision 2). |
 
 DeepSeek has no MCP identity source yet and uses the `koinon` commands with `--as`. For the
 other families, the server registers the native session at its first call, with the working
@@ -3075,7 +3120,9 @@ from elsewhere. Peer message bodies appear here, escaped, and nowhere else outsi
     `by USER (CLIENT) key KEY_ID`.
   - **Version 2 and signed answers** (#696). An envelope with `v` `koinon-maintainer-2` has the
     same fields, values and checks as version 1, and its signature covers `koinon-maintainer-2`, a
-    newline and the RFC 8785 bytes. A version 1 envelope keeps its unsigned answers. Version 1
+    newline and the RFC 8785 bytes. An enrollment statement (`op` `enroll`) stays
+    `koinon-maintainer-1`; a version 2 one is `signature_refused` with reason `version`. A
+    version 1 envelope keeps its unsigned answers. Version 1
     and version 2 share the receipts: the same `request` in the other version is
     `request_conflict`, and a version 2 `outcome` reads a version 1 receipt. Each answer to a
     version 2 envelope that the computer could parse is one signed object with exactly `v`
@@ -3094,12 +3141,13 @@ from elsewhere. Peer message bodies appear here, escaped, and nowhere else outsi
     `status`, or the unsigned `signature_refused` with reason `version` of a computer of an
     earlier release, and returns either unchanged. Unsigned stay: the local session route and
     the first line of `koinon mcp --maintainer --signed`; `maintainer_token_expired`,
-    `too_many_calls`, and a body that is not an envelope that parses as version 2. The Serve
-    route answers the signed object as its body with `status` as the HTTP status; the `signed`
-    tool answers it as its text, for a refusal too, without `isError`; the link carries it in
-    `maintainer-ok`. The 1 MiB answer bound counts the signed object as the link frame carries
-    it, escapes included. A client accepts an answer only when the object has this form, a
-    `target` answer has the envelope's `target` as `pin`, a `node` answer has the node's pin and
+    `too_many_calls`, and a body that is not an envelope that parses as version 2. The action
+    route `POST /v1/maintainer/signed`, on the loopback API and on Remote, and the `session`
+    route on Remote answer the signed object as their body with `status` as the HTTP status; the
+    `signed` tool answers it as its text, for a refusal too, without `isError`; the link carries
+    it in `maintainer-ok`. The 1 MiB answer bound counts the signed object as the link frame
+    carries it, escapes included. A client accepts an answer only when the object has this form,
+    a `target` answer has the envelope's `target` as `pin`, a `node` answer has the node's pin and
     is one of its claims, `public_key` hashes to `pin`, `request` is its envelope's digest,
     `sig` checks, and the `ok` of `answer` agrees with `status`; it then uses `status` and
     `answer` only (`signed.VerifyAnswer`). The test vectors are in
@@ -3153,7 +3201,7 @@ from elsewhere. Peer message bodies appear here, escaped, and nowhere else outsi
     `fragment=1` it is 303 to `/dashboard/settings?remote_status=1#remote-access`.
     `GET /dashboard/remote/qr` is a PNG QR of the dashboard URL only (`ORIGIN/dashboard/`),
     404 when remote access is off.
-- **Views.** `sessions` (100 per page, with the counts of active, expired and retired
+- **Views.** `attention` (`GET /dashboard/attention`, below), `sessions` (100 per page, with the counts of active, expired and retired
   sessions; names, family, repository and working directory, state and times, the
   observations below with their source and time, and the live claims held under the session
   key `FAMILY:ID`; `q=TEXT`, at most 256 bytes, lists only the sessions whose peer name,
@@ -3201,14 +3249,18 @@ from elsewhere. Peer message bodies appear here, escaped, and nowhere else outsi
   one item with its full scope, checkpoint, progress, references, outcome, frozen report and
   verdict (a reported item offers no edit or finish action, and the dashboard records no
   verdict) and its newest 200
-  events with their writers), `audit` (the audit log, 100 per page) and `health` (start time,
+  events with their writers), `settings` (the session timing and context values; see Session
+  timing settings), `audit` (the audit log, 100 per page) and `health` (start time,
   revision, schema, listeners, session counts, storage and the work maintenance sweep). With
   `fragment=1` a view returns its list alone; the page script fetches it every 5 seconds while the
   page is visible, with the page's own query. The search and recipient filter forms sit outside
   the list, so a refresh never resets them. Content replacement waits while a disclosure in the
   list is open, a form field in it has focus, or a field holds unsent input (a text value,
-  select or checkbox that differs from the loaded one, with or without focus, #510), so
-  an open confirmation, edit form, or verdict note stays. Connectivity reads can continue
+  select or checkbox that differs from the loaded one, with or without focus, #510), so an
+  open confirmation, edit form or verdict note stays. On the decision board it also waits
+  while the pointer is over a card (`:hover`, only when the main pointer can hover, so not on a
+  touch screen) and while any part of a text selection is in the list, so the list does not
+  move under a click (PDR 007, Decision 2). Connectivity reads can continue
   while replacement is held; they do not make the displayed data fresh. The page shows
   the host, connection state and last successful displayed-data refresh, and labels data
   stale after 15 seconds without one. Foregrounding or reconnecting requests an immediate
@@ -3254,8 +3306,13 @@ from elsewhere. Peer message bodies appear here, escaped, and nowhere else outsi
   `koinon-speak`, removing a sentence only at the utterance's end.
 - **Actions.** Each action is a `POST` under `/dashboard/actions/` with the request protection
   above, and answers `303` to the view it changed with a fixed `notice` code, so a reload never
-  repeats it. Forms are limited to 4 KiB; the send form takes up to 3 × 65,536 + 4,096 bytes of
-  URL-encoded input, and its decoded body must be 1–65,536 bytes of UTF-8.
+  repeats it. Each action has a base limit of URL-encoded input: 4,096 bytes, unless its entry
+  below gives another, as for `memory-record` and the decision actions; for `send` and
+  the dashboard's `room-post` 3 × 65,536 + 4,096 bytes, with a decoded body of 1–65,536 bytes of
+  UTF-8; for `bulk` 100 × 3 × 515 + 4,096 bytes; and for `work-create`, `work-edit` and
+  `work-finish` 3 × 3 × 8,192 + 4,096 bytes. Each action form also carries its encoded `back`
+  field, so the reader takes up to `len("&back=")` + 3 × 13,824 = 41,478 bytes more than the
+  base limit.
   - `remote-enable`, `remote-disable` (no fields): the same lifecycle as `koinon remote`, then
     303 to the remote panel. The notice is `remote_enabled` or `remote_disabled`;
     `remote_secret_required` when no secret is set; `remote_setup_required` for another
@@ -3353,7 +3410,12 @@ from elsewhere. Peer message bodies appear here, escaped, and nowhere else outsi
     3 × 4,096 + 4,096 bytes. The verdict is the maintainer's instruction and approval (PDR 005,
     Decision 3). The notices are `decision_approved`, `decision_declined`, `decision_feedback`,
     `decision_completed` and `decision_acknowledged`; refusals are `stale_revision`,
-    `decided`, `invalid_verdict`, `feedback_required` and `hidden_command`.
+    `decided`, `invalid_verdict`, `feedback_required` and `hidden_command`. The board's title
+    names this computer, by its link name or, without one, its host name; the list refresh
+    carries the title, so a changed link name reaches the heading and the tab title as well as
+    the forms. Each verdict form shows "Answer REFERENCE, revision N, on COMPUTER" above buttons that name the
+    reference, such as "Approve REFERENCE" (PDR 007, Decision 2). The verdict's audit record
+    ends with `at HOST`, the Host of the page that posted it.
   - `send` (`to`, `body`): a message from `maintainer`; the recipient's wake works as for any
     message.
   - `launch` (`family` `claude`, `codex`, `agy`, `opencode` or `grok`; `directory`; optional `name`): the daemon runs
@@ -3365,7 +3427,8 @@ from elsewhere. Peer message bodies appear here, escaped, and nowhere else outsi
     repositories; the sessions view shows the launch record's list with each session registered with it.
 - **Audit log.** A request that fails the session, host, origin or CSRF check writes no record.
   After those checks, each action writes one record: time, action, target (which ends with
-  ` by dashboard`, PDR 009, Decision 4), result (`accepted`,
+  ` by dashboard`, PDR 009, Decision 4, followed for a verdict by ` at HOST`, the Host of the
+  page that posted it, PDR 007, Decision 2), result (`accepted`,
   `refused`, `started` while a launch runs, or `unknown`) and a fixed reason code. A record never
   holds a message body, a credential or a secret; a send records the peer name of the session
   that received it, the body size, the message ID and, for a send to an alias, `via ALIAS`. An
@@ -3639,7 +3702,12 @@ rules of docs/PERMISSIONS.md: `family`, `settings_file`, `outcome` and, by outco
 `added`, `different`, `reason` or `note`. `outcome` is `present`, `missing`, `added`,
 `different` (the file sets a rule's key to another value; nothing is added), `unreadable` or
 `manual` (Grok, DeepSeek). Only a yes at a terminal adds rules, with the same refusals as the
-status line. `koinon install` at a terminal also reports `review`, one entry per family with
+status line. The agy result can include `project_check_source` for the discovered facts file
+and `project_check_note` for a lookup, read or validation failure. Missing Git, a missing
+worktree or a missing facts file gives no note. Setup skips the lookup when it removes the
+agy status line. Non-terminal setup and the corresponding `agents` entry for
+`koinon install --agent agy` report proposed rules without adding them. `koinon install`
+at a terminal also reports `review`, one entry per family with
 `family`, `cli` and `configured` before its questions, `status_line` for a configured Claude,
 agy or Grok family (`current`, `needed`, `declined`, `changed` or `skipped`; when it cannot be
 read, `status_line_error` says why), and `permissions` for each family that is set up. A family

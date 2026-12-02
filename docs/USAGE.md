@@ -75,7 +75,11 @@ and no guessed aggregate state. It returns hashes, typed target IDs and scope di
 no file bodies, private home paths or native provenance IDs. Facts have separate state and
 project evidence: optional absent sidecars need no file; required missing/incomplete facts
 affect the step that needs them. A marked guidance fragment is compared independently of
-surrounding instructions. A collection also reports every declared target.
+surrounding instructions. The `setup.guidance` fragment, for a project's `AGENTS.md`, points to
+`koinon guide` and the catalog, and says that the maintainer's verdict on the decision board
+approves the action that the approved revision of its card recommends, at the repository, pull
+request and head that its Where names, and no other action (PDR 005, Decision 3). A collection
+also reports every declared target.
 
 Known same-name copies are checked in both scopes. Matching content is
 `duplicate_discovery`; differing content is `name_conflict`. Unreadable/unverified roots
@@ -127,6 +131,48 @@ remain explicit, rather than resetting a decline. The history floor tracks remov
 receipts, not unrelated memory/work expiry. Recommendations cover only verified
 missing/outdated skills required by currently available features; other skills are optional.
 Declined and edited items remain visible. Read-only state changes no memory cursor or decision.
+
+### Preflight runner and standard lenses
+
+The catalog's setup item `setup.preflight-runner` is Koinon's preflight runner. An adopting project
+writes it to `scripts/koinon-preflight-run.sh`, records the adoption as a project receipt (above),
+and runs it with `sh scripts/koinon-preflight-run.sh --base BRANCH`, the pull request's base
+branch, as the `preflight` skill's Review run command; the base defaults to `origin/develop`. It
+reads the lens policy `.koinon/preflight/lenses.md` at the merge base, needs `git`, `jq` and the
+`claude` CLI, and writes local reports only, to `_preflight/HEAD/RUN/` in the main checkout; a
+`.gitignore` of `*` in each new RUN folder keeps that run's reports out of Git and hides nothing
+else. A lens worker can see the account's email address, so the author reads each report and
+removes an email address, a private path or a secret before the publish step posts it. A `## NAME`
+section with no text turns on the standard lens NAME of the `preflight` skill. The runner takes its
+brief from `agents/skills/preflight/SKILL.md` at the same commit when the repository's copy has
+that lens, and otherwise from the installed release:
+
+```sh
+koinon preflight brief wording
+```
+
+The command prints the brief from the skill in the installed binary, needs no daemon and no
+session, and answers `not_found` for an unknown lens. After an upgrade, `library_state` shows
+a recorded, unedited runner copy as outdated when the release changed it.
+
+### Pair quality at sprint closeout
+
+Use `library_read` with item ID `setup.pair-quality-reporter` to get the standalone reporter.
+Write its content to `scripts/koinon-pair-quality.sh` in the adopting project and record the
+project adoption as described in Inspect and adopt an item above. Set the `sprint-closeout`
+skill's `Pair quality report command` fact to the command for your sprint.
+
+```sh
+sh scripts/koinon-pair-quality.sh --repo OWNER/REPO --prs 12,15 --out docs/sprints/SPRINT
+```
+
+The report command needs `gh` with access to the repository and `jq` 1.6 or later. Give it a
+milestone name with `--milestone NAME` or a list of pull request numbers with `--prs 12,15`.
+Use `--repo OWNER/REPO` to select the repository and `--out docs/sprints/SPRINT` for the
+output folder. The command matches checkpoint comments from issues that a PR links with a
+closing keyword such as `Fixes #31`. The results are `rows.tsv` and `report.md`, with unmerged PRs listed as skipped.
+Use `--provenance FILE` for the output of the optional `Pair quality provenance command` fact, one `FULLSHA<TAB>MODEL-ID` record per line.
+See WDR 003, Decision 3.
 
 ## Messages and participants
 
@@ -189,6 +235,8 @@ returned. A message that is neither read nor acknowledged gets a new notice afte
 `koinon`. A Codex wake whose `codex queue` command exits with a non-zero code (`wake_reason`
 `queue_failed`) is not a notice: it is retried with backoff and never ends as `not_read`, and
 the daemon log's `codex_queue` event gives its exit status and cleaned first error line (#466).
+A Codex pane wake with `pane_enter_not_sent` sent no Enter. Typed text can stay in the pane's
+input, and the wake retries with backoff without using a notice (#849).
 `delivery` shows the sender `delivery_reason` (`not_read`, or `turn_failed:CODE` when
 a Codex turn failed, for example `turn_failed:server_overloaded`), `wake_reason` and
 `notices`. An acknowledged message shows `acknowledged_session` and `acknowledged_via`.
@@ -210,8 +258,9 @@ belong to.
 
 Open a room on the Rooms page to post as maintainer and to read its posts. Each post lists
 its recipients: delivered copies with their delivery state and whether the recipient
-acknowledged them, skipped members with the reason (`retired`, `ended`, `lapsed`,
-`no_liveness_evidence`, `unheld` or `conflicting`), and copies that retention has deleted,
+acknowledged them, skipped members with the reason in words (session ended, registration
+lapsed, no liveness evidence, address not held, holder in conflict; `retired` and the earlier
+`inactive` show as stored), and copies that retention has deleted,
 shown as not retained. Viewing the room acknowledges nothing. A maintainer post
 reaches every active member. Rooms are real time: a member that is not active when the post
 is made never gets it later and is not woken for it (#695). The maintainer's post answer,
@@ -238,7 +287,12 @@ Use the card form in the guide's Decisions section (`koinon guide --agent FAMILY
 card prose in ASD-STE100; context, recommendation and agent text are Markdown, and
 terminal-copy commands are printable ASCII. The `decision_create` and `decision_edit` field
 text gives the form at each write, and the reply has `form_notes` when a decision card does
-not follow it: correct the card with `decision_edit`. A note does not refuse the card. Known key formats are refused. Credentials,
+not follow it, for example a missing **Fix loop:** or **On track:** label or an answer that
+is not one of the fixed answers: correct the card with `decision_edit`. A decision or task card
+that leaves its recipients out and has none also gets a note, because its verdict reaches only
+its author; an empty list (`recipients: []` in the tool, `--no-recipients` in the CLI) is for
+a card that no other agent acts on. A note does not
+refuse the card. Known key formats are refused. Credentials,
 personal data, private session IDs and peer message bodies stay in their own stores; a card
 holds the decision's own text. Markdown renders as
 paragraphs, line breaks, lists, emphasis, inline code and fenced code blocks; links, images
@@ -264,7 +318,11 @@ the address is refused.
 
 Give a verdict on the card: **Approve**, **Decline** or **Provide feedback** on a decision
 item; **Completed**, **Declined** or **Provide feedback** on a task; **Acknowledge** on an fyi
-item. The Markdown note is optional, except for **Provide feedback**, where it is your
+item. The board's title names its computer ("Decisions on COMPUTER"), and each card's form
+says "Answer REFERENCE, revision N, on COMPUTER" above buttons that name the card, so check
+both before you answer. The board's list does not refresh while the pointer is over a card or
+any part of a text selection is in it (PDR 007, Decision 2); a touch screen gets no pointer
+hold. The Markdown note is optional, except for **Provide feedback**, where it is your
 guidance. The buttons are disabled while the request runs, and
 the answer shows on the card. A card with a hidden command (one that fails the printable-ASCII
 rule) cannot be approved. The verdict applies to the revision
@@ -990,17 +1048,18 @@ key must be added on each computer that runs the actions.
 
 An envelope of version `koinon-maintainer-2` gets its answer signed (#696): the computer that
 ran the action signs its answer with its link key, as one `koinon-answer-2` object, on the
-Remote routes, the `signed` tool and the link. A computer that passes an action on signs only
-its own claims, such as `computer_offline` or `outcome_unknown`, with its own key. The client
-checks each answer against the digest of the envelope that it sent, the target computer's pin
-and the pin of the computer that it asked, so no computer can change another computer's answer
-unseen. Some answers stay unsigned: the local session route and the first line of `koinon mcp
---maintainer --signed`, `maintainer_token_expired`, `too_many_calls`, a body that does not parse
-as a version 2 envelope, and the `signature_refused` with reason `version` of a computer of an
-earlier release. An answer that does not pass the check is "answer not verified": for a write,
-the outcome stays unknown until a verified signed `outcome`, and an unsigned answer never
-confirms that a write did not run. A version 1 envelope works as before, with an unsigned
-answer. PROTOCOL.md has the
+loopback action route, the Remote routes, the `signed` tool and the link; the local session
+route answers unsigned. An enrollment statement stays version `koinon-maintainer-1`. A computer
+that passes an action on signs only its own claims, such as `computer_offline` or
+`outcome_unknown`, with its own key. The client checks each answer against the digest of the
+envelope that it sent, the target computer's pin and the pin of the computer that it asked, so
+no computer can change another computer's answer unseen. Some answers stay unsigned: the local
+session route and the first line of `koinon mcp --maintainer --signed`,
+`maintainer_token_expired`, `too_many_calls`, a body that does not parse as a version 2
+envelope, and the `signature_refused` with reason `version` of a computer of an earlier release.
+An answer that does not pass the check is "answer not verified": for a write, the outcome stays
+unknown until a verified signed `outcome`, and an unsigned answer never confirms that a write
+did not run. A version 1 envelope works as before, with an unsigned answer. PROTOCOL.md has the
 envelopes, the answer and the operations.
 
 Administrative actions require CSRF protection and are

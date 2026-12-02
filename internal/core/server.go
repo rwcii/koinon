@@ -97,6 +97,14 @@ func validAddress(address string) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
+// gitResolveTimeout bounds the daemon's one lookup of its Git at start, inside the 20 seconds
+// that install waits for the daemon to answer. A lookup that ends without a Git leaves the
+// daemon on Git from PATH.
+var gitResolveTimeout = 10 * time.Second
+
+// resolveGit is the daemon's lookup of its Git; a test replaces it to see when Start runs it.
+var resolveGit = platform.ResolveGit
+
 func Start(c Config) (*Daemon, error) {
 	catalog, err := library.Embedded(c.Release)
 	if err != nil {
@@ -121,6 +129,16 @@ func Start(c Config) (*Daemon, error) {
 	if err != nil {
 		return nil, err
 	}
+	// The daemon finds its Git beside the rest of the start, and listens only after that, so
+	// no request pays for the first lookup of the macOS Git shim (#811).
+	// The lookup is read here, so a lookup that outlives a failed start reads no package state.
+	resolved, lookup := make(chan struct{}), resolveGit
+	go func() {
+		defer close(resolved)
+		ctx, cancel := context.WithTimeout(context.Background(), gitResolveTimeout)
+		defer cancel()
+		lookup(ctx)
+	}()
 	d := &Daemon{release: c.Release, lock: lock, errors: make(chan error, 3), stop: make(chan struct{}), root: root, launch: runLauncher, catalog: catalog, workNoticeSignal: make(chan struct{}, 1), notices: make(chan struct{}, 1)}
 	d.logEvent = c.LogEvent
 	d.remote.manager = remote.Manager{Adapter: c.Tailscale}
@@ -162,6 +180,7 @@ func Start(c Config) (*Daemon, error) {
 	if d.dashboard, err = d.dashboardHandler(); err != nil {
 		return nil, err
 	}
+	<-resolved
 	for _, address := range c.Listen {
 		network := "tcp4"
 		host, _, _ := net.SplitHostPort(address)
@@ -305,6 +324,13 @@ func failure(w http.ResponseWriter, err error) {
 		respond(w, status, map[string]any{"ok": false, "code": refusal.Code, "error": refusal.Message})
 		return
 	}
+	// A Tailscale diagnostic names its own code and next step, such as a Serve port that is
+	// already in use (#788). It comes after the refusals, in the order of errorCode.
+	var diagnostic *remote.Diagnostic
+	if errors.As(err, &diagnostic) {
+		respond(w, http.StatusConflict, map[string]any{"ok": false, "code": diagnostic.Code, "error": diagnostic.Next})
+		return
+	}
 	var timeout RepositoryGitTimeout
 	if errors.As(err, &timeout) {
 		calls := []int64{}
@@ -332,6 +358,10 @@ func errorCode(err error) string {
 	var refusal Refusal
 	if errors.As(err, &refusal) {
 		return refusal.Code
+	}
+	var diagnostic *remote.Diagnostic
+	if errors.As(err, &diagnostic) {
+		return diagnostic.Code
 	}
 	_, code := plainError(err)
 	return code

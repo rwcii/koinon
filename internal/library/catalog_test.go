@@ -50,7 +50,7 @@ func TestEmbeddedExactSourceAndDescriptors(t *testing.T) {
 		t.Fatal(err)
 	}
 	canonicalPaths, _ := fs.Glob(skills.Source, "*/SKILL.md")
-	if len(canonicalPaths) < 13 || len(catalog.Items) != len(canonicalPaths)+5 || len(catalog.Digest) != 64 {
+	if len(canonicalPaths) < 13 || len(catalog.Items) != len(canonicalPaths)+7 || len(catalog.Digest) != 64 {
 		t.Fatalf("incomplete catalog: %d/%s", len(catalog.Items), catalog.Digest)
 	}
 	seen := map[string]bool{}
@@ -95,6 +95,22 @@ func TestEmbeddedExactSourceAndDescriptors(t *testing.T) {
 				t.Fatal("copied permissions source")
 			}
 		}
+		// The runner ships with the bytes of scripts/preflight-run.sh, at a project path (#814).
+		if item.ID == "setup.preflight-runner" {
+			b, err := os.ReadFile(filepath.Join("..", "..", "scripts", "preflight-run.sh"))
+			if err != nil || !bytes.Equal(b, []byte(item.Content)) || len(item.Destinations) == 0 {
+				t.Fatalf("preflight runner item: %v", err)
+			}
+			for _, d := range item.Destinations {
+				if d.Scope != "project" || d.Path != "scripts/koinon-preflight-run.sh" {
+					t.Fatalf("preflight runner destination %+v", d)
+				}
+			}
+			targets, err := catalog.Targets(item.Destinations[0].Family, "project", item.ID)
+			if err != nil || len(targets) != 1 || targets[0].Path != "scripts/koinon-preflight-run.sh" || !bytes.Equal(targets[0].Expected, b) {
+				t.Fatalf("preflight runner targets %v %v", targets, err)
+			}
+		}
 	}
 	if len(commands) != len(canonicalPaths) {
 		t.Fatal("incomplete wrappers")
@@ -116,6 +132,36 @@ func TestEmbeddedExactSourceAndDescriptors(t *testing.T) {
 		t.Fatal("release metadata not fingerprinted")
 	}
 }
+func TestPairQualityReporterTarget(t *testing.T) {
+	catalog, err := Embedded("dev")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := os.ReadFile(filepath.Join("..", "..", "scripts", "pair-quality.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const itemID = "setup.pair-quality-reporter"
+	const destination = "scripts/koinon-pair-quality.sh"
+	item, err := catalog.Read("codex", itemID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if item.Item.Kind != "setup" || len(item.Item.Destinations) == 0 {
+		t.Fatalf("unexpected reporter item: %s, destinations %v", item.Item.Kind, item.Item.Destinations)
+	}
+	for _, d := range item.Item.Destinations {
+		if d.Scope != "project" || d.Path != destination {
+			t.Fatalf("reporter destination: %+v", d)
+		}
+		targets, err := catalog.Targets(d.Family, d.Scope, itemID)
+		if err != nil || len(targets) != 1 || targets[0].Path != destination ||
+			targets[0].Kind != "file" || !bytes.Equal(targets[0].Expected, want) {
+			t.Fatalf("invalid reporter target for %s: %v", d.Family, err)
+		}
+	}
+}
+
 func TestSourceCompletenessBoundsAndPrivacy(t *testing.T) {
 	source, perms := sources(t)
 	baseline, err := Build(source, perms, "dev")
@@ -163,8 +209,13 @@ func TestSchemaAndFactValues(t *testing.T) {
 	prefix := "# Facts\n## Version\n1\n## Skill\ncheck\n## Sources\n- AGENTS.md\n"
 	good := prefix + "## Base branch\norigin/example\n## Required checks\nfixture-check\n"
 	values, err := ParseFactValues([]byte(good), "check", schema)
-	if err != nil || values.Fields["Conditional checks"] != "none" {
+	if err != nil || values.Fields["Conditional checks"] != "none" || values.Fields["Built artifact checks"] != "none" {
 		t.Fatalf("defaults: %v %v", values, err)
+	}
+	const artifact = "- Binary: fixture; build target: fixture-bin; command: ./out/fixture --version"
+	values, err = ParseFactValues([]byte(good+"## Built artifact checks\n"+artifact+"\n"), "check", schema)
+	if err != nil || values.Fields["Built artifact checks"] != artifact {
+		t.Fatalf("artifact checks: %v %v", values, err)
 	}
 	for _, bad := range []string{prefix, good + "## Unknown\nx\n", good + "## Base branch\nother\n", strings.Replace(good, "AGENTS.md", "../private.md", 1), strings.Replace(good, "fixture-check", "bad\rvalue", 1), strings.Replace(good, "check\n## Sources", "wrong\n## Sources", 1)} {
 		if _, err := ParseFactValues([]byte(bad), "check", schema); err == nil {
@@ -250,5 +301,26 @@ func TestTeamSkillFactBindings(t *testing.T) {
 		if state := (Inspector{}).InspectItem(c, ctx, "skill."+test.skill, nil).Facts; state == nil || state.State != "present-valid" {
 			t.Fatalf("%s with a sidecar: %+v", test.skill, state)
 		}
+	}
+}
+
+// A standard lens brief is the text under its "### NAME" heading in the "## Standard lenses"
+// section of the preflight skill, and nothing else (#814).
+func TestStandardLens(t *testing.T) {
+	source := fstest.MapFS{"preflight/SKILL.md": {Data: []byte("# Preflight\n\n### wording\n\nNot standard.\n\n" +
+		"## Standard lenses\n\nIntro.\n\n### other\n\nOther brief.\n\n### wording\n\nThe wording brief.\nSecond line.\n\n" +
+		"## Repository facts\n\n### wording\n\nNot standard either.\n")}}
+	got, err := StandardLens(source, "wording")
+	if err != nil || got != "The wording brief.\nSecond line.\n" {
+		t.Fatalf("%q %v", got, err)
+	}
+	for _, name := range []string{"missing", "Wording", "../wording", "", "intro"} {
+		if _, err := StandardLens(source, name); err != ErrNoStandardLens {
+			t.Errorf("%q: %v", name, err)
+		}
+	}
+	embedded, err := EmbeddedStandardLens("wording")
+	if err != nil || !strings.Contains(embedded, "alarming or pejorative") {
+		t.Fatalf("embedded wording lens: %q %v", embedded, err)
 	}
 }

@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
@@ -45,8 +44,7 @@ func CheckoutResource(ctx context.Context, directory string) (Checkout, error) {
 		return Checkout{}, err
 	}
 	first := time.Since(started)
-	cmd := exec.CommandContext(ctx, "git", "-C", path, "rev-parse", "--show-toplevel")
-	cmd.Env = CleanGitEnvironment()
+	cmd := gitCommand(ctx, "-C", path, "rev-parse", "--show-toplevel")
 	data, err := cmd.Output()
 	if err != nil {
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {

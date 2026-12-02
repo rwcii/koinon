@@ -50,7 +50,7 @@ the Usage import step. When that fact is "none", report the usage files as not i
 
 1. Run the Review publish command for the pull request and its head.
 2. Give the author's forge credential to the publish command only.
-3. The command posts one comment with the newest result of that head.
+3. The command posts one comment with the newest result of that head and a `koinon-review` block for each lens (WDR 003, Decision 3).
 4. It refuses when the pull request head differs from the result head.
 5. When the result is already posted, it prints the link and posts nothing.
 6. A clear forge refusal is a failure. Read the reason and correct its cause.
@@ -59,6 +59,10 @@ the Usage import step. When that fact is "none", report the usage files as not i
 9. Retry only when the result comment is absent.
 
 The comment shows a value that is not available as `unknown`. Never show it as zero.
+
+A lens worker can see the account's email address, and the comment is public. Read each
+report before the command posts it, and remove an email address, a private path or a secret
+from it. Koinon's source for this step is PDR 008, Decision 5 (#814, the agents' design).
 
 ## Docs gate
 
@@ -75,6 +79,27 @@ compare the files in the Docs and agent files fact with the code at the head:
    at the head.
 6. Commit the corrections in this change. Name the files that you read and changed in the
    review evidence.
+
+## Standard lenses
+
+A project turns on a standard lens with a `## NAME` section that has no text in its lens
+policy. The Review run command gives that lens's worker the brief below, from this skill. The
+catalog's setup item `setup.preflight-runner` is a runner that does this; `koinon preflight
+brief NAME` prints a brief from the installed release. Koinon's source for the wording lens is
+WDR 004, Decision 8.
+
+### wording
+
+Check the content that users see and the data that users can read in the change: UI,
+dashboard and website text, command output and messages, error text, and the names of cookies,
+local storage keys, events, properties, headers and identifiers in exported or published data.
+Report each word or name that frames the work in alarming or pejorative terms when an accurate,
+neutral term exists, for example "profile", "tracking" or "fingerprint" where "visitor ID",
+"visit" or "site data" is just as accurate. Give the text, its file and line, and an accurate,
+neutral replacement. The replacement must not hide what the thing does: wording that misleads
+is a finding too. Settled policy texts and fixed third-party API names are not findings. Code
+comments, README files, agent files and other repository documentation are outside this lens.
+When the change has no such content, approve.
 
 ## Repository facts
 

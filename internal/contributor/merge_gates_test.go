@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -17,9 +18,13 @@ import (
 // agent workers.
 
 // fakeForge answers the scripts' gh calls. "gh pr view" prints $FAKE/head. A status POST is
-// appended to $FAKE/statuses.jsonl, and the combined status lists them newest first. The issue
+// appended to $FAKE/statuses.jsonl with the next ID and printed, and the combined status lists
+// them newest first. The issue
 // comments are in $FAKE/comments.json; a comment POST appends to it. Every call is logged in
-// $FAKE/calls. A file $FAKE/fail-status makes a status POST fail.
+// $FAKE/calls. A file $FAKE/fail-status makes a status POST fail. A number N in
+// $FAKE/status-lag makes the next N status reads miss the newest status, as GitHub can, and
+// in $FAKE/status-read-fail makes the next N status reads fail. A file $FAKE/status-no-id makes
+// a status POST print no status.
 const fakeForge = `#!/bin/sh
 set -eu
 echo "$*" >> "$FAKE/calls"
@@ -54,13 +59,27 @@ field() { printf '%s\n' "$fields" | sed -n "s/^$1=//p"; }
 case "$method $endpoint" in
 "POST "*/statuses/*)
 	[ ! -e "$FAKE/fail-status" ] || { echo "HTTP 502: synthetic failure" >&2; exit 1; }
-	jq -cn --arg s "$(field state)" --arg c "$(field context)" --arg u "$(field target_url)" --arg sha "${endpoint##*/}" \
-		'{state: $s, context: $c, target_url: $u, sha: $sha}' >> "$FAKE/statuses.jsonl"
+	[ ! -e "$FAKE/status-no-id" ] || exit 0
+	id=$(($(wc -l < "$FAKE/statuses.jsonl") + 1))
+	jq -cn --arg s "$(field state)" --arg c "$(field context)" --arg u "$(field target_url)" --arg sha "${endpoint##*/}" --argjson id "$id" \
+		'{state: $s, context: $c, target_url: $u, sha: $sha, id: $id}' | tee -a "$FAKE/statuses.jsonl" | jq -r "$filter"
 	;;
 "GET user")
 	echo '{"login": "synthetic-author"}' | jq -r "$filter"
 	;;
 "GET "*/commits/*/status)
+	fails=$(cat "$FAKE/status-read-fail" 2>/dev/null || echo 0)
+	if [ "$fails" -gt 0 ]; then
+		echo $((fails - 1)) > "$FAKE/status-read-fail"
+		echo "HTTP 502: synthetic read failure" >&2
+		exit 1
+	fi
+	lag=$(cat "$FAKE/status-lag" 2>/dev/null || echo 0)
+	if [ "$lag" -gt 0 ]; then
+		echo $((lag - 1)) > "$FAKE/status-lag"
+		jq -s '{statuses: (reverse | .[1:])}' "$FAKE/statuses.jsonl" | jq -r "$filter"
+		exit 0
+	fi
 	jq -s '{statuses: reverse}' "$FAKE/statuses.jsonl" | jq -r "$filter"
 	;;
 "GET "*/issues/*/comments)
@@ -84,6 +103,11 @@ esac
 // fakeKoinon prints $FAKE/card.json as the answer of koinon decision get.
 const fakeKoinon = `#!/bin/sh
 echo "$*" >> "$FAKE/koinon-calls"
+if [ "$1" = preflight ]; then
+	[ -f "$FAKE/brief-$3" ] || { echo '{"code":"not_found","ok":false}'; exit 1; }
+	cat "$FAKE/brief-$3"
+	exit 0
+fi
 cat "$FAKE/card.json"
 `
 
@@ -101,9 +125,17 @@ lens=$(printf '%s\n' "$prompt" | sed -n 's/^You are the \([a-z-]*\) lens.*/\1/p'
 verdict=$(cat "$FAKE/verdict-$lens" 2>/dev/null || echo APPROVE)
 [ "$verdict" != EXIT ] || exit 3
 report="Synthetic $lens report."
+case $lens in
+  code) report="$report
+PAIR-FINDING: Medium $(git rev-parse HEAD) synthetic-finding" ;;
+  *) report="$report
+PAIR-FINDINGS: none" ;;
+esac
 [ "$verdict" = NONE ] || report="$report
+
 VERDICT: $verdict"
-jq -n --arg r "$report" '{result: $r, session_id: "synthetic", usage: {input_tokens: 10, output_tokens: 2}, total_cost_usd: 0.01}'
+jq -n --arg r "$report" '{result: $r, session_id: "synthetic", usage: {input_tokens: 10, output_tokens: 2},
+  modelUsage: {"example-review-model": {}}, total_cost_usd: 0.01}'
 `
 
 type gateEnv struct {
@@ -154,7 +186,8 @@ func (e gateEnv) run(t *testing.T, dir, script string, env []string, args ...str
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "PATH="+e.bin+string(os.PathListSeparator)+os.Getenv("PATH"), "FAKE="+e.fake,
 		"GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+os.DevNull, "GH_TOKEN=synthetic-forge-token",
-		"GITHUB_TOKEN=synthetic-forge-token", "KOINON_LAUNCH_ID=synthetic-launch", "TMPDIR="+t.TempDir())
+		"GITHUB_TOKEN=synthetic-forge-token", "KOINON_LAUNCH_ID=synthetic-launch", "TMPDIR="+t.TempDir(),
+		"STATUS_READBACK_DELAY=0")
 	cmd.Env = append(cmd.Env, env...)
 	out, err := cmd.CombinedOutput()
 	return string(out), err
@@ -214,6 +247,34 @@ func TestBoardVerdictScript(t *testing.T) {
 			}
 		})
 	}
+	// A status that GitHub shows late is read again, also when an older board-verdict success
+	// is visible: 4 late reads pass, 5 fail (#801).
+	for _, lag := range []int{4, 5} {
+		e := newGateEnv(t)
+		e.write(t, "card.json", card("approved", 3, 3, names))
+		e.write(t, "head", gateHead+"\n")
+		e.write(t, "statuses.jsonl", `{"state":"success","context":"board-verdict","target_url":"","sha":"`+gateHead+`","id":1}`+"\n")
+		e.write(t, "status-lag", strconv.Itoa(lag))
+		out, err := e.run(t, t.TempDir(), "board-verdict.sh", nil, "--as", "claude:synthetic", "42", gateHead, "MERGE-42")
+		reads := strings.Count(e.read("calls"), "/status --jq")
+		if lag == 4 && (err != nil || reads != 5 || !strings.Contains(out, "board-verdict: success")) ||
+			lag == 5 && (err == nil || reads != 5 || !strings.Contains(out, "'1 success', not status 2 with success after 5 reads")) {
+			t.Fatalf("lag %d: %v, %d reads, output:\n%s", lag, err, reads, out)
+		}
+	}
+	// Two failed reads, then the status: success after 3 reads. A post with no status ID fails.
+	for _, mode := range []string{"status-read-fail", "status-no-id"} {
+		e := newGateEnv(t)
+		e.write(t, "card.json", card("approved", 3, 3, names))
+		e.write(t, "head", gateHead+"\n")
+		e.write(t, mode, "2")
+		out, err := e.run(t, t.TempDir(), "board-verdict.sh", nil, "--as", "claude:synthetic", "42", gateHead, "MERGE-42")
+		reads := strings.Count(e.read("calls"), "/status --jq")
+		if mode == "status-read-fail" && (err != nil || reads != 3 || !strings.Contains(out, "board-verdict: success")) ||
+			mode == "status-no-id" && (err == nil || reads != 0 || !strings.Contains(out, "returned no status ID")) {
+			t.Fatalf("%s: %v, %d reads, output:\n%s", mode, err, reads, out)
+		}
+	}
 	// A failed status post is reported, not taken as success.
 	e := newGateEnv(t)
 	e.write(t, "card.json", card("approved", 3, 3, names))
@@ -238,7 +299,10 @@ func writeResult(t *testing.T, reports, head, mergeBase, run string, approved bo
 	}
 	result := map[string]any{"head": head, "base": "origin/develop", "merge_base": mergeBase, "run": run,
 		"family": "claude", "policy": "the base", "approved": approved,
-		"lenses": []map[string]string{{"lens": "security", "verdict": "approve", "reason": ""}, {"lens": "code", "verdict": verdict, "reason": ""}}}
+		"lenses": []map[string]any{
+			{"lens": "security", "verdict": "approve", "reason": "", "model": "example-review-model", "findings": []string{}},
+			{"lens": "code", "verdict": verdict, "reason": "", "findings": []string{"Medium " + head + " synthetic-finding"}},
+		}}
 	b, _ := json.Marshal(result)
 	files := map[string]string{"result.json": string(b), "security.md": "No findings.\nVERDICT: APPROVE\n", "code.md": "A finding.\nVERDICT: " + strings.ToUpper(verdict) + "\n"}
 	if usage {
@@ -301,6 +365,17 @@ func TestPreflightPublishScript(t *testing.T) {
 		}
 		if s := statusOf(e); !strings.Contains(s, `"state":"success"`) || !strings.Contains(s, "example.invalid/comment/0") || !strings.Contains(s, head) {
 			t.Fatalf("status %q", s)
+		}
+		var posted []map[string]any
+		if err := json.Unmarshal([]byte(comments), &posted); err != nil {
+			t.Fatal(err)
+		}
+		body, _ := posted[len(posted)-1]["body"].(string)
+		for _, want := range []string{"```koinon-review\nreviewer: preflight-security\nfamily: claude\nmodel: example-review-model",
+			"kind: lens:code\nhead: " + head + "\nverdict: pass\nfinding: Medium " + head + " synthetic-finding\n```"} {
+			if !strings.Contains(body, want) {
+				t.Errorf("comment trailer lacks %q:\n%s", want, body)
+			}
 		}
 		out, err = publish(t, e, repo, reports)
 		if err != nil || !strings.Contains(out, "already posted") || strings.Count(e.read("calls"), "POST") != 2 {
@@ -411,6 +486,38 @@ func TestPreflightPublishScript(t *testing.T) {
 			t.Fatalf("%v %s\n%s", err, out, e.read("statuses.jsonl"))
 		}
 	})
+	t.Run("a status that GitHub shows late is read again", func(t *testing.T) {
+		// An older preflight success of an earlier report is visible until the new one shows.
+		for _, lag := range []int{4, 5} {
+			e := newGateEnv(t)
+			repo, head, base := publishRepository(t, e)
+			reports := t.TempDir()
+			writeResult(t, reports, head, base, "20261123T000000Z-0000000001", true, false)
+			e.write(t, "statuses.jsonl", `{"state":"success","context":"preflight","target_url":"https://example.invalid/old","sha":"`+head+`","id":1}`+"\n")
+			e.write(t, "status-lag", strconv.Itoa(lag))
+			out, err := publish(t, e, repo, reports)
+			reads := strings.Count(e.read("calls"), "/status --jq")
+			if lag == 4 && (err != nil || reads != 5 || !strings.Contains(out, "success on "+head)) ||
+				lag == 5 && (err == nil || reads != 5 || !strings.Contains(out, "not status 2 with success after 5 reads")) {
+				t.Fatalf("lag %d: %v, %d reads, output:\n%s", lag, err, reads, out)
+			}
+		}
+	})
+	t.Run("a failed read is read again, and a post with no status ID fails", func(t *testing.T) {
+		for _, mode := range []string{"status-read-fail", "status-no-id"} {
+			e := newGateEnv(t)
+			repo, head, base := publishRepository(t, e)
+			reports := t.TempDir()
+			writeResult(t, reports, head, base, "20261123T000000Z-0000000001", true, false)
+			e.write(t, mode, "2")
+			out, err := publish(t, e, repo, reports)
+			reads := strings.Count(e.read("calls"), "/status --jq")
+			if mode == "status-read-fail" && (err != nil || reads != 3 || !strings.Contains(out, "success on "+head)) ||
+				mode == "status-no-id" && (err == nil || reads != 0 || !strings.Contains(out, "returned no status ID")) {
+				t.Fatalf("%s: %v, %d reads, output:\n%s", mode, err, reads, out)
+			}
+		}
+	})
 	t.Run("a comment without its status gets the status", func(t *testing.T) {
 		e := newGateEnv(t)
 		repo, head, base := publishRepository(t, e)
@@ -461,6 +568,73 @@ func gateRepository(t *testing.T, e gateEnv, policyAtBase bool) string {
 	return repo
 }
 
+// The base preflight skill of standardLensRepository: with the wording lens, or an older copy
+// without the Standard lenses section.
+const (
+	skillWithLens = "# Preflight\n\n## Standard lenses\n\nIntro.\n\n### other\n\nOther brief.\n\n" +
+		"### wording\n\nSynthetic standard wording brief.\n\n## Repository facts\n\nNot a brief.\n"
+	skillWithoutLens = "# Preflight\n\n## Repository facts\n\n### wording\n\nNot a brief.\n"
+)
+
+// standardLensRepository makes a repository whose base policy turns on the wording lens with a
+// section that has no text, and whose base preflight skill holds that standard lens when
+// withSkill is true. Its head weakens the skill's brief, which the run must not use.
+func standardLensRepository(t *testing.T, withSkill bool) string {
+	t.Helper()
+	if withSkill {
+		return standardLensRepositoryWith(t, skillWithLens)
+	}
+	return standardLensRepositoryWith(t, "")
+}
+
+// standardLensRepositoryWith is standardLensRepository with the base skill text, or no skill
+// file when skill is empty.
+func standardLensRepositoryWith(t *testing.T, skill string) string {
+	t.Helper()
+	repo := filepath.Join(t.TempDir(), "repo")
+	git := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-c", "user.name=synthetic", "-c", "user.email=synthetic@example.invalid",
+			"-c", "commit.gpgsign=false", "-C", repo}, args...)...)
+		cmd.Env = append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+os.DevNull)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+	}
+	files := map[string]string{
+		"file":                        "base\n",
+		".koinon/preflight/lenses.md": "# Lenses\n\n## security\n\nCheck security.\n\n## wording\n",
+	}
+	if skill != "" {
+		files["agents/skills/preflight/SKILL.md"] = skill
+	}
+	for name, body := range files {
+		path := filepath.Join(repo, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(body), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	git("init", "-q", "-b", "main")
+	git("add", "-A")
+	git("commit", "-q", "-m", "base")
+	git("branch", "base")
+	head := map[string]string{"file": "head\n"}
+	if skill != "" {
+		head["agents/skills/preflight/SKILL.md"] = "# Preflight\n\n## Standard lenses\n\n### wording\n\nHead brief.\n"
+	}
+	for name, body := range head {
+		if err := os.WriteFile(filepath.Join(repo, name), []byte(body), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	git("add", "-A")
+	git("commit", "-q", "-m", "head")
+	return repo
+}
+
 func readResult(t *testing.T, reports string) map[string]any {
 	t.Helper()
 	found, _ := filepath.Glob(filepath.Join(reports, "*", "*", "result.json"))
@@ -486,7 +660,10 @@ func TestPreflightRunScript(t *testing.T) {
 		}
 		result := readResult(t, reports)
 		lenses, _ := json.Marshal(result["lenses"])
-		if result["approved"] != true || string(lenses) != `[{"lens":"security","reason":"","verdict":"approve"},{"lens":"code","reason":"","verdict":"approve"}]` {
+		head, _ := result["head"].(string)
+		want := `[{"findings":[],"lens":"security","model":"example-review-model","reason":"","verdict":"approve"},` +
+			`{"findings":["Medium ` + head + ` synthetic-finding"],"lens":"code","model":"example-review-model","reason":"","verdict":"approve"}]`
+		if result["approved"] != true || head == "" || string(lenses) != want {
 			t.Fatalf("result %v", result)
 		}
 		workers := e.read("workers")
@@ -538,6 +715,123 @@ func TestPreflightRunScript(t *testing.T) {
 			t.Fatalf("%v %s %v", err, out, result)
 		}
 	})
+	t.Run("a section with no text takes the standard lens", func(t *testing.T) {
+		e := newGateEnv(t)
+		repo := standardLensRepository(t, true)
+		reports := t.TempDir()
+		out, err := e.run(t, repo, "preflight-run.sh", []string{"PREFLIGHT_REPORTS=" + reports}, "--base", "base")
+		if err != nil || !strings.Contains(e.read("workers"), "lens=wording") {
+			t.Fatalf("%v %s", err, out)
+		}
+		prompts, _ := filepath.Glob(filepath.Join(reports, "*", "*", "wording.prompt.md"))
+		if len(prompts) != 1 {
+			t.Fatalf("prompts %v", prompts)
+		}
+		b, _ := os.ReadFile(prompts[0])
+		if prompt := string(b); !strings.Contains(prompt, "Synthetic standard wording brief.") || strings.Contains(prompt, "Head brief.") ||
+			strings.Contains(prompt, "Other brief.") || strings.Contains(prompt, "Not a brief.") {
+			t.Fatalf("wording prompt:\n%s", prompt)
+		}
+		security, _ := filepath.Glob(filepath.Join(reports, "*", "*", "security.prompt.md"))
+		if len(security) != 1 {
+			t.Fatalf("security prompts %v", security)
+		}
+		if b, _ := os.ReadFile(security[0]); !strings.Contains(string(b), "Check security.") || strings.Contains(string(b), "Synthetic standard") {
+			t.Fatalf("security prompt:\n%s", b)
+		}
+	})
+	t.Run("a repository without the skill takes the installed release's brief", func(t *testing.T) {
+		e := newGateEnv(t)
+		repo := standardLensRepository(t, false)
+		e.write(t, "brief-wording", "Synthetic installed wording brief.\n")
+		reports := t.TempDir()
+		out, err := e.run(t, repo, "preflight-run.sh", []string{"PREFLIGHT_REPORTS=" + reports}, "--base", "base")
+		if err != nil || !strings.Contains(e.read("koinon-calls"), "preflight brief wording") {
+			t.Fatalf("%v %s", err, out)
+		}
+		prompts, _ := filepath.Glob(filepath.Join(reports, "*", "*", "wording.prompt.md"))
+		if len(prompts) != 1 {
+			t.Fatalf("prompts %v", prompts)
+		}
+		if b, _ := os.ReadFile(prompts[0]); !strings.Contains(string(b), "Synthetic installed wording brief.") {
+			t.Fatalf("wording prompt:\n%s", b)
+		}
+	})
+	t.Run("a skill copy without the lens takes the installed release's brief", func(t *testing.T) {
+		e := newGateEnv(t)
+		repo := standardLensRepositoryWith(t, skillWithoutLens)
+		e.write(t, "brief-wording", "Synthetic installed wording brief.\n")
+		reports := t.TempDir()
+		out, err := e.run(t, repo, "preflight-run.sh", []string{"PREFLIGHT_REPORTS=" + reports}, "--base", "base")
+		prompts, _ := filepath.Glob(filepath.Join(reports, "*", "*", "wording.prompt.md"))
+		if err != nil || len(prompts) != 1 || !strings.Contains(e.read("koinon-calls"), "preflight brief wording") {
+			t.Fatalf("%v %s", err, out)
+		}
+		if b, _ := os.ReadFile(prompts[0]); !strings.Contains(string(b), "Synthetic installed wording brief.") || strings.Contains(string(b), "Not a brief.") {
+			t.Fatalf("wording prompt:\n%s", b)
+		}
+	})
+	// Each run hides its own reports and nothing else: an existing .gitignore in the report
+	// folder does not stop it, and a report folder at the checkout root hides no other file.
+	for _, c := range []struct{ name, reports string }{{"the default report folder", ""}, {"a report folder at the checkout root", "."}} {
+		t.Run(c.name+" keeps only the run's reports out of Git", func(t *testing.T) {
+			e := newGateEnv(t)
+			repo := standardLensRepository(t, true)
+			if err := os.MkdirAll(filepath.Join(repo, "_preflight"), 0700); err != nil {
+				t.Fatal(err)
+			}
+			os.WriteFile(filepath.Join(repo, "_preflight", ".gitignore"), []byte("*.tmp\n"), 0600)
+			os.WriteFile(filepath.Join(repo, "unrelated.txt"), []byte("synthetic\n"), 0600)
+			var env []string
+			if c.reports != "" {
+				env = []string{"PREFLIGHT_REPORTS=" + filepath.Join(repo, c.reports)}
+			}
+			out, err := e.run(t, repo, "preflight-run.sh", env, "--base", "base")
+			if err != nil {
+				t.Fatalf("%v %s", err, out)
+			}
+			found, _ := filepath.Glob(filepath.Join(repo, "*", "*", "*", "result.json"))
+			if c.reports != "" {
+				found, _ = filepath.Glob(filepath.Join(repo, "*", "*", "result.json"))
+			}
+			if len(found) != 1 {
+				t.Fatalf("results %v", found)
+			}
+			if b, _ := os.ReadFile(filepath.Join(filepath.Dir(found[0]), ".gitignore")); string(b) != "*\n" {
+				t.Fatalf("run folder .gitignore %q", b)
+			}
+			cmd := exec.Command("git", "-C", repo, "status", "--porcelain", "--untracked-files=all")
+			cmd.Env = append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+os.DevNull)
+			status, err := cmd.Output()
+			want := "?? _preflight/.gitignore\n?? unrelated.txt\n"
+			if err != nil || string(status) != want {
+				t.Fatalf("git status %v:\n%s\nwant:\n%s", err, status, want)
+			}
+		})
+	}
+	t.Run("a repository with the skill does not ask the installed release", func(t *testing.T) {
+		e := newGateEnv(t)
+		repo := standardLensRepository(t, true)
+		e.write(t, "brief-wording", "Synthetic installed wording brief.\n")
+		reports := t.TempDir()
+		out, err := e.run(t, repo, "preflight-run.sh", []string{"PREFLIGHT_REPORTS=" + reports}, "--base", "base")
+		prompts, _ := filepath.Glob(filepath.Join(reports, "*", "*", "wording.prompt.md"))
+		if err != nil || len(prompts) != 1 || strings.Contains(e.read("koinon-calls"), "preflight") {
+			t.Fatalf("%v %s %s", err, out, e.read("koinon-calls"))
+		}
+		if b, _ := os.ReadFile(prompts[0]); strings.Contains(string(b), "Synthetic installed") || !strings.Contains(string(b), "Synthetic standard wording brief.") {
+			t.Fatalf("wording prompt:\n%s", b)
+		}
+	})
+	t.Run("a section with no text and no standard lens", func(t *testing.T) {
+		e := newGateEnv(t)
+		repo := standardLensRepository(t, false)
+		out, err := e.run(t, repo, "preflight-run.sh", []string{"PREFLIGHT_REPORTS=" + t.TempDir()}, "--base", "base")
+		exit, _ := err.(*exec.ExitError)
+		if exit == nil || exit.ExitCode() != 2 || !strings.Contains(out, "the lens wording has no text") || e.read("workers") != "" {
+			t.Fatalf("%v %s", err, out)
+		}
+	})
 	t.Run("a base that holds the head", func(t *testing.T) {
 		e := newGateEnv(t)
 		repo := gateRepository(t, e, true)
@@ -550,7 +844,7 @@ func TestPreflightRunScript(t *testing.T) {
 		e := newGateEnv(t)
 		repo := gateRepository(t, e, true)
 		out, err := e.run(t, repo, "preflight-run.sh", []string{"PREFLIGHT_REPORTS=" + t.TempDir()}, "--family", "codex")
-		if err == nil || !strings.Contains(out, "usage: scripts/preflight-run.sh [--base REF]") || e.read("workers") != "" {
+		if err == nil || !strings.Contains(out, "usage: preflight-run.sh [--base REF]") || e.read("workers") != "" {
 			t.Fatalf("%v %s", err, out)
 		}
 	})

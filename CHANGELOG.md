@@ -15,9 +15,165 @@ into a dated release section when promoted to `main`.
   drift, and tracks a pair's escalated disagreement, which the driver keeps as the item's
   blocker, with lifecycle `blocked`, until the verdict. The
   `sprint` skill reuses the issue's work item only for chunks that one pair builds in order.
+- Paired pull requests and review comments record agent family, model and exact review head.
+  At sprint closeout, `scripts/pair-quality.sh` reports the recorded review evidence and gaps
+  by family and model. Adopting projects can get it as `setup.pair-quality-reporter` (#858).
+- Preflight prompts ask for `PAIR-FINDING` evidence, `result.json` records each lens's `model` and `findings`, and publication adds a `koinon-review` block per lens (#858).
+
+## 2026-12-01 — Codex wake retries, Grok Build recognition, and built artifact checks
+
+This release fixes Codex pane wake accounting, Grok Build Linux executable recognition,
+Git startup in the macOS daemon, and link setup when the requested Tailscale Serve port is
+in use. It also adds Antigravity check rule offers and optional built artifact checks.
+The store stays at schema 40.
+
+- The check skill accepts an optional `Built artifact checks` fact for commands that run
+  built output in its target form. The pair skill uses the command, exit code and first
+  output lines at the checkpoint hash (#855).
+
+- `koinon install` and `koinon setup agy` now offer `git diff --check` with an optional
+  commit range and the exact Go checks selected by the project's check facts (#846).
+  The agy prompt lists the shared and project rules and names the source. An old setup can report
+  `missing` until the new checks are accepted or an existing literal prefix or
+  `command(*)` covers them. The report lists missing or added rules and includes
+  `project_check_source` and `project_check_note` when available.
+
+- `koinon link name` checks the requested port before saving the name and port or changing
+  the old Serve mapping (#788). If the check finds a conflict, the CLI, the JSON response
+  and the dashboard notice give the next step for `tailscale_serve_conflict`. A failed step
+  after saving restores the previous name and port, except after the new mapping is journaled
+  (a first setup or a changed port). If Serve takes the requested port between the check and
+  the add, `tailscale_serve_conflict` can still occur after the requested values are saved.
+  If the old mapping was removed and writing the journal fails, the listener stays off.
+  A port change reports `link_old_mapping_changed` when Serve still has a TCP entry for the
+  old port and the entry differs from the journaled forward or a foreground Serve session
+  also holds that port. The daemon's standard error response now gives a Tailscale
+  diagnostic's own code (409) and next step. The dashboard link-name audit refusal records
+  that code, and its conflict notice points to link status for the current saved values.
+
+- A Codex pane wake that sends no Enter now says so in its delivery record (#827). When typing
+  the notice, the pause after it, its read-back or the pane's proof before Enter fails, the
+  wake ends `uncertain` with `pane_enter_not_sent`, and the typed text can stay in the input.
+  Before, it ended `pane_submission_unconfirmed` and used one of the four notices.
+  This result now retries with normal backoff and uses no notice (#849).
+  In a Codex pane, `pane_submission_unconfirmed` now means that
+  Enter was sent, or that sending it failed, and the notice did not show as submitted. The
+  Grok pane wake uses `pane_submission_unconfirmed` for a typing failure, a failed attempt
+  to send Enter, or an unconfirmed submission.
+
+- Koinon recognizes the Grok Build Linux x86_64 and arm64 installer executables for MCP
+  registration and managed context cycles (#843). A nested Grok process with either name
+  counts as an agent CLI in pane proofs, Grok pane wakes, and terminal naming. The x86_64
+  executable name and version were read on a live host. Registration and the pane checks
+  were tested with synthetic fixtures for both names. The arm64 name comes from the installer
+  text. Koinon still recognizes a running Grok process after its executable file is replaced.
+
+- On macOS, registration and the other daemon Git calls no longer fail with
+  `repository_git_timeout` because the first Git call is slow (#811). A launchd daemon gets
+  `/usr/bin/git` from PATH, and that file is a shim that asks `xcrun` for the developer tools'
+  Git on each call. Without the `xcrun` cache, the shim's first call took 0.5 to 1 second on
+  an idle macOS runner, against 6 to 8 ms for the developer tools' Git itself, and a daemon's
+  first call took 6.2 seconds in a failed CI run. The daemon now asks `xcrun` once at start,
+  before it listens, and runs the Git that `xcrun` names while PATH still gives the shim. A
+  hung Git still ends with `repository_git_timeout`. A session that the dashboard starts runs
+  its launcher as a separate process, which still runs Git from PATH (#840).
+
+Upgrade from v0.13.5 with Homebrew. Run `brew update` and `brew upgrade koinon`, then
+`koinon install --plan` to check the installation. The daemon restarts on the new binary.
+v0.13.5 can still read the schema 40 store. The restart ends current local dashboard
+logins. Log in again with the Koinon password or run `koinon dashboard` for a one-time
+link. A remote sign-in keeps the rest of its fixed 48-hour window. The running
+`koinon mcp` server takes the new release without a session restart.
+
+Upgrade notes:
+
+- On a host without a service manager, run `koinon install` after the Homebrew upgrade
+  to start the daemon on the new binary.
+- For a macOS system-mode daemon, run `$(brew --prefix)/bin/koinon install --system`
+  after the Homebrew upgrade to update its separate copy.
+
+## 2026-11-29 — Enter after the inbox notice in Codex panes with warnings, and board verdicts in the guidance block
+
+This release sends Enter after the wake notice and the pickup command again in a Codex pane
+that shows startup warnings (#825), states the maintainer's board verdicts in the guidance
+block that Koinon writes into a project's `AGENTS.md` (#824), names the card and the computer
+on each verdict form (#800), gives a form note to a card that leaves out its recipients
+(#805), and matches the docs to the code (#822). The store stays at schema 40.
+
+- Koinon submits a wake notice or a pickup command in a Codex pane with startup warnings again
+  (#825). In an 80-column pane, Codex CLI 0.172.0 keeps the mark `⚠ N warnings · f2 to view`
+  alone on the last footer row while the input holds text. The daemon did not read that row
+  as the footer, so its read-back of the typed text failed and it did not press Enter: the
+  wake ended `pane_submission_unconfirmed` and the pickup `typed_not_read_back`, with the text
+  left in the input. A footer of three or four rows that ends with that mark now counts as
+  the footer.
+
+- The guidance block that Koinon writes into a project's `AGENTS.md` (catalog item
+  `setup.guidance`), and Koinon's own `AGENTS.md`, now say that the maintainer's verdict on the
+  decision board approves the action that the approved revision of its card recommends, at the
+  repository, pull request and head that its Where names, and no other action (#824). Codex's
+  automatic command reviewer trusts `AGENTS.md` but not tool output, so it did not accept a
+  verdict that `decision_get` returned, and a Codex session asked the maintainer again. A test
+  did not yet show that the reviewer accepts the sentence for an action that needs
+  authorization. A project with the earlier block sees `setup.guidance` as `outdated` (when its
+  adoption is recorded) or `edited` in `library_state` until it applies the new block (PDR 005,
+  Decision 3).
+
+- A verdict on the decision board is harder to give on the wrong card (#800). The board's title
+  names its computer (its link name, or its host name), each verdict form shows "Answer
+  REFERENCE, revision N, on COMPUTER" above buttons that name the card ("Approve REFERENCE"),
+  and the board's card list no longer refreshes while the pointer is over a card or any part
+  of a text selection is in it, so it does not move under a click. A touch screen gets no
+  pointer hold. The verdict's audit record ends with `at HOST`, the Host of the page that
+  posted it (PDR 007, Decision 2).
+
+- A decision or task card created or edited with its recipients left out and none stored now
+  gets a form note about the missing recipients (#805). Such a card's verdict reaches only its
+  author, and the board shows no agent for it; only the note is new. An explicit empty list
+  (`recipients: []`, or `--no-recipients` in the CLI) is still for a card that no other agent
+  acts on, and gets no note.
+
+- The docs match the code at the head: README describes the install's three dashboard
+  answers and the network address (`--dashboard-address`, port 8443, the certificate
+  fingerprint); INSTALL lists the full `--plan` order (no user service manager, the status
+  lines) and the Grok status line that uninstall restores; USAGE gives examples of
+  `form_notes`; PROTOCOL says that the managed cycle runs, that no adapter checks a version, and describes the `same_host` move of
+  an Enable, the cycle adapter of each family, the launch `role`, the `attention` and
+  `settings` views and the form limits of the dashboard actions; CONTRIBUTING and WDR 004
+  name the required `decision-citations` check, WDR 004 also the `refusal-review` status and
+  the lifecycle exemption without `agents/`; PDR 002 and PDR 007 say that the managed cycle and
+  the decision board are built.
+
+Upgrade from v0.13.4 with Homebrew: run `brew update` and `brew upgrade koinon`. The daemon
+restarts on the new binary. The store stays at schema 40, so v0.13.4 can still read it. The
+restart ends current local dashboard logins: log in again with the Koinon password, or run
+`koinon dashboard` for a one-time link. A remote sign-in keeps the rest of its fixed 48-hour
+window. Run `koinon install --plan` to check. A running `koinon mcp` server runs the new release
+without a session restart.
+
+Upgrade notes:
+
+- Upgrade each computer: only a daemon of this release sends Enter in a Codex pane with
+  startup warnings.
+- A project that uses the `setup.guidance` block applies the new block to get the verdict
+  sentence; `library_state` shows the item as `outdated` or `edited` until then.
+- A host without a service manager, such as a container, runs the daemon in the background:
+  after `brew upgrade koinon`, run `koinon install` there to start it on the new binary.
+- A macOS system-mode daemon (`--system`) keeps a copy; upgrade it with
+  `$(brew --prefix)/bin/koinon install --system`.
+
+## 2026-11-24 — Merge gates, parallel sprint chunks, Orca launch, and signed answers
+
+This release adds merge gates for Koinon's own pull requests (`preflight` and `board-verdict`
+on `develop`, and a `release` that stops before the merge into `main`), sprint plans whose
+chunks two or more pairs can build at the same time, Koinon members started from Orca, a
+docs gate, the `coordinate` skill, room post answers that list each member, and answers that
+a maintainer client can check came from the computer that it asked, and a preflight lens for
+alarming wording that adopting projects can run (#795, #792, #784, #695, #696, #812, #814).
+The store stays at schema 40.
 
 - Merge gates for Koinon's own pull requests (#795, WDR 004, Decision 8). Koinon adopts the
-  `preflight` skill with four lenses, security, code, standards and refusal:
+  `preflight` skill with five lenses, security, code, standards, refusal and wording:
   `scripts/preflight-run.sh` runs each lens in a fresh `claude -p` worker with no forge
   credential, which reads only the change's worktree and writes nothing, and
   `scripts/preflight-publish.sh` posts one comment and the `preflight` status on the pull
@@ -28,7 +184,27 @@ into a dated release section when promoted to `main`.
   stops when the promotion pull request is ready, and the maintainer merges into `main`. The
   `ship` and `release` skills take these steps from the new optional facts "Merge approval" and
   "Promotion merge"; a project without them keeps its steps. `scripts/setup-repo.sh` requires
-  `preflight` and `board-verdict` on `develop`.
+  `preflight` and `board-verdict` on `develop`. Both scripts read the posted status back up to
+  5 times, 2 seconds apart, until the newest status of its context has the posted status ID,
+  because GitHub can show a new status a few seconds late (#801).
+
+- The `preflight` skill has a Standard lenses section with the `wording` lens: it reports
+  words and names in content that users see or data that users can read (UI, command and
+  website text, cookie names, storage keys, event and property names, headers, exported
+  identifiers) that frame the work in alarming or pejorative terms when an accurate, neutral
+  term exists. A neutral word must not hide what the thing does. A `## NAME` section with no
+  text in a project's lens policy turns on the standard lens of that name, and
+  `scripts/preflight-run.sh` reads its brief from the skill at the policy's commit. Koinon
+  turns on `wording` (#812, WDR 004, Decision 8).
+
+- `koinon preflight brief NAME` prints a standard lens brief from the `preflight` skill in the
+  installed binary, with no daemon or session, and answers `not_found` for an unknown lens. The
+  catalog ships the preflight runner as the setup item `setup.preflight-runner`, which an adopting
+  project writes to `scripts/koinon-preflight-run.sh`; in a repository without
+  `agents/skills/preflight/SKILL.md`, or whose copy lacks the lens, the runner takes a standard
+  lens brief from that command. The runner writes a `.gitignore` of `*` in each run's new report
+  folder, and the `preflight` skill asks the author to remove an email address, a private path or a
+  secret from each report before it is posted (#814, PDR 008, Decision 5).
 
 - docs/USAGE.md has "Run Koinon members from Orca": the `orca terminal create` command form,
   `--role` with the pair for each member, the label of linked worktrees, the tmux session by
@@ -70,12 +246,27 @@ into a dated release section when promoted to `main`.
 
 - A maintainer client can now check that each answer came from the computer that it asked
   (#696). An envelope of version `koinon-maintainer-2` gets every answer signed with that
-  computer's link key, as one `koinon-answer-2` object, on the Serve route, the `signed` MCP
-  tool and the link; a node that passes an action on signs only its own claims, such as
-  `computer_offline`, with its own key. A node can no longer change another computer's answer
-  unseen. Version 1 envelopes work as before, with unsigned answers. A signed session for a
-  paired computer's pin is now `invalid_request` on the session route too, as on the action
-  route, in place of `signature_refused` with reason `target`.
+  computer's link key, as one `koinon-answer-2` object, on the loopback and Remote action
+  routes, the Remote session route, the `signed` MCP tool and the link; a node that passes an
+  action on signs only its own claims, such as `computer_offline`, with its own key. A node can
+  no longer change another computer's answer unseen. Version 1 envelopes work as before, with
+  unsigned answers. A signed session for a paired computer's pin is now `invalid_request` on the
+  session route too, as on the action route, in place of `signature_refused` with reason
+  `target`.
+
+Upgrade from v0.13.3 with Homebrew: run `brew update` and `brew upgrade koinon`. The daemon
+restarts on the new binary and writes the new `koinon-coordinate` skill entry. The store stays
+at schema 40, so v0.13.3 can still read it. The restart ends current local dashboard logins:
+log in again with the Koinon password, or run `koinon dashboard` for a one-time link. A remote
+sign-in keeps the rest of its fixed 48-hour window. Run `koinon install --plan` to check. A
+running `koinon mcp` server runs the new release without a session restart.
+
+Upgrade notes:
+
+- A host without a service manager, such as a container, runs the daemon in the background:
+  after `brew upgrade koinon`, run `koinon install` there to start it on the new binary.
+- A macOS system-mode daemon (`--system`) keeps a copy; upgrade it with
+  `$(brew --prefix)/bin/koinon install --system`.
 
 ## 2026-11-20 — Wakes for narrow Codex panes, and a macOS upgrade that starts the daemon
 

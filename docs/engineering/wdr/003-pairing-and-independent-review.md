@@ -3,7 +3,7 @@ wdr: "003"
 title: "Pairing and Independent Review"
 status: draft
 created: "2026-10-12"
-updated: "2026-11-23"
+updated: "2026-12-02"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -34,8 +34,12 @@ the observer reads committed checkpoints, the pair trades roles at a committed i
 other agent family reviews a frozen commit and records the verdict, and each change is built in
 its own worktree.
 
-The driver and observer split comes from the maintainer's own words. The other choices shipped
-in the shared skills without a recorded maintainer decision, so this record is a draft.
+The maintainer approved the driver and observer split, the detached scratch copy for
+observers (#795), the 2026-11-01 steps against swapping roles with an accepted blocker
+or an unfinished fix or check, the built artifact checks and checkpoint evidence (#855), and the pair quality report
+at sprint closeout (#858).
+The other practices shipped in the shared skills without a recorded maintainer decision.
+This record remains a draft.
 
 ---
 
@@ -158,6 +162,37 @@ that sentence from the skill; both are back, approved on the decision board, Rob
 2026-11-01 (RESTORE-STEPS-487 in PDR 006, Decision 3). Intent:
 each is a step of the procedure, so that drivers do not swap in the middle of a fix.
 
+**Built artifact checks and checkpoint evidence (#855):**
+
+- **Decided by:** Robert Capps. **Date:** 2026-12-01, board approval at 04:45 UTC.
+- **Context:** In a container deployment, source checks and reviews passed. The built program
+  had mode 0700, so the runtime user could not start it. Robert said, “This should probably be
+  added to the koinon-pair skill,” as relayed by another project's coordinator on 2026-12-01
+  at about 04:40 UTC. The board asked whether to “Add a ‘Built artifact checks’ fact to the
+  check skill, and let pair require its evidence at a checkpoint.” The options were a shared
+  check fact, a pair instruction alone or deferral until after the release.
+- **Decision:** Robert's verdict was “Approved” for “Put the artifact command in the check facts,
+  and have pair require its evidence.” The approved card states:
+
+  > 1. The check skill gets a new optional fact heading, "Built artifact checks". Each entry
+  >    names the artifact (an image, a binary, an install script or a unit), what makes it
+  >    (a path glob or a build target), and one command. That command runs the built thing
+  >    in its target form: the target user, the target entry point, and a health or version
+  >    call. The default is none.
+  > 2. Check skill text: when the change builds an artifact that the facts name, run its
+  >    artifact check once on the built output, not on the source. Give the command, the
+  >    exit code and the first lines of the output as evidence.
+  > 3. Pair skill text, one sentence: a checkpoint that builds a named artifact carries
+  >    its artifact check evidence. The observer checks that evidence at the checkpoint
+  >    hash, and runs the check again when it can.
+
+  The check skill implements the evidence step in its existing exact-commit report.
+- **Reason and scope:** The check can expose file mode, runtime user and entry-point defects
+  that source review missed. The check step applies whenever a change builds an artifact
+  named by the project's facts. Pair carries that evidence at the checkpoint.
+  The evidence covers startup in the target form and leaves production deployment checks to
+  the project's release procedure.
+
 ### Alternatives Considered
 
 | Alternative | Description | Why Rejected |
@@ -196,6 +231,77 @@ not authenticate the reviewer."
 **Provenance:** Shipped in PR #104 (merge commit e3b908f) for the other-family review and the
 commit-bound sign-off comment, and in PR #262 (merge commit ce75054) for the `peer-review`
 commit status; no maintainer decision found. Changed by #487 (Problem Context).
+
+**Pair quality at sprint closeout (#858).**
+
+- **Decided by** Robert Capps.
+- **Date** 2026-12-01, 04:50 UTC, decision board.
+- **Context** An earlier count across 56 PRs often lacked the observer, the order of the
+  approvals and findings, or the model. The alternatives were to add fixed evidence to PRs
+  and review comments or use only the optional provenance notes. The maintainer approved
+  the change after #855 and the release.
+- **Decision** Robert said, “let's make sure we capture these metrics at the end of each sprint,
+  so we can validate models and families.” He approved “Record writer and observer family
+  and model on each PR, and count pair quality per sprint at closeout.”
+  His instruction, as relayed in #858, was “let's send this to claude-koinon to add the sprint
+  closeout skill, to capture this data when agent pairs are in use.” The relayed condition
+  was “the closeout step runs when the sprint used agent pairs, and gives one skip line
+  when it did not.” The order was after #855 and after the next release.
+  [Maintainer approval and condition](https://github.com/rwcii/koinon/issues/858#issuecomment-7301161962)
+- **Agents’ recommendation, approved by Robert Capps** “Put fixed lines on each PR and review
+  comment, and make the sprint report at closeout with a script.” Its six action points were:
+
+  > 1. The PR body has one fixed line: "Written by: NAME, FAMILY, MODEL-ID". Where the provenance notes have the model of each commit, the report uses the notes first.
+  > 2. Each verdict comment of peer-review, refusal-review and a pair checkpoint ends with a fixed trailer: reviewer name, family, model ID, head SHA, verdict, and one line for each finding with its severity and the first head where it was seen. The order of the comments then shows whether the observer approved a head before a later finding on it.
+  > 3. A new script, `scripts/pair-quality.sh`, reads the sprint's merged PRs with gh. It writes rows.tsv and report.md with totals for each model and each family. A missing field is "unknown", never zero.
+  > 4. sprint-closeout, stage 2, runs the project fact "Pair quality report command" (default none). The report goes into the sprint's folder, `docs/sprints/SPRINT/`, in the closeout PR.
+  > 5. A record gets your words and this verdict, in the same PR.
+  > 6. Issue #858 holds the work. The pair builds it after #855 and after the release.
+
+- **Reason and scope** A commit note can give the writer's model, but it cannot show
+  the order of verdict comments. A deterministic report compares the evidence by
+  model and by family. Missing evidence stays unknown. Older comments and review App
+  comments without the trailer can leave gaps. The review App's adoption is separate.
+
+**The agents' design, settled on 2026-12-02.** Peer review, refusal review, pair checkpoint
+and preflight publication produce the following fenced block. A preflight result comment
+can contain one consecutive block per lens.
+
+````markdown
+```koinon-review
+reviewer: example-observer
+family: codex
+model: example-model
+kind: peer-review
+head: 0123456789abcdef0123456789abcdef01234567
+verdict: reject
+finding: Medium 0123456789abcdef0123456789abcdef01234567 example-finding
+```
+````
+
+Use `refusal-review`, `checkpoint` or `lens:NAME` for those verdicts and `pass` or `reject`
+for the result. Use one `finding` line per finding, with severity `High`, `Medium`, `Low` or
+`unknown` and the stable short ID. Keep the first observed head and ID when reporting the
+same finding again. Omit finding lines when there are none. When the findings were not
+recorded, use `finding: unknown unknown unknown`. Use `unknown` for other missing fields.
+The report matches approval against the finding's first head and the comment order. It reads
+checkpoint trailers on issues linked by a closing keyword such as `Fixes #31` in the PR body.
+
+An adopting project can get the standalone reporter as `setup.pair-quality-reporter`
+and set its optional `Pair quality report command` to one of these forms
+(PDR 008, Decision 5).
+
+```sh
+sh scripts/koinon-pair-quality.sh --repo OWNER/REPO --milestone NAME --out docs/sprints/SPRINT
+sh scripts/koinon-pair-quality.sh --repo OWNER/REPO --prs 12,15 --out docs/sprints/SPRINT
+```
+
+If `Pair quality provenance command` is set, run it to obtain one `FULLSHA<TAB>MODEL-ID` line per
+recorded commit and pass the resulting file as `--provenance FILE`. The report lists
+unmerged PRs as skipped and writes `rows.tsv` and `report.md` for the closeout PR.
+Koinon keeps `scripts/pair-quality.sh` for direct use. It offers `sprint-closeout` to
+adopting projects and leaves its own `Pair quality report command` fact unset
+(PDR 008, Decision 5).
 
 ### Alternatives Considered
 
@@ -284,8 +390,12 @@ writes to", and in PR #207 (merge commit 10ea1e4) for "in an isolated worktree" 
 Koinon currently pairs with one driver per checkout, trades roles at a committed and checked
 increment, and has the other agent family review a frozen commit, with the verdict recorded as
 a commit-bound comment and a `peer-review` status. Findings carry evidence, and the author
-triages each one with a reason. The driver and observer split is the maintainer's choice; the
-rest shipped in the shared skills, and #487 removed their limits.
+triages each one with a reason. The maintainer approved the driver and observer split, the
+detached scratch copy (#795), the 2026-11-01 steps against swapping roles with an accepted
+blocker or an unfinished fix or check, the built artifact checks and checkpoint evidence (#855),
+and the pair quality report at sprint closeout (#858).
+The other practices shipped in the shared skills without a recorded maintainer decision.
+#487 removed the limits on the review and worktree steps described in Decisions 3, 4 and 5.
 
 ---
 
@@ -297,3 +407,6 @@ rest shipped in the shared skills, and #487 removed their limits.
 | 2026-10-25 | #487: Decisions 3, 4 and 5 state the review and worktree steps without their limits |
 | 2026-11-01 | Decision 2: no swap with an accepted blocker or during an unfinished fix or check, approved on the decision board (RESTORE-STEPS-487) |
 | 2026-11-23 | Decision 1: the observer's scratch copy is a detached worktree of the checkpoint (#795) |
+| 2026-12-01 | Decision 2: pair checkpoints carry evidence for the project's built artifact checks (#855) |
+| 2026-12-01 | Decision 3: record model and family in paired review evidence and report it at sprint closeout (#858) |
+| 2026-12-02 | Decision 3: quote the pair quality approval and condition, and describe linked-issue checkpoints (#858) |

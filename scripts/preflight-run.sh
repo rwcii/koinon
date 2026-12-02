@@ -2,22 +2,30 @@
 # Run each preflight lens once on the committed head, each in a fresh agent worker with no forge
 # credential, and keep the reports (PDR 008, Decision 5; WDR 004, Decision 8).
 #
-# Usage: scripts/preflight-run.sh [--base REF]
+# Usage: sh preflight-run.sh [--base REF], from the repository; the catalog item installs it as
+# scripts/koinon-preflight-run.sh.
 #
 # The worker is `claude -p` for an author of any family. It has only the Read, Grep and Glob
 # tools, loads no settings, auto-memory or instruction files and gets no forge or Koinon
 # variable. It reads only its worktree: in the default permission mode, with no settings that
 # allow more, Claude Code asks before a read outside the working directory, and a -p run has
 # nobody to answer, so the read is denied; usage.json counts the denials; Claude Code still
-# gives it the account's email address, which the publish script refuses in a report. Codex's
+# gives it the account's email address, so the author reads each report and removes an email
+# address, a private path or a secret before the publish step posts it; in Koinon,
+# scripts/preflight-publish.sh also refuses such a report. Codex's
 # read-only sandbox can read outside the worktree, so a codex worker is not used.
 #
 # The lens policy is .koinon/preflight/lenses.md at the merge base with REF: each "## NAME"
-# section is one enabled lens and its brief. The change that adopts the preflight brings the
-# first policy, so a base without one gives the head's. The base default is origin/develop. Each
-# worker runs in a detached worktree of the head, outside this checkout, with the change in
-# .preflight/change.diff. The reports go to _preflight/HEAD/RUN/ in the main checkout, which Git
-# ignores, or to $PREFLIGHT_REPORTS.
+# section is one enabled lens and its brief; a section with no text takes the brief of the
+# standard lens of that name in agents/skills/preflight/SKILL.md at the same commit (Standard
+# lenses), or, when the repository's copy has no such lens or no copy, from
+# `koinon preflight brief NAME` of the installed release. The catalog ships this script to adopting projects as the setup item
+# preflight-runner (#814). The change that adopts the preflight brings the
+# first policy, so a base without one gives the head's. The base default is origin/develop; give
+# the pull request's base branch with --base. Each worker runs in a detached worktree of the
+# head, outside this checkout, with the change in .preflight/change.diff. The reports go to
+# _preflight/HEAD/RUN/ in the main checkout, or to $PREFLIGHT_REPORTS/HEAD/RUN/; the run writes
+# a .gitignore of "*" in its new RUN folder, so Git ignores its reports and nothing else.
 # Exit status 0: every lens approves. 1: a lens rejects. 2: a lens failed or the run could not
 # start.
 set -eu
@@ -36,7 +44,7 @@ while [ $# -gt 0 ]; do
 		base=$2
 		shift 2
 		;;
-	*) die "usage: scripts/preflight-run.sh [--base REF]" ;;
+	*) die "usage: $(basename "$0") [--base REF]" ;;
 	esac
 done
 command -v jq >/dev/null || die "jq is required"
@@ -50,15 +58,42 @@ merge_base=$(git merge-base "$base_sha" "$head") || die "the head has no merge b
 policy_path=.koinon/preflight/lenses.md
 if git cat-file -e "$merge_base:$policy_path" 2>/dev/null; then
 	policy_source="the base ($merge_base)"
-	policy=$(git show "$merge_base:$policy_path")
+	policy_commit=$merge_base
 elif git cat-file -e "$head:$policy_path" 2>/dev/null; then
 	policy_source="the head; the base has no lens policy (first adoption)"
-	policy=$(git show "$head:$policy_path")
+	policy_commit=$head
 else
 	die "no lens policy at $policy_path"
 fi
+policy=$(git show "$policy_commit:$policy_path")
 lenses=$(printf '%s\n' "$policy" | sed -n 's/^## \([a-z][a-z0-9-]*\)[[:space:]]*$/\1/p')
 [ -n "$lenses" ] || die "the lens policy has no '## NAME' section"
+skill_path=agents/skills/preflight/SKILL.md
+# brief_of LENS prints the lens's brief: its section's text, or, when the section has no text,
+# the standard lens of that name in the repository's preflight skill at the policy's commit,
+# or, when that copy has none, from the installed release (WDR 004, Decision 8, the wording
+# lens, the agents' design; #814). A lens with none of these stops the run.
+brief_of() {
+	text=$(printf '%s\n' "$policy" | awk -v lens="$1" '
+		/^## / { on = ($2 == lens); next }
+		on { print }')
+	if [ -z "$(printf '%s' "$text" | tr -d '[:space:]')" ]; then
+		if git cat-file -e "$policy_commit:$skill_path" 2>/dev/null; then
+			text=$(git show "$policy_commit:$skill_path" | awk -v lens="$1" '
+				/^## / { std = ($0 ~ /^## Standard lenses[[:space:]]*$/); on = 0; next }
+				std && /^### / { on = ($2 == lens); next }
+				on { print }')
+		fi
+		if [ -z "$(printf '%s' "$text" | tr -d '[:space:]')" ] && command -v koinon >/dev/null; then
+			text=$(koinon preflight brief "$1" 2>/dev/null) || text=
+		fi
+	fi
+	printf '%s\n' "$text"
+}
+for lens in $lenses; do
+	[ -n "$(brief_of "$lens" | tr -d '[:space:]')" ] ||
+		die "the lens $lens has no text in $policy_path, and no standard lens $lens in $skill_path at $policy_commit or from koinon preflight brief"
+done
 
 reports=${PREFLIGHT_REPORTS:-}
 if [ -z "$reports" ]; then
@@ -68,6 +103,8 @@ fi
 run=$(date -u +%Y%m%dT%H%M%SZ)-$(printf '%010d' "$$")
 mkdir -p "$reports/$head/$run"
 out=$(cd "$reports/$head/$run" && pwd -P)
+# The run folder is new, so this .gitignore replaces nothing and hides only this run's reports.
+printf '*\n' >"$out/.gitignore"
 work=$(mktemp -d "${TMPDIR:-/tmp}/preflight.XXXXXX")
 work=$(cd "$work" && pwd -P)
 cleanup() {
@@ -87,9 +124,7 @@ echo "preflight-run: reports in $out"
 status=0
 results=
 for lens in $lenses; do
-	brief=$(printf '%s\n' "$policy" | awk -v lens="$lens" '
-		/^## / { on = ($2 == lens); next }
-		on { print }')
+	brief=$(brief_of "$lens")
 	prompt=$out/$lens.prompt.md
 	cat >"$prompt" <<EOF
 You are the $lens lens of a preflight review. This is an author check before a pull request.
@@ -100,7 +135,12 @@ The change, \`git diff $merge_base...$head\`, is in .preflight/change.diff, and 
 $brief
 
 Write your report in Markdown: each finding with its file and line, its failure and its
-evidence. End the report with exactly one last line, either
+evidence. Immediately before the verdict, put one line per finding with its severity, the
+full first head SHA and a short slug, in this format:
+PAIR-FINDING: SEVERITY FIRST-HEAD-SHA SHORT-ID
+Use High, Medium, Low, or unknown for severity. Use $head for a finding first seen
+in this review. If there are zero findings, write PAIR-FINDINGS: none instead.
+End the report with exactly one last line, either
 VERDICT: APPROVE
 or
 VERDICT: REJECT
@@ -151,8 +191,27 @@ EOF
 		status=2
 		;;
 	esac
+	model=unknown
+	findings=
+	if [ "$verdict" != failed ]; then
+		model=$(jq -r '.modelUsage | if type == "object" and length == 1 then keys[0] else "unknown" end' "$raw")
+		# Use the contiguous metadata next to the verdict. The earlier report can quote any text.
+		findings=$(awk '
+			{ sub(/\r$/, "") }
+			/^PAIR-FINDING: / { rows = rows substr($0, 15) "\n"; next }
+			/^PAIR-FINDINGS: none$/ { rows = rows "none\n"; next }
+			/^[[:space:]]*$/ { next }
+			/^VERDICT: / { result = rows }
+			{ rows = "" }
+			END { printf "%s", result }
+		' "$report")
+	fi
 	results="$results$(jq -cn --arg lens "$lens" --arg verdict "$verdict" --arg reason "$reason" \
-		'{lens: $lens, verdict: $verdict, reason: $reason}')
+		--arg model "$model" --arg findings "$findings" '
+		{lens: $lens, verdict: $verdict, reason: $reason, model: $model,
+		 findings: (if $findings == "" then null elif $findings == "none" then []
+		   else $findings | split("\n") end)}
+	')
 "
 done
 

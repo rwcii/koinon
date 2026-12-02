@@ -27,11 +27,11 @@ In short:
 - The repository keeps one open pull request per target branch, drafts included. To update
   a branch, merge `origin/develop` into it (WDR 004, Decision 2).
 - The `develop` ruleset requires an up-to-date branch, passing checks, resolved review
-  conversations and `success` commit statuses named `peer-review` and `refusal-review` on the
-  head commit, which the reviewer records with each sign-off (WDR 004, Decision 3; WDR 003,
-  Decision 3; WDR 001, Decision 6).
-- Before a pull request into `develop` opens, its author runs the `preflight` skill: four lenses
-  (security, code, standards, refusal), each in a fresh worker that writes nothing, with
+  conversations, a passing `decision-citations` check and `success` commit statuses named
+  `peer-review` and `refusal-review` on the head commit, which the reviewer records with each
+  sign-off (WDR 004, Decision 3; WDR 003, Decision 3; WDR 001, Decision 6).
+- Before a pull request into `develop` opens, its author runs the `preflight` skill: five lenses
+  (security, code, standards, refusal, wording), each in a fresh worker that writes nothing, with
   `scripts/preflight-run.sh`; after it opens, `scripts/preflight-publish.sh PR` posts the result
   and the `preflight` status on the head. After the reviews pass, the author puts a card on the
   decision board whose Where field is exactly `OWNER/REPO#PR@HEAD`; after the maintainer
@@ -66,7 +66,7 @@ git commit -S -s -m "Add a concise description"
 gh pr list --base develop --state open   # one open pull request at a time
 git fetch origin && git merge --no-edit origin/develop
 go test -race -timeout 30m ./...
-scripts/preflight-run.sh                   # the four preflight lenses
+scripts/preflight-run.sh                   # the preflight lenses
 git push -u origin feature/my-change
 gh pr create --base develop
 scripts/preflight-publish.sh PR            # the result and the preflight status
@@ -103,7 +103,8 @@ and darwin/arm64, and a local compile and vet of the native-tagged tests
 `sh -n .githooks/pre-commit`, `sh -n .githooks/commit-msg`, `sh -n scripts/decision-citations.sh`,
 `sh -n scripts/rerun-unacquired.sh`, `sh -n scripts/install-skills.sh`,
 `sh -n scripts/preflight-run.sh`, `sh -n scripts/preflight-publish.sh`,
-`sh -n scripts/board-verdict.sh`, `bash -n scripts/homebrew-bottles.sh` and
+`sh -n scripts/board-verdict.sh`, `sh -n scripts/pair-quality.sh`,
+`bash -n scripts/homebrew-bottles.sh` and
 `bash -n scripts/homebrew-formula.sh`.
 
 Tests use synthetic peers and temporary state/configuration, ephemeral loopback ports and

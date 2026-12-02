@@ -27,6 +27,70 @@ computers. Today:
 - **Decided by:** Robert Capps. **Date:** 2026-11-23, terminal.
 - **Context:** the spec names v0.13.3, which was released on 2026-11-20.
 - **Decision:** "13.4 is the right place": these changes go into v0.13.4.
+- **Changed on 2026-11-24: the v0.13.4 release split.**
+  - **Decided by:** Robert Capps. **Date:** 2026-11-24, decision board: approved, with no note,
+    a card titled "CHANGES THE v0.13.4 SCOPE: release v0.13.4 after #807 with chunks 01, 02 and
+    04; move chunks 05 and 06 to the next release with chunk 03?".
+  - **Context:** chunks 01, 02 and 04 had merged into develop. Chunk 03 had moved to the next
+    release after its eighth preflight run failed (#806). Chunks 05 and 06, the largest, had
+    not started, and chunk 05 needs a live check on two nodes. The options were this split, or
+    v0.13.4 for all six chunks, with nothing released until chunk 06 merges.
+  - **Decision:** the approved card's text: "Release v0.13.4 after #807 merges, with chunks
+    01, 02 and 04; move chunks 05 and 06 to the next release."; "The version number stays
+    v0.13.4".
+  - **Reason and scope:** the approved card's text: "chunks 01, 02 and 04 are done and give
+    usable value now (parallel plans, Orca launch, merge gates). The merge gates need one real
+    release to prove their last live check." Its limits: "the Orca live check of chunk 02 stays
+    open", and "#795 closes at v0.13.4" moves to the next release. The next release number is
+    the maintainer's choice.
+- **Changed on 2026-11-24: the wording lens joins v0.13.4.**
+  - **Decided by:** Robert Capps. **Date:** 2026-11-24, decision board.
+  - **Context:** the preflight wording lens (#812, WDR 004, Decision 8) was planned for after
+    the v0.13.4 promotion. The promotion pull request had not opened.
+  - **Decision:** the card for the lens was approved with the note "add this to the v0.13.4
+    release".
+  - **Reason and scope:** the source gives no further reason. Scope: #812 only; the rest of
+    the split stays.
+- **Changed on 2026-11-25: the preflight runner joins v0.13.4.**
+  - **Decided by:** Robert Capps. **Date:** 2026-11-25, terminal, then the decision board.
+  - **Context:** an adopting project could not turn on the wording lens without its own
+    lookup (#814). The report said #814 was not in v0.13.4; the maintainer: "fix that gap".
+    The card's alternative was to promote v0.13.4 first and move #814 to the next release.
+  - **Decision:** the card that puts #814 in v0.13.4 was approved with no note.
+  - **Reason and scope:** the card's text, written by the author: "you added #812 to v0.13.4
+    for adoption". Scope: #814 only.
+- **Changed on 2026-11-28: v0.13.5 is a fix release before the remaining chunks.**
+  - **Decided by:** Robert Capps. **Date:** 2026-11-28, decision board: approved, with no note,
+    a card titled "Release develop as v0.13.5, so that Codex panes with a warnings mark get
+    Enter after the inbox notice again"; then, in the terminal, "get the guidance block update
+    into .5".
+  - **Context:** Codex sessions on several computers held the wake notice unsent, because
+    v0.13.4 sent no Enter in a pane with startup warnings (#825). The fix was in develop, not
+    in a release. Chunks 03, 05 and 06 had not merged. The options were this release, waiting
+    for the planned release while the Codex panes need a carriage return by hand, or removing
+    the Codex startup warnings on each computer, which changes each computer's Codex
+    configuration and stops working when new warnings come.
+  - **Decision:** v0.13.5 is develop with the #825 fix and the guidance block update (#824).
+    Chunks 03, 05 and 06 go into the release after v0.13.5.
+  - **Reason and scope:** the card's text, written by the author: "A release is the only way it
+    reaches the running daemons." Scope: the v0.13.5 contents; the sprint's chunks do not change.
+
+- **Changed on 2026-12-01: v0.13.6 is a fix release.**
+  - **Decided by:** Robert Capps. **Date:** 2026-12-01, 08:41 UTC, decision board: approved,
+    with no note, a card titled "Release Koinon develop (cb8294a) as v0.13.6, a fix release
+    with the defect fixes of 2026-11-29 to 2026-12-01".
+  - **Context:** The question was which version number to use for `develop` at `cb8294a`.
+    The options were v0.13.6 as a fix release or v0.14.0 to mark the new built artifact
+    fact and Antigravity rule offers. The store stays at schema 40 from v0.13.5.
+  - **Decision:** The approved card's text: "Use v0.13.6 for this release."
+  - **Reason and scope:** The card's text, written by the author: "the content is fixes and
+    one optional skill fact, with no schema change and no removed behaviour. A patch number
+    says that to the people who upgrade." The release uses `develop` at `cb8294a`, with fixes
+    #811 (#840), #843, #827, #849 and #788, Antigravity check rule offers (#846) and optional
+    built artifact checks (#855). At `cb8294a`, #852, #844 and #858 are unmerged. The author
+    notes that chunks 03, 05 and 06 are still unmerged and will go into a later release.
+    The card gives the v0.13.6 scope without naming those chunks. Promotion and publication
+    follow WDR 004, Decision 8.
 
 ### Node keys in the mesh (spec section 3)
 

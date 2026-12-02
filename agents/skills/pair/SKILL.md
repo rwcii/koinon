@@ -18,10 +18,18 @@ which the observer makes and removes after the review (WDR 003). At a frozen che
 findings, each with its failure and its evidence. The driver triages each finding as
 accepted or dropped, with a reason, and takes a material disagreement to the maintainer.
 Verify the accepted fixes and the behavior they affect; unchanged content keeps its review.
+For a checkpoint that builds an artifact named in the check skill's `Built artifact checks` fact,
+the driver includes the check evidence at the checkpoint hash, and the observer verifies it and
+runs the check again when possible.
 When the increment is committed, tested and has no accepted blocker, hand over the exact hash
 and the evidence, or finish. Do not swap during an unfinished fix or check. The new driver
 verifies that hash and the checkout state, then continues. Use the project's extra gates and checkpoint location when the facts declare
 them.
+
+On the paired pull request, write one `Written by: NAME, FAMILY, MODEL-ID` line for
+the writer. End each checkpoint verdict comment with the `koinon-review` block
+in WDR 003, Decision 3, using `kind: checkpoint`. Carry the same finding ID and
+first observed head into later comments. Write `unknown` for unavailable metadata.
 
 ## Repository facts
 

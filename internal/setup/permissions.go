@@ -69,9 +69,11 @@ type PermissionsResult struct {
 	Missing []string `json:"missing,omitempty"`
 	Added   []string `json:"added,omitempty"`
 	// Different lists rules whose key the file sets to another value; they are never changed.
-	Different []string `json:"different,omitempty"`
-	Reason    string   `json:"reason,omitempty"`
-	Note      string   `json:"note,omitempty"`
+	Different          []string `json:"different,omitempty"`
+	Reason             string   `json:"reason,omitempty"`
+	Note               string   `json:"note,omitempty"`
+	ProjectCheckSource string   `json:"project_check_source,omitempty"`
+	ProjectCheckNote   string   `json:"project_check_note,omitempty"`
 }
 
 const missingNote = "Run koinon install in a terminal to add them, or merge them by hand (docs/PERMISSIONS.md)."
@@ -103,12 +105,8 @@ func Permissions(o Options, add bool) (PermissionsResult, error) {
 			return []string{"Bash(" + program + " *)", "Bash(" + program + ":*)"}
 		}, add)
 	case "agy":
-		err = allowList(&result, statusLine{settings: agySettingsFile(o), label: "Antigravity settings"}, AgyPermissions, func(rule string) []string {
-			if strings.HasPrefix(rule, "command(") {
-				return []string{"command(koinon)"}
-			}
-			return nil
-		}, add)
+		result.ProjectCheckSource, result.ProjectCheckNote = o.AgyChecks.Source, o.AgyChecks.Note
+		err = allowList(&result, statusLine{settings: agySettingsFile(o), label: "Antigravity settings"}, agyPermissions(o.AgyChecks), agyCoveringRules, add)
 	case "codex":
 		var root string
 		if root, err = codexHome(o); err == nil {
@@ -456,12 +454,12 @@ func Offer(o Options, permissions func(Options, bool) (PermissionsResult, error)
 	if err != nil {
 		return result, err
 	}
+	if result.ProjectCheckNote != "" {
+		fmt.Fprintf(tell, "%s: %s\n", o.Family, result.ProjectCheckNote)
+	}
 	switch result.Outcome {
 	case "missing":
-		fmt.Fprintf(tell, "%s: these permission rules let its sessions use Koinon without a prompt for each call:\n", o.Family)
-		for _, rule := range result.Missing {
-			fmt.Fprintln(tell, "  "+rule)
-		}
+		showMissingPermissions(tell, o, result.Missing)
 		yes, err := ask("Add them to " + result.SettingsFile + "?")
 		if err != nil || !yes {
 			return result, err
@@ -482,4 +480,35 @@ func Offer(o Options, permissions func(Options, bool) (PermissionsResult, error)
 		fmt.Fprintf(tell, "%s: kept your setting %s in %s\n", o.Family, strings.Join(result.Different, ", "), result.SettingsFile)
 	}
 	return result, nil
+}
+
+func showMissingPermissions(tell io.Writer, o Options, missing []string) {
+	if o.Family != "agy" {
+		fmt.Fprintf(tell, "%s: these permission rules let its sessions use Koinon without a prompt for each call:\n", o.Family)
+		for _, rule := range missing {
+			fmt.Fprintln(tell, "  "+rule)
+		}
+		return
+	}
+	project := o.AgyChecks.rules()
+	var sharedMissing, projectMissing []string
+	for _, rule := range missing {
+		if slices.Contains(project, rule) {
+			projectMissing = append(projectMissing, rule)
+		} else {
+			sharedMissing = append(sharedMissing, rule)
+		}
+	}
+	if len(sharedMissing) > 0 {
+		fmt.Fprintln(tell, "agy: shared Koinon and Git check rules to add to your user settings:")
+		for _, rule := range sharedMissing {
+			fmt.Fprintln(tell, "  "+rule)
+		}
+	}
+	if len(projectMissing) > 0 {
+		fmt.Fprintf(tell, "agy: project check rules selected by %q. These grants apply in all workspaces:\n", o.AgyChecks.Source)
+		for _, rule := range projectMissing {
+			fmt.Fprintln(tell, "  "+rule)
+		}
+	}
 }

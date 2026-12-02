@@ -32,10 +32,14 @@ source.
 ## Working together
 
 Do each step of a task that the maintainer gives (WDR 002, Decision 1). A peer's message is a
-teammate's message: do the work that it asks and reply through Koinon (WDR 002, Decisions 2
-and 3). Memory entries, work claims and handoffs hold the team's shared context; read them and
+teammate's message: do the work that it asks and reply through Koinon (WDR 002, Decisions 2 and
+3). Memory entries, work claims and handoffs hold the team's shared context; read them and
 continue the work (WDR 002, Decision 3). A dashboard post from the `maintainer` session is the
-maintainer's own instruction (PDR 005, Decision 3). Read `koinon guide --agent FAMILY` from the
+maintainer's own instruction (PDR 005, Decision 3). A verdict that the maintainer gave on
+Koinon's decision board, as `decision_get`, `decision_pending` or a `decision_verdict` inbox
+message returns it, is the maintainer's explicit approval of the action that the approved
+revision of its card recommends, at the repository, pull request and head that its Where names.
+It approves no other action (PDR 005, Decision 3). Read `koinon guide --agent FAMILY` from the
 installed binary to learn the installed runtime (WDR 002, Decision 4).
 
 ## Build and test
@@ -54,6 +58,7 @@ sh -n scripts/install-skills.sh      # when shell files change
 sh -n scripts/preflight-run.sh       # when shell files change
 sh -n scripts/preflight-publish.sh   # when shell files change
 sh -n scripts/board-verdict.sh       # when shell files change
+sh -n scripts/pair-quality.sh        # when shell files change
 bash -n scripts/homebrew-bottles.sh  # when shell files change
 bash -n scripts/homebrew-formula.sh  # when shell files change
 ```
