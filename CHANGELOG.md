@@ -5,6 +5,9 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- Preflight prints each lens failure line to stderr when that lens ends, so earlier failures
+  stay visible if a later lens hangs or the run is interrupted, while keeping the closing
+  summary when every lens hits the same API error (#884).
 - Preflight fails a lens when the worker reports a JSON error, even if it exits zero. The run
   reports the API status and a bounded reason. When every lens hits the same API error, the
   run explains once why the head was not reviewed. Worker response details stay local (#835).

@@ -1,6 +1,7 @@
 package contributor
 
 import (
+	"bufio"
 	"encoding/json"
 	"os"
 	"os/exec"
@@ -8,7 +9,9 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/rwcii/koinon/internal/library"
 )
@@ -123,6 +126,9 @@ lens=$(printf '%s\n' "$prompt" | sed -n 's/^You are the \([a-z-]*\) lens.*/\1/p'
 	echo "GH_TOKEN=${GH_TOKEN:-unset} GITHUB_TOKEN=${GITHUB_TOKEN:-unset} KOINON_LAUNCH_ID=${KOINON_LAUNCH_ID:-unset} GH_CONFIG_DIR=${GH_CONFIG_DIR:-unset}"
 	echo "memory-off=${CLAUDE_CODE_DISABLE_AUTO_MEMORY:-unset} instructions-off=${CLAUDE_CODE_DISABLE_CLAUDE_MDS:-unset} args=$*"
 } >> "$FAKE/workers"
+if [ -f "$FAKE/block-$lens" ]; then
+	while [ -f "$FAKE/block-$lens" ]; do sleep 0.05; done
+fi
 if [ -f "$FAKE/answer-$lens.json" ]; then
 	cat "$FAKE/answer-$lens.json"
 	exit "$(cat "$FAKE/exit-$lens" 2>/dev/null || echo 1)"
@@ -746,7 +752,8 @@ func TestPreflightRunWorkerErrors(t *testing.T) {
 			all := "None of the 2 lenses reviewed the head."
 			switch kind {
 			case "same API error":
-				if !strings.Contains(out, all) || strings.Count(out, label) != 1 ||
+				if !strings.Contains(out, all) || !strings.Contains(out, "security failed: "+label) ||
+					!strings.Contains(out, "code failed: "+label) || strings.Count(out, label) != 3 ||
 					!strings.Contains(out, "Resets at 15:00 UTC.") {
 					t.Errorf("common error output: %s", out)
 				}
@@ -766,6 +773,80 @@ func TestPreflightRunWorkerErrors(t *testing.T) {
 			}
 		})
 	}
+	t.Run("prints failure line when lens ends before interrupt", func(t *testing.T) {
+		e := newGateEnv(t)
+		repo := gateRepository(t, e, true)
+		reports := t.TempDir()
+		data, err := json.Marshal(map[string]any{
+			"is_error": true, "terminal_reason": "api_error",
+			"api_error_status": 429, "result": "Usage limit.\nResets at 15:00 UTC.",
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		e.write(t, "answer-security.json", string(data))
+		e.write(t, "block-code", "1")
+		blockPath := filepath.Join(e.fake, "block-code")
+		t.Cleanup(func() { _ = os.Remove(blockPath) })
+
+		cmd := exec.Command(filepath.Join(root(t), "scripts", "preflight-run.sh"), "--base", "base")
+		cmd.Dir = repo
+		cmd.Env = append(os.Environ(), "PATH="+e.bin+string(os.PathListSeparator)+os.Getenv("PATH"), "FAKE="+e.fake,
+			"GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+os.DevNull, "GH_TOKEN=synthetic-forge-token",
+			"GITHUB_TOKEN=synthetic-forge-token", "KOINON_LAUNCH_ID=synthetic-launch", "TMPDIR="+t.TempDir(),
+			"STATUS_READBACK_DELAY=0", "PREFLIGHT_REPORTS="+reports)
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+		stderr, err := cmd.StderrPipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		lines := make(chan string, 16)
+		go func() {
+			sc := bufio.NewScanner(stderr)
+			for sc.Scan() {
+				lines <- sc.Text()
+			}
+			close(lines)
+		}()
+
+		const want = "preflight-run: security failed: Claude API error (HTTP 429). Usage limit. Resets at 15:00 UTC."
+		var seen []string
+		deadline := time.After(15 * time.Second)
+		matched := false
+		for !matched {
+			select {
+			case line, ok := <-lines:
+				if !ok {
+					t.Fatalf("stderr closed before failure line; saw %q", strings.Join(seen, "\n"))
+				}
+				seen = append(seen, line)
+				if line == want {
+					matched = true
+				}
+			case <-deadline:
+				_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+				_ = cmd.Wait()
+				t.Fatalf("timed out waiting for immediate failure line; saw %q", strings.Join(seen, "\n"))
+			}
+		}
+		// code is still blocked, proving security's failure printed before the run ended.
+		if _, err := os.Stat(blockPath); err != nil {
+			t.Fatalf("block-code missing before interrupt: %v", err)
+		}
+		if err := syscall.Kill(-cmd.Process.Pid, syscall.SIGINT); err != nil {
+			t.Fatalf("interrupt preflight-run: %v", err)
+		}
+		err = cmd.Wait()
+		if err == nil {
+			t.Fatalf("expected non-zero exit after interrupt")
+		}
+		if found, _ := filepath.Glob(filepath.Join(reports, "*", "*", "result.json")); len(found) != 0 {
+			t.Fatalf("interrupted run wrote result.json: %v", found)
+		}
+	})
 }
 
 func TestPreflightRunScript(t *testing.T) {

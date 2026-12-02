@@ -145,7 +145,6 @@ worker_error_reason() {
 
 status=0
 results=
-failures=
 common_error=
 common_reason=
 all_same_api=true
@@ -236,8 +235,7 @@ EOF
 		[ "$status" -eq 2 ] || status=1
 		;;
 	failed)
-		failures="${failures}preflight-run: $lens failed: ${local_reason:-$reason}
-"
+		printf 'preflight-run: %s failed: %s\n' "$lens" "${local_reason:-$reason}" >&2
 		status=2
 		;;
 	esac
@@ -268,8 +266,6 @@ done
 
 if [ "$all_same_api" = true ] && [ -n "$common_error" ]; then
 	printf 'preflight-run: None of the %s lenses reviewed the head. %s\n' "$lens_count" "$common_reason" >&2
-else
-	printf '%s' "$failures" >&2
 fi
 
 printf '%s' "$results" | jq -s --arg head "$head" --arg base "$base" --arg merge_base "$merge_base" --arg run "$run" \
