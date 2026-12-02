@@ -1213,22 +1213,89 @@ func (s *Store) Register(ctx context.Context, r Registration) (Session, error) {
 	if !json.Valid(r.WakeTarget) {
 		return Session{}, ErrInvalid
 	}
-	now := s.now().UnixMilli()
-	tx, err := s.begin(ctx, ordinary)
-	if err != nil {
-		return Session{}, err
+	// Validate the launch and check the exact participant and holder keys inside the
+	// transaction; if a matching wake is in flight, roll back the transaction before
+	// releasing wake.mu to wait, then re-check on the next iteration (#844).
+	var (
+		tx         *writeTx
+		wakeTarget json.RawMessage
+		role       string
+		now        int64
+	)
+	for {
+		now = s.now().UnixMilli()
+		tx, err = s.begin(ctx, ordinary)
+		if err != nil {
+			return Session{}, err
+		}
+		wakeTarget = r.WakeTarget
+		role = ""
+		if r.Family == "deepseek" {
+			if r.LaunchID != "" || r.Subagent {
+				tx.Rollback()
+				return Session{}, ErrInvalid
+			}
+		} else if wakeTarget, role, err = admitLaunch(ctx, tx.Tx, r, directory); err != nil {
+			tx.Rollback()
+			return Session{}, err
+		}
+		waitKeys := []Key{{r.Family, r.ID}}
+		if common != "" && (r.Family == "deepseek" || r.LaunchID != "") {
+			var address, holder string
+			err := tx.QueryRowContext(ctx, `SELECT name,holder_id FROM names WHERE kind='alias' AND family=? AND repository=? AND role=?`,
+				r.Family, common, role).Scan(&address, &holder)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				tx.Rollback()
+				return Session{}, err
+			}
+			if err == nil {
+				if address != "" {
+					waitKeys = append(waitKeys, Key{r.Family, participantKey(address)})
+				}
+				if holder != "" {
+					waitKeys = append(waitKeys, Key{r.Family, holder})
+				}
+			}
+		}
+		rows, err := tx.QueryContext(ctx, `SELECT name FROM names WHERE kind='alias' AND family=? AND holder_id=?`, r.Family, r.ID)
+		if err != nil {
+			tx.Rollback()
+			return Session{}, err
+		}
+		for rows.Next() {
+			var address string
+			if err := rows.Scan(&address); err != nil {
+				rows.Close()
+				tx.Rollback()
+				return Session{}, err
+			}
+			if address != "" {
+				waitKeys = append(waitKeys, Key{r.Family, participantKey(address)})
+			}
+		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			tx.Rollback()
+			return Session{}, err
+		}
+		rows.Close()
+		inFlight := false
+		for _, k := range waitKeys {
+			if s.wake.inFlight[k] != nil {
+				inFlight = true
+				break
+			}
+		}
+		if !inFlight {
+			break
+		}
+		tx.Rollback()
+		if _, err := s.waitWakeInFlightOnce(ctx, waitKeys...); err != nil {
+			return Session{}, err
+		}
 	}
 	defer tx.Rollback()
-	// A native family without a launch registers as a plain peer. A matching launch also
-	// gives the session its role and participant; DeepSeek keeps command registration (#199).
-	role := ""
-	if r.Family == "deepseek" {
-		if r.LaunchID != "" || r.Subagent {
-			return Session{}, ErrInvalid
-		}
-	} else if r.WakeTarget, role, err = admitLaunch(ctx, tx.Tx, r, directory); err != nil {
-		return Session{}, err
-	}
+	r.WakeTarget = wakeTarget
 	// Whether the session was active before this registration decides whether a holding
 	// recorded for it still stands.
 	var wasActive bool
@@ -1357,6 +1424,9 @@ func (s *Store) Mutate(ctx context.Context, r Mutation, retire bool) (Session, e
 	if !validKey(r.Family, r.ID) || r.IfRevision < 1 {
 		return Session{}, ErrInvalid
 	}
+	if err := s.waitWakeInFlight(ctx, Key{r.Family, r.ID}); err != nil {
+		return Session{}, err
+	}
 	duration, err := s.ttl(r.TTLSeconds)
 	if err != nil {
 		return Session{}, err
@@ -1416,7 +1486,13 @@ func (s *Store) Mutate(ctx context.Context, r Mutation, retire bool) (Session, e
 			return Session{}, err
 		}
 	}
-	return result, tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return Session{}, err
+	}
+	if retire {
+		delete(s.wake.lastAgyNotice, Key{r.Family, r.ID})
+	}
+	return result, nil
 }
 
 func (s *Store) List(ctx context.Context) ([]Session, bool, error) {

@@ -299,7 +299,11 @@ func (s *Store) deleteSession(ctx context.Context, k Key, condition string, arg 
 	if _, err := tx.ExecContext(ctx, `DELETE FROM context_enables WHERE family=? AND session_id=?`, k.Family, k.ID); err != nil {
 		return false, tx.fail(err)
 	}
-	return true, tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return false, err
+	}
+	delete(s.wake.lastAgyNotice, k)
+	return true, nil
 }
 
 // purgeMarked deletes each session that the maintainer marked for purge, with its whole
@@ -459,6 +463,9 @@ func (s *Store) markPurge(ctx context.Context, k Key, revision int64, mark bool)
 	if !validKey(k.Family, k.ID) || revision < 1 {
 		return ErrInvalid
 	}
+	if err := s.waitWakeInFlight(ctx, k); err != nil {
+		return err
+	}
 	now := s.now().UnixMilli()
 	tx, err := s.begin(ctx, control)
 	if err != nil {
@@ -486,7 +493,13 @@ func (s *Store) markPurge(ctx context.Context, k Key, revision int64, mark bool)
 	if err != nil {
 		return tx.fail(err)
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	if mark {
+		delete(s.wake.lastAgyNotice, k)
+	}
+	return nil
 }
 
 // RetentionStatus reports the periods, the last sweep and the marked sessions; it only reads.

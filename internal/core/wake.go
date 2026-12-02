@@ -28,6 +28,14 @@ type wakeState struct {
 	replyDone    chan struct{}
 	// turns is the time of each Codex session's failed turn that checkTurns applied.
 	turns map[Key]int64
+	// inFlight holds a done channel for each target and inbox currently in an adapter send
+	// outside wake.mu, so same-target Ack and ContextCycleReady wait without blocking other
+	// sessions, and same-target Stop offers never duplicate an active send (#844).
+	inFlight map[Key]chan struct{}
+	// lastAgyNotice remembers the last notice typed into each Antigravity target pane while
+	// it may still sit unsubmitted in the composer, so a later pass can recognize and erase
+	// it even if a new unread message expanded the sequence range (#844).
+	lastAgyNotice map[Key]string
 }
 type wakeResult struct{ State, Reason string }
 type wakeBatch struct {
@@ -129,12 +137,17 @@ func (s *Store) wakeRecipient(ctx context.Context, key Key) (session, target Ses
 // longest wait comes from a clock that moved back, and is due as well.
 const dueWake = `m.delivery_state IN ('waiting','uncertain','notified') AND (m.wake_next_at<=? OR m.wake_next_at>?)`
 
+// At Stop, the pane adapter's retry delay does not prevent an offer if it sent no notice.
+// A notice that may have reached the agent still gets its full read wait.
+const dueWakeOrStop = `((` + dueWake + `) OR (? AND (m.delivery_state='waiting'
+ OR (m.delivery_state='uncertain' AND m.wake_reason='pane_enter_not_sent'))))`
+
 // The wake queries read an inbox's messages after its handled sequence only, through the
 // (recipient_family, recipient_id, seq) index: a message keeps its delivery state after it
 // is read, so a query that selects by delivery state reads every handled message (#756).
 const (
 	// wakeBatchQuery reads the first run of due unhandled messages of one inbox.
-	wakeBatchQuery = `WITH pending AS (SELECT m.seq,m.wake_attempts,m.wake_notices,(` + dueWake + `) AS due
+	wakeBatchQuery = `WITH pending AS (SELECT m.seq,m.wake_attempts,m.wake_notices,` + dueWakeOrStop + ` AS due
  FROM messages m JOIN sessions s ON s.family=m.recipient_family AND s.id=m.recipient_id
  WHERE m.recipient_family=? AND m.recipient_id=? AND ` + unhandled + `),
  start AS (SELECT MIN(seq) AS first FROM pending WHERE due),
@@ -161,23 +174,27 @@ const (
 	wakeHealthReasonsQuery = `SELECT wake_reason,COUNT(*) FROM messages m JOIN sessions s ON s.family=m.recipient_family AND s.id=m.recipient_id WHERE ` + unhandled + ` AND s.retired_at=0 AND wake_reason<>'' GROUP BY wake_reason ORDER BY wake_reason`
 )
 
-// wakeKeysQuery lists up to 16 active inboxes, other than the excluded families, that have an
-// unhandled message that matches the condition. Its first parameter is the time now. With
-// held, a participant's inbox is listed only while a live session of its family holds its
-// address, and the second parameter is the time now too: without a holder its wake records
-// nothing, so it would be listed again on every pass and take one of the 16 places (#759).
-// GLOB matches the prefix with case, as isParticipantID does: LIKE would also take a native
-// session ID such as "Participant:…".
-func wakeKeysQuery(excluded, condition string, held bool) string {
-	holder := ""
-	if held {
-		holder = `
- AND (s.id NOT GLOB '` + participantPrefix + `*' OR EXISTS (SELECT 1 FROM names n JOIN sessions h ON h.family=n.family AND h.id=n.holder_id
+// wakeKeysQuery lists up to 16 active inboxes with an unhandled message matching condition.
+// A worker submission needs a live participant holder and, for Antigravity, a recorded pane
+// on a supported platform. Stop-only targets take no worker slot or retry backoff. The
+// limit pass also lists inboxes without an active holder or pane. GLOB matches the
+// participant prefix with case.
+func wakeKeysQuery(condition string, submitting bool) string {
+	target := ""
+	if submitting {
+		target = `
+ AND CASE WHEN s.id GLOB '` + participantPrefix + `*' THEN EXISTS (
+ SELECT 1 FROM names n JOIN sessions h ON h.family=n.family AND h.id=n.holder_id
  WHERE n.name=substr(s.id,` + strconv.Itoa(len(participantPrefix)+1) + `) AND n.kind='alias' AND n.family=s.family
- AND h.retired_at=0 AND h.expires_at>?))`
+ AND h.retired_at=0 AND h.expires_at>?
+ AND (h.family!='agy' OR (h.host_pid>1 AND h.host_start>0 AND h.tmux_socket!='' AND h.tmux_pane!='')))
+ ELSE (s.family!='agy' OR (s.host_pid>1 AND s.host_start>0 AND s.tmux_socket!='' AND s.tmux_pane!='')) END`
+		if !agyPaneWakeSupported() {
+			target += ` AND s.family!='agy'`
+		}
 	}
 	return `SELECT s.family,s.id FROM sessions s
- WHERE s.retired_at=0 AND s.expires_at>? AND s.family NOT IN ` + excluded + holder + `
+ WHERE s.retired_at=0 AND s.expires_at>? AND s.family!='maintainer'` + target + `
  AND EXISTS (SELECT 1 FROM messages m WHERE m.recipient_family=s.family AND m.recipient_id=s.id
  AND ` + unhandled + ` AND ` + condition + `)
  ORDER BY s.family,s.id LIMIT 16`
@@ -188,7 +205,7 @@ func (s *Store) dueArgs() (int64, int64) {
 	return now, now + max(wakeBackoffMax, wakeReadWaitMax).Milliseconds()
 }
 
-func (s *Store) pendingWake(ctx context.Context, key Key) (*wakeBatch, error) {
+func (s *Store) pendingWake(ctx context.Context, key Key, offer bool) (*wakeBatch, error) {
 	session, target, ok, err := s.wakeRecipient(ctx, key)
 	if err != nil || !ok {
 		return nil, err
@@ -199,7 +216,7 @@ func (s *Store) pendingWake(ctx context.Context, key Key) (*wakeBatch, error) {
 	// The batch is the first run of due messages: it stops before an unhandled message whose
 	// wait has not ended, so a notice's range names only due messages. A later run is the
 	// next batch.
-	err = s.db.QueryRowContext(ctx, wakeBatchQuery, now, later, key.Family, key.ID).
+	err = s.db.QueryRowContext(ctx, wakeBatchQuery, now, later, offer, key.Family, key.ID).
 		Scan(&first, &last, &attempts, &notices)
 	if err != nil {
 		return nil, err
@@ -213,7 +230,7 @@ func (s *Store) pendingWake(ctx context.Context, key Key) (*wakeBatch, error) {
 // recordWake records an attempt's start (attempt_in_progress) on the batch's due messages,
 // or its result on the messages that its start marked. A message in the range whose wait
 // has not ended keeps its count and wait (#250).
-func (s *Store) recordWake(ctx context.Context, b wakeBatch, result wakeResult, attempts int64) error {
+func (s *Store) recordWake(ctx context.Context, b wakeBatch, result wakeResult, attempts int64, offer bool) error {
 	tx, err := s.begin(ctx, control)
 	if err != nil {
 		return err
@@ -238,11 +255,11 @@ func (s *Store) recordWake(ctx context.Context, b wakeBatch, result wakeResult, 
 	marked := `delivery_state='uncertain' AND wake_reason='attempt_in_progress'`
 	args := []any{}
 	if result.Reason == "attempt_in_progress" {
-		marked = `delivery_state IN ('waiting','uncertain','notified') AND (wake_next_at<=? OR wake_next_at>?)`
+		marked = dueWakeOrStop
 		due, later := s.dueArgs()
-		args = append(args, due, later)
+		args = append(args, due, later, offer)
 	}
-	_, err = tx.ExecContext(ctx, `UPDATE messages SET delivery_state=?,delivery_updated_at=?,
+	_, err = tx.ExecContext(ctx, `UPDATE messages AS m SET delivery_state=?,delivery_updated_at=?,
  delivery_reason=CASE WHEN ?=1 THEN '' WHEN wake_notices>0 AND delivery_reason='' THEN 'not_read' ELSE delivery_reason END,
  wake_reason=?,wake_attempts=?,wake_notices=wake_notices+?,
  wake_next_at=CASE WHEN ?=0 THEN ? WHEN wake_notices=0 THEN ? WHEN wake_notices=1 THEN ? WHEN wake_notices=2 THEN ? ELSE ? END
@@ -257,65 +274,163 @@ func (s *Store) recordWake(ctx context.Context, b wakeBatch, result wakeResult, 
 	}
 	return tx.Commit()
 }
-func (s *Store) submitWake(ctx context.Context, key Key, offer bool) (string, error) {
+
+// claimWake selects and marks the due batch under wake.mu, returning the claimed batch and
+// notice for the caller to send without holding wake.mu (#844). For an Antigravity Stop
+// offer (offer=true), it records stop_offered immediately and returns no batch to send.
+func (s *Store) claimWake(ctx context.Context, key Key, offer bool) (batch *wakeBatch, notice string, attempts int64, send func(context.Context, Session, string) wakeResult, err error) {
 	// Caller holds wake.mu, also held by Ack, Retire and Register. No external
 	// provider response or error text is stored; reasons are fixed adapter codes.
-	b, err := s.pendingWake(ctx, key)
+	b, err := s.pendingWake(ctx, key, offer)
 	if err != nil || b == nil {
-		return "", err
+		return nil, "", 0, nil, err
 	}
-	if (b.Target.Family == "agy") != offer {
-		return "", nil
+	if s.wake.inFlight[key] != nil || s.wake.inFlight[Key{b.Target.Family, b.Target.ID}] != nil {
+		return nil, "", 0, nil, nil
+	}
+	if offer && b.Target.Family != "agy" {
+		return nil, "", 0, nil, nil
 	}
 	// A managed context cycle owns the target's pane from ready through pickup (#196): the
 	// wake waits, still due and not delivered, so no notice text interleaves with its input.
 	if held, err := s.paneHeldByCycle(ctx, Key{b.Target.Family, b.Target.ID}); err != nil || held {
-		return "", err
+		return nil, "", 0, nil, err
 	}
 	if b.Notices >= wakeNoticeLimit {
 		if err = s.failUnhandled(ctx, key); err != nil {
-			return "", err
+			return nil, "", 0, nil, err
 		}
-		if b, err = s.pendingWake(ctx, key); err != nil || b == nil {
-			return "", err
+		if b, err = s.pendingWake(ctx, key, offer); err != nil || b == nil {
+			return nil, "", 0, nil, err
 		}
 	}
-	attempts := b.Attempts + 1
+	attempts = b.Attempts + 1
 	if attempts > 64 {
 		attempts = 64
 	}
 	// Durable before the external side effect. A killed daemon leaves uncertainty
 	// that the restarted worker retries, even if the provider already accepted it.
-	if err = s.recordWake(ctx, *b, wakeResult{"uncertain", "attempt_in_progress"}, attempts); err != nil {
-		return "", err
+	if err = s.recordWake(ctx, *b, wakeResult{"uncertain", "attempt_in_progress"}, attempts, offer); err != nil {
+		return nil, "", 0, nil, err
 	}
-	notice := wakeNotice(*b)
+	notice = wakeNotice(*b)
 	// A range that holds decision verdict messages names their verdict IDs (#206, chunk 02).
 	suffix, err := s.verdictNoticeSuffix(ctx, *b)
 	if err != nil {
-		return "", err
+		return nil, "", 0, nil, err
 	}
 	notice += suffix
 	// A range that holds an unfinished managed cycle's request names the cycle (#445).
 	if suffix, err = s.cycleNoticeSuffix(ctx, *b); err != nil {
-		return "", err
+		return nil, "", 0, nil, err
 	}
 	notice += suffix
 	if offer {
 		// The Stop hook returns the notice to the agent's turn: it counts as a notice (#250).
-		if err = s.recordWake(ctx, *b, uncertain("stop_offered"), attempts); err != nil {
-			return "", err
+		if err = s.recordWake(ctx, *b, uncertain("stop_offered"), attempts, offer); err != nil {
+			return nil, "", 0, nil, err
 		}
-		return notice, nil
+		return nil, notice, attempts, nil, nil
 	}
+	return b, notice, attempts, s.wake.send, nil
+}
+
+// waitWakeInFlightOnce waits for at most one in-flight wake submission targeting any of keys
+// to finish, releasing wake.mu while waiting so unrelated sessions stay unblocked (#844).
+// It reports whether it had to release wake.mu to wait. Caller holds wake.mu; wake.mu is held on return.
+func (s *Store) waitWakeInFlightOnce(ctx context.Context, keys ...Key) (bool, error) {
+	var wait chan struct{}
+	for _, k := range keys {
+		if ch := s.wake.inFlight[k]; ch != nil {
+			wait = ch
+			break
+		}
+	}
+	if wait == nil {
+		return false, nil
+	}
+	s.wake.mu.Unlock()
+	select {
+	case <-wait:
+		s.wake.mu.Lock()
+		return true, nil
+	case <-ctx.Done():
+		s.wake.mu.Lock()
+		return false, ctx.Err()
+	}
+}
+
+// waitWakeInFlight waits for any in-flight wake submission targeting any of keys to finish,
+// releasing wake.mu while waiting so unrelated sessions stay unblocked (#844).
+// Caller holds wake.mu; wake.mu is held on return.
+func (s *Store) waitWakeInFlight(ctx context.Context, keys ...Key) error {
+	for {
+		waited, err := s.waitWakeInFlightOnce(ctx, keys...)
+		if err != nil || !waited {
+			return err
+		}
+	}
+}
+
+// deliverWake claims a due batch under wake.mu, runs the wake adapter without holding
+// wake.mu so Stop hooks and unrelated sessions stay unblocked during pane I/O, and
+// records the result under wake.mu. Same-target Ack, ContextCycleReady, Register, Mutate,
+// chooseHolder, markPurge and stepCompaction synchronize on inFlight (#844).
+func (s *Store) deliverWake(ctx context.Context, key Key) error {
+	s.wake.mu.Lock()
+	if err := s.waitWakeInFlight(ctx, key); err != nil {
+		s.wake.mu.Unlock()
+		return err
+	}
+	b, notice, attempts, send, err := s.claimWake(ctx, key, false)
+	if err != nil || b == nil {
+		s.wake.mu.Unlock()
+		return err
+	}
+	targetKey := Key{b.Target.Family, b.Target.ID}
+	sessionKey := Key{b.Session.Family, b.Session.ID}
+	if s.wake.inFlight == nil {
+		s.wake.inFlight = map[Key]chan struct{}{}
+	}
+	done := make(chan struct{})
+	s.wake.inFlight[targetKey] = done
+	s.wake.inFlight[sessionKey] = done
+	s.wake.mu.Unlock()
+
 	result := wakeResult{"waiting", "adapter_unavailable"}
-	if s.wake.send != nil {
-		result = s.wake.send(ctx, b.Target, notice)
+	if send != nil {
+		result = send(ctx, b.Target, notice)
 	}
 	if result.State != "waiting" && result.State != "notified" && result.State != "uncertain" {
 		result = wakeResult{"uncertain", "invalid_adapter_result"}
 	}
-	if err = s.recordWake(ctx, *b, result, attempts); err != nil {
+
+	s.wake.mu.Lock()
+	err = s.recordWake(ctx, *b, result, attempts, false)
+	if s.wake.inFlight[targetKey] == done {
+		delete(s.wake.inFlight, targetKey)
+	}
+	if s.wake.inFlight[sessionKey] == done {
+		delete(s.wake.inFlight, sessionKey)
+	}
+	close(done)
+	s.wake.mu.Unlock()
+	return err
+}
+
+func (s *Store) submitWake(ctx context.Context, key Key, offer bool) (string, error) {
+	b, notice, attempts, send, err := s.claimWake(ctx, key, offer)
+	if err != nil || b == nil {
+		return notice, err
+	}
+	result := wakeResult{"waiting", "adapter_unavailable"}
+	if send != nil {
+		result = send(ctx, b.Target, notice)
+	}
+	if result.State != "waiting" && result.State != "notified" && result.State != "uncertain" {
+		result = wakeResult{"uncertain", "invalid_adapter_result"}
+	}
+	if err = s.recordWake(ctx, *b, result, attempts, offer); err != nil {
 		return "", err
 	}
 	return notice, nil
@@ -474,22 +589,15 @@ func (s *Store) recordTurnFailure(ctx context.Context, k Key, code string, at, n
 	return tx.Commit()
 }
 
-// wakeKeys lists up to 16 active inboxes, other than the maintainer's and, unless agy is
-// set, Antigravity's, with unhandled messages that match the condition. It starts from the
-// sessions and reads only each inbox's messages after its handled sequence, so a pass with no
-// work reads no handled message: a message keeps its delivery state after it is read (#756).
-// wakeKeys lists the inboxes of wakeKeysQuery. The submission pass lists only held
-// participant inboxes; the pass that fails messages at the notice limit lists them all.
-func (s *Store) wakeKeys(ctx context.Context, agy, held bool, condition string, args ...any) ([]Key, error) {
-	excluded := `('agy','maintainer')`
-	if agy {
-		excluded = `('maintainer')`
-	}
+// wakeKeys reads only messages after each inbox's handled sequence, through the recipient and
+// sequence index. A read message keeps its delivery state, so a pass with no work reads no
+// handled messages (#756).
+func (s *Store) wakeKeys(ctx context.Context, submitting bool, condition string, args ...any) ([]Key, error) {
 	now := []any{s.now().UnixMilli()}
-	if held {
+	if submitting {
 		now = append(now, now[0])
 	}
-	rows, err := s.db.QueryContext(ctx, wakeKeysQuery(excluded, condition, held), append(now, args...)...)
+	rows, err := s.db.QueryContext(ctx, wakeKeysQuery(condition, submitting), append(now, args...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -513,7 +621,7 @@ func (s *Store) wakeStep(ctx context.Context) error {
 	// Antigravity's too, and whether or not a participant has an active holder. They leave
 	// this set, so they never hold the 16 places.
 	now, later := s.dueArgs()
-	exhausted, err := s.wakeKeys(ctx, true, false, dueWake+` AND m.wake_notices>=?`, now, later, wakeNoticeLimit)
+	exhausted, err := s.wakeKeys(ctx, false, dueWake+` AND m.wake_notices>=?`, now, later, wakeNoticeLimit)
 	if err != nil {
 		return wakePassError{"list_exhausted", err}
 	}
@@ -525,7 +633,7 @@ func (s *Store) wakeStep(ctx context.Context) error {
 			return wakePassError{"fail_unhandled", err}
 		}
 	}
-	keys, err := s.wakeKeys(ctx, false, true, dueWake, now, later)
+	keys, err := s.wakeKeys(ctx, true, dueWake, now, later)
 	if err != nil {
 		return wakePassError{"list_due", err}
 	}
@@ -533,10 +641,7 @@ func (s *Store) wakeStep(ctx context.Context) error {
 		if err = ctx.Err(); err != nil {
 			return err
 		}
-		s.wake.mu.Lock()
-		_, err = s.submitWake(ctx, k, false)
-		s.wake.mu.Unlock()
-		if err != nil {
+		if err = s.deliverWake(ctx, k); err != nil {
 			return wakePassError{"submit_wake", err}
 		}
 	}

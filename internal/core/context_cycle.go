@@ -1391,6 +1391,9 @@ func (s *Store) ContextCycleReady(ctx context.Context, caller Key, epoch, id str
 	// pane hold before the report ends before ready commits, and none starts after it (#417).
 	s.wake.mu.Lock()
 	defer s.wake.mu.Unlock()
+	if err := s.waitWakeInFlight(ctx, caller); err != nil {
+		return CycleView{}, err
+	}
 	now := s.now().UnixMilli()
 	if err := s.activeCaller(ctx, caller, now); err != nil {
 		return CycleView{}, err

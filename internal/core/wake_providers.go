@@ -54,7 +54,11 @@ func boundedJSON(response *http.Response, value any) error {
 	return json.Unmarshal(data, value)
 }
 func (s *Store) providerWake(ctx context.Context, session Session, notice string) wakeResult {
-	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	timeout := 3 * time.Second
+	if session.Family == "agy" {
+		timeout = agyWakeTimeout
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	ctx, expires := context.WithDeadline(ctx, time.UnixMilli(session.ExpiresAt))
 	defer expires()
@@ -122,6 +126,8 @@ func (s *Store) providerWake(ctx context.Context, session Session, notice string
 		return result
 	}
 	switch session.Family {
+	case "agy":
+		return s.wakeAgy(ctx, session, notice)
 	case "claude":
 		return s.wakeClaude(ctx, session, target, notice)
 	case "deepseek":
@@ -189,15 +195,20 @@ func (s *Store) wakeClaude(ctx context.Context, session Session, target wakeTarg
 		return waiting("claude_endpoint_unavailable")
 	}
 	defer conn.Close()
-	if s.wake.reply == "" {
+	s.wake.mu.Lock()
+	reply := s.wake.reply
+	if reply == "" {
 		listener, path, cleanup, e := platform.ReplyListener()
 		if e != nil {
+			s.wake.mu.Unlock()
 			return waiting("reply_endpoint_unavailable")
 		}
+		reply = path
 		s.wake.reply, s.wake.cleanup = path, cleanup
-		s.wake.replyDone = make(chan struct{})
+		done := make(chan struct{})
+		s.wake.replyDone = done
 		go func() {
-			defer close(s.wake.replyDone)
+			defer close(done)
 			for {
 				incoming, e := listener.AcceptUnix()
 				if e != nil {
@@ -208,6 +219,7 @@ func (s *Store) wakeClaude(ctx context.Context, session Session, target wakeTarg
 			}
 		}()
 	}
+	s.wake.mu.Unlock()
 	deadline := time.Now().Add(time.Second)
 	if end, ok := ctx.Deadline(); ok && end.Before(deadline) {
 		deadline = end
@@ -239,7 +251,7 @@ func (s *Store) wakeClaude(ctx context.Context, session Session, target wakeTarg
 	if err != nil {
 		return waiting("random_unavailable")
 	}
-	from := "uds:" + s.wake.reply
+	from := "uds:" + reply
 	content := "<cross-session-message from=\"" + from + "\" from-name=\"koinon\">\n" + notice + "\n</cross-session-message>"
 	frame := map[string]any{"msgV": 1, "msg_id": id, "type": "user", "priority": "next", "from": from, "message": map[string]string{"role": "user", "content": content}}
 	if json.NewEncoder(conn).Encode(frame) != nil {

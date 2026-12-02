@@ -43,7 +43,7 @@ func TestWakeHolderlessParticipant(t *testing.T) {
 	now, later := s.dueArgs()
 	listed := func(held bool) []Key {
 		t.Helper()
-		keys, err := s.wakeKeys(ctx, false, held, dueWake, now, later)
+		keys, err := s.wakeKeys(ctx, held, dueWake, now, later)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -134,7 +134,7 @@ func TestWakeMixedCaseNativeID(t *testing.T) {
 			t.Fatal(err)
 		}
 		now, later := s.dueArgs()
-		keys, err := s.wakeKeys(ctx, false, true, dueWake, now, later)
+		keys, err := s.wakeKeys(ctx, true, dueWake, now, later)
 		if err != nil || !slices.Contains(keys, Key{"codex", id}) {
 			t.Fatalf("%s not listed: %v %v", id, keys, err)
 		}

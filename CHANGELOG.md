@@ -62,6 +62,10 @@ into a dated release section when promoted to `main`.
   for secrets, private paths and email addresses before publishing a report (#815).
 - Document the v0.13.6 upgrade case where an older Antigravity setup reports `missing`
   until the check rules are accepted or an existing rule covers them (#866).
+- On Linux, an idle Antigravity session with a verified tmux pane can wake for an inbox notice.
+  The Stop hook continues to offer notices at the turn boundary and `POST /v1/wake/agy-stop`
+  can offer a notice while a pane retry that sent no Enter is still waiting. The managed
+  context cycle's pickup receipt also accepts a wrapped command or a scrolled-out banner (#844, #888).
 
 ## 2026-12-02 — Pair quality reports and preflight evidence
 

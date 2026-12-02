@@ -229,7 +229,10 @@ It can send, read and acknowledge its own peer-name inbox and use repository mem
 It has no participant address, role, succession or terminal naming. A supplied launch that
 does not match still returns `not_launched`. Direct Codex starts have no launcher CLI wake
 target, and direct OpenCode starts have no launcher wake endpoint; read their waiting messages
-with the inbox tool. A session started with `koinon grok` is woken by typing Koinon's notice
+with the inbox tool. On Linux, start Antigravity with `koinon agy` in tmux to record its pane.
+Koinon sends an idle wake after it verifies the pane and finds an empty composer. Direct or
+non-tmux starts and other platforms receive notices through the Stop hook at turn boundaries.
+A session started with `koinon grok` is woken by typing Koinon's notice
 into its own tmux pane, only while Grok's input box is empty and no turn is running; a direct
 Grok start gets no pane wake. Koinon supports Grok's default mode. A leader-mode session
 (Grok's `[cli] use_leader` on) is refused with `grok_leader_mode`. `koinon grok` chooses the first session's ID with `--session-id` unless
@@ -275,8 +278,9 @@ returned. A message that is neither read nor acknowledged gets a new notice afte
 `koinon`. A Codex wake whose `codex queue` command exits with a non-zero code (`wake_reason`
 `queue_failed`) is not a notice: it is retried with backoff and never ends as `not_read`, and
 the daemon log's `codex_queue` event gives its exit status and cleaned first error line (#466).
-A Codex pane wake with `pane_enter_not_sent` sent no Enter. Typed text can stay in the pane's
-input, and the wake retries with backoff without using a notice (#849).
+A Codex or Antigravity pane wake with `pane_enter_not_sent` sent no Enter and retries with
+backoff without using a notice (#849, #844). Typed text can stay in the Codex composer.
+Antigravity clears the draft only if a fresh pane read still shows the notice it typed.
 `delivery` shows the sender `delivery_reason` (`not_read`, or `turn_failed:CODE` when
 a Codex turn failed, for example `turn_failed:server_overloaded`), `wake_reason` and
 `notices`. An acknowledged message shows `acknowledged_session` and `acknowledged_via`.

@@ -107,12 +107,13 @@ inboxes once per second and uses one adapter per family:
 | Claude Code | A `next`-priority frame on the session's own peer socket, after registry, process and socket identity checks | Status `waiting` (an approval or question prompt) defers; `idle`, `shell` and `busy` are woken. `busy` is a turn in progress or an idle prompt with background subagents running; Claude Code takes the frame at its next tool boundary or at once (#456) |
 | DeepSeek | `session/prompt` in `queue` mode on the harness's loopback origin, with a signed cookie | Harness 409 or 429 defers |
 | OpenCode | `GET /session/status`, then `POST /session/ID/prompt_async`, with the launcher's password | `busy`, `retry` or unknown defers; an absent status counts as idle only after `GET /session/ID` confirms the session |
-| Antigravity | The Stop hook asks the daemon at the turn boundary and returns the notice as its `reason` | No push wake; the offer happens when the agent stops |
+| Antigravity | The verified tmux pane on Linux for sessions with a recorded pane (#844). The Stop hook offers the notice at the turn boundary | A fresh busy or waiting observation defers pane input. The pane can prove idle activity when the observation is stale |
 
 A deferred notice is rechecked every 3 seconds; other failures retry with backoff up to 5
-minutes. The Codex and Grok pane adapters send only the notice and Enter after proving the
-pane and checking its input. Wake adapters preserve approval prompts, session models and settings.
-The OpenCode adapter calls only the endpoints above because a wake
+minutes. The Codex, Grok and Antigravity pane adapters prove the pane and check its input
+before typing the notice and sending Enter. Antigravity can also erase its own unsubmitted
+notice after a fresh read. Every adapter leaves approval prompts, session models and settings
+to the agent and maintainer. The OpenCode adapter calls only the endpoints above because a wake
 needs only status and a prompt submission; this is the adapter's scope, not a prohibition on a later
 feature that uses other OpenCode endpoints. DeepSeek's live receiving-session proof is
 deferred under #199.
@@ -141,6 +142,24 @@ maintainer gets a notice from `koinon`. `delivery` shows the sender `not_read`,
   and uses no notice. `pane_submission_unconfirmed` still counts for Codex and Grok pane wakes.
   [Issue discussion](https://github.com/rwcii/koinon/issues/849#issuecomment-7290368243)
 
+**Antigravity pane wakes (#844).**
+
+- **Status and source:** No maintainer decision found. Agents' design (claude-koinon and
+  codex-koinon, 2026-11-30). [Issue and criteria](https://github.com/rwcii/koinon/issues/844)
+- **Context:** The Stop hook could leave an idle session waiting for a turn. The agents
+  compared keeping Stop as the only channel with adding a pane wake using the cycle adapter's
+  pane and screen checks.
+- **Design:** A proven idle pane can take the notice, including when activity is stale.
+  The pane wake runs on Linux, where the reused screen checks and receipt check have native
+  evidence against Antigravity CLI 1.5.22.
+  The worker rechecks the pane and the full notice before Enter. Stop continues to offer
+  notices at turn boundaries. The two paths serialize their claims.
+- **Notice accounting and Stop backoff:** No maintainer decision found for these parts of
+  the agents' design. The agents used the same no-Enter accounting for Antigravity because
+  nothing was submitted. The #849 decision itself covers Codex. Stop can offer a notice
+  during pane retry backoff if the pane sent no Enter, so an available turn boundary can
+  deliver it. After possible submission, Stop respects the read wait to avoid repeating it.
+
 Koinon wakes sessions that run in their own native CLI or harness. It does not host agent
 sessions through ACP or Antigravity stream-JSON; that was a Go sprint non-goal, and hosting
 would be a new design with its own record.
@@ -164,7 +183,8 @@ proposes; no maintainer decision on it found.
 
 | Alternative | Description | Why Rejected |
 | ----------- | ----------- | ------------ |
-| Type into an unchecked pane | `tmux send-keys` without proving the pane or checking its input | Can land in a dialog or an occupied input box; the Codex and Grok pane adapters check both |
+| Stop hook only | Keep Antigravity wakes on the Stop hook with no pane wake | Leaves an idle Antigravity session waiting indefinitely until something starts a new turn (#844) |
+| Type into an unchecked pane | `tmux send-keys` without proving the pane or checking its input | Can land in a dialog or an occupied input box; the Codex, Grok and Antigravity pane adapters check both |
 | Agent polling | The agent checks its inbox on a timer | An idle agent takes no turns, so it does not poll |
 | Message body in the notice | Deliver the message itself | Puts peer text in the agent's input as if it were local input (ADR 001) |
 | Accepted means delivered | Stop at the channel's acceptance | The sender would see success for an unread message |
@@ -385,4 +405,5 @@ current practice. This record remains a draft.
 | 2026-11-22 | Decision 5: the `coordinate` skill, approved by Robert Capps on 2026-11-21 (#784) |
 | 2026-11-25 | Decision 2: the managed context cycle of PDR 006 is built (#822) |
 | 2026-11-30 | Decision 1: Codex pane wakes that send no Enter retry without using a notice (#849) |
+| 2026-12-01 | Decision 1: agents' design for Linux Antigravity pane wakes, notice accounting and Stop backoff. No maintainer decision found (#844) |
 | 2026-12-02 | Align the summary and conclusion with Decision 1 and clarify adapter behavior (#861) |

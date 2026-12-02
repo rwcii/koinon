@@ -601,6 +601,9 @@ func (s *Store) Ack(ctx context.Context, caller Key, through int64) (int64, erro
 func (s *Store) AckParticipant(ctx context.Context, caller Key, through int64) (string, int64, error) {
 	s.wake.mu.Lock()
 	defer s.wake.mu.Unlock()
+	if err := s.waitWakeInFlight(ctx, caller); err != nil {
+		return "", 0, err
+	}
 	if through < 0 {
 		return "", 0, ErrInvalid
 	}
@@ -672,6 +675,9 @@ func (s *Store) ackAt(ctx context.Context, k Key, revision int64) (int64, error)
 func (s *Store) ackIf(ctx context.Context, caller Key, through int64, dashboard bool, revision int64) (int64, error) {
 	s.wake.mu.Lock()
 	defer s.wake.mu.Unlock()
+	if err := s.waitWakeInFlight(ctx, caller); err != nil {
+		return 0, err
+	}
 	if through < 0 && !dashboard {
 		return 0, ErrInvalid
 	}

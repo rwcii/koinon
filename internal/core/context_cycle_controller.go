@@ -542,6 +542,11 @@ func (s *Store) stepCompaction(ctx context.Context, c cycleRow, t CycleTarget, a
 		_, err := s.endCycle(ctx, c.ID, c.Revision, cycleCancelled, "adapter_unavailable")
 		return err
 	}
+	k := Key{c.Family, c.SessionID}
+	if _, busy := s.wake.inFlight[k]; busy {
+		// Defer to the next tick while a wake is typing into this session's pane (#844).
+		return nil
+	}
 	// A pane that its own screen shows busy waits without the full foreground proof, which reads
 	// the whole process table, each second (#758). Only Inspect can admit the input.
 	if busy, ok := adapter.(CompactBusyAdapter); ok {
@@ -566,7 +571,6 @@ func (s *Store) stepCompaction(ctx context.Context, c cycleRow, t CycleTarget, a
 		return nil
 	}
 	s.paneSeen.set(c.ID, "")
-	k := Key{c.Family, c.SessionID}
 	enables, err := s.contextEnables(ctx)
 	if err != nil {
 		return err
