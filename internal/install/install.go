@@ -1419,8 +1419,8 @@ func offerPermissions(o Options, agents []string, r *Report) error {
 				continue
 			}
 			r.Agents[i].Permissions = &result
-			if result.Outcome == "added" {
-				r.Agents[i].Changed = append(r.Agents[i].Changed, family+" permission rules in "+result.SettingsFile)
+			for _, file := range result.AddedSettingsFiles() {
+				r.Agents[i].Changed = append(r.Agents[i].Changed, family+" permission rules in "+file)
 			}
 		}
 	}

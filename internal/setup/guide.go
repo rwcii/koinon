@@ -90,6 +90,24 @@ Simplified Technical English; context, recommendation and agent_text are Markdow
 and HTML show as literal text). Terminal-copy commands are printable ASCII only. Name recipients by participant address or
 peer name; an unknown name is flagged. Text in a known key format is refused. The maintainer
 gives the verdict in the dashboard or a maintainer client.
+For a supported GitHub merge or push that requires approval, list the command in the
+card's commands field. For a merge-only card, use OWNER/REPO#PR->BASE@FULLHEAD in Where. For a
+non-force push of the item's own work branch, use OWNER/REPO:refs/heads/WORK-BRANCH.
+An exact destination lease adds @DESTINATION_SHA. To approve the item's pushes and merge
+in one card, use OWNER/REPO:refs/heads/WORK-BRANCH->BASE before the PR exists or
+OWNER/REPO:refs/heads/WORK-BRANCH#PR->BASE for a known PR. List both commands and use
+literal sha=REVIEWED_HEAD in the merge template. For a future PR, use ITEM_PR in the
+merge endpoint. When running the merge, supply the full reviewed SHA and replace
+ITEM_PR with the number of the unique open PR from the approved branch in the same
+repository to the approved base. The head must pass the base's required GitHub checks. If the base has no
+required checks other than board-verdict, use a merge-only card. After approval, run the
+command with
+koinon verdict exec --reference REF -- COMMAND. See the permissions reference for the
+supported command forms and Where values (PDR 005, Decision 3). Run other approved
+commands using their existing procedures.
+If a run of an approved command through koinon verdict exec has an unresolved refusal,
+open a decision card with the exact command and refusal text. If you cannot open the card,
+ask your paired agent to open it. Continue work that can proceed (PDR 005, Decision 3).
 Card form (#562): bring the maintainer only what needs the maintainer, one card for each
 decision, and wait for its verdict. Give one recommendation, not a menu of options; other
 options can follow at the end, under **Other options:**.
@@ -399,7 +417,7 @@ Use koinon claude --bg for a background job; Koinon supplies its private setting
 records its job ID. A launch_pending refusal retries registration at the next tool call.
 ### Recommended permissions
 Merge into $CLAUDE_CONFIG_DIR/settings.json (default ~/.claude/settings.json):
-  {"permissions":{"allow":["mcp__koinon__*","Bash(koinon guide)","Bash(koinon guide *)","Bash(koinon status)","Bash(koinon status *)","Bash(koinon context show)","Bash(koinon context show *)","Bash(koinon peers)","Bash(koinon peers *)","Bash(koinon peer-status)","Bash(koinon peer-status *)","Bash(koinon inbox)","Bash(koinon inbox *)","Bash(koinon ack)","Bash(koinon ack *)","Bash(koinon send)","Bash(koinon send *)","Bash(koinon cycle-status)","Bash(koinon cycle-status *)","Bash(koinon cycle-ready)","Bash(koinon cycle-ready *)","Bash(koinon cycle-pickup)","Bash(koinon cycle-pickup *)","Bash(koinon decision)","Bash(koinon decision *)","Bash(koinon work)","Bash(koinon work *)","Bash(koinon claim renew)","Bash(koinon claim renew *)","Bash(koinon memory)","Bash(koinon memory *)","Bash(koinon room list)","Bash(koinon room list *)","Bash(koinon room members)","Bash(koinon room members *)","Bash(koinon room post)","Bash(koinon room post *)","Bash(koinon room read)","Bash(koinon room read *)","Bash(koinon library)","Bash(koinon library *)"]}}
+  {"permissions":{"allow":["mcp__koinon__*","Bash(koinon guide)","Bash(koinon guide *)","Bash(koinon status)","Bash(koinon status *)","Bash(koinon context show)","Bash(koinon context show *)","Bash(koinon peers)","Bash(koinon peers *)","Bash(koinon peer-status)","Bash(koinon peer-status *)","Bash(koinon inbox)","Bash(koinon inbox *)","Bash(koinon ack)","Bash(koinon ack *)","Bash(koinon send)","Bash(koinon send *)","Bash(koinon cycle-status)","Bash(koinon cycle-status *)","Bash(koinon cycle-ready)","Bash(koinon cycle-ready *)","Bash(koinon cycle-pickup)","Bash(koinon cycle-pickup *)","Bash(koinon decision)","Bash(koinon decision *)","Bash(koinon work)","Bash(koinon work *)","Bash(koinon claim renew)","Bash(koinon claim renew *)","Bash(koinon memory)","Bash(koinon memory *)","Bash(koinon room list)","Bash(koinon room list *)","Bash(koinon room members)","Bash(koinon room members *)","Bash(koinon room post)","Bash(koinon room post *)","Bash(koinon room read)","Bash(koinon room read *)","Bash(koinon library)","Bash(koinon library *)","Bash(koinon verdict exec:*)"]}}
 At a terminal, koinon install and koinon setup claude show the missing rules and add them
 when the maintainer accepts; they also add the same Bash rules for the absolute path of the
 installed koinon binary, which the Claude configuration runs. With them, the Koinon tools and
@@ -432,6 +450,8 @@ Keep command/args and the launch environment.
 Optionally allow the guide command in $CODEX_HOME/rules/koinon.rules
 (default ~/.codex/rules/koinon.rules):
   prefix_rule(pattern=["koinon", "guide", "--agent", "codex"], decision="allow")
+Install and setup can also offer the command rule for an approved card (PDR 005, Decision 3):
+  prefix_rule(pattern=["koinon", "verdict", "exec"], decision="allow")
 Codex 0.162.0: isolated app-server --strict-config accepted server/per-tool entries and
 rejected an unknown field; execpolicy check matched the guide rule, not koinon install.
 Trust setup's SessionStart hook when Codex shows "Hooks need review" (#275).
@@ -451,7 +471,7 @@ agy in tmux enters /clear and /koinon-pickup in this pane; the new conversation 
 address at its first tool call and reports the pickup.
 ### Recommended permissions
 Merge into ~/.gemini/antigravity-cli/settings.json (not the Stop-hook customization root):
-  {"permissions":{"allow":["mcp(koinon/*)","command(koinon guide --agent agy)"]}}
+  {"permissions":{"allow":["mcp(koinon/*)","command(koinon guide --agent agy)","command(regex:^koinon\\x20verdict\\x20exec\\x20--reference\\x20[A-Za-z0-9-]{1,32}\\x20--(\\x20[A-Za-z0-9_./:=-]+)+$)"]}}
 Antigravity 1.3.2: the JSON syntax follows the official documentation. Trust setup's Stop hook
 when Antigravity asks.
 At a terminal, install and setup also offer git diff --check with an optional two-dot or

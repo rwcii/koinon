@@ -62,10 +62,13 @@ private tmux servers (WDR 006).
   policy for security, code, standards and refusal; each lens runs in a fresh worker on the
   frozen head with no forge credential; the publish step posts one result comment and the
   `preflight` status on that head. PDR 008, Decision 5 changes for Koinon's own adoption.
-- `ship`: after the reviews pass, the author puts a card on the board that names the pull
-  request and its exact head as its Where field, exactly `OWNER/REPO#PR@HEAD`; after the
-  approval, it posts `board-verdict` on that head with the card reference; a new head needs a
-  new card. A test of the posting tool refuses a verdict whose head differs.
+- `ship` uses the maintainer's item approval or an approved merge-only card after the
+  reviews pass (PDR 005, Decision 3 and WDR 004, Decision 8). An item card names the work
+  branch and base in `OWNER/REPO:refs/heads/WORK-BRANCH->BASE` and can include a known
+  PR number in `OWNER/REPO:refs/heads/WORK-BRANCH#PR->BASE`. A
+  merge-only card names the exact reviewed head in `OWNER/REPO#PR->BASE@FULLHEAD`.
+  The status tool posts `board-verdict` on the live reviewed head and rejects a different
+  head. A new head under a merge-only card needs a new approved card or revision.
 - `release`: stops when the promotion pull request and its evidence are ready, reports to
   the maintainer, and after the maintainer's merge pushes the tag and checks the publish.
   No skill text tells an agent to merge into `main`; a contributor test checks that.

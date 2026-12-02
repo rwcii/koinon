@@ -175,7 +175,9 @@ one gets a notice, reads the card with `decision_get` and acknowledges the verdi
 decision export` writes the board to a file. See [rooms](docs/USAGE.md#rooms),
 [decisions](docs/USAGE.md#decisions), [PDR
 005](docs/product/pdr/005-room-conversations-human-origin.md) and [PDR
-007](docs/product/pdr/007-human-decision-board.md).
+007](docs/product/pdr/007-human-decision-board.md). Use
+[`koinon verdict exec`](docs/USAGE.md#run-an-approved-command) to run a supported command
+that the maintainer approved on a local card.
 
 ## Context cycles and team skills
 
@@ -287,9 +289,9 @@ tmux servers. Go contributor tests check shared skills, retirement and CI covera
 Go workflow alone drives real services on disposable Ubuntu/macOS runners, including upgrade
 from the pinned main release obtained through `git archive`; it reads committed fixtures and
 needs no deleted fixture generator. The full Go matrix always runs, even for agent-only changes.
-Each pull request into develop gets a preflight of five lenses and the maintainer's board
-approval of its exact head, as the `preflight` and `board-verdict` statuses; the `develop`
-ruleset requires both, with a passing preflight, after the maintainer applies
+Each pull request into `develop` gets a five-lens preflight and the maintainer's item
+or merge-only board approval. The `preflight` and `board-verdict` statuses record their
+results on the reviewed head. The `develop` ruleset requires both to pass after the maintainer applies
 `scripts/setup-repo.sh` (WDR 004, Decision 8). The
 [release skill](agents/skills/release/SKILL.md) prepares the promotion of develop to main with
 the checks of [WDR 004](docs/engineering/wdr/004-publication-and-verification.md), Decision 6,

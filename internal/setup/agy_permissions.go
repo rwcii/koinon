@@ -95,6 +95,9 @@ func agyCoveringRules(rule string) []string {
 	}
 	command = strings.TrimSuffix(command, ")")
 	if strings.HasPrefix(command, "regex:") {
+		if rule == agyVerdictRule {
+			return agyPrefixes("koinon verdict exec", true)
+		}
 		if rule == agyGitReviewGrant.rule() {
 			return agyPrefixes(agyGitReviewGrant.command, true)
 		}

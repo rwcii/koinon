@@ -199,16 +199,16 @@ func (s *Store) finishLaunch(ctx context.Context, id int64, result, reason strin
 	return tx.Commit()
 }
 
-// closeStartedLaunches marks the launch records that a previous daemon left `started`:
+// closeStartedAuditRuns marks records that a previous daemon left `started`:
 // their result is unknown. A failure leaves them as they are.
-func (s *Store) closeStartedLaunches(ctx context.Context) error {
+func (s *Store) closeStartedAuditRuns(ctx context.Context) error {
 	ctx = noAudit(ctx)
 	tx, err := s.begin(ctx, control)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, `UPDATE audit SET result='unknown',reason='daemon_restarted' WHERE action='launch' AND result='started'`); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE audit SET result='unknown',reason='daemon_restarted' WHERE action IN ('launch','verdict-exec') AND result='started'`); err != nil {
 		return tx.fail(err)
 	}
 	return tx.Commit()

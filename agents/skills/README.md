@@ -35,8 +35,8 @@ slash-command wrappers that load these same skills. Rules for writing a skill ar
 A typical change runs `check`, then `ship`, with the other agent family running `peer-review` and `refusal-review`.
 A larger deliverable starts with `sprint`. `release` prepares the promotion of the result to `main`.
 A project's facts can add a `preflight` before the pull request and the maintainer's board
-approval of each head (`ship`, "Merge approval"), and the maintainer's merge into `main`
-(`release`, "Promotion merge").
+approval by item or merge-only approval for an exact head (`ship`, "Merge approval").
+The facts can also reserve the merge into `main` for the maintainer (`release`, "Promotion merge").
 
 ## Run a skill
 

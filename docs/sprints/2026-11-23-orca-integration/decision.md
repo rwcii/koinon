@@ -92,6 +92,25 @@ computers. Today:
     The card gives the v0.13.6 scope without naming those chunks. Promotion and publication
     follow WDR 004, Decision 8.
 
+- **Order after v0.13.6.**
+  - **Decided by:** Robert Capps. **Date:** decision board, 2026-12-01, 16:49 UTC: approved,
+    with no note, a card titled "Order of the release after v0.13.6: #852 (verdict exec)
+    first, then #844 (agy wake), then #858 (pair-quality metrics)".
+  - **Context:** The third preflight at `38273cc` deferred #852 from v0.13.6. The choice was
+    whether to fix execution of approved commands first or first automate idle Antigravity
+    wakes (#844), with the pair-quality metrics (#858) also due after v0.13.6.
+  - **Decision:** The approved card's text: "After v0.13.6, do #852 first, then #844, then
+    #858." The #852 work starts on its feature branch while the release proceeds. Item 1
+    calls for a peer review and "a new preflight cycle (one run, one fix, one more run)".
+    The card's Fast or complete text says "each extra round comes to you as a card".
+  - **Reason and scope:** The card's text, written by the author: "#852 stops the approval
+    checks from refusing actions that your verdicts approved; that refusal costs a card and
+    your clicks each time. #844 removes the manual wake of agy. #858 counts quality and has
+    no defect behind it." The preflight cycle applies only to #852. The order applies after
+    v0.13.6 and leaves the remaining defects, records and skills ahead of #782.
+  - **Changed on 2026-12-02:** The item approval in PDR 005, Decision 3 now covers
+    #852 fix rounds and preflight runs in scope. Use its conditions for a new card.
+
 - **Changed on 2026-12-02: v0.13.7 covers pair quality.**
   - **Decided by:** Robert Capps. **Date:** 2026-12-02, 07:29 UTC, decision board: approved,
     with no note, a card titled "Release develop as v0.13.7 (pair quality, #858) after

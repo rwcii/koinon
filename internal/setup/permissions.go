@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -29,8 +30,8 @@ var ClaudeCommands = []string{"guide", "status", "context show", "peers", "peer-
 // The recommended server-wide permission rules of docs/PERMISSIONS.md for each family: the
 // koinon server's tools and the commands that agents run.
 var (
-	ClaudePermissions = claudeBashRules("koinon")
-	AgyPermissions    = []string{"mcp(koinon/*)", "command(koinon guide --agent agy)"}
+	ClaudePermissions = append(claudeBashRules("koinon"), claudeVerdictRule)
+	AgyPermissions    = []string{"mcp(koinon/*)", "command(koinon guide --agent agy)", agyVerdictRule}
 	// CodexPermissions is the key that setup sets in the [mcp_servers.koinon] table.
 	CodexPermissions = []string{`default_tools_approval_mode = "approve"`}
 	// OpenCodePermissions are members of the permission object: a key, or bash.KEY.
@@ -52,7 +53,9 @@ func claudeBashRules(program string) []string {
 func claudePermissions(binary string) []string {
 	rules := slices.Clone(ClaudePermissions)
 	if binary != "" && binary != "koinon" {
-		rules = append(rules, claudeBashRules(ShellWord(binary))[1:]...)
+		word := ShellWord(binary)
+		rules = append(rules, claudeBashRules(word)[1:]...)
+		rules = append(rules, "Bash("+word+" verdict exec:*)")
 	}
 	return rules
 }
@@ -64,6 +67,10 @@ const GrokPermissionNote = "Grok takes its rule at launch: koinon grok --allow '
 type PermissionsResult struct {
 	Family       string `json:"family"`
 	SettingsFile string `json:"settings_file,omitempty"`
+	// AdditionalSettingsFile is the Codex command rules file when both files need a rule.
+	AdditionalSettingsFile string `json:"additional_settings_file,omitempty"`
+	// CommandRuleNote names a Codex command rules file that could not be read or written.
+	CommandRuleNote string `json:"command_rule_note,omitempty"`
 	// Outcome is present, missing, added, different, unreadable or manual.
 	Outcome string   `json:"outcome"`
 	Missing []string `json:"missing,omitempty"`
@@ -77,6 +84,33 @@ type PermissionsResult struct {
 }
 
 const missingNote = "Run koinon install in a terminal to add them, or merge them by hand (docs/PERMISSIONS.md)."
+
+// AddedSettingsFiles lists the settings files to which permission rules were added.
+func (r PermissionsResult) AddedSettingsFiles() []string {
+	if len(r.Added) == 0 {
+		return nil
+	}
+	if r.AdditionalSettingsFile != "" && slices.Contains(r.Added, codexVerdictRule) {
+		if r.Outcome == "different" {
+			return []string{r.AdditionalSettingsFile}
+		}
+		return []string{r.SettingsFile, r.AdditionalSettingsFile}
+	}
+	return []string{r.SettingsFile}
+}
+
+const claudeVerdictRule = "Bash(koinon verdict exec:*)"
+const agyVerdictRule = `command(regex:^koinon\x20verdict\x20exec\x20--reference\x20[A-Za-z0-9-]{1,32}\x20--(\x20[A-Za-z0-9_./:=-]+)+$)`
+
+// codexVerdictRule is the single native command rule from PDR 005 Decision 3 (#852).
+const codexVerdictRule = `prefix_rule(pattern=["koinon", "verdict", "exec"], decision="allow")`
+
+// Recognize literal allow prefixes in the rules file with either quote style and optional
+// whitespace. A longer prefix applies to a more specific call and leaves the offer in place.
+var codexVerdictAllowPrefix = regexp.MustCompile(
+	`(?m)^[ \t]*prefix_rule\s*\(\s*pattern\s*=\s*\[\s*(?:"koinon"|'koinon')\s*` +
+		`(?:,\s*(?:"verdict"|'verdict')\s*(?:,\s*(?:"exec"|'exec')\s*)?)?,?\s*\]\s*,\s*` +
+		`decision\s*=\s*(?:"allow"|'allow')\s*,?\s*\)[ \t\r]*(?:#.*)?$`)
 
 // Permissions reports the family's recommended rules that its settings file lacks. With add,
 // it adds them and keeps every other setting; without add, it changes nothing. A file that
@@ -110,7 +144,7 @@ func Permissions(o Options, add bool) (PermissionsResult, error) {
 	case "codex":
 		var root string
 		if root, err = codexHome(o); err == nil {
-			err = codexApproval(&result, filepath.Join(root, "config.toml"), add)
+			err = codexPermissions(&result, root, add, o.codexConfigOnly)
 		}
 	case "opencode":
 		var root string
@@ -286,6 +320,74 @@ func codexApproval(result *PermissionsResult, path string, add bool) error {
 	})
 }
 
+func codexPermissions(result *PermissionsResult, root string, add, configOnly bool) error {
+	configFile := filepath.Join(root, "config.toml")
+	if configOnly {
+		return codexApproval(result, configFile, add)
+	}
+	rules := statusLine{settings: filepath.Join(root, "rules", "koinon.rules"), label: "Codex command rules"}
+	if err := codexApproval(result, configFile, false); err != nil {
+		return err
+	}
+	raw, err := rules.readRaw()
+	if err != nil {
+		result.CommandRuleNote = fmt.Sprintf("%s: %v", rules.settings, err)
+		if add && result.Outcome == "missing" {
+			return codexApproval(result, configFile, true)
+		}
+		return nil
+	}
+	if codexVerdictAllowPrefix.Match(raw) {
+		if add && result.Outcome == "missing" {
+			result.Missing = nil
+			return codexApproval(result, configFile, true)
+		}
+		return nil
+	}
+	if result.Outcome == "missing" {
+		if add {
+			result.Missing = nil
+			if err := codexApproval(result, configFile, true); err != nil {
+				return err
+			}
+		}
+	}
+	if result.Outcome == "different" || result.Outcome == "missing" || len(result.Added) != 0 {
+		result.AdditionalSettingsFile = rules.settings
+	} else {
+		result.SettingsFile = rules.settings
+	}
+	if !add {
+		result.Missing = append(slices.Clone(result.Missing), codexVerdictRule)
+		if result.Outcome != "different" {
+			result.Outcome = "missing"
+		}
+		return nil
+	}
+	var data bytes.Buffer
+	data.Write(raw)
+	if len(raw) > 0 && raw[len(raw)-1] != '\n' {
+		data.WriteByte('\n')
+	}
+	fmt.Fprintln(&data, codexVerdictRule)
+	write := os.MkdirAll(filepath.Dir(rules.settings), 0700)
+	if write == nil {
+		write = rules.writeRaw(raw, data.Bytes())
+	}
+	if write != nil {
+		result.CommandRuleNote = fmt.Sprintf("%s: %v", rules.settings, write)
+		if result.Outcome == "different" {
+			return nil
+		}
+		return write
+	}
+	result.Added = append(slices.Clone(result.Added), codexVerdictRule)
+	if result.Outcome != "different" {
+		result.Outcome = "added"
+	}
+	return nil
+}
+
 // codexServer parses a Codex configuration and returns its mcp_servers.koinon table, or nil.
 func codexServer(raw []byte) (map[string]any, error) {
 	var config map[string]any
@@ -446,9 +548,8 @@ func Inspect(ctx context.Context, o Options) Inspection {
 	return in
 }
 
-// Offer shows the family's missing rules on tell and adds them when the person accepts at
-// ask; for another outcome it only tells why nothing was asked. permissions is Permissions,
-// or a test's stand-in.
+// Offer shows rules that can be added on tell and adds them when the person accepts at ask.
+// permissions is Permissions, or a test's stand-in.
 func Offer(o Options, permissions func(Options, bool) (PermissionsResult, error), ask func(string) (bool, error), tell io.Writer) (PermissionsResult, error) {
 	result, err := permissions(o, false)
 	if err != nil {
@@ -457,27 +558,51 @@ func Offer(o Options, permissions func(Options, bool) (PermissionsResult, error)
 	if result.ProjectCheckNote != "" {
 		fmt.Fprintf(tell, "%s: %s\n", o.Family, result.ProjectCheckNote)
 	}
+	commandRuleNote := result.CommandRuleNote
+	if commandRuleNote != "" {
+		fmt.Fprintf(tell, "%s: command rule skipped: %s\n", o.Family, commandRuleNote)
+	}
 	switch result.Outcome {
-	case "missing":
+	case "missing", "different":
+		files := result.SettingsFile
+		if result.Outcome == "different" {
+			fmt.Fprintf(tell, "%s: kept your setting %s in %s\n", o.Family, strings.Join(result.Different, ", "), result.SettingsFile)
+			if result.AdditionalSettingsFile == "" || len(result.Missing) == 0 {
+				return result, nil
+			}
+			files = result.AdditionalSettingsFile
+		} else if result.AdditionalSettingsFile != "" {
+			files += " and " + result.AdditionalSettingsFile
+		}
 		showMissingPermissions(tell, o, result.Missing)
-		yes, err := ask("Add them to " + result.SettingsFile + "?")
+		yes, err := ask("Add them to " + files + "?")
 		if err != nil || !yes {
 			return result, err
 		}
+		o.codexConfigOnly = commandRuleNote != ""
 		if result, err = permissions(o, true); err != nil {
 			var refused SettingsError
-			result.Outcome, result.Reason = "unreadable", err.Error()
+			result.Reason = err.Error()
 			if errors.As(err, &refused) {
 				result.Reason = refused.Code
 			}
-			fmt.Fprintf(tell, "%s: not changed: %v\n", o.Family, err)
+			if len(result.Added) > 0 {
+				result.Outcome = "added"
+				fmt.Fprintf(tell, "%s: added %d rule(s), then could not add remaining rules: %v\n", o.Family, len(result.Added), err)
+			} else {
+				result.Outcome = "unreadable"
+				fmt.Fprintf(tell, "%s: not changed: %v\n", o.Family, err)
+			}
+		} else if result.CommandRuleNote != "" {
+			fmt.Fprintf(tell, "%s: command rule skipped: %s\n", o.Family, result.CommandRuleNote)
+		}
+		if o.codexConfigOnly {
+			result.CommandRuleNote = commandRuleNote
 		}
 	case "manual":
 		fmt.Fprintf(tell, "%s: %s\n", o.Family, result.Note)
 	case "unreadable":
 		fmt.Fprintf(tell, "%s: permission rules not read (%s): %s\n", o.Family, result.Reason, result.SettingsFile)
-	case "different":
-		fmt.Fprintf(tell, "%s: kept your setting %s in %s\n", o.Family, strings.Join(result.Different, ", "), result.SettingsFile)
 	}
 	return result, nil
 }

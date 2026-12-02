@@ -2,6 +2,7 @@ package contributor
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -35,7 +36,7 @@ fi
 if [ "$1" = pr ]; then
 	case "$*" in
 	*--jq*) cat "$FAKE/head" ;;
-	*) jq -cn --arg h "$(cat "$FAKE/head")" '{headRefOid: $h, baseRefName: "develop"}' ;;
+	*) jq -cn --arg h "$(cat "$FAKE/head")" --arg b "$(cat "$FAKE/base" 2>/dev/null || echo develop)" '{headRefOid: $h, baseRefName: $b}' ;;
 	esac
 	exit 0
 fi
@@ -47,8 +48,9 @@ fields=
 while [ $# -gt 0 ]; do
 	case $1 in
 	--paginate) ;;
+	--hostname) shift ;;
 	--jq) filter=$2; shift ;;
-	-X) method=$2; shift ;;
+	-X | --method) method=$2; shift ;;
 	-f | -F) fields="$fields
 $2"; shift ;;
 	*) endpoint=$1 ;;
@@ -66,6 +68,21 @@ case "$method $endpoint" in
 	;;
 "GET user")
 	echo '{"login": "synthetic-author"}' | jq -r "$filter"
+	;;
+"GET "*/pulls)
+	cat "$FAKE/item-prs.json"
+	;;
+"GET "*/pulls/42)
+	jq -r "$filter" "$FAKE/item-pr.json"
+	;;
+"GET "*/git/ref/heads/*)
+	jq -r "$filter" "$FAKE/item-ref.json"
+	;;
+"GET "*/status?per_page=100)
+	cat "$FAKE/item-status.json"
+	;;
+"GET "*/issues/comments/*)
+	jq -r "$filter" "$FAKE/item-comment-${endpoint##*/}.json"
 	;;
 "GET "*/commits/*/status)
 	fails=$(cat "$FAKE/status-read-fail" 2>/dev/null || echo 0)
@@ -206,7 +223,7 @@ func card(verdict string, revision, approved int, text string) string {
 }
 
 func TestBoardVerdictScript(t *testing.T) {
-	names := "rwcii/koinon#42@" + gateHead
+	names := "rwcii/koinon#42->develop@" + gateHead
 	for _, c := range []struct {
 		name, card, prHead, want string
 		args                     []string
@@ -214,14 +231,17 @@ func TestBoardVerdictScript(t *testing.T) {
 	}{
 		{"approval of the exact head", card("approved", 3, 3, names), gateHead, "board-verdict: success on " + gateHead, nil, true},
 		{"the pull request moved", card("approved", 3, 3, names), strings.Repeat("f", 40), "a new head needs a new card", nil, false},
+		{"the pull request base moved", card("approved", 3, 3, names), gateHead, "is not the target rwcii/koinon#42->main@" + gateHead, nil, false},
+		{"maintainer promotion", card("approved", 3, 3, "rwcii/koinon#42->main@"+gateHead), gateHead, "the maintainer merges Koinon promotion pull requests", nil, false},
+		{"old merge form", card("approved", 3, 3, "rwcii/koinon#42@"+gateHead), gateHead, "is not the target " + names, nil, false},
 		{"declined", card("declined", 3, 3, names), gateHead, "has no approval (verdict: declined)", nil, false},
 		{"no verdict", card("", 3, 0, names), gateHead, "has no approval (verdict: none)", nil, false},
 		{"approval of an earlier revision", card("approved", 4, 3, names), gateHead, "approval is for revision 3", nil, false},
-		{"the target only in other card text", strings.Replace(card("approved", 3, 3, "koinon"), `"where":"koinon"`, `"where":"koinon","commands":["scripts/board-verdict.sh --as FAMILY:ID 42 `+gateHead+` MERGE-42"],"context":"PR #42 at `+gateHead+`"`, 1), gateHead, "is not the target rwcii/koinon#42@" + gateHead, nil, false},
-		{"a target without the head", card("approved", 3, 3, "rwcii/koinon#42@"+strings.Repeat("e", 40)), gateHead, "is not the target", nil, false},
-		{"a target of another pull request", card("approved", 3, 3, "rwcii/koinon#421@"+gateHead), gateHead, "is not the target", nil, false},
-		{"the target with more text", card("approved", 3, 3, "rwcii/koinon#42@"+gateHead+" and rwcii/koinon#43@"+gateHead), gateHead, "is not the target", nil, false},
-		{"a target in another repository", card("approved", 3, 3, "other/koinon#42@"+gateHead), gateHead, "is not the target", nil, false},
+		{"the target only in other card text", strings.Replace(card("approved", 3, 3, "koinon"), `"where":"koinon"`, `"where":"koinon","commands":["scripts/board-verdict.sh --as FAMILY:ID 42 `+gateHead+` MERGE-42"],"context":"PR #42 at `+gateHead+`"`, 1), gateHead, "is not the target rwcii/koinon#42->develop@" + gateHead, nil, false},
+		{"a target without the head", card("approved", 3, 3, "rwcii/koinon#42->develop@"+strings.Repeat("e", 40)), gateHead, "is not the target", nil, false},
+		{"a target of another pull request", card("approved", 3, 3, "rwcii/koinon#421->develop@"+gateHead), gateHead, "is not the target", nil, false},
+		{"the target with more text", card("approved", 3, 3, "rwcii/koinon#42->develop@"+gateHead+" and rwcii/koinon#43->develop@"+gateHead), gateHead, "is not the target", nil, false},
+		{"a target in another repository", card("approved", 3, 3, "other/koinon#42->develop@"+gateHead), gateHead, "is not the target", nil, false},
 		{"short head", card("approved", 3, 3, names), gateHead, "full 40-character commit hash", []string{"--as", "claude:synthetic", "42", "0123456", "MERGE-42"}, false},
 		{"no caller", card("approved", 3, 3, names), gateHead, "--as FAMILY:ID is required", []string{"42", gateHead, "MERGE-42"}, false},
 		{"--as without a value", card("approved", 3, 3, names), gateHead, "--as needs FAMILY:ID", []string{"--as"}, false},
@@ -230,6 +250,9 @@ func TestBoardVerdictScript(t *testing.T) {
 			e := newGateEnv(t)
 			e.write(t, "card.json", c.card)
 			e.write(t, "head", c.prHead+"\n")
+			if c.name == "the pull request base moved" || c.name == "maintainer promotion" {
+				e.write(t, "base", "main\n")
+			}
 			args := c.args
 			if args == nil {
 				args = []string{"--as", "claude:synthetic", "42", gateHead, "MERGE-42"}
@@ -283,6 +306,87 @@ func TestBoardVerdictScript(t *testing.T) {
 	if out, err := e.run(t, t.TempDir(), "board-verdict.sh", nil, "--as", "claude:synthetic", "42", gateHead, "MERGE-42"); err == nil ||
 		!strings.Contains(out, "the status post failed") {
 		t.Fatalf("failed post: %v %s", err, out)
+	}
+}
+
+func TestBoardVerdictItemScript(t *testing.T) {
+	const where = "rwcii/koinon:refs/heads/fix/example#42->develop"
+	for _, tc := range []struct {
+		name, source, repo, remote, author, review, state, current, matches, want string
+		revision, verdict                                                         int
+		future                                                                    bool
+	}{
+		{name: "reviewed item", author: "codex", review: "claude"},
+		{name: "future item reviewed", future: true, matches: "42"},
+		{name: "future item fork excluded", future: true, matches: "42 fork"},
+		{name: "future item fork only", future: true, matches: "fork", want: "must be the only open pull request"},
+		{name: "future item ambiguous", future: true, matches: "42 43", want: "must be the only open pull request"},
+		{name: "future item wrong PR number", future: true, matches: "43", want: "must be the only open pull request"},
+		{name: "legacy review metadata", author: "codex"},
+		{name: "same reviewer family", author: "codex", review: "codex", want: "comes from the writer's family"},
+		{name: "moved PR", current: strings.Repeat("f", 40), want: "is at"},
+		{name: "moved source branch", remote: strings.Repeat("f", 40), want: "work branch is no longer at"},
+		{name: "fork", repo: "somebody/koinon", want: "not open at the approved source"},
+		{name: "wrong branch", source: "fix/other", want: "not open at the approved source"},
+		{name: "failed review", state: "failure", want: "must pass"},
+		{name: "missing review", state: "absent", want: "must pass"},
+		{name: "edited revision", revision: 4, verdict: 3, want: "approval is for revision 3"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newGateEnv(t)
+			defaultTo := func(value, fallback string) string {
+				if value == "" {
+					return fallback
+				}
+				return value
+			}
+			revision, verdict := tc.revision, tc.verdict
+			if revision == 0 {
+				revision, verdict = 3, 3
+			}
+			where := where
+			if tc.future {
+				where = strings.Replace(where, "#42", "", 1)
+				var pages []string
+				for _, match := range strings.Fields(tc.matches) {
+					number, repo := match, "rwcii/koinon"
+					if match == "fork" {
+						number, repo = "44", "fork/koinon"
+					}
+					pages = append(pages, fmt.Sprintf(`[{"number":%s,"state":"open","head":{"ref":"fix/example","repo":{"full_name":"%s"}},"base":{"ref":"develop"}}]`, number, repo))
+				}
+				e.write(t, "item-prs.json", strings.Join(pages, "\n"))
+			}
+			e.write(t, "card.json", strings.Replace(card("approved", revision, verdict, where), `"reference":`, `"state":"in_progress","reference":`, 1))
+			current := defaultTo(tc.current, gateHead)
+			e.write(t, "head", current)
+			e.write(t, "item-pr.json", fmt.Sprintf(`{"state":"open","body":"Written by: fixture, %s, fixture-model","head":{"sha":"%s","ref":"%s","repo":{"full_name":"%s"}},"base":{"ref":"develop"}}`,
+				defaultTo(tc.author, "unknown"), current, defaultTo(tc.source, "fix/example"), defaultTo(tc.repo, "rwcii/koinon")))
+			e.write(t, "item-ref.json", fmt.Sprintf(`{"object":{"sha":"%s"}}`, defaultTo(tc.remote, gateHead)))
+			states := `{"context":"preflight","state":"success"},{"context":"refusal-review","state":"success"}`
+			if tc.state != "absent" {
+				states += fmt.Sprintf(`,{"context":"peer-review","state":"%s","target_url":"https://github.com/rwcii/koinon/pull/42#issuecomment-15"}`, defaultTo(tc.state, "success"))
+			}
+			e.write(t, "item-status.json", `{"statuses":[`+states+`]}`)
+			comment := "Review passed."
+			if tc.review != "" {
+				comment += "\n\n```koinon-review\nfamily: " + tc.review + "\nkind: peer-review\nhead: " + gateHead + "\nverdict: pass\n```"
+			}
+			body, err := json.Marshal(map[string]string{"body": comment})
+			if err != nil {
+				t.Fatal(err)
+			}
+			e.write(t, "item-comment-15.json", string(body))
+			out, err := e.run(t, t.TempDir(), "board-verdict.sh", nil, "--as", "codex:synthetic", "42", gateHead, "MERGE-42")
+			posted := strings.Contains(e.read("statuses.jsonl"), `"context":"board-verdict"`)
+			if tc.want == "" {
+				if err != nil || !posted {
+					t.Fatalf("err %v, posted %v, output %s", err, posted, out)
+				}
+			} else if err == nil || posted || !strings.Contains(out, tc.want) {
+				t.Fatalf("err %v, posted %v, output %s, want %q", err, posted, out, tc.want)
+			}
+		})
 	}
 }
 

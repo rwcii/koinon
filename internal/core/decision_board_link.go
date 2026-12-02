@@ -114,7 +114,7 @@ func nameArgs(pair string, names []string, more ...any) (string, []any) {
 }
 
 // remoteGet returns a card that names one of names on the asking pair now. Any other card,
-// also one that exists, is not_found.
+// also one that exists, is not_found. Command run records stay on the local board.
 func remoteGet(ctx context.Context, q querier, pair string, names []string, reference string) (DecisionItem, error) {
 	in, args := nameArgs(pair, names, reference)
 	var n int
@@ -125,7 +125,7 @@ func remoteGet(ctx context.Context, q querier, pair string, names []string, refe
 	if n == 0 {
 		return DecisionItem{}, workError("not_found", "no decision item that names you has this reference")
 	}
-	return decisionItem(ctx, q, reference)
+	return readDecisionItem(ctx, q, reference, false)
 }
 
 // remoteList is one page of the cards that name one of names on the asking pair now, in item

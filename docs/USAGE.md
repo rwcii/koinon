@@ -76,10 +76,10 @@ no file bodies, private home paths or native provenance IDs. Facts have separate
 project evidence: optional absent sidecars need no file; required missing/incomplete facts
 affect the step that needs them. A marked guidance fragment is compared independently of
 surrounding instructions. The `setup.guidance` fragment, for a project's `AGENTS.md`, points to
-`koinon guide` and the catalog, and says that the maintainer's verdict on the decision board
-approves the action that the approved revision of its card recommends, at the repository, pull
-request and head that its Where names, and no other action (PDR 005, Decision 3). A collection
-also reports every declared target.
+`koinon guide` and the catalog. It describes item approval for work-branch pushes, fix
+rounds, preflight runs and a merge at the reviewed head. A card for a separate action
+approves the action and target its approved revision recommends (PDR 005, Decision 3).
+A collection also reports every declared target.
 
 Known same-name copies are checked in both scopes. Matching content is
 `duplicate_discovery`; differing content is `name_conflict`. Unreadable/unverified roots
@@ -317,6 +317,9 @@ UNIX_SECONDS --as FAMILY:ID`, with optional `--order`, `--where`, `--agent-text`
 change them with `decision_edit` (`koinon decision edit --reference REF --if-revision N ...`).
 Agents read decision status with `decision_list` (`--filter waiting|active|returned|in_progress|archived|mine`,
 paged with `--after`) and `decision_get` (`--reference REF`).
+
+### Write and read cards
+
 Use the card form in the guide's Decisions section (`koinon guide --agent FAMILY`) and write
 card prose in ASD-STE100; context, recommendation and agent text are Markdown, and
 terminal-copy commands are printable ASCII. The `decision_create` and `decision_edit` field
@@ -413,6 +416,25 @@ acknowledged, Koinon moves the whole record to `decisions/YYYY-MM.jsonl` in its 
 directory. `decision_get` then answers `deep_archived`, and `decision_restore` (`koinon
 decision restore --reference REF`) brings the item back into the archive, with its
 withdrawals.
+
+### Run an approved command
+
+Put the command in the card's command list. For a GitHub merge-only card, use
+`OWNER/REPO#PR->BASE@FULLHEAD` in Where. For a non-force push of the item's own
+work branch, use `OWNER/REPO:refs/heads/WORK-BRANCH` and run from the source checkout.
+An exact destination lease uses `OWNER/REPO:refs/heads/BRANCH@DESTINATION_SHA`.
+For an item card covering both pushes and its merge, use
+`OWNER/REPO:refs/heads/WORK-BRANCH->BASE` before the PR exists, or
+`OWNER/REPO:refs/heads/WORK-BRANCH#PR->BASE` for a known PR. List the push and merge
+commands. Use `ITEM_PR` in the merge endpoint for a future PR and
+`sha=REVIEWED_HEAD` for either form. When running the merge, supply the full reviewed
+SHA and substitute the number of the only open PR from that branch to that base in
+the same repository if the card uses `ITEM_PR`. The head needs the base branch's passing required GitHub checks.
+If the base has no required checks other than `board-verdict`, use a merge-only card.
+After approval, run `koinon verdict exec --reference REF -- COMMAND...`. The card's lookup
+page and `decision_get` show each run and its result. If the result is unconfirmed, check
+the live target before retrying. See the supported GitHub command forms and native rules in
+[Permissions](PERMISSIONS.md#run-a-command-from-an-approved-card).
 
 ## Peer status
 

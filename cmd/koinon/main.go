@@ -66,6 +66,8 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 		return roomCommand(ctx, args[1:], out)
 	case "decision":
 		return decisionCommand(ctx, args[1:], out)
+	case "verdict":
+		return verdictCommand(ctx, args[1:], out)
 	case "context":
 		return contextCommand(ctx, args[1:], out)
 	case "participant":
@@ -452,6 +454,7 @@ const usage = `Usage: koinon install [--prefix DIR] [--state-dir DIR] [--port N]
        koinon decision create --as FAMILY:ID --reference REF --title TITLE --kind decision|task|fyi --key KEY --deadline UNIX_SECONDS [--order N] [--where TEXT] [--agent-text TEXT] [--context TEXT] [--recommendation TEXT] [--command CMD]... [--recipient NAME]... [--no-commands] [--no-recipients]
        koinon decision edit --as FAMILY:ID --reference REF --if-revision N [field flags as for create]
          --title: ` + core.CardTitleForm + `
+         --where: ` + core.CardWhereForm + `
          --context: ` + core.CardContextForm + `
          --recommendation: ` + core.CardRecommendationForm + `
          ` + core.CardFormReply + `
@@ -460,6 +463,7 @@ const usage = `Usage: koinon install [--prefix DIR] [--state-dir DIR] [--port N]
        koinon decision history --as FAMILY:ID --reference REF [--withdrawals] [--after ID] [--limit N]
        koinon decision pending --as FAMILY:ID [--after VERDICT_ID] [--limit N]
        koinon decision ack --as FAMILY:ID --verdict VERDICT_ID...
+       koinon verdict exec --reference REF -- COMMAND...
        koinon decision close --as FAMILY:ID --reference REF --if-revision N [--note TEXT] --key KEY --deadline UNIX_SECONDS
        koinon decision withdraw --as FAMILY:ID --reference REF --if-revision N --reason TEXT --key KEY --deadline UNIX_SECONDS
        koinon decision restore --as FAMILY:ID --reference REF [--if-revision N]
@@ -833,8 +837,8 @@ func agentCommand(ctx context.Context, args []string, in io.Reader, out io.Write
 			return err
 		}
 		report.Permissions = &result
-		if result.Outcome == "added" {
-			report.Changed = append(report.Changed, o.Family+" permission rules in "+result.SettingsFile)
+		for _, file := range result.AddedSettingsFiles() {
+			report.Changed = append(report.Changed, o.Family+" permission rules in "+file)
 		}
 	}
 	return json.NewEncoder(out).Encode(report)

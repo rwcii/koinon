@@ -58,6 +58,9 @@ func TestAgyRulesMatchWholeSafeCommandShapes(t *testing.T) {
 	rules := agyPermissions(AgyCheckFacts{required: agyProjectGrants})
 	var patterns []*regexp.Regexp
 	for _, rule := range rules {
+		if rule == agyVerdictRule {
+			continue // The verdict entry point is covered by its own test.
+		}
 		raw, ok := strings.CutPrefix(rule, "command(regex:")
 		if !ok {
 			continue

@@ -129,6 +129,35 @@ func TestBoardRemoteReadAndAck(t *testing.T) {
 	}
 }
 
+// Command run records belong to the local board. Older linked peers reject unknown fields.
+func TestBoardRemoteGetOmitsCommandRuns(t *testing.T) {
+	_, a, b := pairedLinkHosts(t)
+	author := join(t, a.d.store, "claude", "synthetic-run-author", "")
+	agent := joinAs(t, b.d.store, "codex", "synthetic-run-reader", linkRepo(t, "agent"), "")
+	const ref = "LINK-RUN"
+	boardCard(t, a, author, ref, DecisionFields{
+		Title: ptr("Publish the fixture branch"), Kind: ptr("decision"),
+		Commands: &[]string{"synthetic-command"}, Recipients: &[]string{agent.Name + "@beta"},
+	})
+	verdict := mustVerdict(t, a.d.store, ref, 1, "approved")
+	target := fmt.Sprintf("%s verdict %d command 1", ref, verdict.ID)
+	if _, err := fixtureExec(a.d.store, `INSERT INTO audit(at,action,target,result) VALUES (?, 'verdict-exec', ?, 'completed')`,
+		a.d.store.now().UnixMilli(), target); err != nil {
+		t.Fatal(err)
+	}
+	local, err := a.d.store.DecisionGet(context.Background(), agentKey(author), ref)
+	if err != nil || len(local.Runs) != 1 || local.Runs[0].Target != target {
+		t.Fatalf("local command run: %+v, %v", local.Runs, err)
+	}
+	status, remote, code := boardPost(t, b, agent, "get", map[string]any{"reference": ref + "@alpha"})
+	if status != 200 || remote["reference"] != ref {
+		t.Fatalf("remote get: %d %s %v", status, code, remote)
+	}
+	if runs, present := remote["runs"]; present {
+		t.Fatalf("remote get included runs: %v", runs)
+	}
+}
+
 // Only the caller's own names count: another agent on beta, a card that names nobody on beta,
 // a same reference and verdict ID on beta's own board, and a recipient that an edit removed,
 // which keeps its earlier verdict from its snapshot, sees no live card and cannot acknowledge
@@ -336,11 +365,13 @@ func TestBoardRemoteFailures(t *testing.T) {
 	boardCallBudget = 300 * time.Millisecond
 	t.Cleanup(func() { boardCallBudget = saved })
 	release := make(chan struct{})
+	received := make(chan struct{}, 2)
 	var opened sync.Once
 	open := func() { opened.Do(func() { close(release) }) }
 	t.Cleanup(open) // an early failure never leaves a request held in the hook
 	hook(func(point string) error {
 		if point == "before-board" {
+			received <- struct{}{}
 			<-release
 		}
 		return nil
@@ -349,13 +380,36 @@ func TestBoardRemoteFailures(t *testing.T) {
 	if _, err := b.d.RemoteDecisionAck(ctx, agentKey(agent), "alpha", "", []int64{hung.ID}); errorCode(err) != "link_uncertain" || time.Since(start) > 5*time.Second {
 		t.Fatalf("hung computer: %v after %s", err, time.Since(start))
 	}
-	// A cancel of the local request ends the exchange at once.
+	select {
+	case <-received:
+	case <-time.After(5 * time.Second):
+		t.Fatal("peer did not receive the hung acknowledgement")
+	}
+	// Cancel after the peer receives the read, so the result describes a sent request.
 	cancelled, cancel := context.WithCancel(ctx)
-	time.AfterFunc(50*time.Millisecond, cancel)
+	defer cancel()
 	boardCallBudget = 5 * time.Second
+	result := make(chan error, 1)
+	go func() {
+		_, err := b.d.RemoteDecisionGet(cancelled, agentKey(agent), "alpha", "", "F-2")
+		result <- err
+	}()
+	select {
+	case <-received:
+	case err := <-result:
+		t.Fatalf("read returned before the peer received it: %v", err)
+	case <-time.After(5 * time.Second):
+		t.Fatal("peer did not receive the read")
+	}
 	start = time.Now()
-	if _, err := b.d.RemoteDecisionGet(cancelled, agentKey(agent), "alpha", "", "F-2"); errorCode(err) != "link_uncertain" || time.Since(start) > 2*time.Second {
-		t.Fatalf("cancel: %v after %s", err, time.Since(start))
+	cancel()
+	select {
+	case err := <-result:
+		if errorCode(err) != "link_uncertain" {
+			t.Fatalf("cancel: %v after %s", err, time.Since(start))
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("the local read did not return after cancellation")
 	}
 	// Nothing commits while the request is held before the board. After the release, the sent
 	// acknowledgement can still commit: its client was told uncertain.

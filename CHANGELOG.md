@@ -5,6 +5,30 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- `koinon verdict exec` runs a GitHub merge or Git push bound to an approved local decision
+  card and records the attempt on the local board (#852). Merge-only cards name the base
+  branch and full head. An item card can authorize both repeated non-force work-branch
+  pushes and a merge bound to the exact head with passing review statuses. The item
+  can name its work branch and base before the pull request exists.
+  The executor and `board-verdict.sh` require the base for both forms.
+  Verdict pushes require Git 2.32 or later for isolated Git configuration.
+  The local `decision_get` reply and dashboard card lookup show up to 16 recent
+  command runs. Linked replies omit them.
+  Install and setup can offer the native command rule for Codex, Claude Code and Antigravity.
+  The permissions report names Codex's separate command rules file in
+  `additional_settings_file` when both files are involved and lists both in `changed` when
+  both writes succeed. Codex can accept the command rule while keeping an explicit MCP
+  approval mode. A command rule file error leaves the MCP rule offer available and names the
+  affected file in the report.
+- The installed agent guide shows how to fill in merge and push cards and open a decision
+  card for an unresolved `verdict exec` refusal, with the paired agent as a fallback (#852).
+- The installed guidance block states the scope and limits of the maintainer's item
+  approval. Decision create and edit show the new Where forms in CLI usage and the MCP
+  field description (#852).
+- The `ship` skill describes item and merge-only cards. `scripts/board-verdict.sh`
+  accepts item approvals after `preflight`, `peer-review` and `refusal-review` pass
+  on the live head. It checks reviewer independence when the review records name
+  agent families. The maintainer merges Koinon's promotion pull requests to `main` (#852).
 - `koinon review-worktree` manages detached review checkouts in a fixed private directory
   (#853). Both review skills point to the installed family guide for checkout and cleanup.
   The Antigravity guide supplies opt-in session settings with scoped managed commands and

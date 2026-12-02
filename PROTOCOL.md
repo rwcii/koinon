@@ -2443,6 +2443,55 @@ about 540 pages of 4 KiB under the ordinary admission.
 
 ### Decision items
 
+`POST /v1/decisions/exec` is a local bearer-authenticated command route used by
+`koinon verdict exec`. Its request has `reference`, `directory` (the client's current
+directory for Git push), and `command` (the argument list). The request limit is 8192
+bytes. Target checks and command execution share a two-minute deadline. The daemon checks the current
+card's maintainer origin and the exact snapshot entry against the supported target-bound
+forms in `docs/PERMISSIONS.md`. It checks the target and records an audit start under that
+verdict before running the command. A merge-only card uses `OWNER/REPO#PR->BASE@FULLHEAD` and checks
+the live PR's state, head and base. The old merge form without a base is refused. A work-branch
+push uses `OWNER/REPO:refs/heads/WORK-BRANCH`, with the same ref on both sides of the
+approved non-force push. The daemon pins the local branch in the isolated Git directory.
+Git checks the live remote ref on the non-force push. A separately approved exact lease uses
+`OWNER/REPO:refs/heads/BRANCH@DESTINATION_SHA`. An item card uses
+`OWNER/REPO:refs/heads/WORK-BRANCH->BASE` or `OWNER/REPO:refs/heads/WORK-BRANCH#PR->BASE`
+for both the non-force push and the merge. The snapshot has literal `sha=REVIEWED_HEAD`
+and, for the form without a PR number, `ITEM_PR` in the merge endpoint. The request
+supplies the actual SHA and any deferred PR number. The daemon requires that deferred
+number to match the unique open PR from the approved branch in the same repository to
+the approved base. The open PR and its named work branch in the approved
+repository must have that same head and the base must match. The exact SHA must pass the
+base branch's required GitHub status checks. The daemon reads active rulesets and classic
+protection, excludes the `board-verdict` approval status, and accepts successful commit
+statuses and completed check runs with a successful, skipped or neutral conclusion.
+With no other required checks, use a merge-only card bound to the reviewed head. The
+maintainer merges Koinon promotion PRs to `main` (WDR 004, Decision 8). Success
+returns `{"ok":true,"audit_id":N}`. The card's
+`runs` contains up to 16 retained audit entries with action `verdict-exec`, newest first.
+Each start identifies the card, verdict and command index. A work-branch push also records
+its resolved source SHA and an item merge records its actual head SHA. A confirmed rejection records
+`refused` with a fixed reason, such as `github_http_409`. An unconfirmed result records
+`unknown` with `command_unconfirmed`. Startup marks unfinished runs `unknown` with
+`daemon_restarted`. If writing the result fails, the run remains in progress until that
+startup recovery. Check the live target before retrying.
+
+The route returns these refusal codes:
+
+| Code | Meaning |
+| --- | --- |
+| `verdict_not_approved` | A command needs a current approval on a card in progress. A closed card returns this code. |
+| `verdict_origin_unverified` | The card needs an approval from a verified maintainer. |
+| `verdict_no_commands`, `verdict_command_mismatch` | The approval must contain the exact argument list or the matching item merge template. |
+| `verdict_target_invalid`, `verdict_target_mismatch` | The approved target has an unsupported form, or the command does not match the approved pull request, live base, source repository or work branch. |
+| `verdict_target_unavailable`, `verdict_target_stale` | The live target could not be read, the PR closed, or the approved head or ref changed. |
+| `verdict_review_required` | The base has no required review checks, or its required review results are missing or have not passed on the exact head. |
+| `verdict_checkout_required`, `verdict_source_unavailable` | A push requires Git 2.32 or later, a readable checkout and the named branch or commit. |
+| `verdict_changed` | The approval changed during the live target check. |
+| `verdict_run_in_progress`, `verdict_run_completed` | The same verdict and command already runs or completed. A work-branch command may run again at a different source SHA after completion. |
+| `verdict_remote_refused`, `verdict_run_unconfirmed` | GitHub refused the merge or the command could not confirm its result. |
+| `verdict_result_unrecorded` | The command was attempted and its result could not be recorded. Check the live target. |
+
 Schema 25 adds three ordinary tables (#206, chunk 01): `decision_items`, `decision_recipients`
 and `decision_replays`, with the indexes `(state, kind, id)`, `(state, id)` and
 `(state, archived_at, id)` on items and `(name, item_id)` on recipients. An item is an
@@ -2497,10 +2546,12 @@ of items. Reads move no inbox read or acknowledgement marker and no memory curso
 - `POST /v1/decisions/get` takes `caller` and `reference` and returns every field with
   `state`, `revision`, `author_family`, `author_name`, times, the last close (`closed_by`,
   `closed_at`, `outcome_note`), the current `verdict` with its snapshot and deliveries (or
-  `null`) and `verdicts`, the number of verdicts in its history. A deep-archived reference
-  is `deep_archived` with `details` `moved_at` and `restore`. An unknown reference is
-  `not_found`. Recipients are resolved again on each read: `kind` `participant` (an address)
-  or `peer` (a peer name), or `resolved: false` with `reason` `unknown_name`. A recipient
+  `null`), `verdicts` (the number of verdicts in its history), and `runs` (up to 16 retained
+  command run records, newest first, when available on the local board). Linked replies
+  omit `runs`. A deep-archived reference is `deep_archived` with `details` `moved_at` and
+  `restore`. An unknown reference is `not_found`. Recipients are resolved again on each read:
+  `kind` `participant` (an address) or `peer` (a peer name), or `resolved: false` with
+  `reason` `unknown_name`. A recipient
   `NAME@COMPUTER` resolves when the item is created or edited, against the computers paired
   then (#746): `kind` `remote` with `pair` (the pair ID) and `notice` (the state of its newest
   notice); it keeps that pair through a rename of the computer and later edits. A name for a
@@ -3425,8 +3476,8 @@ from elsewhere. Peer message bodies appear here, escaped, and nowhere else outsi
     argument is accepted. The action never waits for the agent to register. The launcher's
     `--tmux-session` result adds `nested` and `nested_incomplete` when it found nested
     repositories; the sessions view shows the launch record's list with each session registered with it.
-- **Audit log.** A request that fails the session, host, origin or CSRF check writes no record.
-  After those checks, each action writes one record: time, action, target (which ends with
+- **Audit log.** A dashboard request that fails the session, host, origin or CSRF check writes no record.
+  After those checks, each dashboard action writes one record: time, action, target (which ends with
   ` by dashboard`, PDR 009, Decision 4, followed for a verdict by ` at HOST`, the Host of the
   page that posted it, PDR 007, Decision 2), result (`accepted`,
   `refused`, `started` while a launch runs, or `unknown`) and a fixed reason code. A record never
@@ -3438,9 +3489,11 @@ from elsewhere. Peer message bodies appear here, escaped, and nowhere else outsi
   refusal is recorded only when storage can hold it. A launch writes its record first and sets
   the result when the launcher returns; when that update cannot be written, the notice says
   `launched_unrecorded` or `launch_refused_unrecorded`, and the maintenance loop writes the
-  result later without starting anything again. A daemon start sets every launch record still
-  `started` to `unknown` with `daemon_restarted`. The maintenance sweep keeps 90 days and at
-  most 10,000 records.
+  result later without starting anything again. Approved command runs also use the audit log.
+  Their action is `verdict-exec`, their target is `REF verdict N command M`, and their result
+  is `started`, `completed`, `refused` or `unknown`. At startup, the daemon marks any launch
+  or approved command still `started` as `unknown` with `daemon_restarted`. The maintenance
+  sweep keeps 90 days and at most 10,000 records.
 
 Observations are memory-only, allowlisted values: a model ID (at most 128 printable characters),
 context limit and used tokens, an activity state (`busy`, `idle` or `waiting`) and a tmux socket,
@@ -3700,9 +3753,20 @@ missing Grok home is skipped (`grok_config_missing`).
 `koinon setup FAMILY` also reports, in `permissions`, the family's recommended permission
 rules of docs/PERMISSIONS.md: `family`, `settings_file`, `outcome` and, by outcome, `missing`,
 `added`, `different`, `reason` or `note`. `outcome` is `present`, `missing`, `added`,
-`different` (the file sets a rule's key to another value; nothing is added), `unreadable` or
+`different` (the file sets a rule's key to another value and is kept), `unreadable` or
 `manual` (Grok, DeepSeek). Only a yes at a terminal adds rules, with the same refusals as the
-status line. The agy result can include `project_check_source` for the discovered facts file
+status line. When both Codex files need a rule, `additional_settings_file` names the command
+rules file alongside `settings_file` for MCP configuration. The prompt names both files.
+If the user accepts and both writes succeed, `changed` lists both files.
+When only the command rule is missing or added, `settings_file` names `rules/koinon.rules`.
+An explicit Codex MCP mode keeps `outcome: "different"` and `settings_file` for
+`config.toml`. The command rule can still appear independently in `missing` or `added`,
+with its file in `additional_settings_file`. If the MCP rule was added and the command
+rule write failed, the report is `added` with a `reason` and lists the `config.toml`
+change in `changed`.
+A Codex command rule file error sets `command_rule_note` to the diagnostic and that
+file’s path. It leaves the MCP setting outcome available and offers only the rules that
+can be read. The agy result can include `project_check_source` for the discovered facts file
 and `project_check_note` for a lookup, read or validation failure. Missing Git, a missing
 worktree or a missing facts file gives no note. Setup skips the lookup when it removes the
 agy status line. Non-terminal setup and the corresponding `agents` entry for
