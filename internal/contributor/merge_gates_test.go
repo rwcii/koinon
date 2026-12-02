@@ -124,6 +124,7 @@ lens=$(printf '%s\n' "$prompt" | sed -n 's/^You are the \([a-z-]*\) lens.*/\1/p'
 } >> "$FAKE/workers"
 verdict=$(cat "$FAKE/verdict-$lens" 2>/dev/null || echo APPROVE)
 [ "$verdict" != EXIT ] || exit 3
+[ "$verdict" != HANG ] || exec sleep 3
 report="Synthetic $lens report."
 case $lens in
   code) report="$report
@@ -428,6 +429,62 @@ func TestPreflightPublishScript(t *testing.T) {
 			}
 		}
 	})
+	t.Run("blocks every shared credential format and the current home", func(t *testing.T) {
+		const syntheticHome = "/synthetic-private-root"
+		for name, text := range map[string]string{
+			"private key block":               "-----BEGIN OPENSSH PRIVATE KEY-----",
+			"GitHub token":                    "ghp_" + strings.Repeat("A", 36),
+			"GitHub fine-grained token":       "github_pat_" + strings.Repeat("a", 24),
+			"AWS access key":                  "AKIA" + strings.Repeat("Q", 16),
+			"session AWS key":                 "ASIA" + strings.Repeat("Q", 16),
+			"Slack legacy":                    "xoxo-" + strings.Repeat("x", 18),
+			"Slack app":                       "xapp-" + strings.Repeat("x", 18),
+			"Anthropic-style API key":         "sk-ant-" + strings.Repeat("a", 24),
+			"OpenAI-style API key":            "sk-proj-" + strings.Repeat("a", 24),
+			"JWT-shaped credential":           "eyJ" + strings.Repeat("a", 14) + "." + strings.Repeat("b", 14),
+			"xAI API key":                     "xai-" + strings.Repeat("a", 24),
+			"Google API key":                  "AIza" + strings.Repeat("a", 35),
+			"home outside conventional roots": "see " + syntheticHome + "/private.txt",
+		} {
+			t.Run(name, func(t *testing.T) {
+				e := newGateEnv(t)
+				repo, head, base := publishRepository(t, e)
+				reports := t.TempDir()
+				dir := writeResult(t, reports, head, base, "20261123T000000Z-0000000001", true, true)
+				if err := os.WriteFile(filepath.Join(dir, "code.md"), []byte(text+"\n"), 0600); err != nil {
+					t.Fatal(err)
+				}
+				out, err := e.run(t, repo, "preflight-publish.sh",
+					[]string{"PREFLIGHT_REPORTS=" + reports, "HOME=" + syntheticHome}, "42")
+				if err == nil || !strings.Contains(out, "has a secret, a private path or an email address") ||
+					strings.Contains(e.read("calls"), "POST") {
+					t.Fatalf("private report was not refused: %v %s", err, out)
+				}
+			})
+		}
+	})
+	t.Run("report cut retains an exact-boundary newline", func(t *testing.T) {
+		e := newGateEnv(t)
+		repo, head, base := publishRepository(t, e)
+		reports := t.TempDir()
+		dir := writeResult(t, reports, head, base, "20261123T000000Z-0000000001", true, true)
+		const first = "opening report line\n"
+		const last = "last full line "
+		const tail = "outside the limit"
+		report := first + last + strings.Repeat("z", 12000-len(first)-len(last)-1) + "\n" + tail
+		if err := os.WriteFile(filepath.Join(dir, "code.md"), []byte(report), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if out, err := publish(t, e, repo, reports); err != nil {
+			t.Fatalf("publish: %v %s", err, out)
+		}
+		comments := e.read("comments.json")
+		if !strings.Contains(comments, last) || strings.Contains(comments, tail) {
+			t.Fatalf("last in-bounds line present=%t, out-of-bounds line present=%t",
+				strings.Contains(comments, last), strings.Contains(comments, tail))
+		}
+	})
+
 	t.Run("a report that quotes a documented path", func(t *testing.T) {
 		e := newGateEnv(t)
 		repo, head, base := publishRepository(t, e)
@@ -647,6 +704,72 @@ func readResult(t *testing.T, reports string) map[string]any {
 		t.Fatal(err)
 	}
 	return result
+}
+
+func TestPreflightRunnerChecksSymlinksBeforeStartingWorkers(t *testing.T) {
+	for _, name := range []string{"inside", "outside absolute", "outside relative"} {
+		t.Run(name, func(t *testing.T) {
+			e := newGateEnv(t)
+			repo := gateRepository(t, e, true)
+			target := "../uncreated-fixture"
+			link := filepath.Join(repo, "test link")
+			switch name {
+			case "inside":
+				if err := os.WriteFile(filepath.Join(repo, "fixture.txt"), []byte("local fixture"), 0600); err != nil {
+					t.Fatal(err)
+				}
+				dir := filepath.Join(repo, "links")
+				if err := os.Mkdir(dir, 0700); err != nil {
+					t.Fatal(err)
+				}
+				link = filepath.Join(dir, "test link")
+				target = "../fixture.txt"
+			case "outside absolute":
+				target = filepath.Join(t.TempDir(), "uncreated-fixture")
+			}
+			if err := os.Symlink(target, link); err != nil {
+				t.Fatal(err)
+			}
+			for _, args := range [][]string{{"add", "."}, {"commit", "-qm", "test link"}} {
+				cmd := exec.Command("git", append([]string{"-C", repo, "-c", "user.name=Synthetic",
+					"-c", "user.email=fixture@example.invalid", "-c", "commit.gpgsign=false"}, args...)...)
+				cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1")
+				if output, err := cmd.CombinedOutput(); err != nil {
+					t.Fatalf("git %v: %v %s", args, err, output)
+				}
+			}
+			out, err := e.run(t, repo, "preflight-run.sh",
+				[]string{"PREFLIGHT_REPORTS=" + t.TempDir()}, "--base", "base")
+			if name == "inside" {
+				if err != nil || e.read("workers") == "" {
+					t.Fatalf("inside link: %v %s", err, out)
+				}
+			} else if err == nil || !strings.Contains(out, "unsafe symbolic link") || e.read("workers") != "" {
+				t.Fatalf("outside link was not stopped before worker start: %v %s", err, out)
+			}
+		})
+	}
+}
+
+func TestPreflightWorkerDeadline(t *testing.T) {
+	e := newGateEnv(t)
+	repo := gateRepository(t, e, true)
+	reports := t.TempDir()
+	e.write(t, "verdict-security", "HANG")
+	out, err := e.run(t, repo, "preflight-run.sh",
+		[]string{"PREFLIGHT_REPORTS=" + reports, "PREFLIGHT_WORKER_TIMEOUT_SECONDS=1"}, "--base", "base")
+	exit, _ := err.(*exec.ExitError)
+	result := readResult(t, reports)
+	if exit == nil || exit.ExitCode() != 2 || result["approved"] != false ||
+		!strings.Contains(out, "security failed: the claude worker timed out (limit 1s)") {
+		t.Fatalf("deadline: %v %s", err, out)
+	}
+	lenses := result["lenses"].([]any)
+	first, next := lenses[0].(map[string]any), lenses[1].(map[string]any)
+	if first["verdict"] != "failed" || !strings.Contains(first["reason"].(string), "timed out") ||
+		next["verdict"] != "approve" {
+		t.Fatalf("lens results: %v", lenses)
+	}
 }
 
 func TestPreflightRunScript(t *testing.T) {

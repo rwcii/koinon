@@ -5,6 +5,10 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- Preflight checks links before starting workers, gives each lens a configurable deadline,
+  shares its credential patterns with the decision daemon and retains complete lines at
+  the public report limit (#802).
+
 ## 2026-12-02 — Pair quality reports and preflight evidence
 
 This release adds a catalog setup item for pair quality at sprint closeout and records

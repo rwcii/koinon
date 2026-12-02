@@ -12,3 +12,9 @@ var PreflightRunner []byte
 //
 //go:embed pair-quality.sh
 var PairQualityReporter []byte
+
+// PreflightCredentialFormats lists the named POSIX ERE and Go-compatible patterns
+// used in decision text and public preflight reports (#802).
+//
+//go:embed preflight-credential-formats.tsv
+var PreflightCredentialFormats string

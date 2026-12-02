@@ -49,6 +49,20 @@ while [ $# -gt 0 ]; do
 done
 command -v jq >/dev/null || die "jq is required"
 command -v claude >/dev/null || die "claude is not on PATH"
+worker_limit=${PREFLIGHT_WORKER_TIMEOUT_SECONDS:-1800}
+case "$worker_limit" in
+''|*[!0-9]*) die "PREFLIGHT_WORKER_TIMEOUT_SECONDS must be a positive integer" ;;
+esac
+[ "$worker_limit" -gt 0 ] 2>/dev/null || die "PREFLIGHT_WORKER_TIMEOUT_SECONDS must be a positive integer"
+if command -v perl >/dev/null; then
+	worker_timer=perl
+elif command -v timeout >/dev/null; then
+	worker_timer=timeout
+elif command -v gtimeout >/dev/null; then
+	worker_timer=gtimeout
+else
+	die "Perl or coreutils timeout is required for the worker deadline"
+fi
 
 [ -z "$(git status --porcelain --untracked-files=no)" ] || die "commit your change first: the run reviews commits, not the working tree"
 head=$(git rev-parse HEAD)
@@ -95,6 +109,93 @@ for lens in $lenses; do
 		die "the lens $lens has no text in $policy_path, and no standard lens $lens in $skill_path at $policy_commit or from koinon preflight brief"
 done
 
+# Resolve links component by component inside the frozen checkout, without opening target files.
+# A link can change what a later parent-directory component means.
+check_links() {
+	find "$1" -type l -exec /bin/sh -c '
+		root=$1
+		shift
+		unsafe() {
+			name=$(printf "%s" "${link#"$root"/}" | LC_ALL=C tr -c "[:print:]" "?")
+			printf "preflight-run: unsafe symbolic link %s\n" "$name" >&2
+			exit 1
+		}
+		for link do
+			current=$root
+			remaining=${link#"$root"/}
+			hops=0
+			while [ -n "$remaining" ]; do
+				part=${remaining%%/*}
+				case "$remaining" in */*) remaining=${remaining#*/} ;; *) remaining= ;; esac
+				case "$part" in
+				""|.) continue ;;
+				..) [ "$current" != "$root" ] || unsafe
+					current=${current%/*}
+					continue ;;
+				esac
+				candidate=$current/$part
+				if [ ! -L "$candidate" ]; then
+					current=$candidate
+					continue
+				fi
+				hops=$((hops + 1))
+				[ "$hops" -le 40 ] || unsafe
+				target=$(readlink "$candidate" && printf .) || unsafe
+				target=${target%.}
+				target=${target%?} # remove the newline that readlink writes
+				case "$target" in
+				"$root"|"$root"/*) current=$root; target=${target#"$root"} ;;
+				/*) unsafe ;;
+				esac
+				remaining=$target/$remaining
+			done
+		done
+	' sh "$1" {} +
+}
+
+# A dedicated child group lets a deadline stop the worker and its descendants. The Perl path
+# works without GNU timeout. Its marker distinguishes the deadline from any ordinary exit.
+run_worker() {
+	deadline_marker=$1
+	shift
+	if [ "$worker_timer" != perl ]; then
+		"$worker_timer" -k 2 "$worker_limit" "$@"
+		return $?
+	fi
+	perl -MPOSIX=WNOHANG,setpgid -MTime::HiRes=clock_gettime,CLOCK_MONOTONIC,sleep -e '
+		my ($seconds, $marker, @command) = @ARGV;
+		my $interrupted = 0;
+		$SIG{INT} = sub { $interrupted = 2 };
+		$SIG{TERM} = sub { $interrupted = 15 };
+		my $pid = fork();
+		defined $pid or die "cannot fork preflight worker: $!";
+		if ($pid == 0) {
+			defined setpgid(0, 0) or die "cannot isolate preflight worker: $!";
+			exec @command;
+			die "cannot start preflight worker: $!";
+		}
+		my $deadline = clock_gettime(CLOCK_MONOTONIC) + $seconds;
+		while (!$interrupted) {
+			my $result = waitpid($pid, WNOHANG);
+			if ($result == $pid) {
+				exit (($? & 127) ? 128 + ($? & 127) : $? >> 8);
+			}
+			next if $result == -1 && $!{EINTR};
+			$result >= 0 or die "cannot check preflight worker: $!";
+			my $left = $deadline - clock_gettime(CLOCK_MONOTONIC);
+			last if $left <= 0;
+			sleep($left < 0.05 ? $left : 0.05);
+		}
+		# The child is still ours to reap. Its PID cannot identify an unrelated process here.
+		kill "KILL", -$pid, $pid;
+		waitpid($pid, 0);
+		exit 128 + $interrupted if $interrupted;
+		open my $out, ">", $marker or die "cannot record preflight deadline: $!";
+		close $out or die "cannot close preflight deadline: $!";
+		exit 124;
+	' "$worker_limit" "$deadline_marker" "$@"
+}
+
 reports=${PREFLIGHT_REPORTS:-}
 if [ -z "$reports" ]; then
 	common=$(git rev-parse --path-format=absolute --git-common-dir)
@@ -114,6 +215,7 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT TERM
 git worktree add --quiet --detach "$work/head" "$head" || die "cannot make the frozen worktree"
+check_links "$work/head" || die "a link in the frozen worktree could not be kept within it"
 mkdir "$work/no-forge" "$work/head/.preflight"
 # The worker reads the change from these files. The person's diff settings do not shape them.
 git diff --no-ext-diff --no-color --no-textconv --src-prefix=a/ --dst-prefix=b/ "$merge_base...$head" >"$work/head/.preflight/change.diff"
@@ -148,10 +250,11 @@ EOF
 	report=$out/$lens.md
 	usage=$out/$lens.usage.json
 	raw=$out/$lens.raw
+	timeout_flag=$out/$lens.timeout
 	set +e
 	(
 		cd "$work/head" &&
-			env -u GH_TOKEN -u GITHUB_TOKEN -u GH_ENTERPRISE_TOKEN -u GITHUB_ENTERPRISE_TOKEN \
+			run_worker "$timeout_flag" env -u GH_TOKEN -u GITHUB_TOKEN -u GH_ENTERPRISE_TOKEN -u GITHUB_ENTERPRISE_TOKEN \
 				-u SSH_AUTH_SOCK -u KOINON_LAUNCH_ID -u KOINON_STATE_DIR -u KOINON_DAEMON_ADDRESS \
 				-u CLAUDECODE -u CLAUDE_CODE_SESSION_ID -u CLAUDE_CODE_ENTRYPOINT \
 				GH_CONFIG_DIR="$work/no-forge" GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=/bin/false \
@@ -163,7 +266,9 @@ EOF
 	worker=$?
 	set -e
 	reason=
-	if [ "$worker" -ne 0 ]; then
+	if [ -f "$timeout_flag" ] || { [ "$worker_timer" != perl ] && { [ "$worker" -eq 124 ] || [ "$worker" -eq 137 ]; }; }; then
+		reason="the claude worker timed out (limit ${worker_limit}s)"
+	elif [ "$worker" -ne 0 ]; then
 		reason="the claude worker exited with status $worker"
 	else
 		jq -r '.result // empty' "$raw" >"$report" 2>/dev/null || reason="the claude worker's answer is not JSON"

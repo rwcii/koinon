@@ -493,6 +493,12 @@ below):
 - The `preflight` status is `success` only when all lenses approve, and `failure` on a
   REJECT or a failed lens. It is a required status: a pull request merges only with a passing
   preflight on its head.
+- The runner checks symbolic links in its frozen worktree before starting workers. A link
+  whose path leaves that checkout stops the run. A lens has 1,800 seconds by default.
+  Set `PREFLIGHT_WORKER_TIMEOUT_SECONDS` to a positive integer to change that limit. The
+  runner uses Perl or coreutils `timeout` and records an expired worker as failed before
+  continuing with the next lens. The public report scan and the decision daemon use the
+  shared credential formats shipped beside the publish script (#802).
 - After `peer-review` and `refusal-review` pass, the author puts a card on the decision board
   whose Where field is exactly the target `OWNER/REPO#PR@HEAD`, with the full head, and whose
   context gives the preflight result and each open preflight finding with what the author did
