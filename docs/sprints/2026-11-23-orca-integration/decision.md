@@ -105,7 +105,7 @@ computers. Today:
     complete. A patch number fits: one new optional setup item and new comment fields,
     no schema or command change." The release carries #858. At `54f0605`, #852, #844
     and #870 are unmerged.
-  - **#870 reference:** The v0.13.7 preparation commit `40f444e` cites #870 to clarify
+  - **#870 reference:** The v0.13.7 preparation commit `63b1428` (#881) cites #870 to clarify
     release scope. [#870](https://github.com/rwcii/koinon/issues/870) tracks recording in
     PDR 005 and documenting in the installed guide the rule that questions awaiting the
     maintainer go on the decision board. That work is outside the v0.13.7 release scope.
