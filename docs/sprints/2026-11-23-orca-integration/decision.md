@@ -96,8 +96,9 @@ computers. Today:
   - **Decided by:** Robert Capps. **Date:** 2026-12-02, 07:29 UTC, decision board: approved,
     with no note, a card titled "Release develop as v0.13.7 (pair quality, #858) after
     the release preparation PR merges?"
-  - **Context:** The maintainer said on 2026-11-01, "clear the version number with me
-    on publishes". PR #875 merged #858 into develop at `54f0605`. The options were
+  - **Context:** The [system-link release decision](../2026-11-12-system-link/decision.md)
+    records the 2026-11-01 direction to clear the release number with the maintainer.
+    PR #875 merged #858 into develop at `54f0605`. The options were
     v0.13.7, v0.14.0 to mark the new catalog item, or waiting to release with #870.
   - **Decision:** The recommendation on the approved card, written by its author,
     was "Release develop as v0.13.7." Prepare the release on develop, then promote and
