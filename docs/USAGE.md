@@ -76,10 +76,10 @@ no file bodies, private home paths or native provenance IDs. Facts have separate
 project evidence: optional absent sidecars need no file; required missing/incomplete facts
 affect the step that needs them. A marked guidance fragment is compared independently of
 surrounding instructions. The `setup.guidance` fragment, for a project's `AGENTS.md`, points to
-`koinon guide` and the catalog, and says that the maintainer's verdict on the decision board
-approves the action that the approved revision of its card recommends, at the repository, pull
-request and head that its Where names, and no other action (PDR 005, Decision 3). A collection
-also reports every declared target.
+`koinon guide` and the catalog. It describes item approval for work-branch pushes, fix
+rounds, preflight runs and a merge at the reviewed head. A card for a separate action
+approves the action and target its approved revision recommends (PDR 005, Decision 3).
+A collection also reports every declared target.
 
 Known same-name copies are checked in both scopes. Matching content is
 `duplicate_discovery`; differing content is `name_conflict`. Unreadable/unverified roots

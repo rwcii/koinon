@@ -374,6 +374,8 @@ The merge target follows [WDR 004, Decision 8](../../engineering/wdr/004-publica
   names from active GitHub rulesets and classic protection. It reads the exact head's
   status rollup for this pull request, requires each named check to pass as GitHub
   defines it, and leaves the approval marker `board-verdict` out of that check.
+  In projects that share a GitHub account, independent review procedures establish
+  who reviewed the commit (WDR 004, Decision 8).
   A base with no other required checks gives the item command no review evidence.
   In that case a merge-only card lets the maintainer approve the exact reviewed head.
   GitHub checks the submitted SHA at merge time. The audit records the actual head.

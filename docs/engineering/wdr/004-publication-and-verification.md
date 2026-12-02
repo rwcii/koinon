@@ -643,7 +643,8 @@ below):
 
 ### Rationale
 
-1. The maintainer approves each change into `develop` on the board, with its exact head.
+1. The maintainer approves the item or its exact-head merge on the board. The merge
+   runs at the head that passed review (PDR 005, Decision 3).
 2. The statuses show on the pull request which gates passed, for that head.
 3. Each lens of the preflight sees the change in a fresh context, before the independent
    reviews.

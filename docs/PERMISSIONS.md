@@ -68,8 +68,9 @@ you add the command to the card. Keep `REVIEWED_HEAD` literal in an item merge t
   PR and its named work branch in the approved repository must both have that head, the
   live base must match, and its required GitHub status checks must pass on that SHA.
   The executor reads active rulesets and classic protection and excludes the
-  `board-verdict` approval status. If the base has no other required checks, use the
-  merge-only form with the full reviewed head. This form requires the PR number.
+  `board-verdict` approval status. In projects that share a GitHub login, independent
+  review procedures establish who reviewed the commit. If the base has no other required
+  checks, use the merge-only form with the full reviewed head. This form requires the PR number.
   Before GitHub assigns it, follow the project's existing procedure for initial
   publication and PR creation.
 - Git push with an exact destination lease. Use Where `OWNER/REPO:refs/heads/BRANCH@DESTINATION_SHA` and the command

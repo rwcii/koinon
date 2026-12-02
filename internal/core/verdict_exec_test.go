@@ -274,7 +274,7 @@ func TestVerdictWorkBranchPushPinsEachReviewedHead(t *testing.T) {
 			got = append(got, git(dir, "rev-parse", "--verify", ref))
 			return nil, nil
 		}
-		return runVerdictCommand(ctx, dir, env, args...)
+		return runVerdictCommand(ctx, dir, append(env, "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1"), args...)
 	}
 	request := verdictExecution{Reference: reference, Directory: checkout, Command: argv}
 	for _, head := range heads {
