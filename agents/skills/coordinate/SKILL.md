@@ -16,6 +16,10 @@ manifest for the members, their panes and their approved work.
 
 ## Review before you relay
 
+When the manifest lists teams, use it to find your team and its deliverable. When the
+team has a manager, report the claims you checked and corrected, with the sources you
+read, and send draft card premises to that manager (PDR 002, Decision 5).
+
 Before relaying any member's claim, proposal or escalation to another member or to the
 maintainer, read the named primary source and judge it: is it true; should the thing exist;
 does a record, a standing decision or a catalog skill cover it; is it the smallest fix for the

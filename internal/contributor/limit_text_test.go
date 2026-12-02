@@ -82,6 +82,7 @@ func TestSkillTextHasNoLimitPhrases(t *testing.T) {
 		"check":        {"When a required check\nfails, fix the cause and run the check again."},
 		"handoff":      {"`_handoff/` directory of the main checkout", "When the output is `not ready`, stop: tell the maintainer which check failed, with the output,\nand write no handoff.", "Report the path of the new file."},
 		"koinon-guide": {"report the command and its output to the maintainer."},
+		"manage":       {"Check one primary source for each claim and plan.", "Write any card that decides for more than one team."},
 		"pair": {"The driver edits,\nstages and commits.", "takes a material disagreement to the maintainer.",
 			"When the increment is committed, tested and has no accepted blocker, hand over the exact hash",
 			"Do not swap during an unfinished fix or check."},

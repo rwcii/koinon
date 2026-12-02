@@ -97,6 +97,8 @@ into a dated release section when promoted to `main`.
   integration-to-develop pull request, and verifying every planned chunk merged plus the
   user-facing code path and acceptance result before reporting completion or starting release
   (#873).
+- The `manage` skill reviews lead coordinators' evidence and cross-team decisions. Team
+  launch, stop and recovery procedures can use teams in the private manifest (#829).
 
 ## 2026-12-02 — Pair quality reports and preflight evidence
 
