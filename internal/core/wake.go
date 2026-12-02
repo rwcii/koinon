@@ -335,28 +335,39 @@ func (s *Store) claimWake(ctx context.Context, key Key, offer bool) (batch *wake
 	return b, notice, attempts, s.wake.send, nil
 }
 
+// waitWakeInFlightOnce waits for at most one in-flight wake submission targeting any of keys
+// to finish, releasing wake.mu while waiting so unrelated sessions stay unblocked (#844).
+// It reports whether it had to release wake.mu to wait. Caller holds wake.mu; wake.mu is held on return.
+func (s *Store) waitWakeInFlightOnce(ctx context.Context, keys ...Key) (bool, error) {
+	var wait chan struct{}
+	for _, k := range keys {
+		if ch := s.wake.inFlight[k]; ch != nil {
+			wait = ch
+			break
+		}
+	}
+	if wait == nil {
+		return false, nil
+	}
+	s.wake.mu.Unlock()
+	select {
+	case <-wait:
+		s.wake.mu.Lock()
+		return true, nil
+	case <-ctx.Done():
+		s.wake.mu.Lock()
+		return false, ctx.Err()
+	}
+}
+
 // waitWakeInFlight waits for any in-flight wake submission targeting any of keys to finish,
 // releasing wake.mu while waiting so unrelated sessions stay unblocked (#844).
 // Caller holds wake.mu; wake.mu is held on return.
 func (s *Store) waitWakeInFlight(ctx context.Context, keys ...Key) error {
 	for {
-		var wait chan struct{}
-		for _, k := range keys {
-			if ch := s.wake.inFlight[k]; ch != nil {
-				wait = ch
-				break
-			}
-		}
-		if wait == nil {
-			return nil
-		}
-		s.wake.mu.Unlock()
-		select {
-		case <-wait:
-			s.wake.mu.Lock()
-		case <-ctx.Done():
-			s.wake.mu.Lock()
-			return ctx.Err()
+		waited, err := s.waitWakeInFlightOnce(ctx, keys...)
+		if err != nil || !waited {
+			return err
 		}
 	}
 }

@@ -96,13 +96,23 @@ func (s *Store) chooseHolder(ctx context.Context, address string, k Key, revisio
 	if address == "" || len(address) > 256 || !validKey(k.Family, k.ID) || revision <= 0 {
 		return "", ErrInvalid
 	}
-	waitKeys := []Key{k, {k.Family, participantKey(address)}}
-	var currentHolder string
-	if err := s.db.QueryRowContext(ctx, `SELECT holder_id FROM names WHERE name=? AND kind='alias'`, address).Scan(&currentHolder); err == nil && currentHolder != "" {
-		waitKeys = append(waitKeys, Key{k.Family, currentHolder})
-	}
-	if err := s.waitWakeInFlight(ctx, waitKeys...); err != nil {
-		return "", err
+	for {
+		waitKeys := []Key{k, {k.Family, participantKey(address)}}
+		var currentHolder string
+		err := s.db.QueryRowContext(ctx, `SELECT holder_id FROM names WHERE name=? AND kind='alias'`, address).Scan(&currentHolder)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return "", err
+		}
+		if err == nil && currentHolder != "" {
+			waitKeys = append(waitKeys, Key{k.Family, currentHolder})
+		}
+		waited, err := s.waitWakeInFlightOnce(ctx, waitKeys...)
+		if err != nil {
+			return "", err
+		}
+		if !waited {
+			break
+		}
 	}
 	tx, err := s.begin(ctx, control)
 	if err != nil {

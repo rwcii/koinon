@@ -556,3 +556,73 @@ func TestAgyWakeChooseHolderWaitsForInFlightSend(t *testing.T) {
 		t.Fatalf("ChooseHolder: %v", err)
 	}
 }
+
+// Register waits for an in-flight wake targeting a participant or its current holder before
+// same-host succession retires and replaces the holder (#844).
+func TestAgyWakeRegisterSameHostSuccessorWaitsForInFlightSend(t *testing.T) {
+	s, h, advance := successionStore(t)
+	ctx := context.Background()
+	repo := namedRepo(t, "koinon")
+	h.set(100, 7)
+	sender := joinAs(t, s, "claude", "synthetic-sender", repo, "")
+	holder := arrive(t, s, arrival{family: "agy", id: "synthetic-holder-1", repo: repo, pid: 100, pane: "%1", toolCall: true})
+	if !holder.HoldsAddress || holder.Address == "" {
+		t.Fatalf("holder does not hold participant address: %+v", holder)
+	}
+	advance(31 * time.Second)
+	if _, err := s.Send(ctx, Key{sender.Family, sender.ID}, holder.Address, "for participant"); err != nil {
+		t.Fatal(err)
+	}
+	started, release := make(chan struct{}), make(chan struct{})
+	s.wake.send = func(context.Context, Session, string) wakeResult {
+		close(started)
+		<-release
+		return accepted()
+	}
+	wakeDone := make(chan error, 1)
+	go func() { wakeDone <- s.wakeStep(ctx) }()
+	<-started
+
+	launch, err := s.CreateLaunch(ctx, LaunchTarget{Family: "agy", Directory: repo, CLI: "/synthetic/cli", HostPID: 100})
+	if err != nil {
+		close(release)
+		t.Fatal(err)
+	}
+	type regResult struct {
+		s   Session
+		err error
+	}
+	regDone := make(chan regResult, 1)
+	go func() {
+		next, err := s.Register(ctx, Registration{
+			Family:     "agy",
+			ID:         "synthetic-holder-2",
+			Repository: repo,
+			Directory:  repo,
+			TTLSeconds: 900,
+			LaunchID:   launch,
+			Ancestors:  []int{100},
+			ToolCall:   true,
+			Tmux:       &TmuxPane{Socket: "/synthetic/tmux/default", Pane: "%1"},
+		})
+		regDone <- regResult{next, err}
+	}()
+	select {
+	case got := <-regDone:
+		close(release)
+		t.Fatalf("Register completed while holder wake was in flight: %+v err=%v", got.s, got.err)
+	case <-time.After(300 * time.Millisecond):
+	}
+	close(release)
+	if err := <-wakeDone; err != nil {
+		t.Fatalf("wakeStep: %v", err)
+	}
+	got := <-regDone
+	if got.err != nil {
+		t.Fatalf("Register: %v", got.err)
+	}
+	if !got.s.HoldsAddress || got.s.Address != holder.Address {
+		t.Fatalf("successor did not take address: %+v", got.s)
+	}
+	wantSuccession(t, got.s, "succeeded", "same_host", holder.Name)
+}
