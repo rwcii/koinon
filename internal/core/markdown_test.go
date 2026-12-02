@@ -23,9 +23,10 @@ func TestRenderMarkdownSubset(t *testing.T) {
 		{"tilde fence and unclosed fence", "~~~\na\n\nb", `<div class="command"><pre><code>a` + "\n\n" + `b</code></pre><button type="button" class="copy">Copy</button></div>`},
 		{"non-ASCII code for reading", "```\nprint(\"héllo ✓\")\n```", `<div class="command"><pre><code>print(&#34;héllo ✓&#34;)</code></pre><button type="button" class="copy">Copy</button></div>`},
 		{"raw HTML is inert", "<script>alert(1)</script><img src=x onerror=alert(1)>", "<p>&lt;script&gt;alert(1)&lt;/script&gt;&lt;img src=x onerror=alert(1)&gt;</p>"},
-		{"non-http links stay literal and http(s) URLs get copy", "[x](javascript:alert(1)) ![i](http://e/i.png)", `<p>[x](javascript:alert(1)) ![i](<span class="copy-link"><code>http://e/i.png</code><button type="button" class="copy">Copy</button></span>)</p>`},
+		{"non-http links and images stay literal", "[x](javascript:alert(1)) ![i](http://e/i.png)", "<p>[x](javascript:alert(1)) ![i](http://e/i.png)</p>"},
 		{"https URL with trailing punctuation and underscores", "See https://example.com/a_b/pull/820.", `<p>See <span class="copy-link"><code>https://example.com/a_b/pull/820</code><button type="button" class="copy">Copy</button></span>.</p>`},
-		{"bracketed markdown link with https URL", "Review [PR #820](https://example.com/pull/820) first.", `<p>Review [PR #820](<span class="copy-link"><code>https://example.com/pull/820</code><button type="button" class="copy">Copy</button></span>) first.</p>`},
+		{"bracketed markdown link keeps exact destination punctuation", "Review [example](https://example.invalid/path!) first.", `<p>Review [example](<span class="copy-link"><code>https://example.invalid/path!</code><button type="button" class="copy">Copy</button></span>) first.</p>`},
+		{"bare URL stops at Unicode whitespace", "See https://example.invalid/a\u00a0prose", `<p>See <span class="copy-link"><code>https://example.invalid/a</code><button type="button" class="copy">Copy</button></span>` + "\u00a0prose</p>"},
 		{"https URL with balanced parentheses", "Read (https://en.wikipedia.org/wiki/Foo_(bar)) now", `<p>Read (<span class="copy-link"><code>https://en.wikipedia.org/wiki/Foo_(bar)</code><button type="button" class="copy">Copy</button></span>) now</p>`},
 		{"inline code URL stays literal", "run `curl https://example.com/a`", "<p>run <code>curl https://example.com/a</code></p>"},
 		{"prefixed scheme stays literal", "javascript:https://example.com foohttp://example.com https://", "<p>javascript:https://example.com foohttp://example.com https://</p>"},
@@ -58,14 +59,19 @@ func TestRenderMarkdownOnlyEmitsSubsetTags(t *testing.T) {
 }
 
 // TestRenderMarkdownLinearTime renders the largest context field filled with unmatched
-// delimiters; each failed search is remembered, so this stays fast.
+// delimiters, repeated URLs, and trailing closing delimiters so this stays linear and fast.
 func TestRenderMarkdownLinearTime(t *testing.T) {
-	for _, unit := range []string{"*a ", "**a ", "_a ", "`a ", "``a ", "a_", "* ", "https:// ", "http:// "} {
-		in := strings.Repeat(unit, decisionContextLimit/len(unit))
+	inputs := []string{
+		"https://example.invalid/" + strings.Repeat(")", decisionContextLimit-32),
+	}
+	for _, unit := range []string{"*a ", "**a ", "_a ", "`a ", "``a ", "a_", "* ", "https:// ", "http:// ", "https://a.b/x ", "[a](https://a.b/x) ", "![a](https://a.b/x) ", "[a "} {
+		inputs = append(inputs, strings.Repeat(unit, decisionContextLimit/len(unit)))
+	}
+	for _, in := range inputs {
 		start := time.Now()
 		renderMarkdown(in)
 		if d := time.Since(start); d > time.Second {
-			t.Fatalf("%q repeated took %v", unit, d)
+			t.Fatalf("input prefix %q took %v", in[:min(len(in), 32)], d)
 		}
 	}
 }

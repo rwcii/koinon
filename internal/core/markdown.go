@@ -146,78 +146,121 @@ func listItem(line string) (ordered bool, start int, rest string, ok bool) {
 	return false, 0, "", false
 }
 
-// writeInline writes one line with inline code, emphasis and copyable http/https URLs.
-// A delimiter without its match is literal text. Each search for a closing delimiter or
-// missing URL scheme is remembered when it fails, so a line takes linear time.
+// writeInline writes one line with inline code, emphasis and copyable http/https URLs in
+// a single advancing scan. A delimiter without its match is literal text, and Markdown
+// images stay literal text. Failed delimiter searches are remembered so a line takes
+// linear time.
 func writeInline(b *strings.Builder, s string) {
 	missing := map[string]bool{}
 	var prev rune
-	for s != "" {
-		i := strings.IndexAny(s, "`*_")
-		u, uScheme := nextHTTPURL(s, missing)
-		if u >= 0 && (i < 0 || u < i) {
-			if u > 0 {
-				template.HTMLEscape(b, []byte(s[:u]))
-				prev, _ = utf8.DecodeLastRuneInString(s[:u])
-				s = s[u:]
+	plain := 0
+	flush := func(to int) {
+		if to > plain {
+			template.HTMLEscape(b, []byte(s[plain:to]))
+			prev, _ = utf8.DecodeLastRuneInString(s[plain:to])
+			plain = to
+		}
+	}
+	prevAt := func(pos int) rune {
+		if pos > plain {
+			r, _ := utf8.DecodeLastRuneInString(s[plain:pos])
+			return r
+		}
+		return prev
+	}
+	for pos := 0; pos < len(s); {
+		switch s[pos] {
+		case '!':
+			if pos+1 < len(s) && s[pos+1] == '[' {
+				if _, _, consumed, ok := matchMarkdownLink(s[pos+1:], missing); ok {
+					pos += 1 + consumed
+					continue
+				}
 			}
-			if raw, ok := matchHTTPURL(s, uScheme, prev); ok {
-				b.WriteString(`<span class="copy-link"><code>`)
-				template.HTMLEscape(b, []byte(raw))
-				b.WriteString(`</code><button type="button" class="copy">Copy</button></span>`)
-				prev, _ = utf8.DecodeLastRuneInString(raw)
-				s = s[len(raw):]
+			pos++
+		case '[':
+			if label, dest, consumed, ok := matchMarkdownLink(s[pos:], missing); ok {
+				if hasHTTPURLHost(dest) {
+					flush(pos)
+					b.WriteByte('[')
+					writeInline(b, label)
+					b.WriteString("](")
+					writeCopyLink(b, dest)
+					b.WriteByte(')')
+					pos += consumed
+					plain = pos
+					prev = ')'
+					continue
+				}
+			}
+			pos++
+		case 'h':
+			scheme := ""
+			if strings.HasPrefix(s[pos:], "https://") {
+				scheme = "https://"
+			} else if strings.HasPrefix(s[pos:], "http://") {
+				scheme = "http://"
+			}
+			if scheme != "" {
+				if raw, ok := matchBareHTTPURL(s[pos:], scheme, prevAt(pos)); ok {
+					flush(pos)
+					writeCopyLink(b, raw)
+					pos += len(raw)
+					plain = pos
+					prev, _ = utf8.DecodeLastRuneInString(raw)
+					continue
+				}
+				pos += len(scheme)
 				continue
 			}
-			template.HTMLEscape(b, []byte(s[:len(uScheme)]))
-			prev = '/'
-			s = s[len(uScheme):]
-			continue
-		}
-		if i < 0 {
-			template.HTMLEscape(b, []byte(s))
-			return
-		}
-		if i > 0 {
-			template.HTMLEscape(b, []byte(s[:i]))
-			prev, _ = utf8.DecodeLastRuneInString(s[:i])
-			s = s[i:]
-		}
-		if s[0] == '`' {
+			pos++
+		case '`':
 			n := 1
-			for n < len(s) && s[n] == '`' {
+			for pos+n < len(s) && s[pos+n] == '`' {
 				n++
 			}
-			if end := closingTicks(s[n:], n, missing); end >= 0 {
-				code := s[n : n+end]
+			if end := closingTicks(s[pos+n:], n, missing); end >= 0 {
+				flush(pos)
+				code := s[pos+n : pos+n+end]
 				if len(code) > 1 && code[0] == ' ' && code[len(code)-1] == ' ' && strings.Trim(code, " ") != "" {
 					code = code[1 : len(code)-1]
 				}
 				b.WriteString("<code>")
 				template.HTMLEscape(b, []byte(code))
 				b.WriteString("</code>")
-				s = s[n+end+n:]
+				pos += n + end + n
+				plain = pos
 				prev = '`'
 				continue
 			}
-			b.WriteString(s[:n])
-			s, prev = s[n:], '`'
-			continue
-		}
-		if n, end := emphasis(s, prev, missing); n > 0 {
-			tag := "em"
-			if n == 2 {
-				tag = "strong"
+			pos += n
+		case '*', '_':
+			if n, end := emphasis(s[pos:], prevAt(pos), missing); n > 0 {
+				flush(pos)
+				tag := "em"
+				if n == 2 {
+					tag = "strong"
+				}
+				b.WriteString("<" + tag + ">")
+				writeInline(b, s[pos+n:pos+n+end])
+				b.WriteString("</" + tag + ">")
+				prev = rune(s[pos])
+				pos += n + end + n
+				plain = pos
+				continue
 			}
-			b.WriteString("<" + tag + ">")
-			writeInline(b, s[n:n+end])
-			b.WriteString("</" + tag + ">")
-			s, prev = s[n+end+n:], rune(s[0])
-			continue
+			pos++
+		default:
+			pos++
 		}
-		b.WriteByte(s[0])
-		s, prev = s[1:], rune(s[0])
 	}
+	flush(len(s))
+}
+
+func writeCopyLink(b *strings.Builder, raw string) {
+	b.WriteString(`<span class="copy-link"><code>`)
+	template.HTMLEscape(b, []byte(raw))
+	b.WriteString(`</code><button type="button" class="copy">Copy</button></span>`)
 }
 
 // closingTicks finds a run of exactly n backticks in s and returns its offset, or -1.
@@ -280,60 +323,125 @@ func wordRune(r rune) bool {
 	return r == '_' || unicode.IsLetter(r) || unicode.IsDigit(r)
 }
 
-// nextHTTPURL returns the earliest offset of "http://" or "https://" in s, or -1.
-func nextHTTPURL(s string, missing map[string]bool) (int, string) {
-	best, scheme := -1, ""
-	for _, prefix := range []string{"https://", "http://"} {
-		if missing[prefix] {
-			continue
-		}
-		j := strings.Index(s, prefix)
-		if j < 0 {
-			missing[prefix] = true
-			continue
-		}
-		if best < 0 || j < best {
-			best, scheme = j, prefix
-		}
-	}
-	return best, scheme
+func isURLStopRune(r rune) bool {
+	return unicode.IsSpace(r) || r < 0x20 || r == 0x7f || strings.ContainsRune("<>\"'`", r)
 }
 
-// matchHTTPURL extracts an http:// or https:// URL at the start of s when preceded by a
-// safe boundary and followed by a host character, trimming trailing sentence punctuation
-// and unmatched closing delimiters.
-func matchHTTPURL(s, scheme string, prev rune) (string, bool) {
+func hasHTTPURLHost(raw string) bool {
+	scheme := ""
+	if strings.HasPrefix(raw, "https://") {
+		scheme = "https://"
+	} else if strings.HasPrefix(raw, "http://") {
+		scheme = "http://"
+	}
+	if scheme == "" || len(raw) <= len(scheme) {
+		return false
+	}
+	first := raw[len(scheme)]
+	return first >= 'a' && first <= 'z' || first >= 'A' && first <= 'Z' || first >= '0' && first <= '9' || first == '['
+}
+
+// matchMarkdownLink parses [label](dest) at the start of s without trimming valid trailing
+// punctuation from the explicitly delimited destination. Balanced parentheses inside dest
+// stay part of dest. Unmatched closing delimiters are remembered so scanning stays linear.
+func matchMarkdownLink(s string, missing map[string]bool) (label, dest string, consumed int, ok bool) {
+	if missing["]"] || missing[")"] {
+		return "", "", 0, false
+	}
+	closeBracket := -1
+	for i := 1; i < len(s); i++ {
+		if s[i] == '[' {
+			return "", "", 0, false
+		}
+		if s[i] == ']' {
+			closeBracket = i
+			break
+		}
+	}
+	if closeBracket < 0 {
+		missing["]"] = true
+		return "", "", 0, false
+	}
+	if closeBracket+1 >= len(s) || s[closeBracket+1] != '(' {
+		return "", "", 0, false
+	}
+	start := closeBracket + 2
+	depth := 0
+	for i := start; i < len(s); {
+		r, size := utf8.DecodeRuneInString(s[i:])
+		if isURLStopRune(r) {
+			return "", "", 0, false
+		}
+		switch r {
+		case '(':
+			depth++
+		case ')':
+			if depth == 0 {
+				if i == start {
+					return "", "", 0, false
+				}
+				return s[1:closeBracket], s[start:i], i + 1, true
+			}
+			depth--
+		}
+		i += size
+	}
+	missing[")"] = true
+	return "", "", 0, false
+}
+
+// matchBareHTTPURL extracts a bare http:// or https:// URL at the start of s when preceded
+// by a safe boundary and followed by a host character, stopping at any Unicode whitespace
+// and trimming trailing sentence punctuation and unmatched closing delimiters in one pass.
+func matchBareHTTPURL(s, scheme string, prev rune) (string, bool) {
 	if prev != 0 && !unicode.IsSpace(prev) && !strings.ContainsRune("([<\"'", prev) {
 		return "", false
 	}
 	end := len(scheme)
+	var openParen, closeParen, openBracket, closeBracket, openBrace, closeBrace int
 	for end < len(s) {
-		c := s[end]
-		if c <= 0x20 || c == 0x7f || strings.ContainsRune("<>\"'`", rune(c)) {
+		r, size := utf8.DecodeRuneInString(s[end:])
+		if isURLStopRune(r) {
 			break
 		}
-		end++
+		switch r {
+		case '(':
+			openParen++
+		case ')':
+			closeParen++
+		case '[':
+			openBracket++
+		case ']':
+			closeBracket++
+		case '{':
+			openBrace++
+		case '}':
+			closeBrace++
+		}
+		end += size
 	}
 	raw := s[:end]
 	for len(raw) > len(scheme) {
-		last := raw[len(raw)-1]
-		switch last {
+		switch raw[len(raw)-1] {
 		case '.', ',', ';', ':', '!', '?':
 			raw = raw[:len(raw)-1]
 		case ')':
-			if strings.Count(raw, ")") > strings.Count(raw, "(") {
+			if closeParen > openParen {
+				closeParen--
 				raw = raw[:len(raw)-1]
 			} else {
 				goto done
 			}
 		case ']':
-			if strings.Count(raw, "]") > strings.Count(raw, "[") {
+			if closeBracket > openBracket {
+				closeBracket--
 				raw = raw[:len(raw)-1]
 			} else {
 				goto done
 			}
 		case '}':
-			if strings.Count(raw, "}") > strings.Count(raw, "{") {
+			if closeBrace > openBrace {
+				closeBrace--
 				raw = raw[:len(raw)-1]
 			} else {
 				goto done
@@ -343,11 +451,7 @@ func matchHTTPURL(s, scheme string, prev rune) (string, bool) {
 		}
 	}
 done:
-	if len(raw) <= len(scheme) {
-		return "", false
-	}
-	first := raw[len(scheme)]
-	if !(first >= 'a' && first <= 'z' || first >= 'A' && first <= 'Z' || first >= '0' && first <= '9' || first == '[') {
+	if !hasHTTPURLHost(raw) {
 		return "", false
 	}
 	return raw, true
