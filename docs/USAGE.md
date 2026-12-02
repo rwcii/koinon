@@ -29,7 +29,7 @@ for the other commands.
 
 At each MCP connection, the instructions tell agents to read `koinon guide --agent FAMILY`
 at session start, put maintainer questions and requests on the decision board, and continue
-work that can proceed. The guide lists when to use each shipped skill (PDR 005, Decision 4).
+work that can proceed. The guide lists when to use each shipped skill (PDR 005, Decision 5).
 The instructions and guide both point to the catalog.
 Machine-wide skills are the recommended default; project-local adoption is an explicit
 alternative. Destination metadata includes native discovery evidence and identifies

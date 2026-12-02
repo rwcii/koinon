@@ -33,7 +33,7 @@ func TestAgentPrimerOnConnect(t *testing.T) {
 		"Only the action on the card waits for its verdict. Continue other work.",
 		"The author of an approved card does the work and runs its command.",
 		"If a tool or approval check refuses an approved action, open a card at once with the exact command and refusal text.",
-		"PDR 005, Decision 4",
+		"PDR 005, Decision 5",
 	} {
 		if !strings.Contains(reply.Result.Instructions, want) {
 			t.Errorf("first-connect instructions omit %q", want)
