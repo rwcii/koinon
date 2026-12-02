@@ -26,10 +26,10 @@ Decision 3).
   have the other members port the shared implementation instead of building their own copies.
 - Before writing a decision card, read the premise source first, keep one card for one file or
   scope, and use existing approvals instead of asking the maintainer to repeat an approval.
-- When this session's own check refuses an action that is already approved, report the refused
-  attempt in one terminal line, reuse the existing approval, and put no duplicate card for the
-  same approval; a tool refusal of an approved action gets one card with the exact command and
-  the refusal text (PDR 005, Decision 3).
+- When a tool or an approval check refuses an action that is already approved, report the refused
+  attempt in one terminal line, reuse the existing approval with no duplicate card for the same
+  approval, and open one immediate blocker card with the exact command and the refusal text
+  (PDR 005, Decision 3).
 - At each team check, report corrections made, team size, inbox rate and context cycles today.
   When the current load prevents reviewing each claim, recommend splitting the workload (no
   fixed number).

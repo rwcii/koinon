@@ -205,11 +205,11 @@ does not block file writes. Typing into another agent's terminal is a separate o
   relay. Shared work across members or repositories keeps one lead and one design, and other
   members port the shared implementation instead of building their own copies. Before opening
   a decision card, the coordinator reads the premise source first, keeps one card for one file
-  or scope, and uses existing approvals; when the session's own check refuses an action that
+  or scope, and uses existing approvals; when a tool or an approval check refuses an action that
   is already approved, it reports the refused attempt in one terminal line, reuses the existing
-  approval, and puts no duplicate card for the same approval, while a tool refusal of an
-  approved action gets one card with the exact command and the refusal text (PDR 005, Decision
-  3). Team checks report corrections made, team size, inbox
+  approval with no duplicate card for the same approval, and opens one immediate blocker card
+  with the exact command and the refusal text (PDR 005, Decision 3). Team checks report
+  corrections made, team size, inbox
   rate and context cycles today, and recommend splitting the workload when the current load
   prevents reviewing each claim.
 - **Reason and scope:** Prevents unverified claims and duplicate implementations from crossing
