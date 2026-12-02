@@ -457,7 +457,6 @@ when Antigravity asks.
 At a terminal, install and setup also offer git diff --check with an optional two-dot or
 three-dot commit range and the Go checks selected by the project's check facts (#846, PDR 003 Decision 4).
 The offer shows the source and user-wide scope.
-Install and setup also offer the four managed review-worktree allow rules.
 The command matching for the check rules was verified on Antigravity 1.5.20. The managed
 review commands and the session-only rules were verified on Antigravity 1.5.22.
 See https://github.com/rwcii/koinon/blob/develop/docs/PERMISSIONS.md for tool purposes,
@@ -478,7 +477,7 @@ files from the original review commit. Then run koinon review-worktree remove ID
 and report any checkout with changes that the managed restore cannot handle, changes to keep
 or a removal error. Use a fresh managed checkout if you need a clean copy.
 To opt into the review-session permissions, load a private file with --settings containing
-the four scoped review-worktree allow rules and the six deny prefixes in PDR 003, Decision 4.
+the review settings below (PDR 003, Decision 4).
 The deny rules cover all git -C calls in that session, including reads, and every raw git diff
 form, including git diff --check. Use git show, git diff-tree or a saved diff from the workspace.
 See the full settings instructions and the native checks at
@@ -596,8 +595,29 @@ func Guide(family string, out io.Writer) error {
 	if !found {
 		return errors.New("unknown agent family")
 	}
-	_, err := io.WriteString(out, guideCommon+text)
-	return err
+	if _, err := io.WriteString(out, guideCommon+text); err != nil {
+		return err
+	}
+	if family != "agy" {
+		return nil
+	}
+	if _, err := io.WriteString(out, "### Session-only review permissions\n\n"); err != nil {
+		return err
+	}
+	allow := make([]string, 0, len(agyReviewTreeGrants))
+	for _, grant := range agyReviewTreeGrants {
+		allow = append(allow, grant.rule())
+	}
+	settings := map[string]map[string][]string{"permissions": {
+		"allow": allow,
+		"deny": {
+			"command(git diff)", "command(git checkout)", "command(git apply)",
+			"command(git worktree add)", "command(git worktree remove)", "command(git -C)",
+		},
+	}}
+	encoder := json.NewEncoder(out)
+	encoder.SetIndent("", "  ")
+	return encoder.Encode(settings)
 }
 
 // AgyStop offers an unacknowledged notice at the native turn boundary. A missing

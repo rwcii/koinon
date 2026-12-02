@@ -260,23 +260,19 @@ or `A...B`, between two commit names such as `origin/develop` and `HEAD`. It tak
 no path arguments. Other Git review commands, including
 worktree, apply and checkout commands, use agy's normal permission flow.
 
-The offer includes four anchored `koinon review-worktree` rules for #853. The rules match
-one command at a time. Koinon checks the actual repository and paths before it runs Git.
+The opt-in review session uses four anchored `koinon review-worktree` rules for #853.
+They match one command at a time. Koinon checks the repository and paths before it runs Git.
 Run each command from the source workspace. Use the ID from `add` for `remove`, `apply`, and
 `checkout`. Use a full local commit hash for `add` and `checkout`. Use a relative path for
 `apply` and `checkout`. Unquoted paths use letters, digits, `.`, `_`, `/` and `-`. Single-quote
 paths with other characters. The allow rules do not cover a path with a single quote or
 line break. See the review checkout workflow in [Usage](USAGE.md#review-checkouts).
 
-To opt into review-session permissions, create a private settings file and load it with
-`--settings`. Copy the four scoped `koinon review-worktree` allow rules for `add`, `remove`,
-`apply`, and `checkout` from the setup offer into its `permissions.allow`. Add
-`command(git diff)`, `command(git checkout)`, `command(git apply)`,
-`command(git worktree add)`, `command(git worktree remove)`, and `command(git -C)` to
-`permissions.deny`. These prefixes deny every `git -C DIR ...` and raw `git diff` call in
-that session, including read-only comparisons and `git diff --check`. Use `git show`,
-`git diff-tree` or a saved diff from the workspace. The setup offer still uses global
-settings for the allow rules. See
+To opt into review-session permissions, copy the Session-only review permissions JSON
+from `koinon guide --agent agy` to a private settings file and load it with `--settings`.
+The JSON includes all four scoped allows and six deny prefixes. The prefixes deny every
+`git -C DIR ...` and raw `git diff` call in that session, including read-only comparisons
+and `git diff --check`. Use `git show`, `git diff-tree` or a saved diff from the workspace. See
 [PDR 003, Decision 4](product/pdr/003-runtime-installation-and-recovery.md#5-decision-4-services-and-configuration-change-through-koinons-commands).
 
 In disposable Linux Antigravity 1.5.22 sessions, all four managed operations ran without a

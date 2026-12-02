@@ -5,11 +5,10 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
-- `koinon review-worktree` manages detached review checkouts in a fixed private directory.
-  Antigravity setup offers exact rules for creating and removing those checkouts, applying a
-  patch within one, or restoring one regular file from a local commit (#853).
-  Both review skills point to the installed family guide for checkout and cleanup.
-  Antigravity reviewers can opt into session-only rules that deny the raw Git review commands.
+- `koinon review-worktree` manages detached review checkouts in a fixed private directory
+  (#853). Both review skills point to the installed family guide for checkout and cleanup.
+  The Antigravity guide supplies opt-in session settings with scoped managed commands and
+  denials for raw Git review commands.
 
 ## 2026-12-02 — Pair quality reports and preflight evidence
 

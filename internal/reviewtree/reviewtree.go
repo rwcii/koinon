@@ -295,9 +295,10 @@ func withinCheckout(root, cwd string) error {
 }
 
 func git(ctx context.Context, cwd string, input io.Reader, args ...string) ([]byte, error) {
-	options := []string{"--literal-pathspecs", "-c", "core.hooksPath=" + os.DevNull, "-c", "core.fsmonitor=false", "-c", "protocol.allow=never", "-c", "submodule.recurse=false"}
+	options := []string{"--literal-pathspecs", "-c", "core.hooksPath=" + os.DevNull, "-c", "core.fsmonitor=false",
+		"-c", "core.attributesFile=" + os.DevNull, "-c", "protocol.allow=never", "-c", "submodule.recurse=false"}
 	env := append(core.CleanGitEnvironment(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+os.DevNull,
-		"GIT_NO_LAZY_FETCH=1", "GIT_NO_REPLACE_OBJECTS=1")
+		"GIT_ATTR_NOSYSTEM=1", "GIT_NO_LAZY_FETCH=1", "GIT_NO_REPLACE_OBJECTS=1")
 	if args[0] != "rev-parse" && args[0] != "config" {
 		filters, err := git(ctx, cwd, nil, "config", "--null", "--name-only", "--get-regexp", `^filter\..*\.(process|smudge|clean|required)$`)
 		var exit *exec.ExitError

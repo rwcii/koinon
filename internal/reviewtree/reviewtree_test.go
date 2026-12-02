@@ -24,6 +24,12 @@ func TestReviewCheckoutLifecycle(t *testing.T) {
 	fixtureGit(t, repo, "add", ".")
 	fixtureGit(t, repo, "commit", "-qm", "original")
 	head := fixtureGit(t, repo, "rev-parse", "HEAD")
+	globalConfig := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", globalConfig)
+	writeFixture(t, globalConfig, "git/attributes", "directory/file.txt text eol=crlf\n")
+	if got := fixtureGit(t, repo, "check-attr", "eol", "--", "directory/file.txt"); !strings.HasSuffix(got, ": crlf") {
+		t.Fatalf("Git did not load the global-attributes fixture: %s", got)
+	}
 	marker := filepath.Join(repo, "hook-ran")
 	hook := "#!/bin/sh\nprintf fixture > '" + marker + "'\n"
 	if err := os.WriteFile(filepath.Join(repo, ".git", "hooks", "post-checkout"), []byte(hook), 0700); err != nil {
@@ -55,6 +61,7 @@ func TestReviewCheckoutLifecycle(t *testing.T) {
 	if got := fixtureGit(t, checkout, "rev-parse", "HEAD"); got != head {
 		t.Fatalf("HEAD = %q, want %q", got, head)
 	}
+	requireContents(t, filepath.Join(checkout, "directory", "file.txt"), "original\n")
 
 	patch := "diff --git a/directory/file.txt b/directory/file.txt\n--- a/directory/file.txt\n+++ b/directory/file.txt\n@@ -1 +1 @@\n-original\n+changed\n"
 	writeFixture(t, checkout, "review.patch", patch)

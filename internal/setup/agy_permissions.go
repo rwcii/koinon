@@ -83,9 +83,6 @@ func (facts AgyCheckFacts) rules() []string {
 
 func agyPermissions(facts AgyCheckFacts) []string {
 	rules := append(slices.Clone(AgyPermissions), agyGitReviewGrant.rule())
-	for _, grant := range agyReviewTreeGrants {
-		rules = append(rules, grant.rule())
-	}
 	return append(rules, facts.rules()...)
 }
 
@@ -101,11 +98,9 @@ func agyCoveringRules(rule string) []string {
 		if rule == agyGitReviewGrant.rule() {
 			return agyPrefixes(agyGitReviewGrant.command, true)
 		}
-		for _, grants := range [][]agyCommandGrant{agyProjectGrants, agyReviewTreeGrants} {
-			for _, grant := range grants {
-				if rule == grant.rule() {
-					return agyPrefixes(grant.command, true)
-				}
+		for _, grant := range agyProjectGrants {
+			if rule == grant.rule() {
+				return agyPrefixes(grant.command, true)
 			}
 		}
 	}

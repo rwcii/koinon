@@ -180,8 +180,9 @@ From the source workspace, run `koinon review-worktree add COMMIT` with the full
 the commit already in Git. Koinon prints the review ID, a tab, and the absolute checkout
 path. The detached checkout is under `~/.cache/koinon/review-worktrees`. The command needs
 no daemon. Git checkout hooks and external filters are disabled (#853).
-Git uses the local objects and configuration, with hooks, filters, filesystem monitors,
-replacement objects and implicit fetches disabled. Use an ordinary local clone that Git
+Git uses local objects and repository configuration, with hooks, filters, filesystem
+monitors, replacement objects and implicit fetches disabled. Global and system Git
+attributes are disabled. Use an ordinary local clone that Git
 accepts without a global or system `safe.directory` exception. Partial clones that need
 missing objects and checkouts that depend on such an exception are outside this workflow.
 The `.cache`, `koinon`, and `review-worktrees` directories in that path must be real
@@ -194,6 +195,7 @@ to restore one tracked regular file from a full local commit hash, including the
 Both path operands are relative to the review checkout root. For the Antigravity allow
 rules, unquoted paths use letters, digits, `.`, `_`, `/` and `-`. Single-quote paths with
 other characters, except that a literal single quote or line break is outside the allow rule.
+The installed Antigravity guide prints the opt-in session settings for these commands.
 
 Keep the review report and needed files outside the checkout before cleanup. After `apply`
 or `checkout`, remove review-created patch and scratch files you no longer need, including

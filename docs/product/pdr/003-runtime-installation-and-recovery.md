@@ -389,7 +389,9 @@ and Decision 6 gives what it then reports.
   `GIT_CONFIG_NOSYSTEM=1` and `GIT_CONFIG_GLOBAL` to the null device. This keeps settings from
   those files from shaping an unprompted call. It uses literal pathspecs, disables hooks,
   external filters and filesystem monitor commands, and ignores replacement objects so the
-  checkout uses the requested Git objects. Repositories with content filters such as Git
+  checkout uses the requested Git objects. It sets `core.attributesFile` to the null device
+  and `GIT_ATTR_NOSYSTEM=1` so global and system attribute files cannot shape the checkout.
+  Repositories with content filters such as Git
   LFS show the stored content. It sets `protocol.allow=never`, `submodule.recurse=false` and
   `GIT_NO_LAZY_FETCH=1` to keep Git operations within the local objects and checkout. Partial
   clones that need missing objects and checkouts that require a global `safe.directory`
