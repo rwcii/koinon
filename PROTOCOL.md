@@ -1880,8 +1880,8 @@ inboxes and leaves them to the Stop hook.
 A fresh `busy` or `waiting` activity observation defers with `receiver_busy`. With stale or
 missing activity, the daemon proves the pane's ancestry and captures its screen. A draft, a
 running turn or an approval dialog defers with `receiver_busy`, except that a leftover draft
-matching the exact notice being sent (with no running turn, menu or dialog) is erased with
-`C-u` on a later pass so the wake can recover. An idle screen has an empty
+matching the current or earlier typed notice for this target (with no running turn, menu or
+dialog) is erased with `C-u` on a later pass so the wake can recover. An idle screen has an empty
 composer with its menu closed and its idle footer. Only then does the daemon prove the host
 and foreground group as the Antigravity cycle adapter does and read the screen again.
 Tmux copy mode defers with `pane_in_mode` and the daemon sends no keys while it is active.

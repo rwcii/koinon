@@ -1168,6 +1168,9 @@ func (s *Store) Register(ctx context.Context, r Registration) (Session, error) {
 	if !validKey(r.Family, r.ID) || len(r.WakeTarget) > 8192 || !r.Tmux.valid() || r.Clear && (!r.ToolCall || r.Family != "codex") {
 		return Session{}, ErrInvalid
 	}
+	if err := s.waitWakeInFlight(ctx, Key{r.Family, r.ID}); err != nil {
+		return Session{}, err
+	}
 	duration, err := s.ttl(r.TTLSeconds)
 	if err != nil {
 		return Session{}, err
@@ -1349,6 +1352,9 @@ func (s *Store) Mutate(ctx context.Context, r Mutation, retire bool) (Session, e
 	defer s.wake.mu.Unlock()
 	if !validKey(r.Family, r.ID) || r.IfRevision < 1 {
 		return Session{}, ErrInvalid
+	}
+	if err := s.waitWakeInFlight(ctx, Key{r.Family, r.ID}); err != nil {
+		return Session{}, err
 	}
 	duration, err := s.ttl(r.TTLSeconds)
 	if err != nil {

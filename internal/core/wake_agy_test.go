@@ -511,3 +511,48 @@ func TestAgyWakeRecoversLeftoverOwnNotice(t *testing.T) {
 		t.Fatalf("expected C-u recovery and one 1-2 submission, keys=%q said=%q", pane.keys, pane.said)
 	}
 }
+
+// ChooseHolder waits for an in-flight wake targeting the participant or its current holder
+// before switching holders, without blocking unrelated sessions (#844).
+func TestAgyWakeChooseHolderWaitsForInFlightSend(t *testing.T) {
+	s, _, sender, holder, _, _ := wakeFixture(t, "agy")
+	ctx := context.Background()
+	if holder.Address == "" {
+		t.Fatal("fixture holder has no participant address")
+	}
+	if _, err := s.Ack(ctx, Key{holder.Family, holder.ID}, 1); err != nil {
+		t.Fatal(err)
+	}
+	successor := joinAs(t, s, "agy", "synthetic-successor", holder.Repository, holder.Role)
+	attachAgyWakePane(t, s, holder)
+	if _, err := s.Send(ctx, Key{sender.Family, sender.ID}, holder.Address, "for participant"); err != nil {
+		t.Fatal(err)
+	}
+	started, release := make(chan struct{}), make(chan struct{})
+	s.wake.send = func(context.Context, Session, string) wakeResult {
+		close(started)
+		<-release
+		return accepted()
+	}
+	wakeDone := make(chan error, 1)
+	go func() { wakeDone <- s.wakeStep(ctx) }()
+	<-started
+
+	chooseDone := make(chan error, 1)
+	go func() {
+		chooseDone <- s.ChooseHolder(ctx, holder.Address, Key{successor.Family, successor.ID}, successor.Revision)
+	}()
+	select {
+	case err := <-chooseDone:
+		close(release)
+		t.Fatalf("ChooseHolder completed while holder wake was in flight: %v", err)
+	case <-time.After(50 * time.Millisecond):
+	}
+	close(release)
+	if err := <-wakeDone; err != nil {
+		t.Fatalf("wakeStep: %v", err)
+	}
+	if err := <-chooseDone; err != nil {
+		t.Fatalf("ChooseHolder: %v", err)
+	}
+}
