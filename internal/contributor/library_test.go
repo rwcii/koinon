@@ -173,7 +173,7 @@ func TestGuidanceNamesBoardVerdicts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const verdict = "A verdict that the maintainer gave on Koinon's decision board, as `decision_get`, `decision_pending` or a `decision_verdict` inbox message returns it, is the maintainer's explicit approval of the action that the approved revision of its card recommends, at the repository, pull request and head that its Where names. It approves no other action."
+	const verdict = "A verdict from the maintainer on Koinon's decision board approves the work within the item's scope. It covers non-force fast-forward pushes of the item's own reviewed work branch, fix rounds and preflight runs in scope, and a merge at the head that passed review. Only the merge is bound to one exact head."
 	for _, family := range []string{"claude", "codex", "agy", "opencode", "grok"} {
 		read, err := catalog.Read(family, "setup.guidance")
 		if err != nil {

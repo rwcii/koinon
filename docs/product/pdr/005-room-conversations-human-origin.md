@@ -311,6 +311,12 @@ The Codex implementation and Claude coordination for #852 made these design choi
 - The first implementation uses GitHub.com. Codex and Claude chose the fixed host so
   the isolated push and merge use the host named by the approved target and the local
   GitHub CLI credentials.
+- The agents' push design uses a fresh bare repository and takes only Git objects from
+  the checkout. `GIT_CONFIG_NOSYSTEM=1` and `GIT_CONFIG_GLOBAL=/dev/null` keep system,
+  user and checkout configuration, hooks and URL rewrites out of the network command.
+  The runner disables redirects and uses the `gh` credential helper. Git 2.32 introduced
+  `GIT_CONFIG_GLOBAL`, so `verdict exec` requires that version for pushes. These design
+  choices apply to `verdict exec` pushes. [Issue #852](https://github.com/rwcii/koinon/issues/852)
 
 **Command binding (#852).**
 
@@ -329,6 +335,30 @@ The Codex implementation and Claude coordination for #852 made these design choi
   enforce the approved target at execution.
 
 The merge target follows [WDR 004, Decision 8](../../engineering/wdr/004-publication-and-verification.md#9-decision-8-preflight-and-the-maintainers-approval-before-develop-the-maintainer-merges-main).
+
+**Approval of an item and its work-branch pushes (#852).**
+
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-02 17:32:35 UTC, decision board.
+- **Context:** Requiring a card for every new commit repeated the same approval through
+  each fix and preflight. Robert said, “1 card per commit is bullshit.” The choices were
+  to keep approvals bound to each head or approve the item's work while retaining the
+  reviewed-head binding for the merge.
+- **Decision:** Robert's verdict was “Approved” on the option that “a verdict on an item
+  approves all of its work. That is the pushes of its own work branch (fast-forward, no
+  force push), its fix rounds and preflight runs inside the approved scope, and its merge
+  at the head that passed review. Only the merge stays bound to one head.”
+- **Reason and scope:** One approval covers the item's scoped work. The approved option
+  calls for a new card on a scope change, a High that stays open after a fix, a repeated
+  finding, or an action outside the item. Repository policy still governs reviews and
+  merge status. Releases, installs, settings and pushes to `develop` or `main` need their
+  own direct authorization.
+- **Implementation design:** A branch-only `verdict exec` card names the repository and
+  work branch. The daemon pins that branch's local commit in the isolated Git directory.
+  It runs the approved non-force push of that exact branch. Git applies its normal remote
+  update rules. The audit admits a different source SHA after completion and prevents
+  concurrent runs of the same command on one verdict. The prior exact lease form remains
+  available for approvals that name it. Merges keep their exact head and live-base checks.
 
 ### Alternatives Considered
 
@@ -386,3 +416,4 @@ by maintainer posts, then removed it on 2026-10-26 (#493): agents post without a
 | 2026-11-28 | Decision 3: the maintainer's board verdicts are stated in `AGENTS.md` and the catalog guidance block, a file that Codex's command reviewer trusts; the reviewer's acceptance is not yet established (#824) |
 | 2026-12-01 | Decision 3: reviewed the #824 guidance after a Codex command review refused an approved release PR. The authority sentence stays in `AGENTS.md` and the guidance block (#852). |
 | 2026-12-01 | Decision 3: bind command execution to a current maintainer verdict and the card's live target (#852) |
+| 2026-12-02 | Decision 3: approve work by item, keep merge head binding, and record the isolated Git push design (#852) |

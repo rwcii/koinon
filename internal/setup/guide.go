@@ -91,8 +91,9 @@ and HTML show as literal text). Terminal-copy commands are printable ASCII only.
 peer name; an unknown name is flagged. Text in a known key format is refused. The maintainer
 gives the verdict in the dashboard or a maintainer client.
 For a supported GitHub merge or push that requires approval, list the exact command in the
-card's commands field and put its repository, target and full SHA in Where. For a merge,
-use OWNER/REPO#PR->BASE@FULLHEAD. After approval, run it with
+card's commands field. For a merge, use OWNER/REPO#PR->BASE@FULLHEAD in Where. For a
+non-force push of the item's own reviewed branch, use OWNER/REPO:refs/heads/WORK-BRANCH.
+An exact destination lease adds @DESTINATION_SHA. After approval, run it with
 koinon verdict exec --reference REF -- COMMAND. See the permissions reference for the
 supported command forms and Where values (PDR 005, Decision 3). Run other approved
 commands using their existing procedures.

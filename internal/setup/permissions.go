@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -103,6 +104,13 @@ const agyVerdictRule = `command(regex:^koinon\x20verdict\x20exec\x20--reference\
 
 // codexVerdictRule is the single native command rule from PDR 005 Decision 3 (#852).
 const codexVerdictRule = `prefix_rule(pattern=["koinon", "verdict", "exec"], decision="allow")`
+
+// Recognize literal allow prefixes in the rules file with either quote style and optional
+// whitespace. A longer prefix applies to a more specific call and leaves the offer in place.
+var codexVerdictAllowPrefix = regexp.MustCompile(
+	`(?m)^[ \t]*prefix_rule\s*\(\s*pattern\s*=\s*\[\s*(?:"koinon"|'koinon')\s*` +
+		`(?:,\s*(?:"verdict"|'verdict')\s*(?:,\s*(?:"exec"|'exec')\s*)?)?,?\s*\]\s*,\s*` +
+		`decision\s*=\s*(?:"allow"|'allow')\s*,?\s*\)[ \t\r]*(?:#.*)?$`)
 
 // Permissions reports the family's recommended rules that its settings file lacks. With add,
 // it adds them and keeps every other setting; without add, it changes nothing. A file that
@@ -329,14 +337,12 @@ func codexPermissions(result *PermissionsResult, root string, add, configOnly bo
 		}
 		return nil
 	}
-	for line := range strings.SplitSeq(string(raw), "\n") {
-		if strings.TrimSpace(line) == codexVerdictRule {
-			if add && result.Outcome == "missing" {
-				result.Missing = nil
-				return codexApproval(result, configFile, true)
-			}
-			return nil
+	if codexVerdictAllowPrefix.Match(raw) {
+		if add && result.Outcome == "missing" {
+			result.Missing = nil
+			return codexApproval(result, configFile, true)
 		}
+		return nil
 	}
 	if result.Outcome == "missing" {
 		if add {

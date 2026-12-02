@@ -218,6 +218,103 @@ func TestVerdictPushUsesApprovedLeaseAndIsolatesRepository(t *testing.T) {
 	}
 }
 
+func TestVerdictWorkBranchPushPinsEachReviewedHead(t *testing.T) {
+	const ref = "refs/heads/fix/change"
+	const reference = "EXEC-BRANCH"
+	ctx := context.Background()
+	f := newVerdictFixture(t)
+	state, checkout := t.TempDir(), t.TempDir()
+	env := append(CleanGitEnvironment(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1")
+	git := func(dir string, args ...string) string {
+		t.Helper()
+		out, err := runVerdictCommand(ctx, dir, env, append([]string{"git"}, args...)...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	git(checkout, "init", "--quiet", "--template=")
+	commit := func() string {
+		t.Helper()
+		git(checkout, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+			"-c", "commit.gpgsign=false", "commit", "--quiet", "--allow-empty", "-m", "fixture")
+		head := git(checkout, "rev-parse", "HEAD")
+		git(checkout, "update-ref", ref, head)
+		return head
+	}
+	argv := []string{"git", "push", "https://github.com/owner/repo.git", ref + ":" + ref}
+	where := "owner/repo:" + ref
+	mustCreate(t, f.s, f.peerKey, reference, DecisionFields{Title: ptr("Publish the reviewed work branch"), Kind: ptr("decision"),
+		Where: &where, Commands: &[]string{verdictCommandText(argv)}})
+	verdict, err := f.s.DecisionVerdict(withOrigin(ctx, "dashboard"), reference, 1, "approved", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	heads := []string{commit(), commit()}
+	id, err := f.s.beginVerdictRun(ctx, reference, verdict.ID, argv, heads[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var inProgress WorkRefusal
+	if _, err := f.s.beginVerdictRun(ctx, reference, verdict.ID, argv, heads[1]); !errors.As(err, &inProgress) || inProgress.Code != "verdict_run_in_progress" {
+		t.Fatalf("concurrent push at another source: %v", err)
+	}
+	if err := f.s.finishVerdictRun(ctx, id, "unknown", "command_unconfirmed"); err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	runner := func(ctx context.Context, dir string, env []string, args ...string) ([]byte, error) {
+		switch args[1] {
+		case "ls-remote":
+			t.Fatal("branch-only push should use Git's non-force update, without a destination lease")
+		case "push":
+			if !slices.Equal(args, argv) || !strings.HasPrefix(dir, state+string(filepath.Separator)) {
+				t.Fatalf("unexpected push: %q from %q", args, dir)
+			}
+			got = append(got, git(dir, "rev-parse", "--verify", ref))
+			return nil, nil
+		}
+		return runVerdictCommand(ctx, dir, env, args...)
+	}
+	request := verdictExecution{Reference: reference, Directory: checkout, Command: argv}
+	for _, head := range heads {
+		git(checkout, "update-ref", ref, head)
+		if _, err := f.s.executeVerdict(ctx, state, request, runner); err != nil {
+			t.Fatal(err)
+		}
+		var refusal WorkRefusal
+		if _, err := f.s.executeVerdict(ctx, state, request, runner); !errors.As(err, &refusal) || refusal.Code != "verdict_run_completed" {
+			t.Fatalf("duplicate push at %s: %v", head, err)
+		}
+		if got[len(got)-1] != head {
+			t.Fatalf("pushed %q, want %q", got, head)
+		}
+	}
+	if len(got) != 2 || got[0] == got[1] {
+		t.Fatalf("pushed heads: %q", got)
+	}
+}
+
+func TestVerdictWorkBranchPushRequiresSameNonForceRef(t *testing.T) {
+	target, err := parseVerdictTarget("owner/repo:refs/heads/fix/change")
+	if err != nil {
+		t.Fatal(err)
+	}
+	refspec := target.ref + ":" + target.ref
+	for _, args := range [][]string{
+		{"git", "push", "--force", target.gitURL(), refspec},
+		{"git", "push", target.gitURL(), "+" + refspec},
+		{"git", "push", target.gitURL(), ":" + target.ref},
+		{"git", "push", target.gitURL(), "refs/heads/other:" + target.ref},
+		{"git", "push", target.gitURL(), target.ref + ":refs/heads/other"},
+		{"git", "push", "https://github.com/owner/other.git", refspec},
+	} {
+		if _, err := target.validateCommand(args); err == nil {
+			t.Errorf("accepted %q", args)
+		}
+	}
+}
+
 func TestVerdictPushRefusals(t *testing.T) {
 	const ref = "refs/heads/release"
 	const reference = "EXEC-PUSH"
@@ -313,6 +410,7 @@ func TestParseVerdictTarget(t *testing.T) {
 	for where, want := range map[string]verdictTarget{
 		"owner/repo#12->release/v1@" + sha:        {repo: "owner/repo", pr: 12, base: "release/v1", sha: sha},
 		"owner/repo:refs/heads/fix/change@" + sha: {repo: "owner/repo", ref: "refs/heads/fix/change", sha: sha},
+		"owner/repo:refs/heads/fix/change":        {repo: "owner/repo", ref: "refs/heads/fix/change"},
 	} {
 		if got, err := parseVerdictTarget(where); err != nil || got != want {
 			t.Errorf("%q parsed as %#v, %v", where, got, err)
@@ -322,7 +420,8 @@ func TestParseVerdictTarget(t *testing.T) {
 		"owner/repo#9223372036854775808->develop@" + sha, "owner/repo:fix/change@" + sha, "owner/repo#12->develop@" + sha + " more",
 		"owner/repo#12@" + sha, "owner/repo#12->@" + sha, "owner/repo#12->develop/../main@" + sha,
 		"owner/..#12->develop@" + sha, "owner/repo:refs/heads/../change@" + sha, "owner/repo:refs/heads//change@" + sha,
-		"owner/repo:refs/heads/change.lock@" + sha} {
+		"owner/repo:refs/heads/change.lock@" + sha, "owner/repo#12->develop",
+		"owner/repo:refs/heads/main", "owner/repo:refs/heads/develop"} {
 		if _, err := parseVerdictTarget(where); err == nil {
 			t.Errorf("parsed invalid target %q", where)
 		}
@@ -366,10 +465,10 @@ func TestBeginVerdictRunRecordsCheckedApproval(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.s.beginVerdictRun(ctx, "EXEC-RUN", verdict.ID+1, argv); err == nil {
+	if _, err := f.s.beginVerdictRun(ctx, "EXEC-RUN", verdict.ID+1, argv, ""); err == nil {
 		t.Fatal("accepted a verdict that was not checked")
 	}
-	id, err := f.s.beginVerdictRun(ctx, "EXEC-RUN", verdict.ID, argv)
+	id, err := f.s.beginVerdictRun(ctx, "EXEC-RUN", verdict.ID, argv, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -379,7 +478,7 @@ func TestBeginVerdictRunRecordsCheckedApproval(t *testing.T) {
 		t.Fatalf("audit = %q %q, error = %v", target, result, err)
 	}
 	var refusal WorkRefusal
-	if _, err := f.s.beginVerdictRun(ctx, "EXEC-RUN", verdict.ID, argv); !errors.As(err, &refusal) || refusal.Code != "verdict_run_in_progress" {
+	if _, err := f.s.beginVerdictRun(ctx, "EXEC-RUN", verdict.ID, argv, ""); !errors.As(err, &refusal) || refusal.Code != "verdict_run_in_progress" {
 		t.Fatalf("running command: %v", err)
 	}
 	if err := f.s.closeStartedAuditRuns(ctx); err != nil {
@@ -390,14 +489,14 @@ func TestBeginVerdictRunRecordsCheckedApproval(t *testing.T) {
 	if err != nil || result != "unknown" || reason != "daemon_restarted" {
 		t.Fatalf("restart audit = %q %q, error = %v", result, reason, err)
 	}
-	id, err = f.s.beginVerdictRun(ctx, "EXEC-RUN", verdict.ID, argv)
+	id, err = f.s.beginVerdictRun(ctx, "EXEC-RUN", verdict.ID, argv, "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := f.s.finishVerdictRun(ctx, id, "completed", ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.s.beginVerdictRun(ctx, "EXEC-RUN", verdict.ID, argv); !errors.As(err, &refusal) || refusal.Code != "verdict_run_completed" {
+	if _, err := f.s.beginVerdictRun(ctx, "EXEC-RUN", verdict.ID, argv, ""); !errors.As(err, &refusal) || refusal.Code != "verdict_run_completed" {
 		t.Fatalf("completed command: %v", err)
 	}
 }

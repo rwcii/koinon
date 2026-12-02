@@ -499,6 +499,39 @@ func TestCodexOffersVerdictRuleWithExistingConfig(t *testing.T) {
 	}
 }
 
+func TestCodexVerdictAllowPrefixRemainsUntouched(t *testing.T) {
+	for _, rule := range []string{
+		`prefix_rule(pattern=["koinon","verdict","exec"],decision="allow")`,
+		`prefix_rule(pattern=['koinon'], decision='allow')`,
+		`prefix_rule( pattern = ["koinon", "verdict", ], decision = "allow" ) # existing`,
+		"prefix_rule(\n    pattern = [\"koinon\", \"verdict\", \"exec\"],\n    decision = \"allow\",\n)",
+	} {
+		t.Run(rule, func(t *testing.T) {
+			root := t.TempDir()
+			config := []byte("[mcp_servers.koinon]\ncommand = 'k'\ndefault_tools_approval_mode = 'approve'\n")
+			if err := os.WriteFile(filepath.Join(root, "config.toml"), config, 0600); err != nil {
+				t.Fatal(err)
+			}
+			rules := filepath.Join(root, "rules", "koinon.rules")
+			if err := os.Mkdir(filepath.Dir(rules), 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(rules, []byte(rule+"\n"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			for _, apply := range []bool{false, true} {
+				result, err := Permissions(Options{Family: "codex", CodexHome: root}, apply)
+				if err != nil || result.Outcome != "present" || len(result.Missing)+len(result.Added) != 0 {
+					t.Fatalf("permissions apply=%v: %+v, %v", apply, result, err)
+				}
+			}
+			if got, err := os.ReadFile(rules); err != nil || string(got) != rule+"\n" {
+				t.Fatalf("rules changed: %q, %v", got, err)
+			}
+		})
+	}
+}
+
 func TestCodexVerdictRuleKeepsDifferentApprovalMode(t *testing.T) {
 	root := t.TempDir()
 	config := filepath.Join(root, "config.toml")

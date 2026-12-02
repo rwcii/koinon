@@ -55,18 +55,25 @@ you add the command to the card.
   the merge call. GitHub enforces the approved head during the merge, so a base change
   between the live check and the merge call can still affect the destination. A card
   using the old form without a base needs a new approved revision.
-- Git push. Use Where `OWNER/REPO:refs/heads/BRANCH@DESTINATION_SHA` and the command
+- Work-branch push. Use Where `OWNER/REPO:refs/heads/WORK-BRANCH` and the command
+  `git push https://github.com/OWNER/REPO.git refs/heads/WORK-BRANCH:refs/heads/WORK-BRANCH`.
+  Run from the checkout containing the item's reviewed work branch. Koinon resolves that
+  branch into the isolated Git directory, then Git applies its normal non-force update
+  rules. This form is for the item's own work branch. `develop` and `main` are outside it.
+- Git push with an exact destination lease. Use Where `OWNER/REPO:refs/heads/BRANCH@DESTINATION_SHA` and the command
   `git push --force-with-lease=refs/heads/BRANCH:DESTINATION_SHA https://github.com/OWNER/REPO.git SOURCE_SHA:refs/heads/BRANCH`.
-  Use Git 2.32 or later and full commit SHAs. Run from the checkout that holds
+  Use full commit SHAs. Run from the checkout that holds
   `SOURCE_SHA`. The lease requires the destination to retain its approved SHA. For a
   new branch, use 40 zeroes in Where and an empty value after the lease's colon. Git
   then requires the destination ref to be absent.
+  Both push forms require Git 2.32 or later for configuration isolation (PDR 005, Decision 3).
 
 The daemon uses the local `gh` installation and its GitHub.com login. It executes the
 approved arguments directly and uses a temporary bare Git directory for pushes. If the
 result is unconfirmed, check the live target before you retry. An already completed
-command on that verdict cannot run again while its audit entry is retained. If the daemon
-cannot record the result, startup recovery marks the running entry unknown. PR creation
+merge or exact-lease push cannot run again on that verdict while its audit entry is
+retained. A completed work-branch push can run again at a different source commit.
+If the daemon cannot record the result, startup recovery marks the running entry unknown. PR creation
 is deferred.
 
 Install and setup can offer these native command rules. Each rule admits the Koinon

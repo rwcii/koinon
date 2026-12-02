@@ -9,6 +9,9 @@ into a dated release section when promoted to `main`.
   card and records the attempt on the local board (#852). Merge cards must name the base
   branch and full head. The executor and `board-verdict.sh` refuse the old form without a base.
   Verdict pushes require Git 2.32 or later for isolated Git configuration.
+  An item approval can name its work branch for repeated non-force pushes of its reviewed
+  commits. The local `decision_get` reply and dashboard card lookup show up to 16 recent
+  command runs. Linked replies omit them.
   Install and setup can offer the native command rule for Codex, Claude Code and Antigravity.
   The permissions report names Codex's separate command rules file in
   `additional_settings_file` when both files are involved and lists both in `changed` when
