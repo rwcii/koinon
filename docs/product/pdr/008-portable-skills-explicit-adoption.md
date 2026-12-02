@@ -3,7 +3,7 @@ pdr: "008"
 title: "Portable Skills and Explicit Adoption"
 status: draft
 created: "2026-10-12"
-updated: "2026-11-25"
+updated: "2026-12-02"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -429,6 +429,26 @@ procedures stay offered and not adopted.
   and no lookup of its own. Scope: the runner and the brief command; `scripts/preflight-publish.sh`
   stays in Koinon's checkout.
 
+**Changed on 2026-12-02: pair quality at sprint closeout (#858).** WDR 003, Decision 3
+records the maintainer's decision and the agents' implementation. Stage 2 of `sprint-closeout`
+uses the optional `Pair quality report command` and `Pair quality provenance command` facts
+for paired sprints.
+
+- **Decided by:** Robert Capps. **Date:** 2026-12-02, 04:33 UTC, decision board.
+- **Context:** Preflight found that the report command was available only in Koinon's
+  checkout. The options were to ship a catalog setup item or ask each project to copy
+  the reporter from a Koinon checkout and maintain that copy.
+- **Decision:** The card to ship `scripts/pair-quality.sh` as a standalone setup item was
+  approved with no note.
+- **The agents' design:** The item ID is `setup.pair-quality-reporter`, and its project path is
+  `scripts/koinon-pair-quality.sh`. Adopting projects can invoke it with the
+  `Pair quality report command` fact. The preflight runner asks its lenses for
+  `PAIR-FINDING` evidence and writes per-lens `model` and `findings` in `result.json`.
+- **Reason (the agent's text on the approved card):** “Without a shipped reporter,
+  the approved closeout step runs in no project.”
+- **Scope:** Adopting projects receive a maintained copy. Koinon keeps the script in
+  its checkout for direct use and continues to offer `sprint-closeout` without adopting it.
+
 ### Alternatives Considered
 
 | Alternative | Description | Why Rejected |
@@ -471,3 +491,4 @@ drift defect are ordinary corrections; they add no product decision.
 | 2026-11-24 | Decision 5: the merge gates' date, after the change of 2026-11-24 to WDR 004, Decision 8 (#795) |
 | 2026-11-24 | Decision 5: five lenses; the preflight skill's Standard lenses section, after the change of 2026-11-24 to WDR 004, Decision 8 (#812) |
 | 2026-11-25 | Decision 5: the preflight runner as a setup item and `koinon preflight brief` (#814) |
+| 2026-12-02 | Decision 5: sprint-closeout pair quality facts, the catalog reporter and preflight lens evidence (#858, WDR 003, Decision 3) |
