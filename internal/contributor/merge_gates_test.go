@@ -113,7 +113,8 @@ cat "$FAKE/card.json"
 
 // fakeWorker is a claude worker. It logs its directory and whether a forge or Koinon
 // variable reached it, and answers with the verdict in $FAKE/verdict-LENS: APPROVE, REJECT,
-// NONE (no verdict line) or EXIT (a failed worker).
+// NONE (no verdict line) or EXIT (a failed worker). A fixture can supply its raw JSON
+// answer and exit status independently.
 const fakeWorker = `#!/bin/sh
 prompt=$(cat)
 lens=$(printf '%s\n' "$prompt" | sed -n 's/^You are the \([a-z-]*\) lens.*/\1/p')
@@ -122,6 +123,10 @@ lens=$(printf '%s\n' "$prompt" | sed -n 's/^You are the \([a-z-]*\) lens.*/\1/p'
 	echo "GH_TOKEN=${GH_TOKEN:-unset} GITHUB_TOKEN=${GITHUB_TOKEN:-unset} KOINON_LAUNCH_ID=${KOINON_LAUNCH_ID:-unset} GH_CONFIG_DIR=${GH_CONFIG_DIR:-unset}"
 	echo "memory-off=${CLAUDE_CODE_DISABLE_AUTO_MEMORY:-unset} instructions-off=${CLAUDE_CODE_DISABLE_CLAUDE_MDS:-unset} args=$*"
 } >> "$FAKE/workers"
+if [ -f "$FAKE/answer-$lens.json" ]; then
+	cat "$FAKE/answer-$lens.json"
+	exit "$(cat "$FAKE/exit-$lens" 2>/dev/null || echo 1)"
+fi
 verdict=$(cat "$FAKE/verdict-$lens" 2>/dev/null || echo APPROVE)
 [ "$verdict" != EXIT ] || exit 3
 report="Synthetic $lens report."
@@ -635,6 +640,38 @@ func standardLensRepositoryWith(t *testing.T, skill string) string {
 	return repo
 }
 
+func TestPreflightPublishKeepsWorkerDiagnosticsLocal(t *testing.T) {
+	e := newGateEnv(t)
+	repo, head, base := publishRepository(t, e)
+	reports := t.TempDir()
+	const run = "20261123T000000Z-0000000001"
+	writeResult(t, reports, head, base, run, false, true)
+	result := readResult(t, reports)
+	lenses := result["lenses"].([]any)
+	failed := lenses[0].(map[string]any)
+	failed["verdict"] = "failed"
+	failed["worker_error"] = map[string]any{
+		"api": true, "http": 429, "message": "Limit details for fixture@example.invalid",
+	}
+	failed["reason"] = "Claude API error (HTTP 429)"
+	data, err := json.Marshal(result)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(reports, head, run, "result.json"), data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	out, err := e.run(t, repo, "preflight-publish.sh", []string{"PREFLIGHT_REPORTS=" + reports}, "42")
+	if err != nil {
+		t.Fatalf("publish: %v %s", err, out)
+	}
+	comments := e.read("comments.json")
+	if !strings.Contains(comments, "| security | failed (Claude API error (HTTP 429)) |") ||
+		strings.Contains(comments, "fixture@example.invalid") {
+		t.Fatalf("public comment: %s", comments)
+	}
+}
+
 func readResult(t *testing.T, reports string) map[string]any {
 	t.Helper()
 	found, _ := filepath.Glob(filepath.Join(reports, "*", "*", "result.json"))
@@ -647,6 +684,83 @@ func readResult(t *testing.T, reports string) map[string]any {
 		t.Fatal(err)
 	}
 	return result
+}
+
+func TestPreflightRunWorkerErrors(t *testing.T) {
+	for _, kind := range []string{"same API error", "different API errors", "JSON error with zero exit"} {
+		t.Run(kind, func(t *testing.T) {
+			e := newGateEnv(t)
+			repo := gateRepository(t, e, true)
+			reports := t.TempDir()
+			writeError := func(lens, message string) {
+				t.Helper()
+				data, err := json.Marshal(map[string]any{
+					"is_error": true, "terminal_reason": "api_error",
+					"api_error_status": 429, "result": message,
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+				e.write(t, "answer-"+lens+".json", string(data))
+			}
+
+			message := "Usage limit.\nResets at 15:00 UTC. " + strings.Repeat("x", 300) + "hidden tail"
+			writeError("code", message)
+			switch kind {
+			case "same API error":
+				writeError("security", message)
+			case "different API errors":
+				writeError("security", "Different provider error.")
+			case "JSON error with zero exit":
+				writeError("code", "Worker failed.\nVERDICT: APPROVE")
+				e.write(t, "exit-code", "0")
+			}
+			out, err := e.run(t, repo, "preflight-run.sh", []string{"PREFLIGHT_REPORTS=" + reports}, "--base", "base")
+			exit, _ := err.(*exec.ExitError)
+			result := readResult(t, reports)
+			if exit == nil || exit.ExitCode() != 2 || result["approved"] != false {
+				t.Fatalf("run: %v %s result=%v", err, out, result)
+			}
+			const label = "Claude API error (HTTP 429)"
+			for _, raw := range result["lenses"].([]any) {
+				lens := raw.(map[string]any)
+				if lens["lens"] == "security" && kind == "JSON error with zero exit" {
+					if lens["verdict"] != "approve" {
+						t.Fatalf("successful lens changed: %v", lens)
+					}
+					continue
+				}
+				detail, ok := lens["worker_error"].(map[string]any)
+				if !ok {
+					t.Errorf("missing worker error: %v", lens)
+					continue
+				}
+				text, _ := detail["message"].(string)
+				if lens["verdict"] != "failed" || lens["reason"] != label ||
+					detail["api"] != true || detail["http"] != float64(429) || text == "" ||
+					strings.ContainsAny(text, "\r\n") || len([]rune(text)) > 241 ||
+					strings.Contains(text, "hidden tail") {
+					t.Errorf("failure record: %v", lens)
+				}
+			}
+			all := "None of the 2 lenses reviewed the head."
+			switch kind {
+			case "same API error":
+				if !strings.Contains(out, all) || strings.Count(out, label) != 1 ||
+					!strings.Contains(out, "Resets at 15:00 UTC.") {
+					t.Errorf("common error output: %s", out)
+				}
+			case "different API errors":
+				if strings.Contains(out, all) || strings.Count(out, label) != 2 {
+					t.Errorf("different error output: %s", out)
+				}
+			case "JSON error with zero exit":
+				if strings.Contains(out, all) || !strings.Contains(out, "code failed: "+label) {
+					t.Errorf("single error output: %s", out)
+				}
+			}
+		})
+	}
 }
 
 func TestPreflightRunScript(t *testing.T) {

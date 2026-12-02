@@ -5,6 +5,10 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- Preflight reports the worker's API status and a bounded reason for failed lenses. When
+  every lens hits the same API error, the run explains once why the head was not reviewed.
+  Worker response details stay in the local run (#835).
+
 ## 2026-12-02 — Pair quality reports and preflight evidence
 
 This release adds a catalog setup item for pair quality at sprint closeout and records

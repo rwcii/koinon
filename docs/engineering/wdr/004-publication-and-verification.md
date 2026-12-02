@@ -493,6 +493,11 @@ below):
 - The `preflight` status is `success` only when all lenses approve, and `failure` on a
   REJECT or a failed lens. It is a required status: a pull request merges only with a passing
   preflight on its head.
+- A worker JSON error remains a failed lens. The run prints its HTTP status when available
+  and up to 240 characters of worker text. The local run's `result.json` puts the
+  classification in `reason` and the API flag, HTTP status and bounded text in
+  `worker_error`. The public preflight table uses `reason`. When every lens has the same
+  API error, the run prints one summary that the head was not reviewed (#835).
 - After `peer-review` and `refusal-review` pass, the author puts a card on the decision board
   whose Where field is exactly the target `OWNER/REPO#PR@HEAD`, with the full head, and whose
   context gives the preflight result and each open preflight finding with what the author did
