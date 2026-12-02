@@ -74,6 +74,10 @@ into a dated release section when promoted to `main`.
   `pickup` skills now judge member claims against primary sources before relay, keep one lead
   and design for shared work, preserve judgements in force and role direction across context
   cycles without a runtime gate, and check a primary source for the top doubt on pickup (#828).
+- Koinon's `.koinon/skills/check.md` now declares a `Built artifact checks` entry for the
+  host-native `./cmd/koinon` binary (`"$KOINON_BUILT_BINARY" version`), and the `check` skill
+  requires removing private paths, credentials and private identifiers from artifact output
+  before sharing it in review text (#864).
 
 ## 2026-12-02 — Pair quality reports and preflight evidence
 
