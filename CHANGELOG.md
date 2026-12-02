@@ -5,6 +5,10 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- The `handoff` and `pickup` skills resolve `core.worktree` from `--git-common-dir` so a
+  submodule and its linked worktrees store `_handoff/` in the submodule checkout instead of
+  the parent repository's `.git/modules` (#831).
+
 ## 2026-12-02 — Pair quality reports and preflight evidence
 
 This release adds a catalog setup item for pair quality at sprint closeout and records

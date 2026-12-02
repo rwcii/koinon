@@ -43,7 +43,8 @@ change nothing that already exists:
 
 ```sh
 if common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null); then
-  root=$(dirname "$common")
+  wt=$(git -C "$common" config --local --get core.worktree 2>/dev/null || true)
+  if [ -n "$wt" ]; then root=$(cd "$common" && cd "$wt" && pwd -P); else root=$(dirname "$common"); fi
   dir="$root/_handoff/<agent-id>"
 
   # 1. Make sure Git ignores _handoff/ before anything is written there.
