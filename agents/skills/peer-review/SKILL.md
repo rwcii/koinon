@@ -34,9 +34,10 @@ call. Save the review evidence outside the checkout, then run
 path when it contains changes to keep or removal fails.
 
 For an opt-in Antigravity review session, load a private settings file with
-`--settings` containing the scoped worktree allows and raw Git deny recorded in
+`--settings` containing the scoped worktree allows and raw Git deny prefixes in
 [PDR 003, Decision 4](https://github.com/rwcii/koinon/blob/develop/docs/product/pdr/003-runtime-installation-and-recovery.md#5-decision-4-services-and-configuration-change-through-koinons-commands).
-In that session use `git show` or another approved read command for commit evidence.
+The prefixes cover all `git -C` calls in that session. Run approved reads such as
+`git show` from the workspace.
 
 ## Repository facts
 

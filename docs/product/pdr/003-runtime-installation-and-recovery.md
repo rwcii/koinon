@@ -379,19 +379,39 @@ and Decision 6 gives what it then reports.
   dirty checkouts, and checkout hooks stay disabled.
 - **Reason and scope:** The ID gives the standalone command its checkout without a
   working-directory chain. Reviewers can opt into a private `--settings` file with
-  the four scoped `permissions.allow` rules from the Koinon review-worktree offer and
-  this one `permissions.deny` entry. The entry covers standalone raw `git worktree add`,
-  `git worktree remove`, `git apply`, `git checkout` and `git diff`,
-  with optional `-C DIR`.
+  the four scoped `permissions.allow` rules from the Koinon review-worktree offer and the
+  deny rules below. The later #836 change uses the managed forms for Antigravity and
+  keeps the other families' cleanup forms.
 
-  `command(regex:^git(?:\x20-C\x20(?:'[^'\r\n]+'|[^\x20\t\r\n]+))?\x20(?:worktree\x20(?:add|remove)|apply|checkout|diff)(?:\x20.*)?$)`
+**Proposed prefix follow-up (#853)**
 
-  Antigravity evaluates this denial before Ask and Allow. The review session therefore uses
-  `git show` or another approved read command for evidence since the entry also covers
-  `git diff --check`. The existing #846 offers remain available in ordinary sessions.
-  The later #836 change uses the managed forms for Antigravity and keeps the other families'
-  cleanup forms. Verify the four managed calls and six raw cases in disposable native
-  settings and workspaces.
+- **Context:** The original approval specified one anchored `command(regex:...)` deny for
+  the raw commands, with optional `-C DIR`. Antigravity 1.5.22 prompted for an outside-path
+  diff, and the regex failed to deny the diff in print-mode controls. A prefix denied the
+  direct command. The choices were prefix rules that also cover `git -C`, directory-specific
+  prefixes, and keeping the prompts.
+- **Proposed decision:** Replace the regex deny with these `permissions.deny` entries in the
+  opt-in settings file. Keep the four scoped managed allows.
+
+  ```json
+  [
+    "command(git diff)",
+    "command(git checkout)",
+    "command(git apply)",
+    "command(git worktree add)",
+    "command(git worktree remove)",
+    "command(git -C)"
+  ]
+  ```
+
+- **Reason and scope:** Prefix rules cannot skip an arbitrary directory argument. In the
+  opt-in session, `command(git -C)` also blocks read-only forms such as `git -C DIR status`,
+  `git -C DIR show HEAD`, and `git -C DIR worktree list`. Use bare `git show` or another
+  approved read from the workspace. The diff prefix includes `git diff --check`.
+  Ordinary sessions keep the existing #846 offers. In disposable Antigravity 1.5.22, the
+  four managed operations ran without a prompt, 14 raw forms were denied in print mode, and
+  six interactive raw forms were denied without a prompt. Bare `git status`, `git show HEAD`,
+  `git worktree list`, and `git diff-tree HEAD` did not match the deny set.
 - **Review when:** Antigravity changes its matching, settings precedence or working-directory
   support.
 
