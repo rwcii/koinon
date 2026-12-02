@@ -1,13 +1,34 @@
 package contributor
 
 import (
+	"bytes"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/rwcii/koinon/internal/setup"
 )
+
+func TestGuideAndVerdictGiveTheSameRecordCondition(t *testing.T) {
+	const condition = "verdict decides how the project works, record the decision"
+	if !strings.Contains(read(t, "internal/core/decision_record.go"), "When this "+condition) {
+		t.Fatal("verdict instruction omits the condition for a decision record")
+	}
+	var guide bytes.Buffer
+	if err := setup.Guide("codex", &guide); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(guide.String(), "When a "+condition) {
+		t.Fatal("installed guide omits the verdict instruction's condition for a decision record")
+	}
+	guideText := strings.Join(strings.Fields(guide.String()), " ")
+	if !strings.Contains(guideText, "A one-time approval, such as approval to merge one head, is recorded by the work it approves") {
+		t.Fatal("installed guide omits how one-time approvals are recorded")
+	}
+}
 
 // cardSource finds a decision board card named as a decision's source (#723): a card named
 // with the board ("board card TAILSCALE-AUTO-656", "on the decision board as card X") or

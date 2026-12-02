@@ -69,6 +69,11 @@ into a dated release section when promoted to `main`.
 - Opening a database already at the current schema skips a redundant catalog scan and version write (#878).
 - The Claude guide names the registered ID that shell commands use after a managed
   `/clear` (#859).
+- The installed agent guide records project rules in decision records and explains that
+  one-time approvals are recorded by the work they approve. The `coordinate`, `handoff` and
+  `pickup` skills now judge member claims against primary sources before relay, keep one lead
+  and design for shared work, preserve judgements in force and role direction across context
+  cycles without a runtime gate, and check a primary source for the top doubt on pickup (#828).
 
 ## 2026-12-02 — Pair quality reports and preflight evidence
 
