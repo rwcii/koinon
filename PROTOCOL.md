@@ -1793,7 +1793,8 @@ read precedes `/session/ID/prompt_async`; an omitted status counts as idle only 
 
 Grok (#254) types the notice into the session's own tmux pane: the socket and pane that
 `koinon mcp` proved at the launched session's registration to hold its host, never a path or
-pane from model input. Before each wake the daemon proves the pane again: the host process
+pane from model input. Its screen checks currently have Linux evidence (Grok Build 1.0.50 on
+Linux; macOS evidence is not yet recorded, #871). Before each wake the daemon proves the pane again: the host process
 still has its recorded start value, and the pane's process is the host or an ancestor of it
 with no other agent process between them. Otherwise the wake waits with
 `grok_target_unavailable` and sends nothing; when tmux could not run (see Verified succession),

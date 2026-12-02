@@ -388,6 +388,7 @@ func TestGrokWakeCopyMode(t *testing.T) {
 	)
 	mode := "1"
 	var sendKeys, captures, modeChecks int
+	var modeOnCapture string
 	box := "  ╭────╮\n  │ ❯     │\n  ╰────╯\n  Shift+Tab:mode  │  Ctrl+x:shortcuts\n"
 	var sentNotice string
 
@@ -425,6 +426,10 @@ func TestGrokWakeCopyMode(t *testing.T) {
 			}
 		case "capture-pane":
 			captures++
+			if modeOnCapture != "" {
+				mode = modeOnCapture
+				modeOnCapture = ""
+			}
 			if sentNotice != "" {
 				return "     ❯ " + sentNotice + "   6:00 PM\n" + box, nil
 			}
@@ -481,9 +486,21 @@ func TestGrokWakeCopyMode(t *testing.T) {
 		t.Fatalf("unexpected mode output: %+v sendKeys=%d err=%v", d, sendKeys, err)
 	}
 
+	// Copy mode entered during capture prevents typing and consumes no notice.
+	mode = "0"
+	modeOnCapture = "1"
+	clock = clock.Add(wakeBackoff(3))
+	if err := s.wakeStep(ctx); err != nil {
+		t.Fatal(err)
+	}
+	d, err = s.MessageOutcome(ctx, Key{sender.Family, sender.ID}, sent.ID)
+	if err != nil || d.DeliveryState != "waiting" || d.WakeReason != "pane_in_mode" || d.Notices != 0 || sendKeys != 0 {
+		t.Fatalf("copy mode during capture: %+v sendKeys=%d err=%v", d, sendKeys, err)
+	}
+
 	// Leaving copy mode allows the next backoff retry to submit cleanly.
 	mode = "0"
-	clock = clock.Add(wakeBackoff(3))
+	clock = clock.Add(wakeBackoff(4))
 	if err := s.wakeStep(ctx); err != nil {
 		t.Fatal(err)
 	}

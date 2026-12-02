@@ -76,6 +76,12 @@ func (s *Store) wakeCodexPane(ctx context.Context, session Session, activity Ses
 	if !codexIdle(before) {
 		return waiting("receiver_busy"), true
 	}
+	if err := checkPaneMode(ctx, h, socket, pane); err != nil {
+		if errors.Is(err, errPaneInMode) {
+			return waiting(errPaneInMode.Error()), true
+		}
+		return waiting(tmuxReason(err, "codex_target_unavailable")), true
+	}
 	// The fixed notice as literal keys, then Enter: nothing else reaches the pane. A failure
 	// before Enter has its own reason, so the delivery record shows that no Enter was sent and
 	// that typed text can stay in the composer (#827).

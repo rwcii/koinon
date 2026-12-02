@@ -118,8 +118,17 @@ func (s *Store) wakeGrok(ctx context.Context, session Session, notice string) wa
 	if !grokIdle(screen) {
 		return waiting("receiver_busy")
 	}
+	if err := checkPaneMode(ctx, h, socket, pane); err != nil {
+		if errors.Is(err, errPaneInMode) {
+			return waiting(errPaneInMode.Error())
+		}
+		return waiting(tmuxReason(err, "grok_target_unavailable"))
+	}
 	// The fixed notice as literal keys, then Enter: nothing else reaches the pane.
 	if _, err := h.tmux(ctx, socket, "send-keys", "-t", pane, "-l", notice); err != nil {
+		return uncertain("pane_submission_unconfirmed")
+	}
+	if err := checkPaneMode(ctx, h, socket, pane); err != nil {
 		return uncertain("pane_submission_unconfirmed")
 	}
 	if _, err := h.tmux(ctx, socket, "send-keys", "-t", pane, "Enter"); err != nil {

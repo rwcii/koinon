@@ -547,7 +547,7 @@ func TestCodexWakeCopyMode(t *testing.T) {
 	)
 	mode := "1"
 	var sendKeys, captures, modeChecks int
-	var modeOnSecondCheck string
+	var modeOnCapture, modeAfterSend string
 	idleScreen := readCodexFixture(t, "idle")
 	typedScreen := readCodexFixture(t, "notice-typed")
 
@@ -589,13 +589,17 @@ func TestCodexWakeCopyMode(t *testing.T) {
 			}
 			if last == "#{pane_in_mode}" {
 				modeChecks++
-				if modeOnSecondCheck != "" && modeChecks >= 3 {
-					return modeOnSecondCheck + "\n", nil
+				if modeAfterSend != "" && sendKeys > 0 {
+					return modeAfterSend + "\n", nil
 				}
 				return mode + "\n", nil
 			}
 		case "capture-pane":
 			captures++
+			if modeOnCapture != "" {
+				mode = modeOnCapture
+				modeOnCapture = ""
+			}
 			if sendKeys > 0 {
 				return typedScreen, nil
 			}
@@ -660,14 +664,25 @@ func TestCodexWakeCopyMode(t *testing.T) {
 		t.Fatalf("unexpected mode output: %+v sendKeys=%d err=%v", d, sendKeys, err)
 	}
 
+	// Copy mode entered during capture prevents typing and consumes no notice.
+	mode = "0"
+	modeOnCapture = "1"
+	clock = clock.Add(wakeBackoff(3))
+	if err := s.wakeStep(ctx); err != nil {
+		t.Fatal(err)
+	}
+	d, err = s.MessageOutcome(ctx, Key{sender.Family, sender.ID}, sent.ID)
+	if err != nil || d.DeliveryState != "waiting" || d.WakeReason != "pane_in_mode" || d.Notices != 0 || sendKeys != 0 {
+		t.Fatalf("copy mode during capture: %+v sendKeys=%d err=%v", d, sendKeys, err)
+	}
+
 	// Copy mode entered after typing prevents Enter and reports pane_enter_not_sent.
 	mode = "0"
-	modeChecks = 0
-	modeOnSecondCheck = "1"
+	modeAfterSend = "1"
 	typedScreen = strings.Replace(typedScreen,
 		`Koinon inbox "codex":"participant:codex-repo" has waiting sequence range 1-1. Read your Koinon inbox.`,
 		`Koinon inbox "codex":"participant:`+reg.Address+`" has waiting sequence range 1-1. Read your Koinon inbox.`, 1)
-	clock = clock.Add(wakeBackoff(3))
+	clock = clock.Add(wakeBackoff(4))
 	if err := s.wakeStep(ctx); err != nil {
 		t.Fatal(err)
 	}
