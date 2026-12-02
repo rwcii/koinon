@@ -39,7 +39,10 @@ maintainer's own instruction (PDR 005, Decision 3).
 A verdict from the maintainer on Koinon's decision board approves the work within the item's
 scope. It covers non-force fast-forward pushes of the item's own reviewed work branch, fix
 rounds and preflight runs in scope, and a merge at the head that passed review. Only the
-merge is bound to one exact head (PDR 005, Decision 3). Read `koinon guide --agent FAMILY`
+merge is bound to one exact head. Use a new card for a scope change, a High still open
+after its fix, a repeated finding, or work outside the item. Releases, installs, settings
+and pushes to `develop` or `main` need direct authorization (PDR 005, Decision 3).
+Read `koinon guide --agent FAMILY`
 from the installed binary to learn the installed runtime (WDR 002, Decision 4).
 
 ## Build and test

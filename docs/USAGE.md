@@ -385,10 +385,14 @@ withdrawals.
 
 ### Run an approved command
 
-Put the exact command in the card's command list. For a GitHub merge, use
+Put the command in the card's command list. For a GitHub merge-only card, use
 `OWNER/REPO#PR->BASE@FULLHEAD` in Where. For a non-force push of the item's own reviewed
 work branch, use `OWNER/REPO:refs/heads/WORK-BRANCH` and run from the source checkout.
 An exact destination lease uses `OWNER/REPO:refs/heads/BRANCH@DESTINATION_SHA`.
+For an item card covering both pushes and its merge, use
+`OWNER/REPO:refs/heads/WORK-BRANCH#PR->BASE` and list both commands. Write
+`sha=REVIEWED_HEAD` in the approved merge command, then supply the full reviewed SHA
+when you run it.
 After approval, run `koinon verdict exec --reference REF -- COMMAND...`. The card's lookup
 page and `decision_get` show each run and its result. If the result is unconfirmed, check
 the live target before retrying. See the supported GitHub command forms and native rules in

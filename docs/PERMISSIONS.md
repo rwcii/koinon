@@ -38,7 +38,7 @@ uninstall` leaves the rules in place.
 For a supported merge or push, put the full command in the decision card's `commands` list
 and give its target in Where.
 After the maintainer approves the card, run `koinon verdict exec --reference REF -- COMMAND`.
-Koinon checks the local board's approved revision, matches the exact arguments and checks
+Koinon checks the local board's approved revision, matches the arguments and checks
 the live target. The card's lookup page and `decision_get` show each run. On a refusal,
 open a decision card with the command and the refusal text, and continue work that can
 proceed. See PDR 005, Decision 3. Other approved commands follow their existing procedures.
@@ -47,7 +47,7 @@ Native matching for the three `koinon verdict exec` rules in this document has y
 verified in the corresponding native clients.
 
 The supported forms use GitHub.com. Replace each placeholder with the actual value before
-you add the command to the card.
+you add the command to the card. Keep `REVIEWED_HEAD` literal in an item merge template.
 
 - Pull request merge. Use Where `OWNER/REPO#PR->BASE@HEAD_SHA` and the command
   `gh api --hostname github.com --method PUT repos/OWNER/REPO/pulls/PR/merge -f sha=HEAD_SHA -f merge_method=squash`.
@@ -60,6 +60,15 @@ you add the command to the card.
   Run from the checkout containing the item's reviewed work branch. Koinon resolves that
   branch into the isolated Git directory, then Git applies its normal non-force update
   rules. This form is for the item's own work branch. `develop` and `main` are outside it.
+- Item push and merge. Use Where `OWNER/REPO:refs/heads/WORK-BRANCH#PR->BASE` and list both
+  the work-branch push command and the merge command with `-f sha=REVIEWED_HEAD` in the
+  card. When running the merge, replace `REVIEWED_HEAD` with the full reviewed SHA. The
+  other arguments, including the merge method, must match the approved command. The open
+  PR and its named work branch in the approved repository must both have that head, the
+  live base must match, and `preflight`, `peer-review` and `refusal-review` must pass
+  on that SHA. This form requires the PR number. Before GitHub assigns it, follow the
+  project's existing procedure for initial publication and PR creation. For Koinon, the
+  maintainer merges promotion PRs to `main`.
 - Git push with an exact destination lease. Use Where `OWNER/REPO:refs/heads/BRANCH@DESTINATION_SHA` and the command
   `git push --force-with-lease=refs/heads/BRANCH:DESTINATION_SHA https://github.com/OWNER/REPO.git SOURCE_SHA:refs/heads/BRANCH`.
   Use full commit SHAs. Run from the checkout that holds

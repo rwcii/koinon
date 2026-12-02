@@ -243,7 +243,7 @@ func TestVerdictWorkBranchPushPinsEachReviewedHead(t *testing.T) {
 		return head
 	}
 	argv := []string{"git", "push", "https://github.com/owner/repo.git", ref + ":" + ref}
-	where := "owner/repo:" + ref
+	where := "owner/repo:" + ref + "#12->develop"
 	mustCreate(t, f.s, f.peerKey, reference, DecisionFields{Title: ptr("Publish the reviewed work branch"), Kind: ptr("decision"),
 		Where: &where, Commands: &[]string{verdictCommandText(argv)}})
 	verdict, err := f.s.DecisionVerdict(withOrigin(ctx, "dashboard"), reference, 1, "approved", "")
@@ -312,6 +312,97 @@ func TestVerdictWorkBranchPushRequiresSameNonForceRef(t *testing.T) {
 		if _, err := target.validateCommand(args); err == nil {
 			t.Errorf("accepted %q", args)
 		}
+	}
+}
+
+func TestVerdictItemBindsMergeToReviewedBranchHead(t *testing.T) {
+	const where = "owner/repo:refs/heads/fix/change#12->develop"
+	const ref = "EXEC-ITEM"
+	const passing = "peer-review\tsuccess\npreflight\tsuccess\nrefusal-review\tsuccess\n"
+	const live = "open " + testVerdictSHA + " develop owner/repo fix/change"
+	for _, tc := range []struct {
+		name, live, remote, statuses, refusal string
+		change                                func([]string)
+		edit                                  bool
+	}{
+		{name: "reviewed item", live: live, remote: testVerdictSHA, statuses: passing},
+		{name: "moved PR", live: strings.Replace(live, testVerdictSHA, missingRefSHA, 1), refusal: "verdict_target_stale"},
+		{name: "changed base", live: strings.Replace(live, "develop", "release", 1), refusal: "verdict_target_mismatch"},
+		{name: "wrong source branch", live: strings.Replace(live, "fix/change", "fix/other", 1), refusal: "verdict_target_mismatch"},
+		{name: "fork", live: strings.Replace(live, "owner/repo", "fork/repo", 1), refusal: "verdict_target_mismatch"},
+		{name: "moved ref", live: live, remote: missingRefSHA, refusal: "verdict_target_stale"},
+		{name: "missing status", live: live, remote: testVerdictSHA, statuses: "peer-review\tsuccess\npreflight\tsuccess", refusal: "verdict_review_required"},
+		{name: "latest status failed", live: live, remote: testVerdictSHA, statuses: strings.Replace(passing, "preflight\tsuccess", "preflight\tfailure", 1), refusal: "verdict_review_required"},
+		{name: "unapproved method", change: func(args []string) { args[10] = "merge_method=merge" }, refusal: "verdict_command_mismatch"},
+		{name: "unapproved PR", change: func(args []string) { args[6] = "repos/owner/repo/pulls/13/merge" }, refusal: "verdict_command_mismatch"},
+		{name: "placeholder submitted", change: func(args []string) { args[8] = "sha=REVIEWED_HEAD" }, refusal: "verdict_target_mismatch"},
+		{name: "changed Where revision", edit: true, refusal: "verdict_not_approved"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newVerdictFixture(t)
+			ctx := t.Context()
+			root := t.TempDir()
+			push := []string{"git", "push", "https://github.com/owner/repo.git", "refs/heads/fix/change:refs/heads/fix/change"}
+			merge := []string{"gh", "api", "--hostname", "github.com", "--method", "PUT", "repos/owner/repo/pulls/12/merge",
+				"-f", "sha=" + testVerdictSHA, "-f", "merge_method=squash"}
+			template := slices.Clone(merge)
+			template[8] = "sha=REVIEWED_HEAD"
+			mustCreate(t, f.s, f.peerKey, ref, DecisionFields{Title: ptr("Deliver the reviewed item"), Kind: ptr("decision"),
+				Where: ptr(where), Commands: &[]string{verdictCommandText(push), verdictCommandText(template)}})
+			if _, err := f.s.DecisionVerdict(withOrigin(ctx, "dashboard"), ref, 1, "approved", ""); err != nil {
+				t.Fatal(err)
+			}
+			if tc.edit {
+				if _, err := f.s.DecisionEdit(ctx, f.peerKey, ref, 1, DecisionFields{Where: ptr(strings.Replace(where, "develop", "release", 1))}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.change != nil {
+				tc.change(merge)
+			}
+			target, err := parseVerdictTarget(where)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if source, err := target.validateCommand(push); err != nil || source != target.ref {
+				t.Fatalf("item push = %q, %v", source, err)
+			}
+			if _, err := target.validateCommand([]string{"git", "push", "--force", target.gitURL(), target.ref + ":" + target.ref}); err == nil {
+				t.Fatal("item allowed a force push")
+			}
+			var mutation bool
+			run := func(_ context.Context, _ string, _ []string, argv ...string) ([]byte, error) {
+				switch {
+				case slices.Equal(argv[:5], []string{"gh", "api", "--hostname", "github.com", "repos/owner/repo/pulls/12"}):
+					return []byte(tc.live), nil
+				case slices.Equal(argv[:5], []string{"gh", "api", "--hostname", "github.com", "repos/owner/repo/git/ref/heads/fix/change"}):
+					return []byte(tc.remote), nil
+				case slices.Equal(argv[:6], []string{"gh", "api", "--hostname", "github.com", "--paginate", "repos/owner/repo/commits/" + testVerdictSHA + "/status?per_page=100"}):
+					return []byte(tc.statuses), nil
+				case slices.Equal(argv, merge) && tc.refusal == "" && !mutation:
+					mutation = true
+					return []byte(`{"merged":true}`), nil
+				default:
+					t.Fatalf("unexpected command: %q", argv)
+					return nil, nil
+				}
+			}
+			id, err := f.s.executeVerdict(ctx, root, verdictExecution{Reference: ref, Command: merge}, run)
+			if tc.refusal != "" {
+				var refusal WorkRefusal
+				if id != 0 || mutation || !errors.As(err, &refusal) || refusal.Code != tc.refusal {
+					t.Fatalf("id=%d mutation=%v error=%v, want %s", id, mutation, err, tc.refusal)
+				}
+				return
+			}
+			if err != nil || !mutation {
+				t.Fatalf("id=%d mutation=%v error=%v", id, mutation, err)
+			}
+			runs, err := decisionRuns(ctx, f.s.db, ref)
+			if err != nil || len(runs) != 1 || !strings.HasSuffix(runs[0].Target, "command 2 head "+testVerdictSHA) {
+				t.Fatalf("merge audit = %+v, %v", runs, err)
+			}
+		})
 	}
 }
 
@@ -408,9 +499,10 @@ func TestVerdictMatchesExactRemoteRef(t *testing.T) {
 func TestParseVerdictTarget(t *testing.T) {
 	const sha = "0123456789abcdef0123456789abcdef01234567"
 	for where, want := range map[string]verdictTarget{
-		"owner/repo#12->release/v1@" + sha:        {repo: "owner/repo", pr: 12, base: "release/v1", sha: sha},
-		"owner/repo:refs/heads/fix/change@" + sha: {repo: "owner/repo", ref: "refs/heads/fix/change", sha: sha},
-		"owner/repo:refs/heads/fix/change":        {repo: "owner/repo", ref: "refs/heads/fix/change"},
+		"owner/repo#12->release/v1@" + sha:             {repo: "owner/repo", pr: 12, base: "release/v1", sha: sha},
+		"owner/repo:refs/heads/fix/change@" + sha:      {repo: "owner/repo", ref: "refs/heads/fix/change", sha: sha},
+		"owner/repo:refs/heads/fix/change":             {repo: "owner/repo", ref: "refs/heads/fix/change"},
+		"owner/repo:refs/heads/fix/change#12->develop": {repo: "owner/repo", pr: 12, base: "develop", ref: "refs/heads/fix/change"},
 	} {
 		if got, err := parseVerdictTarget(where); err != nil || got != want {
 			t.Errorf("%q parsed as %#v, %v", where, got, err)
@@ -421,7 +513,9 @@ func TestParseVerdictTarget(t *testing.T) {
 		"owner/repo#12@" + sha, "owner/repo#12->@" + sha, "owner/repo#12->develop/../main@" + sha,
 		"owner/..#12->develop@" + sha, "owner/repo:refs/heads/../change@" + sha, "owner/repo:refs/heads//change@" + sha,
 		"owner/repo:refs/heads/change.lock@" + sha, "owner/repo#12->develop",
-		"owner/repo:refs/heads/main", "owner/repo:refs/heads/develop"} {
+		"owner/repo:refs/heads/main", "owner/repo:refs/heads/develop", "owner/repo:refs/heads/main#12->develop",
+		"owner/repo:refs/heads/fix/change#12->fix/change", "rwcii/koinon:refs/heads/fix/change#12->main",
+		"owner/repo:refs/heads/fix/change#12->develop@" + sha} {
 		if _, err := parseVerdictTarget(where); err == nil {
 			t.Errorf("parsed invalid target %q", where)
 		}

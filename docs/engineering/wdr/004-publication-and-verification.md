@@ -3,7 +3,7 @@ wdr: "004"
 title: "Publication and Verification"
 status: draft
 created: "2026-10-12"
-updated: "2026-12-01"
+updated: "2026-12-02"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -493,14 +493,13 @@ below):
 - The `preflight` status is `success` only when all lenses approve, and `failure` on a
   REJECT or a failed lens. It is a required status: a pull request merges only with a passing
   preflight on its head.
-- After `peer-review` and `refusal-review` pass, the author puts a card on the decision board
-  whose Where field is exactly `OWNER/REPO#PR->BASE@FULLHEAD`, and whose
-  context gives the preflight result and each open preflight finding with what the author did
-  about it. After the maintainer approves it, `scripts/board-verdict.sh` reads the card, checks
-  that the approval is for the card's current revision and that its approved Where field is the
-  target of this repository, pull request, live base and head, and posts the `board-verdict`
-  commit status. A new head or base needs a new card or revision. The required
-  status holds the merge, so the author can set auto-merge before it posts.
+- After `peer-review` and `refusal-review` pass, the author uses the maintainer's item
+  approval in PDR 005, Decision 3, or a merge-only card whose Where is
+  `OWNER/REPO#PR->BASE@FULLHEAD`. The merge-only card's context gives the preflight
+  result and the disposition of each open finding. `scripts/board-verdict.sh` checks
+  the current approved revision and the live target before posting the `board-verdict`
+  commit status on the reviewed head. The required status holds the merge, so the author
+  can set auto-merge before it posts.
 - The `release` skill stops when the promotion pull request and its evidence are ready and
   reports to the maintainer. The maintainer merges into `main`; the agent then pushes the tag
   and checks the publish steps. This partly restores the maintainer's gate on each release that
@@ -535,7 +534,7 @@ below):
   - Opt-in facts: the gates live in the optional facts "Merge approval" and "Promotion merge",
     so a project without them keeps its steps (the plan review's refusal finding).
   - The revision check: `board-verdict.sh` takes only an approval of the card's current
-    revision, so a new head needs a new card or revision.
+    revision. A merge-only card for a new head needs a new approved card or revision.
   - The original Where target named the repository, pull request and exact head. Extra
     text in Where was refused (the Codex peer review of #795). The 2026-12-01 decision
     adds the base branch.
@@ -566,8 +565,9 @@ below):
     keeps its head. The choices were to approve the base explicitly, leave it out, or use a
     fixed policy branch such as the default branch.
   - **Decision:** The verdict was “Approved” for “Add the base branch to the merge Where
-    form, and check it live before the merge.” `board-verdict.sh` and `koinon verdict exec`
-    require `OWNER/REPO#PR->BASE@FULLHEAD`. The approved card's text for the script: “It
+    form, and check it live before the merge.” The merge-only Where form in
+    `board-verdict.sh` and `koinon verdict exec` is `OWNER/REPO#PR->BASE@FULLHEAD`.
+    The approved card's text for the script: “It
     refuses the old form `OWNER/REPO#PR@FULLHEAD`, so no card without a base can approve a
     merge. An approved old-form card that is still open needs a new revision with the base.”
     The script checks live target fields before posting a status.
@@ -576,6 +576,10 @@ below):
     decision covers merge cards only. The status records the check when posted. The merge
     API enforces the head, and the approved design accepts a remaining interval between the
     separate live base check and the merge.
+  - **Changed on 2026-12-02:** PDR 005, Decision 3 records the maintainer's item approval.
+    The item form names the base in Where and binds the merge to the exact reviewed head
+    when it runs. A new head needs new review evidence. A change of base needs a new
+    approval. Merge-only cards continue to bind one head in Where.
 
 - **Changed on 2026-11-23, decision board (Robert Capps), and superseded on 2026-11-24.**
   - 2026-11-23: the board recorded the maintainer's approval of a card that kept the
@@ -686,3 +690,4 @@ maintainer's board approval of its head, and the maintainer merges each release 
 | 2026-11-24 | Decision 8: the wording lens (#812) |
 | 2026-11-25 | Decision 3 and the Conclusion: the required `decision-citations` check and `refusal-review` status, and the lifecycle exemption without `agents/` (`docs/sprints/2026-10-11-skills-library/chunks/01-catalog.md`: skill changes no longer skip the native lifecycle proof), as `scripts/setup-repo.sh` and the workflows have them (#822) |
 | 2026-12-01 | Decision 8: bind merge cards to the pull request's live base branch and full head (#852) |
+| 2026-12-02 | Decision 8: use PDR 005 item approval with exact-head review evidence and a named base (#852) |

@@ -2,6 +2,7 @@ package contributor
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -47,6 +48,7 @@ fields=
 while [ $# -gt 0 ]; do
 	case $1 in
 	--paginate) ;;
+	--hostname) shift ;;
 	--jq) filter=$2; shift ;;
 	-X) method=$2; shift ;;
 	-f | -F) fields="$fields
@@ -66,6 +68,18 @@ case "$method $endpoint" in
 	;;
 "GET user")
 	echo '{"login": "synthetic-author"}' | jq -r "$filter"
+	;;
+"GET "*/pulls/42)
+	jq -r "$filter" "$FAKE/item-pr.json"
+	;;
+"GET "*/git/ref/heads/*)
+	jq -r "$filter" "$FAKE/item-ref.json"
+	;;
+"GET "*/status?per_page=100)
+	cat "$FAKE/item-status.json"
+	;;
+"GET "*/issues/comments/*)
+	jq -r "$filter" "$FAKE/item-comment-${endpoint##*/}.json"
 	;;
 "GET "*/commits/*/status)
 	fails=$(cat "$FAKE/status-read-fail" 2>/dev/null || echo 0)
@@ -288,6 +302,68 @@ func TestBoardVerdictScript(t *testing.T) {
 	if out, err := e.run(t, t.TempDir(), "board-verdict.sh", nil, "--as", "claude:synthetic", "42", gateHead, "MERGE-42"); err == nil ||
 		!strings.Contains(out, "the status post failed") {
 		t.Fatalf("failed post: %v %s", err, out)
+	}
+}
+
+func TestBoardVerdictItemScript(t *testing.T) {
+	const where = "rwcii/koinon:refs/heads/fix/example#42->develop"
+	for _, tc := range []struct {
+		name, source, repo, remote, author, review, state, current, want string
+		revision, verdict                                                int
+	}{
+		{name: "reviewed item", author: "codex", review: "claude"},
+		{name: "legacy review metadata", author: "codex"},
+		{name: "same reviewer family", author: "codex", review: "codex", want: "comes from the writer's family"},
+		{name: "moved PR", current: strings.Repeat("f", 40), want: "is at"},
+		{name: "moved source branch", remote: strings.Repeat("f", 40), want: "work branch is no longer at"},
+		{name: "fork", repo: "somebody/koinon", want: "not open at the approved source"},
+		{name: "wrong branch", source: "fix/other", want: "not open at the approved source"},
+		{name: "failed review", state: "failure", want: "must pass"},
+		{name: "missing review", state: "absent", want: "must pass"},
+		{name: "edited revision", revision: 4, verdict: 3, want: "approval is for revision 3"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newGateEnv(t)
+			defaultTo := func(value, fallback string) string {
+				if value == "" {
+					return fallback
+				}
+				return value
+			}
+			revision, verdict := tc.revision, tc.verdict
+			if revision == 0 {
+				revision, verdict = 3, 3
+			}
+			e.write(t, "card.json", strings.Replace(card("approved", revision, verdict, where), `"reference":`, `"state":"in_progress","reference":`, 1))
+			current := defaultTo(tc.current, gateHead)
+			e.write(t, "head", current)
+			e.write(t, "item-pr.json", fmt.Sprintf(`{"state":"open","body":"Written by: fixture, %s, fixture-model","head":{"sha":"%s","ref":"%s","repo":{"full_name":"%s"}},"base":{"ref":"develop"}}`,
+				defaultTo(tc.author, "unknown"), current, defaultTo(tc.source, "fix/example"), defaultTo(tc.repo, "rwcii/koinon")))
+			e.write(t, "item-ref.json", fmt.Sprintf(`{"object":{"sha":"%s"}}`, defaultTo(tc.remote, gateHead)))
+			states := `{"context":"preflight","state":"success"},{"context":"refusal-review","state":"success"}`
+			if tc.state != "absent" {
+				states += fmt.Sprintf(`,{"context":"peer-review","state":"%s","target_url":"https://github.com/rwcii/koinon/pull/42#issuecomment-15"}`, defaultTo(tc.state, "success"))
+			}
+			e.write(t, "item-status.json", `{"statuses":[`+states+`]}`)
+			comment := "Review passed."
+			if tc.review != "" {
+				comment += "\n\n```koinon-review\nfamily: " + tc.review + "\nkind: peer-review\nhead: " + gateHead + "\nverdict: pass\n```"
+			}
+			body, err := json.Marshal(map[string]string{"body": comment})
+			if err != nil {
+				t.Fatal(err)
+			}
+			e.write(t, "item-comment-15.json", string(body))
+			out, err := e.run(t, t.TempDir(), "board-verdict.sh", nil, "--as", "codex:synthetic", "42", gateHead, "MERGE-42")
+			posted := strings.Contains(e.read("statuses.jsonl"), `"context":"board-verdict"`)
+			if tc.want == "" {
+				if err != nil || !posted {
+					t.Fatalf("err %v, posted %v, output %s", err, posted, out)
+				}
+			} else if err == nil || posted || !strings.Contains(out, tc.want) {
+				t.Fatalf("err %v, posted %v, output %s, want %q", err, posted, out, tc.want)
+			}
+		})
 	}
 }
 

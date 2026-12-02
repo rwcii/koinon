@@ -2449,16 +2449,21 @@ directory for Git push), and `command` (the argument list). The request limit is
 bytes. Target checks and command execution share a two-minute deadline. The daemon checks the current
 card's maintainer origin and the exact snapshot entry against the supported target-bound
 forms in `docs/PERMISSIONS.md`. It checks the target and records an audit start under that
-verdict before running the command. A merge uses `OWNER/REPO#PR->BASE@FULLHEAD` and checks
+verdict before running the command. A merge-only card uses `OWNER/REPO#PR->BASE@FULLHEAD` and checks
 the live PR's state, head and base. The old merge form without a base is refused. A work-branch
 push uses `OWNER/REPO:refs/heads/WORK-BRANCH`, with the same ref on both sides of the
 approved non-force push. The daemon pins the local branch in the isolated Git directory.
 Git checks the live remote ref on the non-force push. A separately approved exact lease uses
-`OWNER/REPO:refs/heads/BRANCH@DESTINATION_SHA`. Success
+`OWNER/REPO:refs/heads/BRANCH@DESTINATION_SHA`. An item card uses
+`OWNER/REPO:refs/heads/WORK-BRANCH#PR->BASE` for both the non-force push and the merge.
+Its merge command has literal `sha=REVIEWED_HEAD` in the snapshot. The request supplies
+the actual SHA in that argument. The open PR and its named work branch in the approved
+repository must have that same head, the base must match, and the exact SHA must have
+successful `preflight`, `peer-review` and `refusal-review` commit statuses. Success
 returns `{"ok":true,"audit_id":N}`. The card's
 `runs` contains up to 16 retained audit entries with action `verdict-exec`, newest first.
 Each start identifies the card, verdict and command index. A work-branch push also records
-its resolved source SHA. A confirmed rejection records
+its resolved source SHA and an item merge records its actual head SHA. A confirmed rejection records
 `refused` with a fixed reason, such as `github_http_409`. An unconfirmed result records
 `unknown` with `command_unconfirmed`. Startup marks unfinished runs `unknown` with
 `daemon_restarted`. If writing the result fails, the run remains in progress until that
@@ -2470,9 +2475,10 @@ The route returns these refusal codes:
 | --- | --- |
 | `verdict_not_approved` | A command needs a current approval on a card in progress. A closed card returns this code. |
 | `verdict_origin_unverified` | The card needs an approval from a verified maintainer. |
-| `verdict_no_commands`, `verdict_command_mismatch` | The approval must contain the exact argument list. |
+| `verdict_no_commands`, `verdict_command_mismatch` | The approval must contain the exact argument list or the matching item merge template. |
 | `verdict_target_invalid`, `verdict_target_mismatch` | The approved target has an unsupported form or the command or live base differs from it. |
 | `verdict_target_unavailable`, `verdict_target_stale` | The live target could not be read, the PR closed, or the approved head or ref changed. |
+| `verdict_review_required` | The item merge needs passing preflight, peer-review and refusal-review statuses on the exact head. |
 | `verdict_checkout_required`, `verdict_source_unavailable` | A push requires Git 2.32 or later, a readable checkout and the named branch or commit. |
 | `verdict_changed` | The approval changed during the live target check. |
 | `verdict_run_in_progress`, `verdict_run_completed` | The same verdict and command already runs or completed. A work-branch command may run again at a different source SHA after completion. |
