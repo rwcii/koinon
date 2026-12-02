@@ -9,10 +9,32 @@ into a dated release section when promoted to `main`.
   host-native `./cmd/koinon` binary (`"$KOINON_BUILT_BINARY" version`), and the `check` skill
   requires removing private paths, credentials and private identifiers from artifact output
   before sharing it in review text (#864).
+
+## 2026-12-02 — Pair quality reports and preflight evidence
+
+This release adds a catalog setup item for pair quality at sprint closeout and records
+preflight finding evidence. The store stays at schema 40.
+
 - Paired pull requests and review comments record agent family, model and exact review head.
   At sprint closeout, `scripts/pair-quality.sh` reports the recorded review evidence and gaps
   by family and model. Adopting projects can get it as `setup.pair-quality-reporter` (#858).
 - Preflight prompts ask for `PAIR-FINDING` evidence, `result.json` records each lens's `model` and `findings`, and publication adds a `koinon-review` block per lens (#858).
+
+Upgrade from v0.13.6 with Homebrew. Run `brew update` and `brew upgrade koinon`, then
+`koinon install --plan` to check the installation. The daemon restarts on the new binary.
+v0.13.6 can still read the schema 40 store. The restart ends current local dashboard
+logins. Log in again with the Koinon password or run `koinon dashboard` for a one-time
+link. A remote sign-in keeps the rest of its fixed 48-hour window. The running
+`koinon mcp` server takes the new release without a session restart.
+
+Upgrade notes:
+
+- On a host without a service manager, run `koinon install` after the Homebrew upgrade
+  to start the daemon on the new binary.
+- For a macOS system-mode daemon, run `$(brew --prefix)/bin/koinon install --system`
+  after the Homebrew upgrade to update its separate copy.
+- Adopting projects can use `library_state` to check their copy of `setup.preflight-runner`
+  against the updated catalog.
 
 ## 2026-12-01 — Codex wake retries, Grok Build recognition, and built artifact checks
 
@@ -23,8 +45,7 @@ The store stays at schema 40.
 
 - The check skill accepts an optional `Built artifact checks` fact for commands that run
   built output in its target form. The pair skill uses the command, exit code and first
-  output lines at the checkpoint hash. Use Koinon v0.13.6 or later to validate facts that
-  include this heading (#855, #864).
+  output lines at the checkpoint hash (#855).
 
 - `koinon install` and `koinon setup agy` now offer `git diff --check` with an optional
   commit range and the exact Go checks selected by the project's check facts (#846).
