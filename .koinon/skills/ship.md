@@ -25,7 +25,7 @@ native-tagged compile/vet for runtime/install changes. Add visible changes under
 One open PR per target branch, including drafts, across every agent family. Fetch and merge
 latest develop before freezing or pushing; merge develop into a published branch, keeping
 its history. The other agent family reviews the exact frozen head, records its verdict on
-the PR and sets peer-review status on that same full hash; it also runs refusal-review and
+the PR and sets peer-review status on that same full hash; it also runs source-review and
 sets the refusal-review status on that hash (WDR 001, Decision 6). The ruleset merges with
 required CI passed and conversations resolved. Use squash auto-merge for every PR into develop.
 Read back the merge and issue state. Promotion to main uses the release skill. Close each issue

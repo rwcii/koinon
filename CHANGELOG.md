@@ -5,6 +5,10 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- Added the `comment-audit` skill for scoped code-comment audits against the readability rule,
+  renamed `refusal-review` to `source-review` and `refusal-audit` to `source-audit` with
+  code-comment checks folded in, and updated the catalog and OpenCode wrappers (#887).
+
 ## 2026-12-02 — Pair quality reports and preflight evidence
 
 This release adds a catalog setup item for pair quality at sprint closeout and records

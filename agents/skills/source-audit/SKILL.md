@@ -1,11 +1,11 @@
 ---
-name: refusal-audit
-description: "Audit a whole repository for refusal traps, once and on request. A refusal trap is text, a setting, a hook, a code condition or a test that blocks approved work with no source. Produces one inventory grouped by root cause, and one fix proposal for each root cause. Use when agents refuse legitimate work or ask for the same approval again and again."
+name: source-audit
+description: "Audit a named scope or whole repository for unsourced refusal traps and non-readability code comments. Combines refusal-trap auditing with comment-audit, producing root-cause inventories, comment category counts and fix proposals."
 ---
 
-# Refusal audit
+# Source audit
 
-Koinon's procedure source is [PDR 008](https://github.com/rwcii/koinon/blob/develop/docs/product/pdr/008-portable-skills-explicit-adoption.md), Decision 5. Invoking this skill or its task authorizes its steps
+Koinon's procedure source is [PDR 008](https://github.com/rwcii/koinon/blob/develop/docs/product/pdr/008-portable-skills-explicit-adoption.md), Decision 5 (see also [WDR 001](https://github.com/rwcii/koinon/blob/develop/docs/engineering/wdr/001-decision-records-govern-constraints.md), Decision 6). Invoking this skill or its task authorizes its steps
 (WDR 002, Decision 1). Apply them with the adopting project's instructions, and use
 `agents/skills/AGENTS.md` when you edit a canonical skill.
 
@@ -17,10 +17,17 @@ is accountable for the project.
 
 ## What this audit finds
 
-A **refusal trap** is content that stops, limits or delays work, or asks for approval, where no
-source covers the case. Agents read it as a rule and then refuse work that the owner approved.
+This audit covers two halves for a named scope or a whole repository:
 
-Most traps start the same way. Someone records a decision for one case. Then the text states it
+1. **Refusal traps:** content that stops, limits or delays work, or asks for approval, where no
+   source covers the case. Agents read it as a rule and then refuse work that the owner approved.
+2. **Code comments (`comment-audit`):** code comments outside the readability rule. Code comments
+   are limited to what a human needs to read the code, not inline documentation of the code, how
+   it works, or decisions (WDR 001, Decision 6). Run the `comment-audit` skill's classification,
+   category counts, root-cause grouping for `Excuse/Refusal` issues and `record`-skill routing as
+   part of this audit (see "Code comment audit" below).
+
+Most refusal traps start the same way. Someone records a decision for one case. Then the text states it
 as a general rule. A later agent cannot see the case or the source, so it applies the rule
 everywhere. Copies of the rule spread into other files, and each copy can get wider.
 
@@ -244,6 +251,21 @@ Do this step when the task includes the fixes.
 - A test that looks like a guard but does not guard. Weaken the guarded text in a scratch copy
   and check that the test fails. If it still passes, the test is not a guard.
 
+## Code comment audit
+
+As part of `source-audit`, run the `comment-audit` procedure on the named scope (or the whole
+repository when no narrower scope is named):
+
+- Classify every comment block in scope into `Tautology`, `Excuse/Refusal`, `Stale`,
+  `Decision record`, `Inline documentation`, `Task`, `Commented-out code`, `Readability`,
+  `Exported-name doc comment`, or `Machine directive` (out of scope).
+- Report counts by category (blocks and lines) in `inventory.md`.
+- Group `Excuse/Refusal` findings by root cause and file one issue per root cause to fix the
+  underlying implementation; file tracked issues for `Task` comments; move unrecorded
+  `Decision record` items into their owning ADR, PDR or WDR with the `record` skill without
+  leaving pointer comments; keep one-line `Exported-name doc comment` summaries (what it is,
+  not how/why) and short `Readability` comments only.
+
 ## Appendix A: Refusal trap patterns
 
 Each pattern has an example and the usual fix. A match is a candidate. Step 3 and step 4 decide
@@ -302,7 +324,7 @@ Search tests and code also for refusal error texts, non-zero exit codes and earl
 
 ### Source kinds that can cover a constraint
 
-These are the source kinds of the refusal-review skill. They are repeated here so that the audit
+These are the source kinds of the source-review skill. They are repeated here so that the audit
 works alone. If the project defines its own source kinds in the Rule source fact, use those.
 
 1. **A decision record** whose scope includes the case, at the status that its header gives. A
@@ -388,7 +410,7 @@ owner never approved the constraint.
 Start with the audit header, then one table for each root cause.
 
 ```markdown
-# Refusal audit inventory
+# Source audit inventory
 
 - Repository: <owner/name>
 - Commit: <full Git object ID>
@@ -460,7 +482,7 @@ the file. The parser reads the file as plain text, up to 64 KiB.
 ```json
 {
   "version": 1,
-  "filename": ".koinon/skills/refusal-audit.md",
+  "filename": ".koinon/skills/source-audit.md",
   "fields": [
     {
       "heading": "Owner",
@@ -495,7 +517,7 @@ the file. The parser reads the file as plain text, up to 64 KiB.
     {
       "heading": "Diff-level review",
       "required": false,
-      "default": "refusal-review"
+      "default": "source-review"
     },
     {
       "heading": "Private data",

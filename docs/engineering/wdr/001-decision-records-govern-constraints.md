@@ -3,7 +3,7 @@ wdr: "001"
 title: "Decision Records Govern Constraints"
 status: modified
 created: "2026-10-12"
-updated: "2026-10-28"
+updated: "2026-12-02"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -289,11 +289,13 @@ had no maintainer source.
 
 ### Decision
 
-Every pull request into `develop` gets a refusal review beside its peer review. A different
+Every pull request into `develop` gets a source review beside its peer review. A different
 agent family reviews the exact head for added or changed refusals, gates, caps, exclusions and
 approval or stop steps, in text, tests and code conditions, and finds a source that covers each
-case (Decision 5). It records its own verdict comment and `refusal-review` commit status on the
-full hash. The `refusal-review` skill describes the steps.
+case (Decision 5), and checks added or changed code comments against the readability rule
+below (#887). It records its own verdict comment and `refusal-review` commit status on the
+full hash (keeping the `refusal-review` status context until the preflight lens and ruleset
+change). The `source-review` skill (renamed from `refusal-review`) describes the steps.
 
 The same review checks each decision that the change records or cites as a source. The
 record has the parts of Decision 7: who decided it, by name; the date; the context, with the
@@ -342,6 +344,26 @@ check.
 
 **Provenance (2026-10-26, #493):** the maintainer kept the required `refusal-review` status on
 the decision board (493-5, [#493 comment 6406505885](https://github.com/rwcii/koinon/issues/493#issuecomment-6406505885); Problem Context).
+
+**Provenance (code comments and source-review rename, #887):**
+
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-02.
+- **Context:** Code comments in the repository had grown into inline documentation,
+  decision explanations and issue citations. The proposed scope in
+  [issue #887](https://github.com/rwcii/koinon/issues/887) was to add a scoped `comment-audit`
+  skill and fold code-comment review into the refusal review gate (`source-review`) and
+  repository audit (`source-audit`), keeping one combined review lens instead of two.
+- **Decision:** Robert Capps stated the rule: “Overall, code comments should be limited items
+  needed for human readability of code only, not inline documentation of the code, how it
+  works, or decisions.” In session on 2026-12-02 he approved the scope: “your scope is
+  approved.”
+- **Reason and scope:** Code comments are limited to what a human needs to read the code
+  (plus a one-line Go doc comment on an exported name saying what it is; machine directives
+  are out of scope). Non-obvious decisions move into their owning ADR, PDR or WDR with the
+  `record` skill and leave no pointer comment; excuse/refusal comments are deleted and filed
+  as one issue per root cause. The `source-review` and `source-audit` skills replace
+  `refusal-review` and `refusal-audit`, and `comment-audit` covers scoped comment audits.
 
 **Gate crossed:** merge-time. The `develop` ruleset requires the `refusal-review` status.
 
@@ -529,3 +551,4 @@ for its review.
 | 2026-11-05 | Decision 7: decisions are recorded only in the document that holds the rule, in one form with the decider's name; the record modes, `decision_record` and new `DECISIONS.md` entries end (#623); Decision 6 checks the same parts |
 | 2026-11-05 | Decision 7: the entries of `DECISIONS.md` are in their records and the file is removed; the records name Robert Capps as the decider (#623) |
 | 2026-11-16 | Decision 7: Robert Capps decided that the repository record is a board decision's source; no text cites a card reference or a verdict ID as the source (#723) |
+| 2026-12-02 | Decision 6: Robert Capps limited code comments to human readability and approved the #887 scope (`comment-audit`, `source-review` and `source-audit` replacing `refusal-review` and `refusal-audit`) (#887) |

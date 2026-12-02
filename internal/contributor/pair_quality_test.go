@@ -192,7 +192,7 @@ fi
 }
 
 func TestPairQualityTrailerAndCloseoutGuidance(t *testing.T) {
-	for _, path := range []string{"agents/skills/peer-review/SKILL.md", "agents/skills/refusal-review/SKILL.md",
+	for _, path := range []string{"agents/skills/peer-review/SKILL.md", "agents/skills/source-review/SKILL.md",
 		"agents/skills/pair/SKILL.md", "agents/skills/preflight/SKILL.md", "scripts/preflight-publish.sh"} {
 		if !strings.Contains(read(t, path), "koinon-review") {
 			t.Errorf("%s omits the review trailer", path)
