@@ -164,6 +164,35 @@ func TestHandoffLocationSubmoduleAndWorktrees(t *testing.T) {
 		t.Fatalf("submodule handoff leaked into parent .git/modules: err=%v", err)
 	}
 
+	t.Run("relative core.worktree with CDPATH", func(t *testing.T) {
+		common := filepath.Join(base, "separate-git-dir")
+		main := filepath.Join(common, "worktree")
+		shadow := filepath.Join(base, "cdpath")
+		for _, dir := range []string{main, filepath.Join(shadow, "worktree")} {
+			if err := os.MkdirAll(dir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		git(main, "init", "-q", "--separate-git-dir", common)
+		git(common, "config", "--file", "config", "core.worktree", "worktree")
+		git(main, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+			"-c", "commit.gpgsign=false", "commit", "--allow-empty", "-q", "-m", "init")
+		linked := filepath.Join(base, "separate-linked")
+		git(main, "worktree", "add", "-q", "--detach", linked)
+		t.Setenv("CDPATH", shadow)
+		wantDir := filepath.Join(main, "_handoff", "claude")
+		if out := runBlock(t, write, linked); !strings.Contains(out, "ready: "+wantDir) || strings.Contains(out, "not ready") {
+			t.Fatalf("handoff ignored Git's relative worktree: %s", out)
+		}
+		snapshot := filepath.Join(wantDir, "2026-12-02-120000.md")
+		if err := os.WriteFile(snapshot, []byte("synthetic"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if out := runBlock(t, find, linked); !strings.Contains(out, "newest handoff: "+snapshot) {
+			t.Fatalf("pickup ignored Git's relative worktree: %s", out)
+		}
+	})
+
 	// Finding 831-N1: when core.worktree points at a missing directory from a linked worktree,
 	// git rev-parse --git-common-dir still succeeds; ordinary sh without -e must report the
 	// failure and neither construct /_handoff/... nor touch info/exclude.

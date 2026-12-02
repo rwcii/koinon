@@ -34,7 +34,7 @@ so run them from that directory:
 if common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null); then
   wt=$(git config --file "$common/config" --get core.worktree 2>/dev/null || true)
   if [ -n "$wt" ]; then
-    if ! root=$(cd "$common" && cd "$wt" && pwd -P); then
+    if ! root=$(CDPATH= cd -- "$common" && CDPATH= cd -- "$wt" && pwd -P); then
       echo "no handoff root: core.worktree could not be resolved"
       root=""
     fi
