@@ -17,9 +17,10 @@ func TestSprintCompletionEvidenceRequirements(t *testing.T) {
 		{
 			skill: "sprint",
 			phrases: []string{
-				"governing integration branch",
+				"review that exact hash with peer-review",
+				"governing integration branch or configured integration target",
 				"normal publication process at sprint start",
-				"integration-to-develop pull request",
+				"pull request to the project's configured integration target",
 				"every planned chunk and its state",
 			},
 		},
