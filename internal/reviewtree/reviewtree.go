@@ -50,7 +50,14 @@ func Run(ctx context.Context, home, cwd string, args []string, out io.Writer) er
 			}
 		}
 	}
-	return errors.New("use koinon review-worktree add COMMIT, remove ID, apply ID PATCH, or checkout ID COMMIT PATH")
+	return core.Refusal{
+		Code:    "invalid_request",
+		Message: "use koinon review-worktree add COMMIT, remove ID, apply ID PATCH, or checkout ID COMMIT PATH",
+	}
+}
+
+func refused(message string) error {
+	return core.Refusal{Code: "review_worktree_refused", Message: message}
 }
 
 func add(ctx context.Context, home, cwd, head string, out io.Writer) error {
@@ -97,7 +104,7 @@ func remove(ctx context.Context, home, cwd, id string) error {
 		return err
 	}
 	if len(status) != 0 {
-		return errors.New("review checkout has changes, untracked files, or ignored files")
+		return refused("review checkout has changes, untracked files, or ignored files")
 	}
 	if _, err := git(ctx, source, nil, "worktree", "remove", "--", checkout); err != nil {
 		return err
@@ -119,7 +126,7 @@ func apply(ctx context.Context, home, cwd, id, path string) error {
 	defer root.Close()
 	info, err := root.Lstat(path)
 	if err != nil || !info.Mode().IsRegular() {
-		return errors.New("the patch must be a regular file inside the review checkout")
+		return refused("the patch must be a regular file inside the review checkout")
 	}
 	patch, err := root.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
@@ -128,7 +135,7 @@ func apply(ctx context.Context, home, cwd, id, path string) error {
 	defer patch.Close()
 	opened, err := patch.Stat()
 	if err != nil || !os.SameFile(info, opened) {
-		return errors.New("the patch changed while opening it")
+		return refused("the patch changed while opening it")
 	}
 	_, err = git(ctx, checkout, patch, "apply", "--whitespace=nowarn", "--", "-")
 	return err
@@ -149,7 +156,7 @@ func checkoutFile(ctx context.Context, home, cwd, id, head, path string) error {
 	}
 	metadata, found, ok := bytes.Cut(entry, []byte{'\t'})
 	if !ok || string(found) != path+"\x00" || (!bytes.HasPrefix(metadata, []byte("100644 blob ")) && !bytes.HasPrefix(metadata, []byte("100755 blob "))) {
-		return errors.New("the commit must contain the requested regular file")
+		return refused("the commit must contain the requested regular file")
 	}
 	root, err := os.OpenRoot(checkout)
 	if err != nil {
@@ -159,12 +166,12 @@ func checkoutFile(ctx context.Context, home, cwd, id, head, path string) error {
 	for parent := filepath.Dir(path); parent != "."; parent = filepath.Dir(parent) {
 		info, err := root.Lstat(parent)
 		if err == nil && !info.IsDir() || err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return errors.New("the checkout path must use real directories")
+			return refused("the checkout path must use real directories")
 		}
 	}
 	info, err := root.Lstat(path)
 	if err == nil && !info.Mode().IsRegular() || err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return errors.New("the checkout target must be a regular file or absent")
+		return refused("the checkout target must be a regular file or absent")
 	}
 	_, err = git(ctx, checkout, nil, "checkout", head, "--", path)
 	return err
@@ -185,7 +192,7 @@ func validPath(path string) bool {
 func verifyCommit(ctx context.Context, directory, head string) error {
 	resolved, err := git(ctx, directory, nil, "rev-parse", "--verify", head+"^{commit}")
 	if err != nil || strings.TrimSpace(string(resolved)) != head {
-		return errors.New("the review commit must name an exact local commit")
+		return refused("the review commit must name an exact local commit")
 	}
 	return nil
 }
@@ -199,7 +206,7 @@ func managed(ctx context.Context, home, cwd, id string) (checkout, source string
 	checkout = filepath.Join(entry, "checkout")
 	physical, err := filepath.EvalSymlinks(checkout)
 	if err != nil || physical != checkout {
-		return "", "", nil, errors.New("the review ID does not name a managed checkout path")
+		return "", "", nil, refused("the review ID does not name a managed checkout path")
 	}
 	caller, err := repository(ctx, cwd, "--show-toplevel")
 	if err != nil {
@@ -220,12 +227,12 @@ func managed(ctx context.Context, home, cwd, id string) (checkout, source string
 	sourceBytes, err := io.ReadAll(io.LimitReader(marker, 65536))
 	if err != nil || !filepath.IsAbs(string(sourceBytes)) {
 		unlock()
-		return "", "", nil, errors.New("review checkout has no recorded source")
+		return "", "", nil, refused("review checkout has no recorded source")
 	}
 	source = string(sourceBytes)
 	if caller != source && caller != checkout {
 		unlock()
-		return "", "", nil, errors.New("the review ID belongs to a different workspace")
+		return "", "", nil, refused("the review ID belongs to a different workspace")
 	}
 	checkoutGit, err := repository(ctx, checkout, "--git-common-dir")
 	if err != nil {
@@ -235,14 +242,14 @@ func managed(ctx context.Context, home, cwd, id string) (checkout, source string
 	sourceGit, err := repository(ctx, source, "--git-common-dir")
 	if err != nil || sourceGit != checkoutGit {
 		unlock()
-		return "", "", nil, errors.New("review checkout no longer belongs to its recorded source")
+		return "", "", nil, refused("review checkout no longer belongs to its recorded source")
 	}
 	return checkout, source, unlock, nil
 }
 
 func reviewRoot(home string, create bool) (string, error) {
 	if !filepath.IsAbs(home) {
-		return "", errors.New("home directory must be absolute")
+		return "", refused("home directory must be absolute")
 	}
 	root, err := filepath.EvalSymlinks(home)
 	if err != nil {
@@ -257,14 +264,17 @@ func reviewRoot(home string, create bool) (string, error) {
 		}
 		info, err := os.Lstat(root)
 		if err != nil {
+			if !create && errors.Is(err, fs.ErrNotExist) {
+				return "", refused("no managed review checkouts exist")
+			}
 			return "", err
 		}
 		stat, ok := info.Sys().(*syscall.Stat_t)
 		if !info.IsDir() || !ok || stat.Uid != uint32(os.Geteuid()) {
-			return "", errors.New("review root must use real directories owned by the current user")
+			return "", refused("review root must use real directories owned by the current user")
 		}
 		if info.Mode().Perm()&0022 != 0 {
-			return "", fmt.Errorf("review root directory %s must not be group- or other-writable", root)
+			return "", refused(fmt.Sprintf("review root directory %s must not be group- or other-writable", root))
 		}
 	}
 	return root, nil
@@ -277,7 +287,7 @@ func repository(ctx context.Context, cwd, flag string) (string, error) {
 	}
 	path := strings.TrimSuffix(string(result), "\n")
 	if !filepath.IsAbs(path) {
-		return "", errors.New("Git did not return an absolute repository path")
+		return "", refused("Git did not return an absolute repository path")
 	}
 	return filepath.EvalSymlinks(path)
 }
@@ -289,7 +299,7 @@ func withinCheckout(root, cwd string) error {
 	}
 	rel, err := filepath.Rel(root, physical)
 	if err != nil || !filepath.IsLocal(rel) {
-		return errors.New("the working directory is outside the Git checkout")
+		return refused("the working directory is outside the Git checkout")
 	}
 	return nil
 }
