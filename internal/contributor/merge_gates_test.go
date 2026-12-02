@@ -160,6 +160,17 @@ type gateEnv struct {
 	fake, bin string
 }
 
+func setMalformedHostGitConfig(t *testing.T) {
+	t.Helper()
+	config := filepath.Join(t.TempDir(), "gitconfig")
+	if err := os.WriteFile(config, []byte("[invalid\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "0")
+	t.Setenv("GIT_CONFIG_SYSTEM", config)
+	t.Setenv("GIT_CONFIG_GLOBAL", config)
+}
+
 func newGateEnv(t *testing.T) gateEnv {
 	t.Helper()
 	for _, tool := range []string{"jq", "git"} {
@@ -428,7 +439,9 @@ func publishRepository(t *testing.T, e gateEnv) (string, string, string) {
 	repo := gateRepository(t, e, true)
 	git := func(args ...string) string {
 		t.Helper()
-		out, err := exec.Command("git", append([]string{"-C", repo}, args...)...).Output()
+		cmd := exec.Command("git", append([]string{"-C", repo}, args...)...)
+		cmd.Env = append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+os.DevNull)
+		out, err := cmd.Output()
 		if err != nil {
 			t.Fatalf("git %v: %v", args, err)
 		}
@@ -489,6 +502,7 @@ func TestPreflightPublishScript(t *testing.T) {
 		return e.run(t, repo, "preflight-publish.sh", []string{"PREFLIGHT_REPORTS=" + reports}, "42")
 	}
 	t.Run("posts once for the exact head", func(t *testing.T) {
+		setMalformedHostGitConfig(t)
 		e := newGateEnv(t)
 		repo, head, base := publishRepository(t, e)
 		reports := t.TempDir()
@@ -962,6 +976,7 @@ func TestPreflightWorkerDeadline(t *testing.T) {
 
 func TestPreflightRunScript(t *testing.T) {
 	t.Run("approves with the base policy and no forge credential", func(t *testing.T) {
+		setMalformedHostGitConfig(t)
 		e := newGateEnv(t)
 		repo := gateRepository(t, e, true)
 		reports := t.TempDir()
@@ -991,7 +1006,12 @@ func TestPreflightRunScript(t *testing.T) {
 			t.Fatalf("usage %s", b)
 		}
 		// The frozen worktree is gone after the run.
-		list, _ := exec.Command("git", "-C", repo, "worktree", "list").Output()
+		cmd := exec.Command("git", "-C", repo, "worktree", "list")
+		cmd.Env = append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+os.DevNull)
+		list, err := cmd.Output()
+		if err != nil {
+			t.Fatalf("git worktree list: %v", err)
+		}
 		if strings.Count(string(list), "\n") != 1 {
 			t.Fatalf("worktrees left:\n%s", list)
 		}
