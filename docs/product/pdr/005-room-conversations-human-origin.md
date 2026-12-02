@@ -350,11 +350,12 @@ The merge target follows [WDR 004, Decision 8](../../engineering/wdr/004-publica
   approves all of its work. That is the pushes of its own work branch (fast-forward, no
   force push), its fix rounds and preflight runs inside the approved scope, and its merge
   at the head that passed review. Only the merge stays bound to one head.”
-- **Reason and scope:** One approval covers the item's scoped work. The approved option
-  calls for a new card on a scope change, a High that stays open after a fix, a repeated
-  finding, or an action outside the item. Repository policy still governs reviews and
-  merge status. Releases, installs, settings and pushes to `develop` or `main` need their
-  own direct authorization. This decision sets the wording in `AGENTS.md` and the catalog
+- **Reason and scope:** One approval covers the item's scoped work. The approved
+  recommendation, written by the coordinator, says “A new card comes only for a scope
+  change, a High that stays open after its fix, the same finding a second time, or an action
+  outside the item.” Under “Fast or complete”, it says “The merge stays bound to the reviewed
+  head, as execute step 7 says. Releases, installs, settings and pushes to develop or main
+  still need your card.” This decision sets the wording in `AGENTS.md` and the catalog
   guidance block, replacing the sentence from #824.
 - **Agents' implementation design:** Use Where `OWNER/REPO:refs/heads/WORK-BRANCH#PR->BASE`
   for a card that authorizes both the item's pushes and its merge. The push command
@@ -366,14 +367,20 @@ The merge target follows [WDR 004, Decision 8](../../engineering/wdr/004-publica
 - The item's approved merge command names the PR and strategy with literal
   `sha=REVIEWED_HEAD`. The caller supplies the full head SHA in that argument. The
   daemon verifies that this is the open PR's live head and the head of the named
-  same-repository work branch, with the approved live base. It requires successful
-  `preflight`, `peer-review` and `refusal-review` commit statuses on that SHA.
+  same-repository work branch, with the approved live base. As the agents' design for
+  proving that the head passed review, the daemon reads the base's required status check
+  names from active GitHub rulesets and classic protection. It reads the exact head's
+  status rollup for this pull request, requires each named check to pass as GitHub
+  defines it, and leaves the approval marker `board-verdict` out of that check.
+  A base with no other required checks gives the item command no review evidence.
+  In that case a merge-only card lets the maintainer approve the exact reviewed head.
   GitHub checks the submitted SHA at merge time. The audit records the actual head.
   A changed card revision requires its own verdict. The fixed-head merge form remains
   available, and the maintainer merges Koinon's promotion PRs to `main` (WDR 004,
   Decision 8).
-- For an item card, `board-verdict.sh` checks the same live target and statuses before
-  posting `board-verdict` on the exact head. Where the PR and linked review comments
+- For an item card, Koinon's `board-verdict.sh` checks the live target and Koinon's
+  `preflight`, `peer-review` and `refusal-review` commit statuses before posting
+  `board-verdict` on the exact head (WDR 004, Decision 8). Where the PR and linked review comments
   record their families, it checks that the peer and refusal reviews came from a
   different family from the writer (WDR 003, Decision 3). The item's reviewed head can
   change through fix rounds without another card. Changes to the item's scope, work

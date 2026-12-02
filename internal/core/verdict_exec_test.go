@@ -316,23 +316,35 @@ func TestVerdictWorkBranchPushRequiresSameNonForceRef(t *testing.T) {
 }
 
 func TestVerdictItemBindsMergeToReviewedBranchHead(t *testing.T) {
-	const where = "owner/repo:refs/heads/fix/change#12->develop"
+	const where = "owner/repo:refs/heads/fix/change#12->release/v1"
 	const ref = "EXEC-ITEM"
-	const passing = "peer-review\tsuccess\npreflight\tsuccess\nrefusal-review\tsuccess\n"
-	const live = "open " + testVerdictSHA + " develop owner/repo fix/change"
+	const reviewCheck = `{"context":"external/review","state":"SUCCESS","isRequired":true}`
+	const buildCheck = `{"name":"pipeline/build","status":"COMPLETED","conclusion":"SKIPPED","isRequired":true}`
+	const policyCheck = `{"name":"policy/report","status":"COMPLETED","conclusion":"NEUTRAL","isRequired":true}`
+	const passing = `{"head":"` + testVerdictSHA + `","checks":[` + reviewCheck + `,` + buildCheck + `]}
+{"head":"` + testVerdictSHA + `","checks":[` + policyCheck + `,
+{"context":"board-verdict","state":"PENDING","isRequired":true},
+{"name":"optional","status":"COMPLETED","conclusion":"FAILURE","isRequired":false}]}`
+	const live = "open " + testVerdictSHA + " release/v1 owner/repo fix/change"
 	for _, tc := range []struct {
-		name, live, remote, statuses, refusal string
-		change                                func([]string)
-		edit                                  bool
+		name, live, remote, checks, rules, classic, refusal, reason string
+		change                                                      func([]string)
+		edit                                                        bool
 	}{
-		{name: "reviewed item", live: live, remote: testVerdictSHA, statuses: passing},
+		{name: "reviewed item with rulesets and classic protection", live: live, remote: testVerdictSHA},
 		{name: "moved PR", live: strings.Replace(live, testVerdictSHA, missingRefSHA, 1), refusal: "verdict_target_stale"},
-		{name: "changed base", live: strings.Replace(live, "develop", "release", 1), refusal: "verdict_target_mismatch"},
+		{name: "changed base", live: strings.Replace(live, "release/v1", "develop", 1), refusal: "verdict_target_mismatch"},
 		{name: "wrong source branch", live: strings.Replace(live, "fix/change", "fix/other", 1), refusal: "verdict_target_mismatch"},
 		{name: "fork", live: strings.Replace(live, "owner/repo", "fork/repo", 1), refusal: "verdict_target_mismatch"},
 		{name: "moved ref", live: live, remote: missingRefSHA, refusal: "verdict_target_stale"},
-		{name: "missing status", live: live, remote: testVerdictSHA, statuses: "peer-review\tsuccess\npreflight\tsuccess", refusal: "verdict_review_required"},
-		{name: "latest status failed", live: live, remote: testVerdictSHA, statuses: strings.Replace(passing, "preflight\tsuccess", "preflight\tfailure", 1), refusal: "verdict_review_required"},
+		{name: "missing status", live: live, remote: testVerdictSHA, checks: strings.Replace(passing, reviewCheck+",", "", 1), refusal: "verdict_review_required"},
+		{name: "status is not a required result", live: live, remote: testVerdictSHA, checks: strings.Replace(passing, reviewCheck, strings.Replace(reviewCheck, "true", "false", 1), 1), refusal: "verdict_review_required"},
+		{name: "latest status failed", live: live, remote: testVerdictSHA, checks: strings.Replace(passing, "SUCCESS", "FAILURE", 1), refusal: "verdict_review_required"},
+		{name: "pending required check", live: live, remote: testVerdictSHA, checks: strings.Replace(passing, "COMPLETED", "IN_PROGRESS", 1), refusal: "verdict_review_required"},
+		{name: "evidence from a different head", live: live, remote: testVerdictSHA, checks: strings.Replace(passing, testVerdictSHA, missingRefSHA, 1), refusal: "verdict_target_unavailable"},
+		{name: "missing branch rules response", live: live, remote: testVerdictSHA, rules: "null", refusal: "verdict_target_unavailable"},
+		{name: "zero non-board review checks", live: live, remote: testVerdictSHA, rules: `["board-verdict"]`, classic: "[]",
+			refusal: "verdict_review_required", reason: "the base branch requires no review checks"},
 		{name: "unapproved method", change: func(args []string) { args[10] = "merge_method=merge" }, refusal: "verdict_command_mismatch"},
 		{name: "unapproved PR", change: func(args []string) { args[6] = "repos/owner/repo/pulls/13/merge" }, refusal: "verdict_command_mismatch"},
 		{name: "placeholder submitted", change: func(args []string) { args[8] = "sha=REVIEWED_HEAD" }, refusal: "verdict_target_mismatch"},
@@ -353,7 +365,7 @@ func TestVerdictItemBindsMergeToReviewedBranchHead(t *testing.T) {
 				t.Fatal(err)
 			}
 			if tc.edit {
-				if _, err := f.s.DecisionEdit(ctx, f.peerKey, ref, 1, DecisionFields{Where: ptr(strings.Replace(where, "develop", "release", 1))}); err != nil {
+				if _, err := f.s.DecisionEdit(ctx, f.peerKey, ref, 1, DecisionFields{Where: ptr(strings.Replace(where, "release/v1", "develop", 1))}); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -371,14 +383,31 @@ func TestVerdictItemBindsMergeToReviewedBranchHead(t *testing.T) {
 				t.Fatal("item allowed a force push")
 			}
 			var mutation bool
+			rules, classic, checks := tc.rules, tc.classic, tc.checks
+			if rules == "" {
+				rules = `["external/review"]` + "\n" + `["pipeline/build","board-verdict"]`
+			}
+			if classic == "" {
+				classic = `["policy/report","external/review"]`
+			}
+			if checks == "" {
+				checks = passing
+			}
 			run := func(_ context.Context, _ string, _ []string, argv ...string) ([]byte, error) {
 				switch {
 				case slices.Equal(argv[:5], []string{"gh", "api", "--hostname", "github.com", "repos/owner/repo/pulls/12"}):
 					return []byte(tc.live), nil
 				case slices.Equal(argv[:5], []string{"gh", "api", "--hostname", "github.com", "repos/owner/repo/git/ref/heads/fix/change"}):
 					return []byte(tc.remote), nil
-				case slices.Equal(argv[:6], []string{"gh", "api", "--hostname", "github.com", "--paginate", "repos/owner/repo/commits/" + testVerdictSHA + "/status?per_page=100"}):
-					return []byte(tc.statuses), nil
+				case slices.Equal(argv[:6], []string{"gh", "api", "--hostname", "github.com", "--paginate", "repos/owner/repo/rules/branches/release%2Fv1?per_page=100"}):
+					return []byte(rules), nil
+				case slices.Equal(argv[:5], []string{"gh", "api", "--hostname", "github.com", "repos/owner/repo/branches/release%2Fv1"}):
+					return []byte(classic), nil
+				case slices.Equal(argv[:6], []string{"gh", "api", "--hostname", "github.com", "--paginate", "graphql"}):
+					if tc.reason != "" || !slices.Equal(argv[6:16], []string{"-f", "owner=owner", "-f", "repo=repo", "-f", "head=" + testVerdictSHA, "-F", "pr=12", "-f", "query=" + verdictReviewQuery}) {
+						t.Fatalf("unexpected review query: %q", argv)
+					}
+					return []byte(checks), nil
 				case slices.Equal(argv, merge) && tc.refusal == "" && !mutation:
 					mutation = true
 					return []byte(`{"merged":true}`), nil
@@ -390,7 +419,7 @@ func TestVerdictItemBindsMergeToReviewedBranchHead(t *testing.T) {
 			id, err := f.s.executeVerdict(ctx, root, verdictExecution{Reference: ref, Command: merge}, run)
 			if tc.refusal != "" {
 				var refusal WorkRefusal
-				if id != 0 || mutation || !errors.As(err, &refusal) || refusal.Code != tc.refusal {
+				if id != 0 || mutation || !errors.As(err, &refusal) || refusal.Code != tc.refusal || !strings.Contains(refusal.Error(), tc.reason) {
 					t.Fatalf("id=%d mutation=%v error=%v, want %s", id, mutation, err, tc.refusal)
 				}
 				return
@@ -483,6 +512,31 @@ func TestVerdictPushRefusals(t *testing.T) {
 	}
 }
 
+func TestVerdictItemExplainsKoinonPromotionRestriction(t *testing.T) {
+	const where = "rwcii/koinon:refs/heads/release/v1#12->main"
+	const ref = "EXEC-PROMOTION"
+	f := newVerdictFixture(t)
+	ctx := t.Context()
+	merge := []string{"gh", "api", "--hostname", "github.com", "--method", "PUT", "repos/rwcii/koinon/pulls/12/merge",
+		"-f", "sha=REVIEWED_HEAD", "-f", "merge_method=squash"}
+	mustCreate(t, f.s, f.peerKey, ref, DecisionFields{Title: ptr("Merge promotion"), Kind: ptr("decision"),
+		Where: ptr(where), Commands: &[]string{verdictCommandText(merge)}})
+	if _, err := f.s.DecisionVerdict(withOrigin(ctx, "dashboard"), ref, 1, "approved", ""); err != nil {
+		t.Fatal(err)
+	}
+	merge[verdictMergeHeadArg] = "sha=" + testVerdictSHA
+	run := func(_ context.Context, _ string, _ []string, argv ...string) ([]byte, error) {
+		t.Fatalf("unexpected forge command: %q", argv)
+		return nil, nil
+	}
+	id, err := f.s.executeVerdict(ctx, t.TempDir(), verdictExecution{Reference: ref, Command: merge}, run)
+	var refusal WorkRefusal
+	if id != 0 || !errors.As(err, &refusal) || refusal.Code != "verdict_target_invalid" ||
+		!strings.Contains(refusal.Error(), "the maintainer merges Koinon promotion pull requests to main") {
+		t.Fatalf("id=%d error=%v, want Koinon promotion refusal", id, err)
+	}
+}
+
 func TestVerdictMatchesExactRemoteRef(t *testing.T) {
 	target := verdictTarget{ref: "refs/heads/release", sha: testVerdictSHA}
 	other := testVerdictSHA + "\trefs/heads/other/refs/heads/release\n"
@@ -514,7 +568,7 @@ func TestParseVerdictTarget(t *testing.T) {
 		"owner/..#12->develop@" + sha, "owner/repo:refs/heads/../change@" + sha, "owner/repo:refs/heads//change@" + sha,
 		"owner/repo:refs/heads/change.lock@" + sha, "owner/repo#12->develop",
 		"owner/repo:refs/heads/main", "owner/repo:refs/heads/develop", "owner/repo:refs/heads/main#12->develop",
-		"owner/repo:refs/heads/fix/change#12->fix/change", "rwcii/koinon:refs/heads/fix/change#12->main",
+		"owner/repo:refs/heads/fix/change#12->fix/change",
 		"owner/repo:refs/heads/fix/change#12->develop@" + sha} {
 		if _, err := parseVerdictTarget(where); err == nil {
 			t.Errorf("parsed invalid target %q", where)

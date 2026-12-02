@@ -65,10 +65,12 @@ you add the command to the card. Keep `REVIEWED_HEAD` literal in an item merge t
   card. When running the merge, replace `REVIEWED_HEAD` with the full reviewed SHA. The
   other arguments, including the merge method, must match the approved command. The open
   PR and its named work branch in the approved repository must both have that head, the
-  live base must match, and `preflight`, `peer-review` and `refusal-review` must pass
-  on that SHA. This form requires the PR number. Before GitHub assigns it, follow the
-  project's existing procedure for initial publication and PR creation. For Koinon, the
-  maintainer merges promotion PRs to `main`.
+  live base must match, and its required GitHub status checks must pass on that SHA.
+  The executor reads active rulesets and classic protection and excludes the
+  `board-verdict` approval status. If the base has no other required checks, use the
+  merge-only form with the full reviewed head. This form requires the PR number.
+  Before GitHub assigns it, follow the project's existing procedure for initial
+  publication and PR creation. For Koinon, the maintainer merges promotion PRs to `main`.
 - Git push with an exact destination lease. Use Where `OWNER/REPO:refs/heads/BRANCH@DESTINATION_SHA` and the command
   `git push --force-with-lease=refs/heads/BRANCH:DESTINATION_SHA https://github.com/OWNER/REPO.git SOURCE_SHA:refs/heads/BRANCH`.
   Use full commit SHAs. Run from the checkout that holds

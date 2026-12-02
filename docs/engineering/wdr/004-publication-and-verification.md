@@ -34,8 +34,8 @@ This record describes how a Koinon change currently reaches `develop` and `main`
 model, one open pull request per target branch on a head merged with the latest `develop`,
 the required checks on Linux and macOS, auto-merge, the commit conventions and the account of
 failed CI runs before a release, the docs gate before publication, the merge gates (a
-preflight and the maintainer's board approval of each head, and the maintainer's merge into
-`main`), with what GitHub and the local hook enforce. One open pull
+preflight, the maintainer's item or merge-only board approval, and the maintainer's merge
+into `main`), with what GitHub and the local hook enforce. One open pull
 request, auto-merge, the commit account, the "maintainer" naming, the failed-run account,
 the docs gate and the merge gates (Decision 8, apart from the parts that it marks as the agents'
 design) come from the maintainer's words; the rest shipped without a recorded
@@ -538,7 +538,7 @@ below):
   - The original Where target named the repository, pull request and exact head. Extra
     text in Where was refused (the Codex peer review of #795). The 2026-12-01 decision
     adds the base branch.
-  - The card's content: its context gives the preflight result and each open preflight finding
+  - The merge-only card's context gives the preflight result and each open preflight finding
     with what the author did about it (the author's rule).
   - The workers: the `preflight` skill asks for a fresh worker with no forge credential. A
     report is posted in public, and the reviewed change can hold instructions for its reviewer,
@@ -668,9 +668,9 @@ check and up-to-date rules; one open pull request, the merge of `develop` into a
 branch, signing and DCO are practice. The pull request order, auto-merge, commit identity,
 naming, the failed-run account, the docs gate and the merge gates are the maintainer's choices,
 apart from the parts that Decision 8 marks as the agents' design; the rest waits for the
-maintainer's decision. Each pull request into `develop` has a passing preflight and the
-maintainer's board approval of its head, and the maintainer merges each release into
-`main`.
+maintainer's decision. Each pull request into `develop` has passing preflight evidence on
+the reviewed head and a maintainer's item or merge-only board approval. The maintainer
+merges each release into `main`.
 
 ---
 

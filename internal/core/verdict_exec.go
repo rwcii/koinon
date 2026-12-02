@@ -1,11 +1,14 @@
 package core
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -51,8 +54,7 @@ func parseVerdictTarget(where string) (verdictTarget, error) {
 				return target, nil
 			}
 			if pr, err := strconv.ParseInt(parts[3], 10, 64); err == nil && validVerdictRef("refs/heads/"+target.base) &&
-				(target.ref == "" && target.sha != "" || workBranch && target.sha == "" && target.ref != "refs/heads/"+target.base &&
-					!(strings.EqualFold(target.repo, "rwcii/koinon") && target.base == "main")) {
+				(target.ref == "" && target.sha != "" || workBranch && target.sha == "" && target.ref != "refs/heads/"+target.base) {
 				target.pr = pr
 				return target, nil
 			}
@@ -104,6 +106,10 @@ func (target verdictTarget) mergeHead(argv []string) string {
 // endpoint checks sha at mutation time. Push uses either the exact destination
 // lease or a plain push of the same named work branch.
 func (target verdictTarget) validateCommand(argv []string) (source string, err error) {
+	// WDR 004, Decision 8 reserves Koinon's promotion merges for the maintainer.
+	if target.item() && strings.EqualFold(target.repo, "rwcii/koinon") && target.base == "main" {
+		return "", workError("verdict_target_invalid", "the maintainer merges Koinon promotion pull requests to main")
+	}
 	if target.mergeHead(argv) != "" {
 		return "", nil
 	}
@@ -389,18 +395,122 @@ func (target verdictTarget) verifyMerge(ctx context.Context, run verdictCommandR
 	if strings.TrimSpace(string(liveRef)) != head {
 		return workError("verdict_target_stale", "the approved GitHub work branch head changed")
 	}
-	statuses, err := run(ctx, directory, env, "gh", "api", "--hostname", "github.com", "--paginate",
-		"repos/"+target.repo+"/commits/"+head+"/status?per_page=100", "--jq",
-		`.statuses[] | select(.context == "preflight" or .context == "peer-review" or .context == "refusal-review") | [.context, .state] | @tsv`)
+	return target.verifyReviewChecks(ctx, run, directory, env, head)
+}
+
+const verdictReviewQuery = `query($owner:String!, $repo:String!, $head:GitObjectID!, $pr:Int!, $endCursor:String) {
+  repository(owner:$owner, name:$repo) {
+    object(oid:$head) {
+      ... on Commit {
+        oid
+        statusCheckRollup {
+          contexts(first:100, after:$endCursor) {
+            pageInfo { hasNextPage endCursor }
+            nodes {
+              ... on CheckRun { name status conclusion isRequired(pullRequestNumber:$pr) }
+              ... on StatusContext { context state isRequired(pullRequestNumber:$pr) }
+            }
+          }
+        }
+      }
+    }
+  }
+}`
+
+// verifyReviewChecks uses the base's live rules and GitHub's exact-commit rollup
+// so projects can choose required checks without changing the daemon.
+func (target verdictTarget) verifyReviewChecks(ctx context.Context, run verdictCommandRunner, directory string, env []string, head string) error {
+	github := func(args ...string) ([]byte, error) {
+		return run(ctx, directory, env, append([]string{"gh", "api", "--hostname", "github.com"}, args...)...)
+	}
+	base := url.PathEscape(target.base)
+	repo := "repos/" + target.repo
+	required := make(map[string]bool)
+	rules, err := github("--paginate", repo+"/rules/branches/"+base+"?per_page=100", "--jq",
+		`[.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[].context]`)
+	if err != nil || !addVerdictReviewChecks(required, rules) {
+		return workError("verdict_target_unavailable", "could not read the approved base branch's rulesets")
+	}
+	// The ordinary branch read exposes classic status checks without requiring
+	// repository administration permissions.
+	classic, err := github(repo+"/branches/"+base, "--jq",
+		`[.protection.required_status_checks | select(.enforcement_level != "off") | (.contexts[]?, .checks[]?.context)]`)
+	if err != nil || !addVerdictReviewChecks(required, classic) {
+		return workError("verdict_target_unavailable", "could not read the approved base branch's classic protection checks")
+	}
+	if len(required) == 0 {
+		return workError("verdict_review_required", "the base branch requires no review checks, so the item card cannot show that this head passed review; use a merge card bound to the head")
+	}
+	owner, name, _ := strings.Cut(target.repo, "/")
+	checks, err := github("--paginate", "graphql", "-f", "owner="+owner, "-f", "repo="+name,
+		"-f", "head="+head, "-F", "pr="+strconv.FormatInt(target.pr, 10), "-f", "query="+verdictReviewQuery,
+		"--jq", `.data.repository.object | {head: .oid, checks: (.statusCheckRollup.contexts.nodes // [])}`)
 	if err != nil {
 		return workError("verdict_target_unavailable", "could not read review statuses for the pull request head")
 	}
-	lines := strings.Split(strings.TrimSpace(string(statuses)), "\n")
-	slices.Sort(lines)
-	if !slices.Equal(lines, []string{"peer-review\tsuccess", "preflight\tsuccess", "refusal-review\tsuccess"}) {
-		return workError("verdict_review_required", "the pull request head needs passing preflight, peer-review and refusal-review statuses")
+	pages := json.NewDecoder(bytes.NewReader(checks))
+	for {
+		var page struct {
+			Head   string
+			Checks []struct {
+				Name, Status, Conclusion string
+				Context, State           string
+				IsRequired               bool
+			}
+		}
+		if err := pages.Decode(&page); errors.Is(err, io.EOF) {
+			break
+		} else if err != nil || page.Head != head {
+			return workError("verdict_target_unavailable", "the review status response did not identify the exact pull request head")
+		}
+		for _, check := range page.Checks {
+			if !check.IsRequired {
+				continue
+			}
+			name, passed := check.Context, check.State == "SUCCESS"
+			if name == "" {
+				name = check.Name
+				passed = check.Status == "COMPLETED" &&
+					(check.Conclusion == "SUCCESS" || check.Conclusion == "SKIPPED" || check.Conclusion == "NEUTRAL")
+			}
+			if _, needed := required[name]; needed {
+				if !passed {
+					return workError("verdict_review_required", "the pull request head has a required review check that has not passed")
+				}
+				required[name] = true
+			}
+		}
+	}
+	for _, passed := range required {
+		if !passed {
+			return workError("verdict_review_required", "the pull request head is missing required review results")
+		}
 	}
 	return nil
+}
+
+// gh api --paginate outputs each page as a separate JSON value.
+func addVerdictReviewChecks(required map[string]bool, data []byte) bool {
+	if len(bytes.TrimSpace(data)) == 0 {
+		return false
+	}
+	pages := json.NewDecoder(bytes.NewReader(data))
+	for {
+		var names []string
+		if err := pages.Decode(&names); errors.Is(err, io.EOF) {
+			return true
+		} else if err != nil || names == nil {
+			return false
+		}
+		for _, name := range names {
+			if name == "" {
+				return false
+			}
+			if name != "board-verdict" {
+				required[name] = false
+			}
+		}
+	}
 }
 
 func (target verdictTarget) matchesRemoteRef(data []byte) bool {

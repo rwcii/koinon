@@ -392,7 +392,8 @@ An exact destination lease uses `OWNER/REPO:refs/heads/BRANCH@DESTINATION_SHA`.
 For an item card covering both pushes and its merge, use
 `OWNER/REPO:refs/heads/WORK-BRANCH#PR->BASE` and list both commands. Write
 `sha=REVIEWED_HEAD` in the approved merge command, then supply the full reviewed SHA
-when you run it.
+when you run it. The head needs the base branch's passing required GitHub checks.
+If the base has no required checks other than `board-verdict`, use a merge-only card.
 After approval, run `koinon verdict exec --reference REF -- COMMAND...`. The card's lookup
 page and `decision_get` show each run and its result. If the result is unconfirmed, check
 the live target before retrying. See the supported GitHub command forms and native rules in

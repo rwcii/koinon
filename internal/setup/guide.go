@@ -96,7 +96,9 @@ non-force push of the item's own reviewed branch, use OWNER/REPO:refs/heads/WORK
 An exact destination lease adds @DESTINATION_SHA. To approve the item's pushes and merge
 in one card, use OWNER/REPO:refs/heads/WORK-BRANCH#PR->BASE. List both commands and use
 literal sha=REVIEWED_HEAD in the merge command. Supply the full reviewed SHA when running
-that command. After approval, run the command with
+that command. The head must pass the base's required GitHub checks. If the base has no
+required checks other than board-verdict, use a merge-only card. After approval, run the
+command with
 koinon verdict exec --reference REF -- COMMAND. See the permissions reference for the
 supported command forms and Where values (PDR 005, Decision 3). Run other approved
 commands using their existing procedures.

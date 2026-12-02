@@ -1,6 +1,6 @@
 #!/bin/sh
-# Post the board-verdict commit status on a pull request head after the maintainer approved a
-# decision card that names that pull request, base branch and exact head (WDR 004, Decision 8).
+# Post the board-verdict commit status on the exact reviewed pull request head after the
+# maintainer approves an item or merge-only card (WDR 004, Decision 8).
 #
 # Usage: scripts/board-verdict.sh --as FAMILY:ID PR HEAD REFERENCE
 #
@@ -12,6 +12,7 @@
 #   - the pull request's live head is HEAD.
 # An item card also requires the live source branch in this repository and the exact
 # head's passing preflight, peer-review and refusal-review statuses.
+# A merge-only card names the head in Where. A new head needs a new approved card or revision.
 # It then reads the status back, up to 5 times, STATUS_READBACK_DELAY seconds apart (2 by
 # default), until the newest board-verdict status is the one it posted, by its status ID,
 # because GitHub can show a new status a few seconds late.
