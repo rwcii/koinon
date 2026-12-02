@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -94,8 +95,8 @@ func agyWakeDraftMatchesNoticePrefix(screen codexScreen, notice string) bool {
 		return false
 	}
 	rangePart := strings.ReplaceAll(tailStr[:dot], "\n", "")
-	first, last, ok := strings.Cut(rangePart, "-")
-	if !ok || !allASCIIDigits(first) || !allASCIIDigits(last) {
+	firstStr, lastStr, ok := strings.Cut(rangePart, "-")
+	if !ok || !validWakeSequenceRange(firstStr, lastStr) {
 		return false
 	}
 	wantSuffix := wakeNoticeSuffix
@@ -110,14 +111,16 @@ func agyWakeDraftMatchesNoticePrefix(screen codexScreen, notice string) bool {
 	return wantSuffix == ""
 }
 
-func allASCIIDigits(s string) bool {
-	if s == "" {
+// validWakeSequenceRange checks that firstStr-lastStr is a canonical positive int64
+// range with first <= last, matching wakeNotice's "%d-%d" formatting (#844).
+func validWakeSequenceRange(firstStr, lastStr string) bool {
+	first, err := strconv.ParseInt(firstStr, 10, 64)
+	if err != nil || first < 1 || strconv.FormatInt(first, 10) != firstStr {
 		return false
 	}
-	for i := 0; i < len(s); i++ {
-		if s[i] < '0' || s[i] > '9' {
-			return false
-		}
+	last, err := strconv.ParseInt(lastStr, 10, 64)
+	if err != nil || last < first || strconv.FormatInt(last, 10) != lastStr {
+		return false
 	}
 	return true
 }
@@ -179,9 +182,15 @@ func (s *Store) wakeAgy(ctx context.Context, session Session, notice string) wak
 		return agyIdle(screen) && agyDialog(screen).dialog.Digest == ""
 	}
 	// A previous no-Enter attempt that could not clean up (for example copy mode or a
-	// deadline right after typing) leaves its typed notice in the composer. Recognize either
-	// the current notice or the previous typed notice for this target when no turn is running
-	// so a later pass can erase it and retry even if a new message widened the range (#844).
+	// deadline right after typing) leaves its typed notice in the composer. Recognize
+	// the current notice, the previous typed notice for this target, or after a restart
+	// any canonical notice for the target's direct inbox or its currently held participant
+	// inbox when no turn is running (#844).
+	directSample := wakeNotice(wakeBatch{Session: Session{Family: session.Family, ID: session.ID}, First: 1, Last: 1})
+	var participantSample string
+	if session.HoldsAddress && session.Address != "" {
+		participantSample = wakeNotice(wakeBatch{Session: Session{Family: session.Family, ID: participantPrefix + session.Address}, First: 1, Last: 1})
+	}
 	ownDraft := func(screen codexScreen) bool {
 		_, left := agyFooter(screen)
 		if left == "esc to cancel" {
@@ -189,7 +198,9 @@ func (s *Store) wakeAgy(ctx context.Context, session Session, notice string) wak
 		}
 		return agyWakeDraftMatches(screen, notice) ||
 			(prevNotice != "" && agyWakeDraftMatches(screen, prevNotice)) ||
-			agyWakeDraftMatchesNoticePrefix(screen, notice)
+			agyWakeDraftMatchesNoticePrefix(screen, notice) ||
+			agyWakeDraftMatchesNoticePrefix(screen, directSample) ||
+			(participantSample != "" && agyWakeDraftMatchesNoticePrefix(screen, participantSample))
 	}
 	// Busy panes need only the cheap pane proof and a capture. Only idle panes (or a
 	// leftover own notice) proceed to the foreground proof, which reads the whole process table.

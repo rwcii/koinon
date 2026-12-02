@@ -299,7 +299,11 @@ func (s *Store) deleteSession(ctx context.Context, k Key, condition string, arg 
 	if _, err := tx.ExecContext(ctx, `DELETE FROM context_enables WHERE family=? AND session_id=?`, k.Family, k.ID); err != nil {
 		return false, tx.fail(err)
 	}
-	return true, tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return false, err
+	}
+	delete(s.wake.lastAgyNotice, k)
+	return true, nil
 }
 
 // purgeMarked deletes each session that the maintainer marked for purge, with its whole
