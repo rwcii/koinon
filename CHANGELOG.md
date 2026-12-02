@@ -5,6 +5,11 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- Paired pull requests and review comments record agent family, model and exact review head.
+  At sprint closeout, `scripts/pair-quality.sh` reports the recorded review evidence and gaps
+  by family and model. Adopting projects can get it as `setup.pair-quality-reporter` (#858).
+- Preflight prompts ask for `PAIR-FINDING` evidence, `result.json` records each lens's `model` and `findings`, and publication adds a `koinon-review` block per lens (#858).
+
 ## 2026-12-01 — Codex wake retries, Grok Build recognition, and built artifact checks
 
 This release fixes Codex pane wake accounting, Grok Build Linux executable recognition,

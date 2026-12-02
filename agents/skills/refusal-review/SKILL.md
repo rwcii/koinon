@@ -61,6 +61,11 @@ they add or change.
 Record the verdict at the project's review checkpoint, bound to the full hash, in its declared
 verdict format. The reviewer records its own gate. Read back the status and the evidence link.
 
+End the verdict comment with the `koinon-review` block in
+[WDR 003](https://github.com/rwcii/koinon/blob/develop/docs/engineering/wdr/003-pairing-and-independent-review.md),
+Decision 3. Use `kind: refusal-review` and record the actual reviewer family and model
+when known. Keep each finding's identifier and first observed head on a recheck.
+
 ## Repository facts
 
 The project's facts for this skill are local data in the file named below, in the current
