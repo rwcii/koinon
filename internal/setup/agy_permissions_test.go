@@ -25,7 +25,7 @@ func TestAgyCheckFactsSelectOnlyKnownChecks(t *testing.T) {
 		t.Fatal(err)
 	}
 	const header = "## Version\n1\n## Skill\ncheck\n## Sources\n- AGENTS.md\n## Base branch\norigin/develop\n## Required checks\n"
-	const checks = "make\ngo vet ./...\nConfirm visible changes have a changelog entry\nbash -c true\npython3 -c true\n./check.sh\n\ngo test -exec helper ./...\ngo test -race -timeout 30m ./...\n- gofmt -l .\ngo test ./...\n"
+	const checks = "make\n* go vet ./...\nConfirm visible changes have a changelog entry\nbash -c true\npython3 -c true\n./check.sh\n\ngo test -exec helper ./...\n`go test -race -timeout 30m ./...`\n- `gofmt -l .`\ngo test ./...\n"
 	const trailing = "## Conditional checks\ngo generate ./...\n"
 	for name, body := range map[string]string{"plain": checks, "fenced": "```sh\n" + checks + "```\n"} {
 		t.Run(name, func(t *testing.T) {
@@ -211,6 +211,29 @@ func TestReadAgyCheckFactsWithoutGitIsQuiet(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 	if got := ReadAgyCheckFacts(context.Background()); got.Source != "" || got.Note != "" || len(got.required) != 0 {
 		t.Fatalf("missing Git: %+v", got)
+	}
+}
+
+func TestReadAgyCheckFactsMissingDeveloperToolsIsQuiet(t *testing.T) {
+	for _, fixture := range []struct {
+		name, stderr string
+		quiet        bool
+	}{
+		{"missing tools", "xcode-select: note: No developer tools were found, requesting install.", true},
+		{"other error", "fatal: could not read repository configuration", false},
+	} {
+		t.Run(fixture.name, func(t *testing.T) {
+			bin := t.TempDir()
+			git := "#!/bin/sh\nprintf '%s\\n' '" + fixture.stderr + "' >&2\nexit 1\n"
+			if err := os.WriteFile(filepath.Join(bin, "git"), []byte(git), 0700); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("PATH", bin)
+			got := ReadAgyCheckFacts(context.Background())
+			if got.Source != "" || (got.Note == "") != fixture.quiet {
+				t.Fatalf("diagnostic %q: %+v", fixture.stderr, got)
+			}
+		})
 	}
 }
 

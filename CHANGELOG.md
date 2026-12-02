@@ -45,6 +45,9 @@ into a dated release section when promoted to `main`.
   and retry under the existing backoff (#871).
 - Dashboard launches on macOS reuse the daemon's developer tools Git when the launcher's
   PATH selects the macOS shim, including in the new tmux pane (#840).
+- Antigravity install review uses the project check facts before showing permission state.
+  Facts accept Markdown bullets and inline code entries. The offer names the scope of both
+  rule groups, and a missing macOS developer Git stays quiet (#856).
 
 ## 2026-12-02 — Pair quality reports and preflight evidence
 

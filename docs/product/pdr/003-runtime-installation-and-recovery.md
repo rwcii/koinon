@@ -348,11 +348,14 @@ and Decision 6 gives what it then reports.
   argument: `go test` with only `-race` and `-timeout DURATION` before `./...`; `git diff
   --check` alone, and with a two-dot or three-dot range of two commit names.” It also says
   “Install reads the check facts only when agy is installed or chosen. A missing Git is
-  quiet. `koinon setup agy --remove-status-line` does not read them.” The Go rules come
-  from `Required checks` in `.koinon/skills/check.md`. The offer names the facts source
-  and the report lists the offered or added rules. Non-terminal setup and named agy
-  install report the missing rules without adding them. The last approved preflight
-  follows a full agy review. If that preflight rejects, #846 leaves this release.
+  quiet. `koinon setup agy --remove-status-line` does not read them.” The card's one-time
+  delivery condition for #846 was “agy reviews; then one preflight run. If it rejects
+  again, #846 goes out of this release.”
+- **Implementation of the facts selector:** The original approved recommendation says,
+  “Setup reads the check commands from the project's check facts”. The implementation reads `Required
+  checks` in `.koinon/skills/check.md`. The offer names the source, and the report lists
+  the offered or added rules. Non-terminal setup and named agy install report missing
+  rules without adding them.
 - **Reason and scope:** The agy CLI 1.5.20 stores these accepted rules in user settings
   that apply in every workspace. The path-taking review rules could write outside the
   intended checkout, remove another worktree or cause Git to read files as a no-index
@@ -360,6 +363,9 @@ and Decision 6 gives what it then reports.
   code in the worktree, and Go can fetch modules or a toolchain for either Go command.
   Checks with other arguments, flags or shell compositions use agy's normal permission
   flow. The narrowing covers the agy offer in #846.
+- **Agents’ note (#856):** The bare `git diff --check` may refresh the index. That can
+  run a `core.fsmonitor` hook or a `filter.<name>.clean` command from local Git
+  configuration. The commit-range forms compare committed trees and skip that refresh.
 - **Review when:** agy's command matching changes or the review skills need a different command.
 
 **Managed Antigravity review sessions (#853)**

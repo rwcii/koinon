@@ -379,6 +379,14 @@ func TestCodexApproval(t *testing.T) {
 	}
 }
 
+func TestAgySharedOfferShowsWorkspaceScope(t *testing.T) {
+	var out bytes.Buffer
+	showMissingPermissions(&out, Options{Family: "agy"}, agyPermissions(AgyCheckFacts{}))
+	if !strings.Contains(out.String(), "shared Koinon and Git check rules to add to your user settings. These grants apply in all workspaces:") {
+		t.Fatalf("shared offer did not explain its scope: %s", &out)
+	}
+}
+
 func TestAgyAllowList(t *testing.T) {
 	dir := t.TempDir()
 	o := Options{Family: "agy", AgySettings: filepath.Join(dir, "antigravity-cli", "settings.json")}
