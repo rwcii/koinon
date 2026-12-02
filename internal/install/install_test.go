@@ -3,6 +3,8 @@ package install
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -1325,5 +1327,69 @@ func TestBackgroundAbort(t *testing.T) {
 		}
 		// The trapped script's own sleep is in the start's process group.
 		syscall.Kill(-started.PID, syscall.SIGKILL)
+	}
+}
+
+func TestInstallRemovesRetiredTeamSkillsAndOpenCodeCommands(t *testing.T) {
+	e := newEnv(t, "systemd")
+	if err := os.MkdirAll(e.o.Opencode, 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	writeFile := func(path, content string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	const koinonEntry = "---\nname: koinon-refusal-review\ndescription: \"old\"\n---\n\nCall the koinon library_read tool for item skill.refusal-review and follow the returned procedure.\n"
+	const personalEntry = "---\nname: koinon-refusal-review\n---\n\npersonal custom review instructions\n"
+
+	claudeRetired := core.ClaudeSkillPath(e.o.ClaudeConfig, "koinon-refusal-review")
+	claudeRetiredAudit := core.ClaudeSkillPath(e.o.ClaudeConfig, "koinon-refusal-audit")
+	codexPersonal := core.CodexSkillPath(e.o.Services.Home, "koinon-refusal-review")
+	writeFile(claudeRetired, koinonEntry)
+	writeFile(claudeRetiredAudit, koinonEntry)
+	writeFile(codexPersonal, personalEntry)
+
+	opencodeRetired := core.OpenCodeCommandPath(e.o.Opencode, "koinon-refusal-review")
+	opencodePersonal := core.OpenCodeCommandPath(e.o.Opencode, "koinon-refusal-audit")
+	head := "---\ndescription: \"old\"\n---\n\n"
+	tail := "Load the `koinon-refusal-review` skill with the skill tool and follow it exactly. $ARGUMENTS\n"
+	sum := sha256.Sum256([]byte(head + tail))
+	writeFile(opencodeRetired, head+"<!-- koinon:command sha256="+hex.EncodeToString(sum[:])+" written by Koinon; an edited file is kept -->\n"+tail)
+	writeFile(opencodePersonal, "personal opencode command\n")
+
+	var r Report
+	if err := installPickupSkills(e.o, &r); err != nil {
+		t.Fatalf("installPickupSkills: %v", err)
+	}
+
+	for _, gone := range []string{claudeRetired, claudeRetiredAudit, opencodeRetired} {
+		if _, err := os.Lstat(gone); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("retired Koinon file still present: %s (%v)", gone, err)
+		}
+	}
+	if data, err := os.ReadFile(codexPersonal); err != nil || string(data) != personalEntry {
+		t.Errorf("personal skill file was modified: %q %v", data, err)
+	}
+	if data, err := os.ReadFile(opencodePersonal); err != nil || string(data) != "personal opencode command\n" {
+		t.Errorf("personal OpenCode command was modified: %q %v", data, err)
+	}
+	for _, present := range []string{
+		core.ClaudeSkillPath(e.o.ClaudeConfig, "koinon-source-review"),
+		core.ClaudeSkillPath(e.o.ClaudeConfig, "koinon-source-audit"),
+		core.ClaudeSkillPath(e.o.ClaudeConfig, "koinon-comment-audit"),
+		core.OpenCodeCommandPath(e.o.Opencode, "koinon-source-review"),
+		core.OpenCodeCommandPath(e.o.Opencode, "koinon-source-audit"),
+		core.OpenCodeCommandPath(e.o.Opencode, "koinon-comment-audit"),
+	} {
+		if _, err := os.Stat(present); err != nil {
+			t.Errorf("new migrated entry missing: %s (%v)", present, err)
+		}
 	}
 }

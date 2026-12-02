@@ -62,7 +62,6 @@ func TestTeamSkills(t *testing.T) {
 			t.Fatalf("%s holds a procedure:\n%s", skill.Name, content)
 		}
 	}
-	// The offered procedures of PDR 008 Decision 5 (#732, #887) have their entries too.
 	for _, name := range []string{"comment-audit", "preflight", "provenance", "source-audit", "standards-review", "record", "sprint-closeout", "standards-audit"} {
 		if !slices.Contains(names, "koinon-"+name) {
 			t.Fatalf("no entry koinon-%s in %q", name, names)

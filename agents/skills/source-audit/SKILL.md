@@ -254,17 +254,21 @@ Do this step when the task includes the fixes.
 ## Code comment audit
 
 As part of `source-audit`, run the `comment-audit` procedure on the named scope (or the whole
-repository when no narrower scope is named):
+repository when no narrower scope is named), writing its outputs to the subfolder
+`"$out/comments/"` (`comments/inventory.md`, `comments/proposals.md`, `comments/coverage.md`)
+so they do not overwrite this audit's constraint `inventory.md`, `proposals.md` and
+`coverage.md`:
 
 - Classify every comment block in scope into `Tautology`, `Excuse/Refusal`, `Stale`,
   `Decision record`, `Inline documentation`, `Task`, `Commented-out code`, `Readability`,
   `Exported-name doc comment`, or `Machine directive` (out of scope).
-- Report counts by category (blocks and lines) in `inventory.md`.
-- Group `Excuse/Refusal` findings by root cause and file one issue per root cause to fix the
-  underlying implementation; file tracked issues for `Task` comments; move unrecorded
-  `Decision record` items into their owning ADR, PDR or WDR with the `record` skill without
-  leaving pointer comments; keep one-line `Exported-name doc comment` summaries (what it is,
-  not how/why) and short `Readability` comments only.
+- Report counts by category (blocks and lines) in `comments/inventory.md`.
+- Prepare proposals in `comments/proposals.md`: group `Excuse/Refusal` findings by root cause
+  (one issue per root cause to fix the underlying implementation), list tracked issues for
+  `Task` comments, identify owning ADR, PDR or WDR records for unrecorded `Decision record`
+  items (with no pointer comments left behind), and mark `Exported-name doc comment` trims to
+  one line (what it is, not how/why) and short `Readability` comments to keep.
+- Apply edits, record updates and issue filing only when the task includes them (step 9).
 
 ## Appendix A: Refusal trap patterns
 

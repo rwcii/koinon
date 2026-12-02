@@ -2,6 +2,7 @@ package core
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -42,6 +43,32 @@ func InstallTeamSkill(path string, skill TeamSkill) (string, error) {
 		}
 	}
 	return InstallSkillFile(path, skill.Content)
+}
+
+// RetiredTeamSkillNames returns renamed or retired Koinon-owned skill entry names.
+func RetiredTeamSkillNames() []string {
+	return []string{"koinon-refusal-review", "koinon-refusal-audit"}
+}
+
+// RemoveRetiredTeamSkill removes a retired Koinon-owned skill entry at path.
+func RemoveRetiredTeamSkill(path string) (string, error) {
+	if linkedEntry(path) {
+		return "kept", nil
+	}
+	if _, err := os.Lstat(path); errors.Is(err, os.ErrNotExist) {
+		return "absent", nil
+	} else if err != nil {
+		return "", err
+	}
+	data, err := readBounded(path, 64<<10)
+	if err != nil || !bytes.Contains(data, []byte(teamSkillMark)) {
+		return "kept", nil
+	}
+	if err := os.Remove(path); err != nil {
+		return "", err
+	}
+	os.Remove(filepath.Dir(path))
+	return "removed", nil
 }
 
 // TeamSkills returns the skill entries other than koinon-pickup, one for each skill of the

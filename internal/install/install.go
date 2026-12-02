@@ -608,7 +608,49 @@ func installPickupSkills(o Options, r *Report) error {
 	if err := eachTeamSkill(o, r, core.InstallTeamSkill); err != nil {
 		return err
 	}
-	return eachOpenCodeCommand(o, r, core.InstallOpenCodeCommand)
+	if err := removeRetiredTeamSkills(o, r); err != nil {
+		return err
+	}
+	if err := eachOpenCodeCommand(o, r, core.InstallOpenCodeCommand); err != nil {
+		return err
+	}
+	return removeRetiredOpenCodeCommands(o, r)
+}
+
+func removeRetiredTeamSkills(o Options, r *Report) error {
+	roots := skillRoots(o)
+	for _, name := range core.RetiredTeamSkillNames() {
+		for _, root := range roots {
+			target := PickupSkill{Family: root.Family, Name: name, Path: root.Path(name)}
+			result, err := core.RemoveRetiredTeamSkill(target.Path)
+			if err != nil {
+				return fmt.Errorf("team_skill_failed: %s: %v", target.Path, err)
+			}
+			if result != "absent" {
+				target.Result = result
+				r.TeamSkills = append(r.TeamSkills, target)
+			}
+		}
+	}
+	return nil
+}
+
+func removeRetiredOpenCodeCommands(o Options, r *Report) error {
+	if info, err := os.Stat(o.Opencode); err != nil || !info.IsDir() {
+		return nil
+	}
+	for _, name := range core.RetiredTeamSkillNames() {
+		target := PickupSkill{Family: "opencode", Name: name, Path: core.OpenCodeCommandPath(o.Opencode, name)}
+		result, err := core.RemoveOpenCodeCommand(target.Path)
+		if err != nil {
+			return fmt.Errorf("opencode_command_failed: %s: %v", target.Path, err)
+		}
+		if result != "absent" {
+			target.Result = result
+			r.OpenCodeCommands = append(r.OpenCodeCommands, target)
+		}
+	}
+	return nil
 }
 
 // eachOpenCodeCommand applies change to OpenCode's command file for each skill entry, when
