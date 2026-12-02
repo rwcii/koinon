@@ -52,6 +52,9 @@ into a dated release section when promoted to `main`.
   show `sender_session`, saved at send time. `sender_name` stays the reply address (#883).
 - Upgrade from v0.13.7 migrates the store to schema 41. Binaries through v0.13.7 refuse
   an upgraded store. Retained messages and room posts start with an empty `sender_session`.
+- `TestBoardRemoteFailures` now orders the local request cancellation from the receiver's
+  `before-board` hook instead of a 50 ms wall-clock timer, preventing false timeouts before the
+  send under load (#879).
 
 ## 2026-12-02 — Pair quality reports and preflight evidence
 

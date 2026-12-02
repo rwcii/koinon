@@ -8,6 +8,7 @@ import (
 	"net"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -365,13 +366,14 @@ func TestBoardRemoteFailures(t *testing.T) {
 	boardCallBudget = 300 * time.Millisecond
 	t.Cleanup(func() { boardCallBudget = saved })
 	release := make(chan struct{})
-	received := make(chan struct{}, 2)
 	var opened sync.Once
 	open := func() { opened.Do(func() { close(release) }) }
 	t.Cleanup(open) // an early failure never leaves a request held in the hook
+	firstEntered := make(chan struct{})
+	var firstOnce sync.Once
 	hook(func(point string) error {
 		if point == "before-board" {
-			received <- struct{}{}
+			firstOnce.Do(func() { close(firstEntered) })
 			<-release
 		}
 		return nil
@@ -381,35 +383,35 @@ func TestBoardRemoteFailures(t *testing.T) {
 		t.Fatalf("hung computer: %v after %s", err, time.Since(start))
 	}
 	select {
-	case <-received:
+	case <-firstEntered:
 	case <-time.After(5 * time.Second):
-		t.Fatal("peer did not receive the hung acknowledgement")
+		t.Fatal("hung computer request never reached before-board")
 	}
-	// Cancel after the peer receives the read, so the result describes a sent request.
+	// A cancel of the local request ends the exchange at once.
 	cancelled, cancel := context.WithCancel(ctx)
 	defer cancel()
-	boardCallBudget = 5 * time.Second
-	result := make(chan error, 1)
-	go func() {
-		_, err := b.d.RemoteDecisionGet(cancelled, agentKey(agent), "alpha", "", "F-2")
-		result <- err
-	}()
-	select {
-	case <-received:
-	case err := <-result:
-		t.Fatalf("read returned before the peer received it: %v", err)
-	case <-time.After(5 * time.Second):
-		t.Fatal("peer did not receive the read")
-	}
-	start = time.Now()
-	cancel()
-	select {
-	case err := <-result:
-		if errorCode(err) != "link_uncertain" {
-			t.Fatalf("cancel: %v after %s", err, time.Since(start))
+	var cancelAt atomic.Int64
+	var cancelOnce sync.Once
+	hook(func(point string) error {
+		if point == "before-board" {
+			cancelOnce.Do(func() {
+				cancelAt.Store(time.Now().UnixNano())
+				cancel()
+			})
+			<-release
 		}
-	case <-time.After(2 * time.Second):
-		t.Fatal("the local read did not return after cancellation")
+		return nil
+	})
+	boardCallBudget = 5 * time.Second
+	if _, err := b.d.RemoteDecisionGet(cancelled, agentKey(agent), "alpha", "", "F-2"); errorCode(err) != "link_uncertain" {
+		t.Fatalf("cancel: %v", err)
+	}
+	sentAt := cancelAt.Load()
+	if sentAt == 0 {
+		t.Fatal("cancel request never reached before-board")
+	}
+	if elapsed := time.Since(time.Unix(0, sentAt)); elapsed > 2*time.Second {
+		t.Fatalf("cancel took %s after before-board", elapsed)
 	}
 	// Nothing commits while the request is held before the board. After the release, the sent
 	// acknowledgement can still commit: its client was told uncertain.
