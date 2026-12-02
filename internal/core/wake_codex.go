@@ -156,7 +156,7 @@ func (s *Store) codexThreadUnproven(ctx context.Context, session Session) bool {
 			}
 			return true
 		}
-		if filepath.Base(strings.TrimSuffix(executable, " (deleted)")) != "koinon" || len(args) < 2 || args[1] != "mcp" {
+		if filepath.Base(executable) != "koinon" || len(args) < 2 || args[1] != "mcp" {
 			continue
 		}
 		started, err := s.processStartTime(child)

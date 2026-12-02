@@ -36,6 +36,10 @@ into a dated release section when promoted to `main`.
 - The `handoff` and `pickup` skills resolve `core.worktree` from `--git-common-dir` so a
   submodule and its linked worktrees store `_handoff/` in the submodule checkout instead of
   the parent repository's `.git/modules` (#831).
+- On Linux, `platform.ProcessCommand` strips the ` (deleted)` suffix once at `/proc/<pid>/exe`
+  so Claude, Codex, Antigravity, OpenCode and Grok sessions keep their identity and pane
+  proofs after an in-place CLI update, and Claude observation ancestry checks keep
+  recognizing replaced `deepseek` and `dsh` processes (#845).
 
 ## 2026-12-02 — Pair quality reports and preflight evidence
 
