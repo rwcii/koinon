@@ -43,6 +43,8 @@ into a dated release section when promoted to `main`.
 - Codex and Grok pane wakes check `#{pane_in_mode}` on the target pane's tmux socket before
   capturing or typing; when the pane is in copy mode, they send no keys, record `pane_in_mode`,
   and retry under the existing backoff (#871).
+- Dashboard launches on macOS reuse the daemon's developer tools Git when the launcher's
+  PATH selects the macOS shim, including in the new tmux pane (#840).
 
 ## 2026-12-02 — Pair quality reports and preflight evidence
 
