@@ -6,7 +6,9 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 )
 
 func buildReleaseStyleKoinon(t *testing.T, outPath, ver, sha string) {
@@ -246,6 +248,27 @@ func TestDetectLocalBinaryUpdateReleaseFlags(t *testing.T) {
 		self := selfBinaryIdentity{Path: binOld, SHA256: oldSum, Version: "v0.13.2"}
 		if got := detectLocalBinaryUpdate(self, []string{otherBin}); got != nil {
 			t.Fatalf("non-koinon Go binary produced notice: %+v", got)
+		}
+	})
+
+	t.Run("FIFO at candidate path is skipped without blocking", func(t *testing.T) {
+		fifoDir := t.TempDir()
+		fifoPath := filepath.Join(fifoDir, "koinon")
+		if err := syscall.Mkfifo(fifoPath, 0600); err != nil {
+			t.Fatalf("mkfifo: %v", err)
+		}
+		self := selfBinaryIdentity{Path: binOld, SHA256: oldSum, Version: "v0.13.2"}
+		done := make(chan *LocalUpdateNotice, 1)
+		go func() {
+			done <- detectLocalBinaryUpdate(self, []string{fifoPath, binNew})
+		}()
+		select {
+		case got := <-done:
+			if got == nil || got.Path != binNew || got.NextStep != "koinon install --plan" {
+				t.Fatalf("after skipping FIFO, got %+v, want notice for %s", got, binNew)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatal("detectLocalBinaryUpdate blocked on FIFO candidate")
 		}
 	})
 }

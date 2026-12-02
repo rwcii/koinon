@@ -12,6 +12,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -153,12 +154,8 @@ func detectLocalBinaryUpdate(self selfBinaryIdentity, candidates []string) *Loca
 		return nil
 	}
 	for _, candidate := range candidates {
-		version, ok := inspectKoinonBinary(candidate)
+		version, sum, ok := inspectAndHashKoinonBinary(candidate)
 		if !ok {
-			continue
-		}
-		sum, err := boundedSHA256(candidate)
-		if err != nil {
 			continue
 		}
 		if !bytes.Equal(sum, self.SHA256) {
@@ -173,31 +170,37 @@ func detectLocalBinaryUpdate(self selfBinaryIdentity, candidates []string) *Loca
 	return nil
 }
 
-// inspectKoinonBinary reads Go build info from binary without executing it, bounded by
-// maxCandidateBinaryBytes. It returns ok=true only when the file is a recognized Koinon
-// binary (BuildInfo.Path == github.com/rwcii/koinon/cmd/koinon and
-// Main.Path == github.com/rwcii/koinon). Pseudo-versions and "(devel)" are returned as "".
-func inspectKoinonBinary(binary string) (string, bool) {
+// inspectAndHashKoinonBinary opens binary once with O_NONBLOCK, verifies via fstat that it
+// is a regular file within maxCandidateBinaryBytes, and reads both Go build info and SHA-256
+// from that single file descriptor so concurrent replacement cannot mix metadata and bytes
+// and nonregular files (such as FIFOs) cannot block a dashboard read (#782).
+func inspectAndHashKoinonBinary(binary string) (string, []byte, bool) {
 	f, size, err := openRegularBounded(binary)
 	if err != nil {
-		return "", false
+		return "", nil, false
 	}
 	defer f.Close()
 	bi, err := buildinfo.Read(io.NewSectionReader(f, 0, size))
 	if err != nil {
-		return "", false
+		return "", nil, false
 	}
 	if bi.Path != koinonBuildInfoPath || bi.Main.Path != koinonBuildInfoMainPath {
-		return "", false
+		return "", nil, false
 	}
+	h := sha256.New()
+	if _, err := io.Copy(h, io.NewSectionReader(f, 0, size)); err != nil {
+		return "", nil, false
+	}
+	version := cleanBuildInfoVersion(bi.Main.Version)
 	for _, s := range bi.Settings {
 		if s.Key == "-ldflags" {
 			if v := cleanBuildInfoVersion(parseLdflagsVersion(s.Value)); v != "" {
-				return v, true
+				version = v
+				break
 			}
 		}
 	}
-	return cleanBuildInfoVersion(bi.Main.Version), true
+	return version, h.Sum(nil), true
 }
 
 func cleanBuildInfoVersion(v string) string {
@@ -286,7 +289,7 @@ func boundedSHA256(path string) ([]byte, error) {
 }
 
 func openRegularBounded(path string) (*os.File, int64, error) {
-	f, err := os.Open(path)
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return nil, 0, err
 	}
