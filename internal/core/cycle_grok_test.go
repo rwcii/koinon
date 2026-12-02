@@ -332,7 +332,7 @@ func TestGrokProbe(t *testing.T) {
 		{"/home/agent/.grok/bin/grok-native", []string{"grok-native"}, true},
 		{"/home/agent/.grok/downloads/grok-linux-x86_64", []string{"grok"}, true},
 		{"/home/agent/.grok/downloads/grok-linux-aarch64", []string{"grok"}, true},
-		{"/home/agent/.grok/downloads/grok-linux-x86_64 (deleted)", []string{"grok"}, true},
+		{"/home/agent/.grok/downloads/grok-linux-x86_64 (deleted)", []string{"grok"}, false},
 		{"/bin/bash", []string{"bash"}, false},
 		{"/home/agent/.grok/bin/grok-native", []string{"grok-native", "agent", "leader"}, false},
 		{"", nil, false},

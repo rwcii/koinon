@@ -77,23 +77,18 @@ func TestClaudeStatusAfterClearRoutesOnlyVerifiedHost(t *testing.T) {
 	}
 }
 
-func TestObservationAgentProcessDeletedExecutables(t *testing.T) {
-	for _, tc := range []struct {
-		name string
-		exe  string
-		want bool
-	}{
-		{"claude deleted", "/synthetic/bin/claude (deleted)", true},
-		{"codex deleted", "/synthetic/bin/codex (deleted)", true},
-		{"agy deleted", "/synthetic/bin/agy (deleted)", true},
-		{"opencode deleted", "/synthetic/bin/opencode (deleted)", true},
-		{"deepseek deleted", "/synthetic/bin/deepseek (deleted)", true},
-		{"dsh deleted", "/synthetic/bin/dsh (deleted)", true},
-		{"other deleted", "/synthetic/bin/other (deleted)", false},
+func TestObservationAgentProcessLiteralDeletedSuffixIgnored(t *testing.T) {
+	for _, exe := range []string{
+		"/synthetic/bin/claude (deleted)",
+		"/synthetic/bin/codex (deleted)",
+		"/synthetic/bin/agy (deleted)",
+		"/synthetic/bin/opencode (deleted)",
+		"/synthetic/bin/deepseek (deleted)",
+		"/synthetic/bin/dsh (deleted)",
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := observationAgentProcess(tc.exe, []string{"other"}); got != tc.want {
-				t.Errorf("observationAgentProcess(%q, [other]) = %v, want %v", tc.exe, got, tc.want)
+		t.Run(exe, func(t *testing.T) {
+			if observationAgentProcess(exe, []string{"other"}) {
+				t.Errorf("observationAgentProcess(%q, [other]) = true, want false", exe)
 			}
 		})
 	}

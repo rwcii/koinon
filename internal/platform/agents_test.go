@@ -12,7 +12,7 @@ func TestGrokCommands(t *testing.T) {
 	}{
 		{"x86_64 executable", "/synthetic/grok-linux-x86_64", "other", true, true},
 		{"aarch64 executable", "/synthetic/grok-linux-aarch64", "other", true, true},
-		{"deleted x86_64 executable", "/synthetic/grok-linux-x86_64 (deleted)", "other", true, true},
+		{"literal deleted-suffix x86_64 executable", "/synthetic/grok-linux-x86_64 (deleted)", "other", false, false},
 		{"x86_64 argv only", "/synthetic/other", "/synthetic/grok-linux-x86_64", false, true},
 		{"aarch64 argv only", "/synthetic/other", "/synthetic/grok-linux-aarch64", false, true},
 		{"unlisted architecture", "/synthetic/grok-linux-riscv64", "grok-linux-riscv64", false, false},
@@ -29,27 +29,25 @@ func TestGrokCommands(t *testing.T) {
 	}
 }
 
-func TestDeletedExecutableAgentChecks(t *testing.T) {
+func TestLiteralDeletedSuffixNotRecognizedByClassifiers(t *testing.T) {
 	for _, tc := range []struct {
 		name       string
 		executable string
-		claude     bool
-		agent      bool
 	}{
-		{"claude deleted", "/synthetic/bin/claude (deleted)", true, true},
-		{"codex deleted", "/synthetic/bin/codex (deleted)", false, true},
-		{"agy deleted", "/synthetic/bin/agy (deleted)", false, true},
-		{"opencode deleted", "/synthetic/bin/opencode (deleted)", false, true},
-		{"grok deleted", "/synthetic/bin/grok (deleted)", false, true},
-		{"other deleted", "/synthetic/bin/other (deleted)", false, false},
+		{"claude literal suffix", "/synthetic/bin/claude (deleted)"},
+		{"codex literal suffix", "/synthetic/bin/codex (deleted)"},
+		{"agy literal suffix", "/synthetic/bin/agy (deleted)"},
+		{"opencode literal suffix", "/synthetic/bin/opencode (deleted)"},
+		{"grok literal suffix", "/synthetic/bin/grok (deleted)"},
+		{"other literal suffix", "/synthetic/bin/other (deleted)"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			args := []string{"other"}
-			if got := ClaudeCommand(tc.executable, args); got != tc.claude {
-				t.Errorf("ClaudeCommand(%q, %q) = %v, want %v", tc.executable, args, got, tc.claude)
+			if ClaudeCommand(tc.executable, args) {
+				t.Errorf("ClaudeCommand(%q, %q) = true, want false", tc.executable, args)
 			}
-			if got := AgentCommand(tc.executable, args); got != tc.agent {
-				t.Errorf("AgentCommand(%q, %q) = %v, want %v", tc.executable, args, got, tc.agent)
+			if AgentCommand(tc.executable, args) {
+				t.Errorf("AgentCommand(%q, %q) = true, want false", tc.executable, args)
 			}
 		})
 	}

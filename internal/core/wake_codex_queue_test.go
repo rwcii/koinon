@@ -116,9 +116,10 @@ func TestCodexQueueWaitsWhileTheHostMayShowAnotherThread(t *testing.T) {
 	host.add(602, codexChild{"/opt/koinon/bin/koinon", []string{"koinon", "serve"}, s.now().Add(time.Hour), nil, nil})
 	wake("thread-1", "cli_unavailable")
 
-	// A /clear or a sub-agent: a new server and no call yet. A replaced binary still counts.
+	// A /clear or a sub-agent: a new server and no call yet. Linux ProcessCommand normalizes
+	// unlinked /proc/<pid>/exe paths before wake_codex inspects them (#845).
 	advance(10 * time.Second)
-	host.add(502, codexChild{"/opt/koinon/bin/koinon (deleted)", []string{"/opt/koinon/bin/koinon", "mcp"}, s.now(), nil, nil})
+	host.add(502, codexChild{"/opt/koinon/bin/koinon", []string{"/opt/koinon/bin/koinon", "mcp"}, s.now(), nil, nil})
 	wake("thread-1", "codex_thread_unproven")
 	advance(10 * time.Second)
 	s.ToolCall(Key{"codex", "thread-1"})

@@ -22,7 +22,16 @@ func processCommandFrom(base string) (string, []string, error) {
 	if err != nil {
 		return "", nil, err
 	}
-	return CleanExecutablePath(executable), strings.Split(strings.TrimRight(string(data), "\x00"), "\x00"), nil
+	// Linux appends " (deleted)" to /proc/<pid>/exe when the file is replaced under a
+	// running process. Strip it once here at the Linux source boundary only when no
+	// literal file with that suffix exists, so real filenames ending in " (deleted)"
+	// keep their name and downstream classifiers stay exact on all platforms (#845).
+	if strings.HasSuffix(executable, " (deleted)") {
+		if _, err := os.Lstat(executable); err != nil {
+			executable = strings.TrimSuffix(executable, " (deleted)")
+		}
+	}
+	return executable, strings.Split(strings.TrimRight(string(data), "\x00"), "\x00"), nil
 }
 
 // ProcessParents reports the parent of every process this user can see. A process that
