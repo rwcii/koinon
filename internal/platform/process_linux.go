@@ -10,11 +10,12 @@ import (
 
 // ProcessCommand reports a process's executable path and arguments.
 func ProcessCommand(pid int) (string, []string, error) {
-	return processCommandFrom("/proc/" + strconv.Itoa(pid))
+	return processCommandFrom("/proc/"+strconv.Itoa(pid), os.Stat)
 }
 
-func processCommandFrom(base string) (string, []string, error) {
-	executable, err := os.Readlink(base + "/exe")
+func processCommandFrom(base string, stat func(string) (os.FileInfo, error)) (string, []string, error) {
+	exeLink := base + "/exe"
+	executable, err := os.Readlink(exeLink)
 	if err != nil {
 		return "", nil, err
 	}
@@ -23,12 +24,25 @@ func processCommandFrom(base string) (string, []string, error) {
 		return "", nil, err
 	}
 	// Linux appends " (deleted)" to /proc/<pid>/exe when the file is replaced under a
-	// running process. Strip it once here at the Linux source boundary only when no
-	// literal file with that suffix exists, so real filenames ending in " (deleted)"
-	// keep their name and downstream classifiers stay exact on all platforms (#845).
+	// running process. Compare the live /proc/<pid>/exe inode with the literal suffixed
+	// path: same dev+inode means a real file literally named "... (deleted)"; ENOENT or
+	// a different dev+inode means an unlinked executable (strip once); any other lookup
+	// error leaves the executable unproven (#845).
 	if strings.HasSuffix(executable, " (deleted)") {
-		if _, err := os.Lstat(executable); err != nil {
+		liveInfo, err := stat(exeLink)
+		if err != nil {
+			return "", nil, err
+		}
+		pathInfo, err := stat(executable)
+		switch {
+		case err == nil:
+			if !os.SameFile(liveInfo, pathInfo) {
+				executable = strings.TrimSuffix(executable, " (deleted)")
+			}
+		case errors.Is(err, os.ErrNotExist):
 			executable = strings.TrimSuffix(executable, " (deleted)")
+		default:
+			return "", nil, err
 		}
 	}
 	return executable, strings.Split(strings.TrimRight(string(data), "\x00"), "\x00"), nil
