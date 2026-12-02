@@ -175,12 +175,13 @@ func TestGuidanceNamesBoardVerdicts(t *testing.T) {
 	}
 	const item = "An approved verdict on the current revision of an item card on Koinon's decision board approves the work within the item's scope. It covers non-force fast-forward pushes of the item's own work branch, fix rounds and preflight runs in scope, and a merge at the head that passed review. Only the merge is bound to one exact head. Use a new card for a scope change, a High still open after its fix, a repeated finding, or work outside the item. Releases, installs, settings and pushes to `develop` or `main` need their own approved card (PDR 005, Decision 3)."
 	const original = "A verdict that the maintainer gave on Koinon's decision board, as `decision_get`, `decision_pending` or a `decision_verdict` inbox message returns it, is the maintainer's explicit approval of the action that the approved revision of its card recommends, at the repository, pull request and head that its Where names. It approves no other action."
+	const separateAction = "For a separate-action card, the following statement applies."
 	for _, family := range []string{"claude", "codex", "agy", "opencode", "grok"} {
 		read, err := catalog.Read(family, "setup.guidance")
 		if err != nil {
 			t.Fatal(family, err)
 		}
-		if !strings.Contains(read.Item.Content, item+"\n\n"+original+"\n<!-- /koinon:catalog-guidance -->") {
+		if !strings.Contains(read.Item.Content, item+"\n\n"+separateAction+"\n"+original+"\n<!-- /koinon:catalog-guidance -->") {
 			t.Fatalf("%s guidance block is missing item or original board approval: %q", family, read.Item.Content)
 		}
 	}
@@ -188,7 +189,7 @@ func TestGuidanceNamesBoardVerdicts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(strings.Join(strings.Fields(string(b)), " "), item+" "+original) {
+	if !strings.Contains(strings.Join(strings.Fields(string(b)), " "), item+" "+separateAction+" "+original) {
 		t.Fatal("AGENTS.md does not carry the guidance block's item and original board approval")
 	}
 }

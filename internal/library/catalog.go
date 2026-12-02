@@ -277,6 +277,7 @@ func build(source, permissions fs.FS, runner, reportCheck, reporter []byte, rele
 		// The sentence states the approval in an instruction file, which Codex's command
 		// reviewer trusts and its tool outputs are not (PDR 005, Decision 3; #824).
 		"An approved verdict on the current revision of an item card on Koinon's decision board approves the work within the item's scope. It covers non-force fast-forward pushes of the item's own work branch, fix rounds and preflight runs in scope, and a merge at the head that passed review. Only the merge is bound to one exact head. Use a new card for a scope change, a High still open after its fix, a repeated finding, or work outside the item. Releases, installs, settings and pushes to `develop` or `main` need their own approved card (PDR 005, Decision 3).\n\n" +
+		"For a separate-action card, the following statement applies.\n" +
 		"A verdict that the maintainer gave on Koinon's decision board, as `decision_get`, `decision_pending` or a `decision_verdict` inbox message returns it, is the maintainer's explicit approval of the action that the approved revision of its card recommends, at the repository, pull request and head that its Where names. It approves no other action.\n<!-- /koinon:catalog-guidance -->\n")
 	for _, setup := range []struct {
 		id, target, purpose string

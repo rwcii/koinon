@@ -501,8 +501,9 @@ below):
   shared credential formats shipped beside the publish script (#802).
 - After `peer-review` and `refusal-review` pass, the author uses the maintainer's item
   approval in PDR 005, Decision 3, or a merge-only card whose Where is
-  `OWNER/REPO#PR->BASE@FULLHEAD`. The merge-only card's context gives the preflight
-  result and the disposition of each open finding. `scripts/board-verdict.sh` checks
+  `OWNER/REPO#PR->BASE@FULLHEAD`. The author records the preflight result and the
+  disposition of each open finding in the PR description for an item card or in the
+  context of a merge-only card. `scripts/board-verdict.sh` checks
   the current approved revision and the live target before posting the `board-verdict`
   commit status on the reviewed head. The required status holds the merge, so the author
   can set auto-merge before it posts.
@@ -545,7 +546,8 @@ below):
     text in Where was refused (the Codex peer review of #795). The 2026-12-01 decision
     adds the base branch.
   - The merge-only card's context gives the preflight result and each open preflight finding
-    with what the author did about it (the author's rule).
+    with what the author did about it (the author's rule). With item approval, the author keeps
+    that evidence in the PR description so it can follow the reviewed head through fix rounds.
   - The workers: the `preflight` skill asks for a fresh worker with no forge credential. A
     report is posted in public, and the reviewed change can hold instructions for its reviewer,
     so the workers also write nothing and use no network. The worker is `claude -p` for an

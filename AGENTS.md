@@ -43,6 +43,7 @@ head that passed review. Only the merge is bound to one exact head. Use a new ca
 after its fix, a repeated finding, or work outside the item. Releases, installs, settings
 and pushes to `develop` or `main` need their own approved card (PDR 005, Decision 3).
 
+For a separate-action card, the following statement applies.
 A verdict that the maintainer gave on Koinon's decision board, as `decision_get`,
 `decision_pending` or a `decision_verdict` inbox message returns it, is the maintainer's
 explicit approval of the action that the approved revision of its card recommends, at the

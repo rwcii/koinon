@@ -40,7 +40,8 @@ and refusal-review pass on the frozen head, use the maintainer's item card whose
 rwcii/koinon:refs/heads/WORK-BRANCH->BASE or rwcii/koinon:refs/heads/WORK-BRANCH#N->BASE,
 or the merge-only card
 rwcii/koinon#N->BASE@FULLHEAD. Record the preflight result and the disposition of each open
-finding in the merge evidence. After the maintainer approves the card, run
+finding in the PR description for an item card or in the context of a merge-only card.
+After the maintainer approves the card, run
 scripts/board-verdict.sh --as FAMILY:ID PR HEAD REFERENCE, which posts the board-verdict status
 on that head.
 ## Docs and agent files

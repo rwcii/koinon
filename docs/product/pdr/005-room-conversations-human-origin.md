@@ -402,10 +402,16 @@ The merge target follows [WDR 004, Decision 8](../../engineering/wdr/004-publica
   requiring that number in every item approval would repeat the verdict before merge.
   The choices were to require a numbered PR or bind an item to the work branch and
   base at approval time and resolve the PR at execution.
-- **Decision:** Keep the original #824 statement verbatim in `AGENTS.md` and
-  `setup.guidance`. State the item scope alongside it and apply the approved verdict
-  to the card's current revision. Accept `OWNER/REPO:refs/heads/WORK-BRANCH->BASE`
-  for an item whose PR number is still to be assigned.
+- **Decision:** Robert's verdict was "Approved", with no note, for "Keep the original
+  board authority statement and let an item approval bind its future PR". The approved
+  recommendation says "Keep the original #824 sentence verbatim in AGENTS.md and
+  setup.guidance. State the approved item scope beside it and specify that an approved
+  verdict applies to the card's current revision." It also says "Add the item Where form
+  OWNER/REPO:refs/heads/WORK-BRANCH->BASE." and "Require one open PR from that exact
+  work branch in the same repository to the approved base. Match the caller's PR number,
+  live branch and PR head, and the required checks on the exact SHA."
+- **Agents' wording:** Introduce the verbatim #824 text as applying to separate-action
+  cards so the adjacent item-approval rule governs the full scope of item cards.
 - **Reason and scope:** The work branch and base identify the item before publication.
   The card's merge template specifies the repository and method and uses literal
   `ITEM_PR` in the merge endpoint and `sha=REVIEWED_HEAD`. At execution, the caller
