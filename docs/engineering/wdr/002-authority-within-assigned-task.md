@@ -345,18 +345,28 @@ Now the release evidence and its independent review show that the release instal
 - **Reason and scope:** two or more pairs can build the independent chunks of one plan at the
   same time, with no chunk waiting on another that has not merged and no two pairs changing the
   same files. Plans written before this decision keep their ordered chunks.
-- **Tracked plan and completion evidence (#873 — Proposed, waiting for the maintainer's
-  decision):** a sprint plan is reviewed at its exact hash and published to the governing
-  integration branch or `develop` through the project's normal publication process at sprint
-  start, and the integration-to-develop pull request lists every planned chunk and its state
-  (`sprint`). Handoffs carry and pickups verify the plan path, governing branch, full chunk
-  list with state, and user-visible acceptance check; pickup reports a missing tracked plan as
-  a defect and continues the work that can proceed (`handoff`, `pickup`). Before reporting a
-  deliverable complete or starting its release, the coordinator verifies against the tracked
-  plan that every planned chunk has merged, inspects the user-facing code path, and verifies
-  the user-visible acceptance result, fixing a plan absent from the governing branch or a pull
-  request into it (`coordinate`). A contributor test checks all four skill requirements
-  (`internal/contributor/sprint_completion_evidence_test.go`).
+- **Tracked plan and completion evidence (#873):**
+  - **Decided by:** Robert Capps. **Date:** 2026-12-02 (decision board, approved).
+  - **Context:** A 2026-12-02 coordinator report declared a deliverable done when only two of
+    five planned chunks had shipped and the user-facing feature did not yet work. The options
+    were making the tracked plan and user-visible acceptance check the evidence for sprint
+    completion across all four skills, teaching only the coordinator to ask for the chunk
+    count, or recording every merge in handoffs without publishing the sprint plan.
+  - **Decision:** A sprint plan is reviewed at its exact hash and published to the governing
+    integration branch or `develop` through the project's normal publication process at sprint
+    start, and the integration-to-develop pull request lists every planned chunk and its state
+    (`sprint`). Handoffs carry and pickups verify the plan path, governing branch, full chunk
+    list with state, and user-visible acceptance check; pickup reports a missing tracked plan as
+    a defect and continues the work that can proceed (`handoff`, `pickup`). Before reporting a
+    deliverable complete or starting its release, the coordinator verifies against the tracked
+    plan that every planned chunk has merged, inspects the user-facing code path, and verifies
+    the user-visible acceptance result, fixing a plan absent from the governing branch or a pull
+    request into it (`coordinate`). A contributor test checks all four skill requirements
+    (`internal/contributor/sprint_completion_evidence_test.go`).
+  - **Reason and scope:** A merge report describes one pull request; a completion claim
+    describes the full deliverable and what a user can see, and the tracked plan lets the team
+    verify all planned chunks across handoffs. Scope covers `sprint`, `handoff`, `pickup`, and
+    `coordinate`; project branch and merge policy still governs publication.
 
 ### Alternatives Considered
 
@@ -364,6 +374,8 @@ Now the release evidence and its independent review show that the release instal
 | ----------- | ----------- | ------------ |
 | Ordered chunks only | Build each chunk after the one before it | One pair at a time; the spec asks for parallel pairs |
 | Ownership by package only | Owns names Go packages | Skills, records and docs are owned too; the spec names files and interfaces |
+| Coordinator chunk-count check only (#873) | Teach only the coordinator to ask for the chunk count | Does not repair missing plans or context lost at handoff |
+| Merge log in handoffs only (#873) | Record every merge in a handoff without publishing the sprint plan | Leaves the coordinator without the full source plan |
 
 ---
 
@@ -401,4 +413,4 @@ private instruction file.
 | 2026-10-25 | #487: Decisions 1 to 4 lose their limits; Decisions 2 and 3 say a peer's request is a teammate's request; Decisions 5 and 6 deprecated |
 | 2026-11-23 | Decision 7: sprint chunks declare dependencies and owned items, with a parallel view (#795) |
 | 2026-11-24 | Decision 6: Koinon's maintainer merges each promotion pull request into `main` since 2026-11-23 (WDR 004, Decision 8; #795) |
-| 2026-12-02 | Decision 7 (Proposed, waiting for the maintainer's decision): tracked sprint plan publication, handoff/pickup chunk-state tracking, and coordinator completion evidence (#873) |
+| 2026-12-02 | Decision 7: record Robert Capps's approval of tracked sprint plan publication, handoff/pickup chunk-state tracking, and coordinator completion evidence (#873) |
