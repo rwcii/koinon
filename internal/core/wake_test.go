@@ -136,6 +136,7 @@ func TestWakeAdaptersBoundary(t *testing.T) {
 	ctx := context.Background()
 	for _, family := range families {
 		t.Run(family, func(t *testing.T) {
+			t.Parallel()
 			s, _, sender, receiver, message, clock := wakeFixture(t, family)
 			calls := 0
 			s.wake.send = func(ctx context.Context, session Session, text string) wakeResult {
@@ -196,6 +197,7 @@ func TestWakeAcknowledgedBeforeSubmission(t *testing.T) {
 func TestWakeBusyThenIdleIsPrompt(t *testing.T) {
 	for _, family := range []string{"codex", "claude", "deepseek", "opencode"} {
 		t.Run(family, func(t *testing.T) {
+			t.Parallel()
 			s, _, sender, receiver, message, clock := wakeFixture(t, family)
 			ctx := context.Background()
 			for _, session := range []Session{sender, receiver} {
@@ -205,17 +207,29 @@ func TestWakeBusyThenIdleIsPrompt(t *testing.T) {
 			}
 			idleAt := clock.Add(10*time.Minute + time.Second)
 			var notifiedAt time.Time
+			busyCalls := 0
 			s.wake.send = func(context.Context, Session, string) wakeResult {
 				if clock.Before(idleAt) {
+					busyCalls++
 					return waiting("receiver_busy")
 				}
 				notifiedAt = *clock
 				return accepted()
 			}
-			for clock.Before(idleAt.Add(5 * time.Second)) {
-				if err := s.wakeStep(ctx); err != nil {
-					t.Fatal(err)
+			// Exercise each busy retry without checking every simulated second between retries.
+			for clock.Before(idleAt) {
+				before := busyCalls
+				step(t, s)
+				row := messageRow(t, s, message.ID)
+				delay := time.Duration(row.next-clock.UnixMilli()) * time.Millisecond
+				if busyCalls != before+1 || row.state != "waiting" || row.notices != 0 || delay <= 0 || delay > 3*time.Second {
+					t.Fatalf("busy retry at %v: %d calls, delay %v, row %+v", clock, busyCalls-before, delay, row)
 				}
+				*clock = clock.Add(min(delay, idleAt.Sub(*clock)))
+			}
+			// Keep the one-second daemon polling cadence around the transition to idle.
+			for clock.Before(idleAt.Add(5 * time.Second)) {
+				step(t, s)
 				if !notifiedAt.IsZero() {
 					break
 				}

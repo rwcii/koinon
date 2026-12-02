@@ -546,6 +546,7 @@ func TestCrashHelper(t *testing.T) {
 
 func TestMessagesSurviveCrash(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "state")
+	seedState(t, root)
 	cmd := exec.Command(os.Args[0], "-test.run=^TestCrashHelper$")
 	cmd.Env = append(os.Environ(), "KOINON_CRASH_STATE="+root)
 	stdout, err := cmd.StdoutPipe()

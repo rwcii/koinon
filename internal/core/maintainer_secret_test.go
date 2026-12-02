@@ -37,11 +37,7 @@ func TestMaintainerSecretKey(t *testing.T) {
 			t.Fatalf("PBKDF2 with %d iterations: %x %v", c.iterations, key, err)
 		}
 	}
-	s, err := openStore(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.db.Close()
+	s, _ := testStore(t)
 	if secretIterations != 600000 || s.iterations() != 600000 {
 		t.Fatalf("production cost %d", s.iterations())
 	}
@@ -287,11 +283,7 @@ func TestDashboardPasswordLogin(t *testing.T) {
 // secretDaemon is a daemon's store and login state without listeners, on a set clock.
 func secretDaemon(t *testing.T) (*Daemon, func(time.Duration)) {
 	t.Helper()
-	s, err := openStore(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { s.db.Close() })
+	s, _ := testStore(t)
 	s.secretCost = 1000
 	var mu sync.Mutex
 	clock := time.Unix(1_800_000_000, 0)

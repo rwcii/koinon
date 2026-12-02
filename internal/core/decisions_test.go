@@ -359,16 +359,18 @@ func TestDecisionListBoundedAtScale(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	states := []string{"active", "returned", "in_progress", "archived"}
-	for i := 1; i <= 10000; i++ {
-		if _, err := tx.Exec(`INSERT INTO decision_items(reference,item_order,title,location,agent_text,context,recommendation,kind,state,commands,revision,
-			author_family,author_name,created_at,updated_at) VALUES (?,?,?,'','','','',?,?,'[]',1,'codex','synthetic',1,1)`,
-			fmt.Sprintf("S-%d", i), i, title, []string{"decision", "task", "fyi"}[i%3], states[i%4]); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := tx.Exec(`INSERT INTO decision_recipients(item_id,ordinal,name,kind,reason) VALUES (?,0,?,'peer','')`, i, session.Name); err != nil {
-			t.Fatal(err)
-		}
+	defer tx.Rollback()
+	if _, err := tx.Exec(fixtureSequence+`INSERT INTO decision_items(reference,item_order,title,location,agent_text,context,recommendation,kind,state,commands,revision,
+		author_family,author_name,created_at,updated_at)
+		SELECT printf('S-%d',n),n,?,'','','','',
+		CASE n%3 WHEN 0 THEN 'decision' WHEN 1 THEN 'task' ELSE 'fyi' END,
+		CASE n%4 WHEN 0 THEN 'active' WHEN 1 THEN 'returned' WHEN 2 THEN 'in_progress' ELSE 'archived' END,
+		'[]',1,'codex','synthetic',1,1 FROM numbers ORDER BY n`, 10000, title); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(`INSERT INTO decision_recipients(item_id,ordinal,name,kind,reason)
+		SELECT id,0,?,'peer','' FROM decision_items`, session.Name); err != nil {
+		t.Fatal(err)
 	}
 	if err := tx.Commit(); err != nil {
 		t.Fatal(err)

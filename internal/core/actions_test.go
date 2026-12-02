@@ -608,16 +608,10 @@ func TestAuditRetentionAndCap(t *testing.T) {
 	if _, err := fixtureExec(s, `INSERT INTO audit(at,action,target,result) VALUES (?,'retire','old','accepted')`, old); err != nil {
 		t.Fatal(err)
 	}
-	stmt, err := s.db.Prepare(`INSERT INTO audit(at,action,target,result) VALUES (?,'retire',?,'accepted')`)
-	if err != nil {
+	if _, err := fixtureExec(s, fixtureSequence+`INSERT INTO audit(at,action,target,result)
+		SELECT ?,'retire',CAST(n-1 AS TEXT),'accepted' FROM numbers ORDER BY n`, auditMax+5, clock.UnixMilli()); err != nil {
 		t.Fatal(err)
 	}
-	for i := 0; i < auditMax+5; i++ {
-		if _, err := stmt.Exec(clock.UnixMilli(), strconv.Itoa(i)); err != nil {
-			t.Fatal(err)
-		}
-	}
-	stmt.Close()
 	if err := s.trimAudit(ctx); err != nil {
 		t.Fatal(err)
 	}

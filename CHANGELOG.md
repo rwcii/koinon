@@ -66,6 +66,7 @@ into a dated release section when promoted to `main`.
   The Stop hook continues to offer notices at the turn boundary and `POST /v1/wake/agy-stop`
   can offer a notice while a pane retry that sent no Enter is still waiting. The managed
   context cycle's pickup receipt also accepts a wrapped command or a scrolled-out banner (#844, #888).
+- Opening a database already at the current schema skips a redundant catalog scan and version write (#878).
 
 ## 2026-12-02 — Pair quality reports and preflight evidence
 
