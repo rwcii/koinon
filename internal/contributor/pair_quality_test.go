@@ -86,6 +86,8 @@ fi
 			"html_url": "https://example.invalid/example/project/pull/11#issuecomment-20"}
 	}
 	observation := trailer("example-observer", "agy", "agy-model", "peer-review", headA, "pass")
+	quoted := trailer("quoted-reviewer", "agy", "agy-model", "peer-review", headB, "pass")
+	quoted = "> " + strings.ReplaceAll(strings.TrimSpace(quoted), "\n", "\n> ") + "\n"
 	later := trailer("example-lens", "claude", "lens-model", "lens:code", headB, "reject",
 		"finding: Medium "+headA+" same-head", "finding: Low "+headC+" different-head")
 	duplicate := trailer("example-lens", "claude", "lens-model", "lens:code", headC, "reject",
@@ -96,7 +98,7 @@ fi
 	fixture("comments11", [][]any{
 		{comment(20, "2026-12-01T10:00:00Z", later)},
 		{comment(21, "2026-12-01T10:00:00Z", duplicate),
-			comment(30, "2026-12-01T11:00:00Z", "````text\n"+observation+"````\n")},
+			comment(30, "2026-12-01T11:00:00Z", "````text\n"+observation+"````\n\n"+quoted)},
 	})
 	edited := comment(11, "2026-12-01T09:00:00Z", observation)
 	edited["updated_at"] = "2026-12-01T12:00:00Z"
@@ -145,6 +147,9 @@ fi
 	counts := map[string]int{}
 	for _, row := range rows[1:] {
 		kind, pr := field(row, "type"), field(row, "pr")
+		if field(row, "reviewer") == "quoted-reviewer" {
+			t.Fatalf("quoted trailer became a review row: %v", row)
+		}
 		counts[pr+"/"+kind]++
 		switch {
 		case kind == "pr" && pr == "11":
@@ -189,8 +194,48 @@ fi
 	if !strings.Contains(report, "Merged PRs: 1") || !strings.Contains(report, "Skipped PRs that have not merged: #13") {
 		t.Fatalf("explicit PR report:\n%s", report)
 	}
+	t.Run("shared issue", func(t *testing.T) {
+		fixture("pr12", map[string]any{"merged": true, "body": "Fixes #31", "head": map[string]any{"sha": headC}})
+		checkpoints := func(rows [][]string) []string {
+			var prNumbers []string
+			for _, row := range rows[1:] {
+				if field(row, "type") == "review" && field(row, "kind") == "checkpoint" {
+					prNumbers = append(prNumbers, field(row, "pr"))
+				}
+			}
+			return prNumbers
+		}
+		rows, _ := run(t, "--prs", "11,12")
+		if checkpointPRs := checkpoints(rows); !slices.Equal(checkpointPRs, []string{"11"}) {
+			t.Fatalf("linked checkpoint attributed to PRs %v, want only its head's PR", checkpointPRs)
+		}
+		fixture("commits12", [][]any{{map[string]any{"sha": headA}, map[string]any{"sha": headC}}})
+		rows, report := run(t, "--prs", "11,12")
+		if len(checkpoints(rows)) != 0 || !strings.Contains(report, "Linked checkpoints without a unique reviewed PR: 1") {
+			t.Fatalf("ambiguous checkpoint counted or not reported:\n%s", report)
+		}
+		fixture("pr12", map[string]any{"merged": true, "body": "Fixes #31", "head": map[string]any{"sha": headA}})
+		rows, _ = run(t, "--prs", "11,12")
+		if checkpointPRs := checkpoints(rows); !slices.Equal(checkpointPRs, []string{"12"}) {
+			t.Fatalf("exact head attributed to PRs %v, want only its final head's PR", checkpointPRs)
+		}
+	})
+	t.Run("unreadable linked issue", func(t *testing.T) {
+		fixture("pr11", map[string]any{"merged": true, "body": "Fixes #31 and closes #32", "head": map[string]any{"sha": headB}})
+		rows, report := run(t, "--prs", "11,13")
+		if !strings.Contains(report, "Linked issue comments unavailable: PR #11, issue #32") || !strings.Contains(report, "Merged PRs: 1") {
+			t.Fatalf("report omitted evidence gap or other results:\n%s", report)
+		}
+		for _, row := range rows[1:] {
+			if field(row, "type") == "finding" && field(row, "finding") == "different-head" && field(row, "observer_approved_first") != "unknown" {
+				t.Fatalf("missing linked evidence established a negative chronology: %v", row)
+			}
+		}
+	})
 }
 
+// WDR 003, Decision 3 defines the review trailer. PDR 008, Decision 5 covers the
+// adopting project's closeout fact and report command.
 func TestPairQualityTrailerAndCloseoutGuidance(t *testing.T) {
 	for _, path := range []string{"agents/skills/peer-review/SKILL.md", "agents/skills/refusal-review/SKILL.md",
 		"agents/skills/pair/SKILL.md", "agents/skills/preflight/SKILL.md", "scripts/preflight-publish.sh"} {

@@ -154,6 +154,9 @@ koinon preflight brief wording
 The command prints the brief from the skill in the installed binary, needs no daemon and no
 session, and answers `not_found` for an unknown lens. After an upgrade, `library_state` shows
 a recorded, unedited runner copy as outdated when the release changed it.
+Each lens in `result.json` lists the worker's reported model IDs in `observed_models`.
+The single-model `model` field names a unique reported model or gives `unknown` when the
+worker reports several or none (#874).
 
 ### Pair quality at sprint closeout
 
@@ -170,7 +173,10 @@ The report command needs `gh` with access to the repository and `jq` 1.6 or late
 milestone name with `--milestone NAME` or a list of pull request numbers with `--prs 12,15`.
 Use `--repo OWNER/REPO` to select the repository and `--out docs/sprints/SPRINT` for the
 output folder. The command matches checkpoint comments from issues that a PR links with a
-closing keyword such as `Fixes #31`. The results are `rows.tsv` and `report.md`, with unmerged PRs listed as skipped.
+closing keyword such as `Fixes #31`. A checkpoint's recorded head identifies one linked PR
+by its final head or unique commit membership. The report lists linked issues it could not
+read and checkpoints it could not assign. The results are `rows.tsv` and `report.md`, with
+unmerged PRs listed as skipped.
 Use `--provenance FILE` for the output of the optional `Pair quality provenance command` fact, one `FULLSHA<TAB>MODEL-ID` record per line.
 See WDR 003, Decision 3.
 
