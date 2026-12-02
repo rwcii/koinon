@@ -74,6 +74,10 @@ At the fact **Check interval**, and when an event asks for it:
    you answered. A full list at each check hides the changes.
 5. Check each fact of a card against its evidence before you write or act on it. When a standing
    decision already covers the work, use it, and do not write a card for it.
+6. Before reporting a deliverable complete or starting its release, check against the tracked
+   sprint plan that each planned chunk has merged, inspect the user-facing code path, and verify
+   the user-visible acceptance result. When a sprint plan is absent from the governing branch or
+   a pull request into it, fix that gap under project policy (WDR 002, Decision 7).
 
 ## 4. Dialogs and input text
 

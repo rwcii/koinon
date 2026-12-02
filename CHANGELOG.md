@@ -5,6 +5,13 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- The `sprint`, `handoff`, `pickup` and `coordinate` skills now require publishing the tracked
+  sprint plan to the governing integration branch or `develop` at sprint start, carrying and
+  checking the plan path, governing branch, full chunk list with state, and user-visible
+  acceptance check across handoffs, listing every chunk and its state in the
+  integration-to-develop pull request, and verifying every planned chunk merged plus the
+  user-facing code path and acceptance result before reporting completion or starting release
+  (#873).
 - Paired pull requests and review comments record agent family, model and exact review head.
   At sprint closeout, `scripts/pair-quality.sh` reports the recorded review evidence and gaps
   by family and model. Adopting projects can get it as `setup.pair-quality-reporter` (#858).

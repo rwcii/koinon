@@ -86,8 +86,12 @@ gh pr list --state open
 gh issue list --state open
 ```
 
-When the handoff names a sprint, read its plan under `docs/sprints/` and list the open issues on
-its milestone, if it has one: `gh issue list --milestone "<sprint>" --state open`.
+When the handoff names a sprint, check its plan path, governing branch, full chunk list with
+each chunk's state, and the user-visible acceptance check against the live repository, read its
+plan under `docs/sprints/`, and list the open issues on its milestone, if it has one:
+`gh issue list --milestone "<sprint>" --state open`. When the tracked plan is missing from the
+governing branch, report the missing tracked plan as a defect and continue the work that can
+proceed.
 
 Check the goal's hierarchy against the same live state: each blocker's evidence (does the check
 still fail, is the finding still open), and each task's state (its branch and commit, its pull

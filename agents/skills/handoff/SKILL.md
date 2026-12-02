@@ -147,6 +147,8 @@ handoff names, with `decision_get` or the installed guide's command path. Write:
 - Branch, base, tip commit, clean or dirty
 - Open pull requests and issues this work touches, with their states
 - Delivered: <identifiers>
+- Sprint plan (when working on a sprint): plan path, governing branch, full chunk list with
+  each chunk's state, and the user-visible acceptance check
 
 ## Maintainer direction
 - "<the maintainer's words>" (<date>, <where: terminal, dashboard or board card REFERENCE>),
