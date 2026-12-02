@@ -83,6 +83,7 @@ fi
 	}
 	comment := func(id int, when, body string) map[string]any {
 		return map[string]any{"id": id, "created_at": when, "updated_at": when, "body": body,
+			"user": map[string]any{"login": "example-owner"}, "author_association": "OWNER",
 			"html_url": "https://example.invalid/example/project/pull/11#issuecomment-20"}
 	}
 	observation := trailer("example-observer", "agy", "agy-model", "peer-review", headA, "pass")
@@ -232,6 +233,50 @@ fi
 			}
 		}
 	})
+	t.Run("author association", func(t *testing.T) {
+		fixture("pr11", map[string]any{"merged": true, "body": "Written by: example-writer, codex, fallback-model", "head": map[string]any{"sha": headB}})
+		memberPass := comment(40, "2026-12-01T08:00:00Z", trailer("member-observer", "agy", "member-model", "peer-review", headA, "pass"))
+		memberPass["user"] = map[string]any{"login": "example-member"}
+		memberPass["author_association"] = "MEMBER"
+		collabReject := comment(41, "2026-12-01T09:00:00Z", trailer("collab-lens", "claude", "collab-model", "lens:code", headB, "reject", "finding: Medium "+headA+" verified-finding"))
+		collabReject["user"] = map[string]any{"login": "example-collab"}
+		collabReject["author_association"] = "COLLABORATOR"
+		unassociated := comment(42, "2026-12-01T07:00:00Z", "UNASSOCIATED-BODY-SECRET\n\n"+trailer("outside-observer", "grok", "outside-model", "peer-review", headB, "pass"))
+		unassociated["user"] = map[string]any{"login": "outside-user"}
+		unassociated["author_association"] = "NONE"
+		missingAuthor := map[string]any{"id": 43, "created_at": "2026-12-01T07:30:00Z", "updated_at": "2026-12-01T07:30:00Z",
+			"body":     "MISSING-AUTHOR-BODY-SECRET\n\n" + trailer("ghost-observer", "deepseek", "ghost-model", "peer-review", headB, "pass"),
+			"html_url": "https://example.invalid/example/project/pull/11#issuecomment-43"}
+		fixture("comments11", [][]any{{memberPass, collabReject, unassociated, missingAuthor}})
+		rows, report := run(t, "--prs", "11")
+		if !strings.Contains(report, "Unverified review trailer comments excluded (missing or non-associated GitHub author): 2") {
+			t.Fatalf("missing unverified author gap in report:\n%s", report)
+		}
+		for _, leaked := range []string{"UNASSOCIATED-BODY-SECRET", "MISSING-AUTHOR-BODY-SECRET", "outside-observer", "outside-model", "ghost-observer", "ghost-model"} {
+			if strings.Contains(report, leaked) {
+				t.Fatalf("unverified comment data %q leaked into report:\n%s", leaked, report)
+			}
+		}
+		var sawMember, sawCollabFinding bool
+		for _, row := range rows[1:] {
+			rev := field(row, "reviewer")
+			if rev == "outside-observer" || rev == "ghost-observer" {
+				t.Fatalf("unverified author included in rows.tsv: %v", row)
+			}
+			if field(row, "type") == "review" && rev == "member-observer" {
+				sawMember = true
+			}
+			if field(row, "type") == "finding" && field(row, "finding") == "verified-finding" {
+				sawCollabFinding = true
+				if field(row, "observer") != "member-observer" || field(row, "observer_approved_first") != "yes" {
+					t.Fatalf("verified chronology broken: %v", row)
+				}
+			}
+		}
+		if !sawMember || !sawCollabFinding {
+			t.Fatalf("missing associated author rows: member=%v finding=%v", sawMember, sawCollabFinding)
+		}
+	})
 }
 
 // WDR 003, Decision 3 defines the review trailer. PDR 008, Decision 5 covers the
@@ -242,6 +287,9 @@ func TestPairQualityTrailerAndCloseoutGuidance(t *testing.T) {
 		if !strings.Contains(read(t, path), "koinon-review") {
 			t.Errorf("%s omits the review trailer", path)
 		}
+	}
+	if !strings.Contains(read(t, "agents/skills/preflight/SKILL.md"), "Review publish command must post") {
+		t.Errorf("preflight SKILL.md omits explicit Review publish command trailer contract")
 	}
 	closeout := read(t, "agents/skills/sprint-closeout/SKILL.md")
 	for _, text := range []string{"Pair quality report command", "Pair quality provenance command",

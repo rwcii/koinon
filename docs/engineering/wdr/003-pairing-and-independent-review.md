@@ -239,15 +239,18 @@ commit status; no maintainer decision found. Changed by #487 (Problem Context).
 - **Context** An earlier count across 56 PRs often lacked the observer, the order of the
   approvals and findings, or the model. The alternatives were to add fixed evidence to PRs
   and review comments or use only the optional provenance notes. The maintainer approved
-  the change after #855 and the release.
+  the change at 04:50 UTC on 2026-12-01; the server coordinator relayed the instruction at
+  about 05:00 UTC ([public #858 comment](https://github.com/rwcii/koinon/issues/858#issuecomment-7301161962)).
+  Separately from when approval happened, the work was scheduled to be built after #855 and
+  after the next release.
 - **Decision** Robert said, “let's make sure we capture these metrics at the end of each sprint,
   so we can validate models and families.” He approved “Record writer and observer family
   and model on each PR, and count pair quality per sprint at closeout.”
-  His instruction, as relayed in #858, was “let's send this to claude-koinon to add the sprint
-  closeout skill, to capture this data when agent pairs are in use.” The relayed condition
-  was “the closeout step runs when the sprint used agent pairs, and gives one skip line
-  when it did not.” The order was after #855 and after the next release.
-  [Maintainer approval and condition](https://github.com/rwcii/koinon/issues/858#issuecomment-7301161962)
+  His instruction, as relayed by the server coordinator in the [public #858 comment](https://github.com/rwcii/koinon/issues/858#issuecomment-7301161962),
+  was “let's send this to claude-koinon to add the sprint closeout skill, to capture this data
+  when agent pairs are in use.” The relayed condition was “the closeout step runs when the
+  sprint used agent pairs, and gives one skip line when it did not.” The scheduled build
+  order was after #855 and after the next release.
 - **Agents’ recommendation, approved by Robert Capps** “Put fixed lines on each PR and review
   comment, and make the sprint report at closeout with a script.” Its six action points were:
 
@@ -302,6 +305,15 @@ unmerged PRs as skipped and writes `rows.tsv` and `report.md` for the closeout P
 Koinon keeps `scripts/pair-quality.sh` for direct use. It offers `sprint-closeout` to
 adopting projects and leaves its own `Pair quality report command` fact unset
 (PDR 008, Decision 5).
+
+**Review-comment author verification and portable publication contract (#874 — Proposed,
+waiting for the maintainer's decision).** `scripts/pair-quality.sh` counts a `koinon-review`
+trailer only when GitHub provides a non-empty `user.login` and `author_association` of
+`OWNER`, `MEMBER`, or `COLLABORATOR`. Any other author association or missing author metadata
+is treated as unverified evidence: its trailers are excluded from review totals and chronology,
+and the report records the excluded count as an evidence gap without printing comment bodies.
+In `preflight`, the adopting project's declared `Review publish command` must post the
+`koinon-review` lens trailers for that head while keeping its existing fact and scope.
 
 ### Alternatives Considered
 
@@ -410,3 +422,4 @@ The other practices shipped in the shared skills without a recorded maintainer d
 | 2026-12-01 | Decision 2: pair checkpoints carry evidence for the project's built artifact checks (#855) |
 | 2026-12-01 | Decision 3: record model and family in paired review evidence and report it at sprint closeout (#858) |
 | 2026-12-02 | Decision 3: quote the pair quality approval and condition, and describe linked-issue checkpoints (#858) |
+| 2026-12-02 | Decision 3 (Proposed, waiting for the maintainer's decision): require GitHub author login and OWNER/MEMBER/COLLABORATOR association for pair-quality review trailers, clarify preflight publish command contract, and separate approval timing from scheduled build order (#874) |

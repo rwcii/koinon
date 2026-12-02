@@ -170,12 +170,21 @@ def read_trailer:
       | if length == 3 then {severity: (.[0] | severity), first: (.[1] | sha), finding: (.[2] | token)}
         else {severity: unknown, first: unknown, finding: unknown} end] };
 
+def authorized_author:
+  (.user | type == "object" and (.login | type == "string" and length > 0)) and
+  (.author_association | type == "string" and IN("OWNER", "MEMBER", "COLLABORATOR"));
+
 def observations:
   map(. as $comment | (.body | trailers) as $blocks
     | {time: (.created_at // ""), id: (if (.id | type) == "number" then .id else 0 end),
        dated: (.created_at != null and .created_at == .updated_at), link: (.html_url | safe_link)} as $source
     | if ($blocks | length) == 0 then $source + ([] | read_trailer)
-      else $blocks[] | read_trailer + $source end);
+      elif authorized_author then $blocks[] | read_trailer + $source
+      else empty end);
+
+def unverified_trailers($kind; $num):
+  [.[] | select((.body | trailers | length) > 0 and (authorized_author | not))
+   | [$kind, $num, (if (.id | type) == "number" then .id else 0 end), (.created_at // "")]];
 
 def column($record; $key): $record[$key] // unknown;
 def row:
@@ -266,6 +275,10 @@ def results($events; $dimension):
 
 ($provenance | model_notes) as $notes
 | . as $selection | map(. + {checkpoints: linked_checkpoints($selection)}) as $pulls
+| ([$pulls[] | select(.merged) | .number as $pr |
+    (.comments | unverified_trailers("pr"; $pr))[],
+    (.issues[] | select(.pages != null) | .number as $issue | ([.pages[][]] | unverified_trailers("issue"; $issue))[])]
+   | unique) as $unverified
 | [$pulls[] | events($notes)] as $events
 | {rows: ([["pr", "type", "writer", "writer_family", "writer_models", "head", "reviewer", "family",
            "model", "kind", "verdict", "severity", "first_head", "finding", "observer", "observer_family",
@@ -280,6 +293,8 @@ def results($events; $dimension):
        | if length > 0 then "Incomplete linked checkpoint commit history: " + join(", "), "" else empty end),
      ([$pulls[].checkpoints[] | select(.pr_owner == null) | [.issue, .id, .head]] | unique
        | if length > 0 then "Linked checkpoints without a unique reviewed PR: \(length)", "" else empty end),
+     ($unverified
+       | if length > 0 then "Unverified review trailer comments excluded (missing or non-associated GitHub author): \(length)", "" else empty end),
      (("family", "model") as $dimension | "## By \($dimension)", "",
      "| \($dimension) | PRs written | PRs reviewed | Findings reported | Later findings on a head they approved | Evidence gaps |",
      "| --- | ---: | ---: | ---: | ---: | ---: |", results($events; $dimension), "")]}
