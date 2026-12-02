@@ -141,6 +141,7 @@ lens=$(printf '%s\n' "$prompt" | sed -n 's/^You are the \([a-z-]*\) lens.*/\1/p'
 } >> "$FAKE/workers"
 verdict=$(cat "$FAKE/verdict-$lens" 2>/dev/null || echo APPROVE)
 [ "$verdict" != EXIT ] || exit 3
+[ "$verdict" != HANG ] || exec sleep 3
 report="Synthetic $lens report."
 case $lens in
   code) report="$report
@@ -440,6 +441,41 @@ func publishRepository(t *testing.T, e gateEnv) (string, string, string) {
 }
 
 func TestPreflightPublishScript(t *testing.T) {
+	catalog, err := library.Embedded("v9.9.9")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const itemID = "setup.preflight-report-check"
+	targets, err := catalog.Targets("codex", "project", itemID)
+	if err != nil || len(targets) != 1 {
+		t.Fatalf("catalog targets for %s: %v, %v", itemID, targets, err)
+	}
+	target := targets[0]
+	if target.Path != "scripts/koinon-preflight-report-check.sh" {
+		t.Fatalf("unexpected catalog target for %s: %q", itemID, target.Path)
+	}
+	checker := filepath.Join(t.TempDir(), filepath.Base(target.Path))
+	if err := os.WriteFile(checker, target.Expected, 0600); err != nil {
+		t.Fatal(err)
+	}
+	credentialPatterns := func(path string) string {
+		t.Helper()
+		out, err := exec.Command("sh", path, "--pattern", "secrets").CombinedOutput()
+		if err != nil || len(out) == 0 {
+			t.Fatalf("read checker patterns: %v %s", err, out)
+		}
+		return string(out)
+	}
+	if credentialPatterns(checker) != credentialPatterns(filepath.Join(root(t), "scripts", "preflight-report-check.sh")) {
+		t.Fatal("installed report checker and publisher use different credential patterns")
+	}
+	checkReport := func(t *testing.T, report, home string) (string, error) {
+		t.Helper()
+		cmd := exec.Command("sh", checker, report)
+		cmd.Env = append(os.Environ(), "HOME="+home)
+		out, err := cmd.CombinedOutput()
+		return string(out), err
+	}
 	statusOf := func(e gateEnv) string {
 		var last string
 		for _, line := range strings.Split(strings.TrimSpace(e.read("statuses.jsonl")), "\n") {
@@ -518,26 +554,131 @@ func TestPreflightPublishScript(t *testing.T) {
 		}
 	})
 	t.Run("a report with a secret or a private path", func(t *testing.T) {
+		const home = "/synthetic/custom-home"
 		for _, text := range []string{"token ghp_" + strings.Repeat("A", 36), "see /home/someone/.ssh/id_ed25519", "-----BEGIN OPENSSH PRIVATE KEY-----",
 			"key sk-proj-" + strings.Repeat("a", 30), "token eyJhbGciOiJIUzI1.eyJzdWIiOiIxMjM0", "the account is someone@example.com",
-			"see /var/home/someone/notes"} {
+			"see /var/home/someone/notes", "see " + home + "/notes"} {
 			e := newGateEnv(t)
 			repo, head, base := publishRepository(t, e)
 			reports := t.TempDir()
 			dir := writeResult(t, reports, head, base, "20261123T000000Z-0000000001", true, true)
-			os.WriteFile(filepath.Join(dir, "code.md"), []byte(text+"\nVERDICT: APPROVE\n"), 0600)
-			out, err := publish(t, e, repo, reports)
+			report := filepath.Join(dir, "code.md")
+			if err := os.WriteFile(report, []byte(text+"\nVERDICT: APPROVE\n"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if out, err := checkReport(t, report, home); err == nil || !strings.Contains(out, "has a secret, a private path or an email address") || strings.Contains(out, text) {
+				t.Fatalf("catalog checker result: %v %s", err, out)
+			}
+			out, err := e.run(t, repo, "preflight-publish.sh", []string{"PREFLIGHT_REPORTS=" + reports, "HOME=" + home}, "42")
 			if err == nil || !strings.Contains(out, "has a secret, a private path or an email address") || strings.Contains(e.read("calls"), "POST") {
 				t.Fatalf("%q: %v %s", text, err, out)
 			}
 		}
 	})
+	t.Run("blocks every shared credential format and the current home", func(t *testing.T) {
+		const syntheticHome = "/synthetic-private-root"
+		for name, text := range map[string]string{
+			"private key block":               "-----BEGIN OPENSSH PRIVATE KEY-----",
+			"GitHub token":                    "ghp_" + strings.Repeat("A", 36),
+			"GitHub fine-grained token":       "github_pat_" + strings.Repeat("a", 24),
+			"AWS access key":                  "AKIA" + strings.Repeat("Q", 16),
+			"session AWS key":                 "ASIA" + strings.Repeat("Q", 16),
+			"Slack legacy":                    "xoxo-" + strings.Repeat("x", 18),
+			"Slack app":                       "xapp-" + strings.Repeat("x", 18),
+			"Anthropic-style API key":         "sk-ant-" + strings.Repeat("a", 24),
+			"OpenAI-style API key":            "sk-proj-" + strings.Repeat("a", 24),
+			"JWT-shaped credential":           "eyJ" + strings.Repeat("a", 14) + "." + strings.Repeat("b", 14),
+			"xAI API key":                     "xai-" + strings.Repeat("a", 24),
+			"Google API key":                  "AIza" + strings.Repeat("a", 35),
+			"home outside conventional roots": "see " + syntheticHome + "/private.txt",
+		} {
+			t.Run(name, func(t *testing.T) {
+				e := newGateEnv(t)
+				repo, head, base := publishRepository(t, e)
+				reports := t.TempDir()
+				dir := writeResult(t, reports, head, base, "20261123T000000Z-0000000001", true, true)
+				if err := os.WriteFile(filepath.Join(dir, "code.md"), []byte(text+"\n"), 0600); err != nil {
+					t.Fatal(err)
+				}
+				out, err := e.run(t, repo, "preflight-publish.sh",
+					[]string{"PREFLIGHT_REPORTS=" + reports, "HOME=" + syntheticHome}, "42")
+				if err == nil || !strings.Contains(out, "has a secret, a private path or an email address") ||
+					strings.Contains(e.read("calls"), "POST") {
+					t.Fatalf("private report was not refused: %v %s", err, out)
+				}
+				out, err = checkReport(t, filepath.Join(dir, "code.md"), syntheticHome)
+				if err == nil || !strings.Contains(out, "has a secret, a private path or an email address") ||
+					strings.Contains(out, text) {
+					t.Fatalf("catalog checker result: %v %s", err, out)
+				}
+			})
+		}
+	})
+	t.Run("shared credential patterns redact public metadata", func(t *testing.T) {
+		e := newGateEnv(t)
+		repo, head, base := publishRepository(t, e)
+		reports := t.TempDir()
+		dir := writeResult(t, reports, head, base, "20261123T000000Z-0000000001", true, true)
+		model := "xapp-" + strings.Repeat("m", 24)
+		finding := "ASIA" + strings.Repeat("Q", 16)
+		resultPath := filepath.Join(dir, "result.json")
+		data, err := os.ReadFile(resultPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := strings.Replace(string(data), "example-review-model", model, 1)
+		text = strings.Replace(text, "synthetic-finding", finding, 1)
+		if err := os.WriteFile(resultPath, []byte(text), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if out, err := publish(t, e, repo, reports); err != nil {
+			t.Fatalf("publish: %v %s", err, out)
+		}
+		comments := e.read("comments.json")
+		if strings.Contains(comments, model) || strings.Contains(comments, finding) ||
+			!strings.Contains(comments, "model: unknown") ||
+			!strings.Contains(comments, "finding: unknown unknown unknown") {
+			t.Fatal("public metadata failed to redact the synthetic credentials")
+		}
+	})
+
+	t.Run("report cut retains an exact-boundary newline", func(t *testing.T) {
+		e := newGateEnv(t)
+		repo, head, base := publishRepository(t, e)
+		reports := t.TempDir()
+		dir := writeResult(t, reports, head, base, "20261123T000000Z-0000000001", true, true)
+		const first = "opening report line\n"
+		const last = "last full line "
+		const tail = "outside the limit"
+		report := first + last + strings.Repeat("z", 12000-len(first)-len(last)-1) + "\n" + tail
+		if err := os.WriteFile(filepath.Join(dir, "code.md"), []byte(report), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if out, err := publish(t, e, repo, reports); err != nil {
+			t.Fatalf("publish: %v %s", err, out)
+		}
+		comments := e.read("comments.json")
+		if !strings.Contains(comments, last) || strings.Contains(comments, tail) {
+			t.Fatalf("last in-bounds line present=%t, out-of-bounds line present=%t",
+				strings.Contains(comments, last), strings.Contains(comments, tail))
+		}
+	})
+
 	t.Run("a report that quotes a documented path", func(t *testing.T) {
 		e := newGateEnv(t)
 		repo, head, base := publishRepository(t, e)
 		reports := t.TempDir()
 		dir := writeResult(t, reports, head, base, "20261123T000000Z-0000000001", true, true)
-		os.WriteFile(filepath.Join(dir, "code.md"), []byte("docs/INSTALL.md names ~/.claude/skills and /root/.config.\nVERDICT: APPROVE\n"), 0600)
+		report := filepath.Join(dir, "code.md")
+		if err := os.WriteFile(report, []byte("docs/INSTALL.md names ~/.claude/skills and /root/.config.\nVERDICT: APPROVE\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if out, err := checkReport(t, report, "/synthetic/custom-home"); err != nil || out != "" {
+			t.Fatalf("catalog checker clean report: %v %s", err, out)
+		}
+		if out, err := checkReport(t, report+".missing", "/synthetic/custom-home"); err == nil || !strings.Contains(out, "expected a readable report file") {
+			t.Fatalf("catalog checker missing report: %v %s", err, out)
+		}
 		if out, err := publish(t, e, repo, reports); err != nil || !strings.Contains(e.read("comments.json"), "~/.claude/skills") {
 			t.Fatalf("%v %s", err, out)
 		}
@@ -751,6 +892,72 @@ func readResult(t *testing.T, reports string) map[string]any {
 		t.Fatal(err)
 	}
 	return result
+}
+
+func TestPreflightRunnerChecksSymlinksBeforeStartingWorkers(t *testing.T) {
+	for _, name := range []string{"inside", "outside absolute", "outside relative"} {
+		t.Run(name, func(t *testing.T) {
+			e := newGateEnv(t)
+			repo := gateRepository(t, e, true)
+			target := "../uncreated-fixture"
+			link := filepath.Join(repo, "test link")
+			switch name {
+			case "inside":
+				if err := os.WriteFile(filepath.Join(repo, "fixture.txt"), []byte("local fixture"), 0600); err != nil {
+					t.Fatal(err)
+				}
+				dir := filepath.Join(repo, "links")
+				if err := os.Mkdir(dir, 0700); err != nil {
+					t.Fatal(err)
+				}
+				link = filepath.Join(dir, "test link")
+				target = "../fixture.txt"
+			case "outside absolute":
+				target = filepath.Join(t.TempDir(), "uncreated-fixture")
+			}
+			if err := os.Symlink(target, link); err != nil {
+				t.Fatal(err)
+			}
+			for _, args := range [][]string{{"add", "."}, {"commit", "-qm", "test link"}} {
+				cmd := exec.Command("git", append([]string{"-C", repo, "-c", "user.name=Synthetic",
+					"-c", "user.email=fixture@example.invalid", "-c", "commit.gpgsign=false"}, args...)...)
+				cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1")
+				if output, err := cmd.CombinedOutput(); err != nil {
+					t.Fatalf("git %v: %v %s", args, err, output)
+				}
+			}
+			out, err := e.run(t, repo, "preflight-run.sh",
+				[]string{"PREFLIGHT_REPORTS=" + t.TempDir()}, "--base", "base")
+			if name == "inside" {
+				if err != nil || e.read("workers") == "" {
+					t.Fatalf("inside link: %v %s", err, out)
+				}
+			} else if err == nil || !strings.Contains(out, "unsafe symbolic link") || e.read("workers") != "" {
+				t.Fatalf("outside link was not stopped before worker start: %v %s", err, out)
+			}
+		})
+	}
+}
+
+func TestPreflightWorkerDeadline(t *testing.T) {
+	e := newGateEnv(t)
+	repo := gateRepository(t, e, true)
+	reports := t.TempDir()
+	e.write(t, "verdict-security", "HANG")
+	out, err := e.run(t, repo, "preflight-run.sh",
+		[]string{"PREFLIGHT_REPORTS=" + reports, "PREFLIGHT_WORKER_TIMEOUT_SECONDS=1"}, "--base", "base")
+	exit, _ := err.(*exec.ExitError)
+	result := readResult(t, reports)
+	if exit == nil || exit.ExitCode() != 2 || result["approved"] != false ||
+		!strings.Contains(out, "security failed: the claude worker timed out (limit 1s)") {
+		t.Fatalf("deadline: %v %s", err, out)
+	}
+	lenses := result["lenses"].([]any)
+	first, next := lenses[0].(map[string]any), lenses[1].(map[string]any)
+	if first["verdict"] != "failed" || !strings.Contains(first["reason"].(string), "timed out") ||
+		next["verdict"] != "approve" {
+		t.Fatalf("lens results: %v", lenses)
+	}
 }
 
 func TestPreflightRunScript(t *testing.T) {

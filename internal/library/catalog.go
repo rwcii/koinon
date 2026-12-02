@@ -85,7 +85,7 @@ type Command struct {
 
 // Embedded constructs the binary's complete catalog from its source whitelist.
 func Embedded(release string) (Catalog, error) {
-	return build(skills.Source, reference.Permissions, scripts.PreflightRunner, scripts.PairQualityReporter, release)
+	return build(skills.Source, reference.Permissions, scripts.PreflightRunner, scripts.PreflightReportCheck(), scripts.PairQualityReporter, release)
 }
 
 func digest(data []byte) string { sum := sha256.Sum256(data); return hex.EncodeToString(sum[:]) }
@@ -192,10 +192,10 @@ func projectDestinations(target string, families []string) []Destination {
 // Build also supports a bounded synthetic source filesystem for source-completeness tests.
 // All directories must contain valid skill metadata/schema; none is silently omitted.
 func Build(source, permissions fs.FS, release string) (Catalog, error) {
-	return build(source, permissions, nil, nil, release)
+	return build(source, permissions, nil, nil, nil, release)
 }
 
-func build(source, permissions fs.FS, runner, reporter []byte, release string) (Catalog, error) {
+func build(source, permissions fs.FS, runner, reportCheck, reporter []byte, release string) (Catalog, error) {
 	if release == "" || release == "dev" || !strings.HasPrefix(release, "v") {
 		release = "development"
 	}
@@ -288,6 +288,7 @@ func build(source, permissions fs.FS, runner, reporter []byte, release string) (
 		{"guidance", "AGENTS.md", "Marked project guide and catalog pointer", guidance},
 		{"permissions", "docs/koinon/PERMISSIONS.md", "Native permission recommendations", perms},
 		{"preflight-runner", "scripts/koinon-preflight-run.sh", "The preflight runner, which resolves standard lenses", runner},
+		{"preflight-report-check", "scripts/koinon-preflight-report-check.sh", "Check a preflight report for private data before publication", reportCheck},
 		{"pair-quality-reporter", "scripts/koinon-pair-quality.sh", "Report paired review evidence at sprint closeout", reporter},
 	} {
 		if setup.content == nil {

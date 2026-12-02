@@ -118,13 +118,19 @@ func TestDecisionCallerAndFieldRefusals(t *testing.T) {
 		code      string
 	}{"R-1", DecisionFields{Title: ptr("t"), Kind: ptr("fyi"), Commands: ptr(strings.Split("a,b,c,d,e,f,g,h,i", ","))}, "invalid_request"}
 	for name, value := range map[string]string{
-		"private key": "-----BEGIN OPENSSH PRIVATE KEY-----",
-		"github":      "ghp_" + strings.Repeat("A1", 18),
-		"github pat":  "github_pat_" + strings.Repeat("a", 30),
-		"aws":         "AKIA" + strings.Repeat("Q", 16),
-		"slack":       "xoxb-" + strings.Repeat("1", 12),
-		"openai":      "sk-" + strings.Repeat("x", 24),
-		"anthropic":   "sk-ant-" + strings.Repeat("x", 24),
+		"private key":  "-----BEGIN OPENSSH PRIVATE KEY-----",
+		"github":       "ghp_" + strings.Repeat("A1", 18),
+		"github pat":   "github_pat_" + strings.Repeat("a", 30),
+		"aws":          "AKIA" + strings.Repeat("Q", 16),
+		"aws session":  "ASIA" + strings.Repeat("Q", 16),
+		"slack":        "xoxb-" + strings.Repeat("1", 12),
+		"slack legacy": "xoxo-" + strings.Repeat("x", 18),
+		"slack app":    "xapp-" + strings.Repeat("x", 18),
+		"openai":       "sk-" + strings.Repeat("x", 24),
+		"anthropic":    "sk-ant-" + strings.Repeat("x", 24),
+		"jwt shape":    "eyJ" + strings.Repeat("a", 14) + "." + strings.Repeat("b", 14),
+		"xai":          "xai-" + strings.Repeat("x", 24),
+		"google":       "AIza" + strings.Repeat("a", 35),
 	} {
 		for _, field := range []string{"context", "title", "command"} {
 			f := decisionFields("t", "fyi")

@@ -6,7 +6,8 @@ lens's worker. A section with no text takes the standard lens of that name in
 `agents/skills/preflight/SKILL.md` (Standard lenses), at the same commit. The maintainer chose
 the first four lenses on 2026-11-23, adding refusal to the three proposed: "security, code,
 standards, refusal", and added the wording lens on 2026-11-24 (WDR 004, Decision 8). The run
-reads this file and the skill at the base commit, so a change cannot weaken its own lenses.
+reads this policy and the skill at the merge base. First adoption uses the head's policy
+when the base has none. The run and publish commands come from the checkout that runs them.
 
 ## security
 

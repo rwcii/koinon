@@ -151,6 +151,12 @@ that lens, and otherwise from the installed release:
 koinon preflight brief wording
 ```
 
+Use `library_read` with `setup.preflight-report-check` to get the same checker Koinon's
+publish step runs. Write the item to `scripts/koinon-preflight-report-check.sh`, record the
+project receipt as above, and run `sh scripts/koinon-preflight-report-check.sh REPORT` on
+each report before publication. A clean report exits successfully. A finding gives a
+nonzero exit and a diagnostic without quoting the report text.
+
 The command prints the brief from the skill in the installed binary, needs no daemon and no
 session, and answers `not_found` for an unknown lens. After an upgrade, `library_state` shows
 a recorded, unedited runner copy as outdated when the release changed it.

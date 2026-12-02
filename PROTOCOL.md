@@ -2583,9 +2583,10 @@ rule on read is left out of `commands` and counted in `hidden_commands`. Any oth
 such as a verdict, dismissal, audit or agent-row field, is `invalid_request`. Known
 credential formats are refused in every text field with `credential_refused`: a
 `-----BEGIN ... PRIVATE KEY-----` block, GitHub tokens (`ghp_`, `gho_`, `ghu_`, `ghs_`,
-`ghr_` with 36 or more characters, `github_pat_`), AWS access keys (`AKIA` or `ASIA` and 16
-characters), Slack tokens (`xoxa-`, `xoxb-`, `xoxp-`, `xoxr-`, `xoxs-`, `xapp-`) and
-Anthropic-style (`sk-ant-`) and OpenAI-style (`sk-`) API keys with 20 or more characters.
+`ghr_`, `github_pat_`), AWS access keys (`AKIA` or `ASIA` and 16 characters), Slack tokens
+(`xoxa-`, `xoxb-`, `xoxo-`, `xoxp-`, `xoxr-`, `xoxs-`, `xapp-`) and Anthropic, OpenAI,
+xAI and Google API keys, plus JWT-shaped credentials. The daemon and the public preflight
+report scanner use the same patterns from `scripts/preflight-credential-formats.tsv`.
 The daemon cannot find all credentials or personal data; authors leave them out.
 
 Schema 26 adds verdicts, deliveries and the deep archive (#206, chunk 02): the tables

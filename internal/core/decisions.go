@@ -15,6 +15,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/rwcii/koinon/scripts"
 )
 
 // Decision items (#206, chunk 01): agent-written records on the maintainer's decision
@@ -134,19 +136,24 @@ const decisionItemColumns = `id,reference,item_order,title,location,agent_text,c
 
 var decisionReference = regexp.MustCompile(`^[A-Za-z0-9-]{1,32}$`)
 
-// credentialFormats are the known credential formats refused in every decision text
-// field. The list is fixed here and in PROTOCOL; the daemon cannot find all personal data.
-var credentialFormats = []struct {
+type credentialFormat struct {
 	name string
 	re   *regexp.Regexp
-}{
-	{"private key block", regexp.MustCompile(`-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----`)},
-	{"GitHub token", regexp.MustCompile(`\bgh[pousr]_[A-Za-z0-9]{36,}|\bgithub_pat_[A-Za-z0-9_]{22,}`)},
-	{"AWS access key", regexp.MustCompile(`\b(AKIA|ASIA)[0-9A-Z]{16}\b`)},
-	{"Slack token", regexp.MustCompile(`\bxox[abposr]-[A-Za-z0-9-]{10,}|\bxapp-[A-Za-z0-9-]{10,}`)},
-	{"Anthropic-style API key", regexp.MustCompile(`\bsk-ant-[A-Za-z0-9_-]{20,}`)},
-	{"OpenAI-style API key", regexp.MustCompile(`\bsk-[A-Za-z0-9_-]{20,}`)},
 }
+
+// credentialFormats also feeds the public preflight report scan. The shared file
+// uses the common subset of POSIX extended regular expressions and Go's syntax.
+var credentialFormats = func() []credentialFormat {
+	var formats []credentialFormat
+	for _, line := range strings.Split(strings.TrimSuffix(scripts.PreflightCredentialFormats, "\n"), "\n") {
+		name, pattern, ok := strings.Cut(line, "\t")
+		if !ok || name == "" || pattern == "" {
+			panic("invalid embedded preflight credential format")
+		}
+		formats = append(formats, credentialFormat{name, regexp.MustCompile(pattern)})
+	}
+	return formats
+}()
 
 // DecisionRecipient is one named recipient and its resolution: a participant address, a
 // peer name, or the reason the name does not resolve.
