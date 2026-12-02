@@ -84,6 +84,12 @@ into a dated release section when promoted to `main`.
   while keeping links non-clickable and raw HTML inert. Selecting text on the decision board
   updates the refresh-paused status immediately on `selectionchange` and refreshes once the
   selection clears or leaves the board (#820).
+- Pair quality reports continue when a linked issue is unreadable, bind issue checkpoints
+  to one reviewed pull request, and count `koinon-review` trailers only when GitHub provides
+  a login and `OWNER`, `MEMBER` or `COLLABORATOR` association (excluding unassociated or
+  missing-author trailers from totals and timeline and reporting the gap without printing
+  comment bodies). Preflight records all model IDs observed for each lens and states that
+  the declared Review publish command must post the lens trailers for that head (#874).
 
 ## 2026-12-02 — Pair quality reports and preflight evidence
 

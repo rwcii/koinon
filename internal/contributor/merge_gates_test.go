@@ -152,8 +152,9 @@ esac
 [ "$verdict" = NONE ] || report="$report
 
 VERDICT: $verdict"
-jq -n --arg r "$report" '{result: $r, session_id: "synthetic", usage: {input_tokens: 10, output_tokens: 2},
-  modelUsage: {"example-review-model": {}}, total_cost_usd: 0.01}'
+models=$(cat "$FAKE/models-$lens" 2>/dev/null || printf '%s' '{"example-review-model": {}}')
+jq -n --arg r "$report" --argjson models "$models" '{result: $r, session_id: "synthetic", usage: {input_tokens: 10, output_tokens: 2},
+  modelUsage: $models, total_cost_usd: 0.01}'
 `
 
 type gateEnv struct {
@@ -978,6 +979,7 @@ func TestPreflightRunScript(t *testing.T) {
 	t.Run("approves with the base policy and no forge credential", func(t *testing.T) {
 		setMalformedHostGitConfig(t)
 		e := newGateEnv(t)
+		e.write(t, "models-code", `{"example-fallback-model": {}, "example-review-model": {}}`)
 		repo := gateRepository(t, e, true)
 		reports := t.TempDir()
 		out, err := e.run(t, repo, "preflight-run.sh", []string{"PREFLIGHT_REPORTS=" + reports}, "--base", "base")
@@ -987,8 +989,8 @@ func TestPreflightRunScript(t *testing.T) {
 		result := readResult(t, reports)
 		lenses, _ := json.Marshal(result["lenses"])
 		head, _ := result["head"].(string)
-		want := `[{"findings":[],"lens":"security","model":"example-review-model","reason":"","verdict":"approve"},` +
-			`{"findings":["Medium ` + head + ` synthetic-finding"],"lens":"code","model":"example-review-model","reason":"","verdict":"approve"}]`
+		want := `[{"findings":[],"lens":"security","model":"example-review-model","observed_models":["example-review-model"],"reason":"","verdict":"approve"},` +
+			`{"findings":["Medium ` + head + ` synthetic-finding"],"lens":"code","model":"unknown","observed_models":["example-fallback-model","example-review-model"],"reason":"","verdict":"approve"}]`
 		if result["approved"] != true || head == "" || string(lenses) != want {
 			t.Fatalf("result %v", result)
 		}
