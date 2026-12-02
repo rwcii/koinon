@@ -28,7 +28,7 @@ func TestCoordinationAndHandoffFourCycleRequirements(t *testing.T) {
 				"read the premise source first",
 				"one card for one file or scope",
 				"use existing approvals",
-				"own check refuses an action that is already approved, report it in one line in the terminal with no new or duplicate card",
+				"own check refuses an action that is already approved, report the refused attempt in one terminal line, reuse the existing approval, and put no duplicate card for the same approval; a tool refusal of an approved action gets one card with the exact command and the refusal text",
 				"corrections made",
 				"team size",
 				"inbox rate",
