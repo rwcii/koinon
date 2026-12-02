@@ -5,6 +5,13 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- v0.13.7 upgrade-note correction (#880). Use `library_state` to check adopted copies of
+  `setup.preflight-runner` and the `sprint-closeout`, `peer-review`, `pair`, `refusal-review`,
+  and `preflight` skills. The `sprint-closeout` skill adds the optional `Pair quality report
+  command` and `Pair quality provenance command` facts. `peer-review` records the reviewer's
+  family and model. `pair`, `refusal-review`, and `preflight` update the instructions for
+  recording `PAIR-FINDING` or `koinon-review` evidence.
+
 ## 2026-12-02 — Pair quality reports and preflight evidence
 
 This release adds a catalog setup item for pair quality at sprint closeout and records
