@@ -26,6 +26,11 @@ and the evidence, or finish. Do not swap during an unfinished fix or check. The 
 verifies that hash and the checkout state, then continues. Use the project's extra gates and checkpoint location when the facts declare
 them.
 
+On the paired pull request, write one `Written by: NAME, FAMILY, MODEL-ID` line for
+the writer. End each checkpoint verdict comment with the `koinon-review` block
+in WDR 003, Decision 3, using `kind: checkpoint`. Carry the same finding ID and
+first observed head into later comments. Write `unknown` for unavailable metadata.
+
 ## Repository facts
 
 The project's facts for this skill are local data in the file named below, in the current

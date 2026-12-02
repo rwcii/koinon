@@ -19,6 +19,9 @@ fixes, the behavior they affect and the required gates, and carries forward unch
 Record the verdict at the project's review checkpoint, bound to the full hash, in its declared
 format, with the extra review gates that the project declares. Read back the status and the
 evidence link.
+End the verdict comment with the `koinon-review` block in WDR 003, Decision 3. Use
+`kind: peer-review` and record the actual reviewer family and model when known.
+For each finding, keep its short identifier and first observed head in subsequent reviews.
 
 ## Repository facts
 
