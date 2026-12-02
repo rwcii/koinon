@@ -228,7 +228,8 @@ choosing this over dashboard posts as information only and over an extra presenc
 login.
 
 **Board verdicts in instruction files (#824).** Decided by Robert Capps, 2026-11-28.
-Changed on 2026-12-02 by the item-approval decision below.
+This wording covers cards that approve a separate action. The item approval below covers
+the work within an item.
 
 - Context: the automatic command reviewer of Codex CLI 0.172.0 trusts only user and developer
   messages, `AGENTS.md` files and `request_user_input` answers. It treats tool outputs, among
@@ -259,15 +260,13 @@ Changed on 2026-12-02 by the item-approval decision below.
   decision). The sentence states that in a file that such a reviewer trusts. It applies in each
   project that carries the guidance block. Whether the reviewer then accepts a verdict for an
   action that needs authorization is not established. A peer review asked for narrower words
-  ("An approved verdict", "the exact action"); the sentence kept the approved words until
-  the maintainer changed the scope of approval on 2026-12-02.
+  ("An approved verdict", "the exact action"); the sentence keeps the approved words.
 - Review when: the first approved verdict for an action that the reviewer rates as needing
   authorization, such as a review status write after v0.13.5, shows whether it accepts the
   verdict; or a Codex release changes which inputs its reviewer trusts.
 - Review outcome, 2026-12-01 (#852): Codex command review refused to open a release pull
   request despite board approval. The #852 decision below adds a separate way to run
-  supported commands from approved cards. The item-approval decision below sets the later
-  wording in `AGENTS.md` and the guidance block.
+  supported commands from approved cards.
 
 **Running a command from an approved card (#852).**
 
@@ -355,8 +354,11 @@ The merge target follows [WDR 004, Decision 8](../../engineering/wdr/004-publica
   change, a High that stays open after its fix, the same finding a second time, or an action
   outside the item.” Under “Fast or complete”, it says “The merge stays bound to the reviewed
   head, as execute step 7 says. Releases, installs, settings and pushes to develop or main
-  still need your card.” This decision sets the wording in `AGENTS.md` and the catalog
-  guidance block, replacing the sentence from #824.
+  still need your card.” The recommendation names the location for the project wording
+  in its first step, “Koinon AGENTS.md: a verdict on an item approves all of its work.”
+- **Agents' guidance wording:** `AGENTS.md` and the catalog guidance block state the
+  item scope alongside the #824 wording for separate action cards. Each such approved
+  card explicitly authorizes the action and target its approved revision recommends.
 - **Agents' implementation design:** Use Where `OWNER/REPO:refs/heads/WORK-BRANCH#PR->BASE`
   for a card that authorizes both the item's pushes and its merge. The push command
   names the same work branch as source and destination. The daemon pins the local
@@ -376,8 +378,8 @@ The merge target follows [WDR 004, Decision 8](../../engineering/wdr/004-publica
   In that case a merge-only card lets the maintainer approve the exact reviewed head.
   GitHub checks the submitted SHA at merge time. The audit records the actual head.
   A changed card revision requires its own verdict. The fixed-head merge form remains
-  available, and the maintainer merges Koinon's promotion PRs to `main` (WDR 004,
-  Decision 8).
+  available. Koinon's executor and status script leave all Koinon promotion merges to
+  the maintainer (WDR 004, Decision 8).
 - For an item card, Koinon's `board-verdict.sh` checks the live target and Koinon's
   `preflight`, `peer-review` and `refusal-review` commit statuses before posting
   `board-verdict` on the exact head (WDR 004, Decision 8). Where the PR and linked review comments
@@ -442,4 +444,4 @@ by maintainer posts, then removed it on 2026-10-26 (#493): agents post without a
 | 2026-11-28 | Decision 3: the maintainer's board verdicts are stated in `AGENTS.md` and the catalog guidance block, a file that Codex's command reviewer trusts; the reviewer's acceptance is not yet established (#824) |
 | 2026-12-01 | Decision 3: reviewed the #824 guidance after a Codex command review refused an approved release PR (#852). |
 | 2026-12-01 | Decision 3: bind command execution to a current maintainer verdict and the card's live target (#852) |
-| 2026-12-02 | Decision 3: replace the #824 authority wording, approve work by item and record the item target and exact reviewed-head merge design (#852) |
+| 2026-12-02 | Decision 3: add item approval alongside the #824 separate-action wording, and record the exact reviewed-head merge design (#852) |

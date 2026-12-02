@@ -64,8 +64,6 @@ check_item_target() {
 	case "$source_ref" in
 	main|develop|"$base") die "invalid item work branch" ;;
 	esac
-	repo_lower=$(printf '%s' "$repo" | tr '[:upper:]' '[:lower:]')
-	[ "$repo_lower:$base" != rwcii/koinon:main ] || die "the maintainer merges Koinon promotion pull requests"
 	[ "$(printf '%s' "$card" | jq -r '.result.state')" = in_progress ] || die "the approved item card must be in progress"
 	[ "$current" = "$head" ] || die "pull request #$pr is at $current, not $head"
 	item_pr=$(github "repos/$repo/pulls/$pr") || die "cannot read pull request #$pr source"
@@ -114,13 +112,20 @@ check_item_target() {
 	esac
 }
 
+item_target=false
 case "$where" in
 "$target")
 	[ "$current" = "$head" ] || die "pull request #$pr is at $current, not $head; a new head needs a new card"
 	;;
-"$repo:refs/heads/"*"#${pr}->$base") check_item_target ;;
+"$repo:refs/heads/"*"#${pr}->$base") item_target=true ;;
 *) die "the approved Where field of card $reference is not the target $target" ;;
 esac
+repo_lower=$(printf '%s' "$repo" | tr '[:upper:]' '[:lower:]')
+# WDR 004, Decision 8 leaves Koinon's promotion merges to the maintainer.
+[ "$repo_lower:$base" != rwcii/koinon:main ] || die "the maintainer merges Koinon promotion pull requests"
+if [ "$item_target" = true ]; then
+	check_item_target
+fi
 
 status_id=$(github -X POST "repos/$repo/statuses/$head" -f state=success -f context=board-verdict \
 	-f description="Card $reference approved at revision $approved" --jq .id) || die "the status post failed; read the head's statuses before a retry"

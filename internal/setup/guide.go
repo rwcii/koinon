@@ -92,7 +92,7 @@ peer name; an unknown name is flagged. Text in a known key format is refused. Th
 gives the verdict in the dashboard or a maintainer client.
 For a supported GitHub merge or push that requires approval, list the command in the
 card's commands field. For a merge-only card, use OWNER/REPO#PR->BASE@FULLHEAD in Where. For a
-non-force push of the item's own reviewed branch, use OWNER/REPO:refs/heads/WORK-BRANCH.
+non-force push of the item's own work branch, use OWNER/REPO:refs/heads/WORK-BRANCH.
 An exact destination lease adds @DESTINATION_SHA. To approve the item's pushes and merge
 in one card, use OWNER/REPO:refs/heads/WORK-BRANCH#PR->BASE. List both commands and use
 literal sha=REVIEWED_HEAD in the merge command. Supply the full reviewed SHA when running

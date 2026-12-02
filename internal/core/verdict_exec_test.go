@@ -512,28 +512,34 @@ func TestVerdictPushRefusals(t *testing.T) {
 	}
 }
 
-func TestVerdictItemExplainsKoinonPromotionRestriction(t *testing.T) {
-	const where = "rwcii/koinon:refs/heads/release/v1#12->main"
+func TestVerdictExplainsKoinonPromotionRestriction(t *testing.T) {
 	const ref = "EXEC-PROMOTION"
-	f := newVerdictFixture(t)
-	ctx := t.Context()
-	merge := []string{"gh", "api", "--hostname", "github.com", "--method", "PUT", "repos/rwcii/koinon/pulls/12/merge",
-		"-f", "sha=REVIEWED_HEAD", "-f", "merge_method=squash"}
-	mustCreate(t, f.s, f.peerKey, ref, DecisionFields{Title: ptr("Merge promotion"), Kind: ptr("decision"),
-		Where: ptr(where), Commands: &[]string{verdictCommandText(merge)}})
-	if _, err := f.s.DecisionVerdict(withOrigin(ctx, "dashboard"), ref, 1, "approved", ""); err != nil {
-		t.Fatal(err)
-	}
-	merge[verdictMergeHeadArg] = "sha=" + testVerdictSHA
-	run := func(_ context.Context, _ string, _ []string, argv ...string) ([]byte, error) {
-		t.Fatalf("unexpected forge command: %q", argv)
-		return nil, nil
-	}
-	id, err := f.s.executeVerdict(ctx, t.TempDir(), verdictExecution{Reference: ref, Command: merge}, run)
-	var refusal WorkRefusal
-	if id != 0 || !errors.As(err, &refusal) || refusal.Code != "verdict_target_invalid" ||
-		!strings.Contains(refusal.Error(), "the maintainer merges Koinon promotion pull requests to main") {
-		t.Fatalf("id=%d error=%v, want Koinon promotion refusal", id, err)
+	for _, tc := range []struct{ name, where, approvedHead string }{
+		{"item", "rwcii/koinon:refs/heads/release/v1#12->main", "REVIEWED_HEAD"},
+		{"merge only", "rwcii/koinon#12->main@" + testVerdictSHA, testVerdictSHA},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newVerdictFixture(t)
+			ctx := t.Context()
+			merge := []string{"gh", "api", "--hostname", "github.com", "--method", "PUT", "repos/rwcii/koinon/pulls/12/merge",
+				"-f", "sha=" + tc.approvedHead, "-f", "merge_method=squash"}
+			mustCreate(t, f.s, f.peerKey, ref, DecisionFields{Title: ptr("Merge promotion"), Kind: ptr("decision"),
+				Where: ptr(tc.where), Commands: &[]string{verdictCommandText(merge)}})
+			if _, err := f.s.DecisionVerdict(withOrigin(ctx, "dashboard"), ref, 1, "approved", ""); err != nil {
+				t.Fatal(err)
+			}
+			merge[verdictMergeHeadArg] = "sha=" + testVerdictSHA
+			run := func(_ context.Context, _ string, _ []string, argv ...string) ([]byte, error) {
+				t.Fatalf("unexpected forge command: %q", argv)
+				return nil, nil
+			}
+			id, err := f.s.executeVerdict(ctx, t.TempDir(), verdictExecution{Reference: ref, Command: merge}, run)
+			var refusal WorkRefusal
+			if id != 0 || !errors.As(err, &refusal) || refusal.Code != "verdict_target_invalid" ||
+				!strings.Contains(refusal.Error(), "the maintainer merges Koinon promotion pull requests to main") {
+				t.Fatalf("id=%d error=%v, want Koinon promotion refusal", id, err)
+			}
+		})
 	}
 }
 

@@ -107,7 +107,7 @@ func (target verdictTarget) mergeHead(argv []string) string {
 // lease or a plain push of the same named work branch.
 func (target verdictTarget) validateCommand(argv []string) (source string, err error) {
 	// WDR 004, Decision 8 reserves Koinon's promotion merges for the maintainer.
-	if target.item() && strings.EqualFold(target.repo, "rwcii/koinon") && target.base == "main" {
+	if target.pr != 0 && strings.EqualFold(target.repo, "rwcii/koinon") && target.base == "main" {
 		return "", workError("verdict_target_invalid", "the maintainer merges Koinon promotion pull requests to main")
 	}
 	if target.mergeHead(argv) != "" {

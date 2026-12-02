@@ -2462,7 +2462,8 @@ repository must have that same head and the base must match. The exact SHA must 
 base branch's required GitHub status checks. The daemon reads active rulesets and classic
 protection, excludes the `board-verdict` approval status, and accepts successful commit
 statuses and completed check runs with a successful, skipped or neutral conclusion.
-With no other required checks, use a merge-only card bound to the reviewed head. Success
+With no other required checks, use a merge-only card bound to the reviewed head. The
+maintainer merges Koinon promotion PRs to `main` (WDR 004, Decision 8). Success
 returns `{"ok":true,"audit_id":N}`. The card's
 `runs` contains up to 16 retained audit entries with action `verdict-exec`, newest first.
 Each start identifies the card, verdict and command index. A work-branch push also records
@@ -2479,7 +2480,7 @@ The route returns these refusal codes:
 | `verdict_not_approved` | A command needs a current approval on a card in progress. A closed card returns this code. |
 | `verdict_origin_unverified` | The card needs an approval from a verified maintainer. |
 | `verdict_no_commands`, `verdict_command_mismatch` | The approval must contain the exact argument list or the matching item merge template. |
-| `verdict_target_invalid`, `verdict_target_mismatch` | The approved target has an unsupported form or the command or live base differs from it. |
+| `verdict_target_invalid`, `verdict_target_mismatch` | The approved target has an unsupported form, or the command, live base, source repository or work branch differs from it. |
 | `verdict_target_unavailable`, `verdict_target_stale` | The live target could not be read, the PR closed, or the approved head or ref changed. |
 | `verdict_review_required` | The base has no required review checks, or its required review results are missing or have not passed on the exact head. |
 | `verdict_checkout_required`, `verdict_source_unavailable` | A push requires Git 2.32 or later, a readable checkout and the named branch or commit. |

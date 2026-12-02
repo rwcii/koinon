@@ -108,6 +108,8 @@ computers. Today:
     your clicks each time. #844 removes the manual wake of agy. #858 counts quality and has
     no defect behind it." The preflight cycle applies only to #852. The order applies after
     v0.13.6 and leaves the remaining defects, records and skills ahead of #782.
+  - **Changed on 2026-12-02:** The item approval in PDR 005, Decision 3 now covers
+    #852 fix rounds and preflight runs in scope. Use its conditions for a new card.
 
 - **Changed on 2026-12-02: v0.13.7 covers pair quality.**
   - **Decided by:** Robert Capps. **Date:** 2026-12-02, 07:29 UTC, decision board: approved,

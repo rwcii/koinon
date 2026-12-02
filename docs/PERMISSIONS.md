@@ -54,10 +54,11 @@ you add the command to the card. Keep `REVIEWED_HEAD` literal in an item merge t
   `merge` and `rebase` are also valid merge methods. Koinon verifies the base before
   the merge call. GitHub enforces the approved head during the merge, so a base change
   between the live check and the merge call can still affect the destination. A card
-  using the old form without a base needs a new approved revision.
+  using the old form without a base needs a new approved revision. Koinon's promotion
+  to `main` is merged by its maintainer (WDR 004, Decision 8).
 - Work-branch push. Use Where `OWNER/REPO:refs/heads/WORK-BRANCH` and the command
   `git push https://github.com/OWNER/REPO.git refs/heads/WORK-BRANCH:refs/heads/WORK-BRANCH`.
-  Run from the checkout containing the item's reviewed work branch. Koinon resolves that
+  Run from the checkout containing the item's own work branch. Koinon resolves that
   branch into the isolated Git directory, then Git applies its normal non-force update
   rules. This form is for the item's own work branch. `develop` and `main` are outside it.
 - Item push and merge. Use Where `OWNER/REPO:refs/heads/WORK-BRANCH#PR->BASE` and list both
@@ -70,7 +71,7 @@ you add the command to the card. Keep `REVIEWED_HEAD` literal in an item merge t
   `board-verdict` approval status. If the base has no other required checks, use the
   merge-only form with the full reviewed head. This form requires the PR number.
   Before GitHub assigns it, follow the project's existing procedure for initial
-  publication and PR creation. For Koinon, the maintainer merges promotion PRs to `main`.
+  publication and PR creation.
 - Git push with an exact destination lease. Use Where `OWNER/REPO:refs/heads/BRANCH@DESTINATION_SHA` and the command
   `git push --force-with-lease=refs/heads/BRANCH:DESTINATION_SHA https://github.com/OWNER/REPO.git SOURCE_SHA:refs/heads/BRANCH`.
   Use full commit SHAs. Run from the checkout that holds

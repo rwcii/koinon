@@ -386,7 +386,7 @@ withdrawals.
 ### Run an approved command
 
 Put the command in the card's command list. For a GitHub merge-only card, use
-`OWNER/REPO#PR->BASE@FULLHEAD` in Where. For a non-force push of the item's own reviewed
+`OWNER/REPO#PR->BASE@FULLHEAD` in Where. For a non-force push of the item's own
 work branch, use `OWNER/REPO:refs/heads/WORK-BRANCH` and run from the source checkout.
 An exact destination lease uses `OWNER/REPO:refs/heads/BRANCH@DESTINATION_SHA`.
 For an item card covering both pushes and its merge, use

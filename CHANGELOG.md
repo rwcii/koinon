@@ -11,8 +11,7 @@ into a dated release section when promoted to `main`.
   pushes and a merge bound to the exact head with passing review statuses.
   The executor and `board-verdict.sh` require the base for both forms.
   Verdict pushes require Git 2.32 or later for isolated Git configuration.
-  An item approval can name its work branch for repeated non-force pushes of its reviewed
-  commits. The local `decision_get` reply and dashboard card lookup show up to 16 recent
+  The local `decision_get` reply and dashboard card lookup show up to 16 recent
   command runs. Linked replies omit them.
   Install and setup can offer the native command rule for Codex, Claude Code and Antigravity.
   The permissions report names Codex's separate command rules file in

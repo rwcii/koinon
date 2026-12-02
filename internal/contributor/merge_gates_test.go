@@ -229,6 +229,7 @@ func TestBoardVerdictScript(t *testing.T) {
 		{"approval of the exact head", card("approved", 3, 3, names), gateHead, "board-verdict: success on " + gateHead, nil, true},
 		{"the pull request moved", card("approved", 3, 3, names), strings.Repeat("f", 40), "a new head needs a new card", nil, false},
 		{"the pull request base moved", card("approved", 3, 3, names), gateHead, "is not the target rwcii/koinon#42->main@" + gateHead, nil, false},
+		{"maintainer promotion", card("approved", 3, 3, "rwcii/koinon#42->main@"+gateHead), gateHead, "the maintainer merges Koinon promotion pull requests", nil, false},
 		{"old merge form", card("approved", 3, 3, "rwcii/koinon#42@"+gateHead), gateHead, "is not the target " + names, nil, false},
 		{"declined", card("declined", 3, 3, names), gateHead, "has no approval (verdict: declined)", nil, false},
 		{"no verdict", card("", 3, 0, names), gateHead, "has no approval (verdict: none)", nil, false},
@@ -246,7 +247,7 @@ func TestBoardVerdictScript(t *testing.T) {
 			e := newGateEnv(t)
 			e.write(t, "card.json", c.card)
 			e.write(t, "head", c.prHead+"\n")
-			if c.name == "the pull request base moved" {
+			if c.name == "the pull request base moved" || c.name == "maintainer promotion" {
 				e.write(t, "base", "main\n")
 			}
 			args := c.args
