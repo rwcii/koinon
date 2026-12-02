@@ -5,6 +5,9 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- The MCP first-connect instructions explain when to use the decision board and keep
+  working. The agent guide adds the workflow rules and an index of shipped skills (#870).
+
 - Paired pull requests and review comments record agent family, model and exact review head.
   At sprint closeout, `scripts/pair-quality.sh` reports the recorded review evidence and gaps
   by family and model. Adopting projects can get it as `setup.pair-quality-reporter` (#858).
