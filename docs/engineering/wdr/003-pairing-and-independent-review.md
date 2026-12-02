@@ -199,14 +199,27 @@ The `check` skill's general report already names the exact tested commit. It inc
 built artifact results with its other results. WDR 004, Decision 3 governs the underlying
 local checks.
 
-**Koinon's host-native artifact check and output redaction (#864 — Proposed, waiting for the
-maintainer's decision):** `.koinon/skills/check.md` names the host-native `./cmd/koinon`
-binary under `Built artifact checks`: when a change's checks build it, build it to a private
-temporary path, set `KOINON_BUILT_BINARY` to that exact path, run
-`"$KOINON_BUILT_BINARY" version` as the check user, and record the exit code and version
-output with the tested commit. Before sharing artifact output in review text, `check` removes
-private paths, credentials and private identifiers while keeping the local exit status and
-safe output. Native service-manager checks stay on disposable CI runners under WDR 006.
+**Koinon's host-native artifact check and output redaction (#864).**
+
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-02 (decision board, approved).
+- **Context:** After #855 added the optional `Built artifact checks` fact, Koinon's own
+  `.koinon/skills/check.md` had no named host artifact example, and #864 noted that a startup
+  command can print private configuration. The options were naming the host-native CLI binary
+  with a redaction rule, leaving artifact checks optional with no Koinon entry, or adding a
+  deployment-style native check.
+- **Decision:** `.koinon/skills/check.md` names the host-native `./cmd/koinon` binary under
+  `Built artifact checks`: when a change's checks build it, build it to a private temporary
+  path, set `KOINON_BUILT_BINARY` to that exact path, run `"$KOINON_BUILT_BINARY" version` as
+  the check user, and record the exit code and version output with the tested commit. Before
+  sharing artifact output in review text, `agents/skills/check/SKILL.md` requires removing
+  private paths, credentials and private identifiers while keeping the local exit status and
+  safe output.
+- **Reason and scope:** Running the built CLI exercises the produced executable in the target
+  form this project can verify locally, and redacting the brief review excerpt prevents a
+  startup diagnostic from exposing private configuration. Scope covers Koinon's own check
+  facts and the `check` skill's shared output rule; native service-manager checks remain on
+  disposable CI runners under WDR 006.
 
 ### Alternatives Considered
 
@@ -214,6 +227,8 @@ safe output. Native service-manager checks stay on disposable CI runners under W
 | ----------- | ----------- | ------------ |
 | Swap on a timer | Trade roles after a fixed time | The new driver can start from a broken, uncommitted state |
 | Never swap | One session drives the whole task | The maintainer asked the pair to trade off |
+| No Koinon entry (#864) | Keep artifact checks optional with no entry in `.koinon/skills/check.md` | Leaves Koinon's own application of the procedure implicit with no local example |
+| Deployment-style native check (#864) | Exercise service startup as the artifact check | Requires a disposable runner with a service manager; already covered by WDR 006 |
 
 ### Rationale
 
@@ -425,5 +440,5 @@ The other practices shipped in the shared skills without a recorded maintainer d
 | 2026-12-01 | Decision 2: pair checkpoints carry evidence for the project's built artifact checks (#855) |
 | 2026-12-01 | Decision 3: record model and family in paired review evidence and report it at sprint closeout (#858) |
 | 2026-12-02 | Decision 3: quote the pair quality approval and condition, and describe linked-issue checkpoints (#858) |
-| 2026-12-02 | Decision 2 (Proposed, waiting for the maintainer's decision): adopt `Built artifact checks` in `.koinon/skills/check.md` for `./cmd/koinon` and require redacting private paths, credentials and private identifiers before sharing artifact output (#864) |
+| 2026-12-02 | Decision 2: record Robert Capps's approval of Koinon's host-native `./cmd/koinon` `Built artifact checks` entry and `check` output redaction rule (#864) |
 | 2026-12-02 | Decision 2: state the approved checkpoint evidence in the decision and clarify the check report scope (#864) |
