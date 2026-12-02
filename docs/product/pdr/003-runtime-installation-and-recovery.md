@@ -365,13 +365,17 @@ and Decision 6 gives what it then reports.
 **Local update notification and on-request release check (#782 — Proposed, waiting for the
 maintainer's decision):** `koinon status` adds `cli_version` (the invoked CLI's release
 version) and, when it differs from the running daemon's `version`, adds `version_mismatch:
-true` and `next_step` derived from `install.PlanSteps` (such as `koinon install --system` on a
-macOS system daemon or `koinon install`). The dashboard checks locally (with no outbound
-network call) whether a local `koinon` binary differs from the running daemon version and
-shows a short header notice and a Health view detail with the next step when it does, and no
-notice when versions match. Checking for a newer published GitHub release is strictly on
-explicit request via `koinon version --check` (`latest_release`, `update_available`). Plain
-`koinon version` and the daemon make no outbound release requests.
+true` and `next_step` derived from `install.PlanSteps` with the same planner inputs as
+`koinon install --plan` (`Version`, explicit `--state-dir`, source/Homebrew opt path, and
+`--system` selection). The dashboard inspects known local installation paths read-only (no
+process execution and no outbound network call) for every daemon build, including development
+builds, reading embedded Go build info with a size bound or falling back to a file-identity
+comparison (`differs`), and shows a short header notice and a Health view detail with the
+planner's next step when a local binary differs from the running daemon, and no notice when
+it matches. Checking for a newer published GitHub release is strictly on explicit request via
+`koinon version --check` (`latest_release`, `update_available`), comparing releases by SemVer
+2.0.0 precedence (development builds report `latest_release` with `update_available: false`).
+Plain `koinon version` and the daemon make no outbound release requests.
 
 ### Alternatives Considered
 

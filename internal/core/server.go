@@ -37,6 +37,9 @@ type Config struct {
 	// LocalUpdate overrides the local binary update detector in tests; nil uses the
 	// default local-only binary probe (#782).
 	LocalUpdate func(context.Context) *LocalUpdateNotice
+	// PlanUpdateStep resolves the exact install command for a mismatched local binary using
+	// the installation planner (#782).
+	PlanUpdateStep func(ctx context.Context, candidate, candidateVersion string) string
 	// linkHooks sets a test's link hooks, such as its dial and clock, before any goroutine of
 	// the daemon starts, so a restored Remote reads them without a race (#773). Production
 	// callers leave it nil.
@@ -143,7 +146,7 @@ func Start(c Config) (*Daemon, error) {
 		defer cancel()
 		lookup(ctx)
 	}()
-	d := &Daemon{release: c.Release, update: localUpdateCache{probe: c.LocalUpdate}, lock: lock, errors: make(chan error, 3), stop: make(chan struct{}), root: root, launch: runLauncher, catalog: catalog, workNoticeSignal: make(chan struct{}, 1), notices: make(chan struct{}, 1)}
+	d := &Daemon{release: c.Release, update: localUpdateCache{probe: c.LocalUpdate, planStep: c.PlanUpdateStep}, lock: lock, errors: make(chan error, 3), stop: make(chan struct{}), root: root, launch: runLauncher, catalog: catalog, workNoticeSignal: make(chan struct{}, 1), notices: make(chan struct{}, 1)}
 	d.logEvent = c.LogEvent
 	d.remote.manager = remote.Manager{Adapter: c.Tailscale}
 	if c.linkHooks != nil {

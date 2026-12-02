@@ -9,10 +9,14 @@ and macOS. When `PATH` does not reach the installed binary, follow the install r
 
 `koinon status` includes `cli_version` alongside the running daemon's `version`. When the
 invoked CLI differs from the running daemon, it adds `version_mismatch: true` and `next_step`
-(using the same rules as `koinon install --plan`). The dashboard also checks local binaries
-without making network requests and shows a short header notice and a Health detail when a
-local binary differs from the running daemon. To check GitHub for a newer published release
-on demand, run `koinon version --check` (#782).
+from the same installation planner as `koinon install --plan` (preserving `Version`,
+`--state-dir`, Homebrew opt paths, and `--system`). The dashboard also inspects known local
+installation paths read-only (never executing candidate binaries and making no network
+requests) for every daemon build, including development builds, and shows a short header
+notice and a Health detail when a local binary's release version or content differs from the
+running daemon. To check GitHub for a newer published release on demand, run
+`koinon version --check` (compares releases by SemVer precedence; development builds report
+`latest_release` with `update_available: false`) (#782).
 
 ## Skills and setup catalog
 

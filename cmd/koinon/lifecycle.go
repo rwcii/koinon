@@ -21,6 +21,7 @@ import (
 	"github.com/rwcii/koinon/internal/library"
 	"github.com/rwcii/koinon/internal/mcp"
 	"github.com/rwcii/koinon/internal/platform"
+	"github.com/rwcii/koinon/internal/setup"
 	"github.com/rwcii/koinon/internal/upgrade"
 )
 
@@ -86,7 +87,7 @@ func versionCommand(ctx context.Context, args []string, out io.Writer) error {
 			return usageError{"release_check_failed", err.Error()}
 		}
 		payload["latest_release"] = latest
-		payload["update_available"] = latest != "" && latest != version
+		payload["update_available"] = releaseUpdateAvailable(version, latest)
 	}
 	return printJSON(out, payload)
 }
@@ -148,18 +149,178 @@ func enrichStatus(ctx context.Context, raw []byte, cliVersion string, nextStep f
 	return encoded
 }
 
-// statusNextStep reuses install.PlanSteps to report the exact local command that resolves a
-// binary-vs-daemon version mismatch (#782).
-func statusNextStep(ctx context.Context, state, address string) string {
+// releaseUpdateAvailable reports whether latestRelease has strictly higher SemVer 2.0.0
+// precedence than localVersion (#782). Development or non-semver builds return false so
+// local builds are not falsely ordered against published releases.
+func releaseUpdateAvailable(localVersion, latestRelease string) bool {
+	cmp, ok := compareSemver(localVersion, latestRelease)
+	return ok && cmp < 0
+}
+
+type semver struct {
+	major, minor, patch int
+	prerelease          []string
+}
+
+func parseSemver(raw string) (semver, bool) {
+	s := strings.TrimPrefix(strings.TrimSpace(raw), "v")
+	if s == "" {
+		return semver{}, false
+	}
+	if corePart, _, ok := strings.Cut(s, "+"); ok {
+		s = corePart
+	}
+	var pre []string
+	if corePart, prePart, ok := strings.Cut(s, "-"); ok {
+		if prePart == "" {
+			return semver{}, false
+		}
+		pre = strings.Split(prePart, ".")
+		for _, id := range pre {
+			if id == "" {
+				return semver{}, false
+			}
+		}
+		s = corePart
+	}
+	parts := strings.Split(s, ".")
+	if len(parts) != 3 {
+		return semver{}, false
+	}
+	nums := make([]int, 3)
+	for i, p := range parts {
+		if p == "" || (len(p) > 1 && p[0] == '0') {
+			return semver{}, false
+		}
+		n, err := strconv.Atoi(p)
+		if err != nil || n < 0 {
+			return semver{}, false
+		}
+		nums[i] = n
+	}
+	return semver{major: nums[0], minor: nums[1], patch: nums[2], prerelease: pre}, true
+}
+
+func compareSemver(a, b string) (int, bool) {
+	va, okA := parseSemver(a)
+	vb, okB := parseSemver(b)
+	if !okA || !okB {
+		return 0, false
+	}
+	for _, pair := range [][2]int{{va.major, vb.major}, {va.minor, vb.minor}, {va.patch, vb.patch}} {
+		if pair[0] < pair[1] {
+			return -1, true
+		}
+		if pair[0] > pair[1] {
+			return 1, true
+		}
+	}
+	switch {
+	case len(va.prerelease) == 0 && len(vb.prerelease) == 0:
+		return 0, true
+	case len(va.prerelease) == 0:
+		return 1, true
+	case len(vb.prerelease) == 0:
+		return -1, true
+	}
+	for i := 0; i < len(va.prerelease) && i < len(vb.prerelease); i++ {
+		if va.prerelease[i] == vb.prerelease[i] {
+			continue
+		}
+		na, errA := strconv.Atoi(va.prerelease[i])
+		nb, errB := strconv.Atoi(vb.prerelease[i])
+		switch {
+		case errA == nil && errB == nil:
+			if na < nb {
+				return -1, true
+			}
+			return 1, true
+		case errA == nil:
+			return -1, true
+		case errB == nil:
+			return 1, true
+		case va.prerelease[i] < vb.prerelease[i]:
+			return -1, true
+		default:
+			return 1, true
+		}
+	}
+	switch {
+	case len(va.prerelease) < len(vb.prerelease):
+		return -1, true
+	case len(va.prerelease) > len(vb.prerelease):
+		return 1, true
+	default:
+		return 0, true
+	}
+}
+
+// statusNextStep reuses install.PlanSteps with the same inputs as `koinon install --plan`
+// (Version, explicit --state-dir, Source/Homebrew opt, and system selection) to report the
+// exact local command that resolves a binary-vs-daemon version mismatch (#782).
+func statusNextStep(ctx context.Context, state string, stateGiven bool, address string) string {
 	exe, err := os.Executable()
 	if err != nil {
-		return "koinon install --plan"
+		return fallbackPlanCommand("", state, stateGiven)
 	}
-	plan, err := install.PlanSteps(ctx, install.Options{Source: exe, StateDir: state, Address: address})
-	if err == nil && len(plan.Steps) > 0 {
-		return plan.Steps[0].Command
+	return planMismatchStep(ctx, install.Options{
+		Source:    exe,
+		StateDir:  state,
+		PlanState: stateGiven,
+		Address:   address,
+		Version:   version,
+	})
+}
+
+// dashboardUpdatePlanStep wires the daemon's local update detector to the same install
+// planner used by `koinon install --plan` (#782).
+func dashboardUpdatePlanStep(state string, stateGiven bool, address string) func(context.Context, string, string) string {
+	return func(ctx context.Context, candidate, candidateVersion string) string {
+		return planMismatchStep(ctx, install.Options{
+			Source:    candidate,
+			StateDir:  state,
+			PlanState: stateGiven,
+			Address:   address,
+			Version:   candidateVersion,
+		})
 	}
-	return "koinon install --plan"
+}
+
+func planMismatchStep(ctx context.Context, o install.Options) string {
+	plan, err := install.PlanSteps(ctx, o)
+	if err == nil {
+		for _, step := range plan.Steps {
+			if resolvesMismatch(step.Reasons) {
+				return step.Command
+			}
+		}
+	}
+	return fallbackPlanCommand(o.Source, o.StateDir, o.PlanState)
+}
+
+func resolvesMismatch(reasons []install.PlanReason) bool {
+	for _, r := range reasons {
+		switch r.Code {
+		case "python_install", "not_installed", "binary_differs", "homebrew_link_differs", "no_current_daemon", "entry_needs_install":
+			return true
+		}
+	}
+	return false
+}
+
+func fallbackPlanCommand(source, state string, stateGiven bool) string {
+	bin := "koinon"
+	if source != "" {
+		if opt := platform.HomebrewOpt(source); opt != "" {
+			source = opt
+		}
+		bin = setup.ShellWord(source)
+	}
+	cmd := bin + " install --plan"
+	if stateGiven && state != "" {
+		cmd += " --state-dir " + setup.ShellWord(state)
+	}
+	return cmd
 }
 
 // planCommand prints the plan's commands, one per line, or that the installation is current

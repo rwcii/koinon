@@ -152,9 +152,10 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 				*listen6 = defaults[1]
 			}
 		}
-		return serve(ctx, *state, []string{*listen, *listen6}, *lockWait, out)
+		return serve(ctx, *state, stateDirGiven(flags), []string{*listen, *listen6}, *lockWait, out)
 	}
 	given := addressGiven(flags)
+	stateGiven := stateDirGiven(flags)
 	if err := resolveAddress(flags); err != nil {
 		return err
 	}
@@ -176,7 +177,17 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 			Tmux:        mcp.RunTmux, Parents: platform.ProcessParents, TmuxExecutable: mcp.LookTmux,
 			Version: version, Changed: changed, Replace: replace, Resume: []byte(resume), Stderr: os.Stderr}, in, out)
 	}
-	return call(ctx, args[0], *state, *address, as, after, limit, participant, replyTo, flags.Args(), in, out)
+	return call(ctx, args[0], *state, stateGiven, *address, as, after, limit, participant, replyTo, flags.Args(), in, out)
+}
+
+func stateDirGiven(flags *flag.FlagSet) bool {
+	given := false
+	flags.Visit(func(f *flag.Flag) {
+		if f.Name == "state-dir" {
+			given = true
+		}
+	})
+	return given
 }
 
 // daemonLog receives the daemon's lifecycle lines; the service manager sends standard error
@@ -204,7 +215,7 @@ func lifecycleLog() func(event string, fields map[string]any) {
 // serve runs the daemon. With lockWait, a daemon that finds the lock held retries every 2
 // seconds for that long and then exits with status 0, so a service manager does not restart
 // it in a loop while another daemon runs.
-func serve(ctx context.Context, state string, listen []string, lockWait time.Duration, out io.Writer) error {
+func serve(ctx context.Context, state string, stateGiven bool, listen []string, lockWait time.Duration, out io.Writer) error {
 	logEvent := lifecycleLog()
 	// The executable is recorded first, so an upgrade during the start is still seen.
 	watchCtx, stopWatch := context.WithCancel(ctx)
@@ -225,9 +236,14 @@ func serve(ctx context.Context, state string, listen []string, lockWait time.Dur
 	deadline := time.Now().Add(lockWait)
 	waited := false
 	var d *core.Daemon
+	listenAddress := ""
+	if len(listen) > 0 {
+		listenAddress = listen[0]
+	}
+	planUpdate := dashboardUpdatePlanStep(state, stateGiven, listenAddress)
 	for {
 		var err error
-		d, err = core.Start(core.Config{StateDir: state, Listen: listen, Release: version, LogEvent: logEvent})
+		d, err = core.Start(core.Config{StateDir: state, Listen: listen, Release: version, LogEvent: logEvent, PlanUpdateStep: planUpdate})
 		if err == nil {
 			break
 		}
@@ -536,7 +552,7 @@ func registerDeepSeek(ctx context.Context, args []string, out io.Writer) error {
 }
 
 // call runs one client command against the daemon's API and prints its JSON response.
-func call(ctx context.Context, command, state, address string, as *string, after, limit, participant, replyTo *int64, args []string, in io.Reader, out io.Writer) error {
+func call(ctx context.Context, command, state string, stateGiven bool, address string, as *string, after, limit, participant, replyTo *int64, args []string, in io.Reader, out io.Writer) error {
 	var caller core.Key
 	if as != nil {
 		family, id, found := strings.Cut(*as, ":")
@@ -634,7 +650,7 @@ func call(ctx context.Context, command, state, address string, as *string, after
 	}
 	if command == "status" {
 		result = enrichStatus(ctx, result, version, func(ctx context.Context) string {
-			return statusNextStep(ctx, state, address)
+			return statusNextStep(ctx, state, stateGiven, address)
 		})
 	}
 	_, err = fmt.Fprintln(out, string(result))

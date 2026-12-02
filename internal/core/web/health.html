@@ -1,6 +1,6 @@
 {{define "list"}}<dl>
 <dt>Daemon</dt><dd>running since {{.Data.Started.UTC.Format "2006-01-02 15:04:05Z"}}, revision <code>{{.Data.Revision}}</code>, schema {{.Data.Schema}}</dd>
-{{with .Data.Update}}<dt>Update available</dt><dd>local binary <code>{{.LocalVersion}}</code> differs from running daemon <code>{{.RunningVersion}}</code>; run <code>{{.NextStep}}</code></dd>{{end}}
+{{with .Data.Update}}<dt>Update available</dt><dd>{{if eq .LocalVersion "differs"}}local binary differs from running daemon <code>{{.RunningVersion}}</code>{{else}}local binary <code>{{.LocalVersion}}</code> differs from running daemon <code>{{.RunningVersion}}</code>{{end}}; run <code>{{.NextStep}}</code></dd>{{end}}
 <dt>Listeners</dt><dd>{{range $i, $l := .Data.Listeners}}{{if $i}}, {{end}}<code>{{$l}}</code>{{end}}</dd>
 <dt>Sessions</dt><dd>{{index .Data.Sessions "active"}} active, {{index .Data.Sessions "expired"}} expired, {{index .Data.Sessions "retired"}} retired</dd>
 <dt>Storage</dt><dd>{{.Data.Storage.Pages}} of {{.Data.Storage.MaxPages}} pages ({{pct .Data.Storage.Pages .Data.Storage.MaxPages}}), work debt {{.Data.Storage.WorkDebtPages}} pages, log {{.Data.Storage.LogBytes}} bytes{{with .Data.Storage.Blocked}}<br><strong>writes blocked: {{.}}</strong>{{end}}</dd>
