@@ -385,7 +385,7 @@ and Decision 6 gives what it then reports.
   constrains a path grant to file content and avoids restoring links or directories through
   the managed command. Removal preserves tracked changes and untracked and ignored files
   to keep review work and evidence.
-- **Git isolation:** The managed command discards inherited `GIT_` overrides and sets
+- **Git isolation (the authors' implementation design):** The managed command discards inherited `GIT_` overrides and sets
   `GIT_CONFIG_NOSYSTEM=1` and `GIT_CONFIG_GLOBAL` to the null device. This keeps settings from
   those files from shaping an unprompted call. It uses literal pathspecs, disables hooks,
   external filters and filesystem monitor commands, and ignores replacement objects so the
@@ -395,9 +395,10 @@ and Decision 6 gives what it then reports.
   LFS show the stored content. It sets `protocol.allow=never`, `submodule.recurse=false` and
   `GIT_NO_LAZY_FETCH=1` to keep Git operations within the local objects and checkout. Partial
   clones that need missing objects and checkouts that require a global `safe.directory`
-  exception are outside this workflow. These choices follow the path and execution
-  boundaries of [issue #853](https://github.com/rwcii/koinon/issues/853).
-- **Skill scope:** #853 changes both review skills to refer to the installed family guide.
+  exception are outside this workflow. The authors chose these limits to follow the path
+  and execution boundaries of [issue #853](https://github.com/rwcii/koinon/issues/853); they
+  are not part of the quoted approval.
+- **Skill scope (the authors' implementation design):** #853 changes both review skills to refer to the installed family guide.
   The Antigravity guide gives the managed forms. The follow-up in #836 replaces the raw
   Antigravity cleanup grants and keeps the other families' cleanup forms.
 
@@ -617,3 +618,4 @@ the approval of a plan; the rest is shipped behavior the maintainer has not yet 
 | 2026-12-02 | Decision 4: use workspace-bound review IDs and a private opt-in Antigravity rule set (#853) |
 | 2026-12-02 | Decision 4: replace the Antigravity review-session deny regex with six command prefixes (#853) |
 | 2026-12-02 | Decision 4: document managed Git configuration isolation and separate the Antigravity implementation design from the approvals (#853) |
+| 2026-12-02 | Decision 4: label the Git isolation and skill scope bullets as the authors' implementation design (#853) |
