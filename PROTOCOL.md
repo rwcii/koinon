@@ -1474,6 +1474,11 @@ pane matches `%` followed by 1–9 digits. The optional `executable` (#418) is t
 that the session's own terminal runs, with the same path rules as the socket. Invalid values
 return `invalid_request`.
 
+Schema 41 (#883) adds `sender_session TEXT NOT NULL DEFAULT ''` to `messages` and
+`room_posts`. Existing rows retain their sender name and start with an empty sender
+session. Newly delivered local messages and room posts capture the verified sender
+session name when it is available.
+
 Schema 40 (#746 chunk 01) rebuilds `decision_recipients` (SQLite cannot widen a CHECK in
 place) so that `kind` adds `remote`, with `pair_id` and `remote_name`; adds `pair_id` and
 `remote_name` to `decision_deliveries`; adds `decision_notices` (one short notice per event and

@@ -434,3 +434,4 @@ current practice. This record remains a draft.
 | 2026-12-01 | Decision 1: agents' design for Linux Antigravity pane wakes, notice accounting and Stop backoff. No maintainer decision found (#844) |
 | 2026-12-02 | Align the summary and conclusion with Decision 1 and clarify adapter behavior (#861) |
 | 2026-12-02 | Decision 5: record the approved `manage` skill and team assignments (#829) |
+| 2026-12-02 | Decision 4: clarify the installed Claude executable and command caller across `/clear` (#859) |

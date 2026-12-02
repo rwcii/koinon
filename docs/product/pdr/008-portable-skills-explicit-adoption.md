@@ -431,12 +431,15 @@ procedures stay offered and not adopted.
 
 **Preflight report check for adopting projects (#815).** The 2026-11-25 review of #814
 found that a lens worker can see the account's email address and the publication check was
-available only from Koinon's checkout. The catalog offers the report check as
+available only from Koinon's checkout. Robert Capps specified that "an adopting project can
+run the same report check that Koinon's publish step runs, from the installed release."
+See [issue #815](https://github.com/rwcii/koinon/issues/815).
+The agents' implementation offers the report check as
 `setup.preflight-report-check`, at `scripts/koinon-preflight-report-check.sh` in the
 project. The project can run it locally for secrets, private paths and email addresses before
 posting a report. Koinon's publisher calls the source checker, and the catalog inlines the
-same shared credential table in the standalone script. The requirement is recorded in
-[#815](https://github.com/rwcii/koinon/issues/815).
+same shared credential table in the standalone script. Status is implemented. Scope covers
+the shared report scan and its use by Koinon's publisher and adopting projects.
 
 **Changed on 2026-12-02: pair quality at sprint closeout (#858).** WDR 003, Decision 3
 records the maintainer's decision and the agents' implementation. Stage 2 of `sprint-closeout`
@@ -501,3 +504,4 @@ drift defect are ordinary corrections; they add no product decision.
 | 2026-11-24 | Decision 5: five lenses; the preflight skill's Standard lenses section, after the change of 2026-11-24 to WDR 004, Decision 8 (#812) |
 | 2026-11-25 | Decision 5: the preflight runner as a setup item and `koinon preflight brief` (#814) |
 | 2026-12-02 | Decision 5: sprint-closeout pair quality facts, the catalog reporter and preflight lens evidence (#858, WDR 003, Decision 3) |
+| 2026-12-02 | Decision 5: offer the preflight report privacy check as a standalone catalog item (#815) |

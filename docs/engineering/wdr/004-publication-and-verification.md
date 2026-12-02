@@ -504,7 +504,8 @@ below):
 - The `release` skill stops when the promotion pull request and its evidence are ready and
   reports to the maintainer. The maintainer merges into `main`; the agent then pushes the tag
   and checks the publish steps. This partly restores the maintainer's gate on each release that
-  WDR 002, Decision 6 recorded before #487, and changes that Decision for Koinon.
+  WDR 002, Decision 6 recorded before #487, and changes that Decision for Koinon. PDR 005,
+  Decision 3 governs a separate approved card for a push to `develop` or `main`.
 - The skills take the gates from the optional facts "Merge approval" (`ship`, default "none")
   and "Promotion merge" (`release`, default "the promotion policy"). A project without them
   keeps its steps. Koinon's `.koinon/skills/ship.md` and `release.md` opt in, and Koinon adopts
@@ -561,7 +562,10 @@ below):
   - The first-adoption exception: the change that adopts preflight has a base with no lens
     policy, so its run takes the head's policy and says so in its result.
 
-- **Agents' design for worker containment and timeouts (#802).** Before starting workers,
+- **Agents' design for worker containment and timeouts (#802).** Source is the agents'
+  implementation of the robustness fixes in #802. Status is implemented. Scope covers
+  the catalog preflight runner, public report scan and decision daemon credential check.
+  Before starting workers,
   the runner checks symbolic links in the frozen worktree. A link that resolves outside the
   checkout stops the run to keep the lens within the reviewed content. Each lens has a
   1,800-second default deadline so a stalled worker cannot hold the run open. Set

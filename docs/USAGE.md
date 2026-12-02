@@ -148,7 +148,10 @@ else. A lens worker can see the account's email address, so the author reads eac
 removes an email address, a private path or a secret before the publish step posts it. A `## NAME`
 section with no text turns on the standard lens NAME of the `preflight` skill. The runner takes its
 brief from `agents/skills/preflight/SKILL.md` at the same commit when the repository's copy has
-that lens, and otherwise from the installed release:
+that lens, and otherwise from the installed release. Each lens has a deadline of 1,800
+seconds by default. Set `PREFLIGHT_WORKER_TIMEOUT_SECONDS` to a positive integer to change
+it. The runner records an expired lens as failed and continues with the next lens.
+To retrieve the installed wording brief, run
 
 ```sh
 koinon preflight brief wording
@@ -222,6 +225,10 @@ When the review has ended and the checkout is unused, run `koinon review-worktre
 The command keeps the checkout if Git reports changes, untracked or ignored files, or
 another cleanup error. Antigravity can run each command as a standalone tool call in its
 source workspace.
+
+The CLI reports `invalid_request` for invalid arguments, `review_worktree_refused`
+when a managed checkout check refuses the operation, and `review_worktree_failed`
+for other local failures.
 
 ## Messages and participants
 
@@ -457,6 +464,10 @@ Put the command in the card's command list. For a GitHub merge-only card, use
 `OWNER/REPO#PR->BASE@FULLHEAD` in Where. For a non-force push of the item's own
 work branch, use `OWNER/REPO:refs/heads/WORK-BRANCH` and run from the source checkout.
 An exact destination lease uses `OWNER/REPO:refs/heads/BRANCH@DESTINATION_SHA`.
+It requires a separate approved push card that lists the command with its exact
+source commit and destination lease. The maintainer merges Koinon promotion pull
+requests into `main`. PDR 005, Decision 3 covers separately approved pushes to
+`develop` or `main`.
 For an item card covering both pushes and its merge, use
 `OWNER/REPO:refs/heads/WORK-BRANCH->BASE` before the PR exists, or
 `OWNER/REPO:refs/heads/WORK-BRANCH#PR->BASE` for a known PR. List the push and merge
