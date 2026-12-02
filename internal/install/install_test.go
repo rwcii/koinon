@@ -1346,15 +1346,23 @@ func TestInstallRemovesRetiredTeamSkillsAndOpenCodeCommands(t *testing.T) {
 		}
 	}
 
-	const koinonEntry = "---\nname: koinon-refusal-review\ndescription: \"old\"\n---\n\nCall the koinon library_read tool for item skill.refusal-review and follow the returned procedure.\n"
+	intactEntry := func(name, item string) string {
+		return "---\nname: " + name + "\ndescription: \"old\"\n---\n\n" +
+			"Call the koinon library_read tool for item skill." + item + " and follow the returned procedure. It reads\n" +
+			"this repository's facts from .koinon/skills/" + item + ".md as its Repository facts section says. If the\n" +
+			"tool is unavailable, stop and report that.\n"
+	}
 	const personalEntry = "---\nname: koinon-refusal-review\n---\n\npersonal custom review instructions\n"
+	editedEntry := intactEntry("koinon-refusal-audit", "refusal-audit") + "\nPersonal appended note.\n"
 
 	claudeRetired := core.ClaudeSkillPath(e.o.ClaudeConfig, "koinon-refusal-review")
 	claudeRetiredAudit := core.ClaudeSkillPath(e.o.ClaudeConfig, "koinon-refusal-audit")
 	codexPersonal := core.CodexSkillPath(e.o.Services.Home, "koinon-refusal-review")
-	writeFile(claudeRetired, koinonEntry)
-	writeFile(claudeRetiredAudit, koinonEntry)
+	codexEdited := core.CodexSkillPath(e.o.Services.Home, "koinon-refusal-audit")
+	writeFile(claudeRetired, intactEntry("koinon-refusal-review", "refusal-review"))
+	writeFile(claudeRetiredAudit, intactEntry("koinon-refusal-audit", "refusal-audit"))
 	writeFile(codexPersonal, personalEntry)
+	writeFile(codexEdited, editedEntry)
 
 	opencodeRetired := core.OpenCodeCommandPath(e.o.Opencode, "koinon-refusal-review")
 	opencodePersonal := core.OpenCodeCommandPath(e.o.Opencode, "koinon-refusal-audit")
@@ -1376,6 +1384,9 @@ func TestInstallRemovesRetiredTeamSkillsAndOpenCodeCommands(t *testing.T) {
 	}
 	if data, err := os.ReadFile(codexPersonal); err != nil || string(data) != personalEntry {
 		t.Errorf("personal skill file was modified: %q %v", data, err)
+	}
+	if data, err := os.ReadFile(codexEdited); err != nil || string(data) != editedEntry {
+		t.Errorf("edited skill file with marker was modified: %q %v", data, err)
 	}
 	if data, err := os.ReadFile(opencodePersonal); err != nil || string(data) != "personal opencode command\n" {
 		t.Errorf("personal OpenCode command was modified: %q %v", data, err)

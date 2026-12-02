@@ -50,7 +50,7 @@ func RetiredTeamSkillNames() []string {
 	return []string{"koinon-refusal-review", "koinon-refusal-audit"}
 }
 
-// RemoveRetiredTeamSkill removes a retired Koinon-owned skill entry at path.
+// RemoveRetiredTeamSkill removes an intact retired Koinon-owned skill entry at path.
 func RemoveRetiredTeamSkill(path string) (string, error) {
 	if linkedEntry(path) {
 		return "kept", nil
@@ -61,7 +61,7 @@ func RemoveRetiredTeamSkill(path string) (string, error) {
 		return "", err
 	}
 	data, err := readBounded(path, 64<<10)
-	if err != nil || !bytes.Contains(data, []byte(teamSkillMark)) {
+	if err != nil || !retiredTeamSkillIntact(filepath.Base(filepath.Dir(path)), data) {
 		return "kept", nil
 	}
 	if err := os.Remove(path); err != nil {
@@ -69,6 +69,30 @@ func RemoveRetiredTeamSkill(path string) (string, error) {
 	}
 	os.Remove(filepath.Dir(path))
 	return "removed", nil
+}
+
+func retiredTeamSkillIntact(name string, data []byte) bool {
+	item, ok := strings.CutPrefix(name, "koinon-")
+	if !ok || item == "" {
+		return false
+	}
+	rest, ok := strings.CutPrefix(string(data), "---\nname: "+name+"\ndescription: ")
+	if !ok {
+		return false
+	}
+	desc, body, ok := strings.Cut(rest, "\n")
+	if !ok {
+		return false
+	}
+	unquoted, err := strconv.Unquote(desc)
+	if err != nil || strconv.Quote(unquoted) != desc {
+		return false
+	}
+	want := "---\n\n" +
+		"Call the koinon library_read tool for item skill." + item + " and follow the returned procedure. It reads\n" +
+		"this repository's facts from .koinon/skills/" + item + ".md as its Repository facts section says. If the\n" +
+		"tool is unavailable, stop and report that.\n"
+	return body == want
 }
 
 // TeamSkills returns the skill entries other than koinon-pickup, one for each skill of the
