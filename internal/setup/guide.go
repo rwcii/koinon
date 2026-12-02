@@ -153,9 +153,11 @@ decision_get, handle it, then decision_ack. decision_pending lists unacknowledge
 also after the message aged out; a superseded one means the item was reopened. Editing a
 decided item reopens it for a new verdict. A card on another computer that names you sends a
 notice; read and acknowledge it there (Other Koinon computers).
-Record each decision that you handle, except an fyi acknowledgement, in the repository that the
+When a verdict decides how the project works, record the decision in the repository that the
 item was created in, in the pull request that does the work: in the ADR, PDR, WDR or sprint
-document that holds the rule (#623). Koinon writes no record file. Write the decision
+document that holds the rule (WDR 001, Decision 7). A one-time approval, such as approval to
+merge one head, is recorded by the work it approves and needs no decision record section.
+Koinon writes no record file. Write the decision
 succinctly, with these parts: Decided by (the person's name, not a role), Date, Context (the
 question and the options), Decision, Reason and scope, and Review when (a known condition that
 calls for a review of the decision; leave it out when there is none). Put a declined decision

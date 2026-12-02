@@ -34,8 +34,8 @@ record with its source, scope, alternatives and status, and it sets how existing
 constraints are routed into records.
 
 A decision is stated once, in its record, as "Koinon currently does X because Y". Other text
-cites the record instead of restating it as a general rule. Each decision, from the decision
-board or given directly, is recorded in the document that holds its rule, with the decider's
+cites the record instead of restating it as a general rule. A decision that sets how the
+project works is recorded in the document that holds its rule, with the decider's
 name, the date, the context and the condition for its review, and never by its verdict ID.
 
 ---
@@ -351,11 +351,12 @@ the decision board (493-5, [#493 comment 6406505885](https://github.com/rwcii/ko
 
 ### Decision
 
-Each decision, from the decision board or given directly, is recorded in the repository that it
-decides for, in the pull request that does the work, in the ADR, PDR, WDR or sprint document
-that holds the rule. No other file records decisions: Koinon writes no record file, and a
-repository keeps no separate log of verdicts. The record is succinct and free of spelling and
-typing errors, and has these parts:
+A decision that sets how the project works, from the decision board or given directly, is
+recorded in the repository that it decides for, in the pull request that does the work, in
+the ADR, PDR, WDR or sprint document that holds the rule. The work itself records a one-time
+approval, such as approval to merge one head. Koinon writes no record file, and a repository
+keeps no separate log of verdicts. The record is succinct and free of spelling and typing
+errors, and has these parts:
 
 - **Decided by:** the name of the person who made the decision, not a role such as
   "maintainer" or "owner".
@@ -387,6 +388,22 @@ the file is gone, that no other tracked file names it except CHANGELOG.md, this 
 tests that refuse the name, and that each of its 25 card references is in an ADR, PDR or WDR.
 The `decision-citations` check refuses verdict IDs in pull request text in CI, and the
 `commit-msg` hook refuses them in commit messages.
+
+**Provenance (2026-11-27, #828):**
+
+- **Decided by:** Robert Capps.
+- **Date:** 2026-11-27.
+- **Context:** The installed guide told agents to record every decision except an fyi
+  acknowledgement. The verdict instruction limited records to decisions that set how the
+  project works. Agents reading the two texts reached different conclusions about a one-time
+  approval. The alternatives were to record each approval or align the guide with the verdict
+  instruction.
+- **Decision:** Record decisions that set how the project works in the governing document.
+  A one-time approval needs no record section. The approved work carries its evidence. For
+  a head-bound merge, the status on the head and the merged pull request provide that evidence
+  (WDR 004, Decision 8).
+- **Reason and scope:** Recording every one-time approval would make the project rules harder
+  to find. The installed guide takes the existing verdict instruction's condition.
 
 **Provenance (2026-11-16, #723):**
 
