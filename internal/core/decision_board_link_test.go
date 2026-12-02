@@ -8,6 +8,7 @@ import (
 	"net"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -339,8 +340,11 @@ func TestBoardRemoteFailures(t *testing.T) {
 	var opened sync.Once
 	open := func() { opened.Do(func() { close(release) }) }
 	t.Cleanup(open) // an early failure never leaves a request held in the hook
+	firstEntered := make(chan struct{})
+	var firstOnce sync.Once
 	hook(func(point string) error {
 		if point == "before-board" {
+			firstOnce.Do(func() { close(firstEntered) })
 			<-release
 		}
 		return nil
@@ -349,13 +353,36 @@ func TestBoardRemoteFailures(t *testing.T) {
 	if _, err := b.d.RemoteDecisionAck(ctx, agentKey(agent), "alpha", "", []int64{hung.ID}); errorCode(err) != "link_uncertain" || time.Since(start) > 5*time.Second {
 		t.Fatalf("hung computer: %v after %s", err, time.Since(start))
 	}
+	select {
+	case <-firstEntered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("hung computer request never reached before-board")
+	}
 	// A cancel of the local request ends the exchange at once.
 	cancelled, cancel := context.WithCancel(ctx)
-	time.AfterFunc(50*time.Millisecond, cancel)
+	defer cancel()
+	var cancelAt atomic.Int64
+	var cancelOnce sync.Once
+	hook(func(point string) error {
+		if point == "before-board" {
+			cancelOnce.Do(func() {
+				cancelAt.Store(time.Now().UnixNano())
+				cancel()
+			})
+			<-release
+		}
+		return nil
+	})
 	boardCallBudget = 5 * time.Second
-	start = time.Now()
-	if _, err := b.d.RemoteDecisionGet(cancelled, agentKey(agent), "alpha", "", "F-2"); errorCode(err) != "link_uncertain" || time.Since(start) > 2*time.Second {
-		t.Fatalf("cancel: %v after %s", err, time.Since(start))
+	if _, err := b.d.RemoteDecisionGet(cancelled, agentKey(agent), "alpha", "", "F-2"); errorCode(err) != "link_uncertain" {
+		t.Fatalf("cancel: %v", err)
+	}
+	sentAt := cancelAt.Load()
+	if sentAt == 0 {
+		t.Fatal("cancel request never reached before-board")
+	}
+	if elapsed := time.Since(time.Unix(0, sentAt)); elapsed > 2*time.Second {
+		t.Fatalf("cancel took %s after before-board", elapsed)
 	}
 	// Nothing commits while the request is held before the board. After the release, the sent
 	// acknowledgement can still commit: its client was told uncertain.

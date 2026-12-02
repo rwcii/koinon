@@ -5,6 +5,10 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- `TestBoardRemoteFailures` now orders the local request cancellation from the receiver's
+  `before-board` hook instead of a 50 ms wall-clock timer, preventing false timeouts before the
+  send under load (#879).
+
 ## 2026-12-02 — Pair quality reports and preflight evidence
 
 This release adds a catalog setup item for pair quality at sprint closeout and records
