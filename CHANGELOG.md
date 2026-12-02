@@ -25,6 +25,11 @@ into a dated release section when promoted to `main`.
   approval. Decision create and edit show the new Where forms in CLI usage and the MCP
   field description (#852).
 
+- `koinon review-worktree` manages detached review checkouts in a fixed private directory
+  (#853). Both review skills point to the installed family guide for checkout and cleanup.
+  The Antigravity guide supplies opt-in session settings with scoped managed commands and
+  denials for raw Git review commands.
+
 ## 2026-12-02 — Pair quality reports and preflight evidence
 
 This release adds a catalog setup item for pair quality at sprint closeout and records
