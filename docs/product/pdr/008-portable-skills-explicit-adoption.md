@@ -429,6 +429,15 @@ procedures stay offered and not adopted.
   and no lookup of its own. Scope: the runner and the brief command; `scripts/preflight-publish.sh`
   stays in Koinon's checkout.
 
+**Preflight report check for adopting projects (#815).** The 2026-11-25 review of #814
+found that a lens worker can see the account's email address and the publication check was
+available only from Koinon's checkout. The catalog offers the report check as
+`setup.preflight-report-check`, at `scripts/koinon-preflight-report-check.sh` in the
+project. The project can run it locally for secrets, private paths and email addresses before
+posting a report. Koinon's publisher calls the source checker, and the catalog inlines the
+same shared credential table in the standalone script. The requirement is recorded in
+[#815](https://github.com/rwcii/koinon/issues/815).
+
 **Changed on 2026-12-02: pair quality at sprint closeout (#858).** WDR 003, Decision 3
 records the maintainer's decision and the agents' implementation. Stage 2 of `sprint-closeout`
 uses the optional `Pair quality report command` and `Pair quality provenance command` facts

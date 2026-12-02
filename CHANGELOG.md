@@ -8,6 +8,8 @@ into a dated release section when promoted to `main`.
 - Preflight checks links before starting workers, gives each lens a configurable deadline,
   shares its credential patterns with the decision daemon and retains complete lines at
   the public report limit (#802).
+- Adopting projects can use `setup.preflight-report-check` to run Koinon's preflight check
+  for secrets, private paths and email addresses before publishing a report (#815).
 
 ## 2026-12-02 — Pair quality reports and preflight evidence
 

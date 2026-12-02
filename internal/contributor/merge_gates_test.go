@@ -337,6 +337,41 @@ func publishRepository(t *testing.T, e gateEnv) (string, string, string) {
 }
 
 func TestPreflightPublishScript(t *testing.T) {
+	catalog, err := library.Embedded("v9.9.9")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const itemID = "setup.preflight-report-check"
+	targets, err := catalog.Targets("codex", "project", itemID)
+	if err != nil || len(targets) != 1 {
+		t.Fatalf("catalog targets for %s: %v, %v", itemID, targets, err)
+	}
+	target := targets[0]
+	if target.Path != "scripts/koinon-preflight-report-check.sh" {
+		t.Fatalf("unexpected catalog target for %s: %q", itemID, target.Path)
+	}
+	checker := filepath.Join(t.TempDir(), filepath.Base(target.Path))
+	if err := os.WriteFile(checker, target.Expected, 0600); err != nil {
+		t.Fatal(err)
+	}
+	credentialPatterns := func(path string) string {
+		t.Helper()
+		out, err := exec.Command("sh", path, "--pattern", "secrets").CombinedOutput()
+		if err != nil || len(out) == 0 {
+			t.Fatalf("read checker patterns: %v %s", err, out)
+		}
+		return string(out)
+	}
+	if credentialPatterns(checker) != credentialPatterns(filepath.Join(root(t), "scripts", "preflight-report-check.sh")) {
+		t.Fatal("installed report checker and publisher use different credential patterns")
+	}
+	checkReport := func(t *testing.T, report, home string) (string, error) {
+		t.Helper()
+		cmd := exec.Command("sh", checker, report)
+		cmd.Env = append(os.Environ(), "HOME="+home)
+		out, err := cmd.CombinedOutput()
+		return string(out), err
+	}
 	statusOf := func(e gateEnv) string {
 		var last string
 		for _, line := range strings.Split(strings.TrimSpace(e.read("statuses.jsonl")), "\n") {
@@ -415,15 +450,22 @@ func TestPreflightPublishScript(t *testing.T) {
 		}
 	})
 	t.Run("a report with a secret or a private path", func(t *testing.T) {
+		const home = "/synthetic/custom-home"
 		for _, text := range []string{"token ghp_" + strings.Repeat("A", 36), "see /home/someone/.ssh/id_ed25519", "-----BEGIN OPENSSH PRIVATE KEY-----",
 			"key sk-proj-" + strings.Repeat("a", 30), "token eyJhbGciOiJIUzI1.eyJzdWIiOiIxMjM0", "the account is someone@example.com",
-			"see /var/home/someone/notes"} {
+			"see /var/home/someone/notes", "see " + home + "/notes"} {
 			e := newGateEnv(t)
 			repo, head, base := publishRepository(t, e)
 			reports := t.TempDir()
 			dir := writeResult(t, reports, head, base, "20261123T000000Z-0000000001", true, true)
-			os.WriteFile(filepath.Join(dir, "code.md"), []byte(text+"\nVERDICT: APPROVE\n"), 0600)
-			out, err := publish(t, e, repo, reports)
+			report := filepath.Join(dir, "code.md")
+			if err := os.WriteFile(report, []byte(text+"\nVERDICT: APPROVE\n"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if out, err := checkReport(t, report, home); err == nil || !strings.Contains(out, "has a secret, a private path or an email address") || strings.Contains(out, text) {
+				t.Fatalf("catalog checker result: %v %s", err, out)
+			}
+			out, err := e.run(t, repo, "preflight-publish.sh", []string{"PREFLIGHT_REPORTS=" + reports, "HOME=" + home}, "42")
 			if err == nil || !strings.Contains(out, "has a secret, a private path or an email address") || strings.Contains(e.read("calls"), "POST") {
 				t.Fatalf("%q: %v %s", text, err, out)
 			}
@@ -459,6 +501,11 @@ func TestPreflightPublishScript(t *testing.T) {
 				if err == nil || !strings.Contains(out, "has a secret, a private path or an email address") ||
 					strings.Contains(e.read("calls"), "POST") {
 					t.Fatalf("private report was not refused: %v %s", err, out)
+				}
+				out, err = checkReport(t, filepath.Join(dir, "code.md"), syntheticHome)
+				if err == nil || !strings.Contains(out, "has a secret, a private path or an email address") ||
+					strings.Contains(out, text) {
+					t.Fatalf("catalog checker result: %v %s", err, out)
 				}
 			})
 		}
@@ -518,7 +565,16 @@ func TestPreflightPublishScript(t *testing.T) {
 		repo, head, base := publishRepository(t, e)
 		reports := t.TempDir()
 		dir := writeResult(t, reports, head, base, "20261123T000000Z-0000000001", true, true)
-		os.WriteFile(filepath.Join(dir, "code.md"), []byte("docs/INSTALL.md names ~/.claude/skills and /root/.config.\nVERDICT: APPROVE\n"), 0600)
+		report := filepath.Join(dir, "code.md")
+		if err := os.WriteFile(report, []byte("docs/INSTALL.md names ~/.claude/skills and /root/.config.\nVERDICT: APPROVE\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if out, err := checkReport(t, report, "/synthetic/custom-home"); err != nil || out != "" {
+			t.Fatalf("catalog checker clean report: %v %s", err, out)
+		}
+		if out, err := checkReport(t, report+".missing", "/synthetic/custom-home"); err == nil || !strings.Contains(out, "expected a readable report file") {
+			t.Fatalf("catalog checker missing report: %v %s", err, out)
+		}
 		if out, err := publish(t, e, repo, reports); err != nil || !strings.Contains(e.read("comments.json"), "~/.claude/skills") {
 			t.Fatalf("%v %s", err, out)
 		}

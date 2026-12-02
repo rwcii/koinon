@@ -49,24 +49,13 @@ run=$(jq -r .run "$result")
 printf '%s\n' "$run" | grep -Eq '^[0-9]{8}T[0-9]{6}Z-[0-9]{10}$' || die "the result in $dir has an unexpected run name: $run"
 marker="<!-- koinon-preflight head=$head run=$run -->"
 
-# A report is posted in public: refuse one with a secret, a private path (a home directory that
-# names a person, or the running user's home) or an email address.
-# The daemon embeds this same list for decision text.
-formats="$(dirname "$0")/preflight-credential-formats.tsv"
-secrets=$(cut -f2- "$formats") || die "cannot read the shared credential formats"
-[ -n "$secrets" ] || die "the shared credential formats are empty"
-# grep accepts one pattern per line, while jq below takes a single expression.
-secrets=$(printf '%s\n' "$secrets" | paste -sd '|' -)
-private='/home/[A-Za-z0-9_]|/var/home/[A-Za-z0-9_]|/Users/[A-Za-z0-9_]|[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}'
+# Use the same report check as the installed catalog item (#815).
+checker=$(dirname "$0")/preflight-report-check.sh
+secrets=$(sh "$checker" --pattern secrets) || die "cannot load the report check"
 for report in "$dir"/*.md; do
 	[ -e "$report" ] || continue
 	case $report in *.prompt.md) continue ;; esac
-	scan=0
-	LC_ALL=C grep -Eq -e "$secrets" -e "$private" "$report" || scan=$?
-	[ "$scan" -le 1 ] || die "cannot scan $report for private content"
-	if [ "$scan" -eq 0 ] || { [ -n "${HOME:-}" ] && grep -Fq "$HOME/" "$report"; }; then
-		die "$report has a secret, a private path or an email address; remove it from the report and run this command again"
-	fi
+	sh "$checker" "$report" || die "report check failed for $report; see the check output"
 done
 
 me=$(gh api user --jq .login) || die "cannot read the gh login"
