@@ -82,6 +82,7 @@ func TestSkillTextHasNoLimitPhrases(t *testing.T) {
 		"coordinate": {"keep it; do not start a second one.", "send the key only when it still shows the same command or diff",
 			// The Captain steps of PDR 002 Decision 5 (#795).
 			"(the parallel view, WDR 002, Decision 7)", "never create a second\n   item while the chunk has one that is not finished",
+			"the non-goals name the paths, interfaces and records\n   that other chunks in progress own",
 			"Koinon refuses every change to a\n   finished item", "a\n   `work_reject` that sends a title keeps the `#ISSUE chunk NN:` prefix",
 			"Two or more failed attempts are a loop (PDR 002, Decision 5).",
 			"compare each active item and its pull request with\n   the sprint's `decision.md` and `definition-of-done.md`.",

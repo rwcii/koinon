@@ -96,8 +96,8 @@ with `work_list`, page by page to its end.
    and each of its items is finished: for example, its CI, preflight or review failed after an
    accept, or its driver swaps. The title is as above, the criteria are the chunk's outcome and
    its section of `definition-of-done.md`, the non-goals name the paths, interfaces and records
-   that other chunks own, and the references name the chunk file and each earlier item of the
-   chunk. Propose the pair's driver, by its family and role, with `work_propose`. Then send both
+   that other chunks in progress own, and the references name the chunk file and each earlier
+   item of the chunk. Propose the pair's driver, by its family and role, with `work_propose`. Then send both
    members a Koinon message with the work ID, the chunk file and these two steps: a
    `work_reject` that sends a title keeps the `#ISSUE chunk NN:` prefix; at a driver swap, the
    new driver proposes its own family and role with `work_propose` before its `work_start`,
