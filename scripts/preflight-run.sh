@@ -200,6 +200,7 @@ EOF
 			{ sub(/\r$/, "") }
 			/^PAIR-FINDING: / { rows = rows substr($0, 15) "\n"; next }
 			/^PAIR-FINDINGS: none$/ { rows = rows "none\n"; next }
+			/^[[:space:]]*$/ { next }
 			/^VERDICT: / { result = rows }
 			{ rows = "" }
 			END { printf "%s", result }

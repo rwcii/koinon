@@ -132,6 +132,7 @@ PAIR-FINDING: Medium $(git rev-parse HEAD) synthetic-finding" ;;
 PAIR-FINDINGS: none" ;;
 esac
 [ "$verdict" = NONE ] || report="$report
+
 VERDICT: $verdict"
 jq -n --arg r "$report" '{result: $r, session_id: "synthetic", usage: {input_tokens: 10, output_tokens: 2},
   modelUsage: {"example-review-model": {}}, total_cost_usd: 0.01}'

@@ -155,6 +155,24 @@ The command prints the brief from the skill in the installed binary, needs no da
 session, and answers `not_found` for an unknown lens. After an upgrade, `library_state` shows
 a recorded, unedited runner copy as outdated when the release changed it.
 
+### Pair quality at sprint closeout
+
+Use `library_read` with item ID `setup.pair-quality-reporter` to get the standalone reporter.
+Write its content to `scripts/koinon-pair-quality.sh` in the adopting project and record the
+project adoption as described in Inspect and adopt an item above. Set the `sprint-closeout`
+skill's `Pair quality report command` fact to the command for your sprint.
+
+```sh
+sh scripts/koinon-pair-quality.sh --repo OWNER/REPO --prs 12,15 --out docs/sprints/SPRINT
+```
+
+The report command needs `gh` with access to the repository and `jq` 1.6 or later. Give it a
+milestone name with `--milestone NAME` or a list of pull request numbers with `--prs 12,15`.
+Use `--repo OWNER/REPO` to select the repository and `--out docs/sprints/SPRINT` for the
+output folder. The command matches checkpoint comments from issues that a PR links with a
+closing keyword such as `Fixes #31`. The results are `rows.tsv` and `report.md`.
+See WDR 003, Decision 3.
+
 ## Messages and participants
 
 Add the [recommended native permissions](PERMISSIONS.md) for each family. The file gives

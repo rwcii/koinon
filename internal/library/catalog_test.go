@@ -50,7 +50,7 @@ func TestEmbeddedExactSourceAndDescriptors(t *testing.T) {
 		t.Fatal(err)
 	}
 	canonicalPaths, _ := fs.Glob(skills.Source, "*/SKILL.md")
-	if len(canonicalPaths) < 13 || len(catalog.Items) != len(canonicalPaths)+6 || len(catalog.Digest) != 64 {
+	if len(canonicalPaths) < 13 || len(catalog.Items) != len(canonicalPaths)+7 || len(catalog.Digest) != 64 {
 		t.Fatalf("incomplete catalog: %d/%s", len(catalog.Items), catalog.Digest)
 	}
 	seen := map[string]bool{}
@@ -132,6 +132,36 @@ func TestEmbeddedExactSourceAndDescriptors(t *testing.T) {
 		t.Fatal("release metadata not fingerprinted")
 	}
 }
+func TestPairQualityReporterTarget(t *testing.T) {
+	catalog, err := Embedded("dev")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := os.ReadFile(filepath.Join("..", "..", "scripts", "pair-quality.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const itemID = "setup.pair-quality-reporter"
+	const destination = "scripts/koinon-pair-quality.sh"
+	item, err := catalog.Read("codex", itemID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if item.Item.Kind != "setup" || len(item.Item.Destinations) == 0 {
+		t.Fatalf("unexpected reporter item: %s, destinations %v", item.Item.Kind, item.Item.Destinations)
+	}
+	for _, d := range item.Item.Destinations {
+		if d.Scope != "project" || d.Path != destination {
+			t.Fatalf("reporter destination: %+v", d)
+		}
+		targets, err := catalog.Targets(d.Family, d.Scope, itemID)
+		if err != nil || len(targets) != 1 || targets[0].Path != destination ||
+			targets[0].Kind != "file" || !bytes.Equal(targets[0].Expected, want) {
+			t.Fatalf("invalid reporter target for %s: %v", d.Family, err)
+		}
+	}
+}
+
 func TestSourceCompletenessBoundsAndPrivacy(t *testing.T) {
 	source, perms := sources(t)
 	baseline, err := Build(source, perms, "dev")

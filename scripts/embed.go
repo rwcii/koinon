@@ -7,3 +7,8 @@ import _ "embed"
 //
 //go:embed preflight-run.sh
 var PreflightRunner []byte
+
+// PairQualityReporter is the standalone reporter distributed by setup.pair-quality-reporter (#858).
+//
+//go:embed pair-quality.sh
+var PairQualityReporter []byte

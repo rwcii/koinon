@@ -102,11 +102,17 @@ To add a skill, create `agents/skills/<name>/SKILL.md`, add a row to the table a
 The Go package here embeds `*/SKILL.md` and the shared `AGENTS.md`; the binary builds its catalog
 directly from those bytes. `koinon version` reports `catalog_digest` without reading a checkout.
 Setup link/command descriptors derive from the shared layout/metadata; the permissions
-recommendation embeds `docs/PERMISSIONS.md` from its own source directory, and the setup item
-`setup.preflight-runner` embeds `scripts/preflight-run.sh` from `scripts/`. The catalog holds the
+recommendation embeds `docs/PERMISSIONS.md` from its own source directory. The setup items
+`setup.preflight-runner` and `setup.pair-quality-reporter` embed `scripts/preflight-run.sh` and
+`scripts/pair-quality.sh`, respectively. The catalog holds the
 skills, the shared authoring file and these setup items; root instructions, sprint plans,
 repository fact values and handoffs stay in the checkout. The library tools read the catalog and
 record adoption state.
+
+A project using `sprint-closeout` can read `setup.pair-quality-reporter` with `library_read`
+and adopt it at `scripts/koinon-pair-quality.sh`. Set `Pair quality report command` to
+invoke it with `sh` and the project and sprint arguments. See the
+[pair quality instructions](../../docs/USAGE.md#pair-quality-at-sprint-closeout).
 
 All skills are portable machine-wide and project-local candidates. Read the adopting project's
 policy and the schema at the end of each skill. Required facts live in that worktree's

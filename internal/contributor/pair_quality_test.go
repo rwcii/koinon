@@ -51,6 +51,7 @@ case $1 in
   repos/example/project/pulls/13) file=pr13 ;;
   repos/example/project/issues/11/comments\?*) file=comments11 ;;
   repos/example/project/issues/12/comments\?*) file=comments12 ;;
+  repos/example/project/issues/31/comments\?*) file=comments31 ;;
   repos/example/project/pulls/11/commits\?*) file=commits11 ;;
   repos/example/project/pulls/12/commits\?*) file=commits12 ;;
   *) echo "unexpected endpoint: $1" >&2; exit 1 ;;
@@ -67,7 +68,7 @@ fi
 		{map[string]any{"title": "Sprint example", "number": 18}}})
 	fixture("issues", [][]any{{map[string]any{"number": 11, "pull_request": map[string]any{}}, map[string]any{"number": 3}},
 		{map[string]any{"number": 12, "pull_request": map[string]any{}}, map[string]any{"number": 13, "pull_request": map[string]any{}}}})
-	fixture("pr11", map[string]any{"merged": true, "body": "Written by: example-writer, codex, fallback-model", "head": map[string]any{"sha": headB}})
+	fixture("pr11", map[string]any{"merged": true, "body": "Fixes #31, closes #31.\n\nWritten by: example-writer, codex, fallback-model", "head": map[string]any{"sha": headB}})
 	fixture("pr12", map[string]any{"merged": true, "body": "Old PR with no writer line", "head": map[string]any{"sha": headA}})
 	fixture("pr13", map[string]any{"merged": false, "head": map[string]any{"sha": headC}})
 	fixture("commits11", [][]any{{map[string]any{"sha": headA}}, {map[string]any{"sha": headB}}})
@@ -89,9 +90,12 @@ fi
 		"finding: Medium "+headA+" same-head", "finding: Low "+headC+" different-head")
 	duplicate := trailer("example-lens", "claude", "lens-model", "lens:code", headC, "reject",
 		"finding: Medium "+headA+" same-head")
+	fixture("comments31", [][]any{{comment(10, "2026-12-01T09:00:00Z",
+		trailer("example-observer", "agy", "agy-model", "checkpoint", headA, "pass")),
+		comment(15, "2026-12-01T09:05:00Z", "Ordinary issue discussion")}})
 	fixture("comments11", [][]any{
-		{comment(10, "2026-12-01T09:00:00Z", observation)},
-		{comment(20, "2026-12-01T10:00:00Z", later), comment(21, "2026-12-01T10:00:00Z", duplicate),
+		{comment(20, "2026-12-01T10:00:00Z", later)},
+		{comment(21, "2026-12-01T10:00:00Z", duplicate),
 			comment(30, "2026-12-01T11:00:00Z", "````text\n"+observation+"````\n")},
 	})
 	edited := comment(11, "2026-12-01T09:00:00Z", observation)
@@ -101,10 +105,11 @@ fi
 		{comment(25, "2026-12-01T10:00:00Z", later)},
 	})
 
+	write("pair-quality.sh", read(t, "scripts/pair-quality.sh"), 0o600)
 	run := func(t *testing.T, selector ...string) ([][]string, string) {
 		t.Helper()
 		out := t.TempDir()
-		args := []string{filepath.Join(root(t), "scripts", "pair-quality.sh"), "--repo", "example/project", "--out", out,
+		args := []string{filepath.Join(base, "pair-quality.sh"), "--repo", "example/project", "--out", out,
 			"--provenance", filepath.Join(base, "provenance.tsv")}
 		cmd := exec.Command("sh", append(args, selector...)...)
 		cmd.Env = append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"), "PAIR_FIXTURES="+base)
@@ -165,6 +170,9 @@ fi
 				t.Fatalf("want chronology %q, row: %v", want, row)
 			}
 		}
+	}
+	if calls, err := os.ReadFile(filepath.Join(base, "calls")); err != nil || strings.Count(string(calls), "comments31\n") != 1 {
+		t.Fatalf("expected one read of linked issue comments, got %s", calls)
 	}
 	if counts["11/finding"] != 2 || counts["11/review"] != 4 || counts["12/finding"] != 2 ||
 		counts["13/skipped"] != 1 || counts["13/review"] != 0 {
