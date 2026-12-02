@@ -23,7 +23,6 @@ import (
 	"github.com/rwcii/koinon/internal/launcher"
 	"github.com/rwcii/koinon/internal/mcp"
 	"github.com/rwcii/koinon/internal/platform"
-	"github.com/rwcii/koinon/internal/reviewtree"
 	"github.com/rwcii/koinon/internal/setup"
 )
 
@@ -53,15 +52,7 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 	case "preflight":
 		return preflightCommand(args[1:], out)
 	case "review-worktree":
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return err
-		}
-		cwd, err := os.Getwd()
-		if err != nil {
-			return err
-		}
-		return reviewtree.Run(ctx, home, cwd, args[1:], out)
+		return reviewWorktreeCommand(ctx, args[1:], out)
 	case "room":
 		return roomCommand(ctx, args[1:], out)
 	case "decision":

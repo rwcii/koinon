@@ -405,8 +405,9 @@ and Decision 6 gives what it then reports.
   and execution boundaries of [issue #853](https://github.com/rwcii/koinon/issues/853); they
   are not part of the quoted approval.
 - **Skill scope (the authors' implementation design):** #853 changes both review skills to refer to the installed family guide.
-  The Antigravity guide gives the managed forms. The follow-up in #836 replaces the raw
-  Antigravity cleanup grants and keeps the other families' cleanup forms.
+  The Antigravity guide gives the managed forms. No raw Antigravity cleanup grants were
+  offered, and #853 leaves the other families' guides unchanged; worktree cleanup for the
+  other families is tracked in open [issue #836](https://github.com/rwcii/koinon/issues/836).
 
 **Antigravity deny prefix follow-up (#853)**
 
