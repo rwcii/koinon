@@ -71,28 +71,28 @@ func RemoveRetiredTeamSkill(path string) (string, error) {
 	return "removed", nil
 }
 
+var retiredTeamSkillDescriptions = map[string][]string{
+	"koinon-refusal-review": {
+		"Review another agent family's frozen commit for new refusals, gates and restrictions that have no source, and for maintainer decisions recorded without their context, and record a commit-bound verdict.",
+		"Review another agent family's frozen commit for new refusals, gates and restrictions that have no source, and record a commit-bound verdict.",
+	},
+	"koinon-refusal-audit": {
+		"Audit a whole repository for refusal traps, once and on request. A refusal trap is text, a setting, a hook, a code condition or a test that blocks approved work with no source. Produces one inventory grouped by root cause, and one fix proposal for each root cause. Use when agents refuse legitimate work or ask for the same approval again and again.",
+	},
+}
+
 func retiredTeamSkillIntact(name string, data []byte) bool {
 	item, ok := strings.CutPrefix(name, "koinon-")
 	if !ok || item == "" {
 		return false
 	}
-	rest, ok := strings.CutPrefix(string(data), "---\nname: "+name+"\ndescription: ")
-	if !ok {
-		return false
+	facts := ".koinon/skills/" + item + ".md"
+	for _, desc := range retiredTeamSkillDescriptions[name] {
+		if string(data) == teamSkillContent(name, item, facts, desc) {
+			return true
+		}
 	}
-	desc, body, ok := strings.Cut(rest, "\n")
-	if !ok {
-		return false
-	}
-	unquoted, err := strconv.Unquote(desc)
-	if err != nil || strconv.Quote(unquoted) != desc {
-		return false
-	}
-	want := "---\n\n" +
-		"Call the koinon library_read tool for item skill." + item + " and follow the returned procedure. It reads\n" +
-		"this repository's facts from .koinon/skills/" + item + ".md as its Repository facts section says. If the\n" +
-		"tool is unavailable, stop and report that.\n"
-	return body == want
+	return false
 }
 
 // TeamSkills returns the skill entries other than koinon-pickup, one for each skill of the

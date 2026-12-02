@@ -1346,23 +1346,28 @@ func TestInstallRemovesRetiredTeamSkillsAndOpenCodeCommands(t *testing.T) {
 		}
 	}
 
-	intactEntry := func(name, item string) string {
-		return "---\nname: " + name + "\ndescription: \"old\"\n---\n\n" +
+	intactEntry := func(name, item, desc string) string {
+		return "---\nname: " + name + "\ndescription: " + strconv.Quote(desc) + "\n---\n\n" +
 			"Call the koinon library_read tool for item skill." + item + " and follow the returned procedure. It reads\n" +
 			"this repository's facts from .koinon/skills/" + item + ".md as its Repository facts section says. If the\n" +
 			"tool is unavailable, stop and report that.\n"
 	}
+	const refusalReviewDesc = "Review another agent family's frozen commit for new refusals, gates and restrictions that have no source, and for maintainer decisions recorded without their context, and record a commit-bound verdict."
+	const refusalAuditDesc = "Audit a whole repository for refusal traps, once and on request. A refusal trap is text, a setting, a hook, a code condition or a test that blocks approved work with no source. Produces one inventory grouped by root cause, and one fix proposal for each root cause. Use when agents refuse legitimate work or ask for the same approval again and again."
 	const personalEntry = "---\nname: koinon-refusal-review\n---\n\npersonal custom review instructions\n"
-	editedEntry := intactEntry("koinon-refusal-audit", "refusal-audit") + "\nPersonal appended note.\n"
+	editedBodyEntry := intactEntry("koinon-refusal-audit", "refusal-audit", refusalAuditDesc) + "\nPersonal appended note.\n"
+	editedDescEntry := intactEntry("koinon-refusal-review", "refusal-review", "My custom menu description.")
 
 	claudeRetired := core.ClaudeSkillPath(e.o.ClaudeConfig, "koinon-refusal-review")
 	claudeRetiredAudit := core.ClaudeSkillPath(e.o.ClaudeConfig, "koinon-refusal-audit")
 	codexPersonal := core.CodexSkillPath(e.o.Services.Home, "koinon-refusal-review")
-	codexEdited := core.CodexSkillPath(e.o.Services.Home, "koinon-refusal-audit")
-	writeFile(claudeRetired, intactEntry("koinon-refusal-review", "refusal-review"))
-	writeFile(claudeRetiredAudit, intactEntry("koinon-refusal-audit", "refusal-audit"))
+	codexEditedBody := core.CodexSkillPath(e.o.Services.Home, "koinon-refusal-audit")
+	opencodeEditedDesc := filepath.Join(e.o.Opencode, "skills", "koinon-refusal-review", "SKILL.md")
+	writeFile(claudeRetired, intactEntry("koinon-refusal-review", "refusal-review", refusalReviewDesc))
+	writeFile(claudeRetiredAudit, intactEntry("koinon-refusal-audit", "refusal-audit", refusalAuditDesc))
 	writeFile(codexPersonal, personalEntry)
-	writeFile(codexEdited, editedEntry)
+	writeFile(codexEditedBody, editedBodyEntry)
+	writeFile(opencodeEditedDesc, editedDescEntry)
 
 	opencodeRetired := core.OpenCodeCommandPath(e.o.Opencode, "koinon-refusal-review")
 	opencodePersonal := core.OpenCodeCommandPath(e.o.Opencode, "koinon-refusal-audit")
@@ -1385,8 +1390,11 @@ func TestInstallRemovesRetiredTeamSkillsAndOpenCodeCommands(t *testing.T) {
 	if data, err := os.ReadFile(codexPersonal); err != nil || string(data) != personalEntry {
 		t.Errorf("personal skill file was modified: %q %v", data, err)
 	}
-	if data, err := os.ReadFile(codexEdited); err != nil || string(data) != editedEntry {
+	if data, err := os.ReadFile(codexEditedBody); err != nil || string(data) != editedBodyEntry {
 		t.Errorf("edited skill file with marker was modified: %q %v", data, err)
+	}
+	if data, err := os.ReadFile(opencodeEditedDesc); err != nil || string(data) != editedDescEntry {
+		t.Errorf("skill file with edited description was modified: %q %v", data, err)
 	}
 	if data, err := os.ReadFile(opencodePersonal); err != nil || string(data) != "personal opencode command\n" {
 		t.Errorf("personal OpenCode command was modified: %q %v", data, err)
