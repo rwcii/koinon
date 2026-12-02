@@ -493,12 +493,6 @@ below):
 - The `preflight` status is `success` only when all lenses approve, and `failure` on a
   REJECT or a failed lens. It is a required status: a pull request merges only with a passing
   preflight on its head.
-- The runner checks symbolic links in its frozen worktree before starting workers. A link
-  whose path leaves that checkout stops the run. A lens has 1,800 seconds by default.
-  Set `PREFLIGHT_WORKER_TIMEOUT_SECONDS` to a positive integer to change that limit. The
-  runner uses Perl or coreutils `timeout` and records an expired worker as failed before
-  continuing with the next lens. The public report scan and the decision daemon use the
-  shared credential formats shipped beside the publish script (#802).
 - After `peer-review` and `refusal-review` pass, the author uses the maintainer's item
   approval in PDR 005, Decision 3, or a merge-only card whose Where is
   `OWNER/REPO#PR->BASE@FULLHEAD`. The author records the preflight result and the
@@ -566,6 +560,15 @@ below):
     lens policy comes from that base.
   - The first-adoption exception: the change that adopts preflight has a base with no lens
     policy, so its run takes the head's policy and says so in its result.
+
+- **Agents' design for worker containment and timeouts (#802).** Before starting workers,
+  the runner checks symbolic links in the frozen worktree. A link that resolves outside the
+  checkout stops the run to keep the lens within the reviewed content. Each lens has a
+  1,800-second default deadline so a stalled worker cannot hold the run open. Set
+  `PREFLIGHT_WORKER_TIMEOUT_SECONDS` to a positive integer to change the deadline. The
+  runner uses Perl or coreutils `timeout`, records an expired worker as failed and continues
+  with the next lens. The public report scan and the decision daemon use the shared
+  credential formats shipped beside the publish script.
 
 - **Merge base binding (#852). Decided by:** Robert Capps. **Date:** 2026-12-01, 05:39 UTC.
   Decision board.
@@ -719,5 +722,6 @@ merges each release into `main`.
 | 2026-11-25 | Decision 3 and the Conclusion: the required `decision-citations` check and `refusal-review` status, and the lifecycle exemption without `agents/` (`docs/sprints/2026-10-11-skills-library/chunks/01-catalog.md`: skill changes no longer skip the native lifecycle proof), as `scripts/setup-repo.sh` and the workflows have them (#822) |
 | 2026-12-01 | Decision 8: bind merge cards to the pull request's live base branch and full head (#852) |
 | 2026-12-02 | Decision 8: use PDR 005 item approval with exact-head review evidence and a named base (#852) |
+| 2026-12-02 | Decision 8: record the agents' design for preflight worktree link containment, lens timeouts and the shared credential scan (#802) |
 | 2026-12-02 | Decision 8: worker JSON errors fail the lens and diagnostics stay in the local run (#835) |
 | 2026-12-02 | Decision 8: print each lens failure line when its lens ends, and record scope, status, date order and all five preflight run-2 lens results for worker-error handling (#884) |

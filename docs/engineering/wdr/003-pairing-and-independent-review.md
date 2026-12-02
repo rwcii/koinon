@@ -202,13 +202,17 @@ local checks.
 **Koinon's host-native artifact check and output redaction (#864).**
 
 - **Decided by:** Robert Capps.
-- **Date:** 2026-12-02 (decision board, approved).
+- **Date:** 2026-12-02 15:37 UTC, decision board.
 - **Context:** After #855 added the optional `Built artifact checks` fact, Koinon's own
   `.koinon/skills/check.md` had no named host artifact example, and #864 noted that a startup
   command can print private configuration. The options were naming the host-native CLI binary
   with a redaction rule, leaving artifact checks optional with no Koinon entry, or adding a
   deployment-style native check.
-- **Decision:** `.koinon/skills/check.md` names the host-native `./cmd/koinon` binary under
+- **Decision:** Robert approved "Name the native Koinon CLI as a built artifact and check its
+  version before sharing redacted evidence." The approved text says to "Record the exit and
+  version output tied to the tested commit" and "remove private paths, credentials and private
+  identifiers from artifact output before sharing it in review text."
+  `.koinon/skills/check.md` names the host-native `./cmd/koinon` binary under
   `Built artifact checks`: when a change's checks build it, build it to a private temporary
   path, set `KOINON_BUILT_BINARY` to that exact path, run `"$KOINON_BUILT_BINARY" version` as
   the check user, and record the exit code and version output with the tested commit. Before
@@ -339,14 +343,18 @@ adopting projects and leaves its own `Pair quality report command` fact unset
 **Review-comment author verification and portable publication contract (#874).**
 
 - **Decided by:** Robert Capps.
-- **Date:** 2026-12-02 (decision board, approved).
+- **Date:** 2026-12-02 15:37 UTC, decision board.
 - **Context:** `scripts/pair-quality.sh` trusted `koinon-review` trailer text in PR and issue
   comments without checking GitHub author metadata, and `agents/skills/preflight/SKILL.md`
   described publication as though every adopter shared one publisher implementation. The
   options were counting only repository-associated GitHub authors (`OWNER`, `MEMBER`,
   `COLLABORATOR`) and stating the publication contract, maintaining a project-declared login
   list, or keeping every trailer with author labels.
-- **Decision:** `scripts/pair-quality.sh` counts a `koinon-review` trailer only when GitHub
+- **Decision:** Robert approved "Count repository-associated review comments and state the
+  existing publication contract explicitly." The approved option says "count a trailer only
+  when GitHub supplies an author login and association `OWNER`, `MEMBER`, or
+  `COLLABORATOR`" and "the project’s declared publish command must post that head’s lens
+  trailers." `scripts/pair-quality.sh` counts a `koinon-review` trailer only when GitHub
   provides a non-empty `user.login` and `author_association` of `OWNER`, `MEMBER`, or
   `COLLABORATOR`. Any other author association or missing author metadata is treated as
   unverified evidence: its trailers are excluded from review totals and chronology, and the

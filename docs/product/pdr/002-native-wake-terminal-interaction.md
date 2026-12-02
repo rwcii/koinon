@@ -372,13 +372,15 @@ A cycled agent resumes with its participant address, claims and handoff.
 **Provenance (2026-11-27, #829):**
 
 - **Decided by:** Robert Capps.
-- **Date:** 2026-11-27.
+- **Date:** 2026-11-27 20:17 UTC, decision board.
 - **Context:** A coordinator took on 27 sessions and relayed claims before checking them.
   The same work was implemented in four repositories. Robert said "you'll need to spin up a coordinator for
   this task. you manage it." He then asked "should this specifically be a skill, like we built
   for coordinate?" The options were one new manager skill, a manager section in `coordinate`,
   or separate new skills for the manager and lead.
-- **Decision:** Add `manage` for a manager of leads. The manager reads a primary source for
+- **Decision:** Robert approved the recommendation "Yes, for the manager: add a `manage`
+  skill. No new skill for a lead: `coordinate` is the lead's skill." Add `manage` for
+  a manager of leads. The manager reads a primary source for
   each claim and plan, checks the premise of each draft card, writes cross-team cards and
   assigns one lead and design for shared work. The manager recommends a split when it cannot
   review every lead's report. Leads use `coordinate` for their own team and report
@@ -431,3 +433,4 @@ current practice. This record remains a draft.
 | 2026-11-30 | Decision 1: Codex pane wakes that send no Enter retry without using a notice (#849) |
 | 2026-12-01 | Decision 1: agents' design for Linux Antigravity pane wakes, notice accounting and Stop backoff. No maintainer decision found (#844) |
 | 2026-12-02 | Align the summary and conclusion with Decision 1 and clarify adapter behavior (#861) |
+| 2026-12-02 | Decision 5: record the approved `manage` skill and team assignments (#829) |

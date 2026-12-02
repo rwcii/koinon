@@ -3,7 +3,7 @@ wdr: "001"
 title: "Decision Records Govern Constraints"
 status: modified
 created: "2026-10-12"
-updated: "2026-10-28"
+updated: "2026-12-02"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -392,16 +392,17 @@ The `decision-citations` check refuses verdict IDs in pull request text in CI, a
 **Provenance (2026-11-27, #828):**
 
 - **Decided by:** Robert Capps.
-- **Date:** 2026-11-27.
+- **Date:** 2026-11-27 20:47 UTC, decision board.
 - **Context:** The installed guide told agents to record every decision except an fyi
   acknowledgement. The verdict instruction limited records to decisions that set how the
   project works. Agents reading the two texts reached different conclusions about a one-time
   approval. The alternatives were to record each approval or align the guide with the verdict
   instruction.
-- **Decision:** Record decisions that set how the project works in the governing document.
-  A one-time approval needs no record section. The approved work carries its evidence. For
-  a head-bound merge, the status on the head and the merged pull request provide that evidence
-  (WDR 004, Decision 8).
+- **Decision:** Robert approved the recommendation "Record a verdict in an ADR, PDR, WDR
+  or sprint document only when it sets how the project works." The approved text says
+  "a one-time approval, such as a merge of one head, is recorded by the work that it
+  approves, and needs no record section." For a head-bound merge, the status on the head
+  and the merged pull request provide that evidence (WDR 004, Decision 8).
 - **Reason and scope:** Recording every one-time approval would make the project rules harder
   to find. The installed guide takes the existing verdict instruction's condition.
 
@@ -546,3 +547,4 @@ for its review.
 | 2026-11-05 | Decision 7: decisions are recorded only in the document that holds the rule, in one form with the decider's name; the record modes, `decision_record` and new `DECISIONS.md` entries end (#623); Decision 6 checks the same parts |
 | 2026-11-05 | Decision 7: the entries of `DECISIONS.md` are in their records and the file is removed; the records name Robert Capps as the decider (#623) |
 | 2026-11-16 | Decision 7: Robert Capps decided that the repository record is a board decision's source; no text cites a card reference or a verdict ID as the source (#723) |
+| 2026-12-02 | Decision 7: distinguish project rules recorded in the governing document from one-time approvals evidenced by the approved work (#828) |

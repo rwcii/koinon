@@ -555,6 +555,6 @@ questions and continue the work that can proceed (#870).
 | 2026-11-28 | Decision 3: the maintainer's board verdicts are stated in `AGENTS.md` and the catalog guidance block, a file that Codex's command reviewer trusts; the reviewer's acceptance is not yet established (#824) |
 | 2026-12-01 | Decision 3: reviewed the #824 guidance after a Codex command review refused an approved release PR (#852). |
 | 2026-12-01 | Decision 3: bind command execution to a current maintainer verdict and the card's live target (#852) |
+| 2026-12-01 | Decision 5: Record the board and agent workflow rules, the first-connect instructions, and the guide's skill index (#870) |
 | 2026-12-02 | Decision 3: add item approval alongside the #824 separate-action wording, and record the exact reviewed-head merge design (#852) |
 | 2026-12-02 | Decision 4: store the sender's verified peer name in delivered messages (#883) |
-| 2026-12-01 | Decision 5: Record the board and agent workflow rules, the first-connect instructions, and the guide's skill index (#870) |

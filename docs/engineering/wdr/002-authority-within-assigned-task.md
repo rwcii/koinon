@@ -3,7 +3,7 @@ wdr: "002"
 title: "Authority Within the Assigned Task"
 status: draft
 created: "2026-10-12"
-updated: "2026-11-24"
+updated: "2026-12-02"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -193,11 +193,16 @@ does not block file writes. Typing into another agent's terminal is a separate o
 **Coordinator claim judgement and shared work (#828).**
 
 - **Decided by:** Robert Capps.
-- **Date:** 2026-12-02 (decision board, approved).
+- **Date:** 2026-12-02 15:38 UTC, decision board.
 - **Context:** Issue #828 traced a judgement left under proposals across four context cycles
   while four duplicate implementations were built, and asked for coordinator review before
   relay and for decisions and doubts to survive handoffs.
-- **Decision:** As step 1 of each team check (`coordinate`, **Review before you relay**), the
+- **Decision:** Robert approved the three canonical skill changes. The approved text says
+  "`coordinate` reads the source, judges each claim, corrects it before relay, and
+  reports corrections, team size, inbox rate and cycles today. Shared work has one lead
+  and design. Check the premise before a card, keep one scope, use existing approvals,
+  and report a refused attempt in one terminal line." As step 1 of each team check
+  (`coordinate`, **Review before you relay**), the
   coordinator reads the named primary source and judges each member claim, proposal or
   escalation (whether it is true, whether the thing should exist, whether a record, standing
   decision or catalog skill covers it, whether it is the smallest fix for the class, and
@@ -372,14 +377,19 @@ Now the release evidence and its independent review show that the release instal
   same time, with no chunk waiting on another that has not merged and no two pairs changing the
   same files. Plans written before this decision keep their ordered chunks.
 - **Tracked plan and completion evidence (#873):**
-  - **Decided by:** Robert Capps. **Date:** 2026-12-02 (decision board, approved).
+  - **Decided by:** Robert Capps. **Date:** 2026-12-02 15:38 UTC, decision board.
   - **Context:** A 2026-12-02 coordinator report declared a deliverable done when only two of
     five planned chunks had shipped and the user-facing feature did not yet work. The options
     were making the tracked plan and user-visible acceptance check the evidence for sprint
     completion across all four skills, teaching only the coordinator to ask for the chunk
     count, or recording every merge in handoffs without publishing the sprint plan.
-  - **Decision:** A sprint plan is reviewed at its exact hash and published to the governing
-    integration branch or `develop` through the project's normal publication process at sprint
+  - **Decision:** Robert approved the recommendation "Make the tracked plan and the user’s
+    acceptance check the evidence for sprint completion." It says to "put the plan on the
+    governing integration branch or `develop` through the project’s normal publication
+    process at sprint start" and "check that each planned chunk merged, inspect the
+    user-facing code path, and verify the acceptance result before calling the deliverable
+    done or starting its release." A sprint plan is reviewed at its exact hash and published
+    to the governing integration branch or `develop` through the project's normal publication process at sprint
     start, and the integration-to-develop pull request lists every planned chunk and its state
     (`sprint`). Handoffs carry and pickups verify the plan path, governing branch, full chunk
     list with state, and user-visible acceptance check; pickup reports a missing tracked plan as

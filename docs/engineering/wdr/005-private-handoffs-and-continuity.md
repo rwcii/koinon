@@ -3,7 +3,7 @@ wdr: "005"
 title: "Private Handoffs and Continuity"
 status: draft
 created: "2026-10-12"
-updated: "2026-11-03"
+updated: "2026-12-02"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -265,11 +265,15 @@ record it as a rule for the next session.
 **Judgements in force, role direction and primary-source pickup (#828).**
 
 - **Decided by:** Robert Capps.
-- **Date:** 2026-12-02 (decision board, approved).
+- **Date:** 2026-12-02 15:38 UTC, decision board.
 - **Context:** Issue #828 traced a judgement left under proposals through four context cycles
   while duplicate implementations were built, and asked for active judgements, role direction,
   and open doubts to survive handoff and pickup without adding a runtime gate.
-- **Decision:** Maintainer direction also carries the maintainer's role direction for the
+- **Decision:** Robert approved the three canonical skill changes. The approved text says
+  "`handoff` records judgements in force, the maintainer’s role direction, and review-first
+  next steps" and "`pickup` restates the role, reads a primary source for the top doubt,
+  reassesses current work and reports what it questions first and today’s handoff count."
+  Maintainer direction also carries the maintainer's role direction for the
   session and each correction of it. A Judgements in force section holds, per deliverable or
   member, what it builds and why, the design decision in force and its decider with primary
   sources, doubts bearing on work in flight (never buried under My proposals not yet raised),
