@@ -37,7 +37,8 @@ scripts/preflight-publish.sh PR. A new head needs a new run (WDR 004, Decision 8
 ## Merge approval
 A board approval for each pull request into develop (WDR 004, Decision 8). After peer-review
 and refusal-review pass on the frozen head, use the maintainer's item card whose Where is
-rwcii/koinon:refs/heads/WORK-BRANCH#N->BASE, or the merge-only card
+rwcii/koinon:refs/heads/WORK-BRANCH->BASE or rwcii/koinon:refs/heads/WORK-BRANCH#N->BASE,
+or the merge-only card
 rwcii/koinon#N->BASE@FULLHEAD. Record the preflight result and the disposition of each open
 finding in the merge evidence. After the maintainer approves the card, run
 scripts/board-verdict.sh --as FAMILY:ID PR HEAD REFERENCE, which posts the board-verdict status

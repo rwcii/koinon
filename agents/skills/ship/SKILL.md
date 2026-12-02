@@ -24,7 +24,8 @@ facts file can still hold the retired Decision record heading; Koinon ignores it
 Publish one complete increment; a follow-up goes on its own branch. Freeze the exact head and get
 the peer-review verdict and the other review gates that the project declares. If the Merge
 approval fact requires board approval, use the approved item card where the project supports
-it. Its Where takes the form `OWNER/REPO:refs/heads/WORK-BRANCH#PR->BASE`. One item approval
+it. Its Where takes the form `OWNER/REPO:refs/heads/WORK-BRANCH->BASE` before the pull
+request exists or `OWNER/REPO:refs/heads/WORK-BRANCH#PR->BASE` for a known PR. One item approval
 covers its scoped work and a merge at the exact reviewed head (PDR 005, Decision 3). A
 merge-only card uses `OWNER/REPO#PR->BASE@FULLHEAD` and gives the review evidence. A different
 head needs a new approved merge-only card or revision. After the reviews and approval pass,

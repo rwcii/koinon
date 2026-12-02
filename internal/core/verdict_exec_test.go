@@ -243,7 +243,7 @@ func TestVerdictWorkBranchPushPinsEachReviewedHead(t *testing.T) {
 		return head
 	}
 	argv := []string{"git", "push", "https://github.com/owner/repo.git", ref + ":" + ref}
-	where := "owner/repo:" + ref + "#12->develop"
+	where := "owner/repo:" + ref + "->develop"
 	mustCreate(t, f.s, f.peerKey, reference, DecisionFields{Title: ptr("Publish the reviewed work branch"), Kind: ptr("decision"),
 		Where: &where, Commands: &[]string{verdictCommandText(argv)}})
 	verdict, err := f.s.DecisionVerdict(withOrigin(ctx, "dashboard"), reference, 1, "approved", "")
@@ -327,11 +327,18 @@ func TestVerdictItemBindsMergeToReviewedBranchHead(t *testing.T) {
 {"name":"optional","status":"COMPLETED","conclusion":"FAILURE","isRequired":false}]}`
 	const live = "open " + testVerdictSHA + " release/v1 owner/repo fix/change"
 	for _, tc := range []struct {
-		name, live, remote, checks, rules, classic, refusal, reason string
-		change                                                      func([]string)
-		edit                                                        bool
+		name, live, remote, checks, rules, classic, refusal, reason, prs string
+		change                                                           func([]string)
+		edit, future                                                     bool
 	}{
 		{name: "reviewed item with rulesets and classic protection", live: live, remote: testVerdictSHA},
+		{name: "future PR resolves to the caller's number", future: true, prs: "12\n", live: live, remote: testVerdictSHA},
+		{name: "future PR has no eligible pull request", future: true, refusal: "verdict_target_mismatch"},
+		{name: "future PR is ambiguous across pages", future: true, prs: "12\n13\n", refusal: "verdict_target_mismatch"},
+		{name: "future PR has a different number", future: true, prs: "13\n", refusal: "verdict_target_mismatch"},
+		{name: "future PR changed after lookup", future: true, prs: "12\n", live: strings.Replace(live, "owner/repo", "fork/repo", 1), refusal: "verdict_target_mismatch"},
+		{name: "future PR merge method changed", future: true, change: func(args []string) { args[10] = "merge_method=merge" }, refusal: "verdict_command_mismatch"},
+		{name: "future PR outside the approved repo", future: true, change: func(args []string) { args[6] = "repos/owner/other/pulls/12/merge" }, refusal: "verdict_command_mismatch"},
 		{name: "moved PR", live: strings.Replace(live, testVerdictSHA, missingRefSHA, 1), refusal: "verdict_target_stale"},
 		{name: "changed base", live: strings.Replace(live, "release/v1", "develop", 1), refusal: "verdict_target_mismatch"},
 		{name: "wrong source branch", live: strings.Replace(live, "fix/change", "fix/other", 1), refusal: "verdict_target_mismatch"},
@@ -359,6 +366,11 @@ func TestVerdictItemBindsMergeToReviewedBranchHead(t *testing.T) {
 				"-f", "sha=" + testVerdictSHA, "-f", "merge_method=squash"}
 			template := slices.Clone(merge)
 			template[8] = "sha=REVIEWED_HEAD"
+			where := where
+			if tc.future {
+				where = strings.Replace(where, "#12", "", 1)
+				template[6] = "repos/owner/repo/pulls/ITEM_PR/merge"
+			}
 			mustCreate(t, f.s, f.peerKey, ref, DecisionFields{Title: ptr("Deliver the reviewed item"), Kind: ptr("decision"),
 				Where: ptr(where), Commands: &[]string{verdictCommandText(push), verdictCommandText(template)}})
 			if _, err := f.s.DecisionVerdict(withOrigin(ctx, "dashboard"), ref, 1, "approved", ""); err != nil {
@@ -395,6 +407,11 @@ func TestVerdictItemBindsMergeToReviewedBranchHead(t *testing.T) {
 			}
 			run := func(_ context.Context, _ string, _ []string, argv ...string) ([]byte, error) {
 				switch {
+				case tc.future && len(argv) >= 8 && slices.Equal(argv[:8], []string{"gh", "api", "--hostname", "github.com", "--method", "GET", "--paginate", "repos/owner/repo/pulls"}):
+					if !slices.Equal(argv[8:15], []string{"-f", "state=open", "-f", "head=owner:fix/change", "-f", "base=release/v1", "--jq"}) {
+						t.Fatalf("unexpected future PR query: %q", argv)
+					}
+					return []byte(tc.prs), nil
 				case slices.Equal(argv[:5], []string{"gh", "api", "--hostname", "github.com", "repos/owner/repo/pulls/12"}):
 					return []byte(tc.live), nil
 				case slices.Equal(argv[:5], []string{"gh", "api", "--hostname", "github.com", "repos/owner/repo/git/ref/heads/fix/change"}):
@@ -514,20 +531,22 @@ func TestVerdictPushRefusals(t *testing.T) {
 
 func TestVerdictExplainsKoinonPromotionRestriction(t *testing.T) {
 	const ref = "EXEC-PROMOTION"
-	for _, tc := range []struct{ name, where, approvedHead string }{
-		{"item", "rwcii/koinon:refs/heads/release/v1#12->main", "REVIEWED_HEAD"},
-		{"merge only", "rwcii/koinon#12->main@" + testVerdictSHA, testVerdictSHA},
+	for _, tc := range []struct{ name, where, approvedPR, approvedHead string }{
+		{"item", "rwcii/koinon:refs/heads/release/v1#12->main", "12", "REVIEWED_HEAD"},
+		{"future PR item", "rwcii/koinon:refs/heads/release/v1->main", "ITEM_PR", "REVIEWED_HEAD"},
+		{"merge only", "rwcii/koinon#12->main@" + testVerdictSHA, "12", testVerdictSHA},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newVerdictFixture(t)
 			ctx := t.Context()
-			merge := []string{"gh", "api", "--hostname", "github.com", "--method", "PUT", "repos/rwcii/koinon/pulls/12/merge",
+			merge := []string{"gh", "api", "--hostname", "github.com", "--method", "PUT", "repos/rwcii/koinon/pulls/" + tc.approvedPR + "/merge",
 				"-f", "sha=" + tc.approvedHead, "-f", "merge_method=squash"}
 			mustCreate(t, f.s, f.peerKey, ref, DecisionFields{Title: ptr("Merge promotion"), Kind: ptr("decision"),
 				Where: ptr(tc.where), Commands: &[]string{verdictCommandText(merge)}})
 			if _, err := f.s.DecisionVerdict(withOrigin(ctx, "dashboard"), ref, 1, "approved", ""); err != nil {
 				t.Fatal(err)
 			}
+			merge[verdictMergeEndpointArg] = "repos/rwcii/koinon/pulls/12/merge"
 			merge[verdictMergeHeadArg] = "sha=" + testVerdictSHA
 			run := func(_ context.Context, _ string, _ []string, argv ...string) ([]byte, error) {
 				t.Fatalf("unexpected forge command: %q", argv)

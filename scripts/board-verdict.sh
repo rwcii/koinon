@@ -8,7 +8,7 @@
 # card with koinon decision get, and posts the status only when:
 #   - the card's current verdict is "approved", for the card's current revision;
 #   - the approved Where is OWNER/REPO#PR->BASE@HEAD or
-#     OWNER/REPO:refs/heads/WORK-BRANCH#PR->BASE;
+#     OWNER/REPO:refs/heads/WORK-BRANCH[#PR]->BASE (PR number optional);
 #   - the pull request's live head is HEAD.
 # An item card also requires the live source branch in this repository and the exact
 # head's passing preflight, peer-review and refusal-review statuses.
@@ -59,13 +59,25 @@ where=$(printf '%s' "$card" | jq -r '.result.verdict.snapshot.where // ""')
 
 check_item_target() {
 	source_ref=${where#"$repo:refs/heads/"}
-	source_ref=${source_ref%"#$pr->$base"}
+	source_ref=${source_ref%"->$base"}
+	if [ "$item_target" = numbered ]; then
+		source_ref=${source_ref%"#$pr"}
+	fi
 	printf '%s\n' "$source_ref" | grep -Eq '^[A-Za-z0-9_./-]+$' || die "invalid item work branch"
+	git check-ref-format "refs/heads/$source_ref" || die "invalid item work branch"
 	case "$source_ref" in
 	main|develop|"$base") die "invalid item work branch" ;;
 	esac
 	[ "$(printf '%s' "$card" | jq -r '.result.state')" = in_progress ] || die "the approved item card must be in progress"
 	[ "$current" = "$head" ] || die "pull request #$pr is at $current, not $head"
+	if [ "$item_target" = future ]; then
+		matches=$(github --method GET --paginate "repos/$repo/pulls" -f state=open \
+			-f "head=${repo%%/*}:$source_ref" -f "base=$base") || die "cannot find the pull request for the approved work branch"
+		printf '%s' "$matches" | jq -es --arg repo "$repo" --arg source "$source_ref" --arg base "$base" --argjson pr "$pr" '
+			[.[][] | select(.state == "open" and .head.ref == $source and .base.ref == $base
+				and ((.head.repo.full_name // "") | ascii_downcase) == ($repo | ascii_downcase)) | .number] == [$pr]
+		' >/dev/null || die "pull request #$pr must be the only open pull request from the approved work branch to the approved base"
+	fi
 	item_pr=$(github "repos/$repo/pulls/$pr") || die "cannot read pull request #$pr source"
 	printf '%s' "$item_pr" | jq -e --arg repo "$repo" --arg source "$source_ref" --arg head "$head" --arg base "$base" '
 		.state == "open" and (.head.repo.full_name | ascii_downcase) == ($repo | ascii_downcase)
@@ -112,18 +124,19 @@ check_item_target() {
 	esac
 }
 
-item_target=false
+item_target=
 case "$where" in
 "$target")
 	[ "$current" = "$head" ] || die "pull request #$pr is at $current, not $head; a new head needs a new card"
 	;;
-"$repo:refs/heads/"*"#${pr}->$base") item_target=true ;;
+"$repo:refs/heads/"*"#${pr}->$base") item_target=numbered ;;
+"$repo:refs/heads/"*"->$base") item_target=future ;;
 *) die "the approved Where field of card $reference is not the target $target" ;;
 esac
 repo_lower=$(printf '%s' "$repo" | tr '[:upper:]' '[:lower:]')
 # WDR 004, Decision 8 leaves Koinon's promotion merges to the maintainer.
 [ "$repo_lower:$base" != rwcii/koinon:main ] || die "the maintainer merges Koinon promotion pull requests"
-if [ "$item_target" = true ]; then
+if [ -n "$item_target" ]; then
 	check_item_target
 fi
 

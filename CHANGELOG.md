@@ -8,7 +8,8 @@ into a dated release section when promoted to `main`.
 - `koinon verdict exec` runs a GitHub merge or Git push bound to an approved local decision
   card and records the attempt on the local board (#852). Merge-only cards name the base
   branch and full head. An item card can authorize both repeated non-force work-branch
-  pushes and a merge bound to the exact head with passing review statuses.
+  pushes and a merge bound to the exact head with passing review statuses. The item
+  can name its work branch and base before the pull request exists.
   The executor and `board-verdict.sh` require the base for both forms.
   Verdict pushes require Git 2.32 or later for isolated Git configuration.
   The local `decision_get` reply and dashboard card lookup show up to 16 recent

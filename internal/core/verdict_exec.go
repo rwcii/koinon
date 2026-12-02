@@ -39,7 +39,7 @@ type verdictTarget struct {
 	sha  string
 }
 
-var verdictWhere = regexp.MustCompile(`^([A-Za-z0-9-]+/[A-Za-z0-9_.-]+)(?::(refs/heads/[A-Za-z0-9_./-]+))?(?:#([1-9][0-9]*)->([A-Za-z0-9_./-]+))?(?:@([0-9a-f]{40}))?$`)
+var verdictWhere = regexp.MustCompile(`^([A-Za-z0-9-]+/[A-Za-z0-9_.-]+)(?::(refs/heads/[A-Za-z0-9_./-]+))?(?:(?:#([1-9][0-9]*))?->([A-Za-z0-9_./-]+))?(?:@([0-9a-f]{40}))?$`)
 
 var verdictSHA = regexp.MustCompile(`^[0-9a-f]{40}$`)
 
@@ -50,17 +50,24 @@ func parseVerdictTarget(where string) (verdictTarget, error) {
 		_, repo, _ := strings.Cut(target.repo, "/")
 		workBranch := validVerdictRef(target.ref) && target.ref != "refs/heads/main" && target.ref != "refs/heads/develop"
 		if repo != "." && repo != ".." {
-			if parts[3] == "" && (workBranch || validVerdictRef(target.ref) && target.sha != "") {
+			if target.base == "" && (workBranch || validVerdictRef(target.ref) && target.sha != "") {
 				return target, nil
 			}
-			if pr, err := strconv.ParseInt(parts[3], 10, 64); err == nil && validVerdictRef("refs/heads/"+target.base) &&
-				(target.ref == "" && target.sha != "" || workBranch && target.sha == "" && target.ref != "refs/heads/"+target.base) {
+			if parts[3] != "" {
+				pr, err := strconv.ParseInt(parts[3], 10, 64)
+				if err != nil {
+					return verdictTarget{}, workError("verdict_target_invalid", "the approved pull request number is out of range")
+				}
 				target.pr = pr
+			}
+			if validVerdictRef("refs/heads/"+target.base) &&
+				(target.pr != 0 && target.ref == "" && target.sha != "" ||
+					workBranch && target.sha == "" && target.ref != "refs/heads/"+target.base) {
 				return target, nil
 			}
 		}
 	}
-	return verdictTarget{}, workError("verdict_target_invalid", "the approved Where field must name OWNER/REPO#PR->BASE@SHA, OWNER/REPO:refs/heads/BRANCH@SHA, OWNER/REPO:refs/heads/WORK-BRANCH, or OWNER/REPO:refs/heads/WORK-BRANCH#PR->BASE")
+	return verdictTarget{}, workError("verdict_target_invalid", "the approved Where field must name OWNER/REPO#PR->BASE@SHA, OWNER/REPO:refs/heads/BRANCH@SHA, OWNER/REPO:refs/heads/WORK-BRANCH, or OWNER/REPO:refs/heads/WORK-BRANCH[#PR]->BASE")
 }
 
 func validVerdictRef(ref string) bool {
@@ -81,25 +88,45 @@ func (target verdictTarget) prAPI() string {
 
 func (target verdictTarget) gitURL() string { return "https://github.com/" + target.repo + ".git" }
 
-func (target verdictTarget) item() bool { return target.pr != 0 && target.ref != "" }
+func (target verdictTarget) item() bool { return target.base != "" && target.ref != "" }
 
-const verdictMergeHeadArg = 8
+func (target verdictTarget) futurePR() bool { return target.item() && target.pr == 0 }
 
-func (target verdictTarget) mergeHead(argv []string) string {
-	if target.pr == 0 || len(argv) != 11 {
-		return ""
+const (
+	verdictMergeEndpointArg = 6
+	verdictMergeHeadArg     = 8
+)
+
+func (target verdictTarget) mergeEndpoint(pr string) string {
+	return "repos/" + target.repo + "/pulls/" + pr + "/merge"
+}
+
+// mergeCommand returns the exact PR number and head supplied by a supported command.
+// A future-PR card leaves the number to be verified against the live repository.
+func (target verdictTarget) mergeCommand(argv []string) (int64, string) {
+	if target.base == "" || len(argv) != 11 {
+		return 0, ""
+	}
+	number, ok := strings.CutPrefix(argv[verdictMergeEndpointArg], "repos/"+target.repo+"/pulls/")
+	if !ok {
+		return 0, ""
+	}
+	number, ok = strings.CutSuffix(number, "/merge")
+	pr, err := strconv.ParseInt(number, 10, 64)
+	if !ok || err != nil || pr <= 0 || number != strconv.FormatInt(pr, 10) || target.pr != 0 && target.pr != pr {
+		return 0, ""
 	}
 	head, ok := strings.CutPrefix(argv[verdictMergeHeadArg], "sha=")
 	if !ok || !verdictSHA.MatchString(head) || head == missingRefSHA || target.sha != "" && target.sha != head {
-		return ""
+		return 0, ""
 	}
 	for _, method := range []string{"merge", "squash", "rebase"} {
 		if slices.Equal(argv, []string{"gh", "api", "--hostname", "github.com", "--method", "PUT",
-			target.prAPI() + "/merge", "-f", "sha=" + head, "-f", "merge_method=" + method}) {
-			return head
+			target.mergeEndpoint(number), "-f", "sha=" + head, "-f", "merge_method=" + method}) {
+			return pr, head
 		}
 	}
-	return ""
+	return 0, ""
 }
 
 // validateCommand binds the approved command's own arguments to Where. The merge
@@ -107,10 +134,10 @@ func (target verdictTarget) mergeHead(argv []string) string {
 // lease or a plain push of the same named work branch.
 func (target verdictTarget) validateCommand(argv []string) (source string, err error) {
 	// WDR 004, Decision 8 reserves Koinon's promotion merges for the maintainer.
-	if target.pr != 0 && strings.EqualFold(target.repo, "rwcii/koinon") && target.base == "main" {
+	if target.base != "" && strings.EqualFold(target.repo, "rwcii/koinon") && target.base == "main" {
 		return "", workError("verdict_target_invalid", "the maintainer merges Koinon promotion pull requests to main")
 	}
-	if target.mergeHead(argv) != "" {
+	if pr, _ := target.mergeCommand(argv); pr != 0 {
 		return "", nil
 	}
 	if target.ref != "" && target.sha == "" {
@@ -183,7 +210,8 @@ func (s *Store) beginVerdictRun(ctx context.Context, reference string, checkedVe
 		target += " source " + branchHead
 		completedPattern = target
 	} else if approved, err := parseVerdictTarget(verdict.Snapshot.Where); err == nil && approved.item() {
-		target += " head " + approved.mergeHead(argv)
+		_, head := approved.mergeCommand(argv)
+		target += " head " + head
 		startedPattern = commandTarget + " head *"
 		completedPattern = startedPattern
 	}
@@ -307,7 +335,14 @@ func (s *Store) executeVerdict(ctx context.Context, state string, req verdictExe
 	directory := state
 	var branchHead string
 	if source == "" {
-		if err := target.verifyMerge(ctx, run, directory, env, target.mergeHead(req.Command)); err != nil {
+		pr, head := target.mergeCommand(req.Command)
+		if target.futurePR() {
+			if err := target.verifyFuturePR(ctx, run, directory, env, pr); err != nil {
+				return 0, err
+			}
+			target.pr = pr
+		}
+		if err := target.verifyMerge(ctx, run, directory, env, head); err != nil {
 			return 0, err
 		}
 	} else {
@@ -359,6 +394,26 @@ func (s *Store) executeVerdict(ctx context.Context, state string, req verdictExe
 		return id, workError("verdict_run_unconfirmed", "the approved command did not confirm success; check the live target before retrying")
 	}
 	return id, nil
+}
+
+func (target verdictTarget) verifyFuturePR(ctx context.Context, run verdictCommandRunner, directory string, env []string, pr int64) error {
+	owner, _, _ := strings.Cut(target.repo, "/")
+	branch := strings.TrimPrefix(target.ref, "refs/heads/")
+	// The API's head filter is owner-qualified. Check the repository as well,
+	// since the same owner can have more than one repository with this branch.
+	query := fmt.Sprintf(`.[] | select(.state == "open" and .head.ref == %q and .base.ref == %q)
+		| select((.head.repo.full_name // "" | ascii_downcase) == %q) | .number`,
+		branch, target.base, strings.ToLower(target.repo))
+	live, err := run(ctx, directory, env, "gh", "api", "--hostname", "github.com", "--method", "GET", "--paginate",
+		"repos/"+target.repo+"/pulls", "-f", "state=open", "-f", "head="+owner+":"+branch,
+		"-f", "base="+target.base, "--jq", query)
+	if err != nil {
+		return workError("verdict_target_unavailable", "could not find the pull request for the approved work branch")
+	}
+	if strings.TrimSpace(string(live)) != strconv.FormatInt(pr, 10) {
+		return workError("verdict_target_mismatch", "the command must name the only open pull request from the approved work branch to the approved base")
+	}
+	return nil
 }
 
 func (target verdictTarget) verifyMerge(ctx context.Context, run verdictCommandRunner, directory string, env []string, head string) error {
@@ -637,10 +692,15 @@ func approvedVerdictCommand(item DecisionItem, origin string, signed bool, argv 
 		return 0, workError("verdict_no_commands", "the approved card lists no commands")
 	}
 	command := verdictCommandText(argv)
-	if target, err := parseVerdictTarget(verdict.Snapshot.Where); err == nil && target.item() && target.mergeHead(argv) != "" {
-		template := slices.Clone(argv)
-		template[verdictMergeHeadArg] = "sha=REVIEWED_HEAD"
-		command = verdictCommandText(template)
+	if target, err := parseVerdictTarget(verdict.Snapshot.Where); err == nil && target.item() {
+		if pr, _ := target.mergeCommand(argv); pr != 0 {
+			template := slices.Clone(argv)
+			template[verdictMergeHeadArg] = "sha=REVIEWED_HEAD"
+			if target.futurePR() {
+				template[verdictMergeEndpointArg] = target.mergeEndpoint("ITEM_PR")
+			}
+			command = verdictCommandText(template)
+		}
 	}
 	if printableCommand(command) {
 		for index, approved := range verdict.Snapshot.Commands {

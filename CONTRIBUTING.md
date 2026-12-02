@@ -34,8 +34,9 @@ In short:
   (security, code, standards, refusal, wording), each in a fresh worker that writes nothing, with
   `scripts/preflight-run.sh`; after it opens, `scripts/preflight-publish.sh PR` posts the result
   and the `preflight` status on the head. After the reviews pass, use the approved item
-  card with Where `OWNER/REPO:refs/heads/WORK-BRANCH#PR->BASE` or an approved merge-only
-  card with Where `OWNER/REPO#PR->BASE@FULLHEAD`.
+  card with Where `OWNER/REPO:refs/heads/WORK-BRANCH->BASE` or
+  `OWNER/REPO:refs/heads/WORK-BRANCH#PR->BASE`. A merge-only card uses
+  `OWNER/REPO#PR->BASE@FULLHEAD`.
   `scripts/board-verdict.sh --as FAMILY:ID PR HEAD REFERENCE` posts the
   `board-verdict` status (WDR 004, Decision 8). `scripts/setup-repo.sh` makes `preflight` and
   `board-verdict` required on `develop`: a pull request needs a passing preflight.

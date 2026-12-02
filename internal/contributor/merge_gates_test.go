@@ -50,7 +50,7 @@ while [ $# -gt 0 ]; do
 	--paginate) ;;
 	--hostname) shift ;;
 	--jq) filter=$2; shift ;;
-	-X) method=$2; shift ;;
+	-X | --method) method=$2; shift ;;
 	-f | -F) fields="$fields
 $2"; shift ;;
 	*) endpoint=$1 ;;
@@ -68,6 +68,9 @@ case "$method $endpoint" in
 	;;
 "GET user")
 	echo '{"login": "synthetic-author"}' | jq -r "$filter"
+	;;
+"GET "*/pulls)
+	cat "$FAKE/item-prs.json"
 	;;
 "GET "*/pulls/42)
 	jq -r "$filter" "$FAKE/item-pr.json"
@@ -309,10 +312,16 @@ func TestBoardVerdictScript(t *testing.T) {
 func TestBoardVerdictItemScript(t *testing.T) {
 	const where = "rwcii/koinon:refs/heads/fix/example#42->develop"
 	for _, tc := range []struct {
-		name, source, repo, remote, author, review, state, current, want string
-		revision, verdict                                                int
+		name, source, repo, remote, author, review, state, current, matches, want string
+		revision, verdict                                                         int
+		future                                                                    bool
 	}{
 		{name: "reviewed item", author: "codex", review: "claude"},
+		{name: "future item reviewed", future: true, matches: "42"},
+		{name: "future item fork excluded", future: true, matches: "42 fork"},
+		{name: "future item fork only", future: true, matches: "fork", want: "must be the only open pull request"},
+		{name: "future item ambiguous", future: true, matches: "42 43", want: "must be the only open pull request"},
+		{name: "future item wrong PR number", future: true, matches: "43", want: "must be the only open pull request"},
 		{name: "legacy review metadata", author: "codex"},
 		{name: "same reviewer family", author: "codex", review: "codex", want: "comes from the writer's family"},
 		{name: "moved PR", current: strings.Repeat("f", 40), want: "is at"},
@@ -334,6 +343,19 @@ func TestBoardVerdictItemScript(t *testing.T) {
 			revision, verdict := tc.revision, tc.verdict
 			if revision == 0 {
 				revision, verdict = 3, 3
+			}
+			where := where
+			if tc.future {
+				where = strings.Replace(where, "#42", "", 1)
+				var pages []string
+				for _, match := range strings.Fields(tc.matches) {
+					number, repo := match, "rwcii/koinon"
+					if match == "fork" {
+						number, repo = "44", "fork/koinon"
+					}
+					pages = append(pages, fmt.Sprintf(`[{"number":%s,"state":"open","head":{"ref":"fix/example","repo":{"full_name":"%s"}},"base":{"ref":"develop"}}]`, number, repo))
+				}
+				e.write(t, "item-prs.json", strings.Join(pages, "\n"))
 			}
 			e.write(t, "card.json", strings.Replace(card("approved", revision, verdict, where), `"reference":`, `"state":"in_progress","reference":`, 1))
 			current := defaultTo(tc.current, gateHead)

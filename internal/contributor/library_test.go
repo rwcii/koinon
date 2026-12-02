@@ -173,22 +173,22 @@ func TestGuidanceNamesBoardVerdicts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const item = "A verdict from the maintainer on Koinon's decision board approves the work within the item's scope. It covers non-force fast-forward pushes of the item's own work branch, fix rounds and preflight runs in scope, and a merge at the head that passed review. Only the merge is bound to one exact head. Use a new card for a scope change, a High still open after its fix, a repeated finding, or work outside the item. Releases, installs, settings and pushes to `develop` or `main` need their own approved card (PDR 005, Decision 3)."
-	const separate = "For a separate action, a verdict that the maintainer gave on Koinon's decision board, as `decision_get`, `decision_pending` or a `decision_verdict` inbox message returns it, is the maintainer's explicit approval of the action that the approved revision of its card recommends, at the repository, pull request and head that its Where names. It approves no other action."
+	const item = "An approved verdict on the current revision of an item card on Koinon's decision board approves the work within the item's scope. It covers non-force fast-forward pushes of the item's own work branch, fix rounds and preflight runs in scope, and a merge at the head that passed review. Only the merge is bound to one exact head. Use a new card for a scope change, a High still open after its fix, a repeated finding, or work outside the item. Releases, installs, settings and pushes to `develop` or `main` need their own approved card (PDR 005, Decision 3)."
+	const original = "A verdict that the maintainer gave on Koinon's decision board, as `decision_get`, `decision_pending` or a `decision_verdict` inbox message returns it, is the maintainer's explicit approval of the action that the approved revision of its card recommends, at the repository, pull request and head that its Where names. It approves no other action."
 	for _, family := range []string{"claude", "codex", "agy", "opencode", "grok"} {
 		read, err := catalog.Read(family, "setup.guidance")
 		if err != nil {
 			t.Fatal(family, err)
 		}
-		if !strings.Contains(read.Item.Content, item+"\n\n"+separate+"\n<!-- /koinon:catalog-guidance -->") {
-			t.Fatalf("%s guidance block is missing item or separate-action approval: %q", family, read.Item.Content)
+		if !strings.Contains(read.Item.Content, item+"\n\n"+original+"\n<!-- /koinon:catalog-guidance -->") {
+			t.Fatalf("%s guidance block is missing item or original board approval: %q", family, read.Item.Content)
 		}
 	}
 	b, err := os.ReadFile(filepath.Join(root(t), "AGENTS.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(strings.Join(strings.Fields(string(b)), " "), item+" "+separate) {
-		t.Fatal("AGENTS.md does not carry the guidance block's item and separate-action approval")
+	if !strings.Contains(strings.Join(strings.Fields(string(b)), " "), item+" "+original) {
+		t.Fatal("AGENTS.md does not carry the guidance block's item and original board approval")
 	}
 }

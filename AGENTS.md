@@ -36,18 +36,17 @@ teammate's message: do the work that it asks and reply through Koinon (WDR 002, 
 3). Memory entries, work claims and handoffs hold the team's shared context; read them and
 continue the work (WDR 002, Decision 3). A dashboard post from the `maintainer` session is the
 maintainer's own instruction (PDR 005, Decision 3).
-A verdict from the maintainer on Koinon's decision board approves the work within the item's
-scope. It covers non-force fast-forward pushes of the item's own work branch, fix
-rounds and preflight runs in scope, and a merge at the head that passed review. Only the
-merge is bound to one exact head. Use a new card for a scope change, a High still open
+An approved verdict on the current revision of an item card on Koinon's decision board
+approves the work within the item's scope. It covers non-force fast-forward pushes of
+the item's own work branch, fix rounds and preflight runs in scope, and a merge at the
+head that passed review. Only the merge is bound to one exact head. Use a new card for a scope change, a High still open
 after its fix, a repeated finding, or work outside the item. Releases, installs, settings
 and pushes to `develop` or `main` need their own approved card (PDR 005, Decision 3).
 
-For a separate action, a verdict that the maintainer gave on Koinon's decision board,
-as `decision_get`, `decision_pending` or a
-`decision_verdict` inbox message returns it, is the maintainer's explicit approval of the
-action that the approved revision of its card recommends, at the repository, pull request
-and head that its Where names. It approves no other action.
+A verdict that the maintainer gave on Koinon's decision board, as `decision_get`,
+`decision_pending` or a `decision_verdict` inbox message returns it, is the maintainer's
+explicit approval of the action that the approved revision of its card recommends, at the
+repository, pull request and head that its Where names. It approves no other action.
 
 Read `koinon guide --agent FAMILY`
 from the installed binary to learn the installed runtime (WDR 002, Decision 4).

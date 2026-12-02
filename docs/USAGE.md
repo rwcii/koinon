@@ -424,9 +424,12 @@ Put the command in the card's command list. For a GitHub merge-only card, use
 work branch, use `OWNER/REPO:refs/heads/WORK-BRANCH` and run from the source checkout.
 An exact destination lease uses `OWNER/REPO:refs/heads/BRANCH@DESTINATION_SHA`.
 For an item card covering both pushes and its merge, use
-`OWNER/REPO:refs/heads/WORK-BRANCH#PR->BASE` and list both commands. Write
-`sha=REVIEWED_HEAD` in the approved merge command, then supply the full reviewed SHA
-when you run it. The head needs the base branch's passing required GitHub checks.
+`OWNER/REPO:refs/heads/WORK-BRANCH->BASE` before the PR exists, or
+`OWNER/REPO:refs/heads/WORK-BRANCH#PR->BASE` for a known PR. List the push and merge
+commands. Use `ITEM_PR` in the merge endpoint for a future PR and
+`sha=REVIEWED_HEAD` for either form. When running the merge, supply the full reviewed
+SHA and substitute the number of the only open PR from that branch to that base in
+the same repository if the card uses `ITEM_PR`. The head needs the base branch's passing required GitHub checks.
 If the base has no required checks other than `board-verdict`, use a merge-only card.
 After approval, run `koinon verdict exec --reference REF -- COMMAND...`. The card's lookup
 page and `decision_get` show each run and its result. If the result is unconfirmed, check

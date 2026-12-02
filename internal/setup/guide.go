@@ -94,9 +94,12 @@ For a supported GitHub merge or push that requires approval, list the command in
 card's commands field. For a merge-only card, use OWNER/REPO#PR->BASE@FULLHEAD in Where. For a
 non-force push of the item's own work branch, use OWNER/REPO:refs/heads/WORK-BRANCH.
 An exact destination lease adds @DESTINATION_SHA. To approve the item's pushes and merge
-in one card, use OWNER/REPO:refs/heads/WORK-BRANCH#PR->BASE. List both commands and use
-literal sha=REVIEWED_HEAD in the merge command. Supply the full reviewed SHA when running
-that command. The head must pass the base's required GitHub checks. If the base has no
+in one card, use OWNER/REPO:refs/heads/WORK-BRANCH->BASE before the PR exists or
+OWNER/REPO:refs/heads/WORK-BRANCH#PR->BASE for a known PR. List both commands and use
+literal sha=REVIEWED_HEAD in the merge template. For a future PR, use ITEM_PR in the
+merge endpoint. When running the merge, supply the full reviewed SHA and replace
+ITEM_PR with the number of the unique open PR from the approved branch in the same
+repository to the approved base. The head must pass the base's required GitHub checks. If the base has no
 required checks other than board-verdict, use a merge-only card. After approval, run the
 command with
 koinon verdict exec --reference REF -- COMMAND. See the permissions reference for the

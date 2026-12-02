@@ -64,7 +64,8 @@ private tmux servers (WDR 006).
   `preflight` status on that head. PDR 008, Decision 5 changes for Koinon's own adoption.
 - `ship` uses the maintainer's item approval or an approved merge-only card after the
   reviews pass (PDR 005, Decision 3 and WDR 004, Decision 8). An item card names the work
-  branch, pull request and base in `OWNER/REPO:refs/heads/WORK-BRANCH#PR->BASE`. A
+  branch and base in `OWNER/REPO:refs/heads/WORK-BRANCH->BASE` and can include a known
+  PR number in `OWNER/REPO:refs/heads/WORK-BRANCH#PR->BASE`. A
   merge-only card names the exact reviewed head in `OWNER/REPO#PR->BASE@FULLHEAD`.
   The status tool posts `board-verdict` on the live reviewed head and rejects a different
   head. A new head under a merge-only card needs a new approved card or revision.

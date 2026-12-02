@@ -228,8 +228,6 @@ choosing this over dashboard posts as information only and over an extra presenc
 login.
 
 **Board verdicts in instruction files (#824).** Decided by Robert Capps, 2026-11-28.
-This wording covers cards that approve a separate action. The item approval below covers
-the work within an item.
 
 - Context: the automatic command reviewer of Codex CLI 0.172.0 trusts only user and developer
   messages, `AGENTS.md` files and `request_user_input` answers. It treats tool outputs, among
@@ -260,7 +258,8 @@ the work within an item.
   decision). The sentence states that in a file that such a reviewer trusts. It applies in each
   project that carries the guidance block. Whether the reviewer then accepts a verdict for an
   action that needs authorization is not established. A peer review asked for narrower words
-  ("An approved verdict", "the exact action"); the sentence keeps the approved words.
+  ("An approved verdict", "the exact action"); the sentence keeps the approved words, because
+  only the maintainer can change them.
 - Review when: the first approved verdict for an action that the reviewer rates as needing
   authorization, such as a review status write after v0.13.5, shows whether it accepts the
   verdict; or a Codex release changes which inputs its reviewer trusts.
@@ -288,7 +287,8 @@ The Codex implementation and Claude coordination for #852 made these design choi
 - `koinon verdict exec --reference REF -- COMMAND...` reads the local daemon's current
   approval and checks that it came from the maintainer. It matches the command in the
   approved snapshot and checks the live repository, PR or ref, and SHA against Where.
-  The item merge form below permits one reviewed-head argument in the approved template.
+  The item merge form permits a reviewed-head argument and, for a future PR, a PR number
+  in the approved template.
   After verification it runs the command and records the run against that card. A card
   with an empty command list cannot authorize a run because it names no argument list.
   A command requires an approval on a card in progress and returns `verdict_not_approved`
@@ -357,8 +357,7 @@ The merge target follows [WDR 004, Decision 8](../../engineering/wdr/004-publica
   still need your card.” The recommendation names the location for the project wording
   in its first step, “Koinon AGENTS.md: a verdict on an item approves all of its work.”
 - **Agents' guidance wording:** `AGENTS.md` and the catalog guidance block state the
-  item scope alongside the #824 wording for separate action cards. Each such approved
-  card explicitly authorizes the action and target its approved revision recommends.
+  item scope alongside the original #824 wording.
 - **Agents' implementation design:** Use Where `OWNER/REPO:refs/heads/WORK-BRANCH#PR->BASE`
   for a card that authorizes both the item's pushes and its merge. The push command
   names the same work branch as source and destination. The daemon pins the local
@@ -387,8 +386,32 @@ The merge target follows [WDR 004, Decision 8](../../engineering/wdr/004-publica
   `board-verdict` on the exact head (WDR 004, Decision 8). Where the PR and linked review comments
   record their families, it checks that the peer and refusal reviews came from a
   different family from the writer (WDR 003, Decision 3). The item's reviewed head can
-  change through fix rounds without another card. Changes to the item's scope, work
-  branch, PR or base are outside that approval.
+  change through fix rounds without another card. The approval covers the item's scope,
+  work branch and base and, for a numbered item card, the named PR.
+
+**Item approval before the pull request exists (#852).**
+
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-02 20:42:30 UTC, decision board.
+- **Context:** Preflight found that qualifying the original #824 sentence changed the
+  wording that Robert approved. GitHub assigns a PR number after the first push, so
+  requiring that number in every item approval would repeat the verdict before merge.
+  The choices were to require a numbered PR or bind an item to the work branch and
+  base at approval time and resolve the PR at execution.
+- **Decision:** Keep the original #824 statement verbatim in `AGENTS.md` and
+  `setup.guidance`. State the item scope alongside it and apply the approved verdict
+  to the card's current revision. Accept `OWNER/REPO:refs/heads/WORK-BRANCH->BASE`
+  for an item whose PR number is still to be assigned.
+- **Reason and scope:** The work branch and base identify the item before publication.
+  The card's merge template specifies the repository and method and uses literal
+  `ITEM_PR` in the merge endpoint and `sha=REVIEWED_HEAD`. At execution, the caller
+  supplies the number of the only open PR from the approved branch in the approved
+  repository to the approved base, and its reviewed SHA. The executor verifies the
+  number, PR, live work branch and required checks on that SHA. Koinon's status script
+  makes the same target check and applies Koinon's review policy. GitHub enforces
+  the SHA during a direct merge and applies the branch rules. Numbered item cards
+  and fixed-head merge-only cards remain available. PR creation follows the project's
+  existing procedure.
 
 ### Alternatives Considered
 

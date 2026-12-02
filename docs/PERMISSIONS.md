@@ -47,7 +47,7 @@ Native matching for the three `koinon verdict exec` rules in this document has y
 verified in the corresponding native clients.
 
 The supported forms use GitHub.com. Replace each placeholder with the actual value before
-you add the command to the card. Keep `REVIEWED_HEAD` literal in an item merge template.
+you add the command to the card. Keep `REVIEWED_HEAD` and, for a future PR, `ITEM_PR` literal in the template.
 
 - Pull request merge. Use Where `OWNER/REPO#PR->BASE@HEAD_SHA` and the command
   `gh api --hostname github.com --method PUT repos/OWNER/REPO/pulls/PR/merge -f sha=HEAD_SHA -f merge_method=squash`.
@@ -61,18 +61,22 @@ you add the command to the card. Keep `REVIEWED_HEAD` literal in an item merge t
   Run from the checkout containing the item's own work branch. Koinon resolves that
   branch into the isolated Git directory, then Git applies its normal non-force update
   rules. This form is for the item's own work branch. `develop` and `main` are outside it.
-- Item push and merge. Use Where `OWNER/REPO:refs/heads/WORK-BRANCH#PR->BASE` and list both
-  the work-branch push command and the merge command with `-f sha=REVIEWED_HEAD` in the
-  card. When running the merge, replace `REVIEWED_HEAD` with the full reviewed SHA. The
+- Item push and merge. Use Where `OWNER/REPO:refs/heads/WORK-BRANCH->BASE` before a PR
+  exists, or `OWNER/REPO:refs/heads/WORK-BRANCH#PR->BASE` to bind a known number. List the
+  work-branch push command and the merge template. For a future PR, the template is
+  `gh api --hostname github.com --method PUT repos/OWNER/REPO/pulls/ITEM_PR/merge -f sha=REVIEWED_HEAD -f merge_method=squash`.
+  For a numbered item, use the PR number in the template in place of `ITEM_PR`. When
+  running the merge, supply the full reviewed SHA and, for a future PR, replace
+  `ITEM_PR` with the number of the only open PR from the specified branch in the same
+  repository to the approved base. The
   other arguments, including the merge method, must match the approved command. The open
   PR and its named work branch in the approved repository must both have that head, the
   live base must match, and its required GitHub status checks must pass on that SHA.
   The executor reads active rulesets and classic protection and excludes the
   `board-verdict` approval status. In projects that share a GitHub login, independent
   review procedures establish who reviewed the commit. If the base has no other required
-  checks, use the merge-only form with the full reviewed head. This form requires the PR number.
-  Before GitHub assigns it, follow the project's existing procedure for initial
-  publication and PR creation.
+  checks, use the merge-only form with the full reviewed head. Follow the project's
+  existing procedure for PR creation.
 - Git push with an exact destination lease. Use Where `OWNER/REPO:refs/heads/BRANCH@DESTINATION_SHA` and the command
   `git push --force-with-lease=refs/heads/BRANCH:DESTINATION_SHA https://github.com/OWNER/REPO.git SOURCE_SHA:refs/heads/BRANCH`.
   Use full commit SHAs. Run from the checkout that holds
