@@ -347,6 +347,28 @@ A cycled agent resumes with its participant address, claims and handoff.
   polling (a product change with its own design, which can follow later).
 - **Review when:** the daemon reports members' prompts itself.
 
+**Provenance (2026-11-27, #829):**
+
+- **Decided by:** Robert Capps.
+- **Date:** 2026-11-27.
+- **Context:** A coordinator took on 27 sessions and relayed claims before checking them.
+  The same work was implemented in four repositories. Robert said "you'll need to spin up a coordinator for
+  this task. you manage it." He then asked "should this specifically be a skill, like we built
+  for coordinate?" The options were one new manager skill, a manager section in `coordinate`,
+  or separate new skills for the manager and lead.
+- **Decision:** Add `manage` for a manager of leads. The manager reads a primary source for
+  each claim and plan, checks the premise of each draft card, writes cross-team cards and
+  assigns one lead and design for shared work. The manager recommends a split when it cannot
+  review every lead's report. Leads use `coordinate` for their own team and report
+  corrections with sources. The private manifest records each team's deliverable, lead and
+  members, and the manager's lead list. Launch, stop and recovery use those assignments.
+  Each new lead gets its deliverable, plan, rulings and role in the maintainer's words.
+  Launch each member with its chosen model as a native argument so the account default stays
+  available for future launches.
+- **Reason and scope:** The review workload determines a manager's team size. The lead owns
+  pane and prompt work. Koinon retains the existing runtime model and the team manifest stays
+  private.
+
 ---
 
 ## 7. Statements this record does not adopt

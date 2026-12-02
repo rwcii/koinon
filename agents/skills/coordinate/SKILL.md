@@ -14,6 +14,15 @@ launch is in `spin-up`; a stop is in `spin-down`; a restart is in `recover-team`
 installed `koinon guide --agent FAMILY` for the runtime's commands, and the private, ignored team
 manifest for the members, their panes and their approved work.
 
+## Review before you relay
+
+When the manifest lists teams, use it to find your team and its deliverable. Read the primary
+source of each member claim and plan before you relay it. Judge whether the evidence supports the claim
+and whether a decision or a catalog skill already covers the work. Correct the member with
+the evidence. When the team has a manager, report the claims you checked and each claim you
+corrected, with the source you read (PDR 002, Decision 5). Send draft card premises to that
+manager for review.
+
 ## 1. Start the prompt watch
 
 1. Look in your private state for an earlier watch: its ID, the members and its last event. When
@@ -62,7 +71,8 @@ manifest for the members, their panes and their approved work.
 
 At the fact **Check interval**, and when an event asks for it:
 
-1. Read your inbox and `decision_pending`, page by page, and handle each item. Verdicts on your
+1. Read your inbox and `decision_pending`, page by page, and review member claims as in
+   Review before you relay. Handle each item. Verdicts on your
    own cards go to their recipients: name yourself as a recipient, or read each card that you
    track with `decision_get` at each check, because a declined decision and a completed or
    declined task go to `archived` at once.

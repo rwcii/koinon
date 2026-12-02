@@ -22,6 +22,17 @@ the task call for, and verify the result. Report an unavailable CLI or an unreso
 continue the independent launch steps. Record the launch outcome and the open steps in the
 private, ignored team manifest, which holds the native identities and endpoints.
 
+For a launch with a manager and leads, record `teams` in that manifest. Each team entry
+gives its `deliverable`, `lead` and `members`. The `manager` entry lists its `leads`. Use
+the existing session entries as the references, so a changed native binding can be updated
+in one place. The deliverable can be a sprint or one task across repositories (PDR 002,
+Decision 5).
+
+Give each new lead a start brief with its deliverable, the plan, the rulings in force and
+its role in the maintainer's words. Pass each member's selected model as a native launcher
+argument, such as `koinon claude -- --model NAME`. Use the family's verified launcher syntax.
+The `/model` command can change the account default. Set the model for the launch itself.
+
 ## Repository facts
 
 The project's facts for this skill are local data in the file named below, in the current
