@@ -477,8 +477,8 @@ func (s *Store) deliverVerdict(ctx context.Context, tx *writeTx, now, verdictID 
 		} else if err != nil {
 			return d, tx.fail(err)
 		} else {
-			inserted, err := tx.ExecContext(ctx, `INSERT INTO messages(recipient_family,recipient_id,seq,sender_family,sender_id,sender_name,body,
-				created_at,delivery_updated_at,system_kind,decision_verdict) VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
+			inserted, err := tx.ExecContext(ctx, `INSERT INTO messages(recipient_family,recipient_id,seq,sender_family,sender_id,sender_name,sender_session,body,
+				created_at,delivery_updated_at,system_kind,decision_verdict) VALUES (?,?,?,?,?,?,'maintainer',?,?,?,?,?)`,
 				family, sessionID, seq, maintainerKey.Family, maintainerKey.ID, "maintainer", verdictMessageBody(reference, verdict, verdictID, entry),
 				now, now, decisionVerdictKind, verdictID)
 			if err != nil {

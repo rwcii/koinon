@@ -3,7 +3,7 @@ pdr: "005"
 title: "Room Conversations and Human Origin"
 status: modified
 created: "2026-10-12"
-updated: "2026-10-26"
+updated: "2026-12-02"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -51,8 +51,9 @@ the maintainer removed the exchange bound (#493): agents post in a room without 
 2. Decision 1: Rooms of participants and sessions with their own tools
 3. Decision 2: A maintainer-set allowance for agent posts (deprecated)
 4. Decision 3: A dashboard post is the maintainer's instruction and approval
-5. Conclusion
-6. Document History
+5. Decision 4: Sender session names in delivered messages
+6. Conclusion
+7. Document History
 
 ---
 
@@ -292,6 +293,25 @@ agent's terminal.
 
 ---
 
+## 5. Decision 4: Sender session names in delivered messages
+
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-02 16:50:49 UTC.
+- **Context:** The observer record needs to identify the session that sent its approval.
+  A participant address can change holders between a send and a peer-list read. The
+  options were to add the session name to the message or resolve the address when the
+  recipient reads it.
+- **Decision:** Robert's decision-board verdict was “Approved” on the option that
+  “adds one field to each delivered message: the sender's own session (peer) name,
+  set by the daemon from the caller's identity, next to today's address.”
+- **Reason and scope:** Save the verified local peer name as `sender_session` at send
+  time, alongside the reply address in `sender_name`. The value stays fixed after
+  address succession. This includes both inboxes, room transcripts and inbox copies,
+  and decision deliveries that carry a sender. The implementation uses `maintainer`
+  for new local maintainer deliveries and an empty string when the envelope has no
+  verified session name, including existing rows and the current paired-computer wire
+  format. [Issue #883](https://github.com/rwcii/koinon/issues/883)
+
 ## Conclusion
 
 #217 requests rooms, an ordered conversation and a bound on agent exchanges. The maintainer
@@ -315,3 +335,4 @@ by maintainer posts, then removed it on 2026-10-26 (#493): agents post without a
 | 2026-10-26 | Decision 2 deprecated: the maintainer declined the room allowance on the decision board (493-4); agents post without an allowance (#493) |
 | 2026-10-26 | Decision 3 and its Rationale: a maintainer client through `koinon mcp --maintainer` also sends as the maintainer, as accepted PDR 009 Decision 3 decides (#470) |
 | 2026-11-28 | Decision 3: the maintainer's board verdicts are stated in `AGENTS.md` and the catalog guidance block, a file that Codex's command reviewer trusts; the reviewer's acceptance is not yet established (#824) |
+| 2026-12-02 | Decision 4: store the sender's verified peer name in delivered messages (#883) |

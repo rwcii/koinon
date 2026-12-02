@@ -5,6 +5,11 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- Direct and participant inbox messages, room posts and local decision deliveries now
+  show `sender_session`, saved at send time. `sender_name` stays the reply address (#883).
+- Upgrade from v0.13.7 migrates the store to schema 41. Binaries through v0.13.7 refuse
+  an upgraded store. Retained messages and room posts start with an empty `sender_session`.
+
 ## 2026-12-02 — Pair quality reports and preflight evidence
 
 This release adds a catalog setup item for pair quality at sprint closeout and records

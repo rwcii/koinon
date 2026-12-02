@@ -85,7 +85,7 @@ func TestLinkMessageRoundTrip(t *testing.T) {
 	}
 	inbox := readInbox(t, b, receiver)
 	if len(inbox) != 1 || inbox[0]["body"] != "hello from alpha" || inbox[0]["sender_name"] != fromName(sender)+"@alpha" ||
-		inbox[0]["origin"] != "link" || inbox[0]["sender_family"] != "codex" {
+		inbox[0]["origin"] != "link" || inbox[0]["sender_family"] != "codex" || inbox[0]["sender_session"] != "" {
 		t.Fatalf("inbox: %v", inbox)
 	}
 	// The reply goes back through the stored pair.
