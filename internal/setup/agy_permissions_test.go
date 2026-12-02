@@ -2,6 +2,7 @@ package setup
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -64,8 +65,10 @@ func TestAgyRulesMatchWholeSafeCommandShapes(t *testing.T) {
 		patterns = append(patterns, regexp.MustCompile(strings.TrimSuffix(raw, ")")))
 	}
 	if len(patterns) != 4 {
-		t.Fatalf("got %d check rules, want 4", len(patterns))
+		t.Fatalf("got %d shared and project check rules, want 4", len(patterns))
 	}
+	head := strings.Repeat("a", 40)
+	const id = "review.12345678"
 	for _, table := range []struct {
 		allowed  bool
 		commands []string
@@ -79,11 +82,123 @@ func TestAgyRulesMatchWholeSafeCommandShapes(t *testing.T) {
 			"git worktree add --detach /tmp/review HEAD", "git worktree remove /tmp/review", "git worktree prune",
 			"git apply change.patch", "git checkout HEAD -- .", "git checkout HEAD -- a.txt",
 			"go test -race -race ./...", "go test -timeout 30 ./...", "go test -timeout 30m", "go test -count 1 ./...",
-			"go test -race ./... internal/setup", "go test ./../sibling/...", "go vet -vettool=helper ./...", "gofmt -l . -w"}},
+			"go test -race ./... internal/setup", "go test ./../sibling/...", "go vet -vettool=helper ./...", "gofmt -l . -w",
+			"koinon review-worktree add " + head, "koinon review-worktree remove " + id,
+			"koinon review-worktree apply " + id + " review.patch",
+			"koinon review-worktree checkout " + id + " " + head + " 'one file.txt'",
+			"koinon review-worktree add " + head + " outside", "koinon review-worktree remove",
+			"koinon review-worktree remove " + id + " --force", "koinon review-worktree remove ../" + id,
+			"koinon review-worktree apply " + id + " $PATCH",
+			"koinon review-worktree checkout " + id + " " + head + " file other"}},
 	} {
 		for _, command := range table.commands {
 			if match := slices.ContainsFunc(patterns, func(p *regexp.Regexp) bool { return p.MatchString(command) }); match != table.allowed {
 				t.Errorf("%q matched %v, want %v", command, match, table.allowed)
+			}
+		}
+	}
+}
+
+func TestAgyGuideSessionOnlyReviewRules(t *testing.T) {
+	var guide strings.Builder
+	if err := Guide("agy", &guide); err != nil {
+		t.Fatal(err)
+	}
+	_, body, found := strings.Cut(guide.String(), "### Session-only review permissions\n\n")
+	var settings struct {
+		Permissions struct {
+			Allow []string
+			Deny  []string
+		}
+	}
+	if !found || json.Unmarshal([]byte(body), &settings) != nil {
+		t.Fatal("guide does not end with valid session settings")
+	}
+	const id = "review.12345678"
+	head := strings.Repeat("a", 40)
+	allowed := []string{
+		"koinon review-worktree add " + head,
+		"koinon review-worktree remove " + id,
+		"koinon review-worktree apply " + id + " review.patch",
+		"koinon review-worktree checkout " + id + " " + head + " 'one file.txt'",
+	}
+	refused := [][]string{
+		{"koinon review-worktree add HEAD", allowed[0] + " outside"},
+		{"koinon review-worktree remove ../" + id, allowed[1] + " --force"},
+		{"koinon review-worktree apply " + id + " $PATCH", allowed[2] + " outside"},
+		{"koinon review-worktree checkout " + id + " " + head + " file other", allowed[3] + " outside"},
+	}
+	if len(settings.Permissions.Allow) != len(allowed) {
+		t.Fatalf("allow rules: %v", settings.Permissions.Allow)
+	}
+	for i, rule := range settings.Permissions.Allow {
+		pattern, ok := strings.CutPrefix(rule, "command(regex:")
+		if !ok || !strings.HasSuffix(pattern, ")") {
+			t.Fatalf("rule is not an Antigravity regex: %q", rule)
+		}
+		match := regexp.MustCompile(strings.TrimSuffix(pattern, ")")).MatchString
+		if !match(allowed[i]) {
+			t.Errorf("rule %q does not match %q", rule, allowed[i])
+		}
+		for _, command := range refused[i] {
+			if match(command) {
+				t.Errorf("rule %q unexpectedly matches %q", rule, command)
+			}
+		}
+	}
+	deny := []string{"command(git diff)", "command(git checkout)", "command(git apply)",
+		"command(git worktree add)", "command(git worktree remove)", "command(git -C)"}
+	if !slices.Equal(settings.Permissions.Deny, deny) {
+		t.Fatalf("deny rules: %v", settings.Permissions.Deny)
+	}
+}
+
+func TestAgyReviewPermissionsExcludeRawPathOperations(t *testing.T) {
+	root := t.TempDir()
+	repository := filepath.Join(root, "repository")
+	init := exec.Command("git", "init", "-q", repository)
+	init.Env = append(core.CleanGitEnvironment(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+os.DevNull)
+	if out, err := init.CombinedOutput(); err != nil {
+		t.Fatalf("initialize Git fixture: %v %s", err, out)
+	}
+	settings := filepath.Join(root, "agy.json")
+	offer, err := Permissions(Options{
+		Family: "agy", AgySettings: settings,
+		AgyChecks: AgyCheckFacts{required: agyProjectGrants},
+	}, false)
+	if err != nil || offer.Outcome != "missing" {
+		t.Fatalf("permissions offer: %+v, %v", offer, err)
+	}
+	worktree := ShellWord(filepath.Join(root, "review-worktrees", "review.example"))
+	inside := ShellWord(filepath.Join(repository, "tracked.txt"))
+	outside := ShellWord(filepath.Join(root, "outside.txt"))
+	commands := []string{
+		"git diff " + inside + " " + outside,
+		"git checkout HEAD -- .",
+		"git checkout HEAD -- '.. '",
+		"git checkout HEAD -- directory/",
+		"git worktree add " + ShellWord(filepath.Join(root, "outside-checkout")),
+		"git apply --unsafe-paths --directory=directory change.patch",
+		"git diff --output=report.txt HEAD^..HEAD",
+		"git worktree remove --force " + worktree,
+		"git worktree remove --force -- " + worktree,
+	}
+	for _, rule := range offer.Missing {
+		policy, ok := strings.CutPrefix(rule, "command(")
+		if !ok {
+			continue
+		}
+		policy = strings.TrimSuffix(policy, ")")
+		pattern := `^` + regexp.QuoteMeta(policy) + `(?: |$)`
+		if expression, ok := strings.CutPrefix(policy, "regex:"); ok {
+			pattern = expression
+		} else if policy == "*" {
+			pattern = `.*`
+		}
+		matches := regexp.MustCompile(pattern)
+		for _, command := range commands {
+			if matches.MatchString(command) {
+				t.Errorf("permission %q matches raw command %q", rule, command)
 			}
 		}
 	}

@@ -12,6 +12,9 @@ Koinon's procedure source is [WDR 001](https://github.com/rwcii/koinon/blob/deve
 This review runs beside the code, security and standards reviews and has its own verdict. Bind
 one exact hash and read the committed content in a separate checkout of your own.
 
+When the installed family guide gives checkout and cleanup steps for reviews, follow those
+steps. Read the guide with `koinon guide --agent FAMILY`.
+
 ## 1. List the constraints
 
 Read the whole diff against its base. List every added or changed constraint, in any file:

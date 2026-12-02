@@ -457,9 +457,31 @@ when Antigravity asks.
 At a terminal, install and setup also offer git diff --check with an optional two-dot or
 three-dot commit range and the Go checks selected by the project's check facts (#846, PDR 003 Decision 4).
 The offer shows the source and user-wide scope.
-The command matching details in the permissions reference were checked on Antigravity 1.5.20.
+The command matching for the check rules was verified on Antigravity 1.5.20. The managed
+review commands and the session-only rules were verified on Antigravity 1.5.22.
 See https://github.com/rwcii/koinon/blob/develop/docs/PERMISSIONS.md for tool purposes,
 paths/connections and optional terminal operations.
+
+### Review checkouts
+Fetch and verify the full commit hash in the source workspace. Run koinon review-worktree
+add COMMIT there as one terminal call. Record the printed review ID and checkout path. Read
+the review files at that path under ~/.cache/koinon/review-worktrees. The .cache, koinon and
+review-worktrees directories must be owned by you and writable only by you.
+Run koinon review-worktree apply ID PATCH or koinon review-worktree checkout ID COMMIT PATH
+from the source workspace when needed. Pass paths relative to the review checkout. Bare paths
+use letters, digits, dots, underscores, slashes and hyphens. Single-quote other paths. The allow
+rules cannot match a path containing a single quote or a line break. Keep each operation a
+separate terminal call. Save evidence outside the checkout. Before removal, remove unneeded
+patch and scratch files, including paths added by the patch. Restore changed tracked regular
+files from the original review commit. Then run koinon review-worktree remove ID. Preserve
+and report any checkout with changes that the managed restore cannot handle, changes to keep
+or a removal error. Use a fresh managed checkout if you need a clean copy.
+To opt into the review-session permissions, load a private file with --settings containing
+the review settings below (PDR 003, Decision 4).
+The deny rules cover all git -C calls in that session, including reads, and every raw git diff
+form, including git diff --check. Use git show, git diff-tree or a saved diff from the workspace.
+See the full settings instructions and the native checks at
+https://github.com/rwcii/koinon/blob/develop/docs/PERMISSIONS.md#antigravity-cli.
 
 `,
 	"opencode": `
@@ -573,8 +595,29 @@ func Guide(family string, out io.Writer) error {
 	if !found {
 		return errors.New("unknown agent family")
 	}
-	_, err := io.WriteString(out, guideCommon+text)
-	return err
+	if _, err := io.WriteString(out, guideCommon+text); err != nil {
+		return err
+	}
+	if family != "agy" {
+		return nil
+	}
+	if _, err := io.WriteString(out, "### Session-only review permissions\n\n"); err != nil {
+		return err
+	}
+	allow := make([]string, 0, len(agyReviewTreeGrants))
+	for _, grant := range agyReviewTreeGrants {
+		allow = append(allow, grant.rule())
+	}
+	settings := map[string]map[string][]string{"permissions": {
+		"allow": allow,
+		"deny": {
+			"command(git diff)", "command(git checkout)", "command(git apply)",
+			"command(git worktree add)", "command(git worktree remove)", "command(git -C)",
+		},
+	}}
+	encoder := json.NewEncoder(out)
+	encoder.SetIndent("", "  ")
+	return encoder.Encode(settings)
 }
 
 // AgyStop offers an unacknowledged notice at the native turn boundary. A missing

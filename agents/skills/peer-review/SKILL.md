@@ -23,6 +23,9 @@ End the verdict comment with the `koinon-review` block in WDR 003, Decision 3. U
 `kind: peer-review` and record the actual reviewer family and model when known.
 For each finding, keep its short identifier and first observed head in subsequent reviews.
 
+When the installed family guide gives checkout and cleanup steps for reviews, follow those
+steps. Read the guide with `koinon guide --agent FAMILY`.
+
 ## Repository facts
 
 The project's facts for this skill are local data in the file named below, in the current
