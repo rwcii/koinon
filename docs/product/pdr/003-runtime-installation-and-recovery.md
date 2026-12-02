@@ -362,27 +362,42 @@ and Decision 6 gives what it then reports.
   flow. The narrowing covers the agy offer in #846.
 - **Review when:** agy's command matching changes or the review skills need a different command.
 
-**Local update notification and on-request release check (#782 — Proposed, waiting for the
-maintainer's decision):** `koinon status` adds `cli_version` (the invoked CLI's release
-version) and, when it differs from the running daemon's `version`, adds `version_mismatch:
-true` and `next_step` derived from `install.PlanSteps` with the same planner inputs as
-`koinon install --plan` (`Version`, explicit `--state-dir`, source/Homebrew opt path, and
-`--system` selection). At startup, before serving, the daemon records its own executable's
-path, SHA-256 (from `/proc/self/exe` on Linux, `os.Executable` elsewhere), and compiled
-version. On dashboard reads, it hashes only recognized Koinon binaries at known installation
-paths (its own recorded path, user install paths, Homebrew opt/bin targets, and the macOS
-system copy) whose `debug/buildinfo` matches `BuildInfo.Path == github.com/rwcii/koinon/cmd/koinon`
-and `Main.Path == github.com/rwcii/koinon`, ignoring wrappers or other files and treating
-Go pseudo-versions as no version. Dashboard reads never execute any file, never invoke
-`install.PlanSteps`, and make no outbound network calls; they run for every daemon build
-including development builds. When a recognized candidate's SHA-256 differs from the recorded
-one (including an in-place replacement or after the original path is removed), the header
-notice and Health view show the path, the version when available, and `koinon install --plan`,
-and no notice when it matches. Checking for a newer published GitHub release is strictly on
-explicit request via `koinon version --check` (`latest_release`, `update_available`), comparing
-releases by SemVer 2.0.0 precedence (development builds report `latest_release` with
-`update_available: false`). Plain `koinon version` and the daemon make no outbound release
-requests.
+**Local update notification and on-request release check (#782).**
+
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-02 (decision board, approved).
+- **Context:** On 2026-11-20 a Mac ran a v0.13.2 system daemon while Homebrew held v0.13.3,
+  and Robert Capps asked to file an issue for an "update Available" notification. `koinon
+  status` printed only the daemon's own version, the dashboard showed no update notice, and
+  the loopback daemon made no outbound release requests. The options were local mismatch
+  detection in `koinon status` and the dashboard plus on-request `koinon version --check`,
+  a daemon timer checking GitHub or Homebrew, `koinon status` only with no dashboard notice,
+  or having the dashboard run the installation planner.
+- **Decision:** `koinon status` adds `cli_version` (the invoked CLI's release version) and,
+  when it differs from the running daemon's `version`, adds `version_mismatch: true` and
+  `next_step` derived from `install.PlanSteps` with the same planner inputs as `koinon install
+  --plan` (`Version`, explicit `--state-dir`, source/Homebrew opt path, and `--system`
+  selection). At startup, before serving, the daemon records its own executable's path,
+  SHA-256 (from `/proc/self/exe` on Linux, `os.Executable` elsewhere), and compiled version.
+  On dashboard reads, it hashes only recognized Koinon binaries at known installation paths
+  (its own recorded path, user install paths, Homebrew opt/bin targets, and the macOS system
+  copy) whose `debug/buildinfo` matches `BuildInfo.Path == github.com/rwcii/koinon/cmd/koinon`
+  and `Main.Path == github.com/rwcii/koinon`, ignoring wrappers or other files and treating
+  Go pseudo-versions as no version. Dashboard reads never execute any file, never invoke
+  `install.PlanSteps`, and make no outbound network calls; they run for every daemon build
+  including development builds. When a recognized candidate's SHA-256 differs from the recorded
+  one (including an in-place replacement or after the original path is removed), the header
+  notice and Health view show the path, the version when available, and `koinon install --plan`,
+  and no notice when it matches. Checking for a newer published GitHub release is strictly on
+  explicit request via `koinon version --check` (`latest_release`, `update_available`),
+  comparing releases by SemVer 2.0.0 precedence (a newer local build and development builds
+  report `update_available: false`). Plain `koinon version` and the daemon make no outbound
+  release requests. The agent guide and agent inboxes get no update notice.
+- **Reason and scope:** Local comparison catches the binary-vs-daemon mismatch immediately
+  without adding outbound daemon traffic or executing programs during a dashboard read.
+  Limits: the dashboard shows `koinon install --plan` rather than the exact install step
+  (`koinon status` gives the exact step), and a new upstream release appears only on explicit
+  request or after `brew upgrade`.
 
 ### Alternatives Considered
 
@@ -394,6 +409,9 @@ requests.
 | Broad Go grants (#846) | Offer `command(go)` and `command(gofmt)` | Applies to Go commands beyond the project checks |
 | Repair the full Git set now (#846) | Keep the path-taking review commands and run another review | Two rounds found further risks in the user-wide path rules |
 | Defer all of #846 | Ship the release without the agy checks | Keeps the prompts for all of the checks |
+| Daemon release timer (#782) | Have the daemon poll GitHub or Homebrew on a timer | Adds outbound network traffic and an external dependency to the loopback daemon |
+| `koinon status` only (#782) | Omit the dashboard notice | Missed when watching only the dashboard |
+| Dashboard runs planner (#782) | Invoke `install.PlanSteps` on dashboard reads for the exact step | A page read can execute the service manager or agent CLIs |
 
 ### Rationale
 
@@ -556,4 +574,4 @@ the approval of a plan; the rest is shipped behavior the maintainer has not yet 
 | 2026-11-06 | Decisions 4 and 6: the network dashboard questions of `koinon install` (#624, part 2) |
 | 2026-11-06 | Decision 4: install completes the status line of an older setup, and an empty earlier entry keeps agy's default line (AGY-STATUSLINE-631, #631) |
 | 2026-12-01 | Decision 4: record the agy review approval, its narrowing, and the exact check forms (#846, #853) |
-| 2026-12-02 | Decision 4 (Proposed, waiting for the maintainer's decision): report local binary-vs-daemon version mismatch in `koinon status` and the dashboard, and add on-request `koinon version --check` (#782) |
+| 2026-12-02 | Decision 4: record Robert Capps's approval of local binary-vs-daemon update notices in `koinon status` and the dashboard, and on-request `koinon version --check` (#782) |
