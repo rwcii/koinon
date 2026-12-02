@@ -3,7 +3,7 @@ pdr: "003"
 title: "Runtime Installation and Recovery"
 status: draft
 created: "2026-10-12"
-updated: "2026-12-01"
+updated: "2026-12-02"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -362,6 +362,39 @@ and Decision 6 gives what it then reports.
   flow. The narrowing covers the agy offer in #846.
 - **Review when:** agy's command matching changes or the review skills need a different command.
 
+**Managed Antigravity review sessions (#853)**
+
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-02 15:36 UTC.
+- **Context:** Antigravity 1.5.22 starts terminal calls in the workspace and has no
+  working-directory field. In disposable checks, managed add ran directly, a managed
+  operation wrapped in a `cd` chain prompted, and six raw Git cases also prompted.
+  The choices were managed review IDs with a session-only denial of the raw forms, managed
+  IDs with the raw forms left on the prompt path, and a denial in global settings.
+- **Decision:** Robert approved “Use managed checkout IDs and an opt-in Antigravity review
+  session that denies the raw Git commands.” From the source workspace, run each
+  `koinon review-worktree` operation as one command. `add FULL_HASH` returns a
+  `review.NNN` ID and checkout path. `remove ID`, `apply ID PATCH` and
+  `checkout ID FULL_HASH PATH` check the ID, checkout path and Git identity. Cleanup keeps
+  dirty checkouts, and checkout hooks stay disabled.
+- **Reason and scope:** The ID gives the standalone command its checkout without a
+  working-directory chain. Reviewers can opt into a private `--settings` file with
+  the four scoped `permissions.allow` rules from the Koinon review-worktree offer and
+  this one `permissions.deny` entry. The entry covers standalone raw `git worktree add`,
+  `git worktree remove`, `git apply`, `git checkout` and `git diff`,
+  with optional `-C DIR`.
+
+  `command(regex:^git(?:\x20-C\x20(?:'[^'\r\n]+'|[^\x20\t\r\n]+))?\x20(?:worktree\x20(?:add|remove)|apply|checkout|diff)(?:\x20.*)?$)`
+
+  Antigravity evaluates this denial before Ask and Allow. The review session therefore uses
+  `git show` or another approved read command for evidence since the entry also covers
+  `git diff --check`. The existing #846 offers remain available in ordinary sessions.
+  The later #836 change uses the managed forms for Antigravity and keeps the other families'
+  cleanup forms. Verify the four managed calls and six raw cases in disposable native
+  settings and workspaces.
+- **Review when:** Antigravity changes its matching, settings precedence or working-directory
+  support.
+
 ### Alternatives Considered
 
 | Alternative | Description | Why Rejected |
@@ -372,6 +405,8 @@ and Decision 6 gives what it then reports.
 | Broad Go grants (#846) | Offer `command(go)` and `command(gofmt)` | Applies to Go commands beyond the project checks |
 | Repair the full Git set now (#846) | Keep the path-taking review commands and run another review | Two rounds found further risks in the user-wide path rules |
 | Defer all of #846 | Ship the release without the agy checks | Keeps the prompts for all of the checks |
+| Managed IDs with raw Git prompts (#853) | Keep prompting for the raw Git review forms | Leaves the raw-case refusal requirement unmet |
+| Global raw Git denial (#853) | Deny the forms in ordinary Antigravity settings | Blocks legitimate author Git work across projects |
 
 ### Rationale
 
@@ -534,3 +569,4 @@ the approval of a plan; the rest is shipped behavior the maintainer has not yet 
 | 2026-11-06 | Decisions 4 and 6: the network dashboard questions of `koinon install` (#624, part 2) |
 | 2026-11-06 | Decision 4: install completes the status line of an older setup, and an empty earlier entry keeps agy's default line (AGY-STATUSLINE-631, #631) |
 | 2026-12-01 | Decision 4: record the agy review approval, its narrowing, and the exact check forms (#846, #853) |
+| 2026-12-02 | Decision 4: use workspace-bound review IDs and a private opt-in Antigravity rule set (#853) |
