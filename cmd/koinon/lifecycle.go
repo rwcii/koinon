@@ -7,12 +7,14 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"regexp"
 	"runtime"
 	"runtime/debug"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/rwcii/koinon/internal/core"
 	"github.com/rwcii/koinon/internal/install"
@@ -53,7 +55,15 @@ func printJSON(out io.Writer, v any) error {
 	return e.Encode(v)
 }
 
-func versionCommand(out io.Writer) error {
+var releaseCheckURL = "https://api.github.com/repos/rwcii/koinon/releases/latest"
+
+func versionCommand(ctx context.Context, args []string, out io.Writer) error {
+	flags := flag.NewFlagSet("version", flag.ContinueOnError)
+	flags.SetOutput(io.Discard)
+	check := flags.Bool("check", false, "check GitHub for a newer published release")
+	if err := flags.Parse(args); err != nil || flags.NArg() != 0 {
+		return usageError{"invalid_request", "use koinon version [--check]"}
+	}
 	revision := commit
 	if revision == "" {
 		if info, ok := debug.ReadBuildInfo(); ok {
@@ -68,8 +78,88 @@ func versionCommand(out io.Writer) error {
 	if err != nil {
 		return fmt.Errorf("catalog: %w", err)
 	}
-	return printJSON(out, map[string]string{"catalog_digest": catalog.Digest, "version": version, "commit": revision, "go": runtime.Version(),
-		"os": runtime.GOOS, "arch": runtime.GOARCH, "mcp_resume": strconv.Itoa(mcp.ResumeVersion)})
+	payload := map[string]any{"catalog_digest": catalog.Digest, "version": version, "commit": revision, "go": runtime.Version(),
+		"os": runtime.GOOS, "arch": runtime.GOARCH, "mcp_resume": strconv.Itoa(mcp.ResumeVersion)}
+	if *check {
+		latest, err := latestPublishedRelease(ctx)
+		if err != nil {
+			return usageError{"release_check_failed", err.Error()}
+		}
+		payload["latest_release"] = latest
+		payload["update_available"] = latest != "" && latest != version
+	}
+	return printJSON(out, payload)
+}
+
+func latestPublishedRelease(ctx context.Context) (string, error) {
+	checkCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(checkCtx, http.MethodGet, releaseCheckURL, nil)
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("User-Agent", "koinon/"+version)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("release check returned HTTP %d", resp.StatusCode)
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 64*1024))
+	if err != nil {
+		return "", err
+	}
+	var release struct {
+		TagName string `json:"tag_name"`
+	}
+	if err := json.Unmarshal(data, &release); err != nil || strings.TrimSpace(release.TagName) == "" {
+		return "", errors.New("release check returned no tag_name")
+	}
+	return strings.TrimSpace(release.TagName), nil
+}
+
+// enrichStatus adds the invoked CLI's version and, when it differs from the running
+// daemon's version, sets version_mismatch and next_step (#782).
+func enrichStatus(ctx context.Context, raw []byte, cliVersion string, nextStep func(context.Context) string) []byte {
+	var status map[string]any
+	if err := json.Unmarshal(raw, &status); err != nil || status == nil {
+		return raw
+	}
+	status["cli_version"] = cliVersion
+	daemonVersion, _ := status["version"].(string)
+	if daemonVersion != "" && cliVersion != "" && daemonVersion != cliVersion {
+		status["version_mismatch"] = true
+		step := ""
+		if nextStep != nil {
+			step = nextStep(ctx)
+		}
+		if step == "" {
+			step = "koinon install --plan"
+		}
+		status["next_step"] = step
+	}
+	encoded, err := json.Marshal(status)
+	if err != nil {
+		return raw
+	}
+	return encoded
+}
+
+// statusNextStep reuses install.PlanSteps to report the exact local command that resolves a
+// binary-vs-daemon version mismatch (#782).
+func statusNextStep(ctx context.Context, state, address string) string {
+	exe, err := os.Executable()
+	if err != nil {
+		return "koinon install --plan"
+	}
+	plan, err := install.PlanSteps(ctx, install.Options{Source: exe, StateDir: state, Address: address})
+	if err == nil && len(plan.Steps) > 0 {
+		return plan.Steps[0].Command
+	}
+	return "koinon install --plan"
 }
 
 // planCommand prints the plan's commands, one per line, or that the installation is current

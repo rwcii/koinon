@@ -82,7 +82,7 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 	case "maintainer":
 		return maintainerCommand(ctx, args[1:], in, out)
 	case "version":
-		return versionCommand(out)
+		return versionCommand(ctx, args[1:], out)
 	case "install", "uninstall", "import", "upgrade":
 		return lifecycleCommand(ctx, args, in, out)
 	}
@@ -400,7 +400,7 @@ const usage = `Usage: koinon install [--prefix DIR] [--state-dir DIR] [--port N]
        koinon upgrade --from-python [--python-prefix DIR] [--prefix DIR] [--state-dir DIR] [--agent FAMILY]... [--repository KEY=PATH]... [--python PATH]
        koinon upgrade --status [--state-dir DIR]
        koinon import [--from DIR] [--python-prefix DIR] [--state-dir DIR] [--repository KEY=PATH]... [--verify]
-       koinon version
+       koinon version [--check]
        koinon serve [--state-dir DIR] [--listen 127.0.0.1:PORT] [--listen-v6 [::1]:PORT] [--lock-wait 60s]
        koinon register --as deepseek:ID [--directory DIR] [--repository DIR] [--dsh-url URL] [--dsh-credentials FILE] [--state-dir DIR] [--address HOST:PORT]
        koinon status [--state-dir DIR] [--address 127.0.0.1:PORT]
@@ -631,6 +631,11 @@ func call(ctx context.Context, command, state, address string, as *string, after
 	}
 	if err != nil {
 		return err
+	}
+	if command == "status" {
+		result = enrichStatus(ctx, result, version, func(ctx context.Context) string {
+			return statusNextStep(ctx, state, address)
+		})
 	}
 	_, err = fmt.Fprintln(out, string(result))
 	return err

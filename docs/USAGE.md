@@ -7,6 +7,13 @@ The examples call `koinon` from `PATH`, which the install links at `~/.local/bin
 and macOS. When `PATH` does not reach the installed binary, follow the install report's
 `path_step`, or call `~/.local/share/koinon/go/bin/koinon` directly.
 
+`koinon status` includes `cli_version` alongside the running daemon's `version`. When the
+invoked CLI differs from the running daemon, it adds `version_mismatch: true` and `next_step`
+(using the same rules as `koinon install --plan`). The dashboard also checks local binaries
+without making network requests and shows a short header notice and a Health detail when a
+local binary differs from the running daemon. To check GitHub for a newer published release
+on demand, run `koinon version --check` (#782).
+
 ## Skills and setup catalog
 
 Use `library_list` to page the installed catalog and `library_read` with an `item_id` such as

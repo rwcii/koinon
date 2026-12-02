@@ -361,7 +361,7 @@ and maintainer keys.
 
 | Route | Operation |
 | --- | --- |
-| `GET /v1/status` | Daemon readiness, the release `version`, `pid`, listeners, schema, session counts, storage, content-free wake health and `maintainer_secret_set`. |
+| `GET /v1/status` | Daemon readiness, the release `version`, `pid`, listeners, schema, session counts, storage, content-free wake health and `maintainer_secret_set`. The `koinon status` CLI adds `cli_version`, and when `cli_version` differs from `version`, adds `version_mismatch: true` and `next_step` from `koinon install --plan` (#782). `koinon version --check` adds `latest_release` and `update_available` on explicit request. |
 | `GET /v1/sessions` | Up to 1,000 records ordered by family and ID; `truncated` reports more records. |
 | `POST /v1/sessions/register` | Register or reactivate one session identified by `(family, id)`. |
 | `POST /v1/sessions/renew` | Renew an active session's expiry. |

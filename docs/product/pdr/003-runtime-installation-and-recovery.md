@@ -362,6 +362,17 @@ and Decision 6 gives what it then reports.
   flow. The narrowing covers the agy offer in #846.
 - **Review when:** agy's command matching changes or the review skills need a different command.
 
+**Local update notification and on-request release check (#782 — Proposed, waiting for the
+maintainer's decision):** `koinon status` adds `cli_version` (the invoked CLI's release
+version) and, when it differs from the running daemon's `version`, adds `version_mismatch:
+true` and `next_step` derived from `install.PlanSteps` (such as `koinon install --system` on a
+macOS system daemon or `koinon install`). The dashboard checks locally (with no outbound
+network call) whether a local `koinon` binary differs from the running daemon version and
+shows a short header notice and a Health view detail with the next step when it does, and no
+notice when versions match. Checking for a newer published GitHub release is strictly on
+explicit request via `koinon version --check` (`latest_release`, `update_available`). Plain
+`koinon version` and the daemon make no outbound release requests.
+
 ### Alternatives Considered
 
 | Alternative | Description | Why Rejected |
@@ -534,3 +545,4 @@ the approval of a plan; the rest is shipped behavior the maintainer has not yet 
 | 2026-11-06 | Decisions 4 and 6: the network dashboard questions of `koinon install` (#624, part 2) |
 | 2026-11-06 | Decision 4: install completes the status line of an older setup, and an empty earlier entry keeps agy's default line (AGY-STATUSLINE-631, #631) |
 | 2026-12-01 | Decision 4: record the agy review approval, its narrowing, and the exact check forms (#846, #853) |
+| 2026-12-02 | Decision 4 (Proposed, waiting for the maintainer's decision): report local binary-vs-daemon version mismatch in `koinon status` and the dashboard, and add on-request `koinon version --check` (#782) |
