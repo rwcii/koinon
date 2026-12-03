@@ -251,10 +251,11 @@ or a succession with evidence `host_cleared` or `same_pane` outside the existing
 proof, does not carry it. A failed or uncertain cycle otherwise ends the Enable; the
 maintainer enables again, and
 the new Enable lets the next fresh reading at the threshold start a cycle in the same epoch
-(#584). One exception: a cycle that times out while it waits for the ready report, before
-Koinon entered any input in the pane, keeps the Enable once in each context epoch; a second
-such timeout in the epoch ends the Enable, a new Enable gives one more retry, and the next
-cycle starts only after the session reads its own inbox after the timeout.
+(#584). Under the October 31 exception, a cycle that times out while it waits for the ready
+report, before Koinon entered any input in the pane, keeps the Enable once in each context
+epoch. A second such timeout in the epoch ends the Enable, a new Enable gives one more
+retry, and the next cycle starts only after the session reads its own inbox after the
+timeout. The December 3 Antigravity exception is recorded below.
 
 The same-host carry-over keeps the session's own threshold and its ready-timeout retry state.
 A spent retry stays spent in the same native context epoch, and an inbox read still owed in
@@ -308,9 +309,10 @@ Antigravity decision below adds a case.
 - **Implementation (agents' design):** The transcript parser accepts strictly increasing
   `step_index` values with gaps through the ready report and requires contiguous indices
   after it so a missing step cannot hide a user input. The cycle records `enable_kept` with
-  reason `ready_timeout.history_unread`. Keeping Enable leaves the same epoch's crossing
-  consumed and preserves the separate `waiting_ready_timeout` retry. A subsequent cycle
-  needs a new context epoch or fresh threshold crossing.
+  reason `ready_timeout.history_unread` and preserves the separate `waiting_ready_timeout`
+  retry. During the same daemon run, the crossing stays selected until a new epoch or a
+  reading below the threshold clears it. The daemon keeps that crossing in memory. After
+  restart a fresh eligible reading may start a cycle in the same epoch.
 
 **Provenance:** Robert Capps, 2026-10-12: "gate A approved, and enable carries over as you
 recommend, gate b 145 approved.  the rest come after" (#196 comment 6116403721), answering

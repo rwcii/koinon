@@ -856,10 +856,10 @@ unchanged. A new Enable (off to on) has a new revision, so it gives one more ret
 the selected crossing (#584); an Enable that is already on for the same session, host and pane
 changes nothing. Under the December 3 decision (#897), an `agy` cycle that fails in `ready`
 with `ready_timeout.history_unread` and no input event keeps the Enable
-and writes an `enable_kept` event with reason `ready_timeout.history_unread`; it does not
-re-arm the same context epoch's threshold crossing and does not consume
-`waiting_ready_timeout`'s `kept_*` retry, so Enable stays active for a new context epoch or
-fresh threshold crossing without a retry loop. Admission funds every remaining transition:
+and writes an `enable_kept` event with reason `ready_timeout.history_unread`. It preserves
+the `waiting_ready_timeout` retry and leaves the crossing selected in memory until a new
+epoch or a reading below the threshold clears it. After a daemon restart, a fresh eligible
+reading can start another cycle in the same epoch. Admission funds every remaining transition:
 a credit of 4,411 pages covers 14 stages of 280 pages and a terminal outcome of 491. Each
 stage, and each audit record it writes, is a control write that debits 280 pages; the terminal
 outcome and these controls release the rest. The page debt includes every unfinished cycle's
