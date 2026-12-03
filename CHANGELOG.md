@@ -5,6 +5,11 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- `koinon install` and `koinon setup agy` offer one grammar-bounded rule for focused `go test`
+  and `go vet` checks with optional `nice -n 19`, optional `-C` inside the project's main
+  checkout, separate test/vet flag branches, and paired single-quoted `-run` patterns when a
+  project's check facts list both `go test` and `go vet`. The `peer-review` and `pair` skills
+  direct Antigravity to use `go test -C` and `go vet -C` in place of `cd` (#877).
 - `koinon review-worktree` manages detached review checkouts in a fixed private directory
   (#853). Both review skills point to the installed family guide for checkout and cleanup.
   The Antigravity guide supplies opt-in session settings with scoped managed commands and

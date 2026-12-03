@@ -439,6 +439,40 @@ and Decision 6 gives what it then reports.
 - **Review when:** Antigravity changes its matching, settings precedence or working-directory
   support.
 
+**Focused Go checks for agy (#877).**
+
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-02 (decision board, approved).
+- **Context:** The 2026-12-01 Decision 4 rule gave agy exact anchored `go test` and `go vet`
+  checks with no path argument. Because agy CLI 1.5.22's terminal tool has no working-directory
+  field, focused review checks (`-run`, package lists, `-count`, `-v`, `nice -n 19`, and `cd`
+  chains) prompted on every review. The options were one grammar-bounded rule with `-C` inside
+  the project's checkout, exact per-line rules from check facts, or keeping Decision 4 as is.
+- **Decision:** Changes the 2026-12-01 `"no path argument"` rule for one grammar-bounded rule
+  when a project's check facts list both `go test` and `go vet`. `koinon install` and
+  `koinon setup agy` offer one anchored user-level rule allowing optional `nice -n 19`, then
+  `go test` or `go vet`, then optional `-C ROOT[/sub...]` (where `ROOT` is the project's
+  resolved and regex-escaped main checkout path and each subdirectory component starts with
+  `[A-Za-z0-9_]`, excluding `..`), separate flag branches so test flags (`-race`, `-v`,
+  `-count=N`, `-timeout N[smh]` with a positive integer and one unit, `-run 'NAMES'` in paired
+  single quotes) never match `go vet`, and one or more `./pkg` or `./...` package arguments.
+  The `peer-review` and `pair` skills tell agy to use `go test -C` and `go vet -C` in place
+  of `cd`.
+- **Reason and scope:** Removes repeated permission prompts on focused Go review checks so
+  assigned work does not stall. Limits: the rule runs code of any branch inside `ROOT` (the
+  same class as the approved `go test ./...`); a regex cannot resolve symlinks inside `ROOT`
+  that point outside it; the form without `-C` (`./` paths only) matches in every agy workspace
+  as `go test ./...` does; `gofmt` and `git diff --check` keep their exact forms, and `cd`
+  chains still prompt.
+- **Scope confirmation (2026-12-02 23:58:56 UTC, decision board, Robert Capps):** After a
+  local stopgap allowed `command(go)` and `command(gofmt)` on one machine and a proposal
+  considered wider command-name Go/gofmt grants for Antigravity, Claude and Codex, Robert
+  approved the recommendation: “Keep the approved Antigravity focused check rule for #877
+  and defer broader installed grants.” The approved text keeps the bounded Antigravity rule
+  and disposable 1.5.22 native proof, leaves the opt-in #853 review-session denies and
+  existing Git permission classes as they are, and defers matching Go grants for Claude and
+  Codex until their intended argument scope and native behavior are approved.
+
 ### Alternatives Considered
 
 | Alternative | Description | Why Rejected |
@@ -453,6 +487,8 @@ and Decision 6 gives what it then reports.
 | Global raw Git denial (#853) | Deny the forms in ordinary Antigravity settings | Blocks legitimate author Git work across projects |
 | Anchored raw Git deny regex (#853) | Use one `command(regex:...)` entry with an optional `-C DIR` prefix | Antigravity 1.5.22 did not apply the deny entry |
 | Directory-specific `git -C` prefixes (#853) | Put each checkout directory before the command in its deny rule | Review checkout directories vary |
+| Exact per-line rules (#877) | Offer fixed literal commands from check facts | Avoids a new grammar, but ad hoc `-run` and package choices still prompt |
+| Keep Decision 4 as is (#877) | Leave the 2026-12-01 rule unchanged | Keeps agy waiting at a prompt on every focused check |
 
 ### Rationale
 
@@ -619,3 +655,4 @@ the approval of a plan; the rest is shipped behavior the maintainer has not yet 
 | 2026-12-02 | Decision 4: replace the Antigravity review-session deny regex with six command prefixes (#853) |
 | 2026-12-02 | Decision 4: document managed Git configuration isolation and separate the Antigravity implementation design from the approvals (#853) |
 | 2026-12-02 | Decision 4: label the Git isolation and skill scope bullets as the authors' implementation design (#853) |
+| 2026-12-02 | Decision 4: record Robert Capps's approval of one grammar-bounded agy rule for focused `go test` and `go vet` checks with `-C` inside the project's main checkout (#877) |
