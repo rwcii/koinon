@@ -27,8 +27,7 @@ into a dated release section when promoted to `main`.
   field description (#852).
 - The `ship` skill describes item and merge-only cards. `scripts/board-verdict.sh`
   accepts item approvals after `preflight`, `peer-review` and `refusal-review` pass
-  on the live head. It checks reviewer independence when the review records name
-  agent families. The maintainer merges Koinon's promotion pull requests to `main` (#852).
+  on the live head. The maintainer merges Koinon's promotion pull requests to `main` (#852).
 - `koinon review-worktree` manages detached review checkouts in a fixed private directory
   (#853). Both review skills point to the installed family guide for checkout and cleanup.
   The Antigravity guide supplies opt-in session settings with scoped managed commands and

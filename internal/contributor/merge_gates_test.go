@@ -84,9 +84,6 @@ case "$method $endpoint" in
 "GET "*/status?per_page=100)
 	cat "$FAKE/item-status.json"
 	;;
-"GET "*/issues/comments/*)
-	jq -r "$filter" "$FAKE/item-comment-${endpoint##*/}.json"
-	;;
 "GET "*/commits/*/status)
 	fails=$(cat "$FAKE/status-read-fail" 2>/dev/null || echo 0)
 	if [ "$fails" -gt 0 ]; then
@@ -336,18 +333,16 @@ func TestBoardVerdictScript(t *testing.T) {
 func TestBoardVerdictItemScript(t *testing.T) {
 	const where = "rwcii/koinon:refs/heads/fix/example#42->develop"
 	for _, tc := range []struct {
-		name, source, repo, remote, author, review, state, current, matches, want string
-		revision, verdict                                                         int
-		future                                                                    bool
+		name, source, repo, remote, state, current, matches, want string
+		revision, verdict                                         int
+		future                                                    bool
 	}{
-		{name: "reviewed item", author: "codex", review: "claude"},
+		{name: "reviewed item"},
 		{name: "future item reviewed", future: true, matches: "42"},
 		{name: "future item fork excluded", future: true, matches: "42 fork"},
 		{name: "future item fork only", future: true, matches: "fork", want: "must be the only open pull request"},
 		{name: "future item ambiguous", future: true, matches: "42 43", want: "must be the only open pull request"},
 		{name: "future item wrong PR number", future: true, matches: "43", want: "must be the only open pull request"},
-		{name: "legacy review metadata", author: "codex"},
-		{name: "same reviewer family", author: "codex", review: "codex", want: "comes from the writer's family"},
 		{name: "moved PR", current: strings.Repeat("f", 40), want: "is at"},
 		{name: "moved source branch", remote: strings.Repeat("f", 40), want: "work branch is no longer at"},
 		{name: "fork", repo: "somebody/koinon", want: "not open at the approved source"},
@@ -384,23 +379,14 @@ func TestBoardVerdictItemScript(t *testing.T) {
 			e.write(t, "card.json", strings.Replace(card("approved", revision, verdict, where), `"reference":`, `"state":"in_progress","reference":`, 1))
 			current := defaultTo(tc.current, gateHead)
 			e.write(t, "head", current)
-			e.write(t, "item-pr.json", fmt.Sprintf(`{"state":"open","body":"Written by: fixture, %s, fixture-model","head":{"sha":"%s","ref":"%s","repo":{"full_name":"%s"}},"base":{"ref":"develop"}}`,
-				defaultTo(tc.author, "unknown"), current, defaultTo(tc.source, "fix/example"), defaultTo(tc.repo, "rwcii/koinon")))
+			e.write(t, "item-pr.json", fmt.Sprintf(`{"state":"open","head":{"sha":"%s","ref":"%s","repo":{"full_name":"%s"}},"base":{"ref":"develop"}}`,
+				current, defaultTo(tc.source, "fix/example"), defaultTo(tc.repo, "rwcii/koinon")))
 			e.write(t, "item-ref.json", fmt.Sprintf(`{"object":{"sha":"%s"}}`, defaultTo(tc.remote, gateHead)))
 			states := `{"context":"preflight","state":"success"},{"context":"refusal-review","state":"success"}`
 			if tc.state != "absent" {
-				states += fmt.Sprintf(`,{"context":"peer-review","state":"%s","target_url":"https://github.com/rwcii/koinon/pull/42#issuecomment-15"}`, defaultTo(tc.state, "success"))
+				states += fmt.Sprintf(`,{"context":"peer-review","state":"%s"}`, defaultTo(tc.state, "success"))
 			}
 			e.write(t, "item-status.json", `{"statuses":[`+states+`]}`)
-			comment := "Review passed."
-			if tc.review != "" {
-				comment += "\n\n```koinon-review\nfamily: " + tc.review + "\nkind: peer-review\nhead: " + gateHead + "\nverdict: pass\n```"
-			}
-			body, err := json.Marshal(map[string]string{"body": comment})
-			if err != nil {
-				t.Fatal(err)
-			}
-			e.write(t, "item-comment-15.json", string(body))
 			out, err := e.run(t, t.TempDir(), "board-verdict.sh", nil, "--as", "codex:synthetic", "42", gateHead, "MERGE-42")
 			posted := strings.Contains(e.read("statuses.jsonl"), `"context":"board-verdict"`)
 			if tc.want == "" {

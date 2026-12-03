@@ -87,42 +87,11 @@ check_item_target() {
 	branch_head=$(github "repos/$repo/git/ref/heads/$source_ref" --jq .object.sha) || die "cannot read the approved work branch"
 	[ "$branch_head" = "$head" ] || die "the approved work branch is no longer at $head"
 	statuses=$(github --paginate "repos/$repo/commits/$head/status?per_page=100") || die "cannot read review statuses on $head"
-	reviews=$(printf '%s' "$statuses" | jq -ces '
+	printf '%s' "$statuses" | jq -es '
 		[.[].statuses[] | select(.context == "preflight" or .context == "peer-review" or .context == "refusal-review")]
 		| sort_by(.context)
 		| select(map(.context) == ["peer-review", "preflight", "refusal-review"] and all(.[]; .state == "success"))
-	') || die "preflight, peer-review and refusal-review must pass on $head"
-	writer_family=$(printf '%s' "$item_pr" | jq -r '
-		(.body // "") | split("\n")[] | sub("\r$"; "") | capture("^Written by: [^,]+, (?<family>[a-z][a-z0-9-]*), [^,]+$").family
-	')
-	case "$writer_family" in
-	""|unknown) ;;
-	*)
-		for kind in peer-review refusal-review; do
-			link=$(printf '%s' "$reviews" | jq -r --arg kind "$kind" '.[] | select(.context == $kind) | .target_url // ""')
-			prefix="https://github.com/$repo/pull/$pr#issuecomment-"
-			case "$link" in
-			"$prefix"*) comment_id=${link#"$prefix"} ;;
-			*) continue ;;
-			esac
-			case "$comment_id" in
-			""|*[!0-9]*) continue ;;
-			esac
-			comment=$(github "repos/$repo/issues/comments/$comment_id" --jq '.body // ""') || die "cannot read the linked $kind comment"
-			if printf '%s\n' "$comment" | awk -v kind="$kind" -v head="$head" -v writer="$writer_family" '
-				{ sub(/\r$/, "") }
-				$0 == "```koinon-review" { in_trailer = 1; same = match_kind = match_head = 0; next }
-				in_trailer && $0 == "```" { if (same && match_kind && match_head) found = 1; in_trailer = 0 }
-				in_trailer && $0 == "family: " writer { same = 1 }
-				in_trailer && $0 == "kind: " kind { match_kind = 1 }
-				in_trailer && $0 == "head: " head { match_head = 1 }
-				END { exit !found }
-			'; then
-				die "$kind on $head comes from the writer's family"
-			fi
-		done
-		;;
-	esac
+	' >/dev/null || die "preflight, peer-review and refusal-review must pass on $head"
 }
 
 item_target=

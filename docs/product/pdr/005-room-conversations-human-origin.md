@@ -398,9 +398,8 @@ The merge target follows [WDR 004, Decision 8](../../engineering/wdr/004-publica
   work branch, just as the item executor does. Protected-branch pushes use separate
   approvals. It checks the live target and Koinon's
   `preflight`, `peer-review` and `refusal-review` commit statuses before posting
-  `board-verdict` on the exact head (WDR 004, Decision 8). Where the PR and linked review comments
-  record their families, it checks that the peer and refusal reviews came from a
-  different family from the writer (WDR 003, Decision 3). The item's reviewed head can
+  `board-verdict` on the exact head (WDR 004, Decision 8). WDR 003, Decision 3
+  governs independent review and its metadata. The item's reviewed head can
   change through fix rounds without another card. The approval covers the item's scope,
   work branch and base and, for a numbered item card, the named PR.
 

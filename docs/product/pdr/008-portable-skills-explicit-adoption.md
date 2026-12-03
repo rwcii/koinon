@@ -429,17 +429,25 @@ procedures stay offered and not adopted.
   and no lookup of its own. Scope: the runner and the brief command; `scripts/preflight-publish.sh`
   stays in Koinon's checkout.
 
-**Preflight report check for adopting projects (#815).** The 2026-11-25 review of #814
-found that a lens worker can see the account's email address and the publication check was
-available only from Koinon's checkout. Robert Capps specified that "an adopting project can
-run the same report check that Koinon's publish step runs, from the installed release."
-See [issue #815](https://github.com/rwcii/koinon/issues/815).
-The agents' implementation offers the report check as
-`setup.preflight-report-check`, at `scripts/koinon-preflight-report-check.sh` in the
-project. The project can run it locally for secrets, private paths and email addresses before
-posting a report. Koinon's publisher calls the source checker, and the catalog inlines the
-same shared credential table in the standalone script. Status is implemented. Scope covers
-the shared report scan and its use by Koinon's publisher and adopting projects.
+**Preflight report check for adopting projects (#815).**
+
+- **Decided by:** Robert Capps.
+- **Date and source:** 2026-11-25 00:55 UTC, [issue #815](https://github.com/rwcii/koinon/issues/815).
+- **Context:** The #814 preflight noted that a lens worker can see the account's email
+  address and its report goes into a public comment. The shared check was available
+  only in Koinon's checkout. The issue asked whether an adopting project could run it
+  from the installed release and named a CLI command and a catalog setup item as options.
+- **Decision:** Robert wrote, “an adopting project can run the same report check that
+  Koinon's publish step runs, from the installed release, for example a
+  `koinon preflight check REPORT` command or a setup item.”
+- **Agents' implementation:** Offer `setup.preflight-report-check` at
+  `scripts/koinon-preflight-report-check.sh` in an adopting project. Koinon's publisher
+  calls the source checker. The catalog inlines the shared credential table in the
+  standalone script.
+- **Reason and scope:** An adopting project can check a report for secrets, private
+  paths and email addresses before publication using the same scan as Koinon.
+  This covers the shared report scan, Koinon's publisher and the catalog setup item.
+- **Status:** Implemented.
 
 **Changed on 2026-12-02: pair quality at sprint closeout (#858).** WDR 003, Decision 3
 records the maintainer's decision and the agents' implementation. Stage 2 of `sprint-closeout`

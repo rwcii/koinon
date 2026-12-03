@@ -575,6 +575,20 @@ below):
   credential formats shipped beside the publish script. PDR 005, Decision 3 records
   the change to decision card checks.
 
+- **Item review status check (#852).**
+  - **Decided by:** Robert Capps.
+  - **Date:** 2026-12-02 23:59:07 UTC, decision board.
+  - **Context:** Bundle preflight found that the item-card status script rejected passing
+    reviews when a linked comment named the writer's agent family. The options were to
+    use the required status results, approve the extra family check, or defer publication.
+  - **Decision:** Robert approved the recommendation to “Remove the family-based refusal
+    from the new item-card status script and its focused test. Keep the passing peer-review,
+    refusal-review and preflight status checks on the reviewed head. Keep the repository's
+    existing review procedure and review metadata.”
+  - **Reason and scope:** The status script verifies required results at the reviewed
+    commit. WDR 003, Decision 3 governs who performs reviews and how they record evidence.
+    This decision applies to the item-card status script.
+
 - **Merge base binding (#852). Decided by:** Robert Capps. **Date:** 2026-12-01, 05:39 UTC.
   Decision board.
   - **Context:** The old Where form bound the repository, PR and head. Changing the PR's base
@@ -730,3 +744,4 @@ merges each release into `main`.
 | 2026-12-02 | Decision 8: record the agents' design for preflight worktree link containment, lens timeouts and the shared credential scan (#802) |
 | 2026-12-02 | Decision 8: worker JSON errors fail the lens and diagnostics stay in the local run (#835) |
 | 2026-12-02 | Decision 8: print each lens failure line when its lens ends, and record scope, status, date order and all five preflight run-2 lens results for worker-error handling (#884) |
+| 2026-12-02 | Decision 8: check required statuses at the reviewed head for item approvals and keep reviewer metadata in the review procedure (#852) |
