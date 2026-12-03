@@ -99,6 +99,7 @@ next command. Repair the defect:
 6. When the Merge aggregation step is set, build the merged note again with it, and push the notes
    again.
 7. Run each check of the guard again. Report the result.
+8. Remove the checkout in this same step. Make that checkout with `koinon review-worktree add FULL_HASH` from the source workspace. The command prints the review ID and the absolute path under `~/.cache/koinon/review-worktrees` (PDR 003). When you record the report, run `git status --ignored --short` in that checkout. When ignored content must be kept, leave the checkout and name its path in the report. When the only extra files are known harness files, remove those files with a literal absolute path under the checkout, `rm -rf -- /ABSOLUTE/checkout/RELATIVE`. The form `"${VAR:?}/${x:?}"` is accepted when no allow rule names the path. The form `rm -rf "$VAR/$x"` is not. Remove no checkout directory with `rm`. Then run `koinon review-worktree remove ID`. That command runs `git worktree remove` on the exact checkout, with no `--force` and no `rm`. It leaves a checkout that has changes, untracked files or ignored files. When Git reports that working trees containing submodules cannot be moved or removed, or a process is using the checkout, or removal returns another error, leave the checkout and name its path in the report. Pass no `--force`.
 
 ## Repository facts
 

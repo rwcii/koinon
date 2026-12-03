@@ -25,18 +25,49 @@ import (
 // holder stay out.
 var ClaudeCommands = []string{"guide", "status", "context show", "peers", "peer-status", "inbox", "ack", "send",
 	"cycle-status", "cycle-ready", "cycle-pickup", "decision", "work", "claim renew", "memory",
-	"room list", "room members", "room post", "room read", "library"}
+	"room list", "room members", "room post", "room read", "library", "review-worktree"}
+
+// claudeCleanupRules are the review-checkout cleanup commands (#836, PDR 003 Decision 4).
+// A broad Bash(koinon *) rule does not cover them. The rm rule is one directory.
+var claudeCleanupRules = []string{
+	"Bash(git worktree prune)",
+	"Bash(git worktree list)",
+	"Bash(git branch -d *)",
+	"Bash(rm -rf -- ~/.cache/koinon/review-worktrees/*)",
+}
+
+// openCodeBashAllows are the bash permission keys install offers for OpenCode (#836).
+var openCodeBashAllows = []string{
+	"koinon guide --agent opencode",
+	"koinon review-worktree *",
+	"git worktree prune",
+	"git worktree list",
+	"git branch -d *",
+	"rm -rf -- ~/.cache/koinon/review-worktrees/*",
+}
 
 // The recommended server-wide permission rules of docs/PERMISSIONS.md for each family: the
 // koinon server's tools and the commands that agents run.
 var (
-	ClaudePermissions = append(claudeBashRules("koinon"), claudeVerdictRule)
-	AgyPermissions    = []string{"mcp(koinon/*)", "command(koinon guide --agent agy)", agyVerdictRule}
+	ClaudePermissions = append(append(claudeBashRules("koinon"), claudeCleanupRules...), claudeVerdictRule)
+	AgyPermissions    = agyBasePermissions()
 	// CodexPermissions is the key that setup sets in the [mcp_servers.koinon] table.
 	CodexPermissions = []string{`default_tools_approval_mode = "approve"`}
 	// OpenCodePermissions are members of the permission object: a key, or bash.KEY.
-	OpenCodePermissions = []string{`"koinon_*": "allow"`, `"bash": {"koinon guide --agent opencode": "allow"}`}
+	OpenCodePermissions = openCodePermissionRules()
 )
+
+func openCodeBashRule(command string) string {
+	return fmt.Sprintf(`"bash": {%q: "allow"}`, command)
+}
+
+func openCodePermissionRules() []string {
+	rules := []string{`"koinon_*": "allow"`}
+	for _, command := range openCodeBashAllows {
+		rules = append(rules, openCodeBashRule(command))
+	}
+	return rules
+}
 
 // claudeBashRules are the server rule and the Bash rules of ClaudeCommands for program.
 func claudeBashRules(program string) []string {
@@ -61,7 +92,7 @@ func claudePermissions(binary string) []string {
 }
 
 // GrokPermissionNote is the launch rule that Grok takes instead of a settings file.
-const GrokPermissionNote = "Grok takes its rule at launch: koinon grok --allow 'MCPTool(koinon__*)'. No file was changed."
+const GrokPermissionNote = "Grok takes its rules at launch: koinon grok --allow 'MCPTool(koinon__*)'. Also allow Bash(koinon review-worktree *), Bash(git worktree prune), Bash(git worktree list), Bash(git branch -d *) and Bash(rm -rf -- ~/.cache/koinon/review-worktrees/*). No file was changed."
 
 // PermissionsResult reports one family's recommended permission rules in its settings file.
 type PermissionsResult struct {
@@ -105,6 +136,28 @@ const agyVerdictRule = `command(regex:^koinon\x20verdict\x20exec\x20--reference\
 // codexVerdictRule is the single native command rule from PDR 005 Decision 3 (#852).
 const codexVerdictRule = `prefix_rule(pattern=["koinon", "verdict", "exec"], decision="allow")`
 
+// codexCleanupRules are the review-checkout commands install appends to the Codex rules file (#836).
+var codexCleanupRules = []string{
+	`prefix_rule(pattern=["koinon", "review-worktree", "add"], decision="allow")`,
+	`prefix_rule(pattern=["koinon", "review-worktree", "remove"], decision="allow")`,
+	`prefix_rule(pattern=["git", "worktree", "prune"], decision="allow")`,
+	`prefix_rule(pattern=["git", "worktree", "list"], decision="allow")`,
+	`prefix_rule(pattern=["git", "branch", "-d"], decision="allow")`,
+}
+
+func codexCommandRulesMissing(raw []byte) []string {
+	var missing []string
+	if !codexVerdictAllowPrefix.Match(raw) {
+		missing = append(missing, codexVerdictRule)
+	}
+	for _, rule := range codexCleanupRules {
+		if !bytes.Contains(raw, []byte(rule)) {
+			missing = append(missing, rule)
+		}
+	}
+	return missing
+}
+
 // Recognize literal allow prefixes in the rules file with either quote style and optional
 // whitespace. A longer prefix applies to a more specific call and leaves the offer in place.
 var codexVerdictAllowPrefix = regexp.MustCompile(
@@ -129,6 +182,9 @@ func Permissions(o Options, add bool) (PermissionsResult, error) {
 			binary, _ = defaultBinary()
 		}
 		err = allowList(&result, statusLine{settings: filepath.Join(dir, "settings.json")}, claudePermissions(binary), func(rule string) []string {
+			if slices.Contains(claudeCleanupRules, rule) {
+				return nil
+			}
 			if rule == "mcp__koinon__*" {
 				return []string{"mcp__koinon"}
 			}
@@ -337,7 +393,8 @@ func codexPermissions(result *PermissionsResult, root string, add, configOnly bo
 		}
 		return nil
 	}
-	if codexVerdictAllowPrefix.Match(raw) {
+	missingCommands := codexCommandRulesMissing(raw)
+	if len(missingCommands) == 0 {
 		if add && result.Outcome == "missing" {
 			result.Missing = nil
 			return codexApproval(result, configFile, true)
@@ -358,7 +415,7 @@ func codexPermissions(result *PermissionsResult, root string, add, configOnly bo
 		result.SettingsFile = rules.settings
 	}
 	if !add {
-		result.Missing = append(slices.Clone(result.Missing), codexVerdictRule)
+		result.Missing = append(slices.Clone(result.Missing), missingCommands...)
 		if result.Outcome != "different" {
 			result.Outcome = "missing"
 		}
@@ -369,7 +426,9 @@ func codexPermissions(result *PermissionsResult, root string, add, configOnly bo
 	if len(raw) > 0 && raw[len(raw)-1] != '\n' {
 		data.WriteByte('\n')
 	}
-	fmt.Fprintln(&data, codexVerdictRule)
+	for _, rule := range missingCommands {
+		fmt.Fprintln(&data, rule)
+	}
 	write := os.MkdirAll(filepath.Dir(rules.settings), 0700)
 	if write == nil {
 		write = rules.writeRaw(raw, data.Bytes())
@@ -381,7 +440,7 @@ func codexPermissions(result *PermissionsResult, root string, add, configOnly bo
 		}
 		return write
 	}
-	result.Added = append(slices.Clone(result.Added), codexVerdictRule)
+	result.Added = append(slices.Clone(result.Added), missingCommands...)
 	if result.Outcome != "different" {
 		result.Outcome = "added"
 	}
@@ -445,7 +504,6 @@ func openCodePermission(result *PermissionsResult, root string, add bool) error 
 	case s != "allow":
 		result.Different = append(result.Different, `"koinon_*": "`+s+`"`)
 	}
-	guide := "koinon guide --agent opencode"
 	if value := lookup(members, "bash"); value != nil {
 		if s, ok := action(value); ok {
 			if s != "allow" {
@@ -453,25 +511,42 @@ func openCodePermission(result *PermissionsResult, root string, add bool) error 
 			}
 		} else if bash, err = objectFields(value); err != nil {
 			return invalid
-		} else if s, ok := action(lookup(bash, guide)); !ok && lookup(bash, guide) != nil {
-			return invalid
-		} else if !ok {
-			result.Missing = append(result.Missing, OpenCodePermissions[1])
-		} else if s != "allow" {
-			result.Different = append(result.Different, fmt.Sprintf(`"bash": {%q: %q}`, guide, s))
+		} else {
+			for _, command := range openCodeBashAllows {
+				got := lookup(bash, command)
+				if s, ok := action(got); !ok && got != nil {
+					return invalid
+				} else if !ok {
+					result.Missing = append(result.Missing, openCodeBashRule(command))
+				} else if s != "allow" {
+					result.Different = append(result.Different, fmt.Sprintf(`"bash": {%q: %q}`, command, s))
+				}
+			}
 		}
 	} else {
-		result.Missing = append(result.Missing, OpenCodePermissions[1])
+		for _, command := range openCodeBashAllows {
+			result.Missing = append(result.Missing, openCodeBashRule(command))
+		}
 		bash = []field{}
 	}
 	return conclude(result, add, func() error {
 		for _, rule := range result.Missing {
 			if rule == OpenCodePermissions[0] {
 				members = replace(members, "koinon_*", json.RawMessage(`"allow"`))
-			} else {
-				bash = replace(bash, guide, json.RawMessage(`"allow"`))
-				members = replace(members, "bash", encodeFields(bash))
+				continue
 			}
+			var command string
+			for _, candidate := range openCodeBashAllows {
+				if rule == openCodeBashRule(candidate) {
+					command = candidate
+					break
+				}
+			}
+			if command == "" {
+				return fmt.Errorf("unknown OpenCode permission rule %s", rule)
+			}
+			bash = replace(bash, command, json.RawMessage(`"allow"`))
+			members = replace(members, "bash", encodeFields(bash))
 		}
 		if err := os.MkdirAll(root, 0700); err != nil {
 			return err

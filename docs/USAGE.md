@@ -222,9 +222,15 @@ files added by a patch. Restore changed tracked regular files with `koinon revie
 checkout ID ORIGINAL_COMMIT PATH`. For changes involving a symlink or another path beyond
 the managed checkout command, preserve and report the checkout. Use a fresh managed
 checkout if the review needs a clean copy.
-When the review has ended and the checkout is unused, run `koinon review-worktree remove ID`.
+When the review has ended and the checkout is unused, run `git status --ignored --short` in
+that checkout. When ignored content must be kept, leave the checkout and name its path in
+the report. When the only extra files are known harness files, remove those files with a
+literal absolute path under the checkout. Then run `koinon review-worktree remove ID`.
+That command runs `git worktree remove` on the exact checkout, with no `--force` and no `rm`.
 The command keeps the checkout if Git reports changes, untracked or ignored files, or
-another cleanup error. Antigravity can run each command as a standalone tool call in its
+another cleanup error. When Git reports that working trees containing submodules cannot be moved or removed,
+or a process is using the checkout, leave the checkout and name its path.
+Antigravity can run each command as a standalone tool call in its
 source workspace.
 
 The CLI reports `invalid_request` for invalid arguments, `review_worktree_refused`
@@ -896,10 +902,10 @@ orca terminal create --worktree "path:$PAIR" --title p1-observer \
   Orca's other terminal variables change neither the address nor the session name nor the
   registration.
 - Orca's idle detection and terminal titles can see the launcher and tmux, not the agent.
-- The observer reproduces findings in its own scratch copy: a detached worktree of the frozen
-  checkpoint outside the pair's worktree, for example
-  `git worktree add --detach "$TMPDIR/review-HASH" HASH`, removed with `git worktree remove`
-  after the review.
+- The observer reproduces findings in its own scratch copy: a managed review checkout of the
+  frozen checkpoint outside the pair's worktree. Run `koinon review-worktree add FULL_HASH`
+  from the source workspace. The checkout is under `~/.cache/koinon/review-worktrees`. Remove
+  it with `koinon review-worktree remove ID` after the review (PDR 003).
 - Pane access does not cross linked computers: each computer runs its own coordinator, which
   reports through Koinon.
 

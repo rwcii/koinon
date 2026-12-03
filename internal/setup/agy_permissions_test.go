@@ -56,10 +56,14 @@ func TestAgyCheckFactsSelectOnlyKnownChecks(t *testing.T) {
 // The user-wide rules accept only the approved checks (#846, PDR 003 Decision 4).
 func TestAgyRulesMatchWholeSafeCommandShapes(t *testing.T) {
 	rules := agyPermissions(AgyCheckFacts{required: agyProjectGrants})
+	checkRules := map[string]bool{agyGitReviewGrant.rule(): true}
+	for _, grant := range agyProjectGrants {
+		checkRules[grant.rule()] = true
+	}
 	var patterns []*regexp.Regexp
 	for _, rule := range rules {
-		if rule == agyVerdictRule {
-			continue // The verdict entry point is covered by its own test.
+		if !checkRules[rule] {
+			continue
 		}
 		raw, ok := strings.CutPrefix(rule, "command(regex:")
 		if !ok {

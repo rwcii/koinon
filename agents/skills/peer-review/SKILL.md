@@ -26,6 +26,8 @@ For each finding, keep its short identifier and first observed head in subsequen
 When the installed family guide gives checkout and cleanup steps for reviews, follow those
 steps. Read the guide with `koinon guide --agent FAMILY`.
 
+Make that checkout with `koinon review-worktree add FULL_HASH` from the source workspace. The command prints the review ID and the absolute path under `~/.cache/koinon/review-worktrees` (PDR 003). When you record the report, run `git status --ignored --short` in that checkout. When ignored content must be kept, leave the checkout and name its path in the report. When the only extra files are known harness files, remove those files with a literal absolute path under the checkout, `rm -rf -- /ABSOLUTE/checkout/RELATIVE`. The form `"${VAR:?}/${x:?}"` is accepted when no allow rule names the path. The form `rm -rf "$VAR/$x"` is not. Remove no checkout directory with `rm`. Then run `koinon review-worktree remove ID`. That command runs `git worktree remove` on the exact checkout, with no `--force` and no `rm`. It leaves a checkout that has changes, untracked files or ignored files. When Git reports that working trees containing submodules cannot be moved or removed, or a process is using the checkout, or removal returns another error, leave the checkout and name its path in the report. Pass no `--force`.
+
 ## Repository facts
 
 The project's facts for this skill are local data in the file named below, in the current

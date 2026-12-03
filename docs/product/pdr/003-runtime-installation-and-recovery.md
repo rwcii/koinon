@@ -3,7 +3,7 @@ pdr: "003"
 title: "Runtime Installation and Recovery"
 status: draft
 created: "2026-10-12"
-updated: "2026-12-02"
+updated: "2026-12-03"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -406,8 +406,51 @@ and Decision 6 gives what it then reports.
   are not part of the quoted approval.
 - **Skill scope (the authors' implementation design):** #853 changes both review skills to refer to the installed family guide.
   The Antigravity guide gives the managed forms. No raw Antigravity cleanup grants were
-  offered, and #853 leaves the other families' guides unchanged; worktree cleanup for the
-  other families is tracked in open [issue #836](https://github.com/rwcii/koinon/issues/836).
+  offered, and #853 leaves the other families' guides unchanged. The #836 decision below
+  extends the same checkout and its cleanup permissions to every family.
+
+**Review checkout cleanup for every family (#836)**
+
+- **Decided by:** Robert Capps.
+- **Date:** 2026-11-28.
+- **Context:** Review, recheck, observer and repair checkouts were left in place after the
+  report. On one host the linked worktrees filled a temporary directory.
+  `scripts/preflight-run.sh` already removes its own frozen worktree, so that script is
+  unchanged. The other skills that make a checkout did not remove it when the report was
+  recorded, and each family chose its own directory. Antigravity already uses
+  `koinon review-worktree` under `~/.cache/koinon/review-worktrees` (#853).
+- **Decision:** Robert Capps, 2026-11-28
+  ([issue #836](https://github.com/rwcii/koinon/issues/836#issuecomment-7246192685)):
+  "update all skills and processes that generate worktrees. make sure the deployed
+  permissions include the rights to perform these cleanups." The same day he required the
+  permission set to carry those rights
+  ([comment](https://github.com/rwcii/koinon/issues/836#issuecomment-7246175778)) and
+  required `git status --ignored --short` before removal, keeping a tree whose ignored
+  content must not be lost
+  ([comment](https://github.com/rwcii/koinon/issues/836#issuecomment-7246216794)).
+- **What this record requires:** Every family makes a review, recheck, observer or repair
+  checkout with `koinon review-worktree add` from the source workspace. The checkout is
+  under `~/.cache/koinon/review-worktrees`. The skill that made it runs
+  `koinon review-worktree remove ID` in the same step that records the report. That command
+  runs `git status --ignored --short` and then `git worktree remove` on the exact checkout,
+  with no `--force` and no `rm`. A checkout with changes, untracked files or ignored files
+  stays, and the report names it. Known harness files are removed first, with a literal
+  absolute path under that checkout, or with `"${VAR:?}/${x:?}"` when no allow rule names
+  the path. The form `rm -rf "$VAR/$x"` is not used. The checkout directory is not removed
+  with `rm`. When Git reports that working trees containing submodules cannot be moved or
+  removed, or a process is using the checkout, the checkout stays and the report names its
+  path. After a merge, ship and sprint closeout remove the item's review checkouts, delete
+  merged local branches with `git branch -d`, run `git worktree prune` once, and report the
+  count from `git worktree list`. Coordinate reports that count for each repository that
+  has a team. Install and setup offer, for each family, `koinon review-worktree` add and
+  remove, `git worktree prune`, `git worktree list`, `git branch -d`, and removal of scratch
+  under `~/.cache/koinon/review-worktrees`. The Antigravity opt-in session keeps its denial
+  of raw `git worktree add` and `git worktree remove`.
+- **Reason and scope:** One fixed directory lets one narrow permission cover the removal.
+  The managed command is the removal. A harness check refuses `rm -rf` on a target made
+  only of plain shell variables and says a permission rule cannot allow that form. It
+  accepts a literal absolute path and `"${VAR:?}/${x:?}"`. `git worktree remove` deletes
+  ignored folders with no warning, so the status check comes first.
 
 **Antigravity deny prefix follow-up (#853)**
 
@@ -460,6 +503,8 @@ and Decision 6 gives what it then reports.
 | Global raw Git denial (#853) | Deny the forms in ordinary Antigravity settings | Blocks legitimate author Git work across projects |
 | Anchored raw Git deny regex (#853) | Use one `command(regex:...)` entry with an optional `-C DIR` prefix | Antigravity 1.5.22 did not apply the deny entry |
 | Directory-specific `git -C` prefixes (#853) | Put each checkout directory before the command in its deny rule | Review checkout directories vary |
+| A temporary directory per family (#836) | Each skill picks its own checkout path | The checkouts were left behind and filled the temporary directory |
+| Raw `git worktree remove --force` (#836) | Force-remove every review checkout | Deletes ignored content, and a harness check refuses the variable form of `rm` |
 
 ### Rationale
 
@@ -628,3 +673,4 @@ the approval of a plan; the rest is shipped behavior the maintainer has not yet 
 | 2026-12-02 | Decision 4: label the Git isolation and skill scope bullets as the authors' implementation design (#853) |
 | 2026-12-02 | Decision 4: specify the check facts selector and distinguish bare and commit-range Git checks (#856) |
 | 2026-12-02 | Decision 4: clarify the Antigravity review-skill scope and the remaining non-Antigravity cleanup work (#890) |
+| 2026-12-03 | Decision 4: every family removes its review checkout with `koinon review-worktree`, and install offers that cleanup (#836) |
