@@ -192,6 +192,7 @@ func (d *Daemon) decisionRoutes(mux *http.ServeMux) {
 			Limit    int    `json:"limit"`
 			Computer string `json:"computer"`
 			Pair     string `json:"pair"`
+			Summary  bool   `json:"summary"`
 		}
 		if err := decode(w, r, &request); err != nil {
 			failure(w, err)
@@ -199,6 +200,9 @@ func (d *Daemon) decisionRoutes(mux *http.ServeMux) {
 		}
 		if request.Computer != "" || request.Pair != "" {
 			page, err := d.RemoteDecisionPending(r.Context(), request.Caller, request.Computer, request.Pair, request.After, request.Limit)
+			if request.Summary {
+				page.DecisionPendingPage = page.Summarized()
+			}
 			d.remoteRespond(w, request.Caller, page, err)
 			return
 		}
@@ -206,6 +210,9 @@ func (d *Daemon) decisionRoutes(mux *http.ServeMux) {
 		if err != nil {
 			failure(w, err)
 			return
+		}
+		if request.Summary {
+			page = page.Summarized()
 		}
 		d.store.ToolCall(request.Caller)
 		respond(w, 200, map[string]any{"ok": true, "result": page})

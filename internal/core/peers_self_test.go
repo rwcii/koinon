@@ -125,3 +125,58 @@ func TestPeersTruncatedListKeepsTheCaller(t *testing.T) {
 		t.Fatalf("tail: %+v (untruncated %+v) %+v", own, before, last)
 	}
 }
+
+// #909: same_repository keeps the caller's own repository and leaves out the other
+// repositories, the maintainer row and other computers; active leaves out the retired and
+// expired rows. The caller's own row always stays.
+func TestPeersRouteFilters(t *testing.T) {
+	d, root := startTestDaemon(t)
+	repo := namedRepo(t, "peers-filter")
+	a := join(t, d.store, "claude", "synthetic-filter-a", repo)
+	b := join(t, d.store, "codex", "synthetic-filter-b", repo)
+	gone := join(t, d.store, "agy", "synthetic-filter-gone", repo)
+	other := join(t, d.store, "grok", "synthetic-filter-other", namedRepo(t, "peers-filter-other"))
+	if _, err := fixtureExec(d.store, `UPDATE sessions SET retired_at=1 WHERE family=? AND id=?`, gone.Family, gone.ID); err != nil {
+		t.Fatal(err)
+	}
+	secret, err := ReadSecret(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := func(args map[string]any) []string {
+		t.Helper()
+		args["caller"] = map[string]any{"family": "claude", "id": a.ID}
+		status, reply := post(t, d.Addresses()[0], secret, "/v1/peers", args)
+		if status != 200 {
+			t.Fatalf("peers %v: %d %v", args, status, reply)
+		}
+		var out []string
+		for _, row := range reply["peers"].([]any) {
+			out = append(out, row.(map[string]any)["name"].(string))
+		}
+		return out
+	}
+	has := func(list []string, name string) bool {
+		for _, n := range list {
+			if n == name {
+				return true
+			}
+		}
+		return false
+	}
+	all := names(map[string]any{})
+	if !has(all, other.Name) || !has(all, gone.Name) || !has(all, "maintainer") {
+		t.Fatalf("unfiltered: %v", all)
+	}
+	same := names(map[string]any{"same_repository": true})
+	if !has(same, a.Name) || !has(same, b.Name) || !has(same, gone.Name) || has(same, other.Name) || has(same, "maintainer") {
+		t.Fatalf("same_repository: %v", same)
+	}
+	team := names(map[string]any{"same_repository": true, "active": true})
+	if len(team) != 2 || !has(team, a.Name) || !has(team, b.Name) {
+		t.Fatalf("same_repository and active: %v", team)
+	}
+	if active := names(map[string]any{"active": true}); has(active, gone.Name) || !has(active, other.Name) {
+		t.Fatalf("active: %v", active)
+	}
+}

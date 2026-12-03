@@ -88,6 +88,9 @@ func TestDecisionVerdictToolsEveryNativeFamily(t *testing.T) {
 			if r, failed := h.tool("decision_pending", with(map[string]any{}), c.meta); failed || len(r["result"].(map[string]any)["deliveries"].([]any)) != 0 {
 				t.Fatalf("pending: %v", r)
 			}
+			if r, failed := h.tool("decision_pending", with(map[string]any{"summary": true, "limit": 5}), c.meta); failed || len(r["result"].(map[string]any)["deliveries"].([]any)) != 0 {
+				t.Fatalf("pending summary (#909): %v", r)
+			}
 			if r, failed := h.tool("decision_ack", with(map[string]any{"verdict_ids": []int{1}}), c.meta); failed || len(r["result"].(map[string]any)["acknowledged"].([]any)) != 0 {
 				t.Fatalf("ack: %v", r)
 			}

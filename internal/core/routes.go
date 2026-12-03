@@ -32,6 +32,10 @@ func (d *Daemon) messageRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/peers", func(w http.ResponseWriter, r *http.Request) {
 		var request struct {
 			Caller Key `json:"caller"`
+			// SameRepository and Active narrow the list (#909): a pickup needs its own team,
+			// not every session that this computer and its paired computers know.
+			SameRepository bool `json:"same_repository"`
+			Active         bool `json:"active"`
 		}
 		if err := decode(w, r, &request); err != nil {
 			failure(w, err)
@@ -43,7 +47,10 @@ func (d *Daemon) messageRoutes(mux *http.ServeMux) {
 			failure(w, err)
 			return
 		}
-		items = append(items, d.remoteRows()...)
+		if !request.SameRepository {
+			items = append(items, d.remoteRows()...)
+		}
+		items = filterPeers(items, request.SameRepository, request.Active)
 		respond(w, 200, map[string]any{"ok": true, "peers": items, "truncated": truncated})
 	})
 	mux.HandleFunc("POST /v1/messages/send", func(w http.ResponseWriter, r *http.Request) {
@@ -83,7 +90,7 @@ func (d *Daemon) messageRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/inbox/read", func(w http.ResponseWriter, r *http.Request) {
 		var request struct {
 			Caller           Key    `json:"caller"`
-			After            int64  `json:"after"`
+			After            *int64 `json:"after"`
 			ParticipantAfter *int64 `json:"participant_after"`
 			Limit            int64  `json:"limit"`
 		}
@@ -92,7 +99,8 @@ func (d *Daemon) messageRoutes(mux *http.ServeMux) {
 			return
 		}
 		d.store.ToolCall(request.Caller)
-		result, err := d.store.ReadInboxes(r.Context(), request.Caller, request.After, request.ParticipantAfter, request.Limit)
+		// An absent after reads after the acknowledged sequence (#909).
+		result, err := d.store.ReadUnread(r.Context(), request.Caller, request.After, request.ParticipantAfter, request.Limit)
 		if err != nil {
 			failure(w, err)
 			return

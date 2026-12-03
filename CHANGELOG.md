@@ -5,6 +5,11 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- Bounded agent reads for handoff pickup (#909). The `inbox` tool and `POST /v1/inbox/read`
+  read each inbox after its acknowledged sequence when `after` or `participant_after` is
+  omitted; before, an omitted cursor returned the whole retained history. `peers` takes
+  `same_repository` and `active` to list only the caller's own team. `decision_pending` takes
+  `summary` to list the verdicts without their card text.
 - Record the two Codex command-review refusals on approved board actions and the scope of
   the verdict-bound executor (#893).
 - Antigravity context cycles accept strictly increasing `step_index` values with gaps before

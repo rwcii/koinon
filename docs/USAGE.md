@@ -813,7 +813,10 @@ custom-consumer arguments and keyed retries, require the current holder or retur
 
 `inbox` returns session and participant messages, each tagged `inbox`. Track `after` and
 `participant_after` separately; the top-level sequence state describes the session and the
-`participant` object describes the participant. Page both until their `more` flags are false.
+`participant` object describes the participant. An omitted `after` or `participant_after`
+starts after that inbox's acknowledged sequence, so `inbox` with no arguments returns only the
+unacknowledged messages; give 0 to read the history (#909). Page both until their `more`
+flags are false.
 Acknowledge only handled messages with `through` and `participant_through` respectively.
 CLI examples: `koinon inbox --as FAMILY:ID --after 0 --participant-after 0` and
 `koinon ack --as FAMILY:ID --participant 7 3` (participant through 7, session through 3).

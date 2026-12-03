@@ -190,6 +190,28 @@ func (s *Store) Peers(ctx context.Context, caller Key) ([]Peer, bool, error) {
 	return s.peerRows(ctx, &caller, items, truncated)
 }
 
+// filterPeers keeps the rows of the caller's own repository when sameRepository is set, and
+// the active rows when active is set (#909). The caller's own row always stays.
+func filterPeers(items []Peer, sameRepository, active bool) []Peer {
+	if !sameRepository && !active {
+		return items
+	}
+	repository := ""
+	for _, p := range items {
+		if p.Self {
+			repository = p.Repository
+		}
+	}
+	out := make([]Peer, 0, len(items))
+	for _, p := range items {
+		if !p.Self && (sameRepository && (p.Remote || p.Repository != repository) || active && p.State != "active") {
+			continue
+		}
+		out = append(out, p)
+	}
+	return out
+}
+
 // maintainerPeers lists every agent session for the maintainer, with no own row.
 func (s *Store) maintainerPeers(ctx context.Context) ([]Peer, bool, error) {
 	items, truncated, err := s.List(ctx)
@@ -411,10 +433,22 @@ func (s *Store) ReadInbox(ctx context.Context, caller Key, after, limit int64) (
 // takes at most limit messages and about one MiB of bodies. A participantAfter from a
 // caller that holds no participant is refused with ErrStaleHolder.
 func (s *Store) ReadInboxes(ctx context.Context, caller Key, after int64, participantAfter *int64, limit int64) (Inbox, error) {
+	return s.readInboxes(ctx, caller, &after, participantAfter, false, limit)
+}
+
+// ReadUnread is ReadInboxes for a reader that gives no start (#909): an inbox whose start is
+// nil is read after its acknowledged sequence, so a reader that gives no cursor gets only the
+// messages that it has not acknowledged, not the whole retained history. A given start
+// keeps its meaning.
+func (s *Store) ReadUnread(ctx context.Context, caller Key, after, participantAfter *int64, limit int64) (Inbox, error) {
+	return s.readInboxes(ctx, caller, after, participantAfter, true, limit)
+}
+
+func (s *Store) readInboxes(ctx context.Context, caller Key, afterArg, participantAfter *int64, unread bool, limit int64) (Inbox, error) {
 	if limit == 0 {
 		limit = 50
 	}
-	if after < 0 || limit < 1 || limit > 100 || participantAfter != nil && *participantAfter < 0 {
+	if afterArg != nil && *afterArg < 0 || limit < 1 || limit > 100 || participantAfter != nil && *participantAfter < 0 {
 		return Inbox{}, ErrInvalid
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -433,6 +467,12 @@ func (s *Store) ReadInboxes(ctx context.Context, caller Key, after int64, partic
 	if participantAfter != nil && address == "" {
 		return Inbox{}, staleHolder(ctx, tx, now, caller)
 	}
+	after := int64(0)
+	if afterArg != nil {
+		after = *afterArg
+	} else if err := tx.QueryRowContext(ctx, `SELECT acked_through FROM sessions WHERE family=? AND id=?`, caller.Family, caller.ID).Scan(&after); err != nil {
+		return Inbox{}, err
+	}
 	result := Inbox{Messages: []Message{}}
 	if result.LastSeq, result.AckedThrough, result.More, err = readMessages(ctx, tx, caller, after, limit, "session", &result.Messages); err != nil {
 		return Inbox{}, err
@@ -448,12 +488,18 @@ func (s *Store) ReadInboxes(ctx context.Context, caller Key, after int64, partic
 		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM sessions WHERE family=? AND id=?`, caller.Family, participantKey(address)).Scan(&rows); err != nil {
 			return Inbox{}, err
 		}
+		if rows == 1 && participantAfter == nil && unread {
+			if err := tx.QueryRowContext(ctx, `SELECT acked_through FROM sessions WHERE family=? AND id=?`, caller.Family, participantKey(address)).Scan(&from); err != nil {
+				return Inbox{}, err
+			}
+		}
 		if rows == 1 {
 			if p.LastSeq, p.AckedThrough, p.More, err = readMessages(ctx, tx, Key{caller.Family, participantKey(address)}, from, limit, "participant", &result.Messages); err != nil {
 				return Inbox{}, err
 			}
 		}
 		result.Participant = p
+		participantAfter = &from
 	}
 	tx.Rollback()
 	for i := range result.Messages {
