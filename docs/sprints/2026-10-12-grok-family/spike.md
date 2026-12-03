@@ -168,10 +168,11 @@ process started the leader through `~/.grok/bin/grok`, so the child was the 1.0.
 `grokProcess` in `internal/mcp/identity.go` returns `grokLeader` when the executable is a
 Grok name and `args[1]` is `agent` and `args[2]` is `leader`. Those two arguments match this
 command line. The extra `--grok-ws-origin` argument is after them. The argument shape does
-not differ from the check, and the refusal was not changed.
+not differ from the 2026-10-12 check, and the refusal predicate was not changed.
 
-`GrokExecutable` admits `grok`, `grok-native`, `grok-linux-x86_64` and `grok-linux-aarch64`.
-The leader's executable basename is `grok-1.0.100-linux-x86_64`, which is not one of those
-names. `grokProcess` reads the executable path, not `args[0]`. `args[0]` here is
-`/home/robert/.grok/bin/grok`, whose basename is `grok`. This leader is not classified as a
-Grok process, so `grok_leader_mode` does not run for it.
+On this date `GrokExecutable` admitted `grok`, `grok-native`, `grok-linux-x86_64` and
+`grok-linux-aarch64`. The leader's executable basename was `grok-1.0.100-linux-x86_64`,
+which was not one of those names. `grokProcess` reads the executable path, not `args[0]`.
+`args[0]` was `~/.grok/bin/grok`, whose basename is `grok`. With the names admitted on
+this date, this leader was not classified as a Grok process, so `grok_leader_mode` did
+not run for it. #901 admits that versioned basename and keeps this `agent` `leader` check.
