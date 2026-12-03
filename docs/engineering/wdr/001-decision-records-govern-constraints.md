@@ -3,7 +3,7 @@ wdr: "001"
 title: "Decision Records Govern Constraints"
 status: modified
 created: "2026-10-12"
-updated: "2026-12-02"
+updated: "2026-12-03"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -48,7 +48,7 @@ name, the date, the context and the condition for its review, and never by its v
 4. Decision 3: Carriers cite records
 5. Decision 4: Code-enforced blocks follow their PDR (deprecated)
 6. Decision 5: A record covers the case it answered
-7. Decision 6: A separate refusal review gate
+7. Decision 6: A separate source review gate
 8. Decision 7: Decisions are recorded in the document that holds the rule
 9. Conclusion
 10. Document History
@@ -285,7 +285,7 @@ had no maintainer source.
 
 ---
 
-## 7. Decision 6: A separate refusal review gate
+## 7. Decision 6: A separate source review gate
 
 ### Decision
 
@@ -293,9 +293,13 @@ Every pull request into `develop` gets a source review beside its peer review. A
 agent family reviews the exact head for added or changed refusals, gates, caps, exclusions and
 approval or stop steps, in text, tests and code conditions, and finds a source that covers each
 case (Decision 5), and checks added or changed code comments against the readability rule
-below (#887). It records its own verdict comment and `refusal-review` commit status on the
-full hash (keeping the `refusal-review` status context until the preflight lens and ruleset
-change). The `source-review` skill (renamed from `refusal-review`) describes the steps.
+below (#887). It records its own verdict comment and commit status on the full hash. The
+`source-review` skill describes the steps.
+
+The required status context remains `refusal-review` under the #493 decision below.
+The agents' implementation keeps the `refusal-review` comment kind for pair-quality
+reports and the `refusal` preflight lens name. See `.koinon/skills/source-review.md`,
+`.koinon/preflight/lenses.md` and `scripts/pair-quality.sh`.
 
 The same review checks each decision that the change records or cites as a source. The
 record has the parts of Decision 7: who decided it, by name; the date; the context, with the
@@ -579,3 +583,4 @@ for its review.
 | 2026-11-16 | Decision 7: Robert Capps decided that the repository record is a board decision's source; no text cites a card reference or a verdict ID as the source (#723) |
 | 2026-12-02 | Decision 7: distinguish project rules recorded in the governing document from one-time approvals evidenced by the approved work (#828) |
 | 2026-12-02 | Decision 6: Robert Capps limited code comments to human readability and approved the #887 scope (`comment-audit`, `source-review` and `source-audit` replacing `refusal-review` and `refusal-audit`) (#887) |
+| 2026-12-03 | Decision 6: distinguish the source review name from the status context, comment kind and lens name (#887) |

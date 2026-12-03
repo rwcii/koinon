@@ -3,7 +3,7 @@ pdr: "002"
 title: "Native Wake and Terminal Interaction"
 status: draft
 created: "2026-10-12"
-updated: "2026-12-02"
+updated: "2026-12-03"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -396,13 +396,15 @@ A cycled agent resumes with its participant address, claims and handoff.
 **Release scope for coordinator permission wakes (#892)**
 
 - **Decided by:** Robert Capps.
-- **Date:** 2026-12-03 20:01 UTC, decision board.
-- **Context:** An earlier decision put permission wakes in the next release. The v0.13.8
-  candidate had five preflight rounds with new Medium findings, concentrated in #892.
-  The choices were to keep the wakes and run another fix round, or ship the other seven
+- **Date:** 2026-12-03, decision board, at 07:59 and 20:01 UTC.
+- **Context:** Robert first answered “Approved” at 07:59 UTC to “Ship permission wakes and
+  the coordinator role in the next bundle. Defer the other monitors to a follow-up.”
+  The v0.13.8 candidate had five preflight rounds with new Medium findings, concentrated in
+  #892. The choices were to keep the wakes and run another fix round, or ship the other seven
   fixes so the Grok startup and check permissions could reach users (#901, #902).
-- **Decision:** Ship v0.13.8 with #877, #887, #893, #896, #897, #901 and #902.
-  Keep #892 open and carry its reviewed fixes into the following release.
+- **Decision:** At 20:01 UTC Robert answered “Approved” to “Remove #892 from v0.13.8 and
+  ship the other seven items now.” The seven are #877, #887, #893, #896, #897, #901 and #902.
+  Keep #892 open and carry its reviewed permission-wake fixes into the following release.
 - **Reason and scope:** The seven fixes can ship while the permission wakes get their own
   fix round. In v0.13.8, a coordinator discovers a blocked permission prompt at its next
   pane check.
