@@ -85,6 +85,41 @@ rounds, preflight runs and a merge at the reviewed head. A card for a separate a
 approves the action and target its approved revision recommends (PDR 005, Decision 3).
 A collection also reports every declared target.
 
+#### Repository facts format
+
+A skill that accepts project facts names its file, such as `.koinon/skills/pair.md`, and its
+headings in the skill's Repository facts section. The file is plain UTF-8 text of at most
+64 KiB. Newline and tab are the only control characters.
+
+- Before the first `## ` heading, a line is blank or a `# ` title.
+- `## Version` is `1`. `## Skill` is the catalog item's name. `## Sources` lists at least
+  one `- ` path. The path is repository-relative and clean, and it has no `\`, `:`, `#` or
+  backtick.
+- Each other `## ` heading appears once and is a heading the skill declares. A heading that
+  is present has text. A required heading is present. An optional heading that is absent
+  takes the skill's default.
+
+Example (`.koinon/skills/pair.md`):
+
+```markdown
+# Repository facts — pair
+
+## Version
+1
+## Skill
+pair
+## Sources
+- AGENTS.md
+- CONTRIBUTING.md
+```
+
+When `library_state` reports `repository_facts.state` as `invalid` or `incomplete`,
+`repository_facts.reason` names the cause: `empty_facts`, `invalid_utf8`,
+`control_characters`, `duplicate_heading`, `unexpected_preamble`, `invalid_version`,
+`skill_mismatch`, `missing_sources`, `invalid_source_path`, `undeclared_heading` or
+`missing_fact`. A facts file larger than 64 KiB stops at the bounded read with
+`repository_facts.state` `inspection-error` and `repository_facts.reason` `item_too_large`.
+
 Known same-name copies are checked in both scopes. Matching content is
 `duplicate_discovery`; differing content is `name_conflict`. Unreadable/unverified roots
 report collision limitations. This does not say which copy a native invocation selects.
