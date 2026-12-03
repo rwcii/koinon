@@ -13,7 +13,9 @@ Read the Promotion path, Promotion merge, Publish steps, Release checks, and Doc
 files facts and the project policy. Find the
 exact candidate and the current released baseline. Prepare dated release notes and the project's
 installation and upgrade evidence in isolated fixtures, in the project's test environment, with
-retained state and unrelated artifacts kept as they are. Run the docs gate of the `ship` skill
+retained state and unrelated artifacts kept as they are. A release cut takes the merged bundles
+as well as single-item merges on the candidate, so the dated release notes list the issues
+delivered by each bundle (WDR 004, Decision 2). Run the docs gate of the `ship` skill
 on the candidate, with the released baseline as its base, and merge its corrections before the
 promotion. Run the project's checks and the CI of
 the exact candidate; reuse verified results for identical content. Account for failed CI runs in

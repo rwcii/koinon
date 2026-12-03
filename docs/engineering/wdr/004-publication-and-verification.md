@@ -195,6 +195,38 @@ copy only; original not located. Current with `develop`, merge not rewrite: ship
 PR #1 (merge commit 3d2b5bf), and `main` stopped requiring it in PR #212 (merge commit
 8e71104); no maintainer decision found. Changed by #487 (Problem Context).
 
+**Bundling reviewed branches (#894):**
+
+- **Decided by:** Robert Capps (direction to bundle pull requests and bake bundling into the
+  skills and release strategy); the detailed bundle procedure below is **agents' design**.
+- **Date:** 2026-12-02.
+- **Context:** Under the one-open-PR rule, each finished and reviewed branch waited for its own
+  preflight, CI run, merge card and merge. On 2026-12-02 the Koinon queue held about 30
+  reviewed branches. The options were continuing one-issue-per-PR publication, lifting the
+  one-open-PR limit, or bundling reviewed branches into the single open PR.
+- **Maintainer direction:** Robert Capps directed: “bundle your PRs” and “consider baking
+  bundling into our skills and repo release strategy. This way all projects that run into this
+  issue have a speed up method.”
+- **Bundle procedure (agents' design):**
+  - The one-open-PR rule per target branch stays: the bundle is that single pull request in
+    flight.
+  - Reviewed item branches for the same target branch merge into one bundle branch created from
+    the latest base. A branch joins a bundle only when its required reviews (peer and
+    refusal/source reviews) pass at its exact head.
+  - A branch with a merge conflict that cannot be resolved cleanly, or with a missing review,
+    stays out of the bundle and is listed.
+  - The bundle gets one bounded review of its merge resolutions, one preflight on its signed
+    head, one pull request listing every issue it closes, and one merge approval (item or
+    merge-only card under Decision 8 and PDR 005, Decision 3).
+  - A preflight or review finding on the bundle is fixed on the bundle branch (with exact-head
+    re-verification), or the item that introduced it is removed from the bundle.
+  - A release cut takes the merged bundles on the candidate, so dated release notes list the
+    issues delivered by each bundle.
+- **Reason and scope:** Avoids serializing dozens of reviewed branches through separate CI,
+  preflight and merge cycles while preserving the one-open-PR rule and every exact-head review
+  and publication gate. Scope covers the portable `ship`, `sprint` and `release` skills in the
+  Koinon catalog and Koinon's own publication flow.
+
 ### Alternatives Considered
 
 | Alternative | Description | Why Rejected |
@@ -759,3 +791,4 @@ merges each release into `main`.
 | 2026-12-02 | Decision 8: print each lens failure line when its lens ends, and record scope, status, date order and all five preflight run-2 lens results for worker-error handling (#884) |
 | 2026-12-02 | Decision 8: check required statuses at the reviewed head for item approvals and keep reviewer metadata in the review procedure (#852) |
 | 2026-12-03 | Decision 8: record where the preflight runner and publisher come from (#898) |
+| 2026-12-03 | Decision 2: record Robert Capps's 2026-12-02 direction and the agents'-design bundle procedure for merging reviewed branches into one PR in `ship`, `sprint` and `release` (#894) |
