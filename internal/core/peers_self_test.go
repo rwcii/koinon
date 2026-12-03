@@ -180,3 +180,24 @@ func TestPeersRouteFilters(t *testing.T) {
 		t.Fatalf("active: %v", active)
 	}
 }
+
+// A caller outside a repository has no repository team: same_repository keeps only its own
+// row, not the maintainer row or other sessions outside a repository (#909 review Low).
+func TestFilterPeersOutsideRepository(t *testing.T) {
+	items := []Peer{
+		{Name: "self", Family: "claude", State: "active", Self: true},
+		{Name: "maintainer", Family: maintainerKey.Family, State: "active"},
+		{Name: "plain", Family: "codex", State: "active"},
+		{Name: "repo", Family: "agy", State: "active", Repository: "/synthetic/repo/.git"},
+	}
+	got := filterPeers(items, true, false)
+	if len(got) != 1 || got[0].Name != "self" {
+		t.Fatalf("outside a repository: %+v", got)
+	}
+	items[0].Repository = "/synthetic/repo/.git"
+	items[1].Repository = "/synthetic/repo/.git"
+	got = filterPeers(items, true, true)
+	if len(got) != 2 || got[0].Name != "self" || got[1].Name != "repo" {
+		t.Fatalf("in a repository: %+v", got)
+	}
+}
