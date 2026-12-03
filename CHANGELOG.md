@@ -5,6 +5,11 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- `claude-status` now reports `context_window.used_percentage` as `used_percent` alongside
+  the raw token counts, and context threshold checks prefer `used_percent` when present so
+  Claude Code 2.1.336 sessions reporting a 1,000,000 `context_window_size` still trigger
+  managed handoff cycles at the real usage percentage (#908).
+
 - Record the two Codex command-review refusals on approved board actions and the scope of
   the verdict-bound executor (#893).
 - Antigravity context cycles accept strictly increasing `step_index` values with gaps before

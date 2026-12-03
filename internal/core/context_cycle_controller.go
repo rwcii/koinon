@@ -201,16 +201,16 @@ func (s *Store) compactionObserved(ctx context.Context, c cycleRow, e ContextEvi
 		return
 	}
 	sent, err := compactSentAt(ctx, s.db, c)
-	if err != nil || e.SourceAt <= sent || *e.UsedTokens*100 >= c.Threshold**e.LimitTokens {
+	if err != nil || e.SourceAt <= sent || !e.belowThreshold(c.Threshold) {
 		return
 	}
 	s.endCycle(ctx, c.ID, c.Revision, cycleComplete, "compacted")
 }
 
-// freshEvidence reports a context reading with an epoch and valid counts whose source and
+// freshEvidence reports a context reading with an epoch and valid usage whose source and
 // confirmation are within the trigger's ages and not later than now.
 func freshEvidence(e ContextEvidence, now int64) bool {
-	return e.Found && e.Epoch != "" && e.UsedTokens != nil && e.LimitTokens != nil && *e.LimitTokens > 0 && *e.UsedTokens >= 0 &&
+	return e.Found && e.Epoch != "" && e.hasUsage() &&
 		e.SourceAt <= now && e.ConfirmedAt <= now && now-e.SourceAt <= contextSourceMaxAge.Milliseconds() &&
 		now-e.ConfirmedAt <= contextConfirmationMaxAge.Milliseconds()
 }

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"math"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -147,9 +148,10 @@ func claudeStatus(data []byte, now int64) (core.Observation, string, bool) {
 			DisplayName string `json:"display_name"`
 		} `json:"model"`
 		Window *struct {
-			Size         *int64          `json:"context_window_size"`
-			Input        *int64          `json:"total_input_tokens"`
-			CurrentUsage json.RawMessage `json:"current_usage"`
+			Size           json.RawMessage `json:"context_window_size"`
+			Input          json.RawMessage `json:"total_input_tokens"`
+			UsedPercentage json.RawMessage `json:"used_percentage"`
+			CurrentUsage   json.RawMessage `json:"current_usage"`
 		} `json:"context_window"`
 	}
 	if len(data) > hookInputMax || json.Unmarshal(data, &input) != nil || input.SessionID == "" {
@@ -164,14 +166,30 @@ func claudeStatus(data []byte, now int64) (core.Observation, string, bool) {
 		}
 	}
 	if w := input.Window; w != nil {
-		available := len(w.CurrentUsage) > 0 && string(w.CurrentUsage) != "null"
+		pct := percent(w.UsedPercentage)
+		trimmedUsage := bytes.TrimSpace(w.CurrentUsage)
+		available := (len(trimmedUsage) > 0 && string(trimmedUsage) != "null") || pct != nil
 		// The transcript is the context's native epoch: /clear starts a new one (#196).
-		o.Context = &core.ObservedValue{Source: "claude_statusline", At: now, UsageAvailable: &available, Epoch: input.SessionID}
-		if w.Size != nil && w.Input != nil {
-			o.Context.LimitTokens, o.Context.UsedTokens = w.Size, w.Input
+		o.Context = &core.ObservedValue{Source: "claude_statusline", At: now, UsedPercent: pct, UsageAvailable: &available, Epoch: input.SessionID}
+		if size, used := count(w.Size), count(w.Input); size != nil && *size > 0 && used != nil {
+			o.Context.LimitTokens, o.Context.UsedTokens = size, used
 		}
 	}
 	return o, display, o.Model != nil || o.Context != nil
+}
+
+// percent reads a JSON percentage in [0, 100], rejecting null, non-numbers, NaN, Inf and
+// out-of-range values (#908).
+func percent(raw json.RawMessage) *float64 {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 || string(trimmed) == "null" {
+		return nil
+	}
+	var p float64
+	if json.Unmarshal(trimmed, &p) != nil || math.IsNaN(p) || math.IsInf(p, 0) || p < 0 || p > 100 {
+		return nil
+	}
+	return &p
 }
 
 // count reads one token count: a JSON integer from 0 to 2^53-1, else unknown.

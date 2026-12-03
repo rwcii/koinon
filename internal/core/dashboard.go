@@ -159,10 +159,15 @@ func dashboardTemplates() (map[string]*template.Template, error) {
 		},
 		"tokens": func(v *ObservedValue) string {
 			if v.UsedTokens == nil || v.LimitTokens == nil {
+				if v.UsedPercent != nil {
+					return strconv.FormatFloat(*v.UsedPercent, 'f', 0, 64) + "%"
+				}
 				return "no token usage"
 			}
 			text := strconv.FormatInt(*v.UsedTokens, 10) + " of " + strconv.FormatInt(*v.LimitTokens, 10) + " tokens"
-			if *v.LimitTokens > 0 {
+			if v.UsedPercent != nil {
+				text += " (" + strconv.FormatFloat(*v.UsedPercent, 'f', 0, 64) + "%)"
+			} else if *v.LimitTokens > 0 {
 				text += " (" + strconv.FormatFloat(100*float64(*v.UsedTokens)/float64(*v.LimitTokens), 'f', 0, 64) + "%)"
 			}
 			return text
