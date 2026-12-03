@@ -30,6 +30,7 @@ func entry(t *testing.T, s *Store, repository string, seq int64) MemoryEntry {
 }
 
 func TestDashboardMemoryEntriesReadSearchAndPage(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	s := d.store
 	repository := "/synthetic/memview/.git"
@@ -88,6 +89,7 @@ func TestDashboardMemoryEntriesReadSearchAndPage(t *testing.T) {
 }
 
 func TestDashboardMemoryActions(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	s := d.store
 	repository := "/synthetic/memactions/.git"

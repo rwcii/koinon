@@ -77,6 +77,7 @@ func server(started time.Time) codexChild {
 // started after the holder's latest proof; a tool call, a later rollout event and a holder
 // change end the wait (#275).
 func TestCodexQueueWaitsWhileTheHostMayShowAnotherThread(t *testing.T) {
+	parallelTest(t)
 	s, h, advance := successionStore(t)
 	ctx := context.Background()
 	repo := namedRepo(t, "koinon")

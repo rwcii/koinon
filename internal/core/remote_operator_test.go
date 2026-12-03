@@ -24,6 +24,7 @@ func (o operatorDenied) Run(ctx context.Context, args ...string) ([]byte, error)
 }
 
 func TestRemoteOperatorRefusalNamesTheStepInEnableAndStatus(t *testing.T) {
+	parallelTest(t)
 	d, _, fake := remoteFixture(t)
 	d.remote.mu.Lock()
 	d.remote.manager = remote.Manager{Adapter: operatorDenied{fake}}
@@ -53,6 +54,7 @@ func TestRemoteOperatorRefusalNamesTheStepInEnableAndStatus(t *testing.T) {
 }
 
 func TestDashboardRemoteSetupShowsTheOperatorStepBeforeReady(t *testing.T) {
+	parallelTest(t)
 	d, root, fake := onboardingFixture(t)
 	d.remote.mu.Lock()
 	d.remote.manager = remote.Manager{Adapter: &onboardingTailscale{base: fake.base, complete: true}}

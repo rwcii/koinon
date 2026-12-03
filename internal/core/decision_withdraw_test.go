@@ -14,6 +14,7 @@ import (
 // each moves to the archive with the withdrawing peer, the reason and no verdict, a retry
 // returns the first result, and a changed retry conflicts.
 func TestDecisionWithdraw(t *testing.T) {
+	parallelTest(t)
 	f := newVerdictFixture(t)
 	s, ctx := f.s, context.Background()
 	deadline := s.clock() + 600
@@ -55,6 +56,7 @@ func TestDecisionWithdraw(t *testing.T) {
 // multi-line reason, a credential in the reason, a caller that is not a party of the item,
 // and an expired retry deadline.
 func TestDecisionWithdrawRefusals(t *testing.T) {
+	parallelTest(t)
 	f := newVerdictFixture(t)
 	s, ctx := f.s, context.Background()
 	deadline := s.clock() + 600
@@ -95,6 +97,7 @@ func TestDecisionWithdrawRefusals(t *testing.T) {
 // session of the author's participant withdraw an item; the participant's other session
 // qualifies as the author's successor, not as a recipient.
 func TestDecisionWithdrawParties(t *testing.T) {
+	parallelTest(t)
 	f := newVerdictFixture(t)
 	s, ctx := f.s, context.Background()
 	deadline := s.clock() + 600
@@ -122,6 +125,7 @@ func TestDecisionWithdrawParties(t *testing.T) {
 // later session of it withdraws the item after the author's session was deleted, and a plain
 // peer of the same family and repository, which has no participant, cannot.
 func TestDecisionWithdrawAuthorParticipant(t *testing.T) {
+	parallelTest(t)
 	f := newVerdictFixture(t)
 	s, ctx := f.s, context.Background()
 	deadline := s.clock() + 600
@@ -150,6 +154,7 @@ func TestDecisionWithdrawAuthorParticipant(t *testing.T) {
 // first write wins and the second is refused, so a verdict never lands on a withdrawn item
 // and a withdrawal never archives a decided one.
 func TestDecisionWithdrawRaces(t *testing.T) {
+	parallelTest(t)
 	f := newVerdictFixture(t)
 	s, ctx := f.s, context.Background()
 	deadline := s.clock() + 600
@@ -175,6 +180,7 @@ func TestDecisionWithdrawRaces(t *testing.T) {
 // withdrawal with the reopen. Restore without if_revision, at a stale revision or by an
 // unrelated caller is refused.
 func TestDecisionWithdrawReopen(t *testing.T) {
+	parallelTest(t)
 	f := newVerdictFixture(t)
 	s, ctx := f.s, context.Background()
 	deadline := s.clock() + 600
@@ -226,6 +232,7 @@ func TestDecisionWithdrawReopen(t *testing.T) {
 // the reopen, so a later decline archives the item as declined, not withdrawn, and restore
 // does not reopen it.
 func TestDecisionWithdrawEditReopen(t *testing.T) {
+	parallelTest(t)
 	f := newVerdictFixture(t)
 	s, ctx := f.s, context.Background()
 	mustCreate(t, s, f.peerKey, "E-1", decisionFields("Edit me", "decision"))
@@ -253,6 +260,7 @@ func TestDecisionWithdrawEditReopen(t *testing.T) {
 // line holds the withdrawal, the restore brings it back as archived and withdrawn, and a
 // second restore reopens it.
 func TestDecisionWithdrawalDeepArchive(t *testing.T) {
+	parallelTest(t)
 	f := newVerdictFixture(t)
 	s, ctx := f.s, context.Background()
 	mustCreate(t, s, f.peerKey, "Q-1", decisionFields("Old", "fyi"))
@@ -284,6 +292,7 @@ func TestDecisionWithdrawalDeepArchive(t *testing.T) {
 // TestDecisionWithdrawalOnTheBoard shows a withdrawn item in the archive as withdrawn, its
 // lookup with the withdrawal and its reason, and the reopened card with the reopen.
 func TestDecisionWithdrawalOnTheBoard(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	client := newActionClient(t, d, root)
 	peer := join(t, d.store, "claude", "synthetic-withdraw-board", "")
@@ -366,6 +375,7 @@ func TestSchemaThirtyThreeAddsWithdrawals(t *testing.T) {
 // newest 8 and the count, decision_history with withdrawals pages all of them in ID order,
 // and the board lookup links to all of them.
 func TestDecisionWithdrawalHistory(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	client := newActionClient(t, d, root)
 	peer := join(t, d.store, "claude", "synthetic-withdraw-history", "")

@@ -8,6 +8,7 @@ import (
 
 // The retired Python blocks leave the Codex AGENTS.md; every other byte stays (#487).
 func TestRemoveRetiredCodexBlocks(t *testing.T) {
+	parallelTest(t)
 	koinon := "\n<!-- BEGIN KOINON CODEX -->\nretired text\n<!-- END KOINON CODEX -->\n"
 	bridge := "\n<!-- BEGIN CODEX PEER BRIDGE -->\nolder text\n<!-- END CODEX PEER BRIDGE -->\n"
 	for _, c := range []struct{ name, in, want string }{

@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -89,6 +90,18 @@ func TestPlainDirectorySession(t *testing.T) {
 	if err != nil || counts["active"] != 5 {
 		t.Fatalf("plain count: %+v %v", counts, err)
 	}
+}
+
+// parallelTestSlots bounds concurrent parallel core tests on wide-core hosts so
+// race-instrumented SQLite and loopback HTTP fixtures do not starve short test timeouts
+// or 60-second synthetic session leases, while keeping smaller CI runners saturated (#905).
+var parallelTestSlots = make(chan struct{}, min(max(runtime.GOMAXPROCS(0), 1), 8))
+
+func parallelTest(t *testing.T) {
+	t.Helper()
+	t.Parallel()
+	parallelTestSlots <- struct{}{}
+	t.Cleanup(func() { <-parallelTestSlots })
 }
 
 // templateState is a state database migrated once per test binary. Under the race detector

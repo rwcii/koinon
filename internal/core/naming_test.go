@@ -13,6 +13,7 @@ import (
 // no terminal fields. Peers and the session view show it only for the current published
 // name, so a result computed before a holder change never stands for the new name.
 func TestNamingObservation(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	clock := time.Unix(1_800_000_000, 0)
 	s.now = func() time.Time { return clock }
@@ -93,6 +94,7 @@ func TestNamingObservation(t *testing.T) {
 // Naming must be visible even without a terminal observation, and a delayed result for
 // the former published name must disappear from both full pages and refresh fragments.
 func TestDashboardNamingProjection(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	s := d.store
 	holder := join(t, s, "codex", "synthetic-naming", namedRepo(t, "namingrepo"))

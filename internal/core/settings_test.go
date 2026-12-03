@@ -27,6 +27,7 @@ func storedSettings(t *testing.T, s *Store) int {
 // TestSettingsValidation: each range, and the renewal interval against the lifetime, are
 // checked together; a refused set stores and applies nothing.
 func TestSettingsValidation(t *testing.T) {
+	parallelTest(t)
 	s, root := testStore(t)
 	if s.Settings() != DefaultSettings || !DefaultSettings.Valid() {
 		t.Fatalf("defaults %+v", s.Settings())
@@ -62,6 +63,7 @@ func TestSettingsValidation(t *testing.T) {
 // TestSettingsApplyWithoutRestart: a change applies to the next registration's lifetime,
 // the liveness extension and the succession guard at once.
 func TestSettingsApplyWithoutRestart(t *testing.T) {
+	parallelTest(t)
 	s, h, advance := successionStore(t)
 	repo := testRepo(t)
 	v := Settings{LifetimeSeconds: 120, RenewalSeconds: 60, GuardSeconds: 90}
@@ -94,6 +96,7 @@ func TestSettingsApplyWithoutRestart(t *testing.T) {
 // registration reply carries the renewal interval. A refused change is audited as
 // refused and stores nothing.
 func TestDashboardSettings(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	c := newActionClient(t, d, root)
 	n := len(auditAll(t, d.store))
@@ -137,6 +140,7 @@ func TestDashboardSettings(t *testing.T) {
 // TestShortestLifetimeKeepsALiveHost: with the 60-second lifetime, the 30-second sweep
 // still extends an idle session whose host runs, before each deadline.
 func TestShortestLifetimeKeepsALiveHost(t *testing.T) {
+	parallelTest(t)
 	s, h, advance := successionStore(t)
 	if err := s.SetSettings(context.Background(), Settings{60, 30, 30}); err != nil {
 		t.Fatal(err)
@@ -161,6 +165,7 @@ func TestShortestLifetimeKeepsALiveHost(t *testing.T) {
 // #673 review L8: Last change moves on a context mode or threshold change, and not on a
 // remote row in the same table.
 func TestSettingsUpdatedAtIncludesContextPolicy(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	ctx := context.Background()
 	if _, err := s.db.Exec(`INSERT INTO settings(name,value,updated_at) VALUES('remote.v2.attention:phone','{}',?)`, s.now().UnixMilli()+5000); err != nil {

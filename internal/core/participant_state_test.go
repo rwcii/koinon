@@ -13,6 +13,7 @@ import (
 // holder the successor reads the unread messages from the old acknowledgement point. A
 // message to a peer name stays with that session.
 func TestParticipantInbox(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	ctx := context.Background()
 	repo := namedRepo(t, "koinon")
@@ -103,6 +104,7 @@ func TestParticipantInbox(t *testing.T) {
 // peer name only, and the fence survives a restart, repeated registration and the
 // successor's expiry.
 func TestFencedFormerHolder(t *testing.T) {
+	parallelTest(t)
 	s, root := testStore(t)
 	ctx := context.Background()
 	repo := namedRepo(t, "koinon")
@@ -172,6 +174,7 @@ func TestFencedFormerHolder(t *testing.T) {
 // The change of holder and the former holder's retirement and fence commit together: a
 // failure after the first write leaves all of them unchanged.
 func TestHolderChangeIsAtomic(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	ctx := context.Background()
 	repo := namedRepo(t, "koinon")
@@ -194,6 +197,7 @@ func TestHolderChangeIsAtomic(t *testing.T) {
 // A participant's messages wake its current holder, and the next holder after a change; with
 // no active holder they wait. An Antigravity holder is offered them at its Stop boundary.
 func TestParticipantWake(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	ctx := context.Background()
 	repo := namedRepo(t, "koinon")
@@ -246,6 +250,7 @@ func TestParticipantWake(t *testing.T) {
 // A session that moved to another repository can still be recorded on its earlier address;
 // it acts for the participant it holds now.
 func TestMovedHolderActsForItsCurrentParticipant(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	ctx := context.Background()
 	first := namedRepo(t, "koinon")

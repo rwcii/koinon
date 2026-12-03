@@ -36,6 +36,7 @@ func queryPlan(t *testing.T, s *Store, query string, args ...any) string {
 // it is read, so the wake queries start from the sessions and read each inbox's messages after
 // its handled sequence, through the (recipient, sequence) index.
 func TestWakeIdlePassReadsNoHandledMessage(t *testing.T) {
+	parallelTest(t)
 	s, _, sender, receiver, _, _ := wakeFixture(t, "codex")
 	ctx := context.Background()
 	from, inbox := Key{sender.Family, sender.ID}, Key{receiver.Family, receiver.ID}

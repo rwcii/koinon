@@ -97,6 +97,7 @@ func nodeTransports(t *testing.T, node *linkHost) []transport {
 // paired pin, on each transport, answers an object that the target signed and the client
 // verifies; the inner answer is the version 1 answer.
 func TestSignedAnswersEachOperation(t *testing.T) {
+	parallelTest(t)
 	_, a, b := pairedLinkHosts(t)
 	ctx := context.Background()
 	nodePin := linkPinOf(t, a.d)
@@ -206,6 +207,7 @@ func TestSignedAnswersEachOperation(t *testing.T) {
 // The node signs its own claims for a version 2 envelope, and the client verifies them as the
 // node's (contract.md, section 4).
 func TestSignedAnswersNodeClaims(t *testing.T) {
+	parallelTest(t)
 	n, a, b := pairedLinkHosts(t)
 	agent := join(t, b.d.store, "codex", "synthetic-answer-claims", "")
 	c := newSignedClient(t, b.d, 62)
@@ -272,6 +274,7 @@ func TestSignedAnswersNodeClaims(t *testing.T) {
 // The answers that come before a request is bound stay unsigned: an envelope that does not parse
 // as version 2, and a version 1 envelope.
 func TestSignedAnswersUnsigned(t *testing.T) {
+	parallelTest(t)
 	d := startTestDaemonFor(t)
 	c := newSignedClient(t, d, 64)
 	for name, data := range map[string][]byte{
@@ -289,6 +292,7 @@ func TestSignedAnswersUnsigned(t *testing.T) {
 // A target answer whose text has quotes, backslashes, control characters and non-ASCII text
 // goes through the link and the node and still verifies, on the node's routes too.
 func TestSignedAnswersEscapedText(t *testing.T) {
+	parallelTest(t)
 	_, a, b := pairedLinkHosts(t)
 	ctx := context.Background()
 	agent := join(t, b.d.store, "codex", "synthetic-answer-escape", "")
@@ -343,6 +347,7 @@ func TestSignedAnswersEscapedText(t *testing.T) {
 // A version 2 session on the Serve route answers the flat token object signed by the node as
 // its target; the loopback session route answers it unsigned (contract.md, section 2.5).
 func TestSignedAnswersSession(t *testing.T) {
+	parallelTest(t)
 	h := newLinkHost(t, &linkNet{}, "alpha", "100.64.0.1")
 	d := h.d
 	c := newSignedClient(t, d, 68)
@@ -375,6 +380,7 @@ func TestSignedAnswersSession(t *testing.T) {
 // A version 1 and a version 2 envelope with the same request ID conflict; a version 2 outcome
 // reads the receipt of a version 1 request.
 func TestSignedAnswersVersionsShareReceipts(t *testing.T) {
+	parallelTest(t)
 	d := startTestDaemonFor(t)
 	agent := join(t, d.store, "codex", "synthetic-answer-receipt", "")
 	c := newSignedClient(t, d, 69)
@@ -407,6 +413,7 @@ func TestSignedAnswersVersionsShareReceipts(t *testing.T) {
 // answer with the same status, and an earlier target's unsigned version refusal unchanged; it
 // takes nothing else.
 func TestSignedAnswersLinkCheck(t *testing.T) {
+	parallelTest(t)
 	target := newSignedClient(t, startTestDaemonFor(t), 70)
 	id, err := target.d.linkIdentity()
 	if err != nil {
@@ -465,6 +472,7 @@ func TestSignedAnswersLinkCheck(t *testing.T) {
 // Sizes: a read near the link limit, of text that JSON escapes, reads in pages whose signed
 // answers fit the frame; the largest room post result fits with room to spare.
 func TestSignedAnswersSizes(t *testing.T) {
+	parallelTest(t)
 	_, a, b := pairedLinkHosts(t)
 	ctx := context.Background()
 	s := b.d.store
@@ -521,6 +529,7 @@ func TestSignedAnswersSizes(t *testing.T) {
 // routes, signed by the node on the Serve route for version 2; an unknown pin is the node's
 // target refusal.
 func TestSignedAnswersSessionForPairedPin(t *testing.T) {
+	parallelTest(t)
 	_, a, b := pairedLinkHosts(t)
 	nodePin := linkPinOf(t, a.d)
 	f := viaNode(newSignedClient(t, b.d, 74), a.d)
@@ -549,6 +558,7 @@ func TestSignedAnswersSessionForPairedPin(t *testing.T) {
 // refusal; a node of this release passes it on unchanged on each transport, and the client
 // does not verify it.
 func TestSignedAnswersEarlierTarget(t *testing.T) {
+	parallelTest(t)
 	_, a, b := pairedLinkHosts(t)
 	f := viaNode(newSignedClient(t, b.d, 75), a.d)
 	b.d.link.mu.Lock()

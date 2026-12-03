@@ -9,6 +9,7 @@ import (
 // holder, the former holder retired and fenced, the chosen session's fence lifted, and one
 // audit record, here with the origin "cli". Refusals carry the dashboard's codes.
 func TestParticipantHolderRoute(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	s := d.store
 	repo := namedRepo(t, "koinon")

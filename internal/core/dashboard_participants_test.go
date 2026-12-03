@@ -10,6 +10,7 @@ import (
 )
 
 func TestDashboardParticipantChoice(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	repo := namedRepo(t, "koinon")
 	a := joinAs(t, d.store, "codex", "synthetic-a", repo, "")
@@ -70,6 +71,7 @@ func TestDashboardParticipantChoice(t *testing.T) {
 }
 
 func TestDashboardParticipantChoiceProtection(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	repo := namedRepo(t, "koinon")
 	a := joinAs(t, d.store, "codex", "synthetic-a", repo, "")
@@ -98,6 +100,7 @@ func TestDashboardParticipantChoiceProtection(t *testing.T) {
 }
 
 func TestDashboardParticipantDisplay(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	repo := namedRepo(t, "koinon")
 	a := joinAs(t, d.store, "codex", "synthetic-a", repo, "")
