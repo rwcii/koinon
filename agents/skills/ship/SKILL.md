@@ -49,8 +49,10 @@ the project's PR limit:
    resolved cleanly, and list the excluded branches with their reasons.
 3. Run one bounded review of the bundle's merge resolutions, the docs gate and required checks,
    and one preflight (when the project uses preflight) on the signed bundle head.
-4. Fix any review or preflight finding on the bundle branch and re-verify the new head, or
-   remove the item that has the finding from the bundle.
+4. Give each review or preflight finding a disposition under the project's review and preflight
+   procedure: fix findings that block review or preflight on the bundle branch and re-verify
+   the new head, or remove the item that has the blocking finding from the bundle, and record
+   the disposition of any non-blocking finding.
 5. Open one pull request that lists every issue the bundle closes, obtain one merge approval
    under the Merge approval fact, and merge under the declared merge policy.
 
