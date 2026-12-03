@@ -3,7 +3,7 @@ pdr: "005"
 title: "Room Conversations and Human Origin"
 status: modified
 created: "2026-10-12"
-updated: "2026-12-02"
+updated: "2026-12-03"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -503,9 +503,14 @@ defer them to another pull request.
 
 ### Decision
 
-Each question or request for the maintainer goes on the decision board at once through
-`decision_create`, including questions and requests raised in chat or a terminal. Only the
-action on the card waits for its verdict. The agent continues other work. At the start of each session the agent reads `koinon guide --agent FAMILY`.
+The recommendation Robert approved on 2026-12-01 at 23:03 UTC says:
+
+> each question or request for the maintainer goes on the board with decision_create at once,
+> never only in the chat or the terminal. After the card, the agent continues the work that
+> can proceed. Only the action that the card asks for waits for the verdict.
+
+It also directs the first-connect instructions to say “read `koinon guide --agent FAMILY`
+at the start of each session; the board rule; the no-idle rule.”
 
 Robert also approved five rules for the guide:
 
@@ -519,11 +524,11 @@ Robert also approved five rules for the guide:
    says “A tool or approval check refuses an approved action: the agent opens a card at
    once with the exact command and the refusal text, and keeps working.” The approval
    followed a direction to open the card in the same minute, relayed that day.
-5. Use synthetic details in public issues, pull requests and comments. Replace private
-   names, paths, addresses and workspace details. If a post discloses private details,
-   delete it and repost with synthetic details. An edit keeps the history. The approval
-   addressed a workspace disclosed in an issue on 2026-12-01 and an address disclosed in
-   a review on 2026-11-06.
+5. The recommendation Robert approved on 2026-12-01 at 23:04 UTC says “Public text
+   (issues, PRs, comments) uses synthetic data: no private names, paths, addresses or other
+   workspaces. A leak is deleted and reposted, because an edit keeps its history.” The
+   approval addressed a workspace disclosed in an issue on 2026-12-01 and an address
+   disclosed in a review on 2026-11-06.
 
 ### Reason and scope
 
@@ -565,3 +570,4 @@ questions and continue the work that can proceed (#870).
 | 2026-12-02 | Decision 3: add item approval alongside the #824 separate-action wording, and record the exact reviewed-head merge design (#852) |
 | 2026-12-02 | Decision 4: store the sender's verified peer name in delivered messages (#883) |
 | 2026-12-02 | Decision 3: document the item-card status checks and shared credential format coverage (#852, #802) |
+| 2026-12-03 | Decision 5: quote the approved primer and public-text rules (#870) |

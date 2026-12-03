@@ -7,7 +7,7 @@ lens's worker. A section with no text takes the standard lens of that name in
 the first four lenses on 2026-11-23, adding refusal to the three proposed: "security, code,
 standards, refusal", and added the wording lens on 2026-11-24 (WDR 004, Decision 8). The run
 reads this policy and the skill at the merge base. First adoption uses the head's policy
-when the base has none. The run and publish commands come from the checkout that runs them.
+when the base has none. WDR 004, Decision 8 records the source of the run and publish scripts.
 
 ## security
 

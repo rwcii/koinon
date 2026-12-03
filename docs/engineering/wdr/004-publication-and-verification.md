@@ -3,7 +3,7 @@ wdr: "004"
 title: "Publication and Verification"
 status: draft
 created: "2026-10-12"
-updated: "2026-12-02"
+updated: "2026-12-03"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -576,6 +576,18 @@ below):
   shared check recognizes JWT-shaped strings, xAI and Google API keys, and shorter
   prefixed GitHub tokens that match the shared pattern. PROTOCOL lists the formats.
 
+- **Agents' design for the source of preflight scripts.** Status is implemented. The
+  repository preflight facts invoke `scripts/preflight-run.sh` and
+  `scripts/preflight-publish.sh` from the checkout running those commands. Those scripts
+  therefore come from that checkout. The runner reads the lens policy and standard lens
+  brief from the merge base. For first adoption, it reads them from the head when the base
+  has no policy.
+  - **Record correction approved by** Robert Capps on 2026-12-03 at 04:56 UTC, on the
+    decision board. Two preflights found the script source stated only in the lens file.
+    Robert approved documenting the “existing source of the run and publish scripts as
+    implemented agents’ design” and citing this record from the lens file. This records
+    current behavior for PR #898 and preserves the base selection for lens policy.
+
 - **Item review status check (#852).**
   - **Decided by:** Robert Capps.
   - **Date:** 2026-12-02 23:59:07 UTC, decision board.
@@ -746,3 +758,4 @@ merges each release into `main`.
 | 2026-12-02 | Decision 8: worker JSON errors fail the lens and diagnostics stay in the local run (#835) |
 | 2026-12-02 | Decision 8: print each lens failure line when its lens ends, and record scope, status, date order and all five preflight run-2 lens results for worker-error handling (#884) |
 | 2026-12-02 | Decision 8: check required statuses at the reviewed head for item approvals and keep reviewer metadata in the review procedure (#852) |
+| 2026-12-03 | Decision 8: record where the preflight runner and publisher come from (#898) |
