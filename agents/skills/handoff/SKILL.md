@@ -73,7 +73,8 @@ maintainer-supplied label if any.
 ## 4. Seed from the progress note and the last handoff of this agent
 
 Use the newer usable note, supplementing it from the snapshot. Read at most 6144 bytes
-of relevant sections from an oversized legacy snapshot. Carry forward what still applies.
+of relevant sections from an oversized legacy snapshot. State when the note was not
+used and carry forward what still applies.
 
 ```sh
 note="$dir/progress.md"
@@ -93,8 +94,9 @@ For runtime questions use the relevant part of the installed `koinon guide`. Ver
 state, CI, current bridge identity and claims. Read only the named items. A claim about an
 unavailable source remains unverified. Include applicable fields below and use relative
 pointers for detail. Record native identity and pane only in private files. Distinguish
-the participant's current claims from predecessor-owned claims. A Claude clear leaves
-running subagents in place, so name each task and where its result goes.
+the participant's current claims from predecessor-owned claims. List each running subagent
+and job with its task, ID, state and result destination. A Claude clear leaves its
+running subagents in place.
 
 ```markdown
 # Handoff — <agent> — <UTC timestamp>
@@ -125,7 +127,7 @@ running subagents in place, so name each task and where its result goes.
 - Drafts and ideas owned by this agent.
 
 ## Resume here
-- First action, named decisions with state/revision, and unfinished jobs/subagents with result destination.
+- First action, named decisions with state/revision, and running jobs with task, ID, state and result destination.
 
 ## Bridge identity
 - Agent and peer, participant/role/holder, succession, repository, cursor and lease/claim generation.
@@ -151,7 +153,8 @@ has no source already. Report the path of the new file.
 
 Replace `progress.md` after each completed stage and with the new snapshot. Keep it at
 most 4096 bytes. Record goal and source, blockers and evidence, PR and head, completed
-checks, live decision references, and the next action. The cycle reports the snapshot.
+checks, confirmed decisions, waiting decision references and ordered next steps.
+The cycle reports the snapshot.
 
 ## Repository facts
 

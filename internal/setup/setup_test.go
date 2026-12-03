@@ -839,6 +839,7 @@ func TestOpenCodeReviewContract(t *testing.T) {
 }
 
 func TestManagedCycleGuideSection(t *testing.T) {
+	// WDR 005, Decision 2 allocates up to 5 KiB for the focused cycle guide.
 	for _, family := range []string{"claude", "codex", "deepseek"} {
 		var section bytes.Buffer
 		if err := GuideSection(family, "managed-cycle", &section); err != nil {

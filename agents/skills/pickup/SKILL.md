@@ -1,6 +1,6 @@
 ---
 name: pickup
-description: "Resume work from this agent's newest handoff in its own directory under the Git-ignored _handoff/, verify its claims against the live repository, and report the next action. Use at the start of a session, or when the maintainer asks to pick up, resume or continue. Reads another agent's handoff when the maintainer names that agent."
+description: "Verify and resume work from this agent's own handoff under the Git-ignored _handoff/. Report the next action before a managed work turn. Use at session start or when asked to pick up, resume or continue. Read another agent's handoff when the maintainer names it."
 ---
 
 # Pickup
@@ -25,7 +25,8 @@ Read your cycle with `context_cycle_status` or
 After orientation, use `context_cycle_pickup` with the current ID, revision, file,
 outcome and brief report. DeepSeek uses
 `koinon cycle-pickup --as deepseek:$DSH_SESSION_ID ID REVISION FILE OUTCOME REPORT`.
-On a stage refusal, read the cycle again. Keep its reporting deadline.
+On a stage refusal, read the cycle again and report when it is at one of these stages.
+Keep the reporting deadline.
 
 ## 2. Read the progress note, then find the newest handoff
 
@@ -88,7 +89,7 @@ verified holder. A succession refusal leaves identity and claims unverified unti
 Read one inbox page (limit 5), from the session's and held participant's acknowledged cursors. Omit cursor arguments on a runtime that defaults to acknowledged cursors.
 Compare message `created_at` with the snapshot and note. Flag newer direction and older
 messages not already covered. Report a refused or unread inbox with its error.
-An authenticated maintainer direction keeps its authority. Acknowledge only handled
+The maintainer's latest direction applies. Acknowledge only handled
 messages. Carry unread cursors and pending work into the report.
 
 - Read one summary page per `decision_list` filter, `waiting` and `in_progress`, with the
@@ -111,7 +112,7 @@ messages. Carry unread cursors and pending work into the report.
 
 Briefly name the goal, blockers and tasks, differences, identity and claim, pending messages
 and verdicts, and the next action. Keep quoted maintainer directions separate and name
-proposals as your own. Include running subagent results when known. Say what
+proposals as your own. Report each listed subagent and its result, or say it has yet to arrive. Say what
 you question first about whether the work in flight still serves the goal. Read one primary
 source for the top unresolved doubt. Reserve room for that check ahead of optional
 reads and use the relevant passage. If the source cannot be read, keep it unverified

@@ -9,7 +9,7 @@ into a dated release section when promoted to `main`.
   summaries and named work, and ends its turn after reporting. `koinon guide --section
   managed-cycle` prints just the cycle guide. `decision_list` can filter local summaries
   by repository, and `koinon context show` can check a measured fresh-session base against
-  the pickup budget and threshold (#909). Session rows in `context show` and `context_show`
+  the pickup budget and threshold (#909). Session rows in `context show --json` and MCP `context_show`
   include the observed context counts and percentage when available. A managed pickup with
   work ready queues a content-free wake to start its next turn.
 

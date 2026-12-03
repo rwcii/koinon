@@ -414,7 +414,8 @@ message and a wake that name the verdict ID, for every verdict, so the author of
 knows that you read it. An agent reads it with
 `decision_get` (`koinon decision get`), handles it and acknowledges it with `decision_ack`
 (`koinon decision ack --verdict ID`); `decision_pending` (`koinon decision pending`) lists
-the verdicts it has not acknowledged. When the approved work is done, the agent closes the
+the verdicts it has not acknowledged. Use MCP `summary: true` or CLI `--summary` to
+list verdict references and status without card text. When the approved work is done, the agent closes the
 item with `decision_close` (`koinon decision close --reference REF --if-revision N --key KEY
 --deadline UNIX_SECONDS`), which archives it. An agent edit of a decided item reopens it for a
 new verdict; `decision_history` pages every verdict with its snapshot.
@@ -607,6 +608,8 @@ published name. The dashboard reports the corresponding unknown reason, includin
 need confirmation within two minutes and live in memory, so a restart makes them unknown
 until a new report. A naming result never proves that a peer is busy or has read its inbox.
 
+`peers` accepts `same_repository` and `active` to narrow the result. Use
+`koinon peers --same-repository --active` on the CLI. The caller's own row stays.
 `peers` shows `role`, `address` and `holds_address` (false/empty fields are omitted), with
 `alias` only on the active holder. An active holder keeps its address. Without one, exactly
 one active qualifier takes it; multiple qualifiers leave it unheld and the dashboard reports

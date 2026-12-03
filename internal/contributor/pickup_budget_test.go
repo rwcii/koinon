@@ -6,6 +6,7 @@ import (
 )
 
 func TestPickupReadBudget(t *testing.T) {
+	// WDR 005, Decision 2 allocates up to 8 KiB per skill within the pickup budget.
 	for _, name := range []string{"handoff", "pickup"} {
 		text := read(t, "agents/skills/"+name+"/SKILL.md")
 		if len(text) > 8*1024 {

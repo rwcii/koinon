@@ -90,7 +90,8 @@ func TestSkillTextHasNoLimitPhrases(t *testing.T) {
 		"peer-tmux":   {"An authorized cycle runs\nthrough all its steps", "ask the\nmaintainer which pane to use.", "ask the peer to save it again"},
 		"pickup": {"ask the maintainer what to resume.",
 			"For a cycle in\n`reset_verified` or `waiting_pickup`, restore the handoff file", // #588
-			"read the cycle again and report when it is at one of these stages."},
+			"read the cycle again and report when it is at one of these stages.",
+			"For an ordinary manual pickup, start the next action unless the request was for orientation only."},
 		"recover-team":     {"earlier approval counts."},
 		"source-review":    {"The reviewer records its own gate.", "Report a finding for each constraint with no source"},
 		"release":          {"Verify the exact head and merge it under the declared promotion\npolicy."},

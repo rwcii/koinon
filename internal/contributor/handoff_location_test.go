@@ -310,7 +310,7 @@ func TestHandoffCarriesMaintainerWords(t *testing.T) {
 		{"handoff", handoff, "## My proposals not yet raised\n- Drafts and ideas owned by this agent."},
 		{"handoff", handoff, "direct maintainer instructions keep their own authority"},
 		{"pickup", pickup, "The agent's proposals stay distinct from maintainer waits."},
-		{"pickup", pickup, "An authenticated maintainer direction keeps its authority."},
+		{"pickup", pickup, "The maintainer's latest direction applies."},
 		{"guide", guide, "The\n  pause is for this cycle only; your handoff does not record it as a rule for the next\n  session."},
 		{"request", request, "This pause is for this cycle only; the handoff does not record it as a rule for the next session."},
 	} {

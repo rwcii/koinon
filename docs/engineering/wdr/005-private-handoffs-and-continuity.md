@@ -153,7 +153,9 @@ own, pickup says so and asks the maintainer what to resume. In a reset cycle run
 - **Date:** 2026-12-03, terminal and issue #909.
 - **Context:** Robert said “there's a defect in the handoff and pickup skill that needs to
   be addressed”. The issue measured a Claude pickup ending around 49% against a 40%
-  threshold and asked to bound pickup and begin the work in a separate turn.
+  threshold and asked to bound pickup and begin the work in a separate turn. Raising
+  the threshold would allow that pickup to finish without reducing what it reads.
+  Bounding the reads and separating the work turn addresses the context cost.
 - **Decision:** Budget 20,000 tokens above the fresh-session base for pickup and 6 KiB
   for each new snapshot. Keep detailed evidence at named sources. Verify named work
   and read bounded samples of repository summaries and new deliveries. Preserve the
