@@ -461,9 +461,21 @@ and Decision 6 gives what it then reports.
 - **Reason and scope:** Removes repeated permission prompts on focused Go review checks so
   assigned work does not stall. Limits: the rule runs code of any branch inside `ROOT` (the
   same class as the approved `go test ./...`); a regex cannot resolve symlinks inside `ROOT`
-  that point outside it; the form without `-C` (`./` paths only) matches in every agy workspace
-  as `go test ./...` does; `gofmt` and `git diff --check` keep their exact forms, and `cd`
-  chains still prompt.
+  that point outside it; `-C` targeting a checkout outside `ROOT` — including a managed review
+  tree under `~/.cache/koinon/review-worktrees` — stays outside the approved root boundary and
+  still prompts; the form without `-C` (`./` paths only) matches in every agy workspace as
+  `go test ./...` does; `gofmt` and `git diff --check` keep their exact forms, and compound
+  commands (`cd ... && ...` or `go vet ... && go test ...`) still prompt.
+- **Native proof (2026-12-03, Linux Antigravity CLI 1.5.22):** Disposable `--print`
+  `accept-edits` sessions with `--settings` holding only the generated focused rule (no live
+  daemon or real settings modified) ran all five allowed standalone forms without prompting
+  (`go test -race -count=1 ./pkg`, `go test -v -timeout 30s -run '^TestPass|TestOther$' ./pkg`,
+  `nice -n 19 go test -C ROOT/subwt -race -count=1 -run 'TestPass' ./pkg`, `go vet ./pkg`, and
+  `nice -n 19 go vet -C ROOT/subwt ./pkg`), and recorded `denied_actions` (would prompt) on all
+  seven refused standalone forms (`-exec`, `-toolexec`, `-o`, `-C` on a managed review tree
+  outside `ROOT`, `-C ROOT/../other`, `go vet -race`, unquoted `|`) and on both compound
+  commands (`cd ROOT/subwt && go test ./pkg` and `go vet ./pkg && go test ./pkg`). macOS
+  evidence is tracked in #872.
 - **Scope confirmation (2026-12-02 23:58:56 UTC, decision board, Robert Capps):** After a
   local stopgap allowed `command(go)` and `command(gofmt)` on one machine and a proposal
   considered wider command-name Go/gofmt grants for Antigravity, Claude and Codex, Robert

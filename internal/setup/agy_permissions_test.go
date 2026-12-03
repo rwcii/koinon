@@ -319,6 +319,7 @@ func TestAgyFocusedGoCheckRule(t *testing.T) {
 		"go test -C " + root + "/.hidden ./...",
 		"go test ./../sibling/...",
 		"go test -C /tmp/other ./...",
+		"go test -C /tmp/cache/koinon/review-worktrees/review.1 ./...",
 		"go test -C " + root + "-other ./...",
 		"go test -C /tmp/synthetic-repoX1 ./...",
 		"go vet -C /tmp/other ./...",
@@ -426,5 +427,23 @@ func TestReadAgyCheckFactsLinkedWorktreeUsesMainCheckout(t *testing.T) {
 	t.Chdir(sepWork)
 	if got := ReadAgyCheckFacts(context.Background()); got.Note != "" || !slices.Equal(got.required, baseline) {
 		t.Fatalf("non-.git common dir added focused grant: %+v", got.required)
+	}
+
+	sepDotWork := filepath.Join(base, "sep-dot-work")
+	sepDotMeta := filepath.Join(base, "metadata")
+	sepDotGit := filepath.Join(sepDotMeta, ".git")
+	if err := os.MkdirAll(filepath.Join(sepDotWork, ".koinon", "skills"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(sepDotMeta, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sepDotWork, ".koinon", "skills", "check.md"), []byte(facts), 0600); err != nil {
+		t.Fatal(err)
+	}
+	gitRun(sepDotWork, "init", "-q", "--separate-git-dir="+sepDotGit)
+	t.Chdir(sepDotWork)
+	if got := ReadAgyCheckFacts(context.Background()); got.Note != "" || !slices.Equal(got.required, baseline) {
+		t.Fatalf("separate metadata/.git common dir added focused grant: %+v", got.required)
 	}
 }

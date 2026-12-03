@@ -173,31 +173,73 @@ func ReadAgyCheckFacts(ctx context.Context) AgyCheckFacts {
 	if !filepath.IsAbs(root) {
 		return AgyCheckFacts{Note: "Git did not return an absolute worktree path. Project check rules were skipped."}
 	}
-	mainRoot := resolveMainCheckout(ctx)
+	mainRoot := resolveMainCheckout(ctx, root)
 	return agyCheckFactsWithRoot(root, mainRoot)
 }
 
-// resolveMainCheckout returns the symlink-resolved main checkout root from
-// `git rev-parse --path-format=absolute --git-common-dir`, requiring the common dir
-// to end in `/.git`. Any failure returns "" so callers keep only baseline rules (#877).
-func resolveMainCheckout(ctx context.Context) string {
-	cmd := exec.CommandContext(ctx, platform.GitExecutable(), "rev-parse", "--path-format=absolute", "--git-common-dir")
+func resolveMainCheckout(ctx context.Context, worktreeRoot string) string {
+	cmd := exec.CommandContext(ctx, platform.GitExecutable(), "rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir")
 	cmd.Env = append(core.CleanGitEnvironment(), "LC_ALL=C")
 	cmd.WaitDelay = 100 * time.Millisecond
 	out, err := cmd.Output()
 	if err != nil {
 		return ""
 	}
-	common := strings.TrimSuffix(string(out), "\n")
+	parts := strings.Split(strings.TrimSuffix(string(out), "\n"), "\n")
+	if len(parts) != 2 {
+		return ""
+	}
+	gitDir, common := parts[0], parts[1]
 	if !filepath.IsAbs(common) || filepath.Base(common) != ".git" {
 		return ""
 	}
-	parent := filepath.Dir(common)
-	resolved, err := filepath.EvalSymlinks(parent)
-	if err != nil || !filepath.IsAbs(resolved) {
+	resolvedRoot, err := filepath.EvalSymlinks(worktreeRoot)
+	if err != nil || !filepath.IsAbs(resolvedRoot) {
 		return ""
 	}
-	return resolved
+	resolvedGitDir, err := filepath.EvalSymlinks(gitDir)
+	if err != nil || !filepath.IsAbs(resolvedGitDir) {
+		return ""
+	}
+	resolvedCommon, err := filepath.EvalSymlinks(common)
+	if err != nil || !filepath.IsAbs(resolvedCommon) {
+		return ""
+	}
+	resolvedParent, err := filepath.EvalSymlinks(filepath.Dir(common))
+	if err != nil || !filepath.IsAbs(resolvedParent) {
+		return ""
+	}
+	if resolvedGitDir == resolvedCommon {
+		if resolvedRoot != resolvedParent {
+			return ""
+		}
+		return resolvedParent
+	}
+	check := exec.CommandContext(ctx, platform.GitExecutable(), "-C", resolvedParent,
+		"rev-parse", "--path-format=absolute", "--show-toplevel", "--git-dir", "--git-common-dir", "--is-inside-work-tree")
+	check.Env = append(core.CleanGitEnvironment(), "LC_ALL=C")
+	check.WaitDelay = 100 * time.Millisecond
+	checkOut, err := check.Output()
+	if err != nil {
+		return ""
+	}
+	lines := strings.Split(strings.TrimSuffix(string(checkOut), "\n"), "\n")
+	if len(lines) != 4 || lines[3] != "true" {
+		return ""
+	}
+	resolvedTop, err := filepath.EvalSymlinks(lines[0])
+	if err != nil || resolvedTop != resolvedParent {
+		return ""
+	}
+	resolvedParentGitDir, err := filepath.EvalSymlinks(lines[1])
+	if err != nil || resolvedParentGitDir != resolvedCommon {
+		return ""
+	}
+	resolvedParentCommon, err := filepath.EvalSymlinks(lines[2])
+	if err != nil || resolvedParentCommon != resolvedCommon {
+		return ""
+	}
+	return resolvedParent
 }
 
 func agyCheckFacts(root string) AgyCheckFacts {
