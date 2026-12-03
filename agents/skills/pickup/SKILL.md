@@ -82,7 +82,7 @@ maintainer's quoted direction or say there is no role direction or role correcti
 
 Use current session registration and successor evidence. Compare the held participant and
 role with the saved identity. When needed, call `peers` with `same_repository: true` and
-`active: true`, or `koinon peers --same-repository --active`. On older runtimes inspect
+`active: true`. The CLI uses `--same-repository` and `--active`. On older runtimes inspect
 the saved peer by name. Retain current participant claims only for the same
 verified holder. A succession refusal leaves identity and claims unverified until resolved.
 
