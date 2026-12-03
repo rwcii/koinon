@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"math"
+	"strings"
 	"testing"
 	"time"
 )
@@ -107,5 +108,57 @@ func TestContextTriggerAndLatchPreferUsedPercent(t *testing.T) {
 	}
 	if got := latches.latched(k, evLow, 40); got != "" {
 		t.Fatalf("latched low = %q, want empty (cleared)", got)
+	}
+}
+
+func TestDecisionBoardContextMeterUsesUsedPercentWithCountsFallback(t *testing.T) {
+	ctx := context.Background()
+	d, root := startTestDaemon(t)
+	s := d.store
+	now := s.now().UnixMilli()
+
+	// Session 1: Claude 2.1.336 1M reported window with UsedPercent=85 (#908).
+	idPct := "11111111-2222-3333-4444-555555555555"
+	kPct := Key{Family: "claude", ID: idPct}
+	join(t, s, "claude", idPct, "")
+	limit1, used1, pct1, avail := int64(1000000), int64(348135), 85.0, true
+	if err := s.Observe(ctx, Observation{
+		Caller: kPct,
+		Context: &ObservedValue{
+			Source: "claude_statusline", At: now, LimitTokens: &limit1, UsedTokens: &used1,
+			UsedPercent: &pct1, UsageAvailable: &avail, Epoch: idPct,
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Session 2: counts-only fallback without UsedPercent.
+	idCnt := "22222222-3333-4444-5555-666666666666"
+	kCnt := Key{Family: "claude", ID: idCnt}
+	join(t, s, "claude", idCnt, "")
+	limit2, used2 := int64(200000), int64(100000)
+	if err := s.Observe(ctx, Observation{
+		Caller: kCnt,
+		Context: &ObservedValue{
+			Source: "claude_statusline", At: now, LimitTokens: &limit2, UsedTokens: &used2,
+			UsageAvailable: &avail, Epoch: idCnt,
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	client := newActionClient(t, d, root)
+	got := dashboardDo(t, d, "GET", "/dashboard/decisions", client.cookie, nil, nil)
+	if got.status != 200 {
+		t.Fatalf("GET /dashboard/decisions status=%d", got.status)
+	}
+	if !strings.Contains(got.body, `<meter min="0" max="100" value="85"></meter>`) {
+		t.Fatalf("expected UsedPercent meter in decision board HTML, got:\n%s", got.body)
+	}
+	if !strings.Contains(got.body, `348135 of 1000000 tokens (85%)`) {
+		t.Fatalf("expected 85%% label in decision board HTML, got:\n%s", got.body)
+	}
+	if !strings.Contains(got.body, `<meter min="0" max="200000" value="100000"></meter>`) {
+		t.Fatalf("expected counts-only fallback meter in decision board HTML, got:\n%s", got.body)
 	}
 }

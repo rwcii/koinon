@@ -33,7 +33,7 @@
 <tbody>{{range .Data.Agents}}<tr><td>{{.Name}}</td>
 <td>{{with .Activity}}{{if .Value}}{{.Value.State}}<br><small>{{.Value.Source}}, since {{ms .Value.At}}</small>{{else}}unknown<br><small>{{.Reason}}</small>{{end}}{{end}}</td>
 <td>{{range .Work}}<div>{{.Title}} <small>{{.WorkID}}</small></div>{{else}}<small>none</small>{{end}}</td>
-<td>{{with .Context}}{{if and .Value .Value.UsedTokens .Value.LimitTokens}}<meter min="0" max="{{.Value.LimitTokens}}" value="{{.Value.UsedTokens}}"></meter><br>{{end}}{{if .Value}}<small>{{tokens .Value}}</small>{{else}}not reported<br><small>{{.Reason}}</small>{{end}}{{end}}</td>
+<td>{{with .Context}}{{if and .Value .Value.UsedPercent}}<meter min="0" max="100" value="{{.Value.UsedPercent}}"></meter><br>{{else if and .Value .Value.UsedTokens .Value.LimitTokens}}<meter min="0" max="{{.Value.LimitTokens}}" value="{{.Value.UsedTokens}}"></meter><br>{{end}}{{if .Value}}<small>{{tokens .Value}}</small>{{else}}not reported<br><small>{{.Reason}}</small>{{end}}{{end}}</td>
 <td>{{range .Waiting}}<a href="/dashboard/decisions?ref={{.}}{{with $.Data.Status}}&amp;status={{.}}{{end}}">{{.}}</a> {{else}}<small>none</small>{{end}}{{with .More}}<small>+{{.}} more</small>{{end}}</td></tr>{{end}}</tbody></table></div>
 {{if .Data.MoreAgents}}<p><small>More agents are active than this table shows; the Sessions view lists them all.</small></p>{{end}}{{end}}
 {{if .Data.ShowCards}}<h2>Items{{with .Data.Status}}: {{$.Data.StatusLabel}}{{end}}</h2>
