@@ -289,11 +289,44 @@ func agyCheckFactsWithRoot(root, mainRoot string) AgyCheckFacts {
 		}
 	}
 	if mainRoot != "" && slices.Contains(result.required, agyProjectGrants[0]) && slices.Contains(result.required, agyProjectGrants[1]) {
-		if resolved, err := filepath.EvalSymlinks(mainRoot); err == nil {
-			if focused, ok := agyFocusedGoCheckGrant(resolved); ok {
-				result.required = append(result.required, focused)
+		resolvedRoot, rootErr := filepath.EvalSymlinks(root)
+		resolvedMain, mainErr := filepath.EvalSymlinks(mainRoot)
+		if rootErr == nil && mainErr == nil {
+			if resolvedMain == resolvedRoot || mainCheckoutSelectsFocusedChecks(resolvedMain, catalog.Items[index].Facts) {
+				if focused, ok := agyFocusedGoCheckGrant(resolvedMain); ok {
+					result.required = append(result.required, focused)
+				}
 			}
 		}
 	}
 	return result
+}
+
+func mainCheckoutSelectsFocusedChecks(mainRoot string, schema *library.Facts) bool {
+	const filename = ".koinon/skills/check.md"
+	repository, err := library.OpenReadRoot(mainRoot)
+	if err != nil {
+		return false
+	}
+	defer repository.Close()
+	data, err := repository.ReadRegular(filename, library.MaxItemBytes)
+	if err != nil {
+		return false
+	}
+	facts, err := library.ParseFactValues(data, "check", schema)
+	if err != nil {
+		return false
+	}
+	var hasTest, hasVet bool
+	for _, line := range strings.Split(facts.Fields["Required checks"], "\n") {
+		line = strings.TrimSpace(line)
+		line = strings.TrimPrefix(line, "- ")
+		if agyProjectPatterns[0].MatchString(line) {
+			hasTest = true
+		}
+		if agyProjectPatterns[1].MatchString(line) {
+			hasVet = true
+		}
+	}
+	return hasTest && hasVet
 }

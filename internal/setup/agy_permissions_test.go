@@ -446,4 +446,18 @@ func TestReadAgyCheckFactsLinkedWorktreeUsesMainCheckout(t *testing.T) {
 	if got := ReadAgyCheckFacts(context.Background()); got.Note != "" || !slices.Equal(got.required, baseline) {
 		t.Fatalf("separate metadata/.git common dir added focused grant: %+v", got.required)
 	}
+
+	gitRun(sepDotWork, "commit", "-q", "--allow-empty", "-m", "empty")
+	sepDotLinked := filepath.Join(base, "sep-dot-linked")
+	gitRun(sepDotWork, "worktree", "add", "-q", "--detach", sepDotLinked, "HEAD")
+	if err := os.MkdirAll(filepath.Join(sepDotLinked, ".koinon", "skills"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sepDotLinked, ".koinon", "skills", "check.md"), []byte(facts), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(sepDotLinked)
+	if got := ReadAgyCheckFacts(context.Background()); got.Note != "" || !slices.Equal(got.required, baseline) {
+		t.Fatalf("linked worktree of separate metadata/.git added focused grant: %+v", got.required)
+	}
 }

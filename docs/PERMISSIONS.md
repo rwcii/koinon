@@ -284,15 +284,17 @@ Run setup or install from a worktree to include its check rules. Koinon scans
 `Required checks` in `.koinon/skills/check.md`. Standalone lines, bullet entries, and
 lines inside a code fence can select `go test ./...`, `go vet ./...`, or `gofmt -l .`.
 For `go test`, `-race` and `-timeout DURATION` are optional and go before `./...`.
-When `Required checks` selects both `go test ./...` and `go vet ./...` in an in-place
-main checkout or one of its linked worktrees, Koinon also offers one grammar-bounded rule
+When `Required checks` selects both `go test ./...` and `go vet ./...` in a main checkout
+or a linked worktree whose `.git` parent directory also holds `.koinon/skills/check.md`
+selecting both checks, Koinon also offers one grammar-bounded rule
 for focused `go test` and `go vet` checks (#877, PDR 003 Decision 4): optional `nice -n 19`,
 optional `-C ROOT[/sub...]` inside the resolved main checkout root, separate flag branches
 so test flags (`-race`, `-v`, `-count=N`, `-timeout N[smh]`, paired single-quoted `-run`)
 never match `go vet`, and one or more `./pkg` or `./...` paths. A `-C` argument outside
 `ROOT` — including a managed review tree under `~/.cache/koinon/review-worktrees` — stays
 outside the grant and still prompts. Separate-git-dir layouts whose common directory is not
-the checkout's in-place `.git` directory keep only the baseline grants.
+the checkout's `.git` directory or whose `.git` parent directory does not hold those project
+check facts keep only the baseline grants.
 Other flags, operands or command lines leave that check in the normal permission flow.
 A skipped line leaves subsequent checks eligible. The project rules appear under their
 own heading with the source file.
