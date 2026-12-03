@@ -616,7 +616,7 @@ calling session). Without `peer`, a request with a caller names the caller's own
   peer name) and returns `families` (mode, threshold, error) and up to 100 `sessions` by peer
   name after it, with `next_after` when a full page may continue (`koinon context show` reads
   every page). Each is an active agent session's `peer`, `family`, `enabled`,
-  `enable_revision`, `mode`, `threshold`, `threshold_source` (`session` or `family`),
+  `enable_revision`, `mode`, `limit_tokens` when observed, `threshold`, `threshold_source` (`session` or `family`),
   `available`, `unavailable`, `eligible`, `reason`, and its newest cycle's `cycle_id`,
   `cycle_revision`, `cycle_state`, `cycle_reason` and waiting native `dialog` (`lines`,
   `options`, `digest`). The table shows the cycle's reason after its state.
@@ -2603,6 +2603,8 @@ of items. Reads move no inbox read or acknowledgement marker and no memory curso
   item has one (#612)), `more` and
   `next_after`. An item does not appear twice in a walk; an item that matches during the
   whole walk appears once; an item whose match changes during the walk appears at most once.
+  With `repository`, a local state filter matches the exact `author_repository` before
+  the page limit. `mine` and paired-computer reads keep their own recipient scope.
 - `POST /v1/decisions/get`, `list` (with `filter` `mine` only), `pending` and `ack` also take
   `computer` (a paired computer's current name) or `pair` (its pair ID, which wins), and `get`
   takes `reference` as `REFERENCE@COMPUTER`: the call then runs at that computer over the link

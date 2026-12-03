@@ -442,7 +442,7 @@ const usage = `Usage: koinon install [--prefix DIR] [--state-dir DIR] [--port N]
        koinon setup claude --remove-status-line [--claude-config DIR] [--state-dir DIR]
        koinon setup agy --remove-status-line [--agy-config DIR] [--state-dir DIR]
        koinon setup grok --remove-status-line [--grok-home DIR] [--state-dir DIR]
-       koinon guide --agent <claude|codex|agy|opencode|grok|deepseek>
+       koinon guide --agent <claude|codex|agy|opencode|grok|deepseek> [--section managed-cycle]
        koinon hook agy-stop
        koinon hook codex-session-start
        koinon hook claude-status [--command COMMAND]
@@ -477,7 +477,7 @@ const usage = `Usage: koinon install [--prefix DIR] [--state-dir DIR] [--port N]
        koinon decision withdraw --as FAMILY:ID --reference REF --if-revision N --reason TEXT --key KEY --deadline UNIX_SECONDS
        koinon decision restore --as FAMILY:ID --reference REF [--if-revision N]
        koinon decision export --as FAMILY:ID PATH
-       koinon context show [--json] [--state-dir DIR] [--address 127.0.0.1:PORT]
+       koinon context show [--json] [--pickup-peer NAME --pickup-base-tokens N [--pickup-window-tokens N]] [--state-dir DIR] [--address 127.0.0.1:PORT]
        koinon context set FAMILY --mode observe|native_compaction|handoff_cycle --threshold PERCENT
        koinon context enable|disable NAME
        koinon context threshold NAME PERCENT|family
@@ -813,10 +813,11 @@ func agentCommand(ctx context.Context, args []string, in io.Reader, out io.Write
 		return setup.AgyStop(in, out, setup.HookEnv{Getenv: os.Getenv, Now: time.Now})
 	case "guide":
 		agent := flags.String("agent", "", "agent family")
+		section := flags.String("section", "", "guide section, such as managed-cycle")
 		if err := flags.Parse(args[1:]); err != nil || flags.NArg() != 0 || *agent == "" {
-			return errors.New("use koinon guide --agent FAMILY")
+			return errors.New("use koinon guide --agent FAMILY [--section managed-cycle]")
 		}
-		return setup.Guide(*agent, out)
+		return setup.GuideSection(*agent, *section, out)
 	}
 	if len(args) < 2 {
 		return errors.New("use koinon setup FAMILY")

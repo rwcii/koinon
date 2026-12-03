@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -835,4 +836,24 @@ func TestOpenCodeReviewContract(t *testing.T) {
 			t.Fatalf("OpenCode 1 root not named opencode: %v", err)
 		}
 	})
+}
+
+func TestManagedCycleGuideSection(t *testing.T) {
+	for _, family := range []string{"claude", "codex", "deepseek"} {
+		var section bytes.Buffer
+		if err := GuideSection(family, "managed-cycle", &section); err != nil {
+			t.Fatal(err)
+		}
+		text := section.String()
+		if len(text) > 5*1024 || !strings.Contains(text, "## Managed cycle reporting") ||
+			!strings.Contains(text, "End the managed pickup turn") || strings.Contains(text, "## Team operations") {
+			t.Fatalf("%s managed-cycle guide has incorrect scope (%d bytes)", family, len(text))
+		}
+		if family == "deepseek" && !strings.Contains(text, "koinon cycle-pickup --as deepseek:") {
+			t.Fatal("DeepSeek section lacks the native pickup command")
+		}
+	}
+	if err := GuideSection("claude", "invalid", io.Discard); err == nil {
+		t.Fatal("unknown section was accepted")
+	}
 }

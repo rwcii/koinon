@@ -14,6 +14,9 @@ import (
 // threshold. Each change uses the dashboard's store path and writes the same audit record,
 // which also names its origin: "cli", or "agent PEER" for a calling session.
 
+// ManagedPickupBudgetTokens is the additional reading budget in WDR 005, Decision 2.
+const ManagedPickupBudgetTokens = 20_000
+
 // ContextSessionView is one active session's context-cycle settings and trigger state, as
 // koinon context show and context_show report them. It holds no epoch, host or pane.
 type ContextSessionView struct {
@@ -23,6 +26,7 @@ type ContextSessionView struct {
 	EnableRevision int64  `json:"enable_revision"`
 	Mode           string `json:"mode"`
 	Threshold      int64  `json:"threshold"`
+	LimitTokens    *int64 `json:"limit_tokens,omitempty"`
 	// ThresholdSource is "session" for the session's own threshold, otherwise "family".
 	ThresholdSource string `json:"threshold_source"`
 	Available       bool   `json:"available"`
@@ -89,7 +93,7 @@ func (s *Store) ContextShow(ctx context.Context, after string) ([]ContextFamilyP
 		}
 		row := s.contextRowOf(session, enables[k], now)
 		v := ContextSessionView{Peer: session.Name, Family: session.Family, Enabled: row.Enable.Enabled, EnableRevision: row.Enable.Revision,
-			Mode: row.Mode, Threshold: row.Threshold, ThresholdSource: "family", Available: row.Available, Unavailable: row.Unavailable,
+			Mode: row.Mode, Threshold: row.Threshold, LimitTokens: s.contextEvidence(k).LimitTokens, ThresholdSource: "family", Available: row.Available, Unavailable: row.Unavailable,
 			UnavailableStep: row.UnavailableStep, Eligible: row.Eligible, Reason: row.Reason}
 		if row.Enable.Threshold > 0 {
 			v.ThresholdSource = "session"

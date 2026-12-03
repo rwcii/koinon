@@ -40,6 +40,10 @@ func TestDecisionToolsEveryNativeFamily(t *testing.T) {
 			if failed || len(r["result"].(map[string]any)["items"].([]any)) != 1 {
 				t.Fatalf("list: %v", r)
 			}
+			r, failed = h.tool("decision_list", with(map[string]any{"filter": "waiting", "repository": "/synthetic/unrelated.git", "limit": 1}), c.meta)
+			if failed || len(r["result"].(map[string]any)["items"].([]any)) != 0 {
+				t.Fatalf("repository-filtered list: %v", r)
+			}
 			for tool, args := range map[string]map[string]any{
 				"decision_edit":   {"reference": reference, "if_revision": 2, "verdict": "approved"},
 				"decision_create": {"reference": "X-1", "title": "t", "kind": "fyi", "key": "k2", "deadline": deadline, "caller": "other"},

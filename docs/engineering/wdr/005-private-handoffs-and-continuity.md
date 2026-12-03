@@ -144,9 +144,18 @@ never in the worktree since they get purged." Shipped in PR #130 (merge commit 2
 Each agent currently writes its own directory, `_handoff/<agent>/`, so handoffs of different
 agents stay apart. `pickup` reads the newest file in the caller's own directory. It reads
 another agent's handoff, or a named file, when the maintainer names it. With no handoff of its
-own, pickup says so, lists the newest file name in each other agent's directory for
-information, and asks the maintainer what to resume. In a reset cycle run through the
+own, pickup says so and asks the maintainer what to resume. In a reset cycle run through the
 `peer-tmux` skill, the peer writes and picks up its own handoff.
+
+**Changed 2026-12-03 (#909).** Robert Capps identified a handoff and pickup defect in the
+terminal: “there's a defect in the handoff and pickup skill that needs to be addressed”.
+The issue measured a Claude pickup ending around 49% against a 40% threshold. The agents'
+design budgets 20,000 tokens above the fresh-session base for pickup and 6 KiB for each
+new snapshot. Detailed evidence stays at named sources. Pickup verifies only named work
+and reads a bounded sample of repository summaries and new deliveries. Managed pickup
+reports its next action and ends the turn. The next turn takes that action. Manual pickup
+can proceed after orientation. This replaces the full-board scan and the same-turn work
+read, which consumed the recovered context. Context headroom is diagnostic only.
 
 **Before #487:** each agent wrote "only" its own directory, and with no handoff of its own
 pickup "does not fall back to another agent's file".
@@ -182,13 +191,11 @@ stages, decisions, decisions waiting for the maintainer, next steps; Decision 6)
 most 4 KiB, and is the only file there that is updated in place: the agent updates it after a
 completed stage, and `handoff` starts a snapshot from it when it is newer than the last
 snapshot, else from that snapshot, saying that the note was not used, and updates it in the same
-step. `pickup` reads the note first, verifies its volatile claims once, and takes from the
-newest snapshot what the note does not cover, such as identity and claims, and always the
-snapshot's goal, blockers and tasks, next steps (Decision 6), maintainer directions and unraised
-proposals (Decision 5). When the note is absent,
-unreadable or larger than 4 KiB, pickup reads the whole handoff and says so. The timestamped
-files are the snapshots, and a managed cycle restores the snapshot that it names and reconciles
-a newer or different note against the live state.
+step. `pickup` takes identity, claims, goal, blockers, next steps, authority and proposals
+from the snapshot, up to 6 KiB. It supplements them from a usable newer note as needed and
+verifies volatile claims once (Decisions 2, 5 and 6). For larger legacy snapshots it selects
+essential sections within the same read limit and reports omissions. A managed cycle uses the
+snapshot that it names and reconciles a newer or different note against the live state.
 
 **Before #487:** "A note that is absent, unreadable or too large is not used, and pickup says
 so. The note is not a handoff: only timestamped files are snapshots".
@@ -294,8 +301,8 @@ A decision waits for the maintainer only when a decision item on the board holds
 handoff and the progress note name each such item by its reference, with the state and revision
 read when they are written; a draft that the maintainer has not seen is a proposal not yet
 raised, and a point raised in a conversation without an item keeps that source. `pickup` reads
-the board after it reconnects (`decision_list` waiting and `decision_pending`, to the last page,
-and `decision_get` for each named item) and reports as waiting only the active items of the work
+the board after it reconnects, using bounded repository summaries and `decision_get` only for
+named items within the pickup budget (Decision 2). It reports as waiting only the active items of the work
 it resumes: an active decision or task at the named revision. A claim with no item, with an
 item that is no longer active, reopened at a newer revision or of kind `fyi`, is reported as a
 difference, and its point keeps the source that the handoff gives; a board that cannot be read
@@ -433,3 +440,4 @@ required on 2026-11-04.
 | 2026-11-03 | Decision 5: a decision waits for the maintainer only when a board item holds it; pickup reads the board and reports other claims as differences (#600) |
 | 2026-11-04 | Decision 6: a handoff records the goal, its blockers, their tasks and the next steps, and pickup reads and reports them first (#602) |
 | 2026-12-02 | Decision 5: record Robert Capps's approval of judgements in force, maintainer role direction, review-first next steps, and primary-source doubt checks on pickup (#828) |
+| 2026-12-03 | Decisions 2, 3 and 5: bound handoffs and pickup reads, and separate the managed pickup and work turns (#909) |

@@ -5,6 +5,12 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- Managed pickup uses a 20,000-token reading budget and a 6 KiB handoff, reads bounded
+  summaries and named work, and ends its turn after reporting. `koinon guide --section
+  managed-cycle` prints just the cycle guide. `decision_list` can filter local summaries
+  by repository, and `koinon context show` can check a measured fresh-session base against
+  the pickup budget and threshold (#909).
+
 - Record the two Codex command-review refusals on approved board actions and the scope of
   the verdict-bound executor (#893).
 - Antigravity context cycles accept strictly increasing `step_index` values with gaps before

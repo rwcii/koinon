@@ -37,9 +37,14 @@ func contextCommand(ctx context.Context, args []string, out io.Writer) error {
 	var mode *string
 	var threshold *int64
 	var asJSON *bool
+	var pickupPeer *string
+	var pickupBase, pickupWindow *int64
 	switch op {
 	case "show":
 		asJSON = flags.Bool("json", false, "print the daemon's JSON reply")
+		pickupPeer = flags.String("pickup-peer", "", "peer whose pickup headroom to check")
+		pickupBase = flags.Int64("pickup-base-tokens", 0, "measured tokens before pickup for that peer")
+		pickupWindow = flags.Int64("pickup-window-tokens", 0, "measured window instead of the reported limit")
 	case "set":
 		mode = flags.String("mode", "", "observe, native_compaction (codex only) or handoff_cycle")
 		threshold = flags.Int64("threshold", 0, "percent of the context limit, 1 to 100")
@@ -90,7 +95,11 @@ func contextCommand(ctx context.Context, args []string, out io.Writer) error {
 		path, body["peer"], body["threshold"] = "/v1/context/threshold", operandList[0], value
 	}
 	if op == "show" {
-		return showContext(ctx, *address, secret, *asJSON, out)
+		if *pickupBase < 0 || *pickupBase > 1<<53-1 || *pickupWindow < 0 || *pickupWindow > 1<<53-1 ||
+			((*pickupPeer == "") != (*pickupBase == 0)) || (*pickupWindow != 0 && *pickupPeer == "") {
+			return usageError{"invalid_request", "use --pickup-peer PEER and --pickup-base-tokens N together, with optional --pickup-window-tokens N"}
+		}
+		return showContext(ctx, *address, secret, *asJSON, *pickupPeer, *pickupBase, *pickupWindow, out)
 	}
 	data, err := core.Call(ctx, *address, secret, path, body)
 	if err != nil {
@@ -102,13 +111,50 @@ func contextCommand(ctx context.Context, args []string, out io.Writer) error {
 
 // contextShow is the reply of /v1/context/show.
 type contextShow struct {
-	Families  []core.ContextFamilyPolicy `json:"families"`
-	Sessions  []core.ContextSessionView  `json:"sessions"`
-	NextAfter string                     `json:"next_after,omitempty"`
+	Families       []core.ContextFamilyPolicy `json:"families"`
+	Sessions       []core.ContextSessionView  `json:"sessions"`
+	NextAfter      string                     `json:"next_after,omitempty"`
+	PickupHeadroom *pickupHeadroom            `json:"pickup_headroom,omitempty"`
+}
+
+type pickupHeadroom struct {
+	Peer            string `json:"peer"`
+	RequiredTokens  int64  `json:"required_tokens"`
+	ThresholdTokens int64  `json:"threshold_tokens,omitempty"`
+	WindowSource    string `json:"window_source,omitempty"`
+	State           string `json:"state"`
+}
+
+func checkPickupHeadroom(sessions []core.ContextSessionView, peer string, base, measuredWindow int64) pickupHeadroom {
+	result := pickupHeadroom{Peer: peer, RequiredTokens: base + core.ManagedPickupBudgetTokens, State: "peer_not_found"}
+	for _, session := range sessions {
+		if session.Peer != peer {
+			continue
+		}
+		window := measuredWindow
+		if window > 0 {
+			result.WindowSource = "measured"
+		} else if session.LimitTokens != nil && *session.LimitTokens > 0 {
+			window = *session.LimitTokens
+			result.WindowSource = "reported"
+		}
+		if window == 0 {
+			result.State = "window_unknown"
+			return result
+		}
+		// Round up to the first token count that reaches the threshold.
+		result.ThresholdTokens = (window*session.Threshold + 99) / 100
+		result.State = "fits"
+		if result.RequiredTokens >= result.ThresholdTokens {
+			result.State = "at_or_above_threshold"
+		}
+		return result
+	}
+	return result
 }
 
 // showContext reads every page of the active sessions and prints them together.
-func showContext(ctx context.Context, address, secret string, asJSON bool, out io.Writer) error {
+func showContext(ctx context.Context, address, secret string, asJSON bool, pickupPeer string, pickupBase, pickupWindow int64, out io.Writer) error {
 	var all contextShow
 	after := ""
 	for {
@@ -126,6 +172,10 @@ func showContext(ctx context.Context, address, secret string, asJSON bool, out i
 			break
 		}
 		after = page.NextAfter
+	}
+	if pickupPeer != "" {
+		headroom := checkPickupHeadroom(all.Sessions, pickupPeer, pickupBase, pickupWindow)
+		all.PickupHeadroom = &headroom
 	}
 	if asJSON {
 		data, err := json.Marshal(all)
@@ -174,6 +224,13 @@ func printContext(out io.Writer, reply contextShow) error {
 		if err != nil {
 			return err
 		}
+	}
+	if h := reply.PickupHeadroom; h != nil {
+		fmt.Fprintf(out, "\nPickup %s: %d tokens with the pickup budget", h.Peer, h.RequiredTokens)
+		if h.ThresholdTokens > 0 {
+			fmt.Fprintf(out, ", threshold %d (%s window)", h.ThresholdTokens, h.WindowSource)
+		}
+		fmt.Fprintf(out, " — %s\n", h.State)
 	}
 	return nil
 }

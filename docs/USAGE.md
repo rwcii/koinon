@@ -355,7 +355,8 @@ UNIX_SECONDS --as FAMILY:ID`, with optional `--order`, `--where`, `--agent-text`
 `--no-commands` and `--no-recipients` store an empty list) and
 change them with `decision_edit` (`koinon decision edit --reference REF --if-revision N ...`).
 Agents read decision status with `decision_list` (`--filter waiting|active|returned|in_progress|archived|mine`,
-paged with `--after`) and `decision_get` (`--reference REF`).
+paged with `--after`) and `decision_get` (`--reference REF`). For a local state filter,
+`repository` (`--repository`) limits the summaries to the exact registered repository.
 
 ### Write and read cards
 
@@ -793,6 +794,15 @@ koinon context enable NAME                            # or: koinon context disab
 koinon context threshold NAME 60                      # NAME's own threshold
 koinon context threshold NAME family                  # back to the family threshold
 ```
+
+Read the managed cycle instructions with `koinon guide --agent FAMILY --section managed-cycle`.
+Managed pickup reports the next action and ends its turn. The next turn starts the work.
+
+To check headroom, pass a measured fresh-session size with
+`koinon context show --pickup-peer NAME --pickup-base-tokens N`. If the native report
+gives a different limit from the measured window, add `--pickup-window-tokens N`.
+The command compares the base plus 20,000 tokens with the effective threshold and
+reports the result without changing cycle settings.
 
 Agents use the MCP tools `context_show`, `context_set`, `context_enable` and
 `context_threshold`; without `peer`, `context_enable` and `context_threshold` change the
