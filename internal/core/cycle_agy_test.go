@@ -121,6 +121,13 @@ type agyTerminal struct {
 	commands  map[int]string
 }
 
+func enableAgyTestPlatform(t *testing.T) {
+	t.Helper()
+	previous := agyEvidencedPlatforms
+	agyEvidencedPlatforms = map[string]bool{runtime.GOOS: true}
+	t.Cleanup(func() { agyEvidencedPlatforms = previous })
+}
+
 func newAgyTerminal(t *testing.T) *agyTerminal {
 	a := &agyTerminal{home: t.TempDir(), dir: t.TempDir(), state: t.TempDir(), pid: 5151, start: 99,
 		pickupRow: "> /koinon-pickup  " + pickupSkillDescription[:95] + "...",
@@ -131,9 +138,10 @@ func newAgyTerminal(t *testing.T) *agyTerminal {
 	os.MkdirAll(filepath.Dir(skill), 0o700)
 	os.WriteFile(skill, pickupSkillEntry().Content, 0o600)
 	a.statusLine(t, true)
-	previous, wait := agyEvidencedPlatforms, agyKeyWait
-	agyEvidencedPlatforms, agyKeyWait = map[string]bool{runtime.GOOS: true}, 300*time.Millisecond
-	t.Cleanup(func() { agyEvidencedPlatforms, agyKeyWait = previous, wait })
+	enableAgyTestPlatform(t)
+	wait := agyKeyWait
+	agyKeyWait = 300 * time.Millisecond
+	t.Cleanup(func() { agyKeyWait = wait })
 	return a
 }
 

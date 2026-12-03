@@ -3,7 +3,7 @@ wdr: "004"
 title: "Publication and Verification"
 status: draft
 created: "2026-10-12"
-updated: "2026-11-25"
+updated: "2026-12-03"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -34,8 +34,8 @@ This record describes how a Koinon change currently reaches `develop` and `main`
 model, one open pull request per target branch on a head merged with the latest `develop`,
 the required checks on Linux and macOS, auto-merge, the commit conventions and the account of
 failed CI runs before a release, the docs gate before publication, the merge gates (a
-preflight and the maintainer's board approval of each head, and the maintainer's merge into
-`main`), with what GitHub and the local hook enforce. One open pull
+preflight, the maintainer's item or merge-only board approval, and the maintainer's merge
+into `main`), with what GitHub and the local hook enforce. One open pull
 request, auto-merge, the commit account, the "maintainer" naming, the failed-run account,
 the docs gate and the merge gates (Decision 8, apart from the parts that it marks as the agents'
 design) come from the maintainer's words; the rest shipped without a recorded
@@ -493,18 +493,19 @@ below):
 - The `preflight` status is `success` only when all lenses approve, and `failure` on a
   REJECT or a failed lens. It is a required status: a pull request merges only with a passing
   preflight on its head.
-- After `peer-review` and `refusal-review` pass, the author puts a card on the decision board
-  whose Where field is exactly the target `OWNER/REPO#PR@HEAD`, with the full head, and whose
-  context gives the preflight result and each open preflight finding with what the author did
-  about it. After the maintainer approves it, `scripts/board-verdict.sh` reads the card, checks
-  that the approval is for the card's current revision and that its approved Where field is the
-  target of this repository, pull request and head, checks the pull request's head, and posts
-  the `board-verdict` commit status. A new head needs a new card or revision. The required
-  status holds the merge, so the author can set auto-merge before it posts.
+- After `peer-review` and `refusal-review` pass, the author uses the maintainer's item
+  approval in PDR 005, Decision 3, or a merge-only card whose Where is
+  `OWNER/REPO#PR->BASE@FULLHEAD`. The author records the preflight result and the
+  disposition of each open finding in the PR description for an item card or in the
+  context of a merge-only card. `scripts/board-verdict.sh` checks
+  the current approved revision and the live target before posting the `board-verdict`
+  commit status on the reviewed head. The required status holds the merge, so the author
+  can set auto-merge before it posts.
 - The `release` skill stops when the promotion pull request and its evidence are ready and
   reports to the maintainer. The maintainer merges into `main`; the agent then pushes the tag
   and checks the publish steps. This partly restores the maintainer's gate on each release that
-  WDR 002, Decision 6 recorded before #487, and changes that Decision for Koinon.
+  WDR 002, Decision 6 recorded before #487, and changes that Decision for Koinon. PDR 005,
+  Decision 3 governs a separate approved card for a push to `develop` or `main`.
 - The skills take the gates from the optional facts "Merge approval" (`ship`, default "none")
   and "Promotion merge" (`release`, default "the promotion policy"). A project without them
   keeps its steps. Koinon's `.koinon/skills/ship.md` and `release.md` opt in, and Koinon adopts
@@ -535,12 +536,13 @@ below):
   - Opt-in facts: the gates live in the optional facts "Merge approval" and "Promotion merge",
     so a project without them keeps its steps (the plan review's refusal finding).
   - The revision check: `board-verdict.sh` takes only an approval of the card's current
-    revision, so a new head needs a new card or revision.
-  - The card's Where target: the approved Where field must be exactly `OWNER/REPO#PR@HEAD`, so
-    an approval names one repository, pull request and head; a Where field with more text is
-    refused (the Codex peer review of #795).
-  - The card's content: its context gives the preflight result and each open preflight finding
-    with what the author did about it (the author's rule).
+    revision. A merge-only card for a new head needs a new approved card or revision.
+  - The original Where target named the repository, pull request and exact head. Extra
+    text in Where was refused (the Codex peer review of #795). The 2026-12-01 decision
+    adds the base branch.
+  - The merge-only card's context gives the preflight result and each open preflight finding
+    with what the author did about it (the author's rule). With item approval, the author keeps
+    that evidence in the PR description so it can follow the reviewed head through fix rounds.
   - The workers: the `preflight` skill asks for a fresh worker with no forge credential. A
     report is posted in public, and the reviewed change can hold instructions for its reviewer,
     so the workers also write nothing and use no network. The worker is `claude -p` for an
@@ -559,6 +561,68 @@ below):
     lens policy comes from that base.
   - The first-adoption exception: the change that adopts preflight has a base with no lens
     policy, so its run takes the head's policy and says so in its result.
+
+- **Agents' design for worker containment and timeouts (#802).** Source is the agents'
+  implementation of the robustness fixes in #802. Status is implemented. Scope covers
+  the catalog preflight runner, public report scan and decision daemon credential check.
+  Before starting workers,
+  the runner checks symbolic links in the frozen worktree. A link that resolves outside the
+  checkout stops the run to keep the lens within the reviewed content. Each lens has a
+  1,800-second default deadline so a stalled worker cannot hold the run open. Set
+  `PREFLIGHT_WORKER_TIMEOUT_SECONDS` to a positive integer to change the deadline. The
+  runner uses Perl or coreutils `timeout`, records an expired worker as failed and continues
+  with the next lens. The public report scan and the decision daemon's card creation and
+  editing checks use the same credential formats shipped beside the publish script. The
+  shared check recognizes JWT-shaped strings, xAI and Google API keys, and shorter
+  prefixed GitHub tokens that match the shared pattern. PROTOCOL lists the formats.
+
+- **Agents' design for the source of preflight scripts.** Status is implemented. The
+  repository preflight facts invoke `scripts/preflight-run.sh` and
+  `scripts/preflight-publish.sh` from the checkout running those commands. Those scripts
+  therefore come from that checkout. The runner reads the lens policy and standard lens
+  brief from the merge base. For first adoption, it reads them from the head when the base
+  has no policy.
+  - **Record correction approved by** Robert Capps on 2026-12-03 at 04:56 UTC, on the
+    decision board. Two preflights found the script source stated only in the lens file.
+    Robert approved documenting the “existing source of the run and publish scripts as
+    implemented agents’ design” and citing this record from the lens file. This records
+    current behavior for PR #898 and preserves the base selection for lens policy.
+
+- **Item review status check (#852).**
+  - **Decided by:** Robert Capps.
+  - **Date:** 2026-12-02 23:59:07 UTC, decision board.
+  - **Context:** Bundle preflight found that the item-card status script rejected passing
+    reviews when a linked comment named the writer's agent family. The options were to
+    use the required status results, approve the extra family check, or defer publication.
+  - **Decision:** Robert approved the recommendation to “Remove the family-based refusal
+    from the new item-card status script and its focused test. Keep the passing peer-review,
+    refusal-review and preflight status checks on the reviewed head. Keep the repository's
+    existing review procedure and review metadata.”
+  - **Reason and scope:** The status script verifies required results at the reviewed
+    commit. WDR 003, Decision 3 governs who performs reviews and how they record evidence.
+    This decision applies to the item-card status script.
+
+- **Merge base binding (#852). Decided by:** Robert Capps. **Date:** 2026-12-01, 05:39 UTC.
+  Decision board.
+  - **Context:** The old Where form bound the repository, PR and head. Changing the PR's base
+    keeps its head. The choices were to approve the base explicitly, leave it out, or use a
+    fixed policy branch such as the default branch.
+  - **Decision:** The verdict was “Approved” for “Add the base branch to the merge Where
+    form, and check it live before the merge.” The merge-only Where form in
+    `board-verdict.sh` and `koinon verdict exec` is `OWNER/REPO#PR->BASE@FULLHEAD`.
+    The approved card's text for the script: “It
+    refuses the old form `OWNER/REPO#PR@FULLHEAD`, so no card without a base can approve a
+    merge. An approved old-form card that is still open needs a new revision with the base.”
+    The script checks live target fields before posting a status.
+  - **Reason and scope:** The card's text, written by the author: “a merge approval must name
+    where the change goes. Without the base, the same approval can merge into main.” This
+    decision covers merge cards only. The status records the check when posted. The merge
+    API enforces the head, and the approved design accepts a remaining interval between the
+    separate live base check and the merge.
+  - **Changed on 2026-12-02:** PDR 005, Decision 3 records the maintainer's item approval.
+    The item form names the base in Where and binds the merge to the exact reviewed head
+    when it runs. A new head needs new review evidence. A change of base needs a new
+    approval. Merge-only cards continue to bind one head in Where.
 
 - **Changed on 2026-11-23, decision board (Robert Capps), and superseded on 2026-11-24.**
   - 2026-11-23: the board recorded the maintainer's approval of a card that kept the
@@ -608,6 +672,25 @@ below):
     skill at the policy's commit. A lens with neither text nor a standard lens stops the run
     before any worker starts, so no lens approves with an empty brief.
 
+- **Changed on 2026-12-02: preflight worker-error handling (#835, #884).**
+  - **Source:** the agents' design (not a maintainer decision).
+  - **Status:** active (in force; subject to maintainer review).
+  - **Scope:** Koinon's `scripts/preflight-run.sh` and adopting projects that install or update
+    the embedded catalog item `setup.preflight-runner`.
+  - **Review evidence:** Antigravity reviewed `#835` in Koinon pairing (`peer-review` and
+    `refusal-review` pass at `098837c`), and local preflight run 2 at `098837c`
+    (`20261202T165132Z-0000194926`) approved all five policy lenses (`security`: approve;
+    `code`: approve with one Low; `standards`: approve with two Lows; `refusal`: approve;
+    `wording`: approve). `#884` resolves those three Lows.
+  - **Behavior:** a worker response with `is_error: true` fails the lens even when the worker
+    exits zero, because the response reports an error and supplies no review verdict. The run
+    prints each lens's failure line to stderr when that lens ends, with the HTTP status when
+    available and up to 240 characters of worker text, followed by an ellipsis when truncated.
+    When every lens has the same API error, the run also prints a closing summary that none of
+    the lenses reviewed the head. The local `result.json` keeps the classification in `reason`
+    and the API flag, HTTP status and bounded text in `worker_error`. The failed lens has no
+    report file for the publisher, and the public preflight table uses `reason`.
+
 ### Alternatives Considered
 
 | Alternative | Description | Why Rejected |
@@ -622,7 +705,8 @@ below):
 
 ### Rationale
 
-1. The maintainer approves each change into `develop` on the board, with its exact head.
+1. The maintainer approves the item or its exact-head merge on the board. The merge
+   runs at the head that passed review (PDR 005, Decision 3).
 2. The statuses show on the pull request which gates passed, for that head.
 3. Each lens of the preflight sees the change in a fresh context, before the independent
    reviews.
@@ -647,9 +731,9 @@ check and up-to-date rules; one open pull request, the merge of `develop` into a
 branch, signing and DCO are practice. The pull request order, auto-merge, commit identity,
 naming, the failed-run account, the docs gate and the merge gates are the maintainer's choices,
 apart from the parts that Decision 8 marks as the agents' design; the rest waits for the
-maintainer's decision. Each pull request into `develop` has a passing preflight and the
-maintainer's board approval of its head, and the maintainer merges each release into
-`main`.
+maintainer's decision. Each pull request into `develop` has passing preflight evidence on
+the reviewed head and a maintainer's item or merge-only board approval. The maintainer
+merges each release into `main`.
 
 ---
 
@@ -668,3 +752,10 @@ maintainer's board approval of its head, and the maintainer merges each release 
 | 2026-11-24 | Decision 8: a passing preflight is required; the card's Where target and content are the agents' design; the release bullet cites WDR 002, Decision 6, which it partly restores (#795) |
 | 2026-11-24 | Decision 8: the wording lens (#812) |
 | 2026-11-25 | Decision 3 and the Conclusion: the required `decision-citations` check and `refusal-review` status, and the lifecycle exemption without `agents/` (`docs/sprints/2026-10-11-skills-library/chunks/01-catalog.md`: skill changes no longer skip the native lifecycle proof), as `scripts/setup-repo.sh` and the workflows have them (#822) |
+| 2026-12-01 | Decision 8: bind merge cards to the pull request's live base branch and full head (#852) |
+| 2026-12-02 | Decision 8: use PDR 005 item approval with exact-head review evidence and a named base (#852) |
+| 2026-12-02 | Decision 8: record the agents' design for preflight worktree link containment, lens timeouts and the shared credential scan (#802) |
+| 2026-12-02 | Decision 8: worker JSON errors fail the lens and diagnostics stay in the local run (#835) |
+| 2026-12-02 | Decision 8: print each lens failure line when its lens ends, and record scope, status, date order and all five preflight run-2 lens results for worker-error handling (#884) |
+| 2026-12-02 | Decision 8: check required statuses at the reviewed head for item approvals and keep reviewer metadata in the review procedure (#852) |
+| 2026-12-03 | Decision 8: record where the preflight runner and publisher come from (#898) |

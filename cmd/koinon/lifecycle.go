@@ -158,47 +158,42 @@ func releaseUpdateAvailable(localVersion, latestRelease string) bool {
 }
 
 type semver struct {
-	major, minor, patch int
-	prerelease          []string
+	core       [3]string
+	prerelease []string
 }
 
+var releaseSemver = regexp.MustCompile(
+	`^v?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)` +
+		`(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$`,
+)
+
 func parseSemver(raw string) (semver, bool) {
-	s := strings.TrimPrefix(strings.TrimSpace(raw), "v")
-	if s == "" {
+	parts := releaseSemver.FindStringSubmatch(strings.TrimSpace(raw))
+	if parts == nil {
 		return semver{}, false
 	}
-	if corePart, _, ok := strings.Cut(s, "+"); ok {
-		s = corePart
-	}
-	var pre []string
-	if corePart, prePart, ok := strings.Cut(s, "-"); ok {
-		if prePart == "" {
-			return semver{}, false
-		}
-		pre = strings.Split(prePart, ".")
-		for _, id := range pre {
-			if id == "" {
+	v := semver{core: [3]string{parts[1], parts[2], parts[3]}}
+	if parts[4] != "" {
+		v.prerelease = strings.Split(parts[4], ".")
+		for _, id := range v.prerelease {
+			if len(id) > 1 && id[0] == '0' && numericVersionIdentifier(id) {
 				return semver{}, false
 			}
 		}
-		s = corePart
 	}
-	parts := strings.Split(s, ".")
-	if len(parts) != 3 {
-		return semver{}, false
+	return v, true
+}
+
+func numericVersionIdentifier(id string) bool {
+	return strings.Trim(id, "0123456789") == ""
+}
+
+// Equal-length decimal strings with no leading zeroes sort numerically as text.
+func compareVersionNumbers(a, b string) int {
+	if len(a) != len(b) {
+		return len(a) - len(b)
 	}
-	nums := make([]int, 3)
-	for i, p := range parts {
-		if p == "" || (len(p) > 1 && p[0] == '0') {
-			return semver{}, false
-		}
-		n, err := strconv.Atoi(p)
-		if err != nil || n < 0 {
-			return semver{}, false
-		}
-		nums[i] = n
-	}
-	return semver{major: nums[0], minor: nums[1], patch: nums[2], prerelease: pre}, true
+	return strings.Compare(a, b)
 }
 
 func compareSemver(a, b string) (int, bool) {
@@ -207,52 +202,33 @@ func compareSemver(a, b string) (int, bool) {
 	if !okA || !okB {
 		return 0, false
 	}
-	for _, pair := range [][2]int{{va.major, vb.major}, {va.minor, vb.minor}, {va.patch, vb.patch}} {
-		if pair[0] < pair[1] {
-			return -1, true
-		}
-		if pair[0] > pair[1] {
-			return 1, true
+	for i, part := range va.core {
+		if cmp := compareVersionNumbers(part, vb.core[i]); cmp != 0 {
+			return cmp, true
 		}
 	}
-	switch {
-	case len(va.prerelease) == 0 && len(vb.prerelease) == 0:
-		return 0, true
-	case len(va.prerelease) == 0:
-		return 1, true
-	case len(vb.prerelease) == 0:
-		return -1, true
+
+	if len(va.prerelease) == 0 || len(vb.prerelease) == 0 {
+		return len(vb.prerelease) - len(va.prerelease), true
 	}
-	for i := 0; i < len(va.prerelease) && i < len(vb.prerelease); i++ {
-		if va.prerelease[i] == vb.prerelease[i] {
+	for i := 0; i < min(len(va.prerelease), len(vb.prerelease)); i++ {
+		left, right := va.prerelease[i], vb.prerelease[i]
+		if left == right {
 			continue
 		}
-		na, errA := strconv.Atoi(va.prerelease[i])
-		nb, errB := strconv.Atoi(vb.prerelease[i])
+		leftNumeric, rightNumeric := numericVersionIdentifier(left), numericVersionIdentifier(right)
 		switch {
-		case errA == nil && errB == nil:
-			if na < nb {
-				return -1, true
-			}
-			return 1, true
-		case errA == nil:
+		case leftNumeric && rightNumeric:
+			return compareVersionNumbers(left, right), true
+		case leftNumeric:
 			return -1, true
-		case errB == nil:
+		case rightNumeric:
 			return 1, true
-		case va.prerelease[i] < vb.prerelease[i]:
-			return -1, true
 		default:
-			return 1, true
+			return strings.Compare(left, right), true
 		}
 	}
-	switch {
-	case len(va.prerelease) < len(vb.prerelease):
-		return -1, true
-	case len(va.prerelease) > len(vb.prerelease):
-		return 1, true
-	default:
-		return 0, true
-	}
+	return len(va.prerelease) - len(vb.prerelease), true
 }
 
 // statusNextStep reuses install.PlanSteps with the same inputs as `koinon install --plan`

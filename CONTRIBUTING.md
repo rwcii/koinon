@@ -33,9 +33,11 @@ In short:
 - Before a pull request into `develop` opens, its author runs the `preflight` skill: five lenses
   (security, code, standards, refusal, wording), each in a fresh worker that writes nothing, with
   `scripts/preflight-run.sh`; after it opens, `scripts/preflight-publish.sh PR` posts the result
-  and the `preflight` status on the head. After the reviews pass, the author puts a card on the
-  decision board whose Where field is exactly `OWNER/REPO#PR@HEAD`; after the maintainer
-  approves it, `scripts/board-verdict.sh --as FAMILY:ID PR HEAD REFERENCE` posts the
+  and the `preflight` status on the head. After the reviews pass, use the approved item
+  card with Where `OWNER/REPO:refs/heads/WORK-BRANCH->BASE` or
+  `OWNER/REPO:refs/heads/WORK-BRANCH#PR->BASE`. A merge-only card uses
+  `OWNER/REPO#PR->BASE@FULLHEAD`.
+  `scripts/board-verdict.sh --as FAMILY:ID PR HEAD REFERENCE` posts the
   `board-verdict` status (WDR 004, Decision 8). `scripts/setup-repo.sh` makes `preflight` and
   `board-verdict` required on `develop`: a pull request needs a passing preflight.
 - Pull requests into `develop` set squash auto-merge (WDR 004, Decision 4); the required
@@ -70,7 +72,7 @@ scripts/preflight-run.sh                   # the preflight lenses
 git push -u origin feature/my-change
 gh pr create --base develop
 scripts/preflight-publish.sh PR            # the result and the preflight status
-# After peer-review and refusal-review pass: a board card that names PR and its full head.
+# After peer-review and refusal-review pass: use the item card or OWNER/REPO#PR->BASE@FULLHEAD.
 scripts/board-verdict.sh --as FAMILY:ID PR HEAD REFERENCE   # after the maintainer's approval
 gh pr merge --auto --squash
 ```

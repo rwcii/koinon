@@ -72,12 +72,13 @@ func (r RoomPostResult) member() memberPost {
 
 // RoomPost is one post as room_read and the dashboard transcript show it.
 type RoomPost struct {
-	Seq          int64  `json:"seq"`
-	SenderFamily string `json:"sender_family"`
-	SenderName   string `json:"sender_name"`
-	Origin       string `json:"origin"`
-	Body         string `json:"body"`
-	CreatedAt    int64  `json:"created_at"`
+	Seq           int64  `json:"seq"`
+	SenderFamily  string `json:"sender_family"`
+	SenderName    string `json:"sender_name"`
+	SenderSession string `json:"sender_session"`
+	Origin        string `json:"origin"`
+	Body          string `json:"body"`
+	CreatedAt     int64  `json:"created_at"`
 }
 
 // RoomGap is a range of room sequences, inclusive, that retention no longer holds.
@@ -224,10 +225,11 @@ func (s *Store) roomPost(ctx context.Context, caller Key, maintainer bool, roomI
 	if err != nil {
 		return RoomPostResult{}, err
 	}
-	origin, sender := roomOriginHuman, "maintainer"
+	origin := roomOriginHuman
+	sender := messageSender{name: "maintainer", session: "maintainer"}
 	if !maintainer {
 		origin = roomOriginMember
-		if sender, err = senderName(ctx, tx.Tx, now, caller); err != nil {
+		if sender, err = resolveMessageSender(ctx, tx.Tx, now, caller); err != nil {
 			return RoomPostResult{}, err
 		}
 	}
@@ -248,8 +250,8 @@ func (s *Store) roomPost(ctx context.Context, caller Key, maintainer bool, roomI
 	if err := bumpChange(ctx, tx, roomID); err != nil {
 		return RoomPostResult{}, tx.fail(err)
 	}
-	inserted, err := tx.ExecContext(ctx, `INSERT INTO room_posts(room_id,seq,sender_family,sender_id,sender_name,origin,body,created_at)
-		VALUES (?,?,?,?,?,?,?,?)`, roomID, seq, caller.Family, caller.ID, sender, origin, body, now)
+	inserted, err := tx.ExecContext(ctx, `INSERT INTO room_posts(room_id,seq,sender_family,sender_id,sender_name,sender_session,origin,body,created_at)
+		VALUES (?,?,?,?,?,?,?,?,?)`, roomID, seq, caller.Family, caller.ID, sender.name, sender.session, origin, body, now)
 	if err != nil {
 		return RoomPostResult{}, tx.fail(err)
 	}
@@ -271,19 +273,9 @@ func (s *Store) roomPost(ctx context.Context, caller Key, maintainer bool, roomI
 	return receipt, tx.Commit()
 }
 
-// senderName is the name a member posts under: the address it holds, else its peer name.
-func senderName(ctx context.Context, tx *sql.Tx, now int64, caller Key) (string, error) {
-	name, err := heldAddress(ctx, tx, now, caller)
-	if err != nil || name != "" {
-		return name, err
-	}
-	err = tx.QueryRowContext(ctx, `SELECT name FROM names WHERE kind='peer' AND family=? AND session_id=?`, caller.Family, caller.ID).Scan(&name)
-	return name, err
-}
-
 // fanOut snapshots the room's current members and gives each one, except the poster's own
 // memberships, an inbox copy or a skipped outcome.
-func (s *Store) fanOut(ctx context.Context, tx *writeTx, roomID string, postID, seq int64, caller Key, sender, origin, body string,
+func (s *Store) fanOut(ctx context.Context, tx *writeTx, roomID string, postID, seq int64, caller Key, sender messageSender, origin, body string,
 	exclude []Key, receipt *RoomPostResult) error {
 	now := s.now().UnixMilli()
 	rows, err := tx.QueryContext(ctx, `SELECT ordinal,family,member_id,label FROM room_members WHERE room_id=? AND active=1 ORDER BY ordinal`, roomID)
@@ -345,9 +337,9 @@ next:
 			} else if err != nil {
 				return err
 			} else {
-				result, err := tx.ExecContext(ctx, `INSERT INTO messages(recipient_family,recipient_id,seq,sender_family,sender_id,sender_name,
-					body,created_at,delivery_updated_at,room_id,room_event,room_seq,room_origin) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-					m.key.Family, m.key.ID, inboxSeq, caller.Family, caller.ID, sender, body, now, now, roomID, roomEventPost, seq, origin)
+				result, err := tx.ExecContext(ctx, `INSERT INTO messages(recipient_family,recipient_id,seq,sender_family,sender_id,sender_name,sender_session,
+					body,created_at,delivery_updated_at,room_id,room_event,room_seq,room_origin) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+					m.key.Family, m.key.ID, inboxSeq, caller.Family, caller.ID, sender.name, sender.session, body, now, now, roomID, roomEventPost, seq, origin)
 				if err != nil {
 					return tx.fail(err)
 				}
@@ -442,7 +434,7 @@ func roomTranscript(ctx context.Context, tx *sql.Tx, roomID string, start, from 
 	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MIN(seq)-1,?) FROM room_posts WHERE room_id=?`, t.Head, roomID).Scan(&t.Floor); err != nil {
 		return t, err
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT seq,sender_family,sender_name,origin,body,created_at FROM room_posts
+	rows, err := tx.QueryContext(ctx, `SELECT seq,sender_family,sender_name,sender_session,origin,body,created_at FROM room_posts
 		WHERE room_id=? AND seq>? ORDER BY seq LIMIT ?`, roomID, from, limit+1)
 	if err != nil {
 		return t, err
@@ -451,7 +443,7 @@ func roomTranscript(ctx context.Context, tx *sql.Tx, roomID string, start, from 
 	size := 0
 	for rows.Next() {
 		var p RoomPost
-		if err := rows.Scan(&p.Seq, &p.SenderFamily, &p.SenderName, &p.Origin, &p.Body, &p.CreatedAt); err != nil {
+		if err := rows.Scan(&p.Seq, &p.SenderFamily, &p.SenderName, &p.SenderSession, &p.Origin, &p.Body, &p.CreatedAt); err != nil {
 			return t, err
 		}
 		if len(t.Posts) == limit || len(t.Posts) > 0 && size+len(p.Body) > 1<<20 {

@@ -331,7 +331,7 @@ func (s *Store) decisionCards(ctx context.Context, tx *sql.Tx, match, after stri
 		data.NextCards = cursors[len(cursors)-1].String()
 	}
 	for _, c := range cursors {
-		item, err := decisionItem(ctx, tx, c.reference)
+		item, err := readDecisionItem(ctx, tx, c.reference, false)
 		if err != nil {
 			return err
 		}

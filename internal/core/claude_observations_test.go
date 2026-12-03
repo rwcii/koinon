@@ -76,3 +76,20 @@ func TestClaudeStatusAfterClearRoutesOnlyVerifiedHost(t *testing.T) {
 		})
 	}
 }
+
+func TestObservationAgentProcessLiteralDeletedSuffixIgnored(t *testing.T) {
+	for _, exe := range []string{
+		"/synthetic/bin/claude (deleted)",
+		"/synthetic/bin/codex (deleted)",
+		"/synthetic/bin/agy (deleted)",
+		"/synthetic/bin/opencode (deleted)",
+		"/synthetic/bin/deepseek (deleted)",
+		"/synthetic/bin/dsh (deleted)",
+	} {
+		t.Run(exe, func(t *testing.T) {
+			if observationAgentProcess(exe, []string{"other"}) {
+				t.Errorf("observationAgentProcess(%q, [other]) = true, want false", exe)
+			}
+		})
+	}
+}

@@ -248,3 +248,28 @@ func TestVersionCommandCheckSemverPrecedence(t *testing.T) {
 		})
 	}
 }
+
+func TestReleaseUpdateAvailableSemVerEdges(t *testing.T) {
+	cases := []struct {
+		name, local, latest string
+		want                bool
+	}{
+		{"leading zero numeric prerelease", "v0.14.0-01", "v0.14.0", false},
+		{"invalid prerelease character", "v0.14.0-rc_1", "v0.14.0", false},
+		{"invalid latest tag", "v0.14.0", "v0.14.1+", false},
+		{"invalid metadata component", "v0.14.0+local..build", "v0.14.1", false},
+		{"incomplete version core", "v0.14.0", "v0.15", false},
+		{"metadata ignored", "v0.14.0+local.001", "v0.14.0+release.002", false},
+		{"numeric prerelease order", "v0.14.0-rc.2", "v0.14.0-rc.10", true},
+		{"long numeric prerelease order", "v0.14.0-99999999999999999999", "v0.14.0-100000000000000000000", true},
+		{"long numeric before nonnumeric", "v0.14.0-99999999999999999999", "v0.14.0-10a", true},
+		{"long core number", "v99999999999999999999.0.0", "v100000000000000000000.0.0", true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := releaseUpdateAvailable(tc.local, tc.latest); got != tc.want {
+				t.Errorf("releaseUpdateAvailable(%q, %q) = %t, want %t", tc.local, tc.latest, got, tc.want)
+			}
+		})
+	}
+}

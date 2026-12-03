@@ -50,7 +50,7 @@ func TestEmbeddedExactSourceAndDescriptors(t *testing.T) {
 		t.Fatal(err)
 	}
 	canonicalPaths, _ := fs.Glob(skills.Source, "*/SKILL.md")
-	if len(canonicalPaths) < 13 || len(catalog.Items) != len(canonicalPaths)+7 || len(catalog.Digest) != 64 {
+	if len(canonicalPaths) < 13 || len(catalog.Items) != len(canonicalPaths)+8 || len(catalog.Digest) != 64 {
 		t.Fatalf("incomplete catalog: %d/%s", len(catalog.Items), catalog.Digest)
 	}
 	seen := map[string]bool{}

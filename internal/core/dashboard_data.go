@@ -182,7 +182,7 @@ var messageSort = sortSpec{columns: []sortColumn{
 // one recipient. A page holds at most dashboardMessagePage messages and about one MiB of
 // bodies; next is the cursor for the following page, or "".
 func (s *Store) dashboardMessages(ctx context.Context, recipient *Key, order dashboardSort) ([]MessageRecord, string, error) {
-	query := `SELECT m.id AS id,m.seq AS seq,m.sender_family AS sender_family,m.sender_name AS sender_name,m.body AS body,
+	query := `SELECT m.id AS id,m.seq AS seq,m.sender_family AS sender_family,m.sender_name AS sender_name,m.sender_session AS sender_session,m.body AS body,
 		m.created_at AS created_at,m.delivery_state AS delivery_state,m.delivery_reason AS delivery_reason,
 		m.delivery_updated_at AS updated_at,m.recipient_family AS recipient_family,m.recipient_id AS recipient_id,
 		COALESCE((SELECT name FROM names WHERE kind='peer' AND family=m.recipient_family AND session_id=m.recipient_id),'') AS recipient_name,
@@ -195,7 +195,7 @@ func (s *Store) dashboardMessages(ctx context.Context, recipient *Key, order das
 		args = append(args, recipient.Family, recipient.ID)
 	}
 	where, after, by := order.sql()
-	rows, err := s.db.QueryContext(ctx, `SELECT id,seq,sender_family,sender_name,body,created_at,delivery_state,delivery_reason,
+	rows, err := s.db.QueryContext(ctx, `SELECT id,seq,sender_family,sender_name,sender_session,body,created_at,delivery_state,delivery_reason,
 		updated_at,recipient_family,recipient_id,recipient_name,acknowledged,maintainer_ack,ack_session,ack_via,wake_reason,wake_notices,`+order.selectList()+
 		` FROM (`+query+`) WHERE `+where+` ORDER BY `+by+` LIMIT `+strconv.Itoa(dashboardMessagePage+1), append(args, after...)...)
 	if err != nil {
@@ -208,7 +208,7 @@ func (s *Store) dashboardMessages(ctx context.Context, recipient *Key, order das
 		var m MessageRecord
 		var maintainer bool
 		targets := order.scanTargets()
-		if err := rows.Scan(append([]any{&m.ID, &m.Seq, &m.SenderFamily, &m.SenderName, &m.Body, &m.CreatedAt, &m.DeliveryState,
+		if err := rows.Scan(append([]any{&m.ID, &m.Seq, &m.SenderFamily, &m.SenderName, &m.SenderSession, &m.Body, &m.CreatedAt, &m.DeliveryState,
 			&m.DeliveryReason, &m.UpdatedAt, &m.RecipientFamily, &m.RecipientID, &m.RecipientName, &m.Acknowledged, &maintainer,
 			&m.AcknowledgedSession, &m.AcknowledgedVia, &m.WakeReason, &m.Notices},
 			targets...)...); err != nil {

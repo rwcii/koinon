@@ -21,7 +21,9 @@ checks.
 When the change builds an artifact named in `Built artifact checks`, run its check once
 on the built output. Use the target runtime user and entry point, and make the health or
 version call in the fact. Report the command, its exit code and the first lines of output for
-the exact commit (WDR 003, Decision 2).
+the exact commit (WDR 003, Decision 2). Before sharing artifact output in review text, remove
+private paths, credentials and private identifiers; keep the local exit status and the safe
+output.
 
 ## Repository facts
 

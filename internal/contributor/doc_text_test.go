@@ -1,15 +1,57 @@
 package contributor
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/rwcii/koinon/internal/core"
 	"github.com/rwcii/koinon/internal/library"
+	"github.com/rwcii/koinon/internal/setup"
 )
+
+func TestAntigravityReviewSessionDenyRules(t *testing.T) {
+	record := read(t, "docs/product/pdr/003-runtime-installation-and-recovery.md")
+	_, section, ok := strings.Cut(record, "**Managed Antigravity review sessions (#853)**")
+	if !ok {
+		t.Fatal("PDR 003 does not have the managed Antigravity review decision")
+	}
+	section, _, _ = strings.Cut(section, "### Alternatives Considered")
+	_, block, ok := strings.Cut(section, "```json\n")
+	if !ok {
+		t.Fatal("managed review decision lacks a JSON deny list")
+	}
+	block, _, _ = strings.Cut(block, "```")
+	var rules []string
+	if err := json.Unmarshal([]byte(block), &rules); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"command(git diff)", "command(git checkout)", "command(git apply)",
+		"command(git worktree add)", "command(git worktree remove)", "command(git -C)",
+	}
+	if !slices.Equal(rules, want) {
+		t.Fatalf("review-session deny rules = %q, want %q", rules, want)
+	}
+	for _, skill := range []string{"peer-review", "refusal-review"} {
+		doc := read(t, "agents/skills/"+skill+"/SKILL.md")
+		if !strings.Contains(doc, "installed family guide") {
+			t.Errorf("%s lacks the installed family guide reference", skill)
+		}
+	}
+	var guide strings.Builder
+	if err := setup.Guide("agy", &guide); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(guide.String(), "opt into the review-session permissions") ||
+		!strings.Contains(guide.String(), "all git -C calls in that session") {
+		t.Error("Antigravity guide lacks the session-only scope or the git -C limit")
+	}
+}
 
 // The docs that restate how agents work together say what to do (#487 PR C). Facts about what
 // the code does stay. The decision records and the historical files keep their provenance,

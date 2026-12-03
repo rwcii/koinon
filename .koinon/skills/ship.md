@@ -36,9 +36,12 @@ Before the pull request opens, run the preflight skill at the frozen head with
 scripts/preflight-publish.sh PR. A new head needs a new run (WDR 004, Decision 8).
 ## Merge approval
 A board approval for each pull request into develop (WDR 004, Decision 8). After peer-review
-and refusal-review pass on the frozen head, put a card on the decision board whose Where field
-is exactly rwcii/koinon#N@FULLHEAD, and whose context gives the preflight result and
-each open preflight finding with what you did about it. After the maintainer approves it, run
+and refusal-review pass on the frozen head, use the maintainer's item card whose Where is
+rwcii/koinon:refs/heads/WORK-BRANCH->BASE or rwcii/koinon:refs/heads/WORK-BRANCH#N->BASE,
+or the merge-only card
+rwcii/koinon#N->BASE@FULLHEAD. Record the preflight result and the disposition of each open
+finding in the PR description for an item card or in the context of a merge-only card.
+After the maintainer approves the card, run
 scripts/board-verdict.sh --as FAMILY:ID PR HEAD REFERENCE, which posts the board-verdict status
 on that head.
 ## Docs and agent files

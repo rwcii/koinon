@@ -289,7 +289,8 @@ func TestMessagesBetweenEveryFamilyPair(t *testing.T) {
 				}
 				m := got[0].(map[string]any)
 				// Each sender holds its family's address, so it sends as that participant.
-				if m["body"] != body || m["sender_name"] != addresses[from] || m["sender_family"] != from || m["seq"] != seq || m["acknowledged"] != false ||
+				if m["body"] != body || m["sender_name"] != addresses[from] || m["sender_session"] != names[from] ||
+					m["sender_family"] != from || m["seq"] != seq || m["acknowledged"] != false ||
 					m["delivery_state"] != "waiting" || m["inbox"] != "session" {
 					t.Fatalf("stored: %v", m)
 				}
@@ -319,6 +320,44 @@ func TestMessagesBetweenEveryFamilyPair(t *testing.T) {
 				t.Fatalf("peer field %q: %v", field, p)
 			}
 		}
+	}
+}
+
+func TestSenderSessionMigrationKeepsExistingMessages(t *testing.T) {
+	s, root := testStore(t)
+	ctx := context.Background()
+	sender := join(t, s, "claude", "synthetic-sender", "")
+	recipient := join(t, s, "codex", "synthetic-recipient", "")
+	caller := Key{recipient.Family, recipient.ID}
+	sent, err := s.Send(ctx, Key{sender.Family, sender.ID}, recipient.Name, "retained inbox message")
+	if err != nil {
+		t.Fatal(err)
+	}
+	room := mustRoom(t, s, "retained conversation")
+	mustAdd(t, s, room, recipient.Name)
+	mustHumanPost(t, s, room, "retained room post")
+	if _, err := fixtureExec(s, undoSchemaFortyOne+`PRAGMA user_version=40`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	upgraded, err := openStore(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer upgraded.db.Close()
+	inbox, err := upgraded.ReadInbox(ctx, caller, 0, 0)
+	if err != nil || len(inbox.Messages) == 0 {
+		t.Fatalf("upgraded inbox: %+v, %v", inbox, err)
+	}
+	first := inbox.Messages[0]
+	if first.ID != sent.ID || first.Body != "retained inbox message" || first.SenderName != sender.Name || first.SenderSession != "" {
+		t.Fatalf("upgraded inbox message: %+v", first)
+	}
+	transcript, err := upgraded.RoomRead(ctx, caller, room, 0, 0)
+	if err != nil || len(transcript.Posts) != 1 || transcript.Posts[0].Body != "retained room post" || transcript.Posts[0].SenderSession != "" {
+		t.Fatalf("upgraded room posts: %+v, %v", transcript, err)
 	}
 }
 
@@ -507,6 +546,7 @@ func TestCrashHelper(t *testing.T) {
 
 func TestMessagesSurviveCrash(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "state")
+	seedState(t, root)
 	cmd := exec.Command(os.Args[0], "-test.run=^TestCrashHelper$")
 	cmd.Env = append(os.Environ(), "KOINON_CRASH_STATE="+root)
 	stdout, err := cmd.StdoutPipe()

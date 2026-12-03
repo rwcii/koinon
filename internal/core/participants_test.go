@@ -214,6 +214,37 @@ func TestRetiredHolderThenNewQualifier(t *testing.T) {
 	}
 }
 
+func TestParticipantSenderSessionSurvivesSuccession(t *testing.T) {
+	s, _ := testStore(t)
+	ctx := context.Background()
+	repo := namedRepo(t, "koinon")
+	first := joinAs(t, s, "claude", "synthetic-first-sender", repo, "review")
+	recipient := joinAs(t, s, "codex", "synthetic-recipient", repo, "")
+	if _, err := s.Send(ctx, Key{first.Family, first.ID}, recipient.Address, "first"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Mutate(ctx, Mutation{Family: first.Family, ID: first.ID, IfRevision: first.Revision}, true); err != nil {
+		t.Fatal(err)
+	}
+	second := joinAs(t, s, "claude", "synthetic-next-sender", repo, "review")
+	if !second.HoldsAddress || second.Address != first.Address || second.Name == first.Name {
+		t.Fatalf("successor: %+v", second)
+	}
+	if _, err := s.Send(ctx, Key{second.Family, second.ID}, recipient.Address, "second"); err != nil {
+		t.Fatal(err)
+	}
+	inbox, err := s.ReadInbox(ctx, Key{recipient.Family, recipient.ID}, 0, 0)
+	if err != nil || len(inbox.Messages) != 2 {
+		t.Fatalf("inbox: %+v, %v", inbox, err)
+	}
+	for i, session := range []Session{first, second} {
+		msg := inbox.Messages[i]
+		if msg.Inbox != "participant" || msg.SenderName != first.Address || msg.SenderSession != session.Name {
+			t.Fatalf("sender at sequence %d: %+v, want %q at %q", msg.Seq, msg, session.Name, first.Address)
+		}
+	}
+}
+
 // An address that a role would give is taken by another participant's address: the
 // participant gets a longer free name. A long label with the longest role still fits.
 func TestParticipantAddressCollisionAndLength(t *testing.T) {

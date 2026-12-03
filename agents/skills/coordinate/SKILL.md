@@ -14,6 +14,30 @@ launch is in `spin-up`; a stop is in `spin-down`; a restart is in `recover-team`
 installed `koinon guide --agent FAMILY` for the runtime's commands, and the private, ignored team
 manifest for the members, their panes and their approved work.
 
+## Review before you relay
+
+When the manifest lists teams, use it to find your team and its deliverable. When the
+team has a manager, report the claims you checked and corrected, with the sources you
+read, and send draft card premises to that manager (PDR 002, Decision 5).
+
+Before relaying any member's claim, proposal or escalation to another member or to the
+maintainer, read the named primary source and judge it: is it true; should the thing exist;
+does a record, a standing decision or a catalog skill cover it; is it the smallest fix for the
+class; is it a fix loop. Correct the member with the evidence before relay (#828; WDR 002,
+Decision 3).
+
+- Shared work across members or repositories is one class: keep one lead and one design, and
+  have the other members port the shared implementation instead of building their own copies.
+- Before writing a decision card, read the premise source first, keep one card for one file or
+  scope, and use existing approvals instead of asking the maintainer to repeat an approval.
+- When a tool or an approval check refuses an action that is already approved, report the refused
+  attempt in one terminal line, reuse the existing approval with no duplicate card for the same
+  approval, and open one immediate blocker card with the exact command and the refusal text
+  (PDR 005, Decision 5).
+- At each team check, report corrections made, team size, inbox rate and context cycles today.
+  When the current load prevents reviewing each claim, recommend splitting the workload (no
+  fixed number).
+
 ## 1. Start the prompt watch
 
 1. Look in your private state for an earlier watch: its ID, the members and its last event. When
@@ -62,18 +86,26 @@ manifest for the members, their panes and their approved work.
 
 At the fact **Check interval**, and when an event asks for it:
 
-1. Read your inbox and `decision_pending`, page by page, and handle each item. Verdicts on your
-   own cards go to their recipients: name yourself as a recipient, or read each card that you
-   track with `decision_get` at each check, because a declined decision and a completed or
-   declined task go to `archived` at once.
+1. Review before you relay: read your inbox and `decision_pending`, page by page, read the named
+   primary source for each member claim, proposal or escalation, judge it with the questions in
+   **Review before you relay**, correct unsupported or wrong claims with evidence before relay,
+   and handle each item. Verdicts on your own cards go to their recipients: name yourself as a
+   recipient, or read each card that you track with `decision_get` at each check, because a
+   declined decision and a completed or declined task go to `archived` at once.
 2. Read each member's pane: busy, idle, a dialog, or near its context limit. For a member near
    its limit: when its managed cycle is on, the cycle runs; otherwise run the `peer-tmux`
    handoff, reset and pickup steps; a family that compacts itself needs no step.
 3. List the open pull requests and their checks, and the open context cycles.
 4. Report the changes since the last check: a merge, a close, a block, a new card, a prompt that
-   you answered. A full list at each check hides the changes.
+   you answered, each claim you corrected, team size, inbox rate and context cycles today. When
+   the load prevents reviewing each claim, recommend a split. A full list at each check hides
+   the changes.
 5. Check each fact of a card against its evidence before you write or act on it. When a standing
    decision already covers the work, use it, and do not write a card for it.
+6. Before reporting a deliverable complete or starting its release, check against the tracked
+   sprint plan that each planned chunk has merged, inspect the user-facing code path, and verify
+   the user-visible acceptance result. When a sprint plan is absent from the governing branch or
+   a pull request into it, fix that gap under project policy (WDR 002, Decision 7).
 
 ## 4. Dialogs and input text
 

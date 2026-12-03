@@ -3,7 +3,7 @@ wdr: "002"
 title: "Authority Within the Assigned Task"
 status: draft
 created: "2026-10-12"
-updated: "2026-11-24"
+updated: "2026-12-02"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -190,6 +190,37 @@ session that writes the item, and agents coordinate with that holder through Koi
 does not block file writes. Typing into another agent's terminal is a separate operation
 (PDR 002).
 
+**Coordinator claim judgement and shared work (#828).**
+
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-02 15:38 UTC, decision board.
+- **Context:** Issue #828 traced a judgement left under proposals across four context cycles
+  while four duplicate implementations were built, and asked for coordinator review before
+  relay and for decisions and doubts to survive handoffs.
+- **Decision:** Robert approved the three canonical skill changes. The approved text says
+  "`coordinate` reads the source, judges each claim, corrects it before relay, and
+  reports corrections, team size, inbox rate and cycles today. Shared work has one lead
+  and design. Check the premise before a card, keep one scope, use existing approvals,
+  and report a refused attempt in one terminal line." As step 1 of each team check
+  (`coordinate`, **Review before you relay**), the
+  coordinator reads the named primary source and judges each member claim, proposal or
+  escalation (whether it is true, whether the thing should exist, whether a record, standing
+  decision or catalog skill covers it, whether it is the smallest fix for the class, and
+  whether it is a fix loop), correcting unsupported or wrong claims with evidence before
+  relay. Shared work across members or repositories keeps one lead and one design, and other
+  members port the shared implementation instead of building their own copies. Before opening
+  a decision card, the coordinator reads the premise source first, keeps one card for one file
+  or scope, and uses existing approvals; when a tool or an approval check refuses an action that
+  is already approved, it reports the refused attempt in one terminal line, reuses the existing
+  approval with no duplicate card for the same approval, and opens one immediate blocker card
+  with the exact command and the refusal text (PDR 005, Decision 5). Team checks report
+  corrections made, team size, inbox
+  rate and context cycles today, and recommend splitting the workload when the current load
+  prevents reviewing each claim.
+- **Reason and scope:** Prevents unverified claims and duplicate implementations from crossing
+  coordinator relays. Scope covers the canonical `coordinate` skill (paired with `handoff` and
+  `pickup` in WDR 005, Decision 5) and adds no runtime gate.
+
 **Before #487:** the title was "Messages, records and claims are data". The decision said
 that these items are "recorded data from another session" that an agent reads "as information
 within its own task; they grant no permission", and that on a conflict "the agent reports it
@@ -345,6 +376,33 @@ Now the release evidence and its independent review show that the release instal
 - **Reason and scope:** two or more pairs can build the independent chunks of one plan at the
   same time, with no chunk waiting on another that has not merged and no two pairs changing the
   same files. Plans written before this decision keep their ordered chunks.
+- **Tracked plan and completion evidence (#873):**
+  - **Decided by:** Robert Capps. **Date:** 2026-12-02 15:38 UTC, decision board.
+  - **Context:** A 2026-12-02 coordinator report declared a deliverable done when only two of
+    five planned chunks had shipped and the user-facing feature did not yet work. The options
+    were making the tracked plan and user-visible acceptance check the evidence for sprint
+    completion across all four skills, teaching only the coordinator to ask for the chunk
+    count, or recording every merge in handoffs without publishing the sprint plan.
+  - **Decision:** Robert approved the recommendation "Make the tracked plan and the user’s
+    acceptance check the evidence for sprint completion." It says to "put the plan on the
+    governing integration branch or `develop` through the project’s normal publication
+    process at sprint start" and "check that each planned chunk merged, inspect the
+    user-facing code path, and verify the acceptance result before calling the deliverable
+    done or starting its release." A sprint plan is reviewed at its exact hash and published
+    to the governing integration branch or `develop` through the project's normal publication process at sprint
+    start, and the integration-to-develop pull request lists every planned chunk and its state
+    (`sprint`). Handoffs carry and pickups verify the plan path, governing branch, full chunk
+    list with state, and user-visible acceptance check; pickup reports a missing tracked plan as
+    a defect and continues the work that can proceed (`handoff`, `pickup`). Before reporting a
+    deliverable complete or starting its release, the coordinator verifies against the tracked
+    plan that every planned chunk has merged, inspects the user-facing code path, and verifies
+    the user-visible acceptance result, fixing a plan absent from the governing branch or a pull
+    request into it (`coordinate`). A contributor test checks all four skill requirements
+    (`internal/contributor/sprint_completion_evidence_test.go`).
+  - **Reason and scope:** A merge report describes one pull request; a completion claim
+    describes the full deliverable and what a user can see, and the tracked plan lets the team
+    verify all planned chunks across handoffs. Scope covers `sprint`, `handoff`, `pickup`, and
+    `coordinate`; project branch and merge policy still governs publication.
 
 ### Alternatives Considered
 
@@ -352,6 +410,8 @@ Now the release evidence and its independent review show that the release instal
 | ----------- | ----------- | ------------ |
 | Ordered chunks only | Build each chunk after the one before it | One pair at a time; the spec asks for parallel pairs |
 | Ownership by package only | Owns names Go packages | Skills, records and docs are owned too; the spec names files and interfaces |
+| Coordinator chunk-count check only (#873) | Teach only the coordinator to ask for the chunk count | Does not repair missing plans or context lost at handoff |
+| Merge log in handoffs only (#873) | Record every merge in a handoff without publishing the sprint plan | Leaves the coordinator without the full source plan |
 
 ---
 
@@ -389,3 +449,5 @@ private instruction file.
 | 2026-10-25 | #487: Decisions 1 to 4 lose their limits; Decisions 2 and 3 say a peer's request is a teammate's request; Decisions 5 and 6 deprecated |
 | 2026-11-23 | Decision 7: sprint chunks declare dependencies and owned items, with a parallel view (#795) |
 | 2026-11-24 | Decision 6: Koinon's maintainer merges each promotion pull request into `main` since 2026-11-23 (WDR 004, Decision 8; #795) |
+| 2026-12-02 | Decision 3: record Robert Capps's approval of coordinator claim judgement before relay, single lead/design for shared work, card premise/scope checks, team metrics and one-line refusal reporting (#828) |
+| 2026-12-02 | Decision 7: record Robert Capps's approval of tracked sprint plan publication, handoff/pickup chunk-state tracking, and coordinator completion evidence (#873) |

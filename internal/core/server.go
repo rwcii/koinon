@@ -172,8 +172,8 @@ func Start(c Config) (*Daemon, error) {
 	d.store.calls.since = d.started.UnixMilli()
 	d.store.observed.extras = d.store.openCodeActivity
 	d.unfinished = map[int64][2]string{}
-	// A launch whose result a previous daemon never recorded stays visibly open no longer.
-	d.store.closeStartedLaunches(context.Background())
+	// Record an unknown result for actions that a previous daemon did not finish recording.
+	d.store.closeStartedAuditRuns(context.Background())
 	d.store.wake.send = d.store.providerWake
 	d.wakePass = d.store.wakeStep
 	d.store.OnMemoryChange(func(string) { d.signalWorkNotices() })

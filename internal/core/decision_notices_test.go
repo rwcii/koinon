@@ -71,7 +71,7 @@ func TestNoticeRoundTrip(t *testing.T) {
 		t.Fatalf("notices in the inbox: %v", got)
 	}
 	for _, m := range got {
-		if m["sender_family"] != noticeFamily || m["sender_name"] != "decision-board@alpha" || m["origin"] != "link" {
+		if m["sender_family"] != noticeFamily || m["sender_name"] != "decision-board@alpha" || m["sender_session"] != "" || m["origin"] != "link" {
 			t.Fatalf("notice sender: %v", m)
 		}
 	}

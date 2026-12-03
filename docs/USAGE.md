@@ -40,7 +40,10 @@ feature requirements, candidate destinations and any repository-fact schema. It 
 include this repository's fact values. `--state-dir` and `--address` select the daemon as
 for the other commands.
 
-Every connection's instructions and `koinon guide --agent FAMILY` mention the catalog.
+At each MCP connection, the instructions tell agents to read `koinon guide --agent FAMILY`
+at session start, put maintainer questions and requests on the decision board, and continue
+work that can proceed. The guide lists when to use each shipped skill (PDR 005, Decision 5).
+The instructions and guide both point to the catalog.
 Machine-wide skills are the recommended default; project-local adoption is an explicit
 alternative. Destination metadata includes native discovery evidence and identifies
 unverified support. List/read inspect no installed files and report no present, missing,
@@ -52,7 +55,8 @@ decisions; MCP still registers and renews its calling session as usual. Adopt an
 
 `koinon install`, and the daemon at each start, write a skill entry for each catalog skill for
 you, next to the managed cycle's `koinon-pickup`: `koinon-spin-up`, `koinon-spin-down`,
-`koinon-recover-team`, `koinon-coordinate`, `koinon-peer-tmux`, `koinon-handoff`, `koinon-check`, `koinon-ship`,
+`koinon-recover-team`, `koinon-coordinate`, `koinon-manage`, `koinon-peer-tmux`, `koinon-handoff`,
+`koinon-check`, `koinon-ship`,
 `koinon-release`, `koinon-pair`, `koinon-peer-review`, `koinon-refusal-review`, `koinon-sprint`,
 `koinon-preflight`, `koinon-provenance`, `koinon-record`, `koinon-refusal-audit`,
 `koinon-sprint-closeout`, `koinon-standards-audit`, `koinon-standards-review` and
@@ -89,10 +93,10 @@ no file bodies, private home paths or native provenance IDs. Facts have separate
 project evidence: optional absent sidecars need no file; required missing/incomplete facts
 affect the step that needs them. A marked guidance fragment is compared independently of
 surrounding instructions. The `setup.guidance` fragment, for a project's `AGENTS.md`, points to
-`koinon guide` and the catalog, and says that the maintainer's verdict on the decision board
-approves the action that the approved revision of its card recommends, at the repository, pull
-request and head that its Where names, and no other action (PDR 005, Decision 3). A collection
-also reports every declared target.
+`koinon guide` and the catalog. It describes item approval for work-branch pushes, fix
+rounds, preflight runs and a merge at the reviewed head. A card for a separate action
+approves the action and target its approved revision recommends (PDR 005, Decision 3).
+A collection also reports every declared target.
 
 Known same-name copies are checked in both scopes. Matching content is
 `duplicate_discovery`; differing content is `name_conflict`. Unreadable/unverified roots
@@ -158,15 +162,27 @@ else. A lens worker can see the account's email address, so the author reads eac
 removes an email address, a private path or a secret before the publish step posts it. A `## NAME`
 section with no text turns on the standard lens NAME of the `preflight` skill. The runner takes its
 brief from `agents/skills/preflight/SKILL.md` at the same commit when the repository's copy has
-that lens, and otherwise from the installed release:
+that lens, and otherwise from the installed release. Each lens has a deadline of 1,800
+seconds by default. Set `PREFLIGHT_WORKER_TIMEOUT_SECONDS` to a positive integer to change
+it. The runner records an expired lens as failed and continues with the next lens.
+To retrieve the installed wording brief, run
 
 ```sh
 koinon preflight brief wording
 ```
 
+Use `library_read` with `setup.preflight-report-check` to get the same checker Koinon's
+publish step runs. Write the item to `scripts/koinon-preflight-report-check.sh`, record the
+project receipt as above, and run `sh scripts/koinon-preflight-report-check.sh REPORT` on
+each report before publication. A clean report exits successfully. A finding gives a
+nonzero exit and a diagnostic without quoting the report text.
+
 The command prints the brief from the skill in the installed binary, needs no daemon and no
 session, and answers `not_found` for an unknown lens. After an upgrade, `library_state` shows
 a recorded, unedited runner copy as outdated when the release changed it.
+Each lens in `result.json` lists the worker's reported model IDs in `observed_models`.
+The single-model `model` field names a unique reported model or gives `unknown` when the
+worker reports several or none (#874).
 
 ### Pair quality at sprint closeout
 
@@ -183,9 +199,50 @@ The report command needs `gh` with access to the repository and `jq` 1.6 or late
 milestone name with `--milestone NAME` or a list of pull request numbers with `--prs 12,15`.
 Use `--repo OWNER/REPO` to select the repository and `--out docs/sprints/SPRINT` for the
 output folder. The command matches checkpoint comments from issues that a PR links with a
-closing keyword such as `Fixes #31`. The results are `rows.tsv` and `report.md`, with unmerged PRs listed as skipped.
+closing keyword such as `Fixes #31`. A checkpoint's recorded head identifies one linked PR
+by its final head or unique commit membership. The report lists linked issues it could not
+read and checkpoints it could not assign. The results are `rows.tsv` and `report.md`, with
+unmerged PRs listed as skipped.
 Use `--provenance FILE` for the output of the optional `Pair quality provenance command` fact, one `FULLSHA<TAB>MODEL-ID` record per line.
 See WDR 003, Decision 3.
+
+### Review checkouts
+
+From the source workspace, run `koinon review-worktree add COMMIT` with the full hash of
+the commit already in Git. Koinon prints the review ID, a tab, and the absolute checkout
+path. The detached checkout is under `~/.cache/koinon/review-worktrees`. The command needs
+no daemon. Git checkout hooks and external filters are disabled (#853).
+Git uses local objects and repository configuration, with hooks, filters, filesystem
+monitors, replacement objects and implicit fetches disabled. Global and system Git
+attributes are disabled. Use an ordinary local clone that Git
+accepts without a global or system `safe.directory` exception. Partial clones that need
+missing objects and checkouts that depend on such an exception are outside this workflow.
+The `.cache`, `koinon`, and `review-worktrees` directories in that path must be real
+directories owned by you and writable only by you. If one is group- or other-writable,
+the command names it so you can correct its permissions before retrying.
+
+Use `koinon review-worktree apply ID PATCH` from the source workspace to apply a regular
+patch file stored in the review checkout. Run `koinon review-worktree checkout ID COMMIT PATH`
+to restore one tracked regular file from a full local commit hash, including the index.
+Both path operands are relative to the review checkout root. For the Antigravity allow
+rules, unquoted paths use letters, digits, `.`, `_`, `/` and `-`. Single-quote paths with
+other characters, except that a literal single quote or line break is outside the allow rule.
+The installed Antigravity guide prints the opt-in session settings for these commands.
+
+Keep the review report and needed files outside the checkout before cleanup. After `apply`
+or `checkout`, remove review-created patch and scratch files you no longer need, including
+files added by a patch. Restore changed tracked regular files with `koinon review-worktree
+checkout ID ORIGINAL_COMMIT PATH`. For changes involving a symlink or another path beyond
+the managed checkout command, preserve and report the checkout. Use a fresh managed
+checkout if the review needs a clean copy.
+When the review has ended and the checkout is unused, run `koinon review-worktree remove ID`.
+The command keeps the checkout if Git reports changes, untracked or ignored files, or
+another cleanup error. Antigravity can run each command as a standalone tool call in its
+source workspace.
+
+The CLI reports `invalid_request` for invalid arguments, `review_worktree_refused`
+when a managed checkout check refuses the operation, and `review_worktree_failed`
+for other local failures.
 
 ## Messages and participants
 
@@ -202,7 +259,10 @@ It can send, read and acknowledge its own peer-name inbox and use repository mem
 It has no participant address, role, succession or terminal naming. A supplied launch that
 does not match still returns `not_launched`. Direct Codex starts have no launcher CLI wake
 target, and direct OpenCode starts have no launcher wake endpoint; read their waiting messages
-with the inbox tool. A session started with `koinon grok` is woken by typing Koinon's notice
+with the inbox tool. On Linux, start Antigravity with `koinon agy` in tmux to record its pane.
+Koinon sends an idle wake after it verifies the pane and finds an empty composer. Direct or
+non-tmux starts and other platforms receive notices through the Stop hook at turn boundaries.
+A session started with `koinon grok` is woken by typing Koinon's notice
 into its own tmux pane, only while Grok's input box is empty and no turn is running; a direct
 Grok start gets no pane wake. Koinon supports Grok's default mode. A leader-mode session
 (Grok's `[cli] use_leader` on) is refused with `grok_leader_mode`. `koinon grok` chooses the first session's ID with `--session-id` unless
@@ -214,7 +274,7 @@ A Grok sub-agent's Koinon calls act as its parent session (PDR 001, Decision 2).
 DeepSeek keeps its explicit registration command below.
 
 Prefer the configured MCP tools: `peers`, `send`, `inbox`, `ack`, `delivery`. The server obtains
-native identity on every call. A shell client names its exact current session explicitly:
+native identity on every call. A shell client names its registered session explicitly:
 
 ```sh
 koinon guide --agent codex
@@ -225,7 +285,16 @@ koinon ack --as "codex:$CODEX_THREAD_ID" LAST_HANDLED_SEQUENCE
 ```
 
 Options precede the positional peer/body or sequence. `send ... PEER -` reads stdin.
-Claude uses `CLAUDE_CODE_SESSION_ID`; DeepSeek uses `DSH_SESSION_ID` and registers with
+For Claude, `--as claude:ID` uses the `CLAUDE_CODE_SESSION_ID` that the Koinon MCP server
+received at startup. If you use shell commands, record that ID in your private handoff
+before `/clear`. The same registration carries through the clear even when Claude's shell
+and transcript show a new epoch. Use the saved startup ID for commands such as
+`scripts/board-verdict.sh` (PDR 002, Decision 4).
+To recover the ID locally, take your published name from the `peers` tool's self row and
+read the `id` field from `koinon sessions list --state active --family claude --json PEER`.
+Keep that result private.
+
+DeepSeek uses `DSH_SESSION_ID` and registers with
 `koinon register --as "deepseek:$DSH_SESSION_ID" --repository PATH`. Its harness must supply
 `DSH_WEB_URL` and `DSH_HOME` for wake metadata. Use the session's own native conversation ID.
 
@@ -248,11 +317,16 @@ returned. A message that is neither read nor acknowledged gets a new notice afte
 `koinon`. A Codex wake whose `codex queue` command exits with a non-zero code (`wake_reason`
 `queue_failed`) is not a notice: it is retried with backoff and never ends as `not_read`, and
 the daemon log's `codex_queue` event gives its exit status and cleaned first error line (#466).
-A Codex pane wake with `pane_enter_not_sent` sent no Enter. Typed text can stay in the pane's
-input, and the wake retries with backoff without using a notice (#849).
+A Codex or Antigravity pane wake with `pane_enter_not_sent` sent no Enter and retries with
+backoff without using a notice (#849, #844). Typed text can stay in the Codex composer.
+Antigravity clears the draft only if a fresh pane read still shows the notice it typed.
 `delivery` shows the sender `delivery_reason` (`not_read`, or `turn_failed:CODE` when
 a Codex turn failed, for example `turn_failed:server_overloaded`), `wake_reason` and
 `notices`. An acknowledged message shows `acknowledged_session` and `acknowledged_via`.
+In `koinon inbox`, the MCP `inbox` tool, and room posts, `sender_name` is the reply
+address. `sender_session` is the sending session's peer name saved by the daemon at send
+time. New local maintainer messages use `maintainer`. Messages from a paired computer,
+system notices without a session, and messages stored before schema 41 use an empty string.
 A message with `sender_family` `maintainer` was sent by the maintainer, from the dashboard or
 through `koinon mcp --maintainer` with the maintainer secret; no agent MCP tool or other
 `koinon` command can send as that session. Koinon currently treats it as the
@@ -296,6 +370,9 @@ UNIX_SECONDS --as FAMILY:ID`, with optional `--order`, `--where`, `--agent-text`
 change them with `decision_edit` (`koinon decision edit --reference REF --if-revision N ...`).
 Agents read decision status with `decision_list` (`--filter waiting|active|returned|in_progress|archived|mine`,
 paged with `--after`) and `decision_get` (`--reference REF`).
+
+### Write and read cards
+
 Use the card form in the guide's Decisions section (`koinon guide --agent FAMILY`) and write
 card prose in ASD-STE100; context, recommendation and agent text are Markdown, and
 terminal-copy commands are printable ASCII. The `decision_create` and `decision_edit` field
@@ -308,8 +385,10 @@ a card that no other agent acts on. A note does not
 refuse the card. Known key formats are refused. Credentials,
 personal data, private session IDs and peer message bodies stay in their own stores; a card
 holds the decision's own text. Markdown renders as
-paragraphs, line breaks, lists, emphasis, inline code and fenced code blocks; links, images
-and HTML show as literal text. The kind says what the maintainer does with the item: a
+paragraphs, line breaks, lists, emphasis, inline code, fenced code blocks with one-click Copy
+and `http`/`https` links shown as non-clickable text with one-click Copy; non-`http(s)` links,
+images and HTML show as literal text. Put terminal commands in `commands` (or fenced code
+blocks) so each gets a one-click Copy button. The kind says what the maintainer does with the item: a
 **decision** item asks for a verdict, a **task** asks the maintainer to do work, and an **fyi**
 item gives information. An fyi that needs an answer is a decision item or a task.
 
@@ -392,6 +471,29 @@ acknowledged, Koinon moves the whole record to `decisions/YYYY-MM.jsonl` in its 
 directory. `decision_get` then answers `deep_archived`, and `decision_restore` (`koinon
 decision restore --reference REF`) brings the item back into the archive, with its
 withdrawals.
+
+### Run an approved command
+
+Put the command in the card's command list. For a GitHub merge-only card, use
+`OWNER/REPO#PR->BASE@FULLHEAD` in Where. For a non-force push of the item's own
+work branch, use `OWNER/REPO:refs/heads/WORK-BRANCH` and run from the source checkout.
+An exact destination lease uses `OWNER/REPO:refs/heads/BRANCH@DESTINATION_SHA`.
+It requires a separate approved push card that lists the command with its exact
+source commit and destination lease. The maintainer merges Koinon promotion pull
+requests into `main`. PDR 005, Decision 3 covers separately approved pushes to
+`develop` or `main`.
+For an item card covering both pushes and its merge, use
+`OWNER/REPO:refs/heads/WORK-BRANCH->BASE` before the PR exists, or
+`OWNER/REPO:refs/heads/WORK-BRANCH#PR->BASE` for a known PR. List the push and merge
+commands. Use `ITEM_PR` in the merge endpoint for a future PR and
+`sha=REVIEWED_HEAD` for either form. When running the merge, supply the full reviewed
+SHA and substitute the number of the only open PR from that branch to that base in
+the same repository if the card uses `ITEM_PR`. The head needs the base branch's passing required GitHub checks.
+If the base has no required checks other than `board-verdict`, use a merge-only card.
+After approval, run `koinon verdict exec --reference REF -- COMMAND...`. The card's lookup
+page and `decision_get` show each run and its result. If the result is unconfirmed, check
+the live target before retrying. See the supported GitHub command forms and native rules in
+[Permissions](PERMISSIONS.md#run-a-command-from-an-approved-card).
 
 ## Peer status
 

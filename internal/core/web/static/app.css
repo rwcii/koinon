@@ -84,6 +84,8 @@ tr.result-refused { color: var(--warn); }
 .md pre code, .command code { word-break: normal; white-space: pre; }
 .command { display: flex; gap: 6px; align-items: flex-start; }
 .command pre { flex: 1; min-width: 0; }
+.copy-link { display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: baseline; max-width: 100%; }
+.copy-link code { overflow-wrap: anywhere; }
 .refused { color: var(--warn); }
 .card-notice { margin: 0 0 8px; padding: 4px 8px; border-left: 3px solid var(--accent); background: var(--row); }
 .card-notice.refused { border-left-color: var(--warn); }

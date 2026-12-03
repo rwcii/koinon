@@ -81,7 +81,8 @@ func release(t *testing.T, archive []byte, sums string) string {
 func installSkills(t *testing.T, rel, home string, env ...string) (string, bool) {
 	t.Helper()
 	cmd := exec.Command("sh", filepath.Join(root(t), "scripts/install-skills.sh"), "v9.9.9")
-	cmd.Env = append([]string{"PATH=" + os.Getenv("PATH"), "HOME=" + home, "KOINON_SKILLS_BASE=file://" + rel}, env...)
+	// Clean home and rel so an unclean TMPDIR (e.g. //) matches filepath.Join paths (#826).
+	cmd.Env = append([]string{"PATH=" + os.Getenv("PATH"), "HOME=" + filepath.Clean(home), "KOINON_SKILLS_BASE=file://" + filepath.Clean(rel)}, env...)
 	out, err := cmd.CombinedOutput()
 	return string(out), err == nil
 }

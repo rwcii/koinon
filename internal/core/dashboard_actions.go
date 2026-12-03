@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"github.com/rwcii/koinon/internal/link"
 	"net/http"
 	"net/url"
 	"os"
@@ -18,6 +17,9 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/rwcii/koinon/internal/link"
+	"github.com/rwcii/koinon/internal/platform"
 )
 
 // Dashboard actions (sprint chunk 09). Each action is a POST under /dashboard/actions/
@@ -616,6 +618,7 @@ func runLauncher(ctx context.Context, args []string) ([]byte, error) {
 		return nil, err
 	}
 	cmd := exec.CommandContext(ctx, executable, args...)
+	cmd.Env = append(cmd.Environ(), platform.LauncherGitEnv+"="+platform.ResolvedGit())
 	cmd.Stdin = nil
 	cmd.WaitDelay = time.Second
 	return cmd.Output()

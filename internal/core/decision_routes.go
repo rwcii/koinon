@@ -1,6 +1,10 @@
 package core
 
-import "net/http"
+import (
+	"context"
+	"net/http"
+	"time"
+)
 
 // decisionRoutes serve decision_create, decision_edit, decision_list and decision_get
 // (#206, chunk 01), decision_history, decision_pending, decision_ack, decision_close and
@@ -8,6 +12,23 @@ import "net/http"
 // (filter mine), pending and ack run at that paired computer over the link (#746 chunk 03). No agent route gives a verdict: only the maintainer does, on the dashboard or with a maintainer token (PDR 009). The caller comes from current native admission. A request with any
 // other field, such as a verdict, dismissal, audit or agent-row field, is refused.
 func (d *Daemon) decisionRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("POST /v1/decisions/exec", func(w http.ResponseWriter, r *http.Request) {
+		var req verdictExecution
+		if err := decodeLimit(w, r, &req, 8192); err != nil {
+			failure(w, err)
+			return
+		}
+		// decodeLimit consumes the body through EOF, where net/http clears the read deadline.
+		_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(verdictResponseTimeout))
+		ctx, cancel := context.WithTimeout(r.Context(), verdictExecTimeout)
+		defer cancel()
+		id, err := d.store.executeVerdict(ctx, d.root, req, runVerdictCommand)
+		if err != nil {
+			failure(w, err)
+			return
+		}
+		respond(w, 200, map[string]any{"ok": true, "audit_id": id})
+	})
 	mux.HandleFunc("POST /v1/decisions/create", func(w http.ResponseWriter, r *http.Request) {
 		var request struct {
 			Caller    Key      `json:"caller"`

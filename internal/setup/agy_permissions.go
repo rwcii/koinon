@@ -14,6 +14,7 @@ import (
 	"github.com/rwcii/koinon/internal/core"
 	"github.com/rwcii/koinon/internal/library"
 	"github.com/rwcii/koinon/internal/platform"
+	"github.com/rwcii/koinon/internal/reviewtree"
 )
 
 const (
@@ -39,6 +40,15 @@ func (g agyCommandGrant) rule() string {
 // The shared review check takes an optional commit range and no path arguments
 // (#846, PDR 003 Decision 4).
 var agyGitReviewGrant = agyCommandGrant{"git diff --check", "( " + agyGitCommit + `\.\.\.?` + agyGitCommit + `)?`}
+
+const agyReviewPath = ` ([A-Za-z0-9._/-]+|'[^'\r\n]+')`
+
+var agyReviewTreeGrants = []agyCommandGrant{
+	{"koinon review-worktree add", " " + reviewtree.CommitPattern},
+	{"koinon review-worktree remove", " " + reviewtree.IDPattern},
+	{"koinon review-worktree apply", " " + reviewtree.IDPattern + agyReviewPath},
+	{"koinon review-worktree checkout", " " + reviewtree.IDPattern + " " + reviewtree.CommitPattern + agyReviewPath},
+}
 
 // Project facts select only these exact commands (#846, PDR 003 Decision 4).
 var agyProjectGrants = []agyCommandGrant{
@@ -85,6 +95,9 @@ func agyCoveringRules(rule string) []string {
 	}
 	command = strings.TrimSuffix(command, ")")
 	if strings.HasPrefix(command, "regex:") {
+		if rule == agyVerdictRule {
+			return agyPrefixes("koinon verdict exec", true)
+		}
 		if rule == agyGitReviewGrant.rule() {
 			return agyPrefixes(agyGitReviewGrant.command, true)
 		}
@@ -125,7 +138,8 @@ func ReadAgyCheckFacts(ctx context.Context) AgyCheckFacts {
 	case errors.Is(err, exec.ErrNotFound):
 		return AgyCheckFacts{}
 	case errors.As(err, &exit) && (strings.Contains(string(exit.Stderr), "not a git repository") ||
-		strings.Contains(string(exit.Stderr), "must be run in a work tree")):
+		strings.Contains(string(exit.Stderr), "must be run in a work tree") ||
+		strings.Contains(string(exit.Stderr), "xcode-select: note: No developer tools were found")):
 		return AgyCheckFacts{}
 	case err != nil:
 		return AgyCheckFacts{Note: "Git could not identify a worktree. Project check rules were skipped."}
@@ -172,7 +186,12 @@ func agyCheckFacts(root string) AgyCheckFacts {
 	}
 	for _, line := range strings.Split(facts.Fields["Required checks"], "\n") {
 		line = strings.TrimSpace(line)
-		line = strings.TrimPrefix(line, "- ")
+		if strings.HasPrefix(line, "- ") || strings.HasPrefix(line, "* ") {
+			line = strings.TrimSpace(line[2:])
+		}
+		if strings.HasPrefix(line, "`") && strings.HasSuffix(line, "`") && strings.Count(line, "`") == 2 {
+			line = strings.TrimSpace(line[1 : len(line)-1])
+		}
 		for i, pattern := range agyProjectPatterns {
 			if pattern.MatchString(line) && !slices.Contains(result.required, agyProjectGrants[i]) {
 				result.required = append(result.required, agyProjectGrants[i])

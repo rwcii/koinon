@@ -23,6 +23,7 @@ slash-command wrappers that load these same skills. Rules for writing a skill ar
 | [spin-down](spin-down/SKILL.md) | Collect each session's handoff and complete the team stop plan. |
 | [recover-team](recover-team/SKILL.md) | Reconcile team state and carry out a restart plan. |
 | [coordinate](coordinate/SKILL.md) | Coordinate a running team: watch the members' panes for permission prompts, answer them, and check the team at an interval. |
+| [manage](manage/SKILL.md) | Review team leads' evidence and settle decisions that affect more than one team. |
 | [koinon-guide](koinon-guide/SKILL.md) | Read installed runtime guidance and catalog recommendations. |
 | [preflight](preflight/SKILL.md) | Run the project's enabled review lenses locally before a pull request, and post one result bound to the head. |
 | [provenance](provenance/SKILL.md) | Record each commit's AI-development usage as a Git note, and recount the branch before the merge. |
@@ -35,8 +36,8 @@ slash-command wrappers that load these same skills. Rules for writing a skill ar
 A typical change runs `check`, then `ship`, with the other agent family running `peer-review` and `refusal-review`.
 A larger deliverable starts with `sprint`. `release` prepares the promotion of the result to `main`.
 A project's facts can add a `preflight` before the pull request and the maintainer's board
-approval of each head (`ship`, "Merge approval"), and the maintainer's merge into `main`
-(`release`, "Promotion merge").
+approval by item or merge-only approval for an exact head (`ship`, "Merge approval").
+The facts can also reserve the merge into `main` for the maintainer (`release`, "Promotion merge").
 
 ## Run a skill
 
