@@ -905,17 +905,21 @@ configuration directories and the Grok home (`$GROK_HOME`, else `~/.grok`) when 
 `koinon install` writes it for the person who runs it; neither writes into a repository (see
 [INSTALL.md](docs/INSTALL.md)). The install report lists it in `pickup_skills` and the other
 skill entries in `team_skills`, one row per file with `family`, `name` (for an entry), `path`
-and `result`: `created`, `replaced` or `unchanged` for an install, `removed` or `absent` for an
-uninstall, and `kept` for a file with other content at uninstall or a symbolically linked entry
-directory or file, which neither writes through. `opencode_commands` lists OpenCode's
-`commands/koinon-NAME.md` files, with `koinon-resume` for `koinon-pickup`, in the same rows
-(#603); a command file without an intact
-Koinon marker is `kept`. `koinon install --plan` reads these files with the same rules and writes
-none: a file that the install would create or replace gives `koinon install`, and a kept file
-gives nothing. A skill entry that is not a bounded regular file, or any entry path that cannot be
-inspected, ends the plan with `skill_entry_unreadable` (#741); an OpenCode command file that is
-not a small regular file is kept, as the install keeps it. A write the daemon cannot make is logged
-(`pickup_skill`, `write_failed`) and does not stop it. `koinon claude` adds no directory to a launch,
+and `result`: `created`, `replaced` or `unchanged` for an install, `removed` or `kept` on
+install for an intact or edited retired Koinon entry (#887; absent retired entries are
+omitted), `removed` or `absent` for an uninstall, and `kept` for a file with other content at
+uninstall or a symbolically linked entry directory or file, which neither writes through.
+`opencode_commands` lists OpenCode's `commands/koinon-NAME.md` files, with `koinon-resume`
+for `koinon-pickup`, in the same rows (#603); a command file without an intact Koinon marker
+is `kept`, and an install reports `removed` or `kept` for a retired command (#887). `koinon
+install --plan` reads these files with the same rules and writes none: a file that the install
+would create or replace gives `koinon install`, and a kept file gives nothing. A skill entry
+that is not a bounded regular file, or any entry path that cannot be inspected, ends the plan
+with `skill_entry_unreadable` (#741); an OpenCode command file that is not a small regular
+file is kept, as the install keeps it. A write the daemon cannot make is logged
+(`pickup_skill`, `team_skill`, or `opencode_command` with `write_failed`) and does not stop
+it; the daemon also logs `team_skill` and `opencode_command` events for `removed` and `kept`
+retired entries (and `kept` OpenCode commands). `koinon claude` adds no directory to a launch,
 and the cycle adds none to a running session.
 
 The adapter is ready for input when the registry `status` is `idle` or `shell` and the input

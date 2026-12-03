@@ -151,8 +151,8 @@ does this:
    one loads its catalog item through Koinon, whose procedure reads the repository's own facts
    from `.koinon/skills/NAME.md`; the entry holds no procedure of its own. `team_skills` in the
    report gives each family, name, path and result, a file that cannot be written fails the
-   install with `team_skill_failed`, and the daemon writes them at each start too (a failure is
-   a logged `team_skill` event). A personal or project skill of the bare name, such as
+   install with `team_skill_failed`, and the daemon writes them at each start too (logging a
+   `team_skill` event for a failure or for a `removed` or `kept` retired entry). A personal or project skill of the bare name, such as
    `handoff`, is left as it is. An entry directory or file that is a symbolic link, such as a
    link to a project's skill, is yours: the install, the daemon and the uninstall leave it and
    what it points at unchanged and report it as `kept`. On upgrade, the install and the daemon
@@ -176,7 +176,7 @@ does this:
    are yours: they stay unchanged and are reported as `kept`. `opencode_commands` in the report
    gives each name, path and result; a file that cannot be written fails the install with
    `opencode_command_failed`, and the daemon logs an `opencode_command` event for a failure
-   (`write_failed`) or a kept file and keeps running.
+   (`write_failed`), a `kept` file, or a `removed` retired command and keeps running.
    The install, `koinon setup codex` and the daemon at each start also take the retired Python
    runtime's blocks (`<!-- BEGIN KOINON CODEX -->` and `<!-- BEGIN CODEX PEER BRIDGE -->`, each
    to its end marker) out of the Codex `AGENTS.md` (`$CODEX_HOME`, else `~/.codex`), and keep
