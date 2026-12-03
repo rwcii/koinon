@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
@@ -18,11 +19,19 @@ import (
 )
 
 const (
-	agyGitRefPart = `[A-Za-z0-9_][A-Za-z0-9_-]*(\.[A-Za-z0-9_-]+)*`
-	agyGitCommit  = agyGitRefPart + `(/` + agyGitRefPart + `)*([~^][0-9]*)*`
-	agyGoDuration = `(0|([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+)`
-	agyGoTimeout  = ` -timeout ` + agyGoDuration
+	agyGitRefPart     = `[A-Za-z0-9_][A-Za-z0-9_-]*(\.[A-Za-z0-9_-]+)*`
+	agyGitCommit      = agyGitRefPart + `(/` + agyGitRefPart + `)*([~^][0-9]*)*`
+	agyGoDuration     = `(0|([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+)`
+	agyGoTimeout      = ` -timeout ` + agyGoDuration
+	agyFocusedTimeout = ` -timeout [1-9][0-9]*[smh]`
+	agySafeSeg        = `[A-Za-z0-9_][A-Za-z0-9_.-]*`
+	agyGoPkgArg       = `(\./\.\.\.|\./` + agySafeSeg + `(/` + agySafeSeg + `)*(/\.\.\.)?)`
+	agyGoPkgList      = `( ` + agyGoPkgArg + `)+`
+	agyGoRunFlag      = ` -run '[A-Za-z0-9_^$|]+'`
+	agyGoTestFlag     = `( -race| -v| -count=[0-9]+|` + agyFocusedTimeout + `|` + agyGoRunFlag + `)*`
 )
+
+var agySafeRootPattern = regexp.MustCompile(`^/[A-Za-z0-9_./-]+$`)
 
 type agyCommandGrant struct {
 	command string
@@ -65,6 +74,26 @@ var agyProjectPatterns = func() []*regexp.Regexp {
 	return patterns
 }()
 
+// agyFocusedGoCheckGrant builds one anchored rule for focused `go test` and `go vet`
+// checks inside mainRoot, with separate flag branches so test flags never match vet (#877).
+// Only clean absolute paths in a shell-safe literal alphabet without `..` are accepted.
+func agyFocusedGoCheckGrant(mainRoot string) (agyCommandGrant, bool) {
+	if !filepath.IsAbs(mainRoot) || !agySafeRootPattern.MatchString(mainRoot) {
+		return agyCommandGrant{}, false
+	}
+	clean := filepath.Clean(mainRoot)
+	if clean != mainRoot || slices.Contains(strings.Split(clean, "/"), "..") {
+		return agyCommandGrant{}, false
+	}
+	cFlag := `( -C ` + regexp.QuoteMeta(clean) + `(/` + agySafeSeg + `)*)?`
+	testBranch := `test` + cFlag + agyGoTestFlag + agyGoPkgList
+	vetBranch := `vet` + cFlag + agyGoPkgList
+	return agyCommandGrant{
+		command: `(nice -n 19 )?go`,
+		args:    ` (` + testBranch + `|` + vetBranch + `)`,
+	}, true
+}
+
 // AgyCheckFacts is the result of reading the current worktree's check facts. Only the
 // built-in project grants can be selected by the file.
 type AgyCheckFacts struct {
@@ -106,6 +135,7 @@ func agyCoveringRules(rule string) []string {
 				return agyPrefixes(grant.command, true)
 			}
 		}
+		return []string{"command(*)"}
 	}
 	return agyPrefixes(command, false)
 }
@@ -148,10 +178,63 @@ func ReadAgyCheckFacts(ctx context.Context) AgyCheckFacts {
 	if !filepath.IsAbs(root) {
 		return AgyCheckFacts{Note: "Git did not return an absolute worktree path. Project check rules were skipped."}
 	}
-	return agyCheckFacts(root)
+	mainRoot := resolveMainCheckout(ctx, root)
+	result := agyCheckFactsWithRoot(root, mainRoot)
+	if mainRoot == "" && result.Note == "" &&
+		slices.Contains(result.required, agyProjectGrants[0]) &&
+		slices.Contains(result.required, agyProjectGrants[1]) {
+		result.Note = "Focused Go check rule was not offered here; run setup from the main checkout with an in-place .git directory to offer it."
+	}
+	return result
+}
+
+func resolveMainCheckout(ctx context.Context, worktreeRoot string) string {
+	cmd := exec.CommandContext(ctx, platform.GitExecutable(), "rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir")
+	cmd.Env = append(core.CleanGitEnvironment(), "LC_ALL=C")
+	cmd.WaitDelay = 100 * time.Millisecond
+	out, err := cmd.Output()
+	if err != nil {
+		return ""
+	}
+	parts := strings.Split(strings.TrimSuffix(string(out), "\n"), "\n")
+	if len(parts) != 2 {
+		return ""
+	}
+	gitDir, common := parts[0], parts[1]
+	if !filepath.IsAbs(common) || filepath.Base(common) != ".git" {
+		return ""
+	}
+	resolvedRoot, err := filepath.EvalSymlinks(worktreeRoot)
+	if err != nil || !filepath.IsAbs(resolvedRoot) {
+		return ""
+	}
+	resolvedGitDir, err := filepath.EvalSymlinks(gitDir)
+	if err != nil || !filepath.IsAbs(resolvedGitDir) {
+		return ""
+	}
+	resolvedCommon, err := filepath.EvalSymlinks(common)
+	if err != nil || !filepath.IsAbs(resolvedCommon) {
+		return ""
+	}
+	resolvedParent, err := filepath.EvalSymlinks(filepath.Dir(common))
+	if err != nil || !filepath.IsAbs(resolvedParent) {
+		return ""
+	}
+	if resolvedGitDir != resolvedCommon || resolvedRoot != resolvedParent {
+		return ""
+	}
+	info, err := os.Lstat(filepath.Join(resolvedRoot, ".git"))
+	if err != nil || !info.IsDir() {
+		return ""
+	}
+	return resolvedRoot
 }
 
 func agyCheckFacts(root string) AgyCheckFacts {
+	return agyCheckFactsWithRoot(root, "")
+}
+
+func agyCheckFactsWithRoot(root, mainRoot string) AgyCheckFacts {
 	const filename = ".koinon/skills/check.md"
 	result := AgyCheckFacts{Source: filepath.Join(root, filename)}
 	readError := "Could not read the project check facts. Project check rules were skipped."
@@ -195,6 +278,13 @@ func agyCheckFacts(root string) AgyCheckFacts {
 		for i, pattern := range agyProjectPatterns {
 			if pattern.MatchString(line) && !slices.Contains(result.required, agyProjectGrants[i]) {
 				result.required = append(result.required, agyProjectGrants[i])
+			}
+		}
+	}
+	if mainRoot != "" && slices.Contains(result.required, agyProjectGrants[0]) && slices.Contains(result.required, agyProjectGrants[1]) {
+		if resolved, err := filepath.EvalSymlinks(mainRoot); err == nil {
+			if focused, ok := agyFocusedGoCheckGrant(resolved); ok {
+				result.required = append(result.required, focused)
 			}
 		}
 	}

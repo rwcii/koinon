@@ -373,6 +373,17 @@ Run setup or install from a worktree to include its check rules. Koinon scans
 and lines inside a code fence can select `go test ./...`, `go vet ./...`, or `gofmt -l .`.
 An entire command on a line may be enclosed in single backticks.
 For `go test`, `-race` and `-timeout DURATION` are optional and go before `./...`.
+When `Required checks` selects both `go test ./...` and `go vet ./...` and setup runs from
+the main checkout with its own in-place `.git` directory, Koinon also offers one
+grammar-bounded rule
+for focused `go test` and `go vet` checks (#877, PDR 003 Decision 4): optional `nice -n 19`,
+optional `-C ROOT[/sub...]` inside the resolved main checkout root, separate flag branches
+so test flags (`-race`, `-v`, `-count=N`, `-timeout N[smh]`, paired single-quoted `-run`)
+never match `go vet`, and one or more `./pkg` or `./...` paths. A `-C` argument outside
+`ROOT` — including a managed review tree under `~/.cache/koinon/review-worktrees` — stays
+outside the grant and still prompts. From a linked worktree or a separate-git-dir layout,
+setup offers the baseline grants and notes that running setup from the main checkout offers
+the focused rule.
 Other flags, operands or command lines leave that check in the normal permission flow.
 A skipped line leaves subsequent checks eligible. The project rules appear under their
 own heading with the source file.
@@ -405,6 +416,15 @@ rules allowed `git diff --check`, `git diff --check HEAD^...HEAD` and
 `command(*)` allowed the control command. An embedded
 `*` inside a literal command rule did not match an argument. In `--print` mode,
 operations that would prompt were returned in `denied_actions`.
+
+On Linux Antigravity CLI **1.5.22**, disposable `--print` `accept-edits` sessions loaded
+only the generated focused Go check rule via `--settings` (no live daemon or real settings
+file changed). All five allowed standalone `go test` and `go vet` commands (with `-race`,
+`-v`, `-count=1`, `-timeout 30s`, single-quoted `-run`, optional `nice -n 19`, and `-C`
+inside `ROOT`) ran without prompting. All seven refused standalone forms (`-exec`,
+`-toolexec`, `-o`, `-C` on a managed review tree outside `ROOT`, `-C ROOT/../other`,
+`go vet -race`, unquoted `|`) and both compound commands (`cd ... && go test ./pkg` and
+`go vet ./pkg && go test ./pkg`) returned `denied_actions`. macOS evidence is tracked in #872.
 
 Antigravity **1.3.2** was inspected locally. The example passes JSON parsing and follows the
 [official CLI permission reference](https://www.antigravity.google/docs/permissions?tab=cli).

@@ -281,3 +281,216 @@ func TestReadAgyCheckFactsIgnoresGitWorkTree(t *testing.T) {
 		t.Fatalf("inherited Git overrides retargeted check facts: %+v", got)
 	}
 }
+
+// Focused Go check rule accepts bounded go test/go vet forms inside ROOT and refuses every
+// disallowed executable, flag, composition, traversal, outside path and vet test flag (#877).
+func TestAgyFocusedGoCheckRule(t *testing.T) {
+	const root = "/tmp/synthetic-repo.1"
+	grant, ok := agyFocusedGoCheckGrant(root)
+	if !ok {
+		t.Fatal("agyFocusedGoCheckGrant rejected clean absolute root")
+	}
+	raw, hasPrefix := strings.CutPrefix(grant.rule(), "command(regex:")
+	if !hasPrefix || !strings.HasSuffix(raw, ")") {
+		t.Fatalf("unexpected focused rule format: %s", grant.rule())
+	}
+	re := regexp.MustCompile(strings.TrimSuffix(raw, ")"))
+	if strings.Contains(grant.rule(), " ") {
+		t.Fatalf("focused rule contains unescaped spaces: %s", grant.rule())
+	}
+	allowed := []string{
+		"go test ./...",
+		"go test -race -count=1 ./internal/setup",
+		"go test -race -v -count=1 -timeout 30m -run '^TestA|TestB$' ./internal/setup ./internal/contributor",
+		"go test -timeout 45s ./internal/setup",
+		"go test -timeout 1h ./internal/setup",
+		"nice -n 19 go test -C " + root + " -race -count=1 -run 'TestFoo' ./internal/core",
+		"nice -n 19 go test -C " + root + "/_handoff/agy/fix-877 -race ./internal/setup ./internal/library",
+		"go vet ./...",
+		"go vet ./internal/core ./internal/setup",
+		"nice -n 19 go vet -C " + root + "/_handoff/agy/fix-877 ./internal/setup/...",
+	}
+	for _, cmd := range allowed {
+		if !re.MatchString(cmd) {
+			t.Errorf("allowed command did not match: %q", cmd)
+		}
+	}
+	refused := []string{
+		"python3 -c true",
+		"sh -c true",
+		"nice -n 19 sh -c true",
+		"go test -exec helper ./...",
+		"go test -toolexec helper ./...",
+		"go vet -toolexec helper ./...",
+		"go test -o /tmp/out ./...",
+		"go test -c -o /tmp/out ./...",
+		"CGO_ENABLED=0 go test ./...",
+		"FOO=1 go vet ./...",
+		"cd " + root + " && go test ./...",
+		"go test ./...; id",
+		"go test ./... && id",
+		"go test ./... | cat",
+		"go test -run Foo|Bar ./...",
+		"go test -run 'Foo'|cat ./...",
+		"go test -run '' ./...",
+		"go test -timeout 0 ./...",
+		"go test -timeout 0s ./...",
+		"go test -timeout 500ms ./...",
+		"go test -timeout 100us ./...",
+		"go test -timeout 10ns ./...",
+		"go test -timeout 1m30s ./...",
+		"go test -timeout 1.5s ./...",
+		"go test -C " + root + "/.. ./...",
+		"go test -C " + root + "/../other ./...",
+		"go test -C " + root + "/.hidden ./...",
+		"go test ./../sibling/...",
+		"go test -C /tmp/other ./...",
+		"go test -C /tmp/cache/koinon/review-worktrees/review.1 ./...",
+		"go test -C " + root + "-other ./...",
+		"go test -C /tmp/synthetic-repoX1 ./...",
+		"go vet -C /tmp/other ./...",
+		"go test github.com/example/mod/...",
+		"go vet github.com/example/mod",
+		"go vet -race ./...",
+		"go vet -v ./...",
+		"go vet -count=1 ./...",
+		"go vet -timeout 30s ./...",
+		"go vet -run 'TestA' ./...",
+		"go vet -vettool=helper ./...",
+	}
+	for _, cmd := range refused {
+		if re.MatchString(cmd) {
+			t.Errorf("refused command matched focused rule: %q", cmd)
+		}
+	}
+	badRoots := []string{
+		"relative/path",
+		"/tmp/has space",
+		"/tmp/a/../b",
+		"/tmp/repo$x",
+		"/tmp/repo`x`",
+		"/tmp/repo;id",
+		"/tmp/repo&id",
+		"/tmp/repo|cat",
+		"/tmp/repo(1)",
+		"/tmp/repo*x",
+		"/tmp/repo?x",
+		"/tmp/repo[1]",
+		"/tmp/repo{a,b}",
+		"/tmp/~repo",
+		"/tmp/repo!1",
+		"/tmp/repo#1",
+	}
+	for _, bad := range badRoots {
+		if g, ok := agyFocusedGoCheckGrant(bad); ok {
+			t.Errorf("unsafe root %q accepted as %q", bad, g.rule())
+		}
+	}
+}
+
+// ReadAgyCheckFacts offers the focused rule only from a main checkout with an in-place .git
+// directory; linked worktrees and separate-git-dir layouts keep baseline grants with a note.
+func TestReadAgyCheckFactsFocusedGrantMainCheckoutOnly(t *testing.T) {
+	base := t.TempDir()
+	mainRepo := filepath.Join(base, "main-repo")
+	gitRun := func(dir string, args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = dir
+		cmd.Env = append(core.CleanGitEnvironment(),
+			"GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+os.DevNull,
+			"GIT_AUTHOR_NAME=test", "GIT_AUTHOR_EMAIL=test@example.invalid",
+			"GIT_COMMITTER_NAME=test", "GIT_COMMITTER_EMAIL=test@example.invalid")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	if err := os.MkdirAll(filepath.Join(mainRepo, ".koinon", "skills"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	const facts = "## Version\n1\n## Skill\ncheck\n## Sources\n- AGENTS.md\n## Base branch\norigin/develop\n## Required checks\ngo test ./...\ngo vet ./...\n"
+	if err := os.WriteFile(filepath.Join(mainRepo, ".koinon", "skills", "check.md"), []byte(facts), 0600); err != nil {
+		t.Fatal(err)
+	}
+	gitRun(mainRepo, "init", "-q")
+	gitRun(mainRepo, "add", ".koinon/skills/check.md")
+	gitRun(mainRepo, "commit", "-q", "-m", "initial")
+	linked := filepath.Join(base, "linked-wt")
+	gitRun(mainRepo, "worktree", "add", "-q", "--detach", linked, "HEAD")
+
+	resolvedMain, err := filepath.EvalSymlinks(mainRepo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantFocused, ok := agyFocusedGoCheckGrant(resolvedMain)
+	if !ok {
+		t.Fatalf("focused grant rejected resolved main repo %q", resolvedMain)
+	}
+	t.Chdir(mainRepo)
+	got := ReadAgyCheckFacts(context.Background())
+	wantMain := []agyCommandGrant{agyProjectGrants[0], agyProjectGrants[1], wantFocused}
+	if got.Note != "" || !slices.Equal(got.required, wantMain) {
+		t.Fatalf("main checkout facts: got %+v (note=%q), want %+v", got.required, got.Note, wantMain)
+	}
+
+	baseline := []agyCommandGrant{agyProjectGrants[0], agyProjectGrants[1]}
+	t.Chdir(linked)
+	if got := ReadAgyCheckFacts(context.Background()); !strings.Contains(got.Note, "main checkout") || !slices.Equal(got.required, baseline) {
+		t.Fatalf("linked worktree facts: got %+v (note=%q), want baseline with main-checkout note", got.required, got.Note)
+	}
+	if got := agyCheckFactsWithRoot(mainRepo, ""); !slices.Equal(got.required, baseline) {
+		t.Fatalf("empty mainRoot added focused grant: %+v", got.required)
+	}
+	if got := agyCheckFactsWithRoot(mainRepo, filepath.Join(base, "missing-target")); !slices.Equal(got.required, baseline) {
+		t.Fatalf("unresolvable mainRoot added focused grant: %+v", got.required)
+	}
+
+	sepWork := filepath.Join(base, "sep-work")
+	sepGit := filepath.Join(base, "custom-gitdir")
+	if err := os.MkdirAll(filepath.Join(sepWork, ".koinon", "skills"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sepWork, ".koinon", "skills", "check.md"), []byte(facts), 0600); err != nil {
+		t.Fatal(err)
+	}
+	gitRun(sepWork, "init", "-q", "--separate-git-dir="+sepGit)
+	t.Chdir(sepWork)
+	if got := ReadAgyCheckFacts(context.Background()); !strings.Contains(got.Note, "main checkout") || !slices.Equal(got.required, baseline) {
+		t.Fatalf("non-.git common dir added focused grant: %+v (note=%q)", got.required, got.Note)
+	}
+
+	sepDotWork := filepath.Join(base, "sep-dot-work")
+	sepDotMeta := filepath.Join(base, "metadata")
+	sepDotGit := filepath.Join(sepDotMeta, ".git")
+	if err := os.MkdirAll(filepath.Join(sepDotWork, ".koinon", "skills"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(sepDotMeta, ".koinon", "skills"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sepDotWork, ".koinon", "skills", "check.md"), []byte(facts), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sepDotMeta, ".koinon", "skills", "check.md"), []byte(facts), 0600); err != nil {
+		t.Fatal(err)
+	}
+	gitRun(sepDotWork, "init", "-q", "--separate-git-dir="+sepDotGit)
+	t.Chdir(sepDotWork)
+	if got := ReadAgyCheckFacts(context.Background()); !strings.Contains(got.Note, "main checkout") || !slices.Equal(got.required, baseline) {
+		t.Fatalf("separate metadata/.git common dir added focused grant: %+v (note=%q)", got.required, got.Note)
+	}
+
+	gitRun(sepDotWork, "commit", "-q", "--allow-empty", "-m", "empty")
+	sepDotLinked := filepath.Join(base, "sep-dot-linked")
+	gitRun(sepDotWork, "worktree", "add", "-q", "--detach", sepDotLinked, "HEAD")
+	if err := os.MkdirAll(filepath.Join(sepDotLinked, ".koinon", "skills"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sepDotLinked, ".koinon", "skills", "check.md"), []byte(facts), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(sepDotLinked)
+	if got := ReadAgyCheckFacts(context.Background()); !strings.Contains(got.Note, "main checkout") || !slices.Equal(got.required, baseline) {
+		t.Fatalf("linked worktree of separate metadata/.git (with metadata check facts) added focused grant: %+v (note=%q)", got.required, got.Note)
+	}
+}
