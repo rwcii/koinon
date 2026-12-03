@@ -561,6 +561,7 @@ func TestAgyWakeChooseHolderWaitsForInFlightSend(t *testing.T) {
 // Register waits for an in-flight wake targeting a participant or its current holder before
 // same-host succession retires and replaces the holder (#844).
 func TestAgyWakeRegisterSameHostSuccessorWaitsForInFlightSend(t *testing.T) {
+	enableAgyTestPlatform(t)
 	s, h, advance := successionStore(t)
 	ctx := context.Background()
 	repo := namedRepo(t, "koinon")
@@ -582,7 +583,11 @@ func TestAgyWakeRegisterSameHostSuccessorWaitsForInFlightSend(t *testing.T) {
 	}
 	wakeDone := make(chan error, 1)
 	go func() { wakeDone <- s.wakeStep(ctx) }()
-	<-started
+	select {
+	case <-started:
+	case err := <-wakeDone:
+		t.Fatalf("wakeStep finished without starting delivery: %v", err)
+	}
 
 	launch, err := s.CreateLaunch(ctx, LaunchTarget{Family: "agy", Directory: repo, CLI: "/synthetic/cli", HostPID: 100})
 	if err != nil {
