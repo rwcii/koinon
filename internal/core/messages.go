@@ -191,7 +191,9 @@ func (s *Store) Peers(ctx context.Context, caller Key) ([]Peer, bool, error) {
 }
 
 // filterPeers keeps the rows of the caller's own repository when sameRepository is set, and
-// the active rows when active is set (#909). The caller's own row always stays.
+// the active rows when active is set (#909). The caller's own row always stays. A caller
+// outside a repository has no other row of its repository, and the maintainer row is never
+// a row of a repository.
 func filterPeers(items []Peer, sameRepository, active bool) []Peer {
 	if !sameRepository && !active {
 		return items
@@ -204,7 +206,8 @@ func filterPeers(items []Peer, sameRepository, active bool) []Peer {
 	}
 	out := make([]Peer, 0, len(items))
 	for _, p := range items {
-		if !p.Self && (sameRepository && (p.Remote || p.Repository != repository) || active && p.State != "active") {
+		other := sameRepository && (p.Remote || p.Family == maintainerKey.Family || repository == "" || p.Repository != repository)
+		if !p.Self && (other || active && p.State != "active") {
 			continue
 		}
 		out = append(out, p)

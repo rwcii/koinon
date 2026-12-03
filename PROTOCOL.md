@@ -368,8 +368,8 @@ and maintainer keys.
 | `POST /v1/sessions/retire` | Mark an active session retired, retaining its record. |
 | `POST /v1/peers` | Each session's `name`, held `alias`, `family`, `state`, `repository`, optional `role` and `address`, true-only `holds_address` and `subagent`, and optional `succession` and fresh `naming`, for an active caller; never a wake target, directory or session ID. Optional
 `same_repository` keeps the rows of the caller's repository on this computer, with no maintainer
-row and no other computer's rows, and optional `active` keeps the active rows; the caller's own
-row always stays (#909). The caller's own row has true-only `self`, matched by its family and session; when the list is truncated, that row follows the listed rows, before the maintainer row. |
+row and no other computer's rows (a caller outside a repository gets only its own row), and
+optional `active` keeps the active rows; the caller's own row always stays (#909). The caller's own row has true-only `self`, matched by its family and session; when the list is truncated, that row follows the listed rows, before the maintainer row. |
 | `POST /v1/peers/status` | Resolve a published peer name or held alias and read public identity plus observed model, context and activity for an active caller. |
 | `POST /v1/messages/send` | Store one message for the session that a peer name or alias names, or queue one to NAME@COMPUTER on a paired computer; `reply_to` answers a message from another computer on its pair. |
 | `POST /v1/inbox/read` | Read session and held participant inboxes after their independent sequences. |
