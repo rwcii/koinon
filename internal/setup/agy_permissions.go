@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
@@ -174,7 +175,13 @@ func ReadAgyCheckFacts(ctx context.Context) AgyCheckFacts {
 		return AgyCheckFacts{Note: "Git did not return an absolute worktree path. Project check rules were skipped."}
 	}
 	mainRoot := resolveMainCheckout(ctx, root)
-	return agyCheckFactsWithRoot(root, mainRoot)
+	result := agyCheckFactsWithRoot(root, mainRoot)
+	if mainRoot == "" && result.Note == "" &&
+		slices.Contains(result.required, agyProjectGrants[0]) &&
+		slices.Contains(result.required, agyProjectGrants[1]) {
+		result.Note = "Focused Go check rule was not offered here; run setup from the main checkout with an in-place .git directory to offer it."
+	}
+	return result
 }
 
 func resolveMainCheckout(ctx context.Context, worktreeRoot string) string {
@@ -209,37 +216,14 @@ func resolveMainCheckout(ctx context.Context, worktreeRoot string) string {
 	if err != nil || !filepath.IsAbs(resolvedParent) {
 		return ""
 	}
-	if resolvedGitDir == resolvedCommon {
-		if resolvedRoot != resolvedParent {
-			return ""
-		}
-		return resolvedParent
-	}
-	check := exec.CommandContext(ctx, platform.GitExecutable(), "-C", resolvedParent,
-		"rev-parse", "--path-format=absolute", "--show-toplevel", "--git-dir", "--git-common-dir", "--is-inside-work-tree")
-	check.Env = append(core.CleanGitEnvironment(), "LC_ALL=C")
-	check.WaitDelay = 100 * time.Millisecond
-	checkOut, err := check.Output()
-	if err != nil {
+	if resolvedGitDir != resolvedCommon || resolvedRoot != resolvedParent {
 		return ""
 	}
-	lines := strings.Split(strings.TrimSuffix(string(checkOut), "\n"), "\n")
-	if len(lines) != 4 || lines[3] != "true" {
+	info, err := os.Lstat(filepath.Join(resolvedRoot, ".git"))
+	if err != nil || !info.IsDir() {
 		return ""
 	}
-	resolvedTop, err := filepath.EvalSymlinks(lines[0])
-	if err != nil || resolvedTop != resolvedParent {
-		return ""
-	}
-	resolvedParentGitDir, err := filepath.EvalSymlinks(lines[1])
-	if err != nil || resolvedParentGitDir != resolvedCommon {
-		return ""
-	}
-	resolvedParentCommon, err := filepath.EvalSymlinks(lines[2])
-	if err != nil || resolvedParentCommon != resolvedCommon {
-		return ""
-	}
-	return resolvedParent
+	return resolvedRoot
 }
 
 func agyCheckFacts(root string) AgyCheckFacts {
@@ -289,44 +273,11 @@ func agyCheckFactsWithRoot(root, mainRoot string) AgyCheckFacts {
 		}
 	}
 	if mainRoot != "" && slices.Contains(result.required, agyProjectGrants[0]) && slices.Contains(result.required, agyProjectGrants[1]) {
-		resolvedRoot, rootErr := filepath.EvalSymlinks(root)
-		resolvedMain, mainErr := filepath.EvalSymlinks(mainRoot)
-		if rootErr == nil && mainErr == nil {
-			if resolvedMain == resolvedRoot || mainCheckoutSelectsFocusedChecks(resolvedMain, catalog.Items[index].Facts) {
-				if focused, ok := agyFocusedGoCheckGrant(resolvedMain); ok {
-					result.required = append(result.required, focused)
-				}
+		if resolved, err := filepath.EvalSymlinks(mainRoot); err == nil {
+			if focused, ok := agyFocusedGoCheckGrant(resolved); ok {
+				result.required = append(result.required, focused)
 			}
 		}
 	}
 	return result
-}
-
-func mainCheckoutSelectsFocusedChecks(mainRoot string, schema *library.Facts) bool {
-	const filename = ".koinon/skills/check.md"
-	repository, err := library.OpenReadRoot(mainRoot)
-	if err != nil {
-		return false
-	}
-	defer repository.Close()
-	data, err := repository.ReadRegular(filename, library.MaxItemBytes)
-	if err != nil {
-		return false
-	}
-	facts, err := library.ParseFactValues(data, "check", schema)
-	if err != nil {
-		return false
-	}
-	var hasTest, hasVet bool
-	for _, line := range strings.Split(facts.Fields["Required checks"], "\n") {
-		line = strings.TrimSpace(line)
-		line = strings.TrimPrefix(line, "- ")
-		if agyProjectPatterns[0].MatchString(line) {
-			hasTest = true
-		}
-		if agyProjectPatterns[1].MatchString(line) {
-			hasVet = true
-		}
-	}
-	return hasTest && hasVet
 }

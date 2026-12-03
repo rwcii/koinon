@@ -3,7 +3,7 @@ pdr: "003"
 title: "Runtime Installation and Recovery"
 status: draft
 created: "2026-10-12"
-updated: "2026-12-02"
+updated: "2026-12-03"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -484,6 +484,23 @@ and Decision 6 gives what it then reports.
   and disposable 1.5.22 native proof, leaves the opt-in #853 review-session denies and
   existing Git permission classes as they are, and defers matching Go grants for Claude and
   Codex until their intended argument scope and native behavior are approved.
+- **Main-checkout-only offer (2026-12-03 06:45:27 UTC, decision board, Robert Capps):**
+  - **Context:** From a linked worktree, Git queries and a regular `.koinon/skills/check.md`
+    file could not distinguish an in-place main checkout from a separate `metadata/.git`
+    directory that also held check facts. The options were offering the focused rule only
+    when setup runs from the main checkout, keeping the linked-worktree heuristic and
+    accepting the wrong-root case, or adding a separate configuration path to record the
+    main checkout.
+  - **Decision:** Robert approved the recommendation: “Offer the focused #877 rule only when
+    setup runs from the main checkout.” Setup uses the current resolved Git worktree root
+    when that checkout holds its own in-place `.git` directory and its check facts select
+    both `go test ./...` and `go vet ./...`. From a linked worktree or separate Git
+    directory, setup offers the baseline checks and notes that running setup from the main
+    checkout offers the focused grant with the same approved command grammar.
+  - **Reason and scope:** Prevents a linked worktree from inferring an unrelated metadata
+    directory as `ROOT`. Setup in a linked worktree cannot create the focused grant; once
+    created from the main checkout, the grant still covers commands inside its approved
+    root.
 
 ### Alternatives Considered
 
@@ -501,6 +518,8 @@ and Decision 6 gives what it then reports.
 | Directory-specific `git -C` prefixes (#853) | Put each checkout directory before the command in its deny rule | Review checkout directories vary |
 | Exact per-line rules (#877) | Offer fixed literal commands from check facts | Avoids a new grammar, but ad hoc `-run` and package choices still prompt |
 | Keep Decision 4 as is (#877) | Leave the 2026-12-01 rule unchanged | Keeps agy waiting at a prompt on every focused check |
+| Linked-worktree root heuristic (#877) | Infer the main checkout from `--git-common-dir` and check facts when setup runs in a linked worktree | Cannot distinguish an in-place main checkout from a separate `metadata/.git` directory that also holds check facts |
+| Separate main-checkout configuration (#877) | Add a configuration path to record the main checkout for linked worktrees | Adds more design and configuration surface when running setup from the main checkout already suffices |
 
 ### Rationale
 
@@ -668,3 +687,4 @@ the approval of a plan; the rest is shipped behavior the maintainer has not yet 
 | 2026-12-02 | Decision 4: document managed Git configuration isolation and separate the Antigravity implementation design from the approvals (#853) |
 | 2026-12-02 | Decision 4: label the Git isolation and skill scope bullets as the authors' implementation design (#853) |
 | 2026-12-02 | Decision 4: record Robert Capps's approval of one grammar-bounded agy rule for focused `go test` and `go vet` checks with `-C` inside the project's main checkout (#877) |
+| 2026-12-03 | Decision 4: record Robert Capps's approval to offer the `#877` focused Go check rule from the main checkout only and record the Linux Antigravity CLI 1.5.22 native proof (#877) |

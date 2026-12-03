@@ -362,9 +362,9 @@ func TestAgyFocusedGoCheckRule(t *testing.T) {
 	}
 }
 
-// ReadAgyCheckFacts resolves ROOT to the main checkout from a linked worktree and omits the
-// focused rule (keeping baseline grants) whenever main-checkout resolution fails (#877).
-func TestReadAgyCheckFactsLinkedWorktreeUsesMainCheckout(t *testing.T) {
+// ReadAgyCheckFacts offers the focused rule only from a main checkout with an in-place .git
+// directory; linked worktrees and separate-git-dir layouts keep baseline grants with a note.
+func TestReadAgyCheckFactsFocusedGrantMainCheckoutOnly(t *testing.T) {
 	base := t.TempDir()
 	mainRepo := filepath.Join(base, "main-repo")
 	gitRun := func(dir string, args ...string) {
@@ -400,14 +400,18 @@ func TestReadAgyCheckFactsLinkedWorktreeUsesMainCheckout(t *testing.T) {
 	if !ok {
 		t.Fatalf("focused grant rejected resolved main repo %q", resolvedMain)
 	}
-	t.Chdir(linked)
+	t.Chdir(mainRepo)
 	got := ReadAgyCheckFacts(context.Background())
-	wantLinked := []agyCommandGrant{agyProjectGrants[0], agyProjectGrants[1], wantFocused}
-	if got.Note != "" || !slices.Equal(got.required, wantLinked) {
-		t.Fatalf("linked worktree facts: got %+v, want %+v", got.required, wantLinked)
+	wantMain := []agyCommandGrant{agyProjectGrants[0], agyProjectGrants[1], wantFocused}
+	if got.Note != "" || !slices.Equal(got.required, wantMain) {
+		t.Fatalf("main checkout facts: got %+v (note=%q), want %+v", got.required, got.Note, wantMain)
 	}
 
 	baseline := []agyCommandGrant{agyProjectGrants[0], agyProjectGrants[1]}
+	t.Chdir(linked)
+	if got := ReadAgyCheckFacts(context.Background()); !strings.Contains(got.Note, "main checkout") || !slices.Equal(got.required, baseline) {
+		t.Fatalf("linked worktree facts: got %+v (note=%q), want baseline with main-checkout note", got.required, got.Note)
+	}
 	if got := agyCheckFactsWithRoot(mainRepo, ""); !slices.Equal(got.required, baseline) {
 		t.Fatalf("empty mainRoot added focused grant: %+v", got.required)
 	}
@@ -425,8 +429,8 @@ func TestReadAgyCheckFactsLinkedWorktreeUsesMainCheckout(t *testing.T) {
 	}
 	gitRun(sepWork, "init", "-q", "--separate-git-dir="+sepGit)
 	t.Chdir(sepWork)
-	if got := ReadAgyCheckFacts(context.Background()); got.Note != "" || !slices.Equal(got.required, baseline) {
-		t.Fatalf("non-.git common dir added focused grant: %+v", got.required)
+	if got := ReadAgyCheckFacts(context.Background()); !strings.Contains(got.Note, "main checkout") || !slices.Equal(got.required, baseline) {
+		t.Fatalf("non-.git common dir added focused grant: %+v (note=%q)", got.required, got.Note)
 	}
 
 	sepDotWork := filepath.Join(base, "sep-dot-work")
@@ -435,16 +439,19 @@ func TestReadAgyCheckFactsLinkedWorktreeUsesMainCheckout(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(sepDotWork, ".koinon", "skills"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.MkdirAll(sepDotMeta, 0700); err != nil {
+	if err := os.MkdirAll(filepath.Join(sepDotMeta, ".koinon", "skills"), 0700); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(sepDotWork, ".koinon", "skills", "check.md"), []byte(facts), 0600); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.WriteFile(filepath.Join(sepDotMeta, ".koinon", "skills", "check.md"), []byte(facts), 0600); err != nil {
+		t.Fatal(err)
+	}
 	gitRun(sepDotWork, "init", "-q", "--separate-git-dir="+sepDotGit)
 	t.Chdir(sepDotWork)
-	if got := ReadAgyCheckFacts(context.Background()); got.Note != "" || !slices.Equal(got.required, baseline) {
-		t.Fatalf("separate metadata/.git common dir added focused grant: %+v", got.required)
+	if got := ReadAgyCheckFacts(context.Background()); !strings.Contains(got.Note, "main checkout") || !slices.Equal(got.required, baseline) {
+		t.Fatalf("separate metadata/.git common dir added focused grant: %+v (note=%q)", got.required, got.Note)
 	}
 
 	gitRun(sepDotWork, "commit", "-q", "--allow-empty", "-m", "empty")
@@ -457,7 +464,7 @@ func TestReadAgyCheckFactsLinkedWorktreeUsesMainCheckout(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Chdir(sepDotLinked)
-	if got := ReadAgyCheckFacts(context.Background()); got.Note != "" || !slices.Equal(got.required, baseline) {
-		t.Fatalf("linked worktree of separate metadata/.git added focused grant: %+v", got.required)
+	if got := ReadAgyCheckFacts(context.Background()); !strings.Contains(got.Note, "main checkout") || !slices.Equal(got.required, baseline) {
+		t.Fatalf("linked worktree of separate metadata/.git (with metadata check facts) added focused grant: %+v (note=%q)", got.required, got.Note)
 	}
 }
