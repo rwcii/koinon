@@ -14,6 +14,18 @@ launch is in `spin-up`; a stop is in `spin-down`; a restart is in `recover-team`
 installed `koinon guide --agent FAMILY` for the runtime's commands, and the private, ignored team
 manifest for the members, their panes and their approved work.
 
+## Work back from the goal
+
+Before a timeline, a card, or a report that a goal is not possible, work out the
+shortest path from the goal and the known facts (PDR 002, Decision 5).
+
+1. Read the code that each claim on that path depends on.
+2. Keep only the checks that prove correctness. A gate that the goal does not need stays
+   out of the path.
+3. Put the peer findings together before you write a card.
+4. A report that the goal is not possible names at least one alternative that was
+   examined, and why that alternative does not meet the goal.
+
 ## Review before you relay
 
 When the manifest lists teams, use it to find your team and its deliverable. When the
@@ -86,6 +98,9 @@ Decision 3).
 
 At the fact **Check interval**, and when an event asks for it:
 
+Before a timeline, a card, or a report that a goal is not possible, follow **Work back
+from the goal**.
+
 1. Review before you relay: read your inbox and `decision_pending`, page by page, read the named
    primary source for each member claim, proposal or escalation, judge it with the questions in
    **Review before you relay**, correct unsupported or wrong claims with evidence before relay,
@@ -122,7 +137,8 @@ stop and a restart with no handoff.
 ## Report
 
 Report the watch's state and ID, each prompt that you answered or did not answer with its
-member and reason, the changes of each team check, and each stop or restart.
+member and reason, the changes of each team check, and each stop or restart. A report that
+a goal is not possible follows **Work back from the goal**.
 
 ## Repository facts
 

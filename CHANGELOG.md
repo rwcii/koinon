@@ -5,6 +5,10 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- The `coordinate` skill works back from the goal before a timeline, a card, or a report
+  that a goal is not possible. It reads the code that each claim depends on, keeps the
+  checks that prove correctness, puts peer findings together before a card, and names at
+  least one alternative that was examined (#895).
 - Record the two Codex command-review refusals on approved board actions and the scope of
   the verdict-bound executor (#893).
 - Antigravity context cycles accept strictly increasing `step_index` values with gaps before
