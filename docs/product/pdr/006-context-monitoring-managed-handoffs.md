@@ -137,9 +137,10 @@ confirm within 10 minutes, or whose submission it cannot prove, turns the Enable
 daemon never types `/compact` twice for one crossing; the session then gets no compaction
 until it is enabled again.
 
-**Claude's native percentage (#908, 2026-12-03).** Robert Capps directed the team to read
-actual usage from the running agent after Claude's native status line and the raw token
-ratio disagreed. Claude Code 2.1.336 reported 348,135 tokens against a window of 1,000,000
+**Claude's native percentage (#908, 2026-12-03).** Robert Capps said in the terminal
+that “the fix is to read the actual context size from the running agent” after Claude's
+native status line and the raw token ratio disagreed. Claude Code 2.1.336 reported
+348,135 tokens against a window of 1,000,000
 for a session that Claude showed at 85%. Comparing the counts would miss the session's
 40% handoff threshold. The agents chose the valid native percentage for the threshold
 comparison, including when the observation has no usable counts. Keep the raw counts
