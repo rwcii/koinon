@@ -596,7 +596,7 @@ paths/connections and optional terminal operations.
 ## DeepSeek
 DeepSeek uses the command path until its MCP support is verified, with this session's ID:
   koinon register --as deepseek:$DSH_SESSION_ID
-  koinon peers --as deepseek:$DSH_SESSION_ID --same-repository --active
+  koinon peers --as deepseek:$DSH_SESSION_ID
   koinon library list --as deepseek:$DSH_SESSION_ID
   koinon library read skill.pickup --as deepseek:$DSH_SESSION_ID
   koinon room list --as deepseek:$DSH_SESSION_ID
@@ -608,7 +608,7 @@ DeepSeek uses the command path until its MCP support is verified, with this sess
   koinon decision create --as deepseek:$DSH_SESSION_ID --reference REF --title 'title' --kind decision --key KEY --deadline UNIX_SECONDS
   koinon decision edit --as deepseek:$DSH_SESSION_ID --reference REF --if-revision REVISION --title 'title'
   koinon decision history --as deepseek:$DSH_SESSION_ID --reference REF
-  koinon decision pending --as deepseek:$DSH_SESSION_ID --summary --limit 5
+  koinon decision pending --as deepseek:$DSH_SESSION_ID
   koinon decision ack --as deepseek:$DSH_SESSION_ID --verdict VERDICT_ID
   koinon decision close --as deepseek:$DSH_SESSION_ID --reference REF --if-revision REVISION --key KEY --deadline UNIX_SECONDS
   koinon decision restore --as deepseek:$DSH_SESSION_ID --reference REF
@@ -635,7 +635,8 @@ The cycle runs only while this session's model is the harness's default model, b
 session takes the default (model_not_default); overwatch never changes a harness setting.
 ### Recommended permissions
 Approve the commands above and koinon guide --agent deepseek in this session's command
-approval flow. For optional cycle detail, the exact guide command is
+approval flow. For managed pickup, also approve the bounded command examples in the
+cycle guide. The exact command that shows them is
 koinon guide --agent deepseek --section managed-cycle.
 The live wake was proven with DeepSeek Harness 0.2.0-rc.2 (#199).
 See https://github.com/rwcii/koinon/blob/develop/docs/PERMISSIONS.md for the tools and

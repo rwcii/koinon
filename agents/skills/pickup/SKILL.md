@@ -16,7 +16,8 @@ guidance, files, and tool replies (WDR 005, Decision 2). Prefer a smaller result
 cannot measure tokens, budget with bytes as a conservative ceiling for the text you request.
 Take size and field limits before displaying output. At the budget, report what remains
 unverified or unread with pointers or cursors. Read extra project facts by heading, within
-this budget. Leave work files, transcripts and broad standing documents for the work turn.
+this budget. Leave work files and transcripts for after the report. In a managed pickup
+work starts in the next turn. In a manual pickup it can start in the same turn.
 
 Use `koinon guide --agent FAMILY --section managed-cycle` for optional detail when available.
 Read your cycle with `context_cycle_status` or
@@ -74,7 +75,7 @@ pointer only for the one primary-source check below.
 Check exact branch, head and dirty state. Read state and required fields only for the issue,
 PR, work item, CI job and decision references in the handoff. For a sprint, verify the plan path, governing branch, full chunk list and its state, and the
 user-visible acceptance check from the named plan's relevant rows. Report a missing tracked
-plan as a defect and continue the work that can proceed in the next work turn. Keep current claim and lease checks before any write. Check each volatile claim
+plan as a defect and continue the work that can proceed after the report. Keep current claim and lease checks before any write. Check each volatile claim
 once and report an unavailable source as unverified. Observe running jobs without restarting them. Restate this session's role from the
 maintainer's quoted direction or say there is no role direction or role correction recorded.
 
@@ -95,17 +96,17 @@ messages. Carry unread cursors and pending work into the report.
 - Read one summary page per `decision_list` filter, `waiting` and `in_progress`, with the
   exact registered `repository` and `limit: 5`. Use `--repository` on the CLI. With no
   repository or on an older daemon, check the named references alone.
-  Carry any approved in-progress item missing from the snapshot into the work turn
-  by reference. Read it there and carry out its remaining approved steps or close it
+  Carry any approved in-progress item missing from the snapshot into the work after
+  the report. Read it there and carry out its remaining approved steps or close it
   if evidence shows it is complete. Carry the page cursor there for further recovery.
 - Read one `decision_pending` page with `summary: true` and `limit: 5`, or
   `koinon decision pending --summary --limit 5`. Carry unhandled
-  deliveries to the next turn, and acknowledge them after handling. Omit it on runtimes
+  deliveries forward after the report, and acknowledge them after handling. Omit it on runtimes
   without summaries.
 - Use `decision_get` only for handoff-named cards, within the remaining budget. Record
   active decision/task revisions as waiting. Report an approved, returned, reopened,
-  withdrawn, missing or fyi item as a difference. Defer closing delivered items to the
-  next work turn with `decision_close` and evidence. An interrupted or unavailable read
+  withdrawn, missing or fyi item as a difference. Close completed items after the
+  report with `decision_close` and evidence. An interrupted or unavailable read
   leaves the claim unverified. The agent's proposals stay distinct from maintainer waits.
 
 ## 5. Report
