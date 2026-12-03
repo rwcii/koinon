@@ -205,7 +205,7 @@ func Run(ctx context.Context, o Options) (Report, error) {
 	case "opencode":
 		err = openCodePlugin(o, &report)
 	case "grok":
-		report.Note = grokNote(ctx, cli)
+		report.Note = grokNote(ctx, cli, o.AgyChecks)
 		var result StatusLineResult
 		result, err = GrokStatusLine(o.Binary, o.StateDir, grokConfigFile(o), false)
 		report.StatusLine = &result
@@ -284,8 +284,8 @@ const grokVersion = "1.0.50"
 
 // grokNote reports the Grok Build version that setup saw and the permission rule that
 // setup recommends but does not write (#254 chunk 02, items 9 and 10).
-func grokNote(ctx context.Context, cli string) string {
-	note := "Use Grok's default mode ([cli] use_leader off) for Koinon sessions. To allow the Koinon tools, start with koinon grok --allow 'MCPTool(koinon__*)'; setup wrote no permission rule."
+func grokNote(ctx context.Context, cli string, checks AgyCheckFacts) string {
+	note := "Use Grok's default mode ([cli] use_leader off) for Koinon sessions. To allow the Koinon tools, start with " + grokLaunch(checks) + "; setup wrote no permission rule."
 	out, err := runCLI(ctx, cli, "--version")
 	fields := strings.Fields(out)
 	switch {

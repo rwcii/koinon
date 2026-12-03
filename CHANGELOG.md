@@ -5,6 +5,28 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- Record the two Codex command-review refusals on approved board actions and the scope of
+  the verdict-bound executor (#893).
+- Antigravity context cycles accept strictly increasing `step_index` values with gaps before
+  the `context_cycle_ready` step while still treating a gap after the ready report as
+  `history_unread`. For Antigravity only, a `ready_timeout.history_unread` end before any
+  pane input keeps the session's Enable without re-arming the same context epoch's threshold
+  crossing (separate from `waiting_ready_timeout`'s once-per-epoch retry) and records
+  `ready_timeout.history_unread` (#897).
+- `koinon install` and `koinon setup` offer exact check-fact Go and `gofmt` rules for Claude
+  (`Bash(...)` in `~/.claude/settings.json`) when `.koinon/skills/check.md` lists `go test ./...`,
+  `go test -race -timeout DURATION ./...`, `go vet ./...`, or `gofmt -l .`, offer
+  `prefix_rule(pattern=["gofmt", "-l", "."], decision="allow")` for Codex in
+  `$CODEX_HOME/rules/koinon.rules` (deferring Codex `go test` and `go vet` prefix rules because
+  Codex `prefix_rule` allows trailing Go flags), and document Antigravity CLI's compound-command
+  and multi-line script evaluation limits in `docs/PERMISSIONS.md` and `koinon guide --agent agy`
+  (#896).
+- `koinon setup grok` and `koinon install` name exact check-fact rules on the Grok launch
+  command when `.koinon/skills/check.md` lists them (#902). The rules are whole-command
+  `Bash` globs for `go test ./...`, `go test -race -timeout DURATION ./...`, `go vet ./...`
+  and `gofmt -l .`. A `Bash` rule with no glob metacharacter matches a command that starts
+  with the rule text on Grok Build 1.0.100, so the offered rule writes the command's last
+  dot as `[.]`. Setup still writes no permission file.
 - `koinon verdict exec` runs a GitHub merge or Git push bound to an approved local decision
   card and records the attempt on the local board (#852). Merge-only cards name the base
   branch and full head. An item card can authorize both repeated non-force work-branch
@@ -28,6 +50,12 @@ into a dated release section when promoted to `main`.
 - The `ship` skill describes item and merge-only cards. `scripts/board-verdict.sh`
   accepts item approvals after `preflight`, `peer-review` and `refusal-review` pass
   on the live head. The maintainer merges Koinon's promotion pull requests to `main` (#852).
+- `koinon install` and `koinon setup agy` offer one grammar-bounded rule for focused `go test`
+  and `go vet` checks with optional `nice -n 19`, optional `-C` inside the project's main
+  checkout, separate test/vet flag branches, and paired single-quoted `-run` patterns when run
+  from the main checkout with an in-place `.git` directory and check facts listing both
+  `go test` and `go vet`. The `peer-review` and `pair` skills direct Antigravity to use
+  `go test -C` and `go vet -C` in place of `cd` inside that approved root (#877).
 - `koinon review-worktree` manages detached review checkouts in a fixed private directory
   (#853). Both review skills point to the installed family guide for checkout and cleanup.
   The Antigravity guide supplies opt-in session settings with scoped managed commands and
@@ -107,6 +135,18 @@ into a dated release section when promoted to `main`.
   reports the API status and a bounded reason. When every lens hits the same API error, the
   run explains once why the head was not reviewed. Worker response details stay local (#835).
 - `koinon review-worktree` reports local command errors separately from daemon connection errors (#890).
+- Added the `comment-audit` skill for scoped code-comment audits against the readability rule,
+  renamed `refusal-review` to `source-review` and `refusal-audit` to `source-audit` with
+  code-comment checks folded in, and updated the catalog and OpenCode wrappers. `koinon install`
+  and daemon startup delete exact unmodified retired `koinon-refusal-review` and
+  `koinon-refusal-audit` skill entries and OpenCode commands while keeping edited or linked
+  entries as `kept`. Adopters with custom `.koinon/skills/refusal-review.md` or
+  `.koinon/skills/refusal-audit.md` fact files should rename them to `source-review.md` and
+  `source-audit.md` on upgrade (#887).
+- Koinon recognizes a self-updated Grok Build executable named `grok-VERSION-OS-ARCH` (#901).
+  VERSION is `X.Y.Z` or `X.Y.Z-suffix`, and OS-ARCH is `linux` or `macos` with `x86_64` or
+  `aarch64`. The unversioned Linux names stay recognized. A literal ` (deleted)` suffix is
+  still not a Grok name. `agent leader` on a versioned name is still `grok_leader_mode`.
 
 ## 2026-12-02 — Pair quality reports and preflight evidence
 

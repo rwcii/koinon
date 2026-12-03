@@ -332,6 +332,16 @@ func ensurePickupSkills(logEvent func(string, map[string]any)) {
 			}
 		}
 	}
+	for _, name := range core.RetiredTeamSkillNames() {
+		for _, root := range roots {
+			path := root.Path(name)
+			if result, err := core.RemoveRetiredTeamSkill(path); err != nil {
+				logEvent("team_skill", map[string]any{"family": root.Family, "path": path, "result": "failed", "code": "write_failed"})
+			} else if result == "removed" || result == "kept" {
+				logEvent("team_skill", map[string]any{"family": root.Family, "path": path, "result": result})
+			}
+		}
+	}
 	// OpenCode's slash commands, in its existing configuration directory (#603); a file that
 	// stays the person's is logged as kept.
 	opencode := core.OpenCodeConfigRoot(os.Getenv("XDG_CONFIG_HOME"), home)
@@ -350,6 +360,14 @@ func ensurePickupSkills(logEvent func(string, map[string]any)) {
 			logEvent("opencode_command", map[string]any{"path": path, "result": "failed", "code": "write_failed"})
 		} else if result == "kept" {
 			logEvent("opencode_command", map[string]any{"path": path, "result": "kept"})
+		}
+	}
+	for _, name := range core.RetiredTeamSkillNames() {
+		path := core.OpenCodeCommandPath(opencode, name)
+		if result, err := core.RemoveOpenCodeCommand(path); err != nil {
+			logEvent("opencode_command", map[string]any{"path": path, "result": "failed", "code": "write_failed"})
+		} else if result == "removed" || result == "kept" {
+			logEvent("opencode_command", map[string]any{"path": path, "result": result})
 		}
 	}
 }
@@ -815,7 +833,7 @@ func agentCommand(ctx context.Context, args []string, in io.Reader, out io.Write
 	if err := flags.Parse(args[2:]); err != nil || flags.NArg() != 0 {
 		return errors.New("invalid setup options; use koinon --help")
 	}
-	if o.Family == "agy" && !o.RemoveStatusLine {
+	if (o.Family == "agy" || o.Family == "claude" || o.Family == "codex" || o.Family == "grok") && !o.RemoveStatusLine {
 		o.AgyChecks = setup.ReadAgyCheckFacts(ctx)
 	}
 	report, err := setup.Run(ctx, o)

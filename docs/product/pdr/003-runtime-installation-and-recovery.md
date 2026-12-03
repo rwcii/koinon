@@ -3,7 +3,7 @@ pdr: "003"
 title: "Runtime Installation and Recovery"
 status: draft
 created: "2026-10-12"
-updated: "2026-12-02"
+updated: "2026-12-03"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -446,6 +446,194 @@ and Decision 6 gives what it then reports.
 - **Review when:** Antigravity changes its matching, settings precedence or working-directory
   support.
 
+**Focused Go checks for agy (#877).**
+
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-02 15:36:30 UTC (decision board, revision 2, “Approved”).
+- **Context:** The 2026-12-01 Decision 4 rule gave agy exact anchored `go test` and `go vet`
+  checks with no path argument. Because agy CLI 1.5.22's terminal tool has no working-directory
+  field, focused review checks (`-run`, package lists, `-count`, `-v`, `nice -n 19`, and `cd`
+  chains) prompted on every review. The options were one grammar-bounded rule with `-C` inside
+  the project's checkout, exact per-line rules from check facts, or keeping Decision 4 as is.
+- **Decision:** Robert Capps's decision-board verdict was “Approved” (revision 2) on “Offer
+  one grammar-bounded agy rule for focused Go checks, with `-C` only inside this project's
+  checkout.” This changes the 2026-12-01 `"no path argument"` rule for one grammar-bounded rule
+  when a project's check facts list both `go test` and `go vet`.
+- **Grammar and quoting (agents' design):** `koinon install` and `koinon setup agy` offer one
+  anchored user-level rule allowing optional `nice -n 19`, then `go test` or `go vet`, then
+  optional `-C ROOT[/sub...]` (where `ROOT` is the project's resolved and regex-escaped main
+  checkout path—single-quoted as `-C 'ROOT[/sub...]'` when `ROOT` contains characters outside
+  `[A-Za-z0-9_./-]`, excluding paths containing a single quote or control character with a
+  user-visible note because a single quote cannot sit inside a single-quoted `-C` argument—and
+  each subdirectory component starts with `[A-Za-z0-9_]`, excluding `..`), separate flag
+  branches so test flags (`-race`, `-v`, `-count=N`, `-timeout N[smh]` with a positive integer
+  and one unit, `-run 'NAMES'` in paired single quotes) never match `go vet`, and one or more
+  `./pkg` or `./...` package arguments. The `peer-review` and `pair` skills tell agy to use
+  `go test -C` and `go vet -C` in place of `cd`.
+- **Reason and scope:** Removes repeated permission prompts on focused Go review checks so
+  assigned work does not stall. Limits: the rule runs code of any branch inside `ROOT` (the
+  same class as the approved `go test ./...`); a regex cannot resolve symlinks inside `ROOT`
+  that point outside it; `-C` targeting a checkout outside `ROOT` — including a managed review
+  tree under `~/.cache/koinon/review-worktrees` — stays outside the approved root boundary and
+  still prompts; the form without `-C` (`./` paths only) matches in every agy workspace as
+  `go test ./...` does; `gofmt` and `git diff --check` keep their exact forms, and compound
+  commands (`cd ... && ...` or `go vet ... && go test ...`) still prompt.
+- **Native proof (2026-12-03, Linux Antigravity CLI 1.5.22):** Disposable `--print`
+  `accept-edits` sessions with `--settings` holding only the generated focused rule (no live
+  daemon or real settings modified) ran all five allowed standalone forms without prompting
+  (`go test -race -count=1 ./pkg`, `go test -v -timeout 30s -run '^TestPass|TestOther$' ./pkg`,
+  `nice -n 19 go test -C ROOT/subwt -race -count=1 -run 'TestPass' ./pkg`, `go vet ./pkg`, and
+  `nice -n 19 go vet -C ROOT/subwt ./pkg`), and recorded `denied_actions` (would prompt) on all
+  seven refused standalone forms (`-exec`, `-toolexec`, `-o`, `-C` on a managed review tree
+  outside `ROOT`, `-C ROOT/../other`, `go vet -race`, unquoted `|`) and on both compound
+  commands (`cd ROOT/subwt && go test ./pkg` and `go vet ./pkg && go test ./pkg`). macOS
+  evidence is tracked in #872.
+- **Scope confirmation (2026-12-02 23:58:56 UTC, decision board, Robert Capps):** After a
+  local stopgap allowed `command(go)` and `command(gofmt)` on one machine and a proposal
+  considered wider command-name Go/gofmt grants for Antigravity, Claude and Codex, Robert
+  approved the recommendation: “Keep the approved Antigravity focused check rule for #877
+  and defer broader installed grants.” The approved text keeps the bounded Antigravity rule
+  and disposable 1.5.22 native proof, leaves the opt-in #853 review-session denies and
+  existing Git permission classes as they are, and defers matching Go grants for Claude and
+  Codex until their intended argument scope and native behavior are approved.
+- **Main-checkout-only offer (2026-12-03 06:45:27 UTC, decision board, Robert Capps):**
+  - **Context:** From a linked worktree, Git queries and a regular `.koinon/skills/check.md`
+    file could not distinguish an in-place main checkout from a separate `metadata/.git`
+    directory that also held check facts. The options were offering the focused rule only
+    when setup runs from the main checkout, keeping the linked-worktree heuristic and
+    accepting the wrong-root case, or adding a separate configuration path to record the
+    main checkout.
+  - **Decision:** Robert approved the recommendation: “Offer the focused #877 rule only when
+    setup runs from the main checkout.” Setup uses the current resolved Git worktree root
+    when that checkout holds its own in-place `.git` directory and its check facts select
+    both `go test ./...` and `go vet ./...`. From a linked worktree or separate Git
+    directory, setup offers the baseline checks and notes that running setup from the main
+    checkout offers the focused grant with the same approved command grammar.
+  - **Reason and scope:** Prevents a linked worktree from inferring an unrelated metadata
+    directory as `ROOT`. Setup in a linked worktree cannot create the focused grant; once
+    created from the main checkout, the grant still covers commands inside its approved
+    root.
+
+**Claude and Codex exact project check rules and Antigravity script guidance (#896)**
+
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-03 08:54:53 UTC.
+- **Context:** On 2026-12-02 23:58:56 UTC, Robert Capps approved keeping #877 within the bounded
+  Antigravity focused Go check rule and deferring matching Go grants for Claude and Codex until
+  their argument scope and native behavior were approved. Issue #896 tracks (1) Go and `gofmt`
+  rules for Claude and Codex, (2) Antigravity multi-line script prompts, and (3) read-only
+  `git -C` and local signed commits if prompts continue. Neither Claude `Bash(...)` globs nor
+  Codex `prefix_rule` can reject `-exec`, `-toolexec` or external modules when given a bare
+  `go test` prefix. The options were exact check-fact rules for Claude and Codex with
+  Antigravity standalone-command guidance, broader prefix rules (`Bash(go test *)`,
+  `prefix_rule(pattern=["go", "test"])`, etc.), or deferring Claude and Codex Go rules and
+  shipping only the Antigravity documentation.
+- **Decision:** Robert's decision-board verdict was “Approved” (revision 1) on “Offer exact
+  check-fact Go and gofmt rules for Claude and Codex, and document Antigravity's
+  standalone-command pattern.” The approved option states:
+  1. When `.koinon/skills/check.md` lists `go test ./...`, `go test -race -timeout DURATION ./...`,
+     `go vet ./...`, or `gofmt -l .`, `koinon install` and `koinon setup` offer the matching exact
+     rules: `Bash(...)` entries for Claude (`~/.claude/settings.json`) and exact-token
+     `prefix_rule` entries for Codex (`~/.codex/rules/koinon.rules`).
+  2. Verify native rule matching on disposable Claude 2.1.335 and Codex 0.173.0 configurations
+     without changing real settings.
+  3. Document Antigravity's verified compound-command limit in `docs/PERMISSIONS.md` and
+     `koinon guide --agent agy`: run one standalone command per terminal call or use a script file.
+  4. Keep read-only `git -C` and local signed commit rules out of setup unless prompts recur
+     (#896 item 3).
+  5. Record the decision in PDR 003 Decision 4.
+- **Reason and scope:** Exact check-fact rules remove full-suite check prompts for Claude and
+  Codex without allowing `-exec`, `-toolexec`, `gofmt -w`, or external packages. Documenting
+  Antigravity's compound-command limit gives agents a reliable pattern without a global
+  `command(bash -c)` grant. Limits: exact rules do not cover ad hoc focused `go test -run` or
+  package-list commands for Claude and Codex; Codex `prefix_rule` still permits trailing tokens
+  after `./...`; read-only `git -C` and signed commits stay deferred unless prompts continue.
+  In disposable native checks on 2026-12-03, Claude Code 2.1.335 accepted all four exact
+  `Bash(...)` rules in `claude doctor` (with an invalid-rule negative control rejected) and, in a
+  disposable `claude -p --setting-sources "" --settings FILE --permission-mode default` session,
+  ran `gofmt -l .` with zero permission denials while blocking the nearby unlisted command
+  `gofmt -l main.go` (`permission_denials` recorded). Codex 0.173.0 `codex execpolicy check`
+  matched all four exact `prefix_rule` entries with `decision: "allow"` while leaving
+  `go test -exec helper ./...`, `go test -toolexec helper ./...`, `go vet -vettool=helper ./...`,
+  `gofmt -w .`, `go run example.com/mod`, and `go test ./internal/setup` unmatched.
+- **Review when:** Claude or Codex changes rule matching, or prompts recur for focused Go checks,
+  read-only `git -C`, or local signed commits.
+
+**Codex Go test deferral (#896)**
+
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-03 11:05:44 UTC (decision board, revision 1, “Approved”).
+- **Context:** The earlier 2026-12-03 `#896` approval offered four exact project check shapes
+  for Claude and Codex. Because Codex `prefix_rule` entries match leading tokens, the two
+  `go test` rules also matched trailing flags (`go test ./... -exec`, `-toolexec`, `-c -o`)
+  beyond the approved forms. The options were deferring the two Codex `go test` grants for
+  v0.13.8 (while checking the remaining Codex offers against the approved scope) or designing
+  an exact Codex check command before release.
+- **Decision:** Robert Capps's decision-board verdict was “Approved” (revision 1) on “Defer the
+  two Codex Go test grants for v0.13.8.” The approved recommendation states: “Omit the two
+  Codex Go test grants from setup and install. Keep Claude and Grok at their reviewed scope.
+  Check the remaining Codex offers against the approved scope and record the native limits and
+  this decision in PDR 003 Decision 4.”
+- **Reason and scope:** The Codex `go test` prefix rules allow trailing flags beyond the four
+  approved check forms. Claude and Grok keep all four exact shapes.
+- **Review when:** an exact Codex check command or non-prefix Codex rule syntax is designed.
+
+**Codex Go vet deferral (#896)**
+
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-03 11:13:58 UTC (decision board, revision 1, “Approved”).
+- **Context:** Following the 2026-12-03 11:05:44 UTC direction to check the remaining Codex
+  offers against the approved scope, probing Go 1.26.6 showed that
+  `go vet ./... -vettool=/bin/true` executed `/bin/true -flags` (`go vet ./...
+  -toolexec=/bin/true` failed as a malformed import path), whereas `gofmt -l . -w` treated `-w`
+  as a file path (`lstat -w: no such file or directory`). The options were deferring the Codex
+  `go vet ./...` grant for v0.13.8 (keeping the Codex `gofmt -l .` offer with its native prefix
+  limit documented) or designing an exact Codex check command before release.
+- **Decision:** Robert Capps's decision-board verdict was “Approved” (revision 1) on “Defer the
+  Codex Go vet grant for v0.13.8.” The approved recommendation states: “Omit the Codex Go vet
+  grant from setup and install. Keep the Codex gofmt offer with its native limit stated. Keep
+  Claude and Grok at their reviewed scope. Record the decision and probe evidence in PDR 003
+  Decision 4.”
+- **Reason and scope:** The Codex `go vet` prefix rule permits a trailing `-vettool` flag that
+  starts a user-selected helper beyond the four approved check shapes. For `gofmt -l .`, Codex
+  `prefix_rule` permits trailing path arguments after `.`, which `gofmt -l` treats as paths to
+  list rather than write flags (`gofmt -l . -w` failed with `lstat -w: no such file or
+  directory`); on Codex 0.173.0, isolated `codex execpolicy check` matched `gofmt -l .` with
+  `decision: "allow"` while leaving `gofmt -w .`, `go vet ./...`, and `go test ./...`
+  unmatched. `gofmt -l .` is therefore retained for Codex, and Claude and Grok keep all four
+  exact shapes.
+- **Review when:** an exact Codex check command or non-prefix Codex rule syntax is designed.
+
+**Grok exact project check rules (#902)**
+
+- **Decided by:** Robert Capps (instruction to fix the Grok prompt defect); exact launch-flag
+  implementation is **agents' design** reusing the four check shapes approved in #896.
+- **Date:** 2026-12-03.
+- **Context:** A Grok session stops at a permission prompt for a shell command that is not
+  read-only. Setup offered Grok only `koinon grok --allow 'MCPTool(koinon__*)'`. After the
+  Grok prompt report and #902 filing, Robert Capps directed: “file an issue and fix it. let's
+  drive to a new release ASAP, I need grok operational.” The options for implementing the fix
+  were offering the four exact check-fact commands in Grok's allow syntax, offering a plain
+  `Bash(...)` prefix, or leaving Go checks on the prompt path.
+- **Decision (agents' design):** When `.koinon/skills/check.md` lists `go test ./...`,
+  `go test -race -timeout DURATION ./...`, `go vet ./...` or `gofmt -l .`, `koinon install`
+  and `koinon setup grok` offer that command on the Grok launch line. The offered rule is a
+  whole-command glob: the command's last `.` is written as `[.]`, as in
+  `Bash(go test ./..[.])` and `Bash(gofmt -l [.])`. Setup writes no permission file. The
+  four shapes match the #896 check-fact rule. Claude and Codex keep their own offers in #896.
+- **Reason and scope:** On Grok Build 1.0.100 a `Bash` rule with no glob metacharacter
+  matches a command that starts with the rule text. A disposable settings file allowed
+  `gofmt -l . extra` under `Bash(gofmt -l .)`. The same build, with `GROK_HOME` and `HOME`
+  set aside and `permission_mode = dontAsk`, allowed the four exact commands under the
+  whole-command globs and left a trailing argument, `gofmt -w .`, `gofmt -l main.go`,
+  `go test -exec`, `go test -toolexec`, `go vet -vettool` and `go test ./internal/setup`
+  unrun. A launch flag with the same glob spelling allowed `gofmt -l .` and a dotted
+  duration `go test -race -timeout 1.5s ./...`, and left `gofmt -l . extra` unrun. The
+  offer covers those four shapes only. Ad hoc `go test -run` and package paths stay on
+  Grok's ordinary permission flow.
+- **Review when:** Grok changes Bash rule matching, or the check facts gain another exact
+  command.
+
 ### Alternatives Considered
 
 | Alternative | Description | Why Rejected |
@@ -460,6 +648,15 @@ and Decision 6 gives what it then reports.
 | Global raw Git denial (#853) | Deny the forms in ordinary Antigravity settings | Blocks legitimate author Git work across projects |
 | Anchored raw Git deny regex (#853) | Use one `command(regex:...)` entry with an optional `-C DIR` prefix | Antigravity 1.5.22 did not apply the deny entry |
 | Directory-specific `git -C` prefixes (#853) | Put each checkout directory before the command in its deny rule | Review checkout directories vary |
+| Exact per-line rules (#877) | Offer fixed literal commands from check facts | Avoids a new grammar, but ad hoc `-run` and package choices still prompt |
+| Keep Decision 4 as is (#877) | Leave the 2026-12-01 rule unchanged | Keeps agy waiting at a prompt on every focused check |
+| Linked-worktree root heuristic (#877) | Infer the main checkout from `--git-common-dir` and check facts when setup runs in a linked worktree | Cannot distinguish an in-place main checkout from a separate `metadata/.git` directory that also holds check facts |
+| Separate main-checkout configuration (#877) | Add a configuration path to record the main checkout for linked worktrees | Adds more design and configuration surface when running setup from the main checkout already suffices |
+| Broader Claude and Codex Go prefixes (#896) | Offer `Bash(go test *)`, `Bash(go vet *)`, `Bash(gofmt -l *)` for Claude and `prefix_rule(pattern=["go", "test"])`, `["go", "vet"]`, `["gofmt", "-l"]` for Codex | Allows `-exec`, `-toolexec`, `gofmt -w` after `-l`, and external packages |
+| Antigravity documentation only (#896) | Defer Claude and Codex Go rules and ship only the Antigravity multi-line script documentation | Leaves Claude and Codex prompting on full-suite Go checks |
+| Plain Grok `Bash` prefix (#902) | Offer `Bash(go test ./...)` and `Bash(gofmt -l .)` as written | Grok Build 1.0.100 matches a trailing argument, including `gofmt -l . extra` |
+| No Grok check rule (#902) | Leave every Go check on the permission prompt | A full-suite check waits for an answer in the pane |
+| Design an exact Codex check command before v0.13.8 (#896) | Build a non-prefix wrapper or exact Codex rule before releasing v0.13.8 | Delays the release bundle for new design and native proof |
 
 ### Rationale
 
@@ -628,3 +825,8 @@ the approval of a plan; the rest is shipped behavior the maintainer has not yet 
 | 2026-12-02 | Decision 4: label the Git isolation and skill scope bullets as the authors' implementation design (#853) |
 | 2026-12-02 | Decision 4: specify the check facts selector and distinguish bare and commit-range Git checks (#856) |
 | 2026-12-02 | Decision 4: clarify the Antigravity review-skill scope and the remaining non-Antigravity cleanup work (#890) |
+| 2026-12-02 | Decision 4: record Robert Capps's approval of one grammar-bounded agy rule for focused `go test` and `go vet` checks with `-C` inside the project's main checkout (#877) |
+| 2026-12-03 | Decision 4: record Robert Capps's approval to offer the `#877` focused Go check rule from the main checkout only and record the Linux Antigravity CLI 1.5.22 native proof (#877) |
+| 2026-12-03 | Decision 4: record exact check-fact Go and `gofmt` rules for Claude and Codex and Antigravity standalone-command guidance (#896) |
+| 2026-12-03 | Decision 4: offer Grok the four exact check-fact commands as whole-command launch rules (#902) |
+| 2026-12-03 | Decision 4: defer Codex `go test` and `go vet` prefix rules due to trailing Go flags, retain `gofmt -l .` for Codex, quote Robert Capps's `#902` direction, and support single-quoted `#877` main checkout roots (#896, #902, #877) |

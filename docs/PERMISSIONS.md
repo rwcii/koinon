@@ -250,6 +250,19 @@ and the absolute path covers its own rules, never the other's. Other rules that 
 rules in project settings files, are not read. A yes appends the missing rules to
 `permissions.allow`.
 
+Run setup or install from a worktree to also include exact project check rules from
+`Required checks` in `.koinon/skills/check.md` (#896, PDR 003 Decision 4). Matching lines for
+`go test ./...`, `go test -race -timeout DURATION ./...`, `go vet ./...`, and `gofmt -l .` are
+offered as exact `Bash(...)` rules in `~/.claude/settings.json` (for example,
+`Bash(go test -race -timeout 30m ./...)`). Existing broader prefix grants such as `Bash(go *)` or
+`Bash(go test *)` cover the matching check rule and stay in place. These user-level rules apply in
+all workspaces; ad hoc focused `go test -run` or package-list commands stay on Claude's normal
+permission flow. Verified with Claude Code **2.1.335** using disposable settings: `claude doctor`
+accepted all four exact `Bash(...)` rules with zero settings errors (and rejected an invalid rule
+control), and a disposable `claude -p --setting-sources "" --settings FILE --permission-mode
+default` session ran `gofmt -l .` with no permission denials while blocking the nearby unlisted
+command `gofmt -l main.go` (`permission_denials` recorded).
+
 Without these rules, each Koinon call in auto mode goes to Claude Code's auto-mode classifier,
 which judges it against the whole session. After an unrelated refusal in the same session,
 for example of a merge, the classifier also refused `ack`, `peer_status` and
@@ -299,6 +312,18 @@ It covers that command prefix. Install and setup also offer the
 `prefix_rule(pattern=["koinon", "verdict", "exec"], decision="allow")` entry for an
 approved card command. An explicit MCP approval mode in `config.toml` stays in place.
 The command rule is offered separately in that case.
+
+Run setup or install from a worktree to also include the exact-token `prefix_rule` entry
+`prefix_rule(pattern=["gofmt", "-l", "."], decision="allow")` in `$CODEX_HOME/rules/koinon.rules`
+when `Required checks` in `.koinon/skills/check.md` lists `gofmt -l .` (#896, PDR 003 Decision 4).
+An existing shorter allow prefix (such as `["gofmt", "-l"]`) covers the rule and stays in place.
+Because Codex `prefix_rule` matches leading tokens, trailing arguments after `gofmt -l .` are
+also permitted by that prefix; on Go 1.26.6 `gofmt -l . -w` treats `-w` as a path (`lstat -w: no
+such file or directory`). Codex `go test` and `go vet` prefix rules are deferred because Go
+1.26.6 parses trailing `-exec`, `-toolexec`, and `-vettool` flags after `./...`
+(`go vet ./... -vettool=/bin/true` executed `/bin/true -flags`). Verified with Codex **0.173.0**
+using isolated `codex execpolicy check`: `gofmt -l .` matched `decision: "allow"`, while
+`gofmt -w .`, `go vet ./...`, and `go test ./...` matched no rule.
 
 Verified configuration syntax with Codex **0.162.0** using isolated configuration and
 `codex app-server --strict-config`: server and per-tool entries were accepted, and an
@@ -373,6 +398,19 @@ Run setup or install from a worktree to include its check rules. Koinon scans
 and lines inside a code fence can select `go test ./...`, `go vet ./...`, or `gofmt -l .`.
 An entire command on a line may be enclosed in single backticks.
 For `go test`, `-race` and `-timeout DURATION` are optional and go before `./...`.
+When `Required checks` selects both `go test ./...` and `go vet ./...` and setup runs from
+the main checkout with its own in-place `.git` directory, Koinon also offers one
+grammar-bounded rule
+for focused `go test` and `go vet` checks (#877, PDR 003 Decision 4): optional `nice -n 19`,
+optional `-C ROOT[/sub...]` inside the resolved main checkout root (single-quoted as
+`-C 'ROOT[/sub...]'` when `ROOT` contains characters outside `[A-Za-z0-9_./-]`; paths
+containing a single quote or control character omit the focused rule with a note), separate
+flag branches so test flags (`-race`, `-v`, `-count=N`, `-timeout N[smh]`, paired single-quoted
+`-run`) never match `go vet`, and one or more `./pkg` or `./...` paths. A `-C` argument outside
+`ROOT` — including a managed review tree under `~/.cache/koinon/review-worktrees` — stays
+outside the grant and still prompts. From a linked worktree or a separate-git-dir layout,
+setup offers the baseline grants and notes that running setup from the main checkout offers
+the focused rule.
 Other flags, operands or command lines leave that check in the normal permission flow.
 A skipped line leaves subsequent checks eligible. The project rules appear under their
 own heading with the source file.
@@ -405,6 +443,24 @@ rules allowed `git diff --check`, `git diff --check HEAD^...HEAD` and
 `command(*)` allowed the control command. An embedded
 `*` inside a literal command rule did not match an argument. In `--print` mode,
 operations that would prompt were returned in `denied_actions`.
+
+On Linux Antigravity CLI **1.5.22**, disposable `--print` `accept-edits` sessions loaded
+only the generated focused Go check rule via `--settings` (no live daemon or real settings
+file changed). All five allowed standalone `go test` and `go vet` commands (with `-race`,
+`-v`, `-count=1`, `-timeout 30s`, single-quoted `-run`, optional `nice -n 19`, and `-C`
+inside `ROOT`) ran without prompting. All seven refused standalone forms (`-exec`,
+`-toolexec`, `-o`, `-C` on a managed review tree outside `ROOT`, `-C ROOT/../other`,
+`go vet -race`, unquoted `|`) and both compound commands (`cd ... && go test ./pkg` and
+`go vet ./pkg && go test ./pkg`) returned `denied_actions`. macOS evidence is tracked in #872.
+
+On Antigravity CLI **1.5.22–1.5.23** (#896), compound commands (`&&`, `;`, `|`) and
+multi-line `set -eu` scripts prompt even when every constituent line is covered by an
+anchored allow rule. Antigravity also ignores a `PreToolUse` hook `allow` decision and
+`permissionOverrides` grants for compound commands unless the command is rewritten into a
+single allowed command (for example, `bash -c '...'` when `command(bash -c)` is allowed).
+Koinon does not offer a global `command(bash -c)` grant. Without a host-specific wrapper,
+run each allowed check as its own standalone terminal call, or place multi-step checks in a
+script file.
 
 Antigravity **1.3.2** was inspected locally. The example passes JSON parsing and follows the
 [official CLI permission reference](https://www.antigravity.google/docs/permissions?tab=cli).
@@ -454,16 +510,44 @@ exact native session and its wake endpoint.
 ## Grok Build
 
 Grok takes permission rules as `ToolPrefix(glob)` with `--allow` and `--deny`, in the terminal
-and in headless mode. Allow the Koinon tools for a launch:
+and in headless mode. Allow the Koinon tools, and the exact project checks this worktree
+lists, for a launch:
 
 ```sh
-koinon grok --allow 'MCPTool(koinon__*)'
+koinon grok --allow 'MCPTool(koinon__*)' \
+  --allow 'Bash(go test ./..[.])' \
+  --allow 'Bash(go test -race -timeout 30m ./..[.])' \
+  --allow 'Bash(go vet ./..[.])' \
+  --allow 'Bash(gofmt -l [.])'
 ```
+
+The four `Bash` rules are the check-fact shapes in `.koinon/skills/check.md` when that file
+lists them: `go test ./...`, `go test -race -timeout DURATION ./...`, `go vet ./...` and
+`gofmt -l .` (#902, #896, PDR 003 Decision 4). Setup and install name only the listed shapes.
+`30m` above is one duration; a duration such as `1.5s` keeps its own dot.
+
+A `Bash` rule with no glob metacharacter matches a command that starts with the rule text.
+On Grok Build **1.0.100**, a disposable settings file whose allow list was `Bash(gofmt -l .)`
+ran both `gofmt -l .` and `gofmt -l . extra`. The offered rule writes the command's last `.`
+as `[.]`, and Grok then matches the whole command. In disposable configurations (`GROK_HOME`
+and `HOME` set aside, `permission_mode = dontAsk`, no copied user rules):
+
+- The launch flag `--allow 'Bash(gofmt -l [.])'` ran `gofmt -l .` and left `gofmt -l . extra`
+  unrun.
+- The launch flag `--allow 'Bash(go test -race -timeout 1.5s ./..[.])'` ran
+  `go test -race -timeout 1.5s ./...`.
+- A settings file with the four whole-command rules ran `gofmt -l .`, `go test ./...`,
+  `go test -race -timeout 30m ./...` and `go vet ./...`. It left unrun `gofmt -l . extra`,
+  `gofmt -w .`, `gofmt -l main.go`, `go test ./... -count=1`,
+  `go test -exec /tmp/no-such-helper ./...`, `go test -toolexec /tmp/no-such ./...`,
+  `go vet -vettool=/tmp/no-such ./...` and `go test ./internal/setup`.
+- `grok inspect` loaded those four rules. The same inspection skipped a malformed allow
+  entry (`Bash(not a rule`) and named the missing parenthesis.
 
 Grok keeps no rule in a settings file, so install and setup show this command and change
 nothing. Grok names MCP tools `<server>__<tool>`, so an individual rule is `MCPTool(koinon__inbox)`.
-The syntax comes from Grok Build **1.0.50**'s documentation; the #254 evidence ran no model
-tool call under this rule.
+The MCP syntax comes from Grok Build **1.0.50**'s documentation; the #254 evidence ran no model
+tool call under that rule. The check-fact evidence above is Grok Build **1.0.100**.
 
 Use `koinon grok` in Grok's default mode, so tools identify the exact native session. A
 session served by Grok's leader process is refused with `grok_leader_mode`, and a Grok

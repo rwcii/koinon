@@ -418,6 +418,7 @@ decline keeps adopted digests. Page all relevant memory_recall receipts.
 
 ### Skill index
 - check — Run the project's required checks.
+- comment-audit — Audit code comments against the readability rule.
 - coordinate — Watch the running team and handle permission prompts.
 - handoff — Save your work before a reset or at the end of a session.
 - koinon-guide — Read the installed guidance for your agent family.
@@ -430,10 +431,10 @@ decline keeps adopted digests. Page all relevant memory_recall receipts.
 - provenance — Record AI usage with each commit and recount it before merge.
 - record — Write or update a decision record.
 - recover-team — Diagnose a team outage and carry out the restart plan.
-- refusal-audit — Audit a repository for restrictions without a source.
-- refusal-review — Review a peer's commit for unsourced restrictions and incomplete decision records.
 - release — Promote and publish a release after the required checks.
 - ship — Take one change through review, pull request and merge.
+- source-audit — Audit a repository for unsourced restrictions and code comments outside the readability rule.
+- source-review — Review a peer's commit for unsourced restrictions, incomplete decision records and code comments outside the readability rule.
 - spin-down — Collect handoffs and stop the team.
 - spin-up — Prepare and launch the team.
 - sprint — Plan a deliverable that takes several pull requests.
@@ -463,9 +464,11 @@ Merge into $CLAUDE_CONFIG_DIR/settings.json (default ~/.claude/settings.json):
   {"permissions":{"allow":["mcp__koinon__*","Bash(koinon guide)","Bash(koinon guide *)","Bash(koinon status)","Bash(koinon status *)","Bash(koinon context show)","Bash(koinon context show *)","Bash(koinon peers)","Bash(koinon peers *)","Bash(koinon peer-status)","Bash(koinon peer-status *)","Bash(koinon inbox)","Bash(koinon inbox *)","Bash(koinon ack)","Bash(koinon ack *)","Bash(koinon send)","Bash(koinon send *)","Bash(koinon cycle-status)","Bash(koinon cycle-status *)","Bash(koinon cycle-ready)","Bash(koinon cycle-ready *)","Bash(koinon cycle-pickup)","Bash(koinon cycle-pickup *)","Bash(koinon decision)","Bash(koinon decision *)","Bash(koinon work)","Bash(koinon work *)","Bash(koinon claim renew)","Bash(koinon claim renew *)","Bash(koinon memory)","Bash(koinon memory *)","Bash(koinon room list)","Bash(koinon room list *)","Bash(koinon room members)","Bash(koinon room members *)","Bash(koinon room post)","Bash(koinon room post *)","Bash(koinon room read)","Bash(koinon room read *)","Bash(koinon library)","Bash(koinon library *)","Bash(koinon verdict exec:*)"]}}
 At a terminal, koinon install and koinon setup claude show the missing rules and add them
 when the maintainer accepts; they also add the same Bash rules for the absolute path of the
-installed koinon binary, which the Claude configuration runs. With them, the Koinon tools and
-the koinon commands that agents run need no approval. Claude Code 2.1.312 accepted these rules
-in claude doctor. Trust setup's
+installed koinon binary, which the Claude configuration runs, and exact Bash(...) rules for the
+Go and gofmt checks selected by the project's check facts (#896, PDR 003 Decision 4). With them,
+the Koinon tools and the koinon commands that agents run need no approval. Claude Code 2.1.312 accepted the server and CLI rules in claude doctor; Claude Code 2.1.335
+accepted the exact Go/gofmt check rules in claude doctor and matched gofmt -l . while denying
+the unlisted gofmt -l main.go in a disposable default-mode session. Trust setup's
 hook and status line when Claude Code asks.
 See https://github.com/rwcii/koinon/blob/develop/docs/PERMISSIONS.md for tool purposes,
 paths/connections and optional terminal operations.
@@ -495,8 +498,16 @@ Optionally allow the guide command in $CODEX_HOME/rules/koinon.rules
   prefix_rule(pattern=["koinon", "guide", "--agent", "codex"], decision="allow")
 Install and setup can also offer the command rule for an approved card (PDR 005, Decision 3):
   prefix_rule(pattern=["koinon", "verdict", "exec"], decision="allow")
+At a terminal from a worktree, install and setup offer this rule when the project's check
+facts list gofmt -l . (#896, PDR 003 Decision 4).
+  prefix_rule(pattern=["gofmt", "-l", "."], decision="allow")
+The rule also matches trailing arguments. Go 1.26.6's gofmt treats them as paths after
+the first path. Codex go test and go vet rules are deferred because those commands can
+interpret trailing arguments as flags.
 Codex 0.162.0: isolated app-server --strict-config accepted server/per-tool entries and
 rejected an unknown field; execpolicy check matched the guide rule, not koinon install.
+Codex 0.173.0: isolated execpolicy check matched gofmt -l . and left gofmt -w ., go vet ./...,
+and go test ./... unmatched.
 Trust setup's SessionStart hook when Codex shows "Hooks need review" (#275).
 See https://github.com/rwcii/koinon/blob/develop/docs/PERMISSIONS.md for tool purposes,
 paths/connections and optional terminal operations.
@@ -524,6 +535,10 @@ three-dot commit range and the Go checks selected by the project's check facts (
 The offer shows the source and user-wide scope.
 The command matching for the check rules was verified on Antigravity 1.5.20. The managed
 review commands and the session-only rules were verified on Antigravity 1.5.22.
+Antigravity does not match compound commands (&&, ;, |) or multi-line scripts (such as
+set -eu blocks) against anchored regex allow rules, PreToolUse hook allow responses, or
+permissionOverrides grants. Run each allowed check as its own standalone terminal call, or
+invoke a script file, instead of chaining multiple commands in one call.
 See https://github.com/rwcii/koinon/blob/develop/docs/PERMISSIONS.md for tool purposes,
 paths/connections and optional terminal operations.
 
@@ -599,7 +614,20 @@ the skills of the Grok home ($GROK_HOME, else ~/.grok).
 ### Recommended permissions
 Allow the Koinon tools for a launch with Grok's own rule flag:
   koinon grok --allow 'MCPTool(koinon__*)'
-Grok Build 1.0.50: the rule syntax is from Grok's documentation.
+When this worktree's check facts list one of the four exact checks, setup names that check
+on the same launch (#902, #896, PDR 003 Decision 4). A Bash rule with no glob character
+matches a command that starts with the rule text, so the offered rule writes the command's
+last dot as [.]:
+  --allow 'Bash(go test ./..[.])'
+  --allow 'Bash(go test -race -timeout 30m ./..[.])'
+  --allow 'Bash(go vet ./..[.])'
+  --allow 'Bash(gofmt -l [.])'
+The shapes are go test ./..., go test -race -timeout DURATION ./..., go vet ./... and
+gofmt -l . (the current directory). The duration above is the 30m example. In a disposable
+configuration, Grok Build 1.0.100 allowed each exact command and refused a trailing argument, gofmt -w .,
+gofmt -l main.go, go test -exec, go test -toolexec, go vet -vettool and
+go test ./internal/setup. Setup writes no permission file.
+Grok Build 1.0.50: the MCP rule syntax is from Grok's documentation.
 See https://github.com/rwcii/koinon/blob/develop/docs/PERMISSIONS.md for tool purposes,
 paths/connections and optional terminal operations.
 

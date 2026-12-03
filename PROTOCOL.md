@@ -799,7 +799,8 @@ pane, so its wake goes out. The codes are `status_busy` (a turn in progress), `s
 `turn_running` and `turn_not_ended` (Codex), `transcript_unread` (#592), or
 `pane_not_ready`. `history_unread` (a record that could not be read back to the ready report)
 and `input_queued` (input that the session accepted and has not started, such as Grok's queue or
-DeepSeek's inbox) wait without a new request; their timeout ends the cycle (#593). A `ready`
+DeepSeek's inbox) wait without a new request; their timeout ends the cycle (#593; for `agy`
+`ready_timeout.history_unread` Enable retention, see below, #897). A `ready`
 stage that sees `subagent_after_ready` (Claude, #456) or `turn_after_ready` (every family:
 Claude and Codex, #592; agy, Grok, OpenCode and DeepSeek, #593) asks again at once, the same
 way. An input refused before it was made, for a turn, unread history or queued input, returns
@@ -840,8 +841,8 @@ requester or successor, deleting it and the maintainer's holder choice for its a
 the cycle in their own transaction. A cycle that ends after an input whose effect is not
 proven (an intent, or `clear_received` without a proven reset) is `uncertain`, with the
 reason of whatever ended it. Failed, cancelled and uncertain cycles end the session's Enable; a
-later cycle needs a new Enable and a new handoff. One exception
-(READY-TIMEOUT-ENABLE-487 in PDR 006, Decision 2): a cycle that fails at its ready deadline
+later cycle needs a new Enable and a new handoff. PDR 006, Decision 2 records two exceptions.
+Under the October 31 decision, a cycle that fails at its ready deadline
 (`waiting_ready_timeout`), with no input event at any stage, keeps the Enable once for each
 epoch and Enable revision; the lifetime deadline (`cycle_timeout`) keeps the rule above. The
 session's Enable record holds the retry (schema 37: `kept_epoch`, `kept_revision`,
@@ -853,7 +854,12 @@ threshold then admits a cycle. A second such timeout in the same epoch and Enabl
 the Enable. The record survives a restart and the retention of finished cycles, which is
 unchanged. A new Enable (off to on) has a new revision, so it gives one more retry, and clears
 the selected crossing (#584); an Enable that is already on for the same session, host and pane
-changes nothing. Admission funds every remaining transition:
+changes nothing. Under the December 3 decision (#897), an `agy` cycle that fails in `ready`
+with `ready_timeout.history_unread` and no input event keeps the Enable
+and writes an `enable_kept` event with reason `ready_timeout.history_unread`. It preserves
+the `waiting_ready_timeout` retry and leaves the crossing selected in memory until a new
+epoch or a reading below the threshold clears it. After a daemon restart, a fresh eligible
+reading can start another cycle in the same epoch. Admission funds every remaining transition:
 a credit of 4,411 pages covers 14 stages of 280 pages and a terminal outcome of 491. Each
 stage, and each audit record it writes, is a control write that debits 280 pages; the terminal
 outcome and these controls release the rest. The page debt includes every unfinished cycle's
@@ -899,17 +905,21 @@ configuration directories and the Grok home (`$GROK_HOME`, else `~/.grok`) when 
 `koinon install` writes it for the person who runs it; neither writes into a repository (see
 [INSTALL.md](docs/INSTALL.md)). The install report lists it in `pickup_skills` and the other
 skill entries in `team_skills`, one row per file with `family`, `name` (for an entry), `path`
-and `result`: `created`, `replaced` or `unchanged` for an install, `removed` or `absent` for an
-uninstall, and `kept` for a file with other content at uninstall or a symbolically linked entry
-directory or file, which neither writes through. `opencode_commands` lists OpenCode's
-`commands/koinon-NAME.md` files, with `koinon-resume` for `koinon-pickup`, in the same rows
-(#603); a command file without an intact
-Koinon marker is `kept`. `koinon install --plan` reads these files with the same rules and writes
-none: a file that the install would create or replace gives `koinon install`, and a kept file
-gives nothing. A skill entry that is not a bounded regular file, or any entry path that cannot be
-inspected, ends the plan with `skill_entry_unreadable` (#741); an OpenCode command file that is
-not a small regular file is kept, as the install keeps it. A write the daemon cannot make is logged
-(`pickup_skill`, `write_failed`) and does not stop it. `koinon claude` adds no directory to a launch,
+and `result`: `created`, `replaced` or `unchanged` for an install, `removed` or `kept` on
+install for an intact or edited retired Koinon entry (#887; absent retired entries are
+omitted), `removed` or `absent` for an uninstall, and `kept` for a file with other content at
+uninstall or a symbolically linked entry directory or file, which neither writes through.
+`opencode_commands` lists OpenCode's `commands/koinon-NAME.md` files, with `koinon-resume`
+for `koinon-pickup`, in the same rows (#603); a command file without an intact Koinon marker
+is `kept`, and an install reports `removed` or `kept` for a retired command (#887). `koinon
+install --plan` reads these files with the same rules and writes none: a file that the install
+would create or replace gives `koinon install`, and a kept file gives nothing. A skill entry
+that is not a bounded regular file, or any entry path that cannot be inspected, ends the plan
+with `skill_entry_unreadable` (#741); an OpenCode command file that is not a small regular
+file is kept, as the install keeps it. A write the daemon cannot make is logged
+(`pickup_skill`, `team_skill`, or `opencode_command` with `write_failed`) and does not stop
+it; the daemon also logs `team_skill` and `opencode_command` events for `removed` and `kept`
+retired entries (and `kept` OpenCode commands). `koinon claude` adds no directory to a launch,
 and the cycle adds none to a running session.
 
 The adapter is ready for input when the registry `status` is `idle` or `shell` and the input
@@ -1045,15 +1055,18 @@ idle composer below the latest banner, with nothing of a turn between them.
 Before the clear, a user input after the ready report asks again (`turn_after_ready`, #593).
 agy 1.4.12 writes the conversation's transcript to
 `~/.gemini/antigravity-cli/brain/CONVERSATION/.system_generated/logs/transcript.jsonl`, one step
-per line with `step_index` 0, 1, 2 and so on; its times have only seconds, so the step order
+per line with non-negative `step_index` values; its times have only seconds, so the step order
 places the report: the first step with a `call_mcp_tool` call of Koinon's `context_cycle_ready`
 whose arguments name the cycle and the request revision that the report answered. A repeated
 or refused call later is not the report. A `USER_INPUT` step after it is a turn: agy records a
 prompt and a message that Koinon types into the pane that way. Its model's steps
 (`PLANNER_RESPONSE`, `GENERIC`) and its own (`SYSTEM_MESSAGE`, `CHECKPOINT`) are not. Koinon
-reads only the step's kind, source, index and the Koinon call's arguments, never the text. A
-transcript that is missing, over 16 MiB, changes during the read or ends in a partial line, a step
-out of order, no such call, and a step after it of another kind or source is `history_unread`:
+reads only the step's kind, source, index and the Koinon call's arguments, never the text.
+Strictly increasing `step_index` values with gaps before and including the ready report are
+accepted; after the ready report, each step must advance `step_index` by `+1` (#897). A
+transcript that is missing, over 16 MiB, changes during the read or ends in a partial line, a
+negative, duplicate or decreasing `step_index`, a gap or out-of-order step after the ready
+report, no such call, and a step after it of another kind or source is `history_unread`:
 the cycle waits and asks for no new handoff. The clear reads the transcript again after the
 Enter's proof and fence, right before the key; a turn found then erases the typed `/clear` and
 returns the cycle to `ready`.
@@ -1095,7 +1108,8 @@ the host leading the terminal's foreground process group, every other member of 
 ancestor of the host or a descendant that is no agent CLI (Grok keeps its `koinon mcp` servers
 and its status-line command in their own groups), and the cycle's fence. The host's command is
 also read at each proof, because an exec keeps the PID and start: it must be a Grok terminal
-session using `grok-native`, `grok`, `grok-linux-x86_64`, or `grok-linux-aarch64` (see the
+session using `grok-native`, `grok`, `grok-linux-x86_64`, `grok-linux-aarch64`, or
+`grok-VERSION-OS-ARCH` (see the
 [Linux installer evidence](docs/sprints/2026-10-12-grok-family/spike.md#linux-installer-executable-names-843)).
 The Grok executable check ignores the ` (deleted)` suffix that Linux reports for a replaced
 executable. Koinon refuses a Grok process with arguments that begin with `agent leader`.
@@ -1750,7 +1764,8 @@ and positive `host_pid`, and an optional `role` (see Participants and roles). Gr
 launcher passes to Grok as `--session-id`; other families refuse it. OpenCode also requires `address` (literal loopback with a nonzero
 port) and `password` (64 hex characters). Other families refuse those credential fields.
 Optional `background: true` is accepted only for Claude; `job_id` cannot be supplied at
-creation. `POST /v1/launches/job` takes `launch_id` and `job_id`, recording the native job ID
+creation.
+`POST /v1/launches/job` takes `launch_id` and `job_id`, recording the native job ID
 after startup: eight lower-case hex characters, or a canonical lower-case full session ID.
 Repeating the same ID succeeds; changing an already recorded ID returns `session_conflict`. `POST /v1/launches/retire` takes `launch_id` and deletes only a background
 launch with no recorded job ID; a recorded job prevents deletion with `session_conflict`.
@@ -2871,7 +2886,7 @@ call whose arguments hold `caller`, `family`, `id`, `as`, `session` or `session_
 | Antigravity | `_meta["antigravity.google/conversation_id"]`. |
 | Claude | `CLAUDE_CODE_SESSION_ID` in the server's environment, only when `initialize` names the client `claude-code` and the server's parent process is a Claude Code executable. |
 | OpenCode | The `koinon_session` argument that the Koinon plugin sets from the calling session's ID; accepted only from the `opencode` client. |
-| Grok | `GROK_SESSION_ID` in the server's environment, only when `initialize` names the client `grok-shell-koinon` and the server's parent is a Grok terminal process. The parent's executable basename must be `grok-native`, `grok`, `grok-linux-x86_64`, or `grok-linux-aarch64`. Koinon ignores the Linux ` (deleted)` executable suffix. The arguments only distinguish the leader from a terminal session. Koinon returns `grok_leader_mode` for arguments that begin with `agent leader`. Koinon supports Grok's default mode only, because a leader-mode server has the first terminal's directory and pane. A Grok sub-agent's call carries its parent's `GROK_SESSION_ID` with no per-call marker and acts as the parent session (PDR 001, Decision 2). |
+| Grok | `GROK_SESSION_ID` in the server's environment, only when `initialize` names the client `grok-shell-koinon` and the server's parent is a Grok terminal process. The parent's executable basename must be `grok-native`, `grok`, `grok-linux-x86_64`, `grok-linux-aarch64`, or `grok-VERSION-OS-ARCH` where VERSION is `X.Y.Z` or `X.Y.Z-suffix` and OS-ARCH is `linux` or `macos` with `x86_64` or `aarch64` (#901). Koinon ignores the Linux ` (deleted)` executable suffix. The arguments only distinguish the leader from a terminal session. Koinon returns `grok_leader_mode` for arguments that begin with `agent leader`, including for a versioned name. Koinon supports Grok's default mode only, because a leader-mode server has the first terminal's directory and pane. A Grok sub-agent's call carries its parent's `GROK_SESSION_ID` with no per-call marker and acts as the parent session (PDR 001, Decision 2). |
 
 Claude keeps the MCP server's startup `CLAUDE_CODE_SESSION_ID` as the registered caller
 through `/clear`. The registry's new transcript epoch proves the cycle while the registration
@@ -3812,22 +3827,24 @@ rules of docs/PERMISSIONS.md: `family`, `settings_file`, `outcome` and, by outco
 `added`, `different`, `reason` or `note`. `outcome` is `present`, `missing`, `added`,
 `different` (the file sets a rule's key to another value and is kept), `unreadable` or
 `manual` (Grok, DeepSeek). Only a yes at a terminal adds rules, with the same refusals as the
-status line. When both Codex files need a rule, `additional_settings_file` names the command
+status line. When both Codex files need rules, `additional_settings_file` names the command
 rules file alongside `settings_file` for MCP configuration. The prompt names both files.
 If the user accepts and both writes succeed, `changed` lists both files.
-When only the command rule is missing or added, `settings_file` names `rules/koinon.rules`.
+When only command rules are missing or added, `settings_file` names `rules/koinon.rules`.
 An explicit Codex MCP mode keeps `outcome: "different"` and `settings_file` for
-`config.toml`. The command rule can still appear independently in `missing` or `added`,
-with its file in `additional_settings_file`. If the MCP rule was added and the command
-rule write failed, the report is `added` with a `reason` and lists the `config.toml`
+`config.toml`. The command rules can still appear independently in `missing` or `added`,
+with their file in `additional_settings_file`. If the MCP rule was added and the command
+rules write failed, the report is `added` with a `reason` and lists the `config.toml`
 change in `changed`.
 A Codex command rule file error sets `command_rule_note` to the diagnostic and that
 file’s path. It leaves the MCP setting outcome available and offers only the rules that
-can be read. The agy result can include `project_check_source` for the discovered facts file
-and `project_check_note` for a lookup, read or validation failure. Missing Git, a missing
-worktree or a missing facts file gives no note. Setup skips the lookup when it removes the
-agy status line. Non-terminal setup and the corresponding `agents` entry for
-`koinon install --agent agy` report proposed rules without adding them. `koinon install`
+can be read. Claude, Antigravity, Codex and Grok can report `project_check_source` for the
+discovered facts file and `project_check_note` for a lookup, read or validation failure.
+Antigravity also uses `project_check_note` when the focused Go check rule is unavailable in
+the current worktree. Missing Git, a missing worktree or a missing facts file gives no note.
+Status-line removal skips the lookup. For Grok, `note` lists the launch approval rules from
+the facts when available (PDR 003, Decision 4). Non-terminal setup and the corresponding
+`agents` entry for `koinon install --agent agy` report proposed rules without adding them. `koinon install`
 at a terminal also reports `review`, one entry per family with
 `family`, `cli` and `configured` before its questions, `status_line` for a configured Claude,
 agy or Grok family (`current`, `needed`, `declined`, `changed` or `skipped`; when it cannot be
