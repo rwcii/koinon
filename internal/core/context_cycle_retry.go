@@ -36,6 +36,20 @@ func readyTimeoutKeepsEnable(ctx context.Context, q querier, c cycleRow, outcome
 	return err == nil && n == 1, err
 }
 
+func agyHistoryUnreadKeepsEnable(ctx context.Context, q querier, c cycleRow, outcome, reason string) (bool, error) {
+	if c.Family != "agy" || outcome != cycleFailed || c.State != cycleReady || reason != cycleReady+"_timeout."+historyUnread {
+		return false, nil
+	}
+	var n int
+	if err := q.QueryRowContext(ctx, `SELECT COUNT(*) FROM context_cycle_events WHERE cycle_id=? AND stage IN (?,?,?,?,?)`,
+		c.ID, cycleBootstrapIntent, cycleClearIntent, cyclePickupIntent, cyclePromptIntent, cycleCompactIntent).Scan(&n); err != nil || n > 0 {
+		return false, err
+	}
+	err := q.QueryRowContext(ctx, `SELECT COUNT(*) FROM context_enables WHERE family=? AND session_id=? AND enabled=1 AND revision=?`,
+		c.Family, c.SessionID, c.EnableRevision).Scan(&n)
+	return err == nil && n == 1, err
+}
+
 // keepEnableTx records in the session's Enable that a ready timeout used its retry, with no
 // read since.
 func keepEnableTx(ctx context.Context, tx *writeTx, c cycleRow) error {

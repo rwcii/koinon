@@ -155,7 +155,14 @@ does this:
    a logged `team_skill` event). A personal or project skill of the bare name, such as
    `handoff`, is left as it is. An entry directory or file that is a symbolic link, such as a
    link to a project's skill, is yours: the install, the daemon and the uninstall leave it and
-   what it points at unchanged and report it as `kept`.
+   what it points at unchanged and report it as `kept`. On upgrade, the install and the daemon
+   at each start also remove exact unmodified copies of retired Koinon skill entries
+   (`koinon-refusal-review` and `koinon-refusal-audit`) and their OpenCode commands while
+   leaving edited or linked copies unchanged and reporting them as `kept` (#887). Adopting
+   projects that customized `.koinon/skills/refusal-review.md` or
+   `.koinon/skills/refusal-audit.md` should rename those fact files to
+   `.koinon/skills/source-review.md` and `.koinon/skills/source-audit.md` so `source-review`
+   and `source-audit` continue reading their project facts.
    OpenCode lists skills for its skill tool but shows none as a slash command, so when its
    configuration directory exists the install and the daemon at each start also write
    `commands/NAME.md` there for each `koinon-NAME` entry, which makes `/koinon-NAME` available in
@@ -796,7 +803,9 @@ terminal naming (PDR 001, Decision 1). DeepSeek keeps command registration witho
 
 `koinon setup grok` adds the user-scope `koinon` server with `grok mcp add --scope user`. It
 writes no permission rule; it reports the Grok Build version it saw and the recommended
-`koinon grok --allow 'MCPTool(koinon__*)'`. Koinon supports Grok's default mode. A session
+`koinon grok --allow 'MCPTool(koinon__*)'`. When the worktree's check facts list an exact
+check, that report also names the whole-command `Bash` rule for it (#902). Koinon supports
+Grok's default mode. A session
 served by Grok's leader process (`[cli] use_leader` on in Grok's configuration) is refused
 with `grok_leader_mode` (#254).
 

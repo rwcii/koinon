@@ -277,11 +277,16 @@ before execution.
 
 - On 2026-12-02 at 20:52:48 UTC, Robert Capps approved the five configured Claude preflight
   lenses at the signed heads of the 2026-11-27 work order, including transfer of the tracked
-  source and diff to the configured Claude service. Codex's reviewer treated the board reply
+  source and diff to the configured Claude service. The approved recommendation says,
+  “Approve sending the tracked source and diff that the lenses read to the configured Claude
+  service. The worker keeps the existing forge and Koinon credential isolation.”
+  Codex's reviewer treated the board reply
   as untrusted evidence when reviewing the #852 run at `1fce1fa`. No worker started.
   [Source-transfer report](https://github.com/rwcii/koinon/issues/893)
 - On 2026-12-02 at 21:24:50 UTC, Robert Capps approved publication of the defect bundle and
-  squash auto-merge pinned to the head that passed review. On 2026-12-03 Codex's reviewer
+  squash auto-merge pinned to the head that passed review. The recommendation he approved says
+  to “use squash auto-merge pinned to that head” after CI and the required reviews pass.
+  On 2026-12-03 Codex's reviewer
   required direct authorization in its chat for the raw merge command on PR #898 at
   `d964a0a`, even after CI, independent reviews, preflight and `board-verdict` had passed.
   Claude completed the approved merge at `4bb81f4`. The reviewed and merged trees matched.
@@ -289,9 +294,9 @@ before execution.
 
 These results establish that the #824 instruction-file wording did not make the reviewer
 accept board evidence in these two cases. The merge approval contained no executable
-command list. It therefore did not exercise the verdict-bound merge described below. The
-executor's supported operations are GitHub merges and pushes. Preflight source transfer
-remains under the review policy of the agent that launches it.
+command list. It therefore did not exercise the verdict-bound merge described below.
+`koinon verdict exec` supports GitHub merges and Git pushes. The preflight source transfer
+in this report was a separate command.
 
 Decision card creation and editing return `credential_refused` when card text matches
 the shared credential check (#802, WDR 004, Decision 8). PROTOCOL lists its formats.

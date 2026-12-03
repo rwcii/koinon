@@ -53,6 +53,38 @@ func TestAgyCheckFactsSelectOnlyKnownChecks(t *testing.T) {
 	}
 }
 
+func TestExactCheckFactsForClaudeAndCodexRejectUnapprovedShapes(t *testing.T) {
+	root := t.TempDir()
+	file := filepath.Join(root, ".koinon", "skills", "check.md")
+	if err := os.MkdirAll(filepath.Dir(file), 0700); err != nil {
+		t.Fatal(err)
+	}
+	const header = "## Version\n1\n## Skill\ncheck\n## Sources\n- AGENTS.md\n## Base branch\norigin/develop\n## Required checks\n"
+	if err := os.WriteFile(file, []byte(header+"go test -race ./...\ngo test -timeout 30m ./...\ngo test -timeout 30m -race ./...\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	got := agyCheckFacts(root)
+	if len(got.required) != 1 || len(got.claudeRules()) != 0 || len(got.codexRules()) != 0 {
+		t.Fatalf("unapproved shapes: required=%v claude=%v codex=%v", got.required, got.claudeRules(), got.codexRules())
+	}
+	if err := os.WriteFile(file, []byte(header+"go test ./...\ngo test -race -timeout 30m ./...\ngo vet ./...\ngofmt -l .\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	got = agyCheckFacts(root)
+	wantClaude := []string{
+		"Bash(go test ./...)",
+		"Bash(go test -race -timeout 30m ./...)",
+		"Bash(go vet ./...)",
+		"Bash(gofmt -l .)",
+	}
+	wantCodex := []string{
+		`prefix_rule(pattern=["gofmt", "-l", "."], decision="allow")`,
+	}
+	if !slices.Equal(got.claudeRules(), wantClaude) || !slices.Equal(got.codexRules(), wantCodex) {
+		t.Fatalf("exact shapes: claude=%v codex=%v", got.claudeRules(), got.codexRules())
+	}
+}
+
 // The user-wide rules accept only the approved checks (#846, PDR 003 Decision 4).
 func TestAgyRulesMatchWholeSafeCommandShapes(t *testing.T) {
 	rules := agyPermissions(AgyCheckFacts{required: agyProjectGrants})
@@ -99,6 +131,84 @@ func TestAgyRulesMatchWholeSafeCommandShapes(t *testing.T) {
 				t.Errorf("%q matched %v, want %v", command, match, table.allowed)
 			}
 		}
+	}
+}
+
+func TestGrokExactCheckFactsRejectUnapprovedShapes(t *testing.T) {
+	root := t.TempDir()
+	file := filepath.Join(root, ".koinon", "skills", "check.md")
+	if err := os.MkdirAll(filepath.Dir(file), 0700); err != nil {
+		t.Fatal(err)
+	}
+	const header = "## Version\n1\n## Skill\ncheck\n## Sources\n- AGENTS.md\n## Base branch\norigin/develop\n## Required checks\n"
+	const checks = "go vet ./...\n`go test -race -timeout 30m ./...`\n- `gofmt -l .`\ngo test ./...\n" +
+		"go test -race -timeout 1.5s ./...\ngo test -race ./...\ngo test -timeout 30m ./...\n" +
+		"go test -exec helper ./...\ngo test ./... -count=1\ngofmt -l . -w\ngofmt -w .\n" +
+		"go vet -vettool=helper ./...\ngo test ./internal/setup\n"
+	if err := os.WriteFile(file, []byte(header+checks), 0600); err != nil {
+		t.Fatal(err)
+	}
+	got := agyCheckFacts(root)
+	wantCommands := []string{
+		"go vet ./...",
+		"go test -race -timeout 30m ./...",
+		"gofmt -l .",
+		"go test ./...",
+		"go test -race -timeout 1.5s ./...",
+	}
+	if !slices.Equal(got.commands, wantCommands) {
+		t.Fatalf("exact commands: %#v", got.commands)
+	}
+	wantRules := []string{
+		"Bash(go vet ./..[.])",
+		"Bash(go test -race -timeout 30m ./..[.])",
+		"Bash(gofmt -l [.])",
+		"Bash(go test ./..[.])",
+		"Bash(go test -race -timeout 1.5s ./..[.])",
+	}
+	if !slices.Equal(got.grokRules(), wantRules) {
+		t.Fatalf("grok rules: %#v", got.grokRules())
+	}
+	if len(got.required) != 3 {
+		t.Fatalf("agy grants: %+v", got.required)
+	}
+}
+
+func TestGrokPermissionNoteOffersExactRules(t *testing.T) {
+	empty := GrokPermissionNote(AgyCheckFacts{})
+	const plain = "Grok takes its rule at launch: koinon grok --allow 'MCPTool(koinon__*)'. No file was changed."
+	if empty != plain {
+		t.Fatalf("empty note: %q", empty)
+	}
+	note := GrokPermissionNote(AgyCheckFacts{commands: []string{"gofmt -l .", "go test ./..."}})
+	for _, want := range []string{
+		"Grok takes its rules at launch: koinon grok --allow 'MCPTool(koinon__*)'",
+		"--allow 'Bash(gofmt -l [.])'",
+		"--allow 'Bash(go test ./..[.])'",
+		"No file was changed.",
+	} {
+		if !strings.Contains(note, want) {
+			t.Fatalf("note %q lacks %q", note, want)
+		}
+	}
+	if strings.Contains(note, "Bash(gofmt -l .)") || strings.Contains(note, "Bash(go *)") {
+		t.Fatalf("note offers a prefix: %q", note)
+	}
+}
+
+func TestGrokGuideDocumentsWholeCommandRules(t *testing.T) {
+	var guide strings.Builder
+	if err := Guide("grok", &guide); err != nil {
+		t.Fatal(err)
+	}
+	text := guide.String()
+	for _, want := range []string{"Bash(go test ./..[.])", "Bash(gofmt -l [.])", "1.0.100", "writes no permission file"} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("guide lacks %q", want)
+		}
+	}
+	if strings.Contains(text, "Bash(go *)") || strings.Contains(text, "Bash(gofmt -l .)") {
+		t.Fatal("guide offers a prefix rule")
 	}
 }
 
@@ -282,8 +392,6 @@ func TestReadAgyCheckFactsIgnoresGitWorkTree(t *testing.T) {
 	}
 }
 
-// Focused Go check rule accepts bounded go test/go vet forms inside ROOT and refuses every
-// disallowed executable, flag, composition, traversal, outside path and vet test flag (#877).
 func TestAgyFocusedGoCheckRule(t *testing.T) {
 	const root = "/tmp/synthetic-repo.1"
 	grant, ok := agyFocusedGoCheckGrant(root)
@@ -363,23 +471,32 @@ func TestAgyFocusedGoCheckRule(t *testing.T) {
 			t.Errorf("refused command matched focused rule: %q", cmd)
 		}
 	}
+	quotedRoots := []string{
+		"/tmp/has space",
+		"/tmp/repo(1)",
+		"/tmp/~repo",
+		"/tmp/repo;id",
+	}
+	for _, r := range quotedRoots {
+		g, ok := agyFocusedGoCheckGrant(r)
+		if !ok {
+			t.Errorf("quoted root %q unexpectedly rejected", r)
+			continue
+		}
+		qre := regexp.MustCompile(g.pattern())
+		if !qre.MatchString("go test -C '"+r+"' ./pkg") || !qre.MatchString("go test -C '"+r+"/sub' ./pkg") {
+			t.Errorf("quoted root %q failed to match quoted -C", r)
+		}
+		if qre.MatchString("go test -C " + r + " ./pkg") {
+			t.Errorf("quoted root %q matched unquoted -C", r)
+		}
+	}
 	badRoots := []string{
 		"relative/path",
-		"/tmp/has space",
 		"/tmp/a/../b",
-		"/tmp/repo$x",
-		"/tmp/repo`x`",
-		"/tmp/repo;id",
-		"/tmp/repo&id",
-		"/tmp/repo|cat",
-		"/tmp/repo(1)",
-		"/tmp/repo*x",
-		"/tmp/repo?x",
-		"/tmp/repo[1]",
-		"/tmp/repo{a,b}",
-		"/tmp/~repo",
-		"/tmp/repo!1",
-		"/tmp/repo#1",
+		"/tmp/has'quote",
+		"/tmp/has\nnewline",
+		"/tmp/has\ttab",
 	}
 	for _, bad := range badRoots {
 		if g, ok := agyFocusedGoCheckGrant(bad); ok {
@@ -388,8 +505,6 @@ func TestAgyFocusedGoCheckRule(t *testing.T) {
 	}
 }
 
-// ReadAgyCheckFacts offers the focused rule only from a main checkout with an in-place .git
-// directory; linked worktrees and separate-git-dir layouts keep baseline grants with a note.
 func TestReadAgyCheckFactsFocusedGrantMainCheckoutOnly(t *testing.T) {
 	base := t.TempDir()
 	mainRepo := filepath.Join(base, "main-repo")
@@ -435,8 +550,8 @@ func TestReadAgyCheckFactsFocusedGrantMainCheckoutOnly(t *testing.T) {
 
 	baseline := []agyCommandGrant{agyProjectGrants[0], agyProjectGrants[1]}
 	t.Chdir(linked)
-	if got := ReadAgyCheckFacts(context.Background()); !strings.Contains(got.Note, "main checkout") || !slices.Equal(got.required, baseline) {
-		t.Fatalf("linked worktree facts: got %+v (note=%q), want baseline with main-checkout note", got.required, got.Note)
+	if got := ReadAgyCheckFacts(context.Background()); got.Note != "" || !strings.Contains(got.FocusedNote, "main checkout") || !slices.Equal(got.required, baseline) {
+		t.Fatalf("linked worktree facts: got %+v (note=%q focused=%q), want baseline with main-checkout focused note", got.required, got.Note, got.FocusedNote)
 	}
 	if got := agyCheckFactsWithRoot(mainRepo, ""); !slices.Equal(got.required, baseline) {
 		t.Fatalf("empty mainRoot added focused grant: %+v", got.required)
@@ -455,8 +570,8 @@ func TestReadAgyCheckFactsFocusedGrantMainCheckoutOnly(t *testing.T) {
 	}
 	gitRun(sepWork, "init", "-q", "--separate-git-dir="+sepGit)
 	t.Chdir(sepWork)
-	if got := ReadAgyCheckFacts(context.Background()); !strings.Contains(got.Note, "main checkout") || !slices.Equal(got.required, baseline) {
-		t.Fatalf("non-.git common dir added focused grant: %+v (note=%q)", got.required, got.Note)
+	if got := ReadAgyCheckFacts(context.Background()); got.Note != "" || !strings.Contains(got.FocusedNote, "main checkout") || !slices.Equal(got.required, baseline) {
+		t.Fatalf("non-.git common dir added focused grant: %+v (note=%q focused=%q)", got.required, got.Note, got.FocusedNote)
 	}
 
 	sepDotWork := filepath.Join(base, "sep-dot-work")
@@ -476,8 +591,8 @@ func TestReadAgyCheckFactsFocusedGrantMainCheckoutOnly(t *testing.T) {
 	}
 	gitRun(sepDotWork, "init", "-q", "--separate-git-dir="+sepDotGit)
 	t.Chdir(sepDotWork)
-	if got := ReadAgyCheckFacts(context.Background()); !strings.Contains(got.Note, "main checkout") || !slices.Equal(got.required, baseline) {
-		t.Fatalf("separate metadata/.git common dir added focused grant: %+v (note=%q)", got.required, got.Note)
+	if got := ReadAgyCheckFacts(context.Background()); got.Note != "" || !strings.Contains(got.FocusedNote, "main checkout") || !slices.Equal(got.required, baseline) {
+		t.Fatalf("separate metadata/.git common dir added focused grant: %+v (note=%q focused=%q)", got.required, got.Note, got.FocusedNote)
 	}
 
 	gitRun(sepDotWork, "commit", "-q", "--allow-empty", "-m", "empty")
@@ -490,7 +605,7 @@ func TestReadAgyCheckFactsFocusedGrantMainCheckoutOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Chdir(sepDotLinked)
-	if got := ReadAgyCheckFacts(context.Background()); !strings.Contains(got.Note, "main checkout") || !slices.Equal(got.required, baseline) {
-		t.Fatalf("linked worktree of separate metadata/.git (with metadata check facts) added focused grant: %+v (note=%q)", got.required, got.Note)
+	if got := ReadAgyCheckFacts(context.Background()); got.Note != "" || !strings.Contains(got.FocusedNote, "main checkout") || !slices.Equal(got.required, baseline) {
+		t.Fatalf("linked worktree of separate metadata/.git (with metadata check facts) added focused grant: %+v (note=%q focused=%q)", got.required, got.Note, got.FocusedNote)
 	}
 }

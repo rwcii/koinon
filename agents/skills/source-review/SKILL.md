@@ -14,7 +14,7 @@ one exact hash and read the committed content in a separate checkout of your own
 restriction and each code comment needs a source or a readability reason to exist.
 
 When the installed family guide gives checkout and cleanup steps for reviews, follow those
-steps. Read the guide with `koinon guide --agent FAMILY`.
+steps. Read the installed family guide with `koinon guide --agent FAMILY`.
 
 ## 1. List the constraints and comments
 

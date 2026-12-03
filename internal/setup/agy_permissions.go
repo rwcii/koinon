@@ -74,18 +74,25 @@ var agyProjectPatterns = func() []*regexp.Regexp {
 	return patterns
 }()
 
-// agyFocusedGoCheckGrant builds one anchored rule for focused `go test` and `go vet`
-// checks inside mainRoot, with separate flag branches so test flags never match vet (#877).
-// Only clean absolute paths in a shell-safe literal alphabet without `..` are accepted.
 func agyFocusedGoCheckGrant(mainRoot string) (agyCommandGrant, bool) {
-	if !filepath.IsAbs(mainRoot) || !agySafeRootPattern.MatchString(mainRoot) {
+	if !filepath.IsAbs(mainRoot) {
 		return agyCommandGrant{}, false
 	}
 	clean := filepath.Clean(mainRoot)
 	if clean != mainRoot || slices.Contains(strings.Split(clean, "/"), "..") {
 		return agyCommandGrant{}, false
 	}
-	cFlag := `( -C ` + regexp.QuoteMeta(clean) + `(/` + agySafeSeg + `)*)?`
+	for _, r := range clean {
+		if r < 0x20 || r == 0x7f || r == '\'' {
+			return agyCommandGrant{}, false
+		}
+	}
+	var cFlag string
+	if agySafeRootPattern.MatchString(clean) {
+		cFlag = `( -C ` + regexp.QuoteMeta(clean) + `(/` + agySafeSeg + `)*)?`
+	} else {
+		cFlag = `( -C '` + regexp.QuoteMeta(clean) + `(/` + agySafeSeg + `)*')?`
+	}
 	testBranch := `test` + cFlag + agyGoTestFlag + agyGoPkgList
 	vetBranch := `vet` + cFlag + agyGoPkgList
 	return agyCommandGrant{
@@ -94,18 +101,85 @@ func agyFocusedGoCheckGrant(mainRoot string) (agyCommandGrant, bool) {
 	}, true
 }
 
+var exactProjectCheckPatterns = []*regexp.Regexp{
+	regexp.MustCompile(`^go test \./\.\.\.$`),
+	regexp.MustCompile(`^go test -race -timeout ` + agyGoDuration + ` \./\.\.\.$`),
+	regexp.MustCompile(`^go vet \./\.\.\.$`),
+	regexp.MustCompile(`^gofmt -l \.$`),
+}
+
+type codexCommandRule struct {
+	tokens []string
+	rule   string
+}
+
+func codexPrefixRule(tokens []string) codexCommandRule {
+	quoted := make([]string, len(tokens))
+	for i, token := range tokens {
+		quoted[i] = `"` + token + `"`
+	}
+	return codexCommandRule{
+		tokens: slices.Clone(tokens),
+		rule:   `prefix_rule(pattern=[` + strings.Join(quoted, ", ") + `], decision="allow")`,
+	}
+}
+
 // AgyCheckFacts is the result of reading the current worktree's check facts. Only the
 // built-in project grants can be selected by the file.
 type AgyCheckFacts struct {
-	Source   string
-	Note     string
-	required []agyCommandGrant
+	Source      string
+	Note        string
+	FocusedNote string
+	required    []agyCommandGrant
+	commands    []string
+}
+
+func (facts AgyCheckFacts) agyNote() string {
+	if facts.Note != "" {
+		return facts.Note
+	}
+	return facts.FocusedNote
 }
 
 func (facts AgyCheckFacts) rules() []string {
 	var rules []string
 	for _, grant := range facts.required {
 		rules = append(rules, grant.rule())
+	}
+	return rules
+}
+
+func (facts AgyCheckFacts) grokRules() []string {
+	var rules []string
+	for _, command := range facts.commands {
+		rules = append(rules, "Bash("+strings.TrimSuffix(command, ".")+"[.])")
+	}
+	return rules
+}
+
+func (facts AgyCheckFacts) claudeRules() []string {
+	var rules []string
+	for _, command := range facts.commands {
+		rules = append(rules, "Bash("+command+")")
+	}
+	return rules
+}
+
+func (facts AgyCheckFacts) codexRuleEntries() []codexCommandRule {
+	var entries []codexCommandRule
+	for _, command := range facts.commands {
+		if command == "gofmt -l ." {
+			entries = append(entries, codexPrefixRule(strings.Fields(command)))
+		}
+	}
+	return entries
+}
+
+func (facts AgyCheckFacts) codexRules() []string {
+	entries := facts.codexRuleEntries()
+	rules := make([]string, len(entries))
+	for i, entry := range entries {
+		rules[i] = entry.rule
 	}
 	return rules
 }
@@ -180,10 +254,14 @@ func ReadAgyCheckFacts(ctx context.Context) AgyCheckFacts {
 	}
 	mainRoot := resolveMainCheckout(ctx, root)
 	result := agyCheckFactsWithRoot(root, mainRoot)
-	if mainRoot == "" && result.Note == "" &&
+	if result.Note == "" &&
 		slices.Contains(result.required, agyProjectGrants[0]) &&
 		slices.Contains(result.required, agyProjectGrants[1]) {
-		result.Note = "Focused Go check rule was not offered here; run setup from the main checkout with an in-place .git directory to offer it."
+		if mainRoot == "" {
+			result.FocusedNote = "Focused Go check rule was not offered here; run setup from the main checkout with an in-place .git directory to offer it."
+		} else if _, ok := agyFocusedGoCheckGrant(mainRoot); !ok {
+			result.FocusedNote = "Focused Go check rule was not offered here because the main checkout path contains a single quote or control character."
+		}
 	}
 	return result
 }
@@ -279,6 +357,10 @@ func agyCheckFactsWithRoot(root, mainRoot string) AgyCheckFacts {
 			if pattern.MatchString(line) && !slices.Contains(result.required, agyProjectGrants[i]) {
 				result.required = append(result.required, agyProjectGrants[i])
 			}
+		}
+		if slices.ContainsFunc(exactProjectCheckPatterns, func(p *regexp.Regexp) bool { return p.MatchString(line) }) &&
+			!slices.Contains(result.commands, line) {
+			result.commands = append(result.commands, line)
 		}
 	}
 	if mainRoot != "" && slices.Contains(result.required, agyProjectGrants[0]) && slices.Contains(result.required, agyProjectGrants[1]) {

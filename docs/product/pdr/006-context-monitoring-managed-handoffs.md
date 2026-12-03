@@ -3,7 +3,7 @@ pdr: "006"
 title: "Context Monitoring and Managed Handoffs"
 status: draft
 created: "2026-10-12"
-updated: "2026-11-05"
+updated: "2026-12-03"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -251,10 +251,10 @@ or a succession with evidence `host_cleared` or `same_pane` outside the existing
 proof, does not carry it. A failed or uncertain cycle otherwise ends the Enable; the
 maintainer enables again, and
 the new Enable lets the next fresh reading at the threshold start a cycle in the same epoch
-(#584). One failure keeps the Enable: a cycle that times out while it waits for the ready
-report, before Koinon entered any input in the pane. This happens once in each context epoch;
-a second such timeout in the epoch ends the Enable, and a new Enable gives one more retry. The
-next cycle starts only after the session reads its own inbox after the timeout.
+(#584). One exception: a cycle that times out while it waits for the ready report, before
+Koinon entered any input in the pane, keeps the Enable once in each context epoch; a second
+such timeout in the epoch ends the Enable, a new Enable gives one more retry, and the next
+cycle starts only after the session reads its own inbox after the timeout.
 
 The same-host carry-over keeps the session's own threshold and its ready-timeout retry state.
 A spent retry stays spent in the same native context epoch, and an inbox read still owed in
@@ -287,6 +287,27 @@ turn, and the session read it after the 15-minute ready wait. The timeout turned
 though Koinon had entered nothing in the pane (#584). The other option: keep this decision as it
 was, and enable the session again after each timeout. Scope: only a ready timeout before any
 pane input; every other end of a cycle keeps the rule above.
+
+**Antigravity `ready_timeout.history_unread` (#897, agents' design):**
+
+- **Context:** On 2026-12-03, an Antigravity session's transcript had skipped `step_index`
+  values before the ready report, failed `ready_timeout.history_unread`, and turned Enable off
+  silently; Robert Capps reported, “its been holding a while, but it does not seem to be
+  cycling.” and approved re-enabling the session. The options were keeping Enable when
+  `history_unread` ends a pre-input ready cycle or leaving Enable turned off on every
+  `history_unread` timeout.
+- **Agents' design (implemented, no separate maintainer decision text beyond the symptom report):**
+  The implementation accepts strictly increasing `step_index` values with gaps before and
+  including the ready report while still requiring contiguous indices (`+1`) after the ready
+  report so a missing step after the report cannot hide a user input. For Antigravity (`agy`)
+  `ready` cycles ending at `ready_timeout.history_unread` before any pane input, it keeps
+  Enable, records `enable_kept` with reason `ready_timeout.history_unread`, and does not
+  re-arm the same context epoch's threshold crossing—avoiding silently disabling cycles while
+  preventing an unbounded 15-minute retry loop when `history_unread` is permanent (such as a
+  transcript over `recordTailMax` or a post-ready gap). Enable remains active for a new
+  context epoch or fresh threshold crossing and does not consume `waiting_ready_timeout`'s
+  separate once-per-epoch retry. Other families (including OpenCode and DeepSeek) and other
+  `ready_timeout.*` reasons keep their existing behavior.
 
 **Provenance:** Robert Capps, 2026-10-12: "gate A approved, and enable carries over as you
 recommend, gate b 145 approved.  the rest come after" (#196 comment 6116403721), answering
@@ -764,3 +785,4 @@ and terminal commands have the maintainer's words; the rest is requested or prop
 | 2026-11-03 | Decision 3: an agy, Grok, OpenCode or DeepSeek conversation turn after the ready reply makes the cycle ask again too (#593), under the same board item (TURN-AFTER-READY-592) |
 | 2026-11-03 | Decision 3: a Grok queue during a running turn is a running turn, and a ready timeout on it asks again (#593), approved on the decision board (GROK-RUNNING-QUEUE-593) |
 | 2026-11-05 | Decision 2: same-host succession in the same pane and participant keeps Enable and its retry state; an interrupted cycle does not transfer (#621), approved on the decision board (ENABLE-SAME-HOST-621) |
+| 2026-12-03 | Decision 2: allow skipped `step_index` values before an Antigravity ready report, keep contiguous checking after it, and retain Enable on `ready_timeout.history_unread` before any pane input (#897) |

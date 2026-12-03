@@ -350,20 +350,28 @@ the decision board (493-5, [#493 comment 6406505885](https://github.com/rwcii/ko
 - **Decided by:** Robert Capps.
 - **Date:** 2026-12-02.
 - **Context:** Code comments in the repository had grown into inline documentation,
-  decision explanations and issue citations. The proposed scope in
-  [issue #887](https://github.com/rwcii/koinon/issues/887) was to add a scoped `comment-audit`
-  skill and fold code-comment review into the refusal review gate (`source-review`) and
-  repository audit (`source-audit`), keeping one combined review lens instead of two.
+  decision explanations and issue citations (~13,090 Go comment lines). The question was what
+  code comments should remain and how review gates should enforce the rule. The options were:
+  (1) combine code-comment review into the existing refusal review gate (`source-review`) and
+  audit (`source-audit`) as one lens alongside a scoped `comment-audit` skill, (2) add a
+  separate second review lens for code comments, or (3) leave code comments ungated.
+  The full category table and actions were specified in
+  [issue #887](https://github.com/rwcii/koinon/issues/887).
 - **Decision:** Robert Capps stated the rule: “Overall, code comments should be limited items
   needed for human readability of code only, not inline documentation of the code, how it
-  works, or decisions.” In session on 2026-12-02 he approved the scope: “your scope is
-  approved.”
-- **Reason and scope:** Code comments are limited to what a human needs to read the code
-  (plus a one-line Go doc comment on an exported name saying what it is; machine directives
-  are out of scope). Non-obvious decisions move into their owning ADR, PDR or WDR with the
-  `record` skill and leave no pointer comment; excuse/refusal comments are deleted and filed
-  as one issue per root cause. The `source-review` and `source-audit` skills replace
-  `refusal-review` and `refusal-audit`, and `comment-audit` covers scoped comment audits.
+  works, or decisions.” In session on 2026-12-02 he approved the full issue #887 scope: “your
+  scope is approved.”
+- **Reason and scope:** Reason: keep code comments limited to what a human needs to read the
+  code instead of accumulating inline documentation, decision explanations, or unapproved
+  excuses, while keeping one combined review lens instead of adding a second gate. Scope (as
+  specified in the approved [issue #887](https://github.com/rwcii/koinon/issues/887) table):
+  keep only short readability comments and a one-line Go doc comment on an exported name saying
+  what it is (machine directives are out of scope); move non-obvious decisions into their
+  owning ADR, PDR or WDR with the `record` skill and leave no pointer comment; delete
+  `Excuse/Refusal` comments (which let a hacky implementation stand or direct future work
+  without the maintainer's consent or knowledge) and file one issue per root cause; rename
+  `refusal-review` to `source-review` and `refusal-audit` to `source-audit`, and add
+  `comment-audit` for scoped comment audits.
 
 **Gate crossed:** merge-time. The `develop` ruleset requires the `refusal-review` status.
 

@@ -31,6 +31,7 @@ func TestProcessCommandStripsDeletedSuffix(t *testing.T) {
 		{"agy", "/synthetic/bin/agy (deleted)", "/synthetic/bin/agy", false, false, true},
 		{"opencode", "/synthetic/bin/opencode (deleted)", "/synthetic/bin/opencode", false, false, true},
 		{"grok", "/synthetic/bin/grok-linux-x86_64 (deleted)", "/synthetic/bin/grok-linux-x86_64", false, true, true},
+		{"grok versioned", "/synthetic/bin/grok-1.0.100-linux-x86_64 (deleted)", "/synthetic/bin/grok-1.0.100-linux-x86_64", false, true, true},
 		{"koinon", "/synthetic/bin/koinon (deleted)", "/synthetic/bin/koinon", false, false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

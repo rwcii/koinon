@@ -25,12 +25,69 @@ func ClaudeCommand(executable string, args []string) bool {
 
 // GrokExecutable reports whether the executable basename is a Grok Build name.
 func GrokExecutable(executable string) bool {
-	switch filepath.Base(executable) {
+	base := filepath.Base(executable)
+	switch base {
 	case "grok", "grok-native", "grok-linux-x86_64", "grok-linux-aarch64":
 		return true
 	default:
+		return grokVersionedName(base)
+	}
+}
+
+func grokVersionedName(base string) bool {
+	rest, ok := strings.CutPrefix(base, "grok-")
+	if !ok {
 		return false
 	}
+	var version string
+	switch {
+	case strings.HasSuffix(rest, "-linux-x86_64"):
+		version = strings.TrimSuffix(rest, "-linux-x86_64")
+	case strings.HasSuffix(rest, "-linux-aarch64"):
+		version = strings.TrimSuffix(rest, "-linux-aarch64")
+	case strings.HasSuffix(rest, "-macos-x86_64"):
+		version = strings.TrimSuffix(rest, "-macos-x86_64")
+	case strings.HasSuffix(rest, "-macos-aarch64"):
+		version = strings.TrimSuffix(rest, "-macos-aarch64")
+	default:
+		return false
+	}
+	return grokVersion(version)
+}
+
+func grokVersion(version string) bool {
+	if version == "" {
+		return false
+	}
+	main, suffix, hasSuffix := strings.Cut(version, "-")
+	parts := strings.Split(main, ".")
+	if len(parts) != 3 {
+		return false
+	}
+	for _, part := range parts {
+		if part == "" {
+			return false
+		}
+		for _, c := range part {
+			if c < '0' || c > '9' {
+				return false
+			}
+		}
+	}
+	if !hasSuffix {
+		return true
+	}
+	if suffix == "" {
+		return false
+	}
+	for _, c := range suffix {
+		switch {
+		case c >= '0' && c <= '9', c >= 'A' && c <= 'Z', c >= 'a' && c <= 'z', c == '.', c == '_':
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 // AgentCommand reports whether a process with this executable and these arguments runs an

@@ -452,14 +452,6 @@ func (step agyStep) readyCall(t CycleTarget) bool {
 	return false
 }
 
-// agyTurnSince reports whether the pinned conversation had a user input after its ready report
-// (#593). agy writes one step per line with step_index 0, 1, 2 and so on, and its times have only
-// seconds, so the step order places the report: the first step that calls context_cycle_ready
-// for the cycle's current report. A repeated or refused call later is not the report. Each step
-// after it is classified: a USER_INPUT step, as which agy records a prompt and a message that
-// Koinon delivers to the terminal, is a turn; the model's and agy's own steps are not. A file
-// that is too large, changes during the read or ends in a partial line, a step out of order, a
-// missing report and a step after it of another kind are errors (errHistoryUnread).
 func agyTurnSince(t CycleTarget) (bool, error) {
 	if t.ReadyAt <= 0 {
 		return false, nil
@@ -483,11 +475,16 @@ func agyTurnSince(t CycleTarget) (bool, error) {
 		return false, errHistoryUnread
 	}
 	reported := false
-	for i, line := range bytes.Split(bytes.TrimSuffix(data, []byte("\n")), []byte("\n")) {
+	prevIndex := int64(-1)
+	for _, line := range bytes.Split(bytes.TrimSuffix(data, []byte("\n")), []byte("\n")) {
 		var step agyStep
-		if json.Unmarshal(line, &step) != nil || step.StepIndex == nil || *step.StepIndex != int64(i) {
+		if json.Unmarshal(line, &step) != nil || step.StepIndex == nil || *step.StepIndex <= prevIndex {
 			return false, errHistoryUnread
 		}
+		if reported && *step.StepIndex != prevIndex+1 {
+			return false, errHistoryUnread
+		}
+		prevIndex = *step.StepIndex
 		switch {
 		case !reported:
 			reported = step.readyCall(t)

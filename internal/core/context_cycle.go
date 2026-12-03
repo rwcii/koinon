@@ -1189,6 +1189,10 @@ func (s *Store) endCycleTx(ctx context.Context, tx *writeTx, c *cycleRow, outcom
 		outcome = cycleUncertain
 	}
 	keep := compactionKeepsEnable(*c, reason)
+	keepHistoryUnread, err := agyHistoryUnreadKeepsEnable(ctx, tx, *c, outcome, reason)
+	if err != nil {
+		return err
+	}
 	keepTimeout, err := readyTimeoutKeepsEnable(ctx, tx, *c, outcome, reason)
 	if err != nil {
 		return err
@@ -1196,7 +1200,7 @@ func (s *Store) endCycleTx(ctx context.Context, tx *writeTx, c *cycleRow, outcom
 	if err := cycleEvent(ctx, tx, c, now, outcome, outcome, reason); err != nil {
 		return err
 	}
-	if keepTimeout {
+	if keepTimeout || keepHistoryUnread {
 		// The terminal event is the last cycle stage; this mark follows it beyond the bound.
 		c.Events++
 		if _, err := tx.ExecContext(ctx, `INSERT INTO context_cycle_events(cycle_id,ordinal,at,stage,result,reason) VALUES (?,?,?,?,?,?)`,
@@ -1220,6 +1224,7 @@ func (s *Store) endCycleTx(ctx context.Context, tx *writeTx, c *cycleRow, outcom
 		// The crossing is armed again once the end commits, in every transaction that ends it.
 		k := Key{c.Family, c.SessionID}
 		tx.onCommit(func() { s.rearm(k) })
+	case keepHistoryUnread:
 	case keepTimeout:
 		// The crossing stays selected until the session reads its inbox (noteCycleInboxRead).
 		if err := keepEnableTx(ctx, tx, *c); err != nil {
