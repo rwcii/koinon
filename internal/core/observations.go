@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"github.com/rwcii/koinon/internal/link"
+	"math"
 	"net/http"
 	"reflect"
 	"regexp"
@@ -67,9 +68,10 @@ type ObservedValue struct {
 	// model
 	ID string `json:"id,omitempty"`
 	// context
-	LimitTokens    *int64 `json:"limit_tokens,omitempty"`
-	UsedTokens     *int64 `json:"used_tokens,omitempty"`
-	UsageAvailable *bool  `json:"usage_available,omitempty"`
+	LimitTokens    *int64   `json:"limit_tokens,omitempty"`
+	UsedTokens     *int64   `json:"used_tokens,omitempty"`
+	UsedPercent    *float64 `json:"used_percent,omitempty"`
+	UsageAvailable *bool    `json:"usage_available,omitempty"`
 	// Epoch is the native session of a context value: the Claude transcript or the Codex
 	// thread that the reporter read (#196). The store keeps it private; no view shows it.
 	Epoch string `json:"epoch,omitempty"`
@@ -219,23 +221,24 @@ func (v *ObservedValue) valid(group string, now int64) bool {
 	}
 	switch group {
 	case "model":
-		return modelID.MatchString(v.ID) && v.LimitTokens == nil && v.UsedTokens == nil && v.UsageAvailable == nil &&
+		return modelID.MatchString(v.ID) && v.LimitTokens == nil && v.UsedTokens == nil && v.UsedPercent == nil && v.UsageAvailable == nil &&
 			v.State == "" && v.Socket == "" && v.Pane == "" && v.Session == "" && v.Naming == "" && v.Target == ""
 	case "context":
 		ok := func(p *int64) bool { return p == nil || *p >= 0 && *p <= maxSafeInt }
-		return ok(v.LimitTokens) && ok(v.UsedTokens) && (v.LimitTokens == nil) == (v.UsedTokens == nil) &&
+		okPct := v.UsedPercent == nil || (!math.IsNaN(*v.UsedPercent) && !math.IsInf(*v.UsedPercent, 0) && *v.UsedPercent >= 0 && *v.UsedPercent <= 100)
+		return ok(v.LimitTokens) && ok(v.UsedTokens) && (v.LimitTokens == nil) == (v.UsedTokens == nil) && okPct &&
 			v.ID == "" && v.State == "" && v.Socket == "" && v.Pane == "" && v.Session == "" && v.Naming == "" && v.Target == ""
 	case "activity":
-		return activityKind[v.State] && v.ID == "" && v.LimitTokens == nil && v.UsedTokens == nil &&
+		return activityKind[v.State] && v.ID == "" && v.LimitTokens == nil && v.UsedTokens == nil && v.UsedPercent == nil &&
 			v.UsageAvailable == nil && v.Socket == "" && v.Pane == "" && v.Session == "" && v.Naming == "" && v.Target == ""
 	case "terminal":
 		return len(v.Socket) > 0 && len(v.Socket) <= 4096 && !strings.ContainsAny(v.Socket, "\x00\r\n") &&
 			tmuxPane.MatchString(v.Pane) && (v.Session == "" || tmuxSession.MatchString(v.Session)) &&
 			(v.Naming == "" || terminalNaming[v.Naming] != "") && v.Target == "" &&
-			v.ID == "" && v.State == "" && v.LimitTokens == nil && v.UsedTokens == nil && v.UsageAvailable == nil
+			v.ID == "" && v.State == "" && v.LimitTokens == nil && v.UsedTokens == nil && v.UsedPercent == nil && v.UsageAvailable == nil
 	case "naming":
 		return terminalNaming[v.Naming] != "" && namingTarget.MatchString(v.Target) && v.Socket == "" && v.Pane == "" &&
-			v.Session == "" && v.ID == "" && v.State == "" && v.LimitTokens == nil && v.UsedTokens == nil && v.UsageAvailable == nil
+			v.Session == "" && v.ID == "" && v.State == "" && v.LimitTokens == nil && v.UsedTokens == nil && v.UsedPercent == nil && v.UsageAvailable == nil
 	}
 	return false
 }
@@ -540,7 +543,7 @@ func (s *Store) contextEvidence(k Key) ContextEvidence {
 	if !found {
 		return ContextEvidence{}
 	}
-	return ContextEvidence{Found: true, UsedTokens: v.UsedTokens, LimitTokens: v.LimitTokens, Epoch: v.epoch, SourceAt: v.At, ConfirmedAt: v.seen, End: v.end,
+	return ContextEvidence{Found: true, UsedTokens: v.UsedTokens, LimitTokens: v.LimitTokens, UsedPercent: v.UsedPercent, Epoch: v.epoch, SourceAt: v.At, ConfirmedAt: v.seen, End: v.end,
 		Current: v.current}
 }
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"math"
 	"strconv"
 	"sync/atomic"
 	"time"
@@ -490,6 +491,7 @@ type ContextEvidence struct {
 	Found       bool
 	UsedTokens  *int64
 	LimitTokens *int64
+	UsedPercent *float64
 	Epoch       string
 	SourceAt    int64 // when the source recorded the value (ms)
 	ConfirmedAt int64 // when the daemon last received confirmation (ms)
@@ -517,6 +519,41 @@ type ContextTriggerInput struct {
 	AwaitingRead bool
 }
 
+func (e ContextEvidence) hasValidPercent() bool {
+	return e.UsedPercent != nil && !math.IsNaN(*e.UsedPercent) && !math.IsInf(*e.UsedPercent, 0) &&
+		*e.UsedPercent >= 0 && *e.UsedPercent <= 100
+}
+
+func (e ContextEvidence) hasValidCounts() bool {
+	return e.UsedTokens != nil && e.LimitTokens != nil && *e.LimitTokens > 0 && *e.UsedTokens >= 0
+}
+
+func (e ContextEvidence) hasUsage() bool {
+	if e.UsedPercent != nil {
+		return e.hasValidPercent()
+	}
+	return e.hasValidCounts()
+}
+
+// belowThreshold compares the session's reported percentage when present (#908), falling
+// back to exact integer count ratios when only token counts are reported.
+func (e ContextEvidence) belowThreshold(threshold int64) bool {
+	if e.UsedPercent != nil {
+		return *e.UsedPercent < float64(threshold)
+	}
+	return *e.UsedTokens*100 < threshold**e.LimitTokens
+}
+
+func (e ContextEvidence) cycleCounts() (int64, int64) {
+	if e.hasValidCounts() {
+		return *e.UsedTokens, *e.LimitTokens
+	}
+	if e.hasValidPercent() {
+		return int64(math.Floor(*e.UsedPercent * 100)), 10000
+	}
+	return 0, 1
+}
+
 // SelectContextTrigger returns whether a session's context has reached its threshold for
 // the managed cycle, or the fixed reason it has not. It writes nothing.
 func SelectContextTrigger(in ContextTriggerInput) (bool, string) {
@@ -534,9 +571,9 @@ func SelectContextTrigger(in ContextTriggerInput) (bool, string) {
 		return false, "overwatch_name_conflict"
 	case !e.Found:
 		return false, "context_unknown"
-	case e.UsedTokens == nil || e.LimitTokens == nil:
+	case e.UsedPercent == nil && (e.UsedTokens == nil || e.LimitTokens == nil):
 		return false, "context_counts_unavailable"
-	case *e.LimitTokens <= 0 || *e.UsedTokens < 0:
+	case !e.hasUsage():
 		return false, "context_counts_invalid"
 	case e.Epoch == "":
 		return false, "epoch_unverified"
@@ -546,7 +583,7 @@ func SelectContextTrigger(in ContextTriggerInput) (bool, string) {
 		return false, "source_stale"
 	case in.Now-e.ConfirmedAt > contextConfirmationMaxAge.Milliseconds():
 		return false, "confirmation_stale"
-	case *e.UsedTokens*100 < in.Policy.Threshold**e.LimitTokens:
+	case e.belowThreshold(in.Policy.Threshold):
 		return false, "below_threshold"
 	case in.AwaitingRead:
 		return false, "awaiting_inbox_read"
@@ -583,7 +620,7 @@ func (l *contextLatches) latched(k Key, e ContextEvidence, threshold int64) stri
 	if latched == "" {
 		return ""
 	}
-	if e.Epoch != latched || e.UsedTokens != nil && e.LimitTokens != nil && *e.UsedTokens*100 < threshold**e.LimitTokens {
+	if e.Epoch != latched || (e.hasUsage() && e.belowThreshold(threshold)) {
 		delete(l.epochs, k)
 		return ""
 	}
