@@ -133,3 +133,45 @@ The installer moves the completed download into the fixed destination path. A Li
 with a temporary stand-in executable confirmed that replacing its file while it was running
 changed the `/proc/PID/exe` basename from `grok-linux-x86_64` to
 `grok-linux-x86_64 (deleted)`.
+
+## Linux leader command line (#848)
+
+This #848 check ran on 2026-12-03 on the same Linux x86_64 workstation. Grok Build 1.0.92
+stable (build `b06756fd6256`) was still the file `~/.grok/downloads/grok-linux-x86_64`. The
+`grok` command resolved through `~/.grok/bin/grok` to `~/.grok/downloads/grok-1.0.100-linux-x86_64`,
+Grok Build 1.0.100 stable (build `a43f92cc35ed`). `[cli] use_leader` was unset. One process
+ran the 1.0.92 file with `--leader`, a private `--leader-socket` under `/tmp`, and a new
+session id. It was stopped after the leader child appeared. No leader socket was left under
+`~/.grok`.
+
+`/proc/PID/cmdline` of the leader child, split on NUL the way `ProcessCommand` splits it,
+was:
+
+```
+[0] ~/.grok/bin/grok
+[1] agent
+[2] leader
+[3] --no-exit-on-disconnect
+[4] --relay-on-demand
+[5] --grok-ws-url
+[6] wss://code.grok.com/ws/code-agent
+[7] --grok-ws-origin
+[8] https://grok.com
+```
+
+Argument 0 was the absolute path of that file. The home directory is abbreviated here, as in
+the #843 note above.
+
+`/proc/PID/exe` for that child was `~/.grok/downloads/grok-1.0.100-linux-x86_64`. The 1.0.92
+process started the leader through `~/.grok/bin/grok`, so the child was the 1.0.100 file.
+
+`grokProcess` in `internal/mcp/identity.go` returns `grokLeader` when the executable is a
+Grok name and `args[1]` is `agent` and `args[2]` is `leader`. Those two arguments match this
+command line. The extra `--grok-ws-origin` argument is after them. The argument shape does
+not differ from the check, and the refusal was not changed.
+
+`GrokExecutable` admits `grok`, `grok-native`, `grok-linux-x86_64` and `grok-linux-aarch64`.
+The leader's executable basename is `grok-1.0.100-linux-x86_64`, which is not one of those
+names. `grokProcess` reads the executable path, not `args[0]`. `args[0]` here is
+`/home/robert/.grok/bin/grok`, whose basename is `grok`. This leader is not classified as a
+Grok process, so `grok_leader_mode` does not run for it.
