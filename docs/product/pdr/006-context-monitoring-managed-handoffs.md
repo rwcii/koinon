@@ -149,6 +149,10 @@ The other providers retain their own observations. For pickup headroom, estimate
 effective window from an available token count and positive percentage, or use a
 separately measured window when one is supplied.
 
+**Provenance:** Robert Capps, 2026-12-03, terminal, as relayed by the coordinator.
+The direction asks Koinon to read actual context size from the running agent.
+The percentage comparison and labelled window estimate are the implementation for #908.
+
 **Provenance:** Monitoring, the threshold and per-session enabling: Requested in #196 (issue
 body, "The cycle the user decided" and "Bounds"); a request record, no maintainer quote in
 it. Family defaults with per-session enabling: Robert Capps, 2026-10-12, session transcript:
@@ -602,6 +606,10 @@ Normal wake delivery reaches the verified reporting session through its own inbo
 with no private report text in the wake or message. A retry of the same report returns
 its receipt. Older `resumed` reports complete without queuing another turn, and
 `paused` reports leave work paused.
+
+**Provenance:** Robert Capps requested a handoff and pickup repair on 2026-12-03.
+Issue #909 asks managed pickup to report and stop before resuming on the next turn.
+The agents chose the continuation message that provides that turn.
 
 Each step, wait, failure and outcome appears in the dashboard and the audit log. The plan
 proposes that native reset, the session's registration and the receiving model's pickup be

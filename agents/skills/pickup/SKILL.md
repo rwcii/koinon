@@ -18,13 +18,14 @@ Take size and field limits before displaying output. At the budget, report what 
 unverified or unread with pointers or cursors. Read extra project facts by heading, within
 this budget. Leave work files, transcripts and broad standing documents for the work turn.
 
-Read `koinon guide --agent FAMILY --section managed-cycle` for managed cycles. With an older
-binary, extract just the Managed cycle reporting section locally before displaying it.
-Read own-cycle status first using the installed koinon-pickup entry. For a cycle in
+Use `koinon guide --agent FAMILY --section managed-cycle` for optional detail when available.
+Read your cycle with `context_cycle_status` or
+`koinon cycle-status --as deepseek:$DSH_SESSION_ID`. For a cycle in
 `reset_verified` or `waiting_pickup`, restore the handoff file named by that reply.
-After orientation, send pickup with the current ID, revision, file, outcome and brief report.
-On a stage refusal, read the cycle again and report when it is at one of these stages.
-Keep the cycle's deadline. Prefer a brief report with deferred checks to a long read.
+After orientation, use `context_cycle_pickup` with the current ID, revision, file,
+outcome and brief report. DeepSeek uses
+`koinon cycle-pickup --as deepseek:$DSH_SESSION_ID ID REVISION FILE OUTCOME REPORT`.
+On a stage refusal, read the cycle again. Keep its reporting deadline.
 
 ## 2. Read the progress note, then find the newest handoff
 
@@ -58,8 +59,9 @@ fi
 ```
 
 A managed cycle uses its named file. Otherwise use the newest timestamped file. When there is
-no snapshot, ask the maintainer what to resume. Start with a newer `progress.md` if it fits
-within 4096 bytes. Read Maintainer direction, Judgements in force and My proposals not
+no snapshot, ask the maintainer what to resume. Start with `progress.md` if it fits
+within 4096 bytes. Reconcile an older note with the snapshot before relying on it.
+Read Maintainer direction, Judgements in force and My proposals not
 yet raised even when the note is usable. Read the
 goal, authority, blockers, identity and next-action sections needed to verify or fill
 its gaps, at most 6144 bytes from the snapshot even for a larger
@@ -79,7 +81,8 @@ maintainer's quoted direction or say there is no role direction or role correcti
 
 Use current session registration and successor evidence. Compare the held participant and
 role with the saved identity. When needed, call `peers` with `same_repository: true` and
-`active: true`. On older runtimes inspect the saved peer by name. Retain current participant claims only for the same
+`active: true`, or `koinon peers --same-repository --active`. On older runtimes inspect
+the saved peer by name. Retain current participant claims only for the same
 verified holder. A succession refusal leaves identity and claims unverified until resolved.
 
 Read one inbox page (limit 5), from the session's and held participant's acknowledged cursors. Omit cursor arguments on a runtime that defaults to acknowledged cursors.
@@ -91,7 +94,11 @@ messages. Carry unread cursors and pending work into the report.
 - Read one summary page per `decision_list` filter, `waiting` and `in_progress`, with the
   exact registered `repository` and `limit: 5`. Use `--repository` on the CLI. With no
   repository or on an older daemon, check the named references alone.
-- Read one `decision_pending` page with `summary: true` and `limit: 5`. Carry unhandled
+  Carry any approved in-progress item missing from the snapshot into the work turn
+  by reference. Read it there and carry out its remaining approved steps or close it
+  if evidence shows it is complete. Carry the page cursor there for further recovery.
+- Read one `decision_pending` page with `summary: true` and `limit: 5`, or
+  `koinon decision pending --summary --limit 5`. Carry unhandled
   deliveries to the next turn, and acknowledge them after handling. Omit it on runtimes
   without summaries.
 - Use `decision_get` only for handoff-named cards, within the remaining budget. Record
@@ -106,8 +113,9 @@ Briefly name the goal, blockers and tasks, differences, identity and claim, pend
 and verdicts, and the next action. Keep quoted maintainer directions separate and name
 proposals as your own. Include running subagent results when known. Say what
 you question first about whether the work in flight still serves the goal. Read one primary
-source for the top unresolved doubt if it fits the remaining budget. Otherwise put
-checking that source first in the reported next action. With no open doubt say so.
+source for the top unresolved doubt. Reserve room for that check ahead of optional
+reads and use the relevant passage. If the source cannot be read, keep it unverified
+and put the check first in the reported next action. With no open doubt say so.
 Give today's handoff count if known without loading other snapshots.
 
 For a managed pickup with work ready, use `resumed_next_turn` in the cycle report and end

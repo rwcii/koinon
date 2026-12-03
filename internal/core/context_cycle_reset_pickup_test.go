@@ -90,6 +90,17 @@ func TestContextCyclePickupContinuationIsDurable(t *testing.T) {
 	}
 }
 
+func TestContextCycleAdvancePreservesStoredTerminalReservation(t *testing.T) {
+	for _, terminal := range []int64{legacyCycleTerminalPages, cycleTerminalPages} {
+		if !cycleCanAdvance(terminal + cycleStagePages) {
+			t.Errorf("cycle with terminal reservation %d lost its last funded stage", terminal)
+		}
+		if cycleCanAdvance(terminal) {
+			t.Errorf("cycle can spend its terminal reservation %d on a stage", terminal)
+		}
+	}
+}
+
 // The controller read reset_verified before the report completed the cycle: its pickup input
 // loses at its revision and enters nothing.
 func TestContextCyclePickupReportBeatsInput(t *testing.T) {

@@ -852,6 +852,9 @@ func TestManagedCycleGuideSection(t *testing.T) {
 		if family == "deepseek" && !strings.Contains(text, "koinon cycle-pickup --as deepseek:") {
 			t.Fatal("DeepSeek section lacks the native pickup command")
 		}
+		if strings.Contains(text, "recommended permissions below") {
+			t.Fatalf("%s cycle section refers to permissions in the full guide", family)
+		}
 	}
 	if err := GuideSection("claude", "invalid", io.Discard); err == nil {
 		t.Fatal("unknown section was accepted")

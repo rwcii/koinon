@@ -157,13 +157,17 @@ own, pickup says so and asks the maintainer what to resume. In a reset cycle run
 - **Decision:** Budget 20,000 tokens above the fresh-session base for pickup and 6 KiB
   for each new snapshot. Keep detailed evidence at named sources. Verify named work
   and read bounded samples of repository summaries and new deliveries. Preserve the
-  primary-source check by deferring it to the next action when it would exceed the
-  budget. Managed pickup reports its next action and ends the turn. When work is ready,
+  primary-source check by reserving part of the budget for the relevant passage.
+  The contributor checks allocate 8 KiB per skill and 5 KiB to the managed-cycle guide
+  as part of the agents' design. Managed pickup reports its next action and ends the turn. When work is ready,
   the daemon queues a continuation to the successor's own inbox (PDR 006).
 - **Reason and scope:** The full-board scan and the same-turn work read consumed the
   recovered context. Ending the pickup turn separates the budget from work and the
   continuation keeps an unattended session going. Manual pickup can proceed after
   orientation. Context headroom is diagnostic.
+
+**Before #909:** with no handoff of its own, pickup listed the newest file name in each
+other agent's directory for information before asking what to resume.
 
 **Before #487:** each agent wrote "only" its own directory, and with no handoff of its own
 pickup "does not fall back to another agent's file".
@@ -199,8 +203,10 @@ stages, decisions, decisions waiting for the maintainer, next steps; Decision 6)
 most 4 KiB, and is the only file there that is updated in place: the agent updates it after a
 completed stage, and `handoff` starts a snapshot from it when it is newer than the last
 snapshot, else from that snapshot, saying that the note was not used, and updates it in the same
-step. `pickup` takes identity, claims, goal, blockers, next steps, authority and proposals
-from the snapshot, up to 6 KiB. It supplements them from a usable newer note as needed and
+step. `pickup` begins with a usable note when there is one and supplements and
+verifies it against the needed snapshot sections, up to 6 KiB. It reconciles an older
+note before relying on it. It reads the maintainer's
+direction, judgements and proposals from the snapshot even with a usable note and
 verifies volatile claims once (Decisions 2, 5 and 6). For larger legacy snapshots it selects
 essential sections within the same read limit and reports omissions. A managed cycle uses the
 snapshot that it names and reconciles a newer or different note against the live state.
@@ -298,12 +304,15 @@ record it as a rule for the next session.
   review awaits verification. `pickup` restates the session's role from the maintainer's role
   direction (keeping the current role when none is recorded), reads one primary source for the
   top unresolved doubt in Judgements in force and reassesses whether work in flight still
-  serves the goal (starting the next action under Decision 2 when no doubt is open), and reports
+  serves the goal (proceeding directly to the next action when no doubt is open), and reports
   what it questions first and today's handoff count.
 - **Reason and scope:** Keeps the source and top unresolved design question visible across
   context cycles so judgements are not lost under proposals. Scope covers the canonical
   `handoff` and `pickup` skills (paired with `coordinate` in WDR 002, Decision 3) with no
   runtime gate for handoffs that lack judgements.
+
+For managed pickup, Decision 2 sets the turn boundary between the report and the next
+action (#909). The primary-source check remains part of orientation.
 
 A decision waits for the maintainer only when a decision item on the board holds it (#600). The
 handoff and the progress note name each such item by its reference, with the state and revision
@@ -317,6 +326,13 @@ difference, and its point keeps the source that the handoff gives; a board that 
 leaves the claim unverified, with the error. The
 maintainer's direct instructions, quoted directions and approvals given in a conversation or a
 native prompt keep their own sources: the rule adds no item before an agent acts on them.
+
+**Inbox read defaults (#909, 2026-12-03).** As part of the requested bounded pickup, the
+agents chose independent acknowledged-sequence defaults for the session and participant
+inboxes. The HTTP route, MCP tool and CLI apply them when their cursor is omitted.
+An explicit zero keeps the history read; an explicit positive cursor keeps paging at
+that position. Pickup carries unread cursors into the next work turn so that the bounded
+first read delays no acknowledgement of work the session already handled.
 
 **Provenance:** Robert Capps, 2026-11-03, session transcript: "we're getting much less accurate
 summaries that are causing drift in work after a pickup is completed. in one example, the
@@ -425,8 +441,8 @@ Koinon's development agents currently keep handoffs in the main checkout's Git-i
 maintainer asked on 2026-09-24. Pickup reads the caller's own handoff, or another that the
 maintainer names; that default shipped with the first shared skills and has no recorded
 maintainer decision.
-Each agent also keeps a short progress note beside its snapshots. Pickup starts with it
-when it is newer and within the size limit in Decision 2.
+Each agent also keeps a short progress note beside its snapshots. Pickup reads it first
+when it is usable and reconciles it against the named snapshot.
 A handoff lists the subagents that still run, as the maintainer stated on 2026-10-27, and
 quotes the maintainer's directions apart from the agent's own proposals, as the maintainer
 approved on 2026-11-03. A decision that waits for the maintainer is named by its board item, and
@@ -449,4 +465,4 @@ required on 2026-11-04.
 | 2026-11-03 | Decision 5: a decision waits for the maintainer only when a board item holds it; pickup reads the board and reports other claims as differences (#600) |
 | 2026-11-04 | Decision 6: a handoff records the goal, its blockers, their tasks and the next steps, and pickup reads and reports them first (#602) |
 | 2026-12-02 | Decision 5: record Robert Capps's approval of judgements in force, maintainer role direction, review-first next steps, and primary-source doubt checks on pickup (#828) |
-| 2026-12-03 | Decisions 2, 3 and 5: bound handoffs and pickup reads, and separate the managed pickup and work turns (#909) |
+| 2026-12-03 | Decisions 2, 3, 5 and 6: bound handoffs and pickup reads, start inbox reads after acknowledgement by default, and separate the managed pickup and work turns (#909) |

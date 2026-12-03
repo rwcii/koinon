@@ -55,11 +55,23 @@ const (
 // the rest. Every event slot but the
 // admission's and the one kept for the terminal outcome is a funded stage.
 const (
-	cycleStagePages    = 280
-	cycleTerminalPages = 840
-	cycleFundedStages  = maxCycleEvents - 2
-	cycleCreditPages   = cycleFundedStages*cycleStagePages + cycleTerminalPages
+	cycleStagePages          = 280
+	legacyCycleTerminalPages = 491
+	cycleTerminalPages       = 840
+	cycleFundedStages        = maxCycleEvents - 2
+	cycleCreditPages         = cycleFundedStages*cycleStagePages + cycleTerminalPages
 )
+
+// cycleCanAdvance uses the terminal reservation that the stored credit was funded with.
+// Each stage subtracts a whole multiple of cycleStagePages, so the remainder identifies
+// the original reservation across a daemon upgrade.
+func cycleCanAdvance(credit int64) bool {
+	terminal := int64(cycleTerminalPages)
+	if credit%cycleStagePages == legacyCycleTerminalPages%cycleStagePages {
+		terminal = legacyCycleTerminalPages
+	}
+	return credit >= cycleStagePages+terminal
+}
 
 // Cycle bounds (#196 definition of done, approved at Gate B).
 const (
@@ -776,7 +788,7 @@ func (s *Store) repeatCycleRequest(ctx context.Context, id string, revision int6
 		}
 		return err
 	}
-	if c.Credit < cycleStagePages+cycleTerminalPages {
+	if !cycleCanAdvance(c.Credit) {
 		return errCycleEventLimit
 	}
 	reason := "not_idle." + seen
@@ -1017,7 +1029,7 @@ func (s *Store) advanceCycle(ctx context.Context, id string, revision int64, fro
 			return c, err
 		}
 	}
-	if c.Credit < cycleStagePages+cycleTerminalPages {
+	if !cycleCanAdvance(c.Credit) {
 		tx.Rollback()
 		return s.endCycle(ctx, id, revision, cycleFailed, "event_limit")
 	}

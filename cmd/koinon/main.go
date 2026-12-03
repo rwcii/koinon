@@ -99,6 +99,7 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 	state := flags.String("state-dir", root, "private Go state directory")
 	var listen, listen6, address, as *string
 	var after, limit, participant, replyTo *int64
+	var sameRepository, active *bool
 	var lockWait *time.Duration
 	var maintainer maintainerFlags
 	positional := 0
@@ -124,6 +125,10 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 		positional = map[string]int{"peer-status": 1, "send": 2, "delivery": 1, "ack": 1, "cycle-ready": 3, "cycle-pickup": 5}[args[0]]
 		if args[0] == "send" {
 			replyTo = flags.Int64("reply-to", 0, "reply to this received message from another computer, on the pair it came from")
+		}
+		if args[0] == "peers" {
+			sameRepository = flags.Bool("same-repository", false, "list peers in the caller's repository")
+			active = flags.Bool("active", false, "list active peers")
 		}
 		if args[0] == "inbox" {
 			after = flags.Int64("after", 0, "read messages after this sequence")
@@ -189,7 +194,14 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 			Tmux:        mcp.RunTmux, Parents: platform.ProcessParents, TmuxExecutable: mcp.LookTmux,
 			Version: version, Changed: changed, Replace: replace, Resume: []byte(resume), Stderr: os.Stderr}, in, out)
 	}
-	return call(ctx, args[0], *state, *address, as, after, limit, participant, replyTo, flags.Args(), in, out)
+	peerOptions := map[string]any{}
+	if sameRepository != nil && *sameRepository {
+		peerOptions["same_repository"] = true
+	}
+	if active != nil && *active {
+		peerOptions["active"] = true
+	}
+	return call(ctx, args[0], *state, *address, as, after, limit, participant, replyTo, peerOptions, flags.Args(), in, out)
 }
 
 // daemonLog receives the daemon's lifecycle lines; the service manager sends standard error
@@ -479,7 +491,7 @@ const usage = `Usage: koinon install [--prefix DIR] [--state-dir DIR] [--port N]
        koinon decision list --as FAMILY:ID --filter waiting|active|returned|in_progress|archived|mine [--after ID] [--limit N]
        koinon decision get --as FAMILY:ID --reference REF
        koinon decision history --as FAMILY:ID --reference REF [--withdrawals] [--after ID] [--limit N]
-       koinon decision pending --as FAMILY:ID [--after VERDICT_ID] [--limit N]
+       koinon decision pending --as FAMILY:ID [--after VERDICT_ID] [--limit N] [--summary]
        koinon decision ack --as FAMILY:ID --verdict VERDICT_ID...
        koinon verdict exec --reference REF -- COMMAND...
        koinon decision close --as FAMILY:ID --reference REF --if-revision N [--note TEXT] --key KEY --deadline UNIX_SECONDS
@@ -508,7 +520,7 @@ const usage = `Usage: koinon install [--prefix DIR] [--state-dir DIR] [--port N]
        koinon recover [--state-dir DIR] [--address 127.0.0.1:PORT]
        koinon <claude|codex|agy|opencode|grok> [--state-dir DIR] [--address HOST:PORT] [--cli ABS_PATH] [--directory DIR] [--tmux-session NAME] [--role ROLE] [--] [CLI arguments...]
        koinon claude --bg [--state-dir DIR] [--address HOST:PORT] [--cli ABS_PATH] [--directory DIR] [--role ROLE] [--] [CLI arguments...]
-       koinon peers --as FAMILY:ID [--state-dir DIR] [--address 127.0.0.1:PORT]
+       koinon peers --as FAMILY:ID [--same-repository] [--active] [--state-dir DIR] [--address 127.0.0.1:PORT]
        koinon peer-status --as FAMILY:ID [--state-dir DIR] [--address 127.0.0.1:PORT] NAME
        koinon send --as FAMILY:ID [--reply-to MESSAGE_ID] [--state-dir DIR] [--address 127.0.0.1:PORT] NAME BODY
        koinon delivery --as FAMILY:ID [--state-dir DIR] [--address 127.0.0.1:PORT] MESSAGE_ID|LINK_ID
@@ -571,7 +583,7 @@ func registerDeepSeek(ctx context.Context, args []string, out io.Writer) error {
 }
 
 // call runs one client command against the daemon's API and prints its JSON response.
-func call(ctx context.Context, command, state, address string, as *string, after, limit, participant, replyTo *int64, args []string, in io.Reader, out io.Writer) error {
+func call(ctx context.Context, command, state, address string, as *string, after, limit, participant, replyTo *int64, peerOptions map[string]any, args []string, in io.Reader, out io.Writer) error {
 	var caller core.Key
 	if as != nil {
 		family, id, found := strings.Cut(*as, ":")
@@ -586,7 +598,8 @@ func call(ctx context.Context, command, state, address string, as *string, after
 	case "status":
 		path = "/v1/status"
 	case "peers":
-		path, body = "/v1/peers", map[string]any{"caller": caller}
+		peerOptions["caller"] = caller
+		path, body = "/v1/peers", peerOptions
 	case "peer-status":
 		path, body = "/v1/peers/status", map[string]any{"caller": caller, "peer": args[0]}
 	case "send":

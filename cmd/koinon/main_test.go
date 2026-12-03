@@ -211,6 +211,14 @@ func TestMessageCommands(t *testing.T) {
 	if len(self) != 1 || self[0] != "codex" {
 		t.Fatalf("self rows: %v", self)
 	}
+	filtered, err := command("", "peers", "--as", "codex:synthetic-a", "--same-repository", "--active")
+	if err != nil {
+		t.Fatal(err)
+	}
+	filteredPeers := filtered["peers"].([]any)
+	if len(filteredPeers) != 1 || filteredPeers[0].(map[string]any)["self"] != true {
+		t.Fatalf("filtered plain-directory peers: %v", filteredPeers)
+	}
 	peerStatus, err := command("", "peer-status", "--as", "codex:synthetic-a", recipient)
 	if err != nil {
 		t.Fatal(err)

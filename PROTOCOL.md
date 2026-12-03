@@ -2612,7 +2612,8 @@ of items. Reads move no inbox read or acknowledgement marker and no memory curso
   `next_after`. An item does not appear twice in a walk; an item that matches during the
   whole walk appears once; an item whose match changes during the walk appears at most once.
   With `repository`, a local state filter matches the exact `author_repository` before
-  the page limit. `mine` and paired-computer reads keep their own recipient scope.
+  the page limit. Combining `repository` with `mine`, `computer` or `pair` returns
+  `invalid_request`.
 - `POST /v1/decisions/get`, `list` (with `filter` `mine` only), `pending` and `ack` also take
   `computer` (a paired computer's current name) or `pair` (its pair ID, which wins), and `get`
   takes `reference` as `REFERENCE@COMPUTER`: the call then runs at that computer over the link

@@ -17,7 +17,8 @@ into a dated release section when promoted to `main`.
   read each inbox after its acknowledged sequence when `after` or `participant_after` is
   omitted; before, an omitted cursor returned the whole retained history. `peers` takes
   `same_repository` and `active` to list only the caller's own team. `decision_pending` takes
-  `summary` to list the verdicts without their card text.
+  `summary` to list the verdicts without their card text. The CLI equivalents are
+  `koinon peers --same-repository --active` and `koinon decision pending --summary`.
 
 - `claude-status` now reports `context_window.used_percentage` as `used_percent` alongside
   the raw token counts, and context threshold checks prefer `used_percent` when present so

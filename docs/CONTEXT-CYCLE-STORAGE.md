@@ -68,6 +68,11 @@ that ends a cycle also writes its own change and its own audit record; those are
 that use the 2,048-page reserve, as retirement, purge and the holder choice did before this
 chunk.
 
+A cycle admitted before continuation wakes were supported keeps its former 491-page
+terminal reservation and its remaining funded stages. Legacy clients complete those
+cycles without a continuation message. If a current client requests one on an older
+cycle, the extra objects use the shared control reserve.
+
 At most 16 cycles are unfinished, so the cycle debt is at most 16 × 4,760 = 76,160 pages
 (about 298 MiB). `debtPages` adds the remaining credits of the unfinished cycles to the work
 debt, and every write ceiling subtracts it after the mutation. An admission that does not fit

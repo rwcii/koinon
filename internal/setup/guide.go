@@ -281,6 +281,10 @@ while fresh and for the current published name.
 - Find the recipient's name with peers before you send.
 ` + guideManagedCycle + `
 
+At a terminal, koinon install and koinon setup show the recommended permissions below and add
+them when the person there accepts. This guide comes from the installed binary, which an
+upgrade replaces; checkout documentation can be newer.
+
 ## Team operations
 The koinon-spin-up, koinon-spin-down, koinon-recover-team, koinon-coordinate, koinon-peer-tmux
 and koinon-handoff skills, which koinon install writes for you with the other koinon-NAME skills, load their
@@ -592,7 +596,7 @@ paths/connections and optional terminal operations.
 ## DeepSeek
 DeepSeek uses the command path until its MCP support is verified, with this session's ID:
   koinon register --as deepseek:$DSH_SESSION_ID
-  koinon peers --as deepseek:$DSH_SESSION_ID
+  koinon peers --as deepseek:$DSH_SESSION_ID --same-repository --active
   koinon library list --as deepseek:$DSH_SESSION_ID
   koinon library read skill.pickup --as deepseek:$DSH_SESSION_ID
   koinon room list --as deepseek:$DSH_SESSION_ID
@@ -604,7 +608,7 @@ DeepSeek uses the command path until its MCP support is verified, with this sess
   koinon decision create --as deepseek:$DSH_SESSION_ID --reference REF --title 'title' --kind decision --key KEY --deadline UNIX_SECONDS
   koinon decision edit --as deepseek:$DSH_SESSION_ID --reference REF --if-revision REVISION --title 'title'
   koinon decision history --as deepseek:$DSH_SESSION_ID --reference REF
-  koinon decision pending --as deepseek:$DSH_SESSION_ID
+  koinon decision pending --as deepseek:$DSH_SESSION_ID --summary --limit 5
   koinon decision ack --as deepseek:$DSH_SESSION_ID --verdict VERDICT_ID
   koinon decision close --as deepseek:$DSH_SESSION_ID --reference REF --if-revision REVISION --key KEY --deadline UNIX_SECONDS
   koinon decision restore --as deepseek:$DSH_SESSION_ID --reference REF
@@ -631,7 +635,9 @@ The cycle runs only while this session's model is the harness's default model, b
 session takes the default (model_not_default); overwatch never changes a harness setting.
 ### Recommended permissions
 Approve the commands above and koinon guide --agent deepseek in this session's command
-approval flow. The live wake was proven with DeepSeek Harness 0.2.0-rc.2 (#199).
+approval flow. For optional cycle detail, the exact guide command is
+koinon guide --agent deepseek --section managed-cycle.
+The live wake was proven with DeepSeek Harness 0.2.0-rc.2 (#199).
 See https://github.com/rwcii/koinon/blob/develop/docs/PERMISSIONS.md for the tools and
 commands, paths/connections and optional terminal operations.
 
@@ -683,9 +689,6 @@ const guideManagedCycle = `
 - context_cycle_ready and context_cycle_pickup move the cycle on; a stale or conflicting
   report returns the current state.
 
-At a terminal, koinon install and koinon setup show the recommended permissions below and add
-them when the person there accepts. This guide comes from the installed binary, which an
-upgrade replaces; checkout documentation can be newer.
 `
 
 // Guide writes one family's guidance.
@@ -707,6 +710,10 @@ DeepSeek uses the cycle commands:
   koinon cycle-status --as deepseek:$DSH_SESSION_ID
   koinon cycle-ready --as deepseek:$DSH_SESSION_ID CYCLE_ID REVISION HANDOFF_FILE
   koinon cycle-pickup --as deepseek:$DSH_SESSION_ID CYCLE_ID REVISION HANDOFF_FILE resumed_next_turn|paused 'report'
+For bounded pickup reads:
+  koinon peers --as deepseek:$DSH_SESSION_ID --same-repository --active
+  koinon inbox --as deepseek:$DSH_SESSION_ID --limit 5
+  koinon decision pending --as deepseek:$DSH_SESSION_ID --summary --limit 5
 Register the successor with the same repository. On cycle_receipt_pending, register again
 after retry_after_ms, then report pickup.
 `
