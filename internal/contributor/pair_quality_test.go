@@ -282,7 +282,7 @@ fi
 // WDR 003, Decision 3 defines the review trailer. PDR 008, Decision 5 covers the
 // adopting project's closeout fact and report command.
 func TestPairQualityTrailerAndCloseoutGuidance(t *testing.T) {
-	for _, path := range []string{"agents/skills/peer-review/SKILL.md", "agents/skills/refusal-review/SKILL.md",
+	for _, path := range []string{"agents/skills/peer-review/SKILL.md", "agents/skills/source-review/SKILL.md",
 		"agents/skills/pair/SKILL.md", "agents/skills/preflight/SKILL.md", "scripts/preflight-publish.sh"} {
 		if !strings.Contains(read(t, path), "koinon-review") {
 			t.Errorf("%s omits the review trailer", path)

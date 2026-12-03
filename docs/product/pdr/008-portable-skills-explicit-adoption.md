@@ -93,10 +93,12 @@ handoff and pickup skills, and its own `koinon-pickup` entry, are PDR 006.
 
 The skills Koinon uses are the same files it offers. The binary embeds `agents/skills/*/SKILL.md`
 and the shared `AGENTS.md` and builds the catalog from those bytes; `koinon version` reports
-`catalog_digest`. The current source includes 22 skills: `refusal-review` and `coordinate` were
-added after the initial 13, and seven procedures that adopting projects brought (Decision 5), and
-setup items for shared instructions, discovery links, OpenCode wrappers, a guidance reference,
-permission recommendations and the preflight runner. `spin-up` handles first-run permission prompts
+`catalog_digest`. The current source includes 24 skills: `source-review` (renamed from
+`refusal-review`, #887) and `coordinate` were added after the initial 13, alongside
+`koinon-guide`, `comment-audit` (#887), and the procedures that adopting projects brought
+(Decision 5, with `refusal-audit` renamed to `source-audit` in #887), plus setup items for
+shared instructions, discovery links, OpenCode wrappers, a guidance reference, permission
+recommendations, the preflight runner and the pair quality reporter. `spin-up` handles first-run permission prompts
 and alerts in the new session's verified terminal. Skills read project facts (branches, checks,
 release steps) from `.koinon/skills/NAME.md`; each skill declares required and optional facts with
 defaults. `check`, `ship` and `release` have required facts, and of the Decision 5 skills
@@ -513,3 +515,4 @@ drift defect are ordinary corrections; they add no product decision.
 | 2026-11-25 | Decision 5: the preflight runner as a setup item and `koinon preflight brief` (#814) |
 | 2026-12-02 | Decision 5: sprint-closeout pair quality facts, the catalog reporter and preflight lens evidence (#858, WDR 003, Decision 3) |
 | 2026-12-02 | Decision 5: offer the preflight report privacy check as a standalone catalog item (#815) |
+| 2026-12-02 | Decisions 1 and 5: add `comment-audit` and rename `refusal-review` to `source-review` and `refusal-audit` to `source-audit` (#887, WDR 001, Decision 6) |

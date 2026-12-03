@@ -113,6 +113,9 @@ into a dated release section when promoted to `main`.
   reports the API status and a bounded reason. When every lens hits the same API error, the
   run explains once why the head was not reviewed. Worker response details stay local (#835).
 - `koinon review-worktree` reports local command errors separately from daemon connection errors (#890).
+- Added the `comment-audit` skill for scoped code-comment audits against the readability rule,
+  renamed `refusal-review` to `source-review` and `refusal-audit` to `source-audit` with
+  code-comment checks folded in, and updated the catalog and OpenCode wrappers (#887).
 
 ## 2026-12-02 — Pair quality reports and preflight evidence
 

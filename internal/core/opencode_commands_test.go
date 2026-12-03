@@ -56,7 +56,7 @@ func TestOpenCodeCommands(t *testing.T) {
 			t.Fatalf("%s is not intact:\n%s", command.Name, content)
 		}
 	}
-	for _, name := range []string{"manage", "preflight", "provenance", "refusal-audit", "standards-review", "record", "sprint-closeout", "standards-audit"} {
+	for _, name := range []string{"manage", "comment-audit", "preflight", "provenance", "source-audit", "standards-review", "record", "sprint-closeout", "standards-audit"} {
 		if !slices.Contains(names, "koinon-"+name) {
 			t.Fatalf("no command koinon-%s in %q", name, names)
 		}
