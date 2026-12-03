@@ -286,28 +286,31 @@ until the maintainer notices. Context: on 2026-10-31 a cycle request reached a s
 turn, and the session read it after the 15-minute ready wait. The timeout turned the Enable off,
 though Koinon had entered nothing in the pane (#584). The other option: keep this decision as it
 was, and enable the session again after each timeout. Scope: only a ready timeout before any
-pane input; every other end of a cycle keeps the rule above.
+pane input. At the time, every other end of a cycle kept the rule above. The December 3
+Antigravity decision below adds a case.
 
-**Antigravity `ready_timeout.history_unread` (#897, agents' design):**
+**Antigravity `ready_timeout.history_unread` (#897):**
 
-- **Context:** On 2026-12-03, an Antigravity session's transcript had skipped `step_index`
-  values before the ready report, failed `ready_timeout.history_unread`, and turned Enable off
-  silently; Robert Capps reported, “its been holding a while, but it does not seem to be
-  cycling.” and approved re-enabling the session. The options were keeping Enable when
-  `history_unread` ends a pre-input ready cycle or leaving Enable turned off on every
-  `history_unread` timeout.
-- **Agents' design (implemented, no separate maintainer decision text beyond the symptom report):**
-  The implementation accepts strictly increasing `step_index` values with gaps before and
-  including the ready report while still requiring contiguous indices (`+1`) after the ready
-  report so a missing step after the report cannot hide a user input. For Antigravity (`agy`)
-  `ready` cycles ending at `ready_timeout.history_unread` before any pane input, it keeps
-  Enable, records `enable_kept` with reason `ready_timeout.history_unread`, and does not
-  re-arm the same context epoch's threshold crossing—avoiding silently disabling cycles while
-  preventing an unbounded 15-minute retry loop when `history_unread` is permanent (such as a
-  transcript over `recordTailMax` or a post-ready gap). Enable remains active for a new
-  context epoch or fresh threshold crossing and does not consume `waiting_ready_timeout`'s
-  separate once-per-epoch retry. Other families (including OpenCode and DeepSeek) and other
-  `ready_timeout.*` reasons keep their existing behavior.
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-03, 00:26:34 UTC, in chat with the coordinator.
+- **Context:** An Antigravity transcript with skipped `step_index` values before the ready
+  report failed at `ready_timeout.history_unread` and silently turned Enable off. The
+  coordinator proposed the #897 fix for the next bundle: “output from a background task
+  does not count as new work after the ready report; an end like this keeps the cycle
+  setting on.” The coordinator also asked whether to turn that session's cycles back on.
+- **Decision:** Robert replied, “yes, and the issue (and fix) should reflect the actual
+  issue discovered”. An Antigravity cycle that ends at `ready_timeout.history_unread`
+  before any pane input keeps Enable. The alternative was to keep the earlier rule and
+  require the maintainer to enable the session again after this timeout.
+- **Reason and scope:** The unread-history timeout ends the current cycle without silently
+  disabling future eligible cycles. The exception applies to Antigravity and this pre-input
+  failure reason.
+- **Implementation (agents' design):** The transcript parser accepts strictly increasing
+  `step_index` values with gaps through the ready report and requires contiguous indices
+  after it so a missing step cannot hide a user input. The cycle records `enable_kept` with
+  reason `ready_timeout.history_unread`. Keeping Enable leaves the same epoch's crossing
+  consumed and preserves the separate `waiting_ready_timeout` retry. A subsequent cycle
+  needs a new context epoch or fresh threshold crossing.
 
 **Provenance:** Robert Capps, 2026-10-12: "gate A approved, and enable carries over as you
 recommend, gate b 145 approved.  the rest come after" (#196 comment 6116403721), answering

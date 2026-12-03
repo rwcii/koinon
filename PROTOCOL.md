@@ -841,8 +841,8 @@ requester or successor, deleting it and the maintainer's holder choice for its a
 the cycle in their own transaction. A cycle that ends after an input whose effect is not
 proven (an intent, or `clear_received` without a proven reset) is `uncertain`, with the
 reason of whatever ended it. Failed, cancelled and uncertain cycles end the session's Enable; a
-later cycle needs a new Enable and a new handoff. One exception
-(READY-TIMEOUT-ENABLE-487 in PDR 006, Decision 2): a cycle that fails at its ready deadline
+later cycle needs a new Enable and a new handoff. PDR 006, Decision 2 records two exceptions.
+Under the October 31 decision, a cycle that fails at its ready deadline
 (`waiting_ready_timeout`), with no input event at any stage, keeps the Enable once for each
 epoch and Enable revision; the lifetime deadline (`cycle_timeout`) keeps the rule above. The
 session's Enable record holds the retry (schema 37: `kept_epoch`, `kept_revision`,
@@ -854,8 +854,8 @@ threshold then admits a cycle. A second such timeout in the same epoch and Enabl
 the Enable. The record survives a restart and the retention of finished cycles, which is
 unchanged. A new Enable (off to on) has a new revision, so it gives one more retry, and clears
 the selected crossing (#584); an Enable that is already on for the same session, host and pane
-changes nothing. In addition (#897, agents' design in PDR 006, Decision 2): an `agy` cycle
-that fails in `ready` with `ready_timeout.history_unread` and no input event keeps the Enable
+changes nothing. Under the December 3 decision (#897), an `agy` cycle that fails in `ready`
+with `ready_timeout.history_unread` and no input event keeps the Enable
 and writes an `enable_kept` event with reason `ready_timeout.history_unread`; it does not
 re-arm the same context epoch's threshold crossing and does not consume
 `waiting_ready_timeout`'s `kept_*` retry, so Enable stays active for a new context epoch or
