@@ -99,7 +99,7 @@ verdict. Continue other work (PDR 005, Decision 5).
 - File an issue at once for a defect you find during use.
 - File an issue for deferred work.
 - If a tool or approval check refuses an approved action, open a card at once with the exact command and refusal text. Continue other work.
-- Use synthetic names, paths, addresses and workspace details in public issues, PRs and comments. Delete and repost a leak with synthetic details, because an edit keeps the history.
+- Use synthetic names, paths, addresses and workspace details in public issues, PRs and comments. If a post shows private details, delete it and repost it with synthetic details. An edit keeps the history.
 
 For a supported GitHub merge or push that requires approval, list the command in the
 card's commands field. For a merge-only card, use OWNER/REPO#PR->BASE@FULLHEAD in Where. For a

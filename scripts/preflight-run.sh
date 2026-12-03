@@ -117,7 +117,7 @@ check_links() {
 		shift
 		unsafe() {
 			name=$(printf "%s" "${link#"$root"/}" | LC_ALL=C tr -c "[:print:]" "?")
-			printf "preflight-run: unsafe symbolic link %s\n" "$name" >&2
+			printf "preflight-run: symbolic link %s resolves outside the frozen worktree or cannot be resolved\n" "$name" >&2
 			exit 1
 		}
 		for link do

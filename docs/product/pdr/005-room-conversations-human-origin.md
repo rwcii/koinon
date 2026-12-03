@@ -271,13 +271,8 @@ login.
   request despite board approval. The #852 decision below adds a separate way to run
   supported commands from approved cards.
 
-**Agents' implementation of the shared credential check (#802).** Decision card creation
-and editing use the same credential patterns as the public preflight report checker
-(WDR 004, Decision 8). This adds recognition of JWT-shaped strings, xAI and Google API
-keys, and shorter prefixed GitHub token values that match the shared pattern.
-The existing `credential_refused` response keeps these values out of card text that can
-be retained or delivered. The scope is the credential format table used by the card
-create and edit paths. The shared patterns are listed in PROTOCOL.
+Decision card creation and editing return `credential_refused` when card text matches
+the shared credential check (#802, WDR 004, Decision 8). PROTOCOL lists its formats.
 
 **Running a command from an approved card (#852).**
 
@@ -294,7 +289,7 @@ create and edit paths. The shared patterns are listed in PROTOCOL.
   and pushes. The command binding decision below defers pull request creation and generic
   commands.
 
-The Codex implementation and Claude coordination for #852 made these design choices:
+The implemented #852 design made these choices, with Codex implementing and Claude coordinating:
 
 - `koinon verdict exec --reference REF -- COMMAND...` reads the local daemon's current
   approval and checks that it came from the maintainer. It matches the command in the

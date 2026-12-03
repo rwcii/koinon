@@ -976,7 +976,7 @@ func TestPreflightRunnerChecksSymlinksBeforeStartingWorkers(t *testing.T) {
 				if err != nil || e.read("workers") == "" {
 					t.Fatalf("inside link: %v %s", err, out)
 				}
-			} else if err == nil || !strings.Contains(out, "unsafe symbolic link") || e.read("workers") != "" {
+			} else if err == nil || !strings.Contains(out, "symbolic link test link resolves outside the frozen worktree or cannot be resolved") || e.read("workers") != "" {
 				t.Fatalf("outside link was not stopped before worker start: %v %s", err, out)
 			}
 		})

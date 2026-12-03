@@ -571,9 +571,10 @@ below):
   1,800-second default deadline so a stalled worker cannot hold the run open. Set
   `PREFLIGHT_WORKER_TIMEOUT_SECONDS` to a positive integer to change the deadline. The
   runner uses Perl or coreutils `timeout`, records an expired worker as failed and continues
-  with the next lens. The public report scan and the decision daemon use the shared
-  credential formats shipped beside the publish script. PDR 005, Decision 3 records
-  the change to decision card checks.
+  with the next lens. The public report scan and the decision daemon's card creation and
+  editing checks use the same credential formats shipped beside the publish script. The
+  shared check recognizes JWT-shaped strings, xAI and Google API keys, and shorter
+  prefixed GitHub tokens that match the shared pattern. PROTOCOL lists the formats.
 
 - **Item review status check (#852).**
   - **Decided by:** Robert Capps.

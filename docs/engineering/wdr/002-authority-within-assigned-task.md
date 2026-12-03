@@ -213,7 +213,7 @@ does not block file writes. Typing into another agent's terminal is a separate o
   or scope, and uses existing approvals; when a tool or an approval check refuses an action that
   is already approved, it reports the refused attempt in one terminal line, reuses the existing
   approval with no duplicate card for the same approval, and opens one immediate blocker card
-  with the exact command and the refusal text (PDR 005, Decision 3). Team checks report
+  with the exact command and the refusal text (PDR 005, Decision 5). Team checks report
   corrections made, team size, inbox
   rate and context cycles today, and recommend splitting the workload when the current load
   prevents reviewing each claim.
