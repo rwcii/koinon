@@ -83,6 +83,11 @@ func TestDecisionReadsGiveTheRecordForm(t *testing.T) {
 	}
 	data, _ = json.Marshal(page)
 	generated("pending", string(data))
+	// #909: the summary keeps the verdict and the record instruction, without the card text.
+	if short := page.Summarized(); len(short.Deliveries) != 1 || short.Deliveries[0].Entry != "" || short.Deliveries[0].VerdictID != v.ID ||
+		short.Deliveries[0].Verdict != "approved" || short.Record == nil || page.Deliveries[0].Entry != entry {
+		t.Fatalf("summary: %+v; full after the summary: %+v", short, page)
+	}
 	var message string
 	if err := s.db.QueryRow(`SELECT body FROM messages WHERE decision_verdict=?`, v.ID).Scan(&message); err != nil ||
 		message != verdictMessageBody("REC-1", "approved", v.ID, entry) || !strings.Contains(message, decisionRecordInstruction) ||

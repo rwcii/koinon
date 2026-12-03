@@ -146,6 +146,20 @@ type DecisionPendingPage struct {
 	NextAfter *int64          `json:"next_after"`
 }
 
+// Summarized is the page without each delivery's entry (#909): the reference, verdict,
+// revision and time of each verdict, so a reader can list its pending verdicts without the
+// card text and read only the ones it handles with decision_get. The record instruction
+// stays, so the reader still knows that a recorded verdict waits.
+func (p DecisionPendingPage) Summarized() DecisionPendingPage {
+	out := p
+	out.Deliveries = make([]DecisionPending, len(p.Deliveries))
+	for i, d := range p.Deliveries {
+		d.Entry = ""
+		out.Deliveries[i] = d
+	}
+	return out
+}
+
 // kindVerdicts are the verdicts that the maintainer gives on each kind of item (#537). An
 // old dismissal of an fyi item stays in the history, but no new one is given.
 var kindVerdicts = map[string][]string{

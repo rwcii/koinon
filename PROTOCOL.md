@@ -366,7 +366,10 @@ and maintainer keys.
 | `POST /v1/sessions/register` | Register or reactivate one session identified by `(family, id)`. |
 | `POST /v1/sessions/renew` | Renew an active session's expiry. |
 | `POST /v1/sessions/retire` | Mark an active session retired, retaining its record. |
-| `POST /v1/peers` | Each session's `name`, held `alias`, `family`, `state`, `repository`, optional `role` and `address`, true-only `holds_address` and `subagent`, and optional `succession` and fresh `naming`, for an active caller; never a wake target, directory or session ID. The caller's own row has true-only `self`, matched by its family and session; when the list is truncated, that row follows the listed rows, before the maintainer row. |
+| `POST /v1/peers` | Each session's `name`, held `alias`, `family`, `state`, `repository`, optional `role` and `address`, true-only `holds_address` and `subagent`, and optional `succession` and fresh `naming`, for an active caller; never a wake target, directory or session ID. Optional
+`same_repository` keeps the rows of the caller's repository on this computer, with no maintainer
+row and no other computer's rows, and optional `active` keeps the active rows; the caller's own
+row always stays (#909). The caller's own row has true-only `self`, matched by its family and session; when the list is truncated, that row follows the listed rows, before the maintainer row. |
 | `POST /v1/peers/status` | Resolve a published peer name or held alias and read public identity plus observed model, context and activity for an active caller. |
 | `POST /v1/messages/send` | Store one message for the session that a peer name or alias names, or queue one to NAME@COMPUTER on a paired computer; `reply_to` answers a message from another computer on its pair. |
 | `POST /v1/inbox/read` | Read session and held participant inboxes after their independent sequences. |
@@ -1676,8 +1679,10 @@ its native session sent; another sender's message reads as
   sub-agent, or a host that cannot be read, and its lifetime passed); or `lapsed` (its host
   runs, but its registration expired before a check kept it, as while the daemon was stopped;
   its next tool call registers it again).
-- Read takes `caller`, `after` and optional `participant_after` (both default 0), and
-  `limit` (1–100, default 50) per inbox. The reply's `inbox` has `messages`, `last_seq`,
+- Read takes `caller`, optional `after` and optional `participant_after`, and
+  `limit` (1–100, default 50) per inbox. An omitted `after` or `participant_after` starts
+  that inbox after its `acked_through`, so a reader that gives no cursor gets only the
+  messages that it has not acknowledged; give 0 to read the retained history (#909). The reply's `inbox` has `messages`, `last_seq`,
   `acked_through` and `more` for the session; while a participant is held it adds
   `participant: {address, last_seq, acked_through, more}`. Messages are ordered within each
   inbox, session first then participant, and tagged `inbox: session|participant`. Each inbox
@@ -2697,11 +2702,12 @@ acknowledgements do not change.
   256 KiB and always holds one: the largest verdict, every snapshot and note field at its
   limit in characters with the longest JSON escape, serializes below that.
 - `POST /v1/decisions/pending` takes `caller`, optional `after` (a verdict ID) and `limit`
-  (1–100) and returns the caller's `queued` deliveries (its peer name and the participant
+  (1–100), and optional `summary`, and returns the caller's `queued` deliveries (its peer name and the participant
   address it holds) as `deliveries` (`verdict_id`, `reference`, `verdict`, `revision`, `at`,
   `superseded_at`, and `entry` for a recorded verdict, #536) with `more` and `next_after`,
   also after the inbox message failed or aged out. A reopen or a withdrawal does not acknowledge
-  a delivery; `superseded_at` shows it.
+  a delivery; `superseded_at` shows it. With `summary` true, the deliveries leave out
+  `entry`, so a long list stays small; `decision_get` reads a verdict's card text (#909).
 - `POST /v1/decisions/ack` takes `caller` and `verdict_ids` (1–32) and sets the caller's
   queued deliveries of those verdicts `acknowledged` with the time; it returns
   `acknowledged`, the IDs it changed. A repeated or late acknowledgement changes nothing. It
@@ -2820,7 +2826,7 @@ fact: a `.koinon/skills/ship.md` that holds it stays valid, and Koinon ignores i
 `koinon mcp` is a stdio MCP server: newline-delimited JSON-RPC 2.0 with `initialize` (protocol
 versions `2025-06-18`, `2025-03-26` and `2024-11-05`; another requested version gets
 `2025-06-18`), `ping`, `tools/list` and `tools/call`. Other methods get error -32601; a message
-longer than 1 MiB gets -32700. Its tools are `peers`, `peer_status` (`peer`), `send` (`to`, `body`, optional `reply_to`), `inbox` (`after`,
+longer than 1 MiB gets -32700. Its tools are `peer_status` (`peer`), `send` (`to`, `body`, optional `reply_to`), `peers` (optional `same_repository`, `active`), `inbox` (optional `after`,
 `participant_after`, `limit`), `ack` (`through`, `participant_through`) and `delivery` (`message_id`), and `memory_status`, `memory_sync`,
 `memory_ack`, `memory_record` and `memory_recall` with the fields of the memory routes, and
 `work_create`, `work_get`, `work_list`, `work_propose`, `work_edit`, `work_start`, `work_update`,

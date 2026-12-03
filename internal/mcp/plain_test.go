@@ -47,6 +47,13 @@ func TestDirectStartPlainPeer(t *testing.T) {
 			if after := call("inbox", map[string]any{"after": 1})["inbox"].(map[string]any); after["acked_through"] != float64(1) || len(after["messages"].([]any)) != 0 {
 				t.Fatalf("ack: %v", after)
 			}
+			// #909: an omitted after starts at the acknowledged sequence; 0 reads the history.
+			if unread := call("inbox", map[string]any{})["inbox"].(map[string]any); len(unread["messages"].([]any)) != 0 {
+				t.Fatalf("inbox without after after the ack: %v", unread)
+			}
+			if history := call("inbox", map[string]any{"after": 0})["inbox"].(map[string]any); len(history["messages"].([]any)) != 1 {
+				t.Fatalf("inbox after 0: %v", history)
+			}
 			call("memory_record", map[string]any{"type": "finding", "body": "synthetic plain finding"})
 			page := call("memory_sync", map[string]any{})["result"].(map[string]any)
 			entries := page["entries"].([]any)

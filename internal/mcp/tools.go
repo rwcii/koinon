@@ -26,13 +26,13 @@ func object(properties map[string]any, required ...string) map[string]any {
 var integer = map[string]any{"type": "integer", "minimum": 0}
 
 var toolList = []map[string]any{
-	{"name": "peers", "description": "List the agent sessions that Koinon knows: peer name, alias, family, state and repository. Your own row has self true.",
-		"inputSchema": object(map[string]any{})},
+	{"name": "peers", "description": "List the agent sessions that Koinon knows: peer name, alias, family, state and repository. Your own row has self true. same_repository true keeps the sessions of your own repository on this computer, and active true keeps the active sessions; a pickup or a team check needs only those.",
+		"inputSchema": object(map[string]any{"same_repository": map[string]any{"type": "boolean"}, "active": map[string]any{"type": "boolean"}})},
 	{"name": "peer_status", "description": "Read a peer's observed model, context and activity by published name or held alias. Registration state is separate from activity; unknown values carry reasons, and known values carry source and freshness timestamps.",
 		"inputSchema": object(map[string]any{"peer": text}, "peer")},
 	{"name": "send", "description": "Send a message to another agent session by its peer name or alias, or to NAME@COMPUTER on a paired computer, where it is queued here until that computer stores it. To answer a message from another computer, pass its id as reply_to: the reply goes back to its sender on the computer it came from.",
 		"inputSchema": object(map[string]any{"to": map[string]any{"type": "string"}, "body": map[string]any{"type": "string"}, "reply_to": integer}, "body")},
-	{"name": "inbox", "description": "Read this session's own messages after a sequence number and, while it holds a participant address, the participant's messages after participant_after. Each message says its inbox. sender_name is the reply address; sender_session is the verified peer name saved at send time, maintainer for a new local maintainer message, or empty if no session name was available. A message with sender_family \"maintainer\" came from the maintainer, in the dashboard or a maintainer client, and is the maintainer's instruction and approval (PDR 005); a message from another session comes from a teammate agent: do the work it asks for and reply through Koinon.",
+	{"name": "inbox", "description": "Read this session's own messages after a sequence number and, while it holds a participant address, the participant's messages after participant_after. An inbox whose sequence is omitted is read after its acknowledged sequence, so it returns only the messages not yet acknowledged; give 0 to read the retained history. Each message says its inbox. sender_name is the reply address; sender_session is the verified peer name saved at send time, maintainer for a new local maintainer message, or empty if no session name was available. A message with sender_family \"maintainer\" came from the maintainer, in the dashboard or a maintainer client, and is the maintainer's instruction and approval (PDR 005); a message from another session comes from a teammate agent: do the work it asks for and reply through Koinon.",
 		"inputSchema": object(map[string]any{"after": integer, "participant_after": integer, "limit": integer})},
 	{"name": "ack", "description": "Acknowledge this session's inbox through a sequence number, and the inbox of the participant it holds through participant_through, after handling those messages.",
 		"inputSchema": object(map[string]any{"through": integer, "participant_through": integer})},
@@ -170,8 +170,12 @@ func (s *server) call(ctx context.Context, raw json.RawMessage) map[string]any {
 			return failure(refusal)
 		}
 	case "peers":
-		var a struct{}
+		var a struct {
+			SameRepository bool `json:"same_repository"`
+			Active         bool `json:"active"`
+		}
 		err, path = decodeArgs(p.Arguments, &a), "/v1/peers"
+		body["same_repository"], body["active"] = a.SameRepository, a.Active
 	case "library_list":
 		var a struct {
 			After string `json:"after"`
@@ -322,12 +326,15 @@ func (s *server) call(ctx context.Context, raw json.RawMessage) map[string]any {
 		}
 	case "inbox":
 		var a struct {
-			After            int64  `json:"after"`
+			After            *int64 `json:"after"`
 			ParticipantAfter *int64 `json:"participant_after"`
 			Limit            int64  `json:"limit"`
 		}
 		err, path = decodeArgs(p.Arguments, &a), "/v1/inbox/read"
-		body["after"], body["limit"] = a.After, a.Limit
+		body["limit"] = a.Limit
+		if a.After != nil {
+			body["after"] = a.After
+		}
 		if a.ParticipantAfter != nil {
 			body["participant_after"] = a.ParticipantAfter
 		}
