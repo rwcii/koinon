@@ -335,8 +335,8 @@ func (s *Store) roomNotice(ctx context.Context, tx *writeTx, room roomRecord, me
 		body = "The maintainer removed this session from the Koinon room " + name + " (" + roomID + ", revision " +
 			strconv.FormatInt(revision, 10) + ")."
 	}
-	_, err = tx.ExecContext(ctx, `INSERT INTO messages(recipient_family,recipient_id,seq,sender_family,sender_id,sender_name,body,
-		created_at,delivery_updated_at,room_id,room_revision,room_event) VALUES (?,?,?,?,?,'maintainer',?,?,?,?,?,?)`,
+	_, err = tx.ExecContext(ctx, `INSERT INTO messages(recipient_family,recipient_id,seq,sender_family,sender_id,sender_name,sender_session,body,
+		created_at,delivery_updated_at,room_id,room_revision,room_event) VALUES (?,?,?,?,?,'maintainer','maintainer',?,?,?,?,?,?)`,
 		member.Family, member.ID, seq, maintainerKey.Family, maintainerKey.ID, body, now, now, roomID, revision, event)
 	if err != nil {
 		return tx.fail(err)

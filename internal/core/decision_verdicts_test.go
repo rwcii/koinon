@@ -73,11 +73,12 @@ func TestDecisionVerdictStoresSnapshotAndDeliveries(t *testing.T) {
 		got.Verdict.Snapshot.Commands[0] != "make ship" || got.Verdicts != 1 {
 		t.Fatalf("get: %+v %v", got, err)
 	}
-	var body, kind string
+	var body, kind, senderSession string
 	var typed int64
-	if err := s.db.QueryRow(`SELECT body,system_kind,decision_verdict FROM messages WHERE recipient_id=?`, participantKey(f.address)).
-		Scan(&body, &kind, &typed); err != nil || kind != decisionVerdictKind || typed != v.ID || body != verdictMessageBody("V-1", "approved", v.ID, DecisionVerdictText("", v)) {
-		t.Fatalf("participant message: %q %q %d %v", body, kind, typed, err)
+	if err := s.db.QueryRow(`SELECT body,system_kind,decision_verdict,sender_session FROM messages WHERE recipient_id=?`, participantKey(f.address)).
+		Scan(&body, &kind, &typed, &senderSession); err != nil || senderSession != "maintainer" || kind != decisionVerdictKind ||
+		typed != v.ID || body != verdictMessageBody("V-1", "approved", v.ID, DecisionVerdictText("", v)) {
+		t.Fatalf("participant message: %q %q %d %q %v", body, kind, typed, senderSession, err)
 	}
 	if count(t, s, `SELECT COUNT(*) FROM audit WHERE action='decision-verdict' AND target=? AND result='accepted'`,
 		fmt.Sprintf("decision V-1 revision 1 approved verdict %d", v.ID)) != 1 {

@@ -15,7 +15,7 @@ import (
 var decisionFieldSchema = map[string]any{
 	"order":          map[string]any{"type": "integer", "description": "Item order on the board; lower first."},
 	"title":          map[string]any{"type": "string", "description": core.CardTitleForm + " At most 256 bytes, no control characters."},
-	"where":          map[string]any{"type": "string", "description": "Where the decision applies, at most 256 bytes."},
+	"where":          map[string]any{"type": "string", "description": "Where the decision applies, at most 256 bytes. " + core.CardWhereForm},
 	"agent_text":     map[string]any{"type": "string", "description": "Markdown, at most 8 KiB."},
 	"context":        map[string]any{"type": "string", "description": "Markdown, at most 16 KiB. " + core.CardContextForm},
 	"recommendation": map[string]any{"type": "string", "description": "Markdown, at most 8 KiB. " + core.CardRecommendationForm},

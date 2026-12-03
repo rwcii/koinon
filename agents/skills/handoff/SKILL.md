@@ -43,24 +43,34 @@ change nothing that already exists:
 
 ```sh
 if common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null); then
-  root=$(dirname "$common")
-  dir="$root/_handoff/<agent-id>"
-
-  # 1. Make sure Git ignores _handoff/ before anything is written there.
-  if ! git -C "$root" check-ignore -q "_handoff/<agent-id>/probe.md"; then
-    mkdir -p "$common/info"
-    printf '%s\n' '/_handoff/' >> "$common/info/exclude"
-  fi
-
-  # 2. Create the directory, private to this account, when it does not exist.
-  [ -d "$dir" ] || (umask 077 && mkdir -p "$dir")
-
-  # 3. Verify.
-  if git -C "$root" check-ignore -q "_handoff/<agent-id>/probe.md" \
-     && [ -z "$(git -C "$root" ls-files -- _handoff)" ] && [ -d "$dir" ]; then
-    echo "ready: $dir"
+  wt=$(git config --file "$common/config" --get core.worktree 2>/dev/null || true)
+  if [ -n "$wt" ]; then
+    if ! root=$(CDPATH= cd -- "$common" && CDPATH= cd -- "$wt" && pwd -P); then
+      echo "not ready: core.worktree could not be resolved"
+      root=""
+    fi
   else
-    echo "not ready: _handoff/ is not ignored, Git tracks files in it, or it could not be created"
+    root=$(dirname "$common")
+  fi
+  if [ -n "$root" ]; then
+    dir="$root/_handoff/<agent-id>"
+
+    # 1. Make sure Git ignores _handoff/ before anything is written there.
+    if ! git -C "$root" check-ignore -q "_handoff/<agent-id>/probe.md"; then
+      mkdir -p "$common/info"
+      printf '%s\n' '/_handoff/' >> "$common/info/exclude"
+    fi
+
+    # 2. Create the directory, private to this account, when it does not exist.
+    [ -d "$dir" ] || (umask 077 && mkdir -p "$dir")
+
+    # 3. Verify.
+    if git -C "$root" check-ignore -q "_handoff/<agent-id>/probe.md" \
+       && [ -z "$(git -C "$root" ls-files -- _handoff)" ] && [ -d "$dir" ]; then
+      echo "ready: $dir"
+    else
+      echo "not ready: _handoff/ is not ignored, Git tracks files in it, or it could not be created"
+    fi
   fi
 else
   # Outside a Git checkout: the directory where the session started.
@@ -141,16 +151,29 @@ handoff names, with `decision_get` or the installed guide's command path. Write:
 ## Next steps
 1. <the first open task that you would do now: the next action>
 2. <the open tasks after it, in order, to the goal; a step that belongs to the maintainer or to
-   another agent names whose it is>
+   another agent names whose it is; put review-first checks ahead of new implementation>
 
 ## Where things stand
 - Branch, base, tip commit, clean or dirty
 - Open pull requests and issues this work touches, with their states
 - Delivered: <identifiers>
+- Sprint plan (when working on a sprint): plan path, governing branch, full chunk list with
+  each chunk's state, and the user-visible acceptance check
 
 ## Maintainer direction
 - "<the maintainer's words>" (<date>, <where: terminal, dashboard or board card REFERENCE>),
   answering: <the question or proposal it answered>
+- Role direction: "<the maintainer's words assigning this session's role>" (<date>, <where>),
+  with each correction of the role
+
+## Judgements in force
+- Deliverable or member: <what it builds and why>
+- Design decision in force: <the decision, its primary source, and who made it (the decider)>
+- Doubts: <open doubts bearing on work in flight; none when none apply>
+- Claims: accepted: <verified claims accepted>; unverified: <claims not yet verified>
+- Rulings given: <rulings issued during this session>
+- What to check next: <the next verification or primary-source check>
+- Changed understanding: <what changed in this session's understanding since the last handoff>
 
 ## My proposals not yet raised
 - <a draft, open point or idea of yours that the maintainer has not seen>
@@ -216,6 +239,15 @@ words can narrow it. My proposals not yet raised holds your own drafts, open poi
 that the maintainer has not seen: write them as yours, not as questions from the maintainer or
 as rules. The pause of a managed cycle is for that cycle; it is not a direction for the next
 session.
+
+Include the maintainer's role direction for this session and each correction of it under
+Maintainer direction. Judgements in force holds, per deliverable or member, what it builds and
+why, the design decision in force and its decider with primary sources, doubts bearing on work
+in flight (never buried under My proposals not yet raised), accepted and unverified claims,
+rulings given, what to check next, and what changed in understanding since the last handoff; a
+handoff with no active judgements writes none and is not blocked by any runtime gate (#828;
+WDR 005, Decision 5). Put review-first steps at the top of Next steps when an open judgement,
+finding or review awaits verification before further implementation.
 
 A decision waits for the maintainer only when a decision item on the board holds it. Name that
 item by its reference, with the state and revision that you read when you write the handoff;

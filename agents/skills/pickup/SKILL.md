@@ -32,23 +32,33 @@ so run them from that directory:
 
 ```sh
 if common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null); then
-  root=$(dirname "$common")
+  wt=$(git config --file "$common/config" --get core.worktree 2>/dev/null || true)
+  if [ -n "$wt" ]; then
+    if ! root=$(CDPATH= cd -- "$common" && CDPATH= cd -- "$wt" && pwd -P); then
+      echo "no handoff root: core.worktree could not be resolved"
+      root=""
+    fi
+  else
+    root=$(dirname "$common")
+  fi
 else
   root=$PWD
 fi
-dir="$root/_handoff/<agent-id>"
-note="$dir/progress.md"
-if [ -f "$note" ] && [ "$(wc -c < "$note")" -le 4096 ]; then
-  cat "$note"
-else
-  echo "no usable progress note"
-fi
-file=$(ls "$dir"/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-[0-9][0-9][0-9][0-9][0-9][0-9]*.md 2>/dev/null | LC_ALL=C sort | tail -1)
-if [ -z "$file" ]; then
-  echo "no handoff for <agent-id>"
-  ls "$root/_handoff/"
-else
-  echo "newest handoff: $file"
+if [ -n "$root" ]; then
+  dir="$root/_handoff/<agent-id>"
+  note="$dir/progress.md"
+  if [ -f "$note" ] && [ "$(wc -c < "$note")" -le 4096 ]; then
+    cat "$note"
+  else
+    echo "no usable progress note"
+  fi
+  file=$(ls "$dir"/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-[0-9][0-9][0-9][0-9][0-9][0-9]*.md 2>/dev/null | LC_ALL=C sort | tail -1)
+  if [ -z "$file" ]; then
+    echo "no handoff for <agent-id>"
+    ls "$root/_handoff/"
+  else
+    echo "newest handoff: $file"
+  fi
 fi
 ```
 
@@ -86,8 +96,12 @@ gh pr list --state open
 gh issue list --state open
 ```
 
-When the handoff names a sprint, read its plan under `docs/sprints/` and list the open issues on
-its milestone, if it has one: `gh issue list --milestone "<sprint>" --state open`.
+When the handoff names a sprint, check its plan path, governing branch, full chunk list with
+each chunk's state, and the user-visible acceptance check against the live repository, read its
+plan under `docs/sprints/`, and list the open issues on its milestone, if it has one:
+`gh issue list --milestone "<sprint>" --state open`. When the tracked plan is missing from the
+governing branch, report the missing tracked plan as a defect and continue the work that can
+proceed.
 
 Check the goal's hierarchy against the same live state: each blocker's evidence (does the check
 still fail, is the finding still open), and each task's state (its branch and commit, its pull
@@ -201,8 +215,18 @@ error, not as none and not as a wait, and continue the other steps.
 
 ## 5. Orient, then continue
 
+Before any task, restate this session's role from the handoff's maintainer role direction (when
+the handoff records no role direction or role correction, note that and keep the session's
+current role). Read one primary source for the top unresolved doubt in Judgements in force and
+reassess whether the work in flight still serves the goal; when the handoff has no open doubt
+or no Judgements in force entries, note none and proceed directly to the next action (#828;
+WDR 005, Decision 5).
+
 Report briefly, the goal's hierarchy first:
 
+- Your restated role, what you question first (the top doubt from Judgements in force or the
+  live state, after reading its primary source, or none when no doubt is open), and today's
+  handoff count (the number of today's UTC timestamped handoff files in `$dir`).
 - The goal, with its source and success criteria: the outcome that the work serves, not the
   current pull request or task; unknown when the handoff records none. Asked for the goal, give
   this goal.

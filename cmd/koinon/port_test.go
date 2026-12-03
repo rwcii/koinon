@@ -23,6 +23,15 @@ import (
 // freePort returns a port that is free on both loopback families at the moment of the call.
 func freePort(t *testing.T) int {
 	t.Helper()
+	port, v4 := freePortHoldingIPv4(t)
+	_ = v4.Close()
+	return port
+}
+
+// freePortHoldingIPv4 returns a port that is free on IPv6 loopback while keeping its IPv4
+// loopback listener open, so a subsequent 127.0.0.1:0 bind cannot receive the same port (#821).
+func freePortHoldingIPv4(t *testing.T) (int, net.Listener) {
+	t.Helper()
 	for range 20 {
 		v4, err := net.Listen("tcp4", "127.0.0.1:0")
 		if err != nil {
@@ -30,14 +39,15 @@ func freePort(t *testing.T) int {
 		}
 		port := v4.Addr().(*net.TCPAddr).Port
 		v6, err := net.Listen("tcp6", net.JoinHostPort("::1", strconv.Itoa(port)))
-		v4.Close()
 		if err == nil {
-			v6.Close()
-			return port
+			_ = v6.Close()
+			t.Cleanup(func() { _ = v4.Close() })
+			return port, v4
 		}
+		_ = v4.Close()
 	}
 	t.Fatal("no port free on both loopback families")
-	return 0
+	return 0, nil
 }
 
 // The address of a client command: --address, then KOINON_DAEMON_ADDRESS, then the state
@@ -173,7 +183,8 @@ func TestServeAndClientsUseRecordedPort(t *testing.T) {
 // recorded port.
 func TestServeListenOptionsOverrideRecordedPort(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "state")
-	port := freePort(t)
+	// Keep 127.0.0.1:port held while serve starts so 127.0.0.1:0 cannot receive port (#821).
+	port, _ := freePortHoldingIPv4(t)
 	if err := core.RecordPort(root, port); err != nil {
 		t.Fatal(err)
 	}
@@ -207,6 +218,31 @@ func TestServeListenOptionsOverrideRecordedPort(t *testing.T) {
 	if err := run(context.Background(), []string{"serve", "--state-dir", root}, nil, io.Discard); err == nil ||
 		!strings.Contains(err.Error(), "port_invalid") {
 		t.Fatalf("damaged record: %v", err)
+	}
+}
+
+// freePortHoldingIPv4 holds 127.0.0.1:port open while leaving [::1]:port free, preventing
+// the kernel from handing the recorded IPv4 port back to a 127.0.0.1:0 bind (#821).
+func TestFreePortHoldingIPv4BlocksRecordedIPv4Port(t *testing.T) {
+	port, v4 := freePortHoldingIPv4(t)
+	defer v4.Close()
+	if other, err := net.Listen("tcp4", net.JoinHostPort("127.0.0.1", strconv.Itoa(port))); err == nil {
+		_ = other.Close()
+		t.Fatalf("127.0.0.1:%d remained free for reuse", port)
+	}
+	v6, err := net.Listen("tcp6", net.JoinHostPort("::1", strconv.Itoa(port)))
+	if err != nil {
+		t.Fatalf("[::1]:%d not free: %v", port, err)
+	}
+	_ = v6.Close()
+	ephemeral, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := ephemeral.Addr().(*net.TCPAddr).Port
+	_ = ephemeral.Close()
+	if got == port {
+		t.Fatalf("127.0.0.1:0 reused held port %d", port)
 	}
 }
 

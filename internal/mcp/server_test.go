@@ -286,13 +286,19 @@ func TestCodexThreadsAreSeparateSessions(t *testing.T) {
 	if len(names) != 2 {
 		t.Fatalf("sessions: %v", names)
 	}
+	if reply, isError := h.tool("send", map[string]any{
+		"to": names["synthetic-thread-b"], "body": "synthetic forged field", "sender_session": names["synthetic-thread-b"],
+	}, a); !isError {
+		t.Fatalf("sender_session argument accepted: %v", reply)
+	}
 	sent, isError := h.tool("send", map[string]any{"to": names["synthetic-thread-b"], "body": "synthetic hello"}, a)
 	if isError {
 		t.Fatal(sent)
 	}
 	inbox, _ := h.tool("inbox", map[string]any{}, b)
 	messages := inbox["inbox"].(map[string]any)["messages"].([]any)
-	if len(messages) != 1 || messages[0].(map[string]any)["body"] != "synthetic hello" {
+	if len(messages) != 1 || messages[0].(map[string]any)["body"] != "synthetic hello" ||
+		messages[0].(map[string]any)["sender_session"] != names["synthetic-thread-a"] {
 		t.Fatalf("inbox: %v", inbox)
 	}
 	if other, _ := h.tool("inbox", map[string]any{}, a); len(other["inbox"].(map[string]any)["messages"].([]any)) != 0 {
@@ -347,7 +353,7 @@ func TestIdentitySources(t *testing.T) {
 		{"id in arguments", "opencode", "/opt/agent/bin/opencode", nil, nil, map[string]any{"koinon_session": "ses_synthetic", "id": "other"}, "", ""},
 		{"grok", "grok-shell-koinon", "/opt/xai/grok/bin/grok-native", map[string]string{"GROK_SESSION_ID": "synthetic-grok"}, nil, nil, "grok", "synthetic-grok"},
 		{"grok Linux x86_64", "grok-shell-koinon", "/opt/xai/grok/downloads/grok-linux-x86_64", map[string]string{"GROK_SESSION_ID": "synthetic-grok"}, nil, nil, "grok", "synthetic-grok"},
-		{"grok Linux executable replaced", "grok-shell-koinon", "/opt/xai/grok/downloads/grok-linux-x86_64 (deleted)", map[string]string{"GROK_SESSION_ID": "synthetic-grok"}, nil, nil, "grok", "synthetic-grok"},
+		{"grok literal deleted suffix", "grok-shell-koinon", "/opt/xai/grok/downloads/grok-linux-x86_64 (deleted)", map[string]string{"GROK_SESSION_ID": "synthetic-grok"}, nil, nil, "", ""},
 		{"grok Linux aarch64", "grok-shell-koinon", "/opt/xai/grok/downloads/grok-linux-aarch64", map[string]string{"GROK_SESSION_ID": "synthetic-grok"}, nil, nil, "grok", "synthetic-grok"},
 		{"grok wrong parent", "grok-shell-koinon", "/usr/bin/bash", map[string]string{"GROK_SESSION_ID": "synthetic-grok"}, nil, nil, "", ""},
 		{"grok name only in argv[0]", "grok-shell-koinon", "/usr/bin/bash", map[string]string{"GROK_SESSION_ID": "synthetic-grok"}, nil, nil, "", ""},

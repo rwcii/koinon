@@ -70,7 +70,9 @@ func TestWorkNoticeRefusalCannotInvalidateAFundedVerdict(t *testing.T) {
 }
 
 func TestWorkNoticesProductionCallbackUsesTheExistingWake(t *testing.T) {
-	d, err := Start(Config{StateDir: filepath.Join(t.TempDir(), "state"), Listen: []string{"127.0.0.1:0"}})
+	root := filepath.Join(t.TempDir(), "state")
+	seedState(t, root)
+	d, err := Start(Config{StateDir: root, Listen: []string{"127.0.0.1:0"}})
 	if err != nil {
 		t.Fatal(err)
 	}

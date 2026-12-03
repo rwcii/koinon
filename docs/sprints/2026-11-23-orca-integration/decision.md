@@ -74,7 +74,6 @@ computers. Today:
     Chunks 03, 05 and 06 go into the release after v0.13.5.
   - **Reason and scope:** the card's text, written by the author: "A release is the only way it
     reaches the running daemons." Scope: the v0.13.5 contents; the sprint's chunks do not change.
-
 - **Changed on 2026-12-01: v0.13.6 is a fix release.**
   - **Decided by:** Robert Capps. **Date:** 2026-12-01, 08:41 UTC, decision board: approved,
     with no note, a card titled "Release Koinon develop (cb8294a) as v0.13.6, a fix release
@@ -87,10 +86,27 @@ computers. Today:
     one optional skill fact, with no schema change and no removed behaviour. A patch number
     says that to the people who upgrade." The release uses `develop` at `cb8294a`, with fixes
     #811 (#840), #843, #827, #849 and #788, Antigravity check rule offers (#846) and optional
-    built artifact checks (#855). At `cb8294a`, #852, #844 and #858 are unmerged. The author
-    notes that chunks 03, 05 and 06 are still unmerged and will go into a later release.
-    The card gives the v0.13.6 scope without naming those chunks. Promotion and publication
-    follow WDR 004, Decision 8.
+    built artifact checks (#855). At `cb8294a`, #852, #844 and #858 are unmerged. Promotion
+    and publication follow WDR 004, Decision 8.
+
+- **Order after v0.13.6.**
+  - **Decided by:** Robert Capps. **Date:** decision board, 2026-12-01, 16:49 UTC: approved,
+    with no note, a card titled "Order of the release after v0.13.6: #852 (verdict exec)
+    first, then #844 (agy wake), then #858 (pair-quality metrics)".
+  - **Context:** The third preflight at `38273cc` deferred #852 from v0.13.6. The choice was
+    whether to fix execution of approved commands first or first automate idle Antigravity
+    wakes (#844), with the pair-quality metrics (#858) also due after v0.13.6.
+  - **Decision:** The approved card's text: "After v0.13.6, do #852 first, then #844, then
+    #858." The #852 work starts on its feature branch while the release proceeds. Item 1
+    calls for a peer review and "a new preflight cycle (one run, one fix, one more run)".
+    The card's Fast or complete text says "each extra round comes to you as a card".
+  - **Reason and scope:** The card's text, written by the author: "#852 stops the approval
+    checks from refusing actions that your verdicts approved; that refusal costs a card and
+    your clicks each time. #844 removes the manual wake of agy. #858 counts quality and has
+    no defect behind it." The preflight cycle applies only to #852. The order applies after
+    v0.13.6 and leaves the remaining defects, records and skills ahead of #782.
+  - **Changed on 2026-12-02:** The item approval in PDR 005, Decision 3 now covers
+    #852 fix rounds and preflight runs in scope. Use its conditions for a new card.
 
 - **Changed on 2026-12-02: v0.13.7 covers pair quality.**
   - **Decided by:** Robert Capps. **Date:** 2026-12-02, 07:29 UTC, decision board: approved,
@@ -105,11 +121,17 @@ computers. Today:
     complete. A patch number fits: one new optional setup item and new comment fields,
     no schema or command change." The release carries #858. At `54f0605`, #852, #844
     and #870 are unmerged.
-  - **#870 reference:** A commit on the #881 branch (`40f444e`, squashed into `63b1428`)
-    and the release text above cite [#870](https://github.com/rwcii/koinon/issues/870) to
-    clarify release scope. #870 tracks recording in PDR 005 and documenting in the installed
-    guide the rule that questions awaiting the maintainer go on the decision board. That work
-    is outside the v0.13.7 release scope.
+
+**Agents' note on #870 (#886).** PR #881 landed on `develop` at `63b1428`. Its release
+preparation cites #870 to clarify the scope of v0.13.7. The work in #870 records in PDR 005
+and the installed guide that questions awaiting the maintainer go on the decision board.
+It is outside the v0.13.7 release scope.
+[PR #881](https://github.com/rwcii/koinon/pull/881) · [Issue #870](https://github.com/rwcii/koinon/issues/870)
+
+**Agents' note on v0.13.6 (#866).** As a consequence of the approved v0.13.6 scope above,
+v0.13.6 replaces the 2026-11-28 clause "Chunks 03, 05 and 06 go into the release after
+v0.13.5": at `cb8294a`, chunks 03, 05 and 06 remained unmerged and go into a later release.
+The approved v0.13.6 card gives the release scope without naming those chunks.
 
 ### Node keys in the mesh (spec section 3)
 

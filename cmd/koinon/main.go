@@ -23,7 +23,6 @@ import (
 	"github.com/rwcii/koinon/internal/launcher"
 	"github.com/rwcii/koinon/internal/mcp"
 	"github.com/rwcii/koinon/internal/platform"
-	"github.com/rwcii/koinon/internal/reviewtree"
 	"github.com/rwcii/koinon/internal/setup"
 )
 
@@ -53,19 +52,13 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 	case "preflight":
 		return preflightCommand(args[1:], out)
 	case "review-worktree":
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return err
-		}
-		cwd, err := os.Getwd()
-		if err != nil {
-			return err
-		}
-		return reviewtree.Run(ctx, home, cwd, args[1:], out)
+		return reviewWorktreeCommand(ctx, args[1:], out)
 	case "room":
 		return roomCommand(ctx, args[1:], out)
 	case "decision":
 		return decisionCommand(ctx, args[1:], out)
+	case "verdict":
+		return verdictCommand(ctx, args[1:], out)
 	case "context":
 		return contextCommand(ctx, args[1:], out)
 	case "participant":
@@ -452,6 +445,7 @@ const usage = `Usage: koinon install [--prefix DIR] [--state-dir DIR] [--port N]
        koinon decision create --as FAMILY:ID --reference REF --title TITLE --kind decision|task|fyi --key KEY --deadline UNIX_SECONDS [--order N] [--where TEXT] [--agent-text TEXT] [--context TEXT] [--recommendation TEXT] [--command CMD]... [--recipient NAME]... [--no-commands] [--no-recipients]
        koinon decision edit --as FAMILY:ID --reference REF --if-revision N [field flags as for create]
          --title: ` + core.CardTitleForm + `
+         --where: ` + core.CardWhereForm + `
          --context: ` + core.CardContextForm + `
          --recommendation: ` + core.CardRecommendationForm + `
          ` + core.CardFormReply + `
@@ -460,6 +454,7 @@ const usage = `Usage: koinon install [--prefix DIR] [--state-dir DIR] [--port N]
        koinon decision history --as FAMILY:ID --reference REF [--withdrawals] [--after ID] [--limit N]
        koinon decision pending --as FAMILY:ID [--after VERDICT_ID] [--limit N]
        koinon decision ack --as FAMILY:ID --verdict VERDICT_ID...
+       koinon verdict exec --reference REF -- COMMAND...
        koinon decision close --as FAMILY:ID --reference REF --if-revision N [--note TEXT] --key KEY --deadline UNIX_SECONDS
        koinon decision withdraw --as FAMILY:ID --reference REF --if-revision N --reason TEXT --key KEY --deadline UNIX_SECONDS
        koinon decision restore --as FAMILY:ID --reference REF [--if-revision N]
@@ -495,7 +490,8 @@ const usage = `Usage: koinon install [--prefix DIR] [--state-dir DIR] [--port N]
        koinon cycle-status --as deepseek:ID [--state-dir DIR] [--address 127.0.0.1:PORT]
        koinon cycle-ready --as deepseek:ID [--state-dir DIR] [--address 127.0.0.1:PORT] CYCLE_ID REVISION HANDOFF_FILE
        koinon cycle-pickup --as deepseek:ID [--state-dir DIR] [--address 127.0.0.1:PORT] CYCLE_ID REVISION HANDOFF_FILE resumed|paused REPORT
-A BODY of - reads the message body from standard input; a REPORT of - reads the pickup report.`
+A BODY of - reads the message body from standard input; a REPORT of - reads the pickup report.
+Inbox messages give the reply address in sender_name and the saved peer name in sender_session.`
 
 // DeepSeek's MCP support remains unverified. The harness's command path registers
 // its exact native session and wake metadata explicitly, without creating a session. The
@@ -833,8 +829,8 @@ func agentCommand(ctx context.Context, args []string, in io.Reader, out io.Write
 			return err
 		}
 		report.Permissions = &result
-		if result.Outcome == "added" {
-			report.Changed = append(report.Changed, o.Family+" permission rules in "+result.SettingsFile)
+		for _, file := range result.AddedSettingsFiles() {
+			report.Changed = append(report.Changed, o.Family+" permission rules in "+file)
 		}
 	}
 	return json.NewEncoder(out).Encode(report)

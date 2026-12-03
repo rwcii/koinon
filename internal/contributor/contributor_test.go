@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -75,8 +76,8 @@ func TestSharedSkillsAndGuidance(t *testing.T) {
 	}
 }
 
-// TestPairAndCheckNameTheSameArtifactFact checks the shared optional fact from #855
-// (WDR 003, Decision 2).
+// TestPairAndCheckNameTheSameArtifactFact checks the shared optional fact and its
+// evidence steps from #855 (WDR 003, Decision 2).
 func TestPairAndCheckNameTheSameArtifactFact(t *testing.T) {
 	const heading = "Built artifact checks"
 	check := read(t, "agents/skills/check/SKILL.md")
@@ -85,15 +86,34 @@ func TestPairAndCheckNameTheSameArtifactFact(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, field := range schema.Fields {
-		if field.Heading == heading && !field.Required && field.Default != nil && *field.Default == "none" {
-			if !strings.Contains(check, "`"+heading+"`") || !strings.Contains(pair, "`"+heading+"`") {
-				t.Fatalf("check and pair must both name the %q fact", heading)
+	if !slices.ContainsFunc(schema.Fields, func(field library.FactField) bool {
+		return field.Heading == heading && !field.Required && field.Default != nil && *field.Default == "none"
+	}) {
+		t.Fatalf("check schema lacks the optional %q fact with default none", heading)
+	}
+	if !strings.Contains(check, "`"+heading+"`") || !strings.Contains(pair, "`"+heading+"`") {
+		t.Fatalf("check and pair must both name the %q fact", heading)
+	}
+	for _, skill := range []struct {
+		name, text string
+		evidence   []string
+	}{
+		{"check", check, []string{
+			"run its check once on the built output", "Use the target runtime user and entry point",
+			"make the health or version call", "Report the command, its exit code and the first lines of output",
+		}},
+		{"pair", pair, []string{
+			"the driver includes the check evidence at the checkpoint hash",
+			"the observer verifies it and runs the check again when possible",
+		}},
+	} {
+		text := strings.Join(strings.Fields(skill.text), " ")
+		for _, step := range skill.evidence {
+			if !strings.Contains(text, step) {
+				t.Errorf("%s omits artifact evidence step %q", skill.name, step)
 			}
-			return
 		}
 	}
-	t.Fatalf("check schema lacks the optional %q fact with default none", heading)
 }
 
 // raceTests is the race-enabled suite command. Under the race detector the core package runs

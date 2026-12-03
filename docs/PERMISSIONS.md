@@ -23,9 +23,84 @@ Without a terminal, as for scripts and agents, install and setup ask nothing and
 their output reports each family's rules in `permissions`: `present`, `missing`, `different`
 (the file sets a rule's key to another value; the file is not changed), `unreadable` (with
 `reason`) or
-`manual` (Grok, DeepSeek). A symbolic link, a file not owned by the user, a file over 1 MiB or
-a file not in the expected form is refused without a change. `koinon uninstall` leaves the
-rules in place.
+`manual` (Grok, DeepSeek). At a terminal, when Codex reports `different` for
+`config.toml`, it can still offer the command rule in the separate file named by
+`additional_settings_file`. If the MCP rule was added and the command rule write failed,
+the report is `added` with a `reason` and lists the `config.toml` change in `changed`.
+A command rule file error is reported in `command_rule_note` with that file’s path. An
+unreadable command rules file leaves the MCP setting available for review and acceptance.
+A symbolic link, a file without
+user ownership, a file over 1 MiB or a file in an unexpected form is refused. `koinon
+uninstall` leaves the rules in place.
+
+## Run a command from an approved card
+
+For a supported merge or push, put the full command in the decision card's `commands` list
+and give its target in Where.
+After the maintainer approves the card, run `koinon verdict exec --reference REF -- COMMAND`.
+Koinon checks the local board's approved revision, matches the arguments and checks
+the live target. The card's lookup page and `decision_get` show each run. On a refusal,
+open a decision card with the command and the refusal text, and continue work that can
+proceed. See PDR 005, Decision 3. Other approved commands follow their existing procedures.
+
+Native matching for the three `koinon verdict exec` rules in this document has yet to be
+verified in the corresponding native clients.
+
+The supported forms use GitHub.com. Replace each placeholder with the actual value before
+you add the command to the card. Keep `REVIEWED_HEAD` and, for a future PR, `ITEM_PR` literal in the template.
+
+- Pull request merge. Use Where `OWNER/REPO#PR->BASE@HEAD_SHA` and the command
+  `gh api --hostname github.com --method PUT repos/OWNER/REPO/pulls/PR/merge -f sha=HEAD_SHA -f merge_method=squash`.
+  `merge` and `rebase` are also valid merge methods. Koinon verifies the base before
+  the merge call. GitHub enforces the approved head during the merge, so a base change
+  between the live check and the merge call can still affect the destination. A card
+  using the old form without a base needs a new approved revision. Koinon's promotion
+  to `main` is merged by its maintainer (WDR 004, Decision 8).
+- Work-branch push. Use Where `OWNER/REPO:refs/heads/WORK-BRANCH` and the command
+  `git push https://github.com/OWNER/REPO.git refs/heads/WORK-BRANCH:refs/heads/WORK-BRANCH`.
+  Run from the checkout containing the item's own work branch. Koinon resolves that
+  branch into the isolated Git directory, then Git applies its normal non-force update
+  rules. This form is for the item's own work branch. `develop` and `main` are outside it.
+- Item push and merge. Use Where `OWNER/REPO:refs/heads/WORK-BRANCH->BASE` before a PR
+  exists, or `OWNER/REPO:refs/heads/WORK-BRANCH#PR->BASE` to bind a known number. List the
+  work-branch push command and the merge template. For a future PR, the template is
+  `gh api --hostname github.com --method PUT repos/OWNER/REPO/pulls/ITEM_PR/merge -f sha=REVIEWED_HEAD -f merge_method=squash`.
+  For a numbered item, use the PR number in the template in place of `ITEM_PR`. When
+  running the merge, supply the full reviewed SHA and, for a future PR, replace
+  `ITEM_PR` with the number of the only open PR from the specified branch in the same
+  repository to the approved base. The
+  other arguments, including the merge method, must match the approved command. The open
+  PR and its named work branch in the approved repository must both have that head, the
+  live base must match, and its required GitHub status checks must pass on that SHA.
+  The executor reads active rulesets and classic protection and excludes the
+  `board-verdict` approval status. In projects that share a GitHub login, independent
+  review procedures establish who reviewed the commit. If the base has no other required
+  checks, use the merge-only form with the full reviewed head. Follow the project's
+  existing procedure for PR creation.
+- Git push with an exact destination lease. Use Where `OWNER/REPO:refs/heads/BRANCH@DESTINATION_SHA` and the command
+  `git push --force-with-lease=refs/heads/BRANCH:DESTINATION_SHA https://github.com/OWNER/REPO.git SOURCE_SHA:refs/heads/BRANCH`.
+  Use full commit SHAs. Run from the checkout that holds
+  `SOURCE_SHA`. The lease requires the destination to retain its approved SHA. For a
+  new branch, use 40 zeroes in Where and an empty value after the lease's colon. Git
+  then requires the destination ref to be absent.
+  Both push forms require Git 2.32 or later for configuration isolation (PDR 005, Decision 3).
+
+The daemon uses the local `gh` installation and its GitHub.com login. It executes the
+approved arguments directly and uses a temporary bare Git directory for pushes. If the
+result is unconfirmed, check the live target before you retry. An already completed
+merge or exact-lease push cannot run again on that verdict while its audit entry is
+retained. A completed work-branch push can run again at a different source commit.
+If the daemon cannot record the result, startup recovery marks the running entry unknown. PR creation
+is deferred.
+
+Install and setup can offer these native command rules. Each rule admits the Koinon
+entry point. The daemon checks the card and target for every run.
+
+| Family | File | Rule |
+| --- | --- | --- |
+| Codex | `rules/koinon.rules` in the Codex home | `prefix_rule(pattern=["koinon", "verdict", "exec"], decision="allow")` |
+| Claude Code | `settings.json` | `Bash(koinon verdict exec:*)` and the same rule with the installed binary path |
+| Antigravity | `antigravity-cli/settings.json` | `command(regex:^koinon\x20verdict\x20exec\x20--reference\x20[A-Za-z0-9-]{1,32}\x20--(\x20[A-Za-z0-9_./:=-]+)+$)` |
 
 ## What the Koinon tools enable
 
@@ -145,7 +220,8 @@ In `~/.claude/settings.json` (`$CLAUDE_CONFIG_DIR/settings.json` when overridden
       "Bash(koinon room read)",
       "Bash(koinon room read *)",
       "Bash(koinon library)",
-      "Bash(koinon library *)"
+      "Bash(koinon library *)",
+      "Bash(koinon verdict exec:*)"
     ]
   }
 }
@@ -162,7 +238,9 @@ that agents run (CLI-RULES-550 in PDR 003, Decision 4): `guide`,
 offer each Bash rule for the absolute path of the installed binary, which the Claude
 configuration runs and agents also call, for example `Bash(/home/me/.local/share/koinon/go/bin/koinon status *)`;
 a path that the shell must quote is quoted, as in `Bash('/Users/Me Two/bin/koinon' status *)`.
-Claude Code 2.1.312 accepted these rules in `claude doctor`. Inspect the effective rules in
+The `verdict exec` entry permits the approved-card command (PDR 005, Decision 3). Install
+and setup offer it for the PATH name and installed binary. Claude Code 2.1.312 accepted
+the server rule and CLI-RULES-550 entries in `claude doctor`. Inspect the effective rules in
 `/permissions`. Repository-local permissions can instead live in `.claude/settings.local.json`.
 
 Install and setup check the user settings file. A rule counts as present when
@@ -178,8 +256,8 @@ for example of a merge, the classifier also refused `ack`, `peer_status` and
 `koinon context show` with the reason of that refusal (#446). The session then cannot
 acknowledge its inbox, read peer and cycle state or renew a work-item lease.
 
-Verified configuration syntax with Claude Code **2.1.307**, using isolated settings and
-`claude doctor`: the example produced no invalid-settings finding; a deliberately invalid
+Verified the server rule and CLI-RULES-550 entries with Claude Code **2.1.307**, using
+isolated settings and `claude doctor`. Those rules passed the check. A deliberately invalid
 MCP rule with parentheses produced one. Doctor can exit zero with invalid settings, so read
 its findings. This check parsed the settings; it made no model tool call. See the
 [Claude permission reference](https://code.claude.com/docs/en/permissions).
@@ -217,7 +295,10 @@ For the startup guidance command, an optional rule in `$CODEX_HOME/rules/koinon.
 prefix_rule(pattern=["koinon", "guide", "--agent", "codex"], decision="allow")
 ```
 
-It covers that command prefix.
+It covers that command prefix. Install and setup also offer the
+`prefix_rule(pattern=["koinon", "verdict", "exec"], decision="allow")` entry for an
+approved card command. An explicit MCP approval mode in `config.toml` stays in place.
+The command rule is offered separately in that case.
 
 Verified configuration syntax with Codex **0.162.0** using isolated configuration and
 `codex app-server --strict-config`: server and per-tool entries were accepted, and an
@@ -241,14 +322,16 @@ In `~/.gemini/antigravity-cli/settings.json`, merge:
   "permissions": {
     "allow": [
       "mcp(koinon/*)",
-      "command(koinon guide --agent agy)"
+      "command(koinon guide --agent agy)",
+      "command(regex:^koinon\\x20verdict\\x20exec\\x20--reference\\x20[A-Za-z0-9-]{1,32}\\x20--(\\x20[A-Za-z0-9_./:=-]+)+$)"
     ]
   }
 }
 ```
 
-An individual tool entry is `mcp(koinon/inbox)`. The command entry covers the guidance
-subcommand. The CLI settings location differs from Koinon's default Stop-hook customization
+An individual tool entry is `mcp(koinon/inbox)`. The literal command rule covers the guidance
+subcommand. The anchored command rule covers approved-card execution. The CLI settings
+location differs from Koinon's default Stop-hook customization
 root, `~/.gemini/config`; put this example in the CLI settings file.
 Install and setup append missing rules to `permissions.allow`. An existing literal command
 prefix with the same leading words covers a narrower rule. An existing `command(*)` covers
@@ -259,6 +342,11 @@ terminal (PDR 003, Decision 4). The rule accepts the bare command or one range, 
 or `A...B`, between two commit names such as `origin/develop` and `HEAD`. It takes
 no path arguments. Other Git review commands, including
 worktree, apply and checkout commands, use agy's normal permission flow.
+
+The bare `git diff --check` reads the working tree and can refresh the index. During that
+work Git can invoke a `core.fsmonitor` hook or a `filter.<name>.clean` command configured
+in the repository's local Git configuration.
+The commit-range forms compare committed trees and skip the working-tree refresh.
 
 The opt-in review session uses four anchored `koinon review-worktree` rules for #853.
 They match one command at a time. Koinon checks the repository and paths before it runs Git.
@@ -281,14 +369,15 @@ prompt. Bare `git status`, `git show HEAD`, `git worktree list` and `git diff-tr
 remained available in the controls. macOS evidence is tracked in #872.
 
 Run setup or install from a worktree to include its check rules. Koinon scans
-`Required checks` in `.koinon/skills/check.md`. Standalone lines, bullet entries, and
-lines inside a code fence can select `go test ./...`, `go vet ./...`, or `gofmt -l .`.
+`Required checks` in `.koinon/skills/check.md`. Standalone lines, `- ` and `* ` bullets,
+and lines inside a code fence can select `go test ./...`, `go vet ./...`, or `gofmt -l .`.
+An entire command on a line may be enclosed in single backticks.
 For `go test`, `-race` and `-timeout DURATION` are optional and go before `./...`.
 Other flags, operands or command lines leave that check in the normal permission flow.
 A skipped line leaves subsequent checks eligible. The project rules appear under their
 own heading with the source file.
 
-The Antigravity CLI permission file belongs to the user. The project check rules
+The Antigravity CLI permission file belongs to the user. The shared and project check rules
 apply in every workspace after acceptance. Running a check such as `go test` executes
 code from the directory it runs in. Go can fetch modules or its toolchain. The CLI documents a session-only `--settings`
 override and a global permission file. Koinon uses the global file for this offer.
@@ -297,8 +386,9 @@ Non-terminal `koinon setup agy` and `koinon install --agent agy` report the prop
 rules in the agy setup result. For a manual merge, copy the full strings from
 `permissions.missing`. At a terminal, accepted rules appear in the existing
 `permissions.added` list. The report includes the check facts source and explains a
-lookup or validation failure when one occurs. Missing Git, a directory with no worktree
-and a worktree with no eligible check get no diagnostic. Install reads the facts when
+lookup or validation failure when one occurs. Missing Git, including the macOS shim's
+missing developer tools response, a directory with no worktree, and a worktree with no
+eligible check get no diagnostic. Install reads the facts when
 it finds the agy CLI during its terminal review or when agy is selected. Removing the
 agy status line with `koinon setup agy --remove-status-line` skips the lookup.
 
@@ -321,8 +411,9 @@ Antigravity **1.3.2** was inspected locally. The example passes JSON parsing and
 `agy mcp list` lists the server configuration; it does not evaluate permission settings, and
 no provider-free native permission validator was available.
 
-Start through `koinon agy`; setup also installs the Stop hook that offers waiting-message
-notices at turn boundaries.
+On Linux, start through `koinon agy` in tmux to record the pane for idle wakes. Koinon verifies
+that pane before waking an idle conversation for a waiting-message notice. Setup installs the
+Stop hook, which offers notices at turn boundaries.
 
 ## OpenCode
 

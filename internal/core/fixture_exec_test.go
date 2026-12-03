@@ -5,6 +5,9 @@ import (
 	"database/sql"
 )
 
+// fixtureSequence supplies rows numbered 1 through the bound limit for bulk fixtures.
+const fixtureSequence = `WITH RECURSIVE numbers(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM numbers LIMIT ?) `
+
 // fixtureExec runs one raw fixture statement while it holds the storage boundary, so the
 // statement cannot land inside a daemon write's log proof and block storage (#367). It adds
 // no other step: the result and error are the statement's own.

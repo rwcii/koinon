@@ -50,7 +50,7 @@ the Usage import step. When that fact is "none", report the usage files as not i
 
 1. Run the Review publish command for the pull request and its head.
 2. Give the author's forge credential to the publish command only.
-3. The command posts one comment with the newest result of that head and a `koinon-review` block for each lens (WDR 003, Decision 3).
+3. The project's declared Review publish command must post one comment with the newest result of that head and the `koinon-review` lens trailers of that head (WDR 003, Decision 3).
 4. It refuses when the pull request head differs from the result head.
 5. When the result is already posted, it prints the link and posts nothing.
 6. A clear forge refusal is a failure. Read the reason and correct its cause.

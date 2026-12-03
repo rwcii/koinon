@@ -5,10 +5,108 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- `koinon verdict exec` runs a GitHub merge or Git push bound to an approved local decision
+  card and records the attempt on the local board (#852). Merge-only cards name the base
+  branch and full head. An item card can authorize both repeated non-force work-branch
+  pushes and a merge bound to the exact head with passing review statuses. The item
+  can name its work branch and base before the pull request exists.
+  The executor and `board-verdict.sh` require the base for both forms.
+  Verdict pushes require Git 2.32 or later for isolated Git configuration.
+  The local `decision_get` reply and dashboard card lookup show up to 16 recent
+  command runs. Linked replies omit them.
+  Install and setup can offer the native command rule for Codex, Claude Code and Antigravity.
+  The permissions report names Codex's separate command rules file in
+  `additional_settings_file` when both files are involved and lists both in `changed` when
+  both writes succeed. Codex can accept the command rule while keeping an explicit MCP
+  approval mode. A command rule file error leaves the MCP rule offer available and names the
+  affected file in the report.
+- The installed agent guide shows how to fill in merge and push cards and open a decision
+  card for an unresolved `verdict exec` refusal, with the paired agent as a fallback (#852).
+- The installed guidance block states the scope and limits of the maintainer's item
+  approval. Decision create and edit show the new Where forms in CLI usage and the MCP
+  field description (#852).
+- The `ship` skill describes item and merge-only cards. `scripts/board-verdict.sh`
+  accepts item approvals after `preflight`, `peer-review` and `refusal-review` pass
+  on the live head. The maintainer merges Koinon's promotion pull requests to `main` (#852).
 - `koinon review-worktree` manages detached review checkouts in a fixed private directory
   (#853). Both review skills point to the installed family guide for checkout and cleanup.
   The Antigravity guide supplies opt-in session settings with scoped managed commands and
   denials for raw Git review commands.
+- The `handoff` and `pickup` skills resolve `core.worktree` from `--git-common-dir` so a
+  submodule and its linked worktrees store `_handoff/` in the submodule checkout instead of
+  the parent repository's `.git/modules` (#831).
+- On Linux, `platform.ProcessCommand` strips the ` (deleted)` suffix once at `/proc/<pid>/exe`
+  so Claude, Codex, Antigravity, OpenCode and Grok sessions keep their identity and pane
+  proofs after an in-place CLI update, and Claude observation ancestry checks keep
+  recognizing replaced `deepseek` and `dsh` processes (#845).
+- Codex and Grok pane wakes check `#{pane_in_mode}` on the target pane's tmux socket before
+  capturing or typing; when the pane is in copy mode, they send no keys, record `pane_in_mode`,
+  and retry under the existing backoff (#871).
+- Dashboard launches on macOS reuse the daemon's developer tools Git when the launcher's
+  PATH selects the macOS shim, including in the new tmux pane (#840).
+- Antigravity install review uses the project check facts before showing permission state.
+  Facts accept Markdown bullets and inline code entries. The offer names the scope of both
+  rule groups, and a missing macOS developer Git stays quiet (#856).
+- Direct and participant inbox messages, room posts and local decision deliveries now
+  show `sender_session`, saved at send time. `sender_name` stays the reply address (#883).
+- Upgrade from v0.13.7 migrates the store to schema 41. Binaries through v0.13.7 refuse
+  an upgraded store. Retained messages and room posts start with an empty `sender_session` (#883).
+- `TestBoardRemoteFailures` now orders the local request cancellation from the receiver's
+  `before-board` hook instead of a 50 ms wall-clock timer, preventing false timeouts before the
+  send under load (#879).
+- Preflight checks links before starting workers, gives each lens a configurable deadline,
+  shares its credential patterns with the decision daemon and retains complete lines at
+  the public report limit (#802).
+- Adopting projects can use `setup.preflight-report-check` to run Koinon's preflight check
+  for secrets, private paths and email addresses before publishing a report (#815).
+- Document the v0.13.6 upgrade case where an older Antigravity setup reports `missing`
+  until the check rules are accepted or an existing rule covers them (#866).
+- On Linux, an idle Antigravity session with a verified tmux pane can wake for an inbox notice.
+  The Stop hook continues to offer notices at the turn boundary and `POST /v1/wake/agy-stop`
+  can offer a notice while a pane retry that sent no Enter is still waiting. The managed
+  context cycle's pickup receipt also accepts a wrapped command or a scrolled-out banner (#844, #888).
+- Opening a database already at the current schema skips a redundant catalog scan and version write (#878).
+- The Claude guide names the registered ID that shell commands use after a managed
+  `/clear` (#859).
+- The installed agent guide records project rules in decision records and explains that
+  one-time approvals are recorded by the work they approve. The `coordinate`, `handoff` and
+  `pickup` skills now judge member claims against primary sources before relay, keep one lead
+  and design for shared work, preserve judgements in force and role direction across context
+  cycles without a runtime gate, and check a primary source for the top doubt on pickup (#828).
+- Koinon's `.koinon/skills/check.md` now declares a `Built artifact checks` entry for the
+  host-native `./cmd/koinon` binary (`"$KOINON_BUILT_BINARY" version`), and the `check` skill
+  requires removing private paths, credentials and private identifiers from artifact output
+  before sharing it in review text (#864).
+- Decision cards now show one-click Copy buttons on fenced code blocks in card Markdown, on
+  verdict history snapshot commands, and next to `http://` and `https://` URLs (bare or in
+  bracketed Markdown links) in card prose, providing "a copyable version with a single click"
+  while keeping links non-clickable and raw HTML inert. Selecting text on the decision board
+  updates the refresh-paused status immediately on `selectionchange` and refreshes once the
+  selection clears or leaves the board (#820).
+- Pair quality reports continue when a linked issue is unreadable, bind issue checkpoints
+  to one reviewed pull request, and count `koinon-review` trailers only when GitHub provides
+  a login and `OWNER`, `MEMBER` or `COLLABORATOR` association (excluding unassociated or
+  missing-author trailers from totals and timeline and reporting the gap without printing
+  comment bodies). Preflight records all model IDs observed for each lens and states that
+  the declared Review publish command must post the lens trailers for that head (#874).
+- The `sprint`, `handoff`, `pickup` and `coordinate` skills now require publishing the tracked
+  sprint plan to the governing integration branch or `develop` at sprint start, carrying and
+  checking the plan path, governing branch, full chunk list with state, and user-visible
+  acceptance check across handoffs, listing every chunk and its state in the
+  integration-to-develop pull request, and verifying every planned chunk merged plus the
+  user-facing code path and acceptance result before reporting completion or starting release
+  (#873).
+- The `manage` skill reviews lead coordinators' evidence and cross-team decisions. Team
+  launch, stop and recovery procedures can use teams in the private manifest (#829).
+- The MCP first-connect instructions explain when to use the decision board and keep
+  working. The agent guide adds the workflow rules and an index of shipped skills (#870).
+- Preflight prints each lens failure line to stderr when that lens ends, so earlier failures
+  stay visible if a later lens hangs or the run is interrupted, while keeping the closing
+  summary when every lens hits the same API error (#884).
+- Preflight fails a lens when the worker reports a JSON error, even if it exits zero. The run
+  reports the API status and a bounded reason. When every lens hits the same API error, the
+  run explains once why the head was not reviewed. Worker response details stay local (#835).
+- `koinon review-worktree` reports local command errors separately from daemon connection errors (#890).
 
 ## 2026-12-02 — Pair quality reports and preflight evidence
 

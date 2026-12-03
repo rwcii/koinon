@@ -26,7 +26,7 @@ your messages to other agents, also to another session of your own family, throu
   Koinon sends content-free inbox notices through this session's supported wake channel (see
   the family section). Read the named inbox when a notice arrives. A session with a working
   automatic wake channel normally needs no timed inbox check; sessions without one can read
-  waiting messages with inbox. Antigravity receives notice offers at its Stop boundary.
+  waiting messages with inbox.
 - ack: acknowledge handled session messages through through and participant messages through
   participant_through, each inbox with its own sequence.
 - delivery: read the delivery and acknowledgement state of a message you sent.
@@ -86,12 +86,41 @@ feedback), task (work that the maintainer must do: completed, declined or feedba
 (information, which the maintainer acknowledges); an fyi that needs an answer is a decision or
 a task; decision_edit needs the if_revision you read. Write card prose in ASD-STE100
 Simplified Technical English; context, recommendation and agent_text are Markdown
-(paragraphs, line breaks, lists, emphasis, inline code and fenced code blocks; links, images
-and HTML show as literal text). Terminal-copy commands are printable ASCII only. Name recipients by participant address or
+(paragraphs, line breaks, lists, emphasis, inline code, fenced code blocks with one-click Copy
+and http/https links shown as non-clickable text with one-click Copy; non-http(s) links, images
+and HTML show as literal text). Put terminal commands in commands (printable ASCII only) or fenced code blocks so each gets a Copy button. Name recipients by participant address or
 peer name; an unknown name is flagged. Text in a known key format is refused. The maintainer
 gives the verdict in the dashboard or a maintainer client.
+Put each question or request for the maintainer on the decision board with decision_create at
+once, including those raised in chat or a terminal. Only the action on the card waits for its
+verdict. Continue other work (PDR 005, Decision 5).
+
+- The author of an approved card does the work and runs its command.
+- File an issue at once for a defect you find during use.
+- File an issue for deferred work.
+- If a tool or approval check refuses an approved action, open a card at once with the exact command and refusal text. Continue other work.
+- Use synthetic names, paths, addresses and workspace details in public issues, PRs and comments. If a post shows private details, delete it and repost it with synthetic details. An edit keeps the history.
+
+For a supported GitHub merge or push that requires approval, list the command in the
+card's commands field. For a merge-only card, use OWNER/REPO#PR->BASE@FULLHEAD in Where. For a
+non-force push of the item's own work branch, use OWNER/REPO:refs/heads/WORK-BRANCH.
+An exact destination lease adds @DESTINATION_SHA. To approve the item's pushes and merge
+in one card, use OWNER/REPO:refs/heads/WORK-BRANCH->BASE before the PR exists or
+OWNER/REPO:refs/heads/WORK-BRANCH#PR->BASE for a known PR. List both commands and use
+literal sha=REVIEWED_HEAD in the merge template. For a future PR, use ITEM_PR in the
+merge endpoint. When running the merge, supply the full reviewed SHA and replace
+ITEM_PR with the number of the unique open PR from the approved branch in the same
+repository to the approved base. The head must pass the base's required GitHub checks. If the base has no
+required checks other than board-verdict, use a merge-only card. After approval, run the
+command with
+koinon verdict exec --reference REF -- COMMAND. See the permissions reference for the
+supported command forms and Where values (PDR 005, Decision 3). Run other approved
+commands using their existing procedures.
+If a run of an approved command through koinon verdict exec has an unresolved refusal,
+open a decision card with the exact command and refusal text. If you cannot open the card,
+ask your paired agent to open it. Continue work that can proceed (PDR 005, Decision 3).
 Card form (#562): bring the maintainer only what needs the maintainer, one card for each
-decision, and wait for its verdict. Give one recommendation, not a menu of options; other
+decision. Give one recommendation, not a menu of options; other
 options can follow at the end, under **Other options:**.
 - Title: the action, in one line.
 - Context: a short list of facts. Each item has one fact, its source (a file and line, a
@@ -153,9 +182,11 @@ decision_get, handle it, then decision_ack. decision_pending lists unacknowledge
 also after the message aged out; a superseded one means the item was reopened. Editing a
 decided item reopens it for a new verdict. A card on another computer that names you sends a
 notice; read and acknowledge it there (Other Koinon computers).
-Record each decision that you handle, except an fyi acknowledgement, in the repository that the
+When a verdict decides how the project works, record the decision in the repository that the
 item was created in, in the pull request that does the work: in the ADR, PDR, WDR or sprint
-document that holds the rule (#623). Koinon writes no record file. Write the decision
+document that holds the rule (WDR 001, Decision 7). A one-time approval, such as approval to
+merge one head, is recorded by the work it approves and needs no decision record section.
+Koinon writes no record file. Write the decision
 succinctly, with these parts: Decided by (the person's name, not a role), Date, Context (the
 question and the options), Decision, Reason and scope, and Review when (a known condition that
 calls for a review of the decision; leave it out when there is none). Put a declined decision
@@ -384,22 +415,52 @@ that the outcome is unrecorded. Machine outcomes use library_decision with the c
 revision; an identical current outcome changes nothing, and a conflict returns the current
 state to read. Project receipts use memory_record's fixed key/deadline and supersedes; a
 decline keeps adopted digests. Page all relevant memory_recall receipts.
+
+### Skill index
+- check — Run the project's required checks.
+- coordinate — Watch the running team and handle permission prompts.
+- handoff — Save your work before a reset or at the end of a session.
+- koinon-guide — Read the installed guidance for your agent family.
+- manage — Review lead coordinators’ evidence and cross-team decisions.
+- pair — Work as driver and observer through committed checkpoints.
+- peer-review — Review a peer's frozen commit and record the verdict.
+- peer-tmux — Inspect a peer's terminal or carry out a requested context reset.
+- pickup — Resume from your latest handoff at session start.
+- preflight — Run the review lenses before opening a pull request.
+- provenance — Record AI usage with each commit and recount it before merge.
+- record — Write or update a decision record.
+- recover-team — Diagnose a team outage and carry out the restart plan.
+- refusal-audit — Audit a repository for restrictions without a source.
+- refusal-review — Review a peer's commit for unsourced restrictions and incomplete decision records.
+- release — Promote and publish a release after the required checks.
+- ship — Take one change through review, pull request and merge.
+- spin-down — Collect handoffs and stop the team.
+- spin-up — Prepare and launch the team.
+- sprint — Plan a deliverable that takes several pull requests.
+- sprint-closeout — Hand off a sprint and close it out after its changes merge.
+- standards-audit — Audit a repository or path for decisions without a record.
+- standards-review — Review a frozen commit against the project's standards.
 `
 
 var guideFamily = map[string]string{
 	"claude": `
 ## Claude
-Use the Koinon tools for agent messages, also to another Claude session. Koinon knows this session by its
-Claude Code session ID, the one its koinon mcp server started with; it stays across /clear, so
-the peer name stays too. Run koinon setup claude once to add the server. Start
-sessions through koinon claude, or the dashboard's start action; without a recorded CLI the
-launcher records the claude on PATH.
+Use the Koinon tools for agent messages, also to another Claude session. Koinon registers
+the CLAUDE_CODE_SESSION_ID that the MCP server received at startup. That registration and
+peer name carry through /clear while Claude records a new transcript epoch. If you use shell
+commands, record that ID in your private handoff before /clear. After the clear, use the
+saved ID in --as claude:ID, including for scripts/board-verdict.sh (PDR 002, Decision 4).
+To recover an unsaved ID locally, find your published name in the peers tool's self row
+and read the id field from koinon sessions list --state active --family claude --json PEER.
+Keep that result private.
+Run koinon setup claude once to add the server. Start sessions through koinon claude or the
+dashboard's start action. Without a recorded CLI, the launcher records the claude on PATH.
 A direct claude start registers as a plain peer using its native session identity.
 Use koinon claude --bg for a background job; Koinon supplies its private settings file and
 records its job ID. A launch_pending refusal retries registration at the next tool call.
 ### Recommended permissions
 Merge into $CLAUDE_CONFIG_DIR/settings.json (default ~/.claude/settings.json):
-  {"permissions":{"allow":["mcp__koinon__*","Bash(koinon guide)","Bash(koinon guide *)","Bash(koinon status)","Bash(koinon status *)","Bash(koinon context show)","Bash(koinon context show *)","Bash(koinon peers)","Bash(koinon peers *)","Bash(koinon peer-status)","Bash(koinon peer-status *)","Bash(koinon inbox)","Bash(koinon inbox *)","Bash(koinon ack)","Bash(koinon ack *)","Bash(koinon send)","Bash(koinon send *)","Bash(koinon cycle-status)","Bash(koinon cycle-status *)","Bash(koinon cycle-ready)","Bash(koinon cycle-ready *)","Bash(koinon cycle-pickup)","Bash(koinon cycle-pickup *)","Bash(koinon decision)","Bash(koinon decision *)","Bash(koinon work)","Bash(koinon work *)","Bash(koinon claim renew)","Bash(koinon claim renew *)","Bash(koinon memory)","Bash(koinon memory *)","Bash(koinon room list)","Bash(koinon room list *)","Bash(koinon room members)","Bash(koinon room members *)","Bash(koinon room post)","Bash(koinon room post *)","Bash(koinon room read)","Bash(koinon room read *)","Bash(koinon library)","Bash(koinon library *)"]}}
+  {"permissions":{"allow":["mcp__koinon__*","Bash(koinon guide)","Bash(koinon guide *)","Bash(koinon status)","Bash(koinon status *)","Bash(koinon context show)","Bash(koinon context show *)","Bash(koinon peers)","Bash(koinon peers *)","Bash(koinon peer-status)","Bash(koinon peer-status *)","Bash(koinon inbox)","Bash(koinon inbox *)","Bash(koinon ack)","Bash(koinon ack *)","Bash(koinon send)","Bash(koinon send *)","Bash(koinon cycle-status)","Bash(koinon cycle-status *)","Bash(koinon cycle-ready)","Bash(koinon cycle-ready *)","Bash(koinon cycle-pickup)","Bash(koinon cycle-pickup *)","Bash(koinon decision)","Bash(koinon decision *)","Bash(koinon work)","Bash(koinon work *)","Bash(koinon claim renew)","Bash(koinon claim renew *)","Bash(koinon memory)","Bash(koinon memory *)","Bash(koinon room list)","Bash(koinon room list *)","Bash(koinon room members)","Bash(koinon room members *)","Bash(koinon room post)","Bash(koinon room post *)","Bash(koinon room read)","Bash(koinon room read *)","Bash(koinon library)","Bash(koinon library *)","Bash(koinon verdict exec:*)"]}}
 At a terminal, koinon install and koinon setup claude show the missing rules and add them
 when the maintainer accepts; they also add the same Bash rules for the absolute path of the
 installed koinon binary, which the Claude configuration runs. With them, the Koinon tools and
@@ -432,6 +493,8 @@ Keep command/args and the launch environment.
 Optionally allow the guide command in $CODEX_HOME/rules/koinon.rules
 (default ~/.codex/rules/koinon.rules):
   prefix_rule(pattern=["koinon", "guide", "--agent", "codex"], decision="allow")
+Install and setup can also offer the command rule for an approved card (PDR 005, Decision 3):
+  prefix_rule(pattern=["koinon", "verdict", "exec"], decision="allow")
 Codex 0.162.0: isolated app-server --strict-config accepted server/per-tool entries and
 rejected an unknown field; execpolicy check matched the guide rule, not koinon install.
 Trust setup's SessionStart hook when Codex shows "Hooks need review" (#275).
@@ -441,9 +504,11 @@ paths/connections and optional terminal operations.
 `,
 	"agy": `
 ## Antigravity
-Koinon knows this conversation by its conversation ID. Waiting messages are offered at your
-turn boundary. Run koinon setup agy once to add the server, the stop hook and the status line
-that reports this conversation's model and context use.
+Koinon knows this conversation by its conversation ID. On Linux, an idle session started
+with koinon agy in tmux can wake through its verified pane. The Stop hook offers notices
+at the turn boundary.
+Run koinon setup agy once to add the server, the Stop hook and the status line that reports
+this conversation's model and context use.
 Start through koinon agy for participant features. A direct agy start registers as a plain
 peer using its native conversation identity.
 On Linux, a managed context cycle (Managed cycle reporting) for a session started with koinon
@@ -451,7 +516,7 @@ agy in tmux enters /clear and /koinon-pickup in this pane; the new conversation 
 address at its first tool call and reports the pickup.
 ### Recommended permissions
 Merge into ~/.gemini/antigravity-cli/settings.json (not the Stop-hook customization root):
-  {"permissions":{"allow":["mcp(koinon/*)","command(koinon guide --agent agy)"]}}
+  {"permissions":{"allow":["mcp(koinon/*)","command(koinon guide --agent agy)","command(regex:^koinon\\x20verdict\\x20exec\\x20--reference\\x20[A-Za-z0-9-]{1,32}\\x20--(\\x20[A-Za-z0-9_./:=-]+)+$)"]}}
 Antigravity 1.3.2: the JSON syntax follows the official documentation. Trust setup's Stop hook
 when Antigravity asks.
 At a terminal, install and setup also offer git diff --check with an optional two-dot or

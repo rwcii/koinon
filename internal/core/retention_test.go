@@ -500,11 +500,9 @@ func TestMixedDeletionRespectsBudget(t *testing.T) {
 		key Key
 		n   int
 	}{{pk, 1}, {rk, cullBudget}} {
-		for seq := 1; seq <= fixture.n; seq++ {
-			if _, err := tx.Exec(`INSERT INTO messages(sender_family,sender_id,sender_name,recipient_family,recipient_id,seq,body,created_at,delivery_updated_at)
-				VALUES('maintainer','maintainer','maintainer',?,?,?,'synthetic',?,?)`, fixture.key.Family, fixture.key.ID, seq, clock.UnixMilli(), clock.UnixMilli()); err != nil {
-				t.Fatal(err)
-			}
+		if _, err := tx.Exec(fixtureSequence+`INSERT INTO messages(sender_family,sender_id,sender_name,recipient_family,recipient_id,seq,body,created_at,delivery_updated_at)
+			SELECT 'maintainer','maintainer','maintainer',?,?,n,'synthetic',?,? FROM numbers ORDER BY n`, fixture.n, fixture.key.Family, fixture.key.ID, clock.UnixMilli(), clock.UnixMilli()); err != nil {
+			t.Fatal(err)
 		}
 		if _, err := tx.Exec(`UPDATE sessions SET last_seq=? WHERE family=? AND id=?`, fixture.n, fixture.key.Family, fixture.key.ID); err != nil {
 			t.Fatal(err)

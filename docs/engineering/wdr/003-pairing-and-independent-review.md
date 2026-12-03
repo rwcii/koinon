@@ -75,8 +75,9 @@ was missing.
 
 ### Scope
 
-Covers the pair roles, the review of a frozen commit and where change work happens. Branch
-policy, required checks and merge order are in WDR 004. What a peer request can authorize is in
+Covers the pair roles, the review of a frozen commit, built artifact check evidence at a pair
+checkpoint and where change work happens. Branch policy, other required checks and merge
+order are in WDR 004. What a peer request can authorize is in
 WDR 002. Inventory rows: C030, C031, C032, C033, C034.
 
 ### Change of 2026-10-25 (#487)
@@ -152,7 +153,9 @@ The pair currently trades the driver role at a committed increment whose checks 
 has no accepted blocker, not by elapsed time, and does not swap during an unfinished fix or
 check. The driver commits, sends `wheel to you at <hash>` with the check results, and
 the new driver verifies the hash and a clean checkout before it edits. The pair agrees the
-first driver and the next increment before the first edit.
+first driver and the next increment before the first edit. When a checkpoint builds an
+artifact named in the check facts, the driver carries its check evidence and the observer
+verifies it at the checkpoint hash (#855).
 
 **Provenance:** Shipped in PR #177 (merge commit 0d0caed); no maintainer decision found for the
 hand-off point. The maintainer's 2026-10-06 words above ask the pair to "trade off from time to
@@ -186,12 +189,41 @@ each is a step of the procedure, so that drivers do not swap in the middle of a 
   >    its artifact check evidence. The observer checks that evidence at the checkpoint
   >    hash, and runs the check again when it can.
 
-  The check skill implements the evidence step in its existing exact-commit report.
 - **Reason and scope:** The check can expose file mode, runtime user and entry-point defects
   that source review missed. The check step applies whenever a change builds an artifact
   named by the project's facts. Pair carries that evidence at the checkpoint.
   The evidence covers startup in the target form and leaves production deployment checks to
   the project's release procedure.
+
+The `check` skill's general report already names the exact tested commit. It includes the
+built artifact results with its other results. WDR 004, Decision 3 governs the underlying
+local checks.
+
+**Koinon's host-native artifact check and output redaction (#864).**
+
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-02 15:37 UTC, decision board.
+- **Context:** After #855 added the optional `Built artifact checks` fact, Koinon's own
+  `.koinon/skills/check.md` had no named host artifact example, and #864 noted that a startup
+  command can print private configuration. The options were naming the host-native CLI binary
+  with a redaction rule, leaving artifact checks optional with no Koinon entry, or adding a
+  deployment-style native check.
+- **Decision:** Robert approved "Name the native Koinon CLI as a built artifact and check its
+  version before sharing redacted evidence." The approved text says to "Record the exit and
+  version output tied to the tested commit" and "remove private paths, credentials and private
+  identifiers from artifact output before sharing it in review text."
+  `.koinon/skills/check.md` names the host-native `./cmd/koinon` binary under
+  `Built artifact checks`: when a change's checks build it, build it to a private temporary
+  path, set `KOINON_BUILT_BINARY` to that exact path, run `"$KOINON_BUILT_BINARY" version` as
+  the check user, and record the exit code and version output with the tested commit. Before
+  sharing artifact output in review text, `agents/skills/check/SKILL.md` requires removing
+  private paths, credentials and private identifiers while keeping the local exit status and
+  safe output.
+- **Reason and scope:** Running the built CLI exercises the produced executable in the target
+  form this project can verify locally, and redacting the brief review excerpt prevents a
+  startup diagnostic from exposing private configuration. Scope covers Koinon's own check
+  facts and the `check` skill's shared output rule; native service-manager checks remain on
+  disposable CI runners under WDR 006.
 
 ### Alternatives Considered
 
@@ -199,6 +231,8 @@ each is a step of the procedure, so that drivers do not swap in the middle of a 
 | ----------- | ----------- | ------------ |
 | Swap on a timer | Trade roles after a fixed time | The new driver can start from a broken, uncommitted state |
 | Never swap | One session drives the whole task | The maintainer asked the pair to trade off |
+| No Koinon entry (#864) | Keep artifact checks optional with no entry in `.koinon/skills/check.md` | Leaves Koinon's own application of the procedure implicit with no local example |
+| Deployment-style native check (#864) | Exercise service startup as the artifact check | Requires a disposable runner with a service manager; already covered by WDR 006 |
 
 ### Rationale
 
@@ -239,15 +273,18 @@ commit status; no maintainer decision found. Changed by #487 (Problem Context).
 - **Context** An earlier count across 56 PRs often lacked the observer, the order of the
   approvals and findings, or the model. The alternatives were to add fixed evidence to PRs
   and review comments or use only the optional provenance notes. The maintainer approved
-  the change after #855 and the release.
+  the change at 04:50 UTC on 2026-12-01; the server coordinator relayed the instruction at
+  about 05:00 UTC ([public #858 comment](https://github.com/rwcii/koinon/issues/858#issuecomment-7301161962)).
+  Separately from when approval happened, the work was scheduled to be built after #855 and
+  after the next release.
 - **Decision** Robert said, “let's make sure we capture these metrics at the end of each sprint,
   so we can validate models and families.” He approved “Record writer and observer family
   and model on each PR, and count pair quality per sprint at closeout.”
-  His instruction, as relayed in #858, was “let's send this to claude-koinon to add the sprint
-  closeout skill, to capture this data when agent pairs are in use.” The relayed condition
-  was “the closeout step runs when the sprint used agent pairs, and gives one skip line
-  when it did not.” The order was after #855 and after the next release.
-  [Maintainer approval and condition](https://github.com/rwcii/koinon/issues/858#issuecomment-7301161962)
+  His instruction, as relayed by the server coordinator in the [public #858 comment](https://github.com/rwcii/koinon/issues/858#issuecomment-7301161962),
+  was “let's send this to claude-koinon to add the sprint closeout skill, to capture this data
+  when agent pairs are in use.” The relayed condition was “the closeout step runs when the
+  sprint used agent pairs, and gives one skip line when it did not.” The scheduled build
+  order was after #855 and after the next release.
 - **Agents’ recommendation, approved by Robert Capps** “Put fixed lines on each PR and review
   comment, and make the sprint report at closeout with a script.” Its six action points were:
 
@@ -303,6 +340,32 @@ Koinon keeps `scripts/pair-quality.sh` for direct use. It offers `sprint-closeou
 adopting projects and leaves its own `Pair quality report command` fact unset
 (PDR 008, Decision 5).
 
+**Review-comment author verification and portable publication contract (#874).**
+
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-02 15:37 UTC, decision board.
+- **Context:** `scripts/pair-quality.sh` trusted `koinon-review` trailer text in PR and issue
+  comments without checking GitHub author metadata, and `agents/skills/preflight/SKILL.md`
+  described publication as though every adopter shared one publisher implementation. The
+  options were counting only repository-associated GitHub authors (`OWNER`, `MEMBER`,
+  `COLLABORATOR`) and stating the publication contract, maintaining a project-declared login
+  list, or keeping every trailer with author labels.
+- **Decision:** Robert approved "Count repository-associated review comments and state the
+  existing publication contract explicitly." The approved option says "count a trailer only
+  when GitHub supplies an author login and association `OWNER`, `MEMBER`, or
+  `COLLABORATOR`" and "the project’s declared publish command must post that head’s lens
+  trailers." `scripts/pair-quality.sh` counts a `koinon-review` trailer only when GitHub
+  provides a non-empty `user.login` and `author_association` of `OWNER`, `MEMBER`, or
+  `COLLABORATOR`. Any other author association or missing author metadata is treated as
+  unverified evidence: its trailers are excluded from review totals and chronology, and the
+  report records the excluded count as an evidence gap without printing comment bodies. In
+  `preflight`, the adopting project's declared `Review publish command` must post the
+  `koinon-review` lens trailers for that head while keeping its existing fact and scope.
+- **Reason and scope:** Any commenter can write trailer text, so GitHub identity and
+  association establish who posted the evidence, and adopters need the publication contract
+  stated explicitly on their declared publish command. Limit: the association check can
+  exclude legitimate outside reviewers whose GitHub accounts have no project association.
+
 ### Alternatives Considered
 
 | Alternative | Description | Why Rejected |
@@ -311,6 +374,8 @@ adopting projects and leaves its own `Pair quality report command` fact unset
 | Comment only | Sign-off comment with no status | #255 and #260 merged before review; GitHub could not see the missing sign-off |
 | Author records the status | Author sets `peer-review` after it reads the comment | Removes the separation between the author and the review |
 | Separate GitHub accounts | One account per agent family | Not set up; the maintainer commits under one account (WDR 004) |
+| Declared login list (#874) | Maintain a project-declared list of GitHub reviewer logins | Admits outside reviewers explicitly but requires every adopter to maintain a list |
+| Keep every trailer with labels (#874) | Count every trailer and label authors | Keeps totals comparable with old reports but leaves arbitrary comments in the counts |
 
 ### Rationale
 
@@ -410,3 +475,6 @@ The other practices shipped in the shared skills without a recorded maintainer d
 | 2026-12-01 | Decision 2: pair checkpoints carry evidence for the project's built artifact checks (#855) |
 | 2026-12-01 | Decision 3: record model and family in paired review evidence and report it at sprint closeout (#858) |
 | 2026-12-02 | Decision 3: quote the pair quality approval and condition, and describe linked-issue checkpoints (#858) |
+| 2026-12-02 | Decision 2: record Robert Capps's approval of Koinon's host-native `./cmd/koinon` `Built artifact checks` entry and `check` output redaction rule (#864) |
+| 2026-12-02 | Decision 2: state the approved checkpoint evidence in the decision and clarify the check report scope (#864) |
+| 2026-12-02 | Decision 3: record Robert Capps's approval of GitHub author login and OWNER/MEMBER/COLLABORATOR association checks for pair-quality review trailers, the preflight publish contract, and separating approval timing from scheduled build order (#874) |

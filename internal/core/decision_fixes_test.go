@@ -130,10 +130,10 @@ func TestDecisionGetIsBoundedByHistory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for i := 0; i < history; i++ {
-		if _, err := tx.Exec(`INSERT INTO decision_verdicts(item_id,revision,verdict,note,created_at,snapshot,superseded_at) VALUES (?,1,'approved','',1,'{}',2)`, id); err != nil {
-			t.Fatal(err)
-		}
+	defer tx.Rollback()
+	if _, err := tx.Exec(fixtureSequence+`INSERT INTO decision_verdicts(item_id,revision,verdict,note,created_at,snapshot,superseded_at)
+		SELECT ?,1,'approved','',1,'{}',2 FROM numbers`, history, id); err != nil {
+		t.Fatal(err)
 	}
 	if _, err := tx.Exec(`UPDATE decision_items SET verdict_count=? WHERE id=?`, history, id); err != nil {
 		t.Fatal(err)

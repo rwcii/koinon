@@ -227,7 +227,7 @@ func TestParticipantWake(t *testing.T) {
 	if len(targets) != 2 || targets[1] != "synthetic-b" {
 		t.Fatalf("successor wake: %v", targets)
 	}
-	// An Antigravity holder: no push; its Stop boundary offers the participant's range.
+	// An Antigravity holder without a recorded pane: no push; its Stop boundary offers the participant's range.
 	g := joinAs(t, s, "agy", "synthetic-agy", repo, "")
 	if _, err := s.Send(ctx, Key{"claude", "synthetic-sender"}, g.Alias, "for agy"); err != nil {
 		t.Fatal(err)

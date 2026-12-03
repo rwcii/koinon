@@ -21,6 +21,10 @@ operation, verify the actual registration, participant holder, pickup and readin
 existing leases and checkpoints. Reconcile an uncertain result before a retry, and record the
 completed stages in the private manifest.
 
+When the manifest has `teams`, resolve the affected deliverable, its lead and members before
+planning the restart. Use the manager's lead list to find the leads of the affected teams.
+Keep the existing assignments when updating the session bindings (PDR 002, Decision 5).
+
 To restart a family that `spin-down` stopped with "no handoff": after its login works again,
 resume each member's same native thread with its saved sandbox, role and directory. A resumed
 thread registers at its first Koinon tool call. At its idle prompt, send each member a first turn

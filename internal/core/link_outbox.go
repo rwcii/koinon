@@ -127,7 +127,7 @@ func (s *Store) linkEnqueue(ctx context.Context, caller Key, pairID, computer, n
 	if err := activeCaller(ctx, tx.Tx, now, caller, false); err != nil {
 		return Outcome{}, err
 	}
-	sender, err := senderName(ctx, tx.Tx, now, caller)
+	sender, err := resolveMessageSender(ctx, tx.Tx, now, caller)
 	if err != nil {
 		return Outcome{}, err
 	}
@@ -149,7 +149,7 @@ func (s *Store) linkEnqueue(ctx context.Context, caller Key, pairID, computer, n
 	xid := hex.EncodeToString(raw[:])
 	if _, err := tx.ExecContext(ctx, `INSERT INTO link_outbox(xid,pair_id,sender_family,sender_id,sender_name,recipient,computer,
 		body,created_at,state,updated_at) VALUES (?,?,?,?,?,?,?,?,?,'queued',?)`,
-		xid, pairID, caller.Family, caller.ID, sender, name, computer, body, now, now); err != nil {
+		xid, pairID, caller.Family, caller.ID, sender.name, name, computer, body, now, now); err != nil {
 		return Outcome{}, tx.fail(err)
 	}
 	if err := tx.Commit(); err != nil {

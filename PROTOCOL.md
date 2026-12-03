@@ -372,7 +372,7 @@ and maintainer keys.
 | `POST /v1/inbox/read` | Read session and held participant inboxes after their independent sequences. |
 | `POST /v1/inbox/ack` | Acknowledge handled session and held participant messages through independent sequences. |
 | `POST /v1/messages/outcome` | Read the delivery and acknowledgement state of a message the caller sent, by `message_id`, or by `link_id` for a message to another computer. |
-| `POST /v1/wake/agy-stop` | Offer a due notice for this Antigravity conversation at its native Stop boundary. |
+| `POST /v1/wake/agy-stop` | Offer an unhandled notice for this Antigravity conversation at its native Stop boundary (including during pane retry backoff after a no-Enter attempt). |
 | `POST /v1/launches` | Retain a launcher target and return its generated launch ID. |
 | `POST /v1/launches/job` | Record a pending Claude background launch's native job ID once. |
 | `POST /v1/launches/retire` | Delete a pending background launch with no recorded job ID. |
@@ -1076,7 +1076,9 @@ successor. A restarted daemon has no witnesses and proves no reset.
 
 The pickup types `/koinon-pickup` and submits it with one Enter only while the menu selects its
 one row and that row shows the skill's description, as far as the pane shows it before its `...`
-cut; the receipt is the command as a new submitted prompt above an empty composer. A dialog is
+cut; the receipt is the command as a new submitted prompt above an empty composer (checked against
+Antigravity CLI 1.5.22 on Linux: the receipt check ignores whitespace, covers wrapped
+continuation rows, and still works after the startup banner has scrolled out of tmux history). A dialog is
 never answered by the adapter. The evidenced command approval (`Requesting permission for:`,
 `Run this command?`, numbered options and the `↑/↓ Navigate · tab Amend` hint) is shown in
 `waiting_prompt` with its visible options; a dashboard option is its digit, which moves the
@@ -1472,6 +1474,11 @@ pane matches `%` followed by 1–9 digits. The optional `executable` (#418) is t
 that the session's own terminal runs, with the same path rules as the socket. Invalid values
 return `invalid_request`.
 
+Schema 41 (#883) adds `sender_session TEXT NOT NULL DEFAULT ''` to `messages` and
+`room_posts`. Existing rows retain their sender name and start with an empty sender
+session. Newly delivered local messages and room posts capture the verified sender
+session name when it is available.
+
 Schema 40 (#746 chunk 01) rebuilds `decision_recipients` (SQLite cannot widen a CHECK in
 place) so that `kind` adds `remote`, with `pair_id` and `remote_name`; adds `pair_id` and
 `remote_name` to `decision_deliveries`; adds `decision_notices` (one short notice per event and
@@ -1644,8 +1651,8 @@ its native session sent; another sender's message reads as
 
 - Send takes `caller`, `to` (a peer name or alias, or NAME@COMPUTER: see Messages under the
   link), an optional `reply_to`, and `body` (1–65,536 bytes of UTF-8; the
-  request may be up to 6 × 64 KiB + 4 KiB, for JSON escaping). The message, the sender's session
-  and sender name (participant address while held, otherwise peer name), and the next
+  request may be up to 6 × 64 KiB + 4 KiB, for JSON escaping). The message, the sender's peer name
+  and reply address (participant address while held, otherwise peer name), and the next
   sequence number of the receiving inbox are stored in one
   transaction; sequence numbers per inbox are gapless and ordered. The reply's `message` carries
   `id`, the receiving `recipient` peer name or participant address, `seq` and `delivery_state`. Errors:
@@ -1662,13 +1669,19 @@ its native session sent; another sender's message reads as
   inbox, session first then participant, and tagged `inbox: session|participant`. Each inbox
   page stops after about 1 MiB of bodies. Track and page both independent sequences;
   an explicit `participant_after` without a held participant returns `stale_holder`.
-  Each message has `id`, `seq`, `sender_family`, `sender_name`, `body`,
+  Each message has `id`, `seq`, `sender_family`, `sender_name`, `sender_session`, `body`,
   `created_at`, `delivery_state`, `delivery_reason`, `acknowledged` and, for an acknowledged
   message, `acknowledged_by`: `recipient` or `maintainer`. From schema 15 an acknowledged
   message also has `acknowledged_session` (the peer name of the session that acknowledged
   it, or `maintainer`) and `acknowledged_via` (`ack`, `participant_ack`, or `maintainer` for
   an acknowledgement by the maintainer). Agents do not see the maintainer's client (PDR 009,
   Decision 4); the dashboard and the maintainer mode show it as `dashboard` or `mcp:NAME`.
+  The daemon sets `sender_session` from the verified local caller's own peer name at send
+  time. It stays fixed if the reply address in `sender_name` changes holders. New local
+  maintainer messages, membership notices and verdict deliveries use `maintainer`.
+  Paired-computer messages and decision notices, system notices without a session, and
+  pre-schema-41 rows use the empty string. The paired link continues to supply
+  `sender_name` as `NAME@COMPUTER`. See PDR 005, Decision 4.
   A read records the highest sequence that it returned from each inbox as that inbox's
   `read_through`, when the read started at or below `max(read_through, acked_through)`; a
   read that skips unread messages records nothing (see Handled wakes).
@@ -1726,6 +1739,9 @@ after that lookup, which is bounded at ten seconds. While PATH gives the `/usr/b
 as it does for a launchd job, the daemon runs that Git, so no request pays for the shim's
 lookup; without an answer from `xcrun`, when that Git is no longer an executable file, or
 with another Git first on PATH, it runs Git from PATH.
+The dashboard launcher and its tmux pane re-exec receive the daemon's resolved candidate.
+Each uses it only when its own PATH selects the shim and the candidate is still executable.
+This handoff stays in the launcher processes and avoids another `xcrun` call (#840).
 Invalid-input/repository validation remains unchanged. Mutations commit before replying. A lost reply does not prove rollback;
 read the retained record before retrying.
 
@@ -1793,11 +1809,14 @@ read precedes `/session/ID/prompt_async`; an omitted status counts as idle only 
 
 Grok (#254) types the notice into the session's own tmux pane: the socket and pane that
 `koinon mcp` proved at the launched session's registration to hold its host, never a path or
-pane from model input. Before each wake the daemon proves the pane again: the host process
+pane from model input. Its screen checks currently have Linux evidence (Grok Build 1.0.50 on
+Linux; macOS evidence is not yet recorded, #871). Before each wake the daemon proves the pane again: the host process
 still has its recorded start value, and the pane's process is the host or an ancestor of it
 with no other agent process between them. Otherwise the wake waits with
 `grok_target_unavailable` and sends nothing; when tmux could not run (see Verified succession),
-it waits with `tmux_unavailable`. It then reads the pane and types only when Grok
+it waits with `tmux_unavailable`. Before reading or typing into the pane it checks
+`#{pane_in_mode}` on the same tmux socket; when the pane is in a mode such as copy mode, it
+sends nothing, waits with `pane_in_mode`, and retries with normal backoff (#871). It then reads the pane and types only when Grok
 is idle: every line of the last input box (`│ ❯` and its bordered continuation lines) is
 empty, no line is the running-turn status (a spinner glyph that ends with `[stop]`), and no
 line below the box shows a cancel shortcut (Grok Build 1.0.50 keeps the box empty during a
@@ -1814,7 +1833,10 @@ key the daemon proves the pane as for Grok and proves that the pane's terminal g
 the host: the host shares the pane process's terminal and is in its foreground process group,
 and every other member of that group is an ancestor of the host. A child of the host that holds
 the foreground is refused. Otherwise the wake waits with `codex_target_unavailable`, or with
-`tmux_unavailable` when tmux could not run (#418); the message stays queued and is tried again. Codex CLI
+`tmux_unavailable` when tmux could not run (#418); the message stays queued and is tried again.
+Before reading or typing into the pane it checks `#{pane_in_mode}` on the same tmux socket; when
+the pane is in a mode such as copy mode, it sends nothing, waits with `pane_in_mode`, and retries
+with normal backoff (#871). Codex CLI
 0.162.0 shows no busy marker while a reply streams, so the wake also requires the session's
 observed activity to be `idle`. An unknown or busy activity waits with `receiver_busy`, as does
 a screen that shows the running-turn status (`Working (… esc to interrupt)`) or whose input
@@ -1872,9 +1894,38 @@ until the holder's next call or turn. Tool-call stamps and observations are kept
 after a daemon restart the proof is the first registration until the session's server reports
 the rollout again. A session that holds no participant address keeps the queue.
 
+On Linux (checked against Antigravity CLI 1.5.22), Antigravity (#844) can take a session or
+participant notice in the tmux pane recorded by `koinon agy`. On other platforms the wake worker
+does not list Antigravity inboxes and leaves them to the Stop hook.
+A fresh `busy` or `waiting` activity observation defers with `receiver_busy`. With stale or
+missing activity, the daemon proves the pane's ancestry and captures its screen. A draft, a
+running turn or an approval dialog defers with `receiver_busy`, except that a leftover draft
+matching the current or earlier typed notice for this target (with no running turn, menu or
+dialog) is erased with `C-u` on a later pass so the wake can recover. An idle screen has an empty
+composer with its menu closed and its idle footer. Only then does the daemon prove the host
+and foreground group as the Antigravity cycle adapter does and read the screen again.
+Tmux copy mode defers with `pane_in_mode` and the daemon sends no keys while it is active.
+A failed proof or capture waits with
+`agy_target_unavailable`, or `tmux_unavailable` when tmux could not run. The wake worker
+leaves a session or holder without a recorded pane for the Stop hook.
+
+The daemon types the literal notice once, proves the pane again and reads back the full
+notice before sending Enter once. A wrapped notice is compared across its rows. A new
+submitted notice above an empty composer records `notified`, including when the startup
+banner has scrolled out of tmux history. An attempt that sends no
+Enter records `uncertain` with `pane_enter_not_sent` and uses no notice. After such an
+attempt the daemon can send `C-u` to erase the draft only if it still proves the pane and a
+fresh read shows the full notice as the draft. The pane wake has up to 12 seconds, with up
+to 3 seconds for each read-back and less time if the session expires sooner. A send or receipt
+failure at or after Enter records `uncertain` with `pane_submission_unconfirmed` and counts
+as a notice. The pane worker and Stop hook serialize their claims and records under the same
+lock while pane I/O runs outside it.
+
 `POST /v1/wake/agy-stop` takes `caller` with family `agy` and the hook's native conversation ID.
-It offers a due unhandled notice at that turn boundary, leaving delivery `uncertain` with
-`stop_offered`; the offer counts as a notice (see Handled wakes). The
+It offers an unhandled notice at that turn boundary, leaving delivery `uncertain` with
+`stop_offered`. The offer counts as a notice (see Handled wakes). Stop can offer a notice
+during pane retry backoff when the pane sent no Enter. A pane wake that may have submitted
+the notice keeps its read wait. The
 Stop hook returns `{"decision":"continue","reason":NOTICE}` only for that offer; otherwise `{}`,
 including when the daemon is unavailable. `GET /v1/status` and dashboard health expose `wake`
 counts (`waiting`, `uncertain`, `notified`, `failed`), grouped fixed reason codes and a storage
@@ -2428,7 +2479,8 @@ retains at most 10,000 posts and 10,000 retry records (`room_post_limit`,
 `limit` (1–100). A current member reads the posts after its membership start, which an add
 or re-add sets to the room's post head; expiry, re-registration and a participant holder
 change keep it. It returns `{ok: true, result: {room_id, start, floor, head, posts, gaps,
-more, next_after?}}`: posts in order with `seq`, `sender_family`, `sender_name`, `origin`,
+more, next_after?}}`: posts in order with `seq`, `sender_family`, `sender_name`,
+`sender_session` (the same send-time value as in the inbox copies), `origin`,
 `body` and `created_at`, about one MiB of bodies per page, `gaps` with the `from`–`to`
 sequences in the page's range that retention no longer holds, and `floor`, the highest
 sequence below the room's oldest retained post (the head when none is retained). Membership,
@@ -2442,6 +2494,55 @@ message or audit record. One post at maximum fan-out (32 copies of a 65,536-byte
 about 540 pages of 4 KiB under the ordinary admission.
 
 ### Decision items
+
+`POST /v1/decisions/exec` is a local bearer-authenticated command route used by
+`koinon verdict exec`. Its request has `reference`, `directory` (the client's current
+directory for Git push), and `command` (the argument list). The request limit is 8192
+bytes. Target checks and command execution share a two-minute deadline. The daemon checks the current
+card's maintainer origin and the exact snapshot entry against the supported target-bound
+forms in `docs/PERMISSIONS.md`. It checks the target and records an audit start under that
+verdict before running the command. A merge-only card uses `OWNER/REPO#PR->BASE@FULLHEAD` and checks
+the live PR's state, head and base. The old merge form without a base is refused. A work-branch
+push uses `OWNER/REPO:refs/heads/WORK-BRANCH`, with the same ref on both sides of the
+approved non-force push. The daemon pins the local branch in the isolated Git directory.
+Git checks the live remote ref on the non-force push. A separately approved exact lease uses
+`OWNER/REPO:refs/heads/BRANCH@DESTINATION_SHA`. An item card uses
+`OWNER/REPO:refs/heads/WORK-BRANCH->BASE` or `OWNER/REPO:refs/heads/WORK-BRANCH#PR->BASE`
+for both the non-force push and the merge. The snapshot has literal `sha=REVIEWED_HEAD`
+and, for the form without a PR number, `ITEM_PR` in the merge endpoint. The request
+supplies the actual SHA and any deferred PR number. The daemon requires that deferred
+number to match the unique open PR from the approved branch in the same repository to
+the approved base. The open PR and its named work branch in the approved
+repository must have that same head and the base must match. The exact SHA must pass the
+base branch's required GitHub status checks. The daemon reads active rulesets and classic
+protection, excludes the `board-verdict` approval status, and accepts successful commit
+statuses and completed check runs with a successful, skipped or neutral conclusion.
+With no other required checks, use a merge-only card bound to the reviewed head. The
+maintainer merges Koinon promotion PRs to `main` (WDR 004, Decision 8). Success
+returns `{"ok":true,"audit_id":N}`. The card's
+`runs` contains up to 16 retained audit entries with action `verdict-exec`, newest first.
+Each start identifies the card, verdict and command index. A work-branch push also records
+its resolved source SHA and an item merge records its actual head SHA. A confirmed rejection records
+`refused` with a fixed reason, such as `github_http_409`. An unconfirmed result records
+`unknown` with `command_unconfirmed`. Startup marks unfinished runs `unknown` with
+`daemon_restarted`. If writing the result fails, the run remains in progress until that
+startup recovery. Check the live target before retrying.
+
+The route returns these refusal codes:
+
+| Code | Meaning |
+| --- | --- |
+| `verdict_not_approved` | A command needs a current approval on a card in progress. A closed card returns this code. |
+| `verdict_origin_unverified` | The card needs an approval from a verified maintainer. |
+| `verdict_no_commands`, `verdict_command_mismatch` | The approval must contain the exact argument list or the matching item merge template. |
+| `verdict_target_invalid`, `verdict_target_mismatch` | The approved target has an unsupported form, or the command does not match the approved pull request, live base, source repository or work branch. |
+| `verdict_target_unavailable`, `verdict_target_stale` | The live target could not be read, the PR closed, or the approved head or ref changed. |
+| `verdict_review_required` | The base has no required review checks, or its required review results are missing or have not passed on the exact head. |
+| `verdict_checkout_required`, `verdict_source_unavailable` | A push requires Git 2.32 or later, a readable checkout and the named branch or commit. |
+| `verdict_changed` | The approval changed during the live target check. |
+| `verdict_run_in_progress`, `verdict_run_completed` | The same verdict and command already runs or completed. A work-branch command may run again at a different source SHA after completion. |
+| `verdict_remote_refused`, `verdict_run_unconfirmed` | GitHub refused the merge or the command could not confirm its result. |
+| `verdict_result_unrecorded` | The command was attempted and its result could not be recorded. Check the live target. |
 
 Schema 25 adds three ordinary tables (#206, chunk 01): `decision_items`, `decision_recipients`
 and `decision_replays`, with the indexes `(state, kind, id)`, `(state, id)` and
@@ -2497,10 +2598,12 @@ of items. Reads move no inbox read or acknowledgement marker and no memory curso
 - `POST /v1/decisions/get` takes `caller` and `reference` and returns every field with
   `state`, `revision`, `author_family`, `author_name`, times, the last close (`closed_by`,
   `closed_at`, `outcome_note`), the current `verdict` with its snapshot and deliveries (or
-  `null`) and `verdicts`, the number of verdicts in its history. A deep-archived reference
-  is `deep_archived` with `details` `moved_at` and `restore`. An unknown reference is
-  `not_found`. Recipients are resolved again on each read: `kind` `participant` (an address)
-  or `peer` (a peer name), or `resolved: false` with `reason` `unknown_name`. A recipient
+  `null`), `verdicts` (the number of verdicts in its history), and `runs` (up to 16 retained
+  command run records, newest first, when available on the local board). Linked replies
+  omit `runs`. A deep-archived reference is `deep_archived` with `details` `moved_at` and
+  `restore`. An unknown reference is `not_found`. Recipients are resolved again on each read:
+  `kind` `participant` (an address) or `peer` (a peer name), or `resolved: false` with
+  `reason` `unknown_name`. A recipient
   `NAME@COMPUTER` resolves when the item is created or edited, against the computers paired
   then (#746): `kind` `remote` with `pair` (the pair ID) and `notice` (the state of its newest
   notice); it keeps that pair through a rename of the computer and later edits. A name for a
@@ -2516,9 +2619,10 @@ rule on read is left out of `commands` and counted in `hidden_commands`. Any oth
 such as a verdict, dismissal, audit or agent-row field, is `invalid_request`. Known
 credential formats are refused in every text field with `credential_refused`: a
 `-----BEGIN ... PRIVATE KEY-----` block, GitHub tokens (`ghp_`, `gho_`, `ghu_`, `ghs_`,
-`ghr_` with 36 or more characters, `github_pat_`), AWS access keys (`AKIA` or `ASIA` and 16
-characters), Slack tokens (`xoxa-`, `xoxb-`, `xoxp-`, `xoxr-`, `xoxs-`, `xapp-`) and
-Anthropic-style (`sk-ant-`) and OpenAI-style (`sk-`) API keys with 20 or more characters.
+`ghr_`, `github_pat_`), AWS access keys (`AKIA` or `ASIA` and 16 characters), Slack tokens
+(`xoxa-`, `xoxb-`, `xoxo-`, `xoxp-`, `xoxr-`, `xoxs-`, `xapp-`) and Anthropic, OpenAI,
+xAI and Google API keys, plus JWT-shaped credentials. The daemon and the public preflight
+report scanner use the same patterns from `scripts/preflight-credential-formats.tsv`.
 The daemon cannot find all credentials or personal data; authors leave them out.
 
 Schema 26 adds verdicts, deliveries and the deep archive (#206, chunk 02): the tables
@@ -2768,6 +2872,10 @@ call whose arguments hold `caller`, `family`, `id`, `as`, `session` or `session_
 | Claude | `CLAUDE_CODE_SESSION_ID` in the server's environment, only when `initialize` names the client `claude-code` and the server's parent process is a Claude Code executable. |
 | OpenCode | The `koinon_session` argument that the Koinon plugin sets from the calling session's ID; accepted only from the `opencode` client. |
 | Grok | `GROK_SESSION_ID` in the server's environment, only when `initialize` names the client `grok-shell-koinon` and the server's parent is a Grok terminal process. The parent's executable basename must be `grok-native`, `grok`, `grok-linux-x86_64`, or `grok-linux-aarch64`. Koinon ignores the Linux ` (deleted)` executable suffix. The arguments only distinguish the leader from a terminal session. Koinon returns `grok_leader_mode` for arguments that begin with `agent leader`. Koinon supports Grok's default mode only, because a leader-mode server has the first terminal's directory and pane. A Grok sub-agent's call carries its parent's `GROK_SESSION_ID` with no per-call marker and acts as the parent session (PDR 001, Decision 2). |
+
+Claude keeps the MCP server's startup `CLAUDE_CODE_SESSION_ID` as the registered caller
+through `/clear`. The registry's new transcript epoch proves the cycle while the registration
+stays active. Shell `--as claude:ID` uses the same startup ID (PDR 002, Decision 4).
 
 DeepSeek has no MCP identity source yet and uses the `koinon` commands with `--as`. For the
 other families, the server registers the native session at its first call, with the working
@@ -3425,8 +3533,8 @@ from elsewhere. Peer message bodies appear here, escaped, and nowhere else outsi
     argument is accepted. The action never waits for the agent to register. The launcher's
     `--tmux-session` result adds `nested` and `nested_incomplete` when it found nested
     repositories; the sessions view shows the launch record's list with each session registered with it.
-- **Audit log.** A request that fails the session, host, origin or CSRF check writes no record.
-  After those checks, each action writes one record: time, action, target (which ends with
+- **Audit log.** A dashboard request that fails the session, host, origin or CSRF check writes no record.
+  After those checks, each dashboard action writes one record: time, action, target (which ends with
   ` by dashboard`, PDR 009, Decision 4, followed for a verdict by ` at HOST`, the Host of the
   page that posted it, PDR 007, Decision 2), result (`accepted`,
   `refused`, `started` while a launch runs, or `unknown`) and a fixed reason code. A record never
@@ -3438,9 +3546,11 @@ from elsewhere. Peer message bodies appear here, escaped, and nowhere else outsi
   refusal is recorded only when storage can hold it. A launch writes its record first and sets
   the result when the launcher returns; when that update cannot be written, the notice says
   `launched_unrecorded` or `launch_refused_unrecorded`, and the maintenance loop writes the
-  result later without starting anything again. A daemon start sets every launch record still
-  `started` to `unknown` with `daemon_restarted`. The maintenance sweep keeps 90 days and at
-  most 10,000 records.
+  result later without starting anything again. Approved command runs also use the audit log.
+  Their action is `verdict-exec`, their target is `REF verdict N command M`, and their result
+  is `started`, `completed`, `refused` or `unknown`. At startup, the daemon marks any launch
+  or approved command still `started` as `unknown` with `daemon_restarted`. The maintenance
+  sweep keeps 90 days and at most 10,000 records.
 
 Observations are memory-only, allowlisted values: a model ID (at most 128 printable characters),
 context limit and used tokens, an activity state (`busy`, `idle` or `waiting`) and a tmux socket,
@@ -3700,9 +3810,20 @@ missing Grok home is skipped (`grok_config_missing`).
 `koinon setup FAMILY` also reports, in `permissions`, the family's recommended permission
 rules of docs/PERMISSIONS.md: `family`, `settings_file`, `outcome` and, by outcome, `missing`,
 `added`, `different`, `reason` or `note`. `outcome` is `present`, `missing`, `added`,
-`different` (the file sets a rule's key to another value; nothing is added), `unreadable` or
+`different` (the file sets a rule's key to another value and is kept), `unreadable` or
 `manual` (Grok, DeepSeek). Only a yes at a terminal adds rules, with the same refusals as the
-status line. The agy result can include `project_check_source` for the discovered facts file
+status line. When both Codex files need a rule, `additional_settings_file` names the command
+rules file alongside `settings_file` for MCP configuration. The prompt names both files.
+If the user accepts and both writes succeed, `changed` lists both files.
+When only the command rule is missing or added, `settings_file` names `rules/koinon.rules`.
+An explicit Codex MCP mode keeps `outcome: "different"` and `settings_file` for
+`config.toml`. The command rule can still appear independently in `missing` or `added`,
+with its file in `additional_settings_file`. If the MCP rule was added and the command
+rule write failed, the report is `added` with a `reason` and lists the `config.toml`
+change in `changed`.
+A Codex command rule file error sets `command_rule_note` to the diagnostic and that
+file’s path. It leaves the MCP setting outcome available and offers only the rules that
+can be read. The agy result can include `project_check_source` for the discovered facts file
 and `project_check_note` for a lookup, read or validation failure. Missing Git, a missing
 worktree or a missing facts file gives no note. Setup skips the lookup when it removes the
 agy status line. Non-terminal setup and the corresponding `agents` entry for

@@ -68,10 +68,10 @@ func TestTeamSkills(t *testing.T) {
 			t.Fatalf("no entry koinon-%s in %q", name, names)
 		}
 	}
-	if len(want) != 21 || strings.Join(names, " ") != strings.Join(want, " ") {
+	if len(want) != 22 || strings.Join(names, " ") != strings.Join(want, " ") {
 		t.Fatalf("entries %q, want %q", names, want)
 	}
-	for _, name := range []string{"koinon-guide", "koinon-check", "koinon-spin-up", "koinon-handoff", "koinon-sprint"} {
+	for _, name := range []string{"koinon-guide", "koinon-check", "koinon-manage", "koinon-spin-up", "koinon-handoff", "koinon-sprint"} {
 		if !slices.Contains(names, name) {
 			t.Fatalf("no entry %s in %q", name, names)
 		}
