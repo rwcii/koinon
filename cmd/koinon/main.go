@@ -142,6 +142,15 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 	if flags.NArg() != positional {
 		return errors.New("wrong number of command arguments; use koinon --help")
 	}
+	if args[0] == "inbox" {
+		var explicitAfter *int64
+		flags.Visit(func(f *flag.Flag) {
+			if f.Name == "after" {
+				explicitAfter = after
+			}
+		})
+		after = explicitAfter
+	}
 	if args[0] == "serve" {
 		if *listen == "" || *listen6 == "" {
 			port, err := core.RecordedPort(*state)
@@ -507,7 +516,7 @@ const usage = `Usage: koinon install [--prefix DIR] [--state-dir DIR] [--port N]
        koinon ack --as FAMILY:ID [--state-dir DIR] [--address 127.0.0.1:PORT] SEQ
        koinon cycle-status --as deepseek:ID [--state-dir DIR] [--address 127.0.0.1:PORT]
        koinon cycle-ready --as deepseek:ID [--state-dir DIR] [--address 127.0.0.1:PORT] CYCLE_ID REVISION HANDOFF_FILE
-       koinon cycle-pickup --as deepseek:ID [--state-dir DIR] [--address 127.0.0.1:PORT] CYCLE_ID REVISION HANDOFF_FILE resumed|paused REPORT
+       koinon cycle-pickup --as deepseek:ID [--state-dir DIR] [--address 127.0.0.1:PORT] CYCLE_ID REVISION HANDOFF_FILE resumed_next_turn|resumed|paused REPORT
 A BODY of - reads the message body from standard input; a REPORT of - reads the pickup report.
 Inbox messages give the reply address in sender_name and the saved peer name in sender_session.`
 
@@ -603,7 +612,10 @@ func call(ctx context.Context, command, state, address string, as *string, after
 			path, body = "/v1/messages/outcome", map[string]any{"caller": caller, "link_id": args[0]}
 		}
 	case "inbox":
-		request := map[string]any{"caller": caller, "after": *after, "limit": *limit}
+		request := map[string]any{"caller": caller, "limit": *limit}
+		if after != nil {
+			request["after"] = *after
+		}
 		if *participant >= 0 {
 			request["participant_after"] = *participant
 		}

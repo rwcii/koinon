@@ -20,13 +20,15 @@ const ManagedPickupBudgetTokens = 20_000
 // ContextSessionView is one active session's context-cycle settings and trigger state, as
 // koinon context show and context_show report them. It holds no epoch, host or pane.
 type ContextSessionView struct {
-	Peer           string `json:"peer"`
-	Family         string `json:"family"`
-	Enabled        bool   `json:"enabled"`
-	EnableRevision int64  `json:"enable_revision"`
-	Mode           string `json:"mode"`
-	Threshold      int64  `json:"threshold"`
-	LimitTokens    *int64 `json:"limit_tokens,omitempty"`
+	Peer           string   `json:"peer"`
+	Family         string   `json:"family"`
+	Enabled        bool     `json:"enabled"`
+	EnableRevision int64    `json:"enable_revision"`
+	Mode           string   `json:"mode"`
+	Threshold      int64    `json:"threshold"`
+	LimitTokens    *int64   `json:"limit_tokens,omitempty"`
+	UsedTokens     *int64   `json:"used_tokens,omitempty"`
+	UsedPercent    *float64 `json:"used_percent,omitempty"`
 	// ThresholdSource is "session" for the session's own threshold, otherwise "family".
 	ThresholdSource string `json:"threshold_source"`
 	Available       bool   `json:"available"`
@@ -92,8 +94,10 @@ func (s *Store) ContextShow(ctx context.Context, after string) ([]ContextFamilyP
 			continue
 		}
 		row := s.contextRowOf(session, enables[k], now)
+		evidence := s.contextEvidence(k)
 		v := ContextSessionView{Peer: session.Name, Family: session.Family, Enabled: row.Enable.Enabled, EnableRevision: row.Enable.Revision,
-			Mode: row.Mode, Threshold: row.Threshold, LimitTokens: s.contextEvidence(k).LimitTokens, ThresholdSource: "family", Available: row.Available, Unavailable: row.Unavailable,
+			Mode: row.Mode, Threshold: row.Threshold, LimitTokens: evidence.LimitTokens, UsedTokens: evidence.UsedTokens, UsedPercent: evidence.UsedPercent,
+			ThresholdSource: "family", Available: row.Available, Unavailable: row.Unavailable,
 			UnavailableStep: row.UnavailableStep, Eligible: row.Eligible, Reason: row.Reason}
 		if row.Enable.Threshold > 0 {
 			v.ThresholdSource = "session"

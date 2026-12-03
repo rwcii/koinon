@@ -9,9 +9,10 @@ Koinon's procedure source is [WDR 005](https://github.com/rwcii/koinon/blob/deve
 (WDR 002, Decision 1). Apply them with the adopting project's instructions, and use
 `agents/skills/AGENTS.md` when you edit a canonical skill.
 
-Write one private timestamped snapshot, at most 6144 bytes. Put detail in ignored files or
-existing durable sources and give precise pointers. Keep claims, authority and the next action
-in the snapshot. Never discard them to meet the size limit (WDR 005, Decisions 1–6).
+Write one private timestamped snapshot, at most 6144 bytes (WDR 005, Decision 2).
+Put private detail in separate ignored files inside the handoff directory or point at
+existing durable sources. Keep claims, authority and the next action in the snapshot.
+Never discard them to meet the size limit.
 
 ## 1. Name the agent
 
@@ -140,6 +141,8 @@ Decision 5). A decision waits only if the board holds it. Record the reference, 
 and what waits on it. An unavailable board leaves the claim unverified. Keep drafts under
 proposals; direct maintainer instructions keep their own authority.
 
+Name credentials by where they are kept and summarize peer messages. Keep credential
+values out of the snapshot and the detail files.
 Before reporting ready, check `wc -c < "$file"`. If it exceeds 6144, replace excess detail
 with pointers and measure again. Use a separate private detail file only for material that
 has no source already. Report the path of the new file.

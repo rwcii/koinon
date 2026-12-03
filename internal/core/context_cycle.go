@@ -51,11 +51,12 @@ const (
 // Page credits of one cycle (docs/CONTEXT-CYCLE-STORAGE.md). Admission funds every remaining
 // transition: each non-terminal stage is a control write that debits cycleStagePages (the
 // cycle row rewrite, its event, its audit row and audit_at entry), and the terminal outcome
-// (with two Enable rows and an Enable key) releases the rest. Every event slot but the
+// (with two Enable rows, an Enable key and an optional continuation message) releases
+// the rest. Every event slot but the
 // admission's and the one kept for the terminal outcome is a funded stage.
 const (
 	cycleStagePages    = 280
-	cycleTerminalPages = 491
+	cycleTerminalPages = 840
 	cycleFundedStages  = maxCycleEvents - 2
 	cycleCreditPages   = cycleFundedStages*cycleStagePages + cycleTerminalPages
 )
@@ -88,6 +89,11 @@ const overwatchName = "overwatch"
 
 // cycleRequestKind is the system_kind of the typed managed-cycle request message.
 const cycleRequestKind = "context_cycle_request"
+
+const cycleResumeKind = "context_cycle_resume"
+
+// PickupResumeNextTurn completes pickup and queues a continuation for the successor.
+const PickupResumeNextTurn = "resumed_next_turn"
 
 // contextCyclesTableV23 is the cycle table as schema 23 published it; schema 24 rebuilds it
 // with the bootstrap states, and schema 34 with the compaction states (contextCyclesTableV24).
@@ -1587,7 +1593,7 @@ func pickupNotReady(c cycleRow) Refusal {
 // the successor. report is private runtime data, never audit text. Only a retry with the
 // same successor, epoch, artifact, outcome and report returns the completed cycle.
 func (s *Store) ContextCyclePickup(ctx context.Context, caller Key, epoch, id string, revision int64, artifact, outcome, report string) (CycleView, error) {
-	if id == "" || revision < 1 || outcome != "resumed" && outcome != "paused" ||
+	if id == "" || revision < 1 || outcome != "resumed" && outcome != "paused" && outcome != PickupResumeNextTurn ||
 		report == "" || len(report) > maxPickupReport || !utf8.ValidString(report) {
 		return CycleView{}, ErrInvalid
 	}
@@ -1715,6 +1721,19 @@ func (s *Store) ContextCyclePickup(ctx context.Context, caller Key, epoch, id st
 	}
 	if err := s.endCycleTx(ctx, tx, &current, cycleComplete, outcome, carry); err != nil {
 		return CycleView{}, tx.fail(err)
+	}
+	if outcome == PickupResumeNextTurn {
+		seq, err := s.nextInboxSeq(ctx, tx, now, caller.Family, caller.ID)
+		if err != nil {
+			return CycleView{}, tx.fail(err)
+		}
+		const continuation = "Managed pickup is complete. Continue with the next action in your pickup report."
+		if _, err := tx.ExecContext(ctx, `INSERT INTO messages(recipient_family,recipient_id,seq,sender_family,
+			sender_id,sender_name,body,created_at,delivery_updated_at,system_kind,cycle_id)
+			VALUES (?,?,?,'koinon','koinon','koinon',?,?,?,?,?)`,
+			caller.Family, caller.ID, seq, continuation, now, now, cycleResumeKind, current.ID); err != nil {
+			return CycleView{}, tx.fail(err)
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return CycleView{}, err

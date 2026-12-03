@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"math"
 	"strconv"
 
 	"github.com/rwcii/koinon/internal/core"
@@ -44,7 +45,7 @@ func contextCommand(ctx context.Context, args []string, out io.Writer) error {
 		asJSON = flags.Bool("json", false, "print the daemon's JSON reply")
 		pickupPeer = flags.String("pickup-peer", "", "peer whose pickup headroom to check")
 		pickupBase = flags.Int64("pickup-base-tokens", 0, "measured tokens before pickup for that peer")
-		pickupWindow = flags.Int64("pickup-window-tokens", 0, "measured window instead of the reported limit")
+		pickupWindow = flags.Int64("pickup-window-tokens", 0, "measured effective context window")
 	case "set":
 		mode = flags.String("mode", "", "observe, native_compaction (codex only) or handoff_cycle")
 		threshold = flags.Int64("threshold", 0, "percent of the context limit, 1 to 100")
@@ -134,6 +135,14 @@ func checkPickupHeadroom(sessions []core.ContextSessionView, peer string, base, 
 		window := measuredWindow
 		if window > 0 {
 			result.WindowSource = "measured"
+		} else if session.UsedPercent != nil {
+			if session.UsedTokens != nil && *session.UsedTokens > 0 && *session.UsedPercent > 0 && *session.UsedPercent <= 100 {
+				inferred := math.Round(100 * float64(*session.UsedTokens) / *session.UsedPercent)
+				if inferred <= 1<<53-1 {
+					window = int64(inferred)
+					result.WindowSource = "estimated_from_usage"
+				}
+			}
 		} else if session.LimitTokens != nil && *session.LimitTokens > 0 {
 			window = *session.LimitTokens
 			result.WindowSource = "reported"

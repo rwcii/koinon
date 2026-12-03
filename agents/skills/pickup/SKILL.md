@@ -59,8 +59,9 @@ fi
 
 A managed cycle uses its named file. Otherwise use the newest timestamped file. When there is
 no snapshot, ask the maintainer what to resume. Start with a newer `progress.md` if it fits
-within 4096 bytes. Read only the goal, authority, blockers, identity and next-action sections
-needed to verify or fill its gaps, at most 6144 bytes from the snapshot even for a larger
+within 4096 bytes. Read Maintainer direction, Judgements in force and My proposals not
+yet raised even when the note is usable. Read the goal, blockers, identity and next-action sections needed to verify or fill
+its gaps, at most 6144 bytes from the snapshot even for a larger
 legacy file. Reconcile differences and name other unread sections in the report. Follow a
 pointer only for the one primary-source check below.
 
@@ -101,14 +102,18 @@ messages. Carry unread cursors and pending work into the report.
 ## 5. Report
 
 Briefly name the goal, blockers and tasks, differences, identity and claim, pending messages
-and verdicts, and the next action. Include running subagent results when known. Say what
+and verdicts, and the next action. Keep quoted maintainer directions separate and name
+proposals as your own. Include running subagent results when known. Say what
 you question first about whether the work in flight still serves the goal. Read one primary
-source for the top unresolved doubt if it fits the remaining budget. With no open doubt
-say so. Give today's handoff count if known without loading other snapshots.
+source for the top unresolved doubt if it fits the remaining budget. Otherwise put
+checking that source first in the reported next action. With no open doubt say so.
+Give today's handoff count if known without loading other snapshots.
 
-For a managed pickup, send the cycle report and end this turn. The next turn starts the
-reported work action. For an ordinary manual pickup, then start the next action unless the
-request was for orientation only.
+For a managed pickup with work ready, use `resumed_next_turn` in the cycle report and end
+this turn. Read the daemon's continuation from your own inbox in the next turn and start
+the reported work action. Use `paused` when there is no action ready. On an older runtime
+that only accepts `resumed` or `paused`, send the report before continuing the work.
+For an ordinary manual pickup, start the next action unless the request was for orientation only.
 
 ## Repository facts
 

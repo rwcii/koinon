@@ -118,4 +118,18 @@ func TestPickupHeadroom(t *testing.T) {
 	if got := checkPickupHeadroom([]core.ContextSessionView{session}, "synthetic", 65_000, 0); got.State != "window_unknown" {
 		t.Fatalf("missing limit: %+v", got)
 	}
+	used, percentage := int64(348_135), 85.0
+	session.LimitTokens, session.UsedTokens, session.UsedPercent = &window, &used, &percentage
+	if got := checkPickupHeadroom([]core.ContextSessionView{session}, "synthetic", 150_000, 0); got.State != "at_or_above_threshold" ||
+		got.WindowSource != "estimated_from_usage" || got.ThresholdTokens != 163_829 {
+		t.Fatalf("reported limit disagrees with usage: %+v", got)
+	}
+	percentage = 0
+	if got := checkPickupHeadroom([]core.ContextSessionView{session}, "synthetic", 150_000, 0); got.State != "window_unknown" {
+		t.Fatalf("zero percentage without a measurement: %+v", got)
+	}
+	if got := checkPickupHeadroom([]core.ContextSessionView{session}, "synthetic", 150_000, 400_000); got.State != "at_or_above_threshold" ||
+		got.WindowSource != "measured" || got.ThresholdTokens != 160_000 {
+		t.Fatalf("measured window overrides percentage: %+v", got)
+	}
 }

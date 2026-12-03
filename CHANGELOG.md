@@ -9,9 +9,11 @@ into a dated release section when promoted to `main`.
   summaries and named work, and ends its turn after reporting. `koinon guide --section
   managed-cycle` prints just the cycle guide. `decision_list` can filter local summaries
   by repository, and `koinon context show` can check a measured fresh-session base against
-  the pickup budget and threshold (#909).
+  the pickup budget and threshold (#909). Session rows in `context show` and `context_show`
+  include the observed context counts and percentage when available. A managed pickup with
+  work ready queues a content-free wake to start its next turn.
 
-- Bounded agent reads for handoff pickup (#909). The `inbox` tool and `POST /v1/inbox/read`
+- Bounded agent reads for handoff pickup (#909). The `inbox` tool, `koinon inbox`, and `POST /v1/inbox/read`
   read each inbox after its acknowledged sequence when `after` or `participant_after` is
   omitted; before, an omitted cursor returned the whole retained history. `peers` takes
   `same_repository` and `active` to list only the caller's own team. `decision_pending` takes
@@ -20,7 +22,8 @@ into a dated release section when promoted to `main`.
 - `claude-status` now reports `context_window.used_percentage` as `used_percent` alongside
   the raw token counts, and context threshold checks prefer `used_percent` when present so
   Claude Code 2.1.336 sessions reporting a 1,000,000 `context_window_size` still trigger
-  managed handoff cycles at the real usage percentage (#908).
+  managed handoff cycles at the real usage percentage. The dashboard context label and
+  Decisions board meter also use the reported percentage when it is available (#908).
 
 - Record the two Codex command-review refusals on approved board actions and the scope of
   the verdict-bound executor (#893).

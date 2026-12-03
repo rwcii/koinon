@@ -236,6 +236,18 @@ func TestMessageCommands(t *testing.T) {
 	if acked, err := command("", "ack", "--as", "opencode:synthetic-b", "2"); err != nil || acked["acked_through"] != float64(2) {
 		t.Fatalf("ack: %v %v", acked, err)
 	}
+	unread, err := command("", "inbox", "--as", "opencode:synthetic-b", "--limit", "1")
+	if err != nil || len(unread["inbox"].(map[string]any)["messages"].([]any)) != 0 {
+		t.Fatalf("omitted cursor must start after the acknowledgement: %v %v", unread, err)
+	}
+	history, err := command("", "inbox", "--as", "opencode:synthetic-b", "--after", "0", "--limit", "1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	messages = history["inbox"].(map[string]any)["messages"].([]any)
+	if len(messages) != 1 || messages[0].(map[string]any)["body"] != "first synthetic" {
+		t.Fatalf("explicit zero must retain historical reads: %v", history)
+	}
 	var refused core.RefusedError
 	if _, err := command("", "ack", "--as", "opencode:synthetic-b", "3"); !errors.As(err, &refused) || refused.Code != "ack_beyond_last" {
 		t.Fatalf("ack beyond last: %v", err)

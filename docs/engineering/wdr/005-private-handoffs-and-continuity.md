@@ -3,7 +3,7 @@ wdr: "005"
 title: "Private Handoffs and Continuity"
 status: draft
 created: "2026-10-12"
-updated: "2026-12-02"
+updated: "2026-12-03"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -147,15 +147,23 @@ another agent's handoff, or a named file, when the maintainer names it. With no 
 own, pickup says so and asks the maintainer what to resume. In a reset cycle run through the
 `peer-tmux` skill, the peer writes and picks up its own handoff.
 
-**Changed 2026-12-03 (#909).** Robert Capps identified a handoff and pickup defect in the
-terminal: “there's a defect in the handoff and pickup skill that needs to be addressed”.
-The issue measured a Claude pickup ending around 49% against a 40% threshold. The agents'
-design budgets 20,000 tokens above the fresh-session base for pickup and 6 KiB for each
-new snapshot. Detailed evidence stays at named sources. Pickup verifies only named work
-and reads a bounded sample of repository summaries and new deliveries. Managed pickup
-reports its next action and ends the turn. The next turn takes that action. Manual pickup
-can proceed after orientation. This replaces the full-board scan and the same-turn work
-read, which consumed the recovered context. Context headroom is diagnostic only.
+**Changed 2026-12-03 (#909).**
+
+- **Decided by:** Robert Capps directed the repair. The agents chose the implementation.
+- **Date:** 2026-12-03, terminal and issue #909.
+- **Context:** Robert said “there's a defect in the handoff and pickup skill that needs to
+  be addressed”. The issue measured a Claude pickup ending around 49% against a 40%
+  threshold and asked to bound pickup and begin the work in a separate turn.
+- **Decision:** Budget 20,000 tokens above the fresh-session base for pickup and 6 KiB
+  for each new snapshot. Keep detailed evidence at named sources. Verify named work
+  and read bounded samples of repository summaries and new deliveries. Preserve the
+  primary-source check by deferring it to the next action when it would exceed the
+  budget. Managed pickup reports its next action and ends the turn. When work is ready,
+  the daemon queues a continuation to the successor's own inbox (PDR 006).
+- **Reason and scope:** The full-board scan and the same-turn work read consumed the
+  recovered context. Ending the pickup turn separates the budget from work and the
+  continuation keeps an unattended session going. Manual pickup can proceed after
+  orientation. Context headroom is diagnostic.
 
 **Before #487:** each agent wrote "only" its own directory, and with no handoff of its own
 pickup "does not fall back to another agent's file".
@@ -290,7 +298,7 @@ record it as a rule for the next session.
   review awaits verification. `pickup` restates the session's role from the maintainer's role
   direction (keeping the current role when none is recorded), reads one primary source for the
   top unresolved doubt in Judgements in force and reassesses whether work in flight still
-  serves the goal (proceeding directly to the next action when no doubt is open), and reports
+  serves the goal (starting the next action under Decision 2 when no doubt is open), and reports
   what it questions first and today's handoff count.
 - **Reason and scope:** Keeps the source and top unresolved design question visible across
   context cycles so judgements are not lost under proposals. Scope covers the canonical
@@ -375,8 +383,8 @@ items in short form. `pickup` reads these sections also when the note is usable,
 snapshot's Goal and success criteria and Resume here in their place, checks each blocker and
 task against the live state without starting a running job or one that finished with success for
 the current head again, reports the goal's hierarchy first, gives this goal when it is asked for
-the goal, and continues at the first next step that still applies, with open work going on while
-a blocker waits for someone else.
+the goal, and takes the first next step that still applies using the turn boundary in
+Decision 2. Open work goes on while a blocker waits for someone else.
 
 **Provenance:** Robert Capps, 2026-11-04, terminal: "we need to adjust the koinon-handoff skill.
 handoffs are losing critical context around goals. specifically, the ultimate goal, the current
@@ -417,7 +425,8 @@ Koinon's development agents currently keep handoffs in the main checkout's Git-i
 maintainer asked on 2026-09-24. Pickup reads the caller's own handoff, or another that the
 maintainer names; that default shipped with the first shared skills and has no recorded
 maintainer decision.
-Each agent also keeps a short progress note beside its snapshots, which pickup reads first.
+Each agent also keeps a short progress note beside its snapshots. Pickup starts with it
+when it is newer and within the size limit in Decision 2.
 A handoff lists the subagents that still run, as the maintainer stated on 2026-10-27, and
 quotes the maintainer's directions apart from the agent's own proposals, as the maintainer
 approved on 2026-11-03. A decision that waits for the maintainer is named by its board item, and

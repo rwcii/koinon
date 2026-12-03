@@ -88,7 +88,7 @@ func TestSkillTextHasNoLimitPhrases(t *testing.T) {
 			"Do not swap during an unfinished fix or check."},
 		"peer-review": {"Report each failure that a test or a command reproduces", "Read back the status and the\nevidence link."},
 		"peer-tmux":   {"An authorized cycle runs\nthrough all its steps", "ask the\nmaintainer which pane to use.", "ask the peer to save it again"},
-		"pickup": {"send the cycle report and end this turn.", "ask the maintainer what to resume.",
+		"pickup": {"ask the maintainer what to resume.",
 			"For a cycle in\n`reset_verified` or `waiting_pickup`, restore the handoff file", // #588
 			"read the cycle again and report when it is at one of these stages."},
 		"recover-team":     {"earlier approval counts."},

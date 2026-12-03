@@ -366,10 +366,7 @@ and maintainer keys.
 | `POST /v1/sessions/register` | Register or reactivate one session identified by `(family, id)`. |
 | `POST /v1/sessions/renew` | Renew an active session's expiry. |
 | `POST /v1/sessions/retire` | Mark an active session retired, retaining its record. |
-| `POST /v1/peers` | Each session's `name`, held `alias`, `family`, `state`, `repository`, optional `role` and `address`, true-only `holds_address` and `subagent`, and optional `succession` and fresh `naming`, for an active caller; never a wake target, directory or session ID. Optional
-`same_repository` keeps the rows of the caller's repository on this computer, with no maintainer
-row and no other computer's rows (a caller outside a repository gets only its own row), and
-optional `active` keeps the active rows; the caller's own row always stays (#909). The caller's own row has true-only `self`, matched by its family and session; when the list is truncated, that row follows the listed rows, before the maintainer row. |
+| `POST /v1/peers` | Each session's `name`, held `alias`, `family`, `state`, `repository`, optional `role` and `address`, true-only `holds_address` and `subagent`, and optional `succession` and fresh `naming`, for an active caller; never a wake target, directory or session ID. Optional `same_repository` keeps local rows in the caller's repository and keeps only the caller's row outside a repository. Optional `active` keeps active rows. The caller's own row always stays, marked with true-only `self` (#909). When the list is truncated, the caller's row follows the listed rows, before the maintainer row. |
 | `POST /v1/peers/status` | Resolve a published peer name or held alias and read public identity plus observed model, context and activity for an active caller. |
 | `POST /v1/messages/send` | Store one message for the session that a peer name or alias names, or queue one to NAME@COMPUTER on a paired computer; `reply_to` answers a message from another computer on its pair. |
 | `POST /v1/inbox/read` | Read session and held participant inboxes after their independent sequences. |
@@ -619,7 +616,8 @@ calling session). Without `peer`, a request with a caller names the caller's own
   peer name) and returns `families` (mode, threshold, error) and up to 100 `sessions` by peer
   name after it, with `next_after` when a full page may continue (`koinon context show` reads
   every page). Each is an active agent session's `peer`, `family`, `enabled`,
-  `enable_revision`, `mode`, `limit_tokens` when observed, `threshold`, `threshold_source` (`session` or `family`),
+  `enable_revision`, `mode`, observed `limit_tokens`, `used_tokens` and `used_percent` when available,
+  `threshold`, `threshold_source` (`session` or `family`),
   `available`, `unavailable`, `eligible`, `reason`, and its newest cycle's `cycle_id`,
   `cycle_revision`, `cycle_state`, `cycle_reason` and waiting native `dialog` (`lines`,
   `options`, `digest`). The table shows the cycle's reason after its state.
@@ -730,7 +728,12 @@ caller, epoch, host, pane, socket or another session.
   and its `next` names the state and reason, says that no context clear will follow and that
   the session goes on with its work.
 - `POST /v1/cycles/pickup` (`context_cycle_pickup`) takes `cycle_id`, `revision`, the same file
-  name, `outcome` `resumed` or `paused` and a `report` of 1 to 1,024 UTF-8 bytes. A cycle at
+  name, `outcome` `resumed_next_turn`, `resumed` or `paused`, and a `report` of 1 to
+  1,024 UTF-8 bytes. `resumed_next_turn` also queues one `context_cycle_resume`
+  message in the successor's session inbox in the completion transaction. It names
+  the cycle and asks the session to continue from its report. The normal content-free
+  wake starts the next turn. The private report is kept in the cycle.
+  `resumed` and `paused` complete the cycle without scheduling a wake. A cycle at
   `reset_verified` or `waiting_pickup` completes when the caller runs under a new epoch (the
   epoch that the adapter proved) and is the requester itself or a managed successor: an active
   session of the same family in the same host and pane that holds the cycle's participant

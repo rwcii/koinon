@@ -796,11 +796,14 @@ koinon context threshold NAME family                  # back to the family thres
 ```
 
 Read the managed cycle instructions with `koinon guide --agent FAMILY --section managed-cycle`.
-Managed pickup reports the next action and ends its turn. The next turn starts the work.
+Managed pickup reports the next action and ends its turn. When work is ready, the
+cycle's continuation notice starts the next turn through the session's own inbox.
 
 To check headroom, pass a measured fresh-session size with
-`koinon context show --pickup-peer NAME --pickup-base-tokens N`. If the native report
-gives a different limit from the measured window, add `--pickup-window-tokens N`.
+`koinon context show --pickup-peer NAME --pickup-base-tokens N`. For a session that
+reports a usage percentage, the command estimates the effective window from the
+observed usage and percentage. Set `--pickup-window-tokens N` to use a measured window
+when the estimate is unavailable or when you have an independent measurement.
 The command compares the base plus 20,000 tokens with the effective threshold and
 reports the result without changing cycle settings.
 
@@ -828,7 +831,8 @@ starts after that inbox's acknowledged sequence, so `inbox` with no arguments re
 unacknowledged messages; give 0 to read the history (#909). Page both until their `more`
 flags are false.
 Acknowledge only handled messages with `through` and `participant_through` respectively.
-CLI examples: `koinon inbox --as FAMILY:ID --after 0 --participant-after 0` and
+The CLI uses the same acknowledged defaults. To read history, use
+`koinon inbox --as FAMILY:ID --after 0 --participant-after 0`. To acknowledge, use
 `koinon ack --as FAMILY:ID --participant 7 3` (participant through 7, session through 3).
 A holder sends with its address as `sender_name`, so replies follow the participant. A
 send to an exact peer name remains in that native session's inbox.

@@ -28,7 +28,7 @@ funded, as the plan's shared contract requires:
 - A stage that would take the 16th event slot ends the cycle instead, so a cycle never needs
   more than 14 stage debits and one terminal outcome.
 
-The credit at admission is 14 × 280 + 491 = **4,411 pages**. A cycle that ends early releases
+The credit at admission is 14 × 280 + 840 = **4,760 pages**. A cycle that ends early releases
 the rest at its terminal commit.
 
 ## Allocation of a stage
@@ -47,7 +47,8 @@ stays a single page that never splits, and the rewrite allocates nothing.
 
 ## Allocation of a terminal outcome
 
-The largest terminal outcome is a completion by a successor, which also moves the Enable.
+The largest terminal outcome is a completion by a successor that moves the Enable
+and queues a continuation message.
 
 | Changed object | Pages |
 | --- | ---: |
@@ -58,15 +59,17 @@ The largest terminal outcome is a completion by a successor, which also moves th
 | the requester's `context_enables` row (it holds the socket path) | 69 + 2 |
 | the successor's `context_enables` row | 69 + 2 |
 | its primary-key index entry `(family, session_id)` | 69 |
+| the successor's `sessions` row, advancing its inbox sequence | 69 + 3 |
+| the fixed-text `messages` row and its inbox, sender and wake index entries | 4 × 69 |
 
-The sum is 483 pages and 6 overflow pages, 489 pages, with ceil(489 / 819) + 1 = 2 pointer-map
-pages, **491**. Other terminal outcomes change a subset of these objects. A dashboard action
+The sum is 828 pages and 9 overflow pages, 837 pages, with ceil(837 / 819) + 1 = 3
+pointer-map pages, **840**. Other terminal outcomes change a subset of these objects. A dashboard action
 that ends a cycle also writes its own change and its own audit record; those are control writes
 that use the 2,048-page reserve, as retirement, purge and the holder choice did before this
 chunk.
 
-At most 16 cycles are unfinished, so the cycle debt is at most 16 × 4,411 = 70,576 pages
-(about 276 MiB). `debtPages` adds the remaining credits of the unfinished cycles to the work
+At most 16 cycles are unfinished, so the cycle debt is at most 16 × 4,760 = 76,160 pages
+(about 298 MiB). `debtPages` adds the remaining credits of the unfinished cycles to the work
 debt, and every write ceiling subtracts it after the mutation. An admission that does not fit
 below the ordinary ceiling with its credit is refused and stores nothing.
 

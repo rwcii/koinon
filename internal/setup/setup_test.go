@@ -846,7 +846,7 @@ func TestManagedCycleGuideSection(t *testing.T) {
 		}
 		text := section.String()
 		if len(text) > 5*1024 || !strings.Contains(text, "## Managed cycle reporting") ||
-			!strings.Contains(text, "End the managed pickup turn") || strings.Contains(text, "## Team operations") {
+			!strings.Contains(text, "resumed_next_turn") || strings.Contains(text, "## Team operations") {
 			t.Fatalf("%s managed-cycle guide has incorrect scope (%d bytes)", family, len(text))
 		}
 		if family == "deepseek" && !strings.Contains(text, "koinon cycle-pickup --as deepseek:") {

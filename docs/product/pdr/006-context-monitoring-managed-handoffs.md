@@ -137,6 +137,17 @@ confirm within 10 minutes, or whose submission it cannot prove, turns the Enable
 daemon never types `/compact` twice for one crossing; the session then gets no compaction
 until it is enabled again.
 
+**Claude's native percentage (#908, 2026-12-03).** Robert Capps directed the team to read
+actual usage from the running agent after Claude's native status line and the raw token
+ratio disagreed. Claude Code 2.1.336 reported 348,135 tokens against a window of 1,000,000
+for a session that Claude showed at 85%. Comparing the counts would miss the session's
+40% handoff threshold. The agents chose the valid native percentage for the threshold
+comparison, including when the observation has no usable counts. Keep the raw counts
+as observed and use them for threshold comparisons when the percentage is unavailable.
+The other providers retain their own observations. For pickup headroom, estimate the
+effective window from an available token count and positive percentage, or use a
+separately measured window when one is supplied.
+
 **Provenance:** Monitoring, the threshold and per-session enabling: Requested in #196 (issue
 body, "The cycle the user decided" and "Bounds"); a request record, no maintainer quote in
 it. Family defaults with per-session enabling: Robert Capps, 2026-10-12, session transcript:
@@ -583,6 +594,14 @@ The maintainer sees a session hand off, reset and pick up without typing in its 
 
 ### Decision
 
+**Continuation after a bounded pickup (#909, 2026-12-03).** To keep orientation and work
+in separate turns, the agents added an explicit `resumed_next_turn` outcome. The
+successful report commits the cycle result and one continuation message together.
+Normal wake delivery reaches the verified reporting session through its own inbox,
+with no private report text in the wake or message. A retry of the same report returns
+its receipt. Older `resumed` reports complete without queuing another turn, and
+`paused` reports leave work paused.
+
 Each step, wait, failure and outcome appears in the dashboard and the audit log. The plan
 proposes that native reset, the session's registration and the receiving model's pickup be
 verified separately; transport acceptance or a low context value is not enough. A restart
@@ -791,3 +810,4 @@ and terminal commands have the maintainer's words; the rest is requested or prop
 | 2026-11-03 | Decision 3: a Grok queue during a running turn is a running turn, and a ready timeout on it asks again (#593), approved on the decision board (GROK-RUNNING-QUEUE-593) |
 | 2026-11-05 | Decision 2: same-host succession in the same pane and participant keeps Enable and its retry state; an interrupted cycle does not transfer (#621), approved on the decision board (ENABLE-SAME-HOST-621) |
 | 2026-12-03 | Decision 2: allow skipped `step_index` values before an Antigravity ready report, keep contiguous checking after it, and retain Enable on `ready_timeout.history_unread` before any pane input (#897) |
+| 2026-12-03 | Decisions 1 and 4 record Claude's native usage percentage (#908) and the continuation wake for a completed pickup (#909). |

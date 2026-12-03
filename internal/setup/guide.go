@@ -616,7 +616,7 @@ DeepSeek uses the command path until its MCP support is verified, with this sess
   koinon ack --as deepseek:$DSH_SESSION_ID SEQ
   koinon cycle-status --as deepseek:$DSH_SESSION_ID
   koinon cycle-ready --as deepseek:$DSH_SESSION_ID CYCLE_ID REVISION HANDOFF_FILE
-  koinon cycle-pickup --as deepseek:$DSH_SESSION_ID CYCLE_ID REVISION HANDOFF_FILE resumed|paused 'report'
+  koinon cycle-pickup --as deepseek:$DSH_SESSION_ID CYCLE_ID REVISION HANDOFF_FILE resumed_next_turn|paused 'report'
 Register uses DSH_WEB_URL and DSH_HOME for the wake target; repeat it while using the session
 to renew its 15-minute lease, and add --repository PATH when selecting a repository.
 The daemon reads this session's model and context from the harness with the same credential, so
@@ -672,12 +672,14 @@ const guideManagedCycle = `
   the reply says that the cycle ended, no clear follows: go on with your work.
 - After a clear, call context_cycle_status. For a cycle in reset_verified or waiting_pickup,
   with or without a repository, finish your canonical pickup of the returned handoff file, then
-  call context_cycle_pickup with the cycle ID, revision, file name, outcome resumed or paused,
+  call context_cycle_pickup with the cycle ID, revision, file name, outcome resumed_next_turn or paused,
   and a short report of the restored work, before the cycle's stage_deadline. A report at
   reset_verified completes the cycle before Koinon enters the pickup. A cycle_pickup_not_ready
   refusal names the cycle's stage: read the cycle again and report at one of these stages. Its catalog_digest is the catalog whose pickup
   procedure the cycle pinned; library_read returns the same digest.
-- End the managed pickup turn after the report. Start the next work action in a later turn.
+- With resumed_next_turn, the daemon queues a continuation notice to your own inbox. End
+  the pickup turn after the report. Read the continuation and start the next work action
+  when the wake starts your next turn. Use paused when no work is ready to resume.
 - context_cycle_ready and context_cycle_pickup move the cycle on; a stale or conflicting
   report returns the current state.
 
@@ -704,7 +706,7 @@ func GuideSection(family, section string, out io.Writer) error {
 DeepSeek uses the cycle commands:
   koinon cycle-status --as deepseek:$DSH_SESSION_ID
   koinon cycle-ready --as deepseek:$DSH_SESSION_ID CYCLE_ID REVISION HANDOFF_FILE
-  koinon cycle-pickup --as deepseek:$DSH_SESSION_ID CYCLE_ID REVISION HANDOFF_FILE resumed|paused 'report'
+  koinon cycle-pickup --as deepseek:$DSH_SESSION_ID CYCLE_ID REVISION HANDOFF_FILE resumed_next_turn|paused 'report'
 Register the successor with the same repository. On cycle_receipt_pending, register again
 after retry_after_ms, then report pickup.
 `
