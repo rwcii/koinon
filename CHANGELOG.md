@@ -5,6 +5,8 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- Record the two Codex command-review refusals on approved board actions and the scope of
+  the verdict-bound executor (#893).
 - `koinon verdict exec` runs a GitHub merge or Git push bound to an approved local decision
   card and records the attempt on the local board (#852). Merge-only cards name the base
   branch and full head. An item card can authorize both repeated non-force work-branch
