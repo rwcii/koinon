@@ -130,7 +130,7 @@ func TestExecuteVerdictBindsPullRequestAndRecordsRun(t *testing.T) {
 				defer stop()
 				ctx = timed
 			}
-			id, err := f.s.executeVerdict(ctx, root, verdictExecution{Reference: ref, Directory: t.TempDir(), Command: argv}, runner)
+			id, _, err := f.s.executeVerdict(ctx, root, verdictExecution{Reference: ref, Directory: t.TempDir(), Command: argv}, runner)
 			if tt.code == "" && err != nil {
 				t.Fatal(err)
 			}
@@ -210,7 +210,7 @@ func TestVerdictPushUsesApprovedLeaseAndIsolatesRepository(t *testing.T) {
 				}
 				return runVerdictCommand(ctx, dir, append(env, "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1"), args...)
 			}
-			_, err := f.s.executeVerdict(ctx, state, verdictExecution{Reference: "EXEC-PUSH", Directory: checkout, Command: argv}, runner)
+			_, _, err := f.s.executeVerdict(ctx, state, verdictExecution{Reference: "EXEC-PUSH", Directory: checkout, Command: argv}, runner)
 			if err != nil || !pushed {
 				t.Fatalf("pushed=%v, error=%v", pushed, err)
 			}
@@ -279,11 +279,11 @@ func TestVerdictWorkBranchPushPinsEachReviewedHead(t *testing.T) {
 	request := verdictExecution{Reference: reference, Directory: checkout, Command: argv}
 	for _, head := range heads {
 		git(checkout, "update-ref", ref, head)
-		if _, err := f.s.executeVerdict(ctx, state, request, runner); err != nil {
+		if _, _, err := f.s.executeVerdict(ctx, state, request, runner); err != nil {
 			t.Fatal(err)
 		}
 		var refusal WorkRefusal
-		if _, err := f.s.executeVerdict(ctx, state, request, runner); !errors.As(err, &refusal) || refusal.Code != "verdict_run_completed" {
+		if _, _, err := f.s.executeVerdict(ctx, state, request, runner); !errors.As(err, &refusal) || refusal.Code != "verdict_run_completed" {
 			t.Fatalf("duplicate push at %s: %v", head, err)
 		}
 		if got[len(got)-1] != head {
@@ -433,7 +433,7 @@ func TestVerdictItemBindsMergeToReviewedBranchHead(t *testing.T) {
 					return nil, nil
 				}
 			}
-			id, err := f.s.executeVerdict(ctx, root, verdictExecution{Reference: ref, Command: merge}, run)
+			id, _, err := f.s.executeVerdict(ctx, root, verdictExecution{Reference: ref, Command: merge}, run)
 			if tc.refusal != "" {
 				var refusal WorkRefusal
 				if id != 0 || mutation || !errors.As(err, &refusal) || refusal.Code != tc.refusal || !strings.Contains(refusal.Error(), tc.reason) {
@@ -520,7 +520,7 @@ func TestVerdictPushRefusals(t *testing.T) {
 					return nil, nil
 				}
 			}
-			id, err := f.s.executeVerdict(ctx, state, verdictExecution{Reference: reference, Directory: checkout, Command: argv}, runner)
+			id, _, err := f.s.executeVerdict(ctx, state, verdictExecution{Reference: reference, Directory: checkout, Command: argv}, runner)
 			var refusal WorkRefusal
 			if id != 0 || !errors.As(err, &refusal) || refusal.Code != tt.code {
 				t.Fatalf("audit=%d error=%v, want %s", id, err, tt.code)
@@ -552,7 +552,7 @@ func TestVerdictExplainsKoinonPromotionRestriction(t *testing.T) {
 				t.Fatalf("unexpected forge command: %q", argv)
 				return nil, nil
 			}
-			id, err := f.s.executeVerdict(ctx, t.TempDir(), verdictExecution{Reference: ref, Command: merge}, run)
+			id, _, err := f.s.executeVerdict(ctx, t.TempDir(), verdictExecution{Reference: ref, Command: merge}, run)
 			var refusal WorkRefusal
 			if id != 0 || !errors.As(err, &refusal) || refusal.Code != "verdict_target_invalid" ||
 				!strings.Contains(refusal.Error(), "the maintainer merges Koinon promotion pull requests to main") {
@@ -578,6 +578,7 @@ func TestVerdictMatchesExactRemoteRef(t *testing.T) {
 func TestParseVerdictTarget(t *testing.T) {
 	const sha = "0123456789abcdef0123456789abcdef01234567"
 	for where, want := range map[string]verdictTarget{
+		"owner/repo:refs/heads/develop->main@" + sha:   {repo: "owner/repo", ref: "refs/heads/develop", base: "main", sha: sha},
 		"owner/repo#12->release/v1@" + sha:             {repo: "owner/repo", pr: 12, base: "release/v1", sha: sha},
 		"owner/repo:refs/heads/fix/change@" + sha:      {repo: "owner/repo", ref: "refs/heads/fix/change", sha: sha},
 		"owner/repo:refs/heads/fix/change":             {repo: "owner/repo", ref: "refs/heads/fix/change"},
@@ -594,7 +595,8 @@ func TestParseVerdictTarget(t *testing.T) {
 		"owner/repo:refs/heads/change.lock@" + sha, "owner/repo#12->develop",
 		"owner/repo:refs/heads/main", "owner/repo:refs/heads/develop", "owner/repo:refs/heads/main#12->develop",
 		"owner/repo:refs/heads/fix/change#12->fix/change",
-		"owner/repo:refs/heads/fix/change#12->develop@" + sha} {
+		"owner/repo:refs/heads/fix/change#12->develop@" + sha,
+		"owner/repo:refs/heads/fix/change->fix/change@" + sha, "owner/repo:refs/heads/fix/change->develop@" + missingRefSHA} {
 		if _, err := parseVerdictTarget(where); err == nil {
 			t.Errorf("parsed invalid target %q", where)
 		}
