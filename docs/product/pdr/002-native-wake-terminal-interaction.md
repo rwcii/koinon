@@ -393,6 +393,20 @@ A cycled agent resumes with its participant address, claims and handoff.
   pane and prompt work. Koinon retains the existing runtime model and the team manifest stays
   private.
 
+**Release scope for coordinator permission wakes (#892)**
+
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-03 20:01 UTC, decision board.
+- **Context:** An earlier decision put permission wakes in the next release. The v0.13.8
+  candidate had five preflight rounds with new Medium findings, concentrated in #892.
+  The choices were to keep the wakes and run another fix round, or ship the other seven
+  fixes so the Grok startup and check permissions could reach users (#901, #902).
+- **Decision:** Ship v0.13.8 with #877, #887, #893, #896, #897, #901 and #902.
+  Keep #892 open and carry its reviewed fixes into the following release.
+- **Reason and scope:** The seven fixes can ship while the permission wakes get their own
+  fix round. In v0.13.8, a coordinator discovers a blocked permission prompt at its next
+  pane check.
+
 ---
 
 ## 7. Statements this record does not adopt
@@ -435,3 +449,4 @@ current practice. This record remains a draft.
 | 2026-12-02 | Align the summary and conclusion with Decision 1 and clarify adapter behavior (#861) |
 | 2026-12-02 | Decision 5: record the approved `manage` skill and team assignments (#829) |
 | 2026-12-02 | Decision 4: clarify the installed Claude executable and command caller across `/clear` (#859) |
+| 2026-12-03 | Decision 5: defer coordinator permission wakes until after v0.13.8 (#892) |
