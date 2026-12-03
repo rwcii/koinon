@@ -178,6 +178,25 @@ pickup "does not fall back to another agent's file".
 location changed in PR #130 (merge commit 2fe8c28) and the wording to "the maintainer" in PR #201
 (merge commit 5121d87). Changed by #487 (Problem Context).
 
+**Inbox read defaults (#909).**
+
+- **Decided by:** Robert Capps directed the bounded pickup repair. Codex chose the
+  cursor behavior as part of the implementation.
+- **Date:** 2026-12-03, terminal direction and issue #909.
+- **Context:** Robert said “there's a defect in the handoff and pickup skill that needs
+  to be addressed” (see the dated change above). An ordinary inbox read with no
+  cursor returned 50 acknowledged messages to the fresh session in #909. The
+  choices were to keep that default and add an unread option, or use the
+  acknowledged positions with explicit zero for history.
+- **Decision:** The HTTP route, MCP tool and CLI start from each inbox's acknowledged
+  sequence when its cursor is omitted. Explicit zero reads history. An explicit
+  positive cursor pages from that position.
+- **Reason and scope:** An opt-in would leave ordinary no-cursor reconnect reads
+  replaying handled messages. The default now starts at acknowledgement for session
+  and participant inbox reads. Clients that omitted the cursor for history now send
+  zero. Managed pickup carries unread cursors forward and acknowledges messages
+  after handling them.
+
 ### Alternatives Considered
 
 | Alternative | Description | Why Rejected |
@@ -328,13 +347,6 @@ difference, and its point keeps the source that the handoff gives; a board that 
 leaves the claim unverified, with the error. The
 maintainer's direct instructions, quoted directions and approvals given in a conversation or a
 native prompt keep their own sources: the rule adds no item before an agent acts on them.
-
-**Inbox read defaults (#909, 2026-12-03).** As part of the requested bounded pickup, the
-agents chose independent acknowledged-sequence defaults for the session and participant
-inboxes. The HTTP route, MCP tool and CLI apply them when their cursor is omitted.
-An explicit zero keeps the history read; an explicit positive cursor keeps paging at
-that position. Pickup carries unread cursors into the next work turn so that the bounded
-first read delays no acknowledgement of work the session already handled.
 
 **Provenance:** Robert Capps, 2026-11-03, session transcript: "we're getting much less accurate
 summaries that are causing drift in work after a pickup is completed. in one example, the

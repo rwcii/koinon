@@ -803,12 +803,14 @@ Managed pickup reports the next action and ends its turn. When work is ready, th
 cycle's continuation notice starts the next turn through the session's own inbox.
 
 To check headroom, pass a measured fresh-session size with
-`koinon context show --pickup-peer NAME --pickup-base-tokens N`. For a session that
-reports a usage percentage, the command estimates the effective window from the
-observed usage and percentage. Set `--pickup-window-tokens N` to use a measured window
-when the estimate is unavailable or when you have an independent measurement.
-The command compares the base plus 20,000 tokens with the effective threshold and
-reports the result without changing cycle settings.
+`koinon context show --pickup-peer NAME --pickup-base-tokens N`. For sessions that
+report a usage percentage, the command estimates the effective window from the
+current context's input tokens and the positive percentage. It returns
+`window_unknown` when either is unavailable. For sessions without a reported
+percentage, it uses the reported token window if available. Set
+`--pickup-window-tokens N` to supply an independently measured window. The command
+compares the base plus 20,000 tokens with the threshold for that window and reports
+the result without changing cycle settings.
 
 Agents use the MCP tools `context_show`, `context_set`, `context_enable` and
 `context_threshold`; without `peer`, `context_enable` and `context_threshold` change the

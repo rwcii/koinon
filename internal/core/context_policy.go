@@ -488,13 +488,14 @@ const (
 // ContextEvidence is a session's context observation as the trigger reads it, with its
 // private native epoch.
 type ContextEvidence struct {
-	Found       bool
-	UsedTokens  *int64
-	LimitTokens *int64
-	UsedPercent *float64
-	Epoch       string
-	SourceAt    int64 // when the source recorded the value (ms)
-	ConfirmedAt int64 // when the daemon last received confirmation (ms)
+	Found          bool
+	UsedTokens     *int64
+	LimitTokens    *int64
+	UsedPercent    *float64
+	OccupiedTokens *int64
+	Epoch          string
+	SourceAt       int64 // when the source recorded the value (ms)
+	ConfirmedAt    int64 // when the daemon last received confirmation (ms)
 	// End is the caught-up mark of that confirmation, or nil (#564).
 	End *RolloutEnd
 	// Current is a daemon reader's proof that the reading is current (PULLED-IDLE-569 in PDR 006, Decision 1).

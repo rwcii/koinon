@@ -174,8 +174,30 @@ func claudeStatus(data []byte, now int64) (core.Observation, string, bool) {
 		if size, used := count(w.Size), count(w.Input); size != nil && *size > 0 && used != nil {
 			o.Context.LimitTokens, o.Context.UsedTokens = size, used
 		}
+		o.Context.OccupiedTokens = claudeOccupiedTokens(w.CurrentUsage)
 	}
 	return o, display, o.Model != nil || o.Context != nil
+}
+
+// claudeOccupiedTokens sums the input components in the latest status-line usage.
+func claudeOccupiedTokens(raw json.RawMessage) *int64 {
+	var usage struct {
+		Input         json.RawMessage `json:"input_tokens"`
+		CacheCreation json.RawMessage `json:"cache_creation_input_tokens"`
+		CacheRead     json.RawMessage `json:"cache_read_input_tokens"`
+	}
+	if json.Unmarshal(raw, &usage) != nil {
+		return nil
+	}
+	input, creation, read := count(usage.Input), count(usage.CacheCreation), count(usage.CacheRead)
+	if input == nil || creation == nil || read == nil {
+		return nil
+	}
+	total := *input + *creation + *read
+	if total == 0 || total > 1<<53-1 {
+		return nil
+	}
+	return &total
 }
 
 // percent reads a JSON percentage in [0, 100], rejecting null, non-numbers, NaN, Inf and

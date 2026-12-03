@@ -136,10 +136,10 @@ func checkPickupHeadroom(sessions []core.ContextSessionView, peer string, base, 
 		if window > 0 {
 			result.WindowSource = "measured"
 		} else if session.UsedPercent != nil {
-			if session.UsedTokens != nil && *session.UsedTokens > 0 && *session.UsedPercent > 0 && *session.UsedPercent <= 100 {
-				inferred := math.Round(100 * float64(*session.UsedTokens) / *session.UsedPercent)
-				if inferred <= 1<<53-1 {
-					window = int64(inferred)
+			if session.OccupiedTokens != nil && *session.UsedPercent > 0 {
+				estimate := math.Round(100 * float64(*session.OccupiedTokens) / *session.UsedPercent)
+				if estimate > 0 && estimate <= 1<<53-1 {
+					window = int64(estimate)
 					result.WindowSource = "estimated_from_usage"
 				}
 			}
@@ -152,7 +152,7 @@ func checkPickupHeadroom(sessions []core.ContextSessionView, peer string, base, 
 			return result
 		}
 		// Round up to the first token count that reaches the threshold.
-		result.ThresholdTokens = (window*session.Threshold + 99) / 100
+		result.ThresholdTokens = (window/100)*session.Threshold + ((window%100)*session.Threshold+99)/100
 		result.State = "fits"
 		if result.RequiredTokens >= result.ThresholdTokens {
 			result.State = "at_or_above_threshold"

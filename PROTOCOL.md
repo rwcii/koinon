@@ -616,7 +616,8 @@ calling session). Without `peer`, a request with a caller names the caller's own
   peer name) and returns `families` (mode, threshold, error) and up to 100 `sessions` by peer
   name after it, with `next_after` when a full page may continue (`koinon context show` reads
   every page). Each is an active agent session's `peer`, `family`, `enabled`,
-  `enable_revision`, `mode`, observed `limit_tokens`, `used_tokens` and `used_percent` when available,
+  `enable_revision`, `mode`, and observed `limit_tokens`, `used_tokens`,
+  `used_percent` and Claude's `occupied_tokens` when available,
   `threshold`, `threshold_source` (`session` or `family`),
   `available`, `unavailable`, `eligible`, `reason`, and its newest cycle's `cycle_id`,
   `cycle_revision`, `cycle_state`, `cycle_reason` and waiting native `dialog` (`lines`,
@@ -866,7 +867,9 @@ and writes an `enable_kept` event with reason `ready_timeout.history_unread`. It
 the `waiting_ready_timeout` retry and leaves the crossing selected in memory until a new
 epoch or a reading below the threshold clears it. After a daemon restart, a fresh eligible
 reading can start another cycle in the same epoch. Admission funds every remaining transition:
-a credit of 4,411 pages covers 14 stages of 280 pages and a terminal outcome of 491. Each
+a credit of 4,760 pages covers 14 stages of 280 pages and a terminal outcome of 840.
+Cycles admitted before the increase keep their remaining credit, including the
+original 491-page terminal reservation. Each
 stage, and each audit record it writes, is a control write that debits 280 pages; the terminal
 outcome and these controls release the rest. The page debt includes every unfinished cycle's
 remaining credit ([derivation](docs/CONTEXT-CYCLE-STORAGE.md)). Finished cycles are kept for 30 days, at most
@@ -3612,7 +3615,10 @@ object: the discovery fields (`name`, held `alias`, `family`, registration `stat
 `repository`), `observed_at` in Unix milliseconds, and `model`, `context`, `activity`.
 Each group has `known` and `stale_after_ms`; an unknown group has `reason` and no value fields.
 A context report may carry `epoch`, the native transcript or thread it was read from; the
-daemon keeps it for the context policy and returns it in no view. A `codex_rollout` context
+daemon keeps it for the context policy and returns it in no view. A `claude_statusline`
+context report may carry `occupied_tokens`, the positive sum of the input, cache creation
+and cache read token counts in Claude's `current_usage` object. The context view exposes
+this count for the pickup headroom estimate. A `codex_rollout` context
 report with an epoch may also carry `end`, its caught-up mark (#564): `rollout` (the file's
 device and inode, `DEVICE-INODE`), `size` (where the read ended) and `turn` (the last turn's
 ID). The reader sends it only when it read the rollout to its end after a complete record,

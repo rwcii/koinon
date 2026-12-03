@@ -335,7 +335,7 @@ func TestHandoffWaitsNameBoardItems(t *testing.T) {
 		{"pickup", pickup, "Use `decision_get` only for handoff-named cards"},
 		{"pickup", pickup, "active decision/task revisions as waiting"},
 		{"pickup", pickup, "withdrawn, missing or fyi item as a difference"},
-		{"pickup", pickup, "next work turn with `decision_close` and evidence"},
+		{"pickup", pickup, "report with `decision_close` and evidence"},
 		{"pickup", pickup, "leaves the claim unverified"},
 	} {
 		if !strings.Contains(c.text, c.want) {

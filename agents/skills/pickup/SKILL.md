@@ -87,7 +87,9 @@ role with the saved identity. When needed, call `peers` with `same_repository: t
 the saved peer by name. Retain current participant claims only for the same
 verified holder. A succession refusal leaves identity and claims unverified until resolved.
 
-Read one inbox page (limit 5), from the session's and held participant's acknowledged cursors. Omit cursor arguments on a runtime that defaults to acknowledged cursors.
+Read one inbox page (limit 5), from the session's and held participant's acknowledged cursors.
+Omit cursors when they start at acknowledgement. On older runtimes, use saved
+cursors and report gaps.
 Compare message `created_at` with the snapshot and note. Flag newer direction and older
 messages not already covered. Report a refused or unread inbox with its error.
 The maintainer's latest direction applies. Acknowledge only handled
@@ -95,14 +97,15 @@ messages. Carry unread cursors and pending work into the report.
 
 - Read one summary page per `decision_list` filter, `waiting` and `in_progress`, with the
   exact registered `repository` and `limit: 5`. Use `--repository` on the CLI. With no
-  repository or on an older daemon, check the named references alone.
+  repository or on an older daemon, check named references and report the
+  summary reads as unverified with the reason.
   Carry any approved in-progress item missing from the snapshot into the work after
   the report. Read it there and carry out its remaining approved steps or close it
   if evidence shows it is complete. Carry the page cursor there for further recovery.
 - Read one `decision_pending` page with `summary: true` and `limit: 5`, or
   `koinon decision pending --summary --limit 5`. Carry unhandled
-  deliveries forward after the report, and acknowledge them after handling. Omit it on runtimes
-  without summaries.
+  deliveries forward and acknowledge them after handling. If summaries are unavailable,
+  report pending verdicts as unverified with the reason and carry the read forward.
 - Use `decision_get` only for handoff-named cards, within the remaining budget. Record
   active decision/task revisions as waiting. Report an approved, returned, reopened,
   withdrawn, missing or fyi item as a difference. Close completed items after the

@@ -71,6 +71,7 @@ type ObservedValue struct {
 	LimitTokens    *int64   `json:"limit_tokens,omitempty"`
 	UsedTokens     *int64   `json:"used_tokens,omitempty"`
 	UsedPercent    *float64 `json:"used_percent,omitempty"`
+	OccupiedTokens *int64   `json:"occupied_tokens,omitempty"`
 	UsageAvailable *bool    `json:"usage_available,omitempty"`
 	// Epoch is the native session of a context value: the Claude transcript or the Codex
 	// thread that the reporter read (#196). The store keeps it private; no view shows it.
@@ -217,6 +218,10 @@ func (v *ObservedValue) valid(group string, now int64) bool {
 		return false
 	}
 	if v.TurnError != "" && (group != "activity" || v.Source != "codex_rollout" || v.State != "idle" || !turnErrors[v.TurnError]) {
+		return false
+	}
+	if v.OccupiedTokens != nil && (group != "context" || v.Source != "claude_statusline" ||
+		*v.OccupiedTokens <= 0 || *v.OccupiedTokens > maxSafeInt) {
 		return false
 	}
 	switch group {
@@ -544,7 +549,7 @@ func (s *Store) contextEvidence(k Key) ContextEvidence {
 		return ContextEvidence{}
 	}
 	return ContextEvidence{Found: true, UsedTokens: v.UsedTokens, LimitTokens: v.LimitTokens, UsedPercent: v.UsedPercent, Epoch: v.epoch, SourceAt: v.At, ConfirmedAt: v.seen, End: v.end,
-		Current: v.current}
+		OccupiedTokens: v.OccupiedTokens, Current: v.current}
 }
 
 // clearContextProof ends the proof of a session's stored context reading at once and confirms

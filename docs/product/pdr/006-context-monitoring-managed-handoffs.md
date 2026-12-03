@@ -137,21 +137,25 @@ confirm within 10 minutes, or whose submission it cannot prove, turns the Enable
 daemon never types `/compact` twice for one crossing; the session then gets no compaction
 until it is enabled again.
 
-**Claude's native percentage (#908, 2026-12-03).** Robert Capps said in the terminal
-that “the fix is to read the actual context size from the running agent” after Claude's
-native status line and the raw token ratio disagreed. Claude Code 2.1.336 reported
-348,135 tokens against a window of 1,000,000
-for a session that Claude showed at 85%. Comparing the counts would miss the session's
-40% handoff threshold. The agents chose the valid native percentage for the threshold
-comparison, including when the observation has no usable counts. Keep the raw counts
-as observed and use them for threshold comparisons when the percentage is unavailable.
-The other providers retain their own observations. For pickup headroom, estimate the
-effective window from an available token count and positive percentage, or use a
-separately measured window when one is supplied.
+**Claude's native percentage (#908).**
 
-**Provenance:** Robert Capps, 2026-12-03, terminal, as relayed by the coordinator.
-The direction asks Koinon to read actual context size from the running agent.
-The percentage comparison and labelled window estimate are the implementation for #908.
+- **Decided by:** Robert Capps directed the repair. Agy chose the native percentage
+  comparison. Claude and Codex chose the headroom estimate from current usage.
+- **Date:** 2026-12-03, terminal direction as relayed by the coordinator.
+- **Context:** Robert said “the fix is to read the actual context size from the
+  running agent.” Claude Code 2.1.336 reported 348,135 tokens against a 1,000,000-token
+  window for a session that it showed at 85%. Koinon could keep comparing raw counts
+  or read the percentage that Claude uses for the live session.
+- **Decision:** Use a valid native percentage for thresholds when available. Keep
+  the raw counts and use their ratio for thresholds when no percentage is available.
+  For pickup headroom, use a separately measured window when supplied. Otherwise,
+  estimate the effective window from the sum of the latest input, cache creation and
+  cache read tokens divided by the positive percentage as a fraction. If the
+  percentage is reported but the estimate is unavailable, report unknown. In the
+  absence of a percentage, use the reported window when available.
+- **Reason and scope:** The raw-count ratio would miss the observed 40% threshold.
+  The headroom estimate uses the input components from the same status report as the
+  percentage. These changes apply to Claude. Other providers retain their own observations.
 
 **Provenance:** Monitoring, the threshold and per-session enabling: Requested in #196 (issue
 body, "The cycle the user decided" and "Bounds"); a request record, no maintainer quote in
@@ -599,17 +603,20 @@ The maintainer sees a session hand off, reset and pick up without typing in its 
 
 ### Decision
 
-**Continuation after a bounded pickup (#909, 2026-12-03).** To keep orientation and work
-in separate turns, the agents added an explicit `resumed_next_turn` outcome. The
-successful report commits the cycle result and one continuation message together.
-Normal wake delivery reaches the verified reporting session through its own inbox,
-with no private report text in the wake or message. A retry of the same report returns
-its receipt. Older `resumed` reports complete without queuing another turn, and
-`paused` reports leave work paused.
+**Continuation after a bounded pickup (#909).**
 
-**Provenance:** Robert Capps requested a handoff and pickup repair on 2026-12-03.
-Issue #909 asks managed pickup to report and stop before resuming on the next turn.
-The agents chose the continuation message that provides that turn.
+- **Decided by:** Robert Capps directed the handoff and pickup repair as recorded in
+  WDR 005, Decision 2. Codex chose the continuation mechanism.
+- **Date:** 2026-12-03, terminal direction and issue #909.
+- **Context:** Issue #909 asks managed pickup to report and stop before the next
+  work turn. Koinon could wait for an independent wake or queue a continuation with
+  the completed pickup.
+- **Decision:** The explicit `resumed_next_turn` outcome commits the cycle result
+  and one continuation message together. Normal wake delivery reaches the verified
+  reporting session through its own inbox. A retry returns the same receipt.
+- **Reason and scope:** A queued continuation starts the work turn on an unattended
+  session. The wake and its message contain no private report text. Older `resumed`
+  reports complete without a continuation. A `paused` report leaves work paused.
 
 Each step, wait, failure and outcome appears in the dashboard and the audit log. The plan
 proposes that native reset, the session's registration and the receiving model's pickup be

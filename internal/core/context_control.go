@@ -29,6 +29,7 @@ type ContextSessionView struct {
 	LimitTokens    *int64   `json:"limit_tokens,omitempty"`
 	UsedTokens     *int64   `json:"used_tokens,omitempty"`
 	UsedPercent    *float64 `json:"used_percent,omitempty"`
+	OccupiedTokens *int64   `json:"occupied_tokens,omitempty"`
 	// ThresholdSource is "session" for the session's own threshold, otherwise "family".
 	ThresholdSource string `json:"threshold_source"`
 	Available       bool   `json:"available"`
@@ -97,7 +98,7 @@ func (s *Store) ContextShow(ctx context.Context, after string) ([]ContextFamilyP
 		evidence := s.contextEvidence(k)
 		v := ContextSessionView{Peer: session.Name, Family: session.Family, Enabled: row.Enable.Enabled, EnableRevision: row.Enable.Revision,
 			Mode: row.Mode, Threshold: row.Threshold, LimitTokens: evidence.LimitTokens, UsedTokens: evidence.UsedTokens, UsedPercent: evidence.UsedPercent,
-			ThresholdSource: "family", Available: row.Available, Unavailable: row.Unavailable,
+			OccupiedTokens: evidence.OccupiedTokens, ThresholdSource: "family", Available: row.Available, Unavailable: row.Unavailable,
 			UnavailableStep: row.UnavailableStep, Eligible: row.Eligible, Reason: row.Reason}
 		if row.Enable.Threshold > 0 {
 			v.ThresholdSource = "session"

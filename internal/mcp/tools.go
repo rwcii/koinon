@@ -175,7 +175,12 @@ func (s *server) call(ctx context.Context, raw json.RawMessage) map[string]any {
 			Active         bool `json:"active"`
 		}
 		err, path = decodeArgs(p.Arguments, &a), "/v1/peers"
-		body["same_repository"], body["active"] = a.SameRepository, a.Active
+		if a.SameRepository {
+			body["same_repository"] = true
+		}
+		if a.Active {
+			body["active"] = true
+		}
 	case "library_list":
 		var a struct {
 			After string `json:"after"`

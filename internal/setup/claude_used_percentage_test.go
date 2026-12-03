@@ -6,6 +6,30 @@ import (
 	"github.com/rwcii/koinon/internal/core"
 )
 
+func TestClaudeStatusUsesCurrentInputToReportOccupancy(t *testing.T) {
+	raw := []byte(`{
+		"session_id": "11111111-2222-3333-4444-555555555555",
+		"context_window": {
+			"context_window_size": 1000000,
+			"total_input_tokens": 2000000,
+			"used_percentage": 20,
+			"current_usage": {
+				"input_tokens": 5000,
+				"cache_creation_input_tokens": 15000,
+				"cache_read_input_tokens": 60000,
+				"output_tokens": 4000
+			}
+		}
+	}`)
+	obs, _, ok := claudeStatus(raw, 1_800_000_000_000)
+	if !ok || obs.Context == nil || obs.Context.OccupiedTokens == nil || *obs.Context.OccupiedTokens != 80_000 {
+		t.Fatalf("expected the latest context's input components: %+v", obs.Context)
+	}
+	if obs.Context.UsedTokens == nil || *obs.Context.UsedTokens != 2_000_000 {
+		t.Fatalf("total input not preserved: %+v", obs.Context)
+	}
+}
+
 func TestClaudeStatusUsedPercentageDisagreesWithWindowSize(t *testing.T) {
 	now := int64(1_800_000_000_000)
 	// Claude Code 2.1.336: 1,000,000 window size with 348,135 tokens at 85% real usage (#908).

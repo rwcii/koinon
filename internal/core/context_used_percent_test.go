@@ -18,7 +18,7 @@ func TestObserveAndPeerStatusCarryUsedPercent(t *testing.T) {
 	k := Key{Family: "claude", ID: id}
 	sess := join(t, s, "claude", id, "")
 
-	limit, used, pct, avail := int64(1000000), int64(348135), 85.0, true
+	limit, used, occupied, pct, avail := int64(1000000), int64(348135), int64(340000), 85.0, true
 	if err := s.Observe(ctx, Observation{
 		Caller: k,
 		Context: &ObservedValue{
@@ -27,6 +27,7 @@ func TestObserveAndPeerStatusCarryUsedPercent(t *testing.T) {
 			LimitTokens:    &limit,
 			UsedTokens:     &used,
 			UsedPercent:    &pct,
+			OccupiedTokens: &occupied,
 			UsageAvailable: &avail,
 			Epoch:          id,
 		},
@@ -42,6 +43,13 @@ func TestObserveAndPeerStatusCarryUsedPercent(t *testing.T) {
 		ps.Context.UsedTokens == nil || *ps.Context.UsedTokens != 348135 ||
 		ps.Context.UsedPercent == nil || *ps.Context.UsedPercent != 85 {
 		t.Fatalf("peer status context = %+v", ps.Context)
+	}
+	_, views, _, err := s.ContextShow(ctx, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(views) != 1 || views[0].OccupiedTokens == nil || *views[0].OccupiedTokens != occupied {
+		t.Fatalf("context views did not carry current occupancy: %+v", views)
 	}
 
 	// Out-of-range, NaN, and non-context UsedPercent are rejected.
