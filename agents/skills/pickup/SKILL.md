@@ -60,7 +60,8 @@ fi
 A managed cycle uses its named file. Otherwise use the newest timestamped file. When there is
 no snapshot, ask the maintainer what to resume. Start with a newer `progress.md` if it fits
 within 4096 bytes. Read Maintainer direction, Judgements in force and My proposals not
-yet raised even when the note is usable. Read the goal, blockers, identity and next-action sections needed to verify or fill
+yet raised even when the note is usable. Read the
+goal, authority, blockers, identity and next-action sections needed to verify or fill
 its gaps, at most 6144 bytes from the snapshot even for a larger
 legacy file. Reconcile differences and name other unread sections in the report. Follow a
 pointer only for the one primary-source check below.
