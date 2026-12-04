@@ -462,6 +462,7 @@ Install and setup can also offer the command rule for an approved card (PDR 005,
   prefix_rule(pattern=["koinon", "verdict", "exec"], decision="allow")
 Install and setup offer these review-checkout rules (PDR 003):
   prefix_rule(pattern=["koinon", "review-worktree", "add"], decision="allow")
+  prefix_rule(pattern=["koinon", "review-worktree", "clean"], decision="allow")
   prefix_rule(pattern=["koinon", "review-worktree", "remove"], decision="allow")
   prefix_rule(pattern=["git", "worktree", "prune"], decision="allow")
   prefix_rule(pattern=["git", "worktree", "list"], decision="allow")
@@ -515,17 +516,18 @@ Fetch and verify the full commit hash in the source workspace. Run koinon review
 add COMMIT there as one terminal call. Record the printed review ID and checkout path. Read
 the review files at that path under ~/.cache/koinon/review-worktrees. The .cache, koinon and
 review-worktrees directories must be owned by you and writable only by you.
-Run koinon review-worktree apply ID PATCH or koinon review-worktree checkout ID COMMIT PATH
-from the source workspace when needed. Pass paths relative to the review checkout. Bare paths
-use letters, digits, dots, underscores, slashes and hyphens. Single-quote other paths. The allow
-rules cannot match a path containing a single quote or a line break. Keep each operation a
-separate terminal call. Save evidence outside the checkout. Before removal, run git status --ignored --short in the
-checkout. When ignored content must be kept, leave the checkout and name its path in the
-report. When the only extra files are known harness files, remove those files with a literal
-absolute path under the checkout (rm -rf -- /ABSOLUTE/checkout/RELATIVE). The form
-"${VAR:?}/${x:?}" is accepted when no allow rule names the path. The form rm -rf "$VAR/$x"
-is not. Remove no checkout directory with rm. Then run koinon review-worktree remove ID.
-That command runs git worktree remove on the exact checkout, with no --force and no rm.
+Run koinon review-worktree clean ID PATH, koinon review-worktree apply ID PATCH, or
+koinon review-worktree checkout ID COMMIT PATH from the source workspace when needed. Pass
+paths relative to the review checkout. Bare paths use letters, digits, dots, underscores,
+slashes and hyphens. Single-quote other paths. The allow rules cannot match a path containing
+a single quote or a line break. Keep each operation a separate terminal call. Save evidence
+outside the checkout. Before removal, run git status --ignored --short in the checkout. When
+ignored content must be kept, leave the checkout and name its path in the report. When the
+only extra files are known harness files, remove them with koinon review-worktree clean ID
+RELATIVE from the source workspace (which enforces containment inside the checkout and refuses
+symlinks, path traversal and tracked files). Remove no checkout directory with rm. Then run
+koinon review-worktree remove ID. That command checks for live processes using the checkout
+and runs git worktree remove on the exact checkout, with no --force and no rm.
 It leaves a checkout that has changes, untracked files or ignored files. When Git reports
 that working trees containing submodules cannot be moved or removed, or a process is using
 the checkout, or removal returns another error, leave the checkout and name its path.
@@ -560,7 +562,7 @@ again.
 ### Recommended permissions
 Merge into the existing $XDG_CONFIG_HOME/opencode/opencode.json (or .jsonc); default
 ~/.config/opencode/opencode.json:
-  {"permission":{"koinon_*":"allow","bash":{"koinon guide --agent opencode":"allow","koinon guide --agent opencode --section managed-cycle":"allow","koinon review-worktree *":"allow","git worktree prune":"allow","git worktree list":"allow","git branch -d *":"allow","rm -rf -- ~/.cache/koinon/review-worktrees/*":"allow"}}}
+  {"permission":{"koinon_*":"allow","bash":{"koinon guide --agent opencode":"allow","koinon guide --agent opencode --section managed-cycle":"allow","koinon review-worktree *":"allow","git worktree prune":"allow","git worktree list":"allow","git branch -d *":"allow"}}}
 Keep the other Bash rules; in OpenCode the last matching rule wins.
 OpenCode 1.18.35: isolated debug config --pure resolved these entries. Koinon also needs the
 launcher and the identity plugin.
@@ -589,7 +591,7 @@ the skills of the Grok home ($GROK_HOME, else ~/.grok).
 ### Recommended permissions
 Allow the Koinon tools for a launch with Grok's own rule flag:
   koinon grok --allow 'MCPTool(koinon__*)'
-Also allow Bash(koinon review-worktree *), Bash(git worktree prune), Bash(git worktree list), Bash(git branch -d *) and Bash(rm -rf -- ~/.cache/koinon/review-worktrees/*).
+Also allow Bash(koinon review-worktree *), Bash(git worktree prune), Bash(git worktree list) and Bash(git branch -d *).
 When this worktree's check facts list one of the four exact checks, setup names that check
 on the same launch (#902, #896, PDR 003 Decision 4). A Bash rule with no glob character
 matches a command that starts with the rule text, so the offered rule writes the command's
@@ -711,7 +713,7 @@ const guideManagedCycle = `
 // Guide writes one family's guidance.
 const reviewCheckoutGuide = `
 ### Review checkouts
-Make a review, recheck, observer or repair checkout with koinon review-worktree add FULL_HASH from the source workspace, as one command. The command prints the review ID and the absolute path. The checkout is under ~/.cache/koinon/review-worktrees. When you record the report, remove that checkout. Run git status --ignored --short in it. When ignored content must be kept, leave the checkout and name its path in the report. When the only extra files are known harness files, remove those files with a literal absolute path under the checkout (rm -rf -- /ABSOLUTE/checkout/RELATIVE). The form "${VAR:?}/${x:?}" is accepted when no allow rule names the path. The form rm -rf "$VAR/$x" is not. Remove no checkout directory with rm. Then run koinon review-worktree remove ID. That command runs git worktree remove on the exact checkout, with no --force and no rm. It leaves a checkout that has changes, untracked files or ignored files. When Git reports that working trees containing submodules cannot be moved or removed, or a process is using the checkout, or removal returns another error, leave the checkout and name its path in the report. Pass no --force. After a merge, delete merged local branches with git branch -d, run git worktree prune once, run git worktree list, and report how many linked worktrees remain (PDR 003).
+Make a review, recheck, observer or repair checkout with koinon review-worktree add FULL_HASH from the source workspace, as one command. The command prints the review ID and the absolute path. The checkout is under ~/.cache/koinon/review-worktrees. When you record the report, remove that checkout. Run git status --ignored --short in it. When ignored content must be kept, leave the checkout and name its path in the report. When the only extra files are known harness files, remove them with koinon review-worktree clean ID RELATIVE from the source workspace (which enforces containment inside the checkout and refuses symlinks, path traversal and tracked files). Remove no checkout directory with rm. Then run koinon review-worktree remove ID. That command checks for live processes using the checkout and runs git worktree remove on the exact checkout, with no --force and no rm. It leaves a checkout that has changes, untracked files or ignored files. When Git reports that working trees containing submodules cannot be moved or removed, or a process is using the checkout, or removal returns another error, leave the checkout and name its path in the report. Pass no --force. After a merge, delete merged local branches with git branch -d, run git worktree prune once, run git worktree list, and report how many linked worktrees remain (PDR 003).
 `
 
 func Guide(family string, out io.Writer) error {

@@ -27,11 +27,10 @@ func TestReviewWorktreeCleanup(t *testing.T) {
 		text := read(t, name)
 		for _, phrase := range []string{
 			"koinon review-worktree add",
+			"koinon review-worktree clean",
 			removal,
 			"~/.cache/koinon/review-worktrees",
 			"git status --ignored --short",
-			`rm -rf "$VAR/$x"`,
-			"${VAR:?}/${x:?}",
 			"working trees containing submodules cannot be moved or removed",
 			"no `--force`",
 		} {
@@ -91,32 +90,40 @@ func TestReviewWorktreeCleanup(t *testing.T) {
 		"Bash(git worktree prune)",
 		"Bash(git worktree list)",
 		"Bash(git branch -d *)",
-		"Bash(rm -rf -- ~/.cache/koinon/review-worktrees/*)",
 	} {
 		if !containsRule(setup.ClaudePermissions, rule) {
 			t.Errorf("Claude offer lacks %s", rule)
 		}
 	}
+	if strings.Contains(strings.Join(setup.ClaudePermissions, "\n"), "rm -rf") {
+		t.Error("Claude offer must not include raw rm -rf")
+	}
 	joined := strings.Join(setup.AgyPermissions, "\n")
 	for _, phrase := range []string{
+		`koinon\x20review-worktree\x20clean`,
 		`koinon\x20review-worktree\x20remove`,
 		"command(git worktree prune)",
 		"command(git worktree list)",
 		"command(git branch -d)",
-		"review-worktrees",
 	} {
 		if !strings.Contains(joined, phrase) {
 			t.Errorf("Antigravity offer lacks %s", phrase)
 		}
 	}
+	if strings.Contains(joined, "rm\\x20-rf") {
+		t.Error("Antigravity offer must not include raw rm -rf")
+	}
 	openCode := strings.Join(setup.OpenCodePermissions, "\n")
-	for _, phrase := range []string{"koinon review-worktree", "git worktree prune", "git worktree list", "git branch -d", "review-worktrees"} {
+	for _, phrase := range []string{"koinon review-worktree", "git worktree prune", "git worktree list", "git branch -d"} {
 		if !strings.Contains(openCode, phrase) {
 			t.Errorf("OpenCode offer lacks %s", phrase)
 		}
 	}
+	if strings.Contains(openCode, "rm -rf") {
+		t.Error("OpenCode offer must not include raw rm -rf")
+	}
 	perms := read(t, "docs/PERMISSIONS.md")
-	for _, phrase := range []string{"koinon review-worktree remove", "git worktree prune", "git worktree list", "git branch -d", "~/.cache/koinon/review-worktrees"} {
+	for _, phrase := range []string{"koinon review-worktree clean", "koinon review-worktree remove", "git worktree prune", "git worktree list", "git branch -d", "~/.cache/koinon/review-worktrees"} {
 		if !strings.Contains(perms, phrase) {
 			t.Errorf("PERMISSIONS.md lacks %q", phrase)
 		}

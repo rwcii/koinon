@@ -285,7 +285,7 @@ const grokVersion = "1.0.50"
 // grokNote reports the Grok Build version that setup saw and the permission rule that
 // setup recommends but does not write (#254 chunk 02, items 9 and 10).
 func grokNote(ctx context.Context, cli string, checks AgyCheckFacts) string {
-	note := "Use Grok's default mode ([cli] use_leader off) for Koinon sessions. To allow the Koinon tools, start with " + grokLaunch(checks) + "; setup wrote no permission rule. Also allow Bash(koinon review-worktree *), Bash(git worktree prune), Bash(git worktree list), Bash(git branch -d *) and Bash(rm -rf -- ~/.cache/koinon/review-worktrees/*)."
+	note := "Use Grok's default mode ([cli] use_leader off) for Koinon sessions. To allow the Koinon tools, start with " + grokLaunch(checks) + "; setup wrote no permission rule. Also allow Bash(koinon review-worktree *), Bash(git worktree prune), Bash(git worktree list) and Bash(git branch -d *)."
 	out, err := runCLI(ctx, cli, "--version")
 	fields := strings.Fields(out)
 	switch {

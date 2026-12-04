@@ -2,9 +2,11 @@ package platform
 
 import (
 	"bytes"
+	"context"
 	"encoding/binary"
 	"errors"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -177,4 +179,37 @@ func ProcessStartTime(pid int) (time.Time, error) {
 		return time.Time{}, err
 	}
 	return time.UnixMicro(start), nil
+}
+
+// DirectoryInUse reports whether any visible process has dir (or a path under it) as its
+// current working directory or an open file descriptor.
+func DirectoryInUse(ctx context.Context, dir string) (bool, error) {
+	target, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return false, err
+	}
+	target = filepath.Clean(target)
+	out, err := exec.CommandContext(ctx, "/usr/sbin/lsof", "-n", "-P", "-F", "p", "+D", target).Output()
+	if lsofHasProcess(out) {
+		return true, nil
+	}
+	if err != nil {
+		var exit *exec.ExitError
+		if errors.As(err, &exit) && exit.ExitCode() == 1 {
+			return false, nil
+		}
+		return false, err
+	}
+	return false, nil
+}
+
+func lsofHasProcess(out []byte) bool {
+	for line := range strings.SplitSeq(string(out), "\n") {
+		if len(line) > 1 && line[0] == 'p' {
+			if pid, err := strconv.Atoi(strings.TrimSpace(line[1:])); err == nil && pid > 0 {
+				return true
+			}
+		}
+	}
+	return false
 }

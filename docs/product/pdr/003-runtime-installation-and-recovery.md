@@ -432,25 +432,26 @@ and Decision 6 gives what it then reports.
   checkout with `koinon review-worktree add` from the source workspace. The checkout is
   under `~/.cache/koinon/review-worktrees`. The skill that made it runs
   `koinon review-worktree remove ID` in the same step that records the report. That command
-  runs `git status --ignored --short` and then `git worktree remove` on the exact checkout,
-  with no `--force` and no `rm`. A checkout with changes, untracked files or ignored files
-  stays, and the report names it. Known harness files are removed first, with a literal
-  absolute path under that checkout, or with `"${VAR:?}/${x:?}"` when no allow rule names
-  the path. The form `rm -rf "$VAR/$x"` is not used. The checkout directory is not removed
-  with `rm`. When Git reports that working trees containing submodules cannot be moved or
-  removed, or a process is using the checkout, the checkout stays and the report names its
-  path. After a merge, ship and sprint closeout remove the item's review checkouts, delete
-  merged local branches with `git branch -d`, run `git worktree prune` once, and report the
-  count from `git worktree list`. Coordinate reports that count for each repository that
-  has a team. Install and setup offer, for each family, `koinon review-worktree` add and
-  remove, `git worktree prune`, `git worktree list`, `git branch -d`, and removal of scratch
-  under `~/.cache/koinon/review-worktrees`. The Antigravity opt-in session keeps its denial
-  of raw `git worktree add` and `git worktree remove`.
-- **Reason and scope:** One fixed directory lets one narrow permission cover the removal.
-  The managed command is the removal. A harness check refuses `rm -rf` on a target made
-  only of plain shell variables and says a permission rule cannot allow that form. It
-  accepts a literal absolute path and `"${VAR:?}/${x:?}"`. `git worktree remove` deletes
-  ignored folders with no warning, so the status check comes first.
+  runs `git status --ignored --short`, checks whether any live process is using the checkout,
+  and then runs `git worktree remove` on the exact checkout, with no `--force` and no `rm`.
+  A checkout with changes, untracked files, ignored files, or a live process using it
+  stays, and the report names it. Known harness files inside the managed checkout are removed
+  first with `koinon review-worktree clean ID PATH`, which enforces canonical containment
+  inside that exact checkout and refuses path traversal, symlinks, `.git` and tracked files.
+  The checkout directory is not removed with `rm`. When Git reports that working trees
+  containing submodules cannot be moved or removed, or a process is using the checkout, the
+  checkout stays and the report names its path. After a merge, ship and sprint closeout remove
+  the item's review checkouts, delete merged local branches with `git branch -d`, run
+  `git worktree prune` once, and report the count from `git worktree list`. Coordinate reports
+  that count for each repository that has a team. Install and setup offer, for each family,
+  `koinon review-worktree` add, clean and remove, `git worktree prune`, `git worktree list`
+  and `git branch -d`, without offering a general shell deletion rule. The Antigravity opt-in
+  session keeps its denial of raw `git worktree add` and `git worktree remove`.
+- **Reason and scope:** One fixed directory and managed `clean`/`remove` commands let narrow
+  per-family permissions cover checkout and scratch cleanup without a general shell `rm` rule
+  that could escape via path traversal or symlinks. `git worktree remove` deletes ignored
+  folders with no warning and removes clean checkouts even when a process holds them as cwd,
+  so the status and live-use checks come first.
 
 **Antigravity deny prefix follow-up (#853)**
 

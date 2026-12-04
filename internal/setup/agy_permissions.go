@@ -54,16 +54,10 @@ const agyReviewPath = ` ([A-Za-z0-9._/-]+|'[^'\r\n]+')`
 
 var agyReviewTreeGrants = []agyCommandGrant{
 	{"koinon review-worktree add", " " + reviewtree.CommitPattern},
+	{"koinon review-worktree clean", " " + reviewtree.IDPattern + agyReviewPath},
 	{"koinon review-worktree remove", " " + reviewtree.IDPattern},
 	{"koinon review-worktree apply", " " + reviewtree.IDPattern + agyReviewPath},
 	{"koinon review-worktree checkout", " " + reviewtree.IDPattern + " " + reviewtree.CommitPattern + agyReviewPath},
-}
-
-// agyReviewScratchGrant removes known harness files under the fixed review directory (#836).
-// The path is one absolute checkout path. It does not match a target made of shell variables.
-var agyReviewScratchGrant = agyCommandGrant{
-	"rm -rf --",
-	` (/[A-Za-z0-9._-]+)+/\.cache/koinon/review-worktrees/` + reviewtree.IDPattern + `/checkout/[A-Za-z0-9._/-]+`,
 }
 
 func agyBasePermissions() []string {
@@ -73,7 +67,7 @@ func agyBasePermissions() []string {
 	for _, grant := range agyReviewTreeGrants {
 		rules = append(rules, grant.rule())
 	}
-	return append(rules, agyReviewScratchGrant.rule())
+	return rules
 }
 
 // Project facts select only these exact commands (#846, PDR 003 Decision 4).
@@ -230,9 +224,6 @@ func agyCoveringRules(rule string) []string {
 			if rule == grant.rule() {
 				return agyPrefixes(grant.command, true)
 			}
-		}
-		if rule == agyReviewScratchGrant.rule() {
-			return agyPrefixes(agyReviewScratchGrant.command, true)
 		}
 		return []string{"command(*)"}
 	}

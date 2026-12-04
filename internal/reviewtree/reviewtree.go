@@ -40,6 +40,10 @@ func Run(ctx context.Context, home, cwd string, args []string, out io.Writer) er
 			if len(args) == 2 {
 				return remove(ctx, home, cwd, id)
 			}
+		case "clean":
+			if len(args) == 3 && validPath(args[2]) {
+				return clean(ctx, home, cwd, id, args[2])
+			}
 		case "apply":
 			if len(args) == 3 && validPath(args[2]) {
 				return apply(ctx, home, cwd, id, args[2])
@@ -52,7 +56,7 @@ func Run(ctx context.Context, home, cwd string, args []string, out io.Writer) er
 	}
 	return core.Refusal{
 		Code:    "invalid_request",
-		Message: "use koinon review-worktree add COMMIT, remove ID, apply ID PATCH, or checkout ID COMMIT PATH",
+		Message: "use koinon review-worktree add COMMIT, clean ID PATH, remove ID, apply ID PATCH, or checkout ID COMMIT PATH",
 	}
 }
 
@@ -106,11 +110,55 @@ func remove(ctx context.Context, home, cwd, id string) error {
 	if len(status) != 0 {
 		return refused("review checkout has changes, untracked files, or ignored files")
 	}
+	inUse, err := platform.DirectoryInUse(ctx, checkout)
+	if err != nil {
+		return fmt.Errorf("check whether review checkout is in use: %w", err)
+	}
+	if inUse {
+		return refused("review checkout is in use by a running process")
+	}
 	if _, err := git(ctx, source, nil, "worktree", "remove", "--", checkout); err != nil {
 		return err
 	}
 	entry := filepath.Dir(checkout)
 	return errors.Join(os.Remove(filepath.Join(entry, "source")), os.Remove(entry))
+}
+
+func clean(ctx context.Context, home, cwd, id, path string) error {
+	checkout, _, unlock, err := managed(ctx, home, cwd, id)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	root, err := os.OpenRoot(checkout)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	for parent := filepath.Dir(path); parent != "."; parent = filepath.Dir(parent) {
+		info, err := root.Lstat(parent)
+		if err != nil || !info.IsDir() {
+			return refused("the scratch path must use real directories inside the review checkout")
+		}
+	}
+	info, err := root.Lstat(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return refused("the scratch path does not exist inside the review checkout")
+	}
+	if err != nil {
+		return refused("the scratch path must stay inside the review checkout")
+	}
+	if info.Mode()&os.ModeSymlink != 0 {
+		return refused("the scratch path must not be a symlink")
+	}
+	tracked, err := git(ctx, checkout, nil, "ls-files", "-z", "--", path)
+	if err != nil {
+		return err
+	}
+	if len(tracked) != 0 {
+		return refused("the scratch path contains tracked files")
+	}
+	return root.RemoveAll(path)
 }
 
 func apply(ctx context.Context, home, cwd, id, path string) error {

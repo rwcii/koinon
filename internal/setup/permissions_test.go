@@ -405,7 +405,7 @@ func TestAgyAllowList(t *testing.T) {
 		t.Fatal(err)
 	}
 	o.AgyChecks = AgyCheckFacts{required: []agyCommandGrant{agyProjectGrants[0], agyProjectGrants[2]}}
-	want := append([]string{"mcp(koinon/*)", agyReviewScratchGrant.rule()}, o.AgyChecks.rules()...)
+	want := append([]string{"mcp(koinon/*)"}, o.AgyChecks.rules()...)
 	result, err := Permissions(o, false)
 	if err != nil || result.Outcome != "missing" || !slices.Equal(result.Missing, want) {
 		t.Fatalf("check: %+v %v", result, err)
@@ -417,7 +417,7 @@ func TestAgyAllowList(t *testing.T) {
 	data, _ := os.ReadFile(o.AgySettings)
 	if json.Unmarshal(data, &got) != nil || !reflect.DeepEqual(got, map[string]any{
 		"permissions": map[string]any{
-			"allow": []any{"command(ls)", "command(koinon)", "command(git)", "mcp(koinon/*)", agyReviewScratchGrant.rule(), agyProjectGrants[0].rule(), agyProjectGrants[2].rule()},
+			"allow": []any{"command(ls)", "command(koinon)", "command(git)", "mcp(koinon/*)", agyProjectGrants[0].rule(), agyProjectGrants[2].rule()},
 			"deny":  []any{"command(git push)"},
 		},
 		"trustedWorkspaces": []any{"/w"}}) {

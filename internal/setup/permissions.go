@@ -28,12 +28,11 @@ var ClaudeCommands = []string{"guide", "status", "context show", "peers", "peer-
 	"room list", "room members", "room post", "room read", "library", "review-worktree"}
 
 // claudeCleanupRules are the review-checkout cleanup commands (#836, PDR 003 Decision 4).
-// A broad Bash(koinon *) rule does not cover them. The rm rule is one directory.
+// A broad Bash(koinon *) rule does not cover them.
 var claudeCleanupRules = []string{
 	"Bash(git worktree prune)",
 	"Bash(git worktree list)",
 	"Bash(git branch -d *)",
-	"Bash(rm -rf -- ~/.cache/koinon/review-worktrees/*)",
 }
 
 // openCodeBashAllows are the bash permission keys install offers for OpenCode (#836).
@@ -44,7 +43,6 @@ var openCodeBashAllows = []string{
 	"git worktree prune",
 	"git worktree list",
 	"git branch -d *",
-	"rm -rf -- ~/.cache/koinon/review-worktrees/*",
 }
 
 // The recommended server-wide permission rules of docs/PERMISSIONS.md for each family: the
@@ -104,7 +102,7 @@ func grokLaunch(checks AgyCheckFacts) string {
 
 // GrokPermissionNote is the launch rule that Grok takes instead of a settings file.
 func GrokPermissionNote(checks AgyCheckFacts) string {
-	return "Grok takes its rules at launch: " + grokLaunch(checks) + ". Also allow Bash(koinon review-worktree *), Bash(git worktree prune), Bash(git worktree list), Bash(git branch -d *) and Bash(rm -rf -- ~/.cache/koinon/review-worktrees/*). No file was changed."
+	return "Grok takes its rules at launch: " + grokLaunch(checks) + ". Also allow Bash(koinon review-worktree *), Bash(git worktree prune), Bash(git worktree list) and Bash(git branch -d *). No file was changed."
 }
 
 // PermissionsResult reports one family's recommended permission rules in its settings file.
@@ -154,6 +152,7 @@ const codexVerdictRule = `prefix_rule(pattern=["koinon", "verdict", "exec"], dec
 // codexCleanupRuleEntries are the review-checkout commands install appends to the Codex rules file (#836).
 var codexCleanupRuleEntries = []codexCommandRule{
 	codexPrefixRule([]string{"koinon", "review-worktree", "add"}),
+	codexPrefixRule([]string{"koinon", "review-worktree", "clean"}),
 	codexPrefixRule([]string{"koinon", "review-worktree", "remove"}),
 	codexPrefixRule([]string{"git", "worktree", "prune"}),
 	codexPrefixRule([]string{"git", "worktree", "list"}),
