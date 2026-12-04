@@ -518,10 +518,9 @@ and Decision 6 gives what it then reports.
 
 - **Decided by:** Robert Capps.
 - **Date:** 2026-12-03 08:54:53 UTC.
-- **Status:** Partially superseded for Codex in v0.13.8 — the Codex `go test` and `go vet`
-  prefix-rule offers were deferred by the two decisions immediately below; Claude's four exact
-  rules, Codex's `gofmt -l .` rule, and the Antigravity guidance remain in effect from this
-  decision.
+- **Status:** Partially superseded for Codex: `go test` and `go vet` were deferred (the two
+  records below); later records set the current Codex rules. Claude's four exact rules and the
+  Antigravity guidance remain in effect.
 - **Context:** On 2026-12-02 23:58:56 UTC, Robert Capps approved keeping #877 within the bounded
   Antigravity focused Go check rule and deferring matching Go grants for Claude and Codex until
   their argument scope and native behavior were approved. Issue #896 tracks (1) Go and `gofmt`
