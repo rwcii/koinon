@@ -8,6 +8,9 @@ into a dated release section when promoted to `main`.
 - Antigravity sub-agents are detected read-only from `~/.gemini/antigravity-cli/conversation_summaries.db`
   and registered with `subagent: true` so a sub-agent's MCP call never takes its parent's
   participant address by `same_host` succession or fences the parent (#934).
+- OpenCode child sessions are detected read-only from `opencode.db` (`session.parent_id`) and
+  registered with `subagent: true` so a child session's MCP call never takes its parent's
+  participant address by `same_host` succession or fences the parent (#935).
 
 ## 2026-12-04 — Verdict-bound actions, permission rules, sender sessions, and bounded pickup
 

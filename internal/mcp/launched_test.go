@@ -214,6 +214,74 @@ INSERT INTO conversation_parents (conversation_id, parent_id) VALUES
 	}
 }
 
+// An OpenCode child session (recorded with non-empty parent_id in opencode.db's session table)
+// registers with subagent: true, gets no participant address, and never fences its launched
+// parent (#935).
+func TestOpenCodeSubagentDoesNotTakeParentAddress(t *testing.T) {
+	xdgData := t.TempDir()
+	dbDir := filepath.Join(xdgData, "opencode")
+	if err := os.MkdirAll(dbDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	dbPath := filepath.Join(dbDir, "opencode.db")
+	db, err := sql.Open("sqlite", dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	schema := `
+CREATE TABLE session (
+	id TEXT PRIMARY KEY,
+	project_id TEXT NOT NULL,
+	parent_id TEXT,
+	slug TEXT NOT NULL,
+	directory TEXT NOT NULL,
+	title TEXT NOT NULL,
+	version TEXT NOT NULL,
+	agent TEXT,
+	time_created INTEGER NOT NULL,
+	time_updated INTEGER NOT NULL
+);
+INSERT INTO session (id, project_id, parent_id, slug, directory, title, version, agent, time_created, time_updated) VALUES
+	('ses_synthetic_parent', 'proj1', NULL, 'parent', '/repo', 'Parent', '1.18.35', 'build', 1, 1),
+	('ses_synthetic_child', 'proj1', 'ses_synthetic_parent', 'child', '/repo', 'Child', '1.18.35', 'explore', 2, 2);
+`
+	if _, err := db.Exec(schema); err != nil {
+		db.Close()
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	h := newHarness(t, "opencode")
+	h.parent = "/opt/agent/bin/opencode"
+	h.env["XDG_DATA_HOME"] = xdgData
+	if out, err := exec.Command("git", "init", "-q", h.s.c.Directory).CombinedOutput(); err != nil {
+		t.Fatalf("git: %v %s", err, out)
+	}
+	h.launch("opencode")
+
+	parentArgs := map[string]any{openCodeField: "ses_synthetic_parent"}
+	if reply, isError := h.tool("peers", parentArgs, nil); isError {
+		t.Fatalf("parent peers: %v", reply)
+	}
+	childArgs := map[string]any{openCodeField: "ses_synthetic_child", "item_id": "skill.pickup"}
+	if reply, isError := h.tool("library_read", childArgs, nil); isError {
+		t.Fatalf("child library_read: %v", reply)
+	}
+	for _, s := range h.sessions() {
+		sub := s.ID == "ses_synthetic_child"
+		if s.Subagent != sub || (sub && s.Alias != "") || (!sub && s.Alias == "") {
+			t.Fatalf("session %+v", s)
+		}
+	}
+	// The parent keeps its participant address and is not fenced with stale_holder.
+	inboxArgs := map[string]any{openCodeField: "ses_synthetic_parent", "participant_after": 0}
+	if reply, isError := h.tool("inbox", inboxArgs, nil); isError {
+		t.Fatalf("parent inbox fenced after child session call: %v", reply)
+	}
+}
+
 // A thread first marked as a sub-agent while the daemon cannot register it keeps no cached
 // registration: its next call registers it as a sub-agent before the tool runs.
 func TestSubagentRegistersAgainAfterAFailure(t *testing.T) {
@@ -253,6 +321,7 @@ func TestLauncherPassesEveryMCPVariable(t *testing.T) {
 		"CLAUDE_CODE_SESSION_ID": "Claude identity, set by Claude Code",
 		"GROK_SESSION_ID":        "Grok identity, set by Grok Build for its MCP servers",
 		"CLAUDE_CONFIG_DIR":      "Claude only; Claude passes its environment",
+		"XDG_DATA_HOME":          "OpenCode only; OpenCode passes its environment",
 		"HOME":                   "Codex passes it to every MCP server",
 	}
 	read := regexp.MustCompile(`(?:Getenv|s\.home)\("([A-Z_]+)"`)

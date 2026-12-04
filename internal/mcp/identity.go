@@ -129,6 +129,48 @@ func agySubagent(ctx context.Context, home, conversationID string) bool {
 	return false
 }
 
+// openCodeSubagent reports whether an OpenCode session ID belongs to a child (sub-agent)
+// session by reading OpenCode's local opencode.db read-only (native evidence, opencode 1.18.35:
+// child sessions carry a non-empty parent_id in the session table, while top-level sessions have
+// NULL parent_id; #935).
+func openCodeSubagent(ctx context.Context, xdgDataHome, home, sessionID string) bool {
+	if sessionID == "" {
+		return false
+	}
+	dataRoot := xdgDataHome
+	if dataRoot == "" {
+		if home == "" {
+			return false
+		}
+		dataRoot = filepath.Join(home, ".local", "share")
+	}
+	path := filepath.Join(dataRoot, "opencode", "opencode.db")
+	info, err := os.Stat(path)
+	if err != nil || info.IsDir() {
+		return false
+	}
+	u := url.URL{
+		Scheme:   "file",
+		Path:     filepath.ToSlash(path),
+		RawQuery: "mode=ro&_pragma=busy_timeout(1000)",
+	}
+	db, err := sql.Open("sqlite", u.String())
+	if err != nil {
+		return false
+	}
+	defer db.Close()
+	qctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	var parentID sql.NullString
+	if err := db.QueryRowContext(qctx,
+		`SELECT parent_id FROM session WHERE id = ?`,
+		sessionID,
+	).Scan(&parentID); err == nil && parentID.Valid && parentID.String != "" {
+		return true
+	}
+	return false
+}
+
 func (s *server) isSubagent(ctx context.Context, caller core.Key, meta map[string]json.RawMessage) bool {
 	switch caller.Family {
 	case "codex":
@@ -145,6 +187,19 @@ func (s *server) isSubagent(ctx context.Context, caller core.Key, meta map[strin
 			home = s.c.Getenv("HOME")
 		}
 		return agySubagent(ctx, home, caller.ID)
+	case "opencode":
+		s.mu.Lock()
+		known := s.subagents[caller]
+		s.mu.Unlock()
+		if known {
+			return true
+		}
+		var xdgData, home string
+		if s.c.Getenv != nil {
+			xdgData = s.c.Getenv("XDG_DATA_HOME")
+			home = s.c.Getenv("HOME")
+		}
+		return openCodeSubagent(ctx, xdgData, home, caller.ID)
 	default:
 		return false
 	}
