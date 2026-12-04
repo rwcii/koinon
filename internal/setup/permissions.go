@@ -17,6 +17,8 @@ import (
 	"time"
 
 	"github.com/BurntSushi/toml"
+	"github.com/rwcii/koinon/internal/core"
+	"github.com/rwcii/koinon/internal/platform"
 )
 
 // ClaudeCommands are the agent-facing koinon commands that the recommended Claude rules
@@ -130,7 +132,7 @@ func (r PermissionsResult) AddedSettingsFiles() []string {
 		return nil
 	}
 	if r.AdditionalSettingsFile != "" && slices.ContainsFunc(r.Added, func(rule string) bool {
-		return strings.HasPrefix(rule, "prefix_rule(")
+		return strings.HasPrefix(rule, "prefix_rule(") || strings.HasPrefix(rule, "remove legacy prefix_rule(")
 	}) {
 		if r.Outcome == "different" {
 			return []string{r.AdditionalSettingsFile}
@@ -427,6 +429,116 @@ func codexApproval(result *PermissionsResult, path string, add bool) error {
 	})
 }
 
+// legacyCodexGofmtRule is the direct gofmt prefix rule emitted before #903 routed all four
+// project checks through koinon check-run. On upgrade, koinon offers to remove only this
+// exact managed line from koinon.rules and leaves user-owned entries untouched.
+const (
+	legacyCodexGofmtRule    = `prefix_rule(pattern=["gofmt", "-l", "."], decision="allow")`
+	legacyCodexGofmtRemoval = "remove legacy " + legacyCodexGofmtRule
+)
+
+// codexProjectCheckRuleEntries builds the Codex prefix rules for a project's check facts:
+// all four built-in forms (including gofmt -l .) are routed through koinon check-run so any
+// extra flag or operand is refused before go or gofmt executes (#903).
+func codexProjectCheckRuleEntries(checks AgyCheckFacts) []codexCommandRule {
+	var entries []codexCommandRule
+	for _, command := range checks.commands {
+		tokens := append([]string{"koinon", "check-run"}, strings.Fields(command)...)
+		entries = append(entries, codexPrefixRule(tokens))
+	}
+	return entries
+}
+
+// removeExactRuleLine removes exact line matches (after trimming line-ending whitespace)
+// from a rules file, preserving every other line verbatim.
+func removeExactRuleLine(raw []byte, exact string) ([]byte, bool) {
+	if len(raw) == 0 {
+		return raw, false
+	}
+	lines := strings.SplitAfter(string(raw), "\n")
+	var out strings.Builder
+	removed := false
+	for _, line := range lines {
+		if line == "" {
+			continue
+		}
+		if strings.TrimRight(line, "\r\n") == exact {
+			removed = true
+			continue
+		}
+		out.WriteString(line)
+	}
+	if !removed {
+		return raw, false
+	}
+	return []byte(out.String()), true
+}
+
+// ExactProjectCheckArgs validates that args match one of the four built-in exact project
+// check forms with no extra flags or trailing arguments, and that any -timeout value is a
+// positive Go duration (#903).
+func ExactProjectCheckArgs(args []string) (string, bool) {
+	if len(args) == 0 {
+		return "", false
+	}
+	for _, arg := range args {
+		if arg == "" || strings.ContainsAny(arg, " \t\r\n") {
+			return "", false
+		}
+	}
+	joined := strings.Join(args, " ")
+	matched := false
+	for _, pattern := range exactProjectCheckPatterns {
+		if pattern.MatchString(joined) {
+			matched = true
+			break
+		}
+	}
+	if !matched {
+		return "", false
+	}
+	if len(args) == 6 && args[0] == "go" && args[1] == "test" && args[2] == "-race" && args[3] == "-timeout" {
+		d, err := time.ParseDuration(args[4])
+		if err != nil || d <= 0 {
+			return "", false
+		}
+	}
+	return joined, true
+}
+
+// ProjectCheckConfigured reports whether exact is listed in Required checks of the current
+// Git worktree's .koinon/skills/check.md (#903).
+func ProjectCheckConfigured(ctx context.Context, dir, exact string) (bool, string) {
+	facts := ReadProjectCheckFacts(ctx, dir)
+	if slices.Contains(facts.commands, exact) {
+		return true, ""
+	}
+	return false, facts.Note
+}
+
+// ReadProjectCheckFacts reads .koinon/skills/check.md for the Git worktree containing dir.
+func ReadProjectCheckFacts(ctx context.Context, dir string) AgyCheckFacts {
+	cmd := exec.CommandContext(ctx, platform.GitExecutable(), "rev-parse", "--show-toplevel")
+	cmd.Dir = dir
+	cmd.Env = append(core.CleanGitEnvironment(), "LC_ALL=C")
+	cmd.WaitDelay = 100 * time.Millisecond
+	output, err := cmd.Output()
+	var exit *exec.ExitError
+	switch {
+	case errors.As(err, &exit) && (strings.Contains(string(exit.Stderr), "not a git repository") ||
+		strings.Contains(string(exit.Stderr), "must be run in a work tree") ||
+		strings.Contains(string(exit.Stderr), "xcode-select: note: No developer tools were found")):
+		return AgyCheckFacts{Note: "Not inside a Git worktree; no .koinon/skills/check.md found."}
+	case err != nil:
+		return AgyCheckFacts{Note: "Git could not identify a worktree."}
+	}
+	root := strings.TrimSuffix(string(output), "\n")
+	if !filepath.IsAbs(root) {
+		return AgyCheckFacts{Note: "Git did not return an absolute worktree path."}
+	}
+	return agyCheckFactsWithRoot(root, "")
+}
+
 func codexPermissions(result *PermissionsResult, root string, checks AgyCheckFacts, add, configOnly bool) error {
 	configFile := filepath.Join(root, "config.toml")
 	if configOnly {
@@ -447,14 +559,20 @@ func codexPermissions(result *PermissionsResult, root string, checks AgyCheckFac
 	}
 	entries := append([]codexCommandRule{codexPrefixRule([]string{"koinon", "verdict", "exec"})}, codexCIRunRuleEntries...)
 	entries = append(entries, codexCleanupRuleEntries...)
-	entries = append(entries, checks.codexRuleEntries()...)
+	entries = append(entries, codexProjectCheckRuleEntries(checks)...)
 	var missingRules []string
 	for _, entry := range entries {
 		if !codexAllowPrefixMatches(raw, entry.tokens) {
 			missingRules = append(missingRules, entry.rule)
 		}
 	}
-	if len(missingRules) == 0 {
+	cleaned, hasLegacyGofmt := removeExactRuleLine(raw, legacyCodexGofmtRule)
+	var reported []string
+	reported = append(reported, missingRules...)
+	if hasLegacyGofmt {
+		reported = append(reported, legacyCodexGofmtRemoval)
+	}
+	if len(reported) == 0 {
 		if add && result.Outcome == "missing" {
 			result.Missing = nil
 			return codexApproval(result, configFile, true)
@@ -475,15 +593,19 @@ func codexPermissions(result *PermissionsResult, root string, checks AgyCheckFac
 		result.SettingsFile = rules.settings
 	}
 	if !add {
-		result.Missing = append(slices.Clone(result.Missing), missingRules...)
+		result.Missing = append(slices.Clone(result.Missing), reported...)
 		if result.Outcome != "different" {
 			result.Outcome = "missing"
 		}
 		return nil
 	}
+	base := raw
+	if hasLegacyGofmt {
+		base = cleaned
+	}
 	var data bytes.Buffer
-	data.Write(raw)
-	if len(raw) > 0 && raw[len(raw)-1] != '\n' {
+	data.Write(base)
+	if len(base) > 0 && base[len(base)-1] != '\n' {
 		data.WriteByte('\n')
 	}
 	for _, rule := range missingRules {
@@ -500,7 +622,7 @@ func codexPermissions(result *PermissionsResult, root string, checks AgyCheckFac
 		}
 		return write
 	}
-	result.Added = append(slices.Clone(result.Added), missingRules...)
+	result.Added = append(slices.Clone(result.Added), reported...)
 	if result.Outcome != "different" {
 		result.Outcome = "added"
 	}

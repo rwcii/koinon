@@ -726,6 +726,39 @@ and Decision 6 gives what it then reports.
   GitHub CLI 2.46.0 and Codex `execpolicy`); `--repo` reaches other repositories under the
   same `gh` credential and `gh run view --web` opens the configured browser.
 
+**Exact project check command for Codex (#903)**
+
+- **Context:** Robert Capps approved deferring the Codex `go test` and `go vet` prefix rules
+  from v0.13.8 (#896 above) because Codex `prefix_rule` allows trailing arguments (`-exec`,
+  `-toolexec`, `-vettool`). Issue #903 requested a Codex rule or project check command that
+  approves exactly the four check forms in `.koinon/skills/check.md` and refuses any extra
+  argument.
+- **Agents' design:** Add `koinon check-run <tokens...>` (`cmd/koinon/check_run.go`), which
+  validates that its arguments exactly match one of the four built-in check forms
+  (`go test ./...`, `go test -race -timeout DURATION ./...` with a positive Go duration parsed by
+  `time.ParseDuration`, `go vet ./...`, or `gofmt -l .`) with no extra flags or trailing
+  operands, verifies that `.koinon/skills/check.md` in the current worktree lists that exact
+  command in `Required checks`, and executes the fixed argv directly without a shell.
+  `koinon install` and `koinon setup codex` offer
+  `prefix_rule(pattern=["koinon", "check-run", ...], decision="allow")` for all four listed
+  checks, including `gofmt -l .` (`internal/setup/permissions.go`), because a direct
+  `gofmt -l .` prefix rule allows extra operands such as `gofmt -l . extra.go`. On upgrade from
+  v0.13.8, `koinon install` and `koinon setup codex` explicitly offer to remove only the exact
+  Koinon-managed `prefix_rule(pattern=["gofmt", "-l", "."], decision="allow")` line from
+  `$CODEX_HOME/rules/koinon.rules` (even when wrapper coverage already exists via a shorter
+  `koinon check-run` prefix); user-owned entries (custom `gofmt` prefix rules or rules in other
+  `.rules` files) remain untouched, and any remaining direct `gofmt` prefix rule retains its
+  trailing-operand scope until the user removes it.
+- **Native proof (2026-12-04, Linux `codex-cli 0.173.0`, `go1.26.6 linux/amd64`):** In an
+  isolated `codex execpolicy check --rules TMPFILE` run (no real Codex settings modified),
+  `koinon check-run go test ./...`, `koinon check-run go test -race -timeout 30m ./...`,
+  `koinon check-run go vet ./...`, and `koinon check-run gofmt -l .` matched `decision: "allow"`,
+  while raw `go test ./...`, `go vet ./...`, `gofmt -l .`, `gofmt -l . extra.go`,
+  `go test -exec /bin/true ./...`, `go vet ./... -vettool=/bin/true`, and `gofmt -w .` returned
+  `matchedRules: []`. Running the built `koinon check-run` binary with trailing flags or extra
+  operands (`-exec /bin/true`, `-toolexec /bin/true`, `-vettool=/bin/true`, `-timeout 0s`,
+  `gofmt -l . -w`, `gofmt -l . extra.go`) returned `invalid_request` before starting `go`/`gofmt`.
+
 **Grok exact project check rules (#902)**
 
 - **Decided by:** Robert Capps (instruction to fix the Grok prompt defect); exact launch-flag
@@ -962,3 +995,4 @@ the approval of a plan; the rest is shipped behavior the maintainer has not yet 
 | 2026-12-04 | Decision 4: offer managed deletion of a single merged local branch for every family and keep checkouts when the macOS live-use probe reports an error (#836) |
 | 2026-12-04 | Decision 4: defer automated branch deletion at closeout until squash merges have a merged-PR proof (#927) |
 | 2026-12-04 | Decision 4: offer `gh run rerun` and `gh run view` allow rules for Claude and Codex (#876) |
+| 2026-12-04 | Decision 4: add `koinon check-run` and offer Codex `prefix_rule` grants for exact Go test and vet checks from `.koinon/skills/check.md` (#903) |

@@ -486,16 +486,20 @@ Install and setup offer these review-checkout rules (PDR 003):
   prefix_rule(pattern=["koinon", "review-worktree", "delete-branch"], decision="allow")
   prefix_rule(pattern=["git", "worktree", "prune"], decision="allow")
   prefix_rule(pattern=["git", "worktree", "list"], decision="allow")
-At a terminal from a worktree, install and setup offer this rule when the project's check
-facts list gofmt -l . (#896, PDR 003 Decision 4).
-  prefix_rule(pattern=["gofmt", "-l", "."], decision="allow")
-The rule also matches trailing arguments. Go 1.26.6's gofmt treats them as paths after
-the first path. Codex go test and go vet rules are deferred because those commands can
-interpret trailing arguments as flags.
+At a terminal from a worktree, install and setup offer exact project check rules when
+.koinon/skills/check.md lists them (#896, #903, PDR 003 Decision 4):
+  prefix_rule(pattern=["koinon", "check-run", "gofmt", "-l", "."], decision="allow")
+  prefix_rule(pattern=["koinon", "check-run", "go", "vet", "./..."], decision="allow")
+  prefix_rule(pattern=["koinon", "check-run", "go", "test", "./..."], decision="allow")
+  prefix_rule(pattern=["koinon", "check-run", "go", "test", "-race", "-timeout", "DURATION", "./..."], decision="allow")
+All four checks run through koinon check-run, which verifies the exact form against
+.koinon/skills/check.md and refuses any extra flag or operand (-exec, -toolexec, -vettool,
+extra paths) before executing go or gofmt without a shell. Upgrading replaces only the exact
+Koinon-managed raw gofmt -l . rule in koinon.rules and leaves user-owned rules untouched.
 Codex 0.162.0: isolated app-server --strict-config accepted server/per-tool entries and
 rejected an unknown field; execpolicy check matched the guide rule, not koinon install.
-Codex 0.173.0: isolated execpolicy check matched gofmt -l . and left gofmt -w ., go vet ./...,
-and go test ./... unmatched.
+Codex 0.173.0: isolated execpolicy check matched all four koinon check-run rules while
+leaving raw go test ./..., go vet ./..., gofmt -l ., and gofmt -w . unmatched.
 Trust setup's SessionStart hook when Codex shows "Hooks need review" (#275).
 See https://github.com/rwcii/koinon/blob/develop/docs/PERMISSIONS.md for tool purposes,
 paths/connections and optional terminal operations.

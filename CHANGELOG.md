@@ -104,6 +104,11 @@ into a dated release section when promoted to `main`.
   from the running daemon, and `koinon version --check` checks GitHub for a newer published
   release on request (#782).
 
+- `koinon check-run` executes one exact project check from `.koinon/skills/check.md` without a
+  shell and refuses any extra flags or trailing operands, and `koinon install` / `koinon setup codex`
+  offer `prefix_rule` grants for `koinon check-run` across all four listed Go and `gofmt` checks,
+  replacing the previous Koinon-managed raw `gofmt -l .` rule on upgrade (#903).
+
 ## 2026-12-04 — Verdict-bound actions, permission rules, sender sessions, and bounded pickup
 
 v0.13.8 adds verdict-bound Git actions, project-check permission offers, and

@@ -53,6 +53,8 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 		return preflightCommand(args[1:], out)
 	case "review-worktree":
 		return reviewWorktreeCommand(ctx, args[1:], out)
+	case "check-run":
+		return checkRunCommand(ctx, args[1:], out)
 	case "room":
 		return roomCommand(ctx, args[1:], out)
 	case "monitor":

@@ -185,18 +185,8 @@ func (facts AgyCheckFacts) claudeRules() []string {
 	return rules
 }
 
-func (facts AgyCheckFacts) codexRuleEntries() []codexCommandRule {
-	var entries []codexCommandRule
-	for _, command := range facts.commands {
-		if command == "gofmt -l ." {
-			entries = append(entries, codexPrefixRule(strings.Fields(command)))
-		}
-	}
-	return entries
-}
-
 func (facts AgyCheckFacts) codexRules() []string {
-	entries := facts.codexRuleEntries()
+	entries := codexProjectCheckRuleEntries(facts)
 	rules := make([]string, len(entries))
 	for i, entry := range entries {
 		rules[i] = entry.rule
