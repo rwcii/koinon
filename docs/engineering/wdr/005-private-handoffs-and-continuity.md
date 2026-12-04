@@ -33,7 +33,8 @@ writes a snapshot of one agent's work, and the `pickup` skill resumes from it. T
 describes where handoffs live, why they stay out of Git, whose handoff a pickup reads, and the
 short progress note that each agent keeps beside its snapshots, the subagents that a handoff
 lists, how a handoff carries the maintainer's words apart from the agent's own proposals, and
-how it records the goal with its blockers, their tasks and the next steps.
+how it records the goal with its blockers, their tasks and the next steps. It also records
+the managed pickup budget and the default starting point for inbox reads.
 
 The location decision quotes the maintainer. Pickup's default of the caller's own handoff
 shipped without recorded maintainer words, so the record is a draft. The progress note was
@@ -47,7 +48,7 @@ blockers, their tasks and the next steps in the terminal.
 
 1. Problem Context
 2. Decision 1: Handoffs live in the main checkout's ignored `_handoff/`
-3. Decision 2: Pickup reads the caller's own handoff
+3. Decision 2: Pickup's handoff source, read budget and inbox defaults
 4. Decision 3: A progress note beside the snapshots
 5. Decision 4: A handoff lists the subagents that still run
 6. Decision 5: A handoff quotes the maintainer's directions and keeps the agent's proposals apart
@@ -138,7 +139,7 @@ never in the worktree since they get purged." Shipped in PR #130 (merge commit 2
 
 ---
 
-## 3. Decision 2: Pickup reads the caller's own handoff
+## 3. Decision 2: Pickup's handoff source, read budget and inbox defaults
 
 ### Decision
 
@@ -475,7 +476,9 @@ Koinon's development agents currently keep handoffs in the main checkout's Git-i
 `_handoff/<agent>/`, which survives worktree removal and keeps private values out of Git, as the
 maintainer asked on 2026-09-24. Pickup reads the caller's own handoff, or another that the
 maintainer names; that default shipped with the first shared skills and has no recorded
-maintainer decision.
+maintainer decision. A new snapshot fits within 6 KiB. Managed pickup uses up to 20,000
+tokens above the fresh-session base. Inbox reads start at the acknowledged cursors when
+the caller omits them.
 Each agent also keeps a short progress note beside its snapshots. Pickup reads it first
 when it is usable and reconciles it against the named snapshot.
 A handoff lists the subagents that still run, as the maintainer stated on 2026-10-27, and

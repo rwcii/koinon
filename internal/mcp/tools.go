@@ -46,7 +46,7 @@ var toolList = []map[string]any{
 		"inputSchema": object(map[string]any{"cycle_id": text, "revision": integer, "artifact": text,
 			"outcome": map[string]any{"type": "string", "enum": []string{core.PickupResumeNextTurn, "resumed", "paused"}}, "report": text},
 			"cycle_id", "revision", "artifact", "outcome", "report")},
-	{"name": "context_show", "description": "Read the context-cycle settings: each family's mode and threshold, and for each active session, by peer name, its handoff Enable, the threshold in force (its own or its family's), the trigger state and any managed cycle. Page with next_after.",
+	{"name": "context_show", "description": "Read each family's context mode and threshold. Active sessions are listed by peer name with their handoff Enable, threshold in force, trigger state and any managed cycle. Observed limit_tokens, used_tokens, used_percent and Claude's occupied_tokens are included when available. Page with next_after.",
 		"inputSchema": object(map[string]any{"after": text})},
 	{"name": "context_set", "description": "Set one family's context mode and threshold (target_family names the family): mode observe, native_compaction (codex only) or handoff_cycle, threshold 1 to 100 percent of the context limit. The audit log records the change with this session as its origin.",
 		"inputSchema": object(map[string]any{"target_family": text, "mode": map[string]any{"type": "string", "enum": []string{"observe", "native_compaction", "handoff_cycle"}},

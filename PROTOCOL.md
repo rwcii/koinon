@@ -638,10 +638,12 @@ No route, command or MCP tool answers a native dialog: the Sessions page does, o
 session's own pane (#391).
 
 The trigger selection reads the session's state, Enable, family policy, cycle availability
-and its stored context observation. It is eligible when used tokens reach the threshold
-percentage of a positive limit (equality and use above the limit included), the context
-source is at most 120 seconds old and its last confirmation at most 90 seconds old, and the
-observation's native epoch has not been selected already. In `native_compaction` an older
+and its stored context observation. When `used_percent` is present, it must be between 0
+and 100 inclusive, and the trigger compares it with the threshold. When the percentage
+is absent, the trigger compares used tokens against the threshold percentage of a
+positive limit. Equality meets the threshold, as does usage above it. The context source
+must be at most 120 seconds old, its last confirmation at most 90 seconds old, and the
+observation's native epoch must not have been selected already. In `native_compaction` an older
 source also counts when the newest confirmation carries the reader's caught-up mark (#564,
 IDLE-COMPACT-564 in PDR 006, Decision 1). In `handoff_cycle` an older source counts when the newest
 confirmation carries that mark or the daemon reader's proof that an `opencode_server` or
@@ -652,8 +654,11 @@ than the daemon's clock is `observation_future`. Otherwise it names one reason:
 `context_cycle_unavailable`, `context_unknown`, `context_counts_unavailable`,
 `context_counts_invalid`, `epoch_unverified`, `observation_future`, `source_stale`,
 `confirmation_stale`, `below_threshold`, `awaiting_inbox_read` or
-`already_selected_for_epoch`. A new epoch, a fall below the threshold or a new Enable clears
-the selected epoch. `overwatch_name_conflict` applies to the
+`already_selected_for_epoch`. When the observation has no percentage and either token
+count is missing, the reason is `context_counts_unavailable`. An out-of-range percentage,
+or a counts-only reading with a nonpositive limit or negative usage, gives
+`context_counts_invalid`. A new epoch, a fall below the threshold or a new Enable clears the
+selected epoch. `overwatch_name_conflict` applies to the
 handoff cycle only. Selection writes nothing; the Sessions
 page shows its result and the source and confirmation ages. After a restart the observations
 are unknown, so no session is eligible until fresh native reports arrive.
