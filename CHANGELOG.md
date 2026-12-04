@@ -9,11 +9,12 @@ into a dated release section when promoted to `main`.
   Grok's default `[permission] allow` rules so web research does not pause on every fetch
   (#933).
 
-- `koinon install` and `koinon setup grok` now offer to merge default Koinon, general
-  read-only development (`jq`, `true`, `head`, `echo`, read-only `git`/`git -C` and
-  `gh pr`/`gh issue` commands), and listed project-check `allow` rules into
-  `~/.grok/config.toml` (`[permission]`), preserving existing user rules and inline comments
-  and writing no `deny` rules or language/tool prohibitions (#930).
+- `koinon install` and `koinon setup grok` now offer to merge default Koinon (`koinon guide`,
+  `koinon whoami`, `koinon --help`, `koinon review-worktree`), general read-only development
+  (`jq`, `true`, `head`, `echo`, read-only `git`/`git -C` and `gh pr`/`gh issue` commands),
+  and listed project-check `allow` rules into `~/.grok/config.toml` (`[permission]`),
+  preserving existing user rules and inline comments and writing no `deny` rules or
+  language/tool prohibitions (#930).
 
 ## 2026-12-05 — Push monitors, update notices, and preflight review reuse
 
