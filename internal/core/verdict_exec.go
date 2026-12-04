@@ -25,8 +25,7 @@ const (
 	verdictExecTimeout       = 2 * time.Minute
 	verdictWaitDelay         = time.Second
 	verdictAuditTimeout      = 5 * time.Second
-	verdictPRCloseTimeout    = 5 * time.Second
-	verdictResponseTimeout   = verdictExecTimeout + 2*verdictWaitDelay + verdictPRCloseTimeout + verdictAuditTimeout + 4*time.Second
+	verdictResponseTimeout   = verdictExecTimeout + verdictWaitDelay + verdictAuditTimeout + 4*time.Second
 	VerdictExecClientTimeout = verdictResponseTimeout + 5*time.Second
 )
 
@@ -44,7 +43,7 @@ var verdictWhere = regexp.MustCompile(`^([A-Za-z0-9-]+/[A-Za-z0-9_.-]+)(?::(refs
 
 var verdictSHA = regexp.MustCompile(`^[0-9a-f]{40}$`)
 
-// parseVerdictTarget accepts item, merge-only, push-only, and PR creation cards.
+// parseVerdictTarget accepts item, merge-only, and push-only cards.
 func parseVerdictTarget(where string) (verdictTarget, error) {
 	if parts := verdictWhere.FindStringSubmatch(where); parts != nil {
 		target := verdictTarget{repo: parts[1], ref: parts[2], base: parts[4], sha: parts[5]}
@@ -61,16 +60,14 @@ func parseVerdictTarget(where string) (verdictTarget, error) {
 				}
 				target.pr = pr
 			}
-			baseRef := "refs/heads/" + target.base
-			if validVerdictRef(baseRef) && target.ref != baseRef &&
-				(target.creation() && validVerdictRef(target.ref) && target.sha != missingRefSHA ||
-					target.pr != 0 && target.ref == "" && target.sha != "" ||
-					workBranch && target.sha == "") {
+			if validVerdictRef("refs/heads/"+target.base) &&
+				(target.pr != 0 && target.ref == "" && target.sha != "" ||
+					workBranch && target.sha == "" && target.ref != "refs/heads/"+target.base) {
 				return target, nil
 			}
 		}
 	}
-	return verdictTarget{}, workError("verdict_target_invalid", "the approved Where field must name OWNER/REPO#PR->BASE@SHA, OWNER/REPO:refs/heads/BRANCH@SHA, OWNER/REPO:refs/heads/WORK-BRANCH, OWNER/REPO:refs/heads/WORK-BRANCH[#PR]->BASE, or OWNER/REPO:refs/heads/SOURCE->BASE@SHA")
+	return verdictTarget{}, workError("verdict_target_invalid", "the approved Where field must name OWNER/REPO#PR->BASE@SHA, OWNER/REPO:refs/heads/BRANCH@SHA, OWNER/REPO:refs/heads/WORK-BRANCH, or OWNER/REPO:refs/heads/WORK-BRANCH[#PR]->BASE")
 }
 
 func validVerdictRef(ref string) bool {
@@ -91,9 +88,7 @@ func (target verdictTarget) prAPI() string {
 
 func (target verdictTarget) gitURL() string { return "https://github.com/" + target.repo + ".git" }
 
-func (target verdictTarget) item() bool {
-	return target.base != "" && target.ref != "" && target.sha == ""
-}
+func (target verdictTarget) item() bool { return target.base != "" && target.ref != "" }
 
 func (target verdictTarget) futurePR() bool { return target.item() && target.pr == 0 }
 
@@ -109,7 +104,7 @@ func (target verdictTarget) mergeEndpoint(pr string) string {
 // mergeCommand returns the exact PR number and head supplied by a supported command.
 // A future-PR card leaves the number to be verified against the live repository.
 func (target verdictTarget) mergeCommand(argv []string) (int64, string) {
-	if target.base == "" || target.creation() || len(argv) != 11 {
+	if target.base == "" || len(argv) != 11 {
 		return 0, ""
 	}
 	number, ok := strings.CutPrefix(argv[verdictMergeEndpointArg], "repos/"+target.repo+"/pulls/")
@@ -138,12 +133,6 @@ func (target verdictTarget) mergeCommand(argv []string) (int64, string) {
 // endpoint checks sha at mutation time. Push uses either the exact destination
 // lease or a plain push of the same named work branch.
 func (target verdictTarget) validateCommand(argv []string) (source string, err error) {
-	if target.creation() {
-		if target.createCommand(argv) {
-			return "", nil
-		}
-		return "", workError("verdict_target_mismatch", "the command must create a pull request from the approved repository and source branch to the approved base")
-	}
 	// WDR 004, Decision 8 reserves Koinon's promotion merges for the maintainer.
 	if target.base != "" && strings.EqualFold(target.repo, "rwcii/koinon") && target.base == "main" {
 		return "", workError("verdict_target_invalid", "the maintainer merges Koinon promotion pull requests to main")
@@ -321,108 +310,90 @@ type verdictExecution struct {
 	Command   []string `json:"command"`
 }
 
-func (s *Store) executeVerdict(ctx context.Context, state string, req verdictExecution, run verdictCommandRunner) (auditID, pullRequest int64, err error) {
+func (s *Store) executeVerdict(ctx context.Context, state string, req verdictExecution, run verdictCommandRunner) (int64, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return 0, 0, err
+		return 0, err
 	}
 	verdict, _, err := readVerdictCommand(ctx, tx, req.Reference, req.Command)
 	tx.Rollback()
 	if err != nil {
-		return 0, 0, err
+		return 0, err
 	}
 	target, err := parseVerdictTarget(verdict.Snapshot.Where)
 	if err != nil {
-		return 0, 0, err
+		return 0, err
 	}
 	source, err := target.validateCommand(req.Command)
 	if err != nil {
-		return 0, 0, err
+		return 0, err
 	}
 	env := slices.DeleteFunc(CleanGitEnvironment(), func(entry string) bool {
-		key, _, _ := strings.Cut(entry, "=")
-		switch key {
-		case "GH_DEBUG", "GH_FORCE_TTY", "CLICOLOR_FORCE", "NO_COLOR":
-			return true
-		default:
-			return false
-		}
+		return strings.HasPrefix(entry, "GH_DEBUG=") || strings.HasPrefix(entry, "GH_FORCE_TTY=")
 	})
-	env = append(env, "GH_PROMPT_DISABLED=1", "NO_COLOR=1")
+	env = append(env, "GH_PROMPT_DISABLED=1")
 	directory := state
 	var branchHead string
-	switch {
-	case target.creation():
-		if err := target.verifyBranchHead(ctx, run, directory, env, target.sha); err != nil {
-			return 0, 0, err
-		}
-	case source == "":
+	if source == "" {
 		pr, head := target.mergeCommand(req.Command)
 		if target.futurePR() {
 			if err := target.verifyFuturePR(ctx, run, directory, env, pr); err != nil {
-				return 0, 0, err
+				return 0, err
 			}
 			target.pr = pr
 		}
 		if err := target.verifyMerge(ctx, run, directory, env, head); err != nil {
-			return 0, 0, err
+			return 0, err
 		}
-	default:
+	} else {
 		// Git uses a fresh bare repository for network calls. The checkout contributes
 		// objects only, so its hooks, remote configuration and URL rewrites cannot act.
 		directory, err = os.MkdirTemp(state, "verdict-git-")
 		if err != nil {
-			return 0, 0, err
+			return 0, err
 		}
 		defer os.RemoveAll(directory)
 		var preparedHead string
 		env, preparedHead, err = prepareVerdictPush(ctx, run, env, req.Directory, directory, source)
 		if err != nil {
-			return 0, 0, err
+			return 0, err
 		}
 		if target.sha == "" {
 			branchHead = preparedHead
 		} else {
 			live, err := run(ctx, directory, env, "git", "ls-remote", "--refs", target.gitURL(), target.ref)
 			if err != nil {
-				return 0, 0, workError("verdict_target_unavailable", "could not read the approved GitHub ref")
+				return 0, workError("verdict_target_unavailable", "could not read the approved GitHub ref")
 			}
 			if !target.matchesRemoteRef(live) {
-				return 0, 0, workError("verdict_target_stale", "the approved GitHub ref changed")
+				return 0, workError("verdict_target_stale", "the approved GitHub ref changed")
 			}
 		}
 	}
 	id, err := s.beginVerdictRun(ctx, req.Reference, verdict.ID, req.Command, branchHead)
 	if err != nil {
-		return 0, 0, err
+		return 0, err
 	}
 	data, runErr := run(ctx, directory, env, req.Command...)
 	result, reason := "completed", ""
-	var pr int64
-	switch {
-	case target.creation():
-		pr, result, reason = target.createResult(ctx, run, directory, env, data, runErr)
-	case source == "":
+	if source == "" {
 		result, reason = verdictMergeResult(data, runErr)
-	case runErr != nil:
+	} else if runErr != nil {
 		result, reason = "unknown", "command_unconfirmed"
 	}
 	// Finalize an already admitted run even if the command timed out or the client disconnected.
 	auditCtx, cancel := context.WithTimeout(context.Background(), verdictAuditTimeout)
 	defer cancel()
 	if err := s.finishVerdictRun(auditCtx, id, result, reason); err != nil {
-		return id, 0, workError("verdict_result_unrecorded", "the command was attempted but its result could not be recorded; check the live target before retrying")
-	}
-	if target.creation() && result != "completed" {
-		return id, 0, verdictCreateError(pr, result, reason)
+		return id, workError("verdict_result_unrecorded", "the command was attempted but its result could not be recorded; check the live target before retrying")
 	}
 	if result == "refused" {
-		return id, 0, workError("verdict_remote_refused", "GitHub refused the approved merge ("+reason+")")
+		return id, workError("verdict_remote_refused", "GitHub refused the approved merge ("+reason+")")
 	}
 	if result == "unknown" {
-		return id, 0, workError("verdict_run_unconfirmed", "the approved command did not confirm success; check the live target before retrying")
+		return id, workError("verdict_run_unconfirmed", "the approved command did not confirm success; check the live target before retrying")
 	}
-	return id, pr, nil
+	return id, nil
 }
 
 func (target verdictTarget) verifyFuturePR(ctx context.Context, run verdictCommandRunner, directory string, env []string, pr int64) error {
@@ -471,13 +442,6 @@ func (target verdictTarget) verifyMerge(ctx context.Context, run verdictCommandR
 	if !strings.EqualFold(fields[3], target.repo) || target.ref != "refs/heads/"+fields[4] {
 		return workError("verdict_target_mismatch", "the pull request source is not the approved repository and work branch")
 	}
-	if err := target.verifyBranchHead(ctx, run, directory, env, head); err != nil {
-		return err
-	}
-	return target.verifyReviewChecks(ctx, run, directory, env, head)
-}
-
-func (target verdictTarget) verifyBranchHead(ctx context.Context, run verdictCommandRunner, directory string, env []string, head string) error {
 	liveRef, err := run(ctx, directory, env, "gh", "api", "--hostname", "github.com",
 		"repos/"+target.repo+"/git/ref/"+strings.TrimPrefix(target.ref, "refs/"), "--jq", ".object.sha")
 	if err != nil {
@@ -486,7 +450,7 @@ func (target verdictTarget) verifyBranchHead(ctx context.Context, run verdictCom
 	if strings.TrimSpace(string(liveRef)) != head {
 		return workError("verdict_target_stale", "the approved GitHub work branch head changed")
 	}
-	return nil
+	return target.verifyReviewChecks(ctx, run, directory, env, head)
 }
 
 const verdictReviewQuery = `query($owner:String!, $repo:String!, $head:GitObjectID!, $pr:Int!, $endCursor:String) {
@@ -617,19 +581,12 @@ func (target verdictTarget) matchesRemoteRef(data []byte) bool {
 // Keep a fixed reason or status code. GitHub stderr may contain private data.
 var githubRefusal = regexp.MustCompile(`(?m)^gh: [^\r\n]* \(HTTP (401|403|404|405|409|422)\)\r?$`)
 
-func verdictGitHubRefusal(err error) string {
+func verdictMergeResult(data []byte, err error) (result, reason string) {
 	var exit *exec.ExitError
 	if errors.As(err, &exit) {
 		if match := githubRefusal.FindSubmatch(exit.Stderr); match != nil {
-			return "github_http_" + string(match[1])
+			return "refused", "github_http_" + string(match[1])
 		}
-	}
-	return ""
-}
-
-func verdictMergeResult(data []byte, err error) (result, reason string) {
-	if reason := verdictGitHubRefusal(err); reason != "" {
-		return "refused", reason
 	}
 	if err == nil {
 		var response struct{ Merged *bool }

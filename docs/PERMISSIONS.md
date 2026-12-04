@@ -56,17 +56,6 @@ you add the command to the card. Keep `REVIEWED_HEAD` and, for a future PR, `ITE
   between the live check and the merge call can still affect the destination. A card
   using the old form without a base needs a new approved revision. Koinon's promotion
   to `main` is merged by its maintainer (WDR 004, Decision 8).
-- Pull request creation. Use Where `OWNER/REPO:refs/heads/SOURCE->BASE@HEAD_SHA` with
-  the full nonzero source SHA, and list the exact command with a short title and body:
-  `gh api --hostname github.com --method POST repos/OWNER/REPO/pulls -f head=SOURCE -f base=BASE -f 'title=TITLE' -f 'body=BODY'`.
-  Use branches in the same repository and include both fields even when the body is empty.
-  Quote arguments as needed so the card matches the terminal command's argument boundaries.
-  The executor checks the live source, then verifies the new PR's repository, branches and
-  SHA in GitHub's creation response. A matching creation returns its PR number. For an
-  identified PR with a mismatched target, the executor immediately attempts to close that
-  PR. The PR can briefly be open, and an unconfirmed creation or closure requires checking
-  GitHub before retrying. Later branch updates can change the PR head. This card covers
-  creation and mismatch cleanup; merge authority follows the merge procedure.
 - Work-branch push. Use Where `OWNER/REPO:refs/heads/WORK-BRANCH` and the command
   `git push https://github.com/OWNER/REPO.git refs/heads/WORK-BRANCH:refs/heads/WORK-BRANCH`.
   Run from the checkout containing the item's own work branch. Koinon resolves that
@@ -86,8 +75,8 @@ you add the command to the card. Keep `REVIEWED_HEAD` and, for a future PR, `ITE
   The executor reads active rulesets and classic protection and excludes the
   `board-verdict` approval status. In projects that share a GitHub login, independent
   review procedures establish who reviewed the commit. If the base has no other required
-  checks, use the merge-only form with the full reviewed head. The item merge template
-  covers merging an existing PR.
+  checks, use the merge-only form with the full reviewed head. Follow the project's
+  existing procedure for PR creation.
 - Git push with an exact destination lease. Use Where `OWNER/REPO:refs/heads/BRANCH@DESTINATION_SHA` and the command
   `git push --force-with-lease=refs/heads/BRANCH:DESTINATION_SHA https://github.com/OWNER/REPO.git SOURCE_SHA:refs/heads/BRANCH`.
   Use full commit SHAs. Run from the checkout that holds
@@ -99,9 +88,10 @@ you add the command to the card. Keep `REVIEWED_HEAD` and, for a future PR, `ITE
 The daemon uses the local `gh` installation and its GitHub.com login. It executes the
 approved arguments directly and uses a temporary bare Git directory for pushes. If the
 result is unconfirmed, check the live target before you retry. An already completed
-merge, PR creation or exact-lease push cannot run again on that verdict while its audit
-entry is retained. A completed work-branch push can run again at a different source commit.
-If the daemon cannot record the result, startup recovery marks the running entry unknown.
+merge or exact-lease push cannot run again on that verdict while its audit entry is
+retained. A completed work-branch push can run again at a different source commit.
+If the daemon cannot record the result, startup recovery marks the running entry unknown. PR creation
+is deferred.
 
 Install and setup can offer these native command rules. Each rule admits the Koinon
 entry point. The daemon checks the card and target for every run.

@@ -510,10 +510,8 @@ withdrawals.
 ### Run an approved command
 
 Put the command in the card's command list. For a GitHub merge-only card, use
-`OWNER/REPO#PR->BASE@FULLHEAD` in Where. For an approved creation-only card, use
-`OWNER/REPO:refs/heads/SOURCE->BASE@FULLHEAD`. A matching creation returns its PR number
-as `pull_request`. GitHub supplies the creation result used to verify the approved target
-(PDR 005, Decision 3). For a non-force push of the item's own work branch, use `OWNER/REPO:refs/heads/WORK-BRANCH` and run from the source checkout.
+`OWNER/REPO#PR->BASE@FULLHEAD` in Where. For a non-force push of the item's own
+work branch, use `OWNER/REPO:refs/heads/WORK-BRANCH` and run from the source checkout.
 An exact destination lease uses `OWNER/REPO:refs/heads/BRANCH@DESTINATION_SHA`.
 It requires a separate approved push card that lists the command with its exact
 source commit and destination lease. The maintainer merges Koinon promotion pull

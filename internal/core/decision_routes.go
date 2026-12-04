@@ -22,16 +22,12 @@ func (d *Daemon) decisionRoutes(mux *http.ServeMux) {
 		_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(verdictResponseTimeout))
 		ctx, cancel := context.WithTimeout(r.Context(), verdictExecTimeout)
 		defer cancel()
-		id, pr, err := d.store.executeVerdict(ctx, d.root, req, runVerdictCommand)
+		id, err := d.store.executeVerdict(ctx, d.root, req, runVerdictCommand)
 		if err != nil {
 			failure(w, err)
 			return
 		}
-		result := map[string]any{"ok": true, "audit_id": id}
-		if pr != 0 {
-			result["pull_request"] = pr
-		}
-		respond(w, 200, result)
+		respond(w, 200, map[string]any{"ok": true, "audit_id": id})
 	})
 	mux.HandleFunc("POST /v1/decisions/create", func(w http.ResponseWriter, r *http.Request) {
 		var request struct {
