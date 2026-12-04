@@ -18,7 +18,7 @@ func TestReviewWorktreeCleanup(t *testing.T) {
 	const removal = "koinon review-worktree remove"
 	creators := []string{
 		"agents/skills/peer-review/SKILL.md",
-		"agents/skills/refusal-review/SKILL.md",
+		"agents/skills/source-review/SKILL.md",
 		"agents/skills/standards-review/SKILL.md",
 		"agents/skills/pair/SKILL.md",
 		"agents/skills/provenance/SKILL.md",

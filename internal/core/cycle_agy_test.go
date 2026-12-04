@@ -631,16 +631,57 @@ func TestAgyTurnSince(t *testing.T) {
 			}
 		})
 	}
-	// Steps out of order, a gap, a partial last line and a file over the bound are unread.
 	a := newAgyTerminal(t)
-	a.transcript(t, "ready:3", "model")
+	a.transcript(t, "user", "model", "user", "ready:3", "model", "system")
 	path := agyTranscriptPath(a.home, "conv-a")
+	gapped, _ := os.ReadFile(path)
+	beforeGap := strings.NewReplacer(
+		`"step_index":1`, `"step_index":3`,
+		`"step_index":2`, `"step_index":6`,
+		`"step_index":3`, `"step_index":9`,
+		`"step_index":4`, `"step_index":10`,
+		`"step_index":5`, `"step_index":11`,
+	).Replace(string(gapped))
+	os.WriteFile(path, []byte(beforeGap), 0o600)
+	if turn, err := agyTurnSince(a.readyTarget()); turn || err != nil {
+		t.Fatalf("gaps before ready report: %v %v", turn, err)
+	}
+	if pane, err := (agyCycle{}).Inspect(context.Background(), a.readyTarget(), a.fence); err != nil || !pane.Idle {
+		t.Fatalf("inspect with gaps before ready report: %+v %v", pane, err)
+	}
+	a.transcript(t, "user", "ready:3", "model", "user")
+	gappedTurn, _ := os.ReadFile(path)
+	beforeGapTurn := strings.NewReplacer(
+		`"step_index":1`, `"step_index":4`,
+		`"step_index":2`, `"step_index":5`,
+		`"step_index":3`, `"step_index":6`,
+	).Replace(string(gappedTurn))
+	os.WriteFile(path, []byte(beforeGapTurn), 0o600)
+	if turn, err := agyTurnSince(a.readyTarget()); !turn || err != nil {
+		t.Fatalf("gaps before ready report with later user input: %v %v", turn, err)
+	}
+
+	a = newAgyTerminal(t)
+	a.transcript(t, "ready:3", "model")
+	path = agyTranscriptPath(a.home, "conv-a")
 	data, _ := os.ReadFile(path)
 	for name, broken := range map[string]string{
-		"gap":     strings.Replace(string(data), `"step_index":1`, `"step_index":2`, 1),
-		"order":   strings.Replace(string(data), `"step_index":0`, `"step_index":1`, 1),
-		"partial": strings.TrimSuffix(string(data), "\n") + "\n" + `{"step_index":2,"type":"USER_IN`,
-		"no line": strings.TrimSuffix(string(data), "\n"),
+		"gap after report": strings.Replace(string(data), `"step_index":1`, `"step_index":2`, 1),
+		"order":            strings.Replace(string(data), `"step_index":0`, `"step_index":1`, 1),
+		"negative":         strings.Replace(string(data), `"step_index":0`, `"step_index":-1`, 1),
+		"partial":          strings.TrimSuffix(string(data), "\n") + "\n" + `{"step_index":2,"type":"USER_IN`,
+		"no line":          strings.TrimSuffix(string(data), "\n"),
+	} {
+		os.WriteFile(path, []byte(broken), 0o600)
+		if turn, err := agyTurnSince(a.readyTarget()); turn || !errors.Is(err, errHistoryUnread) {
+			t.Fatalf("%s: %v %v", name, turn, err)
+		}
+	}
+	a.transcript(t, "user", "model", "ready:3", "model")
+	preData, _ := os.ReadFile(path)
+	for name, broken := range map[string]string{
+		"duplicate before report":  strings.Replace(string(preData), `"step_index":1`, `"step_index":0`, 1),
+		"decreasing before report": strings.NewReplacer(`"step_index":0`, `"step_index":2`, `"step_index":1`, `"step_index":1`).Replace(string(preData)),
 	} {
 		os.WriteFile(path, []byte(broken), 0o600)
 		if turn, err := agyTurnSince(a.readyTarget()); turn || !errors.Is(err, errHistoryUnread) {

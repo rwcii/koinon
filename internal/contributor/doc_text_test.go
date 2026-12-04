@@ -37,7 +37,7 @@ func TestAntigravityReviewSessionDenyRules(t *testing.T) {
 	if !slices.Equal(rules, want) {
 		t.Fatalf("review-session deny rules = %q, want %q", rules, want)
 	}
-	for _, skill := range []string{"peer-review", "refusal-review"} {
+	for _, skill := range []string{"peer-review", "source-review"} {
 		doc := read(t, "agents/skills/"+skill+"/SKILL.md")
 		if !strings.Contains(doc, "installed family guide") {
 			t.Errorf("%s lacks the installed family guide reference", skill)

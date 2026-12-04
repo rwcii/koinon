@@ -42,12 +42,11 @@ decisions; MCP still registers and renews its calling session as usual. Adopt an
 
 `koinon install`, and the daemon at each start, write a skill entry for each catalog skill for
 you, next to the managed cycle's `koinon-pickup`: `koinon-spin-up`, `koinon-spin-down`,
-`koinon-recover-team`, `koinon-coordinate`, `koinon-manage`, `koinon-peer-tmux`, `koinon-handoff`,
-`koinon-check`, `koinon-ship`,
-`koinon-release`, `koinon-pair`, `koinon-peer-review`, `koinon-refusal-review`, `koinon-sprint`,
-`koinon-preflight`, `koinon-provenance`, `koinon-record`, `koinon-refusal-audit`,
-`koinon-sprint-closeout`, `koinon-standards-audit`, `koinon-standards-review` and
-`koinon-guide` ([INSTALL.md](INSTALL.md#install), step 7). Claude Code, Codex, and OpenCode,
+`koinon-recover-team`, `koinon-coordinate`, `koinon-manage`, `koinon-peer-tmux`, `koinon-handoff`, `koinon-check`, `koinon-ship`,
+`koinon-release`, `koinon-pair`, `koinon-peer-review`, `koinon-source-review`, `koinon-sprint`,
+`koinon-preflight`, `koinon-provenance`, `koinon-record`, `koinon-source-audit`,
+`koinon-comment-audit`, `koinon-sprint-closeout`, `koinon-standards-audit`,
+`koinon-standards-review` and `koinon-guide` ([INSTALL.md](INSTALL.md#install), step 7). Claude Code, Codex, and OpenCode,
 agy and Grok when they are on the computer, get them; DeepSeek does not. Run them as
 `/koinon-spin-up` in Claude Code or `$koinon-spin-up` in Codex. Each one loads its catalog
 item, so the procedure is the installed release's, and the procedure reads this repository's
@@ -273,7 +272,7 @@ native identity on every call. A shell client names its registered session expli
 koinon guide --agent codex
 koinon peers --as "codex:$CODEX_THREAD_ID"
 koinon send --as "codex:$CODEX_THREAD_ID" VERIFIED_PEER 'short message'
-koinon inbox --as "codex:$CODEX_THREAD_ID" --after 0
+koinon inbox --as "codex:$CODEX_THREAD_ID"
 koinon ack --as "codex:$CODEX_THREAD_ID" LAST_HANDLED_SEQUENCE
 ```
 
@@ -362,7 +361,8 @@ UNIX_SECONDS --as FAMILY:ID`, with optional `--order`, `--where`, `--agent-text`
 `--no-commands` and `--no-recipients` store an empty list) and
 change them with `decision_edit` (`koinon decision edit --reference REF --if-revision N ...`).
 Agents read decision status with `decision_list` (`--filter waiting|active|returned|in_progress|archived|mine`,
-paged with `--after`) and `decision_get` (`--reference REF`).
+paged with `--after`) and `decision_get` (`--reference REF`). For a local state filter,
+`repository` (`--repository`) limits the summaries to the exact registered repository.
 
 ### Write and read cards
 
@@ -420,7 +420,8 @@ message and a wake that name the verdict ID, for every verdict, so the author of
 knows that you read it. An agent reads it with
 `decision_get` (`koinon decision get`), handles it and acknowledges it with `decision_ack`
 (`koinon decision ack --verdict ID`); `decision_pending` (`koinon decision pending`) lists
-the verdicts it has not acknowledged. When the approved work is done, the agent closes the
+the verdicts it has not acknowledged. Use MCP `summary: true` or CLI `--summary` to
+list verdict references and status without card text. When the approved work is done, the agent closes the
 item with `decision_close` (`koinon decision close --reference REF --if-revision N --key KEY
 --deadline UNIX_SECONDS`), which archives it. An agent edit of a decided item reopens it for a
 new verdict; `decision_history` pages every verdict with its snapshot.
@@ -613,6 +614,8 @@ published name. The dashboard reports the corresponding unknown reason, includin
 need confirmation within two minutes and live in memory, so a restart makes them unknown
 until a new report. A naming result never proves that a peer is busy or has read its inbox.
 
+`peers` accepts `same_repository` and `active` to narrow the result. Use
+`koinon peers --same-repository --active` on the CLI. The caller's own row stays.
 `peers` shows `role`, `address` and `holds_address` (false/empty fields are omitted), with
 `alias` only on the active holder. An active holder keeps its address. Without one, exactly
 one active qualifier takes it; multiple qualifiers leave it unheld and the dashboard reports
@@ -801,6 +804,22 @@ koinon context threshold NAME 60                      # NAME's own threshold
 koinon context threshold NAME family                  # back to the family threshold
 ```
 
+Read the managed cycle instructions with `koinon guide --agent FAMILY --section managed-cycle`.
+Managed pickup reports the next action and ends its turn (PDR 006, Decision 4). When work is ready, the
+cycle's continuation notice starts the next turn through the session's own inbox.
+
+To check headroom, pass a measured fresh-session size with
+`koinon context show --pickup-peer NAME --pickup-base-tokens N`. For sessions that
+report a usage percentage, the command estimates the effective window from the
+current context's input tokens and the positive percentage. It returns
+`window_unknown` when either is unavailable. For sessions without a reported
+percentage, it uses the reported token window if available. Set
+`--pickup-window-tokens N` to supply an independently measured window. The command
+compares the base plus 20,000 tokens with the threshold for that window and reports
+the result without changing cycle settings. The estimate can vary when the reported
+percentage is rounded. The result is `fits`, `at_or_above_threshold`, `window_unknown`,
+or `peer_not_found`. With `--json`, read the `pickup_headroom` object described in PROTOCOL.md.
+
 Agents use the MCP tools `context_show`, `context_set`, `context_enable` and
 `context_threshold`; without `peer`, `context_enable` and `context_threshold` change the
 calling session. `koinon context show` also shows a waiting dialog. Without the dashboard, answer
@@ -820,9 +839,13 @@ custom-consumer arguments and keyed retries, require the current holder or retur
 
 `inbox` returns session and participant messages, each tagged `inbox`. Track `after` and
 `participant_after` separately; the top-level sequence state describes the session and the
-`participant` object describes the participant. Page both until their `more` flags are false.
+`participant` object describes the participant. An omitted `after` or `participant_after`
+starts after that inbox's acknowledged sequence, so `inbox` with no arguments returns only the
+unacknowledged messages. Give 0 to read the history (WDR 005, Decision 2). Page both until their `more`
+flags are false.
 Acknowledge only handled messages with `through` and `participant_through` respectively.
-CLI examples: `koinon inbox --as FAMILY:ID --after 0 --participant-after 0` and
+The CLI uses the same acknowledged defaults. To read history, use
+`koinon inbox --as FAMILY:ID --after 0 --participant-after 0`. To acknowledge, use
 `koinon ack --as FAMILY:ID --participant 7 3` (participant through 7, session through 3).
 A holder sends with its address as `sender_name`, so replies follow the participant. A
 send to an exact peer name remains in that native session's inbox.

@@ -10,17 +10,18 @@ import (
 // PeerObservation deliberately excludes terminal targets and private session metadata.
 // Known is false when no current value exists; Reason explains why.
 type PeerObservation struct {
-	Known          bool   `json:"known"`
-	Reason         string `json:"reason,omitempty"`
-	Source         string `json:"source,omitempty"`
-	At             int64  `json:"at,omitempty"`
-	ConfirmedAt    int64  `json:"confirmed_at,omitempty"`
-	StaleAfterMS   int64  `json:"stale_after_ms"`
-	ID             string `json:"id,omitempty"`
-	State          string `json:"state,omitempty"`
-	LimitTokens    *int64 `json:"limit_tokens,omitempty"`
-	UsedTokens     *int64 `json:"used_tokens,omitempty"`
-	UsageAvailable *bool  `json:"usage_available,omitempty"`
+	Known          bool     `json:"known"`
+	Reason         string   `json:"reason,omitempty"`
+	Source         string   `json:"source,omitempty"`
+	At             int64    `json:"at,omitempty"`
+	ConfirmedAt    int64    `json:"confirmed_at,omitempty"`
+	StaleAfterMS   int64    `json:"stale_after_ms"`
+	ID             string   `json:"id,omitempty"`
+	State          string   `json:"state,omitempty"`
+	LimitTokens    *int64   `json:"limit_tokens,omitempty"`
+	UsedTokens     *int64   `json:"used_tokens,omitempty"`
+	UsedPercent    *float64 `json:"used_percent,omitempty"`
+	UsageAvailable *bool    `json:"usage_available,omitempty"`
 }
 
 // PeerStatus carries public peer identity plus the same current observations as the dashboard.
@@ -99,7 +100,7 @@ func (s *Store) peerStatus(ctx context.Context, caller *Key, name string) (PeerS
 			case "model":
 				o.ID = v.ID
 			case "context":
-				o.LimitTokens, o.UsedTokens, o.UsageAvailable = v.LimitTokens, v.UsedTokens, v.UsageAvailable
+				o.LimitTokens, o.UsedTokens, o.UsedPercent, o.UsageAvailable = v.LimitTokens, v.UsedTokens, v.UsedPercent, v.UsageAvailable
 			case "activity":
 				o.State = v.State
 			}

@@ -82,18 +82,24 @@ func (d *Daemon) decisionRoutes(mux *http.ServeMux) {
 	})
 	mux.HandleFunc("POST /v1/decisions/list", func(w http.ResponseWriter, r *http.Request) {
 		var request struct {
-			Caller   Key    `json:"caller"`
-			Filter   string `json:"filter"`
-			After    int64  `json:"after"`
-			Limit    int    `json:"limit"`
-			Computer string `json:"computer"`
-			Pair     string `json:"pair"`
+			Caller     Key    `json:"caller"`
+			Filter     string `json:"filter"`
+			Repository string `json:"repository"`
+			After      int64  `json:"after"`
+			Limit      int    `json:"limit"`
+			Computer   string `json:"computer"`
+			Pair       string `json:"pair"`
 		}
 		if err := decode(w, r, &request); err != nil {
 			failure(w, err)
 			return
 		}
 		if request.Computer != "" || request.Pair != "" {
+			if request.Repository != "" {
+				// The bounded pickup filter is for local state lists (#909).
+				failure(w, decisionInvalid("repository", "cannot filter cards on another computer"))
+				return
+			}
 			if request.Filter != "mine" {
 				failure(w, decisionInvalid("filter", "must be mine for another computer"))
 				return
@@ -102,7 +108,7 @@ func (d *Daemon) decisionRoutes(mux *http.ServeMux) {
 			d.remoteRespond(w, request.Caller, page, err)
 			return
 		}
-		page, err := d.store.DecisionList(r.Context(), request.Caller, request.Filter, request.After, request.Limit)
+		page, err := d.store.decisionList(r.Context(), request.Caller, request.Filter, request.Repository, request.After, request.Limit)
 		if err != nil {
 			failure(w, err)
 			return
@@ -192,6 +198,7 @@ func (d *Daemon) decisionRoutes(mux *http.ServeMux) {
 			Limit    int    `json:"limit"`
 			Computer string `json:"computer"`
 			Pair     string `json:"pair"`
+			Summary  bool   `json:"summary"`
 		}
 		if err := decode(w, r, &request); err != nil {
 			failure(w, err)
@@ -199,6 +206,9 @@ func (d *Daemon) decisionRoutes(mux *http.ServeMux) {
 		}
 		if request.Computer != "" || request.Pair != "" {
 			page, err := d.RemoteDecisionPending(r.Context(), request.Caller, request.Computer, request.Pair, request.After, request.Limit)
+			if request.Summary {
+				page.DecisionPendingPage = page.Summarized()
+			}
 			d.remoteRespond(w, request.Caller, page, err)
 			return
 		}
@@ -206,6 +216,9 @@ func (d *Daemon) decisionRoutes(mux *http.ServeMux) {
 		if err != nil {
 			failure(w, err)
 			return
+		}
+		if request.Summary {
+			page = page.Summarized()
 		}
 		d.store.ToolCall(request.Caller)
 		respond(w, 200, map[string]any{"ok": true, "result": page})

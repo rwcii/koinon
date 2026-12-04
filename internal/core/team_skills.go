@@ -2,6 +2,7 @@ package core
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -42,6 +43,55 @@ func InstallTeamSkill(path string, skill TeamSkill) (string, error) {
 		}
 	}
 	return InstallSkillFile(path, skill.Content)
+}
+
+// RetiredTeamSkillNames returns renamed or retired Koinon-owned skill entry names.
+func RetiredTeamSkillNames() []string {
+	return []string{"koinon-refusal-review", "koinon-refusal-audit"}
+}
+
+// RemoveRetiredTeamSkill removes an intact retired Koinon-owned skill entry at path.
+func RemoveRetiredTeamSkill(path string) (string, error) {
+	if linkedEntry(path) {
+		return "kept", nil
+	}
+	if _, err := os.Lstat(path); errors.Is(err, os.ErrNotExist) {
+		return "absent", nil
+	} else if err != nil {
+		return "", err
+	}
+	data, err := readBounded(path, 64<<10)
+	if err != nil || !retiredTeamSkillIntact(filepath.Base(filepath.Dir(path)), data) {
+		return "kept", nil
+	}
+	if err := os.Remove(path); err != nil {
+		return "", err
+	}
+	os.Remove(filepath.Dir(path))
+	return "removed", nil
+}
+
+var retiredTeamSkillDescriptions = map[string][]string{
+	"koinon-refusal-review": {
+		"Review another agent family's frozen commit for new refusals, gates and restrictions that have no source, and for maintainer decisions recorded without their context, and record a commit-bound verdict.",
+	},
+	"koinon-refusal-audit": {
+		"Audit a whole repository for refusal traps, once and on request. A refusal trap is text, a setting, a hook, a code condition or a test that blocks approved work with no source. Produces one inventory grouped by root cause, and one fix proposal for each root cause. Use when agents refuse legitimate work or ask for the same approval again and again.",
+	},
+}
+
+func retiredTeamSkillIntact(name string, data []byte) bool {
+	item, ok := strings.CutPrefix(name, "koinon-")
+	if !ok || item == "" {
+		return false
+	}
+	facts := ".koinon/skills/" + item + ".md"
+	for _, desc := range retiredTeamSkillDescriptions[name] {
+		if string(data) == teamSkillContent(name, item, facts, desc) {
+			return true
+		}
+	}
+	return false
 }
 
 // TeamSkills returns the skill entries other than koinon-pickup, one for each skill of the

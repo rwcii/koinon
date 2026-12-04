@@ -366,7 +366,7 @@ and maintainer keys.
 | `POST /v1/sessions/register` | Register or reactivate one session identified by `(family, id)`. |
 | `POST /v1/sessions/renew` | Renew an active session's expiry. |
 | `POST /v1/sessions/retire` | Mark an active session retired, retaining its record. |
-| `POST /v1/peers` | Each session's `name`, held `alias`, `family`, `state`, `repository`, optional `role` and `address`, true-only `holds_address` and `subagent`, and optional `succession` and fresh `naming`, for an active caller; never a wake target, directory or session ID. The caller's own row has true-only `self`, matched by its family and session; when the list is truncated, that row follows the listed rows, before the maintainer row. |
+| `POST /v1/peers` | Each session's `name`, held `alias`, `family`, `state`, `repository`, optional `role` and `address`, true-only `holds_address` and `subagent`, and optional `succession` and fresh `naming`, for an active caller; never a wake target, directory or session ID. Optional `same_repository` keeps local rows in the caller's repository and keeps only the caller's row outside a repository. Optional `active` keeps active rows. The caller's own row always stays, marked with true-only `self` (#909). When the list is truncated, the caller's row follows the listed rows, before the maintainer row. |
 | `POST /v1/peers/status` | Resolve a published peer name or held alias and read public identity plus observed model, context and activity for an active caller. |
 | `POST /v1/messages/send` | Store one message for the session that a peer name or alias names, or queue one to NAME@COMPUTER on a paired computer; `reply_to` answers a message from another computer on its pair. |
 | `POST /v1/inbox/read` | Read session and held participant inboxes after their independent sequences. |
@@ -616,10 +616,17 @@ calling session). Without `peer`, a request with a caller names the caller's own
   peer name) and returns `families` (mode, threshold, error) and up to 100 `sessions` by peer
   name after it, with `next_after` when a full page may continue (`koinon context show` reads
   every page). Each is an active agent session's `peer`, `family`, `enabled`,
-  `enable_revision`, `mode`, `threshold`, `threshold_source` (`session` or `family`),
+  `enable_revision`, `mode`, and observed `limit_tokens`, `used_tokens`,
+  `used_percent` and Claude's `occupied_tokens` when available,
+  `threshold`, `threshold_source` (`session` or `family`),
   `available`, `unavailable`, `eligible`, `reason`, and its newest cycle's `cycle_id`,
   `cycle_revision`, `cycle_state`, `cycle_reason` and waiting native `dialog` (`lines`,
   `options`, `digest`). The table shows the cycle's reason after its state.
+- The CLI's `context show --json` adds `pickup_headroom` when `--pickup-peer` and
+  `--pickup-base-tokens` are supplied. It contains `peer`, `required_tokens`,
+  and `state` (`fits`, `at_or_above_threshold`, `window_unknown` or `peer_not_found`).
+  When a window is available, `threshold_tokens` gives the threshold and
+  `window_source` is `measured`, `estimated_from_usage` or `reported`.
 - `POST /v1/context/set` (`context_set` with `target_family`, `koinon context set`) takes
   `family`, `mode` and `threshold`, as `context-family-settings`.
 - `POST /v1/context/enable` (`context_enable`, `koinon context enable|disable`) takes `peer`
@@ -631,10 +638,12 @@ No route, command or MCP tool answers a native dialog: the Sessions page does, o
 session's own pane (#391).
 
 The trigger selection reads the session's state, Enable, family policy, cycle availability
-and its stored context observation. It is eligible when used tokens reach the threshold
-percentage of a positive limit (equality and use above the limit included), the context
-source is at most 120 seconds old and its last confirmation at most 90 seconds old, and the
-observation's native epoch has not been selected already. In `native_compaction` an older
+and its stored context observation. When `used_percent` is present, it must be between 0
+and 100 inclusive, and the trigger compares it with the threshold. When the percentage
+is absent, the trigger compares used tokens against the threshold percentage of a
+positive limit. Equality meets the threshold, as does usage above it. The context source
+must be at most 120 seconds old, its last confirmation at most 90 seconds old, and the
+observation's native epoch must not have been selected already. In `native_compaction` an older
 source also counts when the newest confirmation carries the reader's caught-up mark (#564,
 IDLE-COMPACT-564 in PDR 006, Decision 1). In `handoff_cycle` an older source counts when the newest
 confirmation carries that mark or the daemon reader's proof that an `opencode_server` or
@@ -645,8 +654,11 @@ than the daemon's clock is `observation_future`. Otherwise it names one reason:
 `context_cycle_unavailable`, `context_unknown`, `context_counts_unavailable`,
 `context_counts_invalid`, `epoch_unverified`, `observation_future`, `source_stale`,
 `confirmation_stale`, `below_threshold`, `awaiting_inbox_read` or
-`already_selected_for_epoch`. A new epoch, a fall below the threshold or a new Enable clears
-the selected epoch. `overwatch_name_conflict` applies to the
+`already_selected_for_epoch`. When the observation has no percentage and either token
+count is missing, the reason is `context_counts_unavailable`. An out-of-range percentage,
+or a counts-only reading with a nonpositive limit or negative usage, gives
+`context_counts_invalid`. A new epoch, a fall below the threshold or a new Enable clears the
+selected epoch. `overwatch_name_conflict` applies to the
 handoff cycle only. Selection writes nothing; the Sessions
 page shows its result and the source and confirmation ages. After a restart the observations
 are unknown, so no session is eligible until fresh native reports arrive.
@@ -727,7 +739,13 @@ caller, epoch, host, pane, socket or another session.
   and its `next` names the state and reason, says that no context clear will follow and that
   the session goes on with its work.
 - `POST /v1/cycles/pickup` (`context_cycle_pickup`) takes `cycle_id`, `revision`, the same file
-  name, `outcome` `resumed` or `paused` and a `report` of 1 to 1,024 UTF-8 bytes. A cycle at
+  name, `outcome` `resumed_next_turn`, `resumed` or `paused`, and a `report` of 1 to
+  1,024 UTF-8 bytes. `resumed_next_turn` also queues one `context_cycle_resume`
+  message in the successor's session inbox in the completion transaction with
+  `sender_family`, `sender_id` and `sender_name` all `koinon`. It names the cycle
+  and asks the session to continue from its report. The normal content-free
+  wake starts the next turn. The private report is kept in the cycle.
+  `resumed` and `paused` complete the cycle without scheduling a wake. A cycle at
   `reset_verified` or `waiting_pickup` completes when the caller runs under a new epoch (the
   epoch that the adapter proved) and is the requester itself or a managed successor: an active
   session of the same family in the same host and pane that holds the cycle's participant
@@ -799,7 +817,8 @@ pane, so its wake goes out. The codes are `status_busy` (a turn in progress), `s
 `turn_running` and `turn_not_ended` (Codex), `transcript_unread` (#592), or
 `pane_not_ready`. `history_unread` (a record that could not be read back to the ready report)
 and `input_queued` (input that the session accepted and has not started, such as Grok's queue or
-DeepSeek's inbox) wait without a new request; their timeout ends the cycle (#593). A `ready`
+DeepSeek's inbox) wait without a new request; their timeout ends the cycle (#593; for `agy`
+`ready_timeout.history_unread` Enable retention, see below, #897). A `ready`
 stage that sees `subagent_after_ready` (Claude, #456) or `turn_after_ready` (every family:
 Claude and Codex, #592; agy, Grok, OpenCode and DeepSeek, #593) asks again at once, the same
 way. An input refused before it was made, for a turn, unread history or queued input, returns
@@ -840,8 +859,8 @@ requester or successor, deleting it and the maintainer's holder choice for its a
 the cycle in their own transaction. A cycle that ends after an input whose effect is not
 proven (an intent, or `clear_received` without a proven reset) is `uncertain`, with the
 reason of whatever ended it. Failed, cancelled and uncertain cycles end the session's Enable; a
-later cycle needs a new Enable and a new handoff. One exception
-(READY-TIMEOUT-ENABLE-487 in PDR 006, Decision 2): a cycle that fails at its ready deadline
+later cycle needs a new Enable and a new handoff. PDR 006, Decision 2 records two exceptions.
+Under the October 31 decision, a cycle that fails at its ready deadline
 (`waiting_ready_timeout`), with no input event at any stage, keeps the Enable once for each
 epoch and Enable revision; the lifetime deadline (`cycle_timeout`) keeps the rule above. The
 session's Enable record holds the retry (schema 37: `kept_epoch`, `kept_revision`,
@@ -853,8 +872,15 @@ threshold then admits a cycle. A second such timeout in the same epoch and Enabl
 the Enable. The record survives a restart and the retention of finished cycles, which is
 unchanged. A new Enable (off to on) has a new revision, so it gives one more retry, and clears
 the selected crossing (#584); an Enable that is already on for the same session, host and pane
-changes nothing. Admission funds every remaining transition:
-a credit of 4,411 pages covers 14 stages of 280 pages and a terminal outcome of 491. Each
+changes nothing. Under the December 3 decision (#897), an `agy` cycle that fails in `ready`
+with `ready_timeout.history_unread` and no input event keeps the Enable
+and writes an `enable_kept` event with reason `ready_timeout.history_unread`. It preserves
+the `waiting_ready_timeout` retry and leaves the crossing selected in memory until a new
+epoch or a reading below the threshold clears it. After a daemon restart, a fresh eligible
+reading can start another cycle in the same epoch. Admission funds every remaining transition:
+a credit of 4,760 pages covers 14 stages of 280 pages and a terminal outcome of 840.
+Cycles admitted before the increase keep their remaining credit, including the
+original 491-page terminal reservation. Each
 stage, and each audit record it writes, is a control write that debits 280 pages; the terminal
 outcome and these controls release the rest. The page debt includes every unfinished cycle's
 remaining credit ([derivation](docs/CONTEXT-CYCLE-STORAGE.md)). Finished cycles are kept for 30 days, at most
@@ -899,17 +925,21 @@ configuration directories and the Grok home (`$GROK_HOME`, else `~/.grok`) when 
 `koinon install` writes it for the person who runs it; neither writes into a repository (see
 [INSTALL.md](docs/INSTALL.md)). The install report lists it in `pickup_skills` and the other
 skill entries in `team_skills`, one row per file with `family`, `name` (for an entry), `path`
-and `result`: `created`, `replaced` or `unchanged` for an install, `removed` or `absent` for an
-uninstall, and `kept` for a file with other content at uninstall or a symbolically linked entry
-directory or file, which neither writes through. `opencode_commands` lists OpenCode's
-`commands/koinon-NAME.md` files, with `koinon-resume` for `koinon-pickup`, in the same rows
-(#603); a command file without an intact
-Koinon marker is `kept`. `koinon install --plan` reads these files with the same rules and writes
-none: a file that the install would create or replace gives `koinon install`, and a kept file
-gives nothing. A skill entry that is not a bounded regular file, or any entry path that cannot be
-inspected, ends the plan with `skill_entry_unreadable` (#741); an OpenCode command file that is
-not a small regular file is kept, as the install keeps it. A write the daemon cannot make is logged
-(`pickup_skill`, `write_failed`) and does not stop it. `koinon claude` adds no directory to a launch,
+and `result`: `created`, `replaced` or `unchanged` for an install, `removed` or `kept` on
+install for an intact or edited retired Koinon entry (#887; absent retired entries are
+omitted), `removed` or `absent` for an uninstall, and `kept` for a file with other content at
+uninstall or a symbolically linked entry directory or file, which neither writes through.
+`opencode_commands` lists OpenCode's `commands/koinon-NAME.md` files, with `koinon-resume`
+for `koinon-pickup`, in the same rows (#603); a command file without an intact Koinon marker
+is `kept`, and an install reports `removed` or `kept` for a retired command (#887). `koinon
+install --plan` reads these files with the same rules and writes none: a file that the install
+would create or replace gives `koinon install`, and a kept file gives nothing. A skill entry
+that is not a bounded regular file, or any entry path that cannot be inspected, ends the plan
+with `skill_entry_unreadable` (#741); an OpenCode command file that is not a small regular
+file is kept, as the install keeps it. A write the daemon cannot make is logged
+(`pickup_skill`, `team_skill`, or `opencode_command` with `write_failed`) and does not stop
+it; the daemon also logs `team_skill` and `opencode_command` events for `removed` and `kept`
+retired entries (and `kept` OpenCode commands). `koinon claude` adds no directory to a launch,
 and the cycle adds none to a running session.
 
 The adapter is ready for input when the registry `status` is `idle` or `shell` and the input
@@ -1045,15 +1075,18 @@ idle composer below the latest banner, with nothing of a turn between them.
 Before the clear, a user input after the ready report asks again (`turn_after_ready`, #593).
 agy 1.4.12 writes the conversation's transcript to
 `~/.gemini/antigravity-cli/brain/CONVERSATION/.system_generated/logs/transcript.jsonl`, one step
-per line with `step_index` 0, 1, 2 and so on; its times have only seconds, so the step order
+per line with non-negative `step_index` values; its times have only seconds, so the step order
 places the report: the first step with a `call_mcp_tool` call of Koinon's `context_cycle_ready`
 whose arguments name the cycle and the request revision that the report answered. A repeated
 or refused call later is not the report. A `USER_INPUT` step after it is a turn: agy records a
 prompt and a message that Koinon types into the pane that way. Its model's steps
 (`PLANNER_RESPONSE`, `GENERIC`) and its own (`SYSTEM_MESSAGE`, `CHECKPOINT`) are not. Koinon
-reads only the step's kind, source, index and the Koinon call's arguments, never the text. A
-transcript that is missing, over 16 MiB, changes during the read or ends in a partial line, a step
-out of order, no such call, and a step after it of another kind or source is `history_unread`:
+reads only the step's kind, source, index and the Koinon call's arguments, never the text.
+Strictly increasing `step_index` values with gaps before and including the ready report are
+accepted; after the ready report, each step must advance `step_index` by `+1` (#897). A
+transcript that is missing, over 16 MiB, changes during the read or ends in a partial line, a
+negative, duplicate or decreasing `step_index`, a gap or out-of-order step after the ready
+report, no such call, and a step after it of another kind or source is `history_unread`:
 the cycle waits and asks for no new handoff. The clear reads the transcript again after the
 Enter's proof and fence, right before the key; a turn found then erases the typed `/clear` and
 returns the cycle to `ready`.
@@ -1095,7 +1128,8 @@ the host leading the terminal's foreground process group, every other member of 
 ancestor of the host or a descendant that is no agent CLI (Grok keeps its `koinon mcp` servers
 and its status-line command in their own groups), and the cycle's fence. The host's command is
 also read at each proof, because an exec keeps the PID and start: it must be a Grok terminal
-session using `grok-native`, `grok`, `grok-linux-x86_64`, or `grok-linux-aarch64` (see the
+session using `grok-native`, `grok`, `grok-linux-x86_64`, `grok-linux-aarch64`, or
+`grok-VERSION-OS-ARCH` (see the
 [Linux installer evidence](docs/sprints/2026-10-12-grok-family/spike.md#linux-installer-executable-names-843)).
 The Grok executable check ignores the ` (deleted)` suffix that Linux reports for a replaced
 executable. Koinon refuses a Grok process with arguments that begin with `agent leader`.
@@ -1662,8 +1696,11 @@ its native session sent; another sender's message reads as
   sub-agent, or a host that cannot be read, and its lifetime passed); or `lapsed` (its host
   runs, but its registration expired before a check kept it, as while the daemon was stopped;
   its next tool call registers it again).
-- Read takes `caller`, `after` and optional `participant_after` (both default 0), and
-  `limit` (1–100, default 50) per inbox. The reply's `inbox` has `messages`, `last_seq`,
+- Read takes `caller`, optional `after` and optional `participant_after`, and
+  `limit` (1–100, default 50) per inbox. An omitted `after` or `participant_after` starts
+  that inbox after its `acked_through`, so a reader that gives no cursor gets only the
+  messages that it has not acknowledged. Give 0 to read retained history (WDR 005,
+  Decision 2). The reply's `inbox` has `messages`, `last_seq`,
   `acked_through` and `more` for the session; while a participant is held it adds
   `participant: {address, last_seq, acked_through, more}`. Messages are ordered within each
   inbox, session first then participant, and tagged `inbox: session|participant`. Each inbox
@@ -1706,9 +1743,10 @@ It has an inbox, never expires, has no repository, alias or wake target, and is 
 counts leave it out. No `/v1/` caller can act as it, register it, renew it or retire it
 (`invalid_request`); only the dashboard and a maintainer token (see Maintainer mode) send,
 read and acknowledge as the maintainer.
-The daemon itself puts notices in the maintainer's inbox with `sender_name` `koinon`: today
-only the notice that messages failed (see Handled wakes). Such a notice holds fixed text,
-message IDs, a recipient name and reason codes, never peer text.
+The daemon sends the maintainer a message failure notice with `sender_name` `koinon`
+(see Handled wakes). The notice holds fixed text, message IDs, a recipient name and
+reason codes. The daemon also sends managed pickup continuations as `koinon` to the
+successor's session inbox.
 
 A message that the dashboard or a maintainer client sends as this session reaches the
 recipient with `sender_family` `maintainer` and `sender_name` `maintainer`. Because `/v1/`
@@ -1750,7 +1788,8 @@ and positive `host_pid`, and an optional `role` (see Participants and roles). Gr
 launcher passes to Grok as `--session-id`; other families refuse it. OpenCode also requires `address` (literal loopback with a nonzero
 port) and `password` (64 hex characters). Other families refuse those credential fields.
 Optional `background: true` is accepted only for Claude; `job_id` cannot be supplied at
-creation. `POST /v1/launches/job` takes `launch_id` and `job_id`, recording the native job ID
+creation.
+`POST /v1/launches/job` takes `launch_id` and `job_id`, recording the native job ID
 after startup: eight lower-case hex characters, or a canonical lower-case full session ID.
 Repeating the same ID succeeds; changing an already recorded ID returns `session_conflict`. `POST /v1/launches/retire` takes `launch_id` and deletes only a background
 launch with no recorded job ID; a recorded job prevents deletion with `session_conflict`.
@@ -2588,6 +2627,9 @@ of items. Reads move no inbox read or acknowledgement marker and no memory curso
   item has one (#612)), `more` and
   `next_after`. An item does not appear twice in a walk; an item that matches during the
   whole walk appears once; an item whose match changes during the walk appears at most once.
+  With `repository`, a local state filter matches the exact `author_repository` before
+  the page limit (#909). The repository filter applies only to local state lists.
+  Combining it with `mine`, `computer` or `pair` returns `invalid_request`.
 - `POST /v1/decisions/get`, `list` (with `filter` `mine` only), `pending` and `ack` also take
   `computer` (a paired computer's current name) or `pair` (its pair ID, which wins), and `get`
   takes `reference` as `REFERENCE@COMPUTER`: the call then runs at that computer over the link
@@ -2680,11 +2722,12 @@ acknowledgements do not change.
   256 KiB and always holds one: the largest verdict, every snapshot and note field at its
   limit in characters with the longest JSON escape, serializes below that.
 - `POST /v1/decisions/pending` takes `caller`, optional `after` (a verdict ID) and `limit`
-  (1–100) and returns the caller's `queued` deliveries (its peer name and the participant
+  (1–100), and optional `summary`, and returns the caller's `queued` deliveries (its peer name and the participant
   address it holds) as `deliveries` (`verdict_id`, `reference`, `verdict`, `revision`, `at`,
   `superseded_at`, and `entry` for a recorded verdict, #536) with `more` and `next_after`,
   also after the inbox message failed or aged out. A reopen or a withdrawal does not acknowledge
-  a delivery; `superseded_at` shows it.
+  a delivery; `superseded_at` shows it. With `summary` true, the deliveries leave out
+  `entry`, so a long list stays small; `decision_get` reads a verdict's card text (#909).
 - `POST /v1/decisions/ack` takes `caller` and `verdict_ids` (1–32) and sets the caller's
   queued deliveries of those verdicts `acknowledged` with the time; it returns
   `acknowledged`, the IDs it changed. A repeated or late acknowledgement changes nothing. It
@@ -2803,7 +2846,7 @@ fact: a `.koinon/skills/ship.md` that holds it stays valid, and Koinon ignores i
 `koinon mcp` is a stdio MCP server: newline-delimited JSON-RPC 2.0 with `initialize` (protocol
 versions `2025-06-18`, `2025-03-26` and `2024-11-05`; another requested version gets
 `2025-06-18`), `ping`, `tools/list` and `tools/call`. Other methods get error -32601; a message
-longer than 1 MiB gets -32700. Its tools are `peers`, `peer_status` (`peer`), `send` (`to`, `body`, optional `reply_to`), `inbox` (`after`,
+longer than 1 MiB gets -32700. Its tools are `peer_status` (`peer`), `send` (`to`, `body`, optional `reply_to`), `peers` (optional `same_repository`, `active`), `inbox` (optional `after`,
 `participant_after`, `limit`), `ack` (`through`, `participant_through`) and `delivery` (`message_id`), and `memory_status`, `memory_sync`,
 `memory_ack`, `memory_record` and `memory_recall` with the fields of the memory routes, and
 `work_create`, `work_get`, `work_list`, `work_propose`, `work_edit`, `work_start`, `work_update`,
@@ -2871,7 +2914,7 @@ call whose arguments hold `caller`, `family`, `id`, `as`, `session` or `session_
 | Antigravity | `_meta["antigravity.google/conversation_id"]`. |
 | Claude | `CLAUDE_CODE_SESSION_ID` in the server's environment, only when `initialize` names the client `claude-code` and the server's parent process is a Claude Code executable. |
 | OpenCode | The `koinon_session` argument that the Koinon plugin sets from the calling session's ID; accepted only from the `opencode` client. |
-| Grok | `GROK_SESSION_ID` in the server's environment, only when `initialize` names the client `grok-shell-koinon` and the server's parent is a Grok terminal process. The parent's executable basename must be `grok-native`, `grok`, `grok-linux-x86_64`, or `grok-linux-aarch64`. Koinon ignores the Linux ` (deleted)` executable suffix. The arguments only distinguish the leader from a terminal session. Koinon returns `grok_leader_mode` for arguments that begin with `agent leader`. Koinon supports Grok's default mode only, because a leader-mode server has the first terminal's directory and pane. A Grok sub-agent's call carries its parent's `GROK_SESSION_ID` with no per-call marker and acts as the parent session (PDR 001, Decision 2). |
+| Grok | `GROK_SESSION_ID` in the server's environment, only when `initialize` names the client `grok-shell-koinon` and the server's parent is a Grok terminal process. The parent's executable basename must be `grok-native`, `grok`, `grok-linux-x86_64`, `grok-linux-aarch64`, or `grok-VERSION-OS-ARCH` where VERSION is `X.Y.Z` or `X.Y.Z-suffix` and OS-ARCH is `linux` or `macos` with `x86_64` or `aarch64` (#901). Koinon ignores the Linux ` (deleted)` executable suffix. The arguments only distinguish the leader from a terminal session. Koinon returns `grok_leader_mode` for arguments that begin with `agent leader`, including for a versioned name. Koinon supports Grok's default mode only, because a leader-mode server has the first terminal's directory and pane. A Grok sub-agent's call carries its parent's `GROK_SESSION_ID` with no per-call marker and acts as the parent session (PDR 001, Decision 2). |
 
 Claude keeps the MCP server's startup `CLAUDE_CODE_SESSION_ID` as the registered caller
 through `/clear`. The registry's new transcript epoch proves the cycle while the registration
@@ -3585,7 +3628,10 @@ object: the discovery fields (`name`, held `alias`, `family`, registration `stat
 `repository`), `observed_at` in Unix milliseconds, and `model`, `context`, `activity`.
 Each group has `known` and `stale_after_ms`; an unknown group has `reason` and no value fields.
 A context report may carry `epoch`, the native transcript or thread it was read from; the
-daemon keeps it for the context policy and returns it in no view. A `codex_rollout` context
+daemon keeps it for the context policy and returns it in no view. A `claude_statusline`
+context report may carry `occupied_tokens`, the positive sum of the input, cache creation
+and cache read token counts in Claude's `current_usage` object. The context view exposes
+this count for the pickup headroom estimate. A `codex_rollout` context
 report with an epoch may also carry `end`, its caught-up mark (#564): `rollout` (the file's
 device and inode, `DEVICE-INODE`), `size` (where the read ended) and `turn` (the last turn's
 ID). The reader sends it only when it read the rollout to its end after a complete record,
@@ -3599,7 +3645,8 @@ not depend on them, because the adapter reads the rollout itself before its firs
 daemon keeps the mark for the context policy and returns it in no view.
 A known group carries `source`, source timestamp `at`, last confirmation timestamp
 `confirmed_at`, and its allowlisted value fields: model `id`; context `limit_tokens`,
-`used_tokens`, `usage_available` when reported; activity `state`. Source time may be old while
+`used_tokens`, `used_percent` (finite percentage in `[0, 100]`, when reported by the source),
+`usage_available` when reported; activity `state`. Source time may be old while
 confirmations remain fresh. Activity expires after 120,000 ms without confirmation; model
 and context after 1,800,000 ms. Reads share the dashboard projection and a two-second budget
 for provider reads. No native session ID, terminal target, wake metadata or credentials are
@@ -3612,7 +3659,7 @@ activity. Message delivery and acknowledgement do not establish activity or inbo
 | Group | Sources |
 | --- | --- |
 | Model | `claude_statusline`; `codex_rollout` (the session's own rollout under `CODEX_HOME`) and `codex_mcp_meta` (`x-codex-turn-metadata.model` of a tool call); `agy_hook` (`modelName` of the Stop hook) and `agy_statusline` (`model.id` of the status-line input); `opencode_server` (`providerID/modelID` of the newest finished assistant message, see below); `dsh_projections` (`modelSelection.lastUsed` `provider/model` of a DeepSeek session's harness, see below); `grok_statusline` (`model.id` of the Grok status-line input) |
-| Context | `claude_statusline` (`context_window_size`, `total_input_tokens`; epoch: the transcript `session_id`); `codex_rollout` (`model_context_window`, `last_token_usage.input_tokens`; epoch: the rollout's thread); `agy_statusline` (`context_window.context_window_size`, `context_window.total_input_tokens`; epoch: the `conversation_id`); `opencode_server` (a launched OpenCode session's newest finished assistant message and its model's `limit.context`; epoch: the OpenCode session ID; see below); `dsh_projections` (a DeepSeek session's `contextPressure` and the usage event that it came from; epoch: the harness session ID; see below); `grok_statusline` (`context_window.context_window_size`, `context_window.context_tokens`; epoch: the Grok session ID) |
+| Context | `claude_statusline` (`context_window_size`, `total_input_tokens`, and `used_percentage` as `used_percent` when present and valid in `[0, 100]`, which takes precedence for threshold checks while preserving the raw counts (#908); epoch: the transcript `session_id`); `codex_rollout` (`model_context_window`, `last_token_usage.input_tokens`; epoch: the rollout's thread); `agy_statusline` (`context_window.context_window_size`, `context_window.total_input_tokens`; epoch: the `conversation_id`); `opencode_server` (a launched OpenCode session's newest finished assistant message and its model's `limit.context`; epoch: the OpenCode session ID; see below); `dsh_projections` (a DeepSeek session's `contextPressure` and the usage event that it came from; epoch: the harness session ID; see below); `grok_statusline` (`context_window.context_window_size`, `context_window.context_tokens`; epoch: the Grok session ID) |
 | Activity | `claude_registry` (the parent Claude process's registry record for this session, `entrypoint: cli`; `shell`, the prompt with a background shell task running, is idle); `codex_rollout` (task started and completed); `agy_hook` (idle at Stop), `agy_statusline` (`agent_state`: `idle`; `working` and `tool_use` are busy) and `mcp_call` (an agy tool call); `opencode_status` (`GET /session/status` on a launched OpenCode server, with its password, cached 5 seconds) |
 | Terminal | `tmux_env`: the MCP server's `TMUX` and `TMUX_PANE`, and the pane's session name |
 | Naming | `koinon_mcp`: the last terminal naming result and the published name it was computed for; no socket or pane required |
@@ -3812,22 +3859,24 @@ rules of docs/PERMISSIONS.md: `family`, `settings_file`, `outcome` and, by outco
 `added`, `different`, `reason` or `note`. `outcome` is `present`, `missing`, `added`,
 `different` (the file sets a rule's key to another value and is kept), `unreadable` or
 `manual` (Grok, DeepSeek). Only a yes at a terminal adds rules, with the same refusals as the
-status line. When both Codex files need a rule, `additional_settings_file` names the command
+status line. When both Codex files need rules, `additional_settings_file` names the command
 rules file alongside `settings_file` for MCP configuration. The prompt names both files.
 If the user accepts and both writes succeed, `changed` lists both files.
-When only the command rule is missing or added, `settings_file` names `rules/koinon.rules`.
+When only command rules are missing or added, `settings_file` names `rules/koinon.rules`.
 An explicit Codex MCP mode keeps `outcome: "different"` and `settings_file` for
-`config.toml`. The command rule can still appear independently in `missing` or `added`,
-with its file in `additional_settings_file`. If the MCP rule was added and the command
-rule write failed, the report is `added` with a `reason` and lists the `config.toml`
+`config.toml`. The command rules can still appear independently in `missing` or `added`,
+with their file in `additional_settings_file`. If the MCP rule was added and the command
+rules write failed, the report is `added` with a `reason` and lists the `config.toml`
 change in `changed`.
 A Codex command rule file error sets `command_rule_note` to the diagnostic and that
 file’s path. It leaves the MCP setting outcome available and offers only the rules that
-can be read. The agy result can include `project_check_source` for the discovered facts file
-and `project_check_note` for a lookup, read or validation failure. Missing Git, a missing
-worktree or a missing facts file gives no note. Setup skips the lookup when it removes the
-agy status line. Non-terminal setup and the corresponding `agents` entry for
-`koinon install --agent agy` report proposed rules without adding them. `koinon install`
+can be read. Claude, Antigravity, Codex and Grok can report `project_check_source` for the
+discovered facts file and `project_check_note` for a lookup, read or validation failure.
+Antigravity also uses `project_check_note` when the focused Go check rule is unavailable in
+the current worktree. Missing Git, a missing worktree or a missing facts file gives no note.
+Status-line removal skips the lookup. For Grok, `note` lists the launch approval rules from
+the facts when available (PDR 003, Decision 4). Non-terminal setup and the corresponding
+`agents` entry for `koinon install --agent agy` report proposed rules without adding them. `koinon install`
 at a terminal also reports `review`, one entry per family with
 `family`, `cli` and `configured` before its questions, `status_line` for a configured Claude,
 agy or Grok family (`current`, `needed`, `declined`, `changed` or `skipped`; when it cannot be

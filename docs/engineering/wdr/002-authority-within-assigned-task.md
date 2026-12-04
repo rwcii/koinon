@@ -3,7 +3,7 @@ wdr: "002"
 title: "Authority Within the Assigned Task"
 status: draft
 created: "2026-10-12"
-updated: "2026-12-02"
+updated: "2026-12-04"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -254,12 +254,16 @@ found. For peer requests, the maintainer's own boundary in Decision 2. Changed b
 ### Decision
 
 Agents read `koinon guide --agent FAMILY` from the installed binary at startup and after a
-reset, because the installed runtime can differ from the checkout. The guide describes that
-runtime. When the guide fails, the agent reports the failure and continues the task, such as
+manual reset, because the installed runtime can differ from the checkout. The guide describes that
+runtime. After a managed reset, pickup reads the installed guide's managed-cycle
+section within the budget in WDR 005, Decision 2. When the guide fails, the agent reports the failure and continues the task, such as
 repairing or testing registration.
 
 **Before #487:** the decision also had agents read the guide "after an error", and said the
 runtime can differ "until an authorized upgrade".
+
+**Before #909:** The installed guide had one form for startup and reset. The
+managed-cycle form now covers managed pickup (WDR 005, Decision 2).
 
 **Provenance:** `koinon guide` shipped in PR #186 (merge commit e2bc2f3). The AGENTS.md wording
 shipped in PR #207 (merge commit 10ea1e4); its first form, in PR #3 (merge commit 2963a38), was
@@ -451,3 +455,4 @@ private instruction file.
 | 2026-11-24 | Decision 6: Koinon's maintainer merges each promotion pull request into `main` since 2026-11-23 (WDR 004, Decision 8; #795) |
 | 2026-12-02 | Decision 3: record Robert Capps's approval of coordinator claim judgement before relay, single lead/design for shared work, card premise/scope checks, team metrics and one-line refusal reporting (#828) |
 | 2026-12-02 | Decision 7: record Robert Capps's approval of tracked sprint plan publication, handoff/pickup chunk-state tracking, and coordinator completion evidence (#873) |
+| 2026-12-04 | Decision 4: point to the approved managed-cycle guide scope in WDR 005, Decision 2 (#909) |

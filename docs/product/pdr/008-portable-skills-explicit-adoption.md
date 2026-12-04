@@ -93,10 +93,12 @@ handoff and pickup skills, and its own `koinon-pickup` entry, are PDR 006.
 
 The skills Koinon uses are the same files it offers. The binary embeds `agents/skills/*/SKILL.md`
 and the shared `AGENTS.md` and builds the catalog from those bytes; `koinon version` reports
-`catalog_digest`. The current source includes 22 skills: `refusal-review` and `coordinate` were
-added after the initial 13, and seven procedures that adopting projects brought (Decision 5), and
-setup items for shared instructions, discovery links, OpenCode wrappers, a guidance reference,
-permission recommendations and the preflight runner. `spin-up` handles first-run permission prompts
+`catalog_digest`. The current source includes 24 skills: `source-review` (renamed from
+`refusal-review`, #887) and `coordinate` were added after the initial 13, alongside
+`koinon-guide`, `comment-audit` (#887), and the procedures that adopting projects brought
+(Decision 5, with `refusal-audit` renamed to `source-audit` in #887), plus setup items for
+shared instructions, discovery links, OpenCode wrappers, a guidance reference, permission
+recommendations, the preflight runner and the pair quality reporter. `spin-up` handles first-run permission prompts
 and alerts in the new session's verified terminal. Skills read project facts (branches, checks,
 release steps) from `.koinon/skills/NAME.md`; each skill declares required and optional facts with
 defaults. `check`, `ship` and `release` have required facts, and of the Decision 5 skills
@@ -351,14 +353,15 @@ reported explicitly; adopted baselines and declines survive current-state update
 
 ### Decision
 
-The catalog carries seven more generic procedures that an adopting project wrote for its own
-work: `preflight`, `provenance`, `refusal-audit`, `standards-review`, `record`,
-`sprint-closeout` and `standards-audit` (#732). Their steps are generic; each project's values
-come from the fact headings that each skill declares, in `.koinon/skills/NAME.md` of that
-project, as for the other skills (Decision 1). `koinon install` and the daemon write their
-`koinon-NAME` entries as for every catalog skill (Decision 2). Koinon offers these seven. It
-adopts `preflight` for its own work (below) and none of the other six, so it has no fact file
-for them. LICENSE names "Robert Capps
+The catalog carries eight generic procedures that adopting projects and Koinon's review
+workflow provide: `preflight`, `provenance`, `source-audit` (renamed from `refusal-audit` in
+#887), `comment-audit` (added in #887), `standards-review`, `record`, `sprint-closeout` and
+`standards-audit` (#732, #887). Their steps are generic; each project's values come from the
+fact headings that each skill declares, in `.koinon/skills/NAME.md` of that project, as for
+the other skills (Decision 1). `koinon install` and the daemon write their `koinon-NAME`
+entries as for every catalog skill (Decision 2). Koinon offers these eight. It adopts
+`preflight` for its own work (below) and none of the other seven, so it has no fact file for
+them. LICENSE names "Robert Capps
 and Stratovera, LLC" as the copyright holder of Koinon, these skills included; the skills carry
 no notice of their own.
 
@@ -383,7 +386,7 @@ no notice of their own.
   follow the same constraints as the refusal-review and decision record skill, verifying that
   the decisions are memorialized in the appropriate tracked repo artifact, like a decision
   record, sprint document, etc. there shall be no running log of decisions." So
-  `refusal-audit` writes no decision file: it asks the owner each open item through the
+  `source-audit` (formerly `refusal-audit`, #887) writes no decision file: it asks the owner each open item through the
   project's decision process and records the answer in the tracked artifact that holds the
   rule, and a decision that no tracked artifact holds is not a source.
 - **Copyright:** asked which copyright holder the skills name, he answered in that project's
@@ -513,3 +516,4 @@ drift defect are ordinary corrections; they add no product decision.
 | 2026-11-25 | Decision 5: the preflight runner as a setup item and `koinon preflight brief` (#814) |
 | 2026-12-02 | Decision 5: sprint-closeout pair quality facts, the catalog reporter and preflight lens evidence (#858, WDR 003, Decision 3) |
 | 2026-12-02 | Decision 5: offer the preflight report privacy check as a standalone catalog item (#815) |
+| 2026-12-02 | Decisions 1 and 5: add `comment-audit` and rename `refusal-review` to `source-review` and `refusal-audit` to `source-audit` (#887, WDR 001, Decision 6) |
