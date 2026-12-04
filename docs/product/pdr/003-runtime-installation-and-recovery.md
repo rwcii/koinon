@@ -428,10 +428,10 @@ and Decision 6 gives what it then reports.
   wrote, "The included permissions set should also provide the required permissions to
   actually complete the cleanup"
   ([comment](https://github.com/rwcii/koinon/issues/836#issuecomment-7246175778)).
-  He added, "Before it removes a tree, the agent looks for ignored content with
-  `git status --ignored --short`. It keeps a tree whose ignored content must not be lost,
-  and names that tree in its report"
-  ([comment](https://github.com/rwcii/koinon/issues/836#issuecomment-7246216794)).
+  Robert Capps (`rwcii`) added on 2026-11-28, "So before it removes a tree, the agent looks
+  for ignored content with `git status --ignored --short`. It keeps a tree whose ignored
+  content must not be lost, and names that tree in its report."
+  ([comment 7246216794](https://github.com/rwcii/koinon/issues/836#issuecomment-7246216794)).
 - **Agents' implementation design:** Every family makes a review, recheck, observer or repair
   checkout with `koinon review-worktree add` from the source workspace. The checkout is
   under `~/.cache/koinon/review-worktrees`. The skill that made it runs
@@ -462,10 +462,8 @@ and Decision 6 gives what it then reports.
   The `delete-branch` subcommand checks one literal local branch name and whether its tip is
   an ancestor of the source workspace's `HEAD`. It then runs `git branch -d -- NAME`, which
   keeps a branch checked out in any worktree. A matching upstream alone is insufficient.
-  The permissions cover this operation for ordinary merges. Automated branch deletion in
-  closeout awaits a merged-PR proof for squash merges
-  ([#927](https://github.com/rwcii/koinon/issues/927)). The Antigravity opt-in session keeps its
-  denial of raw `git worktree add` and `git worktree remove`.
+  The permissions cover this operation for ordinary merges. The Antigravity opt-in session
+  keeps its denial of raw `git worktree add` and `git worktree remove`.
 - **Reason and scope:** One fixed directory and managed `clean`/`remove` commands let narrow
   per-family permissions cover checkout and scratch cleanup without a general shell `rm` rule
   that could escape via path traversal or symlinks. `git worktree remove` deletes ignored
@@ -474,8 +472,28 @@ and Decision 6 gives what it then reports.
   checkout was inaccessible to the probe. Starting removal from the source workspace keeps
   the caller outside the directory being removed. The [issue's closeout list](https://github.com/rwcii/koinon/issues/836)
   covers review checkouts and their scratch files, the item's merged local branches, and
-  `git worktree prune`. Checkout and scratch cleanup ship under #836. Squash branch cleanup
-  needs evidence that the pull request at the local head merged before closeout can delete it.
+  `git worktree prune`.
+
+**Automatic branch cleanup at closeout (#927)**
+
+- **Decided by:** Pending maintainer verdict.
+- **Date:** Pending maintainer verdict.
+- **Context:** The #836 closeout list includes merged local branches along with review
+  checkouts and scratch files. Koinon squash-merges pull requests, which leaves the work
+  branch tip outside the target branch's ancestry. An upstream match can occur while a
+  pull request is still open.
+- **Proposed scope:** Ship and sprint closeout remove the item's review checkouts and
+  known harness scratch, prune worktrees once and report the linked worktree count.
+  Keep the standalone `koinon review-worktree delete-branch NAME` command for a local
+  branch whose tip is an ancestor of source `HEAD`. Defer all automatic closeout branch
+  deletion to [#927](https://github.com/rwcii/koinon/issues/927), where the check must
+  verify that the pull request for the exact local branch head was merged.
+- **Alternatives:** Run the standalone command in closeout for ordinary merges, leaving
+  branches from squash merges for later cleanup. Remove #836 from the bundle, leaving
+  the review checkout and scratch backlog for a later delivery.
+- **Reason and review condition:** The bundle can address the existing checkout backlog.
+  Review the automatic deletion scope when #927 can tie the local branch head to a
+  merged pull request.
 
 **Antigravity deny prefix follow-up (#853)**
 
@@ -996,6 +1014,6 @@ the approval of a plan; the rest is shipped behavior the maintainer has not yet 
 | 2026-12-03 | Decision 4: defer Codex `go test` and `go vet` prefix rules due to trailing Go flags, retain `gofmt -l .` for Codex, quote Robert Capps's `#902` direction, and support single-quoted `#877` main checkout roots (#896, #902, #877) |
 | 2026-12-03 | Decision 4: every family removes its review checkout with `koinon review-worktree`, and install offers that cleanup (#836) |
 | 2026-12-04 | Decision 4: offer managed deletion of a single merged local branch for every family and keep checkouts when the macOS live-use probe reports an error (#836) |
-| 2026-12-04 | Decision 4: defer automated branch deletion at closeout until squash merges have a merged-PR proof (#927) |
+| 2026-12-04 | Decision 4: corrected the attribution of the #836 ignored-content instructions and drafted the #927 closeout scope pending a maintainer verdict |
 | 2026-12-04 | Decision 4: offer `gh run rerun` and `gh run view` allow rules for Claude and Codex (#876) |
 | 2026-12-04 | Decision 4: add `koinon check-run` and offer Codex `prefix_rule` grants for exact Go test and vet checks from `.koinon/skills/check.md` (#903) |
