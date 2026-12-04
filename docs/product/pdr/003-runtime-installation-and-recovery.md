@@ -614,21 +614,28 @@ and Decision 6 gives what it then reports.
 - **Agents' design:** Add `koinon check-run <tokens...>` (`cmd/koinon/check_run.go`), which
   validates that its arguments exactly match one of the four built-in check forms
   (`go test ./...`, `go test -race -timeout DURATION ./...` with a positive Go duration parsed by
-  `time.ParseDuration`, `go vet ./...`, or `gofmt -l .`) with no extra flags or trailing tokens,
-  verifies that `.koinon/skills/check.md` in the current worktree lists that exact command in
-  `Required checks`, and executes the fixed argv directly without a shell. `koinon install` and
-  `koinon setup codex` keep `prefix_rule(pattern=["gofmt", "-l", "."], decision="allow")` and
-  offer `prefix_rule(pattern=["koinon", "check-run", ...], decision="allow")` for each listed Go
-  test or vet check (`internal/setup/permissions.go`).
+  `time.ParseDuration`, `go vet ./...`, or `gofmt -l .`) with no extra flags or trailing
+  operands, verifies that `.koinon/skills/check.md` in the current worktree lists that exact
+  command in `Required checks`, and executes the fixed argv directly without a shell.
+  `koinon install` and `koinon setup codex` offer
+  `prefix_rule(pattern=["koinon", "check-run", ...], decision="allow")` for all four listed
+  checks, including `gofmt -l .` (`internal/setup/permissions.go`), because a direct
+  `gofmt -l .` prefix rule allows extra operands such as `gofmt -l . extra.go`. On upgrade from
+  v0.13.8, `koinon install` and `koinon setup codex` remove only the exact Koinon-managed
+  `prefix_rule(pattern=["gofmt", "-l", "."], decision="allow")` line from
+  `$CODEX_HOME/rules/koinon.rules` when adding `koinon check-run gofmt -l .`; user-owned
+  entries (custom `gofmt` prefix rules or rules in other `.rules` files) remain untouched, and
+  any remaining direct `gofmt` prefix rule retains its trailing-operand scope until the user
+  removes it.
 - **Native proof (2026-12-04, Linux `codex-cli 0.173.0`, `go1.26.6 linux/amd64`):** In an
   isolated `codex execpolicy check --rules TMPFILE` run (no real Codex settings modified),
   `koinon check-run go test ./...`, `koinon check-run go test -race -timeout 30m ./...`,
-  `koinon check-run go vet ./...`, and `gofmt -l .` matched `decision: "allow"`, while raw
-  `go test ./...`, `go vet ./...`, `go test -exec /bin/true ./...`, `go vet ./... -vettool=/bin/true`,
-  and `gofmt -w .` returned `matchedRules: []`. Running the built `koinon check-run` binary with
-  trailing flags (`-exec /bin/true`, `-toolexec /bin/true`, `-vettool=/bin/true`, `-timeout 0s`,
-  `gofmt -l . -w`) returned `invalid_request` before starting `go`/`gofmt`. Running `gofmt -l . -w`
-  directly under Go 1.26.6 failed with `lstat -w: no such file or directory`.
+  `koinon check-run go vet ./...`, and `koinon check-run gofmt -l .` matched `decision: "allow"`,
+  while raw `go test ./...`, `go vet ./...`, `gofmt -l .`, `gofmt -l . extra.go`,
+  `go test -exec /bin/true ./...`, `go vet ./... -vettool=/bin/true`, and `gofmt -w .` returned
+  `matchedRules: []`. Running the built `koinon check-run` binary with trailing flags or extra
+  operands (`-exec /bin/true`, `-toolexec /bin/true`, `-vettool=/bin/true`, `-timeout 0s`,
+  `gofmt -l . -w`, `gofmt -l . extra.go`) returned `invalid_request` before starting `go`/`gofmt`.
 
 **Grok exact project check rules (#902)**
 

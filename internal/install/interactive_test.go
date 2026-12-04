@@ -420,7 +420,7 @@ func TestTerminalInstallOffersProjectChecksForClaudeAndCodex(t *testing.T) {
 	}
 	wantCodex := []string{
 		`prefix_rule(pattern=["koinon", "check-run", "go", "vet", "./..."], decision="allow")`,
-		`prefix_rule(pattern=["gofmt", "-l", "."], decision="allow")`,
+		`prefix_rule(pattern=["koinon", "check-run", "gofmt", "-l", "."], decision="allow")`,
 		`prefix_rule(pattern=["koinon", "check-run", "go", "test", "-race", "-timeout", "30m", "./..."], decision="allow")`,
 	}
 	if r.Permissions[1].Outcome != "added" || !slices.Equal(r.Permissions[1].Added, wantCodex) {

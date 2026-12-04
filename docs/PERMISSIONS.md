@@ -315,24 +315,30 @@ The command rule is offered separately in that case.
 
 Run setup or install from a worktree to also include project check rules in
 `$CODEX_HOME/rules/koinon.rules` for the exact forms listed under `Required checks` in
-`.koinon/skills/check.md` (#896, #903, PDR 003 Decision 4):
+`.koinon/skills/check.md` (#896, #903, PDR 003 Decision 4). All four built-in forms
+(`go test ./...`, `go test -race -timeout DURATION ./...`, `go vet ./...`, and `gofmt -l .`)
+are routed through `koinon check-run` (`prefix_rule(pattern=["koinon", "check-run", ...], decision="allow")`).
+`koinon check-run` validates the exact command against the four built-in forms and the current
+worktree's `.koinon/skills/check.md`, rejects any extra flag or trailing operand (such as `-exec`,
+`-toolexec`, `-vettool`, `-w`, or `gofmt -l . extra.go`) before `go` or `gofmt` starts, and
+executes the fixed argv directly without a shell. An existing shorter allow prefix (such as
+`["koinon", "check-run"]`) covers the rule and stays in place.
 
-- `gofmt -l .` uses `prefix_rule(pattern=["gofmt", "-l", "."], decision="allow")`. On Go 1.26.6
-  `gofmt -l . -w` treats `-w` as a path (`lstat -w: no such file or directory`).
-- `go test ./...`, `go test -race -timeout DURATION ./...`, and `go vet ./...` are routed through
-  `koinon check-run` (`prefix_rule(pattern=["koinon", "check-run", ...], decision="allow")`).
-  `koinon check-run` validates the exact command against the four built-in forms and the current
-  worktree's `.koinon/skills/check.md`, rejects any extra flag or trailing token (such as `-exec`,
-  `-toolexec`, or `-vettool`) before `go` starts, and executes the fixed argv directly without a
-  shell. An existing shorter allow prefix (such as `["koinon", "check-run"]` or `["gofmt", "-l"]`)
-  covers the rule and stays in place.
+On upgrade from v0.13.8, `koinon install` and `koinon setup codex` replace the exact
+Koinon-managed `prefix_rule(pattern=["gofmt", "-l", "."], decision="allow")` line in
+`$CODEX_HOME/rules/koinon.rules` with the `koinon check-run gofmt -l .` rule. User-owned
+entries (such as custom `gofmt` prefix rules or rules in other `.rules` files) are preserved
+untouched; any remaining direct `gofmt` prefix rule continues to permit extra operands after
+its prefix until removed by the user.
 
 Verified with Codex **0.173.0** using isolated `codex execpolicy check`:
 `koinon check-run go test ./...`, `koinon check-run go test -race -timeout 30m ./...`,
-`koinon check-run go vet ./...`, and `gofmt -l .` matched `decision: "allow"`, while raw
-`go test ./...`, `go vet ./...`, `go test -exec /bin/true ./...`, `go vet ./... -vettool=/bin/true`,
-and `gofmt -w .` matched no rule. The built `koinon check-run` binary refused trailing flags
-(`-exec`, `-toolexec`, `-vettool`, `-timeout 0s`, `gofmt -l . -w`) with `invalid_request`.
+`koinon check-run go vet ./...`, and `koinon check-run gofmt -l .` matched `decision: "allow"`,
+while raw `go test ./...`, `go vet ./...`, `gofmt -l .`, `gofmt -l . extra.go`,
+`go test -exec /bin/true ./...`, `go vet ./... -vettool=/bin/true`, and `gofmt -w .` matched no
+rule. The built `koinon check-run` binary refused trailing flags and extra operands (`-exec`,
+`-toolexec`, `-vettool`, `-timeout 0s`, `gofmt -l . -w`, `gofmt -l . extra.go`) with
+`invalid_request`.
 
 Verified configuration syntax with Codex **0.162.0** using isolated configuration and
 `codex app-server --strict-config`: server and per-tool entries were accepted, and an

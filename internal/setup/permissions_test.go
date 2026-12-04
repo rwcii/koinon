@@ -925,7 +925,7 @@ func TestCodexProjectCheckRules(t *testing.T) {
 	o := Options{Family: "codex", CodexHome: home, AgyChecks: facts}
 	want := []string{
 		`prefix_rule(pattern=["koinon", "check-run", "go", "vet", "./..."], decision="allow")`,
-		`prefix_rule(pattern=["gofmt", "-l", "."], decision="allow")`,
+		`prefix_rule(pattern=["koinon", "check-run", "gofmt", "-l", "."], decision="allow")`,
 		`prefix_rule(pattern=["koinon", "check-run", "go", "test", "-race", "-timeout", "30m", "./..."], decision="allow")`,
 	}
 	got, err := Permissions(o, false)
@@ -947,13 +947,36 @@ func TestCodexProjectCheckRules(t *testing.T) {
 		t.Fatalf("after add: %+v, %v", again, err)
 	}
 	shorter := codexVerdictRule + "\n" +
-		"prefix_rule(pattern=['koinon', 'check-run'], decision='allow')\n" +
-		"prefix_rule(pattern=['gofmt', '-l'], decision='allow')\n"
+		"prefix_rule(pattern=['koinon', 'check-run'], decision='allow')\n"
 	if err := os.WriteFile(rulesPath, []byte(shorter), 0600); err != nil {
 		t.Fatal(err)
 	}
 	if covered, err := Permissions(o, false); err != nil || covered.Outcome != "present" {
 		t.Fatalf("shorter prefix cover: %+v, %v", covered, err)
+	}
+	// Upgrading from the legacy managed raw gofmt rule replaces only that exact line and
+	// preserves user-owned entries (such as a custom gofmt rule).
+	userOwned := "prefix_rule(pattern=['gofmt', '-l'], decision='allow') # user-owned\n"
+	upgradeSeed := codexVerdictRule + "\n" + legacyCodexGofmtRule + "\n" + userOwned
+	if err := os.WriteFile(rulesPath, []byte(upgradeSeed), 0600); err != nil {
+		t.Fatal(err)
+	}
+	upgraded, err := Permissions(o, true)
+	if err != nil || upgraded.Outcome != "added" || !slices.Equal(upgraded.Added, want) {
+		t.Fatalf("upgrade from legacy gofmt: %+v, %v", upgraded, err)
+	}
+	afterUpgrade, err := os.ReadFile(rulesPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(afterUpgrade), legacyCodexGofmtRule) {
+		t.Fatalf("legacy managed gofmt rule was not removed:\n%s", afterUpgrade)
+	}
+	if !strings.Contains(string(afterUpgrade), userOwned) {
+		t.Fatalf("user-owned rule was not preserved:\n%s", afterUpgrade)
+	}
+	if !strings.Contains(string(afterUpgrade), `prefix_rule(pattern=["koinon", "check-run", "gofmt", "-l", "."], decision="allow")`) {
+		t.Fatalf("check-run gofmt rule was not added:\n%s", afterUpgrade)
 	}
 	if err := os.WriteFile(rulesPath, []byte(codexVerdictRule+"\n"), 0600); err != nil {
 		t.Fatal(err)

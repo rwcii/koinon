@@ -39,6 +39,7 @@ func TestExactProjectCheckArgs(t *testing.T) {
 		{"go", "vet", "./...", "-vettool=/bin/true"},
 		{"go", "vet", "-vettool=/bin/true", "./..."},
 		{"gofmt", "-l", ".", "-w"},
+		{"gofmt", "-l", ".", "extra.go"},
 		{"gofmt", "-w", "."},
 		{"go", "test", "./... -exec /bin/true"},
 	}
@@ -60,7 +61,7 @@ func TestCheckRunCommand(t *testing.T) {
 	if err := os.MkdirAll(factsDir, 0700); err != nil {
 		t.Fatal(err)
 	}
-	const facts = "# Repository facts — check\n\n## Version\n1\n## Skill\ncheck\n## Sources\n- AGENTS.md\n## Required checks\n- `go vet ./...`\n- `gofmt -l .`\n"
+	const facts = "# Repository facts — check\n\n## Version\n1\n## Skill\ncheck\n## Sources\n- AGENTS.md\n## Base branch\norigin/develop\n## Required checks\n- `go vet ./...`\n- `gofmt -l .`\n"
 	if err := os.WriteFile(filepath.Join(factsDir, "check.md"), []byte(facts), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -97,6 +98,7 @@ func TestCheckRunCommand(t *testing.T) {
 		{"go", "vet", "./...", "-vettool=/bin/true"},
 		{"go", "test", "./...", "-exec", "/bin/true"},
 		{"gofmt", "-l", ".", "-w"},
+		{"gofmt", "-l", ".", "extra.go"},
 	} {
 		err := checkRunCommand(context.Background(), bad, &out)
 		if err == nil || !strings.Contains(err.Error(), "invalid_request") && !strings.Contains(err.Error(), "exact project check") {

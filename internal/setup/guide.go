@@ -461,17 +461,18 @@ Install and setup can also offer the command rule for an approved card (PDR 005,
   prefix_rule(pattern=["koinon", "verdict", "exec"], decision="allow")
 At a terminal from a worktree, install and setup offer exact project check rules when
 .koinon/skills/check.md lists them (#896, #903, PDR 003 Decision 4):
-  prefix_rule(pattern=["gofmt", "-l", "."], decision="allow")
+  prefix_rule(pattern=["koinon", "check-run", "gofmt", "-l", "."], decision="allow")
   prefix_rule(pattern=["koinon", "check-run", "go", "vet", "./..."], decision="allow")
   prefix_rule(pattern=["koinon", "check-run", "go", "test", "./..."], decision="allow")
   prefix_rule(pattern=["koinon", "check-run", "go", "test", "-race", "-timeout", "DURATION", "./..."], decision="allow")
-Go 1.26.6's gofmt treats trailing arguments after the first path as paths. Go test and vet
-checks run through koinon check-run, which verifies the exact form against .koinon/skills/check.md
-and refuses any trailing flags (-exec, -toolexec, -vettool) before executing go without a shell.
+All four checks run through koinon check-run, which verifies the exact form against
+.koinon/skills/check.md and refuses any extra flag or operand (-exec, -toolexec, -vettool,
+extra paths) before executing go or gofmt without a shell. Upgrading replaces only the exact
+Koinon-managed raw gofmt -l . rule in koinon.rules and leaves user-owned rules untouched.
 Codex 0.162.0: isolated app-server --strict-config accepted server/per-tool entries and
 rejected an unknown field; execpolicy check matched the guide rule, not koinon install.
-Codex 0.173.0: isolated execpolicy check matched the koinon check-run rules and gofmt -l .
-while leaving raw go test ./..., go vet ./..., and gofmt -w . unmatched.
+Codex 0.173.0: isolated execpolicy check matched all four koinon check-run rules while
+leaving raw go test ./..., go vet ./..., gofmt -l ., and gofmt -w . unmatched.
 Trust setup's SessionStart hook when Codex shows "Hooks need review" (#275).
 See https://github.com/rwcii/koinon/blob/develop/docs/PERMISSIONS.md for tool purposes,
 paths/connections and optional terminal operations.

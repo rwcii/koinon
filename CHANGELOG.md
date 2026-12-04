@@ -6,8 +6,9 @@ into a dated release section when promoted to `main`.
 ## Unreleased
 
 - `koinon check-run` executes one exact project check from `.koinon/skills/check.md` without a
-  shell and refuses any extra flags or trailing tokens, and `koinon install` / `koinon setup codex`
-  offer `prefix_rule` grants for `koinon check-run` on listed `go test` and `go vet` checks (#903).
+  shell and refuses any extra flags or trailing operands, and `koinon install` / `koinon setup codex`
+  offer `prefix_rule` grants for `koinon check-run` across all four listed Go and `gofmt` checks,
+  replacing the previous Koinon-managed raw `gofmt -l .` rule on upgrade (#903).
 
 ## 2026-12-04 — Verdict-bound actions, permission rules, sender sessions, and bounded pickup
 
