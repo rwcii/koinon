@@ -890,8 +890,8 @@ and Decision 6 gives what it then reports.
 
 **Grok installed default read-only permission rules (#930)**
 
-- **Decided by:** Robert Capps (2026-12-04 scope direction for defaults, [issue #930](https://github.com/rwcii/koinon/issues/930)); the rule list and `config.toml` merger below are **agents' design**.
-- **Date:** 2026-12-04.
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-04 17:17:36 UTC (decision board, revision 1, “Approved”; scope direction 2026-12-04, [issue #930](https://github.com/rwcii/koinon/issues/930)).
 - **Context:** `koinon install` wrote default permission rules for Claude, Codex, Antigravity,
   and OpenCode, but wrote none for Grok, causing Grok sessions to stop at prompts for everyday
   read-only commands (`find`, `head`, `echo`, `rg`, `grep`, `jq`, `git -C PATH status/log/diff/worktree list`,
@@ -900,39 +900,45 @@ and Decision 6 gives what it then reports.
   the claude orchestrator may include prohibitions on python or other languages. this is a
   general rule for projects I develop, this may not be a general rule for all projects. be very
   careful adding these kinds of rules and permissions to the general project rules that are
-  placed on projects using koinon in their development process.” The options were merging
-  general read-only + Koinon + project-check `allow` rules paired with narrow flag-deny bounds
-  for `rg`/`find` mutable flags into `~/.grok/config.toml` with no language/tool prohibitions,
-  including project-specific deny rules in defaults, or leaving Grok on launch-only flags.
-- **Decision:** Koinon's installed defaults cover only general development needs (such as
-  read-only commands). Language or tool prohibitions (such as Python deny rules) are not
-  Koinon defaults and remain each project's own choice.
-- **Agents' design:** `koinon install` and `koinon setup grok` offer to merge
-  `GrokDefaultPermissions` (`MCPTool(koinon__*)`, `Bash(koinon review-worktree *)`,
-  `Bash(git worktree list*)`, `Bash(rg *)`, `Bash(grep *)`,
-  `Bash(jq *)`, `Bash(true)`, `Bash(find *)`, `Bash(head *)`, `Bash(echo *)`,
-  `Bash(git status*)`, `Bash(git log*)`, `Bash(git diff*)`, `Bash(git -C * status*)`,
-  `Bash(git -C * log*)`, `Bash(git -C * diff*)`, `Bash(git -C * worktree list*)`,
-  `Bash(gh pr view *)`, `Bash(gh pr list*)`, `Bash(gh pr checks *)`, `Bash(gh issue view *)`,
-  `Bash(gh issue list*)`; `git worktree prune` is omitted from installed defaults because it
-  removes local worktree records) plus listed `#902` project check rules into `~/.grok/config.toml`
-  (`[permission] allow`), paired with six narrow flag-deny bounds (`GrokDefaultDenyPermissions`:
-  `Bash(rg *--pre*)`, `Bash(find *-exec*)`, `Bash(find *-ok*)`, `Bash(find *-delete*)`,
-  `Bash(find *-fls*)`, `Bash(find *-fprint*)`) in `[permission] deny` so `rg` and `find`
-  remain read-only in effect. Missing rules are appended in place without reserializing
-  existing entries, preserving existing user `allow`/`deny` rules, inline comments, and all
-  other tables; non-plain `[permission]` tables or invalid TOML are refused unchanged. No
-  language or tool prohibitions are included.
+  placed on projects using koinon in their development process.” The question was whether to
+  offer default read-only allow rules and narrow search-flag deny bounds for Grok's
+  `~/.grok/config.toml`; the options were merging the 22 allow and 6 narrow deny rules into
+  `~/.grok/config.toml` with no language or tool prohibitions, dropping `rg` and `find` from
+  defaults to avoid deny rules, or keeping launch-only `--allow` flags.
+- **Decision:** Robert Capps's decision-board verdict was “Approved” (revision 1) on “Approve
+  the 22 default allow rules and 6 search flag deny bounds for Grok's `config.toml`.” The
+  approved scope is:
+  1. `koinon install` and `koinon setup grok` offer to merge 22 allow rules
+     (`GrokDefaultPermissions`) into `~/.grok/config.toml` (`[permission] allow`):
+     `MCPTool(koinon__*)`, `Bash(koinon review-worktree *)`, `Bash(git worktree list*)`,
+     `Bash(rg *)`, `Bash(grep *)`, `Bash(jq *)`, `Bash(true)`, `Bash(find *)`, `Bash(head *)`,
+     `Bash(echo *)`, `Bash(git status*)`, `Bash(git log*)`, `Bash(git diff*)`,
+     `Bash(git -C * status*)`, `Bash(git -C * log*)`, `Bash(git -C * diff*)`,
+     `Bash(git -C * worktree list*)`, `Bash(gh pr view *)`, `Bash(gh pr list*)`,
+     `Bash(gh pr checks *)`, `Bash(gh issue view *)`, and `Bash(gh issue list*)`, plus listed
+     `#902` project check rules (`git worktree prune` stays out of installed defaults because
+     it removes local worktree records).
+  2. Pair `rg` and `find` with 6 narrow deny rules (`GrokDefaultDenyPermissions`) in
+     `[permission] deny`: `Bash(rg *--pre*)`, `Bash(find *-exec*)`, `Bash(find *-ok*)`,
+     `Bash(find *-delete*)`, `Bash(find *-fls*)`, and `Bash(find *-fprint*)`.
+  3. Keep all existing user rules and comments intact (missing rules are appended in place
+     without reserializing existing entries; non-plain `[permission]` tables or invalid TOML
+     are refused unchanged). Add no language or tool prohibitions; those remain each project's
+     own choice.
 - **Native proof (2026-12-04, Linux, Grok Build `1.0.100`, isolated temp `GROK_HOME` + empty `HOME`):**
-  `grok inspect` loaded all default allow and deny rules with 0 skipped. In headless
+  `grok inspect` loaded all 28 default rules (22 allow, 6 deny) with 0 skipped. In headless
   single-turn runs, `echo ... && find ... | head ... && git -C . status --short && git -C . worktree list && git -C . log -n 1 --oneline && git -C . diff --stat`
-  ran without a prompt, while write commands (`mv`, `rm`) and compound mutable search flags
-  (`echo hi && find sub -name sample.txt -delete`, `true && find sub -name sample.txt -exec rm {} +`,
+  ran without a prompt, while write commands (`mv`, `rm`), `git worktree prune`, and compound
+  mutable search flags (`echo hi && find sub -name sample.txt -delete`,
+  `true && find sub -name sample.txt -exec rm {} +`,
   `true && rg --pre /bin/echo hello sub/sample.txt`) were blocked by permission policy before
   execution. Shell `for ... do ... done` loops still require approval in Grok Build 1.0.100.
-- **Reason and scope:** Eliminates routine read-only permission prompts in Grok while keeping
-  installed defaults read-only in effect and free of project-specific language or tool
-  prohibitions. Scope is Grok (`~/.grok/config.toml` `[permission]`).
+- **Reason and scope:** Eliminates routine read-only permission prompts in Grok while narrow
+  deny rules keep `rg` and `find` read-only in effect and installed defaults stay free of
+  project-specific language or tool prohibitions. Scope is Grok (`~/.grok/config.toml`
+  `[permission]`).
+- **Review when:** a Grok build changes permission rule matching, or shell `for` loops can be
+  covered safely without broad shell grants.
 
 ### Alternatives Considered
 
@@ -966,6 +972,8 @@ and Decision 6 gives what it then reports.
 | Design an exact Codex check command before v0.13.8 (#896) | Build a non-prefix wrapper or exact Codex rule before releasing v0.13.8 | Delays the release bundle for new design and native proof |
 | Keep the `#782` scope (#936) | Continue showing any recognized Koinon binary on another known path whose SHA-256 differs | Leaves an unclearable notice whenever an older install remains on another known path |
 | Show other paths when version is not lower (#936) | Hide strictly older versions on other paths while keeping unknown versions visible | Keeps the same unclearable-notice defect for unversioned old builds |
+| Drop `rg` and `find` from Grok defaults (#930) | Omit `rg` and `find` allow rules so no deny rules are needed | Keeps permission prompts for everyday file search |
+| Keep launch-only `--allow` flags for Grok (#930) | Write no `~/.grok/config.toml` permission rules | Leaves routine read-only commands prompting in Grok sessions |
 
 ### Rationale
 
@@ -1149,3 +1157,4 @@ the approval of a plan; the rest is shipped behavior the maintainer has not yet 
 | 2026-12-05 | Decision 4: the Linux live-use check includes the executable and mapped files, and a disjoint macOS can't-stat warning includes its indented continuation lines (#938, #939) |
 | 2026-12-05 | Decision 4: an ignored can't-stat warning drops only `Output information may be incomplete.` and `assuming "dev=HEX" from mount table`; a blank line or any other line stays an error (#938) |
 | 2026-12-05 | Decision 4: record Robert Capps's approval to narrow the `#782` dashboard local-binary notice on other known paths to strictly higher versions while keeping the own-path digest check (#936) |
+| 2026-12-04 | Decision 4: record Robert Capps's approval of the 22 default read-only allow rules and 6 search-flag deny bounds for Grok's `config.toml` (#930) |
