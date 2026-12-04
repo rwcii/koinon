@@ -33,6 +33,7 @@ type ContextSessionView struct {
 	OccupiedTokens        *int64   `json:"occupied_tokens,omitempty"`
 	EffectiveWindowTokens *int64   `json:"effective_window_tokens,omitempty"`
 	WindowShrunk          bool     `json:"window_shrunk,omitempty"`
+	ObservationStale      bool     `json:"observation_stale,omitempty"`
 	// ThresholdSource is "session", "model", or "family" (#912).
 	ThresholdSource string `json:"threshold_source"`
 	Available       bool   `json:"available"`
@@ -99,9 +100,14 @@ func (s *Store) ContextShow(ctx context.Context, after string) ([]ContextFamilyP
 		}
 		row := s.contextRowOf(session, enables[k], now)
 		evidence := s.contextEvidence(k)
+		stale := false
+		if evidence.Found {
+			freshness := observationFreshness["context"].Milliseconds()
+			stale = now-evidence.SourceAt > freshness || now-evidence.ConfirmedAt > freshness
+		}
 		v := ContextSessionView{Peer: session.Name, Family: session.Family, Model: row.Model, Enabled: row.Enable.Enabled, EnableRevision: row.Enable.Revision,
 			Mode: row.Mode, Threshold: row.Threshold, LimitTokens: evidence.LimitTokens, UsedTokens: evidence.UsedTokens, UsedPercent: evidence.UsedPercent,
-			OccupiedTokens: evidence.OccupiedTokens, ThresholdSource: row.ThresholdSource, Available: row.Available, Unavailable: row.Unavailable,
+			OccupiedTokens: evidence.OccupiedTokens, ObservationStale: stale, ThresholdSource: row.ThresholdSource, Available: row.Available, Unavailable: row.Unavailable,
 			UnavailableStep: row.UnavailableStep, Eligible: row.Eligible, Reason: row.Reason}
 		if v.ThresholdSource == "" {
 			v.ThresholdSource = "family"

@@ -156,9 +156,9 @@ It is outside the v0.13.7 release scope.
     The approved scope starts at the v0.13.7 baseline above and includes #918 and the
     dated release notes, scope record and native upgrade fixture updates. #892 stays
     deferred under PDR 002, Decision 5.
-  - **Reason and scope:** #918 fixes the pickup and context errors Robert asked to include.
-    The maintainer merges the later promotion into `main`. The release tag names that
-    verified merge (WDR 004, Decision 8).
+  - **Reason and scope:** The agents' approved proposal stated that #918 fixes the pickup and
+    context errors requested for the release. The maintainer merges the later promotion into
+    `main`. The release tag names that verified merge (WDR 004, Decision 8).
 
 **Agents' note on the release bundle.** The preflight rejected `7c4deef`, so the
 conditional approval of that head did not lead to a merge. The team withdrew the pending

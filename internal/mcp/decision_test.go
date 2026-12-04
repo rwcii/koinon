@@ -1,6 +1,8 @@
 package mcp
 
 import (
+	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -156,5 +158,125 @@ func TestDecisionWriteToolsGiveTheCardForm(t *testing.T) {
 				t.Errorf("%s %s: %q", name, field, description)
 			}
 		}
+	}
+}
+
+// #920: decision_pending summary=true omits the card entry while retaining delivery
+// identifiers and disposition; without summary, the card details appear in entry.
+func TestDecisionPendingSummaryWithRealVerdict(t *testing.T) {
+	c := callers[0]
+	h := c.harness(t)
+	with := func(args map[string]any) map[string]any {
+		for k, v := range c.args {
+			args[k] = v
+		}
+		return args
+	}
+	peersRes, failed := h.tool("peers", with(map[string]any{}), c.meta)
+	if failed {
+		t.Fatalf("peers: %v", peersRes)
+	}
+	var selfName string
+	for _, row := range peersRes["peers"].([]any) {
+		m := row.(map[string]any)
+		if m["self"] == true {
+			selfName = m["name"].(string)
+			break
+		}
+	}
+	if selfName == "" {
+		t.Fatalf("self peer not found: %v", peersRes)
+	}
+	const ref = "SUM-920"
+	const cardContext = "Synthetic context body for #920 summary coverage."
+	const cardRec = "Synthetic recommendation for #920."
+	deadline := float64(time.Now().Unix() + 600)
+	if r, failed := h.tool("decision_create", with(map[string]any{
+		"reference":      ref,
+		"title":          "Synthetic summary test",
+		"kind":           "decision",
+		"context":        cardContext,
+		"recommendation": cardRec,
+		"recipients":     []string{selfName},
+		"key":            "sum-920-create",
+		"deadline":       deadline,
+	}), c.meta); failed {
+		t.Fatalf("create: %v", r)
+	}
+	bearer, err := core.ReadSecret(h.root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := h.d.Addresses()[0]
+	ctx := context.Background()
+	mSecret, err := core.GenerateMaintainerSecret()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := core.Call(ctx, addr, bearer, "/v1/maintainer/secret", map[string]any{"action": "set", "secret": mSecret}); err != nil {
+		t.Fatalf("set maintainer secret: %v", err)
+	}
+	sessRaw, err := core.Call(ctx, addr, bearer, "/v1/maintainer/session", map[string]any{"secret": mSecret, "client": "synthetic-test"})
+	if err != nil {
+		t.Fatalf("maintainer session: %v", err)
+	}
+	var sessReply struct {
+		Token string `json:"token"`
+	}
+	if err := json.Unmarshal(sessRaw, &sessReply); err != nil || sessReply.Token == "" {
+		t.Fatalf("decode maintainer session: %v %s", err, sessRaw)
+	}
+	verdictRaw, err := core.Call(ctx, addr, bearer, "/v1/maintainer/decision-verdict", map[string]any{
+		"token":     sessReply.Token,
+		"reference": ref,
+		"revision":  1,
+		"verdict":   "approved",
+		"note":      "Synthetic approval note.",
+	})
+	if err != nil {
+		t.Fatalf("verdict: %v", err)
+	}
+	var verdictReply struct {
+		Result struct {
+			ID int64 `json:"verdict_id"`
+		} `json:"result"`
+	}
+	if err := json.Unmarshal(verdictRaw, &verdictReply); err != nil || verdictReply.Result.ID <= 0 {
+		t.Fatalf("decode verdict: %v %s", err, verdictRaw)
+	}
+	verdictID := verdictReply.Result.ID
+
+	fullRes, failed := h.tool("decision_pending", with(map[string]any{}), c.meta)
+	if failed {
+		t.Fatalf("pending full: %v", fullRes)
+	}
+	fullDeliveries := fullRes["result"].(map[string]any)["deliveries"].([]any)
+	if len(fullDeliveries) != 1 {
+		t.Fatalf("full deliveries: %v", fullDeliveries)
+	}
+	fullRow := fullDeliveries[0].(map[string]any)
+	entry, _ := fullRow["entry"].(string)
+	if !strings.Contains(entry, cardContext) || !strings.Contains(entry, cardRec) {
+		t.Fatalf("full pending missing card entry: %v", fullRow)
+	}
+
+	sumRes, failed := h.tool("decision_pending", with(map[string]any{"summary": true, "limit": 5}), c.meta)
+	if failed {
+		t.Fatalf("pending summary: %v", sumRes)
+	}
+	sumDeliveries := sumRes["result"].(map[string]any)["deliveries"].([]any)
+	if len(sumDeliveries) != 1 {
+		t.Fatalf("summary deliveries: %v", sumDeliveries)
+	}
+	sumRow := sumDeliveries[0].(map[string]any)
+	if _, hasEntry := sumRow["entry"]; hasEntry {
+		t.Fatalf("summary delivery must omit entry: %v", sumRow)
+	}
+	if int64(sumRow["verdict_id"].(float64)) != verdictID ||
+		sumRow["reference"] != ref ||
+		sumRow["verdict"] != "approved" ||
+		int64(sumRow["revision"].(float64)) != 1 ||
+		sumRow["at"].(float64) <= 0 {
+		t.Fatalf("summary delivery missing identifiers or disposition: %v", sumRow)
 	}
 }

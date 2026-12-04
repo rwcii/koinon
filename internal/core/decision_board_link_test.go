@@ -84,6 +84,17 @@ func TestBoardRemoteReadAndAck(t *testing.T) {
 	if status, _, code := boardPost(t, b, agent, "list", map[string]any{"filter": "waiting", "computer": "alpha"}); status == 200 || code != "invalid_request" {
 		t.Fatalf("remote list with another filter: %d %s", status, code)
 	}
+	if status, _, code := boardPost(t, b, agent, "list", map[string]any{"filter": "mine", "repository": "/synthetic/repo/.git", "computer": "alpha"}); status == 200 || code != "invalid_request" {
+		t.Fatalf("remote list with repository filter: %d %s", status, code)
+	}
+	status, pendingSummary, code := boardPost(t, b, agent, "pending", map[string]any{"computer": "alpha", "summary": true, "limit": 5})
+	if got := pendingIDs(pendingSummary); status != 200 || len(got) != 1 || got[0] != v.ID {
+		t.Fatalf("remote pending summary: %d %s %v", status, code, pendingSummary)
+	}
+	summaryDelivery := pendingSummary["deliveries"].([]any)[0].(map[string]any)
+	if _, hasEntry := summaryDelivery["entry"]; hasEntry || summaryDelivery["reference"] != "R-1" || summaryDelivery["verdict"] != "approved" {
+		t.Fatalf("remote pending summary kept entry or dropped disposition: %v", summaryDelivery)
+	}
 	status, pending, code := boardPost(t, b, agent, "pending", map[string]any{"computer": "alpha"})
 	if got := pendingIDs(pending); status != 200 || len(got) != 1 || got[0] != v.ID ||
 		!strings.Contains(pending["deliveries"].([]any)[0].(map[string]any)["entry"].(string), "Remote context text.") || pending["record"] == nil {

@@ -135,6 +135,7 @@ type pickupHeadroom struct {
 	RequiredTokens  int64  `json:"required_tokens"`
 	ThresholdTokens int64  `json:"threshold_tokens,omitempty"`
 	WindowSource    string `json:"window_source,omitempty"`
+	Stale           bool   `json:"stale,omitempty"`
 	State           string `json:"state"`
 }
 
@@ -162,6 +163,9 @@ func checkPickupHeadroom(sessions []core.ContextSessionView, peer string, base, 
 		if window == 0 {
 			result.State = "window_unknown"
 			return result
+		}
+		if result.WindowSource != "measured" && session.ObservationStale {
+			result.Stale = true
 		}
 		// Round up to the first token count that reaches the threshold.
 		result.ThresholdTokens = (window/100)*session.Threshold + ((window%100)*session.Threshold+99)/100
@@ -258,7 +262,11 @@ func printContext(out io.Writer, reply contextShow) error {
 	if h := reply.PickupHeadroom; h != nil {
 		fmt.Fprintf(out, "\nPickup %s: %d tokens with the pickup budget", h.Peer, h.RequiredTokens)
 		if h.ThresholdTokens > 0 {
-			fmt.Fprintf(out, ", threshold %d (%s window)", h.ThresholdTokens, h.WindowSource)
+			stale := ""
+			if h.Stale {
+				stale = ", stale observation"
+			}
+			fmt.Fprintf(out, ", threshold %d (%s window%s)", h.ThresholdTokens, h.WindowSource, stale)
 		}
 		fmt.Fprintf(out, " — %s\n", h.State)
 	}

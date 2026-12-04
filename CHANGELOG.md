@@ -92,6 +92,12 @@ into a dated release section when promoted to `main`.
   closeout prune the item's checkouts and report how many linked worktrees remain.
   Coordinate counts them for each repository that has a team. Install and setup offer the
   cleanup commands for each family without general shell deletion rules (#836).
+- `context show` and `context_show` report `observation_stale` on aged stored context readings,
+  `koinon context show --pickup-peer` marks estimates derived from aged readings as stale, and
+  the dashboard truncates `used_percent` to tenths so values below a threshold do not round up
+  to it (#920). Correction to the v0.13.8 upgrade note: after stopping the daemon for a schema
+  40 backup and running `brew upgrade koinon`, start the daemon again with `koinon install`
+  before checking `koinon install --plan` (#920).
 
 ## 2026-12-04 — Verdict-bound actions, permission rules, sender sessions, and bounded pickup
 

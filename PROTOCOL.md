@@ -622,7 +622,8 @@ calling session). Without `peer`, a request with a caller names the caller's own
   name after it, with `next_after` when a full page may continue (`koinon context show` reads
   every page). Each is an active agent session's `peer`, `family`, `enabled`,
   `enable_revision`, `mode`, and observed `limit_tokens`, `used_tokens`,
-  `used_percent` and Claude's `occupied_tokens` when available,
+  `used_percent` and Claude's `occupied_tokens` when available, true-only `observation_stale`
+  when the stored context reading is older than the context freshness window (#920),
   `threshold`, `threshold_source` (`session` or `family`),
   `available`, `unavailable`, `eligible`, `reason`, and its newest cycle's `cycle_id`,
   `cycle_revision`, `cycle_state`, `cycle_reason` and waiting native `dialog` (`lines`,

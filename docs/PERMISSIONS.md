@@ -650,7 +650,7 @@ same `--as` caller. Discovery/inbox commands read coordination data; registratio
 and memory/work mutations change runtime state.
 
 For managed pickup, DeepSeek uses the following command forms in the session's own
-approval flow. Approve the exact invocation, with the actual session and cycle values.
+approval flow (PDR 006, Decision 4).
 
 ```sh
 koinon guide --agent deepseek --section managed-cycle
