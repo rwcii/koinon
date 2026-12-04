@@ -236,3 +236,177 @@ func TestCompactionModelThresholdStaleOrMissingKeepsWaiting(t *testing.T) {
 		t.Fatalf("real threshold change should cancel: %+v", v)
 	}
 }
+
+func TestCompactionModelThresholdProvenanceCounterexamples(t *testing.T) {
+	ctx := context.Background()
+
+	// Helper to reopen a fixture's store (simulating daemon restart / lost in-memory model observation).
+	reopenFixture := func(t *testing.T, f *compactFixture) {
+		t.Helper()
+		f.s.db.Close()
+		restarted, err := openStore(f.root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { restarted.db.Close() })
+		restarted.now = func() time.Time { return f.clock }
+		restarted.processStart = f.s.processStart
+		f.s = restarted
+	}
+
+	t.Run("other model with same threshold does not mask edit to admitted model", func(t *testing.T) {
+		f := newCompactFixture(t)
+		if err := f.s.SetContextPolicy(roomCtx("context-family-settings"), "codex", ContextNativeCompaction, 40); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.s.SetContextModelThreshold(roomCtx("context-model-threshold"), "codex-model-a", 60); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.s.SetContextModelThreshold(roomCtx("context-model-threshold"), "codex-model-b", 60); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.s.Observe(ctx, Observation{
+			Caller: f.k,
+			Model:  &ObservedValue{Source: "codex_rollout", At: f.clock.UnixMilli(), ID: "codex-model-a"},
+		}); err != nil {
+			t.Fatal(err)
+		}
+		f.now(t, 650)
+		v := f.status(t, f.k)
+		if v == nil || v.State != cycleCompactWaiting || v.Threshold != 60 {
+			t.Fatalf("admitted: %+v", v)
+		}
+		reopenFixture(t, f)
+		// Edit admitted model A from 60 -> 70 while B remains 60 and model observation is missing.
+		if _, err := f.s.SetContextModelThreshold(roomCtx("context-model-threshold"), "codex-model-a", 70); err != nil {
+			t.Fatal(err)
+		}
+		f.now(t, 650)
+		rows, err := cyclesWhere(ctx, f.s.db, `cycle_id=?`, v.ID)
+		if err != nil || len(rows) != 1 {
+			t.Fatalf("load cycle: %+v %v", rows, err)
+		}
+		if holds, err := f.s.compactionPolicyHolds(ctx, f.s.db, rows[0]); err != nil || holds {
+			t.Fatalf("compactionPolicyHolds after A changed to 70: holds=%v err=%v, want false nil", holds, err)
+		}
+		f.step(t)
+		if v = f.status(t, f.k); v == nil || v.State != cycleCancelled || v.Reason != "threshold_changed" || f.compactor.count("enter") != 0 {
+			t.Fatalf("A changed to 70 with B=60 must cancel as threshold_changed: %+v enters=%d", v, f.compactor.count("enter"))
+		}
+	})
+
+	t.Run("equal family fallback does not allow input when admitted model threshold changed", func(t *testing.T) {
+		f := newCompactFixture(t)
+		if err := f.s.SetContextPolicy(roomCtx("context-family-settings"), "codex", ContextNativeCompaction, 60); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.s.SetContextModelThreshold(roomCtx("context-model-threshold"), "codex-model-a", 60); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.s.Observe(ctx, Observation{
+			Caller: f.k,
+			Model:  &ObservedValue{Source: "codex_rollout", At: f.clock.UnixMilli(), ID: "codex-model-a"},
+		}); err != nil {
+			t.Fatal(err)
+		}
+		f.now(t, 650)
+		v := f.status(t, f.k)
+		if v == nil || v.State != cycleCompactWaiting || v.Threshold != 60 {
+			t.Fatalf("admitted: %+v", v)
+		}
+		reopenFixture(t, f)
+		// Edit admitted model A from 60 -> 70 while family remains 60 and model observation is missing.
+		if _, err := f.s.SetContextModelThreshold(roomCtx("context-model-threshold"), "codex-model-a", 70); err != nil {
+			t.Fatal(err)
+		}
+		f.now(t, 650)
+		rows, err := cyclesWhere(ctx, f.s.db, `cycle_id=?`, v.ID)
+		if err != nil || len(rows) != 1 {
+			t.Fatalf("load cycle: %+v %v", rows, err)
+		}
+		if holds, err := f.s.compactionPolicyHolds(ctx, f.s.db, rows[0]); err != nil || holds {
+			t.Fatalf("compactionPolicyHolds with family=60 and A=70: holds=%v err=%v, want false nil", holds, err)
+		}
+		f.step(t)
+		if v = f.status(t, f.k); v == nil || v.State != cycleCancelled || v.Reason != "threshold_changed" || f.compactor.count("enter") != 0 {
+			t.Fatalf("family=60 fallback must not allow input when A=70: %+v enters=%d", v, f.compactor.count("enter"))
+		}
+	})
+
+	t.Run("fresh model observation resumes waiting compaction", func(t *testing.T) {
+		f := newCompactFixture(t)
+		if err := f.s.SetContextPolicy(roomCtx("context-family-settings"), "codex", ContextNativeCompaction, 40); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.s.SetContextModelThreshold(roomCtx("context-model-threshold"), "codex-model-a", 60); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.s.Observe(ctx, Observation{
+			Caller: f.k,
+			Model:  &ObservedValue{Source: "codex_rollout", At: f.clock.UnixMilli(), ID: "codex-model-a"},
+		}); err != nil {
+			t.Fatal(err)
+		}
+		f.now(t, 650)
+		v := f.status(t, f.k)
+		if v == nil || v.State != cycleCompactWaiting || v.Threshold != 60 {
+			t.Fatalf("admitted: %+v", v)
+		}
+		reopenFixture(t, f)
+		f.now(t, 650)
+		f.step(t)
+		if v = f.status(t, f.k); v == nil || v.State != cycleCompactWaiting || f.seen(t, v.ID) != "context_unknown" || f.compactor.count("enter") != 0 {
+			t.Fatalf("waiting without model: %+v seen=%q enters=%d", v, f.seen(t, v.ID), f.compactor.count("enter"))
+		}
+		// Fresh model observation arrives -> compaction proceeds.
+		if err := f.s.Observe(ctx, Observation{
+			Caller: f.k,
+			Model:  &ObservedValue{Source: "codex_rollout", At: f.clock.UnixMilli(), ID: "codex-model-a"},
+		}); err != nil {
+			t.Fatal(err)
+		}
+		f.now(t, 650)
+		f.step(t)
+		if v = f.status(t, f.k); v == nil || v.State != cycleCompactSent || f.compactor.count("enter") != 1 {
+			t.Fatalf("fresh model should resume compaction: %+v enters=%d", v, f.compactor.count("enter"))
+		}
+	})
+
+	t.Run("removed model override cancels even with missing model observation", func(t *testing.T) {
+		f := newCompactFixture(t)
+		if err := f.s.SetContextPolicy(roomCtx("context-family-settings"), "codex", ContextNativeCompaction, 40); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.s.SetContextModelThreshold(roomCtx("context-model-threshold"), "codex-model-a", 60); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.s.Observe(ctx, Observation{
+			Caller: f.k,
+			Model:  &ObservedValue{Source: "codex_rollout", At: f.clock.UnixMilli(), ID: "codex-model-a"},
+		}); err != nil {
+			t.Fatal(err)
+		}
+		f.now(t, 650)
+		v := f.status(t, f.k)
+		if v == nil || v.State != cycleCompactWaiting || v.Threshold != 60 {
+			t.Fatalf("admitted: %+v", v)
+		}
+		reopenFixture(t, f)
+		// Clear the admitted model override (0 = back to family) while model observation is missing.
+		if _, err := f.s.SetContextModelThreshold(roomCtx("context-model-threshold"), "codex-model-a", 0); err != nil {
+			t.Fatal(err)
+		}
+		f.now(t, 650)
+		rows, err := cyclesWhere(ctx, f.s.db, `cycle_id=?`, v.ID)
+		if err != nil || len(rows) != 1 {
+			t.Fatalf("load cycle: %+v %v", rows, err)
+		}
+		if holds, err := f.s.compactionPolicyHolds(ctx, f.s.db, rows[0]); err != nil || holds {
+			t.Fatalf("compactionPolicyHolds after A removed: holds=%v err=%v, want false nil", holds, err)
+		}
+		f.step(t)
+		if v = f.status(t, f.k); v == nil || v.State != cycleCancelled || v.Reason != "threshold_changed" || f.compactor.count("enter") != 0 {
+			t.Fatalf("removed model override must cancel as threshold_changed: %+v enters=%d", v, f.compactor.count("enter"))
+		}
+	})
+}

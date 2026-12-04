@@ -882,7 +882,8 @@ func (s *Store) admitContextCycle(ctx context.Context, k Key) (bool, error) {
 	}
 	// The policy may have changed since the read above (the session's own threshold, #391):
 	// the selection and the cycle's recorded snapshot both use the policy in force now.
-	policy = s.sessionContextPolicy(k, enable, now)
+	var thresholdSource, thresholdModel string
+	policy, thresholdSource, thresholdModel = s.sessionContextPolicyWithSource(k, enable, now)
 	if awaiting, err = awaitingRead(ctx, tx, k, enable.Revision, evidence.Epoch); err != nil {
 		return false, err
 	}
@@ -939,6 +940,13 @@ func (s *Store) admitContextCycle(ctx context.Context, k Key) (bool, error) {
 		// waits for an idle pane and enters the native command (#509).
 		c.State, c.CatalogDigest = cycleCompactWaiting, ""
 		if err := insertCycle(ctx, tx, c); err != nil {
+			return false, tx.fail(err)
+		}
+		prov := cycleThresholdProvenance{Source: thresholdSource}
+		if thresholdSource == "model" {
+			prov.Model = thresholdModel
+		}
+		if err := saveCycleThresholdProvenance(ctx, tx, c.ID, prov, now); err != nil {
 			return false, tx.fail(err)
 		}
 	} else {
@@ -1235,6 +1243,11 @@ func (s *Store) endCycleTx(ctx context.Context, tx *writeTx, c *cycleRow, outcom
 	c.State, c.Reason, c.Outcome, c.UpdatedAt, c.FinishedAt, c.Credit = outcome, reason, outcome, now, now, 0
 	if err := updateCycle(ctx, tx, *c); err != nil {
 		return err
+	}
+	if c.Mode == ContextNativeCompaction {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM settings WHERE name=?`, cycleThresholdPrefix+c.ID); err != nil {
+			return err
+		}
 	}
 	switch {
 	case outcome == cycleComplete:
