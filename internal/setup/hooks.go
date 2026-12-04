@@ -41,6 +41,14 @@ type HookEnv struct {
 func (e HookEnv) report(o core.Observation) {
 	_, err := e.call("/v1/sessions/observe", o)
 	var refused core.RefusedError
+	if errors.As(err, &refused) && refused.Code == "invalid_request" && o.Context != nil && o.Context.CLIVersion != "" {
+		// An older running daemon (v0.13.8) decodes with DisallowUnknownFields and rejects
+		// cli_version during the #782 binary-update window; retry once without it.
+		stripped := *o.Context
+		stripped.CLIVersion = ""
+		o.Context = &stripped
+		_, err = e.call("/v1/sessions/observe", o)
+	}
 	if o.Caller.Family == "claude" && errors.As(err, &refused) && refused.Code == "session_not_found" {
 		if reporter := claudeHookReporter(); reporter != nil {
 			o.ClaudeReporter = reporter

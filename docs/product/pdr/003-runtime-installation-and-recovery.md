@@ -764,13 +764,16 @@ and Decision 6 gives what it then reports.
 **CI run read and rerun rules for Claude and Codex (#876)**
 
 - **Decided by:** Robert Capps.
-- **Date:** 2026-12-02 07:28:58 UTC (decision board, revision 1, “Approved”; [issue #876](https://github.com/rwcii/koinon/issues/876)).
+- **Date:** 2026-12-02 07:28:58 UTC (decision board, revision 1, “Approved”; [issue #876](https://github.com/rwcii/koinon/issues/876), 2026-12-02 07:28:34 UTC).
 - **Context:** On 2026-12-02 Claude's auto-mode check refused a full `gh run rerun` on an
   unchanged head as destructive after a failed-only rerun broke an artifact hand-off, and
-  Robert Capps ran it by hand. Until then, recommended rules covered only Koinon's own
+  Robert Capps ran it by hand. Issue `#876` relays Robert Capps's 2026-12-02 request via another
+  agent session (his verbatim terminal words were not recorded in `#876`). Until then, recommended
+  rules covered only Koinon's own
   commands. The options were shipping the four `gh run` rules in `koinon install` after `#870`
   or building them before `#870`.
-- **Decision:** Robert Capps's decision-board verdict was “Approved” (revision 1) on “Ship
+- **Decision:** Robert Capps's decision-board verdict was “Approved” (revision 1, 2026-12-02
+  07:28:58 UTC) on “Ship
   the four rules in koinon install, as you asked; codex-koinon builds it after #870.” The
   approved recommendation states: “1. Claude: install and setup offer `Bash(gh run rerun:*)`
   and `Bash(gh run view:*)` with the other recommended rules, and report them as missing,

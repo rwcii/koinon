@@ -521,3 +521,51 @@ func TestMonitorTeamMultipleCoordinators(t *testing.T) {
 		t.Fatalf("coord2 missed alert after coord1 stopped: %+v %v", ib2.Messages, err)
 	}
 }
+
+func TestMonitorContextLimitUsesPercentExclusively(t *testing.T) {
+	f := newPaneWatchFixture(t, "claude")
+	ctx := context.Background()
+	if err := f.s.SetContextPolicy(roomCtx("context-family-settings"), "claude", ContextObserve, 40); err != nil {
+		t.Fatal(err)
+	}
+	pctBelow := 39.6
+	used, limit := int64(410000), int64(1000000)
+	avail := true
+	if err := f.s.Observe(ctx, Observation{
+		Caller: f.member,
+		Context: &ObservedValue{
+			Source:         "claude_statusline",
+			At:             f.now.UnixMilli(),
+			UsedPercent:    &pctBelow,
+			UsedTokens:     &used,
+			LimitTokens:    &limit,
+			UsageAvailable: &avail,
+			Epoch:          "epoch-1",
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if alerts := f.coordAlerts(t); len(alerts) != 0 {
+		t.Fatalf("used_percent 39.6 < 40 must not fire context_limit despite 41%% tokens: %+v", alerts)
+	}
+
+	pctAt := 40.0
+	if err := f.s.Observe(ctx, Observation{
+		Caller: f.member,
+		Context: &ObservedValue{
+			Source:         "claude_statusline",
+			At:             f.now.Add(time.Second).UnixMilli(),
+			UsedPercent:    &pctAt,
+			UsedTokens:     &used,
+			LimitTokens:    &limit,
+			UsageAvailable: &avail,
+			Epoch:          "epoch-1",
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	alerts := f.coordAlerts(t)
+	if len(alerts) != 1 || !strings.Contains(alerts[0].Body, "["+paneAlertContextLimit+"]") || !strings.Contains(alerts[0].Body, "40.0%") {
+		t.Fatalf("expected 1 context_limit alert at 40.0%%, got: %+v", alerts)
+	}
+}

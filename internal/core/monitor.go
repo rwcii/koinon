@@ -240,9 +240,11 @@ func (s *Store) onObservationMonitor(ctx context.Context, session Session, prevA
 		if err == nil {
 			ctxActive = true
 			threshold := s.sessionContextPolicy(member.key, enables[member.key], now.UnixMilli()).Threshold
-			if o.Context.UsedPercent != nil && *o.Context.UsedPercent >= float64(threshold) {
-				ctxReached = true
-				ctxSummary = fmt.Sprintf("context usage reached %.1f%% (threshold %d%%)", *o.Context.UsedPercent, threshold)
+			if o.Context.UsedPercent != nil {
+				if *o.Context.UsedPercent >= float64(threshold) {
+					ctxReached = true
+					ctxSummary = fmt.Sprintf("context usage reached %.1f%% (threshold %d%%)", *o.Context.UsedPercent, threshold)
+				}
 			} else if o.Context.UsedTokens != nil && o.Context.LimitTokens != nil && *o.Context.LimitTokens > 0 {
 				pct := 100 * float64(*o.Context.UsedTokens) / float64(*o.Context.LimitTokens)
 				if pct >= float64(threshold) {

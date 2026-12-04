@@ -573,8 +573,11 @@ applied at start, and the defaults apply.
 The managed context handoff (#196, PDR 006) is configured per family and switched on per
 session; chunk 01 added the policy, the Enable switch and the trigger selection, and the
 cycle itself is under Managed context cycles. The `settings` table holds `context_mode_FAMILY` (0 `observe`, 1
-`native_compaction`, 2 `handoff_cycle`) and `context_threshold_FAMILY` (1–100 percent of the
-context limit) for each supported family. Defaults: Claude `handoff_cycle`, Codex
+`native_compaction`, 2 `handoff_cycle`), `context_threshold_FAMILY` (1–100 percent of the
+context limit) for each supported family, `context_model_threshold_MODEL` (1–100 percent) for
+each configured per-model override (#912), and `cycle.threshold:ID` (JSON `{source, model?}`
+recording the admission threshold provenance of an active native compaction cycle, removed when
+the cycle ends, #912). Defaults: Claude `handoff_cycle`, Codex
 `native_compaction`, every other family `observe`; threshold 75. `native_compaction` is
 Codex's only: at the threshold the daemon enters Codex's own `/compact` in the session's pane
 ([Native compaction](#native-compaction)). No mode edits a native setting. A
@@ -1486,7 +1489,12 @@ copying every row unchanged:
   (`source_stale`), and a restart forgets the choice. It ends `cancelled` with
   `mode_changed`, `threshold_changed`, `epoch_changed` or the trigger's reason (such as
   `source_stale` or `below_threshold`) when the mode, the threshold or the reading no longer
-  admit it, and `failed` with the Probe's reason. A compaction whose pane is not ready within 15
+  admit it, and `failed` with the Probe's reason. For a compaction admitted on a per-model
+  threshold (`cycle.threshold:ID`, #912): when the current model observation is missing or stale,
+  an edited or removed override for the admitted model cancels as `threshold_changed`, a known
+  epoch mismatch cancels as `epoch_changed` before unresolved-model deferral, and an unchanged
+  override waits as `context_unknown` (with the input fence deferring input until fresh model
+  evidence returns). A compaction whose pane is not ready within 15
   minutes of its admission ends `cancelled` (`compact_waiting_timeout.SEEN`).
 - `compact_intent`: recorded before the first key. The adapter types `/compact` only while the
   composer is empty and the thread's rollout shows its last turn ended (when the step chose a
@@ -2904,9 +2912,10 @@ room routes.
 `decision_create`, `decision_edit`, `decision_list`, `decision_get`, `decision_history`,
 `decision_pending`, `decision_ack`, `decision_close`, `decision_withdraw` and `decision_restore` take the fields of the
 decision routes, refuse any other argument by name and call those routes.
-`context_cycle_status`, `context_cycle_ready` and `context_cycle_pickup` call the cycle routes,
-and `context_show`, `context_set`, `context_enable` and `context_threshold` the context routes
-(both described above).
+`context_cycle_status`, `context_cycle_ready`, `context_cycle_pickup` and `context_cycle_orient`
+call the cycle routes, `context_show`, `context_set`, `context_enable`, `context_threshold` and
+`context_model_threshold` call the context routes (both described above), and `monitor`
+(`action`, `kind`, optional `repo`, `pr`) calls `POST /v1/monitor` ([Push monitors](#push-monitors-892)).
 They take no model-supplied consumer or caller identity. A tool
 error is a result with `isError` and a JSON text `{"ok": false, "code": ...}`: the daemon's code,
 `daemon_unavailable`, `identity_unavailable`, `grok_leader_mode`, `invalid_arguments` or `unknown_tool`, with the
@@ -4140,7 +4149,9 @@ unavailable. Private diagnostics exclude raw credentials and message bodies.
 
 ## Push monitors (`#892`)
 
-- `POST /v1/monitor`: authenticated session request `{caller, action, kind, repo?, pr?}`.
+- `POST /v1/monitor`: authenticated session request `{caller, action, kind, repo?, pr?}`,
+  exposed through the `monitor` MCP tool and the `koinon monitor` CLI (`koinon monitor team
+  start|stop`, `koinon monitor pr start|stop OWNER/REPO N`, `koinon monitor list`).
   `action` is `"start"`, `"stop"`, or `"list"`. `kind` is `"team"` (subscribes the calling
   session to repository team alerts over proven panes, with Claude hook-first and pane
   fallback; multiple sessions in the same repository may each subscribe and each receives
