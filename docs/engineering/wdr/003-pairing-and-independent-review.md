@@ -3,7 +3,7 @@ wdr: "003"
 title: "Pairing and Independent Review"
 status: draft
 created: "2026-10-12"
-updated: "2026-12-02"
+updated: "2026-12-03"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -266,6 +266,28 @@ not authenticate the reviewer."
 commit-bound sign-off comment, and in PR #262 (merge commit ce75054) for the `peer-review`
 commit status; no maintainer decision found. Changed by #487 (Problem Context).
 
+**Reviewer sets `peer-review` and `refusal-review` statuses (#823).**
+
+- **Decided by:** Robert Capps.
+- **Date:** 2026-11-25, 21:24:07 UTC, decision board.
+- **Context:** The `develop` ruleset requires the `peer-review` and `refusal-review` commit
+  statuses on the pull request head (`scripts/setup-repo.sh`; WDR 004, Decision 3), and
+  WDR 003 and `CONTRIBUTING.md` state that the reviewer records these statuses with each
+  sign-off while the pull request author does not set review statuses on its own pull request.
+  `codex-koinon` approved PR #822 at `47dc9bf` in a comment but did not set the statuses,
+  because the pairing authorization named only "post the review verdict as a pull request
+  comment" and did not name commit statuses.
+- **Decision:** Approved the recommendation: "Let codex-koinon set both review statuses on
+  each head that it reviews and signs off." `codex-koinon` sets `peer-review` and
+  `refusal-review` to `success` on the exact head of each pull request that it approves in
+  `rwcii/koinon`, starting with PR #822 at `47dc9bf`, and `failure` on that head when it has
+  a finding. The statuses are part of each verdict.
+- **Reason and scope:** The `develop` ruleset requires both statuses and the records assign
+  them to the reviewer rather than the pull request author; without them, no pull request into
+  `develop` can merge. Scope covers `codex-koinon` setting `peer-review` and `refusal-review`
+  on exact heads it reviews and signs off in `rwcii/koinon` only; it grants no merge, push or
+  release right, and does not expand the approval beyond `codex-koinon` in `rwcii/koinon`.
+
 **Pair quality at sprint closeout (#858).**
 
 - **Decided by** Robert Capps.
@@ -457,7 +479,9 @@ increment, and has the other agent family review a frozen commit, with the verdi
 a commit-bound comment and a `peer-review` status. Findings carry evidence, and the author
 triages each one with a reason. The maintainer approved the driver and observer split, the
 detached scratch copy (#795), the 2026-11-01 steps against swapping roles with an accepted
-blocker or an unfinished fix or check, the built artifact checks and checkpoint evidence (#855),
+blocker or an unfinished fix or check, the 2026-11-25 authority for `codex-koinon` to set
+`peer-review` and `refusal-review` statuses on exact heads it reviews in `rwcii/koinon`
+(#823), the built artifact checks and checkpoint evidence (#855),
 and the pair quality report at sprint closeout (#858).
 The other practices shipped in the shared skills without a recorded maintainer decision.
 #487 removed the limits on the review and worktree steps described in Decisions 3, 4 and 5.
@@ -478,3 +502,4 @@ The other practices shipped in the shared skills without a recorded maintainer d
 | 2026-12-02 | Decision 2: record Robert Capps's approval of Koinon's host-native `./cmd/koinon` `Built artifact checks` entry and `check` output redaction rule (#864) |
 | 2026-12-02 | Decision 2: state the approved checkpoint evidence in the decision and clarify the check report scope (#864) |
 | 2026-12-02 | Decision 3: record Robert Capps's approval of GitHub author login and OWNER/MEMBER/COLLABORATOR association checks for pair-quality review trailers, the preflight publish contract, and separating approval timing from scheduled build order (#874) |
+| 2026-12-03 | Decision 3: record Robert Capps's 2026-11-25 approval for `codex-koinon` to set `peer-review` and `refusal-review` commit statuses on exact heads it reviews in `rwcii/koinon` (#823) |
