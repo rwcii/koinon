@@ -32,7 +32,6 @@ var ClaudeCommands = []string{"guide", "status", "context show", "peers", "peer-
 var claudeCleanupRules = []string{
 	"Bash(git worktree prune)",
 	"Bash(git worktree list)",
-	"Bash(git branch -d *)",
 }
 
 // openCodeBashAllows are the bash permission keys install offers for OpenCode (#836).
@@ -42,7 +41,6 @@ var openCodeBashAllows = []string{
 	"koinon review-worktree *",
 	"git worktree prune",
 	"git worktree list",
-	"git branch -d *",
 }
 
 // The recommended server-wide permission rules of docs/PERMISSIONS.md for each family: the
@@ -102,7 +100,7 @@ func grokLaunch(checks AgyCheckFacts) string {
 
 // GrokPermissionNote is the launch rule that Grok takes instead of a settings file.
 func GrokPermissionNote(checks AgyCheckFacts) string {
-	return "Grok takes its rules at launch: " + grokLaunch(checks) + ". Also allow Bash(koinon review-worktree *), Bash(git worktree prune), Bash(git worktree list) and Bash(git branch -d *). No file was changed."
+	return "Grok takes its rules at launch: " + grokLaunch(checks) + ". Also allow Bash(koinon review-worktree *), Bash(git worktree prune) and Bash(git worktree list). No file was changed."
 }
 
 // PermissionsResult reports one family's recommended permission rules in its settings file.
@@ -156,7 +154,6 @@ var codexCleanupRuleEntries = []codexCommandRule{
 	codexPrefixRule([]string{"koinon", "review-worktree", "remove"}),
 	codexPrefixRule([]string{"git", "worktree", "prune"}),
 	codexPrefixRule([]string{"git", "worktree", "list"}),
-	codexPrefixRule([]string{"git", "branch", "-d"}),
 }
 
 var codexCleanupRules = func() []string {

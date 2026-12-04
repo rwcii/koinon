@@ -103,6 +103,13 @@ func remove(ctx context.Context, home, cwd, id string) error {
 		return err
 	}
 	defer unlock()
+	caller, err := repository(ctx, cwd, "--show-toplevel")
+	if err != nil {
+		return err
+	}
+	if caller == checkout {
+		return refused("run koinon review-worktree remove from the source workspace")
+	}
 	status, err := git(ctx, checkout, nil, "status", "--ignored", "--short", "--untracked-files=all", "--ignore-submodules=none")
 	if err != nil {
 		return err

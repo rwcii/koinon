@@ -89,11 +89,13 @@ func TestReviewWorktreeCleanup(t *testing.T) {
 		"Bash(koinon review-worktree *)",
 		"Bash(git worktree prune)",
 		"Bash(git worktree list)",
-		"Bash(git branch -d *)",
 	} {
 		if !containsRule(setup.ClaudePermissions, rule) {
 			t.Errorf("Claude offer lacks %s", rule)
 		}
+	}
+	if containsRule(setup.ClaudePermissions, "Bash(git branch -d *)") {
+		t.Error("Claude offer auto-allows git branch -d")
 	}
 	if strings.Contains(strings.Join(setup.ClaudePermissions, "\n"), "rm -rf") {
 		t.Error("Claude offer must not include raw rm -rf")
@@ -104,20 +106,26 @@ func TestReviewWorktreeCleanup(t *testing.T) {
 		`koinon\x20review-worktree\x20remove`,
 		"command(git worktree prune)",
 		"command(git worktree list)",
-		"command(git branch -d)",
+		`command(regex:^git\x20branch\x20-d(\x20`,
 	} {
 		if !strings.Contains(joined, phrase) {
 			t.Errorf("Antigravity offer lacks %s", phrase)
 		}
 	}
+	if strings.Contains(joined, "command(git branch -d)") {
+		t.Error("Antigravity offer uses a prefix for git branch -d")
+	}
 	if strings.Contains(joined, "rm\\x20-rf") {
 		t.Error("Antigravity offer must not include raw rm -rf")
 	}
 	openCode := strings.Join(setup.OpenCodePermissions, "\n")
-	for _, phrase := range []string{"koinon review-worktree", "git worktree prune", "git worktree list", "git branch -d"} {
+	for _, phrase := range []string{"koinon review-worktree", "git worktree prune", "git worktree list"} {
 		if !strings.Contains(openCode, phrase) {
 			t.Errorf("OpenCode offer lacks %s", phrase)
 		}
+	}
+	if strings.Contains(openCode, "git branch -d") {
+		t.Error("OpenCode offer auto-allows git branch -d")
 	}
 	if strings.Contains(openCode, "rm -rf") {
 		t.Error("OpenCode offer must not include raw rm -rf")

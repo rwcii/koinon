@@ -227,8 +227,11 @@ func (d *Daemon) dashboardHandler() (http.Handler, error) {
 			code := r.URL.Query().Get("notice")
 			page.Notice = notice(code)
 			if code == "bulk_partial" {
-				if text := bulkPartialNotice(r.URL.Query()["refused"]); text != "" {
-					page.Notice = text
+				items := r.URL.Query()["refused"]
+				if d.auth.validRefusal(items, r.URL.Query().Get("refused_sig")) {
+					if text := bulkPartialNotice(items); text != "" {
+						page.Notice = text
+					}
 				}
 			}
 		}

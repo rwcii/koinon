@@ -444,8 +444,12 @@ and Decision 6 gives what it then reports.
   the item's review checkouts, delete merged local branches with `git branch -d`, run
   `git worktree prune` once, and report the count from `git worktree list`. Coordinate reports
   that count for each repository that has a team. Install and setup offer, for each family,
-  `koinon review-worktree` add, clean and remove, `git worktree prune`, `git worktree list`
-  and `git branch -d`, without offering a general shell deletion rule. The Antigravity opt-in
+  `koinon review-worktree` add, clean and remove, `git worktree prune` and `git worktree list`,
+  without offering a general shell deletion rule. Antigravity also offers an anchored
+  `git branch -d` rule that allows branch names and rejects a later flag or a second command.
+  Claude, OpenCode, Codex and Grok do not auto-allow `git branch -d`: their prefix and star
+  forms allow a later flag, and no whole-command pattern for a variable branch name is proven.
+  The Antigravity opt-in
   session keeps its denial of raw `git worktree add` and `git worktree remove`.
 - **Reason and scope:** One fixed directory and managed `clean`/`remove` commands let narrow
   per-family permissions cover checkout and scratch cleanup without a general shell `rm` rule
@@ -877,3 +881,4 @@ the approval of a plan; the rest is shipped behavior the maintainer has not yet 
 | 2026-12-03 | Decision 4: offer Grok the four exact check-fact commands as whole-command launch rules (#902) |
 | 2026-12-03 | Decision 4: defer Codex `go test` and `go vet` prefix rules due to trailing Go flags, retain `gofmt -l .` for Codex, quote Robert Capps's `#902` direction, and support single-quoted `#877` main checkout roots (#896, #902, #877) |
 | 2026-12-03 | Decision 4: every family removes its review checkout with `koinon review-worktree`, and install offers that cleanup (#836) |
+| 2026-12-04 | Decision 4: the #836 `git branch -d` auto-allow is an anchored Antigravity rule; Claude, OpenCode, Codex and Grok are not offered a prefix or star rule that admits a later flag |

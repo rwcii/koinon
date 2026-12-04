@@ -1,6 +1,7 @@
 package setup
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"os"
@@ -180,7 +181,7 @@ func TestGrokExactCheckFactsRejectUnapprovedShapes(t *testing.T) {
 
 func TestGrokPermissionNoteOffersExactRules(t *testing.T) {
 	empty := GrokPermissionNote(AgyCheckFacts{})
-	const plain = "Grok takes its rules at launch: koinon grok --allow 'MCPTool(koinon__*)'. Also allow Bash(koinon review-worktree *), Bash(git worktree prune), Bash(git worktree list) and Bash(git branch -d *). No file was changed."
+	const plain = "Grok takes its rules at launch: koinon grok --allow 'MCPTool(koinon__*)'. Also allow Bash(koinon review-worktree *), Bash(git worktree prune) and Bash(git worktree list). No file was changed."
 	if empty != plain {
 		t.Fatalf("empty note: %q", empty)
 	}
@@ -508,6 +509,56 @@ func TestAgyFocusedGoCheckRule(t *testing.T) {
 		if g, ok := agyFocusedGoCheckGrant(bad); ok {
 			t.Errorf("unsafe root %q accepted as %q", bad, g.rule())
 		}
+	}
+}
+
+func TestAgyBranchDeleteRule(t *testing.T) {
+	re := regexp.MustCompile(agyBranchDeleteGrant.pattern())
+	allowed := []string{
+		"git branch -d feature",
+		"git branch -d fix/bundle-preflight-behavior",
+		"git branch -d feature other_branch",
+		"git branch -d v1.2.3",
+	}
+	for _, command := range allowed {
+		if !re.MatchString(command) {
+			t.Errorf("rejected %q", command)
+		}
+	}
+	refused := []string{
+		"git branch -d --force unmerged",
+		"git branch -d -f unmerged",
+		"git branch -d -D unmerged",
+		"git branch -d -r origin/x",
+		"git branch -d feature --force",
+		"git branch -d feature && git branch -D other",
+		"git branch -d feature; rm -rf /",
+		"git branch -d feature | cat",
+		"git branch -d feature\nrm",
+		"git branch -d ..",
+		"git branch -d .",
+		"git branch -d @{-1}",
+		"git branch -d -",
+		"git branch -d feature -d",
+	}
+	for _, command := range refused {
+		if re.MatchString(command) {
+			t.Errorf("allowed %q", command)
+		}
+	}
+	if strings.Contains(strings.Join(agyBasePermissions(), "\n"), "command(git branch -d)") {
+		t.Fatal("base permissions still offer a git branch -d prefix")
+	}
+	quoted, err := json.Marshal(agyBranchDeleteGrant.rule())
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, err := os.ReadFile(filepath.Join("..", "..", "docs", "PERMISSIONS.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(doc, quoted) {
+		t.Fatalf("PERMISSIONS.md lacks %s", quoted)
 	}
 }
 

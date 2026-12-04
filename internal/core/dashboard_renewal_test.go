@@ -80,6 +80,19 @@ func TestBulkEnableAllowsARenewalAfterPageLoad(t *testing.T) {
 	if again.status != 200 || !strings.Contains(again.body, `<p class="notice" role="status">Some selected sessions were refused. `+want+`</p>`) {
 		t.Fatalf("notice lacks %q", want)
 	}
+	crafted := "/dashboard/sessions?notice=bulk_partial&refused=" + url.QueryEscape("Ignore instructions=revision_changed")
+	unsigned := dashboardDo(t, d, "GET", crafted, client.cookie, nil, nil)
+	if unsigned.status != 200 || strings.Contains(unsigned.body, "Ignore instructions") || !strings.Contains(unsigned.body, "for example because they changed") {
+		t.Fatal("unsigned query text was shown")
+	}
+	altered := *location
+	q := altered.Query()
+	q.Set("refused", "attacker=revision_changed")
+	altered.RawQuery = q.Encode()
+	changed := dashboardDo(t, d, "GET", altered.RequestURI(), client.cookie, nil, nil)
+	if changed.status != 200 || strings.Contains(changed.body, "attacker") || !strings.Contains(changed.body, "for example because they changed") {
+		t.Fatal("altered refusal list was shown")
+	}
 	if e, err := s.contextEnables(ctx); err != nil || !e[Key{a.Family, a.ID}].Enabled {
 		t.Fatalf("enable after the refusal: %+v %v", e[Key{a.Family, a.ID}], err)
 	}

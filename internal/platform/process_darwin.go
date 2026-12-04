@@ -189,27 +189,17 @@ func DirectoryInUse(ctx context.Context, dir string) (bool, error) {
 		return false, err
 	}
 	target = filepath.Clean(target)
-	out, err := exec.CommandContext(ctx, "/usr/sbin/lsof", "-n", "-P", "-F", "p", "+D", target).Output()
-	if lsofHasProcess(out) {
-		return true, nil
-	}
+	cmd := exec.CommandContext(ctx, "/usr/sbin/lsof", "-n", "-P", "-F", "p", "+D", target)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	code := 0
 	if err != nil {
 		var exit *exec.ExitError
-		if errors.As(err, &exit) && exit.ExitCode() == 1 {
-			return false, nil
+		if !errors.As(err, &exit) {
+			return false, err
 		}
-		return false, err
+		code = exit.ExitCode()
 	}
-	return false, nil
-}
-
-func lsofHasProcess(out []byte) bool {
-	for line := range strings.SplitSeq(string(out), "\n") {
-		if len(line) > 1 && line[0] == 'p' {
-			if pid, err := strconv.Atoi(strings.TrimSpace(line[1:])); err == nil && pid > 0 {
-				return true
-			}
-		}
-	}
-	return false
+	return lsofDirectoryState(out, stderr.Bytes(), code, err)
 }

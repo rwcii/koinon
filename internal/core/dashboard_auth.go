@@ -337,6 +337,20 @@ func (a *dashboardAuth) csrf(id string) string {
 	return hex.EncodeToString(mac.Sum(nil))
 }
 
+// signRefusal covers the whole refusal list with the dashboard's private key.
+func (a *dashboardAuth) signRefusal(items []string) string {
+	mac := hmac.New(sha256.New, a.csrfKey)
+	mac.Write([]byte(strings.Join(items, "\n")))
+	return hex.EncodeToString(mac.Sum(nil))
+}
+
+func (a *dashboardAuth) validRefusal(items []string, sig string) bool {
+	if sig == "" || len(items) == 0 {
+		return false
+	}
+	return subtle.ConstantTimeCompare([]byte(a.signRefusal(items)), []byte(sig)) == 1
+}
+
 func (a *dashboardAuth) validCSRF(id, token string) bool {
 	return subtle.ConstantTimeCompare([]byte(a.csrf(id)), []byte(token)) == 1
 }

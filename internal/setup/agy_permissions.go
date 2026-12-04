@@ -60,10 +60,18 @@ var agyReviewTreeGrants = []agyCommandGrant{
 	{"koinon review-worktree checkout", " " + reviewtree.IDPattern + " " + reviewtree.CommitPattern + agyReviewPath},
 }
 
+// agyBranchName is one local branch name: a letter or underscore, then conservative
+// characters, with slashes only between those segments. A token cannot start with "-".
+const agyBranchName = agyGitRefPart + `(/` + agyGitRefPart + `)*`
+
+// agyBranchDeleteGrant allows `git branch -d` plus branch names. The anchors reject a
+// later flag and a second command when the regex is applied to the whole command string.
+var agyBranchDeleteGrant = agyCommandGrant{"git branch -d", "( " + agyBranchName + ")+"}
+
 func agyBasePermissions() []string {
 	rules := []string{"mcp(koinon/*)", "command(koinon guide --agent agy)",
 		"command(koinon guide --agent agy --section managed-cycle)", agyVerdictRule,
-		"command(git worktree prune)", "command(git worktree list)", "command(git branch -d)"}
+		"command(git worktree prune)", "command(git worktree list)", agyBranchDeleteGrant.rule()}
 	for _, grant := range agyReviewTreeGrants {
 		rules = append(rules, grant.rule())
 	}
@@ -219,6 +227,9 @@ func agyCoveringRules(rule string) []string {
 			if rule == grant.rule() {
 				return agyPrefixes(grant.command, true)
 			}
+		}
+		if rule == agyBranchDeleteGrant.rule() {
+			return agyPrefixes(agyBranchDeleteGrant.command, true)
 		}
 		for _, grant := range agyReviewTreeGrants {
 			if rule == grant.rule() {

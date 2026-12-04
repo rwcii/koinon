@@ -536,7 +536,7 @@ func (d *Daemon) dashboardActions(mux *http.ServeMux, authed func(int64, func(ht
 		var query url.Values
 		if len(refused) > 0 {
 			notice = "bulk_partial"
-			query = url.Values{"refused": refused}
+			query = url.Values{"refused": refused, "refused_sig": {d.auth.signRefusal(refused)}}
 		}
 		done(w, r, "sessions", query, notice)
 	}))
