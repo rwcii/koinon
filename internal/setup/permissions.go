@@ -426,49 +426,17 @@ func codexApproval(result *PermissionsResult, path string, add bool) error {
 	})
 }
 
-// legacyCodexGofmtRule is the direct gofmt prefix rule emitted before #903 routed all four
-// project checks through koinon check-run. On upgrade, koinon offers to remove only this
-// exact managed line from koinon.rules and leaves user-owned entries untouched.
-const (
-	legacyCodexGofmtRule    = `prefix_rule(pattern=["gofmt", "-l", "."], decision="allow")`
-	legacyCodexGofmtRemoval = "remove legacy " + legacyCodexGofmtRule
-)
-
 // codexProjectCheckRuleEntries builds the Codex prefix rules for a project's check facts:
-// all four built-in forms (including gofmt -l .) are routed through koinon check-run so any
-// extra flag or operand is refused before go or gofmt executes (#903).
+// while the #896 Codex go test and go vet deferrals remain in force pending a maintainer
+// decision on #903, setup continues to offer the approved direct gofmt -l . prefix rule.
 func codexProjectCheckRuleEntries(checks AgyCheckFacts) []codexCommandRule {
 	var entries []codexCommandRule
 	for _, command := range checks.commands {
-		tokens := append([]string{"koinon", "check-run"}, strings.Fields(command)...)
-		entries = append(entries, codexPrefixRule(tokens))
+		if command == "gofmt -l ." {
+			entries = append(entries, codexPrefixRule(strings.Fields(command)))
+		}
 	}
 	return entries
-}
-
-// removeExactRuleLine removes exact line matches (after trimming line-ending whitespace)
-// from a rules file, preserving every other line verbatim.
-func removeExactRuleLine(raw []byte, exact string) ([]byte, bool) {
-	if len(raw) == 0 {
-		return raw, false
-	}
-	lines := strings.SplitAfter(string(raw), "\n")
-	var out strings.Builder
-	removed := false
-	for _, line := range lines {
-		if line == "" {
-			continue
-		}
-		if strings.TrimRight(line, "\r\n") == exact {
-			removed = true
-			continue
-		}
-		out.WriteString(line)
-	}
-	if !removed {
-		return raw, false
-	}
-	return []byte(out.String()), true
 }
 
 // ExactProjectCheckArgs validates that args match one of the four built-in exact project
@@ -563,13 +531,7 @@ func codexPermissions(result *PermissionsResult, root string, checks AgyCheckFac
 			missingRules = append(missingRules, entry.rule)
 		}
 	}
-	cleaned, hasLegacyGofmt := removeExactRuleLine(raw, legacyCodexGofmtRule)
-	var reported []string
-	reported = append(reported, missingRules...)
-	if hasLegacyGofmt {
-		reported = append(reported, legacyCodexGofmtRemoval)
-	}
-	if len(reported) == 0 {
+	if len(missingRules) == 0 {
 		if add && result.Outcome == "missing" {
 			result.Missing = nil
 			return codexApproval(result, configFile, true)
@@ -590,19 +552,15 @@ func codexPermissions(result *PermissionsResult, root string, checks AgyCheckFac
 		result.SettingsFile = rules.settings
 	}
 	if !add {
-		result.Missing = append(slices.Clone(result.Missing), reported...)
+		result.Missing = append(slices.Clone(result.Missing), missingRules...)
 		if result.Outcome != "different" {
 			result.Outcome = "missing"
 		}
 		return nil
 	}
-	base := raw
-	if hasLegacyGofmt {
-		base = cleaned
-	}
 	var data bytes.Buffer
-	data.Write(base)
-	if len(base) > 0 && base[len(base)-1] != '\n' {
+	data.Write(raw)
+	if len(raw) > 0 && raw[len(raw)-1] != '\n' {
 		data.WriteByte('\n')
 	}
 	for _, rule := range missingRules {
@@ -619,7 +577,7 @@ func codexPermissions(result *PermissionsResult, root string, checks AgyCheckFac
 		}
 		return write
 	}
-	result.Added = append(slices.Clone(result.Added), reported...)
+	result.Added = append(slices.Clone(result.Added), missingRules...)
 	if result.Outcome != "different" {
 		result.Outcome = "added"
 	}

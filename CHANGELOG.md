@@ -143,9 +143,9 @@ into a dated release section when promoted to `main`.
   release on request (#782).
 
 - `koinon check-run` executes one exact project check from `.koinon/skills/check.md` without a
-  shell and refuses any extra flags or trailing operands, and `koinon install` / `koinon setup codex`
-  offer `prefix_rule` grants for `koinon check-run` across all four listed Go and `gofmt` checks,
-  replacing the previous Koinon-managed raw `gofmt -l .` rule on upgrade (#903).
+  shell and refuses any extra flags or trailing operands (#903). Codex setup keeps the approved
+  direct `gofmt -l .` rule and the `#896` `go test`/`go vet` deferrals pending a maintainer
+  decision on offering `koinon check-run` rules for Codex.
 
 - Scope the Decisions board to a selected repository, including open cards, counts and
   archive pages. List in-progress cards for cleanup with the read-only `koinon decision

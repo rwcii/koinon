@@ -248,9 +248,9 @@ complications."
 ([#487 comment 6401405382](https://github.com/rwcii/koinon/issues/487#issuecomment-6401405382)).
 Reason: limit text with no source makes agents of different families refuse each other's work.
 Scope: agent-facing text, skills, setup blocks and the docs and records that restate them. The #487 audit lists the code
-refusals for a separate decision (#493). The installed guide and the MCP instructions give the
-adoption steps above. What the install does with a bare name and a symbolic link stays as a
-fact about the code.
+refusals for a separate decision (#493). The installed guide gives the adoption steps above,
+and the MCP instructions point to it (#915). What the install does with a bare name and a
+symbolic link stays as a fact about the code.
 
 ### Alternatives Considered
 
@@ -523,3 +523,4 @@ drift defect are ordinary corrections; they add no product decision.
 | 2026-12-02 | Decision 5: offer the preflight report privacy check as a standalone catalog item (#815) |
 | 2026-12-02 | Decisions 1 and 5: add `comment-audit` and rename `refusal-review` to `source-review` and `refusal-audit` to `source-audit` (#887, WDR 001, Decision 6) |
 | 2026-12-04 | Decision 5: use the preflight receipt procedure in WDR 004, Decision 8 (#917) |
+| 2026-12-04 | Decision 2: adoption steps live in the installed guide, and MCP instructions point to it (#915) |

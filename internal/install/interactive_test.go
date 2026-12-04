@@ -423,9 +423,7 @@ func TestTerminalInstallOffersProjectChecksForClaudeAndCodex(t *testing.T) {
 		t.Fatalf("claude permissions: %+v", r.Permissions[0])
 	}
 	wantCodex := []string{
-		`prefix_rule(pattern=["koinon", "check-run", "go", "vet", "./..."], decision="allow")`,
-		`prefix_rule(pattern=["koinon", "check-run", "gofmt", "-l", "."], decision="allow")`,
-		`prefix_rule(pattern=["koinon", "check-run", "go", "test", "-race", "-timeout", "30m", "./..."], decision="allow")`,
+		`prefix_rule(pattern=["gofmt", "-l", "."], decision="allow")`,
 	}
 	if r.Permissions[1].Outcome != "added" || !slices.Equal(r.Permissions[1].Added, wantCodex) {
 		t.Fatalf("codex permissions: %+v", r.Permissions[1])

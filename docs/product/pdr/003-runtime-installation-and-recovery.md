@@ -653,9 +653,9 @@ and Decision 6 gives what it then reports.
 
 - **Decided by:** Robert Capps.
 - **Date:** 2026-12-03 08:54:53 UTC.
-- **Status:** Partially superseded for Codex: `go test` and `go vet` were deferred (the two
-  records below); later records set the current Codex rules. Claude's four exact rules and the
-  Antigravity guidance remain in effect.
+- **Status:** Partially superseded for Codex: `go test` and `go vet` remain deferred (the two
+  records below), while `gofmt -l .`, Claude's four exact rules, and the Antigravity guidance
+  remain in effect.
 - **Context:** On 2026-12-02 23:58:56 UTC, Robert Capps approved keeping #877 within the bounded
   Antigravity focused Go check rule and deferring matching Go grants for Claude and Codex until
   their argument scope and native behavior were approved. Issue #896 tracks (1) Go and `gofmt`
@@ -699,7 +699,7 @@ and Decision 6 gives what it then reports.
 
 **Codex Go test deferral (#896)**
 
-- **Status:** Overtaken by `#903` below (`koinon check-run` exact Codex check command).
+- **Status:** In force (pending a maintainer decision on `#903` below).
 - **Decided by:** Robert Capps.
 - **Date:** 2026-12-03 11:05:44 UTC (decision board, revision 1, “Approved”).
 - **Context:** The earlier 2026-12-03 `#896` approval offered four exact project check shapes
@@ -719,7 +719,7 @@ and Decision 6 gives what it then reports.
 
 **Codex Go vet deferral (#896)**
 
-- **Status:** Overtaken by `#903` below (`koinon check-run` exact Codex check command and upgrade offer to remove the direct `gofmt -l .` prefix rule).
+- **Status:** In force (pending a maintainer decision on `#903` below).
 - **Decided by:** Robert Capps.
 - **Date:** 2026-12-03 11:13:58 UTC (decision board, revision 1, “Approved”).
 - **Context:** Following the 2026-12-03 11:05:44 UTC direction to check the remaining Codex
@@ -769,40 +769,33 @@ and Decision 6 gives what it then reports.
   GitHub CLI 2.46.0 and Codex `execpolicy`); `--repo` reaches other repositories under the
   same `gh` credential and `gh run view --web` opens the configured browser.
 
-**Exact project check command for Codex (#903)**
+**Exact project check command for Codex (#903 — proposal, agents' design)**
 
-- **Decided by:** Robert Capps (2026-12-03 `#896` approval of the four exact project check
-  shapes and 2026-12-03 `#896` deferrals whose review condition called for an exact Codex
-  check command); the `koinon check-run` wrapper and upgrade offer to remove the direct
-  `gofmt -l .` prefix rule are **agents' design**.
-- **Date:** 2026-12-03 (`#896` approval and deferrals); 2026-12-04 (design and native proof).
+- **Status:** Proposal (agents' design, pending maintainer decision). No maintainer verdict
+  exists yet for `#903`. The two `#896` Codex deferrals and the direct Codex `gofmt -l .`
+  setup offer remain in force until the maintainer decides.
+- **Date:** 2026-12-04 (agents' design and native proof).
 - **Context:** Robert Capps approved offering the four exact project check shapes in `#896`,
   then approved deferring the Codex `go test` and `go vet` prefix rules from v0.13.8 (#896
   above) because Codex `prefix_rule` allows trailing arguments (`-exec`, `-toolexec`,
   `-vettool`), with the review condition “an exact Codex check command or non-prefix Codex
-  rule syntax is designed.” The options were wrapping the four exact check shapes in a
+  rule syntax is designed.” The options are wrapping the four exact check shapes in a
   no-shell `koinon check-run` subcommand that refuses extra arguments, leaving Codex Go
   checks on the prompt path, or waiting for non-prefix Codex rule syntax.
-- **Agents' design:** Add `koinon check-run <tokens...>` (`cmd/koinon/check_run.go`), which
-  validates that its arguments exactly match one of the four built-in check forms
-  (`go test ./...`, `go test -race -timeout DURATION ./...` with a positive Go duration parsed by
+- **Agents' design (shipped command; Codex setup offer pending maintainer decision):** Add
+  `koinon check-run <tokens...>` (`cmd/koinon/check_run.go`), which validates that its
+  arguments exactly match one of the four built-in check forms (`go test ./...`,
+  `go test -race -timeout DURATION ./...` with a positive Go duration parsed by
   `time.ParseDuration`, `go vet ./...`, or `gofmt -l .`) with no extra flags or trailing
   operands, verifies that `.koinon/skills/check.md` in the current worktree lists that exact
-  command in `Required checks`, and executes the fixed argv directly without a shell.
-  `koinon install` and `koinon setup codex` offer
-  `prefix_rule(pattern=["koinon", "check-run", ...], decision="allow")` for all four listed
-  checks, including `gofmt -l .` (`internal/setup/permissions.go`), because a direct
-  `gofmt -l .` prefix rule allows extra operands such as `gofmt -l . extra.go`. On upgrade from
-  v0.13.8, `koinon install` and `koinon setup codex` explicitly offer to remove only the exact
-  Koinon-managed `prefix_rule(pattern=["gofmt", "-l", "."], decision="allow")` line from
-  `$CODEX_HOME/rules/koinon.rules` (even when wrapper coverage already exists via a shorter
-  `koinon check-run` prefix); user-owned entries (custom `gofmt` prefix rules or rules in other
-  `.rules` files) remain untouched, and any remaining direct `gofmt` prefix rule retains its
-  trailing-operand scope until the user removes it.
-- **Reason and scope:** Satisfies the `#896` deferral review condition by letting Codex run
-  all four approved project check shapes without prompts while refusing trailing flags or
-  extra operands before invoking `go` or `gofmt`. Scope is Codex (`$CODEX_HOME/rules/koinon.rules`)
-  and `koinon check-run`; Claude and Grok keep their reviewed `#896` and `#902` offers.
+  command in `Required checks`, and executes the fixed argv directly without a shell. Until the
+  maintainer decides on offering `koinon check-run` rules for Codex, `koinon install` and
+  `koinon setup codex` keep offering the approved direct `prefix_rule(pattern=["gofmt", "-l", "."], decision="allow")`
+  rule and keep `go test` and `go vet` deferred (`internal/setup/permissions.go`).
+- **Reason and scope:** Prepares the exact no-shell wrapper called for by the `#896` review
+  condition without lifting the maintainer's `#896` deferrals or removing the approved direct
+  `gofmt -l .` offer ahead of a maintainer verdict. Scope is `koinon check-run`; Claude and
+  Grok keep their reviewed `#896` and `#902` offers.
 - **Native proof (2026-12-04, Linux `codex-cli 0.173.0`, `go1.26.6 linux/amd64`):** In an
   isolated `codex execpolicy check --rules TMPFILE` run (no real Codex settings modified),
   `koinon check-run go test ./...`, `koinon check-run go test -race -timeout 30m ./...`,
@@ -1051,4 +1044,4 @@ the approval of a plan; the rest is shipped behavior the maintainer has not yet 
 | 2026-12-04 | Decision 4: offer managed deletion of a single merged local branch for every family and keep checkouts when the macOS live-use probe reports an error (#836) |
 | 2026-12-04 | Decision 4: record the approved deferral of automatic closeout branch deletion to #927 and record the #836 ignored-content instructions (comment 7246216794) as agents' design posted under the maintainer's login |
 | 2026-12-04 | Decision 4: offer `gh run rerun` and `gh run view` allow rules for Claude and Codex (#876) |
-| 2026-12-04 | Decision 4: add `koinon check-run` and offer Codex `prefix_rule` grants for exact Go test and vet checks from `.koinon/skills/check.md` (#903) |
+| 2026-12-04 | Decision 4: add `koinon check-run` as a proposal (agents' design, pending maintainer decision) while keeping the `#896` Codex `go test`/`go vet` deferrals and direct `gofmt -l .` offer in force (#903) |
