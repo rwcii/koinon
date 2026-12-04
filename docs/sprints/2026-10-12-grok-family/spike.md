@@ -140,8 +140,9 @@ On 2026-12-04 the installed build was read again on this Linux x86_64 host.
 Build 1.0.100 stable (build `a43f92cc35ed`). One process ran that file with
 `--leader`, a private `--leader-socket` under `/tmp`, and a new session id.
 The leader child was a direct child of that process. Its `/proc/PID/cmdline`,
-split on NUL, was the same eight arguments recorded in the next section:
-argument 0 `~/.grok/bin/grok`, argument 1 `agent`, argument 2 `leader`, then
+split on NUL, was the same nine entries recorded in the next section: the
+program path plus eight arguments. They are argument 0 `~/.grok/bin/grok`,
+argument 1 `agent`, argument 2 `leader`, then
 `--no-exit-on-disconnect`, `--relay-on-demand`, `--grok-ws-url`,
 `wss://code.grok.com/ws/code-agent`, `--grok-ws-origin`, and `https://grok.com`.
 `/proc/PID/exe` was `~/.grok/downloads/grok-1.0.100-linux-x86_64`. Arguments 1
