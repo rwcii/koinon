@@ -20,16 +20,17 @@ const PickupBudgetTokens = 20_000
 // ContextSessionView is one active session's context-cycle settings and trigger state, as
 // koinon context show and context_show report them. It holds no epoch, host or pane.
 type ContextSessionView struct {
-	Peer           string   `json:"peer"`
-	Family         string   `json:"family"`
-	Enabled        bool     `json:"enabled"`
-	EnableRevision int64    `json:"enable_revision"`
-	Mode           string   `json:"mode"`
-	Threshold      int64    `json:"threshold"`
-	LimitTokens    *int64   `json:"limit_tokens,omitempty"`
-	UsedTokens     *int64   `json:"used_tokens,omitempty"`
-	UsedPercent    *float64 `json:"used_percent,omitempty"`
-	OccupiedTokens *int64   `json:"occupied_tokens,omitempty"`
+	Peer             string   `json:"peer"`
+	Family           string   `json:"family"`
+	Enabled          bool     `json:"enabled"`
+	EnableRevision   int64    `json:"enable_revision"`
+	Mode             string   `json:"mode"`
+	Threshold        int64    `json:"threshold"`
+	LimitTokens      *int64   `json:"limit_tokens,omitempty"`
+	UsedTokens       *int64   `json:"used_tokens,omitempty"`
+	UsedPercent      *float64 `json:"used_percent,omitempty"`
+	OccupiedTokens   *int64   `json:"occupied_tokens,omitempty"`
+	ObservationStale bool     `json:"observation_stale,omitempty"`
 	// ThresholdSource is "session" for the session's own threshold, otherwise "family".
 	ThresholdSource string `json:"threshold_source"`
 	Available       bool   `json:"available"`
@@ -96,9 +97,14 @@ func (s *Store) ContextShow(ctx context.Context, after string) ([]ContextFamilyP
 		}
 		row := s.contextRowOf(session, enables[k], now)
 		evidence := s.contextEvidence(k)
+		stale := false
+		if evidence.Found {
+			freshness := observationFreshness["context"].Milliseconds()
+			stale = now-evidence.SourceAt > freshness || now-evidence.ConfirmedAt > freshness
+		}
 		v := ContextSessionView{Peer: session.Name, Family: session.Family, Enabled: row.Enable.Enabled, EnableRevision: row.Enable.Revision,
 			Mode: row.Mode, Threshold: row.Threshold, LimitTokens: evidence.LimitTokens, UsedTokens: evidence.UsedTokens, UsedPercent: evidence.UsedPercent,
-			OccupiedTokens: evidence.OccupiedTokens, ThresholdSource: "family", Available: row.Available, Unavailable: row.Unavailable,
+			OccupiedTokens: evidence.OccupiedTokens, ObservationStale: stale, ThresholdSource: "family", Available: row.Available, Unavailable: row.Unavailable,
 			UnavailableStep: row.UnavailableStep, Eligible: row.Eligible, Reason: row.Reason}
 		if row.Enable.Threshold > 0 {
 			v.ThresholdSource = "session"

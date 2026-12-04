@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"html/template"
 	"io/fs"
+	"math"
 	"net/http"
 	"os"
 	"runtime/debug"
@@ -160,7 +161,10 @@ func dashboardTemplates() (map[string]*template.Template, error) {
 		},
 		"tokens": func(v *ObservedValue) string {
 			if v.UsedPercent != nil {
-				label := strconv.FormatFloat(*v.UsedPercent, 'f', 0, 64) + "% used"
+				// Truncate to tenths (trimming ".0") so 39.6% never rounds up to 40%
+				// against a 40% trigger threshold (#920).
+				floored := math.Floor(*v.UsedPercent*10) / 10
+				label := strings.TrimSuffix(strconv.FormatFloat(floored, 'f', 1, 64), ".0") + "% used"
 				if v.UsedTokens != nil && v.LimitTokens != nil {
 					label += fmt.Sprintf(" (input tokens: %d, reported window: %d tokens)", *v.UsedTokens, *v.LimitTokens)
 				}
