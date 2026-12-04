@@ -476,24 +476,25 @@ and Decision 6 gives what it then reports.
 
 **Automatic branch cleanup at closeout (#927)**
 
-- **Decided by:** Pending maintainer verdict.
-- **Date:** Pending maintainer verdict.
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-04 15:25:29 UTC.
 - **Context:** The #836 closeout list includes merged local branches along with review
-  checkouts and scratch files. Koinon squash-merges pull requests, which leaves the work
-  branch tip outside the target branch's ancestry. An upstream match can occur while a
-  pull request is still open.
-- **Proposed scope:** Ship and sprint closeout remove the item's review checkouts and
-  known harness scratch, prune worktrees once and report the linked worktree count.
-  Keep the standalone `koinon review-worktree delete-branch NAME` command for a local
-  branch whose tip is an ancestor of source `HEAD`. Defer all automatic closeout branch
-  deletion to [#927](https://github.com/rwcii/koinon/issues/927), where the check must
-  verify that the pull request for the exact local branch head was merged.
-- **Alternatives:** Run the standalone command in closeout for ordinary merges, leaving
-  branches from squash merges for later cleanup. Remove #836 from the bundle, leaving
-  the review checkout and scratch backlog for a later delivery.
-- **Reason and review condition:** The bundle can address the existing checkout backlog.
-  Review the automatic deletion scope when #927 can tie the local branch head to a
-  merged pull request.
+  checkouts and scratch files. Koinon squash-merges pull requests, which can leave the work
+  branch tip outside the target branch's ancestry. The alternatives were to run the managed
+  command during closeout for ordinary merges, leaving squash cleanup open, or remove #836
+  from the bundle and delay checkout and scratch cleanup.
+- **Decision:** Robert approved “Defer automatic closeout branch deletion to #927 and keep
+  checkout cleanup in the bundle.” The approved scope says “Ship and sprint closeout remove
+  the item's review checkouts, prune worktrees and report the count” and “Keep the standalone
+  managed command for a local branch merged into source HEAD.” It says to “Leave automatic
+  branch deletion out of closeout until #927 can verify that the PR for the local head merged.”
+- **Reason and scope:** Squash merges do not establish the ancestry that the standalone
+  `koinon review-worktree delete-branch NAME` command requires. An upstream match can occur
+  while a pull request is open. Removing the item's review checkouts and known harness
+  scratch, pruning worktrees once, and reporting the linked worktree count address the
+  existing backlog.
+- **Review when:** [#927](https://github.com/rwcii/koinon/issues/927) can verify that the pull
+  request for the exact local branch head merged.
 
 **Antigravity deny prefix follow-up (#853)**
 
@@ -1014,6 +1015,6 @@ the approval of a plan; the rest is shipped behavior the maintainer has not yet 
 | 2026-12-03 | Decision 4: defer Codex `go test` and `go vet` prefix rules due to trailing Go flags, retain `gofmt -l .` for Codex, quote Robert Capps's `#902` direction, and support single-quoted `#877` main checkout roots (#896, #902, #877) |
 | 2026-12-03 | Decision 4: every family removes its review checkout with `koinon review-worktree`, and install offers that cleanup (#836) |
 | 2026-12-04 | Decision 4: offer managed deletion of a single merged local branch for every family and keep checkouts when the macOS live-use probe reports an error (#836) |
-| 2026-12-04 | Decision 4: corrected the attribution of the #836 ignored-content instructions and drafted the #927 closeout scope pending a maintainer verdict |
+| 2026-12-04 | Decision 4: record the approved deferral of automatic closeout branch deletion to #927 and correct the attribution of the #836 ignored-content instructions |
 | 2026-12-04 | Decision 4: offer `gh run rerun` and `gh run view` allow rules for Claude and Codex (#876) |
 | 2026-12-04 | Decision 4: add `koinon check-run` and offer Codex `prefix_rule` grants for exact Go test and vet checks from `.koinon/skills/check.md` (#903) |
