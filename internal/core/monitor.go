@@ -1,11 +1,11 @@
 package core
 
 import (
+	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os/exec"
 	"regexp"
 	"slices"
@@ -25,9 +25,20 @@ const (
 	paneAlertPRChecks     = "pr_checks"
 
 	githubMonitorInterval = 30 * time.Second
+	maxPRSubscriptions    = 10
 )
 
-var validGitHubRepo = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
+var githubRepoPattern = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
+
+var githubHeadPattern = regexp.MustCompile(`^[0-9a-f]{40}$`)
+
+func validGitHubRepo(repo string) bool {
+	if !githubRepoPattern.MatchString(repo) {
+		return false
+	}
+	owner, name, _ := strings.Cut(repo, "/")
+	return owner != "." && owner != ".." && name != "." && name != ".."
+}
 
 // MonitorRequest manages a session's push-monitor subscriptions (#892).
 type MonitorRequest struct {
@@ -66,7 +77,6 @@ type prSnapshot struct {
 	State         string
 	Merged        bool
 	HeadSHA       string
-	Mergeable     string
 	ChecksSummary string
 	ChecksDigest  string
 }
@@ -77,12 +87,6 @@ type monitorState struct {
 	teamSubs map[string]Key
 	prSubs   map[prMonitorKey]*prMonitorSub
 	fetchPR  func(ctx context.Context, repo string, pr int) (prSnapshot, error)
-}
-
-// familyHasPermissionHook reports whether family's native hook reports permission waits
-// directly to the daemon (hooks-first path); other families use the pane-watcher fallback.
-func familyHasPermissionHook(family string) bool {
-	return family == "claude"
 }
 
 // MonitorManage starts, stops, or lists a session's team and PR/CI push subscriptions (#892).
@@ -113,16 +117,20 @@ func (s *Store) MonitorManage(ctx context.Context, req MonitorRequest) (MonitorR
 			}
 			s.monitor.mu.Unlock()
 		case "pr":
-			if !validGitHubRepo.MatchString(req.Repo) || req.PR <= 0 {
+			if !validGitHubRepo(req.Repo) || req.PR <= 0 {
 				return MonitorResult{}, ErrInvalid
 			}
-			k := prMonitorKey{subscriber: req.Caller, repo: req.Repo, pr: req.PR}
+			k := prMonitorKey{subscriber: req.Caller, repo: strings.ToLower(req.Repo), pr: req.PR}
 			s.monitor.mu.Lock()
 			if s.monitor.prSubs == nil {
 				s.monitor.prSubs = map[prMonitorKey]*prMonitorSub{}
 			}
 			if req.Action == "start" {
 				if _, exists := s.monitor.prSubs[k]; !exists {
+					if len(s.monitor.prSubs) >= maxPRSubscriptions {
+						s.monitor.mu.Unlock()
+						return MonitorResult{}, Refusal{Code: "pr_monitor_limit", Message: "stop an existing PR monitor before starting another"}
+					}
 					s.monitor.prSubs[k] = &prMonitorSub{}
 				}
 			} else {
@@ -208,22 +216,14 @@ func (s *Store) onObservationMonitor(ctx context.Context, session Session, prevA
 	}
 	now := s.now()
 	if o.Activity != nil {
-		if prevActivity == "busy" && o.Activity.State == "idle" {
-			digest := paneDigest(fmt.Sprintf("%s:idle:%d", member.key.ID, o.Activity.At))
-			if s.claimPaneAlert(member.key, paneAlertMemberIdle, digest) {
-				_ = s.emitPaneAlert(ctx, now, recipient, member, paneAlertMemberIdle, digest, "member transitioned from busy to idle")
-			}
-		} else if o.Activity.State == "busy" {
-			s.clearPaneAlert(member.key, paneAlertMemberIdle)
-		}
+		s.updateMemberIdleAlert(ctx, now, recipient, member, prevActivity, *o.Activity)
 	}
 	if o.Context != nil && !s.activeCycleMembers(ctx)[member.key] {
-		threshold := s.familyContextPolicy(session.Family).Threshold
-		if enables, err := s.contextEnables(ctx); err == nil {
-			if en, ok := enables[member.key]; ok && en.Threshold > 0 {
-				threshold = en.Threshold
-			}
+		enables, err := s.contextEnables(ctx)
+		if err != nil {
+			return
 		}
+		threshold := s.sessionContextPolicy(member.key, enables[member.key], now.UnixMilli()).Threshold
 		reached := false
 		summary := ""
 		if o.Context.UsedPercent != nil && *o.Context.UsedPercent >= float64(threshold) {
@@ -243,9 +243,7 @@ func (s *Store) onObservationMonitor(ctx context.Context, session Session, prevA
 				epoch = strconv.FormatInt(threshold, 10)
 			}
 			digest := paneDigest("context_limit:" + epoch)
-			if s.claimPaneAlert(member.key, paneAlertContextLimit, digest) {
-				_ = s.emitPaneAlert(ctx, now, recipient, member, paneAlertContextLimit, digest, summary)
-			}
+			_ = s.deliverPaneAlert(ctx, now, recipient, member, paneAlertContextLimit, digest, summary, false)
 		} else {
 			s.clearPaneAlert(member.key, paneAlertContextLimit)
 		}
@@ -284,9 +282,9 @@ func (s *Store) githubMonitorStep(ctx context.Context) {
 		s.monitor.mu.Unlock()
 		return
 	}
-	keys := make([]prMonitorKey, 0, len(s.monitor.prSubs))
-	for k := range s.monitor.prSubs {
-		keys = append(keys, k)
+	subscriptions := make(map[prMonitorKey]*prMonitorSub, len(s.monitor.prSubs))
+	for key, sub := range s.monitor.prSubs {
+		subscriptions[key] = sub
 	}
 	fetch := s.monitor.fetchPR
 	s.monitor.mu.Unlock()
@@ -299,10 +297,12 @@ func (s *Store) githubMonitorStep(ctx context.Context) {
 		return
 	}
 	now := s.now()
-	for _, k := range keys {
+	for k, sub := range subscriptions {
 		if !active[k.subscriber] {
 			s.monitor.mu.Lock()
-			delete(s.monitor.prSubs, k)
+			if s.monitor.prSubs[k] == sub {
+				delete(s.monitor.prSubs, k)
+			}
 			s.monitor.mu.Unlock()
 			continue
 		}
@@ -310,51 +310,43 @@ func (s *Store) githubMonitorStep(ctx context.Context) {
 		if err != nil {
 			continue
 		}
-		stateKey := fmt.Sprintf("%s|merged=%t|head=%s|mergeable=%s", snap.State, snap.Merged, snap.HeadSHA, snap.Mergeable)
-		terminal := snap.Merged || strings.EqualFold(snap.State, "closed")
+		s.deliverPRUpdates(ctx, now, k, sub, snap)
+	}
+}
 
-		var emitState, emitChecks bool
-		s.monitor.mu.Lock()
-		sub, exists := s.monitor.prSubs[k]
-		if exists {
-			if !sub.initialized {
-				sub.initialized = true
-				sub.stateKey = stateKey
-				sub.checksDigest = snap.ChecksDigest
-				if terminal {
-					emitState = true
-				}
-			} else {
-				if sub.stateKey != stateKey {
-					sub.stateKey = stateKey
-					emitState = true
-				}
-				if snap.ChecksDigest != "" && sub.checksDigest != snap.ChecksDigest {
-					sub.checksDigest = snap.ChecksDigest
-					emitChecks = true
-				}
-			}
-			if terminal {
-				delete(s.monitor.prSubs, k)
-			}
-		}
-		s.monitor.mu.Unlock()
+func (s *Store) deliverPRUpdates(ctx context.Context, now time.Time, k prMonitorKey, sub *prMonitorSub, snap prSnapshot) {
+	s.monitor.mu.Lock()
+	defer s.monitor.mu.Unlock()
 
-		member := watchedMember{
-			key:  Key{Family: "github", ID: fmt.Sprintf("%s#%d", k.repo, k.pr)},
-			peer: fmt.Sprintf("%s#%d", k.repo, k.pr),
-			pane: "pr",
-		}
-		if emitState {
-			excerpt := fmt.Sprintf("PR %s#%d state=%s merged=%t head=%s mergeable=%s",
-				k.repo, k.pr, snap.State, snap.Merged, snap.HeadSHA, snap.Mergeable)
-			_ = s.emitPaneAlert(ctx, now, k.subscriber, member, paneAlertPRState, paneDigest(stateKey), excerpt)
-		}
-		if emitChecks {
-			excerpt := fmt.Sprintf("PR %s#%d (%s) checks updated: %s", k.repo, k.pr, snap.HeadSHA, snap.ChecksSummary)
-			_ = s.emitPaneAlert(ctx, now, k.subscriber, member, paneAlertPRChecks, snap.ChecksDigest, excerpt)
+	if s.monitor.prSubs[k] != sub {
+		return
+	}
+	stateKey := fmt.Sprintf("%s|%t|%s", snap.State, snap.Merged, snap.HeadSHA)
+	terminal := snap.State == "closed" || snap.Merged
+	target := fmt.Sprintf("%s#%d", k.repo, k.pr)
+	if (sub.initialized && sub.stateKey != stateKey) || (!sub.initialized && terminal) {
+		body := fmt.Sprintf("PR update [%s] for %s: state=%s merged=%t head=%s",
+			paneAlertPRState, target, snap.State, snap.Merged, snap.HeadSHA)
+		if err := s.emitMonitorAlert(ctx, now, k.subscriber, body); err != nil {
+			return
 		}
 	}
+	sub.stateKey = stateKey
+	if terminal {
+		delete(s.monitor.prSubs, k)
+		return
+	}
+	if sub.initialized && snap.ChecksDigest != "" && snap.ChecksDigest != sub.checksDigest {
+		body := fmt.Sprintf("PR update [%s] for %s: checks for %s: %s",
+			paneAlertPRChecks, target, snap.HeadSHA, snap.ChecksSummary)
+		if err := s.emitMonitorAlert(ctx, now, k.subscriber, body); err != nil {
+			return
+		}
+	}
+	if snap.ChecksDigest != "" {
+		sub.checksDigest = snap.ChecksDigest
+	}
+	sub.initialized = true
 }
 
 func fetchGitHubPR(ctx context.Context, repo string, pr int) (prSnapshot, error) {
@@ -364,52 +356,92 @@ func fetchGitHubPR(ctx context.Context, repo string, pr int) (prSnapshot, error)
 	}
 	callCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(callCtx, gh, "api", fmt.Sprintf("repos/%s/pulls/%d", repo, pr)).Output()
+	return readGitHubPR(repo, pr, func(args ...string) ([]byte, error) {
+		return exec.CommandContext(callCtx, gh, args...).Output()
+	})
+}
+
+func readGitHubPR(repo string, pr int, gh func(...string) ([]byte, error)) (prSnapshot, error) {
+	if !validGitHubRepo(repo) || pr <= 0 {
+		return prSnapshot{}, ErrInvalid
+	}
+	out, err := gh("api", fmt.Sprintf("repos/%s/pulls/%d", repo, pr))
 	if err != nil {
 		return prSnapshot{}, err
 	}
 	var pull struct {
-		State          string `json:"state"`
-		Merged         bool   `json:"merged"`
-		MergeableState string `json:"mergeable_state"`
-		Head           struct {
+		State  string `json:"state"`
+		Merged bool   `json:"merged"`
+		Head   struct {
 			SHA string `json:"sha"`
 		} `json:"head"`
 	}
 	if err := json.Unmarshal(out, &pull); err != nil {
 		return prSnapshot{}, err
 	}
-	snap := prSnapshot{
-		State:     pull.State,
-		Merged:    pull.Merged,
-		HeadSHA:   pull.Head.SHA,
-		Mergeable: pull.MergeableState,
+	if (pull.State != "open" && pull.State != "closed") || !githubHeadPattern.MatchString(pull.Head.SHA) {
+		return prSnapshot{}, ErrInvalid
 	}
-	if pull.Head.SHA != "" {
-		checksOut, err := exec.CommandContext(callCtx, gh, "api", fmt.Sprintf("repos/%s/commits/%s/check-runs", repo, pull.Head.SHA)).Output()
-		if err == nil {
-			var runs struct {
-				CheckRuns []struct {
-					Name       string `json:"name"`
-					Status     string `json:"status"`
-					Conclusion string `json:"conclusion"`
-				} `json:"check_runs"`
-			}
-			if json.Unmarshal(checksOut, &runs) == nil && len(runs.CheckRuns) > 0 {
-				var parts []string
-				for _, run := range runs.CheckRuns {
-					state := run.Conclusion
-					if state == "" {
-						state = run.Status
-					}
-					parts = append(parts, run.Name+"="+state)
-				}
-				sort.Strings(parts)
-				snap.ChecksSummary = strings.Join(parts, ", ")
-				sum := sha256.Sum256([]byte(pull.Head.SHA + "\n" + snap.ChecksSummary))
-				snap.ChecksDigest = hex.EncodeToString(sum[:])
-			}
+	snap := prSnapshot{State: pull.State, Merged: pull.Merged, HeadSHA: pull.Head.SHA}
+	if snap.State == "closed" || snap.Merged {
+		return snap, nil
+	}
+	out, err = gh("api", "--paginate", fmt.Sprintf("repos/%s/commits/%s/check-runs?per_page=100", repo, snap.HeadSHA))
+	if err != nil {
+		return snap, nil
+	}
+	dec := json.NewDecoder(bytes.NewReader(out))
+	counts := map[string]int{}
+	var parts []string
+	for {
+		var page struct {
+			CheckRuns []struct {
+				ID         int64  `json:"id"`
+				Status     string `json:"status"`
+				Conclusion string `json:"conclusion"`
+			} `json:"check_runs"`
+		}
+		if err := dec.Decode(&page); err == io.EOF {
+			break
+		} else if err != nil || page.CheckRuns == nil {
+			return snap, nil
+		}
+		for _, run := range page.CheckRuns {
+			state := githubCheckState(run.Status, run.Conclusion)
+			counts[state]++
+			parts = append(parts, fmt.Sprintf("%d=%s", run.ID, state))
 		}
 	}
+	if dec.InputOffset() == 0 {
+		return snap, nil
+	}
+	sort.Strings(parts)
+	snap.ChecksDigest = paneDigest(snap.HeadSHA + "\n" + strings.Join(parts, "\n"))
+	var summary []string
+	for state, count := range counts {
+		summary = append(summary, fmt.Sprintf("%s=%d", state, count))
+	}
+	sort.Strings(summary)
+	snap.ChecksSummary = strings.Join(summary, ", ")
+	if snap.ChecksSummary == "" {
+		snap.ChecksSummary = "no checks"
+	}
 	return snap, nil
+}
+
+func githubCheckState(status, conclusion string) string {
+	if conclusion != "" {
+		switch conclusion {
+		case "action_required", "cancelled", "failure", "neutral", "skipped", "stale", "success", "timed_out", "startup_failure":
+			return conclusion
+		default:
+			return "unknown"
+		}
+	}
+	switch status {
+	case "completed", "in_progress", "pending", "queued", "requested", "waiting":
+		return status
+	default:
+		return "unknown"
+	}
 }
