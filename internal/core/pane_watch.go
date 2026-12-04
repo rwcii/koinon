@@ -84,7 +84,7 @@ func (s *Store) paneAlertRecipient(ctx context.Context, repo string) (Key, bool)
 	if fn != nil {
 		return fn(ctx, repo)
 	}
-	return Key{}, false
+	return s.teamMonitorRecipient(ctx, repo)
 }
 
 func (s *Store) paneStallLimit() time.Duration {
@@ -261,14 +261,17 @@ func (s *Store) captureWatchedPane(ctx context.Context, member watchedMember) (s
 }
 
 func (s *Store) evaluatePaneAlerts(ctx context.Context, now time.Time, recipient Key, member watchedMember, obs paneObservation) {
-	// 1. Permission prompt
-	if obs.permissionPrompt != "" {
-		digest := paneDigest(obs.permissionPrompt)
-		if s.claimPaneAlert(member.key, paneAlertPermission, digest) {
-			_ = s.emitPaneAlert(ctx, now, recipient, member, paneAlertPermission, digest, obs.permissionPrompt)
+	// 1. Permission prompt — hooks-first: skip pane-based permission_prompt for families
+	// whose native hook reports permission waits directly (e.g. Claude Notification hook).
+	if !familyHasPermissionHook(member.key.Family) {
+		if obs.permissionPrompt != "" {
+			digest := paneDigest(obs.permissionPrompt)
+			if s.claimPaneAlert(member.key, paneAlertPermission, digest) {
+				_ = s.emitPaneAlert(ctx, now, recipient, member, paneAlertPermission, digest, obs.permissionPrompt)
+			}
+		} else {
+			s.clearPaneAlert(member.key, paneAlertPermission)
 		}
-	} else {
-		s.clearPaneAlert(member.key, paneAlertPermission)
 	}
 
 	// 2. Usage-limit or model dialog

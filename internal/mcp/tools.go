@@ -55,6 +55,13 @@ var toolList = []map[string]any{
 		"inputSchema": object(map[string]any{"peer": text, "enabled": map[string]any{"type": "boolean"}}, "enabled")},
 	{"name": "context_threshold", "description": "Set a session's own context threshold, 1 to 100 percent of the context limit, or 0 to use its family's threshold; by peer name, or without peer for this session. The audit log records the change with this session as its origin.",
 		"inputSchema": object(map[string]any{"peer": text, "threshold": map[string]any{"type": "integer", "minimum": 0, "maximum": 100}}, "threshold")},
+	{"name": "monitor", "description": "Manage this session's push-monitor subscriptions (team pane/idle/context alerts or GitHub PR/CI check state). Subscriptions end when this session ends; a successor subscribes again after pickup.",
+		"inputSchema": object(map[string]any{
+			"action": map[string]any{"type": "string", "enum": []string{"start", "stop", "list"}},
+			"kind":   map[string]any{"type": "string", "enum": []string{"team", "pr"}},
+			"repo":   text,
+			"pr":     map[string]any{"type": "integer", "minimum": 1},
+		}, "action")},
 	{"name": "library_list", "description": "List the installed skill and setup catalog, with metadata for this session's family. Page with next_after.",
 		"inputSchema": object(map[string]any{"after": text, "limit": map[string]any{"type": "integer", "minimum": 0, "maximum": 32}})},
 	{"name": "library_read", "description": "Read one installed catalog item by item_id, including its exact canonical content and family-specific destination metadata. Reading inspects no project or native-home files and records no adoption decision.",
@@ -272,6 +279,15 @@ func (s *server) call(ctx context.Context, raw json.RawMessage) map[string]any {
 		}
 		err, path = decodeArgs(p.Arguments, &a), "/v1/context/show"
 		body["after"] = a.After
+	case "monitor":
+		var a struct {
+			Action string `json:"action"`
+			Kind   string `json:"kind"`
+			Repo   string `json:"repo"`
+			PR     int    `json:"pr"`
+		}
+		err, path = decodeArgs(p.Arguments, &a), "/v1/monitor"
+		body["action"], body["kind"], body["repo"], body["pr"] = a.Action, a.Kind, a.Repo, a.PR
 	case "context_set":
 		var a struct {
 			Family    *string `json:"target_family"`

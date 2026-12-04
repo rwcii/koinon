@@ -153,6 +153,7 @@ type Store struct {
 	openCode  openCodeCache
 	wake      wakeState
 	paneWatch paneWatchState
+	monitor   monitorState
 	// agyWitness holds the agy cycles' host-linked conversation reports, memory-only (#512).
 	agyWitness agyWitnessState
 	// openCodeContext holds the last OpenCode context reading recorded per session (#513).

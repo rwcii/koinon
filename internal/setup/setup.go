@@ -191,6 +191,9 @@ func Run(ctx context.Context, o Options) (Report, error) {
 		if err == nil && result.Outcome == "changed" {
 			report.Note = "The Claude statusLine entry runs an edited Koinon hook; it was left unchanged."
 		}
+		if err == nil {
+			err = claudeHook(o, &report)
+		}
 	case "codex":
 		err = codexHook(o, &report)
 	case "agy":

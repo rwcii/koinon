@@ -409,6 +409,32 @@ A cycled agent resumes with its participant address, claims and handoff.
   fix round. In v0.13.8, a coordinator discovers a blocked permission prompt at its next
   pane check.
 
+**Push wakes for every agent monitor and coordinator role bounds (#892).**
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-02 and 2026-12-04.
+- **Context:** Coordinators spent ~13% of the weekly limit on timed pane watches, relay
+  traffic, and re-checking pairs' work. The maintainer stated on 2026-12-02: "the issue is
+  the coordinators are doing way more than their role needs", "yes, any monitor that an agent
+  may use should be built this way (push wake), so an agent isn't tempted to build a timed
+  wake", and on 2026-12-04: "this should have been rolled out by koinon."
+- **Decision:** Every Koinon monitor uses push wakes (`system_kind: "pane_alert"` delivered
+  through the existing content-free wake pipeline) with zero timed model wakes:
+  1. Hooks report permission waits first (Claude Code `Notification` hook via
+     `koinon hook claude-notification` -> `POST /v1/monitor/event`), sending one deduplicated
+     wake with the command text to the subscribed coordinator.
+  2. Koinon's host-side daemon pane watcher runs as the out-of-model fallback for families
+     whose hooks do not report permission waits (`agy`, `codex`, `grok`, `opencode`,
+     `deepseek`) and for usage-limit/model dialogs, debounced unsent input, and busy stalls.
+  3. Member idle (`busy -> idle`), context-limit threshold crossing (without an active managed
+     cycle), and GitHub PR/CI check state transitions (`POST /v1/monitor`, `monitor` MCP tool,
+     `koinon monitor`) use the same push-wake pipeline.
+  4. Subscriptions are session-scoped (end with the session; a successor subscribes again at
+     pickup), keeping existing participant addresses and handoff directories unchanged.
+  5. `agents/skills/coordinate/SKILL.md` adds a `Role` section (coordinators coordinate and do
+     not re-check the pair's work), replaces the timed prompt watch with push monitors, drops
+     the post-answer message to the member (Section 2 item 6), restricts PR/check listing to
+     merges and cards (Section 3 item 3), and links `#853`.
+
 ---
 
 ## 7. Statements this record does not adopt
@@ -452,3 +478,4 @@ current practice. This record remains a draft.
 | 2026-12-02 | Decision 5: record the approved `manage` skill and team assignments (#829) |
 | 2026-12-02 | Decision 4: clarify the installed Claude executable and command caller across `/clear` (#859) |
 | 2026-12-03 | Decision 5: defer coordinator permission wakes until after v0.13.8 (#892) |
+| 2026-12-04 | Decision 5: ship hooks-first push wakes for all Koinon monitors, unified session-scoped `monitor` subscriptions, and coordinator role bounds (#892) |

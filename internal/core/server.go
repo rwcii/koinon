@@ -203,6 +203,8 @@ func Start(c Config) (*Daemon, error) {
 	d.wg.Add(1)
 	go d.maintainPaneWatch()
 	d.wg.Add(1)
+	go d.maintainGitHubMonitors()
+	d.wg.Add(1)
 	go d.maintainWorkNotices()
 	d.wg.Add(1)
 	go d.maintainOpenCodeContext()

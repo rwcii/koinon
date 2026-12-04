@@ -14,6 +14,17 @@ launch is in `spin-up`; a stop is in `spin-down`; a restart is in `recover-team`
 installed `koinon guide --agent FAMILY` for the runtime's commands, and the private, ignored team
 manifest for the members, their panes and their approved work.
 
+## Role
+
+The coordinator assigns work, relays the maintainer's verdicts, writes and checks decision
+cards, and answers permission prompts for approved work. The pair builds, tests, reviews,
+merges branches and watches CI. The writer and the observer message each other directly.
+The coordinator reads the observer's report and does not check the pair's work again: no
+tests, gates, diffs or subagents for it (#892).
+
+Install and setup offer per-family review-command allow rules so approved review commands do
+not prompt (see `#853`, `docs/PERMISSIONS.md`, and PDR 003 Decision 4).
+
 ## Review before you relay
 
 When the manifest lists teams, use it to find your team and its deliverable. When the
@@ -38,26 +49,26 @@ Decision 3).
   When the current load prevents reviewing each claim, recommend splitting the workload (no
   fixed number).
 
-## 1. Start the prompt watch
+## 1. Subscribe to push monitors
 
-1. Look in your private state for an earlier watch: its ID, the members and its last event. When
-   one still runs, keep it; do not start a second one.
-2. Start one watch over each member's pane except your own, with a background tool that your
-   family has (a monitor, a background shell job or a scheduled wakeup). Each round reads the
-   last lines of each pane and finds a prompt, a dialog or an error notice: a permission prompt,
-   a model-switch or usage-limit dialog, an API error. It reports one event for each finding
-   whose text changed since the last round, with a checksum of that text, so that a new prompt in
-   a pane that had one before is reported too. The interval and the number of lines are the
-   facts **Watch interval** and **Watch lines**.
-3. Make each stage of the watch's pipeline flush each line (for example `grep --line-buffered`),
-   or the events come late or not at all.
-4. Record the watch's ID, its members and its last event in your private state. When the tool
-   ends a watch after a time limit, start it again at once and record the new ID.
-5. With no background tool, say so in your report, and read the panes at each of your own turns
-   while you coordinate.
-6. Before your own handoff in a managed context cycle, stop the watch, so that your pane can go
-   idle for the clear, and write that in the handoff. Start it again after your pickup.
-7. When coordination stops, stop the watch and record that it stopped.
+Every Koinon monitor uses push wakes — permission prompts, CI and check results, PR state,
+a member going idle or reaching its context limit, usage-limit or model dialogs, unsent
+input, and stalls (#892). Do not build a timed polling loop or a timed model wake.
+
+1. At the start of coordination, subscribe to your repository's team alerts with the `monitor`
+   tool (`action: "start"`, `kind: "team"`) or `koinon monitor team start --as FAMILY:ID`.
+2. Hooks report permission waits first (such as Claude Code's `Notification` hook,
+   `koinon hook claude-notification`). For families whose hooks do not report permission
+   waits, and for dialogs, unsent input, and stalls, Koinon's daemon runs the out-of-model
+   pane fallback and sends one deduplicated `pane_alert` inbox notice per new wait. The same
+   wait gets no second wake.
+3. To watch a pull request's state and CI checks without polling, subscribe with `monitor`
+   (`action: "start"`, `kind: "pr"`, `repo: "OWNER/REPO"`, `pr: N`) or
+   `koinon monitor pr start OWNER/REPO N --as FAMILY:ID`.
+4. Subscriptions end automatically when your session ends. After a managed handoff pickup,
+   subscribe again at the start of the successor session.
+5. When coordination stops, unsubscribe with `monitor` (`action: "stop"`, `kind: "team"`) or
+   `koinon monitor team stop --as FAMILY:ID`.
 
 ## 2. Answer a prompt
 
@@ -79,12 +90,12 @@ Decision 3).
 5. When the maintainer or a permission rule refused a member's action, honor that refusal:
    report it to the maintainer with the reason that the tool gave, and do not do that action
    another way for the member.
-6. Send the member one short Koinon message: what you read, the option that you chose and the
-   result. Raw pane captures stay in your private state.
+6. Do not send a message to the member after answering an approved prompt. Send a Koinon
+   message only when you refused a prompt (item 4). Raw pane captures stay in your private state.
 
-## 3. Check the team at an interval
+## 3. Check the team on events
 
-At the fact **Check interval**, and when an event asks for it:
+When a push alert, inbox message, or verdict arrives (or at a maintainer-requested check):
 
 1. Review before you relay: read your inbox and `decision_pending`, page by page, read the named
    primary source for each member claim, proposal or escalation, judge it with the questions in
@@ -92,10 +103,12 @@ At the fact **Check interval**, and when an event asks for it:
    and handle each item. Verdicts on your own cards go to their recipients: name yourself as a
    recipient, or read each card that you track with `decision_get` at each check, because a
    declined decision and a completed or declined task go to `archived` at once.
-2. Read each member's pane: busy, idle, a dialog, or near its context limit. For a member near
-   its limit: when its managed cycle is on, the cycle runs; otherwise run the `peer-tmux`
-   handoff, reset and pickup steps; a family that compacts itself needs no step.
-3. List the open pull requests and their checks, and the open context cycles.
+2. Check any member pane that a push alert names (permission prompt, dialog, unsent input,
+   stall, idle, or context limit). For a member near its limit: when its managed cycle is on,
+   the cycle runs; otherwise run the `peer-tmux` handoff, reset and pickup steps; a family that
+   compacts itself needs no step.
+3. List open pull requests and their checks only for a merge or a decision card, not at each
+   check. Use `monitor` PR subscriptions to receive push wakes on CI and PR state changes.
 4. Report the changes since the last check: a merge, a close, a block, a new card, a prompt that
    you answered, each claim you corrected, team size, inbox rate and context cycles today. When
    the load prevents reviewing each claim, recommend a split. A full list at each check hides
