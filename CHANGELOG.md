@@ -25,10 +25,12 @@ into a dated release section when promoted to `main`.
   and adoption details (#915).
 
 - Permission-wait notices identify the member and pane without copying prompt text to the
-  coordinator inbox. Setup and removal of the Claude Notification hook use guarded settings
-  writes to preserve conflicting changes and leave symlinks intact. Claude permission
-  notices still reach the coordinator after `/clear` when the daemon verifies the hook's
-  existing host session (#904).
+  coordinator inbox. Setup and removal of the Claude Notification hook and the Codex
+  SessionStart hook (`~/.codex/hooks.json`) use guarded settings writes to preserve conflicting
+  changes and leave symlinks and non-owned files intact (`settings_symlink` / `settings_unsafe`;
+  replace a symlinked `hooks.json` with a regular file or edit its target directly). Claude
+  permission notices still reach the coordinator after `/clear` when the daemon verifies the
+  hook's existing host session (#904).
 
 - Push wakes for every agent monitor and coordinator role bounds (#892). Added a unified
   session-scoped `monitor` MCP tool and `koinon monitor` CLI (`team start|stop`,

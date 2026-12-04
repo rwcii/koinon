@@ -522,8 +522,10 @@ The agents designed the Where syntax, the other card content, the opt-in facts, 
 check, and the worker and publication details. The decisions below record their sources.
 
 - Before a pull request into `develop` opens, the author runs the `preflight` skill at the
-  frozen head with the lenses security, code, standards, refusal and wording, each in a fresh
-  claude worker with no forge credential (`scripts/preflight-run.sh`). The lens policy comes
+  frozen head with the lenses security, code, standards, refusal and wording
+  (`scripts/preflight-run.sh`). Only lenses that need work run in a fresh claude worker with no
+  forge credential; completed lenses are reused for unchanged review content, and each run writes
+  a per-head receipt (see the `#917` subsection below). The lens policy comes
   from the pull request's base; the change that adopts preflight runs with its own head's
   policy, because its base has none. After the pull request opens,
   `scripts/preflight-publish.sh` posts one result comment and the `preflight` commit status on
