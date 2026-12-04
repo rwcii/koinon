@@ -957,19 +957,27 @@ and Decision 6 gives what it then reports.
     read-only list already covers `rg` and `grep` (excluding `--pre`), and Grok's daemon route
     or `auto` mode classifier handles `find`. Keep every other approved allow rule and keep
     existing user `allow`/`deny` rules and comments untouched.
-- **Proposed follow-up (2026-12-04, pending maintainer decision):** Add
-  `Bash(koinon guide *)`, `Bash(koinon whoami)`, and `Bash(koinon --help)` to
-  `GrokDefaultPermissions` while keeping `find` on its prompt.
-  - **Context:** A new Grok session stopped on prompts for `koinon guide --help`,
-    `koinon whoami`, and `koinon --help` (and `find`). Managed pickup tells Grok to read
-    `koinon guide` (#923), and `#930`'s approved list included only
-    `Bash(koinon review-worktree *)`.
+- **Follow-up (read-only `koinon` CLI rules for Grok, #930):**
+  - **Decided by:** Robert Capps.
+  - **Date:** 2026-12-04 19:06:47 UTC (decision board, revision 2, approval with no note).
+  - **Context:** A new Grok session stopped on permission prompts for `koinon guide --help`,
+    `koinon whoami`, `koinon --help`, and `find`. Each managed pickup tells Grok to read
+    `koinon guide` (#923), and the earlier `#930` allow list included only
+    `Bash(koinon review-worktree *)`. The options were adding the three read-only `koinon`
+    rules while keeping `find` on its prompt, or also adding `Bash(find *)`.
+  - **Decision:** Add `Bash(koinon guide *)`, `Bash(koinon whoami)`, and `Bash(koinon --help)`
+    to `GrokDefaultPermissions`. Keep `find` on its prompt because without `Bash` deny rules,
+    `Bash(find *)` also allows `find -exec` and `find -delete`; Grok can use its built-in
+    `Glob` tool and read-only `rg`.
   - **Native proof (2026-12-04, Linux, Grok Build `1.0.100`, isolated temp `GROK_HOME` + empty `HOME`, `use_leader = false`, `--permission-mode dontAsk`):**
     Before the addition, `ls` ran without prompting (built-in read-only), while
     `koinon guide --help`, `koinon whoami`, `koinon --help`, and `find . -maxdepth 1` were
     blocked. With the three rules added (24 rules loaded, 0 skipped), `koinon guide --help`,
     `koinon whoami`, and `koinon --help` all executed with zero permission denials while `find`
     kept its prompt.
+  - **Reason and scope:** Allows new Grok sessions to read their installed guide and identity
+    without blocking managed pickup, while keeping `find` out of installed defaults to avoid
+    unbounded `-exec`/`-delete` grants. Scope is Grok (`~/.grok/config.toml` `[permission] allow`).
 
 **Grok base allow rules for read-only web search and fetch (#933)**
 
@@ -1224,3 +1232,4 @@ the approval of a plan; the rest is shipped behavior the maintainer has not yet 
 | 2026-12-04 | Decision 4: record Robert Capps's approval of the 22 default read-only allow rules and 6 search-flag deny bounds for Grok's `config.toml` (#930) |
 | 2026-12-04 | Decision 4: record Robert Capps's approval adding read-only `WebSearch` and `WebFetch` to Grok's default allow rules (#933) |
 | 2026-12-04 | Decision 4: record Robert Capps's direction to remove Grok's default `Bash` deny rules and drop `Bash(rg *)`, `Bash(grep *)`, and `Bash(find *)` from defaults (#930) |
+| 2026-12-04 | Decision 4: record Robert Capps's approval adding `Bash(koinon guide *)`, `Bash(koinon whoami)`, and `Bash(koinon --help)` to Grok's default allow rules while keeping `find` on its prompt (#930) |
