@@ -468,7 +468,6 @@ Install and setup offer these review-checkout rules (PDR 003):
   prefix_rule(pattern=["koinon", "review-worktree", "remove"], decision="allow")
   prefix_rule(pattern=["git", "worktree", "prune"], decision="allow")
   prefix_rule(pattern=["git", "worktree", "list"], decision="allow")
-  prefix_rule(pattern=["git", "branch", "-d"], decision="allow")
 At a terminal from a worktree, install and setup offer this rule when the project's check
 facts list gofmt -l . (#896, PDR 003 Decision 4).
   prefix_rule(pattern=["gofmt", "-l", "."], decision="allow")
@@ -533,8 +532,8 @@ and runs git worktree remove on the exact checkout, with no --force and no rm.
 It leaves a checkout that has changes, untracked files or ignored files. When Git reports
 that working trees containing submodules cannot be moved or removed, or a process is using
 the checkout, or removal returns another error, leave the checkout and name its path.
-Pass no --force. The recommended permissions include git worktree prune, git worktree list
-and git branch -d. Use a fresh managed checkout if you need a clean copy.
+Pass no --force. The recommended permissions include git worktree prune and git worktree list.
+git branch -d stays in the normal permission flow. Use a fresh managed checkout if you need a clean copy.
 To opt into the review-session permissions, load a private file with --settings containing
 the review settings below (PDR 003, Decision 4).
 The deny rules cover all git -C calls in that session, including reads, and every raw git diff
@@ -564,7 +563,7 @@ again.
 ### Recommended permissions
 Merge into the existing $XDG_CONFIG_HOME/opencode/opencode.json (or .jsonc); default
 ~/.config/opencode/opencode.json:
-  {"permission":{"koinon_*":"allow","bash":{"koinon guide --agent opencode":"allow","koinon guide --agent opencode --section managed-cycle":"allow","koinon review-worktree *":"allow","git worktree prune":"allow","git worktree list":"allow","git branch -d *":"allow"}}}
+  {"permission":{"koinon_*":"allow","bash":{"koinon guide --agent opencode":"allow","koinon guide --agent opencode --section managed-cycle":"allow","koinon review-worktree *":"allow","git worktree prune":"allow","git worktree list":"allow"}}}
 Keep the other Bash rules; in OpenCode the last matching rule wins.
 OpenCode 1.18.35: isolated debug config --pure resolved these entries. Koinon also needs the
 launcher and the identity plugin.
@@ -593,7 +592,7 @@ the skills of the Grok home ($GROK_HOME, else ~/.grok).
 ### Recommended permissions
 Allow the Koinon tools for a launch with Grok's own rule flag:
   koinon grok --allow 'MCPTool(koinon__*)'
-Also allow Bash(koinon review-worktree *), Bash(git worktree prune), Bash(git worktree list) and Bash(git branch -d *).
+Also allow Bash(koinon review-worktree *), Bash(git worktree prune) and Bash(git worktree list).
 When this worktree's check facts list one of the four exact checks, setup names that check
 on the same launch (#902, #896, PDR 003 Decision 4). A Bash rule with no glob character
 matches a command that starts with the rule text, so the offered rule writes the command's

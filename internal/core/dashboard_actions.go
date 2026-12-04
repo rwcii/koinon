@@ -219,17 +219,29 @@ func bulkPartialNotice(refused []string) string {
 	return b.String()
 }
 
-// sessionLabel is the peer name the dashboard shows, or family:id when the session has none.
+// sessionLabel is the peer name of a known session, or family:id when that session
+// has no safe peer name. An unknown or invalid selection is the fixed label "session",
+// so the signed notice does not repeat request text.
 func (d *Daemon) sessionLabel(ctx context.Context, k Key) string {
-	var name string
-	err := d.store.db.QueryRowContext(ctx, `SELECT name FROM names WHERE kind='peer' AND family=? AND session_id=?`, k.Family, k.ID).Scan(&name)
-	if err != nil || name == "" || !bulkRefusalName(name) {
-		name = k.Family + ":" + k.ID
-		if !bulkRefusalName(name) {
-			return "session"
-		}
+	const fixed = "session"
+	if !validKey(k.Family, k.ID) {
+		return fixed
 	}
-	return name
+	var present int
+	err := d.store.db.QueryRowContext(ctx, `SELECT 1 FROM sessions WHERE family=? AND id=?`, k.Family, k.ID).Scan(&present)
+	if err != nil {
+		return fixed
+	}
+	var name string
+	err = d.store.db.QueryRowContext(ctx, `SELECT name FROM names WHERE kind='peer' AND family=? AND session_id=?`, k.Family, k.ID).Scan(&name)
+	if err == nil && bulkRefusalName(name) {
+		return name
+	}
+	label := k.Family + ":" + k.ID
+	if !bulkRefusalName(label) {
+		return fixed
+	}
+	return label
 }
 
 // validFence reports whether a posted session fence is empty or the hash the page shows.
@@ -536,7 +548,7 @@ func (d *Daemon) dashboardActions(mux *http.ServeMux, authed func(int64, func(ht
 		var query url.Values
 		if len(refused) > 0 {
 			notice = "bulk_partial"
-			query = url.Values{"refused": refused}
+			query = url.Values{"refused": refused, "refused_sig": {d.auth.signRefusal(refused)}}
 		}
 		done(w, r, "sessions", query, notice)
 	}))

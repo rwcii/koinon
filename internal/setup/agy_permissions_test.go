@@ -1,6 +1,7 @@
 package setup
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"os"
@@ -180,7 +181,7 @@ func TestGrokExactCheckFactsRejectUnapprovedShapes(t *testing.T) {
 
 func TestGrokPermissionNoteOffersExactRules(t *testing.T) {
 	empty := GrokPermissionNote(AgyCheckFacts{})
-	const plain = "Grok takes its rules at launch: koinon grok --allow 'MCPTool(koinon__*)'. Also allow Bash(koinon review-worktree *), Bash(git worktree prune), Bash(git worktree list) and Bash(git branch -d *). No file was changed."
+	const plain = "Grok takes its rules at launch: koinon grok --allow 'MCPTool(koinon__*)'. Also allow Bash(koinon review-worktree *), Bash(git worktree prune) and Bash(git worktree list). No file was changed."
 	if empty != plain {
 		t.Fatalf("empty note: %q", empty)
 	}
@@ -507,6 +508,26 @@ func TestAgyFocusedGoCheckRule(t *testing.T) {
 	for _, bad := range badRoots {
 		if g, ok := agyFocusedGoCheckGrant(bad); ok {
 			t.Errorf("unsafe root %q accepted as %q", bad, g.rule())
+		}
+	}
+}
+
+func TestAgyBranchDeleteStaysInTheNormalFlow(t *testing.T) {
+	if strings.Contains(strings.Join(agyBasePermissions(), "\n"), "git branch") {
+		t.Fatal("base permissions auto-allow git branch")
+	}
+	doc, err := os.ReadFile(filepath.Join("..", "..", "docs", "PERMISSIONS.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, phrase := range [][]byte{
+		[]byte(`git\x20branch\x20-d`),
+		[]byte("command(git branch -d)"),
+		[]byte("Bash(git branch -d"),
+		[]byte(`"git branch -d *"`),
+	} {
+		if bytes.Contains(doc, phrase) {
+			t.Fatalf("PERMISSIONS.md still auto-allows %s", phrase)
 		}
 	}
 }

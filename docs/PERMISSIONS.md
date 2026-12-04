@@ -251,7 +251,6 @@ In `~/.claude/settings.json` (`$CLAUDE_CONFIG_DIR/settings.json` when overridden
       "Bash(koinon review-worktree *)",
       "Bash(git worktree prune)",
       "Bash(git worktree list)",
-      "Bash(git branch -d *)",
       "Bash(koinon verdict exec:*)"
     ]
   }
@@ -264,9 +263,9 @@ that agents run (CLI-RULES-550 in PDR 003, Decision 4): `guide`,
 `status`, `context show`, `peers`, `peer-status`, `inbox`, `ack`, `send`, `cycle-status`,
 `cycle-ready`, `cycle-pickup`, `decision`, `work`, `claim renew`, `memory`, `room list`,
 `room members`, `room post`, `room read`, `library` and `review-worktree`. They also permit
-`git worktree prune`, `git worktree list` and `git branch -d`. Use
+`git worktree prune` and `git worktree list`. Use
 `koinon review-worktree clean` for known scratch and `koinon review-worktree remove` for
-the managed checkout.
+the managed checkout. `git branch -d` stays in the normal permission flow.
 They leave out `install`, `uninstall`,
 `upgrade`, `serve`, `setup`, `maintainer`, `dashboard` (it gives a login), `context set`,
 `enable`, `disable` and `threshold`, `sessions` and `participant holder`. Install and setup also
@@ -353,8 +352,9 @@ prefix_rule(pattern=["koinon", "review-worktree", "clean"], decision="allow")
 prefix_rule(pattern=["koinon", "review-worktree", "remove"], decision="allow")
 prefix_rule(pattern=["git", "worktree", "prune"], decision="allow")
 prefix_rule(pattern=["git", "worktree", "list"], decision="allow")
-prefix_rule(pattern=["git", "branch", "-d"], decision="allow")
 ```
+
+`git branch -d` is not offered. A Codex prefix allows a later flag, including `--force`.
 
 An explicit MCP approval mode in `config.toml` stays in place.
 The command rules are offered separately in that case.
@@ -398,7 +398,6 @@ In `~/.gemini/antigravity-cli/settings.json`, merge:
       "command(regex:^koinon\\x20verdict\\x20exec\\x20--reference\\x20[A-Za-z0-9-]{1,32}\\x20--(\\x20[A-Za-z0-9_./:=-]+)+$)",
       "command(git worktree prune)",
       "command(git worktree list)",
-      "command(git branch -d)",
       "command(regex:^koinon\\x20review-worktree\\x20add\\x20([0-9a-f]{40}|[0-9a-f]{64})$)",
       "command(regex:^koinon\\x20review-worktree\\x20clean\\x20review\\.[0-9]+\\x20([A-Za-z0-9._/-]+|'[^'\\r\\n]+')$)",
       "command(regex:^koinon\\x20review-worktree\\x20remove\\x20review\\.[0-9]+$)",
@@ -423,8 +422,8 @@ terminal (PDR 003, Decision 4). The rule accepts the bare command or one range, 
 or `A...B`, between two commit names such as `origin/develop` and `HEAD`. It takes
 no path arguments. The same offer includes `koinon review-worktree add`, `koinon review-worktree clean`,
 `koinon review-worktree remove`, `koinon review-worktree apply`,
-`koinon review-worktree checkout`, `git worktree prune`, `git worktree list` and
-`git branch -d`.
+`koinon review-worktree checkout`, `git worktree prune` and `git worktree list`.
+`git branch -d` stays in the normal permission flow.
 Raw `git worktree add`, `git worktree remove`, `git diff`, `git checkout`, `git apply`
 and `git -C` stay in agy's normal permission flow. The opt-in review session denies
 those raw commands.
@@ -546,8 +545,7 @@ In `$XDG_CONFIG_HOME/opencode/opencode.json` (default
       "koinon guide --agent opencode --section managed-cycle": "allow",
       "koinon review-worktree *": "allow",
       "git worktree prune": "allow",
-      "git worktree list": "allow",
-      "git branch -d *": "allow"
+      "git worktree list": "allow"
     }
   }
 }
@@ -587,8 +585,9 @@ koinon grok --allow 'MCPTool(koinon__*)' \
   --allow 'Bash(gofmt -l [.])'
 ```
 
-Also allow `Bash(koinon review-worktree *)`, `Bash(git worktree prune)`,
-`Bash(git worktree list)` and `Bash(git branch -d *)`.
+Also allow `Bash(koinon review-worktree *)`, `Bash(git worktree prune)` and
+`Bash(git worktree list)`. `git branch -d` is not auto-allowed: a Grok prefix matches a
+later flag, and the whole-command form was not proven for a variable branch name.
 
 The four `Bash` rules are the check-fact shapes in `.koinon/skills/check.md` when that file
 lists them: `go test ./...`, `go test -race -timeout DURATION ./...`, `go vet ./...` and

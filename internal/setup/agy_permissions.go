@@ -63,7 +63,7 @@ var agyReviewTreeGrants = []agyCommandGrant{
 func agyBasePermissions() []string {
 	rules := []string{"mcp(koinon/*)", "command(koinon guide --agent agy)",
 		"command(koinon guide --agent agy --section managed-cycle)", agyVerdictRule,
-		"command(git worktree prune)", "command(git worktree list)", "command(git branch -d)"}
+		"command(git worktree prune)", "command(git worktree list)"}
 	for _, grant := range agyReviewTreeGrants {
 		rules = append(rules, grant.rule())
 	}

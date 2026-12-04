@@ -141,6 +141,33 @@ func TestReviewRootDoesNotFollowSymlink(t *testing.T) {
 	}
 }
 
+func TestRemoveFromInsideCheckoutNamesSourceWorkspace(t *testing.T) {
+	ctx := context.Background()
+	home, repo := t.TempDir(), t.TempDir()
+	fixtureGit(t, repo, "init", "-q")
+	writeFixture(t, repo, "tracked.txt", "before\n")
+	fixtureGit(t, repo, "add", "tracked.txt")
+	fixtureGit(t, repo, "commit", "-q", "-m", "init")
+	head := fixtureGit(t, repo, "rev-parse", "HEAD")
+
+	var out bytes.Buffer
+	if err := Run(ctx, home, repo, []string{"add", head}, &out); err != nil {
+		t.Fatal(err)
+	}
+	id, checkout, ok := strings.Cut(strings.TrimSpace(out.String()), "\t")
+	if !ok {
+		t.Fatalf("add output %q", out.String())
+	}
+	err := Run(ctx, home, checkout, []string{"remove", id}, io.Discard)
+	var refused core.Refusal
+	if !errors.As(err, &refused) || !strings.Contains(refused.Message, "source workspace") {
+		t.Fatalf("expected source-workspace refusal, got: %v", err)
+	}
+	if _, err := os.Stat(checkout); err != nil {
+		t.Fatalf("checkout was removed: %v", err)
+	}
+}
+
 func TestRemoveRefusesActiveCheckout(t *testing.T) {
 	ctx := context.Background()
 	home, repo := t.TempDir(), t.TempDir()

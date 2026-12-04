@@ -3517,8 +3517,10 @@ from elsewhere. Peer message bodies appear here, escaped, and nowhere else outsi
     `family:id:revision`, and `confirm=purge` for a purge): applies the single action to each
     selected session through its store path, with its own audit record and refusal code
     (`revision_changed`, `maintainer_session`). The notice is `bulk_applied`, or `bulk_partial`
-    when any session was refused. The latter names refused sessions and their reasons when
-    details are available. An unknown action or more than 100 selections is
+    when any session was refused. The dashboard names refused sessions and their reasons when
+    the redirect carries the server-signed refusal list. An unknown selection uses the fixed
+    label `session`. A missing or invalid signature leaves a generic refusal notice.
+    An unknown action or more than 100 selections is
     `invalid_request`, a known action without a selection is `no_selection` (#442), and a
     purge without the confirmation is `confirmation_required` and changes nothing (#388). The sessions view has a box before each agent session's name.
     `context-on` and `context-off` (#718) turn each selected session's managed context Enable on

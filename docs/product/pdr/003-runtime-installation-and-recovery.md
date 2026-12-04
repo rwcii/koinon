@@ -448,9 +448,12 @@ and Decision 6 gives what it then reports.
   the item's review checkouts, delete merged local branches with `git branch -d`, run
   `git worktree prune` once, and report the count from `git worktree list`. Coordinate reports
   that count for each repository that has a team. Install and setup offer, for each family,
-  `koinon review-worktree` add, clean and remove, `git worktree prune`, `git worktree list`
-  and `git branch -d`, without offering a general shell deletion rule. The Antigravity opt-in
-  session keeps its denial of raw `git worktree add` and `git worktree remove`.
+  `koinon review-worktree` add, clean and remove, `git worktree prune` and `git worktree list`,
+  without offering a general shell deletion rule. No family auto-allows `git branch -d`.
+  A prefix or star rule admits a later flag, and no native evidence shows that Antigravity
+  applies an anchored regex to the effective command. Branch deletion stays in the normal
+  permission flow. The Antigravity opt-in session keeps its denial of raw `git worktree add`
+  and `git worktree remove`.
 - **Reason and scope:** One fixed directory and managed `clean`/`remove` commands let narrow
   per-family permissions cover checkout and scratch cleanup without a general shell `rm` rule
   that could escape via path traversal or symlinks. `git worktree remove` deletes ignored
@@ -881,3 +884,4 @@ the approval of a plan; the rest is shipped behavior the maintainer has not yet 
 | 2026-12-03 | Decision 4: offer Grok the four exact check-fact commands as whole-command launch rules (#902) |
 | 2026-12-03 | Decision 4: defer Codex `go test` and `go vet` prefix rules due to trailing Go flags, retain `gofmt -l .` for Codex, quote Robert Capps's `#902` direction, and support single-quoted `#877` main checkout roots (#896, #902, #877) |
 | 2026-12-03 | Decision 4: every family removes its review checkout with `koinon review-worktree`, and install offers that cleanup (#836) |
+| 2026-12-04 | Decision 4: keep `git branch -d` in the normal permission flow for every family (#836) |
