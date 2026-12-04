@@ -2,6 +2,8 @@ package core
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 )
@@ -68,8 +70,31 @@ func TestClaudePermissionUsesHookNotPaneFallback(t *testing.T) {
 		t.Fatal(err)
 	}
 	alerts := f.coordAlerts(t)
-	if len(alerts) != 1 || !strings.Contains(alerts[0].Body, "["+paneAlertPermission+"]") || !strings.Contains(alerts[0].Body, "Allow Bash(go test ./...)") {
+	if len(alerts) != 1 || !strings.Contains(alerts[0].Body, "["+paneAlertPermission+"]") || strings.Contains(alerts[0].Body, "Allow Bash") || !strings.Contains(alerts[0].Body, "live permission prompt") {
 		t.Fatalf("hook permission alert mismatch: %+v", alerts)
+	}
+}
+
+func TestPermissionAlertKeepsPromptContentOutOfInbox(t *testing.T) {
+	f := newPaneWatchFixture(t, "claude")
+	ctx := context.Background()
+	for _, prompt := range []string{
+		"curl -u fixture:placeholder https://example.invalid/",
+		"PGPASSWORD=placeholder psql",
+		"mysql -pplaceholder",
+	} {
+		if err := f.s.ReportHookPaneAlert(ctx, f.member, paneAlertPermission, prompt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	alerts := f.coordAlerts(t)
+	if len(alerts) != 3 {
+		t.Fatalf("got %d distinct alerts, want 3", len(alerts))
+	}
+	for _, alert := range alerts {
+		if strings.Contains(alert.Body, "placeholder") || strings.Contains(alert.Body, "digest") || !strings.Contains(alert.Body, "live permission prompt") {
+			t.Fatalf("unexpected alert body: %q", alert.Body)
+		}
 	}
 }
 
@@ -175,5 +200,47 @@ func TestMonitorGitHubPRAndChecksPush(t *testing.T) {
 	listed, err := f.s.MonitorManage(ctx, MonitorRequest{Caller: f.coord, Action: "list"})
 	if err != nil || len(listed.PRs) != 0 {
 		t.Fatalf("terminal PR subscription was not auto-stopped: %+v %v", listed, err)
+	}
+}
+
+func TestMonitorHookAfterClaudeClearUsesVerifiedHost(t *testing.T) {
+	f := newPaneWatchFixture(t, "claude")
+	if _, err := f.s.db.Exec(`UPDATE sessions SET host_pid=4000,host_start=66 WHERE family=? AND id=?`, f.member.Family, f.member.ID); err != nil {
+		t.Fatal(err)
+	}
+	f.s.processParent = parentIn(map[int]int{999: 4000})
+	f.s.processStart = func(pid int) (int64, error) {
+		if pid == 4000 {
+			return 66, nil
+		}
+		return 50, nil
+	}
+	mux := http.NewServeMux()
+	(&Daemon{store: f.s}).messageRoutes(mux)
+	post := func(reporter string) int {
+		t.Helper()
+		body := `{"family":"claude","session_id":"new-after-clear","kind":"permission_prompt","excerpt":"synthetic prompt"` + reporter + "}"
+		req := httptest.NewRequest(http.MethodPost, "/v1/monitor/event", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		response := httptest.NewRecorder()
+		mux.ServeHTTP(response, req)
+		return response.Code
+	}
+	if status := post(""); status != http.StatusNotFound {
+		t.Fatalf("no native host proof: got %d, want 404", status)
+	}
+	if status := post(`,"claude_reporter":{"pid":999,"start":49}`); status == http.StatusOK {
+		t.Fatal("stale native host proof accepted")
+	}
+	if status := post(`,"claude_reporter":{"pid":999,"start":50}`); status != http.StatusOK {
+		t.Fatalf("valid native host proof: got %d, want 200", status)
+	}
+	alerts := f.coordAlerts(t)
+	if len(alerts) != 1 || !strings.Contains(alerts[0].Body, "%2") || strings.Contains(alerts[0].Body, "synthetic prompt") {
+		t.Fatalf("unexpected alerts: %+v", alerts)
+	}
+	var sessions int
+	if err := f.s.db.QueryRow(`SELECT count(*) FROM sessions WHERE family='claude' AND id='new-after-clear'`).Scan(&sessions); err != nil || sessions != 0 {
+		t.Fatalf("notification changed registration: sessions=%d, %v", sessions, err)
 	}
 }

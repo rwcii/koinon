@@ -80,19 +80,17 @@ func koinonGroup(group json.RawMessage) bool {
 // edit, and keeps every other member in order. An absent file counts as empty when create is
 // set; a file that is not plain JSON in the expected hooks format is refused, never rewritten.
 func editEventHooks(path, event string, create bool, edit func([]json.RawMessage) ([]json.RawMessage, bool)) (bool, error) {
-	data, err := os.ReadFile(path)
-	mode := os.FileMode(0600)
-	switch {
-	case errors.Is(err, os.ErrNotExist) && create:
-		data = []byte("{}")
-	case errors.Is(err, os.ErrNotExist):
-		return false, nil
-	case err != nil:
+	settings := statusLine{settings: path, label: event + " hook settings"}
+	original, err := settings.readRaw()
+	if err != nil {
 		return false, err
-	default:
-		if info, err := os.Stat(path); err == nil {
-			mode = info.Mode().Perm()
+	}
+	data := original
+	if original == nil {
+		if !create {
+			return false, nil
 		}
+		data = []byte("{}")
 	}
 	top, ok := decodeMembers(data)
 	if !ok {
@@ -139,7 +137,10 @@ func editEventHooks(path, event string, create bool, edit func([]json.RawMessage
 	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 		return false, err
 	}
-	return true, writeFile(path, append(encodeMembers(top, ""), '\n'), mode)
+	if err := settings.writeRaw(original, append(encodeMembers(top, ""), '\n')); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 // editCodexHooks rewrites the SessionStart groups of a Codex hooks file with edit.

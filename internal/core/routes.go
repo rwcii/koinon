@@ -1,8 +1,9 @@
 package core
 
 import (
-	"github.com/rwcii/koinon/internal/link"
 	"net/http"
+
+	"github.com/rwcii/koinon/internal/link"
 )
 
 // messageRoutes adds the message API. Every request names its caller, which must be an
@@ -184,16 +185,31 @@ func (d *Daemon) messageRoutes(mux *http.ServeMux) {
 	})
 	mux.HandleFunc("POST /v1/monitor/event", func(w http.ResponseWriter, r *http.Request) {
 		var request struct {
-			Family    string `json:"family"`
-			SessionID string `json:"session_id"`
-			Kind      string `json:"kind"`
-			Excerpt   string `json:"excerpt"`
+			Family         string               `json:"family"`
+			SessionID      string               `json:"session_id"`
+			Kind           string               `json:"kind"`
+			Excerpt        string               `json:"excerpt"`
+			ClaudeReporter *ObservationReporter `json:"claude_reporter,omitempty"`
 		}
 		if err := decode(w, r, &request); err != nil {
 			failure(w, err)
 			return
 		}
-		if err := d.store.ReportHookPaneAlert(r.Context(), Key{Family: request.Family, ID: request.SessionID}, request.Kind, request.Excerpt); err != nil {
+		ctx := r.Context()
+		caller := Key{Family: request.Family, ID: request.SessionID}
+		if request.ClaudeReporter != nil {
+			if caller.Family != "claude" {
+				failure(w, ErrInvalid)
+				return
+			}
+			var err error
+			caller, err = d.store.claudeObservationCaller(ctx, caller, *request.ClaudeReporter)
+			if err != nil {
+				failure(w, err)
+				return
+			}
+		}
+		if err := d.store.ReportHookPaneAlert(ctx, caller, request.Kind, request.Excerpt); err != nil {
 			failure(w, err)
 			return
 		}

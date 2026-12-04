@@ -4133,8 +4133,13 @@ unavailable. Private diagnostics exclude raw credentials and message bodies.
   the session expires or retires.
 - `POST /v1/monitor/event`: hook/client event `{family, session_id, kind, excerpt}` for
   `permission_prompt` or `limit_or_model_dialog`. Feeds the same `(member, kind, digest)`
-  in-memory deduplication table as the host-side pane-watcher fallback.
+  in-memory deduplication table as the host-side pane-watcher fallback. After Claude
+  `/clear`, a hook with an unregistered session ID can retry with
+  `claude_reporter: {pid, start}`. The daemon verifies native process ancestry and routes
+  the alert through the existing host session without changing its registration.
 - Alert messages are inserted into the subscriber's inbox with `sender_family: "koinon"` and
-  `system_kind: "pane_alert"`, reusing the content-free wake pipeline with excerpts bounded
-  to 512 UTF-8 bytes. Alert kinds: `permission_prompt`, `limit_or_model_dialog`,
+  `system_kind: "pane_alert"`, reusing the content-free wake pipeline. Permission alerts
+  identify the member and pane and direct the coordinator to the live prompt. Prompt text
+  and its deduplication digest stay out of the inbox. Other alert excerpts are bounded to
+  512 UTF-8 bytes. Alert kinds: `permission_prompt`, `limit_or_model_dialog`,
   `unsent_input`, `stall`, `member_idle`, `context_limit`, `pr_state`, and `pr_checks`.
