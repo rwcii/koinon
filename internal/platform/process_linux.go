@@ -306,14 +306,21 @@ func processMapsHit(mapsPath, target string) bool {
 		return false
 	}
 	defer f.Close()
-	scanner := bufio.NewScanner(f)
-	for scanner.Scan() {
-		path, ok := procMapPath(scanner.Text())
-		if ok && pathWithinDir(path, target) {
-			return true
+	// Split on LF only. bufio.ScanLines also drops a trailing CR, and that
+	// byte can be part of the pathname.
+	reader := bufio.NewReader(f)
+	for {
+		line, err := reader.ReadString('\n')
+		if line != "" {
+			line = strings.TrimSuffix(line, "\n")
+			if path, ok := procMapPath(line); ok && pathWithinDir(path, target) {
+				return true
+			}
+		}
+		if err != nil {
+			return false
 		}
 	}
-	return false
 }
 
 func pathWithinDir(candidate, root string) bool {

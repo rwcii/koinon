@@ -327,28 +327,56 @@ func TestDirectoryInUseSeesMappedFileWhenExecutableIsOutside(t *testing.T) {
 	}
 }
 
-func TestDirectoryInUseMissesTrailingSpaceSibling(t *testing.T) {
-	parent := t.TempDir()
-	checkout := filepath.Join(parent, "checkout")
-	if err := os.Mkdir(checkout, 0700); err != nil {
-		t.Fatal(err)
+func TestDirectoryInUseMissesTrailingByteSibling(t *testing.T) {
+	for _, suffix := range []string{" ", "\r"} {
+		t.Run(strconv.Quote(suffix), func(t *testing.T) {
+			parent := t.TempDir()
+			checkout := filepath.Join(parent, "checkout")
+			if err := os.Mkdir(checkout, 0700); err != nil {
+				t.Fatal(err)
+			}
+			sibling := filepath.Join(parent, "checkout"+suffix)
+			if err := os.WriteFile(sibling, []byte("x"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			sibling, err := filepath.EvalSymlinks(sibling)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.HasSuffix(sibling, "checkout"+suffix) {
+				t.Fatalf("sibling = %q, want suffix %q", sibling, suffix)
+			}
+			data := mapPrivate(t, sibling)
+			defer func() { _ = syscall.Munmap(data) }()
+			assertProcessReachesMaps(t, checkout, sibling)
+			inUse, err := DirectoryInUse(context.Background(), checkout)
+			if err != nil || inUse {
+				t.Fatalf("suffix %q: inUse=%v err=%v", suffix, inUse, err)
+			}
+		})
 	}
-	sibling := filepath.Join(parent, "checkout ")
-	if err := os.WriteFile(sibling, []byte("x"), 0600); err != nil {
-		t.Fatal(err)
+}
+
+func TestProcessMapsHitKeepsPathBytes(t *testing.T) {
+	checkout := filepath.Join(t.TempDir(), "checkout")
+	mapsFile := func(path string) string {
+		t.Helper()
+		name := filepath.Join(t.TempDir(), "maps")
+		line := "7f0000000000-7f0000001000 r--p 00000000 08:01 1 " + path + "\n"
+		if err := os.WriteFile(name, []byte(line), 0600); err != nil {
+			t.Fatal(err)
+		}
+		return name
 	}
-	sibling, err := filepath.EvalSymlinks(sibling)
-	if err != nil {
-		t.Fatal(err)
+	if !processMapsHit(mapsFile(checkout+"/mapped"), checkout) {
+		t.Fatal("mapped file inside checkout was a miss")
 	}
-	if !strings.HasSuffix(sibling, "checkout ") {
-		t.Fatalf("sibling = %q, want a trailing space", sibling)
+	if !processMapsHit(mapsFile(checkout+"/mapped (deleted)"), checkout) {
+		t.Fatal("deleted mapped file inside checkout was a miss")
 	}
-	data := mapPrivate(t, sibling)
-	defer func() { _ = syscall.Munmap(data) }()
-	assertProcessReachesMaps(t, checkout, sibling)
-	inUse, err := DirectoryInUse(context.Background(), checkout)
-	if err != nil || inUse {
-		t.Fatalf("trailing-space sibling: inUse=%v err=%v", inUse, err)
+	for _, suffix := range []string{" ", "\r", "\t", `\012`} {
+		if processMapsHit(mapsFile(checkout+suffix), checkout) {
+			t.Fatalf("suffix %q was a hit", suffix)
+		}
 	}
 }

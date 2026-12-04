@@ -9,7 +9,7 @@ into a dated release section when promoted to `main`.
   refuses when that warning names the checkout or any other lsof error remains (#938). On Linux
   it also treats a running program whose executable or mapped file is inside the checkout as in
   use, even when that program's working directory and open files are elsewhere (#939). A mapped
-  pathname keeps a trailing space, so a sibling that differs only by that space is not the checkout.
+  pathname keeps a trailing space or CR, so a sibling that differs only by that byte is not the checkout.
 
 - Pickup orientation reads handoff files without blocking on a replaced FIFO, and lists
   the handoff directory inside the checkout root (#923). `koinon doctor` reports `ok`
