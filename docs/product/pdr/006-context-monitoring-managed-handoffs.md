@@ -3,7 +3,7 @@ pdr: "006"
 title: "Context Monitoring and Managed Handoffs"
 status: draft
 created: "2026-10-12"
-updated: "2026-12-03"
+updated: "2026-12-04"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -139,14 +139,17 @@ until it is enabled again.
 
 **Claude's native percentage (#908).**
 
-- **Decided by:** Robert Capps directed the repair. Agy chose the native percentage
-  comparison. Claude and Codex chose the headroom estimate from current usage.
-- **Date:** 2026-12-03, terminal direction as relayed by the coordinator.
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-04 00:23:37 UTC, decision board.
 - **Context:** Robert said “the fix is to read the actual context size from the
   running agent.” Claude Code 2.1.336 reported 348,135 tokens against a 1,000,000-token
-  window for a session that it showed at 85%. Koinon could keep comparing raw counts
-  or read the percentage that Claude uses for the live session.
-- **Decision:** Use a valid native percentage for thresholds when available. Keep
+  window for a session that it showed at 85%. In #908, the agents proposed using
+  `context_window.used_percentage` when present, with counts as a fallback, or
+  deriving the effective limit from it. [Issue #908](https://github.com/rwcii/koinon/issues/908)
+- **Decision:** Robert approved the proposal to “use the valid native percentage
+  for thresholds, retain raw counts” and “estimate headroom using current
+  input and cache counts with the native percentage or a separately measured window.”
+  Use a valid native percentage for thresholds when available. Keep
   the raw counts and use their ratio for thresholds when no percentage is available.
   For pickup headroom, use a separately measured window when supplied. Otherwise,
   estimate the effective window from the sum of the latest input, cache creation and
@@ -605,18 +608,25 @@ The maintainer sees a session hand off, reset and pick up without typing in its 
 
 **Continuation after a bounded pickup (#909).**
 
-- **Decided by:** Robert Capps directed the handoff and pickup repair as recorded in
-  WDR 005, Decision 2. Codex chose the continuation mechanism.
-- **Date:** 2026-12-03, terminal direction and issue #909.
-- **Context:** Issue #909 asks managed pickup to report and stop before the next
-  work turn. Koinon could wait for an independent wake or queue a continuation with
-  the completed pickup.
-- **Decision:** The explicit `resumed_next_turn` outcome commits the cycle result
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-04 00:23:37 UTC, decision board.
+- **Context:** The agents proposed the turn boundary in #909, as quoted in WDR 005,
+  Decision 2. To implement it, Koinon could wait for an independent wake or
+  queue a continuation with the completed pickup. [Issue #909](https://github.com/rwcii/koinon/issues/909)
+- **Decision:** Robert approved the proposal to “end that turn and deliver one
+  content-free continuation to the verified successor.” The proposal also says to
+  “add exact recommended guide-section permissions for Agy and OpenCode, and
+  document the existing session-level approval flow for DeepSeek.” The explicit
+  `resumed_next_turn` outcome commits the cycle result
   and one continuation message together. Normal wake delivery reaches the verified
   reporting session through its own inbox. A retry returns the same receipt.
+  Recommend the exact managed-cycle guide command for Agy and OpenCode and use
+  DeepSeek's existing session-level approval flow for its bounded commands.
 - **Reason and scope:** A queued continuation starts the work turn on an unattended
   session. The wake and its message contain no private report text. Older `resumed`
   reports complete without a continuation. A `paused` report leaves work paused.
+  The recommendations cover the guide and apply through the existing permission
+  configuration flow (PDR 003, Decision 4).
 
 Each step, wait, failure and outcome appears in the dashboard and the audit log. The plan
 proposes that native reset, the session's registration and the receiving model's pickup be
@@ -826,4 +836,4 @@ and terminal commands have the maintainer's words; the rest is requested or prop
 | 2026-11-03 | Decision 3: a Grok queue during a running turn is a running turn, and a ready timeout on it asks again (#593), approved on the decision board (GROK-RUNNING-QUEUE-593) |
 | 2026-11-05 | Decision 2: same-host succession in the same pane and participant keeps Enable and its retry state; an interrupted cycle does not transfer (#621), approved on the decision board (ENABLE-SAME-HOST-621) |
 | 2026-12-03 | Decision 2: allow skipped `step_index` values before an Antigravity ready report, keep contiguous checking after it, and retain Enable on `ready_timeout.history_unread` before any pane input (#897) |
-| 2026-12-03 | Decisions 1 and 4 record Claude's native usage percentage (#908) and the continuation wake for a completed pickup (#909). |
+| 2026-12-04 | Decisions 1 and 4 record Robert Capps's approval of Claude's native usage percentage (#908), the continuation wake and the guide permissions for managed pickup (#909). |

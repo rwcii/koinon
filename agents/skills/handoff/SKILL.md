@@ -72,9 +72,9 @@ maintainer-supplied label if any.
 
 ## 4. Seed from the progress note and the last handoff of this agent
 
-Use the newer usable note, supplementing it from the snapshot. Read at most 6144 bytes
-of relevant sections from an oversized legacy snapshot. State when the note was not
-used and carry forward what still applies.
+Use the newer usable note, supplementing it from the snapshot. For a legacy snapshot,
+read the sections you need to carry forward what still applies. State when the note
+was not used.
 
 ```sh
 note="$dir/progress.md"
@@ -103,6 +103,7 @@ running subagents in place.
 
 ## Goal
 - Outcome, source and checkable success criteria.
+- Use the outcome the work serves. Record the pull request as a task. If no source states the goal, record it as unknown.
 
 ## Blockers and tasks
 - Verified blocker, evidence, tasks, owners, progress and dependencies.
@@ -110,6 +111,7 @@ running subagents in place.
 
 ## Next steps
 - First actionable step, then remaining steps in order. Put review-first work first.
+- Keep steps owned by the maintainer or another agent with those owners.
 
 ## Where things stand
 - Branch, base, exact head, dirty state, named PRs/issues, CI and active jobs.

@@ -348,14 +348,15 @@ In `~/.gemini/antigravity-cli/settings.json`, merge:
     "allow": [
       "mcp(koinon/*)",
       "command(koinon guide --agent agy)",
+      "command(koinon guide --agent agy --section managed-cycle)",
       "command(regex:^koinon\\x20verdict\\x20exec\\x20--reference\\x20[A-Za-z0-9-]{1,32}\\x20--(\\x20[A-Za-z0-9_./:=-]+)+$)"
     ]
   }
 }
 ```
 
-An individual tool entry is `mcp(koinon/inbox)`. The literal command rule covers the guidance
-subcommand. The anchored command rule covers approved-card execution. The CLI settings
+An individual tool entry is `mcp(koinon/inbox)`. The literal command rules list the
+full guide and the managed-cycle section. The anchored rule covers approved-card execution. The CLI settings
 location differs from Koinon's default Stop-hook customization
 root, `~/.gemini/config`; put this example in the CLI settings file.
 Install and setup append missing rules to `permissions.allow`. An existing literal command
@@ -481,7 +482,8 @@ In `$XDG_CONFIG_HOME/opencode/opencode.json` (default
   "permission": {
     "koinon_*": "allow",
     "bash": {
-      "koinon guide --agent opencode": "allow"
+      "koinon guide --agent opencode": "allow",
+      "koinon guide --agent opencode --section managed-cycle": "allow"
     }
   }
 }
@@ -574,6 +576,17 @@ Registration uses the harness's `DSH_WEB_URL` and `DSH_HOME` wake metadata; rene
 follow the installed guide and [work command reference](WORK-ITEMS-COMMANDS.md), with the
 same `--as` caller. Discovery/inbox commands read coordination data; registration, send/ack
 and memory/work mutations change runtime state.
+
+For managed pickup, DeepSeek uses the following command forms in the session's own
+approval flow. Approve the exact invocation, with the actual session and cycle values.
+
+```sh
+koinon guide --agent deepseek --section managed-cycle
+koinon peers --as "deepseek:$DSH_SESSION_ID" --same-repository --active
+koinon inbox --as "deepseek:$DSH_SESSION_ID" --limit 5
+koinon decision pending --as "deepseek:$DSH_SESSION_ID" --summary --limit 5
+koinon cycle-pickup --as "deepseek:$DSH_SESSION_ID" CYCLE_ID REVISION HANDOFF_FILE resumed_next_turn 'report'
+```
 
 The live wake was proven with DeepSeek Harness 0.2.0-rc.2 in a development container
 (#199): the harness accepted the wake, and the session read and acknowledged the message

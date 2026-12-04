@@ -622,6 +622,11 @@ calling session). Without `peer`, a request with a caller names the caller's own
   `available`, `unavailable`, `eligible`, `reason`, and its newest cycle's `cycle_id`,
   `cycle_revision`, `cycle_state`, `cycle_reason` and waiting native `dialog` (`lines`,
   `options`, `digest`). The table shows the cycle's reason after its state.
+- The CLI's `context show --json` adds `pickup_headroom` when `--pickup-peer` and
+  `--pickup-base-tokens` are supplied. It contains `peer`, `required_tokens`,
+  and `state` (`fits`, `at_or_above_threshold`, `window_unknown` or `peer_not_found`).
+  When a window is available, `threshold_tokens` gives the threshold and
+  `window_source` is `measured`, `estimated_from_usage` or `reported`.
 - `POST /v1/context/set` (`context_set` with `target_family`, `koinon context set`) takes
   `family`, `mode` and `threshold`, as `context-family-settings`.
 - `POST /v1/context/enable` (`context_enable`, `koinon context enable|disable`) takes `peer`
@@ -1688,7 +1693,8 @@ its native session sent; another sender's message reads as
 - Read takes `caller`, optional `after` and optional `participant_after`, and
   `limit` (1–100, default 50) per inbox. An omitted `after` or `participant_after` starts
   that inbox after its `acked_through`, so a reader that gives no cursor gets only the
-  messages that it has not acknowledged; give 0 to read the retained history (#909). The reply's `inbox` has `messages`, `last_seq`,
+  messages that it has not acknowledged. Give 0 to read retained history (WDR 005,
+  Decision 2). The reply's `inbox` has `messages`, `last_seq`,
   `acked_through` and `more` for the session; while a participant is held it adds
   `participant: {address, last_seq, acked_through, more}`. Messages are ordered within each
   inbox, session first then participant, and tagged `inbox: session|participant`. Each inbox
@@ -2615,8 +2621,8 @@ of items. Reads move no inbox read or acknowledgement marker and no memory curso
   `next_after`. An item does not appear twice in a walk; an item that matches during the
   whole walk appears once; an item whose match changes during the walk appears at most once.
   With `repository`, a local state filter matches the exact `author_repository` before
-  the page limit. Combining `repository` with `mine`, `computer` or `pair` returns
-  `invalid_request`.
+  the page limit (#909). The repository filter applies only to local state lists.
+  Combining it with `mine`, `computer` or `pair` returns `invalid_request`.
 - `POST /v1/decisions/get`, `list` (with `filter` `mine` only), `pending` and `ack` also take
   `computer` (a paired computer's current name) or `pair` (its pair ID, which wins), and `get`
   takes `reference` as `REFERENCE@COMPUTER`: the call then runs at that computer over the link

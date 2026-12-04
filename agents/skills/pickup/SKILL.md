@@ -12,11 +12,10 @@ Koinon's procedure source is [WDR 005](https://github.com/rwcii/koinon/blob/deve
 ## 1. Budget and managed cycle
 
 Keep pickup within 20,000 added tokens over the fresh-session base, including the skill,
-guidance, files, and tool replies (WDR 005, Decision 2). Prefer a smaller result. If you
-cannot measure tokens, budget with bytes as a conservative ceiling for the text you request.
-Take size and field limits before displaying output. At the budget, report what remains
-unverified or unread with pointers or cursors. Read extra project facts by heading, within
-this budget. Leave work files and transcripts for after the report. In a managed pickup
+guidance, files, and tool replies (WDR 005, Decision 2). Use bytes as a conservative
+ceiling if tokens cannot be measured. Limit results before displaying them. Report
+unread or unverified evidence with pointers or cursors. Bound extra project facts by
+heading. Leave work files and transcripts for after the report. In a managed pickup
 work starts in the next turn. In a manual pickup it can start in the same turn.
 
 Use `koinon guide --agent FAMILY --section managed-cycle` for optional detail when available.
@@ -60,15 +59,16 @@ if [ -n "$root" ]; then
 fi
 ```
 
-A managed cycle uses its named file. Otherwise use the newest timestamped file. When there is
-no snapshot, ask the maintainer what to resume. Start with `progress.md` if it fits
-within 4096 bytes. Reconcile an older note with the snapshot before relying on it.
-Read Maintainer direction, Judgements in force and My proposals not
-yet raised even when the note is usable. Read the
-goal, authority, blockers, identity and next-action sections needed to verify or fill
-its gaps, at most 6144 bytes from the snapshot even for a larger
-legacy file. Reconcile differences and name other unread sections in the report. Follow a
-pointer only for the one primary-source check below.
+A managed cycle uses its named file. Otherwise use the newest timestamped file.
+With no snapshot, ask the maintainer what to resume. Start with `progress.md` if it fits within
+4096 bytes. If it is missing, unreadable or oversized, use the snapshot and report why.
+Reconcile an older note with the snapshot. Read Goal, Blockers and
+tasks, Next steps, Maintainer direction, Judgements in force and My proposals not
+yet raised even when the note is usable. In legacy files use Goal and success
+criteria and Resume here for the goal and action. Read authority and identity as
+needed. New snapshots are at most 6144 bytes. Read required legacy sections within
+the pickup budget. Report differences and omissions.
+Follow pointers only for the primary-source check.
 
 ## 3. Verify the work
 
@@ -76,8 +76,8 @@ Check exact branch, head and dirty state. Read state and required fields only fo
 PR, work item, CI job and decision references in the handoff. For a sprint, verify the plan path, governing branch, full chunk list and its state, and the
 user-visible acceptance check from the named plan's relevant rows. Report a missing tracked
 plan as a defect and continue the work that can proceed after the report. Keep current claim and lease checks before any write. Check each volatile claim
-once and report an unavailable source as unverified. Observe running jobs without restarting them. Restate this session's role from the
-maintainer's quoted direction or say there is no role direction or role correction recorded.
+once and mark unavailable sources unverified. Observe running jobs without restarting them.
+Restate this session's role from the maintainer's direction. With no role direction or role correction, keep the current role.
 
 ## 4. Reconnect and check new direction
 
@@ -114,14 +114,15 @@ messages. Carry unread cursors and pending work into the report.
 
 ## 5. Report
 
-Briefly name the goal, blockers and tasks, differences, identity and claim, pending messages
-and verdicts, and the next action. Keep quoted maintainer directions separate and name
-proposals as your own. Report each listed subagent and its result, or say it has yet to arrive. Say what
-you question first about whether the work in flight still serves the goal. Read one primary
-source for the top unresolved doubt. Reserve room for that check ahead of optional
-reads and use the relevant passage. If the source cannot be read, keep it unverified
-and put the check first in the reported next action. With no open doubt say so.
-Give today's handoff count if known without loading other snapshots.
+Briefly name the goal, blockers and tasks, differences, identity and claim, pending
+messages and verdicts, and the next action. Give the recorded goal when asked.
+Keep the maintainer's and peers' steps with their owners. Separate quoted maintainer
+directions and your proposals. Report subagents and their results or pending state.
+Say what you question first about whether the work in flight still serves the goal.
+Read one primary source for the top unresolved doubt. Reserve room before optional
+reads for the relevant passage. If unreadable, mark it unverified and make the check
+the first next action. Say when there is no open doubt.
+Give today's handoff count from the filenames in your own handoff directory.
 
 For a managed pickup with work ready, use `resumed_next_turn` in the cycle report and end
 this turn. Read the daemon's continuation from your own inbox in the next turn and start

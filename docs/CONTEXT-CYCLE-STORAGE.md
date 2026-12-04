@@ -125,10 +125,12 @@ database already relies on.
 session IDs and epochs, the longest handoff file name, a funded work claim and a pending work
 verdict. It fragments the audit, cycle and event trees (rows in random key order, then every
 other row deleted) and fills ordinary storage. Then one cycle spends all 14 funded stages on
-the most prompt rounds the event bound allows and ends at the bound; three clear, prove the
-reset and enter pickup; one completes as the retained caller and two as managed successors
-with 1,024-byte reports; and the rest end by Disable, retirement and timeouts. The work finish
-and verdict also commit. Each control's page growth is checked against the credit it releases,
-and no cycle or verdict credit remains. These observations illustrate the bound; the sums above
-establish it. A changed SQLite version, schema or allocation path requires revisiting this
-derivation.
+the most prompt rounds the event bound allows and ends at the bound. Three clear, prove the
+reset and enter pickup. One completes as the retained caller and two successors complete with
+1,024-byte reports and continuation messages. Each successor has only its terminal credit
+left, one at 840 pages and one at the legacy 491. The test checks that any legacy excess
+fits in the difference from the current reservation, using the shared control reserve.
+The other cycles end by Disable, retirement and timeouts. The work finish and verdict also
+commit. The test checks each control's page growth and verifies that no cycle or verdict
+credit remains. These observations illustrate the bound. The sums above establish it.
+A changed SQLite version, schema or allocation path requires revisiting this derivation.

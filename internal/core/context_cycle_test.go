@@ -768,7 +768,8 @@ func TestContextCycleSuccessorFlow(t *testing.T) {
 // work verdict beside them, and ordinary storage full over fragmented trees, every funded
 // stage and every terminal control commits within the credit it releases: the most prompt
 // rounds the event bound allows, intents and receipts, retained-caller and successor
-// pickups, Disable, retirement and timeouts. No credit remains and the database is intact.
+// pickups (including continuation on new and legacy credit), Disable, retirement and
+// timeouts. No credit remains and the database is intact.
 func TestContextCycleControlsAtSaturation(t *testing.T) {
 	f := newCycleFixture(t)
 	f.s.memory.limits.logical, f.s.memory.limits.workLogical, f.s.memory.limits.entries = 1<<40, 1<<40, 1<<20
@@ -860,6 +861,11 @@ func TestContextCycleControlsAtSaturation(t *testing.T) {
 		}
 	}
 	// Fill ordinary storage.
+	const legacySuccessor = 15
+	legacyCredit := cycles[legacySuccessor].Credit - cycleTerminalPages + legacyCycleTerminalPages
+	if _, err := fixtureExec(f.s, `UPDATE context_cycles SET credit=? WHERE cycle_id=?`, legacyCredit, cycles[legacySuccessor].ID); err != nil {
+		t.Fatal(err)
+	}
 	f.s.storage.maxPages = count(t, f.s, `PRAGMA page_count`) + reservePages + commitSlack + f.debt(t) + 64
 	sender := Key{"claude", keys[0].ID}
 	for {
@@ -874,18 +880,19 @@ func TestContextCycleControlsAtSaturation(t *testing.T) {
 	// funded runs one control and checks that it grew the database by no more than the
 	// credit it released.
 	largest := map[string]int64{}
-	funded := func(label string, run func() error) {
+	fundedWithReserve := func(label string, allowance int64, run func() error) {
 		t.Helper()
 		pages, debt := count(t, f.s, `PRAGMA page_count`), f.debt(t)
 		if err := run(); err != nil {
 			t.Fatalf("%s: %v", label, err)
 		}
 		growth, released := count(t, f.s, `PRAGMA page_count`)-pages, debt-f.debt(t)
-		if growth > released {
-			t.Fatalf("%s grew %d pages and released %d", label, growth, released)
+		if growth > released+allowance {
+			t.Fatalf("%s grew %d pages, released %d and had %d reserve pages", label, growth, released, allowance)
 		}
 		largest[label] = max(largest[label], growth)
 	}
+	funded := func(label string, run func() error) { fundedWithReserve(label, 0, run) }
 	current := func(i int) cycleRow {
 		t.Helper()
 		c, err := cyclesWhere(context.Background(), f.s.db, `cycle_id=?`, cycles[i].ID)
@@ -926,14 +933,14 @@ func TestContextCycleControlsAtSaturation(t *testing.T) {
 			}
 		}
 	}
-	pickup := func(i int, caller Key) {
-		funded("pickup", func() error {
+	pickup := func(i int, caller Key, label, outcome string, allowance int64) {
+		fundedWithReserve(label, allowance, func() error {
 			_, err := f.s.ContextCyclePickup(context.Background(), caller, "synthetic-epoch-2", cycles[i].ID, current(i).Revision, name,
-				"resumed", strings.Repeat("r", maxPickupReport))
+				outcome, strings.Repeat("r", maxPickupReport))
 			return err
 		})
 	}
-	pickup(13, Key{"claude", cycles[13].SessionID})
+	pickup(13, Key{"claude", cycles[13].SessionID}, "pickup", "resumed", 0)
 	// The work controls run before a successor takes the participant that m holds.
 	funded("work finish", func() error {
 		_, err := work(f.s, m, "work-finish", map[string]any{"work_id": claimed, "if_revision": revision(t, f.s, m, claimed),
@@ -948,7 +955,25 @@ func TestContextCycleControlsAtSaturation(t *testing.T) {
 		if _, err := fixtureExec(f.s, `UPDATE names SET holder_id=? WHERE name=?`, successors[i].ID, cycles[i].Address); err != nil || cycles[i].Address == "" {
 			t.Fatalf("successor %d address %q: %v", i, cycles[i].Address, err)
 		}
-		pickup(i, successors[i])
+		label, terminal := "continuation pickup", int64(cycleTerminalPages)
+		if i == legacySuccessor {
+			label, terminal = "legacy continuation pickup", legacyCycleTerminalPages
+		}
+		// Model a pickup with only the terminal credit left. Shrink the configured
+		// ceiling by the same amount so this does not free extra space.
+		if spare := current(i).Credit - terminal; spare >= 0 && spare%cycleStagePages == 0 {
+			if _, err := fixtureExec(f.s, `UPDATE context_cycles SET credit=? WHERE cycle_id=?`, terminal, cycles[i].ID); err != nil {
+				t.Fatal(err)
+			}
+			f.s.storage.maxPages -= spare
+		} else {
+			t.Fatalf("%s has unexpected remaining credit %d", label, current(i).Credit)
+		}
+		pickup(i, successors[i], label, PickupResumeNextTurn, cycleTerminalPages-terminal)
+		if n := count(t, f.s, `SELECT COUNT(*) FROM messages WHERE recipient_family=? AND recipient_id=? AND cycle_id=? AND system_kind=?`,
+			successors[i].Family, successors[i].ID, cycles[i].ID, cycleResumeKind); n != 1 {
+			t.Fatalf("%s wrote %d continuation messages", label, n)
+		}
 		if e, _ := f.s.contextEnables(context.Background()); !e[successors[i]].Enabled {
 			t.Fatalf("successor %d has no Enable", i)
 		}

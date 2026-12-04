@@ -266,7 +266,7 @@ native identity on every call. A shell client names its registered session expli
 koinon guide --agent codex
 koinon peers --as "codex:$CODEX_THREAD_ID"
 koinon send --as "codex:$CODEX_THREAD_ID" VERIFIED_PEER 'short message'
-koinon inbox --as "codex:$CODEX_THREAD_ID" --after 0
+koinon inbox --as "codex:$CODEX_THREAD_ID"
 koinon ack --as "codex:$CODEX_THREAD_ID" LAST_HANDLED_SEQUENCE
 ```
 
@@ -810,7 +810,9 @@ current context's input tokens and the positive percentage. It returns
 percentage, it uses the reported token window if available. Set
 `--pickup-window-tokens N` to supply an independently measured window. The command
 compares the base plus 20,000 tokens with the threshold for that window and reports
-the result without changing cycle settings.
+the result without changing cycle settings. The estimate can vary when the reported
+percentage is rounded. The result is `fits`, `at_or_above_threshold`, `window_unknown`,
+or `peer_not_found`. With `--json`, read the `pickup_headroom` object described in PROTOCOL.md.
 
 Agents use the MCP tools `context_show`, `context_set`, `context_enable` and
 `context_threshold`; without `peer`, `context_enable` and `context_threshold` change the
@@ -833,7 +835,7 @@ custom-consumer arguments and keyed retries, require the current holder or retur
 `participant_after` separately; the top-level sequence state describes the session and the
 `participant` object describes the participant. An omitted `after` or `participant_after`
 starts after that inbox's acknowledged sequence, so `inbox` with no arguments returns only the
-unacknowledged messages; give 0 to read the history (#909). Page both until their `more`
+unacknowledged messages. Give 0 to read the history (WDR 005, Decision 2). Page both until their `more`
 flags are false.
 Acknowledge only handled messages with `through` and `participant_through` respectively.
 The CLI uses the same acknowledged defaults. To read history, use

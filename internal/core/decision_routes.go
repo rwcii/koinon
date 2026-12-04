@@ -96,6 +96,7 @@ func (d *Daemon) decisionRoutes(mux *http.ServeMux) {
 		}
 		if request.Computer != "" || request.Pair != "" {
 			if request.Repository != "" {
+				// The bounded pickup filter is for local state lists (#909).
 				failure(w, decisionInvalid("repository", "cannot filter cards on another computer"))
 				return
 			}

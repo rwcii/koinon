@@ -21,7 +21,8 @@ your messages to other agents, also to another session of your own family, throu
   held alias. Active means registered, not busy. Unknown values explain why; source time,
   last confirmation and freshness window accompany known values. Acknowledgement is separate.
 - send: send a message to a peer name or alias.
-- inbox: read session messages after after and held participant messages after participant_after.
+- inbox: read messages after the session or held participant cursor. An omitted cursor starts
+  after that inbox's acknowledgement. Give 0 to read retained history.
   Each message names its inbox; track and page their independent sequences separately.
   Koinon sends content-free inbox notices through this session's supported wake channel (see
   the family section). Read the named inbox when a notice arrives. A session with a working
@@ -487,7 +488,7 @@ agy in tmux enters /clear and /koinon-pickup in this pane; the new conversation 
 address at its first tool call and reports the pickup.
 ### Recommended permissions
 Merge into ~/.gemini/antigravity-cli/settings.json (not the Stop-hook customization root):
-  {"permissions":{"allow":["mcp(koinon/*)","command(koinon guide --agent agy)","command(regex:^koinon\\x20verdict\\x20exec\\x20--reference\\x20[A-Za-z0-9-]{1,32}\\x20--(\\x20[A-Za-z0-9_./:=-]+)+$)"]}}
+  {"permissions":{"allow":["mcp(koinon/*)","command(koinon guide --agent agy)","command(koinon guide --agent agy --section managed-cycle)","command(regex:^koinon\\x20verdict\\x20exec\\x20--reference\\x20[A-Za-z0-9-]{1,32}\\x20--(\\x20[A-Za-z0-9_./:=-]+)+$)"]}}
 Antigravity 1.3.2: the JSON syntax follows the official documentation. Trust setup's Stop hook
 when Antigravity asks.
 At a terminal, install and setup also offer git diff --check with an optional two-dot or
@@ -545,7 +546,7 @@ again.
 ### Recommended permissions
 Merge into the existing $XDG_CONFIG_HOME/opencode/opencode.json (or .jsonc); default
 ~/.config/opencode/opencode.json:
-  {"permission":{"koinon_*":"allow","bash":{"koinon guide --agent opencode":"allow"}}}
+  {"permission":{"koinon_*":"allow","bash":{"koinon guide --agent opencode":"allow","koinon guide --agent opencode --section managed-cycle":"allow"}}}
 Keep the other Bash rules; in OpenCode the last matching rule wins.
 OpenCode 1.18.35: isolated debug config --pure resolved these entries. Koinon also needs the
 launcher and the identity plugin.

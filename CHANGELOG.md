@@ -6,16 +6,20 @@ into a dated release section when promoted to `main`.
 ## Unreleased
 
 - Managed pickup uses a 20,000-token reading budget and a 6 KiB handoff, reads bounded
-  summaries and named work, and ends its turn after reporting. `koinon guide --section
-  managed-cycle` prints just the cycle guide. `decision_list` can filter local summaries
+  summaries and named work, and ends its turn after reporting. `koinon guide --agent
+  FAMILY --section managed-cycle` prints the cycle guide. `decision_list` can filter local summaries
   by repository, and `koinon context show` can check a measured fresh-session base against
   the pickup budget and threshold (#909). Session rows in `context show --json` and MCP `context_show`
   include the observed context counts and percentage when available. A managed pickup with
-  work ready queues a content-free wake to start its next turn.
+  work ready queues a content-free wake to start its next turn. Agy and OpenCode
+  permission recommendations include the guide section command. New cycles reserve
+  4,760 pages, including 840 for the terminal outcome. Existing cycles keep their
+  original reserve. Pickup uses its own handoff. The handoff template puts detail
+  in named sources instead of a separate context section.
 
 - Bounded agent reads for handoff pickup (#909). The `inbox` tool, `koinon inbox`, and `POST /v1/inbox/read`
   read each inbox after its acknowledged sequence when `after` or `participant_after` is
-  omitted; before, an omitted cursor returned the whole retained history. `peers` takes
+  omitted (WDR 005, Decision 2). Use explicit zero to read retained history. `peers` takes
   `same_repository` and `active` to list only the caller's own team. `decision_pending` takes
   `summary` to list the verdicts without their card text. The CLI equivalents are
   `koinon peers --same-repository --active` and `koinon decision pending --summary`.

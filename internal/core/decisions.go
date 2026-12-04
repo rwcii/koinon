@@ -882,6 +882,7 @@ func (s *Store) decisionList(ctx context.Context, caller Key, filter, repository
 	if !decisionFilters[filter] {
 		return DecisionPage{}, decisionInvalid("filter", "must be waiting, active, returned, in_progress, archived or mine")
 	}
+	// The pickup filter applies to local state lists and uses an exact repository identity (#909).
 	if repository != "" && (filter == "mine" || len(repository) > 4096 || strings.ContainsAny(repository, "\x00\x1f\r\n")) {
 		return DecisionPage{}, decisionInvalid("repository", "must be a repository identity with a local state filter")
 	}
