@@ -2,25 +2,42 @@ package platform
 
 import (
 	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 )
 
 // lsofDirectoryState classifies process output, a quiet no-match exit, and scan errors.
-func lsofDirectoryState(out, stderr []byte, exitCode int, runErr error) (bool, error) {
+// A line that starts with "lsof: WARNING:" and does not name target is ignored.
+// Any other stderr is an error, and that error includes the remaining text.
+func lsofDirectoryState(out, stderr []byte, exitCode int, runErr error, target string) (bool, error) {
 	if lsofHasProcess(out) {
 		return true, nil
 	}
-	if len(stderr) > 0 {
+	if text := lsofKeptStderr(stderr, target); text != "" {
 		if runErr != nil {
-			return false, runErr
+			return false, fmt.Errorf("%w: %s", runErr, text)
 		}
-		return false, errors.New("lsof wrote to stderr")
+		return false, errors.New(text)
 	}
 	if runErr != nil && exitCode != 1 {
 		return false, runErr
 	}
 	return false, nil
+}
+
+func lsofKeptStderr(stderr []byte, target string) string {
+	var kept []string
+	for line := range strings.SplitSeq(string(stderr), "\n") {
+		if line == "" {
+			continue
+		}
+		if strings.HasPrefix(line, "lsof: WARNING:") && !strings.Contains(line, target) {
+			continue
+		}
+		kept = append(kept, line)
+	}
+	return strings.Join(kept, "\n")
 }
 
 func lsofHasProcess(out []byte) bool {

@@ -1,6 +1,7 @@
 package platform
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"os"
@@ -225,7 +226,7 @@ func ProcessStartTime(pid int) (time.Time, error) {
 }
 
 // DirectoryInUse reports whether any visible process has dir (or a path under it) as its
-// current working directory or an open file descriptor.
+// working directory, executable, mapped file, or open file descriptor.
 func DirectoryInUse(ctx context.Context, dir string) (bool, error) {
 	target, err := filepath.EvalSymlinks(dir)
 	if err != nil {
@@ -248,6 +249,12 @@ func DirectoryInUse(ctx context.Context, dir string) (bool, error) {
 		if cwd, err := os.Readlink(base + "/cwd"); err == nil && pathWithinDir(cwd, target) {
 			return true, nil
 		}
+		if exe, err := os.Readlink(base + "/exe"); err == nil && pathWithinDir(exe, target) {
+			return true, nil
+		}
+		if processMapsHit(base+"/maps", target) {
+			return true, nil
+		}
 		fds, err := os.ReadDir(base + "/fd")
 		if err != nil {
 			continue
@@ -259,6 +266,52 @@ func DirectoryInUse(ctx context.Context, dir string) (bool, error) {
 		}
 	}
 	return false, nil
+}
+
+// procMapPath returns the file mapped by one /proc/PID/maps line.
+// The first five fields are the address, permissions, offset, device, and inode.
+// Inode 0 is not a file. The pathname is the rest of the line, so spaces in it stay.
+func procMapPath(line string) (string, bool) {
+	rest := line
+	var inode string
+	for i := 0; i < 5; i++ {
+		rest = strings.TrimLeft(rest, " \t")
+		if rest == "" {
+			return "", false
+		}
+		end := strings.IndexAny(rest, " \t")
+		if end < 0 {
+			return "", false
+		}
+		if i == 4 {
+			inode = rest[:end]
+		}
+		rest = rest[end:]
+	}
+	if inode == "0" {
+		return "", false
+	}
+	path := strings.TrimSpace(rest)
+	if path == "" {
+		return "", false
+	}
+	return path, true
+}
+
+func processMapsHit(mapsPath, target string) bool {
+	f, err := os.Open(mapsPath)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	scanner := bufio.NewScanner(f)
+	for scanner.Scan() {
+		path, ok := procMapPath(scanner.Text())
+		if ok && pathWithinDir(path, target) {
+			return true
+		}
+	}
+	return false
 }
 
 func pathWithinDir(candidate, root string) bool {

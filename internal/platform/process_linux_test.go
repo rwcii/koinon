@@ -1,10 +1,14 @@
 package platform
 
 import (
+	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strconv"
 	"testing"
+	"time"
 )
 
 func TestProcessCommandStripsDeletedSuffix(t *testing.T) {
@@ -172,5 +176,73 @@ func TestProcessCommandLookupErrorStaysUnproven(t *testing.T) {
 	}
 	if exe, _, err := processCommandFrom(procDir, stat); !errors.Is(err, os.ErrPermission) {
 		t.Fatalf("processCommandFrom with permission error: exe=%q err=%v, want permission error", exe, err)
+	}
+}
+
+func TestDirectoryInUseSeesExecutableInsideDir(t *testing.T) {
+	dir := t.TempDir()
+	outside := t.TempDir()
+	src := "/bin/sleep"
+	if _, err := os.Stat(src); err != nil {
+		src = "/usr/bin/sleep"
+	}
+	data, err := os.ReadFile(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin := filepath.Join(dir, "sleep")
+	if err := os.WriteFile(bin, data, 0755); err != nil {
+		t.Fatal(err)
+	}
+	root, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	cmd := exec.CommandContext(ctx, bin, "180")
+	cmd.Dir = outside
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		cancel()
+		_ = cmd.Wait()
+	}()
+	pid := strconv.Itoa(cmd.Process.Pid)
+	deadline := time.Now().Add(2 * time.Second)
+	var exe string
+	for {
+		exe, err = os.Readlink("/proc/" + pid + "/exe")
+		if err == nil && pathWithinDir(exe, root) {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("process exe = %q err=%v, want a path inside %s", exe, err, root)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	cwd, err := os.Readlink("/proc/" + pid + "/cwd")
+	if err != nil || pathWithinDir(cwd, root) {
+		t.Fatalf("cwd = %q err=%v, want outside %s", cwd, err, root)
+	}
+	fds, err := os.ReadDir("/proc/" + pid + "/fd")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, fd := range fds {
+		link, err := os.Readlink("/proc/" + pid + "/fd/" + fd.Name())
+		if err == nil && pathWithinDir(link, root) {
+			t.Fatalf("fd %s points inside %s: %s", fd.Name(), root, link)
+		}
+	}
+	inUse, err := DirectoryInUse(ctx, dir)
+	if err != nil || !inUse {
+		t.Fatalf("executable inside dir: inUse=%v err=%v", inUse, err)
+	}
+	other := t.TempDir()
+	inUse, err = DirectoryInUse(ctx, other)
+	if err != nil || inUse {
+		t.Fatalf("program outside dir: inUse=%v err=%v", inUse, err)
 	}
 }
