@@ -653,9 +653,10 @@ and Decision 6 gives what it then reports.
 
 - **Decided by:** Robert Capps.
 - **Date:** 2026-12-03 08:54:53 UTC.
-- **Status:** Partially superseded for Codex: `go test` and `go vet` remain deferred (the two
-  records below), while `gofmt -l .`, Claude's four exact rules, and the Antigravity guidance
-  remain in effect.
+- **Status:** Partially superseded for Codex: the 2026-12-03 direct-grant deferrals for
+  `go test` and `go vet` ended by the `#903` decision below (2026-12-04), so Codex now receives
+  `koinon check-run` wrapper rules for `go test` and `go vet`; the direct `gofmt -l .` rule,
+  Claude's four exact rules, and the Antigravity guidance remain in effect.
 - **Context:** On 2026-12-02 23:58:56 UTC, Robert Capps approved keeping #877 within the bounded
   Antigravity focused Go check rule and deferring matching Go grants for Claude and Codex until
   their argument scope and native behavior were approved. Issue #896 tracks (1) Go and `gofmt`
@@ -795,12 +796,16 @@ and Decision 6 gives what it then reports.
   worktree lists that exact command in `Required checks`, and executes the fixed argv directly
   without a shell.
 - **Native proof (2026-12-04, Linux `codex-cli 0.173.0`, `go1.26.6 linux/amd64`):** In an
-  isolated `codex execpolicy check --rules TMPFILE` run (no real Codex settings modified),
-  `koinon check-run go test ./...`, `koinon check-run go test -race -timeout 30m ./...`,
-  `koinon check-run go vet ./...`, and `koinon check-run gofmt -l .` matched `decision: "allow"`,
-  while raw `go test ./...`, `go vet ./...`, `gofmt -l .`, `gofmt -l . extra.go`,
-  `go test -exec /bin/true ./...`, `go vet ./... -vettool=/bin/true`, and `gofmt -w .` returned
-  `matchedRules: []`. Running the built `koinon check-run` binary with trailing flags or extra
+  isolated `codex execpolicy check --rules TMPFILE` run using the initial wrapper-only rule
+  fixture (historical; no real Codex settings modified), `koinon check-run go test ./...`,
+  `koinon check-run go test -race -timeout 30m ./...`, `koinon check-run go vet ./...`, and
+  `koinon check-run gofmt -l .` matched `decision: "allow"`, while raw `go test ./...`,
+  `go vet ./...`, `gofmt -l .`, `gofmt -l . extra.go`, `go test -exec /bin/true ./...`,
+  `go vet ./... -vettool=/bin/true`, and `gofmt -w .` returned `matchedRules: []`. In the
+  final approved rule set (direct `gofmt -l .` plus `koinon check-run` for `go test` and
+  `go vet`), raw `gofmt -l .` matches the retained `#896` rule (verified on Codex 0.173.0 in
+  the `#896` deferral record above) while raw `go test ./...`, `go vet ./...`, and `gofmt -w .`
+  stay unmatched. Running the built `koinon check-run` binary with trailing flags or extra
   operands (`-exec /bin/true`, `-toolexec /bin/true`, `-vettool=/bin/true`, `-timeout 0s`,
   `gofmt -l . -w`, `gofmt -l . extra.go`) returned `invalid_request` before starting `go`/`gofmt`.
 
