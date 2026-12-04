@@ -565,8 +565,8 @@ Merge into the existing $XDG_CONFIG_HOME/opencode/opencode.json (or .jsonc); def
 ~/.config/opencode/opencode.json:
   {"permission":{"koinon_*":"allow","bash":{"koinon guide --agent opencode":"allow","koinon guide --agent opencode --section managed-cycle":"allow","koinon review-worktree *":"allow","git worktree prune":"allow","git worktree list":"allow"}}}
 Keep the other Bash rules; in OpenCode the last matching rule wins.
-OpenCode 1.18.35: isolated debug config --pure resolved these entries. Koinon also needs the
-launcher and the identity plugin.
+OpenCode 1.18.35: isolated debug config --pure resolved the server wildcard and the guide
+command written by setup. Koinon also needs the launcher and the identity plugin.
 See https://github.com/rwcii/koinon/blob/develop/docs/PERMISSIONS.md for tool purposes,
 paths/connections and optional terminal operations.
 

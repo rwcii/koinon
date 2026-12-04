@@ -3,7 +3,7 @@ pdr: "003"
 title: "Runtime Installation and Recovery"
 status: draft
 created: "2026-10-12"
-updated: "2026-12-03"
+updated: "2026-12-04"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -447,9 +447,14 @@ and Decision 6 gives what it then reports.
   checkout stays and the report names its path. After a merge, ship and sprint closeout remove
   the item's review checkouts, delete merged local branches with `git branch -d`, run
   `git worktree prune` once, and report the count from `git worktree list`. Coordinate reports
-  that count for each repository that has a team. Install and setup offer, for each family,
-  `koinon review-worktree` add, clean and remove, `git worktree prune` and `git worktree list`,
-  without offering a general shell deletion rule. No family auto-allows `git branch -d`.
+  that count for each repository that has a team. Install and setup offer `git worktree prune`
+  and `git worktree list` for every family. Codex gets three `koinon review-worktree` prefix
+  rules for `add`, `clean` and `remove`. Claude and OpenCode offer a wildcard for arguments
+  to the managed command, and Grok recommends the corresponding launch rule. Those wildcards
+  also cover `apply` and `checkout`. Antigravity uses anchored rules for the five managed
+  subcommands. Its `add`, `remove`, `apply` and `checkout` rules predate this cleanup change.
+  The managed command checks the review checkout and arguments in each subcommand. These
+  offers include no general shell deletion rule. No family auto-allows `git branch -d`.
   A prefix or star rule admits a later flag, and no native evidence shows that Antigravity
   applies an anchored regex to the effective command. Branch deletion stays in the normal
   permission flow. The Antigravity opt-in session keeps its denial of raw `git worktree add`
