@@ -134,6 +134,22 @@ with a temporary stand-in executable confirmed that replacing its file while it 
 changed the `/proc/PID/exe` basename from `grok-linux-x86_64` to
 `grok-linux-x86_64 (deleted)`.
 
+On 2026-12-04 the installed build was read again on this Linux x86_64 host.
+`readlink -f "$(command -v grok)"` resolved to
+`~/.grok/downloads/grok-1.0.100-linux-x86_64`, and `--version` reported Grok
+Build 1.0.100 stable (build `a43f92cc35ed`). One process ran that file with
+`--leader`, a private `--leader-socket` under `/tmp`, and a new session id.
+The leader child was a direct child of that process. Its `/proc/PID/cmdline`,
+split on NUL, was the same eight arguments recorded in the next section:
+argument 0 `~/.grok/bin/grok`, argument 1 `agent`, argument 2 `leader`, then
+`--no-exit-on-disconnect`, `--relay-on-demand`, `--grok-ws-url`,
+`wss://code.grok.com/ws/code-agent`, `--grok-ws-origin`, and `https://grok.com`.
+`/proc/PID/exe` was `~/.grok/downloads/grok-1.0.100-linux-x86_64`. Arguments 1
+and 2 are `agent` and `leader`, so the refusal predicate was not changed. The
+parent process group was stopped after the read. The child had its own process
+group and had exited by the next check. No socket was left at
+`~/.grok/leader.sock`.
+
 ## Versioned Linux executable and leader arguments (#901, #848)
 
 This #848 check ran on 2026-12-03 on the same Linux x86_64 workstation. Grok Build 1.0.92
