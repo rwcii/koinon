@@ -88,6 +88,7 @@ func introsOf(t *testing.T, h *linkHost) []link.Intro {
 // Two joins pair four computers with each other: each join's inviter introduces the new
 // computer to its other paired computers, and messages go between introduced computers.
 func TestLinkIntroductionsMakeTheGroup(t *testing.T) {
+	parallelTest(t)
 	n := &linkNet{}
 	a := newLinkHost(t, n, "alpha", "100.64.0.1")
 	b := newLinkHost(t, n, "beta", "100.64.0.2")
@@ -150,6 +151,7 @@ func TestLinkIntroductionsMakeTheGroup(t *testing.T) {
 // A computer that is off gets its introduction when it answers again, also after the
 // introducing daemon restarts; until then the introduction waits in link.json.
 func TestLinkIntroductionWaitsForAnOfflineComputer(t *testing.T) {
+	parallelTest(t)
 	n := &linkNet{}
 	a := newLinkHost(t, n, "alpha", "100.64.0.1")
 	b := newLinkHost(t, n, "beta", "100.64.0.2")
@@ -243,6 +245,7 @@ func setHost(n *linkNet, h *linkHost, on bool) {
 // The answer to the new computer's ask can be lost: the new computer asks again at its
 // passes, with no time limit, and a repeated answer adds no second pair.
 func TestLinkIntroductionLostAnswer(t *testing.T) {
+	parallelTest(t)
 	n := &linkNet{}
 	a := newLinkHost(t, n, "alpha", "100.64.0.1")
 	b := newLinkHost(t, n, "beta", "100.64.0.2")
@@ -292,6 +295,7 @@ func TestLinkIntroductionLostAnswer(t *testing.T) {
 // A lost acknowledgement must not let the inviter's repeated list undo an explicit unpair
 // (review of #684, F1).
 func TestLinkIntroductionRetryDoesNotUndoUnpair(t *testing.T) {
+	parallelTest(t)
 	n := &linkNet{}
 	a := newLinkHost(t, n, "alpha", "100.64.0.1")
 	b := newLinkHost(t, n, "beta", "100.64.0.2")
@@ -337,6 +341,7 @@ func TestLinkIntroductionRetryDoesNotUndoUnpair(t *testing.T) {
 // Removing either pair stops an introduction that waits before its connection (review of
 // #684, F2).
 func TestLinkIntroductionUnpairFencesPendingDelivery(t *testing.T) {
+	parallelTest(t)
 	n := &linkNet{}
 	a := newLinkHost(t, n, "alpha", "100.64.0.1")
 	b := newLinkHost(t, n, "beta", "100.64.0.2")
@@ -386,6 +391,7 @@ func TestLinkIntroductionUnpairFencesPendingDelivery(t *testing.T) {
 // A computer whose waiting introductions leave no room for all of a new computer's makes
 // none and refuses the ask; the new computer keeps asking (review of #684, F3).
 func TestLinkIntroductionCapacityIsAllOrNone(t *testing.T) {
+	parallelTest(t)
 	s := link.State{Version: 1, Name: "beta", Port: link.DefaultPort}
 	for i := 0; i < 24; i++ {
 		s.Pairs = append(s.Pairs, link.Pair{ID: fmt.Sprintf("%032x", i+1), Advertised: fmt.Sprintf("node-%d", i), Effective: fmt.Sprintf("node-%d", i),
@@ -448,6 +454,7 @@ func TestLinkIntroductionCapacityIsAllOrNone(t *testing.T) {
 // An introduction comes only from a paired key, only in the open generation, and never
 // gives a second pair with a computer that is already paired.
 func TestLinkIntroductionRefusals(t *testing.T) {
+	parallelTest(t)
 	n := &linkNet{}
 	a := newLinkHost(t, n, "alpha", "100.64.0.1")
 	b := newLinkHost(t, n, "beta", "100.64.0.2")
@@ -507,6 +514,7 @@ func TestLinkIntroductionRefusals(t *testing.T) {
 // Unpair and leave drop the introductions of the removed pairs, and a leave is one write:
 // an introduction that arrives later finds no paired key.
 func TestLinkIntroductionUnpairAndLeave(t *testing.T) {
+	parallelTest(t)
 	n := &linkNet{}
 	a := newLinkHost(t, n, "alpha", "100.64.0.1")
 	b := newLinkHost(t, n, "beta", "100.64.0.2")
@@ -561,6 +569,7 @@ func TestLinkIntroductionUnpairAndLeave(t *testing.T) {
 
 // With Remote off, nothing is delivered and the introduction stays; Remote on delivers it.
 func TestLinkIntroductionWaitsWhileRemoteIsOff(t *testing.T) {
+	parallelTest(t)
 	n := &linkNet{}
 	a := newLinkHost(t, n, "alpha", "100.64.0.1")
 	b := newLinkHost(t, n, "beta", "100.64.0.2")
@@ -606,6 +615,7 @@ func (d *Daemon) introBusy() bool {
 // connections go through tailscaled (tailscale nc), so it joins, pings and gets the group
 // like any other computer (#688).
 func TestLinkUserspaceTailscaleDialsThroughTailscaled(t *testing.T) {
+	parallelTest(t)
 	n := &linkNet{}
 	a := newLinkHost(t, n, "alpha", "100.64.0.1")
 	b := newLinkHost(t, n, "beta", "100.64.0.2")
@@ -685,6 +695,7 @@ func (r *modeReads) Run(ctx context.Context, args ...string) ([]byte, error) {
 // Reads of the Tailscale mode never overlap: a caller that comes during a read uses its
 // result, and a failed read keeps the last good mode (#689 review, F1).
 func TestLinkUserspaceReadsDoNotOverlap(t *testing.T) {
+	parallelTest(t)
 	n := &linkNet{}
 	h := newLinkHost(t, n, "alpha", "100.64.0.1")
 	h.fake.mu.Lock()

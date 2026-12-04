@@ -15,6 +15,7 @@ import (
 )
 
 func TestLinkDisconnectedDirectoryIsStale(t *testing.T) {
+	parallelTest(t)
 	n, a, b := pairedLinkHosts(t)
 	_ = n
 	joinAs(t, b.d.store, "codex", "synthetic-review-b", linkRepo(t, "proj"), "")
@@ -55,6 +56,7 @@ func (c *linkReadGate) Read(p []byte) (int, error) {
 }
 
 func TestLinkOldInboundNameUpdateCannotCommit(t *testing.T) {
+	parallelTest(t)
 	_, a, b := pairedLinkHosts(t)
 	ctx := context.Background()
 	aid, _ := a.d.linkIdentity()
@@ -140,6 +142,7 @@ func blockLinkDials(h *linkHost) {
 // A directory read before disable stays stale after enable until the new generation has
 // connected: a connection of the old generation is not a connection now (#675 F2).
 func TestLinkReopenDoesNotReviveCurrentDirectory(t *testing.T) {
+	parallelTest(t)
 	_, a, b := pairedLinkHosts(t)
 	joinAs(t, b.d.store, "codex", "synthetic-review-reopen", linkRepo(t, "reopen"), "")
 	a.d.passNow()
@@ -175,6 +178,7 @@ func TestLinkReopenDoesNotReviveCurrentDirectory(t *testing.T) {
 // An observation that arrives after its generation closed does not count in the next one: a
 // late "connected" of the old generation leaves an offline pair offline (#675 F2).
 func TestLinkLateObservationOfOldGenerationIsDropped(t *testing.T) {
+	parallelTest(t)
 	_, a, b := pairedLinkHosts(t)
 	joinAs(t, b.d.store, "codex", "synthetic-review-late", linkRepo(t, "late"), "")
 	a.d.passNow()

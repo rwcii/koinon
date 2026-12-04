@@ -31,6 +31,7 @@ func networkTestInterfaces() ([]net.Addr, error) {
 }
 
 func TestDashboardNetworkAddress(t *testing.T) {
+	parallelTest(t)
 	lookup := func(_ context.Context, name string) ([]net.IPAddr, error) {
 		if name != "board.example.test" {
 			return nil, errors.New("no DNS answer")
@@ -78,6 +79,7 @@ func TestDashboardNetworkAddress(t *testing.T) {
 }
 
 func TestDashboardNetworkCertificate(t *testing.T) {
+	parallelTest(t)
 	root := t.TempDir()
 	a := DashboardAddress{Host: "board.example.test", IP: "192.0.2.10", Port: 8443}
 	first, fingerprint, err := dashboardCertificate(root, a)
@@ -124,6 +126,7 @@ func TestDashboardNetworkCertificate(t *testing.T) {
 // The production listener binds only its pinned address. This fixture redirects that bind to
 // an ephemeral loopback socket, with synthetic interface evidence; no host network is exposed.
 func TestDashboardNetworkHTTPS(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	d.store.secretCost = 1000
 	if _, err := d.changeSecret(context.Background(), "set", testSecret); err != nil {
@@ -274,6 +277,7 @@ func TestDashboardNetworkHTTPS(t *testing.T) {
 }
 
 func TestDashboardNetworkUnavailableKeepsLoopback(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	a := DashboardAddress{Host: "board.example.test", IP: "192.0.2.10", Port: 8443}
 	if err := WriteDashboardAddress(root, &a); err != nil {
@@ -312,6 +316,7 @@ func TestDashboardNetworkUnavailableKeepsLoopback(t *testing.T) {
 }
 
 func TestDashboardNetworkAddressLoss(t *testing.T) {
+	parallelTest(t)
 	root := filepath.Join(t.TempDir(), "state")
 	seedState(t, root)
 	events := make(chan map[string]any, 4)

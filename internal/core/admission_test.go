@@ -13,6 +13,7 @@ import (
 // keeps its command path.
 
 func TestDaemonChecksSuppliedLaunches(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	secret, err := ReadSecret(root)
 	if err != nil {
@@ -60,6 +61,7 @@ func TestDaemonChecksSuppliedLaunches(t *testing.T) {
 }
 
 func TestLaunchBelongsToItsHost(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	directory := testRepo(t)
 	ctx := context.Background()
@@ -109,6 +111,7 @@ func TestLaunchBelongsToItsHost(t *testing.T) {
 // A background job inherits the Claude service's environment, so a later job can carry an
 // earlier job's launch ID (live-checks F5). The recorded job ID admits only its own job.
 func TestBackgroundLaunchAdmitsOnlyItsJob(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	directory := testRepo(t)
 	ctx := context.Background()
@@ -189,6 +192,7 @@ func TestBackgroundLaunchAdmitsOnlyItsJob(t *testing.T) {
 // A retained session without a launch renews as a plain peer and keeps its own inbox and
 // acknowledgements. Its previous participant is released.
 func TestUnlaunchedSessionRenewsAfterUpgrade(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	secret, err := ReadSecret(root)
 	if err != nil {
@@ -261,6 +265,7 @@ func TestUnlaunchedSessionRenewsAfterUpgrade(t *testing.T) {
 // A Codex sub-agent thread registers as its own session with a peer name, and never holds
 // or takes an alias, even when no other session of its family holds it.
 func TestSubagentNeverHoldsAnAlias(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	repo := namedRepo(t, "koinon")
 	ctx := context.Background()
@@ -315,6 +320,7 @@ func TestSubagentNeverHoldsAnAlias(t *testing.T) {
 // A full job ID admits only the session with that ID; a short one admits only a full session
 // ID that begins with it.
 func TestBackgroundJobIDForms(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	directory := testRepo(t)
 	ctx := context.Background()
@@ -356,6 +362,7 @@ func TestBackgroundJobIDForms(t *testing.T) {
 // registered through it; a later session under the same host (a /clear) is not limited
 // (#254 chunk 02, item 5). Only a Grok launch records a session ID, in UUID form.
 func TestGrokLaunchAdmitsItsFirstSession(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	directory := testRepo(t)
 	ctx := context.Background()

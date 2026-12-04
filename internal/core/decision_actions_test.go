@@ -25,6 +25,7 @@ func listed(t *testing.T, s *Store, caller Key, filter string) string {
 }
 
 func TestDecisionEachKindAndAction(t *testing.T) {
+	parallelTest(t)
 	f := newVerdictFixture(t)
 	s, ctx := f.s, context.Background()
 	recipients := &[]string{f.address, f.peer.Name}
@@ -107,6 +108,7 @@ func TestDecisionEachKindAndAction(t *testing.T) {
 // it wait again at a new revision, it can get feedback again, and a withdrawal archives it
 // with every feedback kept in its history.
 func TestDecisionFeedbackReturnsToAuthor(t *testing.T) {
+	parallelTest(t)
 	f := newVerdictFixture(t)
 	s, ctx := f.s, context.Background()
 	mustCreate(t, s, f.holderKey, "FB-1", DecisionFields{Title: ptr("Pick a store"), Kind: ptr("decision"), Recipients: &[]string{f.address}})
@@ -155,6 +157,7 @@ func TestDecisionFeedbackReturnsToAuthor(t *testing.T) {
 // The author is told of every verdict: at its participant address when no recipient names it,
 // once when a recipient does, and at its peer name when it holds no participant.
 func TestDecisionVerdictReachesTheAuthor(t *testing.T) {
+	parallelTest(t)
 	f := newVerdictFixture(t)
 	s, ctx := f.s, context.Background()
 	mustCreate(t, s, f.holderKey, "AU-1", DecisionFields{Title: ptr("Read this"), Kind: ptr("fyi"), Recipients: &[]string{f.peer.Name}})
@@ -213,6 +216,7 @@ func mustVerdictNote(t *testing.T, s *Store, reference string, revision int64, v
 
 // The board shows a returned item with the feedback and no verdict form, under its own filter.
 func TestDecisionBoardReturnedCard(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	client := newActionClient(t, d, root)
 	peer := join(t, d.store, "claude", "synthetic-returned", "")
@@ -303,6 +307,7 @@ func TestSchemaThirtySixAddsTasks(t *testing.T) {
 // A waiting page between and after many open fyi items holds only the waiting items, and its
 // cursor passes the fyi items (#537).
 func TestDecisionWaitingSkipsOpenFYI(t *testing.T) {
+	parallelTest(t)
 	f := newVerdictFixture(t)
 	s := f.s
 	tx, err := s.db.Begin()

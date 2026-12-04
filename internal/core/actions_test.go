@@ -298,6 +298,7 @@ func sessionState(t *testing.T, s *Store, k Key) Session {
 }
 
 func TestDashboardActionsChangeStateAndAudit(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	s, ctx := d.store, context.Background()
 	repo := namedRepo(t, "actionrepo")
@@ -501,6 +502,7 @@ func TestDashboardActionsChangeStateAndAudit(t *testing.T) {
 }
 
 func TestDashboardActionRequestChecks(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	s := d.store
 	join(t, s, "codex", "synthetic-a", "")
@@ -539,6 +541,7 @@ func TestDashboardActionRequestChecks(t *testing.T) {
 }
 
 func TestDashboardSendFormLimit(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	s, ctx := d.store, context.Background()
 	b := join(t, s, "claude", "synthetic-b", "")
@@ -566,6 +569,7 @@ func TestDashboardSendFormLimit(t *testing.T) {
 }
 
 func TestDashboardActionsAtTheStorageCeiling(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	s, ctx := d.store, context.Background()
 	b := join(t, s, "claude", "synthetic-b", "")
@@ -600,6 +604,7 @@ func TestDashboardActionsAtTheStorageCeiling(t *testing.T) {
 }
 
 func TestAuditRetentionAndCap(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	ctx := context.Background()
 	clock := time.Now()
@@ -691,6 +696,7 @@ func TestSchemaSixMigrationAndRollback(t *testing.T) {
 }
 
 func TestMaintainerOnlyThroughTheDashboard(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	secret, err := ReadSecret(root)
 	if err != nil {
@@ -736,6 +742,7 @@ func TestMaintainerOnlyThroughTheDashboard(t *testing.T) {
 }
 
 func TestDashboardAckSharesTheWakeBoundary(t *testing.T) {
+	parallelTest(t)
 	s, _, _, receiver, message, _ := wakeFixture(t, "codex")
 	ctx := context.Background()
 	key := Key{receiver.Family, receiver.ID}
@@ -800,6 +807,7 @@ func releaseFields(id string, rev, generation int64) map[string]json.RawMessage 
 // A maintenance write that commits before the release never takes the release's record
 // (review finding F1 on #202).
 func TestReleaseAuditIgnoresMaintenanceWrites(t *testing.T) {
+	parallelTest(t)
 	s, clock, owner := workStore(t)
 	// Refused: the lease is due for expiry, and the generation is stale.
 	id := create(t, s, owner, "Synthetic refused release")
@@ -847,6 +855,7 @@ func TestReleaseAuditIgnoresMaintenanceWrites(t *testing.T) {
 // A launch result that cannot be written is reported and written later; the launch never
 // runs twice, and a restart closes a record that stayed open (review finding F2 on #202).
 func TestLaunchResultWrittenAfterRecovery(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	client := newActionClient(t, d, root)
 	runs := 0
@@ -895,6 +904,7 @@ func TestLaunchResultWrittenAfterRecovery(t *testing.T) {
 
 // A send to an alias records the session that received it (review finding F3 on #202).
 func TestAliasSendAuditNamesTheRecipient(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	b := join(t, d.store, "claude", "synthetic-recipient", namedRepo(t, "audit-alias"))
 	if b.Alias == "" || b.Alias == b.Name {

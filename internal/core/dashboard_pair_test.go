@@ -45,6 +45,7 @@ func pairRequest(h http.Handler, method, origin, path, from string, form url.Val
 }
 
 func TestDashboardPairTicketIssuanceProtection(t *testing.T) {
+	parallelTest(t)
 	d, _, local, _, _ := pairFixture(t)
 	for _, tc := range []struct {
 		name, cookie, origin, csrf string
@@ -99,6 +100,7 @@ func TestDashboardPairTicketIssuanceProtection(t *testing.T) {
 }
 
 func TestDashboardPairOrdinaryURLAndRemoteHeader(t *testing.T) {
+	parallelTest(t)
 	d, _, local, h, origin := pairFixture(t)
 	password := pairRequest(h, "GET", origin, "/dashboard/login", "", nil, nil)
 	if password.Code != 200 || !strings.Contains(password.Body.String(), `type="password"`) || !strings.Contains(password.Body.String(), `action="/dashboard/login"`) {
@@ -145,6 +147,7 @@ func pairMint(t *testing.T, d *Daemon, issuer string) string {
 }
 
 func TestDashboardPairPreviewThenSingleUseSecureSession(t *testing.T) {
+	parallelTest(t)
 	d, _, local, h, origin := pairFixture(t)
 	ticket := pairMint(t, d, local.cookie)
 	for _, method := range []string{"GET", "HEAD"} {
@@ -188,6 +191,7 @@ func TestDashboardPairPreviewThenSingleUseSecureSession(t *testing.T) {
 }
 
 func TestDashboardPairWrongOriginHostAndSurfaceCannotConsume(t *testing.T) {
+	parallelTest(t)
 	d, _, local, h, origin := pairFixture(t)
 	ticket := pairMint(t, d, local.cookie)
 	form := url.Values{"ticket": {ticket}}
@@ -224,6 +228,7 @@ func TestDashboardPairWrongOriginHostAndSurfaceCannotConsume(t *testing.T) {
 }
 
 func TestDashboardPairMalformedAndExpiredCodes(t *testing.T) {
+	parallelTest(t)
 	d, _, local, h, origin := pairFixture(t)
 	for _, form := range []url.Values{
 		{}, {"ticket": {"not-a-ticket"}}, {"ticket": {strings.Repeat("0", 64)}}, {"ticket": {"a", "b"}},
@@ -247,6 +252,7 @@ func TestDashboardPairMalformedAndExpiredCodes(t *testing.T) {
 }
 
 func TestDashboardPairConcurrentRedemptionCreatesOneSession(t *testing.T) {
+	parallelTest(t)
 	d, _, local, h, origin := pairFixture(t)
 	ticket := pairMint(t, d, local.cookie)
 	beforeDevices, err := d.auth.remoteDevices(local.cookie)
@@ -290,6 +296,7 @@ func TestDashboardPairConcurrentRedemptionCreatesOneSession(t *testing.T) {
 }
 
 func TestDashboardPairRevokedByDisableOrSecretChange(t *testing.T) {
+	parallelTest(t)
 	for _, action := range []string{"disable", "secret change"} {
 		t.Run(action, func(t *testing.T) {
 			d, _, local, h, origin := pairFixture(t)
@@ -320,6 +327,7 @@ func TestDashboardPairRevokedByDisableOrSecretChange(t *testing.T) {
 // A remote session cannot issue a sign-in code: a chain of codes would renew it past
 // its seven-day limit and fill the login table without the secret.
 func TestDashboardPairRemoteSessionCannotIssue(t *testing.T) {
+	parallelTest(t)
 	d, _, _, h, origin := pairFixture(t)
 	id, err := d.passwordLogin(context.Background(), testSecret, "remote:"+origin)
 	if err != nil {

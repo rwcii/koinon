@@ -42,6 +42,7 @@ func (c *countingTools) tools(panePID string) hostTools {
 // A foreground proof reads the whole table one time, and walks the pane ancestry one process
 // at a time. T1 still admits a waiting ancestor shell and refuses a child in the foreground.
 func TestForegroundProofReadsTheTableOnce(t *testing.T) {
+	parallelTest(t)
 	// The pane's shell 90 waits for the host 100 in the host's foreground group, under the
 	// tmux server 80; 500 is an unrelated process of another terminal.
 	table := map[int]platform.ProcessGroup{
@@ -78,6 +79,7 @@ func TestForegroundProofReadsTheTableOnce(t *testing.T) {
 // The status-line fallback and the agy witness never read the whole process table: they walk
 // the reporter's ancestors one process at a time (#758).
 func TestAncestryWalksReadNoTable(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	s.processParents = func() (map[int]int, error) {
 		t.Fatal("whole process table read")

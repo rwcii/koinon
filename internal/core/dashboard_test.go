@@ -93,6 +93,7 @@ func dashboardLogin(t *testing.T, d *Daemon, secret string) string {
 var csrfField = regexp.MustCompile(`name="csrf" value="([0-9a-f]{64})"`)
 
 func TestDashboardLoginAndRequestProtection(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	secret, err := ReadSecret(root)
 	if err != nil {
@@ -243,6 +244,7 @@ func TestDashboardLoginAndRequestProtection(t *testing.T) {
 // Browsers send every cookie of an IP to each of its ports, so the login cookie is named after
 // the Host port: a board opened directly and one through a tunnel keep their own logins (#454).
 func TestDashboardLoginPerPort(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	secret, err := ReadSecret(root)
 	if err != nil {
@@ -295,6 +297,7 @@ func TestDashboardLoginPerPort(t *testing.T) {
 // a literal loopback IP with any port is accepted, a name or another IP is not, and the
 // Origin, login and CSRF checks still apply.
 func TestDashboardHostThroughTunnel(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	secret, err := ReadSecret(root)
 	if err != nil {
@@ -358,6 +361,7 @@ func TestDashboardHostThroughTunnel(t *testing.T) {
 }
 
 func TestDashboardLinkAndSessionLifetimes(t *testing.T) {
+	parallelTest(t)
 	clock := time.Unix(1_800_000_000, 0)
 	a, err := newDashboardAuth(func() time.Time { return clock })
 	if err != nil {
@@ -462,6 +466,7 @@ func TestDashboardLinkAndSessionLifetimes(t *testing.T) {
 }
 
 func TestDashboardViewsRenderSyntheticState(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	secret, err := ReadSecret(root)
 	if err != nil {
@@ -588,6 +593,7 @@ func TestDashboardViewsRenderSyntheticState(t *testing.T) {
 }
 
 func TestDashboardMessagePagingAcrossInboxes(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	clock := time.Unix(1_800_000_000, 0)
 	s.now = func() time.Time { return clock }
@@ -700,6 +706,7 @@ func sortOrder(t *testing.T, spec *sortSpec, key, dir, after string) dashboardSo
 // The dashboard header and tab show the Koinon icon, a light and a dark variant, served as
 // SVG images from the embedded static files.
 func TestDashboardLogo(t *testing.T) {
+	parallelTest(t)
 	d, _ := startTestDaemon(t)
 	for _, name := range []string{"koinon-icon-for-light.svg", "koinon-icon-for-dark.svg"} {
 		r := dashboardDo(t, d, "GET", "/dashboard/static/"+name, "", nil, nil)

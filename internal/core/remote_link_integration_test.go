@@ -14,6 +14,7 @@ import (
 // Remote disable must cancel computer invitations even when durable browser
 // revocation fails; a retry must finish the browser revocation too.
 func TestRemoteDisableRevocationFailureStillClearsLinkInvitations(t *testing.T) {
+	parallelTest(t)
 	host := newLinkHost(t, &linkNet{}, "alpha", "100.64.0.1")
 	d := host.d
 	ctx := context.Background()

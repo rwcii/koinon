@@ -17,6 +17,7 @@ import (
 // answers each member's result in roster order, with the reason that the store found; nothing
 // that was not sent is delivered later.
 func TestRoomPostRecipients(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	repo := namedRepo(t, "koinon")
 	active := join(t, s, "codex", "synthetic-active", "")
@@ -119,6 +120,7 @@ func TestRoomPostRecipients(t *testing.T) {
 // repeat and outcome give it; a signed room post's answer and outcome give the stored list
 // after the roster changes and after a restart.
 func TestSignedRecipientResults(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	s, ctx := d.store, context.Background()
 	active := join(t, s, "codex", "synthetic-signed-active", "")

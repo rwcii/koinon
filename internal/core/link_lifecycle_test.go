@@ -34,6 +34,7 @@ func pairedLinkHosts(t *testing.T) (*linkNet, *linkHost, *linkHost) {
 }
 
 func TestLinkUnpairWhileOwnRemoteOffStaysLocal(t *testing.T) {
+	parallelTest(t)
 	_, a, b := pairedLinkHosts(t)
 	ctx := context.Background()
 	if err := a.d.remoteDisable(ctx); err != nil {
@@ -48,6 +49,7 @@ func TestLinkUnpairWhileOwnRemoteOffStaysLocal(t *testing.T) {
 }
 
 func TestLinkMonitorDialEndsAtDisable(t *testing.T) {
+	parallelTest(t)
 	n, a, b := pairedLinkHosts(t)
 	// The join left both computers observing the pair as connected. Beta's generation does
 	// not change, so an authenticated ping after alpha's disable would show there again.
@@ -81,6 +83,7 @@ func TestLinkMonitorDialEndsAtDisable(t *testing.T) {
 }
 
 func TestLinkDisableWithFailedCleanupRevokesInvitations(t *testing.T) {
+	parallelTest(t)
 	n := &linkNet{}
 	a := newLinkHost(t, n, "alpha", "100.64.0.1")
 	b := newLinkHost(t, n, "beta", "100.64.0.2")
@@ -121,6 +124,7 @@ func (a *statusBarrier) Run(ctx context.Context, args ...string) ([]byte, error)
 }
 
 func TestLinkInviteInFlightAtDisableIsNotValid(t *testing.T) {
+	parallelTest(t)
 	n := &linkNet{}
 	a := newLinkHost(t, n, "alpha", "100.64.0.1")
 	b := newLinkHost(t, n, "beta", "100.64.0.2")
@@ -155,6 +159,7 @@ func TestLinkInviteInFlightAtDisableIsNotValid(t *testing.T) {
 }
 
 func TestLinkNameOnlySetupKeepsSavedPort(t *testing.T) {
+	parallelTest(t)
 	n := &linkNet{}
 	a := newLinkHost(t, n, "alpha", "100.64.0.1")
 	if err := a.d.linkSetup(context.Background(), "alpha", 47673); err != nil {
@@ -174,6 +179,7 @@ func TestLinkNameOnlySetupKeepsSavedPort(t *testing.T) {
 // An invitation hash that link.json still holds after the link closed, as after a failed
 // cleanup write or a restart, is not valid in the next generation.
 func TestLinkInvitationInFileOnlyIsRefused(t *testing.T) {
+	parallelTest(t)
 	n := &linkNet{}
 	b := newLinkHost(t, n, "beta", "100.64.0.2")
 	ctx := context.Background()
@@ -230,6 +236,7 @@ func TestLinkInvitationInFileOnlyIsRefused(t *testing.T) {
 
 // A connection of an earlier generation never attaches to a later one.
 func TestLinkOldGenerationDoesNotAttach(t *testing.T) {
+	parallelTest(t)
 	n := &linkNet{}
 	a := newLinkHost(t, n, "alpha", "100.64.0.1")
 	_, old, err := a.d.linkLife()
@@ -269,6 +276,7 @@ func (d *Daemon) passNow() {
 // A join begun in one lifecycle must not perform its network exchange
 // under a new lifecycle after a provider read crosses disable and enable.
 func TestLinkOldJoinDoesNotSendInNewGeneration(t *testing.T) {
+	parallelTest(t)
 	n := &linkNet{}
 	a := newLinkHost(t, n, "alpha", "100.64.0.1")
 	b := newLinkHost(t, n, "beta", "100.64.0.2")
@@ -303,6 +311,7 @@ func TestLinkOldJoinDoesNotSendInNewGeneration(t *testing.T) {
 // A link port that Tailscale Serve already uses is refused with the Serve diagnostic, and the
 // saved name, port, link mapping and journal stay as they were (#788).
 func TestLinkSetupServeConflictKeepsSavedLink(t *testing.T) {
+	parallelTest(t)
 	n := &linkNet{}
 	a := newLinkHost(t, n, "alpha", "100.64.0.1")
 	before, _ := ReadRemoteConfig(a.root)
@@ -338,6 +347,7 @@ func TestLinkSetupServeConflictKeepsSavedLink(t *testing.T) {
 // The first `link name` without a port uses the default. An existing Serve forward must
 // produce the diagnostic and leave both the unnamed daemon and that forward alone (#788).
 func TestLinkNameRouteRefusesUsedDefaultPortBeforeSaving(t *testing.T) {
+	parallelTest(t)
 	d, root, fake := remoteFixture(t)
 	if err := d.remoteEnable(context.Background(), 0); err != nil {
 		t.Fatal(err)
@@ -375,6 +385,7 @@ func TestLinkNameRouteRefusesUsedDefaultPortBeforeSaving(t *testing.T) {
 // A rename on the saved port whose Serve mapping now forwards to another target is refused at
 // the Serve check, before the name is saved (#788).
 func TestLinkSetupSamePortConflictKeepsName(t *testing.T) {
+	parallelTest(t)
 	n := &linkNet{}
 	a := newLinkHost(t, n, "alpha", "100.64.0.1")
 	a.fake.mu.Lock()
@@ -399,6 +410,7 @@ func TestLinkSetupSamePortConflictKeepsName(t *testing.T) {
 // A changed port whose old mapping cannot be removed puts the saved name and port back and
 // opens the old link again (#788).
 func TestLinkSetupFailedRemoveRestoresSavedLink(t *testing.T) {
+	parallelTest(t)
 	n := &linkNet{}
 	a := newLinkHost(t, n, "alpha", "100.64.0.1")
 	before, _ := ReadRemoteConfig(a.root)
@@ -430,6 +442,7 @@ func TestLinkSetupFailedRemoveRestoresSavedLink(t *testing.T) {
 // A port change whose old Serve mapping someone else changed is refused with its own code,
 // not the advice to choose another port, and the saved link stays as it was (#788).
 func TestLinkSetupChangedOldMappingRefused(t *testing.T) {
+	parallelTest(t)
 	n := &linkNet{}
 	a := newLinkHost(t, n, "alpha", "100.64.0.1")
 	a.fake.mu.Lock()

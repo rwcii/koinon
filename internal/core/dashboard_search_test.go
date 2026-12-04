@@ -12,6 +12,7 @@ import (
 // Search and suggestion tests (#221, #223).
 
 func TestDashboardSessionSearch(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	ctx := context.Background()
 	percent, other := namedRepo(t, "pct%dir"), namedRepo(t, "pctXdir")
@@ -62,6 +63,7 @@ func TestDashboardSessionSearch(t *testing.T) {
 }
 
 func TestDashboardSessionSearchPaging(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	ctx := context.Background()
 	match, miss := namedRepo(t, "search-match"), namedRepo(t, "search-miss")
@@ -87,6 +89,7 @@ func TestDashboardSessionSearchPaging(t *testing.T) {
 }
 
 func TestDashboardSearchAndSuggestionPages(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	secret, err := ReadSecret(root)
 	if err != nil {
@@ -172,6 +175,7 @@ func TestDashboardSearchAndSuggestionPages(t *testing.T) {
 // TestDashboardPeerOptionsBound: more expired sessions than the bound, all with keys that sort
 // before the active one, never push the active session out of the suggestions.
 func TestDashboardPeerOptionsBound(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	ctx := context.Background()
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -201,6 +205,7 @@ func TestDashboardPeerOptionsBound(t *testing.T) {
 // The sessions view's status filter keeps only the sessions in one state, with the search
 // and across pages; an unknown status is invalid (#429).
 func TestDashboardSessionStatusFilter(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	ctx := context.Background()
 	match := namedRepo(t, "status-match")
@@ -248,6 +253,7 @@ func TestDashboardSessionStatusFilter(t *testing.T) {
 // the list and is kept by the sort links, the search form and the action forms' back field.
 // The list offers a box that selects all sessions on the page (#429).
 func TestDashboardSessionStatusPage(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	secret, err := ReadSecret(root)
 	if err != nil {
