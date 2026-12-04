@@ -409,4 +409,32 @@ func TestCompactionModelThresholdProvenanceCounterexamples(t *testing.T) {
 			t.Fatalf("removed model override must cancel as threshold_changed: %+v enters=%d", v, f.compactor.count("enter"))
 		}
 	})
+
+	t.Run("known epoch mismatch cancels even when model observation is missing", func(t *testing.T) {
+		f := newCompactFixture(t)
+		if err := f.s.SetContextPolicy(roomCtx("context-family-settings"), "codex", ContextNativeCompaction, 60); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.s.SetContextModelThreshold(roomCtx("context-model-threshold"), "codex-model-a", 60); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.s.Observe(ctx, Observation{
+			Caller: f.k,
+			Model:  &ObservedValue{Source: "codex_rollout", At: f.clock.UnixMilli(), ID: "codex-model-a"},
+		}); err != nil {
+			t.Fatal(err)
+		}
+		f.now(t, 650)
+		v := f.status(t, f.k)
+		if v == nil || v.State != cycleCompactWaiting || v.Threshold != 60 {
+			t.Fatalf("admitted: %+v", v)
+		}
+		reopenFixture(t, f)
+		// Fresh context arrives in a different epoch (below threshold so no second cycle admits) while model observation is missing.
+		f.read(t, 300, "synthetic-other-epoch", f.clock.Add(time.Millisecond))
+		f.step(t)
+		if v = f.status(t, f.k); v == nil || v.State != cycleCancelled || v.Reason != "epoch_changed" || f.compactor.count("enter") != 0 {
+			t.Fatalf("known epoch mismatch with missing model must cancel as epoch_changed: %+v enters=%d", v, f.compactor.count("enter"))
+		}
+	})
 }

@@ -666,9 +666,9 @@ func loadCycleThresholdProvenance(ctx context.Context, q querier, cycleID string
 // compactionThresholdStatus checks whether c's session is still in native_compaction at the
 // threshold that admitted c, using the persisted admission provenance for model-derived cycles
 // (#912). Returns "" when the policy holds, "mode_changed" or "threshold_changed" on a real
-// policy change, or "context_unknown" when the admitted model override still matches c.Threshold
-// (or was cleared to an equal family threshold) while the session's current model observation is
-// missing or stale.
+// policy change (including edit or removal of the admitted model override), or
+// "context_unknown" when the admitted model override still equals c.Threshold while the
+// session's current model observation is missing or stale.
 func (s *Store) compactionThresholdStatus(ctx context.Context, q querier, c cycleRow, enable ContextEnable, now int64) (string, ContextFamilyPolicy, error) {
 	policy, source, model := s.sessionContextPolicyWithSource(Key{c.Family, c.SessionID}, enable, now)
 	if policy.Mode != ContextNativeCompaction {
@@ -712,10 +712,12 @@ func (s *Store) compactionThresholdStatus(ctx context.Context, q querier, c cycl
 // others; the crossing's own latch does not count). "" when the input may go.
 func compactionStale(c cycleRow, policy ContextFamilyPolicy, e ContextEvidence, now int64, thresholdStatus string) string {
 	switch {
-	case thresholdStatus != "":
+	case thresholdStatus != "" && thresholdStatus != "context_unknown":
 		return thresholdStatus
 	case e.Found && e.Epoch != "" && e.Epoch != c.Epoch:
 		return "epoch_changed"
+	case thresholdStatus == "context_unknown":
+		return "context_unknown"
 	}
 	_, reason := SelectContextTrigger(ContextTriggerInput{Active: true, Enabled: true, Policy: policy, CycleAvailable: true, Evidence: e, Now: now})
 	return reason
