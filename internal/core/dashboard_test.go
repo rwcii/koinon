@@ -61,6 +61,15 @@ func dashboardDo(t *testing.T, d *Daemon, method, path, cookie string, change fu
 	return dashboardResponse{response.StatusCode, string(data), response.Header}
 }
 
+func dashboardPageBody(t *testing.T, d *Daemon, cookie, path string) string {
+	t.Helper()
+	r := dashboardDo(t, d, "GET", path, cookie, nil, nil)
+	if r.status != http.StatusOK || r.header.Get("Content-Type") != "text/html; charset=utf-8" {
+		t.Fatalf("%s: %d %s", path, r.status, r.body)
+	}
+	return r.body
+}
+
 func dashboardLink(t *testing.T, d *Daemon, secret string) string {
 	t.Helper()
 	response := request(t, d, "/v1/dashboard/links", "{}", secret)
@@ -513,11 +522,7 @@ func TestDashboardViewsRenderSyntheticState(t *testing.T) {
 	cookie := dashboardLogin(t, d, secret)
 	page := func(path string) string {
 		t.Helper()
-		r := dashboardDo(t, d, "GET", path, cookie, nil, nil)
-		if r.status != 200 || r.header.Get("Content-Type") != "text/html; charset=utf-8" {
-			t.Fatalf("%s: %d %s", path, r.status, r.body)
-		}
-		return r.body
+		return dashboardPageBody(t, d, cookie, path)
 	}
 	contains := func(body string, wants ...string) {
 		t.Helper()
@@ -578,16 +583,30 @@ func TestDashboardViewsRenderSyntheticState(t *testing.T) {
 	if r := dashboardDo(t, d, "POST", "/dashboard/sessions", cookie, nil, nil); r.status == 200 {
 		t.Fatal("POST to a view accepted")
 	}
-	// More sessions than one page: the page links to the next one.
-	for i := range dashboardSessionPage {
-		join(t, s, "codex", fmt.Sprintf("synthetic-many-%03d", i), "")
+}
+
+func TestDashboardSessionPagination(t *testing.T) {
+	// Keep the full-page request out of the parallel fixture workload.
+	d, root := startTestDaemon(t)
+	secret, err := ReadSecret(root)
+	if err != nil {
+		t.Fatal(err)
 	}
-	first := page("/dashboard/sessions")
+	for i := range dashboardSessionPage + 1 {
+		join(t, d.store, "codex", fmt.Sprintf("synthetic-many-%03d", i), "")
+	}
+	cookie := dashboardLogin(t, d, secret)
+	first := dashboardPageBody(t, d, cookie, "/dashboard/sessions")
+	const sessionRow = `<tr class="state-`
+	if got := strings.Count(first, sessionRow); got != dashboardSessionPage {
+		t.Fatalf("first page: got %d session rows, want %d", got, dashboardSessionPage)
+	}
 	link := regexp.MustCompile(`href="(/dashboard/sessions\?after=[^"]+)"`).FindStringSubmatch(first)
 	if link == nil {
 		t.Fatal("no link to the next page")
 	}
-	if second := page(strings.ReplaceAll(link[1], "&amp;", "&")); !strings.Contains(second, "<tr") {
+	second := dashboardPageBody(t, d, cookie, strings.ReplaceAll(link[1], "&amp;", "&"))
+	if !strings.Contains(second, sessionRow) {
 		t.Fatal("next page empty")
 	}
 }
