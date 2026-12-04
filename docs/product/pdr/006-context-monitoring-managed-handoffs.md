@@ -218,18 +218,6 @@ until it is enabled again.
 - **Reason and scope:** Allows tuning handoff percentages per model without overriding
   every session individually. Mode remains per-family.
 
-**Refusal while Enable carry is pending (`cycle_carry_pending`, #926).**
-
-- **Agents' design** (defect fix under Decision 2's Enable carry-over rule; [issue #926](https://github.com/rwcii/koinon/issues/926), 2026-12-04):
-  While an in-flight managed cycle is at `reset_verified` or `waiting_pickup` and carrying its
-  predecessor's Enable to the active successor, the dashboard `Sessions` page shows
-  `carry pending (waiting for pickup completion)` and omits the `Enable` button, and any
-  attempt to enable that successor through the dashboard, bulk action, CLI, or MCP refuses
-  with `cycle_carry_pending` and writes nothing until pickup completes or ends.
-- **Reason and scope:** Prevents creating a second `context_enables` row that competes with
-  the in-flight carry while keeping Decision 2 unchanged (a failed pickup still ends the
-  Enable). Applies to `context_enable` across dashboard, CLI, and MCP.
-
 **Provenance:** Monitoring, the threshold and per-session enabling: Requested in #196 (issue
 body, "The cycle the user decided" and "Bounds"); a request record, no maintainer quote in
 it. Family defaults with per-session enabling: Robert Capps, 2026-10-12, session transcript:
@@ -358,6 +346,18 @@ the retired session and ends under its existing outcome rules; it does not conti
 successor through this succession. Only the successor's own fresh, verified context reading
 can start its next cycle. This is implemented in #621. The existing freshness and
 terminal-input rules still apply.
+
+**Refusal while Enable carry is pending (`cycle_carry_pending`, #926).**
+
+- **Agents' design** (defect fix under Decision 2's Enable carry-over rule; [issue #926](https://github.com/rwcii/koinon/issues/926), 2026-12-04):
+  While an in-flight managed cycle is at `reset_verified` or `waiting_pickup` and carrying its
+  predecessor's Enable to the active successor, the dashboard `Sessions` page shows
+  `carry pending (waiting for pickup completion)` and omits the `Enable` button, and any
+  attempt to enable that successor through the dashboard, bulk action, CLI, or MCP refuses
+  with `cycle_carry_pending` and writes nothing until pickup completes or ends.
+- **Reason and scope:** Prevents creating a second `context_enables` row that competes with
+  the in-flight carry while keeping Decision 2 unchanged (a failed pickup still ends the
+  Enable). Applies to `context_enable` across dashboard, CLI, and MCP.
 
 **Provenance (same-host succession):** Robert Capps, 2026-11-05, decision board item
 `ENABLE-SAME-HOST-621`, revision 1, "approved"
