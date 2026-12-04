@@ -7,7 +7,9 @@ into a dated release section when promoted to `main`.
 
 - Permission-wait notices identify the member and pane without copying prompt text to the
   coordinator inbox. Setup and removal of the Claude Notification hook use guarded settings
-  writes to preserve conflicting changes and leave symlinks intact (#904).
+  writes to preserve conflicting changes and leave symlinks intact. Claude permission
+  notices still reach the coordinator after `/clear` when the daemon verifies the hook's
+  existing host session (#904).
 
 - Push wakes for every agent monitor and coordinator role bounds (#892). Added a unified
   session-scoped `monitor` MCP tool and `koinon monitor` CLI (`team start|stop`,

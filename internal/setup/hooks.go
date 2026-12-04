@@ -41,13 +41,20 @@ func (e HookEnv) report(o core.Observation) {
 	_, err := e.call("/v1/sessions/observe", o)
 	var refused core.RefusedError
 	if o.Caller.Family == "claude" && errors.As(err, &refused) && refused.Code == "session_not_found" {
-		pid := os.Getpid()
-		start, err := platform.ProcessStart(pid)
-		if err == nil && start > 0 {
-			o.ClaudeReporter = &core.ObservationReporter{PID: pid, Start: start}
+		if reporter := claudeHookReporter(); reporter != nil {
+			o.ClaudeReporter = reporter
 			e.call("/v1/sessions/observe", o)
 		}
 	}
+}
+
+func claudeHookReporter() *core.ObservationReporter {
+	pid := os.Getpid()
+	start, err := platform.ProcessStart(pid)
+	if err != nil || start <= 0 {
+		return nil
+	}
+	return &core.ObservationReporter{PID: pid, Start: start}
 }
 func (e HookEnv) call(path string, body any) (json.RawMessage, error) {
 	return e.callWithin(time.Second, path, body)
@@ -314,12 +321,20 @@ func ClaudeNotification(in io.Reader, env HookEnv) {
 	if excerpt == "" {
 		excerpt = kind
 	}
-	_, _ = env.call("/v1/monitor/event", map[string]any{
+	event := map[string]any{
 		"family":     "claude",
 		"session_id": strings.TrimSpace(input.SessionID),
 		"kind":       kind,
 		"excerpt":    excerpt,
-	})
+	}
+	_, err = env.call("/v1/monitor/event", event)
+	var refused core.RefusedError
+	if errors.As(err, &refused) && refused.Code == "session_not_found" {
+		if reporter := claudeHookReporter(); reporter != nil {
+			event["claude_reporter"] = reporter
+			_, _ = env.call("/v1/monitor/event", event)
+		}
+	}
 }
 
 // AgyStatus is the agy status-line command, as ClaudeStatus is for Claude Code. Without a
