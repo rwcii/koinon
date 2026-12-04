@@ -454,6 +454,7 @@ type sessionRow struct {
 // context source and of its confirmation. It holds no native epoch, host or pane.
 type contextRow struct {
 	Enable                ContextEnable
+	CarryPending          bool // active managed cycle is carrying Enable to this successor (#926)
 	Mode                  string
 	Threshold             int64
 	Available             bool   // the family's adapter can run this session's cycle (its Probe)
@@ -538,6 +539,18 @@ func (s *Store) contextRowOf(session Session, enable ContextEnable, now int64) c
 				// A pickup's prompt wait can show no dialog between two (#520).
 				if dialog, err := s.CycleDialogOf(context.Background(), v.ID); err == nil && dialog.Digest != "" {
 					row.Dialog = &dialog
+				}
+			}
+		}
+	} else if session.State == "active" && !enable.Enabled {
+		if pending, err := s.pendingCarryCycle(context.Background(), s.db, k, now); err == nil && pending != nil {
+			row.CarryPending = true
+			if v, err := pending.view(context.Background(), s.db, "successor"); err == nil {
+				row.Managed = &v
+				if v.State == cycleWaitingPrompt {
+					if dialog, err := s.CycleDialogOf(context.Background(), v.ID); err == nil && dialog.Digest != "" {
+						row.Dialog = &dialog
+					}
 				}
 			}
 		}

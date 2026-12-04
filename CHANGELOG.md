@@ -5,6 +5,12 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- On the dashboard Sessions page, an active successor waiting to finish managed pickup now
+  shows `carry pending (waiting for pickup completion)` instead of `not enabled` and omits
+  the `Enable` button; attempting to enable that successor through the dashboard, bulk
+  action, CLI, or MCP refuses with `cycle_carry_pending` until pickup completes or ends
+  (#926).
+
 ## 2026-12-04 — Verdict-bound actions, permission rules, sender sessions, and bounded pickup
 
 v0.13.8 adds verdict-bound Git actions, project-check permission offers, and

@@ -594,8 +594,10 @@ checks); otherwise it refuses with
 host process (every family but DeepSeek) whose recorded host is gone, or whose process ID now
 names a process with another start, is unavailable as `host_ended` (#637); a recorded start of
 0 or another read error leaves the decision to the Probe. Disabling is always
-accepted. A changed session refuses `revision_changed`, a changed Enable
-`context_enable_changed`. Deleting a session deletes its Enable.
+accepted. Enabling an active successor while an in-flight managed cycle is already carrying
+its predecessor's Enable refuses `cycle_carry_pending` and writes nothing (#926). A changed
+session refuses `revision_changed`, a changed Enable `context_enable_changed`. Deleting a
+session deletes its Enable.
 
 Schema 27 (#391) adds `context_enables.threshold`: a session's own threshold, 1 to 100, or 0
 for its family's threshold. The trigger, the admission and the Sessions page use the session's
@@ -3501,6 +3503,7 @@ from elsewhere. Peer message bodies appear here, escaped, and nowhere else outsi
     selected session: the Enable revision that the page showed. The change is bound to the
     selected key, not to a name; each session gets its own `context-enable` audit record, and a
     changed Enable is `context_enable_changed`, an unavailable cycle `context_cycle_unavailable`,
+    a successor awaiting managed-cycle carry `cycle_carry_pending` (#926),
     and a missing or malformed Enable revision `invalid_request`, for that session only.
   - `release` (`repository`, `work_id`, `revision`, `generation`, `consumer`): the work release
     of the claim's owner, with the checkpoint `Released by the maintainer from the dashboard`;
