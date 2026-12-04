@@ -56,6 +56,7 @@ var agyReviewTreeGrants = []agyCommandGrant{
 	{"koinon review-worktree add", " " + reviewtree.CommitPattern},
 	{"koinon review-worktree clean", " " + reviewtree.IDPattern + agyReviewPath},
 	{"koinon review-worktree remove", " " + reviewtree.IDPattern},
+	{"koinon review-worktree delete-branch", " " + agyGitRefPart + `(/` + agyGitRefPart + `)*`},
 	{"koinon review-worktree apply", " " + reviewtree.IDPattern + agyReviewPath},
 	{"koinon review-worktree checkout", " " + reviewtree.IDPattern + " " + reviewtree.CommitPattern + agyReviewPath},
 }

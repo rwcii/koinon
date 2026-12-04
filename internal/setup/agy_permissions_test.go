@@ -238,6 +238,7 @@ func TestAgyGuideSessionOnlyReviewRules(t *testing.T) {
 		"koinon review-worktree add " + head,
 		"koinon review-worktree clean " + id + " scratch/file.txt",
 		"koinon review-worktree remove " + id,
+		"koinon review-worktree delete-branch fix/merged-v1.2",
 		"koinon review-worktree apply " + id + " review.patch",
 		"koinon review-worktree checkout " + id + " " + head + " 'one file.txt'",
 	}
@@ -245,8 +246,9 @@ func TestAgyGuideSessionOnlyReviewRules(t *testing.T) {
 		{"koinon review-worktree add HEAD", allowed[0] + " outside"},
 		{"koinon review-worktree clean " + id + " $SCRATCH", allowed[1] + " outside"},
 		{"koinon review-worktree remove ../" + id, allowed[2] + " --force"},
-		{"koinon review-worktree apply " + id + " $PATCH", allowed[3] + " outside"},
-		{"koinon review-worktree checkout " + id + " " + head + " file other", allowed[4] + " outside"},
+		{"koinon review-worktree delete-branch --force", allowed[3] + " --force", allowed[3] + " && git status"},
+		{"koinon review-worktree apply " + id + " $PATCH", allowed[4] + " outside"},
+		{"koinon review-worktree checkout " + id + " " + head + " file other", allowed[5] + " outside"},
 	}
 	if len(settings.Permissions.Allow) != len(allowed) {
 		t.Fatalf("allow rules: %v", settings.Permissions.Allow)
@@ -512,7 +514,7 @@ func TestAgyFocusedGoCheckRule(t *testing.T) {
 	}
 }
 
-func TestAgyBranchDeleteStaysInTheNormalFlow(t *testing.T) {
+func TestAgyBranchDeleteUsesManagedCommand(t *testing.T) {
 	if strings.Contains(strings.Join(agyBasePermissions(), "\n"), "git branch") {
 		t.Fatal("base permissions auto-allow git branch")
 	}

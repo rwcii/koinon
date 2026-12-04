@@ -168,6 +168,66 @@ func TestRemoveFromInsideCheckoutNamesSourceWorkspace(t *testing.T) {
 	}
 }
 
+func TestDeleteBranchOnlyDeletesLiteralMergedLocalBranch(t *testing.T) {
+	ctx := context.Background()
+	home, repo := t.TempDir(), t.TempDir()
+	fixtureGit(t, repo, "init", "-q", "-b", "main")
+	fixtureGit(t, repo, "commit", "-q", "--allow-empty", "-m", "base")
+	head := fixtureGit(t, repo, "rev-parse", "HEAD")
+	fixtureGit(t, repo, "branch", "fix/merged-v1.2")
+	fixtureGit(t, repo, "checkout", "-q", "-b", "unmerged")
+	fixtureGit(t, repo, "commit", "-q", "--allow-empty", "-m", "unmerged")
+	fixtureGit(t, repo, "checkout", "-q", "main")
+	fixtureGit(t, repo, "checkout", "-q", "fix/merged-v1.2")
+	fixtureGit(t, repo, "checkout", "-q", "main")
+	fixtureGit(t, repo, "update-ref", "refs/remotes/origin/main", head)
+	checkedOut := filepath.Join(t.TempDir(), "checked-out")
+	fixtureGit(t, repo, "worktree", "add", "-q", "-b", "checked-out", checkedOut)
+
+	var out bytes.Buffer
+	if err := Run(ctx, home, repo, []string{"add", head}, &out); err != nil {
+		t.Fatal(err)
+	}
+	id, review, ok := strings.Cut(strings.TrimSpace(out.String()), "\t")
+	if !ok {
+		t.Fatalf("add output %q", out.String())
+	}
+	t.Cleanup(func() {
+		if err := Run(ctx, home, repo, []string{"remove", id}, io.Discard); err != nil {
+			t.Error(err)
+		}
+	})
+	for _, args := range [][]string{
+		{"delete-branch"},
+		{"delete-branch", "--force"},
+		{"delete-branch", "fix/merged-v1.2", "--force"},
+		{"delete-branch", "@{-1}"},
+		{"delete-branch", "bad..name"},
+		{"delete-branch", "unmerged"},
+		{"delete-branch", "main"},
+		{"delete-branch", "checked-out"},
+		{"delete-branch", "origin/main"},
+	} {
+		if err := Run(ctx, home, repo, args, io.Discard); err == nil {
+			t.Errorf("accepted %q", args)
+		}
+	}
+	for _, ref := range []string{"refs/heads/main", "refs/heads/unmerged", "refs/heads/checked-out", "refs/remotes/origin/main"} {
+		fixtureGit(t, repo, "show-ref", "--verify", ref)
+	}
+	args := []string{"delete-branch", "fix/merged-v1.2"}
+	if err := Run(ctx, home, review, args, io.Discard); err == nil || !strings.Contains(err.Error(), "source workspace") {
+		t.Fatalf("delete from review checkout: %v", err)
+	}
+	fixtureGit(t, repo, "show-ref", "--verify", "refs/heads/fix/merged-v1.2")
+	if err := Run(ctx, home, repo, args, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if refs := fixtureGit(t, repo, "branch", "--list", "fix/merged-v1.2"); refs != "" {
+		t.Fatalf("merged local branch remains: %q", refs)
+	}
+}
+
 func TestRemoveRefusesActiveCheckout(t *testing.T) {
 	ctx := context.Background()
 	home, repo := t.TempDir(), t.TempDir()

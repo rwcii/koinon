@@ -17,7 +17,7 @@ manifest for the members, their panes and their approved work.
 ## Work back from the goal
 
 Before a timeline, a card, or a report that a goal is not possible, work out the
-shortest path from the goal and the known facts (PDR 002, Decision 5).
+shortest path from the goal and the known facts (see the #895 proposal in PDR 002).
 
 1. Read the code that each claim on that path depends on.
 2. Keep only the checks that prove correctness. A gate that the goal does not need stays

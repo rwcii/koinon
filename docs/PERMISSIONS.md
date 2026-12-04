@@ -119,8 +119,8 @@ Install and setup offer the commands that remove a review checkout (#836, PDR 00
 `~/.cache/koinon/review-worktrees`. When the report is recorded, run
 `koinon review-worktree remove` on that ID. The managed command checks for live
 processes using the checkout, runs `git worktree remove` on the exact checkout, and
-passes no `--force`. After a merge, `git branch -d` deletes a merged local branch,
-`git worktree prune` runs once, and `git worktree list` reports how many linked
+passes no `--force`. After a merge, `koinon review-worktree delete-branch NAME` deletes one
+merged local branch from the source workspace, `git worktree prune` runs once, and `git worktree list` reports how many linked
 worktrees remain. A checkout that is in use or that Git refuses stays, and the report
 names its path. Known harness files inside the managed checkout may be removed with
 `koinon review-worktree clean ID PATH` (which verifies containment inside that exact
@@ -264,8 +264,8 @@ that agents run (CLI-RULES-550 in PDR 003, Decision 4): `guide`,
 `cycle-ready`, `cycle-pickup`, `decision`, `work`, `claim renew`, `memory`, `room list`,
 `room members`, `room post`, `room read`, `library` and `review-worktree`. They also permit
 `git worktree prune` and `git worktree list`. Use
-`koinon review-worktree clean` for known scratch and `koinon review-worktree remove` for
-the managed checkout. `git branch -d` stays in the normal permission flow.
+`koinon review-worktree clean` for known scratch, `koinon review-worktree remove` for
+the managed checkout and `koinon review-worktree delete-branch` for a merged local branch.
 They leave out `install`, `uninstall`,
 `upgrade`, `serve`, `setup`, `maintainer`, `dashboard` (it gives a login), `context set`,
 `enable`, `disable` and `threshold`, `sessions` and `participant holder`. Install and setup also
@@ -350,11 +350,12 @@ approved card command, and these review-checkout rules (PDR 003):
 prefix_rule(pattern=["koinon", "review-worktree", "add"], decision="allow")
 prefix_rule(pattern=["koinon", "review-worktree", "clean"], decision="allow")
 prefix_rule(pattern=["koinon", "review-worktree", "remove"], decision="allow")
+prefix_rule(pattern=["koinon", "review-worktree", "delete-branch"], decision="allow")
 prefix_rule(pattern=["git", "worktree", "prune"], decision="allow")
 prefix_rule(pattern=["git", "worktree", "list"], decision="allow")
 ```
 
-`git branch -d` is not offered. A Codex prefix allows a later flag, including `--force`.
+The `delete-branch` command accepts one literal branch name and passes no force flag to Git.
 
 An explicit MCP approval mode in `config.toml` stays in place.
 The command rules are offered separately in that case.
@@ -401,6 +402,7 @@ In `~/.gemini/antigravity-cli/settings.json`, merge:
       "command(regex:^koinon\\x20review-worktree\\x20add\\x20([0-9a-f]{40}|[0-9a-f]{64})$)",
       "command(regex:^koinon\\x20review-worktree\\x20clean\\x20review\\.[0-9]+\\x20([A-Za-z0-9._/-]+|'[^'\\r\\n]+')$)",
       "command(regex:^koinon\\x20review-worktree\\x20remove\\x20review\\.[0-9]+$)",
+      "command(regex:^koinon\\x20review-worktree\\x20delete-branch\\x20[A-Za-z0-9_][A-Za-z0-9_-]*(\\.[A-Za-z0-9_-]+)*(/[A-Za-z0-9_][A-Za-z0-9_-]*(\\.[A-Za-z0-9_-]+)*)*$)",
       "command(regex:^koinon\\x20review-worktree\\x20apply\\x20review\\.[0-9]+\\x20([A-Za-z0-9._/-]+|'[^'\\r\\n]+')$)",
       "command(regex:^koinon\\x20review-worktree\\x20checkout\\x20review\\.[0-9]+\\x20([0-9a-f]{40}|[0-9a-f]{64})\\x20([A-Za-z0-9._/-]+|'[^'\\r\\n]+')$)"
     ]
@@ -422,8 +424,8 @@ terminal (PDR 003, Decision 4). The rule accepts the bare command or one range, 
 or `A...B`, between two commit names such as `origin/develop` and `HEAD`. It takes
 no path arguments. The same offer includes `koinon review-worktree add`, `koinon review-worktree clean`,
 `koinon review-worktree remove`, `koinon review-worktree apply`,
-`koinon review-worktree checkout`, `git worktree prune` and `git worktree list`.
-`git branch -d` stays in the normal permission flow.
+`koinon review-worktree checkout`, `koinon review-worktree delete-branch`, `git worktree prune`
+and `git worktree list`.
 Raw `git worktree add`, `git worktree remove`, `git diff`, `git checkout`, `git apply`
 and `git -C` stay in agy's normal permission flow. The opt-in review session denies
 those raw commands.
@@ -433,7 +435,7 @@ work Git can invoke a `core.fsmonitor` hook or a `filter.<name>.clean` command c
 in the repository's local Git configuration.
 The commit-range forms compare committed trees and skip the working-tree refresh.
 
-The opt-in review session uses four anchored `koinon review-worktree` rules for #853.
+The opt-in review session uses the anchored `koinon review-worktree` rules above.
 They match one command at a time. Koinon checks the repository and paths before it runs Git.
 Run each command from the source workspace. Use the ID from `add` for `remove`, `apply`, and
 `checkout`. Use a full local commit hash for `add` and `checkout`. Use a relative path for
@@ -586,8 +588,8 @@ koinon grok --allow 'MCPTool(koinon__*)' \
 ```
 
 Also allow `Bash(koinon review-worktree *)`, `Bash(git worktree prune)` and
-`Bash(git worktree list)`. `git branch -d` is not auto-allowed: a Grok prefix matches a
-later flag, and the whole-command form was not proven for a variable branch name.
+`Bash(git worktree list)`. The managed command covers `delete-branch`, which accepts one
+literal branch name for deletion and uses Git's merge check.
 
 The four `Bash` rules are the check-fact shapes in `.koinon/skills/check.md` when that file
 lists them: `go test ./...`, `go test -race -timeout DURATION ./...`, `go vet ./...` and

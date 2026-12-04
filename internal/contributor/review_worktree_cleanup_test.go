@@ -16,6 +16,7 @@ import (
 // repository that has a team. Install and setup offer the cleanup commands.
 func TestReviewWorktreeCleanup(t *testing.T) {
 	const removal = "koinon review-worktree remove"
+	const deleteBranch = "koinon review-worktree delete-branch"
 	creators := []string{
 		"agents/skills/peer-review/SKILL.md",
 		"agents/skills/source-review/SKILL.md",
@@ -41,7 +42,7 @@ func TestReviewWorktreeCleanup(t *testing.T) {
 	}
 	for _, name := range []string{"agents/skills/ship/SKILL.md", "agents/skills/sprint-closeout/SKILL.md"} {
 		text := read(t, name)
-		for _, phrase := range []string{removal, "git branch -d", "git worktree prune", "git worktree list", "linked worktrees"} {
+		for _, phrase := range []string{removal, deleteBranch, "git worktree prune", "git worktree list", "linked worktrees"} {
 			if !strings.Contains(text, phrase) {
 				t.Errorf("%s lacks %q", name, phrase)
 			}
@@ -72,6 +73,7 @@ func TestReviewWorktreeCleanup(t *testing.T) {
 		for _, phrase := range []string{
 			"### Review checkouts",
 			removal,
+			deleteBranch,
 			"~/.cache/koinon/review-worktrees",
 			"git status --ignored --short",
 			"git worktree prune",
@@ -104,6 +106,7 @@ func TestReviewWorktreeCleanup(t *testing.T) {
 	for _, phrase := range []string{
 		`koinon\x20review-worktree\x20clean`,
 		`koinon\x20review-worktree\x20remove`,
+		`koinon\x20review-worktree\x20delete-branch`,
 		"command(git worktree prune)",
 		"command(git worktree list)",
 	} {
@@ -130,7 +133,7 @@ func TestReviewWorktreeCleanup(t *testing.T) {
 		t.Error("OpenCode offer must not include raw rm -rf")
 	}
 	perms := read(t, "docs/PERMISSIONS.md")
-	for _, phrase := range []string{"koinon review-worktree clean", "koinon review-worktree remove", "git worktree prune", "git worktree list", "git branch -d", "~/.cache/koinon/review-worktrees"} {
+	for _, phrase := range []string{"koinon review-worktree clean", removal, deleteBranch, "git worktree prune", "git worktree list", "~/.cache/koinon/review-worktrees"} {
 		if !strings.Contains(perms, phrase) {
 			t.Errorf("PERMISSIONS.md lacks %q", phrase)
 		}
