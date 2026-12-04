@@ -184,7 +184,8 @@ func (s *Store) recordWindowObservationLocked(k Key, ctxVal ObservedValue, model
 
 // WindowShrinks aggregates fresh, active per-session effective-window shrink warnings by
 // (family, model) in sorted order. Stale observations (older than observationFreshness["context"])
-// and retired or expired sessions are excluded.
+// and retired or expired sessions are excluded without deleting shared entries based on a
+// point-in-time membership snapshot.
 func (s *Store) WindowShrinks() []WindowShrink {
 	s.observed.mu.Lock()
 	empty := len(s.shrinks.bySession) == 0
@@ -198,13 +199,14 @@ func (s *Store) WindowShrinks() []WindowShrink {
 			active = keys
 		}
 	}
+	return s.windowShrinksForActive(active)
+}
+
+func (s *Store) windowShrinksForActive(active map[Key]bool) []WindowShrink {
 	now := s.now().UnixMilli()
 	maxAge := observationFreshness["context"].Milliseconds()
 	s.observed.mu.Lock()
 	defer s.observed.mu.Unlock()
-	if active != nil {
-		s.pruneShrinksLocked(active)
-	}
 	if len(s.shrinks.bySession) == 0 {
 		return nil
 	}
@@ -221,6 +223,11 @@ func (s *Store) WindowShrinks() []WindowShrink {
 		// Ensure the session still has live observations (not forgotten).
 		if _, live := s.observed.byKey[sk.k]; !live {
 			delete(s.shrinks.bySession, sk)
+			continue
+		}
+		// Filter this read by the membership snapshot without mutating shared state, so a
+		// session that joins and reports concurrently with this read is never pruned.
+		if active != nil && !active[sk.k] {
 			continue
 		}
 		ak := aggKey{family: w.Family, model: w.Model}

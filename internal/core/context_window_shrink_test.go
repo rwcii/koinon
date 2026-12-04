@@ -269,3 +269,57 @@ func TestWindowShrinkPerSessionProvenanceAndExpiry(t *testing.T) {
 		t.Fatalf("stale warning did not expire: %+v", got)
 	}
 }
+
+func TestWindowShrinkConcurrentJoinNotDroppedByStaleSnapshot(t *testing.T) {
+	s, _ := testStore(t)
+	now := s.now()
+	s.now = func() time.Time { return now }
+
+	sessA := Key{"claude", "synthetic-race-a"}
+	join(t, s, sessA.Family, sessA.ID, "")
+	if err := s.Observe(context.Background(), Observation{
+		Caller: sessA,
+		Model:  &ObservedValue{Source: "claude_statusline", At: now.UnixMilli(), ID: "claude-fable-5-2"},
+		Context: &ObservedValue{
+			Source: "claude_statusline", At: now.UnixMilli(), CLIVersion: "2.1.336",
+			LimitTokens: int64p(1_000_000), UsedTokens: int64p(348_135), OccupiedTokens: int64p(348_135), UsedPercent: float64p(85.0),
+			Epoch: "epoch-race-a",
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Read 1 captures activeKeys before Session B joins and reports.
+	staleActive, err := s.activeKeys(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Session B joins and reports a shrink on a second model before Read 1 finishes.
+	now = now.Add(time.Second)
+	sessB := Key{"claude", "synthetic-race-b"}
+	join(t, s, sessB.Family, sessB.ID, "")
+	if err := s.Observe(context.Background(), Observation{
+		Caller: sessB,
+		Model:  &ObservedValue{Source: "claude_statusline", At: now.UnixMilli(), ID: "claude-lyric-5-1"},
+		Context: &ObservedValue{
+			Source: "claude_statusline", At: now.UnixMilli(), CLIVersion: "2.1.336",
+			LimitTokens: int64p(1_000_000), UsedTokens: int64p(348_135), OccupiedTokens: int64p(348_135), UsedPercent: float64p(85.0),
+			Epoch: "epoch-race-b",
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Read 1 finishes with its stale snapshot: filters its own output without deleting Session B.
+	first := s.windowShrinksForActive(staleActive)
+	if len(first) != 1 || first[0].Model != "claude-fable-5-2" {
+		t.Fatalf("stale-snapshot read: got %+v", first)
+	}
+
+	// Subsequent WindowShrinks read must still see Session B's warning.
+	next := s.WindowShrinks()
+	if len(next) != 2 || next[0].Model != "claude-fable-5-2" || next[1].Model != "claude-lyric-5-1" {
+		t.Fatalf("subsequent read lost concurrently joined session warning: %+v", next)
+	}
+}
