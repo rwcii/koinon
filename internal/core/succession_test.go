@@ -154,7 +154,7 @@ func TestSuccessionSameHost(t *testing.T) {
 		t.Fatalf("event: %s %v", reason, details)
 	}
 	// Peers report the last succession result.
-	peers, _, err := s.Peers(context.Background(), Key{"codex", "thread-2"})
+	peers, _, err := s.Peers(context.Background(), Key{"codex", "thread-2"}, PeersFilter{})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -53,7 +53,7 @@ func TestLivenessKeepsARunningIdleSession(t *testing.T) {
 		t.Fatalf("send to the running session: %v", err)
 	}
 	// peers carries the evidence: host with its check time, and none for DeepSeek.
-	peers, _, err := s.Peers(context.Background(), Key{"codex", "synthetic-idle"})
+	peers, _, err := s.Peers(context.Background(), Key{"codex", "synthetic-idle"}, PeersFilter{})
 	if err != nil {
 		t.Fatal(err)
 	}

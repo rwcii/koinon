@@ -42,7 +42,10 @@ func (d *Daemon) messageRoutes(mux *http.ServeMux) {
 			return
 		}
 		d.store.ToolCall(request.Caller)
-		items, truncated, err := d.store.Peers(r.Context(), request.Caller)
+		items, truncated, err := d.store.Peers(r.Context(), request.Caller, PeersFilter{
+			SameRepository: request.SameRepository,
+			Active:         request.Active,
+		})
 		if err != nil {
 			failure(w, err)
 			return

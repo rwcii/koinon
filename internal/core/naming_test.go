@@ -40,7 +40,7 @@ func TestNamingObservation(t *testing.T) {
 	}
 	naming := func() *PeerNaming {
 		t.Helper()
-		peers, _, err := s.Peers(context.Background(), Key{"codex", holder.ID})
+		peers, _, err := s.Peers(context.Background(), Key{"codex", holder.ID}, PeersFilter{})
 		if err != nil {
 			t.Fatal(err)
 		}
