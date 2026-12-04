@@ -126,8 +126,8 @@ func TestNonTerminalInstallNamesGrokCheckRules(t *testing.T) {
 		}
 	}
 	for _, rule := range missing {
-		if strings.Contains(rule, "-exec") {
-			t.Fatalf("unexpected -exec rule in missing: %q", rule)
+		if !strings.HasPrefix(rule, "deny: ") && strings.Contains(rule, "-exec") {
+			t.Fatalf("unexpected -exec allow rule in missing: %q", rule)
 		}
 	}
 	if r.Agents[0].Permissions.Outcome != "missing" {

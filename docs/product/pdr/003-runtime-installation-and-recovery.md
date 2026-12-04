@@ -890,7 +890,7 @@ and Decision 6 gives what it then reports.
 
 **Grok installed default read-only permission rules (#930)**
 
-- **Decided by:** Robert Capps (2026-12-04 scope direction for defaults, [issue #930](https://github.com/rwcii/koinon/issues/930)); the exact rule list and `config.toml` merger below are **agents' design** (pending board decision on the rule list and `rg --pre` / `find -exec`/`-delete` limits before merge).
+- **Decided by:** Robert Capps (2026-12-04 scope direction for defaults, [issue #930](https://github.com/rwcii/koinon/issues/930)); the rule list and `config.toml` merger below are **agents' design**.
 - **Date:** 2026-12-04.
 - **Context:** `koinon install` wrote default permission rules for Claude, Codex, Antigravity,
   and OpenCode, but wrote none for Grok, causing Grok sessions to stop at prompts for everyday
@@ -901,9 +901,9 @@ and Decision 6 gives what it then reports.
   general rule for projects I develop, this may not be a general rule for all projects. be very
   careful adding these kinds of rules and permissions to the general project rules that are
   placed on projects using koinon in their development process.” The options were merging
-  general read-only + Koinon + project-check `allow` rules into `~/.grok/config.toml` with no
-  language/tool prohibitions, including project-specific deny rules in defaults, or leaving
-  Grok on launch-only flags.
+  general read-only + Koinon + project-check `allow` rules paired with narrow flag-deny bounds
+  for `rg`/`find` mutable flags into `~/.grok/config.toml` with no language/tool prohibitions,
+  including project-specific deny rules in defaults, or leaving Grok on launch-only flags.
 - **Decision:** Koinon's installed defaults cover only general development needs (such as
   read-only commands). Language or tool prohibitions (such as Python deny rules) are not
   Koinon defaults and remain each project's own choice.
@@ -915,19 +915,23 @@ and Decision 6 gives what it then reports.
   `Bash(git -C * log*)`, `Bash(git -C * diff*)`, `Bash(git -C * worktree list*)`,
   `Bash(gh pr view *)`, `Bash(gh pr list*)`, `Bash(gh pr checks *)`, `Bash(gh issue view *)`,
   `Bash(gh issue list*)`) plus listed `#902` project check rules into `~/.grok/config.toml`
-  (`[permission] allow`). Existing user `allow`/`deny` rules and all other tables are
-  preserved; non-plain `[permission]` tables or invalid TOML are refused unchanged. No `deny`
-  rules are added to defaults.
-- **Known limits and native proof (2026-12-04, Linux, Grok Build `1.0.100`, isolated temp `GROK_HOME` + `HOME`):**
-  `grok inspect` loaded all 23 default rules with 0 skipped. In headless single-turn runs,
-  `echo ... && find ... | head ... && git -C . status --short && git -C . worktree list && git -C . log -n 1 --oneline && git -C . diff --stat`
-  ran without a prompt, while write commands (`mv`, `rm`) were refused as requiring approval.
-  Limits: `Bash(rg *)` also matches `rg --pre CMD`, `Bash(find *)` also matches
-  `find ... -exec`/`-delete` (defaults add no hard `deny` rules to avoid blocking approved
-  uses), and shell `for ... do ... done` loops still require approval in Grok Build 1.0.100.
+  (`[permission] allow`), paired with six narrow flag-deny bounds (`GrokDefaultDenyPermissions`:
+  `Bash(rg *--pre*)`, `Bash(find *-exec*)`, `Bash(find *-ok*)`, `Bash(find *-delete*)`,
+  `Bash(find *-fls*)`, `Bash(find *-fprint*)`) in `[permission] deny` so `rg` and `find`
+  remain read-only in effect. Missing rules are appended in place without reserializing
+  existing entries, preserving existing user `allow`/`deny` rules, inline comments, and all
+  other tables; non-plain `[permission]` tables or invalid TOML are refused unchanged. No
+  language or tool prohibitions are included.
+- **Native proof (2026-12-04, Linux, Grok Build `1.0.100`, isolated temp `GROK_HOME` + empty `HOME`):**
+  `grok inspect` loaded all default allow and deny rules with 0 skipped. In headless
+  single-turn runs, `echo ... && find ... | head ... && git -C . status --short && git -C . worktree list && git -C . log -n 1 --oneline && git -C . diff --stat`
+  ran without a prompt, while write commands (`mv`, `rm`) and compound mutable search flags
+  (`echo hi && find sub -name sample.txt -delete`, `true && find sub -name sample.txt -exec rm {} +`,
+  `true && rg --pre /bin/echo hello sub/sample.txt`) were blocked by permission policy before
+  execution. Shell `for ... do ... done` loops still require approval in Grok Build 1.0.100.
 - **Reason and scope:** Eliminates routine read-only permission prompts in Grok while keeping
-  installed defaults free of project-specific language or tool prohibitions. Scope is Grok
-  (`~/.grok/config.toml` `[permission] allow`).
+  installed defaults read-only in effect and free of project-specific language or tool
+  prohibitions. Scope is Grok (`~/.grok/config.toml` `[permission]`).
 
 ### Alternatives Considered
 

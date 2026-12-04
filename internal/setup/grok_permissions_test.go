@@ -35,6 +35,9 @@ func TestGrokPermissionsAbsentCreatesAndMerges(t *testing.T) {
 		"Bash(git -C * diff*)",
 		"Bash(gofmt -l [.])",
 		"Bash(go test ./..[.])",
+		"deny: Bash(rg *--pre*)",
+		"deny: Bash(find *-exec*)",
+		"deny: Bash(find *-delete*)",
 	} {
 		if !slices.Contains(res.Missing, want) {
 			t.Fatalf("missing lacks %q", want)
@@ -63,7 +66,7 @@ func TestGrokPermissionsAbsentCreatesAndMerges(t *testing.T) {
 	}
 }
 
-func TestGrokPermissionsMergesPreservingUserRulesAndOtherTables(t *testing.T) {
+func TestGrokPermissionsMergesPreservingUserRulesCommentsAndOtherTables(t *testing.T) {
 	grokHome := t.TempDir()
 	cfgPath := filepath.Join(grokHome, "config.toml")
 	initial := `[cli]
@@ -75,10 +78,11 @@ command = "my-status"
 
 [permission]
 allow = [
+  # user rationale for custom-tool
   "Bash(custom-tool *)",
-  "Bash(rg *)",
-]
-deny = ["Bash(my-local-deny *)"]
+  "Bash(rg *)" # keep inline comment
+] # closing allow comment
+deny = ["Bash(my-local-deny *)"] # closing deny comment
 `
 	if err := os.WriteFile(cfgPath, []byte(initial), 0600); err != nil {
 		t.Fatal(err)
@@ -100,6 +104,18 @@ deny = ["Bash(my-local-deny *)"]
 	if err != nil {
 		t.Fatal(err)
 	}
+	text := string(raw)
+	for _, comment := range []string{
+		"# user rationale for custom-tool",
+		"# keep inline comment",
+		"# closing allow comment",
+		"# closing deny comment",
+	} {
+		if !strings.Contains(text, comment) {
+			t.Fatalf("comment %q lost after merge:\n%s", comment, text)
+		}
+	}
+
 	got, err := decodeTOML(raw)
 	if err != nil {
 		t.Fatalf("result invalid TOML: %v\n%s", err, raw)
@@ -117,8 +133,17 @@ deny = ["Bash(my-local-deny *)"]
 		t.Fatalf("koinon rule missing: %v", allow)
 	}
 	denyRaw := perm["deny"].([]any)
-	if len(denyRaw) != 1 || denyRaw[0] != "Bash(my-local-deny *)" {
-		t.Fatalf("user deny rule altered: %v", denyRaw)
+	var deny []string
+	for _, v := range denyRaw {
+		deny = append(deny, v.(string))
+	}
+	if !slices.Contains(deny, "Bash(my-local-deny *)") {
+		t.Fatalf("user deny rule lost: %v", deny)
+	}
+	for _, want := range GrokDefaultDenyPermissions {
+		if !slices.Contains(deny, want) {
+			t.Fatalf("default deny rule %q missing: %v", want, deny)
+		}
 	}
 	if got["cli"].(map[string]any)["use_leader"] != false {
 		t.Fatalf("[cli] altered: %v", got["cli"])
@@ -149,11 +174,9 @@ func TestGrokPermissionsRefusesInvalidAndUnusualTOML(t *testing.T) {
 			if err == nil {
 				t.Fatalf("expected error %s, got nil", tc.code)
 			}
-			var se SettingsError
 			if !strings.Contains(err.Error(), "not changed") {
 				t.Fatalf("unexpected error: %v", err)
 			}
-			_ = se
 			after, _ := os.ReadFile(cfgPath)
 			if string(after) != tc.body {
 				t.Fatalf("file was modified on refused edit")
@@ -163,7 +186,7 @@ func TestGrokPermissionsRefusesInvalidAndUnusualTOML(t *testing.T) {
 }
 
 func TestGrokDefaultPermissionsHaveNoLanguageProhibitions(t *testing.T) {
-	for _, rule := range GrokDefaultPermissions {
+	for _, rule := range append(slices.Clone(GrokDefaultPermissions), GrokDefaultDenyPermissions...) {
 		lower := strings.ToLower(rule)
 		if strings.Contains(lower, "python") {
 			t.Fatalf("default Grok permissions must not contain language rules: %q", rule)

@@ -635,17 +635,19 @@ and `HOME` set aside, `permission_mode = dontAsk`, no copied user rules):
 - `grok inspect` loaded those four rules. The same inspection skipped a malformed allow
   entry (`Bash(not a rule`) and named the missing parenthesis.
 
-`koinon install` and `koinon setup grok` offer to merge Koinon's default `[permission] allow`
-rules (plus any listed project check rules) into `~/.grok/config.toml` (or
-`$GROK_HOME/config.toml`), preserving every existing user `allow`/`deny` rule and every other
-table (#930). Defaults cover only general development needs (`MCPTool(koinon__*)`, worktree
-cleanup, `rg`, `grep`, `jq`, `true`, `find`, `head`, `echo`, read-only `git` and `git -C`
-subcommands, and read-only `gh pr`/`gh issue` subcommands) and include no language or tool
-prohibitions. You can also pass `--allow` flags at launch instead of writing `config.toml`.
-Known limits of prefix/glob allow rules: `Bash(rg *)` also matches `rg --pre CMD` and
-`Bash(find *)` also matches `find ... -exec`/`-delete` (the defaults add no hard `deny` rules),
-and shell `for ... do ... done` loops still prompt in Grok Build **1.0.100**. Grok names MCP
-tools `<server>__<tool>`, so an individual rule is `MCPTool(koinon__inbox)`.
+`koinon install` and `koinon setup grok` offer to merge Koinon's default `[permission]`
+`allow` and narrow flag-bound `deny` rules (plus any listed project check rules) into
+`~/.grok/config.toml` (or `$GROK_HOME/config.toml`), preserving every existing user
+`allow`/`deny` rule, inline comments, and every other table (#930). Defaults cover only
+general development needs (`MCPTool(koinon__*)`, worktree cleanup, `rg`, `grep`, `jq`, `true`,
+`find`, `head`, `echo`, read-only `git` and `git -C` subcommands, and read-only `gh pr`/
+`gh issue` subcommands) and include no language or tool prohibitions. To keep `Bash(rg *)`
+and `Bash(find *)` read-only in effect, defaults also add six narrow flag-deny bounds:
+`Bash(rg *--pre*)`, `Bash(find *-exec*)`, `Bash(find *-ok*)`, `Bash(find *-delete*)`,
+`Bash(find *-fls*)`, and `Bash(find *-fprint*)`. You can also pass `--allow` flags at launch
+instead of writing `config.toml`. Shell `for ... do ... done` loops still prompt in Grok
+Build **1.0.100**. Grok names MCP tools `<server>__<tool>`, so an individual rule is
+`MCPTool(koinon__inbox)`.
 The MCP syntax comes from Grok Build **1.0.50**'s documentation; the check-fact and read-only
 permission evidence above is Grok Build **1.0.100**.
 
