@@ -410,30 +410,51 @@ A cycled agent resumes with its participant address, claims and handoff.
   pane check.
 
 **Push wakes for every agent monitor and coordinator role bounds (#892).**
-- **Decided by:** Robert Capps.
+- **Decided by:** Robert Capps (push-wake principle, Koinon rollout, and narrower coordinator role); implementation surfaces, caps, and skill details below are **agents' design**.
 - **Date:** 2026-12-02 and 2026-12-04.
 - **Context:** Coordinators spent ~13% of the weekly limit on timed pane watches, relay
-  traffic, and re-checking pairs' work. The maintainer stated on 2026-12-02: "the issue is
-  the coordinators are doing way more than their role needs", "yes, any monitor that an agent
-  may use should be built this way (push wake), so an agent isn't tempted to build a timed
-  wake", and on 2026-12-04: "this should have been rolled out by koinon."
-- **Decision:** Every Koinon monitor uses push wakes (`system_kind: "pane_alert"` delivered
-  through the existing content-free wake pipeline) with zero timed model wakes:
+  traffic, and re-checking pairs' work. The question was how Koinon should monitor member
+  panes, prompts, and PR/CI state without burning model tokens on timed loops, and how to
+  bound the coordinator's role. The options were push wakes built into Koinon for every
+  monitor, keeping timed pane/PR watches in the coordinator skill, or hook-only wakes
+  without a host fallback. Robert Capps stated on 2026-12-02: "the issue is the coordinators
+  are doing way more than their role needs", "yes, any monitor that an agent may use should
+  be built this way (push wake), so an agent isn't tempted to build a timed wake", and on
+  2026-12-04: "this should have been rolled out by koinon."
+- **Decision:** Every Koinon monitor uses push wakes rather than timed model wakes, rolled
+  out by Koinon, and the coordinator stays within its coordination role rather than repeating
+  the pair's work.
+- **Agents' design:** Deliver monitor events as `system_kind: "pane_alert"` through the
+  existing content-free wake pipeline with zero timed model wakes:
   1. Hooks report permission waits first (Claude Code `Notification` hook via
-     `koinon hook claude-notification` -> `POST /v1/monitor/event`), sending one deduplicated
-     wake with the command text to the subscribed coordinator.
-  2. Koinon's host-side daemon pane watcher runs as the out-of-model fallback for families
-     whose hooks do not report permission waits (`agy`, `codex`, `grok`, `opencode`,
-     `deepseek`) and for usage-limit/model dialogs, debounced unsent input, and busy stalls.
+     `koinon hook claude-notification` -> `POST /v1/monitor/event` with optional
+     per-invocation `event_id` and fixed kind text in `excerpt`; legacy hook excerpts remain
+     accepted and private). Permission, usage-limit, and composer notices carry fixed text
+     with no pane excerpts or deduplication digests in the coordinator inbox (#904).
+  2. Koinon's host-side daemon pane watcher runs over proven panes as the out-of-model
+     fallback for families whose hooks do not report permission waits (`agy`, `codex`,
+     `grok`, `opencode`, `deepseek`) and for usage-limit/model dialogs, debounced unsent
+     input, and busy stalls.
   3. Member idle (`busy -> idle`), context-limit threshold crossing (without an active managed
-     cycle), and GitHub PR/CI check state transitions (`POST /v1/monitor`, `monitor` MCP tool,
-     `koinon monitor`) use the same push-wake pipeline.
+     cycle), and host-side GitHub PR/CI check state transitions (`POST /v1/monitor`, `monitor`
+     MCP tool, `koinon monitor`) use the same push-wake pipeline. PR notices use a
+     PR-specific header and fixed aggregate check statuses (check names stay out of inbox
+     notices; GitHub lazy mergeability is excluded), with a daemon-wide cap of 10 active
+     `(subscriber, repository, PR)` subscriptions and idempotent starts to protect the user's
+     shared GitHub API quota.
   4. Subscriptions are session-scoped (end with the session; a successor subscribes again at
      pickup), keeping existing participant addresses and handoff directories unchanged.
-  5. `agents/skills/coordinate/SKILL.md` adds a `Role` section (coordinators coordinate and do
-     not re-check the pair's work), replaces the timed prompt watch with push monitors, drops
-     the post-answer message to the member (Section 2 item 6), restricts PR/check listing to
-     merges and cards (Section 3 item 3), and links `#853`.
+  5. `agents/skills/coordinate/SKILL.md` adds a `Role` section (the coordinator reads the
+     observer's report and does not re-check the pair's work with its own tests, gates, diffs,
+     or review subagents), replaces the timed prompt watch with push monitors, omits a
+     post-answer inbox message after answering an approved prompt (messaging only on refused
+     prompts in Section 2 item 6), and links `#853`. Section 3 item 3 holds the `#900`
+     blocking-fact check.
+- **Reason and scope:** Push wakes eliminate recurring model-wake token burn from timed
+  polling loops while keeping prompt content out of inboxes; keeping the coordinator out of
+  re-checking pairs' work and omitting redundant post-answer messages avoids duplicate token
+  spend and noisy wake loops. Scope is Koinon's monitor API, daemon watcher, Claude
+  Notification hook, and `agents/skills/coordinate/SKILL.md`.
 
 **Plan deadline-bound delivery and check blocking facts (#900).**
 

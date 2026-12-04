@@ -27,9 +27,10 @@ into a dated release section when promoted to `main`.
   unsent input, and busy stalls, all deduplicated in memory and delivered as `pane_alert`
   notices through the existing content-free wake pipeline with zero timed model wakes. Member
   idle transitions, context-limit crossings, and host-side GitHub PR/CI check state changes
+  (with fixed aggregate check statuses and a daemon-wide cap of 10 active PR subscriptions)
   use the same push model. Updated `coordinate/SKILL.md` with a `Role` section, push-monitor
-  instructions, no post-answer message for approved prompts, merge/card-only PR listing, and
-  the `#853` allow-rule reference.
+  instructions, no post-answer message for approved prompts, and the `#853` allow-rule
+  reference.
 
 - On the dashboard Sessions page, an active successor waiting to finish managed pickup now
   shows `carry pending (waiting for pickup completion)` instead of `not enabled` and omits
