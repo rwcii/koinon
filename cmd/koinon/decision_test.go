@@ -88,6 +88,14 @@ func TestDecisionCommandsOfTheDeepSeekGuide(t *testing.T) {
 			t.Fatalf("%s: %v %v", line, reply, err)
 		}
 	}
+	filtered, err := run([]string{"list", "--as", "deepseek:synthetic-guide", "--filter", "archived", "--repository", resource.Repository, "--limit", "1"})
+	if err != nil || len(filtered["result"].(map[string]any)["items"].([]any)) != 1 {
+		t.Fatalf("repository flag: %v %v", filtered, err)
+	}
+	unrelated, err := run([]string{"list", "--as", "deepseek:synthetic-guide", "--filter", "archived", "--repository", "/synthetic/unrelated.git", "--limit", "1"})
+	if err != nil || len(unrelated["result"].(map[string]any)["items"].([]any)) != 0 {
+		t.Fatalf("unrelated repository flag: %v %v", unrelated, err)
+	}
 	// The withdrawn item reopens with restore at its revision.
 	reply, err := run([]string{"restore", "--as", "deepseek:synthetic-guide", "--reference", "G-1", "--if-revision", "2"})
 	if err != nil || reply["result"].(map[string]any)["state"] != "active" || reply["result"].(map[string]any)["revision"] != float64(3) {

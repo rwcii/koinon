@@ -353,7 +353,10 @@ func TestIdentitySources(t *testing.T) {
 		{"id in arguments", "opencode", "/opt/agent/bin/opencode", nil, nil, map[string]any{"koinon_session": "ses_synthetic", "id": "other"}, "", ""},
 		{"grok", "grok-shell-koinon", "/opt/xai/grok/bin/grok-native", map[string]string{"GROK_SESSION_ID": "synthetic-grok"}, nil, nil, "grok", "synthetic-grok"},
 		{"grok Linux x86_64", "grok-shell-koinon", "/opt/xai/grok/downloads/grok-linux-x86_64", map[string]string{"GROK_SESSION_ID": "synthetic-grok"}, nil, nil, "grok", "synthetic-grok"},
+		{"grok versioned Linux x86_64", "grok-shell-koinon", "/opt/xai/grok/downloads/grok-1.0.100-linux-x86_64", map[string]string{"GROK_SESSION_ID": "synthetic-grok"}, nil, nil, "grok", "synthetic-grok"},
+		{"grok versioned macOS", "grok-shell-koinon", "/opt/xai/grok/downloads/grok-1.0.100-macos-aarch64", map[string]string{"GROK_SESSION_ID": "synthetic-grok"}, nil, nil, "grok", "synthetic-grok"},
 		{"grok literal deleted suffix", "grok-shell-koinon", "/opt/xai/grok/downloads/grok-linux-x86_64 (deleted)", map[string]string{"GROK_SESSION_ID": "synthetic-grok"}, nil, nil, "", ""},
+		{"grok versioned literal deleted suffix", "grok-shell-koinon", "/opt/xai/grok/downloads/grok-1.0.100-linux-x86_64 (deleted)", map[string]string{"GROK_SESSION_ID": "synthetic-grok"}, nil, nil, "", ""},
 		{"grok Linux aarch64", "grok-shell-koinon", "/opt/xai/grok/downloads/grok-linux-aarch64", map[string]string{"GROK_SESSION_ID": "synthetic-grok"}, nil, nil, "grok", "synthetic-grok"},
 		{"grok wrong parent", "grok-shell-koinon", "/usr/bin/bash", map[string]string{"GROK_SESSION_ID": "synthetic-grok"}, nil, nil, "", ""},
 		{"grok name only in argv[0]", "grok-shell-koinon", "/usr/bin/bash", map[string]string{"GROK_SESSION_ID": "synthetic-grok"}, nil, nil, "", ""},
@@ -777,6 +780,7 @@ func TestGrokLeaderModeRefused(t *testing.T) {
 	for _, executable := range []string{
 		"/opt/xai/grok/bin/grok-native",
 		"/opt/xai/grok/downloads/grok-linux-x86_64",
+		"/opt/xai/grok/downloads/grok-1.0.100-linux-x86_64",
 	} {
 		for _, launched := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/launched-%v", executable, launched), func(t *testing.T) {

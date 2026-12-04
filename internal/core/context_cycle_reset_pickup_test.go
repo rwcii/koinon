@@ -42,6 +42,9 @@ func TestContextCyclePickupAtResetVerified(t *testing.T) {
 	if err != nil || done.State != cycleComplete || done.Reason != "resumed" {
 		t.Fatalf("report at reset_verified: %v %+v", err, done)
 	}
+	if wake, err := f.s.pendingWake(ctx, successor, false); err != nil || wake != nil {
+		t.Fatalf("legacy pickup should not queue a wake: %+v %v", wake, err)
+	}
 	// The identical retry returns the receipt; a different one is refused.
 	if again, err := f.s.ContextCyclePickup(ctx, successor, "synthetic-epoch-2", v.ID, v.Revision, name, "resumed", "synthetic restored work"); err != nil || again.State != cycleComplete {
 		t.Fatalf("retry: %v %+v", err, again)
@@ -56,6 +59,45 @@ func TestContextCyclePickupAtResetVerified(t *testing.T) {
 	f.step(t)
 	if f.adapter.count("pickup") != 0 {
 		t.Fatalf("input after the report: %v", f.adapter.calls)
+	}
+}
+
+func TestContextCyclePickupContinuationIsDurable(t *testing.T) {
+	ctx := context.Background()
+	f := newCycleFixture(t)
+	cycle, artifact := cycleToReset(t, f)
+	successor := resetSuccessor(t, f)
+
+	const report = "synthetic private restored work"
+	for range 2 {
+		done, err := f.s.ContextCyclePickup(ctx, successor, "synthetic-epoch-2", cycle.ID,
+			cycle.Revision, artifact, PickupResumeNextTurn, report)
+		if err != nil || done.State != cycleComplete || done.Reason != PickupResumeNextTurn {
+			t.Fatalf("pickup continuation: %+v %v", done, err)
+		}
+	}
+	wake, err := f.s.pendingWake(ctx, successor, false)
+	if err != nil || wake == nil || wake.First != wake.Last || strings.Contains(wakeNotice(*wake), report) {
+		t.Fatalf("one content-free continuation wake: %+v %v", wake, err)
+	}
+	inbox, err := f.s.ReadInbox(ctx, successor, 0, 10)
+	if err != nil || len(inbox.Messages) != 1 {
+		t.Fatalf("one continuation after retry: %+v %v", inbox, err)
+	}
+	message := inbox.Messages[0]
+	if message.SystemKind != cycleResumeKind || message.CycleID != cycle.ID || strings.Contains(message.Body, report) {
+		t.Fatalf("continuation message: %+v", message)
+	}
+}
+
+func TestContextCycleAdvancePreservesStoredTerminalReservation(t *testing.T) {
+	for _, terminal := range []int64{legacyCycleTerminalPages, cycleTerminalPages} {
+		if !cycleCanAdvance(terminal + cycleStagePages) {
+			t.Errorf("cycle with terminal reservation %d lost its last funded stage", terminal)
+		}
+		if cycleCanAdvance(terminal) {
+			t.Errorf("cycle can spend its terminal reservation %d on a stage", terminal)
+		}
 	}
 }
 

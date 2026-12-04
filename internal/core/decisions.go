@@ -875,8 +875,16 @@ var decisionFilters = map[string]bool{"waiting": true, "active": true, "returned
 
 // DecisionList returns one page of summaries for an active caller.
 func (s *Store) DecisionList(ctx context.Context, caller Key, filter string, after int64, limit int) (DecisionPage, error) {
+	return s.decisionList(ctx, caller, filter, "", after, limit)
+}
+
+func (s *Store) decisionList(ctx context.Context, caller Key, filter, repository string, after int64, limit int) (DecisionPage, error) {
 	if !decisionFilters[filter] {
 		return DecisionPage{}, decisionInvalid("filter", "must be waiting, active, returned, in_progress, archived or mine")
+	}
+	// The pickup filter applies to local state lists and uses an exact repository identity (#909).
+	if repository != "" && (filter == "mine" || len(repository) > 4096 || strings.ContainsAny(repository, "\x00\x1f\r\n")) {
+		return DecisionPage{}, decisionInvalid("repository", "must be a repository identity with a local state filter")
 	}
 	if after < 0 || limit < 0 {
 		return DecisionPage{}, decisionInvalid("after and limit", "must not be negative")
@@ -906,7 +914,7 @@ func (s *Store) DecisionList(ctx context.Context, caller Key, filter string, aft
 			}
 		}
 	}
-	return decisionPage(ctx, tx, filter, targets, after, limit)
+	return decisionPage(ctx, tx, filter, targets, repository, after, limit)
 }
 
 // decisionPage reads one index range in item ID order. The page stops at limit items or
@@ -940,10 +948,12 @@ func participantRepository(participant string) string {
 // decisionWaitingQuery reads one page of waiting items, decision items and tasks. The waiting
 // index holds only those; naming it keeps the page off the state index, whose range also holds
 // the open fyi items (#537).
-const decisionWaitingQuery = `SELECT ` + decisionSummaryColumns + ` FROM decision_items INDEXED BY decision_items_waiting
-	WHERE state='active' AND kind!='fyi' AND id>? ORDER BY id LIMIT ?`
+const decisionWaitingRange = `SELECT ` + decisionSummaryColumns + ` FROM decision_items INDEXED BY decision_items_waiting
+	WHERE state='active' AND kind!='fyi' AND id>?`
+const decisionPageEnd = ` ORDER BY id LIMIT ?`
+const decisionWaitingQuery = decisionWaitingRange + decisionPageEnd
 
-func decisionPage(ctx context.Context, q querier, filter string, targets []string, after int64, limit int) (DecisionPage, error) {
+func decisionPage(ctx context.Context, q querier, filter string, targets []string, repository string, after int64, limit int) (DecisionPage, error) {
 	if limit <= 0 || limit > decisionPageItems {
 		limit = decisionPageItems
 	}
@@ -986,12 +996,16 @@ func decisionPage(ctx context.Context, q querier, filter string, targets []strin
 			summaries = append(summaries, s)
 		}
 	} else {
-		query, args := `SELECT `+decisionSummaryColumns+` FROM decision_items WHERE state=? AND id>? ORDER BY id LIMIT ?`,
-			[]any{filter, after, limit + 1}
+		query, args := `SELECT `+decisionSummaryColumns+` FROM decision_items WHERE state=? AND id>?`, []any{filter, after}
 		if filter == "waiting" {
-			query, args = decisionWaitingQuery, []any{after, limit + 1}
+			query, args = decisionWaitingRange, []any{after}
 		}
-		rows, err := q.QueryContext(ctx, query, args...)
+		if repository != "" {
+			// The participant key delimits its repository with unit separators.
+			query += ` AND instr(author_participant, ?) > 0`
+			args = append(args, "\x1f"+repository+"\x1f")
+		}
+		rows, err := q.QueryContext(ctx, query+decisionPageEnd, append(args, limit+1)...)
 		if err != nil {
 			return DecisionPage{}, err
 		}

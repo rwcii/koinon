@@ -51,14 +51,27 @@ const (
 // Page credits of one cycle (docs/CONTEXT-CYCLE-STORAGE.md). Admission funds every remaining
 // transition: each non-terminal stage is a control write that debits cycleStagePages (the
 // cycle row rewrite, its event, its audit row and audit_at entry), and the terminal outcome
-// (with two Enable rows and an Enable key) releases the rest. Every event slot but the
+// (with two Enable rows, an Enable key and an optional continuation message) releases
+// the rest. Every event slot but the
 // admission's and the one kept for the terminal outcome is a funded stage.
 const (
-	cycleStagePages    = 280
-	cycleTerminalPages = 491
-	cycleFundedStages  = maxCycleEvents - 2
-	cycleCreditPages   = cycleFundedStages*cycleStagePages + cycleTerminalPages
+	cycleStagePages          = 280
+	legacyCycleTerminalPages = 491
+	cycleTerminalPages       = 840
+	cycleFundedStages        = maxCycleEvents - 2
+	cycleCreditPages         = cycleFundedStages*cycleStagePages + cycleTerminalPages
 )
+
+// cycleCanAdvance uses the terminal reservation that the stored credit was funded with.
+// Each stage subtracts a whole multiple of cycleStagePages, so the remainder identifies
+// the original reservation across a daemon upgrade.
+func cycleCanAdvance(credit int64) bool {
+	terminal := int64(cycleTerminalPages)
+	if credit%cycleStagePages == legacyCycleTerminalPages%cycleStagePages {
+		terminal = legacyCycleTerminalPages
+	}
+	return credit >= cycleStagePages+terminal
+}
 
 // Cycle bounds (#196 definition of done, approved at Gate B).
 const (
@@ -88,6 +101,11 @@ const overwatchName = "overwatch"
 
 // cycleRequestKind is the system_kind of the typed managed-cycle request message.
 const cycleRequestKind = "context_cycle_request"
+
+const cycleResumeKind = "context_cycle_resume"
+
+// PickupResumeNextTurn completes pickup and queues a continuation for the successor.
+const PickupResumeNextTurn = "resumed_next_turn"
 
 // contextCyclesTableV23 is the cycle table as schema 23 published it; schema 24 rebuilds it
 // with the bootstrap states, and schema 34 with the compaction states (contextCyclesTableV24).
@@ -770,7 +788,7 @@ func (s *Store) repeatCycleRequest(ctx context.Context, id string, revision int6
 		}
 		return err
 	}
-	if c.Credit < cycleStagePages+cycleTerminalPages {
+	if !cycleCanAdvance(c.Credit) {
 		return errCycleEventLimit
 	}
 	reason := "not_idle." + seen
@@ -905,9 +923,10 @@ func (s *Store) admitContextCycle(ctx context.Context, k Key) (bool, error) {
 	if active >= maxActiveCycles {
 		return false, nil
 	}
+	used, limit := evidence.cycleCounts()
 	c := cycleRow{ID: newCycleID(), Revision: 1, State: cycleWaitingReady, Family: k.Family, SessionID: k.ID, Peer: session.Name,
 		Address: session.Address, Held: session.HoldsAddress, HostPID: hostPID, HostStart: hostStart, Socket: socket, Pane: pane, EnableRevision: enable.Revision,
-		Epoch: evidence.Epoch, Mode: policy.Mode, Threshold: policy.Threshold, Used: *evidence.UsedTokens, Limit: *evidence.LimitTokens,
+		Epoch: evidence.Epoch, Mode: policy.Mode, Threshold: policy.Threshold, Used: used, Limit: limit,
 		SourceAt: evidence.SourceAt, ConfirmedAt: evidence.ConfirmedAt, CreatedAt: now, UpdatedAt: now,
 		StageDeadline: now + cycleReadyWait.Milliseconds(), CycleDeadline: now + cycleLifetime.Milliseconds(),
 		Adapter: adapter.Version(), CatalogDigest: s.library.catalog.Digest, Credit: cycleCreditPages}
@@ -1010,7 +1029,7 @@ func (s *Store) advanceCycle(ctx context.Context, id string, revision int64, fro
 			return c, err
 		}
 	}
-	if c.Credit < cycleStagePages+cycleTerminalPages {
+	if !cycleCanAdvance(c.Credit) {
 		tx.Rollback()
 		return s.endCycle(ctx, id, revision, cycleFailed, "event_limit")
 	}
@@ -1189,6 +1208,10 @@ func (s *Store) endCycleTx(ctx context.Context, tx *writeTx, c *cycleRow, outcom
 		outcome = cycleUncertain
 	}
 	keep := compactionKeepsEnable(*c, reason)
+	keepHistoryUnread, err := agyHistoryUnreadKeepsEnable(ctx, tx, *c, outcome, reason)
+	if err != nil {
+		return err
+	}
 	keepTimeout, err := readyTimeoutKeepsEnable(ctx, tx, *c, outcome, reason)
 	if err != nil {
 		return err
@@ -1196,7 +1219,7 @@ func (s *Store) endCycleTx(ctx context.Context, tx *writeTx, c *cycleRow, outcom
 	if err := cycleEvent(ctx, tx, c, now, outcome, outcome, reason); err != nil {
 		return err
 	}
-	if keepTimeout {
+	if keepTimeout || keepHistoryUnread {
 		// The terminal event is the last cycle stage; this mark follows it beyond the bound.
 		c.Events++
 		if _, err := tx.ExecContext(ctx, `INSERT INTO context_cycle_events(cycle_id,ordinal,at,stage,result,reason) VALUES (?,?,?,?,?,?)`,
@@ -1220,6 +1243,7 @@ func (s *Store) endCycleTx(ctx context.Context, tx *writeTx, c *cycleRow, outcom
 		// The crossing is armed again once the end commits, in every transaction that ends it.
 		k := Key{c.Family, c.SessionID}
 		tx.onCommit(func() { s.rearm(k) })
+	case keepHistoryUnread:
 	case keepTimeout:
 		// The crossing stays selected until the session reads its inbox (noteCycleInboxRead).
 		if err := keepEnableTx(ctx, tx, *c); err != nil {
@@ -1581,7 +1605,7 @@ func pickupNotReady(c cycleRow) Refusal {
 // the successor. report is private runtime data, never audit text. Only a retry with the
 // same successor, epoch, artifact, outcome and report returns the completed cycle.
 func (s *Store) ContextCyclePickup(ctx context.Context, caller Key, epoch, id string, revision int64, artifact, outcome, report string) (CycleView, error) {
-	if id == "" || revision < 1 || outcome != "resumed" && outcome != "paused" ||
+	if id == "" || revision < 1 || outcome != "resumed" && outcome != "paused" && outcome != PickupResumeNextTurn ||
 		report == "" || len(report) > maxPickupReport || !utf8.ValidString(report) {
 		return CycleView{}, ErrInvalid
 	}
@@ -1709,6 +1733,19 @@ func (s *Store) ContextCyclePickup(ctx context.Context, caller Key, epoch, id st
 	}
 	if err := s.endCycleTx(ctx, tx, &current, cycleComplete, outcome, carry); err != nil {
 		return CycleView{}, tx.fail(err)
+	}
+	if outcome == PickupResumeNextTurn {
+		seq, err := s.nextInboxSeq(ctx, tx, now, caller.Family, caller.ID)
+		if err != nil {
+			return CycleView{}, tx.fail(err)
+		}
+		const continuation = "Managed pickup is complete. Continue with the next action in your pickup report."
+		if _, err := tx.ExecContext(ctx, `INSERT INTO messages(recipient_family,recipient_id,seq,sender_family,
+			sender_id,sender_name,body,created_at,delivery_updated_at,system_kind,cycle_id)
+			VALUES (?,?,?,'koinon','koinon','koinon',?,?,?,?,?)`,
+			caller.Family, caller.ID, seq, continuation, now, now, cycleResumeKind, current.ID); err != nil {
+			return CycleView{}, tx.fail(err)
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return CycleView{}, err

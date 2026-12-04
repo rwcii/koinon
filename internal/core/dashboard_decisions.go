@@ -193,7 +193,7 @@ func (s *Store) dashboardDecisions(ctx context.Context, q url.Values) (decisions
 		if err != nil || from < 0 {
 			from = 0
 		}
-		if data.Archive, err = decisionPage(ctx, tx, "archived", nil, from, decisionBoardArchive); err != nil {
+		if data.Archive, err = decisionPage(ctx, tx, "archived", nil, "", from, decisionBoardArchive); err != nil {
 			return data, err
 		}
 	}

@@ -15,8 +15,8 @@ peer-review
 
 ## Extra review gates
 Frozen exact head; one verified batch, bounded verification of accepted fixes. Use the repository tests required by affected behavior.
-Read the records the change cites and verify their scope. Unsourced refusals, gates and
-restrictions are the separate refusal-review gate (WDR 001, Decision 6).
+Read the records the change cites and verify their scope. Unsourced refusals, gates,
+restrictions and non-readability code comments are the separate source-review gate (WDR 001, Decision 6).
 Review platform differences in internal/platform (AGENTS.md, WDR 004), the provider socket
 paths and the content-free notices (ADR 001, Decision 3). Check that visible changes have an
 Unreleased changelog entry (CONTRIBUTING.md, WDR 004).

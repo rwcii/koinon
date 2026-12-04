@@ -53,6 +53,38 @@ func TestAgyCheckFactsSelectOnlyKnownChecks(t *testing.T) {
 	}
 }
 
+func TestExactCheckFactsForClaudeAndCodexRejectUnapprovedShapes(t *testing.T) {
+	root := t.TempDir()
+	file := filepath.Join(root, ".koinon", "skills", "check.md")
+	if err := os.MkdirAll(filepath.Dir(file), 0700); err != nil {
+		t.Fatal(err)
+	}
+	const header = "## Version\n1\n## Skill\ncheck\n## Sources\n- AGENTS.md\n## Base branch\norigin/develop\n## Required checks\n"
+	if err := os.WriteFile(file, []byte(header+"go test -race ./...\ngo test -timeout 30m ./...\ngo test -timeout 30m -race ./...\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	got := agyCheckFacts(root)
+	if len(got.required) != 1 || len(got.claudeRules()) != 0 || len(got.codexRules()) != 0 {
+		t.Fatalf("unapproved shapes: required=%v claude=%v codex=%v", got.required, got.claudeRules(), got.codexRules())
+	}
+	if err := os.WriteFile(file, []byte(header+"go test ./...\ngo test -race -timeout 30m ./...\ngo vet ./...\ngofmt -l .\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	got = agyCheckFacts(root)
+	wantClaude := []string{
+		"Bash(go test ./...)",
+		"Bash(go test -race -timeout 30m ./...)",
+		"Bash(go vet ./...)",
+		"Bash(gofmt -l .)",
+	}
+	wantCodex := []string{
+		`prefix_rule(pattern=["gofmt", "-l", "."], decision="allow")`,
+	}
+	if !slices.Equal(got.claudeRules(), wantClaude) || !slices.Equal(got.codexRules(), wantCodex) {
+		t.Fatalf("exact shapes: claude=%v codex=%v", got.claudeRules(), got.codexRules())
+	}
+}
+
 // The user-wide rules accept only the approved checks (#846, PDR 003 Decision 4).
 func TestAgyRulesMatchWholeSafeCommandShapes(t *testing.T) {
 	rules := agyPermissions(AgyCheckFacts{required: agyProjectGrants})
@@ -99,6 +131,84 @@ func TestAgyRulesMatchWholeSafeCommandShapes(t *testing.T) {
 				t.Errorf("%q matched %v, want %v", command, match, table.allowed)
 			}
 		}
+	}
+}
+
+func TestGrokExactCheckFactsRejectUnapprovedShapes(t *testing.T) {
+	root := t.TempDir()
+	file := filepath.Join(root, ".koinon", "skills", "check.md")
+	if err := os.MkdirAll(filepath.Dir(file), 0700); err != nil {
+		t.Fatal(err)
+	}
+	const header = "## Version\n1\n## Skill\ncheck\n## Sources\n- AGENTS.md\n## Base branch\norigin/develop\n## Required checks\n"
+	const checks = "go vet ./...\n`go test -race -timeout 30m ./...`\n- `gofmt -l .`\ngo test ./...\n" +
+		"go test -race -timeout 1.5s ./...\ngo test -race ./...\ngo test -timeout 30m ./...\n" +
+		"go test -exec helper ./...\ngo test ./... -count=1\ngofmt -l . -w\ngofmt -w .\n" +
+		"go vet -vettool=helper ./...\ngo test ./internal/setup\n"
+	if err := os.WriteFile(file, []byte(header+checks), 0600); err != nil {
+		t.Fatal(err)
+	}
+	got := agyCheckFacts(root)
+	wantCommands := []string{
+		"go vet ./...",
+		"go test -race -timeout 30m ./...",
+		"gofmt -l .",
+		"go test ./...",
+		"go test -race -timeout 1.5s ./...",
+	}
+	if !slices.Equal(got.commands, wantCommands) {
+		t.Fatalf("exact commands: %#v", got.commands)
+	}
+	wantRules := []string{
+		"Bash(go vet ./..[.])",
+		"Bash(go test -race -timeout 30m ./..[.])",
+		"Bash(gofmt -l [.])",
+		"Bash(go test ./..[.])",
+		"Bash(go test -race -timeout 1.5s ./..[.])",
+	}
+	if !slices.Equal(got.grokRules(), wantRules) {
+		t.Fatalf("grok rules: %#v", got.grokRules())
+	}
+	if len(got.required) != 3 {
+		t.Fatalf("agy grants: %+v", got.required)
+	}
+}
+
+func TestGrokPermissionNoteOffersExactRules(t *testing.T) {
+	empty := GrokPermissionNote(AgyCheckFacts{})
+	const plain = "Grok takes its rule at launch: koinon grok --allow 'MCPTool(koinon__*)'. No file was changed."
+	if empty != plain {
+		t.Fatalf("empty note: %q", empty)
+	}
+	note := GrokPermissionNote(AgyCheckFacts{commands: []string{"gofmt -l .", "go test ./..."}})
+	for _, want := range []string{
+		"Grok takes its rules at launch: koinon grok --allow 'MCPTool(koinon__*)'",
+		"--allow 'Bash(gofmt -l [.])'",
+		"--allow 'Bash(go test ./..[.])'",
+		"No file was changed.",
+	} {
+		if !strings.Contains(note, want) {
+			t.Fatalf("note %q lacks %q", note, want)
+		}
+	}
+	if strings.Contains(note, "Bash(gofmt -l .)") || strings.Contains(note, "Bash(go *)") {
+		t.Fatalf("note offers a prefix: %q", note)
+	}
+}
+
+func TestGrokGuideDocumentsWholeCommandRules(t *testing.T) {
+	var guide strings.Builder
+	if err := Guide("grok", &guide); err != nil {
+		t.Fatal(err)
+	}
+	text := guide.String()
+	for _, want := range []string{"Bash(go test ./..[.])", "Bash(gofmt -l [.])", "1.0.100", "writes no permission file"} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("guide lacks %q", want)
+		}
+	}
+	if strings.Contains(text, "Bash(go *)") || strings.Contains(text, "Bash(gofmt -l .)") {
+		t.Fatal("guide offers a prefix rule")
 	}
 }
 
@@ -279,5 +389,223 @@ func TestReadAgyCheckFactsIgnoresGitWorkTree(t *testing.T) {
 	t.Setenv("GIT_CEILING_DIRECTORIES", root)
 	if got := ReadAgyCheckFacts(context.Background()); got.Source != file || got.Note != "" || len(got.required) != 1 {
 		t.Fatalf("inherited Git overrides retargeted check facts: %+v", got)
+	}
+}
+
+func TestAgyFocusedGoCheckRule(t *testing.T) {
+	const root = "/tmp/synthetic-repo.1"
+	grant, ok := agyFocusedGoCheckGrant(root)
+	if !ok {
+		t.Fatal("agyFocusedGoCheckGrant rejected clean absolute root")
+	}
+	raw, hasPrefix := strings.CutPrefix(grant.rule(), "command(regex:")
+	if !hasPrefix || !strings.HasSuffix(raw, ")") {
+		t.Fatalf("unexpected focused rule format: %s", grant.rule())
+	}
+	re := regexp.MustCompile(strings.TrimSuffix(raw, ")"))
+	if strings.Contains(grant.rule(), " ") {
+		t.Fatalf("focused rule contains unescaped spaces: %s", grant.rule())
+	}
+	allowed := []string{
+		"go test ./...",
+		"go test -race -count=1 ./internal/setup",
+		"go test -race -v -count=1 -timeout 30m -run '^TestA|TestB$' ./internal/setup ./internal/contributor",
+		"go test -timeout 45s ./internal/setup",
+		"go test -timeout 1h ./internal/setup",
+		"nice -n 19 go test -C " + root + " -race -count=1 -run 'TestFoo' ./internal/core",
+		"nice -n 19 go test -C " + root + "/_handoff/agy/fix-877 -race ./internal/setup ./internal/library",
+		"go vet ./...",
+		"go vet ./internal/core ./internal/setup",
+		"nice -n 19 go vet -C " + root + "/_handoff/agy/fix-877 ./internal/setup/...",
+	}
+	for _, cmd := range allowed {
+		if !re.MatchString(cmd) {
+			t.Errorf("allowed command did not match: %q", cmd)
+		}
+	}
+	refused := []string{
+		"python3 -c true",
+		"sh -c true",
+		"nice -n 19 sh -c true",
+		"go test -exec helper ./...",
+		"go test -toolexec helper ./...",
+		"go vet -toolexec helper ./...",
+		"go test -o /tmp/out ./...",
+		"go test -c -o /tmp/out ./...",
+		"CGO_ENABLED=0 go test ./...",
+		"FOO=1 go vet ./...",
+		"cd " + root + " && go test ./...",
+		"go test ./...; id",
+		"go test ./... && id",
+		"go test ./... | cat",
+		"go test -run Foo|Bar ./...",
+		"go test -run 'Foo'|cat ./...",
+		"go test -run '' ./...",
+		"go test -timeout 0 ./...",
+		"go test -timeout 0s ./...",
+		"go test -timeout 500ms ./...",
+		"go test -timeout 100us ./...",
+		"go test -timeout 10ns ./...",
+		"go test -timeout 1m30s ./...",
+		"go test -timeout 1.5s ./...",
+		"go test -C " + root + "/.. ./...",
+		"go test -C " + root + "/../other ./...",
+		"go test -C " + root + "/.hidden ./...",
+		"go test ./../sibling/...",
+		"go test -C /tmp/other ./...",
+		"go test -C /tmp/cache/koinon/review-worktrees/review.1 ./...",
+		"go test -C " + root + "-other ./...",
+		"go test -C /tmp/synthetic-repoX1 ./...",
+		"go vet -C /tmp/other ./...",
+		"go test github.com/example/mod/...",
+		"go vet github.com/example/mod",
+		"go vet -race ./...",
+		"go vet -v ./...",
+		"go vet -count=1 ./...",
+		"go vet -timeout 30s ./...",
+		"go vet -run 'TestA' ./...",
+		"go vet -vettool=helper ./...",
+	}
+	for _, cmd := range refused {
+		if re.MatchString(cmd) {
+			t.Errorf("refused command matched focused rule: %q", cmd)
+		}
+	}
+	quotedRoots := []string{
+		"/tmp/has space",
+		"/tmp/repo(1)",
+		"/tmp/~repo",
+		"/tmp/repo;id",
+	}
+	for _, r := range quotedRoots {
+		g, ok := agyFocusedGoCheckGrant(r)
+		if !ok {
+			t.Errorf("quoted root %q unexpectedly rejected", r)
+			continue
+		}
+		qre := regexp.MustCompile(g.pattern())
+		if !qre.MatchString("go test -C '"+r+"' ./pkg") || !qre.MatchString("go test -C '"+r+"/sub' ./pkg") {
+			t.Errorf("quoted root %q failed to match quoted -C", r)
+		}
+		if qre.MatchString("go test -C " + r + " ./pkg") {
+			t.Errorf("quoted root %q matched unquoted -C", r)
+		}
+	}
+	badRoots := []string{
+		"relative/path",
+		"/tmp/a/../b",
+		"/tmp/has'quote",
+		"/tmp/has\nnewline",
+		"/tmp/has\ttab",
+	}
+	for _, bad := range badRoots {
+		if g, ok := agyFocusedGoCheckGrant(bad); ok {
+			t.Errorf("unsafe root %q accepted as %q", bad, g.rule())
+		}
+	}
+}
+
+func TestReadAgyCheckFactsFocusedGrantMainCheckoutOnly(t *testing.T) {
+	base := t.TempDir()
+	mainRepo := filepath.Join(base, "main-repo")
+	gitRun := func(dir string, args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = dir
+		cmd.Env = append(core.CleanGitEnvironment(),
+			"GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+os.DevNull,
+			"GIT_AUTHOR_NAME=test", "GIT_AUTHOR_EMAIL=test@example.invalid",
+			"GIT_COMMITTER_NAME=test", "GIT_COMMITTER_EMAIL=test@example.invalid")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	if err := os.MkdirAll(filepath.Join(mainRepo, ".koinon", "skills"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	const facts = "## Version\n1\n## Skill\ncheck\n## Sources\n- AGENTS.md\n## Base branch\norigin/develop\n## Required checks\ngo test ./...\ngo vet ./...\n"
+	if err := os.WriteFile(filepath.Join(mainRepo, ".koinon", "skills", "check.md"), []byte(facts), 0600); err != nil {
+		t.Fatal(err)
+	}
+	gitRun(mainRepo, "init", "-q")
+	gitRun(mainRepo, "add", ".koinon/skills/check.md")
+	gitRun(mainRepo, "commit", "-q", "-m", "initial")
+	linked := filepath.Join(base, "linked-wt")
+	gitRun(mainRepo, "worktree", "add", "-q", "--detach", linked, "HEAD")
+
+	resolvedMain, err := filepath.EvalSymlinks(mainRepo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantFocused, ok := agyFocusedGoCheckGrant(resolvedMain)
+	if !ok {
+		t.Fatalf("focused grant rejected resolved main repo %q", resolvedMain)
+	}
+	t.Chdir(mainRepo)
+	got := ReadAgyCheckFacts(context.Background())
+	wantMain := []agyCommandGrant{agyProjectGrants[0], agyProjectGrants[1], wantFocused}
+	if got.Note != "" || !slices.Equal(got.required, wantMain) {
+		t.Fatalf("main checkout facts: got %+v (note=%q), want %+v", got.required, got.Note, wantMain)
+	}
+
+	baseline := []agyCommandGrant{agyProjectGrants[0], agyProjectGrants[1]}
+	t.Chdir(linked)
+	if got := ReadAgyCheckFacts(context.Background()); got.Note != "" || !strings.Contains(got.FocusedNote, "main checkout") || !slices.Equal(got.required, baseline) {
+		t.Fatalf("linked worktree facts: got %+v (note=%q focused=%q), want baseline with main-checkout focused note", got.required, got.Note, got.FocusedNote)
+	}
+	if got := agyCheckFactsWithRoot(mainRepo, ""); !slices.Equal(got.required, baseline) {
+		t.Fatalf("empty mainRoot added focused grant: %+v", got.required)
+	}
+	if got := agyCheckFactsWithRoot(mainRepo, filepath.Join(base, "missing-target")); !slices.Equal(got.required, baseline) {
+		t.Fatalf("unresolvable mainRoot added focused grant: %+v", got.required)
+	}
+
+	sepWork := filepath.Join(base, "sep-work")
+	sepGit := filepath.Join(base, "custom-gitdir")
+	if err := os.MkdirAll(filepath.Join(sepWork, ".koinon", "skills"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sepWork, ".koinon", "skills", "check.md"), []byte(facts), 0600); err != nil {
+		t.Fatal(err)
+	}
+	gitRun(sepWork, "init", "-q", "--separate-git-dir="+sepGit)
+	t.Chdir(sepWork)
+	if got := ReadAgyCheckFacts(context.Background()); got.Note != "" || !strings.Contains(got.FocusedNote, "main checkout") || !slices.Equal(got.required, baseline) {
+		t.Fatalf("non-.git common dir added focused grant: %+v (note=%q focused=%q)", got.required, got.Note, got.FocusedNote)
+	}
+
+	sepDotWork := filepath.Join(base, "sep-dot-work")
+	sepDotMeta := filepath.Join(base, "metadata")
+	sepDotGit := filepath.Join(sepDotMeta, ".git")
+	if err := os.MkdirAll(filepath.Join(sepDotWork, ".koinon", "skills"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(sepDotMeta, ".koinon", "skills"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sepDotWork, ".koinon", "skills", "check.md"), []byte(facts), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sepDotMeta, ".koinon", "skills", "check.md"), []byte(facts), 0600); err != nil {
+		t.Fatal(err)
+	}
+	gitRun(sepDotWork, "init", "-q", "--separate-git-dir="+sepDotGit)
+	t.Chdir(sepDotWork)
+	if got := ReadAgyCheckFacts(context.Background()); got.Note != "" || !strings.Contains(got.FocusedNote, "main checkout") || !slices.Equal(got.required, baseline) {
+		t.Fatalf("separate metadata/.git common dir added focused grant: %+v (note=%q focused=%q)", got.required, got.Note, got.FocusedNote)
+	}
+
+	gitRun(sepDotWork, "commit", "-q", "--allow-empty", "-m", "empty")
+	sepDotLinked := filepath.Join(base, "sep-dot-linked")
+	gitRun(sepDotWork, "worktree", "add", "-q", "--detach", sepDotLinked, "HEAD")
+	if err := os.MkdirAll(filepath.Join(sepDotLinked, ".koinon", "skills"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sepDotLinked, ".koinon", "skills", "check.md"), []byte(facts), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(sepDotLinked)
+	if got := ReadAgyCheckFacts(context.Background()); got.Note != "" || !strings.Contains(got.FocusedNote, "main checkout") || !slices.Equal(got.required, baseline) {
+		t.Fatalf("linked worktree of separate metadata/.git (with metadata check facts) added focused grant: %+v (note=%q focused=%q)", got.required, got.Note, got.FocusedNote)
 	}
 }

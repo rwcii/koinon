@@ -5,6 +5,7 @@ import (
 	"context"
 	"embed"
 	"errors"
+	"fmt"
 	"html/template"
 	"io/fs"
 	"net/http"
@@ -159,6 +160,13 @@ func dashboardTemplates() (map[string]*template.Template, error) {
 			return strconv.FormatFloat(100*float64(used)/float64(limit), 'f', 1, 64) + "%"
 		},
 		"tokens": func(v *ObservedValue) string {
+			if v.UsedPercent != nil {
+				label := strconv.FormatFloat(*v.UsedPercent, 'f', 0, 64) + "% used"
+				if v.UsedTokens != nil && v.LimitTokens != nil {
+					label += fmt.Sprintf(" (input tokens: %d, reported window: %d tokens)", *v.UsedTokens, *v.LimitTokens)
+				}
+				return label
+			}
 			if v.UsedTokens == nil || v.LimitTokens == nil {
 				return "no token usage"
 			}

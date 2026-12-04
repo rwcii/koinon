@@ -370,8 +370,20 @@ func TestServeOpenCodeCommandFailureKeepsStarting(t *testing.T) {
 	}
 	started()
 	failed := events("failed")
-	if len(failed) != len(commands) || failed[0]["code"] != "write_failed" || failed[0]["path"] != core.OpenCodeCommandPath(opencode, commands[0].Name) {
-		t.Fatalf("logged %v", failed)
+	var wantFailed []string
+	for _, command := range commands {
+		wantFailed = append(wantFailed, core.OpenCodeCommandPath(opencode, command.Name))
+	}
+	for _, name := range core.RetiredTeamSkillNames() {
+		wantFailed = append(wantFailed, core.OpenCodeCommandPath(opencode, name))
+	}
+	if len(failed) != len(wantFailed) {
+		t.Fatalf("logged %d failures, want %d", len(failed), len(wantFailed))
+	}
+	for i, path := range wantFailed {
+		if failed[i]["code"] != "write_failed" || failed[i]["path"] != path {
+			t.Errorf("failure %d = %v, want write_failed at %s", i, failed[i], path)
+		}
 	}
 	if data, err := os.ReadFile(core.CodexPickupSkillPath(home)); err != nil || !bytes.Equal(data, core.PickupSkill()) {
 		t.Fatalf("codex skill: %q %v", data, err)

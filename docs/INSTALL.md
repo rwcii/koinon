@@ -33,7 +33,8 @@ sections describe. Run from the Homebrew binary in user mode, the install links
 `<prefix>/bin/koinon` to the formula's stable path, `$(brew --prefix)/opt/koinon/bin/koinon`,
 instead of copying it. Each `brew upgrade` moves that path to the new version, the daemon finds
 that its executable changed and exits, and the service manager starts the new binary, which
-migrates the state. To upgrade:
+migrates the state. Before upgrading from v0.13.7 to v0.13.8, make a
+[stopped-state backup](#back-up-schema-40-before-upgrading). Then upgrade:
 
 ```sh
 brew update
@@ -151,11 +152,18 @@ does this:
    one loads its catalog item through Koinon, whose procedure reads the repository's own facts
    from `.koinon/skills/NAME.md`; the entry holds no procedure of its own. `team_skills` in the
    report gives each family, name, path and result, a file that cannot be written fails the
-   install with `team_skill_failed`, and the daemon writes them at each start too (a failure is
-   a logged `team_skill` event). A personal or project skill of the bare name, such as
+   install with `team_skill_failed`, and the daemon writes them at each start too (logging a
+   `team_skill` event for a failure or for a `removed` or `kept` retired entry). A personal or project skill of the bare name, such as
    `handoff`, is left as it is. An entry directory or file that is a symbolic link, such as a
    link to a project's skill, is yours: the install, the daemon and the uninstall leave it and
-   what it points at unchanged and report it as `kept`.
+   what it points at unchanged and report it as `kept`. On upgrade, the install and the daemon
+   at each start also remove exact unmodified copies of retired Koinon skill entries
+   (`koinon-refusal-review` and `koinon-refusal-audit`) and their OpenCode commands while
+   leaving edited or linked copies unchanged and reporting them as `kept` (#887). Adopting
+   projects that customized `.koinon/skills/refusal-review.md` or
+   `.koinon/skills/refusal-audit.md` should rename those fact files to
+   `.koinon/skills/source-review.md` and `.koinon/skills/source-audit.md` so `source-review`
+   and `source-audit` continue reading their project facts.
    OpenCode lists skills for its skill tool but shows none as a slash command, so when its
    configuration directory exists the install and the daemon at each start also write
    `commands/NAME.md` there for each `koinon-NAME` entry, which makes `/koinon-NAME` available in
@@ -169,7 +177,7 @@ does this:
    are yours: they stay unchanged and are reported as `kept`. `opencode_commands` in the report
    gives each name, path and result; a file that cannot be written fails the install with
    `opencode_command_failed`, and the daemon logs an `opencode_command` event for a failure
-   (`write_failed`) or a kept file and keeps running.
+   (`write_failed`), a `kept` file, or a `removed` retired command and keeps running.
    The install, `koinon setup codex` and the daemon at each start also take the retired Python
    runtime's blocks (`<!-- BEGIN KOINON CODEX -->` and `<!-- BEGIN CODEX PEER BRIDGE -->`, each
    to its end marker) out of the Codex `AGENTS.md` (`$CODEX_HOME`, else `~/.codex`), and keep
@@ -508,6 +516,9 @@ queued with the reason `tmux_unavailable`.
 
 ### Upgrade the Go runtime
 
+Before upgrading from v0.13.7 to v0.13.8, make a
+[stopped-state backup](#back-up-schema-40-before-upgrading).
+
 With Homebrew, `brew update` and `brew upgrade koinon` are the upgrade (see Homebrew above).
 Otherwise, run `koinon install` with the new binary, with the same `--prefix` and `--state-dir`:
 name the new binary by its path, such as the downloaded file, because the install copies the
@@ -796,7 +807,9 @@ terminal naming (PDR 001, Decision 1). DeepSeek keeps command registration witho
 
 `koinon setup grok` adds the user-scope `koinon` server with `grok mcp add --scope user`. It
 writes no permission rule; it reports the Grok Build version it saw and the recommended
-`koinon grok --allow 'MCPTool(koinon__*)'`. Koinon supports Grok's default mode. A session
+`koinon grok --allow 'MCPTool(koinon__*)'`. When the worktree's check facts list an exact
+check, that report also names the whole-command `Bash` rule for it (#902). Koinon supports
+Grok's default mode. A session
 served by Grok's leader process (`[cli] use_leader` on in Grok's configuration) is refused
 with `grok_leader_mode` (#254).
 
@@ -884,7 +897,8 @@ the acknowledgement record; a binary from before schema 15 refuses it. After the
 message that was notified and is still unacknowledged gets one new notice, because no read
 of it was recorded before.
 
-Read `koinon guide --agent FAMILY` at startup and after a reset. Find the recipient with
+Read `koinon guide --agent FAMILY` at startup and after a manual reset. After a managed
+reset, pickup uses `koinon guide --agent FAMILY --section managed-cycle`. Find the recipient with
 `peers`, read notices through `inbox`, do the work a teammate's message asks for, reply through
 Koinon, and acknowledge the messages you handled. Use MCP when available; command examples
 and memory/work operations are in [USAGE.md](USAGE.md). Setup and runtime replacement change the
@@ -973,6 +987,46 @@ preserves this state-root configuration along with other retained state.
 
 ## State, recovery and compatibility
 
+### Back up schema 40 before upgrading
+
+1. Before replacing the v0.13.7 binary, stop the daemon and keep it stopped while you copy
+   the state. Use the service manager that runs it:
+   - Linux user service: `systemctl --user stop koinon.service`.
+   - macOS user agent: `launchctl bootout "gui/$(id -u)/io.github.rwcii.koinon.daemon"`.
+   - macOS system service: `sudo launchctl bootout system/io.github.rwcii.koinon.daemon`.
+   - Manual service: stop the process running `koinon serve` and wait for it to exit.
+2. Copy the entire state directory, including any SQLite sidecar files, to a new directory
+   inside a private backup directory you own. Use `cp -a` to preserve modes. Use storage
+   outside shared or synced folders. For the default state location, for example:
+
+   ```sh
+   umask 077
+   backup=$(mktemp -d "$HOME/koinon-schema40.XXXXXX")
+   cp -a "${XDG_STATE_HOME:-$HOME/.local/state}/koinon/go" "$backup/state"
+   ```
+
+   If you use `--state-dir`, copy that directory instead. Keep the backup until the
+   rollback window ends.
+3. Continue the upgrade. After a Homebrew upgrade, restart the stopped daemon by running
+   `koinon install` with the upgraded binary and the same installation options. Include
+   `--system` for macOS system mode and any custom `--prefix` or `--state-dir`.
+
+### Restore the schema 40 backup
+
+Stop the daemon as above. Save the schema 41 state in a separate private directory and
+restore a copy of the schema 40 backup to the configured state directory. The backup
+contains the secret, signing keys and remote sign-ins as of the copy. Restoring it also
+undoes revocations saved after that time.
+
+Before the first v0.13.7 start, move any restored `remote-dashboard.json` and
+`dashboard-address.json` out of the restored state directory and keep them private. This
+keeps both optional listeners off during recovery. Start v0.13.7 against the restored state.
+Run `koinon remote disable` to end restored remote logins and set a new password with
+`koinon maintainer secret set`. Reapply post-backup key changes and revocations before
+reconfiguring either listener.
+
+### State directory and compatibility
+
 The Go default state root is `~/.local/state/koinon/go` (or `$XDG_STATE_HOME/koinon/go`). It
 holds `state.sqlite3`, the private secret and daemon lock, and the `port` file that `koinon
 install --port` writes. Directories are owned by the current UID and private; credentials never
@@ -994,10 +1048,13 @@ schema 39 for signed maintainer actions (#693), and a v0.11.x binary refuses a s
 so a v0.12.0 store cannot go back to v0.11.x. v0.13.0 and v0.13.1 keep schema 39. v0.13.2
 moves the store to schema 40 for decision cards that name agents on another computer (#746),
 and a v0.13.1 or earlier binary refuses a schema 40 store, so a v0.13.2 store cannot go back to
-v0.13.1 or earlier. v0.13.3 through v0.13.7 keep schema 40. The sender-session change
-(#883) upgrades the store to schema 41. After the migration, binaries through v0.13.7
-refuse the store. Schema 29 originally added
-the secret's salted-key table; upgrading a pre-secret store starts with no secret set.
+v0.13.1 or earlier. v0.13.3 through v0.13.7 keep schema 40. v0.13.8 upgrades the store
+to schema 41 for sender-session attribution (#883). After the migration, binaries through
+v0.13.7 refuse the store. A rollback to v0.13.7 requires a private pre-upgrade schema 40
+backup of the state root. See the backup and rollback steps below.
+
+Schema 29 originally added the secret's salted-key table; upgrading a pre-secret store
+starts with no secret set.
 
 The daemon applies supported Go schema migrations transactionally and refuses an unknown
 future schema. `koinon status` reports health, storage, delivery and retention counts. The

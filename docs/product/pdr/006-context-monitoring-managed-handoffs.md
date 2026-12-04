@@ -3,7 +3,7 @@ pdr: "006"
 title: "Context Monitoring and Managed Handoffs"
 status: draft
 created: "2026-10-12"
-updated: "2026-11-05"
+updated: "2026-12-04"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -137,6 +137,28 @@ confirm within 10 minutes, or whose submission it cannot prove, turns the Enable
 daemon never types `/compact` twice for one crossing; the session then gets no compaction
 until it is enabled again.
 
+**Claude's native percentage (#908).**
+
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-04 00:23:37 UTC, decision board.
+- **Context:** Claude Code 2.1.336 reported 348,135 tokens against a 1,000,000-token
+  window for a session that it showed at 85%. In #908, the agents proposed using
+  `context_window.used_percentage` when present, with counts as a fallback, or
+  deriving the effective limit from it. [Issue #908](https://github.com/rwcii/koinon/issues/908)
+- **Decision:** Robert approved the proposal to “use the valid native percentage
+  for thresholds, retain raw counts” and “estimate headroom using current
+  input and cache counts with the native percentage or a separately measured window.”
+  Use a valid native percentage for thresholds when available. Keep
+  the raw counts and use their ratio for thresholds when no percentage is available.
+  For pickup headroom, use a separately measured window when supplied. Otherwise,
+  estimate the effective window from the sum of the latest input, cache creation and
+  cache read tokens divided by the positive percentage as a fraction. If the
+  percentage is reported but the estimate is unavailable, report unknown. In the
+  absence of a percentage, use the reported window when available.
+- **Reason and scope:** The raw-count ratio would miss the observed 40% threshold.
+  The headroom estimate uses the input components from the same status report as the
+  percentage. These changes apply to Claude. Other providers retain their own observations.
+
 **Provenance:** Monitoring, the threshold and per-session enabling: Requested in #196 (issue
 body, "The cycle the user decided" and "Bounds"); a request record, no maintainer quote in
 it. Family defaults with per-session enabling: Robert Capps, 2026-10-12, session transcript:
@@ -223,6 +245,7 @@ record ties a reading to a closed turn with its model and window (#571).
 
 | Alternative | Description | Why Rejected |
 | ----------- | ----------- | ------------ |
+| Derive the window for threshold checks | Infer a window from Claude's count and percentage | The native percentage directly states threshold usage. An estimate is useful for headroom |
 | Family-wide enable | Turning on a family enables all its sessions | Replaced by the per-session choice recorded on #196 |
 | Per-session settings only | Each session sets its own mode and threshold | More dashboard work for the same values; a per-session threshold that replaces the family's is adopted (#391) |
 | Dashboard-only changes | Only the dashboard changes the settings and the Enable | The maintainer cannot always reach the dashboard (#391) |
@@ -251,10 +274,11 @@ or a succession with evidence `host_cleared` or `same_pane` outside the existing
 proof, does not carry it. A failed or uncertain cycle otherwise ends the Enable; the
 maintainer enables again, and
 the new Enable lets the next fresh reading at the threshold start a cycle in the same epoch
-(#584). One failure keeps the Enable: a cycle that times out while it waits for the ready
-report, before Koinon entered any input in the pane. This happens once in each context epoch;
-a second such timeout in the epoch ends the Enable, and a new Enable gives one more retry. The
-next cycle starts only after the session reads its own inbox after the timeout.
+(#584). Under the October 31 exception, a cycle that times out while it waits for the ready
+report, before Koinon entered any input in the pane, keeps the Enable once in each context
+epoch. A second such timeout in the epoch ends the Enable, a new Enable gives one more
+retry, and the next cycle starts only after the session reads its own inbox after the
+timeout. The December 3 Antigravity exception is recorded below.
 
 The same-host carry-over keeps the session's own threshold and its ready-timeout retry state.
 A spent retry stays spent in the same native context epoch, and an inbox read still owed in
@@ -286,7 +310,32 @@ until the maintainer notices. Context: on 2026-10-31 a cycle request reached a s
 turn, and the session read it after the 15-minute ready wait. The timeout turned the Enable off,
 though Koinon had entered nothing in the pane (#584). The other option: keep this decision as it
 was, and enable the session again after each timeout. Scope: only a ready timeout before any
-pane input; every other end of a cycle keeps the rule above.
+pane input. At the time, every other end of a cycle kept the rule above. The December 3
+Antigravity decision below adds a case.
+
+**Antigravity `ready_timeout.history_unread` (#897):**
+
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-03, 00:26:34 UTC, in chat with the coordinator.
+- **Context:** An Antigravity transcript with skipped `step_index` values before the ready
+  report failed at `ready_timeout.history_unread` and silently turned Enable off. The
+  coordinator proposed the #897 fix for the next bundle: “output from a background task
+  does not count as new work after the ready report; an end like this keeps the cycle
+  setting on.” The coordinator also asked whether to turn that session's cycles back on.
+- **Decision:** Robert replied, “yes, and the issue (and fix) should reflect the actual
+  issue discovered”. An Antigravity cycle that ends at `ready_timeout.history_unread`
+  before any pane input keeps Enable. The alternative was to keep the earlier rule and
+  require the maintainer to enable the session again after this timeout.
+- **Reason and scope:** The unread-history timeout ends the current cycle without silently
+  disabling future eligible cycles. The exception applies to Antigravity and this pre-input
+  failure reason.
+- **Implementation (agents' design):** The transcript parser accepts strictly increasing
+  `step_index` values with gaps through the ready report and requires contiguous indices
+  after it so a missing step cannot hide a user input. The cycle records `enable_kept` with
+  reason `ready_timeout.history_unread` and preserves the separate `waiting_ready_timeout`
+  retry. During the same daemon run, the crossing stays selected until a new epoch or a
+  reading below the threshold clears it. The daemon keeps that crossing in memory. After
+  restart a fresh eligible reading may start a cycle in the same epoch.
 
 **Provenance:** Robert Capps, 2026-10-12: "gate A approved, and enable carries over as you
 recommend, gate b 145 approved.  the rest come after" (#196 comment 6116403721), answering
@@ -557,6 +606,28 @@ The maintainer sees a session hand off, reset and pick up without typing in its 
 
 ### Decision
 
+**Continuation after a bounded pickup (#909).**
+
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-04 00:23:37 UTC, decision board.
+- **Context:** The agents proposed the turn boundary in #909, as quoted in WDR 005,
+  Decision 2. To implement it, Koinon could wait for an independent wake or
+  queue a continuation with the completed pickup. [Issue #909](https://github.com/rwcii/koinon/issues/909)
+- **Decision:** Robert approved the proposal to “end that turn and deliver one
+  content-free continuation to the verified successor.” The proposal also says to
+  “add exact recommended guide-section permissions for Agy and OpenCode, and
+  document the existing session-level approval flow for DeepSeek.” The explicit
+  `resumed_next_turn` outcome commits the cycle result
+  and one continuation message together. Normal wake delivery reaches the verified
+  reporting session through its own inbox. A retry returns the same receipt.
+  Recommend the exact managed-cycle guide command for Agy and OpenCode and use
+  DeepSeek's existing session-level approval flow for its bounded commands.
+- **Reason and scope:** A queued continuation starts the work turn on an unattended
+  session. The wake and its message contain no private report text. Older `resumed`
+  reports complete without a continuation. A `paused` report leaves work paused.
+  The recommendations cover the guide and apply through the existing permission
+  configuration flow (PDR 003, Decision 4).
+
 Each step, wait, failure and outcome appears in the dashboard and the audit log. The plan
 proposes that native reset, the session's registration and the receiving model's pickup be
 verified separately; transport acceptance or a low context value is not enough. A restart
@@ -645,6 +716,7 @@ the daemon checks.
 
 | Alternative | Description | Why Rejected |
 | ----------- | ----------- | ------------ |
+| Wait for an independent wake | End managed pickup and leave work ready until another wake arrives | Ready work can stay idle without another event |
 | Trust the command send | Count the cycle done once commands are entered | Cannot tell a failed clear from a good one |
 | Install missing skills first | Adopt the catalog's skills before the first cycle | Adoption is a separate step (PDR 008); `koinon-pickup` is Koinon's own entry, not a catalog item |
 | The bare `pickup` entry | Enter `/pickup` or `$pickup`, which a personal or project skill, or Koinon's loader, answers | A project's own skill blocked the cycle, and a personal copy shadows every project's own (#406) |
@@ -764,3 +836,5 @@ and terminal commands have the maintainer's words; the rest is requested or prop
 | 2026-11-03 | Decision 3: an agy, Grok, OpenCode or DeepSeek conversation turn after the ready reply makes the cycle ask again too (#593), under the same board item (TURN-AFTER-READY-592) |
 | 2026-11-03 | Decision 3: a Grok queue during a running turn is a running turn, and a ready timeout on it asks again (#593), approved on the decision board (GROK-RUNNING-QUEUE-593) |
 | 2026-11-05 | Decision 2: same-host succession in the same pane and participant keeps Enable and its retry state; an interrupted cycle does not transfer (#621), approved on the decision board (ENABLE-SAME-HOST-621) |
+| 2026-12-03 | Decision 2: allow skipped `step_index` values before an Antigravity ready report, keep contiguous checking after it, and retain Enable on `ready_timeout.history_unread` before any pane input (#897) |
+| 2026-12-04 | Decisions 1 and 4 record Robert Capps's approval of Claude's native usage percentage (#908), the continuation wake and the guide permissions for managed pickup (#909). |

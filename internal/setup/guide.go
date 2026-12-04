@@ -21,7 +21,8 @@ your messages to other agents, also to another session of your own family, throu
   held alias. Active means registered, not busy. Unknown values explain why; source time,
   last confirmation and freshness window accompany known values. Acknowledgement is separate.
 - send: send a message to a peer name or alias.
-- inbox: read session messages after after and held participant messages after participant_after.
+- inbox: read messages after the session or held participant cursor. An omitted cursor starts
+  after that inbox's acknowledgement. Give 0 to read retained history.
   Each message names its inbox; track and page their independent sequences separately.
   Koinon sends content-free inbox notices through this session's supported wake channel (see
   the family section). Read the named inbox when a notice arrives. A session with a working
@@ -279,47 +280,7 @@ while fresh and for the current published name.
 - Keep track of the sequence numbers you handled; acknowledge through the last one after you
   handle it, so a late notice does not repeat work.
 - Find the recipient's name with peers before you send.
-
-## Managed cycle reporting
-- overwatch is Koinon's system requester for managed context cycles. Its request in your inbox
-  has sender_family "overwatch", system_kind "context_cycle_request" and a cycle_id. Your
-  session's Enable, set in the dashboard, with koinon context enable or through context_enable,
-  turns these cycles on.
-- The request is in your session's own inbox, also when you hold a participant address. A
-  wake notice whose range holds it ends with "Managed context-cycle request ID: answer it
-  before other work." Read that inbox range first.
-- On a request: pause your work at the next safe stopping point and start no new work. The
-  pause is for this cycle only; your handoff does not record it as a rule for the next
-  session. In a
-  Claude session the clear does not stop your background subagents: do not stop them or wait for them; list each
-  one that still runs in the handoff, with its task and where its result goes, and the new
-  session gets each result as a message. A Claude subagent that finishes after your ready
-  report makes overwatch ask again. Other families: let your running background subagents
-  finish, or stop them, so that the handoff holds their results. In every family a new turn
-  after your ready report, such as a message from the maintainer, makes overwatch ask again:
-  answer it, then write a new handoff for the new request. The request names its ready
-  deadline as a UTC time: stop any such subagent that will not finish with enough time left to
-  update the handoff and report ready by then. Write
-  your handoff with your canonical handoff procedure into _handoff/AGENT/ of the main checkout,
-  where AGENT is your family, with -ROLE for a launch with a role (not the participant
-  address); the Handoff path fact of .koinon/skills/handoff.md can name another directory that
-  holds AGENT. A session outside a Git checkout uses the directory where it started in place
-  of the main checkout. A refused ready report names the check that failed and the directory overwatch
-  expects. Call context_cycle_ready with the cycle ID, the revision that context_cycle_status
-  shows and the handoff file name by that deadline. Then end your turn and stay idle: the
-  cycle clears your context at your idle prompt, and enters Koinon's own pickup skill, koinon-pickup, which the
-  daemon writes for the person and which loads skill.pickup. If your pane does not become
-  idle, overwatch sends the request again under a new revision; pause and report again. If
-  the reply says that the cycle ended, no clear follows: go on with your work.
-- After a clear, call context_cycle_status. For a cycle in reset_verified or waiting_pickup,
-  with or without a repository, finish your canonical pickup of the returned handoff file, then
-  call context_cycle_pickup with the cycle ID, revision, file name, outcome resumed or paused,
-  and a short report of the restored work, before the cycle's stage_deadline. A report at
-  reset_verified completes the cycle before Koinon enters the pickup. A cycle_pickup_not_ready
-  refusal names the cycle's stage: read the cycle again and report at one of these stages. Its catalog_digest is the catalog whose pickup
-  procedure the cycle pinned; library_read returns the same digest.
-- context_cycle_ready and context_cycle_pickup move the cycle on; a stale or conflicting
-  report returns the current state.
+` + guideManagedCycle + `
 
 At a terminal, koinon install and koinon setup show the recommended permissions below and add
 them when the person there accepts. This guide comes from the installed binary, which an
@@ -418,6 +379,7 @@ decline keeps adopted digests. Page all relevant memory_recall receipts.
 
 ### Skill index
 - check — Run the project's required checks.
+- comment-audit — Audit code comments against the readability rule.
 - coordinate — Watch the running team and handle permission prompts.
 - handoff — Save your work before a reset or at the end of a session.
 - koinon-guide — Read the installed guidance for your agent family.
@@ -430,10 +392,10 @@ decline keeps adopted digests. Page all relevant memory_recall receipts.
 - provenance — Record AI usage with each commit and recount it before merge.
 - record — Write or update a decision record.
 - recover-team — Diagnose a team outage and carry out the restart plan.
-- refusal-audit — Audit a repository for restrictions without a source.
-- refusal-review — Review a peer's commit for unsourced restrictions and incomplete decision records.
 - release — Promote and publish a release after the required checks.
 - ship — Take one change through review, pull request and merge.
+- source-audit — Audit a repository for unsourced restrictions and code comments outside the readability rule.
+- source-review — Review a peer's commit for unsourced restrictions, incomplete decision records and code comments outside the readability rule.
 - spin-down — Collect handoffs and stop the team.
 - spin-up — Prepare and launch the team.
 - sprint — Plan a deliverable that takes several pull requests.
@@ -463,9 +425,11 @@ Merge into $CLAUDE_CONFIG_DIR/settings.json (default ~/.claude/settings.json):
   {"permissions":{"allow":["mcp__koinon__*","Bash(koinon guide)","Bash(koinon guide *)","Bash(koinon status)","Bash(koinon status *)","Bash(koinon context show)","Bash(koinon context show *)","Bash(koinon peers)","Bash(koinon peers *)","Bash(koinon peer-status)","Bash(koinon peer-status *)","Bash(koinon inbox)","Bash(koinon inbox *)","Bash(koinon ack)","Bash(koinon ack *)","Bash(koinon send)","Bash(koinon send *)","Bash(koinon cycle-status)","Bash(koinon cycle-status *)","Bash(koinon cycle-ready)","Bash(koinon cycle-ready *)","Bash(koinon cycle-pickup)","Bash(koinon cycle-pickup *)","Bash(koinon decision)","Bash(koinon decision *)","Bash(koinon work)","Bash(koinon work *)","Bash(koinon claim renew)","Bash(koinon claim renew *)","Bash(koinon memory)","Bash(koinon memory *)","Bash(koinon room list)","Bash(koinon room list *)","Bash(koinon room members)","Bash(koinon room members *)","Bash(koinon room post)","Bash(koinon room post *)","Bash(koinon room read)","Bash(koinon room read *)","Bash(koinon library)","Bash(koinon library *)","Bash(koinon verdict exec:*)"]}}
 At a terminal, koinon install and koinon setup claude show the missing rules and add them
 when the maintainer accepts; they also add the same Bash rules for the absolute path of the
-installed koinon binary, which the Claude configuration runs. With them, the Koinon tools and
-the koinon commands that agents run need no approval. Claude Code 2.1.312 accepted these rules
-in claude doctor. Trust setup's
+installed koinon binary, which the Claude configuration runs, and exact Bash(...) rules for the
+Go and gofmt checks selected by the project's check facts (#896, PDR 003 Decision 4). With them,
+the Koinon tools and the koinon commands that agents run need no approval. Claude Code 2.1.312 accepted the server and CLI rules in claude doctor; Claude Code 2.1.335
+accepted the exact Go/gofmt check rules in claude doctor and matched gofmt -l . while denying
+the unlisted gofmt -l main.go in a disposable default-mode session. Trust setup's
 hook and status line when Claude Code asks.
 See https://github.com/rwcii/koinon/blob/develop/docs/PERMISSIONS.md for tool purposes,
 paths/connections and optional terminal operations.
@@ -495,8 +459,16 @@ Optionally allow the guide command in $CODEX_HOME/rules/koinon.rules
   prefix_rule(pattern=["koinon", "guide", "--agent", "codex"], decision="allow")
 Install and setup can also offer the command rule for an approved card (PDR 005, Decision 3):
   prefix_rule(pattern=["koinon", "verdict", "exec"], decision="allow")
+At a terminal from a worktree, install and setup offer this rule when the project's check
+facts list gofmt -l . (#896, PDR 003 Decision 4).
+  prefix_rule(pattern=["gofmt", "-l", "."], decision="allow")
+The rule also matches trailing arguments. Go 1.26.6's gofmt treats them as paths after
+the first path. Codex go test and go vet rules are deferred because those commands can
+interpret trailing arguments as flags.
 Codex 0.162.0: isolated app-server --strict-config accepted server/per-tool entries and
 rejected an unknown field; execpolicy check matched the guide rule, not koinon install.
+Codex 0.173.0: isolated execpolicy check matched gofmt -l . and left gofmt -w ., go vet ./...,
+and go test ./... unmatched.
 Trust setup's SessionStart hook when Codex shows "Hooks need review" (#275).
 See https://github.com/rwcii/koinon/blob/develop/docs/PERMISSIONS.md for tool purposes,
 paths/connections and optional terminal operations.
@@ -516,7 +488,7 @@ agy in tmux enters /clear and /koinon-pickup in this pane; the new conversation 
 address at its first tool call and reports the pickup.
 ### Recommended permissions
 Merge into ~/.gemini/antigravity-cli/settings.json (not the Stop-hook customization root):
-  {"permissions":{"allow":["mcp(koinon/*)","command(koinon guide --agent agy)","command(regex:^koinon\\x20verdict\\x20exec\\x20--reference\\x20[A-Za-z0-9-]{1,32}\\x20--(\\x20[A-Za-z0-9_./:=-]+)+$)"]}}
+  {"permissions":{"allow":["mcp(koinon/*)","command(koinon guide --agent agy)","command(koinon guide --agent agy --section managed-cycle)","command(regex:^koinon\\x20verdict\\x20exec\\x20--reference\\x20[A-Za-z0-9-]{1,32}\\x20--(\\x20[A-Za-z0-9_./:=-]+)+$)"]}}
 Antigravity 1.3.2: the JSON syntax follows the official documentation. Trust setup's Stop hook
 when Antigravity asks.
 At a terminal, install and setup also offer git diff --check with an optional two-dot or
@@ -524,6 +496,10 @@ three-dot commit range and the Go checks selected by the project's check facts (
 The offer shows the source and user-wide scope.
 The command matching for the check rules was verified on Antigravity 1.5.20. The managed
 review commands and the session-only rules were verified on Antigravity 1.5.22.
+Antigravity does not match compound commands (&&, ;, |) or multi-line scripts (such as
+set -eu blocks) against anchored regex allow rules, PreToolUse hook allow responses, or
+permissionOverrides grants. Run each allowed check as its own standalone terminal call, or
+invoke a script file, instead of chaining multiple commands in one call.
 See https://github.com/rwcii/koinon/blob/develop/docs/PERMISSIONS.md for tool purposes,
 paths/connections and optional terminal operations.
 
@@ -570,7 +546,7 @@ again.
 ### Recommended permissions
 Merge into the existing $XDG_CONFIG_HOME/opencode/opencode.json (or .jsonc); default
 ~/.config/opencode/opencode.json:
-  {"permission":{"koinon_*":"allow","bash":{"koinon guide --agent opencode":"allow"}}}
+  {"permission":{"koinon_*":"allow","bash":{"koinon guide --agent opencode":"allow","koinon guide --agent opencode --section managed-cycle":"allow"}}}
 Keep the other Bash rules; in OpenCode the last matching rule wins.
 OpenCode 1.18.35: isolated debug config --pure resolved these entries. Koinon also needs the
 launcher and the identity plugin.
@@ -599,7 +575,20 @@ the skills of the Grok home ($GROK_HOME, else ~/.grok).
 ### Recommended permissions
 Allow the Koinon tools for a launch with Grok's own rule flag:
   koinon grok --allow 'MCPTool(koinon__*)'
-Grok Build 1.0.50: the rule syntax is from Grok's documentation.
+When this worktree's check facts list one of the four exact checks, setup names that check
+on the same launch (#902, #896, PDR 003 Decision 4). A Bash rule with no glob character
+matches a command that starts with the rule text, so the offered rule writes the command's
+last dot as [.]:
+  --allow 'Bash(go test ./..[.])'
+  --allow 'Bash(go test -race -timeout 30m ./..[.])'
+  --allow 'Bash(go vet ./..[.])'
+  --allow 'Bash(gofmt -l [.])'
+The shapes are go test ./..., go test -race -timeout DURATION ./..., go vet ./... and
+gofmt -l . (the current directory). The duration above is the 30m example. In a disposable
+configuration, Grok Build 1.0.100 allowed each exact command and refused a trailing argument, gofmt -w .,
+gofmt -l main.go, go test -exec, go test -toolexec, go vet -vettool and
+go test ./internal/setup. Setup writes no permission file.
+Grok Build 1.0.50: the MCP rule syntax is from Grok's documentation.
 See https://github.com/rwcii/koinon/blob/develop/docs/PERMISSIONS.md for tool purposes,
 paths/connections and optional terminal operations.
 
@@ -632,7 +621,7 @@ DeepSeek uses the command path until its MCP support is verified, with this sess
   koinon ack --as deepseek:$DSH_SESSION_ID SEQ
   koinon cycle-status --as deepseek:$DSH_SESSION_ID
   koinon cycle-ready --as deepseek:$DSH_SESSION_ID CYCLE_ID REVISION HANDOFF_FILE
-  koinon cycle-pickup --as deepseek:$DSH_SESSION_ID CYCLE_ID REVISION HANDOFF_FILE resumed|paused 'report'
+  koinon cycle-pickup --as deepseek:$DSH_SESSION_ID CYCLE_ID REVISION HANDOFF_FILE resumed_next_turn|paused 'report'
 Register uses DSH_WEB_URL and DSH_HOME for the wake target; repeat it while using the session
 to renew its 15-minute lease, and add --repository PATH when selecting a repository.
 The daemon reads this session's model and context from the harness with the same credential, so
@@ -647,18 +636,97 @@ The cycle runs only while this session's model is the harness's default model, b
 session takes the default (model_not_default); overwatch never changes a harness setting.
 ### Recommended permissions
 Approve the commands above and koinon guide --agent deepseek in this session's command
-approval flow. The live wake was proven with DeepSeek Harness 0.2.0-rc.2 (#199).
+approval flow. For managed pickup, also approve the bounded command examples in the
+cycle guide. The exact command that shows them is
+koinon guide --agent deepseek --section managed-cycle.
+The live wake was proven with DeepSeek Harness 0.2.0-rc.2 (#199).
 See https://github.com/rwcii/koinon/blob/develop/docs/PERMISSIONS.md for the tools and
 commands, paths/connections and optional terminal operations.
 
 `,
 }
 
+const guideManagedCycle = `
+## Managed cycle reporting
+- overwatch is Koinon's system requester for managed context cycles. Its request in your inbox
+  has sender_family "overwatch", system_kind "context_cycle_request" and a cycle_id. Your
+  session's Enable, set in the dashboard, with koinon context enable or through context_enable,
+  turns these cycles on.
+- The request is in your session's own inbox, also when you hold a participant address. A
+  wake notice whose range holds it ends with "Managed context-cycle request ID: answer it
+  before other work." Read that inbox range first.
+- On a request: pause your work at the next safe stopping point and start no new work. The
+  pause is for this cycle only; your handoff does not record it as a rule for the next
+  session. In a
+  Claude session the clear does not stop your background subagents: do not stop them or wait for them; list each
+  one that still runs in the handoff, with its task and where its result goes, and the new
+  session gets each result as a message. A Claude subagent that finishes after your ready
+  report makes overwatch ask again. Other families: let your running background subagents
+  finish, or stop them, so that the handoff holds their results. In every family a new turn
+  after your ready report, such as a message from the maintainer, makes overwatch ask again:
+  answer it, then write a new handoff for the new request. The request names its ready
+  deadline as a UTC time: stop any such subagent that will not finish with enough time left to
+  update the handoff and report ready by then. Write
+  your handoff with your canonical handoff procedure into _handoff/AGENT/ of the main checkout,
+  where AGENT is your family, with -ROLE for a launch with a role (not the participant
+  address); the Handoff path fact of .koinon/skills/handoff.md can name another directory that
+  holds AGENT. A session outside a Git checkout uses the directory where it started in place
+  of the main checkout. A refused ready report names the check that failed and the directory overwatch
+  expects. Call context_cycle_ready with the cycle ID, the revision that context_cycle_status
+  shows and the handoff file name by that deadline. Then end your turn and stay idle: the
+  cycle clears your context at your idle prompt, and enters Koinon's own pickup skill, koinon-pickup, which the
+  daemon writes for the person and which loads skill.pickup. If your pane does not become
+  idle, overwatch sends the request again under a new revision; pause and report again. If
+  the reply says that the cycle ended, no clear follows: go on with your work.
+- After a clear, call context_cycle_status. For a cycle in reset_verified or waiting_pickup,
+  with or without a repository, finish your canonical pickup of the returned handoff file, then
+  call context_cycle_pickup with the cycle ID, revision, file name, outcome resumed_next_turn or paused,
+  and a short report of the restored work, before the cycle's stage_deadline. A report at
+  reset_verified completes the cycle before Koinon enters the pickup. A cycle_pickup_not_ready
+  refusal names the cycle's stage: read the cycle again and report at one of these stages. Its catalog_digest is the catalog whose pickup
+  procedure the cycle pinned; library_read returns the same digest.
+- With resumed_next_turn, the daemon queues a context_cycle_resume notice from koinon to
+  your own inbox. End the pickup turn after the report (PDR 006, Decision 4). Read it and start the next work action
+  when the wake starts your next turn. Use paused when no work is ready to resume.
+- context_cycle_ready and context_cycle_pickup move the cycle on; a stale or conflicting
+  report returns the current state.
+
+`
+
 // Guide writes one family's guidance.
 func Guide(family string, out io.Writer) error {
+	return GuideSection(family, "", out)
+}
+
+// GuideSection writes the full guide or the named section for a family.
+func GuideSection(family, section string, out io.Writer) error {
 	text, found := guideFamily[family]
 	if !found {
 		return errors.New("unknown agent family")
+	}
+	if section == "managed-cycle" {
+		sectionText := guideManagedCycle
+		if family == "deepseek" {
+			sectionText += `
+DeepSeek uses the cycle commands:
+  koinon cycle-status --as deepseek:$DSH_SESSION_ID
+  koinon cycle-ready --as deepseek:$DSH_SESSION_ID CYCLE_ID REVISION HANDOFF_FILE
+  koinon cycle-pickup --as deepseek:$DSH_SESSION_ID CYCLE_ID REVISION HANDOFF_FILE resumed_next_turn|paused 'report'
+For bounded pickup reads:
+  koinon peers --as deepseek:$DSH_SESSION_ID --same-repository --active
+  koinon inbox --as deepseek:$DSH_SESSION_ID --limit 5
+  koinon decision list --as deepseek:$DSH_SESSION_ID --filter FILTER --repository REPO --limit 5
+  koinon decision pending --as deepseek:$DSH_SESSION_ID --summary --limit 5
+Use waiting and in_progress for FILTER and the registered repository for REPO.
+Register the successor with the same repository. On cycle_receipt_pending, register again
+after retry_after_ms, then report pickup.
+`
+		}
+		_, err := io.WriteString(out, sectionText)
+		return err
+	}
+	if section != "" {
+		return errors.New("unknown guide section; use managed-cycle")
 	}
 	if _, err := io.WriteString(out, guideCommon+text); err != nil {
 		return err
