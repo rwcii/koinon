@@ -488,6 +488,9 @@ func (s *Store) contextRowOf(session Session, enable ContextEnable, now int64) c
 	k := Key{session.Family, session.ID}
 	policy := s.sessionContextPolicy(session.Family, enable)
 	evidence := s.contextEvidence(k)
+	// Take the read-time clock after reading evidence so a status-line refresh arriving
+	// between listing start and contextEvidence does not look future-dated (#910).
+	rowNow := max(now, s.now().UnixMilli())
 	s.observed.mu.Lock()
 	latched := s.latches.latched(k, evidence, policy.Threshold)
 	s.observed.mu.Unlock()
@@ -496,11 +499,11 @@ func (s *Store) contextRowOf(session Session, enable ContextEnable, now int64) c
 	conflict, _ := overwatchNameHeld(context.Background(), s.db)
 	awaiting, _ := awaitingRead(context.Background(), s.db, k, enable.Revision, evidence.Epoch)
 	eligible, reason := SelectContextTrigger(ContextTriggerInput{Active: session.State == "active", Enabled: enable.Enabled, Policy: policy,
-		CycleAvailable: available, OverwatchConflict: conflict, Evidence: evidence, Now: now, LatchedEpoch: latched, AwaitingRead: awaiting})
+		CycleAvailable: available, OverwatchConflict: conflict, Evidence: evidence, Now: rowNow, LatchedEpoch: latched, AwaitingRead: awaiting})
 	row := contextRow{Enable: enable, Mode: policy.Mode, Threshold: policy.Threshold, Available: available, Unavailable: probe.Reason,
 		UnavailableStep: probe.Step, Pickup: probe.Entry, Eligible: eligible, Reason: reason, SourceAge: -1, ConfirmAge: -1}
 	if evidence.Found {
-		row.SourceAge, row.ConfirmAge = max(0, now-evidence.SourceAt)/1000, max(0, now-evidence.ConfirmedAt)/1000
+		row.SourceAge, row.ConfirmAge = max(0, rowNow-evidence.SourceAt)/1000, max(0, rowNow-evidence.ConfirmedAt)/1000
 	}
 	if cycles, err := cyclesWhere(context.Background(), s.db, `family=? AND (session_id=? OR successor_id=?) ORDER BY created_at DESC LIMIT 1`,
 		session.Family, session.ID, session.ID); err == nil && len(cycles) > 0 {
