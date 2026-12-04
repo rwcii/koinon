@@ -411,19 +411,22 @@ A cycled agent resumes with its participant address, claims and handoff.
 
 **Push wakes for every agent monitor and coordinator role bounds (#892).**
 - **Decided by:** Robert Capps (push-wake principle, Koinon rollout, and narrower coordinator role); implementation surfaces, caps, and skill details below are **agents' design**.
-- **Date:** 2026-12-02 and 2026-12-04.
+- **Date:** 2026-12-02 (session, recorded in [issue #892](https://github.com/rwcii/koinon/issues/892) and [comment 7357029485](https://github.com/rwcii/koinon/issues/892#issuecomment-7357029485)) and 2026-12-04 (session, recorded in [comment 7405830139](https://github.com/rwcii/koinon/issues/892#issuecomment-7405830139)).
 - **Context:** Coordinators spent ~13% of the weekly limit on timed pane watches, relay
   traffic, and re-checking pairs' work. The question was how Koinon should monitor member
   panes, prompts, and PR/CI state without burning model tokens on timed loops, and how to
   bound the coordinator's role. The options were push wakes built into Koinon for every
   monitor, keeping timed pane/PR watches in the coordinator skill, or hook-only wakes
-  without a host fallback. Robert Capps stated on 2026-12-02: "the issue is the coordinators
-  are doing way more than their role needs", "yes, any monitor that an agent may use should
-  be built this way (push wake), so an agent isn't tempted to build a timed wake", and on
-  2026-12-04: "this should have been rolled out by koinon."
+  without a host fallback. Robert Capps stated on 2026-12-02 (session, recorded in
+  [issue #892](https://github.com/rwcii/koinon/issues/892)): "the issue is the coordinators
+  are doing way more than their role needs"; on 2026-12-02 (session, recorded in
+  [comment 7357029485](https://github.com/rwcii/koinon/issues/892#issuecomment-7357029485)):
+  "yes, any monitor that an agent may use should be built this way (push wake), so an agent
+  isn't tempted to build a timed wake"; and on 2026-12-04 (session, recorded in
+  [comment 7405830139](https://github.com/rwcii/koinon/issues/892#issuecomment-7405830139)):
+  "this should have been rolled out by koinon."
 - **Decision:** Every Koinon monitor uses push wakes rather than timed model wakes, rolled
-  out by Koinon, and the coordinator stays within its coordination role rather than repeating
-  the pair's work.
+  out by Koinon, and the coordinator's scope is narrowed to what the coordination role needs.
 - **Agents' design:** Deliver monitor events as `system_kind: "pane_alert"` through the
   existing content-free wake pipeline with zero timed model wakes:
   1. Hooks report permission waits first (Claude Code `Notification` hook via
@@ -447,10 +450,11 @@ A cycled agent resumes with its participant address, claims and handoff.
      Starting a `team` monitor requires a session registered in a repository (refused with
      `no_repository` otherwise).
   5. `agents/skills/coordinate/SKILL.md` adds a `Role` section (the coordinator reads the
-     observer's report and does not re-check the pair's work with its own tests, gates, diffs,
-     or review subagents), replaces the timed prompt watch with push monitors, omits a
-     post-answer inbox message after answering an approved prompt (messaging only on refused
-     prompts in Section 2 item 6), and links `#853`. Section 3 item 3 holds the `#900`
+     observer's report and does not repeat the pair's review by rerunning its tests, diffs,
+     or review subagents; the WDR 002, Decision 7 completion check and the merge-prompt
+     checks in Section 2 remain required), replaces the timed prompt watch with push monitors,
+     omits a post-answer inbox message after answering an approved prompt (messaging only on
+     refused prompts in Section 2 item 6), and links `#853`. Section 3 item 3 holds the `#900`
      blocking-fact check.
 - **Reason and scope:** Push wakes eliminate recurring model-wake token burn from timed
   polling loops while keeping prompt content out of inboxes; keeping the coordinator out of
@@ -525,6 +529,6 @@ current practice. This record remains a draft.
 | 2026-12-02 | Decision 5: record the approved `manage` skill and team assignments (#829) |
 | 2026-12-02 | Decision 4: clarify the installed Claude executable and command caller across `/clear` (#859) |
 | 2026-12-03 | Decision 5: defer coordinator permission wakes until after v0.13.8 (#892) |
-| 2026-12-04 | Decision 5: ship hooks-first push wakes for all Koinon monitors, unified session-scoped `monitor` subscriptions, and coordinator role bounds (#892) |
+| 2026-12-04 | Decision 5: ship hooks-first push wakes for all Koinon monitors, unified session-scoped `monitor` subscriptions, and coordinator role bounds (2026-12-02 and 2026-12-04 sessions, recorded in #892 and comments 7357029485 and 7405830139) |
 | 2026-12-04 | Decision 1: verify Antigravity's pane when fresh status still says `busy`, and keep deferring on fresh `waiting` (#919) |
 | 2026-12-04 | Decision 5: record the coordinator's deadline plan, merge preparation, CI risk decisions and blocking fact checks (#900) |

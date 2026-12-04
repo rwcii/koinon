@@ -19,8 +19,10 @@ manifest for the members, their panes and their approved work.
 The coordinator assigns work, relays the maintainer's verdicts, writes and checks decision
 cards, and answers permission prompts for approved work. The pair builds, tests, reviews,
 merges branches and watches CI. The writer and the observer message each other directly.
-The coordinator reads the observer's report and does not check the pair's work again: no
-tests, gates, diffs or subagents for it (PDR 002, Decision 5; #892).
+The coordinator reads the observer's report and does not repeat the pair's review (no
+rerunning its tests, diffs or review subagents), except for the completion check in Section 3
+item 6 (WDR 002, Decision 7) and the merge-prompt checks in Section 2 (PDR 002, Decision 5;
+#892).
 
 Install and setup offer per-family review-command allow rules so approved review commands do
 not prompt (see `#853`, `docs/PERMISSIONS.md`, and PDR 003 Decision 4).

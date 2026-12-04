@@ -3,7 +3,7 @@ wdr: "001"
 title: "Decision Records Govern Constraints"
 status: modified
 created: "2026-10-12"
-updated: "2026-12-03"
+updated: "2026-12-04"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -584,3 +584,4 @@ for its review.
 | 2026-12-02 | Decision 7: distinguish project rules recorded in the governing document from one-time approvals evidenced by the approved work (#828) |
 | 2026-12-02 | Decision 6: Robert Capps limited code comments to human readability and approved the #887 scope (`comment-audit`, `source-review` and `source-audit` replacing `refusal-review` and `refusal-audit`) (#887) |
 | 2026-12-03 | Decision 6: distinguish the source review name from the status context, comment kind and lens name (#887) |
+| 2026-12-04 | Rename remaining "refusal review" references in Decisions 1 and 5 and the conclusion to "source review" (#887) |

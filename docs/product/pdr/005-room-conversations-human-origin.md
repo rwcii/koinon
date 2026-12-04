@@ -3,7 +3,7 @@ pdr: "005"
 title: "Room Conversations and Human Origin"
 status: modified
 created: "2026-10-12"
-updated: "2026-12-03"
+updated: "2026-12-04"
 authors:
   - "Robert Capps"
 reviewers: []

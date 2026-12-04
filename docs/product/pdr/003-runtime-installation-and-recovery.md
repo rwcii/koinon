@@ -428,12 +428,14 @@ and Decision 6 gives what it then reports.
   wrote, "The included permissions set should also provide the required permissions to
   actually complete the cleanup"
   ([comment](https://github.com/rwcii/koinon/issues/836#issuecomment-7246175778)).
-  Robert Capps (`rwcii`) added on 2026-11-28, "So before it removes a tree, the agent looks
-  for ignored content with `git status --ignored --short`. It keeps a tree whose ignored
-  content must not be lost, and names that tree in its report."
-  ([comment 7246216794](https://github.com/rwcii/koinon/issues/836#issuecomment-7246216794)).
-- **Agents' implementation design:** Every family makes a review, recheck, observer or repair
-  checkout with `koinon review-worktree add` from the source workspace. The checkout is
+- **Agents' implementation design:** The ignored-content check ("So before it removes a tree,
+  the agent looks for ignored content with `git status --ignored --short`. It keeps a tree
+  whose ignored content must not be lost, and names that tree in its report.", posted under
+  the maintainer's `rwcii` login on 2026-11-28 in
+  [comment 7246216794](https://github.com/rwcii/koinon/issues/836#issuecomment-7246216794))
+  is agents' design rather than Robert Capps's own text. Every family makes a review, recheck,
+  observer or repair checkout with `koinon review-worktree add` from the source workspace. The
+  checkout is
   under `~/.cache/koinon/review-worktrees`. The skill that made it runs
   `koinon review-worktree remove ID` in the same step that records the report. That command
   runs `git status --ignored --short`, checks whether any live process is using the checkout,
@@ -1047,6 +1049,6 @@ the approval of a plan; the rest is shipped behavior the maintainer has not yet 
 | 2026-12-03 | Decision 4: defer Codex `go test` and `go vet` prefix rules due to trailing Go flags, retain `gofmt -l .` for Codex, quote Robert Capps's `#902` direction, and support single-quoted `#877` main checkout roots (#896, #902, #877) |
 | 2026-12-03 | Decision 4: every family removes its review checkout with `koinon review-worktree`, and install offers that cleanup (#836) |
 | 2026-12-04 | Decision 4: offer managed deletion of a single merged local branch for every family and keep checkouts when the macOS live-use probe reports an error (#836) |
-| 2026-12-04 | Decision 4: record the approved deferral of automatic closeout branch deletion to #927 and correct the attribution of the #836 ignored-content instructions |
+| 2026-12-04 | Decision 4: record the approved deferral of automatic closeout branch deletion to #927 and record the #836 ignored-content instructions (comment 7246216794) as agents' design posted under the maintainer's login |
 | 2026-12-04 | Decision 4: offer `gh run rerun` and `gh run view` allow rules for Claude and Codex (#876) |
 | 2026-12-04 | Decision 4: add `koinon check-run` and offer Codex `prefix_rule` grants for exact Go test and vet checks from `.koinon/skills/check.md` (#903) |

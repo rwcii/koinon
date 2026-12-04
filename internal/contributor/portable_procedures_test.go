@@ -12,9 +12,9 @@ import (
 var offeredProcedures = map[string]string{
 	"comment-audit":    "061f63b59643762d8aace152085c19a785836f5f49eead644c2f45c30f9f8460",
 	"preflight":        "ea15c37ecec478c89f7ea3dd73875b419b9c4c2e73c2eb82c4a1deba4aa2e30d",
-	"provenance":       "16e8cd5b0f1e259b6ac929e5d1d70fee2137d7d3ab5beca002118c1f1e873bff",
+	"provenance":       "1844610e4a31cd13143221dcbf5d6e229445562d386e4cd6e8b9ef77dc81f93c",
 	"source-audit":     "063bb0bb9458b90fe66b48b9f7b6cce8caf91c577b29419d2ac0b094dd59c055",
-	"standards-review": "8e3168bbbc2ded30c872c4a873546bf003b916f1d9be16d725d81a1d00efb5d9",
+	"standards-review": "eed8c2ff9e9cd330e09bd22f97a5de318c16b0a151a891331cd1ce83133047af",
 	"record":           "544e325d9fc613544f74fe5308b51233ab12bbce1fc68dd47dd3db2267bcc2b9",
 	"sprint-closeout":  "f720a7d75d3b17e428e695f765c88ceff958d298983d509d33b6c4244d1e469a",
 	"standards-audit":  "01e222ecdc02d18a69bb1ee3086f3097e8f3f3773fcb2df4964038616079f463",

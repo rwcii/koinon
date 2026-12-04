@@ -12,7 +12,9 @@ func TestCoordinatePushWakeAndRole(t *testing.T) {
 	text := read(t, "agents/skills/coordinate/SKILL.md")
 	for _, want := range []string{
 		"## Role",
-		"does not check the pair's work again",
+		"does not repeat the pair's review",
+		"WDR 002, Decision 7",
+		"merge-prompt checks in Section 2",
 		"## 1. Subscribe to push monitors",
 		"Do not build a timed polling loop or a timed model wake",
 		"koinon monitor team start",
@@ -28,6 +30,7 @@ func TestCoordinatePushWakeAndRole(t *testing.T) {
 		}
 	}
 	for _, forbidden := range []string{
+		"does not check the pair's work again",
 		"## 1. Start the prompt watch",
 		"## 3. Check the team at an interval",
 		"Start one watch over each member's pane except your own",

@@ -521,5 +521,5 @@ drift defect are ordinary corrections; they add no product decision.
 | 2026-11-25 | Decision 5: the preflight runner as a setup item and `koinon preflight brief` (#814) |
 | 2026-12-02 | Decision 5: sprint-closeout pair quality facts, the catalog reporter and preflight lens evidence (#858, WDR 003, Decision 3) |
 | 2026-12-02 | Decision 5: offer the preflight report privacy check as a standalone catalog item (#815) |
-| 2026-12-04 | Decision 5: use the preflight receipt procedure in WDR 004, Decision 8 (#917) |
 | 2026-12-02 | Decisions 1 and 5: add `comment-audit` and rename `refusal-review` to `source-review` and `refusal-audit` to `source-audit` (#887, WDR 001, Decision 6) |
+| 2026-12-04 | Decision 5: use the preflight receipt procedure in WDR 004, Decision 8 (#917) |
