@@ -55,7 +55,9 @@ while [ $# -gt 0 ]; do
 	esac
 done
 command -v jq >/dev/null || die "jq is required"
-command -v claude >/dev/null || die "claude is not on PATH"
+if [ -z "$verify" ]; then
+	command -v claude >/dev/null || die "claude is not on PATH"
+fi
 worker_limit=${PREFLIGHT_WORKER_TIMEOUT_SECONDS:-1800}
 case "$worker_limit" in
 ''|*[!0-9]*) die "PREFLIGHT_WORKER_TIMEOUT_SECONDS must be a positive integer" ;;
@@ -230,26 +232,6 @@ git diff --no-ext-diff --no-color --no-textconv --src-prefix=a/ --dst-prefix=b/ 
 file_digest() {
 	git hash-object --no-filters -- "$1"
 }
-model=${PREFLIGHT_MODEL:-opus}
-repository=$(git config --get remote.origin.url || printf '%s' "$common")
-runner_hash=$(file_digest "$0")
-worker_hash=$(file_digest "$(command -v claude)")
-head_tree=$(git rev-parse "$head^{tree}")
-base_tree=$(git rev-parse "$merge_base^{tree}")
-diff_hash=$(file_digest "$work/change.diff")
-key=$(
-	{
-		printf '%s\0' "$repository" "$runner_hash" "$worker_hash" "$model" \
-			"${CLAUDE_CODE_USE_BEDROCK:-}" "${CLAUDE_CODE_USE_VERTEX:-}" "${CLAUDE_CODE_USE_FOUNDRY:-}" \
-			"${ANTHROPIC_BASE_URL:-}" "${ANTHROPIC_DEFAULT_OPUS_MODEL:-}" "${CLAUDE_CODE_EFFORT_LEVEL:-}" \
-			"$head_tree" "$base_tree" "$diff_hash" "$policy"
-		for lens in $lenses; do
-			printf '%s\0' "$lens" "$(brief_of "$lens")"
-		done
-	} | git hash-object --stdin
-)
-cache=$reports/content-v1/$key
-
 artifact_manifest() {
 	location=$1
 	report_digest=$(file_digest "$location/report.md") || return 1
@@ -267,9 +249,12 @@ receipt_source() {
 
 if [ -n "$verify" ]; then
 	dir=$(dirname "$verify")
-	jq -e --arg key "$key" --arg base "$merge_base" '
-		.schema == 1 and .review_content == $key and .merge_base == $base
-	' "$verify" >/dev/null || die "receipt does not match the current review content"
+	key=$(jq -er --arg head "$head" --arg base "$merge_base" '
+		select(.schema == 1 and .head == $head and .merge_base == $base and
+			(.review_content | type == "string") and (.review_content | test("^[0-9a-f]{40}$"))) |
+		.review_content
+	' "$verify" 2>/dev/null) || die "receipt does not match the current review content"
+	cache=$reports/content-v1/$key
 	verified=
 	verified_sources=
 	for lens in $lenses; do
@@ -295,6 +280,26 @@ if [ -n "$verify" ]; then
 	' >/dev/null || die "receipt sources do not match the completed review"
 	exit 0
 fi
+
+model=${PREFLIGHT_MODEL:-opus}
+repository=$(git config --get remote.origin.url || printf '%s' "$common")
+runner_hash=$(file_digest "$0")
+worker_hash=$(file_digest "$(command -v claude)")
+head_tree=$(git rev-parse "$head^{tree}")
+base_tree=$(git rev-parse "$merge_base^{tree}")
+diff_hash=$(file_digest "$work/change.diff")
+key=$(
+	{
+		printf '%s\0' "$repository" "$runner_hash" "$worker_hash" "$model" \
+			"${CLAUDE_CODE_USE_BEDROCK:-}" "${CLAUDE_CODE_USE_VERTEX:-}" "${CLAUDE_CODE_USE_FOUNDRY:-}" \
+			"${ANTHROPIC_BASE_URL:-}" "${ANTHROPIC_DEFAULT_OPUS_MODEL:-}" "${CLAUDE_CODE_EFFORT_LEVEL:-}" \
+			"$head_tree" "$base_tree" "$diff_hash" "$policy"
+		for lens in $lenses; do
+			printf '%s\0' "$lens" "$(brief_of "$lens")"
+		done
+	} | git hash-object --stdin
+)
+cache=$reports/content-v1/$key
 
 mkdir -p "$cache"
 exec 9>"$cache/lock"

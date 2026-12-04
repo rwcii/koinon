@@ -129,3 +129,26 @@ func TestPreflightReceiptConcurrentResumeKeepsCompletedLenses(t *testing.T) {
 		t.Fatalf("completed receipt did not publish: %v %s", err, out)
 	}
 }
+
+func TestPreflightPublishVerifiesReceiptAcrossModelAndWorkerChanges(t *testing.T) {
+	e := newGateEnv(t)
+	repo, head, _ := publishRepository(t, e)
+	reports := t.TempDir()
+	env := []string{"PREFLIGHT_REPORTS=" + reports}
+	if out, err := e.run(t, repo, "preflight-run.sh", append(env, "PREFLIGHT_MODEL=sonnet"), "--base", "origin/develop"); err != nil {
+		t.Fatalf("preflight-run with sonnet: %v %s", err, out)
+	}
+	// Change both PREFLIGHT_MODEL and the installed claude worker digest before publishing.
+	workerPath := filepath.Join(e.bin, "claude")
+	workerBytes, err := os.ReadFile(workerPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(workerPath, append(workerBytes, []byte("\n# updated worker\n")...), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := e.run(t, repo, "preflight-publish.sh", append(env, "PREFLIGHT_MODEL=opus"), "42"); err != nil ||
+		!strings.Contains(out, "success on "+head) {
+		t.Fatalf("publish after model and worker change failed: %v %s", err, out)
+	}
+}
