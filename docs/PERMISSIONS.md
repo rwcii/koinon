@@ -5,9 +5,9 @@ native CLI and installs its owned hooks/plugin. It adds these permission rules w
 at the terminal accepts them (see "Adding the rules at install" below). To merge them by hand,
 add the examples to the existing settings and keep the other entries.
 
-Use the **installed** `koinon guide --agent FAMILY` for runtime guidance. After a managed
-reset, use `--section managed-cycle` for pickup. The installed guide matches the installed
-binary, and an upgrade brings a checkout's changes to it (WDR 002, Decision 4).
+Use the **installed** `koinon guide --agent FAMILY` at startup and after a manual reset.
+After a managed reset, use `--section managed-cycle` for pickup. The installed guide
+matches the installed binary, and an upgrade brings a checkout's changes to it (WDR 002, Decision 4).
 
 ## Adding the rules at install
 

@@ -16,8 +16,9 @@ fresh-session base (WDR 005, Decision 2). Include the skill, guidance, files and
 Use a conservative byte ceiling if tokens cannot be measured. Bound output and report unread or unverified
 evidence with pointers or cursors. Leave work files and transcripts for after the report.
 
-For managed pickup, read `koinon guide --agent FAMILY --section managed-cycle` if available.
-Read your cycle with `context_cycle_status` or
+After a manual reset, read `koinon guide --agent FAMILY`.
+Managed pickup uses `koinon guide --agent FAMILY --section managed-cycle` if available.
+Check `context_cycle_status` or
 `koinon cycle-status --as deepseek:$DSH_SESSION_ID`. For a cycle in
 `reset_verified` or `waiting_pickup`, restore the handoff file named by that reply.
 After orientation, use `context_cycle_pickup` with the current ID, revision, file,

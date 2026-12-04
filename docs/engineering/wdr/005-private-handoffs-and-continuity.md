@@ -155,10 +155,9 @@ own, pickup says so and asks the maintainer what to resume. In a reset cycle run
 - **Date:** 2026-12-04 00:23:37 UTC, decision board.
 - **Context:** On 2026-12-03 in the terminal, Robert said “there's a defect in the
   handoff and pickup skill that needs to be addressed”. The agents' issue #909 measured
-  a manual Claude pickup ending around 49% against a 40% threshold. Its proposal
-  specified, “Pickup reports and stops; the next
-  action starts in the next turn, from the report.” It also proposed fixed read and
-  snapshot budgets. Raising the threshold would allow that pickup to finish without
+  a manual Claude pickup ending around 49% against a 40% threshold. The issue proposed
+  fixed read and snapshot budgets and an end to the pickup turn. Raising the threshold
+  would allow that pickup to finish without
   reducing what it reads. [Issue #909](https://github.com/rwcii/koinon/issues/909)
 - **Decision:** Robert approved a proposal that specifies “a 6 KiB snapshot, a
   20,000-token pickup budget, 8 KiB per skill and a 5 KiB managed-cycle guide.”
@@ -171,9 +170,10 @@ own, pickup says so and asks the maintainer what to resume. In a reset cycle run
   and 5 KiB to the managed-cycle guide.
 - **Reason and scope:** The full-board scan and the same-turn work read consumed the
   recovered context. The token budget and bounded inbox and board reads apply to
-  orientation in both manual and managed pickup. PDR 006, Decision 4 sets the managed turn
-  boundary. In manual pickup, work can continue in the same turn after the orientation
-  report, including further inbox and board pages when needed.
+  orientation in both manual and managed pickup. The approved proposal specifies,
+  “After a managed pickup reports work ready, end that turn”. PDR 006, Decision 4 holds
+  that managed turn boundary. Manual pickup keeps the prior same-turn continuation
+  and can read further inbox and board pages after the orientation report.
   Context headroom is diagnostic.
 
 The skill implements the bounded read with an initial page of five entries per read.
@@ -436,10 +436,11 @@ items in short form. `pickup` reads these sections also when the note is usable,
 snapshot's Goal and success criteria and Resume here in their place, checks each blocker and
 task against the live state without starting a running job or one that finished with success for
 the current head again, reports the goal's hierarchy first, gives this goal when it is asked for
-the goal, and takes the first next step that still applies using the turn boundary in
-PDR 006, Decision 4. Open work goes on while a blocker waits for someone else.
+the goal, and takes the first next step that still applies. Manual pickup can take it after
+reporting in the same turn. Managed pickup follows the turn boundary in PDR 006, Decision 4.
+Open work goes on while a blocker waits for someone else.
 
-**Before #909:** Pickup continued at the first applicable next step in its own turn.
+**Before #909:** Managed pickup continued at the first applicable next step in its own turn.
 
 **Provenance:** Robert Capps, 2026-11-04, terminal: "we need to adjust the koinon-handoff skill.
 handoffs are losing critical context around goals. specifically, the ultimate goal, the current
