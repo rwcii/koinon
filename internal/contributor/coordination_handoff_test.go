@@ -78,7 +78,7 @@ func TestCoordinationAndHandoffFourCycleRequirements(t *testing.T) {
 	}
 	coordText := read(t, filepath.Join("agents", "skills", "coordinate", "SKILL.md"))
 	reviewIdx := strings.Index(coordText, "## Review before you relay")
-	watchIdx := strings.Index(coordText, "## 1. Start the prompt watch")
+	watchIdx := strings.Index(coordText, "## 1. Subscribe to push monitors")
 	if reviewIdx < 0 || watchIdx < 0 || reviewIdx >= watchIdx {
 		t.Errorf("coordinate SKILL.md must place Review before you relay before section 1")
 	}

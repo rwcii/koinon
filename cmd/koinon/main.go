@@ -55,6 +55,8 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 		return reviewWorktreeCommand(ctx, args[1:], out)
 	case "room":
 		return roomCommand(ctx, args[1:], out)
+	case "monitor":
+		return monitorCommand(ctx, args[1:], out)
 	case "decision":
 		return decisionCommand(ctx, args[1:], out)
 	case "verdict":
@@ -467,6 +469,7 @@ const usage = `Usage: koinon install [--prefix DIR] [--state-dir DIR] [--port N]
        koinon hook agy-stop
        koinon hook codex-session-start
        koinon hook claude-status [--command COMMAND]
+       koinon hook claude-notification
        koinon hook agy-status [--command COMMAND]
        koinon hook grok-status [--command COMMAND]
        koinon memory <status|sync|ack|record|recall> --as FAMILY:ID [--consumer KEY] [options]
@@ -477,6 +480,9 @@ const usage = `Usage: koinon install [--prefix DIR] [--state-dir DIR] [--port N]
          --catalog-digest SHA256 --item-digest SHA256 --if-revision N [--pre-edit JSON] [--result JSON]
        koinon preflight brief NAME
        koinon review-worktree add COMMIT | remove ID | apply ID PATCH | checkout ID COMMIT PATH
+       koinon monitor team start|stop --as FAMILY:ID
+       koinon monitor pr start|stop OWNER/REPO NUMBER --as FAMILY:ID
+       koinon monitor list --as FAMILY:ID
        koinon room list --as FAMILY:ID [--after ROOM_ID] [--limit N]
        koinon room members ROOM_ID --as FAMILY:ID [--after ORDINAL] [--limit N]
        koinon room post ROOM_ID BODY --as FAMILY:ID --key KEY --deadline UNIX_SECONDS
@@ -832,8 +838,12 @@ func agentCommand(ctx context.Context, args []string, in io.Reader, out io.Write
 			setup.CodexSessionStart(in, setup.HookEnv{Getenv: os.Getenv, Now: time.Now, Parents: platform.ProcessParents})
 			return nil
 		}
+		if len(args) == 2 && args[1] == "claude-notification" {
+			setup.ClaudeNotification(in, setup.HookEnv{Getenv: os.Getenv, Now: time.Now})
+			return nil
+		}
 		if len(args) != 2 || args[1] != "agy-stop" {
-			return errors.New("unknown hook; use koinon hook agy-stop, agy-status, codex-session-start, claude-status or grok-status")
+			return errors.New("unknown hook; use koinon hook agy-stop, agy-status, codex-session-start, claude-status, claude-notification or grok-status")
 		}
 		return setup.AgyStop(in, out, setup.HookEnv{Getenv: os.Getenv, Now: time.Now})
 	case "guide":

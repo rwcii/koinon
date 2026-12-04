@@ -311,6 +311,7 @@ func (s *Store) Observe(ctx context.Context, o Observation) error {
 		}
 		s.forget(active)
 	}
+	var prevActivity string
 	err = func() error {
 		s.observed.mu.Lock()
 		defer s.observed.mu.Unlock()
@@ -318,6 +319,9 @@ func (s *Store) Observe(ctx context.Context, o Observation) error {
 			s.observed.byKey = map[Key]map[string]storedValue{}
 		}
 		current, found := s.observed.byKey[o.Caller]
+		if found {
+			prevActivity = current["activity"].State
+		}
 		if !found {
 			if len(s.observed.byKey) >= maxObservedSessions {
 				return Refusal{Code: "capacity", Message: "too many observed sessions"}
@@ -359,6 +363,9 @@ func (s *Store) Observe(ctx context.Context, o Observation) error {
 	if err == nil && o.Context != nil {
 		// Cycle admission and epoch fencing write outside the observation lock (#196).
 		s.contextObserved(context.WithoutCancel(ctx), o.Caller)
+	}
+	if err == nil && (o.Activity != nil || o.Context != nil) {
+		s.onObservationMonitor(context.WithoutCancel(ctx), session, prevActivity, o)
 	}
 	return err
 }
