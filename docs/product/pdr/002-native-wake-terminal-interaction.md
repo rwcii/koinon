@@ -411,26 +411,21 @@ A cycled agent resumes with its participant address, claims and handoff.
 
 **Shortest path before a card (#895):**
 
-- **Decided by:** Robert Capps.
-- **Date:** 2026-12-03, by assigning issue #895. The incident report he requested is dated
-  2026-12-02.
-- **Context:** A coordinator wrote cards without reading the code the claims depended on,
+- **Context:** The coordinator's 2026-12-02 incident report, requested by Robert Capps,
+  asked how to avoid unsupported timelines and repeat decision cards. A coordinator wrote
+  cards without reading the code the claims depended on,
   relayed each peer finding as its own card, reported a deadline as not reachable, and kept
   rollback, rehearsal and timing gates on a service with no users. The maintainer found the
   shorter path: ship the package, reuse the index, and skip the recompute. Issue #895
   records that report (https://github.com/rwcii/koinon/issues/895).
-- **Decision:** Before a timeline, a card, or a report that a goal is not possible, the
-  coordinator works out the shortest path from the goal and the known facts.
-  Read the code that each claim depends on. It keeps only the checks that prove correctness.
-  It puts peer findings together before it writes a card. A report that a goal is not
-  possible names at least one alternative that was examined.
-- **Alternatives considered:** relay each peer finding as its own card when it arrives (the
-  cards were withdrawn in turn); report the goal as not possible without an examined
-  alternative (the maintainer then found the shorter path); keep gates that the goal does
-  not need (they blocked a service with no users).
-- **Reason and scope:** `coordinate` is the coordinator's procedure. This changes no runtime
-  behavior. Issue #892 stays open for its permission-wake work; this decision does not
-  change that release scope.
+- **Agents' design:** Before a timeline, a card, or a report that a goal is not possible,
+  the coordinator works out the shortest path from the goal and the known facts.
+  Read the code that each claim depends on. Keep the checks that prove correctness.
+  Put peer findings together before writing a card. A report that a goal is not possible
+  names at least one alternative that was examined.
+- **Reason and scope:** The procedure addresses the unsupported timeline, separate cards and
+  unnecessary gates described in the incident. It applies to the `coordinate` skill.
+  Issue #892 retains the separate permission-wake scope.
 
 ---
 

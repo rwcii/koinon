@@ -585,17 +585,21 @@ or future session.
 
 Schema 22 adds `context_enables`, one private row per session with its Enable switch and
 revision and the session revision, participant address, host and tmux pane it was set for;
-none of these leave the store. The action `context-enable` (`peer`, `revision` of the session
-as shown, `if_revision` of the Enable, `enabled` `on` or `off`) changes one session with its
-audit record. Enabling needs an active session whose family adapter's Probe passes for its
+none of these stored values leave the store. The action `context-enable` (`peer`, the
+session `revision`, optional `fence` from the page, `if_revision` of the Enable, and
+`enabled` `on` or `off`) changes one session with its audit record. The fence is a
+64-character lowercase hexadecimal hash of the shown participant address, host and tmux
+pane. A malformed fence is `invalid_request`. Enabling needs an active session whose family adapter's Probe passes for its
 pinned host and pane (the cycle adapters below; in `native_compaction`, the compaction's own
 checks); otherwise it refuses with
 `context_cycle_unavailable` and writes nothing. Before the adapter's Probe, a session with a
 host process (every family but DeepSeek) whose recorded host is gone, or whose process ID now
 names a process with another start, is unavailable as `host_ended` (#637); a recorded start of
 0 or another read error leaves the decision to the Probe. Disabling is always
-accepted. A changed session refuses `revision_changed`, a changed Enable
-`context_enable_changed`. Deleting a session deletes its Enable.
+accepted. When the session revision has moved, a matching fence permits the action so a
+plain renewal can keep the Enable request valid. A missing or non-matching fence with
+a moved revision is `revision_changed`. A changed Enable is `context_enable_changed`.
+Deleting a session deletes its Enable.
 
 Schema 27 (#391) adds `context_enables.threshold`: a session's own threshold, 1 to 100, or 0
 for its family's threshold. The trigger, the admission and the Sessions page use the session's
@@ -3513,15 +3517,17 @@ from elsewhere. Peer message bodies appear here, escaped, and nowhere else outsi
     `family:id:revision`, and `confirm=purge` for a purge): applies the single action to each
     selected session through its store path, with its own audit record and refusal code
     (`revision_changed`, `maintainer_session`). The notice is `bulk_applied`, or `bulk_partial`
-    when any session was refused; an unknown action or more than 100 selections is
+    when any session was refused. The latter names refused sessions and their reasons when
+    details are available. An unknown action or more than 100 selections is
     `invalid_request`, a known action without a selection is `no_selection` (#442), and a
     purge without the confirmation is `confirmation_required` and changes nothing (#388). The sessions view has a box before each agent session's name.
     `context-on` and `context-off` (#718) turn each selected session's managed context Enable on
-    or off, as `context-enable` does for one session, with an `enable:family:id` value for each
-    selected session: the Enable revision that the page showed. The change is bound to the
-    selected key, not to a name; each session gets its own `context-enable` audit record, and a
-    changed Enable is `context_enable_changed`, an unavailable cycle `context_cycle_unavailable`,
-    and a missing or malformed Enable revision `invalid_request`, for that session only.
+    or off, as `context-enable` does for one session. For each selected session, the page
+    sends `enable:family:id` with the Enable revision and `fence:family:id` with the optional
+    session fence. The selected key binds the change. Each session gets its own
+    `context-enable` audit record. A changed Enable is `context_enable_changed`, an
+    unavailable cycle is `context_cycle_unavailable`, and a missing or malformed Enable
+    revision or malformed fence is `invalid_request` for that session only.
   - `release` (`repository`, `work_id`, `revision`, `generation`, `consumer`): the work release
     of the claim's owner, with the checkpoint `Released by the maintainer from the dashboard`;
     the work event names family and name `maintainer`. Stale values get the work refusal codes.

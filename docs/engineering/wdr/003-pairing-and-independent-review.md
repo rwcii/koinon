@@ -119,11 +119,11 @@ in its own scratch location. The `pair` skill describes the steps.
   were a change to Orca or the Koinon launcher, or a copy that the observer makes.
 - **Decision:** "yes" to the recommendation: the observer makes its own detached checkout of
   the frozen checkpoint, outside the pair's worktree, and removes it after the review. Orca
-  and the Koinon launcher need no change. Amended for #836 (Robert Capps, 2026-11-28,
-  [issue #836](https://github.com/rwcii/koinon/issues/836#issuecomment-7246192685)): that
-  checkout is `koinon review-worktree add` of the full hash, under
-  `~/.cache/koinon/review-worktrees`, and the observer removes it with
-  `koinon review-worktree remove` when the findings are sent (PDR 003).
+  and the Koinon launcher need no change.
+- **Agents' implementation design for #836:** The observer makes the checkout with
+  `koinon review-worktree add` at the full hash under `~/.cache/koinon/review-worktrees`.
+  When the observer sends the findings, it removes the checkout with
+  `koinon review-worktree remove` (PDR 003, Decision 4).
 - **Reason and scope:** the observer reproduces findings at the exact checkpoint without
   writing to the driver's worktree. It applies to each pair, with or without Orca.
 
