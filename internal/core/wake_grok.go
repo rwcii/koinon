@@ -239,9 +239,27 @@ func provenPane(ctx context.Context, h hostTools, pid, start int64, socket, pane
 	return panePID, nil
 }
 
+// grokGhostSuggestion reports whether the shortcut bar below Grok's input box shows a pure
+// ghost prompt suggestion (Grok Build 1.0.100 prompt_suggestions: "Tab/→:accept suggestion"
+// with no "Enter:send" or "Enter:queue" indicator for typed user input, #932).
+func grokGhostSuggestion(below []string) bool {
+	hasSuggestion := false
+	for _, line := range below {
+		lower := strings.ToLower(line)
+		if strings.Contains(lower, "enter:send") || strings.Contains(lower, "enter:queue") {
+			return false
+		}
+		if strings.Contains(lower, "accept suggestion") {
+			hasSuggestion = true
+		}
+	}
+	return hasSuggestion
+}
+
 // grokComposer reads Grok's input box: the last line that starts with the box border and the
 // prompt mark, and every bordered continuation line below it up to the bottom border. It
-// returns the box's text, the lines below the box, and whether a box was found.
+// returns the box's user-typed text (empty when the box holds only a ghost prompt suggestion),
+// the lines below the box, and whether a box was found.
 func grokComposer(screen string) (text string, below []string, found bool) {
 	lines := strings.Split(strings.TrimRight(screen, "\n"), "\n")
 	for i := len(lines) - 1; i >= 0; i-- {
@@ -259,7 +277,11 @@ func grokComposer(screen string) (text string, below []string, found bool) {
 			}
 			parts = append(parts, strings.TrimSpace(strings.TrimSuffix(continuation, "│")))
 		}
-		return strings.TrimSpace(strings.Join(parts, "\n")), lines[j:], true
+		belowLines := lines[j:]
+		if grokGhostSuggestion(belowLines) {
+			return "", belowLines, true
+		}
+		return strings.TrimSpace(strings.Join(parts, "\n")), belowLines, true
 	}
 	return "", nil, false
 }

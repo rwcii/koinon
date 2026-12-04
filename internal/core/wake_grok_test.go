@@ -362,6 +362,12 @@ func TestGrokIdleScreens(t *testing.T) {
 		"  ╭────╮\n  │ ❯     │\n  │   continued draft │\n  ╰────╯\n  Shift+Tab:mode  │  Ctrl+x:shortcuts\n": false,
 		// Conversation text that mentions [stop] is not the running-turn status.
 		"     ❯ Explain the [stop] marker\n" + strings.Replace(box, "%s", "    ", 1) + "  Shift+Tab:mode  │  Ctrl+x:shortcuts\n": true,
+		// Ghost prompt suggestion in an idle box (Grok Build 1.0.100, #932): Tab/→:accept suggestion with no Enter:send.
+		strings.Replace(box, "%s", grokTestNotice, 1) + "  Tab/→:accept suggestion  │  Shift+Tab:mode  │  Ctrl+x:shortcuts\n": true,
+		// Multi-line ghost prompt suggestion in an idle box (#932).
+		"  ╭────╮\n  │ ❯ Koinon inbox │\n  │   Read your Koinon inbox. │\n  ╰────╯\n  Tab/→:accept suggestion  │  Shift+Tab:mode  │  Ctrl+x:shortcuts\n": true,
+		// A real user draft with an inline suggestion still shows Enter:send and is not idle.
+		strings.Replace(box, "%s", "draft", 1) + "  Enter:send  │  Tab/→:accept suggestion  │  Shift+Tab:mode\n": false,
 	} {
 		if got := grokIdle(screen); got != idle {
 			t.Errorf("idle %v, want %v:\n%s", got, idle, screen)
@@ -638,5 +644,27 @@ func TestGrokWakePreEnterFailureThroughTheScheduler(t *testing.T) {
 	d, err = s.MessageOutcome(ctx, Key{sender.Family, sender.ID}, sent.ID)
 	if err != nil || d.DeliveryState != "waiting" || d.WakeReason != "receiver_busy" || d.Notices != 0 || enters != 0 {
 		t.Fatalf("after retry with retained draft: %+v enters=%d err=%v", d, enters, err)
+	}
+}
+
+// #932: an idle Grok pane displaying a ghost prompt suggestion (Tab/→:accept suggestion with
+// no Enter:send) is idle and accepts a pane wake rather than waiting as receiver_busy.
+func TestGrokWakeIgnoresGhostSuggestion(t *testing.T) {
+	f := newGrokFixture(t)
+	program := strings.Replace(grokScreen,
+		`if [ "$state" = busy ]; then printf '  Shift+Tab:mode  │  Ctrl+c:cancel\n'; else printf '  Shift+Tab:mode  │  Ctrl+x:shortcuts\n'; fi`,
+		`if [ "$state" = busy ]; then printf '  Shift+Tab:mode  │  Ctrl+c:cancel\n'; elif [ "$state" = suggestion ]; then printf '  Tab/→:accept suggestion  │  Shift+Tab:mode  │  Ctrl+x:shortcuts\n'; else printf '  Shift+Tab:mode  │  Ctrl+x:shortcuts\n'; fi`, 1)
+	program = strings.Replace(program,
+		`[ "$state" = draft ] && draft="synthetic draft"`,
+		`[ "$state" = draft ] && draft="synthetic draft"; [ "$state" = suggestion ] && draft="Koinon inbox ghost suggestion"`, 1)
+	if err := os.WriteFile(f.program, []byte(program), 0700); err != nil {
+		t.Fatal(err)
+	}
+	p := f.pane("suggestion", 0)
+	if got := f.s.providerWake(context.Background(), f.session(p.host, p.id), grokTestNotice); got != accepted() {
+		t.Fatalf("wake with ghost suggestion: got %v, want accepted", got)
+	}
+	if got := f.received(p); got != grokTestNotice+"\n" {
+		t.Fatalf("received %q, want %q", got, grokTestNotice+"\n")
 	}
 }

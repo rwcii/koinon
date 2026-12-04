@@ -5,6 +5,9 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- Grok pane wakes and managed cycles now recognize Grok Build's idle ghost prompt suggestion
+  (`Tab/→:accept suggestion` without `Enter:send` or `Enter:queue`) as an empty input box
+  instead of reporting `receiver_busy` (#932).
 - `koinon install` and `koinon setup grok` include read-only `WebSearch` and `WebFetch` in
   Grok's default `[permission] allow` rules so web research does not pause on every fetch
   (#933).
