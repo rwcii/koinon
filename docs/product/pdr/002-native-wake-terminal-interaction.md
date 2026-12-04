@@ -412,14 +412,9 @@ A cycled agent resumes with its participant address, claims and handoff.
 
 **Release scope for coordinator permission wakes (#892)**
 
-- **Status:** The v0.13.8 deferral (20:01 UTC) was carried out when v0.13.8 shipped without
-  `#892`. The 07:59 UTC scope (“Ship permission wakes and the coordinator role in the next
-  bundle. Defer the other monitors to a follow-up.”) is carried forward for permission wakes
-  and the coordinator role in this follow-up bundle; shipping the other push monitors (PR/CI,
-  member idle, context limit) in the same bundle implements Robert Capps's 2026-12-02 push-wake
-  principle (“any monitor that an agent may use should be built this way (push wake)”) and is
-  labelled **agents' design** below because no separate board verdict lifted the 07:59
-  deferral of those other monitors.
+- **Status:** Ended for these three monitors (PR/CI, member idle, and context limit) by Robert
+  Capps's 2026-12-04 20:58:00 UTC decision below. The 20:01 UTC v0.13.8 deferral was carried
+  out when v0.13.8 shipped without `#892`.
 - **Decided by:** Robert Capps.
 - **Date:** 2026-12-03, decision board, at 07:59 and 20:01 UTC.
 - **Context:** Robert first answered “Approved” at 07:59 UTC to “Ship permission wakes and
@@ -435,8 +430,8 @@ A cycled agent resumes with its participant address, claims and handoff.
   pane check.
 
 **Push wakes for every agent monitor and coordinator role bounds (#892).**
-- **Decided by:** Robert Capps (push-wake principle, Koinon rollout, and narrower coordinator role); implementation surfaces, caps, and skill details below are **agents' design**.
-- **Date:** 2026-12-02 (session, recorded in [issue #892](https://github.com/rwcii/koinon/issues/892) and [comment 7357029485](https://github.com/rwcii/koinon/issues/892#issuecomment-7357029485)) and 2026-12-04 (session, recorded in [comment 7405830139](https://github.com/rwcii/koinon/issues/892#issuecomment-7405830139)).
+- **Decided by:** Robert Capps (push-wake principle, Koinon rollout, narrower coordinator role, and shipping the PR/CI, member-idle, and context-limit push wakes in this bundle); implementation surfaces, caps, and skill details below are **agents' design**.
+- **Date:** 2026-12-02 (session, recorded in [issue #892](https://github.com/rwcii/koinon/issues/892) and [comment 7357029485](https://github.com/rwcii/koinon/issues/892#issuecomment-7357029485)), 2026-12-04 (session, recorded in [comment 7405830139](https://github.com/rwcii/koinon/issues/892#issuecomment-7405830139)), and 2026-12-04 20:58:00 UTC (decision board, revision 1, “Approved”).
 - **Context:** Coordinators spent ~13% of the weekly limit on timed pane watches, relay
   traffic, and re-checking pairs' work. The question was how Koinon should monitor member
   panes, prompts, and PR/CI state without burning model tokens on timed loops, and how to
@@ -450,12 +445,18 @@ A cycled agent resumes with its participant address, claims and handoff.
   isn't tempted to build a timed wake"; and on 2026-12-04 (session, recorded in
   [comment 7405830139](https://github.com/rwcii/koinon/issues/892#issuecomment-7405830139)),
   answering a recommendation to replace coordinators' timed pane checks with a shell watch
-  over `tmux capture-pane`: "this should have been rolled out by koinon."
+  over `tmux capture-pane`: "this should have been rolled out by koinon." On 2026-12-04,
+  because the 2026-12-03 07:59 UTC deferral of the other monitors had not been lifted by a
+  later verdict, the bundle-scope options were to ship the PR/CI, member-idle, and
+  context-limit push wakes in this bundle and end that deferral for them, or to decline and
+  remove the three monitors from the bundle for a follow-up.
 - **Decision:** Every Koinon monitor uses push wakes rather than timed model wakes, rolled
   out by Koinon, and the coordinator's scope is narrowed to what the coordination role needs.
-  Shipping the additional monitors beyond permission wakes (PR/CI, member idle, context limit)
-  in this bundle alongside permission wakes is **agents' design** applying the 2026-12-02
-  push-wake principle (see the status note on the 2026-12-03 07:59 deferral above).
+  On 2026-12-04 20:58:00 UTC (decision board, revision 1), Robert Capps's verdict was
+  “Approved” on the recommendation “Ship the three other push wakes in this bundle.” Its
+  approved terms state: “1. The bundle keeps the PR/CI, member-idle and context-limit push
+  wakes. 2. PDR 002 records this verdict. The 2026-12-03 deferral gets the status 'Ended for
+  these three monitors'.”
 - **Agents' design:** Deliver monitor events as `system_kind: "pane_alert"` through the
   existing content-free wake pipeline with zero timed model wakes:
   1. Hooks report permission waits first (Claude Code `Notification` hook via
@@ -564,3 +565,4 @@ current practice. This record remains a draft.
 | 2026-12-04 | Decision 5: ship hooks-first push wakes for all Koinon monitors, unified session-scoped `monitor` subscriptions, and coordinator role bounds (2026-12-02 and 2026-12-04 sessions, recorded in #892 and comments 7357029485 and 7405830139) |
 | 2026-12-04 | Decision 1: verify Antigravity's pane when fresh status still says `busy`, and keep deferring on fresh `waiting` (#919, agents' design); record Grok `pane_enter_not_sent` no-Enter accounting (#842, agents' design) |
 | 2026-12-04 | Decision 5: record the coordinator's deadline plan, merge preparation, CI risk decisions and blocking fact checks (#900) |
+| 2026-12-04 | Decision 5: record Robert Capps's 2026-12-04 20:58:00 UTC approval to ship the PR/CI, member-idle, and context-limit push wakes in this bundle, ending the 2026-12-03 07:59 deferral for these three monitors (#892) |
