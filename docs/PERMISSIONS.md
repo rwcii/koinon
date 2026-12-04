@@ -639,9 +639,10 @@ and `HOME` set aside, `permission_mode = dontAsk`, no copied user rules):
 `allow` and narrow flag-bound `deny` rules (plus any listed project check rules) into
 `~/.grok/config.toml` (or `$GROK_HOME/config.toml`), preserving every existing user
 `allow`/`deny` rule, inline comments, and every other table (#930). Defaults cover only
-general development needs (`MCPTool(koinon__*)`, worktree cleanup, `rg`, `grep`, `jq`, `true`,
-`find`, `head`, `echo`, read-only `git` and `git -C` subcommands, and read-only `gh pr`/
-`gh issue` subcommands) and include no language or tool prohibitions. To keep `Bash(rg *)`
+general development needs (`MCPTool(koinon__*)`, `koinon review-worktree`, `git worktree list`,
+`rg`, `grep`, `jq`, `true`, `find`, `head`, `echo`, read-only `git` and `git -C` subcommands,
+and read-only `gh pr`/`gh issue` subcommands; `git worktree prune` is omitted from installed
+defaults because it removes worktree records) and include no language or tool prohibitions. To keep `Bash(rg *)`
 and `Bash(find *)` read-only in effect, defaults also add six narrow flag-deny bounds:
 `Bash(rg *--pre*)`, `Bash(find *-exec*)`, `Bash(find *-ok*)`, `Bash(find *-delete*)`,
 `Bash(find *-fls*)`, and `Bash(find *-fprint*)`. You can also pass `--allow` flags at launch

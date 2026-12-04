@@ -192,4 +192,7 @@ func TestGrokDefaultPermissionsHaveNoLanguageProhibitions(t *testing.T) {
 			t.Fatalf("default Grok permissions must not contain language rules: %q", rule)
 		}
 	}
+	if slices.Contains(GrokDefaultPermissions, "Bash(git worktree prune)") {
+		t.Fatalf("default Grok permissions must not grant mutating git worktree prune")
+	}
 }

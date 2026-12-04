@@ -15,7 +15,6 @@ import (
 var GrokDefaultPermissions = []string{
 	"MCPTool(koinon__*)",
 	"Bash(koinon review-worktree *)",
-	"Bash(git worktree prune)",
 	"Bash(git worktree list*)",
 	"Bash(rg *)",
 	"Bash(grep *)",

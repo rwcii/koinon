@@ -909,12 +909,13 @@ and Decision 6 gives what it then reports.
   Koinon defaults and remain each project's own choice.
 - **Agents' design:** `koinon install` and `koinon setup grok` offer to merge
   `GrokDefaultPermissions` (`MCPTool(koinon__*)`, `Bash(koinon review-worktree *)`,
-  `Bash(git worktree prune)`, `Bash(git worktree list*)`, `Bash(rg *)`, `Bash(grep *)`,
+  `Bash(git worktree list*)`, `Bash(rg *)`, `Bash(grep *)`,
   `Bash(jq *)`, `Bash(true)`, `Bash(find *)`, `Bash(head *)`, `Bash(echo *)`,
   `Bash(git status*)`, `Bash(git log*)`, `Bash(git diff*)`, `Bash(git -C * status*)`,
   `Bash(git -C * log*)`, `Bash(git -C * diff*)`, `Bash(git -C * worktree list*)`,
   `Bash(gh pr view *)`, `Bash(gh pr list*)`, `Bash(gh pr checks *)`, `Bash(gh issue view *)`,
-  `Bash(gh issue list*)`) plus listed `#902` project check rules into `~/.grok/config.toml`
+  `Bash(gh issue list*)`; `git worktree prune` is omitted from installed defaults because it
+  removes local worktree records) plus listed `#902` project check rules into `~/.grok/config.toml`
   (`[permission] allow`), paired with six narrow flag-deny bounds (`GrokDefaultDenyPermissions`:
   `Bash(rg *--pre*)`, `Bash(find *-exec*)`, `Bash(find *-ok*)`, `Bash(find *-delete*)`,
   `Bash(find *-fls*)`, `Bash(find *-fprint*)`) in `[permission] deny` so `rg` and `find`
