@@ -131,7 +131,7 @@ func TestWindowShrinkExposedInStatusAndContextShow(t *testing.T) {
 	}
 
 	k := Key{"claude", "synthetic-shrink-http"}
-	join(t, d.store, k.Family, k.ID, "")
+	sess := join(t, d.store, k.Family, k.ID, "")
 	now := d.store.now().UnixMilli()
 	if err := d.store.Observe(context.Background(), Observation{
 		Caller: k,
@@ -166,6 +166,18 @@ func TestWindowShrinkExposedInStatusAndContextShow(t *testing.T) {
 	}
 	if len(show.WindowShrinks) != 1 || len(show.Sessions) != 1 || !show.Sessions[0].WindowShrunk || show.Sessions[0].EffectiveWindowTokens == nil {
 		t.Fatalf("unexpected context show: %+v", show)
+	}
+
+	// Retiring the session via Store.Mutate immediately drops its warning from GET /v1/status.
+	if _, err := d.store.Mutate(context.Background(), Mutation{Family: k.Family, ID: k.ID, IfRevision: sess.Revision}, true); err != nil {
+		t.Fatalf("retire session: %v", err)
+	}
+	statusAfterRetire, err := GetStatus(context.Background(), addr, secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(statusAfterRetire), `"window_shrinks"`) {
+		t.Fatalf("retired session warning still shown in GET /v1/status: %s", statusAfterRetire)
 	}
 }
 

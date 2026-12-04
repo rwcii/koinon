@@ -1,6 +1,7 @@
 package core
 
 import (
+	"context"
 	"math"
 	"regexp"
 	"sort"
@@ -183,12 +184,27 @@ func (s *Store) recordWindowObservationLocked(k Key, ctxVal ObservedValue, model
 
 // WindowShrinks aggregates fresh, active per-session effective-window shrink warnings by
 // (family, model) in sorted order. Stale observations (older than observationFreshness["context"])
-// and retired sessions are excluded.
+// and retired or expired sessions are excluded.
 func (s *Store) WindowShrinks() []WindowShrink {
+	s.observed.mu.Lock()
+	empty := len(s.shrinks.bySession) == 0
+	s.observed.mu.Unlock()
+	if empty {
+		return nil
+	}
+	var active map[Key]bool
+	if s.db != nil {
+		if keys, err := s.activeKeys(context.Background()); err == nil {
+			active = keys
+		}
+	}
 	now := s.now().UnixMilli()
 	maxAge := observationFreshness["context"].Milliseconds()
 	s.observed.mu.Lock()
 	defer s.observed.mu.Unlock()
+	if active != nil {
+		s.pruneShrinksLocked(active)
+	}
 	if len(s.shrinks.bySession) == 0 {
 		return nil
 	}
