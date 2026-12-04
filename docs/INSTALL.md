@@ -1007,7 +1007,7 @@ preserves this state-root configuration along with other retained state.
 
    If you use `--state-dir`, copy that directory instead. Keep the backup until the
    rollback window ends.
-3. Continue the upgrade. After a Homebrew upgrade, restart the stopped daemon by running
+3. Continue the upgrade. After upgrading the binary, restart the stopped daemon by running
    `koinon install` with the upgraded binary and the same installation options. Include
    `--system` for macOS system mode and any custom `--prefix` or `--state-dir`.
 
@@ -1051,7 +1051,7 @@ and a v0.13.1 or earlier binary refuses a schema 40 store, so a v0.13.2 store ca
 v0.13.1 or earlier. v0.13.3 through v0.13.7 keep schema 40. v0.13.8 upgrades the store
 to schema 41 for sender-session attribution (#883). After the migration, binaries through
 v0.13.7 refuse the store. A rollback to v0.13.7 requires a private pre-upgrade schema 40
-backup of the state root. See the backup and rollback steps below.
+backup of the state root. See the backup and rollback steps above.
 
 Schema 29 originally added the secret's salted-key table; upgrading a pre-secret store
 starts with no secret set.
