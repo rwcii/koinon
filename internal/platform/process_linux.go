@@ -1,8 +1,10 @@
 package platform
 
 import (
+	"context"
 	"errors"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -220,4 +222,60 @@ func ProcessStartTime(pid int) (time.Time, error) {
 	}
 	since := time.Duration(uptime*float64(time.Second)) - time.Duration(ticks)*time.Second/userHZ
 	return now.Add(-since), nil
+}
+
+// DirectoryInUse reports whether any visible process has dir (or a path under it) as its
+// current working directory or an open file descriptor.
+func DirectoryInUse(ctx context.Context, dir string) (bool, error) {
+	target, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return false, err
+	}
+	target = filepath.Clean(target)
+	entries, err := os.ReadDir("/proc")
+	if err != nil {
+		return false, err
+	}
+	for _, entry := range entries {
+		if err := ctx.Err(); err != nil {
+			return false, err
+		}
+		pid, err := strconv.Atoi(entry.Name())
+		if err != nil || pid <= 0 {
+			continue
+		}
+		base := "/proc/" + entry.Name()
+		if cwd, err := os.Readlink(base + "/cwd"); err == nil && pathWithinDir(cwd, target) {
+			return true, nil
+		}
+		fds, err := os.ReadDir(base + "/fd")
+		if err != nil {
+			continue
+		}
+		for _, fd := range fds {
+			if link, err := os.Readlink(base + "/fd/" + fd.Name()); err == nil && pathWithinDir(link, target) {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
+}
+
+func pathWithinDir(candidate, root string) bool {
+	if candidate == "" || !filepath.IsAbs(candidate) {
+		return false
+	}
+	for _, path := range []string{candidate, strings.TrimSuffix(candidate, " (deleted)")} {
+		clean := filepath.Clean(path)
+		if clean == root {
+			return true
+		}
+		if root == "/" {
+			return strings.HasPrefix(clean, "/")
+		}
+		if strings.HasPrefix(clean, root+string(os.PathSeparator)) {
+			return true
+		}
+	}
+	return false
 }

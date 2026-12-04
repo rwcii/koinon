@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"strings"
 )
 
 const guideCommon = `# Koinon
@@ -424,7 +425,7 @@ Use koinon claude --bg for a background job; Koinon supplies its private setting
 records its job ID. A launch_pending refusal retries registration at the next tool call.
 ### Recommended permissions
 Merge into $CLAUDE_CONFIG_DIR/settings.json (default ~/.claude/settings.json):
-  {"permissions":{"allow":["mcp__koinon__*","Bash(koinon guide)","Bash(koinon guide *)","Bash(koinon status)","Bash(koinon status *)","Bash(koinon context show)","Bash(koinon context show *)","Bash(koinon peers)","Bash(koinon peers *)","Bash(koinon peer-status)","Bash(koinon peer-status *)","Bash(koinon inbox)","Bash(koinon inbox *)","Bash(koinon ack)","Bash(koinon ack *)","Bash(koinon send)","Bash(koinon send *)","Bash(koinon cycle-status)","Bash(koinon cycle-status *)","Bash(koinon cycle-ready)","Bash(koinon cycle-ready *)","Bash(koinon cycle-pickup)","Bash(koinon cycle-pickup *)","Bash(koinon decision)","Bash(koinon decision *)","Bash(koinon work)","Bash(koinon work *)","Bash(koinon claim renew)","Bash(koinon claim renew *)","Bash(koinon memory)","Bash(koinon memory *)","Bash(koinon room list)","Bash(koinon room list *)","Bash(koinon room members)","Bash(koinon room members *)","Bash(koinon room post)","Bash(koinon room post *)","Bash(koinon room read)","Bash(koinon room read *)","Bash(koinon library)","Bash(koinon library *)","Bash(koinon verdict exec:*)"]}}
+  {"permissions":{"allow":__CLAUDE_ALLOW__}}
 At a terminal, koinon install and koinon setup claude show the missing rules and add them
 when the maintainer accepts; they also add the same Bash rules for the absolute path of the
 installed koinon binary, which the Claude configuration runs, and exact Bash(...) rules for the
@@ -461,6 +462,13 @@ Optionally allow the guide command in $CODEX_HOME/rules/koinon.rules
   prefix_rule(pattern=["koinon", "guide", "--agent", "codex"], decision="allow")
 Install and setup can also offer the command rule for an approved card (PDR 005, Decision 3):
   prefix_rule(pattern=["koinon", "verdict", "exec"], decision="allow")
+Install and setup offer these review-checkout rules (PDR 003):
+  prefix_rule(pattern=["koinon", "review-worktree", "add"], decision="allow")
+  prefix_rule(pattern=["koinon", "review-worktree", "clean"], decision="allow")
+  prefix_rule(pattern=["koinon", "review-worktree", "remove"], decision="allow")
+  prefix_rule(pattern=["git", "worktree", "prune"], decision="allow")
+  prefix_rule(pattern=["git", "worktree", "list"], decision="allow")
+  prefix_rule(pattern=["git", "branch", "-d"], decision="allow")
 At a terminal from a worktree, install and setup offer this rule when the project's check
 facts list gofmt -l . (#896, PDR 003 Decision 4).
   prefix_rule(pattern=["gofmt", "-l", "."], decision="allow")
@@ -490,7 +498,7 @@ agy in tmux enters /clear and /koinon-pickup in this pane; the new conversation 
 address at its first tool call and reports the pickup.
 ### Recommended permissions
 Merge into ~/.gemini/antigravity-cli/settings.json (not the Stop-hook customization root):
-  {"permissions":{"allow":["mcp(koinon/*)","command(koinon guide --agent agy)","command(koinon guide --agent agy --section managed-cycle)","command(regex:^koinon\\x20verdict\\x20exec\\x20--reference\\x20[A-Za-z0-9-]{1,32}\\x20--(\\x20[A-Za-z0-9_./:=-]+)+$)"]}}
+  {"permissions":{"allow":__AGY_ALLOW__}}
 Antigravity 1.3.2: the JSON syntax follows the official documentation. Trust setup's Stop hook
 when Antigravity asks.
 At a terminal, install and setup also offer git diff --check with an optional two-dot or
@@ -510,15 +518,23 @@ Fetch and verify the full commit hash in the source workspace. Run koinon review
 add COMMIT there as one terminal call. Record the printed review ID and checkout path. Read
 the review files at that path under ~/.cache/koinon/review-worktrees. The .cache, koinon and
 review-worktrees directories must be owned by you and writable only by you.
-Run koinon review-worktree apply ID PATCH or koinon review-worktree checkout ID COMMIT PATH
-from the source workspace when needed. Pass paths relative to the review checkout. Bare paths
-use letters, digits, dots, underscores, slashes and hyphens. Single-quote other paths. The allow
-rules cannot match a path containing a single quote or a line break. Keep each operation a
-separate terminal call. Save evidence outside the checkout. Before removal, remove unneeded
-patch and scratch files, including paths added by the patch. Restore changed tracked regular
-files from the original review commit. Then run koinon review-worktree remove ID. Preserve
-and report any checkout with changes that the managed restore cannot handle, changes to keep
-or a removal error. Use a fresh managed checkout if you need a clean copy.
+Run koinon review-worktree clean ID PATH, koinon review-worktree apply ID PATCH, or
+koinon review-worktree checkout ID COMMIT PATH from the source workspace when needed. Pass
+paths relative to the review checkout. Bare paths use letters, digits, dots, underscores,
+slashes and hyphens. Single-quote other paths. The allow rules cannot match a path containing
+a single quote or a line break. Keep each operation a separate terminal call. Save evidence
+outside the checkout. Before removal, run git status --ignored --short in the checkout. When
+ignored content must be kept, leave the checkout and name its path in the report. When the
+only extra files are known harness files, remove them with koinon review-worktree clean ID
+RELATIVE from the source workspace (which enforces containment inside the checkout and refuses
+symlinks, path traversal and tracked files). Remove no checkout directory with rm. Then run
+koinon review-worktree remove ID. That command checks for live processes using the checkout
+and runs git worktree remove on the exact checkout, with no --force and no rm.
+It leaves a checkout that has changes, untracked files or ignored files. When Git reports
+that working trees containing submodules cannot be moved or removed, or a process is using
+the checkout, or removal returns another error, leave the checkout and name its path.
+Pass no --force. The recommended permissions include git worktree prune, git worktree list
+and git branch -d. Use a fresh managed checkout if you need a clean copy.
 To opt into the review-session permissions, load a private file with --settings containing
 the review settings below (PDR 003, Decision 4).
 The deny rules cover all git -C calls in that session, including reads, and every raw git diff
@@ -548,7 +564,7 @@ again.
 ### Recommended permissions
 Merge into the existing $XDG_CONFIG_HOME/opencode/opencode.json (or .jsonc); default
 ~/.config/opencode/opencode.json:
-  {"permission":{"koinon_*":"allow","bash":{"koinon guide --agent opencode":"allow","koinon guide --agent opencode --section managed-cycle":"allow"}}}
+  {"permission":{"koinon_*":"allow","bash":{"koinon guide --agent opencode":"allow","koinon guide --agent opencode --section managed-cycle":"allow","koinon review-worktree *":"allow","git worktree prune":"allow","git worktree list":"allow","git branch -d *":"allow"}}}
 Keep the other Bash rules; in OpenCode the last matching rule wins.
 OpenCode 1.18.35: isolated debug config --pure resolved these entries. Koinon also needs the
 launcher and the identity plugin.
@@ -577,6 +593,7 @@ the skills of the Grok home ($GROK_HOME, else ~/.grok).
 ### Recommended permissions
 Allow the Koinon tools for a launch with Grok's own rule flag:
   koinon grok --allow 'MCPTool(koinon__*)'
+Also allow Bash(koinon review-worktree *), Bash(git worktree prune), Bash(git worktree list) and Bash(git branch -d *).
 When this worktree's check facts list one of the four exact checks, setup names that check
 on the same launch (#902, #896, PDR 003 Decision 4). A Bash rule with no glob character
 matches a command that starts with the rule text, so the offered rule writes the command's
@@ -696,6 +713,11 @@ const guideManagedCycle = `
 `
 
 // Guide writes one family's guidance.
+const reviewCheckoutGuide = `
+### Review checkouts
+Make a review, recheck, observer or repair checkout with koinon review-worktree add FULL_HASH from the source workspace, as one command. The command prints the review ID and the absolute path. The checkout is under ~/.cache/koinon/review-worktrees. When you record the report, remove that checkout. Run git status --ignored --short in it. When ignored content must be kept, leave the checkout and name its path in the report. When the only extra files are known harness files, remove them with koinon review-worktree clean ID RELATIVE from the source workspace (which enforces containment inside the checkout and refuses symlinks, path traversal and tracked files). Remove no checkout directory with rm. Then run koinon review-worktree remove ID. That command checks for live processes using the checkout and runs git worktree remove on the exact checkout, with no --force and no rm. It leaves a checkout that has changes, untracked files or ignored files. When Git reports that working trees containing submodules cannot be moved or removed, or a process is using the checkout, or removal returns another error, leave the checkout and name its path in the report. Pass no --force. After a merge, delete merged local branches with git branch -d, run git worktree prune once, run git worktree list, and report how many linked worktrees remain (PDR 003).
+`
+
 func Guide(family string, out io.Writer) error {
 	return GuideSection(family, "", out)
 }
@@ -730,11 +752,22 @@ after retry_after_ms, then report pickup.
 	if section != "" {
 		return errors.New("unknown guide section; use managed-cycle")
 	}
+	claudeAllow, err := json.Marshal(ClaudePermissions)
+	if err != nil {
+		return err
+	}
+	agyAllow, err := json.Marshal(AgyPermissions)
+	if err != nil {
+		return err
+	}
+	text = strings.ReplaceAll(text, "__CLAUDE_ALLOW__", string(claudeAllow))
+	text = strings.ReplaceAll(text, "__AGY_ALLOW__", string(agyAllow))
 	if _, err := io.WriteString(out, guideCommon+text); err != nil {
 		return err
 	}
 	if family != "agy" {
-		return nil
+		_, err := io.WriteString(out, reviewCheckoutGuide)
+		return err
 	}
 	if _, err := io.WriteString(out, "### Session-only review permissions\n\n"); err != nil {
 		return err

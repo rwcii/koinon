@@ -54,9 +54,20 @@ const agyReviewPath = ` ([A-Za-z0-9._/-]+|'[^'\r\n]+')`
 
 var agyReviewTreeGrants = []agyCommandGrant{
 	{"koinon review-worktree add", " " + reviewtree.CommitPattern},
+	{"koinon review-worktree clean", " " + reviewtree.IDPattern + agyReviewPath},
 	{"koinon review-worktree remove", " " + reviewtree.IDPattern},
 	{"koinon review-worktree apply", " " + reviewtree.IDPattern + agyReviewPath},
 	{"koinon review-worktree checkout", " " + reviewtree.IDPattern + " " + reviewtree.CommitPattern + agyReviewPath},
+}
+
+func agyBasePermissions() []string {
+	rules := []string{"mcp(koinon/*)", "command(koinon guide --agent agy)",
+		"command(koinon guide --agent agy --section managed-cycle)", agyVerdictRule,
+		"command(git worktree prune)", "command(git worktree list)", "command(git branch -d)"}
+	for _, grant := range agyReviewTreeGrants {
+		rules = append(rules, grant.rule())
+	}
+	return rules
 }
 
 // Project facts select only these exact commands (#846, PDR 003 Decision 4).
@@ -205,6 +216,11 @@ func agyCoveringRules(rule string) []string {
 			return agyPrefixes(agyGitReviewGrant.command, true)
 		}
 		for _, grant := range agyProjectGrants {
+			if rule == grant.rule() {
+				return agyPrefixes(grant.command, true)
+			}
+		}
+		for _, grant := range agyReviewTreeGrants {
 			if rule == grant.rule() {
 				return agyPrefixes(grant.command, true)
 			}

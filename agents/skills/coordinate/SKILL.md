@@ -121,6 +121,8 @@ from the goal**.
    sprint plan that each planned chunk has merged, inspect the user-facing code path, and verify
    the user-visible acceptance result. When a sprint plan is absent from the governing branch or
    a pull request into it, fix that gap under project policy (WDR 002, Decision 7).
+7. For each repository that has a team, run `git worktree list` in that repository and report
+   the count of linked worktrees (PDR 003).
 
 ## 4. Dialogs and input text
 

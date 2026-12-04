@@ -406,8 +406,52 @@ and Decision 6 gives what it then reports.
   are not part of the quoted approval.
 - **Skill scope (the authors' implementation design):** #853 changes both review skills to refer to the installed family guide.
   The Antigravity guide gives the managed forms. No raw Antigravity cleanup grants were
-  offered, and #853 leaves the other families' guides unchanged; worktree cleanup for the
-  other families is tracked in open [issue #836](https://github.com/rwcii/koinon/issues/836).
+  offered, and #853 leaves the other families' guides unchanged. The #836 decision below
+  extends the same checkout and its cleanup permissions to every family.
+
+**Review checkout cleanup for every family (#836)**
+
+- **Decided by:** Robert Capps.
+- **Date:** 2026-11-28.
+- **Context:** Review, recheck, observer and repair checkouts were left in place after the
+  report. On one host the linked worktrees filled a temporary directory.
+  `scripts/preflight-run.sh` already removes its own frozen worktree, so that script is
+  unchanged. The other skills that make a checkout did not remove it when the report was
+  recorded, and each family chose its own directory. Antigravity already uses
+  `koinon review-worktree` under `~/.cache/koinon/review-worktrees` (#853).
+- **Decision:** Robert Capps, 2026-11-28
+  ([issue #836](https://github.com/rwcii/koinon/issues/836#issuecomment-7246192685)):
+  "update all skills and processes that generate worktrees. make sure the deployed
+  permissions include the rights to perform these cleanups." The same day he required the
+  permission set to carry those rights
+  ([comment](https://github.com/rwcii/koinon/issues/836#issuecomment-7246175778)) and
+  required `git status --ignored --short` before removal, keeping a tree whose ignored
+  content must not be lost
+  ([comment](https://github.com/rwcii/koinon/issues/836#issuecomment-7246216794)).
+- **What this record requires:** Every family makes a review, recheck, observer or repair
+  checkout with `koinon review-worktree add` from the source workspace. The checkout is
+  under `~/.cache/koinon/review-worktrees`. The skill that made it runs
+  `koinon review-worktree remove ID` in the same step that records the report. That command
+  runs `git status --ignored --short`, checks whether any live process is using the checkout,
+  and then runs `git worktree remove` on the exact checkout, with no `--force` and no `rm`.
+  A checkout with changes, untracked files, ignored files, or a live process using it
+  stays, and the report names it. Known harness files inside the managed checkout are removed
+  first with `koinon review-worktree clean ID PATH`, which enforces canonical containment
+  inside that exact checkout and refuses path traversal, symlinks, `.git` and tracked files.
+  The checkout directory is not removed with `rm`. When Git reports that working trees
+  containing submodules cannot be moved or removed, or a process is using the checkout, the
+  checkout stays and the report names its path. After a merge, ship and sprint closeout remove
+  the item's review checkouts, delete merged local branches with `git branch -d`, run
+  `git worktree prune` once, and report the count from `git worktree list`. Coordinate reports
+  that count for each repository that has a team. Install and setup offer, for each family,
+  `koinon review-worktree` add, clean and remove, `git worktree prune`, `git worktree list`
+  and `git branch -d`, without offering a general shell deletion rule. The Antigravity opt-in
+  session keeps its denial of raw `git worktree add` and `git worktree remove`.
+- **Reason and scope:** One fixed directory and managed `clean`/`remove` commands let narrow
+  per-family permissions cover checkout and scratch cleanup without a general shell `rm` rule
+  that could escape via path traversal or symlinks. `git worktree remove` deletes ignored
+  folders with no warning and removes clean checkouts even when a process holds them as cwd,
+  so the status and live-use checks come first.
 
 **Antigravity deny prefix follow-up (#853)**
 
@@ -648,6 +692,8 @@ and Decision 6 gives what it then reports.
 | Global raw Git denial (#853) | Deny the forms in ordinary Antigravity settings | Blocks legitimate author Git work across projects |
 | Anchored raw Git deny regex (#853) | Use one `command(regex:...)` entry with an optional `-C DIR` prefix | Antigravity 1.5.22 did not apply the deny entry |
 | Directory-specific `git -C` prefixes (#853) | Put each checkout directory before the command in its deny rule | Review checkout directories vary |
+| A temporary directory per family (#836) | Each skill picks its own checkout path | The checkouts were left behind and filled the temporary directory |
+| Raw `git worktree remove --force` (#836) | Force-remove every review checkout | Deletes ignored content, and a harness check refuses the variable form of `rm` |
 | Exact per-line rules (#877) | Offer fixed literal commands from check facts | Avoids a new grammar, but ad hoc `-run` and package choices still prompt |
 | Keep Decision 4 as is (#877) | Leave the 2026-12-01 rule unchanged | Keeps agy waiting at a prompt on every focused check |
 | Linked-worktree root heuristic (#877) | Infer the main checkout from `--git-common-dir` and check facts when setup runs in a linked worktree | Cannot distinguish an in-place main checkout from a separate `metadata/.git` directory that also holds check facts |
@@ -830,3 +876,4 @@ the approval of a plan; the rest is shipped behavior the maintainer has not yet 
 | 2026-12-03 | Decision 4: record exact check-fact Go and `gofmt` rules for Claude and Codex and Antigravity standalone-command guidance (#896) |
 | 2026-12-03 | Decision 4: offer Grok the four exact check-fact commands as whole-command launch rules (#902) |
 | 2026-12-03 | Decision 4: defer Codex `go test` and `go vet` prefix rules due to trailing Go flags, retain `gofmt -l .` for Codex, quote Robert Capps's `#902` direction, and support single-quoted `#877` main checkout roots (#896, #902, #877) |
+| 2026-12-03 | Decision 4: every family removes its review checkout with `koinon review-worktree`, and install offers that cleanup (#836) |

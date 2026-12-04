@@ -88,10 +88,14 @@ func TestExactCheckFactsForClaudeAndCodexRejectUnapprovedShapes(t *testing.T) {
 // The user-wide rules accept only the approved checks (#846, PDR 003 Decision 4).
 func TestAgyRulesMatchWholeSafeCommandShapes(t *testing.T) {
 	rules := agyPermissions(AgyCheckFacts{required: agyProjectGrants})
+	checkRules := map[string]bool{agyGitReviewGrant.rule(): true}
+	for _, grant := range agyProjectGrants {
+		checkRules[grant.rule()] = true
+	}
 	var patterns []*regexp.Regexp
 	for _, rule := range rules {
-		if rule == agyVerdictRule {
-			continue // The verdict entry point is covered by its own test.
+		if !checkRules[rule] {
+			continue
 		}
 		raw, ok := strings.CutPrefix(rule, "command(regex:")
 		if !ok {
@@ -176,7 +180,7 @@ func TestGrokExactCheckFactsRejectUnapprovedShapes(t *testing.T) {
 
 func TestGrokPermissionNoteOffersExactRules(t *testing.T) {
 	empty := GrokPermissionNote(AgyCheckFacts{})
-	const plain = "Grok takes its rule at launch: koinon grok --allow 'MCPTool(koinon__*)'. No file was changed."
+	const plain = "Grok takes its rules at launch: koinon grok --allow 'MCPTool(koinon__*)'. Also allow Bash(koinon review-worktree *), Bash(git worktree prune), Bash(git worktree list) and Bash(git branch -d *). No file was changed."
 	if empty != plain {
 		t.Fatalf("empty note: %q", empty)
 	}
@@ -231,15 +235,17 @@ func TestAgyGuideSessionOnlyReviewRules(t *testing.T) {
 	head := strings.Repeat("a", 40)
 	allowed := []string{
 		"koinon review-worktree add " + head,
+		"koinon review-worktree clean " + id + " scratch/file.txt",
 		"koinon review-worktree remove " + id,
 		"koinon review-worktree apply " + id + " review.patch",
 		"koinon review-worktree checkout " + id + " " + head + " 'one file.txt'",
 	}
 	refused := [][]string{
 		{"koinon review-worktree add HEAD", allowed[0] + " outside"},
-		{"koinon review-worktree remove ../" + id, allowed[1] + " --force"},
-		{"koinon review-worktree apply " + id + " $PATCH", allowed[2] + " outside"},
-		{"koinon review-worktree checkout " + id + " " + head + " file other", allowed[3] + " outside"},
+		{"koinon review-worktree clean " + id + " $SCRATCH", allowed[1] + " outside"},
+		{"koinon review-worktree remove ../" + id, allowed[2] + " --force"},
+		{"koinon review-worktree apply " + id + " $PATCH", allowed[3] + " outside"},
+		{"koinon review-worktree checkout " + id + " " + head + " file other", allowed[4] + " outside"},
 	}
 	if len(settings.Permissions.Allow) != len(allowed) {
 		t.Fatalf("allow rules: %v", settings.Permissions.Allow)

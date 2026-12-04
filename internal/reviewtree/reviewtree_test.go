@@ -3,6 +3,7 @@ package reviewtree
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"os"
 	"os/exec"
@@ -137,6 +138,174 @@ func TestReviewRootDoesNotFollowSymlink(t *testing.T) {
 	entries, err := os.ReadDir(outside)
 	if err != nil || len(entries) != 0 {
 		t.Fatalf("outside directory was changed: %v, %v", entries, err)
+	}
+}
+
+func TestRemoveRefusesActiveCheckout(t *testing.T) {
+	ctx := context.Background()
+	home, repo := t.TempDir(), t.TempDir()
+	fixtureGit(t, repo, "init", "-q")
+	writeFixture(t, repo, "tracked.txt", "before\n")
+	fixtureGit(t, repo, "add", "tracked.txt")
+	fixtureGit(t, repo, "commit", "-q", "-m", "init")
+	head := fixtureGit(t, repo, "rev-parse", "HEAD")
+
+	var out bytes.Buffer
+	if err := Run(ctx, home, repo, []string{"add", head}, &out); err != nil {
+		t.Fatal(err)
+	}
+	id, checkout, ok := strings.Cut(strings.TrimSpace(out.String()), "\t")
+	if !ok {
+		t.Fatalf("add output %q", out.String())
+	}
+
+	// Start a live child process with cwd in the clean review checkout (#836).
+	holder := exec.Command("sh", "-c", "printf ready; exec sleep 30")
+	holder.Dir = checkout
+	stdout, err := holder.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := holder.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if holder.Process != nil {
+			_ = holder.Process.Kill()
+			_ = holder.Wait()
+		}
+	})
+	ready := make([]byte, 5)
+	if _, err := io.ReadFull(stdout, ready); err != nil {
+		t.Fatalf("wait for child cwd: %v", err)
+	}
+
+	err = Run(ctx, home, repo, []string{"remove", id}, io.Discard)
+	var refused core.Refusal
+	if !errors.As(err, &refused) || !strings.Contains(refused.Message, "in use") {
+		t.Fatalf("expected active-checkout refusal, got: %v", err)
+	}
+	if _, err := os.Stat(checkout); err != nil {
+		t.Fatalf("in-use checkout was removed: %v", err)
+	}
+
+	_ = holder.Process.Kill()
+	_ = holder.Wait()
+	if err := Run(ctx, home, repo, []string{"remove", id}, io.Discard); err != nil {
+		t.Fatalf("remove after child exited: %v", err)
+	}
+	if _, err := os.Stat(filepath.Dir(checkout)); !os.IsNotExist(err) {
+		t.Fatalf("checkout reservation remains: %v", err)
+	}
+}
+
+func TestCleanEnforcesContainment(t *testing.T) {
+	ctx := context.Background()
+	home, repo, outside := t.TempDir(), t.TempDir(), t.TempDir()
+	fixtureGit(t, repo, "init", "-q")
+	writeFixture(t, repo, ".gitignore", "ignored.txt\n")
+	writeFixture(t, repo, "tracked.txt", "keep\n")
+	writeFixture(t, repo, "nested/deep/tracked.txt", "keep-nested\n")
+	writeFixture(t, repo, "missing-tracked/deleted.txt", "gone-later\n")
+	fixtureGit(t, repo, "add", ".gitignore", "tracked.txt", "nested/deep/tracked.txt", "missing-tracked/deleted.txt")
+	fixtureGit(t, repo, "commit", "-q", "-m", "init")
+	baseHead := fixtureGit(t, repo, "rev-parse", "HEAD")
+	// Record a tracked directory (gitlink/submodule entry) in the index (#836).
+	fixtureGit(t, repo, "update-index", "--add", "--cacheinfo", "160000,"+baseHead+",submod")
+	fixtureGit(t, repo, "commit", "-q", "-m", "add gitlink")
+	head := fixtureGit(t, repo, "rev-parse", "HEAD")
+
+	var out bytes.Buffer
+	if err := Run(ctx, home, repo, []string{"add", head}, &out); err != nil {
+		t.Fatal(err)
+	}
+	id, checkout, ok := strings.Cut(strings.TrimSpace(out.String()), "\t")
+	if !ok {
+		t.Fatalf("add output %q", out.String())
+	}
+
+	writeFixture(t, outside, "keep.txt", "outside\n")
+	writeFixture(t, checkout, "ignored.txt", "scratch\n")
+	writeFixture(t, checkout, "scratch/sub/file.txt", "nested\n")
+	writeFixture(t, checkout, "nested/other.txt", "untracked-sibling\n")
+	// Delete the tracked file on disk while keeping its parent directory, and place
+	// scratch inside the tracked gitlink directory (#836).
+	if err := os.Remove(filepath.Join(checkout, "missing-tracked/deleted.txt")); err != nil {
+		t.Fatal(err)
+	}
+	writeFixture(t, checkout, "missing-tracked/sibling.txt", "untracked-under-missing\n")
+	writeFixture(t, checkout, "submod/scratch.txt", "inside-gitlink\n")
+	// Hard-link alias proves os.SameFile identity protection without a case-insensitive volume.
+	if err := os.Link(filepath.Join(checkout, "tracked.txt"), filepath.Join(checkout, "tracked-hardlink.txt")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(checkout, "link-out")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(outside, "keep.txt"), filepath.Join(checkout, "file-link")); err != nil {
+		t.Fatal(err)
+	}
+
+	denied := []string{
+		".",
+		".git",
+		"../source",
+		"scratch/../../source",
+		filepath.Join(outside, "keep.txt"),
+		"tracked.txt",
+		"TRACKED.TXT",
+		"tracked-hardlink.txt",
+		"nested",
+		"nested/deep",
+		"Nested",
+		"Nested/Deep",
+		"Nested/Deep/Tracked.TXT",
+		"missing-tracked",
+		"submod",
+		"submod/scratch.txt",
+		"link-out",
+		"link-out/keep.txt",
+		"file-link",
+		"missing.txt",
+	}
+	for _, target := range denied {
+		if err := Run(ctx, home, repo, []string{"clean", id, target}, io.Discard); err == nil {
+			t.Fatalf("clean allowed denied target %q", target)
+		}
+	}
+	requireContents(t, filepath.Join(outside, "keep.txt"), "outside\n")
+	requireContents(t, filepath.Join(checkout, "tracked.txt"), "keep\n")
+	requireContents(t, filepath.Join(checkout, "nested/deep/tracked.txt"), "keep-nested\n")
+	requireContents(t, filepath.Join(checkout, "submod/scratch.txt"), "inside-gitlink\n")
+	if _, err := os.Stat(filepath.Join(checkout, "missing-tracked")); err != nil {
+		t.Fatalf("missing-tracked directory was removed: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(filepath.Dir(checkout), "source")); err != nil {
+		t.Fatalf("source marker disturbed: %v", err)
+	}
+
+	// Untracked siblings in shared parent directories remain cleanable (#836).
+	if err := Run(ctx, home, repo, []string{"clean", id, "nested/other.txt"}, io.Discard); err != nil {
+		t.Fatalf("clean untracked sibling under tracked dir: %v", err)
+	}
+	if err := Run(ctx, home, repo, []string{"clean", id, "missing-tracked/sibling.txt"}, io.Discard); err != nil {
+		t.Fatalf("clean untracked sibling under missing-tracked dir: %v", err)
+	}
+	if err := Run(ctx, home, repo, []string{"clean", id, "ignored.txt"}, io.Discard); err != nil {
+		t.Fatalf("clean ignored file: %v", err)
+	}
+	if err := Run(ctx, home, repo, []string{"clean", id, "scratch"}, io.Discard); err != nil {
+		t.Fatalf("clean scratch dir: %v", err)
+	}
+	// Restore the deleted tracked file and remove test-only fixtures so remove succeeds.
+	fixtureGit(t, checkout, "checkout", "--", "missing-tracked/deleted.txt")
+	for _, extra := range []string{"link-out", "file-link", "tracked-hardlink.txt", "submod/scratch.txt"} {
+		if err := os.Remove(filepath.Join(checkout, extra)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := Run(ctx, home, repo, []string{"remove", id}, io.Discard); err != nil {
+		t.Fatalf("remove after clean: %v", err)
 	}
 }
 

@@ -28,6 +28,17 @@ into a dated release section when promoted to `main`.
 - The portable `ship`, `sprint` and `release` skills and WDR 004 Decision 2 add a bundle path
   for merging multiple reviewed branches into the single open pull request while keeping
   exact-head review, preflight, merge-approval and release-notes gates intact (#894).
+- Review, recheck, observer and repair checkouts are removed when the report is recorded.
+  Every family uses `koinon review-worktree` under `~/.cache/koinon/review-worktrees`,
+  including `koinon review-worktree clean ID PATH` for known harness scratch inside the
+  managed checkout (refusing traversal, symlinks and tracked files).
+  The managed remove checks for live processes using the checkout and runs `git worktree remove`
+  on that exact checkout with no `--force`.
+  A checkout with changes, untracked files, ignored content that must be kept, a submodule,
+  or a process still using it stays, and the report names it. After a merge, ship and sprint
+  closeout prune the item's checkouts and report how many linked worktrees remain.
+  Coordinate counts them for each repository that has a team. Install and setup offer the
+  cleanup commands for each family without general shell deletion rules (#836).
 
 ## 2026-12-04 — Verdict-bound actions, permission rules, sender sessions, and bounded pickup
 
