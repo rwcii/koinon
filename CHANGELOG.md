@@ -24,6 +24,13 @@ into a dated release section when promoted to `main`.
   action, CLI, or MCP refuses with `cycle_carry_pending` until pickup completes or ends
   (#926).
 
+- Add read-only `context_cycle_orient` MCP tool (`POST /v1/cycles/orient`,
+  `koinon cycle-orient --as FAMILY:ID`) returning the session's canonical handoff directory
+  (`family` or `family-role`, never peer name), `managed_cycle_guide`, bounded `progress.md`
+  and handoff snapshot, `today_handoff_count`, and active cycle summary in one call, and
+  update `agents/skills/pickup/SKILL.md` to call it first so Grok managed pickup needs no
+  compound shell commands (#923).
+
 ## 2026-12-04 — Verdict-bound actions, permission rules, sender sessions, and bounded pickup
 
 v0.13.8 adds verdict-bound Git actions, project-check permission offers, and

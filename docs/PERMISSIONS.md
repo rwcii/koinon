@@ -120,6 +120,7 @@ wake accounting can still update internal metadata while these tools read that d
 | `inbox` | Read waiting messages before handling and acknowledging them. |
 | `delivery` | Check delivery and acknowledgement of a sent message. |
 | `context_cycle_status` | Read this session's own managed context cycle; it moves no cursor. |
+| `context_cycle_orient` | Read this session's pickup orientation (canonical handoff dir, progress note, handoff snapshot, today's handoff count, managed-cycle guide, and active cycle) in one read-only call; it moves no cursor. |
 | `context_show` | Read the family context settings and each active session's Enable, threshold, trigger state and managed cycle. Observations include `limit_tokens`, `used_tokens`, `used_percent` and Claude's `occupied_tokens` when available. |
 | `library_list` | Page the installed skill/setup catalog metadata for the calling family. |
 | `library_read` | Read one catalog item's canonical content and destination metadata. |

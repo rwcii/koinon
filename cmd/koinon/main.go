@@ -119,7 +119,7 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 		listen = flags.String("listen", "", "IPv4 loopback listener")
 		listen6 = flags.String("listen-v6", "", "IPv6 loopback listener")
 		lockWait = flags.Duration("lock-wait", 0, "wait this long for the daemon lock, then exit with status 0")
-	case "status", "peers", "peer-status", "send", "delivery", "inbox", "ack", "cycle-status", "cycle-ready", "cycle-pickup":
+	case "status", "peers", "peer-status", "send", "delivery", "inbox", "ack", "cycle-status", "cycle-ready", "cycle-pickup", "cycle-orient":
 		address = addressFlag(flags)
 		if args[0] != "status" {
 			as = flags.String("as", "", "calling session as FAMILY:ID")
@@ -254,7 +254,14 @@ func serve(ctx context.Context, state string, listen []string, lockWait time.Dur
 	var d *core.Daemon
 	for {
 		var err error
-		d, err = core.Start(core.Config{StateDir: state, Listen: listen, Release: version, LogEvent: logEvent})
+		managedGuide := func(family string) string {
+			var buf strings.Builder
+			if err := setup.GuideSection(family, "managed-cycle", &buf); err != nil {
+				return ""
+			}
+			return buf.String()
+		}
+		d, err = core.Start(core.Config{StateDir: state, Listen: listen, Release: version, LogEvent: logEvent, ManagedCycleGuide: managedGuide})
 		if err == nil {
 			break
 		}
@@ -533,6 +540,7 @@ const usage = `Usage: koinon install [--prefix DIR] [--state-dir DIR] [--port N]
        koinon inbox --as FAMILY:ID [--after SEQ] [--limit N] [--state-dir DIR] [--address 127.0.0.1:PORT]
        koinon ack --as FAMILY:ID [--state-dir DIR] [--address 127.0.0.1:PORT] SEQ
        koinon cycle-status --as deepseek:ID [--state-dir DIR] [--address 127.0.0.1:PORT]
+       koinon cycle-orient --as FAMILY:ID [--state-dir DIR] [--address 127.0.0.1:PORT]
        koinon cycle-ready --as deepseek:ID [--state-dir DIR] [--address 127.0.0.1:PORT] CYCLE_ID REVISION HANDOFF_FILE
        koinon cycle-pickup --as deepseek:ID [--state-dir DIR] [--address 127.0.0.1:PORT] CYCLE_ID REVISION HANDOFF_FILE resumed_next_turn|resumed|paused REPORT
 A BODY of - reads the message body from standard input; a REPORT of - reads the pickup report.
@@ -639,6 +647,8 @@ func call(ctx context.Context, command, state, address string, as *string, after
 			request["participant_after"] = *participant
 		}
 		path, body = "/v1/inbox/read", request
+	case "cycle-orient":
+		path, body = "/v1/cycles/orient", map[string]any{"caller": caller}
 	case "cycle-status", "cycle-ready", "cycle-pickup":
 		// The own-cycle commands keep DeepSeek's explicit native guard (#196): the harness
 		// session names itself, and its session is its epoch.
