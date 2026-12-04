@@ -98,9 +98,11 @@ func TestNonTerminalInstallNamesGrokCheckRules(t *testing.T) {
 	if err := os.WriteFile(facts, []byte(body), 0600); err != nil {
 		t.Fatal(err)
 	}
+	grokHome := filepath.Join(t.TempDir(), "grok")
 	e.o.Agents = []string{"grok"}
 	e.o.ReadAgyCheckFacts = func(ctx context.Context) setup.AgyCheckFacts { return setup.ReadAgyCheckFacts(ctx) }
 	e.o.Setup = func(_ context.Context, o setup.Options) (setup.Report, error) {
+		o.GrokHome = grokHome
 		p, err := setup.Permissions(o, false)
 		return setup.Report{OK: true, Family: o.Family, Permissions: &p}, err
 	}
@@ -111,18 +113,24 @@ func TestNonTerminalInstallNamesGrokCheckRules(t *testing.T) {
 	if len(r.Agents) != 1 || r.Agents[0].Permissions == nil {
 		t.Fatalf("report: %+v", r.Agents)
 	}
-	note := r.Agents[0].Permissions.Note
+	missing := r.Agents[0].Permissions.Missing
 	for _, want := range []string{
-		"--allow 'Bash(go test ./..[.])'",
-		"--allow 'Bash(go test -race -timeout 30m ./..[.])'",
-		"--allow 'Bash(go vet ./..[.])'",
-		"--allow 'Bash(gofmt -l [.])'",
+		"MCPTool(koinon__*)",
+		"Bash(go test ./..[.])",
+		"Bash(go test -race -timeout 30m ./..[.])",
+		"Bash(go vet ./..[.])",
+		"Bash(gofmt -l [.])",
 	} {
-		if !strings.Contains(note, want) {
-			t.Fatalf("note lacks %q: %s", want, note)
+		if !slices.Contains(missing, want) {
+			t.Fatalf("missing rules lack %q: %v", want, missing)
 		}
 	}
-	if strings.Contains(note, "-exec") || r.Agents[0].Permissions.Outcome != "manual" {
+	for _, rule := range missing {
+		if strings.Contains(rule, "-exec") {
+			t.Fatalf("unexpected -exec rule in missing: %q", rule)
+		}
+	}
+	if r.Agents[0].Permissions.Outcome != "missing" {
 		t.Fatalf("permission report: %+v", r.Agents[0].Permissions)
 	}
 	if r.Agents[0].Permissions.ProjectCheckSource != facts {

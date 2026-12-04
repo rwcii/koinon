@@ -288,7 +288,7 @@ func TestSetupReportsPermissionRules(t *testing.T) {
 			if err != nil || report.Permissions == nil || report.Permissions.Family != family {
 				t.Fatalf("%+v %v", report.Permissions, err)
 			}
-			want := map[string]string{"claude": "missing", "agy": "missing", "opencode": "missing", "grok": "manual",
+			want := map[string]string{"claude": "missing", "agy": "missing", "opencode": "missing", "grok": "missing",
 				// The synthetic codex CLI writes no config.toml.
 				"codex": "unreadable"}[family]
 			if report.Permissions.Outcome != want {

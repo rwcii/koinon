@@ -258,7 +258,7 @@ func Permissions(o Options, add bool) (PermissionsResult, error) {
 		}
 	case "grok":
 		result.ProjectCheckSource, result.ProjectCheckNote = o.AgyChecks.Source, o.AgyChecks.Note
-		result.Outcome, result.Note = "manual", GrokPermissionNote(o.AgyChecks)
+		err = grokPermissions(&result, grokConfigFile(o), o.AgyChecks, add)
 	case "deepseek":
 		result.Outcome, result.Note = "manual", "Approve the exact commands of koinon guide --agent deepseek in the session's own approval flow."
 	default:
@@ -823,6 +823,8 @@ func showMissingPermissions(tell io.Writer, o Options, missing []string) {
 		project = o.AgyChecks.claudeRules()
 	case "codex":
 		project = o.AgyChecks.codexRules()
+	case "grok":
+		project = o.AgyChecks.grokRules()
 	}
 	var sharedMissing, projectMissing []string
 	for _, rule := range missing {

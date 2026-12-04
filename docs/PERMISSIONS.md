@@ -23,7 +23,7 @@ Without a terminal, as for scripts and agents, install and setup ask nothing and
 their output reports each family's rules in `permissions`: `present`, `missing`, `different`
 (the file sets a rule's key to another value; the file is not changed), `unreadable` (with
 `reason`) or
-`manual` (Grok, DeepSeek). At a terminal, when Codex reports `different` for
+`manual` (DeepSeek). At a terminal, when Codex reports `different` for
 `config.toml`, it can still offer the command rule in the separate file named by
 `additional_settings_file`. If the MCP rule was added and the command rule write failed,
 the report is `added` with a `reason` and lists the `config.toml` change in `changed`.
@@ -635,10 +635,19 @@ and `HOME` set aside, `permission_mode = dontAsk`, no copied user rules):
 - `grok inspect` loaded those four rules. The same inspection skipped a malformed allow
   entry (`Bash(not a rule`) and named the missing parenthesis.
 
-Grok keeps no rule in a settings file, so install and setup show these commands and change
-nothing. Grok names MCP tools `<server>__<tool>`, so an individual rule is `MCPTool(koinon__inbox)`.
-The MCP syntax comes from Grok Build **1.0.50**'s documentation; the #254 evidence ran no model
-tool call under that rule. The check-fact evidence above is Grok Build **1.0.100**.
+`koinon install` and `koinon setup grok` offer to merge Koinon's default `[permission] allow`
+rules (plus any listed project check rules) into `~/.grok/config.toml` (or
+`$GROK_HOME/config.toml`), preserving every existing user `allow`/`deny` rule and every other
+table (#930). Defaults cover only general development needs (`MCPTool(koinon__*)`, worktree
+cleanup, `rg`, `grep`, `jq`, `true`, `find`, `head`, `echo`, read-only `git` and `git -C`
+subcommands, and read-only `gh pr`/`gh issue` subcommands) and include no language or tool
+prohibitions. You can also pass `--allow` flags at launch instead of writing `config.toml`.
+Known limits of prefix/glob allow rules: `Bash(rg *)` also matches `rg --pre CMD` and
+`Bash(find *)` also matches `find ... -exec`/`-delete` (the defaults add no hard `deny` rules),
+and shell `for ... do ... done` loops still prompt in Grok Build **1.0.100**. Grok names MCP
+tools `<server>__<tool>`, so an individual rule is `MCPTool(koinon__inbox)`.
+The MCP syntax comes from Grok Build **1.0.50**'s documentation; the check-fact and read-only
+permission evidence above is Grok Build **1.0.100**.
 
 Use `koinon grok` in Grok's default mode, so tools identify the exact native session. A
 session served by Grok's leader process is refused with `grok_leader_mode`, and a Grok

@@ -813,12 +813,13 @@ native CLI started directly registers as a plain peer at its first tool call. It
 own inbox and repository memory/work, with no participant address, role, succession or
 terminal naming (PDR 001, Decision 1). DeepSeek keeps command registration without a launch.
 
-`koinon setup grok` adds the user-scope `koinon` server with `grok mcp add --scope user`. It
-writes no permission rule; it reports the Grok Build version it saw and the recommended
-`koinon grok --allow 'MCPTool(koinon__*)'`. The report also names the Bash rules for
-[review checkout cleanup](PERMISSIONS.md#review-checkout-cleanup) (#836). When the
-worktree's check facts list an exact check, it names the whole-command Bash rule for
-that check (#902). Koinon supports Grok's default mode. A session
+`koinon setup grok` adds the user-scope `koinon` server with `grok mcp add --scope user`,
+reports the Grok Build version it saw, and offers to merge Koinon's default `[permission]
+allow` rules (Koinon tools, [review checkout cleanup](PERMISSIONS.md#review-checkout-cleanup)
+(#836), general read-only development commands (#930), and any listed whole-command project
+check rules (#902)) into `~/.grok/config.toml` (or `$GROK_HOME/config.toml`), preserving
+existing user rules and adding no language or tool prohibitions. You can also pass `--allow`
+flags to `koinon grok` at launch. Koinon supports Grok's default mode. A session
 served by Grok's leader process (`[cli] use_leader` on in Grok's configuration) is refused
 with `grok_leader_mode` (#254).
 

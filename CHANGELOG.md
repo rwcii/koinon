@@ -5,6 +5,12 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- `koinon install` and `koinon setup grok` now offer to merge default Koinon, general
+  read-only development (`rg`, `grep`, `jq`, `true`, `find`, `head`, `echo`, read-only
+  `git`/`git -C` and `gh pr`/`gh issue` commands), and listed project-check permission rules
+  into `~/.grok/config.toml` (`[permission] allow`), preserving existing user rules and
+  adding no language or tool prohibitions (#930).
+
 ## 2026-12-05 — Push monitors, update notices, and preflight review reuse
 
 v0.13.9 adds push notifications for team events and pull request checks, the dashboard's
