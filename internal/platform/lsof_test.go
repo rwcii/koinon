@@ -19,6 +19,13 @@ func TestLsofStderrPreventsNotInUse(t *testing.T) {
 	}
 }
 
+func TestLsofExit0WithStderrIsAnError(t *testing.T) {
+	inUse, err := lsofDirectoryState(nil, []byte("lsof: WARNING: can't stat"), 0, nil)
+	if inUse || err == nil {
+		t.Fatalf("exit 0 with stderr: inUse=%v err=%v", inUse, err)
+	}
+}
+
 func TestLsofOtherExitIsAnError(t *testing.T) {
 	inUse, err := lsofDirectoryState(nil, nil, 2, errors.New("lsof exit 2"))
 	if inUse || err == nil {

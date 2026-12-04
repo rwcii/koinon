@@ -532,8 +532,8 @@ and runs git worktree remove on the exact checkout, with no --force and no rm.
 It leaves a checkout that has changes, untracked files or ignored files. When Git reports
 that working trees containing submodules cannot be moved or removed, or a process is using
 the checkout, or removal returns another error, leave the checkout and name its path.
-Pass no --force. The recommended permissions include git worktree prune, git worktree list
-and an anchored git branch -d rule. Use a fresh managed checkout if you need a clean copy.
+Pass no --force. The recommended permissions include git worktree prune and git worktree list.
+git branch -d stays in the normal permission flow. Use a fresh managed checkout if you need a clean copy.
 To opt into the review-session permissions, load a private file with --settings containing
 the review settings below (PDR 003, Decision 4).
 The deny rules cover all git -C calls in that session, including reads, and every raw git diff

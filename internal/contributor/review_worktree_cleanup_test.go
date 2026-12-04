@@ -106,14 +106,13 @@ func TestReviewWorktreeCleanup(t *testing.T) {
 		`koinon\x20review-worktree\x20remove`,
 		"command(git worktree prune)",
 		"command(git worktree list)",
-		`command(regex:^git\x20branch\x20-d(\x20`,
 	} {
 		if !strings.Contains(joined, phrase) {
 			t.Errorf("Antigravity offer lacks %s", phrase)
 		}
 	}
-	if strings.Contains(joined, "command(git branch -d)") {
-		t.Error("Antigravity offer uses a prefix for git branch -d")
+	if strings.Contains(joined, "git branch") {
+		t.Error("Antigravity offer auto-allows git branch")
 	}
 	if strings.Contains(joined, "rm\\x20-rf") {
 		t.Error("Antigravity offer must not include raw rm -rf")

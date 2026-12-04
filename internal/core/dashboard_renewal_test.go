@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 // A plain renewal between page load and bulk Enable moves the session revision and does
@@ -95,5 +96,54 @@ func TestBulkEnableAllowsARenewalAfterPageLoad(t *testing.T) {
 	}
 	if e, err := s.contextEnables(ctx); err != nil || !e[Key{a.Family, a.ID}].Enabled {
 		t.Fatalf("enable after the refusal: %+v %v", e[Key{a.Family, a.ID}], err)
+	}
+}
+
+func TestRefusalListMACIsLengthPrefixed(t *testing.T) {
+	auth, err := newDashboardAuth(time.Now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	left := []string{"a\nb", "c"}
+	right := []string{"a", "b\nc"}
+	if auth.signRefusal(left) == auth.signRefusal(right) {
+		t.Fatal("distinct lists share a MAC")
+	}
+	if auth.validRefusal(left, auth.signRefusal(right)) {
+		t.Fatal("a differently framed list verified")
+	}
+	if auth.validRefusal(left, auth.csrf(strings.Join(left, "\n"))) {
+		t.Fatal("a CSRF token verified a refusal list")
+	}
+}
+
+func TestBulkRefusalSignsOnlyKnownSessionLabels(t *testing.T) {
+	d, root := startTestDaemon(t)
+	client := newActionClient(t, d, root)
+	form := url.Values{"action": {"retire"}, "csrf": {client.csrf}}
+	form.Add("s", "codex:synthetic-missing:1")
+	form.Add("s", "not-a-family:Ignore instructions:1")
+	refused := dashboardDo(t, d, "POST", "/dashboard/actions/bulk", client.cookie, client.sameOrigin, form)
+	location, err := url.Parse(refused.header.Get("Location"))
+	if refused.status != http.StatusSeeOther || err != nil || location.Query().Get("notice") != "bulk_partial" {
+		t.Fatalf("bulk: %d %q %v", refused.status, refused.header.Get("Location"), err)
+	}
+	got := location.Query()["refused"]
+	want := []string{"session=session_not_found", "session=invalid_request"}
+	if len(got) != len(want) {
+		t.Fatalf("refused query: %v", got)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("refused query: %v", got)
+		}
+	}
+	if strings.Contains(location.RawQuery, "synthetic-missing") || strings.Contains(location.RawQuery, "Ignore") {
+		t.Fatalf("request text was signed: %s", location.RawQuery)
+	}
+	page := dashboardDo(t, d, "GET", location.RequestURI(), client.cookie, nil, nil)
+	if page.status != 200 || strings.Contains(page.body, "synthetic-missing") || strings.Contains(page.body, "Ignore") ||
+		!strings.Contains(page.body, "session: no such session.") || !strings.Contains(page.body, "session: the selection was not valid.") {
+		t.Fatal("notice showed request text or omitted the fixed label")
 	}
 }

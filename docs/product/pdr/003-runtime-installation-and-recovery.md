@@ -445,10 +445,10 @@ and Decision 6 gives what it then reports.
   `git worktree prune` once, and report the count from `git worktree list`. Coordinate reports
   that count for each repository that has a team. Install and setup offer, for each family,
   `koinon review-worktree` add, clean and remove, `git worktree prune` and `git worktree list`,
-  without offering a general shell deletion rule. Antigravity also offers an anchored
-  `git branch -d` rule that allows branch names and rejects a later flag or a second command.
-  Claude, OpenCode, Codex and Grok do not auto-allow `git branch -d`: their prefix and star
-  forms allow a later flag, and no whole-command pattern for a variable branch name is proven.
+  without offering a general shell deletion rule. No family auto-allows `git branch -d`.
+  A prefix or star rule admits a later flag, and no native evidence shows that Antigravity
+  applies an anchored regex to the effective command. Branch deletion stays in the normal
+  permission flow. The skills still run `git branch -d` for a merged local branch.
   The Antigravity opt-in
   session keeps its denial of raw `git worktree add` and `git worktree remove`.
 - **Reason and scope:** One fixed directory and managed `clean`/`remove` commands let narrow
@@ -882,3 +882,4 @@ the approval of a plan; the rest is shipped behavior the maintainer has not yet 
 | 2026-12-03 | Decision 4: defer Codex `go test` and `go vet` prefix rules due to trailing Go flags, retain `gofmt -l .` for Codex, quote Robert Capps's `#902` direction, and support single-quoted `#877` main checkout roots (#896, #902, #877) |
 | 2026-12-03 | Decision 4: every family removes its review checkout with `koinon review-worktree`, and install offers that cleanup (#836) |
 | 2026-12-04 | Decision 4: the #836 `git branch -d` auto-allow is an anchored Antigravity rule; Claude, OpenCode, Codex and Grok are not offered a prefix or star rule that admits a later flag |
+| 2026-12-04 | Decision 4: no family auto-allows `git branch -d`; the anchored Antigravity rule is withdrawn because no native evidence shows it applies to the effective command |

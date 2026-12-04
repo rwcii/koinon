@@ -397,7 +397,6 @@ In `~/.gemini/antigravity-cli/settings.json`, merge:
       "command(regex:^koinon\\x20verdict\\x20exec\\x20--reference\\x20[A-Za-z0-9-]{1,32}\\x20--(\\x20[A-Za-z0-9_./:=-]+)+$)",
       "command(git worktree prune)",
       "command(git worktree list)",
-      "command(regex:^git\\x20branch\\x20-d(\\x20[A-Za-z0-9_][A-Za-z0-9_-]*(\\.[A-Za-z0-9_-]+)*(/[A-Za-z0-9_][A-Za-z0-9_-]*(\\.[A-Za-z0-9_-]+)*)*)+$)",
       "command(regex:^koinon\\x20review-worktree\\x20add\\x20([0-9a-f]{40}|[0-9a-f]{64})$)",
       "command(regex:^koinon\\x20review-worktree\\x20clean\\x20review\\.[0-9]+\\x20([A-Za-z0-9._/-]+|'[^'\\r\\n]+')$)",
       "command(regex:^koinon\\x20review-worktree\\x20remove\\x20review\\.[0-9]+$)",
@@ -422,9 +421,8 @@ terminal (PDR 003, Decision 4). The rule accepts the bare command or one range, 
 or `A...B`, between two commit names such as `origin/develop` and `HEAD`. It takes
 no path arguments. The same offer includes `koinon review-worktree add`, `koinon review-worktree clean`,
 `koinon review-worktree remove`, `koinon review-worktree apply`,
-`koinon review-worktree checkout`, `git worktree prune`, `git worktree list` and
-an anchored `git branch -d` rule. The anchored rule allows branch names and rejects a
-token that starts with `-`, a later flag, and a second command.
+`koinon review-worktree checkout`, `git worktree prune` and `git worktree list`.
+`git branch -d` stays in the normal permission flow.
 Raw `git worktree add`, `git worktree remove`, `git diff`, `git checkout`, `git apply`
 and `git -C` stay in agy's normal permission flow. The opt-in review session denies
 those raw commands.

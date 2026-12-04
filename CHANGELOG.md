@@ -5,6 +5,11 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- macOS `lsof` reports an error when it writes to stderr and names no process, including
+  when it exits 0. A quiet exit 1 with empty stderr still means the directory is not in use.
+  A bulk refusal notice is shown only when a length-prefixed signature under a refusal-only
+  key matches the list. An unknown or invalid selection is named `session`. No family
+  auto-allows `git branch -d`; branch deletion stays in the normal permission flow (#836, #907).
 - Dashboard Enable accepts a session whose revision moved because of a plain renewal
   (`renewed_at` and `expires_at`). The action stays fenced on the session's address, host
   and pane. A bulk action that refuses some sessions names each refused session and its
