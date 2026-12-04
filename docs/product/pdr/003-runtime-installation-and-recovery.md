@@ -480,9 +480,8 @@ and Decision 6 gives what it then reports.
 - **Date:** 2026-12-04 15:25:29 UTC.
 - **Context:** The #836 closeout list includes merged local branches along with review
   checkouts and scratch files. Koinon squash-merges pull requests, which can leave the work
-  branch tip outside the target branch's ancestry. The alternatives were to run the managed
-  command during closeout for ordinary merges, leaving squash cleanup open, or remove #836
-  from the bundle and delay checkout and scratch cleanup.
+  branch tip outside the target branch's ancestry. The question was which cleanup actions
+  should ship in the bundle.
 - **Decision:** Robert approved “Defer automatic closeout branch deletion to #927 and keep
   checkout cleanup in the bundle.” The approved scope says “Ship and sprint closeout remove
   the item's review checkouts, prune worktrees and report the count” and “Keep the standalone
@@ -827,6 +826,8 @@ and Decision 6 gives what it then reports.
 | Directory-specific `git -C` prefixes (#853) | Put each checkout directory before the command in its deny rule | Review checkout directories vary |
 | A temporary directory per family (#836) | Each skill picks its own checkout path | The checkouts were left behind and filled the temporary directory |
 | Raw `git worktree remove --force` (#836) | Force-remove every review checkout | Deletes ignored content, and a harness check refuses the variable form of `rm` |
+| Automatic cleanup for ordinary merges (#927) | Run the managed branch deletion command during closeout for ordinary merges | Leaves automatic cleanup after squash merges open |
+| Remove #836 from the bundle (#927) | Keep the existing closeout procedure | Delays review checkout and scratch cleanup |
 | Daemon release timer (#782) | Have the daemon poll GitHub or Homebrew on a timer | Adds outbound network traffic and an external dependency to the loopback daemon |
 | `koinon status` only (#782) | Omit the dashboard notice | Missed when watching only the dashboard |
 | Dashboard runs planner (#782) | Invoke `install.PlanSteps` on dashboard reads for the exact step | A page read can execute the service manager or agent CLIs |
