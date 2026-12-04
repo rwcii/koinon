@@ -178,6 +178,9 @@ func Start(c Config) (*Daemon, error) {
 	d.unfinished = map[int64][2]string{}
 	// Record an unknown result for actions that a previous daemon did not finish recording.
 	d.store.closeStartedAuditRuns(context.Background())
+	if err := removeStaleVerdictPushDirs(root); err != nil && d.logEvent != nil {
+		d.logEvent("verdict_push_cleanup_failed", map[string]any{"error": err.Error()})
+	}
 	d.store.wake.send = d.store.providerWake
 	d.wakePass = d.store.wakeStep
 	d.store.OnMemoryChange(func(string) { d.signalWorkNotices() })

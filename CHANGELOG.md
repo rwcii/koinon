@@ -119,6 +119,12 @@ into a dated release section when promoted to `main`.
   archive pages. List in-progress cards for cleanup with the read-only `koinon decision
   inventory` command (#914).
 
+- `koinon verdict exec` records the verified calling session or `by cli` in the local audit
+  log (#860).
+
+- `koinon verdict exec` reads GitHub merge results with CLI color disabled. Daemon startup
+  removes temporary bare push repositories left by an interrupted daemon (#882).
+
 ## 2026-12-04 — Verdict-bound actions, permission rules, sender sessions, and bounded pickup
 
 v0.13.8 adds verdict-bound Git actions, project-check permission offers, and

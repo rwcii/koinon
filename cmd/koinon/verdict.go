@@ -34,8 +34,13 @@ func verdictCommand(ctx context.Context, args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	data, err := core.CallTimeout(ctx, address, secret, "/v1/decisions/exec",
-		map[string]any{"reference": args[2], "directory": directory, "command": args[4:]}, core.VerdictExecClientTimeout)
+	body := map[string]any{"reference": args[2], "directory": directory, "command": args[4:]}
+	if pid := os.Getpid(); pid > 1 {
+		if start, err := platform.ProcessStart(pid); err == nil && start > 0 {
+			body["reporter"] = core.ObservationReporter{PID: pid, Start: start}
+		}
+	}
+	data, err := core.CallTimeout(ctx, address, secret, "/v1/decisions/exec", body, core.VerdictExecClientTimeout)
 	if err != nil {
 		return err
 	}

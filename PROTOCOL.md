@@ -2567,7 +2567,8 @@ about 540 pages of 4 KiB under the ordinary admission.
 
 `POST /v1/decisions/exec` is a local bearer-authenticated command route used by
 `koinon verdict exec`. Its request has `reference`, `directory` (the client's current
-directory for Git push), and `command` (the argument list). The request limit is 8192
+directory for Git push), `command` (the argument list), and an optional `reporter` with
+`pid` and `start` for audit attribution. The request limit is 8192
 bytes. Target checks and command execution share a two-minute deadline. The daemon checks the current
 card's maintainer origin and the exact snapshot entry against the supported target-bound
 forms in `docs/PERMISSIONS.md`. It checks the target and records an audit start under that
@@ -2591,8 +2592,13 @@ With no other required checks, use a merge-only card bound to the reviewed head.
 maintainer merges Koinon promotion PRs to `main` (WDR 004, Decision 8). Success
 returns `{"ok":true,"audit_id":N}`. The card's
 `runs` contains up to 16 retained audit entries with action `verdict-exec`, newest first.
+Paired-computer reads omit `runs`; command run records stay on the local board.
 Each start identifies the card, verdict and command index. A work-branch push also records
-its resolved source SHA and an item merge records its actual head SHA. A confirmed rejection records
+its resolved source SHA and an item merge records its actual head SHA. The audit target ends
+with ` by agent PEER` for a verified live calling session or ` by cli` when the evidence is
+absent, ambiguous or cannot be verified. The daemon checks process start times and ancestry
+for this attribution. Verdict authorization uses the approved card and target.
+A confirmed rejection records
 `refused` with a fixed reason, such as `github_http_409`. An unconfirmed result records
 `unknown` with `command_unconfirmed`. Startup marks unfinished runs `unknown` with
 `daemon_restarted`. If writing the result fails, the run remains in progress until that
@@ -3625,8 +3631,9 @@ from elsewhere. Peer message bodies appear here, escaped, and nowhere else outsi
   the result when the launcher returns; when that update cannot be written, the notice says
   `launched_unrecorded` or `launch_refused_unrecorded`, and the maintenance loop writes the
   result later without starting anything again. Approved command runs also use the audit log.
-  Their action is `verdict-exec`, their target is `REF verdict N command M`, and their result
-  is `started`, `completed`, `refused` or `unknown`. At startup, the daemon marks any launch
+  Their action is `verdict-exec`. Their target starts with `REF verdict N command M`
+  and includes the caller attribution on new runs. Their result is `started`, `completed`,
+  `refused` or `unknown`. At startup, the daemon marks any launch
   or approved command still `started` as `unknown` with `daemon_restarted`. The maintenance
   sweep keeps 90 days and at most 10,000 records.
 
