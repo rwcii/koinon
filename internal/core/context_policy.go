@@ -2,10 +2,13 @@ package core
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"errors"
 	"math"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"time"
 )
@@ -217,6 +220,46 @@ var ErrContextCycleUnavailable = Refusal{"context_cycle_unavailable", "no verifi
 // dashboard showed it.
 var errSessionRevisionChanged = Refusal{"revision_changed", "the session changed since the page was loaded"}
 
+// sessionHostPin is the host and tmux pane stored on a session. With the participant
+// address, it is the Enable fence (#907).
+type sessionHostPin struct {
+	pid, start   int64
+	socket, pane string
+}
+
+// sessionFence is the identity a dashboard Enable is fenced on: participant address, host
+// and tmux pane. A plain renewal changes renewed_at, expires_at and the session revision,
+// and leaves this fence the same (#907).
+func sessionFence(address string, pin sessionHostPin) string {
+	sum := sha256.Sum256([]byte(strings.Join([]string{
+		address,
+		strconv.FormatInt(pin.pid, 10),
+		strconv.FormatInt(pin.start, 10),
+		pin.socket,
+		pin.pane,
+	}, "\x00")))
+	return hex.EncodeToString(sum[:])
+}
+
+// sessionHostPins reads the host fence of each agent session.
+func (s *Store) sessionHostPins(ctx context.Context) (map[Key]sessionHostPin, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT family,id,host_pid,host_start,tmux_socket,tmux_pane FROM sessions WHERE family!='maintainer'`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	pins := map[Key]sessionHostPin{}
+	for rows.Next() {
+		var k Key
+		var pin sessionHostPin
+		if err := rows.Scan(&k.Family, &k.ID, &pin.pid, &pin.start, &pin.socket, &pin.pane); err != nil {
+			return nil, err
+		}
+		pins[k] = pin
+	}
+	return pins, rows.Err()
+}
+
 // contextCycleProbe asks the session's family adapter whether its cycle can run for the
 // session's pinned host and pane (sessionProbe); tests replace it.
 var contextCycleProbe = func(s *Store, ctx context.Context, k Key) CycleProbe { return s.sessionProbe(ctx, k) }
@@ -236,7 +279,24 @@ func (s *Store) SetContextEnable(ctx context.Context, peer string, sessionRevisi
 			return k, ErrPeerNotFound
 		}
 		return k, err
-	}, sessionRevision, ifRevision, enabled)
+	}, sessionRevision, ifRevision, enabled, "")
+}
+
+// SetContextEnableShown is SetContextEnable for a dashboard form that also sends the
+// session fence the page showed. A plain renewal leaves that fence the same, so Enable
+// does not refuse revision_changed (#907).
+func (s *Store) SetContextEnableShown(ctx context.Context, peer string, sessionRevision, ifRevision int64, enabled bool, shownFence string) (ContextEnable, error) {
+	if peer == "" {
+		return ContextEnable{}, ErrInvalid
+	}
+	return s.setContextEnable(ctx, func(q querier) (Key, error) {
+		var k Key
+		err := q.QueryRowContext(ctx, `SELECT family,session_id FROM names WHERE kind='peer' AND name=? AND family!='maintainer'`, peer).Scan(&k.Family, &k.ID)
+		if errors.Is(err, sql.ErrNoRows) {
+			return k, ErrPeerNotFound
+		}
+		return k, err
+	}, sessionRevision, ifRevision, enabled, shownFence)
 }
 
 // SetContextEnableOf turns the Enable of the session with key k on or off, as SetContextEnable
@@ -246,10 +306,18 @@ func (s *Store) SetContextEnableOf(ctx context.Context, k Key, sessionRevision, 
 	if !validKey(k.Family, k.ID) || k.Family == "maintainer" {
 		return ContextEnable{}, ErrInvalid
 	}
-	return s.setContextEnable(ctx, func(querier) (Key, error) { return k, nil }, sessionRevision, ifRevision, enabled)
+	return s.setContextEnable(ctx, func(querier) (Key, error) { return k, nil }, sessionRevision, ifRevision, enabled, "")
 }
 
-func (s *Store) setContextEnable(ctx context.Context, resolve func(querier) (Key, error), sessionRevision, ifRevision int64, enabled bool) (ContextEnable, error) {
+// SetContextEnableOfShown is SetContextEnableOf with the session fence the page showed (#907).
+func (s *Store) SetContextEnableOfShown(ctx context.Context, k Key, sessionRevision, ifRevision int64, enabled bool, shownFence string) (ContextEnable, error) {
+	if !validKey(k.Family, k.ID) || k.Family == "maintainer" {
+		return ContextEnable{}, ErrInvalid
+	}
+	return s.setContextEnable(ctx, func(querier) (Key, error) { return k, nil }, sessionRevision, ifRevision, enabled, shownFence)
+}
+
+func (s *Store) setContextEnable(ctx context.Context, resolve func(querier) (Key, error), sessionRevision, ifRevision int64, enabled bool, shownFence string) (ContextEnable, error) {
 	if sessionRevision < 1 || ifRevision < 0 {
 		return ContextEnable{}, ErrInvalid
 	}
@@ -294,7 +362,9 @@ func (s *Store) setContextEnable(ctx context.Context, resolve func(querier) (Key
 		return ContextEnable{}, err
 	}
 	revision, address := session.Revision, session.Address
-	if revision != sessionRevision {
+	// The page's session revision moves on a plain renewal. The fence is the address, host
+	// and pane the page showed; when that fence still matches, the renewal is not a change (#907).
+	if revision != sessionRevision && (shownFence == "" || shownFence != sessionFence(address, sessionHostPin{hostPID, hostStart, socket, pane})) {
 		return ContextEnable{}, errSessionRevisionChanged
 	}
 	current, err := contextEnableOf(ctx, tx.Tx, k)
@@ -317,17 +387,18 @@ func (s *Store) setContextEnable(ctx context.Context, resolve func(querier) (Key
 		return current, tx.Commit()
 	}
 	if enabled && current.Enabled {
-		// An Enable that is on for the same session, host and pane changes nothing: it gives
+		// An Enable that is on for the same address, host and pane changes nothing: it gives
 		// no new retry and arms no crossing (#584, READY-TIMEOUT-ENABLE-487 in PDR 006, Decision 2).
+		// A plain renewal moves the session revision and leaves this pin the same (#907).
 		var pin struct {
-			revision, hostPID, hostStart int64
-			address, socket, pane        string
+			hostPID, hostStart    int64
+			address, socket, pane string
 		}
-		if err := tx.QueryRowContext(ctx, `SELECT session_revision,address,host_pid,host_start,tmux_socket,tmux_pane FROM context_enables
-			WHERE family=? AND session_id=?`, k.Family, k.ID).Scan(&pin.revision, &pin.address, &pin.hostPID, &pin.hostStart, &pin.socket, &pin.pane); err != nil {
+		if err := tx.QueryRowContext(ctx, `SELECT address,host_pid,host_start,tmux_socket,tmux_pane FROM context_enables
+			WHERE family=? AND session_id=?`, k.Family, k.ID).Scan(&pin.address, &pin.hostPID, &pin.hostStart, &pin.socket, &pin.pane); err != nil {
 			return current, err
 		}
-		if pin.revision == revision && pin.address == address && pin.hostPID == hostPID && pin.hostStart == hostStart &&
+		if pin.address == address && pin.hostPID == hostPID && pin.hostStart == hostStart &&
 			pin.socket == socket && pin.pane == pane {
 			setAuditTarget(ctx, "context enable "+peer+" on unchanged")
 			return current, tx.Commit()

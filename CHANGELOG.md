@@ -5,6 +5,11 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- Dashboard Enable accepts a session whose revision moved because of a plain renewal
+  (`renewed_at` and `expires_at`). The action stays fenced on the session's address, host
+  and pane. A bulk action that refuses some sessions names each refused session and its
+  reason in the notice (#907).
+
 ## 2026-12-04 — Verdict-bound actions, permission rules, sender sessions, and bounded pickup
 
 v0.13.8 adds verdict-bound Git actions, project-check permission offers, and
