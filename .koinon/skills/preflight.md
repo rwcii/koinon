@@ -14,15 +14,17 @@ preflight
 - scripts/preflight-publish.sh
 
 ## Review run command
-scripts/preflight-run.sh --base origin/develop, for an author of any family. Each lens runs
-once in a fresh claude worker in a detached worktree of the head, with the change in
-.preflight/change.diff, no forge credential and no Koinon connection.
+scripts/preflight-run.sh --base origin/develop, for an author of any family. It records
+the exact head and keeps the first complete review of the content (WDR 004, Decision 8).
+Each missing lens uses a fresh Claude worker in a detached worktree with the change in
+.preflight/change.diff, no forge credential and no Koinon connection. Use PREFLIGHT_MODEL
+to select the Claude model. Its default is opus.
 ## Review publish command
-scripts/preflight-publish.sh PR, with the author's gh login. It takes the newest result of
-the pull request's current head, and posts one comment and the preflight commit status on that
-head. It refuses when there is no result for that head, when the result was run against
-another base than the pull request's, and when a report has a secret, a private path or an
-email address. Each report is posted as a fenced block.
+scripts/preflight-publish.sh PR, with the author's gh login. It verifies the receipt for the
+current head and merge base, checks the saved evidence and posts a comment and the preflight
+commit status on that head. Read the reports before posting. If a report contains private
+text, remove that text in a sibling LENS.public.md file and keep LENS.md intact. The publisher
+scans the copy and posts it as a fenced block.
 ## Lens policy
 .koinon/preflight/lenses.md at the base commit: security, code, standards, refusal and
 wording. The wording section has no text, so the run takes the standard wording lens of
@@ -39,7 +41,8 @@ Code still gives it the account's email address. The author reads each report be
 publish command posts it. A codex worker is not used: Codex's read-only sandbox can
 read outside the worktree. The publish command checks each report before it posts it.
 ## Report folder
-_preflight/HEAD/RUN/ in the main checkout, ignored by Git.
+_preflight/HEAD/RUN/ holds the head's receipt and its reports. _preflight/content-v1/ holds
+the saved lens evidence. Use the same report folder across the checkouts that do the review.
 ## Review procedure
 Accept or drop each finding with a reason, as for peer-review findings (WDR 003, Decision 4);
 fix the accepted ones, commit, and run again at the new head.

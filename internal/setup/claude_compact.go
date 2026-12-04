@@ -81,19 +81,18 @@ func SetClaudeCompactWindow(claudeConfig string, target int64) (ClaudeCompactWin
 	}
 	path := claudeSettingsPath(claudeConfig)
 	res := ClaudeCompactWindowResult{Path: path, Target: target}
-	data, err := os.ReadFile(path)
-	mode := os.FileMode(0600)
-	switch {
-	case errors.Is(err, os.ErrNotExist):
-		data = []byte("{}")
-	case err != nil:
+	// The same guarded read and replace used for hook edits: refuse a symlink
+	// or a file this user does not own, and keep a concurrent edit.
+	settings := statusLine{settings: path, label: "Claude settings"}
+	raw, err := settings.readRaw()
+	if err != nil {
 		res.State = "error"
 		res.Error = err.Error()
 		return res, err
-	default:
-		if info, statErr := os.Stat(path); statErr == nil {
-			mode = info.Mode().Perm()
-		}
+	}
+	data := raw
+	if raw == nil {
+		data = []byte("{}")
 	}
 	members, ok := decodeMembers(data)
 	if !ok {
@@ -118,12 +117,14 @@ func SetClaudeCompactWindow(claudeConfig string, target int64) (ClaudeCompactWin
 		return res, nil
 	}
 	members = append(members, member{key: "autoCompactWindow", value: json.RawMessage(strconv.FormatInt(target, 10))})
-	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
-		res.State = "error"
-		res.Error = err.Error()
-		return res, err
+	if raw == nil {
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			res.State = "error"
+			res.Error = err.Error()
+			return res, err
+		}
 	}
-	if err := writeFile(path, append(encodeMembers(members, ""), '\n'), mode); err != nil {
+	if err := settings.writeRaw(raw, append(encodeMembers(members, ""), '\n')); err != nil {
 		res.State = "error"
 		res.Error = err.Error()
 		return res, fmt.Errorf("write claude settings: %w", err)

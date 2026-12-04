@@ -323,3 +323,145 @@ func TestWindowShrinkConcurrentJoinNotDroppedByStaleSnapshot(t *testing.T) {
 		t.Fatalf("subsequent read lost concurrently joined session warning: %+v", next)
 	}
 }
+
+func TestWindowShrinkDropsPreviousModel(t *testing.T) {
+	s, _ := testStore(t)
+	now := s.now()
+	s.now = func() time.Time { return now }
+	k := Key{"claude", "synthetic-model-switch"}
+	join(t, s, k.Family, k.ID, "")
+	observeShrink := func(at int64, model, epoch string) {
+		t.Helper()
+		if err := s.Observe(context.Background(), Observation{
+			Caller: k,
+			Model:  &ObservedValue{Source: "claude_statusline", At: at, ID: model},
+			Context: &ObservedValue{
+				Source: "claude_statusline", At: at, CLIVersion: "2.1.336",
+				LimitTokens: int64p(1_000_000), UsedTokens: int64p(348_135), OccupiedTokens: int64p(348_135), UsedPercent: float64p(85.0),
+				Epoch: epoch,
+			},
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	observeShrink(now.UnixMilli(), "claude-fable-5-2", "epoch-model-a")
+	now = now.Add(time.Second)
+	observeShrink(now.UnixMilli(), "claude-lyric-5-1", "epoch-model-b")
+	got := s.WindowShrinks()
+	if len(got) != 1 || got[0].Model != "claude-lyric-5-1" {
+		t.Fatalf("old model warning still shown: %+v", got)
+	}
+}
+
+func TestRejectedContextDoesNotRefreshShrink(t *testing.T) {
+	s, _ := testStore(t)
+	now := s.now()
+	s.now = func() time.Time { return now }
+	k := Key{"claude", "synthetic-reject-context"}
+	join(t, s, k.Family, k.ID, "")
+	at := now.UnixMilli()
+	if err := s.Observe(context.Background(), Observation{
+		Caller: k,
+		Model:  &ObservedValue{Source: "claude_statusline", At: at, ID: "claude-fable-5-2"},
+		Context: &ObservedValue{
+			Source: "claude_statusline", At: at, CLIVersion: "2.1.336",
+			LimitTokens: int64p(1_000_000), UsedTokens: int64p(348_135), OccupiedTokens: int64p(348_135), UsedPercent: float64p(85.0),
+			Epoch: "epoch-kept",
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	first := s.WindowShrinks()
+	if len(first) != 1 {
+		t.Fatalf("missing shrink: %+v", first)
+	}
+	seen := first[0].ObservedAt
+	now = now.Add(5 * time.Second)
+	// An older, different context report is not stored. It must not refresh the warning.
+	if err := s.Observe(context.Background(), Observation{
+		Caller: k,
+		Model:  &ObservedValue{Source: "claude_statusline", At: at, ID: "claude-fable-5-2"},
+		Context: &ObservedValue{
+			Source: "claude_statusline", At: at - 1000, CLIVersion: "2.1.336",
+			LimitTokens: int64p(1_000_000), UsedTokens: int64p(92_200), OccupiedTokens: int64p(92_200), UsedPercent: float64p(9.2),
+			Epoch: "epoch-old",
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	got := s.WindowShrinks()
+	if len(got) != 1 || got[0].ObservedAt != seen || got[0].EffectiveTokens != first[0].EffectiveTokens {
+		t.Fatalf("rejected context refreshed the shrink: first=%+v got=%+v", first[0], got)
+	}
+}
+
+func TestWindowShrinkDropsModelOnlySwitch(t *testing.T) {
+	s, _ := testStore(t)
+	now := s.now()
+	s.now = func() time.Time { return now }
+	k := Key{"claude", "synthetic-model-only"}
+	join(t, s, k.Family, k.ID, "")
+	at := now.UnixMilli()
+	if err := s.Observe(context.Background(), Observation{
+		Caller: k,
+		Model:  &ObservedValue{Source: "claude_statusline", At: at, ID: "claude-fable-5-2"},
+		Context: &ObservedValue{
+			Source: "claude_statusline", At: at, CLIVersion: "2.1.336",
+			LimitTokens: int64p(1_000_000), UsedTokens: int64p(348_135), OccupiedTokens: int64p(348_135), UsedPercent: float64p(85.0),
+			Epoch: "epoch-fable",
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(time.Second)
+	if err := s.Observe(context.Background(), Observation{
+		Caller: k,
+		Model:  &ObservedValue{Source: "claude_statusline", At: now.UnixMilli(), ID: "claude-lyric-5-1"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.WindowShrinks(); len(got) != 0 {
+		t.Fatalf("model-only switch left or copied a shrink warning: %+v", got)
+	}
+}
+
+func TestRejectedContextSameTickDoesNotClearShrink(t *testing.T) {
+	s, _ := testStore(t)
+	now := s.now()
+	s.now = func() time.Time { return now }
+	k := Key{"claude", "synthetic-same-tick"}
+	join(t, s, k.Family, k.ID, "")
+	at := now.UnixMilli()
+	if err := s.Observe(context.Background(), Observation{
+		Caller: k,
+		Model:  &ObservedValue{Source: "claude_statusline", At: at, ID: "claude-fable-5-2"},
+		Context: &ObservedValue{
+			Source: "claude_statusline", At: at, CLIVersion: "2.1.336",
+			LimitTokens: int64p(1_000_000), UsedTokens: int64p(348_135), OccupiedTokens: int64p(348_135), UsedPercent: float64p(85.0),
+			Epoch: "epoch-kept",
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	first := s.WindowShrinks()
+	if len(first) != 1 {
+		t.Fatalf("missing shrink: %+v", first)
+	}
+	// The clock does not move. A newer model is accepted, and the older
+	// context is not, so the previous warning is gone and is not recorded
+	// under the new model.
+	if err := s.Observe(context.Background(), Observation{
+		Caller: k,
+		Model:  &ObservedValue{Source: "claude_statusline", At: at + 1, ID: "claude-lyric-5-1"},
+		Context: &ObservedValue{
+			Source: "claude_statusline", At: at - 1000, CLIVersion: "2.1.336",
+			LimitTokens: int64p(1_000_000), UsedTokens: int64p(92_200), OccupiedTokens: int64p(92_200), UsedPercent: float64p(9.2),
+			Epoch: "epoch-old",
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.WindowShrinks(); len(got) != 0 {
+		t.Fatalf("rejected context was registered under the new model: %+v", got)
+	}
+}

@@ -50,7 +50,7 @@ func TestDashboardLocalUpdateNotice(t *testing.T) {
 			t.Fatalf("sessions status: %d", sessions.status)
 		}
 		for _, want := range []string{
-			"Update available: local binary v0.13.3 at <code>/opt/homebrew/opt/koinon/bin/koinon</code> (daemon v0.13.2)",
+			"Local binary differs from the running daemon: v0.13.3 at <code>/opt/homebrew/opt/koinon/bin/koinon</code> (daemon v0.13.2)",
 			"<code>koinon install --plan</code>",
 		} {
 			if !strings.Contains(sessions.body, want) {
@@ -63,7 +63,7 @@ func TestDashboardLocalUpdateNotice(t *testing.T) {
 			t.Fatalf("health status: %d", health.status)
 		}
 		for _, want := range []string{
-			"Update available",
+			"<dt>Local binary</dt>",
 			"local binary <code>v0.13.3</code> at <code>/opt/homebrew/opt/koinon/bin/koinon</code> differs from running daemon <code>v0.13.2</code>",
 			"<code>koinon install --plan</code>",
 		} {
@@ -93,7 +93,7 @@ func TestDashboardLocalUpdateNotice(t *testing.T) {
 			if resp.status != 200 {
 				t.Fatalf("%s status: %d", path, resp.status)
 			}
-			if strings.Contains(resp.body, "Update available") {
+			if strings.Contains(resp.body, "Local binary differs from the running daemon") || strings.Contains(resp.body, "<dt>Local binary</dt>") {
 				t.Fatalf("%s unexpectedly showed update notice:\n%s", path, resp.body)
 			}
 		}
@@ -135,7 +135,7 @@ func TestDashboardLocalUpdateNotice(t *testing.T) {
 			t.Fatalf("health status: %d", health.status)
 		}
 		for _, want := range []string{
-			"Update available",
+			"<dt>Local binary</dt>",
 			"at <code>" + newBin + "</code> differs from running daemon <code>dev</code>",
 			"<code>koinon install --plan</code>",
 		} {

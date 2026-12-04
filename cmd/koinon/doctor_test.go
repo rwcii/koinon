@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -84,14 +85,14 @@ func TestDoctorDetectsShrinkAndClaudeUpdate(t *testing.T) {
 	defer func() { claudeVersionReader = origReader }()
 
 	var preOut bytes.Buffer
-	if err := doctorCommand(context.Background(), []string{"--state-dir", stateDir, "--address", addr, "--claude-config", claudeDir, "--json"}, &preOut); err != nil {
-		t.Fatalf("doctor pre-fresh --json: %v", err)
+	if err := doctorCommand(context.Background(), []string{"--state-dir", stateDir, "--address", addr, "--claude-config", claudeDir, "--json"}, &preOut); err == nil {
+		t.Fatal("doctor --json must exit non-zero when a shrink is present")
 	}
 	var preRep doctorReport
 	if err := json.Unmarshal(preOut.Bytes(), &preRep); err != nil {
 		t.Fatalf("unmarshal preRep: %v\n%s", err, preOut.String())
 	}
-	if !preRep.ClaudeUpdated || len(preRep.WindowShrinks) != 1 || preRep.WindowShrinks[0].ChangedAfterUpdate {
+	if preRep.OK || !preRep.ClaudeUpdated || len(preRep.WindowShrinks) != 1 || preRep.WindowShrinks[0].ChangedAfterUpdate {
 		t.Fatalf("doctor must not relabel pre-update shrink as ChangedAfterUpdate: %+v", preRep)
 	}
 
@@ -120,21 +121,21 @@ func TestDoctorDetectsShrinkAndClaudeUpdate(t *testing.T) {
 	}
 
 	var jsonOut bytes.Buffer
-	if err := doctorCommand(context.Background(), []string{"--state-dir", stateDir, "--address", addr, "--claude-config", claudeDir, "--json"}, &jsonOut); err != nil {
-		t.Fatalf("doctor --json: %v", err)
+	if err := doctorCommand(context.Background(), []string{"--state-dir", stateDir, "--address", addr, "--claude-config", claudeDir, "--json"}, &jsonOut); err == nil {
+		t.Fatal("doctor --json must exit non-zero when a shrink is present")
 	}
 	var rep doctorReport
 	if err := json.Unmarshal(jsonOut.Bytes(), &rep); err != nil {
 		t.Fatalf("unmarshal: %v\n%s", err, jsonOut.String())
 	}
-	if !rep.DaemonRunning || rep.ClaudeCompactWindow.State != "absent" || len(rep.WindowShrinks) != 1 ||
+	if rep.OK || !rep.DaemonRunning || rep.ClaudeCompactWindow.State != "absent" || len(rep.WindowShrinks) != 1 ||
 		!rep.WindowShrinks[0].ChangedAfterUpdate || rep.WindowShrinks[0].PreviousCLIVersion != "2.1.335" || rep.WindowShrinks[0].CLIVersion != "2.1.336" {
 		t.Fatalf("unexpected post-update shrink report: %+v", rep)
 	}
 
 	var humanOut bytes.Buffer
-	if err := doctorCommand(context.Background(), []string{"--state-dir", stateDir, "--address", addr, "--claude-config", claudeDir}, &humanOut); err != nil {
-		t.Fatalf("doctor human: %v", err)
+	if err := doctorCommand(context.Background(), []string{"--state-dir", stateDir, "--address", addr, "--claude-config", claudeDir}, &humanOut); err == nil {
+		t.Fatal("doctor must exit non-zero when a shrink is present")
 	}
 	if !strings.Contains(humanOut.String(), "Effective context window shrink") || !strings.Contains(humanOut.String(), "2.1.335 -> 2.1.336") || !strings.Contains(humanOut.String(), "autoCompactWindow") {
 		t.Fatalf("unexpected human output:\n%s", humanOut.String())
@@ -173,5 +174,59 @@ func TestDoctorDetectsShrinkAndClaudeUpdate(t *testing.T) {
 	}
 	if strings.Contains(afterClear.String(), "62% (model)") {
 		t.Fatalf("model threshold still active after API clear:\n%s", afterClear.String())
+	}
+}
+
+func TestDoctorJSONOKIsFalseWhenChecksFail(t *testing.T) {
+	orig := claudeVersionReader
+	t.Cleanup(func() { claudeVersionReader = orig })
+	claudeVersionReader = func(context.Context) string { return "2.1.336" }
+	stateDir := t.TempDir()
+	claudeDir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(claudeDir, "settings.json"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	err := doctorCommand(context.Background(), []string{"--state-dir", stateDir, "--address", "127.0.0.1:1", "--claude-config", claudeDir, "--json"}, &out)
+	if !errors.Is(err, errDoctorNotOK) {
+		t.Fatalf("doctor --json exit: %v", err)
+	}
+	var rep doctorReport
+	if jsonErr := json.Unmarshal(out.Bytes(), &rep); jsonErr != nil {
+		t.Fatalf("unmarshal: %v\n%s", jsonErr, out.String())
+	}
+	if rep.OK || rep.DaemonRunning || rep.ClaudeCompactWindow.State != "error" {
+		t.Fatalf("ok must be false when the daemon is down and settings are unreadable: %+v", rep)
+	}
+}
+
+func TestDoctorVersionFileDoesNotFollowSymlink(t *testing.T) {
+	stateDir := t.TempDir()
+	outside := filepath.Join(t.TempDir(), "secret.json")
+	if err := os.WriteFile(outside, []byte(`{"version":"kept"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(stateDir, "claude-version.json")); err != nil {
+		t.Fatal(err)
+	}
+	orig := claudeVersionReader
+	claudeVersionReader = func(context.Context) string { return "2.1.336" }
+	defer func() { claudeVersionReader = orig }()
+
+	var out bytes.Buffer
+	_ = doctorCommand(context.Background(), []string{"--state-dir", stateDir, "--address", "127.0.0.1:1", "--claude-config", t.TempDir(), "--json"}, &out)
+	got, err := os.ReadFile(outside)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != `{"version":"kept"}` {
+		t.Fatalf("symlink target was overwritten: %s", got)
+	}
+	info, err := os.Lstat(filepath.Join(stateDir, "claude-version.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode()&os.ModeSymlink == 0 {
+		t.Fatal("version file symlink was replaced")
 	}
 }

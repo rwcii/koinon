@@ -3,6 +3,7 @@ package setup
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"io"
@@ -314,22 +315,12 @@ func ClaudeNotification(in io.Reader, env HookEnv) {
 	if kind == "" {
 		return
 	}
-	excerpt := strings.TrimSpace(input.Message)
-	if title := strings.TrimSpace(input.Title); title != "" && !strings.Contains(excerpt, title) {
-		if excerpt != "" {
-			excerpt = title + ": " + excerpt
-		} else {
-			excerpt = title
-		}
-	}
-	if excerpt == "" {
-		excerpt = kind
-	}
 	event := map[string]any{
 		"family":     "claude",
 		"session_id": strings.TrimSpace(input.SessionID),
 		"kind":       kind,
-		"excerpt":    excerpt,
+		"excerpt":    kind,
+		"event_id":   rand.Text(),
 	}
 	_, err = env.call("/v1/monitor/event", event)
 	var refused core.RefusedError

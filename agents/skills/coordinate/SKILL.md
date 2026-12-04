@@ -1,6 +1,6 @@
 ---
 name: coordinate
-description: "Coordinate a running team: watch the members' panes for permission prompts and answer them, check the team at an interval, and hand stops and restarts to spin-down and recover-team."
+description: "Coordinate a running team: subscribe to push monitors for permission prompts and team events, answer approved prompts, and hand stops and restarts to spin-down and recover-team."
 ---
 
 # Coordinate
@@ -20,7 +20,7 @@ The coordinator assigns work, relays the maintainer's verdicts, writes and check
 cards, and answers permission prompts for approved work. The pair builds, tests, reviews,
 merges branches and watches CI. The writer and the observer message each other directly.
 The coordinator reads the observer's report and does not check the pair's work again: no
-tests, gates, diffs or subagents for it (#892).
+tests, gates, diffs or subagents for it (PDR 002, Decision 5; #892).
 
 Install and setup offer per-family review-command allow rules so approved review commands do
 not prompt (see `#853`, `docs/PERMISSIONS.md`, and PDR 003 Decision 4).
@@ -75,7 +75,7 @@ Decision 3).
 
 Every Koinon monitor uses push wakes — permission prompts, CI and check results, PR state,
 a member going idle or reaching its context limit, usage-limit or model dialogs, unsent
-input, and stalls (#892). Do not build a timed polling loop or a timed model wake.
+input, and stalls (PDR 002, Decision 5; #892). Do not build a timed polling loop or a timed model wake.
 
 1. At the start of coordination, subscribe to your repository's team alerts with the `monitor`
    tool (`action: "start"`, `kind: "team"`) or `koinon monitor team start --as FAMILY:ID`.
@@ -112,8 +112,9 @@ input, and stalls (#892). Do not build a timed polling loop or a timed model wak
 5. When the maintainer or a permission rule refused a member's action, honor that refusal:
    report it to the maintainer with the reason that the tool gave, and do not do that action
    another way for the member.
-6. Do not send a message to the member after answering an approved prompt. Send a Koinon
-   message only when you refused a prompt (item 4). Raw pane captures stay in your private state.
+6. Do not send a message to the member after answering an approved prompt (PDR 002,
+   Decision 5; #892). Send a Koinon message only when you refused a prompt (item 4). Raw
+   pane captures stay in your private state.
 
 ## 3. Check the team on events
 
@@ -159,7 +160,7 @@ stop and a restart with no handoff.
 
 ## Report
 
-Report the watch's state and ID, each prompt that you answered or did not answer with its
+Report active monitor subscriptions, each prompt that you answered or did not answer with its
 member and reason, the changes of each team check, and each stop or restart.
 
 ## Repository facts
@@ -176,21 +177,6 @@ the file. The parser reads the file as plain text, up to 64 KiB.
   "version": 1,
   "filename": ".koinon/skills/coordinate.md",
   "fields": [
-    {
-      "heading": "Watch interval",
-      "required": false,
-      "default": "20 seconds"
-    },
-    {
-      "heading": "Watch lines",
-      "required": false,
-      "default": "40"
-    },
-    {
-      "heading": "Check interval",
-      "required": false,
-      "default": "20 minutes"
-    },
     {
       "heading": "Manifest",
       "required": false,

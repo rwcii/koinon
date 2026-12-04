@@ -597,7 +597,7 @@ host process (every family but DeepSeek) whose recorded host is gone, or whose p
 names a process with another start, is unavailable as `host_ended` (#637); a recorded start of
 0 or another read error leaves the decision to the Probe. Disabling is always
 accepted. Enabling an active successor while an in-flight managed cycle is carrying
-its predecessor's Enable refuses `cycle_carry_pending` and writes nothing (#926). When the session revision has moved, a matching fence permits the action so a
+its predecessor's Enable refuses `cycle_carry_pending` and writes nothing (PDR 006, Decision 2; #926). When the session revision has moved, a matching fence permits the action so a
 plain renewal can keep the Enable request valid. A missing or non-matching fence with
 a moved revision is `revision_changed`. A changed Enable is `context_enable_changed`.
 Deleting a session deletes its Enable.
@@ -624,7 +624,7 @@ calling session). Without `peer`, a request with a caller names the caller's own
   `enable_revision`, `mode`, and observed `limit_tokens`, `used_tokens`,
   `used_percent` and Claude's `occupied_tokens` when available, true-only `observation_stale`
   when the stored context reading is older than the context freshness window (#920),
-  `threshold`, `threshold_source` (`session` or `family`),
+  `threshold`, `threshold_source` (`session`, `model`, or `family`),
   `available`, `unavailable`, `eligible`, `reason`, and its newest cycle's `cycle_id`,
   `cycle_revision`, `cycle_state`, `cycle_reason` and waiting native `dialog` (`lines`,
   `options`, `digest`). The table shows the cycle's reason after its state.
@@ -4135,18 +4135,25 @@ unavailable. Private diagnostics exclude raw credentials and message bodies.
 
 - `POST /v1/monitor`: authenticated session request `{caller, action, kind, repo?, pr?}`.
   `action` is `"start"`, `"stop"`, or `"list"`. `kind` is `"team"` (subscribes the calling
-  session to repository team alerts) or `"pr"` (subscribes to host-side GitHub PR state and
-  CI check transitions for `OWNER/REPO` and `pr`). Subscriptions are in memory and end when
-  the session expires or retires.
-- `POST /v1/monitor/event`: hook/client event `{family, session_id, kind, excerpt}` for
-  `permission_prompt` or `limit_or_model_dialog`. Feeds the same `(member, kind, digest)`
-  in-memory deduplication table as the host-side pane-watcher fallback. After Claude
-  `/clear`, a hook with an unregistered session ID can retry with
-  `claude_reporter: {pid, start}`. The daemon verifies native process ancestry and routes
-  the alert through the existing host session without changing its registration.
+  session to repository team alerts over proven panes, with Claude hook-first and pane
+  fallback) or `"pr"` (subscribes to host-side GitHub PR state, head, and aggregate CI check
+  transitions for `OWNER/REPO` and `pr`, excluding GitHub lazy mergeability). PR
+  subscriptions are capped daemon-wide at 10 active `(subscriber, repository, PR)` entries
+  with idempotent starts to protect the user's shared GitHub API quota. Subscriptions are in
+  memory and end when the session expires or retires.
+- `POST /v1/monitor/event`: hook/client event `{family, session_id, kind, excerpt, event_id?}`
+  for `permission_prompt` or `limit_or_model_dialog`. Native Notification monitor events
+  include an optional per-invocation `event_id` (allowing distinct native events to
+  distinguish identical Claude prompts between polls) and carry fixed kind text in `excerpt`;
+  legacy hook excerpts remain accepted and private. Feeds the same in-memory deduplication
+  table as the host-side pane-watcher fallback. After Claude `/clear`, a hook with an
+  unregistered session ID can retry with `claude_reporter: {pid, start}`. The daemon verifies
+  native process ancestry and routes the alert through the existing host session without
+  changing its registration.
 - Alert messages are inserted into the subscriber's inbox with `sender_family: "koinon"` and
-  `system_kind: "pane_alert"`, reusing the content-free wake pipeline. Permission alerts
-  identify the member and pane and direct the coordinator to the live prompt. Prompt text
-  and its deduplication digest stay out of the inbox. Other alert excerpts are bounded to
-  512 UTF-8 bytes. Alert kinds: `permission_prompt`, `limit_or_model_dialog`,
-  `unsent_input`, `stall`, `member_idle`, `context_limit`, `pr_state`, and `pr_checks`.
+  `system_kind: "pane_alert"`, reusing the content-free wake pipeline. Permission,
+  usage-limit, and composer notices carry fixed text identifying the member and pane without
+  pane excerpts or deduplication digests in the inbox. PR notices use a PR-specific header
+  and fixed aggregate check statuses (check names stay out of inbox notices). Alert kinds:
+  `permission_prompt`, `limit_or_model_dialog`, `unsent_input`, `stall`, `member_idle`,
+  `context_limit`, `pr_state`, and `pr_checks`.

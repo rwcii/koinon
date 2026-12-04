@@ -340,13 +340,17 @@ func cyclesWhere(ctx context.Context, q querier, where string, args ...any) ([]c
 
 const activeCycle = `state NOT IN ('complete','cancelled','failed','uncertain')`
 
-func (c cycleRow) view(ctx context.Context, q querier, role string) (CycleView, error) {
-	v := CycleView{ID: c.ID, Revision: c.Revision, State: c.State, PromptFrom: c.PromptFrom, Reason: c.Reason, Peer: c.Peer,
+func (c cycleRow) viewBase(role string) CycleView {
+	return CycleView{ID: c.ID, Revision: c.Revision, State: c.State, PromptFrom: c.PromptFrom, Reason: c.Reason, Peer: c.Peer,
 		Address: c.Address, Mode: c.Mode, Threshold: c.Threshold, CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt,
 		StageDeadline: c.StageDeadline, CycleDeadline: c.CycleDeadline, Artifact: c.Artifact, ArtifactBytes: c.ArtifactSize,
 		CatalogDigest: c.CatalogDigest,
 		Outcome:       c.Outcome, ReportBytes: len(c.Report), FinishedAt: c.FinishedAt, Role: role, Events: []CycleEvent{},
 		Refusals: []CycleRefusal{}}
+}
+
+func (c cycleRow) view(ctx context.Context, q querier, role string) (CycleView, error) {
+	v := c.viewBase(role)
 	rows, err := q.QueryContext(ctx, `SELECT ordinal,at,stage,result,reason FROM context_cycle_events WHERE cycle_id=? ORDER BY ordinal`, c.ID)
 	if err != nil {
 		return v, err
@@ -1332,8 +1336,12 @@ func (s *Store) successorOf(ctx context.Context, q querier, c cycleRow, caller K
 			return false, err
 		}
 	}
-	return session.State == "active" && hostPID == c.HostPID && hostStart == c.HostStart && socket == c.Socket && pane == c.Pane &&
-		c.Address != "" && session.Address == c.Address && session.HoldsAddress, nil
+	return c.matchesSuccessor(session, sessionHostPin{hostPID, hostStart, socket, pane}), nil
+}
+
+func (c cycleRow) matchesSuccessor(session Session, pin sessionHostPin) bool {
+	return session.State == "active" && pin.pid == c.HostPID && pin.start == c.HostStart && pin.socket == c.Socket && pin.pane == c.Pane &&
+		c.Address != "" && session.Address == c.Address && session.HoldsAddress
 }
 
 // ContextCycleStatus returns the caller's current cycle, or its newest retained one, as its

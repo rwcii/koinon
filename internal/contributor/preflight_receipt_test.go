@@ -1,0 +1,131 @@
+package contributor
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func receiptGit(t *testing.T, repo string, args ...string) string {
+	t.Helper()
+	cmd := exec.Command("git", append([]string{"-C", repo, "-c", "user.name=Synthetic",
+		"-c", "user.email=fixture@example.invalid", "-c", "commit.gpgsign=false"}, args...)...)
+	cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1")
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %v: %v %s", args, err, output)
+	}
+	return strings.TrimSpace(string(output))
+}
+
+func TestPreflightReceiptReusesContentAndBindsPublicationToHead(t *testing.T) {
+	e := newGateEnv(t)
+	repo, first, base := publishRepository(t, e)
+	reports := t.TempDir()
+	env := []string{"PREFLIGHT_REPORTS=" + reports}
+	run := func() (string, error) {
+		return e.run(t, repo, "preflight-run.sh", env, "--base", "origin/develop")
+	}
+	publish := func() (string, error) {
+		return e.run(t, repo, "preflight-publish.sh", env, "42")
+	}
+	writeResult(t, reports, first, base, "20261123T000000Z-0000000001", false, false)
+	if out, err := run(); err != nil || strings.Count(e.read("workers"), "lens=") != 2 {
+		t.Fatalf("legacy result was reused or fresh review failed: %v %s", err, out)
+	}
+	e.write(t, "verdict-security", "REJECT")
+	receiptGit(t, repo, "commit", "--allow-empty", "-qm", "new head, same content")
+	head := receiptGit(t, repo, "rev-parse", "HEAD")
+	e.write(t, "head", head)
+	if out, err := publish(); err == nil || !strings.Contains(out, "no preflight result for head "+head) {
+		t.Fatalf("published before recording the new head: %v %s", err, out)
+	}
+	if out, err := run(); err != nil || strings.Count(out, "kept completed") != 2 ||
+		strings.Count(e.read("workers"), "lens=") != 2 {
+		t.Fatalf("same-content review was repeated: %v %s", err, out)
+	}
+	if out, err := publish(); err != nil || !strings.Contains(out, "success on "+head) {
+		t.Fatalf("exact-head publication: %v %s", err, out)
+	}
+	if comments := e.read("comments.json"); !strings.Contains(comments, "Medium "+first+" synthetic-finding") ||
+		!strings.Contains(comments, "head: "+head) {
+		t.Fatalf("first-seen head and published head were not kept distinct: %s", comments)
+	}
+	if out, err := run(); err != nil {
+		t.Fatalf("repeat receipt: %v %s", err, out)
+	}
+	if out, err := publish(); err != nil || !strings.Contains(out, "already posted") {
+		t.Fatalf("published repetitive comment or status: %v %s", err, out)
+	}
+	runs, _ := filepath.Glob(filepath.Join(reports, head, "*", "security.md"))
+	if len(runs) != 2 {
+		t.Fatalf("runs: %v", runs)
+	}
+	if err := os.WriteFile(runs[1], []byte("altered report"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := publish(); err == nil || !strings.Contains(out, "receipt security evidence has changed") {
+		t.Fatalf("published damaged evidence: %v %s", err, out)
+	}
+	if out, err := e.run(t, repo, "preflight-run.sh", append(env, "PREFLIGHT_MODEL=another-model"), "--base", "origin/develop"); err == nil ||
+		!strings.Contains(out, "security rejects") || strings.Count(e.read("workers"), "lens=") != 4 {
+		t.Fatalf("model change did not start a fresh review: %v %s", err, out)
+	}
+	if err := os.WriteFile(filepath.Join(repo, "new-content.txt"), []byte("changed content"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	receiptGit(t, repo, "add", "new-content.txt")
+	receiptGit(t, repo, "commit", "-qm", "changed tree")
+	if out, err := run(); err == nil || !strings.Contains(out, "security rejects") ||
+		strings.Count(e.read("workers"), "lens=") != 6 {
+		t.Fatalf("changed tree did not start a fresh review: %v %s", err, out)
+	}
+}
+
+func TestPreflightReceiptConcurrentResumeKeepsCompletedLenses(t *testing.T) {
+	e := newGateEnv(t)
+	repo, head, _ := publishRepository(t, e)
+	reports := t.TempDir()
+	env := []string{"PREFLIGHT_REPORTS=" + reports}
+	e.write(t, "verdict-code", "EXIT")
+	run := func() (string, error) {
+		return e.run(t, repo, "preflight-run.sh", env, "--base", "origin/develop")
+	}
+	if out, err := run(); err == nil || !strings.Contains(out, "code failed") {
+		t.Fatalf("first review should be incomplete: %v %s", err, out)
+	}
+	out, err := e.run(t, repo, "preflight-publish.sh", env, "42")
+	if err == nil || !strings.Contains(out, "no completed code evidence") ||
+		strings.Contains(e.read("calls"), "POST") {
+		t.Fatalf("incomplete receipt published: %v %s", err, out)
+	}
+	e.write(t, "verdict-code", "APPROVE")
+	e.write(t, "verdict-security", "REJECT")
+	type result struct {
+		out string
+		err error
+	}
+	results := make(chan result, 2)
+	for range 2 {
+		go func() {
+			out, err := run()
+			results <- result{out, err}
+		}()
+	}
+	for range 2 {
+		got := <-results
+		if got.err != nil || !strings.Contains(got.out, "kept completed security review") {
+			t.Errorf("resume: %v %s", got.err, got.out)
+		}
+	}
+	if workers := e.read("workers"); strings.Count(workers, "lens=security") != 1 ||
+		strings.Count(workers, "lens=code") != 2 {
+		t.Fatalf("both resumes started workers or lost completed evidence:\n%s", workers)
+	}
+	if out, err := e.run(t, repo, "preflight-publish.sh", env, "42"); err != nil ||
+		!strings.Contains(out, "success on "+head) {
+		t.Fatalf("completed receipt did not publish: %v %s", err, out)
+	}
+}

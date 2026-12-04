@@ -91,6 +91,24 @@ func (s *Store) pruneShrinksLocked(active map[Key]bool) {
 	}
 }
 
+// forgetOtherModelShrinksLocked drops shrink state for this session's other models.
+// Caller must hold s.observed.mu. It does not record a context value under model.
+func (s *Store) forgetOtherModelShrinksLocked(k Key, model string) {
+	if model == "" {
+		return
+	}
+	for old := range s.shrinks.bySession {
+		if old.k == k && old.model != model {
+			delete(s.shrinks.bySession, old)
+		}
+	}
+	for old := range s.shrinks.baseline {
+		if old.k == k && old.model != model {
+			delete(s.shrinks.baseline, old)
+		}
+	}
+}
+
 // recordWindowObservationLocked updates the per-session shrink tracker for one fresh context
 // observation. Caller must hold s.observed.mu.
 func (s *Store) recordWindowObservationLocked(k Key, ctxVal ObservedValue, model string, now int64) {
@@ -120,6 +138,9 @@ func (s *Store) recordWindowObservationLocked(k Key, ctxVal ObservedValue, model
 		s.shrinks.baseline = map[sessionShrinkKey]windowBaseline{}
 	}
 	sk := sessionShrinkKey{k: k, model: model}
+	// One session runs one model. A switch drops the previous model's warning
+	// instead of leaving it until the freshness window ends.
+	s.forgetOtherModelShrinksLocked(k, model)
 	prevBase, hasBase := s.shrinks.baseline[sk]
 	cliVer := ctxVal.CLIVersion
 

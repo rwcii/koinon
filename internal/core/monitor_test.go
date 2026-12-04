@@ -2,10 +2,14 @@ package core
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestMonitorTeamSubscriptionLifecycle(t *testing.T) {
@@ -45,33 +49,54 @@ func TestMonitorTeamSubscriptionLifecycle(t *testing.T) {
 	}
 }
 
-func TestClaudePermissionUsesHookNotPaneFallback(t *testing.T) {
+func TestClaudePermissionHookAndPaneFallbackCoalesce(t *testing.T) {
 	f := newPaneWatchFixture(t, "claude")
-	f.s.paneWatch.recipientFn = nil
 	ctx := context.Background()
-
-	if _, err := f.s.MonitorManage(ctx, MonitorRequest{Caller: f.coord, Action: "start", Kind: "team"}); err != nil {
-		t.Fatal(err)
+	hook := func() {
+		t.Helper()
+		if err := f.s.ReportHookPaneAlert(ctx, f.member, paneAlertPermission, "Allow Bash", ""); err != nil {
+			t.Fatal(err)
+		}
 	}
-
-	// Claude pane shows a permission prompt: pane watcher must NOT emit permission_prompt
-	// because Claude uses the hooks-first Notification path (#892).
-	f.setScreen("%2", "Do you want to proceed?\n$ go test ./...\n❯ 1. Yes\n  2. No\n")
+	prompt := "Do you want to proceed?\n$ git status for PRIVATE-CAPACITY rate limit\n❯ 1. Yes\n  2. No\n"
+	hook()
+	hook()
+	f.setScreen("%2", prompt)
 	f.s.paneWatchStep(ctx)
-	if got := len(f.coordAlerts(t)); got != 0 {
-		t.Fatalf("pane watcher emitted permission_prompt for hook-capable Claude: %+v", f.coordAlerts(t))
+	hook()
+	if alerts := f.coordAlerts(t); len(alerts) != 1 || !strings.Contains(alerts[0].Body, "[permission_prompt]") || strings.Contains(alerts[0].Body, "PRIVATE-CAPACITY") {
+		t.Fatalf("hook and pane did not coalesce privately: %+v", alerts)
 	}
 
-	// Hook reports the permission wait -> emits 1 alert, deduped on repeat.
-	if err := f.s.ReportHookPaneAlert(ctx, f.member, paneAlertPermission, "Allow Bash(go test ./...)"); err != nil {
-		t.Fatal(err)
+	f.setScreen("%2", "")
+	f.s.paneWatchStep(ctx)
+	f.setScreen("%2", prompt)
+	f.s.paneWatchStep(ctx)
+	if alerts := f.coordAlerts(t); len(alerts) != 2 {
+		t.Fatalf("repeated prompt without hook did not alert: %+v", alerts)
 	}
-	if err := f.s.ReportHookPaneAlert(ctx, f.member, paneAlertPermission, "Allow Bash(go test ./...)"); err != nil {
-		t.Fatal(err)
+	hook()
+	f.setScreen("%2", "")
+	f.s.paneWatchStep(ctx)
+	hook()
+	if alerts := f.coordAlerts(t); len(alerts) != 3 {
+		t.Fatalf("repeated identical hook after prompt clears did not alert: %+v", alerts)
 	}
-	alerts := f.coordAlerts(t)
-	if len(alerts) != 1 || !strings.Contains(alerts[0].Body, "["+paneAlertPermission+"]") || strings.Contains(alerts[0].Body, "Allow Bash") || !strings.Contains(alerts[0].Body, "live permission prompt") {
-		t.Fatalf("hook permission alert mismatch: %+v", alerts)
+}
+
+func TestClaudePermissionEventsDistinguishIdenticalPanePrompts(t *testing.T) {
+	f := newPaneWatchFixture(t, "claude")
+	ctx := context.Background()
+	f.setScreen("%2", "Do you want to proceed?\n$ git status\n❯ 1. Yes\n  2. No\n")
+	f.s.paneWatchStep(ctx)
+	for _, event := range []string{"first-event", "first-event", "second-event", "second-event"} {
+		if err := f.s.ReportHookPaneAlert(ctx, f.member, paneAlertPermission, paneAlertPermission, event); err != nil {
+			t.Fatal(err)
+		}
+		f.s.paneWatchStep(ctx)
+	}
+	if alerts := f.coordAlerts(t); len(alerts) != 2 {
+		t.Fatalf("expected two notifications for identical consecutive prompts: %+v", alerts)
 	}
 }
 
@@ -83,7 +108,7 @@ func TestPermissionAlertKeepsPromptContentOutOfInbox(t *testing.T) {
 		"PGPASSWORD=placeholder psql",
 		"mysql -pplaceholder",
 	} {
-		if err := f.s.ReportHookPaneAlert(ctx, f.member, paneAlertPermission, prompt); err != nil {
+		if err := f.s.ReportHookPaneAlert(ctx, f.member, paneAlertPermission, prompt, ""); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -167,7 +192,7 @@ func TestMonitorGitHubPRAndChecksPush(t *testing.T) {
 	}
 
 	// Baseline poll records initial state without waking.
-	snap = prSnapshot{State: "open", HeadSHA: "aaa", Mergeable: "clean", ChecksSummary: "test=in_progress", ChecksDigest: "d1"}
+	snap = prSnapshot{State: "open", HeadSHA: "aaa", ChecksSummary: "in_progress=1", ChecksDigest: "d1"}
 	f.s.githubMonitorStep(ctx)
 	if got := len(f.coordAlerts(t)); got != 0 {
 		t.Fatalf("baseline PR poll woke unexpectedly: %+v", f.coordAlerts(t))
@@ -181,11 +206,11 @@ func TestMonitorGitHubPRAndChecksPush(t *testing.T) {
 	}
 
 	// Checks pass -> emits 1 pr_checks alert.
-	snap.ChecksSummary, snap.ChecksDigest = "test=success", "d2"
+	snap.ChecksSummary, snap.ChecksDigest = "success=1", "d2"
 	f.now = f.now.Add(githubMonitorInterval)
 	f.s.githubMonitorStep(ctx)
 	alerts := f.coordAlerts(t)
-	if len(alerts) != 1 || !strings.Contains(alerts[0].Body, "["+paneAlertPRChecks+"]") || !strings.Contains(alerts[0].Body, "test=success") {
+	if len(alerts) != 1 || !strings.Contains(alerts[0].Body, "["+paneAlertPRChecks+"]") || !strings.Contains(alerts[0].Body, "success=1") || !strings.HasPrefix(alerts[0].Body, "PR update [pr_checks] for rwcii/koinon#892:") {
 		t.Fatalf("expected 1 pr_checks alert, got: %+v", alerts)
 	}
 
@@ -242,5 +267,139 @@ func TestMonitorHookAfterClaudeClearUsesVerifiedHost(t *testing.T) {
 	var sessions int
 	if err := f.s.db.QueryRow(`SELECT count(*) FROM sessions WHERE family='claude' AND id='new-after-clear'`).Scan(&sessions); err != nil || sessions != 0 {
 		t.Fatalf("notification changed registration: sessions=%d, %v", sessions, err)
+	}
+}
+
+func TestMonitorPRLimitsAndPathValidation(t *testing.T) {
+	f := newPaneWatchFixture(t, "codex")
+	ctx := context.Background()
+	request := MonitorRequest{Caller: f.coord, Action: "start", Kind: "pr", Repo: "rwcii/koinon", PR: 1}
+	for _, repo := range []string{"../koinon", "rwcii/..", "rwcii/.", "rwcii/koinon/other"} {
+		bad := request
+		bad.Repo = repo
+		if _, err := f.s.MonitorManage(ctx, bad); !errors.Is(err, ErrInvalid) {
+			t.Fatalf("invalid repo %q: %v", repo, err)
+		}
+	}
+	for pr := 1; pr <= maxPRSubscriptions; pr++ {
+		request.PR = pr
+		if _, err := f.s.MonitorManage(ctx, request); err != nil {
+			t.Fatal(err)
+		}
+	}
+	request.Repo = "RWCII/KOINON"
+	if result, err := f.s.MonitorManage(ctx, request); err != nil || len(result.PRs) != maxPRSubscriptions {
+		t.Fatalf("idempotent start at limit: %+v %v", result, err)
+	}
+	request.PR++
+	request.Caller = f.other
+	if _, err := f.s.MonitorManage(ctx, request); err == nil {
+		t.Fatal("second session bypassed daemon-wide cap")
+	}
+}
+
+func TestMonitorReadGitHubCheckPagesUsesFixedText(t *testing.T) {
+	sha := strings.Repeat("a", 40)
+	head := sha
+	mergeable := "unknown"
+	conclusion := "success"
+	calls := 0
+	gh := func(args ...string) ([]byte, error) {
+		calls++
+		if slices.Equal(args, []string{"api", "repos/rwcii/koinon/pulls/1"}) {
+			return []byte(fmt.Sprintf(`{"state":"open","head":{"sha":%q},"mergeable_state":%q}`, head, mergeable)), nil
+		}
+		if !slices.Equal(args, []string{"api", "--paginate", "repos/rwcii/koinon/commits/" + sha + "/check-runs?per_page=100"}) {
+			t.Fatalf("unexpected GitHub arguments: %v", args)
+		}
+		return []byte(fmt.Sprintf(`{"check_runs":[{"id":1,"name":%q,"status":"in_progress"}]}
+{"check_runs":[{"id":2,"conclusion":%q}]}`, "PRIVATE-NAME\nmisleading text", conclusion)), nil
+	}
+	first, err := readGitHubPR("rwcii/koinon", 1, gh)
+	if err != nil || first.ChecksSummary != "in_progress=1, success=1" {
+		t.Fatalf("bad check summary: %+v %v", first, err)
+	}
+	mergeable = "clean"
+	second, err := readGitHubPR("rwcii/koinon", 1, gh)
+	if err != nil || first != second {
+		t.Fatalf("lazy mergeability changed monitor state: %+v %v", second, err)
+	}
+	conclusion = "failure"
+	third, err := readGitHubPR("rwcii/koinon", 1, gh)
+	if err != nil || third.ChecksDigest == second.ChecksDigest || third.ChecksSummary != "failure=1, in_progress=1" {
+		t.Fatalf("missed a check change on another page: %+v %v", third, err)
+	}
+	head = "../invalid"
+	calls = 0
+	if _, err := readGitHubPR("rwcii/koinon", 1, gh); !errors.Is(err, ErrInvalid) || calls != 1 {
+		t.Fatalf("invalid head reached check requests: calls=%d err=%v", calls, err)
+	}
+}
+
+func TestMonitorRetriesFailedAlerts(t *testing.T) {
+	f := newPaneWatchFixture(t, "claude")
+	ctx := context.Background()
+	var snap prSnapshot
+	f.s.monitor.fetchPR = func(context.Context, string, int) (prSnapshot, error) {
+		return snap, nil
+	}
+	if _, err := f.s.MonitorManage(ctx, MonitorRequest{Caller: f.coord, Action: "start", Kind: "pr", Repo: "rwcii/koinon", PR: 1}); err != nil {
+		t.Fatal(err)
+	}
+	observeActivity := func(state string) {
+		t.Helper()
+		f.now = f.now.Add(time.Second)
+		if err := f.s.Observe(ctx, Observation{Caller: f.member, Activity: &ObservedValue{
+			Source: "claude_registry", At: f.now.UnixMilli(), State: state,
+		}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	observeActivity("busy")
+	snap = prSnapshot{State: "open"}
+	f.s.githubMonitorStep(ctx)
+	if _, err := f.s.db.Exec(`CREATE TRIGGER fail_alert BEFORE INSERT ON messages
+		WHEN NEW.system_kind = 'pane_alert' BEGIN SELECT RAISE(ABORT, 'synthetic insert error'); END`); err != nil {
+		t.Fatal(err)
+	}
+	observeActivity("idle")
+	snap = prSnapshot{State: "closed", Merged: true}
+	f.s.githubMonitorStep(ctx)
+	if err := f.s.ReportHookPaneAlert(ctx, f.member, paneAlertPermission, "Ask before running", ""); err == nil {
+		t.Fatal("expected synthetic insert failure")
+	}
+	if _, err := f.s.db.Exec(`DROP TRIGGER fail_alert`); err != nil {
+		t.Fatal(err)
+	}
+	f.s.githubMonitorStep(ctx)
+	if err := f.s.ReportHookPaneAlert(ctx, f.member, paneAlertPermission, "Ask before running", ""); err != nil {
+		t.Fatal(err)
+	}
+	observeActivity("idle")
+	alerts := f.coordAlerts(t)
+	if len(alerts) != 3 || !strings.Contains(alerts[0].Body, "[pr_state]") || !strings.Contains(alerts[1].Body, "[permission_prompt]") || !strings.Contains(alerts[2].Body, "[member_idle]") {
+		t.Fatalf("failed to retry all alerts: %+v", alerts)
+	}
+}
+
+func TestMonitorContextLimitUsesModelThreshold(t *testing.T) {
+	f := newPaneWatchFixture(t, "claude")
+	ctx := context.Background()
+	const model = "claude-fixture"
+	if _, err := f.s.SetContextModelThreshold(ctx, model, 40); err != nil {
+		t.Fatal(err)
+	}
+	at := f.now.UnixMilli()
+	used, limit := int64(45), int64(100)
+	if err := f.s.Observe(ctx, Observation{
+		Caller:  f.member,
+		Model:   &ObservedValue{Source: "claude_statusline", At: at, ID: model},
+		Context: &ObservedValue{Source: "claude_statusline", At: at, UsedTokens: &used, LimitTokens: &limit, Epoch: "fixture"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	alerts := f.coordAlerts(t)
+	if len(alerts) != 1 || !strings.Contains(alerts[0].Body, "threshold 40%") {
+		t.Fatalf("model threshold did not trigger alert: %+v", alerts)
 	}
 }

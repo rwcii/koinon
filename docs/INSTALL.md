@@ -691,7 +691,8 @@ staging files.
   - the Codex SessionStart hook in `$CODEX_HOME/hooks.json` (default `~/.codex/hooks.json`),
     only while it runs this binary;
   - the OpenCode identity plugin;
-  - the Claude status line, whose saved original is restored;
+  - the Claude status line (whose saved original is restored) and the Claude `Notification`
+    hook group in `<claude config>/settings.json` (only while it matches this binary);
   - the Grok `[ui.status_line]` entry, whose saved original is restored.
 - The service file that carries the marker. It is removed only after the manager reports the
   service stopped. When the manager refuses the stop, or still reports the service running,
@@ -813,6 +814,17 @@ worktree's check facts list an exact check, it names the whole-command Bash rule
 that check (#902). Koinon supports Grok's default mode. A session
 served by Grok's leader process (`[cli] use_leader` on in Grok's configuration) is refused
 with `grok_leader_mode` (#254).
+
+`koinon setup claude` also adds a `Notification` hook group, `'BINARY' hook claude-notification`,
+to `<claude config>/settings.json` (default `~/.claude/settings.json`) so Claude permission waits
+and usage-limit dialogs push directly to the daemon's monitor event path (#892, #904). Setup and
+removal use guarded settings writes that preserve unrelated settings, keep other hooks, and leave
+symlinks intact; `koinon uninstall` removes the group only while it still matches this binary.
+
+During interactive `koinon install`, when Claude is installed and `"autoCompactWindow"` is absent
+from `~/.claude/settings.json`, install offers to add `"autoCompactWindow": 1000000` with an
+explicit notice of the consequence (larger requests, more cost, and higher latency per turn, #911).
+It writes the key only when accepted and leaves any existing value untouched.
 
 `koinon setup codex` also adds a SessionStart hook, `'BINARY' hook codex-session-start`, to
 `$CODEX_HOME/hooks.json` (default `~/.codex/hooks.json`). It keeps every other hook. A group

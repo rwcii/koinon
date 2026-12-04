@@ -3,7 +3,7 @@ pdr: "008"
 title: "Portable Skills and Explicit Adoption"
 status: draft
 created: "2026-10-12"
-updated: "2026-12-02"
+updated: "2026-12-04"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -433,6 +433,10 @@ procedures stay offered and not adopted.
   and no lookup of its own. Scope: the runner and the brief command; `scripts/preflight-publish.sh`
   stays in Koinon's checkout.
 
+The catalog runner keeps completed lens evidence and writes a receipt for each reviewed
+head under [WDR 004, Decision 8](../../engineering/wdr/004-publication-and-verification.md#9-decision-8-preflight-and-the-maintainers-approval-before-develop-the-maintainer-merges-main).
+Projects define how their publish command verifies and posts those receipts.
+
 **Preflight report check for adopting projects (#815).**
 
 - **Decided by:** Robert Capps.
@@ -517,4 +521,5 @@ drift defect are ordinary corrections; they add no product decision.
 | 2026-11-25 | Decision 5: the preflight runner as a setup item and `koinon preflight brief` (#814) |
 | 2026-12-02 | Decision 5: sprint-closeout pair quality facts, the catalog reporter and preflight lens evidence (#858, WDR 003, Decision 3) |
 | 2026-12-02 | Decision 5: offer the preflight report privacy check as a standalone catalog item (#815) |
+| 2026-12-04 | Decision 5: use the preflight receipt procedure in WDR 004, Decision 8 (#917) |
 | 2026-12-02 | Decisions 1 and 5: add `comment-audit` and rename `refusal-review` to `source-review` and `refusal-audit` to `source-audit` (#887, WDR 001, Decision 6) |

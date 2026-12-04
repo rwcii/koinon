@@ -507,6 +507,10 @@ type contextRow struct {
 // contextRowOf selects a session's trigger state from the stored policy and evidence. It
 // writes nothing and marks no latch.
 func (s *Store) contextRowOf(session Session, enable ContextEnable, now int64) contextRow {
+	return s.contextRowWithCycles(context.Background(), session, enable, now, nil)
+}
+
+func (s *Store) contextRowWithCycles(ctx context.Context, session Session, enable ContextEnable, now int64, page *dashboardCycles) contextRow {
 	k := Key{session.Family, session.ID}
 	policy, thresholdSource, observedModel := s.sessionContextPolicyWithSource(k, enable, now)
 	evidence := s.contextEvidence(k)
@@ -516,10 +520,17 @@ func (s *Store) contextRowOf(session Session, enable ContextEnable, now int64) c
 	s.observed.mu.Lock()
 	latched := s.latches.latched(k, evidence, policy.Threshold)
 	s.observed.mu.Unlock()
-	probe := contextCycleProbe(s, context.Background(), k)
+	probe := contextCycleProbe(s, ctx, k)
 	available := probe.Reason == ""
-	conflict, _ := overwatchNameHeld(context.Background(), s.db)
-	awaiting, _ := awaitingRead(context.Background(), s.db, k, enable.Revision, evidence.Epoch)
+	var conflict, awaiting bool
+	if page != nil {
+		conflict = page.conflict
+		retry, ok := page.kept[k]
+		awaiting = ok && retry.revision == enable.Revision && (evidence.Epoch == "" || evidence.Epoch == retry.epoch)
+	} else {
+		conflict, _ = overwatchNameHeld(ctx, s.db)
+		awaiting, _ = awaitingRead(ctx, s.db, k, enable.Revision, evidence.Epoch)
+	}
 	eligible, reason := SelectContextTrigger(ContextTriggerInput{Active: session.State == "active", Enabled: enable.Enabled, Policy: policy,
 		CycleAvailable: available, OverwatchConflict: conflict, Evidence: evidence, Now: rowNow, LatchedEpoch: latched, AwaitingRead: awaiting})
 	row := contextRow{Enable: enable, Mode: policy.Mode, Threshold: policy.Threshold, ThresholdSource: thresholdSource, Model: observedModel,
@@ -528,56 +539,87 @@ func (s *Store) contextRowOf(session Session, enable ContextEnable, now int64) c
 	if evidence.Found {
 		row.SourceAge, row.ConfirmAge = max(0, rowNow-evidence.SourceAt)/1000, max(0, rowNow-evidence.ConfirmedAt)/1000
 	}
-	if cycles, err := cyclesWhere(context.Background(), s.db, `family=? AND (session_id=? OR successor_id=?) ORDER BY created_at DESC LIMIT 1`,
+	var selected dashboardCycleRow
+	if page != nil {
+		selected = page.rows[k]
+	} else if cycles, err := cyclesWhere(ctx, s.db, `family=? AND (session_id=? OR successor_id=?) ORDER BY created_at DESC LIMIT 1`,
 		session.Family, session.ID, session.ID); err == nil && len(cycles) > 0 {
-		role := "requester"
-		if cycles[0].SessionID != session.ID {
-			role = "successor"
-		}
-		if v, err := cycles[0].view(context.Background(), s.db, role); err == nil {
-			row.Managed = &v
-			if role == "requester" {
-				if blocked, err := draftBlockedCycles(context.Background(), s.db); err == nil {
-					if blocked[k] == v.ID {
-						row.DraftBlocks = draftBlockedText
-					}
-				}
-			}
-			if v.State == cycleWaitingReady && role == "requester" && cycles[0].Family == "claude" {
-				row.Subagents = "unknown"
-				if requested, err := cycleRequestedAt(context.Background(), s.db, cycles[0]); err == nil {
-					if n, err := claudeRunningSubagents(s.cycleTarget(context.Background(), cycles[0]), requested); err == nil {
-						row.Subagents = strconv.Itoa(n)
-					}
-				}
-			}
-			if _, hostless := cycleAdapterOf(cycles[0].Family).(HostlessAdapter); hostless && cycles[0].SuccessorEpoch != "" {
-				row.CreatedSession = cycles[0].SuccessorEpoch
-				// Only a valid loopback origin is shown, as the wake would use it.
-				if t := s.cycleTarget(context.Background(), cycles[0]); t.deepSeek != nil {
-					if u, _, err := deepSeekDestination(context.Background(), t.deepSeek.DSHURL); err == nil {
-						row.HarnessOrigin = u.Scheme + "://" + u.Host
-					}
-				}
-			}
-			if v.State == cycleWaitingPrompt {
-				// A pickup's prompt wait can show no dialog between two (#520).
-				if dialog, err := s.CycleDialogOf(context.Background(), v.ID); err == nil && dialog.Digest != "" {
-					row.Dialog = &dialog
-				}
-			}
-		}
+		selected.cycle = cycles[0]
 	} else if session.State == "active" && !enable.Enabled {
-		if pending, err := s.pendingCarryCycle(context.Background(), s.db, k, now); err == nil && pending != nil {
-			row.CarryPending = true
-			if v, err := pending.view(context.Background(), s.db, "successor"); err == nil {
-				row.Managed = &v
-				if v.State == cycleWaitingPrompt {
-					if dialog, err := s.CycleDialogOf(context.Background(), v.ID); err == nil && dialog.Digest != "" {
-						row.Dialog = &dialog
+		if pending, err := s.pendingCarryCycle(ctx, s.db, k, now); err == nil && pending != nil {
+			selected = dashboardCycleRow{cycle: *pending, pending: true}
+		}
+	}
+
+	cycle := selected.cycle
+	if cycle.ID == "" {
+		return row
+	}
+	row.CarryPending = selected.pending
+	role := "requester"
+	if cycle.SessionID != session.ID {
+		role = "successor"
+	}
+	var view CycleView
+	if page != nil {
+		view = page.view(cycle, role)
+	} else {
+		var err error
+		view, err = cycle.view(ctx, s.db, role)
+		if err != nil {
+			return row
+		}
+	}
+	row.Managed = &view
+	if role == "requester" {
+		blocked := ""
+		if page != nil {
+			blocked = page.blocked[k]
+		} else if waiting, err := draftBlockedCycles(ctx, s.db); err == nil {
+			blocked = waiting[k]
+		}
+		if blocked == view.ID {
+			row.DraftBlocks = draftBlockedText
+		}
+		if view.State == cycleWaitingReady && cycle.Family == "claude" {
+			row.Subagents = "unknown"
+			requested := cycle.CreatedAt
+			known := true
+			if page != nil {
+				found := false
+				for _, e := range view.Events {
+					if e.Stage == cycleWaitingReady && strings.HasPrefix(e.Reason, "not_idle.") {
+						if !found || e.At > requested {
+							requested = e.At
+							found = true
+						}
 					}
 				}
+			} else {
+				var err error
+				requested, err = cycleRequestedAt(ctx, s.db, cycle)
+				known = err == nil
 			}
+			if known {
+				if n, err := claudeRunningSubagents(s.cycleTarget(ctx, cycle), requested); err == nil {
+					row.Subagents = strconv.Itoa(n)
+				}
+			}
+		}
+	}
+	if _, hostless := cycleAdapterOf(cycle.Family).(HostlessAdapter); !selected.pending && hostless && cycle.SuccessorEpoch != "" {
+		row.CreatedSession = cycle.SuccessorEpoch
+		// Only a valid loopback origin is shown, as the wake would use it.
+		if t := s.cycleTarget(ctx, cycle); t.deepSeek != nil {
+			if u, _, err := deepSeekDestination(ctx, t.deepSeek.DSHURL); err == nil {
+				row.HarnessOrigin = u.Scheme + "://" + u.Host
+			}
+		}
+	}
+	if view.State == cycleWaitingPrompt {
+		// A pickup's prompt wait can show no dialog between two (#520).
+		if dialog, err := s.CycleDialogOf(ctx, view.ID); err == nil && dialog.Digest != "" {
+			row.Dialog = &dialog
 		}
 	}
 	return row
@@ -710,13 +752,17 @@ func (d *Daemon) dashboardData(r *http.Request, view string) (any, error) {
 		if err != nil {
 			return nil, err
 		}
+		cycles, err := d.store.dashboardCycles(ctx, sessions, enables, pins)
+		if err != nil {
+			return nil, err
+		}
 		now := d.store.now().UnixMilli()
 		result := sessionsData{Rows: make([]sessionRow, 0, len(sessions)), WindowShrinks: d.store.WindowShrinks(), Search: q.Get("q"), Status: q.Get("status"), Counts: counts,
 			Family: q.Get("family"), Families: families, Sort: order, Next: next,
 			Computers: remoteGroups(d.remoteRows())}
 		for _, s := range sessions {
 			result.Rows = append(result.Rows, sessionRow{Session: s, Work: claims[s.Family+":"+s.ID], Observed: d.store.sessionObservations(pull, s), Participant: byAddress[s.Address],
-				Cycle: d.store.contextRowOf(s, enables[Key{s.Family, s.ID}], now),
+				Cycle: d.store.contextRowWithCycles(ctx, s, enables[Key{s.Family, s.ID}], now, &cycles),
 				Fence: sessionFence(s.Address, pins[Key{s.Family, s.ID}])})
 		}
 		return result, nil

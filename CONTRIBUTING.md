@@ -32,9 +32,10 @@ In short:
   `peer-review` and `refusal-review` on the head commit, which the reviewer records with each
   sign-off (WDR 004, Decision 3; WDR 003, Decision 3; WDR 001, Decision 6).
 - Before a pull request into `develop` opens, its author runs the `preflight` skill: five lenses
-  (security, code, standards, refusal, wording), each in a fresh worker that writes nothing, with
-  `scripts/preflight-run.sh`; after it opens, `scripts/preflight-publish.sh PR` posts the result
-  and the `preflight` status on the head. After the reviews pass, use the approved item
+  (security, code, standards, refusal, wording) with `scripts/preflight-run.sh`. The command
+  records the head and reuses completed lenses for matching review content. After the PR opens,
+  `scripts/preflight-publish.sh PR` verifies the evidence and posts the `preflight` status on
+  the head. After the reviews pass, use the approved item
   card with Where `OWNER/REPO:refs/heads/WORK-BRANCH->BASE` or
   `OWNER/REPO:refs/heads/WORK-BRANCH#PR->BASE`. A merge-only card uses
   `OWNER/REPO#PR->BASE@FULLHEAD`.

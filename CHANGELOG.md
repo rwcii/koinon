@@ -5,6 +5,18 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- Pickup orientation reads handoff files without blocking on a replaced FIFO, and lists
+  the handoff directory inside the checkout root (#923). `koinon doctor` reports `ok`
+  false and exits non-zero when the daemon is down, Claude settings are unreadable, or
+  a context window has shrunk, and it stores the Claude version with the private state
+  file helper (#911). Setting Claude's auto-compact window uses the guarded settings
+  write. A model switch drops the previous model's shrink warning (#911).
+
+- Preflight keeps completed lens results for unchanged review content and records a receipt
+  for each PR head. An interrupted run resumes with the missing lenses (#917).
+
+- The dashboard Sessions page reads managed cycle state and history in batches (#928).
+
 - The coordinator skill maps the full path to a deadline, prepares merge requests, runs
   independent steps together, groups known CI risks, and checks the blocking fact at each
   wait (#900).
@@ -27,9 +39,10 @@ into a dated release section when promoted to `main`.
   unsent input, and busy stalls, all deduplicated in memory and delivered as `pane_alert`
   notices through the existing content-free wake pipeline with zero timed model wakes. Member
   idle transitions, context-limit crossings, and host-side GitHub PR/CI check state changes
+  (with fixed aggregate check statuses and a daemon-wide cap of 10 active PR subscriptions)
   use the same push model. Updated `coordinate/SKILL.md` with a `Role` section, push-monitor
-  instructions, no post-answer message for approved prompts, merge/card-only PR listing, and
-  the `#853` allow-rule reference.
+  instructions, no post-answer message for approved prompts, and the `#853` allow-rule
+  reference.
 
 - On the dashboard Sessions page, an active successor waiting to finish managed pickup now
   shows `carry pending (waiting for pickup completion)` instead of `not enabled` and omits
@@ -396,7 +409,9 @@ The store stays at schema 40.
 
 - Koinon recognizes the Grok Build Linux x86_64 and arm64 installer executables for MCP
   registration and managed context cycles (#843). A nested Grok process with either name
-  counts as an agent CLI in pane proofs, Grok pane wakes, and terminal naming. The x86_64
+  counts as an agent CLI in pane proofs, Grok pane wakes, and terminal naming. The same
+  executable-name check applies to Antigravity reset witnesses. An unregistered nested
+  agent CLI cannot report for a farther host and gets `witness_host_unverified` (#848). The x86_64
   executable name and version were read on a live host. Registration and the pane checks
   were tested with synthetic fixtures for both names. The arm64 name comes from the installer
   text. Koinon still recognizes a running Grok process after its executable file is replaced.

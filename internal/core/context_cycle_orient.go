@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"syscall"
 	"unicode/utf8"
 
 	"github.com/rwcii/koinon/internal/library"
@@ -129,9 +130,11 @@ func (s *Store) ContextCycleOrient(ctx context.Context, caller Key, agentOverrid
 	}
 
 	// Scan timestamped handoff files for today's count and newest file.
+	// The listing uses the opened directory inside the checkout root, so a
+	// symlink swapped in after the parent checks cannot name another tree.
 	todayPrefix := s.now().UTC().Format("2006-01-02-")
 	var handoffs []string
-	if entries, err := os.ReadDir(fullDir); err == nil {
+	if entries, err := orientDirEntries(root, relDir); err == nil {
 		for _, e := range entries {
 			if e.IsDir() || !handoffName.MatchString(e.Name()) {
 				continue
@@ -179,12 +182,19 @@ func readOrientFile(root *os.Root, fullDir, relDir, name string, maxBytes int64,
 		out.Status = "oversized"
 		return out
 	}
-	f, err := root.Open(rel)
+	// A nonblocking open refuses a FIFO swapped in after Lstat, and the
+	// opened descriptor must still be the same regular file.
+	f, err := root.OpenFile(rel, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		out.Status = "unreadable"
 		return out
 	}
 	defer f.Close()
+	opened, err := f.Stat()
+	if err != nil || !opened.Mode().IsRegular() || !os.SameFile(info, opened) {
+		out.Status = "unreadable"
+		return out
+	}
 	data, err := io.ReadAll(io.LimitReader(f, maxBytes+1))
 	if err != nil {
 		out.Status = "unreadable"
@@ -207,4 +217,23 @@ func readOrientFile(root *os.Root, fullDir, relDir, name string, maxBytes int64,
 	out.Status = "ok"
 	out.Content = string(data)
 	return out
+}
+
+// orientDirEntries lists relDir through the checkout root. A nonblocking
+// open refuses a FIFO swapped in after the parent checks, and the names
+// come from that opened directory rather than a path walked later.
+func orientDirEntries(root *os.Root, relDir string) ([]os.DirEntry, error) {
+	d, err := root.OpenFile(relDir, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, err
+	}
+	defer d.Close()
+	info, err := d.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !info.IsDir() {
+		return nil, errors.New("handoff path is not a directory")
+	}
+	return d.ReadDir(-1)
 }

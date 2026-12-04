@@ -862,16 +862,66 @@ Without the dashboard, a shell on the same computer (for example over SSH) or an
 changes the same settings (#391). Each change is in the audit log with its origin:
 
 ```sh
-koinon context show                                   # families, sessions, waiting dialogs
+koinon context show                                   # families, models, sessions, window shrinks, waiting dialogs
 koinon context set codex --mode handoff_cycle --threshold 80
 koinon context enable NAME                            # or: koinon context disable NAME
 koinon context threshold NAME 60                      # NAME's own threshold
-koinon context threshold NAME family                  # back to the family threshold
+koinon context threshold NAME family                  # back to the model or family threshold
+koinon context model MODEL 65                         # per-model threshold (session > model > family)
+koinon context model MODEL family                     # clear per-model threshold back to family default
 ```
+
+Per-model thresholds (`koinon context model MODEL PERCENT|family`, MCP `context_model_threshold`,
+and the dashboard `Settings` page) apply between per-session and per-family thresholds
+(`session > model > family`, #912). The CLI clears a model threshold with `family` and rejects `0`.
+`koinon context show` and `context_show` report configured model thresholds, each session's
+`threshold_source` (`session`, `model`, or `family`), and any active Claude effective
+context-window shrink (`window_shrinks`, #911).
 
 Read the managed cycle instructions with `koinon guide --agent FAMILY --section managed-cycle`.
 Managed pickup reports the next action and ends its turn (PDR 006, Decision 4). When work is ready, the
 cycle's continuation notice starts the next turn through the session's own inbox.
+To orient a managed pickup in one read-only call (returning the canonical handoff directory,
+`managed_cycle_guide`, bounded `progress.md` and snapshot, today's handoff count, and active
+cycle summary), run `koinon cycle-orient --as FAMILY:ID` or call MCP `context_cycle_orient` (#923).
+
+### Push monitors, diagnostics, and exact checks
+
+- **Push monitors (`koinon monitor`, MCP `monitor`, #892):** Subscribe a coordinator session to
+  repository team alerts over proven panes (Claude hook-first with host-side pane fallback;
+  permission, usage-limit, and composer notices carry fixed text with no pane excerpts or digests)
+  or to host-side GitHub PR state, head, and aggregate CI check changes (PR notices use a
+  PR-specific header and fixed aggregate check statuses with check names omitted and lazy
+  mergeability excluded; capped daemon-wide at 10 active `(subscriber, repository, PR)`
+  subscriptions with idempotent starts):
+
+  ```sh
+  koinon monitor team start --as FAMILY:ID              # or: stop
+  koinon monitor pr start OWNER/REPO NUMBER --as FAMILY:ID   # or: stop
+  koinon monitor list --as FAMILY:ID
+  ```
+
+- **Diagnostics (`koinon doctor`, #911):** Inspect daemon health, Claude Code CLI version
+  changes, `~/.claude/settings.json` `autoCompactWindow`, and any active effective-window shrink:
+
+  ```sh
+  koinon doctor [--json] [--state-dir DIR] [--address 127.0.0.1:PORT] [--claude-config DIR]
+  ```
+
+  Interactive `koinon install` also offers to add `"autoCompactWindow": 1000000` to
+  `~/.claude/settings.json` when Claude is installed and the key is absent, stating the
+  cost/latency trade-off and leaving any existing value untouched.
+
+- **Exact project checks (`koinon check-run`, #903):** Run one exact project check listed in
+  `.koinon/skills/check.md` (`go test ./...`, `go test -race -timeout DURATION ./...`,
+  `go vet ./...`, or `gofmt -l .`) directly without a shell, refusing any extra flags or
+  trailing operands (used by Codex `prefix_rule` grants):
+
+  ```sh
+  koinon check-run go test ./...
+  koinon check-run go vet ./...
+  koinon check-run gofmt -l .
+  ```
 
 To check headroom, pass a measured fresh-session size with
 `koinon context show --pickup-peer NAME --pickup-base-tokens N`. For sessions that

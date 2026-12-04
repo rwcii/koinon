@@ -11,7 +11,7 @@ import (
 // offeredProcedures pins each PDR 008 Decision 5 skill's expected SKILL.md SHA-256.
 var offeredProcedures = map[string]string{
 	"comment-audit":    "061f63b59643762d8aace152085c19a785836f5f49eead644c2f45c30f9f8460",
-	"preflight":        "3271c24fd395142adc327a190573f54f06fcb5734ff13b41b2bcdf5fbe3a947c",
+	"preflight":        "ea15c37ecec478c89f7ea3dd73875b419b9c4c2e73c2eb82c4a1deba4aa2e30d",
 	"provenance":       "16e8cd5b0f1e259b6ac929e5d1d70fee2137d7d3ab5beca002118c1f1e873bff",
 	"source-audit":     "063bb0bb9458b90fe66b48b9f7b6cce8caf91c577b29419d2ac0b094dd59c055",
 	"standards-review": "8e3168bbbc2ded30c872c4a873546bf003b916f1d9be16d725d81a1d00efb5d9",

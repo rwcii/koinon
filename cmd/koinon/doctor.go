@@ -18,6 +18,9 @@ import (
 	"github.com/rwcii/koinon/internal/setup"
 )
 
+// errDoctorNotOK is the non-zero exit when the report's ok field is false.
+var errDoctorNotOK = errors.New("doctor reported a failure")
+
 // doctorReport is the JSON output of `koinon doctor --json` (#911).
 type doctorReport struct {
 	OK                  bool                            `json:"ok"`
@@ -71,25 +74,21 @@ func doctorCommand(ctx context.Context, args []string, out io.Writer) error {
 	}
 
 	report := doctorReport{
-		OK:                  true,
 		ClaudeCompactWindow: setup.InspectClaudeCompactWindow(*claudeConfig),
 	}
 
 	// Track Claude Code CLI version updates across runs so an undisclosed effective-window
-	// shrink after an update is flagged at once (#911).
+	// shrink after an update is flagged at once (#911). The state directory and the
+	// version file use the private-file helpers, so a symlink is not followed.
 	if v := strings.TrimSpace(claudeVersionReader(ctx)); v != "" {
 		report.ClaudeCLIVersion = v
-		stateFile := filepath.Join(*state, "claude-version.json")
-		if raw, err := os.ReadFile(stateFile); err == nil {
-			var prev claudeVersionState
-			if json.Unmarshal(raw, &prev) == nil && prev.Version != "" && prev.Version != v {
+		if root, err := platform.PrivateDir(*state); err == nil {
+			stateFile := filepath.Join(root, "claude-version.json")
+			if prev, ok := readClaudeVersion(stateFile); ok && prev.Version != v {
 				report.PreviousCLIVersion = prev.Version
 				report.ClaudeUpdated = true
 			}
-		}
-		if encoded, err := json.Marshal(claudeVersionState{Version: v}); err == nil {
-			_ = os.MkdirAll(*state, 0700)
-			_ = os.WriteFile(stateFile, encoded, 0600)
+			_ = writeClaudeVersion(stateFile, claudeVersionState{Version: v})
 		}
 	}
 
@@ -114,9 +113,16 @@ func doctorCommand(ctx context.Context, args []string, out io.Writer) error {
 			}
 		}
 	}
+	report.OK = report.DaemonRunning && report.ClaudeCompactWindow.State != "error" && len(report.WindowShrinks) == 0
 
 	if *asJSON {
-		return printJSON(out, report)
+		if err := printJSON(out, report); err != nil {
+			return err
+		}
+		if !report.OK {
+			return errDoctorNotOK
+		}
+		return nil
 	}
 	if report.DaemonRunning {
 		fmt.Fprintln(out, "Daemon: running")
@@ -137,6 +143,9 @@ func doctorCommand(ctx context.Context, args []string, out io.Writer) error {
 	fmt.Fprintln(out)
 	if len(report.WindowShrinks) == 0 {
 		fmt.Fprintln(out, "Effective context window: no shrink detected")
+		if !report.OK {
+			return errDoctorNotOK
+		}
 		return nil
 	}
 	for _, sh := range report.WindowShrinks {
@@ -159,5 +168,47 @@ func doctorCommand(ctx context.Context, args []string, out io.Writer) error {
 		fmt.Fprintf(out, "Action: run `koinon install` to optionally set \"autoCompactWindow\": %d in %s (larger requests, more cost, and higher latency per turn).\n",
 			setup.ClaudeAutoCompactWindow, report.ClaudeCompactWindow.Path)
 	}
+	if !report.OK {
+		return errDoctorNotOK
+	}
 	return nil
+}
+
+func readClaudeVersion(path string) (claudeVersionState, bool) {
+	f, err := platform.OpenPrivate(path, os.O_RDONLY)
+	if err != nil {
+		return claudeVersionState{}, false
+	}
+	defer f.Close()
+	raw, err := io.ReadAll(io.LimitReader(f, 4096))
+	if err != nil {
+		return claudeVersionState{}, false
+	}
+	var prev claudeVersionState
+	if json.Unmarshal(raw, &prev) != nil || prev.Version == "" {
+		return claudeVersionState{}, false
+	}
+	return prev, true
+}
+
+func writeClaudeVersion(path string, v claudeVersionState) error {
+	encoded, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	f, err := platform.OpenPrivate(path, os.O_RDWR)
+	if errors.Is(err, os.ErrNotExist) {
+		f, err = platform.OpenPrivate(path, os.O_RDWR|os.O_CREATE|os.O_EXCL)
+	}
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	if err := f.Truncate(0); err != nil {
+		return err
+	}
+	if _, err := f.Write(encoded); err != nil {
+		return err
+	}
+	return f.Sync()
 }

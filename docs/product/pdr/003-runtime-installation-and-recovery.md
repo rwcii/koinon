@@ -534,8 +534,9 @@ and Decision 6 gives what it then reports.
 
 **Local update notification and on-request release check (#782).**
 
-- **Decided by:** Robert Capps.
-- **Date:** 2026-12-02 (decision board, approved).
+- **Decided by:** Robert Capps (direction and approved scope); exact field names, build-info
+  matching, and SemVer comparison details below are **agents' design**.
+- **Date:** 2026-12-02 15:38:29 UTC (decision board, revision 2, “Approved”).
 - **Context:** On 2026-11-20 a Mac ran a v0.13.2 system daemon while Homebrew held v0.13.3,
   and Robert Capps asked to file an issue for an "update Available" notification. `koinon
   status` printed only the daemon's own version, the dashboard showed no update notice, and
@@ -543,8 +544,20 @@ and Decision 6 gives what it then reports.
   detection in `koinon status` and the dashboard plus on-request `koinon version --check`,
   a daemon timer checking GitHub or Homebrew, `koinon status` only with no dashboard notice,
   or having the dashboard run the installation planner.
-- **Decision:** `koinon status` adds `cli_version` (the invoked CLI's release version) and,
-  when it differs from the running daemon's `version`, adds `version_mismatch: true` and
+- **Decision:** Robert Capps's decision-board verdict was “Approved” (revision 2) on “Show a
+  local Koinon binary that differs from the running daemon in `koinon status` and the
+  dashboard; check for a published release only on request.” The approved recommendation
+  states: “1. `koinon status`: it adds the CLI version. When that differs from the daemon's,
+  it adds a mismatch field and the exact step from the same planner as `koinon install
+  --plan`. 2. Dashboard: at start the daemon records the path, sha256 and version of its own
+  binary. A dashboard read only reads files at the known install paths (its own path, the
+  Homebrew target, the macOS system copy). It counts only a real Koinon binary, by its Go
+  build info. When one differs, the header shows a short notice, and Health shows the path,
+  the version when the file holds it, and the command `koinon install --plan`. The dashboard
+  runs no program and makes no network request. 3. Published release: only on request,
+  `koinon version --check`. It compares by release order: a newer local build is not 'update
+  available'. 4. The guide and the agents' inboxes get nothing.”
+- **Agents' design:** `koinon status` adds `cli_version`, `version_mismatch: true`, and
   `next_step` derived from `install.PlanSteps` with the same planner inputs as `koinon install
   --plan` (`Version`, explicit `--state-dir`, source/Homebrew opt path, and `--system`
   selection). At startup, before serving, the daemon records its own executable's path,
@@ -553,16 +566,13 @@ and Decision 6 gives what it then reports.
   (its own recorded path, user install paths, Homebrew opt/bin targets, and the macOS system
   copy) whose `debug/buildinfo` matches `BuildInfo.Path == github.com/rwcii/koinon/cmd/koinon`
   and `Main.Path == github.com/rwcii/koinon`, ignoring wrappers or other files and treating
-  Go pseudo-versions as no version. Dashboard reads never execute any file, never invoke
-  `install.PlanSteps`, and make no outbound network calls; they run for every daemon build
-  including development builds. When a recognized candidate's SHA-256 differs from the recorded
-  one (including an in-place replacement or after the original path is removed), the header
-  notice and Health view show the path, the version when available, and `koinon install --plan`,
-  and no notice when it matches. Checking for a newer published GitHub release is strictly on
-  explicit request via `koinon version --check` (`latest_release`, `update_available`),
-  comparing releases by SemVer 2.0.0 precedence (a newer local build and development builds
-  report `update_available: false`). Plain `koinon version` and the daemon make no outbound
-  release requests. The agent guide and agent inboxes get no update notice.
+  Go pseudo-versions as no version. Dashboard reads run for every daemon build including
+  development builds; when a candidate's SHA-256 differs (including an in-place replacement or
+  after the original path is removed), the header shows `Local binary differs from the running
+  daemon` and Health shows `Local binary` with the path, version when available, and
+  `koinon install --plan`. `koinon version --check` reports `latest_release` and
+  `update_available` using SemVer 2.0.0 precedence (newer local builds and development builds
+  report `update_available: false`).
 - **Reason and scope:** Local comparison catches the binary-vs-daemon mismatch immediately
   without adding outbound daemon traffic or executing programs during a dashboard read.
   Limits: the dashboard shows `koinon install --plan` rather than the exact install step
@@ -687,6 +697,7 @@ and Decision 6 gives what it then reports.
 
 **Codex Go test deferral (#896)**
 
+- **Status:** Overtaken by `#903` below (`koinon check-run` exact Codex check command).
 - **Decided by:** Robert Capps.
 - **Date:** 2026-12-03 11:05:44 UTC (decision board, revision 1, “Approved”).
 - **Context:** The earlier 2026-12-03 `#896` approval offered four exact project check shapes
@@ -706,6 +717,7 @@ and Decision 6 gives what it then reports.
 
 **Codex Go vet deferral (#896)**
 
+- **Status:** Overtaken by `#903` below (`koinon check-run` exact Codex check command and upgrade offer to remove the direct `gofmt -l .` prefix rule).
 - **Decided by:** Robert Capps.
 - **Date:** 2026-12-03 11:13:58 UTC (decision board, revision 1, “Approved”).
 - **Context:** Following the 2026-12-03 11:05:44 UTC direction to check the remaining Codex
@@ -732,13 +744,21 @@ and Decision 6 gives what it then reports.
 
 **CI run read and rerun rules for Claude and Codex (#876)**
 
-- **Source:** [issue #876](https://github.com/rwcii/koinon/issues/876) (relayed 2026-12-02 request).
-- **Agents' design:** `koinon install` and `koinon setup` offer `Bash(gh run rerun:*)` and
-  `Bash(gh run view:*)` for Claude (`permissions.allow`) and
-  `prefix_rule(pattern=["gh", "run", "rerun"], decision="allow")` and
-  `prefix_rule(pattern=["gh", "run", "view"], decision="allow")` for Codex
-  (`$CODEX_HOME/rules/koinon.rules`), reported as missing, added or present alongside the
-  other recommended rules.
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-02 07:28:58 UTC (decision board, revision 1, “Approved”; [issue #876](https://github.com/rwcii/koinon/issues/876)).
+- **Context:** On 2026-12-02 Claude's auto-mode check refused a full `gh run rerun` on an
+  unchanged head as destructive after a failed-only rerun broke an artifact hand-off, and
+  Robert Capps ran it by hand. Until then, recommended rules covered only Koinon's own
+  commands. The options were shipping the four `gh run` rules in `koinon install` after `#870`
+  or building them before `#870`.
+- **Decision:** Robert Capps's decision-board verdict was “Approved” (revision 1) on “Ship
+  the four rules in koinon install, as you asked; codex-koinon builds it after #870.” The
+  approved recommendation states: “1. Claude: install and setup offer `Bash(gh run rerun:*)`
+  and `Bash(gh run view:*)` with the other recommended rules, and report them as missing,
+  added or present. 2. Codex: the Koinon rules file gets `prefix_rule` allows for
+  `["gh","run","rerun"]` and `["gh","run","view"]`. 3. A test checks that install writes
+  each rule; docs/PERMISSIONS.md lists them. 4. PDR 003, Decision 4 records your words and
+  this verdict: the first rules outside Koinon's own commands.”
 - **Reason and scope:** A full `gh run rerun` on an unchanged head changes no code, and a
   failed-only rerun can break an artifact hand-off between jobs. Scope is Claude and Codex,
   `gh run rerun` and `gh run view` only; no other `gh` subcommands or families are included.
@@ -749,11 +769,18 @@ and Decision 6 gives what it then reports.
 
 **Exact project check command for Codex (#903)**
 
-- **Context:** Robert Capps approved deferring the Codex `go test` and `go vet` prefix rules
-  from v0.13.8 (#896 above) because Codex `prefix_rule` allows trailing arguments (`-exec`,
-  `-toolexec`, `-vettool`). Issue #903 requested a Codex rule or project check command that
-  approves exactly the four check forms in `.koinon/skills/check.md` and refuses any extra
-  argument.
+- **Decided by:** Robert Capps (2026-12-03 `#896` approval of the four exact project check
+  shapes and 2026-12-03 `#896` deferrals whose review condition called for an exact Codex
+  check command); the `koinon check-run` wrapper and upgrade offer to remove the direct
+  `gofmt -l .` prefix rule are **agents' design**.
+- **Date:** 2026-12-03 (`#896` approval and deferrals); 2026-12-04 (design and native proof).
+- **Context:** Robert Capps approved offering the four exact project check shapes in `#896`,
+  then approved deferring the Codex `go test` and `go vet` prefix rules from v0.13.8 (#896
+  above) because Codex `prefix_rule` allows trailing arguments (`-exec`, `-toolexec`,
+  `-vettool`), with the review condition “an exact Codex check command or non-prefix Codex
+  rule syntax is designed.” The options were wrapping the four exact check shapes in a
+  no-shell `koinon check-run` subcommand that refuses extra arguments, leaving Codex Go
+  checks on the prompt path, or waiting for non-prefix Codex rule syntax.
 - **Agents' design:** Add `koinon check-run <tokens...>` (`cmd/koinon/check_run.go`), which
   validates that its arguments exactly match one of the four built-in check forms
   (`go test ./...`, `go test -race -timeout DURATION ./...` with a positive Go duration parsed by
@@ -770,6 +797,10 @@ and Decision 6 gives what it then reports.
   `koinon check-run` prefix); user-owned entries (custom `gofmt` prefix rules or rules in other
   `.rules` files) remain untouched, and any remaining direct `gofmt` prefix rule retains its
   trailing-operand scope until the user removes it.
+- **Reason and scope:** Satisfies the `#896` deferral review condition by letting Codex run
+  all four approved project check shapes without prompts while refusing trailing flags or
+  extra operands before invoking `go` or `gofmt`. Scope is Codex (`$CODEX_HOME/rules/koinon.rules`)
+  and `koinon check-run`; Claude and Grok keep their reviewed `#896` and `#902` offers.
 - **Native proof (2026-12-04, Linux `codex-cli 0.173.0`, `go1.26.6 linux/amd64`):** In an
   isolated `codex execpolicy check --rules TMPFILE` run (no real Codex settings modified),
   `koinon check-run go test ./...`, `koinon check-run go test -race -timeout 30m ./...`,

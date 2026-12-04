@@ -189,6 +189,7 @@ func (d *Daemon) messageRoutes(mux *http.ServeMux) {
 			SessionID      string               `json:"session_id"`
 			Kind           string               `json:"kind"`
 			Excerpt        string               `json:"excerpt"`
+			EventID        string               `json:"event_id,omitempty"`
 			ClaudeReporter *ObservationReporter `json:"claude_reporter,omitempty"`
 		}
 		if err := decode(w, r, &request); err != nil {
@@ -209,7 +210,7 @@ func (d *Daemon) messageRoutes(mux *http.ServeMux) {
 				return
 			}
 		}
-		if err := d.store.ReportHookPaneAlert(ctx, caller, request.Kind, request.Excerpt); err != nil {
+		if err := d.store.ReportHookPaneAlert(ctx, caller, request.Kind, request.Excerpt, request.EventID); err != nil {
 			failure(w, err)
 			return
 		}

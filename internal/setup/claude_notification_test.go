@@ -64,8 +64,9 @@ func TestClaudeNotificationPostsPermissionWait(t *testing.T) {
 	if count != 1 || path != "/v1/monitor/event" || body["family"] != "claude" || body["session_id"] != "claude-123" || body["kind"] != "permission_prompt" {
 		t.Fatalf("unexpected call: calls=%d path=%q body=%+v", count, path, body)
 	}
-	if !strings.Contains(body["excerpt"].(string), "Allow Bash(git push)?") {
-		t.Fatalf("missing command text in excerpt: %+v", body)
+	firstEvent, ok := body["event_id"].(string)
+	if !ok || firstEvent == "" || body["excerpt"] != "permission_prompt" {
+		t.Fatalf("expected a content-free permission event: %+v", body)
 	}
 
 	// Unrelated idle_prompt notification makes no daemon call.
@@ -77,7 +78,7 @@ func TestClaudeNotificationPostsPermissionWait(t *testing.T) {
 	ClaudeNotification(strings.NewReader(strings.Replace(payload, "claude-123", "claude-after-clear", 1)), env)
 	count, _, body = snapshot()
 	reporter, ok := body["claude_reporter"].(map[string]any)
-	if count != 3 || !ok || reporter["pid"] != float64(os.Getpid()) {
+	if count != 3 || !ok || reporter["pid"] != float64(os.Getpid()) || body["event_id"] == firstEvent {
 		t.Fatalf("post-clear retry: calls=%d body=%+v", count, body)
 	}
 	if start, ok := reporter["start"].(float64); !ok || start <= 0 {

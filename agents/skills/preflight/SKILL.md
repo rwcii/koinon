@@ -27,7 +27,8 @@ project declares a Review tool pin, use a review tool built from that exact sour
 ## 1. Run the lenses before the pull request
 
 1. Run the Review run command against the Base ref. Use the pull request's base branch.
-2. The command runs each enabled lens once. Each lens gets a fresh worker.
+2. The command follows the repository's review reuse policy. Each lens that needs work gets
+   a fresh worker.
 3. Give the run no forge credential. No worker or candidate test gets a credential.
 4. Find the reports and usage files in the Report folder for the head and run.
 5. Exit status 0 means that each lens approves.
@@ -50,7 +51,8 @@ the Usage import step. When that fact is "none", report the usage files as not i
 
 1. Run the Review publish command for the pull request and its head.
 2. Give the author's forge credential to the publish command only.
-3. The project's declared Review publish command must post one comment with the newest result of that head and the `koinon-review` lens trailers of that head (WDR 003, Decision 3).
+3. The project's declared Review publish command must post one comment with the evidence for
+   that head and the `koinon-review` lens trailers of that head (WDR 003, Decision 3).
 4. It refuses when the pull request head differs from the result head.
 5. When the result is already posted, it prints the link and posts nothing.
 6. A clear forge refusal is a failure. Read the reason and correct its cause.
@@ -62,7 +64,7 @@ The comment shows a value that is not available as `unknown`. Never show it as z
 
 A lens worker can see the account's email address, and the comment is public. Read each
 report before the command posts it, and remove an email address, a private path or a secret
-from it. Koinon's source for this step is PDR 008, Decision 5 (#814, the agents' design).
+using the project's publication procedure. Koinon's source is PDR 008, Decision 5.
 
 ## Docs gate
 
