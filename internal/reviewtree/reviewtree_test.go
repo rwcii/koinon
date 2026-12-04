@@ -205,7 +205,8 @@ func TestCleanEnforcesContainment(t *testing.T) {
 	fixtureGit(t, repo, "init", "-q")
 	writeFixture(t, repo, ".gitignore", "ignored.txt\n")
 	writeFixture(t, repo, "tracked.txt", "keep\n")
-	fixtureGit(t, repo, "add", ".gitignore", "tracked.txt")
+	writeFixture(t, repo, "nested/deep/tracked.txt", "keep-nested\n")
+	fixtureGit(t, repo, "add", ".gitignore", "tracked.txt", "nested/deep/tracked.txt")
 	fixtureGit(t, repo, "commit", "-q", "-m", "init")
 	head := fixtureGit(t, repo, "rev-parse", "HEAD")
 
@@ -221,6 +222,16 @@ func TestCleanEnforcesContainment(t *testing.T) {
 	writeFixture(t, outside, "keep.txt", "outside\n")
 	writeFixture(t, checkout, "ignored.txt", "scratch\n")
 	writeFixture(t, checkout, "scratch/sub/file.txt", "nested\n")
+	writeFixture(t, checkout, "nested/other.txt", "untracked-sibling\n")
+	// On case-sensitive volumes, add differently-cased files so clean's case-folded
+	// index guard runs past root.Lstat; on case-insensitive volumes (APFS), those
+	// paths already resolve to the tracked files without overwriting them (#836).
+	var syntheticCasePaths []string
+	if _, err := os.Lstat(filepath.Join(checkout, "TRACKED.TXT")); os.IsNotExist(err) {
+		writeFixture(t, checkout, "TRACKED.TXT", "case-collision\n")
+		writeFixture(t, checkout, "Nested/Deep/Tracked.TXT", "nested-case-collision\n")
+		syntheticCasePaths = []string{"TRACKED.TXT", "Nested"}
+	}
 	if err := os.Symlink(outside, filepath.Join(checkout, "link-out")); err != nil {
 		t.Fatal(err)
 	}
@@ -235,6 +246,11 @@ func TestCleanEnforcesContainment(t *testing.T) {
 		"scratch/../../source",
 		filepath.Join(outside, "keep.txt"),
 		"tracked.txt",
+		"TRACKED.TXT",
+		"nested",
+		"Nested",
+		"Nested/Deep",
+		"Nested/Deep/Tracked.TXT",
 		"link-out",
 		"link-out/keep.txt",
 		"file-link",
@@ -247,15 +263,20 @@ func TestCleanEnforcesContainment(t *testing.T) {
 	}
 	requireContents(t, filepath.Join(outside, "keep.txt"), "outside\n")
 	requireContents(t, filepath.Join(checkout, "tracked.txt"), "keep\n")
+	requireContents(t, filepath.Join(checkout, "nested/deep/tracked.txt"), "keep-nested\n")
 	if _, err := os.Stat(filepath.Join(filepath.Dir(checkout), "source")); err != nil {
 		t.Fatalf("source marker disturbed: %v", err)
 	}
 
-	// Remove the test symlinks directly so we can verify clean + remove on real scratch.
-	for _, sym := range []string{"link-out", "file-link"} {
-		if err := os.Remove(filepath.Join(checkout, sym)); err != nil {
+	// Remove the test symlinks and any synthetic case-collision fixtures directly so
+	// we can verify clean + remove on real scratch, including an untracked sibling.
+	for _, extra := range append([]string{"link-out", "file-link"}, syntheticCasePaths...) {
+		if err := os.RemoveAll(filepath.Join(checkout, extra)); err != nil {
 			t.Fatal(err)
 		}
+	}
+	if err := Run(ctx, home, repo, []string{"clean", id, "nested/other.txt"}, io.Discard); err != nil {
+		t.Fatalf("clean untracked sibling under tracked dir: %v", err)
 	}
 	if err := Run(ctx, home, repo, []string{"clean", id, "ignored.txt"}, io.Discard); err != nil {
 		t.Fatalf("clean ignored file: %v", err)

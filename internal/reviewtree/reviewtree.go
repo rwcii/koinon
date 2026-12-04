@@ -151,14 +151,28 @@ func clean(ctx context.Context, home, cwd, id, path string) error {
 	if info.Mode()&os.ModeSymlink != 0 {
 		return refused("the scratch path must not be a symlink")
 	}
-	tracked, err := git(ctx, checkout, nil, "ls-files", "-z", "--", path)
+	tracked, err := git(ctx, checkout, nil, "ls-files", "-z")
 	if err != nil {
 		return err
 	}
-	if len(tracked) != 0 {
-		return refused("the scratch path contains tracked files")
+	for entry := range strings.SplitSeq(strings.TrimSuffix(string(tracked), "\x00"), "\x00") {
+		if entry != "" && pathOverlapsFolded(entry, path) {
+			return refused("the scratch path contains tracked files")
+		}
 	}
 	return root.RemoveAll(path)
+}
+
+func pathOverlapsFolded(a, b string) bool {
+	aParts := strings.Split(a, "/")
+	bParts := strings.Split(b, "/")
+	n := min(len(aParts), len(bParts))
+	for i := range n {
+		if !strings.EqualFold(aParts[i], bParts[i]) {
+			return false
+		}
+	}
+	return true
 }
 
 func apply(ctx context.Context, home, cwd, id, path string) error {
