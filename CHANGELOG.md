@@ -53,7 +53,9 @@ into a dated release section when promoted to `main`.
   (with fixed aggregate check statuses and a daemon-wide cap of 10 active PR subscriptions)
   use the same push model. Updated `coordinate/SKILL.md` with a `Role` section, push-monitor
   instructions, no post-answer message for approved prompts, and the `#853` allow-rule
-  reference.
+  reference. The retired `coordinate` fact headings (`Watch interval`, `Watch lines`, and
+  `Check interval`) remain accepted in existing `.koinon/skills/coordinate.md` files and are
+  ignored with no effect.
 
 - On the dashboard Sessions page, an active successor waiting to finish managed pickup now
   shows `carry pending (waiting for pickup completion)` instead of `not enabled` and omits

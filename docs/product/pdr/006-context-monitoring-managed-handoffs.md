@@ -357,6 +357,23 @@ terminal-input rules still apply.
   `carry pending (waiting for pickup completion)` and omits the `Enable` button, and any
   attempt to enable that successor through the dashboard, bulk action, CLI, or MCP refuses
   with `cycle_carry_pending` and writes nothing until pickup completes or ends.
+
+**Enable fence across plain session renewals and signed bulk refusal notices (#907).**
+
+- **Status and source:** No maintainer decision found; **agents' design** (2026-12-04,
+  [issue #907](https://github.com/rwcii/koinon/issues/907)).
+- **Context:** Dashboard `context-enable` previously refused any session whose registration
+  revision changed between page load and submit (`revision_changed`). Because active sessions
+  periodically renew their registration without changing identity, host, or pane, a plain
+  renewal caused the maintainer's Enable click to fail. The options were to keep refusing all
+  revision changes, drop the concurrency guard, or accept a moved revision when a 64-hex fence
+  over the session's address, host, and pane still matches.
+- **Design and reason:** `context-enable` accepts a session whose revision moved only for a
+  plain renewal whose 64-hex fence over address, host, and pane still matches (`internal/core/context_policy.go`,
+  `internal/core/dashboard_actions.go`), while continuing to refuse `revision_changed` when
+  identity, host, or pane changed. Bulk action partial-refusal notices are authenticated with
+  a length-prefixed signature under a refusal-only key so arbitrary query strings cannot forge
+  a refusal banner.
 - **Reason and scope:** Prevents creating a second `context_enables` row that competes with
   the in-flight carry while keeping Decision 2 unchanged (a failed pickup still ends the
   Enable). Applies to `context_enable` across dashboard, CLI, and MCP.
@@ -913,3 +930,4 @@ and terminal commands have the maintainer's words; the rest is requested or prop
 | 2026-12-04 | Decisions 1 and 4 record Robert Capps's approval of Claude's native usage percentage (#908), the continuation wake and the guide permissions for managed pickup (#909). |
 | 2026-12-04 | Decision 1 records agents' design prompted by Robert Capps's question for Claude effective-window shrink detection, post-update doctor/dashboard reporting (including non-zero `koinon doctor` exit on a shrink), and opt-in `autoCompactWindow` install offer (#911), and Robert Capps's direction with agents' design for per-model context handoff thresholds with `session > model > family` precedence (#912). |
 | 2026-12-04 | Decision 2: refuse `context_enable` with `cycle_carry_pending` and hide the dashboard `Enable` button while a managed cycle is carrying Enable to its active successor (#926) |
+| 2026-12-04 | Decision 2: accept dashboard `context-enable` across a plain session renewal when the address/host/pane fence matches, and sign bulk refusal notices under a refusal-only key (#907, agents' design) |

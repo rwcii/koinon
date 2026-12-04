@@ -158,9 +158,11 @@ headings in the skill's Repository facts section. The file is plain UTF-8 text o
 - `## Version` is `1`. `## Skill` is the catalog item's name. `## Sources` lists at least
   one `- ` path. The path is repository-relative and clean, and it has no `\`, `:`, `#` or
   backtick.
-- Each other `## ` heading appears once and is a heading the skill declares. A heading that
-  is present has text. A required heading is present. An optional heading that is absent
-  takes the skill's default.
+- Each other `## ` heading appears once and is a heading the skill declares (retired headings
+  — `Decision record` in `ship`, and `Watch interval`, `Watch lines`, and `Check interval` in
+  `coordinate`, retired in `#892` — remain accepted and their values are ignored so existing
+  project fact files stay valid). A heading that is present has text. A required heading is
+  present. An optional heading that is absent takes the skill's default.
 
 Example (`.koinon/skills/pair.md`):
 

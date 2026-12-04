@@ -25,8 +25,7 @@ const (
 	paneAlertPRChecks     = "pr_checks"
 
 	githubMonitorInterval = 30 * time.Second
-	// PDR 002, Decision 5 (#892): cap active PR subscriptions daemon-wide to protect GitHub API quota.
-	maxPRSubscriptions = 10
+	maxPRSubscriptions    = 10
 )
 
 var githubRepoPattern = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)

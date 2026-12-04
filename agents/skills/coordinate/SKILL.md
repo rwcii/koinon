@@ -20,9 +20,9 @@ The coordinator assigns work, relays the maintainer's verdicts, writes and check
 cards, and answers permission prompts for approved work. The pair builds, tests, reviews,
 merges branches and watches CI. The writer and the observer message each other directly.
 The coordinator reads the observer's report and does not repeat the pair's review (no
-rerunning its tests, diffs or review subagents), except for the completion check in Section 3
-item 6 (WDR 002, Decision 7) and the merge-prompt checks in Section 2 (PDR 002, Decision 5;
-#892).
+rerunning its tests, diffs or review subagents), except for the review-before-relay check
+below (#828; WDR 002, Decision 3), the completion check in Section 3 item 6 (WDR 002,
+Decision 7), and the merge-prompt checks in Section 2 (PDR 002, Decision 5; #892).
 
 Install and setup offer per-family review-command allow rules so approved review commands do
 not prompt (see `#853`, `docs/PERMISSIONS.md`, and PDR 003 Decision 4).
@@ -36,10 +36,10 @@ not prompt (see `#853`, `docs/PERMISSIONS.md`, and PDR 003 Decision 4).
    its last comparable run. Mark missing measurements. Sum the durations on the longest
    dependent path and compare its finish with the deadline. Report any missed step as soon
    as you find it, with its effect on the finish time.
-2. Before the release enters CI, use one decision card per affected pull request for known
-   CI risks that need a ruling. Include a setup timeout, a late automated review or a
-   missing artifact from a partial rerun when the run history shows that risk. Give the
-   recovery steps and their time cost together.
+2. Before the release enters CI, report known CI risks for each affected pull request in the
+   delivery plan. Include a setup timeout, a late automated review or a missing artifact from
+   a partial rerun when the run history shows that risk. Give the recovery steps and their
+   time cost together.
 3. Assign independent steps together. Start the uploads, pull requests and preflights
    whose inputs and approvals are ready, as repository policy permits.
 4. Before requesting merge approval, have the writer finish each prerequisite change,

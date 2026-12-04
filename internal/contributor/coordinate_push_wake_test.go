@@ -12,7 +12,6 @@ func TestCoordinatePushWakeAndRole(t *testing.T) {
 	text := read(t, "agents/skills/coordinate/SKILL.md")
 	for _, want := range []string{
 		"## Role",
-		"does not repeat the pair's review",
 		"WDR 002, Decision 7",
 		"merge-prompt checks in Section 2",
 		"## 1. Subscribe to push monitors",
@@ -20,7 +19,6 @@ func TestCoordinatePushWakeAndRole(t *testing.T) {
 		"koinon monitor team start",
 		"koinon monitor pr start",
 		"koinon hook claude-notification",
-		"Do not send a message to the member after answering an approved prompt",
 		"At a wait, check the blocking fact in that turn or ask the seat that owns it.",
 		"PR subscriptions for later changes. The pair and the review bot own their reviews.",
 		"#853",

@@ -430,7 +430,7 @@ A cycled agent resumes with its participant address, claims and handoff.
   pane check.
 
 **Push wakes for every agent monitor and coordinator role bounds (#892).**
-- **Decided by:** Robert Capps (push-wake principle, Koinon rollout, narrower coordinator role, and shipping the PR/CI, member-idle, and context-limit push wakes in this bundle); implementation surfaces, caps, and skill details below are **agents' design**.
+- **Decided by:** Robert Capps (push-wake principle, Koinon rollout, and shipping the PR/CI, member-idle, and context-limit push wakes in this bundle; he also stated the coordinator problem below); the specific coordinator role limits, implementation surfaces, caps, and skill details below are **agents' design**.
 - **Date:** 2026-12-02 (session, recorded in [issue #892](https://github.com/rwcii/koinon/issues/892) and [comment 7357029485](https://github.com/rwcii/koinon/issues/892#issuecomment-7357029485)), 2026-12-04 (session, recorded in [comment 7405830139](https://github.com/rwcii/koinon/issues/892#issuecomment-7405830139)), and 2026-12-04 20:58:00 UTC (decision board, revision 1, “Approved”).
 - **Context:** Coordinators spent ~13% of the weekly limit on timed pane watches, relay
   traffic, and re-checking pairs' work. The question was how Koinon should monitor member
@@ -451,12 +451,11 @@ A cycled agent resumes with its participant address, claims and handoff.
   context-limit push wakes in this bundle and end that deferral for them, or to decline and
   remove the three monitors from the bundle for a follow-up.
 - **Decision:** Every Koinon monitor uses push wakes rather than timed model wakes, rolled
-  out by Koinon, and the coordinator's scope is narrowed to what the coordination role needs.
-  On 2026-12-04 20:58:00 UTC (decision board, revision 1), Robert Capps's verdict was
-  “Approved” on the recommendation “Ship the three other push wakes in this bundle.” Its
-  approved terms state: “1. The bundle keeps the PR/CI, member-idle and context-limit push
-  wakes. 2. PDR 002 records this verdict. The 2026-12-03 deferral gets the status 'Ended for
-  these three monitors'.”
+  out by Koinon. On 2026-12-04 20:58:00 UTC (decision board, revision 1), Robert Capps's
+  verdict was “Approved” on the recommendation “Ship the three other push wakes in this
+  bundle.” Its approved terms state: “1. The bundle keeps the PR/CI, member-idle and
+  context-limit push wakes. 2. PDR 002 records this verdict. The 2026-12-03 deferral gets the
+  status 'Ended for these three monitors'.”
 - **Agents' design:** Deliver monitor events as `system_kind: "pane_alert"` through the
   existing content-free wake pipeline with zero timed model wakes:
   1. Hooks report permission waits first (Claude Code `Notification` hook via
@@ -472,9 +471,12 @@ A cycled agent resumes with its participant address, claims and handoff.
      cycle), and host-side GitHub PR/CI check state transitions (`POST /v1/monitor`, `monitor`
      MCP tool, `koinon monitor`) use the same push-wake pipeline. PR notices use a
      PR-specific header and fixed aggregate check statuses (check names stay out of inbox
-     notices; GitHub lazy mergeability is excluded), with a daemon-wide cap of 10 active
-     `(subscriber, repository, PR)` subscriptions and idempotent starts to protect the user's
-     shared GitHub API quota.
+     notices; GitHub lazy mergeability is excluded), with an **agents' design** daemon-wide
+     cap of 10 active `(subscriber, repository, PR)` subscriptions (idempotent starts; 11th
+     refused with `pr_monitor_limit`): at the 30-second poll interval and up to 2 GitHub API
+     calls per PR, 10 subscriptions use up to `10 × 2 / 30 s = 2,400 req/h` of the user's
+     shared `5,000 req/h` GitHub API quota that agents' own `gh` calls also use, preventing
+     monitor polling from exhausting the shared quota.
   4. Subscriptions are session-scoped (end with the session; a successor subscribes again at
      pickup), keeping existing participant addresses and handoff directories unchanged.
      Multiple sessions in the same repository may each subscribe to `team` alerts without
@@ -513,7 +515,7 @@ A cycled agent resumes with its participant address, claims and handoff.
   workflows, dispatches, owner decisions, dependencies and measured durations against the
   deadline. Start authorized independent steps together. Prepare the exact preflight and
   open the prerequisite PR before asking for merge approval when policy permits.
-  Ask about known CI risks for each affected PR in one card before those risks can block
+  Report known CI risks for each affected PR in the delivery plan before those risks can block
   the release. At a wait, the coordinator checks a blocking fact during that turn or asks
   the owning seat, while the pair and any independent reviewer keep responsibility for their
   reviews.
