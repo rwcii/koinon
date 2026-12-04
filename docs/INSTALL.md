@@ -807,9 +807,10 @@ terminal naming (PDR 001, Decision 1). DeepSeek keeps command registration witho
 
 `koinon setup grok` adds the user-scope `koinon` server with `grok mcp add --scope user`. It
 writes no permission rule; it reports the Grok Build version it saw and the recommended
-`koinon grok --allow 'MCPTool(koinon__*)'`. When the worktree's check facts list an exact
-check, that report also names the whole-command `Bash` rule for it (#902). Koinon supports
-Grok's default mode. A session
+`koinon grok --allow 'MCPTool(koinon__*)'`. The report also names the Bash rules for
+[review checkout cleanup](PERMISSIONS.md#review-checkout-cleanup) (#836). When the
+worktree's check facts list an exact check, it names the whole-command Bash rule for
+that check (#902). Koinon supports Grok's default mode. A session
 served by Grok's leader process (`[cli] use_leader` on in Grok's configuration) is refused
 with `grok_leader_mode` (#254).
 

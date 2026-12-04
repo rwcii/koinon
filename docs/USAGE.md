@@ -258,14 +258,15 @@ the managed checkout command, preserve and report the checkout. Use a fresh mana
 checkout if the review needs a clean copy.
 When the review has ended and the checkout is unused, run `git status --ignored --short` in
 that checkout. When ignored content must be kept, leave the checkout and name its path in
-the report. When the only extra files are known harness files, remove those files with a
-literal absolute path under the checkout. Then run `koinon review-worktree remove ID`.
-That command runs `git worktree remove` on the exact checkout, with no `--force` and no `rm`.
-The command keeps the checkout if Git reports changes, untracked or ignored files, or
-another cleanup error. When Git reports that working trees containing submodules cannot be moved or removed,
-or a process is using the checkout, leave the checkout and name its path.
-Antigravity can run each command as a standalone tool call in its
-source workspace.
+the report. From the source workspace, run `koinon review-worktree clean ID RELATIVE`
+for each known harness file or directory you can discard. The path is relative to the
+review checkout. The command keeps tracked content and refuses symlinks and paths outside
+the checkout. Then run `koinon review-worktree remove ID` from the source workspace.
+It checks the Git status and whether a live process is using the checkout before running
+`git worktree remove` on the exact checkout. If it reports changes, untracked or ignored
+content, a live process, or another error, keep the checkout and name its path in the
+report. A checkout with a submodule can report that working trees containing submodules cannot be moved or removed.
+Antigravity can run each command as a standalone tool call in its source workspace.
 
 The CLI reports `invalid_request` for invalid arguments, `review_worktree_refused`
 when a managed checkout check refuses the operation, and `review_worktree_failed`
@@ -504,8 +505,10 @@ withdrawals.
 ### Run an approved command
 
 Put the command in the card's command list. For a GitHub merge-only card, use
-`OWNER/REPO#PR->BASE@FULLHEAD` in Where. For a non-force push of the item's own
-work branch, use `OWNER/REPO:refs/heads/WORK-BRANCH` and run from the source checkout.
+`OWNER/REPO#PR->BASE@FULLHEAD` in Where. For an approved creation-only card, use
+`OWNER/REPO:refs/heads/SOURCE->BASE@FULLHEAD`. A matching creation returns its PR number
+as `pull_request`. GitHub supplies the creation result used to verify the approved target
+(PDR 005, Decision 3). For a non-force push of the item's own work branch, use `OWNER/REPO:refs/heads/WORK-BRANCH` and run from the source checkout.
 An exact destination lease uses `OWNER/REPO:refs/heads/BRANCH@DESTINATION_SHA`.
 It requires a separate approved push card that lists the command with its exact
 source commit and destination lease. The maintainer merges Koinon promotion pull

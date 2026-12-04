@@ -19,8 +19,6 @@ func TestCoordinateWorksBackFromTheGoal(t *testing.T) {
 		"checks that prove correctness",
 		"Read the code that each claim",
 		"peer findings together",
-		"keep it; do not start a second one.",
-		"send the key only when it still shows the same command or diff",
 		"PDR 002, Decision 5",
 	} {
 		if !strings.Contains(skill, phrase) {

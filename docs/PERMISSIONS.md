@@ -264,8 +264,9 @@ that agents run (CLI-RULES-550 in PDR 003, Decision 4): `guide`,
 `status`, `context show`, `peers`, `peer-status`, `inbox`, `ack`, `send`, `cycle-status`,
 `cycle-ready`, `cycle-pickup`, `decision`, `work`, `claim renew`, `memory`, `room list`,
 `room members`, `room post`, `room read`, `library` and `review-worktree`. They also permit
-`git worktree prune`, `git worktree list`, `git branch -d` and one path under
-`~/.cache/koinon/review-worktrees`. `koinon review-worktree remove` is the managed removal.
+`git worktree prune`, `git worktree list` and `git branch -d`. Use
+`koinon review-worktree clean` for known scratch and `koinon review-worktree remove` for
+the managed checkout.
 They leave out `install`, `uninstall`,
 `upgrade`, `serve`, `setup`, `maintainer`, `dashboard` (it gives a login), `context set`,
 `enable`, `disable` and `threshold`, `sessions` and `participant holder`. Install and setup also

@@ -418,17 +418,21 @@ and Decision 6 gives what it then reports.
   `scripts/preflight-run.sh` already removes its own frozen worktree, so that script is
   unchanged. The other skills that make a checkout did not remove it when the report was
   recorded, and each family chose its own directory. Antigravity already uses
-  `koinon review-worktree` under `~/.cache/koinon/review-worktrees` (#853).
+  `koinon review-worktree` under `~/.cache/koinon/review-worktrees` (#853). The question was
+  how to give all checkout-producing workflows prompt cleanup. The options were to keep
+  family-specific locations and cleanup or reuse the managed location and commands.
 - **Decision:** Robert Capps, 2026-11-28
   ([issue #836](https://github.com/rwcii/koinon/issues/836#issuecomment-7246192685)):
-  "update all skills and processes that generate worktrees. make sure the deployed
-  permissions include the rights to perform these cleanups." The same day he required the
-  permission set to carry those rights
-  ([comment](https://github.com/rwcii/koinon/issues/836#issuecomment-7246175778)) and
-  required `git status --ignored --short` before removal, keeping a tree whose ignored
-  content must not be lost
+  "Update all skills and processes that generate worktrees. Make sure the deployed
+  permissions include the rights to perform these cleanups." On the permission set he
+  wrote, "The included permissions set should also provide the required permissions to
+  actually complete the cleanup"
+  ([comment](https://github.com/rwcii/koinon/issues/836#issuecomment-7246175778)).
+  He added, "Before it removes a tree, the agent looks for ignored content with
+  `git status --ignored --short`. It keeps a tree whose ignored content must not be lost,
+  and names that tree in its report"
   ([comment](https://github.com/rwcii/koinon/issues/836#issuecomment-7246216794)).
-- **What this record requires:** Every family makes a review, recheck, observer or repair
+- **Agents' implementation design:** Every family makes a review, recheck, observer or repair
   checkout with `koinon review-worktree add` from the source workspace. The checkout is
   under `~/.cache/koinon/review-worktrees`. The skill that made it runs
   `koinon review-worktree remove ID` in the same step that records the report. That command
