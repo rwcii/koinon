@@ -183,6 +183,31 @@ func TestDetectLocalBinaryUpdateReleaseFlags(t *testing.T) {
 		}
 	})
 
+	t.Run("same-path replacement with same version is detected", func(t *testing.T) {
+		livePath := filepath.Join(t.TempDir(), "koinon")
+		binRebuilt := filepath.Join(dir, "koinon-v0133-rebuilt")
+		buildReleaseStyleKoinon(t, binRebuilt, "v0.13.3", "3333333333333333333333333333333333333333")
+		rebuiltBytes, err := os.ReadFile(binRebuilt)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(livePath, newBytes, 0600); err != nil {
+			t.Fatal(err)
+		}
+		sum, err := boundedSHA256(livePath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		self := selfBinaryIdentity{Path: livePath, SHA256: sum, Version: "v0.13.3"}
+		if err := os.WriteFile(livePath, rebuiltBytes, 0600); err != nil {
+			t.Fatal(err)
+		}
+		got := detectLocalBinaryUpdate(self, []string{livePath})
+		if got == nil || got.Path != livePath || got.RunningVersion != "v0.13.3" || got.LocalVersion != "v0.13.3" {
+			t.Fatalf("same-path equal-version replacement notice = %+v", got)
+		}
+	})
+
 	t.Run("in-place replacement detected from recorded self sha256", func(t *testing.T) {
 		livePath := filepath.Join(t.TempDir(), "koinon")
 		if err := os.WriteFile(livePath, oldBytes, 0600); err != nil {

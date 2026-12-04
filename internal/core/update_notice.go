@@ -149,11 +149,22 @@ func localBinaryCandidates(selfPath string) []string {
 	return out
 }
 
+func sameLocalBinaryPath(a, b string) bool {
+	if a == "" || b == "" {
+		return false
+	}
+	if filepath.Clean(a) == filepath.Clean(b) {
+		return true
+	}
+	ra, errA := filepath.EvalSymlinks(a)
+	rb, errB := filepath.EvalSymlinks(b)
+	return errA == nil && errB == nil && ra != "" && ra == rb
+}
+
 func detectLocalBinaryUpdate(self selfBinaryIdentity, candidates []string) *LocalUpdateNotice {
 	if self.Version == "" || len(self.SHA256) == 0 {
 		return nil
 	}
-	_, selfSemver := parseSemver(self.Version)
 	for _, candidate := range candidates {
 		version, sum, ok := inspectAndHashKoinonBinary(candidate)
 		if !ok {
@@ -162,9 +173,11 @@ func detectLocalBinaryUpdate(self selfBinaryIdentity, candidates []string) *Loca
 		if bytes.Equal(sum, self.SHA256) {
 			continue
 		}
-		if selfSemver {
-			cmp, ok := CompareSemver(self.Version, version)
-			if !ok || cmp >= 0 {
+		// Always report a digest change at the daemon's own path (including same-version
+		// rebuilds or unversioned replacements). For sibling paths, ignore older or
+		// equal SemVer releases so a stale extra install does not stick the notice (#782).
+		if !sameLocalBinaryPath(candidate, self.Path) {
+			if cmp, ok := CompareSemver(self.Version, version); ok && cmp >= 0 {
 				continue
 			}
 		}
