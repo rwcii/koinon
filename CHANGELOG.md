@@ -47,6 +47,9 @@ into a dated release section when promoted to `main`.
   discovery cap, so active teammates are not dropped when more than 1,000 older or other-repository
   sessions are retained (#913).
 
+- A Grok pane wake that fails before sending Enter (typing or pane-mode check) now records
+  `pane_enter_not_sent` and retries with backoff without consuming a notice, matching Codex (#842).
+
 ## 2026-12-04 — Verdict-bound actions, permission rules, sender sessions, and bounded pickup
 
 v0.13.8 adds verdict-bound Git actions, project-check permission offers, and

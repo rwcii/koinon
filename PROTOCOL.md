@@ -1879,9 +1879,9 @@ sends nothing, waits with `pane_in_mode`, and retries with normal backoff (#871)
 is idle: every line of the last input box (`│ ❯` and its bordered continuation lines) is
 empty, no line is the running-turn status (a spinner glyph that ends with `[stop]`), and no
 line below the box shows a cancel shortcut (Grok Build 1.0.50 keeps the box empty during a
-turn; conversation text that mentions `[stop]` does not count). Otherwise it waits with `receiver_busy`. It sends the notice with `send-keys -l` and
-then Enter, nothing else, and records `notified` only when a second read shows the box empty
-and the notice as a submitted prompt (`❯ NOTICE`); otherwise `uncertain` with
+turn; conversation text that mentions `[stop]` does not count). Otherwise it waits with `receiver_busy`. It sends the notice with `send-keys -l`, rechecks the pane mode, and
+then sends Enter, nothing else. When typing the notice or checking the pane mode before Enter fails, it sends no Enter and records `uncertain` with `pane_enter_not_sent` (#842); typed text can stay in the input box, the attempt uses none of the four notices, and a later attempt that sees the retained text waits as `receiver_busy`. It records `notified` only when a second read after Enter shows the box empty
+and the notice as a submitted prompt (`❯ NOTICE`); otherwise (including when sending Enter fails) `uncertain` with
 `pane_submission_unconfirmed`. A directly started Grok session has no host record and gets
 no pane wake. Leader mode stays refused.
 

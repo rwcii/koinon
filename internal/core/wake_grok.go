@@ -124,12 +124,14 @@ func (s *Store) wakeGrok(ctx context.Context, session Session, notice string) wa
 		}
 		return waiting(tmuxReason(err, "grok_target_unavailable"))
 	}
-	// The fixed notice as literal keys, then Enter: nothing else reaches the pane.
+	// The fixed notice as literal keys, then Enter: nothing else reaches the pane. A failure
+	// before Enter has its own reason, so the delivery record shows that no Enter was sent and
+	// that typed text can stay in the input box (#842).
 	if _, err := h.tmux(ctx, socket, "send-keys", "-t", pane, "-l", notice); err != nil {
-		return uncertain("pane_submission_unconfirmed")
+		return uncertain("pane_enter_not_sent")
 	}
 	if err := checkPaneMode(ctx, h, socket, pane); err != nil {
-		return uncertain("pane_submission_unconfirmed")
+		return uncertain("pane_enter_not_sent")
 	}
 	if _, err := h.tmux(ctx, socket, "send-keys", "-t", pane, "Enter"); err != nil {
 		return uncertain("pane_submission_unconfirmed")
