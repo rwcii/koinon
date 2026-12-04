@@ -17,6 +17,8 @@ import (
 	"time"
 
 	"github.com/BurntSushi/toml"
+	"github.com/rwcii/koinon/internal/core"
+	"github.com/rwcii/koinon/internal/platform"
 )
 
 // ClaudeCommands are the agent-facing koinon commands that the recommended Claude rules
@@ -370,6 +372,87 @@ func codexApproval(result *PermissionsResult, path string, add bool) error {
 	})
 }
 
+// codexProjectCheckRuleEntries builds the Codex prefix rules for a project's check facts:
+// gofmt -l . keeps its direct prefix rule, while Go test and vet checks are routed through
+// koinon check-run so trailing Go flags are refused before go executes (#903).
+func codexProjectCheckRuleEntries(checks AgyCheckFacts) []codexCommandRule {
+	var entries []codexCommandRule
+	for _, command := range checks.commands {
+		if command == "gofmt -l ." {
+			entries = append(entries, codexPrefixRule(strings.Fields(command)))
+			continue
+		}
+		tokens := append([]string{"koinon", "check-run"}, strings.Fields(command)...)
+		entries = append(entries, codexPrefixRule(tokens))
+	}
+	return entries
+}
+
+// ExactProjectCheckArgs validates that args match one of the four built-in exact project
+// check forms with no extra flags or trailing arguments, and that any -timeout value is a
+// positive Go duration (#903).
+func ExactProjectCheckArgs(args []string) (string, bool) {
+	if len(args) == 0 {
+		return "", false
+	}
+	for _, arg := range args {
+		if arg == "" || strings.ContainsAny(arg, " \t\r\n") {
+			return "", false
+		}
+	}
+	joined := strings.Join(args, " ")
+	matched := false
+	for _, pattern := range exactProjectCheckPatterns {
+		if pattern.MatchString(joined) {
+			matched = true
+			break
+		}
+	}
+	if !matched {
+		return "", false
+	}
+	if len(args) == 6 && args[0] == "go" && args[1] == "test" && args[2] == "-race" && args[3] == "-timeout" {
+		d, err := time.ParseDuration(args[4])
+		if err != nil || d <= 0 {
+			return "", false
+		}
+	}
+	return joined, true
+}
+
+// ProjectCheckConfigured reports whether exact is listed in Required checks of the current
+// Git worktree's .koinon/skills/check.md (#903).
+func ProjectCheckConfigured(ctx context.Context, dir, exact string) (bool, string) {
+	facts := ReadProjectCheckFacts(ctx, dir)
+	if slices.Contains(facts.commands, exact) {
+		return true, ""
+	}
+	return false, facts.Note
+}
+
+// ReadProjectCheckFacts reads .koinon/skills/check.md for the Git worktree containing dir.
+func ReadProjectCheckFacts(ctx context.Context, dir string) AgyCheckFacts {
+	cmd := exec.CommandContext(ctx, platform.GitExecutable(), "rev-parse", "--show-toplevel")
+	cmd.Dir = dir
+	cmd.Env = append(core.CleanGitEnvironment(), "LC_ALL=C")
+	cmd.WaitDelay = 100 * time.Millisecond
+	output, err := cmd.Output()
+	var exit *exec.ExitError
+	switch {
+	case errors.As(err, &exit) && (strings.Contains(string(exit.Stderr), "not a git repository") ||
+		strings.Contains(string(exit.Stderr), "must be run in a work tree") ||
+		strings.Contains(string(exit.Stderr), "xcode-select: note: No developer tools were found")):
+		return AgyCheckFacts{Note: "Not inside a Git worktree; no .koinon/skills/check.md found."}
+	case err != nil:
+		return AgyCheckFacts{Note: "Git could not identify a worktree."}
+	}
+	root := strings.TrimSuffix(string(output), "\n")
+	if !filepath.IsAbs(root) {
+		return AgyCheckFacts{Note: "Git did not return an absolute worktree path."}
+	}
+	return agyCheckFactsWithRoot(root, "")
+}
+
 func codexPermissions(result *PermissionsResult, root string, checks AgyCheckFacts, add, configOnly bool) error {
 	configFile := filepath.Join(root, "config.toml")
 	if configOnly {
@@ -388,7 +471,7 @@ func codexPermissions(result *PermissionsResult, root string, checks AgyCheckFac
 		}
 		return nil
 	}
-	entries := append([]codexCommandRule{codexPrefixRule([]string{"koinon", "verdict", "exec"})}, checks.codexRuleEntries()...)
+	entries := append([]codexCommandRule{codexPrefixRule([]string{"koinon", "verdict", "exec"})}, codexProjectCheckRuleEntries(checks)...)
 	var missingRules []string
 	for _, entry := range entries {
 		if !codexAllowPrefixMatches(raw, entry.tokens) {

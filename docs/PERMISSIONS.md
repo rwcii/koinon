@@ -313,17 +313,26 @@ It covers that command prefix. Install and setup also offer the
 approved card command. An explicit MCP approval mode in `config.toml` stays in place.
 The command rule is offered separately in that case.
 
-Run setup or install from a worktree to also include the exact-token `prefix_rule` entry
-`prefix_rule(pattern=["gofmt", "-l", "."], decision="allow")` in `$CODEX_HOME/rules/koinon.rules`
-when `Required checks` in `.koinon/skills/check.md` lists `gofmt -l .` (#896, PDR 003 Decision 4).
-An existing shorter allow prefix (such as `["gofmt", "-l"]`) covers the rule and stays in place.
-Because Codex `prefix_rule` matches leading tokens, trailing arguments after `gofmt -l .` are
-also permitted by that prefix; on Go 1.26.6 `gofmt -l . -w` treats `-w` as a path (`lstat -w: no
-such file or directory`). Codex `go test` and `go vet` prefix rules are deferred because Go
-1.26.6 parses trailing `-exec`, `-toolexec`, and `-vettool` flags after `./...`
-(`go vet ./... -vettool=/bin/true` executed `/bin/true -flags`). Verified with Codex **0.173.0**
-using isolated `codex execpolicy check`: `gofmt -l .` matched `decision: "allow"`, while
-`gofmt -w .`, `go vet ./...`, and `go test ./...` matched no rule.
+Run setup or install from a worktree to also include project check rules in
+`$CODEX_HOME/rules/koinon.rules` for the exact forms listed under `Required checks` in
+`.koinon/skills/check.md` (#896, #903, PDR 003 Decision 4):
+
+- `gofmt -l .` uses `prefix_rule(pattern=["gofmt", "-l", "."], decision="allow")`. On Go 1.26.6
+  `gofmt -l . -w` treats `-w` as a path (`lstat -w: no such file or directory`).
+- `go test ./...`, `go test -race -timeout DURATION ./...`, and `go vet ./...` are routed through
+  `koinon check-run` (`prefix_rule(pattern=["koinon", "check-run", ...], decision="allow")`).
+  `koinon check-run` validates the exact command against the four built-in forms and the current
+  worktree's `.koinon/skills/check.md`, rejects any extra flag or trailing token (such as `-exec`,
+  `-toolexec`, or `-vettool`) before `go` starts, and executes the fixed argv directly without a
+  shell. An existing shorter allow prefix (such as `["koinon", "check-run"]` or `["gofmt", "-l"]`)
+  covers the rule and stays in place.
+
+Verified with Codex **0.173.0** using isolated `codex execpolicy check`:
+`koinon check-run go test ./...`, `koinon check-run go test -race -timeout 30m ./...`,
+`koinon check-run go vet ./...`, and `gofmt -l .` matched `decision: "allow"`, while raw
+`go test ./...`, `go vet ./...`, `go test -exec /bin/true ./...`, `go vet ./... -vettool=/bin/true`,
+and `gofmt -w .` matched no rule. The built `koinon check-run` binary refused trailing flags
+(`-exec`, `-toolexec`, `-vettool`, `-timeout 0s`, `gofmt -l . -w`) with `invalid_request`.
 
 Verified configuration syntax with Codex **0.162.0** using isolated configuration and
 `codex app-server --strict-config`: server and per-tool entries were accepted, and an

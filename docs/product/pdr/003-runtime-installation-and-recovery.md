@@ -604,6 +604,32 @@ and Decision 6 gives what it then reports.
   exact shapes.
 - **Review when:** an exact Codex check command or non-prefix Codex rule syntax is designed.
 
+**Exact project check command for Codex (#903)**
+
+- **Context:** Robert Capps approved deferring the Codex `go test` and `go vet` prefix rules
+  from v0.13.8 (#896 above) because Codex `prefix_rule` allows trailing arguments (`-exec`,
+  `-toolexec`, `-vettool`). Issue #903 requested a Codex rule or project check command that
+  approves exactly the four check forms in `.koinon/skills/check.md` and refuses any extra
+  argument.
+- **Agents' design:** Add `koinon check-run <tokens...>` (`cmd/koinon/check_run.go`), which
+  validates that its arguments exactly match one of the four built-in check forms
+  (`go test ./...`, `go test -race -timeout DURATION ./...` with a positive Go duration parsed by
+  `time.ParseDuration`, `go vet ./...`, or `gofmt -l .`) with no extra flags or trailing tokens,
+  verifies that `.koinon/skills/check.md` in the current worktree lists that exact command in
+  `Required checks`, and executes the fixed argv directly without a shell. `koinon install` and
+  `koinon setup codex` keep `prefix_rule(pattern=["gofmt", "-l", "."], decision="allow")` and
+  offer `prefix_rule(pattern=["koinon", "check-run", ...], decision="allow")` for each listed Go
+  test or vet check (`internal/setup/permissions.go`).
+- **Native proof (2026-12-04, Linux `codex-cli 0.173.0`, `go1.26.6 linux/amd64`):** In an
+  isolated `codex execpolicy check --rules TMPFILE` run (no real Codex settings modified),
+  `koinon check-run go test ./...`, `koinon check-run go test -race -timeout 30m ./...`,
+  `koinon check-run go vet ./...`, and `gofmt -l .` matched `decision: "allow"`, while raw
+  `go test ./...`, `go vet ./...`, `go test -exec /bin/true ./...`, `go vet ./... -vettool=/bin/true`,
+  and `gofmt -w .` returned `matchedRules: []`. Running the built `koinon check-run` binary with
+  trailing flags (`-exec /bin/true`, `-toolexec /bin/true`, `-vettool=/bin/true`, `-timeout 0s`,
+  `gofmt -l . -w`) returned `invalid_request` before starting `go`/`gofmt`. Running `gofmt -l . -w`
+  directly under Go 1.26.6 failed with `lstat -w: no such file or directory`.
+
 **Grok exact project check rules (#902)**
 
 - **Decided by:** Robert Capps (instruction to fix the Grok prompt defect); exact launch-flag
@@ -830,3 +856,4 @@ the approval of a plan; the rest is shipped behavior the maintainer has not yet 
 | 2026-12-03 | Decision 4: record exact check-fact Go and `gofmt` rules for Claude and Codex and Antigravity standalone-command guidance (#896) |
 | 2026-12-03 | Decision 4: offer Grok the four exact check-fact commands as whole-command launch rules (#902) |
 | 2026-12-03 | Decision 4: defer Codex `go test` and `go vet` prefix rules due to trailing Go flags, retain `gofmt -l .` for Codex, quote Robert Capps's `#902` direction, and support single-quoted `#877` main checkout roots (#896, #902, #877) |
+| 2026-12-04 | Decision 4: add `koinon check-run` and offer Codex `prefix_rule` grants for exact Go test and vet checks from `.koinon/skills/check.md` (#903) |
