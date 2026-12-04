@@ -29,6 +29,8 @@ const (
 	VerdictExecClientTimeout = verdictResponseTimeout + 5*time.Second
 )
 
+const verdictPushDirPrefix = "verdict-git-"
+
 const missingRefSHA = "0000000000000000000000000000000000000000"
 
 type verdictTarget struct {
@@ -329,9 +331,15 @@ func (s *Store) executeVerdict(ctx context.Context, state string, req verdictExe
 		return 0, err
 	}
 	env := slices.DeleteFunc(CleanGitEnvironment(), func(entry string) bool {
-		return strings.HasPrefix(entry, "GH_DEBUG=") || strings.HasPrefix(entry, "GH_FORCE_TTY=")
+		key, _, _ := strings.Cut(entry, "=")
+		switch key {
+		case "GH_DEBUG", "GH_FORCE_TTY", "CLICOLOR_FORCE", "NO_COLOR":
+			return true
+		default:
+			return false
+		}
 	})
-	env = append(env, "GH_PROMPT_DISABLED=1")
+	env = append(env, "GH_PROMPT_DISABLED=1", "NO_COLOR=1")
 	directory := state
 	var branchHead string
 	if source == "" {
@@ -348,7 +356,7 @@ func (s *Store) executeVerdict(ctx context.Context, state string, req verdictExe
 	} else {
 		// Git uses a fresh bare repository for network calls. The checkout contributes
 		// objects only, so its hooks, remote configuration and URL rewrites cannot act.
-		directory, err = os.MkdirTemp(state, "verdict-git-")
+		directory, err = os.MkdirTemp(state, verdictPushDirPrefix)
 		if err != nil {
 			return 0, err
 		}
@@ -394,6 +402,23 @@ func (s *Store) executeVerdict(ctx context.Context, state string, req verdictExe
 		return id, workError("verdict_run_unconfirmed", "the approved command did not confirm success; check the live target before retrying")
 	}
 	return id, nil
+}
+
+// removeStaleVerdictPushDirs runs during startup with the daemon lock held.
+func removeStaleVerdictPushDirs(root string) error {
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		return err
+	}
+	var cleanupErrors []error
+	for _, entry := range entries {
+		if entry.IsDir() && strings.HasPrefix(entry.Name(), verdictPushDirPrefix) {
+			if err := os.RemoveAll(filepath.Join(root, entry.Name())); err != nil {
+				cleanupErrors = append(cleanupErrors, err)
+			}
+		}
+	}
+	return errors.Join(cleanupErrors...)
 }
 
 func (target verdictTarget) verifyFuturePR(ctx context.Context, run verdictCommandRunner, directory string, env []string, pr int64) error {

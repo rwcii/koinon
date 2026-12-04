@@ -68,6 +68,10 @@ func TestVerdictExecHTTPOutlastsRequestReadTimeout(t *testing.T) {
 }
 
 func TestExecuteVerdictBindsPullRequestAndRecordsRun(t *testing.T) {
+	t.Setenv("GH_DEBUG", "api")
+	t.Setenv("GH_FORCE_TTY", "1")
+	t.Setenv("CLICOLOR_FORCE", "1")
+	t.Setenv("NO_COLOR", "")
 	ctx := context.Background()
 	for _, tt := range []struct {
 		name, live, reply, code, runResult     string
@@ -104,7 +108,11 @@ func TestExecuteVerdictBindsPullRequestAndRecordsRun(t *testing.T) {
 				t.Fatal(err)
 			}
 			var executed bool
-			runner := func(runCtx context.Context, dir string, _ []string, got ...string) ([]byte, error) {
+			runner := func(runCtx context.Context, dir string, env []string, got ...string) ([]byte, error) {
+				if slices.Contains(env, "GH_DEBUG=api") || slices.Contains(env, "GH_FORCE_TTY=1") || slices.Contains(env, "CLICOLOR_FORCE=1") ||
+					slices.Contains(env, "NO_COLOR=") || !slices.Contains(env, "NO_COLOR=1") {
+					t.Fatal("the GitHub CLI could emit colored output")
+				}
 				if dir != root || tt.otherRepo || tt.oldForm {
 					t.Fatalf("unexpected invocation in %q: %q", dir, got)
 				}
@@ -152,6 +160,67 @@ func TestExecuteVerdictBindsPullRequestAndRecordsRun(t *testing.T) {
 				t.Fatalf("audit ID %d, runs=%+v", id, item.Runs)
 			}
 		})
+	}
+}
+
+func TestDaemonRestartRemovesStaleVerdictPushDirs(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "state")
+	cfg := Config{StateDir: root, Listen: []string{"127.0.0.1:0"}}
+	daemon, err := Start(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { daemon.Close() })
+	stale, err := os.MkdirTemp(root, verdictPushDirPrefix)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkout := t.TempDir()
+	objects := filepath.Join(checkout, "objects")
+	if err := os.Mkdir(objects, 0700); err != nil {
+		t.Fatal(err)
+	}
+	info := filepath.Join(stale, "objects", "info")
+	if err := os.MkdirAll(info, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(info, "alternates"), []byte(objects+"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	unrelated := filepath.Join(root, "unrelated")
+	if err := os.Mkdir(unrelated, 0700); err != nil {
+		t.Fatal(err)
+	}
+	ordinaryFile := filepath.Join(root, verdictPushDirPrefix+"file")
+	if err := os.WriteFile(ordinaryFile, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(root, verdictPushDirPrefix+"link")
+	if err := os.Symlink(checkout, link); err != nil {
+		t.Fatal(err)
+	}
+	if second, err := Start(cfg); err == nil {
+		second.Close()
+		t.Fatal("a second daemon acquired the lock")
+	}
+	if _, err := os.Stat(stale); err != nil {
+		t.Fatalf("a start that failed to acquire the lock removed the push directory: %v", err)
+	}
+	if err := daemon.Close(); err != nil {
+		t.Fatal(err)
+	}
+	restarted, err := Start(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { restarted.Close() })
+	if _, err := os.Stat(stale); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("stale push directory after restart: %v", err)
+	}
+	for _, path := range []string{objects, unrelated, ordinaryFile, link} {
+		if _, err := os.Lstat(path); err != nil {
+			t.Errorf("restart changed %s: %v", path, err)
+		}
 	}
 }
 

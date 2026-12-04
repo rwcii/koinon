@@ -479,9 +479,10 @@ job checks the docs.
 
 ### Decision
 
-For a project whose facts opt in, as Koinon's do (the opt-in facts, the revision check, the
-card's Where target and content, and the worker and publish details are the agents' design,
-below):
+The following steps apply when a project's facts opt in, as Koinon's do. The maintainer
+decided that the approval names the target base branch and that the executor checks it live.
+The agents designed the Where syntax, the other card content, the opt-in facts, the revision
+check, and the worker and publication details. The decisions below record their sources.
 
 - Before a pull request into `develop` opens, the author runs the `preflight` skill at the
   frozen head with the lenses security, code, standards, refusal and wording, each in a fresh
@@ -706,7 +707,8 @@ below):
 ### Rationale
 
 1. The maintainer approves the item or its exact-head merge on the board. The merge
-   runs at the head that passed review (PDR 005, Decision 3).
+   runs at the head that passed review, after the executor checks the live base branch
+   against the approval (PDR 005, Decision 3).
 2. The statuses show on the pull request which gates passed, for that head.
 3. Each lens of the preflight sees the change in a fresh context, before the independent
    reviews.
@@ -732,7 +734,8 @@ branch, signing and DCO are practice. The pull request order, auto-merge, commit
 naming, the failed-run account, the docs gate and the merge gates are the maintainer's choices,
 apart from the parts that Decision 8 marks as the agents' design; the rest waits for the
 maintainer's decision. Each pull request into `develop` has passing preflight evidence on
-the reviewed head and a maintainer's item or merge-only board approval. The maintainer
+the reviewed head and a maintainer's item or merge-only board approval. The approval names
+the target base branch, which the executor checks live along with the head. The maintainer
 merges each release into `main`.
 
 ---
@@ -759,3 +762,4 @@ merges each release into `main`.
 | 2026-12-02 | Decision 8: print each lens failure line when its lens ends, and record scope, status, date order and all five preflight run-2 lens results for worker-error handling (#884) |
 | 2026-12-02 | Decision 8: check required statuses at the reviewed head for item approvals and keep reviewer metadata in the review procedure (#852) |
 | 2026-12-03 | Decision 8: record where the preflight runner and publisher come from (#898) |
+| 2026-12-04 | Decision 8: distinguish the maintainer’s target base-branch requirement from the agents’ Where design and carry the live base check through the rationale and conclusion (#882) |

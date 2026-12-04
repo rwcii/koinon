@@ -5,6 +5,9 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- `koinon verdict exec` reads GitHub merge results with CLI color disabled. Daemon startup
+  removes temporary bare push repositories left by an interrupted daemon (#882).
+
 ## 2026-12-04 — Verdict-bound actions, permission rules, sender sessions, and bounded pickup
 
 v0.13.8 adds verdict-bound Git actions, project-check permission offers, and
