@@ -5,11 +5,14 @@
 # Usage: scripts/preflight-publish.sh PR
 #
 # It reads the results that scripts/preflight-run.sh wrote for the pull request's current head
-# and refuses when there is none. Among schema-1 receipts for this head and content, it picks
-# the newest verified complete receipt (preferring a verified complete approval so a later run
-# on the same content cannot stop the PR); when no complete receipt verifies, it publishes the
-# newest verified incomplete receipt with a failure status (WDR 004, Decision 8). When a
-# comment for that result is already on the pull request, it prints its link and posts nothing.
+# and refuses when there is none. The review identity is repository, code, base, diff, check
+# rules, runner version, and model (WDR 004, Decision 8; #917). For each identity, it keeps the
+# earliest verified complete receipt (approve or reject) so a later run on the same identity
+# cannot replace it in either direction, and selects the newest identity with a verified
+# complete receipt; incomplete or damaged receipts stay ineligible. When no complete receipt
+# verifies, it publishes the newest verified incomplete receipt with a failure status (WDR 004,
+# Decision 8) and omits unverified report and usage evidence for failed lenses. When a comment
+# for that result is already on the pull request, it prints its link and posts nothing.
 # A LENS.public.md copy is labelled as an author-redacted copy with both its blob digest and
 # the verified original's digest. A value that the result does not have shows as "unknown".
 # The comment ends with a koinon-review trailer for each lens (WDR 003, Decision 3).
@@ -39,8 +42,8 @@ if [ -z "$reports" ]; then
 fi
 dir=
 receipt_dir=
-approved_dir=
 complete_dir=
+seen_complete_keys=
 incomplete_dir=
 last_verify_err=
 saw_receipt=false
@@ -61,10 +64,14 @@ for result in "$reports/$head"/*/result.json; do
 		if verify_err=$(PREFLIGHT_REPORTS=$reports sh "$(dirname "$0")/preflight-run.sh" \
 			--base "origin/$base_ref" --verify-result "$result" 2>&1); then
 			if jq -e '(.lenses | type == "array" and length > 0 and all(.[]; .verdict == "approve" or .verdict == "reject"))' "$result" >/dev/null; then
-				complete_dir=$candidate_dir
-				if jq -e '.approved == true' "$result" >/dev/null; then
-					approved_dir=$candidate_dir
-				fi
+				cand_key=$(jq -r .review_content "$result")
+				case " $seen_complete_keys " in
+				*" $cand_key "*) ;;
+				*)
+					seen_complete_keys="$seen_complete_keys $cand_key"
+					complete_dir=$candidate_dir
+					;;
+				esac
 			else
 				incomplete_dir=$candidate_dir
 			fi
@@ -78,10 +85,7 @@ for result in "$reports/$head"/*/result.json; do
 done
 receipt_complete=false
 if [ "$saw_receipt" = true ]; then
-	if [ -n "$approved_dir" ]; then
-		receipt_dir=$approved_dir
-		receipt_complete=true
-	elif [ -n "$complete_dir" ]; then
+	if [ -n "$complete_dir" ]; then
 		receipt_dir=$complete_dir
 		receipt_complete=true
 	elif [ -n "$incomplete_dir" ]; then

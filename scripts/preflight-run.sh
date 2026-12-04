@@ -10,9 +10,10 @@
 # variable. It reads only its worktree: in the default permission mode, with no settings that
 # allow more, Claude Code asks before a read outside the working directory, and a -p run has
 # nobody to answer, so the read is denied; usage.json counts the denials; Claude Code still
-# gives it the account's email address, so the author reads each report and removes an email
-# address, a private path or a secret before the publish step posts it; in Koinon,
-# scripts/preflight-publish.sh also refuses such a report. Codex's
+# gives it the account's email address, so if a report contains an email address, a private path
+# or a secret, leave LENS.md intact (editing it breaks receipt verification) and write a
+# redacted sibling copy LENS.public.md; in Koinon, scripts/preflight-publish.sh also refuses a
+# report that fails the privacy check. Codex's
 # read-only sandbox can read outside the worktree, so a codex worker is not used.
 #
 # The lens policy is .koinon/preflight/lenses.md at the merge base with REF: each "## NAME"
@@ -306,11 +307,10 @@ fi
 
 model=${PREFLIGHT_MODEL:-opus}
 runner_hash=$(file_digest "$0")
-worker_hash=$(file_digest "$(command -v claude)")
+# Review identity covers only what WDR 004 Decision 8 (#917) names: repository, code, base,
+# diff, check rules (content_digest), runner version (runner_hash), and model.
 key=$(
-	printf '%s\0' "$content_digest" "$runner_hash" "$worker_hash" "$model" \
-		"${CLAUDE_CODE_USE_BEDROCK:-}" "${CLAUDE_CODE_USE_VERTEX:-}" "${CLAUDE_CODE_USE_FOUNDRY:-}" \
-		"${ANTHROPIC_BASE_URL:-}" "${ANTHROPIC_DEFAULT_OPUS_MODEL:-}" "${CLAUDE_CODE_EFFORT_LEVEL:-}" |
+	printf '%s\0' "$content_digest" "$runner_hash" "$model" |
 		git hash-object --stdin
 )
 cache=$reports/content-v1/$key

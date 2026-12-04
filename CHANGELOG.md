@@ -13,7 +13,16 @@ into a dated release section when promoted to `main`.
   write. A model switch drops the previous model's shrink warning (#911).
 
 - Preflight keeps completed lens results for unchanged review content and records a receipt
-  for each PR head. An interrupted run resumes with the missing lenses (#917).
+  for each PR head, resuming interrupted runs with only the missing lenses (#917). The runner
+  adds `PREFLIGHT_MODEL` (default `opus`) and requires `flock` or Perl to lock the evidence
+  store. Review identity covers only repository, code, base, diff, check rules, runner version,
+  and model; the publisher selects the earliest verified complete receipt per identity (approve
+  or reject) so a later run on the same identity cannot replace it in either direction, keeps
+  incomplete or damaged receipts ineligible when a complete receipt exists, and publishes a
+  `failure` status (omitting unverified report/usage evidence for failed lenses) when no
+  complete receipt verifies. To redact private text without breaking receipt verification,
+  authors leave `LENS.md` intact and write a sibling `LENS.public.md` copy, which the publisher
+  labels as an author-redacted copy with both blob digests.
 
 - The dashboard Sessions page reads managed cycle state and history in batches (#928).
 

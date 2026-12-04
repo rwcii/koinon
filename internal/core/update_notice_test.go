@@ -172,6 +172,17 @@ func TestDetectLocalBinaryUpdateReleaseFlags(t *testing.T) {
 		}
 	})
 
+	t.Run("older sibling binary is ignored", func(t *testing.T) {
+		newSum, err := boundedSHA256(binNew)
+		if err != nil {
+			t.Fatal(err)
+		}
+		self := selfBinaryIdentity{Path: binNew, SHA256: newSum, Version: "v0.13.3"}
+		if got := detectLocalBinaryUpdate(self, []string{binOld}); got != nil {
+			t.Fatalf("older sibling binary returned notice: %+v", got)
+		}
+	})
+
 	t.Run("in-place replacement detected from recorded self sha256", func(t *testing.T) {
 		livePath := filepath.Join(t.TempDir(), "koinon")
 		if err := os.WriteFile(livePath, oldBytes, 0600); err != nil {

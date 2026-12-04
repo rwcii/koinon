@@ -153,18 +153,26 @@ func detectLocalBinaryUpdate(self selfBinaryIdentity, candidates []string) *Loca
 	if self.Version == "" || len(self.SHA256) == 0 {
 		return nil
 	}
+	_, selfSemver := parseSemver(self.Version)
 	for _, candidate := range candidates {
 		version, sum, ok := inspectAndHashKoinonBinary(candidate)
 		if !ok {
 			continue
 		}
-		if !bytes.Equal(sum, self.SHA256) {
-			return &LocalUpdateNotice{
-				Path:           candidate,
-				RunningVersion: self.Version,
-				LocalVersion:   version,
-				NextStep:       dashboardUpdateNextStep,
+		if bytes.Equal(sum, self.SHA256) {
+			continue
+		}
+		if selfSemver {
+			cmp, ok := CompareSemver(self.Version, version)
+			if !ok || cmp >= 0 {
+				continue
 			}
+		}
+		return &LocalUpdateNotice{
+			Path:           candidate,
+			RunningVersion: self.Version,
+			LocalVersion:   version,
+			NextStep:       dashboardUpdateNextStep,
 		}
 	}
 	return nil

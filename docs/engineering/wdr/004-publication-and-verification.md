@@ -647,17 +647,24 @@ check, and the worker and publication details. The decisions below record their 
     examine its new findings separately.”
   - **Reason and scope:** The first complete review keeps its gate result when the reviewed
     content stays the same. The first review still needs all five enabled lenses in Koinon.
-  - **Implementation (agents' design):** The runner hashes the candidate and merge-base
-    trees, the actual diff, the resolved policy and briefs, and the runner and Claude worker
-    settings, and locks the content directory with `flock` or Perl (refusing to run when
-    neither is available). The shared report folder preserves each complete lens and its
-    first head and run. The publisher matches the exact PR head and merge base and verifies
-    the receipt's stored `review_content` key, lens verdicts, sources, and saved artifact
-    manifests before posting the head status (so publishing does not depend on the
-    publisher's `PREFLIGHT_MODEL` or `claude` binary digest matching the run). Older
-    exact-head reports remain readable for existing work and cannot seed the content store.
-    Public report copies allow removal of private text from the displayed report while
-    retaining the original evidence.
+  - **Implementation (agents' design):** The runner hashes only the review identity named above:
+    repository, candidate and merge-base trees, actual diff, resolved policy and briefs
+    (`content_digest`), runner version (`runner_hash`), and `PREFLIGHT_MODEL` (default `opus`).
+    Settings outside that list (`CLAUDE_CODE_EFFORT_LEVEL`, `ANTHROPIC_BASE_URL`, provider
+    routing variables, and the `claude` binary hash) do not create a new identity. The runner
+    locks the content directory with `flock` or Perl (refusing to run when neither is available).
+    The shared report folder preserves each complete lens and its first head and run. The
+    publisher matches the exact PR head and merge base, verifies each candidate receipt's
+    `content_digest`, lens verdicts, sources, and saved artifact manifests, keeps the earliest
+    verified complete receipt (approve or reject) for each review identity so a later run on the
+    same identity cannot replace it in either direction, and selects the newest identity with a
+    verified complete receipt. Incomplete or damaged receipts stay ineligible while a complete
+    receipt exists; when no complete receipt verifies, the newest verified incomplete receipt
+    publishes a `failure` status and omits unverified report and usage evidence for failed lenses.
+    Older exact-head reports remain readable for existing work and cannot seed the content store.
+    Public report copies (`LENS.public.md`) allow removal of private text from the displayed report
+    while retaining the original verified `LENS.md` evidence, and are labelled as author-redacted
+    copies with both blob digests.
 
 - **Item review status check (#852).**
   - **Decided by:** Robert Capps.

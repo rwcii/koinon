@@ -196,8 +196,11 @@ to `_preflight/HEAD/RUN/` in the main checkout (or `$PREFLIGHT_REPORTS/HEAD/RUN/
 reports out of Git and hides nothing else. Completed lens evidence is stored under
 `$reports/content-v1/KEY` and reused for unchanged review content; an interrupted run resumes
 with only the missing lenses, and each run writes a per-head receipt (`result.json`). Set
-`PREFLIGHT_MODEL` to choose the worker model (default `opus`). A lens worker can see the account's email address, so the author reads each report and
-removes an email address, a private path or a secret before the publish step posts it. A `## NAME`
+`PREFLIGHT_MODEL` to choose the worker model (default `opus`). A lens worker can see the
+account's email address, so if a report contains an email address, a private path, or a secret,
+leave `LENS.md` intact (editing it breaks receipt verification) and write a redacted sibling copy
+`LENS.public.md`; `scripts/preflight-publish.sh` posts that copy labelled as an author-redacted
+copy alongside both blob digests. A `## NAME`
 section with no text turns on the standard lens NAME of the `preflight` skill. The runner takes its
 brief from `agents/skills/preflight/SKILL.md` at the same commit when the repository's copy has
 that lens, and otherwise from the installed release. Each lens has a deadline of 1,800

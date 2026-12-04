@@ -249,16 +249,50 @@ func TestPreflightPublishKeepsVerifiedCompleteReceiptOverLaterRun(t *testing.T) 
 		!strings.Contains(out, "success on "+head) {
 		t.Fatalf("later incomplete run blocked verified complete receipt: %v %s", err, out)
 	}
-	// A later rejecting run on the same content under another key must not stop the PR either.
+	// A later run on the same identity (even with another effort level and REJECT verdict)
+	// reuses the first complete approval and cannot stop the PR.
 	e.write(t, "verdict-code", "APPROVE")
 	e.write(t, "verdict-security", "REJECT")
-	if out, err := e.run(t, repo, "preflight-run.sh", append(env, "PREFLIGHT_MODEL=model-c"), "--base", "origin/develop"); err == nil ||
-		!strings.Contains(out, "security rejects") {
-		t.Fatalf("later rejecting run did not reject as expected: %v %s", err, out)
+	if out, err := e.run(t, repo, "preflight-run.sh", append(env, "CLAUDE_CODE_EFFORT_LEVEL=high"), "--base", "origin/develop"); err != nil {
+		t.Fatalf("same-identity rerun did not keep earlier approval: %v %s", err, out)
 	}
 	if out, err := e.run(t, repo, "preflight-publish.sh", env, "42"); err != nil ||
 		!strings.Contains(out, "already posted") {
-		t.Fatalf("later rejecting run overrode verified complete approval: %v %s", err, out)
+		t.Fatalf("later same-identity run overrode verified complete approval: %v %s", err, out)
+	}
+}
+
+func TestPreflightPublishKeepsEarlierRejectAcrossEffortAndAllowsNewModelIdentity(t *testing.T) {
+	e := newGateEnv(t)
+	repo, head, _ := publishRepository(t, e)
+	reports := t.TempDir()
+	env := []string{"PREFLIGHT_REPORTS=" + reports}
+
+	// 1. Initial complete run rejects under the default model.
+	e.write(t, "verdict-security", "REJECT")
+	if out, err := e.run(t, repo, "preflight-run.sh", env, "--base", "origin/develop"); err == nil ||
+		!strings.Contains(out, "security rejects") {
+		t.Fatalf("initial reject run did not reject: %v %s", err, out)
+	}
+	// 2. Rerunning with CLAUDE_CODE_EFFORT_LEVEL=x (outside the review identity) must NOT
+	// start a fresh review or clear the earlier rejection.
+	e.write(t, "verdict-security", "APPROVE")
+	if out, err := e.run(t, repo, "preflight-run.sh", append(env, "CLAUDE_CODE_EFFORT_LEVEL=x", "ANTHROPIC_BASE_URL=https://example.invalid"), "--base", "origin/develop"); err == nil ||
+		!strings.Contains(out, "security rejects") || strings.Count(e.read("workers"), "lens=") != 2 {
+		t.Fatalf("effort/base-url change cleared earlier rejection: %v %s", err, out)
+	}
+	if out, err := e.run(t, repo, "preflight-publish.sh", env, "42"); err != nil ||
+		!strings.Contains(out, "failure on "+head) {
+		t.Fatalf("earlier rejection did not publish failure: %v %s", err, out)
+	}
+	// 3. Changing PREFLIGHT_MODEL gives a new review identity and runs fresh workers.
+	if out, err := e.run(t, repo, "preflight-run.sh", append(env, "PREFLIGHT_MODEL=model-b"), "--base", "origin/develop"); err != nil ||
+		strings.Count(e.read("workers"), "lens=") != 4 {
+		t.Fatalf("new model identity did not run fresh approval: %v %s", err, out)
+	}
+	if out, err := e.run(t, repo, "preflight-publish.sh", env, "42"); err != nil ||
+		!strings.Contains(out, "success on "+head) {
+		t.Fatalf("new model identity did not publish success: %v %s", err, out)
 	}
 }
 
