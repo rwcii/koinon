@@ -157,10 +157,14 @@ It is outside the v0.13.7 release scope.
     dated release notes, scope record and native upgrade fixture updates. #892 stays
     deferred under PDR 002, Decision 5.
   - **Reason and scope:** #918 fixes the pickup and context errors Robert asked to include.
-    The release preparation is included in the same pull request so the review, checks
-    and merge approval can cover the full bundle at one head. The maintainer merges the
-    later promotion into `main`. The release tag names that verified merge (WDR 004,
-    Decision 8).
+    The maintainer merges the later promotion into `main`. The release tag names that
+    verified merge (WDR 004, Decision 8).
+
+**Agents' note on the release bundle.** The preflight rejected `7c4deef`, so the
+conditional approval of that head did not lead to a merge. The team withdrew the pending
+follow-up card while checks were in progress. The agents included the preparation in #918
+to put one checked bundle head before the maintainer for a merge verdict after all required
+checks pass.
 
 **Agents' note on v0.13.6 (#866).** As a consequence of the approved v0.13.6 scope above,
 v0.13.6 replaces the 2026-11-28 clause "Chunks 03, 05 and 06 go into the release after
