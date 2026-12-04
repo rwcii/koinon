@@ -5,6 +5,10 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- The coordinator skill maps the full path to a deadline, prepares merge requests, runs
+  independent steps together, groups known CI risks, and checks the blocking fact at each
+  wait (#900).
+
 - Shorter MCP first-connect instructions link to the installed guide for skill catalog
   and adoption details (#915).
 

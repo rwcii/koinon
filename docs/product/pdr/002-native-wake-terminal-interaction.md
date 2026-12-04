@@ -435,6 +435,30 @@ A cycled agent resumes with its participant address, claims and handoff.
      the post-answer message to the member (Section 2 item 6), restricts PR/check listing to
      merges and cards (Section 3 item 3), and links `#853`.
 
+**Plan deadline-bound delivery and check blocking facts (#900).**
+
+- **Source and context:** Robert Capps, 2026-12-03, [issue #900](https://github.com/rwcii/koinon/issues/900)
+  and his [follow-up](https://github.com/rwcii/koinon/issues/900#issuecomment-7369073862).
+  A deadline-bound release missed its target. The coordinator disclosed new pull requests as
+  work blocked, waited for approvals before starting review preparation, and ran independent
+  steps in series. Robert called out work that “was not disclosed in the plan,” said “every PR
+  has a long CI process, and you know it,” and directed “then check, don't just idle”.
+  The follow-up relays Robert's distinction between checking a blocking fact and repeating
+  the pair's review. Its explanation is a paraphrase.
+- **Decision:** The coordinator checks a blocking fact during the wait's current turn or asks
+  the owning seat. The pair and any independent reviewer keep responsibility for their reviews.
+- **Agents' design:** At intake for a delivery with a deadline, show the whole path from
+  workflow files and repository policy. Give the PR bases, merge owners, automatic
+  workflows, dispatches, owner decisions, dependencies and measured durations against the
+  deadline. Start authorized independent steps together. Prepare the exact preflight and
+  open the prerequisite PR before asking for merge approval when policy permits.
+  Ask about known CI risks for each affected PR in one card before those risks can block
+  the release.
+- **Reason and scope:** Listing the whole path makes its delivery time and required approvals
+  visible. Preparation uses time that would otherwise be spent waiting after the verdict.
+  Checking the blocking fact moves work forward without repeating a review. Scope is the
+  coordinator skill. Each project's publication and approval rules still apply.
+
 ---
 
 ## 7. Statements this record does not adopt
@@ -480,3 +504,4 @@ current practice. This record remains a draft.
 | 2026-12-03 | Decision 5: defer coordinator permission wakes until after v0.13.8 (#892) |
 | 2026-12-04 | Decision 5: ship hooks-first push wakes for all Koinon monitors, unified session-scoped `monitor` subscriptions, and coordinator role bounds (#892) |
 | 2026-12-04 | Decision 1: verify Antigravity's pane when fresh status still says `busy`, and keep deferring on fresh `waiting` (#919) |
+| 2026-12-04 | Decision 5: record the coordinator's deadline plan, merge preparation, CI risk decisions and blocking fact checks (#900) |
