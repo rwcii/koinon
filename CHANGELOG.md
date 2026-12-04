@@ -9,6 +9,9 @@ into a dated release section when promoted to `main`.
   (`renewed_at` and `expires_at`). The action stays fenced on the session's address, host
   and pane. A bulk action that refuses some sessions names each refused session and its
   reason in the notice (#907).
+- Antigravity pane wake now checks the pane screen when `agy_statusline` reports `busy`,
+  so an idle `agy` session still receives its wake if the status line stays stuck on `busy`
+  (#919).
 
 ## 2026-12-04 — Verdict-bound actions, permission rules, sender sessions, and bounded pickup
 
