@@ -232,6 +232,18 @@ git diff --no-ext-diff --no-color --no-textconv --src-prefix=a/ --dst-prefix=b/ 
 file_digest() {
 	git hash-object --no-filters -- "$1"
 }
+repository=$(git config --get remote.origin.url || printf '%s' "$common")
+head_tree=$(git rev-parse "$head^{tree}")
+base_tree=$(git rev-parse "$merge_base^{tree}")
+diff_hash=$(file_digest "$work/change.diff")
+content_digest=$(
+	{
+		printf '%s\0' "$repository" "$head_tree" "$base_tree" "$diff_hash" "$policy"
+		for lens in $lenses; do
+			printf '%s\0' "$lens" "$(brief_of "$lens")"
+		done
+	} | git hash-object --stdin
+)
 artifact_manifest() {
 	location=$1
 	report_digest=$(file_digest "$location/report.md") || return 1
@@ -249,8 +261,8 @@ receipt_source() {
 
 if [ -n "$verify" ]; then
 	dir=$(dirname "$verify")
-	key=$(jq -er --arg head "$head" --arg base "$merge_base" '
-		select(.schema == 1 and .head == $head and .merge_base == $base and
+	key=$(jq -er --arg head "$head" --arg base "$merge_base" --arg content "$content_digest" '
+		select(.schema == 1 and .head == $head and .merge_base == $base and .content_digest == $content and
 			(.review_content | type == "string") and (.review_content | test("^[0-9a-f]{40}$"))) |
 		.review_content
 	' "$verify" 2>/dev/null) || die "receipt does not match the current review content"
@@ -262,6 +274,8 @@ if [ -n "$verify" ]; then
 		[ -f "$saved/manifest.json" ] || die "no completed $lens evidence for this review content"
 		[ "$(artifact_manifest "$saved")" = "$(cat "$saved/manifest.json")" ] ||
 			die "saved $lens evidence has changed"
+		jq -e --arg content "$content_digest" '.content_digest == $content' "$saved/source.json" >/dev/null ||
+			die "saved $lens evidence does not match the current review content"
 		[ "$(file_digest "$dir/$lens.md")" = "$(file_digest "$saved/report.md")" ] &&
 			[ "$(file_digest "$dir/$lens.usage.json")" = "$(file_digest "$saved/usage.json")" ] ||
 			die "receipt $lens evidence has changed"
@@ -282,22 +296,13 @@ if [ -n "$verify" ]; then
 fi
 
 model=${PREFLIGHT_MODEL:-opus}
-repository=$(git config --get remote.origin.url || printf '%s' "$common")
 runner_hash=$(file_digest "$0")
 worker_hash=$(file_digest "$(command -v claude)")
-head_tree=$(git rev-parse "$head^{tree}")
-base_tree=$(git rev-parse "$merge_base^{tree}")
-diff_hash=$(file_digest "$work/change.diff")
 key=$(
-	{
-		printf '%s\0' "$repository" "$runner_hash" "$worker_hash" "$model" \
-			"${CLAUDE_CODE_USE_BEDROCK:-}" "${CLAUDE_CODE_USE_VERTEX:-}" "${CLAUDE_CODE_USE_FOUNDRY:-}" \
-			"${ANTHROPIC_BASE_URL:-}" "${ANTHROPIC_DEFAULT_OPUS_MODEL:-}" "${CLAUDE_CODE_EFFORT_LEVEL:-}" \
-			"$head_tree" "$base_tree" "$diff_hash" "$policy"
-		for lens in $lenses; do
-			printf '%s\0' "$lens" "$(brief_of "$lens")"
-		done
-	} | git hash-object --stdin
+	printf '%s\0' "$content_digest" "$runner_hash" "$worker_hash" "$model" \
+		"${CLAUDE_CODE_USE_BEDROCK:-}" "${CLAUDE_CODE_USE_VERTEX:-}" "${CLAUDE_CODE_USE_FOUNDRY:-}" \
+		"${ANTHROPIC_BASE_URL:-}" "${ANTHROPIC_DEFAULT_OPUS_MODEL:-}" "${CLAUDE_CODE_EFFORT_LEVEL:-}" |
+		git hash-object --stdin
 )
 cache=$reports/content-v1/$key
 
@@ -504,8 +509,8 @@ EOF
 		cp "$report" "$stage/report.md"
 		cp "$usage" "$stage/usage.json"
 		printf '%s\n' "$row" >"$stage/lens.json"
-		source=$(jq -cn --arg lens "$lens" --arg head "$head" --arg run "$run" \
-			'{lens: $lens, head: $head, run: $run}')
+		source=$(jq -cn --arg lens "$lens" --arg head "$head" --arg run "$run" --arg content "$content_digest" \
+			'{lens: $lens, head: $head, run: $run, content_digest: $content}')
 		printf '%s\n' "$source" >"$stage/source.json"
 		artifact_manifest "$stage" >"$stage/manifest.json"
 		mv "$stage" "$saved"
@@ -522,9 +527,9 @@ if [ "$all_same_api" = true ] && [ -n "$common_error" ]; then
 fi
 
 printf '%s' "$results" | jq -s --arg head "$head" --arg base "$base" --arg merge_base "$merge_base" --arg run "$run" \
-	--arg policy "$policy_source" --argjson status "$status" --arg key "$key" \
+	--arg policy "$policy_source" --argjson status "$status" --arg key "$key" --arg content "$content_digest" \
 	--arg sources "$sources" \
-	'{schema: 1, review_content: $key, head: $head, base: $base, merge_base: $merge_base,
+	'{schema: 1, review_content: $key, content_digest: $content, head: $head, base: $base, merge_base: $merge_base,
 	  run: $run, family: "claude", policy: $policy, approved: ($status == 0), lenses: .,
 	  sources: ($sources | split("\n") | map(select(length > 0) | fromjson))}' >"$out/result.tmp"
 mv "$out/result.tmp" "$out/result.json"

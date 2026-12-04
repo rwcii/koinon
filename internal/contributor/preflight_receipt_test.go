@@ -152,3 +152,74 @@ func TestPreflightPublishVerifiesReceiptAcrossModelAndWorkerChanges(t *testing.T
 		t.Fatalf("publish after model and worker change failed: %v %s", err, out)
 	}
 }
+
+func TestPreflightPublishRefusesEvidenceFromDifferentCandidate(t *testing.T) {
+	e := newGateEnv(t)
+	repo, firstHead, _ := publishRepository(t, e)
+	reports := t.TempDir()
+	env := []string{"PREFLIGHT_REPORTS=" + reports}
+	if out, err := e.run(t, repo, "preflight-run.sh", env, "--base", "origin/develop"); err != nil {
+		t.Fatalf("preflight-run on first candidate: %v %s", err, out)
+	}
+	// Commit a different candidate tree.
+	if err := os.WriteFile(filepath.Join(repo, "changed.txt"), []byte("different candidate\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	receiptGit(t, repo, "add", "changed.txt")
+	receiptGit(t, repo, "commit", "-qm", "different candidate tree")
+	secondHead := receiptGit(t, repo, "rev-parse", "HEAD")
+	e.write(t, "head", secondHead)
+
+	// Transplant the first candidate's run directory under secondHead and rewrite only .head.
+	firstRuns, _ := filepath.Glob(filepath.Join(reports, firstHead, "*", "result.json"))
+	if len(firstRuns) != 1 {
+		t.Fatalf("first runs: %v", firstRuns)
+	}
+	firstDir := filepath.Dir(firstRuns[0])
+	fakeDir := filepath.Join(reports, secondHead, filepath.Base(firstDir))
+	if err := os.MkdirAll(fakeDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	entries, err := os.ReadDir(firstDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		data, err := os.ReadFile(filepath.Join(firstDir, entry.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if entry.Name() == "result.json" {
+			data = []byte(strings.ReplaceAll(string(data), firstHead, secondHead))
+		}
+		if err := os.WriteFile(filepath.Join(fakeDir, entry.Name()), data, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if out, err := e.run(t, repo, "preflight-publish.sh", env, "42"); err == nil ||
+		!strings.Contains(out, "receipt does not match the current review content") ||
+		strings.Contains(e.read("calls"), "POST") {
+		t.Fatalf("published evidence bound to a different candidate: %v %s", err, out)
+	}
+}
+
+func TestPreflightPublishRefusesEvidenceFromDifferentPolicy(t *testing.T) {
+	e := newGateEnv(t)
+	repo := standardLensRepository(t, false)
+	receiptGit(t, repo, "update-ref", "refs/remotes/origin/develop", "base")
+	head := receiptGit(t, repo, "rev-parse", "HEAD")
+	e.write(t, "head", head+"\n")
+	e.write(t, "brief-wording", "Original standard wording brief.\n")
+	reports := t.TempDir()
+	env := []string{"PREFLIGHT_REPORTS=" + reports}
+	if out, err := e.run(t, repo, "preflight-run.sh", env, "--base", "origin/develop"); err != nil {
+		t.Fatalf("preflight-run on original brief: %v %s", err, out)
+	}
+	// Change the resolved lens brief at the same head and merge base before publishing.
+	e.write(t, "brief-wording", "Changed standard wording brief.\n")
+	if out, err := e.run(t, repo, "preflight-publish.sh", env, "42"); err == nil ||
+		!strings.Contains(out, "receipt does not match the current review content") ||
+		strings.Contains(e.read("calls"), "POST") {
+		t.Fatalf("published evidence bound to a different policy/brief: %v %s", err, out)
+	}
+}
