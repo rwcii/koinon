@@ -357,26 +357,28 @@ terminal-input rules still apply.
   `carry pending (waiting for pickup completion)` and omits the `Enable` button, and any
   attempt to enable that successor through the dashboard, bulk action, CLI, or MCP refuses
   with `cycle_carry_pending` and writes nothing until pickup completes or ends.
+- **Reason and scope:** Prevents creating a second `context_enables` row that competes with
+  the in-flight carry while keeping Decision 2 unchanged (a failed pickup still ends the
+  Enable). Applies to `context_enable` across dashboard, CLI, and MCP.
 
-**Enable fence across plain session renewals and signed bulk refusal notices (#907).**
+**Dashboard Enable fence and signed bulk refusal notices (#907).**
 
 - **Status and source:** No maintainer decision found; **agents' design** (2026-12-04,
   [issue #907](https://github.com/rwcii/koinon/issues/907)).
 - **Context:** Dashboard `context-enable` previously refused any session whose registration
   revision changed between page load and submit (`revision_changed`). Because active sessions
-  periodically renew their registration without changing identity, host, or pane, a plain
-  renewal caused the maintainer's Enable click to fail. The options were to keep refusing all
-  revision changes, drop the concurrency guard, or accept a moved revision when a 64-hex fence
-  over the session's address, host, and pane still matches.
-- **Design and reason:** `context-enable` accepts a session whose revision moved only for a
-  plain renewal whose 64-hex fence over address, host, and pane still matches (`internal/core/context_policy.go`,
-  `internal/core/dashboard_actions.go`), while continuing to refuse `revision_changed` when
-  identity, host, or pane changed. Bulk action partial-refusal notices are authenticated with
-  a length-prefixed signature under a refusal-only key so arbitrary query strings cannot forge
-  a refusal banner.
-- **Reason and scope:** Prevents creating a second `context_enables` row that competes with
-  the in-flight carry while keeping Decision 2 unchanged (a failed pickup still ends the
-  Enable). Applies to `context_enable` across dashboard, CLI, and MCP.
+  periodically renew their registration without changing identity, host, or pane, a renewal
+  caused the maintainer's Enable click to fail. The options were to keep refusing all
+  session-revision changes, drop the concurrency guard, or accept a moved session revision
+  when a 64-hex fence over the session's address, host, and pane still matches.
+- **Design and reason:** On dashboard single and bulk `context-enable` actions, Koinon
+  accepts any moved session revision when the 64-hex fence over address, host, and pane still
+  matches (which checks those fields rather than proving the change was a plain renewal),
+  while still requiring the Enable revision itself to match
+  (`internal/core/context_policy.go:505-514`, `internal/core/dashboard_actions.go`) and
+  refusing `revision_changed` when address, host, or pane changed. Bulk action partial-refusal
+  notices are authenticated with a length-prefixed signature under a refusal-only key so
+  arbitrary query strings cannot forge a refusal banner.
 
 **Provenance (same-host succession):** Robert Capps, 2026-11-05, decision board item
 `ENABLE-SAME-HOST-621`, revision 1, "approved"

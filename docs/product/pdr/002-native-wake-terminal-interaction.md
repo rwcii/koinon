@@ -473,10 +473,10 @@ A cycled agent resumes with its participant address, claims and handoff.
      PR-specific header and fixed aggregate check statuses (check names stay out of inbox
      notices; GitHub lazy mergeability is excluded), with an **agents' design** daemon-wide
      cap of 10 active `(subscriber, repository, PR)` subscriptions (idempotent starts; 11th
-     refused with `pr_monitor_limit`): at the 30-second poll interval and up to 2 GitHub API
-     calls per PR, 10 subscriptions use up to `10 × 2 / 30 s = 2,400 req/h` of the user's
-     shared `5,000 req/h` GitHub API quota that agents' own `gh` calls also use, preventing
-     monitor polling from exhausting the shared quota.
+     refused with `pr_monitor_limit`): at the 30-second poll interval, single-page PR and
+     check-runs responses use `10 × 2 / 30 s = 2,400 req/h` of the user's shared `5,000 req/h`
+     GitHub API quota (pagination via `gh api --paginate` and other clients' `gh` calls can
+     raise usage further).
   4. Subscriptions are session-scoped (end with the session; a successor subscribes again at
      pickup), keeping existing participant addresses and handoff directories unchanged.
      Multiple sessions in the same repository may each subscribe to `team` alerts without
