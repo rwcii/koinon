@@ -128,6 +128,40 @@ and the installed guide that questions awaiting the maintainer go on the decisio
 It is outside the v0.13.7 release scope.
 [PR #881](https://github.com/rwcii/koinon/pull/881) · [Issue #870](https://github.com/rwcii/koinon/issues/870)
 
+- **Changed on 2026-12-03: v0.13.8 covers the complete release range.**
+  - **Decided by:** Robert Capps. **Date:** 2026-12-03, 22:32 UTC, decision board.
+  - **Context:** The choice was v0.13.8 or v0.14.0 for the same range, from the v0.13.7
+    release at `0c6e4de63b7b9aa52266487359bc374159586a61` through the `develop` head
+    `a7ed4678dac1d687e9ea4e928b855e9107467b4a`. The range includes PRs #891, #898 and
+    #906. It adds `koinon verdict exec` and `koinon review-worktree`. Issue #883
+    migrates the store from schema 40 to 41.
+  - **Decision:** Robert answered “Approved” without a note. The card author recommended
+    “Use v0.13.8 for the complete a7ed4678 range and state the rollback limit in the release
+    notes.” The approved card also updates the native upgrade fixture to v0.13.7 and
+    defers #892 as recorded in PDR 002, Decision 5.
+  - **Reason and scope:** The card author gave the reason: “The chosen version keeps the
+    maintainer's announced release number.” The dated notes identify the new commands
+    and explain that v0.13.7 requires a pre-upgrade schema 40 backup because it cannot
+    open schema 41.
+  - **Alternatives considered:** v0.14.0 would signal the new commands and one-way
+    migration by changing the announced version.
+
+- **Changed on 2026-12-04: Include #918 in v0.13.8.**
+  - **Decided by:** Robert Capps. **Date:** 2026-12-04, 05:21 UTC, decision board.
+  - **Context:** The December 3 scope ended at the seven-item bundle. The follow-up
+    choice was to include the combined pickup and Claude context fixes in #918 or
+    hold the release for another change to the guide wording.
+  - **Decision:** Robert answered “Approved” without a note to the author's recommendation
+    “Accept the remaining guide Low, merge #918 after required checks and release v0.13.8”.
+    The approved scope starts at the v0.13.7 baseline above and includes #918 and the
+    dated release notes, scope record and native upgrade fixture updates. #892 stays
+    deferred under PDR 002, Decision 5.
+  - **Reason and scope:** #918 fixes the pickup and context errors Robert asked to include.
+    The release preparation is included in the same pull request so the review, checks
+    and merge approval can cover the full bundle at one head. The maintainer merges the
+    later promotion into `main`. The release tag names that verified merge (WDR 004,
+    Decision 8).
+
 **Agents' note on v0.13.6 (#866).** As a consequence of the approved v0.13.6 scope above,
 v0.13.6 replaces the 2026-11-28 clause "Chunks 03, 05 and 06 go into the release after
 v0.13.5": at `cb8294a`, chunks 03, 05 and 06 remained unmerged and go into a later release.
