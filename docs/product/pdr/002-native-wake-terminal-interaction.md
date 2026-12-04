@@ -491,8 +491,11 @@ A cycled agent resumes with its participant address, claims and handoff.
 - **Reason and scope:** Push wakes eliminate recurring model-wake token burn from timed
   polling loops while keeping prompt content out of inboxes; keeping the coordinator out of
   re-checking pairs' work and omitting redundant post-answer messages avoids duplicate token
-  spend and noisy wake loops. Scope is Koinon's monitor API, daemon watcher, Claude
-  Notification hook, and `agents/skills/coordinate/SKILL.md`.
+  spend and noisy wake loops. For the 2026-12-04 20:58:00 UTC scope approval: “You said that
+  every agent monitor must be a push wake, so that agents do not make timed wakes. Without
+  these three, coordinators keep timed checks for PR, idle and context state.” Scope is
+  Koinon's monitor API, daemon watcher, Claude Notification hook, and
+  `agents/skills/coordinate/SKILL.md`.
 
 **Plan deadline-bound delivery and check blocking facts (#900 — agents' design).**
 

@@ -79,6 +79,9 @@ func TestExactCheckFactsForClaudeAndCodexRejectUnapprovedShapes(t *testing.T) {
 		"Bash(gofmt -l .)",
 	}
 	wantCodex := []string{
+		`prefix_rule(pattern=["koinon", "check-run", "go", "test", "./..."], decision="allow")`,
+		`prefix_rule(pattern=["koinon", "check-run", "go", "test", "-race", "-timeout", "30m", "./..."], decision="allow")`,
+		`prefix_rule(pattern=["koinon", "check-run", "go", "vet", "./..."], decision="allow")`,
 		`prefix_rule(pattern=["gofmt", "-l", "."], decision="allow")`,
 	}
 	if !slices.Equal(got.claudeRules(), wantClaude) || !slices.Equal(got.codexRules(), wantCodex) {
