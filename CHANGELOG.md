@@ -5,6 +5,9 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- Shorter MCP first-connect instructions link to the installed guide for skill catalog
+  and adoption details (#915).
+
 - Permission-wait notices identify the member and pane without copying prompt text to the
   coordinator inbox. Setup and removal of the Claude Notification hook use guarded settings
   writes to preserve conflicting changes and leave symlinks intact. Claude permission

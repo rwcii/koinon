@@ -147,7 +147,7 @@ func TestProtocol(t *testing.T) {
 	// a teammate's request is work to do and answer (#487).
 	instructions, _ := reply["result"].(map[string]any)["instructions"].(string)
 	for _, want := range []string{`sender_family "maintainer"`, "instruction and approval (PDR 005)", "work together",
-		"when it asks for work, do the work, then reply to the sender through Koinon"} {
+		"Do work requested by teammates and reply through Koinon."} {
 		if !strings.Contains(instructions, want) {
 			t.Fatalf("instructions lack %q: %s", want, instructions)
 		}
