@@ -8,10 +8,7 @@ import (
 	"unicode"
 )
 
-// offeredProcedures are the skills of PDR 008 Decision 5 (#732), each with the SHA-256 of the
-// text that the maintainer saw, with the changes that he approved or directed for Koinon. Koinon
-// adopts preflight (#795) and offers the others, with no fact file for them. A later change of
-// one of these skills updates its value here in the same pull request.
+// offeredProcedures pins each PDR 008 Decision 5 skill's expected SKILL.md SHA-256.
 var offeredProcedures = map[string]string{
 	"comment-audit":    "061f63b59643762d8aace152085c19a785836f5f49eead644c2f45c30f9f8460",
 	"preflight":        "3271c24fd395142adc327a190573f54f06fcb5734ff13b41b2bcdf5fbe3a947c",

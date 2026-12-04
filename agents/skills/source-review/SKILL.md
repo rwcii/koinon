@@ -94,9 +94,10 @@ verdict format. The reviewer records its own gate. Read back the status and the 
 
 End the verdict comment with the `koinon-review` block in
 [WDR 003](https://github.com/rwcii/koinon/blob/develop/docs/engineering/wdr/003-pairing-and-independent-review.md),
-Decision 3. Use the review kind declared in the Verdict format fact (for example
-`kind: refusal-review` while that status context is required) and record the actual reviewer
-family and model when known. Keep each finding's identifier and first observed head on a recheck.
+Decision 3. Use `kind: refusal-review` (matching WDR 003, Decision 3 and the required status
+context name, unless the project's `Verdict format` fact declares another kind) and record the
+actual reviewer family and model when known. Keep each finding's identifier and first observed
+head on a recheck.
 
 ## Repository facts
 

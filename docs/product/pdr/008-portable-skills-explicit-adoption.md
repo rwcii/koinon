@@ -355,7 +355,8 @@ reported explicitly; adopted baselines and declines survive current-state update
 
 The catalog carries eight generic procedures that adopting projects and Koinon's review
 workflow provide: `preflight`, `provenance`, `source-audit` (renamed from `refusal-audit` in
-#887), `comment-audit` (added in #887), `standards-review`, `record`, `sprint-closeout` and
+#887, WDR 001, Decision 6), `comment-audit` (added in #887, WDR 001, Decision 6),
+`standards-review`, `record`, `sprint-closeout` and
 `standards-audit` (#732, #887). Their steps are generic; each project's values come from the
 fact headings that each skill declares, in `.koinon/skills/NAME.md` of that project, as for
 the other skills (Decision 1). `koinon install` and the daemon write their `koinon-NAME`
@@ -404,7 +405,7 @@ Decision 8 (2026-11-23, changed 2026-11-24), require a passing preflight with fi
 each pull request into `develop`. Koinon adopts `preflight` with `.koinon/skills/preflight.md`,
 the lens policy `.koinon/preflight/lenses.md`, `scripts/preflight-run.sh` and
 `scripts/preflight-publish.sh`. The skill text did not change for the adoption; the wording
-lens later added its Standard lenses section (WDR 004, Decision 8, #812). The other six
+lens later added its Standard lenses section (WDR 004, Decision 8, #812). The other seven
 procedures stay offered and not adopted.
 
 **Changed on 2026-11-25: the preflight runner for adopting projects (#814).**
