@@ -221,7 +221,9 @@ In `~/.claude/settings.json` (`$CLAUDE_CONFIG_DIR/settings.json` when overridden
       "Bash(koinon room read *)",
       "Bash(koinon library)",
       "Bash(koinon library *)",
-      "Bash(koinon verdict exec:*)"
+      "Bash(koinon verdict exec:*)",
+      "Bash(gh run rerun:*)",
+      "Bash(gh run view:*)"
     ]
   }
 }
@@ -239,7 +241,9 @@ offer each Bash rule for the absolute path of the installed binary, which the Cl
 configuration runs and agents also call, for example `Bash(/home/me/.local/share/koinon/go/bin/koinon status *)`;
 a path that the shell must quote is quoted, as in `Bash('/Users/Me Two/bin/koinon' status *)`.
 The `verdict exec` entry permits the approved-card command (PDR 005, Decision 3). Install
-and setup offer it for the PATH name and installed binary. Claude Code 2.1.312 accepted
+and setup offer it for the PATH name and installed binary. They also offer
+`Bash(gh run rerun:*)` and `Bash(gh run view:*)` for reading and rerunning CI runs on an
+unchanged head (#876, PDR 003 Decision 4). Claude Code 2.1.312 accepted
 the server rule and CLI-RULES-550 entries in `claude doctor`. Inspect the effective rules in
 `/permissions`. Repository-local permissions can instead live in `.claude/settings.local.json`.
 
@@ -310,8 +314,10 @@ prefix_rule(pattern=["koinon", "guide", "--agent", "codex"], decision="allow")
 
 It covers that command prefix. Install and setup also offer the
 `prefix_rule(pattern=["koinon", "verdict", "exec"], decision="allow")` entry for an
-approved card command. An explicit MCP approval mode in `config.toml` stays in place.
-The command rule is offered separately in that case.
+approved card command, plus `prefix_rule(pattern=["gh", "run", "rerun"], decision="allow")`
+and `prefix_rule(pattern=["gh", "run", "view"], decision="allow")` for reading and
+rerunning CI runs on an unchanged head (#876, PDR 003 Decision 4). An explicit MCP approval
+mode in `config.toml` stays in place. The command rules are offered separately in that case.
 
 Run setup or install from a worktree to also include the exact-token `prefix_rule` entry
 `prefix_rule(pattern=["gofmt", "-l", "."], decision="allow")` in `$CODEX_HOME/rules/koinon.rules`

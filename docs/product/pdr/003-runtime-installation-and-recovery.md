@@ -604,6 +604,19 @@ and Decision 6 gives what it then reports.
   exact shapes.
 - **Review when:** an exact Codex check command or non-prefix Codex rule syntax is designed.
 
+**CI run read and rerun rules for Claude and Codex (#876)**
+
+- **Source:** [issue #876](https://github.com/rwcii/koinon/issues/876) (relayed 2026-12-02 request).
+- **Agents' design:** `koinon install` and `koinon setup` offer `Bash(gh run rerun:*)` and
+  `Bash(gh run view:*)` for Claude (`permissions.allow`) and
+  `prefix_rule(pattern=["gh", "run", "rerun"], decision="allow")` and
+  `prefix_rule(pattern=["gh", "run", "view"], decision="allow")` for Codex
+  (`$CODEX_HOME/rules/koinon.rules`), reported as missing, added or present alongside the
+  other recommended rules.
+- **Reason and scope:** A full `gh run rerun` on an unchanged head changes no code, and a
+  failed-only rerun can break an artifact hand-off between jobs. Scope is Claude and Codex,
+  `gh run rerun` and `gh run view` only; no other `gh` subcommands or families are included.
+
 **Grok exact project check rules (#902)**
 
 - **Decided by:** Robert Capps (instruction to fix the Grok prompt defect); exact launch-flag
@@ -830,3 +843,4 @@ the approval of a plan; the rest is shipped behavior the maintainer has not yet 
 | 2026-12-03 | Decision 4: record exact check-fact Go and `gofmt` rules for Claude and Codex and Antigravity standalone-command guidance (#896) |
 | 2026-12-03 | Decision 4: offer Grok the four exact check-fact commands as whole-command launch rules (#902) |
 | 2026-12-03 | Decision 4: defer Codex `go test` and `go vet` prefix rules due to trailing Go flags, retain `gofmt -l .` for Codex, quote Robert Capps's `#902` direction, and support single-quoted `#877` main checkout roots (#896, #902, #877) |
+| 2026-12-04 | Decision 4: offer `gh run rerun` and `gh run view` allow rules for Claude and Codex (#876) |

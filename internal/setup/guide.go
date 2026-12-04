@@ -422,7 +422,7 @@ Use koinon claude --bg for a background job; Koinon supplies its private setting
 records its job ID. A launch_pending refusal retries registration at the next tool call.
 ### Recommended permissions
 Merge into $CLAUDE_CONFIG_DIR/settings.json (default ~/.claude/settings.json):
-  {"permissions":{"allow":["mcp__koinon__*","Bash(koinon guide)","Bash(koinon guide *)","Bash(koinon status)","Bash(koinon status *)","Bash(koinon context show)","Bash(koinon context show *)","Bash(koinon peers)","Bash(koinon peers *)","Bash(koinon peer-status)","Bash(koinon peer-status *)","Bash(koinon inbox)","Bash(koinon inbox *)","Bash(koinon ack)","Bash(koinon ack *)","Bash(koinon send)","Bash(koinon send *)","Bash(koinon cycle-status)","Bash(koinon cycle-status *)","Bash(koinon cycle-ready)","Bash(koinon cycle-ready *)","Bash(koinon cycle-pickup)","Bash(koinon cycle-pickup *)","Bash(koinon decision)","Bash(koinon decision *)","Bash(koinon work)","Bash(koinon work *)","Bash(koinon claim renew)","Bash(koinon claim renew *)","Bash(koinon memory)","Bash(koinon memory *)","Bash(koinon room list)","Bash(koinon room list *)","Bash(koinon room members)","Bash(koinon room members *)","Bash(koinon room post)","Bash(koinon room post *)","Bash(koinon room read)","Bash(koinon room read *)","Bash(koinon library)","Bash(koinon library *)","Bash(koinon verdict exec:*)"]}}
+  {"permissions":{"allow":["mcp__koinon__*","Bash(koinon guide)","Bash(koinon guide *)","Bash(koinon status)","Bash(koinon status *)","Bash(koinon context show)","Bash(koinon context show *)","Bash(koinon peers)","Bash(koinon peers *)","Bash(koinon peer-status)","Bash(koinon peer-status *)","Bash(koinon inbox)","Bash(koinon inbox *)","Bash(koinon ack)","Bash(koinon ack *)","Bash(koinon send)","Bash(koinon send *)","Bash(koinon cycle-status)","Bash(koinon cycle-status *)","Bash(koinon cycle-ready)","Bash(koinon cycle-ready *)","Bash(koinon cycle-pickup)","Bash(koinon cycle-pickup *)","Bash(koinon decision)","Bash(koinon decision *)","Bash(koinon work)","Bash(koinon work *)","Bash(koinon claim renew)","Bash(koinon claim renew *)","Bash(koinon memory)","Bash(koinon memory *)","Bash(koinon room list)","Bash(koinon room list *)","Bash(koinon room members)","Bash(koinon room members *)","Bash(koinon room post)","Bash(koinon room post *)","Bash(koinon room read)","Bash(koinon room read *)","Bash(koinon library)","Bash(koinon library *)","Bash(koinon verdict exec:*)","Bash(gh run rerun:*)","Bash(gh run view:*)"]}}
 At a terminal, koinon install and koinon setup claude show the missing rules and add them
 when the maintainer accepts; they also add the same Bash rules for the absolute path of the
 installed koinon binary, which the Claude configuration runs, and exact Bash(...) rules for the
@@ -457,8 +457,11 @@ Keep command/args and the launch environment.
 Optionally allow the guide command in $CODEX_HOME/rules/koinon.rules
 (default ~/.codex/rules/koinon.rules):
   prefix_rule(pattern=["koinon", "guide", "--agent", "codex"], decision="allow")
-Install and setup can also offer the command rule for an approved card (PDR 005, Decision 3):
+Install and setup can also offer the command rule for an approved card (PDR 005, Decision 3)
+and CI run read/rerun rules (#876, PDR 003 Decision 4):
   prefix_rule(pattern=["koinon", "verdict", "exec"], decision="allow")
+  prefix_rule(pattern=["gh", "run", "rerun"], decision="allow")
+  prefix_rule(pattern=["gh", "run", "view"], decision="allow")
 At a terminal from a worktree, install and setup offer this rule when the project's check
 facts list gofmt -l . (#896, PDR 003 Decision 4).
   prefix_rule(pattern=["gofmt", "-l", "."], decision="allow")
