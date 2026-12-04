@@ -206,8 +206,13 @@ func TestCleanEnforcesContainment(t *testing.T) {
 	writeFixture(t, repo, ".gitignore", "ignored.txt\n")
 	writeFixture(t, repo, "tracked.txt", "keep\n")
 	writeFixture(t, repo, "nested/deep/tracked.txt", "keep-nested\n")
-	fixtureGit(t, repo, "add", ".gitignore", "tracked.txt", "nested/deep/tracked.txt")
+	writeFixture(t, repo, "missing-tracked/deleted.txt", "gone-later\n")
+	fixtureGit(t, repo, "add", ".gitignore", "tracked.txt", "nested/deep/tracked.txt", "missing-tracked/deleted.txt")
 	fixtureGit(t, repo, "commit", "-q", "-m", "init")
+	baseHead := fixtureGit(t, repo, "rev-parse", "HEAD")
+	// Record a tracked directory (gitlink/submodule entry) in the index (#836).
+	fixtureGit(t, repo, "update-index", "--add", "--cacheinfo", "160000,"+baseHead+",submod")
+	fixtureGit(t, repo, "commit", "-q", "-m", "add gitlink")
 	head := fixtureGit(t, repo, "rev-parse", "HEAD")
 
 	var out bytes.Buffer
@@ -223,14 +228,16 @@ func TestCleanEnforcesContainment(t *testing.T) {
 	writeFixture(t, checkout, "ignored.txt", "scratch\n")
 	writeFixture(t, checkout, "scratch/sub/file.txt", "nested\n")
 	writeFixture(t, checkout, "nested/other.txt", "untracked-sibling\n")
-	// On case-sensitive volumes, add differently-cased files so clean's case-folded
-	// index guard runs past root.Lstat; on case-insensitive volumes (APFS), those
-	// paths already resolve to the tracked files without overwriting them (#836).
-	var syntheticCasePaths []string
-	if _, err := os.Lstat(filepath.Join(checkout, "TRACKED.TXT")); os.IsNotExist(err) {
-		writeFixture(t, checkout, "TRACKED.TXT", "case-collision\n")
-		writeFixture(t, checkout, "Nested/Deep/Tracked.TXT", "nested-case-collision\n")
-		syntheticCasePaths = []string{"TRACKED.TXT", "Nested"}
+	// Delete the tracked file on disk while keeping its parent directory, and place
+	// scratch inside the tracked gitlink directory (#836).
+	if err := os.Remove(filepath.Join(checkout, "missing-tracked/deleted.txt")); err != nil {
+		t.Fatal(err)
+	}
+	writeFixture(t, checkout, "missing-tracked/sibling.txt", "untracked-under-missing\n")
+	writeFixture(t, checkout, "submod/scratch.txt", "inside-gitlink\n")
+	// Hard-link alias proves os.SameFile identity protection without a case-insensitive volume.
+	if err := os.Link(filepath.Join(checkout, "tracked.txt"), filepath.Join(checkout, "tracked-hardlink.txt")); err != nil {
+		t.Fatal(err)
 	}
 	if err := os.Symlink(outside, filepath.Join(checkout, "link-out")); err != nil {
 		t.Fatal(err)
@@ -247,10 +254,15 @@ func TestCleanEnforcesContainment(t *testing.T) {
 		filepath.Join(outside, "keep.txt"),
 		"tracked.txt",
 		"TRACKED.TXT",
+		"tracked-hardlink.txt",
 		"nested",
+		"nested/deep",
 		"Nested",
 		"Nested/Deep",
 		"Nested/Deep/Tracked.TXT",
+		"missing-tracked",
+		"submod",
+		"submod/scratch.txt",
 		"link-out",
 		"link-out/keep.txt",
 		"file-link",
@@ -264,25 +276,33 @@ func TestCleanEnforcesContainment(t *testing.T) {
 	requireContents(t, filepath.Join(outside, "keep.txt"), "outside\n")
 	requireContents(t, filepath.Join(checkout, "tracked.txt"), "keep\n")
 	requireContents(t, filepath.Join(checkout, "nested/deep/tracked.txt"), "keep-nested\n")
+	requireContents(t, filepath.Join(checkout, "submod/scratch.txt"), "inside-gitlink\n")
+	if _, err := os.Stat(filepath.Join(checkout, "missing-tracked")); err != nil {
+		t.Fatalf("missing-tracked directory was removed: %v", err)
+	}
 	if _, err := os.Stat(filepath.Join(filepath.Dir(checkout), "source")); err != nil {
 		t.Fatalf("source marker disturbed: %v", err)
 	}
 
-	// Remove the test symlinks and any synthetic case-collision fixtures directly so
-	// we can verify clean + remove on real scratch, including an untracked sibling.
-	for _, extra := range append([]string{"link-out", "file-link"}, syntheticCasePaths...) {
-		if err := os.RemoveAll(filepath.Join(checkout, extra)); err != nil {
-			t.Fatal(err)
-		}
-	}
+	// Untracked siblings in shared parent directories remain cleanable (#836).
 	if err := Run(ctx, home, repo, []string{"clean", id, "nested/other.txt"}, io.Discard); err != nil {
 		t.Fatalf("clean untracked sibling under tracked dir: %v", err)
+	}
+	if err := Run(ctx, home, repo, []string{"clean", id, "missing-tracked/sibling.txt"}, io.Discard); err != nil {
+		t.Fatalf("clean untracked sibling under missing-tracked dir: %v", err)
 	}
 	if err := Run(ctx, home, repo, []string{"clean", id, "ignored.txt"}, io.Discard); err != nil {
 		t.Fatalf("clean ignored file: %v", err)
 	}
 	if err := Run(ctx, home, repo, []string{"clean", id, "scratch"}, io.Discard); err != nil {
 		t.Fatalf("clean scratch dir: %v", err)
+	}
+	// Restore the deleted tracked file and remove test-only fixtures so remove succeeds.
+	fixtureGit(t, checkout, "checkout", "--", "missing-tracked/deleted.txt")
+	for _, extra := range []string{"link-out", "file-link", "tracked-hardlink.txt", "submod/scratch.txt"} {
+		if err := os.Remove(filepath.Join(checkout, extra)); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if err := Run(ctx, home, repo, []string{"remove", id}, io.Discard); err != nil {
 		t.Fatalf("remove after clean: %v", err)

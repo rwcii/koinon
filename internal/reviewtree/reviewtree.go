@@ -135,11 +135,13 @@ func clean(ctx context.Context, home, cwd, id, path string) error {
 		return err
 	}
 	defer root.Close()
+	var targetAncestors []fs.FileInfo
 	for parent := filepath.Dir(path); parent != "."; parent = filepath.Dir(parent) {
 		info, err := root.Lstat(parent)
 		if err != nil || !info.IsDir() {
 			return refused("the scratch path must use real directories inside the review checkout")
 		}
+		targetAncestors = append(targetAncestors, info)
 	}
 	info, err := root.Lstat(path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -156,23 +158,36 @@ func clean(ctx context.Context, home, cwd, id, path string) error {
 		return err
 	}
 	for entry := range strings.SplitSeq(strings.TrimSuffix(string(tracked), "\x00"), "\x00") {
-		if entry != "" && pathOverlapsFolded(entry, path) {
-			return refused("the scratch path contains tracked files")
+		if entry == "" {
+			continue
+		}
+		entryInfo, err := root.Lstat(entry)
+		if err == nil {
+			if os.SameFile(info, entryInfo) {
+				return refused("the scratch path contains tracked files")
+			}
+			if entryInfo.IsDir() {
+				for _, anc := range targetAncestors {
+					if os.SameFile(anc, entryInfo) {
+						return refused("the scratch path contains tracked files")
+					}
+				}
+			}
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		for parent := filepath.Dir(entry); parent != "."; parent = filepath.Dir(parent) {
+			ancInfo, err := root.Lstat(parent)
+			if err == nil {
+				if os.SameFile(info, ancInfo) {
+					return refused("the scratch path contains tracked files")
+				}
+			} else if !errors.Is(err, fs.ErrNotExist) {
+				return err
+			}
 		}
 	}
 	return root.RemoveAll(path)
-}
-
-func pathOverlapsFolded(a, b string) bool {
-	aParts := strings.Split(a, "/")
-	bParts := strings.Split(b, "/")
-	n := min(len(aParts), len(bParts))
-	for i := range n {
-		if !strings.EqualFold(aParts[i], bParts[i]) {
-			return false
-		}
-	}
-	return true
 }
 
 func apply(ctx context.Context, home, cwd, id, path string) error {
