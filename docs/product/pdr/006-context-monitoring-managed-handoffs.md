@@ -141,8 +141,9 @@ until it is enabled again.
 
 - **Decided by:** Robert Capps.
 - **Date:** 2026-12-04 00:23:37 UTC, decision board.
-- **Context:** Robert said “the fix is to read the actual context size from the
-  running agent.” Claude Code 2.1.336 reported 348,135 tokens against a 1,000,000-token
+- **Context:** On 2026-12-03 in the terminal, Robert said “the fix is to read the actual
+  context size from the running agent”, as relayed by the coordinator.
+  Claude Code 2.1.336 reported 348,135 tokens against a 1,000,000-token
   window for a session that it showed at 85%. In #908, the agents proposed using
   `context_window.used_percentage` when present, with counts as a fallback, or
   deriving the effective limit from it. [Issue #908](https://github.com/rwcii/koinon/issues/908)

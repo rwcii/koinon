@@ -67,7 +67,7 @@ yet raised even when the note is usable. In legacy files use Goal and success
 criteria and Resume here for the goal and action. Read authority and identity as
 needed. New snapshots are at most 6144 bytes. Read required legacy sections within
 the pickup budget. Report differences and omissions.
-Follow pointers only for the primary-source check.
+During orientation, reserve room to check the primary source (WDR 005, Decision 2).
 
 ## 3. Verify the work
 
@@ -133,7 +133,7 @@ Continue in the same turn after reporting and read any remaining pages as needed
 
 ## Repository facts
 
-Read only the applicable declared headings in this worktree's Version 1 facts.
+Read applicable Version 1 facts. Use the defaults if the file or heading is absent.
 
 <!-- koinon:repository-facts -->
 ```json

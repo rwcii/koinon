@@ -91,7 +91,7 @@ fi
 ## 5. Verify and write
 
 For runtime questions use the relevant part of the installed `koinon guide`. Verify named work, direct instructions and decision references, branch, exact head, dirty
-state, CI, current bridge identity and claims. Read only the named items. A claim about an
+state, CI, current bridge identity and claims. A claim about an
 unavailable source remains unverified. Include applicable fields below and use relative
 pointers for detail. Record native identity and pane only in private files. Distinguish
 the participant's current claims from predecessor-owned claims. List each running subagent
@@ -160,7 +160,7 @@ The cycle reports the snapshot.
 
 ## Repository facts
 
-Read only the applicable declared headings in this worktree's Version 1 facts.
+Read applicable Version 1 facts. Use the defaults if the file or heading is absent.
 
 <!-- koinon:repository-facts -->
 ```json

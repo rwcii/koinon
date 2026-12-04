@@ -153,9 +153,10 @@ own, pickup says so and asks the maintainer what to resume. In a reset cycle run
 
 - **Decided by:** Robert Capps.
 - **Date:** 2026-12-04 00:23:37 UTC, decision board.
-- **Context:** Robert said “there's a defect in the handoff and pickup skill that needs to
-  be addressed”. The agents' issue #909 measured a manual Claude pickup ending around 49%
-  against a 40% threshold. Its proposal specified, “Pickup reports and stops; the next
+- **Context:** On 2026-12-03 in the terminal, Robert said “there's a defect in the
+  handoff and pickup skill that needs to be addressed”. The agents' issue #909 measured
+  a manual Claude pickup ending around 49% against a 40% threshold. Its proposal
+  specified, “Pickup reports and stops; the next
   action starts in the next turn, from the report.” It also proposed fixed read and
   snapshot budgets. Raising the threshold would allow that pickup to finish without
   reducing what it reads. [Issue #909](https://github.com/rwcii/koinon/issues/909)
