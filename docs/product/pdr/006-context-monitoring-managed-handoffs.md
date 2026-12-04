@@ -215,9 +215,10 @@ until it is enabled again.
   dashboard `Settings` page (API, MCP, and dashboard clear with `0`). Precedence is
   strictly **session, then model, then family**, using the session's fresh observed model
   ID (an unknown or stale model falls back to the family default for display and new
-  admissions; a native compaction already admitted on a model threshold keeps waiting as
-  `context_unknown` while that model's override still matches, cancels as `threshold_changed`
-  if that override is edited or removed, and checks `mode_changed` and `epoch_changed` first). `koinon context show`
+  admissions; for a native compaction already admitted on a model threshold, `mode_changed`
+  and `threshold_changed` — including an edited or removed override for the admitted model —
+  cancel first, a known `epoch_changed` cancels before unresolved-model deferral, and an
+  unchanged override waits as `context_unknown`). `koinon context show`
   and `context_show` report configured model thresholds and each session's `threshold_source`
   as `session`, `model`, or `family`.
 - **Reason and scope:** Allows tuning handoff percentages per model without overriding
