@@ -5,6 +5,7 @@ package core
 import (
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -38,6 +39,7 @@ func TestOrientFileReadDoesNotBlockOnSwappedFIFO(t *testing.T) {
 	}
 	defer root.Close()
 	stop, stopped := make(chan struct{}), make(chan struct{})
+	var exchanged atomic.Int64
 	go func() {
 		defer close(stopped)
 		for {
@@ -45,7 +47,9 @@ func TestOrientFileReadDoesNotBlockOnSwappedFIFO(t *testing.T) {
 			case <-stop:
 				return
 			default:
-				_ = unix.Renameat2(unix.AT_FDCWD, progress, unix.AT_FDCWD, swap, unix.RENAME_EXCHANGE)
+				if unix.Renameat2(unix.AT_FDCWD, progress, unix.AT_FDCWD, swap, unix.RENAME_EXCHANGE) == nil {
+					exchanged.Add(1)
+				}
 			}
 		}
 	}()
@@ -67,6 +71,9 @@ func TestOrientFileReadDoesNotBlockOnSwappedFIFO(t *testing.T) {
 			}
 			t.Fatalf("orient file read blocked on a FIFO swapped after the regular-file stat (attempt %d)", i)
 		}
+	}
+	if exchanged.Load() == 0 {
+		t.Fatal("the FIFO and the regular file were never exchanged")
 	}
 }
 

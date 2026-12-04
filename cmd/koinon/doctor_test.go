@@ -178,6 +178,9 @@ func TestDoctorDetectsShrinkAndClaudeUpdate(t *testing.T) {
 }
 
 func TestDoctorJSONOKIsFalseWhenChecksFail(t *testing.T) {
+	orig := claudeVersionReader
+	t.Cleanup(func() { claudeVersionReader = orig })
+	claudeVersionReader = func(context.Context) string { return "2.1.336" }
 	stateDir := t.TempDir()
 	claudeDir := t.TempDir()
 	if err := os.Mkdir(filepath.Join(claudeDir, "settings.json"), 0700); err != nil {

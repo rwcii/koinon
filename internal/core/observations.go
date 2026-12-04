@@ -334,6 +334,11 @@ func (s *Store) Observe(ctx context.Context, o Observation) error {
 			current = map[string]storedValue{}
 			s.observed.byKey[o.Caller] = current
 		}
+		// contextAccepted and acceptedModel record what this call itself stored
+		// or confirmed. A later report in the same millisecond must not look
+		// accepted just because the stored seen time is still now.
+		var contextAccepted bool
+		var acceptedModel string
 		for group, v := range groups {
 			if v == nil {
 				continue
@@ -349,6 +354,12 @@ func (s *Store) Observe(ctx context.Context, o Observation) error {
 			case !found || v.At > previous.At ||
 				newest && v.At == previous.At && (!sameContent(value, previous.ObservedValue) || epoch != previous.epoch):
 				current[group] = storedValue{value, now, epoch, end, proof}
+				if group == "context" {
+					contextAccepted = true
+				}
+				if group == "model" {
+					acceptedModel = value.ID
+				}
 			case newest && v.At < previous.At:
 				// A daemon reader's newest reading is older than the stored one, with the same
 				// content or not: the stored reading is not its source's current one, so its proof
@@ -361,12 +372,19 @@ func (s *Store) Observe(ctx context.Context, o Observation) error {
 			case sameContent(value, previous.ObservedValue) && epoch == previous.epoch:
 				previous.seen, previous.end, previous.current = now, end, proof
 				current[group] = previous
+				if group == "context" {
+					contextAccepted = true
+				}
 			}
 		}
-		if o.Context != nil {
-			// A rejected report leaves the stored context in place. Recording it
-			// again would refresh ObservedAt without a new value.
-			if ctxStored, ok := current["context"]; ok && ctxStored.seen == now {
+		// A model change drops the other model's warning and does not copy the
+		// stored context onto the new model. Only an accepted context report
+		// records shrink state.
+		if acceptedModel != "" {
+			s.forgetOtherModelShrinksLocked(o.Caller, acceptedModel)
+		}
+		if contextAccepted {
+			if ctxStored, ok := current["context"]; ok {
 				model := ""
 				if m, ok := current["model"]; ok && now-m.seen <= observationFreshness["model"].Milliseconds() {
 					model = m.ID
