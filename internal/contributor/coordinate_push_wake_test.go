@@ -7,7 +7,7 @@ import (
 
 // #892: every Koinon monitor uses push wakes with no timed model wakes, and the coordinator
 // only coordinates (Role section, push-monitor Section 1, no post-answer message in Section 2
-// item 6, merge/card-only PR listing in Section 3 item 3, and #853 allow-rule reference).
+// item 6, blocking-fact checks in Section 3 item 3 as updated by #900, and #853 allow rules).
 func TestCoordinatePushWakeAndRole(t *testing.T) {
 	text := read(t, "agents/skills/coordinate/SKILL.md")
 	for _, want := range []string{
@@ -19,7 +19,8 @@ func TestCoordinatePushWakeAndRole(t *testing.T) {
 		"koinon monitor pr start",
 		"koinon hook claude-notification",
 		"Do not send a message to the member after answering an approved prompt",
-		"List open pull requests and their checks only for a merge or a decision card",
+		"At a wait, check the blocking fact in that turn or ask the seat that owns it.",
+		"PR subscriptions for later changes. The pair and the review bot own their reviews.",
 		"#853",
 	} {
 		if !strings.Contains(text, want) {

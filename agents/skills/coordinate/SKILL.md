@@ -25,6 +25,28 @@ tests, gates, diffs or subagents for it (#892).
 Install and setup offer per-family review-command allow rules so approved review commands do
 not prompt (see `#853`, `docs/PERMISSIONS.md`, and PDR 003 Decision 4).
 
+## Plan a delivery with a deadline
+
+1. In the first turn, read the workflow files, repository policy and recent run evidence.
+   Give the maintainer one plan with every pull request and its base, each automatic workflow
+   it triggers, including builds and pins, each merge and who performs it, each dispatch, and
+   each owner decision. Name the dependencies and give each workflow step's duration from
+   its last comparable run. Mark missing measurements. Sum the durations on the longest
+   dependent path and compare its finish with the deadline. Report any missed step as soon
+   as you find it, with its effect on the finish time.
+2. Before the release enters CI, use one decision card per affected pull request for known
+   CI risks that need a ruling. Include a setup timeout, a late automated review or a
+   missing artifact from a partial rerun when the run history shows that risk. Give the
+   recovery steps and their time cost together.
+3. Assign independent steps together. Start the uploads, pull requests and preflights
+   whose inputs and approvals are ready, as repository policy permits.
+4. Before requesting merge approval, have the writer finish each prerequisite change,
+   pass preflight on its exact head and open its pull request, as policy permits. A draft
+   can expose the head and start checks where supported. Include the result in the merge
+   card so the approved action can proceed when its required checks pass. When preparation
+   itself needs a verdict, finish the authorized prerequisites and ask for that action
+   first.
+
 ## Review before you relay
 
 When the manifest lists teams, use it to find your team and its deliverable. When the
@@ -107,8 +129,9 @@ When a push alert, inbox message, or verdict arrives (or at a maintainer-request
    stall, idle, or context limit). For a member near its limit: when its managed cycle is on,
    the cycle runs; otherwise run the `peer-tmux` handoff, reset and pickup steps; a family that
    compacts itself needs no step.
-3. List open pull requests and their checks only for a merge or a decision card, not at each
-   check. Use `monitor` PR subscriptions to receive push wakes on CI and PR state changes.
+3. At a wait, check the blocking fact in that turn or ask the seat that owns it. Check the
+   PR or CI state, a size against a known limit, or whether a step started. Use `monitor`
+   PR subscriptions for later changes. The pair and the review bot own their reviews.
 4. Report the changes since the last check: a merge, a close, a block, a new card, a prompt that
    you answered, each claim you corrected, team size, inbox rate and context cycles today. When
    the load prevents reviewing each claim, recommend a split. A full list at each check hides

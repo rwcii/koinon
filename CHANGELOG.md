@@ -5,6 +5,10 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- The coordinator skill maps the full path to a deadline, prepares merge requests, runs
+  independent steps together, groups known CI risks, and checks the blocking fact at each
+  wait (#900).
+
 - Permission-wait notices identify the member and pane without copying prompt text to the
   coordinator inbox. Setup and removal of the Claude Notification hook use guarded settings
   writes to preserve conflicting changes and leave symlinks intact. Claude permission
