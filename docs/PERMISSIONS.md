@@ -638,8 +638,8 @@ and `HOME` set aside, `permission_mode = dontAsk`, no copied user rules):
 `koinon install` and `koinon setup grok` offer to merge Koinon's default `[permission]`
 `allow` and narrow flag-bound `deny` rules (plus any listed project check rules) into
 `~/.grok/config.toml` (or `$GROK_HOME/config.toml`), preserving every existing user
-`allow`/`deny` rule, inline comments, and every other table (#930). Defaults cover only
-general development needs (`MCPTool(koinon__*)`, `koinon review-worktree`, `git worktree list`,
+`allow`/`deny` rule, inline comments, and every other table (#930, #933). Defaults cover only
+general development needs (`MCPTool(koinon__*)`, `WebSearch`, `WebFetch`, `koinon review-worktree`, `git worktree list`,
 `rg`, `grep`, `jq`, `true`, `find`, `head`, `echo`, read-only `git` and `git -C` subcommands,
 and read-only `gh pr`/`gh issue` subcommands; `git worktree prune` is omitted from installed
 defaults because it removes worktree records) and include no language or tool prohibitions. To keep `Bash(rg *)`

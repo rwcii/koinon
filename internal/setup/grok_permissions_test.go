@@ -26,6 +26,8 @@ func TestGrokPermissionsAbsentCreatesAndMerges(t *testing.T) {
 	}
 	for _, want := range []string{
 		"MCPTool(koinon__*)",
+		"WebSearch",
+		"WebFetch",
 		"Bash(find *)",
 		"Bash(head *)",
 		"Bash(echo *)",
@@ -131,6 +133,11 @@ deny = ["Bash(my-local-deny *)"] # closing deny comment
 	}
 	if !slices.Contains(allow, "Bash(git -C * status*)") {
 		t.Fatalf("koinon rule missing: %v", allow)
+	}
+	for _, want := range []string{"WebSearch", "WebFetch"} {
+		if !slices.Contains(allow, want) {
+			t.Fatalf("web read-only rule %q missing after merge: %v", want, allow)
+		}
 	}
 	denyRaw := perm["deny"].([]any)
 	var deny []string

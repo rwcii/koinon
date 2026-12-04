@@ -5,6 +5,10 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- `koinon install` and `koinon setup grok` include read-only `WebSearch` and `WebFetch` in
+  Grok's default `[permission] allow` rules so web research does not pause on every fetch
+  (#933).
+
 - `koinon install` and `koinon setup grok` now offer to merge default Koinon, general
   read-only development (`rg`, `grep`, `jq`, `true`, `find`, `head`, `echo`, read-only
   `git`/`git -C` and `gh pr`/`gh issue` commands), narrow flag-deny bounds (`rg --pre`,

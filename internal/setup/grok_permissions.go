@@ -10,10 +10,12 @@ import (
 )
 
 // GrokDefaultPermissions are the default Koinon and general read-only development allow
-// rules offered for Grok's ~/.grok/config.toml [permission] allow list (#930). Defaults cover
-// only general development needs and carry no language or tool prohibitions.
+// rules offered for Grok's ~/.grok/config.toml [permission] allow list (#930, #933). Defaults
+// cover only general development needs and carry no language or tool prohibitions.
 var GrokDefaultPermissions = []string{
 	"MCPTool(koinon__*)",
+	"WebSearch",
+	"WebFetch",
 	"Bash(koinon review-worktree *)",
 	"Bash(git worktree list*)",
 	"Bash(rg *)",
