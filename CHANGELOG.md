@@ -57,6 +57,9 @@ into a dated release section when promoted to `main`.
 - `context show` and the sessions dashboard read the clock after reading each session's context
   evidence so a status-line refresh during the listing does not report `observation_future` (#910).
 
+- `koinon install` and `koinon setup` offer `Bash(gh run rerun:*)` and `Bash(gh run view:*)`
+  for Claude and the matching `prefix_rule` entries for Codex (#876).
+
 ## 2026-12-04 — Verdict-bound actions, permission rules, sender sessions, and bounded pickup
 
 v0.13.8 adds verdict-bound Git actions, project-check permission offers, and

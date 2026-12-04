@@ -383,7 +383,11 @@ func TestTerminalInstallOffersProjectChecksForClaudeAndCodex(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(codexHome, "rules"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(codexHome, "rules", "koinon.rules"), []byte("prefix_rule(pattern=[\"koinon\", \"verdict\", \"exec\"], decision=\"allow\")\n"), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(codexHome, "rules", "koinon.rules"), []byte(
+		"prefix_rule(pattern=[\"koinon\", \"verdict\", \"exec\"], decision=\"allow\")\n"+
+			"prefix_rule(pattern=[\"gh\", \"run\", \"rerun\"], decision=\"allow\")\n"+
+			"prefix_rule(pattern=[\"gh\", \"run\", \"view\"], decision=\"allow\")\n",
+	), 0600); err != nil {
 		t.Fatal(err)
 	}
 	lookups := 0
@@ -425,6 +429,66 @@ func TestTerminalInstallOffersProjectChecksForClaudeAndCodex(t *testing.T) {
 		t.Fatalf("claude permissions: %+v", r.Permissions[0])
 	}
 	if r.Permissions[1].Outcome != "added" || !slices.Equal(r.Permissions[1].Added, []string{`prefix_rule(pattern=["gofmt", "-l", "."], decision="allow")`}) {
+		t.Fatalf("codex permissions: %+v", r.Permissions[1])
+	}
+}
+
+func TestTerminalInstallOffersCIRunRulesForClaudeAndCodex(t *testing.T) {
+	e := newEnv(t, "systemd")
+	t.Chdir(t.TempDir())
+	e.o.ClaudeConfig = t.TempDir()
+	if err := os.WriteFile(filepath.Join(e.o.ClaudeConfig, "settings.json"), []byte(`{"permissions":{"allow":["mcp__koinon","Bash(koinon *)"]}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	codexHome := t.TempDir()
+	if err := os.WriteFile(filepath.Join(codexHome, "config.toml"), []byte("[mcp_servers.koinon]\ncommand = 'k'\ndefault_tools_approval_mode = \"approve\"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(codexHome, "rules"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(codexHome, "rules", "koinon.rules"), []byte("prefix_rule(pattern=[\"koinon\", \"verdict\", \"exec\"], decision=\"allow\")\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	e.o.Inspect = func(_ context.Context, o setup.Options) setup.Inspection {
+		in := setup.Inspection{Family: o.Family}
+		if o.Family == "claude" || o.Family == "codex" {
+			o.Binary = "koinon"
+			o.CodexHome = codexHome
+			p, err := setup.Permissions(o, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			in.CLI, in.Configured, in.Permissions = "/bin/"+o.Family, true, &p
+		}
+		return in
+	}
+	e.o.Permissions = func(o setup.Options, add bool) (setup.PermissionsResult, error) {
+		o.Binary = "koinon"
+		o.CodexHome = codexHome
+		return setup.Permissions(o, add)
+	}
+	var told bytes.Buffer
+	e.o.Tell = &told
+	e.o.Ask = func(q string) (bool, error) {
+		return strings.HasPrefix(q, "Add them to "), nil
+	}
+	r, err := Install(context.Background(), e.o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Permissions) != 2 {
+		t.Fatalf("permissions=%+v", r.Permissions)
+	}
+	wantClaude := []string{"Bash(gh run rerun:*)", "Bash(gh run view:*)"}
+	if r.Permissions[0].Outcome != "added" || !slices.Equal(r.Permissions[0].Added, wantClaude) {
+		t.Fatalf("claude permissions: %+v", r.Permissions[0])
+	}
+	wantCodex := []string{
+		`prefix_rule(pattern=["gh", "run", "rerun"], decision="allow")`,
+		`prefix_rule(pattern=["gh", "run", "view"], decision="allow")`,
+	}
+	if r.Permissions[1].Outcome != "added" || !slices.Equal(r.Permissions[1].Added, wantCodex) {
 		t.Fatalf("codex permissions: %+v", r.Permissions[1])
 	}
 }

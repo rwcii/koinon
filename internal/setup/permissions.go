@@ -30,7 +30,7 @@ var ClaudeCommands = []string{"guide", "status", "context show", "peers", "peer-
 // The recommended server-wide permission rules of docs/PERMISSIONS.md for each family: the
 // koinon server's tools and the commands that agents run.
 var (
-	ClaudePermissions = append(claudeBashRules("koinon"), claudeVerdictRule)
+	ClaudePermissions = append(append(claudeBashRules("koinon"), claudeVerdictRule), claudeCIRunRules...)
 	AgyPermissions    = []string{"mcp(koinon/*)", "command(koinon guide --agent agy)",
 		"command(koinon guide --agent agy --section managed-cycle)", agyVerdictRule}
 	// CodexPermissions is the key that setup sets in the [mcp_servers.koinon] table.
@@ -120,8 +120,17 @@ func (r PermissionsResult) AddedSettingsFiles() []string {
 const claudeVerdictRule = "Bash(koinon verdict exec:*)"
 const agyVerdictRule = `command(regex:^koinon\x20verdict\x20exec\x20--reference\x20[A-Za-z0-9-]{1,32}\x20--(\x20[A-Za-z0-9_./:=-]+)+$)`
 
+// claudeCIRunRules are the CI run read/rerun rules offered for Claude (#876).
+var claudeCIRunRules = []string{"Bash(gh run rerun:*)", "Bash(gh run view:*)"}
+
 // codexVerdictRule is the single native command rule from PDR 005 Decision 3 (#852).
 const codexVerdictRule = `prefix_rule(pattern=["koinon", "verdict", "exec"], decision="allow")`
+
+// codexCIRunRuleEntries are the CI run read/rerun prefix rules offered for Codex (#876).
+var codexCIRunRuleEntries = []codexCommandRule{
+	codexPrefixRule([]string{"gh", "run", "rerun"}),
+	codexPrefixRule([]string{"gh", "run", "view"}),
+}
 
 func codexAllowPrefixMatches(raw []byte, tokens []string) bool {
 	if len(tokens) == 0 {
@@ -180,6 +189,10 @@ func Permissions(o Options, add bool) (PermissionsResult, error) {
 					covering = append(covering, "Bash("+prefix+" *)", "Bash("+prefix+":*)")
 				}
 				return covering
+			}
+			if slices.Contains(claudeCIRunRules, rule) {
+				cmd := strings.TrimSuffix(strings.TrimPrefix(rule, "Bash("), ":*)")
+				return []string{"Bash(gh *)", "Bash(gh:*)", "Bash(gh run *)", "Bash(gh run:*)", "Bash(" + cmd + " *)"}
 			}
 			program := "koinon"
 			if word := ShellWord(binary); strings.HasPrefix(rule, "Bash("+word+" ") {
@@ -388,7 +401,8 @@ func codexPermissions(result *PermissionsResult, root string, checks AgyCheckFac
 		}
 		return nil
 	}
-	entries := append([]codexCommandRule{codexPrefixRule([]string{"koinon", "verdict", "exec"})}, checks.codexRuleEntries()...)
+	entries := append([]codexCommandRule{codexPrefixRule([]string{"koinon", "verdict", "exec"})}, codexCIRunRuleEntries...)
+	entries = append(entries, checks.codexRuleEntries()...)
 	var missingRules []string
 	for _, entry := range entries {
 		if !codexAllowPrefixMatches(raw, entry.tokens) {
