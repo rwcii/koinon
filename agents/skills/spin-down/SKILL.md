@@ -20,6 +20,10 @@ its actual outcome, and continue the independent steps; check an uncertain resul
 repeat an action. Update the private manifest and your own handoff with the completed stages and
 the remaining work.
 
+When the manifest has `teams`, use the named team and its lead and members to resolve the
+sessions in the stop plan. For a stop across teams, use the manager's lead list to reconcile
+the affected teams (PDR 002, Decision 5).
+
 When a family's login is gone and its members cannot write a handoff, stop that family without
 one: save each member's pane capture, its native thread or session ID, its launch command, sandbox,
 role and directory in the private manifest, and mark each member "no handoff". The saved panes

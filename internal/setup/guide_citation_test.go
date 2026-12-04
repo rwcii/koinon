@@ -32,3 +32,22 @@ func TestGuideLeavesDecisionCitationToTheProject(t *testing.T) {
 		}
 	}
 }
+
+func TestAgyGuideDocumentsCompoundCommandLimit(t *testing.T) {
+	var out bytes.Buffer
+	if err := Guide("agy", &out); err != nil {
+		t.Fatal(err)
+	}
+	flat := strings.Join(strings.Fields(out.String()), " ")
+	for _, want := range []string{
+		"compound commands",
+		"multi-line scripts",
+		"PreToolUse hook allow",
+		"permissionOverrides",
+		"standalone terminal call",
+	} {
+		if !strings.Contains(flat, want) {
+			t.Fatalf("agy guide lacks %q", want)
+		}
+	}
+}

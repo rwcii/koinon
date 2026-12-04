@@ -225,8 +225,20 @@ func TestMaintainerMCPOverStdio(t *testing.T) {
 		t.Fatalf("send: %v", sent)
 	}
 	inbox, err := core.Call(ctx, address, bearer, "/v1/inbox/read", map[string]any{"caller": agent})
-	if err != nil || !strings.Contains(string(inbox), `"sender_family":"maintainer","sender_name":"maintainer","body":"a synthetic instruction"`) {
-		t.Fatalf("agent inbox: %s %v", inbox, err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var received struct {
+		Inbox core.Inbox `json:"inbox"`
+	}
+	if err := json.Unmarshal(inbox, &received); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(received.Inbox.Messages, func(message core.Message) bool {
+		return message.SenderFamily == "maintainer" && message.SenderName == "maintainer" &&
+			message.SenderSession == "maintainer" && message.Body == "a synthetic instruction"
+	}) {
+		t.Fatalf("agent inbox did not contain the maintainer instruction: %s", inbox)
 	}
 	// The maintainer mode is no agent session: peers lists only the agent and the maintainer.
 	if peers, err = core.Call(ctx, address, bearer, "/v1/peers", map[string]any{"caller": agent}); err != nil {

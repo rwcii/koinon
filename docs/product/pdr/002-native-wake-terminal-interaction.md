@@ -3,7 +3,7 @@ pdr: "002"
 title: "Native Wake and Terminal Interaction"
 status: draft
 created: "2026-10-12"
-updated: "2026-11-30"
+updated: "2026-12-03"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -31,9 +31,9 @@ tags:
 ## Executive Summary
 
 Koinon currently tells an agent that it has mail through that agent family's own channel: a
-CLI queue command, a peer socket, a harness or server prompt API, or a turn-boundary hook. The
-notice names only the inbox and a sequence range, and a message counts as handled only when
-the agent reads or acknowledges it. Separately, agents interact with another agent's terminal
+verified tmux pane, a CLI queue command, a peer socket, a harness or server prompt API, or a
+turn-boundary hook. The notice names only the inbox and a sequence range. A message counts
+as handled only when the agent reads or acknowledges it. Separately, agents interact with another agent's terminal
 to launch it, clear its startup prompts and run its context handoff, and Koinon names an
 agent's own tmux session.
 
@@ -107,11 +107,12 @@ inboxes once per second and uses one adapter per family:
 | Claude Code | A `next`-priority frame on the session's own peer socket, after registry, process and socket identity checks | Status `waiting` (an approval or question prompt) defers; `idle`, `shell` and `busy` are woken. `busy` is a turn in progress or an idle prompt with background subagents running; Claude Code takes the frame at its next tool boundary or at once (#456) |
 | DeepSeek | `session/prompt` in `queue` mode on the harness's loopback origin, with a signed cookie | Harness 409 or 429 defers |
 | OpenCode | `GET /session/status`, then `POST /session/ID/prompt_async`, with the launcher's password | `busy`, `retry` or unknown defers; an absent status counts as idle only after `GET /session/ID` confirms the session |
-| Antigravity | The Stop hook asks the daemon at the turn boundary and returns the notice as its `reason` | No push wake; the offer happens when the agent stops |
+| Antigravity | The verified tmux pane on Linux for sessions with a recorded pane (#844). The Stop hook offers the notice at the turn boundary | A fresh busy or waiting observation defers pane input. The pane can prove idle activity when the observation is stale |
 
 A deferred notice is rechecked every 3 seconds; other failures retry with backoff up to 5
-minutes. The Codex and Grok pane adapters send only the notice and Enter after proving the
-pane and checking its input. Every adapter leaves approval prompts, session models and settings
+minutes. The Codex, Grok and Antigravity pane adapters prove the pane and check its input
+before typing the notice and sending Enter. Antigravity can also erase its own unsubmitted
+notice after a fresh read. Every adapter leaves approval prompts, session models and settings
 to the agent and maintainer. The OpenCode adapter calls only the endpoints above because a wake
 needs only status and a prompt submission; this is the adapter's scope, not a prohibition on a later
 feature that uses other OpenCode endpoints. DeepSeek's live receiving-session proof is
@@ -141,6 +142,24 @@ maintainer gets a notice from `koinon`. `delivery` shows the sender `not_read`,
   and uses no notice. `pane_submission_unconfirmed` still counts for Codex and Grok pane wakes.
   [Issue discussion](https://github.com/rwcii/koinon/issues/849#issuecomment-7290368243)
 
+**Antigravity pane wakes (#844).**
+
+- **Status and source:** No maintainer decision found. Agents' design (claude-koinon and
+  codex-koinon, 2026-11-30). [Issue and criteria](https://github.com/rwcii/koinon/issues/844)
+- **Context:** The Stop hook could leave an idle session waiting for a turn. The agents
+  compared keeping Stop as the only channel with adding a pane wake using the cycle adapter's
+  pane and screen checks.
+- **Design:** A proven idle pane can take the notice, including when activity is stale.
+  The pane wake runs on Linux, where the reused screen checks and receipt check have native
+  evidence against Antigravity CLI 1.5.22.
+  The worker rechecks the pane and the full notice before Enter. Stop continues to offer
+  notices at turn boundaries. The two paths serialize their claims.
+- **Notice accounting and Stop backoff:** No maintainer decision found for these parts of
+  the agents' design. The agents used the same no-Enter accounting for Antigravity because
+  nothing was submitted. The #849 decision itself covers Codex. Stop can offer a notice
+  during pane retry backoff if the pane sent no Enter, so an available turn boundary can
+  deliver it. After possible submission, Stop respects the read wait to avoid repeating it.
+
 Koinon wakes sessions that run in their own native CLI or harness. It does not host agent
 sessions through ACP or Antigravity stream-JSON; that was a Go sprint non-goal, and hosting
 would be a new design with its own record.
@@ -164,7 +183,8 @@ proposes; no maintainer decision on it found.
 
 | Alternative | Description | Why Rejected |
 | ----------- | ----------- | ------------ |
-| Type into an unchecked pane | `tmux send-keys` without proving the pane or checking its input | Can land in a dialog or an occupied input box; the Codex and Grok pane adapters check both |
+| Stop hook only | Keep Antigravity wakes on the Stop hook with no pane wake | Leaves an idle Antigravity session waiting indefinitely until something starts a new turn (#844) |
+| Type into an unchecked pane | `tmux send-keys` without proving the pane or checking its input | Can land in a dialog or an occupied input box; the Codex, Grok and Antigravity pane adapters check both |
 | Agent polling | The agent checks its inbox on a timer | An idle agent takes no turns, so it does not poll |
 | Message body in the notice | Deliver the message itself | Puts peer text in the agent's input as if it were local input (ADR 001) |
 | Accepted means delivered | Stop at the channel's acceptance | The sender would see success for an unread message |
@@ -276,8 +296,10 @@ that other agents use to address it.
 The `peer-tmux` runbook currently cycles context with the family's own commands: `/handoff`,
 `/clear`, `/pickup` for Claude Code and `$handoff`, `/clear`, `$pickup` for Codex; DeepSeek's
 are not verified. After each Enter it checks that the agent is acting on the command.
-`/clear` keeps the process and pane: a Claude session stays the same Koinon session, and a
-new Codex thread takes the participant address as `host_cleared` (PDR 001). A new process in
+`/clear` keeps the process and pane. A Claude session stays the same Koinon session. Its
+command path takes the MCP server's startup ID in `--as claude:ID` while the native registry
+reports a new transcript epoch (#859). A new Codex thread takes the participant address as
+`host_cleared` (PDR 001). A new process in
 the same tmux pane can also succeed the holder once the old host has ended, so a restart is a
 supported recovery path. The runbook reports that Codex `/new` starts a separate session with
 its own sandbox and asks where to run it.
@@ -347,6 +369,46 @@ A cycled agent resumes with its participant address, claims and handoff.
   polling (a product change with its own design, which can follow later).
 - **Review when:** the daemon reports members' prompts itself.
 
+**Provenance (2026-11-27, #829):**
+
+- **Decided by:** Robert Capps.
+- **Date:** 2026-11-27 20:17 UTC, decision board.
+- **Context:** A coordinator took on 27 sessions and relayed claims before checking them.
+  The same work was implemented in four repositories. Robert said "you'll need to spin up a coordinator for
+  this task. you manage it." He then asked "should this specifically be a skill, like we built
+  for coordinate?" The options were one new manager skill, a manager section in `coordinate`,
+  or separate new skills for the manager and lead.
+- **Decision:** Robert approved the recommendation "Yes, for the manager: add a `manage`
+  skill. No new skill for a lead: `coordinate` is the lead's skill." Add `manage` for
+  a manager of leads. The manager reads a primary source for
+  each claim and plan, checks the premise of each draft card, writes cross-team cards and
+  assigns one lead and design for shared work. The manager recommends a split when it cannot
+  review every lead's report. Leads use `coordinate` for their own team and report
+  corrections with sources. The private manifest records each team's deliverable, lead and
+  members, and the manager's lead list. Launch, stop and recovery use those assignments.
+  Each new lead gets its deliverable, plan, rulings and role in the maintainer's words.
+  Launch each member with its chosen model as a native argument so the account default stays
+  available for future launches.
+- **Reason and scope:** The review workload determines a manager's team size. The lead owns
+  pane and prompt work. Koinon retains the existing runtime model and the team manifest stays
+  private.
+
+**Release scope for coordinator permission wakes (#892)**
+
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-03, decision board, at 07:59 and 20:01 UTC.
+- **Context:** Robert first answered “Approved” at 07:59 UTC to “Ship permission wakes and
+  the coordinator role in the next bundle. Defer the other monitors to a follow-up.”
+  The v0.13.8 candidate had five preflight rounds with new Medium findings, concentrated in
+  #892. The choices were to keep the wakes and run another fix round, or ship the other seven
+  fixes so the Grok startup and check permissions could reach users (#901, #902).
+- **Decision:** At 20:01 UTC Robert answered “Approved” to “Remove #892 from v0.13.8 and
+  ship the other seven items now.” The seven are #877, #887, #893, #896, #897, #901 and #902.
+  Keep #892 open and carry its reviewed permission-wake fixes into the following release.
+- **Reason and scope:** The seven fixes can ship while the permission wakes get their own
+  fix round. In v0.13.8, a coordinator discovers a blocked permission prompt at its next
+  pane check.
+
 ---
 
 ## 7. Statements this record does not adopt
@@ -368,8 +430,9 @@ A cycled agent resumes with its participant address, claims and handoff.
 Koinon wakes agents through each family's native channel with a content-free notice and
 counts a message as handled only when the agent reads it. Agents interact with other agents'
 terminals to launch them and cycle their context, as the maintainer stated; Koinon's own
-naming touches only the agent's own terminal. Decisions 1, 3 and 4 describe shipped behavior
-or practice that the maintainer has not decided, so this record is a draft.
+naming touches only the agent's own terminal. Decision 1 records the wake behavior and the
+maintainer's decision on Codex attempts that send no Enter (#849). Decisions 3 and 4 document
+current practice. This record remains a draft.
 
 ---
 
@@ -384,3 +447,8 @@ or practice that the maintainer has not decided, so this record is a draft.
 | 2026-11-22 | Decision 5: the `coordinate` skill, approved by Robert Capps on 2026-11-21 (#784) |
 | 2026-11-25 | Decision 2: the managed context cycle of PDR 006 is built (#822) |
 | 2026-11-30 | Decision 1: Codex pane wakes that send no Enter retry without using a notice (#849) |
+| 2026-12-01 | Decision 1: agents' design for Linux Antigravity pane wakes, notice accounting and Stop backoff. No maintainer decision found (#844) |
+| 2026-12-02 | Align the summary and conclusion with Decision 1 and clarify adapter behavior (#861) |
+| 2026-12-02 | Decision 5: record the approved `manage` skill and team assignments (#829) |
+| 2026-12-02 | Decision 4: clarify the installed Claude executable and command caller across `/clear` (#859) |
+| 2026-12-03 | Decision 5: defer coordinator permission wakes until after v0.13.8 (#892) |

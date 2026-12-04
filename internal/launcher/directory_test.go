@@ -1,16 +1,87 @@
 package launcher
 
 import (
+	"context"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/rwcii/koinon/internal/core"
+	"github.com/rwcii/koinon/internal/platform"
 )
+
+func TestLauncherGitUsesDaemonCandidate(t *testing.T) {
+	shimDir, developerDir := t.TempDir(), t.TempDir()
+	shim := filepath.Join(shimDir, "git")
+	developer := filepath.Join(developerDir, "git")
+	for name, result := range map[string]string{shim: "shim", developer: "developer"} {
+		if err := os.WriteFile(name, []byte("#!/bin/sh\nprintf '%s' "+result+"\n"), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", shimDir)
+	t.Setenv(platform.LauncherGitEnv, developer)
+	selectGit := launcherGitExecutable
+	t.Cleanup(func() { launcherGitExecutable = selectGit })
+	launcherGitExecutable = func(candidate string) string {
+		if candidate != developer {
+			t.Errorf("launcher candidate = %q, want %q", candidate, developer)
+			return "git"
+		}
+		return candidate
+	}
+	if result, err := git(context.Background(), t.TempDir(), "--version"); err != nil || result != "developer" {
+		t.Fatalf("launcher Git returned %q, %v", result, err)
+	}
+}
+
+func TestLauncherGitWithLaunchdPATH(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("launchd PATH case runs on macOS")
+	}
+	developer := filepath.Join(t.TempDir(), "developer git")
+	if err := os.WriteFile(developer, []byte("#!/bin/sh\nprintf '%s' 'developer tools git'\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", "/usr/bin:/bin:/usr/sbin:/sbin")
+	t.Setenv(platform.LauncherGitEnv, developer)
+	if result, err := git(context.Background(), t.TempDir(), "--version"); err != nil || result != "developer tools git" {
+		t.Fatalf("launcher Git returned %q, %v", result, err)
+	}
+}
+
+func TestDetachedLauncherCarriesDaemonGitOnlyToItsPane(t *testing.T) {
+	root := t.TempDir()
+	argsFile := filepath.Join(root, "arguments")
+	git := filepath.Join(root, "developer's tools", "git")
+	tmux := filepath.Join(root, "tmux")
+	// Record exact argv and reject a candidate accidentally inherited by the tmux client.
+	script := "#!/bin/sh\n[ -z \"$KOINON_LAUNCHER_GIT\" ] || exit 1\nprintf '%s\\n' \"$@\" > " + quote(argsFile) + "\nprintf '%s\\n' '$1 %1'\n"
+	if err := os.WriteFile(tmux, []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("TMUX", "")
+	t.Setenv(platform.LauncherGitEnv, git)
+	if err := startTmux(context.Background(), tmux, "/synthetic/codex", root, Options{Family: "codex", Session: "review"}, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(argsFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	args := strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
+	at := slices.Index(args, platform.LauncherGitEnv+"="+git)
+	if at < 1 || args[at-1] != "-e" || strings.Contains(args[len(args)-1], git) {
+		t.Fatalf("Git candidate was not passed as a literal pane environment entry: %q", args)
+	}
+}
 
 // Nested repository scan with real synthetic repositories (#252): every nested repository
 // except a linked worktree of the start repository is reported with its kind, and none

@@ -5,9 +5,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -227,7 +229,7 @@ func claudeRules(dir string, add bool) (PermissionsResult, error) {
 // name and for the installed binary, and no command that changes the installation, the
 // service, the maintainer's settings or a login (CLI-RULES-550 in PDR 003, Decision 4).
 func TestClaudeRulesCoverAgentCommands(t *testing.T) {
-	if len(ClaudePermissions) != 1+2*len(ClaudeCommands) || ClaudePermissions[0] != "mcp__koinon__*" {
+	if len(ClaudePermissions) != 2+2*len(ClaudeCommands) || ClaudePermissions[0] != "mcp__koinon__*" {
 		t.Fatalf("rules: %q", ClaudePermissions)
 	}
 	for _, command := range []string{"status", "decision", "work", "claim renew", "memory", "room post", "library", "guide", "cycle-pickup"} {
@@ -246,7 +248,8 @@ func TestClaudeRulesCoverAgentCommands(t *testing.T) {
 			}
 		}
 	}
-	if len(claudeWant) != 1+4*len(ClaudeCommands) {
+	if len(claudeWant) != 3+4*len(ClaudeCommands) ||
+		!slices.Contains(claudeWant, "Bash(/opt/koinon/bin/koinon verdict exec:*)") {
 		t.Fatalf("binary rules: %d", len(claudeWant))
 	}
 	// A path that the shell must quote is quoted, as setup quotes it in commands.
@@ -324,6 +327,13 @@ func TestCodexApproval(t *testing.T) {
 				}
 			}
 			o := Options{Family: "codex", CodexHome: dir}
+			rulesDir := filepath.Join(dir, "rules")
+			if err := os.Mkdir(rulesDir, 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(rulesDir, "koinon.rules"), []byte(codexVerdictRule+"\n"), 0600); err != nil {
+				t.Fatal(err)
+			}
 			check, err := Permissions(o, false)
 			wantCheck, checkReason := c.outcome, c.reason
 			if wantCheck == "added" {
@@ -369,6 +379,14 @@ func TestCodexApproval(t *testing.T) {
 	}
 }
 
+func TestAgySharedOfferShowsWorkspaceScope(t *testing.T) {
+	var out bytes.Buffer
+	showMissingPermissions(&out, Options{Family: "agy"}, agyPermissions(AgyCheckFacts{}))
+	if !strings.Contains(out.String(), "shared Koinon and Git check rules to add to your user settings. These grants apply in all workspaces:") {
+		t.Fatalf("shared offer did not explain its scope: %s", &out)
+	}
+}
+
 func TestAgyAllowList(t *testing.T) {
 	dir := t.TempDir()
 	o := Options{Family: "agy", AgySettings: filepath.Join(dir, "antigravity-cli", "settings.json")}
@@ -409,10 +427,24 @@ func TestAgyAllowList(t *testing.T) {
 	}
 }
 
+func TestAgyVerdictRuleUsesStandaloneArguments(t *testing.T) {
+	pattern := regexp.MustCompile(strings.TrimSuffix(strings.TrimPrefix(agyVerdictRule, "command(regex:"), ")"))
+	const exec = "koinon verdict exec --reference FIXTURE -- git push --force-with-lease=refs/heads/feature: https://github.com/owner/repo.git deadbeef:refs/heads/feature"
+	if !pattern.MatchString(exec) {
+		t.Fatal("the documented verdict command shape must match the native rule")
+	}
+	for _, command := range []string{exec + " && true", exec + "; true", exec + " > fixture", exec + "\ntrue",
+		"koinon verdict help", "koinon verdict exec --reference FIXTURE --", "git push origin feature"} {
+		if pattern.MatchString(command) {
+			t.Errorf("native verdict rule matched %q", command)
+		}
+	}
+}
+
 func TestAgyExistingCommandRulesCoverChecks(t *testing.T) {
 	for _, rules := range []string{
 		`"command(*)"`,
-		`"command(koinon guide --agent agy)","command(git diff --check)","command(go test)"`,
+		`"command(koinon guide --agent agy)","command(koinon verdict exec)","command(koinon review-worktree)","command(git diff --check)","command(go test)"`,
 	} {
 		o := Options{Family: "agy", AgySettings: filepath.Join(t.TempDir(), "settings.json"),
 			AgyChecks: AgyCheckFacts{required: []agyCommandGrant{agyProjectGrants[0]}}}
@@ -431,22 +463,288 @@ func TestAgyExistingCommandRulesCoverChecks(t *testing.T) {
 	}
 }
 
+func TestCodexOffersVerdictRuleWithExistingConfig(t *testing.T) {
+	root := t.TempDir()
+	settings := filepath.Join(root, "config.toml")
+	rules := filepath.Join(root, "rules", "koinon.rules")
+	const config = "[mcp_servers.koinon]\ncommand = 'k'\n"
+	const existing = `prefix_rule(pattern=["koinon", "guide", "--agent", "codex"], decision="allow")`
+	if err := os.WriteFile(settings, []byte(config), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Dir(rules), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(rules, []byte(existing), 0600); err != nil {
+		t.Fatal(err)
+	}
+	o := Options{Family: "codex", CodexHome: root}
+	want := append(slices.Clone(CodexPermissions), codexVerdictRule)
+	result, err := Permissions(o, false)
+	if err != nil || result.Outcome != "missing" || result.SettingsFile != settings || result.AdditionalSettingsFile != rules || !slices.Equal(result.Missing, want) {
+		t.Fatalf("report: %+v %v", result, err)
+	}
+	observe, err := os.ReadFile(rules)
+	if err != nil || string(observe) != existing {
+		t.Fatalf("non-terminal setup changed command rules: %q %v", observe, err)
+	}
+	var tell bytes.Buffer
+	result, err = Offer(o, Permissions, func(prompt string) (bool, error) {
+		if !strings.Contains(prompt, settings) || !strings.Contains(prompt, rules) || !strings.Contains(tell.String(), codexVerdictRule) {
+			t.Fatalf("incomplete offer: %s %s", prompt, tell.String())
+		}
+		return true, nil
+	}, &tell)
+	if err != nil || result.Outcome != "added" || !slices.Equal(result.Added, want) {
+		t.Fatalf("add: %+v %v", result, err)
+	}
+	data, err := os.ReadFile(rules)
+	if err != nil || string(data) != existing+"\n"+codexVerdictRule+"\n" {
+		t.Fatalf("rules: %q %v", data, err)
+	}
+	if result, err = Permissions(o, true); err != nil || result.Outcome != "present" || len(result.Added) != 0 {
+		t.Fatalf("repeat: %+v %v", result, err)
+	}
+}
+
+func TestCodexVerdictAllowPrefixRemainsUntouched(t *testing.T) {
+	for _, rule := range []string{
+		`prefix_rule(pattern=["koinon","verdict","exec"],decision="allow")`,
+		`prefix_rule(pattern=['koinon'], decision='allow')`,
+		`prefix_rule( pattern = ["koinon", "verdict", ], decision = "allow" ) # existing`,
+		"prefix_rule(\n    pattern = [\"koinon\", \"verdict\", \"exec\"],\n    decision = \"allow\",\n)",
+	} {
+		t.Run(rule, func(t *testing.T) {
+			root := t.TempDir()
+			config := []byte("[mcp_servers.koinon]\ncommand = 'k'\ndefault_tools_approval_mode = 'approve'\n")
+			if err := os.WriteFile(filepath.Join(root, "config.toml"), config, 0600); err != nil {
+				t.Fatal(err)
+			}
+			rules := filepath.Join(root, "rules", "koinon.rules")
+			if err := os.Mkdir(filepath.Dir(rules), 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(rules, []byte(rule+"\n"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			for _, apply := range []bool{false, true} {
+				result, err := Permissions(Options{Family: "codex", CodexHome: root}, apply)
+				if err != nil || result.Outcome != "present" || len(result.Missing)+len(result.Added) != 0 {
+					t.Fatalf("permissions apply=%v: %+v, %v", apply, result, err)
+				}
+			}
+			if got, err := os.ReadFile(rules); err != nil || string(got) != rule+"\n" {
+				t.Fatalf("rules changed: %q, %v", got, err)
+			}
+		})
+	}
+}
+
+func TestCodexVerdictRuleKeepsDifferentApprovalMode(t *testing.T) {
+	root := t.TempDir()
+	config := filepath.Join(root, "config.toml")
+	rules := filepath.Join(root, "rules", "koinon.rules")
+	const original = "[mcp_servers.koinon]\ncommand = 'k'\ndefault_tools_approval_mode = 'prompt'\n"
+	if err := os.WriteFile(config, []byte(original), 0600); err != nil {
+		t.Fatal(err)
+	}
+	o := Options{Family: "codex", CodexHome: root}
+	check, err := Permissions(o, false)
+	if err != nil || check.Outcome != "different" || check.SettingsFile != config || check.AdditionalSettingsFile != rules ||
+		!slices.Equal(check.Different, []string{`default_tools_approval_mode = "prompt"`}) ||
+		!slices.Equal(check.Missing, []string{codexVerdictRule}) {
+		t.Fatalf("check: %+v, %v", check, err)
+	}
+	result, err := Offer(o, Permissions, func(q string) (bool, error) {
+		if want := "Add them to " + rules + "?"; q != want {
+			t.Fatalf("question = %q, want %q", q, want)
+		}
+		return true, nil
+	}, io.Discard)
+	if err != nil || result.Outcome != "different" || result.SettingsFile != config ||
+		!slices.Equal(result.AddedSettingsFiles(), []string{rules}) || !slices.Equal(result.Added, []string{codexVerdictRule}) {
+		t.Fatalf("offer: %+v, %v", result, err)
+	}
+	if data, err := os.ReadFile(config); err != nil || string(data) != original {
+		t.Fatalf("config: %q, %v", data, err)
+	}
+	if data, err := os.ReadFile(rules); err != nil || string(data) != codexVerdictRule+"\n" {
+		t.Fatalf("command rule file: %s, %v", data, err)
+	}
+	if again, err := Permissions(o, true); err != nil || again.Outcome != "different" || len(again.Missing)+len(again.Added) != 0 {
+		t.Fatalf("repeat: %+v, %v", again, err)
+	}
+}
+
+func TestOfferWithDifferentAndMissingRules(t *testing.T) {
+	for _, family := range []string{"claude", "agy", "codex", "opencode", "grok", "deepseek"} {
+		t.Run(family, func(t *testing.T) {
+			inspect := PermissionsResult{
+				Family: family, SettingsFile: "primary", Outcome: "different",
+				Different: []string{"existing rule"}, Missing: []string{"missing rule"},
+			}
+			if family == "codex" {
+				inspect.AdditionalSettingsFile = "secondary"
+			}
+			asked, added := false, false
+			var tell bytes.Buffer
+			result, err := Offer(Options{Family: family}, func(_ Options, add bool) (PermissionsResult, error) {
+				added = add
+				return inspect, nil
+			}, func(prompt string) (bool, error) {
+				asked = true
+				if prompt != "Add them to secondary?" {
+					t.Fatalf("unexpected prompt %q", prompt)
+				}
+				return true, nil
+			}, &tell)
+			wantOffer := family == "codex"
+			if err != nil || !reflect.DeepEqual(result, inspect) || asked != wantOffer || added != wantOffer ||
+				!strings.Contains(tell.String(), "kept your setting") || strings.Contains(tell.String(), "missing rule") != wantOffer {
+				t.Fatalf("result %+v, error %v, asked %t, added %t, output %q", result, err, asked, added, tell.String())
+			}
+		})
+	}
+}
+
+func TestOpenCodeOfferKeepsDifferentPermission(t *testing.T) {
+	root := t.TempDir()
+	settings := filepath.Join(root, "opencode.json")
+	original := []byte(`{"permission":{"koinon_*":"ask"}}`)
+	if err := os.WriteFile(settings, original, 0600); err != nil {
+		t.Fatal(err)
+	}
+	var tell bytes.Buffer
+	result, err := Offer(Options{Family: "opencode", Opencode: root}, Permissions, func(prompt string) (bool, error) {
+		t.Fatalf("unexpected OpenCode prompt %q", prompt)
+		return false, nil
+	}, &tell)
+	wantMissing := []string{`"bash": {"koinon guide --agent opencode": "allow"}`,
+		`"bash": {"koinon guide --agent opencode --section managed-cycle": "allow"}`}
+	if err != nil || result.Outcome != "different" || len(result.Different) != 1 || !slices.Equal(result.Missing, wantMissing) ||
+		!strings.Contains(tell.String(), "kept your setting") {
+		t.Fatalf("result %+v, error %v, output %q", result, err, tell.String())
+	}
+	if got, err := os.ReadFile(settings); err != nil || !bytes.Equal(got, original) {
+		t.Fatalf("settings %q, error %v", got, err)
+	}
+}
+
+func TestCodexOfferReadsConfigWhenCommandRulesAreUnreadable(t *testing.T) {
+	root := t.TempDir()
+	config := filepath.Join(root, "config.toml")
+	rules := filepath.Join(root, "rules", "koinon.rules")
+	if err := os.WriteFile(config, []byte("[mcp_servers.koinon]\ncommand = 'k'\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Dir(rules), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("unreadable-target", rules); err != nil {
+		t.Fatal(err)
+	}
+	var tell bytes.Buffer
+	prompted := false
+	result, err := Offer(Options{Family: "codex", CodexHome: root}, Permissions, func(prompt string) (bool, error) {
+		prompted = true
+		if want := "Add them to " + config + "?"; prompt != want {
+			t.Fatalf("prompt %q, want %q", prompt, want)
+		}
+		// A rule that becomes readable at confirmation still needs its own offer.
+		return true, os.Remove(rules)
+	}, &tell)
+	if err != nil || !prompted || result.Outcome != "added" || !slices.Equal(result.AddedSettingsFiles(), []string{config}) ||
+		!slices.Equal(result.Added, CodexPermissions) || !strings.Contains(tell.String(), rules) {
+		t.Fatalf("result %+v, error %v, output %q", result, err, tell.String())
+	}
+	if _, err := os.Stat(rules); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("unoffered command rule was written: %v", err)
+	}
+}
+
+func TestCodexOfferReportsPartialAdd(t *testing.T) {
+	root := t.TempDir()
+	config := filepath.Join(root, "config.toml")
+	rules := filepath.Join(root, "rules", "koinon.rules")
+	if err := os.WriteFile(config, []byte("[mcp_servers.koinon]\ncommand = 'k'\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	// A nonempty directory at the temporary path prevents writing the rule file.
+	blocker := filepath.Join(root, "rules", ".koinon.rules.koinon")
+	if err := os.MkdirAll(filepath.Join(blocker, "occupied"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	var tell bytes.Buffer
+	result, err := Offer(Options{Family: "codex", CodexHome: root}, Permissions, func(prompt string) (bool, error) {
+		if want := "Add them to " + config + " and " + rules + "?"; prompt != want {
+			t.Fatalf("prompt %q, want %q", prompt, want)
+		}
+		return true, nil
+	}, &tell)
+	if err != nil || result.Outcome != "added" || result.Reason == "" || !slices.Equal(result.AddedSettingsFiles(), []string{config}) ||
+		result.AdditionalSettingsFile != rules || !slices.Equal(result.Added, CodexPermissions) ||
+		!strings.Contains(tell.String(), "could not add remaining rules") {
+		t.Fatalf("result %+v, error %v, output %q", result, err, tell.String())
+	}
+	if data, err := os.ReadFile(config); err != nil || !bytes.Contains(data, []byte(CodexPermissions[0])) {
+		t.Fatalf("config %q, error %v", data, err)
+	}
+	if _, err := os.Stat(rules); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("command rules file: %v", err)
+	}
+}
+
+func TestCodexOfferKeepsDifferentConfigWhenCommandRuleWriteFails(t *testing.T) {
+	root := t.TempDir()
+	config := filepath.Join(root, "config.toml")
+	rules := filepath.Join(root, "rules", "koinon.rules")
+	original := []byte("[mcp_servers.koinon]\ncommand = 'k'\ndefault_tools_approval_mode = 'prompt'\n")
+	if err := os.WriteFile(config, original, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(root, "rules", ".koinon.rules.koinon", "occupied"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	var tell bytes.Buffer
+	result, err := Offer(Options{Family: "codex", CodexHome: root}, Permissions, func(prompt string) (bool, error) {
+		if want := "Add them to " + rules + "?"; prompt != want {
+			t.Fatalf("prompt %q, want %q", prompt, want)
+		}
+		return true, nil
+	}, &tell)
+	if err != nil || result.Outcome != "different" || result.SettingsFile != config ||
+		result.AdditionalSettingsFile != rules || !strings.Contains(result.CommandRuleNote, "koinon.rules") ||
+		!strings.Contains(tell.String(), "command rule skipped") || len(result.Added) != 0 {
+		t.Fatalf("result %+v, error %v, output %q", result, err, tell.String())
+	}
+	if data, err := os.ReadFile(config); err != nil || !bytes.Equal(data, original) {
+		t.Fatalf("config %q, error %v", data, err)
+	}
+}
+
 func TestOpenCodePermission(t *testing.T) {
 	guide := `"koinon guide --agent opencode":"allow"`
+	managed := `"koinon guide --agent opencode --section managed-cycle":"allow"`
 	cases := []struct {
 		name, before, outcome string
 		after                 map[string]any // the permission member after add; nil: file unchanged
 	}{
-		{"absent file", "", "added", map[string]any{"koinon_*": "allow", "bash": map[string]any{"koinon guide --agent opencode": "allow"}}},
+		{"absent file", "", "added", map[string]any{"koinon_*": "allow", "bash": map[string]any{
+			"koinon guide --agent opencode": "allow", "koinon guide --agent opencode --section managed-cycle": "allow"}}},
 		{"merge", `{"mcp":{},"permission":{"other_*":"ask","bash":{"sudo *":"deny"}}}`, "added",
-			map[string]any{"other_*": "ask", "bash": map[string]any{"sudo *": "deny", "koinon guide --agent opencode": "allow"}, "koinon_*": "allow"}},
-		{"present", `{"permission":{"koinon_*":"allow","bash":{` + guide + `}}}`, "present", nil},
+			map[string]any{"other_*": "ask", "bash": map[string]any{"sudo *": "deny", "koinon guide --agent opencode": "allow",
+				"koinon guide --agent opencode --section managed-cycle": "allow"}, "koinon_*": "allow"}},
+		{"existing full guide", `{"permission":{"koinon_*":"allow","bash":{` + guide + `}}}`, "added",
+			map[string]any{"koinon_*": "allow", "bash": map[string]any{"koinon guide --agent opencode": "allow",
+				"koinon guide --agent opencode --section managed-cycle": "allow"}}},
+		{"present", `{"permission":{"koinon_*":"allow","bash":{` + guide + "," + managed + `}}}`, "present", nil},
 		{"allow everything", `{"permission":"allow"}`, "present", nil},
 		{"ask everything", `{"permission":"ask"}`, "different", nil},
 		// A different rule leaves the whole file as it is (#449).
 		{"bash action", `{"permission":{"bash":"ask"}}`, "different", nil},
 		{"different server rule", `{"permission":{"koinon_*":"deny","bash":{}}}`, "different", nil},
 		{"different guide rule", `{"permission":{"bash":{` + strings.Replace(guide, "allow", "ask", 1) + `}}}`, "different", nil},
+		{"different managed guide rule", `{"permission":{"bash":{` + strings.Replace(managed, "allow", "deny", 1) + `}}}`, "different", nil},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -564,5 +862,108 @@ func TestInspectBoundsAHeldPipe(t *testing.T) {
 	// Setup's own runs keep waiting for the whole output.
 	if out, err := runCLI(context.Background(), cli); err != nil || !strings.Contains(out, "koinon") {
 		t.Fatalf("setup run: %q %v", out, err)
+	}
+}
+
+func TestClaudeProjectCheckRules(t *testing.T) {
+	dir := t.TempDir()
+	settings := filepath.Join(dir, "settings.json")
+	if err := os.WriteFile(settings, []byte(`{"permissions":{"allow":["mcp__koinon","Bash(koinon *)"]}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	facts := AgyCheckFacts{
+		Source:   "/repo/.koinon/skills/check.md",
+		commands: []string{"go vet ./...", "gofmt -l .", "go test -race -timeout 30m ./..."},
+	}
+	o := Options{Family: "claude", ClaudeConfig: dir, Binary: "koinon", AgyChecks: facts}
+	got, err := Permissions(o, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"Bash(go vet ./...)", "Bash(gofmt -l .)", "Bash(go test -race -timeout 30m ./...)"}
+	if got.Outcome != "missing" || got.ProjectCheckSource != facts.Source || !slices.Equal(got.Missing, want) {
+		t.Fatalf("missing: %+v, want %v", got, want)
+	}
+	var told bytes.Buffer
+	res, err := Offer(o, Permissions, func(string) (bool, error) { return true, nil }, &told)
+	if err != nil || res.Outcome != "added" || !slices.Equal(res.Added, want) {
+		t.Fatalf("offer: %+v, %v", res, err)
+	}
+	if !strings.Contains(told.String(), `claude: project check rules selected by "/repo/.koinon/skills/check.md"`) ||
+		!strings.Contains(told.String(), "apply in all workspaces") {
+		t.Fatalf("offer output: %s", told.String())
+	}
+	if again, err := Permissions(o, false); err != nil || again.Outcome != "present" {
+		t.Fatalf("after add: %+v, %v", again, err)
+	}
+	if err := os.WriteFile(settings, []byte(`{"permissions":{"allow":["mcp__koinon","Bash(koinon *)","Bash(go test *)","Bash(go vet:*)","Bash(gofmt *)"]}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if covered, err := Permissions(o, false); err != nil || covered.Outcome != "present" {
+		t.Fatalf("broader prefix cover: %+v, %v", covered, err)
+	}
+}
+
+func TestCodexProjectCheckRules(t *testing.T) {
+	home := t.TempDir()
+	config := filepath.Join(home, "config.toml")
+	rulesPath := filepath.Join(home, "rules", "koinon.rules")
+	if err := os.WriteFile(config, []byte("[mcp_servers.koinon]\ncommand = 'k'\ndefault_tools_approval_mode = \"approve\"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(rulesPath), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(rulesPath, []byte(codexVerdictRule+"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	facts := AgyCheckFacts{
+		Source:      "/repo/.koinon/skills/check.md",
+		FocusedNote: "Focused Go check rule was not offered here; run setup from the main checkout with an in-place .git directory to offer it.",
+		commands:    []string{"go vet ./...", "gofmt -l .", "go test -race -timeout 30m ./..."},
+	}
+	o := Options{Family: "codex", CodexHome: home, AgyChecks: facts}
+	want := []string{
+		`prefix_rule(pattern=["gofmt", "-l", "."], decision="allow")`,
+	}
+	got, err := Permissions(o, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Outcome != "missing" || got.ProjectCheckSource != facts.Source || got.ProjectCheckNote != "" || !slices.Equal(got.Missing, want) {
+		t.Fatalf("missing: %+v, want %v", got, want)
+	}
+	var told bytes.Buffer
+	res, err := Offer(o, Permissions, func(string) (bool, error) { return true, nil }, &told)
+	if err != nil || res.Outcome != "added" || !slices.Equal(res.Added, want) {
+		t.Fatalf("offer: %+v, %v", res, err)
+	}
+	if !strings.Contains(told.String(), `codex: project check rules selected by "/repo/.koinon/skills/check.md"`) {
+		t.Fatalf("offer output: %s", told.String())
+	}
+	if again, err := Permissions(o, false); err != nil || again.Outcome != "present" {
+		t.Fatalf("after add: %+v, %v", again, err)
+	}
+	if err := os.WriteFile(rulesPath, []byte(codexVerdictRule+"\nprefix_rule(pattern=['gofmt', '-l'], decision='allow')\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if covered, err := Permissions(o, false); err != nil || covered.Outcome != "present" {
+		t.Fatalf("shorter prefix cover: %+v, %v", covered, err)
+	}
+	if err := os.WriteFile(rulesPath, []byte(codexVerdictRule+"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(config, []byte("[mcp_servers.koinon]\ncommand = 'k'\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	both, err := Permissions(o, true)
+	if err != nil || both.Outcome != "added" {
+		t.Fatalf("both files add: %+v, %v", both, err)
+	}
+	if files := both.AddedSettingsFiles(); !slices.Equal(files, []string{config, rulesPath}) {
+		t.Fatalf("added files = %v, want %v", files, []string{config, rulesPath})
+	}
+	if grokRes, err := Permissions(Options{Family: "grok", AgyChecks: facts}, false); err != nil || grokRes.ProjectCheckNote != "" {
+		t.Fatalf("grok leaked focused note: %+v %v", grokRes, err)
 	}
 }

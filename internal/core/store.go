@@ -275,38 +275,38 @@ func openStoreFile(root, name string) (*Store, error) {
 		db.Close()
 		return nil, errors.New("unsupported Go state schema")
 	}
-	// The catalog is checked as found and again after the migration, before any write.
+	// Check the catalog as found. An upgrade also validates the catalog it writes.
 	if err := checkCatalog(db, version); err != nil {
 		db.Close()
 		return nil, err
 	}
-	var links []migrationLink
-	if version > 0 && version < 40 {
-		// The reconciliation of schema 40 reads the paired computers. A missing link file is
-		// no pair; an unreadable one stops the open before the migration, so the one-time
-		// reconciliation is never skipped.
-		st, err := link.ReadState(root)
-		if err != nil {
+	if version < schemaVersion {
+		var links []migrationLink
+		if version > 0 && version < 40 {
+			// The reconciliation of schema 40 reads the paired computers. A missing link file is
+			// no pair; an unreadable one stops the open before the migration, so the one-time
+			// reconciliation is never skipped.
+			st, err := link.ReadState(root)
+			if err != nil {
+				db.Close()
+				return nil, err
+			}
+			links = append(links, migrationLink{pairs: pairRefs(st), now: time.Now().UnixMilli()})
+		}
+		if err := migrate(db, version, schemaVersion, links...); err != nil {
 			db.Close()
 			return nil, err
 		}
-		links = append(links, migrationLink{pairs: pairRefs(st), now: time.Now().UnixMilli()})
-	}
-	if err := migrate(db, version, schemaVersion, links...); err != nil {
-		db.Close()
-		return nil, err
-	}
-	if version < schemaVersion {
 		// A table rebuild frees the old table's pages; return them before the first
 		// write, so the page count that every ceiling reads holds only live pages.
 		if _, err := db.Exec("PRAGMA incremental_vacuum"); err != nil {
 			db.Close()
 			return nil, err
 		}
-	}
-	if err := checkCatalog(db, schemaVersion); err != nil {
-		db.Close()
-		return nil, err
+		if err := checkCatalog(db, schemaVersion); err != nil {
+			db.Close()
+			return nil, err
+		}
 	}
 	if err := configure(db); err != nil {
 		db.Close()
@@ -389,7 +389,7 @@ func checkFormat(db *sql.DB, path string) error {
 	return nil
 }
 
-const schemaVersion = 40
+const schemaVersion = 41
 
 // workItemsV16Columns are the work item columns before schema 17, which its rebuild copies.
 const workItemsV16Columns = `store,work_id,revision,lifecycle,title,criteria,non_goals,proposed_assignee,created_at,created_consumer,
@@ -1003,6 +1003,13 @@ func migrate(db *sql.DB, version, target int, links ...migrationLink) error {
 			}
 		}
 	}
+	if version < 41 && target >= 41 {
+		// Version 41 stores the sender's peer name at send time (#883).
+		if _, err := tx.Exec(`ALTER TABLE messages ADD COLUMN sender_session TEXT NOT NULL DEFAULT '';
+			ALTER TABLE room_posts ADD COLUMN sender_session TEXT NOT NULL DEFAULT '';`); err != nil {
+			return err
+		}
+	}
 	if _, err := tx.Exec(fmt.Sprintf("PRAGMA user_version=%d", target)); err != nil {
 		return err
 	}
@@ -1206,22 +1213,89 @@ func (s *Store) Register(ctx context.Context, r Registration) (Session, error) {
 	if !json.Valid(r.WakeTarget) {
 		return Session{}, ErrInvalid
 	}
-	now := s.now().UnixMilli()
-	tx, err := s.begin(ctx, ordinary)
-	if err != nil {
-		return Session{}, err
+	// Validate the launch and check the exact participant and holder keys inside the
+	// transaction; if a matching wake is in flight, roll back the transaction before
+	// releasing wake.mu to wait, then re-check on the next iteration (#844).
+	var (
+		tx         *writeTx
+		wakeTarget json.RawMessage
+		role       string
+		now        int64
+	)
+	for {
+		now = s.now().UnixMilli()
+		tx, err = s.begin(ctx, ordinary)
+		if err != nil {
+			return Session{}, err
+		}
+		wakeTarget = r.WakeTarget
+		role = ""
+		if r.Family == "deepseek" {
+			if r.LaunchID != "" || r.Subagent {
+				tx.Rollback()
+				return Session{}, ErrInvalid
+			}
+		} else if wakeTarget, role, err = admitLaunch(ctx, tx.Tx, r, directory); err != nil {
+			tx.Rollback()
+			return Session{}, err
+		}
+		waitKeys := []Key{{r.Family, r.ID}}
+		if common != "" && (r.Family == "deepseek" || r.LaunchID != "") {
+			var address, holder string
+			err := tx.QueryRowContext(ctx, `SELECT name,holder_id FROM names WHERE kind='alias' AND family=? AND repository=? AND role=?`,
+				r.Family, common, role).Scan(&address, &holder)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				tx.Rollback()
+				return Session{}, err
+			}
+			if err == nil {
+				if address != "" {
+					waitKeys = append(waitKeys, Key{r.Family, participantKey(address)})
+				}
+				if holder != "" {
+					waitKeys = append(waitKeys, Key{r.Family, holder})
+				}
+			}
+		}
+		rows, err := tx.QueryContext(ctx, `SELECT name FROM names WHERE kind='alias' AND family=? AND holder_id=?`, r.Family, r.ID)
+		if err != nil {
+			tx.Rollback()
+			return Session{}, err
+		}
+		for rows.Next() {
+			var address string
+			if err := rows.Scan(&address); err != nil {
+				rows.Close()
+				tx.Rollback()
+				return Session{}, err
+			}
+			if address != "" {
+				waitKeys = append(waitKeys, Key{r.Family, participantKey(address)})
+			}
+		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			tx.Rollback()
+			return Session{}, err
+		}
+		rows.Close()
+		inFlight := false
+		for _, k := range waitKeys {
+			if s.wake.inFlight[k] != nil {
+				inFlight = true
+				break
+			}
+		}
+		if !inFlight {
+			break
+		}
+		tx.Rollback()
+		if _, err := s.waitWakeInFlightOnce(ctx, waitKeys...); err != nil {
+			return Session{}, err
+		}
 	}
 	defer tx.Rollback()
-	// A native family without a launch registers as a plain peer. A matching launch also
-	// gives the session its role and participant; DeepSeek keeps command registration (#199).
-	role := ""
-	if r.Family == "deepseek" {
-		if r.LaunchID != "" || r.Subagent {
-			return Session{}, ErrInvalid
-		}
-	} else if r.WakeTarget, role, err = admitLaunch(ctx, tx.Tx, r, directory); err != nil {
-		return Session{}, err
-	}
+	r.WakeTarget = wakeTarget
 	// Whether the session was active before this registration decides whether a holding
 	// recorded for it still stands.
 	var wasActive bool
@@ -1350,6 +1424,9 @@ func (s *Store) Mutate(ctx context.Context, r Mutation, retire bool) (Session, e
 	if !validKey(r.Family, r.ID) || r.IfRevision < 1 {
 		return Session{}, ErrInvalid
 	}
+	if err := s.waitWakeInFlight(ctx, Key{r.Family, r.ID}); err != nil {
+		return Session{}, err
+	}
 	duration, err := s.ttl(r.TTLSeconds)
 	if err != nil {
 		return Session{}, err
@@ -1409,7 +1486,13 @@ func (s *Store) Mutate(ctx context.Context, r Mutation, retire bool) (Session, e
 			return Session{}, err
 		}
 	}
-	return result, tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return Session{}, err
+	}
+	if retire {
+		delete(s.wake.lastAgyNotice, Key{r.Family, r.ID})
+	}
+	return result, nil
 }
 
 func (s *Store) List(ctx context.Context) ([]Session, bool, error) {

@@ -3,7 +3,7 @@ pdr: "005"
 title: "Room Conversations and Human Origin"
 status: modified
 created: "2026-10-12"
-updated: "2026-10-26"
+updated: "2026-12-03"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -42,6 +42,8 @@ The reviewed plan answers all three. On 2026-10-12 the maintainer decided the ex
 and that a dashboard post is the maintainer's instruction and approval (#306), and approved
 the plan's room addressing and membership at Gate B (#217 comment 6129177109). On 2026-10-26
 the maintainer removed the exchange bound (#493): agents post in a room without an allowance.
+On 2026-12-01 the maintainer approved decision-board guidance and a skill index for the agent
+primer (#870).
 
 ---
 
@@ -51,8 +53,10 @@ the maintainer removed the exchange bound (#493): agents post in a room without 
 2. Decision 1: Rooms of participants and sessions with their own tools
 3. Decision 2: A maintainer-set allowance for agent posts (deprecated)
 4. Decision 3: A dashboard post is the maintainer's instruction and approval
-5. Conclusion
-6. Document History
+5. Decision 4: Sender session names in delivered messages
+6. Decision 5: Questions and approvals on the decision board
+7. Conclusion
+8. Document History
 
 ---
 
@@ -263,6 +267,193 @@ login.
 - Review when: the first approved verdict for an action that the reviewer rates as needing
   authorization, such as a review status write after v0.13.5, shows whether it accepts the
   verdict; or a Codex release changes which inputs its reviewer trusts.
+- Review outcome, 2026-12-01 (#852): Codex command review refused to open a release pull
+  request despite board approval. The #852 decision below adds a separate way to run
+  supported commands from approved cards.
+
+**Follow-up evidence for Codex command review (#893).** The maintainer's board approval
+remained valid for both actions. Codex's automatic command reviewer rejected both commands
+before execution.
+
+- On 2026-12-02 at 20:52:48 UTC, Robert Capps approved the five configured Claude preflight
+  lenses at the signed heads of the 2026-11-27 work order, including transfer of the tracked
+  source and diff to the configured Claude service. The approved recommendation says,
+  “Approve sending the tracked source and diff that the lenses read to the configured Claude
+  service. The worker keeps the existing forge and Koinon credential isolation.”
+  Codex's reviewer treated the board reply
+  as untrusted evidence when reviewing the #852 run at `1fce1fa`. No worker started.
+  [Source-transfer report](https://github.com/rwcii/koinon/issues/893)
+- On 2026-12-02 at 21:24:50 UTC, Robert Capps approved publication of the defect bundle and
+  squash auto-merge pinned to the head that passed review. The recommendation he approved says
+  to “use squash auto-merge pinned to that head” after CI and the required reviews pass.
+  On 2026-12-03 Codex's reviewer
+  required direct authorization in its chat for the raw merge command on PR #898 at
+  `d964a0a`, even after CI, independent reviews, preflight and `board-verdict` had passed.
+  Claude completed the approved merge at `4bb81f4`. The reviewed and merged trees matched.
+  [Merge report](https://github.com/rwcii/koinon/issues/893#issuecomment-7370260279)
+
+These results establish that the #824 instruction-file wording did not make the reviewer
+accept board evidence in these two cases. The merge approval contained no executable
+command list. It therefore did not exercise the verdict-bound merge described below.
+`koinon verdict exec` supports GitHub merges and Git pushes. The preflight source transfer
+in this report was a separate command.
+
+Decision card creation and editing return `credential_refused` when card text matches
+the shared credential check (#802, WDR 004, Decision 8). PROTOCOL lists its formats.
+
+**Running a command from an approved card (#852).**
+
+- **Decided by:** Robert Capps. **Date:** 2026-12-01, 03:09 UTC, decision board.
+- **Context:** A Codex command review refused to open a release pull request with board
+  approval. Robert said, “This needs to be fixed. All of the Codex agents are misreading
+  this.” The choices were a verdict-bound command, a sentence in each machine's
+  instructions, or bare Git and GitHub command rules. [Issue context](https://github.com/rwcii/koinon/issues/852#issuecomment-7299374724)
+- **Decision:** Robert's verdict was “Approved” for “Add `koinon verdict exec`, so that an
+  approval check sees a verdict-bound command, and install offers one allow rule for it
+  (#852).” [Approved criteria](https://github.com/rwcii/koinon/issues/852#issuecomment-7299401172)
+- **Reason and scope:** The agents' design uses a local entry point so the daemon can check
+  the maintainer's approval and exact target. This decision applies to supported GitHub merges
+  and pushes. The command binding decision below defers pull request creation and generic
+  commands.
+
+The implemented #852 design made these choices, with Codex implementing and Claude coordinating:
+
+- `koinon verdict exec --reference REF -- COMMAND...` reads the local daemon's current
+  approval and checks that it came from the maintainer. It matches the command in the
+  approved snapshot and checks the live repository, PR or ref, and SHA against Where.
+  The item merge form permits a reviewed-head argument and, for a future PR, a PR number
+  in the approved template.
+  After verification it runs the command and records the run against that card. A card
+  with an empty command list cannot authorize a run because it names no argument list.
+  A command requires an approval on a card in progress and returns `verdict_not_approved`
+  for a closed card because the card's work is done.
+- Install and setup offer a native rule for this command per family. The forms for
+  Codex, Claude Code and Antigravity are a `prefix_rule`, a `Bash(koinon verdict exec:*)`
+  rule for the PATH name and installed binary, and an anchored command rule, respectively.
+  These forms permit the Koinon entry point in each family's native syntax. The board
+  check binds each run to its approved command. Codex offers the rule independently of
+  its MCP approval mode because the two settings govern separate entry points.
+- The guide gives every family the card fields and execution steps for supported merges
+  and pushes. It sends an unresolved refusal to the board with the command and reason
+  so the maintainer can act on it while independent work continues. A paired agent can
+  open the card if the first agent cannot.
+- A retained running or completed audit record prevents another run of that verdict and
+  command to avoid overlapping or repeating a mutation. The execution route shares a
+  two-minute deadline across the target check and command to keep requests bounded.
+  If the daemon cannot record the result, the row stays running until daemon startup
+  marks it unknown. The user checks the live target before retrying an unknown result.
+
+- The first implementation uses GitHub.com. Codex and Claude chose the fixed host so
+  the isolated push and merge use the host named by the approved target and the local
+  GitHub CLI credentials.
+- The agents' push design uses a fresh bare repository and takes only Git objects from
+  the checkout. `GIT_CONFIG_NOSYSTEM=1` and `GIT_CONFIG_GLOBAL=/dev/null` keep system,
+  user and checkout configuration, hooks and URL rewrites out of the network command.
+  The runner disables redirects and uses the `gh` credential helper. Git 2.32 introduced
+  `GIT_CONFIG_GLOBAL`, so `verdict exec` requires that version for pushes. These design
+  choices apply to `verdict exec` pushes. [Issue #852](https://github.com/rwcii/koinon/issues/852)
+
+**Command binding (#852).**
+
+- **Decided by:** Robert Capps.
+- **Date:** Decision board, 2026-12-01, 03:17 UTC. Robert approved, with no note, a card
+  titled “Choose the commands that verdict exec can bind to an exact target”.
+- **Context:** A precheck of the PR creation branch could confirm the approved target before
+  execution, or the operation could enforce the target when it ran.
+- **Decision:** Robert approved “Bind supported commands to their target and defer commands
+  that cannot enforce the binding.”
+- **Reason and scope:** The card's text, written by the author: “A ref can also change
+  between its lookup and the operation.” The agents' design binds the repository, PR or
+  branch, and SHA to the card. A direct merge uses GitHub's head match. A push names the
+  full source commit and uses the approved destination lease, including an empty lease for
+  branch creation. Release PR creation and general commands wait until the operation can
+  enforce the approved target at execution.
+
+The merge target follows [WDR 004, Decision 8](../../engineering/wdr/004-publication-and-verification.md#9-decision-8-preflight-and-the-maintainers-approval-before-develop-the-maintainer-merges-main).
+
+**Approval of an item and its work-branch pushes (#852).**
+
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-02 17:32:35 UTC, decision board.
+- **Context:** Requiring a card for every new commit repeated the same approval through
+  each fix and preflight. Robert said, “1 card per commit is bullshit.” The choices were
+  to keep approvals bound to each head or approve the item's work while retaining the
+  reviewed-head binding for the merge.
+- **Decision:** Robert's verdict was “Approved” on the option that “a verdict on an item
+  approves all of its work. That is the pushes of its own work branch (fast-forward, no
+  force push), its fix rounds and preflight runs inside the approved scope, and its merge
+  at the head that passed review. Only the merge stays bound to one head.”
+- **Reason and scope:** One approval covers the item's scoped work. The approved
+  recommendation, written by the coordinator, says “A new card comes only for a scope
+  change, a High that stays open after its fix, the same finding a second time, or an action
+  outside the item.” Under “Fast or complete”, it says “The merge stays bound to the reviewed
+  head, as execute step 7 says. Releases, installs, settings and pushes to develop or main
+  still need your card.” The recommendation names the location for the project wording
+  in its first step, “Koinon AGENTS.md: a verdict on an item approves all of its work.”
+- **Agents' guidance wording:** `AGENTS.md` and the catalog guidance block state the
+  item scope alongside the original #824 wording.
+- **Agents' implementation design:** Use Where `OWNER/REPO:refs/heads/WORK-BRANCH#PR->BASE`
+  for a card that authorizes both the item's pushes and its merge. The push command
+  names the same work branch as source and destination. The daemon pins the local
+  commit in its isolated Git directory and Git enforces the non-force update. The
+  audit admits a different source SHA after completion and prevents concurrent runs
+  of the same command on one verdict. The branch-only and exact-lease forms remain
+  available for push-only approvals.
+- The item's approved merge command names the PR and strategy with literal
+  `sha=REVIEWED_HEAD`. The caller supplies the full head SHA in that argument. The
+  daemon verifies that this is the open PR's live head and the head of the named
+  same-repository work branch, with the approved live base. As the agents' design for
+  proving that the head passed review, the daemon reads the base's required status check
+  names from active GitHub rulesets and classic protection. It reads the exact head's
+  status rollup for this pull request, requires each named check to pass as GitHub
+  defines it, and leaves the approval marker `board-verdict` out of that check.
+  In projects that share a GitHub account, independent review procedures establish
+  who reviewed the commit (WDR 004, Decision 8).
+  A base with no other required checks gives the item command no review evidence.
+  In that case a merge-only card lets the maintainer approve the exact reviewed head.
+  GitHub checks the submitted SHA at merge time. The audit records the actual head.
+  A changed card revision requires its own verdict. The fixed-head merge form remains
+  available. Koinon's executor and status script leave all Koinon promotion merges to
+  the maintainer (WDR 004, Decision 8).
+- For an item card, Koinon's `board-verdict.sh` uses an approved card in progress
+  and the named work branch. It refuses `main`, `develop` and the base branch as the
+  work branch, just as the item executor does. Protected-branch pushes use separate
+  approvals. It checks the live target and Koinon's
+  `preflight`, `peer-review` and `refusal-review` commit statuses before posting
+  `board-verdict` on the exact head (WDR 004, Decision 8). WDR 003, Decision 3
+  governs independent review and its metadata. The item's reviewed head can
+  change through fix rounds without another card. The approval covers the item's scope,
+  work branch and base and, for a numbered item card, the named PR.
+
+**Item approval before the pull request exists (#852).**
+
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-02 20:42:30 UTC, decision board.
+- **Context:** Preflight found that qualifying the original #824 sentence changed the
+  wording that Robert approved. GitHub assigns a PR number after the first push, so
+  requiring that number in every item approval would repeat the verdict before merge.
+  The choices were to require a numbered PR or bind an item to the work branch and
+  base at approval time and resolve the PR at execution.
+- **Decision:** Robert's verdict was "Approved", with no note, for "Keep the original
+  board authority statement and let an item approval bind its future PR". The approved
+  recommendation says "Keep the original #824 sentence verbatim in AGENTS.md and
+  setup.guidance. State the approved item scope beside it and specify that an approved
+  verdict applies to the card's current revision." It also says "Add the item Where form
+  OWNER/REPO:refs/heads/WORK-BRANCH->BASE." and "Require one open PR from that exact
+  work branch in the same repository to the approved base. Match the caller's PR number,
+  live branch and PR head, and the required checks on the exact SHA."
+- **Agents' wording:** Introduce the verbatim #824 text as applying to separate-action
+  cards so the adjacent item-approval rule governs the full scope of item cards.
+- **Reason and scope:** The work branch and base identify the item before publication.
+  The card's merge template specifies the repository and method and uses literal
+  `ITEM_PR` in the merge endpoint and `sha=REVIEWED_HEAD`. At execution, the caller
+  supplies the number of the only open PR from the approved branch in the approved
+  repository to the approved base, and its reviewed SHA. The executor verifies the
+  number, PR, live work branch and required checks on that SHA. Koinon's status script
+  makes the same target check and applies Koinon's review policy. GitHub enforces
+  the SHA during a direct merge and applies the branch rules. Numbered item cards
+  and fixed-head merge-only cards remain available. PR creation follows the project's
+  existing procedure.
 
 ### Alternatives Considered
 
@@ -273,6 +464,9 @@ login.
 | No change (#824) | Each Codex session asks the maintainer in its own conversation after a verdict | Repeats the approval that the verdict gives |
 | Extra presence check | A password or system authentication at dashboard login before posts count | Adds work for no gain on a machine only the maintainer uses |
 | Body prefix | Mark origin with text in the body | A peer can type the same text |
+| Machine instructions only (#852) | Add a sentence recognizing board approval | Requires configuration on each machine and still depends on the command reviewer's interpretation |
+| Bare Git and GitHub permissions (#852) | Allow the merge and push commands directly | They carry no check of the card, approved repository or target |
+| Approve unbound PR creation (#852) | Check the source branch before creating the PR | The branch can move between the check and creation |
 
 ### Rationale
 
@@ -292,17 +486,99 @@ agent's terminal.
 
 ---
 
-## Conclusion
+## 5. Decision 4: Sender session names in delivered messages
+
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-02 16:50:49 UTC.
+- **Context:** The observer record needs to identify the session that sent its approval.
+  A participant address can change holders between a send and a peer-list read. The
+  options were to add the session name to the message or resolve the address when the
+  recipient reads it.
+- **Decision:** Robert's decision-board verdict was “Approved” on the option that
+  “adds one field to each delivered message: the sender's own session (peer) name,
+  set by the daemon from the caller's identity, next to today's address.”
+- **Reason and scope:** Save the verified local peer name as `sender_session` at send
+  time, alongside the reply address in `sender_name`. The value stays fixed after
+  address succession. This includes both inboxes, room transcripts and inbox copies,
+  and decision deliveries that carry a sender. The implementation uses `maintainer`
+  for new local maintainer deliveries and an empty string when the envelope has no
+  verified session name, including existing rows and the current paired-computer wire
+  format. [Issue #883](https://github.com/rwcii/koinon/issues/883)
+
+---
+
+## 6. Decision 5: Questions and approvals on the decision board
+
+**Decided by** Robert Capps. **Date** 2026-12-01, decision board. The primer card was
+approved at 23:03 UTC and the follow-up card at 23:04 UTC.
+
+### Context
+
+On 2026-10-26 Robert asked, “how would I know there were decisions if they were not
+posted to the decision board?” On 2026-10-27 he said, “remember, we have a decisions
+board for a reason.” On 2026-12-01 he asked, “Does our agent how-to primer on Koinon
+(received on first connect) include description of the Koinon tools and skills, and how
+and when to use them? I am constantly reminding the agents to not place things in the
+chat transcript and idle, and to use the decision board.”
+His follow-up question was “are there other items we should cover here?”
+[Maintainer approval and primer scope](https://github.com/rwcii/koinon/issues/870#issuecomment-7328724729)
+[Follow-up approval and scope](https://github.com/rwcii/koinon/issues/870#issuecomment-7328763431)
+
+The options were to update the record and guide alone or also update the first-connect
+instructions. The follow-up options were to include the five rules in this change or
+defer them to another pull request.
+
+### Decision
+
+The recommendation Robert approved on 2026-12-01 at 23:03 UTC says:
+
+> each question or request for the maintainer goes on the board with decision_create at once,
+> never only in the chat or the terminal. After the card, the agent continues the work that
+> can proceed. Only the action that the card asks for waits for the verdict.
+
+It also directs the first-connect instructions to say “read `koinon guide --agent FAMILY`
+at the start of each session; the board rule; the no-idle rule.”
+
+Robert also approved five rules for the guide:
+
+1. The author of an approved card does the work and runs its command. Robert, 2026-12-01:
+   “I thought I was approving the change. The agent should complete it.”
+2. File an issue at once for a defect found during use. Robert, 2026-10-13: “If you find
+   a bug during use, file them. Don't let it drop.”
+3. File an issue for deferred work. Robert, 2026-11-14: “File an issue to track any item
+   we push off, so it's not lost.”
+4. The recommendation Robert approved on the decision board at 23:04 UTC on 2026-12-01
+   says “A tool or approval check refuses an approved action: the agent opens a card at
+   once with the exact command and the refusal text, and keeps working.” The approval
+   followed a direction to open the card in the same minute, relayed that day.
+5. The recommendation Robert approved on 2026-12-01 at 23:04 UTC says “Public text
+   (issues, PRs, comments) uses synthetic data: no private names, paths, addresses or other
+   workspaces. A leak is deleted and reposted, because an edit keeps its history.” The
+   approval addressed a workspace disclosed in an issue on 2026-12-01 and an address
+   disclosed in a review on 2026-11-06.
+
+### Reason and scope
+
+The first-connect text reaches agents before they read the guide. It states the session-start
+command, board rule, rule for continuing work, and rules 1 and 4. The guide carries all five
+rules and one index line for each shipped skill. An agent receives the new instructions on
+its next connection to an updated server.
+
+---
+
+## 7. Conclusion
 
 #217 requests rooms, an ordered conversation and a bound on agent exchanges. The maintainer
 decided that a dashboard post is the maintainer's instruction and approval, because only the
 maintainer can reach the local bridge, and approved participant membership and the room tools
 at Gate B. The maintainer first set the bound as an allowance set in the dashboard and refilled
 by maintainer posts, then removed it on 2026-10-26 (#493): agents post without an allowance.
+The first-connect instructions and guide tell agents to use the decision board for maintainer
+questions and continue the work that can proceed (#870).
 
 ---
 
-## Document History
+## 8. Document History
 
 | Date       | Change           |
 | ---------- | ---------------- |
@@ -315,3 +591,11 @@ by maintainer posts, then removed it on 2026-10-26 (#493): agents post without a
 | 2026-10-26 | Decision 2 deprecated: the maintainer declined the room allowance on the decision board (493-4); agents post without an allowance (#493) |
 | 2026-10-26 | Decision 3 and its Rationale: a maintainer client through `koinon mcp --maintainer` also sends as the maintainer, as accepted PDR 009 Decision 3 decides (#470) |
 | 2026-11-28 | Decision 3: the maintainer's board verdicts are stated in `AGENTS.md` and the catalog guidance block, a file that Codex's command reviewer trusts; the reviewer's acceptance is not yet established (#824) |
+| 2026-12-01 | Decision 3: reviewed the #824 guidance after a Codex command review refused an approved release PR (#852). |
+| 2026-12-01 | Decision 3: bind command execution to a current maintainer verdict and the card's live target (#852) |
+| 2026-12-01 | Decision 5: Record the board and agent workflow rules, the first-connect instructions, and the guide's skill index (#870) |
+| 2026-12-02 | Decision 3: add item approval alongside the #824 separate-action wording, and record the exact reviewed-head merge design (#852) |
+| 2026-12-02 | Decision 4: store the sender's verified peer name in delivered messages (#883) |
+| 2026-12-02 | Decision 3: document the item-card status checks and shared credential format coverage (#852, #802) |
+| 2026-12-03 | Decision 5: quote the approved primer and public-text rules (#870) |
+| 2026-12-03 | Decision 3: record Codex command review outcomes for an approved source transfer and a reviewed-head merge (#893) |

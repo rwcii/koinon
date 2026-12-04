@@ -83,6 +83,11 @@ func TestDecisionReadsGiveTheRecordForm(t *testing.T) {
 	}
 	data, _ = json.Marshal(page)
 	generated("pending", string(data))
+	// #909: the summary keeps the verdict and the record instruction, without the card text.
+	if short := page.Summarized(); len(short.Deliveries) != 1 || short.Deliveries[0].Entry != "" || short.Deliveries[0].VerdictID != v.ID ||
+		short.Deliveries[0].Verdict != "approved" || short.Record == nil || page.Deliveries[0].Entry != entry {
+		t.Fatalf("summary: %+v; full after the summary: %+v", short, page)
+	}
 	var message string
 	if err := s.db.QueryRow(`SELECT body FROM messages WHERE decision_verdict=?`, v.ID).Scan(&message); err != nil ||
 		message != verdictMessageBody("REC-1", "approved", v.ID, entry) || !strings.Contains(message, decisionRecordInstruction) ||
@@ -169,6 +174,22 @@ func TestDecisionListRepository(t *testing.T) {
 	}
 	if page, err := s.DecisionList(ctx, f.holderKey, "mine", 0, 0); err != nil || len(page.Items) != 1 || page.Items[0].AuthorRepository != elsewhere.Repository {
 		t.Fatalf("mine: %+v %v", page, err)
+	}
+	// The unrelated rows before the second match must not count toward the limit.
+	mustCreate(t, s, f.holderKey, "REC-6", DecisionFields{Title: ptr("Second repository item"), Kind: ptr("decision")})
+	for _, filter := range []string{"waiting", "active"} {
+		page, err := s.decisionList(ctx, f.peerKey, filter, f.holder.Repository, 0, 1)
+		if err != nil || len(page.Items) != 1 || page.Items[0].Reference != "REC-3" || page.NextAfter == nil {
+			t.Fatalf("first filtered %s page: %+v %v", filter, page, err)
+		}
+		page, err = s.decisionList(ctx, f.peerKey, filter, f.holder.Repository, *page.NextAfter, 1)
+		if err != nil || len(page.Items) != 1 || page.Items[0].Reference != "REC-6" || page.More {
+			t.Fatalf("second filtered %s page: %+v %v", filter, page, err)
+		}
+	}
+	page, err := s.decisionList(ctx, f.peerKey, "waiting", f.holder.Repository+"-prefix", 0, 1)
+	if err != nil || len(page.Items) != 0 {
+		t.Fatalf("repository match must be exact: %+v %v", page, err)
 	}
 	if item, err := s.DecisionGet(ctx, f.peerKey, "REC-5"); err != nil || item.AuthorRepository != elsewhere.Repository {
 		t.Fatalf("get: %q %v", item.AuthorRepository, err)

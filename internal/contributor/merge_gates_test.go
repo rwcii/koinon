@@ -1,14 +1,18 @@
 package contributor
 
 import (
+	"bufio"
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/rwcii/koinon/internal/library"
 )
@@ -35,7 +39,7 @@ fi
 if [ "$1" = pr ]; then
 	case "$*" in
 	*--jq*) cat "$FAKE/head" ;;
-	*) jq -cn --arg h "$(cat "$FAKE/head")" '{headRefOid: $h, baseRefName: "develop"}' ;;
+	*) jq -cn --arg h "$(cat "$FAKE/head")" --arg b "$(cat "$FAKE/base" 2>/dev/null || echo develop)" '{headRefOid: $h, baseRefName: $b}' ;;
 	esac
 	exit 0
 fi
@@ -47,8 +51,9 @@ fields=
 while [ $# -gt 0 ]; do
 	case $1 in
 	--paginate) ;;
+	--hostname) shift ;;
 	--jq) filter=$2; shift ;;
-	-X) method=$2; shift ;;
+	-X | --method) method=$2; shift ;;
 	-f | -F) fields="$fields
 $2"; shift ;;
 	*) endpoint=$1 ;;
@@ -66,6 +71,18 @@ case "$method $endpoint" in
 	;;
 "GET user")
 	echo '{"login": "synthetic-author"}' | jq -r "$filter"
+	;;
+"GET "*/pulls)
+	cat "$FAKE/item-prs.json"
+	;;
+"GET "*/pulls/42)
+	jq -r "$filter" "$FAKE/item-pr.json"
+	;;
+"GET "*/git/ref/heads/*)
+	jq -r "$filter" "$FAKE/item-ref.json"
+	;;
+"GET "*/status?per_page=100)
+	cat "$FAKE/item-status.json"
 	;;
 "GET "*/commits/*/status)
 	fails=$(cat "$FAKE/status-read-fail" 2>/dev/null || echo 0)
@@ -113,7 +130,8 @@ cat "$FAKE/card.json"
 
 // fakeWorker is a claude worker. It logs its directory and whether a forge or Koinon
 // variable reached it, and answers with the verdict in $FAKE/verdict-LENS: APPROVE, REJECT,
-// NONE (no verdict line) or EXIT (a failed worker).
+// NONE (no verdict line) or EXIT (a failed worker). A fixture can supply its raw JSON
+// answer and exit status independently.
 const fakeWorker = `#!/bin/sh
 prompt=$(cat)
 lens=$(printf '%s\n' "$prompt" | sed -n 's/^You are the \([a-z-]*\) lens.*/\1/p')
@@ -122,8 +140,16 @@ lens=$(printf '%s\n' "$prompt" | sed -n 's/^You are the \([a-z-]*\) lens.*/\1/p'
 	echo "GH_TOKEN=${GH_TOKEN:-unset} GITHUB_TOKEN=${GITHUB_TOKEN:-unset} KOINON_LAUNCH_ID=${KOINON_LAUNCH_ID:-unset} GH_CONFIG_DIR=${GH_CONFIG_DIR:-unset}"
 	echo "memory-off=${CLAUDE_CODE_DISABLE_AUTO_MEMORY:-unset} instructions-off=${CLAUDE_CODE_DISABLE_CLAUDE_MDS:-unset} args=$*"
 } >> "$FAKE/workers"
+if [ -f "$FAKE/block-$lens" ]; then
+	while [ -f "$FAKE/block-$lens" ]; do sleep 0.05; done
+fi
+if [ -f "$FAKE/answer-$lens.json" ]; then
+	cat "$FAKE/answer-$lens.json"
+	exit "$(cat "$FAKE/exit-$lens" 2>/dev/null || echo 1)"
+fi
 verdict=$(cat "$FAKE/verdict-$lens" 2>/dev/null || echo APPROVE)
 [ "$verdict" != EXIT ] || exit 3
+[ "$verdict" != HANG ] || exec sleep 3
 report="Synthetic $lens report."
 case $lens in
   code) report="$report
@@ -134,12 +160,24 @@ esac
 [ "$verdict" = NONE ] || report="$report
 
 VERDICT: $verdict"
-jq -n --arg r "$report" '{result: $r, session_id: "synthetic", usage: {input_tokens: 10, output_tokens: 2},
-  modelUsage: {"example-review-model": {}}, total_cost_usd: 0.01}'
+models=$(cat "$FAKE/models-$lens" 2>/dev/null || printf '%s' '{"example-review-model": {}}')
+jq -n --arg r "$report" --argjson models "$models" '{result: $r, session_id: "synthetic", usage: {input_tokens: 10, output_tokens: 2},
+  modelUsage: $models, total_cost_usd: 0.01}'
 `
 
 type gateEnv struct {
 	fake, bin string
+}
+
+func setMalformedHostGitConfig(t *testing.T) {
+	t.Helper()
+	config := filepath.Join(t.TempDir(), "gitconfig")
+	if err := os.WriteFile(config, []byte("[invalid\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "0")
+	t.Setenv("GIT_CONFIG_SYSTEM", config)
+	t.Setenv("GIT_CONFIG_GLOBAL", config)
 }
 
 func newGateEnv(t *testing.T) gateEnv {
@@ -206,7 +244,7 @@ func card(verdict string, revision, approved int, text string) string {
 }
 
 func TestBoardVerdictScript(t *testing.T) {
-	names := "rwcii/koinon#42@" + gateHead
+	names := "rwcii/koinon#42->develop@" + gateHead
 	for _, c := range []struct {
 		name, card, prHead, want string
 		args                     []string
@@ -214,14 +252,17 @@ func TestBoardVerdictScript(t *testing.T) {
 	}{
 		{"approval of the exact head", card("approved", 3, 3, names), gateHead, "board-verdict: success on " + gateHead, nil, true},
 		{"the pull request moved", card("approved", 3, 3, names), strings.Repeat("f", 40), "a new head needs a new card", nil, false},
+		{"the pull request base moved", card("approved", 3, 3, names), gateHead, "is not the target rwcii/koinon#42->main@" + gateHead, nil, false},
+		{"maintainer promotion", card("approved", 3, 3, "rwcii/koinon#42->main@"+gateHead), gateHead, "the maintainer merges Koinon promotion pull requests", nil, false},
+		{"old merge form", card("approved", 3, 3, "rwcii/koinon#42@"+gateHead), gateHead, "is not the target " + names, nil, false},
 		{"declined", card("declined", 3, 3, names), gateHead, "has no approval (verdict: declined)", nil, false},
 		{"no verdict", card("", 3, 0, names), gateHead, "has no approval (verdict: none)", nil, false},
 		{"approval of an earlier revision", card("approved", 4, 3, names), gateHead, "approval is for revision 3", nil, false},
-		{"the target only in other card text", strings.Replace(card("approved", 3, 3, "koinon"), `"where":"koinon"`, `"where":"koinon","commands":["scripts/board-verdict.sh --as FAMILY:ID 42 `+gateHead+` MERGE-42"],"context":"PR #42 at `+gateHead+`"`, 1), gateHead, "is not the target rwcii/koinon#42@" + gateHead, nil, false},
-		{"a target without the head", card("approved", 3, 3, "rwcii/koinon#42@"+strings.Repeat("e", 40)), gateHead, "is not the target", nil, false},
-		{"a target of another pull request", card("approved", 3, 3, "rwcii/koinon#421@"+gateHead), gateHead, "is not the target", nil, false},
-		{"the target with more text", card("approved", 3, 3, "rwcii/koinon#42@"+gateHead+" and rwcii/koinon#43@"+gateHead), gateHead, "is not the target", nil, false},
-		{"a target in another repository", card("approved", 3, 3, "other/koinon#42@"+gateHead), gateHead, "is not the target", nil, false},
+		{"the target only in other card text", strings.Replace(card("approved", 3, 3, "koinon"), `"where":"koinon"`, `"where":"koinon","commands":["scripts/board-verdict.sh --as FAMILY:ID 42 `+gateHead+` MERGE-42"],"context":"PR #42 at `+gateHead+`"`, 1), gateHead, "is not the target rwcii/koinon#42->develop@" + gateHead, nil, false},
+		{"a target without the head", card("approved", 3, 3, "rwcii/koinon#42->develop@"+strings.Repeat("e", 40)), gateHead, "is not the target", nil, false},
+		{"a target of another pull request", card("approved", 3, 3, "rwcii/koinon#421->develop@"+gateHead), gateHead, "is not the target", nil, false},
+		{"the target with more text", card("approved", 3, 3, "rwcii/koinon#42->develop@"+gateHead+" and rwcii/koinon#43->develop@"+gateHead), gateHead, "is not the target", nil, false},
+		{"a target in another repository", card("approved", 3, 3, "other/koinon#42->develop@"+gateHead), gateHead, "is not the target", nil, false},
 		{"short head", card("approved", 3, 3, names), gateHead, "full 40-character commit hash", []string{"--as", "claude:synthetic", "42", "0123456", "MERGE-42"}, false},
 		{"no caller", card("approved", 3, 3, names), gateHead, "--as FAMILY:ID is required", []string{"42", gateHead, "MERGE-42"}, false},
 		{"--as without a value", card("approved", 3, 3, names), gateHead, "--as needs FAMILY:ID", []string{"--as"}, false},
@@ -230,6 +271,9 @@ func TestBoardVerdictScript(t *testing.T) {
 			e := newGateEnv(t)
 			e.write(t, "card.json", c.card)
 			e.write(t, "head", c.prHead+"\n")
+			if c.name == "the pull request base moved" || c.name == "maintainer promotion" {
+				e.write(t, "base", "main\n")
+			}
 			args := c.args
 			if args == nil {
 				args = []string{"--as", "claude:synthetic", "42", gateHead, "MERGE-42"}
@@ -286,6 +330,76 @@ func TestBoardVerdictScript(t *testing.T) {
 	}
 }
 
+func TestBoardVerdictItemScript(t *testing.T) {
+	const where = "rwcii/koinon:refs/heads/fix/example#42->develop"
+	for _, tc := range []struct {
+		name, source, repo, remote, state, current, matches, want string
+		revision, verdict                                         int
+		future                                                    bool
+	}{
+		{name: "reviewed item"},
+		{name: "future item reviewed", future: true, matches: "42"},
+		{name: "future item fork excluded", future: true, matches: "42 fork"},
+		{name: "future item fork only", future: true, matches: "fork", want: "must be the only open pull request"},
+		{name: "future item ambiguous", future: true, matches: "42 43", want: "must be the only open pull request"},
+		{name: "future item wrong PR number", future: true, matches: "43", want: "must be the only open pull request"},
+		{name: "moved PR", current: strings.Repeat("f", 40), want: "is at"},
+		{name: "moved source branch", remote: strings.Repeat("f", 40), want: "work branch is no longer at"},
+		{name: "fork", repo: "somebody/koinon", want: "not open at the approved source"},
+		{name: "wrong branch", source: "fix/other", want: "not open at the approved source"},
+		{name: "failed review", state: "failure", want: "must pass"},
+		{name: "missing review", state: "absent", want: "must pass"},
+		{name: "edited revision", revision: 4, verdict: 3, want: "approval is for revision 3"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newGateEnv(t)
+			defaultTo := func(value, fallback string) string {
+				if value == "" {
+					return fallback
+				}
+				return value
+			}
+			revision, verdict := tc.revision, tc.verdict
+			if revision == 0 {
+				revision, verdict = 3, 3
+			}
+			where := where
+			if tc.future {
+				where = strings.Replace(where, "#42", "", 1)
+				var pages []string
+				for _, match := range strings.Fields(tc.matches) {
+					number, repo := match, "rwcii/koinon"
+					if match == "fork" {
+						number, repo = "44", "fork/koinon"
+					}
+					pages = append(pages, fmt.Sprintf(`[{"number":%s,"state":"open","head":{"ref":"fix/example","repo":{"full_name":"%s"}},"base":{"ref":"develop"}}]`, number, repo))
+				}
+				e.write(t, "item-prs.json", strings.Join(pages, "\n"))
+			}
+			e.write(t, "card.json", strings.Replace(card("approved", revision, verdict, where), `"reference":`, `"state":"in_progress","reference":`, 1))
+			current := defaultTo(tc.current, gateHead)
+			e.write(t, "head", current)
+			e.write(t, "item-pr.json", fmt.Sprintf(`{"state":"open","head":{"sha":"%s","ref":"%s","repo":{"full_name":"%s"}},"base":{"ref":"develop"}}`,
+				current, defaultTo(tc.source, "fix/example"), defaultTo(tc.repo, "rwcii/koinon")))
+			e.write(t, "item-ref.json", fmt.Sprintf(`{"object":{"sha":"%s"}}`, defaultTo(tc.remote, gateHead)))
+			states := `{"context":"preflight","state":"success"},{"context":"refusal-review","state":"success"}`
+			if tc.state != "absent" {
+				states += fmt.Sprintf(`,{"context":"peer-review","state":"%s"}`, defaultTo(tc.state, "success"))
+			}
+			e.write(t, "item-status.json", `{"statuses":[`+states+`]}`)
+			out, err := e.run(t, t.TempDir(), "board-verdict.sh", nil, "--as", "codex:synthetic", "42", gateHead, "MERGE-42")
+			posted := strings.Contains(e.read("statuses.jsonl"), `"context":"board-verdict"`)
+			if tc.want == "" {
+				if err != nil || !posted {
+					t.Fatalf("err %v, posted %v, output %s", err, posted, out)
+				}
+			} else if err == nil || posted || !strings.Contains(out, tc.want) {
+				t.Fatalf("err %v, posted %v, output %s, want %q", err, posted, out, tc.want)
+			}
+		})
+	}
+}
+
 // writeResult writes a run folder as scripts/preflight-run.sh does.
 func writeResult(t *testing.T, reports, head, mergeBase, run string, approved bool, usage bool) string {
 	t.Helper()
@@ -323,7 +437,9 @@ func publishRepository(t *testing.T, e gateEnv) (string, string, string) {
 	repo := gateRepository(t, e, true)
 	git := func(args ...string) string {
 		t.Helper()
-		out, err := exec.Command("git", append([]string{"-C", repo}, args...)...).Output()
+		cmd := exec.Command("git", append([]string{"-C", repo}, args...)...)
+		cmd.Env = append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+os.DevNull)
+		out, err := cmd.Output()
 		if err != nil {
 			t.Fatalf("git %v: %v", args, err)
 		}
@@ -336,6 +452,41 @@ func publishRepository(t *testing.T, e gateEnv) (string, string, string) {
 }
 
 func TestPreflightPublishScript(t *testing.T) {
+	catalog, err := library.Embedded("v9.9.9")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const itemID = "setup.preflight-report-check"
+	targets, err := catalog.Targets("codex", "project", itemID)
+	if err != nil || len(targets) != 1 {
+		t.Fatalf("catalog targets for %s: %v, %v", itemID, targets, err)
+	}
+	target := targets[0]
+	if target.Path != "scripts/koinon-preflight-report-check.sh" {
+		t.Fatalf("unexpected catalog target for %s: %q", itemID, target.Path)
+	}
+	checker := filepath.Join(t.TempDir(), filepath.Base(target.Path))
+	if err := os.WriteFile(checker, target.Expected, 0600); err != nil {
+		t.Fatal(err)
+	}
+	credentialPatterns := func(path string) string {
+		t.Helper()
+		out, err := exec.Command("sh", path, "--pattern", "secrets").CombinedOutput()
+		if err != nil || len(out) == 0 {
+			t.Fatalf("read checker patterns: %v %s", err, out)
+		}
+		return string(out)
+	}
+	if credentialPatterns(checker) != credentialPatterns(filepath.Join(root(t), "scripts", "preflight-report-check.sh")) {
+		t.Fatal("installed report checker and publisher use different credential patterns")
+	}
+	checkReport := func(t *testing.T, report, home string) (string, error) {
+		t.Helper()
+		cmd := exec.Command("sh", checker, report)
+		cmd.Env = append(os.Environ(), "HOME="+home)
+		out, err := cmd.CombinedOutput()
+		return string(out), err
+	}
 	statusOf := func(e gateEnv) string {
 		var last string
 		for _, line := range strings.Split(strings.TrimSpace(e.read("statuses.jsonl")), "\n") {
@@ -349,6 +500,7 @@ func TestPreflightPublishScript(t *testing.T) {
 		return e.run(t, repo, "preflight-publish.sh", []string{"PREFLIGHT_REPORTS=" + reports}, "42")
 	}
 	t.Run("posts once for the exact head", func(t *testing.T) {
+		setMalformedHostGitConfig(t)
 		e := newGateEnv(t)
 		repo, head, base := publishRepository(t, e)
 		reports := t.TempDir()
@@ -414,26 +566,131 @@ func TestPreflightPublishScript(t *testing.T) {
 		}
 	})
 	t.Run("a report with a secret or a private path", func(t *testing.T) {
+		const home = "/synthetic/custom-home"
 		for _, text := range []string{"token ghp_" + strings.Repeat("A", 36), "see /home/someone/.ssh/id_ed25519", "-----BEGIN OPENSSH PRIVATE KEY-----",
 			"key sk-proj-" + strings.Repeat("a", 30), "token eyJhbGciOiJIUzI1.eyJzdWIiOiIxMjM0", "the account is someone@example.com",
-			"see /var/home/someone/notes"} {
+			"see /var/home/someone/notes", "see " + home + "/notes"} {
 			e := newGateEnv(t)
 			repo, head, base := publishRepository(t, e)
 			reports := t.TempDir()
 			dir := writeResult(t, reports, head, base, "20261123T000000Z-0000000001", true, true)
-			os.WriteFile(filepath.Join(dir, "code.md"), []byte(text+"\nVERDICT: APPROVE\n"), 0600)
-			out, err := publish(t, e, repo, reports)
+			report := filepath.Join(dir, "code.md")
+			if err := os.WriteFile(report, []byte(text+"\nVERDICT: APPROVE\n"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if out, err := checkReport(t, report, home); err == nil || !strings.Contains(out, "has a secret, a private path or an email address") || strings.Contains(out, text) {
+				t.Fatalf("catalog checker result: %v %s", err, out)
+			}
+			out, err := e.run(t, repo, "preflight-publish.sh", []string{"PREFLIGHT_REPORTS=" + reports, "HOME=" + home}, "42")
 			if err == nil || !strings.Contains(out, "has a secret, a private path or an email address") || strings.Contains(e.read("calls"), "POST") {
 				t.Fatalf("%q: %v %s", text, err, out)
 			}
 		}
 	})
+	t.Run("blocks every shared credential format and the current home", func(t *testing.T) {
+		const syntheticHome = "/synthetic-private-root"
+		for name, text := range map[string]string{
+			"private key block":               "-----BEGIN OPENSSH PRIVATE KEY-----",
+			"GitHub token":                    "ghp_" + strings.Repeat("A", 36),
+			"GitHub fine-grained token":       "github_pat_" + strings.Repeat("a", 24),
+			"AWS access key":                  "AKIA" + strings.Repeat("Q", 16),
+			"session AWS key":                 "ASIA" + strings.Repeat("Q", 16),
+			"Slack legacy":                    "xoxo-" + strings.Repeat("x", 18),
+			"Slack app":                       "xapp-" + strings.Repeat("x", 18),
+			"Anthropic-style API key":         "sk-ant-" + strings.Repeat("a", 24),
+			"OpenAI-style API key":            "sk-proj-" + strings.Repeat("a", 24),
+			"JWT-shaped credential":           "eyJ" + strings.Repeat("a", 14) + "." + strings.Repeat("b", 14),
+			"xAI API key":                     "xai-" + strings.Repeat("a", 24),
+			"Google API key":                  "AIza" + strings.Repeat("a", 35),
+			"home outside conventional roots": "see " + syntheticHome + "/private.txt",
+		} {
+			t.Run(name, func(t *testing.T) {
+				e := newGateEnv(t)
+				repo, head, base := publishRepository(t, e)
+				reports := t.TempDir()
+				dir := writeResult(t, reports, head, base, "20261123T000000Z-0000000001", true, true)
+				if err := os.WriteFile(filepath.Join(dir, "code.md"), []byte(text+"\n"), 0600); err != nil {
+					t.Fatal(err)
+				}
+				out, err := e.run(t, repo, "preflight-publish.sh",
+					[]string{"PREFLIGHT_REPORTS=" + reports, "HOME=" + syntheticHome}, "42")
+				if err == nil || !strings.Contains(out, "has a secret, a private path or an email address") ||
+					strings.Contains(e.read("calls"), "POST") {
+					t.Fatalf("private report was not refused: %v %s", err, out)
+				}
+				out, err = checkReport(t, filepath.Join(dir, "code.md"), syntheticHome)
+				if err == nil || !strings.Contains(out, "has a secret, a private path or an email address") ||
+					strings.Contains(out, text) {
+					t.Fatalf("catalog checker result: %v %s", err, out)
+				}
+			})
+		}
+	})
+	t.Run("shared credential patterns redact public metadata", func(t *testing.T) {
+		e := newGateEnv(t)
+		repo, head, base := publishRepository(t, e)
+		reports := t.TempDir()
+		dir := writeResult(t, reports, head, base, "20261123T000000Z-0000000001", true, true)
+		model := "xapp-" + strings.Repeat("m", 24)
+		finding := "ASIA" + strings.Repeat("Q", 16)
+		resultPath := filepath.Join(dir, "result.json")
+		data, err := os.ReadFile(resultPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := strings.Replace(string(data), "example-review-model", model, 1)
+		text = strings.Replace(text, "synthetic-finding", finding, 1)
+		if err := os.WriteFile(resultPath, []byte(text), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if out, err := publish(t, e, repo, reports); err != nil {
+			t.Fatalf("publish: %v %s", err, out)
+		}
+		comments := e.read("comments.json")
+		if strings.Contains(comments, model) || strings.Contains(comments, finding) ||
+			!strings.Contains(comments, "model: unknown") ||
+			!strings.Contains(comments, "finding: unknown unknown unknown") {
+			t.Fatal("public metadata failed to redact the synthetic credentials")
+		}
+	})
+
+	t.Run("report cut retains an exact-boundary newline", func(t *testing.T) {
+		e := newGateEnv(t)
+		repo, head, base := publishRepository(t, e)
+		reports := t.TempDir()
+		dir := writeResult(t, reports, head, base, "20261123T000000Z-0000000001", true, true)
+		const first = "opening report line\n"
+		const last = "last full line "
+		const tail = "outside the limit"
+		report := first + last + strings.Repeat("z", 12000-len(first)-len(last)-1) + "\n" + tail
+		if err := os.WriteFile(filepath.Join(dir, "code.md"), []byte(report), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if out, err := publish(t, e, repo, reports); err != nil {
+			t.Fatalf("publish: %v %s", err, out)
+		}
+		comments := e.read("comments.json")
+		if !strings.Contains(comments, last) || strings.Contains(comments, tail) {
+			t.Fatalf("last in-bounds line present=%t, out-of-bounds line present=%t",
+				strings.Contains(comments, last), strings.Contains(comments, tail))
+		}
+	})
+
 	t.Run("a report that quotes a documented path", func(t *testing.T) {
 		e := newGateEnv(t)
 		repo, head, base := publishRepository(t, e)
 		reports := t.TempDir()
 		dir := writeResult(t, reports, head, base, "20261123T000000Z-0000000001", true, true)
-		os.WriteFile(filepath.Join(dir, "code.md"), []byte("docs/INSTALL.md names ~/.claude/skills and /root/.config.\nVERDICT: APPROVE\n"), 0600)
+		report := filepath.Join(dir, "code.md")
+		if err := os.WriteFile(report, []byte("docs/INSTALL.md names ~/.claude/skills and /root/.config.\nVERDICT: APPROVE\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if out, err := checkReport(t, report, "/synthetic/custom-home"); err != nil || out != "" {
+			t.Fatalf("catalog checker clean report: %v %s", err, out)
+		}
+		if out, err := checkReport(t, report+".missing", "/synthetic/custom-home"); err == nil || !strings.Contains(out, "expected a readable report file") {
+			t.Fatalf("catalog checker missing report: %v %s", err, out)
+		}
 		if out, err := publish(t, e, repo, reports); err != nil || !strings.Contains(e.read("comments.json"), "~/.claude/skills") {
 			t.Fatalf("%v %s", err, out)
 		}
@@ -635,6 +892,38 @@ func standardLensRepositoryWith(t *testing.T, skill string) string {
 	return repo
 }
 
+func TestPreflightPublishKeepsWorkerDiagnosticsLocal(t *testing.T) {
+	e := newGateEnv(t)
+	repo, head, base := publishRepository(t, e)
+	reports := t.TempDir()
+	const run = "20261123T000000Z-0000000001"
+	writeResult(t, reports, head, base, run, false, true)
+	result := readResult(t, reports)
+	lenses := result["lenses"].([]any)
+	failed := lenses[0].(map[string]any)
+	failed["verdict"] = "failed"
+	failed["worker_error"] = map[string]any{
+		"api": true, "http": 429, "message": "Limit details for fixture@example.invalid",
+	}
+	failed["reason"] = "Claude API error (HTTP 429)"
+	data, err := json.Marshal(result)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(reports, head, run, "result.json"), data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	out, err := e.run(t, repo, "preflight-publish.sh", []string{"PREFLIGHT_REPORTS=" + reports}, "42")
+	if err != nil {
+		t.Fatalf("publish: %v %s", err, out)
+	}
+	comments := e.read("comments.json")
+	if !strings.Contains(comments, "| security | failed (Claude API error (HTTP 429)) |") ||
+		strings.Contains(comments, "fixture@example.invalid") {
+		t.Fatalf("public comment: %s", comments)
+	}
+}
+
 func readResult(t *testing.T, reports string) map[string]any {
 	t.Helper()
 	found, _ := filepath.Glob(filepath.Join(reports, "*", "*", "result.json"))
@@ -649,9 +938,234 @@ func readResult(t *testing.T, reports string) map[string]any {
 	return result
 }
 
+func TestPreflightRunnerChecksSymlinksBeforeStartingWorkers(t *testing.T) {
+	for _, name := range []string{"inside", "outside absolute", "outside relative"} {
+		t.Run(name, func(t *testing.T) {
+			e := newGateEnv(t)
+			repo := gateRepository(t, e, true)
+			target := "../uncreated-fixture"
+			link := filepath.Join(repo, "test link")
+			switch name {
+			case "inside":
+				if err := os.WriteFile(filepath.Join(repo, "fixture.txt"), []byte("local fixture"), 0600); err != nil {
+					t.Fatal(err)
+				}
+				dir := filepath.Join(repo, "links")
+				if err := os.Mkdir(dir, 0700); err != nil {
+					t.Fatal(err)
+				}
+				link = filepath.Join(dir, "test link")
+				target = "../fixture.txt"
+			case "outside absolute":
+				target = filepath.Join(t.TempDir(), "uncreated-fixture")
+			}
+			if err := os.Symlink(target, link); err != nil {
+				t.Fatal(err)
+			}
+			for _, args := range [][]string{{"add", "."}, {"commit", "-qm", "test link"}} {
+				cmd := exec.Command("git", append([]string{"-C", repo, "-c", "user.name=Synthetic",
+					"-c", "user.email=fixture@example.invalid", "-c", "commit.gpgsign=false"}, args...)...)
+				cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1")
+				if output, err := cmd.CombinedOutput(); err != nil {
+					t.Fatalf("git %v: %v %s", args, err, output)
+				}
+			}
+			out, err := e.run(t, repo, "preflight-run.sh",
+				[]string{"PREFLIGHT_REPORTS=" + t.TempDir()}, "--base", "base")
+			if name == "inside" {
+				if err != nil || e.read("workers") == "" {
+					t.Fatalf("inside link: %v %s", err, out)
+				}
+			} else if err == nil || !strings.Contains(out, "symbolic link test link resolves outside the frozen worktree or cannot be resolved") || e.read("workers") != "" {
+				t.Fatalf("outside link was not stopped before worker start: %v %s", err, out)
+			}
+		})
+	}
+}
+
+func TestPreflightWorkerDeadline(t *testing.T) {
+	e := newGateEnv(t)
+	repo := gateRepository(t, e, true)
+	reports := t.TempDir()
+	e.write(t, "verdict-security", "HANG")
+	out, err := e.run(t, repo, "preflight-run.sh",
+		[]string{"PREFLIGHT_REPORTS=" + reports, "PREFLIGHT_WORKER_TIMEOUT_SECONDS=1"}, "--base", "base")
+	exit, _ := err.(*exec.ExitError)
+	result := readResult(t, reports)
+	if exit == nil || exit.ExitCode() != 2 || result["approved"] != false ||
+		!strings.Contains(out, "security failed: the claude worker timed out (limit 1s)") {
+		t.Fatalf("deadline: %v %s", err, out)
+	}
+	lenses := result["lenses"].([]any)
+	first, next := lenses[0].(map[string]any), lenses[1].(map[string]any)
+	if first["verdict"] != "failed" || !strings.Contains(first["reason"].(string), "timed out") ||
+		next["verdict"] != "approve" {
+		t.Fatalf("lens results: %v", lenses)
+	}
+}
+
+func TestPreflightRunWorkerErrors(t *testing.T) {
+	for _, kind := range []string{"same API error", "different API errors", "JSON error with zero exit"} {
+		t.Run(kind, func(t *testing.T) {
+			e := newGateEnv(t)
+			repo := gateRepository(t, e, true)
+			reports := t.TempDir()
+			writeError := func(lens, message string) {
+				t.Helper()
+				data, err := json.Marshal(map[string]any{
+					"is_error": true, "terminal_reason": "api_error",
+					"api_error_status": 429, "result": message,
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+				e.write(t, "answer-"+lens+".json", string(data))
+			}
+
+			message := "Usage limit.\nResets at 15:00 UTC. " + strings.Repeat("x", 300) + "hidden tail"
+			writeError("code", message)
+			switch kind {
+			case "same API error":
+				writeError("security", message)
+			case "different API errors":
+				writeError("security", "Different provider error.")
+			case "JSON error with zero exit":
+				writeError("code", "Worker failed.\nVERDICT: APPROVE")
+				e.write(t, "exit-code", "0")
+			}
+			out, err := e.run(t, repo, "preflight-run.sh", []string{"PREFLIGHT_REPORTS=" + reports}, "--base", "base")
+			exit, _ := err.(*exec.ExitError)
+			result := readResult(t, reports)
+			if exit == nil || exit.ExitCode() != 2 || result["approved"] != false {
+				t.Fatalf("run: %v %s result=%v", err, out, result)
+			}
+			const label = "Claude API error (HTTP 429)"
+			for _, raw := range result["lenses"].([]any) {
+				lens := raw.(map[string]any)
+				if lens["lens"] == "security" && kind == "JSON error with zero exit" {
+					if lens["verdict"] != "approve" {
+						t.Fatalf("successful lens changed: %v", lens)
+					}
+					continue
+				}
+				detail, ok := lens["worker_error"].(map[string]any)
+				if !ok {
+					t.Errorf("missing worker error: %v", lens)
+					continue
+				}
+				text, _ := detail["message"].(string)
+				if lens["verdict"] != "failed" || lens["reason"] != label ||
+					detail["api"] != true || detail["http"] != float64(429) || text == "" ||
+					strings.ContainsAny(text, "\r\n") || len([]rune(text)) > 241 ||
+					strings.Contains(text, "hidden tail") {
+					t.Errorf("failure record: %v", lens)
+				}
+			}
+			all := "None of the 2 lenses reviewed the head."
+			switch kind {
+			case "same API error":
+				if !strings.Contains(out, all) || !strings.Contains(out, "security failed: "+label) ||
+					!strings.Contains(out, "code failed: "+label) || strings.Count(out, label) != 3 ||
+					!strings.Contains(out, "Resets at 15:00 UTC.") {
+					t.Errorf("common error output: %s", out)
+				}
+			case "different API errors":
+				if strings.Contains(out, all) || strings.Count(out, label) != 2 {
+					t.Errorf("different error output: %s", out)
+				}
+			case "JSON error with zero exit":
+				if strings.Contains(out, all) || !strings.Contains(out, "code failed: "+label) {
+					t.Errorf("single error output: %s", out)
+				}
+				// The publisher includes any lens report file, even for a failed lens.
+				report := filepath.Join(reports, result["head"].(string), result["run"].(string), "code.md")
+				if _, err := os.Stat(report); !os.IsNotExist(err) {
+					t.Errorf("failed worker produced a publishable report or it could not be checked: %v", err)
+				}
+			}
+		})
+	}
+	t.Run("prints failure line when lens ends before interrupt", func(t *testing.T) {
+		e := newGateEnv(t)
+		repo := gateRepository(t, e, true)
+		reports := t.TempDir()
+		data, err := json.Marshal(map[string]any{
+			"is_error": true, "terminal_reason": "api_error",
+			"api_error_status": 429, "result": "Usage limit.\nResets at 15:00 UTC.",
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		e.write(t, "answer-security.json", string(data))
+		e.write(t, "block-code", "1")
+		blockPath := filepath.Join(e.fake, "block-code")
+		t.Cleanup(func() { _ = os.Remove(blockPath) })
+
+		cmd := exec.Command(filepath.Join(root(t), "scripts", "preflight-run.sh"), "--base", "base")
+		cmd.Dir = repo
+		cmd.Env = append(os.Environ(), "PATH="+e.bin+string(os.PathListSeparator)+os.Getenv("PATH"), "FAKE="+e.fake,
+			"GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+os.DevNull, "GH_TOKEN=synthetic-forge-token",
+			"GITHUB_TOKEN=synthetic-forge-token", "KOINON_LAUNCH_ID=synthetic-launch", "TMPDIR="+t.TempDir(),
+			"STATUS_READBACK_DELAY=0", "PREFLIGHT_REPORTS="+reports)
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+		stderr, err := cmd.StderrPipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		lines := make(chan string, 16)
+		go func() {
+			sc := bufio.NewScanner(stderr)
+			for sc.Scan() {
+				lines <- sc.Text()
+			}
+			close(lines)
+		}()
+
+		const want = "preflight-run: security failed: Claude API error (HTTP 429). Usage limit. Resets at 15:00 UTC."
+		var seen []string
+		deadline := time.After(15 * time.Second)
+		matched := false
+		for !matched {
+			select {
+			case line, ok := <-lines:
+				if !ok {
+					t.Fatalf("stderr closed before failure line; saw %q", strings.Join(seen, "\n"))
+				}
+				seen = append(seen, line)
+				if line == want {
+					matched = true
+				}
+			case <-deadline:
+				_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+				_ = cmd.Wait()
+				t.Fatalf("timed out waiting for immediate failure line; saw %q", strings.Join(seen, "\n"))
+			}
+		}
+		// code is still blocked, proving security's failure printed before the run ended.
+		if _, err := os.Stat(blockPath); err != nil {
+			t.Fatalf("block-code missing before interrupt: %v", err)
+		}
+		if err := syscall.Kill(-cmd.Process.Pid, syscall.SIGINT); err != nil {
+			t.Fatalf("interrupt preflight-run: %v", err)
+		}
+		err = cmd.Wait()
+		if err == nil {
+			t.Fatalf("expected non-zero exit after interrupt")
+		}
+		if found, _ := filepath.Glob(filepath.Join(reports, "*", "*", "result.json")); len(found) != 0 {
+			t.Fatalf("interrupted run wrote result.json: %v", found)
+		}
+	})
+}
+
 func TestPreflightRunScript(t *testing.T) {
 	t.Run("approves with the base policy and no forge credential", func(t *testing.T) {
+		setMalformedHostGitConfig(t)
 		e := newGateEnv(t)
+		e.write(t, "models-code", `{"example-fallback-model": {}, "example-review-model": {}}`)
 		repo := gateRepository(t, e, true)
 		reports := t.TempDir()
 		out, err := e.run(t, repo, "preflight-run.sh", []string{"PREFLIGHT_REPORTS=" + reports}, "--base", "base")
@@ -661,8 +1175,8 @@ func TestPreflightRunScript(t *testing.T) {
 		result := readResult(t, reports)
 		lenses, _ := json.Marshal(result["lenses"])
 		head, _ := result["head"].(string)
-		want := `[{"findings":[],"lens":"security","model":"example-review-model","reason":"","verdict":"approve"},` +
-			`{"findings":["Medium ` + head + ` synthetic-finding"],"lens":"code","model":"example-review-model","reason":"","verdict":"approve"}]`
+		want := `[{"findings":[],"lens":"security","model":"example-review-model","observed_models":["example-review-model"],"reason":"","verdict":"approve"},` +
+			`{"findings":["Medium ` + head + ` synthetic-finding"],"lens":"code","model":"unknown","observed_models":["example-fallback-model","example-review-model"],"reason":"","verdict":"approve"}]`
 		if result["approved"] != true || head == "" || string(lenses) != want {
 			t.Fatalf("result %v", result)
 		}
@@ -680,7 +1194,12 @@ func TestPreflightRunScript(t *testing.T) {
 			t.Fatalf("usage %s", b)
 		}
 		// The frozen worktree is gone after the run.
-		list, _ := exec.Command("git", "-C", repo, "worktree", "list").Output()
+		cmd := exec.Command("git", "-C", repo, "worktree", "list")
+		cmd.Env = append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+os.DevNull)
+		list, err := cmd.Output()
+		if err != nil {
+			t.Fatalf("git worktree list: %v", err)
+		}
 		if strings.Count(string(list), "\n") != 1 {
 			t.Fatalf("worktrees left:\n%s", list)
 		}

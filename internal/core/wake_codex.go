@@ -52,11 +52,21 @@ func (s *Store) wakeCodexPane(ctx context.Context, session Session, activity Ses
 	// the foreground proof, which reads the whole process table (#758). It sends no key; an
 	// error, or an idle screen, takes the full path below, which alone admits keys.
 	if _, err := provenPane(ctx, h, pid, start, socket, pane); err == nil {
-		if screen, err := h.tmux(ctx, socket, "capture-pane", "-p", "-e", "-J", "-t", pane); err == nil && !codexIdle(screen) {
-			return waiting("receiver_busy"), true
+		if err := checkPaneMode(ctx, h, socket, pane); errors.Is(err, errPaneInMode) {
+			return waiting(errPaneInMode.Error()), true
+		} else if err == nil {
+			if screen, err := h.tmux(ctx, socket, "capture-pane", "-p", "-e", "-J", "-t", pane); err == nil && !codexIdle(screen) {
+				return waiting("receiver_busy"), true
+			}
 		}
 	}
 	if err := codexForeground(ctx, h, pid, start, socket, pane); err != nil {
+		return waiting(tmuxReason(err, "codex_target_unavailable")), true
+	}
+	if err := checkPaneMode(ctx, h, socket, pane); err != nil {
+		if errors.Is(err, errPaneInMode) {
+			return waiting(errPaneInMode.Error()), true
+		}
 		return waiting(tmuxReason(err, "codex_target_unavailable")), true
 	}
 	before, err := h.tmux(ctx, socket, "capture-pane", "-p", "-e", "-J", "-t", pane)
@@ -65,6 +75,12 @@ func (s *Store) wakeCodexPane(ctx context.Context, session Session, activity Ses
 	}
 	if !codexIdle(before) {
 		return waiting("receiver_busy"), true
+	}
+	if err := checkPaneMode(ctx, h, socket, pane); err != nil {
+		if errors.Is(err, errPaneInMode) {
+			return waiting(errPaneInMode.Error()), true
+		}
+		return waiting(tmuxReason(err, "codex_target_unavailable")), true
 	}
 	// The fixed notice as literal keys, then Enter: nothing else reaches the pane. A failure
 	// before Enter has its own reason, so the delivery record shows that no Enter was sent and
@@ -77,7 +93,7 @@ func (s *Store) wakeCodexPane(ctx context.Context, session Session, activity Ses
 	}
 	// Enter only when the composer holds exactly the notice and the pane is still proven.
 	typed, err := h.tmux(ctx, socket, "capture-pane", "-p", "-e", "-J", "-t", pane)
-	if err != nil || squeeze(codexDraft(typed)) != squeeze(notice) || codexForeground(ctx, h, pid, start, socket, pane) != nil {
+	if err != nil || squeeze(codexDraft(typed)) != squeeze(notice) || codexForeground(ctx, h, pid, start, socket, pane) != nil || checkPaneMode(ctx, h, socket, pane) != nil {
 		return uncertain("pane_enter_not_sent"), true
 	}
 	if _, err := h.tmux(ctx, socket, "send-keys", "-t", pane, "Enter"); err != nil {
@@ -156,7 +172,7 @@ func (s *Store) codexThreadUnproven(ctx context.Context, session Session) bool {
 			}
 			return true
 		}
-		if filepath.Base(strings.TrimSuffix(executable, " (deleted)")) != "koinon" || len(args) < 2 || args[1] != "mcp" {
+		if filepath.Base(executable) != "koinon" || len(args) < 2 || args[1] != "mcp" {
 			continue
 		}
 		started, err := s.processStartTime(child)

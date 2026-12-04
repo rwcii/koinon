@@ -214,17 +214,33 @@ func agyCleared(c codexScreen) bool {
 	return true
 }
 
-// agyPrompts counts the submitted prompts with text below the latest banner: a rule followed
-// by "> text", above the composer.
+// agyPrompts counts the submitted prompts with text below the latest banner (or from the
+// start of the capture when the banner has scrolled out of history): a rule followed
+// by "> text", above the composer (#844).
 func agyPrompts(c codexScreen, text string) int {
 	l, ok := agyComposer(c)
-	banner := agyBanner(c)
-	if !ok || banner < 0 {
+	if !ok {
 		return -1
 	}
+	start := 0
+	if banner := agyBanner(c); banner >= 0 {
+		start = banner + 1
+	}
 	count := 0
-	for i := banner + 1; i+1 < l.upper; i++ {
-		if agyRule(c.plain[i]) && strings.TrimSpace(strings.TrimPrefix(c.plain[i+1], ">")) == text && strings.HasPrefix(c.plain[i+1], "> ") {
+	want := squeeze(text)
+	for i := start; i+1 < l.upper; i++ {
+		first, prompt := strings.CutPrefix(c.plain[i+1], "> ")
+		if !agyRule(c.plain[i]) || !prompt {
+			continue
+		}
+		var submitted strings.Builder
+		submitted.WriteString(first)
+		// The prompt renderer can put the rest of a long input on indented rows.
+		// The blank line after the prompt separates it from the response.
+		for j := i + 2; j < l.upper && strings.HasPrefix(c.plain[j], "  ") && strings.TrimSpace(c.plain[j]) != ""; j++ {
+			submitted.WriteString(c.plain[j])
+		}
+		if squeeze(submitted.String()) == want {
 			count++
 		}
 	}
@@ -436,14 +452,6 @@ func (step agyStep) readyCall(t CycleTarget) bool {
 	return false
 }
 
-// agyTurnSince reports whether the pinned conversation had a user input after its ready report
-// (#593). agy writes one step per line with step_index 0, 1, 2 and so on, and its times have only
-// seconds, so the step order places the report: the first step that calls context_cycle_ready
-// for the cycle's current report. A repeated or refused call later is not the report. Each step
-// after it is classified: a USER_INPUT step, as which agy records a prompt and a message that
-// Koinon delivers to the terminal, is a turn; the model's and agy's own steps are not. A file
-// that is too large, changes during the read or ends in a partial line, a step out of order, a
-// missing report and a step after it of another kind are errors (errHistoryUnread).
 func agyTurnSince(t CycleTarget) (bool, error) {
 	if t.ReadyAt <= 0 {
 		return false, nil
@@ -467,11 +475,16 @@ func agyTurnSince(t CycleTarget) (bool, error) {
 		return false, errHistoryUnread
 	}
 	reported := false
-	for i, line := range bytes.Split(bytes.TrimSuffix(data, []byte("\n")), []byte("\n")) {
+	prevIndex := int64(-1)
+	for _, line := range bytes.Split(bytes.TrimSuffix(data, []byte("\n")), []byte("\n")) {
 		var step agyStep
-		if json.Unmarshal(line, &step) != nil || step.StepIndex == nil || *step.StepIndex != int64(i) {
+		if json.Unmarshal(line, &step) != nil || step.StepIndex == nil || *step.StepIndex <= prevIndex {
 			return false, errHistoryUnread
 		}
+		if reported && *step.StepIndex != prevIndex+1 {
+			return false, errHistoryUnread
+		}
+		prevIndex = *step.StepIndex
 		switch {
 		case !reported:
 			reported = step.readyCall(t)

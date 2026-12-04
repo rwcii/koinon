@@ -15,6 +15,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/rwcii/koinon/scripts"
 )
 
 // Decision items (#206, chunk 01): agent-written records on the maintainer's decision
@@ -134,19 +136,24 @@ const decisionItemColumns = `id,reference,item_order,title,location,agent_text,c
 
 var decisionReference = regexp.MustCompile(`^[A-Za-z0-9-]{1,32}$`)
 
-// credentialFormats are the known credential formats refused in every decision text
-// field. The list is fixed here and in PROTOCOL; the daemon cannot find all personal data.
-var credentialFormats = []struct {
+type credentialFormat struct {
 	name string
 	re   *regexp.Regexp
-}{
-	{"private key block", regexp.MustCompile(`-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----`)},
-	{"GitHub token", regexp.MustCompile(`\bgh[pousr]_[A-Za-z0-9]{36,}|\bgithub_pat_[A-Za-z0-9_]{22,}`)},
-	{"AWS access key", regexp.MustCompile(`\b(AKIA|ASIA)[0-9A-Z]{16}\b`)},
-	{"Slack token", regexp.MustCompile(`\bxox[abposr]-[A-Za-z0-9-]{10,}|\bxapp-[A-Za-z0-9-]{10,}`)},
-	{"Anthropic-style API key", regexp.MustCompile(`\bsk-ant-[A-Za-z0-9_-]{20,}`)},
-	{"OpenAI-style API key", regexp.MustCompile(`\bsk-[A-Za-z0-9_-]{20,}`)},
 }
+
+// credentialFormats also feeds the public preflight report scan. The shared file
+// uses the common subset of POSIX extended regular expressions and Go's syntax.
+var credentialFormats = func() []credentialFormat {
+	var formats []credentialFormat
+	for _, line := range strings.Split(strings.TrimSuffix(scripts.PreflightCredentialFormats, "\n"), "\n") {
+		name, pattern, ok := strings.Cut(line, "\t")
+		if !ok || name == "" || pattern == "" {
+			panic("invalid embedded preflight credential format")
+		}
+		formats = append(formats, credentialFormat{name, regexp.MustCompile(pattern)})
+	}
+	return formats
+}()
 
 // DecisionRecipient is one named recipient and its resolution: a participant address, a
 // peer name, or the reason the name does not resolve.
@@ -195,6 +202,8 @@ type DecisionItem struct {
 	// verdicts in the item's history (decision_history pages them).
 	Verdict  *DecisionVerdict `json:"verdict"`
 	Verdicts int64            `json:"verdicts"`
+	// Runs contains the newest command runs retained in the audit log.
+	Runs []AuditRecord `json:"runs,omitempty"`
 	// Withdrawals are the newest agent withdrawals, newest first, and WithdrawalCount the
 	// number in the item's history (#504). Withdrawn is set while the latest one is not
 	// reopened.
@@ -735,6 +744,10 @@ func decisionRow(ctx context.Context, q querier, reference string) (int64, Decis
 // decisionItem reads the full record. Commands that fail the printable-ASCII rule are
 // hidden; recipients are resolved again.
 func decisionItem(ctx context.Context, q querier, reference string) (DecisionItem, error) {
+	return readDecisionItem(ctx, q, reference, true)
+}
+
+func readDecisionItem(ctx context.Context, q querier, reference string, includeRuns bool) (DecisionItem, error) {
 	id, item, err := decisionRow(ctx, q, reference)
 	if err != nil {
 		return item, err
@@ -767,6 +780,11 @@ func decisionItem(ctx context.Context, q querier, reference string) (DecisionIte
 	// The verdict count is stored on the item, so a read does not count the history.
 	if item.Verdict, err = currentVerdict(ctx, q, id, true); err != nil {
 		return item, err
+	}
+	if includeRuns && item.Verdicts > 0 {
+		if item.Runs, err = decisionRuns(ctx, q, reference); err != nil {
+			return item, err
+		}
 	}
 	if item.Verdict != nil && recordedVerdict(item.Verdict.Verdict) {
 		item.Record = &DecisionRecord{Instruction: decisionRecordInstruction,
@@ -857,8 +875,16 @@ var decisionFilters = map[string]bool{"waiting": true, "active": true, "returned
 
 // DecisionList returns one page of summaries for an active caller.
 func (s *Store) DecisionList(ctx context.Context, caller Key, filter string, after int64, limit int) (DecisionPage, error) {
+	return s.decisionList(ctx, caller, filter, "", after, limit)
+}
+
+func (s *Store) decisionList(ctx context.Context, caller Key, filter, repository string, after int64, limit int) (DecisionPage, error) {
 	if !decisionFilters[filter] {
 		return DecisionPage{}, decisionInvalid("filter", "must be waiting, active, returned, in_progress, archived or mine")
+	}
+	// The pickup filter applies to local state lists and uses an exact repository identity (#909).
+	if repository != "" && (filter == "mine" || len(repository) > 4096 || strings.ContainsAny(repository, "\x00\x1f\r\n")) {
+		return DecisionPage{}, decisionInvalid("repository", "must be a repository identity with a local state filter")
 	}
 	if after < 0 || limit < 0 {
 		return DecisionPage{}, decisionInvalid("after and limit", "must not be negative")
@@ -888,7 +914,7 @@ func (s *Store) DecisionList(ctx context.Context, caller Key, filter string, aft
 			}
 		}
 	}
-	return decisionPage(ctx, tx, filter, targets, after, limit)
+	return decisionPage(ctx, tx, filter, targets, repository, after, limit)
 }
 
 // decisionPage reads one index range in item ID order. The page stops at limit items or
@@ -922,10 +948,12 @@ func participantRepository(participant string) string {
 // decisionWaitingQuery reads one page of waiting items, decision items and tasks. The waiting
 // index holds only those; naming it keeps the page off the state index, whose range also holds
 // the open fyi items (#537).
-const decisionWaitingQuery = `SELECT ` + decisionSummaryColumns + ` FROM decision_items INDEXED BY decision_items_waiting
-	WHERE state='active' AND kind!='fyi' AND id>? ORDER BY id LIMIT ?`
+const decisionWaitingRange = `SELECT ` + decisionSummaryColumns + ` FROM decision_items INDEXED BY decision_items_waiting
+	WHERE state='active' AND kind!='fyi' AND id>?`
+const decisionPageEnd = ` ORDER BY id LIMIT ?`
+const decisionWaitingQuery = decisionWaitingRange + decisionPageEnd
 
-func decisionPage(ctx context.Context, q querier, filter string, targets []string, after int64, limit int) (DecisionPage, error) {
+func decisionPage(ctx context.Context, q querier, filter string, targets []string, repository string, after int64, limit int) (DecisionPage, error) {
 	if limit <= 0 || limit > decisionPageItems {
 		limit = decisionPageItems
 	}
@@ -968,12 +996,16 @@ func decisionPage(ctx context.Context, q querier, filter string, targets []strin
 			summaries = append(summaries, s)
 		}
 	} else {
-		query, args := `SELECT `+decisionSummaryColumns+` FROM decision_items WHERE state=? AND id>? ORDER BY id LIMIT ?`,
-			[]any{filter, after, limit + 1}
+		query, args := `SELECT `+decisionSummaryColumns+` FROM decision_items WHERE state=? AND id>?`, []any{filter, after}
 		if filter == "waiting" {
-			query, args = decisionWaitingQuery, []any{after, limit + 1}
+			query, args = decisionWaitingRange, []any{after}
 		}
-		rows, err := q.QueryContext(ctx, query, args...)
+		if repository != "" {
+			// The participant key delimits its repository with unit separators.
+			query += ` AND instr(author_participant, ?) > 0`
+			args = append(args, "\x1f"+repository+"\x1f")
+		}
+		rows, err := q.QueryContext(ctx, query+decisionPageEnd, append(args, limit+1)...)
 		if err != nil {
 			return DecisionPage{}, err
 		}

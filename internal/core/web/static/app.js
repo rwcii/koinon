@@ -136,6 +136,15 @@
   window.addEventListener("offline", function () { connected = false; status(); });
   var reconnect = document.getElementById("reconnect");
   if (reconnect) { reconnect.addEventListener("click", function () { nextRead = 0; refresh(); }); }
+  if (holdPointer) {
+    var selectionHeld = false;
+    document.addEventListener("selectionchange", function () {
+      var nowHeld = boardHeld();
+      status();
+      if (selectionHeld && !nowHeld) { nextRead = 0; refresh(); }
+      selectionHeld = nowHeld;
+    });
+  }
   status();
 })();
 // Submit once and keep the current document if the response is lost. The server still

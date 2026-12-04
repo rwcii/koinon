@@ -118,13 +118,19 @@ func TestDecisionCallerAndFieldRefusals(t *testing.T) {
 		code      string
 	}{"R-1", DecisionFields{Title: ptr("t"), Kind: ptr("fyi"), Commands: ptr(strings.Split("a,b,c,d,e,f,g,h,i", ","))}, "invalid_request"}
 	for name, value := range map[string]string{
-		"private key": "-----BEGIN OPENSSH PRIVATE KEY-----",
-		"github":      "ghp_" + strings.Repeat("A1", 18),
-		"github pat":  "github_pat_" + strings.Repeat("a", 30),
-		"aws":         "AKIA" + strings.Repeat("Q", 16),
-		"slack":       "xoxb-" + strings.Repeat("1", 12),
-		"openai":      "sk-" + strings.Repeat("x", 24),
-		"anthropic":   "sk-ant-" + strings.Repeat("x", 24),
+		"private key":  "-----BEGIN OPENSSH PRIVATE KEY-----",
+		"github":       "ghp_" + strings.Repeat("A1", 18),
+		"github pat":   "github_pat_" + strings.Repeat("a", 30),
+		"aws":          "AKIA" + strings.Repeat("Q", 16),
+		"aws session":  "ASIA" + strings.Repeat("Q", 16),
+		"slack":        "xoxb-" + strings.Repeat("1", 12),
+		"slack legacy": "xoxo-" + strings.Repeat("x", 18),
+		"slack app":    "xapp-" + strings.Repeat("x", 18),
+		"openai":       "sk-" + strings.Repeat("x", 24),
+		"anthropic":    "sk-ant-" + strings.Repeat("x", 24),
+		"jwt shape":    "eyJ" + strings.Repeat("a", 14) + "." + strings.Repeat("b", 14),
+		"xai":          "xai-" + strings.Repeat("x", 24),
+		"google":       "AIza" + strings.Repeat("a", 35),
 	} {
 		for _, field := range []string{"context", "title", "command"} {
 			f := decisionFields("t", "fyi")
@@ -353,16 +359,18 @@ func TestDecisionListBoundedAtScale(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	states := []string{"active", "returned", "in_progress", "archived"}
-	for i := 1; i <= 10000; i++ {
-		if _, err := tx.Exec(`INSERT INTO decision_items(reference,item_order,title,location,agent_text,context,recommendation,kind,state,commands,revision,
-			author_family,author_name,created_at,updated_at) VALUES (?,?,?,'','','','',?,?,'[]',1,'codex','synthetic',1,1)`,
-			fmt.Sprintf("S-%d", i), i, title, []string{"decision", "task", "fyi"}[i%3], states[i%4]); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := tx.Exec(`INSERT INTO decision_recipients(item_id,ordinal,name,kind,reason) VALUES (?,0,?,'peer','')`, i, session.Name); err != nil {
-			t.Fatal(err)
-		}
+	defer tx.Rollback()
+	if _, err := tx.Exec(fixtureSequence+`INSERT INTO decision_items(reference,item_order,title,location,agent_text,context,recommendation,kind,state,commands,revision,
+		author_family,author_name,created_at,updated_at)
+		SELECT printf('S-%d',n),n,?,'','','','',
+		CASE n%3 WHEN 0 THEN 'decision' WHEN 1 THEN 'task' ELSE 'fyi' END,
+		CASE n%4 WHEN 0 THEN 'active' WHEN 1 THEN 'returned' WHEN 2 THEN 'in_progress' ELSE 'archived' END,
+		'[]',1,'codex','synthetic',1,1 FROM numbers ORDER BY n`, 10000, title); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(`INSERT INTO decision_recipients(item_id,ordinal,name,kind,reason)
+		SELECT id,0,?,'peer','' FROM decision_items`, session.Name); err != nil {
+		t.Fatal(err)
 	}
 	if err := tx.Commit(); err != nil {
 		t.Fatal(err)
@@ -520,7 +528,7 @@ func TestDecisionSchemaUpgradeKeepsRetainedState(t *testing.T) {
 	m := MemoryCaller{Family: "codex", Repository: "/synthetic/schema25/.git", Consumer: "synthetic-schema25", Name: "synthetic-schema25"}
 	note(t, s, m, MemoryRecordRequest{Type: "finding", Body: "synthetic retained schema24 note"})
 	before := rowsOf(t, s.db)
-	if _, err := fixtureExec(s, undoSchemaForty+undoSchemaThirtyNine+undoSchemaThirtyEight+undoSchemaThirtySeven+undoSchemaThirtySix+undoSchemaThirtyFour+undoSchemaThirtyThree+undoSchemaThirtyTwo+undoSchemaThirtyOne+undoSchemaThirty+undoSchemaTwentyNine+undoSchemaTwentyEight+undoSchemaTwentySeven+undoSchemaTwentySix+undoSchemaTwentyFive+`PRAGMA user_version=24`); err != nil {
+	if _, err := fixtureExec(s, undoSchemaFortyOne+undoSchemaForty+undoSchemaThirtyNine+undoSchemaThirtyEight+undoSchemaThirtySeven+undoSchemaThirtySix+undoSchemaThirtyFour+undoSchemaThirtyThree+undoSchemaThirtyTwo+undoSchemaThirtyOne+undoSchemaThirty+undoSchemaTwentyNine+undoSchemaTwentyEight+undoSchemaTwentySeven+undoSchemaTwentySix+undoSchemaTwentyFive+`PRAGMA user_version=24`); err != nil {
 		t.Fatal(err)
 	}
 	if err := checkCatalog(s.db, 24); err != nil {

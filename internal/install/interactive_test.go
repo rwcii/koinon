@@ -22,7 +22,7 @@ func TestInstallOffersAgyProjectRules(t *testing.T) {
 	}
 	t.Chdir(root)
 	git := exec.Command("git", "init", "-q")
-	git.Env = core.CleanGitEnvironment()
+	git.Env = append(core.CleanGitEnvironment(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+os.DevNull)
 	if output, err := git.CombinedOutput(); err != nil {
 		t.Fatalf("initialize worktree: %v %s", err, output)
 	}
@@ -33,11 +33,29 @@ func TestInstallOffersAgyProjectRules(t *testing.T) {
 	if err := os.WriteFile(facts, []byte("## Version\n1\n## Skill\ncheck\n## Sources\n- AGENTS.md\n## Base branch\norigin/develop\n## Required checks\ngo test -race -timeout 30m ./...\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	e.o.Agents = []string{"agy"}
 	e.o.AgyRoot = filepath.Join(t.TempDir(), "config")
-	e.o.ReadAgyCheckFacts = setup.ReadAgyCheckFacts
+	settings := filepath.Join(filepath.Dir(e.o.AgyRoot), "antigravity-cli", "settings.json")
+	if err := os.MkdirAll(filepath.Dir(settings), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(settings, []byte(`{"permissions":{"allow":["mcp(koinon/*)","command(koinon guide --agent agy)","command(git diff --check)"]}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	lookups := 0
+	e.o.ReadAgyCheckFacts = func(ctx context.Context) setup.AgyCheckFacts {
+		lookups++
+		return setup.ReadAgyCheckFacts(ctx)
+	}
 	e.o.Inspect = func(_ context.Context, o setup.Options) setup.Inspection {
-		return setup.Inspection{Family: o.Family}
+		in := setup.Inspection{Family: o.Family}
+		if o.Family == "agy" {
+			p, err := setup.Permissions(o, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			in.CLI, in.Configured, in.Permissions = "/bin/agy", true, &p
+		}
+		return in
 	}
 	e.o.Permissions = setup.Permissions
 	var told bytes.Buffer
@@ -50,13 +68,65 @@ func TestInstallOffersAgyProjectRules(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(r.Permissions) != 1 || r.Permissions[0].Outcome != "added" ||
-		!slices.ContainsFunc(r.Permissions[0].Added, func(rule string) bool { return strings.HasPrefix(rule, `command(regex:^go\x20test`) }) ||
-		!slices.ContainsFunc(r.Permissions[0].Added, func(rule string) bool { return strings.HasPrefix(rule, `command(regex:^git\x20diff\x20--check`) }) {
+		!slices.ContainsFunc(r.Permissions[0].Added, func(rule string) bool { return strings.HasPrefix(rule, `command(regex:^go\x20test`) }) {
 		t.Fatalf("permission report: %+v", r.Permissions)
 	}
-	if s := told.String(); !strings.Contains(s, "shared Koinon and Git check rules") || !strings.Contains(s, facts) ||
-		!strings.Contains(s, "apply in all workspaces") {
-		t.Fatalf("permission offer: %s", s)
+	if s := told.String(); lookups != 1 || !strings.Contains(s, "set up (/bin/agy); permission rules missing") ||
+		!strings.Contains(s, facts) || !strings.Contains(s, "apply in all workspaces") {
+		t.Fatalf("permission offer with %d lookups: %s", lookups, s)
+	}
+}
+
+func TestNonTerminalInstallNamesGrokCheckRules(t *testing.T) {
+	e := newEnv(t, "systemd")
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(root)
+	git := exec.Command("git", "init", "-q")
+	git.Env = append(core.CleanGitEnvironment(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+os.DevNull)
+	if output, err := git.CombinedOutput(); err != nil {
+		t.Fatalf("initialize worktree: %v %s", err, output)
+	}
+	facts := filepath.Join(root, ".koinon", "skills", "check.md")
+	if err := os.MkdirAll(filepath.Dir(facts), 0700); err != nil {
+		t.Fatal(err)
+	}
+	body := "## Version\n1\n## Skill\ncheck\n## Sources\n- AGENTS.md\n## Base branch\norigin/develop\n## Required checks\n" +
+		"go test ./...\ngo test -race -timeout 30m ./...\ngo vet ./...\ngofmt -l .\ngo test -exec helper ./...\n"
+	if err := os.WriteFile(facts, []byte(body), 0600); err != nil {
+		t.Fatal(err)
+	}
+	e.o.Agents = []string{"grok"}
+	e.o.ReadAgyCheckFacts = func(ctx context.Context) setup.AgyCheckFacts { return setup.ReadAgyCheckFacts(ctx) }
+	e.o.Setup = func(_ context.Context, o setup.Options) (setup.Report, error) {
+		p, err := setup.Permissions(o, false)
+		return setup.Report{OK: true, Family: o.Family, Permissions: &p}, err
+	}
+	r, err := Install(context.Background(), e.o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Agents) != 1 || r.Agents[0].Permissions == nil {
+		t.Fatalf("report: %+v", r.Agents)
+	}
+	note := r.Agents[0].Permissions.Note
+	for _, want := range []string{
+		"--allow 'Bash(go test ./..[.])'",
+		"--allow 'Bash(go test -race -timeout 30m ./..[.])'",
+		"--allow 'Bash(go vet ./..[.])'",
+		"--allow 'Bash(gofmt -l [.])'",
+	} {
+		if !strings.Contains(note, want) {
+			t.Fatalf("note lacks %q: %s", want, note)
+		}
+	}
+	if strings.Contains(note, "-exec") || r.Agents[0].Permissions.Outcome != "manual" {
+		t.Fatalf("permission report: %+v", r.Agents[0].Permissions)
+	}
+	if r.Agents[0].Permissions.ProjectCheckSource != facts {
+		t.Fatalf("source: %q", r.Agents[0].Permissions.ProjectCheckSource)
 	}
 }
 
@@ -81,13 +151,13 @@ func TestNonTerminalInstallReportsAgyProjectRules(t *testing.T) {
 }
 
 func TestTerminalInstallScopesAgyProjectLookup(t *testing.T) {
-	for _, installed := range []bool{false, true} {
+	for _, fixture := range []struct{ installed, configured bool }{{false, false}, {true, false}, {true, true}} {
 		e := newEnv(t, "systemd")
 		e.o.AgyRoot = filepath.Join(t.TempDir(), "config")
 		e.o.Inspect = func(_ context.Context, o setup.Options) setup.Inspection {
 			in := setup.Inspection{Family: o.Family}
-			if installed && o.Family == "agy" {
-				in.CLI, in.Configured = "/bin/agy", true
+			if fixture.installed && o.Family == "agy" {
+				in.CLI, in.Configured = "/bin/agy", fixture.configured
 			}
 			return in
 		}
@@ -103,8 +173,8 @@ func TestTerminalInstallScopesAgyProjectLookup(t *testing.T) {
 		if _, err := Install(context.Background(), e.o); err != nil {
 			t.Fatal(err)
 		}
-		if (calls == 1) != installed || calls > 1 || strings.Contains(out.String(), "agy: fixture project check note") != installed {
-			t.Fatalf("agy installed=%v: lookups=%d, output=%s", installed, calls, &out)
+		if (calls == 1) != fixture.installed || calls > 1 || strings.Contains(out.String(), "agy: fixture project check note") != fixture.installed {
+			t.Fatalf("agy installed=%v configured=%v: lookups=%d, output=%s", fixture.installed, fixture.configured, calls, &out)
 		}
 	}
 }
@@ -237,6 +307,31 @@ func TestInstallReportsRulesAfterQuestion(t *testing.T) {
 	}
 }
 
+func TestInstallReportsBothChangedCodexPermissionFiles(t *testing.T) {
+	root := t.TempDir()
+	config := filepath.Join(root, "config.toml")
+	rules := filepath.Join(root, "rules", "koinon.rules")
+	if err := os.WriteFile(config, []byte("[mcp_servers.koinon]\ncommand = 'k'\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	o := Options{
+		Permissions: func(o setup.Options, add bool) (setup.PermissionsResult, error) {
+			o.CodexHome = root
+			return setup.Permissions(o, add)
+		},
+		Ask:  func(string) (bool, error) { return true, nil },
+		Tell: &bytes.Buffer{},
+	}
+	r := Report{Agents: []setup.Report{{Family: "codex"}}}
+	if err := offerPermissions(o, []string{"codex"}, &r); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"codex permission rules in " + config, "codex permission rules in " + rules}
+	if got := r.Agents[0].Changed; !slices.Equal(got, want) {
+		t.Fatalf("changed = %q, want %q", got, want)
+	}
+}
+
 // Without a terminal, install asks nothing, reviews nothing and changes no permission rule.
 func TestInstallWithoutTerminalAsksNothing(t *testing.T) {
 	e := newEnv(t, "systemd")
@@ -252,5 +347,78 @@ func TestInstallWithoutTerminalAsksNothing(t *testing.T) {
 	r, err := Install(context.Background(), e.o)
 	if err != nil || r.Review != nil || r.Permissions != nil || len(e.setups) != 1 {
 		t.Fatalf("%+v %v %q", r, err, e.setups)
+	}
+}
+
+func TestTerminalInstallOffersProjectChecksForClaudeAndCodex(t *testing.T) {
+	e := newEnv(t, "systemd")
+	worktree := t.TempDir()
+	cmd := exec.Command("git", "init", "-q", worktree)
+	cmd.Env = append(core.CleanGitEnvironment(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+os.DevNull)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v %s", err, out)
+	}
+	facts := filepath.Join(worktree, ".koinon", "skills", "check.md")
+	if err := os.MkdirAll(filepath.Dir(facts), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(facts, []byte("## Version\n1\n## Skill\ncheck\n## Sources\n- AGENTS.md\n## Base branch\norigin/develop\n## Required checks\ngo vet ./...\ngofmt -l .\ngo test -race -timeout 30m ./...\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(worktree)
+	e.o.ClaudeConfig = t.TempDir()
+	if err := os.WriteFile(filepath.Join(e.o.ClaudeConfig, "settings.json"), []byte(`{"permissions":{"allow":["mcp__koinon","Bash(koinon *)"]}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	codexHome := t.TempDir()
+	if err := os.WriteFile(filepath.Join(codexHome, "config.toml"), []byte("[mcp_servers.koinon]\ncommand = 'k'\ndefault_tools_approval_mode = \"approve\"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(codexHome, "rules"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(codexHome, "rules", "koinon.rules"), []byte("prefix_rule(pattern=[\"koinon\", \"verdict\", \"exec\"], decision=\"allow\")\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	lookups := 0
+	e.o.ReadAgyCheckFacts = func(ctx context.Context) setup.AgyCheckFacts {
+		lookups++
+		return setup.ReadAgyCheckFacts(ctx)
+	}
+	e.o.Inspect = func(_ context.Context, o setup.Options) setup.Inspection {
+		in := setup.Inspection{Family: o.Family}
+		if o.Family == "claude" || o.Family == "codex" {
+			o.Binary = "koinon"
+			o.CodexHome = codexHome
+			p, err := setup.Permissions(o, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			in.CLI, in.Configured, in.Permissions = "/bin/"+o.Family, true, &p
+		}
+		return in
+	}
+	e.o.Permissions = func(o setup.Options, add bool) (setup.PermissionsResult, error) {
+		o.Binary = "koinon"
+		o.CodexHome = codexHome
+		return setup.Permissions(o, add)
+	}
+	var told bytes.Buffer
+	e.o.Tell = &told
+	e.o.Ask = func(q string) (bool, error) {
+		return strings.HasPrefix(q, "Add them to "), nil
+	}
+	r, err := Install(context.Background(), e.o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if lookups != 1 || len(r.Permissions) != 2 {
+		t.Fatalf("lookups=%d permissions=%+v", lookups, r.Permissions)
+	}
+	if r.Permissions[0].Outcome != "added" || !slices.Contains(r.Permissions[0].Added, "Bash(go test -race -timeout 30m ./...)") {
+		t.Fatalf("claude permissions: %+v", r.Permissions[0])
+	}
+	if r.Permissions[1].Outcome != "added" || !slices.Equal(r.Permissions[1].Added, []string{`prefix_rule(pattern=["gofmt", "-l", "."], decision="allow")`}) {
+		t.Fatalf("codex permissions: %+v", r.Permissions[1])
 	}
 }

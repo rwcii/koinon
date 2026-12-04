@@ -13,9 +13,10 @@ import (
 // adopts preflight (#795) and offers the others, with no fact file for them. A later change of
 // one of these skills updates its value here in the same pull request.
 var offeredProcedures = map[string]string{
-	"preflight":        "3e433537e73167449c43e12a3933996c1963629fde71f1b5d5b8aed6834dd006",
+	"comment-audit":    "061f63b59643762d8aace152085c19a785836f5f49eead644c2f45c30f9f8460",
+	"preflight":        "3271c24fd395142adc327a190573f54f06fcb5734ff13b41b2bcdf5fbe3a947c",
 	"provenance":       "d113f3be224ae8304cfcd9a59b002debe372e7d740f383e343a17c932f45685c",
-	"refusal-audit":    "33ef9d76616cb256d877fd0495fd28d916bedc4c037bd42b3be2c4a9fa9e3502",
+	"source-audit":     "063bb0bb9458b90fe66b48b9f7b6cce8caf91c577b29419d2ac0b094dd59c055",
 	"standards-review": "fa3af14f7f0bc07c0c9786206732f9055a151dc35e08477327f45dda761e4194",
 	"record":           "544e325d9fc613544f74fe5308b51233ab12bbce1fc68dd47dd3db2267bcc2b9",
 	"sprint-closeout":  "e879f268a4c6b89eece5c495bc12e70a91ddb7aa919c48636f155de8fc33ce91",

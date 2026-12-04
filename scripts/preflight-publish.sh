@@ -49,18 +49,13 @@ run=$(jq -r .run "$result")
 printf '%s\n' "$run" | grep -Eq '^[0-9]{8}T[0-9]{6}Z-[0-9]{10}$' || die "the result in $dir has an unexpected run name: $run"
 marker="<!-- koinon-preflight head=$head run=$run -->"
 
-# A report is posted in public: refuse one with a secret, a private path (a home directory that
-# names a person, or the running user's home) or an email address.
-# Tokens: GitHub, private keys, Anthropic and OpenAI (sk-), JSON web tokens, AWS, Slack, xAI and
-# Google keys.
-secrets='gh[pousr]_[A-Za-z0-9]{20,}|github_pat_|-----BEGIN [A-Z ]*PRIVATE KEY|sk-[A-Za-z0-9_-]{20,}|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}|AKIA[0-9A-Z]{16}|xox[abprs]-|xai-[A-Za-z0-9]{20,}|AIza[0-9A-Za-z_-]{35}'
-private='/home/[A-Za-z0-9_]|/var/home/[A-Za-z0-9_]|/Users/[A-Za-z0-9_]|[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}'
+# Use the same report check as the installed catalog item (#815).
+checker=$(dirname "$0")/preflight-report-check.sh
+secrets=$(sh "$checker" --pattern secrets) || die "cannot load the report check"
 for report in "$dir"/*.md; do
 	[ -e "$report" ] || continue
 	case $report in *.prompt.md) continue ;; esac
-	if grep -Eq "$secrets|$private" "$report" || { [ -n "${HOME:-}" ] && grep -Fq "$HOME/" "$report"; }; then
-		die "$report has a secret, a private path or an email address; remove it from the report and run this command again"
-	fi
+	sh "$checker" "$report" || die "report check failed for $report; see the check output"
 done
 
 me=$(gh api user --jq .login) || die "cannot read the gh login"
@@ -82,6 +77,8 @@ fenced() {
 	echo "${fence}text"
 	if [ "$(wc -c <"$1")" -le 12000 ]; then
 		cat "$1"
+	elif [ "$(head -c 12000 "$1" | tail -c 1 | wc -l)" -eq 1 ]; then
+		head -c 12000 "$1"
 	else
 		# Whole lines only, so that no character is cut; a first line longer than the limit is cut.
 		cut=$(head -c 12000 "$1" | sed '$d')

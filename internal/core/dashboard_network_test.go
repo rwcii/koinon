@@ -313,6 +313,7 @@ func TestDashboardNetworkUnavailableKeepsLoopback(t *testing.T) {
 
 func TestDashboardNetworkAddressLoss(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "state")
+	seedState(t, root)
 	events := make(chan map[string]any, 4)
 	d, err := Start(Config{StateDir: root, Listen: []string{"127.0.0.1:0"}, SecretCost: 1000,
 		LogEvent: func(event string, fields map[string]any) {

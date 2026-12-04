@@ -68,7 +68,7 @@ func TestRoomConversation(t *testing.T) {
 		t.Fatalf("maintainer receipt: %+v", first)
 	}
 	c := roomCopies(t, s, Key{"codex", participantKey("codex-koinon")})
-	if len(c) != 1 || c[0].Body != "<b>synthetic task</b>" || c[0].SenderFamily != "maintainer" ||
+	if len(c) != 1 || c[0].Body != "<b>synthetic task</b>" || c[0].SenderFamily != "maintainer" || c[0].SenderSession != "maintainer" ||
 		*c[0].Room != (RoomEvent{RoomID: room, Event: "post", Seq: 1, Origin: "maintainer"}) {
 		t.Fatalf("participant copy: %+v", c)
 	}
@@ -79,7 +79,8 @@ func TestRoomConversation(t *testing.T) {
 	if c := roomCopies(t, s, claude); len(c) != 1 {
 		t.Fatalf("the poster got its own post: %+v", c)
 	}
-	if c := roomCopies(t, s, agy); len(c) != 2 || c[1].Room.Origin != "member" || c[1].SenderName != plain.Name || c[1].SenderFamily != "claude" {
+	if c := roomCopies(t, s, agy); len(c) != 2 || c[1].Room.Origin != "member" || c[1].SenderName != plain.Name ||
+		c[1].SenderSession != plain.Name || c[1].SenderFamily != "claude" {
 		t.Fatalf("member copy: %+v", c)
 	}
 	if _, err := s.RoomPost(ctx, Key{"opencode", "synthetic-outsider"}, room, "x", key(), s.clock()+600); code(err) != "not_room_member" {
@@ -93,7 +94,8 @@ func TestRoomConversation(t *testing.T) {
 	}
 	// The reader sees the whole conversation in order, from its membership start.
 	tr, err := s.RoomRead(ctx, agy, room, 0, 0)
-	if err != nil || len(tr.Posts) != 2 || tr.Posts[0].Origin != "maintainer" || tr.Posts[1].Origin != "member" || tr.Head != 2 || len(tr.Gaps) != 0 {
+	if err != nil || len(tr.Posts) != 2 || tr.Posts[0].Origin != "maintainer" || tr.Posts[0].SenderSession != "maintainer" ||
+		tr.Posts[1].Origin != "member" || tr.Posts[1].SenderSession != plain.Name || tr.Head != 2 || len(tr.Gaps) != 0 {
 		t.Fatalf("room_read: %+v %v", tr, err)
 	}
 	if _, err := s.RoomRead(ctx, Key{"opencode", "synthetic-outsider"}, room, 0, 0); code(err) != "not_room_member" {

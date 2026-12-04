@@ -15,13 +15,14 @@
 <p><small>{{.Kind}}, {{.State}}, revision {{.Revision}}, order {{.Order}}, by {{.AuthorName}} ({{.AuthorFamily}}), updated {{ms .UpdatedAt}}{{with .ArchivedAt}}, archived {{ms .}}{{end}}{{if .Withdrawn}}, withdrawn by an agent{{end}}, {{.Verdicts}} verdict(s) in history. Read only.</small></p>
 {{template "body" .}}
 {{with .ClosedBy}}<p><small>Closed by {{.}}{{with $.Data.Item.ClosedAt}} at {{ms .}}{{end}}</small></p>{{end}}{{with .OutcomeNote}}<h4>Outcome</h4><div class="md">{{markdown .}}</div>{{end}}{{end}}
+{{with .Runs}}<h3>Command runs</h3><ul>{{range .}}<li>{{.Target}}, {{.Result}} at {{ms .At}}{{with .Reason}} ({{.}}){{end}}</li>{{end}}</ul>{{end}}
 {{with $.Data.History}}<h3>Verdict history</h3>{{if not .Verdicts}}<p class="empty">No verdicts.</p>{{end}}
 {{range .Verdicts}}<article class="verdict-record"><p><strong>{{.Verdict}}</strong> on revision {{.Revision}}, {{ms .At}}, verdict {{.ID}}{{with .Signer}}, by {{.User}} ({{.Client}}){{end}}{{with .Via}}, via {{.}}{{end}}{{with .SupersededAt}}; superseded {{ms .}}{{end}}</p>
 {{with .Note}}<h4>Note</h4><div class="md">{{markdown .}}</div>{{end}}
 <details data-key="verdict {{.ID}}"><summary>Text of revision {{.Revision}} as shown</summary>{{with .Snapshot}}<p><b>{{.Title}}</b></p>
 {{with .Context}}<h4>Context</h4><div class="md">{{markdown .}}</div>{{end}}
 {{with .Recommendation}}<h4>Recommendation</h4><div class="md">{{markdown .}}</div>{{end}}
-{{range .Commands}}<div class="command"><pre><code>{{.}}</code></pre></div>{{end}}{{end}}</details></article>{{end}}
+{{range .Commands}}<div class="command"><pre><code>{{.}}</code></pre><button type="button" class="copy">Copy</button></div>{{end}}{{end}}</details></article>{{end}}
 {{with .NextAfter}}<p><a href="/dashboard/decisions?ref={{$.Data.Lookup}}&amp;history={{.}}{{with $.Data.Status}}&amp;status={{.}}{{end}}">Older verdicts</a></p>{{end}}{{end}}
 {{if gt .WithdrawalCount (len .Withdrawals)}}{{if not $.Data.WithdrawalPage}}<p><a href="/dashboard/decisions?ref={{$.Data.Lookup}}&amp;withdrawals=0{{with $.Data.Status}}&amp;status={{.}}{{end}}">All {{.WithdrawalCount}} withdrawals</a></p>{{end}}{{end}}
 {{with $.Data.WithdrawalPage}}<h3>All withdrawals, oldest first</h3><ul class="withdrawals">{{range .Withdrawals}}{{template "withdrawal" .}}{{end}}</ul>
@@ -32,7 +33,7 @@
 <tbody>{{range .Data.Agents}}<tr><td>{{.Name}}</td>
 <td>{{with .Activity}}{{if .Value}}{{.Value.State}}<br><small>{{.Value.Source}}, since {{ms .Value.At}}</small>{{else}}unknown<br><small>{{.Reason}}</small>{{end}}{{end}}</td>
 <td>{{range .Work}}<div>{{.Title}} <small>{{.WorkID}}</small></div>{{else}}<small>none</small>{{end}}</td>
-<td>{{with .Context}}{{if and .Value .Value.UsedTokens .Value.LimitTokens}}<meter min="0" max="{{.Value.LimitTokens}}" value="{{.Value.UsedTokens}}"></meter><br>{{end}}{{if .Value}}<small>{{tokens .Value}}</small>{{else}}not reported<br><small>{{.Reason}}</small>{{end}}{{end}}</td>
+<td>{{with .Context}}{{if and .Value .Value.UsedPercent}}<meter min="0" max="100" value="{{.Value.UsedPercent}}"></meter><br>{{else if and .Value .Value.UsedTokens .Value.LimitTokens}}<meter min="0" max="{{.Value.LimitTokens}}" value="{{.Value.UsedTokens}}"></meter><br>{{end}}{{if .Value}}<small>{{tokens .Value}}</small>{{else}}not reported<br><small>{{.Reason}}</small>{{end}}{{end}}</td>
 <td>{{range .Waiting}}<a href="/dashboard/decisions?ref={{.}}{{with $.Data.Status}}&amp;status={{.}}{{end}}">{{.}}</a> {{else}}<small>none</small>{{end}}{{with .More}}<small>+{{.}} more</small>{{end}}</td></tr>{{end}}</tbody></table></div>
 {{if .Data.MoreAgents}}<p><small>More agents are active than this table shows; the Sessions view lists them all.</small></p>{{end}}{{end}}
 {{if .Data.ShowCards}}<h2>Items{{with .Data.Status}}: {{$.Data.StatusLabel}}{{end}}</h2>

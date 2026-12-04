@@ -40,6 +40,21 @@ func (e tmuxUnavailableError) Is(target error) bool { return target == errTmuxUn
 // errPaneUnproven is a pane that tmux answered for but that does not hold the session's host.
 var errPaneUnproven = errors.New("pane_unproven")
 
+func checkPaneMode(ctx context.Context, h hostTools, socket, pane string) error {
+	mode, err := h.tmux(ctx, socket, "display-message", "-p", "-t", pane, "#{pane_in_mode}")
+	if err != nil {
+		return err
+	}
+	switch strings.TrimSpace(mode) {
+	case "0":
+		return nil
+	case "1":
+		return errPaneInMode
+	default:
+		return errPaneUnproven
+	}
+}
+
 // runTmux runs one tmux command on the server at socket, and never reads the user's
 // configuration for a new server. executable is the absolute tmux that the session's own
 // terminal runs, as koinon mcp reported it; it runs only after platform.TrustedExecutable
@@ -90,6 +105,12 @@ func (s *Store) wakeGrok(ctx context.Context, session Session, notice string) wa
 	if err := provePane(ctx, h, pid, start, socket, pane); err != nil {
 		return waiting(tmuxReason(err, "grok_target_unavailable"))
 	}
+	if err := checkPaneMode(ctx, h, socket, pane); err != nil {
+		if errors.Is(err, errPaneInMode) {
+			return waiting(errPaneInMode.Error())
+		}
+		return waiting(tmuxReason(err, "grok_target_unavailable"))
+	}
 	screen, err := h.tmux(ctx, socket, "capture-pane", "-p", "-t", pane)
 	if err != nil {
 		return waiting(tmuxReason(err, "grok_target_unavailable"))
@@ -97,8 +118,17 @@ func (s *Store) wakeGrok(ctx context.Context, session Session, notice string) wa
 	if !grokIdle(screen) {
 		return waiting("receiver_busy")
 	}
+	if err := checkPaneMode(ctx, h, socket, pane); err != nil {
+		if errors.Is(err, errPaneInMode) {
+			return waiting(errPaneInMode.Error())
+		}
+		return waiting(tmuxReason(err, "grok_target_unavailable"))
+	}
 	// The fixed notice as literal keys, then Enter: nothing else reaches the pane.
 	if _, err := h.tmux(ctx, socket, "send-keys", "-t", pane, "-l", notice); err != nil {
+		return uncertain("pane_submission_unconfirmed")
+	}
+	if err := checkPaneMode(ctx, h, socket, pane); err != nil {
 		return uncertain("pane_submission_unconfirmed")
 	}
 	if _, err := h.tmux(ctx, socket, "send-keys", "-t", pane, "Enter"); err != nil {

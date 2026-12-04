@@ -13,8 +13,10 @@ Bind one exact hash and read the committed content in a separate checkout of you
 the change with its written criteria, the project's standards, its security boundaries and the
 platform contract. Report each failure that a test or a command reproduces, or that the committed
 code shows: name the scenario, the evidence, the requirement and the severity. Run the checks
-that fit the change, and reuse the author's verified results for identical content. State what
-the evidence covers. For paired work, send one batch. A follow-up review covers the accepted
+that fit the change, and reuse the author's verified results for identical content. Antigravity
+(`agy`) runs focused Go checks with `go test -C` and `go vet -C` in place of `cd`
+when checking a checkout inside the approved main checkout root (`-C` for a managed
+review tree under the private cache is outside that root and still prompts). State what the evidence covers. For paired work, send one batch. A follow-up review covers the accepted
 fixes, the behavior they affect and the required gates, and carries forward unchanged content.
 Record the verdict at the project's review checkpoint, bound to the full hash, in its declared
 format, with the extra review gates that the project declares. Read back the status and the
@@ -22,6 +24,9 @@ evidence link.
 End the verdict comment with the `koinon-review` block in WDR 003, Decision 3. Use
 `kind: peer-review` and record the actual reviewer family and model when known.
 For each finding, keep its short identifier and first observed head in subsequent reviews.
+
+When the installed family guide gives checkout and cleanup steps for reviews, follow those
+steps. Read the guide with `koinon guide --agent FAMILY`.
 
 ## Repository facts
 

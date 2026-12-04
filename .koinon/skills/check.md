@@ -33,5 +33,10 @@ service-manager checks run on disposable CI runners.
 When adding a decision record or changing its status under docs/architecture/adr,
 docs/product/pdr or docs/engineering/wdr, verify the series README.md index has the same
 number, title and status (WDR 001).
+## Built artifact checks
+- Host-native `koinon` binary (`./cmd/koinon`): when the change's checks build it, build it to
+  a private temporary path, set `KOINON_BUILT_BINARY` to that exact path, run
+  `"$KOINON_BUILT_BINARY" version` as the check user, and record the exit code and version
+  output with the tested commit.
 ## Required CI
 Full Linux/macOS Go matrix and required native lifecycle jobs on the exact PR head.

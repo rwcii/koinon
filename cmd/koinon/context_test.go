@@ -91,3 +91,49 @@ func TestPrintContextShowsTheCycleReason(t *testing.T) {
 		t.Fatalf("table: %s", out.String())
 	}
 }
+
+func TestPickupHeadroom(t *testing.T) {
+	window := int64(1_000_000)
+	session := core.ContextSessionView{Peer: "synthetic", Threshold: 40, LimitTokens: &window}
+	for _, tc := range []struct {
+		name, peer      string
+		base, window    int64
+		thresholdTokens int64
+		want, source    string
+	}{
+		{"fits", "synthetic", 65_000, 400_000, 160_000, "fits", "measured"},
+		{"equal", "synthetic", 140_000, 400_000, 160_000, "at_or_above_threshold", "measured"},
+		{"over", "synthetic", 140_001, 400_000, 160_000, "at_or_above_threshold", "measured"},
+		{"reported", "synthetic", 380_000, 0, 400_000, "at_or_above_threshold", "reported"},
+		{"absent", "other", 65_000, 0, 0, "peer_not_found", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := checkPickupHeadroom([]core.ContextSessionView{session}, tc.peer, tc.base, tc.window)
+			if got.State != tc.want || got.WindowSource != tc.source || got.ThresholdTokens != tc.thresholdTokens {
+				t.Fatalf("headroom: %+v", got)
+			}
+		})
+	}
+	session.LimitTokens = nil
+	if got := checkPickupHeadroom([]core.ContextSessionView{session}, "synthetic", 65_000, 0); got.State != "window_unknown" {
+		t.Fatalf("missing limit: %+v", got)
+	}
+	window, used, occupied, percentage := int64(1_000_000), int64(2_000_000), int64(80_000), 20.0
+	session.LimitTokens, session.UsedTokens, session.UsedPercent = &window, &used, &percentage
+	if got := checkPickupHeadroom([]core.ContextSessionView{session}, "synthetic", 150_000, 0); got.State != "window_unknown" {
+		t.Fatalf("percentage without current occupancy: %+v", got)
+	}
+	session.OccupiedTokens = &occupied
+	if got := checkPickupHeadroom([]core.ContextSessionView{session}, "synthetic", 150_000, 0); got.State != "at_or_above_threshold" ||
+		got.WindowSource != "estimated_from_usage" || got.ThresholdTokens != 160_000 {
+		t.Fatalf("current occupancy with a different native window and total input: %+v", got)
+	}
+	percentage = 0
+	if got := checkPickupHeadroom([]core.ContextSessionView{session}, "synthetic", 150_000, 0); got.State != "window_unknown" {
+		t.Fatalf("zero percentage: %+v", got)
+	}
+	if got := checkPickupHeadroom([]core.ContextSessionView{session}, "synthetic", 150_000, 400_000); got.State != "at_or_above_threshold" ||
+		got.WindowSource != "measured" || got.ThresholdTokens != 160_000 {
+		t.Fatalf("measured window overrides native usage: %+v", got)
+	}
+}

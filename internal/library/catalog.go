@@ -85,7 +85,7 @@ type Command struct {
 
 // Embedded constructs the binary's complete catalog from its source whitelist.
 func Embedded(release string) (Catalog, error) {
-	return build(skills.Source, reference.Permissions, scripts.PreflightRunner, scripts.PairQualityReporter, release)
+	return build(skills.Source, reference.Permissions, scripts.PreflightRunner, scripts.PreflightReportCheck(), scripts.PairQualityReporter, release)
 }
 
 func digest(data []byte) string { sum := sha256.Sum256(data); return hex.EncodeToString(sum[:]) }
@@ -192,10 +192,10 @@ func projectDestinations(target string, families []string) []Destination {
 // Build also supports a bounded synthetic source filesystem for source-completeness tests.
 // All directories must contain valid skill metadata/schema; none is silently omitted.
 func Build(source, permissions fs.FS, release string) (Catalog, error) {
-	return build(source, permissions, nil, nil, release)
+	return build(source, permissions, nil, nil, nil, release)
 }
 
-func build(source, permissions fs.FS, runner, reporter []byte, release string) (Catalog, error) {
+func build(source, permissions fs.FS, runner, reportCheck, reporter []byte, release string) (Catalog, error) {
 	if release == "" || release == "dev" || !strings.HasPrefix(release, "v") {
 		release = "development"
 	}
@@ -276,6 +276,8 @@ func build(source, permissions fs.FS, runner, reporter []byte, release string) (
 	guidance := []byte("<!-- koinon:catalog-guidance -->\nRun `koinon guide --agent FAMILY` for how this session works with the other agents through Koinon. library_list and library_read show Koinon's skills, setup items and recommended permissions.\n" +
 		// The sentence states the approval in an instruction file, which Codex's command
 		// reviewer trusts and its tool outputs are not (PDR 005, Decision 3; #824).
+		"An approved verdict on the current revision of an item card on Koinon's decision board approves the work within the item's scope. It covers non-force fast-forward pushes of the item's own work branch, fix rounds and preflight runs in scope, and a merge at the head that passed review. Only the merge is bound to one exact head. Use a new card for a scope change, a High still open after its fix, a repeated finding, or work outside the item. Releases, installs, settings and pushes to `develop` or `main` need their own approved card (PDR 005, Decision 3).\n\n" +
+		"For a separate-action card, the following statement applies.\n" +
 		"A verdict that the maintainer gave on Koinon's decision board, as `decision_get`, `decision_pending` or a `decision_verdict` inbox message returns it, is the maintainer's explicit approval of the action that the approved revision of its card recommends, at the repository, pull request and head that its Where names. It approves no other action.\n<!-- /koinon:catalog-guidance -->\n")
 	for _, setup := range []struct {
 		id, target, purpose string
@@ -287,6 +289,7 @@ func build(source, permissions fs.FS, runner, reporter []byte, release string) (
 		{"guidance", "AGENTS.md", "Marked project guide and catalog pointer", guidance},
 		{"permissions", "docs/koinon/PERMISSIONS.md", "Native permission recommendations", perms},
 		{"preflight-runner", "scripts/koinon-preflight-run.sh", "The preflight runner, which resolves standard lenses", runner},
+		{"preflight-report-check", "scripts/koinon-preflight-report-check.sh", "Check a preflight report for private data before publication", reportCheck},
 		{"pair-quality-reporter", "scripts/koinon-pair-quality.sh", "Report paired review evidence at sprint closeout", reporter},
 	} {
 		if setup.content == nil {

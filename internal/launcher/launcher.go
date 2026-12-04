@@ -367,12 +367,15 @@ func gitPath(ctx context.Context, dir, flag string) (string, error) {
 	return filepath.EvalSymlinks(strings.TrimSpace(out))
 }
 
+var launcherGitExecutable = platform.GitExecutableFor
+
 // git runs one read-only Git command in dir without inherited GIT_ variables and with the
 // file-system monitor off, so no repository configuration runs a command.
 func git(ctx context.Context, dir string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", append([]string{"-c", "core.fsmonitor=false", "-C", dir}, args...)...)
+	executable := launcherGitExecutable(os.Getenv(platform.LauncherGitEnv))
+	cmd := exec.CommandContext(ctx, executable, append([]string{"-c", "core.fsmonitor=false", "-C", dir}, args...)...)
 	cmd.Env = core.CleanGitEnvironment()
 	// A child that keeps the output open cannot hold the caller past the deadline.
 	cmd.WaitDelay = 100 * time.Millisecond
@@ -500,6 +503,9 @@ func startTmux(ctx context.Context, tmux, cli, directory string, o Options, out 
 		if o.Family == "claude" {
 			// tmux sets it in the new session only, as one literal argument, never through a shell.
 			session = append(session, "-e", carriedConfig+"="+os.Getenv("CLAUDE_CONFIG_DIR"))
+		}
+		if git := os.Getenv(platform.LauncherGitEnv); git != "" {
+			session = append(session, "-e", platform.LauncherGitEnv+"="+git)
 		}
 		cmd := exec.CommandContext(ctx, tmux, tmuxArgs(socket, append(session, "exec "+strings.Join(quoted, " "))...)...)
 		cmd.Env = cleanEnvironment(os.Environ(), o.Family)

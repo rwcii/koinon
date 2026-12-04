@@ -17,26 +17,28 @@ slash-command wrappers that load these same skills. Rules for writing a skill ar
 | [ship](ship/SKILL.md) | Take one change through the project's branch, review and merge policy. |
 | [peer-tmux](peer-tmux/SKILL.md) | Inspect a peer terminal or run a handoff, context reset and pickup cycle through tmux. |
 | [peer-review](peer-review/SKILL.md) | Review another agent's frozen commit and record the verdict bound to it. |
-| [refusal-review](refusal-review/SKILL.md) | Check another agent's frozen commit for new refusals, gates and restrictions without a source, and for maintainer decisions recorded without their context. |
+| [source-review](source-review/SKILL.md) | Check another agent's frozen commit for unsourced refusals, gates and restrictions, maintainer decisions without context, and code comments outside the readability rule. |
 | [release](release/SKILL.md) | Promote and publish a release after project-specific checks. |
 | [spin-up](spin-up/SKILL.md) | Prepare and carry out a team launch, including first-run prompts. |
 | [spin-down](spin-down/SKILL.md) | Collect each session's handoff and complete the team stop plan. |
 | [recover-team](recover-team/SKILL.md) | Reconcile team state and carry out a restart plan. |
 | [coordinate](coordinate/SKILL.md) | Coordinate a running team: watch the members' panes for permission prompts, answer them, and check the team at an interval. |
+| [manage](manage/SKILL.md) | Review team leads' evidence and settle decisions that affect more than one team. |
 | [koinon-guide](koinon-guide/SKILL.md) | Read installed runtime guidance and catalog recommendations. |
 | [preflight](preflight/SKILL.md) | Run the project's enabled review lenses locally before a pull request, and post one result bound to the head. |
 | [provenance](provenance/SKILL.md) | Record each commit's AI-development usage as a Git note, and recount the branch before the merge. |
-| [refusal-audit](refusal-audit/SKILL.md) | Audit a whole repository once for refusal traps, grouped by root cause, with one fix proposal for each. |
+| [source-audit](source-audit/SKILL.md) | Audit a named scope or whole repository for refusal traps and non-readability code comments, combining `comment-audit` with root-cause proposals. |
+| [comment-audit](comment-audit/SKILL.md) | Audit code comments in a named scope against the readability rule, apply each category's action, and report counts by category. |
 | [standards-review](standards-review/SKILL.md) | Start an independent standards review of a frozen commit in a fresh context, bound to the head. |
 | [record](record/SKILL.md) | Write or change a decision record: route it to its kind and repository, number it and run the record checks. |
 | [sprint-closeout](sprint-closeout/SKILL.md) | Finish a sprint: a handoff while its candidates wait, a closeout after they merge, and a read-only policy check. |
 | [standards-audit](standards-audit/SKILL.md) | Audit a repository or path in a fresh context for decisions that have no record. |
 
-A typical change runs `check`, then `ship`, with the other agent family running `peer-review` and `refusal-review`.
+A typical change runs `check`, then `ship`, with the other agent family running `peer-review` and `source-review`.
 A larger deliverable starts with `sprint`. `release` prepares the promotion of the result to `main`.
 A project's facts can add a `preflight` before the pull request and the maintainer's board
-approval of each head (`ship`, "Merge approval"), and the maintainer's merge into `main`
-(`release`, "Promotion merge").
+approval by item or merge-only approval for an exact head (`ship`, "Merge approval").
+The facts can also reserve the merge into `main` for the maintainer (`release`, "Promotion merge").
 
 ## Run a skill
 
@@ -117,9 +119,9 @@ invoke it with `sh` and the project and sprint arguments. See the
 All skills are portable machine-wide and project-local candidates. Read the adopting project's
 policy and the schema at the end of each skill. Required facts live in that worktree's
 `.koinon/skills/NAME.md`; optional facts use declared defaults. Koinon's own fact files cite
-public policy/CI sources. Koinon adopts `preflight` for its own work, and offers `provenance`,
-`record`, `refusal-audit`, `sprint-closeout`, `standards-audit` and `standards-review` without
-adopting them (PDR 008, Decision 5), so it has no fact file for those six. A missing required
+public policy/CI sources. Koinon adopts `preflight` for its own work, and offers `comment-audit`, `provenance`,
+`record`, `source-audit`, `sprint-closeout`, `standards-audit` and `standards-review` without
+adopting them (PDR 008, Decision 5), so it has no fact file for those seven. A missing required
 fact is derived from the project's evidence and recorded in the file. Skill adoption and native configuration changes are their own steps.
 
 Codex user discovery was verified in an isolated native home on 0.162.0. The catalog reports

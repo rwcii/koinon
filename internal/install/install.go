@@ -608,7 +608,49 @@ func installPickupSkills(o Options, r *Report) error {
 	if err := eachTeamSkill(o, r, core.InstallTeamSkill); err != nil {
 		return err
 	}
-	return eachOpenCodeCommand(o, r, core.InstallOpenCodeCommand)
+	if err := removeRetiredTeamSkills(o, r); err != nil {
+		return err
+	}
+	if err := eachOpenCodeCommand(o, r, core.InstallOpenCodeCommand); err != nil {
+		return err
+	}
+	return removeRetiredOpenCodeCommands(o, r)
+}
+
+func removeRetiredTeamSkills(o Options, r *Report) error {
+	roots := skillRoots(o)
+	for _, name := range core.RetiredTeamSkillNames() {
+		for _, root := range roots {
+			target := PickupSkill{Family: root.Family, Name: name, Path: root.Path(name)}
+			result, err := core.RemoveRetiredTeamSkill(target.Path)
+			if err != nil {
+				return fmt.Errorf("team_skill_failed: %s: %v", target.Path, err)
+			}
+			if result != "absent" {
+				target.Result = result
+				r.TeamSkills = append(r.TeamSkills, target)
+			}
+		}
+	}
+	return nil
+}
+
+func removeRetiredOpenCodeCommands(o Options, r *Report) error {
+	if info, err := os.Stat(o.Opencode); err != nil || !info.IsDir() {
+		return nil
+	}
+	for _, name := range core.RetiredTeamSkillNames() {
+		target := PickupSkill{Family: "opencode", Name: name, Path: core.OpenCodeCommandPath(o.Opencode, name)}
+		result, err := core.RemoveOpenCodeCommand(target.Path)
+		if err != nil {
+			return fmt.Errorf("opencode_command_failed: %s: %v", target.Path, err)
+		}
+		if result != "absent" {
+			target.Result = result
+			r.OpenCodeCommands = append(r.OpenCodeCommands, target)
+		}
+	}
+	return nil
 }
 
 // eachOpenCodeCommand applies change to OpenCode's command file for each skill entry, when
@@ -796,18 +838,9 @@ func Install(ctx context.Context, o Options) (Report, error) {
 			return r, err
 		}
 	}
-	agents, err := reviewFamilies(ctx, o, &r)
+	agents, err := reviewFamilies(ctx, &o, &r)
 	if err != nil {
 		return r, err
-	}
-	if slices.Contains(agents, "agy") || slices.ContainsFunc(r.Review, func(in setup.Inspection) bool {
-		return in.Family == "agy" && in.CLI != ""
-	}) {
-		read := o.ReadAgyCheckFacts
-		if read == nil {
-			read = setup.ReadAgyCheckFacts
-		}
-		o.agyChecks = read(ctx)
 	}
 	for _, agent := range agents {
 		report, err := o.Setup(ctx, setup.Options{Family: agent, Binary: r.Binary, StateDir: o.StateDir, ClaudeConfig: o.ClaudeConfig,
@@ -1344,15 +1377,41 @@ var setupFamilies = []string{"claude", "codex", "agy", "opencode", "grok"}
 
 // reviewFamilies returns the families to set up: the --agent families and, at a terminal,
 // each installed family that is not configured and that the person accepts (#449).
-func reviewFamilies(ctx context.Context, o Options, r *Report) ([]string, error) {
+func reviewFamilies(ctx context.Context, o *Options, r *Report) ([]string, error) {
 	agents := slices.Clone(o.Agents)
+	read := o.ReadAgyCheckFacts
+	if read == nil {
+		read = setup.ReadAgyCheckFacts
+	}
+	checksFamily := func(family string) bool {
+		return family == "agy" || family == "claude" || family == "codex" || family == "grok"
+	}
+	checksRead := false
+	for _, agent := range agents {
+		if checksFamily(agent) {
+			o.agyChecks = read(ctx)
+			checksRead = true
+			break
+		}
+	}
 	if o.Ask == nil {
 		return agents, nil
 	}
 	fmt.Fprintln(o.Tell, "Agent families on this computer:")
 	for _, family := range setupFamilies {
-		in := o.Inspect(ctx, setup.Options{Family: family, Binary: r.Binary, StateDir: o.StateDir, ClaudeConfig: o.ClaudeConfig,
-			AgyRoot: o.AgyRoot, GrokHome: o.GrokHome})
+		so := setup.Options{Family: family, Binary: r.Binary, StateDir: o.StateDir, ClaudeConfig: o.ClaudeConfig,
+			AgyRoot: o.AgyRoot, GrokHome: o.GrokHome, AgyChecks: o.agyChecks}
+		in := o.Inspect(ctx, so)
+		if checksFamily(family) && in.CLI != "" && !checksRead {
+			o.agyChecks = read(ctx)
+			checksRead = true
+			if o.agyChecks.Source != "" || o.agyChecks.Note != "" || (family == "agy" && o.agyChecks.FocusedNote != "") {
+				so.AgyChecks = o.agyChecks
+				if permissions, err := o.Permissions(so, false); err == nil {
+					in.Permissions = &permissions
+				}
+			}
+		}
 		r.Review = append(r.Review, in)
 		state := "not installed"
 		switch {
@@ -1381,6 +1440,14 @@ func reviewFamilies(ctx context.Context, o Options, r *Report) ([]string, error)
 		}
 		if yes {
 			agents = append(agents, in.Family)
+		} else if checksFamily(in.Family) {
+			note := o.agyChecks.Note
+			if in.Family == "agy" && note == "" {
+				note = o.agyChecks.FocusedNote
+			}
+			if note != "" {
+				fmt.Fprintf(o.Tell, "%s: %s\n", in.Family, note)
+			}
 		}
 	}
 	return agents, nil
@@ -1419,8 +1486,8 @@ func offerPermissions(o Options, agents []string, r *Report) error {
 				continue
 			}
 			r.Agents[i].Permissions = &result
-			if result.Outcome == "added" {
-				r.Agents[i].Changed = append(r.Agents[i].Changed, family+" permission rules in "+result.SettingsFile)
+			for _, file := range result.AddedSettingsFiles() {
+				r.Agents[i].Changed = append(r.Agents[i].Changed, family+" permission rules in "+file)
 			}
 		}
 	}

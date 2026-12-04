@@ -206,3 +206,129 @@ func TestRetentionLeavesTheRetryAndTheReadGate(t *testing.T) {
 		t.Fatal("retention gave the epoch a second retry")
 	}
 }
+
+func TestAgyReadyTimeoutHistoryUnreadKeepsEnable(t *testing.T) {
+	ctx := context.Background()
+	newFamilyFixture := func(family string) *cycleFixture {
+		t.Helper()
+		f := newCycleFixture(t)
+		if _, err := f.s.SetContextEnable(roomCtx("context-enable"), f.session.Name, f.session.Revision, 1, false); err != nil {
+			t.Fatal(err)
+		}
+		cycleAdapters = map[string]CycleAdapter{family: f.adapter}
+		k := Key{family, "synthetic-" + family}
+		sess := join(t, f.s, family, k.ID, f.repo)
+		if _, err := fixtureExec(f.s, `UPDATE sessions SET host_pid=4242,host_start=77,tmux_socket='/tmp/synthetic-socket',tmux_pane='%3' WHERE family=? AND id=?`, family, k.ID); err != nil {
+			t.Fatal(err)
+		}
+		f.k = k
+		f.session = f.reload(t, k)
+		if err := f.s.SetContextPolicy(roomCtx("context-policy"), family, ContextHandoffCycle, 75); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.s.SetContextEnable(roomCtx("context-enable"), f.session.Name, f.session.Revision, 0, true); err != nil {
+			t.Fatal(err)
+		}
+		_ = sess
+		return f
+	}
+
+	observeAs := func(f *cycleFixture, source string, used int64, epoch string) {
+		t.Helper()
+		f.clock = f.clock.Add(time.Millisecond)
+		if err := f.s.Observe(ctx, Observation{Caller: f.k, Context: &ObservedValue{
+			Source: source, At: f.s.now().UnixMilli(), LimitTokens: int64p(1000), UsedTokens: int64p(used), Epoch: epoch,
+		}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	f := newFamilyFixture("agy")
+	f.adapter.pane = PaneState{Idle: false, Seen: historyUnread}
+
+	observeAs(f, "agy_statusline", 900, "synthetic-epoch-1")
+	c := f.status(t, f.k)
+	if c == nil || c.State != cycleWaitingReady {
+		t.Fatalf("did not admit cycle: %+v", c)
+	}
+	name := f.handoff(t, "agy", "2026-12-03-070001.md", "# Handoff\n")
+	if _, err := f.s.ContextCycleReady(ctx, f.k, "synthetic-epoch-1", c.ID, c.Revision, name); err != nil {
+		t.Fatal(err)
+	}
+	f.step(t)
+	if v := f.status(t, f.k); v.State != cycleReady {
+		t.Fatalf("while waiting on history_unread: %+v", v)
+	}
+	f.clock = f.clock.Add(cycleReadyWait)
+	f.step(t)
+	if v := f.status(t, f.k); v.State != cycleFailed || v.Reason != "ready_timeout.history_unread" {
+		t.Fatalf("history_unread timeout: %+v", v)
+	}
+	e, err := f.s.contextEnables(ctx)
+	if err != nil || !e[f.k].Enabled {
+		t.Fatalf("history_unread ready timeout ended Enable: %+v %v", e[f.k], err)
+	}
+	if n := count(t, f.s, `SELECT COUNT(*) FROM context_cycle_events WHERE cycle_id=? AND stage=? AND reason=?`,
+		c.ID, cycleEnableKept, "ready_timeout.history_unread"); n != 1 {
+		t.Fatalf("enable_kept event count=%d, want 1", n)
+	}
+
+	observeAs(f, "agy_statusline", 900, "synthetic-epoch-1")
+	if v := f.status(t, f.k); v.ID != c.ID {
+		t.Fatalf("same epoch re-armed after history_unread: %+v", v)
+	}
+
+	observeAs(f, "agy_statusline", 900, "synthetic-epoch-2")
+	next := f.status(t, f.k)
+	if next == nil || next.ID == c.ID || next.State != cycleWaitingReady {
+		t.Fatalf("new epoch did not admit cycle with retained Enable: %+v", next)
+	}
+	f.clock = f.clock.Add(cycleReadyWait)
+	f.step(t)
+	if v := f.status(t, f.k); v.State != cycleFailed || v.Reason != "waiting_ready_timeout.unread" {
+		t.Fatalf("waiting_ready_timeout after history_unread: %+v", v)
+	}
+	if e, _ := f.s.contextEnables(ctx); !e[f.k].Enabled {
+		t.Fatal("history_unread consumed waiting_ready_timeout retry")
+	}
+
+	fOC := newFamilyFixture("opencode")
+	fOC.adapter.pane = PaneState{Idle: false, Seen: historyUnread}
+	observeAs(fOC, "opencode_server", 900, "synthetic-epoch-1")
+	cOC := fOC.status(t, fOC.k)
+	if cOC == nil {
+		t.Fatal("opencode did not admit cycle")
+	}
+	nameOC := fOC.handoff(t, "opencode", "2026-12-03-070100.md", "# Handoff\n")
+	if _, err := fOC.s.ContextCycleReady(ctx, fOC.k, "synthetic-epoch-1", cOC.ID, cOC.Revision, nameOC); err != nil {
+		t.Fatal(err)
+	}
+	fOC.clock = fOC.clock.Add(cycleReadyWait)
+	fOC.step(t)
+	if v := fOC.status(t, fOC.k); v.State != cycleFailed || v.Reason != "ready_timeout.history_unread" {
+		t.Fatalf("opencode history_unread timeout: %+v", v)
+	}
+	if eOC, _ := fOC.s.contextEnables(ctx); eOC[fOC.k].Enabled {
+		t.Fatal("opencode ready_timeout.history_unread kept Enable")
+	}
+
+	f2 := newFamilyFixture("agy")
+	f2.adapter.pane = PaneState{Idle: false, Seen: "pane_unreadable"}
+	observeAs(f2, "agy_statusline", 900, "synthetic-epoch-1")
+	c2 := f2.status(t, f2.k)
+	if c2 == nil {
+		t.Fatal("agy f2 did not admit cycle")
+	}
+	name2 := f2.handoff(t, "agy", "2026-12-03-070200.md", "# Handoff\n")
+	if _, err := f2.s.ContextCycleReady(ctx, f2.k, "synthetic-epoch-1", c2.ID, c2.Revision, name2); err != nil {
+		t.Fatal(err)
+	}
+	f2.clock = f2.clock.Add(cycleReadyWait)
+	f2.step(t)
+	if v := f2.status(t, f2.k); v.State != cycleFailed || v.Reason != "ready_timeout.pane_unreadable" {
+		t.Fatalf("pane_unreadable timeout: %+v", v)
+	}
+	if e2, _ := f2.s.contextEnables(ctx); e2[f2.k].Enabled {
+		t.Fatal("agy ready_timeout.pane_unreadable kept Enable")
+	}
+}

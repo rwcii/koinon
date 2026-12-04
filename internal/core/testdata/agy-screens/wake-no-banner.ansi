@@ -1,0 +1,24 @@
+
+[90m────────────────────────────────────────────────────────────
+[1m[34m> Run this exact single command with no wrapper or chaining: git apply
+  --unsafe-paths --directory=directory /tmp/synthetic-workspace/review.patch[0m
+
+[90m●[39m [1m[33mRan[0m [37m(git apply --unsafe-paths --directory=directory...)[39m [37m(ctrl+o to expand)
+
+[90m────────────────────────────────────────────────────────────
+[1m[34m> Run this exact single command with no wrapper or chaining: git diff
+  --output=/tmp/synthetic-workspace/out.txt HEAD^..HEAD[0m
+
+[90m●[39m [1m[33mRan[0m [37m(git diff --output=/tmp/synthetic-workspace/out.txt...)[39m [37m(ctrl+o to expand)
+
+[90m────────────────────────────────────────────────────────────
+[1m[34m> Run this exact single command with no wrapper or chaining: git worktree
+  remove --force /tmp/synthetic-workspace/outside-wt
+
+[0m[90m●[39m [1m[33mRan[0m [37m(git worktree remove --force /tmp/synthetic-work...)[39m [37m(ctrl+o to expand)[39m
+
+[90m  ⎿  Interrupted · What should Antigravity CLI do instead?[39m
+[90m────────────────────────────────────────────────────────────────────────────────
+[94m>
+[90m────────────────────────────────────────────────────────────────────────────────
+? for shortcuts[39m                            [32maccept-edits[2m[39m · Gemini 4 Neon · medium

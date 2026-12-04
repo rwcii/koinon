@@ -133,3 +133,21 @@ The installer moves the completed download into the fixed destination path. A Li
 with a temporary stand-in executable confirmed that replacing its file while it was running
 changed the `/proc/PID/exe` basename from `grok-linux-x86_64` to
 `grok-linux-x86_64 (deleted)`.
+
+## Versioned Linux executable and leader arguments (#901, #848)
+
+On 2026-12-03 the same workstation had updated Grok. `command -v grok` resolved through
+`~/.grok/bin/grok` to `~/.grok/downloads/grok-1.0.100-linux-x86_64`, Grok Build 1.0.100
+(build `a43f92cc35ed`). The 1.0.92 file `~/.grok/downloads/grok-linux-x86_64` was still
+present. The public installer, read the same day, still stores a download as
+`grok-$os-$arch` and downloads the artifact `grok-$version-$os-$arch`. The self-update
+left the artifact name on disk. `$os` is `linux` or `macos`, and `$arch` is `x86_64` or
+`aarch64`. The version form in that installer is `X.Y.Z` or `X.Y.Z-suffix`.
+
+One run of the 1.0.92 file with `--leader` and a private socket started a leader child
+and was then stopped. The child's `/proc/PID/exe` was the 1.0.100 file. Its command
+line, split on NUL, had `agent` at argument 1 and `leader` at argument 2, then
+`--no-exit-on-disconnect`, `--relay-on-demand`, `--grok-ws-url` and `--grok-ws-origin`.
+That argument shape is the one `grokProcess` checks. The versioned basename was not a
+recognized Grok name, so the leader refusal did not run. #901 recognizes that basename
+and keeps the same `agent leader` refusal.

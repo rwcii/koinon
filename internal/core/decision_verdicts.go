@@ -146,6 +146,20 @@ type DecisionPendingPage struct {
 	NextAfter *int64          `json:"next_after"`
 }
 
+// Summarized is the page without each delivery's entry (#909): the reference, verdict,
+// revision and time of each verdict, so a reader can list its pending verdicts without the
+// card text and read only the ones it handles with decision_get. The record instruction
+// stays, so the reader still knows that a recorded verdict waits.
+func (p DecisionPendingPage) Summarized() DecisionPendingPage {
+	out := p
+	out.Deliveries = make([]DecisionPending, len(p.Deliveries))
+	for i, d := range p.Deliveries {
+		d.Entry = ""
+		out.Deliveries[i] = d
+	}
+	return out
+}
+
 // kindVerdicts are the verdicts that the maintainer gives on each kind of item (#537). An
 // old dismissal of an fyi item stays in the history, but no new one is given.
 var kindVerdicts = map[string][]string{
@@ -477,8 +491,8 @@ func (s *Store) deliverVerdict(ctx context.Context, tx *writeTx, now, verdictID 
 		} else if err != nil {
 			return d, tx.fail(err)
 		} else {
-			inserted, err := tx.ExecContext(ctx, `INSERT INTO messages(recipient_family,recipient_id,seq,sender_family,sender_id,sender_name,body,
-				created_at,delivery_updated_at,system_kind,decision_verdict) VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
+			inserted, err := tx.ExecContext(ctx, `INSERT INTO messages(recipient_family,recipient_id,seq,sender_family,sender_id,sender_name,sender_session,body,
+				created_at,delivery_updated_at,system_kind,decision_verdict) VALUES (?,?,?,?,?,?,'maintainer',?,?,?,?,?)`,
 				family, sessionID, seq, maintainerKey.Family, maintainerKey.ID, "maintainer", verdictMessageBody(reference, verdict, verdictID, entry),
 				now, now, decisionVerdictKind, verdictID)
 			if err != nil {

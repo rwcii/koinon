@@ -32,6 +32,7 @@ type Message struct {
 	Seq            int64  `json:"seq"`
 	SenderFamily   string `json:"sender_family"`
 	SenderName     string `json:"sender_name"`
+	SenderSession  string `json:"sender_session"`
 	Body           string `json:"body"`
 	CreatedAt      int64  `json:"created_at"`
 	DeliveryState  string `json:"delivery_state"`
@@ -189,6 +190,31 @@ func (s *Store) Peers(ctx context.Context, caller Key) ([]Peer, bool, error) {
 	return s.peerRows(ctx, &caller, items, truncated)
 }
 
+// filterPeers keeps the rows of the caller's own repository when sameRepository is set, and
+// the active rows when active is set (#909). The caller's own row always stays. A caller
+// outside a repository has no other row of its repository, and the maintainer row is never
+// a row of a repository.
+func filterPeers(items []Peer, sameRepository, active bool) []Peer {
+	if !sameRepository && !active {
+		return items
+	}
+	repository := ""
+	for _, p := range items {
+		if p.Self {
+			repository = p.Repository
+		}
+	}
+	out := make([]Peer, 0, len(items))
+	for _, p := range items {
+		other := sameRepository && (p.Remote || p.Family == maintainerKey.Family || repository == "" || p.Repository != repository)
+		if !p.Self && (other || active && p.State != "active") {
+			continue
+		}
+		out = append(out, p)
+	}
+	return out
+}
+
 // maintainerPeers lists every agent session for the maintainer, with no own row.
 func (s *Store) maintainerPeers(ctx context.Context) ([]Peer, bool, error) {
 	items, truncated, err := s.List(ctx)
@@ -248,6 +274,29 @@ func (s *Store) Send(ctx context.Context, caller Key, to, body string) (Outcome,
 	return s.send(ctx, caller, to, body, false)
 }
 
+type messageSender struct {
+	name    string
+	session string
+}
+
+// resolveMessageSender reads the caller's peer name and reply address in the send
+// transaction. Only the address follows participant succession.
+func resolveMessageSender(ctx context.Context, tx *sql.Tx, now int64, caller Key) (messageSender, error) {
+	var session string
+	if err := tx.QueryRowContext(ctx, `SELECT name FROM names WHERE kind='peer' AND family=? AND session_id=?`,
+		caller.Family, caller.ID).Scan(&session); err != nil {
+		return messageSender{}, err
+	}
+	address, err := heldAddress(ctx, tx, now, caller)
+	if err != nil {
+		return messageSender{}, err
+	}
+	if address == "" {
+		address = session
+	}
+	return messageSender{name: address, session: session}, nil
+}
+
 func (s *Store) send(ctx context.Context, caller Key, to, body string, dashboard bool) (Outcome, error) {
 	if to == "" || len(to) > 256 || body == "" || len(body) > maxBody || !utf8.ValidString(body) {
 		return Outcome{}, ErrInvalid
@@ -289,7 +338,7 @@ func (s *Store) sendTx(ctx context.Context, tx *writeTx, caller Key, to, body st
 	if err != nil {
 		return Outcome{}, err
 	}
-	sender, err := senderName(ctx, tx.Tx, now, caller)
+	sender, err := resolveMessageSender(ctx, tx.Tx, now, caller)
 	if err != nil {
 		return Outcome{}, err
 	}
@@ -298,8 +347,8 @@ func (s *Store) sendTx(ctx context.Context, tx *writeTx, caller Key, to, body st
 		return Outcome{}, err
 	}
 	result, err := tx.ExecContext(ctx, `INSERT INTO messages(recipient_family,recipient_id,seq,sender_family,
-		sender_id,sender_name,body,created_at,delivery_updated_at) VALUES (?,?,?,?,?,?,?,?,?)`,
-		family, sessionID, seq, caller.Family, caller.ID, sender, body, now, now)
+		sender_id,sender_name,sender_session,body,created_at,delivery_updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)`,
+		family, sessionID, seq, caller.Family, caller.ID, sender.name, sender.session, body, now, now)
 	if err != nil {
 		return Outcome{}, tx.fail(err)
 	}
@@ -387,10 +436,22 @@ func (s *Store) ReadInbox(ctx context.Context, caller Key, after, limit int64) (
 // takes at most limit messages and about one MiB of bodies. A participantAfter from a
 // caller that holds no participant is refused with ErrStaleHolder.
 func (s *Store) ReadInboxes(ctx context.Context, caller Key, after int64, participantAfter *int64, limit int64) (Inbox, error) {
+	return s.readInboxes(ctx, caller, &after, participantAfter, false, limit)
+}
+
+// ReadUnread is ReadInboxes for a reader that gives no start (#909): an inbox whose start is
+// nil is read after its acknowledged sequence, so a reader that gives no cursor gets only the
+// messages that it has not acknowledged, not the whole retained history. A given start
+// keeps its meaning.
+func (s *Store) ReadUnread(ctx context.Context, caller Key, after, participantAfter *int64, limit int64) (Inbox, error) {
+	return s.readInboxes(ctx, caller, after, participantAfter, true, limit)
+}
+
+func (s *Store) readInboxes(ctx context.Context, caller Key, afterArg, participantAfter *int64, unread bool, limit int64) (Inbox, error) {
 	if limit == 0 {
 		limit = 50
 	}
-	if after < 0 || limit < 1 || limit > 100 || participantAfter != nil && *participantAfter < 0 {
+	if afterArg != nil && *afterArg < 0 || limit < 1 || limit > 100 || participantAfter != nil && *participantAfter < 0 {
 		return Inbox{}, ErrInvalid
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -409,6 +470,12 @@ func (s *Store) ReadInboxes(ctx context.Context, caller Key, after int64, partic
 	if participantAfter != nil && address == "" {
 		return Inbox{}, staleHolder(ctx, tx, now, caller)
 	}
+	after := int64(0)
+	if afterArg != nil {
+		after = *afterArg
+	} else if err := tx.QueryRowContext(ctx, `SELECT acked_through FROM sessions WHERE family=? AND id=?`, caller.Family, caller.ID).Scan(&after); err != nil {
+		return Inbox{}, err
+	}
 	result := Inbox{Messages: []Message{}}
 	if result.LastSeq, result.AckedThrough, result.More, err = readMessages(ctx, tx, caller, after, limit, "session", &result.Messages); err != nil {
 		return Inbox{}, err
@@ -424,12 +491,18 @@ func (s *Store) ReadInboxes(ctx context.Context, caller Key, after int64, partic
 		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM sessions WHERE family=? AND id=?`, caller.Family, participantKey(address)).Scan(&rows); err != nil {
 			return Inbox{}, err
 		}
+		if rows == 1 && participantAfter == nil && unread {
+			if err := tx.QueryRowContext(ctx, `SELECT acked_through FROM sessions WHERE family=? AND id=?`, caller.Family, participantKey(address)).Scan(&from); err != nil {
+				return Inbox{}, err
+			}
+		}
 		if rows == 1 {
 			if p.LastSeq, p.AckedThrough, p.More, err = readMessages(ctx, tx, Key{caller.Family, participantKey(address)}, from, limit, "participant", &result.Messages); err != nil {
 				return Inbox{}, err
 			}
 		}
 		result.Participant = p
+		participantAfter = &from
 	}
 	tx.Rollback()
 	for i := range result.Messages {
@@ -519,7 +592,7 @@ func readMessages(ctx context.Context, tx *sql.Tx, inbox Key, after, limit int64
 		inbox.Family, inbox.ID).Scan(&last, &acked); err != nil {
 		return 0, 0, false, err
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT id,seq,sender_family,sender_name,body,created_at,delivery_state,delivery_reason,maintainer_ack,
+	rows, err := tx.QueryContext(ctx, `SELECT id,seq,sender_family,sender_name,sender_session,body,created_at,delivery_state,delivery_reason,maintainer_ack,
 		ack_session,ack_via,room_id,room_revision,room_event,room_seq,room_origin,system_kind,cycle_id,cycle_enable_revision,
 		CASE WHEN link_pair IS NULL THEN '' ELSE 'link' END,decision_notice,COALESCE(link_pair,'') FROM messages
 		WHERE recipient_family=? AND recipient_id=? AND seq>? ORDER BY seq LIMIT ?`,
@@ -534,7 +607,7 @@ func readMessages(ctx context.Context, tx *sql.Tx, inbox Key, after, limit int64
 		var maintainer bool
 		var room RoomEvent
 		var notice, pair string
-		if err := rows.Scan(&m.ID, &m.Seq, &m.SenderFamily, &m.SenderName, &m.Body, &m.CreatedAt, &m.DeliveryState, &m.DeliveryReason, &maintainer,
+		if err := rows.Scan(&m.ID, &m.Seq, &m.SenderFamily, &m.SenderName, &m.SenderSession, &m.Body, &m.CreatedAt, &m.DeliveryState, &m.DeliveryReason, &maintainer,
 			&m.AcknowledgedSession, &m.AcknowledgedVia, &room.RoomID, &room.Revision, &room.Event, &room.Seq, &room.Origin,
 			&m.SystemKind, &m.CycleID, &m.CycleEnableRevision, &m.Origin, &notice, &pair); err != nil {
 			return 0, 0, false, err
@@ -577,6 +650,9 @@ func (s *Store) Ack(ctx context.Context, caller Key, through int64) (int64, erro
 func (s *Store) AckParticipant(ctx context.Context, caller Key, through int64) (string, int64, error) {
 	s.wake.mu.Lock()
 	defer s.wake.mu.Unlock()
+	if err := s.waitWakeInFlight(ctx, caller); err != nil {
+		return "", 0, err
+	}
 	if through < 0 {
 		return "", 0, ErrInvalid
 	}
@@ -648,6 +724,9 @@ func (s *Store) ackAt(ctx context.Context, k Key, revision int64) (int64, error)
 func (s *Store) ackIf(ctx context.Context, caller Key, through int64, dashboard bool, revision int64) (int64, error) {
 	s.wake.mu.Lock()
 	defer s.wake.mu.Unlock()
+	if err := s.waitWakeInFlight(ctx, caller); err != nil {
+		return 0, err
+	}
 	if through < 0 && !dashboard {
 		return 0, ErrInvalid
 	}
