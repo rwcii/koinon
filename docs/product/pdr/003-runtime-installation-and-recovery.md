@@ -507,11 +507,11 @@ and Decision 6 gives what it then reports.
   rewrites or reusing the guarded settings reader/writer (`statusLine.readRaw` / `writeRaw`)
   already used for Claude settings.
 - **Design and reason:** `internal/setup/codex_hooks.go` reads and writes `$CODEX_HOME/hooks.json`
-  through the guarded settings helper, refusing a symbolic link (`settings_symlink`), a
-  non-regular, non-owned, or oversized file (`settings_unsafe`), or a concurrent modification
-  (`settings_conflict`) without changing the file. An atomic replace would otherwise turn a
-  managed symlink (such as a dotfiles link) into a plain file, or overwrite an unsafe or
-  concurrently edited file. Scope is Codex hook installation and removal.
+  through the guarded settings helper: unsafe paths — a symbolic link (`settings_symlink`) or a
+  non-regular, non-owned, or oversized file (`settings_unsafe`) — are refused before replacement,
+  and a detected conflicting edit (`settings_conflict`) is kept. An atomic replace would
+  otherwise turn a managed symlink (such as a dotfiles link) into a plain file, or overwrite an
+  unsafe or concurrently edited file. Scope is Codex hook installation and removal.
 
 **Antigravity deny prefix follow-up (#853)**
 

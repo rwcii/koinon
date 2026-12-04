@@ -70,7 +70,7 @@ into a dated release section when promoted to `main`.
   update `agents/skills/pickup/SKILL.md` to call it first so Grok managed pickup needs no
   compound shell commands (#923).
 
-- Add `koinon doctor [--json] [--state-dir DIR] [--address HOST:PORT]` and detect Claude
+- Add `koinon doctor [--json] [--state-dir DIR] [--address HOST:PORT] [--claude-config DIR]` and detect Claude
   effective context-window shrink when `occupied_tokens / used_percent` falls below 80% of the
   reported `context_window_size` (with a 5% usage floor), surfacing it in `GET /v1/status`,
   `koinon context show`, `koinon install --plan`, `koinon doctor` (with post-update Claude CLI

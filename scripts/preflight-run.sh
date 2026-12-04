@@ -2,8 +2,9 @@
 # Keep the first complete preflight review of the committed content and write a receipt for
 # the head. Each missing lens runs in a fresh worker without forge credentials (WDR 004, Decision 8).
 #
-# Usage: sh preflight-run.sh [--base REF], from the repository; the catalog item installs it as
-# scripts/koinon-preflight-run.sh.
+# Usage: sh preflight-run.sh [--base REF] [--verify-result RESULT.json], from the repository; the catalog item installs it as
+# scripts/koinon-preflight-run.sh. --verify-result checks a saved receipt's head, base, content
+# digest, and cached lens manifests without running workers.
 #
 # The worker is `claude -p` for an author of any family. It has only the Read, Grep and Glob
 # tools, loads no settings, auto-memory or instruction files and gets no forge or Koinon
@@ -52,7 +53,7 @@ while [ $# -gt 0 ]; do
 		verify=$2
 		shift 2
 		;;
-	*) die "usage: $(basename "$0") [--base REF]" ;;
+	*) die "usage: $(basename "$0") [--base REF] [--verify-result RESULT.json]" ;;
 	esac
 done
 command -v jq >/dev/null || die "jq is required"

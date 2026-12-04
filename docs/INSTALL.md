@@ -828,11 +828,11 @@ It writes the key only when accepted and leaves any existing value untouched.
 
 `koinon setup codex` also adds a SessionStart hook, `'BINARY' hook codex-session-start`, to
 `$CODEX_HOME/hooks.json` (default `~/.codex/hooks.json`). Setup and removal use guarded settings
-writes that keep every other hook and refuse a symbolic link (`settings_symlink`), a non-regular,
-non-owned, or oversized file (`settings_unsafe`), or a concurrent edit (`settings_conflict`)
-without changing it (PDR 003, Decision 4; #904); if `hooks.json` is a symlink (for
-example from a dotfiles repository), replace the symlink with a regular file or edit its target
-directly. A group
+writes that keep every other hook: unsafe paths — a symbolic link (`settings_symlink`) or a
+non-regular, non-owned, or oversized file (`settings_unsafe`) — are refused before replacement,
+and a detected conflicting edit (`settings_conflict`) is kept (PDR 003, Decision 4; #904); if
+`hooks.json` is a symlink (for example from a dotfiles repository), replace the symlink with a
+regular file or edit its target directly. A group
 counts as Koinon's only in exactly the form setup writes; setup leaves one such group, for
 this binary, in place of the first, and removal takes out every copy for this binary. Codex runs a new or changed hook only
 after you trust it: at its next start it shows "Hooks need review"; choose to trust the

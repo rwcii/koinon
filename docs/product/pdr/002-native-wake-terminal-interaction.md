@@ -147,12 +147,12 @@ maintainer gets a notice from `koinon`. `delivery` shows the sender `not_read`,
 - **Status and source:** No maintainer decision found. Agents' design extending the `#849`
   no-Enter accounting to Grok (`internal/core/wake_grok.go`).
 - **Context:** The `#849` decision covered Codex only. Grok pane wakes can likewise abort
-  before sending Enter (`pane_enter_not_sent`) when the pane is not ready or the typed text
-  does not verify; counting those attempts against the four-notice limit could exhaust notices
+  before sending Enter (`pane_enter_not_sent`) when the pane is not ready or typing the notice
+  fails; counting those attempts against the four-notice limit could exhaust notices
   without ever submitting one.
 - **Design and reason:** Grok `pane_enter_not_sent` retries with normal backoff and uses no
   notice, matching `#849` because nothing was submitted. `pane_submission_unconfirmed` still
-  counts as a notice.
+  counts as a notice. Scope is Grok pane wakes.
 
 **Antigravity pane wakes (#844).**
 
