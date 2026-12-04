@@ -3,7 +3,7 @@ wdr: "004"
 title: "Publication and Verification"
 status: draft
 created: "2026-10-12"
-updated: "2026-12-03"
+updated: "2026-12-04"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -626,6 +626,29 @@ check, and the worker and publication details. The decisions below record their 
     implemented agents’ design” and citing this record from the lens file. This records
     current behavior for PR #898 and preserves the base selection for lens policy.
 
+- **Preflight evidence for unchanged content (#917).**
+  - **Decided by:** Robert Capps.
+  - **Date:** 2026-12-04 15:31:38 UTC, decision board.
+  - **Context:** The #909 and #908 bundle got five approvals in one review and three in a
+    later review of the same tree. The full logs were gone, and the cause could not be
+    established. The options were to keep the first complete result, rerun with fixed
+    model settings, require a second opinion on each finding, or keep reviewing every head.
+  - **Decision:** Keep the first complete result for the repository, code, base, diff,
+    check rules, runner and model. Keep completed lenses if a run stops. Verify that
+    the evidence matches the content before giving a pass to a new head. Git and provenance
+    checks still use the exact head. Changes to the review content start a new review.
+    Examine later findings on the same content separately. They do not replace the
+    result that gates the pull request.
+  - **Reason and scope:** The first complete review keeps its gate result when the reviewed
+    content stays the same. The first review still needs all five enabled lenses in Koinon.
+  - **Implementation:** The runner hashes the candidate and merge-base trees, the actual diff,
+    the resolved policy and briefs, and the runner and Claude worker settings. The shared
+    report folder preserves each complete lens and its first head and run. The publisher
+    matches the exact PR head and merge base and verifies the saved evidence before posting
+    the head status. Older exact-head reports remain readable for existing work. They cannot
+    seed the content store. Public report copies allow removal of private text from the
+    displayed report while retaining the original evidence.
+
 - **Item review status check (#852).**
   - **Decided by:** Robert Capps.
   - **Date:** 2026-12-02 23:59:07 UTC, decision board.
@@ -802,3 +825,4 @@ the target base branch, which the executor checks live along with the head. The 
 | 2026-12-03 | Decision 8: record where the preflight runner and publisher come from (#898) |
 | 2026-12-03 | Decision 2: record Robert Capps's 2026-12-02 direction and the agents'-design bundle procedure for merging reviewed branches into one PR in `ship`, `sprint` and `release` (#894) |
 | 2026-12-04 | Decision 8: distinguish the maintainer’s target base-branch requirement from the agents’ Where design and carry the live base check through the rationale and conclusion (#882) |
+| 2026-12-04 | Decision 8: keep the first complete preflight result for unchanged review content (#917) |

@@ -5,6 +5,9 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- Preflight keeps completed lens results for unchanged review content and records a receipt
+  for each PR head. An interrupted run resumes with the missing lenses (#917).
+
 - The coordinator skill maps the full path to a deadline, prepares merge requests, runs
   independent steps together, groups known CI risks, and checks the blocking fact at each
   wait (#900).

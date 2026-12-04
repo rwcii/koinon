@@ -33,7 +33,8 @@ when it is fully delivered.
 ## Extra checks
 Before the pull request opens, run the preflight skill at the frozen head with
 .koinon/skills/preflight.md; after it opens, post the result with
-scripts/preflight-publish.sh PR. A new head needs a new run (WDR 004, Decision 8).
+scripts/preflight-publish.sh PR. Run the command for each new head to record its receipt.
+The runner reuses the saved results when the review content matches (WDR 004, Decision 8).
 ## Merge approval
 A board approval for each pull request into develop (WDR 004, Decision 8). After peer-review
 and refusal-review pass on the frozen head, use the maintainer's item card whose Where is

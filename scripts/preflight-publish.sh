@@ -1,5 +1,5 @@
 #!/bin/sh
-# Post the newest preflight result of a pull request's head: one comment and the preflight
+# Post verified preflight evidence for a pull request's head: one comment and the preflight
 # commit status on that head (PDR 008, Decision 5; WDR 004, Decision 8).
 #
 # Usage: scripts/preflight-publish.sh PR
@@ -33,9 +33,15 @@ if [ -z "$reports" ]; then
 	reports=$(dirname "$common")/_preflight
 fi
 dir=
+receipt_dir=
 for result in "$reports/$head"/*/result.json; do
-	[ -e "$result" ] && dir=$(dirname "$result")
+	[ -e "$result" ] || continue
+	dir=$(dirname "$result")
+	if jq -e 'has("schema") or has("review_content")' "$result" >/dev/null; then
+		receipt_dir=$dir
+	fi
 done
+[ -z "$receipt_dir" ] || dir=$receipt_dir
 [ -n "$dir" ] || die "no preflight result for head $head of pull request #$pr; run scripts/preflight-run.sh at that head"
 result=$dir/result.json
 [ "$(jq -r .head "$result")" = "$head" ] || die "the result in $dir is not for head $head"
@@ -48,14 +54,28 @@ run=$(jq -r .run "$result")
 # writes is accepted.
 printf '%s\n' "$run" | grep -Eq '^[0-9]{8}T[0-9]{6}Z-[0-9]{10}$' || die "the result in $dir has an unexpected run name: $run"
 marker="<!-- koinon-preflight head=$head run=$run -->"
+if [ -n "$receipt_dir" ]; then
+	PREFLIGHT_REPORTS=$reports sh "$(dirname "$0")/preflight-run.sh" \
+		--base "origin/$base_ref" --verify-result "$result" ||
+		die "could not verify the review receipt for $head"
+	key=$(jq -r .review_content "$result")
+	marker="<!-- koinon-preflight head=$head content=$key -->"
+fi
 
 # Use the same report check as the installed catalog item (#815).
 checker=$(dirname "$0")/preflight-report-check.sh
 secrets=$(sh "$checker" --pattern secrets) || die "cannot load the report check"
-for report in "$dir"/*.md; do
-	[ -e "$report" ] || continue
-	case $report in *.prompt.md) continue ;; esac
-	sh "$checker" "$report" || die "report check failed for $report; see the check output"
+report_path() {
+	report=$dir/$1.md
+	if [ -n "$receipt_dir" ] && [ -f "$dir/$1.public.md" ]; then
+		report=$dir/$1.public.md
+	fi
+	printf '%s\n' "$report"
+}
+lenses=$(jq -er '.lenses[].lens | select(test("^[a-z][a-z0-9-]*$"))' "$result")
+for lens in $lenses; do
+	report=$(report_path "$lens")
+	[ ! -e "$report" ] || sh "$checker" "$report" || die "report check failed for $report; see the check output"
 done
 
 me=$(gh api user --jq .login) || die "cannot read the gh login"
@@ -136,7 +156,7 @@ trap 'exit 130' INT TERM
 	echo
 	echo "| Lens | Verdict | Tokens in | Tokens out |"
 	echo "| --- | --- | --- | --- |"
-	for lens in $(jq -r '.lenses[].lens' "$result"); do
+	for lens in $lenses; do
 		verdict=$(jq -r --arg l "$lens" '.lenses[] | select(.lens == $l) | .verdict + (if .reason != "" then " (" + .reason + ")" else "" end)' "$result")
 		tokens_in=unknown
 		tokens_out=unknown
@@ -146,12 +166,13 @@ trap 'exit 130' INT TERM
 		fi
 		echo "| $lens | $verdict | $tokens_in | $tokens_out |"
 	done
-	for lens in $(jq -r '.lenses[].lens' "$result"); do
+	for lens in $lenses; do
 		echo
 		echo "<details><summary>$lens report</summary>"
 		echo
-		if [ -f "$dir/$lens.md" ]; then
-			fenced "$dir/$lens.md"
+		report=$(report_path "$lens")
+		if [ -f "$report" ]; then
+			fenced "$report"
 		else
 			echo "No report."
 		fi

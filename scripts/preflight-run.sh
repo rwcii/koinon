@@ -1,6 +1,6 @@
 #!/bin/sh
-# Run each preflight lens once on the committed head, each in a fresh agent worker with no forge
-# credential, and keep the reports (PDR 008, Decision 5; WDR 004, Decision 8).
+# Keep the first complete preflight review of the committed content and write a receipt for
+# the head. Each missing lens runs in a fresh worker without forge credentials (WDR 004, Decision 8).
 #
 # Usage: sh preflight-run.sh [--base REF], from the repository; the catalog item installs it as
 # scripts/koinon-preflight-run.sh.
@@ -25,7 +25,8 @@
 # the pull request's base branch with --base. Each worker runs in a detached worktree of the
 # head, outside this checkout, with the change in .preflight/change.diff. The reports go to
 # _preflight/HEAD/RUN/ in the main checkout, or to $PREFLIGHT_REPORTS/HEAD/RUN/; the run writes
-# a .gitignore of "*" in its new RUN folder, so Git ignores its reports and nothing else.
+# a .gitignore of "*" in its new run folder and content folder to keep reports out of Git.
+# PREFLIGHT_MODEL selects the Claude model, with opus as the default.
 # Exit status 0: every lens approves. 1: a lens rejects. 2: a lens failed or the run could not
 # start.
 set -eu
@@ -37,11 +38,17 @@ die() {
 }
 
 base=origin/develop
+verify=
 while [ $# -gt 0 ]; do
 	case $1 in
 	--base)
 		[ $# -ge 2 ] || die "--base needs a ref"
 		base=$2
+		shift 2
+		;;
+	--verify-result)
+		[ $# -ge 2 ] || die "--verify-result needs a result file"
+		verify=$2
 		shift 2
 		;;
 	*) die "usage: $(basename "$0") [--base REF]" ;;
@@ -64,8 +71,12 @@ else
 	die "Perl or coreutils timeout is required for the worker deadline"
 fi
 
-[ -z "$(git status --porcelain --untracked-files=no)" ] || die "commit your change first: the run reviews commits, not the working tree"
-head=$(git rev-parse HEAD)
+if [ -z "$verify" ]; then
+	[ -z "$(git status --porcelain --untracked-files=no)" ] || die "commit your change first: the run reviews commits, not the working tree"
+	head=$(git rev-parse HEAD)
+else
+	head=$(jq -er '.head | select(test("^[0-9a-f]{40}$"))' "$verify") || die "invalid receipt head"
+fi
 base_sha=$(git rev-parse --verify "$base^{commit}") || die "unknown base $base"
 merge_base=$(git merge-base "$base_sha" "$head") || die "the head has no merge base with $base"
 [ "$merge_base" != "$head" ] || die "the head is already in $base; give the pull request's base branch"
@@ -197,29 +208,115 @@ run_worker() {
 }
 
 reports=${PREFLIGHT_REPORTS:-}
+common=$(git rev-parse --path-format=absolute --git-common-dir)
 if [ -z "$reports" ]; then
-	common=$(git rev-parse --path-format=absolute --git-common-dir)
 	reports=$(dirname "$common")/_preflight
 fi
+
+work=$(mktemp -d "${TMPDIR:-/tmp}/preflight.XXXXXX")
+work=$(cd "$work" && pwd -P)
+stage=
+cleanup() {
+	if [ -d "$work/head" ]; then
+		git worktree remove --force "$work/head" >/dev/null 2>&1 || true
+	fi
+	rm -rf "$work"
+	[ -z "$stage" ] || rm -rf "$stage"
+}
+trap cleanup EXIT
+trap 'exit 130' INT TERM
+git diff --no-ext-diff --no-color --no-textconv --src-prefix=a/ --dst-prefix=b/ \
+	"$merge_base" "$head" -- >"$work/change.diff"
+file_digest() {
+	git hash-object --no-filters -- "$1"
+}
+model=${PREFLIGHT_MODEL:-opus}
+repository=$(git config --get remote.origin.url || printf '%s' "$common")
+runner_hash=$(file_digest "$0")
+worker_hash=$(file_digest "$(command -v claude)")
+head_tree=$(git rev-parse "$head^{tree}")
+base_tree=$(git rev-parse "$merge_base^{tree}")
+diff_hash=$(file_digest "$work/change.diff")
+key=$(
+	{
+		printf '%s\0' "$repository" "$runner_hash" "$worker_hash" "$model" \
+			"${CLAUDE_CODE_USE_BEDROCK:-}" "${CLAUDE_CODE_USE_VERTEX:-}" "${CLAUDE_CODE_USE_FOUNDRY:-}" \
+			"${ANTHROPIC_BASE_URL:-}" "${ANTHROPIC_DEFAULT_OPUS_MODEL:-}" "${CLAUDE_CODE_EFFORT_LEVEL:-}" \
+			"$head_tree" "$base_tree" "$diff_hash" "$policy"
+		for lens in $lenses; do
+			printf '%s\0' "$lens" "$(brief_of "$lens")"
+		done
+	} | git hash-object --stdin
+)
+cache=$reports/content-v1/$key
+
+artifact_manifest() {
+	location=$1
+	report_digest=$(file_digest "$location/report.md") || return 1
+	usage_digest=$(file_digest "$location/usage.json") || return 1
+	lens_digest=$(file_digest "$location/lens.json") || return 1
+	source_digest=$(file_digest "$location/source.json") || return 1
+	jq -cn --arg report "$report_digest" --arg usage "$usage_digest" \
+		--arg lens "$lens_digest" --arg source "$source_digest" \
+		'{report: $report, usage: $usage, lens: $lens, source: $source}'
+}
+
+receipt_source() {
+	jq -c --slurpfile manifest "$1/manifest.json" '. + {digests: $manifest[0]}' "$1/source.json"
+}
+
+if [ -n "$verify" ]; then
+	dir=$(dirname "$verify")
+	jq -e --arg key "$key" --arg base "$merge_base" '
+		.schema == 1 and .review_content == $key and .merge_base == $base
+	' "$verify" >/dev/null || die "receipt does not match the current review content"
+	verified=
+	verified_sources=
+	for lens in $lenses; do
+		saved=$cache/$lens
+		[ -f "$saved/manifest.json" ] || die "no completed $lens evidence for this review content"
+		[ "$(artifact_manifest "$saved")" = "$(cat "$saved/manifest.json")" ] ||
+			die "saved $lens evidence has changed"
+		[ "$(file_digest "$dir/$lens.md")" = "$(file_digest "$saved/report.md")" ] &&
+			[ "$(file_digest "$dir/$lens.usage.json")" = "$(file_digest "$saved/usage.json")" ] ||
+			die "receipt $lens evidence has changed"
+		verified="$verified$(cat "$saved/lens.json")
+"
+		verified_sources="$verified_sources$(receipt_source "$saved")
+"
+	done
+	printf '%s' "$verified" | jq -es --slurpfile receipt "$verify" '
+		all(.[]; .verdict == "approve" or .verdict == "reject") and
+		(. == $receipt[0].lenses) and
+		(all(.[]; .verdict == "approve") == $receipt[0].approved)
+	' >/dev/null || die "receipt verdicts do not match the completed review"
+	printf '%s' "$verified_sources" | jq -es --slurpfile receipt "$verify" '
+		. == $receipt[0].sources
+	' >/dev/null || die "receipt sources do not match the completed review"
+	exit 0
+fi
+
+mkdir -p "$cache"
+exec 9>"$cache/lock"
+if command -v flock >/dev/null; then
+	flock 9 || die "cannot lock review evidence"
+elif command -v perl >/dev/null; then
+	perl -e 'open my $lock, "<&=9" or die $!; flock $lock, 2 or die $!' ||
+		die "cannot lock review evidence"
+else
+	die "flock or Perl is required to lock review evidence"
+fi
+[ -e "$cache/.gitignore" ] || printf '*\n' >"$cache/.gitignore"
 run=$(date -u +%Y%m%dT%H%M%SZ)-$(printf '%010d' "$$")
 mkdir -p "$reports/$head/$run"
 out=$(cd "$reports/$head/$run" && pwd -P)
 # The run folder is new, so this .gitignore replaces nothing and hides only this run's reports.
 printf '*\n' >"$out/.gitignore"
-work=$(mktemp -d "${TMPDIR:-/tmp}/preflight.XXXXXX")
-work=$(cd "$work" && pwd -P)
-cleanup() {
-	git worktree remove --force "$work/head" >/dev/null 2>&1 || true
-	rm -rf "$work"
-}
-trap cleanup EXIT
-trap 'exit 130' INT TERM
 git worktree add --quiet --detach "$work/head" "$head" || die "cannot make the frozen worktree"
 check_links "$work/head" || die "a link in the frozen worktree could not be kept within it"
 mkdir "$work/no-forge" "$work/head/.preflight"
 # The worker reads the change from these files. The person's diff settings do not shape them.
-git diff --no-ext-diff --no-color --no-textconv --src-prefix=a/ --dst-prefix=b/ "$merge_base...$head" >"$work/head/.preflight/change.diff"
-git log --no-color --format='%H %s' "$merge_base..$head" >"$work/head/.preflight/commits.txt"
+cp "$work/change.diff" "$work/head/.preflight/change.diff"
 
 echo "preflight-run: head $head, base $base ($merge_base), lens policy from $policy_source"
 echo "preflight-run: reports in $out"
@@ -247,28 +344,47 @@ worker_error_reason() {
 
 status=0
 results=
+sources=
 common_error=
 common_reason=
 all_same_api=true
 lens_count=0
 for lens in $lenses; do
 	lens_count=$((lens_count + 1))
+	saved=$cache/$lens
+	if [ -d "$saved" ]; then
+		[ "$(artifact_manifest "$saved")" = "$(cat "$saved/manifest.json")" ] ||
+			die "saved $lens evidence has changed"
+		cp "$saved/report.md" "$out/$lens.md"
+		cp "$saved/usage.json" "$out/$lens.usage.json"
+		row=$(cat "$saved/lens.json")
+		results="$results$row
+"
+		sources="$sources$(receipt_source "$saved")
+"
+		if [ "$(printf '%s' "$row" | jq -r .verdict)" = reject ] && [ "$status" -ne 2 ]; then
+			status=1
+		fi
+		all_same_api=false
+		echo "preflight-run: kept completed $lens review"
+		continue
+	fi
 	brief=$(brief_of "$lens")
 	prompt=$out/$lens.prompt.md
 	cat >"$prompt" <<EOF
 You are the $lens lens of a preflight review. This is an author check before a pull request.
-Work in the current directory, a detached worktree of head $head.
-The change, \`git diff $merge_base...$head\`, is in .preflight/change.diff, and its commits are in
-.preflight/commits.txt. Review it and the code and docs that it affects.
+Work in the current directory, a frozen checkout of the candidate tree.
+Review .preflight/change.diff and the code and docs that it affects.
 
 $brief
 
 Write your report in Markdown: each finding with its file and line, its failure and its
 evidence. Immediately before the verdict, put one line per finding with its severity, the
-full first head SHA and a short slug, in this format:
-PAIR-FINDING: SEVERITY FIRST-HEAD-SHA SHORT-ID
-Use High, Medium, Low, or unknown for severity. Use $head for a finding first seen
-in this review. If there are zero findings, write PAIR-FINDINGS: none instead.
+first head and a short slug, in this format:
+PAIR-FINDING: SEVERITY FIRST-REVIEW-HEAD SHORT-ID
+Use High, Medium, Low, or unknown for severity. Keep a known first-head SHA when evidence
+identifies it. Use the literal FIRST-REVIEW-HEAD for a new finding.
+If there are zero findings, write PAIR-FINDINGS: none instead.
 End the report with exactly one last line, either
 VERDICT: APPROVE
 or
@@ -289,8 +405,8 @@ EOF
 				CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 CLAUDE_CODE_DISABLE_CLAUDE_MDS=1 \
 				claude -p --output-format json --no-session-persistence --strict-mcp-config \
 				--setting-sources "" --disable-slash-commands --tools "Read,Grep,Glob" \
-				--permission-mode default <"$prompt" >"$raw"
-	)
+				--model "$model" --permission-mode default <"$prompt" >"$raw"
+	) 9>&-
 	worker=$?
 	set -e
 	worker_elapsed=$(($(date +%s) - worker_started))
@@ -326,6 +442,10 @@ EOF
 	else
 		all_same_api=false
 		jq -r '.result // empty' "$raw" >"$report" 2>/dev/null || reason="the claude worker's answer is not JSON"
+		if [ -z "$reason" ]; then
+			sed "s/^\(PAIR-FINDING: [^ ]*\) FIRST-REVIEW-HEAD /\1 $head /" "$report" >"$report.stamped"
+			mv "$report.stamped" "$report"
+		fi
 		jq '{event_key: (.session_id // "unknown"), usage: (.usage // "unknown"), cost_usd: (.total_cost_usd // "unknown"),
 			denied_reads: ((.permission_denials // []) | length)}' \
 			"$raw" >"$usage" 2>/dev/null || echo '{"usage": "unknown"}' >"$usage"
@@ -366,7 +486,7 @@ EOF
 			END { printf "%s", result }
 		' "$report")
 	fi
-	results="$results$(jq -cn --arg lens "$lens" --arg verdict "$verdict" --arg reason "$reason" \
+	row=$(jq -cn --arg lens "$lens" --arg verdict "$verdict" --arg reason "$reason" \
 		--argjson models "$models" --arg findings "$findings" --argjson worker_error "$recorded_error" '
 		{lens: $lens, verdict: $verdict, reason: $reason,
 		 model: ($models | if length == 1 then .[0] else "unknown" end), observed_models: $models,
@@ -374,6 +494,21 @@ EOF
 		   else $findings | split("\n") end)}
 		+ (if $worker_error == null then {} else {worker_error: $worker_error} end)
 	')
+	if [ "$verdict" != failed ]; then
+		stage=$(mktemp -d "$cache/.lens.XXXXXX")
+		cp "$report" "$stage/report.md"
+		cp "$usage" "$stage/usage.json"
+		printf '%s\n' "$row" >"$stage/lens.json"
+		source=$(jq -cn --arg lens "$lens" --arg head "$head" --arg run "$run" \
+			'{lens: $lens, head: $head, run: $run}')
+		printf '%s\n' "$source" >"$stage/source.json"
+		artifact_manifest "$stage" >"$stage/manifest.json"
+		mv "$stage" "$saved"
+		stage=
+		sources="$sources$(receipt_source "$saved")
+"
+	fi
+	results="$results$row
 "
 done
 
@@ -382,8 +517,11 @@ if [ "$all_same_api" = true ] && [ -n "$common_error" ]; then
 fi
 
 printf '%s' "$results" | jq -s --arg head "$head" --arg base "$base" --arg merge_base "$merge_base" --arg run "$run" \
-	--arg policy "$policy_source" --argjson status "$status" \
-	'{head: $head, base: $base, merge_base: $merge_base, run: $run, family: "claude", policy: $policy,
-	  approved: ($status == 0), lenses: .}' >"$out/result.json"
+	--arg policy "$policy_source" --argjson status "$status" --arg key "$key" \
+	--arg sources "$sources" \
+	'{schema: 1, review_content: $key, head: $head, base: $base, merge_base: $merge_base,
+	  run: $run, family: "claude", policy: $policy, approved: ($status == 0), lenses: .,
+	  sources: ($sources | split("\n") | map(select(length > 0) | fromjson))}' >"$out/result.tmp"
+mv "$out/result.tmp" "$out/result.json"
 echo "preflight-run: result $out/result.json"
 exit "$status"
