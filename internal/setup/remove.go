@@ -81,6 +81,9 @@ func Remove(ctx context.Context, o Options) (Report, error) {
 		if o.ClaudeConfig == "" {
 			o.ClaudeConfig = claudeConfigDir(os.Getenv)
 		}
+		if err := removeClaudeHook(o, &report); err != nil {
+			return report, err
+		}
 		if o.StateDir == "" {
 			if o.StateDir, err = platform.DefaultStateDir(); err != nil {
 				return report, err

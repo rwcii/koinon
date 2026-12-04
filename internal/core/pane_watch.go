@@ -1,0 +1,685 @@
+package core
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
+)
+
+// paneAlertKind is the system_kind of a daemon-emitted pane alert message (#892).
+const paneAlertKind = "pane_alert"
+
+const (
+	paneAlertPermission  = "permission_prompt"
+	paneAlertLimitDialog = "limit_or_model_dialog"
+	paneAlertUnsentInput = "unsent_input"
+	paneAlertStall       = "stall"
+)
+
+const (
+	paneWatchInterval      = 5 * time.Second
+	paneUnsentConfirmTicks = 2
+	paneStallThreshold     = 5 * time.Minute
+	paneAlertExcerptMax    = 512
+)
+
+type paneAlertKey struct {
+	member Key
+	kind   string
+}
+
+type paneUnsentSeen struct {
+	digest string
+	count  int
+}
+
+type paneStallSeen struct {
+	checksum string
+	since    time.Time
+}
+
+// paneWatchState holds in-memory deduplication, unsent-input debounce, and stall timers
+// for the daemon's host-side team pane watcher (#892).
+type paneWatchState struct {
+	mu             sync.Mutex
+	active         map[paneAlertKey]string
+	unsent         map[Key]paneUnsentSeen
+	stall          map[Key]paneStallSeen
+	recipientFn    func(ctx context.Context, repo string) (Key, bool)
+	stallThreshold time.Duration
+}
+
+type paneObservation struct {
+	permissionPrompt string
+	limitDialog      string
+	unsentInput      string
+	busy             bool
+	checksum         string
+}
+
+type watchedMember struct {
+	key        Key
+	peer       string
+	address    string
+	holdsAddr  bool
+	repository string
+	socket     string
+	pane       string
+	executable string
+}
+
+// paneAlertRecipient returns the inbox recipient that receives pane_alert notices for repo,
+// or ok=false when no coordinator is registered for repo. Kept isolated behind one function
+// so the PANE-ALERT-RECIPIENT decision changes only this lookup (#892).
+func (s *Store) paneAlertRecipient(ctx context.Context, repo string) (Key, bool) {
+	s.paneWatch.mu.Lock()
+	fn := s.paneWatch.recipientFn
+	s.paneWatch.mu.Unlock()
+	if fn != nil {
+		return fn(ctx, repo)
+	}
+	return s.teamMonitorRecipient(ctx, repo)
+}
+
+func (s *Store) paneStallLimit() time.Duration {
+	s.paneWatch.mu.Lock()
+	d := s.paneWatch.stallThreshold
+	s.paneWatch.mu.Unlock()
+	if d > 0 {
+		return d
+	}
+	return paneStallThreshold
+}
+
+// maintainPaneWatch runs the host-side pane watcher on paneWatchInterval until the daemon
+// stops. It never wakes a model on a timer: a wake happens only when a new pane alert is
+// inserted into the coordinator's inbox (#892).
+func (d *Daemon) maintainPaneWatch() {
+	defer d.wg.Done()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() {
+		select {
+		case <-d.stop:
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
+	ticker := time.NewTicker(paneWatchInterval)
+	defer ticker.Stop()
+	for {
+		d.store.paneWatchStep(ctx)
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}
+
+// paneWatchStep inspects every active tmux-backed member pane in repositories that have a
+// pane-alert recipient and emits deduplicated pane_alert messages on new conditions.
+func (s *Store) paneWatchStep(ctx context.Context) {
+	now := s.now()
+	members, err := s.activeWatchedMembers(ctx, now.UnixMilli())
+	if err != nil {
+		return
+	}
+	activeSet := make(map[Key]bool, len(members))
+	byRepo := map[string][]watchedMember{}
+	for _, m := range members {
+		activeSet[m.key] = true
+		byRepo[m.repository] = append(byRepo[m.repository], m)
+	}
+	s.prunePaneWatch(activeSet)
+
+	inCycle := s.activeCycleMembers(ctx)
+	for repo, team := range byRepo {
+		recipient, ok := s.paneAlertRecipient(ctx, repo)
+		if !ok {
+			continue
+		}
+		for _, member := range team {
+			if isPaneAlertRecipient(member, recipient) || inCycle[member.key] {
+				s.clearMemberPaneWatch(member.key)
+				continue
+			}
+			raw, err := s.captureWatchedPane(ctx, member)
+			if err != nil {
+				continue
+			}
+			obs := classifyPaneScreen(member.key.Family, raw)
+			if !obs.busy && obs.permissionPrompt == "" && obs.limitDialog == "" {
+				if view := s.sessionObservations(ctx, Session{Family: member.key.Family, ID: member.key.ID})["activity"]; view.Value != nil && view.Value.State == "busy" {
+					obs.busy = true
+				}
+			}
+			s.evaluatePaneAlerts(ctx, now, recipient, member, obs)
+		}
+	}
+}
+
+// ReportHookPaneAlert feeds a hook-reported permission or dialog wait into the same
+// deduplicated alert pipeline used by the daemon pane watcher (#892).
+func (s *Store) ReportHookPaneAlert(ctx context.Context, memberKey Key, kind, excerpt string) error {
+	if kind != paneAlertPermission && kind != paneAlertLimitDialog {
+		return ErrInvalid
+	}
+	excerpt = strings.TrimSpace(excerpt)
+	if excerpt == "" {
+		return ErrInvalid
+	}
+	now := s.now()
+	members, err := s.activeWatchedMembers(ctx, now.UnixMilli())
+	if err != nil {
+		return err
+	}
+	var member watchedMember
+	found := false
+	for _, m := range members {
+		if m.key == memberKey {
+			member = m
+			found = true
+			break
+		}
+	}
+	if !found {
+		return ErrMissing
+	}
+	recipient, ok := s.paneAlertRecipient(ctx, member.repository)
+	if !ok || isPaneAlertRecipient(member, recipient) {
+		return nil
+	}
+	if s.activeCycleMembers(ctx)[member.key] {
+		return nil
+	}
+	digest := paneDigest(excerpt)
+	if !s.claimPaneAlert(member.key, kind, digest) {
+		return nil
+	}
+	return s.emitPaneAlert(ctx, now, recipient, member, kind, digest, excerpt)
+}
+
+func isPaneAlertRecipient(member watchedMember, recipient Key) bool {
+	if member.key == recipient {
+		return true
+	}
+	return member.holdsAddr && recipient.ID == participantKey(member.address)
+}
+
+func (s *Store) activeWatchedMembers(ctx context.Context, nowMS int64) ([]watchedMember, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT s.family, s.id, n.name, s.repository, s.tmux_socket, s.tmux_pane, s.tmux_path,
+		COALESCE((SELECT a.name FROM names a WHERE a.kind='alias' AND a.family=s.family AND a.holder_id=s.id LIMIT 1), '')
+		FROM sessions s
+		JOIN names n ON n.kind='peer' AND n.family=s.family AND n.session_id=s.id
+		WHERE s.family!='maintainer' AND `+notParticipantRow+`
+		  AND s.retired_at=0 AND s.expires_at>?
+		  AND s.repository!='' AND s.tmux_socket!='' AND s.tmux_pane!=''
+		ORDER BY n.name`, nowMS)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var members []watchedMember
+	for rows.Next() {
+		var m watchedMember
+		if err := rows.Scan(&m.key.Family, &m.key.ID, &m.peer, &m.repository, &m.socket, &m.pane, &m.executable, &m.address); err != nil {
+			return nil, err
+		}
+		m.holdsAddr = m.address != ""
+		members = append(members, m)
+	}
+	return members, rows.Err()
+}
+
+func (s *Store) activeCycleMembers(ctx context.Context) map[Key]bool {
+	cycles, err := cyclesWhere(ctx, s.db, activeCycle)
+	if err != nil {
+		return nil
+	}
+	owned := make(map[Key]bool, len(cycles))
+	for _, c := range cycles {
+		owned[Key{Family: c.Family, ID: c.SessionID}] = true
+	}
+	return owned
+}
+
+func (s *Store) captureWatchedPane(ctx context.Context, member watchedMember) (string, error) {
+	callCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	run := s.tmux
+	if run == nil {
+		run = runTmux
+	}
+	return run(callCtx, member.executable, member.socket, "capture-pane", "-p", "-e", "-J", "-t", member.pane)
+}
+
+func (s *Store) evaluatePaneAlerts(ctx context.Context, now time.Time, recipient Key, member watchedMember, obs paneObservation) {
+	// 1. Permission prompt — hooks-first: skip pane-based permission_prompt for families
+	// whose native hook reports permission waits directly (e.g. Claude Notification hook).
+	if !familyHasPermissionHook(member.key.Family) {
+		if obs.permissionPrompt != "" {
+			digest := paneDigest(obs.permissionPrompt)
+			if s.claimPaneAlert(member.key, paneAlertPermission, digest) {
+				_ = s.emitPaneAlert(ctx, now, recipient, member, paneAlertPermission, digest, obs.permissionPrompt)
+			}
+		} else {
+			s.clearPaneAlert(member.key, paneAlertPermission)
+		}
+	}
+
+	// 2. Usage-limit or model dialog
+	if obs.limitDialog != "" {
+		digest := paneDigest(obs.limitDialog)
+		if s.claimPaneAlert(member.key, paneAlertLimitDialog, digest) {
+			_ = s.emitPaneAlert(ctx, now, recipient, member, paneAlertLimitDialog, digest, obs.limitDialog)
+		}
+	} else {
+		s.clearPaneAlert(member.key, paneAlertLimitDialog)
+	}
+
+	// 3. Unsent input (debounced across paneUnsentConfirmTicks consecutive polls)
+	if obs.unsentInput != "" && obs.permissionPrompt == "" && obs.limitDialog == "" && !obs.busy {
+		digest := paneDigest(obs.unsentInput)
+		if s.recordUnsentTick(member.key, digest) >= paneUnsentConfirmTicks {
+			if s.claimPaneAlert(member.key, paneAlertUnsentInput, digest) {
+				_ = s.emitPaneAlert(ctx, now, recipient, member, paneAlertUnsentInput, digest, obs.unsentInput)
+			}
+		}
+	} else {
+		s.clearUnsent(member.key)
+		s.clearPaneAlert(member.key, paneAlertUnsentInput)
+	}
+
+	// 4. Busy stall (unchanged pane checksum for paneStallLimit while busy with no dialog)
+	if obs.busy && obs.permissionPrompt == "" && obs.limitDialog == "" {
+		if stalledFor, ok := s.recordBusyChecksum(member.key, obs.checksum, now); ok && stalledFor >= s.paneStallLimit() {
+			if s.claimPaneAlert(member.key, paneAlertStall, obs.checksum) {
+				excerpt := fmt.Sprintf("pane busy with unchanged output for %s", stalledFor.Round(time.Second))
+				_ = s.emitPaneAlert(ctx, now, recipient, member, paneAlertStall, obs.checksum, excerpt)
+			}
+		}
+	} else {
+		s.clearStall(member.key)
+		s.clearPaneAlert(member.key, paneAlertStall)
+	}
+}
+
+func (s *Store) claimPaneAlert(member Key, kind, digest string) bool {
+	s.paneWatch.mu.Lock()
+	defer s.paneWatch.mu.Unlock()
+	if s.paneWatch.active == nil {
+		s.paneWatch.active = map[paneAlertKey]string{}
+	}
+	k := paneAlertKey{member: member, kind: kind}
+	if s.paneWatch.active[k] == digest {
+		return false
+	}
+	s.paneWatch.active[k] = digest
+	return true
+}
+
+func (s *Store) clearPaneAlert(member Key, kind string) {
+	s.paneWatch.mu.Lock()
+	defer s.paneWatch.mu.Unlock()
+	delete(s.paneWatch.active, paneAlertKey{member: member, kind: kind})
+}
+
+func (s *Store) recordUnsentTick(member Key, digest string) int {
+	s.paneWatch.mu.Lock()
+	defer s.paneWatch.mu.Unlock()
+	if s.paneWatch.unsent == nil {
+		s.paneWatch.unsent = map[Key]paneUnsentSeen{}
+	}
+	prev := s.paneWatch.unsent[member]
+	if prev.digest == digest {
+		prev.count++
+	} else {
+		prev = paneUnsentSeen{digest: digest, count: 1}
+	}
+	s.paneWatch.unsent[member] = prev
+	return prev.count
+}
+
+func (s *Store) clearUnsent(member Key) {
+	s.paneWatch.mu.Lock()
+	defer s.paneWatch.mu.Unlock()
+	delete(s.paneWatch.unsent, member)
+}
+
+func (s *Store) recordBusyChecksum(member Key, checksum string, now time.Time) (time.Duration, bool) {
+	s.paneWatch.mu.Lock()
+	defer s.paneWatch.mu.Unlock()
+	if s.paneWatch.stall == nil {
+		s.paneWatch.stall = map[Key]paneStallSeen{}
+	}
+	prev, ok := s.paneWatch.stall[member]
+	if !ok || prev.checksum != checksum {
+		s.paneWatch.stall[member] = paneStallSeen{checksum: checksum, since: now}
+		return 0, false
+	}
+	return now.Sub(prev.since), true
+}
+
+func (s *Store) clearStall(member Key) {
+	s.paneWatch.mu.Lock()
+	defer s.paneWatch.mu.Unlock()
+	delete(s.paneWatch.stall, member)
+}
+
+func (s *Store) clearMemberPaneWatch(member Key) {
+	s.paneWatch.mu.Lock()
+	defer s.paneWatch.mu.Unlock()
+	for k := range s.paneWatch.active {
+		if k.member == member {
+			delete(s.paneWatch.active, k)
+		}
+	}
+	delete(s.paneWatch.unsent, member)
+	delete(s.paneWatch.stall, member)
+}
+
+func (s *Store) prunePaneWatch(active map[Key]bool) {
+	s.paneWatch.mu.Lock()
+	defer s.paneWatch.mu.Unlock()
+	for k := range s.paneWatch.active {
+		if !active[k.member] {
+			delete(s.paneWatch.active, k)
+		}
+	}
+	for k := range s.paneWatch.unsent {
+		if !active[k] {
+			delete(s.paneWatch.unsent, k)
+		}
+	}
+	for k := range s.paneWatch.stall {
+		if !active[k] {
+			delete(s.paneWatch.stall, k)
+		}
+	}
+}
+
+func (s *Store) emitPaneAlert(ctx context.Context, now time.Time, recipient Key, member watchedMember, kind, digest, excerpt string) error {
+	nowMS := now.UnixMilli()
+	body := formatPaneAlertBody(member, kind, digest, excerpt)
+	tx, err := s.begin(noAudit(ctx), ordinary)
+	if err != nil {
+		return err
+	}
+	seq, err := s.nextInboxSeq(ctx, tx, nowMS, recipient.Family, recipient.ID)
+	if err != nil {
+		return tx.fail(err)
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO messages(recipient_family,recipient_id,seq,sender_family,
+		sender_id,sender_name,body,created_at,delivery_updated_at,system_kind)
+		VALUES (?,?,?,'koinon','koinon','koinon',?,?,?,?)`,
+		recipient.Family, recipient.ID, seq, body, nowMS, nowMS, paneAlertKind); err != nil {
+		return tx.fail(err)
+	}
+	return tx.Commit()
+}
+
+func formatPaneAlertBody(member watchedMember, kind, digest, excerpt string) string {
+	target := member.peer
+	if member.address != "" {
+		target += " (" + member.address + ")"
+	}
+	shortDigest := digest
+	if len(shortDigest) > 16 {
+		shortDigest = shortDigest[:16]
+	}
+	bounded := boundUTF8(strings.TrimSpace(excerpt), paneAlertExcerptMax)
+	return fmt.Sprintf("Pane alert [%s] for %s (%s, pane %s on %s, digest %s):\n%s",
+		kind, target, member.key.Family, member.pane, member.socket, shortDigest, bounded)
+}
+
+func boundUTF8(s string, maxBytes int) string {
+	if len(s) <= maxBytes {
+		return s
+	}
+	if maxBytes <= 3 {
+		return s[:maxBytes]
+	}
+	limit := maxBytes - 3
+	for limit > 0 && !utf8.RuneStart(s[limit]) {
+		limit--
+	}
+	return s[:limit] + "..."
+}
+
+func paneDigest(text string) string {
+	sum := sha256.Sum256([]byte(strings.TrimSpace(text)))
+	return hex.EncodeToString(sum[:])
+}
+
+// classifyPaneScreen classifies one captured pane screen using each family's existing
+// screen and dialog parsers (#892).
+func classifyPaneScreen(family, raw string) paneObservation {
+	switch family {
+	case "claude":
+		return classifyClaudePane(raw)
+	case "codex":
+		return classifyCodexPane(raw)
+	case "agy":
+		return classifyAgyPane(raw)
+	case "grok":
+		return classifyGrokPane(raw)
+	default:
+		c := readCodexScreen(raw)
+		obs := paneObservation{checksum: paneChecksum(c.plain)}
+		if tail := limitDialogTail(c.plain); tail != "" {
+			obs.limitDialog = tail
+		}
+		return obs
+	}
+}
+
+func classifyClaudePane(raw string) paneObservation {
+	screen := parseClaudeScreen(raw)
+	obs := paneObservation{
+		busy:     screen.turn || screen.agents,
+		checksum: paneChecksum(screen.lines),
+	}
+	if screen.dialog != "" {
+		dlg := dialogOf(screen)
+		text := strings.Join(dlg.Lines, "\n")
+		if text == "" {
+			text = screen.dialog
+		}
+		if isLimitOrModelDialog(text) {
+			obs.limitDialog = text
+		} else {
+			obs.permissionPrompt = text
+		}
+		return obs
+	}
+	if tail := limitDialogTail(screen.lines); tail != "" {
+		obs.limitDialog = tail
+		return obs
+	}
+	if !obs.busy && screen.found {
+		if trimmed := strings.TrimSpace(screen.input); trimmed != "" {
+			obs.unsentInput = trimmed
+		}
+	}
+	return obs
+}
+
+func classifyCodexPane(raw string) paneObservation {
+	c := readCodexScreen(raw)
+	obs := paneObservation{
+		checksum: paneChecksum(c.plain),
+	}
+	if dlg := codexDialog(c); dlg.Digest != "" {
+		text := strings.Join(dlg.Lines, "\n")
+		if isLimitOrModelDialog(text) {
+			obs.limitDialog = text
+		} else {
+			obs.permissionPrompt = text
+		}
+		return obs
+	}
+	if tail := limitDialogTail(c.plain); tail != "" {
+		obs.limitDialog = tail
+		return obs
+	}
+	busyReason := codexScreenBusy(c)
+	obs.busy = busyReason == "turn_running" || tailHasBusyHint(c.plain, []string{"esc to interrupt", "esc to cancel"})
+	if !obs.busy && busyReason == "input_not_empty" {
+		if input := codexUnsentInput(c); input != "" {
+			obs.unsentInput = input
+		}
+	}
+	return obs
+}
+
+func classifyAgyPane(raw string) paneObservation {
+	c := readCodexScreen(raw)
+	obs := paneObservation{
+		checksum: paneChecksum(c.plain),
+	}
+	if dlg := agyDialog(c); dlg.dialog.Digest != "" {
+		text := strings.Join(dlg.dialog.Lines, "\n")
+		if isLimitOrModelDialog(text) {
+			obs.limitDialog = text
+		} else {
+			obs.permissionPrompt = text
+		}
+		return obs
+	}
+	if tail := limitDialogTail(c.plain); tail != "" {
+		obs.limitDialog = tail
+		return obs
+	}
+	obs.busy = tailHasBusyHint(c.plain, []string{"esc to cancel", "esc to interrupt"})
+	if !obs.busy {
+		if input := promptPrefixUnsentInput(c, ">"); input != "" {
+			obs.unsentInput = input
+		}
+	}
+	return obs
+}
+
+func classifyGrokPane(raw string) paneObservation {
+	c := readCodexScreen(raw)
+	obs := paneObservation{
+		checksum: paneChecksum(c.plain),
+	}
+	if dlg := grokDialog(c); dlg.dialog.Digest != "" {
+		text := strings.Join(dlg.dialog.Lines, "\n")
+		if isLimitOrModelDialog(text) {
+			obs.limitDialog = text
+		} else {
+			obs.permissionPrompt = text
+		}
+		return obs
+	}
+	if tail := limitDialogTail(c.plain); tail != "" {
+		obs.limitDialog = tail
+		return obs
+	}
+	obs.busy = tailHasBusyHint(c.plain, []string{"esc to interrupt", "esc to cancel"})
+	if !obs.busy {
+		if input := promptPrefixUnsentInput(c, "❯"); input != "" {
+			obs.unsentInput = input
+		}
+	}
+	return obs
+}
+
+func codexUnsentInput(c codexScreen) string {
+	idx := c.composer()
+	if idx < 0 || idx >= len(c.raw) {
+		return ""
+	}
+	return strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(visibleText(c.raw[idx])), "›"))
+}
+
+func promptPrefixUnsentInput(c codexScreen, mark string) string {
+	for i := len(c.plain) - 1; i >= 0 && i >= len(c.plain)-8; i-- {
+		line := strings.TrimSpace(c.plain[i])
+		if strings.HasPrefix(line, mark+" ") {
+			return strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(visibleText(c.raw[i])), mark))
+		}
+	}
+	return ""
+}
+
+func tailHasBusyHint(lines []string, hints []string) bool {
+	start := max(0, len(lines)-6)
+	for _, line := range lines[start:] {
+		lower := strings.ToLower(strings.TrimSpace(line))
+		for _, hint := range hints {
+			if strings.Contains(lower, hint) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// isLimitOrModelDialog reports whether dialog text describes a usage-limit, rate-limit,
+// or model-switch dialog rather than a command/tool permission prompt.
+func isLimitOrModelDialog(text string) bool {
+	lower := strings.ToLower(text)
+	for _, marker := range []string{
+		"usage limit",
+		"rate limit",
+		"hit your limit",
+		"out of extra usage",
+		"switch model",
+		"select a model",
+		"choose a model",
+		"model unavailable",
+		"capacity",
+	} {
+		if strings.Contains(lower, marker) {
+			return true
+		}
+	}
+	return false
+}
+
+// limitDialogTail checks only the bottom non-empty footer/overlay lines (never scrollback)
+// for a standalone usage-limit or model-error banner when no numbered dialog was parsed.
+func limitDialogTail(lines []string) string {
+	var nonEmpty []string
+	for i := len(lines) - 1; i >= 0 && len(nonEmpty) < 5; i-- {
+		if t := strings.TrimSpace(lines[i]); t != "" {
+			nonEmpty = append(nonEmpty, t)
+		}
+	}
+	slices.Reverse(nonEmpty)
+	joined := strings.Join(nonEmpty, "\n")
+	lower := strings.ToLower(joined)
+	for _, marker := range []string{
+		"you've hit your limit",
+		"you have hit your limit",
+		"out of extra usage",
+		"usage limit reached",
+		"rate limit exceeded",
+		"api error: 429",
+		"api error: 529",
+	} {
+		if strings.Contains(lower, marker) {
+			return joined
+		}
+	}
+	return ""
+}
+
+func paneChecksum(lines []string) string {
+	var b strings.Builder
+	for _, line := range lines {
+		b.WriteString(strings.TrimRight(line, " \t"))
+		b.WriteByte('\n')
+	}
+	sum := sha256.Sum256([]byte(b.String()))
+	return hex.EncodeToString(sum[:])
+}

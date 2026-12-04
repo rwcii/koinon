@@ -4088,3 +4088,18 @@ Authenticated, origin-checked browser routes (all POSTs also require current CSR
 historical state stays unknown. Public sign-in copy remains generic. Receipts and pending IDs never
 authorize a write, bypass CSRF or permit automatic retries. Remote `/v1/` remains
 unavailable. Private diagnostics exclude raw credentials and message bodies.
+
+## Push monitors (`#892`)
+
+- `POST /v1/monitor`: authenticated session request `{caller, action, kind, repo?, pr?}`.
+  `action` is `"start"`, `"stop"`, or `"list"`. `kind` is `"team"` (subscribes the calling
+  session to repository team alerts) or `"pr"` (subscribes to host-side GitHub PR state and
+  CI check transitions for `OWNER/REPO` and `pr`). Subscriptions are in memory and end when
+  the session expires or retires.
+- `POST /v1/monitor/event`: hook/client event `{family, session_id, kind, excerpt}` for
+  `permission_prompt` or `limit_or_model_dialog`. Feeds the same `(member, kind, digest)`
+  in-memory deduplication table as the host-side pane-watcher fallback.
+- Alert messages are inserted into the subscriber's inbox with `sender_family: "koinon"` and
+  `system_kind: "pane_alert"`, reusing the content-free wake pipeline with excerpts bounded
+  to 512 UTF-8 bytes. Alert kinds: `permission_prompt`, `limit_or_model_dialog`,
+  `unsent_input`, `stall`, `member_idle`, `context_limit`, `pr_state`, and `pr_checks`.

@@ -1,0 +1,87 @@
+package main
+
+import (
+	"context"
+	"flag"
+	"fmt"
+	"io"
+	"strconv"
+	"strings"
+
+	"github.com/rwcii/koinon/internal/core"
+	"github.com/rwcii/koinon/internal/platform"
+)
+
+// monitorCommand manages a session's push-monitor subscriptions (#892):
+//
+//	koinon monitor team start|stop --as FAMILY:ID
+//	koinon monitor pr start|stop OWNER/REPO NUMBER --as FAMILY:ID
+//	koinon monitor list --as FAMILY:ID
+func monitorCommand(ctx context.Context, args []string, out io.Writer) error {
+	const usage = "use koinon monitor team start|stop, monitor pr start|stop OWNER/REPO NUMBER, or monitor list"
+	if len(args) == 0 {
+		return usageError{"invalid_request", usage}
+	}
+	sub, rest := args[0], args[1:]
+	if sub != "team" && sub != "pr" && sub != "list" {
+		return usageError{"invalid_request", usage}
+	}
+	root, err := platform.DefaultStateDir()
+	if err != nil {
+		return err
+	}
+	flags := flag.NewFlagSet("monitor "+sub, flag.ContinueOnError)
+	flags.SetOutput(io.Discard)
+	state := flags.String("state-dir", root, "private Go state directory")
+	address := addressFlag(flags)
+	as := flags.String("as", "", "calling session as FAMILY:ID")
+	var operands []string
+	for {
+		if err := flags.Parse(rest); err != nil {
+			return usageError{"invalid_request", err.Error()}
+		}
+		if flags.NArg() == 0 {
+			break
+		}
+		operands, rest = append(operands, flags.Arg(0)), flags.Args()[1:]
+	}
+	family, id, found := strings.Cut(*as, ":")
+	if !found || family == "" || id == "" {
+		return usageError{"invalid_request", "--as must name the calling session as FAMILY:ID"}
+	}
+	req := core.MonitorRequest{Caller: core.Key{Family: family, ID: id}}
+	switch sub {
+	case "list":
+		if len(operands) != 0 {
+			return usageError{"invalid_request", usage}
+		}
+		req.Action = "list"
+	case "team":
+		if len(operands) != 1 || (operands[0] != "start" && operands[0] != "stop") {
+			return usageError{"invalid_request", usage}
+		}
+		req.Action, req.Kind = operands[0], "team"
+	case "pr":
+		if len(operands) != 3 || (operands[0] != "start" && operands[0] != "stop") {
+			return usageError{"invalid_request", usage}
+		}
+		pr, err := strconv.Atoi(operands[2])
+		if err != nil || pr <= 0 {
+			return usageError{"invalid_request", "PR number must be a positive integer"}
+		}
+		req.Action, req.Kind, req.Repo, req.PR = operands[0], "pr", operands[1], pr
+	}
+	if err := resolveAddress(flags); err != nil {
+		return err
+	}
+	secret, err := core.ClientSecret(*state, *address)
+	if err != nil {
+		return err
+	}
+	data, err := core.Call(ctx, *address, secret, "/v1/monitor", req)
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintln(out, string(data))
+	return err
+}

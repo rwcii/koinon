@@ -12,6 +12,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"syscall"
 	"time"
 
@@ -270,6 +271,55 @@ func agyStatus(data []byte, now int64) (core.Observation, string, bool) {
 // it prints the model's display name.
 func ClaudeStatus(args []string, in io.Reader, out, errOut io.Writer, env HookEnv) int {
 	return statusCommand("claude-status", hookInputMax, claudeStatus, args, in, out, errOut, env)
+}
+
+// ClaudeNotification handles Claude Code's Notification hook: when Claude waits on a
+// permission prompt or usage-limit dialog, it posts the wait directly to the daemon's
+// deduplicated monitor event path and writes nothing to stdout (#892).
+func ClaudeNotification(in io.Reader, env HookEnv) {
+	data, err := io.ReadAll(io.LimitReader(in, hookInputMax+1))
+	if err != nil || len(data) == 0 || len(data) > hookInputMax {
+		return
+	}
+	var input struct {
+		SessionID        string `json:"session_id"`
+		NotificationType string `json:"notification_type"`
+		Message          string `json:"message"`
+		Title            string `json:"title"`
+	}
+	if json.Unmarshal(data, &input) != nil || strings.TrimSpace(input.SessionID) == "" {
+		return
+	}
+	kind := ""
+	switch input.NotificationType {
+	case "permission_prompt":
+		kind = "permission_prompt"
+	default:
+		lower := strings.ToLower(input.NotificationType + " " + input.Title + " " + input.Message)
+		if strings.Contains(lower, "usage limit") || strings.Contains(lower, "hit your limit") || strings.Contains(lower, "rate limit") {
+			kind = "limit_or_model_dialog"
+		}
+	}
+	if kind == "" {
+		return
+	}
+	excerpt := strings.TrimSpace(input.Message)
+	if title := strings.TrimSpace(input.Title); title != "" && !strings.Contains(excerpt, title) {
+		if excerpt != "" {
+			excerpt = title + ": " + excerpt
+		} else {
+			excerpt = title
+		}
+	}
+	if excerpt == "" {
+		excerpt = kind
+	}
+	_, _ = env.call("/v1/monitor/event", map[string]any{
+		"family":     "claude",
+		"session_id": strings.TrimSpace(input.SessionID),
+		"kind":       kind,
+		"excerpt":    excerpt,
+	})
 }
 
 // AgyStatus is the agy status-line command, as ClaudeStatus is for Claude Code. Without a

@@ -281,6 +281,22 @@ while fresh and for the current published name.
   handle it, so a late notice does not repeat work.
 - Find the recipient's name with peers before you send.
 ` + guideManagedCycle + `
+## Push monitors
+- Every Koinon monitor uses push wakes (system_kind "pane_alert" in your inbox) with no
+  timed model wakes (PDR 002, Decision 5). Do not build a timed polling loop.
+- Subscribe with the monitor tool (action "start"|"stop"|"list", kind "team"|"pr") or:
+    koinon monitor team start --as FAMILY:ID
+    koinon monitor team stop --as FAMILY:ID
+    koinon monitor pr start OWNER/REPO NUMBER --as FAMILY:ID
+    koinon monitor pr stop OWNER/REPO NUMBER --as FAMILY:ID
+    koinon monitor list --as FAMILY:ID
+- Hooks report permission waits first (koinon hook claude-notification for Claude Code).
+  Families without a permission hook use Koinon's host-side pane watcher fallback, which
+  also watches for usage-limit/model dialogs, debounced unsent input, and busy stalls.
+  Member idle transitions, context-limit crossings, and GitHub PR/CI check state changes
+  deliver through the same push path. Subscriptions end when your session ends.
+
+` + `
 
 At a terminal, koinon install and koinon setup show the recommended permissions below and add
 them when the person there accepts. This guide comes from the installed binary, which an
@@ -690,7 +706,6 @@ const guideManagedCycle = `
   when the wake starts your next turn. Use paused when no work is ready to resume.
 - context_cycle_ready and context_cycle_pickup move the cycle on; a stale or conflicting
   report returns the current state.
-
 `
 
 // Guide writes one family's guidance.

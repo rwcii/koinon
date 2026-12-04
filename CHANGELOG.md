@@ -5,6 +5,19 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- Push wakes for every agent monitor and coordinator role bounds (#892). Added a unified
+  session-scoped `monitor` MCP tool and `koinon monitor` CLI (`team start|stop`,
+  `pr start|stop OWNER/REPO NUMBER`, `list`) backed by `POST /v1/monitor` and
+  `POST /v1/monitor/event`. Hooks report permission waits first (`koinon hook claude-notification`
+  for Claude Code), while the daemon's out-of-model pane watcher covers fallback families
+  (`agy`, `codex`, `grok`, `opencode`, `deepseek`) plus usage-limit/model dialogs, debounced
+  unsent input, and busy stalls, all deduplicated in memory and delivered as `pane_alert`
+  notices through the existing content-free wake pipeline with zero timed model wakes. Member
+  idle transitions, context-limit crossings, and host-side GitHub PR/CI check state changes
+  use the same push model. Updated `coordinate/SKILL.md` with a `Role` section, push-monitor
+  instructions, no post-answer message for approved prompts, merge/card-only PR listing, and
+  the `#853` allow-rule reference.
+
 ## 2026-12-04 — Verdict-bound actions, permission rules, sender sessions, and bounded pickup
 
 v0.13.8 adds verdict-bound Git actions, project-check permission offers, and
