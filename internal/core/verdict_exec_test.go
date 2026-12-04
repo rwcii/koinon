@@ -320,12 +320,12 @@ func TestVerdictWorkBranchPushPinsEachReviewedHead(t *testing.T) {
 		t.Fatal(err)
 	}
 	heads := []string{commit(), commit()}
-	id, err := f.s.beginVerdictRun(ctx, reference, verdict.ID, argv, heads[0])
+	id, err := f.s.beginVerdictRun(ctx, reference, verdict.ID, argv, heads[0], "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	var inProgress WorkRefusal
-	if _, err := f.s.beginVerdictRun(ctx, reference, verdict.ID, argv, heads[1]); !errors.As(err, &inProgress) || inProgress.Code != "verdict_run_in_progress" {
+	if _, err := f.s.beginVerdictRun(ctx, reference, verdict.ID, argv, heads[1], ""); !errors.As(err, &inProgress) || inProgress.Code != "verdict_run_in_progress" {
 		t.Fatalf("concurrent push at another source: %v", err)
 	}
 	if err := f.s.finishVerdictRun(ctx, id, "unknown", "command_unconfirmed"); err != nil {
@@ -514,7 +514,7 @@ func TestVerdictItemBindsMergeToReviewedBranchHead(t *testing.T) {
 				t.Fatalf("id=%d mutation=%v error=%v", id, mutation, err)
 			}
 			runs, err := decisionRuns(ctx, f.s.db, ref)
-			if err != nil || len(runs) != 1 || !strings.HasSuffix(runs[0].Target, "command 2 head "+testVerdictSHA) {
+			if err != nil || len(runs) != 1 || !strings.HasSuffix(runs[0].Target, "command 2 head "+testVerdictSHA+" by cli") {
 				t.Fatalf("merge audit = %+v, %v", runs, err)
 			}
 		})
@@ -707,20 +707,20 @@ func TestBeginVerdictRunRecordsCheckedApproval(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.s.beginVerdictRun(ctx, "EXEC-RUN", verdict.ID+1, argv, ""); err == nil {
+	if _, err := f.s.beginVerdictRun(ctx, "EXEC-RUN", verdict.ID+1, argv, "", ""); err == nil {
 		t.Fatal("accepted a verdict that was not checked")
 	}
-	id, err := f.s.beginVerdictRun(ctx, "EXEC-RUN", verdict.ID, argv, "")
+	id, err := f.s.beginVerdictRun(ctx, "EXEC-RUN", verdict.ID, argv, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	var target, result string
 	err = f.s.db.QueryRow(`SELECT target,result FROM audit WHERE id=? AND action='verdict-exec'`, id).Scan(&target, &result)
-	if err != nil || target != fmt.Sprintf("EXEC-RUN verdict %d command 2", verdict.ID) || result != "started" {
+	if err != nil || target != fmt.Sprintf("EXEC-RUN verdict %d command 2 by cli", verdict.ID) || result != "started" {
 		t.Fatalf("audit = %q %q, error = %v", target, result, err)
 	}
 	var refusal WorkRefusal
-	if _, err := f.s.beginVerdictRun(ctx, "EXEC-RUN", verdict.ID, argv, ""); !errors.As(err, &refusal) || refusal.Code != "verdict_run_in_progress" {
+	if _, err := f.s.beginVerdictRun(ctx, "EXEC-RUN", verdict.ID, argv, "", ""); !errors.As(err, &refusal) || refusal.Code != "verdict_run_in_progress" {
 		t.Fatalf("running command: %v", err)
 	}
 	if err := f.s.closeStartedAuditRuns(ctx); err != nil {
@@ -731,14 +731,14 @@ func TestBeginVerdictRunRecordsCheckedApproval(t *testing.T) {
 	if err != nil || result != "unknown" || reason != "daemon_restarted" {
 		t.Fatalf("restart audit = %q %q, error = %v", result, reason, err)
 	}
-	id, err = f.s.beginVerdictRun(ctx, "EXEC-RUN", verdict.ID, argv, "")
+	id, err = f.s.beginVerdictRun(ctx, "EXEC-RUN", verdict.ID, argv, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := f.s.finishVerdictRun(ctx, id, "completed", ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.s.beginVerdictRun(ctx, "EXEC-RUN", verdict.ID, argv, ""); !errors.As(err, &refusal) || refusal.Code != "verdict_run_completed" {
+	if _, err := f.s.beginVerdictRun(ctx, "EXEC-RUN", verdict.ID, argv, "", ""); !errors.As(err, &refusal) || refusal.Code != "verdict_run_completed" {
 		t.Fatalf("completed command: %v", err)
 	}
 }
@@ -834,5 +834,174 @@ func TestVerdictCommandText(t *testing.T) {
 	argv := []string{"gh", "--title", "Fixture's fix", "", "$literal;"}
 	if got, want := verdictCommandText(argv), `gh --title 'Fixture'"'"'s fix' '' '$literal;'`; got != want {
 		t.Fatalf("command text = %q, want %q", got, want)
+	}
+}
+
+func TestVerdictExecRecordsCallerSession(t *testing.T) {
+	ctx := context.Background()
+	f := newVerdictFixture(t)
+	if _, err := fixtureExec(f.s, `UPDATE sessions SET host_pid=4000,host_start=44 WHERE family=? AND id=?`, f.peerKey.Family, f.peerKey.ID); err != nil {
+		t.Fatal(err)
+	}
+	var peerName string
+	if err := f.s.db.QueryRow(`SELECT name FROM names WHERE family=? AND session_id=? AND kind='peer'`, f.peerKey.Family, f.peerKey.ID).Scan(&peerName); err != nil {
+		t.Fatal(err)
+	}
+	parents := map[int]int{4200: 4100, 4100: 4000, 4000: 1}
+	starts := map[int]int64{4200: 420, 4000: 44}
+	commands := map[int]string{4100: "/bin/sh"}
+	f.s.processParent = func(pid int) (int, error) { return parents[pid], nil }
+	f.s.processStart = func(pid int) (int64, error) {
+		if v, ok := starts[pid]; ok {
+			return v, nil
+		}
+		return 0, errors.New("gone")
+	}
+	f.s.processCommand = func(pid int) (string, []string, error) { return commands[pid], nil, nil }
+
+	if got := f.s.verdictCaller(ctx, &ObservationReporter{PID: 4200, Start: 420}); got != "agent "+peerName {
+		t.Fatalf("verified caller = %q, want %q", got, "agent "+peerName)
+	}
+	if got := f.s.verdictCaller(ctx, nil); got != "cli" {
+		t.Fatalf("nil reporter = %q, want cli", got)
+	}
+	if got := f.s.verdictCaller(ctx, &ObservationReporter{PID: 4200, Start: 999}); got != "cli" {
+		t.Fatalf("mismatched reporter start = %q, want cli", got)
+	}
+	starts[4000] = 55
+	if got := f.s.verdictCaller(ctx, &ObservationReporter{PID: 4200, Start: 420}); got != "cli" {
+		t.Fatalf("mismatched host start = %q, want cli", got)
+	}
+	starts[4000] = 44
+	commands[4100] = "/usr/local/bin/codex"
+	if got := f.s.verdictCaller(ctx, &ObservationReporter{PID: 4200, Start: 420}); got != "cli" {
+		t.Fatalf("intervening unregistered agent = %q, want cli", got)
+	}
+	commands[4100] = "/bin/sh"
+	// Two live sessions sharing host_pid is ambiguous and falls back to cli.
+	if _, err := fixtureExec(f.s, `UPDATE sessions SET host_pid=4000,host_start=44 WHERE family=? AND id=?`, f.holderKey.Family, f.holderKey.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.s.verdictCaller(ctx, &ObservationReporter{PID: 4200, Start: 420}); got != "cli" {
+		t.Fatalf("ambiguous host_pid = %q, want cli", got)
+	}
+	if _, err := fixtureExec(f.s, `UPDATE sessions SET host_pid=0,host_start=0 WHERE family=? AND id=?`, f.holderKey.Family, f.holderKey.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	// End-to-end executeVerdict records "by agent PEER" on the audit row.
+	where := "owner/repo#9->develop@" + testVerdictSHA
+	argv := []string{"gh", "api", "--hostname", "github.com", "--method", "PUT", "repos/owner/repo/pulls/9/merge",
+		"-f", "sha=" + testVerdictSHA, "-f", "merge_method=squash"}
+	mustCreate(t, f.s, f.peerKey, "EXEC-CALLER", DecisionFields{
+		Title: ptr("Merge pull request 9"), Kind: ptr("decision"), Where: &where, Commands: &[]string{verdictCommandText(argv)},
+	})
+	verdict, err := f.s.DecisionVerdict(withOrigin(ctx, "dashboard"), "EXEC-CALLER", 1, "approved", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	runner := func(_ context.Context, _ string, _ []string, got ...string) ([]byte, error) {
+		if slices.Contains(got, "PUT") {
+			return []byte(`{"merged":true}`), nil
+		}
+		return []byte("open " + testVerdictSHA + " develop\n"), nil
+	}
+	id, err := f.s.executeVerdict(ctx, t.TempDir(), verdictExecution{
+		Reference: "EXEC-CALLER", Directory: t.TempDir(), Command: argv,
+		Reporter: &ObservationReporter{PID: 4200, Start: 420},
+	}, runner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var gotTarget string
+	if err := f.s.db.QueryRow(`SELECT target FROM audit WHERE id=?`, id).Scan(&gotTarget); err != nil {
+		t.Fatal(err)
+	}
+	wantTarget := fmt.Sprintf("EXEC-CALLER verdict %d command 1 by agent %s", verdict.ID, peerName)
+	if gotTarget != wantTarget {
+		t.Fatalf("audit target = %q, want %q", gotTarget, wantTarget)
+	}
+}
+
+func TestBeginVerdictRunMatchesLegacyAndAttributedRows(t *testing.T) {
+	ctx := context.Background()
+	f := newVerdictFixture(t)
+	now := f.s.now().UnixMilli()
+
+	// 1. Plain merge: legacy row (no " by *") blocks both in_progress and completed.
+	mergeWhere := "owner/repo#14->develop@" + testVerdictSHA
+	mergeArgv := []string{"gh", "api", "--hostname", "github.com", "--method", "PUT", "repos/owner/repo/pulls/14/merge",
+		"-f", "sha=" + testVerdictSHA, "-f", "merge_method=squash"}
+	mustCreate(t, f.s, f.peerKey, "LEGACY-MERGE", DecisionFields{
+		Title: ptr("Merge 14"), Kind: ptr("decision"), Where: &mergeWhere, Commands: &[]string{verdictCommandText(mergeArgv)},
+	})
+	mv, err := f.s.DecisionVerdict(withOrigin(ctx, "dashboard"), "LEGACY-MERGE", 1, "approved", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacyMergeTarget := fmt.Sprintf("LEGACY-MERGE verdict %d command 1", mv.ID)
+	if _, err := fixtureExec(f.s, `INSERT INTO audit(at,action,target,result) VALUES (?,'verdict-exec',?,'started')`, now, legacyMergeTarget); err != nil {
+		t.Fatal(err)
+	}
+	var refusal WorkRefusal
+	if _, err := f.s.beginVerdictRun(ctx, "LEGACY-MERGE", mv.ID, mergeArgv, "", "agent codex-1"); !errors.As(err, &refusal) || refusal.Code != "verdict_run_in_progress" {
+		t.Fatalf("legacy started merge: %v", err)
+	}
+	if _, err := fixtureExec(f.s, `UPDATE audit SET result='completed' WHERE target=?`, legacyMergeTarget); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.s.beginVerdictRun(ctx, "LEGACY-MERGE", mv.ID, mergeArgv, "", "agent codex-1"); !errors.As(err, &refusal) || refusal.Code != "verdict_run_completed" {
+		t.Fatalf("legacy completed merge: %v", err)
+	}
+
+	// 2. Work-branch push: attributed completed row blocks same SHA and allows a new SHA.
+	pushWhere := "owner/repo:refs/heads/fix/topic"
+	pushArgv := []string{"git", "push", "https://github.com/owner/repo.git", "refs/heads/fix/topic:refs/heads/fix/topic"}
+	mustCreate(t, f.s, f.peerKey, "ATTR-PUSH", DecisionFields{
+		Title: ptr("Push fix/topic"), Kind: ptr("decision"), Where: &pushWhere, Commands: &[]string{verdictCommandText(pushArgv)},
+	})
+	pv, err := f.s.DecisionVerdict(withOrigin(ctx, "dashboard"), "ATTR-PUSH", 1, "approved", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	shaA := "1111111111111111111111111111111111111111"
+	shaB := "2222222222222222222222222222222222222222"
+	id, err := f.s.beginVerdictRun(ctx, "ATTR-PUSH", pv.ID, pushArgv, shaA, "agent agy-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.s.beginVerdictRun(ctx, "ATTR-PUSH", pv.ID, pushArgv, shaB, "agent codex-1"); !errors.As(err, &refusal) || refusal.Code != "verdict_run_in_progress" {
+		t.Fatalf("attributed started push: %v", err)
+	}
+	if err := f.s.finishVerdictRun(ctx, id, "completed", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.s.beginVerdictRun(ctx, "ATTR-PUSH", pv.ID, pushArgv, shaA, "agent codex-1"); !errors.As(err, &refusal) || refusal.Code != "verdict_run_completed" {
+		t.Fatalf("attributed completed push same sha: %v", err)
+	}
+	if idB, err := f.s.beginVerdictRun(ctx, "ATTR-PUSH", pv.ID, pushArgv, shaB, "agent codex-1"); err != nil {
+		t.Fatalf("attributed push new sha: %v", err)
+	} else if err := f.s.finishVerdictRun(ctx, idB, "completed", ""); err != nil {
+		t.Fatal(err)
+	}
+
+	// 3. Item merge: legacy completed head row blocks a second merge at any head.
+	itemWhere := "owner/repo:refs/heads/fix/item#20->develop"
+	itemTemplate := "gh api --hostname github.com --method PUT repos/owner/repo/pulls/20/merge -f sha=REVIEWED_HEAD -f merge_method=squash"
+	itemArgv := []string{"gh", "api", "--hostname", "github.com", "--method", "PUT", "repos/owner/repo/pulls/20/merge",
+		"-f", "sha=" + shaB, "-f", "merge_method=squash"}
+	mustCreate(t, f.s, f.peerKey, "LEGACY-ITEM", DecisionFields{
+		Title: ptr("Item 20"), Kind: ptr("decision"), Where: &itemWhere, Commands: &[]string{itemTemplate},
+	})
+	iv, err := f.s.DecisionVerdict(withOrigin(ctx, "dashboard"), "LEGACY-ITEM", 1, "approved", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fixtureExec(f.s, `INSERT INTO audit(at,action,target,result) VALUES (?,'verdict-exec',?,'completed')`,
+		now, fmt.Sprintf("LEGACY-ITEM verdict %d command 1 head %s", iv.ID, shaA)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.s.beginVerdictRun(ctx, "LEGACY-ITEM", iv.ID, itemArgv, "", "agent agy-1"); !errors.As(err, &refusal) || refusal.Code != "verdict_run_completed" {
+		t.Fatalf("legacy completed item merge: %v", err)
 	}
 }

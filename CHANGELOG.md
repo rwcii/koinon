@@ -5,6 +5,9 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- `koinon verdict exec` records the verified calling session or `by cli` in the local audit
+  log (#860).
+
 - `koinon verdict exec` reads GitHub merge results with CLI color disabled. Daemon startup
   removes temporary bare push repositories left by an interrupted daemon (#882).
 
