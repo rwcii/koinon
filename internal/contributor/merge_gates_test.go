@@ -150,6 +150,8 @@ fi
 verdict=$(cat "$FAKE/verdict-$lens" 2>/dev/null || echo APPROVE)
 [ "$verdict" != EXIT ] || exit 3
 [ "$verdict" != HANG ] || exec sleep 3
+[ "$verdict" != HANG_IGNORE_TERM ] || { trap '' TERM; exec sleep 10; }
+[ "$verdict" != KILL ] || kill -KILL $$
 report="Synthetic $lens report."
 case $lens in
   code) report="$report
@@ -1001,6 +1003,74 @@ func TestPreflightWorkerDeadline(t *testing.T) {
 	if first["verdict"] != "failed" || !strings.Contains(first["reason"].(string), "timed out") ||
 		next["verdict"] != "approve" {
 		t.Fatalf("lens results: %v", lenses)
+	}
+}
+
+// #899: on the GNU timeout/gtimeout fallback path (without Perl), distinguish a confirmed
+// deadline (exit 124, or exit 137 after -k once elapsed >= limit) from an early worker SIGKILL.
+func TestPreflightWorkerDeadlineGNUFallback(t *testing.T) {
+	timeoutBin, err := exec.LookPath("timeout")
+	if err != nil {
+		timeoutBin, err = exec.LookPath("gtimeout")
+		if err != nil {
+			t.Skip("neither timeout nor gtimeout installed")
+		}
+	}
+	// Build a PATH directory shadowing out perl so preflight-run.sh uses timeout/gtimeout.
+	noPerlBin := t.TempDir()
+	seen := map[string]bool{"perl": true}
+	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			continue
+		}
+		for _, entry := range entries {
+			name := entry.Name()
+			if seen[name] {
+				continue
+			}
+			seen[name] = true
+			_ = os.Symlink(filepath.Join(dir, name), filepath.Join(noPerlBin, name))
+		}
+	}
+	_ = os.Symlink(timeoutBin, filepath.Join(noPerlBin, filepath.Base(timeoutBin)))
+
+	cases := []struct {
+		name       string
+		verdict    string
+		limit      string
+		wantSubstr string
+		forbidSub  string
+	}{
+		{"expired deadline", "HANG", "1", "the claude worker timed out (limit 1s)", ""},
+		{"expired deadline ignoring SIGTERM", "HANG_IGNORE_TERM", "1", "the claude worker timed out (limit 1s)", ""},
+		{"early SIGKILL", "KILL", "10", "killed by SIGKILL (status 137; cause unknown)", "timed out"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newGateEnv(t)
+			repo := gateRepository(t, e, true)
+			reports := t.TempDir()
+			e.write(t, "verdict-security", tc.verdict)
+			out, err := e.run(t, repo, "preflight-run.sh", []string{
+				"PATH=" + e.bin + string(os.PathListSeparator) + noPerlBin,
+				"PREFLIGHT_REPORTS=" + reports,
+				"PREFLIGHT_WORKER_TIMEOUT_SECONDS=" + tc.limit,
+			}, "--base", "base")
+			exit, _ := err.(*exec.ExitError)
+			result := readResult(t, reports)
+			if exit == nil || exit.ExitCode() != 2 || result["approved"] != false {
+				t.Fatalf("%s: exit=%v out=%s result=%v", tc.name, err, out, result)
+			}
+			lenses := result["lenses"].([]any)
+			first, next := lenses[0].(map[string]any), lenses[1].(map[string]any)
+			reason, _ := first["reason"].(string)
+			if first["verdict"] != "failed" || !strings.Contains(reason, tc.wantSubstr) ||
+				(tc.forbidSub != "" && strings.Contains(reason, tc.forbidSub)) ||
+				next["verdict"] != "approve" {
+				t.Fatalf("%s: lenses=%v out=%s", tc.name, lenses, out)
+			}
+		})
 	}
 }
 

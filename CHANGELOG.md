@@ -5,6 +5,10 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- `scripts/preflight-run.sh` distinguishes a confirmed GNU `timeout` deadline (exit 124, or
+  exit 137 after `-k` once elapsed time reaches the limit) from an early worker `SIGKILL`
+  of unknown cause (#899).
+
 ## 2026-12-04 — Verdict-bound actions, permission rules, sender sessions, and bounded pickup
 
 v0.13.8 adds verdict-bound Git actions, project-check permission offers, and

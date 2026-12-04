@@ -278,6 +278,7 @@ EOF
 	usage=$out/$lens.usage.json
 	raw=$out/$lens.raw
 	timeout_flag=$out/$lens.timeout
+	worker_started=$(date +%s)
 	set +e
 	(
 		cd "$work/head" &&
@@ -292,11 +293,12 @@ EOF
 	)
 	worker=$?
 	set -e
+	worker_elapsed=$(($(date +%s) - worker_started))
 	reason=
 	local_reason=
 	recorded_error=null
 	error=$(worker_error "$raw" 2>/dev/null) || error=
-	if [ -f "$timeout_flag" ] || { [ "$worker_timer" != perl ] && { [ "$worker" -eq 124 ] || [ "$worker" -eq 137 ]; }; }; then
+	if [ -f "$timeout_flag" ] || { [ "$worker_timer" != perl ] && { [ "$worker" -eq 124 ] || { [ "$worker" -eq 137 ] && [ "$worker_elapsed" -ge "$worker_limit" ]; }; }; }; then
 		reason="the claude worker timed out (limit ${worker_limit}s)"
 		all_same_api=false
 	elif [ -n "$error" ]; then
@@ -315,6 +317,9 @@ EOF
 		else
 			all_same_api=false
 		fi
+	elif [ "$worker" -eq 137 ]; then
+		all_same_api=false
+		reason="the claude worker was killed by SIGKILL (status 137; cause unknown)"
 	elif [ "$worker" -ne 0 ]; then
 		all_same_api=false
 		reason="the claude worker exited with status $worker"
