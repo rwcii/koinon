@@ -12,13 +12,12 @@ Koinon's procedure source is [WDR 005](https://github.com/rwcii/koinon/blob/deve
 ## 1. Budget and managed cycle
 
 Keep pickup within 20,000 added tokens over the fresh-session base, including the skill,
-guidance, files, and tool replies (WDR 005, Decision 2). Use bytes as a conservative
-ceiling if tokens cannot be measured. Limit results before displaying them. Report
-unread or unverified evidence with pointers or cursors. Bound extra project facts by
-heading. Leave work files and transcripts for after the report. In a managed pickup
-work starts in the next turn. In a manual pickup it can start in the same turn.
+guidance, files and replies (WDR 005, Decision 2). Use a conservative byte ceiling
+if tokens cannot be measured. Limit output before displaying it. Report unread or
+unverified evidence with pointers or cursors. Read only applicable project facts.
+Leave work files and transcripts for after the report.
 
-Use `koinon guide --agent FAMILY --section managed-cycle` for optional detail when available.
+For managed pickup, read `koinon guide --agent FAMILY --section managed-cycle` if available.
 Read your cycle with `context_cycle_status` or
 `koinon cycle-status --as deepseek:$DSH_SESSION_ID`. For a cycle in
 `reset_verified` or `waiting_pickup`, restore the handoff file named by that reply.
@@ -74,14 +73,14 @@ Follow pointers only for the primary-source check.
 ## 3. Verify the work
 
 Verify branch, head and dirty state. Read required fields of named issues, PRs, work items,
-CI jobs and decisions. For a sprint verify the plan path, governing branch, chunk list
-and status, and user-visible acceptance check from the relevant rows. Report an absent
-tracked plan as a defect and proceed with open work after the report. Verify claims and
+CI jobs and decisions. For a sprint verify the plan path, governing branch, full chunk list
+and its status, and user-visible acceptance check. Report a missing tracked plan as a defect
+and continue the work that can proceed after the report. Verify claims and
 leases before writes. Check volatile claims once and mark unavailable sources unverified.
 Observe running jobs without restarting them.
 Reuse successful jobs for the current head without rerunning them.
 Continue open work while another person handles a blocker, within the turn boundary below.
-Restate the role from maintainer direction. With no role direction or role correction, keep the current role.
+Restate this session's role from maintainer direction. With no role direction or role correction, keep the current role.
 
 ## 4. Reconnect and check new direction
 
@@ -91,19 +90,19 @@ role with the saved identity. When needed, call `peers` with `same_repository: t
 the saved peer by name. Retain current participant claims only for the same
 verified holder. A succession refusal leaves identity and claims unverified until resolved.
 
-Read one inbox page (limit 5) for the session and held participant. Omit cursors to start
-at acknowledgement. On older runtimes use saved cursors and report gaps.
+Read one inbox page (limit 5) from the session's and held participant's acknowledged cursors.
+Omit cursors at acknowledgement. On older runtimes use saved cursors and report gaps.
 Compare message `created_at` with the snapshot and note. Flag newer direction and older
-uncovered messages. Report inbox errors. Apply the maintainer's latest direction.
-Acknowledge only handled messages. Report unread cursors and pending work.
+uncovered messages. Report a refused or unread inbox with its error.
+The maintainer's latest direction applies. Acknowledge only handled messages.
+Carry unread cursors and pending work into the report.
 
 - Read one summary page per `decision_list` filter, `waiting` and `in_progress`, with the
   exact registered `repository` and `limit: 5`. Use `--repository` on the CLI. With no
   repository or on an older daemon, check named references and report the
   summary reads as unverified with the reason.
-  Carry any approved in-progress item missing from the snapshot into the work after
-  the report. Read it there and carry out its remaining approved steps or close it
-  if evidence shows it is complete. Carry the page cursor there for further recovery.
+  After the report, recover the page cursor and omitted approved items. Read each item
+  and complete its approved steps or close it with evidence of completion.
 - Read one `decision_pending` page with `summary: true` and `limit: 5`, or
   `koinon decision pending --summary --limit 5`. Carry unhandled
   deliveries forward and acknowledge them after handling. If summaries are unavailable,
