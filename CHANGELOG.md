@@ -5,6 +5,9 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- Antigravity pane wake now checks the pane screen when `agy_statusline` reports `busy`,
+  so an idle `agy` session still receives its wake if the status line stays stuck on `busy`
+  (#919).
 - Record the two Codex command-review refusals on approved board actions and the scope of
   the verdict-bound executor (#893).
 - Antigravity context cycles accept strictly increasing `step_index` values with gaps before
