@@ -304,7 +304,12 @@ func TestAgyHookMergePreservesConfiguration(t *testing.T) {
   "lint-checker": {"PostToolUse": [{"matcher": "run_command", "hooks": [{"command": "./lint.sh"}]}]},
   "reminder": {"enabled": false, "PreInvocation": [{"command": "./remind.sh"}]}
 }`
-	os.WriteFile(path, []byte(original), 0640)
+	if err := os.WriteFile(path, []byte(original), 0640); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, 0640); err != nil {
+		t.Fatal(err)
+	}
 	o := Options{Family: "agy", CLI: cli, Binary: "/opt/k o/koinon", AgyRoot: root}
 	if _, err := Run(context.Background(), o); err != nil {
 		t.Fatal(err)

@@ -40,7 +40,12 @@ func TestRemoveRetiredCodexBlocks(t *testing.T) {
 	if result, err := RemoveRetiredCodexBlocks(path); result != "absent" || err != nil {
 		t.Fatalf("absent file: %s %v", result, err)
 	}
-	os.WriteFile(path, []byte("mine\n"+koinon), 0o640)
+	if err := os.WriteFile(path, []byte("mine\n"+koinon), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, 0o640); err != nil {
+		t.Fatal(err)
+	}
 	if result, err := RemoveRetiredCodexBlocks(path); result != "removed" || err != nil {
 		t.Fatalf("remove: %s %v", result, err)
 	}

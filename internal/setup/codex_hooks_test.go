@@ -31,7 +31,12 @@ func TestCodexHookMergePreservesConfiguration(t *testing.T) {
       {"hooks": [{"type": "command", "command": "'/old/koinon' hook codex-session-start", "timeout": 10}]}]
   }
 }`
-	os.WriteFile(path, []byte(original), 0640)
+	if err := os.WriteFile(path, []byte(original), 0640); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, 0640); err != nil {
+		t.Fatal(err)
+	}
 	// The retired Python block leaves the Codex AGENTS.md beside it (#487).
 	instructions := filepath.Join(root, "AGENTS.md")
 	os.WriteFile(instructions, []byte("keep\n\n<!-- BEGIN CODEX PEER BRIDGE -->\nold\n<!-- END CODEX PEER BRIDGE -->\nalso keep\n"), 0600)
