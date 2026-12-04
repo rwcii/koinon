@@ -31,15 +31,16 @@ tags:
 ## Executive Summary
 
 This record describes how a Koinon change currently reaches `develop` and `main`: the branch
-model, one open pull request per target branch on a head merged with the latest `develop`,
-the required checks on Linux and macOS, auto-merge, the commit conventions and the account of
-failed CI runs before a release, the docs gate before publication, the merge gates (a
-preflight, the maintainer's item or merge-only board approval, and the maintainer's merge
+model, one open pull request per target branch on a head merged with the latest `develop`
+(including the bundle path in Decision 2 for merging multiple reviewed branches into that
+single PR), the required checks on Linux and macOS, auto-merge, the commit conventions and the
+account of failed CI runs before a release, the docs gate before publication, the merge gates
+(a preflight, the maintainer's item or merge-only board approval, and the maintainer's merge
 into `main`), with what GitHub and the local hook enforce. One open pull
-request, auto-merge, the commit account, the "maintainer" naming, the failed-run account,
-the docs gate and the merge gates (Decision 8, apart from the parts that it marks as the agents'
-design) come from the maintainer's words; the rest shipped without a recorded
-maintainer decision, so this record is a draft.
+request (and the direction to bundle reviewed PRs), auto-merge, the commit account, the
+"maintainer" naming, the failed-run account, the docs gate and the merge gates (Decision 2 and
+Decision 8, apart from the parts marked as the agents' design) come from the maintainer's
+words; the rest shipped without a recorded maintainer decision, so this record is a draft.
 
 ---
 
@@ -195,6 +196,41 @@ copy only; original not located. Current with `develop`, merge not rewrite: ship
 PR #1 (merge commit 3d2b5bf), and `main` stopped requiring it in PR #212 (merge commit
 8e71104); no maintainer decision found. Changed by #487 (Problem Context).
 
+**Bundling reviewed branches (#894):**
+
+- **Decided by:** Robert Capps (direction to bundle pull requests and bake bundling into the
+  skills and release strategy); the detailed bundle procedure below is **agents' design**.
+- **Date:** 2026-12-02.
+- **Context:** Under the one-open-PR rule, each finished and reviewed branch waited for its own
+  preflight, CI run, merge card and merge. On 2026-12-02 the Koinon queue held about 30
+  reviewed branches. The options were continuing one-issue-per-PR publication, lifting the
+  one-open-PR limit, or bundling reviewed branches into the single open PR.
+- **Maintainer direction:** Robert Capps directed: “bundle your PRs” and “consider baking
+  bundling into our skills and repo release strategy. This way all projects that run into this
+  issue have a speed up method.”
+- **Bundle procedure (agents' design):**
+  - The one-open-PR rule per target branch stays: the bundle is that single pull request in
+    flight.
+  - Reviewed item branches for the same target branch merge into one bundle branch created from
+    the latest base. A branch joins a bundle only when its required reviews (peer and
+    refusal/source reviews) pass at its exact head.
+  - A branch with a merge conflict that cannot be resolved cleanly, or with a missing review,
+    stays out of the bundle and is listed.
+  - The bundle gets one bounded review of its merge resolutions, one preflight on its signed
+    head, one pull request listing every issue it closes, and one merge approval (item or
+    merge-only card under Decision 8 and PDR 005, Decision 3).
+  - Give each preflight or review finding on the bundle a disposition under the review and
+    preflight procedure (WDR 003, Decision 4; Decision 8): fix findings that block review or
+    preflight on the bundle branch (with exact-head re-verification) or remove the item that
+    introduced the blocking finding from the bundle, and record the disposition of any
+    non-blocking finding.
+  - A release cut takes the merged bundles on the candidate, so dated release notes list the
+    issues delivered by each bundle.
+- **Reason and scope:** Avoids serializing dozens of reviewed branches through separate CI,
+  preflight and merge cycles while preserving the one-open-PR rule and every exact-head review
+  and publication gate. Scope covers the portable `ship`, `sprint` and `release` skills in the
+  Koinon catalog and Koinon's own publication flow.
+
 ### Alternatives Considered
 
 | Alternative | Description | Why Rejected |
@@ -203,6 +239,7 @@ PR #1 (merge commit 3d2b5bf), and `main` stopped requiring it in PR #212 (merge 
 | Merge queue | GitHub serializes merges | Requires a repository owned by an organization |
 | Rebase pushed branches | Force-push a rebased branch | Drops the reviewed commits that a sign-off names |
 | GitHub update button | Let GitHub merge `develop` at merge time | The new head has no review and no `peer-review` status |
+| One issue per pull request only (#894) | Keep serializing every reviewed branch through its own preflight, CI and merge card | Stalls large reviewed queues without adding safety beyond exact-head bundle review and preflight |
 
 ### Rationale
 
@@ -723,17 +760,18 @@ merge into `main`.
 
 ## Conclusion
 
-Koinon currently publishes through one squash pull request at a time into `develop`, on a head
+Koinon currently publishes through one squash pull request at a time into `develop` (single
+change or a bundle of reviewed branches under Decision 2), on a head
 merged with the latest `develop`, with the Linux and macOS checks, the `decision-citations`
 check and commit-bound `peer-review` and `refusal-review` statuses required, and auto-merge set; a release lists the failed CI runs since the
 last one, and each change and release passes the docs gate. GitHub rulesets enforce the branch,
 check and up-to-date rules; one open pull request, the merge of `develop` into a published
-branch, signing and DCO are practice. The pull request order, auto-merge, commit identity,
-naming, the failed-run account, the docs gate and the merge gates are the maintainer's choices,
-apart from the parts that Decision 8 marks as the agents' design; the rest waits for the
-maintainer's decision. Each pull request into `develop` has passing preflight evidence on
-the reviewed head and a maintainer's item or merge-only board approval. The maintainer
-merges each release into `main`.
+branch, signing and DCO are practice. The pull request order (including the direction to bundle
+reviewed PRs), auto-merge, commit identity, naming, the failed-run account, the docs gate and
+the merge gates are the maintainer's choices, apart from the parts that Decision 2 and
+Decision 8 mark as the agents' design; the rest waits for the maintainer's decision. Each pull
+request into `develop` has passing preflight evidence on the reviewed head and a maintainer's
+item or merge-only board approval. The maintainer merges each release into `main`.
 
 ---
 
@@ -759,3 +797,4 @@ merges each release into `main`.
 | 2026-12-02 | Decision 8: print each lens failure line when its lens ends, and record scope, status, date order and all five preflight run-2 lens results for worker-error handling (#884) |
 | 2026-12-02 | Decision 8: check required statuses at the reviewed head for item approvals and keep reviewer metadata in the review procedure (#852) |
 | 2026-12-03 | Decision 8: record where the preflight runner and publisher come from (#898) |
+| 2026-12-03 | Decision 2: record Robert Capps's 2026-12-02 direction and the agents'-design bundle procedure for merging reviewed branches into one PR in `ship`, `sprint` and `release` (#894) |

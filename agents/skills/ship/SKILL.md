@@ -36,6 +36,26 @@ issue states. Close the delivered issues, record the evidence and finish the iss
 release it with a checkpoint when a later chunk or another driver has work left. Use the release
 skill to publish a release.
 
+## Bundling reviewed branches
+
+Koinon's procedure source for bundling is WDR 004, Decision 2. When multiple reviewed branches
+are ready for the same work target, you may bundle them into the single pull request allowed by
+the project's PR limit:
+
+1. Create one bundle branch from the latest work target and merge each eligible item branch into
+   it. A branch joins the bundle only when the project's required reviews (such as peer and
+   refusal or source reviews) pass at its exact head.
+2. Leave out any branch that lacks a passing review or has a merge conflict that cannot be
+   resolved cleanly, and list the excluded branches with their reasons.
+3. Run one bounded review of the bundle's merge resolutions, the docs gate and required checks,
+   and one preflight (when the project uses preflight) on the signed bundle head.
+4. Give each review or preflight finding a disposition under the project's review and preflight
+   procedure: fix findings that block review or preflight on the bundle branch and re-verify
+   the new head, or remove the item that has the blocking finding from the bundle, and record
+   the disposition of any non-blocking finding.
+5. Open one pull request that lists every issue the bundle closes, obtain one merge approval
+   under the Merge approval fact, and merge under the declared merge policy.
+
 ## Docs gate
 
 Koinon's procedure source for this gate is WDR 004, Decision 7.
