@@ -5,6 +5,10 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- `peers` (`POST /v1/peers`) applies `same_repository` and `active` in SQL before the 1,000-session
+  discovery cap, so active teammates are not dropped when more than 1,000 older or other-repository
+  sessions are retained (#913).
+
 ## 2026-12-04 — Verdict-bound actions, permission rules, sender sessions, and bounded pickup
 
 v0.13.8 adds verdict-bound Git actions, project-check permission offers, and

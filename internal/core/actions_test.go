@@ -388,7 +388,7 @@ func TestDashboardActionsChangeStateAndAudit(t *testing.T) {
 	if err != nil || len(inbox.Messages) != 1 || inbox.Messages[0].SenderName != "maintainer" || inbox.Messages[0].SenderFamily != "maintainer" {
 		t.Fatalf("maintainer message: %+v %v", inbox, err)
 	}
-	peers, _, err := s.Peers(ctx, Key{"claude", "synthetic-b"})
+	peers, _, err := s.Peers(ctx, Key{"claude", "synthetic-b"}, PeersFilter{})
 	if err != nil || peers[len(peers)-1] != (Peer{Name: "maintainer", Family: "maintainer", State: "active"}) {
 		t.Fatalf("peers: %+v %v", peers, err)
 	}

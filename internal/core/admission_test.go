@@ -276,7 +276,7 @@ func TestSubagentNeverHoldsAnAlias(t *testing.T) {
 	if user.Alias != "codex-koinon" {
 		t.Fatalf("user thread: %+v", user)
 	}
-	peers, _, err := s.Peers(ctx, Key{"codex", "synthetic-user"})
+	peers, _, err := s.Peers(ctx, Key{"codex", "synthetic-user"}, PeersFilter{})
 	if err != nil {
 		t.Fatal(err)
 	}

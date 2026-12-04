@@ -18,7 +18,7 @@ func TestPeersMarkTheCaller(t *testing.T) {
 	b := join(t, s, "claude", "synthetic-other", repo)
 	c := join(t, s, "codex", "synthetic-same", repo)
 	for _, caller := range []Session{a, b, c} {
-		peers, _, err := s.Peers(context.Background(), Key{caller.Family, caller.ID})
+		peers, _, err := s.Peers(context.Background(), Key{caller.Family, caller.ID}, PeersFilter{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -37,7 +37,7 @@ func TestPeersMarkTheCaller(t *testing.T) {
 	}
 	// Two sessions of one family in one repository: one holds the address, both are marked
 	// only on their own rows, and the participant fields are unchanged.
-	peers, _, _ := s.Peers(context.Background(), Key{b.Family, b.ID})
+	peers, _, _ := s.Peers(context.Background(), Key{b.Family, b.ID}, PeersFilter{})
 	for _, p := range peers {
 		if p.Name == a.Name && (p.Self || p.Address != a.Address) || p.Name == b.Name && (!p.Self || p.Address != b.Address) {
 			t.Fatalf("row %+v", p)
@@ -74,7 +74,7 @@ func TestPeersTruncatedListKeepsTheCaller(t *testing.T) {
 	s.alive.set(Key{caller.Family, caller.ID}, s.now().UnixMilli())
 	ownRow := func() Peer {
 		t.Helper()
-		peers, _, err := s.Peers(context.Background(), Key{caller.Family, caller.ID})
+		peers, _, err := s.Peers(context.Background(), Key{caller.Family, caller.ID}, PeersFilter{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -112,7 +112,7 @@ func TestPeersTruncatedListKeepsTheCaller(t *testing.T) {
 	if err != nil || !truncated {
 		t.Fatalf("list: %v %v", truncated, err)
 	}
-	peers, truncated, err := s.Peers(context.Background(), Key{caller.Family, caller.ID})
+	peers, truncated, err := s.Peers(context.Background(), Key{caller.Family, caller.ID}, PeersFilter{})
 	if err != nil || !truncated || len(peers) != len(listed)+2 {
 		t.Fatalf("peers: %d rows, truncated %v, %v", len(peers), truncated, err)
 	}
@@ -199,5 +199,116 @@ func TestFilterPeersOutsideRepository(t *testing.T) {
 	got = filterPeers(items, true, true)
 	if len(got) != 2 || got[0].Name != "self" || got[1].Name != "repo" {
 		t.Fatalf("in a repository: %+v", got)
+	}
+}
+
+// #913: same_repository and active filters apply in SQL before the 1,000-session cap so an
+// active teammate past the unfiltered cap is not missed, while >1,000 matching sessions still
+// respect the cap and report truncated: true.
+func TestPeersFiltersApplyBeforeCap(t *testing.T) {
+	d, root := startTestDaemon(t)
+	repo := namedRepo(t, "peers-precap")
+	otherRepo := namedRepo(t, "peers-precap-other")
+	template := join(t, d.store, "agy", "synthetic-precap-tpl", otherRepo)
+	caller := join(t, d.store, "codex", "synthetic-precap-caller", repo)
+	teammate := join(t, d.store, "grok", "synthetic-precap-teammate", repo)
+	outside := join(t, d.store, "grok", "synthetic-precap-outside", "")
+
+	// Insert 1,005 retired other-repo sessions under family "agy" so they sort ahead of
+	// "codex" and "grok" in ORDER BY s.family, s.id, pushing caller and teammate past 1,000.
+	var columns []string
+	rows, err := d.store.db.Query(`SELECT name FROM pragma_table_info('sessions')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			t.Fatal(err)
+		}
+		columns = append(columns, name)
+	}
+	rows.Close()
+	if _, err := fixtureExec(d.store, `UPDATE sessions SET retired_at=1 WHERE family='agy' AND id=?`, template.ID); err != nil {
+		t.Fatal(err)
+	}
+	selected := strings.Replace(strings.Join(columns, ","), "id,", "?,", 1)
+	for i := range 1005 {
+		if _, err := fixtureExec(d.store, `INSERT INTO sessions(`+strings.Join(columns, ",")+`) SELECT `+selected+` FROM sessions WHERE family='agy' AND id=?`,
+			fmt.Sprintf("synthetic-retired-%04d", i), template.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	secret, err := ReadSecret(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	query := func(c Session, args map[string]any) ([]string, bool) {
+		t.Helper()
+		args["caller"] = map[string]any{"family": c.Family, "id": c.ID}
+		status, reply := post(t, d.Addresses()[0], secret, "/v1/peers", args)
+		if status != 200 {
+			t.Fatalf("peers %v: %d %v", args, status, reply)
+		}
+		var out []string
+		for _, row := range reply["peers"].([]any) {
+			out = append(out, row.(map[string]any)["name"].(string))
+		}
+		trunc, _ := reply["truncated"].(bool)
+		return out, trunc
+	}
+	has := func(list []string, name string) bool {
+		for _, n := range list {
+			if n == name {
+				return true
+			}
+		}
+		return false
+	}
+
+	// Unfiltered still truncates at 1,000 and misses teammate (caller is appended).
+	unfiltered, trunc := query(caller, map[string]any{})
+	if !trunc || has(unfiltered, teammate.Name) || !has(unfiltered, caller.Name) {
+		t.Fatalf("unfiltered: truncated=%v len=%d hasTeammate=%v hasCaller=%v", trunc, len(unfiltered), has(unfiltered, teammate.Name), has(unfiltered, caller.Name))
+	}
+
+	// same_repository + active finds teammate past the unfiltered cap, untruncated.
+	team, trunc := query(caller, map[string]any{"same_repository": true, "active": true})
+	if trunc || len(team) != 2 || !has(team, caller.Name) || !has(team, teammate.Name) {
+		t.Fatalf("same_repository+active: truncated=%v peers=%v", trunc, team)
+	}
+
+	// same_repository alone also finds teammate past the unfiltered cap, untruncated.
+	same, trunc := query(caller, map[string]any{"same_repository": true})
+	if trunc || len(same) != 2 || !has(same, caller.Name) || !has(same, teammate.Name) {
+		t.Fatalf("same_repository: truncated=%v peers=%v", trunc, same)
+	}
+
+	// active alone finds active sessions past the unfiltered cap, untruncated.
+	act, trunc := query(caller, map[string]any{"active": true})
+	if trunc || !has(act, caller.Name) || !has(act, teammate.Name) || !has(act, outside.Name) || !has(act, "maintainer") {
+		t.Fatalf("active: truncated=%v peers=%v", trunc, act)
+	}
+
+	// Outside-repository caller with same_repository returns only its own row, untruncated.
+	ownOnly, trunc := query(outside, map[string]any{"same_repository": true})
+	if trunc || len(ownOnly) != 1 || ownOnly[0] != outside.Name {
+		t.Fatalf("outside same_repository: truncated=%v peers=%v", trunc, ownOnly)
+	}
+
+	// Now add 1,001 active sessions in caller's repository sorting before caller ("agy") so the
+	// filtered query itself exceeds 1,000 rows: cap still bounds the reply and truncated is true.
+	activeTpl := join(t, d.store, "agy", "synthetic-active-tpl", repo)
+	for i := range 1001 {
+		if _, err := fixtureExec(d.store, `INSERT INTO sessions(`+strings.Join(columns, ",")+`) SELECT `+selected+` FROM sessions WHERE family='agy' AND id=?`,
+			fmt.Sprintf("synthetic-active-%04d", i), activeTpl.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	capped, trunc := query(caller, map[string]any{"same_repository": true, "active": true})
+	// 1,000 capped matching rows + caller's appended own row = 1,001 (no maintainer on same_repository).
+	if !trunc || len(capped) != 1001 || capped[len(capped)-1] != caller.Name {
+		t.Fatalf("capped filtered: truncated=%v len=%d last=%q", trunc, len(capped), capped[len(capped)-1])
 	}
 }

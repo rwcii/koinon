@@ -80,7 +80,7 @@ func TestParticipantInbox(t *testing.T) {
 		t.Fatalf("peer-name message: %d %v", own, err)
 	}
 	// The internal inbox row is not a session that anyone lists.
-	peers, _, err := s.Peers(ctx, from)
+	peers, _, err := s.Peers(ctx, from, PeersFilter{})
 	if err != nil {
 		t.Fatal(err)
 	}

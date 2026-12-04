@@ -1496,14 +1496,22 @@ func (s *Store) Mutate(ctx context.Context, r Mutation, retire bool) (Session, e
 }
 
 func (s *Store) List(ctx context.Context) ([]Session, bool, error) {
+	return s.listFiltered(ctx, s.now().UnixMilli(), "", nil)
+}
+
+func (s *Store) listFiltered(ctx context.Context, now int64, extraWhere string, args []any) ([]Session, bool, error) {
 	// The built-in maintainer session is not an agent session; Peers adds it.
-	rows, err := s.db.QueryContext(ctx, sessionQuery+` WHERE s.family!='maintainer' AND `+notParticipantRow+` ORDER BY s.family,s.id LIMIT 1001`)
+	query := sessionQuery + ` WHERE s.family!='maintainer' AND ` + notParticipantRow
+	if extraWhere != "" {
+		query += ` AND ` + extraWhere
+	}
+	query += ` ORDER BY s.family,s.id LIMIT 1001`
+	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, false, err
 	}
 	defer rows.Close()
 	result := []Session{}
-	now := s.now().UnixMilli()
 	for rows.Next() {
 		r, err := scanSession(rows, now)
 		if err != nil {
