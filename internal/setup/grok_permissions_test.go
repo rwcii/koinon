@@ -28,7 +28,6 @@ func TestGrokPermissionsAbsentCreatesAndMerges(t *testing.T) {
 		"MCPTool(koinon__*)",
 		"WebSearch",
 		"WebFetch",
-		"Bash(find *)",
 		"Bash(head *)",
 		"Bash(echo *)",
 		"Bash(git -C * status*)",
@@ -37,12 +36,14 @@ func TestGrokPermissionsAbsentCreatesAndMerges(t *testing.T) {
 		"Bash(git -C * diff*)",
 		"Bash(gofmt -l [.])",
 		"Bash(go test ./..[.])",
-		"deny: Bash(rg *--pre*)",
-		"deny: Bash(find *-exec*)",
-		"deny: Bash(find *-delete*)",
 	} {
 		if !slices.Contains(res.Missing, want) {
 			t.Fatalf("missing lacks %q", want)
+		}
+	}
+	for _, rule := range res.Missing {
+		if strings.HasPrefix(rule, "deny:") {
+			t.Fatalf("defaults must not write deny rules: %q", rule)
 		}
 	}
 	if _, err := os.Stat(res.SettingsFile); !os.IsNotExist(err) {
@@ -82,7 +83,7 @@ command = "my-status"
 allow = [
   # user rationale for custom-tool
   "Bash(custom-tool *)",
-  "Bash(rg *)" # keep inline comment
+  "Bash(jq *)" # keep inline comment
 ] # closing allow comment
 deny = ["Bash(my-local-deny *)"] # closing deny comment
 `
@@ -98,8 +99,8 @@ deny = ["Bash(my-local-deny *)"] # closing deny comment
 	if res.Outcome != "added" {
 		t.Fatalf("outcome = %q, want added", res.Outcome)
 	}
-	if slices.Contains(res.Added, "Bash(rg *)") {
-		t.Fatalf("already-present Bash(rg *) reported as added")
+	if slices.Contains(res.Added, "Bash(jq *)") {
+		t.Fatalf("already-present Bash(jq *) reported as added")
 	}
 
 	raw, err := os.ReadFile(cfgPath)
@@ -144,13 +145,8 @@ deny = ["Bash(my-local-deny *)"] # closing deny comment
 	for _, v := range denyRaw {
 		deny = append(deny, v.(string))
 	}
-	if !slices.Contains(deny, "Bash(my-local-deny *)") {
-		t.Fatalf("user deny rule lost: %v", deny)
-	}
-	for _, want := range GrokDefaultDenyPermissions {
-		if !slices.Contains(deny, want) {
-			t.Fatalf("default deny rule %q missing: %v", want, deny)
-		}
+	if len(deny) != 1 || deny[0] != "Bash(my-local-deny *)" {
+		t.Fatalf("user deny rules altered: %v", deny)
 	}
 	if got["cli"].(map[string]any)["use_leader"] != false {
 		t.Fatalf("[cli] altered: %v", got["cli"])
@@ -193,13 +189,20 @@ func TestGrokPermissionsRefusesInvalidAndUnusualTOML(t *testing.T) {
 }
 
 func TestGrokDefaultPermissionsHaveNoLanguageProhibitions(t *testing.T) {
-	for _, rule := range append(slices.Clone(GrokDefaultPermissions), GrokDefaultDenyPermissions...) {
+	for _, rule := range GrokDefaultPermissions {
 		lower := strings.ToLower(rule)
 		if strings.Contains(lower, "python") {
 			t.Fatalf("default Grok permissions must not contain language rules: %q", rule)
 		}
 	}
-	if slices.Contains(GrokDefaultPermissions, "Bash(git worktree prune)") {
-		t.Fatalf("default Grok permissions must not grant mutating git worktree prune")
+	for _, forbidden := range []string{
+		"Bash(git worktree prune)",
+		"Bash(rg *)",
+		"Bash(grep *)",
+		"Bash(find *)",
+	} {
+		if slices.Contains(GrokDefaultPermissions, forbidden) {
+			t.Fatalf("default Grok permissions must not include %q", forbidden)
+		}
 	}
 }

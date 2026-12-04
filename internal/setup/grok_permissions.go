@@ -11,18 +11,18 @@ import (
 
 // GrokDefaultPermissions are the default Koinon and general read-only development allow
 // rules offered for Grok's ~/.grok/config.toml [permission] allow list (#930, #933). Defaults
-// cover only general development needs and carry no language or tool prohibitions.
+// cover only general development needs, write no Bash deny rules (which cause Grok to prompt
+// on every unsplit command such as $(...), loops, and subshells), and carry no language or
+// tool prohibitions. rg and grep are handled by Grok's built-in read-only list (which already
+// excludes rg --pre); find stays out of allow rules so no find deny rules are needed.
 var GrokDefaultPermissions = []string{
 	"MCPTool(koinon__*)",
 	"WebSearch",
 	"WebFetch",
 	"Bash(koinon review-worktree *)",
 	"Bash(git worktree list*)",
-	"Bash(rg *)",
-	"Bash(grep *)",
 	"Bash(jq *)",
 	"Bash(true)",
-	"Bash(find *)",
 	"Bash(head *)",
 	"Bash(echo *)",
 	"Bash(git status*)",
@@ -39,28 +39,15 @@ var GrokDefaultPermissions = []string{
 	"Bash(gh issue list*)",
 }
 
-// GrokDefaultDenyPermissions bound the mutable and command-execution flags of the allowed
-// search tools (rg --pre and find -exec/-execdir/-ok/-okdir/-delete/-fls/-fprint*) so the
-// installed defaults remain read-only in effect (#930). These are tool-flag bounds, not
-// language or tool prohibitions.
-var GrokDefaultDenyPermissions = []string{
-	"Bash(rg *--pre*)",
-	"Bash(find *-exec*)",
-	"Bash(find *-ok*)",
-	"Bash(find *-delete*)",
-	"Bash(find *-fls*)",
-	"Bash(find *-fprint*)",
-}
-
 func grokPermissionsList(checks AgyCheckFacts) []string {
 	rules := slices.Clone(GrokDefaultPermissions)
 	return append(rules, checks.grokRules()...)
 }
 
-// grokPermissions inspects or merges Koinon's recommended [permission] allow and deny rules
-// into Grok's config.toml, keeping every existing user allow/deny rule, inline comments, and
-// every other table untouched. The file is parsed before and after the edit and refused
-// unchanged if any other meaning differs.
+// grokPermissions inspects or merges Koinon's recommended [permission] allow rules into Grok's
+// config.toml, keeping every existing user allow/deny rule, inline comments, and every other
+// table untouched. The file is parsed before and after the edit and refused unchanged if any
+// other meaning differs.
 func grokPermissions(result *PermissionsResult, path string, checks AgyCheckFacts, add bool) error {
 	l := statusLine{settings: path, label: "Grok configuration"}
 	result.SettingsFile = path
@@ -75,7 +62,7 @@ func grokPermissions(result *PermissionsResult, path string, checks AgyCheckFact
 			return SettingsError{"settings_invalid", "the Grok configuration is not valid TOML; not changed", path}
 		}
 	}
-	var existingAllow, existingDeny []string
+	var existingAllow []string
 	var hasPermTable bool
 	if permRaw, ok := before["permission"]; ok {
 		permTable, ok := permRaw.(map[string]any)
@@ -86,27 +73,17 @@ func grokPermissions(result *PermissionsResult, path string, checks AgyCheckFact
 		if existingAllow, err = readTOMLStringList(permTable, "allow", "permission.allow", path); err != nil {
 			return err
 		}
-		if existingDeny, err = readTOMLStringList(permTable, "deny", "permission.deny", path); err != nil {
-			return err
-		}
 	}
-	var missingAllow, missingDeny []string
+	var missingAllow []string
 	for _, rule := range grokPermissionsList(checks) {
 		if !slices.Contains(existingAllow, rule) {
 			missingAllow = append(missingAllow, rule)
 			result.Missing = append(result.Missing, rule)
 		}
 	}
-	for _, rule := range GrokDefaultDenyPermissions {
-		if !slices.Contains(existingDeny, rule) {
-			missingDeny = append(missingDeny, rule)
-			result.Missing = append(result.Missing, "deny: "+rule)
-		}
-	}
 	return conclude(result, add, func() error {
 		mergedAllow := append(slices.Clone(existingAllow), missingAllow...)
-		mergedDeny := append(slices.Clone(existingDeny), missingDeny...)
-		data, err := editGrokPermissionLists(raw, before, hasPermTable, missingAllow, mergedAllow, missingDeny, mergedDeny, path)
+		data, err := editGrokPermissionAllow(raw, before, hasPermTable, missingAllow, mergedAllow, path)
 		if err != nil {
 			return err
 		}
@@ -150,22 +127,14 @@ func formatTOMLStringArray(key string, items []string) string {
 	return b.String()
 }
 
-func editGrokPermissionLists(raw []byte, before map[string]any, hasPermTable bool,
-	missingAllow, mergedAllow, missingDeny, mergedDeny []string, path string) ([]byte, error) {
+func editGrokPermissionAllow(raw []byte, before map[string]any, hasPermTable bool,
+	missingAllow, mergedAllow []string, path string) ([]byte, error) {
 	unusual := SettingsError{"settings_unusual", "the Grok configuration does not keep permission rules in a plain [permission] table that Koinon can edit; not changed", path}
 
 	data := slices.Clone(raw)
 	if len(missingAllow) > 0 {
 		var err error
 		data, err = appendGrokPermissionKey(data, hasPermTable, "allow", missingAllow, unusual)
-		if err != nil {
-			return nil, err
-		}
-		hasPermTable = true
-	}
-	if len(missingDeny) > 0 {
-		var err error
-		data, err = appendGrokPermissionKey(data, hasPermTable, "deny", missingDeny, unusual)
 		if err != nil {
 			return nil, err
 		}
@@ -182,20 +151,14 @@ func editGrokPermissionLists(raw []byte, before map[string]any, hasPermTable boo
 	if len(missingAllow) > 0 && !tomlStringListEquals(afterPerm["allow"], mergedAllow) {
 		return nil, unusual
 	}
-	if len(missingDeny) > 0 && !tomlStringListEquals(afterPerm["deny"], mergedDeny) {
-		return nil, unusual
-	}
 
-	// Verify nothing outside permission.allow and permission.deny changed.
+	// Verify nothing outside permission.allow changed (including any user permission.deny).
 	beforeClone := cloneTOMLMap(before)
 	afterClone := cloneTOMLMap(after)
 	for _, m := range []map[string]any{beforeClone, afterClone} {
 		if p, ok := m["permission"].(map[string]any); ok {
 			if len(missingAllow) > 0 {
 				delete(p, "allow")
-			}
-			if len(missingDeny) > 0 {
-				delete(p, "deny")
 			}
 			if len(p) == 0 {
 				delete(m, "permission")

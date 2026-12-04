@@ -636,18 +636,19 @@ and `HOME` set aside, `permission_mode = dontAsk`, no copied user rules):
   entry (`Bash(not a rule`) and named the missing parenthesis.
 
 `koinon install` and `koinon setup grok` offer to merge Koinon's default `[permission]`
-`allow` and narrow flag-bound `deny` rules (plus any listed project check rules) into
-`~/.grok/config.toml` (or `$GROK_HOME/config.toml`), preserving every existing user
-`allow`/`deny` rule, inline comments, and every other table (#930, #933). Defaults cover only
-general development needs (`MCPTool(koinon__*)`, `WebSearch`, `WebFetch`, `koinon review-worktree`, `git worktree list`,
-`rg`, `grep`, `jq`, `true`, `find`, `head`, `echo`, read-only `git` and `git -C` subcommands,
-and read-only `gh pr`/`gh issue` subcommands; `git worktree prune` is omitted from installed
-defaults because it removes worktree records) and include no language or tool prohibitions. To keep `Bash(rg *)`
-and `Bash(find *)` read-only in effect, defaults also add six narrow flag-deny bounds:
-`Bash(rg *--pre*)`, `Bash(find *-exec*)`, `Bash(find *-ok*)`, `Bash(find *-delete*)`,
-`Bash(find *-fls*)`, and `Bash(find *-fprint*)`. You can also pass `--allow` flags at launch
-instead of writing `config.toml`. Shell `for ... do ... done` loops still prompt in Grok
-Build **1.0.100**. Grok names MCP tools `<server>__<tool>`, so an individual rule is
+`allow` rules (plus any listed project check rules) into `~/.grok/config.toml` (or
+`$GROK_HOME/config.toml`), preserving every existing user `allow`/`deny` rule, inline
+comments, and every other table (#930, #933). Defaults cover only general development needs
+(`MCPTool(koinon__*)`, `WebSearch`, `WebFetch`, `koinon review-worktree`, `git worktree list`,
+`jq`, `true`, `head`, `echo`, read-only `git` and `git -C` subcommands, and read-only
+`gh pr`/`gh issue` subcommands; `git worktree prune` is omitted from installed defaults
+because it removes worktree records) and include no `deny` rules and no language or tool
+prohibitions. `Bash(rg *)`, `Bash(grep *)`, and `Bash(find *)` are omitted from defaults so
+Koinon writes no `Bash` deny rules (any `Bash` deny rule causes Grok to prompt on unsplit
+commands such as `$(...)`, subshells, and control flow); Grok's built-in read-only list
+already covers `rg` and `grep` while excluding `rg --pre`, and Grok's daemon route or `auto`
+mode handles `find`. You can also pass `--allow` flags at launch instead of writing
+`config.toml`. Grok names MCP tools `<server>__<tool>`, so an individual rule is
 `MCPTool(koinon__inbox)`.
 The MCP syntax comes from Grok Build **1.0.50**'s documentation; the check-fact and read-only
 permission evidence above is Grok Build **1.0.100**.

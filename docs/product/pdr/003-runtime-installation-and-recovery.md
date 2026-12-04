@@ -939,6 +939,24 @@ and Decision 6 gives what it then reports.
   `[permission]`).
 - **Review when:** a Grok build changes permission rule matching, or shell `for` loops can be
   covered safely without broad shell grants.
+- **Update (2026-12-04, Robert Capps, terminal):** Robert Capps directed: “remove the deny
+  rules.”
+  - **Context:** Grok's documentation (`22-permissions-and-safety.md`, Bash Rules) states that
+    when any `Bash` restriction (`deny` rule) is configured, commands that cannot be split into
+    simple segments (`$(...)`, subshells, backticks, `&`, control flow) prompt as a single
+    unit, even when read-only. In isolated Grok Build `1.0.100` tests (`GROK_HOME` + empty
+    `HOME`, `--permission-mode dontAsk`, `use_leader = false`), adding `Bash(rg *--pre*)` to
+    `[permission] deny` caused `echo $(echo ok)` to be blocked because it could not be checked
+    against permission rules with command substitution. The same isolated tests confirmed that
+    with an empty `config.toml`, Grok's built-in read-only list already runs `rg` and `grep`
+    without prompting while blocking `rg --pre`.
+  - **Decision:** Remove all six `Bash` deny rules (`GrokDefaultDenyPermissions`) and all
+    deny-list writes from `koinon install` and `koinon setup grok`. Remove `Bash(rg *)`,
+    `Bash(grep *)`, and `Bash(find *)` from `GrokDefaultPermissions` so defaults do not
+    auto-approve `rg --pre` or `find -exec`/`-delete` without deny rules; Grok's built-in
+    read-only list already covers `rg` and `grep` (excluding `--pre`), and Grok's daemon route
+    or `auto` mode classifier handles `find`. Keep every other approved allow rule and keep
+    existing user `allow`/`deny` rules and comments untouched.
 
 **Grok base allow rules for read-only web search and fetch (#933)**
 
@@ -1192,3 +1210,4 @@ the approval of a plan; the rest is shipped behavior the maintainer has not yet 
 | 2026-12-05 | Decision 4: record Robert Capps's approval to narrow the `#782` dashboard local-binary notice on other known paths to strictly higher versions while keeping the own-path digest check (#936) |
 | 2026-12-04 | Decision 4: record Robert Capps's approval of the 22 default read-only allow rules and 6 search-flag deny bounds for Grok's `config.toml` (#930) |
 | 2026-12-04 | Decision 4: record Robert Capps's approval adding read-only `WebSearch` and `WebFetch` to Grok's default allow rules (#933) |
+| 2026-12-04 | Decision 4: record Robert Capps's direction to remove Grok's default `Bash` deny rules and drop `Bash(rg *)`, `Bash(grep *)`, and `Bash(find *)` from defaults (#930) |
