@@ -444,15 +444,25 @@ sends the empty list again.
 
 1. A stored per-recipient record with an acknowledgement survives crashes and repeats.
 
-**Repository scope and in-progress inventory (#914 — agents' design):** No maintainer decision
-found; agents' design (2026-12-04). The dashboard Decisions view provides an inline repository
-picker (`scope`) with `"All repositories"` (`all`, selected first when `scope` is empty or
-`all`), each repository (`repo:PATH`), and `"No repository"` (`unassigned`, matching items with
-an empty `author_participant` or an empty repository segment in `author_participant`); unknown
-or malformed values return HTTP 400. Empty `scope` and `scope=all` both cover all repositories,
-with the unscoped view showing open cards and archive by default and an explicit `scope` showing
-open cards by default (archive under `status=archived`). `koinon decision inventory` lists
-in-progress items read-only for cleanup.
+**Repository scope and in-progress inventory (#914 — agents' design):**
+
+- **Status and source:** No maintainer decision found; **agents' design** (2026-12-04,
+  [issue #914](https://github.com/rwcii/koinon/issues/914)).
+- **Context:** One Koinon daemon serves multiple repositories, so an unscoped Decisions board
+  mixes open cards, counts, and archive pages across unrelated projects, and teams had no
+  read-only CLI view to audit stale `in_progress` cards for cleanup.
+- **Design:** The dashboard Decisions view provides an inline repository picker (`scope`) with
+  `"All repositories"` (`all`, selected first when `scope` is empty or `all`), each repository
+  (`repo:PATH`), and `"No repository"` (`unassigned`, matching items with an empty
+  `author_participant` or an empty repository segment in `author_participant`); unknown or
+  malformed values return HTTP 400. Empty `scope` and `scope=all` both cover all repositories,
+  with the unscoped view showing open cards and archive by default and an explicit `scope`
+  showing open cards by default (archive under `status=archived`). `koinon decision inventory`
+  lists in-progress items read-only for cleanup.
+- **Reason and scope:** Repository scoping lets the maintainer focus on one repository's cards
+  and counts without hiding unassigned items, and the read-only inventory command supports
+  cleanup of completed `in_progress` cards without mutating state. Scope is the dashboard
+  Decisions view and `koinon decision inventory`.
 
 ### User Impact
 

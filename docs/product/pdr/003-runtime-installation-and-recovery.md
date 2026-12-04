@@ -479,7 +479,7 @@ and Decision 6 gives what it then reports.
 **Automatic branch cleanup at closeout (#927)**
 
 - **Decided by:** Robert Capps.
-- **Date:** 2026-12-04 15:25:29 UTC.
+- **Date:** 2026-12-04 15:25:29 UTC (decision board, revision 1, “Approved”).
 - **Context:** The #836 closeout list includes merged local branches along with review
   checkouts and scratch files. Koinon squash-merges pull requests, which can leave the work
   branch tip outside the target branch's ancestry. The question was which cleanup actions
@@ -496,6 +496,22 @@ and Decision 6 gives what it then reports.
   existing backlog.
 - **Review when:** [#927](https://github.com/rwcii/koinon/issues/927) can verify that the pull
   request for the exact local branch head merged.
+
+**Guarded Codex `hooks.json` writes (#904 — agents' design)**
+
+- **Status and source:** No maintainer decision found; **agents' design** (2026-12-04,
+  [issue #904](https://github.com/rwcii/koinon/issues/904)).
+- **Context:** `koinon setup codex` and removal previously read and atomically replaced
+  `$CODEX_HOME/hooks.json` through `os.ReadFile` and `writeFile`, which follows a symlink on
+  read and replaces the symlink with a plain file on rename. The options were keeping raw
+  rewrites or reusing the guarded settings reader/writer (`statusLine.readRaw` / `writeRaw`)
+  already used for Claude settings.
+- **Design and reason:** `internal/setup/codex_hooks.go` reads and writes `$CODEX_HOME/hooks.json`
+  through the guarded settings helper, refusing a symbolic link (`settings_symlink`), a
+  non-regular, non-owned, or oversized file (`settings_unsafe`), or a concurrent modification
+  (`settings_conflict`) without changing the file. An atomic replace would otherwise turn a
+  managed symlink (such as a dotfiles link) into a plain file, or overwrite an unsafe or
+  concurrently edited file. Scope is Codex hook installation and removal.
 
 **Antigravity deny prefix follow-up (#853)**
 
@@ -1048,3 +1064,4 @@ the approval of a plan; the rest is shipped behavior the maintainer has not yet 
 | 2026-12-04 | Decision 4: record the approved deferral of automatic closeout branch deletion to #927 and record the #836 ignored-content instructions (comment 7246216794) as agents' design posted under the maintainer's login |
 | 2026-12-04 | Decision 4: offer `gh run rerun` and `gh run view` allow rules for Claude and Codex (#876) |
 | 2026-12-04 | Decision 4: record Robert Capps's approval of Codex `koinon check-run` rules for `go test` and `go vet`, end both `#896` Codex deferrals, and retain the direct `gofmt -l .` offer (#903) |
+| 2026-12-04 | Decision 4: record guarded `$CODEX_HOME/hooks.json` refusals (`settings_symlink`, `settings_unsafe`, `settings_conflict`, #904, agents' design) and add the decision-board source on `#927` |
