@@ -16,6 +16,9 @@ into a dated release section when promoted to `main`.
   that a goal is not possible. It reads the code that each claim depends on, keeps the
   checks that prove correctness, puts peer findings together before a card, and names at
   least one alternative that was examined (#895).
+- `library_state` gives `repository_facts.reason` a fixed code when a project facts file is
+  `invalid` or `incomplete`, including `invalid_source_path`, `undeclared_heading` and
+  `missing_fact`. The facts file format, with one example, is in the usage guide (#818).
 
 ## 2026-12-04 — Verdict-bound actions, permission rules, sender sessions, and bounded pickup
 

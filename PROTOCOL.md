@@ -2384,7 +2384,13 @@ or `edited` states, reasons, collision state, scoped decision and its revision o
 sequence. Outdated requires a retained adopted baseline. Edited content wins over update
 recommendation; a read failure has no guessed aggregate state. Collections have at most
 32 targets and a 64 KiB aggregate read bound. Facts are a separate fixed, bounded project
-sidecar with schema digest and validation state; local facts are not canonical catalog bytes.
+sidecar with schema digest, validation state (`present-valid`, `no-sidecar-needed`,
+`missing-required`, `incomplete`, `invalid`, `unavailable` or `inspection-error`) and a
+fixed `reason` when `invalid` or `incomplete` (`empty_facts`, `invalid_utf8`,
+`control_characters`, `duplicate_heading`, `unexpected_preamble`, `invalid_version`,
+`skill_mismatch`, `missing_sources`, `invalid_source_path`, `undeclared_heading`,
+`missing_fact`; a facts file larger than the read bound stops as `inspection-error` with
+`item_too_large`); local facts are not canonical catalog bytes.
 No response contains adopted file bodies, resolved private home paths or native provenance IDs.
 Read-only state records no decision and moves no memory cursor.
 
