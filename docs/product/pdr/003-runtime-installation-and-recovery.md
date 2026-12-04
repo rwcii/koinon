@@ -940,6 +940,37 @@ and Decision 6 gives what it then reports.
 - **Review when:** a Grok build changes permission rule matching, or shell `for` loops can be
   covered safely without broad shell grants.
 
+**Grok base allow rules for read-only web search and fetch (#933)**
+
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-04 17:38:58 UTC (decision board, revision 1, “Approved”; [issue #933](https://github.com/rwcii/koinon/issues/933)).
+- **Context:** A Grok research session stopped on a permission prompt for each web fetch
+  (`Allow Fetch: URL`), requiring repeated approvals during a 20-minute pass. The
+  `claude-public-website` session relayed Robert Capps's words on 2026-12-04: “relay this major
+  permission issue to claude-koinon for inclusion in the grok base permissions.” Because the
+  earlier 2026-12-04 17:17:36 UTC `#930` approval named an exact rule list with no web rule,
+  the question was whether to confirm those words and add read-only web search and public-page
+  web fetch to Grok's base allow rules. The options were adding `WebSearch` and `WebFetch` to
+  the base allow rules, allowing only a fixed list of domains, or declining and keeping fetch
+  prompts.
+- **Decision:** Robert Capps confirmed his relayed direction on the decision board (“Approved”,
+  revision 1) for “Add web search and web fetch of public pages to the grok base allow rules.”
+  `koinon install` and `koinon setup grok` include `"WebSearch"` and `"WebFetch"` in
+  `GrokDefaultPermissions` (`~/.grok/config.toml`, `[permission] allow`), merged with the
+  existing `#930` rules without removing user rules or comments. No write, post, or
+  command-execution rule is added.
+- **Native proof (2026-12-04, Linux, Grok Build `1.0.100`, isolated temp `GROK_HOME` + empty `HOME`):**
+  Grok Build `1.0.100`'s embedded permissions documentation recognizes `WebSearch` and
+  `WebFetch` as tool names and states that a bare tool prefix without parentheses matches all
+  invocations of that type. `grok inspect --json` loaded all 30 default rules (24 allow
+  including `WebSearch` and `WebFetch`, 6 deny) with `0` skipped.
+- **Reason and scope:** Removes repeated web-fetch permission prompts during Grok research
+  while keeping installed defaults read-only (web search and fetch only read public pages and
+  do not write files or run commands). A fetched page can contain text that tries to give
+  instructions to the agent; that risk already exists when approving each fetch prompt. Scope
+  is Grok (`~/.grok/config.toml` `[permission] allow`).
+- **Review when:** a Grok build changes `WebSearch` or `WebFetch` rule syntax or matching.
+
 ### Alternatives Considered
 
 | Alternative | Description | Why Rejected |
@@ -974,6 +1005,8 @@ and Decision 6 gives what it then reports.
 | Show other paths when version is not lower (#936) | Hide strictly older versions on other paths while keeping unknown versions visible | Keeps the same unclearable-notice defect for unversioned old builds |
 | Drop `rg` and `find` from Grok defaults (#930) | Omit `rg` and `find` allow rules so no deny rules are needed | Keeps permission prompts for everyday file search |
 | Keep launch-only `--allow` flags for Grok (#930) | Write no `~/.grok/config.toml` permission rules | Leaves routine read-only commands prompting in Grok sessions |
+| Allow only some domains for Grok web fetch (#933) | Restrict `WebFetch` in defaults to a fixed domain list | Keeps a smaller scope, but each new research topic needs new domains and new prompts |
+| Decline Grok web search and fetch defaults (#933) | Leave `WebSearch` and `WebFetch` out of `GrokDefaultPermissions` | Grok keeps prompting on every web fetch during research |
 
 ### Rationale
 
@@ -1158,3 +1191,4 @@ the approval of a plan; the rest is shipped behavior the maintainer has not yet 
 | 2026-12-05 | Decision 4: an ignored can't-stat warning drops only `Output information may be incomplete.` and `assuming "dev=HEX" from mount table`; a blank line or any other line stays an error (#938) |
 | 2026-12-05 | Decision 4: record Robert Capps's approval to narrow the `#782` dashboard local-binary notice on other known paths to strictly higher versions while keeping the own-path digest check (#936) |
 | 2026-12-04 | Decision 4: record Robert Capps's approval of the 22 default read-only allow rules and 6 search-flag deny bounds for Grok's `config.toml` (#930) |
+| 2026-12-04 | Decision 4: record Robert Capps's approval adding read-only `WebSearch` and `WebFetch` to Grok's default allow rules (#933) |
