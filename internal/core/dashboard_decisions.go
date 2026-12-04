@@ -71,6 +71,8 @@ type decisionsData struct {
 	Counts decisionCounts
 	// Status is the status filter shown ("" is all); the counts stay totals under it.
 	Status, StatusLabel    string
+	Scope                  string
+	Repositories           []decisionRepositoryOption
 	ShowCards, ShowArchive bool
 	Agents                 []decisionAgent
 	MoreAgents             bool
@@ -100,6 +102,51 @@ type decisionsData struct {
 	Card        string
 	CardNotice  string
 	CardRefused bool
+}
+
+type decisionRepositoryOption struct {
+	Scope, Name string
+}
+
+func parseDecisionScope(value string) (decisionRepositoryScope, error) {
+	switch value {
+	case "", "all":
+		return decisionRepositoryScope{}, nil
+	case "unassigned":
+		return decisionRepositoryScope{unassigned: true}, nil
+	}
+	repository, ok := strings.CutPrefix(value, "repo:")
+	if !ok || repository == "" || len(repository) > repositoryMax || strings.ContainsAny(repository, "\x00\x1f\r\n") {
+		return decisionRepositoryScope{}, ErrInvalid
+	}
+	return decisionRepositoryScope{repository: repository}, nil
+}
+
+func decisionRepositories(ctx context.Context, tx *sql.Tx, selected string) ([]decisionRepositoryOption, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT DISTINCT author_participant FROM decision_items WHERE author_participant<>''`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	repositories := map[string]bool{}
+	if selected != "" {
+		repositories[selected] = true
+	}
+	for rows.Next() {
+		var participant string
+		if err := rows.Scan(&participant); err != nil {
+			return nil, err
+		}
+		if repository := participantRepository(participant); repository != "" {
+			repositories[repository] = true
+		}
+	}
+	options := make([]decisionRepositoryOption, 0, len(repositories))
+	for repository := range repositories {
+		options = append(options, decisionRepositoryOption{Scope: "repo:" + repository, Name: repository})
+	}
+	sort.Slice(options, func(i, j int) bool { return options[i].Name < options[j].Name })
+	return options, rows.Err()
 }
 
 // cardShown reports whether the board shows the card of the last action: in the grid or as
@@ -157,7 +204,11 @@ func (c cardCursor) String() string {
 }
 
 func (s *Store) dashboardDecisions(ctx context.Context, q url.Values) (decisionsData, error) {
-	data := decisionsData{Card: q.Get("card")}
+	data := decisionsData{Card: q.Get("card"), Scope: q.Get("scope")}
+	scope, err := parseDecisionScope(data.Scope)
+	if err != nil {
+		return data, err
+	}
 	// An unknown status filter is refused like any other malformed view query.
 	status, ok := decisionStatuses[q.Get("status")]
 	if !ok {
@@ -165,13 +216,15 @@ func (s *Store) dashboardDecisions(ctx context.Context, q url.Values) (decisions
 	}
 	data.Status, data.StatusLabel = q.Get("status"), status.label
 	data.ShowCards, data.ShowArchive = status.cards != "", status.archive
+	if data.Scope != "" && data.Status == "" {
+		data.ShowArchive = false
+	}
 	if _, ok := parseCardCursor(q.Get("cards")); ok {
 		data.CardsAt = q.Get("cards")
 	}
 	// The agent rows read observations, which may pull from agents, before the read
 	// transaction takes the store's one connection.
-	var err error
-	if data.Agents, data.MoreAgents, err = s.decisionAgents(ctx); err != nil {
+	if data.Agents, data.MoreAgents, err = s.decisionAgents(ctx, scope); err != nil {
 		return data, err
 	}
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
@@ -179,12 +232,17 @@ func (s *Store) dashboardDecisions(ctx context.Context, q url.Values) (decisions
 		return data, err
 	}
 	defer tx.Rollback()
-	if err := tx.QueryRowContext(ctx, decisionCountQuery).
+	data.Repositories, err = decisionRepositories(ctx, tx, scope.repository)
+	if err != nil {
+		return data, err
+	}
+	where, args := scope.condition()
+	if err := tx.QueryRowContext(ctx, decisionCountQuery+" WHERE "+where, args...).
 		Scan(&data.Counts.Waiting, &data.Counts.Returned, &data.Counts.InProgress, &data.Counts.OpenFYI, &data.Counts.Archived); err != nil {
 		return data, err
 	}
 	if data.ShowCards {
-		if err := s.decisionCards(ctx, tx, status.cards, q.Get("cards"), &data); err != nil {
+		if err := s.decisionCards(ctx, tx, status.cards, q.Get("cards"), scope, &data); err != nil {
 			return data, err
 		}
 	}
@@ -193,7 +251,7 @@ func (s *Store) dashboardDecisions(ctx context.Context, q url.Values) (decisions
 		if err != nil || from < 0 {
 			from = 0
 		}
-		if data.Archive, err = decisionPage(ctx, tx, "archived", nil, "", from, decisionBoardArchive); err != nil {
+		if data.Archive, err = decisionPage(ctx, tx, "archived", nil, scope, from, decisionBoardArchive); err != nil {
 			return data, err
 		}
 	}
@@ -303,13 +361,14 @@ func decisionMatches(ctx context.Context, tx *sql.Tx, text, after string, data *
 // decisionCards reads one page of the cards that match a status filter's fixed condition
 // (by default the active, returned and in-progress items): tasks first, then item order and
 // reference.
-func (s *Store) decisionCards(ctx context.Context, tx *sql.Tx, match, after string, data *decisionsData) error {
-	where, args := "", []any{}
+func (s *Store) decisionCards(ctx context.Context, tx *sql.Tx, match, after string, scope decisionRepositoryScope, data *decisionsData) error {
+	where, args := scope.condition()
 	if c, ok := parseCardCursor(after); ok {
-		where, args = ` AND (`+decisionPriority+`,item_order,reference)>(?,?,?)`, []any{c.priority, c.order, c.reference}
+		where += ` AND (` + decisionPriority + `,item_order,reference)>(?,?,?)`
+		args = append(args, c.priority, c.order, c.reference)
 	}
 	rows, err := tx.QueryContext(ctx, `SELECT `+decisionPriority+`,item_order,reference FROM decision_items
-		WHERE (`+match+`)`+where+` ORDER BY 1,2,3 LIMIT `+strconv.Itoa(decisionBoardCards+1), args...)
+		WHERE (`+match+`) AND `+where+` ORDER BY 1,2,3 LIMIT `+strconv.Itoa(decisionBoardCards+1), args...)
 	if err != nil {
 		return err
 	}
@@ -343,10 +402,15 @@ func (s *Store) decisionCards(ctx context.Context, tx *sql.Tx, match, after stri
 // decisionAgents builds the agent table from the active agent sessions, their observations
 // and their live claims: native claims, and participant claims on the current holder.
 // Unknown values stay unknown with their reason.
-func (s *Store) decisionAgents(ctx context.Context) ([]decisionAgent, bool, error) {
+func (s *Store) decisionAgents(ctx context.Context, scope decisionRepositoryScope) ([]decisionAgent, bool, error) {
 	now := s.now().UnixMilli()
+	where, args := "", []any{now}
+	if scope.unassigned || scope.repository != "" {
+		where = " AND s.repository=?"
+		args = append(args, scope.repository)
+	}
 	rows, err := s.db.QueryContext(ctx, sessionQuery+` WHERE s.family!='maintainer' AND `+notParticipantRow+`
-		AND s.retired_at=0 AND s.expires_at>? ORDER BY s.family,s.id LIMIT `+strconv.Itoa(decisionBoardAgents+1), now)
+		AND s.retired_at=0 AND s.expires_at>?`+where+` ORDER BY s.family,s.id LIMIT `+strconv.Itoa(decisionBoardAgents+1), args...)
 	if err != nil {
 		return nil, false, err
 	}
@@ -387,7 +451,7 @@ func (s *Store) decisionAgents(ctx context.Context) ([]decisionAgent, bool, erro
 		for _, w := range work {
 			agent.Work = append(agent.Work, decisionAgentWork{w.WorkID, w.Title})
 		}
-		if agent.Waiting, agent.More, err = waitingReferences(ctx, s.db, names); err != nil {
+		if agent.Waiting, agent.More, err = waitingReferences(ctx, s.db, names, scope); err != nil {
 			return nil, false, err
 		}
 		agents = append(agents, agent)
@@ -398,15 +462,18 @@ func (s *Store) decisionAgents(ctx context.Context) ([]decisionAgent, bool, erro
 
 // waitingReferences returns the first references of the waiting decision items and tasks
 // that name one of names as a recipient, and how many more there are.
-func waitingReferences(ctx context.Context, tx querier, names []any) ([]string, int64, error) {
+func waitingReferences(ctx context.Context, tx querier, names []any, scope decisionRepositoryScope) ([]string, int64, error) {
 	in := "?" + strings.Repeat(",?", len(names)-1)
 	match := ` FROM decision_items i WHERE i.state='active' AND i.kind!='fyi'
 		AND EXISTS (SELECT 1 FROM decision_recipients r WHERE r.item_id=i.id AND r.name IN (` + in + `))`
+	where, scopeArgs := scope.condition()
+	match += " AND " + where
+	args := append(names, scopeArgs...)
 	var total int64
-	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*)`+match, names...).Scan(&total); err != nil || total == 0 {
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*)`+match, args...).Scan(&total); err != nil || total == 0 {
 		return nil, 0, err
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT i.reference`+match+` ORDER BY i.item_order,i.reference LIMIT `+strconv.Itoa(decisionAgentRefs), names...)
+	rows, err := tx.QueryContext(ctx, `SELECT i.reference`+match+` ORDER BY i.item_order,i.reference LIMIT `+strconv.Itoa(decisionAgentRefs), args...)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -472,6 +539,9 @@ func (d *Daemon) decisionActions(mux *http.ServeMux, authed func(int64, func(htt
 			if back, err := url.ParseQuery(r.PostForm.Get("back")); err == nil {
 				if _, ok := decisionStatuses[back.Get("status")]; !ok {
 					query.Set("status", "")
+				}
+				if _, err := parseDecisionScope(back.Get("scope")); err != nil {
+					query.Set("scope", "")
 				}
 			}
 			run(w, r, action, "decision "+reference, "decisions", query, valid, func(ctx context.Context) error {

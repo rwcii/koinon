@@ -5,6 +5,10 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- Scope the Decisions board to a selected repository, including open cards, counts and
+  archive pages. List in-progress cards for cleanup with the read-only `koinon decision
+  inventory` command (#914).
+
 ## 2026-12-04 — Verdict-bound actions, permission rules, sender sessions, and bounded pickup
 
 v0.13.8 adds verdict-bound Git actions, project-check permission offers, and

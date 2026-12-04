@@ -914,7 +914,22 @@ func (s *Store) decisionList(ctx context.Context, caller Key, filter, repository
 			}
 		}
 	}
-	return decisionPage(ctx, tx, filter, targets, repository, after, limit)
+	return decisionPage(ctx, tx, filter, targets, decisionRepositoryScope{repository: repository}, after, limit)
+}
+
+type decisionRepositoryScope struct {
+	repository string
+	unassigned bool
+}
+
+func (s decisionRepositoryScope) condition() (string, []any) {
+	if s.unassigned {
+		return `(author_participant='' OR instr(author_participant, char(31)||char(31))>0)`, nil
+	}
+	if s.repository != "" {
+		return `instr(author_participant, ?) > 0`, []any{"\x1f" + s.repository + "\x1f"}
+	}
+	return "1=1", nil
 }
 
 // decisionPage reads one index range in item ID order. The page stops at limit items or
@@ -953,7 +968,7 @@ const decisionWaitingRange = `SELECT ` + decisionSummaryColumns + ` FROM decisio
 const decisionPageEnd = ` ORDER BY id LIMIT ?`
 const decisionWaitingQuery = decisionWaitingRange + decisionPageEnd
 
-func decisionPage(ctx context.Context, q querier, filter string, targets []string, repository string, after int64, limit int) (DecisionPage, error) {
+func decisionPage(ctx context.Context, q querier, filter string, targets []string, scope decisionRepositoryScope, after int64, limit int) (DecisionPage, error) {
 	if limit <= 0 || limit > decisionPageItems {
 		limit = decisionPageItems
 	}
@@ -1000,11 +1015,9 @@ func decisionPage(ctx context.Context, q querier, filter string, targets []strin
 		if filter == "waiting" {
 			query, args = decisionWaitingRange, []any{after}
 		}
-		if repository != "" {
-			// The participant key delimits its repository with unit separators.
-			query += ` AND instr(author_participant, ?) > 0`
-			args = append(args, "\x1f"+repository+"\x1f")
-		}
+		where, scopeArgs := scope.condition()
+		query += " AND " + where
+		args = append(args, scopeArgs...)
 		rows, err := q.QueryContext(ctx, query+decisionPageEnd, append(args, limit+1)...)
 		if err != nil {
 			return DecisionPage{}, err
