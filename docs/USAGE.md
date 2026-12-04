@@ -303,8 +303,8 @@ returned. A message that is neither read nor acknowledged gets a new notice afte
 `koinon`. A Codex wake whose `codex queue` command exits with a non-zero code (`wake_reason`
 `queue_failed`) is not a notice: it is retried with backoff and never ends as `not_read`, and
 the daemon log's `codex_queue` event gives its exit status and cleaned first error line (#466).
-A Codex or Antigravity pane wake with `pane_enter_not_sent` sent no Enter and retries with
-backoff without using a notice (#849, #844). Typed text can stay in the Codex composer.
+A Codex, Grok or Antigravity pane wake with `pane_enter_not_sent` sent no Enter and retries with
+backoff without using a notice (#849, #844, #842). Typed text can stay in the Codex or Grok input box.
 Antigravity clears the draft only if a fresh pane read still shows the notice it typed.
 `delivery` shows the sender `delivery_reason` (`not_read`, or `turn_failed:CODE` when
 a Codex turn failed, for example `turn_failed:server_overloaded`), `wake_reason` and
