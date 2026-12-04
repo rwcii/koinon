@@ -54,7 +54,7 @@ func TestClaudePermissionHookAndPaneFallbackCoalesce(t *testing.T) {
 	ctx := context.Background()
 	hook := func() {
 		t.Helper()
-		if err := f.s.ReportHookPaneAlert(ctx, f.member, paneAlertPermission, "Allow Bash"); err != nil {
+		if err := f.s.ReportHookPaneAlert(ctx, f.member, paneAlertPermission, "Allow Bash", ""); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -84,6 +84,22 @@ func TestClaudePermissionHookAndPaneFallbackCoalesce(t *testing.T) {
 	}
 }
 
+func TestClaudePermissionEventsDistinguishIdenticalPanePrompts(t *testing.T) {
+	f := newPaneWatchFixture(t, "claude")
+	ctx := context.Background()
+	f.setScreen("%2", "Do you want to proceed?\n$ git status\n❯ 1. Yes\n  2. No\n")
+	f.s.paneWatchStep(ctx)
+	for _, event := range []string{"first-event", "first-event", "second-event", "second-event"} {
+		if err := f.s.ReportHookPaneAlert(ctx, f.member, paneAlertPermission, paneAlertPermission, event); err != nil {
+			t.Fatal(err)
+		}
+		f.s.paneWatchStep(ctx)
+	}
+	if alerts := f.coordAlerts(t); len(alerts) != 2 {
+		t.Fatalf("expected two notifications for identical consecutive prompts: %+v", alerts)
+	}
+}
+
 func TestPermissionAlertKeepsPromptContentOutOfInbox(t *testing.T) {
 	f := newPaneWatchFixture(t, "claude")
 	ctx := context.Background()
@@ -92,7 +108,7 @@ func TestPermissionAlertKeepsPromptContentOutOfInbox(t *testing.T) {
 		"PGPASSWORD=placeholder psql",
 		"mysql -pplaceholder",
 	} {
-		if err := f.s.ReportHookPaneAlert(ctx, f.member, paneAlertPermission, prompt); err != nil {
+		if err := f.s.ReportHookPaneAlert(ctx, f.member, paneAlertPermission, prompt, ""); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -349,14 +365,14 @@ func TestMonitorRetriesFailedAlerts(t *testing.T) {
 	observeActivity("idle")
 	snap = prSnapshot{State: "closed", Merged: true}
 	f.s.githubMonitorStep(ctx)
-	if err := f.s.ReportHookPaneAlert(ctx, f.member, paneAlertPermission, "Ask before running"); err == nil {
+	if err := f.s.ReportHookPaneAlert(ctx, f.member, paneAlertPermission, "Ask before running", ""); err == nil {
 		t.Fatal("expected synthetic insert failure")
 	}
 	if _, err := f.s.db.Exec(`DROP TRIGGER fail_alert`); err != nil {
 		t.Fatal(err)
 	}
 	f.s.githubMonitorStep(ctx)
-	if err := f.s.ReportHookPaneAlert(ctx, f.member, paneAlertPermission, "Ask before running"); err != nil {
+	if err := f.s.ReportHookPaneAlert(ctx, f.member, paneAlertPermission, "Ask before running", ""); err != nil {
 		t.Fatal(err)
 	}
 	observeActivity("idle")

@@ -342,7 +342,7 @@ func TestPaneWatchSkipsActiveManagedCycle(t *testing.T) {
 func TestPaneWatchHookLimitKeepsExcerptPrivate(t *testing.T) {
 	f := newPaneWatchFixture(t, "claude")
 	for range 2 {
-		err := f.s.ReportHookPaneAlert(context.Background(), f.member, paneAlertLimitDialog, "usage limit PRIVATE-HOOK-TEXT")
+		err := f.s.ReportHookPaneAlert(context.Background(), f.member, paneAlertLimitDialog, "usage limit PRIVATE-HOOK-TEXT", "")
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -243,7 +243,7 @@ func (s *Store) onObservationMonitor(ctx context.Context, session Session, prevA
 				epoch = strconv.FormatInt(threshold, 10)
 			}
 			digest := paneDigest("context_limit:" + epoch)
-			_ = s.deliverPaneAlert(ctx, now, recipient, member, paneAlertContextLimit, digest, summary, false)
+			_ = s.deliverPaneAlert(ctx, now, recipient, member, paneAlertContextLimit, digest, summary, false, "")
 		} else {
 			s.clearPaneAlert(member.key, paneAlertContextLimit)
 		}

@@ -171,12 +171,12 @@ func (s *Store) paneWatchStep(ctx context.Context) {
 
 // ReportHookPaneAlert feeds a hook-reported permission or dialog wait into the same
 // deduplicated alert pipeline used by the daemon pane watcher (#892).
-func (s *Store) ReportHookPaneAlert(ctx context.Context, memberKey Key, kind, excerpt string) error {
+func (s *Store) ReportHookPaneAlert(ctx context.Context, memberKey Key, kind, excerpt, eventID string) error {
 	if kind != paneAlertPermission && kind != paneAlertLimitDialog {
 		return ErrInvalid
 	}
 	excerpt = strings.TrimSpace(excerpt)
-	if excerpt == "" {
+	if excerpt == "" || len(eventID) > 64 {
 		return ErrInvalid
 	}
 	now := s.now()
@@ -213,7 +213,7 @@ func (s *Store) ReportHookPaneAlert(ctx context.Context, memberKey Key, kind, ex
 			excerpt, hookOnly = obs.limitDialog, false
 		}
 	}
-	return s.deliverPaneAlert(ctx, now, recipient, member, kind, paneDigest(excerpt), "", hookOnly)
+	return s.deliverPaneAlert(ctx, now, recipient, member, kind, paneDigest(excerpt), "", hookOnly, eventID)
 }
 
 func isPaneAlertRecipient(member watchedMember, recipient Key) bool {
@@ -278,7 +278,7 @@ func (s *Store) evaluatePaneAlerts(ctx context.Context, now time.Time, recipient
 	if obs.unsentInput != "" && obs.permissionPrompt == "" && obs.limitDialog == "" && !obs.busy {
 		digest := paneDigest(obs.unsentInput)
 		if s.recordUnsentTick(member.key, digest) >= paneUnsentConfirmTicks {
-			_ = s.deliverPaneAlert(ctx, now, recipient, member, paneAlertUnsentInput, digest, "", false)
+			_ = s.deliverPaneAlert(ctx, now, recipient, member, paneAlertUnsentInput, digest, "", false, "")
 		}
 	} else {
 		s.clearUnsent(member.key)
@@ -289,7 +289,7 @@ func (s *Store) evaluatePaneAlerts(ctx context.Context, now time.Time, recipient
 	if obs.busy && obs.permissionPrompt == "" && obs.limitDialog == "" {
 		if stalledFor, ok := s.recordBusyChecksum(member.key, obs.checksum, now); ok && stalledFor >= s.paneStallLimit() {
 			summary := fmt.Sprintf("Pane busy with unchanged output for %s.", stalledFor.Round(time.Second))
-			_ = s.deliverPaneAlert(ctx, now, recipient, member, paneAlertStall, obs.checksum, summary, false)
+			_ = s.deliverPaneAlert(ctx, now, recipient, member, paneAlertStall, obs.checksum, summary, false, "")
 		}
 	} else {
 		s.clearStall(member.key)
@@ -300,6 +300,7 @@ func (s *Store) evaluatePaneAlerts(ctx context.Context, now time.Time, recipient
 type paneAlertSeen struct {
 	digest   string
 	hookOnly bool
+	eventID  string
 	at       time.Time
 }
 
@@ -308,10 +309,10 @@ func (s *Store) updatePaneDialog(ctx context.Context, now time.Time, recipient K
 		s.clearPaneAlert(member.key, kind)
 		return
 	}
-	_ = s.deliverPaneAlert(ctx, now, recipient, member, kind, paneDigest(dialog), "", false)
+	_ = s.deliverPaneAlert(ctx, now, recipient, member, kind, paneDigest(dialog), "", false, "")
 }
 
-func (s *Store) deliverPaneAlert(ctx context.Context, now time.Time, recipient Key, member watchedMember, kind, digest, summary string, hookOnly bool) error {
+func (s *Store) deliverPaneAlert(ctx context.Context, now time.Time, recipient Key, member watchedMember, kind, digest, summary string, hookOnly bool, eventID string) error {
 	s.paneWatch.mu.Lock()
 	defer s.paneWatch.mu.Unlock()
 	if s.paneWatch.active == nil {
@@ -322,21 +323,24 @@ func (s *Store) deliverPaneAlert(ctx context.Context, now time.Time, recipient K
 	if exists && previous.hookOnly && now.Sub(previous.at) >= 2*paneWatchInterval {
 		exists = false
 	}
-	if exists && previous.digest == digest {
-		if !hookOnly && previous.hookOnly {
-			s.paneWatch.active[k] = paneAlertSeen{digest: digest}
+	sameEvent := eventID != "" && previous.eventID == eventID
+	newEvent := eventID != "" && previous.eventID != "" && !sameEvent
+	sameDialog := previous.digest == digest || previous.hookOnly && !hookOnly && eventID == ""
+	if exists && (sameEvent || !newEvent && sameDialog) {
+		if eventID != "" {
+			previous.eventID = eventID
 		}
-		return nil
-	}
-	if exists && previous.hookOnly && !hookOnly {
-		// Bind the hook notice to the dialog once it becomes visible.
-		s.paneWatch.active[k] = paneAlertSeen{digest: digest}
+		if !hookOnly {
+			// Bind the hook notice to the dialog once it becomes visible.
+			previous.digest, previous.hookOnly = digest, false
+		}
+		s.paneWatch.active[k] = previous
 		return nil
 	}
 	if err := s.emitMonitorAlert(ctx, now, recipient, formatPaneAlertBody(member, kind, summary)); err != nil {
 		return err
 	}
-	s.paneWatch.active[k] = paneAlertSeen{digest: digest, hookOnly: hookOnly, at: now}
+	s.paneWatch.active[k] = paneAlertSeen{digest: digest, hookOnly: hookOnly, eventID: eventID, at: now}
 	return nil
 }
 
