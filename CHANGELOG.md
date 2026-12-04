@@ -5,6 +5,8 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- The dashboard Sessions page reads managed cycle state and history in batches (#928).
+
 - The coordinator skill maps the full path to a deadline, prepares merge requests, runs
   independent steps together, groups known CI risks, and checks the blocking fact at each
   wait (#900).
