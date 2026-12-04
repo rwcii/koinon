@@ -404,14 +404,14 @@ func (s *server) call(ctx context.Context, raw json.RawMessage) map[string]any {
 		// The text names the argument and the rule, so the caller can correct the call.
 		return result(map[string]any{"ok": false, "code": "invalid_arguments", "error": refusalText(strings.TrimPrefix(err.Error(), "json: "))}, true)
 	}
-	if caller.Family == "codex" && codexSubagent(p.Meta) {
+	if s.isSubagent(ctx, caller, p.Meta) {
 		s.mu.Lock()
 		if s.subagents == nil {
 			s.subagents = map[core.Key]bool{}
 		}
 		if !s.subagents[caller] {
-			// A thread first seen as a sub-agent gives up the alias: its registration is
-			// dropped, so every call registers again until one registration succeeds.
+			// A thread or conversation first seen as a sub-agent gives up the alias: its
+			// registration is dropped, so every call registers again until one registration succeeds.
 			s.subagents[caller] = true
 			delete(s.sessions, caller)
 		}

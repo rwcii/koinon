@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"database/sql"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -134,6 +135,82 @@ func TestCodexSubagentThreads(t *testing.T) {
 		if s.ID == "synthetic-user" && (!s.Subagent || s.Alias != "") {
 			t.Fatalf("late sub-agent metadata: %+v", s)
 		}
+	}
+}
+
+// An Antigravity sub-agent conversation (recorded with parent_conversation_id / nesting_depth
+// or a conversation_parents row in ~/.gemini/antigravity-cli/conversation_summaries.db) registers
+// with subagent: true, gets no participant address, and never fences its launched parent (#934).
+func TestAgySubagentDoesNotTakeParentAddress(t *testing.T) {
+	home := t.TempDir()
+	dbDir := filepath.Join(home, ".gemini", "antigravity-cli")
+	if err := os.MkdirAll(dbDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	dbPath := filepath.Join(dbDir, "conversation_summaries.db")
+	db, err := sql.Open("sqlite", dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	schema := `
+CREATE TABLE conversation_summaries (
+	conversation_id TEXT PRIMARY KEY,
+	agent_name TEXT NOT NULL DEFAULT "",
+	parent_conversation_id TEXT NOT NULL DEFAULT "",
+	nesting_depth INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE conversation_parents (
+	conversation_id TEXT PRIMARY KEY,
+	parent_id TEXT NOT NULL
+) WITHOUT ROWID;
+INSERT INTO conversation_summaries (conversation_id, agent_name, parent_conversation_id, nesting_depth) VALUES
+	('synthetic-agy-parent', '', '', 0),
+	('synthetic-agy-sub-summary', 'research', 'synthetic-agy-parent', 1);
+INSERT INTO conversation_parents (conversation_id, parent_id) VALUES
+	('synthetic-agy-sub-parents', 'synthetic-agy-parent');
+`
+	if _, err := db.Exec(schema); err != nil {
+		db.Close()
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	h := newHarness(t, "antigravity")
+	h.parent = "/opt/agent/bin/agy"
+	h.env["HOME"] = home
+	if out, err := exec.Command("git", "init", "-q", h.s.c.Directory).CombinedOutput(); err != nil {
+		t.Fatalf("git: %v %s", err, out)
+	}
+	h.launch("agy")
+
+	parentMeta := map[string]any{"antigravity.google/conversation_id": "synthetic-agy-parent"}
+	if reply, isError := h.tool("peers", map[string]any{}, parentMeta); isError {
+		t.Fatalf("parent peers: %v", reply)
+	}
+	for _, sub := range []struct {
+		id   string
+		tool string
+		args map[string]any
+	}{
+		{"synthetic-agy-sub-summary", "library_read", map[string]any{"item_id": "skill.pickup"}},
+		{"synthetic-agy-sub-parents", "peers", map[string]any{}},
+	} {
+		subMeta := map[string]any{"antigravity.google/conversation_id": sub.id}
+		if reply, isError := h.tool(sub.tool, sub.args, subMeta); isError {
+			t.Fatalf("subagent %s %s: %v", sub.id, sub.tool, reply)
+		}
+	}
+	for _, s := range h.sessions() {
+		sub := strings.HasPrefix(s.ID, "synthetic-agy-sub-")
+		if s.Subagent != sub || (sub && s.Alias != "") || (!sub && s.Alias == "") {
+			t.Fatalf("session %+v", s)
+		}
+	}
+	// The parent keeps its participant address and is not fenced with stale_holder.
+	if reply, isError := h.tool("inbox", map[string]any{"participant_after": 0}, parentMeta); isError {
+		t.Fatalf("parent inbox fenced after subagent call: %v", reply)
 	}
 }
 

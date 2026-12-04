@@ -5,6 +5,10 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- Antigravity sub-agents are detected read-only from `~/.gemini/antigravity-cli/conversation_summaries.db`
+  and registered with `subagent: true` so a sub-agent's MCP call never takes its parent's
+  participant address by `same_host` succession or fences the parent (#934).
+
 ## 2026-12-04 — Verdict-bound actions, permission rules, sender sessions, and bounded pickup
 
 v0.13.8 adds verdict-bound Git actions, project-check permission offers, and

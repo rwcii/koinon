@@ -99,7 +99,7 @@ type server struct {
 	// renewEvery; retune tells renewLoop that it changed (#249).
 	renewal time.Duration
 	retune  chan struct{}
-	// subagents are the Codex threads whose calls came from a sub-agent.
+	// subagents are the threads or conversations whose calls came from a sub-agent.
 	subagents map[core.Key]bool
 	latest    core.Key
 	obs       observer

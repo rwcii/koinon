@@ -3,7 +3,7 @@ pdr: "001"
 title: "Session Registration and Participant Continuity"
 status: draft
 created: "2026-10-12"
-updated: "2026-11-23"
+updated: "2026-12-04"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -32,10 +32,11 @@ tags:
 ## Executive Summary
 
 Koinon registers a native Claude, Codex, OpenCode or Antigravity session as a plain peer;
-`koinon <family>` adds participant features. DeepSeek registers by command. It gives a Codex sub-agent a peer name
-but no participant, takes roles from the launch record, moves a participant's address only on
-host or pane evidence, and lets only the maintainer's holder choice (the dashboard's **Make
-holder** or `koinon participant holder`) lift a former holder's fence.
+`koinon <family>` adds participant features. DeepSeek registers by command. It gives a Codex or
+Antigravity sub-agent a peer name but no participant, takes roles from the launch record, moves
+a participant's address only on host or pane evidence, and lets only the maintainer's holder
+choice (the dashboard's **Make holder** or `koinon participant holder`) lift a former holder's
+fence.
 
 This behavior shipped with the participants sprint (PRs #263 to #268) and later fixes. On
 2026-10-12 the maintainer decided four of these choices (#306): a direct start becomes a plain
@@ -204,8 +205,10 @@ Koinon currently treats a Codex call whose turn metadata names a `thread_source`
 `user` as a sub-agent; `koinon mcp` registers that thread again with `subagent: true`, and the
 flag stays set. A sub-agent has its own peer name and sends and receives by it. It does not
 hold or qualify for a participant: `assignNames` releases any address it holds, succession
-refuses it with `subagent`, and `ChooseHolder` refuses it with `not_participant`. Koinon
-detects sub-agents only for Codex.
+refuses it with `subagent`, and `ChooseHolder` refuses it with `not_participant`. Koinon detects sub-agents for Codex (via `x-codex-turn-metadata.thread_source`) and Antigravity
+(via read-only lookup of `parent_conversation_id`/`nesting_depth` in `conversation_summaries` or
+`parent_id` in `conversation_parents` of `$HOME/.gemini/antigravity-cli/conversation_summaries.db`;
+native proof on Antigravity CLI `1.5.24`, defect fix under Decision 2, #934).
 
 Grok Build runs a sub-agent's tool calls through the parent's MCP server with the parent's
 session ID and no per-call marker. Koinon attributes those calls to the parent session, as it
@@ -437,3 +440,4 @@ roles and succession evidence remain shipped behavior without a maintainer decis
 | 2026-10-25 | Decisions 1 and 3: the DeepSeek, `grok_leader_mode` and role syntax refusals are described as code behavior; the "maintainer-assigned" role text is replaced (#487) |
 | 2026-10-26 | Decision 1: the maintainer kept the DeepSeek `launch`/`subagent` refusal (493-3) and the `grok_leader_mode` refusal (493-2) (#493) |
 | 2026-11-23 | Decision 3: Orca launches always pass `--role` with the pair (#795) |
+| 2026-12-04 | Decision 2: detect Antigravity sub-agents from `conversation_summaries.db` so a sub-agent registers with `subagent: true` and never takes its parent's participant address (#934) |

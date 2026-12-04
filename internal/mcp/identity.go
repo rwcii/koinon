@@ -1,9 +1,15 @@
 package mcp
 
 import (
+	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
+	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/rwcii/koinon/internal/core"
 	"github.com/rwcii/koinon/internal/platform"
@@ -77,6 +83,71 @@ func codexSubagent(meta map[string]json.RawMessage) bool {
 		ThreadSource string `json:"thread_source"`
 	}
 	return json.Unmarshal(raw, &turn) == nil && turn.ThreadSource != "" && turn.ThreadSource != "user"
+}
+
+// agySubagent reports whether an Antigravity conversation ID belongs to a sub-agent by reading
+// Antigravity CLI's local conversation_summaries.db read-only (native evidence, agy 1.5.24:
+// sub-agent conversations carry a non-empty parent_conversation_id and nesting_depth > 0, or a
+// conversation_parents row, while top-level sessions have empty parent_conversation_id and
+// nesting_depth 0; #934).
+func agySubagent(ctx context.Context, home, conversationID string) bool {
+	if home == "" || conversationID == "" {
+		return false
+	}
+	path := filepath.Join(home, ".gemini", "antigravity-cli", "conversation_summaries.db")
+	info, err := os.Stat(path)
+	if err != nil || info.IsDir() {
+		return false
+	}
+	u := url.URL{
+		Scheme:   "file",
+		Path:     filepath.ToSlash(path),
+		RawQuery: "mode=ro&_pragma=busy_timeout(1000)",
+	}
+	db, err := sql.Open("sqlite", u.String())
+	if err != nil {
+		return false
+	}
+	defer db.Close()
+	qctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	var parentID string
+	var depth int
+	if err := db.QueryRowContext(qctx,
+		`SELECT parent_conversation_id, nesting_depth FROM conversation_summaries WHERE conversation_id = ?`,
+		conversationID,
+	).Scan(&parentID, &depth); err == nil && (parentID != "" || depth > 0) {
+		return true
+	}
+	parentID = ""
+	if err := db.QueryRowContext(qctx,
+		`SELECT parent_id FROM conversation_parents WHERE conversation_id = ?`,
+		conversationID,
+	).Scan(&parentID); err == nil && parentID != "" {
+		return true
+	}
+	return false
+}
+
+func (s *server) isSubagent(ctx context.Context, caller core.Key, meta map[string]json.RawMessage) bool {
+	switch caller.Family {
+	case "codex":
+		return codexSubagent(meta)
+	case "agy":
+		s.mu.Lock()
+		known := s.subagents[caller]
+		s.mu.Unlock()
+		if known {
+			return true
+		}
+		home := ""
+		if s.c.Getenv != nil {
+			home = s.c.Getenv("HOME")
+		}
+		return agySubagent(ctx, home, caller.ID)
+	default:
+		return false
+	}
 }
 
 // identity names the calling session from the family's own per-call source, or from the
