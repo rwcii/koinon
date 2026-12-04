@@ -105,10 +105,10 @@ into a dated release section when promoted to `main`.
   key matches the list. An unknown or invalid selection is named `session` (#907).
 - `koinon review-worktree delete-branch NAME` can delete a local branch merged into the
   source workspace's `HEAD`. Automatic branch cleanup after squash merges is deferred (#836, #927).
-- Dashboard Enable accepts a session whose revision moved because of a plain renewal
-  (`renewed_at` and `expires_at`). The action stays fenced on the session's address, host
-  and pane. A bulk refusal notice shows up to 20 refused sessions and their reasons, with
-  a count of additional refusals (#907).
+- Dashboard Enable accepts a session whose revision moved while its address, host and pane
+  still match the page's fence (for example, after a plain renewal). A bulk refusal notice
+  shows up to 20 refused sessions and their reasons, with a count of additional refusals
+  (#907).
 - Antigravity pane wake now checks the pane screen when `agy_statusline` reports `busy`,
   so an idle `agy` session still receives its wake if the status line stays stuck on `busy`
   (#919).

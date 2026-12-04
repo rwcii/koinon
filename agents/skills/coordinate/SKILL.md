@@ -47,7 +47,7 @@ not prompt (see `#853`, `docs/PERMISSIONS.md`, and PDR 003 Decision 4).
    can expose the head and start checks where supported. Include the result in the merge
    card so the approved action can proceed when its required checks pass. When preparation
    itself needs a verdict, finish the authorized prerequisites and ask for that action
-   first.
+   first (PDR 002, Decision 5; #900).
 
 ## Review before you relay
 
@@ -134,7 +134,8 @@ When a push alert, inbox message, or verdict arrives (or at a maintainer-request
    compacts itself needs no step.
 3. At a wait, check the blocking fact in that turn or ask the seat that owns it. Check the
    PR or CI state, a size against a known limit, or whether a step started. Use `monitor`
-   PR subscriptions for later changes. The pair and the review bot own their reviews.
+   PR subscriptions for later changes. The pair and the review bot own their reviews
+   (PDR 002, Decision 5; #900).
 4. Report the changes since the last check: a merge, a close, a block, a new card, a prompt that
    you answered, each claim you corrected, team size, inbox rate and context cycles today. When
    the load prevents reviewing each claim, recommend a split. A full list at each check hides

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"testing"
+	"time"
 )
 
 func TestContextModelThresholdPrecedenceAndPersistence(t *testing.T) {
@@ -141,5 +142,97 @@ func TestContextModelThresholdHTTPRoute(t *testing.T) {
 	}
 	if json.Unmarshal(showData, &showReply) != nil || len(showReply.Models) != 1 || showReply.Models[0].Threshold != 65 {
 		t.Fatalf("unexpected show reply: %s", showData)
+	}
+}
+
+func TestCompactionModelThresholdStaleOrMissingKeepsWaiting(t *testing.T) {
+	ctx := context.Background()
+	f := newCompactFixture(t)
+	// Family threshold 40%, model threshold 60%.
+	if err := f.s.SetContextPolicy(roomCtx("context-family-settings"), "codex", ContextNativeCompaction, 40); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.s.SetContextModelThreshold(roomCtx("context-model-threshold"), "codex-fable-1", 60); err != nil {
+		t.Fatal(err)
+	}
+	observeModel := func(at int64) {
+		t.Helper()
+		if err := f.s.Observe(ctx, Observation{
+			Caller: f.k,
+			Model:  &ObservedValue{Source: "codex_rollout", At: at, ID: "codex-fable-1"},
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Keep the session active across the 20m + 11m clock advances without changing its pin.
+	if _, err := fixtureExec(f.s, `UPDATE sessions SET expires_at=? WHERE family=? AND id=?`, f.clock.Add(2*time.Hour).UnixMilli(), f.k.Family, f.k.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	// Admit a compaction cycle while the model observation is 20m old (still fresh, < 30m),
+	// so 11m later the model expires (> 30m) while the cycle is still within its 15m stage deadline.
+	observeModel(f.clock.UnixMilli())
+	f.clock = f.clock.Add(20 * time.Minute)
+	f.now(t, 650)
+	v := f.status(t, f.k)
+	if v == nil || v.State != cycleCompactWaiting || v.Threshold != 60 {
+		t.Fatalf("admitted cycle: %+v", v)
+	}
+
+	// 1. Stale model observation (31m old > 30m freshness, cycle only 11m old < 15m stage deadline):
+	// stepCompaction keeps waiting (context_unknown) and does not cancel; compactionPolicyHolds returns false.
+	f.clock = f.clock.Add(11 * time.Minute)
+	f.now(t, 650)
+	f.step(t)
+	if v = f.status(t, f.k); v == nil || v.State != cycleCompactWaiting || f.seen(t, v.ID) != "context_unknown" || f.compactor.count("enter") != 0 {
+		t.Fatalf("stale model should keep waiting: %+v seen=%q enters=%d", v, f.seen(t, v.ID), f.compactor.count("enter"))
+	}
+	rows, err := cyclesWhere(ctx, f.s.db, `cycle_id=?`, v.ID)
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("load cycle row: %+v %v", rows, err)
+	}
+	row := rows[0]
+	if holds, err := f.s.compactionPolicyHolds(ctx, f.s.db, row); err != nil || holds {
+		t.Fatalf("compactionPolicyHolds with stale model: holds=%v err=%v, want false nil", holds, err)
+	}
+
+	// 2. Missing model observation (simulated daemon restart clears in-memory observations):
+	// stepCompaction keeps waiting (context_unknown) and does not cancel; compactionPolicyHolds returns false.
+	f.s.db.Close()
+	restarted, err := openStore(f.root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { restarted.db.Close() })
+	restarted.now = func() time.Time { return f.clock }
+	restarted.processStart = f.s.processStart
+	f.s = restarted
+
+	f.now(t, 650)
+	f.step(t)
+	if v = f.status(t, f.k); v == nil || v.State != cycleCompactWaiting || f.seen(t, v.ID) != "context_unknown" || f.compactor.count("enter") != 0 {
+		t.Fatalf("missing model after restart should keep waiting: %+v seen=%q enters=%d", v, f.seen(t, v.ID), f.compactor.count("enter"))
+	}
+	if holds, err := f.s.compactionPolicyHolds(ctx, f.s.db, row); err != nil || holds {
+		t.Fatalf("compactionPolicyHolds with missing model: holds=%v err=%v, want false nil", holds, err)
+	}
+
+	// 3. Fresh model observation restores compactionPolicyHolds to true.
+	observeModel(f.clock.UnixMilli())
+	if holds, err := f.s.compactionPolicyHolds(ctx, f.s.db, row); err != nil || !holds {
+		t.Fatalf("compactionPolicyHolds with fresh model: holds=%v err=%v, want true nil", holds, err)
+	}
+
+	// 4. A real threshold change (60 -> 70) still cancels the waiting compaction.
+	if _, err := f.s.SetContextModelThreshold(roomCtx("context-model-threshold"), "codex-fable-1", 70); err != nil {
+		t.Fatal(err)
+	}
+	if holds, err := f.s.compactionPolicyHolds(ctx, f.s.db, row); err != nil || holds {
+		t.Fatalf("compactionPolicyHolds after threshold change: holds=%v err=%v, want false nil", holds, err)
+	}
+	f.step(t)
+	if v = f.status(t, f.k); v == nil || v.State != cycleCancelled || v.Reason != "threshold_changed" {
+		t.Fatalf("real threshold change should cancel: %+v", v)
 	}
 }

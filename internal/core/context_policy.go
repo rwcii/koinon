@@ -120,6 +120,23 @@ func (s *Store) modelContextThreshold(model string) int64 {
 	return (*current)[model]
 }
 
+// modelThresholdMatches reports whether any configured per-model threshold equals threshold (#912).
+func (s *Store) modelThresholdMatches(threshold int64) bool {
+	if threshold <= 0 {
+		return false
+	}
+	current := s.contextPolicy.models.Load()
+	if current == nil {
+		return false
+	}
+	for _, mt := range *current {
+		if mt == threshold {
+			return true
+		}
+	}
+	return false
+}
+
 // ContextPolicy returns each supported family's policy in force, in family order.
 func (s *Store) ContextPolicy() []ContextFamilyPolicy {
 	current := s.contextPolicy.current.Load()

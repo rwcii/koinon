@@ -581,8 +581,10 @@ func (s *Store) stepCompaction(ctx context.Context, c cycleRow, t CycleTarget, a
 	// holds the mode and threshold through the input, so the confirmation compares with the
 	// threshold in force at the send.
 	now := s.now().UnixMilli()
-	policy, e := s.sessionContextPolicy(k, enables[k], now), s.contextEvidence(k)
-	switch reason := compactionStale(c, policy, e, now); reason {
+	policy, source, model := s.sessionContextPolicyWithSource(k, enables[k], now)
+	e := s.contextEvidence(k)
+	modelUnknown := source == "family" && model == "" && policy.Threshold != c.Threshold && s.modelThresholdMatches(c.Threshold)
+	switch reason := compactionStale(c, policy, e, now, modelUnknown); reason {
 	case "":
 	case "context_unknown", "confirmation_stale":
 		s.paneSeen.set(c.ID, reason)
@@ -624,13 +626,16 @@ func (s *Store) stepCompaction(ctx context.Context, c cycleRow, t CycleTarget, a
 }
 
 // compactionStale is the fixed reason that a waiting compaction may not enter its input now:
-// the session's mode or threshold changed, its reading is of another epoch, or the trigger
+// the session's mode or threshold changed, its model observation is missing/stale while a
+// matching model threshold exists (#912), its reading is of another epoch, or the trigger
 // does not select its newest reading (context_unknown, source_stale, below_threshold and the
 // others; the crossing's own latch does not count). "" when the input may go.
-func compactionStale(c cycleRow, policy ContextFamilyPolicy, e ContextEvidence, now int64) string {
+func compactionStale(c cycleRow, policy ContextFamilyPolicy, e ContextEvidence, now int64, modelUnknown bool) string {
 	switch {
 	case policy.Mode != ContextNativeCompaction:
 		return "mode_changed"
+	case modelUnknown:
+		return "context_unknown"
 	case policy.Threshold != c.Threshold:
 		return "threshold_changed"
 	case e.Found && e.Epoch != "" && e.Epoch != c.Epoch:
@@ -642,14 +647,26 @@ func compactionStale(c cycleRow, policy ContextFamilyPolicy, e ContextEvidence, 
 
 // compactionPolicyHolds reports whether c's session is still in native_compaction at the
 // threshold that c recorded: the family mode, and the session's own threshold read in q.
+// When the model observation is missing or stale and a configured model threshold still
+// matches c.Threshold (#912), it returns false so the fence holds off input (returning to
+// compact_waiting) rather than submitting without a fresh model reading.
 func (s *Store) compactionPolicyHolds(ctx context.Context, q querier, c cycleRow) (bool, error) {
 	var threshold int64
 	err := q.QueryRowContext(ctx, `SELECT threshold FROM context_enables WHERE family=? AND session_id=?`, c.Family, c.SessionID).Scan(&threshold)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return false, err
 	}
-	policy := s.sessionContextPolicy(Key{c.Family, c.SessionID}, ContextEnable{Threshold: threshold}, s.now().UnixMilli())
-	return policy.Mode == ContextNativeCompaction && policy.Threshold == c.Threshold, nil
+	policy, source, model := s.sessionContextPolicyWithSource(Key{c.Family, c.SessionID}, ContextEnable{Threshold: threshold}, s.now().UnixMilli())
+	if policy.Mode != ContextNativeCompaction {
+		return false, nil
+	}
+	if policy.Threshold == c.Threshold {
+		return true, nil
+	}
+	if source == "family" && model == "" && s.modelThresholdMatches(c.Threshold) {
+		return false, nil
+	}
+	return false, nil
 }
 
 // cycleWaitsForPane reports a stage that waits for the pane to take input.
