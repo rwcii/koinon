@@ -366,8 +366,25 @@ The implemented #852 design made these choices, with Codex implementing and Clau
   between its lookup and the operation.” The agents' design binds the repository, PR or
   branch, and SHA to the card. A direct merge uses GitHub's head match. A push names the
   full source commit and uses the approved destination lease, including an empty lease for
-  branch creation. Release PR creation and general commands wait until the operation can
-  enforce the approved target at execution.
+  branch creation. The #852 implementation deferred release PR creation and general
+  commands until the operation could enforce the approved target at execution.
+
+**Proposed PR creation binding (#854, 2026-12-03).**
+
+- **Context:** The #852 decision deferred PR creation because the source can move after
+  a precheck. Claude, the coordinator, assigned a local implementation of #854. GitHub's
+  [creation API](https://docs.github.com/en/rest/pulls/pulls#create-a-pull-request) takes
+  a branch name for the source.
+- **Proposal:** A creation-only card pins the repository, source, base and full SHA. The
+  executor checks the source before it sends the exact approved REST POST, then checks
+  the new PR's target in GitHub's response. The card also covers closing that just-created
+  PR if its target differs. A matching reply returns the PR number. A confirmed closure
+  is a refusal, and any unconfirmed result is recorded as unknown.
+- **Reason and scope:** This uses GitHub's returned creation target to catch a change
+  during execution. A mismatched PR can briefly open and a failed close can leave it
+  open. A later branch update can still change the PR head. Only the exact
+  same-repository create command and its mismatch cleanup are covered. The merge follows
+  its own approval and remains bound to the reviewed head.
 
 The merge target follows [WDR 004, Decision 8](../../engineering/wdr/004-publication-and-verification.md#9-decision-8-preflight-and-the-maintainers-approval-before-develop-the-maintainer-merges-main).
 
@@ -452,8 +469,8 @@ The merge target follows [WDR 004, Decision 8](../../engineering/wdr/004-publica
   number, PR, live work branch and required checks on that SHA. Koinon's status script
   makes the same target check and applies Koinon's review policy. GitHub enforces
   the SHA during a direct merge and applies the branch rules. Numbered item cards
-  and fixed-head merge-only cards remain available. PR creation follows the project's
-  existing procedure.
+  and fixed-head merge-only cards remain available. The item merge template covers an
+  existing PR.
 
 ### Alternatives Considered
 
@@ -599,3 +616,4 @@ questions and continue the work that can proceed (#870).
 | 2026-12-02 | Decision 3: document the item-card status checks and shared credential format coverage (#852, #802) |
 | 2026-12-03 | Decision 5: quote the approved primer and public-text rules (#870) |
 | 2026-12-03 | Decision 3: record Codex command review outcomes for an approved source transfer and a reviewed-head merge (#893) |
+| 2026-12-03 | Decision 3: document the proposed GitHub creation-response binding and closure limits (#854) |

@@ -102,8 +102,10 @@ verdict. Continue other work (PDR 005, Decision 5).
 - If a tool or approval check refuses an approved action, open a card at once with the exact command and refusal text. Continue other work.
 - Use synthetic names, paths, addresses and workspace details in public issues, PRs and comments. If a post shows private details, delete it and repost it with synthetic details. An edit keeps the history.
 
-For a supported GitHub merge or push that requires approval, list the command in the
-card's commands field. For a merge-only card, use OWNER/REPO#PR->BASE@FULLHEAD in Where. For a
+For supported GitHub PR creation, merge or push that requires approval, list the
+command in the card's commands field. For PR creation, use
+OWNER/REPO:refs/heads/SOURCE->BASE@FULLHEAD in Where and list the exact GitHub API POST
+from the permissions reference. For a merge-only card, use OWNER/REPO#PR->BASE@FULLHEAD. For a
 non-force push of the item's own work branch, use OWNER/REPO:refs/heads/WORK-BRANCH.
 An exact destination lease adds @DESTINATION_SHA. To approve the item's pushes and merge
 in one card, use OWNER/REPO:refs/heads/WORK-BRANCH->BASE before the PR exists or

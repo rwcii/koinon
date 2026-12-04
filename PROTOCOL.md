@@ -2563,13 +2563,26 @@ base branch's required GitHub status checks. The daemon reads active rulesets an
 protection, excludes the `board-verdict` approval status, and accepts successful commit
 statuses and completed check runs with a successful, skipped or neutral conclusion.
 With no other required checks, use a merge-only card bound to the reviewed head. The
-maintainer merges Koinon promotion PRs to `main` (WDR 004, Decision 8). Success
-returns `{"ok":true,"audit_id":N}`. The card's
-`runs` contains up to 16 retained audit entries with action `verdict-exec`, newest first.
+maintainer merges Koinon promotion PRs to `main` (WDR 004, Decision 8).
+
+A PR creation card uses `OWNER/REPO:refs/heads/SOURCE->BASE@FULLHEAD` and the exact
+same-repository GitHub REST POST in `docs/PERMISSIONS.md`. The source ref must have the
+approved head before the POST. GitHub accepts a branch name in the create call. The
+daemon checks the new PR's head, repository and branches in the creation response.
+A mismatch on an identified PR triggers one close attempt for that PR, with a separate
+five-second deadline even if the caller disconnected. An unidentified response leaves
+the outcome unknown. This check limits how long a mismatched PR can stay open when
+closure succeeds. A later update to the source branch can still change the PR head.
+
+Success returns `{"ok":true,"audit_id":N}`. A successful creation adds the integer field
+`pull_request`. The card's `runs` contains up to 16 retained audit entries with action
+`verdict-exec`, newest first.
 Each start identifies the card, verdict and command index. A work-branch push also records
 its resolved source SHA and an item merge records its actual head SHA. A confirmed rejection records
 `refused` with a fixed reason, such as `github_http_409`. An unconfirmed result records
-`unknown` with `command_unconfirmed`. Startup marks unfinished runs `unknown` with
+`unknown`, for example with `command_unconfirmed`. Creation records the confirmed PR
+number in its reason when available, including when mismatch closure is unconfirmed.
+Startup marks unfinished runs `unknown` with
 `daemon_restarted`. If writing the result fails, the run remains in progress until that
 startup recovery. Check the live target before retrying.
 
@@ -2586,7 +2599,8 @@ The route returns these refusal codes:
 | `verdict_checkout_required`, `verdict_source_unavailable` | A push requires Git 2.32 or later, a readable checkout and the named branch or commit. |
 | `verdict_changed` | The approval changed during the live target check. |
 | `verdict_run_in_progress`, `verdict_run_completed` | The same verdict and command already runs or completed. A work-branch command may run again at a different source SHA after completion. |
-| `verdict_remote_refused`, `verdict_run_unconfirmed` | GitHub refused the merge or the command could not confirm its result. |
+| `verdict_pr_mismatch_closed` | GitHub created a PR with a mismatched target and confirmed closure of that PR. |
+| `verdict_remote_refused`, `verdict_run_unconfirmed` | GitHub refused the operation, or the command could not confirm creation, closure or another operation's result. |
 | `verdict_result_unrecorded` | The command was attempted and its result could not be recorded. Check the live target. |
 
 Schema 25 adds three ordinary tables (#206, chunk 01): `decision_items`, `decision_recipients`
