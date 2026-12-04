@@ -271,6 +271,8 @@ func DirectoryInUse(ctx context.Context, dir string) (bool, error) {
 // procMapPath returns the file mapped by one /proc/PID/maps line.
 // The first five fields are the address, permissions, offset, device, and inode.
 // Inode 0 is not a file. The pathname is the rest of the line, so spaces in it stay.
+// A newline in the pathname stays as the four characters \012, so a checkout
+// directory whose name contains a newline does not match.
 func procMapPath(line string) (string, bool) {
 	rest := line
 	var inode string
