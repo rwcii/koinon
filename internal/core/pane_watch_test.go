@@ -3,22 +3,24 @@ package core
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os/exec"
 	"strings"
 	"sync"
 	"testing"
 	"time"
-	"unicode/utf8"
 )
 
 type paneWatchFixture struct {
-	s       *Store
-	now     time.Time
-	coord   Key
-	member  Key
-	other   Key
-	mu      sync.Mutex
-	screens map[string]string
+	s        *Store
+	now      time.Time
+	coord    Key
+	member   Key
+	other    Key
+	mu       sync.Mutex
+	screens  map[string]string
+	panePID  map[string]int
+	captures int
 }
 
 func newPaneWatchFixture(t *testing.T, memberFamily string) *paneWatchFixture {
@@ -34,6 +36,7 @@ func newPaneWatchFixture(t *testing.T, memberFamily string) *paneWatchFixture {
 		s:       s,
 		now:     now,
 		screens: map[string]string{},
+		panePID: map[string]int{"%1": 100, "%2": 200, "%3": 300},
 	}
 	s.now = func() time.Time { return f.now }
 	s.tmux = func(_ context.Context, _, _ string, args ...string) (string, error) {
@@ -45,8 +48,15 @@ func newPaneWatchFixture(t *testing.T, memberFamily string) *paneWatchFixture {
 				pane = args[i+1]
 			}
 		}
+		if args[0] == "display-message" {
+			return fmt.Sprintf("%s %d", pane, f.panePID[pane]), nil
+		}
+		f.captures++
 		return f.screens[pane], nil
 	}
+
+	s.processStart = func(int) (int64, error) { return 50, nil }
+	s.processParent = parentIn(nil)
 
 	repoMain, repoOther := t.TempDir(), t.TempDir()
 	for _, dir := range []string{repoMain, repoOther} {
@@ -109,8 +119,8 @@ func newPaneWatchFixture(t *testing.T, memberFamily string) *paneWatchFixture {
 		{f.member, "%2"},
 		{f.other, "%3"},
 	} {
-		if _, err := s.db.ExecContext(ctx, `UPDATE sessions SET tmux_socket='/tmp/tmux-1000/default', tmux_pane=? WHERE family=? AND id=?`,
-			p.pane, p.key.Family, p.key.ID); err != nil {
+		if _, err := s.db.ExecContext(ctx, `UPDATE sessions SET tmux_socket='/tmp/tmux-1000/default', tmux_pane=?, host_pid=?, host_start=50 WHERE family=? AND id=?`,
+			p.pane, f.panePID[p.pane], p.key.Family, p.key.ID); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -211,7 +221,7 @@ func TestPaneWatchLimitOrModelDialog(t *testing.T) {
 	}
 
 	// Real usage-limit dialog at bottom of screen -> 1 deduplicated limit_or_model_dialog alert.
-	limitScreen := "Working...\nYou've hit your limit · resets 2pm\n❯ 1. Switch model\n  2. Wait\n"
+	limitScreen := "Working...\nYou've hit your limit · resets 2pm PRIVATE-PANE-TEXT\n❯ 1. Switch model\n  2. Wait\n"
 	f.setScreen("%2", limitScreen)
 	f.now = f.now.Add(paneWatchInterval)
 	f.s.paneWatchStep(ctx)
@@ -221,6 +231,9 @@ func TestPaneWatchLimitOrModelDialog(t *testing.T) {
 	alerts := f.coordAlerts(t)
 	if len(alerts) != 1 || !strings.Contains(alerts[0].Body, "["+paneAlertLimitDialog+"]") {
 		t.Fatalf("expected 1 limit_or_model_dialog alert, got: %+v", alerts)
+	}
+	if strings.Contains(alerts[0].Body, "PRIVATE-PANE-TEXT") || strings.Contains(alerts[0].Body, "digest") {
+		t.Fatalf("pane text in alert: %q", alerts[0].Body)
 	}
 }
 
@@ -238,7 +251,7 @@ func TestPaneWatchUnsentInputDebounce(t *testing.T) {
 	}
 
 	// Typed text on 1st tick -> debounced (0 alerts).
-	f.setScreen("%2", "Ready\n› partial command not sent\n  gpt-5.4 · 100% left · ~/repo\n")
+	f.setScreen("%2", "Ready\n› PRIVATE-COMPOSER-TEXT\n  gpt-5.4 · 100% left · ~/repo\n")
 	f.now = f.now.Add(paneWatchInterval)
 	f.s.paneWatchStep(ctx)
 	if got := len(f.coordAlerts(t)); got != 0 {
@@ -254,6 +267,9 @@ func TestPaneWatchUnsentInputDebounce(t *testing.T) {
 	alerts := f.coordAlerts(t)
 	if len(alerts) != 1 || !strings.Contains(alerts[0].Body, "["+paneAlertUnsentInput+"]") {
 		t.Fatalf("expected 1 unsent_input alert, got: %+v", alerts)
+	}
+	if strings.Contains(alerts[0].Body, "PRIVATE-COMPOSER-TEXT") || strings.Contains(alerts[0].Body, "digest") {
+		t.Fatalf("composer text in alert: %q", alerts[0].Body)
 	}
 }
 
@@ -323,28 +339,50 @@ func TestPaneWatchSkipsActiveManagedCycle(t *testing.T) {
 	}
 }
 
-func TestPaneWatchHookFastPathDedupAndExcerptBound(t *testing.T) {
-	f := newPaneWatchFixture(t, "codex")
-	ctx := context.Background()
-
-	// Oversized multi-byte UTF-8 excerpt is truncated safely to <= 512 bytes.
-	longExcerpt := strings.Repeat("é", 400) // 800 bytes
-	if err := f.s.ReportHookPaneAlert(ctx, f.member, paneAlertLimitDialog, longExcerpt); err != nil {
-		t.Fatal(err)
-	}
-	// Duplicate hook report for exact same excerpt is deduped.
-	if err := f.s.ReportHookPaneAlert(ctx, f.member, paneAlertLimitDialog, longExcerpt); err != nil {
-		t.Fatal(err)
+func TestPaneWatchHookLimitKeepsExcerptPrivate(t *testing.T) {
+	f := newPaneWatchFixture(t, "claude")
+	for range 2 {
+		err := f.s.ReportHookPaneAlert(context.Background(), f.member, paneAlertLimitDialog, "usage limit PRIVATE-HOOK-TEXT", "")
+		if err != nil {
+			t.Fatal(err)
+		}
 	}
 	alerts := f.coordAlerts(t)
-	if len(alerts) != 1 {
-		t.Fatalf("got %d alerts, want 1", len(alerts))
+	if len(alerts) != 1 || strings.Contains(alerts[0].Body, "PRIVATE-HOOK-TEXT") || strings.Contains(alerts[0].Body, "digest") {
+		t.Fatalf("unexpected alerts: %+v", alerts)
 	}
-	_, excerpt, ok := strings.Cut(alerts[0].Body, ":\n")
-	if !ok {
-		t.Fatalf("unexpected format: %q", alerts[0].Body)
+}
+
+func TestPaneWatchProvesHostBeforeCapture(t *testing.T) {
+	f := newPaneWatchFixture(t, "grok")
+	f.setScreen("%2", "API error: 429 PRIVATE-PANE-TEXT")
+	f.panePID["%2"] = 999
+	f.s.paneWatchStep(context.Background())
+	if len(f.coordAlerts(t)) != 0 || f.captures != 0 {
+		t.Fatalf("captured an unproven pane: captures=%d alerts=%+v", f.captures, f.coordAlerts(t))
 	}
-	if len(excerpt) > paneAlertExcerptMax || !utf8.ValidString(excerpt) {
-		t.Fatalf("excerpt len=%d validUTF8=%v (max %d)", len(excerpt), utf8.ValidString(excerpt), paneAlertExcerptMax)
+	f.panePID["%2"] = 200
+	f.s.paneWatchStep(context.Background())
+	if len(f.coordAlerts(t)) != 1 || f.captures != 1 {
+		t.Fatalf("valid pane proof did not permit capture: captures=%d alerts=%+v", f.captures, f.coordAlerts(t))
+	}
+}
+
+func TestPaneWatchUsesFreshActivityWhenScreenIsQuiet(t *testing.T) {
+	f := newPaneWatchFixture(t, "codex")
+	ctx := context.Background()
+	f.s.paneWatch.stallThreshold = paneWatchInterval
+	f.setScreen("%2", "Ready\n› private unsent text\n  gpt-5.4 · 100% left · ~/repo\n")
+	if err := f.s.Observe(ctx, Observation{Caller: f.member, Activity: &ObservedValue{
+		Source: "codex_rollout", At: f.now.UnixMilli(), State: "busy",
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	f.s.paneWatchStep(ctx)
+	f.now = f.now.Add(paneWatchInterval)
+	f.s.paneWatchStep(ctx)
+	alerts := f.coordAlerts(t)
+	if len(alerts) != 1 || !strings.Contains(alerts[0].Body, "["+paneAlertStall+"]") {
+		t.Fatalf("expected only a busy stall alert: %+v", alerts)
 	}
 }

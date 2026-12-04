@@ -4,12 +4,13 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
-	"unicode/utf8"
 )
 
 // paneAlertKind is the system_kind of a daemon-emitted pane alert message (#892).
@@ -26,7 +27,6 @@ const (
 	paneWatchInterval      = 5 * time.Second
 	paneUnsentConfirmTicks = 2
 	paneStallThreshold     = 5 * time.Minute
-	paneAlertExcerptMax    = 512
 )
 
 type paneAlertKey struct {
@@ -48,7 +48,8 @@ type paneStallSeen struct {
 // for the daemon's host-side team pane watcher (#892).
 type paneWatchState struct {
 	mu             sync.Mutex
-	active         map[paneAlertKey]string
+	active         map[paneAlertKey]paneAlertSeen
+	idlePending    map[Key]string
 	unsent         map[Key]paneUnsentSeen
 	stall          map[Key]paneStallSeen
 	recipientFn    func(ctx context.Context, repo string) (Key, bool)
@@ -72,6 +73,9 @@ type watchedMember struct {
 	socket     string
 	pane       string
 	executable string
+	hostPID    int64
+	hostStart  int64
+	wakeTarget string
 }
 
 // paneAlertRecipient returns the inbox recipient that receives pane_alert notices for repo,
@@ -156,9 +160,9 @@ func (s *Store) paneWatchStep(ctx context.Context) {
 			}
 			obs := classifyPaneScreen(member.key.Family, raw)
 			if !obs.busy && obs.permissionPrompt == "" && obs.limitDialog == "" {
-				if view := s.sessionObservations(ctx, Session{Family: member.key.Family, ID: member.key.ID})["activity"]; view.Value != nil && view.Value.State == "busy" {
-					obs.busy = true
-				}
+				session := Session{Family: member.key.Family, ID: member.key.ID, State: "active", WakeTarget: json.RawMessage(member.wakeTarget)}
+				view := s.sessionObservations(ctx, session)["activity"]
+				obs.busy = view.Value != nil && view.Value.State == "busy"
 			}
 			s.evaluatePaneAlerts(ctx, now, recipient, member, obs)
 		}
@@ -167,12 +171,12 @@ func (s *Store) paneWatchStep(ctx context.Context) {
 
 // ReportHookPaneAlert feeds a hook-reported permission or dialog wait into the same
 // deduplicated alert pipeline used by the daemon pane watcher (#892).
-func (s *Store) ReportHookPaneAlert(ctx context.Context, memberKey Key, kind, excerpt string) error {
+func (s *Store) ReportHookPaneAlert(ctx context.Context, memberKey Key, kind, excerpt, eventID string) error {
 	if kind != paneAlertPermission && kind != paneAlertLimitDialog {
 		return ErrInvalid
 	}
 	excerpt = strings.TrimSpace(excerpt)
-	if excerpt == "" {
+	if excerpt == "" || len(eventID) > 64 {
 		return ErrInvalid
 	}
 	now := s.now()
@@ -199,11 +203,17 @@ func (s *Store) ReportHookPaneAlert(ctx context.Context, memberKey Key, kind, ex
 	if s.activeCycleMembers(ctx)[member.key] {
 		return nil
 	}
-	digest := paneDigest(excerpt)
-	if !s.claimPaneAlert(member.key, kind, digest) {
-		return nil
+	// When the dialog is already visible, use the same identity as the watcher.
+	hookOnly := true
+	if raw, err := s.captureWatchedPane(ctx, member); err == nil {
+		obs := classifyPaneScreen(member.key.Family, raw)
+		if kind == paneAlertPermission && obs.permissionPrompt != "" {
+			excerpt, hookOnly = obs.permissionPrompt, false
+		} else if kind == paneAlertLimitDialog && obs.limitDialog != "" {
+			excerpt, hookOnly = obs.limitDialog, false
+		}
 	}
-	return s.emitPaneAlert(ctx, now, recipient, member, kind, digest, excerpt)
+	return s.deliverPaneAlert(ctx, now, recipient, member, kind, paneDigest(excerpt), "", hookOnly, eventID)
 }
 
 func isPaneAlertRecipient(member watchedMember, recipient Key) bool {
@@ -214,7 +224,7 @@ func isPaneAlertRecipient(member watchedMember, recipient Key) bool {
 }
 
 func (s *Store) activeWatchedMembers(ctx context.Context, nowMS int64) ([]watchedMember, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT s.family, s.id, n.name, s.repository, s.tmux_socket, s.tmux_pane, s.tmux_path,
+	rows, err := s.db.QueryContext(ctx, `SELECT s.family, s.id, n.name, s.repository, s.tmux_socket, s.tmux_pane, s.tmux_path, s.host_pid, s.host_start, s.wake_target,
 		COALESCE((SELECT a.name FROM names a WHERE a.kind='alias' AND a.family=s.family AND a.holder_id=s.id LIMIT 1), '')
 		FROM sessions s
 		JOIN names n ON n.kind='peer' AND n.family=s.family AND n.session_id=s.id
@@ -229,7 +239,7 @@ func (s *Store) activeWatchedMembers(ctx context.Context, nowMS int64) ([]watche
 	var members []watchedMember
 	for rows.Next() {
 		var m watchedMember
-		if err := rows.Scan(&m.key.Family, &m.key.ID, &m.peer, &m.repository, &m.socket, &m.pane, &m.executable, &m.address); err != nil {
+		if err := rows.Scan(&m.key.Family, &m.key.ID, &m.peer, &m.repository, &m.socket, &m.pane, &m.executable, &m.hostPID, &m.hostStart, &m.wakeTarget, &m.address); err != nil {
 			return nil, err
 		}
 		m.holdsAddr = m.address != ""
@@ -253,57 +263,33 @@ func (s *Store) activeCycleMembers(ctx context.Context) map[Key]bool {
 func (s *Store) captureWatchedPane(ctx context.Context, member watchedMember) (string, error) {
 	callCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
-	run := s.tmux
-	if run == nil {
-		run = runTmux
+	h := s.hostTools(member.executable)
+	if err := provePane(callCtx, h, member.hostPID, member.hostStart, member.socket, member.pane); err != nil {
+		return "", err
 	}
-	return run(callCtx, member.executable, member.socket, "capture-pane", "-p", "-e", "-J", "-t", member.pane)
+	return h.tmux(callCtx, member.socket, "capture-pane", "-p", "-e", "-J", "-t", member.pane)
 }
 
 func (s *Store) evaluatePaneAlerts(ctx context.Context, now time.Time, recipient Key, member watchedMember, obs paneObservation) {
-	// 1. Permission prompt — hooks-first: skip pane-based permission_prompt for families
-	// whose native hook reports permission waits directly (e.g. Claude Notification hook).
-	if !familyHasPermissionHook(member.key.Family) {
-		if obs.permissionPrompt != "" {
-			digest := paneDigest(obs.permissionPrompt)
-			if s.claimPaneAlert(member.key, paneAlertPermission, digest) {
-				_ = s.emitPaneAlert(ctx, now, recipient, member, paneAlertPermission, digest, obs.permissionPrompt)
-			}
-		} else {
-			s.clearPaneAlert(member.key, paneAlertPermission)
-		}
-	}
+	s.updatePaneDialog(ctx, now, recipient, member, paneAlertPermission, obs.permissionPrompt)
+	s.updatePaneDialog(ctx, now, recipient, member, paneAlertLimitDialog, obs.limitDialog)
 
-	// 2. Usage-limit or model dialog
-	if obs.limitDialog != "" {
-		digest := paneDigest(obs.limitDialog)
-		if s.claimPaneAlert(member.key, paneAlertLimitDialog, digest) {
-			_ = s.emitPaneAlert(ctx, now, recipient, member, paneAlertLimitDialog, digest, obs.limitDialog)
-		}
-	} else {
-		s.clearPaneAlert(member.key, paneAlertLimitDialog)
-	}
-
-	// 3. Unsent input (debounced across paneUnsentConfirmTicks consecutive polls)
+	// Unsent input must persist across consecutive polls.
 	if obs.unsentInput != "" && obs.permissionPrompt == "" && obs.limitDialog == "" && !obs.busy {
 		digest := paneDigest(obs.unsentInput)
 		if s.recordUnsentTick(member.key, digest) >= paneUnsentConfirmTicks {
-			if s.claimPaneAlert(member.key, paneAlertUnsentInput, digest) {
-				_ = s.emitPaneAlert(ctx, now, recipient, member, paneAlertUnsentInput, digest, obs.unsentInput)
-			}
+			_ = s.deliverPaneAlert(ctx, now, recipient, member, paneAlertUnsentInput, digest, "", false, "")
 		}
 	} else {
 		s.clearUnsent(member.key)
 		s.clearPaneAlert(member.key, paneAlertUnsentInput)
 	}
 
-	// 4. Busy stall (unchanged pane checksum for paneStallLimit while busy with no dialog)
+	// A busy stall requires unchanged output and no dialog.
 	if obs.busy && obs.permissionPrompt == "" && obs.limitDialog == "" {
 		if stalledFor, ok := s.recordBusyChecksum(member.key, obs.checksum, now); ok && stalledFor >= s.paneStallLimit() {
-			if s.claimPaneAlert(member.key, paneAlertStall, obs.checksum) {
-				excerpt := fmt.Sprintf("pane busy with unchanged output for %s", stalledFor.Round(time.Second))
-				_ = s.emitPaneAlert(ctx, now, recipient, member, paneAlertStall, obs.checksum, excerpt)
-			}
+			summary := fmt.Sprintf("Pane busy with unchanged output for %s.", stalledFor.Round(time.Second))
+			_ = s.deliverPaneAlert(ctx, now, recipient, member, paneAlertStall, obs.checksum, summary, false, "")
 		}
 	} else {
 		s.clearStall(member.key)
@@ -311,24 +297,92 @@ func (s *Store) evaluatePaneAlerts(ctx context.Context, now time.Time, recipient
 	}
 }
 
-func (s *Store) claimPaneAlert(member Key, kind, digest string) bool {
+type paneAlertSeen struct {
+	digest   string
+	hookOnly bool
+	eventID  string
+	at       time.Time
+}
+
+func (s *Store) updatePaneDialog(ctx context.Context, now time.Time, recipient Key, member watchedMember, kind, dialog string) {
+	if dialog == "" {
+		s.clearPaneAlert(member.key, kind)
+		return
+	}
+	_ = s.deliverPaneAlert(ctx, now, recipient, member, kind, paneDigest(dialog), "", false, "")
+}
+
+func (s *Store) deliverPaneAlert(ctx context.Context, now time.Time, recipient Key, member watchedMember, kind, digest, summary string, hookOnly bool, eventID string) error {
 	s.paneWatch.mu.Lock()
 	defer s.paneWatch.mu.Unlock()
 	if s.paneWatch.active == nil {
-		s.paneWatch.active = map[paneAlertKey]string{}
+		s.paneWatch.active = map[paneAlertKey]paneAlertSeen{}
 	}
-	k := paneAlertKey{member: member, kind: kind}
-	if s.paneWatch.active[k] == digest {
-		return false
+	k := paneAlertKey{member: member.key, kind: kind}
+	previous, exists := s.paneWatch.active[k]
+	if exists && previous.hookOnly && now.Sub(previous.at) >= 2*paneWatchInterval {
+		exists = false
 	}
-	s.paneWatch.active[k] = digest
-	return true
+	sameEvent := eventID != "" && previous.eventID == eventID
+	newEvent := eventID != "" && previous.eventID != "" && !sameEvent
+	sameDialog := previous.digest == digest || previous.hookOnly && !hookOnly && eventID == ""
+	if exists && (sameEvent || !newEvent && sameDialog) {
+		if eventID != "" {
+			previous.eventID = eventID
+		}
+		if !hookOnly {
+			// Bind the hook notice to the dialog once it becomes visible.
+			previous.digest, previous.hookOnly = digest, false
+		}
+		s.paneWatch.active[k] = previous
+		return nil
+	}
+	if err := s.emitMonitorAlert(ctx, now, recipient, formatPaneAlertBody(member, kind, summary)); err != nil {
+		return err
+	}
+	s.paneWatch.active[k] = paneAlertSeen{digest: digest, hookOnly: hookOnly, eventID: eventID, at: now}
+	return nil
 }
 
 func (s *Store) clearPaneAlert(member Key, kind string) {
 	s.paneWatch.mu.Lock()
 	defer s.paneWatch.mu.Unlock()
 	delete(s.paneWatch.active, paneAlertKey{member: member, kind: kind})
+}
+
+func (s *Store) updateMemberIdleAlert(ctx context.Context, now time.Time, recipient Key, member watchedMember, prevActivity string, activity ObservedValue) {
+	s.paneWatch.mu.Lock()
+	defer s.paneWatch.mu.Unlock()
+
+	digest := s.paneWatch.idlePending[member.key]
+	k := paneAlertKey{member: member.key, kind: paneAlertMemberIdle}
+	if activity.State == "busy" {
+		delete(s.paneWatch.idlePending, member.key)
+		delete(s.paneWatch.active, k)
+		return
+	}
+	if activity.State != "idle" {
+		return
+	}
+	if prevActivity == "busy" {
+		digest = paneDigest(strconv.FormatInt(activity.At, 10))
+	}
+	if digest == "" || s.paneWatch.active[k].digest == digest {
+		return
+	}
+	body := formatPaneAlertBody(member, paneAlertMemberIdle, "Member transitioned from busy to idle.")
+	if err := s.emitMonitorAlert(ctx, now, recipient, body); err != nil {
+		if s.paneWatch.idlePending == nil {
+			s.paneWatch.idlePending = map[Key]string{}
+		}
+		s.paneWatch.idlePending[member.key] = digest
+		return
+	}
+	if s.paneWatch.active == nil {
+		s.paneWatch.active = map[paneAlertKey]paneAlertSeen{}
+	}
+	s.paneWatch.active[k] = paneAlertSeen{digest: digest}
+	delete(s.paneWatch.idlePending, member.key)
 }
 
 func (s *Store) recordUnsentTick(member Key, digest string) int {
@@ -381,6 +435,7 @@ func (s *Store) clearMemberPaneWatch(member Key) {
 			delete(s.paneWatch.active, k)
 		}
 	}
+	delete(s.paneWatch.idlePending, member)
 	delete(s.paneWatch.unsent, member)
 	delete(s.paneWatch.stall, member)
 }
@@ -391,6 +446,11 @@ func (s *Store) prunePaneWatch(active map[Key]bool) {
 	for k := range s.paneWatch.active {
 		if !active[k.member] {
 			delete(s.paneWatch.active, k)
+		}
+	}
+	for k := range s.paneWatch.idlePending {
+		if !active[k] {
+			delete(s.paneWatch.idlePending, k)
 		}
 	}
 	for k := range s.paneWatch.unsent {
@@ -405,9 +465,8 @@ func (s *Store) prunePaneWatch(active map[Key]bool) {
 	}
 }
 
-func (s *Store) emitPaneAlert(ctx context.Context, now time.Time, recipient Key, member watchedMember, kind, digest, excerpt string) error {
+func (s *Store) emitMonitorAlert(ctx context.Context, now time.Time, recipient Key, body string) error {
 	nowMS := now.UnixMilli()
-	body := formatPaneAlertBody(member, kind, digest, excerpt)
 	tx, err := s.begin(noAudit(ctx), ordinary)
 	if err != nil {
 		return err
@@ -425,36 +484,24 @@ func (s *Store) emitPaneAlert(ctx context.Context, now time.Time, recipient Key,
 	return tx.Commit()
 }
 
-func formatPaneAlertBody(member watchedMember, kind, digest, excerpt string) string {
+func formatPaneAlertBody(member watchedMember, kind, summary string) string {
 	target := member.peer
 	if member.address != "" {
 		target += " (" + member.address + ")"
 	}
-	if kind == paneAlertPermission {
-		return fmt.Sprintf("Pane alert [%s] for %s (%s, pane %s on %s):\nCheck the member's live permission prompt.",
-			kind, target, member.key.Family, member.pane, member.socket)
+	switch kind {
+	case paneAlertPermission:
+		summary = "Check the member's live permission prompt."
+	case paneAlertLimitDialog:
+		summary = "Check the member's live usage limit or model dialog."
+	case paneAlertUnsentInput:
+		summary = "Check the member's live composer for unsent input."
 	}
-	shortDigest := digest
-	if len(shortDigest) > 16 {
-		shortDigest = shortDigest[:16]
+	if member.pane == "" {
+		return fmt.Sprintf("Team alert [%s] for %s (%s):\n%s", kind, target, member.key.Family, summary)
 	}
-	bounded := boundUTF8(strings.TrimSpace(excerpt), paneAlertExcerptMax)
-	return fmt.Sprintf("Pane alert [%s] for %s (%s, pane %s on %s, digest %s):\n%s",
-		kind, target, member.key.Family, member.pane, member.socket, shortDigest, bounded)
-}
-
-func boundUTF8(s string, maxBytes int) string {
-	if len(s) <= maxBytes {
-		return s
-	}
-	if maxBytes <= 3 {
-		return s[:maxBytes]
-	}
-	limit := maxBytes - 3
-	for limit > 0 && !utf8.RuneStart(s[limit]) {
-		limit--
-	}
-	return s[:limit] + "..."
+	return fmt.Sprintf("Pane alert [%s] for %s (%s, pane %s on %s):\n%s",
+		kind, target, member.key.Family, member.pane, member.socket, summary)
 }
 
 func paneDigest(text string) string {
@@ -632,6 +679,11 @@ func tailHasBusyHint(lines []string, hints []string) bool {
 // or model-switch dialog rather than a command/tool permission prompt.
 func isLimitOrModelDialog(text string) bool {
 	lower := strings.ToLower(text)
+	for _, line := range strings.Split(lower, "\n") {
+		if strings.Contains(line, "1. yes") || strings.Contains(line, "1. allow") {
+			return false
+		}
+	}
 	for _, marker := range []string{
 		"usage limit",
 		"rate limit",
@@ -641,7 +693,6 @@ func isLimitOrModelDialog(text string) bool {
 		"select a model",
 		"choose a model",
 		"model unavailable",
-		"capacity",
 	} {
 		if strings.Contains(lower, marker) {
 			return true
