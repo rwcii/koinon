@@ -374,11 +374,9 @@ func TestTerminalInstallOffersProjectChecksForClaudeAndCodex(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(codexHome, "config.toml"), []byte("[mcp_servers.koinon]\ncommand = 'k'\ndefault_tools_approval_mode = \"approve\"\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.MkdirAll(filepath.Join(codexHome, "rules"), 0700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(codexHome, "rules", "koinon.rules"), []byte("prefix_rule(pattern=[\"koinon\", \"verdict\", \"exec\"], decision=\"allow\")\n"), 0600); err != nil {
-		t.Fatal(err)
+	basePermissions, err := setup.Permissions(setup.Options{Family: "codex", CodexHome: codexHome}, true)
+	if err != nil || basePermissions.Outcome != "added" {
+		t.Fatalf("codex base permissions: %+v %v", basePermissions, err)
 	}
 	lookups := 0
 	e.o.ReadAgyCheckFacts = func(ctx context.Context) setup.AgyCheckFacts {
