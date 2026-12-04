@@ -430,6 +430,10 @@ func formatPaneAlertBody(member watchedMember, kind, digest, excerpt string) str
 	if member.address != "" {
 		target += " (" + member.address + ")"
 	}
+	if kind == paneAlertPermission {
+		return fmt.Sprintf("Pane alert [%s] for %s (%s, pane %s on %s):\nCheck the member's live permission prompt.",
+			kind, target, member.key.Family, member.pane, member.socket)
+	}
 	shortDigest := digest
 	if len(shortDigest) > 16 {
 		shortDigest = shortDigest[:16]

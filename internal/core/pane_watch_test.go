@@ -148,7 +148,7 @@ func TestPaneWatchPermissionPromptAndDedup(t *testing.T) {
 	f := newPaneWatchFixture(t, "codex")
 	ctx := context.Background()
 
-	prompt1 := "Would you like to run the following command?\n$ git status\n› 1. Yes, proceed (y)\n  2. No, cancel (n)\n\nPress enter to confirm or esc to cancel\n"
+	prompt1 := "Would you like to run the following command?\n$ PGPASSWORD=placeholder psql\n› 1. Yes, proceed (y)\n  2. No, cancel (n)\n\nPress enter to confirm or esc to cancel\n"
 	prompt2 := "Would you like to run the following command?\n$ go test ./...\n› 1. Yes, proceed (y)\n  2. No, cancel (n)\n\nPress enter to confirm or esc to cancel\n"
 	idle := "Done.\n› \x1b[2mAsk Codex anything\x1b[0m\n  gpt-5.4 · 100% left · ~/repo\n"
 
@@ -162,7 +162,7 @@ func TestPaneWatchPermissionPromptAndDedup(t *testing.T) {
 	if len(alerts) != 1 {
 		t.Fatalf("got %d alerts, want 1: %+v", len(alerts), alerts)
 	}
-	if !strings.Contains(alerts[0].Body, "["+paneAlertPermission+"]") || !strings.Contains(alerts[0].Body, "%2") {
+	if !strings.Contains(alerts[0].Body, "["+paneAlertPermission+"]") || !strings.Contains(alerts[0].Body, "%2") || strings.Contains(alerts[0].Body, "placeholder") {
 		t.Fatalf("unexpected alert body: %q", alerts[0].Body)
 	}
 	if alerts[0].DeliveryState != "waiting" {
@@ -329,11 +329,11 @@ func TestPaneWatchHookFastPathDedupAndExcerptBound(t *testing.T) {
 
 	// Oversized multi-byte UTF-8 excerpt is truncated safely to <= 512 bytes.
 	longExcerpt := strings.Repeat("é", 400) // 800 bytes
-	if err := f.s.ReportHookPaneAlert(ctx, f.member, paneAlertPermission, longExcerpt); err != nil {
+	if err := f.s.ReportHookPaneAlert(ctx, f.member, paneAlertLimitDialog, longExcerpt); err != nil {
 		t.Fatal(err)
 	}
 	// Duplicate hook report for exact same excerpt is deduped.
-	if err := f.s.ReportHookPaneAlert(ctx, f.member, paneAlertPermission, longExcerpt); err != nil {
+	if err := f.s.ReportHookPaneAlert(ctx, f.member, paneAlertLimitDialog, longExcerpt); err != nil {
 		t.Fatal(err)
 	}
 	alerts := f.coordAlerts(t)

@@ -2,6 +2,7 @@ package setup
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -133,4 +134,49 @@ func TestClaudeNotificationHookSetupAndRemove(t *testing.T) {
 	if parsed.StatusLine["command"] != "/usr/local/bin/status" || len(parsed.Hooks["PreToolUse"]) != 1 || len(parsed.Hooks["Notification"]) != 1 {
 		t.Fatalf("unexpected settings after remove: %s", data)
 	}
+}
+
+func TestClaudeNotificationHookGuardedSettings(t *testing.T) {
+	const initial = `{"hooks":{"Notification":[]}}`
+	t.Run("symlink on setup and removal", func(t *testing.T) {
+		dir := t.TempDir()
+		path := filepath.Join(dir, "settings.json")
+		target := filepath.Join(dir, "linked.json")
+		if err := os.WriteFile(target, []byte(initial), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(target, path); err != nil {
+			t.Fatal(err)
+		}
+		options := Options{ClaudeConfig: dir, Binary: "/opt/koinon/bin/koinon"}
+		for _, edit := range []func(Options, *Report) error{claudeHook, removeClaudeHook} {
+			var refusal SettingsError
+			if err := edit(options, &Report{}); !errors.As(err, &refusal) || refusal.Code != "settings_symlink" {
+				t.Fatalf("got %v, want settings_symlink", err)
+			}
+		}
+		if link, err := os.Readlink(path); err != nil || link != target {
+			t.Fatalf("settings link = %q, %v", link, err)
+		}
+	})
+	t.Run("concurrent edit", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "settings.json")
+		if err := os.WriteFile(path, []byte(initial), 0600); err != nil {
+			t.Fatal(err)
+		}
+		const concurrent = `{"userSetting":true}`
+		changed, err := editEventHooks(path, "Notification", true, func(groups []json.RawMessage) ([]json.RawMessage, bool) {
+			if err := os.WriteFile(path, []byte(concurrent), 0600); err != nil {
+				t.Fatal(err)
+			}
+			return append(groups, claudeNotificationHookGroup("/opt/koinon/bin/koinon")), true
+		})
+		var refusal SettingsError
+		if changed || !errors.As(err, &refusal) || refusal.Code != "settings_conflict" {
+			t.Fatalf("edit = %v, %v, want settings_conflict", changed, err)
+		}
+		if data, err := os.ReadFile(path); err != nil || string(data) != concurrent {
+			t.Fatalf("concurrent edit lost: %q, %v", data, err)
+		}
+	})
 }

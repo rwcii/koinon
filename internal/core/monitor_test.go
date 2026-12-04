@@ -68,8 +68,31 @@ func TestClaudePermissionUsesHookNotPaneFallback(t *testing.T) {
 		t.Fatal(err)
 	}
 	alerts := f.coordAlerts(t)
-	if len(alerts) != 1 || !strings.Contains(alerts[0].Body, "["+paneAlertPermission+"]") || !strings.Contains(alerts[0].Body, "Allow Bash(go test ./...)") {
+	if len(alerts) != 1 || !strings.Contains(alerts[0].Body, "["+paneAlertPermission+"]") || strings.Contains(alerts[0].Body, "Allow Bash") || !strings.Contains(alerts[0].Body, "live permission prompt") {
 		t.Fatalf("hook permission alert mismatch: %+v", alerts)
+	}
+}
+
+func TestPermissionAlertKeepsPromptContentOutOfInbox(t *testing.T) {
+	f := newPaneWatchFixture(t, "claude")
+	ctx := context.Background()
+	for _, prompt := range []string{
+		"curl -u fixture:placeholder https://example.invalid/",
+		"PGPASSWORD=placeholder psql",
+		"mysql -pplaceholder",
+	} {
+		if err := f.s.ReportHookPaneAlert(ctx, f.member, paneAlertPermission, prompt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	alerts := f.coordAlerts(t)
+	if len(alerts) != 3 {
+		t.Fatalf("got %d distinct alerts, want 3", len(alerts))
+	}
+	for _, alert := range alerts {
+		if strings.Contains(alert.Body, "placeholder") || strings.Contains(alert.Body, "digest") || !strings.Contains(alert.Body, "live permission prompt") {
+			t.Fatalf("unexpected alert body: %q", alert.Body)
+		}
 	}
 }
 
