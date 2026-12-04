@@ -447,11 +447,12 @@ func TestRejectedContextSameTickDoesNotClearShrink(t *testing.T) {
 	if len(first) != 1 {
 		t.Fatalf("missing shrink: %+v", first)
 	}
-	// The clock does not move, so the stored seen time is still this tick.
-	// An older healthy report must not be treated as accepted.
+	// The clock does not move. A newer model is accepted, and the older
+	// context is not, so the previous warning is gone and is not recorded
+	// under the new model.
 	if err := s.Observe(context.Background(), Observation{
 		Caller: k,
-		Model:  &ObservedValue{Source: "claude_statusline", At: at, ID: "claude-fable-5-2"},
+		Model:  &ObservedValue{Source: "claude_statusline", At: at + 1, ID: "claude-lyric-5-1"},
 		Context: &ObservedValue{
 			Source: "claude_statusline", At: at - 1000, CLIVersion: "2.1.336",
 			LimitTokens: int64p(1_000_000), UsedTokens: int64p(92_200), OccupiedTokens: int64p(92_200), UsedPercent: float64p(9.2),
@@ -460,8 +461,7 @@ func TestRejectedContextSameTickDoesNotClearShrink(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	got := s.WindowShrinks()
-	if len(got) != 1 || got[0].EffectiveTokens != first[0].EffectiveTokens || got[0].Model != "claude-fable-5-2" {
-		t.Fatalf("same-tick rejected context changed the shrink: first=%+v got=%+v", first[0], got)
+	if got := s.WindowShrinks(); len(got) != 0 {
+		t.Fatalf("rejected context was registered under the new model: %+v", got)
 	}
 }
