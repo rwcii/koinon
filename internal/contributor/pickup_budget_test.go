@@ -17,7 +17,7 @@ func TestPickupReadBudget(t *testing.T) {
 		}
 	}
 	pickup := read(t, "agents/skills/pickup/SKILL.md")
-	for _, marker := range []string{"managed and manual pickup orientation", "20,000 added tokens", "one inbox page (limit 5)", "one summary page", "limit: 5", "--repository", "--section managed-cycle", "only for handoff-named cards", "resumed_next_turn", "In manual pickup, start the next action after reporting, including any remaining pages"} {
+	for _, marker := range []string{"managed and manual pickup orientation", "20,000 added tokens", "one inbox page (limit 5)", "one summary page", "limit: 5", "--repository", "--section managed-cycle", "only for handoff-named cards", "resumed_next_turn", "Continue in the same turn after reporting and read any remaining pages as needed."} {
 		if !strings.Contains(pickup, marker) {
 			t.Errorf("pickup budget lacks %q", marker)
 		}

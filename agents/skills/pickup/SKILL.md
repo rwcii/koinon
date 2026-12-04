@@ -128,8 +128,8 @@ For a managed pickup with work ready, use `resumed_next_turn` in the cycle repor
 this turn. Read the daemon's continuation from your own inbox in the next turn and start
 the reported work action. Use `paused` when there is no action ready. On an older runtime
 that only accepts `resumed` or `paused`, send the report before continuing the work.
-In manual pickup, start the next action after reporting, including any remaining pages,
-in the same turn unless the request was for orientation only.
+For an ordinary manual pickup, start the next action unless the request was for orientation only.
+Continue in the same turn after reporting and read any remaining pages as needed.
 
 ## Repository facts
 
