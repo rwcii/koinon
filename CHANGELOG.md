@@ -5,6 +5,38 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+## 2026-12-04 — Verdict-bound actions, permission rules, sender sessions, and bounded pickup
+
+v0.13.8 adds verdict-bound Git actions, project-check permission offers, and
+sender-session attribution. It also bounds handoff pickup and uses Claude's reported
+context percentage. Post-reset Claude pickup usage remains unmeasured.
+
+- Manual and managed pickup use a 20,000-token orientation budget and a 6 KiB handoff,
+  and read bounded summaries and named work. Managed pickup ends its turn after reporting.
+  Manual pickup can continue in the same turn. `koinon guide --agent
+  FAMILY --section managed-cycle` prints the cycle guide. `decision_list` can filter local summaries
+  by repository, and `koinon context show` can check a measured fresh-session base against
+  the pickup budget and threshold (#909). Session rows in `context show --json` and MCP `context_show`
+  include the observed context counts and percentage when available. A managed pickup with
+  work ready queues a content-free wake to start its next turn. Agy and OpenCode
+  permission recommendations include the guide section command. New cycles reserve
+  4,760 pages, including 840 for the terminal outcome. Existing cycles keep their
+  original reserve. With no handoff of its own, pickup skips listing other agents'
+  handoff files. The handoff template puts detail in named sources instead of a separate context section.
+
+- Bounded agent reads for handoff pickup (#909). The `inbox` tool, `koinon inbox`, and `POST /v1/inbox/read`
+  read each inbox after its acknowledged sequence when `after` or `participant_after` is
+  omitted (WDR 005, Decision 2). Use explicit zero to read retained history. `peers` takes
+  `same_repository` and `active` to list only the caller's own team. `decision_pending` takes
+  `summary` to list the verdicts without their card text. The CLI equivalents are
+  `koinon peers --same-repository --active` and `koinon decision pending --summary`.
+
+- `claude-status` now reports `context_window.used_percentage` as `used_percent` alongside
+  the raw token counts, and context threshold checks prefer `used_percent` when present so
+  Claude Code 2.1.336 sessions reporting a 1,000,000 `context_window_size` still trigger
+  managed handoff cycles at the real usage percentage. The dashboard context label and
+  Decisions board meter also use the reported percentage when it is available (#908).
+
 - Record the two Codex command-review refusals on approved board actions and the scope of
   the verdict-bound executor (#893).
 - Antigravity context cycles accept strictly increasing `step_index` values with gaps before
@@ -147,6 +179,24 @@ into a dated release section when promoted to `main`.
   VERSION is `X.Y.Z` or `X.Y.Z-suffix`, and OS-ARCH is `linux` or `macos` with `x86_64` or
   `aarch64`. The unversioned Linux names stay recognized. A literal ` (deleted)` suffix is
   still not a Grok name. `agent leader` on a versioned name is still `grok_leader_mode`.
+
+Before upgrading from v0.13.7, make a [stopped-state schema 40 backup](docs/INSTALL.md#back-up-schema-40-before-upgrading).
+v0.13.7 cannot open the migrated schema 41 store. Follow the
+[restore steps](docs/INSTALL.md#restore-the-schema-40-backup) if you roll back.
+Then run `brew update` and `brew upgrade koinon`, and check the installation with
+`koinon install --plan`.
+
+Upgrade notes:
+
+- On a host without a service manager, run `koinon install` after the Homebrew upgrade
+  to start the daemon on the new binary.
+- For a macOS system-mode daemon, run `$(brew --prefix)/bin/koinon install --system`
+  after the Homebrew upgrade to update its separate copy.
+- The restart ends local dashboard logins. Log in again with the Koinon password or run
+  `koinon dashboard` for a one-time link. Remote sign-ins retain the rest of their fixed
+  48-hour window. Running `koinon mcp` servers take the new binary. Claude Code and OpenCode
+  read the updated MCP fields. Restart Codex, Antigravity and Grok sessions to see the new
+  decision-card field descriptions.
 
 ## 2026-12-02 — Pair quality reports and preflight evidence
 

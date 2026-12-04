@@ -99,6 +99,7 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 	state := flags.String("state-dir", root, "private Go state directory")
 	var listen, listen6, address, as *string
 	var after, limit, participant, replyTo *int64
+	var sameRepository, active *bool
 	var lockWait *time.Duration
 	var maintainer maintainerFlags
 	positional := 0
@@ -125,6 +126,10 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 		if args[0] == "send" {
 			replyTo = flags.Int64("reply-to", 0, "reply to this received message from another computer, on the pair it came from")
 		}
+		if args[0] == "peers" {
+			sameRepository = flags.Bool("same-repository", false, "list peers in the caller's repository")
+			active = flags.Bool("active", false, "list active peers")
+		}
 		if args[0] == "inbox" {
 			after = flags.Int64("after", 0, "read messages after this sequence")
 			limit = flags.Int64("limit", 50, "most messages to read")
@@ -141,6 +146,15 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 	}
 	if flags.NArg() != positional {
 		return errors.New("wrong number of command arguments; use koinon --help")
+	}
+	if args[0] == "inbox" {
+		var explicitAfter *int64
+		flags.Visit(func(f *flag.Flag) {
+			if f.Name == "after" {
+				explicitAfter = after
+			}
+		})
+		after = explicitAfter
 	}
 	if args[0] == "serve" {
 		if *listen == "" || *listen6 == "" {
@@ -180,7 +194,14 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 			Tmux:        mcp.RunTmux, Parents: platform.ProcessParents, TmuxExecutable: mcp.LookTmux,
 			Version: version, Changed: changed, Replace: replace, Resume: []byte(resume), Stderr: os.Stderr}, in, out)
 	}
-	return call(ctx, args[0], *state, *address, as, after, limit, participant, replyTo, flags.Args(), in, out)
+	peerOptions := map[string]any{}
+	if sameRepository != nil && *sameRepository {
+		peerOptions["same_repository"] = true
+	}
+	if active != nil && *active {
+		peerOptions["active"] = true
+	}
+	return call(ctx, args[0], *state, *address, as, after, limit, participant, replyTo, peerOptions, flags.Args(), in, out)
 }
 
 // daemonLog receives the daemon's lifecycle lines; the service manager sends standard error
@@ -442,7 +463,7 @@ const usage = `Usage: koinon install [--prefix DIR] [--state-dir DIR] [--port N]
        koinon setup claude --remove-status-line [--claude-config DIR] [--state-dir DIR]
        koinon setup agy --remove-status-line [--agy-config DIR] [--state-dir DIR]
        koinon setup grok --remove-status-line [--grok-home DIR] [--state-dir DIR]
-       koinon guide --agent <claude|codex|agy|opencode|grok|deepseek>
+       koinon guide --agent <claude|codex|agy|opencode|grok|deepseek> [--section managed-cycle]
        koinon hook agy-stop
        koinon hook codex-session-start
        koinon hook claude-status [--command COMMAND]
@@ -467,17 +488,17 @@ const usage = `Usage: koinon install [--prefix DIR] [--state-dir DIR] [--port N]
          --context: ` + core.CardContextForm + `
          --recommendation: ` + core.CardRecommendationForm + `
          ` + core.CardFormReply + `
-       koinon decision list --as FAMILY:ID --filter waiting|active|returned|in_progress|archived|mine [--after ID] [--limit N]
+       koinon decision list --as FAMILY:ID --filter waiting|active|returned|in_progress|archived|mine [--repository REPO] [--after ID] [--limit N]
        koinon decision get --as FAMILY:ID --reference REF
        koinon decision history --as FAMILY:ID --reference REF [--withdrawals] [--after ID] [--limit N]
-       koinon decision pending --as FAMILY:ID [--after VERDICT_ID] [--limit N]
+       koinon decision pending --as FAMILY:ID [--after VERDICT_ID] [--limit N] [--summary]
        koinon decision ack --as FAMILY:ID --verdict VERDICT_ID...
        koinon verdict exec --reference REF -- COMMAND...
        koinon decision close --as FAMILY:ID --reference REF --if-revision N [--note TEXT] --key KEY --deadline UNIX_SECONDS
        koinon decision withdraw --as FAMILY:ID --reference REF --if-revision N --reason TEXT --key KEY --deadline UNIX_SECONDS
        koinon decision restore --as FAMILY:ID --reference REF [--if-revision N]
        koinon decision export --as FAMILY:ID PATH
-       koinon context show [--json] [--state-dir DIR] [--address 127.0.0.1:PORT]
+       koinon context show [--json] [--pickup-peer NAME --pickup-base-tokens N [--pickup-window-tokens N]] [--state-dir DIR] [--address 127.0.0.1:PORT]
        koinon context set FAMILY --mode observe|native_compaction|handoff_cycle --threshold PERCENT
        koinon context enable|disable NAME
        koinon context threshold NAME PERCENT|family
@@ -499,7 +520,7 @@ const usage = `Usage: koinon install [--prefix DIR] [--state-dir DIR] [--port N]
        koinon recover [--state-dir DIR] [--address 127.0.0.1:PORT]
        koinon <claude|codex|agy|opencode|grok> [--state-dir DIR] [--address HOST:PORT] [--cli ABS_PATH] [--directory DIR] [--tmux-session NAME] [--role ROLE] [--] [CLI arguments...]
        koinon claude --bg [--state-dir DIR] [--address HOST:PORT] [--cli ABS_PATH] [--directory DIR] [--role ROLE] [--] [CLI arguments...]
-       koinon peers --as FAMILY:ID [--state-dir DIR] [--address 127.0.0.1:PORT]
+       koinon peers --as FAMILY:ID [--same-repository] [--active] [--state-dir DIR] [--address 127.0.0.1:PORT]
        koinon peer-status --as FAMILY:ID [--state-dir DIR] [--address 127.0.0.1:PORT] NAME
        koinon send --as FAMILY:ID [--reply-to MESSAGE_ID] [--state-dir DIR] [--address 127.0.0.1:PORT] NAME BODY
        koinon delivery --as FAMILY:ID [--state-dir DIR] [--address 127.0.0.1:PORT] MESSAGE_ID|LINK_ID
@@ -507,7 +528,7 @@ const usage = `Usage: koinon install [--prefix DIR] [--state-dir DIR] [--port N]
        koinon ack --as FAMILY:ID [--state-dir DIR] [--address 127.0.0.1:PORT] SEQ
        koinon cycle-status --as deepseek:ID [--state-dir DIR] [--address 127.0.0.1:PORT]
        koinon cycle-ready --as deepseek:ID [--state-dir DIR] [--address 127.0.0.1:PORT] CYCLE_ID REVISION HANDOFF_FILE
-       koinon cycle-pickup --as deepseek:ID [--state-dir DIR] [--address 127.0.0.1:PORT] CYCLE_ID REVISION HANDOFF_FILE resumed|paused REPORT
+       koinon cycle-pickup --as deepseek:ID [--state-dir DIR] [--address 127.0.0.1:PORT] CYCLE_ID REVISION HANDOFF_FILE resumed_next_turn|resumed|paused REPORT
 A BODY of - reads the message body from standard input; a REPORT of - reads the pickup report.
 Inbox messages give the reply address in sender_name and the saved peer name in sender_session.`
 
@@ -562,7 +583,7 @@ func registerDeepSeek(ctx context.Context, args []string, out io.Writer) error {
 }
 
 // call runs one client command against the daemon's API and prints its JSON response.
-func call(ctx context.Context, command, state, address string, as *string, after, limit, participant, replyTo *int64, args []string, in io.Reader, out io.Writer) error {
+func call(ctx context.Context, command, state, address string, as *string, after, limit, participant, replyTo *int64, peerOptions map[string]any, args []string, in io.Reader, out io.Writer) error {
 	var caller core.Key
 	if as != nil {
 		family, id, found := strings.Cut(*as, ":")
@@ -577,7 +598,8 @@ func call(ctx context.Context, command, state, address string, as *string, after
 	case "status":
 		path = "/v1/status"
 	case "peers":
-		path, body = "/v1/peers", map[string]any{"caller": caller}
+		peerOptions["caller"] = caller
+		path, body = "/v1/peers", peerOptions
 	case "peer-status":
 		path, body = "/v1/peers/status", map[string]any{"caller": caller, "peer": args[0]}
 	case "send":
@@ -603,7 +625,10 @@ func call(ctx context.Context, command, state, address string, as *string, after
 			path, body = "/v1/messages/outcome", map[string]any{"caller": caller, "link_id": args[0]}
 		}
 	case "inbox":
-		request := map[string]any{"caller": caller, "after": *after, "limit": *limit}
+		request := map[string]any{"caller": caller, "limit": *limit}
+		if after != nil {
+			request["after"] = *after
+		}
 		if *participant >= 0 {
 			request["participant_after"] = *participant
 		}
@@ -813,10 +838,11 @@ func agentCommand(ctx context.Context, args []string, in io.Reader, out io.Write
 		return setup.AgyStop(in, out, setup.HookEnv{Getenv: os.Getenv, Now: time.Now})
 	case "guide":
 		agent := flags.String("agent", "", "agent family")
+		section := flags.String("section", "", "guide section, such as managed-cycle")
 		if err := flags.Parse(args[1:]); err != nil || flags.NArg() != 0 || *agent == "" {
-			return errors.New("use koinon guide --agent FAMILY")
+			return errors.New("use koinon guide --agent FAMILY [--section managed-cycle]")
 		}
-		return setup.Guide(*agent, out)
+		return setup.GuideSection(*agent, *section, out)
 	}
 	if len(args) < 2 {
 		return errors.New("use koinon setup FAMILY")

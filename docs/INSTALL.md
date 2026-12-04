@@ -33,7 +33,8 @@ sections describe. Run from the Homebrew binary in user mode, the install links
 `<prefix>/bin/koinon` to the formula's stable path, `$(brew --prefix)/opt/koinon/bin/koinon`,
 instead of copying it. Each `brew upgrade` moves that path to the new version, the daemon finds
 that its executable changed and exits, and the service manager starts the new binary, which
-migrates the state. To upgrade:
+migrates the state. Before upgrading from v0.13.7 to v0.13.8, make a
+[stopped-state backup](#back-up-schema-40-before-upgrading). Then upgrade:
 
 ```sh
 brew update
@@ -515,6 +516,9 @@ queued with the reason `tmux_unavailable`.
 
 ### Upgrade the Go runtime
 
+Before upgrading from v0.13.7 to v0.13.8, make a
+[stopped-state backup](#back-up-schema-40-before-upgrading).
+
 With Homebrew, `brew update` and `brew upgrade koinon` are the upgrade (see Homebrew above).
 Otherwise, run `koinon install` with the new binary, with the same `--prefix` and `--state-dir`:
 name the new binary by its path, such as the downloaded file, because the install copies the
@@ -893,7 +897,8 @@ the acknowledgement record; a binary from before schema 15 refuses it. After the
 message that was notified and is still unacknowledged gets one new notice, because no read
 of it was recorded before.
 
-Read `koinon guide --agent FAMILY` at startup and after a reset. Find the recipient with
+Read `koinon guide --agent FAMILY` at startup and after a manual reset. After a managed
+reset, pickup uses `koinon guide --agent FAMILY --section managed-cycle`. Find the recipient with
 `peers`, read notices through `inbox`, do the work a teammate's message asks for, reply through
 Koinon, and acknowledge the messages you handled. Use MCP when available; command examples
 and memory/work operations are in [USAGE.md](USAGE.md). Setup and runtime replacement change the
@@ -982,6 +987,46 @@ preserves this state-root configuration along with other retained state.
 
 ## State, recovery and compatibility
 
+### Back up schema 40 before upgrading
+
+1. Before replacing the v0.13.7 binary, stop the daemon and keep it stopped while you copy
+   the state. Use the service manager that runs it:
+   - Linux user service: `systemctl --user stop koinon.service`.
+   - macOS user agent: `launchctl bootout "gui/$(id -u)/io.github.rwcii.koinon.daemon"`.
+   - macOS system service: `sudo launchctl bootout system/io.github.rwcii.koinon.daemon`.
+   - Manual service: stop the process running `koinon serve` and wait for it to exit.
+2. Copy the entire state directory, including any SQLite sidecar files, to a new directory
+   inside a private backup directory you own. Use `cp -a` to preserve modes. Use storage
+   outside shared or synced folders. For the default state location, for example:
+
+   ```sh
+   umask 077
+   backup=$(mktemp -d "$HOME/koinon-schema40.XXXXXX")
+   cp -a "${XDG_STATE_HOME:-$HOME/.local/state}/koinon/go" "$backup/state"
+   ```
+
+   If you use `--state-dir`, copy that directory instead. Keep the backup until the
+   rollback window ends.
+3. Continue the upgrade. After a Homebrew upgrade, restart the stopped daemon by running
+   `koinon install` with the upgraded binary and the same installation options. Include
+   `--system` for macOS system mode and any custom `--prefix` or `--state-dir`.
+
+### Restore the schema 40 backup
+
+Stop the daemon as above. Save the schema 41 state in a separate private directory and
+restore a copy of the schema 40 backup to the configured state directory. The backup
+contains the secret, signing keys and remote sign-ins as of the copy. Restoring it also
+undoes revocations saved after that time.
+
+Before the first v0.13.7 start, move any restored `remote-dashboard.json` and
+`dashboard-address.json` out of the restored state directory and keep them private. This
+keeps both optional listeners off during recovery. Start v0.13.7 against the restored state.
+Run `koinon remote disable` to end restored remote logins and set a new password with
+`koinon maintainer secret set`. Reapply post-backup key changes and revocations before
+reconfiguring either listener.
+
+### State directory and compatibility
+
 The Go default state root is `~/.local/state/koinon/go` (or `$XDG_STATE_HOME/koinon/go`). It
 holds `state.sqlite3`, the private secret and daemon lock, and the `port` file that `koinon
 install --port` writes. Directories are owned by the current UID and private; credentials never
@@ -1003,10 +1048,13 @@ schema 39 for signed maintainer actions (#693), and a v0.11.x binary refuses a s
 so a v0.12.0 store cannot go back to v0.11.x. v0.13.0 and v0.13.1 keep schema 39. v0.13.2
 moves the store to schema 40 for decision cards that name agents on another computer (#746),
 and a v0.13.1 or earlier binary refuses a schema 40 store, so a v0.13.2 store cannot go back to
-v0.13.1 or earlier. v0.13.3 through v0.13.7 keep schema 40. The sender-session change
-(#883) upgrades the store to schema 41. After the migration, binaries through v0.13.7
-refuse the store. Schema 29 originally added
-the secret's salted-key table; upgrading a pre-secret store starts with no secret set.
+v0.13.1 or earlier. v0.13.3 through v0.13.7 keep schema 40. v0.13.8 upgrades the store
+to schema 41 for sender-session attribution (#883). After the migration, binaries through
+v0.13.7 refuse the store. A rollback to v0.13.7 requires a private pre-upgrade schema 40
+backup of the state root. See the backup and rollback steps below.
+
+Schema 29 originally added the secret's salted-key table; upgrading a pre-secret store
+starts with no secret set.
 
 The daemon applies supported Go schema migrations transactionally and refuses an unknown
 future schema. `koinon status` reports health, storage, delivery and retention counts. The

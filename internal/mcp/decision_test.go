@@ -40,6 +40,10 @@ func TestDecisionToolsEveryNativeFamily(t *testing.T) {
 			if failed || len(r["result"].(map[string]any)["items"].([]any)) != 1 {
 				t.Fatalf("list: %v", r)
 			}
+			r, failed = h.tool("decision_list", with(map[string]any{"filter": "waiting", "repository": "/synthetic/unrelated.git", "limit": 1}), c.meta)
+			if failed || len(r["result"].(map[string]any)["items"].([]any)) != 0 {
+				t.Fatalf("repository-filtered list: %v", r)
+			}
 			for tool, args := range map[string]map[string]any{
 				"decision_edit":   {"reference": reference, "if_revision": 2, "verdict": "approved"},
 				"decision_create": {"reference": "X-1", "title": "t", "kind": "fyi", "key": "k2", "deadline": deadline, "caller": "other"},
@@ -87,6 +91,9 @@ func TestDecisionVerdictToolsEveryNativeFamily(t *testing.T) {
 			}
 			if r, failed := h.tool("decision_pending", with(map[string]any{}), c.meta); failed || len(r["result"].(map[string]any)["deliveries"].([]any)) != 0 {
 				t.Fatalf("pending: %v", r)
+			}
+			if r, failed := h.tool("decision_pending", with(map[string]any{"summary": true, "limit": 5}), c.meta); failed || len(r["result"].(map[string]any)["deliveries"].([]any)) != 0 {
+				t.Fatalf("pending summary (#909): %v", r)
 			}
 			if r, failed := h.tool("decision_ack", with(map[string]any{"verdict_ids": []int{1}}), c.meta); failed || len(r["result"].(map[string]any)["acknowledged"].([]any)) != 0 {
 				t.Fatalf("ack: %v", r)

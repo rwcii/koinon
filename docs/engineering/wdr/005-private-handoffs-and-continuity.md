@@ -3,7 +3,7 @@ wdr: "005"
 title: "Private Handoffs and Continuity"
 status: draft
 created: "2026-10-12"
-updated: "2026-12-02"
+updated: "2026-12-04"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -33,7 +33,8 @@ writes a snapshot of one agent's work, and the `pickup` skill resumes from it. T
 describes where handoffs live, why they stay out of Git, whose handoff a pickup reads, and the
 short progress note that each agent keeps beside its snapshots, the subagents that a handoff
 lists, how a handoff carries the maintainer's words apart from the agent's own proposals, and
-how it records the goal with its blockers, their tasks and the next steps.
+how it records the goal with its blockers, their tasks and the next steps. It also records
+the budget for manual and managed pickup and the default starting point for inbox reads.
 
 The location decision quotes the maintainer. Pickup's default of the caller's own handoff
 shipped without recorded maintainer words, so the record is a draft. The progress note was
@@ -47,7 +48,7 @@ blockers, their tasks and the next steps in the terminal.
 
 1. Problem Context
 2. Decision 1: Handoffs live in the main checkout's ignored `_handoff/`
-3. Decision 2: Pickup reads the caller's own handoff
+3. Decision 2: Pickup's handoff source, read budget and inbox defaults
 4. Decision 3: A progress note beside the snapshots
 5. Decision 4: A handoff lists the subagents that still run
 6. Decision 5: A handoff quotes the maintainer's directions and keeps the agent's proposals apart
@@ -76,7 +77,8 @@ thread ID and the terminal's tmux variables, that do not belong in a public repo
 
 ### Scope
 
-Covers the `handoff` and `pickup` skills and the `_handoff/` directory. The product's managed
+Covers the `handoff` and `pickup` skills, the `_handoff/` directory and the inbox cursor
+default used by pickup and other callers (Decision 2). The product's managed
 handoff during context monitoring is PDR 006. Who may direct a reset or a pickup is WDR 002.
 Koinon's memory does not import these files and does not replace native agent memory.
 
@@ -137,16 +139,47 @@ never in the worktree since they get purged." Shipped in PR #130 (merge commit 2
 
 ---
 
-## 3. Decision 2: Pickup reads the caller's own handoff
+## 3. Decision 2: Pickup's handoff source, read budget and inbox defaults
 
 ### Decision
 
 Each agent currently writes its own directory, `_handoff/<agent>/`, so handoffs of different
 agents stay apart. `pickup` reads the newest file in the caller's own directory. It reads
 another agent's handoff, or a named file, when the maintainer names it. With no handoff of its
-own, pickup says so, lists the newest file name in each other agent's directory for
-information, and asks the maintainer what to resume. In a reset cycle run through the
+own, pickup says so and asks the maintainer what to resume. In a reset cycle run through the
 `peer-tmux` skill, the peer writes and picks up its own handoff.
+
+**Bounded pickup (#909).**
+
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-04 00:23:37 UTC, decision board.
+- **Context:** On 2026-12-03 in the terminal, Robert said “there's a defect in the
+  handoff and pickup skill that needs to be addressed”. The agents' issue #909 measured
+  a manual Claude pickup ending around 49% against a 40% threshold. The issue proposed
+  fixed read and snapshot budgets and an end to the pickup turn. Raising the threshold
+  would allow that pickup to finish without
+  reducing what it reads. [Issue #909](https://github.com/rwcii/koinon/issues/909)
+- **Decision:** Robert approved a proposal that specifies “a 6 KiB snapshot, a
+  20,000-token pickup budget, 8 KiB per skill and a 5 KiB managed-cycle guide.”
+  Budget 20,000 tokens above the fresh-session base for pickup orientation and 6 KiB
+  for each new snapshot. Keep detailed evidence at named sources. Verify named work
+  and read bounded samples of repository summaries and new deliveries. Preserve the
+  primary-source check by reserving part of the budget for the relevant passage.
+  After a managed reset, pickup reads `koinon guide --agent FAMILY --section managed-cycle`
+  in place of the full installed guide. The contributor checks allocate 8 KiB per skill
+  and 5 KiB to the managed-cycle guide.
+- **Reason and scope:** The full-board scan and the same-turn work read consumed the
+  recovered context. The token budget and bounded inbox and board reads apply to
+  orientation in both manual and managed pickup. The approved proposal specifies,
+  “After a managed pickup reports work ready, end that turn”. PDR 006, Decision 4 holds
+  that managed turn boundary. Manual pickup keeps the prior same-turn continuation
+  and can read further inbox and board pages after the orientation report.
+  Context headroom is diagnostic.
+
+The skill implements the bounded read with an initial page of five entries per read.
+
+**Before #909:** with no handoff of its own, pickup listed the newest file name in each
+other agent's directory for information before asking what to resume.
 
 **Before #487:** each agent wrote "only" its own directory, and with no handoff of its own
 pickup "does not fall back to another agent's file".
@@ -155,12 +188,35 @@ pickup "does not fall back to another agent's file".
 location changed in PR #130 (merge commit 2fe8c28) and the wording to "the maintainer" in PR #201
 (merge commit 5121d87). Changed by #487 (Problem Context).
 
+**Inbox read defaults (#909).**
+
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-04 00:23:37 UTC, decision board.
+- **Context:** Robert directed the repair described in Bounded pickup above.
+  In a 2026-12-03 Koinon follow-up, the
+  coordinator reported an ordinary inbox read with no cursor returning 50
+  acknowledged messages to a fresh session. The choices were to keep that default and
+  add an unread option, or use the
+  acknowledged positions with explicit zero for history.
+- **Decision:** Robert approved the proposal that “an omitted inbox cursor starts
+  after acknowledgement; an explicit zero reads retained history.” The HTTP route,
+  MCP tool and CLI start from each inbox's acknowledged
+  sequence when its cursor is omitted. Explicit zero reads history. An explicit
+  positive cursor pages from that position.
+- **Reason and scope:** An opt-in would leave ordinary no-cursor reconnect reads
+  replaying handled messages. The default now starts at acknowledgement for session
+  and participant inbox reads. Clients that omitted the cursor for history now send
+  zero. Managed pickup carries unread cursors forward and acknowledges messages
+  after handling them.
+
 ### Alternatives Considered
 
 | Alternative | Description | Why Rejected |
 | ----------- | ----------- | ------------ |
 | Newest handoff of any agent | Resume from the most recent file in `_handoff/` | Resumes another agent's task, branch and identity |
 | Shared handoff file | One file that all agents append to | Agents overwrite or interleave each other's state |
+| Raise the pickup threshold | Leave pickup reads unchanged and raise the threshold to give them more room | A larger threshold does not bound the context that pickup adds |
+| Opt in to unread messages | Keep history as the omitted-cursor default and add an unread option | Ordinary reconnects still replay acknowledged messages |
 
 ### Rationale
 
@@ -182,13 +238,18 @@ stages, decisions, decisions waiting for the maintainer, next steps; Decision 6)
 most 4 KiB, and is the only file there that is updated in place: the agent updates it after a
 completed stage, and `handoff` starts a snapshot from it when it is newer than the last
 snapshot, else from that snapshot, saying that the note was not used, and updates it in the same
-step. `pickup` reads the note first, verifies its volatile claims once, and takes from the
-newest snapshot what the note does not cover, such as identity and claims, and always the
-snapshot's goal, blockers and tasks, next steps (Decision 6), maintainer directions and unraised
-proposals (Decision 5). When the note is absent,
-unreadable or larger than 4 KiB, pickup reads the whole handoff and says so. The timestamped
-files are the snapshots, and a managed cycle restores the snapshot that it names and reconciles
-a newer or different note against the live state.
+step. `pickup` begins with a usable note when there is one and supplements and
+verifies it against the snapshot. If the note is absent, unreadable or oversized, it
+uses the snapshot and reports why. It reconciles an older note before relying on it.
+It reads the maintainer's
+direction, judgements, proposals, goal, blockers and next steps from the snapshot
+even with a usable note and
+verifies volatile claims once (Decisions 2, 5 and 6). For larger legacy snapshots it reads
+the required sections within the overall pickup budget and reports omissions. A managed cycle uses the
+snapshot that it names and reconciles a newer or different note against the live state.
+
+**Before #909:** With an absent, unreadable or oversized note, pickup read the whole
+handoff and reported the fallback. The read now counts toward the pickup budget.
 
 **Before #487:** "A note that is absent, unreadable or too large is not used, and pickup says
 so. The note is not a handoff: only timestamped files are snapshots".
@@ -290,18 +351,26 @@ record it as a rule for the next session.
   `handoff` and `pickup` skills (paired with `coordinate` in WDR 002, Decision 3) with no
   runtime gate for handoffs that lack judgements.
 
+Robert Capps's 2026-12-04 decision sets the turn boundary for managed pickup (PDR 006, Decision 4,
+#909). It preserves #828's primary-source check, current role when no role is recorded
+and report of today's handoff count. Manual pickup can start the next action after
+orientation.
+
 A decision waits for the maintainer only when a decision item on the board holds it (#600). The
 handoff and the progress note name each such item by its reference, with the state and revision
 read when they are written; a draft that the maintainer has not seen is a proposal not yet
 raised, and a point raised in a conversation without an item keeps that source. `pickup` reads
-the board after it reconnects (`decision_list` waiting and `decision_pending`, to the last page,
-and `decision_get` for each named item) and reports as waiting only the active items of the work
+the board after it reconnects, using bounded repository summaries and `decision_get` only for
+named items within the pickup budget (Decision 2). It reports as waiting only the active items of the work
 it resumes: an active decision or task at the named revision. A claim with no item, with an
 item that is no longer active, reopened at a newer revision or of kind `fyi`, is reported as a
 difference, and its point keeps the source that the handoff gives; a board that cannot be read
 leaves the claim unverified, with the error. The
 maintainer's direct instructions, quoted directions and approvals given in a conversation or a
 native prompt keep their own sources: the rule adds no item before an agent acts on them.
+
+**Before #909:** Pickup read `decision_list` waiting and `decision_pending` to the
+last page and read each named item with `decision_get`.
 
 **Provenance:** Robert Capps, 2026-11-03, session transcript: "we're getting much less accurate
 summaries that are causing drift in work after a pickup is completed. in one example, the
@@ -368,8 +437,11 @@ items in short form. `pickup` reads these sections also when the note is usable,
 snapshot's Goal and success criteria and Resume here in their place, checks each blocker and
 task against the live state without starting a running job or one that finished with success for
 the current head again, reports the goal's hierarchy first, gives this goal when it is asked for
-the goal, and continues at the first next step that still applies, with open work going on while
-a blocker waits for someone else.
+the goal, and takes the first next step that still applies. Manual pickup can take it after
+reporting in the same turn. Managed pickup follows the turn boundary in PDR 006, Decision 4.
+Open work goes on while a blocker waits for someone else.
+
+**Before #909:** Managed pickup continued at the first applicable next step in its own turn.
 
 **Provenance:** Robert Capps, 2026-11-04, terminal: "we need to adjust the koinon-handoff skill.
 handoffs are losing critical context around goals. specifically, the ultimate goal, the current
@@ -409,8 +481,11 @@ Koinon's development agents currently keep handoffs in the main checkout's Git-i
 `_handoff/<agent>/`, which survives worktree removal and keeps private values out of Git, as the
 maintainer asked on 2026-09-24. Pickup reads the caller's own handoff, or another that the
 maintainer names; that default shipped with the first shared skills and has no recorded
-maintainer decision.
-Each agent also keeps a short progress note beside its snapshots, which pickup reads first.
+maintainer decision. A new snapshot fits within 6 KiB. Both pickup modes use up to 20,000
+tokens above the fresh-session base for orientation. Inbox reads start at the acknowledged
+cursors when the caller omits them.
+Each agent also keeps a short progress note beside its snapshots. Pickup reads it first
+when it is usable and reconciles it against the named snapshot.
 A handoff lists the subagents that still run, as the maintainer stated on 2026-10-27, and
 quotes the maintainer's directions apart from the agent's own proposals, as the maintainer
 approved on 2026-11-03. A decision that waits for the maintainer is named by its board item, and
@@ -433,3 +508,4 @@ required on 2026-11-04.
 | 2026-11-03 | Decision 5: a decision waits for the maintainer only when a board item holds it; pickup reads the board and reports other claims as differences (#600) |
 | 2026-11-04 | Decision 6: a handoff records the goal, its blockers, their tasks and the next steps, and pickup reads and reports them first (#602) |
 | 2026-12-02 | Decision 5: record Robert Capps's approval of judgements in force, maintainer role direction, review-first next steps, and primary-source doubt checks on pickup (#828) |
+| 2026-12-04 | Decisions 2, 3, 5 and 6: record Robert Capps's approval of bounded handoffs and pickup reads, acknowledged inbox defaults and the separate managed work turn (#909) |

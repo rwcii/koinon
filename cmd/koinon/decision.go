@@ -39,6 +39,7 @@ func decisionCommand(ctx context.Context, args []string, out io.Writer) error {
 	var deadline *float64
 	var limit *int
 	noCommands, noRecipients, withdrawals := new(bool), new(bool), new(bool)
+	summary := new(bool)
 	text := func(name, usage string) { strs[name] = flags.String(name, "", usage) }
 	switch op {
 	case "create", "edit":
@@ -58,6 +59,7 @@ func decisionCommand(ctx context.Context, args []string, out io.Writer) error {
 			ints["if-revision"] = flags.Int64("if-revision", 0, "the revision that was read")
 		}
 	case "list":
+		text("repository", "exact author_repository for a local state filter")
 		text("filter", "waiting, active, in_progress, archived or mine")
 		ints["after"] = flags.Int64("after", 0, "item ID from the previous page's next_after")
 		limit = flags.Int("limit", 0, "page size (default and maximum 100)")
@@ -74,6 +76,7 @@ func decisionCommand(ctx context.Context, args []string, out io.Writer) error {
 		ints["after"] = flags.Int64("after", 0, "verdict or withdrawal ID from the previous page's next_after")
 		limit = flags.Int("limit", 0, "page size (default and maximum 16)")
 	case "pending":
+		summary = flags.Bool("summary", false, "return verdict references without card text")
 		ints["after"] = flags.Int64("after", 0, "verdict ID from the previous page's next_after")
 		limit = flags.Int("limit", 0, "page size (default and maximum 100)")
 	case "ack":
@@ -150,6 +153,9 @@ func decisionCommand(ctx context.Context, args []string, out io.Writer) error {
 		body["limit"] = *limit
 		if *withdrawals {
 			body["withdrawals"] = true
+		}
+		if *summary {
+			body["summary"] = true
 		}
 	case "ack":
 		ids := []int64{}

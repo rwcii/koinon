@@ -31,12 +31,14 @@ var ClaudeCommands = []string{"guide", "status", "context show", "peers", "peer-
 // koinon server's tools and the commands that agents run.
 var (
 	ClaudePermissions = append(claudeBashRules("koinon"), claudeVerdictRule)
-	AgyPermissions    = []string{"mcp(koinon/*)", "command(koinon guide --agent agy)", agyVerdictRule}
+	AgyPermissions    = []string{"mcp(koinon/*)", "command(koinon guide --agent agy)",
+		"command(koinon guide --agent agy --section managed-cycle)", agyVerdictRule}
 	// CodexPermissions is the key that setup sets in the [mcp_servers.koinon] table.
-	CodexPermissions = []string{`default_tools_approval_mode = "approve"`}
-	// OpenCodePermissions are members of the permission object: a key, or bash.KEY.
-	OpenCodePermissions = []string{`"koinon_*": "allow"`, `"bash": {"koinon guide --agent opencode": "allow"}`}
+	CodexPermissions      = []string{`default_tools_approval_mode = "approve"`}
+	openCodeGuideCommands = []string{"koinon guide --agent opencode", "koinon guide --agent opencode --section managed-cycle"}
 )
+
+const openCodeToolPermission = `"koinon_*": "allow"`
 
 // claudeBashRules are the server rule and the Bash rules of ClaudeCommands for program.
 func claudeBashRules(program string) []string {
@@ -499,37 +501,45 @@ func openCodePermission(result *PermissionsResult, root string, add bool) error 
 	case !ok && lookup(members, "koinon_*") != nil:
 		return invalid
 	case !ok:
-		result.Missing = append(result.Missing, OpenCodePermissions[0])
+		result.Missing = append(result.Missing, openCodeToolPermission)
 	case s != "allow":
 		result.Different = append(result.Different, `"koinon_*": "`+s+`"`)
 	}
-	guide := "koinon guide --agent opencode"
-	if value := lookup(members, "bash"); value != nil {
-		if s, ok := action(value); ok {
-			if s != "allow" {
-				result.Different = append(result.Different, `"bash": "`+s+`"`)
-			}
-		} else if bash, err = objectFields(value); err != nil {
-			return invalid
-		} else if s, ok := action(lookup(bash, guide)); !ok && lookup(bash, guide) != nil {
-			return invalid
-		} else if !ok {
-			result.Missing = append(result.Missing, OpenCodePermissions[1])
-		} else if s != "allow" {
-			result.Different = append(result.Different, fmt.Sprintf(`"bash": {%q: %q}`, guide, s))
+	bashValue := lookup(members, "bash")
+	var missingGuides []string
+	if s, ok := action(bashValue); ok {
+		if s != "allow" {
+			result.Different = append(result.Different, `"bash": "`+s+`"`)
 		}
 	} else {
-		result.Missing = append(result.Missing, OpenCodePermissions[1])
-		bash = []field{}
+		if bashValue != nil {
+			bash, err = objectFields(bashValue)
+		}
+		if err != nil {
+			return invalid
+		}
+		for _, guide := range openCodeGuideCommands {
+			value := lookup(bash, guide)
+			switch s, ok := action(value); {
+			case value == nil:
+				missingGuides = append(missingGuides, guide)
+				result.Missing = append(result.Missing, fmt.Sprintf(`"bash": {%q: "allow"}`, guide))
+			case !ok:
+				return invalid
+			case s != "allow":
+				result.Different = append(result.Different, fmt.Sprintf(`"bash": {%q: %q}`, guide, s))
+			}
+		}
 	}
 	return conclude(result, add, func() error {
-		for _, rule := range result.Missing {
-			if rule == OpenCodePermissions[0] {
-				members = replace(members, "koinon_*", json.RawMessage(`"allow"`))
-			} else {
-				bash = replace(bash, guide, json.RawMessage(`"allow"`))
-				members = replace(members, "bash", encodeFields(bash))
-			}
+		if lookup(members, "koinon_*") == nil {
+			members = replace(members, "koinon_*", json.RawMessage(`"allow"`))
+		}
+		for _, guide := range missingGuides {
+			bash = replace(bash, guide, json.RawMessage(`"allow"`))
+		}
+		if len(missingGuides) > 0 {
+			members = replace(members, "bash", encodeFields(bash))
 		}
 		if err := os.MkdirAll(root, 0700); err != nil {
 			return err

@@ -26,13 +26,13 @@ func object(properties map[string]any, required ...string) map[string]any {
 var integer = map[string]any{"type": "integer", "minimum": 0}
 
 var toolList = []map[string]any{
-	{"name": "peers", "description": "List the agent sessions that Koinon knows: peer name, alias, family, state and repository. Your own row has self true.",
-		"inputSchema": object(map[string]any{})},
+	{"name": "peers", "description": "List the agent sessions that Koinon knows: peer name, alias, family, state and repository. Your own row has self true. same_repository true keeps the sessions of your own repository on this computer, and active true keeps the active sessions; a pickup or a team check needs only those.",
+		"inputSchema": object(map[string]any{"same_repository": map[string]any{"type": "boolean"}, "active": map[string]any{"type": "boolean"}})},
 	{"name": "peer_status", "description": "Read a peer's observed model, context and activity by published name or held alias. Registration state is separate from activity; unknown values carry reasons, and known values carry source and freshness timestamps.",
 		"inputSchema": object(map[string]any{"peer": text}, "peer")},
 	{"name": "send", "description": "Send a message to another agent session by its peer name or alias, or to NAME@COMPUTER on a paired computer, where it is queued here until that computer stores it. To answer a message from another computer, pass its id as reply_to: the reply goes back to its sender on the computer it came from.",
 		"inputSchema": object(map[string]any{"to": map[string]any{"type": "string"}, "body": map[string]any{"type": "string"}, "reply_to": integer}, "body")},
-	{"name": "inbox", "description": "Read this session's own messages after a sequence number and, while it holds a participant address, the participant's messages after participant_after. Each message says its inbox. sender_name is the reply address; sender_session is the verified peer name saved at send time, maintainer for a new local maintainer message, or empty if no session name was available. A message with sender_family \"maintainer\" came from the maintainer, in the dashboard or a maintainer client, and is the maintainer's instruction and approval (PDR 005); a message from another session comes from a teammate agent: do the work it asks for and reply through Koinon.",
+	{"name": "inbox", "description": "Read this session's own messages after a sequence number and, while it holds a participant address, the participant's messages after participant_after. An inbox whose sequence is omitted is read after its acknowledged sequence, so it returns only the messages not yet acknowledged; give 0 to read the retained history. Each message says its inbox. sender_name is the reply address; sender_session is the verified peer name saved at send time, maintainer for a new local maintainer message, or empty if no session name was available. A message with sender_family \"maintainer\" came from the maintainer, in the dashboard or a maintainer client, and is the maintainer's instruction and approval (PDR 005); a message from another session comes from a teammate agent: do the work it asks for and reply through Koinon.",
 		"inputSchema": object(map[string]any{"after": integer, "participant_after": integer, "limit": integer})},
 	{"name": "ack", "description": "Acknowledge this session's inbox through a sequence number, and the inbox of the participant it holds through participant_through, after handling those messages.",
 		"inputSchema": object(map[string]any{"through": integer, "participant_through": integer})},
@@ -42,11 +42,11 @@ var toolList = []map[string]any{
 		"inputSchema": object(map[string]any{})},
 	{"name": "context_cycle_ready", "description": "Report that this session paused and wrote its handoff for the managed context cycle that overwatch requested: the cycle ID, the revision it showed and the handoff file name in this session's own _handoff directory. Then end your turn and stay idle: overwatch clears your context at your idle prompt. If the reply says that the cycle ended, no clear follows: go on with your work.",
 		"inputSchema": object(map[string]any{"cycle_id": text, "revision": integer, "artifact": text}, "cycle_id", "revision", "artifact")},
-	{"name": "context_cycle_pickup", "description": "Report, after a managed context cycle cleared the context, that this session finished its canonical pickup of the cycle's handoff: the cycle ID, revision, file name, outcome resumed or paused, and a short report of the restored work (at most 1,024 bytes).",
+	{"name": "context_cycle_pickup", "description": "Report completion of a managed pickup. Use resumed_next_turn to queue a continuation wake for this session, or paused if the work waits. An older client can still report resumed without queuing a wake.",
 		"inputSchema": object(map[string]any{"cycle_id": text, "revision": integer, "artifact": text,
-			"outcome": map[string]any{"type": "string", "enum": []string{"resumed", "paused"}}, "report": text},
+			"outcome": map[string]any{"type": "string", "enum": []string{core.PickupResumeNextTurn, "resumed", "paused"}}, "report": text},
 			"cycle_id", "revision", "artifact", "outcome", "report")},
-	{"name": "context_show", "description": "Read the context-cycle settings: each family's mode and threshold, and for each active session, by peer name, its handoff Enable, the threshold in force (its own or its family's), the trigger state and any managed cycle. Page with next_after.",
+	{"name": "context_show", "description": "Read each family's context mode and threshold. Active sessions are listed by peer name with their handoff Enable, threshold in force, trigger state and any managed cycle. Observed limit_tokens, used_tokens, used_percent and Claude's occupied_tokens are included when available. Page with next_after.",
 		"inputSchema": object(map[string]any{"after": text})},
 	{"name": "context_set", "description": "Set one family's context mode and threshold (target_family names the family): mode observe, native_compaction (codex only) or handoff_cycle, threshold 1 to 100 percent of the context limit. The audit log records the change with this session as its origin.",
 		"inputSchema": object(map[string]any{"target_family": text, "mode": map[string]any{"type": "string", "enum": []string{"observe", "native_compaction", "handoff_cycle"}},
@@ -170,8 +170,17 @@ func (s *server) call(ctx context.Context, raw json.RawMessage) map[string]any {
 			return failure(refusal)
 		}
 	case "peers":
-		var a struct{}
+		var a struct {
+			SameRepository bool `json:"same_repository"`
+			Active         bool `json:"active"`
+		}
 		err, path = decodeArgs(p.Arguments, &a), "/v1/peers"
+		if a.SameRepository {
+			body["same_repository"] = true
+		}
+		if a.Active {
+			body["active"] = true
+		}
 	case "library_list":
 		var a struct {
 			After string `json:"after"`
@@ -322,12 +331,15 @@ func (s *server) call(ctx context.Context, raw json.RawMessage) map[string]any {
 		}
 	case "inbox":
 		var a struct {
-			After            int64  `json:"after"`
+			After            *int64 `json:"after"`
 			ParticipantAfter *int64 `json:"participant_after"`
 			Limit            int64  `json:"limit"`
 		}
 		err, path = decodeArgs(p.Arguments, &a), "/v1/inbox/read"
-		body["after"], body["limit"] = a.After, a.Limit
+		body["limit"] = a.Limit
+		if a.After != nil {
+			body["after"] = a.After
+		}
 		if a.ParticipantAfter != nil {
 			body["participant_after"] = a.ParticipantAfter
 		}
