@@ -3,7 +3,7 @@ wdr: "003"
 title: "Pairing and Independent Review"
 status: draft
 created: "2026-10-12"
-updated: "2026-12-03"
+updated: "2026-12-04"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -277,6 +277,9 @@ commit status; no maintainer decision found. Changed by #487 (Problem Context).
   `codex-koinon` approved PR #822 at `47dc9bf` in a comment but did not set the statuses,
   because the pairing authorization named only "post the review verdict as a pull request
   comment" and did not name commit statuses.
+  The question was whether to keep the comment-only authorization or let
+  `codex-koinon` also set both required statuses on each exact head it reviews in
+  `rwcii/koinon`. With the comment-only authorization, Codex left the statuses unset.
 - **Decision:** Approved the recommendation: "Let codex-koinon set both review statuses on
   each head that it reviews and signs off." `codex-koinon` sets `peer-review` and
   `refusal-review` to `success` on the exact head of each pull request that it approves in
@@ -503,3 +506,4 @@ The other practices shipped in the shared skills without a recorded maintainer d
 | 2026-12-02 | Decision 2: state the approved checkpoint evidence in the decision and clarify the check report scope (#864) |
 | 2026-12-02 | Decision 3: record Robert Capps's approval of GitHub author login and OWNER/MEMBER/COLLABORATOR association checks for pair-quality review trailers, the preflight publish contract, and separating approval timing from scheduled build order (#874) |
 | 2026-12-03 | Decision 3: record Robert Capps's 2026-11-25 approval for `codex-koinon` to set `peer-review` and `refusal-review` commit statuses on exact heads it reviews in `rwcii/koinon` (#823) |
+| 2026-12-04 | Decision 3: record the review-status question and available options (#823) |
