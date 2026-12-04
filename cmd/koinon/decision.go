@@ -19,9 +19,9 @@ import (
 // computer (#746 chunk 03).
 func decisionCommand(ctx context.Context, args []string, out io.Writer) error {
 	ops := map[string]bool{"create": true, "edit": true, "list": true, "get": true, "history": true, "pending": true,
-		"ack": true, "close": true, "withdraw": true, "restore": true, "export": true}
+		"ack": true, "close": true, "withdraw": true, "restore": true, "export": true, "inventory": true}
 	if len(args) == 0 || !ops[args[0]] {
-		return usageError{"invalid_request", "use koinon decision create, edit, list, get, history, pending, ack, close, withdraw, restore or export"}
+		return usageError{"invalid_request", "use koinon decision create, edit, list, get, history, pending, ack, close, withdraw, restore, export or inventory"}
 	}
 	op, rest := args[0], args[1:]
 	root, err := platform.DefaultStateDir()
@@ -63,6 +63,8 @@ func decisionCommand(ctx context.Context, args []string, out io.Writer) error {
 		text("filter", "waiting, active, in_progress, archived or mine")
 		ints["after"] = flags.Int64("after", 0, "item ID from the previous page's next_after")
 		limit = flags.Int("limit", 0, "page size (default and maximum 100)")
+	case "inventory":
+		text("repository", "limit the inventory to an exact author repository")
 	case "get":
 		text("reference", "item reference, or REFERENCE@COMPUTER for a card on a paired computer")
 	case "export":
@@ -186,6 +188,8 @@ func decisionCommand(ctx context.Context, args []string, out io.Writer) error {
 		return err
 	}
 	switch op {
+	case "inventory":
+		return decisionInventory(ctx, out, *address, secret, body)
 	case "export":
 		return decisionExport(ctx, out, *address, secret, body["caller"], *strs["path"])
 	}

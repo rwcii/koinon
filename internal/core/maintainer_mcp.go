@@ -129,7 +129,7 @@ func (s *Store) maintainerBoardRead(ctx context.Context, filter string, after in
 		Scan(&board.Counts.Waiting, &board.Counts.Returned, &board.Counts.InProgress, &board.Counts.OpenFYI, &board.Counts.Archived); err != nil {
 		return maintainerBoard{}, err
 	}
-	board.DecisionPage, err = decisionPage(ctx, tx, filter, nil, "", after, limit)
+	board.DecisionPage, err = decisionPage(ctx, tx, filter, nil, decisionRepositoryScope{}, after, limit)
 	return board, err
 }
 

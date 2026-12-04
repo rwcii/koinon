@@ -871,3 +871,63 @@ func TestDashboardDecisionCopyControls(t *testing.T) {
 		}
 	}
 }
+
+func TestDecisionBoardRepositoryScope(t *testing.T) {
+	d, root := startTestDaemon(t)
+	client := newActionClient(t, d, root)
+	repoA, repoB := namedRepo(t, "scope-a"), namedRepo(t, "scope-b")
+	a := joinAs(t, d.store, "codex", "synthetic-scope-a", repoA, "")
+	b := joinAs(t, d.store, "claude", "synthetic-scope-b", repoB, "")
+	unassigned := join(t, d.store, "codex", "synthetic-unassigned", "")
+	create := func(session Session, ref string, order int64) {
+		fields := DecisionFields{Title: ptr("Synthetic " + ref), Kind: ptr("decision"), Order: &order}
+		mustCreate(t, d.store, Key{session.Family, session.ID}, ref, fields)
+	}
+	for i := 0; i <= decisionBoardCards; i++ {
+		create(a, fmt.Sprintf("SC-A-%02d", i), int64(i))
+	}
+	create(a, "SC-A-ARCHIVED", 0)
+	mustVerdict(t, d.store, "SC-A-ARCHIVED", 1, "declined")
+	create(b, "SC-B-OPEN", -1)
+	create(b, "SC-B-ARCHIVED", -1)
+	mustVerdict(t, d.store, "SC-B-ARCHIVED", 1, "declined")
+	create(unassigned, "SC-UNASSIGNED", -2)
+	get := func(path string) string {
+		t.Helper()
+		page := dashboardDo(t, d, "GET", path, client.cookie, nil, nil)
+		if page.status != 200 {
+			t.Fatalf("GET %s: %d", path, page.status)
+		}
+		return page.body
+	}
+	base := "/dashboard/decisions?scope=" + url.QueryEscape("repo:"+a.Repository)
+	body := get(base)
+	cards := boardCards(body)
+	if len(cards) != decisionBoardCards || cards[0] != "SC-A-00" ||
+		!strings.Contains(body, "<b>26</b> waiting") || !strings.Contains(body, "<b>1</b> archived") ||
+		strings.Contains(body, "SC-B-OPEN") || strings.Contains(body, "SC-UNASSIGNED") || strings.Contains(body, "SC-A-ARCHIVED") {
+		t.Fatalf("first scoped page: cards %v", cards)
+	}
+	path := regexp.MustCompile(`href="([^"]+)">Next items`).FindStringSubmatch(body)
+	if len(path) != 2 {
+		t.Fatal("missing scoped pagination link")
+	}
+	if refs := boardCards(get(strings.ReplaceAll(path[1], "&amp;", "&"))); len(refs) != 1 || refs[0] != "SC-A-25" {
+		t.Fatalf("second scoped page: %v", refs)
+	}
+	archive := get(base + "&status=archived")
+	if !strings.Contains(archive, "SC-A-ARCHIVED") || strings.Contains(archive, "SC-B-ARCHIVED") {
+		t.Fatal("archive did not keep repository scope")
+	}
+	if refs := boardCards(get("/dashboard/decisions?scope=unassigned")); len(refs) != 1 || refs[0] != "SC-UNASSIGNED" {
+		t.Fatalf("unassigned cards: %v", refs)
+	}
+	if all := get("/dashboard/decisions?scope=all"); !strings.Contains(all, "SC-B-OPEN") ||
+		!strings.Contains(all, "SC-UNASSIGNED") || strings.Contains(all, "SC-A-ARCHIVED") {
+		t.Fatal("all repositories should show open work by default")
+	}
+	if body := get(base + "&ref=SC-B-OPEN"); !strings.Contains(body, `id="lookup-SC-B-OPEN"`) ||
+		!strings.Contains(body, `name="back" value="ref=SC-B-OPEN&amp;scope=`) {
+		t.Fatal("exact lookup across repositories lost its return scope")
+	}
+}

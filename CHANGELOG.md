@@ -109,6 +109,10 @@ into a dated release section when promoted to `main`.
   offer `prefix_rule` grants for `koinon check-run` across all four listed Go and `gofmt` checks,
   replacing the previous Koinon-managed raw `gofmt -l .` rule on upgrade (#903).
 
+- Scope the Decisions board to a selected repository, including open cards, counts and
+  archive pages. List in-progress cards for cleanup with the read-only `koinon decision
+  inventory` command (#914).
+
 ## 2026-12-04 — Verdict-bound actions, permission rules, sender sessions, and bounded pickup
 
 v0.13.8 adds verdict-bound Git actions, project-check permission offers, and

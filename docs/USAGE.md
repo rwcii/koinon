@@ -499,6 +499,17 @@ store. How a project cites its decisions is that project's own rule. A decision
 is recorded only in the repository that its item was created in. Recorded text is public, so
 agents write every card as public text.
 
+On the Decisions board, select a repository to scope the open cards, counts and pages.
+**All repositories** shows cross-project work. **No repository** shows cards without an
+author repository. Select **archived** for the selected scope's archive, or look up a
+specific reference from any view.
+
+`koinon decision inventory --as FAMILY:ID [--repository REPO]` reads local in-progress
+cards as JSON lines for cleanup review. Each line includes the reference, revision and
+author repository when known. It closes no cards. Check the current card and evidence
+for every approved step before recording completion. If the board changes during a walk,
+run the inventory again to pick up changes behind the cursor. Keep the output private.
+
 `koinon decision export --as FAMILY:ID PATH` writes every item, with its verdicts, snapshots and notes, live
 and deep-archived, as JSON lines to a new private file outside a Git work tree. A person or CI
 can read the file without the daemon; the board on this machine stays the source.

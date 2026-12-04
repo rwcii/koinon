@@ -528,6 +528,7 @@ const usage = `Usage: koinon install [--prefix DIR] [--state-dir DIR] [--port N]
        koinon decision withdraw --as FAMILY:ID --reference REF --if-revision N --reason TEXT --key KEY --deadline UNIX_SECONDS
        koinon decision restore --as FAMILY:ID --reference REF [--if-revision N]
        koinon decision export --as FAMILY:ID PATH
+       koinon decision inventory --as FAMILY:ID [--repository REPO]
        koinon context show [--json] [--pickup-peer NAME --pickup-base-tokens N [--pickup-window-tokens N]] [--state-dir DIR] [--address 127.0.0.1:PORT]
        koinon context set FAMILY --mode observe|native_compaction|handoff_cycle --threshold PERCENT
        koinon context enable|disable NAME
