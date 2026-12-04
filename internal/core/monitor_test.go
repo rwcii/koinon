@@ -460,3 +460,64 @@ func TestMonitorContextLimitUsesModelThreshold(t *testing.T) {
 		t.Fatalf("model threshold did not trigger alert: %+v", alerts)
 	}
 }
+
+func TestMonitorTeamMultipleCoordinators(t *testing.T) {
+	f := newPaneWatchFixture(t, "claude")
+	f.s.paneWatch.recipientFn = nil
+	ctx := context.Background()
+	l1, err := f.s.MonitorManage(ctx, MonitorRequest{Caller: f.coord, Action: "start", Kind: "team"})
+	if err != nil || len(l1.TeamRepositories) != 1 {
+		t.Fatalf("coord1 start team = %+v, err = %v", l1, err)
+	}
+	repo := l1.TeamRepositories[0]
+	coord2 := Key{Family: "codex", ID: "coord-two"}
+	if _, err := f.s.Register(ctx, Registration{
+		Family:     coord2.Family,
+		ID:         coord2.ID,
+		Repository: repo,
+		Directory:  repo,
+		TTLSeconds: 3600,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.s.MonitorManage(ctx, MonitorRequest{Caller: coord2, Action: "start", Kind: "team"}); err != nil {
+		t.Fatal(err)
+	}
+	// Both coordinators stay subscribed without overwriting each other.
+	l1, err = f.s.MonitorManage(ctx, MonitorRequest{Caller: f.coord, Action: "list"})
+	if err != nil || len(l1.TeamRepositories) != 1 || l1.TeamRepositories[0] != repo {
+		t.Fatalf("coord1 team subs = %+v, err = %v", l1, err)
+	}
+	l2, err := f.s.MonitorManage(ctx, MonitorRequest{Caller: coord2, Action: "list"})
+	if err != nil || len(l2.TeamRepositories) != 1 || l2.TeamRepositories[0] != repo {
+		t.Fatalf("coord2 team subs = %+v, err = %v", l2, err)
+	}
+	// A hook alert reaches both coordinators.
+	if err := f.s.ReportHookPaneAlert(ctx, f.member, paneAlertPermission, "Allow command?", "ev-multi-1"); err != nil {
+		t.Fatal(err)
+	}
+	a1 := f.coordAlerts(t)
+	ib2, err := f.s.ReadInbox(ctx, coord2, 0, 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(a1) != 1 || len(ib2.Messages) != 1 ||
+		!strings.Contains(a1[0].Body, "[permission_prompt]") ||
+		!strings.Contains(ib2.Messages[0].Body, "[permission_prompt]") {
+		t.Fatalf("expected both coordinators to get permission_prompt: coord1=%+v coord2=%+v", a1, ib2.Messages)
+	}
+	// Stopping coord1 leaves coord2 subscribed and receiving alerts.
+	if _, err := f.s.MonitorManage(ctx, MonitorRequest{Caller: f.coord, Action: "stop", Kind: "team"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.s.ReportHookPaneAlert(ctx, f.member, paneAlertPermission, "Allow second?", "ev-multi-2"); err != nil {
+		t.Fatal(err)
+	}
+	if got := len(f.coordAlerts(t)); got != 1 {
+		t.Fatalf("stopped coord1 still got alert: %d", got)
+	}
+	ib2, err = f.s.ReadInbox(ctx, coord2, 0, 50)
+	if err != nil || len(ib2.Messages) != 2 {
+		t.Fatalf("coord2 missed alert after coord1 stopped: %+v %v", ib2.Messages, err)
+	}
+}

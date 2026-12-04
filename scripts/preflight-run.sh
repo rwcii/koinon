@@ -320,7 +320,7 @@ exec 9>"$cache/lock"
 if command -v flock >/dev/null; then
 	flock 9 || die "cannot lock review evidence"
 elif command -v perl >/dev/null; then
-	perl -e 'open my $lock, "<&=9" or die $!; flock $lock, 2 or die $!' ||
+	perl -e 'open my $lock, ">&=9" or die $!; flock $lock, 2 or die $!' ||
 		die "cannot lock review evidence"
 else
 	die "flock or Perl is required to lock review evidence"

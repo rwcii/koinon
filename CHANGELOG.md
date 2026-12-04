@@ -47,7 +47,7 @@ into a dated release section when promoted to `main`.
   `POST /v1/monitor/event`. Hooks report permission waits first (`koinon hook claude-notification`
   for Claude Code), while the daemon's out-of-model pane watcher covers fallback families
   (`agy`, `codex`, `grok`, `opencode`, `deepseek`) plus usage-limit/model dialogs, debounced
-  unsent input, and busy stalls, all deduplicated in memory and delivered as `pane_alert`
+  unsent input, and unchanged busy output (`unchanged_output`), all deduplicated in memory and delivered as `pane_alert`
   notices through the existing content-free wake pipeline with zero timed model wakes. Member
   idle transitions, context-limit crossings, and host-side GitHub PR/CI check state changes
   (with fixed aggregate check statuses and a daemon-wide cap of 10 active PR subscriptions)

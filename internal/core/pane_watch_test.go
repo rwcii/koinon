@@ -313,7 +313,7 @@ func TestPaneWatchStallAndQuietTeam(t *testing.T) {
 	f.now = f.now.Add(1 * time.Minute)
 	f.s.paneWatchStep(ctx)
 	alerts := f.coordAlerts(t)
-	if len(alerts) != 1 || !strings.Contains(alerts[0].Body, "["+paneAlertStall+"]") {
+	if len(alerts) != 1 || !strings.Contains(alerts[0].Body, "["+paneAlertUnchangedOutput+"]") {
 		t.Fatalf("expected 1 stall alert, got: %+v", alerts)
 	}
 }
@@ -382,7 +382,7 @@ func TestPaneWatchUsesFreshActivityWhenScreenIsQuiet(t *testing.T) {
 	f.now = f.now.Add(paneWatchInterval)
 	f.s.paneWatchStep(ctx)
 	alerts := f.coordAlerts(t)
-	if len(alerts) != 1 || !strings.Contains(alerts[0].Body, "["+paneAlertStall+"]") {
+	if len(alerts) != 1 || !strings.Contains(alerts[0].Body, "["+paneAlertUnchangedOutput+"]") {
 		t.Fatalf("expected only a busy stall alert: %+v", alerts)
 	}
 }

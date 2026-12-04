@@ -1034,6 +1034,14 @@ func TestPreflightWorkerDeadlineGNUFallback(t *testing.T) {
 		}
 	}
 	_ = os.Symlink(timeoutBin, filepath.Join(noPerlBin, filepath.Base(timeoutBin)))
+	// macOS has no flock(1) by default; provide a shim in noPerlBin so the GNU-timeout test
+	// reaches the worker deadline path when perl is shadowed out.
+	if !seen["flock"] {
+		shim := filepath.Join(noPerlBin, "flock")
+		if err := os.WriteFile(shim, []byte("#!/bin/sh\nexit 0\n"), 0755); err != nil {
+			t.Fatal(err)
+		}
+	}
 
 	cases := []struct {
 		name       string
@@ -1071,6 +1079,52 @@ func TestPreflightWorkerDeadlineGNUFallback(t *testing.T) {
 				t.Fatalf("%s: lenses=%v out=%s", tc.name, lenses, out)
 			}
 		})
+	}
+}
+
+// #917: when flock(1) is absent (as on macOS), preflight-run.sh locks fd 9 through Perl.
+func TestPreflightRunPerlLockFallback(t *testing.T) {
+	if _, err := exec.LookPath("perl"); err != nil {
+		t.Skip("perl not installed")
+	}
+	noFlockBin := t.TempDir()
+	seen := map[string]bool{"flock": true}
+	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			continue
+		}
+		for _, entry := range entries {
+			name := entry.Name()
+			if seen[name] {
+				continue
+			}
+			seen[name] = true
+			_ = os.Symlink(filepath.Join(dir, name), filepath.Join(noFlockBin, name))
+		}
+	}
+	e := newGateEnv(t)
+	repo := gateRepository(t, e, true)
+	reports := t.TempDir()
+	out, err := e.run(t, repo, "preflight-run.sh", []string{
+		"PATH=" + e.bin + string(os.PathListSeparator) + noFlockBin,
+		"PREFLIGHT_REPORTS=" + reports,
+	}, "--base", "base")
+	if err != nil {
+		t.Fatalf("perl lock fallback failed: %v %s", err, out)
+	}
+	result := readResult(t, reports)
+	if result["approved"] != true {
+		t.Fatalf("perl lock fallback result = %v, out=%s", result, out)
+	}
+	locks, err := filepath.Glob(filepath.Join(reports, "content-v1", "*", "lock"))
+	if err != nil || len(locks) != 1 {
+		t.Fatalf("lock files = %v, err = %v", locks, err)
+	}
+	// Verify Perl's write-mode fd 9 lock actually acquires an exclusive lock on the lock file.
+	lockCheck := exec.Command("sh", "-c", `exec 9>"$1"; perl -e 'open my $lock, ">&=9" or die $!; flock $lock, 6 or die $!'`, "sh", locks[0])
+	if checkOut, err := lockCheck.CombinedOutput(); err != nil {
+		t.Fatalf("perl fd 9 exclusive lock check failed: %v %s", err, checkOut)
 	}
 }
 

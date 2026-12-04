@@ -244,7 +244,7 @@ coordinate
 	}
 	ctx := InspectionContext{Family: "codex", Scope: "project", ProjectRoot: root, Repository: "/synthetic/common"}
 	got := (Inspector{}).InspectItem(c, ctx, "skill.coordinate", nil).Facts
-	if got == nil || got.State != "valid" || got.Reason != "" {
-		t.Fatalf("retired coordinate facts = %+v, want valid with empty reason", got)
+	if got == nil || got.State != "present-valid" || got.Reason != "" {
+		t.Fatalf("retired coordinate facts = %+v, want present-valid with empty reason", got)
 	}
 }

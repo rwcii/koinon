@@ -271,6 +271,12 @@ func terminalVerified(s Session) bool {
 // or a terminal that cannot be attributed, is refused.
 func (s *Store) Observe(ctx context.Context, o Observation) error {
 	now := s.now().UnixMilli()
+	if o.Context != nil && o.Context.Source == "claude_statusline" && o.Context.CLIVersion != "" && !cliVersionPattern.MatchString(o.Context.CLIVersion) {
+		// Drop only an unexpected Claude CLI version string rather than rejecting the whole observation.
+		copied := *o.Context
+		copied.CLIVersion = ""
+		o.Context = &copied
+	}
 	groups := map[string]*ObservedValue{"model": o.Model, "context": o.Context, "activity": o.Activity, "terminal": o.Terminal, "naming": o.Naming}
 	present := 0
 	for group, v := range groups {

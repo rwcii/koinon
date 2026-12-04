@@ -465,3 +465,30 @@ func TestRejectedContextSameTickDoesNotClearShrink(t *testing.T) {
 		t.Fatalf("rejected context was registered under the new model: %+v", got)
 	}
 }
+
+func TestObserveDropsInvalidCLIVersionKeepsObservation(t *testing.T) {
+	s, _ := testStore(t)
+	now := s.now().UnixMilli()
+	k := Key{Family: "claude", ID: "claude-invalid-ver"}
+	join(t, s, k.Family, k.ID, "")
+	if err := s.Observe(context.Background(), Observation{
+		Caller: k,
+		Model:  &ObservedValue{Source: "claude_statusline", At: now, ID: "claude-opus-4-6"},
+		Context: &ObservedValue{
+			Source: "claude_statusline", At: now, CLIVersion: "2.1.0~rc1",
+			LimitTokens: int64p(1_000_000), UsedTokens: int64p(50_000), OccupiedTokens: int64p(50_000), UsedPercent: float64p(5.0),
+		},
+	}); err != nil {
+		t.Fatalf("unexpected error for invalid cli_version: %v", err)
+	}
+	obs := s.sessionObservations(context.Background(), Session{Family: k.Family, ID: k.ID, State: "active"})
+	if obs["model"].Value == nil || obs["model"].Value.ID != "claude-opus-4-6" {
+		t.Fatalf("model observation dropped: %+v", obs["model"])
+	}
+	if obs["context"].Value == nil || obs["context"].Value.UsedTokens == nil || *obs["context"].Value.UsedTokens != 50_000 {
+		t.Fatalf("context observation dropped: %+v", obs["context"])
+	}
+	if obs["context"].Value.CLIVersion != "" {
+		t.Fatalf("invalid cli_version was not cleared: %q", obs["context"].Value.CLIVersion)
+	}
+}

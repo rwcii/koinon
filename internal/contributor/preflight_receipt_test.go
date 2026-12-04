@@ -1,9 +1,11 @@
 package contributor
 
 import (
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 )
@@ -277,9 +279,32 @@ func TestPreflightPublishKeepsEarlierRejectAcrossEffortAndAllowsNewModelIdentity
 	// 2. Rerunning with CLAUDE_CODE_EFFORT_LEVEL=x (outside the review identity) must NOT
 	// start a fresh review or clear the earlier rejection.
 	e.write(t, "verdict-security", "APPROVE")
-	if out, err := e.run(t, repo, "preflight-run.sh", append(env, "CLAUDE_CODE_EFFORT_LEVEL=x", "ANTHROPIC_BASE_URL=https://example.invalid"), "--base", "origin/develop"); err == nil ||
-		!strings.Contains(out, "security rejects") || strings.Count(e.read("workers"), "lens=") != 2 {
+	out, err := e.run(t, repo, "preflight-run.sh", append(env, "CLAUDE_CODE_EFFORT_LEVEL=x", "ANTHROPIC_BASE_URL=https://example.invalid"), "--base", "origin/develop")
+	exit, _ := err.(*exec.ExitError)
+	if exit == nil || exit.ExitCode() != 1 ||
+		!strings.Contains(out, "kept completed security review") || strings.Count(e.read("workers"), "lens=") != 2 {
 		t.Fatalf("effort/base-url change cleared earlier rejection: %v %s", err, out)
+	}
+	results, _ := filepath.Glob(filepath.Join(reports, head, "*", "result.json"))
+	if len(results) != 2 {
+		t.Fatalf("expected two run result.json files, got %v", results)
+	}
+	sort.Strings(results)
+	rawResult, err := os.ReadFile(results[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var keptResult map[string]any
+	if err := json.Unmarshal(rawResult, &keptResult); err != nil {
+		t.Fatal(err)
+	}
+	lenses, _ := keptResult["lenses"].([]any)
+	if keptResult["approved"] != false || len(lenses) == 0 {
+		t.Fatalf("cached rerun did not keep security reject: %s", rawResult)
+	}
+	first, _ := lenses[0].(map[string]any)
+	if first["lens"] != "security" || first["verdict"] != "reject" {
+		t.Fatalf("cached rerun did not keep security reject: %s", rawResult)
 	}
 	if out, err := e.run(t, repo, "preflight-publish.sh", env, "42"); err != nil ||
 		!strings.Contains(out, "failure on "+head) {

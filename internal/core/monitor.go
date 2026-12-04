@@ -82,10 +82,16 @@ type prSnapshot struct {
 	ChecksDigest  string
 }
 
+// teamMonitorKey identifies one session's team alert subscription in a repository.
+type teamMonitorKey struct {
+	subscriber Key
+	repo       string
+}
+
 // monitorState holds in-memory team and PR/CI push subscriptions tied to active sessions.
 type monitorState struct {
 	mu       sync.Mutex
-	teamSubs map[string]Key
+	teamSubs map[teamMonitorKey]struct{}
 	prSubs   map[prMonitorKey]*prMonitorSub
 	fetchPR  func(ctx context.Context, repo string, pr int) (prSnapshot, error)
 }
@@ -107,14 +113,15 @@ func (s *Store) MonitorManage(ctx context.Context, req MonitorRequest) (MonitorR
 			if session.Repository == "" {
 				return MonitorResult{}, Refusal{Code: "no_repository", Message: "team monitoring requires a session registered in a repository"}
 			}
+			k := teamMonitorKey{subscriber: req.Caller, repo: session.Repository}
 			s.monitor.mu.Lock()
 			if s.monitor.teamSubs == nil {
-				s.monitor.teamSubs = map[string]Key{}
+				s.monitor.teamSubs = map[teamMonitorKey]struct{}{}
 			}
 			if req.Action == "start" {
-				s.monitor.teamSubs[session.Repository] = req.Caller
-			} else if s.monitor.teamSubs[session.Repository] == req.Caller {
-				delete(s.monitor.teamSubs, session.Repository)
+				s.monitor.teamSubs[k] = struct{}{}
+			} else {
+				delete(s.monitor.teamSubs, k)
 			}
 			s.monitor.mu.Unlock()
 		case "pr":
@@ -155,9 +162,9 @@ func (s *Store) monitorListFor(caller Key) MonitorResult {
 	s.monitor.mu.Lock()
 	defer s.monitor.mu.Unlock()
 	result := MonitorResult{TeamRepositories: []string{}, PRs: []PRMonitorEntry{}}
-	for repo, sub := range s.monitor.teamSubs {
-		if sub == caller {
-			result.TeamRepositories = append(result.TeamRepositories, repo)
+	for k := range s.monitor.teamSubs {
+		if k.subscriber == caller {
+			result.TeamRepositories = append(result.TeamRepositories, k.repo)
 		}
 	}
 	sort.Strings(result.TeamRepositories)
@@ -175,24 +182,37 @@ func (s *Store) monitorListFor(caller Key) MonitorResult {
 	return result
 }
 
-func (s *Store) teamMonitorRecipient(ctx context.Context, repo string) (Key, bool) {
+func (s *Store) teamMonitorRecipients(ctx context.Context, repo string) []Key {
 	s.monitor.mu.Lock()
-	sub, ok := s.monitor.teamSubs[repo]
-	s.monitor.mu.Unlock()
-	if !ok {
-		return Key{}, false
-	}
-	nowMS := s.now().UnixMilli()
-	session, err := scanSession(s.db.QueryRowContext(ctx, sessionQuery+` WHERE s.family=? AND s.id=?`, sub.Family, sub.ID), nowMS)
-	if err != nil || session.State != "active" {
-		s.monitor.mu.Lock()
-		if s.monitor.teamSubs[repo] == sub {
-			delete(s.monitor.teamSubs, repo)
+	var subs []Key
+	for k := range s.monitor.teamSubs {
+		if k.repo == repo {
+			subs = append(subs, k.subscriber)
 		}
-		s.monitor.mu.Unlock()
-		return Key{}, false
 	}
-	return sub, true
+	s.monitor.mu.Unlock()
+	if len(subs) == 0 {
+		return nil
+	}
+	slices.SortFunc(subs, func(a, b Key) int {
+		if a.Family != b.Family {
+			return strings.Compare(a.Family, b.Family)
+		}
+		return strings.Compare(a.ID, b.ID)
+	})
+	nowMS := s.now().UnixMilli()
+	var active []Key
+	for _, sub := range subs {
+		session, err := scanSession(s.db.QueryRowContext(ctx, sessionQuery+` WHERE s.family=? AND s.id=?`, sub.Family, sub.ID), nowMS)
+		if err != nil || session.State != "active" {
+			s.monitor.mu.Lock()
+			delete(s.monitor.teamSubs, teamMonitorKey{subscriber: sub, repo: repo})
+			s.monitor.mu.Unlock()
+			continue
+		}
+		active = append(active, sub)
+	}
+	return active
 }
 
 // onObservationMonitor emits event-driven member_idle and context_limit push alerts
@@ -201,8 +221,8 @@ func (s *Store) onObservationMonitor(ctx context.Context, session Session, prevA
 	if session.Repository == "" {
 		return
 	}
-	recipient, ok := s.paneAlertRecipient(ctx, session.Repository)
-	if !ok {
+	recipients := s.paneAlertRecipients(ctx, session.Repository)
+	if len(recipients) == 0 {
 		return
 	}
 	member := watchedMember{
@@ -212,41 +232,47 @@ func (s *Store) onObservationMonitor(ctx context.Context, session Session, prevA
 		holdsAddr:  session.HoldsAddress,
 		repository: session.Repository,
 	}
-	if isPaneAlertRecipient(member, recipient) {
-		return
-	}
 	now := s.now()
-	if o.Activity != nil {
-		s.updateMemberIdleAlert(ctx, now, recipient, member, prevActivity, *o.Activity)
-	}
+	var ctxActive bool
+	var ctxReached bool
+	var ctxDigest, ctxSummary string
 	if o.Context != nil && !s.activeCycleMembers(ctx)[member.key] {
 		enables, err := s.contextEnables(ctx)
-		if err != nil {
-			return
-		}
-		threshold := s.sessionContextPolicy(member.key, enables[member.key], now.UnixMilli()).Threshold
-		reached := false
-		summary := ""
-		if o.Context.UsedPercent != nil && *o.Context.UsedPercent >= float64(threshold) {
-			reached = true
-			summary = fmt.Sprintf("context usage reached %.1f%% (threshold %d%%)", *o.Context.UsedPercent, threshold)
-		} else if o.Context.UsedTokens != nil && o.Context.LimitTokens != nil && *o.Context.LimitTokens > 0 {
-			pct := 100 * float64(*o.Context.UsedTokens) / float64(*o.Context.LimitTokens)
-			if pct >= float64(threshold) {
-				reached = true
-				summary = fmt.Sprintf("context usage reached %.1f%% (%d/%d tokens, threshold %d%%)",
-					pct, *o.Context.UsedTokens, *o.Context.LimitTokens, threshold)
+		if err == nil {
+			ctxActive = true
+			threshold := s.sessionContextPolicy(member.key, enables[member.key], now.UnixMilli()).Threshold
+			if o.Context.UsedPercent != nil && *o.Context.UsedPercent >= float64(threshold) {
+				ctxReached = true
+				ctxSummary = fmt.Sprintf("context usage reached %.1f%% (threshold %d%%)", *o.Context.UsedPercent, threshold)
+			} else if o.Context.UsedTokens != nil && o.Context.LimitTokens != nil && *o.Context.LimitTokens > 0 {
+				pct := 100 * float64(*o.Context.UsedTokens) / float64(*o.Context.LimitTokens)
+				if pct >= float64(threshold) {
+					ctxReached = true
+					ctxSummary = fmt.Sprintf("context usage reached %.1f%% (%d/%d tokens, threshold %d%%)",
+						pct, *o.Context.UsedTokens, *o.Context.LimitTokens, threshold)
+				}
+			}
+			if ctxReached {
+				epoch := o.Context.Epoch
+				if epoch == "" {
+					epoch = strconv.FormatInt(threshold, 10)
+				}
+				ctxDigest = paneDigest("context_limit:" + epoch)
 			}
 		}
-		if reached {
-			epoch := o.Context.Epoch
-			if epoch == "" {
-				epoch = strconv.FormatInt(threshold, 10)
-			}
-			digest := paneDigest("context_limit:" + epoch)
-			_ = s.deliverPaneAlert(ctx, now, recipient, member, paneAlertContextLimit, digest, summary, false, "")
-		} else {
-			s.clearPaneAlert(member.key, paneAlertContextLimit)
+	}
+	if ctxActive && !ctxReached {
+		s.clearPaneAlert(member.key, paneAlertContextLimit)
+	}
+	for _, recipient := range recipients {
+		if isPaneAlertRecipient(member, recipient) {
+			continue
+		}
+		if o.Activity != nil {
+			s.updateMemberIdleAlert(ctx, now, recipient, member, prevActivity, *o.Activity)
+		}
+		if ctxActive && ctxReached {
+			_ = s.deliverPaneAlert(ctx, now, recipient, member, paneAlertContextLimit, ctxDigest, ctxSummary, false, "")
 		}
 	}
 }

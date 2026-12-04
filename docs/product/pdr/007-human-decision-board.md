@@ -444,6 +444,13 @@ sends the empty list again.
 
 1. A stored per-recipient record with an acknowledgement survives crashes and repeats.
 
+**Repository scope and in-progress inventory (#914 — agents' design):** No maintainer decision
+found; agents' design (2026-12-04). The dashboard Decisions view accepts `scope=all` (default),
+`scope=unassigned` (items with an empty `author_participant`), or `scope=repo:PATH` (unknown or
+malformed values return HTTP 400), filtering open cards, counts, and archive pages to the
+selected repository scope; `koinon decision inventory` lists in-progress items read-only for
+cleanup.
+
 ### User Impact
 
 The maintainer decides once; each named agent receives the verdict without a terminal relay.
@@ -484,3 +491,4 @@ blocks, which the maintainer copies into a terminal, hold printable ASCII only. 
 | 2026-11-25 | Executive summary: the board is built (#353, #358, #360) (#822) |
 | 2026-11-27 | Decision 2: the board names its computer and each verdict form its card, the refresh holds under the pointer and a selection, and the verdict audit names the page's Host (#800) |
 | 2026-11-28 | Decision 4: a `decision` or `task` card with no recipients that left them out gets a form note; Decision 1 points to it (#805) |
+| 2026-12-04 | Decision 4: record repository `scope` filtering on the Decisions board and read-only `koinon decision inventory` (#914, agents' design) |

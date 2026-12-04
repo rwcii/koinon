@@ -77,13 +77,13 @@ Decision 3).
 
 Every Koinon monitor uses push wakes — permission prompts, CI and check results, PR state,
 a member going idle or reaching its context limit, usage-limit or model dialogs, unsent
-input, and stalls (PDR 002, Decision 5; #892). Do not build a timed polling loop or a timed model wake.
+input, and unchanged busy output (`unchanged_output`; PDR 002, Decision 5; #892). Do not build a timed polling loop or a timed model wake.
 
 1. At the start of coordination, subscribe to your repository's team alerts with the `monitor`
    tool (`action: "start"`, `kind: "team"`) or `koinon monitor team start --as FAMILY:ID`.
 2. Hooks report permission waits first (such as Claude Code's `Notification` hook,
    `koinon hook claude-notification`). For families whose hooks do not report permission
-   waits, and for dialogs, unsent input, and stalls, Koinon's daemon runs the out-of-model
+   waits, and for dialogs, unsent input, and unchanged busy output, Koinon's daemon runs the out-of-model
    pane fallback and sends one deduplicated `pane_alert` inbox notice per new wait. The same
    wait gets no second wake.
 3. To watch a pull request's state and CI checks without polling, subscribe with `monitor`
@@ -129,7 +129,7 @@ When a push alert, inbox message, or verdict arrives (or at a maintainer-request
    recipient, or read each card that you track with `decision_get` at each check, because a
    declined decision and a completed or declined task go to `archived` at once.
 2. Check any member pane that a push alert names (permission prompt, dialog, unsent input,
-   stall, idle, or context limit). For a member near its limit: when its managed cycle is on,
+   unchanged output, idle, or context limit). For a member near its limit: when its managed cycle is on,
    the cycle runs; otherwise run the `peer-tmux` handoff, reset and pickup steps; a family that
    compacts itself needs no step.
 3. At a wait, check the blocking fact in that turn or ask the seat that owns it. Check the

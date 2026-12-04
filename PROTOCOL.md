@@ -3421,9 +3421,13 @@ from elsewhere. Peer message bodies appear here, escaped, and nowhere else outsi
   `ref` is set, a Clear link returns to the view without it.
   Each count links to `status=waiting`,
   `returned`, `in_progress`, `fyi` or `archived`, which lists only the cards of that status, or only the
-  archive for `archived`; an `all` link removes it. The counts stay totals under a filter, the
-  current filter's link carries `aria-current="true"`, and the lookup form, reference and page
-  links and a verdict's redirect keep it. An unknown `status` is 400), `memory` (per store:
+  archive for `archived`; an `all` link removes it. `scope=all` (default when empty),
+  `scope=unassigned` (items with an empty `author_participant`), or `scope=repo:PATH` filters
+  the open cards, counts, and archive pages to that repository scope; an unknown or malformed
+  `scope` is 400 (#914). The counts stay totals under a `status` filter (within the active
+  `scope`), the current filter's link carries `aria-current="true"`, and the lookup form,
+  reference and page links and a verdict's redirect keep both `status` and `scope`. An unknown
+  `status` is 400), `memory` (per store:
   head, floor, entries and logical bytes against their ceilings, consumers, work debt and
   maintenance, 50 stores per page; with `store=REPOSITORY`, that store's entries, newest first,
   50 per page with `before=SEQ`: sequence, time, type, scope, path, writer, author, body, state
@@ -4136,7 +4140,8 @@ unavailable. Private diagnostics exclude raw credentials and message bodies.
 - `POST /v1/monitor`: authenticated session request `{caller, action, kind, repo?, pr?}`.
   `action` is `"start"`, `"stop"`, or `"list"`. `kind` is `"team"` (subscribes the calling
   session to repository team alerts over proven panes, with Claude hook-first and pane
-  fallback) or `"pr"` (subscribes to host-side GitHub PR state, head, and aggregate CI check
+  fallback; multiple sessions in the same repository may each subscribe and each receives
+  alerts for other members) or `"pr"` (subscribes to host-side GitHub PR state, head, and aggregate CI check
   transitions for `OWNER/REPO` and `pr`, excluding GitHub lazy mergeability). PR
   subscriptions are capped daemon-wide at 10 active `(subscriber, repository, PR)` entries
   with idempotent starts to protect the user's shared GitHub API quota (refused with
@@ -4157,5 +4162,5 @@ unavailable. Private diagnostics exclude raw credentials and message bodies.
   usage-limit, and composer notices carry fixed text identifying the member and pane without
   pane excerpts or deduplication digests in the inbox. PR notices use a PR-specific header
   and fixed aggregate check statuses (check names stay out of inbox notices). Alert kinds:
-  `permission_prompt`, `limit_or_model_dialog`, `unsent_input`, `stall`, `member_idle`,
+  `permission_prompt`, `limit_or_model_dialog`, `unsent_input`, `unchanged_output`, `member_idle`,
   `context_limit`, `pr_state`, and `pr_checks`.

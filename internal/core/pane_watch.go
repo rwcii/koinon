@@ -19,10 +19,10 @@ import (
 const paneAlertKind = "pane_alert"
 
 const (
-	paneAlertPermission  = "permission_prompt"
-	paneAlertLimitDialog = "limit_or_model_dialog"
-	paneAlertUnsentInput = "unsent_input"
-	paneAlertStall       = "stall"
+	paneAlertPermission      = "permission_prompt"
+	paneAlertLimitDialog     = "limit_or_model_dialog"
+	paneAlertUnsentInput     = "unsent_input"
+	paneAlertUnchangedOutput = "unchanged_output"
 )
 
 const (
@@ -32,8 +32,14 @@ const (
 )
 
 type paneAlertKey struct {
-	member Key
-	kind   string
+	recipient Key
+	member    Key
+	kind      string
+}
+
+type paneRecipientMemberKey struct {
+	recipient Key
+	member    Key
 }
 
 type paneUnsentSeen struct {
@@ -46,12 +52,12 @@ type paneStallSeen struct {
 	since    time.Time
 }
 
-// paneWatchState holds in-memory deduplication, unsent-input debounce, and stall timers
+// paneWatchState holds in-memory deduplication, unsent-input debounce, and unchanged-output timers
 // for the daemon's host-side team pane watcher (#892).
 type paneWatchState struct {
 	mu             sync.Mutex
 	active         map[paneAlertKey]paneAlertSeen
-	idlePending    map[Key]string
+	idlePending    map[paneRecipientMemberKey]string
 	unsent         map[Key]paneUnsentSeen
 	stall          map[Key]paneStallSeen
 	recipientFn    func(ctx context.Context, repo string) (Key, bool)
@@ -80,17 +86,19 @@ type watchedMember struct {
 	wakeTarget string
 }
 
-// paneAlertRecipient returns the inbox recipient that receives pane_alert notices for repo,
-// or ok=false when no coordinator is registered for repo. Kept isolated behind one function
-// so the PANE-ALERT-RECIPIENT decision changes only this lookup (#892).
-func (s *Store) paneAlertRecipient(ctx context.Context, repo string) (Key, bool) {
+// paneAlertRecipients returns the active inbox recipients that receive pane_alert notices
+// for repo (#892). Kept isolated behind one function so recipient routing stays centralized.
+func (s *Store) paneAlertRecipients(ctx context.Context, repo string) []Key {
 	s.paneWatch.mu.Lock()
 	fn := s.paneWatch.recipientFn
 	s.paneWatch.mu.Unlock()
 	if fn != nil {
-		return fn(ctx, repo)
+		if k, ok := fn(ctx, repo); ok {
+			return []Key{k}
+		}
+		return nil
 	}
-	return s.teamMonitorRecipient(ctx, repo)
+	return s.teamMonitorRecipients(ctx, repo)
 }
 
 func (s *Store) paneStallLimit() time.Duration {
@@ -147,12 +155,22 @@ func (s *Store) paneWatchStep(ctx context.Context) {
 
 	inCycle := s.activeCycleMembers(ctx)
 	for repo, team := range byRepo {
-		recipient, ok := s.paneAlertRecipient(ctx, repo)
-		if !ok {
+		recipients := s.paneAlertRecipients(ctx, repo)
+		if len(recipients) == 0 {
 			continue
 		}
 		for _, member := range team {
-			if isPaneAlertRecipient(member, recipient) || inCycle[member.key] {
+			if inCycle[member.key] {
+				s.clearMemberPaneWatch(member.key)
+				continue
+			}
+			var targets []Key
+			for _, r := range recipients {
+				if !isPaneAlertRecipient(member, r) {
+					targets = append(targets, r)
+				}
+			}
+			if len(targets) == 0 {
 				s.clearMemberPaneWatch(member.key)
 				continue
 			}
@@ -166,7 +184,7 @@ func (s *Store) paneWatchStep(ctx context.Context) {
 				view := s.sessionObservations(ctx, session)["activity"]
 				obs.busy = view.Value != nil && view.Value.State == "busy"
 			}
-			s.evaluatePaneAlerts(ctx, now, recipient, member, obs)
+			s.evaluatePaneAlerts(ctx, now, targets, member, obs)
 		}
 	}
 }
@@ -189,8 +207,14 @@ func (s *Store) ReportHookPaneAlert(ctx context.Context, memberKey Key, kind, ex
 	if !found {
 		return ErrMissing
 	}
-	recipient, ok := s.paneAlertRecipient(ctx, member.repository)
-	if !ok || isPaneAlertRecipient(member, recipient) {
+	recipients := s.paneAlertRecipients(ctx, member.repository)
+	var targets []Key
+	for _, r := range recipients {
+		if !isPaneAlertRecipient(member, r) {
+			targets = append(targets, r)
+		}
+	}
+	if len(targets) == 0 {
 		return nil
 	}
 	if s.activeCycleMembers(ctx)[member.key] {
@@ -208,7 +232,14 @@ func (s *Store) ReportHookPaneAlert(ctx context.Context, memberKey Key, kind, ex
 			}
 		}
 	}
-	return s.deliverPaneAlert(ctx, now, recipient, member, kind, paneDigest(excerpt), "", hookOnly, eventID)
+	digest := paneDigest(excerpt)
+	var firstErr error
+	for _, recipient := range targets {
+		if err := s.deliverPaneAlert(ctx, now, recipient, member, kind, digest, "", hookOnly, eventID); err != nil && firstErr == nil {
+			firstErr = err
+		}
+	}
+	return firstErr
 }
 
 func (s *Store) activeHookMember(ctx context.Context, nowMS int64, key Key) (watchedMember, bool, error) {
@@ -285,30 +316,34 @@ func (s *Store) captureWatchedPane(ctx context.Context, member watchedMember) (s
 	return h.tmux(callCtx, member.socket, "capture-pane", "-p", "-e", "-J", "-t", member.pane)
 }
 
-func (s *Store) evaluatePaneAlerts(ctx context.Context, now time.Time, recipient Key, member watchedMember, obs paneObservation) {
-	s.updatePaneDialog(ctx, now, recipient, member, paneAlertPermission, obs.permissionPrompt)
-	s.updatePaneDialog(ctx, now, recipient, member, paneAlertLimitDialog, obs.limitDialog)
+func (s *Store) evaluatePaneAlerts(ctx context.Context, now time.Time, recipients []Key, member watchedMember, obs paneObservation) {
+	s.updatePaneDialog(ctx, now, recipients, member, paneAlertPermission, obs.permissionPrompt)
+	s.updatePaneDialog(ctx, now, recipients, member, paneAlertLimitDialog, obs.limitDialog)
 
 	// Unsent input must persist across consecutive polls.
 	if obs.unsentInput != "" && obs.permissionPrompt == "" && obs.limitDialog == "" && !obs.busy {
 		digest := paneDigest(obs.unsentInput)
 		if s.recordUnsentTick(member.key, digest) >= paneUnsentConfirmTicks {
-			_ = s.deliverPaneAlert(ctx, now, recipient, member, paneAlertUnsentInput, digest, "", false, "")
+			for _, recipient := range recipients {
+				_ = s.deliverPaneAlert(ctx, now, recipient, member, paneAlertUnsentInput, digest, "", false, "")
+			}
 		}
 	} else {
 		s.clearUnsent(member.key)
 		s.clearPaneAlert(member.key, paneAlertUnsentInput)
 	}
 
-	// A busy stall requires unchanged output and no dialog.
+	// Unchanged busy output requires unchanged checksum and no dialog.
 	if obs.busy && obs.permissionPrompt == "" && obs.limitDialog == "" {
-		if stalledFor, ok := s.recordBusyChecksum(member.key, obs.checksum, now); ok && stalledFor >= s.paneStallLimit() {
-			summary := fmt.Sprintf("Pane busy with unchanged output for %s.", stalledFor.Round(time.Second))
-			_ = s.deliverPaneAlert(ctx, now, recipient, member, paneAlertStall, obs.checksum, summary, false, "")
+		if unchangedFor, ok := s.recordBusyChecksum(member.key, obs.checksum, now); ok && unchangedFor >= s.paneStallLimit() {
+			summary := fmt.Sprintf("Pane busy with unchanged output for %s.", unchangedFor.Round(time.Second))
+			for _, recipient := range recipients {
+				_ = s.deliverPaneAlert(ctx, now, recipient, member, paneAlertUnchangedOutput, obs.checksum, summary, false, "")
+			}
 		}
 	} else {
 		s.clearStall(member.key)
-		s.clearPaneAlert(member.key, paneAlertStall)
+		s.clearPaneAlert(member.key, paneAlertUnchangedOutput)
 	}
 }
 
@@ -319,12 +354,15 @@ type paneAlertSeen struct {
 	at       time.Time
 }
 
-func (s *Store) updatePaneDialog(ctx context.Context, now time.Time, recipient Key, member watchedMember, kind, dialog string) {
+func (s *Store) updatePaneDialog(ctx context.Context, now time.Time, recipients []Key, member watchedMember, kind, dialog string) {
 	if dialog == "" {
 		s.clearPaneAlert(member.key, kind)
 		return
 	}
-	_ = s.deliverPaneAlert(ctx, now, recipient, member, kind, paneDigest(dialog), "", false, "")
+	digest := paneDigest(dialog)
+	for _, recipient := range recipients {
+		_ = s.deliverPaneAlert(ctx, now, recipient, member, kind, digest, "", false, "")
+	}
 }
 
 func (s *Store) deliverPaneAlert(ctx context.Context, now time.Time, recipient Key, member watchedMember, kind, digest, summary string, hookOnly bool, eventID string) error {
@@ -333,7 +371,7 @@ func (s *Store) deliverPaneAlert(ctx context.Context, now time.Time, recipient K
 	if s.paneWatch.active == nil {
 		s.paneWatch.active = map[paneAlertKey]paneAlertSeen{}
 	}
-	k := paneAlertKey{member: member.key, kind: kind}
+	k := paneAlertKey{recipient: recipient, member: member.key, kind: kind}
 	previous, exists := s.paneWatch.active[k]
 	if exists && previous.hookOnly && now.Sub(previous.at) >= 2*paneWatchInterval {
 		exists = false
@@ -362,17 +400,22 @@ func (s *Store) deliverPaneAlert(ctx context.Context, now time.Time, recipient K
 func (s *Store) clearPaneAlert(member Key, kind string) {
 	s.paneWatch.mu.Lock()
 	defer s.paneWatch.mu.Unlock()
-	delete(s.paneWatch.active, paneAlertKey{member: member, kind: kind})
+	for k := range s.paneWatch.active {
+		if k.member == member && k.kind == kind {
+			delete(s.paneWatch.active, k)
+		}
+	}
 }
 
 func (s *Store) updateMemberIdleAlert(ctx context.Context, now time.Time, recipient Key, member watchedMember, prevActivity string, activity ObservedValue) {
 	s.paneWatch.mu.Lock()
 	defer s.paneWatch.mu.Unlock()
 
-	digest := s.paneWatch.idlePending[member.key]
-	k := paneAlertKey{member: member.key, kind: paneAlertMemberIdle}
+	pk := paneRecipientMemberKey{recipient: recipient, member: member.key}
+	digest := s.paneWatch.idlePending[pk]
+	k := paneAlertKey{recipient: recipient, member: member.key, kind: paneAlertMemberIdle}
 	if activity.State == "busy" {
-		delete(s.paneWatch.idlePending, member.key)
+		delete(s.paneWatch.idlePending, pk)
 		delete(s.paneWatch.active, k)
 		return
 	}
@@ -388,16 +431,16 @@ func (s *Store) updateMemberIdleAlert(ctx context.Context, now time.Time, recipi
 	body := formatPaneAlertBody(member, paneAlertMemberIdle, "Member transitioned from busy to idle.")
 	if err := s.emitMonitorAlert(ctx, now, recipient, body); err != nil {
 		if s.paneWatch.idlePending == nil {
-			s.paneWatch.idlePending = map[Key]string{}
+			s.paneWatch.idlePending = map[paneRecipientMemberKey]string{}
 		}
-		s.paneWatch.idlePending[member.key] = digest
+		s.paneWatch.idlePending[pk] = digest
 		return
 	}
 	if s.paneWatch.active == nil {
 		s.paneWatch.active = map[paneAlertKey]paneAlertSeen{}
 	}
 	s.paneWatch.active[k] = paneAlertSeen{digest: digest}
-	delete(s.paneWatch.idlePending, member.key)
+	delete(s.paneWatch.idlePending, pk)
 }
 
 func (s *Store) recordUnsentTick(member Key, digest string) int {
@@ -450,7 +493,11 @@ func (s *Store) clearMemberPaneWatch(member Key) {
 			delete(s.paneWatch.active, k)
 		}
 	}
-	delete(s.paneWatch.idlePending, member)
+	for k := range s.paneWatch.idlePending {
+		if k.member == member {
+			delete(s.paneWatch.idlePending, k)
+		}
+	}
 	delete(s.paneWatch.unsent, member)
 	delete(s.paneWatch.stall, member)
 }
@@ -464,7 +511,7 @@ func (s *Store) prunePaneWatch(active map[Key]bool) {
 		}
 	}
 	for k := range s.paneWatch.idlePending {
-		if !active[k] {
+		if !active[k.member] {
 			delete(s.paneWatch.idlePending, k)
 		}
 	}
