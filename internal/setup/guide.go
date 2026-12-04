@@ -531,9 +531,8 @@ and runs git worktree remove on the exact checkout, with no --force and no rm.
 It leaves a checkout that has changes, untracked files or ignored files. When Git reports
 that working trees containing submodules cannot be moved or removed, or a process is using
 the checkout, or removal returns another error, leave the checkout and name its path.
-Pass no --force. After a merge, run koinon review-worktree delete-branch NAME from the source
-workspace for each merged local branch of the item. Run git worktree prune once and report the
-count from git worktree list. The recommended permissions include these commands.
+Pass no --force. After a merge, run git worktree prune once and report the count from git
+worktree list. The recommended permissions include these commands.
 Use a fresh managed checkout if you need a clean copy.
 To opt into the review-session permissions, load a private file with --settings containing
 the review settings below (PDR 003, Decision 4).
@@ -716,9 +715,7 @@ const guideManagedCycle = `
 const reviewCheckoutGuide = `
 ### Review checkouts
 Make a review, recheck, observer or repair checkout with koinon review-worktree add FULL_HASH from the source workspace, as one command. The command prints the review ID and the absolute path. The checkout is under ~/.cache/koinon/review-worktrees. When you record the report, remove that checkout. Run git status --ignored --short in it. When ignored content must be kept, leave the checkout and name its path in the report. When the only extra files are known harness files, remove them with koinon review-worktree clean ID RELATIVE from the source workspace (which enforces containment inside the checkout and refuses symlinks, path traversal and tracked files). Remove no checkout directory with rm. Then run koinon review-worktree remove ID. That command checks for live processes using the checkout and runs git worktree remove on the exact checkout, with no --force and no rm. It leaves a checkout that has changes, untracked files or ignored files. When Git reports that working trees containing submodules cannot be moved or removed, or a process is using the checkout, or removal returns another error, leave the checkout and name its path in the report. Pass no --force.
-After a merge, run koinon review-worktree delete-branch NAME from the source workspace for
-each merged local branch of the item. Run git worktree prune once, run git worktree list,
-and report how many linked worktrees remain (PDR 003).
+After a merge, run git worktree prune once and report the count from git worktree list (PDR 003).
 `
 
 func Guide(family string, out io.Writer) error {

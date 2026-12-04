@@ -108,7 +108,7 @@ inboxes once per second and uses one adapter per family:
 | Claude Code | A `next`-priority frame on the session's own peer socket, after registry, process and socket identity checks | Status `waiting` (an approval or question prompt) defers; `idle`, `shell` and `busy` are woken. `busy` is a turn in progress or an idle prompt with background subagents running; Claude Code takes the frame at its next tool boundary or at once (#456) |
 | DeepSeek | `session/prompt` in `queue` mode on the harness's loopback origin, with a signed cookie | Harness 409 or 429 defers |
 | OpenCode | `GET /session/status`, then `POST /session/ID/prompt_async`, with the launcher's password | `busy`, `retry` or unknown defers; an absent status counts as idle only after `GET /session/ID` confirms the session |
-| Antigravity | The verified tmux pane on Linux for sessions with a recorded pane (#844). The Stop hook offers the notice at the turn boundary | A fresh busy or waiting observation defers pane input. The pane can prove idle activity when the observation is stale |
+| Antigravity | The verified tmux pane on Linux for sessions with a recorded pane (#844). The Stop hook offers the notice at the turn boundary | Fresh `waiting` defers pane input. The daemon checks the pane for other states, including fresh `busy`. A verified idle pane can receive the wake while the status line still reports `busy` (#919) |
 
 A deferred notice is rechecked every 3 seconds; other failures retry with backoff up to 5
 minutes. The Codex, Grok and Antigravity pane adapters prove the pane and check its input
@@ -477,3 +477,4 @@ current practice. This record remains a draft.
 | 2026-12-03 | Decision 5: defer coordinator permission wakes until after v0.13.8 (#892) |
 | 2026-12-03 | Record the coordinator's proposal to work back from the goal before a card or a report that a goal is not possible (#895) |
 | 2026-12-04 | Record Robert Capps's approval to ship the `coordinate` skill text of #895 in the 0.13.x bundle |
+| 2026-12-04 | Decision 1: verify Antigravity's pane when fresh status still says `busy`, and keep deferring on fresh `waiting` (#919) |

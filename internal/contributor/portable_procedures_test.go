@@ -15,11 +15,11 @@ import (
 var offeredProcedures = map[string]string{
 	"comment-audit":    "061f63b59643762d8aace152085c19a785836f5f49eead644c2f45c30f9f8460",
 	"preflight":        "3271c24fd395142adc327a190573f54f06fcb5734ff13b41b2bcdf5fbe3a947c",
-	"provenance":       "f25a507467c2f5da9da97a8149201161adb5cbfa8486d4373cec02ca0ad53511",
+	"provenance":       "16e8cd5b0f1e259b6ac929e5d1d70fee2137d7d3ab5beca002118c1f1e873bff",
 	"source-audit":     "063bb0bb9458b90fe66b48b9f7b6cce8caf91c577b29419d2ac0b094dd59c055",
-	"standards-review": "52f2869043d0b21cba4c8054a397a521ca6d462edf1b0f7bb6ed7b856380cc77",
+	"standards-review": "8e3168bbbc2ded30c872c4a873546bf003b916f1d9be16d725d81a1d00efb5d9",
 	"record":           "544e325d9fc613544f74fe5308b51233ab12bbce1fc68dd47dd3db2267bcc2b9",
-	"sprint-closeout":  "357baf52263329fdc4726a76e01345c38ec3a84ae60cfb4628eae7edf9364e0b",
+	"sprint-closeout":  "ebe3d4f74e86ebee8e00cb1366a7dc20ca83cb4270675b6774db0829615433b1",
 	"standards-audit":  "01e222ecdc02d18a69bb1ee3086f3097e8f3f3773fcb2df4964038616079f463",
 }
 

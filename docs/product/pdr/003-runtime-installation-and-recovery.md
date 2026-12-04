@@ -446,11 +446,11 @@ and Decision 6 gives what it then reports.
   containing submodules cannot be moved or removed, or a process is using the checkout, the
   checkout stays and the report names its path. On macOS, `lsof` stderr with no process line
   leaves the live-use check unresolved, so the checkout stays and the report names it.
+  A removal started inside the review checkout asks the caller to retry from the source workspace.
   A quiet exit 1 is treated as no match, which also covers a failure with no diagnostic. On
   Linux the live-use check covers the working directories and file descriptors it can read
   through `/proc`. It cannot rule out use by processes hidden by the operating system.
-  After a merge, ship and sprint closeout remove the item's review checkouts, delete each
-  of its merged local branches with `koinon review-worktree delete-branch NAME`, run
+  After a merge, ship and sprint closeout remove the item's review checkouts, run
   `git worktree prune` once, and report the count from `git worktree list`. Coordinate reports
   that count for each repository that has a team. Install and setup offer `git worktree prune`
   and `git worktree list` for every family. Codex gets `koinon review-worktree` prefix rules
@@ -462,15 +462,20 @@ and Decision 6 gives what it then reports.
   The `delete-branch` subcommand checks one literal local branch name and whether its tip is
   an ancestor of the source workspace's `HEAD`. It then runs `git branch -d -- NAME`, which
   keeps a branch checked out in any worktree. A matching upstream alone is insufficient.
-  The permissions cover the managed operation. The Antigravity
-  opt-in session keeps its denial of raw `git worktree add` and `git worktree remove`.
+  The permissions cover this operation for ordinary merges. Automated branch deletion in
+  closeout awaits a merged-PR proof for squash merges
+  ([#927](https://github.com/rwcii/koinon/issues/927)). The Antigravity opt-in session keeps its
+  denial of raw `git worktree add` and `git worktree remove`.
 - **Reason and scope:** One fixed directory and managed `clean`/`remove` commands let narrow
   per-family permissions cover checkout and scratch cleanup without a general shell `rm` rule
   that could escape via path traversal or symlinks. `git worktree remove` deletes ignored
   folders with no warning and removes clean checkouts even when a process holds them as cwd,
-  so the status and live-use checks come first. The [issue's closeout list](https://github.com/rwcii/koinon/issues/836)
+  so the status and live-use checks come first. An `lsof` warning can mean that part of a
+  checkout was inaccessible to the probe. Starting removal from the source workspace keeps
+  the caller outside the directory being removed. The [issue's closeout list](https://github.com/rwcii/koinon/issues/836)
   covers review checkouts and their scratch files, the item's merged local branches, and
-  `git worktree prune`. The managed commands and per-family offers cover those operations.
+  `git worktree prune`. Checkout and scratch cleanup ship under #836. Squash branch cleanup
+  needs evidence that the pull request at the local head merged before closeout can delete it.
 
 **Antigravity deny prefix follow-up (#853)**
 
@@ -897,3 +902,4 @@ the approval of a plan; the rest is shipped behavior the maintainer has not yet 
 | 2026-12-03 | Decision 4: defer Codex `go test` and `go vet` prefix rules due to trailing Go flags, retain `gofmt -l .` for Codex, quote Robert Capps's `#902` direction, and support single-quoted `#877` main checkout roots (#896, #902, #877) |
 | 2026-12-03 | Decision 4: every family removes its review checkout with `koinon review-worktree`, and install offers that cleanup (#836) |
 | 2026-12-04 | Decision 4: offer managed deletion of a single merged local branch for every family and keep checkouts when the macOS live-use probe reports an error (#836) |
+| 2026-12-04 | Decision 4: defer automated branch deletion at closeout until squash merges have a merged-PR proof (#927) |

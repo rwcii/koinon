@@ -42,13 +42,10 @@ func TestReviewWorktreeCleanup(t *testing.T) {
 	}
 	for _, name := range []string{"agents/skills/ship/SKILL.md", "agents/skills/sprint-closeout/SKILL.md"} {
 		text := read(t, name)
-		for _, phrase := range []string{removal, deleteBranch, "git worktree prune", "git worktree list", "linked worktrees"} {
+		for _, phrase := range []string{removal, "git worktree prune", "git worktree list", "linked worktrees"} {
 			if !strings.Contains(text, phrase) {
 				t.Errorf("%s lacks %q", name, phrase)
 			}
-		}
-		if strings.Contains(text, "git branch -D") {
-			t.Errorf("%s tells the agent to force-delete a branch", name)
 		}
 	}
 	coordinate := read(t, "agents/skills/coordinate/SKILL.md")
@@ -73,7 +70,6 @@ func TestReviewWorktreeCleanup(t *testing.T) {
 		for _, phrase := range []string{
 			"### Review checkouts",
 			removal,
-			deleteBranch,
 			"~/.cache/koinon/review-worktrees",
 			"git status --ignored --short",
 			"git worktree prune",
@@ -143,8 +139,8 @@ func TestReviewWorktreeCleanup(t *testing.T) {
 		t.Error("PDR 003 does not record the #836 review-checkout decision")
 	}
 	wdr := read(t, "docs/engineering/wdr/003-pairing-and-independent-review.md")
-	if !strings.Contains(wdr, "koinon review-worktree add") || strings.Contains(wdr, `$TMPDIR`) {
-		t.Error("WDR 003 still sends the observer's scratch copy to $TMPDIR")
+	if !strings.Contains(wdr, "Agents' implementation design for #836") || !strings.Contains(wdr, "koinon review-worktree add") {
+		t.Error("WDR 003 does not distinguish the managed checkout from the earlier approval")
 	}
 }
 

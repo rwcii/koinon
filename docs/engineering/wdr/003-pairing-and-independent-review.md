@@ -117,9 +117,10 @@ in its own scratch location. The `pair` skill describes the steps.
 - **Context:** the Orca integration spec, section 6, gives one Orca worktree to each pair,
   owned by the driver, and the observer a scratch location outside that worktree. The options
   were a change to Orca or the Koinon launcher, or a copy that the observer makes.
-- **Decision:** "yes" to the recommendation: the observer makes its own detached checkout of
-  the frozen checkpoint, outside the pair's worktree, and removes it after the review. Orca
-  and the Koinon launcher need no change.
+- **Decision (before #836):** "yes" to the recommendation: the observer makes its own detached
+  `git worktree add` of the frozen checkpoint, outside the pair's worktree, for example under
+  its own `$TMPDIR`, and removes it after the review. Orca and the Koinon launcher need no
+  change.
 - **Agents' implementation design for #836:** The observer makes the checkout with
   `koinon review-worktree add` at the full hash under `~/.cache/koinon/review-worktrees`.
   When the observer sends the findings, it removes the checkout with
@@ -286,8 +287,7 @@ commit status; no maintainer decision found. Changed by #487 (Problem Context).
 - **Decision:** Approved the recommendation: "Let codex-koinon set both review statuses on
   each head that it reviews and signs off." `codex-koinon` sets `peer-review` and
   `refusal-review` to `success` on the exact head of each pull request that it approves in
-  `rwcii/koinon`, starting with PR #822 at `47dc9bf`, and `failure` on that head when it has
-  a finding. The statuses are part of each verdict.
+  `rwcii/koinon`, starting with PR #822 at `47dc9bf`.
 - **Reason and scope:** The `develop` ruleset requires both statuses and the records assign
   them to the reviewer rather than the pull request author; without them, no pull request into
   `develop` can merge. Scope covers `codex-koinon` setting `peer-review` and `refusal-review`
