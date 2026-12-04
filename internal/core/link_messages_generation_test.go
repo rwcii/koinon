@@ -14,6 +14,7 @@ import (
 
 // Pause the real sender's settlement after its generation check, as a busy database does.
 func TestLinkMessageDisableFencesPendingSettlement(t *testing.T) {
+	parallelTest(t)
 	_, a, b, sender, receiver := fastLinkHosts(t)
 	entered, release := make(chan struct{}), make(chan struct{})
 	var once sync.Once

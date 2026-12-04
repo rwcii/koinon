@@ -132,6 +132,7 @@ func lastEvent(t *testing.T, s *Store, address string) (reason string, details m
 // Accept: the same host process with a new native session ID, once the holder's last tool
 // call is older than the guard. The former holder is retired and fenced in the same change.
 func TestSuccessionSameHost(t *testing.T) {
+	parallelTest(t)
 	s, h, advance := successionStore(t)
 	repo := namedRepo(t, "koinon")
 	h.set(100, 7)
@@ -169,6 +170,7 @@ func TestSuccessionSameHost(t *testing.T) {
 // within the guard. Clear evidence from another host or for a sub-agent is refused as before,
 // and a clear registration needs a Codex tool call.
 func TestSuccessionHostCleared(t *testing.T) {
+	parallelTest(t)
 	s, h, advance := successionStore(t)
 	repo := namedRepo(t, "koinon")
 	h.set(100, 7)
@@ -223,6 +225,7 @@ func TestSuccessionHostCleared(t *testing.T) {
 // later call of the holder refuses the retry again; the successor's first registration
 // after the guard takes the participant. Renewal never extends the guard.
 func TestSuccessionHolderActive(t *testing.T) {
+	parallelTest(t)
 	s, h, advance := successionStore(t)
 	repo := namedRepo(t, "koinon")
 	h.set(100, 7)
@@ -260,6 +263,7 @@ func TestSuccessionHolderActive(t *testing.T) {
 // stale_holder, and the refusal gives the wait and the holder (#610). After the wait, the
 // plain refusal stays until the session registers again.
 func TestSuccessionWaitRefusal(t *testing.T) {
+	parallelTest(t)
 	s, h, advance := successionStore(t)
 	repo := namedRepo(t, "koinon")
 	h.set(100, 7)
@@ -302,6 +306,7 @@ func TestSuccessionWaitRefusal(t *testing.T) {
 // The renewal timer never registers, and a registration that no tool call caused never
 // takes the participant.
 func TestSuccessionNeedsToolCall(t *testing.T) {
+	parallelTest(t)
 	s, h, advance := successionStore(t)
 	repo := namedRepo(t, "koinon")
 	h.set(100, 7)
@@ -320,6 +325,7 @@ func TestSuccessionNeedsToolCall(t *testing.T) {
 // After a daemon start, an earlier tool call of the holder is unknown: the guard counts the
 // start as a call.
 func TestSuccessionGuardAfterStart(t *testing.T) {
+	parallelTest(t)
 	s, h, advance := successionStore(t)
 	repo := namedRepo(t, "koinon")
 	h.set(100, 7)
@@ -336,6 +342,7 @@ func TestSuccessionGuardAfterStart(t *testing.T) {
 // Accept: the same tmux server and pane with the former host process ended, also when its
 // process ID now belongs to another process. Refuse while it runs or cannot be read.
 func TestSuccessionSamePane(t *testing.T) {
+	parallelTest(t)
 	s, h, _ := successionStore(t)
 	repo := namedRepo(t, "koinon")
 	h.set(100, 7)
@@ -368,6 +375,7 @@ func TestSuccessionSamePane(t *testing.T) {
 // Refuse: another pane, no pane recorded (a launch outside tmux), the same pane while the
 // holder's host runs, a sub-agent thread of the same host.
 func TestSuccessionRefusals(t *testing.T) {
+	parallelTest(t)
 	s, h, advance := successionStore(t)
 	repo := namedRepo(t, "koinon")
 	h.set(100, 7)
@@ -398,6 +406,7 @@ func TestSuccessionRefusals(t *testing.T) {
 // Refuse with no_host when the holder has no host record, such as a session that an older
 // store kept or whose host could not be read at its registration.
 func TestSuccessionNoHost(t *testing.T) {
+	parallelTest(t)
 	s, h, advance := successionStore(t)
 	repo := namedRepo(t, "koinon")
 	held := arrive(t, s, arrival{family: "codex", id: "held", repo: repo, pid: 100, pane: "%1", toolCall: true})
@@ -420,6 +429,7 @@ func TestSuccessionNoHost(t *testing.T) {
 // another repository: the evidence belongs to that participant. Another family's session
 // in the same host never takes this participant.
 func TestSuccessionOtherParticipant(t *testing.T) {
+	parallelTest(t)
 	s, h, advance := successionStore(t)
 	repo, elsewhere := namedRepo(t, "koinon"), namedRepo(t, "other")
 	h.set(100, 7)
@@ -441,6 +451,7 @@ func TestSuccessionOtherParticipant(t *testing.T) {
 // A repeated refusal for the same reason and holder is one participant event; a peer
 // message never changes the holder.
 func TestSuccessionRefusalRecordedOnce(t *testing.T) {
+	parallelTest(t)
 	s, h, advance := successionStore(t)
 	repo := namedRepo(t, "koinon")
 	h.set(100, 7)
@@ -468,6 +479,7 @@ func TestSuccessionRefusalRecordedOnce(t *testing.T) {
 // A fenced former holder: its same-host registration after the guard gets its peer name
 // only and reports fenced; only the maintainer's choice makes it the holder again.
 func TestSuccessionFenced(t *testing.T) {
+	parallelTest(t)
 	s, h, advance := successionStore(t)
 	repo := namedRepo(t, "koinon")
 	h.set(100, 7)
@@ -494,6 +506,7 @@ func TestSuccessionFenced(t *testing.T) {
 
 // Only agent tool routes record a tool call: never observation, renewal or wake requests.
 func TestToolCallRoutes(t *testing.T) {
+	parallelTest(t)
 	root, err := platform.PrivateDir(t.TempDir() + "/state")
 	if err != nil {
 		t.Fatal(err)
@@ -545,6 +558,7 @@ func TestToolCallRoutes(t *testing.T) {
 }
 
 func TestSuccessionUnknownCandidateHost(t *testing.T) {
+	parallelTest(t)
 	s, h, _ := successionStore(t)
 	repo := namedRepo(t, "koinon")
 	h.set(100, 7)
@@ -556,6 +570,7 @@ func TestSuccessionUnknownCandidateHost(t *testing.T) {
 	wantSuccession(t, got, "refused", "no_host", held.Name)
 }
 func TestSuccessionHostAlreadyHoldsElsewhere(t *testing.T) {
+	parallelTest(t)
 	s, h, advance := successionStore(t)
 	repo := namedRepo(t, "koinon")
 	other := namedRepo(t, "elsewhere")
@@ -574,6 +589,7 @@ func TestSuccessionHostAlreadyHoldsElsewhere(t *testing.T) {
 // messages to waiting for a wake of the new holder. Registration and renewal replies
 // report host_holder to every other session of the holding host.
 func TestHolderChangeRearmsWakeAndReportsHostHolder(t *testing.T) {
+	parallelTest(t)
 	s, h, advance := successionStore(t)
 	ctx := context.Background()
 	repo := namedRepo(t, "koinon")

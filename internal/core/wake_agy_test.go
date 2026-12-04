@@ -103,6 +103,9 @@ func TestAgyWakeFreshActivityDefersWithoutBlockingStop(t *testing.T) {
 		t.Run(state, func(t *testing.T) {
 			s, _, _, receiver, message, clock := wakeFixture(t, "agy")
 			pane := attachAgyWakePane(t, s, receiver)
+			if state == "busy" {
+				pane.running = true
+			}
 			observeAgyWake(t, s, receiver, state)
 			step(t, s)
 			if len(pane.keys) != 0 {
@@ -118,6 +121,26 @@ func TestAgyWakeFreshActivityDefersWithoutBlockingStop(t *testing.T) {
 				t.Fatalf("Stop did not count once: %+v", row)
 			}
 		})
+	}
+}
+
+func TestAgyWakeIdleScreenWinsOverRefreshingBusy(t *testing.T) {
+	s, _, sender, receiver, message, clock := wakeFixture(t, "agy")
+	pane := attachAgyWakePane(t, s, receiver)
+	for range 5 {
+		observeAgyWake(t, s, receiver, "busy")
+		step(t, s)
+		if row := messageRow(t, s, message.ID); row.state == "notified" {
+			break
+		}
+		later(t, s, clock, wakeBusyPoll+time.Second, sender, receiver)
+	}
+	notice := wakeNotice(wakeBatch{Session: Session{Family: receiver.Family, ID: receiver.ID}, First: message.Seq, Last: message.Seq})
+	if !slices.Equal(pane.keys, []string{"-l " + notice, "Enter"}) || !slices.Equal(pane.said, []string{notice}) {
+		t.Fatalf("idle pane was not woken while agy_statusline kept refreshing busy: keys %q, submitted %q", pane.keys, pane.said)
+	}
+	if row := messageRow(t, s, message.ID); row.state != "notified" || row.wake != "accepted" || row.notices != 1 {
+		t.Fatalf("wake result: %+v", row)
 	}
 }
 

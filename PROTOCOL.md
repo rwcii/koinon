@@ -585,19 +585,22 @@ or future session.
 
 Schema 22 adds `context_enables`, one private row per session with its Enable switch and
 revision and the session revision, participant address, host and tmux pane it was set for;
-none of these leave the store. The action `context-enable` (`peer`, `revision` of the session
-as shown, `if_revision` of the Enable, `enabled` `on` or `off`) changes one session with its
-audit record. Enabling needs an active session whose family adapter's Probe passes for its
+none of these stored values leave the store. The action `context-enable` (`peer`, the
+session `revision`, optional `fence` from the page, `if_revision` of the Enable, and
+`enabled` `on` or `off`) changes one session with its audit record. The fence is a
+64-character lowercase hexadecimal hash of the shown participant address, host and tmux
+pane. A malformed fence is `invalid_request`. Enabling needs an active session whose family adapter's Probe passes for its
 pinned host and pane (the cycle adapters below; in `native_compaction`, the compaction's own
 checks); otherwise it refuses with
 `context_cycle_unavailable` and writes nothing. Before the adapter's Probe, a session with a
 host process (every family but DeepSeek) whose recorded host is gone, or whose process ID now
 names a process with another start, is unavailable as `host_ended` (#637); a recorded start of
 0 or another read error leaves the decision to the Probe. Disabling is always
-accepted. Enabling an active successor while an in-flight managed cycle is already carrying
-its predecessor's Enable refuses `cycle_carry_pending` and writes nothing (#926). A changed
-session refuses `revision_changed`, a changed Enable `context_enable_changed`. Deleting a
-session deletes its Enable.
+accepted. Enabling an active successor while an in-flight managed cycle is carrying
+its predecessor's Enable refuses `cycle_carry_pending` and writes nothing (#926). When the session revision has moved, a matching fence permits the action so a
+plain renewal can keep the Enable request valid. A missing or non-matching fence with
+a moved revision is `revision_changed`. A changed Enable is `context_enable_changed`.
+Deleting a session deletes its Enable.
 
 Schema 27 (#391) adds `context_enables.threshold`: a session's own threshold, 1 to 100, or 0
 for its family's threshold. The trigger, the admission and the Sessions page use the session's
@@ -1956,9 +1959,10 @@ the rollout again. A session that holds no participant address keeps the queue.
 On Linux (checked against Antigravity CLI 1.5.22), Antigravity (#844) can take a session or
 participant notice in the tmux pane recorded by `koinon agy`. On other platforms the wake worker
 does not list Antigravity inboxes and leaves them to the Stop hook.
-A fresh `busy` or `waiting` activity observation defers with `receiver_busy`. With stale or
-missing activity, the daemon proves the pane's ancestry and captures its screen. A draft, a
-running turn or an approval dialog defers with `receiver_busy`, except that a leftover draft
+A fresh `waiting` activity observation defers with `receiver_busy`. For each other state,
+including a fresh `busy` report, the daemon proves the pane's ancestry and captures its screen.
+An idle screen can establish readiness while the status line still reports `busy` (#919).
+A draft, a running turn or an approval dialog defers with `receiver_busy`, except that a leftover draft
 matching the current or earlier typed notice for this target (with no running turn, menu or
 dialog) is erased with `C-u` on a later pass so the wake can recover. An idle screen has an empty
 composer with its menu closed and its idle footer. Only then does the daemon prove the host
@@ -2404,7 +2408,13 @@ or `edited` states, reasons, collision state, scoped decision and its revision o
 sequence. Outdated requires a retained adopted baseline. Edited content wins over update
 recommendation; a read failure has no guessed aggregate state. Collections have at most
 32 targets and a 64 KiB aggregate read bound. Facts are a separate fixed, bounded project
-sidecar with schema digest and validation state; local facts are not canonical catalog bytes.
+sidecar with schema digest, validation state (`present-valid`, `no-sidecar-needed`,
+`missing-required`, `incomplete`, `invalid`, `unavailable` or `inspection-error`) and a
+fixed `reason` when `invalid` or `incomplete` (`empty_facts`, `invalid_utf8`,
+`control_characters`, `duplicate_heading`, `unexpected_preamble`, `invalid_version`,
+`skill_mismatch`, `missing_sources`, `invalid_source_path`, `undeclared_heading`,
+`missing_fact`; a facts file larger than the read bound stops as `inspection-error` with
+`item_too_large`); local facts are not canonical catalog bytes.
 No response contains adopted file bodies, resolved private home paths or native provenance IDs.
 Read-only state records no decision and moves no memory cursor.
 
@@ -3513,16 +3523,19 @@ from elsewhere. Peer message bodies appear here, escaped, and nowhere else outsi
     `family:id:revision`, and `confirm=purge` for a purge): applies the single action to each
     selected session through its store path, with its own audit record and refusal code
     (`revision_changed`, `maintainer_session`). The notice is `bulk_applied`, or `bulk_partial`
-    when any session was refused; an unknown action or more than 100 selections is
+    when any session was refused. A server-signed refusal list lets the dashboard show up to
+    20 refused sessions with their reasons and count any remaining refusals. An unknown selection uses the fixed
+    label `session`. A missing or invalid signature leaves a generic refusal notice.
+    An unknown action or more than 100 selections is
     `invalid_request`, a known action without a selection is `no_selection` (#442), and a
     purge without the confirmation is `confirmation_required` and changes nothing (#388). The sessions view has a box before each agent session's name.
     `context-on` and `context-off` (#718) turn each selected session's managed context Enable on
-    or off, as `context-enable` does for one session, with an `enable:family:id` value for each
-    selected session: the Enable revision that the page showed. The change is bound to the
-    selected key, not to a name; each session gets its own `context-enable` audit record, and a
-    changed Enable is `context_enable_changed`, an unavailable cycle `context_cycle_unavailable`,
-    a successor awaiting managed-cycle carry `cycle_carry_pending` (#926),
-    and a missing or malformed Enable revision `invalid_request`, for that session only.
+    or off, as `context-enable` does for one session. For each selected session, the page
+    sends `enable:family:id` with the Enable revision and `fence:family:id` with the optional
+    session fence. The selected key binds the change. Each session gets its own
+    `context-enable` audit record. A changed Enable is `context_enable_changed`, an
+    unavailable cycle is `context_cycle_unavailable`, a successor awaiting carry is `cycle_carry_pending` (#926), and a missing or malformed Enable
+    revision or malformed fence is `invalid_request` for that session only.
   - `release` (`repository`, `work_id`, `revision`, `generation`, `consumer`): the work release
     of the claim's owner, with the checkpoint `Released by the maintainer from the dashboard`;
     the work event names family and name `maintainer`. Stale values get the work refusal codes.

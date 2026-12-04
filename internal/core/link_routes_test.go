@@ -41,6 +41,7 @@ func linkStatusRoute(t *testing.T, h *linkHost) LinkStatus {
 }
 
 func TestLinkMaintainerRoutes(t *testing.T) {
+	parallelTest(t)
 	n := &linkNet{}
 	a := newLinkHost(t, n, "alpha", "100.64.0.1")
 	b := newLinkHost(t, n, "beta", "100.64.0.2")
@@ -121,6 +122,7 @@ func TestLinkMaintainerRoutes(t *testing.T) {
 }
 
 func TestLinkDashboardComputers(t *testing.T) {
+	parallelTest(t)
 	n := &linkNet{}
 	a := newLinkHost(t, n, "alpha", "100.64.0.1")
 	b := newLinkHost(t, n, "beta", "100.64.0.2")
@@ -173,6 +175,7 @@ func TestLinkDashboardComputers(t *testing.T) {
 }
 
 func TestLinkDashboardAsksForTheName(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	fake := &syntheticTailscale{dns: "gamma.example-tailnet.ts.net.", ips: []string{"100.64.0.3"}}
 	d.remote.mu.Lock()
@@ -210,6 +213,7 @@ func TestLinkDashboardAsksForTheName(t *testing.T) {
 }
 
 func TestLinkRefusedKeyIsShown(t *testing.T) {
+	parallelTest(t)
 	n := &linkNet{}
 	a := newLinkHost(t, n, "alpha", "100.64.0.1")
 	b := newLinkHost(t, n, "beta", "100.64.0.2")
@@ -241,6 +245,7 @@ func TestLinkRefusedKeyIsShown(t *testing.T) {
 // resume into a pair that was removed: the server issues no tickets, so each connection runs
 // the full handshake with its pin check.
 func TestLinkDisableEndsConnectionAndUnpairRefusesResumption(t *testing.T) {
+	parallelTest(t)
 	n := &linkNet{}
 	a := newLinkHost(t, n, "alpha", "100.64.0.1")
 	b := newLinkHost(t, n, "beta", "100.64.0.2")

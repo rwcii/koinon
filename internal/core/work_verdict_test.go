@@ -57,6 +57,7 @@ func verdictCredits(t *testing.T, s *Store) int64 {
 }
 
 func TestWorkReportAcceptAndRetries(t *testing.T) {
+	parallelTest(t)
 	s, clock, m := workStore(t)
 	reviewer := other(m, "codex:synthetic-reviewer")
 	id := create(t, s, m, "synthetic reported work")
@@ -135,6 +136,7 @@ func TestWorkReportAcceptAndRetries(t *testing.T) {
 }
 
 func TestWorkRejectReturnsOpenForAFreshStart(t *testing.T) {
+	parallelTest(t)
 	s, _, m := workStore(t)
 	reviewer := other(m, "codex:synthetic-reviewer")
 	id := create(t, s, m, "synthetic rework")
@@ -166,6 +168,7 @@ func TestWorkRejectReturnsOpenForAFreshStart(t *testing.T) {
 }
 
 func TestWorkReportedStateRefusesOtherWrites(t *testing.T) {
+	parallelTest(t)
 	s, _, m := workStore(t)
 	reviewer := other(m, "codex:synthetic-reviewer")
 	id := create(t, s, m, "synthetic reported state")
@@ -205,6 +208,7 @@ func TestWorkReportedStateRefusesOtherWrites(t *testing.T) {
 // The reporting native session is refused under every consumer label; a different native
 // session of the same participant can record the verdict (PDR 004, Decision 3).
 func TestWorkVerdictExcludesTheReportingSessionOnly(t *testing.T) {
+	parallelTest(t)
 	s, _, _ := workStore(t)
 	repo := namedRepo(t, "verdict-succession")
 	a := joinAs(t, s, "codex", "synthetic-worker-a", repo, "worker")
@@ -261,6 +265,7 @@ func TestWorkVerdictExcludesTheReportingSessionOnly(t *testing.T) {
 // A report refuses when its verdict cannot be funded, and keeps its claim; every
 // acknowledged report can still accept or reject at saturation.
 func TestWorkReportFundingAndVerdictsAtSaturation(t *testing.T) {
+	parallelTest(t)
 	s, clock, m := workStore(t)
 	s.memory.limits.logical, s.memory.limits.workLogical, s.memory.limits.entries = 1<<40, 1<<40, 1<<20
 	reviewer := other(m, "codex:synthetic-reviewer")
@@ -346,6 +351,7 @@ func TestWorkReportFundingAndVerdictsAtSaturation(t *testing.T) {
 
 // At most 32 verdicts are pending across all stores; the refused report keeps its claim.
 func TestWorkDaemonPendingVerdictLimit(t *testing.T) {
+	parallelTest(t)
 	s, _, m := workStore(t)
 	for store := 0; store <= maxDaemonVerdicts/maxStoreVerdicts; store++ {
 		caller := m
@@ -378,6 +384,7 @@ func TestWorkDaemonPendingVerdictLimit(t *testing.T) {
 
 // The store ceilings keep each pending verdict's slots and bytes free for it.
 func TestWorkVerdictReservesSlotsAndBytes(t *testing.T) {
+	parallelTest(t)
 	s, _, m := workStore(t)
 	reviewer := other(m, "codex:synthetic-reviewer")
 	id := create(t, s, m, "synthetic slots")
@@ -419,6 +426,7 @@ func TestWorkVerdictReservesSlotsAndBytes(t *testing.T) {
 // At the scope-history limit a worker still starts and withdraws; the report that could
 // not fund a rejection refuses and keeps the claim.
 func TestWorkReportAtTheScopeHistoryLimit(t *testing.T) {
+	parallelTest(t)
 	s, _, m := workStore(t)
 	s.memory.limits.workScopesPerItem = 2
 	id := create(t, s, m, "synthetic scope limit")
@@ -437,6 +445,7 @@ func TestWorkReportAtTheScopeHistoryLimit(t *testing.T) {
 
 // Credits survive a restart and a refused verdict; a retried verdict spends nothing twice.
 func TestWorkVerdictCreditAcrossRestartAndRollback(t *testing.T) {
+	parallelTest(t)
 	s, root := testStore(t)
 	clock := time.Unix(1_800_000_000, 0)
 	s.now = func() time.Time { return clock }
@@ -472,6 +481,7 @@ func TestWorkVerdictCreditAcrossRestartAndRollback(t *testing.T) {
 // corrected scope, on an item at its admission bound or with a short original scope.
 // Consumer keys have their maximum length.
 func TestWorkVerdictAtTheBounds(t *testing.T) {
+	parallelTest(t)
 	big := strings.Repeat("x", 4096)
 	refs := []string{big[:512], big[:512], big[:512], big[:512], big[:512], big[:512], big[:512], big[:512]}
 	for _, op := range []string{"work-accept", "work-reject"} {
@@ -531,6 +541,7 @@ func TestWorkVerdictAtTheBounds(t *testing.T) {
 // The store's logical charge counts the report and verdict columns, as the row charge does,
 // so an ordinary write stops at the actual logical ceiling.
 func TestWorkVerdictMetadataIsCharged(t *testing.T) {
+	parallelTest(t)
 	s, _, m := workStore(t)
 	reviewer := other(m, "codex:synthetic-reviewer")
 	id := create(t, s, m, "synthetic accounting")
@@ -587,6 +598,7 @@ func TestWorkVerdictMetadataIsCharged(t *testing.T) {
 
 // Memory catch-up carries the report and verdict events with their payloads.
 func TestWorkReportAndVerdictInMemoryDeltas(t *testing.T) {
+	parallelTest(t)
 	s, _, m := workStore(t)
 	reader := other(m, "reader")
 	drain(t, s, reader)
@@ -619,6 +631,7 @@ func TestWorkReportAndVerdictInMemoryDeltas(t *testing.T) {
 // A schema 16 store (develop d95fac8) keeps its claims, scope history, replays and
 // counters through the rebuild; its items then report and take verdicts.
 func TestWorkUpgradeFromD95fac8(t *testing.T) {
+	parallelTest(t)
 	root := loadFixtureFile(t, "d95fac8.sql")
 	before := map[string]int64{}
 	queries := map[string]string{
@@ -673,6 +686,7 @@ func TestWorkUpgradeFromD95fac8(t *testing.T) {
 // A consumer that recorded a verdict and later reported the same item is refused before its
 // earlier verdict's replay can answer it.
 func TestWorkVerdictReplayRefusesTheLaterReporter(t *testing.T) {
+	parallelTest(t)
 	s, _, m := workStore(t)
 	reviewer := other(m, "codex:synthetic-reviewer")
 	id := create(t, s, m, "synthetic replay order")

@@ -31,6 +31,7 @@ func wantInactive(t *testing.T, err error, reason string) {
 // past several lifetimes without changing its revision. A session that no sweep kept and
 // that expired is not revived.
 func TestLivenessKeepsARunningIdleSession(t *testing.T) {
+	parallelTest(t)
 	s, h, advance := successionStore(t)
 	repo := testRepo(t)
 	h.set(100, 7)
@@ -82,6 +83,7 @@ func TestLivenessKeepsARunningIdleSession(t *testing.T) {
 // cannot be read, a sub-agent and a session without a host record are not extended; each
 // expires at its lifetime, and a send names why.
 func TestLivenessLetsOtherSessionsExpire(t *testing.T) {
+	parallelTest(t)
 	s, h, advance := successionStore(t)
 	repo := testRepo(t)
 	for pid := 200; pid <= 204; pid++ {
@@ -136,6 +138,7 @@ func TestLivenessLetsOtherSessionsExpire(t *testing.T) {
 // TestLivenessRechecksInsideTheWrite: the sweep reads hosts outside its write. A session
 // whose deadline passes during that read is not revived.
 func TestLivenessRechecksInsideTheWrite(t *testing.T) {
+	parallelTest(t)
 	s, h, advance := successionStore(t)
 	repo := testRepo(t)
 	h.set(300, 5)
@@ -154,6 +157,7 @@ func TestLivenessRechecksInsideTheWrite(t *testing.T) {
 // TestLivenessSkipsASessionThatChanged: a session that registered again as a sub-agent
 // while the sweep read its host keeps that registration.
 func TestLivenessSkipsASessionThatChanged(t *testing.T) {
+	parallelTest(t)
 	s, h, advance := successionStore(t)
 	repo := testRepo(t)
 	h.set(301, 6)
@@ -182,6 +186,7 @@ func TestLivenessSkipsASessionThatChanged(t *testing.T) {
 // earlier one expires at its deadline, so the status line's host lookup after a clear finds
 // one session. A host that returns to an earlier ID moves the evidence back to it.
 func TestLivenessKeepsOneSessionPerHost(t *testing.T) {
+	parallelTest(t)
 	s, h, advance := successionStore(t)
 	repo := testRepo(t)
 	h.set(300, 11)
@@ -260,6 +265,7 @@ func TestLivenessKeepsOneSessionPerHost(t *testing.T) {
 // TestLivenessRechecksTheHostInsideTheWrite: a later session that registers on the host
 // while the sweep reads it takes the host's evidence before the write (#751).
 func TestLivenessRechecksTheHostInsideTheWrite(t *testing.T) {
+	parallelTest(t)
 	s, h, advance := successionStore(t)
 	h.set(310, 14)
 	old := arrive(t, s, arrival{family: "claude", id: "synthetic-read-old", repo: testRepo(t), pid: 310})
@@ -285,6 +291,7 @@ func TestLivenessRechecksTheHostInsideTheWrite(t *testing.T) {
 // registration time are both extended, since neither is later; the next renewal of one
 // orders them (#751).
 func TestLivenessKeepsBothSessionsOfOneTime(t *testing.T) {
+	parallelTest(t)
 	s, h, advance := successionStore(t)
 	h.set(311, 15)
 	z := arrive(t, s, arrival{family: "claude", id: "synthetic-z", repo: testRepo(t), pid: 311})

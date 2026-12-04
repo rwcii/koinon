@@ -380,15 +380,9 @@ func TestTerminalInstallOffersProjectChecksForClaudeAndCodex(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(codexHome, "config.toml"), []byte("[mcp_servers.koinon]\ncommand = 'k'\ndefault_tools_approval_mode = \"approve\"\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.MkdirAll(filepath.Join(codexHome, "rules"), 0700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(codexHome, "rules", "koinon.rules"), []byte(
-		"prefix_rule(pattern=[\"koinon\", \"verdict\", \"exec\"], decision=\"allow\")\n"+
-			"prefix_rule(pattern=[\"gh\", \"run\", \"rerun\"], decision=\"allow\")\n"+
-			"prefix_rule(pattern=[\"gh\", \"run\", \"view\"], decision=\"allow\")\n",
-	), 0600); err != nil {
-		t.Fatal(err)
+	basePermissions, err := setup.Permissions(setup.Options{Family: "codex", CodexHome: codexHome}, true)
+	if err != nil || basePermissions.Outcome != "added" {
+		t.Fatalf("codex base permissions: %+v %v", basePermissions, err)
 	}
 	lookups := 0
 	e.o.ReadAgyCheckFacts = func(ctx context.Context) setup.AgyCheckFacts {
@@ -480,13 +474,19 @@ func TestTerminalInstallOffersCIRunRulesForClaudeAndCodex(t *testing.T) {
 	if len(r.Permissions) != 2 {
 		t.Fatalf("permissions=%+v", r.Permissions)
 	}
-	wantClaude := []string{"Bash(gh run rerun:*)", "Bash(gh run view:*)"}
+	wantClaude := []string{"Bash(git worktree prune)", "Bash(git worktree list)", "Bash(gh run rerun:*)", "Bash(gh run view:*)"}
 	if r.Permissions[0].Outcome != "added" || !slices.Equal(r.Permissions[0].Added, wantClaude) {
 		t.Fatalf("claude permissions: %+v", r.Permissions[0])
 	}
 	wantCodex := []string{
 		`prefix_rule(pattern=["gh", "run", "rerun"], decision="allow")`,
 		`prefix_rule(pattern=["gh", "run", "view"], decision="allow")`,
+		`prefix_rule(pattern=["koinon", "review-worktree", "add"], decision="allow")`,
+		`prefix_rule(pattern=["koinon", "review-worktree", "clean"], decision="allow")`,
+		`prefix_rule(pattern=["koinon", "review-worktree", "remove"], decision="allow")`,
+		`prefix_rule(pattern=["koinon", "review-worktree", "delete-branch"], decision="allow")`,
+		`prefix_rule(pattern=["git", "worktree", "prune"], decision="allow")`,
+		`prefix_rule(pattern=["git", "worktree", "list"], decision="allow")`,
 	}
 	if r.Permissions[1].Outcome != "added" || !slices.Equal(r.Permissions[1].Added, wantCodex) {
 		t.Fatalf("codex permissions: %+v", r.Permissions[1])

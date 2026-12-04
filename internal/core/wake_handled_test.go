@@ -49,6 +49,7 @@ func step(t *testing.T, s *Store) {
 }
 
 func TestWakeReadStopsNotices(t *testing.T) {
+	parallelTest(t)
 	s, _, sender, receiver, message, clock := wakeFixture(t, "codex")
 	calls := countingWake(s, accepted())
 	step(t, s)
@@ -70,6 +71,7 @@ func TestWakeReadStopsNotices(t *testing.T) {
 }
 
 func TestWakeUnreadRetriesThenFails(t *testing.T) {
+	parallelTest(t)
 	s, _, sender, receiver, message, clock := wakeFixture(t, "codex")
 	ctx := context.Background()
 	calls := countingWake(s, accepted())
@@ -122,6 +124,7 @@ func TestWakeUnreadRetriesThenFails(t *testing.T) {
 }
 
 func TestWakeBusyAndTransportResultsDoNotCount(t *testing.T) {
+	parallelTest(t)
 	s, _, sender, receiver, message, clock := wakeFixture(t, "codex")
 	calls := countingWake(s, waiting("receiver_busy"))
 	step(t, s)
@@ -146,6 +149,7 @@ func TestWakeBusyAndTransportResultsDoNotCount(t *testing.T) {
 }
 
 func TestWakeSkippedReadKeepsNotices(t *testing.T) {
+	parallelTest(t)
 	s, _, sender, receiver, first, clock := wakeFixture(t, "codex")
 	ctx := context.Background()
 	second, err := s.Send(ctx, Key{sender.Family, sender.ID}, receiver.Name, "second")
@@ -181,6 +185,7 @@ func TestWakeSkippedReadKeepsNotices(t *testing.T) {
 }
 
 func TestWakeNoticeCountsPerMessageAcrossRestart(t *testing.T) {
+	parallelTest(t)
 	s, root, sender, receiver, first, clock := wakeFixture(t, "codex")
 	ctx := context.Background()
 	countingWake(s, accepted())
@@ -219,6 +224,7 @@ func TestWakeNoticeCountsPerMessageAcrossRestart(t *testing.T) {
 }
 
 func TestWakeTurnFailure(t *testing.T) {
+	parallelTest(t)
 	s, _, sender, receiver, message, clock := wakeFixture(t, "codex")
 	ctx := context.Background()
 	calls := countingWake(s, accepted())
@@ -265,6 +271,7 @@ func TestWakeTurnFailure(t *testing.T) {
 }
 
 func TestTurnErrorObservationRules(t *testing.T) {
+	parallelTest(t)
 	s, _, _, receiver, _, clock := wakeFixture(t, "codex")
 	ctx := context.Background()
 	key := Key{receiver.Family, receiver.ID}
@@ -288,6 +295,7 @@ func TestTurnErrorObservationRules(t *testing.T) {
 }
 
 func TestAcknowledgementRecordsSessionAndOperation(t *testing.T) {
+	parallelTest(t)
 	s, _, sender, receiver, message, _ := wakeFixture(t, "codex")
 	ctx := context.Background()
 	key := Key{receiver.Family, receiver.ID}
@@ -321,6 +329,7 @@ func TestAcknowledgementRecordsSessionAndOperation(t *testing.T) {
 // unacknowledged notified, uncertain and failed messages to waiting with no notices, and
 // what the former holder read the new one has not.
 func TestHolderChangeResetsReadAndNoticeBudget(t *testing.T) {
+	parallelTest(t)
 	s, h, advance := successionStore(t)
 	ctx := context.Background()
 	repo := namedRepo(t, "koinon")
@@ -371,6 +380,7 @@ func TestHolderChangeResetsReadAndNoticeBudget(t *testing.T) {
 
 // A read that a holder change overtakes does not advance the new holder's read (#250 review).
 func TestFormerHolderReadDoesNotAdvanceSuccessor(t *testing.T) {
+	parallelTest(t)
 	s, h, advance := successionStore(t)
 	ctx := context.Background()
 	repo := namedRepo(t, "koinon")
@@ -400,6 +410,7 @@ func TestFormerHolderReadDoesNotAdvanceSuccessor(t *testing.T) {
 
 // An Antigravity Stop offer counts as a notice, and its messages fail at the limit (#250 review).
 func TestAntigravityOffersCountAndFail(t *testing.T) {
+	parallelTest(t)
 	s, _, sender, receiver, message, clock := wakeFixture(t, "agy")
 	ctx := context.Background()
 	offer := func() string {
@@ -436,6 +447,7 @@ func TestAntigravityOffersCountAndFail(t *testing.T) {
 // A notice range that spans a message whose wait has not ended leaves its count and wait
 // (#250 review).
 func TestWakeRangeKeepsAMessageThatIsNotDue(t *testing.T) {
+	parallelTest(t)
 	s, _, sender, receiver, first, clock := wakeFixture(t, "codex")
 	ctx := context.Background()
 	var notices []string
@@ -475,6 +487,7 @@ func TestWakeRangeKeepsAMessageThatIsNotDue(t *testing.T) {
 // A failed turn is recorded for every Codex recipient, also beyond the first 16 inboxes with
 // pending notices (#250 review).
 func TestTurnFailureBeyondSixteenInboxes(t *testing.T) {
+	parallelTest(t)
 	s, _, sender, receiver, message, clock := wakeFixture(t, "codex")
 	ctx := context.Background()
 	countingWake(s, accepted())
@@ -505,6 +518,7 @@ func TestTurnFailureBeyondSixteenInboxes(t *testing.T) {
 // notice that may have reached the agent, so retries never end the message as failed/not_read
 // (#466).
 func TestWakeQueueFailedNeverEndsNotRead(t *testing.T) {
+	parallelTest(t)
 	s, _, sender, receiver, message, clock := wakeFixture(t, "codex")
 	calls := countingWake(s, waiting("queue_failed"))
 	for i := 0; i < wakeNoticeLimit+3; i++ {
@@ -518,6 +532,7 @@ func TestWakeQueueFailedNeverEndsNotRead(t *testing.T) {
 }
 
 func TestWakePaneEnterNotSentDoesNotExhaustNotices(t *testing.T) {
+	parallelTest(t)
 	s, _, sender, receiver, message, clock := wakeFixture(t, "codex")
 	calls := countingWake(s, uncertain("pane_enter_not_sent"))
 	for attempt := int64(1); attempt <= wakeNoticeLimit+1; attempt++ {
@@ -535,6 +550,7 @@ func TestWakePaneEnterNotSentDoesNotExhaustNotices(t *testing.T) {
 // Uncertain queue outcomes count under the notice limit, and the exhausted message keeps its
 // fixed queue reason, which tells it apart from an accepted notice that was not read (#466).
 func TestWakeQueueUncertainExhaustionKeepsReason(t *testing.T) {
+	parallelTest(t)
 	s, _, sender, receiver, message, clock := wakeFixture(t, "codex")
 	calls := countingWake(s, uncertain("queue_timeout"))
 	step(t, s)

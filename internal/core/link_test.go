@@ -101,6 +101,7 @@ func pairNames(s link.State) map[string]string {
 }
 
 func TestLinkPairsThroughOneInvitation(t *testing.T) {
+	parallelTest(t)
 	n := &linkNet{}
 	a := newLinkHost(t, n, "alpha", "100.64.0.1")
 	b := newLinkHost(t, n, "beta", "100.64.0.2")
@@ -178,6 +179,7 @@ func TestLinkPairsThroughOneInvitation(t *testing.T) {
 }
 
 func TestLinkRefusalsGiveNoPair(t *testing.T) {
+	parallelTest(t)
 	n := &linkNet{}
 	a := newLinkHost(t, n, "alpha", "100.64.0.1")
 	b := newLinkHost(t, n, "beta", "100.64.0.2")
@@ -240,6 +242,7 @@ func TestLinkRefusalsGiveNoPair(t *testing.T) {
 }
 
 func TestLinkNeedsRemoteAndSetup(t *testing.T) {
+	parallelTest(t)
 	ctx := context.Background()
 	d, _, fake := remoteFixture(t)
 	fake.ips = []string{"100.64.0.9"}
@@ -270,6 +273,7 @@ func TestLinkNeedsRemoteAndSetup(t *testing.T) {
 }
 
 func TestLinkRemoteDisableClosesAndKeepsPairs(t *testing.T) {
+	parallelTest(t)
 	n := &linkNet{}
 	a := newLinkHost(t, n, "alpha", "100.64.0.1")
 	b := newLinkHost(t, n, "beta", "100.64.0.2")
@@ -323,6 +327,7 @@ func TestLinkRemoteDisableClosesAndKeepsPairs(t *testing.T) {
 }
 
 func TestLinkDisableWithFailedRecordWriteKeepsLinkClosed(t *testing.T) {
+	parallelTest(t)
 	n := &linkNet{}
 	a := newLinkHost(t, n, "alpha", "100.64.0.1")
 	ctx := context.Background()
@@ -346,6 +351,7 @@ func TestLinkDisableWithFailedRecordWriteKeepsLinkClosed(t *testing.T) {
 }
 
 func TestLinkRestartWhileOffOpensNothing(t *testing.T) {
+	parallelTest(t)
 	n := &linkNet{}
 	a := newLinkHost(t, n, "alpha", "100.64.0.1")
 	ctx := context.Background()
@@ -359,6 +365,7 @@ func TestLinkRestartWhileOffOpensNothing(t *testing.T) {
 }
 
 func TestLinkUnpairRemovesBothSides(t *testing.T) {
+	parallelTest(t)
 	n := &linkNet{}
 	a := newLinkHost(t, n, "alpha", "100.64.0.1")
 	b := newLinkHost(t, n, "beta", "100.64.0.2")
@@ -384,6 +391,7 @@ func TestLinkUnpairRemovesBothSides(t *testing.T) {
 }
 
 func TestLinkUnpairWhileOtherSideOffIsLocal(t *testing.T) {
+	parallelTest(t)
 	n := &linkNet{}
 	a := newLinkHost(t, n, "alpha", "100.64.0.1")
 	b := newLinkHost(t, n, "beta", "100.64.0.2")
@@ -412,6 +420,7 @@ func TestLinkUnpairWhileOtherSideOffIsLocal(t *testing.T) {
 }
 
 func TestLinkPendingPairRecoversAtThePing(t *testing.T) {
+	parallelTest(t)
 	n := &linkNet{}
 	a := newLinkHost(t, n, "alpha", "100.64.0.1")
 	b := newLinkHost(t, n, "beta", "100.64.0.2")
@@ -466,6 +475,7 @@ func TestLinkPendingPairRecoversAtThePing(t *testing.T) {
 }
 
 func TestLinkRefreshesAddressesFromTailscale(t *testing.T) {
+	parallelTest(t)
 	n := &linkNet{}
 	a := newLinkHost(t, n, "alpha", "100.64.0.1")
 	b := newLinkHost(t, n, "beta", "100.64.0.2")
@@ -526,6 +536,7 @@ func TestLinkRefreshesAddressesFromTailscale(t *testing.T) {
 }
 
 func TestLinkNamesCollideAndRename(t *testing.T) {
+	parallelTest(t)
 	n := &linkNet{}
 	a := newLinkHost(t, n, "alpha", "100.64.0.1")
 	b := newLinkHost(t, n, "beta", "100.64.0.2")

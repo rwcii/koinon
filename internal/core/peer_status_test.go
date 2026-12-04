@@ -11,6 +11,7 @@ import (
 )
 
 func TestPeerStatusObservationsAndFreshness(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	clock := time.Unix(1_800_000_000, 0)
 	s.now = func() time.Time { return clock }
@@ -86,6 +87,7 @@ func TestPeerStatusObservationsAndFreshness(t *testing.T) {
 }
 
 func TestPeerStatusUnknownInactiveAndRestart(t *testing.T) {
+	parallelTest(t)
 	s, root := testStore(t)
 	clock := time.Unix(1_800_000_000, 0)
 	s.now = func() time.Time { return clock }
@@ -145,6 +147,7 @@ func TestPeerStatusUnknownInactiveAndRestart(t *testing.T) {
 }
 
 func TestPeerStatusAPIFieldsAndProviderBudget(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	ctx := context.Background()
 	repo := namedRepo(t, "example")

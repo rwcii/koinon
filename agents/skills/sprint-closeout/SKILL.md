@@ -38,8 +38,7 @@ Closeout merges nothing. Each merge follows the project's merge policy.
 5. Compare what the sprint delivered with the scope that its decision set.
 6. Compare the documents of each changed module with the files that merged. Fix what is out of
    date.
-7. Remove only the worktrees, branches and temporary files that this sprint made. Leave the
-   checkout clean and on a branch that still exists.
+7. Remove only the worktrees and temporary files that this sprint made. Remove each review checkout this sprint made with `koinon review-worktree remove ID`. Run `git worktree prune` once. Run `git worktree list` and report the count of linked worktrees that remain. A checkout that Git refuses stays, and the report names it. Pass no `--force`. Leave the checkout clean and on a branch that still exists.
 
 ## 3. Compare the live policy with the policy in code
 

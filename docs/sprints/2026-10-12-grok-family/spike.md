@@ -136,18 +136,48 @@ changed the `/proc/PID/exe` basename from `grok-linux-x86_64` to
 
 ## Versioned Linux executable and leader arguments (#901, #848)
 
-On 2026-12-03 the same workstation had updated Grok. `command -v grok` resolved through
-`~/.grok/bin/grok` to `~/.grok/downloads/grok-1.0.100-linux-x86_64`, Grok Build 1.0.100
-(build `a43f92cc35ed`). The 1.0.92 file `~/.grok/downloads/grok-linux-x86_64` was still
-present. The public installer, read the same day, still stores a download as
+This #848 check ran on 2026-12-03 on the same Linux x86_64 workstation. Grok Build 1.0.92
+stable (build `b06756fd6256`) was still the file `~/.grok/downloads/grok-linux-x86_64`. The
+`grok` command resolved through `~/.grok/bin/grok` to `~/.grok/downloads/grok-1.0.100-linux-x86_64`,
+Grok Build 1.0.100 stable (build `a43f92cc35ed`). `[cli] use_leader` was unset. One process
+ran the 1.0.92 file with `--leader`, a private `--leader-socket` under `/tmp`, and a new
+session id. It was stopped after the leader child appeared. No leader socket was left under
+`~/.grok`.
+
+The public installer, read the same day, still stores a download as
 `grok-$os-$arch` and downloads the artifact `grok-$version-$os-$arch`. The self-update
 left the artifact name on disk. `$os` is `linux` or `macos`, and `$arch` is `x86_64` or
 `aarch64`. The version form in that installer is `X.Y.Z` or `X.Y.Z-suffix`.
 
-One run of the 1.0.92 file with `--leader` and a private socket started a leader child
-and was then stopped. The child's `/proc/PID/exe` was the 1.0.100 file. Its command
-line, split on NUL, had `agent` at argument 1 and `leader` at argument 2, then
-`--no-exit-on-disconnect`, `--relay-on-demand`, `--grok-ws-url` and `--grok-ws-origin`.
-That argument shape is the one `grokProcess` checks. The versioned basename was not a
-recognized Grok name, so the leader refusal did not run. #901 recognizes that basename
-and keeps the same `agent leader` refusal.
+`/proc/PID/cmdline` of the leader child, split on NUL the way `ProcessCommand` splits it,
+was:
+
+```
+[0] ~/.grok/bin/grok
+[1] agent
+[2] leader
+[3] --no-exit-on-disconnect
+[4] --relay-on-demand
+[5] --grok-ws-url
+[6] wss://code.grok.com/ws/code-agent
+[7] --grok-ws-origin
+[8] https://grok.com
+```
+
+Argument 0 was the absolute path of that file. The home directory is abbreviated here, as in
+the #843 note above.
+
+`/proc/PID/exe` for that child was `~/.grok/downloads/grok-1.0.100-linux-x86_64`. The 1.0.92
+process started the leader through `~/.grok/bin/grok`, so the child was the 1.0.100 file.
+
+`grokProcess` in `internal/mcp/identity.go` returns `grokLeader` when the executable is a
+Grok name and `args[1]` is `agent` and `args[2]` is `leader`. Those two arguments match this
+command line. The extra `--grok-ws-origin` argument is after them. The argument shape does
+not differ from the 2026-10-12 check, and the refusal predicate was not changed.
+
+On this date `GrokExecutable` admitted `grok`, `grok-native`, `grok-linux-x86_64` and
+`grok-linux-aarch64`. The leader's executable basename was `grok-1.0.100-linux-x86_64`,
+which was not one of those names. `grokProcess` reads the executable path, not `args[0]`.
+`args[0]` was `~/.grok/bin/grok`, whose basename is `grok`. With the names admitted on
+this date, this leader was not classified as a Grok process, so `grok_leader_mode` did
+not run for it. #901 admits that versioned basename and keeps this `agent` `leader` check.

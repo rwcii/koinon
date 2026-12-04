@@ -62,6 +62,7 @@ func remoteRowsOf(rows []any) []map[string]any {
 }
 
 func TestLinkDirectoryPeersStatusAndSend(t *testing.T) {
+	parallelTest(t)
 	n := &linkNet{}
 	a := newLinkHost(t, n, "alpha", "100.64.0.1")
 	b := newLinkHost(t, n, "beta", "100.64.0.2")
@@ -243,6 +244,7 @@ func progressWait(now func() time.Time, sleep func(time.Duration), start time.Ti
 // or only repeats or loses its best value, fails after the stall bound; one too slow for its
 // budget fails at the budget.
 func TestProgressWait(t *testing.T) {
+	parallelTest(t)
 	run := func(budget time.Duration, values func(poll int) int, doneAt int) error {
 		clock := time.Unix(1000, 0)
 		start, poll := clock, 0
@@ -306,6 +308,7 @@ func pairByAdvertised(t *testing.T, h *linkHost, advertised string) link.Pair {
 }
 
 func TestLinkNamesFollowTheOtherComputer(t *testing.T) {
+	parallelTest(t)
 	n := &linkNet{}
 	a := newLinkHost(t, n, "alpha", "100.64.0.1")
 	b := newLinkHost(t, n, "beta", "100.64.0.2")
@@ -388,6 +391,7 @@ func TestLinkNamesFollowTheOtherComputer(t *testing.T) {
 }
 
 func TestLinkDirectoryBoundsAndAccess(t *testing.T) {
+	parallelTest(t)
 	n := &linkNet{}
 	a := newLinkHost(t, n, "alpha", "100.64.0.1")
 	b := newLinkHost(t, n, "beta", "100.64.0.2")
@@ -438,6 +442,7 @@ func TestLinkDirectoryBoundsAndAccess(t *testing.T) {
 }
 
 func TestLinkDirectoryCommitsOnlyInItsGeneration(t *testing.T) {
+	parallelTest(t)
 	n := &linkNet{}
 	a := newLinkHost(t, n, "alpha", "100.64.0.1")
 	b := newLinkHost(t, n, "beta", "100.64.0.2")
@@ -496,6 +501,7 @@ func TestLinkDirectoryCommitsOnlyInItsGeneration(t *testing.T) {
 // unheld address is not advertised or resolved, a new holder takes it, and the earlier
 // peer name stays distinct.
 func TestLinkDirectoryFollowsTheAddressHolder(t *testing.T) {
+	parallelTest(t)
 	n := &linkNet{}
 	a := newLinkHost(t, n, "alpha", "100.64.0.1")
 	b := newLinkHost(t, n, "beta", "100.64.0.2")
@@ -541,6 +547,7 @@ func TestLinkDirectoryFollowsTheAddressHolder(t *testing.T) {
 // Full addresses up to 510 bytes round trip without truncation: a participant address
 // longer than 64 bytes and a 256-byte NAME, each with a 253-byte COMPUTER.
 func TestLinkLongAddresses(t *testing.T) {
+	parallelTest(t)
 	long := strings.Repeat("c", 63) + "." + strings.Repeat("d", 63) + "." + strings.Repeat("e", 63) + "." + strings.Repeat("f", 61)
 	n := &linkNet{}
 	a := newLinkHost(t, n, "alpha", "100.64.0.1")

@@ -10,6 +10,7 @@ import (
 // Dashboard work tests (#225): a real daemon with temporary state and synthetic items.
 
 func TestDashboardWorkActions(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	s := d.store
 	agent := MemoryCaller{Repository: "/synthetic/workactions/.git", Family: "codex", Name: "codex-synthetic-01", Consumer: "codex:synthetic-a"}
@@ -170,6 +171,7 @@ func TestDashboardWorkActions(t *testing.T) {
 // Review regressions on #244 (F1): a finish that Work refuses leaves an unclaimed item as
 // it was, with no claim and no event.
 func TestDashboardRefusedFinishLeavesItemUnclaimed(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	m := MemoryCaller{Repository: "/synthetic/refused-finish/.git", Family: "codex", Name: "synthetic-peer", Consumer: "codex:synthetic-peer"}
 	id := create(t, d.store, m, "synthetic item")
@@ -201,6 +203,7 @@ func TestDashboardRefusedFinishLeavesItemUnclaimed(t *testing.T) {
 // result, for an unclaimed item, one a peer claimed and one the maintainer claimed, also
 // with a start under the form's own "-start" key, with no new event or audit record.
 func TestDashboardFinishReplay(t *testing.T) {
+	parallelTest(t)
 	for _, holder := range []string{"none", "peer", "maintainer", "maintainer-keyed"} {
 		t.Run(holder, func(t *testing.T) {
 			d, root := startTestDaemon(t)

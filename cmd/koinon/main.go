@@ -489,7 +489,8 @@ const usage = `Usage: koinon install [--prefix DIR] [--state-dir DIR] [--port N]
        koinon library decision ITEM_ID --as FAMILY:ID --decision adopted|declined --evidence REF
          --catalog-digest SHA256 --item-digest SHA256 --if-revision N [--pre-edit JSON] [--result JSON]
        koinon preflight brief NAME
-       koinon review-worktree add COMMIT | remove ID | apply ID PATCH | checkout ID COMMIT PATH
+       koinon review-worktree add COMMIT | clean ID PATH | remove ID | apply ID PATCH | checkout ID COMMIT PATH
+       koinon review-worktree delete-branch NAME
        koinon monitor team start|stop --as FAMILY:ID
        koinon monitor pr start|stop OWNER/REPO NUMBER --as FAMILY:ID
        koinon monitor list --as FAMILY:ID

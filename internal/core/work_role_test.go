@@ -19,6 +19,7 @@ func createRoleWork(t *testing.T, s *Store, m MemoryCaller, family, role string)
 }
 
 func TestWorkRoleConflictForeignRepositoryAndSubagent(t *testing.T) {
+	parallelTest(t)
 	s, clock, _ := workStore(t)
 	repo := namedRepo(t, "role-conflicts")
 	a := joinAs(t, s, "codex", "synthetic-a", repo, "worker")
@@ -68,6 +69,7 @@ func TestWorkRoleConflictForeignRepositoryAndSubagent(t *testing.T) {
 }
 
 func TestWorkRoleMigrationPreservesLegacyState(t *testing.T) {
+	parallelTest(t)
 	root := loadFixture(t)
 	s, err := openStore(root)
 	if err != nil {
@@ -101,6 +103,7 @@ func TestWorkRoleMigrationPreservesLegacyState(t *testing.T) {
 }
 
 func TestWorkRoleFundedControlsAtSaturation(t *testing.T) {
+	parallelTest(t)
 	s, clock, _ := workStore(t)
 	repo := namedRepo(t, "native-controls")
 	role := "worker" + strings.Repeat("x", 18)
@@ -157,6 +160,7 @@ func TestWorkRoleFundedControlsAtSaturation(t *testing.T) {
 }
 
 func TestWorkRoleNativeSuccessionAndProposalChanges(t *testing.T) {
+	parallelTest(t)
 	s, clock, _ := workStore(t)
 	ctx := context.Background()
 	repo := namedRepo(t, "role-work")
@@ -236,6 +240,7 @@ func TestWorkRoleNativeSuccessionAndProposalChanges(t *testing.T) {
 }
 
 func TestWorkRoleEveryOwnerOperationAndReplay(t *testing.T) {
+	parallelTest(t)
 	for _, op := range []string{"work-edit", "work-update", "claim-renew", "work-release", "work-finish"} {
 		t.Run(op, func(t *testing.T) {
 			s, _ := testStore(t)
@@ -288,6 +293,7 @@ func TestWorkRoleEveryOwnerOperationAndReplay(t *testing.T) {
 }
 
 func TestWorkRoleNativeExpiryWhileWaiting(t *testing.T) {
+	parallelTest(t)
 	s, clock, _ := workStore(t)
 	repo := namedRepo(t, "native-expiry")
 	a := joinAs(t, s, "codex", "synthetic-owner", repo, "worker")
@@ -310,6 +316,7 @@ func TestWorkRoleNativeExpiryWhileWaiting(t *testing.T) {
 }
 
 func TestWorkRoleDefaultFamiliesAndValidation(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	repo := namedRepo(t, "default-roles")
 	for _, family := range []string{"codex", "claude", "agy", "opencode", "grok", "deepseek"} {
@@ -361,6 +368,7 @@ func TestWorkRoleDefaultFamiliesAndValidation(t *testing.T) {
 }
 
 func TestWorkAssignmentPagingAndCatchup(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	repo := namedRepo(t, "assignment-pages")
 	a := joinAs(t, s, "codex", "synthetic-a", repo, "worker")

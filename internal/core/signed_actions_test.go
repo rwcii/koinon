@@ -140,6 +140,7 @@ func snapshotOf(t *testing.T, c *signedClient, reference string) (string, int64)
 
 // Decision 3.3 items 1 and 2, and item 4 for a read: each check refuses with its reason.
 func TestSignedActionChecks(t *testing.T) {
+	parallelTest(t)
 	d, _ := startTestDaemon(t)
 	c := newSignedClient(t, d, 1)
 	now := time.Now().Unix()
@@ -186,6 +187,7 @@ func TestSignedActionChecks(t *testing.T) {
 // authorization_changed, with nothing run; its text says that the key was added again only
 // when this computer removed that authorization of the key.
 func TestSignedAuthorizationChangedText(t *testing.T) {
+	parallelTest(t)
 	d, _ := startTestDaemon(t)
 	c := newSignedClient(t, d, 1)
 	other := newSignedClient(t, d, 3)
@@ -249,6 +251,7 @@ func startTestDaemonFor(t *testing.T) *Daemon {
 // first result, also after a restart; another envelope with that request is refused; outcome
 // reads the receipt; the verdict records its signer (Decision 7).
 func TestSignedWriteOnce(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	s := d.store
 	a := join(t, s, "codex", "synthetic-signed-a", namedRepo(t, "signedrepo"))
@@ -339,6 +342,7 @@ func TestSignedWriteOnce(t *testing.T) {
 
 // The other writes run once too: ack, send and room_post.
 func TestSignedWritesRunOnce(t *testing.T) {
+	parallelTest(t)
 	d, _ := startTestDaemon(t)
 	s, ctx := d.store, context.Background()
 	a := join(t, s, "codex", "synthetic-signed-b", namedRepo(t, "signedrepob"))
@@ -414,6 +418,7 @@ func TestSignedWritesRunOnce(t *testing.T) {
 // An old write does not run and outcome then reports it unknown; a recorded write answers its
 // receipt after its window.
 func TestSignedWriteTime(t *testing.T) {
+	parallelTest(t)
 	d, _ := startTestDaemon(t)
 	s := d.store
 	a := join(t, s, "codex", "synthetic-signed-c", "")
@@ -446,6 +451,7 @@ func TestSignedWriteTime(t *testing.T) {
 // A removal that commits after the envelope's checks and before its write's transaction
 // refuses the write in that transaction (Decision 3.3; #693 review risk 5).
 func TestSignedRemovalBeforeWrite(t *testing.T) {
+	parallelTest(t)
 	d, _ := startTestDaemon(t)
 	c := newSignedClient(t, d, 6)
 	key, err := currentAuthorization(context.Background(), d.store.db, c.key)
@@ -469,6 +475,7 @@ func TestSignedRemovalBeforeWrite(t *testing.T) {
 // Decision 4.3: outcome reads in a transaction, so it waits for a write that holds the store
 // and then sees its receipt.
 func TestSignedOutcomeWaitsForWrite(t *testing.T) {
+	parallelTest(t)
 	d, _ := startTestDaemon(t)
 	c := newSignedClient(t, d, 7)
 	now := time.Now().Unix()
@@ -505,6 +512,7 @@ func TestSignedOutcomeWaitsForWrite(t *testing.T) {
 // Decision 4.3: after the key is added again, an outcome under the original authorization is
 // refused (authorization_changed); the new authorization finds no receipt of the old one.
 func TestSignedOutcomeAfterReenroll(t *testing.T) {
+	parallelTest(t)
 	d, _ := startTestDaemon(t)
 	a := join(t, d.store, "codex", "synthetic-signed-d", "")
 	c := newSignedClient(t, d, 8)
@@ -529,6 +537,7 @@ func TestSignedOutcomeAfterReenroll(t *testing.T) {
 // An outcome checks its authorization inside its lookup transaction: a key added again after
 // the envelope's checks refuses the old authorization's outcome (review K3-F3).
 func TestSignedOutcomeAuthorizationInTransaction(t *testing.T) {
+	parallelTest(t)
 	d, _ := startTestDaemon(t)
 	a := join(t, d.store, "codex", "synthetic-signed-e", "")
 	c := newSignedClient(t, d, 9)
@@ -580,6 +589,7 @@ func postEnvelope(t *testing.T, d *Daemon, bearer, path, token string, body []by
 // secret's session route does; the action route checks the token before it reads the
 // envelope; a secret change leaves a signed session, and the key's removal ends it.
 func TestSignedSessionRoutes(t *testing.T) {
+	parallelTest(t)
 	d, root, bearer := maintainerDaemon(t)
 	c := newSignedClient(t, d, 10)
 	now := time.Now().Unix()
@@ -629,6 +639,7 @@ func TestSignedSessionRoutes(t *testing.T) {
 // connection state; changes answers at once without versions, waits with them, and names the
 // inbox, a room or computers when they move. Two in-process daemons with real TLS.
 func TestSignedComputersAndChanges(t *testing.T) {
+	parallelTest(t)
 	n := &linkNet{}
 	a := newLinkHost(t, n, "alpha", "100.64.0.1")
 	b := newLinkHost(t, n, "beta", "100.64.0.2")
@@ -748,6 +759,7 @@ func TestSignedComputersAndChanges(t *testing.T) {
 // A signed verdict shows its signer: the answer, the maintainer's history and the dashboard
 // say USER (CLIENT), also after the key's removal; an agent's history does not (Decision 7).
 func TestSignedVerdictIdentity(t *testing.T) {
+	parallelTest(t)
 	d, root, _ := maintainerDaemon(t)
 	s, ctx := d.store, context.Background()
 	a := join(t, s, "codex", "synthetic-signed-g", "")
@@ -782,6 +794,7 @@ func TestSignedVerdictIdentity(t *testing.T) {
 // A signed read's answer fits 1 MiB as the route writes it: an inbox page of bodies that JSON
 // escapes sixfold reads fewer messages and keeps its continuation (review K5-F1).
 func TestSignedAnswerBound(t *testing.T) {
+	parallelTest(t)
 	d, _ := startTestDaemon(t)
 	s := d.store
 	a := join(t, s, "codex", "synthetic-signed-h", "")
@@ -820,6 +833,7 @@ func TestSignedAnswerBound(t *testing.T) {
 // A session's login checks the authorization in its own transaction: a removal that commits
 // after the envelope's checks refuses the login and writes no accepted record (review K5-F2).
 func TestSignedLoginAfterRemoval(t *testing.T) {
+	parallelTest(t)
 	d, _ := startTestDaemon(t)
 	c := newSignedClient(t, d, 15)
 	key, err := currentAuthorization(context.Background(), d.store.db, c.key)
@@ -841,6 +855,7 @@ func TestSignedLoginAfterRemoval(t *testing.T) {
 // room_list pages with more and next_after, and a refusal's text is bounded, so that a refusal
 // that names a long field or operation fits an answer too (review K5-F1 follow-up).
 func TestSignedRoomPagesAndRefusalBound(t *testing.T) {
+	parallelTest(t)
 	d, root, bearer := maintainerDaemon(t)
 	for i := 0; i < 3; i++ {
 		if _, err := d.store.CreateRoom(context.Background(), fmt.Sprintf("room-key-%d", i), fmt.Sprintf("room-%d", i)); err != nil {

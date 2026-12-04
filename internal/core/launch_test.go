@@ -14,6 +14,7 @@ import (
 )
 
 func TestLaunchBindingAndRestart(t *testing.T) {
+	parallelTest(t)
 	s, root := testStore(t)
 	directory := testRepo(t)
 	for _, family := range []string{"claude", "codex", "agy", "opencode"} {
@@ -96,6 +97,7 @@ func TestLaunchBindingAndRestart(t *testing.T) {
 }
 
 func TestLaunchAuthenticationAndCredentialPrivacy(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	secret, err := ReadSecret(root)
 	if err != nil {
@@ -198,6 +200,7 @@ func TestLaunchMigrationPreservesSessions(t *testing.T) {
 // A launch's nested list is bounded and holds only clean relative paths and known kinds
 // (#252); the session view reads it from the bound launch target.
 func TestLaunchNestedRepositories(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	directory := testRepo(t)
 	long := strings.Repeat("a", MaxNestedPath+1)
@@ -233,6 +236,7 @@ func TestLaunchNestedRepositories(t *testing.T) {
 }
 
 func TestDashboardShowsNestedRepositories(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	secret, err := ReadSecret(root)
 	if err != nil {

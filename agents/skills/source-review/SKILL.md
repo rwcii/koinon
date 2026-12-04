@@ -16,6 +16,8 @@ restriction and each code comment needs a source or a readability reason to exis
 When the installed family guide gives checkout and cleanup steps for reviews, follow those
 steps. Read the installed family guide with `koinon guide --agent FAMILY`.
 
+Make that checkout with `koinon review-worktree add FULL_HASH` from the source workspace. The command prints the review ID and the absolute path under `~/.cache/koinon/review-worktrees` (PDR 003). When you record the report, run `git status --ignored --short` in that checkout. When ignored content must be kept, leave the checkout and name its path in the report. When the only extra files are known harness files, remove them with `koinon review-worktree clean ID RELATIVE` from the source workspace (which enforces containment inside the checkout and refuses symlinks, path traversal and tracked files). Remove no checkout directory with `rm`. Then run `koinon review-worktree remove ID`. That command checks for live processes using the checkout and runs `git worktree remove` on the exact checkout, with no `--force` and no `rm`. It leaves a checkout that has changes, untracked files or ignored files. When Git reports that working trees containing submodules cannot be moved or removed, or a process is using the checkout, or removal returns another error, leave the checkout and name its path in the report. Pass no `--force`.
+
 ## 1. List the constraints and comments
 
 Read the whole diff against its base. List every added or changed constraint, in any file:

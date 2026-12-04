@@ -26,6 +26,7 @@ func (w withIPs) Run(ctx context.Context, args ...string) ([]byte, error) {
 const policyRuleBoth = `{"action":"accept","src":["autogroup:member"],"proto":"tcp","dst":["100.64.0.1:443","[fd7a:115c:a1e0::1]:443"]}`
 
 func TestRemoteStatusPolicyHintOnlyWhenServeIsReady(t *testing.T) {
+	parallelTest(t)
 	d, root, fake := remoteFixture(t)
 	ctx := context.Background()
 	use := func(ips any) {

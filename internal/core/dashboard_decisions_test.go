@@ -36,6 +36,7 @@ func cardOf(t *testing.T, body, reference string) string {
 }
 
 func TestDecisionBoard(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	client := newActionClient(t, d, root)
 	peer := join(t, d.store, "claude", "synthetic-board-peer", "")
@@ -158,6 +159,7 @@ func TestDecisionBoard(t *testing.T) {
 }
 
 func TestDecisionBoardLoadsCommandRunsOnlyInLookup(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	client := newActionClient(t, d, root)
 	ctx := context.Background()
@@ -188,6 +190,7 @@ func TestDecisionBoardLoadsCommandRunsOnlyInLookup(t *testing.T) {
 // TestDecisionBoardSubagentRow shows an active subagent like any other agent session: its
 // public name, its native work and the waiting references that name it.
 func TestDecisionBoardSubagentRow(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	client := newActionClient(t, d, root)
 	sub, err := d.store.Register(context.Background(), withLaunch(t, d.store, Registration{
@@ -226,6 +229,7 @@ func create_(t *testing.T, s *Store, m MemoryCaller, title string) string {
 
 // TestDecisionBoardNoticeOnCard shows a verdict's answer on its card, not at the top.
 func TestDecisionBoardNoticeOnCard(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	client := newActionClient(t, d, root)
 	peer := join(t, d.store, "claude", "synthetic-board-notice", "")
@@ -251,6 +255,7 @@ func TestDecisionBoardNoticeOnCard(t *testing.T) {
 // TestDecisionBoardPages walks the cards and the archive by their keyset links: every item
 // appears once, and an insert during the walk does not repeat an item.
 func TestDecisionBoardPages(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	client := newActionClient(t, d, root)
 	peer := join(t, d.store, "claude", "synthetic-board-pages", "")
@@ -296,6 +301,7 @@ func TestDecisionBoardPages(t *testing.T) {
 // chooses (#411). The counts stay totals, "all" removes the filter, an unknown filter is
 // refused, and the filter stays through the lookup, the page links and a verdict's redirect.
 func TestDecisionBoardStatusFilter(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	client := newActionClient(t, d, root)
 	peer := join(t, d.store, "claude", "synthetic-board-filter", "")
@@ -449,6 +455,7 @@ func lookupSection(t *testing.T, body string) string {
 // archived or deep-archived item stays read only, an unknown reference keeps its error, and
 // the verdict history stays below the item.
 func TestDecisionLookupCard(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	client := newActionClient(t, d, root)
 	peer := join(t, d.store, "claude", "synthetic-lookup-card", "")
@@ -630,6 +637,7 @@ func boardMatches(section string) []string {
 // their references, deep-archived ones too, in pages. A Clear link ends the search and keeps
 // the status filter, and a refresh and a verdict keep the search.
 func TestDecisionBoardSearch(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	client := newActionClient(t, d, root)
 	peer := join(t, d.store, "claude", "synthetic-search", "")
@@ -733,6 +741,7 @@ func TestDecisionBoardSearch(t *testing.T) {
 // beside buttons that name the card, and the verdict's audit record names the Host of the
 // page that posted it (#800). With a link name the computer is that name.
 func TestDecisionBoardNamesCardAndComputer(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	client := newActionClient(t, d, root)
 	peer := join(t, d.store, "claude", "synthetic-board-peer", "")
@@ -799,6 +808,7 @@ func TestDecisionBoardNamesCardAndComputer(t *testing.T) {
 // Decision cards render one-click Copy buttons for fenced code blocks, http/https URLs in
 // prose, and verdict-history snapshot commands, without emitting clickable anchor tags (#820).
 func TestDashboardDecisionCopyControls(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	client := newActionClient(t, d, root)
 	peer := join(t, d.store, "claude", "synthetic-copy-peer", "")

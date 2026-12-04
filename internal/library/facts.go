@@ -1,7 +1,6 @@
 package library
 
 import (
-	"errors"
 	"fmt"
 	"path"
 	"strings"
@@ -16,6 +15,17 @@ type FactValues struct {
 	Fields  map[string]string
 }
 
+// FactParseError carries a fixed reason code for a rejected facts file (#818).
+// Message stays free of file contents and paths from the file.
+type FactParseError struct {
+	Code    string
+	Message string
+}
+
+func (e FactParseError) Error() string {
+	return e.Message
+}
+
 // retiredFacts are the headings that a skill no longer declares but that a facts file written
 // for an earlier catalog can still hold. Such a heading stays valid, and its value is ignored.
 // ship's Decision record chose a record mode for a record file, which Koinon no longer writes
@@ -23,12 +33,19 @@ type FactValues struct {
 var retiredFacts = map[string][]string{"ship": {"Decision record"}}
 
 func ParseFactValues(data []byte, name string, schema *Facts) (FactValues, error) {
-	if schema == nil || len(data) == 0 || len(data) > MaxItemBytes || !utf8.Valid(data) {
-		return FactValues{}, errors.New("invalid or oversized fact file")
+	switch {
+	case schema == nil:
+		return FactValues{}, FactParseError{Code: "invalid_facts_schema", Message: "missing facts schema"}
+	case len(data) == 0:
+		return FactValues{}, FactParseError{Code: "empty_facts", Message: "empty fact file"}
+	case len(data) > MaxItemBytes:
+		return FactValues{}, FactParseError{Code: "facts_too_large", Message: "oversized fact file"}
+	case !utf8.Valid(data):
+		return FactValues{}, FactParseError{Code: "invalid_utf8", Message: "fact file is not valid UTF-8"}
 	}
 	text := strings.ReplaceAll(string(data), "\r\n", "\n")
 	if strings.ContainsFunc(text, func(r rune) bool { return unicode.IsControl(r) && r != '\n' && r != '\t' }) {
-		return FactValues{}, errors.New("fact data contains controls")
+		return FactValues{}, FactParseError{Code: "control_characters", Message: "fact data contains controls"}
 	}
 	headings := map[string]string{}
 	heading := ""
@@ -36,14 +53,14 @@ func ParseFactValues(data []byte, name string, schema *Facts) (FactValues, error
 		if strings.HasPrefix(line, "## ") {
 			heading = strings.TrimPrefix(line, "## ")
 			if _, exists := headings[heading]; exists {
-				return FactValues{}, errors.New("duplicate fact heading")
+				return FactValues{}, FactParseError{Code: "duplicate_heading", Message: "duplicate fact heading"}
 			}
 			headings[heading] = ""
 			continue
 		}
 		if heading == "" {
 			if strings.TrimSpace(line) != "" && !strings.HasPrefix(line, "# ") {
-				return FactValues{}, errors.New("unexpected fact preamble")
+				return FactValues{}, FactParseError{Code: "unexpected_preamble", Message: "unexpected fact preamble"}
 			}
 			continue
 		}
@@ -52,8 +69,14 @@ func ParseFactValues(data []byte, name string, schema *Facts) (FactValues, error
 	for k, v := range headings {
 		headings[k] = strings.TrimSpace(v)
 	}
-	if headings["Version"] != "1" || headings["Skill"] != name || headings["Sources"] == "" {
-		return FactValues{}, errors.New("facts require Version 1, matching Skill and Sources")
+	if headings["Version"] != "1" {
+		return FactValues{}, FactParseError{Code: "invalid_version", Message: "facts require Version 1"}
+	}
+	if headings["Skill"] != name {
+		return FactValues{}, FactParseError{Code: "skill_mismatch", Message: "facts Skill must match the item name"}
+	}
+	if headings["Sources"] == "" {
+		return FactValues{}, FactParseError{Code: "missing_sources", Message: "facts require Sources"}
 	}
 	values := FactValues{Fields: map[string]string{}, Sources: []string{}}
 	for _, line := range strings.Split(headings["Sources"], "\n") {
@@ -62,7 +85,7 @@ func ParseFactValues(data []byte, name string, schema *Facts) (FactValues, error
 		}
 		ref := strings.TrimPrefix(line, "- ")
 		if ref == line || ref == "" || strings.ContainsAny(ref, "\\:#`") || path.IsAbs(ref) || path.Clean(ref) != ref || ref == "." || strings.HasPrefix(ref, "../") {
-			return FactValues{}, errors.New("source must be a repository-relative evidence path")
+			return FactValues{}, FactParseError{Code: "invalid_source_path", Message: "source must be a repository-relative evidence path"}
 		}
 		values.Sources = append(values.Sources, ref)
 	}
@@ -72,7 +95,7 @@ func ParseFactValues(data []byte, name string, schema *Facts) (FactValues, error
 	for _, field := range schema.Fields {
 		value, present := headings[field.Heading]
 		if present && value == "" || !present && field.Required {
-			return FactValues{}, fmt.Errorf("missing fact: %s", field.Heading)
+			return FactValues{}, FactParseError{Code: "missing_fact", Message: fmt.Sprintf("missing fact: %s", field.Heading)}
 		}
 		if !present {
 			if field.Default != nil {
@@ -86,7 +109,7 @@ func ParseFactValues(data []byte, name string, schema *Facts) (FactValues, error
 		delete(headings, heading)
 	}
 	if len(headings) != 0 {
-		return FactValues{}, errors.New("undeclared fact heading")
+		return FactValues{}, FactParseError{Code: "undeclared_heading", Message: "undeclared fact heading"}
 	}
 	return values, nil
 }

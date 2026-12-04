@@ -59,6 +59,39 @@ into a dated release section when promoted to `main`.
 
 - `koinon install` and `koinon setup` offer `Bash(gh run rerun:*)` and `Bash(gh run view:*)`
   for Claude and the matching `prefix_rule` entries for Codex (#876).
+- macOS `lsof` reports an error when it writes to stderr and names no process, including
+  when it exits 0. A quiet exit 1 with empty stderr still means the directory is not in use.
+  A bulk refusal notice is shown only when a length-prefixed signature under a refusal-only
+  key matches the list. An unknown or invalid selection is named `session` (#907).
+- `koinon review-worktree delete-branch NAME` can delete a local branch merged into the
+  source workspace's `HEAD`. Automatic branch cleanup after squash merges is deferred (#836, #927).
+- Dashboard Enable accepts a session whose revision moved because of a plain renewal
+  (`renewed_at` and `expires_at`). The action stays fenced on the session's address, host
+  and pane. A bulk refusal notice shows up to 20 refused sessions and their reasons, with
+  a count of additional refusals (#907).
+- Antigravity pane wake now checks the pane screen when `agy_statusline` reports `busy`,
+  so an idle `agy` session still receives its wake if the status line stays stuck on `busy`
+  (#919).
+- `library_state` gives `repository_facts.reason` a fixed code when a project facts file is
+  `invalid` or `incomplete`, including `invalid_source_path`, `undeclared_heading` and
+  `missing_fact`. The facts file format, with one example, is in the usage guide (#818).
+- The Grok integration notes record the Linux leader command line. The same Linux
+  executable-name check applies to the Antigravity reset witness. An unregistered
+  nested agent CLI is refused with `witness_host_unverified` (#848).
+- The portable `ship`, `sprint` and `release` skills and WDR 004 Decision 2 add a bundle path
+  for merging multiple reviewed branches into the single open pull request while keeping
+  exact-head review, preflight, merge-approval and release-notes gates intact (#894).
+- Review, recheck, observer and repair checkouts are removed when the report is recorded.
+  Every family uses `koinon review-worktree` under `~/.cache/koinon/review-worktrees`,
+  including `koinon review-worktree clean ID PATH` for known harness scratch inside the
+  managed checkout (refusing traversal, symlinks and tracked files).
+  The managed remove checks for live processes using the checkout and runs `git worktree remove`
+  on that exact checkout with no `--force`.
+  A checkout with changes, untracked files, ignored content that must be kept, a submodule,
+  or a process still using it stays, and the report names it. After a merge, ship and sprint
+  closeout prune the item's checkouts and report how many linked worktrees remain.
+  Coordinate counts them for each repository that has a team. Install and setup offer the
+  cleanup commands for each family without general shell deletion rules (#836).
 
 ## 2026-12-04 — Verdict-bound actions, permission rules, sender sessions, and bounded pickup
 

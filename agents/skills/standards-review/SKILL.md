@@ -30,8 +30,9 @@ the procedure differ, follow the procedure.
 
 ## 2. Start the reviewer
 
-1. Start a new session in a new worktree at the head hash. Give it no history of the authoring
-   work.
+1. From the source workspace, run `koinon review-worktree add FULL_HASH`. The command prints
+   the review ID and the absolute checkout path under `~/.cache/koinon/review-worktrees`
+   (PDR 003). Start the reviewer there with no history of the authoring work.
 2. Choose a reviewer that meets the Independence rule fact. The reviewer wrote no part of the
    change.
 3. Record the reviewer's model, its effort setting and its tool limits before it starts.
@@ -66,13 +67,14 @@ the procedure differ, follow the procedure.
    reason, or moved to a tracked item.
 5. Write the reviewer's model, effort setting, tool limits and coverage beside the outcome.
 6. Handle each note as the review procedure says.
+7. Remove the checkout when you record the report. Run `git status --ignored --short` in that checkout. When ignored content must be kept, leave the checkout and name its path in the report. When the only extra files are known harness files, remove them with `koinon review-worktree clean ID RELATIVE` from the source workspace (which enforces containment inside the checkout and refuses symlinks, path traversal and tracked files). Remove no checkout directory with `rm`. Then run `koinon review-worktree remove ID`. That command checks for live processes using the checkout and runs `git worktree remove` on the exact checkout, with no `--force` and no `rm`. It leaves a checkout that has changes, untracked files or ignored files. When Git reports that working trees containing submodules cannot be moved or removed, or a process is using the checkout, or removal returns another error, leave the checkout and name its path in the report. Pass no `--force`.
 
 ## 5. Recheck
 
 1. After the fixes, freeze the new head. Record the fix range from the reviewed head to the new
    head.
-2. Start a fresh session in a new worktree at the new head. Do not reuse the first reviewer's
-   session.
+2. Use section 2, step 1 to make the managed checkout at the new head and start a fresh
+   reviewer session there.
 3. Give it the brief, the fix range and the ID of every finding of this lens in the earlier
    report.
 4. Put the governing base commit of the full review in the brief, as its own field. It stays the

@@ -16,6 +16,7 @@ import (
 )
 
 func TestLinkMessageMaintainerInboxStaysLocal(t *testing.T) {
+	parallelTest(t)
 	_, a, b, sender, _ := fastLinkHosts(t)
 	id := mustQueue(t, a, sender, "maintainer@beta", "remote maintainer inbox probe")
 	got := waitLinkState(t, a, sender, id)
@@ -29,6 +30,7 @@ func TestLinkMessageMaintainerInboxStaysLocal(t *testing.T) {
 }
 
 func TestLinkMessageUnpairFencesPausedRetry(t *testing.T) {
+	parallelTest(t)
 	n, a, b, sender, receiver := fastLinkHosts(t)
 	ctx := context.Background()
 	firstRead := make(chan struct{})
@@ -103,6 +105,7 @@ func TestLinkMessageUnpairFencesPausedRetry(t *testing.T) {
 }
 
 func TestLinkMessageEmptyOriginRefusalAdvances(t *testing.T) {
+	parallelTest(t)
 	_, a, b, _, receiver := fastLinkHosts(t)
 	aid, _ := a.d.linkIdentity()
 	pair := b.state(t).Pairs[0].ID
@@ -130,6 +133,7 @@ func TestLinkMessageEmptyOriginRefusalAdvances(t *testing.T) {
 }
 
 func TestLinkMessageQueueShowsBlockingHead(t *testing.T) {
+	parallelTest(t)
 	_, a, _, sender, receiver := fastLinkHosts(t)
 	ctx := context.Background()
 	if err := a.d.remoteDisable(ctx); err != nil {
@@ -168,6 +172,7 @@ func TestLinkMessageQueueShowsBlockingHead(t *testing.T) {
 }
 
 func TestLinkMessageReconcileDoesNotRetireNewPair(t *testing.T) {
+	parallelTest(t)
 	n := &linkNet{}
 	a := newLinkHost(t, n, "alpha", "100.64.0.1")
 	b := newLinkHost(t, n, "beta", "100.64.0.2")

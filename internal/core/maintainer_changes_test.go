@@ -60,6 +60,7 @@ func stays(t *testing.T, s *Store, name string, write func()) {
 // Each write that changes what a maintainer read shows moves its topic's version in its own
 // transaction, with the clock frozen, and only that topic's.
 func TestChangeVersionsMoveWithEachWrite(t *testing.T) {
+	parallelTest(t)
 	f := changeFixture(t)
 	s, ctx := f.s, context.Background()
 	inbox, decisions := MaintainerURI+"inbox", MaintainerURI+"decisions"
@@ -221,6 +222,7 @@ func TestChangeVersionsMoveWithEachWrite(t *testing.T) {
 
 // A retry that writes nothing, a refused write and a current member's add move no version.
 func TestChangeVersionsStayForRetriesAndRefusals(t *testing.T) {
+	parallelTest(t)
 	f := changeFixture(t)
 	s, ctx := f.s, context.Background()
 	mustCreate(t, s, f.peerKey, "R-1", DecisionFields{Title: ptr("Synthetic"), Kind: ptr("decision")})
@@ -295,6 +297,7 @@ func TestChangeVersionsStayForRetriesAndRefusals(t *testing.T) {
 // A write that moved its version and then failed at the commit's ceiling rolls the version
 // back with everything else.
 func TestChangeVersionsRollBackWithTheirWrite(t *testing.T) {
+	parallelTest(t)
 	f := changeFixture(t)
 	s, ctx := f.s, context.Background()
 	room := mustRoom(t, s, "synthetic rollback")
@@ -324,6 +327,7 @@ func TestChangeVersionsRollBackWithTheirWrite(t *testing.T) {
 // acknowledgement, a daemon notice, a room deletion and the post retention. The counters'
 // width is fixed, so their increments allocate no page.
 func TestChangeVersionsAtAFullStore(t *testing.T) {
+	parallelTest(t)
 	f := changeFixture(t)
 	s, ctx := f.s, context.Background()
 	room := mustRoom(t, s, "synthetic full")
@@ -405,6 +409,7 @@ func TestChangeVersionsAtAFullStore(t *testing.T) {
 // A deleted room's URI leaves the map, and a room created again with the same form key is a
 // new room with a new URI; close and reopen give the board new versions each time.
 func TestChangeVersionsRoomLifecycle(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	first := mustRoom(t, s, "synthetic lifecycle")
 	before := versionsOf(t, s)
@@ -423,6 +428,7 @@ func TestChangeVersionsRoomLifecycle(t *testing.T) {
 // Schema 32 starts a counter for the inbox, the board and each existing room, and keeps
 // every retained row.
 func TestSchemaThirtyTwoStartsCounters(t *testing.T) {
+	parallelTest(t)
 	root := t.TempDir()
 	s, err := openStore(root)
 	if err != nil {
@@ -462,6 +468,7 @@ func TestSchemaThirtyTwoStartsCounters(t *testing.T) {
 // The changes route over HTTP: its bounds, an immediate read without a cursor, an early
 // return on a change, writes while a poll waits, and a token that ends during a poll.
 func TestMaintainerChangesRoute(t *testing.T) {
+	parallelTest(t)
 	d, _, bearer := maintainerDaemon(t)
 	s, ctx := d.store, context.Background()
 	address := d.Addresses()[0]
@@ -543,6 +550,7 @@ func TestMaintainerChangesRoute(t *testing.T) {
 // A poll that waits past the server's 10-second deadlines returns normally, and a daemon
 // stop ends a waiting poll without delaying the stop.
 func TestMaintainerChangesLongPoll(t *testing.T) {
+	parallelTest(t)
 	d, _, bearer := maintainerDaemon(t)
 	token := newMaintainerToken(t, d, bearer, "synthetic")
 	cursor := versionsOf(t, d.store)
@@ -578,6 +586,7 @@ func TestMaintainerChangesLongPoll(t *testing.T) {
 // Each poll is an authenticated request, so a client that only polls keeps its token past
 // the idle limit; a check during a poll's wait does not move the limit.
 func TestMaintainerChangesRefreshIdle(t *testing.T) {
+	parallelTest(t)
 	d, advance := secretDaemon(t)
 	mux := http.NewServeMux()
 	d.maintainerSessionRoutes(mux)
@@ -619,6 +628,7 @@ func TestMaintainerChangesRefreshIdle(t *testing.T) {
 // A work notice to an agent moves no version; a work notice to the maintainer, for a report on
 // an item that the maintainer created, moves only the inbox's, with the clock frozen.
 func TestChangeVersionsMoveWithWorkNotices(t *testing.T) {
+	parallelTest(t)
 	s, _, creator, owner, _, _ := noticePair(t)
 	maintainer := maintainerWork(creator.Repository, maintainerConsumer)
 	id := createRoleWork(t, s, maintainer, "codex", "worker")

@@ -17,6 +17,7 @@ import (
 // not retained with unknown acknowledgement. Reading the page or its fragment changes
 // nothing, renders bodies as inert text, shows no native ID and needs a login.
 func TestDashboardRoomConversationView(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	s := d.store
 	ctx := context.Background()
@@ -120,6 +121,7 @@ func deliveriesOf(t *testing.T, s *Store, room string, seq int64) []RoomDelivery
 // reads and acknowledgements stay separate, a culled copy is not retained, each accepted
 // change has one audit record without a body, and a restart keeps it all.
 func TestRoomConversationEndToEnd(t *testing.T) {
+	parallelTest(t)
 	s, root := testStore(t)
 	ctx := context.Background()
 	clock := time.Unix(1_000_000, 0)
@@ -341,6 +343,7 @@ func TestRoomConversationEndToEnd(t *testing.T) {
 // limit a new post appears on refresh, the Earlier link reaches the older ones, and a
 // retention gap inside the newest posts is named.
 func TestDashboardRoomNewestPageAtTheByteLimit(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	d := &Daemon{store: s}
 	ctx := context.Background()
@@ -383,6 +386,7 @@ func TestDashboardRoomNewestPageAtTheByteLimit(t *testing.T) {
 // and borrows no funded work debt, while a funded work finish, an inbox acknowledgement and
 // the room cleanup still complete.
 func TestRoomWritesDoNotConsumeFundedWorkControls(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	ctx := context.Background()
 	a, b := join(t, s, "codex", "synthetic-a", ""), join(t, s, "claude", "synthetic-b", "")

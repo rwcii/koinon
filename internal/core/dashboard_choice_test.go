@@ -10,6 +10,7 @@ import (
 
 // The install question lists only addresses that the network dashboard can bind (#624 c).
 func TestDashboardHostAddresses(t *testing.T) {
+	parallelTest(t)
 	var local []net.Addr
 	for _, cidr := range []string{"127.0.0.1/8", "::1/128", "198.51.100.7/24", "192.0.2.10/24", "fe80::10/64",
 		"169.254.0.5/16", "2001:db8::10/64", "224.0.0.251/32", "192.0.2.10/24"} {
@@ -29,6 +30,7 @@ func TestDashboardHostAddresses(t *testing.T) {
 
 // The local-only answer is a private file; an unsafe or malformed one is refused.
 func TestDashboardLocalChoice(t *testing.T) {
+	parallelTest(t)
 	root := filepath.Join(t.TempDir(), "state")
 	if err := os.Mkdir(root, 0700); err != nil {
 		t.Fatal(err)

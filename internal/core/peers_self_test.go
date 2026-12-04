@@ -12,6 +12,7 @@ import (
 // peers marks the calling session's own row (#348): by its resolved family and ID, never the
 // maintainer row, and for two sessions of one family in one repository each sees only its own.
 func TestPeersMarkTheCaller(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	repo := namedRepo(t, "peers-self")
 	a := join(t, s, "claude", "synthetic-same", repo)
@@ -47,6 +48,7 @@ func TestPeersMarkTheCaller(t *testing.T) {
 
 // The route returns the marker as a JSON field on the caller's row only.
 func TestPeersRouteMarksTheCaller(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	a := join(t, d.store, "claude", "synthetic-route", namedRepo(t, "peers-route"))
 	join(t, d.store, "claude", "synthetic-route-other", "")
@@ -65,6 +67,7 @@ func TestPeersRouteMarksTheCaller(t *testing.T) {
 // maintainer row, which stays last, and it is the same row, with its liveness evidence, as in
 // the untruncated list.
 func TestPeersTruncatedListKeepsTheCaller(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	template := join(t, s, "agy", "synthetic-template", "")
 	caller := join(t, s, "codex", "synthetic-caller", namedRepo(t, "peers-truncated"))

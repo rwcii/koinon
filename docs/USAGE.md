@@ -135,6 +135,41 @@ receipts, not unrelated memory/work expiry. Recommendations cover only verified
 missing/outdated skills required by currently available features; other skills are optional.
 Declined and edited items remain visible. Read-only state changes no memory cursor or decision.
 
+#### Repository facts format
+
+A skill that accepts project facts names its file, such as `.koinon/skills/pair.md`, and its
+headings in the skill's Repository facts section. The file is plain UTF-8 text of at most
+64 KiB. Newline and tab are the only control characters.
+
+- Before the first `## ` heading, a line is blank or a `# ` title.
+- `## Version` is `1`. `## Skill` is the catalog item's name. `## Sources` lists at least
+  one `- ` path. The path is repository-relative and clean, and it has no `\`, `:`, `#` or
+  backtick.
+- Each other `## ` heading appears once and is a heading the skill declares. A heading that
+  is present has text. A required heading is present. An optional heading that is absent
+  takes the skill's default.
+
+Example (`.koinon/skills/pair.md`):
+
+```markdown
+# Repository facts — pair
+
+## Version
+1
+## Skill
+pair
+## Sources
+- AGENTS.md
+- CONTRIBUTING.md
+```
+
+When `library_state` reports `repository_facts.state` as `invalid` or `incomplete`,
+`repository_facts.reason` names the cause: `empty_facts`, `invalid_utf8`,
+`control_characters`, `duplicate_heading`, `unexpected_preamble`, `invalid_version`,
+`skill_mismatch`, `missing_sources`, `invalid_source_path`, `undeclared_heading` or
+`missing_fact`. A facts file larger than 64 KiB stops at the bounded read with
+`repository_facts.state` `inspection-error` and `repository_facts.reason` `item_too_large`.
+
 ### Preflight runner and standard lenses
 
 The catalog's setup item `setup.preflight-runner` is Koinon's preflight runner. An adopting project
@@ -221,10 +256,22 @@ files added by a patch. Restore changed tracked regular files with `koinon revie
 checkout ID ORIGINAL_COMMIT PATH`. For changes involving a symlink or another path beyond
 the managed checkout command, preserve and report the checkout. Use a fresh managed
 checkout if the review needs a clean copy.
-When the review has ended and the checkout is unused, run `koinon review-worktree remove ID`.
-The command keeps the checkout if Git reports changes, untracked or ignored files, or
-another cleanup error. Antigravity can run each command as a standalone tool call in its
-source workspace.
+When the review has ended and the checkout is unused, run `git status --ignored --short` in
+that checkout. When ignored content must be kept, leave the checkout and name its path in
+the report. From the source workspace, run `koinon review-worktree clean ID RELATIVE`
+for each known harness file or directory you can discard. The path is relative to the
+review checkout. The command keeps tracked content and refuses symlinks and paths outside
+the checkout. Then run `koinon review-worktree remove ID` from the source workspace.
+It checks the Git status and whether a live process is using the checkout before running
+`git worktree remove` on the exact checkout. On Linux, the live-use check covers processes
+whose working directories or file descriptors are readable through `/proc`. If the command reports changes, untracked or ignored
+content, a live process, or another error, keep the checkout and name its path in the
+report. A checkout with a submodule can report that working trees containing submodules cannot be moved or removed.
+Antigravity can run each command as a standalone tool call in its source workspace.
+
+For an ordinary merge, `koinon review-worktree delete-branch NAME` can remove one local
+branch from the source workspace. Pass one literal branch name. The branch tip must be an
+ancestor of the source workspace's `HEAD`, and Git keeps any checked-out branch.
 
 The CLI reports `invalid_request` for invalid arguments, `review_worktree_refused`
 when a managed checkout check refuses the operation, and `review_worktree_failed`
@@ -919,10 +966,10 @@ orca terminal create --worktree "path:$PAIR" --title p1-observer \
   Orca's other terminal variables change neither the address nor the session name nor the
   registration.
 - Orca's idle detection and terminal titles can see the launcher and tmux, not the agent.
-- The observer reproduces findings in its own scratch copy: a detached worktree of the frozen
-  checkpoint outside the pair's worktree, for example
-  `git worktree add --detach "$TMPDIR/review-HASH" HASH`, removed with `git worktree remove`
-  after the review.
+- The observer reproduces findings in its own scratch copy: a managed review checkout of the
+  frozen checkpoint outside the pair's worktree. Run `koinon review-worktree add FULL_HASH`
+  from the source workspace. The checkout is under `~/.cache/koinon/review-worktrees`. Remove
+  it with `koinon review-worktree remove ID` after the review (PDR 003).
 - Pane access does not cross linked computers: each computer runs its own coordinator, which
   reports through Koinon.
 
