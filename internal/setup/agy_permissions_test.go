@@ -236,19 +236,15 @@ func TestAgyGuideSessionOnlyReviewRules(t *testing.T) {
 	head := strings.Repeat("a", 40)
 	allowed := []string{
 		"koinon review-worktree add " + head,
-		"koinon review-worktree clean " + id + " scratch/file.txt",
 		"koinon review-worktree remove " + id,
-		"koinon review-worktree delete-branch fix/merged-v1.2",
 		"koinon review-worktree apply " + id + " review.patch",
 		"koinon review-worktree checkout " + id + " " + head + " 'one file.txt'",
 	}
 	refused := [][]string{
 		{"koinon review-worktree add HEAD", allowed[0] + " outside"},
-		{"koinon review-worktree clean " + id + " $SCRATCH", allowed[1] + " outside"},
-		{"koinon review-worktree remove ../" + id, allowed[2] + " --force"},
-		{"koinon review-worktree delete-branch --force", allowed[3] + " --force", allowed[3] + " && git status"},
-		{"koinon review-worktree apply " + id + " $PATCH", allowed[4] + " outside"},
-		{"koinon review-worktree checkout " + id + " " + head + " file other", allowed[5] + " outside"},
+		{"koinon review-worktree remove ../" + id, allowed[1] + " --force"},
+		{"koinon review-worktree apply " + id + " $PATCH", allowed[2] + " outside"},
+		{"koinon review-worktree checkout " + id + " " + head + " file other", allowed[3] + " outside"},
 	}
 	if len(settings.Permissions.Allow) != len(allowed) {
 		t.Fatalf("allow rules: %v", settings.Permissions.Allow)
@@ -515,8 +511,21 @@ func TestAgyFocusedGoCheckRule(t *testing.T) {
 }
 
 func TestAgyBranchDeleteUsesManagedCommand(t *testing.T) {
-	if strings.Contains(strings.Join(agyBasePermissions(), "\n"), "git branch") {
-		t.Fatal("base permissions auto-allow git branch")
+	rules := strings.Join(agyBasePermissions(), "\n")
+	for _, raw := range []string{"git branch", `review-worktree\x20apply`, `review-worktree\x20checkout`} {
+		if strings.Contains(rules, raw) {
+			t.Errorf("base permissions auto-allow %q", raw)
+		}
+	}
+	for _, grant := range agyCleanupGrants {
+		if grant.command != "koinon review-worktree delete-branch" {
+			continue
+		}
+		pattern := regexp.MustCompile(grant.pattern())
+		const valid = "koinon review-worktree delete-branch fix/merged-v1.2"
+		if !pattern.MatchString(valid) || pattern.MatchString(valid+" --force") || pattern.MatchString("koinon review-worktree delete-branch --force") {
+			t.Errorf("incorrect branch deletion grant: %s", grant.rule())
+		}
 	}
 	doc, err := os.ReadFile(filepath.Join("..", "..", "docs", "PERMISSIONS.md"))
 	if err != nil {

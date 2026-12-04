@@ -181,6 +181,11 @@ func TestDeleteBranchOnlyDeletesLiteralMergedLocalBranch(t *testing.T) {
 	fixtureGit(t, repo, "checkout", "-q", "fix/merged-v1.2")
 	fixtureGit(t, repo, "checkout", "-q", "main")
 	fixtureGit(t, repo, "update-ref", "refs/remotes/origin/main", head)
+	unmerged := fixtureGit(t, repo, "rev-parse", "unmerged")
+	fixtureGit(t, repo, "branch", "pushed-unmerged", unmerged)
+	fixtureGit(t, repo, "remote", "add", "origin", filepath.Join(repo, "unused-remote"))
+	fixtureGit(t, repo, "update-ref", "refs/remotes/origin/pushed-unmerged", unmerged)
+	fixtureGit(t, repo, "branch", "--set-upstream-to=origin/pushed-unmerged", "pushed-unmerged")
 	checkedOut := filepath.Join(t.TempDir(), "checked-out")
 	fixtureGit(t, repo, "worktree", "add", "-q", "-b", "checked-out", checkedOut)
 
@@ -212,7 +217,10 @@ func TestDeleteBranchOnlyDeletesLiteralMergedLocalBranch(t *testing.T) {
 			t.Errorf("accepted %q", args)
 		}
 	}
-	for _, ref := range []string{"refs/heads/main", "refs/heads/unmerged", "refs/heads/checked-out", "refs/remotes/origin/main"} {
+	if err := Run(ctx, home, repo, []string{"delete-branch", "pushed-unmerged"}, io.Discard); err == nil || !strings.Contains(err.Error(), "not merged into the source workspace HEAD") {
+		t.Fatalf("delete an unmerged branch whose upstream has its tip: %v", err)
+	}
+	for _, ref := range []string{"refs/heads/main", "refs/heads/unmerged", "refs/heads/pushed-unmerged", "refs/heads/checked-out", "refs/remotes/origin/main"} {
 		fixtureGit(t, repo, "show-ref", "--verify", ref)
 	}
 	args := []string{"delete-branch", "fix/merged-v1.2"}
@@ -384,8 +392,22 @@ func TestCleanEnforcesContainment(t *testing.T) {
 	if err := Run(ctx, home, repo, []string{"clean", id, "scratch"}, io.Discard); err != nil {
 		t.Fatalf("clean scratch dir: %v", err)
 	}
-	// Restore the deleted tracked file and remove test-only fixtures so remove succeeds.
-	fixtureGit(t, checkout, "checkout", "--", "missing-tracked/deleted.txt")
+	if err := os.RemoveAll(filepath.Join(checkout, "nested")); err != nil {
+		t.Fatal(err)
+	}
+	writeFixture(t, checkout, "nested", "replacement for a tracked parent directory\n")
+	writeFixture(t, checkout, "unrelated-scratch.txt", "discard\n")
+	if err := Run(ctx, home, repo, []string{"clean", id, "unrelated-scratch.txt"}, io.Discard); err != nil {
+		t.Fatalf("clean unrelated scratch after a tracked directory became a file: %v", err)
+	}
+	if err := Run(ctx, home, repo, []string{"clean", id, "nested"}, io.Discard); err == nil {
+		t.Fatal("clean removed a file covering a tracked directory")
+	}
+	// Restore the deleted tracked files and remove test-only fixtures so remove succeeds.
+	if err := os.Remove(filepath.Join(checkout, "nested")); err != nil {
+		t.Fatal(err)
+	}
+	fixtureGit(t, checkout, "checkout", "--", "missing-tracked/deleted.txt", "nested/deep/tracked.txt")
 	for _, extra := range []string{"link-out", "file-link", "tracked-hardlink.txt", "submod/scratch.txt"} {
 		if err := os.Remove(filepath.Join(checkout, extra)); err != nil {
 			t.Fatal(err)

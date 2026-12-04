@@ -446,6 +446,9 @@ and Decision 6 gives what it then reports.
   containing submodules cannot be moved or removed, or a process is using the checkout, the
   checkout stays and the report names its path. On macOS, `lsof` stderr with no process line
   leaves the live-use check unresolved, so the checkout stays and the report names it.
+  A quiet exit 1 is treated as no match, which also covers a failure with no diagnostic. On
+  Linux the live-use check covers the working directories and file descriptors it can read
+  through `/proc`. It cannot rule out use by processes hidden by the operating system.
   After a merge, ship and sprint closeout remove the item's review checkouts, delete each
   of its merged local branches with `koinon review-worktree delete-branch NAME`, run
   `git worktree prune` once, and report the count from `git worktree list`. Coordinate reports
@@ -453,11 +456,13 @@ and Decision 6 gives what it then reports.
   and `git worktree list` for every family. Codex gets `koinon review-worktree` prefix rules
   for `add`, `clean`, `remove` and `delete-branch`. Claude and OpenCode offer a wildcard for arguments
   to the managed command, and Grok recommends the corresponding launch rule. Those wildcards
-  also cover `apply` and `checkout`. Antigravity uses anchored rules for the six managed
-  subcommands. Its `add`, `remove`, `apply` and `checkout` rules predate this cleanup change.
-  The `delete-branch` subcommand checks one literal branch name and runs `git branch -d -- NAME`
-  from the source workspace. Git retains its unmerged and checked-out branch checks. The
-  permissions cover this managed operation without a raw branch-deletion grant. The Antigravity
+  also cover `apply` and `checkout`. Antigravity install and setup offer four anchored
+  cleanup rules for `add`, `clean`, `remove` and `delete-branch`. Its opt-in review-session
+  settings retain the four #853 rules for `add`, `remove`, `apply` and `checkout`.
+  The `delete-branch` subcommand checks one literal local branch name and whether its tip is
+  an ancestor of the source workspace's `HEAD`. It then runs `git branch -d -- NAME`, which
+  keeps a branch checked out in any worktree. A matching upstream alone is insufficient.
+  The permissions cover the managed operation. The Antigravity
   opt-in session keeps its denial of raw `git worktree add` and `git worktree remove`.
 - **Reason and scope:** One fixed directory and managed `clean`/`remove` commands let narrow
   per-family permissions cover checkout and scratch cleanup without a general shell `rm` rule

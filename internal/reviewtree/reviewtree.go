@@ -160,6 +160,14 @@ func deleteBranch(ctx context.Context, home, cwd, name string) error {
 	if err != nil || strings.TrimSuffix(string(resolved), "\n") != name {
 		return refused("delete-branch requires one literal local branch name")
 	}
+	// Check HEAD because Git's -d can check the configured upstream instead.
+	if _, err := git(ctx, source, nil, "merge-base", "--is-ancestor", "refs/heads/"+name, "HEAD"); err != nil {
+		var exit *exec.ExitError
+		if errors.As(err, &exit) && exit.ExitCode() == 1 {
+			return refused("the local branch is not merged into the source workspace HEAD")
+		}
+		return err
+	}
 	_, err = git(ctx, source, nil, "branch", "-d", "--", name)
 	return err
 }
@@ -213,7 +221,7 @@ func clean(ctx context.Context, home, cwd, id, path string) error {
 					}
 				}
 			}
-		} else if !errors.Is(err, fs.ErrNotExist) {
+		} else if !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, syscall.ENOTDIR) {
 			return err
 		}
 		for parent := filepath.Dir(entry); parent != "."; parent = filepath.Dir(parent) {
@@ -222,7 +230,7 @@ func clean(ctx context.Context, home, cwd, id, path string) error {
 				if os.SameFile(info, ancInfo) {
 					return refused("the scratch path contains tracked files")
 				}
-			} else if !errors.Is(err, fs.ErrNotExist) {
+			} else if !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, syscall.ENOTDIR) {
 				return err
 			}
 		}

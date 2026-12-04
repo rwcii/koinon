@@ -3,7 +3,7 @@ pdr: "002"
 title: "Native Wake and Terminal Interaction"
 status: draft
 created: "2026-10-12"
-updated: "2026-12-03"
+updated: "2026-12-04"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -52,7 +52,7 @@ procedures that later agents read as bans.
 5. Decision 4: The context cycle uses the family's own commands
 6. Decision 5: A coordinator watches and checks a running team
 7. Statements this record does not adopt
-8. Proposal: Shortest path before a card (#895)
+8. Shortest path before a card (#895)
 9. Conclusion
 10. Document History
 
@@ -426,7 +426,7 @@ A cycled agent resumes with its participant address, claims and handoff.
 
 ---
 
-## 8. Proposal: Shortest path before a card (#895)
+## 8. Shortest path before a card (#895)
 
 - **Context:** The coordinator's 2026-12-02 incident report, requested by Robert Capps,
   asked how to avoid unsupported timelines and repeat decision cards. A coordinator wrote
@@ -435,7 +435,9 @@ A cycled agent resumes with its participant address, claims and handoff.
   rollback, rehearsal and timing gates on a service with no users. The maintainer found the
   shorter path: ship the package, reuse the index, and skip the recompute. Issue #895
   records that report (https://github.com/rwcii/koinon/issues/895).
-- **Agents' design (proposal):** Before a timeline, a card, or a report that a goal is not possible,
+- **Publication approval:** Robert Capps said “go ahead with that bundle” in a session on
+  2026-12-04. The 0.13.x bundle includes the `coordinate` skill text of #895.
+- **Agents' design:** Before a timeline, a card, or a report that a goal is not possible,
   the coordinator works out the shortest path from the goal and the known facts.
   Read the code that each claim depends on. Keep the checks that prove correctness.
   Put peer findings together before writing a card. A report that a goal is not possible
@@ -474,3 +476,4 @@ current practice. This record remains a draft.
 | 2026-12-02 | Decision 4: clarify the installed Claude executable and command caller across `/clear` (#859) |
 | 2026-12-03 | Decision 5: defer coordinator permission wakes until after v0.13.8 (#892) |
 | 2026-12-03 | Record the coordinator's proposal to work back from the goal before a card or a report that a goal is not possible (#895) |
+| 2026-12-04 | Record Robert Capps's approval to ship the `coordinate` skill text of #895 in the 0.13.x bundle |

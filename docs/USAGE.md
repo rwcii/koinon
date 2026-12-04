@@ -263,14 +263,15 @@ for each known harness file or directory you can discard. The path is relative t
 review checkout. The command keeps tracked content and refuses symlinks and paths outside
 the checkout. Then run `koinon review-worktree remove ID` from the source workspace.
 It checks the Git status and whether a live process is using the checkout before running
-`git worktree remove` on the exact checkout. If it reports changes, untracked or ignored
+`git worktree remove` on the exact checkout. On Linux, the live-use check covers processes
+whose working directories or file descriptors are readable through `/proc`. If the command reports changes, untracked or ignored
 content, a live process, or another error, keep the checkout and name its path in the
 report. A checkout with a submodule can report that working trees containing submodules cannot be moved or removed.
 Antigravity can run each command as a standalone tool call in its source workspace.
 
 After a merge, run `koinon review-worktree delete-branch NAME` from the source workspace for
-each merged local branch the item created. Pass one literal branch name. Git keeps a branch
-it considers unmerged or that any worktree has checked out.
+each merged local branch the item created. Pass one literal branch name. The branch tip
+must be an ancestor of the source workspace's `HEAD`, and Git keeps any checked-out branch.
 
 The CLI reports `invalid_request` for invalid arguments, `review_worktree_refused`
 when a managed checkout check refuses the operation, and `review_worktree_failed`
