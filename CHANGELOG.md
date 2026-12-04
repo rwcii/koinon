@@ -82,9 +82,8 @@ into a dated release section when promoted to `main`.
   `invalid` or `incomplete`, including `invalid_source_path`, `undeclared_heading` and
   `missing_fact`. The facts file format, with one example, is in the usage guide (#818).
 - The Grok integration notes record the Linux leader command line. The same Linux
-  executable-name check applies to the Antigravity reset witness in
-  `internal/core/agy_witness.go`. An unregistered nested agent CLI is refused
-  with `witness_host_unverified` (#848).
+  executable-name check applies to the Antigravity reset witness. An unregistered
+  nested agent CLI is refused with `witness_host_unverified` (#848).
 - The portable `ship`, `sprint` and `release` skills and WDR 004 Decision 2 add a bundle path
   for merging multiple reviewed branches into the single open pull request while keeping
   exact-head review, preflight, merge-approval and release-notes gates intact (#894).
