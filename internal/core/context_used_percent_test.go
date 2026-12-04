@@ -163,7 +163,7 @@ func TestDecisionBoardContextMeterUsesUsedPercentWithCountsFallback(t *testing.T
 	if !strings.Contains(got.body, `<meter min="0" max="100" value="85"></meter>`) {
 		t.Fatalf("expected UsedPercent meter in decision board HTML, got:\n%s", got.body)
 	}
-	if !strings.Contains(got.body, `348135 of 1000000 tokens (85%)`) {
+	if !strings.Contains(got.body, `85% used (input tokens: 348135, reported window: 1000000 tokens)`) {
 		t.Fatalf("expected 85%% label in decision board HTML, got:\n%s", got.body)
 	}
 	if !strings.Contains(got.body, `<meter min="0" max="200000" value="100000"></meter>`) {

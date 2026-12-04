@@ -5,6 +5,7 @@ import (
 	"context"
 	"embed"
 	"errors"
+	"fmt"
 	"html/template"
 	"io/fs"
 	"net/http"
@@ -158,16 +159,18 @@ func dashboardTemplates() (map[string]*template.Template, error) {
 			return strconv.FormatFloat(100*float64(used)/float64(limit), 'f', 1, 64) + "%"
 		},
 		"tokens": func(v *ObservedValue) string {
-			if v.UsedTokens == nil || v.LimitTokens == nil {
-				if v.UsedPercent != nil {
-					return strconv.FormatFloat(*v.UsedPercent, 'f', 0, 64) + "%"
+			if v.UsedPercent != nil {
+				label := strconv.FormatFloat(*v.UsedPercent, 'f', 0, 64) + "% used"
+				if v.UsedTokens != nil && v.LimitTokens != nil {
+					label += fmt.Sprintf(" (input tokens: %d, reported window: %d tokens)", *v.UsedTokens, *v.LimitTokens)
 				}
+				return label
+			}
+			if v.UsedTokens == nil || v.LimitTokens == nil {
 				return "no token usage"
 			}
 			text := strconv.FormatInt(*v.UsedTokens, 10) + " of " + strconv.FormatInt(*v.LimitTokens, 10) + " tokens"
-			if v.UsedPercent != nil {
-				text += " (" + strconv.FormatFloat(*v.UsedPercent, 'f', 0, 64) + "%)"
-			} else if *v.LimitTokens > 0 {
+			if *v.LimitTokens > 0 {
 				text += " (" + strconv.FormatFloat(100*float64(*v.UsedTokens)/float64(*v.LimitTokens), 'f', 0, 64) + "%)"
 			}
 			return text

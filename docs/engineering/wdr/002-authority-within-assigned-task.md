@@ -254,7 +254,7 @@ found. For peer requests, the maintainer's own boundary in Decision 2. Changed b
 ### Decision
 
 Agents read `koinon guide --agent FAMILY` from the installed binary at startup and after a
-reset, because the installed runtime can differ from the checkout. The guide describes that
+manual reset, because the installed runtime can differ from the checkout. The guide describes that
 runtime. After a managed reset, pickup reads the installed guide's managed-cycle
 section within the budget in WDR 005, Decision 2. When the guide fails, the agent reports the failure and continues the task, such as
 repairing or testing registration.

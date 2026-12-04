@@ -62,7 +62,8 @@ fi
 A managed cycle uses its named file. Otherwise use the newest timestamped file.
 With no snapshot, ask the maintainer what to resume. Start with `progress.md` if it fits within
 4096 bytes. If it is missing, unreadable or oversized, use the snapshot and report why.
-Reconcile an older note with the snapshot. Read Goal, Blockers and
+Reconcile an older note with the snapshot and check a newer or different note against
+the live state. Read Goal, Blockers and
 tasks, Next steps, Maintainer direction, Judgements in force and My proposals not
 yet raised even when the note is usable. In legacy files use Goal and success
 criteria and Resume here for the goal and action. Read authority and identity as
@@ -72,12 +73,15 @@ Follow pointers only for the primary-source check.
 
 ## 3. Verify the work
 
-Check exact branch, head and dirty state. Read state and required fields only for the issue,
-PR, work item, CI job and decision references in the handoff. For a sprint, verify the plan path, governing branch, full chunk list and its state, and the
-user-visible acceptance check from the named plan's relevant rows. Report a missing tracked
-plan as a defect and continue the work that can proceed after the report. Keep current claim and lease checks before any write. Check each volatile claim
-once and mark unavailable sources unverified. Observe running jobs without restarting them.
-Restate this session's role from the maintainer's direction. With no role direction or role correction, keep the current role.
+Verify branch, head and dirty state. Read required fields of named issues, PRs, work items,
+CI jobs and decisions. For a sprint verify the plan path, governing branch, chunk list
+and status, and user-visible acceptance check from the relevant rows. Report an absent
+tracked plan as a defect and proceed with open work after the report. Verify claims and
+leases before writes. Check volatile claims once and mark unavailable sources unverified.
+Observe running jobs without restarting them.
+Reuse successful jobs for the current head without rerunning them.
+Continue open work while another person handles a blocker, within the turn boundary below.
+Restate the role from maintainer direction. With no role direction or role correction, keep the current role.
 
 ## 4. Reconnect and check new direction
 
@@ -87,13 +91,11 @@ role with the saved identity. When needed, call `peers` with `same_repository: t
 the saved peer by name. Retain current participant claims only for the same
 verified holder. A succession refusal leaves identity and claims unverified until resolved.
 
-Read one inbox page (limit 5), from the session's and held participant's acknowledged cursors.
-Omit cursors when they start at acknowledgement. On older runtimes, use saved
-cursors and report gaps.
+Read one inbox page (limit 5) for the session and held participant. Omit cursors to start
+at acknowledgement. On older runtimes use saved cursors and report gaps.
 Compare message `created_at` with the snapshot and note. Flag newer direction and older
-messages not already covered. Report a refused or unread inbox with its error.
-The maintainer's latest direction applies. Acknowledge only handled
-messages. Carry unread cursors and pending work into the report.
+uncovered messages. Report inbox errors. Apply the maintainer's latest direction.
+Acknowledge only handled messages. Report unread cursors and pending work.
 
 - Read one summary page per `decision_list` filter, `waiting` and `in_progress`, with the
   exact registered `repository` and `limit: 5`. Use `--repository` on the CLI. With no

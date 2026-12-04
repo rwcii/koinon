@@ -685,8 +685,8 @@ const guideManagedCycle = `
   reset_verified completes the cycle before Koinon enters the pickup. A cycle_pickup_not_ready
   refusal names the cycle's stage: read the cycle again and report at one of these stages. Its catalog_digest is the catalog whose pickup
   procedure the cycle pinned; library_read returns the same digest.
-- With resumed_next_turn, the daemon queues a continuation notice to your own inbox. End
-  the pickup turn after the report. Read the continuation and start the next work action
+- With resumed_next_turn, the daemon queues a context_cycle_resume notice from koinon to
+  your own inbox. End the pickup turn after the report. Read it and start the next work action
   when the wake starts your next turn. Use paused when no work is ready to resume.
 - context_cycle_ready and context_cycle_pickup move the cycle on; a stale or conflicting
   report returns the current state.
@@ -715,7 +715,9 @@ DeepSeek uses the cycle commands:
 For bounded pickup reads:
   koinon peers --as deepseek:$DSH_SESSION_ID --same-repository --active
   koinon inbox --as deepseek:$DSH_SESSION_ID --limit 5
+  koinon decision list --as deepseek:$DSH_SESSION_ID --filter FILTER --repository REPO --limit 5
   koinon decision pending --as deepseek:$DSH_SESSION_ID --summary --limit 5
+Use waiting and in_progress for FILTER and the registered repository for REPO.
 Register the successor with the same repository. On cycle_receipt_pending, register again
 after retry_after_ms, then report pickup.
 `

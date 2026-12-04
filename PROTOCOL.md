@@ -736,8 +736,9 @@ caller, epoch, host, pane, socket or another session.
 - `POST /v1/cycles/pickup` (`context_cycle_pickup`) takes `cycle_id`, `revision`, the same file
   name, `outcome` `resumed_next_turn`, `resumed` or `paused`, and a `report` of 1 to
   1,024 UTF-8 bytes. `resumed_next_turn` also queues one `context_cycle_resume`
-  message in the successor's session inbox in the completion transaction. It names
-  the cycle and asks the session to continue from its report. The normal content-free
+  message in the successor's session inbox in the completion transaction with
+  `sender_family`, `sender_id` and `sender_name` all `koinon`. It names the cycle
+  and asks the session to continue from its report. The normal content-free
   wake starts the next turn. The private report is kept in the cycle.
   `resumed` and `paused` complete the cycle without scheduling a wake. A cycle at
   `reset_verified` or `waiting_pickup` completes when the caller runs under a new epoch (the
@@ -1737,9 +1738,10 @@ It has an inbox, never expires, has no repository, alias or wake target, and is 
 counts leave it out. No `/v1/` caller can act as it, register it, renew it or retire it
 (`invalid_request`); only the dashboard and a maintainer token (see Maintainer mode) send,
 read and acknowledge as the maintainer.
-The daemon itself puts notices in the maintainer's inbox with `sender_name` `koinon`: today
-only the notice that messages failed (see Handled wakes). Such a notice holds fixed text,
-message IDs, a recipient name and reason codes, never peer text.
+The daemon sends the maintainer a message failure notice with `sender_name` `koinon`
+(see Handled wakes). The notice holds fixed text, message IDs, a recipient name and
+reason codes. The daemon also sends managed pickup continuations as `koinon` to the
+successor's session inbox.
 
 A message that the dashboard or a maintainer client sends as this session reaches the
 recipient with `sender_family` `maintainer` and `sender_name` `maintainer`. Because `/v1/`

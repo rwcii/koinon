@@ -164,7 +164,9 @@ own, pickup says so and asks the maintainer what to resume. In a reset cycle run
   for each new snapshot. Keep detailed evidence at named sources. Verify named work
   and read bounded samples of repository summaries and new deliveries. Preserve the
   primary-source check by reserving part of the budget for the relevant passage.
-  The contributor checks allocate 8 KiB per skill and 5 KiB to the managed-cycle guide.
+  After a managed reset, pickup reads `koinon guide --agent FAMILY --section managed-cycle`
+  in place of the full installed guide. The contributor checks allocate 8 KiB per skill
+  and 5 KiB to the managed-cycle guide.
 - **Reason and scope:** The full-board scan and the same-turn work read consumed the
   recovered context. This decision covers the orientation budget. PDR 006, Decision 4
   sets the managed turn boundary. Manual pickup can proceed after orientation.

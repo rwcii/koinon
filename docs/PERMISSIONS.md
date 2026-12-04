@@ -584,9 +584,12 @@ approval flow. Approve the exact invocation, with the actual session and cycle v
 koinon guide --agent deepseek --section managed-cycle
 koinon peers --as "deepseek:$DSH_SESSION_ID" --same-repository --active
 koinon inbox --as "deepseek:$DSH_SESSION_ID" --limit 5
+koinon decision list --as "deepseek:$DSH_SESSION_ID" --filter FILTER --repository REPO --limit 5
 koinon decision pending --as "deepseek:$DSH_SESSION_ID" --summary --limit 5
 koinon cycle-pickup --as "deepseek:$DSH_SESSION_ID" CYCLE_ID REVISION HANDOFF_FILE resumed_next_turn 'report'
 ```
+
+Use `waiting` and `in_progress` for `FILTER` and the registered repository for `REPO`.
 
 The live wake was proven with DeepSeek Harness 0.2.0-rc.2 in a development container
 (#199): the harness accepted the wake, and the session read and acknowledged the message

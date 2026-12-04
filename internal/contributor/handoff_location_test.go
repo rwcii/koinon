@@ -406,6 +406,8 @@ func TestHandoffKeepsGoalHierarchy(t *testing.T) {
 		{"pickup", pickup, "Give the recorded goal when asked"},
 		{"pickup", pickup, "Keep the maintainer's and peers' steps with their owners"},
 		{"pickup", pickup, "Observe running jobs without restarting them."},
+		{"pickup", pickup, "Reuse successful jobs for the current head without rerunning them."},
+		{"pickup", pickup, "Continue open work while another person handles a blocker"},
 		{"pickup", pickup, "## 5. Report\n\nBriefly name the goal, blockers and tasks"},
 	} {
 		if !strings.Contains(c.text, c.want) {
