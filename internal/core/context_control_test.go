@@ -234,3 +234,47 @@ func TestContextAdmissionRecordsTheThresholdInForce(t *testing.T) {
 		t.Fatalf("cycle: changed %v %+v", changed, v)
 	}
 }
+
+// #910: a status-line refresh arriving after a listing starts must not report
+// observation_future, while a genuinely future-dated observation still reports it.
+func TestContextRowOfUsesPostEvidenceClock(t *testing.T) {
+	s, _ := testStore(t)
+	clock := s.now()
+	s.now = func() time.Time { return clock }
+	previous := contextCycleProbe
+	t.Cleanup(func() { contextCycleProbe = previous })
+	contextCycleProbe = func(*Store, context.Context, Key) CycleProbe { return CycleProbe{} }
+	sess := join(t, s, "claude", "synthetic-910", "")
+	k := Key{sess.Family, sess.ID}
+	listingNow := clock.UnixMilli()
+
+	// Status line refreshes 25 ms after listing started.
+	clock = clock.Add(25 * time.Millisecond)
+	limit, used := int64(1000), int64(300)
+	if err := s.Observe(context.Background(), Observation{
+		Caller:  k,
+		Context: &ObservedValue{Source: "claude_statusline", At: clock.UnixMilli(), LimitTokens: &limit, UsedTokens: &used, Epoch: "epoch-910-1"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	row := s.contextRowOf(sess, ContextEnable{Enabled: true}, listingNow)
+	if row.Reason == "observation_future" {
+		t.Fatalf("refreshed observation misclassified as observation_future: %+v", row)
+	}
+	if row.Reason != "below_threshold" {
+		t.Fatalf("refreshed observation: got reason %q, want below_threshold", row.Reason)
+	}
+
+	// A genuinely future-dated observation (ahead of s.now()) must still report observation_future.
+	futureAt := clock.Add(5 * time.Second).UnixMilli()
+	if err := s.Observe(context.Background(), Observation{
+		Caller:  k,
+		Context: &ObservedValue{Source: "claude_statusline", At: futureAt, LimitTokens: &limit, UsedTokens: &used, Epoch: "epoch-910-2"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	futureRow := s.contextRowOf(sess, ContextEnable{Enabled: true}, listingNow)
+	if futureRow.Reason != "observation_future" {
+		t.Fatalf("real future observation: got reason %q, want observation_future", futureRow.Reason)
+	}
+}

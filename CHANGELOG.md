@@ -54,6 +54,9 @@ into a dated release section when promoted to `main`.
   exit 137 after `-k` once elapsed time reaches the limit) from an early worker `SIGKILL`
   of unknown cause (#899).
 
+- `context show` and the sessions dashboard read the clock after reading each session's context
+  evidence so a status-line refresh during the listing does not report `observation_future` (#910).
+
 ## 2026-12-04 — Verdict-bound actions, permission rules, sender sessions, and bounded pickup
 
 v0.13.8 adds verdict-bound Git actions, project-check permission offers, and
