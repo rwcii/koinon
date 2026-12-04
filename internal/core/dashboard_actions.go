@@ -59,6 +59,7 @@ var noticeText = map[string]string{
 	"context_enable_saved":      "The session's context-cycle Enable was saved.",
 	"context_threshold_saved":   "The session's own threshold was saved; 0 uses the family threshold.",
 	"context_cycle_unavailable": "Refused: no verified handoff cycle is available for this session yet.",
+	"cycle_carry_pending":       "Refused: a managed cycle is already carrying Enable to this successor.",
 	"context_enable_changed":    "Refused: the session's Enable changed since the page was loaded. Reload and try again.",
 	"not_participant":           "Refused: the session does not belong to that participant.",
 	"retired":                   "The session was retired.",

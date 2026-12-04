@@ -213,6 +213,37 @@ func (s *Store) sessionContextPolicy(family string, enable ContextEnable) Contex
 // the session's family and platform (#196: chunk 03 supplies the first one).
 var ErrContextCycleUnavailable = Refusal{"context_cycle_unavailable", "no verified handoff cycle or compaction is available for this session yet"}
 
+// ErrCycleCarryPending refuses creating a competing Enable on an active successor while an
+// in-flight managed cycle is already carrying the predecessor's Enable to it (#926).
+var ErrCycleCarryPending = Refusal{"cycle_carry_pending", "a managed cycle is already carrying Enable to this successor"}
+
+// pendingCarryCycle returns the active managed cycle whose Enable will carry to caller upon
+// pickup completion, or nil when none applies (#926).
+func (s *Store) pendingCarryCycle(ctx context.Context, q querier, caller Key, now int64) (*cycleRow, error) {
+	cycles, err := cyclesWhere(ctx, q, activeCycle+` AND family=? AND session_id!=?`, caller.Family, caller.ID)
+	if err != nil {
+		return nil, err
+	}
+	for i := range cycles {
+		ok, err := s.successorOf(ctx, q, cycles[i], caller, now)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			continue
+		}
+		enabled, err := cycleEnabled(ctx, q, cycles[i])
+		if err != nil {
+			return nil, err
+		}
+		if enabled {
+			c := cycles[i]
+			return &c, nil
+		}
+	}
+	return nil, nil
+}
+
 // errSessionRevisionChanged refuses an Enable change for a session that changed since the
 // dashboard showed it.
 var errSessionRevisionChanged = Refusal{"revision_changed", "the session changed since the page was loaded"}
@@ -307,6 +338,11 @@ func (s *Store) setContextEnable(ctx context.Context, resolve func(querier) (Key
 	if enabled {
 		if err := active(ctx, tx.Tx, now, k); err != nil {
 			return current, err
+		}
+		if pending, err := s.pendingCarryCycle(ctx, tx.Tx, k, now); err != nil {
+			return current, err
+		} else if pending != nil {
+			return current, ErrCycleCarryPending
 		}
 		if probe.Reason != "" || probe.Entry == "" {
 			return current, ErrContextCycleUnavailable
