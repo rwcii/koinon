@@ -3,8 +3,10 @@ package core
 import (
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -180,18 +182,9 @@ func (s *Store) ReportHookPaneAlert(ctx context.Context, memberKey Key, kind, ex
 		return ErrInvalid
 	}
 	now := s.now()
-	members, err := s.activeWatchedMembers(ctx, now.UnixMilli())
+	member, found, err := s.activeHookMember(ctx, now.UnixMilli(), memberKey)
 	if err != nil {
 		return err
-	}
-	var member watchedMember
-	found := false
-	for _, m := range members {
-		if m.key == memberKey {
-			member = m
-			found = true
-			break
-		}
 	}
 	if !found {
 		return ErrMissing
@@ -203,17 +196,39 @@ func (s *Store) ReportHookPaneAlert(ctx context.Context, memberKey Key, kind, ex
 	if s.activeCycleMembers(ctx)[member.key] {
 		return nil
 	}
-	// When the dialog is already visible, use the same identity as the watcher.
+	// When the member has a pane and the dialog is already visible, use the same identity as the watcher.
 	hookOnly := true
-	if raw, err := s.captureWatchedPane(ctx, member); err == nil {
-		obs := classifyPaneScreen(member.key.Family, raw)
-		if kind == paneAlertPermission && obs.permissionPrompt != "" {
-			excerpt, hookOnly = obs.permissionPrompt, false
-		} else if kind == paneAlertLimitDialog && obs.limitDialog != "" {
-			excerpt, hookOnly = obs.limitDialog, false
+	if member.socket != "" && member.pane != "" {
+		if raw, err := s.captureWatchedPane(ctx, member); err == nil {
+			obs := classifyPaneScreen(member.key.Family, raw)
+			if kind == paneAlertPermission && obs.permissionPrompt != "" {
+				excerpt, hookOnly = obs.permissionPrompt, false
+			} else if kind == paneAlertLimitDialog && obs.limitDialog != "" {
+				excerpt, hookOnly = obs.limitDialog, false
+			}
 		}
 	}
 	return s.deliverPaneAlert(ctx, now, recipient, member, kind, paneDigest(excerpt), "", hookOnly, eventID)
+}
+
+func (s *Store) activeHookMember(ctx context.Context, nowMS int64, key Key) (watchedMember, bool, error) {
+	var m watchedMember
+	err := s.db.QueryRowContext(ctx, `SELECT s.family, s.id, n.name, s.repository, s.tmux_socket, s.tmux_pane, s.tmux_path, s.host_pid, s.host_start, s.wake_target,
+		COALESCE((SELECT a.name FROM names a WHERE a.kind='alias' AND a.family=s.family AND a.holder_id=s.id LIMIT 1), '')
+		FROM sessions s
+		JOIN names n ON n.kind='peer' AND n.family=s.family AND n.session_id=s.id
+		WHERE s.family=? AND s.id=? AND s.family!='maintainer' AND `+notParticipantRow+`
+		  AND s.retired_at=0 AND s.expires_at>?
+		  AND s.repository!=''`, key.Family, key.ID, nowMS).Scan(
+		&m.key.Family, &m.key.ID, &m.peer, &m.repository, &m.socket, &m.pane, &m.executable, &m.hostPID, &m.hostStart, &m.wakeTarget, &m.address)
+	if errors.Is(err, sql.ErrNoRows) {
+		return watchedMember{}, false, nil
+	}
+	if err != nil {
+		return watchedMember{}, false, err
+	}
+	m.holdsAddr = m.address != ""
+	return m, true, nil
 }
 
 func isPaneAlertRecipient(member watchedMember, recipient Key) bool {

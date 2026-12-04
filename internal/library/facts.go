@@ -29,8 +29,12 @@ func (e FactParseError) Error() string {
 // retiredFacts are the headings that a skill no longer declares but that a facts file written
 // for an earlier catalog can still hold. Such a heading stays valid, and its value is ignored.
 // ship's Decision record chose a record mode for a record file, which Koinon no longer writes
-// (#623).
-var retiredFacts = map[string][]string{"ship": {"Decision record"}}
+// (#623). coordinate's Watch interval, Watch lines, and Check interval belonged to timed pane
+// watches before push monitors replaced them (#892).
+var retiredFacts = map[string][]string{
+	"ship":       {"Decision record"},
+	"coordinate": {"Watch interval", "Watch lines", "Check interval"},
+}
 
 func ParseFactValues(data []byte, name string, schema *Facts) (FactValues, error) {
 	switch {

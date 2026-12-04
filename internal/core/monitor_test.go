@@ -177,6 +177,63 @@ func TestMonitorMemberIdleAndContextLimitPush(t *testing.T) {
 	}
 }
 
+func TestClaudePermissionHookWithoutTmuxPane(t *testing.T) {
+	f := newPaneWatchFixture(t, "claude")
+	ctx := context.Background()
+	// Clear the member's tmux socket and pane to simulate an IDE or plain-terminal Claude session.
+	if _, err := f.s.db.ExecContext(ctx, `UPDATE sessions SET tmux_socket='', tmux_pane='' WHERE family=? AND id=?`, f.member.Family, f.member.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.s.ReportHookPaneAlert(ctx, f.member, paneAlertPermission, "Allow Bash", "evt-nopane"); err != nil {
+		t.Fatalf("ReportHookPaneAlert without tmux pane: %v", err)
+	}
+	alerts := f.coordAlerts(t)
+	if len(alerts) != 1 || !strings.Contains(alerts[0].Body, "Team alert") || !strings.Contains(alerts[0].Body, "["+paneAlertPermission+"]") {
+		t.Fatalf("expected Team alert permission_prompt for pane-less Claude member, got: %+v", alerts)
+	}
+}
+
+func TestMonitorIgnoresRejectedOutOfOrderObservations(t *testing.T) {
+	f := newPaneWatchFixture(t, "codex")
+	f.s.paneWatch.recipientFn = nil
+	ctx := context.Background()
+
+	if _, err := f.s.MonitorManage(ctx, MonitorRequest{Caller: f.coord, Action: "start", Kind: "team"}); err != nil {
+		t.Fatal(err)
+	}
+	nowMS := f.now.UnixMilli()
+	// Accepted busy at T, followed by rejected older idle at T-1000: must not emit member_idle.
+	if err := f.s.Observe(ctx, Observation{
+		Caller:   f.member,
+		Activity: &ObservedValue{Source: "codex_rollout", At: nowMS, State: "busy"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.s.Observe(ctx, Observation{
+		Caller:   f.member,
+		Activity: &ObservedValue{Source: "codex_rollout", At: nowMS - 1000, State: "idle"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// Accepted low context at T, followed by rejected older high context at T-1000: must not emit context_limit.
+	lowUsed, highUsed, limit := int64(200_000), int64(900_000), int64(1_000_000)
+	if err := f.s.Observe(ctx, Observation{
+		Caller:  f.member,
+		Context: &ObservedValue{Source: "codex_rollout", At: nowMS, UsedTokens: &lowUsed, LimitTokens: &limit, Epoch: "ep-1"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.s.Observe(ctx, Observation{
+		Caller:  f.member,
+		Context: &ObservedValue{Source: "codex_rollout", At: nowMS - 1000, UsedTokens: &highUsed, LimitTokens: &limit, Epoch: "ep-1"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if alerts := f.coordAlerts(t); len(alerts) != 0 {
+		t.Fatalf("out-of-order rejected observations emitted false alerts: %+v", alerts)
+	}
+}
+
 func TestMonitorGitHubPRAndChecksPush(t *testing.T) {
 	f := newPaneWatchFixture(t, "codex")
 	ctx := context.Background()

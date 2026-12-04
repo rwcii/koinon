@@ -317,6 +317,8 @@ func (s *Store) Observe(ctx context.Context, o Observation) error {
 		s.forget(active)
 	}
 	var prevActivity string
+	var acceptedActivity *ObservedValue
+	var acceptedContext *ObservedValue
 	err = func() error {
 		s.observed.mu.Lock()
 		defer s.observed.mu.Unlock()
@@ -354,8 +356,14 @@ func (s *Store) Observe(ctx context.Context, o Observation) error {
 			case !found || v.At > previous.At ||
 				newest && v.At == previous.At && (!sameContent(value, previous.ObservedValue) || epoch != previous.epoch):
 				current[group] = storedValue{value, now, epoch, end, proof}
+				if group == "activity" {
+					cp := *v
+					acceptedActivity = &cp
+				}
 				if group == "context" {
 					contextAccepted = true
+					cp := *v
+					acceptedContext = &cp
 				}
 				if group == "model" {
 					acceptedModel = value.ID
@@ -372,8 +380,14 @@ func (s *Store) Observe(ctx context.Context, o Observation) error {
 			case sameContent(value, previous.ObservedValue) && epoch == previous.epoch:
 				previous.seen, previous.end, previous.current = now, end, proof
 				current[group] = previous
+				if group == "activity" {
+					cp := *v
+					acceptedActivity = &cp
+				}
 				if group == "context" {
 					contextAccepted = true
+					cp := *v
+					acceptedContext = &cp
 				}
 			}
 		}
@@ -398,8 +412,9 @@ func (s *Store) Observe(ctx context.Context, o Observation) error {
 		// Cycle admission and epoch fencing write outside the observation lock (#196).
 		s.contextObserved(context.WithoutCancel(ctx), o.Caller)
 	}
-	if err == nil && (o.Activity != nil || o.Context != nil) {
-		s.onObservationMonitor(context.WithoutCancel(ctx), session, prevActivity, o)
+	if err == nil && (acceptedActivity != nil || acceptedContext != nil) {
+		accepted := Observation{Caller: o.Caller, Activity: acceptedActivity, Context: acceptedContext}
+		s.onObservationMonitor(context.WithoutCancel(ctx), session, prevActivity, accepted)
 	}
 	return err
 }

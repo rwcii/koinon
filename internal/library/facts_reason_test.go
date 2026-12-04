@@ -212,3 +212,39 @@ func TestInspectFactsReportsParseReasonCodes(t *testing.T) {
 		t.Fatalf("oversized err = %v", err)
 	}
 }
+
+func TestCoordinateRetiredFactHeadingsIgnored(t *testing.T) {
+	c, err := Embedded("test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	dest := filepath.Join(root, ".koinon", "skills", "coordinate.md")
+	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	content := `# Repository facts — coordinate
+
+## Version
+1
+## Skill
+coordinate
+## Sources
+- AGENTS.md
+
+## Watch interval
+20s
+## Watch lines
+80
+## Check interval
+5m
+`
+	if err := os.WriteFile(dest, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ctx := InspectionContext{Family: "codex", Scope: "project", ProjectRoot: root, Repository: "/synthetic/common"}
+	got := (Inspector{}).InspectItem(c, ctx, "skill.coordinate", nil).Facts
+	if got == nil || got.State != "valid" || got.Reason != "" {
+		t.Fatalf("retired coordinate facts = %+v, want valid with empty reason", got)
+	}
+}
