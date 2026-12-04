@@ -68,12 +68,13 @@ into a dated release section when promoted to `main`.
   update `agents/skills/pickup/SKILL.md` to call it first so Grok managed pickup needs no
   compound shell commands (#923).
 
-- Detect Claude effective context-window shrink when `occupied_tokens / used_percent` falls
-  below 80% of the reported `context_window_size` (with a 5% usage floor), surface it in
-  `GET /v1/status`, `koinon context show`, `koinon install --plan`, `koinon doctor` (with
-  post-update Claude CLI version comparison), and the dashboard (`Health` and `Sessions`),
-  and offer to add `"autoCompactWindow": 1000000` to `~/.claude/settings.json` during
-  interactive `koinon install` with explicit cost/latency consequences (#911).
+- Add `koinon doctor [--json] [--state-dir DIR] [--address HOST:PORT]` and detect Claude
+  effective context-window shrink when `occupied_tokens / used_percent` falls below 80% of the
+  reported `context_window_size` (with a 5% usage floor), surfacing it in `GET /v1/status`,
+  `koinon context show`, `koinon install --plan`, `koinon doctor` (with post-update Claude CLI
+  version comparison), and the dashboard (`Health` and `Sessions`), and offer to add
+  `"autoCompactWindow": 1000000` to `~/.claude/settings.json` during interactive
+  `koinon install` with explicit cost/latency consequences (#911).
 - Per-model context handoff thresholds with strict `session > model > family` precedence via
   `koinon context model MODEL THRESHOLD|family`, MCP `context_model_threshold`,
   `POST /v1/context/model-threshold`, and the dashboard `Settings` page; `koinon context show`

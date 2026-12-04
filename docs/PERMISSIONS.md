@@ -667,6 +667,7 @@ For managed pickup, DeepSeek uses the following command forms in the session's o
 approval flow (PDR 006, Decision 4).
 
 ```sh
+koinon cycle-orient --as "deepseek:$DSH_SESSION_ID"
 koinon guide --agent deepseek --section managed-cycle
 koinon peers --as "deepseek:$DSH_SESSION_ID" --same-repository --active
 koinon inbox --as "deepseek:$DSH_SESSION_ID" --limit 5

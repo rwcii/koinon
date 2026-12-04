@@ -45,7 +45,9 @@ _preflight/HEAD/RUN/ holds the head's receipt and its reports. _preflight/conten
 the saved lens evidence. Use the same report folder across the checkouts that do the review.
 ## Review procedure
 Accept or drop each finding with a reason, as for peer-review findings (WDR 003, Decision 4);
-fix the accepted ones, commit, and run again at the new head.
+fix the accepted ones, commit, and run again at the new head. When a later run on the same
+content reports new findings, they do not stop the PR; triage each with a reason (WDR 003,
+Decision 4) and fix accepted ones in a follow-up or file an issue.
 ## Docs and agent files
 README.md, PROTOCOL.md, CONTRIBUTING.md, AGENTS.md, CLAUDE.md, CHANGELOG.md (Unreleased),
 docs/USAGE.md, docs/INSTALL.md, docs/REMOTE-DASHBOARD.md, docs/PERMISSIONS.md,

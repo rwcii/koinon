@@ -3,7 +3,7 @@ pdr: "007"
 title: "Human Decision Board"
 status: draft
 created: "2026-10-12"
-updated: "2026-11-28"
+updated: "2026-12-04"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -445,11 +445,14 @@ sends the empty list again.
 1. A stored per-recipient record with an acknowledgement survives crashes and repeats.
 
 **Repository scope and in-progress inventory (#914 — agents' design):** No maintainer decision
-found; agents' design (2026-12-04). The dashboard Decisions view accepts `scope=all` (default),
-`scope=unassigned` (items with an empty `author_participant`), or `scope=repo:PATH` (unknown or
-malformed values return HTTP 400), filtering open cards, counts, and archive pages to the
-selected repository scope; `koinon decision inventory` lists in-progress items read-only for
-cleanup.
+found; agents' design (2026-12-04). The dashboard Decisions view provides an inline repository
+picker (`scope`) with `"All repositories"` (`all`, selected first when `scope` is empty or
+`all`), each repository (`repo:PATH`), and `"No repository"` (`unassigned`, matching items with
+an empty `author_participant` or an empty repository segment in `author_participant`); unknown
+or malformed values return HTTP 400. Empty `scope` and `scope=all` both cover all repositories,
+with the unscoped view showing open cards and archive by default and an explicit `scope` showing
+open cards by default (archive under `status=archived`). `koinon decision inventory` lists
+in-progress items read-only for cleanup.
 
 ### User Impact
 

@@ -718,7 +718,8 @@ const guideManagedCycle = `
   daemon writes for the person and which loads skill.pickup. If your pane does not become
   idle, overwatch sends the request again under a new revision; pause and report again. If
   the reply says that the cycle ended, no clear follows: go on with your work.
-- After a clear, call context_cycle_status. For a cycle in reset_verified or waiting_pickup,
+- After a clear, call context_cycle_orient first (falling back to context_cycle_status on an
+  older daemon). For a cycle in reset_verified or waiting_pickup,
   with or without a repository, finish your canonical pickup of the returned handoff file, then
   call context_cycle_pickup with the cycle ID, revision, file name, outcome resumed_next_turn or paused,
   and a short report of the restored work, before the cycle's stage_deadline. A report at
@@ -754,10 +755,11 @@ func GuideSection(family, section string, out io.Writer) error {
 		if family == "deepseek" {
 			sectionText += `
 DeepSeek uses the cycle commands:
+  koinon cycle-orient --as deepseek:$DSH_SESSION_ID
   koinon cycle-status --as deepseek:$DSH_SESSION_ID
   koinon cycle-ready --as deepseek:$DSH_SESSION_ID CYCLE_ID REVISION HANDOFF_FILE
   koinon cycle-pickup --as deepseek:$DSH_SESSION_ID CYCLE_ID REVISION HANDOFF_FILE resumed_next_turn|paused 'report'
-For bounded pickup reads:
+Call cycle-orient first; use cycle-status and the bounded pickup reads below on an older daemon:
   koinon peers --as deepseek:$DSH_SESSION_ID --same-repository --active
   koinon inbox --as deepseek:$DSH_SESSION_ID --limit 5
   koinon decision list --as deepseek:$DSH_SESSION_ID --filter FILTER --repository REPO --limit 5

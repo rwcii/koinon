@@ -3421,13 +3421,16 @@ from elsewhere. Peer message bodies appear here, escaped, and nowhere else outsi
   `ref` is set, a Clear link returns to the view without it.
   Each count links to `status=waiting`,
   `returned`, `in_progress`, `fyi` or `archived`, which lists only the cards of that status, or only the
-  archive for `archived`; an `all` link removes it. `scope=all` (default when empty),
-  `scope=unassigned` (items with an empty `author_participant`), or `scope=repo:PATH` filters
-  the open cards, counts, and archive pages to that repository scope; an unknown or malformed
-  `scope` is 400 (#914). The counts stay totals under a `status` filter (within the active
-  `scope`), the current filter's link carries `aria-current="true"`, and the lookup form,
-  reference and page links and a verdict's redirect keep both `status` and `scope`. An unknown
-  `status` is 400), `memory` (per store:
+  archive for `archived`; an `all` link (labelled `open` when an explicit `scope` is set) removes it.
+  An inline repository picker (`scope`) selects `"All repositories"` (`all`, selected first when
+  `scope` is empty or `all`), a repository (`repo:PATH`), or `"No repository"` (`unassigned`,
+  matching items with an empty `author_participant` or an empty repository segment in
+  `author_participant`). Empty `scope` and `scope=all` both cover all repositories; the unscoped
+  view shows open cards and archive by default, while an explicit `scope` shows open cards by
+  default (with archive under `status=archived`). An unknown or malformed `scope` is 400 (#914).
+  The counts stay totals under a `status` filter (within the active `scope`), the current
+  filter's link carries `aria-current="true"`, and the lookup form, reference and page links and
+  a verdict's redirect keep both `status` and `scope`. An unknown `status` is 400), `memory` (per store:
   head, floor, entries and logical bytes against their ceilings, consumers, work debt and
   maintenance, 50 stores per page; with `store=REPOSITORY`, that store's entries, newest first,
   50 per page with `before=SEQ`: sequence, time, type, scope, path, writer, author, body, state
