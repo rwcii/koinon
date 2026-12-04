@@ -149,9 +149,10 @@ type Store struct {
 	memory    memoryState
 	work      workState
 	// observed and openCode hold session observations, memory-only (sprint chunk 08).
-	observed observations
-	openCode openCodeCache
-	wake     wakeState
+	observed  observations
+	openCode  openCodeCache
+	wake      wakeState
+	paneWatch paneWatchState
 	// agyWitness holds the agy cycles' host-linked conversation reports, memory-only (#512).
 	agyWitness agyWitnessState
 	// openCodeContext holds the last OpenCode context reading recorded per session (#513).

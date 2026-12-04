@@ -201,6 +201,8 @@ func Start(c Config) (*Daemon, error) {
 	d.wg.Add(1)
 	go d.maintainCycles()
 	d.wg.Add(1)
+	go d.maintainPaneWatch()
+	d.wg.Add(1)
 	go d.maintainWorkNotices()
 	d.wg.Add(1)
 	go d.maintainOpenCodeContext()

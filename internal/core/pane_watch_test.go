@@ -1,0 +1,350 @@
+package core
+
+import (
+	"context"
+	"encoding/json"
+	"os/exec"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+	"unicode/utf8"
+)
+
+type paneWatchFixture struct {
+	s       *Store
+	now     time.Time
+	coord   Key
+	member  Key
+	other   Key
+	mu      sync.Mutex
+	screens map[string]string
+}
+
+func newPaneWatchFixture(t *testing.T, memberFamily string) *paneWatchFixture {
+	t.Helper()
+	ctx := context.Background()
+	s, err := openStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	now := time.Date(2026, 12, 4, 8, 30, 0, 0, time.UTC)
+	f := &paneWatchFixture{
+		s:       s,
+		now:     now,
+		screens: map[string]string{},
+	}
+	s.now = func() time.Time { return f.now }
+	s.tmux = func(_ context.Context, _, _ string, args ...string) (string, error) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		pane := ""
+		for i := 0; i+1 < len(args); i++ {
+			if args[i] == "-t" {
+				pane = args[i+1]
+			}
+		}
+		return f.screens[pane], nil
+	}
+
+	repoMain, repoOther := t.TempDir(), t.TempDir()
+	for _, dir := range []string{repoMain, repoOther} {
+		cmd := exec.Command("git", "init", "-q", dir)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git init %s: %v: %s", dir, err, out)
+		}
+	}
+
+	claudeTarget := func(family string, pid int) json.RawMessage {
+		if family == "claude" {
+			return json.RawMessage(`{"claude_pid":` + string(rune('0'+pid)) + `00}`)
+		}
+		return nil
+	}
+	coordSession, err := s.Register(ctx, Registration{
+		Family:     "claude",
+		ID:         "coord-1",
+		Repository: repoMain,
+		Directory:  repoMain,
+		TTLSeconds: 3600,
+		WakeTarget: json.RawMessage(`{"claude_pid":100}`),
+		Tmux:       &TmuxPane{Socket: "/tmp/tmux-1000/default", Pane: "%1"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	memberSession, err := s.Register(ctx, Registration{
+		Family:     memberFamily,
+		ID:         "member-1",
+		Repository: repoMain,
+		Directory:  repoMain,
+		TTLSeconds: 3600,
+		WakeTarget: claudeTarget(memberFamily, 2),
+		Tmux:       &TmuxPane{Socket: "/tmp/tmux-1000/default", Pane: "%2"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	otherSession, err := s.Register(ctx, Registration{
+		Family:     memberFamily,
+		ID:         "other-repo-1",
+		Repository: repoOther,
+		Directory:  repoOther,
+		TTLSeconds: 3600,
+		WakeTarget: claudeTarget(memberFamily, 3),
+		Tmux:       &TmuxPane{Socket: "/tmp/tmux-1000/default", Pane: "%3"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.coord = Key{Family: coordSession.Family, ID: coordSession.ID}
+	f.member = Key{Family: memberSession.Family, ID: memberSession.ID}
+	f.other = Key{Family: otherSession.Family, ID: otherSession.ID}
+	for _, p := range []struct {
+		key  Key
+		pane string
+	}{
+		{f.coord, "%1"},
+		{f.member, "%2"},
+		{f.other, "%3"},
+	} {
+		if _, err := s.db.ExecContext(ctx, `UPDATE sessions SET tmux_socket='/tmp/tmux-1000/default', tmux_pane=? WHERE family=? AND id=?`,
+			p.pane, p.key.Family, p.key.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s.paneWatch.recipientFn = func(_ context.Context, repo string) (Key, bool) {
+		if repo == coordSession.Repository {
+			return f.coord, true
+		}
+		return Key{}, false
+	}
+	return f
+}
+
+func (f *paneWatchFixture) setScreen(pane, text string) {
+	f.mu.Lock()
+	f.screens[pane] = text
+	f.mu.Unlock()
+}
+
+func (f *paneWatchFixture) coordAlerts(t *testing.T) []Message {
+	t.Helper()
+	page, err := f.s.ReadInbox(context.Background(), f.coord, 0, 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var alerts []Message
+	for _, m := range page.Messages {
+		if m.SystemKind == paneAlertKind {
+			alerts = append(alerts, m)
+		}
+	}
+	return alerts
+}
+
+func TestPaneWatchPermissionPromptAndDedup(t *testing.T) {
+	f := newPaneWatchFixture(t, "codex")
+	ctx := context.Background()
+
+	prompt1 := "Would you like to run the following command?\n$ git status\n› 1. Yes, proceed (y)\n  2. No, cancel (n)\n\nPress enter to confirm or esc to cancel\n"
+	prompt2 := "Would you like to run the following command?\n$ go test ./...\n› 1. Yes, proceed (y)\n  2. No, cancel (n)\n\nPress enter to confirm or esc to cancel\n"
+	idle := "Done.\n› \x1b[2mAsk Codex anything\x1b[0m\n  gpt-5.4 · 100% left · ~/repo\n"
+
+	// Put a prompt on coordinator's own pane and on another repo's pane too: neither may wake coord.
+	f.setScreen("%1", "Do you want to proceed?\n❯ 1. Yes\n  2. No\n")
+	f.setScreen("%3", prompt1)
+	f.setScreen("%2", prompt1)
+
+	f.s.paneWatchStep(ctx)
+	alerts := f.coordAlerts(t)
+	if len(alerts) != 1 {
+		t.Fatalf("got %d alerts, want 1: %+v", len(alerts), alerts)
+	}
+	if !strings.Contains(alerts[0].Body, "["+paneAlertPermission+"]") || !strings.Contains(alerts[0].Body, "%2") {
+		t.Fatalf("unexpected alert body: %q", alerts[0].Body)
+	}
+	if alerts[0].DeliveryState != "waiting" {
+		t.Fatalf("delivery_state = %q, want waiting (triggers existing maintainWake)", alerts[0].DeliveryState)
+	}
+
+	// Same prompt on next tick -> no duplicate alert.
+	f.now = f.now.Add(paneWatchInterval)
+	f.s.paneWatchStep(ctx)
+	if got := len(f.coordAlerts(t)); got != 1 {
+		t.Fatalf("same prompt emitted duplicate alert: got %d", got)
+	}
+
+	// New prompt in same pane -> emits 2nd alert.
+	f.setScreen("%2", prompt2)
+	f.now = f.now.Add(paneWatchInterval)
+	f.s.paneWatchStep(ctx)
+	if got := len(f.coordAlerts(t)); got != 2 {
+		t.Fatalf("new prompt did not emit 2nd alert: got %d", got)
+	}
+
+	// Clear then re-show prompt1 -> emits 3rd alert.
+	f.setScreen("%2", idle)
+	f.now = f.now.Add(paneWatchInterval)
+	f.s.paneWatchStep(ctx)
+	f.setScreen("%2", prompt1)
+	f.now = f.now.Add(paneWatchInterval)
+	f.s.paneWatchStep(ctx)
+	if got := len(f.coordAlerts(t)); got != 3 {
+		t.Fatalf("re-appeared prompt after clear did not alert: got %d", got)
+	}
+}
+
+func TestPaneWatchLimitOrModelDialog(t *testing.T) {
+	f := newPaneWatchFixture(t, "claude")
+	ctx := context.Background()
+
+	// Scrollback mentioning "rate limit" above an idle prompt must NOT false-positive.
+	scrollback := "Fixing rate limit handling in docs\nYou've hit your limit in test fixture\n" +
+		strings.Repeat("normal output line\n", 10) +
+		"────────\n❯ \x1b[2mTry something\x1b[0m\n────────\n"
+	f.setScreen("%2", scrollback)
+	f.s.paneWatchStep(ctx)
+	if got := len(f.coordAlerts(t)); got != 0 {
+		t.Fatalf("scrollback false-positived: %+v", f.coordAlerts(t))
+	}
+
+	// Real usage-limit dialog at bottom of screen -> 1 deduplicated limit_or_model_dialog alert.
+	limitScreen := "Working...\nYou've hit your limit · resets 2pm\n❯ 1. Switch model\n  2. Wait\n"
+	f.setScreen("%2", limitScreen)
+	f.now = f.now.Add(paneWatchInterval)
+	f.s.paneWatchStep(ctx)
+	f.now = f.now.Add(paneWatchInterval)
+	f.s.paneWatchStep(ctx)
+
+	alerts := f.coordAlerts(t)
+	if len(alerts) != 1 || !strings.Contains(alerts[0].Body, "["+paneAlertLimitDialog+"]") {
+		t.Fatalf("expected 1 limit_or_model_dialog alert, got: %+v", alerts)
+	}
+}
+
+func TestPaneWatchUnsentInputDebounce(t *testing.T) {
+	f := newPaneWatchFixture(t, "codex")
+	ctx := context.Background()
+
+	// Dim placeholder text must never trigger unsent_input.
+	f.setScreen("%2", "Ready\n› \x1b[2mAsk Codex to edit...\x1b[0m\n  gpt-5.4 · 100% left · ~/repo\n")
+	f.s.paneWatchStep(ctx)
+	f.now = f.now.Add(paneWatchInterval)
+	f.s.paneWatchStep(ctx)
+	if got := len(f.coordAlerts(t)); got != 0 {
+		t.Fatalf("dim placeholder triggered alert: %+v", f.coordAlerts(t))
+	}
+
+	// Typed text on 1st tick -> debounced (0 alerts).
+	f.setScreen("%2", "Ready\n› partial command not sent\n  gpt-5.4 · 100% left · ~/repo\n")
+	f.now = f.now.Add(paneWatchInterval)
+	f.s.paneWatchStep(ctx)
+	if got := len(f.coordAlerts(t)); got != 0 {
+		t.Fatalf("single tick unsent input should not alert yet: %+v", f.coordAlerts(t))
+	}
+
+	// Same text on 2nd consecutive tick -> emits 1 unsent_input alert; 3rd tick dedups.
+	f.now = f.now.Add(paneWatchInterval)
+	f.s.paneWatchStep(ctx)
+	f.now = f.now.Add(paneWatchInterval)
+	f.s.paneWatchStep(ctx)
+
+	alerts := f.coordAlerts(t)
+	if len(alerts) != 1 || !strings.Contains(alerts[0].Body, "["+paneAlertUnsentInput+"]") {
+		t.Fatalf("expected 1 unsent_input alert, got: %+v", alerts)
+	}
+}
+
+func TestPaneWatchStallAndQuietTeam(t *testing.T) {
+	f := newPaneWatchFixture(t, "codex")
+	ctx := context.Background()
+
+	// Quiet idle pane over 20 ticks / 15 minutes -> 0 alerts (no timed model wake).
+	f.setScreen("%2", "Idle.\n› \x1b[2mplaceholder\x1b[0m\n  gpt-5.4 · 100% left · ~/repo\n")
+	for range 20 {
+		f.s.paneWatchStep(ctx)
+		f.now = f.now.Add(time.Minute)
+	}
+	if got := len(f.coordAlerts(t)); got != 0 {
+		t.Fatalf("quiet idle team emitted timed alerts: %+v", f.coordAlerts(t))
+	}
+
+	// Busy pane with unchanged output: no alert at 4m, 1 stall alert at 5m, deduped at 6m.
+	busy1 := "• Working (10s • esc to interrupt)\n› \n"
+	busy2 := "• Working (20s • esc to interrupt)\n› \n"
+	f.setScreen("%2", busy1)
+	f.s.paneWatchStep(ctx)
+	f.now = f.now.Add(4 * time.Minute)
+	f.s.paneWatchStep(ctx)
+	if got := len(f.coordAlerts(t)); got != 0 {
+		t.Fatalf("busy pane alerted before 5m stall threshold: %+v", f.coordAlerts(t))
+	}
+
+	// Output changes at 4m -> resets stall timer!
+	f.setScreen("%2", busy2)
+	f.s.paneWatchStep(ctx)
+	f.now = f.now.Add(4 * time.Minute)
+	f.s.paneWatchStep(ctx)
+	if got := len(f.coordAlerts(t)); got != 0 {
+		t.Fatalf("stall timer did not reset on output change: %+v", f.coordAlerts(t))
+	}
+
+	// Reaches 5m with unchanged busy2 -> emits 1 stall alert; 6m dedups.
+	f.now = f.now.Add(1 * time.Minute)
+	f.s.paneWatchStep(ctx)
+	f.now = f.now.Add(1 * time.Minute)
+	f.s.paneWatchStep(ctx)
+	alerts := f.coordAlerts(t)
+	if len(alerts) != 1 || !strings.Contains(alerts[0].Body, "["+paneAlertStall+"]") {
+		t.Fatalf("expected 1 stall alert, got: %+v", alerts)
+	}
+}
+
+func TestPaneWatchSkipsActiveManagedCycle(t *testing.T) {
+	f := newPaneWatchFixture(t, "codex")
+	ctx := context.Background()
+
+	nowMS := f.now.UnixMilli()
+	if _, err := f.s.db.ExecContext(ctx, `INSERT INTO context_cycles(
+		cycle_id,credit,held,revision,state,family,session_id,peer,address,host_pid,host_start,tmux_socket,tmux_pane,
+		enable_revision,epoch,mode,threshold,used_tokens,limit_tokens,source_at,confirmed_at,message_seq,created_at,updated_at,stage_deadline,cycle_deadline,events)
+		VALUES ('cycle-active-1',0,0,1,'waiting_prompt',?,?,?,?,'100',1,'/tmp/tmux-1000/default','%2',
+		1,'epoch-1','handoff_cycle',40,1000,2000,?,?,0,?,?,?,?,0)`,
+		f.member.Family, f.member.ID, "codex-member", "codex-main", nowMS, nowMS, nowMS, nowMS, nowMS+60_000, nowMS+300_000); err != nil {
+		t.Fatal(err)
+	}
+
+	f.setScreen("%2", "Would you like to run the following command?\n$ git status\n› 1. Yes, proceed (y)\n  2. No, cancel (n)\n\nPress enter to confirm or esc to cancel\n")
+	f.s.paneWatchStep(ctx)
+	if got := len(f.coordAlerts(t)); got != 0 {
+		t.Fatalf("active managed cycle member emitted duplicate pane_alert: %+v", f.coordAlerts(t))
+	}
+}
+
+func TestPaneWatchHookFastPathDedupAndExcerptBound(t *testing.T) {
+	f := newPaneWatchFixture(t, "codex")
+	ctx := context.Background()
+
+	// Oversized multi-byte UTF-8 excerpt is truncated safely to <= 512 bytes.
+	longExcerpt := strings.Repeat("é", 400) // 800 bytes
+	if err := f.s.ReportHookPaneAlert(ctx, f.member, paneAlertPermission, longExcerpt); err != nil {
+		t.Fatal(err)
+	}
+	// Duplicate hook report for exact same excerpt is deduped.
+	if err := f.s.ReportHookPaneAlert(ctx, f.member, paneAlertPermission, longExcerpt); err != nil {
+		t.Fatal(err)
+	}
+	alerts := f.coordAlerts(t)
+	if len(alerts) != 1 {
+		t.Fatalf("got %d alerts, want 1", len(alerts))
+	}
+	_, excerpt, ok := strings.Cut(alerts[0].Body, ":\n")
+	if !ok {
+		t.Fatalf("unexpected format: %q", alerts[0].Body)
+	}
+	if len(excerpt) > paneAlertExcerptMax || !utf8.ValidString(excerpt) {
+		t.Fatalf("excerpt len=%d validUTF8=%v (max %d)", len(excerpt), utf8.ValidString(excerpt), paneAlertExcerptMax)
+	}
+}
