@@ -486,16 +486,19 @@ Install and setup offer these review-checkout rules (PDR 003):
   prefix_rule(pattern=["koinon", "review-worktree", "delete-branch"], decision="allow")
   prefix_rule(pattern=["git", "worktree", "prune"], decision="allow")
   prefix_rule(pattern=["git", "worktree", "list"], decision="allow")
-At a terminal from a worktree, install and setup offer the exact gofmt check rule when
-.koinon/skills/check.md lists it (#896, PDR 003 Decision 4):
+At a terminal from a worktree, install and setup offer exact project check rules when
+.koinon/skills/check.md lists them (#896, #903, PDR 003 Decision 4):
   prefix_rule(pattern=["gofmt", "-l", "."], decision="allow")
-Codex prefix_rule allows trailing path arguments after ".", which gofmt -l treats as paths to
-list rather than write flags. Codex go test and go vet grants remain deferred pending a
-maintainer decision on routing them through koinon check-run (#896, #903).
+  prefix_rule(pattern=["koinon", "check-run", "go", "vet", "./..."], decision="allow")
+  prefix_rule(pattern=["koinon", "check-run", "go", "test", "./..."], decision="allow")
+  prefix_rule(pattern=["koinon", "check-run", "go", "test", "-race", "-timeout", "DURATION", "./..."], decision="allow")
+go vet and go test run through koinon check-run, which verifies the exact form against
+.koinon/skills/check.md and refuses any extra flag or operand (-exec, -toolexec, -vettool,
+extra paths) before executing go without a shell. The direct gofmt -l . rule stays in place.
 Codex 0.162.0: isolated app-server --strict-config accepted server/per-tool entries and
 rejected an unknown field; execpolicy check matched the guide rule, not koinon install.
-Codex 0.173.0: isolated execpolicy check matched gofmt -l . while leaving gofmt -w .,
-go vet ./..., and go test ./... unmatched.
+Codex 0.173.0: isolated execpolicy check matched gofmt -l . and the koinon check-run go test
+and go vet rules while leaving raw go test ./..., go vet ./..., and gofmt -w . unmatched.
 Trust setup's SessionStart hook when Codex shows "Hooks need review" (#275).
 See https://github.com/rwcii/koinon/blob/develop/docs/PERMISSIONS.md for tool purposes,
 paths/connections and optional terminal operations.

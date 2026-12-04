@@ -427,14 +427,17 @@ func codexApproval(result *PermissionsResult, path string, add bool) error {
 }
 
 // codexProjectCheckRuleEntries builds the Codex prefix rules for a project's check facts:
-// while the #896 Codex go test and go vet deferrals remain in force pending a maintainer
-// decision on #903, setup continues to offer the approved direct gofmt -l . prefix rule.
+// go test and go vet run through koinon check-run (#903), while gofmt -l . keeps the approved
+// direct prefix rule (#896, PDR 003 Decision 4).
 func codexProjectCheckRuleEntries(checks AgyCheckFacts) []codexCommandRule {
 	var entries []codexCommandRule
 	for _, command := range checks.commands {
 		if command == "gofmt -l ." {
 			entries = append(entries, codexPrefixRule(strings.Fields(command)))
+			continue
 		}
+		tokens := append([]string{"koinon", "check-run"}, strings.Fields(command)...)
+		entries = append(entries, codexPrefixRule(tokens))
 	}
 	return entries
 }

@@ -973,7 +973,9 @@ func TestCodexProjectCheckRules(t *testing.T) {
 	}
 	o := Options{Family: "codex", CodexHome: home, AgyChecks: facts}
 	want := []string{
+		`prefix_rule(pattern=["koinon", "check-run", "go", "vet", "./..."], decision="allow")`,
 		`prefix_rule(pattern=["gofmt", "-l", "."], decision="allow")`,
+		`prefix_rule(pattern=["koinon", "check-run", "go", "test", "-race", "-timeout", "30m", "./..."], decision="allow")`,
 	}
 	got, err := Permissions(o, false)
 	if err != nil {
@@ -994,6 +996,7 @@ func TestCodexProjectCheckRules(t *testing.T) {
 		t.Fatalf("after add: %+v, %v", again, err)
 	}
 	shorter := baseRules +
+		"prefix_rule(pattern=['koinon', 'check-run'], decision='allow')\n" +
 		"prefix_rule(pattern=['gofmt', '-l'], decision='allow')\n"
 	if err := os.WriteFile(rulesPath, []byte(shorter), 0600); err != nil {
 		t.Fatal(err)
