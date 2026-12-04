@@ -22,8 +22,9 @@ into a dated release section when promoted to `main`.
 - `koinon verdict exec` verifies the approved head in GitHub's pull request creation
   response and attempts to close the new PR if its target differs (#854). A verified
   creation returns the PR number.
-- The Grok integration notes record the Linux leader command line and clarify the
-  agy reset witness for an unregistered nested agent CLI (#848).
+- The Grok integration notes record the Linux leader command line. The same Linux
+  executable-name check applies to the Antigravity reset witness. An unregistered
+  nested agent CLI is refused with `witness_host_unverified` (#848).
 - The portable `ship`, `sprint` and `release` skills and WDR 004 Decision 2 add a bundle path
   for merging multiple reviewed branches into the single open pull request while keeping
   exact-head review, preflight, merge-approval and release-notes gates intact (#894).
