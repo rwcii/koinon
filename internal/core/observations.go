@@ -364,11 +364,13 @@ func (s *Store) Observe(ctx context.Context, o Observation) error {
 			}
 		}
 		if o.Context != nil {
-			model := ""
-			if m, ok := current["model"]; ok && now-m.seen <= observationFreshness["model"].Milliseconds() {
-				model = m.ID
-			}
-			if ctxStored, ok := current["context"]; ok {
+			// A rejected report leaves the stored context in place. Recording it
+			// again would refresh ObservedAt without a new value.
+			if ctxStored, ok := current["context"]; ok && ctxStored.seen == now {
+				model := ""
+				if m, ok := current["model"]; ok && now-m.seen <= observationFreshness["model"].Milliseconds() {
+					model = m.ID
+				}
 				s.recordWindowObservationLocked(o.Caller, ctxStored.ObservedValue, model, now)
 			}
 		}

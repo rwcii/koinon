@@ -5,6 +5,13 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- Pickup orientation reads handoff files without blocking on a replaced FIFO, and lists
+  the handoff directory inside the checkout root (#923). `koinon doctor` reports `ok`
+  false and exits non-zero when the daemon is down, Claude settings are unreadable, or
+  a context window has shrunk, and it stores the Claude version with the private state
+  file helper (#911). Setting Claude's auto-compact window uses the guarded settings
+  write. A model switch drops the previous model's shrink warning (#911).
+
 - The coordinator skill maps the full path to a deadline, prepares merge requests, runs
   independent steps together, groups known CI risks, and checks the blocking fact at each
   wait (#900).

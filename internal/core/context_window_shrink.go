@@ -120,6 +120,20 @@ func (s *Store) recordWindowObservationLocked(k Key, ctxVal ObservedValue, model
 		s.shrinks.baseline = map[sessionShrinkKey]windowBaseline{}
 	}
 	sk := sessionShrinkKey{k: k, model: model}
+	// One session runs one model. A switch drops the previous model's warning
+	// instead of leaving it until the freshness window ends.
+	if model != "" {
+		for old := range s.shrinks.bySession {
+			if old.k == k && old.model != model {
+				delete(s.shrinks.bySession, old)
+			}
+		}
+		for old := range s.shrinks.baseline {
+			if old.k == k && old.model != model {
+				delete(s.shrinks.baseline, old)
+			}
+		}
+	}
 	prevBase, hasBase := s.shrinks.baseline[sk]
 	cliVer := ctxVal.CLIVersion
 
