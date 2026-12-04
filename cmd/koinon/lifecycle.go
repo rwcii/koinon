@@ -7,18 +7,21 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"regexp"
 	"runtime"
 	"runtime/debug"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/rwcii/koinon/internal/core"
 	"github.com/rwcii/koinon/internal/install"
 	"github.com/rwcii/koinon/internal/library"
 	"github.com/rwcii/koinon/internal/mcp"
 	"github.com/rwcii/koinon/internal/platform"
+	"github.com/rwcii/koinon/internal/setup"
 	"github.com/rwcii/koinon/internal/upgrade"
 )
 
@@ -53,7 +56,15 @@ func printJSON(out io.Writer, v any) error {
 	return e.Encode(v)
 }
 
-func versionCommand(out io.Writer) error {
+var releaseCheckURL = "https://api.github.com/repos/rwcii/koinon/releases/latest"
+
+func versionCommand(ctx context.Context, args []string, out io.Writer) error {
+	flags := flag.NewFlagSet("version", flag.ContinueOnError)
+	flags.SetOutput(io.Discard)
+	check := flags.Bool("check", false, "check GitHub for a newer published release")
+	if err := flags.Parse(args); err != nil || flags.NArg() != 0 {
+		return usageError{"invalid_request", "use koinon version [--check]"}
+	}
 	revision := commit
 	if revision == "" {
 		if info, ok := debug.ReadBuildInfo(); ok {
@@ -68,8 +79,210 @@ func versionCommand(out io.Writer) error {
 	if err != nil {
 		return fmt.Errorf("catalog: %w", err)
 	}
-	return printJSON(out, map[string]string{"catalog_digest": catalog.Digest, "version": version, "commit": revision, "go": runtime.Version(),
-		"os": runtime.GOOS, "arch": runtime.GOARCH, "mcp_resume": strconv.Itoa(mcp.ResumeVersion)})
+	payload := map[string]any{"catalog_digest": catalog.Digest, "version": version, "commit": revision, "go": runtime.Version(),
+		"os": runtime.GOOS, "arch": runtime.GOARCH, "mcp_resume": strconv.Itoa(mcp.ResumeVersion)}
+	if *check {
+		latest, err := latestPublishedRelease(ctx)
+		if err != nil {
+			return usageError{"release_check_failed", err.Error()}
+		}
+		payload["latest_release"] = latest
+		payload["update_available"] = releaseUpdateAvailable(version, latest)
+	}
+	return printJSON(out, payload)
+}
+
+func latestPublishedRelease(ctx context.Context) (string, error) {
+	checkCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(checkCtx, http.MethodGet, releaseCheckURL, nil)
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("User-Agent", "koinon/"+version)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("release check returned HTTP %d", resp.StatusCode)
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 64*1024))
+	if err != nil {
+		return "", err
+	}
+	var release struct {
+		TagName string `json:"tag_name"`
+	}
+	if err := json.Unmarshal(data, &release); err != nil || strings.TrimSpace(release.TagName) == "" {
+		return "", errors.New("release check returned no tag_name")
+	}
+	return strings.TrimSpace(release.TagName), nil
+}
+
+// enrichStatus adds the invoked CLI's version and, when it differs from the running
+// daemon's version, sets version_mismatch and next_step (#782).
+func enrichStatus(ctx context.Context, raw []byte, cliVersion string, nextStep func(context.Context) string) []byte {
+	var status map[string]any
+	if err := json.Unmarshal(raw, &status); err != nil || status == nil {
+		return raw
+	}
+	status["cli_version"] = cliVersion
+	daemonVersion, _ := status["version"].(string)
+	if daemonVersion != "" && cliVersion != "" && daemonVersion != cliVersion {
+		status["version_mismatch"] = true
+		step := ""
+		if nextStep != nil {
+			step = nextStep(ctx)
+		}
+		if step == "" {
+			step = "koinon install --plan"
+		}
+		status["next_step"] = step
+	}
+	encoded, err := json.Marshal(status)
+	if err != nil {
+		return raw
+	}
+	return encoded
+}
+
+// releaseUpdateAvailable reports whether latestRelease has strictly higher SemVer 2.0.0
+// precedence than localVersion (#782). Development or non-semver builds return false so
+// local builds are not falsely ordered against published releases.
+func releaseUpdateAvailable(localVersion, latestRelease string) bool {
+	cmp, ok := compareSemver(localVersion, latestRelease)
+	return ok && cmp < 0
+}
+
+type semver struct {
+	core       [3]string
+	prerelease []string
+}
+
+var releaseSemver = regexp.MustCompile(
+	`^v?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)` +
+		`(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$`,
+)
+
+func parseSemver(raw string) (semver, bool) {
+	parts := releaseSemver.FindStringSubmatch(strings.TrimSpace(raw))
+	if parts == nil {
+		return semver{}, false
+	}
+	v := semver{core: [3]string{parts[1], parts[2], parts[3]}}
+	if parts[4] != "" {
+		v.prerelease = strings.Split(parts[4], ".")
+		for _, id := range v.prerelease {
+			if len(id) > 1 && id[0] == '0' && numericVersionIdentifier(id) {
+				return semver{}, false
+			}
+		}
+	}
+	return v, true
+}
+
+func numericVersionIdentifier(id string) bool {
+	return strings.Trim(id, "0123456789") == ""
+}
+
+// Equal-length decimal strings with no leading zeroes sort numerically as text.
+func compareVersionNumbers(a, b string) int {
+	if len(a) != len(b) {
+		return len(a) - len(b)
+	}
+	return strings.Compare(a, b)
+}
+
+func compareSemver(a, b string) (int, bool) {
+	va, okA := parseSemver(a)
+	vb, okB := parseSemver(b)
+	if !okA || !okB {
+		return 0, false
+	}
+	for i, part := range va.core {
+		if cmp := compareVersionNumbers(part, vb.core[i]); cmp != 0 {
+			return cmp, true
+		}
+	}
+
+	if len(va.prerelease) == 0 || len(vb.prerelease) == 0 {
+		return len(vb.prerelease) - len(va.prerelease), true
+	}
+	for i := 0; i < min(len(va.prerelease), len(vb.prerelease)); i++ {
+		left, right := va.prerelease[i], vb.prerelease[i]
+		if left == right {
+			continue
+		}
+		leftNumeric, rightNumeric := numericVersionIdentifier(left), numericVersionIdentifier(right)
+		switch {
+		case leftNumeric && rightNumeric:
+			return compareVersionNumbers(left, right), true
+		case leftNumeric:
+			return -1, true
+		case rightNumeric:
+			return 1, true
+		default:
+			return strings.Compare(left, right), true
+		}
+	}
+	return len(va.prerelease) - len(vb.prerelease), true
+}
+
+// statusNextStep reuses install.PlanSteps with the same inputs as `koinon install --plan`
+// (Version, explicit --state-dir, Source/Homebrew opt, and system selection) to report the
+// exact local command that resolves a binary-vs-daemon version mismatch (#782).
+func statusNextStep(ctx context.Context, state string, stateGiven bool, address string) string {
+	exe, err := os.Executable()
+	if err != nil {
+		return fallbackPlanCommand("", state, stateGiven)
+	}
+	return planMismatchStep(ctx, install.Options{
+		Source:    exe,
+		StateDir:  state,
+		PlanState: stateGiven,
+		Address:   address,
+		Version:   version,
+	})
+}
+
+func planMismatchStep(ctx context.Context, o install.Options) string {
+	plan, err := install.PlanSteps(ctx, o)
+	if err == nil {
+		for _, step := range plan.Steps {
+			if resolvesMismatch(step.Reasons) {
+				return step.Command
+			}
+		}
+	}
+	return fallbackPlanCommand(o.Source, o.StateDir, o.PlanState)
+}
+
+func resolvesMismatch(reasons []install.PlanReason) bool {
+	for _, r := range reasons {
+		switch r.Code {
+		case "python_install", "not_installed", "binary_differs", "homebrew_link_differs", "no_current_daemon", "entry_needs_install":
+			return true
+		}
+	}
+	return false
+}
+
+func fallbackPlanCommand(source, state string, stateGiven bool) string {
+	bin := "koinon"
+	if source != "" {
+		if opt := platform.HomebrewOpt(source); opt != "" {
+			source = opt
+		}
+		bin = setup.ShellWord(source)
+	}
+	cmd := bin + " install --plan"
+	if stateGiven && state != "" {
+		cmd += " --state-dir " + setup.ShellWord(state)
+	}
+	return cmd
 }
 
 // planCommand prints the plan's commands, one per line, or that the installation is current

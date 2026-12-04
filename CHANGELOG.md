@@ -98,6 +98,11 @@ into a dated release section when promoted to `main`.
   to it (#920). Correction to the v0.13.8 upgrade note: after stopping the daemon for a schema
   40 backup and running `brew upgrade koinon`, start the daemon again with `koinon install`
   before checking `koinon install --plan` (#920).
+- `koinon status` now includes `cli_version` and, when it differs from the running daemon's
+  `version`, reports `version_mismatch: true` and `next_step` from `koinon install --plan`.
+  The dashboard shows a local-only header notice and Health detail when a local binary differs
+  from the running daemon, and `koinon version --check` checks GitHub for a newer published
+  release on request (#782).
 
 ## 2026-12-04 — Verdict-bound actions, permission rules, sender sessions, and bounded pickup
 

@@ -87,14 +87,15 @@ type loginData struct {
 const loginFormLimit = 4096
 
 type dashboardPage struct {
-	View   string
-	Title  string
-	CSRF   string
-	Views  []string
-	Data   any
-	Now    time.Time
-	Notice string
-	Back   string // the view's order and filters, which its action forms return to
+	View         string
+	Title        string
+	CSRF         string
+	Views        []string
+	Data         any
+	Now          time.Time
+	Notice       string
+	UpdateNotice *LocalUpdateNotice
+	Back         string // the view's order and filters, which its action forms return to
 	// Reload makes the refresh load the whole page once its list reads again: the fault page
 	// has none of the view's actions or filters to keep (#507).
 	Reload bool
@@ -239,6 +240,7 @@ func (d *Daemon) dashboardHandler() (http.Handler, error) {
 					}
 				}
 			}
+			page.UpdateNotice = d.localUpdateNotice(r.Context())
 		}
 		// A decision action's notice shows inline on the card it changed, when the page shows it.
 		if board, ok := page.Data.(decisionsData); ok && board.cardShown() {
@@ -652,6 +654,7 @@ type healthData struct {
 	Sweep         map[string]any
 	Wake          map[string]any
 	Retention     RetentionStatus
+	Update        *LocalUpdateNotice
 }
 
 // dashboardData reads one view's state. Every query is bounded and read-only.
@@ -820,7 +823,8 @@ func (d *Daemon) dashboardData(r *http.Request, view string) (any, error) {
 			return nil, err
 		}
 		return healthData{Started: d.started, Revision: buildRevision(), Schema: schemaVersion, Listeners: d.Addresses(),
-			Sessions: counts, WindowShrinks: d.store.WindowShrinks(), Storage: storage, Sweep: sweep, Wake: wake, Retention: retention}, nil
+			Sessions: counts, WindowShrinks: d.store.WindowShrinks(), Storage: storage, Sweep: sweep, Wake: wake, Retention: retention,
+			Update: d.localUpdateNotice(ctx)}, nil
 	}
 }
 

@@ -7,6 +7,19 @@ The examples call `koinon` from `PATH`, which the install links at `~/.local/bin
 and macOS. When `PATH` does not reach the installed binary, follow the install report's
 `path_step`, or call `~/.local/share/koinon/go/bin/koinon` directly.
 
+`koinon status` includes `cli_version` alongside the running daemon's `version`. When the
+invoked CLI differs from the running daemon, it adds `version_mismatch: true` and `next_step`
+from the same installation planner as `koinon install --plan` (preserving `Version`,
+`--state-dir`, Homebrew opt paths, and `--system`). At startup, the daemon records its own
+executable's path, SHA-256, and compiled version; on dashboard reads it hashes only
+recognized Koinon binaries (`debug/buildinfo` matching `github.com/rwcii/koinon/cmd/koinon`
+and `github.com/rwcii/koinon`) at known install paths, never executing any file or running
+the install planner, for every daemon build including development builds. When a recognized
+candidate's SHA-256 differs, the dashboard header and Health view show the path, the version
+when available, and `koinon install --plan`. To check GitHub for a newer published release on
+demand, run `koinon version --check` (compares releases by SemVer precedence; development
+builds report `latest_release` with `update_available: false`) (#782).
+
 ## Skills and setup catalog
 
 Use `library_list` to page the installed catalog and `library_read` with an `item_id` such as

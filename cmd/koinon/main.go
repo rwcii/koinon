@@ -90,7 +90,7 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 	case "maintainer":
 		return maintainerCommand(ctx, args[1:], in, out)
 	case "version":
-		return versionCommand(out)
+		return versionCommand(ctx, args[1:], out)
 	case "install", "uninstall", "import", "upgrade":
 		return lifecycleCommand(ctx, args, in, out)
 	}
@@ -177,6 +177,7 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 		return serve(ctx, *state, []string{*listen, *listen6}, *lockWait, out)
 	}
 	given := addressGiven(flags)
+	stateGiven := stateDirGiven(flags)
 	if err := resolveAddress(flags); err != nil {
 		return err
 	}
@@ -205,7 +206,17 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 	if active != nil && *active {
 		peerOptions["active"] = true
 	}
-	return call(ctx, args[0], *state, *address, as, after, limit, participant, replyTo, peerOptions, flags.Args(), in, out)
+	return call(ctx, args[0], *state, stateGiven, *address, as, after, limit, participant, replyTo, peerOptions, flags.Args(), in, out)
+}
+
+func stateDirGiven(flags *flag.FlagSet) bool {
+	given := false
+	flags.Visit(func(f *flag.Flag) {
+		if f.Name == "state-dir" {
+			given = true
+		}
+	})
+	return given
 }
 
 // daemonLog receives the daemon's lifecycle lines; the service manager sends standard error
@@ -454,7 +465,7 @@ const usage = `Usage: koinon install [--prefix DIR] [--state-dir DIR] [--port N]
        koinon upgrade --from-python [--python-prefix DIR] [--prefix DIR] [--state-dir DIR] [--agent FAMILY]... [--repository KEY=PATH]... [--python PATH]
        koinon upgrade --status [--state-dir DIR]
        koinon import [--from DIR] [--python-prefix DIR] [--state-dir DIR] [--repository KEY=PATH]... [--verify]
-       koinon version
+       koinon version [--check]
        koinon serve [--state-dir DIR] [--listen 127.0.0.1:PORT] [--listen-v6 [::1]:PORT] [--lock-wait 60s]
        koinon register --as deepseek:ID [--directory DIR] [--repository DIR] [--dsh-url URL] [--dsh-credentials FILE] [--state-dir DIR] [--address HOST:PORT]
        koinon status [--state-dir DIR] [--address 127.0.0.1:PORT]
@@ -602,7 +613,7 @@ func registerDeepSeek(ctx context.Context, args []string, out io.Writer) error {
 }
 
 // call runs one client command against the daemon's API and prints its JSON response.
-func call(ctx context.Context, command, state, address string, as *string, after, limit, participant, replyTo *int64, peerOptions map[string]any, args []string, in io.Reader, out io.Writer) error {
+func call(ctx context.Context, command, state string, stateGiven bool, address string, as *string, after, limit, participant, replyTo *int64, peerOptions map[string]any, args []string, in io.Reader, out io.Writer) error {
 	var caller core.Key
 	if as != nil {
 		family, id, found := strings.Cut(*as, ":")
@@ -703,6 +714,11 @@ func call(ctx context.Context, command, state, address string, as *string, after
 	}
 	if err != nil {
 		return err
+	}
+	if command == "status" {
+		result = enrichStatus(ctx, result, version, func(ctx context.Context) string {
+			return statusNextStep(ctx, state, stateGiven, address)
+		})
 	}
 	_, err = fmt.Fprintln(out, string(result))
 	return err

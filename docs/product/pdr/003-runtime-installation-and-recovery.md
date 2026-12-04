@@ -514,6 +514,43 @@ and Decision 6 gives what it then reports.
 - **Review when:** Antigravity changes its matching, settings precedence or working-directory
   support.
 
+**Local update notification and on-request release check (#782).**
+
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-02 (decision board, approved).
+- **Context:** On 2026-11-20 a Mac ran a v0.13.2 system daemon while Homebrew held v0.13.3,
+  and Robert Capps asked to file an issue for an "update Available" notification. `koinon
+  status` printed only the daemon's own version, the dashboard showed no update notice, and
+  the loopback daemon made no outbound release requests. The options were local mismatch
+  detection in `koinon status` and the dashboard plus on-request `koinon version --check`,
+  a daemon timer checking GitHub or Homebrew, `koinon status` only with no dashboard notice,
+  or having the dashboard run the installation planner.
+- **Decision:** `koinon status` adds `cli_version` (the invoked CLI's release version) and,
+  when it differs from the running daemon's `version`, adds `version_mismatch: true` and
+  `next_step` derived from `install.PlanSteps` with the same planner inputs as `koinon install
+  --plan` (`Version`, explicit `--state-dir`, source/Homebrew opt path, and `--system`
+  selection). At startup, before serving, the daemon records its own executable's path,
+  SHA-256 (from `/proc/self/exe` on Linux, `os.Executable` elsewhere), and compiled version.
+  On dashboard reads, it hashes only recognized Koinon binaries at known installation paths
+  (its own recorded path, user install paths, Homebrew opt/bin targets, and the macOS system
+  copy) whose `debug/buildinfo` matches `BuildInfo.Path == github.com/rwcii/koinon/cmd/koinon`
+  and `Main.Path == github.com/rwcii/koinon`, ignoring wrappers or other files and treating
+  Go pseudo-versions as no version. Dashboard reads never execute any file, never invoke
+  `install.PlanSteps`, and make no outbound network calls; they run for every daemon build
+  including development builds. When a recognized candidate's SHA-256 differs from the recorded
+  one (including an in-place replacement or after the original path is removed), the header
+  notice and Health view show the path, the version when available, and `koinon install --plan`,
+  and no notice when it matches. Checking for a newer published GitHub release is strictly on
+  explicit request via `koinon version --check` (`latest_release`, `update_available`),
+  comparing releases by SemVer 2.0.0 precedence (a newer local build and development builds
+  report `update_available: false`). Plain `koinon version` and the daemon make no outbound
+  release requests. The agent guide and agent inboxes get no update notice.
+- **Reason and scope:** Local comparison catches the binary-vs-daemon mismatch immediately
+  without adding outbound daemon traffic or executing programs during a dashboard read.
+  Limits: the dashboard shows `koinon install --plan` rather than the exact install step
+  (`koinon status` gives the exact step), and a new upstream release appears only on explicit
+  request or after `brew upgrade`.
+
 **Focused Go checks for agy (#877).**
 
 - **Decided by:** Robert Capps.
@@ -735,6 +772,9 @@ and Decision 6 gives what it then reports.
 | Directory-specific `git -C` prefixes (#853) | Put each checkout directory before the command in its deny rule | Review checkout directories vary |
 | A temporary directory per family (#836) | Each skill picks its own checkout path | The checkouts were left behind and filled the temporary directory |
 | Raw `git worktree remove --force` (#836) | Force-remove every review checkout | Deletes ignored content, and a harness check refuses the variable form of `rm` |
+| Daemon release timer (#782) | Have the daemon poll GitHub or Homebrew on a timer | Adds outbound network traffic and an external dependency to the loopback daemon |
+| `koinon status` only (#782) | Omit the dashboard notice | Missed when watching only the dashboard |
+| Dashboard runs planner (#782) | Invoke `install.PlanSteps` on dashboard reads for the exact step | A page read can execute the service manager or agent CLIs |
 | Exact per-line rules (#877) | Offer fixed literal commands from check facts | Avoids a new grammar, but ad hoc `-run` and package choices still prompt |
 | Keep Decision 4 as is (#877) | Leave the 2026-12-01 rule unchanged | Keeps agy waiting at a prompt on every focused check |
 | Linked-worktree root heuristic (#877) | Infer the main checkout from `--git-common-dir` and check facts when setup runs in a linked worktree | Cannot distinguish an in-place main checkout from a separate `metadata/.git` directory that also holds check facts |
@@ -912,6 +952,7 @@ the approval of a plan; the rest is shipped behavior the maintainer has not yet 
 | 2026-12-02 | Decision 4: label the Git isolation and skill scope bullets as the authors' implementation design (#853) |
 | 2026-12-02 | Decision 4: specify the check facts selector and distinguish bare and commit-range Git checks (#856) |
 | 2026-12-02 | Decision 4: clarify the Antigravity review-skill scope and the remaining non-Antigravity cleanup work (#890) |
+| 2026-12-02 | Decision 4: record Robert Capps's approval of local binary-vs-daemon update notices in `koinon status` and the dashboard, and on-request `koinon version --check` (#782) |
 | 2026-12-02 | Decision 4: record Robert Capps's approval of one grammar-bounded agy rule for focused `go test` and `go vet` checks with `-C` inside the project's main checkout (#877) |
 | 2026-12-03 | Decision 4: record Robert Capps's approval to offer the `#877` focused Go check rule from the main checkout only and record the Linux Antigravity CLI 1.5.22 native proof (#877) |
 | 2026-12-03 | Decision 4: record exact check-fact Go and `gofmt` rules for Claude and Codex and Antigravity standalone-command guidance (#896) |

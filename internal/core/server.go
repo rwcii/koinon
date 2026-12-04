@@ -34,6 +34,9 @@ type Config struct {
 	SecretCost int
 	// Tailscale is injectable; nil uses the installed CLI only when remote access is configured.
 	Tailscale remote.Adapter
+	// LocalUpdate overrides the local binary update detector in tests; nil uses the
+	// default local-only binary probe (#782).
+	LocalUpdate func(context.Context) *LocalUpdateNotice
 	// linkHooks sets a test's link hooks, such as its dial and clock, before any goroutine of
 	// the daemon starts, so a restored Remote reads them without a race (#773). Production
 	// callers leave it nil.
@@ -50,6 +53,7 @@ type Daemon struct {
 	remote            remoteRuntime
 	link              linkRuntime
 	release           string
+	update            localUpdateCache
 	store             *Store
 	secret            string
 	catalog           library.Catalog
@@ -142,7 +146,7 @@ func Start(c Config) (*Daemon, error) {
 		defer cancel()
 		lookup(ctx)
 	}()
-	d := &Daemon{release: c.Release, lock: lock, errors: make(chan error, 3), stop: make(chan struct{}), root: root, launch: runLauncher, catalog: catalog, workNoticeSignal: make(chan struct{}, 1), notices: make(chan struct{}, 1)}
+	d := &Daemon{release: c.Release, update: localUpdateCache{self: recordSelfBinaryIdentity(c.Release), probe: c.LocalUpdate}, lock: lock, errors: make(chan error, 3), stop: make(chan struct{}), root: root, launch: runLauncher, catalog: catalog, workNoticeSignal: make(chan struct{}, 1), notices: make(chan struct{}, 1)}
 	d.logEvent = c.LogEvent
 	d.managedCycleGuide = c.ManagedCycleGuide
 	d.remote.manager = remote.Manager{Adapter: c.Tailscale}
