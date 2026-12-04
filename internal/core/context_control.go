@@ -14,8 +14,8 @@ import (
 // threshold. Each change uses the dashboard's store path and writes the same audit record,
 // which also names its origin: "cli", or "agent PEER" for a calling session.
 
-// ManagedPickupBudgetTokens is the additional reading budget in WDR 005, Decision 2.
-const ManagedPickupBudgetTokens = 20_000
+// PickupBudgetTokens is the orientation budget for pickup in WDR 005, Decision 2.
+const PickupBudgetTokens = 20_000
 
 // ContextSessionView is one active session's context-cycle settings and trigger state, as
 // koinon context show and context_show report them. It holds no epoch, host or pane.

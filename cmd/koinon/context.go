@@ -127,7 +127,7 @@ type pickupHeadroom struct {
 }
 
 func checkPickupHeadroom(sessions []core.ContextSessionView, peer string, base, measuredWindow int64) pickupHeadroom {
-	result := pickupHeadroom{Peer: peer, RequiredTokens: base + core.ManagedPickupBudgetTokens, State: "peer_not_found"}
+	result := pickupHeadroom{Peer: peer, RequiredTokens: base + core.PickupBudgetTokens, State: "peer_not_found"}
 	for _, session := range sessions {
 		if session.Peer != peer {
 			continue

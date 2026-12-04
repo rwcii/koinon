@@ -5,8 +5,9 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
-- Managed pickup uses a 20,000-token reading budget and a 6 KiB handoff, reads bounded
-  summaries and named work, and ends its turn after reporting. `koinon guide --agent
+- Manual and managed pickup use a 20,000-token orientation budget and a 6 KiB handoff,
+  and read bounded summaries and named work. Managed pickup ends its turn after reporting.
+  Manual pickup can continue in the same turn. `koinon guide --agent
   FAMILY --section managed-cycle` prints the cycle guide. `decision_list` can filter local summaries
   by repository, and `koinon context show` can check a measured fresh-session base against
   the pickup budget and threshold (#909). Session rows in `context show --json` and MCP `context_show`

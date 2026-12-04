@@ -11,11 +11,10 @@ Koinon's procedure source is [WDR 005](https://github.com/rwcii/koinon/blob/deve
 
 ## 1. Budget and managed cycle
 
-Keep pickup within 20,000 added tokens over the fresh-session base, including the skill,
-guidance, files and replies (WDR 005, Decision 2). Use a conservative byte ceiling
-if tokens cannot be measured. Limit output before displaying it. Report unread or
-unverified evidence with pointers or cursors. Read only applicable project facts.
-Leave work files and transcripts for after the report.
+Keep managed and manual pickup orientation within 20,000 added tokens above the
+fresh-session base (WDR 005, Decision 2). Include the skill, guidance, files and replies.
+Use a conservative byte ceiling if tokens cannot be measured. Bound output and report unread or unverified
+evidence with pointers or cursors. Leave work files and transcripts for after the report.
 
 For managed pickup, read `koinon guide --agent FAMILY --section managed-cycle` if available.
 Read your cycle with `context_cycle_status` or
@@ -129,7 +128,8 @@ For a managed pickup with work ready, use `resumed_next_turn` in the cycle repor
 this turn. Read the daemon's continuation from your own inbox in the next turn and start
 the reported work action. Use `paused` when there is no action ready. On an older runtime
 that only accepts `resumed` or `paused`, send the report before continuing the work.
-For an ordinary manual pickup, start the next action unless the request was for orientation only.
+In manual pickup, start the next action after reporting, including any remaining pages,
+in the same turn unless the request was for orientation only.
 
 ## Repository facts
 

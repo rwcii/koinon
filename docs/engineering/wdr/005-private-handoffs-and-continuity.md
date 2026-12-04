@@ -34,7 +34,7 @@ describes where handoffs live, why they stay out of Git, whose handoff a pickup 
 short progress note that each agent keeps beside its snapshots, the subagents that a handoff
 lists, how a handoff carries the maintainer's words apart from the agent's own proposals, and
 how it records the goal with its blockers, their tasks and the next steps. It also records
-the managed pickup budget and the default starting point for inbox reads.
+the budget for manual and managed pickup and the default starting point for inbox reads.
 
 The location decision quotes the maintainer. Pickup's default of the caller's own handoff
 shipped without recorded maintainer words, so the record is a draft. The progress note was
@@ -154,14 +154,14 @@ own, pickup says so and asks the maintainer what to resume. In a reset cycle run
 - **Decided by:** Robert Capps.
 - **Date:** 2026-12-04 00:23:37 UTC, decision board.
 - **Context:** Robert said “there's a defect in the handoff and pickup skill that needs to
-  be addressed”. The agents' issue #909 measured a Claude pickup ending around 49%
+  be addressed”. The agents' issue #909 measured a manual Claude pickup ending around 49%
   against a 40% threshold. Its proposal specified, “Pickup reports and stops; the next
   action starts in the next turn, from the report.” It also proposed fixed read and
   snapshot budgets. Raising the threshold would allow that pickup to finish without
   reducing what it reads. [Issue #909](https://github.com/rwcii/koinon/issues/909)
 - **Decision:** Robert approved a proposal that specifies “a 6 KiB snapshot, a
   20,000-token pickup budget, 8 KiB per skill and a 5 KiB managed-cycle guide.”
-  Budget 20,000 tokens above the fresh-session base for pickup and 6 KiB
+  Budget 20,000 tokens above the fresh-session base for pickup orientation and 6 KiB
   for each new snapshot. Keep detailed evidence at named sources. Verify named work
   and read bounded samples of repository summaries and new deliveries. Preserve the
   primary-source check by reserving part of the budget for the relevant passage.
@@ -169,11 +169,13 @@ own, pickup says so and asks the maintainer what to resume. In a reset cycle run
   in place of the full installed guide. The contributor checks allocate 8 KiB per skill
   and 5 KiB to the managed-cycle guide.
 - **Reason and scope:** The full-board scan and the same-turn work read consumed the
-  recovered context. This decision covers the orientation budget. PDR 006, Decision 4
-  sets the managed turn boundary. Manual pickup can proceed after orientation.
+  recovered context. The token budget and bounded inbox and board reads apply to
+  orientation in both manual and managed pickup. PDR 006, Decision 4 sets the managed turn
+  boundary. In manual pickup, work can continue in the same turn after the orientation
+  report, including further inbox and board pages when needed.
   Context headroom is diagnostic.
 
-The skills implement the bounded read with an initial sample of five entries per page.
+The skill implements the bounded read with an initial page of five entries per read.
 
 **Before #909:** with no handoff of its own, pickup listed the newest file name in each
 other agent's directory for information before asking what to resume.
@@ -476,9 +478,9 @@ Koinon's development agents currently keep handoffs in the main checkout's Git-i
 `_handoff/<agent>/`, which survives worktree removal and keeps private values out of Git, as the
 maintainer asked on 2026-09-24. Pickup reads the caller's own handoff, or another that the
 maintainer names; that default shipped with the first shared skills and has no recorded
-maintainer decision. A new snapshot fits within 6 KiB. Managed pickup uses up to 20,000
-tokens above the fresh-session base. Inbox reads start at the acknowledged cursors when
-the caller omits them.
+maintainer decision. A new snapshot fits within 6 KiB. Both pickup modes use up to 20,000
+tokens above the fresh-session base for orientation. Inbox reads start at the acknowledged
+cursors when the caller omits them.
 Each agent also keeps a short progress note beside its snapshots. Pickup reads it first
 when it is usable and reconciles it against the named snapshot.
 A handoff lists the subagents that still run, as the maintainer stated on 2026-10-27, and
