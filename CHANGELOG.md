@@ -13,15 +13,11 @@ into a dated release section when promoted to `main`.
   source workspace's `HEAD`. Automatic branch cleanup after squash merges is deferred (#836, #927).
 - Dashboard Enable accepts a session whose revision moved because of a plain renewal
   (`renewed_at` and `expires_at`). The action stays fenced on the session's address, host
-  and pane. A bulk action that refuses some sessions names each refused session and its
-  reason in the notice (#907).
+  and pane. A bulk refusal notice shows up to 20 refused sessions and their reasons, with
+  a count of additional refusals (#907).
 - Antigravity pane wake now checks the pane screen when `agy_statusline` reports `busy`,
   so an idle `agy` session still receives its wake if the status line stays stuck on `busy`
   (#919).
-- The `coordinate` skill works back from the goal before a timeline, a card, or a report
-  that a goal is not possible. It reads the code that each claim depends on, keeps the
-  checks that prove correctness, puts peer findings together before a card, and names at
-  least one alternative that was examined (#895).
 - `library_state` gives `repository_facts.reason` a fixed code when a project facts file is
   `invalid` or `incomplete`, including `invalid_source_path`, `undeclared_heading` and
   `missing_fact`. The facts file format, with one example, is in the usage guide (#818).
