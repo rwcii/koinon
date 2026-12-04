@@ -161,8 +161,10 @@ until it is enabled again.
 
 **Claude effective context-window shrink detection and `autoCompactWindow` offer (#911).**
 
-- **Decided by:** Robert Capps (direction to surface the shrink and offer to increase it during
-  install); detection thresholds, surfaces, and setting-write details below are **agents' design**.
+- **Source:** **Agents' design** prompted by Robert Capps's question in the terminal on
+  2026-12-03 and his follow-up on 2026-12-04 ([issue #911](https://github.com/rwcii/koinon/issues/911));
+  no separate maintainer decision was recorded for the detection thresholds, `doctor` exit
+  status, surfaces, or install offer.
 - **Date:** 2026-12-03 and 2026-12-04, terminal ([issue #911](https://github.com/rwcii/koinon/issues/911)).
 - **Context:** Claude Code reduced its automatic compact window to roughly 400k tokens while
   its status line still reported a 1,000,000-token `context_window_size`. Setting
@@ -181,14 +183,14 @@ until it is enabled again.
   reported `context_window_size`, and clear it automatically upon recovery. Track the
   Claude Code CLI version reported by `claude_statusline` (`version`) across fresh
   observations so a post-update effective-window drop is flagged only on real before/after
-  version evidence, and surface detected shrinks immediately in `koinon doctor`,
-  `koinon install --plan`, `koinon context show`, `GET /v1/status`, and the dashboard
-  (`Health` and `Sessions`). During interactive `koinon install`, whenever Claude is
-  installed and `autoCompactWindow` is absent from `~/.claude/settings.json`, offer to add
-  `"autoCompactWindow": 1000000` (naming the setting, not a model window) with an explicit
-  statement of the consequence: larger requests, more cost, and higher latency per turn.
-  Apply it only when accepted, leave any existing different value untouched, and keep
-  thresholds as percentages.
+  version evidence, and surface detected shrinks immediately in `koinon doctor` (reporting
+  `ok: false` and exiting non-zero while a shrink is present), `koinon install --plan`,
+  `koinon context show`, `GET /v1/status`, and the dashboard (`Health` and `Sessions`).
+  During interactive `koinon install`, whenever Claude is installed and `autoCompactWindow`
+  is absent from `~/.claude/settings.json`, offer to add `"autoCompactWindow": 1000000`
+  (naming the setting, not a model window) with an explicit statement of the consequence:
+  larger requests, more cost, and higher latency per turn. Apply it only when accepted,
+  leave any existing different value untouched, and keep thresholds as percentages.
 - **Reason and scope:** Koinon must not depend on an undisclosed Claude Code default staying
   fixed; reporting the gap immediately lets the maintainer decide whether to opt into the
   1M automatic compact window. Applies to Claude Code installations and observations.
@@ -909,4 +911,4 @@ and terminal commands have the maintainer's words; the rest is requested or prop
 | 2026-11-05 | Decision 2: same-host succession in the same pane and participant keeps Enable and its retry state; an interrupted cycle does not transfer (#621), approved on the decision board (ENABLE-SAME-HOST-621) |
 | 2026-12-03 | Decision 2: allow skipped `step_index` values before an Antigravity ready report, keep contiguous checking after it, and retain Enable on `ready_timeout.history_unread` before any pane input (#897) |
 | 2026-12-04 | Decisions 1 and 4 record Robert Capps's approval of Claude's native usage percentage (#908), the continuation wake and the guide permissions for managed pickup (#909). |
-| 2026-12-04 | Decision 1 records Robert Capps's decisions on Claude effective-window shrink detection, post-update doctor/dashboard reporting, opt-in `autoCompactWindow` install offer (#911), and per-model context handoff thresholds with `session > model > family` precedence (#912). |
+| 2026-12-04 | Decision 1 records agents' design prompted by Robert Capps's question for Claude effective-window shrink detection, post-update doctor/dashboard reporting (including non-zero `koinon doctor` exit on a shrink), and opt-in `autoCompactWindow` install offer (#911), and Robert Capps's direction with agents' design for per-model context handoff thresholds with `session > model > family` precedence (#912). |

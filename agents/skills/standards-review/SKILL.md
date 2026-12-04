@@ -32,7 +32,7 @@ the procedure differ, follow the procedure.
 
 1. From the source workspace, run `koinon review-worktree add FULL_HASH`. The command prints
    the review ID and the absolute checkout path under `~/.cache/koinon/review-worktrees`
-   (PDR 003). Start the reviewer there with no history of the authoring work.
+   (PDR 003, Decision 4; #836). Start the reviewer there with no history of the authoring work.
 2. Choose a reviewer that meets the Independence rule fact. The reviewer wrote no part of the
    change.
 3. Record the reviewer's model, its effort setting and its tool limits before it starts.

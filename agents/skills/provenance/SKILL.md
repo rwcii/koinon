@@ -95,7 +95,7 @@ next command. Repair the defect:
 2. Write each missing note with section 3, step 5 or step 6.
 3. When the head's last capture is not the final recount, run `koinon review-worktree add FULL_HASH`
    from the source workspace. The command prints the review ID and the absolute checkout path
-   under `~/.cache/koinon/review-worktrees` (PDR 003).
+   under `~/.cache/koinon/review-worktrees` (PDR 003, Decision 4; #836).
 4. In that worktree, run section 4 with each session that no note names.
 5. Push the notes.
 6. When the Merge aggregation step is set, build the merged note again with it, and push the notes

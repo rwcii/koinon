@@ -444,6 +444,8 @@ A cycled agent resumes with its participant address, claims and handoff.
      shared GitHub API quota.
   4. Subscriptions are session-scoped (end with the session; a successor subscribes again at
      pickup), keeping existing participant addresses and handoff directories unchanged.
+     Starting a `team` monitor requires a session registered in a repository (refused with
+     `no_repository` otherwise).
   5. `agents/skills/coordinate/SKILL.md` adds a `Role` section (the coordinator reads the
      observer's report and does not re-check the pair's work with its own tests, gates, diffs,
      or review subagents), replaces the timed prompt watch with push monitors, omits a
