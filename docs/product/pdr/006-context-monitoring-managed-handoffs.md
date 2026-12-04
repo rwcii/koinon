@@ -245,6 +245,7 @@ record ties a reading to a closed turn with its model and window (#571).
 
 | Alternative | Description | Why Rejected |
 | ----------- | ----------- | ------------ |
+| Derive the window for threshold checks | Infer a window from Claude's count and percentage | The native percentage directly states threshold usage. An estimate is useful for headroom |
 | Family-wide enable | Turning on a family enables all its sessions | Replaced by the per-session choice recorded on #196 |
 | Per-session settings only | Each session sets its own mode and threshold | More dashboard work for the same values; a per-session threshold that replaces the family's is adopted (#391) |
 | Dashboard-only changes | Only the dashboard changes the settings and the Enable | The maintainer cannot always reach the dashboard (#391) |
@@ -715,6 +716,7 @@ the daemon checks.
 
 | Alternative | Description | Why Rejected |
 | ----------- | ----------- | ------------ |
+| Wait for an independent wake | End managed pickup and leave work ready until another wake arrives | Ready work can stay idle without another event |
 | Trust the command send | Count the cycle done once commands are entered | Cannot tell a failed clear from a good one |
 | Install missing skills first | Adopt the catalog's skills before the first cycle | Adoption is a separate step (PDR 008); `koinon-pickup` is Koinon's own entry, not a catalog item |
 | The bare `pickup` entry | Enter `/pickup` or `$pickup`, which a personal or project skill, or Koinon's loader, answers | A project's own skill blocked the cycle, and a personal copy shadows every project's own (#406) |

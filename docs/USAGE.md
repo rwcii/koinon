@@ -799,7 +799,7 @@ koinon context threshold NAME family                  # back to the family thres
 ```
 
 Read the managed cycle instructions with `koinon guide --agent FAMILY --section managed-cycle`.
-Managed pickup reports the next action and ends its turn. When work is ready, the
+Managed pickup reports the next action and ends its turn (PDR 006, Decision 4). When work is ready, the
 cycle's continuation notice starts the next turn through the session's own inbox.
 
 To check headroom, pass a measured fresh-session size with

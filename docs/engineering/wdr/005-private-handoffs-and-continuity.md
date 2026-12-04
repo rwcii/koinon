@@ -215,6 +215,7 @@ location changed in PR #130 (merge commit 2fe8c28) and the wording to "the maint
 | ----------- | ----------- | ------------ |
 | Newest handoff of any agent | Resume from the most recent file in `_handoff/` | Resumes another agent's task, branch and identity |
 | Shared handoff file | One file that all agents append to | Agents overwrite or interleave each other's state |
+| Raise the pickup threshold | Leave pickup reads unchanged and raise the threshold to give them more room | A larger threshold does not bound the context that pickup adds |
 | Opt in to unread messages | Keep history as the omitted-cursor default and add an unread option | Ordinary reconnects still replay acknowledged messages |
 
 ### Rationale

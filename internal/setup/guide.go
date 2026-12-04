@@ -686,7 +686,7 @@ const guideManagedCycle = `
   refusal names the cycle's stage: read the cycle again and report at one of these stages. Its catalog_digest is the catalog whose pickup
   procedure the cycle pinned; library_read returns the same digest.
 - With resumed_next_turn, the daemon queues a context_cycle_resume notice from koinon to
-  your own inbox. End the pickup turn after the report. Read it and start the next work action
+  your own inbox. End the pickup turn after the report (PDR 006, Decision 4). Read it and start the next work action
   when the wake starts your next turn. Use paused when no work is ready to resume.
 - context_cycle_ready and context_cycle_pickup move the cycle on; a stale or conflicting
   report returns the current state.

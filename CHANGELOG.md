@@ -15,8 +15,8 @@ into a dated release section when promoted to `main`.
   work ready queues a content-free wake to start its next turn. Agy and OpenCode
   permission recommendations include the guide section command. New cycles reserve
   4,760 pages, including 840 for the terminal outcome. Existing cycles keep their
-  original reserve. Pickup uses its own handoff. The handoff template puts detail
-  in named sources instead of a separate context section.
+  original reserve. With no handoff of its own, pickup skips listing other agents'
+  handoff files. The handoff template puts detail in named sources instead of a separate context section.
 
 - Bounded agent reads for handoff pickup (#909). The `inbox` tool, `koinon inbox`, and `POST /v1/inbox/read`
   read each inbox after its acknowledged sequence when `after` or `participant_after` is

@@ -147,8 +147,8 @@ proposals; direct maintainer instructions keep their own authority.
 
 Name credentials by where they are kept and summarize peer messages. Keep credential
 values out of the snapshot and the detail files.
-Before reporting ready, check `wc -c < "$file"`. If it exceeds 6144, replace excess detail
-with pointers and measure again. Use a separate private detail file only for material that
+Before reporting ready, use `wc -c` on the new snapshot. If it exceeds 6144 bytes,
+replace excess detail with pointers and measure again. Use a separate private detail file only for material that
 has no source already. Report the path of the new file.
 
 ## 6. Keep the progress note

@@ -107,8 +107,8 @@ Carry unread cursors and pending work into the report.
   `koinon decision pending --summary --limit 5`. Carry unhandled
   deliveries forward and acknowledge them after handling. If summaries are unavailable,
   report pending verdicts as unverified with the reason and carry the read forward.
-- Use `decision_get` only for handoff-named cards, within the remaining budget. Record
-  active decision/task revisions as waiting. Report an approved, returned, reopened,
+- Use `decision_get` only for handoff-named cards (WDR 005, Decision 5). Within the budget,
+  record active decision/task revisions as waiting. Report an approved, returned, reopened,
   withdrawn, missing or fyi item as a difference. Close completed items after the
   report with `decision_close` and evidence. An interrupted or unavailable read
   leaves the claim unverified. The agent's proposals stay distinct from maintainer waits.
@@ -125,10 +125,10 @@ reads for the relevant passage. If unreadable, mark it unverified and make the c
 the first next action. Say when there is no open doubt.
 Give today's handoff count from the filenames in your own handoff directory.
 
-For a managed pickup with work ready, use `resumed_next_turn` in the cycle report and end
-this turn. Read the daemon's continuation from your own inbox in the next turn and start
-the reported work action. Use `paused` when there is no action ready. On an older runtime
-that only accepts `resumed` or `paused`, send the report before continuing the work.
+For managed pickup with work ready, report `resumed_next_turn` and end the turn
+(PDR 006, Decision 4). Next turn, read the continuation in your inbox and start the reported
+work. Report `paused` when no work is ready. If the runtime only accepts `resumed` or
+`paused`, report before continuing.
 For an ordinary manual pickup, start the next action unless the request was for orientation only.
 Continue in the same turn after reporting and read any remaining pages as needed.
 
