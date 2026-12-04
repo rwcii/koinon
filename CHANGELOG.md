@@ -22,6 +22,8 @@ into a dated release section when promoted to `main`.
 - `koinon verdict exec` verifies the approved head in GitHub's pull request creation
   response and attempts to close the new PR if its target differs (#854). A verified
   creation returns the PR number.
+- The Grok integration notes record the Linux leader command line and clarify the
+  agy reset witness for an unregistered nested agent CLI (#848).
 
 ## 2026-12-04 — Verdict-bound actions, permission rules, sender sessions, and bounded pickup
 
