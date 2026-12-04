@@ -12,6 +12,10 @@ into a dated release section when promoted to `main`.
 - Antigravity pane wake now checks the pane screen when `agy_statusline` reports `busy`,
   so an idle `agy` session still receives its wake if the status line stays stuck on `busy`
   (#919).
+- The `coordinate` skill works back from the goal before a timeline, a card, or a report
+  that a goal is not possible. It reads the code that each claim depends on, keeps the
+  checks that prove correctness, puts peer findings together before a card, and names at
+  least one alternative that was examined (#895).
 
 ## 2026-12-04 — Verdict-bound actions, permission rules, sender sessions, and bounded pickup
 

@@ -409,6 +409,29 @@ A cycled agent resumes with its participant address, claims and handoff.
   fix round. In v0.13.8, a coordinator discovers a blocked permission prompt at its next
   pane check.
 
+**Shortest path before a card (#895):**
+
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-03, by assigning issue #895. The incident report he requested is dated
+  2026-12-02.
+- **Context:** A coordinator wrote cards without reading the code the claims depended on,
+  relayed each peer finding as its own card, reported a deadline as not reachable, and kept
+  rollback, rehearsal and timing gates on a service with no users. The maintainer found the
+  shorter path: ship the package, reuse the index, and skip the recompute. Issue #895
+  records that report (https://github.com/rwcii/koinon/issues/895).
+- **Decision:** Before a timeline, a card, or a report that a goal is not possible, the
+  coordinator works out the shortest path from the goal and the known facts.
+  Read the code that each claim depends on. It keeps only the checks that prove correctness.
+  It puts peer findings together before it writes a card. A report that a goal is not
+  possible names at least one alternative that was examined.
+- **Alternatives considered:** relay each peer finding as its own card when it arrives (the
+  cards were withdrawn in turn); report the goal as not possible without an examined
+  alternative (the maintainer then found the shorter path); keep gates that the goal does
+  not need (they blocked a service with no users).
+- **Reason and scope:** `coordinate` is the coordinator's procedure. This changes no runtime
+  behavior. Issue #892 stays open for its permission-wake work; this decision does not
+  change that release scope.
+
 ---
 
 ## 7. Statements this record does not adopt
@@ -452,3 +475,4 @@ current practice. This record remains a draft.
 | 2026-12-02 | Decision 5: record the approved `manage` skill and team assignments (#829) |
 | 2026-12-02 | Decision 4: clarify the installed Claude executable and command caller across `/clear` (#859) |
 | 2026-12-03 | Decision 5: defer coordinator permission wakes until after v0.13.8 (#892) |
+| 2026-12-03 | Decision 5: work back from the goal before a card or a report that a goal is not possible (#895) |
