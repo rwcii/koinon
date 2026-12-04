@@ -300,9 +300,9 @@ commit status; no maintainer decision found. Changed by #487 (Problem Context).
   model and by family. Missing evidence stays unknown. Older comments and review App
   comments without the trailer can leave gaps. The review App's adoption is separate.
 
-**The agents' design, settled on 2026-12-02.** Peer review, refusal review, pair checkpoint
-and preflight publication produce the following fenced block. A preflight result comment
-can contain one consecutive block per lens.
+**The agents' design, settled on 2026-12-02.** Peer review, source review (formerly refusal
+review), pair checkpoint and preflight publication produce the following fenced block. A
+preflight result comment can contain one consecutive block per lens.
 
 ````markdown
 ```koinon-review
@@ -316,7 +316,8 @@ finding: Medium 0123456789abcdef0123456789abcdef01234567 example-finding
 ```
 ````
 
-Use `refusal-review`, `checkpoint` or `lens:NAME` for those verdicts and `pass` or `reject`
+Use `refusal-review` (for source review, retaining the required status context name),
+`checkpoint` or `lens:NAME` for those verdicts and `pass` or `reject`
 for the result. Use one `finding` line per finding, with severity `High`, `Medium`, `Low` or
 `unknown` and the stable short ID. Keep the first observed head and ID when reporting the
 same finding again. Omit finding lines when there are none. When the findings were not
