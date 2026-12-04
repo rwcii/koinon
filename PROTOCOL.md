@@ -712,6 +712,14 @@ caller, epoch, host, pane, socket or another session.
 - `POST /v1/cycles/status` (`context_cycle_status`, `koinon cycle-status --as deepseek:ID`)
   returns the caller's unfinished or newest cycle, as requester or managed successor, with its
   history. It reads only and moves no inbox, memory or work cursor.
+- `POST /v1/cycles/orient` (`context_cycle_orient`, `koinon cycle-orient --as FAMILY:ID`)
+  returns the caller's pickup orientation in one read-only call (#923): canonical
+  `agent_dir_name` (`family` or `family-role`, never peer name) and `handoff_dir` (reusing
+  `handoffDirectory`), bounded `progress_note` (`<= 4096` bytes), target `handoff` (active
+  cycle artifact in `reset_verified`/`waiting_pickup`, else newest timestamped file, bounded
+  to `6144` bytes with `truncated` when larger), `today_handoff_count`, `managed_cycle_guide`,
+  and active `cycle` summary. Optional `agent` and `file` override the directory or file
+  when the maintainer names another target. It moves no inbox, memory, decision, or work cursor.
 - `POST /v1/cycles/ready` (`context_cycle_ready`) takes `cycle_id`, the `revision` shown and the
   handoff file name. The requester under its pre-reset epoch moves a `waiting_ready` cycle to
   `ready` when the file is `<main checkout>/<handoff directory>/<name>`. The handoff directory

@@ -37,7 +37,9 @@ type Config struct {
 	// linkHooks sets a test's link hooks, such as its dial and clock, before any goroutine of
 	// the daemon starts, so a restored Remote reads them without a race (#773). Production
 	// callers leave it nil.
-	linkHooks func(*linkRuntime)
+	// ManagedCycleGuide returns the focused managed-cycle guide section for a family (#923).
+	ManagedCycleGuide func(family string) string
+	linkHooks         func(*linkRuntime)
 }
 
 type Daemon struct {
@@ -74,11 +76,12 @@ type Daemon struct {
 	launch func(ctx context.Context, args []string) ([]byte, error)
 	// unfinished holds launch results whose audit update failed, by record ID; the
 	// maintenance loop writes them when storage allows. A launch never runs again.
-	launchMu         sync.Mutex
-	unfinished       map[int64][2]string
-	workNoticeSignal chan struct{}
-	logEvent         func(string, map[string]any)
-	wakePass         func(context.Context) error // the real pass, injectable in loop tests
+	launchMu          sync.Mutex
+	unfinished        map[int64][2]string
+	workNoticeSignal  chan struct{}
+	logEvent          func(string, map[string]any)
+	managedCycleGuide func(family string) string
+	wakePass          func(context.Context) error // the real pass, injectable in loop tests
 	// sweepMu keeps the maintenance sweep and koinon maintenance sweep from overlapping.
 	sweepMu sync.Mutex
 
@@ -141,6 +144,7 @@ func Start(c Config) (*Daemon, error) {
 	}()
 	d := &Daemon{release: c.Release, lock: lock, errors: make(chan error, 3), stop: make(chan struct{}), root: root, launch: runLauncher, catalog: catalog, workNoticeSignal: make(chan struct{}, 1), notices: make(chan struct{}, 1)}
 	d.logEvent = c.LogEvent
+	d.managedCycleGuide = c.ManagedCycleGuide
 	d.remote.manager = remote.Manager{Adapter: c.Tailscale}
 	if c.linkHooks != nil {
 		c.linkHooks(&d.link)

@@ -16,21 +16,23 @@ fresh-session base (WDR 005, Decision 2). Include the skill, guidance, files and
 Use a conservative byte ceiling if tokens cannot be measured. Bound output and report unread or unverified
 evidence with pointers or cursors. Leave work files and transcripts for after the report.
 
-After a manual reset, read `koinon guide --agent FAMILY`.
-Managed pickup uses `koinon guide --agent FAMILY --section managed-cycle` if available.
-Check `context_cycle_status` or
-`koinon cycle-status --as deepseek:$DSH_SESSION_ID`. For a cycle in
+Call `context_cycle_orient` (or `koinon cycle-orient --as deepseek:$DSH_SESSION_ID`)
+first for the canonical handoff dir (`family` or `family-role`, never peer name),
+`managed_cycle_guide`, `progress_note`, `handoff`, `today_handoff_count`, and `cycle`
+in one read-only call. On an older daemon, read `koinon guide --agent FAMILY`
+(`--section managed-cycle` for managed pickup) and `context_cycle_status` (or
+`koinon cycle-status --as deepseek:$DSH_SESSION_ID`). For a cycle in
 `reset_verified` or `waiting_pickup`, restore the handoff file named by that reply.
-After orientation, use `context_cycle_pickup` with the current ID, revision, file,
-outcome and brief report. DeepSeek uses
-`koinon cycle-pickup --as deepseek:$DSH_SESSION_ID ID REVISION FILE OUTCOME REPORT`.
-On a stage refusal, read the cycle again and report when it is at one of these stages.
-Keep the reporting deadline.
+Then call `context_cycle_pickup` (DeepSeek:
+`koinon cycle-pickup --as deepseek:$DSH_SESSION_ID ID REVISION FILE OUTCOME REPORT`)
+with ID, revision, file, outcome and brief report. On a stage refusal,
+read the cycle again and report when it is at one of these stages. Keep the deadline.
 
 ## 2. Read the progress note, then find the newest handoff
 
-Use your stable agent ID unless the maintainer names a different agent or file. Resolve the
-project's Handoff path or the default below.
+Use the files and count from `context_cycle_orient`. Otherwise use your family (or
+`family-role`, never peer name or address) unless the maintainer names another agent
+or file, and resolve the Handoff path or default:
 
 ```sh
 if common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null); then
@@ -58,25 +60,23 @@ if [ -n "$root" ]; then
 fi
 ```
 
-A managed cycle uses its named file. Otherwise use the newest timestamped file.
-With no snapshot, ask the maintainer what to resume. Start with `progress.md` if it fits within
-4096 bytes. If it is missing, unreadable or oversized, use the snapshot and report why.
-Reconcile an older note with the snapshot and check a newer or different note against
-the live state. Read Goal, Blockers and
+Use the cycle's named file, or else the newest timestamped file; with no snapshot,
+ask the maintainer what to resume. Start with `progress.md` if <= 4096 bytes; if missing,
+unreadable or oversized, use the snapshot and say why. Reconcile an older note with the
+snapshot and check a newer or different note against live state. Read Goal, Blockers and
 tasks, Next steps, Maintainer direction, Judgements in force and My proposals not
-yet raised even when the note is usable. In legacy files use Goal and success
+yet raised even when the note is usable. Legacy files use Goal and success
 criteria and Resume here for the goal and action. Read authority and identity as
-needed. New snapshots are at most 6144 bytes. Read required legacy sections within
-the pickup budget. Report differences and omissions.
-During orientation, reserve room to check the primary source (WDR 005, Decision 2).
+needed. New snapshots are <= 6144 bytes. Read required legacy sections within budget,
+report differences, and reserve room to check the primary source (WDR 005, Decision 2).
 
 ## 3. Verify the work
 
 Verify branch, head and dirty state. Read required fields of named issues, PRs, work items,
 CI jobs and decisions. For a sprint verify the plan path, governing branch, full chunk list
-and its status, and user-visible acceptance check. Report a missing tracked plan as a defect
-and continue the work that can proceed after the report. Verify claims and
-leases before writes. Check volatile claims once and mark unavailable sources unverified.
+and its status, and user-visible acceptance check; report a missing tracked plan as a defect
+and continue the work that can proceed after the report. Verify claims and leases before writes.
+Check volatile claims once and mark unavailable sources unverified.
 Observe running jobs without restarting them.
 Reuse successful jobs for the current head without rerunning them.
 Continue open work while another person handles a blocker, within the turn boundary below.
@@ -84,34 +84,29 @@ Restate this session's role from maintainer direction. With no role direction or
 
 ## 4. Reconnect and check new direction
 
-Use current session registration and successor evidence. Compare the held participant and
-role with the saved identity. When needed, call `peers` with `same_repository: true` and
-`active: true`. The CLI uses `--same-repository` and `--active`. On older runtimes inspect
-the saved peer by name. Retain current participant claims only for the same
-verified holder. A succession refusal leaves identity and claims unverified until resolved.
+Compare current registration, successor evidence, held participant and role with the saved
+identity. When needed, call `peers` (`same_repository: true`, `active: true`; CLI:
+`--same-repository --active`), or inspect the saved peer on older runtimes. Retain participant
+claims only for the same verified holder; a succession refusal leaves them unverified.
 
-Read one inbox page (limit 5) from the session's and held participant's acknowledged cursors.
-Omit cursors at acknowledgement. On older runtimes use saved cursors and report gaps.
+Read one inbox page (limit 5) from the session's and held participant's acknowledged cursors
+(omit cursors at ack; on older runtimes use saved cursors and report gaps).
 Compare message `created_at` with the snapshot and note. Flag newer direction and older
-uncovered messages. Report a refused or unread inbox with its error.
-The maintainer's latest direction applies. Acknowledge only handled messages.
-Carry unread cursors and pending work into the report.
+uncovered messages. Report a refused or unread inbox with its error. The maintainer's latest direction applies.
+Acknowledge only handled messages. Carry unread cursors and pending work into the report.
 
 - Read one summary page per `decision_list` filter, `waiting` and `in_progress`, with the
-  exact registered `repository` and `limit: 5`. Use `--repository` on the CLI. With no
-  repository or on an older daemon, check named references and report the
-  summary reads as unverified with the reason.
-  After the report, recover the page cursor and omitted approved items. Read each item
-  and complete its approved steps or close it with evidence of completion.
-- Read one `decision_pending` page with `summary: true` and `limit: 5`, or
-  `koinon decision pending --summary --limit 5`. Carry unhandled
-  deliveries forward and acknowledge them after handling. If summaries are unavailable,
-  report pending verdicts as unverified with the reason and carry the read forward.
-- Use `decision_get` only for handoff-named cards (WDR 005, Decision 5). Within the budget,
-  record active decision/task revisions as waiting. Report an approved, returned, reopened,
+  exact registered `repository` and `limit: 5` (CLI: `--repository`). With no repository or
+  on an older daemon, check named references and report summary reads unverified with the
+  reason. After the report, recover remaining pages and complete or close approved items.
+- Read one `decision_pending` page with `summary: true` and `limit: 5` (CLI:
+  `koinon decision pending --summary --limit 5`). Carry unhandled deliveries forward and
+  ack after handling; if unavailable, report unverified with the reason.
+- Use `decision_get` only for handoff-named cards (WDR 005, Decision 5). Record
+  active decision/task revisions as waiting; report approved, returned, reopened,
   withdrawn, missing or fyi item as a difference. Close completed items after the
-  report with `decision_close` and evidence. An interrupted or unavailable read
-  leaves the claim unverified. The agent's proposals stay distinct from maintainer waits.
+  report with `decision_close` and evidence. An interrupted read leaves the claim unverified.
+  The agent's proposals stay distinct from maintainer waits.
 
 ## 5. Report
 

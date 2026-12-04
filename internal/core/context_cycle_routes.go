@@ -22,6 +22,28 @@ func (d *Daemon) cycleRoutes(mux *http.ServeMux) {
 		}
 		respond(w, 200, map[string]any{"ok": true, "cycle": cycle})
 	})
+	mux.HandleFunc("POST /v1/cycles/orient", func(w http.ResponseWriter, r *http.Request) {
+		var request struct {
+			Caller Key    `json:"caller"`
+			Agent  string `json:"agent"`
+			File   string `json:"file"`
+		}
+		if err := decode(w, r, &request); err != nil {
+			failure(w, err)
+			return
+		}
+		d.store.ToolCall(request.Caller)
+		guideText := ""
+		if d.managedCycleGuide != nil {
+			guideText = d.managedCycleGuide(request.Caller.Family)
+		}
+		orient, err := d.store.ContextCycleOrient(r.Context(), request.Caller, request.Agent, request.File, guideText)
+		if err != nil {
+			failure(w, err)
+			return
+		}
+		respond(w, 200, map[string]any{"ok": true, "orient": orient})
+	})
 	mux.HandleFunc("POST /v1/cycles/ready", func(w http.ResponseWriter, r *http.Request) {
 		var request struct {
 			Caller   Key    `json:"caller"`
