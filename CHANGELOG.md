@@ -5,6 +5,10 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- Dashboard Enable accepts a session whose revision moved because of a plain renewal
+  (`renewed_at` and `expires_at`). The action stays fenced on the session's address, host
+  and pane. A bulk action that refuses some sessions names each refused session and its
+  reason in the notice (#907).
 - Record the two Codex command-review refusals on approved board actions and the scope of
   the verdict-bound executor (#893).
 - Antigravity context cycles accept strictly increasing `step_index` values with gaps before

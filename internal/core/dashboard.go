@@ -216,7 +216,13 @@ func (d *Daemon) dashboardHandler() (http.Handler, error) {
 		}
 		page.Back = backField(page.View, r.URL.Query())
 		if page.CSRF != "" {
-			page.Notice = notice(r.URL.Query().Get("notice"))
+			code := r.URL.Query().Get("notice")
+			page.Notice = notice(code)
+			if code == "bulk_partial" {
+				if text := bulkPartialNotice(r.URL.Query()["refused"]); text != "" {
+					page.Notice = text
+				}
+			}
 		}
 		// A decision action's notice shows inline on the card it changed, when the page shows it.
 		if board, ok := page.Data.(decisionsData); ok && board.cardShown() {
@@ -439,6 +445,9 @@ type sessionRow struct {
 	Observed    map[string]SessionView
 	Participant *Participant
 	Cycle       contextRow
+	// Fence is the address, host and pane the page shows, so a later plain renewal does
+	// not make Enable refuse (#907). It is a hash; the host and pane stay in the store.
+	Fence string
 }
 
 // contextRow is a session's context-cycle state as the dashboard shows it (#196): its
@@ -657,13 +666,18 @@ func (d *Daemon) dashboardData(r *http.Request, view string) (any, error) {
 		if err != nil {
 			return nil, err
 		}
+		pins, err := d.store.sessionHostPins(ctx)
+		if err != nil {
+			return nil, err
+		}
 		now := d.store.now().UnixMilli()
 		result := sessionsData{Rows: make([]sessionRow, 0, len(sessions)), Search: q.Get("q"), Status: q.Get("status"), Counts: counts,
 			Family: q.Get("family"), Families: families, Sort: order, Next: next,
 			Computers: remoteGroups(d.remoteRows())}
 		for _, s := range sessions {
 			result.Rows = append(result.Rows, sessionRow{Session: s, Work: claims[s.Family+":"+s.ID], Observed: d.store.sessionObservations(pull, s), Participant: byAddress[s.Address],
-				Cycle: d.store.contextRowOf(s, enables[Key{s.Family, s.ID}], now)})
+				Cycle: d.store.contextRowOf(s, enables[Key{s.Family, s.ID}], now),
+				Fence: sessionFence(s.Address, pins[Key{s.Family, s.ID}])})
 		}
 		return result, nil
 	case "rooms":
