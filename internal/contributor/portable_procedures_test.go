@@ -19,7 +19,7 @@ var offeredProcedures = map[string]string{
 	"source-audit":     "063bb0bb9458b90fe66b48b9f7b6cce8caf91c577b29419d2ac0b094dd59c055",
 	"standards-review": "8e3168bbbc2ded30c872c4a873546bf003b916f1d9be16d725d81a1d00efb5d9",
 	"record":           "544e325d9fc613544f74fe5308b51233ab12bbce1fc68dd47dd3db2267bcc2b9",
-	"sprint-closeout":  "ebe3d4f74e86ebee8e00cb1366a7dc20ca83cb4270675b6774db0829615433b1",
+	"sprint-closeout":  "f720a7d75d3b17e428e695f765c88ceff958d298983d509d33b6c4244d1e469a",
 	"standards-audit":  "01e222ecdc02d18a69bb1ee3086f3097e8f3f3773fcb2df4964038616079f463",
 }
 

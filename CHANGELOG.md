@@ -66,8 +66,8 @@ into a dated release section when promoted to `main`.
 - `koinon install` and `koinon setup` offer `Bash(gh run rerun:*)` and `Bash(gh run view:*)`
   for Claude and the matching `prefix_rule` entries for Codex (#876).
 - macOS `lsof` reports an error when it writes to stderr and names no process, including
-  when it exits 0. A quiet exit 1 with empty stderr still means the directory is not in use.
-  A bulk refusal notice is shown only when a length-prefixed signature under a refusal-only
+  when it exits 0. A quiet exit 1 with empty stderr still means the directory is not in use (#836).
+- A bulk refusal notice is shown only when a length-prefixed signature under a refusal-only
   key matches the list. An unknown or invalid selection is named `session` (#907).
 - `koinon review-worktree delete-branch NAME` can delete a local branch merged into the
   source workspace's `HEAD`. Automatic branch cleanup after squash merges is deferred (#836, #927).
@@ -81,9 +81,7 @@ into a dated release section when promoted to `main`.
 - `library_state` gives `repository_facts.reason` a fixed code when a project facts file is
   `invalid` or `incomplete`, including `invalid_source_path`, `undeclared_heading` and
   `missing_fact`. The facts file format, with one example, is in the usage guide (#818).
-- The Grok integration notes record the Linux leader command line. The same Linux
-  executable-name check applies to the Antigravity reset witness. An unregistered
-  nested agent CLI is refused with `witness_host_unverified` (#848).
+- The Grok integration notes record the Linux leader command line (#848).
 - The portable `ship`, `sprint` and `release` skills and WDR 004 Decision 2 add a bundle path
   for merging multiple reviewed branches into the single open pull request while keeping
   exact-head review, preflight, merge-approval and release-notes gates intact (#894).

@@ -11,6 +11,68 @@ import (
 	"time"
 )
 
+func TestSingleEnableAllowsARenewalAfterPageLoad(t *testing.T) {
+	d, root := startTestDaemon(t)
+	s := d.store
+	ctx := context.Background()
+	if err := s.SetContextPolicy(roomCtx("context-family-settings"), "agy", ContextHandoffCycle, 70); err != nil {
+		t.Fatal(err)
+	}
+	agent := join(t, s, "agy", "synthetic-single", "")
+	previous := contextCycleProbe
+	t.Cleanup(func() { contextCycleProbe = previous })
+	contextCycleProbe = func(_ *Store, _ context.Context, _ Key) CycleProbe {
+		return CycleProbe{Entry: "koinon-pickup"}
+	}
+
+	client := newActionClient(t, d, root)
+	page := dashboardDo(t, d, "GET", "/dashboard/sessions", client.cookie, nil, nil)
+	formPattern := regexp.MustCompile(`action="/dashboard/actions/context-enable"[^>]*>([^<]*(?:<input[^>]*>[^<]*)+)`)
+	button := formPattern.FindStringSubmatch(page.body)
+	if page.status != http.StatusOK || button == nil {
+		t.Fatalf("single Enable form missing, status %d", page.status)
+	}
+	values := url.Values{}
+	fields := regexp.MustCompile(`name="(peer|revision|fence|if_revision|enabled)" value="([^"]*)"`)
+	for _, field := range fields.FindAllStringSubmatch(button[1], -1) {
+		values.Set(field[1], field[2])
+	}
+	fence := values.Get("fence")
+	if len(fence) != 64 || values.Get("peer") != agent.Name || values.Get("revision") != strconv.FormatInt(agent.Revision, 10) {
+		t.Fatalf("unexpected Enable form: %v", values)
+	}
+	renewed, err := s.Mutate(ctx, Mutation{Family: agent.Family, ID: agent.ID, IfRevision: agent.Revision}, false)
+	if err != nil || renewed.Revision <= agent.Revision {
+		t.Fatalf("renewal: %+v %v", renewed, err)
+	}
+	values.Set("fence", "XYZ")
+	if got := client.do("context-enable", values); got != "invalid_request" {
+		t.Fatalf("malformed fence: %s", got)
+	}
+	values.Set("fence", fence)
+	if got := client.do("context-enable", values); got != "context_enable_saved" {
+		t.Fatalf("renewal between load and single Enable: %s", got)
+	}
+	enables, err := s.contextEnables(ctx)
+	enable := enables[Key{agent.Family, agent.ID}]
+	if err != nil || !enable.Enabled || enable.Revision != 1 {
+		t.Fatalf("Enable after renewal: %+v %v", enable, err)
+	}
+}
+
+func TestBulkPartialNoticeCapsShownRefusals(t *testing.T) {
+	refusals := make([]string, 23)
+	for i := range refusals {
+		refusals[i] = "synthetic-" + strconv.Itoa(i) + "=revision_changed"
+	}
+	got := bulkPartialNotice(refusals)
+	if strings.Count(got, "the session changed since the page was loaded.") != 20 ||
+		!strings.Contains(got, "synthetic-19:") || strings.Contains(got, "synthetic-20:") ||
+		!strings.HasSuffix(got, "3 more were refused.") {
+		t.Fatalf("bulk notice: %q", got)
+	}
+}
+
 // A plain renewal between page load and bulk Enable moves the session revision and does
 // not refuse the agy session. A later change of the host still refuses, and the notice
 // names that session and the reason (#907).

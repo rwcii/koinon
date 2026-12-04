@@ -24,8 +24,9 @@ In short:
 - `main` is the released line; `develop` is the integration line. Work branches are
   `feature/*`, `fix/*` or `chore/*` from `develop` (WDR 004, Decision 1).
 - Pull requests squash into `develop`; a merge pull request promotes `develop` to `main`.
-- The repository keeps one open pull request per target branch, drafts included. To update
-  a branch, merge `origin/develop` into it (WDR 004, Decision 2).
+- The repository keeps one open pull request per target branch, drafts included. Reviewed
+  work branches can share that pull request through the bundle procedure. To update a branch,
+  merge `origin/develop` into it (WDR 004, Decision 2).
 - The `develop` ruleset requires an up-to-date branch, passing checks, resolved review
   conversations, a passing `decision-citations` check and `success` commit statuses named
   `peer-review` and `refusal-review` on the head commit, which the reviewer records with each
