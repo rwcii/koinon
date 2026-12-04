@@ -93,6 +93,9 @@ func TestRecordCLIRefusesUnsafeConfiguration(t *testing.T) {
 			if err := os.WriteFile(path, data, mode); err != nil {
 				t.Fatal(err)
 			}
+			if err := os.Chmod(path, mode); err != nil {
+				t.Fatal(err)
+			}
 			if fixture == "symlink" || fixture == "hardlink" {
 				other := filepath.Join(state, "retained")
 				if err := os.Rename(path, other); err != nil {

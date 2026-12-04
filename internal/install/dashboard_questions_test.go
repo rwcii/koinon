@@ -121,6 +121,9 @@ func TestInstallDashboardLocalMarkerUnsafe(t *testing.T) {
 	if err := os.WriteFile(path, []byte(`{"choice":"local"}`), 0644); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.Chmod(path, 0644); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := Install(context.Background(), e.o); err == nil || !strings.Contains(err.Error(), "dashboard_configuration_invalid") || len(s.prompts) != 0 {
 		t.Fatalf("unsafe marker %v %q", err, s.prompts)
 	}

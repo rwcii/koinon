@@ -120,6 +120,9 @@ func TestClaudePermissionRules(t *testing.T) {
 		if err := os.WriteFile(path, []byte(before), 0640); err != nil {
 			t.Fatal(err)
 		}
+		if err := os.Chmod(path, 0640); err != nil {
+			t.Fatal(err)
+		}
 		result, err := claudeRules(dir, false)
 		if err != nil || result.Outcome != "missing" || slices.Contains(result.Missing, "Bash(koinon status)") || len(result.Missing) != len(claudeWant)-1 {
 			t.Fatalf("check: %+v %v", result, err)
@@ -323,6 +326,9 @@ func TestCodexApproval(t *testing.T) {
 			path := filepath.Join(dir, "config.toml")
 			if c.name != "absent file" {
 				if err := os.WriteFile(path, []byte(c.before), 0640); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Chmod(path, 0640); err != nil {
 					t.Fatal(err)
 				}
 			}
