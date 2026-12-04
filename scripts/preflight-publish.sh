@@ -4,10 +4,15 @@
 #
 # Usage: scripts/preflight-publish.sh PR
 #
-# It reads the result that scripts/preflight-run.sh wrote for the pull request's current head,
-# and refuses when there is none. When a comment for that result is already on the pull
-# request, it prints its link and posts nothing. A value that the result does not have shows as
-# "unknown". The comment ends with a koinon-review trailer for each lens (WDR 003, Decision 3).
+# It reads the results that scripts/preflight-run.sh wrote for the pull request's current head
+# and refuses when there is none. Among schema-1 receipts for this head and content, it picks
+# the newest verified complete receipt (preferring a verified complete approval so a later run
+# on the same content cannot stop the PR); when no complete receipt verifies, it publishes the
+# newest verified incomplete receipt with a failure status (WDR 004, Decision 8). When a
+# comment for that result is already on the pull request, it prints its link and posts nothing.
+# A LENS.public.md copy is labelled as an author-redacted copy with both its blob digest and
+# the verified original's digest. A value that the result does not have shows as "unknown".
+# The comment ends with a koinon-review trailer for each lens (WDR 003, Decision 3).
 # It reads the posted status back, up to 5 times, STATUS_READBACK_DELAY seconds
 # apart (2 by default), until the newest preflight status is the one it posted, by its status
 # ID, because GitHub can show a new status a few seconds late.
@@ -34,19 +39,73 @@ if [ -z "$reports" ]; then
 fi
 dir=
 receipt_dir=
+approved_dir=
+complete_dir=
+incomplete_dir=
+last_verify_err=
+saw_receipt=false
+expected=
 for result in "$reports/$head"/*/result.json; do
 	[ -e "$result" ] || continue
-	dir=$(dirname "$result")
+	if [ -z "$expected" ]; then
+		# The lens policy comes from the merge base, so the result must be for the pull request's base.
+		expected=$(git merge-base "origin/$base_ref" "$head") || die "cannot find the merge base of origin/$base_ref and $head; fetch first"
+	fi
+	candidate_dir=$(dirname "$result")
 	if jq -e 'has("schema") or has("review_content")' "$result" >/dev/null; then
-		receipt_dir=$dir
+		saw_receipt=true
+		if [ "$(jq -r .head "$result")" != "$head" ] || [ "$(jq -r .merge_base "$result")" != "$expected" ]; then
+			receipt_dir=$candidate_dir
+			continue
+		fi
+		if verify_err=$(PREFLIGHT_REPORTS=$reports sh "$(dirname "$0")/preflight-run.sh" \
+			--base "origin/$base_ref" --verify-result "$result" 2>&1); then
+			if jq -e '(.lenses | type == "array" and length > 0 and all(.[]; .verdict == "approve" or .verdict == "reject"))' "$result" >/dev/null; then
+				complete_dir=$candidate_dir
+				if jq -e '.approved == true' "$result" >/dev/null; then
+					approved_dir=$candidate_dir
+				fi
+			else
+				incomplete_dir=$candidate_dir
+			fi
+		else
+			case $verify_err in
+			*"has changed"* | *"does not match the completed review"* | *"no completed "*)
+				printf '%s\n' "$verify_err" >&2
+				die "could not verify the review receipt for $head"
+				;;
+			esac
+			last_verify_err=$verify_err
+			receipt_dir=$candidate_dir
+		fi
+	else
+		dir=$candidate_dir
 	fi
 done
-[ -z "$receipt_dir" ] || dir=$receipt_dir
+receipt_complete=false
+if [ "$saw_receipt" = true ]; then
+	if [ -n "$approved_dir" ]; then
+		receipt_dir=$approved_dir
+		receipt_complete=true
+	elif [ -n "$complete_dir" ]; then
+		receipt_dir=$complete_dir
+		receipt_complete=true
+	elif [ -n "$incomplete_dir" ]; then
+		receipt_dir=$incomplete_dir
+	else
+		dir=$receipt_dir
+		result=$dir/result.json
+		[ "$(jq -r .head "$result")" = "$head" ] || die "the result in $dir is not for head $head"
+		[ "$(jq -r .merge_base "$result")" = "$expected" ] ||
+			die "the result in $dir was run against $(jq -r .base "$result"), not the pull request's base $base_ref; run scripts/preflight-run.sh --base origin/$base_ref"
+		[ -z "$last_verify_err" ] || printf '%s\n' "$last_verify_err" >&2
+		die "could not verify the review receipt for $head"
+	fi
+	dir=$receipt_dir
+fi
 [ -n "$dir" ] || die "no preflight result for head $head of pull request #$pr; run scripts/preflight-run.sh at that head"
 result=$dir/result.json
 [ "$(jq -r .head "$result")" = "$head" ] || die "the result in $dir is not for head $head"
-# The lens policy comes from the merge base, so the result must be for the pull request's base.
-expected=$(git merge-base "origin/$base_ref" "$head") || die "cannot find the merge base of origin/$base_ref and $head; fetch first"
 [ "$(jq -r .merge_base "$result")" = "$expected" ] ||
 	die "the result in $dir was run against $(jq -r .base "$result"), not the pull request's base $base_ref; run scripts/preflight-run.sh --base origin/$base_ref"
 run=$(jq -r .run "$result")
@@ -54,10 +113,7 @@ run=$(jq -r .run "$result")
 # writes is accepted.
 printf '%s\n' "$run" | grep -Eq '^[0-9]{8}T[0-9]{6}Z-[0-9]{10}$' || die "the result in $dir has an unexpected run name: $run"
 marker="<!-- koinon-preflight head=$head run=$run -->"
-if [ -n "$receipt_dir" ]; then
-	PREFLIGHT_REPORTS=$reports sh "$(dirname "$0")/preflight-run.sh" \
-		--base "origin/$base_ref" --verify-result "$result" ||
-		die "could not verify the review receipt for $head"
+if [ "$receipt_complete" = true ]; then
 	key=$(jq -r .review_content "$result")
 	marker="<!-- koinon-preflight head=$head content=$key -->"
 fi
@@ -168,9 +224,21 @@ trap 'exit 130' INT TERM
 	done
 	for lens in $lenses; do
 		echo
-		echo "<details><summary>$lens report</summary>"
-		echo
 		report=$(report_path "$lens")
+		if [ -n "$receipt_dir" ] && [ -f "$dir/$lens.public.md" ]; then
+			echo "<details><summary>$lens report (author-redacted copy)</summary>"
+			echo
+			public_digest=$(git hash-object --no-filters -- "$dir/$lens.public.md")
+			original_digest=unknown
+			if [ -f "$dir/$lens.md" ]; then
+				original_digest=$(git hash-object --no-filters -- "$dir/$lens.md")
+			fi
+			echo "Author-redacted copy of the verified \`$lens\` report (redacted blob \`$public_digest\`; original verified blob \`$original_digest\`)."
+			echo
+		else
+			echo "<details><summary>$lens report</summary>"
+			echo
+		fi
 		if [ -f "$report" ]; then
 			fenced "$report"
 		else

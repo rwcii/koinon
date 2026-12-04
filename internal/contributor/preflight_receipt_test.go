@@ -97,9 +97,10 @@ func TestPreflightReceiptConcurrentResumeKeepsCompletedLenses(t *testing.T) {
 		t.Fatalf("first review should be incomplete: %v %s", err, out)
 	}
 	out, err := e.run(t, repo, "preflight-publish.sh", env, "42")
-	if err == nil || !strings.Contains(out, "no completed code evidence") ||
-		strings.Contains(e.read("calls"), "POST") {
-		t.Fatalf("incomplete receipt published: %v %s", err, out)
+	if err != nil || !strings.Contains(out, "failure on "+head) ||
+		!strings.Contains(e.read("comments.json"), "NOT APPROVED") ||
+		!strings.Contains(e.read("comments.json"), "| code | failed") {
+		t.Fatalf("incomplete receipt did not publish failure: %v %s", err, out)
 	}
 	e.write(t, "verdict-code", "APPROVE")
 	e.write(t, "verdict-security", "REJECT")
@@ -221,5 +222,71 @@ func TestPreflightPublishRefusesEvidenceFromDifferentPolicy(t *testing.T) {
 		!strings.Contains(out, "receipt does not match the current review content") ||
 		strings.Contains(e.read("calls"), "POST") {
 		t.Fatalf("published evidence bound to a different policy/brief: %v %s", err, out)
+	}
+}
+
+func TestPreflightPublishKeepsVerifiedCompleteReceiptOverLaterRun(t *testing.T) {
+	e := newGateEnv(t)
+	repo, head, _ := publishRepository(t, e)
+	reports := t.TempDir()
+	env := []string{"PREFLIGHT_REPORTS=" + reports}
+	if out, err := e.run(t, repo, "preflight-run.sh", env, "--base", "origin/develop"); err != nil {
+		t.Fatalf("initial complete review failed: %v %s", err, out)
+	}
+	// A later incomplete run under a different model key must not hide the verified complete receipt.
+	e.write(t, "verdict-code", "EXIT")
+	if out, err := e.run(t, repo, "preflight-run.sh", append(env, "PREFLIGHT_MODEL=model-b"), "--base", "origin/develop"); err == nil ||
+		!strings.Contains(out, "code failed") {
+		t.Fatalf("later incomplete run did not fail as expected: %v %s", err, out)
+	}
+	if out, err := e.run(t, repo, "preflight-publish.sh", env, "42"); err != nil ||
+		!strings.Contains(out, "success on "+head) {
+		t.Fatalf("later incomplete run blocked verified complete receipt: %v %s", err, out)
+	}
+	// A later rejecting run on the same content under another key must not stop the PR either.
+	e.write(t, "verdict-code", "APPROVE")
+	e.write(t, "verdict-security", "REJECT")
+	if out, err := e.run(t, repo, "preflight-run.sh", append(env, "PREFLIGHT_MODEL=model-c"), "--base", "origin/develop"); err == nil ||
+		!strings.Contains(out, "security rejects") {
+		t.Fatalf("later rejecting run did not reject as expected: %v %s", err, out)
+	}
+	if out, err := e.run(t, repo, "preflight-publish.sh", env, "42"); err != nil ||
+		!strings.Contains(out, "already posted") {
+		t.Fatalf("later rejecting run overrode verified complete approval: %v %s", err, out)
+	}
+}
+
+func TestPreflightPublishLabelsAuthorRedactedPublicReport(t *testing.T) {
+	e := newGateEnv(t)
+	repo, head, _ := publishRepository(t, e)
+	reports := t.TempDir()
+	env := []string{"PREFLIGHT_REPORTS=" + reports}
+	if out, err := e.run(t, repo, "preflight-run.sh", env, "--base", "origin/develop"); err != nil {
+		t.Fatalf("preflight-run failed: %v %s", err, out)
+	}
+	origFiles, _ := filepath.Glob(filepath.Join(reports, head, "*", "code.md"))
+	if len(origFiles) != 1 {
+		t.Fatalf("code.md files: %v", origFiles)
+	}
+	publicPath := filepath.Join(filepath.Dir(origFiles[0]), "code.public.md")
+	if err := os.WriteFile(publicPath, []byte("Redacted code report body.\nVERDICT: APPROVE\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	publicDigest := receiptGit(t, repo, "hash-object", "--no-filters", "--", publicPath)
+	origDigest := receiptGit(t, repo, "hash-object", "--no-filters", "--", origFiles[0])
+	if out, err := e.run(t, repo, "preflight-publish.sh", env, "42"); err != nil ||
+		!strings.Contains(out, "success on "+head) {
+		t.Fatalf("publish with public copy failed: %v %s", err, out)
+	}
+	comments := e.read("comments.json")
+	for _, want := range []string{
+		"code report (author-redacted copy)",
+		"Redacted code report body.",
+		"redacted blob `" + publicDigest + "`",
+		"original verified blob `" + origDigest + "`",
+	} {
+		if !strings.Contains(comments, want) {
+			t.Fatalf("comment missing %q:\n%s", want, comments)
+		}
 	}
 }

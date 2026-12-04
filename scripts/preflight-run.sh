@@ -270,6 +270,15 @@ if [ -n "$verify" ]; then
 	verified=
 	verified_sources=
 	for lens in $lenses; do
+		row=$(jq -ce --arg lens "$lens" '
+			[.lenses[] | select(.lens == $lens)] | if length == 1 then .[0] else empty end
+		' "$verify" 2>/dev/null) || die "receipt is missing $lens"
+		verdict=$(printf '%s' "$row" | jq -r '.verdict // ""')
+		if [ "$verdict" = failed ]; then
+			verified="$verified$row
+"
+			continue
+		fi
 		saved=$cache/$lens
 		[ -f "$saved/manifest.json" ] || die "no completed $lens evidence for this review content"
 		[ "$(artifact_manifest "$saved")" = "$(cat "$saved/manifest.json")" ] ||
@@ -285,7 +294,7 @@ if [ -n "$verify" ]; then
 "
 	done
 	printf '%s' "$verified" | jq -es --slurpfile receipt "$verify" '
-		all(.[]; .verdict == "approve" or .verdict == "reject") and
+		all(.[]; .verdict == "approve" or .verdict == "reject" or .verdict == "failed") and
 		(. == $receipt[0].lenses) and
 		(all(.[]; .verdict == "approve") == $receipt[0].approved)
 	' >/dev/null || die "receipt verdicts do not match the completed review"
