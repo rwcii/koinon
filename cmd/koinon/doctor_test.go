@@ -1,0 +1,177 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/rwcii/koinon/internal/core"
+)
+
+func TestDoctorDetectsShrinkAndClaudeUpdate(t *testing.T) {
+	stateDir := filepath.Join(t.TempDir(), "state")
+	claudeDir := t.TempDir()
+
+	d, err := core.Start(core.Config{StateDir: stateDir, Listen: []string{"127.0.0.1:0"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	addr := d.Addresses()[0]
+	secret, err := core.ReadSecret(stateDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Register a Claude session via real HTTP entry points.
+	workDir := t.TempDir()
+	launch, err := core.CreateLaunch(context.Background(), addr, secret, core.LaunchTarget{
+		Family: "claude", Directory: workDir, CLI: "/synthetic/claude", HostPID: os.Getpid(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	k := core.Key{Family: "claude", ID: "synthetic-doctor-claude"}
+	if _, err := core.Call(context.Background(), addr, secret, "/v1/sessions/register", core.Registration{
+		Family: k.Family, ID: k.ID, Directory: workDir, LaunchID: launch, Ancestors: []int{os.Getpid()},
+		WakeTarget: json.RawMessage(fmt.Sprintf(`{"claude_pid":%d}`, os.Getpid())), ToolCall: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	now := time.Now().UnixMilli()
+	limit := int64(1_000_000)
+
+	// 1. Pre-update healthy observation on 2.1.335 (~1M effective).
+	occHealthy, pctHealthy := int64(92_200), 9.2
+	if _, err := core.Call(context.Background(), addr, secret, "/v1/sessions/observe", core.Observation{
+		Caller: k,
+		Model:  &core.ObservedValue{Source: "claude_statusline", At: now, ID: "claude-fable-5-2"},
+		Context: &core.ObservedValue{
+			Source: "claude_statusline", At: now, CLIVersion: "2.1.335",
+			LimitTokens: &limit, UsedTokens: &occHealthy, OccupiedTokens: &occHealthy, UsedPercent: &pctHealthy,
+			Epoch: "doctor-epoch-1",
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// 2. Shrink on the SAME version (2.1.335) while CLI on disk is already 2.1.336:
+	//    doctor must NOT relabel the old 2.1.335 shrink as ChangedAfterUpdate.
+	occShrunk, pctShrunk := int64(348_135), 85.0
+	if _, err := core.Call(context.Background(), addr, secret, "/v1/sessions/observe", core.Observation{
+		Caller: k,
+		Model:  &core.ObservedValue{Source: "claude_statusline", At: now + 1000, ID: "claude-fable-5-2"},
+		Context: &core.ObservedValue{
+			Source: "claude_statusline", At: now + 1000, CLIVersion: "2.1.335",
+			LimitTokens: &limit, UsedTokens: &occShrunk, OccupiedTokens: &occShrunk, UsedPercent: &pctShrunk,
+			Epoch: "doctor-epoch-2",
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(stateDir, "claude-version.json"), []byte(`{"version":"2.1.335"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	origReader := claudeVersionReader
+	claudeVersionReader = func(context.Context) string { return "2.1.336" }
+	defer func() { claudeVersionReader = origReader }()
+
+	var preOut bytes.Buffer
+	if err := doctorCommand(context.Background(), []string{"--state-dir", stateDir, "--address", addr, "--claude-config", claudeDir, "--json"}, &preOut); err != nil {
+		t.Fatalf("doctor pre-fresh --json: %v", err)
+	}
+	var preRep doctorReport
+	if err := json.Unmarshal(preOut.Bytes(), &preRep); err != nil {
+		t.Fatalf("unmarshal preRep: %v\n%s", err, preOut.String())
+	}
+	if !preRep.ClaudeUpdated || len(preRep.WindowShrinks) != 1 || preRep.WindowShrinks[0].ChangedAfterUpdate {
+		t.Fatalf("doctor must not relabel pre-update shrink as ChangedAfterUpdate: %+v", preRep)
+	}
+
+	// 3. Recover on 2.1.335, then observe a fresh post-update shrink on 2.1.336.
+	if _, err := core.Call(context.Background(), addr, secret, "/v1/sessions/observe", core.Observation{
+		Caller: k,
+		Model:  &core.ObservedValue{Source: "claude_statusline", At: now + 2000, ID: "claude-fable-5-2"},
+		Context: &core.ObservedValue{
+			Source: "claude_statusline", At: now + 2000, CLIVersion: "2.1.335",
+			LimitTokens: &limit, UsedTokens: &occHealthy, OccupiedTokens: &occHealthy, UsedPercent: &pctHealthy,
+			Epoch: "doctor-epoch-3",
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := core.Call(context.Background(), addr, secret, "/v1/sessions/observe", core.Observation{
+		Caller: k,
+		Model:  &core.ObservedValue{Source: "claude_statusline", At: now + 3000, ID: "claude-fable-5-2"},
+		Context: &core.ObservedValue{
+			Source: "claude_statusline", At: now + 3000, CLIVersion: "2.1.336",
+			LimitTokens: &limit, UsedTokens: &occShrunk, OccupiedTokens: &occShrunk, UsedPercent: &pctShrunk,
+			Epoch: "doctor-epoch-4",
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	var jsonOut bytes.Buffer
+	if err := doctorCommand(context.Background(), []string{"--state-dir", stateDir, "--address", addr, "--claude-config", claudeDir, "--json"}, &jsonOut); err != nil {
+		t.Fatalf("doctor --json: %v", err)
+	}
+	var rep doctorReport
+	if err := json.Unmarshal(jsonOut.Bytes(), &rep); err != nil {
+		t.Fatalf("unmarshal: %v\n%s", err, jsonOut.String())
+	}
+	if !rep.DaemonRunning || rep.ClaudeCompactWindow.State != "absent" || len(rep.WindowShrinks) != 1 ||
+		!rep.WindowShrinks[0].ChangedAfterUpdate || rep.WindowShrinks[0].PreviousCLIVersion != "2.1.335" || rep.WindowShrinks[0].CLIVersion != "2.1.336" {
+		t.Fatalf("unexpected post-update shrink report: %+v", rep)
+	}
+
+	var humanOut bytes.Buffer
+	if err := doctorCommand(context.Background(), []string{"--state-dir", stateDir, "--address", addr, "--claude-config", claudeDir}, &humanOut); err != nil {
+		t.Fatalf("doctor human: %v", err)
+	}
+	if !strings.Contains(humanOut.String(), "Effective context window shrink") || !strings.Contains(humanOut.String(), "2.1.335 -> 2.1.336") || !strings.Contains(humanOut.String(), "autoCompactWindow") {
+		t.Fatalf("unexpected human output:\n%s", humanOut.String())
+	}
+
+	// 4. Verify #912 CLI vs API clear contract:
+	//    - CLI sets 60, refuses 0, and clears with `family`.
+	//    - HTTP API clears with `0`.
+	var modelOut bytes.Buffer
+	if err := contextCommand(context.Background(), []string{"model", "--state-dir", stateDir, "--address", addr, "claude-fable-5-2", "60"}, &modelOut); err != nil {
+		t.Fatalf("context model set: %v", err)
+	}
+	var showOut bytes.Buffer
+	if err := contextCommand(context.Background(), []string{"show", "--state-dir", stateDir, "--address", addr}, &showOut); err != nil {
+		t.Fatalf("context show: %v", err)
+	}
+	if !strings.Contains(showOut.String(), "claude-fable-5-2") || !strings.Contains(showOut.String(), "60% (model)") {
+		t.Fatalf("unexpected context show output:\n%s", showOut.String())
+	}
+	if err := contextCommand(context.Background(), []string{"model", "--state-dir", stateDir, "--address", addr, "claude-fable-5-2", "0"}, &bytes.Buffer{}); err == nil {
+		t.Fatalf("CLI context model 0 should be refused; CLI clears with family")
+	}
+	if err := contextCommand(context.Background(), []string{"model", "--state-dir", stateDir, "--address", addr, "claude-fable-5-2", "family"}, &bytes.Buffer{}); err != nil {
+		t.Fatalf("CLI context model family clear: %v", err)
+	}
+	// Set again via CLI, then clear via HTTP API with threshold: 0.
+	if err := contextCommand(context.Background(), []string{"model", "--state-dir", stateDir, "--address", addr, "claude-fable-5-2", "62"}, &bytes.Buffer{}); err != nil {
+		t.Fatalf("context model re-set: %v", err)
+	}
+	if _, err := core.Call(context.Background(), addr, secret, "/v1/context/model-threshold", map[string]any{"model": "claude-fable-5-2", "threshold": 0}); err != nil {
+		t.Fatalf("API clear with 0: %v", err)
+	}
+	var afterClear bytes.Buffer
+	if err := contextCommand(context.Background(), []string{"show", "--state-dir", stateDir, "--address", addr}, &afterClear); err != nil {
+		t.Fatalf("context show after API clear: %v", err)
+	}
+	if strings.Contains(afterClear.String(), "62% (model)") {
+		t.Fatalf("model threshold still active after API clear:\n%s", afterClear.String())
+	}
+}

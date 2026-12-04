@@ -144,6 +144,7 @@ func (e HookEnv) ancestors() []int {
 func claudeStatus(data []byte, now int64) (core.Observation, string, bool) {
 	var input struct {
 		SessionID string `json:"session_id"`
+		Version   string `json:"version"`
 		Model     *struct {
 			ID          string `json:"id"`
 			DisplayName string `json:"display_name"`
@@ -172,6 +173,9 @@ func claudeStatus(data []byte, now int64) (core.Observation, string, bool) {
 		available := (len(trimmedUsage) > 0 && string(trimmedUsage) != "null") || pct != nil
 		// The transcript is the context's native epoch: /clear starts a new one (#196).
 		o.Context = &core.ObservedValue{Source: "claude_statusline", At: now, UsedPercent: pct, UsageAvailable: &available, Epoch: input.SessionID}
+		if v := strings.TrimSpace(input.Version); v != "" && len(v) <= 64 && !strings.ContainsAny(v, " \t\r\n") {
+			o.Context.CLIVersion = v
+		}
 		if size, used := count(w.Size), count(w.Input); size != nil && *size > 0 && used != nil {
 			o.Context.LimitTokens, o.Context.UsedTokens = size, used
 		}

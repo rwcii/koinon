@@ -231,6 +231,24 @@ func (d *Daemon) dashboardActions(mux *http.ServeMux, authed func(int64, func(ht
 		run(w, r, "context-family-settings", target, "settings", nil, valid,
 			func(ctx context.Context) error { return d.store.SetContextPolicy(ctx, family, mode, threshold) }, "context_policy_saved", nil)
 	}))
+	mux.HandleFunc("POST /dashboard/actions/context-model-threshold", authed(actionFormLimit, func(w http.ResponseWriter, r *http.Request, _ string) {
+		model := strings.TrimSpace(r.PostForm.Get("model"))
+		threshold, ok := formInt(r, "threshold")
+		valid := ok && validContextModel(model) && threshold >= 0 && threshold <= 100
+		target := "context model invalid"
+		if validContextModel(model) {
+			if threshold == 0 {
+				target = "context model " + model + " threshold family"
+			} else {
+				target = "context model " + model + " threshold " + strconv.FormatInt(threshold, 10)
+			}
+		}
+		run(w, r, "context-model-threshold", target, "settings", nil, valid,
+			func(ctx context.Context) error {
+				_, err := d.store.SetContextModelThreshold(ctx, model, threshold)
+				return err
+			}, "context_policy_saved", nil)
+	}))
 	mux.HandleFunc("POST /dashboard/actions/context-enable", authed(actionFormLimit, func(w http.ResponseWriter, r *http.Request, _ string) {
 		peer, state := r.PostForm.Get("peer"), r.PostForm.Get("enabled")
 		revision, ok1 := formInt(r, "revision")

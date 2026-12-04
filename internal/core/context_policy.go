@@ -5,7 +5,9 @@ import (
 	"database/sql"
 	"errors"
 	"math"
+	"sort"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"time"
 )
@@ -69,8 +71,51 @@ func contextFamily(family string) bool {
 	return false
 }
 
+// ContextModelPolicy is one model's handoff threshold override (#912).
+type ContextModelPolicy struct {
+	Model     string `json:"model"`
+	Threshold int64  `json:"threshold"`
+}
+
+const contextModelThresholdPrefix = "context_model_threshold_"
+
+// validContextModel checks a model ID for per-model threshold settings (#912).
+func validContextModel(model string) bool {
+	return strings.TrimSpace(model) != "" && modelID.MatchString(model)
+}
+
 type contextPolicyState struct {
 	current atomic.Pointer[map[string]ContextFamilyPolicy]
+	models  atomic.Pointer[map[string]int64]
+}
+
+// ContextModelPolicies returns each configured per-model threshold in model order (#912).
+func (s *Store) ContextModelPolicies() []ContextModelPolicy {
+	current := s.contextPolicy.models.Load()
+	if current == nil || len(*current) == 0 {
+		return []ContextModelPolicy{}
+	}
+	names := make([]string, 0, len(*current))
+	for model := range *current {
+		names = append(names, model)
+	}
+	sort.Strings(names)
+	result := make([]ContextModelPolicy, 0, len(names))
+	for _, model := range names {
+		result = append(result, ContextModelPolicy{Model: model, Threshold: (*current)[model]})
+	}
+	return result
+}
+
+func (s *Store) modelContextThreshold(model string) int64 {
+	if model == "" {
+		return 0
+	}
+	current := s.contextPolicy.models.Load()
+	if current == nil {
+		return 0
+	}
+	return (*current)[model]
 }
 
 // ContextPolicy returns each supported family's policy in force, in family order.
@@ -146,8 +191,56 @@ func (s *Store) loadContextPolicy(ctx context.Context) error {
 		}
 		policy[family] = p
 	}
+	models := map[string]int64{}
+	for name, threshold := range stored {
+		if !strings.HasPrefix(name, contextModelThresholdPrefix) || invalid[name] {
+			continue
+		}
+		model := strings.TrimPrefix(name, contextModelThresholdPrefix)
+		if validContextModel(model) && threshold >= 1 && threshold <= 100 {
+			models[model] = threshold
+		}
+	}
 	s.contextPolicy.current.Store(&policy)
+	s.contextPolicy.models.Store(&models)
 	return nil
+}
+
+// SetContextModelThreshold stores or clears (threshold == 0) one model's handoff threshold
+// override (#912). Precedence is session > model > family.
+func (s *Store) SetContextModelThreshold(ctx context.Context, model string, threshold int64) (ContextModelPolicy, error) {
+	if !validContextModel(model) || threshold < 0 || threshold > 100 {
+		return ContextModelPolicy{}, ErrInvalid
+	}
+	s.settings.write.Lock()
+	defer s.settings.write.Unlock()
+	tx, err := s.begin(ctx, control)
+	if err != nil {
+		return ContextModelPolicy{}, err
+	}
+	defer tx.Rollback()
+	tx.audited = true
+	key := contextModelThresholdPrefix + model
+	if threshold == 0 {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM settings WHERE name=?`, key); err != nil {
+			return ContextModelPolicy{}, tx.fail(err)
+		}
+		setAuditTarget(ctx, "context model "+model+" threshold family")
+	} else {
+		now := s.now().UnixMilli()
+		if _, err := tx.ExecContext(ctx, `INSERT INTO settings(name,value,updated_at) VALUES (?,?,?)
+			ON CONFLICT(name) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at`, key, threshold, now); err != nil {
+			return ContextModelPolicy{}, tx.fail(err)
+		}
+		setAuditTarget(ctx, "context model "+model+" threshold "+strconv.FormatInt(threshold, 10))
+	}
+	if err := tx.Commit(); err != nil {
+		return ContextModelPolicy{}, err
+	}
+	if err := s.loadContextPolicy(context.WithoutCancel(ctx)); err != nil {
+		return ContextModelPolicy{}, err
+	}
+	return ContextModelPolicy{Model: model, Threshold: threshold}, nil
 }
 
 // SetContextPolicy stores one family's mode and threshold in one transaction with the
@@ -199,13 +292,28 @@ type ContextEnable struct {
 	Threshold int64 `json:"threshold"`
 }
 
-// sessionContextPolicy is the policy in force for one session: its family's mode, and its
-// own threshold when it has one.
-func (s *Store) sessionContextPolicy(family string, enable ContextEnable) ContextFamilyPolicy {
-	p := s.familyContextPolicy(family)
+// sessionContextPolicyWithSource returns the policy in force for one session, the source of
+// its threshold ("session", "model", or "family"), and its fresh observed model ID (#912).
+// Precedence is strictly: session > model > family.
+func (s *Store) sessionContextPolicyWithSource(k Key, enable ContextEnable, now int64) (ContextFamilyPolicy, string, string) {
+	p := s.familyContextPolicy(k.Family)
+	source := "family"
+	model := s.observedModelID(k, now)
+	if mt := s.modelContextThreshold(model); mt > 0 {
+		p.Threshold = mt
+		source = "model"
+	}
 	if enable.Threshold > 0 {
 		p.Threshold = enable.Threshold
+		source = "session"
 	}
+	return p, source, model
+}
+
+// sessionContextPolicy is the policy in force for one session: its family's mode, and its
+// effective threshold under session > model > family precedence (#912).
+func (s *Store) sessionContextPolicy(k Key, enable ContextEnable, now int64) ContextFamilyPolicy {
+	p, _, _ := s.sessionContextPolicyWithSource(k, enable, now)
 	return p
 }
 

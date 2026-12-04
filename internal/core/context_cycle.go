@@ -836,12 +836,12 @@ func (s *Store) admitContextCycle(ctx context.Context, k Key) (bool, error) {
 	if err != nil || !enables[k].Enabled {
 		return false, err
 	}
-	policy := s.sessionContextPolicy(k.Family, enables[k])
+	now := s.now().UnixMilli()
+	policy := s.sessionContextPolicy(k, enables[k], now)
 	evidence := s.contextEvidence(k)
 	s.observed.mu.Lock()
 	latched := s.latches.latched(k, evidence, policy.Threshold)
 	s.observed.mu.Unlock()
-	now := s.now().UnixMilli()
 	conflict, err := overwatchNameHeld(ctx, s.db)
 	if err != nil {
 		return false, err
@@ -878,7 +878,7 @@ func (s *Store) admitContextCycle(ctx context.Context, k Key) (bool, error) {
 	}
 	// The policy may have changed since the read above (the session's own threshold, #391):
 	// the selection and the cycle's recorded snapshot both use the policy in force now.
-	policy = s.sessionContextPolicy(k.Family, enable)
+	policy = s.sessionContextPolicy(k, enable, now)
 	if awaiting, err = awaitingRead(ctx, tx, k, enable.Revision, evidence.Epoch); err != nil {
 		return false, err
 	}

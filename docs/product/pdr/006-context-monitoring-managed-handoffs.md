@@ -159,6 +159,54 @@ until it is enabled again.
   The headroom estimate uses the input components from the same status report as the
   percentage. These changes apply to Claude. Other providers retain their own observations.
 
+**Claude effective context-window shrink detection and `autoCompactWindow` offer (#911).**
+
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-03 and 2026-12-04, terminal ([issue #911](https://github.com/rwcii/koinon/issues/911)).
+- **Context:** Claude Code reduced its automatic compact window to roughly 400k tokens while
+  its status line still reported a 1,000,000-token `context_window_size`. Setting
+  `"autoCompactWindow": 1000000` in `~/.claude/settings.json` restored the 1M automatic
+  compact window. Robert Capps asked (2026-12-03): "How do we handle the context window
+  shrink in Koinon? Do we offer to increase it as part of the `koinon install` step if we
+  detect the shrink?" On 2026-12-04 he added: "Koinon hands off at 400k tokens; the
+  undisclosed change to 400k compaction/context has thrown the entire dev process for a
+  loop. It was unacceptable that Anthropic made that change unannounced."
+- **Decision:** Detect an effective-window shrink when a fresh Claude observation's
+  `occupied_tokens / used_percent` (with `used_percent >= 5%`) falls below 80% of the
+  reported `context_window_size`, and clear it automatically upon recovery. Track the
+  Claude Code CLI version reported by `claude_statusline` (`version`) across fresh
+  observations so a post-update effective-window drop is flagged only on real before/after
+  version evidence, and surface detected shrinks immediately in `koinon doctor`,
+  `koinon install --plan`, `koinon context show`, `GET /v1/status`, and the dashboard
+  (`Health` and `Sessions`). During interactive `koinon install`, whenever Claude is
+  installed and `autoCompactWindow` is absent from `~/.claude/settings.json`, offer to add
+  `"autoCompactWindow": 1000000` (naming the setting, not a model window) with an explicit
+  statement of the consequence: larger requests, more cost, and higher latency per turn.
+  Apply it only when accepted, leave any existing different value untouched, and keep
+  thresholds as percentages.
+- **Reason and scope:** Koinon must not depend on an undisclosed Claude Code default staying
+  fixed; reporting the gap immediately lets the maintainer decide whether to opt into the
+  1M automatic compact window. Applies to Claude Code installations and observations.
+
+**Per-model context handoff thresholds (#912).**
+
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-03, terminal ([issue #912](https://github.com/rwcii/koinon/issues/912)).
+- **Context:** One family can run models with different effective windows or cost/latency
+  profiles, so a single family percentage can hand off different models at very different
+  token counts. Robert Capps stated (2026-12-03): "It also points out that we need to be
+  able to set handoff levels by model, not just by family."
+- **Decision:** Support per-model handoff thresholds (`1..100`) via
+  `koinon context model MODEL THRESHOLD|family` (the CLI clears with `family` and rejects
+  `0`), MCP `context_model_threshold`, `POST /v1/context/model-threshold`, and the
+  dashboard `Settings` page (API, MCP, and dashboard clear with `0`). Precedence is
+  strictly **session, then model, then family**, using the session's fresh observed model
+  ID (an unknown or stale model falls back to the family default). `koinon context show`
+  and `context_show` report configured model thresholds and each session's `threshold_source`
+  as `session`, `model`, or `family`.
+- **Reason and scope:** Allows tuning handoff percentages per model without overriding
+  every session individually. Mode remains per-family.
+
 **Provenance:** Monitoring, the threshold and per-session enabling: Requested in #196 (issue
 body, "The cycle the user decided" and "Bounds"); a request record, no maintainer quote in
 it. Family defaults with per-session enabling: Robert Capps, 2026-10-12, session transcript:
@@ -838,3 +886,4 @@ and terminal commands have the maintainer's words; the rest is requested or prop
 | 2026-11-05 | Decision 2: same-host succession in the same pane and participant keeps Enable and its retry state; an interrupted cycle does not transfer (#621), approved on the decision board (ENABLE-SAME-HOST-621) |
 | 2026-12-03 | Decision 2: allow skipped `step_index` values before an Antigravity ready report, keep contiguous checking after it, and retain Enable on `ready_timeout.history_unread` before any pane input (#897) |
 | 2026-12-04 | Decisions 1 and 4 record Robert Capps's approval of Claude's native usage percentage (#908), the continuation wake and the guide permissions for managed pickup (#909). |
+| 2026-12-04 | Decision 1 records Robert Capps's decisions on Claude effective-window shrink detection, post-update doctor/dashboard reporting, opt-in `autoCompactWindow` install offer (#911), and per-model context handoff thresholds with `session > model > family` precedence (#912). |

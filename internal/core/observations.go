@@ -73,6 +73,8 @@ type ObservedValue struct {
 	UsedPercent    *float64 `json:"used_percent,omitempty"`
 	OccupiedTokens *int64   `json:"occupied_tokens,omitempty"`
 	UsageAvailable *bool    `json:"usage_available,omitempty"`
+	// CLIVersion is the Claude Code version reported by claude_statusline (#911).
+	CLIVersion string `json:"cli_version,omitempty"`
 	// Epoch is the native session of a context value: the Claude transcript or the Codex
 	// thread that the reporter read (#196). The store keeps it private; no view shows it.
 	Epoch string `json:"epoch,omitempty"`
@@ -224,6 +226,9 @@ func (v *ObservedValue) valid(group string, now int64) bool {
 		*v.OccupiedTokens <= 0 || *v.OccupiedTokens > maxSafeInt) {
 		return false
 	}
+	if v.CLIVersion != "" && (group != "context" || v.Source != "claude_statusline" || !cliVersionPattern.MatchString(v.CLIVersion)) {
+		return false
+	}
 	switch group {
 	case "model":
 		return modelID.MatchString(v.ID) && v.LimitTokens == nil && v.UsedTokens == nil && v.UsedPercent == nil && v.UsageAvailable == nil &&
@@ -358,6 +363,15 @@ func (s *Store) Observe(ctx context.Context, o Observation) error {
 				current[group] = previous
 			}
 		}
+		if o.Context != nil {
+			model := ""
+			if m, ok := current["model"]; ok && now-m.seen <= observationFreshness["model"].Milliseconds() {
+				model = m.ID
+			}
+			if ctxStored, ok := current["context"]; ok {
+				s.recordWindowObservationLocked(o.Caller, ctxStored.ObservedValue, model, now)
+			}
+		}
 		return nil
 	}()
 	if err == nil && o.Context != nil {
@@ -396,6 +410,7 @@ func (s *Store) forget(active map[Key]bool) {
 			delete(s.observed.byKey, k)
 		}
 	}
+	s.pruneShrinksLocked(active)
 }
 
 // SessionView is how the dashboard shows one group: a value, or unknown with a reason.
@@ -461,6 +476,17 @@ type PeerNaming struct {
 	Reason string `json:"reason"`
 	Target string `json:"target"`
 	At     int64  `json:"at"`
+}
+
+// observedModelID returns the session's fresh observed model ID, or "" when absent or stale (#912).
+func (s *Store) observedModelID(k Key, now int64) string {
+	s.observed.mu.Lock()
+	v, found := s.observed.byKey[k]["model"]
+	s.observed.mu.Unlock()
+	if !found || now-v.seen > observationFreshness["model"].Milliseconds() {
+		return ""
+	}
+	return v.ID
 }
 
 // namingOf returns the current naming result of an active session, or nil when none is

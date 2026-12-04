@@ -63,6 +63,8 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 		return verdictCommand(ctx, args[1:], out)
 	case "context":
 		return contextCommand(ctx, args[1:], out)
+	case "doctor":
+		return doctorCommand(ctx, args[1:], out)
 	case "participant":
 		return participantCommand(ctx, args[1:], out)
 	case "sessions", "maintenance", "claims", "rooms":
@@ -456,6 +458,7 @@ const usage = `Usage: koinon install [--prefix DIR] [--state-dir DIR] [--port N]
        koinon serve [--state-dir DIR] [--listen 127.0.0.1:PORT] [--listen-v6 [::1]:PORT] [--lock-wait 60s]
        koinon register --as deepseek:ID [--directory DIR] [--repository DIR] [--dsh-url URL] [--dsh-credentials FILE] [--state-dir DIR] [--address HOST:PORT]
        koinon status [--state-dir DIR] [--address 127.0.0.1:PORT]
+       koinon doctor [--json] [--state-dir DIR] [--address 127.0.0.1:PORT] [--claude-config DIR]
        koinon remote enable [--https-port PORT] [--state-dir DIR] [--address 127.0.0.1:PORT] [--json]
        koinon remote status|disable [--state-dir DIR] [--address 127.0.0.1:PORT] [--json]
        koinon remote configure [--choice local|tailnet|network] [--https-port PORT] [--dashboard-address HOST:PORT] [--prefix DIR] [--state-dir DIR] [--address 127.0.0.1:PORT] [--json]
@@ -515,6 +518,7 @@ const usage = `Usage: koinon install [--prefix DIR] [--state-dir DIR] [--port N]
        koinon context set FAMILY --mode observe|native_compaction|handoff_cycle --threshold PERCENT
        koinon context enable|disable NAME
        koinon context threshold NAME PERCENT|family
+       koinon context model MODEL PERCENT|family
        koinon participant list [--state-dir DIR] [--address 127.0.0.1:PORT]
        koinon participant holder ADDRESS PEER [--if-revision N] [--state-dir DIR] [--address 127.0.0.1:PORT]
        koinon sessions list [NAME ...] [--state active|expired|retired|purge-marked] [--family FAMILY] [--inactive-for DURATION] [--json]

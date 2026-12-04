@@ -456,8 +456,12 @@ func (d *Daemon) handler() http.Handler {
 			failure(w, err)
 			return
 		}
-		respond(w, 200, map[string]any{"ok": true, "daemon": "running", "version": d.release, "pid": os.Getpid(), "listeners": d.Addresses(), "sessions": counts,
-			"schema": schemaVersion, "storage": storage, "wake": wake, "retention": retention, "maintainer_secret_set": secretSet, "dashboard_network": d.dashboardNetworkStatus(r.Context())})
+		reply := map[string]any{"ok": true, "daemon": "running", "version": d.release, "pid": os.Getpid(), "listeners": d.Addresses(), "sessions": counts,
+			"schema": schemaVersion, "storage": storage, "wake": wake, "retention": retention, "maintainer_secret_set": secretSet, "dashboard_network": d.dashboardNetworkStatus(r.Context())}
+		if shrinks := d.store.WindowShrinks(); len(shrinks) > 0 {
+			reply["window_shrinks"] = shrinks
+		}
+		respond(w, 200, reply)
 	})
 	mux.HandleFunc("GET /v1/sessions", func(w http.ResponseWriter, r *http.Request) {
 		items, truncated, err := d.store.List(r.Context())

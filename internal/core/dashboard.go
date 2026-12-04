@@ -45,9 +45,10 @@ type settingsData struct {
 	Current, Default Settings
 	UpdatedAt        int64
 	// Context is each family's context policy (#196); Modes are the selectable modes.
-	Context []ContextFamilyPolicy
-	Modes   []string
-	Remote  *dashboardRemoteData
+	Context      []ContextFamilyPolicy
+	ModelContext []ContextModelPolicy
+	Modes        []string
+	Remote       *dashboardRemoteData
 	// Link is the Computers section (#670).
 	Link *LinkStatus
 }
@@ -457,6 +458,8 @@ type contextRow struct {
 	CarryPending          bool // active managed cycle is carrying Enable to this successor (#926)
 	Mode                  string
 	Threshold             int64
+	ThresholdSource       string
+	Model                 string
 	Available             bool   // the family's adapter can run this session's cycle (its Probe)
 	Unavailable           string // Probe's fixed reason when it cannot
 	UnavailableStep       string // the action that removes that reason, such as the install command, or ""
@@ -487,7 +490,7 @@ type contextRow struct {
 // writes nothing and marks no latch.
 func (s *Store) contextRowOf(session Session, enable ContextEnable, now int64) contextRow {
 	k := Key{session.Family, session.ID}
-	policy := s.sessionContextPolicy(session.Family, enable)
+	policy, thresholdSource, observedModel := s.sessionContextPolicyWithSource(k, enable, now)
 	evidence := s.contextEvidence(k)
 	s.observed.mu.Lock()
 	latched := s.latches.latched(k, evidence, policy.Threshold)
@@ -498,7 +501,8 @@ func (s *Store) contextRowOf(session Session, enable ContextEnable, now int64) c
 	awaiting, _ := awaitingRead(context.Background(), s.db, k, enable.Revision, evidence.Epoch)
 	eligible, reason := SelectContextTrigger(ContextTriggerInput{Active: session.State == "active", Enabled: enable.Enabled, Policy: policy,
 		CycleAvailable: available, OverwatchConflict: conflict, Evidence: evidence, Now: now, LatchedEpoch: latched, AwaitingRead: awaiting})
-	row := contextRow{Enable: enable, Mode: policy.Mode, Threshold: policy.Threshold, Available: available, Unavailable: probe.Reason,
+	row := contextRow{Enable: enable, Mode: policy.Mode, Threshold: policy.Threshold, ThresholdSource: thresholdSource, Model: observedModel,
+		Available: available, Unavailable: probe.Reason,
 		UnavailableStep: probe.Step, Pickup: probe.Entry, Eligible: eligible, Reason: reason, SourceAge: -1, ConfirmAge: -1}
 	if evidence.Found {
 		row.SourceAge, row.ConfirmAge = max(0, now-evidence.SourceAt)/1000, max(0, now-evidence.ConfirmedAt)/1000
@@ -559,8 +563,9 @@ func (s *Store) contextRowOf(session Session, enable ContextEnable, now int64) c
 }
 
 type sessionsData struct {
-	Rows   []sessionRow
-	Search string
+	Rows          []sessionRow
+	WindowShrinks []WindowShrink
+	Search        string
 	// Status is the status filter shown ("" is all); the counts stay totals under it.
 	Status string
 	Counts map[string]int64
@@ -618,15 +623,16 @@ type storesData struct {
 }
 
 type healthData struct {
-	Started   time.Time
-	Revision  string
-	Schema    int
-	Listeners []string
-	Sessions  map[string]int64
-	Storage   StorageStatus
-	Sweep     map[string]any
-	Wake      map[string]any
-	Retention RetentionStatus
+	Started       time.Time
+	Revision      string
+	Schema        int
+	Listeners     []string
+	Sessions      map[string]int64
+	WindowShrinks []WindowShrink
+	Storage       StorageStatus
+	Sweep         map[string]any
+	Wake          map[string]any
+	Retention     RetentionStatus
 }
 
 // dashboardData reads one view's state. Every query is bounded and read-only.
@@ -679,7 +685,7 @@ func (d *Daemon) dashboardData(r *http.Request, view string) (any, error) {
 			return nil, err
 		}
 		now := d.store.now().UnixMilli()
-		result := sessionsData{Rows: make([]sessionRow, 0, len(sessions)), Search: q.Get("q"), Status: q.Get("status"), Counts: counts,
+		result := sessionsData{Rows: make([]sessionRow, 0, len(sessions)), WindowShrinks: d.store.WindowShrinks(), Search: q.Get("q"), Status: q.Get("status"), Counts: counts,
 			Family: q.Get("family"), Families: families, Sort: order, Next: next,
 			Computers: remoteGroups(d.remoteRows())}
 		for _, s := range sessions {
@@ -714,7 +720,8 @@ func (d *Daemon) dashboardData(r *http.Request, view string) (any, error) {
 			linkState = d.dashboardLinkState(ctx)
 		}
 		return settingsData{Current: d.store.Settings(), Default: DefaultSettings, UpdatedAt: at, Context: d.store.ContextPolicy(),
-			Modes: []string{ContextObserve, ContextNativeCompaction, ContextHandoffCycle}, Link: linkState}, err
+			ModelContext: d.store.ContextModelPolicies(),
+			Modes:        []string{ContextObserve, ContextNativeCompaction, ContextHandoffCycle}, Link: linkState}, err
 	case "decisions":
 		return d.store.dashboardDecisions(ctx, q)
 	case "audit":
@@ -789,7 +796,7 @@ func (d *Daemon) dashboardData(r *http.Request, view string) (any, error) {
 			return nil, err
 		}
 		return healthData{Started: d.started, Revision: buildRevision(), Schema: schemaVersion, Listeners: d.Addresses(),
-			Sessions: counts, Storage: storage, Sweep: sweep, Wake: wake, Retention: retention}, nil
+			Sessions: counts, WindowShrinks: d.store.WindowShrinks(), Storage: storage, Sweep: sweep, Wake: wake, Retention: retention}, nil
 	}
 }
 
