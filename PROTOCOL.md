@@ -1940,9 +1940,10 @@ the rollout again. A session that holds no participant address keeps the queue.
 On Linux (checked against Antigravity CLI 1.5.22), Antigravity (#844) can take a session or
 participant notice in the tmux pane recorded by `koinon agy`. On other platforms the wake worker
 does not list Antigravity inboxes and leaves them to the Stop hook.
-A fresh `busy` or `waiting` activity observation defers with `receiver_busy`. With stale or
-missing activity, the daemon proves the pane's ancestry and captures its screen. A draft, a
-running turn or an approval dialog defers with `receiver_busy`, except that a leftover draft
+A fresh `waiting` activity observation defers with `receiver_busy`. For each other state,
+including a fresh `busy` report, the daemon proves the pane's ancestry and captures its screen.
+An idle screen can establish readiness while the status line still reports `busy` (#919).
+A draft, a running turn or an approval dialog defers with `receiver_busy`, except that a leftover draft
 matching the current or earlier typed notice for this target (with no running turn, menu or
 dialog) is erased with `C-u` on a later pass so the wake can recover. An idle screen has an empty
 composer with its menu closed and its idle footer. Only then does the daemon prove the host
@@ -3503,8 +3504,8 @@ from elsewhere. Peer message bodies appear here, escaped, and nowhere else outsi
     `family:id:revision`, and `confirm=purge` for a purge): applies the single action to each
     selected session through its store path, with its own audit record and refusal code
     (`revision_changed`, `maintainer_session`). The notice is `bulk_applied`, or `bulk_partial`
-    when any session was refused. The dashboard names refused sessions and their reasons when
-    the redirect carries the server-signed refusal list. An unknown selection uses the fixed
+    when any session was refused. A server-signed refusal list lets the dashboard show up to
+    20 refused sessions with their reasons and count any remaining refusals. An unknown selection uses the fixed
     label `session`. A missing or invalid signature leaves a generic refusal notice.
     An unknown action or more than 100 selections is
     `invalid_request`, a known action without a selection is `no_selection` (#442), and a

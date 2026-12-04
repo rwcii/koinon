@@ -109,9 +109,10 @@ Install and setup offer the commands that remove a review checkout (#836, PDR 00
 `~/.cache/koinon/review-worktrees`. When the report is recorded, run
 `koinon review-worktree remove` on that ID. The managed command checks for live
 processes using the checkout, runs `git worktree remove` on the exact checkout, and
-passes no `--force`. After a merge, `koinon review-worktree delete-branch NAME` deletes one
-local branch whose tip is merged into the source workspace's `HEAD`. `git worktree prune`
-runs once, and `git worktree list` reports how many linked worktrees remain. A checkout that
+passes no `--force`. After a merge, `git worktree prune` runs once, and `git worktree list`
+reports how many linked worktrees remain. The separate `koinon review-worktree delete-branch NAME`
+command can delete one local branch whose tip is merged into the source workspace's `HEAD`.
+A checkout that
 is in use or that Git refuses stays, and the report
 names its path. Known harness files inside the managed checkout may be removed with
 `koinon review-worktree clean ID PATH` (which verifies containment inside that exact
