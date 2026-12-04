@@ -27,11 +27,14 @@ const (
 var commit = regexp.MustCompile(`^` + CommitPattern + `$`)
 var reviewID = regexp.MustCompile(`^` + IDPattern + `$`)
 
-// Run accepts an operation in cwd. Add provides its own destination and ID. Other
-// operations select a checkout by ID and verify that it belongs to this workspace.
+// Run accepts an operation in cwd. Add and delete-branch operate in the source
+// workspace. The other operations verify a managed checkout by ID.
 func Run(ctx context.Context, home, cwd string, args []string, out io.Writer) error {
 	if len(args) == 2 && args[0] == "add" && commit.MatchString(args[1]) {
 		return add(ctx, home, cwd, args[1], out)
+	}
+	if len(args) == 2 && args[0] == "delete-branch" {
+		return deleteBranch(ctx, home, cwd, args[1])
 	}
 	if len(args) >= 2 && reviewID.MatchString(args[1]) {
 		id := args[1]
@@ -56,7 +59,7 @@ func Run(ctx context.Context, home, cwd string, args []string, out io.Writer) er
 	}
 	return core.Refusal{
 		Code:    "invalid_request",
-		Message: "use koinon review-worktree add COMMIT, clean ID PATH, remove ID, apply ID PATCH, or checkout ID COMMIT PATH",
+		Message: "use koinon review-worktree add COMMIT, clean ID PATH, remove ID, apply ID PATCH, checkout ID COMMIT PATH, or delete-branch NAME",
 	}
 }
 
@@ -129,6 +132,36 @@ func remove(ctx context.Context, home, cwd, id string) error {
 	}
 	entry := filepath.Dir(checkout)
 	return errors.Join(os.Remove(filepath.Join(entry, "source")), os.Remove(entry))
+}
+
+func deleteBranch(ctx context.Context, home, cwd, name string) error {
+	if name == "" || strings.HasPrefix(name, "-") {
+		return refused("delete-branch requires one literal local branch name")
+	}
+	source, err := repository(ctx, cwd, "--show-toplevel")
+	if err != nil {
+		return err
+	}
+	if err := withinCheckout(source, cwd); err != nil {
+		return err
+	}
+	if !filepath.IsAbs(home) {
+		return refused("home directory must be absolute")
+	}
+	physicalHome, err := filepath.EvalSymlinks(home)
+	if err != nil {
+		return err
+	}
+	managedRoot := filepath.Join(physicalHome, ".cache", "koinon", "review-worktrees")
+	if rel, err := filepath.Rel(managedRoot, source); err == nil && filepath.IsLocal(rel) {
+		return refused("run koinon review-worktree delete-branch from the source workspace")
+	}
+	resolved, err := git(ctx, source, nil, "check-ref-format", "--branch", name)
+	if err != nil || strings.TrimSuffix(string(resolved), "\n") != name {
+		return refused("delete-branch requires one literal local branch name")
+	}
+	_, err = git(ctx, source, nil, "branch", "-d", "--", name)
+	return err
 }
 
 func clean(ctx context.Context, home, cwd, id, path string) error {

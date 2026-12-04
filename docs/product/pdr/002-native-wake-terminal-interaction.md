@@ -52,8 +52,9 @@ procedures that later agents read as bans.
 5. Decision 4: The context cycle uses the family's own commands
 6. Decision 5: A coordinator watches and checks a running team
 7. Statements this record does not adopt
-8. Conclusion
-9. Document History
+8. Proposal: Shortest path before a card (#895)
+9. Conclusion
+10. Document History
 
 ---
 
@@ -409,24 +410,6 @@ A cycled agent resumes with its participant address, claims and handoff.
   fix round. In v0.13.8, a coordinator discovers a blocked permission prompt at its next
   pane check.
 
-**Shortest path before a card (#895):**
-
-- **Context:** The coordinator's 2026-12-02 incident report, requested by Robert Capps,
-  asked how to avoid unsupported timelines and repeat decision cards. A coordinator wrote
-  cards without reading the code the claims depended on,
-  relayed each peer finding as its own card, reported a deadline as not reachable, and kept
-  rollback, rehearsal and timing gates on a service with no users. The maintainer found the
-  shorter path: ship the package, reuse the index, and skip the recompute. Issue #895
-  records that report (https://github.com/rwcii/koinon/issues/895).
-- **Agents' design:** Before a timeline, a card, or a report that a goal is not possible,
-  the coordinator works out the shortest path from the goal and the known facts.
-  Read the code that each claim depends on. Keep the checks that prove correctness.
-  Put peer findings together before writing a card. A report that a goal is not possible
-  names at least one alternative that was examined.
-- **Reason and scope:** The procedure addresses the unsupported timeline, separate cards and
-  unnecessary gates described in the incident. It applies to the `coordinate` skill.
-  Issue #892 retains the separate permission-wake scope.
-
 ---
 
 ## 7. Statements this record does not adopt
@@ -440,6 +423,26 @@ A cycled agent resumes with its participant address, claims and handoff.
 | C027 | A busy pane or any dialog blocks input | `peer-tmux` skill | Stops the startup-prompt work of Decision 2. Fact kept: the wake path defers on a busy or prompting session (Decision 1) |
 | C028 | Do not use `/new` | `peer-tmux` skill | No source; the fact about `/new` is in Decision 4 |
 | C029 | Do not substitute killing or restarting the process | `peer-tmux` skill | No source for a ban; a restart is a supported recovery path (Decision 4) |
+
+---
+
+## 8. Proposal: Shortest path before a card (#895)
+
+- **Context:** The coordinator's 2026-12-02 incident report, requested by Robert Capps,
+  asked how to avoid unsupported timelines and repeat decision cards. A coordinator wrote
+  cards without reading the code the claims depended on,
+  relayed each peer finding as its own card, reported a deadline as not reachable, and kept
+  rollback, rehearsal and timing gates on a service with no users. The maintainer found the
+  shorter path: ship the package, reuse the index, and skip the recompute. Issue #895
+  records that report (https://github.com/rwcii/koinon/issues/895).
+- **Agents' design (proposal):** Before a timeline, a card, or a report that a goal is not possible,
+  the coordinator works out the shortest path from the goal and the known facts.
+  Read the code that each claim depends on. Keep the checks that prove correctness.
+  Put peer findings together before writing a card. A report that a goal is not possible
+  names at least one alternative that was examined.
+- **Reason and scope:** The procedure addresses the unsupported timeline, separate cards and
+  unnecessary gates described in the incident. It applies to the `coordinate` skill.
+  Issue #892 retains the separate permission-wake scope.
 
 ---
 
@@ -470,4 +473,4 @@ current practice. This record remains a draft.
 | 2026-12-02 | Decision 5: record the approved `manage` skill and team assignments (#829) |
 | 2026-12-02 | Decision 4: clarify the installed Claude executable and command caller across `/clear` (#859) |
 | 2026-12-03 | Decision 5: defer coordinator permission wakes until after v0.13.8 (#892) |
-| 2026-12-03 | Decision 5: work back from the goal before a card or a report that a goal is not possible (#895) |
+| 2026-12-03 | Record the coordinator's proposal to work back from the goal before a card or a report that a goal is not possible (#895) |

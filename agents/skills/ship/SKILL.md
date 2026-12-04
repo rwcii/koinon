@@ -32,7 +32,7 @@ run the fact's status command for that pull request, head and card. For fixes, c
 forward unchanged review and verify the accepted findings and the behavior they affect; collect
 the failures and fix them together. Merge with exact-head CI and the review gates passed, under
 the declared merge policy, with auto-merge when the policy uses it. Read back the merge and
-issue states. After the merge, remove each review checkout this item made with `koinon review-worktree remove ID`. Delete each merged local branch this item made with `git branch -d NAME`. Run `git worktree prune` once. Run `git worktree list` and report the count of linked worktrees that remain. A checkout or branch that Git refuses stays, and the report names it. Pass no `--force`. Close the delivered issues, record the evidence and finish the issue's work item;
+issue states. After the merge, remove each review checkout this item made with `koinon review-worktree remove ID`. From the source workspace, delete each merged local branch this item made with `koinon review-worktree delete-branch NAME`. Run `git worktree prune` once. Run `git worktree list` and report the count of linked worktrees that remain. A checkout or branch that Git refuses stays, and the report names it. Pass no `--force`. Close the delivered issues, record the evidence and finish the issue's work item;
 release it with a checkpoint when a later chunk or another driver has work left. Use the release
 skill to publish a release.
 

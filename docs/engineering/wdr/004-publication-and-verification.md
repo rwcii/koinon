@@ -198,14 +198,14 @@ PR #1 (merge commit 3d2b5bf), and `main` stopped requiring it in PR #212 (merge 
 
 **Bundling reviewed branches (#894):**
 
-- **Decided by:** Robert Capps (direction to bundle pull requests and bake bundling into the
-  skills and release strategy); the detailed bundle procedure below is **agents' design**.
-- **Date:** 2026-12-02.
+- **Decided by:** Robert Capps asked to bundle pull requests. The detailed bundle procedure
+  below is **agents' design**.
+- **Date and source:** 2026-12-02, session, recorded in [issue #894](https://github.com/rwcii/koinon/issues/894).
 - **Context:** Under the one-open-PR rule, each finished and reviewed branch waited for its own
   preflight, CI run, merge card and merge. On 2026-12-02 the Koinon queue held about 30
   reviewed branches. The options were continuing one-issue-per-PR publication, lifting the
   one-open-PR limit, or bundling reviewed branches into the single open PR.
-- **Maintainer direction:** Robert Capps directed: “bundle your PRs” and “consider baking
+- **Maintainer direction:** Robert Capps asked to “bundle your PRs” and asked to “consider baking
   bundling into our skills and repo release strategy. This way all projects that run into this
   issue have a speed up method.”
 - **Bundle procedure (agents' design):**

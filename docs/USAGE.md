@@ -268,6 +268,10 @@ content, a live process, or another error, keep the checkout and name its path i
 report. A checkout with a submodule can report that working trees containing submodules cannot be moved or removed.
 Antigravity can run each command as a standalone tool call in its source workspace.
 
+After a merge, run `koinon review-worktree delete-branch NAME` from the source workspace for
+each merged local branch the item created. Pass one literal branch name. Git keeps a branch
+it considers unmerged or that any worktree has checked out.
+
 The CLI reports `invalid_request` for invalid arguments, `review_worktree_refused`
 when a managed checkout check refuses the operation, and `review_worktree_failed`
 for other local failures.

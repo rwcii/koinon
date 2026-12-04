@@ -23,6 +23,8 @@ func TestReviewWorktreeErrorCodes(t *testing.T) {
 		{"review-worktree", "remove", "not-an-id"},
 		{"review-worktree", "apply", "review.1", "../escape.patch"},
 		{"review-worktree", "checkout", "review.1", "HEAD", "file.txt"},
+		{"review-worktree", "delete-branch"},
+		{"review-worktree", "delete-branch", "merged", "--force"},
 	} {
 		var out bytes.Buffer
 		err := run(ctx, args, nil, &out)
@@ -112,5 +114,12 @@ func TestReviewWorktreeErrorCodes(t *testing.T) {
 	}
 	if err := run(ctx, []string{"review-worktree", "remove", id}, nil, &out); err != nil {
 		t.Fatalf("remove clean checkout: %v", err)
+	}
+	runGit("branch", "merged-topic")
+	if err := run(ctx, []string{"review-worktree", "delete-branch", "merged-topic"}, nil, &out); err != nil {
+		t.Fatalf("delete merged branch: %v", err)
+	}
+	if got := runGit("branch", "--list", "merged-topic"); got != "" {
+		t.Fatalf("merged branch remains: %q", got)
 	}
 }

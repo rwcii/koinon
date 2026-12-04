@@ -152,6 +152,7 @@ var codexCleanupRuleEntries = []codexCommandRule{
 	codexPrefixRule([]string{"koinon", "review-worktree", "add"}),
 	codexPrefixRule([]string{"koinon", "review-worktree", "clean"}),
 	codexPrefixRule([]string{"koinon", "review-worktree", "remove"}),
+	codexPrefixRule([]string{"koinon", "review-worktree", "delete-branch"}),
 	codexPrefixRule([]string{"git", "worktree", "prune"}),
 	codexPrefixRule([]string{"git", "worktree", "list"}),
 }
