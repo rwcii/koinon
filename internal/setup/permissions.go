@@ -27,14 +27,13 @@ var ClaudeCommands = []string{"guide", "status", "context show", "peers", "peer-
 	"cycle-status", "cycle-ready", "cycle-pickup", "decision", "work", "claim renew", "memory",
 	"room list", "room members", "room post", "room read", "library", "review-worktree"}
 
-// claudeCleanupRules are the review-checkout cleanup commands (#836, PDR 003 Decision 4).
-// A broad Bash(koinon *) rule does not cover them.
+// claudeCleanupRules cover the Git commands used during cleanup.
 var claudeCleanupRules = []string{
 	"Bash(git worktree prune)",
 	"Bash(git worktree list)",
 }
 
-// openCodeBashAllows are the bash permission keys install offers for OpenCode (#836).
+// openCodeBashAllows are the Bash permission keys for OpenCode.
 var openCodeBashAllows = []string{
 	"koinon guide --agent opencode",
 	"koinon guide --agent opencode --section managed-cycle",
@@ -147,7 +146,7 @@ const agyVerdictRule = `command(regex:^koinon\x20verdict\x20exec\x20--reference\
 // codexVerdictRule is the single native command rule from PDR 005 Decision 3 (#852).
 const codexVerdictRule = `prefix_rule(pattern=["koinon", "verdict", "exec"], decision="allow")`
 
-// codexCleanupRuleEntries are the review-checkout commands install appends to the Codex rules file (#836).
+// codexCleanupRuleEntries are the Codex command rules for cleanup.
 var codexCleanupRuleEntries = []codexCommandRule{
 	codexPrefixRule([]string{"koinon", "review-worktree", "add"}),
 	codexPrefixRule([]string{"koinon", "review-worktree", "clean"}),

@@ -120,8 +120,9 @@ Install and setup offer the commands that remove a review checkout (#836, PDR 00
 `koinon review-worktree remove` on that ID. The managed command checks for live
 processes using the checkout, runs `git worktree remove` on the exact checkout, and
 passes no `--force`. After a merge, `koinon review-worktree delete-branch NAME` deletes one
-merged local branch from the source workspace, `git worktree prune` runs once, and `git worktree list` reports how many linked
-worktrees remain. A checkout that is in use or that Git refuses stays, and the report
+local branch whose tip is merged into the source workspace's `HEAD`. `git worktree prune`
+runs once, and `git worktree list` reports how many linked worktrees remain. A checkout that
+is in use or that Git refuses stays, and the report
 names its path. Known harness files inside the managed checkout may be removed with
 `koinon review-worktree clean ID PATH` (which verifies containment inside that exact
 checkout and refuses traversal, symlinks and tracked files) before the managed remove;
@@ -402,9 +403,7 @@ In `~/.gemini/antigravity-cli/settings.json`, merge:
       "command(regex:^koinon\\x20review-worktree\\x20add\\x20([0-9a-f]{40}|[0-9a-f]{64})$)",
       "command(regex:^koinon\\x20review-worktree\\x20clean\\x20review\\.[0-9]+\\x20([A-Za-z0-9._/-]+|'[^'\\r\\n]+')$)",
       "command(regex:^koinon\\x20review-worktree\\x20remove\\x20review\\.[0-9]+$)",
-      "command(regex:^koinon\\x20review-worktree\\x20delete-branch\\x20[A-Za-z0-9_][A-Za-z0-9_-]*(\\.[A-Za-z0-9_-]+)*(/[A-Za-z0-9_][A-Za-z0-9_-]*(\\.[A-Za-z0-9_-]+)*)*$)",
-      "command(regex:^koinon\\x20review-worktree\\x20apply\\x20review\\.[0-9]+\\x20([A-Za-z0-9._/-]+|'[^'\\r\\n]+')$)",
-      "command(regex:^koinon\\x20review-worktree\\x20checkout\\x20review\\.[0-9]+\\x20([0-9a-f]{40}|[0-9a-f]{64})\\x20([A-Za-z0-9._/-]+|'[^'\\r\\n]+')$)"
+      "command(regex:^koinon\\x20review-worktree\\x20delete-branch\\x20[A-Za-z0-9_][A-Za-z0-9_-]*(\\.[A-Za-z0-9_-]+)*(/[A-Za-z0-9_][A-Za-z0-9_-]*(\\.[A-Za-z0-9_-]+)*)*$)"
     ]
   }
 }
@@ -412,7 +411,7 @@ In `~/.gemini/antigravity-cli/settings.json`, merge:
 
 An individual tool entry is `mcp(koinon/inbox)`. The literal command rules list the
 full guide and the managed-cycle section. The anchored rule covers approved-card execution.
-The other allow entries remove a review checkout. The CLI settings
+The other allow entries cover managed review checkout cleanup. The CLI settings
 location differs from Koinon's default Stop-hook customization
 root, `~/.gemini/config`; put this example in the CLI settings file.
 Install and setup append missing rules to `permissions.allow`. An existing literal command
@@ -422,10 +421,8 @@ every command rule. Both forms leave the existing grant in place.
 For review work, `koinon install` and `koinon setup agy` offer `git diff --check` at a
 terminal (PDR 003, Decision 4). The rule accepts the bare command or one range, `A..B`
 or `A...B`, between two commit names such as `origin/develop` and `HEAD`. It takes
-no path arguments. The same offer includes `koinon review-worktree add`, `koinon review-worktree clean`,
-`koinon review-worktree remove`, `koinon review-worktree apply`,
-`koinon review-worktree checkout`, `koinon review-worktree delete-branch`, `git worktree prune`
-and `git worktree list`.
+no path arguments. The same offer includes the managed `add`, `clean`, `remove` and
+`delete-branch` operations, plus `git worktree prune` and `git worktree list`.
 Raw `git worktree add`, `git worktree remove`, `git diff`, `git checkout`, `git apply`
 and `git -C` stay in agy's normal permission flow. The opt-in review session denies
 those raw commands.
@@ -435,7 +432,8 @@ work Git can invoke a `core.fsmonitor` hook or a `filter.<name>.clean` command c
 in the repository's local Git configuration.
 The commit-range forms compare committed trees and skip the working-tree refresh.
 
-The opt-in review session uses the anchored `koinon review-worktree` rules above.
+The opt-in review session uses four anchored `koinon review-worktree` rules for `add`,
+`remove`, `apply` and `checkout`.
 They match one command at a time. Koinon checks the repository and paths before it runs Git.
 Run each command from the source workspace. Use the ID from `add` for `remove`, `apply`, and
 `checkout`. Use a full local commit hash for `add` and `checkout`. Use a relative path for
