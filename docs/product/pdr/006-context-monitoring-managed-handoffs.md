@@ -173,8 +173,10 @@ until it is enabled again.
   loop. It was unacceptable that Anthropic made that change unannounced."
 - **Decision:** Detect an effective-window shrink when a fresh Claude observation's
   `occupied_tokens / used_percent` (with `used_percent >= 5%`) falls below 80% of the
-  reported `context_window_size`, and clear it automatically upon recovery. Surface detected
-  shrinks and post-update Claude CLI version changes immediately in `koinon doctor`,
+  reported `context_window_size`, and clear it automatically upon recovery. Track the
+  Claude Code CLI version reported by `claude_statusline` (`version`) across fresh
+  observations so a post-update effective-window drop is flagged only on real before/after
+  version evidence, and surface detected shrinks immediately in `koinon doctor`,
   `koinon install --plan`, `koinon context show`, `GET /v1/status`, and the dashboard
   (`Health` and `Sessions`). During interactive `koinon install`, whenever Claude is
   installed and `autoCompactWindow` is absent from `~/.claude/settings.json`, offer to add
@@ -194,9 +196,10 @@ until it is enabled again.
   profiles, so a single family percentage can hand off different models at very different
   token counts. Robert Capps stated (2026-12-03): "It also points out that we need to be
   able to set handoff levels by model, not just by family."
-- **Decision:** Support per-model handoff thresholds (`1..100`, or `0`/`family` to clear)
-  via `koinon context model MODEL THRESHOLD|family`, MCP `context_model_threshold`,
-  `POST /v1/context/model-threshold`, and the dashboard `Settings` page. Precedence is
+- **Decision:** Support per-model handoff thresholds (`1..100`) via
+  `koinon context model MODEL THRESHOLD|family` (the CLI clears with `family` and rejects
+  `0`), MCP `context_model_threshold`, `POST /v1/context/model-threshold`, and the
+  dashboard `Settings` page (API, MCP, and dashboard clear with `0`). Precedence is
   strictly **session, then model, then family**, using the session's fresh observed model
   ID (an unknown or stale model falls back to the family default). `koinon context show`
   and `context_show` report configured model thresholds and each session's `threshold_source`

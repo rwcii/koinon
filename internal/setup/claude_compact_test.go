@@ -67,3 +67,11 @@ func TestClaudeCompactWindowInspectAndSet(t *testing.T) {
 		t.Fatalf("broken file changed: %s", after)
 	}
 }
+
+func TestClaudeStatusExtractsCLIVersion(t *testing.T) {
+	payload := `{"session_id":"claude-ver-1","version":"2.1.336","model":{"id":"claude-fable-5-2","display_name":"Fable"},"context_window":{"context_window_size":1000000,"total_input_tokens":348135,"used_percentage":85,"current_usage":{"input_tokens":100000,"cache_creation_input_tokens":100000,"cache_read_input_tokens":148135}}}`
+	o, display, ok := claudeStatus([]byte(payload), 1_700_000_000_000)
+	if !ok || display != "Fable" || o.Context == nil || o.Context.CLIVersion != "2.1.336" {
+		t.Fatalf("unexpected claudeStatus: ok=%v display=%q obs=%+v", ok, display, o)
+	}
+}

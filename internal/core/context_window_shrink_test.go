@@ -29,34 +29,78 @@ func TestEstimateEffectiveWindowAndShrinkTracking(t *testing.T) {
 		}
 	}
 
-	// Store tracking: detect shrink, flag post-update version change, then clear on recovery.
+	// Store tracking via production observation path (claude_statusline cli_version).
 	s, _ := testStore(t)
-	s.SetClaudeCLIVersion("2.1.335")
-
 	k := Key{"claude", "synthetic-shrink-1"}
 	join(t, s, k.Family, k.ID, "")
 	now := s.now().UnixMilli()
+
+	// 1. Healthy baseline on CLI 2.1.335 (~1M effective).
 	if err := s.Observe(context.Background(), Observation{
 		Caller: k,
 		Model:  &ObservedValue{Source: "claude_statusline", At: now, ID: "claude-fable-5-2"},
 		Context: &ObservedValue{
-			Source: "claude_statusline", At: now,
-			LimitTokens: int64p(1_000_000), UsedTokens: int64p(348_135), OccupiedTokens: int64p(348_135), UsedPercent: float64p(85.0),
+			Source: "claude_statusline", At: now, CLIVersion: "2.1.335",
+			LimitTokens: int64p(1_000_000), UsedTokens: int64p(92_200), OccupiedTokens: int64p(92_200), UsedPercent: float64p(9.2),
 			Epoch: "epoch-1",
 		},
 	}); err != nil {
 		t.Fatal(err)
 	}
-	shrinks := s.WindowShrinks()
-	if len(shrinks) != 1 || shrinks[0].Model != "claude-fable-5-2" || shrinks[0].ReportedTokens != 1_000_000 || shrinks[0].EffectiveTokens != 409_571 {
-		t.Fatalf("shrinks after drop: %+v", shrinks)
+	if got := s.WindowShrinks(); len(got) != 0 {
+		t.Fatalf("healthy baseline should not report shrink: %+v", got)
 	}
 
-	// Updating Claude CLI version marks active Claude shrink as ChangedAfterUpdate.
-	s.SetClaudeCLIVersion("2.1.336")
+	// 2. Size drop on the SAME CLI version (2.1.335 -> 2.1.335): shrink is detected,
+	//    but ChangedAfterUpdate MUST stay false (no version change occurred).
+	if err := s.Observe(context.Background(), Observation{
+		Caller: k,
+		Model:  &ObservedValue{Source: "claude_statusline", At: now + 1000, ID: "claude-fable-5-2"},
+		Context: &ObservedValue{
+			Source: "claude_statusline", At: now + 1000, CLIVersion: "2.1.335",
+			LimitTokens: int64p(1_000_000), UsedTokens: int64p(348_135), OccupiedTokens: int64p(348_135), UsedPercent: float64p(85.0),
+			Epoch: "epoch-2",
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	shrinks := s.WindowShrinks()
+	if len(shrinks) != 1 || shrinks[0].Model != "claude-fable-5-2" || shrinks[0].EffectiveTokens != 409_571 || shrinks[0].ChangedAfterUpdate {
+		t.Fatalf("same-version drop must not claim ChangedAfterUpdate: %+v", shrinks)
+	}
+
+	// 3. Recovery back to ~1M on 2.1.335 clears the shrink and refreshes the healthy baseline.
+	if err := s.Observe(context.Background(), Observation{
+		Caller: k,
+		Model:  &ObservedValue{Source: "claude_statusline", At: now + 2000, ID: "claude-fable-5-2"},
+		Context: &ObservedValue{
+			Source: "claude_statusline", At: now + 2000, CLIVersion: "2.1.335",
+			LimitTokens: int64p(1_000_000), UsedTokens: int64p(92_200), OccupiedTokens: int64p(92_200), UsedPercent: float64p(9.2),
+			Epoch: "epoch-3",
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.WindowShrinks(); len(got) != 0 {
+		t.Fatalf("shrink not cleared on recovery: %+v", got)
+	}
+
+	// 4. Fresh observation after a real CLI update (2.1.335 -> 2.1.336) that drops to ~410k
+	//    sets ChangedAfterUpdate with before/after evidence.
+	if err := s.Observe(context.Background(), Observation{
+		Caller: k,
+		Model:  &ObservedValue{Source: "claude_statusline", At: now + 3000, ID: "claude-fable-5-2"},
+		Context: &ObservedValue{
+			Source: "claude_statusline", At: now + 3000, CLIVersion: "2.1.336",
+			LimitTokens: int64p(1_000_000), UsedTokens: int64p(348_135), OccupiedTokens: int64p(348_135), UsedPercent: float64p(85.0),
+			Epoch: "epoch-4",
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
 	shrinks = s.WindowShrinks()
-	if len(shrinks) != 1 || !shrinks[0].ChangedAfterUpdate || shrinks[0].CLIVersion != "2.1.336" {
-		t.Fatalf("shrinks after CLI update: %+v", shrinks)
+	if len(shrinks) != 1 || !shrinks[0].ChangedAfterUpdate || shrinks[0].PreviousCLIVersion != "2.1.335" || shrinks[0].CLIVersion != "2.1.336" || shrinks[0].PreviousEffectiveTokens < 1_000_000 {
+		t.Fatalf("post-update drop missing before/after evidence: %+v", shrinks)
 	}
 
 	// Non-Claude family does not trigger Claude shrink tracker.
@@ -65,7 +109,7 @@ func TestEstimateEffectiveWindowAndShrinkTracking(t *testing.T) {
 	if err := s.Observe(context.Background(), Observation{
 		Caller: codex,
 		Context: &ObservedValue{
-			Source: "codex_rollout", At: now + 1000,
+			Source: "codex_rollout", At: now + 4000,
 			LimitTokens: int64p(1_000_000), UsedTokens: int64p(348_135), UsedPercent: float64p(85.0),
 			Epoch: "codex-epoch-1",
 		},
@@ -74,22 +118,6 @@ func TestEstimateEffectiveWindowAndShrinkTracking(t *testing.T) {
 	}
 	if got := s.WindowShrinks(); len(got) != 1 {
 		t.Fatalf("non-claude should not add shrink: %+v", got)
-	}
-
-	// Recovery observation clears the shrink automatically.
-	if err := s.Observe(context.Background(), Observation{
-		Caller: k,
-		Model:  &ObservedValue{Source: "claude_statusline", At: now + 2000, ID: "claude-fable-5-2"},
-		Context: &ObservedValue{
-			Source: "claude_statusline", At: now + 2000,
-			LimitTokens: int64p(1_000_000), UsedTokens: int64p(92_200), OccupiedTokens: int64p(92_200), UsedPercent: float64p(9.2),
-			Epoch: "epoch-2",
-		},
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if got := s.WindowShrinks(); len(got) != 0 {
-		t.Fatalf("shrink not cleared on recovery: %+v", got)
 	}
 }
 
@@ -108,7 +136,7 @@ func TestWindowShrinkExposedInStatusAndContextShow(t *testing.T) {
 		Caller: k,
 		Model:  &ObservedValue{Source: "claude_statusline", At: now, ID: "claude-fable-5-2"},
 		Context: &ObservedValue{
-			Source: "claude_statusline", At: now,
+			Source: "claude_statusline", At: now, CLIVersion: "2.1.336",
 			LimitTokens: int64p(1_000_000), UsedTokens: int64p(348_135), OccupiedTokens: int64p(348_135), UsedPercent: float64p(85.0),
 			Epoch: "epoch-http",
 		},

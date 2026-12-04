@@ -73,6 +73,8 @@ type ObservedValue struct {
 	UsedPercent    *float64 `json:"used_percent,omitempty"`
 	OccupiedTokens *int64   `json:"occupied_tokens,omitempty"`
 	UsageAvailable *bool    `json:"usage_available,omitempty"`
+	// CLIVersion is the Claude Code version reported by claude_statusline (#911).
+	CLIVersion string `json:"cli_version,omitempty"`
 	// Epoch is the native session of a context value: the Claude transcript or the Codex
 	// thread that the reporter read (#196). The store keeps it private; no view shows it.
 	Epoch string `json:"epoch,omitempty"`
@@ -222,6 +224,9 @@ func (v *ObservedValue) valid(group string, now int64) bool {
 	}
 	if v.OccupiedTokens != nil && (group != "context" || v.Source != "claude_statusline" ||
 		*v.OccupiedTokens <= 0 || *v.OccupiedTokens > maxSafeInt) {
+		return false
+	}
+	if v.CLIVersion != "" && (group != "context" || v.Source != "claude_statusline" || !cliVersionPattern.MatchString(v.CLIVersion)) {
 		return false
 	}
 	switch group {

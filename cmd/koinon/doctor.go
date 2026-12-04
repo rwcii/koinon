@@ -110,12 +110,6 @@ func doctorCommand(ctx context.Context, args []string, out io.Writer) error {
 				WindowShrinks []core.WindowShrink `json:"window_shrinks"`
 			}
 			if json.Unmarshal(raw, &status) == nil {
-				for i := range status.WindowShrinks {
-					if report.ClaudeUpdated && status.WindowShrinks[i].Family == "claude" {
-						status.WindowShrinks[i].ChangedAfterUpdate = true
-						status.WindowShrinks[i].CLIVersion = report.ClaudeCLIVersion
-					}
-				}
 				report.WindowShrinks = status.WindowShrinks
 			}
 		}
@@ -152,7 +146,11 @@ func doctorCommand(ctx context.Context, args []string, out io.Writer) error {
 		}
 		updateNote := ""
 		if sh.ChangedAfterUpdate {
-			updateNote = " [changed after Claude Code update]"
+			if sh.PreviousCLIVersion != "" && sh.CLIVersion != "" {
+				updateNote = fmt.Sprintf(" [changed after Claude Code update %s -> %s, was ~%d tokens]", sh.PreviousCLIVersion, sh.CLIVersion, sh.PreviousEffectiveTokens)
+			} else {
+				updateNote = " [changed after Claude Code update]"
+			}
 		}
 		fmt.Fprintf(out, "Effective context window shrink: %s (%s) ~%d effective tokens vs %d reported (%.1f%% at %d tokens)%s\n",
 			sh.Family, model, sh.EffectiveTokens, sh.ReportedTokens, sh.UsedPercent, sh.OccupiedTokens, updateNote)
