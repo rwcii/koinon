@@ -66,6 +66,12 @@ func TestPreflightReceiptReusesContentAndBindsPublicationToHead(t *testing.T) {
 	if err := os.WriteFile(runs[1], []byte("altered report"), 0600); err != nil {
 		t.Fatal(err)
 	}
+	if out, err := publish(); err != nil || !strings.Contains(out, "already posted") {
+		t.Fatalf("later damaged receipt blocked verified approval: %v %s", err, out)
+	}
+	if err := os.WriteFile(runs[0], []byte("altered report"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	if out, err := publish(); err == nil || !strings.Contains(out, "receipt security evidence has changed") {
 		t.Fatalf("published damaged evidence: %v %s", err, out)
 	}
@@ -287,6 +293,79 @@ func TestPreflightPublishLabelsAuthorRedactedPublicReport(t *testing.T) {
 	} {
 		if !strings.Contains(comments, want) {
 			t.Fatalf("comment missing %q:\n%s", want, comments)
+		}
+	}
+}
+
+func TestPreflightPublishIgnoresLaterUnreadableReceipt(t *testing.T) {
+	e := newGateEnv(t)
+	repo, head, _ := publishRepository(t, e)
+	reports := t.TempDir()
+	env := []string{"PREFLIGHT_REPORTS=" + reports}
+	if out, err := e.run(t, repo, "preflight-run.sh", env, "--base", "origin/develop"); err != nil {
+		t.Fatalf("initial complete review failed: %v %s", err, out)
+	}
+	if out, err := e.run(t, repo, "preflight-run.sh", append(env, "PREFLIGHT_MODEL=model-b"), "--base", "origin/develop"); err != nil {
+		t.Fatalf("second complete review failed: %v %s", err, out)
+	}
+	codeFiles, _ := filepath.Glob(filepath.Join(reports, head, "*", "code.md"))
+	if len(codeFiles) != 2 {
+		t.Fatalf("code.md files: %v", codeFiles)
+	}
+	// Make the newer receipt's artifact unreadable (replace file with a directory so it fails under any UID).
+	if err := os.Remove(codeFiles[1]); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(codeFiles[1], 0700); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := e.run(t, repo, "preflight-publish.sh", env, "42"); err != nil ||
+		!strings.Contains(out, "success on "+head) {
+		t.Fatalf("later unreadable receipt stopped verified approval: %v %s", err, out)
+	}
+}
+
+func TestPreflightPublishOmitsUnverifiedEvidenceForFailedLens(t *testing.T) {
+	e := newGateEnv(t)
+	repo, head, _ := publishRepository(t, e)
+	reports := t.TempDir()
+	env := []string{"PREFLIGHT_REPORTS=" + reports}
+	e.write(t, "verdict-code", "NONE")
+	if out, err := e.run(t, repo, "preflight-run.sh", env, "--base", "origin/develop"); err == nil ||
+		!strings.Contains(out, "code failed") {
+		t.Fatalf("review with missing VERDICT did not fail: %v %s", err, out)
+	}
+	codeFiles, _ := filepath.Glob(filepath.Join(reports, head, "*", "code.md"))
+	if len(codeFiles) != 1 {
+		t.Fatalf("expected unverified code.md on disk for NONE verdict, got: %v", codeFiles)
+	}
+	publicPath := filepath.Join(filepath.Dir(codeFiles[0]), "code.public.md")
+	if err := os.WriteFile(publicPath, []byte("Unverified public copy text.\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := e.run(t, repo, "preflight-publish.sh", env, "42"); err != nil ||
+		!strings.Contains(out, "failure on "+head) {
+		t.Fatalf("failed-lens receipt did not publish failure: %v %s", err, out)
+	}
+	comments := e.read("comments.json")
+	for _, want := range []string{
+		"NOT APPROVED",
+		"| code | failed (the report has no last VERDICT line) | unknown | unknown |",
+		"| security | approve | 10 | 2 |",
+		"Synthetic security report.",
+	} {
+		if !strings.Contains(comments, want) {
+			t.Fatalf("comment missing %q:\n%s", want, comments)
+		}
+	}
+	for _, forbidden := range []string{
+		"Synthetic code report.",
+		"Unverified public copy text.",
+		"code report",
+		"author-redacted copy",
+	} {
+		if strings.Contains(comments, forbidden) {
+			t.Fatalf("comment leaked unverified failed-lens evidence %q:\n%s", forbidden, comments)
 		}
 	}
 }

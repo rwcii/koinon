@@ -69,12 +69,6 @@ for result in "$reports/$head"/*/result.json; do
 				incomplete_dir=$candidate_dir
 			fi
 		else
-			case $verify_err in
-			*"has changed"* | *"does not match the completed review"* | *"no completed "*)
-				printf '%s\n' "$verify_err" >&2
-				die "could not verify the review receipt for $head"
-				;;
-			esac
 			last_verify_err=$verify_err
 			receipt_dir=$candidate_dir
 		fi
@@ -128,8 +122,15 @@ report_path() {
 	fi
 	printf '%s\n' "$report"
 }
+lens_is_failed() {
+	[ -n "$receipt_dir" ] &&
+		jq -e --arg l "$1" '.lenses[] | select(.lens == $l and .verdict == "failed")' "$result" >/dev/null
+}
 lenses=$(jq -er '.lenses[].lens | select(test("^[a-z][a-z0-9-]*$"))' "$result")
 for lens in $lenses; do
+	if lens_is_failed "$lens"; then
+		continue
+	fi
 	report=$(report_path "$lens")
 	[ ! -e "$report" ] || sh "$checker" "$report" || die "report check failed for $report; see the check output"
 done
@@ -216,13 +217,16 @@ trap 'exit 130' INT TERM
 		verdict=$(jq -r --arg l "$lens" '.lenses[] | select(.lens == $l) | .verdict + (if .reason != "" then " (" + .reason + ")" else "" end)' "$result")
 		tokens_in=unknown
 		tokens_out=unknown
-		if [ -f "$dir/$lens.usage.json" ]; then
+		if ! lens_is_failed "$lens" && [ -f "$dir/$lens.usage.json" ]; then
 			tokens_in=$(jq -r '.usage | if type == "object" then (.input_tokens // "unknown") else "unknown" end' "$dir/$lens.usage.json" 2>/dev/null || echo unknown)
 			tokens_out=$(jq -r '.usage | if type == "object" then (.output_tokens // "unknown") else "unknown" end' "$dir/$lens.usage.json" 2>/dev/null || echo unknown)
 		fi
 		echo "| $lens | $verdict | $tokens_in | $tokens_out |"
 	done
 	for lens in $lenses; do
+		if lens_is_failed "$lens"; then
+			continue
+		fi
 		echo
 		report=$(report_path "$lens")
 		if [ -n "$receipt_dir" ] && [ -f "$dir/$lens.public.md" ]; then
