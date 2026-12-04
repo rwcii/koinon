@@ -633,6 +633,13 @@ calling session). Without `peer`, a request with a caller names the caller's own
   and `enabled` (boolean) and applies them at the session's and the Enable's current revisions.
 - `POST /v1/context/threshold` (`context_threshold`, `koinon context threshold`) takes `peer`
   and `threshold` 0 to 100, as `context-threshold`.
+- `POST /v1/context/model-threshold` (`context_model_threshold`, `koinon context model`) takes
+  `model` (valid observed model ID) and `threshold` 0 to 100 (0 clears back to the family
+  default), as `context-model-threshold` (#912). Precedence is `session`, then `model`, then
+  `family`; `POST /v1/context/show` returns `models` and `window_shrinks` (when active)
+  alongside `families` and `sessions`, and each session view reports `threshold_source` as
+  `session`, `model`, or `family`, plus `effective_window_tokens` and `window_shrunk` (#911).
+  `GET /v1/status` also includes `window_shrinks` when active.
 
 No route, command or MCP tool answers a native dialog: the Sessions page does, or keys in the
 session's own pane (#391).

@@ -39,7 +39,7 @@ func TestContextSessionThreshold(t *testing.T) {
 	if err != nil || e.Enabled || e.Revision != 1 || e.Threshold != 40 || enableOf() != e {
 		t.Fatalf("first threshold: %+v %v %+v", e, err, enableOf())
 	}
-	if p := s.sessionContextPolicy("claude", enableOf()); p.Threshold != 40 || p.Mode != ContextHandoffCycle {
+	if p := s.sessionContextPolicy(k, enableOf(), s.now().UnixMilli()); p.Threshold != 40 || p.Mode != ContextHandoffCycle {
 		t.Fatalf("policy: %+v", p)
 	}
 	on, err := s.SetContextEnableNow(roomCtx("context-enable"), a.Name, true)
@@ -67,7 +67,7 @@ func TestContextSessionThreshold(t *testing.T) {
 	if row := s.contextRowOf(session, enableOf(), now); !row.Eligible || row.Threshold != 40 {
 		t.Fatalf("at 40%%: %+v", row)
 	}
-	if e, err := s.SetContextThreshold(roomCtx("context-threshold"), a.Name, 0); err != nil || e.Threshold != 0 || s.sessionContextPolicy("claude", enableOf()).Threshold != contextDefaultThreshold {
+	if e, err := s.SetContextThreshold(roomCtx("context-threshold"), a.Name, 0); err != nil || e.Threshold != 0 || s.sessionContextPolicy(k, enableOf(), now).Threshold != contextDefaultThreshold {
 		t.Fatalf("back to the family: %+v %v", e, err)
 	}
 	if row := s.contextRowOf(session, enableOf(), now); row.Reason != "below_threshold" || row.Threshold != contextDefaultThreshold {

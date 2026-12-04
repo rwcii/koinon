@@ -53,8 +53,10 @@ var toolList = []map[string]any{
 			"threshold": map[string]any{"type": "integer", "minimum": 1, "maximum": 100}}, "target_family", "mode", "threshold")},
 	{"name": "context_enable", "description": "Turn the managed handoff cycle on or off for a session, by its peer name; without peer, for this session. The audit log records the change with this session as its origin.",
 		"inputSchema": object(map[string]any{"peer": text, "enabled": map[string]any{"type": "boolean"}}, "enabled")},
-	{"name": "context_threshold", "description": "Set a session's own context threshold, 1 to 100 percent of the context limit, or 0 to use its family's threshold; by peer name, or without peer for this session. The audit log records the change with this session as its origin.",
+	{"name": "context_threshold", "description": "Set a session's own context threshold, 1 to 100 percent of the context limit, or 0 to use its model or family threshold; by peer name, or without peer for this session. The audit log records the change with this session as its origin.",
 		"inputSchema": object(map[string]any{"peer": text, "threshold": map[string]any{"type": "integer", "minimum": 0, "maximum": 100}}, "threshold")},
+	{"name": "context_model_threshold", "description": "Set a model's context handoff threshold, 1 to 100 percent of the context limit, or 0 to clear it back to the family threshold (#912). Precedence is session > model > family. The audit log records the change with this session as its origin.",
+		"inputSchema": object(map[string]any{"model": text, "threshold": map[string]any{"type": "integer", "minimum": 0, "maximum": 100}}, "model", "threshold")},
 	{"name": "library_list", "description": "List the installed skill and setup catalog, with metadata for this session's family. Page with next_after.",
 		"inputSchema": object(map[string]any{"after": text, "limit": map[string]any{"type": "integer", "minimum": 0, "maximum": 32}})},
 	{"name": "library_read", "description": "Read one installed catalog item by item_id, including its exact canonical content and family-specific destination metadata. Reading inspects no project or native-home files and records no adoption decision.",
@@ -303,6 +305,16 @@ func (s *server) call(ctx context.Context, raw json.RawMessage) map[string]any {
 			err = errors.New("missing threshold")
 		}
 		body["peer"], body["threshold"] = a.Peer, a.Threshold
+	case "context_model_threshold":
+		var a struct {
+			Model     string `json:"model"`
+			Threshold *int64 `json:"threshold"`
+		}
+		err, path = decodeArgs(p.Arguments, &a), "/v1/context/model-threshold"
+		if err == nil && (a.Model == "" || a.Threshold == nil) {
+			err = errors.New("missing model or threshold")
+		}
+		body["model"], body["threshold"] = a.Model, a.Threshold
 	case "peer_status":
 		var a struct {
 			Peer *string `json:"peer"`

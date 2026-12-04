@@ -580,7 +580,8 @@ func (s *Store) stepCompaction(ctx context.Context, c cycleRow, t CycleTarget, a
 	// threshold, or a reading that no longer selects it, ends it before any input. The fence
 	// holds the mode and threshold through the input, so the confirmation compares with the
 	// threshold in force at the send.
-	policy, e, now := s.sessionContextPolicy(c.Family, enables[k]), s.contextEvidence(k), s.now().UnixMilli()
+	now := s.now().UnixMilli()
+	policy, e := s.sessionContextPolicy(k, enables[k], now), s.contextEvidence(k)
 	switch reason := compactionStale(c, policy, e, now); reason {
 	case "":
 	case "context_unknown", "confirmation_stale":
@@ -647,7 +648,7 @@ func (s *Store) compactionPolicyHolds(ctx context.Context, q querier, c cycleRow
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return false, err
 	}
-	policy := s.sessionContextPolicy(c.Family, ContextEnable{Threshold: threshold})
+	policy := s.sessionContextPolicy(Key{c.Family, c.SessionID}, ContextEnable{Threshold: threshold}, s.now().UnixMilli())
 	return policy.Mode == ContextNativeCompaction && policy.Threshold == c.Threshold, nil
 }
 

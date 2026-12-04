@@ -354,6 +354,15 @@ func (s *Store) Observe(ctx context.Context, o Observation) error {
 				current[group] = previous
 			}
 		}
+		if o.Context != nil {
+			model := ""
+			if m, ok := current["model"]; ok && now-m.seen <= observationFreshness["model"].Milliseconds() {
+				model = m.ID
+			}
+			if ctxStored, ok := current["context"]; ok {
+				s.recordWindowObservationLocked(o.Caller, ctxStored.ObservedValue, model, now)
+			}
+		}
 		return nil
 	}()
 	if err == nil && o.Context != nil {
@@ -454,6 +463,17 @@ type PeerNaming struct {
 	Reason string `json:"reason"`
 	Target string `json:"target"`
 	At     int64  `json:"at"`
+}
+
+// observedModelID returns the session's fresh observed model ID, or "" when absent or stale (#912).
+func (s *Store) observedModelID(k Key, now int64) string {
+	s.observed.mu.Lock()
+	v, found := s.observed.byKey[k]["model"]
+	s.observed.mu.Unlock()
+	if !found || now-v.seen > observationFreshness["model"].Milliseconds() {
+		return ""
+	}
+	return v.ID
 }
 
 // namingOf returns the current naming result of an active session, or nil when none is

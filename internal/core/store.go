@@ -195,9 +195,10 @@ type Store struct {
 	settings settingsState
 	library  libraryState
 	// contextPolicy holds the family context policy in force (#196); latches remembers
-	// selected crossings per native epoch.
+	// selected crossings per native epoch; shrinks tracks Claude effective-window shrinks (#911).
 	contextPolicy contextPolicyState
 	latches       contextLatches
+	shrinks       windowShrinkTracker
 	// paneSeen holds what each unfinished cycle's last pane inspection saw, for the reason of
 	// a stage timeout (#417).
 	paneSeen paneSeen

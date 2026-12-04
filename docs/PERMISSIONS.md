@@ -151,6 +151,7 @@ State-changing tools send messages, advance acknowledgements or write shared wor
 | `context_set` | Set a family's context mode and threshold; the audit log names this session. |
 | `context_enable` | Turn a session's managed handoff cycle on or off; the audit log names this session. |
 | `context_threshold` | Set or clear a session's own context threshold; the audit log names this session. |
+| `context_model_threshold` | Set or clear a per-model context handoff threshold; the audit log names this session. |
 | `memory_ack` | Advance the memory cursor after processing all pages/deltas. |
 | `memory_record` | Write a memory entry. |
 | `decision_create` | Create a decision-board item for the maintainer, who gives the verdict in the dashboard or a maintainer client. |

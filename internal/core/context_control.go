@@ -20,17 +20,20 @@ const PickupBudgetTokens = 20_000
 // ContextSessionView is one active session's context-cycle settings and trigger state, as
 // koinon context show and context_show report them. It holds no epoch, host or pane.
 type ContextSessionView struct {
-	Peer           string   `json:"peer"`
-	Family         string   `json:"family"`
-	Enabled        bool     `json:"enabled"`
-	EnableRevision int64    `json:"enable_revision"`
-	Mode           string   `json:"mode"`
-	Threshold      int64    `json:"threshold"`
-	LimitTokens    *int64   `json:"limit_tokens,omitempty"`
-	UsedTokens     *int64   `json:"used_tokens,omitempty"`
-	UsedPercent    *float64 `json:"used_percent,omitempty"`
-	OccupiedTokens *int64   `json:"occupied_tokens,omitempty"`
-	// ThresholdSource is "session" for the session's own threshold, otherwise "family".
+	Peer                  string   `json:"peer"`
+	Family                string   `json:"family"`
+	Model                 string   `json:"model,omitempty"`
+	Enabled               bool     `json:"enabled"`
+	EnableRevision        int64    `json:"enable_revision"`
+	Mode                  string   `json:"mode"`
+	Threshold             int64    `json:"threshold"`
+	LimitTokens           *int64   `json:"limit_tokens,omitempty"`
+	UsedTokens            *int64   `json:"used_tokens,omitempty"`
+	UsedPercent           *float64 `json:"used_percent,omitempty"`
+	OccupiedTokens        *int64   `json:"occupied_tokens,omitempty"`
+	EffectiveWindowTokens *int64   `json:"effective_window_tokens,omitempty"`
+	WindowShrunk          bool     `json:"window_shrunk,omitempty"`
+	// ThresholdSource is "session", "model", or "family" (#912).
 	ThresholdSource string `json:"threshold_source"`
 	Available       bool   `json:"available"`
 	Unavailable     string `json:"unavailable,omitempty"`
@@ -96,12 +99,24 @@ func (s *Store) ContextShow(ctx context.Context, after string) ([]ContextFamilyP
 		}
 		row := s.contextRowOf(session, enables[k], now)
 		evidence := s.contextEvidence(k)
-		v := ContextSessionView{Peer: session.Name, Family: session.Family, Enabled: row.Enable.Enabled, EnableRevision: row.Enable.Revision,
+		v := ContextSessionView{Peer: session.Name, Family: session.Family, Model: row.Model, Enabled: row.Enable.Enabled, EnableRevision: row.Enable.Revision,
 			Mode: row.Mode, Threshold: row.Threshold, LimitTokens: evidence.LimitTokens, UsedTokens: evidence.UsedTokens, UsedPercent: evidence.UsedPercent,
-			OccupiedTokens: evidence.OccupiedTokens, ThresholdSource: "family", Available: row.Available, Unavailable: row.Unavailable,
+			OccupiedTokens: evidence.OccupiedTokens, ThresholdSource: row.ThresholdSource, Available: row.Available, Unavailable: row.Unavailable,
 			UnavailableStep: row.UnavailableStep, Eligible: row.Eligible, Reason: row.Reason}
-		if row.Enable.Threshold > 0 {
-			v.ThresholdSource = "session"
+		if v.ThresholdSource == "" {
+			v.ThresholdSource = "family"
+		}
+		if evidence.LimitTokens != nil && evidence.UsedPercent != nil {
+			var occ int64
+			if evidence.OccupiedTokens != nil && *evidence.OccupiedTokens > 0 {
+				occ = *evidence.OccupiedTokens
+			} else if evidence.UsedTokens != nil && *evidence.UsedTokens > 0 {
+				occ = *evidence.UsedTokens
+			}
+			if eff, shrunk := EstimateEffectiveWindow(*evidence.LimitTokens, occ, *evidence.UsedPercent); eff > 0 {
+				v.EffectiveWindowTokens = &eff
+				v.WindowShrunk = shrunk
+			}
 		}
 		if row.Managed != nil {
 			v.CycleID, v.CycleRevision, v.CycleState, v.Dialog = row.Managed.ID, row.Managed.Revision, row.Managed.State, row.Dialog
@@ -178,7 +193,10 @@ func (d *Daemon) contextRoutes(mux *http.ServeMux) {
 			failure(w, err)
 			return
 		}
-		reply := map[string]any{"ok": true, "families": families, "sessions": sessions}
+		reply := map[string]any{"ok": true, "families": families, "models": d.store.ContextModelPolicies(), "sessions": sessions}
+		if shrinks := d.store.WindowShrinks(); len(shrinks) > 0 {
+			reply["window_shrinks"] = shrinks
+		}
 		if next != "" {
 			reply["next_after"] = next
 		}
@@ -259,5 +277,31 @@ func (d *Daemon) contextRoutes(mux *http.ServeMux) {
 			func(ctx context.Context) (any, error) {
 				return d.store.SetContextThreshold(ctx, peer, *request.Threshold)
 			})
+	})
+	mux.HandleFunc("POST /v1/context/model-threshold", func(w http.ResponseWriter, r *http.Request) {
+		var request struct {
+			Caller    *Key   `json:"caller"`
+			Model     string `json:"model"`
+			Threshold *int64 `json:"threshold"`
+		}
+		if err := decode(w, r, &request); err != nil {
+			failure(w, err)
+			return
+		}
+		from, _, err := origin(r.Context(), request.Caller, "")
+		if err == nil && (request.Threshold == nil || !validContextModel(request.Model)) {
+			err = ErrInvalid
+		}
+		if err != nil {
+			failure(w, err)
+			return
+		}
+		target := "context model " + request.Model + " threshold " + strconv.FormatInt(*request.Threshold, 10)
+		if *request.Threshold == 0 {
+			target = "context model " + request.Model + " threshold family"
+		}
+		change(w, r, "context-model-threshold", target, from, func(ctx context.Context) (any, error) {
+			return d.store.SetContextModelThreshold(ctx, request.Model, *request.Threshold)
+		})
 	})
 }

@@ -223,7 +223,13 @@ func TestInstallAsksAtTerminal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"Set up Koinon for codex?", "Set up Koinon for agy?", "Add them to /cfg/claude?", "Add them to /cfg/codex?"}
+	want := []string{
+		"Set up Koinon for codex?",
+		"Set up Koinon for agy?",
+		"Add them to /cfg/claude?",
+		"Add them to /cfg/codex?",
+		"Add \"autoCompactWindow\": 1000000 to " + filepath.Join(e.o.ClaudeConfig, "settings.json") + "? (Consequence: larger requests, more cost, and higher latency per turn.)",
+	}
 	if !slices.Equal(questions, want) {
 		t.Fatalf("questions %q", questions)
 	}

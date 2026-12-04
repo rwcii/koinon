@@ -76,16 +76,34 @@ func versionCommand(out io.Writer) error {
 // (#551). The whole plan is checked before anything is printed, so a failed check prints no
 // step.
 func planCommand(ctx context.Context, o install.Options, out io.Writer) error {
-	steps, err := install.Plan(ctx, o)
+	result, err := install.PlanSteps(ctx, o)
 	if err != nil {
 		return coded(err)
 	}
-	if len(steps) == 0 {
-		_, err = fmt.Fprintln(out, install.Current)
-		return err
+	if len(result.Steps) == 0 {
+		if _, err = fmt.Fprintln(out, install.Current); err != nil {
+			return err
+		}
+	} else {
+		steps := make([]string, 0, len(result.Steps))
+		for _, s := range result.Steps {
+			steps = append(steps, s.Command)
+		}
+		if _, err = fmt.Fprintln(out, strings.Join(steps, "\n")); err != nil {
+			return err
+		}
 	}
-	_, err = fmt.Fprintln(out, strings.Join(steps, "\n"))
-	return err
+	for _, sh := range result.WindowShrinks {
+		model := sh.Model
+		if model == "" {
+			model = sh.Family
+		}
+		if _, err = fmt.Fprintf(out, "Note: effective context window shrink on %s (~%d effective tokens vs %d reported). Run `koinon doctor` or `koinon install` to check autoCompactWindow.\n",
+			model, sh.EffectiveTokens, sh.ReportedTokens); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // planJSONCommand prints the plan with the reason for each step as one JSON object (#745).

@@ -1,0 +1,69 @@
+package setup
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestClaudeCompactWindowInspectAndSet(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "settings.json")
+
+	// Absent file -> state absent.
+	if got := InspectClaudeCompactWindow(dir); got.State != "absent" || got.Path != path {
+		t.Fatalf("missing file: %+v", got)
+	}
+
+	// Preserves existing keys when adding autoCompactWindow: 1000000.
+	initial := "{\n  \"statusLine\": {\"type\": \"command\", \"command\": \"/usr/local/bin/status\"},\n  \"permissions\": {\"allow\": [\"Bash(go test)\"]}\n}\n"
+	if err := os.WriteFile(path, []byte(initial), 0600); err != nil {
+		t.Fatal(err)
+	}
+	res, err := SetClaudeCompactWindow(dir, ClaudeAutoCompactWindow)
+	if err != nil || res.State != "added" || res.Current == nil || *res.Current != ClaudeAutoCompactWindow {
+		t.Fatalf("set: %+v %v", res, err)
+	}
+	data, _ := os.ReadFile(path)
+	var parsed map[string]any
+	if err := json.Unmarshal(data, &parsed); err != nil {
+		t.Fatalf("invalid json: %v\n%s", err, data)
+	}
+	if parsed["autoCompactWindow"] != float64(ClaudeAutoCompactWindow) || parsed["statusLine"] == nil || parsed["permissions"] == nil {
+		t.Fatalf("settings lost keys: %s", data)
+	}
+
+	// Second call is a no-op ("present").
+	if res2, err := SetClaudeCompactWindow(dir, ClaudeAutoCompactWindow); err != nil || res2.State != "present" {
+		t.Fatalf("repeat: %+v %v", res2, err)
+	}
+
+	// Different existing value is left untouched (#449 rule).
+	custom := "{\n  \"autoCompactWindow\": 600000\n}\n"
+	if err := os.WriteFile(path, []byte(custom), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if got := InspectClaudeCompactWindow(dir); got.State != "different" || got.Current == nil || *got.Current != 600000 {
+		t.Fatalf("inspect different: %+v", got)
+	}
+	if res3, err := SetClaudeCompactWindow(dir, ClaudeAutoCompactWindow); err != nil || res3.State != "different" {
+		t.Fatalf("set different: %+v %v", res3, err)
+	}
+	if after, _ := os.ReadFile(path); string(after) != custom {
+		t.Fatalf("different value modified: %s", after)
+	}
+
+	// Invalid JSON is refused without modifying the file.
+	broken := "{not-json"
+	if err := os.WriteFile(path, []byte(broken), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if res4, err := SetClaudeCompactWindow(dir, ClaudeAutoCompactWindow); err == nil || res4.State != "error" {
+		t.Fatalf("broken json accepted: %+v %v", res4, err)
+	}
+	if after, _ := os.ReadFile(path); string(after) != broken || !strings.Contains(InspectClaudeCompactWindow(dir).State, "error") {
+		t.Fatalf("broken file changed: %s", after)
+	}
+}
