@@ -954,15 +954,16 @@ func TestCodexProjectCheckRules(t *testing.T) {
 	if covered, err := Permissions(o, false); err != nil || covered.Outcome != "present" {
 		t.Fatalf("shorter prefix cover: %+v, %v", covered, err)
 	}
-	// Upgrading from the legacy managed raw gofmt rule replaces only that exact line and
-	// preserves user-owned entries (such as a custom gofmt rule).
+	// Upgrading from the legacy managed raw gofmt rule offers and removes only that exact
+	// line while preserving user-owned entries (such as a custom gofmt rule).
 	userOwned := "prefix_rule(pattern=['gofmt', '-l'], decision='allow') # user-owned\n"
 	upgradeSeed := codexVerdictRule + "\n" + legacyCodexGofmtRule + "\n" + userOwned
 	if err := os.WriteFile(rulesPath, []byte(upgradeSeed), 0600); err != nil {
 		t.Fatal(err)
 	}
+	wantUpgrade := append(slices.Clone(want), legacyCodexGofmtRemoval)
 	upgraded, err := Permissions(o, true)
-	if err != nil || upgraded.Outcome != "added" || !slices.Equal(upgraded.Added, want) {
+	if err != nil || upgraded.Outcome != "added" || !slices.Equal(upgraded.Added, wantUpgrade) {
 		t.Fatalf("upgrade from legacy gofmt: %+v, %v", upgraded, err)
 	}
 	afterUpgrade, err := os.ReadFile(rulesPath)
@@ -977,6 +978,34 @@ func TestCodexProjectCheckRules(t *testing.T) {
 	}
 	if !strings.Contains(string(afterUpgrade), `prefix_rule(pattern=["koinon", "check-run", "gofmt", "-l", "."], decision="allow")`) {
 		t.Fatalf("check-run gofmt rule was not added:\n%s", afterUpgrade)
+	}
+	// Even when a shorter koinon check-run prefix already covers all four checks, the exact
+	// legacy managed raw gofmt rule is still explicitly offered as a migration and removed.
+	coveredWithLegacy := codexVerdictRule + "\n" +
+		"prefix_rule(pattern=['koinon', 'check-run'], decision='allow')\n" +
+		legacyCodexGofmtRule + "\n" +
+		userOwned
+	if err := os.WriteFile(rulesPath, []byte(coveredWithLegacy), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if offered, err := Permissions(o, false); err != nil || offered.Outcome != "missing" || !slices.Equal(offered.Missing, []string{legacyCodexGofmtRemoval}) {
+		t.Fatalf("covered with legacy offer: %+v, %v", offered, err)
+	}
+	if migrated, err := Permissions(o, true); err != nil || migrated.Outcome != "added" || !slices.Equal(migrated.Added, []string{legacyCodexGofmtRemoval}) {
+		t.Fatalf("covered with legacy migrate: %+v, %v", migrated, err)
+	}
+	afterMigrate, err := os.ReadFile(rulesPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(afterMigrate), legacyCodexGofmtRule) {
+		t.Fatalf("legacy managed gofmt rule remained after covered migration:\n%s", afterMigrate)
+	}
+	if !strings.Contains(string(afterMigrate), "prefix_rule(pattern=['koinon', 'check-run'], decision='allow')\n") || !strings.Contains(string(afterMigrate), userOwned) {
+		t.Fatalf("existing rules were not preserved after covered migration:\n%s", afterMigrate)
+	}
+	if clean, err := Permissions(o, false); err != nil || clean.Outcome != "present" {
+		t.Fatalf("after covered migration: %+v, %v", clean, err)
 	}
 	if err := os.WriteFile(rulesPath, []byte(codexVerdictRule+"\n"), 0600); err != nil {
 		t.Fatal(err)

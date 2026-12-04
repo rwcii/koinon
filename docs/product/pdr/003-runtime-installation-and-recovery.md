@@ -621,12 +621,12 @@ and Decision 6 gives what it then reports.
   `prefix_rule(pattern=["koinon", "check-run", ...], decision="allow")` for all four listed
   checks, including `gofmt -l .` (`internal/setup/permissions.go`), because a direct
   `gofmt -l .` prefix rule allows extra operands such as `gofmt -l . extra.go`. On upgrade from
-  v0.13.8, `koinon install` and `koinon setup codex` remove only the exact Koinon-managed
-  `prefix_rule(pattern=["gofmt", "-l", "."], decision="allow")` line from
-  `$CODEX_HOME/rules/koinon.rules` when adding `koinon check-run gofmt -l .`; user-owned
-  entries (custom `gofmt` prefix rules or rules in other `.rules` files) remain untouched, and
-  any remaining direct `gofmt` prefix rule retains its trailing-operand scope until the user
-  removes it.
+  v0.13.8, `koinon install` and `koinon setup codex` explicitly offer to remove only the exact
+  Koinon-managed `prefix_rule(pattern=["gofmt", "-l", "."], decision="allow")` line from
+  `$CODEX_HOME/rules/koinon.rules` (even when wrapper coverage already exists via a shorter
+  `koinon check-run` prefix); user-owned entries (custom `gofmt` prefix rules or rules in other
+  `.rules` files) remain untouched, and any remaining direct `gofmt` prefix rule retains its
+  trailing-operand scope until the user removes it.
 - **Native proof (2026-12-04, Linux `codex-cli 0.173.0`, `go1.26.6 linux/amd64`):** In an
   isolated `codex execpolicy check --rules TMPFILE` run (no real Codex settings modified),
   `koinon check-run go test ./...`, `koinon check-run go test -race -timeout 30m ./...`,

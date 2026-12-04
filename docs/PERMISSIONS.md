@@ -324,12 +324,13 @@ worktree's `.koinon/skills/check.md`, rejects any extra flag or trailing operand
 executes the fixed argv directly without a shell. An existing shorter allow prefix (such as
 `["koinon", "check-run"]`) covers the rule and stays in place.
 
-On upgrade from v0.13.8, `koinon install` and `koinon setup codex` replace the exact
-Koinon-managed `prefix_rule(pattern=["gofmt", "-l", "."], decision="allow")` line in
-`$CODEX_HOME/rules/koinon.rules` with the `koinon check-run gofmt -l .` rule. User-owned
-entries (such as custom `gofmt` prefix rules or rules in other `.rules` files) are preserved
-untouched; any remaining direct `gofmt` prefix rule continues to permit extra operands after
-its prefix until removed by the user.
+On upgrade from v0.13.8, `koinon install` and `koinon setup codex` explicitly offer to
+remove the exact Koinon-managed `prefix_rule(pattern=["gofmt", "-l", "."], decision="allow")`
+line from `$CODEX_HOME/rules/koinon.rules` (even when `koinon check-run` is already covered by
+an existing rule) while adding any missing `koinon check-run` rules. User-owned entries (such
+as custom `gofmt` prefix rules or rules in other `.rules` files) are preserved untouched; any
+remaining direct `gofmt` prefix rule continues to permit extra operands after its prefix until
+removed by the user.
 
 Verified with Codex **0.173.0** using isolated `codex execpolicy check`:
 `koinon check-run go test ./...`, `koinon check-run go test -race -timeout 30m ./...`,

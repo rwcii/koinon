@@ -109,7 +109,7 @@ func (r PermissionsResult) AddedSettingsFiles() []string {
 		return nil
 	}
 	if r.AdditionalSettingsFile != "" && slices.ContainsFunc(r.Added, func(rule string) bool {
-		return strings.HasPrefix(rule, "prefix_rule(")
+		return strings.HasPrefix(rule, "prefix_rule(") || strings.HasPrefix(rule, "remove legacy prefix_rule(")
 	}) {
 		if r.Outcome == "different" {
 			return []string{r.AdditionalSettingsFile}
@@ -373,9 +373,12 @@ func codexApproval(result *PermissionsResult, path string, add bool) error {
 }
 
 // legacyCodexGofmtRule is the direct gofmt prefix rule emitted before #903 routed all four
-// project checks through koinon check-run. On upgrade, koinon replaces only this exact
-// managed line in koinon.rules and leaves user-owned entries untouched.
-const legacyCodexGofmtRule = `prefix_rule(pattern=["gofmt", "-l", "."], decision="allow")`
+// project checks through koinon check-run. On upgrade, koinon offers to remove only this
+// exact managed line from koinon.rules and leaves user-owned entries untouched.
+const (
+	legacyCodexGofmtRule    = `prefix_rule(pattern=["gofmt", "-l", "."], decision="allow")`
+	legacyCodexGofmtRemoval = "remove legacy " + legacyCodexGofmtRule
+)
 
 // codexProjectCheckRuleEntries builds the Codex prefix rules for a project's check facts:
 // all four built-in forms (including gofmt -l .) are routed through koinon check-run so any
@@ -504,7 +507,13 @@ func codexPermissions(result *PermissionsResult, root string, checks AgyCheckFac
 			missingRules = append(missingRules, entry.rule)
 		}
 	}
-	if len(missingRules) == 0 {
+	cleaned, hasLegacyGofmt := removeExactRuleLine(raw, legacyCodexGofmtRule)
+	var reported []string
+	reported = append(reported, missingRules...)
+	if hasLegacyGofmt {
+		reported = append(reported, legacyCodexGofmtRemoval)
+	}
+	if len(reported) == 0 {
 		if add && result.Outcome == "missing" {
 			result.Missing = nil
 			return codexApproval(result, configFile, true)
@@ -525,15 +534,15 @@ func codexPermissions(result *PermissionsResult, root string, checks AgyCheckFac
 		result.SettingsFile = rules.settings
 	}
 	if !add {
-		result.Missing = append(slices.Clone(result.Missing), missingRules...)
+		result.Missing = append(slices.Clone(result.Missing), reported...)
 		if result.Outcome != "different" {
 			result.Outcome = "missing"
 		}
 		return nil
 	}
 	base := raw
-	if slices.Contains(checks.commands, "gofmt -l .") {
-		base, _ = removeExactRuleLine(raw, legacyCodexGofmtRule)
+	if hasLegacyGofmt {
+		base = cleaned
 	}
 	var data bytes.Buffer
 	data.Write(base)
@@ -554,7 +563,7 @@ func codexPermissions(result *PermissionsResult, root string, checks AgyCheckFac
 		}
 		return write
 	}
-	result.Added = append(slices.Clone(result.Added), missingRules...)
+	result.Added = append(slices.Clone(result.Added), reported...)
 	if result.Outcome != "different" {
 		result.Outcome = "added"
 	}
