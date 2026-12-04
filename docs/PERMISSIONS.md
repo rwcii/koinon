@@ -611,7 +611,7 @@ Also allow `Bash(koinon review-worktree *)`, `Bash(git worktree prune)` and
 `Bash(git worktree list)`. The managed command covers `delete-branch`, which accepts one
 literal branch name for deletion and uses Git's merge check.
 
-The four `Bash` rules are the check-fact shapes in `.koinon/skills/check.md` when that file
+The four check `Bash` rules in the launch example are the shapes in `.koinon/skills/check.md` when that file
 lists them: `go test ./...`, `go test -race -timeout DURATION ./...`, `go vet ./...` and
 `gofmt -l .` (#902, #896, PDR 003 Decision 4). Setup and install name only the listed shapes.
 `30m` above is one duration; a duration such as `1.5s` keeps its own dot.

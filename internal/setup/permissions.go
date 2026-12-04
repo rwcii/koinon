@@ -217,13 +217,10 @@ func Permissions(o Options, add bool) (PermissionsResult, error) {
 		projectRules := o.AgyChecks.claudeRules()
 		rules := append(claudePermissions(binary), projectRules...)
 		err = allowList(&result, statusLine{settings: filepath.Join(dir, "settings.json")}, rules, func(rule string) []string {
-			if slices.Contains(claudeCleanupRules, rule) {
-				return nil
-			}
 			if rule == "mcp__koinon__*" {
 				return []string{"mcp__koinon"}
 			}
-			if slices.Contains(projectRules, rule) {
+			if slices.Contains(projectRules, rule) || slices.Contains(claudeCleanupRules, rule) {
 				cmd := strings.TrimSuffix(strings.TrimPrefix(rule, "Bash("), ")")
 				fields := strings.Fields(cmd)
 				var covering []string

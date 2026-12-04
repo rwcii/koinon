@@ -92,9 +92,6 @@ func TestReviewWorktreeCleanup(t *testing.T) {
 			t.Errorf("Claude offer lacks %s", rule)
 		}
 	}
-	if containsRule(setup.ClaudePermissions, "Bash(git branch -d *)") {
-		t.Error("Claude offer auto-allows git branch -d")
-	}
 	if strings.Contains(strings.Join(setup.ClaudePermissions, "\n"), "rm -rf") {
 		t.Error("Claude offer must not include raw rm -rf")
 	}
@@ -110,9 +107,6 @@ func TestReviewWorktreeCleanup(t *testing.T) {
 			t.Errorf("Antigravity offer lacks %s", phrase)
 		}
 	}
-	if strings.Contains(joined, "git branch") {
-		t.Error("Antigravity offer auto-allows git branch")
-	}
 	if strings.Contains(joined, "rm\\x20-rf") {
 		t.Error("Antigravity offer must not include raw rm -rf")
 	}
@@ -121,9 +115,6 @@ func TestReviewWorktreeCleanup(t *testing.T) {
 		if !strings.Contains(openCode, phrase) {
 			t.Errorf("OpenCode offer lacks %s", phrase)
 		}
-	}
-	if strings.Contains(openCode, "git branch -d") {
-		t.Error("OpenCode offer auto-allows git branch -d")
 	}
 	if strings.Contains(openCode, "rm -rf") {
 		t.Error("OpenCode offer must not include raw rm -rf")

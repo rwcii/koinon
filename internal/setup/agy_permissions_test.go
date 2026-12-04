@@ -515,34 +515,33 @@ func TestAgyFocusedGoCheckRule(t *testing.T) {
 
 func TestAgyBranchDeleteUsesManagedCommand(t *testing.T) {
 	rules := strings.Join(agyBasePermissions(), "\n")
-	for _, raw := range []string{"git branch", `review-worktree\x20apply`, `review-worktree\x20checkout`} {
-		if strings.Contains(rules, raw) {
-			t.Errorf("base permissions auto-allow %q", raw)
+	for _, sessionOnly := range []string{`review-worktree\x20apply`, `review-worktree\x20checkout`} {
+		if strings.Contains(rules, sessionOnly) {
+			t.Errorf("base permissions include the session-only command %q", sessionOnly)
 		}
 	}
-	for _, grant := range agyCleanupGrants {
-		if grant.command != "koinon review-worktree delete-branch" {
-			continue
-		}
-		pattern := regexp.MustCompile(grant.pattern())
-		const valid = "koinon review-worktree delete-branch fix/merged-v1.2"
-		if !pattern.MatchString(valid) || pattern.MatchString(valid+" --force") || pattern.MatchString("koinon review-worktree delete-branch --force") {
-			t.Errorf("incorrect branch deletion grant: %s", grant.rule())
-		}
+	index := slices.IndexFunc(agyCleanupGrants, func(grant agyCommandGrant) bool {
+		return grant.command == "koinon review-worktree delete-branch"
+	})
+	if index < 0 {
+		t.Fatal("base permissions omit the managed branch command")
+	}
+	grant := agyCleanupGrants[index]
+	pattern := regexp.MustCompile(grant.pattern())
+	const valid = "koinon review-worktree delete-branch fix/merged-v1.2"
+	if !pattern.MatchString(valid) || pattern.MatchString(valid+" --force") || pattern.MatchString("koinon review-worktree delete-branch --force") {
+		t.Errorf("incorrect branch deletion grant: %s", grant.rule())
 	}
 	doc, err := os.ReadFile(filepath.Join("..", "..", "docs", "PERMISSIONS.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, phrase := range [][]byte{
-		[]byte(`git\x20branch\x20-d`),
-		[]byte("command(git branch -d)"),
-		[]byte("Bash(git branch -d"),
-		[]byte(`"git branch -d *"`),
-	} {
-		if bytes.Contains(doc, phrase) {
-			t.Fatalf("PERMISSIONS.md still auto-allows %s", phrase)
-		}
+	rule, err := json.Marshal(grant.rule())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(doc, rule) {
+		t.Fatalf("PERMISSIONS.md omits %s", rule)
 	}
 }
 

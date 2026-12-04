@@ -164,11 +164,14 @@ func TestClaudePermissionRules(t *testing.T) {
 		binary := claudeWant[len(ClaudePermissions):]
 		dir := t.TempDir()
 		for allow, missing := range map[string][]string{
-			`["mcp__koinon","Bash(koinon *)","Bash(/opt/koinon/bin/koinon *)","Bash(gh run *)"]`:            claudeCleanupRules,
-			`["mcp__koinon__*","Bash(koinon:*)","Bash(/opt/koinon/bin/koinon:*)","Bash(gh:*)"]`:             claudeCleanupRules,
-			`["mcp__koinon","Bash(koinon *)","Bash(gh run:*)"]`:                                             append(slices.Clone(claudeCleanupRules), binary...),
-			`["mcp__koinon","Bash(/opt/koinon/bin/koinon *)","Bash(gh run rerun *)","Bash(gh run view *)"]`: path,
-			`["mcp__koinon","Bash(koinon *)","Bash(/opt/koinon/bin/koinon *)"]`:                             append(slices.Clone(claudeCleanupRules), claudeCIRunRules...),
+			`["mcp__koinon","Bash(koinon *)","Bash(/opt/koinon/bin/koinon *)","Bash(gh run *)","Bash(git worktree:*)"]`: nil,
+			`["mcp__koinon","Bash(koinon *)","Bash(/opt/koinon/bin/koinon *)","Bash(gh run *)","Bash(git worktree *)"]`: nil,
+			`["mcp__koinon","Bash(koinon *)","Bash(/opt/koinon/bin/koinon *)","Bash(gh run *)","Bash(git *)"]`:          nil,
+			`["mcp__koinon","Bash(koinon *)","Bash(/opt/koinon/bin/koinon *)","Bash(gh run *)"]`:                        claudeCleanupRules,
+			`["mcp__koinon__*","Bash(koinon:*)","Bash(/opt/koinon/bin/koinon:*)","Bash(gh:*)"]`:                         claudeCleanupRules,
+			`["mcp__koinon","Bash(koinon *)","Bash(gh run:*)"]`:                                                         append(slices.Clone(claudeCleanupRules), binary...),
+			`["mcp__koinon","Bash(/opt/koinon/bin/koinon *)","Bash(gh run rerun *)","Bash(gh run view *)"]`:             path,
+			`["mcp__koinon","Bash(koinon *)","Bash(/opt/koinon/bin/koinon *)"]`:                                         append(slices.Clone(claudeCleanupRules), claudeCIRunRules...),
 		} {
 			if err := os.WriteFile(filepath.Join(dir, "settings.json"), []byte(`{"permissions":{"allow":`+allow+`}}`), 0600); err != nil {
 				t.Fatal(err)
