@@ -243,7 +243,9 @@ a path that the shell must quote is quoted, as in `Bash('/Users/Me Two/bin/koino
 The `verdict exec` entry permits the approved-card command (PDR 005, Decision 3). Install
 and setup offer it for the PATH name and installed binary. They also offer
 `Bash(gh run rerun:*)` and `Bash(gh run view:*)` for reading and rerunning CI runs on an
-unchanged head (#876, PDR 003 Decision 4). Claude Code 2.1.312 accepted
+unchanged head (#876, PDR 003 Decision 4); flags on those two commands never dispatch
+another `gh` subcommand, though `--repo` reaches other repositories under the same `gh`
+credential and `gh run view --web` opens the configured browser. Claude Code 2.1.312 accepted
 the server rule and CLI-RULES-550 entries in `claude doctor`. Inspect the effective rules in
 `/permissions`. Repository-local permissions can instead live in `.claude/settings.local.json`.
 
@@ -316,7 +318,9 @@ It covers that command prefix. Install and setup also offer the
 `prefix_rule(pattern=["koinon", "verdict", "exec"], decision="allow")` entry for an
 approved card command, plus `prefix_rule(pattern=["gh", "run", "rerun"], decision="allow")`
 and `prefix_rule(pattern=["gh", "run", "view"], decision="allow")` for reading and
-rerunning CI runs on an unchanged head (#876, PDR 003 Decision 4). An explicit MCP approval
+rerunning CI runs on an unchanged head (#876, PDR 003 Decision 4; flags never dispatch
+another `gh` subcommand, while `--repo` reaches other repositories under the same `gh`
+credential and `gh run view --web` opens the configured browser). An explicit MCP approval
 mode in `config.toml` stays in place. The command rules are offered separately in that case.
 
 Run setup or install from a worktree to also include the exact-token `prefix_rule` entry

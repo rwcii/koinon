@@ -616,6 +616,10 @@ and Decision 6 gives what it then reports.
 - **Reason and scope:** A full `gh run rerun` on an unchanged head changes no code, and a
   failed-only rerun can break an artifact hand-off between jobs. Scope is Claude and Codex,
   `gh run rerun` and `gh run view` only; no other `gh` subcommands or families are included.
+  Flags on `gh run rerun` and `gh run view` select the run, job, repository, debug logging,
+  or view output and never dispatch another `gh` subcommand (verified natively against
+  GitHub CLI 2.46.0 and Codex `execpolicy`); `--repo` reaches other repositories under the
+  same `gh` credential and `gh run view --web` opens the configured browser.
 
 **Grok exact project check rules (#902)**
 
