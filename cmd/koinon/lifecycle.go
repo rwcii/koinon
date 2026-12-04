@@ -98,10 +98,9 @@ func planCommand(ctx context.Context, o install.Options, out io.Writer) error {
 		if model == "" {
 			model = sh.Family
 		}
-		if _, err = fmt.Fprintf(out, "Note: effective context window shrink on %s (~%d effective tokens vs %d reported). Run `koinon doctor` or `koinon install` to check autoCompactWindow.\n",
-			model, sh.EffectiveTokens, sh.ReportedTokens); err != nil {
-			return err
-		}
+		// Keep stdout strictly command-only (docs/INSTALL.md); write advisory notes to stderr.
+		_, _ = fmt.Fprintf(os.Stderr, "Note: effective context window shrink on %s (~%d effective tokens vs %d reported). Run `koinon doctor` or `koinon install` to check autoCompactWindow.\n",
+			model, sh.EffectiveTokens, sh.ReportedTokens)
 	}
 	return nil
 }

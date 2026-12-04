@@ -403,6 +403,7 @@ func (s *Store) forget(active map[Key]bool) {
 			delete(s.observed.byKey, k)
 		}
 	}
+	s.pruneShrinksLocked(active)
 }
 
 // SessionView is how the dashboard shows one group: a value, or unknown with a reason.

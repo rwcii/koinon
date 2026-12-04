@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 )
 
 func float64p(v float64) *float64 { return &v }
@@ -165,5 +166,94 @@ func TestWindowShrinkExposedInStatusAndContextShow(t *testing.T) {
 	}
 	if len(show.WindowShrinks) != 1 || len(show.Sessions) != 1 || !show.Sessions[0].WindowShrunk || show.Sessions[0].EffectiveWindowTokens == nil {
 		t.Fatalf("unexpected context show: %+v", show)
+	}
+}
+
+func TestWindowShrinkPerSessionProvenanceAndExpiry(t *testing.T) {
+	s, _ := testStore(t)
+	now := s.now()
+	s.now = func() time.Time { return now }
+
+	sessA := Key{"claude", "synthetic-sess-a"}
+	sessB := Key{"claude", "synthetic-sess-b"}
+	join(t, s, sessA.Family, sessA.ID, "")
+	join(t, s, sessB.Family, sessB.ID, "")
+
+	// 1. Session A reports 1M effective on 2.1.335.
+	if err := s.Observe(context.Background(), Observation{
+		Caller: sessA,
+		Model:  &ObservedValue{Source: "claude_statusline", At: now.UnixMilli(), ID: "claude-fable-5-2"},
+		Context: &ObservedValue{
+			Source: "claude_statusline", At: now.UnixMilli(), CLIVersion: "2.1.335",
+			LimitTokens: int64p(1_000_000), UsedTokens: int64p(92_200), OccupiedTokens: int64p(92_200), UsedPercent: float64p(9.2),
+			Epoch: "epoch-a-1",
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// 2. Session B (same model, no prior baseline of its own) reports ~410k on 2.1.336.
+	//    Must NOT be marked ChangedAfterUpdate using Session A's baseline.
+	now = now.Add(time.Second)
+	if err := s.Observe(context.Background(), Observation{
+		Caller: sessB,
+		Model:  &ObservedValue{Source: "claude_statusline", At: now.UnixMilli(), ID: "claude-fable-5-2"},
+		Context: &ObservedValue{
+			Source: "claude_statusline", At: now.UnixMilli(), CLIVersion: "2.1.336",
+			LimitTokens: int64p(1_000_000), UsedTokens: int64p(348_135), OccupiedTokens: int64p(348_135), UsedPercent: float64p(85.0),
+			Epoch: "epoch-b-1",
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	shrinks := s.WindowShrinks()
+	if len(shrinks) != 1 || shrinks[0].ChangedAfterUpdate {
+		t.Fatalf("session B without own baseline must not claim ChangedAfterUpdate: %+v", shrinks)
+	}
+
+	// 3. Session A reports another 1M reading on 2.1.335.
+	//    Must NOT clear Session B's live shrink warning.
+	now = now.Add(time.Second)
+	if err := s.Observe(context.Background(), Observation{
+		Caller: sessA,
+		Model:  &ObservedValue{Source: "claude_statusline", At: now.UnixMilli(), ID: "claude-fable-5-2"},
+		Context: &ObservedValue{
+			Source: "claude_statusline", At: now.UnixMilli(), CLIVersion: "2.1.335",
+			LimitTokens: int64p(1_000_000), UsedTokens: int64p(95_000), OccupiedTokens: int64p(95_000), UsedPercent: float64p(9.5),
+			Epoch: "epoch-a-2",
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	shrinks = s.WindowShrinks()
+	if len(shrinks) != 1 || shrinks[0].Model != "claude-fable-5-2" {
+		t.Fatalf("session A healthy reading must not clear session B warning: %+v", shrinks)
+	}
+
+	// 4. Retiring/forgetting Session B drops its warning immediately.
+	s.forget(map[Key]bool{sessA: true})
+	if got := s.WindowShrinks(); len(got) != 0 {
+		t.Fatalf("retired session B warning not pruned: %+v", got)
+	}
+
+	// 5. Stale warning expires after observationFreshness["context"].
+	now = now.Add(time.Second)
+	if err := s.Observe(context.Background(), Observation{
+		Caller: sessA,
+		Model:  &ObservedValue{Source: "claude_statusline", At: now.UnixMilli(), ID: "claude-fable-5-2"},
+		Context: &ObservedValue{
+			Source: "claude_statusline", At: now.UnixMilli(), CLIVersion: "2.1.336",
+			LimitTokens: int64p(1_000_000), UsedTokens: int64p(348_135), OccupiedTokens: int64p(348_135), UsedPercent: float64p(85.0),
+			Epoch: "epoch-a-3",
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.WindowShrinks(); len(got) != 1 || !got[0].ChangedAfterUpdate {
+		t.Fatalf("session A own post-update drop not recorded: %+v", got)
+	}
+	now = now.Add(observationFreshness["context"] + time.Second)
+	if got := s.WindowShrinks(); len(got) != 0 {
+		t.Fatalf("stale warning did not expire: %+v", got)
 	}
 }

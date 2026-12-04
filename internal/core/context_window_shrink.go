@@ -9,12 +9,13 @@ import (
 // Claude effective context-window shrink detection (#911): when a session's occupied tokens
 // divided by its reported used_percentage implies an effective window well below the reported
 // context_window_size (for example Claude Code's ~400k auto-compact window on a 1M model),
-// Koinon records the shrink per (family, model), surfaces it in status, context show, doctor
-// and the dashboard, and clears it automatically if a later observation recovers.
+// Koinon tracks the baseline and shrink per (session, model), expires stale or retired
+// session evidence, and aggregates active fresh warnings by (family, model) for status,
+// context show, doctor and the dashboard.
 //
-// ChangedAfterUpdate is set only when fresh before/after observations for the same
-// (family, model) carry distinct production CLI versions (from claude_statusline's "version"
-// field) and the effective window dropped materially after that version change.
+// ChangedAfterUpdate is set only when fresh before/after observations for the SAME session
+// and model carry distinct production CLI versions (from claude_statusline's "version" field)
+// and the effective window dropped materially after that version change.
 
 const (
 	windowShrinkMinUsedPercent = 5.0  // floor to avoid rounding noise at tiny token counts
@@ -56,6 +57,11 @@ func EstimateEffectiveWindow(reportedLimitTokens, occupiedTokens int64, usedPerc
 	return effective, shrunk
 }
 
+type sessionShrinkKey struct {
+	k     Key
+	model string
+}
+
 type windowBaseline struct {
 	CLIVersion      string
 	EffectiveTokens int64
@@ -65,16 +71,27 @@ type windowBaseline struct {
 }
 
 type windowShrinkTracker struct {
-	byKey    map[string]WindowShrink
-	baseline map[string]windowBaseline
+	bySession map[sessionShrinkKey]WindowShrink
+	baseline  map[sessionShrinkKey]windowBaseline
 }
 
-func shrinkKey(family, model string) string {
-	return family + "\x00" + model
-}
-
-// recordWindowObservationLocked updates the shrink tracker for one fresh context observation.
+// pruneShrinksLocked drops shrink and baseline state for sessions that are no longer active.
 // Caller must hold s.observed.mu.
+func (s *Store) pruneShrinksLocked(active map[Key]bool) {
+	for sk := range s.shrinks.bySession {
+		if !active[sk.k] {
+			delete(s.shrinks.bySession, sk)
+		}
+	}
+	for sk := range s.shrinks.baseline {
+		if !active[sk.k] {
+			delete(s.shrinks.baseline, sk)
+		}
+	}
+}
+
+// recordWindowObservationLocked updates the per-session shrink tracker for one fresh context
+// observation. Caller must hold s.observed.mu.
 func (s *Store) recordWindowObservationLocked(k Key, ctxVal ObservedValue, model string, now int64) {
 	if k.Family != "claude" {
 		return
@@ -95,18 +112,19 @@ func (s *Store) recordWindowObservationLocked(k Key, ctxVal ObservedValue, model
 	if effective == 0 {
 		return
 	}
-	if s.shrinks.byKey == nil {
-		s.shrinks.byKey = map[string]WindowShrink{}
+	if s.shrinks.bySession == nil {
+		s.shrinks.bySession = map[sessionShrinkKey]WindowShrink{}
 	}
 	if s.shrinks.baseline == nil {
-		s.shrinks.baseline = map[string]windowBaseline{}
+		s.shrinks.baseline = map[sessionShrinkKey]windowBaseline{}
 	}
-	sk := shrinkKey(k.Family, model)
+	sk := sessionShrinkKey{k: k, model: model}
 	prevBase, hasBase := s.shrinks.baseline[sk]
 	cliVer := ctxVal.CLIVersion
 
 	if !shrunk {
-		delete(s.shrinks.byKey, sk)
+		// Clearing applies only to this session; other sessions' active warnings remain intact.
+		delete(s.shrinks.bySession, sk)
 		s.shrinks.baseline[sk] = windowBaseline{
 			CLIVersion:      cliVer,
 			EffectiveTokens: effective,
@@ -117,7 +135,7 @@ func (s *Store) recordWindowObservationLocked(k Key, ctxVal ObservedValue, model
 		return
 	}
 
-	prevShrink, hadShrink := s.shrinks.byKey[sk]
+	prevShrink, hadShrink := s.shrinks.bySession[sk]
 	changedAfterUpdate := false
 	prevCLIVersion := ""
 	prevEffective := int64(0)
@@ -125,19 +143,20 @@ func (s *Store) recordWindowObservationLocked(k Key, ctxVal ObservedValue, model
 	switch {
 	case hasBase && prevBase.CLIVersion != "" && cliVer != "" && cliVer != prevBase.CLIVersion &&
 		(!prevBase.Shrunk || float64(effective) < float64(prevBase.EffectiveTokens)*windowShrinkRatio):
-		// Real fresh post-update comparison: distinct production CLI versions and a drop
-		// relative to the pre-update baseline.
+		// Real fresh post-update comparison for this session: distinct production CLI versions
+		// and a drop relative to this session's own pre-update baseline.
 		changedAfterUpdate = true
 		prevCLIVersion = prevBase.CLIVersion
 		prevEffective = prevBase.EffectiveTokens
 	case hadShrink && prevShrink.ChangedAfterUpdate && cliVer != "" && cliVer == prevShrink.CLIVersion:
-		// Subsequent tick on the same updated version keeps the post-update evidence until
-		// recovery or another version arrives.
+		// Subsequent tick on the same session and updated version keeps the post-update
+		// evidence until recovery or another version arrives.
 		changedAfterUpdate = true
 		prevCLIVersion = prevShrink.PreviousCLIVersion
 		prevEffective = prevShrink.PreviousEffectiveTokens
 	default:
-		// Same version or no version evidence: update baseline without claiming an update.
+		// No prior baseline for this session, same version, or no version evidence:
+		// record baseline without claiming an update.
 		s.shrinks.baseline[sk] = windowBaseline{
 			CLIVersion:      cliVer,
 			EffectiveTokens: effective,
@@ -147,7 +166,7 @@ func (s *Store) recordWindowObservationLocked(k Key, ctxVal ObservedValue, model
 		}
 	}
 
-	s.shrinks.byKey[sk] = WindowShrink{
+	s.shrinks.bySession[sk] = WindowShrink{
 		Family:                  k.Family,
 		Model:                   model,
 		ReportedTokens:          *ctxVal.LimitTokens,
@@ -162,15 +181,45 @@ func (s *Store) recordWindowObservationLocked(k Key, ctxVal ObservedValue, model
 	}
 }
 
-// WindowShrinks returns all currently active effective-window shrink detections in sorted order.
+// WindowShrinks aggregates fresh, active per-session effective-window shrink warnings by
+// (family, model) in sorted order. Stale observations (older than observationFreshness["context"])
+// and retired sessions are excluded.
 func (s *Store) WindowShrinks() []WindowShrink {
+	now := s.now().UnixMilli()
+	maxAge := observationFreshness["context"].Milliseconds()
 	s.observed.mu.Lock()
 	defer s.observed.mu.Unlock()
-	if len(s.shrinks.byKey) == 0 {
+	if len(s.shrinks.bySession) == 0 {
 		return nil
 	}
-	result := make([]WindowShrink, 0, len(s.shrinks.byKey))
-	for _, w := range s.shrinks.byKey {
+	type aggKey struct {
+		family string
+		model  string
+	}
+	agg := map[aggKey]WindowShrink{}
+	for sk, w := range s.shrinks.bySession {
+		if now-w.ObservedAt > maxAge {
+			delete(s.shrinks.bySession, sk)
+			continue
+		}
+		// Ensure the session still has live observations (not forgotten).
+		if _, live := s.observed.byKey[sk.k]; !live {
+			delete(s.shrinks.bySession, sk)
+			continue
+		}
+		ak := aggKey{family: w.Family, model: w.Model}
+		cur, exists := agg[ak]
+		if !exists ||
+			(w.ChangedAfterUpdate && !cur.ChangedAfterUpdate) ||
+			(w.ChangedAfterUpdate == cur.ChangedAfterUpdate && w.ObservedAt > cur.ObservedAt) {
+			agg[ak] = w
+		}
+	}
+	if len(agg) == 0 {
+		return nil
+	}
+	result := make([]WindowShrink, 0, len(agg))
+	for _, w := range agg {
 		result = append(result, w)
 	}
 	sort.Slice(result, func(i, j int) bool {
