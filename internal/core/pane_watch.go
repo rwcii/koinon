@@ -75,7 +75,7 @@ type watchedMember struct {
 	executable string
 	hostPID    int64
 	hostStart  int64
-	wakeTarget json.RawMessage
+	wakeTarget string
 }
 
 // paneAlertRecipient returns the inbox recipient that receives pane_alert notices for repo,
@@ -160,7 +160,7 @@ func (s *Store) paneWatchStep(ctx context.Context) {
 			}
 			obs := classifyPaneScreen(member.key.Family, raw)
 			if !obs.busy && obs.permissionPrompt == "" && obs.limitDialog == "" {
-				session := Session{Family: member.key.Family, ID: member.key.ID, State: "active", WakeTarget: member.wakeTarget}
+				session := Session{Family: member.key.Family, ID: member.key.ID, State: "active", WakeTarget: json.RawMessage(member.wakeTarget)}
 				view := s.sessionObservations(ctx, session)["activity"]
 				obs.busy = view.Value != nil && view.Value.State == "busy"
 			}
