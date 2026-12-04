@@ -291,7 +291,9 @@ func procMapPath(line string) (string, bool) {
 	if inode == "0" {
 		return "", false
 	}
-	path := strings.TrimSpace(rest)
+	// The bytes after the inode start with the field separator. Only that
+	// separator is padding: a trailing space belongs to the pathname.
+	path := strings.TrimLeft(rest, " \t")
 	if path == "" {
 		return "", false
 	}

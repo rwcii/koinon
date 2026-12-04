@@ -7,6 +7,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -244,5 +246,109 @@ func TestDirectoryInUseSeesExecutableInsideDir(t *testing.T) {
 	inUse, err = DirectoryInUse(ctx, other)
 	if err != nil || inUse {
 		t.Fatalf("program outside dir: inUse=%v err=%v", inUse, err)
+	}
+}
+
+// mapPrivate maps path into this process and closes the descriptor. The
+// mapping stays visible in /proc/self/maps, so DirectoryInUse can see it
+// without an open file inside the checkout.
+func mapPrivate(t *testing.T, path string) []byte {
+	t.Helper()
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, err := f.Stat()
+	if err != nil {
+		f.Close()
+		t.Fatal(err)
+	}
+	data, err := syscall.Mmap(int(f.Fd()), 0, int(info.Size()), syscall.PROT_READ, syscall.MAP_PRIVATE)
+	if err != nil {
+		f.Close()
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		_ = syscall.Munmap(data)
+		t.Fatal(err)
+	}
+	return data
+}
+
+func assertProcessReachesMaps(t *testing.T, root, mapped string) {
+	t.Helper()
+	root, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	exe, err := os.Readlink("/proc/self/exe")
+	if err != nil || pathWithinDir(exe, root) {
+		t.Fatalf("exe = %q err=%v, want outside %s", exe, err, root)
+	}
+	cwd, err := os.Readlink("/proc/self/cwd")
+	if err != nil || pathWithinDir(cwd, root) {
+		t.Fatalf("cwd = %q err=%v, want outside %s", cwd, err, root)
+	}
+	fds, err := os.ReadDir("/proc/self/fd")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, fd := range fds {
+		link, err := os.Readlink("/proc/self/fd/" + fd.Name())
+		if err == nil && pathWithinDir(link, root) {
+			t.Fatalf("fd %s points inside %s: %s", fd.Name(), root, link)
+		}
+	}
+	maps, err := os.ReadFile("/proc/self/maps")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(maps), mapped) {
+		t.Fatalf("maps missing %q", mapped)
+	}
+}
+
+func TestDirectoryInUseSeesMappedFileWhenExecutableIsOutside(t *testing.T) {
+	checkout := t.TempDir()
+	mapped := filepath.Join(checkout, "mapped")
+	if err := os.WriteFile(mapped, []byte("x"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	mapped, err := filepath.EvalSymlinks(mapped)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := mapPrivate(t, mapped)
+	defer func() { _ = syscall.Munmap(data) }()
+	assertProcessReachesMaps(t, checkout, mapped)
+	inUse, err := DirectoryInUse(context.Background(), checkout)
+	if err != nil || !inUse {
+		t.Fatalf("mapped file inside checkout: inUse=%v err=%v", inUse, err)
+	}
+}
+
+func TestDirectoryInUseMissesTrailingSpaceSibling(t *testing.T) {
+	parent := t.TempDir()
+	checkout := filepath.Join(parent, "checkout")
+	if err := os.Mkdir(checkout, 0700); err != nil {
+		t.Fatal(err)
+	}
+	sibling := filepath.Join(parent, "checkout ")
+	if err := os.WriteFile(sibling, []byte("x"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	sibling, err := filepath.EvalSymlinks(sibling)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasSuffix(sibling, "checkout ") {
+		t.Fatalf("sibling = %q, want a trailing space", sibling)
+	}
+	data := mapPrivate(t, sibling)
+	defer func() { _ = syscall.Munmap(data) }()
+	assertProcessReachesMaps(t, checkout, sibling)
+	inUse, err := DirectoryInUse(context.Background(), checkout)
+	if err != nil || inUse {
+		t.Fatalf("trailing-space sibling: inUse=%v err=%v", inUse, err)
 	}
 }
