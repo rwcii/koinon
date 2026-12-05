@@ -614,11 +614,14 @@ and Decision 6 gives what it then reports.
   running install as current, so no install step could clear it. The options were keeping
   the `#782` scope, showing another path when its version is not lower, or showing another
   path only when its version is strictly higher.
-- **Decision:** Narrow the `#782` local-binary notice for binaries on other paths: at the
-  daemon's own install path, keep the SHA-256 digest check so a replaced binary at that path
-  still shows the notice; at another known path, show the binary only when its version is
-  strictly higher than the running daemon's version, and hide binaries with a lower, equal,
-  or unknown version.
+- **Decision:** Robert Capps's decision-board verdict was “Approved” (revision 1, 2026-12-05
+  06:47:09 UTC) on “Show the local-binary notice for a binary on another path only when its
+  version is higher (#936).” The approved recommendation states: “1. At the daemon's own
+  install path, keep the digest check. A replaced binary at that path still shows the notice.
+  2. At another known path, show the binary only when its version is higher than the daemon's
+  version. 3. At another known path, do not show a binary with a lower, equal or unknown
+  version. 4. Record the narrower scope in PDR 003 Decision 4, with your name, the date and
+  the reason. 5. agy writes the change and the tests. Codex reviews it.”
 - **Reason and scope:** An old binary on another path shows a notice that no install step
   can clear; the notice must show only a binary that the person can install. Scope is
   `detectLocalBinaryUpdate` (`internal/core/update_notice.go`). Limit: a newer binary on
