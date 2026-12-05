@@ -10,6 +10,7 @@ import (
 	"net"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -351,6 +352,9 @@ func TestLinkIntroductionUnpairFencesPendingDelivery(t *testing.T) {
 	joinThrough(t, b, c)
 	waitFor(t, "waiting intro", func() bool { return len(introsOf(t, b)) == 1 && !b.d.introBusy() })
 	entered, release := make(chan struct{}), make(chan struct{})
+	var releaseOnce sync.Once
+	unblock := func() { releaseOnce.Do(func() { close(release) }) }
+	t.Cleanup(unblock)
 	var blocked atomic.Bool
 	b.d.link.mu.Lock()
 	b.d.link.dial = func(ctx context.Context, addr string) (net.Conn, error) {
@@ -377,7 +381,7 @@ func TestLinkIntroductionUnpairFencesPendingDelivery(t *testing.T) {
 	if err := b.d.linkUnpair(context.Background(), "gamma"); err != nil {
 		t.Fatal(err)
 	}
-	close(release)
+	unblock()
 	select {
 	case <-done:
 	case <-time.After(20 * time.Second):

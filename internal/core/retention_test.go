@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -458,6 +459,9 @@ func TestUnpurgeDuringSweepKeepsClaim(t *testing.T) {
 	// The sweep's first clock read is the expiry check of the selected claim, after it
 	// read the marked session and before any release or deletion.
 	entered, resume := make(chan struct{}), make(chan struct{})
+	var resumeOnce sync.Once
+	unblock := func() { resumeOnce.Do(func() { close(resume) }) }
+	t.Cleanup(unblock)
 	var gated atomic.Bool
 	current := *clock
 	s.now = func() time.Time {
@@ -475,12 +479,17 @@ func TestUnpurgeDuringSweepKeepsClaim(t *testing.T) {
 		t.Fatal("the sweep did not reach the claim check")
 	}
 	err := s.markPurge(ctx, key, marked.Revision, false)
-	close(resume)
+	unblock()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := <-done; err != nil {
-		t.Fatal(err)
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the sweep did not finish after resume")
 	}
 	if !sessionExists(t, s, key) {
 		t.Fatal("unmarked session deleted")
