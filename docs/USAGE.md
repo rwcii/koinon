@@ -904,8 +904,8 @@ cycle summary), run `koinon cycle-orient --as FAMILY:ID` or call MCP `context_cy
   permission, usage-limit, and composer notices carry fixed text with no pane excerpts or digests)
   or to host-side GitHub PR state, head, and aggregate CI check changes (PR notices use a
   PR-specific header and fixed aggregate check statuses with check names omitted and lazy
-  mergeability excluded; capped daemon-wide at 10 active `(subscriber, repository, PR)`
-  subscriptions with idempotent starts):
+  mergeability excluded; capped daemon-wide at 10 distinct active `(repository, PR)` targets
+  shared across subscribers, with one GitHub fetch per target per tick and idempotent starts):
 
   ```sh
   koinon monitor team start --as FAMILY:ID              # or: stop
@@ -914,7 +914,9 @@ cycle summary), run `koinon cycle-orient --as FAMILY:ID` or call MCP `context_cy
   ```
 
 - **Diagnostics (`koinon doctor`, #911):** Inspect daemon health, Claude Code CLI version
-  changes, `~/.claude/settings.json` `autoCompactWindow`, and any active effective-window shrink:
+  changes, `~/.claude/settings.json` `autoCompactWindow`, and any active effective-window shrink.
+  It exits non-zero when the daemon is down, Claude settings cannot be read, or a context window
+  has shrunk:
 
   ```sh
   koinon doctor [--json] [--state-dir DIR] [--address 127.0.0.1:PORT] [--claude-config DIR]
