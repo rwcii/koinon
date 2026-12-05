@@ -3,7 +3,7 @@ pdr: "003"
 title: "Runtime Installation and Recovery"
 status: draft
 created: "2026-10-12"
-updated: "2026-12-04"
+updated: "2026-12-05"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -591,7 +591,8 @@ and Decision 6 gives what it then reports.
   and `Main.Path == github.com/rwcii/koinon`, ignoring wrappers or other files and treating
   Go pseudo-versions as no version. Dashboard reads run for every daemon build including
   development builds; when a candidate's SHA-256 differs (including an in-place replacement or
-  after the original path is removed), the header shows `Local binary differs from the running
+  after the original path is removed — partially superseded for other known paths by the
+  2026-12-05 `#936` decision below), the header shows `Local binary differs from the running
   daemon` and Health shows `Local binary` with the path, version when available, and
   `koinon install --plan`. `koinon version --check` reports `latest_release` and
   `update_available` using SemVer 2.0.0 precedence (newer local builds and development builds

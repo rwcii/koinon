@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
-	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -184,115 +183,88 @@ func sameInstallPath(selfPath, candidate string) bool {
 	return err1 == nil && err2 == nil && selfReal != "" && selfReal == candReal
 }
 
-type releaseSemver struct {
-	major, minor, patch int
-	prerelease          []string
+type semver struct {
+	core       [3]string
+	prerelease []string
 }
 
-func parseReleaseSemver(v string) (releaseSemver, bool) {
-	v = cleanBuildInfoVersion(v)
-	if v == "" {
-		return releaseSemver{}, false
+var releaseSemver = regexp.MustCompile(
+	`^v?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)` +
+		`(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$`,
+)
+
+func parseSemver(raw string) (semver, bool) {
+	parts := releaseSemver.FindStringSubmatch(strings.TrimSpace(raw))
+	if parts == nil {
+		return semver{}, false
 	}
-	v = strings.TrimPrefix(v, "v")
-	if core, _, hasBuild := strings.Cut(v, "+"); hasBuild {
-		v = core
-	}
-	var pre []string
-	if core, preStr, hasPre := strings.Cut(v, "-"); hasPre {
-		if preStr == "" {
-			return releaseSemver{}, false
-		}
-		parts := strings.Split(preStr, ".")
-		for _, p := range parts {
-			if p == "" {
-				return releaseSemver{}, false
+	v := semver{core: [3]string{parts[1], parts[2], parts[3]}}
+	if parts[4] != "" {
+		v.prerelease = strings.Split(parts[4], ".")
+		for _, id := range v.prerelease {
+			if len(id) > 1 && id[0] == '0' && numericVersionIdentifier(id) {
+				return semver{}, false
 			}
 		}
-		pre = parts
-		v = core
 	}
-	nums := strings.Split(v, ".")
-	if len(nums) != 3 {
-		return releaseSemver{}, false
-	}
-	parsePart := func(s string) (int, bool) {
-		if s == "" || (len(s) > 1 && s[0] == '0') {
-			return 0, false
-		}
-		n, err := strconv.Atoi(s)
-		if err != nil || n < 0 {
-			return 0, false
-		}
-		return n, true
-	}
-	maj, ok1 := parsePart(nums[0])
-	min, ok2 := parsePart(nums[1])
-	pat, ok3 := parsePart(nums[2])
-	if !ok1 || !ok2 || !ok3 {
-		return releaseSemver{}, false
-	}
-	return releaseSemver{major: maj, minor: min, patch: pat, prerelease: pre}, true
+	return v, true
 }
 
-func comparePrerelease(a, b []string) int {
-	if len(a) == 0 && len(b) == 0 {
-		return 0
+func numericVersionIdentifier(id string) bool {
+	return strings.Trim(id, "0123456789") == ""
+}
+
+// Equal-length decimal strings with no leading zeroes sort numerically as text.
+func compareVersionNumbers(a, b string) int {
+	if len(a) != len(b) {
+		return len(a) - len(b)
 	}
-	if len(a) == 0 {
-		return 1
+	return strings.Compare(a, b)
+}
+
+// CompareSemver compares two strict SemVer 2.0.0 version strings without integer overflow (#782, #936).
+func CompareSemver(a, b string) (int, bool) {
+	va, okA := parseSemver(a)
+	vb, okB := parseSemver(b)
+	if !okA || !okB {
+		return 0, false
 	}
-	if len(b) == 0 {
-		return -1
+	for i, part := range va.core {
+		if cmp := compareVersionNumbers(part, vb.core[i]); cmp != 0 {
+			return cmp, true
+		}
 	}
-	for i := 0; i < len(a) && i < len(b); i++ {
-		if a[i] == b[i] {
+	if len(va.prerelease) == 0 || len(vb.prerelease) == 0 {
+		return len(vb.prerelease) - len(va.prerelease), true
+	}
+	for i := 0; i < min(len(va.prerelease), len(vb.prerelease)); i++ {
+		left, right := va.prerelease[i], vb.prerelease[i]
+		if left == right {
 			continue
 		}
-		an, aErr := strconv.Atoi(a[i])
-		bn, bErr := strconv.Atoi(b[i])
+		leftNumeric, rightNumeric := numericVersionIdentifier(left), numericVersionIdentifier(right)
 		switch {
-		case aErr == nil && bErr == nil:
-			if an < bn {
-				return -1
-			}
-			return 1
-		case aErr == nil:
-			return -1
-		case bErr == nil:
-			return 1
-		case a[i] < b[i]:
-			return -1
+		case leftNumeric && rightNumeric:
+			return compareVersionNumbers(left, right), true
+		case leftNumeric:
+			return -1, true
+		case rightNumeric:
+			return 1, true
 		default:
-			return 1
+			return strings.Compare(left, right), true
 		}
 	}
-	switch {
-	case len(a) < len(b):
-		return -1
-	case len(a) > len(b):
-		return 1
-	default:
-		return 0
-	}
+	return len(va.prerelease) - len(vb.prerelease), true
 }
 
 func isStrictlyHigherVersion(candidate, running string) bool {
-	c, ok1 := parseReleaseSemver(candidate)
-	r, ok2 := parseReleaseSemver(running)
-	if !ok1 || !ok2 {
+	cand := cleanBuildInfoVersion(candidate)
+	run := cleanBuildInfoVersion(running)
+	if cand == "" || run == "" {
 		return false
 	}
-	if c.major != r.major {
-		return c.major > r.major
-	}
-	if c.minor != r.minor {
-		return c.minor > r.minor
-	}
-	if c.patch != r.patch {
-		return c.patch > r.patch
-	}
-	return comparePrerelease(c.prerelease, r.prerelease) > 0
+	cmp, ok := CompareSemver(cand, run)
+	return ok && cmp > 0
 }
 
 // inspectAndHashKoinonBinary opens binary once with O_NONBLOCK, verifies via fstat that it

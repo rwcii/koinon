@@ -13,12 +13,57 @@ import (
 
 func buildReleaseStyleKoinon(t *testing.T, outPath, ver, sha string) {
 	t.Helper()
-	cmd := exec.Command("go", "build",
+	cmd := exec.Command("go", "build", "-trimpath",
 		"-ldflags", "-s -w -X main.version="+ver+" -X main.commit="+sha,
 		"-o", outPath, "../../cmd/koinon")
 	cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("go build release-style koinon %s: %v\n%s", ver, err, out)
+	}
+}
+
+// buildTaggedReleaseKoinon builds a clean, git-tagged, -trimpath binary matching the
+// release.yml artifact shape where Go embeds the exact SemVer tag in bi.Main.Version
+// and omits -ldflags from bi.Settings (#936).
+func buildTaggedReleaseKoinon(t *testing.T, outPath, tag, salt string) {
+	t.Helper()
+	repo := t.TempDir()
+	if err := os.WriteFile(filepath.Join(repo, "go.mod"), []byte("module github.com/rwcii/koinon\n\ngo 1.24\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	cmdDir := filepath.Join(repo, "cmd", "koinon")
+	if err := os.MkdirAll(cmdDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	src := "package main\nvar version, commit string\nfunc main() { _ = " + `"` + salt + `"` + " }\n"
+	if err := os.WriteFile(filepath.Join(cmdDir, "main.go"), []byte(src), 0600); err != nil {
+		t.Fatal(err)
+	}
+	runGit := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = repo
+		cmd.Env = append(os.Environ(),
+			"GIT_AUTHOR_NAME=test", "GIT_AUTHOR_EMAIL=test@example.invalid",
+			"GIT_COMMITTER_NAME=test", "GIT_COMMITTER_EMAIL=test@example.invalid",
+			"GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null",
+		)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	runGit("init", "-q")
+	runGit("add", ".")
+	runGit("commit", "-q", "--no-gpg-sign", "-m", "fixture")
+	if tag != "" {
+		runGit("tag", tag)
+	}
+	args := []string{"build", "-trimpath", "-ldflags", "-s -w -X main.version=" + tag + " -X main.commit=" + salt, "-o", outPath, "./cmd/koinon"}
+	cmd := exec.Command("go", args...)
+	cmd.Dir = repo
+	cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("go build tagged release koinon %s: %v\n%s", tag, err, out)
 	}
 }
 
@@ -157,8 +202,8 @@ func TestDetectLocalBinaryUpdateReleaseFlags(t *testing.T) {
 	dir := t.TempDir()
 	binOld := filepath.Join(dir, "koinon-v0132")
 	binNew := filepath.Join(dir, "koinon-v0133")
-	buildReleaseStyleKoinon(t, binOld, "v0.13.2", "1111111111111111111111111111111111111111")
-	buildReleaseStyleKoinon(t, binNew, "v0.13.3", "2222222222222222222222222222222222222222")
+	buildTaggedReleaseKoinon(t, binOld, "v0.13.2", "1111111111111111111111111111111111111111")
+	buildTaggedReleaseKoinon(t, binNew, "v0.13.3", "2222222222222222222222222222222222222222")
 	oldBytes, err := os.ReadFile(binOld)
 	if err != nil {
 		t.Fatal(err)
@@ -305,11 +350,11 @@ func TestDetectLocalBinaryUpdateSiblingVersionFilter(t *testing.T) {
 	binNewer := filepath.Join(dir, "koinon-v0134")
 	binUnversioned := filepath.Join(dir, "koinon-dev")
 
-	buildReleaseStyleKoinon(t, binOlder, "v0.13.2", "1111111111111111111111111111111111111111")
-	buildReleaseStyleKoinon(t, binEqualA, "v0.13.3", "2222222222222222222222222222222222222222")
-	buildReleaseStyleKoinon(t, binEqualB, "v0.13.3", "3333333333333333333333333333333333333333")
-	buildReleaseStyleKoinon(t, binNewer, "v0.13.4", "4444444444444444444444444444444444444444")
-	buildReleaseStyleKoinon(t, binUnversioned, "dev", "5555555555555555555555555555555555555555")
+	buildTaggedReleaseKoinon(t, binOlder, "v0.13.2", "1111111111111111111111111111111111111111")
+	buildTaggedReleaseKoinon(t, binEqualA, "v0.13.3", "2222222222222222222222222222222222222222")
+	buildTaggedReleaseKoinon(t, binEqualB, "v0.13.3", "3333333333333333333333333333333333333333")
+	buildTaggedReleaseKoinon(t, binNewer, "v0.13.4", "4444444444444444444444444444444444444444")
+	buildTaggedReleaseKoinon(t, binUnversioned, "", "5555555555555555555555555555555555555555")
 
 	sumEqualA, err := boundedSHA256(binEqualA)
 	if err != nil {
@@ -389,9 +434,15 @@ func TestIsStrictlyHigherVersion(t *testing.T) {
 		{"v0.13.4", "v0.13.4-rc.1", true},
 		{"v0.13.4-rc.2", "v0.13.4-rc.1", true},
 		{"v0.13.4-rc.10", "v0.13.4-rc.2", true},
+		{"v99999999999999999999999999999.0.0", "v99999999999999999999999999998.0.0", true},
+		{"v99999999999999999999999999998.0.0", "v99999999999999999999999999999.0.0", false},
 		{"v0.13.3", "v0.13.3", false},
 		{"v0.13.2", "v0.13.3", false},
 		{"v0.13.4-rc.1", "v0.13.4", false},
+		{"v0.13.4-rc.01", "v0.13.3", false},
+		{"v0.13.4+", "v0.13.3", false},
+		{"v0.13.4+bad!", "v0.13.3", false},
+		{"v01.13.4", "v0.13.3", false},
 		{"", "v0.13.3", false},
 		{"v0.13.4", "", false},
 		{"dev", "v0.13.3", false},
