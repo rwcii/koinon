@@ -265,8 +265,11 @@ that agents run (CLI-RULES-550 in PDR 003, Decision 4): `guide`,
 the managed checkout and `koinon review-worktree delete-branch` for a merged local branch.
 They leave out `install`, `uninstall`,
 `upgrade`, `serve`, `setup`, `maintainer`, `dashboard` (it gives a login), `context set`,
-`enable`, `disable`, `threshold` and `model`, `sessions` and `participant holder`. Install and setup also
-offer each Bash rule for the absolute path of the installed binary, which the Claude
+`enable`, `disable`, `threshold`, `sessions` and `participant holder`.
+The offered Bash rules match only `context show` among the `context` subcommands.
+For per-model thresholds (#912, PDR 006 Decision 1), Claude can also use the
+`context_model_threshold` tool under the server rule.
+Install and setup also offer each Bash rule for the absolute path of the installed binary, which the Claude
 configuration runs and agents also call, for example `Bash(/home/me/.local/share/koinon/go/bin/koinon status *)`;
 a path that the shell must quote is quoted, as in `Bash('/Users/Me Two/bin/koinon' status *)`.
 The `verdict exec` entry permits the approved-card command (PDR 005, Decision 3). Install
