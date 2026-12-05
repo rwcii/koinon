@@ -490,14 +490,21 @@ A cycled agent resumes with its participant address, claims and handoff.
      pickup), keeping existing participant addresses and handoff directories unchanged.
      **Agents' design (#941):** team and PR subscriptions are persisted in the daemon
      store's `settings` table (`monitor.subscriptions.v1`) and restored when the daemon
-     starts for sessions that remain active. Each session lifetime carries a random
-     128-bit `lifetime_token` on its `sessions` row (schema 42), minted on new insert or
-     inactive-to-active revival and stored in each subscription; restore, list, recipient
-     lookup, and polling keep a subscription only when the session exists, is active, and
-     has the matching non-empty token. Deleting a session (`Store.deleteSession`) removes
-     its saved subscriptions in the same transaction and clears matching in-memory
-     subscriptions after commit, so a later registration of the same `(family, id)` never
-     revives prior subscriptions. A PR fetch failure sends one deduplicated `pr_error`
+     starts for sessions that remain active. Restore is best effort and does not refuse
+     startup. A readable row is reconciled into memory even when the prune write fails,
+     and that write leaves the settings row unchanged. An unreadable row leaves memory
+     empty, is not replaced by a later subscription write, and does not fail registration
+     or session deletion; those transactions leave the row unchanged. Each session
+     lifetime carries a random 128-bit `lifetime_token` on its `sessions` row (schema 42),
+     minted on new insert or inactive-to-active revival. An upgraded active row whose
+     token is empty receives one on its next registration or monitor operation
+     (`ensureSessionLifetimeToken`). The token is stored in each subscription; restore,
+     list, recipient lookup, and polling keep a subscription only when the session
+     exists, is active, and has the matching non-empty token. Deleting a session
+     (`Store.deleteSession`) removes its saved subscriptions in the same transaction
+     when the row can be read, and clears matching in-memory subscriptions after commit,
+     so a later registration of the same `(family, id)` never revives prior subscriptions.
+     A PR fetch failure sends one deduplicated `pr_error`
      notice per failure streak without leaking raw `gh` error text, re-armed after a
      successful fetch.
      Multiple sessions in the same repository may each subscribe to `team` alerts without
@@ -509,6 +516,11 @@ A cycled agent resumes with its participant address, claims and handoff.
      or review subagents; the WDR 002, Decision 7 completion check and the merge-prompt
      checks in Section 2 remain required), replaces the timed prompt watch with push monitors,
      and links `#853`. Section 3 item 3 holds the `#900` blocking-fact check.
+     After a daemon restart the skill lists subscriptions with
+     `koinon monitor list --as FAMILY:ID` or the `monitor` tool (`action: "list"`) and
+     subscribes again when a subscription is missing. If resubscription fails, the
+     coordinator reports the error that start returns. A persistently unreadable saved row
+     stays unchanged, and start returns that restore error instead of replacing the row.
 - **Reason and scope:** Push wakes eliminate recurring model-wake token burn from timed
   polling loops while keeping prompt content out of inboxes; keeping the coordinator out of
   re-checking pairs' work avoids duplicate token spend and noisy wake loops. For the 2026-12-04 20:58:00 UTC scope approval: “You said that
@@ -590,3 +602,4 @@ current practice. This record remains a draft.
 | 2026-12-04 | Decision 5: record the coordinator's deadline plan, merge preparation, CI risk decisions and blocking fact checks (#900) |
 | 2026-12-04 | Decision 5: record Robert Capps's 2026-12-04 20:58:00 UTC approval to ship the PR/CI, member-idle, and context-limit push wakes in this bundle, ending the 2026-12-03 07:59 deferral for these three monitors (#892) |
 | 2026-12-05 | Decision 5: record agents' design for persisted, lifetime-token-fenced push-monitor subscriptions (`settings` `monitor.subscriptions.v1`, schema 42, removal on `Store.deleteSession`) and deduplicated `pr_error` fetch notices (#941) |
+| 2026-12-05 | Decision 5: record best-effort push-monitor restore, including an unreadable `monitor.subscriptions.v1` row that stays unchanged and does not block registration or session deletion, and lazy mint of an empty `lifetime_token` on the next registration or monitor operation (#941) |

@@ -18,6 +18,8 @@ func TestCoordinatePushWakeAndRole(t *testing.T) {
 		"Do not build a timed polling loop or a timed model wake",
 		"koinon monitor team start",
 		"koinon monitor pr start",
+		"koinon monitor list --as FAMILY:ID",
+		"report the error that start returns",
 		"pr_monitor_limit",
 		"koinon hook claude-notification",
 		"After answering a prompt, send the member one short Koinon message",
@@ -28,6 +30,9 @@ func TestCoordinatePushWakeAndRole(t *testing.T) {
 		if !strings.Contains(text, want) {
 			t.Errorf("agents/skills/coordinate/SKILL.md lacks %q", want)
 		}
+	}
+	if strings.Count(text, "koinon monitor list") != strings.Count(text, "koinon monitor list --as FAMILY:ID") {
+		t.Error(`agents/skills/coordinate/SKILL.md gives "koinon monitor list" without --as FAMILY:ID`)
 	}
 	for _, forbidden := range []string{
 		"does not check the pair's work again",

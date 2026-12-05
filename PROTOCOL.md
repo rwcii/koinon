@@ -1548,8 +1548,11 @@ subscriptions in `settings` (`monitor.subscriptions.v1`) store the subscriber's
 `lifetime_token`, and restore, list, recipient lookup, and polling keep a subscription
 only when the session exists, is active, and has the matching non-empty token. Deleting a
 session (`Store.deleteSession`) removes its saved subscriptions in the same transaction
-and clears matching in-memory subscriptions after commit. A schema 41 binary refuses the
-upgraded store.
+and clears matching in-memory subscriptions after commit. An unreadable
+`monitor.subscriptions.v1` value is left unchanged and does not fail registration or
+session deletion. On startup a readable row is reconciled into memory even when
+rewriting it fails, and that failed write leaves the row unchanged. A schema 41 binary
+refuses the upgraded store.
 
 Schema 41 (#883) adds `sender_session TEXT NOT NULL DEFAULT ''` to `messages` and
 `room_posts`. Existing rows retain their sender name and start with an empty sender
@@ -4162,7 +4165,8 @@ unavailable. Private diagnostics exclude raw credentials and message bodies.
 
 - `POST /v1/monitor`: authenticated session request `{caller, action, kind, repo?, pr?}`,
   exposed through the `monitor` MCP tool and the `koinon monitor` CLI (`koinon monitor team
-  start|stop`, `koinon monitor pr start|stop OWNER/REPO N`, `koinon monitor list`).
+  start|stop --as FAMILY:ID`, `koinon monitor pr start|stop OWNER/REPO N --as FAMILY:ID`,
+  `koinon monitor list --as FAMILY:ID`).
   `action` is `"start"`, `"stop"`, or `"list"`. `kind` is `"team"` (subscribes the calling
   session to repository team alerts over proven panes, with Claude hook-first and pane
   fallback; multiple sessions in the same repository may each subscribe and each receives
@@ -4172,8 +4176,11 @@ unavailable. Private diagnostics exclude raw credentials and message bodies.
   across subscribers (one GitHub fetch per target per tick, with idempotent starts) to protect
   the user's shared GitHub API quota (refused with `pr_monitor_limit` when full). Starting a `"team"` monitor requires a session registered in
   a repository (refused with `no_repository` otherwise). Subscriptions are persisted in
-  the daemon store, restored on daemon start for sessions that remain active, and end
-  when the session expires or retires.
+  the daemon store. Restore on daemon start is best effort and does not refuse startup.
+  A readable row is reconciled for sessions that remain active even when the prune write
+  fails, and that write leaves the row unchanged. An unreadable row leaves memory empty,
+  is not replaced by a later subscription write, and does not fail registration or
+  session deletion. Subscriptions end when the session expires or retires.
 - `POST /v1/monitor/event`: hook/client event `{family, session_id, kind, excerpt, event_id?}`
   for `permission_prompt` or `limit_or_model_dialog`. Native Notification monitor events
   include an optional per-invocation `event_id` (allowing distinct native events to
