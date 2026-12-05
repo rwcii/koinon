@@ -5,11 +5,14 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
-- Push-monitor team and pull-request subscriptions are stored in the daemon and restored
-  on startup for sessions that are still active. They end when the session expires or
-  retires, and they are removed when the session is deleted, so a later registration does
-  not revive them. A pull-request fetch failure sends one `pr_error` notice for each
-  failure streak, and a later successful fetch arms the next notice (#941).
+- Push-monitor team and pull-request subscriptions are stored in the daemon (`settings`
+  `monitor.subscriptions.v1`) and restored on startup for sessions that are still active.
+  Upgrade from v0.13.8 migrates the store to schema 42 (`sessions.lifetime_token`).
+  Binaries through v0.13.8 refuse an upgraded store; rolling back to v0.13.8 requires a
+  pre-upgrade schema 41 backup of the state root. Subscriptions end when the session
+  expires or retires, and they are removed when the session is deleted, so a later
+  registration does not revive them. A pull-request fetch failure sends one `pr_error`
+  notice for each failure streak, and a later successful fetch arms the next notice (#941).
 
 - `review-worktree remove` ignores an lsof can't-stat warning only when that warning names a
   path disjoint from the checkout, including the indented continuation lines that follow that

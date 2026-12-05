@@ -1540,6 +1540,17 @@ pane matches `%` followed by 1–9 digits. The optional `executable` (#418) is t
 that the session's own terminal runs, with the same path rules as the socket. Invalid values
 return `invalid_request`.
 
+Schema 42 (#941) adds `lifetime_token TEXT NOT NULL DEFAULT ''` to `sessions`. Each new
+session registration or inactive-to-active revival mints a fresh random 128-bit hex token
+(active renewals preserve a non-empty token, and an upgraded active row with an empty
+token receives one on its next registration or monitor operation). Persisted push-monitor
+subscriptions in `settings` (`monitor.subscriptions.v1`) store the subscriber's
+`lifetime_token`, and restore, list, recipient lookup, and polling keep a subscription
+only when the session exists, is active, and has the matching non-empty token. Deleting a
+session (`Store.deleteSession`) removes its saved subscriptions in the same transaction
+and clears matching in-memory subscriptions after commit. A schema 41 binary refuses the
+upgraded store.
+
 Schema 41 (#883) adds `sender_session TEXT NOT NULL DEFAULT ''` to `messages` and
 `room_posts`. Existing rows retain their sender name and start with an empty sender
 session. Newly delivered local messages and room posts capture the verified sender
