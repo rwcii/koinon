@@ -2,10 +2,13 @@ package core
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -632,5 +635,198 @@ func TestMonitorContextLimitUsesPercentExclusively(t *testing.T) {
 	alerts := f.coordAlerts(t)
 	if len(alerts) != 1 || !strings.Contains(alerts[0].Body, "["+paneAlertContextLimit+"]") || !strings.Contains(alerts[0].Body, "40.0%") {
 		t.Fatalf("expected 1 context_limit alert at 40.0%%, got: %+v", alerts)
+	}
+}
+
+func TestMonitorSubscriptionsSurviveDaemonRestart(t *testing.T) {
+	ctx := context.Background()
+	root := filepath.Join(t.TempDir(), "state")
+	repo := t.TempDir()
+	if out, err := exec.Command("git", "init", "-q", repo).CombinedOutput(); err != nil {
+		t.Fatalf("git init %s: %v: %s", repo, err, out)
+	}
+
+	// Part 1: Verify Daemon Start restores persisted active team subscriptions across restart
+	// and prunes retired sessions.
+	d1, err := Start(Config{StateDir: root, Listen: []string{"127.0.0.1:0"}})
+	if err != nil {
+		t.Fatalf("start d1: %v", err)
+	}
+	activeCoord := Key{Family: "claude", ID: "coord-active"}
+	retiredCoord := Key{Family: "codex", ID: "coord-retired"}
+	member := Key{Family: "claude", ID: "member-1"}
+	var activeRepo string
+	for i, k := range []Key{activeCoord, retiredCoord, member} {
+		reg := Registration{
+			Family: k.Family, ID: k.ID, Repository: repo, Directory: repo, TTLSeconds: 3600,
+		}
+		if k.Family == "claude" {
+			reg.WakeTarget = json.RawMessage(fmt.Sprintf(`{"claude_pid":%d}`, 100+i))
+		}
+		sess, err := d1.store.Register(ctx, reg)
+		if err != nil {
+			d1.Close()
+			t.Fatalf("register %v: %v", k, err)
+		}
+		if k == activeCoord {
+			activeRepo = sess.Repository
+		}
+	}
+	for _, k := range []Key{activeCoord, retiredCoord} {
+		if _, err := d1.store.MonitorManage(ctx, MonitorRequest{Caller: k, Action: "start", Kind: "team"}); err != nil {
+			d1.Close()
+			t.Fatalf("start team monitor %v: %v", k, err)
+		}
+	}
+	if _, err := d1.store.db.ExecContext(ctx, `UPDATE sessions SET retired_at=? WHERE family=? AND id=?`,
+		d1.store.now().UnixMilli(), retiredCoord.Family, retiredCoord.ID); err != nil {
+		d1.Close()
+		t.Fatalf("retire coord: %v", err)
+	}
+	d1.Close()
+
+	d2, err := Start(Config{StateDir: root, Listen: []string{"127.0.0.1:0"}})
+	if err != nil {
+		t.Fatalf("start d2: %v", err)
+	}
+	defer d2.Close()
+
+	gotActive, err := d2.store.MonitorManage(ctx, MonitorRequest{Caller: activeCoord, Action: "list"})
+	if err != nil || len(gotActive.TeamRepositories) != 1 || gotActive.TeamRepositories[0] != activeRepo {
+		t.Fatalf("active team monitor not restored on Start: %+v %v", gotActive, err)
+	}
+	gotRetired := d2.store.monitorListFor(retiredCoord)
+	if len(gotRetired.TeamRepositories) != 0 {
+		t.Fatalf("retired team monitor should have been pruned on Start: %+v", gotRetired)
+	}
+	if err := d2.store.ReportHookPaneAlert(ctx, member, paneAlertPermission, "Allow command?", "ev-post-restart"); err != nil {
+		t.Fatalf("post-restart hook alert: %v", err)
+	}
+	box, err := d2.store.ReadInbox(ctx, activeCoord, 0, 10)
+	if err != nil || len(box.Messages) != 1 || !strings.Contains(box.Messages[0].Body, "["+paneAlertPermission+"]") {
+		t.Fatalf("restored team monitor did not deliver alert: %+v %v", box.Messages, err)
+	}
+
+	// Stopping a subscription persists the removal so a subsequent restore does not resurrect it.
+	if _, err := d2.store.MonitorManage(ctx, MonitorRequest{Caller: activeCoord, Action: "stop", Kind: "team"}); err != nil {
+		t.Fatalf("stop team monitor: %v", err)
+	}
+	d2.Close()
+
+	// Part 2: Verify PR subscriptions persist and restore cleanly without invoking live gh.
+	s1, err := openStore(root)
+	if err != nil {
+		t.Fatalf("open s1: %v", err)
+	}
+	if err := s1.restoreMonitorSubscriptions(ctx); err != nil {
+		s1.Close()
+		t.Fatalf("restore s1: %v", err)
+	}
+	if listed := s1.monitorListFor(activeCoord); len(listed.TeamRepositories) != 0 {
+		s1.Close()
+		t.Fatalf("stopped team monitor resurrected on restore: %+v", listed)
+	}
+	if _, err := s1.MonitorManage(ctx, MonitorRequest{Caller: activeCoord, Action: "start", Kind: "pr", Repo: "rwcii/koinon", PR: 941}); err != nil {
+		s1.Close()
+		t.Fatalf("start pr monitor: %v", err)
+	}
+	s1.Close()
+
+	s2, err := openStore(root)
+	if err != nil {
+		t.Fatalf("open s2: %v", err)
+	}
+	defer s2.Close()
+	if err := s2.restoreMonitorSubscriptions(ctx); err != nil {
+		t.Fatalf("restore s2: %v", err)
+	}
+	listed, err := s2.MonitorManage(ctx, MonitorRequest{Caller: activeCoord, Action: "list"})
+	if err != nil || len(listed.PRs) != 1 || listed.PRs[0].Repo != "rwcii/koinon" || listed.PRs[0].PR != 941 {
+		t.Fatalf("PR monitor not restored: %+v %v", listed, err)
+	}
+	s2.monitor.fetchPR = func(context.Context, string, int) (prSnapshot, error) {
+		return prSnapshot{State: "closed", Merged: true, HeadSHA: strings.Repeat("b", 40)}, nil
+	}
+	s2.githubMonitorStep(ctx)
+	box, err = s2.ReadInbox(ctx, activeCoord, 0, 20)
+	if err != nil {
+		t.Fatalf("read inbox after restored PR step: %v", err)
+	}
+	foundPR := false
+	for _, m := range box.Messages {
+		if m.SystemKind == "pane_alert" && strings.Contains(m.Body, "["+paneAlertPRState+"]") && strings.Contains(m.Body, "rwcii/koinon#941") {
+			foundPR = true
+		}
+	}
+	if !foundPR {
+		t.Fatalf("restored PR monitor did not deliver terminal pr_state alert: %+v", box.Messages)
+	}
+	// Terminal PR auto-stop is persisted too.
+	s2.Close()
+	s3, err := openStore(root)
+	if err != nil {
+		t.Fatalf("open s3: %v", err)
+	}
+	defer s3.Close()
+	if err := s3.restoreMonitorSubscriptions(ctx); err != nil {
+		t.Fatalf("restore s3: %v", err)
+	}
+	if afterStop := s3.monitorListFor(activeCoord); len(afterStop.PRs) != 0 {
+		t.Fatalf("auto-stopped PR monitor resurrected on restore: %+v", afterStop)
+	}
+}
+
+func TestMonitorPRFetchErrorDeduplicatedAndResetsOnSuccess(t *testing.T) {
+	f := newPaneWatchFixture(t, "codex")
+	ctx := context.Background()
+
+	var fetchErr error
+	snap := prSnapshot{State: "open", HeadSHA: strings.Repeat("a", 40), ChecksDigest: "d1", ChecksSummary: "in_progress=1"}
+	f.s.monitor.fetchPR = func(context.Context, string, int) (prSnapshot, error) {
+		if fetchErr != nil {
+			return prSnapshot{}, fetchErr
+		}
+		return snap, nil
+	}
+	if _, err := f.s.MonitorManage(ctx, MonitorRequest{Caller: f.coord, Action: "start", Kind: "pr", Repo: "rwcii/koinon", PR: 941}); err != nil {
+		t.Fatalf("start pr monitor: %v", err)
+	}
+
+	// First failure sends 1 deduplicated pr_error notice without leaking raw error text.
+	fetchErr = errors.New("gh auth token missing: PRIVATE-DETAIL")
+	f.s.githubMonitorStep(ctx)
+	alerts := f.coordAlerts(t)
+	if len(alerts) != 1 || !strings.Contains(alerts[0].Body, "["+paneAlertPRError+"]") ||
+		!strings.Contains(alerts[0].Body, "rwcii/koinon#941") || strings.Contains(alerts[0].Body, "PRIVATE-DETAIL") {
+		t.Fatalf("expected 1 private pr_error alert, got: %+v", alerts)
+	}
+
+	// Consecutive failure is deduplicated (no second alert).
+	f.now = f.now.Add(githubMonitorInterval)
+	f.s.githubMonitorStep(ctx)
+	if got := len(f.coordAlerts(t)); got != 1 {
+		t.Fatalf("consecutive PR fetch error was not deduplicated: got %d alerts", got)
+	}
+
+	// A successful fetch re-arms error notification without emitting a spurious alert.
+	fetchErr = nil
+	f.now = f.now.Add(githubMonitorInterval)
+	f.s.githubMonitorStep(ctx)
+	if got := len(f.coordAlerts(t)); got != 1 {
+		t.Fatalf("baseline recovery poll emitted unexpected alert: got %d", got)
+	}
+
+	// Failure after recovery sends 1 new pr_error notice, and subsequent failure stays deduplicated.
+	fetchErr = errors.New("gh unavailable again")
+	f.now = f.now.Add(githubMonitorInterval)
+	f.s.githubMonitorStep(ctx)
+	alerts = f.coordAlerts(t)
+	if len(alerts) != 2 || !strings.Contains(alerts[1].Body, "["+paneAlertPRError+"]") {
+		t.Fatalf("expected second pr_error alert after recovery, got: %+v", alerts)
+	}
+	f.now = f.now.Add(githubMonitorInterval)
+	f.s.githubMonitorStep(ctx)
+	if got := len(f.coordAlerts(t)); got != 2 {
+		t.Fatalf("second failure streak was not deduplicated: got %d alerts", got)
 	}
 }
