@@ -1069,7 +1069,10 @@ and a v0.13.1 or earlier binary refuses a schema 40 store, so a v0.13.2 store ca
 v0.13.1 or earlier. v0.13.3 through v0.13.7 keep schema 40. v0.13.8 upgrades the store
 to schema 41 for sender-session attribution (#883). After the migration, binaries through
 v0.13.7 refuse the store. A rollback to v0.13.7 requires a private pre-upgrade schema 40
-backup of the state root. See the backup and rollback steps above.
+backup of the state root. Unreleased builds after v0.13.8 upgrade the store to schema 42
+for push-monitor subscription lifetime fencing (#941). After the migration, binaries
+through v0.13.8 refuse the store. A rollback to v0.13.8 requires a private pre-upgrade
+schema 41 backup of the state root. See the backup and rollback steps above.
 
 Schema 29 originally added the secret's salted-key table; upgrading a pre-secret store
 starts with no secret set.

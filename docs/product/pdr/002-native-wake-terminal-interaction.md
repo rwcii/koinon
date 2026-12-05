@@ -488,6 +488,18 @@ A cycled agent resumes with its participant address, claims and handoff.
      raise usage further).
   4. Subscriptions are session-scoped (end with the session; a successor subscribes again at
      pickup), keeping existing participant addresses and handoff directories unchanged.
+     **Agents' design (#941):** team and PR subscriptions are persisted in the daemon
+     store's `settings` table (`monitor.subscriptions.v1`) and restored when the daemon
+     starts for sessions that remain active. Each session lifetime carries a random
+     128-bit `lifetime_token` on its `sessions` row (schema 42), minted on new insert or
+     inactive-to-active revival and stored in each subscription; restore, list, recipient
+     lookup, and polling keep a subscription only when the session exists, is active, and
+     has the matching non-empty token. Deleting a session (`Store.deleteSession`) removes
+     its saved subscriptions in the same transaction and clears matching in-memory
+     subscriptions after commit, so a later registration of the same `(family, id)` never
+     revives prior subscriptions. A PR fetch failure sends one deduplicated `pr_error`
+     notice per failure streak without leaking raw `gh` error text, re-armed after a
+     successful fetch.
      Multiple sessions in the same repository may each subscribe to `team` alerts without
      replacing one another (supporting multi-team coordination under `#829`). Starting a
      `team` monitor requires a session registered in a repository (refused with
@@ -577,3 +589,4 @@ current practice. This record remains a draft.
 | 2026-12-04 | Decision 1: verify Antigravity's pane when fresh status still says `busy`, and keep deferring on fresh `waiting` (#919, agents' design); record Grok `pane_enter_not_sent` no-Enter accounting (#842, agents' design) |
 | 2026-12-04 | Decision 5: record the coordinator's deadline plan, merge preparation, CI risk decisions and blocking fact checks (#900) |
 | 2026-12-04 | Decision 5: record Robert Capps's 2026-12-04 20:58:00 UTC approval to ship the PR/CI, member-idle, and context-limit push wakes in this bundle, ending the 2026-12-03 07:59 deferral for these three monitors (#892) |
+| 2026-12-05 | Decision 5: record agents' design for persisted, lifetime-token-fenced push-monitor subscriptions (`settings` `monitor.subscriptions.v1`, schema 42, removal on `Store.deleteSession`) and deduplicated `pr_error` fetch notices (#941) |
