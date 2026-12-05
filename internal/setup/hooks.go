@@ -3,6 +3,7 @@ package setup
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"io"
@@ -12,6 +13,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"syscall"
 	"time"
 
@@ -39,14 +41,29 @@ type HookEnv struct {
 func (e HookEnv) report(o core.Observation) {
 	_, err := e.call("/v1/sessions/observe", o)
 	var refused core.RefusedError
+	if errors.As(err, &refused) && refused.Code == "invalid_request" && o.Context != nil && o.Context.CLIVersion != "" {
+		// An older running daemon (v0.13.8) decodes with DisallowUnknownFields and rejects
+		// cli_version during the #782 binary-update window; retry once without it.
+		stripped := *o.Context
+		stripped.CLIVersion = ""
+		o.Context = &stripped
+		_, err = e.call("/v1/sessions/observe", o)
+	}
 	if o.Caller.Family == "claude" && errors.As(err, &refused) && refused.Code == "session_not_found" {
-		pid := os.Getpid()
-		start, err := platform.ProcessStart(pid)
-		if err == nil && start > 0 {
-			o.ClaudeReporter = &core.ObservationReporter{PID: pid, Start: start}
+		if reporter := claudeHookReporter(); reporter != nil {
+			o.ClaudeReporter = reporter
 			e.call("/v1/sessions/observe", o)
 		}
 	}
+}
+
+func claudeHookReporter() *core.ObservationReporter {
+	pid := os.Getpid()
+	start, err := platform.ProcessStart(pid)
+	if err != nil || start <= 0 {
+		return nil
+	}
+	return &core.ObservationReporter{PID: pid, Start: start}
 }
 func (e HookEnv) call(path string, body any) (json.RawMessage, error) {
 	return e.callWithin(time.Second, path, body)
@@ -143,6 +160,7 @@ func (e HookEnv) ancestors() []int {
 func claudeStatus(data []byte, now int64) (core.Observation, string, bool) {
 	var input struct {
 		SessionID string `json:"session_id"`
+		Version   string `json:"version"`
 		Model     *struct {
 			ID          string `json:"id"`
 			DisplayName string `json:"display_name"`
@@ -171,6 +189,9 @@ func claudeStatus(data []byte, now int64) (core.Observation, string, bool) {
 		available := (len(trimmedUsage) > 0 && string(trimmedUsage) != "null") || pct != nil
 		// The transcript is the context's native epoch: /clear starts a new one (#196).
 		o.Context = &core.ObservedValue{Source: "claude_statusline", At: now, UsedPercent: pct, UsageAvailable: &available, Epoch: input.SessionID}
+		if v := strings.TrimSpace(input.Version); v != "" && len(v) <= 64 && !strings.ContainsAny(v, " \t\r\n") {
+			o.Context.CLIVersion = v
+		}
 		if size, used := count(w.Size), count(w.Input); size != nil && *size > 0 && used != nil {
 			o.Context.LimitTokens, o.Context.UsedTokens = size, used
 		}
@@ -270,6 +291,53 @@ func agyStatus(data []byte, now int64) (core.Observation, string, bool) {
 // it prints the model's display name.
 func ClaudeStatus(args []string, in io.Reader, out, errOut io.Writer, env HookEnv) int {
 	return statusCommand("claude-status", hookInputMax, claudeStatus, args, in, out, errOut, env)
+}
+
+// ClaudeNotification handles Claude Code's Notification hook: when Claude waits on a
+// permission prompt or usage-limit dialog, it posts the wait directly to the daemon's
+// deduplicated monitor event path and writes nothing to stdout (#892).
+func ClaudeNotification(in io.Reader, env HookEnv) {
+	data, err := io.ReadAll(io.LimitReader(in, hookInputMax+1))
+	if err != nil || len(data) == 0 || len(data) > hookInputMax {
+		return
+	}
+	var input struct {
+		SessionID        string `json:"session_id"`
+		NotificationType string `json:"notification_type"`
+		Message          string `json:"message"`
+		Title            string `json:"title"`
+	}
+	if json.Unmarshal(data, &input) != nil || strings.TrimSpace(input.SessionID) == "" {
+		return
+	}
+	kind := ""
+	switch input.NotificationType {
+	case "permission_prompt":
+		kind = "permission_prompt"
+	default:
+		lower := strings.ToLower(input.NotificationType + " " + input.Title + " " + input.Message)
+		if strings.Contains(lower, "usage limit") || strings.Contains(lower, "hit your limit") || strings.Contains(lower, "rate limit") {
+			kind = "limit_or_model_dialog"
+		}
+	}
+	if kind == "" {
+		return
+	}
+	event := map[string]any{
+		"family":     "claude",
+		"session_id": strings.TrimSpace(input.SessionID),
+		"kind":       kind,
+		"excerpt":    kind,
+		"event_id":   rand.Text(),
+	}
+	_, err = env.call("/v1/monitor/event", event)
+	var refused core.RefusedError
+	if errors.As(err, &refused) && refused.Code == "session_not_found" {
+		if reporter := claudeHookReporter(); reporter != nil {
+			event["claude_reporter"] = reporter
+			_, _ = env.call("/v1/monitor/event", event)
+		}
+	}
 }
 
 // AgyStatus is the agy status-line command, as ClaudeStatus is for Claude Code. Without a

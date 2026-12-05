@@ -11,6 +11,7 @@ import (
 )
 
 func TestWakePassFaultClassificationRecoveryAndPrivacy(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	clock := time.Unix(100, 0)
 	s.now = func() time.Time { return clock }
@@ -70,6 +71,7 @@ func TestWakePassFaultClassificationRecoveryAndPrivacy(t *testing.T) {
 }
 
 func TestWakeMaintenanceRecordsFailureThenSuccessfulPass(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	events := make(chan string, 4)
 	passes := 0
@@ -101,6 +103,7 @@ func TestWakeMaintenanceRecordsFailureThenSuccessfulPass(t *testing.T) {
 }
 
 func TestDashboardWakeHistorySurvivesRecovery(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	d := &Daemon{store: s}
 	var ignored int

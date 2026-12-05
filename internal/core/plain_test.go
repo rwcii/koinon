@@ -12,6 +12,7 @@ import (
 // Plain peers are excluded from address assignment, conflict lists and holder choices,
 // both before and after a launched qualifier appears. Renewal and retirement still work.
 func TestPlainPeersDoNotQualifyForParticipants(t *testing.T) {
+	parallelTest(t)
 	for _, family := range []string{"claude", "codex", "agy", "opencode"} {
 		t.Run(family, func(t *testing.T) {
 			s, _ := testStore(t)
@@ -57,6 +58,7 @@ func TestPlainPeersDoNotQualifyForParticipants(t *testing.T) {
 // A legacy holder can have both participant-owned and native-owned state. Becoming plain
 // changes its defaults, while a later launched holder resumes the participant's state.
 func TestLegacyPlainPeerKeepsNativeAndParticipantState(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	ctx, repo := context.Background(), namedRepo(t, "koinon")
 	old := join(t, s, "codex", "synthetic-old", repo)

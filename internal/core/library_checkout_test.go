@@ -18,6 +18,7 @@ func wantCheckoutRefusal(t *testing.T, err error, code string) {
 }
 
 func TestLibraryCheckoutOnlyRegisteredListedWorktrees(t *testing.T) {
+	parallelTest(t)
 	first, linked := checkoutFixture(t)
 	ctx := context.Background()
 	sub := filepath.Join(linked.Directory, "sub")
@@ -59,6 +60,7 @@ func TestLibraryCheckoutOnlyRegisteredListedWorktrees(t *testing.T) {
 // (#753). A session registered in the submodule selects it and its linked worktree; from the
 // parent, the submodule is another repository.
 func TestLibraryCheckoutSubmodule(t *testing.T) {
+	parallelTest(t)
 	ctx := context.Background()
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {

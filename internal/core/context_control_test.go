@@ -39,7 +39,7 @@ func TestContextSessionThreshold(t *testing.T) {
 	if err != nil || e.Enabled || e.Revision != 1 || e.Threshold != 40 || enableOf() != e {
 		t.Fatalf("first threshold: %+v %v %+v", e, err, enableOf())
 	}
-	if p := s.sessionContextPolicy("claude", enableOf()); p.Threshold != 40 || p.Mode != ContextHandoffCycle {
+	if p := s.sessionContextPolicy(k, enableOf(), s.now().UnixMilli()); p.Threshold != 40 || p.Mode != ContextHandoffCycle {
 		t.Fatalf("policy: %+v", p)
 	}
 	on, err := s.SetContextEnableNow(roomCtx("context-enable"), a.Name, true)
@@ -67,7 +67,7 @@ func TestContextSessionThreshold(t *testing.T) {
 	if row := s.contextRowOf(session, enableOf(), now); !row.Eligible || row.Threshold != 40 {
 		t.Fatalf("at 40%%: %+v", row)
 	}
-	if e, err := s.SetContextThreshold(roomCtx("context-threshold"), a.Name, 0); err != nil || e.Threshold != 0 || s.sessionContextPolicy("claude", enableOf()).Threshold != contextDefaultThreshold {
+	if e, err := s.SetContextThreshold(roomCtx("context-threshold"), a.Name, 0); err != nil || e.Threshold != 0 || s.sessionContextPolicy(k, enableOf(), now).Threshold != contextDefaultThreshold {
 		t.Fatalf("back to the family: %+v %v", e, err)
 	}
 	if row := s.contextRowOf(session, enableOf(), now); row.Reason != "below_threshold" || row.Threshold != contextDefaultThreshold {
@@ -232,5 +232,49 @@ func TestContextAdmissionRecordsTheThresholdInForce(t *testing.T) {
 	f.observe(t, f.k, 900, "synthetic-epoch-1")
 	if v := f.status(t, f.k); !changed || v == nil || v.Threshold != 80 {
 		t.Fatalf("cycle: changed %v %+v", changed, v)
+	}
+}
+
+// #910: a status-line refresh arriving after a listing starts must not report
+// observation_future, while a genuinely future-dated observation still reports it.
+func TestContextRowOfUsesPostEvidenceClock(t *testing.T) {
+	s, _ := testStore(t)
+	clock := s.now()
+	s.now = func() time.Time { return clock }
+	previous := contextCycleProbe
+	t.Cleanup(func() { contextCycleProbe = previous })
+	contextCycleProbe = func(*Store, context.Context, Key) CycleProbe { return CycleProbe{} }
+	sess := join(t, s, "claude", "synthetic-910", "")
+	k := Key{sess.Family, sess.ID}
+	listingNow := clock.UnixMilli()
+
+	// Status line refreshes 25 ms after listing started.
+	clock = clock.Add(25 * time.Millisecond)
+	limit, used := int64(1000), int64(300)
+	if err := s.Observe(context.Background(), Observation{
+		Caller:  k,
+		Context: &ObservedValue{Source: "claude_statusline", At: clock.UnixMilli(), LimitTokens: &limit, UsedTokens: &used, Epoch: "epoch-910-1"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	row := s.contextRowOf(sess, ContextEnable{Enabled: true}, listingNow)
+	if row.Reason == "observation_future" {
+		t.Fatalf("refreshed observation misclassified as observation_future: %+v", row)
+	}
+	if row.Reason != "below_threshold" {
+		t.Fatalf("refreshed observation: got reason %q, want below_threshold", row.Reason)
+	}
+
+	// A genuinely future-dated observation (ahead of s.now()) must still report observation_future.
+	futureAt := clock.Add(5 * time.Second).UnixMilli()
+	if err := s.Observe(context.Background(), Observation{
+		Caller:  k,
+		Context: &ObservedValue{Source: "claude_statusline", At: futureAt, LimitTokens: &limit, UsedTokens: &used, Epoch: "epoch-910-2"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	futureRow := s.contextRowOf(sess, ContextEnable{Enabled: true}, listingNow)
+	if futureRow.Reason != "observation_future" {
+		t.Fatalf("real future observation: got reason %q, want observation_future", futureRow.Reason)
 	}
 }

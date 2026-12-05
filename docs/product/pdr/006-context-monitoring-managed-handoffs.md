@@ -159,6 +159,71 @@ until it is enabled again.
   The headroom estimate uses the input components from the same status report as the
   percentage. These changes apply to Claude. Other providers retain their own observations.
 
+**Claude effective context-window shrink detection and `autoCompactWindow` offer (#911).**
+
+- **Source:** **Agents' design** prompted by Robert Capps's question in the terminal on
+  2026-12-03 and his follow-up on 2026-12-04 ([issue #911](https://github.com/rwcii/koinon/issues/911));
+  no separate maintainer decision was recorded for the detection thresholds, `doctor` exit
+  status, surfaces, or install offer.
+- **Date:** 2026-12-03 and 2026-12-04, terminal ([issue #911](https://github.com/rwcii/koinon/issues/911)).
+- **Context:** Claude Code reduced its automatic compact window to roughly 400k tokens while
+  its status line still reported a 1,000,000-token `context_window_size`. Setting
+  `"autoCompactWindow": 1000000` in `~/.claude/settings.json` restored the 1M automatic
+  compact window. The question was how Koinon should detect and surface the shrink and whether
+  `koinon install` should offer to raise `autoCompactWindow`. The options were detecting the
+  shrink from observed token counts vs reported window and offering an opt-in
+  `autoCompactWindow` setting during interactive install, silently editing `~/.claude/settings.json`,
+  or ignoring the shrink and relying on raw reported limits. Robert Capps asked (2026-12-03):
+  "How do we handle the context window shrink in Koinon? Do we offer to increase it as part of
+  the `koinon install` step if we detect the shrink?" On 2026-12-04 he added: "Koinon hands
+  off at 400k tokens; the undisclosed change to 400k compaction/context has thrown the entire
+  dev process for a loop. It was unacceptable that Anthropic made that change unannounced."
+- **Agents' design:** Detect an effective-window shrink when a fresh Claude observation's
+  `occupied_tokens / used_percent` (with `used_percent >= 5%`) falls below 80% of the
+  reported `context_window_size`, and clear it automatically upon recovery. Track the
+  Claude Code CLI version reported by `claude_statusline` (`version`) across fresh
+  observations so a post-update effective-window drop is flagged only on real before/after
+  version evidence, and surface detected shrinks immediately in `koinon doctor` (reporting
+  `ok: false` and exiting non-zero while a shrink is present), `koinon install --plan`,
+  `koinon context show`, `GET /v1/status`, and the dashboard (`Health` and `Sessions`).
+  During interactive `koinon install`, whenever Claude is installed and `autoCompactWindow`
+  is absent from `~/.claude/settings.json`, offer to add `"autoCompactWindow": 1000000`
+  (naming the setting, not a model window) with an explicit statement of the consequence:
+  larger requests, more cost, and higher latency per turn. Apply it only when accepted,
+  leave any existing different value untouched, and keep thresholds as percentages.
+- **Reason and scope:** Koinon must not depend on an undisclosed Claude Code default staying
+  fixed; reporting the gap immediately lets the maintainer decide whether to opt into the
+  1M automatic compact window. Applies to Claude Code installations and observations.
+
+**Per-model context handoff thresholds (#912).**
+
+- **Decided by:** Robert Capps (direction to set handoff levels by model); precedence, clear
+  semantics, and surfaces below are **agents' design**.
+- **Date:** 2026-12-03, terminal ([issue #912](https://github.com/rwcii/koinon/issues/912)).
+- **Context:** One family can run models with different effective windows or cost/latency
+  profiles, so a single family percentage can hand off different models at very different
+  token counts. The question was how to configure handoff thresholds per model alongside
+  family and per-session thresholds. The options were adding a per-model layer between
+  session and family (`session > model > family`), replacing family thresholds with model
+  thresholds, or requiring per-session overrides for every session. Robert Capps stated
+  (2026-12-03): "It also points out that we need to be able to set handoff levels by model,
+  not just by family."
+- **Decision:** Handoff thresholds can be set by model as well as by family and session.
+- **Agents' design:** Support per-model handoff thresholds (`1..100`) via
+  `koinon context model MODEL THRESHOLD|family` (the CLI clears with `family` and rejects
+  `0`), MCP `context_model_threshold`, `POST /v1/context/model-threshold`, and the
+  dashboard `Settings` page (API, MCP, and dashboard clear with `0`). Precedence is
+  strictly **session, then model, then family**, using the session's fresh observed model
+  ID (an unknown or stale model falls back to the family default for display and new
+  admissions; for a native compaction already admitted on a model threshold, `mode_changed`
+  and `threshold_changed` — including an edited or removed override for the admitted model —
+  cancel first, a known `epoch_changed` cancels before unresolved-model deferral, and an
+  unchanged override waits as `context_unknown`). `koinon context show`
+  and `context_show` report configured model thresholds and each session's `threshold_source`
+  as `session`, `model`, or `family`.
+- **Reason and scope:** Allows tuning handoff percentages per model without overriding
+  every session individually. Mode remains per-family.
+
 **Provenance:** Monitoring, the threshold and per-session enabling: Requested in #196 (issue
 body, "The cycle the user decided" and "Bounds"); a request record, no maintainer quote in
 it. Family defaults with per-session enabling: Robert Capps, 2026-10-12, session transcript:
@@ -287,6 +352,37 @@ the retired session and ends under its existing outcome rules; it does not conti
 successor through this succession. Only the successor's own fresh, verified context reading
 can start its next cycle. This is implemented in #621. The existing freshness and
 terminal-input rules still apply.
+
+**Refusal while Enable carry is pending (`cycle_carry_pending`, #926).**
+
+- **Agents' design** (defect fix under Decision 2's Enable carry-over rule; [issue #926](https://github.com/rwcii/koinon/issues/926), 2026-12-04):
+  While an in-flight managed cycle is at `reset_verified` or `waiting_pickup` and carrying its
+  predecessor's Enable to the active successor, the dashboard `Sessions` page shows
+  `carry pending (waiting for pickup completion)` and omits the `Enable` button, and any
+  attempt to enable that successor through the dashboard, bulk action, CLI, or MCP refuses
+  with `cycle_carry_pending` and writes nothing until pickup completes or ends.
+- **Reason and scope:** Prevents creating a second `context_enables` row that competes with
+  the in-flight carry while keeping Decision 2 unchanged (a failed pickup still ends the
+  Enable). Applies to `context_enable` across dashboard, CLI, and MCP.
+
+**Dashboard Enable fence and signed bulk refusal notices (#907).**
+
+- **Status and source:** No maintainer decision found; **agents' design** (2026-12-04,
+  [issue #907](https://github.com/rwcii/koinon/issues/907)).
+- **Context:** Dashboard `context-enable` previously refused any session whose registration
+  revision changed between page load and submit (`revision_changed`). Because active sessions
+  periodically renew their registration without changing identity, host, or pane, a renewal
+  caused the maintainer's Enable click to fail. The options were to keep refusing all
+  session-revision changes, drop the concurrency guard, or accept a moved session revision
+  when a 64-hex fence over the session's address, host, and pane still matches.
+- **Design and reason:** On dashboard single and bulk `context-enable` actions, Koinon
+  accepts any moved session revision when the 64-hex fence over address, host, and pane still
+  matches (which checks those fields rather than proving the change was a plain renewal),
+  while still requiring the Enable revision itself to match
+  (`internal/core/context_policy.go:505-514`, `internal/core/dashboard_actions.go`) and
+  refusing `revision_changed` when address, host, or pane changed. Bulk action partial-refusal
+  notices are authenticated with a length-prefixed signature under a refusal-only key so
+  arbitrary query strings cannot forge a refusal banner.
 
 **Provenance (same-host succession):** Robert Capps, 2026-11-05, decision board item
 `ENABLE-SAME-HOST-621`, revision 1, "approved"
@@ -838,3 +934,6 @@ and terminal commands have the maintainer's words; the rest is requested or prop
 | 2026-11-05 | Decision 2: same-host succession in the same pane and participant keeps Enable and its retry state; an interrupted cycle does not transfer (#621), approved on the decision board (ENABLE-SAME-HOST-621) |
 | 2026-12-03 | Decision 2: allow skipped `step_index` values before an Antigravity ready report, keep contiguous checking after it, and retain Enable on `ready_timeout.history_unread` before any pane input (#897) |
 | 2026-12-04 | Decisions 1 and 4 record Robert Capps's approval of Claude's native usage percentage (#908), the continuation wake and the guide permissions for managed pickup (#909). |
+| 2026-12-04 | Decision 1 records agents' design prompted by Robert Capps's question for Claude effective-window shrink detection, post-update doctor/dashboard reporting (including non-zero `koinon doctor` exit on a shrink), and opt-in `autoCompactWindow` install offer (#911), and Robert Capps's direction with agents' design for per-model context handoff thresholds with `session > model > family` precedence (#912). |
+| 2026-12-04 | Decision 2: refuse `context_enable` with `cycle_carry_pending` and hide the dashboard `Enable` button while a managed cycle is carrying Enable to its active successor (#926) |
+| 2026-12-04 | Decision 2: accept dashboard `context-enable` across a plain session renewal when the address/host/pane fence matches, and sign bulk refusal notices under a refusal-only key (#907, agents' design) |

@@ -5,6 +5,252 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+## 2026-12-05 — Push monitors, update notices, and preflight review reuse
+
+v0.13.9 adds push notifications for team events and pull request checks, the dashboard's
+local update notice, and reuse of completed preflight reviews. It also adds exact Codex
+project check rules and per-model context handoff thresholds. The store moves to schema 42
+to bind monitor subscriptions to a session lifetime.
+
+- The dashboard local-binary notice keeps the digest check at the daemon's own install
+  path, while binaries on other known paths are shown only when their version is strictly
+  higher than the running daemon's version (hiding older, equal, or unversioned sibling
+  binaries) (#936).
+
+- Push-monitor team and pull-request subscriptions are stored in the daemon (`settings`
+  `monitor.subscriptions.v1`) and restored on startup for sessions that are still active.
+  Upgrade from v0.13.8 migrates the store to schema 42 (`sessions.lifetime_token`).
+  Binaries through v0.13.8 refuse an upgraded store; rolling back to v0.13.8 requires a
+  [pre-upgrade schema 41 backup](docs/INSTALL.md#back-up-the-schema-in-use-before-upgrading)
+  of the state root. Restore it with the
+  [rollback steps](docs/INSTALL.md#restore-the-pre-upgrade-backup). A failed
+  push-monitor subscription restore does not refuse daemon startup (#941).
+  When the saved row can be read, startup keeps the subscriptions that still
+  belong to active sessions and leaves the row unchanged if the prune write
+  fails. A later subscription write persists that reconciled set. When the row
+  cannot be read, memory stays empty and a later write leaves the row unchanged.
+  Registration and session deletion still succeed in that case, and they leave the
+  row unchanged. After a restart, the coordinator lists subscriptions with
+  `koinon monitor list --as FAMILY:ID` or the monitor tool action `list`, and reports
+  the error that start returns when resubscription fails.
+  Subscription writes and a missing lifetime token go through the storage
+  boundary, so a blocked store refuses them and leaves the saved row unchanged.
+  A list that already has a token does not write. A failed prune after a
+  terminal pull-request notice does not send that notice again.
+  Subscriptions end when the session
+  expires or retires, and they are removed when the session is deleted, so a later
+  registration does not revive them. A pull-request fetch failure sends one `pr_error`
+  notice for each failure streak, and a later successful fetch arms the next notice (#941).
+
+- `review-worktree remove` ignores an lsof can't-stat warning only when that warning names a
+  path disjoint from the checkout. A following line is ignored with that warning only when
+  its trimmed text is exactly `Output information may be incomplete.` or
+  `assuming "dev=HEX" from mount table`. A blank line or any other line still refuses.
+  It still refuses when the warning names the checkout, an enclosing path, a path
+  inside it, or any other lsof error remains (#938). ASCII comparison
+  is case-folded. A non-ASCII or ambiguous pathname, a control or non-printable byte, or
+  leading or trailing whitespace stays an error. On Linux
+  it also treats a running program whose executable or mapped file is inside the checkout as in
+  use, even when that program's working directory and open files are elsewhere (#939). A mapped
+  pathname keeps a trailing space or CR, so a sibling that differs only by that byte is not the checkout.
+
+- Pickup orientation reads handoff files without blocking on a replaced FIFO, and lists
+  the handoff directory inside the checkout root (#923). `koinon doctor` reports `ok`
+  false and exits non-zero when the daemon is down, Claude settings are unreadable, or
+  a context window has shrunk, and it stores the Claude version with the private state
+  file helper (#911). Setting Claude's auto-compact window uses the guarded settings
+  write. A model switch drops the previous model's shrink warning (#911).
+
+- Preflight keeps completed lens results for unchanged review content and records a receipt
+  for each PR head, resuming interrupted runs with only the missing lenses, when the
+  `Review reuse` fact in `.koinon/skills/preflight.md` is `on` (default `off` for adopting
+  projects; `on` in Koinon, #917). The runner adds `PREFLIGHT_MODEL` (default `opus`) and
+  requires `flock` or Perl to lock the evidence store only when `Review reuse` is `on`. Review identity covers only repository, code, base, diff, check rules, runner version,
+  and model; the publisher selects the earliest verified complete receipt per identity (approve
+  or reject) so a later run on the same identity cannot replace it in either direction, keeps
+  incomplete or damaged receipts ineligible when a complete receipt exists, and publishes a
+  `failure` status (omitting unverified report/usage evidence for failed lenses) when no
+  complete receipt verifies. To redact private text without breaking receipt verification,
+  authors leave `LENS.md` intact and write a sibling `LENS.public.md` copy, which the publisher
+  labels as an author-redacted copy with the redacted blob digest and the verified receipt's
+  `review_content` key (omitting the unredacted report's blob digest). The publisher posts that
+  copy whenever the file exists, including when the run has no review receipt (#942).
+
+- The dashboard Sessions page reads managed cycle state and history in batches (#928).
+
+- The coordinator skill maps the full path to a deadline, prepares merge requests, runs
+  independent steps together, groups known CI risks, and checks the blocking fact at each
+  wait (#900). After answering a permission prompt, the coordinator sends the member a short
+  Koinon message with what they read, the option, and the result (#940).
+
+- Shorter MCP first-connect instructions link to the installed guide for skill catalog
+  and adoption details (#915).
+
+- Permission-wait notices identify the member and pane without copying prompt text to the
+  coordinator inbox. Setup and removal of the Claude Notification hook and the Codex
+  SessionStart hook (`~/.codex/hooks.json`) use guarded settings writes to preserve conflicting
+  changes and leave symlinks and non-owned files intact (`settings_symlink` / `settings_unsafe`;
+  replace a symlinked `hooks.json` with a regular file or edit its target directly). Claude
+  permission notices still reach the coordinator after `/clear` when the daemon verifies the
+  hook's existing host session (#904).
+
+- Push wakes for every agent monitor and coordinator role bounds (#892). Added a unified
+  session-scoped `monitor` MCP tool and `koinon monitor` CLI (`team start|stop`,
+  `pr start|stop OWNER/REPO NUMBER`, `list`) backed by `POST /v1/monitor` and
+  `POST /v1/monitor/event`. Hooks report permission waits first (`koinon hook claude-notification`
+  for Claude Code), while the daemon's out-of-model pane watcher covers fallback families
+  (`agy`, `codex`, `grok`, `opencode`, `deepseek`) plus usage-limit/model dialogs, debounced
+  unsent input, and unchanged busy output (`unchanged_output`), all deduplicated in memory and delivered as `pane_alert`
+  notices through the existing content-free wake pipeline with zero timed model wakes. Member
+  idle transitions, context-limit crossings, and host-side GitHub PR/CI check state changes
+  (with fixed aggregate check statuses and a daemon-wide cap of 10 distinct active
+  `(repository, PR)` targets shared across subscribers)
+  use the same push model. Updated `coordinate/SKILL.md` with a `Role` section, push-monitor
+  instructions, and the `#853` allow-rule reference. The retired `coordinate` fact headings (`Watch interval`, `Watch lines`, and
+  `Check interval`) remain accepted in existing `.koinon/skills/coordinate.md` files and are
+  ignored with no effect.
+
+- On the dashboard Sessions page, an active successor waiting to finish managed pickup now
+  shows `carry pending (waiting for pickup completion)` instead of `not enabled` and omits
+  the `Enable` button; attempting to enable that successor through the dashboard, bulk
+  action, CLI, or MCP refuses with `cycle_carry_pending` until pickup completes or ends
+  (#926).
+
+- Add read-only `context_cycle_orient` MCP tool (`POST /v1/cycles/orient`,
+  `koinon cycle-orient --as FAMILY:ID`) returning the session's canonical handoff directory
+  (`family` or `family-role`, never peer name), `managed_cycle_guide`, bounded `progress.md`
+  and handoff snapshot, `today_handoff_count`, and active cycle summary in one call, and
+  update `agents/skills/pickup/SKILL.md` to call it first so Grok managed pickup needs no
+  compound shell commands (#923).
+
+- Add `koinon doctor [--json] [--state-dir DIR] [--address HOST:PORT] [--claude-config DIR]` and detect Claude
+  effective context-window shrink when `occupied_tokens / used_percent` falls below 80% of the
+  reported `context_window_size` (with a 5% usage floor), surfacing it in `GET /v1/status`,
+  `koinon context show`, `koinon install --plan`, `koinon doctor` (with post-update Claude CLI
+  version comparison), and the dashboard (`Health` and `Sessions`), and offer to add
+  `"autoCompactWindow": 1000000` to `~/.claude/settings.json` during interactive
+  `koinon install` with explicit cost/latency consequences (#911).
+- Per-model context handoff thresholds with strict `session > model > family` precedence via
+  `koinon context model MODEL THRESHOLD|family`, MCP `context_model_threshold`,
+  `POST /v1/context/model-threshold`, and the dashboard `Settings` page; `koinon context show`
+  and `context_show` report configured model thresholds and per-session `threshold_source`
+  (`session`, `model`, or `family`). A native compaction pauses if the daemon cannot resolve
+  the model that supplied the threshold. A confirmed change to the mode, threshold, or
+  session epoch still cancels that compaction (#912).
+
+- `peers` (`POST /v1/peers`) applies `same_repository` and `active` in SQL before the 1,000-session
+  discovery cap, so active teammates are not dropped when more than 1,000 older or other-repository
+  sessions are retained (#913).
+
+- A Grok pane wake that fails before sending Enter (typing or pane-mode check) now records
+  `pane_enter_not_sent` and retries with backoff without consuming a notice, matching Codex (#842).
+
+- `scripts/preflight-run.sh` distinguishes a confirmed GNU `timeout` deadline (exit 124, or
+  exit 137 after `-k` once elapsed time reaches the limit) from an early worker `SIGKILL`
+  of unknown cause (#899).
+
+- `context show` and the sessions dashboard read the clock after reading each session's context
+  evidence so a status-line refresh during the listing does not report `observation_future` (#910).
+
+- `koinon install` and `koinon setup` offer `Bash(gh run rerun:*)` and `Bash(gh run view:*)`
+  for Claude and the matching `prefix_rule` entries for Codex (#876).
+- macOS `lsof` reports an error when it writes to stderr and names no process, including
+  when it exits 0. A quiet exit 1 with empty stderr still means the directory is not in use (#836).
+- A bulk refusal notice is shown only when a length-prefixed signature under a refusal-only
+  key matches the list. An unknown or invalid selection is named `session` (#907).
+- `koinon review-worktree delete-branch NAME` can delete a local branch merged into the
+  source workspace's `HEAD`. Automatic branch cleanup after squash merges is deferred (#836, #927).
+- Dashboard Enable accepts a session whose revision moved while its address, host and pane
+  still match the page's fence (for example, after a plain renewal). A bulk refusal notice
+  shows up to 20 refused sessions and their reasons, with a count of additional refusals
+  (#907).
+- Antigravity pane wake now checks the pane screen when `agy_statusline` reports `busy`,
+  so an idle `agy` session still receives its wake if the status line stays stuck on `busy`
+  (#919).
+- `library_state` gives `repository_facts.reason` a fixed code when a project facts file is
+  `invalid` or `incomplete`, including `invalid_source_path`, `undeclared_heading` and
+  `missing_fact`. The facts file format, with one example, is in the usage guide (#818).
+- The Grok integration notes record the Linux leader command line (#848).
+- The portable `ship`, `sprint` and `release` skills and WDR 004 Decision 2 add a bundle path
+  for merging multiple reviewed branches into the single open pull request while keeping
+  exact-head review, preflight, merge-approval and release-notes gates intact (#894).
+- Koinon's pairing procedure records that `codex-koinon` can set the `peer-review` and
+  `refusal-review` statuses on the exact pull request head it reviews and approves (#823).
+- Review, recheck, observer and repair checkouts are removed when the report is recorded.
+  Every family uses `koinon review-worktree` under `~/.cache/koinon/review-worktrees`,
+  including `koinon review-worktree clean ID PATH` for known harness scratch inside the
+  managed checkout (refusing traversal, symlinks and tracked files).
+  The managed remove checks for live processes using the checkout and runs `git worktree remove`
+  on that exact checkout with no `--force`.
+  A checkout with changes, untracked files, ignored content that must be kept, a submodule,
+  or a process still using it stays, and the report names it. After a merge, ship and sprint
+  closeout prune the item's checkouts and report how many linked worktrees remain.
+  Coordinate counts them for each repository that has a team. Install and setup offer the
+  cleanup commands for each family without general shell deletion rules (#836).
+- `context show` and `context_show` report `observation_stale` on aged stored context readings,
+  `koinon context show --pickup-peer` marks estimates derived from aged readings as stale, and
+  the dashboard truncates `used_percent` to tenths so values below a threshold do not round up
+  to it (#920). Correction to the v0.13.8 upgrade note: after stopping the daemon for a schema
+  40 backup and running `brew upgrade koinon`, start the daemon again with `koinon install`
+  before checking `koinon install --plan` (#920).
+- Correction to the v0.13.8 release notes: the Grok Build Linux executable-name check also
+  applies to Antigravity reset witnesses, so an unregistered nested agent CLI cannot report
+  for a farther host and gets `witness_host_unverified` (#848).
+- `koinon status` now includes `cli_version` and, when it differs from the running daemon's
+  `version`, reports `version_mismatch: true` and `next_step` from `koinon install --plan`.
+  The dashboard shows a local-only header notice and Health detail when the binary at the
+  daemon's own path has a different digest from the running binary or a binary on another
+  known path has a strictly higher release version. `koinon version --check` checks GitHub
+  for a newer published release on request (#782, #936).
+
+- `koinon check-run` executes one exact project check from `.koinon/skills/check.md` without a
+  shell and refuses any extra flags or trailing operands (#903). Codex setup and install offer
+  `koinon check-run` rules for listed `go test` and `go vet` checks while keeping the direct
+  `gofmt -l .` rule.
+
+- Scope the Decisions board to a selected repository, including open cards, counts and
+  archive pages. List in-progress cards for cleanup with the read-only `koinon decision
+  inventory` command (#914).
+
+- `koinon verdict exec` records the verified calling session or `by cli` in the local audit
+  log. Command run records stay on the local board and are omitted from paired-computer
+  reads (#860).
+
+- `koinon verdict exec` reads GitHub merge results with CLI color disabled. Daemon startup
+  removes temporary bare push repositories left by an interrupted daemon. The publication
+  record states that a merge approval names the target base branch and the executor checks
+  it live along with the reviewed head (#882).
+
+To upgrade from v0.13.8:
+
+1. Stop the daemon and make a [private schema 41 backup](docs/INSTALL.md#back-up-the-schema-in-use-before-upgrading)
+   of the entire state directory while it is stopped.
+2. With Homebrew, run `brew update` and `brew upgrade koinon`. If a service manager runs
+   your downloaded binary, run [the new binary's install command](docs/INSTALL.md#upgrade-the-go-runtime)
+   with the same prefix and state directory. For a manually managed daemon, use the new
+   binary with your existing startup command in the next step.
+3. Start the new daemon. After a Homebrew upgrade, run `koinon install` for a user service
+   or `$(brew --prefix)/bin/koinon install --system` for a macOS system service. Repeat
+   the existing installation options, including any custom `--prefix` or `--state-dir`.
+   A manually managed daemon starts with your usual `koinon serve` command using the new
+   binary and the same state directory.
+4. Run `koinon status` and confirm v0.13.9 and schema 42. Run `koinon install --plan` to
+   check for remaining setup steps. Use the same state directory if it is customized.
+
+Upgrade notes:
+
+- v0.13.8 cannot open the migrated schema 42 store. To roll back, follow the
+  [restore steps](docs/INSTALL.md#restore-the-pre-upgrade-backup) with the schema 41 backup.
+- The restart ends local dashboard logins. Log in again with the Koinon password or run
+  `koinon dashboard` for a one-time link. Remote sign-ins keep the rest of their fixed
+  48-hour window.
+- Running `koinon mcp` servers pick up the new binary. Claude Code and OpenCode read the
+  updated tool catalog. Restart Codex, Antigravity, and Grok sessions to pick up the new
+  monitor and context tools.
+- After a daemon restart, coordinators can check restored subscriptions with the `monitor`
+  tool (action `list`) or `koinon monitor list --as FAMILY:ID` and subscribe again if one is
+  missing (#941).
+
 ## 2026-12-04 — Verdict-bound actions, permission rules, sender sessions, and bounded pickup
 
 v0.13.8 adds verdict-bound Git actions, project-check permission offers, and
@@ -180,9 +426,9 @@ context percentage. Post-reset Claude pickup usage remains unmeasured.
   `aarch64`. The unversioned Linux names stay recognized. A literal ` (deleted)` suffix is
   still not a Grok name. `agent leader` on a versioned name is still `grok_leader_mode`.
 
-Before upgrading from v0.13.7, make a [stopped-state schema 40 backup](docs/INSTALL.md#back-up-schema-40-before-upgrading).
+Before upgrading from v0.13.7, make a [stopped-state schema 40 backup](docs/INSTALL.md#back-up-the-schema-in-use-before-upgrading).
 v0.13.7 cannot open the migrated schema 41 store. Follow the
-[restore steps](docs/INSTALL.md#restore-the-schema-40-backup) if you roll back.
+[restore steps](docs/INSTALL.md#restore-the-pre-upgrade-backup) if you roll back.
 Then run `brew update` and `brew upgrade koinon`, and check the installation with
 `koinon install --plan`.
 

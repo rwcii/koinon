@@ -283,6 +283,10 @@ func (s *Store) deleteSession(ctx context.Context, k Key, condition string, arg 
 	if err := s.fenceCyclesTx(ctx, tx, "session_deleted", `family=? AND (session_id=? OR successor_id=?)`, k.Family, k.ID, k.ID); err != nil {
 		return false, tx.fail(err)
 	}
+	var deletedToken string
+	if err := tx.QueryRowContext(ctx, `SELECT lifetime_token FROM sessions WHERE family=? AND id=?`, k.Family, k.ID).Scan(&deletedToken); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return false, tx.fail(err)
+	}
 	result, err := tx.ExecContext(ctx, `DELETE FROM sessions AS s WHERE s.family=?2 AND s.id=?3 AND s.family!='maintainer'
 		AND `+condition+` AND NOT `+liveClaim+` AND NOT `+anyMessage, arg, k.Family, k.ID)
 	if err != nil {
@@ -302,9 +306,13 @@ func (s *Store) deleteSession(ctx context.Context, k Key, condition string, arg 
 	if _, err := tx.ExecContext(ctx, `DELETE FROM context_enables WHERE family=? AND session_id=?`, k.Family, k.ID); err != nil {
 		return false, tx.fail(err)
 	}
+	if err := pruneMonitorSubscriptionsTx(ctx, tx.Tx, k, "", true, s.now().UnixMilli()); err != nil {
+		return false, tx.fail(err)
+	}
 	if err := tx.Commit(); err != nil {
 		return false, err
 	}
+	s.pruneMonitorMemoryForDeletedToken(k, deletedToken)
 	delete(s.wake.lastAgyNotice, k)
 	return true, nil
 }

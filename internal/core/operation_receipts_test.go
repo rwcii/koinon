@@ -102,6 +102,7 @@ func TestOperationReceiptMessageConcurrencyRestartAndConflict(t *testing.T) {
 }
 
 func TestOperationReceiptRollbackIsAtomic(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	peer := join(t, s, "codex", "synthetic-atomic-recipient", "")
 	// Failure at receipt persistence occurs after the message insert, inside its transaction.
@@ -124,6 +125,7 @@ func TestOperationReceiptRollbackIsAtomic(t *testing.T) {
 }
 
 func TestOperationReceiptRoomAndVerdict(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	room := mustRoom(t, s, "synthetic receipt room")
 	rctx := func() context.Context {
@@ -176,6 +178,7 @@ func TestOperationReceiptRoomAndVerdict(t *testing.T) {
 }
 
 func TestOperationReceiptExpiryAndLookupAuthentication(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	now := time.Now()
 	s.now = func() time.Time { return now }
@@ -209,6 +212,7 @@ func TestOperationReceiptExpiryAndLookupAuthentication(t *testing.T) {
 }
 
 func TestOperationReceiptSemanticDigestAndWindow(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	d := &Daemon{store: s}
 	now := s.now().UnixMilli()
@@ -235,6 +239,7 @@ func TestOperationReceiptSemanticDigestAndWindow(t *testing.T) {
 }
 
 func TestOperationReceiptRemoteActionAndReauthentication(t *testing.T) {
+	parallelTest(t)
 	d, _ := startTestDaemon(t)
 	d.store.secretCost = 1000
 	if _, e := d.changeSecret(context.Background(), "set", testSecret); e != nil {
@@ -335,6 +340,7 @@ func TestOperationReceiptRemoteActionAndReauthentication(t *testing.T) {
 }
 
 func TestOperationReceiptHostAcceptanceWindowAndReclaimedID(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	now := time.Date(2026, 11, 13, 1, 0, 0, 0, time.UTC)
 	s.now = func() time.Time { return now }
@@ -409,6 +415,7 @@ func TestOperationReceiptHostAcceptanceWindowAndReclaimedID(t *testing.T) {
 }
 
 func TestOperationReceiptFutureToleranceCannotReviveReclaimedID(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	now := time.Date(2026, 11, 13, 1, 0, 0, 0, time.UTC)
 	s.now = func() time.Time { return now }

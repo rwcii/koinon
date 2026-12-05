@@ -85,6 +85,7 @@ func rowCount(t *testing.T, d *Daemon, query string, args ...any) int {
 // back unchanged; B runs it with its own key and records its signer; A holds no key and runs
 // nothing.
 func TestSignedForwardRunsOnTarget(t *testing.T) {
+	parallelTest(t)
 	_, a, b := pairedLinkHosts(t)
 	ctx := context.Background()
 	s := b.d.store
@@ -200,6 +201,7 @@ func TestSignedForwardRunsOnTarget(t *testing.T) {
 // C2-5: peers and peer_status for another computer give the link directory's fields only:
 // no session ID, directory, process or credential.
 func TestSignedForwardPeersRemoteSafe(t *testing.T) {
+	parallelTest(t)
 	_, a, b := pairedLinkHosts(t)
 	repo := linkRepo(t, "forward-sentinel-repo")
 	agent := joinAs(t, b.d.store, "codex", "synthetic-forward-sentinel-id", repo, "")
@@ -228,6 +230,7 @@ func TestSignedForwardPeersRemoteSafe(t *testing.T) {
 // C2-4, C2-6: an answer lost after the write leaves the outcome unknown; outcome then reads the
 // recorded write, and the same envelope again answers it without a second write.
 func TestSignedForwardLostReply(t *testing.T) {
+	parallelTest(t)
 	_, a, b := pairedLinkHosts(t)
 	ctx := context.Background()
 	agent := join(t, b.d.store, "codex", "synthetic-forward-lost", "")
@@ -280,6 +283,7 @@ func TestSignedForwardLostReply(t *testing.T) {
 // C2-4: a target that the node cannot reach is computer_offline, with the last connected time,
 // and nothing runs; a node with Remote off says why.
 func TestSignedForwardOffline(t *testing.T) {
+	parallelTest(t)
 	n, a, b := pairedLinkHosts(t)
 	ctx := context.Background()
 	agent := join(t, b.d.store, "codex", "synthetic-forward-offline", "")
@@ -314,6 +318,7 @@ func TestSignedForwardOffline(t *testing.T) {
 
 // C2-7: B runs a forwarded write only while the pair and the link generation stand.
 func TestSignedForwardTargetChecksPair(t *testing.T) {
+	parallelTest(t)
 	_, a, b := pairedLinkHosts(t)
 	agent := join(t, b.d.store, "codex", "synthetic-forward-pair", "")
 	c := newSignedClient(t, b.d, 25)
@@ -393,6 +398,7 @@ func TestSignedForwardTargetChecksPair(t *testing.T) {
 // C2-3: a forwarded answer at the target's bound fits a maintainer-ok frame; one byte more
 // would not, so the target pages it first.
 func TestSignedForwardAnswerFitsFrame(t *testing.T) {
+	parallelTest(t)
 	limit := signedAnswerLimit(context.WithValue(context.Background(), forwardedKey{}, "pin"))
 	frameOf := func(body int) int {
 		answer := json.RawMessage(`"` + strings.Repeat("a", body-2) + `"`)
@@ -414,6 +420,7 @@ func TestSignedForwardAnswerFitsFrame(t *testing.T) {
 // C2-3, C2-8: a 512 KiB envelope of characters that JSON escapes reaches the target, which
 // answers its own refusal; a large inbox reads over the link in pages that fit a frame.
 func TestSignedForwardSizes(t *testing.T) {
+	parallelTest(t)
 	_, a, b := pairedLinkHosts(t)
 	ctx := context.Background()
 	s := b.d.store
@@ -464,6 +471,7 @@ func TestSignedForwardSizes(t *testing.T) {
 
 // C2-4: a changes wait with nothing changed holds over the link and answers its quiet result.
 func TestSignedForwardQuietWait(t *testing.T) {
+	parallelTest(t)
 	_, a, b := pairedLinkHosts(t)
 	c := newSignedClient(t, b.d, 27)
 	f := viaNode(c, a.d)
@@ -486,6 +494,7 @@ func TestSignedForwardQuietWait(t *testing.T) {
 
 // C2-F2: a maintainer-ok reply that is not a route's answer leaves the outcome unknown.
 func TestSignedForwardReplyShape(t *testing.T) {
+	parallelTest(t)
 	for name, c := range map[string]struct {
 		body string
 		ok   bool
@@ -525,6 +534,7 @@ func TestSignedForwardReplyShape(t *testing.T) {
 // C2-F1: an unpair that completes while the node connects admits no action: the node sends
 // nothing and B, which still trusts A, writes nothing.
 func TestSignedForwardUnpairDuringConnect(t *testing.T) {
+	parallelTest(t)
 	_, a, b := pairedLinkHosts(t)
 	ctx := context.Background()
 	agent := join(t, b.d.store, "codex", "synthetic-forward-unpair", "")
@@ -566,6 +576,7 @@ func TestSignedForwardUnpairDuringConnect(t *testing.T) {
 // C2-8: the whole path: a client opens a session on A with A's own key, and sends an envelope
 // signed by B's key for B over A's signed route; the answer is B's own.
 func TestSignedForwardRoute(t *testing.T) {
+	parallelTest(t)
 	_, a, b := pairedLinkHosts(t)
 	join(t, b.d.store, "codex", "synthetic-forward-route", "")
 	bearer := linkBearer(t, a)
@@ -587,6 +598,7 @@ func base64Of(data []byte) string { return base64.StdEncoding.EncodeToString(dat
 // address together. A computer that the node last saw offline, or that answers slowly within
 // the bound, still runs the action.
 func TestSignedForwardOfflineAtOnce(t *testing.T) {
+	parallelTest(t)
 	n, a, b := pairedLinkHosts(t)
 	c := newSignedClient(t, b.d, 47)
 	f := viaNode(c, a.d)
@@ -688,6 +700,7 @@ func TestSignedForwardOfflineAtOnce(t *testing.T) {
 // A6-F1: a read of the Tailscale mode by another caller holds a signed action no longer than
 // its own connect bound or its caller's shorter deadline, and the action sends nothing.
 func TestSignedForwardModeReadContention(t *testing.T) {
+	parallelTest(t)
 	for _, shorter := range []bool{false, true} {
 		t.Run(map[bool]string{false: "connect bound", true: "caller deadline"}[shorter], func(t *testing.T) {
 			_, a, b := pairedLinkHosts(t)

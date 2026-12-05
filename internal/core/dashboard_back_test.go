@@ -13,6 +13,7 @@ import (
 // puts them in each action form's back field, and the redirect keeps that view's known
 // parameters under the action's own.
 func TestActionsReturnToTheViewOrder(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	join(t, d.store, "codex", "synthetic-a", "")
 	client := newActionClient(t, d, root)
@@ -85,6 +86,7 @@ func TestActionsReturnToTheViewOrder(t *testing.T) {
 // actionFormLimit bytes with the longest back field are read. A body one byte over the
 // limit with its back allowance is refused.
 func TestActionBodyLimitAllowsTheBackField(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	client := newActionClient(t, d, root)
 	q := ""

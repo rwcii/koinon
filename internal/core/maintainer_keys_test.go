@@ -35,6 +35,7 @@ func enrollment(t *testing.T, seed byte, pin string, created int64) (signed.Enro
 // A statement adds a key once on this computer, also after a restart and after the key's
 // removal; a new statement for the same key replaces its authorization (#693, D1.6-D1.7).
 func TestMaintainerKeysEnrollOnce(t *testing.T) {
+	parallelTest(t)
 	s, root := testStore(t)
 	ctx := context.Background()
 	pin := strings.Repeat("ab", 32)

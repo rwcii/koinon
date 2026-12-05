@@ -61,6 +61,15 @@ func dashboardDo(t *testing.T, d *Daemon, method, path, cookie string, change fu
 	return dashboardResponse{response.StatusCode, string(data), response.Header}
 }
 
+func dashboardPageBody(t *testing.T, d *Daemon, cookie, path string) string {
+	t.Helper()
+	r := dashboardDo(t, d, "GET", path, cookie, nil, nil)
+	if r.status != http.StatusOK || r.header.Get("Content-Type") != "text/html; charset=utf-8" {
+		t.Fatalf("%s: %d %s", path, r.status, r.body)
+	}
+	return r.body
+}
+
 func dashboardLink(t *testing.T, d *Daemon, secret string) string {
 	t.Helper()
 	response := request(t, d, "/v1/dashboard/links", "{}", secret)
@@ -93,6 +102,7 @@ func dashboardLogin(t *testing.T, d *Daemon, secret string) string {
 var csrfField = regexp.MustCompile(`name="csrf" value="([0-9a-f]{64})"`)
 
 func TestDashboardLoginAndRequestProtection(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	secret, err := ReadSecret(root)
 	if err != nil {
@@ -243,6 +253,7 @@ func TestDashboardLoginAndRequestProtection(t *testing.T) {
 // Browsers send every cookie of an IP to each of its ports, so the login cookie is named after
 // the Host port: a board opened directly and one through a tunnel keep their own logins (#454).
 func TestDashboardLoginPerPort(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	secret, err := ReadSecret(root)
 	if err != nil {
@@ -295,6 +306,7 @@ func TestDashboardLoginPerPort(t *testing.T) {
 // a literal loopback IP with any port is accepted, a name or another IP is not, and the
 // Origin, login and CSRF checks still apply.
 func TestDashboardHostThroughTunnel(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	secret, err := ReadSecret(root)
 	if err != nil {
@@ -358,6 +370,7 @@ func TestDashboardHostThroughTunnel(t *testing.T) {
 }
 
 func TestDashboardLinkAndSessionLifetimes(t *testing.T) {
+	parallelTest(t)
 	clock := time.Unix(1_800_000_000, 0)
 	a, err := newDashboardAuth(func() time.Time { return clock })
 	if err != nil {
@@ -462,6 +475,7 @@ func TestDashboardLinkAndSessionLifetimes(t *testing.T) {
 }
 
 func TestDashboardViewsRenderSyntheticState(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	secret, err := ReadSecret(root)
 	if err != nil {
@@ -508,11 +522,7 @@ func TestDashboardViewsRenderSyntheticState(t *testing.T) {
 	cookie := dashboardLogin(t, d, secret)
 	page := func(path string) string {
 		t.Helper()
-		r := dashboardDo(t, d, "GET", path, cookie, nil, nil)
-		if r.status != 200 || r.header.Get("Content-Type") != "text/html; charset=utf-8" {
-			t.Fatalf("%s: %d %s", path, r.status, r.body)
-		}
-		return r.body
+		return dashboardPageBody(t, d, cookie, path)
 	}
 	contains := func(body string, wants ...string) {
 		t.Helper()
@@ -573,21 +583,36 @@ func TestDashboardViewsRenderSyntheticState(t *testing.T) {
 	if r := dashboardDo(t, d, "POST", "/dashboard/sessions", cookie, nil, nil); r.status == 200 {
 		t.Fatal("POST to a view accepted")
 	}
-	// More sessions than one page: the page links to the next one.
-	for i := range dashboardSessionPage {
-		join(t, s, "codex", fmt.Sprintf("synthetic-many-%03d", i), "")
+}
+
+func TestDashboardSessionPagination(t *testing.T) {
+	// Keep the full-page request out of the parallel fixture workload.
+	d, root := startTestDaemon(t)
+	secret, err := ReadSecret(root)
+	if err != nil {
+		t.Fatal(err)
 	}
-	first := page("/dashboard/sessions")
+	for i := range dashboardSessionPage + 1 {
+		join(t, d.store, "codex", fmt.Sprintf("synthetic-many-%03d", i), "")
+	}
+	cookie := dashboardLogin(t, d, secret)
+	first := dashboardPageBody(t, d, cookie, "/dashboard/sessions")
+	const sessionRow = `<tr class="state-`
+	if got := strings.Count(first, sessionRow); got != dashboardSessionPage {
+		t.Fatalf("first page: got %d session rows, want %d", got, dashboardSessionPage)
+	}
 	link := regexp.MustCompile(`href="(/dashboard/sessions\?after=[^"]+)"`).FindStringSubmatch(first)
 	if link == nil {
 		t.Fatal("no link to the next page")
 	}
-	if second := page(strings.ReplaceAll(link[1], "&amp;", "&")); !strings.Contains(second, "<tr") {
+	second := dashboardPageBody(t, d, cookie, strings.ReplaceAll(link[1], "&amp;", "&"))
+	if !strings.Contains(second, sessionRow) {
 		t.Fatal("next page empty")
 	}
 }
 
 func TestDashboardMessagePagingAcrossInboxes(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	clock := time.Unix(1_800_000_000, 0)
 	s.now = func() time.Time { return clock }
@@ -700,6 +725,7 @@ func sortOrder(t *testing.T, spec *sortSpec, key, dir, after string) dashboardSo
 // The dashboard header and tab show the Koinon icon, a light and a dark variant, served as
 // SVG images from the embedded static files.
 func TestDashboardLogo(t *testing.T) {
+	parallelTest(t)
 	d, _ := startTestDaemon(t)
 	for _, name := range []string{"koinon-icon-for-light.svg", "koinon-icon-for-dark.svg"} {
 		r := dashboardDo(t, d, "GET", "/dashboard/static/"+name, "", nil, nil)

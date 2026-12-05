@@ -2,10 +2,14 @@ package core
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"errors"
 	"math"
+	"sort"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"time"
 )
@@ -69,8 +73,51 @@ func contextFamily(family string) bool {
 	return false
 }
 
+// ContextModelPolicy is one model's handoff threshold override (#912).
+type ContextModelPolicy struct {
+	Model     string `json:"model"`
+	Threshold int64  `json:"threshold"`
+}
+
+const contextModelThresholdPrefix = "context_model_threshold_"
+
+// validContextModel checks a model ID for per-model threshold settings (#912).
+func validContextModel(model string) bool {
+	return strings.TrimSpace(model) != "" && modelID.MatchString(model)
+}
+
 type contextPolicyState struct {
 	current atomic.Pointer[map[string]ContextFamilyPolicy]
+	models  atomic.Pointer[map[string]int64]
+}
+
+// ContextModelPolicies returns each configured per-model threshold in model order (#912).
+func (s *Store) ContextModelPolicies() []ContextModelPolicy {
+	current := s.contextPolicy.models.Load()
+	if current == nil || len(*current) == 0 {
+		return []ContextModelPolicy{}
+	}
+	names := make([]string, 0, len(*current))
+	for model := range *current {
+		names = append(names, model)
+	}
+	sort.Strings(names)
+	result := make([]ContextModelPolicy, 0, len(names))
+	for _, model := range names {
+		result = append(result, ContextModelPolicy{Model: model, Threshold: (*current)[model]})
+	}
+	return result
+}
+
+func (s *Store) modelContextThreshold(model string) int64 {
+	if model == "" {
+		return 0
+	}
+	current := s.contextPolicy.models.Load()
+	if current == nil {
+		return 0
+	}
+	return (*current)[model]
 }
 
 // ContextPolicy returns each supported family's policy in force, in family order.
@@ -146,8 +193,56 @@ func (s *Store) loadContextPolicy(ctx context.Context) error {
 		}
 		policy[family] = p
 	}
+	models := map[string]int64{}
+	for name, threshold := range stored {
+		if !strings.HasPrefix(name, contextModelThresholdPrefix) || invalid[name] {
+			continue
+		}
+		model := strings.TrimPrefix(name, contextModelThresholdPrefix)
+		if validContextModel(model) && threshold >= 1 && threshold <= 100 {
+			models[model] = threshold
+		}
+	}
 	s.contextPolicy.current.Store(&policy)
+	s.contextPolicy.models.Store(&models)
 	return nil
+}
+
+// SetContextModelThreshold stores or clears (threshold == 0) one model's handoff threshold
+// override (#912). Precedence is session > model > family.
+func (s *Store) SetContextModelThreshold(ctx context.Context, model string, threshold int64) (ContextModelPolicy, error) {
+	if !validContextModel(model) || threshold < 0 || threshold > 100 {
+		return ContextModelPolicy{}, ErrInvalid
+	}
+	s.settings.write.Lock()
+	defer s.settings.write.Unlock()
+	tx, err := s.begin(ctx, control)
+	if err != nil {
+		return ContextModelPolicy{}, err
+	}
+	defer tx.Rollback()
+	tx.audited = true
+	key := contextModelThresholdPrefix + model
+	if threshold == 0 {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM settings WHERE name=?`, key); err != nil {
+			return ContextModelPolicy{}, tx.fail(err)
+		}
+		setAuditTarget(ctx, "context model "+model+" threshold family")
+	} else {
+		now := s.now().UnixMilli()
+		if _, err := tx.ExecContext(ctx, `INSERT INTO settings(name,value,updated_at) VALUES (?,?,?)
+			ON CONFLICT(name) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at`, key, threshold, now); err != nil {
+			return ContextModelPolicy{}, tx.fail(err)
+		}
+		setAuditTarget(ctx, "context model "+model+" threshold "+strconv.FormatInt(threshold, 10))
+	}
+	if err := tx.Commit(); err != nil {
+		return ContextModelPolicy{}, err
+	}
+	if err := s.loadContextPolicy(context.WithoutCancel(ctx)); err != nil {
+		return ContextModelPolicy{}, err
+	}
+	return ContextModelPolicy{Model: model, Threshold: threshold}, nil
 }
 
 // SetContextPolicy stores one family's mode and threshold in one transaction with the
@@ -199,13 +294,28 @@ type ContextEnable struct {
 	Threshold int64 `json:"threshold"`
 }
 
-// sessionContextPolicy is the policy in force for one session: its family's mode, and its
-// own threshold when it has one.
-func (s *Store) sessionContextPolicy(family string, enable ContextEnable) ContextFamilyPolicy {
-	p := s.familyContextPolicy(family)
+// sessionContextPolicyWithSource returns the policy in force for one session, the source of
+// its threshold ("session", "model", or "family"), and its fresh observed model ID (#912).
+// Precedence is strictly: session > model > family.
+func (s *Store) sessionContextPolicyWithSource(k Key, enable ContextEnable, now int64) (ContextFamilyPolicy, string, string) {
+	p := s.familyContextPolicy(k.Family)
+	source := "family"
+	model := s.observedModelID(k, now)
+	if mt := s.modelContextThreshold(model); mt > 0 {
+		p.Threshold = mt
+		source = "model"
+	}
 	if enable.Threshold > 0 {
 		p.Threshold = enable.Threshold
+		source = "session"
 	}
+	return p, source, model
+}
+
+// sessionContextPolicy is the policy in force for one session: its family's mode, and its
+// effective threshold under session > model > family precedence (#912).
+func (s *Store) sessionContextPolicy(k Key, enable ContextEnable, now int64) ContextFamilyPolicy {
+	p, _, _ := s.sessionContextPolicyWithSource(k, enable, now)
 	return p
 }
 
@@ -213,9 +323,80 @@ func (s *Store) sessionContextPolicy(family string, enable ContextEnable) Contex
 // the session's family and platform (#196: chunk 03 supplies the first one).
 var ErrContextCycleUnavailable = Refusal{"context_cycle_unavailable", "no verified handoff cycle or compaction is available for this session yet"}
 
+// ErrCycleCarryPending refuses creating a competing Enable on an active successor while an
+// in-flight managed cycle is already carrying the predecessor's Enable to it (#926).
+var ErrCycleCarryPending = Refusal{"cycle_carry_pending", "a managed cycle is already carrying Enable to this successor"}
+
+// pendingCarryCycle returns the active managed cycle whose Enable will carry to caller upon
+// pickup completion, or nil when none applies (#926).
+func (s *Store) pendingCarryCycle(ctx context.Context, q querier, caller Key, now int64) (*cycleRow, error) {
+	cycles, err := cyclesWhere(ctx, q, activeCycle+` AND family=? AND session_id!=?`, caller.Family, caller.ID)
+	if err != nil {
+		return nil, err
+	}
+	for i := range cycles {
+		ok, err := s.successorOf(ctx, q, cycles[i], caller, now)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			continue
+		}
+		enabled, err := cycleEnabled(ctx, q, cycles[i])
+		if err != nil {
+			return nil, err
+		}
+		if enabled {
+			c := cycles[i]
+			return &c, nil
+		}
+	}
+	return nil, nil
+}
+
 // errSessionRevisionChanged refuses an Enable change for a session that changed since the
 // dashboard showed it.
 var errSessionRevisionChanged = Refusal{"revision_changed", "the session changed since the page was loaded"}
+
+// sessionHostPin is the host and tmux pane stored on a session. With the participant
+// address, it is the Enable fence (#907).
+type sessionHostPin struct {
+	pid, start   int64
+	socket, pane string
+}
+
+// sessionFence is the identity a dashboard Enable is fenced on: participant address, host
+// and tmux pane. A plain renewal changes renewed_at, expires_at and the session revision,
+// and leaves this fence the same (#907).
+func sessionFence(address string, pin sessionHostPin) string {
+	sum := sha256.Sum256([]byte(strings.Join([]string{
+		address,
+		strconv.FormatInt(pin.pid, 10),
+		strconv.FormatInt(pin.start, 10),
+		pin.socket,
+		pin.pane,
+	}, "\x00")))
+	return hex.EncodeToString(sum[:])
+}
+
+// sessionHostPins reads the host fence of each agent session.
+func (s *Store) sessionHostPins(ctx context.Context) (map[Key]sessionHostPin, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT family,id,host_pid,host_start,tmux_socket,tmux_pane FROM sessions WHERE family!='maintainer'`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	pins := map[Key]sessionHostPin{}
+	for rows.Next() {
+		var k Key
+		var pin sessionHostPin
+		if err := rows.Scan(&k.Family, &k.ID, &pin.pid, &pin.start, &pin.socket, &pin.pane); err != nil {
+			return nil, err
+		}
+		pins[k] = pin
+	}
+	return pins, rows.Err()
+}
 
 // contextCycleProbe asks the session's family adapter whether its cycle can run for the
 // session's pinned host and pane (sessionProbe); tests replace it.
@@ -236,7 +417,24 @@ func (s *Store) SetContextEnable(ctx context.Context, peer string, sessionRevisi
 			return k, ErrPeerNotFound
 		}
 		return k, err
-	}, sessionRevision, ifRevision, enabled)
+	}, sessionRevision, ifRevision, enabled, "")
+}
+
+// SetContextEnableShown is SetContextEnable for a dashboard form that also sends the
+// session fence the page showed. A plain renewal leaves that fence the same, so Enable
+// does not refuse revision_changed (#907).
+func (s *Store) SetContextEnableShown(ctx context.Context, peer string, sessionRevision, ifRevision int64, enabled bool, shownFence string) (ContextEnable, error) {
+	if peer == "" {
+		return ContextEnable{}, ErrInvalid
+	}
+	return s.setContextEnable(ctx, func(q querier) (Key, error) {
+		var k Key
+		err := q.QueryRowContext(ctx, `SELECT family,session_id FROM names WHERE kind='peer' AND name=? AND family!='maintainer'`, peer).Scan(&k.Family, &k.ID)
+		if errors.Is(err, sql.ErrNoRows) {
+			return k, ErrPeerNotFound
+		}
+		return k, err
+	}, sessionRevision, ifRevision, enabled, shownFence)
 }
 
 // SetContextEnableOf turns the Enable of the session with key k on or off, as SetContextEnable
@@ -246,10 +444,18 @@ func (s *Store) SetContextEnableOf(ctx context.Context, k Key, sessionRevision, 
 	if !validKey(k.Family, k.ID) || k.Family == "maintainer" {
 		return ContextEnable{}, ErrInvalid
 	}
-	return s.setContextEnable(ctx, func(querier) (Key, error) { return k, nil }, sessionRevision, ifRevision, enabled)
+	return s.setContextEnable(ctx, func(querier) (Key, error) { return k, nil }, sessionRevision, ifRevision, enabled, "")
 }
 
-func (s *Store) setContextEnable(ctx context.Context, resolve func(querier) (Key, error), sessionRevision, ifRevision int64, enabled bool) (ContextEnable, error) {
+// SetContextEnableOfShown is SetContextEnableOf with the session fence the page showed (#907).
+func (s *Store) SetContextEnableOfShown(ctx context.Context, k Key, sessionRevision, ifRevision int64, enabled bool, shownFence string) (ContextEnable, error) {
+	if !validKey(k.Family, k.ID) || k.Family == "maintainer" {
+		return ContextEnable{}, ErrInvalid
+	}
+	return s.setContextEnable(ctx, func(querier) (Key, error) { return k, nil }, sessionRevision, ifRevision, enabled, shownFence)
+}
+
+func (s *Store) setContextEnable(ctx context.Context, resolve func(querier) (Key, error), sessionRevision, ifRevision int64, enabled bool, shownFence string) (ContextEnable, error) {
 	if sessionRevision < 1 || ifRevision < 0 {
 		return ContextEnable{}, ErrInvalid
 	}
@@ -294,7 +500,9 @@ func (s *Store) setContextEnable(ctx context.Context, resolve func(querier) (Key
 		return ContextEnable{}, err
 	}
 	revision, address := session.Revision, session.Address
-	if revision != sessionRevision {
+	// The page's session revision moves on a plain renewal. The fence is the address, host
+	// and pane the page showed; when that fence still matches, the renewal is not a change (#907).
+	if revision != sessionRevision && (shownFence == "" || shownFence != sessionFence(address, sessionHostPin{hostPID, hostStart, socket, pane})) {
 		return ContextEnable{}, errSessionRevisionChanged
 	}
 	current, err := contextEnableOf(ctx, tx.Tx, k)
@@ -308,6 +516,11 @@ func (s *Store) setContextEnable(ctx context.Context, resolve func(querier) (Key
 		if err := active(ctx, tx.Tx, now, k); err != nil {
 			return current, err
 		}
+		if pending, err := s.pendingCarryCycle(ctx, tx.Tx, k, now); err != nil {
+			return current, err
+		} else if pending != nil {
+			return current, ErrCycleCarryPending
+		}
 		if probe.Reason != "" || probe.Entry == "" {
 			return current, ErrContextCycleUnavailable
 		}
@@ -317,17 +530,18 @@ func (s *Store) setContextEnable(ctx context.Context, resolve func(querier) (Key
 		return current, tx.Commit()
 	}
 	if enabled && current.Enabled {
-		// An Enable that is on for the same session, host and pane changes nothing: it gives
+		// An Enable that is on for the same address, host and pane changes nothing: it gives
 		// no new retry and arms no crossing (#584, READY-TIMEOUT-ENABLE-487 in PDR 006, Decision 2).
+		// A plain renewal moves the session revision and leaves this pin the same (#907).
 		var pin struct {
-			revision, hostPID, hostStart int64
-			address, socket, pane        string
+			hostPID, hostStart    int64
+			address, socket, pane string
 		}
-		if err := tx.QueryRowContext(ctx, `SELECT session_revision,address,host_pid,host_start,tmux_socket,tmux_pane FROM context_enables
-			WHERE family=? AND session_id=?`, k.Family, k.ID).Scan(&pin.revision, &pin.address, &pin.hostPID, &pin.hostStart, &pin.socket, &pin.pane); err != nil {
+		if err := tx.QueryRowContext(ctx, `SELECT address,host_pid,host_start,tmux_socket,tmux_pane FROM context_enables
+			WHERE family=? AND session_id=?`, k.Family, k.ID).Scan(&pin.address, &pin.hostPID, &pin.hostStart, &pin.socket, &pin.pane); err != nil {
 			return current, err
 		}
-		if pin.revision == revision && pin.address == address && pin.hostPID == hostPID && pin.hostStart == hostStart &&
+		if pin.address == address && pin.hostPID == hostPID && pin.hostStart == hostStart &&
 			pin.socket == socket && pin.pane == pane {
 			setAuditTarget(ctx, "context enable "+peer+" on unchanged")
 			return current, tx.Commit()

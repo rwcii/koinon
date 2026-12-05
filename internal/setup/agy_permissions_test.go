@@ -1,6 +1,7 @@
 package setup
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"os"
@@ -78,6 +79,9 @@ func TestExactCheckFactsForClaudeAndCodexRejectUnapprovedShapes(t *testing.T) {
 		"Bash(gofmt -l .)",
 	}
 	wantCodex := []string{
+		`prefix_rule(pattern=["koinon", "check-run", "go", "test", "./..."], decision="allow")`,
+		`prefix_rule(pattern=["koinon", "check-run", "go", "test", "-race", "-timeout", "30m", "./..."], decision="allow")`,
+		`prefix_rule(pattern=["koinon", "check-run", "go", "vet", "./..."], decision="allow")`,
 		`prefix_rule(pattern=["gofmt", "-l", "."], decision="allow")`,
 	}
 	if !slices.Equal(got.claudeRules(), wantClaude) || !slices.Equal(got.codexRules(), wantCodex) {
@@ -88,10 +92,14 @@ func TestExactCheckFactsForClaudeAndCodexRejectUnapprovedShapes(t *testing.T) {
 // The user-wide rules accept only the approved checks (#846, PDR 003 Decision 4).
 func TestAgyRulesMatchWholeSafeCommandShapes(t *testing.T) {
 	rules := agyPermissions(AgyCheckFacts{required: agyProjectGrants})
+	checkRules := map[string]bool{agyGitReviewGrant.rule(): true}
+	for _, grant := range agyProjectGrants {
+		checkRules[grant.rule()] = true
+	}
 	var patterns []*regexp.Regexp
 	for _, rule := range rules {
-		if rule == agyVerdictRule {
-			continue // The verdict entry point is covered by its own test.
+		if !checkRules[rule] {
+			continue
 		}
 		raw, ok := strings.CutPrefix(rule, "command(regex:")
 		if !ok {
@@ -176,7 +184,7 @@ func TestGrokExactCheckFactsRejectUnapprovedShapes(t *testing.T) {
 
 func TestGrokPermissionNoteOffersExactRules(t *testing.T) {
 	empty := GrokPermissionNote(AgyCheckFacts{})
-	const plain = "Grok takes its rule at launch: koinon grok --allow 'MCPTool(koinon__*)'. No file was changed."
+	const plain = "Grok takes its rules at launch: koinon grok --allow 'MCPTool(koinon__*)'. Also allow Bash(koinon review-worktree *), Bash(git worktree prune) and Bash(git worktree list). No file was changed."
 	if empty != plain {
 		t.Fatalf("empty note: %q", empty)
 	}
@@ -502,6 +510,38 @@ func TestAgyFocusedGoCheckRule(t *testing.T) {
 		if g, ok := agyFocusedGoCheckGrant(bad); ok {
 			t.Errorf("unsafe root %q accepted as %q", bad, g.rule())
 		}
+	}
+}
+
+func TestAgyBranchDeleteUsesManagedCommand(t *testing.T) {
+	rules := strings.Join(agyBasePermissions(), "\n")
+	for _, sessionOnly := range []string{`review-worktree\x20apply`, `review-worktree\x20checkout`} {
+		if strings.Contains(rules, sessionOnly) {
+			t.Errorf("base permissions include the session-only command %q", sessionOnly)
+		}
+	}
+	index := slices.IndexFunc(agyCleanupGrants, func(grant agyCommandGrant) bool {
+		return grant.command == "koinon review-worktree delete-branch"
+	})
+	if index < 0 {
+		t.Fatal("base permissions omit the managed branch command")
+	}
+	grant := agyCleanupGrants[index]
+	pattern := regexp.MustCompile(grant.pattern())
+	const valid = "koinon review-worktree delete-branch fix/merged-v1.2"
+	if !pattern.MatchString(valid) || pattern.MatchString(valid+" --force") || pattern.MatchString("koinon review-worktree delete-branch --force") {
+		t.Errorf("incorrect branch deletion grant: %s", grant.rule())
+	}
+	doc, err := os.ReadFile(filepath.Join("..", "..", "docs", "PERMISSIONS.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rule, err := json.Marshal(grant.rule())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(doc, rule) {
+		t.Fatalf("PERMISSIONS.md omits %s", rule)
 	}
 }
 

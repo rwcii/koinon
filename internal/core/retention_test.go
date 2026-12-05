@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -76,6 +77,7 @@ func keepAlive(t *testing.T, s *Store, k Key) {
 }
 
 func TestAcknowledgedMessagesDeletedAfterRetention(t *testing.T) {
+	parallelTest(t)
 	s, clock := retentionStore(t)
 	ctx := context.Background()
 	repo := namedRepo(t, "retention")
@@ -126,6 +128,7 @@ func TestAcknowledgedMessagesDeletedAfterRetention(t *testing.T) {
 }
 
 func TestLateAcknowledgementKeepsMessageForFullPeriod(t *testing.T) {
+	parallelTest(t)
 	s, clock := retentionStore(t)
 	ctx := context.Background()
 	repo := namedRepo(t, "late")
@@ -156,6 +159,7 @@ func TestLateAcknowledgementKeepsMessageForFullPeriod(t *testing.T) {
 }
 
 func TestMessageDeletionIsBatched(t *testing.T) {
+	parallelTest(t)
 	s, clock := retentionStore(t)
 	ctx := context.Background()
 	repo := namedRepo(t, "batched")
@@ -178,6 +182,7 @@ func TestMessageDeletionIsBatched(t *testing.T) {
 }
 
 func TestInactiveSessionsDeletedAfterRetention(t *testing.T) {
+	parallelTest(t)
 	s, clock := retentionStore(t)
 	ctx := context.Background()
 	repo := namedRepo(t, "inactive")
@@ -248,6 +253,7 @@ func TestInactiveSessionsDeletedAfterRetention(t *testing.T) {
 }
 
 func TestImportedAndReregisteredSessions(t *testing.T) {
+	parallelTest(t)
 	s, clock := retentionStore(t)
 	repo := namedRepo(t, "imported")
 	join(t, s, "codex", "synthetic-imported", repo)
@@ -285,6 +291,7 @@ func TestImportedAndReregisteredSessions(t *testing.T) {
 }
 
 func TestPurgeActiveSessionWithLiveClaim(t *testing.T) {
+	parallelTest(t)
 	s, _ := retentionStore(t)
 	ctx := context.Background()
 	repo := namedRepo(t, "purge")
@@ -337,6 +344,7 @@ func TestPurgeActiveSessionWithLiveClaim(t *testing.T) {
 }
 
 func TestPurgeMarkRemovedBeforeSweep(t *testing.T) {
+	parallelTest(t)
 	s, _ := retentionStore(t)
 	ctx := context.Background()
 	repo := namedRepo(t, "unmark")
@@ -362,6 +370,7 @@ func TestPurgeMarkRemovedBeforeSweep(t *testing.T) {
 }
 
 func TestPurgeDashboardActions(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	s := d.store
 	repo := namedRepo(t, "purgeactions")
@@ -434,6 +443,7 @@ func TestPurgeDashboardActions(t *testing.T) {
 // Review regressions on #240 (F1): a mark removed after the sweep selected the session,
 // before it released the claim, releases nothing.
 func TestUnpurgeDuringSweepKeepsClaim(t *testing.T) {
+	parallelTest(t)
 	s, clock := retentionStore(t)
 	ctx := context.Background()
 	repo := namedRepo(t, "cancel")
@@ -449,6 +459,9 @@ func TestUnpurgeDuringSweepKeepsClaim(t *testing.T) {
 	// The sweep's first clock read is the expiry check of the selected claim, after it
 	// read the marked session and before any release or deletion.
 	entered, resume := make(chan struct{}), make(chan struct{})
+	var resumeOnce sync.Once
+	unblock := func() { resumeOnce.Do(func() { close(resume) }) }
+	t.Cleanup(unblock)
 	var gated atomic.Bool
 	current := *clock
 	s.now = func() time.Time {
@@ -466,12 +479,17 @@ func TestUnpurgeDuringSweepKeepsClaim(t *testing.T) {
 		t.Fatal("the sweep did not reach the claim check")
 	}
 	err := s.markPurge(ctx, key, marked.Revision, false)
-	close(resume)
+	unblock()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := <-done; err != nil {
-		t.Fatal(err)
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the sweep did not finish after resume")
 	}
 	if !sessionExists(t, s, key) {
 		t.Fatal("unmarked session deleted")
@@ -484,6 +502,7 @@ func TestUnpurgeDuringSweepKeepsClaim(t *testing.T) {
 // Review regressions on #240 (F2): purge and retention share one budget per sweep, and a
 // partial batch never exceeds what is left of it.
 func TestMixedDeletionRespectsBudget(t *testing.T) {
+	parallelTest(t)
 	s, clock := retentionStore(t)
 	ctx := context.Background()
 	repo := namedRepo(t, "budget")

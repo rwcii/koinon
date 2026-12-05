@@ -580,8 +580,13 @@ func (s *Store) stepCompaction(ctx context.Context, c cycleRow, t CycleTarget, a
 	// threshold, or a reading that no longer selects it, ends it before any input. The fence
 	// holds the mode and threshold through the input, so the confirmation compares with the
 	// threshold in force at the send.
-	policy, e, now := s.sessionContextPolicy(c.Family, enables[k]), s.contextEvidence(k), s.now().UnixMilli()
-	switch reason := compactionStale(c, policy, e, now); reason {
+	now := s.now().UnixMilli()
+	status, policy, err := s.compactionThresholdStatus(ctx, s.db, c, enables[k], now)
+	if err != nil {
+		return err
+	}
+	e := s.contextEvidence(k)
+	switch reason := compactionStale(c, policy, e, now, status); reason {
 	case "":
 	case "context_unknown", "confirmation_stale":
 		s.paneSeen.set(c.ID, reason)
@@ -622,18 +627,97 @@ func (s *Store) stepCompaction(ctx context.Context, c cycleRow, t CycleTarget, a
 	return err
 }
 
+const cycleThresholdPrefix = "cycle.threshold:"
+
+// cycleThresholdProvenance records which threshold source admitted a native compaction cycle
+// ("session", "model", or "family") and, when source is "model", the model ID (#912).
+type cycleThresholdProvenance struct {
+	Source string `json:"source"`
+	Model  string `json:"model,omitempty"`
+}
+
+func saveCycleThresholdProvenance(ctx context.Context, tx *writeTx, cycleID string, prov cycleThresholdProvenance, now int64) error {
+	raw, err := json.Marshal(prov)
+	if err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO settings(name,value,updated_at) VALUES (?,?,?)
+		ON CONFLICT(name) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at`,
+		cycleThresholdPrefix+cycleID, string(raw), now)
+	return err
+}
+
+func loadCycleThresholdProvenance(ctx context.Context, q querier, cycleID string) (cycleThresholdProvenance, bool, error) {
+	var raw string
+	err := q.QueryRowContext(ctx, `SELECT value FROM settings WHERE name=?`, cycleThresholdPrefix+cycleID).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return cycleThresholdProvenance{}, false, nil
+	}
+	if err != nil {
+		return cycleThresholdProvenance{}, false, err
+	}
+	var prov cycleThresholdProvenance
+	if err := json.Unmarshal([]byte(raw), &prov); err != nil {
+		return cycleThresholdProvenance{}, false, err
+	}
+	return prov, true, nil
+}
+
+// compactionThresholdStatus checks whether c's session is still in native_compaction at the
+// threshold that admitted c, using the persisted admission provenance for model-derived cycles
+// (#912). Returns "" when the policy holds, "mode_changed" or "threshold_changed" on a real
+// policy change (including edit or removal of the admitted model override), or
+// "context_unknown" when the admitted model override still equals c.Threshold while the
+// session's current model observation is missing or stale.
+func (s *Store) compactionThresholdStatus(ctx context.Context, q querier, c cycleRow, enable ContextEnable, now int64) (string, ContextFamilyPolicy, error) {
+	policy, source, model := s.sessionContextPolicyWithSource(Key{c.Family, c.SessionID}, enable, now)
+	if policy.Mode != ContextNativeCompaction {
+		return "mode_changed", policy, nil
+	}
+	prov, hasProv, err := loadCycleThresholdProvenance(ctx, q, c.ID)
+	if err != nil {
+		return "", policy, err
+	}
+	if hasProv && prov.Source == "model" {
+		if source == "session" {
+			if policy.Threshold != c.Threshold {
+				return "threshold_changed", policy, nil
+			}
+			return "", policy, nil
+		}
+		if model != "" {
+			if policy.Threshold != c.Threshold {
+				return "threshold_changed", policy, nil
+			}
+			return "", policy, nil
+		}
+		// Current model observation is missing or stale: check the admitted model's configured
+		// override directly so a real edit or removal still cancels, while an unchanged override
+		// keeps waiting as context_unknown until fresh model evidence arrives (#912).
+		if s.modelContextThreshold(prov.Model) != c.Threshold {
+			return "threshold_changed", policy, nil
+		}
+		return "context_unknown", policy, nil
+	}
+	if policy.Threshold != c.Threshold {
+		return "threshold_changed", policy, nil
+	}
+	return "", policy, nil
+}
+
 // compactionStale is the fixed reason that a waiting compaction may not enter its input now:
-// the session's mode or threshold changed, its reading is of another epoch, or the trigger
+// the session's mode or threshold changed, its model observation is missing/stale while the
+// admitted model override still holds (#912), its reading is of another epoch, or the trigger
 // does not select its newest reading (context_unknown, source_stale, below_threshold and the
 // others; the crossing's own latch does not count). "" when the input may go.
-func compactionStale(c cycleRow, policy ContextFamilyPolicy, e ContextEvidence, now int64) string {
+func compactionStale(c cycleRow, policy ContextFamilyPolicy, e ContextEvidence, now int64, thresholdStatus string) string {
 	switch {
-	case policy.Mode != ContextNativeCompaction:
-		return "mode_changed"
-	case policy.Threshold != c.Threshold:
-		return "threshold_changed"
+	case thresholdStatus != "" && thresholdStatus != "context_unknown":
+		return thresholdStatus
 	case e.Found && e.Epoch != "" && e.Epoch != c.Epoch:
 		return "epoch_changed"
+	case thresholdStatus == "context_unknown":
+		return "context_unknown"
 	}
 	_, reason := SelectContextTrigger(ContextTriggerInput{Active: true, Enabled: true, Policy: policy, CycleAvailable: true, Evidence: e, Now: now})
 	return reason
@@ -641,14 +725,19 @@ func compactionStale(c cycleRow, policy ContextFamilyPolicy, e ContextEvidence, 
 
 // compactionPolicyHolds reports whether c's session is still in native_compaction at the
 // threshold that c recorded: the family mode, and the session's own threshold read in q.
+// Returns false on a real policy change or while a model-derived cycle's current model
+// observation is unresolved (#912), so the fence holds off input rather than submitting.
 func (s *Store) compactionPolicyHolds(ctx context.Context, q querier, c cycleRow) (bool, error) {
 	var threshold int64
 	err := q.QueryRowContext(ctx, `SELECT threshold FROM context_enables WHERE family=? AND session_id=?`, c.Family, c.SessionID).Scan(&threshold)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return false, err
 	}
-	policy := s.sessionContextPolicy(c.Family, ContextEnable{Threshold: threshold})
-	return policy.Mode == ContextNativeCompaction && policy.Threshold == c.Threshold, nil
+	status, _, err := s.compactionThresholdStatus(ctx, q, c, ContextEnable{Threshold: threshold}, s.now().UnixMilli())
+	if err != nil {
+		return false, err
+	}
+	return status == "", nil
 }
 
 // cycleWaitsForPane reports a stage that waits for the pane to take input.

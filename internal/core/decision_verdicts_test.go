@@ -53,6 +53,7 @@ func newVerdictFixture(t *testing.T) *verdictFixture {
 }
 
 func TestDecisionVerdictStoresSnapshotAndDeliveries(t *testing.T) {
+	parallelTest(t)
 	f := newVerdictFixture(t)
 	s, ctx := f.s, context.Background()
 	mustCreate(t, s, f.peerKey, "V-1", DecisionFields{Title: ptr("Ship it"), Kind: ptr("decision"), Context: ptr("Facts."),
@@ -112,6 +113,7 @@ func TestDecisionVerdictStoresSnapshotAndDeliveries(t *testing.T) {
 }
 
 func TestDecisionVerdictRefusals(t *testing.T) {
+	parallelTest(t)
 	f := newVerdictFixture(t)
 	s := f.s
 	mustCreate(t, s, f.peerKey, "R-1", decisionFields("Decide", "decision"))
@@ -164,6 +166,7 @@ func TestDecisionVerdictRefusals(t *testing.T) {
 
 // A failure of any insert leaves no part of the verdict.
 func TestDecisionVerdictIsAtomic(t *testing.T) {
+	parallelTest(t)
 	for _, table := range []string{"decision_verdicts", "decision_deliveries", "messages", "audit"} {
 		t.Run(table, func(t *testing.T) {
 			f := newVerdictFixture(t)
@@ -190,6 +193,7 @@ func TestDecisionVerdictIsAtomic(t *testing.T) {
 
 // An edit of a decided item reopens it; the superseded verdict's delivery stays pending.
 func TestDecisionReopenAndHistory(t *testing.T) {
+	parallelTest(t)
 	f := newVerdictFixture(t)
 	s, ctx := f.s, context.Background()
 	mustCreate(t, s, f.peerKey, "H-1", DecisionFields{Title: ptr("First text"), Kind: ptr("decision"), Recipients: &[]string{f.peer.Name}})
@@ -241,6 +245,7 @@ func TestDecisionReopenAndHistory(t *testing.T) {
 // The largest verdict, every field at its limit in the character with the longest JSON
 // escape, fits one history page.
 func TestDecisionHistoryLargestVerdictFitsAPage(t *testing.T) {
+	parallelTest(t)
 	f := newVerdictFixture(t)
 	s, ctx := f.s, context.Background()
 	commands := make([]string, decisionCommandCount)
@@ -263,6 +268,7 @@ func TestDecisionHistoryLargestVerdictFitsAPage(t *testing.T) {
 }
 
 func TestDecisionClose(t *testing.T) {
+	parallelTest(t)
 	f := newVerdictFixture(t)
 	s, ctx := f.s, context.Background()
 	mustCreate(t, s, f.peerKey, "C-1", decisionFields("Work", "decision"))
@@ -285,6 +291,7 @@ func TestDecisionClose(t *testing.T) {
 }
 
 func TestDecisionWakeNamesVerdictIDs(t *testing.T) {
+	parallelTest(t)
 	f := newVerdictFixture(t)
 	s, ctx := f.s, context.Background()
 	var ids []string
@@ -331,6 +338,7 @@ func TestDecisionWakeNamesVerdictIDs(t *testing.T) {
 
 // A participant's delivery follows its current holder; an inactive peer is skipped.
 func TestDecisionDeliveryFollowsHolderAndSkipsInactive(t *testing.T) {
+	parallelTest(t)
 	f := newVerdictFixture(t)
 	s, ctx := f.s, context.Background()
 	mustCreate(t, s, f.peerKey, "F-1", DecisionFields{Title: ptr("t"), Kind: ptr("decision"), Recipients: &[]string{f.address}})
@@ -363,6 +371,7 @@ func TestDecisionDeliveryFollowsHolderAndSkipsInactive(t *testing.T) {
 // Acknowledgement is an ordinary write: refused at a full ordinary band, the delivery stays
 // queued, and it succeeds once there is space.
 func TestDecisionAckAtAFullStore(t *testing.T) {
+	parallelTest(t)
 	f := newVerdictFixture(t)
 	s, ctx := f.s, context.Background()
 	mustCreate(t, s, f.peerKey, "S-1", DecisionFields{Title: ptr("t"), Kind: ptr("decision"), Recipients: &[]string{f.peer.Name}})
@@ -438,6 +447,7 @@ func logLines(t *testing.T, s *Store) []string {
 }
 
 func TestDecisionDeepArchiveAndRestore(t *testing.T) {
+	parallelTest(t)
 	f, v := deepArchiveFixture(t)
 	s, ctx := f.s, context.Background()
 	// A queued delivery keeps the item in the archive.
@@ -491,6 +501,7 @@ func TestDecisionDeepArchiveAndRestore(t *testing.T) {
 // A crash after the mark, after the append, or in a partial line, and an edit between the
 // steps, leave either the rows or one complete line for the current revision.
 func TestDecisionDeepArchiveCrashAndEdit(t *testing.T) {
+	parallelTest(t)
 	ack := func(t *testing.T, f *verdictFixture, v DecisionVerdict) {
 		if _, err := f.s.DecisionAck(context.Background(), f.peerKey, []int64{v.ID}); err != nil {
 			t.Fatal(err)
@@ -586,6 +597,7 @@ func TestDecisionDeepArchiveCrashAndEdit(t *testing.T) {
 // Approve, Decline and Dismiss are dashboard actions behind the login, Host, Origin and CSRF
 // checks, on the revision the page showed.
 func TestDecisionVerdictDashboardActions(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	client := newActionClient(t, d, root)
 	peer := join(t, d.store, "claude", "synthetic-dashboard-peer", "")

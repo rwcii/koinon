@@ -29,6 +29,8 @@ const (
 	VerdictExecClientTimeout = verdictResponseTimeout + 5*time.Second
 )
 
+const verdictPushDirPrefix = "verdict-git-"
+
 const missingRefSHA = "0000000000000000000000000000000000000000"
 
 type verdictTarget struct {
@@ -189,7 +191,7 @@ func readVerdictCommand(ctx context.Context, q querier, reference string, argv [
 
 // beginVerdictRun checks the authorization again after the live target check. The
 // transaction records a start only for the same verdict that the target check used.
-func (s *Store) beginVerdictRun(ctx context.Context, reference string, checkedVerdictID int64, argv []string, branchHead string) (int64, error) {
+func (s *Store) beginVerdictRun(ctx context.Context, reference string, checkedVerdictID int64, argv []string, branchHead, actor string) (int64, error) {
 	tx, err := s.begin(noAudit(ctx), ordinary)
 	if err != nil {
 		return 0, err
@@ -205,21 +207,23 @@ func (s *Store) beginVerdictRun(ctx context.Context, reference string, checkedVe
 	}
 	commandTarget := fmt.Sprintf("%s verdict %d command %d", reference, verdict.ID, index+1)
 	target := commandTarget
-	startedPattern, completedPattern := commandTarget+" source *", commandTarget
+	startedPattern := commandTarget + " source *"
+	completedExact, completedPattern := commandTarget, commandTarget+" by *"
 	if branchHead != "" {
 		target += " source " + branchHead
-		completedPattern = target
+		completedExact, completedPattern = target, target+" by *"
 	} else if approved, err := parseVerdictTarget(verdict.Snapshot.Where); err == nil && approved.item() {
 		_, head := approved.mergeCommand(argv)
 		target += " head " + head
 		startedPattern = commandTarget + " head *"
-		completedPattern = startedPattern
+		completedExact, completedPattern = "", startedPattern
 	}
 	var previous string
 	err = tx.QueryRowContext(ctx, `SELECT result FROM audit
-		WHERE action='verdict-exec' AND ((target GLOB ? AND result='completed')
-			OR ((target=? OR target GLOB ?) AND result='started'))
-		ORDER BY result='started' DESC,id DESC LIMIT 1`, completedPattern, target, startedPattern).Scan(&previous)
+		WHERE action='verdict-exec' AND (((target=? OR target GLOB ?) AND result='completed')
+			OR ((target=? OR target GLOB ? OR target GLOB ?) AND result='started'))
+		ORDER BY result='started' DESC,id DESC LIMIT 1`,
+		completedExact, completedPattern, target, target+" by *", startedPattern).Scan(&previous)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 	case err != nil:
@@ -229,7 +233,10 @@ func (s *Store) beginVerdictRun(ctx context.Context, reference string, checkedVe
 	default:
 		return 0, workError("verdict_run_in_progress", "the approved command is already running")
 	}
-	result, err := tx.ExecContext(ctx, `INSERT INTO audit(at,action,target,result) VALUES (?,'verdict-exec',?,'started')`, now, target)
+	if actor == "" {
+		actor = "cli"
+	}
+	result, err := tx.ExecContext(ctx, `INSERT INTO audit(at,action,target,result) VALUES (?,'verdict-exec',?,'started')`, now, target+" by "+actor)
 	if err != nil {
 		return 0, tx.fail(err)
 	}
@@ -241,6 +248,82 @@ func (s *Store) beginVerdictRun(ctx context.Context, reference string, checkedVe
 		return 0, err
 	}
 	return id, nil
+}
+
+// verdictCaller attributes a verdict-exec audit record to the nearest verified live
+// session hosting reporter, or "cli" when reporter is absent, unverified, or ambiguous.
+// This is audit attribution only and does not affect verdict authorization.
+func (s *Store) verdictCaller(ctx context.Context, reporter *ObservationReporter) string {
+	if reporter == nil || reporter.PID <= 1 || reporter.Start <= 0 ||
+		s.processStart == nil || s.processParent == nil || s.processCommand == nil {
+		return "cli"
+	}
+	if start, err := s.processStart(reporter.PID); err != nil || start != reporter.Start {
+		return "cli"
+	}
+	pid, err := parentOf(s.processParent, reporter.PID)
+	if err != nil {
+		return "cli"
+	}
+	now := s.now().UnixMilli()
+	seen := map[int]bool{}
+	var peer string
+	var hostPID int
+	var hostStart int64
+	for steps := 0; pid > 1 && steps < maxAncestors && peer == ""; steps++ {
+		if seen[pid] {
+			return "cli"
+		}
+		seen[pid] = true
+		rows, err := s.db.QueryContext(ctx, `SELECT n.name,s.host_start FROM sessions s
+			JOIN names n ON n.family=s.family AND n.session_id=s.id AND n.kind='peer'
+			WHERE s.host_pid=? AND s.retired_at=0 AND s.expires_at>? AND s.subagent=0 LIMIT 2`, pid, now)
+		if err != nil {
+			return "cli"
+		}
+		type hostMatch struct {
+			name  string
+			start int64
+		}
+		var matches []hostMatch
+		for rows.Next() {
+			var m hostMatch
+			if err := rows.Scan(&m.name, &m.start); err != nil {
+				rows.Close()
+				return "cli"
+			}
+			matches = append(matches, m)
+		}
+		err = rows.Err()
+		rows.Close()
+		if err != nil {
+			return "cli"
+		}
+		switch {
+		case len(matches) > 1:
+			return "cli"
+		case len(matches) == 1:
+			peer, hostPID, hostStart = matches[0].name, pid, matches[0].start
+		default:
+			executable, args, err := s.processCommand(pid)
+			if err != nil || platform.AgentCommand(executable, args) {
+				return "cli"
+			}
+			if pid, err = parentOf(s.processParent, pid); err != nil {
+				return "cli"
+			}
+		}
+	}
+	if peer == "" {
+		return "cli"
+	}
+	if start, err := s.processStart(hostPID); err != nil || start != hostStart {
+		return "cli"
+	}
+	if start, err := s.processStart(reporter.PID); err != nil || start != reporter.Start {
+		return "cli"
+	}
+	return "agent " + peer
 }
 
 func (s *Store) finishVerdictRun(ctx context.Context, id int64, result, reason string) error {
@@ -305,9 +388,10 @@ func runVerdictCommand(ctx context.Context, directory string, env []string, argv
 }
 
 type verdictExecution struct {
-	Reference string   `json:"reference"`
-	Directory string   `json:"directory"`
-	Command   []string `json:"command"`
+	Reference string               `json:"reference"`
+	Directory string               `json:"directory"`
+	Command   []string             `json:"command"`
+	Reporter  *ObservationReporter `json:"reporter,omitempty"`
 }
 
 func (s *Store) executeVerdict(ctx context.Context, state string, req verdictExecution, run verdictCommandRunner) (int64, error) {
@@ -329,9 +413,15 @@ func (s *Store) executeVerdict(ctx context.Context, state string, req verdictExe
 		return 0, err
 	}
 	env := slices.DeleteFunc(CleanGitEnvironment(), func(entry string) bool {
-		return strings.HasPrefix(entry, "GH_DEBUG=") || strings.HasPrefix(entry, "GH_FORCE_TTY=")
+		key, _, _ := strings.Cut(entry, "=")
+		switch key {
+		case "GH_DEBUG", "GH_FORCE_TTY", "CLICOLOR_FORCE", "NO_COLOR":
+			return true
+		default:
+			return false
+		}
 	})
-	env = append(env, "GH_PROMPT_DISABLED=1")
+	env = append(env, "GH_PROMPT_DISABLED=1", "NO_COLOR=1")
 	directory := state
 	var branchHead string
 	if source == "" {
@@ -348,7 +438,7 @@ func (s *Store) executeVerdict(ctx context.Context, state string, req verdictExe
 	} else {
 		// Git uses a fresh bare repository for network calls. The checkout contributes
 		// objects only, so its hooks, remote configuration and URL rewrites cannot act.
-		directory, err = os.MkdirTemp(state, "verdict-git-")
+		directory, err = os.MkdirTemp(state, verdictPushDirPrefix)
 		if err != nil {
 			return 0, err
 		}
@@ -370,7 +460,7 @@ func (s *Store) executeVerdict(ctx context.Context, state string, req verdictExe
 			}
 		}
 	}
-	id, err := s.beginVerdictRun(ctx, req.Reference, verdict.ID, req.Command, branchHead)
+	id, err := s.beginVerdictRun(ctx, req.Reference, verdict.ID, req.Command, branchHead, s.verdictCaller(ctx, req.Reporter))
 	if err != nil {
 		return 0, err
 	}
@@ -394,6 +484,23 @@ func (s *Store) executeVerdict(ctx context.Context, state string, req verdictExe
 		return id, workError("verdict_run_unconfirmed", "the approved command did not confirm success; check the live target before retrying")
 	}
 	return id, nil
+}
+
+// removeStaleVerdictPushDirs runs during startup with the daemon lock held.
+func removeStaleVerdictPushDirs(root string) error {
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		return err
+	}
+	var cleanupErrors []error
+	for _, entry := range entries {
+		if entry.IsDir() && strings.HasPrefix(entry.Name(), verdictPushDirPrefix) {
+			if err := os.RemoveAll(filepath.Join(root, entry.Name())); err != nil {
+				cleanupErrors = append(cleanupErrors, err)
+			}
+		}
+	}
+	return errors.Join(cleanupErrors...)
 }
 
 func (target verdictTarget) verifyFuturePR(ctx context.Context, run verdictCommandRunner, directory string, env []string, pr int64) error {

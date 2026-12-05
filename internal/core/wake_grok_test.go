@@ -509,3 +509,134 @@ func TestGrokWakeCopyMode(t *testing.T) {
 		t.Fatalf("after leaving copy mode: %+v sendKeys=%d err=%v", d, sendKeys, err)
 	}
 }
+
+// #842: a Grok pane wake that fails before Enter records pane_enter_not_sent and sends no
+// Enter, while an Enter failure keeps pane_submission_unconfirmed.
+func TestGrokWakePreEnterFailureRecordsEnterNotSent(t *testing.T) {
+	const idleScreen = "╭───╮\n│ ❯ │\n╰───╯\n"
+	setup := func(t *testing.T, failMode string) (wakeResult, int) {
+		t.Helper()
+		s, _ := testStore(t)
+		sess := join(t, s, "grok", "synthetic-grok-842", "")
+		if _, err := fixtureExec(s, `UPDATE sessions SET host_pid=4242,host_start=77,tmux_socket='/tmp/synthetic.sock',tmux_pane='%9' WHERE family='grok' AND id=?`, sess.ID); err != nil {
+			t.Fatal(err)
+		}
+		s.processStart = func(pid int) (int64, error) { return 77, nil }
+		s.processParent = func(pid int) (int, error) { return 4242, nil }
+		s.processCommand = func(pid int) (string, []string, error) { return "grok", nil, nil }
+		typed := false
+		enters := 0
+		s.tmux = func(ctx context.Context, executable, socket string, args ...string) (string, error) {
+			switch args[0] {
+			case "display-message":
+				if args[len(args)-1] == "#{pane_in_mode}" {
+					if typed && failMode == "mode_after_type" {
+						return "1\n", nil
+					}
+					return "0\n", nil
+				}
+				return "%9 4242\n", nil
+			case "capture-pane":
+				return idleScreen, nil
+			case "send-keys":
+				if len(args) >= 4 && args[3] == "-l" {
+					typed = true
+					if failMode == "type_error" {
+						return "", errors.New("send-keys -l failed")
+					}
+					return "", nil
+				}
+				enters++
+				if failMode == "enter_error" {
+					return "", errors.New("send-keys Enter failed")
+				}
+				return "", nil
+			default:
+				return "", nil
+			}
+		}
+		return s.wakeGrok(context.Background(), sess, grokTestNotice), enters
+	}
+
+	for _, tc := range []struct {
+		mode       string
+		wantReason string
+		wantEnters int
+	}{
+		{"type_error", "pane_enter_not_sent", 0},
+		{"mode_after_type", "pane_enter_not_sent", 0},
+		{"enter_error", "pane_submission_unconfirmed", 1},
+	} {
+		t.Run(tc.mode, func(t *testing.T) {
+			got, enters := setup(t, tc.mode)
+			if got != uncertain(tc.wantReason) || enters != tc.wantEnters {
+				t.Fatalf("got %+v enters=%d, want uncertain(%s) enters=%d", got, enters, tc.wantReason, tc.wantEnters)
+			}
+		})
+	}
+}
+
+// #842: through the scheduler, a pre-Enter failure records uncertain/pane_enter_not_sent,
+// uses no notice, retries with normal backoff, and waits as receiver_busy when typed text
+// remains in Grok's input box.
+func TestGrokWakePreEnterFailureThroughTheScheduler(t *testing.T) {
+	ctx := context.Background()
+	s, _ := testStore(t)
+	clock := s.now()
+	s.now = func() time.Time { return clock }
+	s.wake.send = s.providerWake
+	sender := join(t, s, "claude", "synthetic-sender-842", "")
+	receiver := join(t, s, "grok", "synthetic-receiver-842", "")
+	if _, err := fixtureExec(s, `UPDATE sessions SET host_pid=4242,host_start=77,tmux_socket='/tmp/synthetic.sock',tmux_pane='%9' WHERE family='grok' AND id=?`, receiver.ID); err != nil {
+		t.Fatal(err)
+	}
+	s.processStart = func(pid int) (int64, error) { return 77, nil }
+	s.processParent = func(pid int) (int, error) { return 4242, nil }
+	s.processCommand = func(pid int) (string, []string, error) { return "grok", nil, nil }
+
+	screen := "╭───╮\n│ ❯ │\n╰───╯\n"
+	enters := 0
+	s.tmux = func(ctx context.Context, executable, socket string, args ...string) (string, error) {
+		switch args[0] {
+		case "display-message":
+			if args[len(args)-1] == "#{pane_in_mode}" {
+				return "0\n", nil
+			}
+			return "%9 4242\n", nil
+		case "capture-pane":
+			return screen, nil
+		case "send-keys":
+			if len(args) >= 4 && args[3] == "-l" {
+				// Partial text stays in the input box after typing fails.
+				screen = "╭───╮\n│ ❯ Koinon inbox │\n╰───╯\n"
+				return "", errors.New("send-keys -l failed")
+			}
+			enters++
+			return "", nil
+		default:
+			return "", nil
+		}
+	}
+
+	sent, err := s.Send(ctx, Key{sender.Family, sender.ID}, receiver.Name, "hello grok")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.wakeStep(ctx); err != nil {
+		t.Fatal(err)
+	}
+	d, err := s.MessageOutcome(ctx, Key{sender.Family, sender.ID}, sent.ID)
+	if err != nil || d.DeliveryState != "uncertain" || d.WakeReason != "pane_enter_not_sent" || d.Notices != 0 || enters != 0 {
+		t.Fatalf("after typing failure: %+v enters=%d err=%v", d, enters, err)
+	}
+
+	// Next backoff retry sees the retained text in the input box and waits as receiver_busy.
+	clock = clock.Add(wakeBackoff(1))
+	if err := s.wakeStep(ctx); err != nil {
+		t.Fatal(err)
+	}
+	d, err = s.MessageOutcome(ctx, Key{sender.Family, sender.ID}, sent.ID)
+	if err != nil || d.DeliveryState != "waiting" || d.WakeReason != "receiver_busy" || d.Notices != 0 || enters != 0 {
+		t.Fatalf("after retry with retained draft: %+v enters=%d err=%v", d, enters, err)
+	}
+}

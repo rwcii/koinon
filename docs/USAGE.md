@@ -7,6 +7,22 @@ The examples call `koinon` from `PATH`, which the install links at `~/.local/bin
 and macOS. When `PATH` does not reach the installed binary, follow the install report's
 `path_step`, or call `~/.local/share/koinon/go/bin/koinon` directly.
 
+`koinon status` includes `cli_version` alongside the running daemon's `version`. When the
+invoked CLI differs from the running daemon, it adds `version_mismatch: true` and `next_step`
+from the same installation planner as `koinon install --plan` (preserving `Version`,
+`--state-dir`, Homebrew opt paths, and `--system`). At startup, the daemon records its own
+executable's path, SHA-256, and compiled version; on dashboard reads it hashes only
+recognized Koinon binaries (`debug/buildinfo` matching `github.com/rwcii/koinon/cmd/koinon`
+and `github.com/rwcii/koinon`) at known install paths, never executing any file or running
+the install planner, for every daemon build including development builds. At the daemon's own
+install path, a different SHA-256 shows the notice in the dashboard header and Health view
+with the path, the version when available, and `koinon install --plan`. At another known path,
+a recognized binary is shown only when its version is strictly higher than the running
+daemon's version (lower, equal, and unknown versions are hidden, and development daemons hide
+other paths) (#782, #936). To check GitHub for a newer published release on
+demand, run `koinon version --check` (compares releases by SemVer precedence; development
+builds report `latest_release` with `update_available: false`) (#782).
+
 ## Skills and setup catalog
 
 Use `library_list` to page the installed catalog and `library_read` with an `item_id` such as
@@ -135,17 +151,66 @@ receipts, not unrelated memory/work expiry. Recommendations cover only verified
 missing/outdated skills required by currently available features; other skills are optional.
 Declined and edited items remain visible. Read-only state changes no memory cursor or decision.
 
+#### Repository facts format
+
+A skill that accepts project facts names its file, such as `.koinon/skills/pair.md`, and its
+headings in the skill's Repository facts section. The file is plain UTF-8 text of at most
+64 KiB. Newline and tab are the only control characters.
+
+- Before the first `## ` heading, a line is blank or a `# ` title.
+- `## Version` is `1`. `## Skill` is the catalog item's name. `## Sources` lists at least
+  one `- ` path. The path is repository-relative and clean, and it has no `\`, `:`, `#` or
+  backtick.
+- Each other `## ` heading appears once and is a heading the skill declares (retired headings
+  — `Decision record` in `ship`, and `Watch interval`, `Watch lines`, and `Check interval` in
+  `coordinate`, retired in `#892` — remain accepted and their values are ignored so existing
+  project fact files stay valid). A heading that is present has text. A required heading is
+  present. An optional heading that is absent takes the skill's default.
+
+Example (`.koinon/skills/pair.md`):
+
+```markdown
+# Repository facts — pair
+
+## Version
+1
+## Skill
+pair
+## Sources
+- AGENTS.md
+- CONTRIBUTING.md
+```
+
+When `library_state` reports `repository_facts.state` as `invalid` or `incomplete`,
+`repository_facts.reason` names the cause: `empty_facts`, `invalid_utf8`,
+`control_characters`, `duplicate_heading`, `unexpected_preamble`, `invalid_version`,
+`skill_mismatch`, `missing_sources`, `invalid_source_path`, `undeclared_heading` or
+`missing_fact`. A facts file larger than 64 KiB stops at the bounded read with
+`repository_facts.state` `inspection-error` and `repository_facts.reason` `item_too_large`.
+
 ### Preflight runner and standard lenses
 
 The catalog's setup item `setup.preflight-runner` is Koinon's preflight runner. An adopting project
 writes it to `scripts/koinon-preflight-run.sh`, records the adoption as a project receipt (above),
 and runs it with `sh scripts/koinon-preflight-run.sh --base BRANCH`, the pull request's base
 branch, as the `preflight` skill's Review run command; the base defaults to `origin/develop`. It
-reads the lens policy `.koinon/preflight/lenses.md` at the merge base, needs `git`, `jq` and the
-`claude` CLI, and writes local reports only, to `_preflight/HEAD/RUN/` in the main checkout; a
-`.gitignore` of `*` in each new RUN folder keeps that run's reports out of Git and hides nothing
-else. A lens worker can see the account's email address, so the author reads each report and
-removes an email address, a private path or a secret before the publish step posts it. A `## NAME`
+reads the lens policy `.koinon/preflight/lenses.md` at the merge base, needs `git`, `jq`, and
+the `claude` CLI (plus `flock` or Perl when `Review reuse` is `on`), and writes local reports
+only, to `_preflight/HEAD/RUN/` in the main checkout (or `$PREFLIGHT_REPORTS/HEAD/RUN/` when
+`PREFLIGHT_REPORTS` is set); a `.gitignore` of `*` in each new RUN folder keeps that run's
+reports out of Git and hides nothing else. When the `Review reuse` fact in
+`.koinon/skills/preflight.md` is `on` (default `off`; `on` in Koinon), completed lens evidence
+is stored under `$reports/content-v1/KEY` and reused for unchanged review content, an
+interrupted run resumes with only the missing lenses, and each run writes a per-head receipt
+(`result.json`). Set
+`PREFLIGHT_MODEL` to choose the worker model (default `opus`). A lens worker can see the
+account's email address, so if a report contains an email address, a private path, or a secret,
+leave `LENS.md` intact (editing it breaks receipt verification) and write a redacted sibling copy
+`LENS.public.md`; the project's publication procedure (in Koinon's own repository,
+`scripts/preflight-publish.sh`) posts that copy when the file exists, with or without a review
+receipt, labelled as an author-redacted copy with the redacted blob digest and the result's
+`review_content` key, or `unknown` when the result has none (omitting the unredacted
+report's blob digest; WDR 004). A `## NAME`
 section with no text turns on the standard lens NAME of the `preflight` skill. The runner takes its
 brief from `agents/skills/preflight/SKILL.md` at the same commit when the repository's copy has
 that lens, and otherwise from the installed release. Each lens has a deadline of 1,800
@@ -221,10 +286,26 @@ files added by a patch. Restore changed tracked regular files with `koinon revie
 checkout ID ORIGINAL_COMMIT PATH`. For changes involving a symlink or another path beyond
 the managed checkout command, preserve and report the checkout. Use a fresh managed
 checkout if the review needs a clean copy.
-When the review has ended and the checkout is unused, run `koinon review-worktree remove ID`.
-The command keeps the checkout if Git reports changes, untracked or ignored files, or
-another cleanup error. Antigravity can run each command as a standalone tool call in its
-source workspace.
+When the review has ended and the checkout is unused, run `git status --ignored --short` in
+that checkout. When ignored content must be kept, leave the checkout and name its path in
+the report. From the source workspace, run `koinon review-worktree clean ID RELATIVE`
+for each known harness file or directory you can discard. The path is relative to the
+review checkout. The command keeps tracked content and refuses symlinks and paths outside
+the checkout. Then run `koinon review-worktree remove ID` from the source workspace.
+It checks the Git status and whether a live process is using the checkout before running
+`git worktree remove` on the exact checkout. On Linux, the live-use check covers processes
+whose working directory, executable, mapped files, or file descriptors are readable through
+`/proc` (#939). On macOS, a can't-stat warning whose path is disjoint from the checkout is
+ignored. A following line is ignored with it only when the trimmed text is exactly
+`Output information may be incomplete.` or `assuming "dev=HEX" from mount table`. A blank
+line or any other line ends that warning and still leaves the checkout (#938). If the command reports changes, untracked or ignored
+content, a live process, or another error, keep the checkout and name its path in the
+report. A checkout with a submodule can report that working trees containing submodules cannot be moved or removed.
+Antigravity can run each command as a standalone tool call in its source workspace.
+
+For an ordinary merge, `koinon review-worktree delete-branch NAME` can remove one local
+branch from the source workspace. Pass one literal branch name. The branch tip must be an
+ancestor of the source workspace's `HEAD`, and Git keeps any checked-out branch.
 
 The CLI reports `invalid_request` for invalid arguments, `review_worktree_refused`
 when a managed checkout check refuses the operation, and `review_worktree_failed`
@@ -303,8 +384,8 @@ returned. A message that is neither read nor acknowledged gets a new notice afte
 `koinon`. A Codex wake whose `codex queue` command exits with a non-zero code (`wake_reason`
 `queue_failed`) is not a notice: it is retried with backoff and never ends as `not_read`, and
 the daemon log's `codex_queue` event gives its exit status and cleaned first error line (#466).
-A Codex or Antigravity pane wake with `pane_enter_not_sent` sent no Enter and retries with
-backoff without using a notice (#849, #844). Typed text can stay in the Codex composer.
+A Codex, Grok or Antigravity pane wake with `pane_enter_not_sent` sent no Enter and retries with
+backoff without using a notice (#849, #844, #842). Typed text can stay in the Codex or Grok input box.
 Antigravity clears the draft only if a fresh pane read still shows the notice it typed.
 `delivery` shows the sender `delivery_reason` (`not_read`, or `turn_failed:CODE` when
 a Codex turn failed, for example `turn_failed:server_overloaded`), `wake_reason` and
@@ -438,6 +519,17 @@ reference nor the verdict ID is cited as the source, because both exist only in 
 store. How a project cites its decisions is that project's own rule. A decision
 is recorded only in the repository that its item was created in. Recorded text is public, so
 agents write every card as public text.
+
+On the Decisions board, select a repository to scope the open cards, counts and pages.
+**All repositories** shows cross-project work. **No repository** shows cards without an
+author repository. Select **archived** for the selected scope's archive, or look up a
+specific reference from any view.
+
+`koinon decision inventory --as FAMILY:ID [--repository REPO]` reads local in-progress
+cards as JSON lines for cleanup review. Each line includes the reference, revision and
+author repository when known. It closes no cards. Check the current card and evidence
+for every approved step before recording completion. If the board changes during a walk,
+run the inventory again to pick up changes behind the cursor. Keep the output private.
 
 `koinon decision export --as FAMILY:ID PATH` writes every item, with its verdicts, snapshots and notes, live
 and deep-archived, as JSON lines to a new private file outside a Git work tree. A person or CI
@@ -791,16 +883,73 @@ Without the dashboard, a shell on the same computer (for example over SSH) or an
 changes the same settings (#391). Each change is in the audit log with its origin:
 
 ```sh
-koinon context show                                   # families, sessions, waiting dialogs
+koinon context show                                   # families, models, sessions, window shrinks, waiting dialogs
 koinon context set codex --mode handoff_cycle --threshold 80
 koinon context enable NAME                            # or: koinon context disable NAME
 koinon context threshold NAME 60                      # NAME's own threshold
-koinon context threshold NAME family                  # back to the family threshold
+koinon context threshold NAME family                  # back to the model or family threshold
+koinon context model MODEL 65                         # per-model threshold (session > model > family)
+koinon context model MODEL family                     # clear per-model threshold back to family default
 ```
+
+Per-model thresholds (`koinon context model MODEL PERCENT|family`, MCP `context_model_threshold`,
+and the dashboard `Settings` page) apply between per-session and per-family thresholds
+(`session > model > family`, #912). The CLI clears a model threshold with `family` and rejects `0`.
+`koinon context show` and `context_show` report configured model thresholds, each session's
+`threshold_source` (`session`, `model`, or `family`), and any active Claude effective
+context-window shrink (`window_shrinks`, #911).
 
 Read the managed cycle instructions with `koinon guide --agent FAMILY --section managed-cycle`.
 Managed pickup reports the next action and ends its turn (PDR 006, Decision 4). When work is ready, the
 cycle's continuation notice starts the next turn through the session's own inbox.
+To orient a managed pickup in one read-only call (returning the canonical handoff directory,
+`managed_cycle_guide`, bounded `progress.md` and snapshot, today's handoff count, and active
+cycle summary), run `koinon cycle-orient --as FAMILY:ID` or call MCP `context_cycle_orient` (#923).
+
+### Push monitors, diagnostics, and exact checks
+
+- **Push monitors (`koinon monitor`, MCP `monitor`, #892, #941):** Subscribe a coordinator session to
+  repository team alerts over proven panes (Claude hook-first with host-side pane fallback;
+  permission, usage-limit, and composer notices carry fixed text with no pane excerpts or digests)
+  or to host-side GitHub PR state, head, and aggregate CI check changes (PR notices use a
+  PR-specific header and fixed aggregate check statuses with check names omitted and lazy
+  mergeability excluded; capped daemon-wide at 10 distinct active `(repository, PR)` targets
+  shared across subscribers, with one GitHub fetch per target per tick, idempotent starts, and
+  one deduplicated `pr_error` notice per fetch failure streak, re-armed after a successful
+  fetch). Active subscriptions are persisted and restored best-effort on daemon restart without
+  refusing startup; after a restart, check active subscriptions with MCP `monitor` action
+  `list` or `koinon monitor list --as FAMILY:ID` and subscribe again if
+  missing:
+
+  ```sh
+  koinon monitor team start --as FAMILY:ID              # or: stop
+  koinon monitor pr start OWNER/REPO NUMBER --as FAMILY:ID   # or: stop
+  koinon monitor list --as FAMILY:ID
+  ```
+
+- **Diagnostics (`koinon doctor`, #911):** Inspect daemon health, Claude Code CLI version
+  changes, `~/.claude/settings.json` `autoCompactWindow`, and any active effective-window shrink.
+  It exits non-zero when the daemon is down, Claude settings cannot be read, or a context window
+  has shrunk:
+
+  ```sh
+  koinon doctor [--json] [--state-dir DIR] [--address 127.0.0.1:PORT] [--claude-config DIR]
+  ```
+
+  Interactive `koinon install` also offers to add `"autoCompactWindow": 1000000` to
+  `~/.claude/settings.json` when Claude is installed and the key is absent, stating the
+  cost/latency trade-off and leaving any existing value untouched.
+
+- **Exact project checks (`koinon check-run`, #903):** Run one exact project check listed in
+  `.koinon/skills/check.md` (`go test ./...`, `go test -race -timeout DURATION ./...`,
+  `go vet ./...`, or `gofmt -l .`) directly without a shell, refusing any extra flags or
+  trailing operands (used by Codex `prefix_rule` grants):
+
+  ```sh
+  koinon check-run go test ./...
+  koinon check-run go vet ./...
+  koinon check-run gofmt -l .
+  ```
 
 To check headroom, pass a measured fresh-session size with
 `koinon context show --pickup-peer NAME --pickup-base-tokens N`. For sessions that
@@ -919,10 +1068,10 @@ orca terminal create --worktree "path:$PAIR" --title p1-observer \
   Orca's other terminal variables change neither the address nor the session name nor the
   registration.
 - Orca's idle detection and terminal titles can see the launcher and tmux, not the agent.
-- The observer reproduces findings in its own scratch copy: a detached worktree of the frozen
-  checkpoint outside the pair's worktree, for example
-  `git worktree add --detach "$TMPDIR/review-HASH" HASH`, removed with `git worktree remove`
-  after the review.
+- The observer reproduces findings in its own scratch copy: a managed review checkout of the
+  frozen checkpoint outside the pair's worktree. Run `koinon review-worktree add FULL_HASH`
+  from the source workspace. The checkout is under `~/.cache/koinon/review-worktrees`. Remove
+  it with `koinon review-worktree remove ID` after the review (PDR 003).
 - Pane access does not cross linked computers: each computer runs its own coordinator, which
   reports through Koinon.
 

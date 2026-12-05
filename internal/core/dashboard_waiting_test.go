@@ -11,6 +11,7 @@ import (
 // GET /dashboard/waiting gives the spoken alert the waiting decisions and tasks, page by page,
 // with the decision change version (#553). All data is synthetic.
 func TestDashboardWaiting(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	client := newActionClient(t, d, root)
 	peer := join(t, d.store, "claude", "synthetic-waiting-peer", "")
@@ -98,6 +99,7 @@ func TestDashboardWaiting(t *testing.T) {
 }
 
 func TestSpokenRepository(t *testing.T) {
+	parallelTest(t)
 	for path, want := range map[string]string{"/home/me/koinon/.git": "koinon", "/srv/git/tools.git": "tools", "/home/me/work/.git/": "work",
 		"": "", "/": "", "/.git": ""} {
 		if got := spokenRepository(path); got != want {
