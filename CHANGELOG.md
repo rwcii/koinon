@@ -12,8 +12,9 @@ into a dated release section when promoted to `main`.
   failure streak, and a later successful fetch arms the next notice (#941).
 
 - `review-worktree remove` ignores an lsof can't-stat warning only when that warning names a
-  path disjoint from the checkout, and still refuses when the warning names the checkout, an
-  enclosing path, a path inside it, or any other lsof error remains (#938). ASCII comparison
+  path disjoint from the checkout, including the indented continuation lines that follow that
+  warning. It still refuses when the warning names the checkout, an enclosing path, a path
+  inside it, or any other lsof error remains (#938). ASCII comparison
   is case-folded. A non-ASCII or ambiguous pathname, a control or non-printable byte, or
   leading or trailing whitespace stays an error. On Linux
   it also treats a running program whose executable or mapped file is inside the checkout as in

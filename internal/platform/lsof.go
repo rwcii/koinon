@@ -10,6 +10,7 @@ import (
 
 // lsofDirectoryState classifies process output, a quiet no-match exit, and scan errors.
 // A recognized can't-stat warning is ignored only when its path is disjoint from target.
+// Indented lines that follow an ignored warning are part of that warning.
 // Any other stderr is an error, and that error includes the remaining text.
 func lsofDirectoryState(out, stderr []byte, exitCode int, runErr error, target string) (bool, error) {
 	if lsofHasProcess(out) {
@@ -29,16 +30,26 @@ func lsofDirectoryState(out, stderr []byte, exitCode int, runErr error, target s
 
 func lsofKeptStderr(stderr []byte, target string) string {
 	var kept []string
+	skipContinuation := false
 	for line := range strings.SplitSeq(string(stderr), "\n") {
 		if line == "" {
 			continue
 		}
 		if lsofIgnorableWarning(line, target) {
+			skipContinuation = true
 			continue
 		}
+		if skipContinuation && lsofIndentedLine(line) {
+			continue
+		}
+		skipContinuation = false
 		kept = append(kept, line)
 	}
 	return strings.Join(kept, "\n")
+}
+
+func lsofIndentedLine(line string) bool {
+	return line[0] == ' ' || line[0] == '\t'
 }
 
 func lsofIgnorableWarning(line, target string) bool {
