@@ -1301,10 +1301,25 @@ func (s *Store) Register(ctx context.Context, r Registration) (Session, error) {
 	r.WakeTarget = wakeTarget
 	// Whether the session was active before this registration decides whether a holding
 	// recorded for it still stands.
+	var existed bool
 	var wasActive bool
-	err = tx.QueryRowContext(ctx, `SELECT retired_at=0 AND expires_at>? FROM sessions WHERE family=? AND id=?`, now, r.Family, r.ID).Scan(&wasActive)
+	var oldRepo string
+	err = tx.QueryRowContext(ctx, `SELECT 1, retired_at=0 AND expires_at>?, repository FROM sessions WHERE family=? AND id=?`, now, r.Family, r.ID).Scan(&existed, &wasActive, &oldRepo)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return Session{}, err
+	}
+	monitorGen := int64(1)
+	if existed && !wasActive {
+		if monitorGen, err = bumpMonitorLifetimeTx(ctx, tx.Tx, Key{r.Family, r.ID}, now); err != nil {
+			return Session{}, tx.fail(err)
+		}
+		if err := pruneMonitorSubscriptionsTx(ctx, tx.Tx, Key{r.Family, r.ID}, "", true, now); err != nil {
+			return Session{}, tx.fail(err)
+		}
+	} else if wasActive && oldRepo != common {
+		if err := pruneMonitorSubscriptionsTx(ctx, tx.Tx, Key{r.Family, r.ID}, common, false, now); err != nil {
+			return Session{}, tx.fail(err)
+		}
 	}
 	if r.ToolCall {
 		s.ToolCall(Key{r.Family, r.ID})
@@ -1361,7 +1376,15 @@ func (s *Store) Register(ctx context.Context, r Registration) (Session, error) {
 	if result.HostHolder, err = hostHolder(ctx, tx.Tx, now, Key{r.Family, r.ID}); err != nil {
 		return Session{}, err
 	}
-	return result, tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return Session{}, err
+	}
+	if existed && !wasActive {
+		s.pruneMonitorMemoryForSession(Key{r.Family, r.ID}, "", monitorGen, true)
+	} else if wasActive && oldRepo != common {
+		s.pruneMonitorMemoryForSession(Key{r.Family, r.ID}, common, 0, false)
+	}
+	return result, nil
 }
 
 const sessionColumns = `family,id,repository,directory,wake_target,registered_at,renewed_at,expires_at,retired_at,revision,subagent,role,

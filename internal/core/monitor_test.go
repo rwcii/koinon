@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -828,5 +829,215 @@ func TestMonitorPRFetchErrorDeduplicatedAndResetsOnSuccess(t *testing.T) {
 	f.s.githubMonitorStep(ctx)
 	if got := len(f.coordAlerts(t)); got != 2 {
 		t.Fatalf("second failure streak was not deduplicated: got %d alerts", got)
+	}
+}
+
+func TestMonitorConcurrentWriteFailureDoesNotAcknowledgeStopOrStart(t *testing.T) {
+	f := newPaneWatchFixture(t, "codex")
+	ctx := context.Background()
+
+	if _, err := f.s.MonitorManage(ctx, MonitorRequest{
+		Caller: f.coord, Action: "start", Kind: "pr", Repo: "rwcii/koinon", PR: 101,
+	}); err != nil {
+		t.Fatalf("seed PR monitor: %v", err)
+	}
+
+	// Block all writes to monitor.subscriptions.v1.
+	for _, stmt := range []string{
+		`CREATE TRIGGER fail_mon_ins BEFORE INSERT ON settings WHEN NEW.name = 'monitor.subscriptions.v1' BEGIN SELECT RAISE(ABORT, 'synthetic write fail'); END`,
+		`CREATE TRIGGER fail_mon_upd BEFORE UPDATE ON settings WHEN NEW.name = 'monitor.subscriptions.v1' BEGIN SELECT RAISE(ABORT, 'synthetic write fail'); END`,
+	} {
+		if _, err := f.s.db.ExecContext(ctx, stmt); err != nil {
+			t.Fatalf("create trigger: %v", err)
+		}
+	}
+
+	// Two concurrent stops must both fail; neither may observe a tentative deletion and report success.
+	stopErrs := make([]error, 2)
+	var wg sync.WaitGroup
+	for i := range stopErrs {
+		wg.Add(1)
+		go func(idx int) {
+			defer wg.Done()
+			_, stopErrs[idx] = f.s.MonitorManage(ctx, MonitorRequest{
+				Caller: f.coord, Action: "stop", Kind: "pr", Repo: "rwcii/koinon", PR: 101,
+			})
+		}(i)
+	}
+	wg.Wait()
+	for i, err := range stopErrs {
+		if err == nil {
+			t.Fatalf("concurrent stop %d succeeded despite failed DB write", i)
+		}
+	}
+	// Subscription must still be present in memory after failed stops.
+	listed, err := f.s.MonitorManage(ctx, MonitorRequest{Caller: f.coord, Action: "list"})
+	if err != nil || len(listed.PRs) != 1 || listed.PRs[0].PR != 101 {
+		t.Fatalf("failed stop altered in-memory PR list: %+v %v", listed, err)
+	}
+
+	// Two concurrent starts of a new PR must both fail; neither may see a tentative addition.
+	startErrs := make([]error, 2)
+	for i := range startErrs {
+		wg.Add(1)
+		go func(idx int) {
+			defer wg.Done()
+			_, startErrs[idx] = f.s.MonitorManage(ctx, MonitorRequest{
+				Caller: f.coord, Action: "start", Kind: "pr", Repo: "rwcii/koinon", PR: 102,
+			})
+		}(i)
+	}
+	wg.Wait()
+	for i, err := range startErrs {
+		if err == nil {
+			t.Fatalf("concurrent start %d succeeded despite failed DB write", i)
+		}
+	}
+	listed, err = f.s.MonitorManage(ctx, MonitorRequest{Caller: f.coord, Action: "list"})
+	if err != nil || len(listed.PRs) != 1 || listed.PRs[0].PR != 101 {
+		t.Fatalf("failed start altered in-memory PR list: %+v %v", listed, err)
+	}
+
+	// Removing triggers lets stop succeed durably.
+	for _, stmt := range []string{`DROP TRIGGER fail_mon_ins`, `DROP TRIGGER fail_mon_upd`} {
+		if _, err := f.s.db.ExecContext(ctx, stmt); err != nil {
+			t.Fatalf("drop trigger: %v", err)
+		}
+	}
+	listed, err = f.s.MonitorManage(ctx, MonitorRequest{
+		Caller: f.coord, Action: "stop", Kind: "pr", Repo: "rwcii/koinon", PR: 101,
+	})
+	if err != nil || len(listed.PRs) != 0 {
+		t.Fatalf("stop after trigger removal failed: %+v %v", listed, err)
+	}
+}
+
+func TestMonitorExpiredAndRetiredReregisterDoesNotReviveSubscriptions(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	repo1, repo2 := t.TempDir(), t.TempDir()
+	for _, dir := range []string{repo1, repo2} {
+		if out, err := exec.Command("git", "init", "-q", dir).CombinedOutput(); err != nil {
+			t.Fatalf("git init %s: %v: %s", dir, err, out)
+		}
+	}
+
+	clock := time.Date(2026, 12, 5, 4, 0, 0, 0, time.UTC)
+	s, err := openStore(root)
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	s.now = func() time.Time { return clock }
+	coord := Key{Family: "codex", ID: "coord-life"}
+
+	registerIn := func(st *Store, dir string, ttl int64) Session {
+		t.Helper()
+		sess, err := st.Register(ctx, Registration{
+			Family: coord.Family, ID: coord.ID, Repository: dir, Directory: dir, TTLSeconds: ttl,
+		})
+		if err != nil {
+			t.Fatalf("register in %s: %v", dir, err)
+		}
+		return sess
+	}
+
+	// 1. Expire and re-register before any poll or restore.
+	sess1 := registerIn(s, repo1, 60)
+	if _, err := s.MonitorManage(ctx, MonitorRequest{Caller: coord, Action: "start", Kind: "team"}); err != nil {
+		t.Fatalf("start team: %v", err)
+	}
+	if _, err := s.MonitorManage(ctx, MonitorRequest{Caller: coord, Action: "start", Kind: "pr", Repo: "rwcii/koinon", PR: 941}); err != nil {
+		t.Fatalf("start pr: %v", err)
+	}
+
+	// Expire without running any poll or restore, then re-register same family/id.
+	clock = clock.Add(120 * time.Second)
+	sess2 := registerIn(s, repo1, 3600)
+	listed, err := s.MonitorManage(ctx, MonitorRequest{Caller: coord, Action: "list"})
+	if err != nil || len(listed.TeamRepositories) != 0 || len(listed.PRs) != 0 {
+		t.Fatalf("expired subscriptions survived re-register: %+v %v", listed, err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	// Restore after restart must not revive expired-lifetime subscriptions, even if a stale
+	// generation-1 entry is injected into settings.
+	s2, err := openStore(root)
+	if err != nil {
+		t.Fatalf("reopen store: %v", err)
+	}
+	s2.now = func() time.Time { return clock }
+	stalePayload := fmt.Sprintf(`{"team":[{"subscriber":{"family":"codex","id":"coord-life"},"repo":%q,"lifetime":1}],"pr":[{"subscriber":{"family":"codex","id":"coord-life"},"repo":"rwcii/koinon","pr":941,"lifetime":1}]}`, sess1.Repository)
+	if _, err := s2.db.ExecContext(ctx, `INSERT INTO settings(name,value,updated_at) VALUES(?,?,?) ON CONFLICT(name) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at`,
+		monitorSubscriptionsSetting, stalePayload, clock.UnixMilli()); err != nil {
+		t.Fatalf("inject stale payload: %v", err)
+	}
+	if err := s2.restoreMonitorSubscriptions(ctx); err != nil {
+		t.Fatalf("restore after expire+reregister: %v", err)
+	}
+	listed, err = s2.MonitorManage(ctx, MonitorRequest{Caller: coord, Action: "list"})
+	if err != nil || len(listed.TeamRepositories) != 0 || len(listed.PRs) != 0 {
+		t.Fatalf("stale generation-1 subscriptions revived on restore: %+v %v", listed, err)
+	}
+
+	// 2. Retire and re-register before any poll or restore.
+	if _, err := s2.MonitorManage(ctx, MonitorRequest{Caller: coord, Action: "start", Kind: "team"}); err != nil {
+		t.Fatalf("start team gen2: %v", err)
+	}
+	if _, err := s2.MonitorManage(ctx, MonitorRequest{Caller: coord, Action: "start", Kind: "pr", Repo: "rwcii/koinon", PR: 942}); err != nil {
+		t.Fatalf("start pr gen2: %v", err)
+	}
+	if _, err := s2.Mutate(ctx, Mutation{Family: coord.Family, ID: coord.ID, IfRevision: sess2.Revision}, true); err != nil {
+		t.Fatalf("retire coord: %v", err)
+	}
+	clock = clock.Add(5 * time.Second)
+	_ = registerIn(s2, repo1, 3600)
+	listed, err = s2.MonitorManage(ctx, MonitorRequest{Caller: coord, Action: "list"})
+	if err != nil || len(listed.TeamRepositories) != 0 || len(listed.PRs) != 0 {
+		t.Fatalf("retired subscriptions survived re-register: %+v %v", listed, err)
+	}
+	fetches := 0
+	s2.monitor.fetchPR = func(context.Context, string, int) (prSnapshot, error) {
+		fetches++
+		return prSnapshot{State: "open"}, nil
+	}
+	s2.githubMonitorStep(ctx)
+	if fetches != 0 {
+		t.Fatalf("retired PR monitor still polled after re-register: fetches=%d", fetches)
+	}
+
+	// 3. Active re-register in a different repository drops old repo team monitor while keeping PR monitor.
+	if _, err := s2.MonitorManage(ctx, MonitorRequest{Caller: coord, Action: "start", Kind: "team"}); err != nil {
+		t.Fatalf("start team gen3: %v", err)
+	}
+	if _, err := s2.MonitorManage(ctx, MonitorRequest{Caller: coord, Action: "start", Kind: "pr", Repo: "rwcii/koinon", PR: 943}); err != nil {
+		t.Fatalf("start pr gen3: %v", err)
+	}
+	clock = clock.Add(5 * time.Second)
+	_ = registerIn(s2, repo2, 3600)
+	if recs := s2.teamMonitorRecipients(ctx, sess1.Repository); len(recs) != 0 {
+		t.Fatalf("old repo team monitor retained after active repo change: %+v", recs)
+	}
+	listed, err = s2.MonitorManage(ctx, MonitorRequest{Caller: coord, Action: "list"})
+	if err != nil || len(listed.TeamRepositories) != 0 || len(listed.PRs) != 1 || listed.PRs[0].PR != 943 {
+		t.Fatalf("unexpected monitors after active repo change: %+v %v", listed, err)
+	}
+	if err := s2.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	s3, err := openStore(root)
+	if err != nil {
+		t.Fatalf("reopen s3: %v", err)
+	}
+	defer s3.Close()
+	s3.now = func() time.Time { return clock }
+	if err := s3.restoreMonitorSubscriptions(ctx); err != nil {
+		t.Fatalf("restore s3: %v", err)
+	}
+	listed, err = s3.MonitorManage(ctx, MonitorRequest{Caller: coord, Action: "list"})
+	if err != nil || len(listed.TeamRepositories) != 0 || len(listed.PRs) != 1 || listed.PRs[0].PR != 943 {
+		t.Fatalf("unexpected monitors after restart following active repo change: %+v %v", listed, err)
 	}
 }
