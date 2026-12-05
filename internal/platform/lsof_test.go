@@ -39,6 +39,40 @@ func TestLsofTabContinuationOfIgnoredWarningIsDropped(t *testing.T) {
 	}
 }
 
+func TestLsofUnknownIndentedLineAfterIgnoredWarningIsKept(t *testing.T) {
+	const unknown = "      assuming \"dev=nope\" from mount table"
+	stderr := "lsof: WARNING: can't stat() smbfs file system /Volumes/share\n" + unknown + "\n"
+	inUse, err := lsofDirectoryState(nil, []byte(stderr), 1, errors.New("lsof exit 1"), lsofTarget)
+	if inUse || err == nil || !strings.Contains(err.Error(), "dev=nope") {
+		t.Fatalf("unknown indented diagnostic: inUse=%v err=%v", inUse, err)
+	}
+}
+
+func TestLsofBlankLineThenKnownContinuationIsKept(t *testing.T) {
+	stderr := "lsof: WARNING: can't stat() smbfs file system /Volumes/share\n\n" + lsofIncomplete + "\n"
+	inUse, err := lsofDirectoryState(nil, []byte(stderr), 1, errors.New("lsof exit 1"), lsofTarget)
+	if inUse || err == nil || !strings.Contains(err.Error(), "incomplete") {
+		t.Fatalf("continuation after blank: inUse=%v err=%v", inUse, err)
+	}
+}
+
+func TestLsofBlankLineAfterIgnoredWarningIsAnError(t *testing.T) {
+	stderr := "lsof: WARNING: can't stat() smbfs file system /Volumes/share\n\n"
+	inUse, err := lsofDirectoryState(nil, []byte(stderr), 1, errors.New("lsof exit 1"), lsofTarget)
+	if inUse || err == nil {
+		t.Fatalf("blank line after warning: inUse=%v err=%v", inUse, err)
+	}
+}
+
+func TestLsofInexactContinuationIsKept(t *testing.T) {
+	stderr := "lsof: WARNING: can't stat() smbfs file system /Volumes/share\n" +
+		"      Output information may be incomplete\n"
+	inUse, err := lsofDirectoryState(nil, []byte(stderr), 1, errors.New("lsof exit 1"), lsofTarget)
+	if inUse || err == nil || !strings.Contains(err.Error(), "incomplete") {
+		t.Fatalf("inexact continuation: inUse=%v err=%v", inUse, err)
+	}
+}
+
 func TestLsofKeptWarningKeepsContinuationLines(t *testing.T) {
 	stderr := "lsof: WARNING: can't stat() smbfs file system " + lsofTarget + "/nested\n" +
 		lsofIncomplete + "\n" +

@@ -10,7 +10,8 @@ import (
 
 // lsofDirectoryState classifies process output, a quiet no-match exit, and scan errors.
 // A recognized can't-stat warning is ignored only when its path is disjoint from target.
-// Indented lines that follow an ignored warning are part of that warning.
+// Only the two known continuation sentences that follow that warning are ignored with it.
+// A blank line or any other line ends the warning and is an error.
 // Any other stderr is an error, and that error includes the remaining text.
 func lsofDirectoryState(out, stderr []byte, exitCode int, runErr error, target string) (bool, error) {
 	if lsofHasProcess(out) {
@@ -29,27 +30,67 @@ func lsofDirectoryState(out, stderr []byte, exitCode int, runErr error, target s
 }
 
 func lsofKeptStderr(stderr []byte, target string) string {
+	raw := string(stderr)
+	if raw == "" {
+		return ""
+	}
+	lines := strings.Split(raw, "\n")
+	end := len(lines)
+	if strings.HasSuffix(raw, "\n") {
+		end--
+	}
 	var kept []string
+	sawBlank := false
 	skipContinuation := false
-	for line := range strings.SplitSeq(string(stderr), "\n") {
+	for _, line := range lines[:end] {
 		if line == "" {
+			if skipContinuation {
+				skipContinuation = false
+				sawBlank = true
+				kept = append(kept, "")
+			}
 			continue
 		}
 		if lsofIgnorableWarning(line, target) {
 			skipContinuation = true
 			continue
 		}
-		if skipContinuation && lsofIndentedLine(line) {
+		if skipContinuation && lsofKnownContinuation(line) {
 			continue
 		}
 		skipContinuation = false
 		kept = append(kept, line)
 	}
-	return strings.Join(kept, "\n")
+	text := strings.Join(kept, "\n")
+	if text == "" && sawBlank {
+		return "\n"
+	}
+	return text
 }
 
-func lsofIndentedLine(line string) bool {
-	return line[0] == ' ' || line[0] == '\t'
+func lsofKnownContinuation(line string) bool {
+	text := strings.TrimSpace(line)
+	if text == "Output information may be incomplete." {
+		return true
+	}
+	const prefix = `assuming "dev=`
+	const suffix = `" from mount table`
+	rest, ok := strings.CutPrefix(text, prefix)
+	if !ok || rest == "" {
+		return false
+	}
+	hex, ok := strings.CutSuffix(rest, suffix)
+	if !ok || hex == "" {
+		return false
+	}
+	for _, r := range hex {
+		switch {
+		case r >= '0' && r <= '9', r >= 'a' && r <= 'f', r >= 'A' && r <= 'F':
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 func lsofIgnorableWarning(line, target string) bool {

@@ -293,9 +293,9 @@ It checks the Git status and whether a live process is using the checkout before
 `git worktree remove` on the exact checkout. On Linux, the live-use check covers processes
 whose working directory, executable, mapped files, or file descriptors are readable through
 `/proc` (#939). On macOS, a can't-stat warning whose path is disjoint from the checkout is
-ignored, including the indented continuation lines that follow it. A warning that names the
-checkout, and an indented line after a kept warning or with no ignored warning before it,
-still leaves the checkout (#938). If the command reports changes, untracked or ignored
+ignored. A following line is ignored with it only when the trimmed text is exactly
+`Output information may be incomplete.` or `assuming "dev=HEX" from mount table`. A blank
+line or any other line ends that warning and still leaves the checkout (#938). If the command reports changes, untracked or ignored
 content, a live process, or another error, keep the checkout and name its path in the
 report. A checkout with a submodule can report that working trees containing submodules cannot be moved or removed.
 Antigravity can run each command as a standalone tool call in its source workspace.
