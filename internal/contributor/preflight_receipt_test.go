@@ -637,3 +637,66 @@ func TestPreflightRunReuseOffByDefaultAndOptIn(t *testing.T) {
 		}
 	})
 }
+
+func TestPreflightPublishIgnoresWrongBaseReceiptWhenPlainResultExists(t *testing.T) {
+	e := newGateEnv(t)
+	repo, head, base := publishRepository(t, e)
+	reports := t.TempDir()
+	env := []string{"PREFLIGHT_REPORTS=" + reports}
+
+	// Write a receipt bound to a different merge_base for the same head.
+	wrongBase := strings.Repeat("b", 40)
+	wrongDir := filepath.Join(reports, head, "20261205T000001Z-0000000001")
+	if err := os.MkdirAll(wrongDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	wrongReceipt, _ := json.Marshal(map[string]any{
+		"schema":         1,
+		"review_content": strings.Repeat("c", 40),
+		"content_digest": strings.Repeat("d", 40),
+		"head":           head,
+		"base":           "origin/other",
+		"merge_base":     wrongBase,
+		"run":            "20261205T000001Z-0000000001",
+		"family":         "claude",
+		"policy":         "the base",
+		"approved":       true,
+		"lenses":         []map[string]any{{"lens": "security", "verdict": "approve", "reason": ""}},
+	})
+	if err := os.WriteFile(filepath.Join(wrongDir, "result.json"), wrongReceipt, 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	// Write a valid plain (non-receipt) result for the PR's actual merge_base.
+	writeResult(t, reports, head, base, "20261205T000002Z-0000000002", true, true)
+
+	if out, err := e.run(t, repo, "preflight-publish.sh", env, "42"); err != nil ||
+		!strings.Contains(out, "success on "+head) {
+		t.Fatalf("wrong-base receipt masked valid plain result: %v %s", err, out)
+	}
+}
+
+func TestPreflightReceiptNormalizesRemoteURLAcrossHTTPSAndSSH(t *testing.T) {
+	e := newGateEnv(t)
+	repo, head, _ := publishReuseRepository(t, e)
+	receiptGit(t, repo, "remote", "add", "origin", "https://github.com/rwcii/koinon.git")
+	reports := t.TempDir()
+	env := []string{"PREFLIGHT_REPORTS=" + reports}
+
+	if out, err := e.run(t, repo, "preflight-run.sh", env, "--base", "origin/develop"); err != nil {
+		t.Fatalf("first run with HTTPS origin failed: %v %s", err, out)
+	}
+	// Switch remote.origin.url to SSH spelling for the same owner/repo.
+	receiptGit(t, repo, "remote", "set-url", "origin", "git@github.com:RWCII/koinon.git")
+
+	// --verify-result (via preflight-publish.sh) must still verify the receipt.
+	if out, err := e.run(t, repo, "preflight-publish.sh", env, "42"); err != nil ||
+		!strings.Contains(out, "success on "+head) {
+		t.Fatalf("publish failed after switching origin from HTTPS to SSH: %v %s", err, out)
+	}
+	// Rerun must reuse completed lenses under the same normalized repository identity.
+	if out, err := e.run(t, repo, "preflight-run.sh", env, "--base", "origin/develop"); err != nil ||
+		strings.Count(out, "kept completed") != 2 || strings.Count(e.read("workers"), "lens=") != 2 {
+		t.Fatalf("rerun did not reuse lenses after HTTPS->SSH URL change: %v %s", err, out)
+	}
+}

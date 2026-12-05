@@ -42,6 +42,7 @@ if [ -z "$reports" ]; then
 fi
 dir=
 receipt_dir=
+wrong_receipt_dir=
 complete_dir=
 seen_complete_keys=
 incomplete_dir=
@@ -56,11 +57,11 @@ for result in "$reports/$head"/*/result.json; do
 	fi
 	candidate_dir=$(dirname "$result")
 	if jq -e 'has("schema") or has("review_content")' "$result" >/dev/null; then
-		saw_receipt=true
 		if [ "$(jq -r .head "$result")" != "$head" ] || [ "$(jq -r .merge_base "$result")" != "$expected" ]; then
-			receipt_dir=$candidate_dir
+			wrong_receipt_dir=$candidate_dir
 			continue
 		fi
+		saw_receipt=true
 		if verify_err=$(PREFLIGHT_REPORTS=$reports sh "$(dirname "$0")/preflight-run.sh" \
 			--base "origin/$base_ref" --verify-result "$result" 2>&1); then
 			if jq -e '(.lenses | type == "array" and length > 0 and all(.[]; .verdict == "approve" or .verdict == "reject"))' "$result" >/dev/null; then
@@ -100,6 +101,8 @@ if [ "$saw_receipt" = true ]; then
 		die "could not verify the review receipt for $head"
 	fi
 	dir=$receipt_dir
+elif [ -z "$dir" ] && [ -n "$wrong_receipt_dir" ]; then
+	dir=$wrong_receipt_dir
 fi
 [ -n "$dir" ] || die "no preflight result for head $head of pull request #$pr; run scripts/preflight-run.sh at that head"
 result=$dir/result.json

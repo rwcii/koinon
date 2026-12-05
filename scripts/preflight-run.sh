@@ -263,7 +263,29 @@ git diff --no-ext-diff --no-color --no-textconv --src-prefix=a/ --dst-prefix=b/ 
 file_digest() {
 	git hash-object --no-filters -- "$1"
 }
-repository=$(git config --get remote.origin.url || printf '%s' "$common")
+normalize_repository() {
+	url=$1
+	while [ "${url%/}" != "$url" ]; do url=${url%/}; done
+	case "$url" in
+	*.git) url=${url%.git} ;;
+	esac
+	case "$url" in
+	https://*/*/*|http://*/*/*|ssh://*/*/*)
+		rest=${url#*://}
+		rest=${rest#*/}
+		printf '%s' "$rest" | tr '[:upper:]' '[:lower:]'
+		;;
+	*:*/*)
+		rest=${url#*:}
+		rest=${rest#/}
+		printf '%s' "$rest" | tr '[:upper:]' '[:lower:]'
+		;;
+	*)
+		printf '%s' "$url"
+		;;
+	esac
+}
+repository=$(normalize_repository "$(git config --get remote.origin.url || printf '%s' "$common")")
 head_tree=$(git rev-parse "$head^{tree}")
 base_tree=$(git rev-parse "$merge_base^{tree}")
 diff_hash=$(file_digest "$work/change.diff")
