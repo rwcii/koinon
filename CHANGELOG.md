@@ -5,8 +5,9 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
-- `review-worktree remove` ignores an lsof warning that does not name the checkout, and still
-  refuses when that warning names the checkout or any other lsof error remains (#938). On Linux
+- `review-worktree remove` ignores an lsof can't-stat warning only when that warning names a
+  path disjoint from the checkout, and still refuses when the warning names the checkout, an
+  enclosing path, a path inside it, or any other lsof error remains (#938). On Linux
   it also treats a running program whose executable or mapped file is inside the checkout as in
   use, even when that program's working directory and open files are elsewhere (#939). A mapped
   pathname keeps a trailing space or CR, so a sibling that differs only by that byte is not the checkout.

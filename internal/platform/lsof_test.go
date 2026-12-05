@@ -23,6 +23,39 @@ func TestLsofStderrPreventsNotInUse(t *testing.T) {
 	}
 }
 
+func TestLsofEnclosingFilesystemWarningIsAnError(t *testing.T) {
+	const target = "/Volumes/team/checkouts/review"
+	stderr := "lsof: WARNING: can't stat() smbfs file system /Volumes/team\n"
+	inUse, err := lsofDirectoryState(nil, []byte(stderr), 1, errors.New("lsof exit 1"), target)
+	if inUse || err == nil || !strings.Contains(err.Error(), "/Volumes/team") {
+		t.Fatalf("enclosing filesystem: inUse=%v err=%v", inUse, err)
+	}
+}
+
+func TestLsofDescendantFilesystemWarningIsAnError(t *testing.T) {
+	stderr := "lsof: WARNING: can't stat() smbfs file system " + lsofTarget + "/nested\n"
+	inUse, err := lsofDirectoryState(nil, []byte(stderr), 1, errors.New("lsof exit 1"), lsofTarget)
+	if inUse || err == nil || !strings.Contains(err.Error(), lsofTarget+"/nested") {
+		t.Fatalf("descendant filesystem: inUse=%v err=%v", inUse, err)
+	}
+}
+
+func TestLsofUnrecognizedWarningIsAnError(t *testing.T) {
+	const stderr = "lsof: WARNING: can't read smbfs file system /Volumes/share"
+	inUse, err := lsofDirectoryState(nil, []byte(stderr), 1, errors.New("lsof exit 1"), lsofTarget)
+	if inUse || err == nil || !strings.Contains(err.Error(), stderr) {
+		t.Fatalf("unrecognized warning: inUse=%v err=%v", inUse, err)
+	}
+}
+
+func TestLsofSiblingVolumeWarningIsIgnored(t *testing.T) {
+	stderr := []byte("lsof: WARNING: can't stat() smbfs file system /Volumes/team-backup\n")
+	inUse, err := lsofDirectoryState(nil, stderr, 1, errors.New("lsof exit 1"), "/Volumes/team/checkouts/review")
+	if inUse || err != nil {
+		t.Fatalf("sibling volume: inUse=%v err=%v", inUse, err)
+	}
+}
+
 func TestLsofWarningNamingTargetIsAnError(t *testing.T) {
 	stderr := "lsof: WARNING: can't stat() " + lsofTarget
 	inUse, err := lsofDirectoryState(nil, []byte(stderr), 1, errors.New("lsof exit 1"), lsofTarget)
