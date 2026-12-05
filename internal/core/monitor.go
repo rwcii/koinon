@@ -3,7 +3,11 @@ package core
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"database/sql"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os/exec"
@@ -23,6 +27,9 @@ const (
 	paneAlertContextLimit = "context_limit"
 	paneAlertPRState      = "pr_state"
 	paneAlertPRChecks     = "pr_checks"
+	paneAlertPRError      = "pr_error"
+
+	monitorSubscriptionsSetting = "monitor.subscriptions.v1"
 
 	githubMonitorInterval = 30 * time.Second
 	maxPRSubscriptions    = 10
@@ -68,9 +75,11 @@ type prMonitorKey struct {
 }
 
 type prMonitorSub struct {
-	initialized  bool
-	stateKey     string
-	checksDigest string
+	lifetimeToken      string
+	initialized        bool
+	stateKey           string
+	checksDigest       string
+	fetchErrorNotified bool
 }
 
 type prSnapshot struct {
@@ -87,16 +96,289 @@ type teamMonitorKey struct {
 	repo       string
 }
 
-// monitorState holds in-memory team and PR/CI push subscriptions tied to active sessions.
+type persistedTeamMonitor struct {
+	Subscriber    Key    `json:"subscriber"`
+	Repo          string `json:"repo"`
+	LifetimeToken string `json:"lifetime_token,omitempty"`
+}
+
+type persistedPRMonitor struct {
+	Subscriber    Key    `json:"subscriber"`
+	Repo          string `json:"repo"`
+	PR            int    `json:"pr"`
+	LifetimeToken string `json:"lifetime_token,omitempty"`
+}
+
+type persistedMonitorSubscriptions struct {
+	Team []persistedTeamMonitor `json:"team,omitempty"`
+	PR   []persistedPRMonitor   `json:"pr,omitempty"`
+}
+
+// monitorState holds team and PR/CI push subscriptions tied to active session lifetimes
+// and mirrored in the daemon store so active subscriptions survive a daemon restart.
 type monitorState struct {
 	mu       sync.Mutex
-	teamSubs map[teamMonitorKey]struct{}
+	teamSubs map[teamMonitorKey]string
 	prSubs   map[prMonitorKey]*prMonitorSub
 	fetchPR  func(ctx context.Context, repo string, pr int) (prSnapshot, error)
 }
 
+func newMonitorLifetimeToken() (string, error) {
+	var raw [16]byte
+	if _, err := rand.Read(raw[:]); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(raw[:]), nil
+}
+
+func pruneMonitorSubscriptionsTx(ctx context.Context, tx *sql.Tx, k Key, keepRepo string, dropAll bool, nowMS int64) error {
+	var raw string
+	err := tx.QueryRowContext(ctx, `SELECT value FROM settings WHERE name=?`, monitorSubscriptionsSetting).Scan(&raw)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return nil
+	case err != nil:
+		return err
+	}
+	var saved persistedMonitorSubscriptions
+	if err := json.Unmarshal([]byte(raw), &saved); err != nil {
+		return err
+	}
+	changed := false
+	team := make([]persistedTeamMonitor, 0, len(saved.Team))
+	for _, entry := range saved.Team {
+		if entry.Subscriber == k && (dropAll || entry.Repo != keepRepo) {
+			changed = true
+			continue
+		}
+		team = append(team, entry)
+	}
+	prs := make([]persistedPRMonitor, 0, len(saved.PR))
+	for _, entry := range saved.PR {
+		if dropAll && entry.Subscriber == k {
+			changed = true
+			continue
+		}
+		prs = append(prs, entry)
+	}
+	if !changed {
+		return nil
+	}
+	data, err := json.Marshal(persistedMonitorSubscriptions{Team: team, PR: prs})
+	if err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO settings(name,value,updated_at) VALUES(?,?,?)
+		ON CONFLICT(name) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at`,
+		monitorSubscriptionsSetting, string(data), nowMS)
+	return err
+}
+
+func (s *Store) ensureSessionLifetimeToken(ctx context.Context, k Key) (string, error) {
+	var token string
+	if err := s.db.QueryRowContext(ctx, `SELECT lifetime_token FROM sessions WHERE family=? AND id=?`, k.Family, k.ID).Scan(&token); err != nil {
+		return "", err
+	}
+	if token != "" {
+		return token, nil
+	}
+	minted, err := newMonitorLifetimeToken()
+	if err != nil {
+		return "", err
+	}
+	if _, err := s.db.ExecContext(ctx, `UPDATE sessions SET lifetime_token=? WHERE family=? AND id=? AND lifetime_token=''`, minted, k.Family, k.ID); err != nil {
+		return "", err
+	}
+	if err := s.db.QueryRowContext(ctx, `SELECT lifetime_token FROM sessions WHERE family=? AND id=?`, k.Family, k.ID).Scan(&token); err != nil {
+		return "", err
+	}
+	return token, nil
+}
+
+func (s *Store) sessionLifetimeToken(ctx context.Context, k Key) (string, error) {
+	var token string
+	err := s.db.QueryRowContext(ctx, `SELECT lifetime_token FROM sessions WHERE family=? AND id=?`, k.Family, k.ID).Scan(&token)
+	if err != nil {
+		return "", err
+	}
+	return token, nil
+}
+
+type activeSessionLifetime struct {
+	repo  string
+	token string
+}
+
+func (s *Store) activeSessionLifetimes(ctx context.Context) (map[Key]activeSessionLifetime, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT family,id,repository,lifetime_token FROM sessions WHERE retired_at=0 AND expires_at>?`, s.now().UnixMilli())
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[Key]activeSessionLifetime{}
+	for rows.Next() {
+		var k Key
+		var info activeSessionLifetime
+		if err := rows.Scan(&k.Family, &k.ID, &info.repo, &info.token); err != nil {
+			return nil, err
+		}
+		out[k] = info
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) pruneMonitorMemoryForSession(k Key, keepRepo, keepToken string, dropAll bool) {
+	s.monitor.mu.Lock()
+	defer s.monitor.mu.Unlock()
+	for tk, tok := range s.monitor.teamSubs {
+		if tk.subscriber != k {
+			continue
+		}
+		if (dropAll && (keepToken == "" || tok != keepToken)) || (!dropAll && tk.repo != keepRepo) {
+			delete(s.monitor.teamSubs, tk)
+		}
+	}
+	if dropAll {
+		for pk, sub := range s.monitor.prSubs {
+			if pk.subscriber == k && (keepToken == "" || sub.lifetimeToken != keepToken) {
+				delete(s.monitor.prSubs, pk)
+			}
+		}
+	}
+}
+
+func (s *Store) pruneMonitorMemoryForDeletedToken(k Key, deletedToken string) {
+	s.monitor.mu.Lock()
+	defer s.monitor.mu.Unlock()
+	for tk, tok := range s.monitor.teamSubs {
+		if tk.subscriber == k && (deletedToken == "" || tok == deletedToken || tok == "") {
+			delete(s.monitor.teamSubs, tk)
+		}
+	}
+	for pk, sub := range s.monitor.prSubs {
+		if pk.subscriber == k && (deletedToken == "" || sub.lifetimeToken == deletedToken || sub.lifetimeToken == "") {
+			delete(s.monitor.prSubs, pk)
+		}
+	}
+}
+
+func buildMonitorSnapshot(team map[teamMonitorKey]string, prs map[prMonitorKey]*prMonitorSub) persistedMonitorSubscriptions {
+	var out persistedMonitorSubscriptions
+	for k, tok := range team {
+		out.Team = append(out.Team, persistedTeamMonitor{
+			Subscriber:    k.subscriber,
+			Repo:          k.repo,
+			LifetimeToken: tok,
+		})
+	}
+	slices.SortFunc(out.Team, func(a, b persistedTeamMonitor) int {
+		if a.Subscriber.Family != b.Subscriber.Family {
+			return strings.Compare(a.Subscriber.Family, b.Subscriber.Family)
+		}
+		if a.Subscriber.ID != b.Subscriber.ID {
+			return strings.Compare(a.Subscriber.ID, b.Subscriber.ID)
+		}
+		return strings.Compare(a.Repo, b.Repo)
+	})
+	for k, sub := range prs {
+		out.PR = append(out.PR, persistedPRMonitor{
+			Subscriber:    k.subscriber,
+			Repo:          k.repo,
+			PR:            k.pr,
+			LifetimeToken: sub.lifetimeToken,
+		})
+	}
+	slices.SortFunc(out.PR, func(a, b persistedPRMonitor) int {
+		if a.Subscriber.Family != b.Subscriber.Family {
+			return strings.Compare(a.Subscriber.Family, b.Subscriber.Family)
+		}
+		if a.Subscriber.ID != b.Subscriber.ID {
+			return strings.Compare(a.Subscriber.ID, b.Subscriber.ID)
+		}
+		if a.Repo != b.Repo {
+			return strings.Compare(a.Repo, b.Repo)
+		}
+		return a.PR - b.PR
+	})
+	return out
+}
+
+func (s *Store) writeMonitorSubscriptionsLocked(ctx context.Context, payload persistedMonitorSubscriptions) error {
+	data, err := json.Marshal(payload)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.ExecContext(ctx, `INSERT INTO settings(name,value,updated_at) VALUES(?,?,?)
+		ON CONFLICT(name) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at`,
+		monitorSubscriptionsSetting, string(data), s.now().UnixMilli())
+	return err
+}
+
+func (s *Store) restoreMonitorSubscriptions(ctx context.Context) error {
+	s.monitor.mu.Lock()
+	defer s.monitor.mu.Unlock()
+
+	var data string
+	err := s.db.QueryRowContext(ctx, `SELECT value FROM settings WHERE name=?`, monitorSubscriptionsSetting).Scan(&data)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return nil
+	case err != nil:
+		return err
+	}
+	var saved persistedMonitorSubscriptions
+	if err := json.Unmarshal([]byte(data), &saved); err != nil {
+		return err
+	}
+	active, err := s.activeSessionLifetimes(ctx)
+	if err != nil {
+		return err
+	}
+
+	teamSubs := map[teamMonitorKey]string{}
+	prSubs := map[prMonitorKey]*prMonitorSub{}
+	watched := map[PRMonitorEntry]struct{}{}
+	pruned := false
+
+	for _, entry := range saved.Team {
+		info, ok := active[entry.Subscriber]
+		if !ok || entry.Repo == "" || info.repo != entry.Repo || info.token == "" || entry.LifetimeToken != info.token {
+			pruned = true
+			continue
+		}
+		teamSubs[teamMonitorKey{subscriber: entry.Subscriber, repo: entry.Repo}] = info.token
+	}
+	for _, entry := range saved.PR {
+		info, ok := active[entry.Subscriber]
+		if !ok || !validGitHubRepo(entry.Repo) || entry.PR <= 0 || info.token == "" || entry.LifetimeToken != info.token {
+			pruned = true
+			continue
+		}
+		k := prMonitorKey{subscriber: entry.Subscriber, repo: strings.ToLower(entry.Repo), pr: entry.PR}
+		target := PRMonitorEntry{Repo: k.repo, PR: k.pr}
+		if _, shared := watched[target]; !shared && len(watched) >= maxPRSubscriptions {
+			pruned = true
+			continue
+		}
+		watched[target] = struct{}{}
+		prSubs[k] = &prMonitorSub{lifetimeToken: info.token}
+	}
+
+	if pruned {
+		if err := s.writeMonitorSubscriptionsLocked(ctx, buildMonitorSnapshot(teamSubs, prSubs)); err != nil {
+			return err
+		}
+	}
+	s.monitor.teamSubs = teamSubs
+	s.monitor.prSubs = prSubs
+	return nil
+}
+
 // MonitorManage starts, stops, or lists a session's team and PR/CI push subscriptions (#892).
 func (s *Store) MonitorManage(ctx context.Context, req MonitorRequest) (MonitorResult, error) {
+	s.monitor.mu.Lock()
+	defer s.monitor.mu.Unlock()
+
 	nowMS := s.now().UnixMilli()
 	session, err := scanSession(s.db.QueryRowContext(ctx, sessionQuery+` WHERE s.family=? AND s.id=?`, req.Caller.Family, req.Caller.ID), nowMS)
 	if err != nil {
@@ -104,6 +386,10 @@ func (s *Store) MonitorManage(ctx context.Context, req MonitorRequest) (MonitorR
 	}
 	if session.State != "active" {
 		return MonitorResult{}, ErrCallerInactive
+	}
+	token, err := s.ensureSessionLifetimeToken(ctx, req.Caller)
+	if err != nil {
+		return MonitorResult{}, err
 	}
 	switch req.Action {
 	case "start", "stop":
@@ -113,42 +399,82 @@ func (s *Store) MonitorManage(ctx context.Context, req MonitorRequest) (MonitorR
 				return MonitorResult{}, Refusal{Code: "no_repository", Message: "team monitoring requires a session registered in a repository"}
 			}
 			k := teamMonitorKey{subscriber: req.Caller, repo: session.Repository}
-			s.monitor.mu.Lock()
-			if s.monitor.teamSubs == nil {
-				s.monitor.teamSubs = map[teamMonitorKey]struct{}{}
-			}
 			if req.Action == "start" {
-				s.monitor.teamSubs[k] = struct{}{}
+				if existing, ok := s.monitor.teamSubs[k]; !ok || existing != token {
+					nextTeam := make(map[teamMonitorKey]string, len(s.monitor.teamSubs)+1)
+					for tk, tok := range s.monitor.teamSubs {
+						if tk.subscriber == req.Caller && (tok != token || tk.repo != session.Repository) {
+							continue
+						}
+						nextTeam[tk] = tok
+					}
+					nextTeam[k] = token
+					if err := s.writeMonitorSubscriptionsLocked(ctx, buildMonitorSnapshot(nextTeam, s.monitor.prSubs)); err != nil {
+						return MonitorResult{}, err
+					}
+					s.monitor.teamSubs = nextTeam
+				}
 			} else {
-				delete(s.monitor.teamSubs, k)
+				if _, ok := s.monitor.teamSubs[k]; ok {
+					nextTeam := make(map[teamMonitorKey]string, len(s.monitor.teamSubs))
+					for tk, tok := range s.monitor.teamSubs {
+						if tk == k {
+							continue
+						}
+						nextTeam[tk] = tok
+					}
+					if err := s.writeMonitorSubscriptionsLocked(ctx, buildMonitorSnapshot(nextTeam, s.monitor.prSubs)); err != nil {
+						return MonitorResult{}, err
+					}
+					s.monitor.teamSubs = nextTeam
+				}
 			}
-			s.monitor.mu.Unlock()
 		case "pr":
 			if !validGitHubRepo(req.Repo) || req.PR <= 0 {
 				return MonitorResult{}, ErrInvalid
 			}
 			k := prMonitorKey{subscriber: req.Caller, repo: strings.ToLower(req.Repo), pr: req.PR}
-			s.monitor.mu.Lock()
-			if s.monitor.prSubs == nil {
-				s.monitor.prSubs = map[prMonitorKey]*prMonitorSub{}
-			}
 			if req.Action == "start" {
-				if _, exists := s.monitor.prSubs[k]; !exists {
+				if existing, ok := s.monitor.prSubs[k]; !ok || existing.lifetimeToken != token {
 					watched := make(map[PRMonitorEntry]struct{}, len(s.monitor.prSubs))
-					for existing := range s.monitor.prSubs {
-						watched[PRMonitorEntry{Repo: existing.repo, PR: existing.pr}] = struct{}{}
+					for existingKey, existingSub := range s.monitor.prSubs {
+						if existingKey.subscriber == req.Caller && existingSub.lifetimeToken != token {
+							continue
+						}
+						watched[PRMonitorEntry{Repo: existingKey.repo, PR: existingKey.pr}] = struct{}{}
 					}
 					target := PRMonitorEntry{Repo: k.repo, PR: k.pr}
 					if _, shared := watched[target]; !shared && len(watched) >= maxPRSubscriptions {
-						s.monitor.mu.Unlock()
 						return MonitorResult{}, Refusal{Code: "pr_monitor_limit", Message: "stop an existing PR monitor before starting another"}
 					}
-					s.monitor.prSubs[k] = &prMonitorSub{}
+					nextPRs := make(map[prMonitorKey]*prMonitorSub, len(s.monitor.prSubs)+1)
+					for pk, sub := range s.monitor.prSubs {
+						if pk.subscriber == req.Caller && sub.lifetimeToken != token {
+							continue
+						}
+						nextPRs[pk] = sub
+					}
+					nextPRs[k] = &prMonitorSub{lifetimeToken: token}
+					if err := s.writeMonitorSubscriptionsLocked(ctx, buildMonitorSnapshot(s.monitor.teamSubs, nextPRs)); err != nil {
+						return MonitorResult{}, err
+					}
+					s.monitor.prSubs = nextPRs
 				}
 			} else {
-				delete(s.monitor.prSubs, k)
+				if _, ok := s.monitor.prSubs[k]; ok {
+					nextPRs := make(map[prMonitorKey]*prMonitorSub, len(s.monitor.prSubs))
+					for pk, sub := range s.monitor.prSubs {
+						if pk == k {
+							continue
+						}
+						nextPRs[pk] = sub
+					}
+					if err := s.writeMonitorSubscriptionsLocked(ctx, buildMonitorSnapshot(s.monitor.teamSubs, nextPRs)); err != nil {
+						return MonitorResult{}, err
+					}
+					s.monitor.prSubs = nextPRs
+				}
 			}
-			s.monitor.mu.Unlock()
 		default:
 			return MonitorResult{}, ErrInvalid
 		}
@@ -159,21 +485,19 @@ func (s *Store) MonitorManage(ctx context.Context, req MonitorRequest) (MonitorR
 	default:
 		return MonitorResult{}, ErrInvalid
 	}
-	return s.monitorListFor(req.Caller), nil
+	return s.monitorListLocked(req.Caller, session.Repository, token), nil
 }
 
-func (s *Store) monitorListFor(caller Key) MonitorResult {
-	s.monitor.mu.Lock()
-	defer s.monitor.mu.Unlock()
+func (s *Store) monitorListLocked(caller Key, repo, token string) MonitorResult {
 	result := MonitorResult{TeamRepositories: []string{}, PRs: []PRMonitorEntry{}}
-	for k := range s.monitor.teamSubs {
-		if k.subscriber == caller {
+	for k, tok := range s.monitor.teamSubs {
+		if k.subscriber == caller && (token == "" || (tok != "" && tok == token)) && (repo == "" || k.repo == repo) {
 			result.TeamRepositories = append(result.TeamRepositories, k.repo)
 		}
 	}
 	sort.Strings(result.TeamRepositories)
-	for k := range s.monitor.prSubs {
-		if k.subscriber == caller {
+	for k, sub := range s.monitor.prSubs {
+		if k.subscriber == caller && (token == "" || (sub.lifetimeToken != "" && sub.lifetimeToken == token)) {
 			result.PRs = append(result.PRs, PRMonitorEntry{Repo: k.repo, PR: k.pr})
 		}
 	}
@@ -186,35 +510,70 @@ func (s *Store) monitorListFor(caller Key) MonitorResult {
 	return result
 }
 
-func (s *Store) teamMonitorRecipients(ctx context.Context, repo string) []Key {
+func (s *Store) monitorListFor(caller Key) MonitorResult {
 	s.monitor.mu.Lock()
-	var subs []Key
-	for k := range s.monitor.teamSubs {
+	defer s.monitor.mu.Unlock()
+	return s.monitorListLocked(caller, "", "")
+}
+
+func (s *Store) teamMonitorRecipients(ctx context.Context, repo string) []Key {
+	type teamCandidate struct {
+		sub   Key
+		token string
+	}
+	s.monitor.mu.Lock()
+	var subs []teamCandidate
+	for k, tok := range s.monitor.teamSubs {
 		if k.repo == repo {
-			subs = append(subs, k.subscriber)
+			subs = append(subs, teamCandidate{sub: k.subscriber, token: tok})
 		}
 	}
 	s.monitor.mu.Unlock()
 	if len(subs) == 0 {
 		return nil
 	}
-	slices.SortFunc(subs, func(a, b Key) int {
-		if a.Family != b.Family {
-			return strings.Compare(a.Family, b.Family)
+	slices.SortFunc(subs, func(a, b teamCandidate) int {
+		if a.sub.Family != b.sub.Family {
+			return strings.Compare(a.sub.Family, b.sub.Family)
 		}
-		return strings.Compare(a.ID, b.ID)
+		return strings.Compare(a.sub.ID, b.sub.ID)
 	})
 	nowMS := s.now().UnixMilli()
 	var active []Key
-	for _, sub := range subs {
-		session, err := scanSession(s.db.QueryRowContext(ctx, sessionQuery+` WHERE s.family=? AND s.id=?`, sub.Family, sub.ID), nowMS)
-		if err != nil || session.State != "active" {
-			s.monitor.mu.Lock()
-			delete(s.monitor.teamSubs, teamMonitorKey{subscriber: sub, repo: repo})
-			s.monitor.mu.Unlock()
+	var stale []teamCandidate
+	for _, cand := range subs {
+		session, err := scanSession(s.db.QueryRowContext(ctx, sessionQuery+` WHERE s.family=? AND s.id=?`, cand.sub.Family, cand.sub.ID), nowMS)
+		if err != nil || session.State != "active" || session.Repository != repo {
+			stale = append(stale, cand)
 			continue
 		}
-		active = append(active, sub)
+		curToken, err := s.sessionLifetimeToken(ctx, cand.sub)
+		if err != nil || curToken == "" || cand.token == "" || curToken != cand.token {
+			stale = append(stale, cand)
+			continue
+		}
+		active = append(active, cand.sub)
+	}
+	if len(stale) > 0 {
+		s.monitor.mu.Lock()
+		nextTeam := make(map[teamMonitorKey]string, len(s.monitor.teamSubs))
+		for k, tok := range s.monitor.teamSubs {
+			nextTeam[k] = tok
+		}
+		removed := false
+		for _, cand := range stale {
+			k := teamMonitorKey{subscriber: cand.sub, repo: repo}
+			if cur, exists := nextTeam[k]; exists && cur == cand.token {
+				delete(nextTeam, k)
+				removed = true
+			}
+		}
+		if removed {
+			if err := s.writeMonitorSubscriptionsLocked(ctx, buildMonitorSnapshot(nextTeam, s.monitor.prSubs)); err == nil {
+				s.monitor.teamSubs = nextTeam
+			}
+		}
+		s.monitor.mu.Unlock()
 	}
 	return active
 }
@@ -325,7 +684,7 @@ func (s *Store) githubMonitorStep(ctx context.Context) {
 	if fetch == nil {
 		fetch = fetchGitHubPR
 	}
-	active, err := s.activeKeys(ctx)
+	active, err := s.activeSessionLifetimes(ctx)
 	if err != nil {
 		return
 	}
@@ -333,15 +692,17 @@ func (s *Store) githubMonitorStep(ctx context.Context) {
 		snap prSnapshot
 		err  error
 	}
+	type stalePR struct {
+		key prMonitorKey
+		sub *prMonitorSub
+	}
 	fetched := make(map[PRMonitorEntry]fetchOutcome)
 	now := s.now()
+	var stale []stalePR
 	for k, sub := range subscriptions {
-		if !active[k.subscriber] {
-			s.monitor.mu.Lock()
-			if s.monitor.prSubs[k] == sub {
-				delete(s.monitor.prSubs, k)
-			}
-			s.monitor.mu.Unlock()
+		info, ok := active[k.subscriber]
+		if !ok || info.token == "" || sub.lifetimeToken == "" || sub.lifetimeToken != info.token {
+			stale = append(stale, stalePR{key: k, sub: sub})
 			continue
 		}
 		target := PRMonitorEntry{Repo: k.repo, PR: k.pr}
@@ -352,10 +713,46 @@ func (s *Store) githubMonitorStep(ctx context.Context) {
 			fetched[target] = outcome
 		}
 		if outcome.err != nil {
+			s.deliverPRFetchError(ctx, now, k, sub)
 			continue
 		}
 		s.deliverPRUpdates(ctx, now, k, sub, outcome.snap)
 	}
+	if len(stale) > 0 {
+		s.monitor.mu.Lock()
+		nextPRs := make(map[prMonitorKey]*prMonitorSub, len(s.monitor.prSubs))
+		for k, sub := range s.monitor.prSubs {
+			nextPRs[k] = sub
+		}
+		removed := false
+		for _, item := range stale {
+			if nextPRs[item.key] == item.sub {
+				delete(nextPRs, item.key)
+				removed = true
+			}
+		}
+		if removed {
+			if err := s.writeMonitorSubscriptionsLocked(ctx, buildMonitorSnapshot(s.monitor.teamSubs, nextPRs)); err == nil {
+				s.monitor.prSubs = nextPRs
+			}
+		}
+		s.monitor.mu.Unlock()
+	}
+}
+
+func (s *Store) deliverPRFetchError(ctx context.Context, now time.Time, k prMonitorKey, sub *prMonitorSub) {
+	s.monitor.mu.Lock()
+	defer s.monitor.mu.Unlock()
+
+	if s.monitor.prSubs[k] != sub || sub.fetchErrorNotified {
+		return
+	}
+	body := fmt.Sprintf("PR update [%s] for %s#%d: GitHub fetch failed; check gh availability, authentication, and PR target",
+		paneAlertPRError, k.repo, k.pr)
+	if err := s.emitMonitorAlert(ctx, now, k.subscriber, body); err != nil {
+		return
+	}
+	sub.fetchErrorNotified = true
 }
 
 func (s *Store) deliverPRUpdates(ctx context.Context, now time.Time, k prMonitorKey, sub *prMonitorSub, snap prSnapshot) {
@@ -365,6 +762,7 @@ func (s *Store) deliverPRUpdates(ctx context.Context, now time.Time, k prMonitor
 	if s.monitor.prSubs[k] != sub {
 		return
 	}
+	sub.fetchErrorNotified = false
 	stateKey := fmt.Sprintf("%s|%t|%s", snap.State, snap.Merged, snap.HeadSHA)
 	terminal := snap.State == "closed" || snap.Merged
 	target := fmt.Sprintf("%s#%d", k.repo, k.pr)
@@ -377,7 +775,16 @@ func (s *Store) deliverPRUpdates(ctx context.Context, now time.Time, k prMonitor
 	}
 	sub.stateKey = stateKey
 	if terminal {
-		delete(s.monitor.prSubs, k)
+		nextPRs := make(map[prMonitorKey]*prMonitorSub, len(s.monitor.prSubs))
+		for pk, ps := range s.monitor.prSubs {
+			if pk == k {
+				continue
+			}
+			nextPRs[pk] = ps
+		}
+		if err := s.writeMonitorSubscriptionsLocked(ctx, buildMonitorSnapshot(s.monitor.teamSubs, nextPRs)); err == nil {
+			s.monitor.prSubs = nextPRs
+		}
 		return
 	}
 	if sub.initialized && snap.ChecksDigest != "" && snap.ChecksDigest != sub.checksDigest {

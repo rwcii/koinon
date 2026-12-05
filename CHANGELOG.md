@@ -5,6 +5,12 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- Push-monitor team and pull-request subscriptions are stored in the daemon and restored
+  on startup for sessions that are still active. They end when the session expires or
+  retires, and they are removed when the session is deleted, so a later registration does
+  not revive them. A pull-request fetch failure sends one `pr_error` notice for each
+  failure streak, and a later successful fetch arms the next notice (#941).
+
 - `review-worktree remove` ignores an lsof can't-stat warning only when that warning names a
   path disjoint from the checkout, and still refuses when the warning names the checkout, an
   enclosing path, a path inside it, or any other lsof error remains (#938). ASCII comparison

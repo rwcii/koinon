@@ -4160,8 +4160,9 @@ unavailable. Private diagnostics exclude raw credentials and message bodies.
   subscriptions are capped daemon-wide at 10 distinct active `(repository, PR)` targets shared
   across subscribers (one GitHub fetch per target per tick, with idempotent starts) to protect
   the user's shared GitHub API quota (refused with `pr_monitor_limit` when full). Starting a `"team"` monitor requires a session registered in
-  a repository (refused with `no_repository` otherwise). Subscriptions are in
-  memory and end when the session expires or retires.
+  a repository (refused with `no_repository` otherwise). Subscriptions are persisted in
+  the daemon store, restored on daemon start for sessions that remain active, and end
+  when the session expires or retires.
 - `POST /v1/monitor/event`: hook/client event `{family, session_id, kind, excerpt, event_id?}`
   for `permission_prompt` or `limit_or_model_dialog`. Native Notification monitor events
   include an optional per-invocation `event_id` (allowing distinct native events to
@@ -4177,4 +4178,5 @@ unavailable. Private diagnostics exclude raw credentials and message bodies.
   pane excerpts or deduplication digests in the inbox. PR notices use a PR-specific header
   and fixed aggregate check statuses (check names stay out of inbox notices). Alert kinds:
   `permission_prompt`, `limit_or_model_dialog`, `unsent_input`, `unchanged_output`, `member_idle`,
-  `context_limit`, `pr_state`, and `pr_checks`.
+  `context_limit`, `pr_state`, `pr_checks`, and `pr_error` (one deduplicated notice per PR
+  fetch failure streak, re-armed after a successful fetch).

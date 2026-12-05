@@ -392,7 +392,7 @@ func checkFormat(db *sql.DB, path string) error {
 	return nil
 }
 
-const schemaVersion = 41
+const schemaVersion = 42
 
 // workItemsV16Columns are the work item columns before schema 17, which its rebuild copies.
 const workItemsV16Columns = `store,work_id,revision,lifecycle,title,criteria,non_goals,proposed_assignee,created_at,created_consumer,
@@ -1013,6 +1013,12 @@ func migrate(db *sql.DB, version, target int, links ...migrationLink) error {
 			return err
 		}
 	}
+	if version < 42 && target >= 42 {
+		// Version 42 stores a random per-lifetime token on sessions for push-monitor subscription fencing (#941).
+		if _, err := tx.Exec(`ALTER TABLE sessions ADD COLUMN lifetime_token TEXT NOT NULL DEFAULT '';`); err != nil {
+			return err
+		}
+	}
 	if _, err := tx.Exec(fmt.Sprintf("PRAGMA user_version=%d", target)); err != nil {
 		return err
 	}
@@ -1301,10 +1307,25 @@ func (s *Store) Register(ctx context.Context, r Registration) (Session, error) {
 	r.WakeTarget = wakeTarget
 	// Whether the session was active before this registration decides whether a holding
 	// recorded for it still stands.
+	var existed bool
 	var wasActive bool
-	err = tx.QueryRowContext(ctx, `SELECT retired_at=0 AND expires_at>? FROM sessions WHERE family=? AND id=?`, now, r.Family, r.ID).Scan(&wasActive)
+	var oldRepo string
+	err = tx.QueryRowContext(ctx, `SELECT 1, retired_at=0 AND expires_at>?, repository FROM sessions WHERE family=? AND id=?`, now, r.Family, r.ID).Scan(&existed, &wasActive, &oldRepo)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return Session{}, err
+	}
+	newToken, err := newMonitorLifetimeToken()
+	if err != nil {
+		return Session{}, err
+	}
+	if !existed || !wasActive {
+		if err := pruneMonitorSubscriptionsTx(ctx, tx.Tx, Key{r.Family, r.ID}, "", true, now); err != nil {
+			return Session{}, tx.fail(err)
+		}
+	} else if oldRepo != common {
+		if err := pruneMonitorSubscriptionsTx(ctx, tx.Tx, Key{r.Family, r.ID}, common, false, now); err != nil {
+			return Session{}, tx.fail(err)
+		}
 	}
 	if r.ToolCall {
 		s.ToolCall(Key{r.Family, r.ID})
@@ -1314,14 +1335,15 @@ func (s *Store) Register(ctx context.Context, r Registration) (Session, error) {
 	if r.LaunchID != "" {
 		h = s.recordHost(hostPID(r.WakeTarget), r.Tmux)
 	}
-	_, err = tx.ExecContext(ctx, `INSERT INTO sessions(`+sessionColumns+`) VALUES (?,?,?,?,?,?,?,?,0,1,?,?,?,?,?,?,?)
+	_, err = tx.ExecContext(ctx, `INSERT INTO sessions(`+sessionColumns+`) VALUES (?,?,?,?,?,?,?,?,0,1,?,?,?,?,?,?,?,?)
 		ON CONFLICT(family,id) DO UPDATE SET repository=excluded.repository,
 		directory=excluded.directory,wake_target=excluded.wake_target,renewed_at=excluded.renewed_at,
 		expires_at=excluded.expires_at,retired_at=0,revision=sessions.revision+1,subagent=MAX(sessions.subagent,excluded.subagent),
 		role=excluded.role,host_pid=excluded.host_pid,host_start=excluded.host_start,tmux_socket=excluded.tmux_socket,
-		tmux_pane=excluded.tmux_pane,tmux_path=excluded.tmux_path`,
+		tmux_pane=excluded.tmux_pane,tmux_path=excluded.tmux_path,
+		lifetime_token=CASE WHEN ? AND sessions.lifetime_token!='' THEN sessions.lifetime_token ELSE excluded.lifetime_token END`,
 		r.Family, r.ID, common, directory, string(r.WakeTarget), now, now, now+duration, r.Subagent, role, h.pid, h.start, h.socket, h.pane,
-		h.executable)
+		h.executable, newToken, wasActive)
 	if err != nil {
 		return Session{}, tx.fail(err)
 	}
@@ -1361,11 +1383,19 @@ func (s *Store) Register(ctx context.Context, r Registration) (Session, error) {
 	if result.HostHolder, err = hostHolder(ctx, tx.Tx, now, Key{r.Family, r.ID}); err != nil {
 		return Session{}, err
 	}
-	return result, tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return Session{}, err
+	}
+	if !existed || !wasActive {
+		s.pruneMonitorMemoryForSession(Key{r.Family, r.ID}, "", newToken, true)
+	} else if oldRepo != common {
+		s.pruneMonitorMemoryForSession(Key{r.Family, r.ID}, common, "", false)
+	}
+	return result, nil
 }
 
 const sessionColumns = `family,id,repository,directory,wake_target,registered_at,renewed_at,expires_at,retired_at,revision,subagent,role,
-	host_pid,host_start,tmux_socket,tmux_pane,tmux_path`
+	host_pid,host_start,tmux_socket,tmux_pane,tmux_path,lifetime_token`
 
 // sessionQuery reads a session with its peer name and its participant: the address, its
 // recorded holder and conflict. scanSession shows the address as held only while the

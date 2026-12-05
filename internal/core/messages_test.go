@@ -336,7 +336,7 @@ func TestSenderSessionMigrationKeepsExistingMessages(t *testing.T) {
 	room := mustRoom(t, s, "retained conversation")
 	mustAdd(t, s, room, recipient.Name)
 	mustHumanPost(t, s, room, "retained room post")
-	if _, err := fixtureExec(s, undoSchemaFortyOne+`PRAGMA user_version=40`); err != nil {
+	if _, err := fixtureExec(s, undoSchemaFortyTwo+undoSchemaFortyOne+`PRAGMA user_version=40`); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.db.Close(); err != nil {
