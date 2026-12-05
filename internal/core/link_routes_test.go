@@ -245,7 +245,6 @@ func TestLinkRefusedKeyIsShown(t *testing.T) {
 // resume into a pair that was removed: the server issues no tickets, so each connection runs
 // the full handshake with its pin check.
 func TestLinkDisableEndsConnectionAndUnpairRefusesResumption(t *testing.T) {
-	parallelTest(t)
 	n := &linkNet{}
 	a := newLinkHost(t, n, "alpha", "100.64.0.1")
 	b := newLinkHost(t, n, "beta", "100.64.0.2")

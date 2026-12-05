@@ -273,7 +273,6 @@ func TestLinkNeedsRemoteAndSetup(t *testing.T) {
 }
 
 func TestLinkRemoteDisableClosesAndKeepsPairs(t *testing.T) {
-	parallelTest(t)
 	n := &linkNet{}
 	a := newLinkHost(t, n, "alpha", "100.64.0.1")
 	b := newLinkHost(t, n, "beta", "100.64.0.2")
@@ -391,7 +390,6 @@ func TestLinkUnpairRemovesBothSides(t *testing.T) {
 }
 
 func TestLinkUnpairWhileOtherSideOffIsLocal(t *testing.T) {
-	parallelTest(t)
 	n := &linkNet{}
 	a := newLinkHost(t, n, "alpha", "100.64.0.1")
 	b := newLinkHost(t, n, "beta", "100.64.0.2")

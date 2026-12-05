@@ -332,7 +332,6 @@ func TestNoticeFrameBound(t *testing.T) {
 
 // The agent's computer is offline: the notice waits, and arrives once when it is back.
 func TestNoticeWaitsForADisconnectedComputer(t *testing.T) {
-	parallelTest(t)
 	_, a, b := pairedLinkHosts(t)
 	a.d.link.mu.Lock()
 	a.d.link.backoff = 20 * time.Millisecond
@@ -382,7 +381,6 @@ func TestNoticeClosedDispatcherKeepsTheWake(t *testing.T) {
 // Remote off and on, then a card: the new generation's dispatcher sends its notice with no
 // other write.
 func TestNoticeAfterRemoteOffAndOn(t *testing.T) {
-	parallelTest(t)
 	_, a, b := pairedLinkHosts(t)
 	author := join(t, a.d.store, "claude", "synthetic-notice-author", "")
 	receiver := joinAs(t, b.d.store, "codex", "synthetic-notice-receiver", linkRepo(t, "recv"), "")

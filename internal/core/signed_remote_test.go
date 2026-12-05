@@ -388,7 +388,6 @@ func TestSignedRemoteCallLimit(t *testing.T) {
 // forwarded one, and a write held for the store does not commit later. Enable opens a new
 // surface where the session goes on.
 func TestSignedRemoteDisableEndsRequests(t *testing.T) {
-	parallelTest(t)
 	_, a, b := pairedLinkHosts(t)
 	ctx := context.Background()
 	agent := join(t, a.d.store, "codex", "synthetic-remote-disable", "")
@@ -462,7 +461,6 @@ func TestSignedRemoteDisableEndsRequests(t *testing.T) {
 // C3-F1: a check of the authorization that could not run, such as a request that Remote's
 // close cancelled, ends no session; only a removed or replaced authorization ends the key's.
 func TestSignedSessionsSurviveCancelledChecks(t *testing.T) {
-	parallelTest(t)
 	h := newLinkHost(t, &linkNet{}, "alpha", "100.64.0.1")
 	d := h.d
 	ctx := context.Background()
