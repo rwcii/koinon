@@ -50,22 +50,63 @@ func lsofIgnorableWarning(line, target string) bool {
 	return ok && lsofPathsDisjoint(path, target)
 }
 
-// The recognized forms are "can't stat() <path>" and "can't stat() <type> file system <path>".
+// A typed warning is one filesystem token, the first " file system ", then the path.
+// A bare warning is one absolute path and no blank. Any other text stays a scan error.
 func lsofWarningPath(rest string) (string, bool) {
 	const marker = " file system "
-	if i := strings.LastIndex(rest, marker); i >= 0 {
-		rest = strings.TrimSpace(rest[i+len(marker):])
+	if token, after, ok := lsofFirstToken(rest); ok && lsofFSType(token) && strings.HasPrefix(after, marker) {
+		path := strings.TrimSpace(after[len(marker):])
+		if path == "" || strings.ContainsAny(path, "\t\r") || !filepath.IsAbs(path) || lsofNonASCII(path) {
+			return "", false
+		}
+		return path, true
 	}
-	if rest == "" || strings.ContainsAny(rest, " \t") || !filepath.IsAbs(rest) {
+	if rest == "" || strings.ContainsAny(rest, " \t") || !filepath.IsAbs(rest) || lsofNonASCII(rest) {
 		return "", false
 	}
-	return filepath.Clean(rest), true
+	return rest, true
+}
+
+func lsofFirstToken(s string) (token, after string, ok bool) {
+	i := strings.IndexByte(s, ' ')
+	if i <= 0 {
+		return "", "", false
+	}
+	return s[:i], s[i:], true
+}
+
+func lsofFSType(token string) bool {
+	if token == "" {
+		return false
+	}
+	c := token[0]
+	if (c < 'A' || c > 'Z') && (c < 'a' || c > 'z') {
+		return false
+	}
+	for i := 1; i < len(token); i++ {
+		c = token[i]
+		switch {
+		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9':
+		case c == '.' || c == '_' || c == '+' || c == '-':
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 func lsofPathsDisjoint(path, target string) bool {
+	if path == "" || target == "" || lsofNonASCII(path) || lsofNonASCII(target) {
+		return false
+	}
 	path = filepath.Clean(path)
 	target = filepath.Clean(target)
-	if !filepath.IsAbs(path) || !filepath.IsAbs(target) || path == target || path == "/" || target == "/" {
+	if !filepath.IsAbs(path) || !filepath.IsAbs(target) {
+		return false
+	}
+	path = strings.ToLower(path)
+	target = strings.ToLower(target)
+	if path == target || path == "/" || target == "/" {
 		return false
 	}
 	sep := string(filepath.Separator)
@@ -73,6 +114,15 @@ func lsofPathsDisjoint(path, target string) bool {
 		return false
 	}
 	return true
+}
+
+func lsofNonASCII(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] >= 0x80 {
+			return true
+		}
+	}
+	return false
 }
 
 func lsofHasProcess(out []byte) bool {

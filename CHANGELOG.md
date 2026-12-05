@@ -7,7 +7,8 @@ into a dated release section when promoted to `main`.
 
 - `review-worktree remove` ignores an lsof can't-stat warning only when that warning names a
   path disjoint from the checkout, and still refuses when the warning names the checkout, an
-  enclosing path, a path inside it, or any other lsof error remains (#938). On Linux
+  enclosing path, a path inside it, or any other lsof error remains (#938). ASCII comparison
+  is case-folded, and a non-ASCII or ambiguous pathname stays an error. On Linux
   it also treats a running program whose executable or mapped file is inside the checkout as in
   use, even when that program's working directory and open files are elsewhere (#939). A mapped
   pathname keeps a trailing space or CR, so a sibling that differs only by that byte is not the checkout.

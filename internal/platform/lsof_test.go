@@ -101,3 +101,111 @@ func TestLsofProcessLineWithUnrelatedWarningIsInUse(t *testing.T) {
 		t.Fatalf("process line with warning: inUse=%v err=%v", inUse, err)
 	}
 }
+
+func TestLsofAmbiguousPathsAndCaseVariants(t *testing.T) {
+	const typed = "lsof: WARNING: can't stat() smbfs file system /Volumes/team file system /archive"
+	const checkout = "/Volumes/team file system /archive/checkouts/review"
+	cases := []struct {
+		name   string
+		stderr string
+		target string
+		ignore bool
+		kept   string
+	}{
+		{
+			name:   "embedded marker stays the mount path",
+			stderr: typed,
+			target: checkout,
+			kept:   "/Volumes/team file system /archive",
+		},
+		{
+			name:   "bare path containing the marker",
+			stderr: "lsof: WARNING: can't stat() /Volumes/team file system /archive",
+			target: checkout,
+			kept:   "/Volumes/team file system /archive",
+		},
+		{
+			name:   "absolute token is not a filesystem type",
+			stderr: "lsof: WARNING: can't stat() /Volumes/share file system /secret",
+			target: "/tmp/unrelated",
+			kept:   "/Volumes/share file system /secret",
+		},
+		{
+			name:   "marker not immediately after one token",
+			stderr: "lsof: WARNING: can't stat() smbfs  file system /Volumes/share",
+			target: lsofTarget,
+			kept:   "smbfs  file system /Volumes/share",
+		},
+		{
+			name:   "case-variant ancestor",
+			stderr: "lsof: WARNING: can't stat() smbfs file system /Volumes/Team",
+			target: "/Volumes/team/checkouts/review",
+			kept:   "/Volumes/Team",
+		},
+		{
+			name:   "case-variant same path",
+			stderr: "lsof: WARNING: can't stat() smbfs file system /Volumes/Team/Checkouts/Review",
+			target: "/volumes/team/checkouts/review",
+			kept:   "/Volumes/Team/Checkouts/Review",
+		},
+		{
+			name:   "case-variant descendant",
+			stderr: "lsof: WARNING: can't stat() smbfs file system /Volumes/Team/Checkouts/Review/nested",
+			target: "/volumes/team/checkouts/review",
+			kept:   "/Volumes/Team/Checkouts/Review/nested",
+		},
+		{
+			name:   "non-ascii warning path",
+			stderr: "lsof: WARNING: can't stat() smbfs file system /Volumes/caf\u00e9",
+			target: lsofTarget,
+			kept:   "/Volumes/caf\u00e9",
+		},
+		{
+			name:   "non-ascii checkout",
+			stderr: "lsof: WARNING: can't stat() smbfs file system /Volumes/share",
+			target: "/tmp/caf\u00e9",
+			kept:   "/Volumes/share",
+		},
+		{
+			name:   "relative path",
+			stderr: "lsof: WARNING: can't stat() smbfs file system Volumes/share",
+			target: lsofTarget,
+			kept:   "Volumes/share",
+		},
+		{
+			name:   "dotdot still names the ancestor",
+			stderr: "lsof: WARNING: can't stat() smbfs file system /Volumes/team/nested/..",
+			target: "/Volumes/team/checkouts/review",
+			kept:   "/Volumes/team/nested/..",
+		},
+		{
+			name:   "root warning",
+			stderr: "lsof: WARNING: can't stat() /",
+			target: lsofTarget,
+			kept:   "can't stat() /",
+		},
+		{
+			name:   "case-variant disjoint sibling",
+			stderr: "lsof: WARNING: can't stat() smbfs file system /VOLUMES/SHARE",
+			target: "/Volumes/team/checkouts/review",
+			ignore: true,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			inUse, err := lsofDirectoryState(nil, []byte(tc.stderr), 1, errors.New("lsof exit 1"), tc.target)
+			if inUse {
+				t.Fatalf("inUse=%v err=%v", inUse, err)
+			}
+			if tc.ignore {
+				if err != nil {
+					t.Fatalf("err=%v", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tc.kept) {
+				t.Fatalf("err=%v", err)
+			}
+		})
+	}
+}
