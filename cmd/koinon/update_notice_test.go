@@ -117,7 +117,12 @@ func TestPlanMismatchStepUsesRealPlannerInputs(t *testing.T) {
 	}
 
 	// Homebrew keg source selects the stable opt path via the real planner.
-	brewRoot := t.TempDir()
+	// Resolve symlinks in t.TempDir() (e.g. /var -> /private/var on macOS) because
+	// platform.HomebrewOpt resolves the source symlink before deriving opt/koinon/bin/koinon.
+	brewRoot, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	kegDir := filepath.Join(brewRoot, "Cellar", "koinon", "0.13.3")
 	kegBin := filepath.Join(kegDir, "bin", "koinon")
 	if err := os.MkdirAll(filepath.Dir(kegBin), 0700); err != nil {
