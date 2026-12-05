@@ -92,7 +92,9 @@ input, and unchanged busy output (`unchanged_output`; PDR 002, Decision 5; #892)
    stop a finished PR subscription and retry the requested subscription; otherwise check that PR
    once per turn without a timed polling loop.
 4. Subscriptions end automatically when your session ends. After a managed handoff pickup,
-   subscribe again at the start of the successor session.
+   subscribe again at the start of the successor session. After a daemon restart, check
+   `koinon monitor list` and subscribe again when a subscription is missing. Restore is
+   best effort (PDR 002, Decision 5; #941).
 5. When coordination stops, unsubscribe with `monitor` (`action: "stop"`, `kind: "team"`) or
    `koinon monitor team stop --as FAMILY:ID`.
 

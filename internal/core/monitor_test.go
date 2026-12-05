@@ -1177,6 +1177,53 @@ func TestFailedMonitorRestorePreservesActiveSubscriptions(t *testing.T) {
 	}
 }
 
+func TestCorruptMonitorRowDoesNotBlockRegisterOrDelete(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	repo := t.TempDir()
+	if out, err := exec.Command("git", "init", "-q", repo).CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v: %s", err, out)
+	}
+	clock := time.Date(2026, 12, 5, 16, 0, 0, 0, time.UTC)
+	s, err := openStore(root)
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	defer s.Close()
+	s.now = func() time.Time { return clock }
+	old := Key{Family: "codex", ID: "coord-old"}
+	if _, err := s.Register(ctx, Registration{
+		Family: old.Family, ID: old.ID, Repository: repo, Directory: repo, TTLSeconds: 60,
+	}); err != nil {
+		t.Fatalf("register old: %v", err)
+	}
+	if _, err := s.db.ExecContext(ctx, `INSERT INTO settings(name,value,updated_at) VALUES(?,?,?)`,
+		monitorSubscriptionsSetting, `{`, clock.UnixMilli()); err != nil {
+		t.Fatalf("corrupt row: %v", err)
+	}
+	fresh := Key{Family: "agy", ID: "coord-new"}
+	if _, err := s.Register(ctx, Registration{
+		Family: fresh.Family, ID: fresh.ID, Repository: repo, Directory: repo, TTLSeconds: 3600,
+	}); err != nil {
+		t.Fatalf("register over corrupt row: %v", err)
+	}
+	clock = clock.Add(4000 * time.Second)
+	deleted, err := s.deleteSession(ctx, old, `s.expires_at<=?1`, clock.UnixMilli())
+	if err != nil || !deleted {
+		t.Fatalf("delete over corrupt row: deleted=%v err=%v", deleted, err)
+	}
+	var still string
+	if err := s.db.QueryRowContext(ctx, `SELECT value FROM settings WHERE name=?`, monitorSubscriptionsSetting).Scan(&still); err != nil {
+		t.Fatalf("reread: %v", err)
+	}
+	if still != `{` {
+		t.Fatalf("unreadable row changed: %s", still)
+	}
+	if !sessionExists(t, s, fresh) || sessionExists(t, s, old) {
+		t.Fatalf("sessions after corrupt-row delete: fresh=%v old=%v", sessionExists(t, s, fresh), sessionExists(t, s, old))
+	}
+}
+
 func TestStartRefusesUnsupportedCatalog(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "state")
 	d, err := Start(Config{StateDir: root, Listen: []string{"127.0.0.1:0"}})

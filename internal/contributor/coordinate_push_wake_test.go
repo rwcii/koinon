@@ -18,6 +18,7 @@ func TestCoordinatePushWakeAndRole(t *testing.T) {
 		"Do not build a timed polling loop or a timed model wake",
 		"koinon monitor team start",
 		"koinon monitor pr start",
+		"koinon monitor list",
 		"pr_monitor_limit",
 		"koinon hook claude-notification",
 		"After answering a prompt, send the member one short Koinon message",

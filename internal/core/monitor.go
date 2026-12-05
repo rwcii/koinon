@@ -145,8 +145,9 @@ func pruneMonitorSubscriptionsTx(ctx context.Context, tx *sql.Tx, k Key, keepRep
 		return err
 	}
 	var saved persistedMonitorSubscriptions
+	// An unreadable row stays unchanged so this transaction can still commit.
 	if err := json.Unmarshal([]byte(raw), &saved); err != nil {
-		return err
+		return nil
 	}
 	changed := false
 	team := make([]persistedTeamMonitor, 0, len(saved.Team))
