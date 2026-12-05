@@ -24,6 +24,7 @@ func notesHave(notes []string, part string) bool {
 }
 
 func TestCardFormNotes(t *testing.T) {
+	parallelTest(t)
 	if notes := CardFormNotes("decision", goodCardContext, goodCardRecommendation); notes != nil {
 		t.Fatalf("a card in the form has notes: %q", notes)
 	}
@@ -81,6 +82,7 @@ func TestCardFormNotes(t *testing.T) {
 // Fix loop and On track start with one whole fixed answer, in any case, then the end of the
 // line, a space or tab, or sentence punctuation (CARD-LOOP-SCOPE in PDR 007, Decision 1).
 func TestCardFormAnswers(t *testing.T) {
+	parallelTest(t)
 	card := func(fix, track string) string {
 		return "## Recommendation: x\n**What:** a\n**Why:** b\n**Fast or complete:** c\n**Fix loop:**" + fix + "\n**On track:**" + track
 	}
@@ -116,6 +118,7 @@ func TestCardFormAnswers(t *testing.T) {
 
 // The sizes count characters, not bytes, and the size itself passes.
 func TestCardFormNotesSizes(t *testing.T) {
+	parallelTest(t)
 	minimal := "## Recommendation: x\n**What:** a\n**Why:** b\n**Fast or complete:** c\n**Fix loop:** no\n**On track:** on track\n"
 	context := "- " + strings.Repeat("é", cardContextRunes-2)
 	if notes := CardFormNotes("decision", context, minimal); notes != nil {
@@ -135,6 +138,7 @@ func TestCardFormNotesSizes(t *testing.T) {
 
 // The text that an author reads says the sizes that the daemon checks.
 func TestCardFormTextNamesTheSizes(t *testing.T) {
+	parallelTest(t)
 	if !strings.Contains(CardContextForm, "at most "+strconv.Itoa(cardContextRunes)+" characters") {
 		t.Fatalf("context form: %q", CardContextForm)
 	}
@@ -151,6 +155,7 @@ func TestCardFormTextNamesTheSizes(t *testing.T) {
 // A create reply notes the created text, a replay repeats those notes after the card was
 // repaired, and an edit notes the merged item. A note refuses nothing and changes no state.
 func TestDecisionFormNotesInReplies(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	secret, err := ReadSecret(root)
 	if err != nil {
@@ -205,6 +210,7 @@ func TestDecisionFormNotesInReplies(t *testing.T) {
 // because its verdict reaches only its author; an explicit empty list, a named recipient and an
 // fyi card get none (#805).
 func TestCardRecipientNotes(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	secret, err := ReadSecret(root)
 	if err != nil {

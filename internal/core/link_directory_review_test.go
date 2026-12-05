@@ -15,6 +15,7 @@ import (
 )
 
 func TestLinkDisconnectedDirectoryIsStale(t *testing.T) {
+	parallelTest(t)
 	n, a, b := pairedLinkHosts(t)
 	_ = n
 	joinAs(t, b.d.store, "codex", "synthetic-review-b", linkRepo(t, "proj"), "")

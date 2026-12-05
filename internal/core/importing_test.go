@@ -30,6 +30,7 @@ func inboxSource(id string) ImportSource {
 }
 
 func TestImportRecordsVerifiesAndSkips(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	ctx := context.Background()
 	src := inboxSource("thread-1")
@@ -75,6 +76,7 @@ func refusedAs(err error, code string) bool {
 }
 
 func TestPrepareImportRefusesUnknownShapes(t *testing.T) {
+	parallelTest(t)
 	for name, change := range map[string]func(*ImportSource){
 		"table":  func(s *ImportSource) { s.Tables[0].Name = "audit" },
 		"column": func(s *ImportSource) { s.Tables[0].Columns[0] = "wake_attempts_x" },
@@ -91,6 +93,7 @@ func TestPrepareImportRefusesUnknownShapes(t *testing.T) {
 }
 
 func TestImportCapacityWritesNothing(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	ctx := context.Background()
 	entries := [][]any{}
@@ -138,6 +141,7 @@ func TestImportCapacityWritesNothing(t *testing.T) {
 // same inbox and name; its unacknowledged waiting messages are woken, its acknowledged
 // and already notified ones are not, and new messages continue its sequence.
 func TestImportedSessionRegistersAndWakes(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	ctx := context.Background()
 	src := inboxSource("thread-1")

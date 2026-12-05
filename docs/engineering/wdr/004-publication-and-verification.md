@@ -3,7 +3,7 @@ wdr: "004"
 title: "Publication and Verification"
 status: draft
 created: "2026-10-12"
-updated: "2026-12-03"
+updated: "2026-12-05"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -31,15 +31,16 @@ tags:
 ## Executive Summary
 
 This record describes how a Koinon change currently reaches `develop` and `main`: the branch
-model, one open pull request per target branch on a head merged with the latest `develop`,
-the required checks on Linux and macOS, auto-merge, the commit conventions and the account of
-failed CI runs before a release, the docs gate before publication, the merge gates (a
-preflight, the maintainer's item or merge-only board approval, and the maintainer's merge
+model, one open pull request per target branch on a head merged with the latest `develop`
+(including the bundle path in Decision 2 for merging multiple reviewed branches into that
+single PR), the required checks on Linux and macOS, auto-merge, the commit conventions and the
+account of failed CI runs before a release, the docs gate before publication, the merge gates
+(a preflight, the maintainer's item or merge-only board approval, and the maintainer's merge
 into `main`), with what GitHub and the local hook enforce. One open pull
-request, auto-merge, the commit account, the "maintainer" naming, the failed-run account,
-the docs gate and the merge gates (Decision 8, apart from the parts that it marks as the agents'
-design) come from the maintainer's words; the rest shipped without a recorded
-maintainer decision, so this record is a draft.
+request (and the direction to bundle reviewed PRs), auto-merge, the commit account, the
+"maintainer" naming, the failed-run account, the docs gate and the merge gates (Decision 2 and
+Decision 8, apart from the parts marked as the agents' design) come from the maintainer's
+words; the rest shipped without a recorded maintainer decision, so this record is a draft.
 
 ---
 
@@ -195,6 +196,41 @@ copy only; original not located. Current with `develop`, merge not rewrite: ship
 PR #1 (merge commit 3d2b5bf), and `main` stopped requiring it in PR #212 (merge commit
 8e71104); no maintainer decision found. Changed by #487 (Problem Context).
 
+**Bundling reviewed branches (#894):**
+
+- **Decided by:** Robert Capps asked to bundle pull requests. The detailed bundle procedure
+  below is **agents' design**.
+- **Date and source:** 2026-12-02, session, recorded in [issue #894](https://github.com/rwcii/koinon/issues/894).
+- **Context:** Under the one-open-PR rule, each finished and reviewed branch waited for its own
+  preflight, CI run, merge card and merge. On 2026-12-02 the Koinon queue held about 30
+  reviewed branches. The options were continuing one-issue-per-PR publication, lifting the
+  one-open-PR limit, or bundling reviewed branches into the single open PR.
+- **Maintainer direction:** Robert Capps asked to “bundle your PRs” and asked to “consider baking
+  bundling into our skills and repo release strategy. This way all projects that run into this
+  issue have a speed up method.”
+- **Bundle procedure (agents' design):**
+  - The one-open-PR rule per target branch stays: the bundle is that single pull request in
+    flight.
+  - Reviewed item branches for the same target branch merge into one bundle branch created from
+    the latest base. A branch joins a bundle only when its required reviews (peer and
+    refusal/source reviews) pass at its exact head.
+  - A branch with a merge conflict that cannot be resolved cleanly, or with a missing review,
+    stays out of the bundle and is listed.
+  - The bundle gets one bounded review of its merge resolutions, one preflight on its signed
+    head, one pull request listing every issue it closes, and one merge approval (item or
+    merge-only card under Decision 8 and PDR 005, Decision 3).
+  - Give each preflight or review finding on the bundle a disposition under the review and
+    preflight procedure (WDR 003, Decision 4; Decision 8): fix findings that block review or
+    preflight on the bundle branch (with exact-head re-verification) or remove the item that
+    introduced the blocking finding from the bundle, and record the disposition of any
+    non-blocking finding.
+  - A release cut takes the merged bundles on the candidate, so dated release notes list the
+    issues delivered by each bundle.
+- **Reason and scope:** Avoids serializing dozens of reviewed branches through separate CI,
+  preflight and merge cycles while preserving the one-open-PR rule and every exact-head review
+  and publication gate. Scope covers the portable `ship`, `sprint` and `release` skills in the
+  Koinon catalog and Koinon's own publication flow.
+
 ### Alternatives Considered
 
 | Alternative | Description | Why Rejected |
@@ -203,6 +239,7 @@ PR #1 (merge commit 3d2b5bf), and `main` stopped requiring it in PR #212 (merge 
 | Merge queue | GitHub serializes merges | Requires a repository owned by an organization |
 | Rebase pushed branches | Force-push a rebased branch | Drops the reviewed commits that a sign-off names |
 | GitHub update button | Let GitHub merge `develop` at merge time | The new head has no review and no `peer-review` status |
+| One issue per pull request only (#894) | Keep serializing every reviewed branch through its own preflight, CI and merge card | Stalls large reviewed queues without adding safety beyond exact-head bundle review and preflight |
 
 ### Rationale
 
@@ -479,13 +516,16 @@ job checks the docs.
 
 ### Decision
 
-For a project whose facts opt in, as Koinon's do (the opt-in facts, the revision check, the
-card's Where target and content, and the worker and publish details are the agents' design,
-below):
+The following steps apply when a project's facts opt in, as Koinon's do. The maintainer
+decided that the approval names the target base branch and that the executor checks it live.
+The agents designed the Where syntax, the other card content, the opt-in facts, the revision
+check, and the worker and publication details. The decisions below record their sources.
 
 - Before a pull request into `develop` opens, the author runs the `preflight` skill at the
-  frozen head with the lenses security, code, standards, refusal and wording, each in a fresh
-  claude worker with no forge credential (`scripts/preflight-run.sh`). The lens policy comes
+  frozen head with the lenses security, code, standards, refusal and wording
+  (`scripts/preflight-run.sh`). Only lenses that need work run in a fresh claude worker with no
+  forge credential; completed lenses are reused for unchanged review content, and each run writes
+  a per-head receipt (see the `#917` subsection below). The lens policy comes
   from the pull request's base; the change that adopts preflight runs with its own head's
   policy, because its base has none. After the pull request opens,
   `scripts/preflight-publish.sh` posts one result comment and the `preflight` commit status on
@@ -587,6 +627,51 @@ below):
     Robert approved documenting the “existing source of the run and publish scripts as
     implemented agents’ design” and citing this record from the lens file. This records
     current behavior for PR #898 and preserves the base selection for lens policy.
+
+- **Preflight evidence for unchanged content (#917).**
+  - **Decided by:** Robert Capps.
+  - **Date:** 2026-12-04 15:31:38 UTC, decision board (revision 2, “Approved”).
+  - **Context:** The #909 and #908 bundle got five approvals in one review and three in a
+    later review of the same tree. The full logs were gone, and the cause could not be
+    established. The options were to keep the first complete result, rerun with fixed
+    model settings, require a second opinion on each finding, or keep reviewing every head.
+  - **Decision:** Robert Capps's decision-board verdict was “Approved” (revision 2) on
+    “Keep the first complete preflight result when the reviewed content does not change.”
+    The approved recommendation states: “1. Koinon identifies the review content: the
+    repository, the code, the base, the diff, the check rules, the runner version and the
+    model. 2. Koinon saves the first complete result of all five checks for that content.
+    3. If a run stops before it is complete, Koinon continues it. It keeps each check that
+    is complete. 4. Before Koinon gives a pass for a PR head, it checks that the content
+    is the same. Git and provenance checks still use the exact head. 5. If the content
+    changes, a new review runs. 6. A later run on the same content cannot stop the PR. We
+    examine its new findings separately.”
+  - **Reason and scope:** The first complete review keeps its gate result when the reviewed
+    content stays the same. The first review still needs all five enabled lenses in Koinon.
+  - **Implementation (agents' design):** The runner hashes only the review identity named above:
+    repository, candidate and merge-base trees, actual diff, resolved policy and briefs
+    (`content_digest`), runner version (`runner_hash`), and `PREFLIGHT_MODEL` (default `opus`).
+    Settings outside that list (`CLAUDE_CODE_EFFORT_LEVEL`, `ANTHROPIC_BASE_URL`, provider
+    routing variables, and the `claude` binary hash) do not create a new identity. The runner
+    locks the content directory with `flock` or Perl (refusing to run when neither is available).
+    The shared report folder preserves each complete lens and its first head and run. The
+    publisher matches the exact PR head and merge base, verifies each candidate receipt's
+    `content_digest`, lens verdicts, sources, and saved artifact manifests, keeps the earliest
+    verified complete receipt (approve or reject) for each review identity so a later run on the
+    same identity cannot replace it in either direction, and selects the newest identity with a
+    verified complete receipt. Incomplete or damaged receipts stay ineligible while a complete
+    receipt exists; when no complete receipt verifies, the newest verified incomplete receipt
+    publishes a `failure` status and omits unverified report and usage evidence for failed lenses.
+    Older exact-head reports remain readable for existing work and cannot seed the content store.
+    Public report copies (`LENS.public.md`) allow removal of private text from the displayed report
+    while retaining the original verified `LENS.md` evidence locally, and are labelled as
+    author-redacted copies with the redacted blob digest and the result's
+    `review_content` key, or `unknown` when the result has none (the unredacted report's
+    unsalted blob digest is omitted from public comments so redacted emails or paths cannot
+    be confirmed offline). The publisher posts that copy when the file exists, with or
+    without a review receipt (#942). Any new findings from a
+    later run on the same content do not
+    stop the PR or replace the kept receipt; they are triaged separately with a reason (WDR 003,
+    Decision 4), with each accepted finding fixed in a follow-up or filed as an issue.
 
 - **Item review status check (#852).**
   - **Decided by:** Robert Capps.
@@ -706,7 +791,8 @@ below):
 ### Rationale
 
 1. The maintainer approves the item or its exact-head merge on the board. The merge
-   runs at the head that passed review (PDR 005, Decision 3).
+   runs at the head that passed review, after the executor checks the live base branch
+   against the approval (PDR 005, Decision 3).
 2. The statuses show on the pull request which gates passed, for that head.
 3. Each lens of the preflight sees the change in a fresh context, before the independent
    reviews.
@@ -723,17 +809,19 @@ merge into `main`.
 
 ## Conclusion
 
-Koinon currently publishes through one squash pull request at a time into `develop`, on a head
+Koinon currently publishes through one squash pull request at a time into `develop` (single
+change or a bundle of reviewed branches under Decision 2), on a head
 merged with the latest `develop`, with the Linux and macOS checks, the `decision-citations`
 check and commit-bound `peer-review` and `refusal-review` statuses required, and auto-merge set; a release lists the failed CI runs since the
 last one, and each change and release passes the docs gate. GitHub rulesets enforce the branch,
 check and up-to-date rules; one open pull request, the merge of `develop` into a published
-branch, signing and DCO are practice. The pull request order, auto-merge, commit identity,
-naming, the failed-run account, the docs gate and the merge gates are the maintainer's choices,
-apart from the parts that Decision 8 marks as the agents' design; the rest waits for the
-maintainer's decision. Each pull request into `develop` has passing preflight evidence on
-the reviewed head and a maintainer's item or merge-only board approval. The maintainer
-merges each release into `main`.
+branch, signing and DCO are practice. The pull request order (including the direction to bundle
+reviewed PRs), auto-merge, commit identity, naming, the failed-run account, the docs gate and
+the merge gates are the maintainer's choices, apart from the parts that Decision 2 and
+Decision 8 mark as the agents' design; the rest waits for the maintainer's decision. Each pull
+request into `develop` has passing preflight evidence on the reviewed head and a maintainer's
+item or merge-only board approval. The approval names
+the target base branch, which the executor checks live along with the head. The maintainer merges each release into `main`.
 
 ---
 
@@ -759,3 +847,7 @@ merges each release into `main`.
 | 2026-12-02 | Decision 8: print each lens failure line when its lens ends, and record scope, status, date order and all five preflight run-2 lens results for worker-error handling (#884) |
 | 2026-12-02 | Decision 8: check required statuses at the reviewed head for item approvals and keep reviewer metadata in the review procedure (#852) |
 | 2026-12-03 | Decision 8: record where the preflight runner and publisher come from (#898) |
+| 2026-12-03 | Decision 2: record Robert Capps's 2026-12-02 direction and the agents'-design bundle procedure for merging reviewed branches into one PR in `ship`, `sprint` and `release` (#894) |
+| 2026-12-04 | Decision 8: distinguish the maintainer’s target base-branch requirement from the agents’ Where design and carry the live base check through the rationale and conclusion (#882) |
+| 2026-12-04 | Decision 8: keep the first complete preflight result for unchanged review content (#917) |
+| 2026-12-05 | #917 implementation: the publisher posts `LENS.public.md` with or without a receipt, and `review_content` is `unknown` when the result has none (#942) |

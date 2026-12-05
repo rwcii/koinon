@@ -51,6 +51,7 @@ func checkOrder[T any](t *testing.T, label, dir string, rows []T, want int, key 
 }
 
 func TestDashboardSessionSortEveryColumn(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	clock := time.Unix(1_800_000_000, 0)
 	s.now = func() time.Time { return clock }
@@ -102,6 +103,7 @@ func TestDashboardSessionSortEveryColumn(t *testing.T) {
 }
 
 func TestDashboardMessageSortEveryColumn(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	clock := time.Unix(1_800_000_000, 0)
 	s.now = func() time.Time { return clock }
@@ -170,6 +172,7 @@ func TestDashboardMessageSortEveryColumn(t *testing.T) {
 }
 
 func TestDashboardAuditSortEveryColumn(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	ctx := context.Background()
 	want := 2*auditPage + 11
@@ -193,6 +196,7 @@ func TestDashboardAuditSortEveryColumn(t *testing.T) {
 }
 
 func TestDashboardStoreAndWorkSortEveryColumn(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	ctx := context.Background()
 	stores := dashboardStorePage + 6
@@ -273,6 +277,7 @@ func TestDashboardStoreAndWorkSortEveryColumn(t *testing.T) {
 }
 
 func TestDashboardSortRequests(t *testing.T) {
+	parallelTest(t)
 	// An unknown column gives the default order and its direction; a direction applies
 	// only to a known column.
 	for _, q := range []string{"sort=name;DROP+TABLE+sessions&dir=asc", "sort=Name", "sort=", "dir=asc"} {
@@ -317,6 +322,7 @@ func TestDashboardSortRequests(t *testing.T) {
 }
 
 func TestDashboardSortLinks(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	secret, err := ReadSecret(root)
 	if err != nil {
@@ -399,6 +405,7 @@ func TestDashboardSortLinks(t *testing.T) {
 // TestDashboardActiveSessionsFirst: more expired sessions than a page holds, all with keys
 // that sort before the active ones, leave the active sessions on the default first page (#227).
 func TestDashboardActiveSessionsFirst(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	clock := time.Unix(1_800_000_000, 0)
 	s.now = func() time.Time { return clock }

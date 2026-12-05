@@ -105,6 +105,7 @@ func loopbackRaw(t *testing.T, d *Daemon, bearer, token string, body []byte, con
 // C3-1, C3-2, C3-3, C3-8: Remote serves the two signed routes and nothing else outside the
 // dashboard; the action route takes only a signed session's token as its bearer.
 func TestSignedRemoteSurface(t *testing.T) {
+	parallelTest(t)
 	h := newLinkHost(t, &linkNet{}, "alpha", "100.64.0.1")
 	d := h.d
 	ctx := context.Background()
@@ -214,6 +215,7 @@ func TestSignedRemoteSurface(t *testing.T) {
 // slow to connect, answers through the Remote listener past its 10-second timeouts, while a
 // 20-second one and a fast call on the same session answer too.
 func TestSignedRemoteForward(t *testing.T) {
+	parallelTest(t)
 	_, a, b := pairedLinkHosts(t)
 	ctx := context.Background()
 	agent := join(t, b.d.store, "codex", "synthetic-remote-forward", "")
@@ -305,6 +307,7 @@ func mustForwardVersions(t *testing.T, a *Daemon, token string, c *signedClient)
 // C3-7: a session has at most MaxSignedCalls actions in flight; one more is refused at once,
 // before its envelope runs, and another session goes on.
 func TestSignedRemoteCallLimit(t *testing.T) {
+	parallelTest(t)
 	h := newLinkHost(t, &linkNet{}, "alpha", "100.64.0.1")
 	d := h.d
 	agent := join(t, d.store, "codex", "synthetic-remote-limit", "")

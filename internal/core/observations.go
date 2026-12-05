@@ -73,6 +73,8 @@ type ObservedValue struct {
 	UsedPercent    *float64 `json:"used_percent,omitempty"`
 	OccupiedTokens *int64   `json:"occupied_tokens,omitempty"`
 	UsageAvailable *bool    `json:"usage_available,omitempty"`
+	// CLIVersion is the Claude Code version reported by claude_statusline (#911).
+	CLIVersion string `json:"cli_version,omitempty"`
 	// Epoch is the native session of a context value: the Claude transcript or the Codex
 	// thread that the reporter read (#196). The store keeps it private; no view shows it.
 	Epoch string `json:"epoch,omitempty"`
@@ -224,6 +226,9 @@ func (v *ObservedValue) valid(group string, now int64) bool {
 		*v.OccupiedTokens <= 0 || *v.OccupiedTokens > maxSafeInt) {
 		return false
 	}
+	if v.CLIVersion != "" && (group != "context" || v.Source != "claude_statusline" || !cliVersionPattern.MatchString(v.CLIVersion)) {
+		return false
+	}
 	switch group {
 	case "model":
 		return modelID.MatchString(v.ID) && v.LimitTokens == nil && v.UsedTokens == nil && v.UsedPercent == nil && v.UsageAvailable == nil &&
@@ -266,6 +271,12 @@ func terminalVerified(s Session) bool {
 // or a terminal that cannot be attributed, is refused.
 func (s *Store) Observe(ctx context.Context, o Observation) error {
 	now := s.now().UnixMilli()
+	if o.Context != nil && o.Context.Source == "claude_statusline" && o.Context.CLIVersion != "" && !cliVersionPattern.MatchString(o.Context.CLIVersion) {
+		// Drop only an unexpected Claude CLI version string rather than rejecting the whole observation.
+		copied := *o.Context
+		copied.CLIVersion = ""
+		o.Context = &copied
+	}
 	groups := map[string]*ObservedValue{"model": o.Model, "context": o.Context, "activity": o.Activity, "terminal": o.Terminal, "naming": o.Naming}
 	present := 0
 	for group, v := range groups {
@@ -311,6 +322,9 @@ func (s *Store) Observe(ctx context.Context, o Observation) error {
 		}
 		s.forget(active)
 	}
+	var prevActivity string
+	var acceptedActivity *ObservedValue
+	var acceptedContext *ObservedValue
 	err = func() error {
 		s.observed.mu.Lock()
 		defer s.observed.mu.Unlock()
@@ -318,6 +332,9 @@ func (s *Store) Observe(ctx context.Context, o Observation) error {
 			s.observed.byKey = map[Key]map[string]storedValue{}
 		}
 		current, found := s.observed.byKey[o.Caller]
+		if found {
+			prevActivity = current["activity"].State
+		}
 		if !found {
 			if len(s.observed.byKey) >= maxObservedSessions {
 				return Refusal{Code: "capacity", Message: "too many observed sessions"}
@@ -325,6 +342,11 @@ func (s *Store) Observe(ctx context.Context, o Observation) error {
 			current = map[string]storedValue{}
 			s.observed.byKey[o.Caller] = current
 		}
+		// contextAccepted and acceptedModel record what this call itself stored
+		// or confirmed. A later report in the same millisecond must not look
+		// accepted just because the stored seen time is still now.
+		var contextAccepted bool
+		var acceptedModel string
 		for group, v := range groups {
 			if v == nil {
 				continue
@@ -340,6 +362,18 @@ func (s *Store) Observe(ctx context.Context, o Observation) error {
 			case !found || v.At > previous.At ||
 				newest && v.At == previous.At && (!sameContent(value, previous.ObservedValue) || epoch != previous.epoch):
 				current[group] = storedValue{value, now, epoch, end, proof}
+				if group == "activity" {
+					cp := *v
+					acceptedActivity = &cp
+				}
+				if group == "context" {
+					contextAccepted = true
+					cp := *v
+					acceptedContext = &cp
+				}
+				if group == "model" {
+					acceptedModel = value.ID
+				}
 			case newest && v.At < previous.At:
 				// A daemon reader's newest reading is older than the stored one, with the same
 				// content or not: the stored reading is not its source's current one, so its proof
@@ -352,6 +386,30 @@ func (s *Store) Observe(ctx context.Context, o Observation) error {
 			case sameContent(value, previous.ObservedValue) && epoch == previous.epoch:
 				previous.seen, previous.end, previous.current = now, end, proof
 				current[group] = previous
+				if group == "activity" {
+					cp := *v
+					acceptedActivity = &cp
+				}
+				if group == "context" {
+					contextAccepted = true
+					cp := *v
+					acceptedContext = &cp
+				}
+			}
+		}
+		// A model change drops the other model's warning and does not copy the
+		// stored context onto the new model. Only an accepted context report
+		// records shrink state.
+		if acceptedModel != "" {
+			s.forgetOtherModelShrinksLocked(o.Caller, acceptedModel)
+		}
+		if contextAccepted {
+			if ctxStored, ok := current["context"]; ok {
+				model := ""
+				if m, ok := current["model"]; ok && now-m.seen <= observationFreshness["model"].Milliseconds() {
+					model = m.ID
+				}
+				s.recordWindowObservationLocked(o.Caller, ctxStored.ObservedValue, model, now)
 			}
 		}
 		return nil
@@ -359,6 +417,10 @@ func (s *Store) Observe(ctx context.Context, o Observation) error {
 	if err == nil && o.Context != nil {
 		// Cycle admission and epoch fencing write outside the observation lock (#196).
 		s.contextObserved(context.WithoutCancel(ctx), o.Caller)
+	}
+	if err == nil && (acceptedActivity != nil || acceptedContext != nil) {
+		accepted := Observation{Caller: o.Caller, Activity: acceptedActivity, Context: acceptedContext}
+		s.onObservationMonitor(context.WithoutCancel(ctx), session, prevActivity, accepted)
 	}
 	return err
 }
@@ -389,6 +451,7 @@ func (s *Store) forget(active map[Key]bool) {
 			delete(s.observed.byKey, k)
 		}
 	}
+	s.pruneShrinksLocked(active)
 }
 
 // SessionView is how the dashboard shows one group: a value, or unknown with a reason.
@@ -454,6 +517,17 @@ type PeerNaming struct {
 	Reason string `json:"reason"`
 	Target string `json:"target"`
 	At     int64  `json:"at"`
+}
+
+// observedModelID returns the session's fresh observed model ID, or "" when absent or stale (#912).
+func (s *Store) observedModelID(k Key, now int64) string {
+	s.observed.mu.Lock()
+	v, found := s.observed.byKey[k]["model"]
+	s.observed.mu.Unlock()
+	if !found || now-v.seen > observationFreshness["model"].Milliseconds() {
+		return ""
+	}
+	return v.ID
 }
 
 // namingOf returns the current naming result of an active session, or nil when none is

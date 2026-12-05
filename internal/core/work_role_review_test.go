@@ -11,6 +11,7 @@ import (
 // R1: the existing authenticated maintainer controls retain their administrative
 // actions on native role claims; native-session ownership does not replace them.
 func TestWorkRoleMaintainerDashboardControls(t *testing.T) {
+	parallelTest(t)
 	for _, action := range []string{"release", "work-finish", "unclaimed-finish"} {
 		t.Run(action, func(t *testing.T) {
 			d, root := startTestDaemon(t)
@@ -59,6 +60,7 @@ func TestWorkRoleMaintainerDashboardControls(t *testing.T) {
 }
 
 func TestWorkRolePurgeReleasesActualNativeConsumer(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	repo := namedRepo(t, "purge-role-claim")
 	a := joinAs(t, s, "codex", "synthetic-worker", repo, "worker")
@@ -82,6 +84,7 @@ func TestWorkRolePurgeReleasesActualNativeConsumer(t *testing.T) {
 }
 
 func TestWorkRoleRetentionKeepsNativeClaimOwner(t *testing.T) {
+	parallelTest(t)
 	s, clock, _ := workStore(t)
 	repo := namedRepo(t, "retained-native-owner")
 	a := joinAs(t, s, "codex", "synthetic-worker", repo, "worker")
@@ -101,6 +104,7 @@ func TestWorkRoleRetentionKeepsNativeClaimOwner(t *testing.T) {
 // R2: reproduce the two serialized phases without timing sleeps. Maintainer
 // proposals can change after normalization's read but before the work transaction.
 func TestWorkRoleProposalChangesBetweenNormalizationAndStart(t *testing.T) {
+	parallelTest(t)
 	for _, clear := range []bool{true, false} {
 		t.Run(strconv.FormatBool(clear), func(t *testing.T) {
 			s, _ := testStore(t)
@@ -150,6 +154,7 @@ func TestWorkRoleProposalChangesBetweenNormalizationAndStart(t *testing.T) {
 }
 
 func TestWorkRoleMaintainerFinishReplayRetainsNativeBinding(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	repo := namedRepo(t, "admin-replay")
 	a := joinAs(t, s, "codex", "synthetic-worker", repo, "worker")

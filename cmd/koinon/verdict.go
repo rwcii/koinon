@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -34,8 +35,22 @@ func verdictCommand(ctx context.Context, args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	data, err := core.CallTimeout(ctx, address, secret, "/v1/decisions/exec",
-		map[string]any{"reference": args[2], "directory": directory, "command": args[4:]}, core.VerdictExecClientTimeout)
+	body := map[string]any{"reference": args[2], "directory": directory, "command": args[4:]}
+	hasReporter := false
+	if pid := os.Getpid(); pid > 1 {
+		if start, err := platform.ProcessStart(pid); err == nil && start > 0 {
+			body["reporter"] = core.ObservationReporter{PID: pid, Start: start}
+			hasReporter = true
+		}
+	}
+	data, err := core.CallTimeout(ctx, address, secret, "/v1/decisions/exec", body, core.VerdictExecClientTimeout)
+	var refused core.RefusedError
+	if hasReporter && errors.As(err, &refused) && refused.Code == "invalid_request" {
+		// An older running daemon (v0.13.8) decodes with DisallowUnknownFields and rejects
+		// reporter during the #782 binary-update window; retry once without it.
+		delete(body, "reporter")
+		data, err = core.CallTimeout(ctx, address, secret, "/v1/decisions/exec", body, core.VerdictExecClientTimeout)
+	}
 	if err != nil {
 		return err
 	}

@@ -191,6 +191,9 @@ func Run(ctx context.Context, o Options) (Report, error) {
 		if err == nil && result.Outcome == "changed" {
 			report.Note = "The Claude statusLine entry runs an edited Koinon hook; it was left unchanged."
 		}
+		if err == nil {
+			err = claudeHook(o, &report)
+		}
 	case "codex":
 		err = codexHook(o, &report)
 	case "agy":
@@ -285,7 +288,7 @@ const grokVersion = "1.0.50"
 // grokNote reports the Grok Build version that setup saw and the permission rule that
 // setup recommends but does not write (#254 chunk 02, items 9 and 10).
 func grokNote(ctx context.Context, cli string, checks AgyCheckFacts) string {
-	note := "Use Grok's default mode ([cli] use_leader off) for Koinon sessions. To allow the Koinon tools, start with " + grokLaunch(checks) + "; setup wrote no permission rule."
+	note := "Use Grok's default mode ([cli] use_leader off) for Koinon sessions. To allow the Koinon tools, start with " + grokLaunch(checks) + "; setup wrote no permission rule. Also allow Bash(koinon review-worktree *), Bash(git worktree prune) and Bash(git worktree list)."
 	out, err := runCLI(ctx, cli, "--version")
 	fields := strings.Fields(out)
 	switch {

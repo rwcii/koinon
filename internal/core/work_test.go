@@ -138,6 +138,7 @@ func count(t *testing.T, s *Store, query string, args ...any) int64 {
 }
 
 func TestWorkCreateAndProposalAreNotAcceptance(t *testing.T) {
+	parallelTest(t)
 	s, _, m := workStore(t)
 	out := mustWork(t, s, m, "work-create", map[string]any{"title": "synthetic", "criteria": "c", "non_goals": "n",
 		"proposed_assignee": "claude:synthetic-b", "author": "synthetic author", "references": []string{"synthetic-ref"},
@@ -172,6 +173,7 @@ func TestWorkCreateAndProposalAreNotAcceptance(t *testing.T) {
 }
 
 func TestWorkReplayPrecedesPreconditions(t *testing.T) {
+	parallelTest(t)
 	s, clock, m := workStore(t)
 	fields := map[string]any{"title": "synthetic", "criteria": "c", "non_goals": "n", "key": "create-1", "deadline": now(s) + 600}
 	first := mustWork(t, s, m, "work-create", fields)
@@ -220,6 +222,7 @@ func TestWorkReplayPrecedesPreconditions(t *testing.T) {
 }
 
 func TestWorkCompetingStartsAndResources(t *testing.T) {
+	parallelTest(t)
 	s, _, m := workStore(t)
 	b := other(m, "claude:synthetic-b")
 	first, second, third := create(t, s, m, "one"), create(t, s, m, "two"), create(t, s, m, "three")
@@ -255,6 +258,7 @@ func TestWorkCompetingStartsAndResources(t *testing.T) {
 }
 
 func TestWorkResourceSpelling(t *testing.T) {
+	parallelTest(t)
 	for _, bad := range []claimResource{{"path", "/abs"}, {"path", "a/../b"}, {"path", "a//b"}, {"path", "./a"}, {"path", "a/"},
 		{"path", "a\\b"}, {"path", "a\x01"}, {"path", ".."}, {"path", strings.Repeat("a", 513)}, {"path", ""}, {"exact", "x\n"},
 		{"other", "x"}, {"writer", "nothex"}} {
@@ -292,6 +296,7 @@ func TestWorkResourceSpelling(t *testing.T) {
 }
 
 func TestWorkScopeHistoryAndOwnerEdits(t *testing.T) {
+	parallelTest(t)
 	s, _, m := workStore(t)
 	b := other(m, "claude:synthetic-b")
 	id := create(t, s, m, "scope")
@@ -332,6 +337,7 @@ func TestWorkScopeHistoryAndOwnerEdits(t *testing.T) {
 }
 
 func TestWorkRenewalIsNotProgress(t *testing.T) {
+	parallelTest(t)
 	s, clock, m := workStore(t)
 	id := create(t, s, m, "renew")
 	generation := mustStart(t, s, m, id, map[string]any{"lease_seconds": 60})
@@ -358,6 +364,7 @@ func TestWorkRenewalIsNotProgress(t *testing.T) {
 }
 
 func TestWorkRenewalRevisionAndReplay(t *testing.T) {
+	parallelTest(t)
 	s, _, m := workStore(t)
 	id := create(t, s, m, "renew")
 	generation := mustStart(t, s, m, id, nil)
@@ -381,6 +388,7 @@ func TestWorkRenewalRevisionAndReplay(t *testing.T) {
 }
 
 func TestWorkOverdueExpiryAndReacquisition(t *testing.T) {
+	parallelTest(t)
 	s, clock, m := workStore(t)
 	b := other(m, "claude:synthetic-b")
 	id := create(t, s, m, "due")
@@ -469,6 +477,7 @@ func TestWorkOverdueExpiryAndReacquisition(t *testing.T) {
 }
 
 func TestWorkFinishRetentionAndReclamation(t *testing.T) {
+	parallelTest(t)
 	s, clock, m := workStore(t)
 	id := create(t, s, m, "finish")
 	generation := mustStart(t, s, m, id, nil)
@@ -537,6 +546,7 @@ func TestWorkFinishRetentionAndReclamation(t *testing.T) {
 }
 
 func TestWorkReleaseKeepsCheckpointAndRefusesWithoutEffect(t *testing.T) {
+	parallelTest(t)
 	s, _, m := workStore(t)
 	id := create(t, s, m, "release")
 	generation := mustStart(t, s, m, id, map[string]any{"resources": [][]string{{"path", "a"}}})
@@ -562,6 +572,7 @@ func TestWorkReleaseKeepsCheckpointAndRefusesWithoutEffect(t *testing.T) {
 }
 
 func TestWorkStreamSnapshotAndNoteIsolation(t *testing.T) {
+	parallelTest(t)
 	s, _, m := workStore(t)
 	note(t, s, m, MemoryRecordRequest{Type: "decision", Body: "synthetic decision"})
 	second := create(t, s, m, "second")
@@ -611,6 +622,7 @@ func TestWorkStreamSnapshotAndNoteIsolation(t *testing.T) {
 }
 
 func TestWorkListFiltersBoundsAndReadsDoNotWrite(t *testing.T) {
+	parallelTest(t)
 	s, _, m := workStore(t)
 	b := other(m, "claude:synthetic-b")
 	ids := []string{}
@@ -666,6 +678,7 @@ func TestWorkListFiltersBoundsAndReadsDoNotWrite(t *testing.T) {
 }
 
 func TestWorkListByteBound(t *testing.T) {
+	parallelTest(t)
 	s, _, m := workStore(t)
 	title := strings.Repeat("t", 256)
 	for i := 0; i < 100; i++ {
@@ -682,6 +695,7 @@ func TestWorkListByteBound(t *testing.T) {
 }
 
 func TestWorkValidation(t *testing.T) {
+	parallelTest(t)
 	s, _, m := workStore(t)
 	id := create(t, s, m, "valid")
 	raw := func(op string, fields map[string]string) error {
@@ -745,6 +759,7 @@ func TestWorkValidation(t *testing.T) {
 }
 
 func TestWorkMalformedOrUnknownRequestDoesNotReconcile(t *testing.T) {
+	parallelTest(t)
 	s, clock, m := workStore(t)
 	id := create(t, s, m, "due")
 	generation := mustStart(t, s, m, id, nil)
@@ -771,6 +786,7 @@ func TestWorkMalformedOrUnknownRequestDoesNotReconcile(t *testing.T) {
 // At the item limit, a create first removes the oldest finished item, also before its 30 days;
 // other items are never removed (#529).
 func TestWorkCreateAtTheLimitRemovesTheOldestFinishedItem(t *testing.T) {
+	parallelTest(t)
 	s, clock, m := workStore(t)
 	s.memory.limits.workItems = 4
 	finish := func(id string) {
@@ -818,6 +834,7 @@ func TestWorkCreateAtTheLimitRemovesTheOldestFinishedItem(t *testing.T) {
 }
 
 func TestWorkCountLimitsAndDaemonBundleCap(t *testing.T) {
+	parallelTest(t)
 	s, _, m := workStore(t)
 	s.memory.limits.workItems = 2
 	create(t, s, m, "one")
@@ -864,6 +881,7 @@ func mustDebt(t *testing.T, s *Store) int64 {
 // The debt of funded work controls is kept free by every write: session, message, launch
 // and memory writes refuse first, and a promised control still ends its claim.
 func TestWorkDebtPreservedByEveryWriter(t *testing.T) {
+	parallelTest(t)
 	s, _, m := workStore(t)
 	repo := testRepo(t)
 	r := registration(t, s, repo, "codex")
@@ -901,6 +919,7 @@ func TestWorkDebtPreservedByEveryWriter(t *testing.T) {
 // funded control of 16 bundles commits, each within its page allowance, then note
 // withdrawals, snapshot acknowledgements and bundle cleanup; integrity holds.
 func TestWorkSaturationAndControlAllowances(t *testing.T) {
+	parallelTest(t)
 	for name, repository := range map[string]string{"short": "/synthetic/repo/.git", "long": "/" + strings.Repeat("r", 4000) + "/.git"} {
 		t.Run(name, func(t *testing.T) { saturate(t, repository) })
 	}
@@ -999,6 +1018,7 @@ func saturate(t *testing.T, repository string) {
 }
 
 func TestWorkBootstrapTwoConsumers(t *testing.T) {
+	parallelTest(t)
 	s, _, m := workStore(t)
 	for i := 0; i < 5; i++ {
 		note(t, s, m, MemoryRecordRequest{Type: "decision", Body: fmt.Sprint("synthetic decision ", i)})
@@ -1015,11 +1035,12 @@ func TestWorkBootstrapTwoConsumers(t *testing.T) {
 }
 
 func TestWorkSchemaFormatHeaderAndMigration(t *testing.T) {
+	parallelTest(t)
 	s, root := testStore(t)
 	m := MemoryCaller{Repository: "/synthetic/repo/.git", Family: "codex", Name: "codex-repo-01", Consumer: "c"}
 	seq := note(t, s, m, MemoryRecordRequest{Type: "decision", Body: "kept across migration"})
 	// Schema 4: the memory runtime without work tables or counters.
-	if _, err := fixtureExec(s, undoSchemaFortyOne+undoSchemaForty+undoSchemaThirtyNine+undoSchemaThirtyEight+undoSchemaThirtySeven+undoSchemaThirtySix+undoSchemaThirtyFour+undoSchemaThirtyThree+undoSchemaThirtyTwo+undoSchemaThirtyOne+undoSchemaThirty+undoSchemaTwentyNine+undoSchemaTwentyEight+undoSchemaTwentySeven+undoSchemaTwentySix+undoSchemaTwentyFive+undoSchemaTwentyFour+undoSchemaTwentyThree+undoSchemaTwentyTwo+undoSchemaTwentyOne+undoSchemaTwenty+undoSchemaNineteen+undoSchemaEighteen+undoSchemaSeventeen+undoSchemaSixteen+undoSchemaFifteen+undoSchemaFourteen+undoSchemaThirteen+undoSchemaTwelve+undoSchemaEleven+undoSchemaTen+undoSchemaNine+undoSchemaEight+undoSchemaSeven+`DROP INDEX messages_wake; ALTER TABLE messages DROP COLUMN wake_attempts; ALTER TABLE messages DROP COLUMN wake_next_at; ALTER TABLE messages DROP COLUMN wake_reason; DROP TABLE work_items; DROP TABLE work_scope_revisions; DROP TABLE claim_bundles; DROP TABLE claim_resources;
+	if _, err := fixtureExec(s, undoSchemaFortyTwo+undoSchemaFortyOne+undoSchemaForty+undoSchemaThirtyNine+undoSchemaThirtyEight+undoSchemaThirtySeven+undoSchemaThirtySix+undoSchemaThirtyFour+undoSchemaThirtyThree+undoSchemaThirtyTwo+undoSchemaThirtyOne+undoSchemaThirty+undoSchemaTwentyNine+undoSchemaTwentyEight+undoSchemaTwentySeven+undoSchemaTwentySix+undoSchemaTwentyFive+undoSchemaTwentyFour+undoSchemaTwentyThree+undoSchemaTwentyTwo+undoSchemaTwentyOne+undoSchemaTwenty+undoSchemaNineteen+undoSchemaEighteen+undoSchemaSeventeen+undoSchemaSixteen+undoSchemaFifteen+undoSchemaFourteen+undoSchemaThirteen+undoSchemaTwelve+undoSchemaEleven+undoSchemaTen+undoSchemaNine+undoSchemaEight+undoSchemaSeven+`DROP INDEX messages_wake; ALTER TABLE messages DROP COLUMN wake_attempts; ALTER TABLE messages DROP COLUMN wake_next_at; ALTER TABLE messages DROP COLUMN wake_reason; DROP TABLE work_items; DROP TABLE work_scope_revisions; DROP TABLE claim_bundles; DROP TABLE claim_resources;
 		DROP TABLE work_events; DROP TABLE work_replays; ALTER TABLE memory_stores DROP COLUMN work_counter;
 		ALTER TABLE memory_stores DROP COLUMN claim_counter; PRAGMA user_version=4`); err != nil {
 		t.Fatal(err)
@@ -1069,6 +1090,7 @@ func TestWorkSchemaFormatHeaderAndMigration(t *testing.T) {
 }
 
 func TestWorkEpochMismatchIsCorruption(t *testing.T) {
+	parallelTest(t)
 	s, _, m := workStore(t)
 	id := create(t, s, m, "epoch")
 	generation := mustStart(t, s, m, id, nil)
@@ -1079,6 +1101,7 @@ func TestWorkEpochMismatchIsCorruption(t *testing.T) {
 }
 
 func TestWorkConcurrentStartsHaveOneWriter(t *testing.T) {
+	parallelTest(t)
 	s, _, m := workStore(t)
 	id := create(t, s, m, "race")
 	var wg sync.WaitGroup
@@ -1107,6 +1130,7 @@ func TestWorkConcurrentStartsHaveOneWriter(t *testing.T) {
 }
 
 func TestWorkChangeHook(t *testing.T) {
+	parallelTest(t)
 	s, clock, m := workStore(t)
 	var mu sync.Mutex
 	calls := []string{}
@@ -1133,6 +1157,7 @@ func TestWorkChangeHook(t *testing.T) {
 }
 
 func TestWorkAPIConsumerAndRefusalDetails(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	secret, err := ReadSecret(root)
 	if err != nil {
@@ -1183,6 +1208,7 @@ func TestWorkAPIConsumerAndRefusalDetails(t *testing.T) {
 
 // An admitted item always leaves room for its funded due events and later observations.
 func TestWorkAdmittedViewKeepsRoomForDueEvents(t *testing.T) {
+	parallelTest(t)
 	s, clock, m := workStore(t)
 	out := mustWork(t, s, m, "work-create", map[string]any{"title": "size", "criteria": strings.Repeat("c", 4096),
 		"non_goals": strings.Repeat("n", 2048), "key": key(), "deadline": now(s) + 600})
@@ -1264,6 +1290,7 @@ func TestWorkQueuedRenewalCannotReviveExpiredLease(t *testing.T) {
 
 // Schema objects that this runtime does not create are refused before any write.
 func TestWorkCatalogRefusesExtraObjects(t *testing.T) {
+	parallelTest(t)
 	for name, statement := range map[string]string{
 		"index":   `CREATE INDEX unexpected_credit_index ON claim_bundles(active,overdue_credit,end_credit)`,
 		"verdict": `CREATE INDEX unexpected_verdict_index ON work_items(verdict_credit)`,
@@ -1286,7 +1313,7 @@ func TestWorkCatalogRefusesExtraObjects(t *testing.T) {
 	}
 	// An extra object in an older schema is refused before its migration.
 	s, root := testStore(t)
-	if _, err := fixtureExec(s, undoSchemaFortyOne+undoSchemaForty+undoSchemaThirtyNine+undoSchemaThirtyEight+undoSchemaThirtySeven+undoSchemaThirtySix+undoSchemaThirtyFour+undoSchemaThirtyThree+undoSchemaThirtyTwo+undoSchemaThirtyOne+undoSchemaThirty+undoSchemaTwentyNine+undoSchemaTwentyEight+undoSchemaTwentySeven+undoSchemaTwentySix+undoSchemaTwentyFive+undoSchemaTwentyFour+undoSchemaTwentyThree+undoSchemaTwentyTwo+undoSchemaTwentyOne+undoSchemaTwenty+undoSchemaNineteen+undoSchemaEighteen+undoSchemaSeventeen+undoSchemaSixteen+undoSchemaFifteen+undoSchemaFourteen+undoSchemaThirteen+undoSchemaTwelve+undoSchemaEleven+undoSchemaTen+undoSchemaNine+undoSchemaEight+undoSchemaSeven+`DROP INDEX messages_wake; ALTER TABLE messages DROP COLUMN wake_attempts; ALTER TABLE messages DROP COLUMN wake_next_at; ALTER TABLE messages DROP COLUMN wake_reason; DROP TABLE work_items; DROP TABLE work_scope_revisions; DROP TABLE claim_bundles; DROP TABLE claim_resources;
+	if _, err := fixtureExec(s, undoSchemaFortyTwo+undoSchemaFortyOne+undoSchemaForty+undoSchemaThirtyNine+undoSchemaThirtyEight+undoSchemaThirtySeven+undoSchemaThirtySix+undoSchemaThirtyFour+undoSchemaThirtyThree+undoSchemaThirtyTwo+undoSchemaThirtyOne+undoSchemaThirty+undoSchemaTwentyNine+undoSchemaTwentyEight+undoSchemaTwentySeven+undoSchemaTwentySix+undoSchemaTwentyFive+undoSchemaTwentyFour+undoSchemaTwentyThree+undoSchemaTwentyTwo+undoSchemaTwentyOne+undoSchemaTwenty+undoSchemaNineteen+undoSchemaEighteen+undoSchemaSeventeen+undoSchemaSixteen+undoSchemaFifteen+undoSchemaFourteen+undoSchemaThirteen+undoSchemaTwelve+undoSchemaEleven+undoSchemaTen+undoSchemaNine+undoSchemaEight+undoSchemaSeven+`DROP INDEX messages_wake; ALTER TABLE messages DROP COLUMN wake_attempts; ALTER TABLE messages DROP COLUMN wake_next_at; ALTER TABLE messages DROP COLUMN wake_reason; DROP TABLE work_items; DROP TABLE work_scope_revisions; DROP TABLE claim_bundles; DROP TABLE claim_resources;
 		DROP TABLE work_events; DROP TABLE work_replays; ALTER TABLE memory_stores DROP COLUMN work_counter;
 		ALTER TABLE memory_stores DROP COLUMN claim_counter; CREATE INDEX unexpected ON memory_stores(head); PRAGMA user_version=4`); err != nil {
 		t.Fatal(err)
@@ -1308,6 +1335,7 @@ func TestWorkCatalogRefusesExtraObjects(t *testing.T) {
 
 // Equivalent JSON spellings of one request replay instead of conflicting.
 func TestWorkReplayUsesDecodedContent(t *testing.T) {
+	parallelTest(t)
 	s, _, m := workStore(t)
 	fields := map[string]json.RawMessage{"title": json.RawMessage(`"t"`), "criteria": json.RawMessage(`"c"`), "non_goals": json.RawMessage(`"n"`),
 		"key": json.RawMessage(`"canonical-key"`), "deadline": json.RawMessage(`1800000600`), "proposed_assignee": json.RawMessage(`null`)}

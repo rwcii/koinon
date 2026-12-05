@@ -51,6 +51,7 @@ func noticeMessages(t *testing.T, h *linkHost, s Session) []map[string]any {
 // text; the agent's message is typed, comes from decision-board@alpha, names the card to read
 // and cannot be answered.
 func TestNoticeRoundTrip(t *testing.T) {
+	parallelTest(t)
 	_, a, b := pairedLinkHosts(t)
 	author := join(t, a.d.store, "claude", "synthetic-notice-author", "")
 	receiver := joinAs(t, b.d.store, "codex", "synthetic-notice-receiver", linkRepo(t, "recv"), "")
@@ -120,6 +121,7 @@ func TestNoticeRoundTrip(t *testing.T) {
 // A participant address keeps the notices across a holder change; an unknown name is a
 // stored refusal with its reason at the origin, never an inbox insert.
 func TestNoticeRecipientsResolveAtTheReceiver(t *testing.T) {
+	parallelTest(t)
 	_, a, b := pairedLinkHosts(t)
 	author := join(t, a.d.store, "claude", "synthetic-notice-author", "")
 	repo := linkRepo(t, "held")
@@ -161,6 +163,7 @@ func TestNoticeRecipientsResolveAtTheReceiver(t *testing.T) {
 // unsupported, direct messages still flow, and after the upgrade the notices arrive with no
 // edit, each once.
 func TestNoticeEarlierReleaseThenUpgrade(t *testing.T) {
+	parallelTest(t)
 	_, a, b := pairedLinkHosts(t)
 	a.d.link.mu.Lock()
 	a.d.link.backoff = 20 * time.Millisecond
@@ -214,6 +217,7 @@ func TestNoticeEarlierReleaseThenUpgrade(t *testing.T) {
 // A lost answer after the receiver committed: the sender sends the same sequence and digest
 // again and gets the stored result; the agent has one message.
 func TestNoticeLostAnswerAfterCommit(t *testing.T) {
+	parallelTest(t)
 	_, a, b := pairedLinkHosts(t)
 	a.d.link.mu.Lock()
 	a.d.link.backoff = 20 * time.Millisecond
@@ -251,6 +255,7 @@ func TestNoticeLostAnswerAfterCommit(t *testing.T) {
 // sent, and a verdict forwarded under the link lock queues and sends its notice without a
 // deadlock.
 func TestNoticeWorkerIdleRace(t *testing.T) {
+	parallelTest(t)
 	_, a, b := pairedLinkHosts(t)
 	author := join(t, a.d.store, "claude", "synthetic-notice-author", "")
 	receiver := joinAs(t, b.d.store, "codex", "synthetic-notice-receiver", linkRepo(t, "recv"), "")
@@ -291,6 +296,7 @@ func TestNoticeWorkerIdleRace(t *testing.T) {
 // A notice frame at every field bound, with the worst JSON escaping and the largest numbers,
 // stays far under the link's frame bound; a malformed notice is refused.
 func TestNoticeFrameBound(t *testing.T) {
+	parallelTest(t)
 	b := noticeBody{ID: strings.Repeat("f", 32), Seq: math.MaxInt64, XID: strings.Repeat("e", 32), Reference: strings.Repeat("Z", 32),
 		Recipient: strings.Repeat("<", link.MaxLocalNameBytes), Address: strings.Repeat("&", link.MaxAddressBytes), Event: "verdict",
 		Revision: math.MaxInt64, VerdictID: math.MaxInt64, Verdict: "acknowledged"}
@@ -356,6 +362,7 @@ func TestNoticeWaitsForADisconnectedComputer(t *testing.T) {
 // A dispatcher of a closed generation never drops a wake meant for the next one (review of
 // #749, 746-C2-F1): when it takes the signal, it puts it back.
 func TestNoticeClosedDispatcherKeepsTheWake(t *testing.T) {
+	parallelTest(t)
 	s, root := testStore(t)
 	d := &Daemon{store: s, root: root, notices: make(chan struct{}, 1)}
 	closed, cancel := context.WithCancel(context.Background())

@@ -59,6 +59,7 @@ var noticeText = map[string]string{
 	"context_enable_saved":      "The session's context-cycle Enable was saved.",
 	"context_threshold_saved":   "The session's own threshold was saved; 0 uses the family threshold.",
 	"context_cycle_unavailable": "Refused: no verified handoff cycle is available for this session yet.",
+	"cycle_carry_pending":       "Refused: a managed cycle is already carrying Enable to this successor.",
 	"context_enable_changed":    "Refused: the session's Enable changed since the page was loaded. Reload and try again.",
 	"not_participant":           "Refused: the session does not belong to that participant.",
 	"retired":                   "The session was retired.",
@@ -143,6 +144,121 @@ func notice(code string) string {
 		return "Refused: " + code + "."
 	}
 	return ""
+}
+
+// bulkRefusalReason is the clause a bulk notice uses for one refused session (#907).
+func bulkRefusalReason(code string) string {
+	switch code {
+	case "revision_changed":
+		return "the session changed since the page was loaded"
+	case "context_enable_changed":
+		return "the Enable changed since the page was loaded"
+	case "context_cycle_unavailable":
+		return "its cycle is unavailable"
+	case "session_not_active":
+		return "the session is not active"
+	case "maintainer_session":
+		return "the maintainer session cannot be changed"
+	case "invalid_request":
+		return "the selection was not valid"
+	case "session_not_found", "peer_not_found":
+		return "no such session"
+	default:
+		return code
+	}
+}
+
+func bulkRefusalName(name string) bool {
+	if name == "" || len(name) > 128 || strings.ContainsAny(name, "\r\n\x00") {
+		return false
+	}
+	for _, r := range name {
+		if r < 0x20 || r == 0x7f {
+			return false
+		}
+	}
+	return true
+}
+
+// bulkPartialNotice names each refused session and its reason. An empty or unreadable
+// list leaves the fixed bulk_partial text in place (#907).
+func bulkPartialNotice(refused []string) string {
+	var b strings.Builder
+	n := 0
+	extra := 0
+	for _, item := range refused {
+		i := strings.LastIndex(item, "=")
+		if i <= 0 || i == len(item)-1 {
+			continue
+		}
+		name, code := item[:i], item[i+1:]
+		if !bulkRefusalName(name) || !noticeCode.MatchString(code) {
+			continue
+		}
+		if n == 20 {
+			extra++
+			continue
+		}
+		if n == 0 {
+			b.WriteString("Some selected sessions were refused.")
+		}
+		n++
+		b.WriteString(" ")
+		b.WriteString(name)
+		b.WriteString(": ")
+		b.WriteString(bulkRefusalReason(code))
+		b.WriteString(".")
+	}
+	if n == 0 {
+		return ""
+	}
+	if extra > 0 {
+		b.WriteString(" ")
+		b.WriteString(strconv.Itoa(extra))
+		b.WriteString(" more were refused.")
+	}
+	return b.String()
+}
+
+// sessionLabel is the peer name of a known session, or family:id when that session
+// has no safe peer name. An unknown or invalid selection is the fixed label "session",
+// so the signed notice does not repeat request text.
+func (d *Daemon) sessionLabel(ctx context.Context, k Key) string {
+	const fixed = "session"
+	if !validKey(k.Family, k.ID) {
+		return fixed
+	}
+	var present int
+	err := d.store.db.QueryRowContext(ctx, `SELECT 1 FROM sessions WHERE family=? AND id=?`, k.Family, k.ID).Scan(&present)
+	if err != nil {
+		return fixed
+	}
+	var name string
+	err = d.store.db.QueryRowContext(ctx, `SELECT name FROM names WHERE kind='peer' AND family=? AND session_id=?`, k.Family, k.ID).Scan(&name)
+	if err == nil && bulkRefusalName(name) {
+		return name
+	}
+	label := k.Family + ":" + k.ID
+	if !bulkRefusalName(label) {
+		return fixed
+	}
+	return label
+}
+
+// validFence reports whether a posted session fence is empty or the hash the page shows.
+func validFence(fence string) bool {
+	if fence == "" {
+		return true
+	}
+	if len(fence) != 64 {
+		return false
+	}
+	for _, c := range fence {
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return false
+		}
+	}
+	return true
 }
 
 // done answers an action with 303 to its view and a notice code. The redirect keeps the
@@ -230,18 +346,37 @@ func (d *Daemon) dashboardActions(mux *http.ServeMux, authed func(int64, func(ht
 		run(w, r, "context-family-settings", target, "settings", nil, valid,
 			func(ctx context.Context) error { return d.store.SetContextPolicy(ctx, family, mode, threshold) }, "context_policy_saved", nil)
 	}))
+	mux.HandleFunc("POST /dashboard/actions/context-model-threshold", authed(actionFormLimit, func(w http.ResponseWriter, r *http.Request, _ string) {
+		model := strings.TrimSpace(r.PostForm.Get("model"))
+		threshold, ok := formInt(r, "threshold")
+		valid := ok && validContextModel(model) && threshold >= 0 && threshold <= 100
+		target := "context model invalid"
+		if validContextModel(model) {
+			if threshold == 0 {
+				target = "context model " + model + " threshold family"
+			} else {
+				target = "context model " + model + " threshold " + strconv.FormatInt(threshold, 10)
+			}
+		}
+		run(w, r, "context-model-threshold", target, "settings", nil, valid,
+			func(ctx context.Context) error {
+				_, err := d.store.SetContextModelThreshold(ctx, model, threshold)
+				return err
+			}, "context_policy_saved", nil)
+	}))
 	mux.HandleFunc("POST /dashboard/actions/context-enable", authed(actionFormLimit, func(w http.ResponseWriter, r *http.Request, _ string) {
 		peer, state := r.PostForm.Get("peer"), r.PostForm.Get("enabled")
 		revision, ok1 := formInt(r, "revision")
 		ifRevision, ok2 := formInt(r, "if_revision")
-		valid := ok1 && ok2 && revision > 0 && validContextPeer(peer) && (state == "on" || state == "off")
+		fence := r.PostForm.Get("fence")
+		valid := ok1 && ok2 && revision > 0 && validContextPeer(peer) && validFence(fence) && (state == "on" || state == "off")
 		target := "context enable invalid"
 		if valid {
 			target = "context enable " + peer + " " + state
 		}
 		run(w, r, "context-enable", target, "sessions", nil, valid,
 			func(ctx context.Context) error {
-				_, err := d.store.SetContextEnable(ctx, peer, revision, ifRevision, state == "on")
+				_, err := d.store.SetContextEnableShown(ctx, peer, revision, ifRevision, state == "on", fence)
 				return err
 			}, "context_enable_saved", nil)
 	}))
@@ -376,7 +511,7 @@ func (d *Daemon) dashboardActions(mux *http.ServeMux, authed func(int64, func(ht
 			done(w, r, "sessions", nil, "confirmation_required")
 			return
 		}
-		refused := 0
+		var refused []string
 		for _, value := range selected {
 			family, rest, _ := strings.Cut(value, ":")
 			i := strings.LastIndex(rest, ":")
@@ -403,11 +538,13 @@ func (d *Daemon) dashboardActions(mux *http.ServeMux, authed func(int64, func(ht
 			case action == "context-on" || action == "context-off":
 				// The page carries the Enable revision it showed for each session, so an
 				// Enable that changed since then is refused, as the single action refuses it.
+				// The fence is the address, host and pane; a plain renewal leaves it the same (#907).
 				enable, perr := strconv.ParseInt(r.PostForm.Get("enable:"+family+":"+id), 10, 64)
-				if perr != nil || enable < 0 {
+				fence := r.PostForm.Get("fence:" + family + ":" + id)
+				if perr != nil || enable < 0 || !validFence(fence) {
 					err = ErrInvalid
 				} else {
-					_, err = d.store.SetContextEnableOf(ctx, k, revision, enable, action == "context-on")
+					_, err = d.store.SetContextEnableOfShown(ctx, k, revision, enable, action == "context-on", fence)
 				}
 			case action == "retire":
 				_, err = d.store.Mutate(ctx, Mutation{Family: family, ID: id, IfRevision: revision}, true)
@@ -422,15 +559,17 @@ func (d *Daemon) dashboardActions(mux *http.ServeMux, authed func(int64, func(ht
 					code = "revision_changed"
 				}
 				d.store.auditRefusal(ctx, pending, code)
-				refused++
+				refused = append(refused, d.sessionLabel(r.Context(), k)+"="+code)
 			}
 		}
 		d.signalWorkNotices()
 		notice := "bulk_applied"
-		if refused > 0 {
+		var query url.Values
+		if len(refused) > 0 {
 			notice = "bulk_partial"
+			query = url.Values{"refused": refused, "refused_sig": {d.auth.signRefusal(refused)}}
 		}
-		done(w, r, "sessions", nil, notice)
+		done(w, r, "sessions", query, notice)
 	}))
 	mux.HandleFunc("POST /dashboard/actions/purge", authed(actionFormLimit, purge(true)))
 	mux.HandleFunc("POST /dashboard/actions/unpurge", authed(actionFormLimit, purge(false)))

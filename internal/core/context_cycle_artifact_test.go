@@ -15,6 +15,7 @@ import (
 // The facts read never blocks: a FIFO swapped in after the regular-file check is refused on
 // the opened object (#468).
 func TestHandoffFactsReadDoesNotBlockOnSwappedFIFO(t *testing.T) {
+	parallelTest(t)
 	dir := t.TempDir()
 	facts := filepath.Join(dir, handoffFacts)
 	if err := os.MkdirAll(filepath.Dir(facts), 0700); err != nil {

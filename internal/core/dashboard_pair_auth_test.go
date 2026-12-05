@@ -38,6 +38,7 @@ func mustRemoteTicket(t *testing.T, a *dashboardAuth, issuer string) string {
 }
 
 func TestRemoteTicketBoundOneTimeSession(t *testing.T) {
+	parallelTest(t)
 	a, _, issuer := pairingAuth(t)
 	token := mustRemoteTicket(t, a, issuer)
 	if _, ok, err := a.redeemRemoteTicket(token, "https://else.example.ts.net"); ok || err != nil {
@@ -70,6 +71,7 @@ func TestRemoteTicketBoundOneTimeSession(t *testing.T) {
 }
 
 func TestRemoteTicketExpiryAndRevocation(t *testing.T) {
+	parallelTest(t)
 	for _, mode := range []string{"expiry", "logout", "secret-change", "remote-disable", "restart"} {
 		t.Run(mode, func(t *testing.T) {
 			a, now, issuer := pairingAuth(t)
@@ -106,6 +108,7 @@ func TestRemoteTicketExpiryAndRevocation(t *testing.T) {
 }
 
 func TestRemoteTicketConcurrentRedeemAndRevocation(t *testing.T) {
+	parallelTest(t)
 	a, _, issuer := pairingAuth(t)
 	token := mustRemoteTicket(t, a, issuer)
 	var successes atomic.Int32
@@ -150,6 +153,7 @@ func TestRemoteTicketConcurrentRedeemAndRevocation(t *testing.T) {
 }
 
 func TestRemoteTicketOutstandingCap(t *testing.T) {
+	parallelTest(t)
 	a, now, issuer := pairingAuth(t)
 	oldest, _, err := a.newRemoteTicket("https://host.example.ts.net", issuer)
 	if err != nil {

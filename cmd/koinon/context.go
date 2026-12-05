@@ -17,8 +17,8 @@ import (
 // the family mode and threshold, a session's Enable and a session's own threshold. The
 // daemon records each change in the audit log with the origin "cli".
 func contextCommand(ctx context.Context, args []string, out io.Writer) error {
-	operands := map[string]int{"show": 0, "set": 1, "enable": 1, "disable": 1, "threshold": 2}
-	const ops = "use koinon context show, set, enable, disable or threshold"
+	operands := map[string]int{"show": 0, "set": 1, "enable": 1, "disable": 1, "threshold": 2, "model": 2}
+	const ops = "use koinon context show, set, enable, disable, threshold or model"
 	if len(args) == 0 {
 		return usageError{"invalid_request", ops}
 	}
@@ -94,6 +94,16 @@ func contextCommand(ctx context.Context, args []string, out io.Writer) error {
 			value = n
 		}
 		path, body["peer"], body["threshold"] = "/v1/context/threshold", operandList[0], value
+	case "model":
+		value := int64(0)
+		if operandList[1] != "family" {
+			n, err := strconv.ParseInt(operandList[1], 10, 64)
+			if err != nil || n < 1 || n > 100 {
+				return usageError{"invalid_request", "the threshold is a percent from 1 to 100, or family"}
+			}
+			value = n
+		}
+		path, body["model"], body["threshold"] = "/v1/context/model-threshold", operandList[0], value
 	}
 	if op == "show" {
 		if *pickupBase < 0 || *pickupBase > 1<<53-1 || *pickupWindow < 0 || *pickupWindow > 1<<53-1 ||
@@ -113,6 +123,8 @@ func contextCommand(ctx context.Context, args []string, out io.Writer) error {
 // contextShow is the reply of /v1/context/show.
 type contextShow struct {
 	Families       []core.ContextFamilyPolicy `json:"families"`
+	Models         []core.ContextModelPolicy  `json:"models,omitempty"`
+	WindowShrinks  []core.WindowShrink        `json:"window_shrinks,omitempty"`
 	Sessions       []core.ContextSessionView  `json:"sessions"`
 	NextAfter      string                     `json:"next_after,omitempty"`
 	PickupHeadroom *pickupHeadroom            `json:"pickup_headroom,omitempty"`
@@ -123,6 +135,7 @@ type pickupHeadroom struct {
 	RequiredTokens  int64  `json:"required_tokens"`
 	ThresholdTokens int64  `json:"threshold_tokens,omitempty"`
 	WindowSource    string `json:"window_source,omitempty"`
+	Stale           bool   `json:"stale,omitempty"`
 	State           string `json:"state"`
 }
 
@@ -151,6 +164,9 @@ func checkPickupHeadroom(sessions []core.ContextSessionView, peer string, base, 
 			result.State = "window_unknown"
 			return result
 		}
+		if result.WindowSource != "measured" && session.ObservationStale {
+			result.Stale = true
+		}
 		// Round up to the first token count that reaches the threshold.
 		result.ThresholdTokens = (window/100)*session.Threshold + ((window%100)*session.Threshold+99)/100
 		result.State = "fits"
@@ -176,6 +192,8 @@ func showContext(ctx context.Context, address, secret string, asJSON bool, picku
 			return err
 		}
 		all.Families = page.Families
+		all.Models = page.Models
+		all.WindowShrinks = page.WindowShrinks
 		all.Sessions = append(all.Sessions, page.Sessions...)
 		if page.NextAfter == "" {
 			break
@@ -207,6 +225,13 @@ func printContext(out io.Writer, reply contextShow) error {
 		}
 		fmt.Fprintln(out, line)
 	}
+	if len(reply.Models) > 0 {
+		fmt.Fprintln(out)
+		fmt.Fprintln(out, "MODEL                            THRESHOLD")
+		for _, m := range reply.Models {
+			fmt.Fprintf(out, "%-32s %d%%\n", m.Model, m.Threshold)
+		}
+	}
 	fmt.Fprintln(out)
 	fmt.Fprintln(out, "SESSION                          FAMILY      HANDOFF  THRESHOLD       STATE")
 	for _, s := range reply.Sessions {
@@ -237,9 +262,24 @@ func printContext(out io.Writer, reply contextShow) error {
 	if h := reply.PickupHeadroom; h != nil {
 		fmt.Fprintf(out, "\nPickup %s: %d tokens with the pickup budget", h.Peer, h.RequiredTokens)
 		if h.ThresholdTokens > 0 {
-			fmt.Fprintf(out, ", threshold %d (%s window)", h.ThresholdTokens, h.WindowSource)
+			stale := ""
+			if h.Stale {
+				stale = ", stale observation"
+			}
+			fmt.Fprintf(out, ", threshold %d (%s window%s)", h.ThresholdTokens, h.WindowSource, stale)
 		}
 		fmt.Fprintf(out, " — %s\n", h.State)
+	}
+	if len(reply.WindowShrinks) > 0 {
+		fmt.Fprintln(out)
+		for _, sh := range reply.WindowShrinks {
+			model := sh.Model
+			if model == "" {
+				model = sh.Family
+			}
+			fmt.Fprintf(out, "Effective context window shrink (%s): ~%d effective tokens vs %d reported (%.1f%% at %d tokens)\n",
+				model, sh.EffectiveTokens, sh.ReportedTokens, sh.UsedPercent, sh.OccupiedTokens)
+		}
 	}
 	return nil
 }

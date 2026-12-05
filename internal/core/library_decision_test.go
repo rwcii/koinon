@@ -28,6 +28,7 @@ func machineDecisionFixture(t *testing.T) (*Store, Key, library.Catalog, string,
 }
 
 func TestMachineDecisionCASDeclineAndLostReply(t *testing.T) {
+	parallelTest(t)
 	s, key, c, root, d := machineDecisionFixture(t)
 	ctx := context.Background()
 	first, err := s.LibraryDecision(ctx, key, c, root, 0, d)
@@ -62,6 +63,7 @@ func TestMachineDecisionCASDeclineAndLostReply(t *testing.T) {
 }
 
 func TestMachineDecisionConcurrentComparedRevision(t *testing.T) {
+	parallelTest(t)
 	s, key, c, root, d := machineDecisionFixture(t)
 	var wg sync.WaitGroup
 	errs := make(chan error, 2)
@@ -94,6 +96,7 @@ func TestMachineDecisionConcurrentComparedRevision(t *testing.T) {
 }
 
 func TestMachineDecisionRowAndOrdinaryPageCapacity(t *testing.T) {
+	parallelTest(t)
 	s, key, c, _, d := machineDecisionFixture(t)
 	ctx := context.Background()
 	for i := range maxMachineDecisions {
@@ -128,6 +131,7 @@ func TestMachineDecisionRowAndOrdinaryPageCapacity(t *testing.T) {
 }
 
 func TestMachineDecisionFollowsRootAcrossRepositories(t *testing.T) {
+	parallelTest(t)
 	s, key, c, root, d := machineDecisionFixture(t)
 	ctx := context.Background()
 	d.Choice = "declined"
@@ -154,6 +158,7 @@ func TestMachineDecisionFollowsRootAcrossRepositories(t *testing.T) {
 }
 
 func TestMachineDecisionsDoNotConsumeFundedWorkControls(t *testing.T) {
+	parallelTest(t)
 	s, caller, c, root, d := machineDecisionFixture(t)
 	ctx := context.Background()
 	m := MemoryCaller{Family: "codex", Repository: "/synthetic/library-work/.git", Consumer: "synthetic-library-worker", Name: "synthetic-library-worker"}
@@ -186,7 +191,7 @@ func TestLibrarySchemaTwentyOnePreservesPublishedSchemaTwentyState(t *testing.T)
 	m := MemoryCaller{Family: "codex", Repository: "/synthetic/migration/.git", Consumer: "synthetic-migration", Name: "synthetic-migration"}
 	note(t, s, m, MemoryRecordRequest{Type: "finding", Body: "synthetic retained schema19 note"})
 	before := rowsOf(t, s.db)
-	if _, err := s.db.Exec(undoSchemaFortyOne + undoSchemaForty + undoSchemaThirtyNine + undoSchemaThirtyEight + undoSchemaThirtySeven + undoSchemaThirtySix + undoSchemaThirtyFour + undoSchemaThirtyThree + undoSchemaThirtyTwo + undoSchemaThirtyOne + undoSchemaThirty + undoSchemaTwentyNine + undoSchemaTwentyEight + undoSchemaTwentySeven + undoSchemaTwentySix + undoSchemaTwentyFive + undoSchemaTwentyFour + undoSchemaTwentyThree + undoSchemaTwentyTwo + undoSchemaTwentyOne + `PRAGMA user_version=20`); err != nil {
+	if _, err := s.db.Exec(undoSchemaFortyTwo + undoSchemaFortyOne + undoSchemaForty + undoSchemaThirtyNine + undoSchemaThirtyEight + undoSchemaThirtySeven + undoSchemaThirtySix + undoSchemaThirtyFour + undoSchemaThirtyThree + undoSchemaThirtyTwo + undoSchemaThirtyOne + undoSchemaThirty + undoSchemaTwentyNine + undoSchemaTwentyEight + undoSchemaTwentySeven + undoSchemaTwentySix + undoSchemaTwentyFive + undoSchemaTwentyFour + undoSchemaTwentyThree + undoSchemaTwentyTwo + undoSchemaTwentyOne + `PRAGMA user_version=20`); err != nil {
 		t.Fatal(err)
 	}
 	if err := checkCatalog(s.db, 20); err != nil {

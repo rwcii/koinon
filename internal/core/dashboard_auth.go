@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
+	"encoding/binary"
 	"encoding/hex"
 	"net"
 	"net/http"
@@ -335,6 +336,38 @@ func (a *dashboardAuth) csrf(id string) string {
 	mac := hmac.New(sha256.New, a.csrfKey)
 	mac.Write([]byte(id))
 	return hex.EncodeToString(mac.Sum(nil))
+}
+
+// refusalMACPurpose derives the refusal MAC key from the dashboard key. The refusal
+// list does not use the CSRF key, so a session token cannot authenticate a notice.
+const refusalMACPurpose = "koinon-dashboard-refusal"
+
+func (a *dashboardAuth) refusalKey() []byte {
+	mac := hmac.New(sha256.New, a.csrfKey)
+	mac.Write([]byte(refusalMACPurpose))
+	return mac.Sum(nil)
+}
+
+// signRefusal covers the whole refusal list. Each item is length-prefixed, so the
+// boundary between items does not depend on the item text.
+func (a *dashboardAuth) signRefusal(items []string) string {
+	mac := hmac.New(sha256.New, a.refusalKey())
+	var n [8]byte
+	binary.BigEndian.PutUint64(n[:], uint64(len(items)))
+	mac.Write(n[:])
+	for _, item := range items {
+		binary.BigEndian.PutUint64(n[:], uint64(len(item)))
+		mac.Write(n[:])
+		mac.Write([]byte(item))
+	}
+	return hex.EncodeToString(mac.Sum(nil))
+}
+
+func (a *dashboardAuth) validRefusal(items []string, sig string) bool {
+	if sig == "" || len(items) == 0 {
+		return false
+	}
+	return subtle.ConstantTimeCompare([]byte(a.signRefusal(items)), []byte(sig)) == 1
 }
 
 func (a *dashboardAuth) validCSRF(id, token string) bool {

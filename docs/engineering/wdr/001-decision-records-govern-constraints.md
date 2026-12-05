@@ -3,7 +3,7 @@ wdr: "001"
 title: "Decision Records Govern Constraints"
 status: modified
 created: "2026-10-12"
-updated: "2026-12-03"
+updated: "2026-12-04"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -142,7 +142,7 @@ indexes from rwcii/engineering-standards at
 Upstream records, including its accepted baseline, are not Koinon decisions; a Koinon record
 can adopt one by citing it. Each series is numbered from 001 in this repository. No setup
 script or repository setting is part of this adoption. Record checks are part of the existing
-`sprint`, `peer-review` and `check` skills; the refusal review is its own gate (Decision 6).
+`sprint`, `peer-review` and `check` skills; the source review is its own gate (Decision 6).
 
 ### Alternatives Considered
 
@@ -263,7 +263,7 @@ No maintainer decision set this rule.
 A decision changes or adds its record, and other text cites that record (Decision 3). A record
 covers the case and scope that it answered. Agents judge another case on its own facts, and
 record it when it is itself significant. A change of mind supersedes the record, and later
-agents read its status. The refusal review (Decision 6) reads the actual effect of new text,
+agents read its status. The source review (Decision 6) reads the actual effect of new text,
 tests and code conditions.
 
 **Before #487:** the title was "No extrapolation". The decision also said that a decision "is
@@ -561,7 +561,7 @@ maintainer then set these requirements while the change was built (#536; the tim
 
 Every significant constraint lives in one record with its source, scope and status. Routine
 work needs no record. Other text cites records. A record covers the case it answered, and a
-refusal review checks the source of each new constraint. Each decision is recorded in the
+source review checks the source of each new constraint. Each decision is recorded in the
 document that holds its rule, with the decider's name, the date, the context and the condition
 for its review.
 
@@ -584,3 +584,4 @@ for its review.
 | 2026-12-02 | Decision 7: distinguish project rules recorded in the governing document from one-time approvals evidenced by the approved work (#828) |
 | 2026-12-02 | Decision 6: Robert Capps limited code comments to human readability and approved the #887 scope (`comment-audit`, `source-review` and `source-audit` replacing `refusal-review` and `refusal-audit`) (#887) |
 | 2026-12-03 | Decision 6: distinguish the source review name from the status context, comment kind and lens name (#887) |
+| 2026-12-04 | Rename remaining "refusal review" references in Decisions 1 and 5 and the conclusion to "source review" (#887) |

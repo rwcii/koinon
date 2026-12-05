@@ -17,6 +17,7 @@ func projectDecisionFixture(t *testing.T, m MemoryCaller) library.Decision {
 }
 
 func TestProjectLibraryReceiptDeclineRetryAndRevocation(t *testing.T) {
+	parallelTest(t)
 	s, clock, m := memoryStore(t)
 	ctx := context.Background()
 	d := projectDecisionFixture(t, m)
@@ -71,6 +72,7 @@ func TestProjectLibraryReceiptDeclineRetryAndRevocation(t *testing.T) {
 }
 
 func TestProjectLibraryReceiptBindsFamilyScopeAndBaseline(t *testing.T) {
+	parallelTest(t)
 	s, _, m := memoryStore(t)
 	d := projectDecisionFixture(t, m)
 	body, _ := d.Encode()
@@ -89,6 +91,7 @@ func TestProjectLibraryReceiptBindsFamilyScopeAndBaseline(t *testing.T) {
 }
 
 func TestLibraryHistoryFloorIgnoresUnrelatedExpiredMemory(t *testing.T) {
+	parallelTest(t)
 	s, clock, m := memoryStore(t)
 	ctx := context.Background()
 	expiry := s.clock() + 5

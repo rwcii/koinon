@@ -63,7 +63,7 @@ var viewFilters = map[string][]string{
 	"work":     {"lifecycle", "store", "item"},
 	// The decision board's status filter (#411) and looked-up item (#414); the board has no
 	// sorting.
-	"decisions": {"status", "ref"},
+	"decisions": {"status", "ref", "scope"},
 }
 
 // backLimit bounds the encoded back field: a longest supported view query, a repository

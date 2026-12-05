@@ -1,13 +1,24 @@
 #!/bin/sh
-# Post the newest preflight result of a pull request's head: one comment and the preflight
+# Post verified preflight evidence for a pull request's head: one comment and the preflight
 # commit status on that head (PDR 008, Decision 5; WDR 004, Decision 8).
 #
 # Usage: scripts/preflight-publish.sh PR
 #
-# It reads the result that scripts/preflight-run.sh wrote for the pull request's current head,
-# and refuses when there is none. When a comment for that result is already on the pull
-# request, it prints its link and posts nothing. A value that the result does not have shows as
-# "unknown". The comment ends with a koinon-review trailer for each lens (WDR 003, Decision 3).
+# It reads the results that scripts/preflight-run.sh wrote for the pull request's current head
+# and refuses when there is none. The review identity is repository, code, base, diff, check
+# rules, runner version, and model (WDR 004, Decision 8; #917). For each identity, it keeps the
+# earliest verified complete receipt (approve or reject) so a later run on the same identity
+# cannot replace it in either direction, and selects the newest identity with a verified
+# complete receipt; incomplete or damaged receipts stay ineligible. When no complete receipt
+# verifies, it publishes the newest verified incomplete receipt with a failure status (WDR 004,
+# Decision 8) and omits unverified report and usage evidence for failed lenses. When a comment
+# for that result is already on the pull request, it prints its link and posts nothing.
+# A LENS.public.md copy is used whenever that file exists, with or without a review receipt,
+# and is labelled as an author-redacted copy with its redacted blob digest and the result's
+# review_content key (never the unredacted report's blob digest, because an unsalted SHA-1
+# allows offline confirmation of redacted text). A value that the result does not have shows
+# as "unknown".
+# The comment ends with a koinon-review trailer for each lens (WDR 003, Decision 3).
 # It reads the posted status back, up to 5 times, STATUS_READBACK_DELAY seconds
 # apart (2 by default), until the newest preflight status is the one it posted, by its status
 # ID, because GitHub can show a new status a few seconds late.
@@ -33,14 +44,72 @@ if [ -z "$reports" ]; then
 	reports=$(dirname "$common")/_preflight
 fi
 dir=
+receipt_dir=
+wrong_receipt_dir=
+complete_dir=
+seen_complete_keys=
+incomplete_dir=
+last_verify_err=
+saw_receipt=false
+expected=
 for result in "$reports/$head"/*/result.json; do
-	[ -e "$result" ] && dir=$(dirname "$result")
+	[ -e "$result" ] || continue
+	if [ -z "$expected" ]; then
+		# The lens policy comes from the merge base, so the result must be for the pull request's base.
+		expected=$(git merge-base "origin/$base_ref" "$head") || die "cannot find the merge base of origin/$base_ref and $head; fetch first"
+	fi
+	candidate_dir=$(dirname "$result")
+	if jq -e 'has("schema") or has("review_content")' "$result" >/dev/null; then
+		if [ "$(jq -r .head "$result")" != "$head" ] || [ "$(jq -r .merge_base "$result")" != "$expected" ]; then
+			wrong_receipt_dir=$candidate_dir
+			continue
+		fi
+		saw_receipt=true
+		if verify_err=$(PREFLIGHT_REPORTS=$reports sh "$(dirname "$0")/preflight-run.sh" \
+			--base "origin/$base_ref" --verify-result "$result" 2>&1); then
+			if jq -e '(.lenses | type == "array" and length > 0 and all(.[]; .verdict == "approve" or .verdict == "reject"))' "$result" >/dev/null; then
+				cand_key=$(jq -r .review_content "$result")
+				case " $seen_complete_keys " in
+				*" $cand_key "*) ;;
+				*)
+					seen_complete_keys="$seen_complete_keys $cand_key"
+					complete_dir=$candidate_dir
+					;;
+				esac
+			else
+				incomplete_dir=$candidate_dir
+			fi
+		else
+			last_verify_err=$verify_err
+			receipt_dir=$candidate_dir
+		fi
+	else
+		dir=$candidate_dir
+	fi
 done
+receipt_complete=false
+if [ "$saw_receipt" = true ]; then
+	if [ -n "$complete_dir" ]; then
+		receipt_dir=$complete_dir
+		receipt_complete=true
+	elif [ -n "$incomplete_dir" ]; then
+		receipt_dir=$incomplete_dir
+	else
+		dir=$receipt_dir
+		result=$dir/result.json
+		[ "$(jq -r .head "$result")" = "$head" ] || die "the result in $dir is not for head $head"
+		[ "$(jq -r .merge_base "$result")" = "$expected" ] ||
+			die "the result in $dir was run against $(jq -r .base "$result"), not the pull request's base $base_ref; run scripts/preflight-run.sh --base origin/$base_ref"
+		[ -z "$last_verify_err" ] || printf '%s\n' "$last_verify_err" >&2
+		die "could not verify the review receipt for $head"
+	fi
+	dir=$receipt_dir
+elif [ -z "$dir" ] && [ -n "$wrong_receipt_dir" ]; then
+	dir=$wrong_receipt_dir
+fi
 [ -n "$dir" ] || die "no preflight result for head $head of pull request #$pr; run scripts/preflight-run.sh at that head"
 result=$dir/result.json
 [ "$(jq -r .head "$result")" = "$head" ] || die "the result in $dir is not for head $head"
-# The lens policy comes from the merge base, so the result must be for the pull request's base.
-expected=$(git merge-base "origin/$base_ref" "$head") || die "cannot find the merge base of origin/$base_ref and $head; fetch first"
 [ "$(jq -r .merge_base "$result")" = "$expected" ] ||
 	die "the result in $dir was run against $(jq -r .base "$result"), not the pull request's base $base_ref; run scripts/preflight-run.sh --base origin/$base_ref"
 run=$(jq -r .run "$result")
@@ -48,14 +117,32 @@ run=$(jq -r .run "$result")
 # writes is accepted.
 printf '%s\n' "$run" | grep -Eq '^[0-9]{8}T[0-9]{6}Z-[0-9]{10}$' || die "the result in $dir has an unexpected run name: $run"
 marker="<!-- koinon-preflight head=$head run=$run -->"
+if [ "$receipt_complete" = true ]; then
+	key=$(jq -r .review_content "$result")
+	marker="<!-- koinon-preflight head=$head content=$key -->"
+fi
 
 # Use the same report check as the installed catalog item (#815).
 checker=$(dirname "$0")/preflight-report-check.sh
 secrets=$(sh "$checker" --pattern secrets) || die "cannot load the report check"
-for report in "$dir"/*.md; do
-	[ -e "$report" ] || continue
-	case $report in *.prompt.md) continue ;; esac
-	sh "$checker" "$report" || die "report check failed for $report; see the check output"
+report_path() {
+	report=$dir/$1.md
+	if [ -f "$dir/$1.public.md" ]; then
+		report=$dir/$1.public.md
+	fi
+	printf '%s\n' "$report"
+}
+lens_is_failed() {
+	[ -n "$receipt_dir" ] &&
+		jq -e --arg l "$1" '.lenses[] | select(.lens == $l and .verdict == "failed")' "$result" >/dev/null
+}
+lenses=$(jq -er '.lenses[].lens | select(test("^[a-z][a-z0-9-]*$"))' "$result")
+for lens in $lenses; do
+	if lens_is_failed "$lens"; then
+		continue
+	fi
+	report=$(report_path "$lens")
+	[ ! -e "$report" ] || sh "$checker" "$report" || die "report check failed for $report; see the check output"
 done
 
 me=$(gh api user --jq .login) || die "cannot read the gh login"
@@ -136,22 +223,35 @@ trap 'exit 130' INT TERM
 	echo
 	echo "| Lens | Verdict | Tokens in | Tokens out |"
 	echo "| --- | --- | --- | --- |"
-	for lens in $(jq -r '.lenses[].lens' "$result"); do
+	for lens in $lenses; do
 		verdict=$(jq -r --arg l "$lens" '.lenses[] | select(.lens == $l) | .verdict + (if .reason != "" then " (" + .reason + ")" else "" end)' "$result")
 		tokens_in=unknown
 		tokens_out=unknown
-		if [ -f "$dir/$lens.usage.json" ]; then
+		if ! lens_is_failed "$lens" && [ -f "$dir/$lens.usage.json" ]; then
 			tokens_in=$(jq -r '.usage | if type == "object" then (.input_tokens // "unknown") else "unknown" end' "$dir/$lens.usage.json" 2>/dev/null || echo unknown)
 			tokens_out=$(jq -r '.usage | if type == "object" then (.output_tokens // "unknown") else "unknown" end' "$dir/$lens.usage.json" 2>/dev/null || echo unknown)
 		fi
 		echo "| $lens | $verdict | $tokens_in | $tokens_out |"
 	done
-	for lens in $(jq -r '.lenses[].lens' "$result"); do
+	for lens in $lenses; do
+		if lens_is_failed "$lens"; then
+			continue
+		fi
 		echo
-		echo "<details><summary>$lens report</summary>"
-		echo
-		if [ -f "$dir/$lens.md" ]; then
-			fenced "$dir/$lens.md"
+		report=$(report_path "$lens")
+		if [ -f "$dir/$lens.public.md" ]; then
+			echo "<details><summary>$lens report (author-redacted copy)</summary>"
+			echo
+			public_digest=$(git hash-object --no-filters -- "$dir/$lens.public.md")
+			review_key=$(jq -r '.review_content // "unknown"' "$result")
+			echo "Author-redacted copy of the verified \`$lens\` report (redacted blob \`$public_digest\`; receipt \`$review_key\`)."
+			echo
+		else
+			echo "<details><summary>$lens report</summary>"
+			echo
+		fi
+		if [ -f "$report" ]; then
+			fenced "$report"
 		else
 			echo "No report."
 		fi

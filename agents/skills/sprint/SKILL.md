@@ -33,7 +33,10 @@ progress owns an item in common with it (WDR 002, Decision 7). Commit the plan u
 peer-review, and publish the reviewed plan to the project's governing integration branch or
 configured integration target through the project's normal publication process at sprint start.
 Record each finding and its disposition in review.md; changed scope or tests get a bounded review.
-Build the chunks with ship and the project's Build checks, in dependency order. In the pull
+Build the chunks with ship and the project's Build checks, in dependency order. When multiple
+reviewed chunks are ready for the same integration target, they may be merged into one bundle
+pull request through the bundle path of `ship` (WDR 004, Decision 2), while keeping dependency
+order, ownership rules and exact-head reviews intact. In the pull
 request to the project's configured integration target, list every planned chunk and its state.
 Correct the plan when evidence disproves it (WDR 001, Decision 2). Reuse the issue's work item
 across chunks, and release it at a driver handoff. Finish when every criterion and its evidence

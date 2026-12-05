@@ -31,6 +31,7 @@ func networkTestInterfaces() ([]net.Addr, error) {
 }
 
 func TestDashboardNetworkAddress(t *testing.T) {
+	parallelTest(t)
 	lookup := func(_ context.Context, name string) ([]net.IPAddr, error) {
 		if name != "board.example.test" {
 			return nil, errors.New("no DNS answer")
@@ -78,6 +79,7 @@ func TestDashboardNetworkAddress(t *testing.T) {
 }
 
 func TestDashboardNetworkCertificate(t *testing.T) {
+	parallelTest(t)
 	root := t.TempDir()
 	a := DashboardAddress{Host: "board.example.test", IP: "192.0.2.10", Port: 8443}
 	first, fingerprint, err := dashboardCertificate(root, a)
@@ -124,6 +126,7 @@ func TestDashboardNetworkCertificate(t *testing.T) {
 // The production listener binds only its pinned address. This fixture redirects that bind to
 // an ephemeral loopback socket, with synthetic interface evidence; no host network is exposed.
 func TestDashboardNetworkHTTPS(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	d.store.secretCost = 1000
 	if _, err := d.changeSecret(context.Background(), "set", testSecret); err != nil {
@@ -274,6 +277,7 @@ func TestDashboardNetworkHTTPS(t *testing.T) {
 }
 
 func TestDashboardNetworkUnavailableKeepsLoopback(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	a := DashboardAddress{Host: "board.example.test", IP: "192.0.2.10", Port: 8443}
 	if err := WriteDashboardAddress(root, &a); err != nil {
@@ -312,6 +316,7 @@ func TestDashboardNetworkUnavailableKeepsLoopback(t *testing.T) {
 }
 
 func TestDashboardNetworkAddressLoss(t *testing.T) {
+	parallelTest(t)
 	root := filepath.Join(t.TempDir(), "state")
 	seedState(t, root)
 	events := make(chan map[string]any, 4)
@@ -333,16 +338,23 @@ func TestDashboardNetworkAddressLoss(t *testing.T) {
 		t.Fatal(err)
 	}
 	var lost atomic.Bool
+	var listener *net.TCPListener
 	d.startDashboardNetwork(func() ([]net.Addr, error) {
 		if lost.Load() {
 			return nil, nil
 		}
 		return networkTestInterfaces()
-	}, func(_, _ string) (net.Listener, error) { return net.Listen("tcp", "127.0.0.1:0") })
+	}, func(_, _ string) (net.Listener, error) {
+		bound, err := net.ListenTCP("tcp4", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)})
+		if err != nil {
+			return nil, err
+		}
+		listener = bound
+		return bound, nil
+	})
 	if status := d.dashboardNetworkStatus(context.Background()); status.Code != "running" {
 		t.Fatalf("initial status %+v", status)
 	}
-	networkAddress := d.networkListener.Addr().String()
 	lost.Store(true)
 	bearer, _ := ReadSecret(root)
 	for i := 0; i < 2; i++ {
@@ -369,8 +381,7 @@ func TestDashboardNetworkAddressLoss(t *testing.T) {
 		t.Fatalf("address loss logged twice: %+v", event)
 	default:
 	}
-	if conn, err := net.DialTimeout("tcp", networkAddress, time.Second); err == nil {
-		conn.Close()
-		t.Fatal("network listener stayed open after its IP disappeared")
+	if err := listener.SetDeadline(time.Time{}); !errors.Is(err, net.ErrClosed) {
+		t.Fatalf("expected a closed network listener after its IP disappeared, got %v", err)
 	}
 }

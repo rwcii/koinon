@@ -4,6 +4,7 @@ import "testing"
 
 // The arguments of an extended color are color data, never the dim attribute (#371).
 func TestSGRDim(t *testing.T) {
+	parallelTest(t)
 	for _, c := range []struct {
 		params    string
 		from, dim bool
@@ -40,6 +41,7 @@ func TestSGRDim(t *testing.T) {
 }
 
 func TestSGRReadersTruecolor(t *testing.T) {
+	parallelTest(t)
 	// The composer text after the mark, on a 24-bit background, as Codex CLI 0.162.1 drew it on
 	// macOS.
 	typed := "\x1b[0m\x1b[48;2;30;68;78m synthetic draft"

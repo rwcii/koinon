@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"html/template"
 	"io/fs"
+	"math"
 	"net/http"
 	"os"
 	"runtime/debug"
@@ -45,9 +46,10 @@ type settingsData struct {
 	Current, Default Settings
 	UpdatedAt        int64
 	// Context is each family's context policy (#196); Modes are the selectable modes.
-	Context []ContextFamilyPolicy
-	Modes   []string
-	Remote  *dashboardRemoteData
+	Context      []ContextFamilyPolicy
+	ModelContext []ContextModelPolicy
+	Modes        []string
+	Remote       *dashboardRemoteData
 	// Link is the Computers section (#670).
 	Link *LinkStatus
 }
@@ -85,14 +87,15 @@ type loginData struct {
 const loginFormLimit = 4096
 
 type dashboardPage struct {
-	View   string
-	Title  string
-	CSRF   string
-	Views  []string
-	Data   any
-	Now    time.Time
-	Notice string
-	Back   string // the view's order and filters, which its action forms return to
+	View         string
+	Title        string
+	CSRF         string
+	Views        []string
+	Data         any
+	Now          time.Time
+	Notice       string
+	UpdateNotice *LocalUpdateNotice
+	Back         string // the view's order and filters, which its action forms return to
 	// Reload makes the refresh load the whole page once its list reads again: the fault page
 	// has none of the view's actions or filters to keep (#507).
 	Reload bool
@@ -160,7 +163,10 @@ func dashboardTemplates() (map[string]*template.Template, error) {
 		},
 		"tokens": func(v *ObservedValue) string {
 			if v.UsedPercent != nil {
-				label := strconv.FormatFloat(*v.UsedPercent, 'f', 0, 64) + "% used"
+				// Truncate to tenths (trimming ".0") so 39.6% never rounds up to 40%
+				// against a 40% trigger threshold (#920).
+				floored := math.Floor(*v.UsedPercent*10) / 10
+				label := strings.TrimSuffix(strconv.FormatFloat(floored, 'f', 1, 64), ".0") + "% used"
 				if v.UsedTokens != nil && v.LimitTokens != nil {
 					label += fmt.Sprintf(" (input tokens: %d, reported window: %d tokens)", *v.UsedTokens, *v.LimitTokens)
 				}
@@ -224,7 +230,17 @@ func (d *Daemon) dashboardHandler() (http.Handler, error) {
 		}
 		page.Back = backField(page.View, r.URL.Query())
 		if page.CSRF != "" {
-			page.Notice = notice(r.URL.Query().Get("notice"))
+			code := r.URL.Query().Get("notice")
+			page.Notice = notice(code)
+			if code == "bulk_partial" {
+				items := r.URL.Query()["refused"]
+				if d.auth.validRefusal(items, r.URL.Query().Get("refused_sig")) {
+					if text := bulkPartialNotice(items); text != "" {
+						page.Notice = text
+					}
+				}
+			}
+			page.UpdateNotice = d.localUpdateNotice(r.Context())
 		}
 		// A decision action's notice shows inline on the card it changed, when the page shows it.
 		if board, ok := page.Data.(decisionsData); ok && board.cardShown() {
@@ -447,6 +463,9 @@ type sessionRow struct {
 	Observed    map[string]SessionView
 	Participant *Participant
 	Cycle       contextRow
+	// Fence is the address, host and pane the page shows, so a later plain renewal does
+	// not make Enable refuse (#907). It is a hash; the host and pane stay in the store.
+	Fence string
 }
 
 // contextRow is a session's context-cycle state as the dashboard shows it (#196): its
@@ -454,8 +473,11 @@ type sessionRow struct {
 // context source and of its confirmation. It holds no native epoch, host or pane.
 type contextRow struct {
 	Enable                ContextEnable
+	CarryPending          bool // active managed cycle is carrying Enable to this successor (#926)
 	Mode                  string
 	Threshold             int64
+	ThresholdSource       string
+	Model                 string
 	Available             bool   // the family's adapter can run this session's cycle (its Probe)
 	Unavailable           string // Probe's fixed reason when it cannot
 	UnavailableStep       string // the action that removes that reason, such as the install command, or ""
@@ -485,69 +507,128 @@ type contextRow struct {
 // contextRowOf selects a session's trigger state from the stored policy and evidence. It
 // writes nothing and marks no latch.
 func (s *Store) contextRowOf(session Session, enable ContextEnable, now int64) contextRow {
+	return s.contextRowWithCycles(context.Background(), session, enable, now, nil)
+}
+
+func (s *Store) contextRowWithCycles(ctx context.Context, session Session, enable ContextEnable, now int64, page *dashboardCycles) contextRow {
 	k := Key{session.Family, session.ID}
-	policy := s.sessionContextPolicy(session.Family, enable)
+	policy, thresholdSource, observedModel := s.sessionContextPolicyWithSource(k, enable, now)
 	evidence := s.contextEvidence(k)
+	// Take the read-time clock after reading evidence so a status-line refresh arriving
+	// between listing start and contextEvidence does not look future-dated (#910).
+	rowNow := max(now, s.now().UnixMilli())
 	s.observed.mu.Lock()
 	latched := s.latches.latched(k, evidence, policy.Threshold)
 	s.observed.mu.Unlock()
-	probe := contextCycleProbe(s, context.Background(), k)
+	probe := contextCycleProbe(s, ctx, k)
 	available := probe.Reason == ""
-	conflict, _ := overwatchNameHeld(context.Background(), s.db)
-	awaiting, _ := awaitingRead(context.Background(), s.db, k, enable.Revision, evidence.Epoch)
+	var conflict, awaiting bool
+	if page != nil {
+		conflict = page.conflict
+		retry, ok := page.kept[k]
+		awaiting = ok && retry.revision == enable.Revision && (evidence.Epoch == "" || evidence.Epoch == retry.epoch)
+	} else {
+		conflict, _ = overwatchNameHeld(ctx, s.db)
+		awaiting, _ = awaitingRead(ctx, s.db, k, enable.Revision, evidence.Epoch)
+	}
 	eligible, reason := SelectContextTrigger(ContextTriggerInput{Active: session.State == "active", Enabled: enable.Enabled, Policy: policy,
-		CycleAvailable: available, OverwatchConflict: conflict, Evidence: evidence, Now: now, LatchedEpoch: latched, AwaitingRead: awaiting})
-	row := contextRow{Enable: enable, Mode: policy.Mode, Threshold: policy.Threshold, Available: available, Unavailable: probe.Reason,
+		CycleAvailable: available, OverwatchConflict: conflict, Evidence: evidence, Now: rowNow, LatchedEpoch: latched, AwaitingRead: awaiting})
+	row := contextRow{Enable: enable, Mode: policy.Mode, Threshold: policy.Threshold, ThresholdSource: thresholdSource, Model: observedModel,
+		Available: available, Unavailable: probe.Reason,
 		UnavailableStep: probe.Step, Pickup: probe.Entry, Eligible: eligible, Reason: reason, SourceAge: -1, ConfirmAge: -1}
 	if evidence.Found {
-		row.SourceAge, row.ConfirmAge = max(0, now-evidence.SourceAt)/1000, max(0, now-evidence.ConfirmedAt)/1000
+		row.SourceAge, row.ConfirmAge = max(0, rowNow-evidence.SourceAt)/1000, max(0, rowNow-evidence.ConfirmedAt)/1000
 	}
-	if cycles, err := cyclesWhere(context.Background(), s.db, `family=? AND (session_id=? OR successor_id=?) ORDER BY created_at DESC LIMIT 1`,
+	var selected dashboardCycleRow
+	if page != nil {
+		selected = page.rows[k]
+	} else if cycles, err := cyclesWhere(ctx, s.db, `family=? AND (session_id=? OR successor_id=?) ORDER BY created_at DESC LIMIT 1`,
 		session.Family, session.ID, session.ID); err == nil && len(cycles) > 0 {
-		role := "requester"
-		if cycles[0].SessionID != session.ID {
-			role = "successor"
+		selected.cycle = cycles[0]
+	} else if session.State == "active" && !enable.Enabled {
+		if pending, err := s.pendingCarryCycle(ctx, s.db, k, now); err == nil && pending != nil {
+			selected = dashboardCycleRow{cycle: *pending, pending: true}
 		}
-		if v, err := cycles[0].view(context.Background(), s.db, role); err == nil {
-			row.Managed = &v
-			if role == "requester" {
-				if blocked, err := draftBlockedCycles(context.Background(), s.db); err == nil {
-					if blocked[k] == v.ID {
-						row.DraftBlocks = draftBlockedText
+	}
+
+	cycle := selected.cycle
+	if cycle.ID == "" {
+		return row
+	}
+	row.CarryPending = selected.pending
+	role := "requester"
+	if cycle.SessionID != session.ID {
+		role = "successor"
+	}
+	var view CycleView
+	if page != nil {
+		view = page.view(cycle, role)
+	} else {
+		var err error
+		view, err = cycle.view(ctx, s.db, role)
+		if err != nil {
+			return row
+		}
+	}
+	row.Managed = &view
+	if role == "requester" {
+		blocked := ""
+		if page != nil {
+			blocked = page.blocked[k]
+		} else if waiting, err := draftBlockedCycles(ctx, s.db); err == nil {
+			blocked = waiting[k]
+		}
+		if blocked == view.ID {
+			row.DraftBlocks = draftBlockedText
+		}
+		if view.State == cycleWaitingReady && cycle.Family == "claude" {
+			row.Subagents = "unknown"
+			requested := cycle.CreatedAt
+			known := true
+			if page != nil {
+				found := false
+				for _, e := range view.Events {
+					if e.Stage == cycleWaitingReady && strings.HasPrefix(e.Reason, "not_idle.") {
+						if !found || e.At > requested {
+							requested = e.At
+							found = true
+						}
 					}
 				}
+			} else {
+				var err error
+				requested, err = cycleRequestedAt(ctx, s.db, cycle)
+				known = err == nil
 			}
-			if v.State == cycleWaitingReady && role == "requester" && cycles[0].Family == "claude" {
-				row.Subagents = "unknown"
-				if requested, err := cycleRequestedAt(context.Background(), s.db, cycles[0]); err == nil {
-					if n, err := claudeRunningSubagents(s.cycleTarget(context.Background(), cycles[0]), requested); err == nil {
-						row.Subagents = strconv.Itoa(n)
-					}
+			if known {
+				if n, err := claudeRunningSubagents(s.cycleTarget(ctx, cycle), requested); err == nil {
+					row.Subagents = strconv.Itoa(n)
 				}
 			}
-			if _, hostless := cycleAdapterOf(cycles[0].Family).(HostlessAdapter); hostless && cycles[0].SuccessorEpoch != "" {
-				row.CreatedSession = cycles[0].SuccessorEpoch
-				// Only a valid loopback origin is shown, as the wake would use it.
-				if t := s.cycleTarget(context.Background(), cycles[0]); t.deepSeek != nil {
-					if u, _, err := deepSeekDestination(context.Background(), t.deepSeek.DSHURL); err == nil {
-						row.HarnessOrigin = u.Scheme + "://" + u.Host
-					}
-				}
+		}
+	}
+	if _, hostless := cycleAdapterOf(cycle.Family).(HostlessAdapter); !selected.pending && hostless && cycle.SuccessorEpoch != "" {
+		row.CreatedSession = cycle.SuccessorEpoch
+		// Only a valid loopback origin is shown, as the wake would use it.
+		if t := s.cycleTarget(ctx, cycle); t.deepSeek != nil {
+			if u, _, err := deepSeekDestination(ctx, t.deepSeek.DSHURL); err == nil {
+				row.HarnessOrigin = u.Scheme + "://" + u.Host
 			}
-			if v.State == cycleWaitingPrompt {
-				// A pickup's prompt wait can show no dialog between two (#520).
-				if dialog, err := s.CycleDialogOf(context.Background(), v.ID); err == nil && dialog.Digest != "" {
-					row.Dialog = &dialog
-				}
-			}
+		}
+	}
+	if view.State == cycleWaitingPrompt {
+		// A pickup's prompt wait can show no dialog between two (#520).
+		if dialog, err := s.CycleDialogOf(ctx, view.ID); err == nil && dialog.Digest != "" {
+			row.Dialog = &dialog
 		}
 	}
 	return row
 }
 
 type sessionsData struct {
-	Rows   []sessionRow
-	Search string
+	Rows          []sessionRow
+	WindowShrinks []WindowShrink
+	Search        string
 	// Status is the status filter shown ("" is all); the counts stay totals under it.
 	Status string
 	Counts map[string]int64
@@ -605,15 +686,17 @@ type storesData struct {
 }
 
 type healthData struct {
-	Started   time.Time
-	Revision  string
-	Schema    int
-	Listeners []string
-	Sessions  map[string]int64
-	Storage   StorageStatus
-	Sweep     map[string]any
-	Wake      map[string]any
-	Retention RetentionStatus
+	Started       time.Time
+	Revision      string
+	Schema        int
+	Listeners     []string
+	Sessions      map[string]int64
+	WindowShrinks []WindowShrink
+	Storage       StorageStatus
+	Sweep         map[string]any
+	Wake          map[string]any
+	Retention     RetentionStatus
+	Update        *LocalUpdateNotice
 }
 
 // dashboardData reads one view's state. Every query is bounded and read-only.
@@ -665,13 +748,22 @@ func (d *Daemon) dashboardData(r *http.Request, view string) (any, error) {
 		if err != nil {
 			return nil, err
 		}
+		pins, err := d.store.sessionHostPins(ctx)
+		if err != nil {
+			return nil, err
+		}
+		cycles, err := d.store.dashboardCycles(ctx, sessions, enables, pins)
+		if err != nil {
+			return nil, err
+		}
 		now := d.store.now().UnixMilli()
-		result := sessionsData{Rows: make([]sessionRow, 0, len(sessions)), Search: q.Get("q"), Status: q.Get("status"), Counts: counts,
+		result := sessionsData{Rows: make([]sessionRow, 0, len(sessions)), WindowShrinks: d.store.WindowShrinks(), Search: q.Get("q"), Status: q.Get("status"), Counts: counts,
 			Family: q.Get("family"), Families: families, Sort: order, Next: next,
 			Computers: remoteGroups(d.remoteRows())}
 		for _, s := range sessions {
 			result.Rows = append(result.Rows, sessionRow{Session: s, Work: claims[s.Family+":"+s.ID], Observed: d.store.sessionObservations(pull, s), Participant: byAddress[s.Address],
-				Cycle: d.store.contextRowOf(s, enables[Key{s.Family, s.ID}], now)})
+				Cycle: d.store.contextRowWithCycles(ctx, s, enables[Key{s.Family, s.ID}], now, &cycles),
+				Fence: sessionFence(s.Address, pins[Key{s.Family, s.ID}])})
 		}
 		return result, nil
 	case "rooms":
@@ -701,7 +793,8 @@ func (d *Daemon) dashboardData(r *http.Request, view string) (any, error) {
 			linkState = d.dashboardLinkState(ctx)
 		}
 		return settingsData{Current: d.store.Settings(), Default: DefaultSettings, UpdatedAt: at, Context: d.store.ContextPolicy(),
-			Modes: []string{ContextObserve, ContextNativeCompaction, ContextHandoffCycle}, Link: linkState}, err
+			ModelContext: d.store.ContextModelPolicies(),
+			Modes:        []string{ContextObserve, ContextNativeCompaction, ContextHandoffCycle}, Link: linkState}, err
 	case "decisions":
 		return d.store.dashboardDecisions(ctx, q)
 	case "audit":
@@ -776,7 +869,8 @@ func (d *Daemon) dashboardData(r *http.Request, view string) (any, error) {
 			return nil, err
 		}
 		return healthData{Started: d.started, Revision: buildRevision(), Schema: schemaVersion, Listeners: d.Addresses(),
-			Sessions: counts, Storage: storage, Sweep: sweep, Wake: wake, Retention: retention}, nil
+			Sessions: counts, WindowShrinks: d.store.WindowShrinks(), Storage: storage, Sweep: sweep, Wake: wake, Retention: retention,
+			Update: d.localUpdateNotice(ctx)}, nil
 	}
 }
 

@@ -80,6 +80,7 @@ func roomNotices(t *testing.T, s *Store, inbox Key) []Message {
 }
 
 func TestRoomMembershipNoticesAndQueries(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	ctx := context.Background()
 	repo := namedRepo(t, "koinon")
@@ -181,6 +182,7 @@ func TestRoomMembershipNoticesAndQueries(t *testing.T) {
 // A participant membership follows the verified holder: the successor reads the roster and
 // the fenced former holder cannot. Native expiry keeps the membership, shown inactive.
 func TestRoomMembershipFollowsTheParticipantHolder(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	ctx := context.Background()
 	repo := namedRepo(t, "koinon")
@@ -249,6 +251,7 @@ func TestRoomMembershipFollowsTheParticipantHolder(t *testing.T) {
 
 // Every supported family can be a member; a guessed or inactive caller is refused.
 func TestRoomMembersOfEveryFamily(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	ctx := context.Background()
 	room := mustRoom(t, s, "synthetic families")
@@ -268,6 +271,7 @@ func TestRoomMembersOfEveryFamily(t *testing.T) {
 }
 
 func TestRoomRefusalsLeaveNothing(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	clock := time.Unix(1000, 0)
 	s.now = func() time.Time { return clock }
@@ -298,6 +302,7 @@ func TestRoomRefusalsLeaveNothing(t *testing.T) {
 // A repeated create returns the room and changes nothing; another name under the same key
 // is refused. A new room stores no allowance (#493, item 4).
 func TestRoomCreateRepeat(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	room := mustRoom(t, s, "synthetic repeat")
 	if again, err := s.CreateRoom(roomCtx("room-create"), "key-synthetic repeat", "synthetic repeat"); err != nil || again != room {
@@ -314,6 +319,7 @@ func TestRoomCreateRepeat(t *testing.T) {
 }
 
 func TestRoomLimits(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	room := mustRoom(t, s, "synthetic limits")
 	for i := 1; i < maxRooms; i++ {
@@ -369,6 +375,7 @@ func TestRoomLimits(t *testing.T) {
 // At the ordinary ceiling an add is refused with nothing written: no membership, revision,
 // notice or accepted audit.
 func TestRoomAddAtTheStorageCeiling(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	ctx := context.Background()
 	room := mustRoom(t, s, "synthetic ceiling")
@@ -389,6 +396,7 @@ func TestRoomAddAtTheStorageCeiling(t *testing.T) {
 
 // Concurrent adds and removes serialize: each change has its own revision.
 func TestRoomConcurrentChanges(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	room := mustRoom(t, s, "synthetic race")
 	var members []Session
@@ -429,6 +437,7 @@ func TestRoomConcurrentChanges(t *testing.T) {
 // A schema 16 store (develop d95fac8) gains the room tables without changing its messages,
 // sessions, cursors, claims or names; the steps from schema 18 alone do the same.
 func TestRoomsUpgradeKeepsExistingState(t *testing.T) {
+	parallelTest(t)
 	root := loadFixtureFile(t, "d95fac8.sql")
 	s, err := openStore(root)
 	if err != nil {
@@ -439,7 +448,7 @@ func TestRoomsUpgradeKeepsExistingState(t *testing.T) {
 		t.Fatal("fixture was not migrated")
 	}
 	rows := rowsOf(t, s.db)
-	if _, err := fixtureExec(s, undoSchemaFortyOne+undoSchemaForty+undoSchemaThirtyNine+undoSchemaThirtyEight+undoSchemaThirtySeven+undoSchemaThirtySix+undoSchemaThirtyFour+undoSchemaThirtyThree+undoSchemaThirtyTwo+undoSchemaThirtyOne+undoSchemaThirty+undoSchemaTwentyNine+undoSchemaTwentyEight+undoSchemaTwentySeven+undoSchemaTwentySix+undoSchemaTwentyFive+undoSchemaTwentyFour+undoSchemaTwentyThree+undoSchemaTwentyTwo+undoSchemaTwentyOne+undoSchemaTwenty+undoSchemaNineteen+`PRAGMA user_version=18`); err != nil {
+	if _, err := fixtureExec(s, undoSchemaFortyTwo+undoSchemaFortyOne+undoSchemaForty+undoSchemaThirtyNine+undoSchemaThirtyEight+undoSchemaThirtySeven+undoSchemaThirtySix+undoSchemaThirtyFour+undoSchemaThirtyThree+undoSchemaThirtyTwo+undoSchemaThirtyOne+undoSchemaThirty+undoSchemaTwentyNine+undoSchemaTwentyEight+undoSchemaTwentySeven+undoSchemaTwentySix+undoSchemaTwentyFive+undoSchemaTwentyFour+undoSchemaTwentyThree+undoSchemaTwentyTwo+undoSchemaTwentyOne+undoSchemaTwenty+undoSchemaNineteen+`PRAGMA user_version=18`); err != nil {
 		t.Fatal(err)
 	}
 	if err := checkCatalog(s.db, 18); err != nil {
@@ -459,6 +468,7 @@ func TestRoomsUpgradeKeepsExistingState(t *testing.T) {
 // The dashboard's room actions require login, origin and CSRF; each answers a notice and
 // records one audit record. The page renders names and peer names as inert text.
 func TestDashboardRoomActions(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	s := d.store
 	member := join(t, s, "codex", "synthetic-member", "")
@@ -529,6 +539,7 @@ func TestDashboardRoomActions(t *testing.T) {
 // The room routes answer DeepSeek's registered command caller and refuse a guessed one,
 // an unknown field and a non-member; inbox reads return the typed room field.
 func TestRoomRoutes(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	secret, err := ReadSecret(root)
 	if err != nil {

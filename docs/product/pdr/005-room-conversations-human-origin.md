@@ -3,7 +3,7 @@ pdr: "005"
 title: "Room Conversations and Human Origin"
 status: modified
 created: "2026-10-12"
-updated: "2026-12-03"
+updated: "2026-12-04"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -352,6 +352,15 @@ The implemented #852 design made these choices, with Codex implementing and Clau
   The runner disables redirects and uses the `gh` credential helper. Git 2.32 introduced
   `GIT_CONFIG_GLOBAL`, so `verdict exec` requires that version for pushes. These design
   choices apply to `verdict exec` pushes. [Issue #852](https://github.com/rwcii/koinon/issues/852)
+- **Same-user trust boundary (#860).** The agents' executor design treats a dashboard
+  verdict as approval within the same-user boundary of [ADR 001](../../architecture/adr/001-native-identity-local-runtime-trust.md),
+  Decision 2, and [PDR 009](009-maintainer-secret-and-mcp-mode.md), Decision 1. A process
+  running as the maintainer's OS user can act within that boundary. A verdict can therefore
+  authorize the supported GitHub merge or push through the daemon's local GitHub CLI login.
+  The executor checks the approved command and target within the boundary.
+- **Audit attribution (#860).** A verdict-exec start records the peer name of the verified
+  calling session when process ancestry supports it. Otherwise it records `by cli`. The
+  attribution helps trace runs. The approved card and target establish authorization.
 
 **Command binding (#852).**
 
@@ -599,3 +608,4 @@ questions and continue the work that can proceed (#870).
 | 2026-12-02 | Decision 3: document the item-card status checks and shared credential format coverage (#852, #802) |
 | 2026-12-03 | Decision 5: quote the approved primer and public-text rules (#870) |
 | 2026-12-03 | Decision 3: record Codex command review outcomes for an approved source transfer and a reviewed-head merge (#893) |
+| 2026-12-04 | Decision 3: describe how the executor uses the same-user boundary for GitHub writes and records caller attribution (#860) |

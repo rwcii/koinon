@@ -3,7 +3,7 @@ pdr: "003"
 title: "Runtime Installation and Recovery"
 status: draft
 created: "2026-10-12"
-updated: "2026-12-03"
+updated: "2026-12-05"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -406,8 +406,117 @@ and Decision 6 gives what it then reports.
   are not part of the quoted approval.
 - **Skill scope (the authors' implementation design):** #853 changes both review skills to refer to the installed family guide.
   The Antigravity guide gives the managed forms. No raw Antigravity cleanup grants were
-  offered, and #853 leaves the other families' guides unchanged; worktree cleanup for the
-  other families is tracked in open [issue #836](https://github.com/rwcii/koinon/issues/836).
+  offered, and #853 leaves the other families' guides unchanged. The #836 decision below
+  extends the same checkout and its cleanup permissions to every family.
+
+**Review checkout cleanup for every family (#836)**
+
+- **Decided by:** Robert Capps.
+- **Date:** 2026-11-28.
+- **Context:** Review, recheck, observer and repair checkouts were left in place after the
+  report. On one host the linked worktrees filled a temporary directory.
+  `scripts/preflight-run.sh` already removes its own frozen worktree, so that script is
+  unchanged. The other skills that make a checkout did not remove it when the report was
+  recorded, and each family chose its own directory. Antigravity already uses
+  `koinon review-worktree` under `~/.cache/koinon/review-worktrees` (#853). The question was
+  how to give all checkout-producing workflows prompt cleanup. The options were to keep
+  family-specific locations and cleanup or reuse the managed location and commands.
+- **Decision:** Robert Capps, 2026-11-28
+  ([issue #836](https://github.com/rwcii/koinon/issues/836#issuecomment-7246192685)):
+  "Update all skills and processes that generate worktrees. Make sure the deployed
+  permissions include the rights to perform these cleanups." On the permission set he
+  wrote, "The included permissions set should also provide the required permissions to
+  actually complete the cleanup"
+  ([comment](https://github.com/rwcii/koinon/issues/836#issuecomment-7246175778)).
+- **Agents' implementation design:** The ignored-content check ("So before it removes a tree,
+  the agent looks for ignored content with `git status --ignored --short`. It keeps a tree
+  whose ignored content must not be lost, and names that tree in its report.", posted under
+  the maintainer's `rwcii` login on 2026-11-28 in
+  [comment 7246216794](https://github.com/rwcii/koinon/issues/836#issuecomment-7246216794))
+  is agents' design rather than Robert Capps's own text. Every family makes a review, recheck,
+  observer or repair checkout with `koinon review-worktree add` from the source workspace. The
+  checkout is
+  under `~/.cache/koinon/review-worktrees`. The skill that made it runs
+  `koinon review-worktree remove ID` in the same step that records the report. That command
+  runs `git status --ignored --short`, checks whether any live process is using the checkout,
+  and then runs `git worktree remove` on the exact checkout, with no `--force` and no `rm`.
+  A checkout with changes, untracked files, ignored files, or a live process using it
+  stays, and the report names it. Known harness files inside the managed checkout are removed
+  first with `koinon review-worktree clean ID PATH`, which enforces canonical containment
+  inside that exact checkout and refuses path traversal, symlinks, `.git` and tracked files.
+  The checkout directory is not removed with `rm`. When Git reports that working trees
+  containing submodules cannot be moved or removed, or a process is using the checkout, the
+  checkout stays and the report names its path. On macOS, `lsof` stderr with no process line
+  leaves the live-use check unresolved, so the checkout stays and the report names it,
+  except a can't-stat warning whose path is disjoint from the checkout. That warning is
+  ignored. A following line is ignored with it only when the trimmed text is exactly
+  `Output information may be incomplete.` or `assuming "dev=HEX" from mount table`.
+  A blank line or any other line ends that warning and still leaves the checkout (#938).
+  A removal started inside the review checkout asks the caller to retry from the source workspace.
+  A quiet exit 1 is treated as no match, which also covers a failure with no diagnostic. On
+  Linux the live-use check covers the working directories, executables, mapped files, and
+  file descriptors it can read through `/proc` (#939). It cannot rule out use by processes
+  hidden by the operating system.
+  After a merge, ship and sprint closeout remove the item's review checkouts, run
+  `git worktree prune` once, and report the count from `git worktree list`. Coordinate reports
+  that count for each repository that has a team. Install and setup offer `git worktree prune`
+  and `git worktree list` for every family. Codex gets `koinon review-worktree` prefix rules
+  for `add`, `clean`, `remove` and `delete-branch`. Claude and OpenCode offer a wildcard for arguments
+  to the managed command, and Grok recommends the corresponding launch rule. Those wildcards
+  also cover `apply` and `checkout`. Antigravity install and setup offer four anchored
+  cleanup rules for `add`, `clean`, `remove` and `delete-branch`. Its opt-in review-session
+  settings retain the four #853 rules for `add`, `remove`, `apply` and `checkout`.
+  The `delete-branch` subcommand checks one literal local branch name and whether its tip is
+  an ancestor of the source workspace's `HEAD`. It then runs `git branch -d -- NAME`, which
+  keeps a branch checked out in any worktree. A matching upstream alone is insufficient.
+  The permissions cover this operation for ordinary merges. The Antigravity opt-in session
+  keeps its denial of raw `git worktree add` and `git worktree remove`.
+- **Reason and scope:** One fixed directory and managed `clean`/`remove` commands let narrow
+  per-family permissions cover checkout and scratch cleanup without a general shell `rm` rule
+  that could escape via path traversal or symlinks. `git worktree remove` deletes ignored
+  folders with no warning and removes clean checkouts even when a process holds them as cwd,
+  so the status and live-use checks come first. An `lsof` warning can mean that part of a
+  checkout was inaccessible to the probe. Starting removal from the source workspace keeps
+  the caller outside the directory being removed. The [issue's closeout list](https://github.com/rwcii/koinon/issues/836)
+  covers review checkouts and their scratch files, the item's merged local branches, and
+  `git worktree prune`.
+
+**Automatic branch cleanup at closeout (#927)**
+
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-04 15:25:29 UTC (decision board, revision 1, “Approved”).
+- **Context:** The #836 closeout list includes merged local branches along with review
+  checkouts and scratch files. Koinon squash-merges pull requests, which can leave the work
+  branch tip outside the target branch's ancestry. The question was which cleanup actions
+  should ship in the bundle.
+- **Decision:** Robert approved “Defer automatic closeout branch deletion to #927 and keep
+  checkout cleanup in the bundle.” The approved scope says “Ship and sprint closeout remove
+  the item's review checkouts, prune worktrees and report the count” and “Keep the standalone
+  managed command for a local branch merged into source HEAD.” It says to “Leave automatic
+  branch deletion out of closeout until #927 can verify that the PR for the local head merged.”
+- **Reason and scope:** Squash merges do not establish the ancestry that the standalone
+  `koinon review-worktree delete-branch NAME` command requires. An upstream match can occur
+  while a pull request is open. Removing the item's review checkouts and known harness
+  scratch, pruning worktrees once, and reporting the linked worktree count address the
+  existing backlog.
+- **Review when:** [#927](https://github.com/rwcii/koinon/issues/927) can verify that the pull
+  request for the exact local branch head merged.
+
+**Guarded Codex `hooks.json` writes (#904 — agents' design)**
+
+- **Status and source:** No maintainer decision found; **agents' design** (2026-12-04,
+  [issue #904](https://github.com/rwcii/koinon/issues/904)).
+- **Context:** `koinon setup codex` and removal previously read and atomically replaced
+  `$CODEX_HOME/hooks.json` through `os.ReadFile` and `writeFile`, which follows a symlink on
+  read and replaces the symlink with a plain file on rename. The options were keeping raw
+  rewrites or reusing the guarded settings reader/writer (`statusLine.readRaw` / `writeRaw`)
+  already used for Claude settings.
+- **Design and reason:** `internal/setup/codex_hooks.go` reads and writes `$CODEX_HOME/hooks.json`
+  through the guarded settings helper: unsafe paths — a symbolic link (`settings_symlink`) or a
+  non-regular, non-owned, or oversized file (`settings_unsafe`) — are refused before replacement,
+  and a detected conflicting edit (`settings_conflict`) is kept. An atomic replace would
+  otherwise turn a managed symlink (such as a dotfiles link) into a plain file, or overwrite an
+  unsafe or concurrently edited file. Scope is Codex hook installation and removal.
 
 **Antigravity deny prefix follow-up (#853)**
 
@@ -445,6 +554,78 @@ and Decision 6 gives what it then reports.
   `git worktree list`, and `git diff-tree HEAD` did not match the deny set.
 - **Review when:** Antigravity changes its matching, settings precedence or working-directory
   support.
+
+**Local update notification and on-request release check (#782).**
+
+- **Decided by:** Robert Capps (direction and approved scope); exact field names, build-info
+  matching, and SemVer comparison details below are **agents' design**.
+- **Date:** 2026-12-02 15:38:29 UTC (decision board, revision 2, “Approved”).
+- **Context:** On 2026-11-20 a Mac ran a v0.13.2 system daemon while Homebrew held v0.13.3,
+  and Robert Capps asked to file an issue for an "update Available" notification. `koinon
+  status` printed only the daemon's own version, the dashboard showed no update notice, and
+  the loopback daemon made no outbound release requests. The options were local mismatch
+  detection in `koinon status` and the dashboard plus on-request `koinon version --check`,
+  a daemon timer checking GitHub or Homebrew, `koinon status` only with no dashboard notice,
+  or having the dashboard run the installation planner.
+- **Decision:** Robert Capps's decision-board verdict was “Approved” (revision 2) on “Show a
+  local Koinon binary that differs from the running daemon in `koinon status` and the
+  dashboard; check for a published release only on request.” The approved recommendation
+  states: “1. `koinon status`: it adds the CLI version. When that differs from the daemon's,
+  it adds a mismatch field and the exact step from the same planner as `koinon install
+  --plan`. 2. Dashboard: at start the daemon records the path, sha256 and version of its own
+  binary. A dashboard read only reads files at the known install paths (its own path, the
+  Homebrew target, the macOS system copy). It counts only a real Koinon binary, by its Go
+  build info. When one differs, the header shows a short notice, and Health shows the path,
+  the version when the file holds it, and the command `koinon install --plan`. The dashboard
+  runs no program and makes no network request. 3. Published release: only on request,
+  `koinon version --check`. It compares by release order: a newer local build is not 'update
+  available'. 4. The guide and the agents' inboxes get nothing.”
+- **Agents' design:** `koinon status` adds `cli_version`, `version_mismatch: true`, and
+  `next_step` derived from `install.PlanSteps` with the same planner inputs as `koinon install
+  --plan` (`Version`, explicit `--state-dir`, source/Homebrew opt path, and `--system`
+  selection). At startup, before serving, the daemon records its own executable's path,
+  SHA-256 (from `/proc/self/exe` on Linux, `os.Executable` elsewhere), and compiled version.
+  On dashboard reads, it hashes only recognized Koinon binaries at known installation paths
+  (its own recorded path, user install paths, Homebrew opt/bin targets, and the macOS system
+  copy) whose `debug/buildinfo` matches `BuildInfo.Path == github.com/rwcii/koinon/cmd/koinon`
+  and `Main.Path == github.com/rwcii/koinon`, ignoring wrappers or other files and treating
+  Go pseudo-versions as no version. Dashboard reads run for every daemon build including
+  development builds; when a candidate's SHA-256 differs (including an in-place replacement or
+  after the original path is removed — partially superseded for other known paths by the
+  2026-12-05 `#936` decision below), the header shows `Local binary differs from the running
+  daemon` and Health shows `Local binary` with the path, version when available, and
+  `koinon install --plan`. `koinon version --check` reports `latest_release` and
+  `update_available` using SemVer 2.0.0 precedence (newer local builds and development builds
+  report `update_available: false`).
+- **Reason and scope:** Local comparison catches the binary-vs-daemon mismatch immediately
+  without adding outbound daemon traffic or executing programs during a dashboard read.
+  Limits: the dashboard shows `koinon install --plan` rather than the exact install step
+  (`koinon status` gives the exact step), and a new upstream release appears only on explicit
+  request or after `brew upgrade`.
+
+**Local-binary notice on other known paths (#936).**
+
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-05 06:47:09 UTC (decision board, revision 1, “Approved”).
+- **Context:** Under the 2026-12-02 `#782` scope, any recognized Koinon binary on a known
+  path with a different SHA-256 showed the dashboard local-binary notice. An older install
+  left on another known path (for example `/usr/local/bin/koinon` next to a newer install)
+  kept the notice on every dashboard page even when `koinon install --plan` reported the
+  running install as current, so no install step could clear it. The options were keeping
+  the `#782` scope, showing another path when its version is not lower, or showing another
+  path only when its version is strictly higher.
+- **Decision:** Robert Capps's decision-board verdict was “Approved” (revision 1, 2026-12-05
+  06:47:09 UTC) on “Show the local-binary notice for a binary on another path only when its
+  version is higher (#936).” The approved recommendation states: “1. At the daemon's own
+  install path, keep the digest check. A replaced binary at that path still shows the notice.
+  2. At another known path, show the binary only when its version is higher than the daemon's
+  version. 3. At another known path, do not show a binary with a lower, equal or unknown
+  version. 4. Record the narrower scope in PDR 003 Decision 4, with your name, the date and
+  the reason. 5. agy writes the change and the tests. Codex reviews it.”
+- **Reason and scope:** An old binary on another path shows a notice that no install step
+  can clear; the notice must show only a binary that the person can install. Scope is
+  `detectLocalBinaryUpdate` (`internal/core/update_notice.go`). Limit: a newer binary on
+  another path with no readable version does not show.
 
 **Focused Go checks for agy (#877).**
 
@@ -518,6 +699,10 @@ and Decision 6 gives what it then reports.
 
 - **Decided by:** Robert Capps.
 - **Date:** 2026-12-03 08:54:53 UTC.
+- **Status:** Partially superseded for Codex: the 2026-12-03 direct-grant deferrals for
+  `go test` and `go vet` ended by the `#903` decision below (2026-12-04), so Codex now receives
+  `koinon check-run` wrapper rules for `go test` and `go vet`; the direct `gofmt -l .` rule,
+  Claude's four exact rules, and the Antigravity guidance remain in effect.
 - **Context:** On 2026-12-02 23:58:56 UTC, Robert Capps approved keeping #877 within the bounded
   Antigravity focused Go check rule and deferring matching Go grants for Claude and Codex until
   their argument scope and native behavior were approved. Issue #896 tracks (1) Go and `gofmt`
@@ -561,6 +746,7 @@ and Decision 6 gives what it then reports.
 
 **Codex Go test deferral (#896)**
 
+- **Status:** Ended by the #903 decision below (2026-12-04).
 - **Decided by:** Robert Capps.
 - **Date:** 2026-12-03 11:05:44 UTC (decision board, revision 1, “Approved”).
 - **Context:** The earlier 2026-12-03 `#896` approval offered four exact project check shapes
@@ -580,6 +766,7 @@ and Decision 6 gives what it then reports.
 
 **Codex Go vet deferral (#896)**
 
+- **Status:** Ended by the #903 decision below (2026-12-04).
 - **Decided by:** Robert Capps.
 - **Date:** 2026-12-03 11:13:58 UTC (decision board, revision 1, “Approved”).
 - **Context:** Following the 2026-12-03 11:05:44 UTC direction to check the remaining Codex
@@ -603,6 +790,73 @@ and Decision 6 gives what it then reports.
   unmatched. `gofmt -l .` is therefore retained for Codex, and Claude and Grok keep all four
   exact shapes.
 - **Review when:** an exact Codex check command or non-prefix Codex rule syntax is designed.
+
+**CI run read and rerun rules for Claude and Codex (#876)**
+
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-02 07:28:58 UTC (decision board, revision 1, “Approved”; [issue #876](https://github.com/rwcii/koinon/issues/876), 2026-12-02 07:28:34 UTC).
+- **Context:** On 2026-12-02 Claude's auto-mode check refused a full `gh run rerun` on an
+  unchanged head as destructive after a failed-only rerun broke an artifact hand-off, and
+  Robert Capps ran it by hand. Issue `#876` relays Robert Capps's 2026-12-02 request via another
+  agent session (his verbatim terminal words were not recorded in `#876`). Until then, recommended
+  rules covered only Koinon's own
+  commands. The options were shipping the four `gh run` rules in `koinon install` after `#870`
+  or building them before `#870`.
+- **Decision:** Robert Capps's decision-board verdict was “Approved” (revision 1, 2026-12-02
+  07:28:58 UTC) on “Ship
+  the four rules in koinon install, as you asked; codex-koinon builds it after #870.” The
+  approved recommendation states: “1. Claude: install and setup offer `Bash(gh run rerun:*)`
+  and `Bash(gh run view:*)` with the other recommended rules, and report them as missing,
+  added or present. 2. Codex: the Koinon rules file gets `prefix_rule` allows for
+  `["gh","run","rerun"]` and `["gh","run","view"]`. 3. A test checks that install writes
+  each rule; docs/PERMISSIONS.md lists them. 4. PDR 003, Decision 4 records your words and
+  this verdict: the first rules outside Koinon's own commands.”
+- **Reason and scope:** A full `gh run rerun` on an unchanged head changes no code, and a
+  failed-only rerun can break an artifact hand-off between jobs. Scope is Claude and Codex,
+  `gh run rerun` and `gh run view` only; no other `gh` subcommands or families are included.
+  Flags on `gh run rerun` and `gh run view` select the run, job, repository, debug logging,
+  or view output and never dispatch another `gh` subcommand (verified natively against
+  GitHub CLI 2.46.0 and Codex `execpolicy`); `--repo` reaches other repositories under the
+  same `gh` credential and `gh run view --web` opens the configured browser.
+
+**Exact project check command for Codex (#903)**
+
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-04 19:56:30 UTC (decision board, revision 1, “Approved”).
+- **Context:** On 2026-12-03 Robert Capps approved two deferrals (“Defer the two Codex Go test
+  grants for v0.13.8” and “Defer the Codex Go vet grant”, above) with the review condition “an
+  exact Codex check command or non-prefix Codex rule syntax is designed.” The options were
+  approving the Codex `go test` and `go vet` grants through `koinon check-run`, or declining
+  and keeping both deferrals with Codex Go checks on the prompt path.
+- **Decision:** Robert Capps's decision-board verdict was “Approved” (revision 1) on the
+  recommendation “Approve the Codex go test and go vet grants through koinon check-run.” Its
+  approved terms state: “1. Codex setup and install offer `koinon check-run` rules for go test
+  and go vet. 2. The direct `gofmt -l .` rule stays, as you approved on 2026-12-03. The bundle
+  does not remove it.”
+- **Reason and scope:** “`check-run` refuses extra arguments, so it meets the review condition
+  that you set.” Scope is Codex setup and install (`internal/setup/permissions.go`), ending
+  both 2026-12-03 `#896` Codex deferrals while keeping the direct `gofmt -l .` rule; Claude and
+  Grok keep their reviewed `#896` and `#902` offers.
+- **Command implementation (agents' design):** `koinon check-run <tokens...>`
+  (`cmd/koinon/check_run.go`) validates that its arguments exactly match one of the four
+  built-in check forms (`go test ./...`, `go test -race -timeout DURATION ./...` with a
+  positive Go duration parsed by `time.ParseDuration`, `go vet ./...`, or `gofmt -l .`) with
+  no extra flags or trailing operands, verifies that `.koinon/skills/check.md` in the current
+  worktree lists that exact command in `Required checks`, and executes the fixed argv directly
+  without a shell.
+- **Native proof (2026-12-04, Linux `codex-cli 0.173.0`, `go1.26.6 linux/amd64`):** In an
+  isolated `codex execpolicy check --rules TMPFILE` run using the initial wrapper-only rule
+  fixture (historical; no real Codex settings modified), `koinon check-run go test ./...`,
+  `koinon check-run go test -race -timeout 30m ./...`, `koinon check-run go vet ./...`, and
+  `koinon check-run gofmt -l .` matched `decision: "allow"`, while raw `go test ./...`,
+  `go vet ./...`, `gofmt -l .`, `gofmt -l . extra.go`, `go test -exec /bin/true ./...`,
+  `go vet ./... -vettool=/bin/true`, and `gofmt -w .` returned `matchedRules: []`. In the
+  final approved rule set (direct `gofmt -l .` plus `koinon check-run` for `go test` and
+  `go vet`), raw `gofmt -l .` matches the retained `#896` rule (verified on Codex 0.173.0 in
+  the `#896` deferral record above) while raw `go test ./...`, `go vet ./...`, and `gofmt -w .`
+  stay unmatched. Running the built `koinon check-run` binary with trailing flags or extra
+  operands (`-exec /bin/true`, `-toolexec /bin/true`, `-vettool=/bin/true`, `-timeout 0s`,
+  `gofmt -l . -w`, `gofmt -l . extra.go`) returned `invalid_request` before starting `go`/`gofmt`.
 
 **Grok exact project check rules (#902)**
 
@@ -648,6 +902,13 @@ and Decision 6 gives what it then reports.
 | Global raw Git denial (#853) | Deny the forms in ordinary Antigravity settings | Blocks legitimate author Git work across projects |
 | Anchored raw Git deny regex (#853) | Use one `command(regex:...)` entry with an optional `-C DIR` prefix | Antigravity 1.5.22 did not apply the deny entry |
 | Directory-specific `git -C` prefixes (#853) | Put each checkout directory before the command in its deny rule | Review checkout directories vary |
+| A temporary directory per family (#836) | Each skill picks its own checkout path | The checkouts were left behind and filled the temporary directory |
+| Raw `git worktree remove --force` (#836) | Force-remove every review checkout | Deletes ignored content, and a harness check refuses the variable form of `rm` |
+| Automatic cleanup for ordinary merges (#927) | Run the managed branch deletion command during closeout for ordinary merges | Leaves automatic cleanup after squash merges open |
+| Remove #836 from the bundle (#927) | Keep the existing closeout procedure | Delays review checkout and scratch cleanup |
+| Daemon release timer (#782) | Have the daemon poll GitHub or Homebrew on a timer | Adds outbound network traffic and an external dependency to the loopback daemon |
+| `koinon status` only (#782) | Omit the dashboard notice | Missed when watching only the dashboard |
+| Dashboard runs planner (#782) | Invoke `install.PlanSteps` on dashboard reads for the exact step | A page read can execute the service manager or agent CLIs |
 | Exact per-line rules (#877) | Offer fixed literal commands from check facts | Avoids a new grammar, but ad hoc `-run` and package choices still prompt |
 | Keep Decision 4 as is (#877) | Leave the 2026-12-01 rule unchanged | Keeps agy waiting at a prompt on every focused check |
 | Linked-worktree root heuristic (#877) | Infer the main checkout from `--git-common-dir` and check facts when setup runs in a linked worktree | Cannot distinguish an in-place main checkout from a separate `metadata/.git` directory that also holds check facts |
@@ -657,6 +918,8 @@ and Decision 6 gives what it then reports.
 | Plain Grok `Bash` prefix (#902) | Offer `Bash(go test ./...)` and `Bash(gofmt -l .)` as written | Grok Build 1.0.100 matches a trailing argument, including `gofmt -l . extra` |
 | No Grok check rule (#902) | Leave every Go check on the permission prompt | A full-suite check waits for an answer in the pane |
 | Design an exact Codex check command before v0.13.8 (#896) | Build a non-prefix wrapper or exact Codex rule before releasing v0.13.8 | Delays the release bundle for new design and native proof |
+| Keep the `#782` scope (#936) | Continue showing any recognized Koinon binary on another known path whose SHA-256 differs | Leaves an unclearable notice whenever an older install remains on another known path |
+| Show other paths when version is not lower (#936) | Hide strictly older versions on other paths while keeping unknown versions visible | Keeps the same unclearable-notice defect for unversioned old builds |
 
 ### Rationale
 
@@ -825,8 +1088,18 @@ the approval of a plan; the rest is shipped behavior the maintainer has not yet 
 | 2026-12-02 | Decision 4: label the Git isolation and skill scope bullets as the authors' implementation design (#853) |
 | 2026-12-02 | Decision 4: specify the check facts selector and distinguish bare and commit-range Git checks (#856) |
 | 2026-12-02 | Decision 4: clarify the Antigravity review-skill scope and the remaining non-Antigravity cleanup work (#890) |
+| 2026-12-02 | Decision 4: record Robert Capps's approval of local binary-vs-daemon update notices in `koinon status` and the dashboard, and on-request `koinon version --check` (#782) |
 | 2026-12-02 | Decision 4: record Robert Capps's approval of one grammar-bounded agy rule for focused `go test` and `go vet` checks with `-C` inside the project's main checkout (#877) |
 | 2026-12-03 | Decision 4: record Robert Capps's approval to offer the `#877` focused Go check rule from the main checkout only and record the Linux Antigravity CLI 1.5.22 native proof (#877) |
 | 2026-12-03 | Decision 4: record exact check-fact Go and `gofmt` rules for Claude and Codex and Antigravity standalone-command guidance (#896) |
 | 2026-12-03 | Decision 4: offer Grok the four exact check-fact commands as whole-command launch rules (#902) |
 | 2026-12-03 | Decision 4: defer Codex `go test` and `go vet` prefix rules due to trailing Go flags, retain `gofmt -l .` for Codex, quote Robert Capps's `#902` direction, and support single-quoted `#877` main checkout roots (#896, #902, #877) |
+| 2026-12-03 | Decision 4: every family removes its review checkout with `koinon review-worktree`, and install offers that cleanup (#836) |
+| 2026-12-04 | Decision 4: offer managed deletion of a single merged local branch for every family and keep checkouts when the macOS live-use probe reports an error (#836) |
+| 2026-12-04 | Decision 4: record the approved deferral of automatic closeout branch deletion to #927 and record the #836 ignored-content instructions (comment 7246216794) as agents' design posted under the maintainer's login |
+| 2026-12-04 | Decision 4: offer `gh run rerun` and `gh run view` allow rules for Claude and Codex (#876) |
+| 2026-12-04 | Decision 4: record Robert Capps's approval of Codex `koinon check-run` rules for `go test` and `go vet`, end both `#896` Codex deferrals, and retain the direct `gofmt -l .` offer (#903) |
+| 2026-12-04 | Decision 4: record guarded `$CODEX_HOME/hooks.json` refusals (`settings_symlink`, `settings_unsafe`, `settings_conflict`, #904, agents' design) and add the decision-board source on `#927` |
+| 2026-12-05 | Decision 4: the Linux live-use check includes the executable and mapped files, and a disjoint macOS can't-stat warning includes its indented continuation lines (#938, #939) |
+| 2026-12-05 | Decision 4: an ignored can't-stat warning drops only `Output information may be incomplete.` and `assuming "dev=HEX" from mount table`; a blank line or any other line stays an error (#938) |
+| 2026-12-05 | Decision 4: record Robert Capps's approval to narrow the `#782` dashboard local-binary notice on other known paths to strictly higher versions while keeping the own-path digest check (#936) |

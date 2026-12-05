@@ -9,6 +9,7 @@ import (
 
 // #673 review L1: only a revoke-all cancels the open QR sign-in tickets.
 func TestDurableRemoteSingleRevokeKeepsTickets(t *testing.T) {
+	parallelTest(t)
 	a, s, now := durableAuth(t)
 	var tokens []string
 	for i := 0; i < 2; i++ {
@@ -51,6 +52,7 @@ func TestDurableRemoteSingleRevokeKeepsTickets(t *testing.T) {
 
 // #673 review L2: a cleared maintainer secret ends the remote logins; it is not a storage fault.
 func TestDurableRemoteClearedSecretIsNotStorageFault(t *testing.T) {
+	parallelTest(t)
 	a, s, _ := durableAuth(t)
 	token, err := a.start("remote:https://host.example.ts.net")
 	if err != nil {
@@ -77,6 +79,7 @@ func TestDurableRemoteClearedSecretIsNotStorageFault(t *testing.T) {
 
 // #673 review L3: a wrong request is 400 and an unknown or ended device is 404.
 func TestRemoteDevicesRouteStatus(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	local := newActionClient(t, d, root)
 	d.store.secretCost = 1
@@ -116,6 +119,7 @@ func TestRemoteDevicesRouteStatus(t *testing.T) {
 // #673 review L9: a full device list keeps the QR code, so that it can be scanned again
 // after the maintainer forgets a device.
 func TestRemoteTicketKeptAtCapacity(t *testing.T) {
+	parallelTest(t)
 	a, _, _ := durableAuth(t)
 	const origin = "https://host.example.ts.net"
 	var first string

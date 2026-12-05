@@ -25,6 +25,7 @@ const testSecret = "correct horse battery staple"
 // TestMaintainerSecretKey checks the production cost and PBKDF2-HMAC-SHA256 against
 // published test vectors; the other tests use a lower cost.
 func TestMaintainerSecretKey(t *testing.T) {
+	parallelTest(t)
 	for _, c := range []struct {
 		iterations int
 		want       string
@@ -56,6 +57,7 @@ func TestMaintainerSecretKey(t *testing.T) {
 }
 
 func TestValidMaintainerSecret(t *testing.T) {
+	parallelTest(t)
 	for secret, want := range map[string]bool{
 		"":                             false,
 		"elevenchars":                  false,
@@ -119,6 +121,7 @@ func auditRows(t *testing.T, d *Daemon) string {
 }
 
 func TestMaintainerSecretRoute(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	d.store.secretCost = 1000
 	bearer, err := ReadSecret(root)
@@ -203,6 +206,7 @@ func passwordForm(t *testing.T, d *Daemon, secret string, change func(*http.Requ
 }
 
 func TestDashboardPasswordLogin(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	d.store.secretCost = 1000
 	bearer, err := ReadSecret(root)
@@ -306,6 +310,7 @@ func secretDaemon(t *testing.T) (*Daemon, func(time.Duration)) {
 }
 
 func TestMaintainerSecretBackoff(t *testing.T) {
+	parallelTest(t)
 	d, advance := secretDaemon(t)
 	ctx := context.Background()
 	fail := func() error {
@@ -363,6 +368,7 @@ func TestMaintainerSecretBackoff(t *testing.T) {
 
 // Concurrent attempts are checked one at a time, so none gets past the count.
 func TestMaintainerSecretConcurrentAttempts(t *testing.T) {
+	parallelTest(t)
 	d, _ := secretDaemon(t)
 	var wg sync.WaitGroup
 	var mu sync.Mutex
@@ -391,6 +397,7 @@ func TestMaintainerSecretConcurrentAttempts(t *testing.T) {
 
 // A check against the key that a change replaces never leaves a login after the change.
 func TestMaintainerSecretChangeEndsOverlappingLogin(t *testing.T) {
+	parallelTest(t)
 	d, _ := secretDaemon(t)
 	ctx := context.Background()
 	for i := range 20 {
@@ -421,6 +428,7 @@ func TestMaintainerSecretChangeEndsOverlappingLogin(t *testing.T) {
 
 // A login or change whose audit record cannot be written does not happen.
 func TestMaintainerSecretAuditFailure(t *testing.T) {
+	parallelTest(t)
 	d, _ := secretDaemon(t)
 	ctx := context.Background()
 	if _, err := d.store.db.Exec(`CREATE TRIGGER refuse_audit BEFORE INSERT ON audit WHEN NEW.result='accepted'
@@ -457,7 +465,7 @@ func TestSchemaTwentyNineKeepsState(t *testing.T) {
 	}
 	join(t, s, "codex", "synthetic-a", "")
 	rows := rowsOf(t, s.db)
-	if _, err := fixtureExec(s, undoSchemaFortyOne+undoSchemaForty+undoSchemaThirtyNine+undoSchemaThirtyEight+undoSchemaThirtySeven+undoSchemaThirtySix+undoSchemaThirtyFour+undoSchemaThirtyThree+undoSchemaThirtyTwo+undoSchemaThirtyOne+undoSchemaThirty+undoSchemaTwentyNine+`PRAGMA user_version=28`); err != nil {
+	if _, err := fixtureExec(s, undoSchemaFortyTwo+undoSchemaFortyOne+undoSchemaForty+undoSchemaThirtyNine+undoSchemaThirtyEight+undoSchemaThirtySeven+undoSchemaThirtySix+undoSchemaThirtyFour+undoSchemaThirtyThree+undoSchemaThirtyTwo+undoSchemaThirtyOne+undoSchemaThirty+undoSchemaTwentyNine+`PRAGMA user_version=28`); err != nil {
 		t.Fatal(err)
 	}
 	if err := checkCatalog(s.db, 28); err != nil {
@@ -479,6 +487,7 @@ func TestSchemaTwentyNineKeepsState(t *testing.T) {
 }
 
 func TestReadSecretLine(t *testing.T) {
+	parallelTest(t)
 	long := strings.Repeat("a", MaintainerSecretMaxBytes)
 	for _, c := range []struct {
 		input, want, rest string
@@ -517,6 +526,7 @@ func TestReadSecretLine(t *testing.T) {
 
 // GET /v1/status says whether a maintainer secret is set, for koinon install --plan (#551).
 func TestStatusReportsMaintainerSecretSet(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	secret, err := ReadSecret(root)
 	if err != nil {

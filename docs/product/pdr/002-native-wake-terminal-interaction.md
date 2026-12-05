@@ -3,7 +3,7 @@ pdr: "002"
 title: "Native Wake and Terminal Interaction"
 status: draft
 created: "2026-10-12"
-updated: "2026-12-03"
+updated: "2026-12-05"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -107,7 +107,7 @@ inboxes once per second and uses one adapter per family:
 | Claude Code | A `next`-priority frame on the session's own peer socket, after registry, process and socket identity checks | Status `waiting` (an approval or question prompt) defers; `idle`, `shell` and `busy` are woken. `busy` is a turn in progress or an idle prompt with background subagents running; Claude Code takes the frame at its next tool boundary or at once (#456) |
 | DeepSeek | `session/prompt` in `queue` mode on the harness's loopback origin, with a signed cookie | Harness 409 or 429 defers |
 | OpenCode | `GET /session/status`, then `POST /session/ID/prompt_async`, with the launcher's password | `busy`, `retry` or unknown defers; an absent status counts as idle only after `GET /session/ID` confirms the session |
-| Antigravity | The verified tmux pane on Linux for sessions with a recorded pane (#844). The Stop hook offers the notice at the turn boundary | A fresh busy or waiting observation defers pane input. The pane can prove idle activity when the observation is stale |
+| Antigravity | The verified tmux pane on Linux for sessions with a recorded pane (#844). The Stop hook offers the notice at the turn boundary | Fresh `waiting` defers pane input. The daemon checks the pane for other states, including fresh `busy`. A verified idle pane can receive the wake while the status line still reports `busy` (#919) |
 
 A deferred notice is rechecked every 3 seconds; other failures retry with backoff up to 5
 minutes. The Codex, Grok and Antigravity pane adapters prove the pane and check its input
@@ -142,6 +142,18 @@ maintainer gets a notice from `koinon`. `delivery` shows the sender `not_read`,
   and uses no notice. `pane_submission_unconfirmed` still counts for Codex and Grok pane wakes.
   [Issue discussion](https://github.com/rwcii/koinon/issues/849#issuecomment-7290368243)
 
+**Grok pane wakes without Enter (#842 — agents' design).**
+
+- **Status and source:** No maintainer decision found. Agents' design extending the `#849`
+  no-Enter accounting to Grok (`internal/core/wake_grok.go`).
+- **Context:** The `#849` decision covered Codex only. Grok pane wakes can likewise abort
+  before sending Enter (`pane_enter_not_sent`) when the pane is not ready or typing the notice
+  fails; counting those attempts against the four-notice limit could exhaust notices
+  without ever submitting one.
+- **Design and reason:** Grok `pane_enter_not_sent` retries with normal backoff and uses no
+  notice, matching `#849` because nothing was submitted. `pane_submission_unconfirmed` still
+  counts as a notice. Scope is Grok pane wakes.
+
 **Antigravity pane wakes (#844).**
 
 - **Status and source:** No maintainer decision found. Agents' design (claude-koinon and
@@ -154,6 +166,11 @@ maintainer gets a notice from `koinon`. `delivery` shows the sender `not_read`,
   evidence against Antigravity CLI 1.5.22.
   The worker rechecks the pane and the full notice before Enter. Stop continues to offer
   notices at turn boundaries. The two paths serialize their claims.
+- **Fresh `busy` pane verification (#919 — agents' design):** No maintainer decision found.
+  Agents' design (2026-12-04). When Antigravity's status observation still reports a fresh
+  `busy` state after the pane has already returned to an idle prompt, deferring on `busy`
+  stalled delivery; `#919` verifies the pane on fresh `busy` (while continuing to defer on
+  fresh `waiting`, where a turn is waiting on a confirmation prompt).
 - **Notice accounting and Stop backoff:** No maintainer decision found for these parts of
   the agents' design. The agents used the same no-Enter accounting for Antigravity because
   nothing was submitted. The #849 decision itself covers Codex. Stop can offer a notice
@@ -330,6 +347,8 @@ A cycled agent resumes with its participant address, claims and handoff.
 
 ## 6. Decision 5: A coordinator watches and checks a running team
 
+**Status:** Partially superseded on 2026-12-04 by **Push wakes for every agent monitor and coordinator role bounds (#892)** below (items 1 and 3, the interval-facts clause, the no-runtime-behavior statement, and the review condition; the 2026-11-21 text is kept below as history).
+
 - **Decided by:** Robert Capps. **Date:** 2026-11-21, decision board, revision 1 approved (#784).
 - **Context:** an orchestrator session of another project described its watch for its members'
   permission prompts. Robert Capps, 2026-11-21, relayed by that session: "that's fantastic. you
@@ -343,7 +362,9 @@ A cycled agent resumes with its participant address, claims and handoff.
   1. One watch over each member's pane, with a background tool of the family; its ID and last
      event are kept in private state, an earlier watch is kept, and the watch stops when
      coordination stops. With no such tool, the coordinator says so and reads the panes at its
-     own turns. The intervals are project facts.
+     own turns. The intervals are project facts. *(Changed by #892 on 2026-12-04: replaced by
+     Koinon push monitors, and the interval fact headings were retired; see the #892 subsection
+     below.)*
   2. On a prompt, the coordinator reads the whole command or diff, compares it with the member's
      approved work and exact action (for a merge, the reviewed head), answers with the
      `peer-tmux` steps, and sends the member one short Koinon message with what it read, the
@@ -351,6 +372,8 @@ A cycled agent resumes with its participant address, claims and handoff.
   3. A team check at an interval: the inbox, pending verdicts, each member's pane, open pull
      requests and context cycles, with only the changes in the report. Each fact of a card is
      checked against its evidence, and a standing decision that covers the work is used.
+     *(Changed by #892 on 2026-12-04: team checks now run on push alerts, inbox messages, and
+     verdicts rather than at an interval; see the #892 subsection below.)*
   4. `peer-tmux` lists the family dialogs that were observed, with the installed version. Terminal
      steps stay in `peer-tmux`; the stop of a family whose login is gone, with no handoff, is in
      `spin-down`, and its restart in `recover-team`. Saved panes are evidence, not a handoff.
@@ -363,11 +386,13 @@ A cycled agent resumes with its participant address, claims and handoff.
      is left alone.
 - **Reason and scope:** the coordinator did these steps by hand, and each session learned them
   again. Answering a member's prompt is ordinary terminal work (Decision 2). The skill changes no
-  runtime behavior.
+  runtime behavior. *(Changed by #892 on 2026-12-04: Koinon's daemon now runs the host-side pane
+  watcher and push-monitor endpoints; see the #892 subsection below.)*
 - **Alternatives considered:** all steps in `spin-up`, `peer-tmux` and `recover-team`, with no
   new skill (no one place for the loop); a daemon feature that reports prompts, with no tmux
   polling (a product change with its own design, which can follow later).
-- **Review when:** the daemon reports members' prompts itself.
+- **Review when:** the daemon reports members' prompts itself. *(Condition met on 2026-12-04 by
+  #892; see the #892 subsection below.)*
 
 **Provenance (2026-11-27, #829):**
 
@@ -395,6 +420,9 @@ A cycled agent resumes with its participant address, claims and handoff.
 
 **Release scope for coordinator permission wakes (#892)**
 
+- **Status:** Ended for these three monitors (PR/CI, member idle, and context limit) by Robert
+  Capps's 2026-12-04 20:58:00 UTC decision below. The 20:01 UTC v0.13.8 deferral was carried
+  out when v0.13.8 shipped without `#892`.
 - **Decided by:** Robert Capps.
 - **Date:** 2026-12-03, decision board, at 07:59 and 20:01 UTC.
 - **Context:** Robert first answered “Approved” at 07:59 UTC to “Ship permission wakes and
@@ -408,6 +436,123 @@ A cycled agent resumes with its participant address, claims and handoff.
 - **Reason and scope:** The seven fixes can ship while the permission wakes get their own
   fix round. In v0.13.8, a coordinator discovers a blocked permission prompt at its next
   pane check.
+
+**Push wakes for every agent monitor and coordinator role bounds (#892).**
+- **Decided by:** Robert Capps (push-wake principle, Koinon rollout, and shipping the PR/CI, member-idle, and context-limit push wakes in this bundle; he also stated the coordinator problem below); the specific coordinator role limits, implementation surfaces, caps, and skill details below are **agents' design**.
+- **Date:** 2026-12-02 (session, recorded in [issue #892](https://github.com/rwcii/koinon/issues/892) and [comment 7357029485](https://github.com/rwcii/koinon/issues/892#issuecomment-7357029485)), 2026-12-04 (session, recorded in [comment 7405830139](https://github.com/rwcii/koinon/issues/892#issuecomment-7405830139)), and 2026-12-04 20:58:00 UTC (decision board, revision 1, “Approved”).
+- **Context:** Coordinators spent ~13% of the weekly limit on timed pane watches, relay
+  traffic, and re-checking pairs' work. The question was how Koinon should monitor member
+  panes, prompts, and PR/CI state without burning model tokens on timed loops, and how to
+  bound the coordinator's role. The options were push wakes built into Koinon for every
+  monitor, keeping timed pane/PR watches in the coordinator skill, or hook-only wakes
+  without a host fallback. Robert Capps stated on 2026-12-02 (session, recorded in
+  [issue #892](https://github.com/rwcii/koinon/issues/892)): "the issue is the coordinators
+  are doing way more than their role needs"; on 2026-12-02 (session, recorded in
+  [comment 7357029485](https://github.com/rwcii/koinon/issues/892#issuecomment-7357029485)):
+  "yes, any monitor that an agent may use should be built this way (push wake), so an agent
+  isn't tempted to build a timed wake"; and on 2026-12-04 (session, recorded in
+  [comment 7405830139](https://github.com/rwcii/koinon/issues/892#issuecomment-7405830139)),
+  answering a recommendation to replace coordinators' timed pane checks with a shell watch
+  over `tmux capture-pane`: "this should have been rolled out by koinon." On 2026-12-04,
+  because the 2026-12-03 07:59 UTC deferral of the other monitors had not been lifted by a
+  later verdict, the bundle-scope options were to ship the PR/CI, member-idle, and
+  context-limit push wakes in this bundle and end that deferral for them, or to decline and
+  remove the three monitors from the bundle for a follow-up.
+- **Decision:** Every Koinon monitor uses push wakes rather than timed model wakes, rolled
+  out by Koinon. On 2026-12-04 20:58:00 UTC (decision board, revision 1), Robert Capps's
+  verdict was “Approved” on the recommendation “Ship the three other push wakes in this
+  bundle.” Its approved terms state: “1. The bundle keeps the PR/CI, member-idle and
+  context-limit push wakes. 2. PDR 002 records this verdict. The 2026-12-03 deferral gets the
+  status 'Ended for these three monitors'.”
+- **Agents' design:** Deliver monitor events as `system_kind: "pane_alert"` through the
+  existing content-free wake pipeline with zero timed model wakes:
+  1. Hooks report permission waits first (Claude Code `Notification` hook via
+     `koinon hook claude-notification` -> `POST /v1/monitor/event` with optional
+     per-invocation `event_id` and fixed kind text in `excerpt`; legacy hook excerpts remain
+     accepted and private). Permission, usage-limit, and composer notices carry fixed text
+     with no pane excerpts or deduplication digests in the coordinator inbox (#904).
+  2. Koinon's host-side daemon pane watcher runs over proven panes as the out-of-model
+     fallback for families whose hooks do not report permission waits (`agy`, `codex`,
+     `grok`, `opencode`, `deepseek`) and for usage-limit/model dialogs, debounced unsent
+     input, and unchanged busy output (`unchanged_output`).
+  3. Member idle (`busy -> idle`), context-limit threshold crossing (without an active managed
+     cycle), and host-side GitHub PR/CI check state transitions (`POST /v1/monitor`, `monitor`
+     MCP tool, `koinon monitor`) use the same push-wake pipeline. PR notices use a
+     PR-specific header and fixed aggregate check statuses (check names stay out of inbox
+     notices; GitHub lazy mergeability is excluded), with an **agents' design** daemon-wide
+     cap of 10 distinct active `(repository, PR)` targets shared across subscribers
+     (idempotent starts; an 11th distinct PR is refused with `pr_monitor_limit`, and the
+     coordinator skill stops a finished subscription or checks that PR once per turn): at the 30-second poll interval, single-page PR and
+     check-runs responses use `10 × 2 / 30 s = 2,400 req/h` of the user's shared `5,000 req/h`
+     GitHub API quota (pagination via `gh api --paginate` and other clients' `gh` calls can
+     raise usage further).
+  4. Subscriptions are session-scoped (end with the session; a successor subscribes again at
+     pickup), keeping existing participant addresses and handoff directories unchanged.
+     **Agents' design (#941):** team and PR subscriptions are persisted in the daemon
+     store's `settings` table (`monitor.subscriptions.v1`) and restored when the daemon
+     starts for sessions that remain active. Restore is best effort and does not refuse
+     startup. A readable row is reconciled into memory even when the prune write fails,
+     and that write leaves the settings row unchanged. An unreadable row leaves memory
+     empty, is not replaced by a later subscription write, and does not fail registration
+     or session deletion; those transactions leave the row unchanged. Each session
+     lifetime carries a random 128-bit `lifetime_token` on its `sessions` row (schema 42),
+     minted on new insert or inactive-to-active revival. An upgraded active row whose
+     token is empty receives one on its next registration or monitor operation
+     (`ensureSessionLifetimeToken`). The token is stored in each subscription; restore,
+     list, recipient lookup, and polling keep a subscription only when the session
+     exists, is active, and has the matching non-empty token. Deleting a session
+     (`Store.deleteSession`) removes its saved subscriptions in the same transaction
+     when the row can be read, and clears matching in-memory subscriptions after commit,
+     so a later registration of the same `(family, id)` never revives prior subscriptions.
+     A PR fetch failure sends one deduplicated `pr_error`
+     notice per failure streak without leaking raw `gh` error text, re-armed after a
+     successful fetch.
+     Multiple sessions in the same repository may each subscribe to `team` alerts without
+     replacing one another (supporting multi-team coordination under `#829`). Starting a
+     `team` monitor requires a session registered in a repository (refused with
+     `no_repository` otherwise).
+  5. `agents/skills/coordinate/SKILL.md` adds a `Role` section (the coordinator reads the
+     observer's report and does not repeat the pair's review by rerunning its tests, diffs,
+     or review subagents; the WDR 002, Decision 7 completion check and the merge-prompt
+     checks in Section 2 remain required), replaces the timed prompt watch with push monitors,
+     and links `#853`. Section 3 item 3 holds the `#900` blocking-fact check.
+     After a daemon restart the skill lists subscriptions with
+     `koinon monitor list --as FAMILY:ID` or the `monitor` tool (`action: "list"`) and
+     subscribes again when a subscription is missing. If resubscription fails, the
+     coordinator reports the error that start returns. A persistently unreadable saved row
+     stays unchanged, and start returns that restore error instead of replacing the row.
+- **Reason and scope:** Push wakes eliminate recurring model-wake token burn from timed
+  polling loops while keeping prompt content out of inboxes; keeping the coordinator out of
+  re-checking pairs' work avoids duplicate token spend and noisy wake loops. For the 2026-12-04 20:58:00 UTC scope approval: “You said that
+  every agent monitor must be a push wake, so that agents do not make timed wakes. Without
+  these three, coordinators keep timed checks for PR, idle and context state.” Scope is
+  Koinon's monitor API, daemon watcher, Claude Notification hook, and
+  `agents/skills/coordinate/SKILL.md`.
+
+**Plan deadline-bound delivery and check blocking facts (#900 — agents' design).**
+
+- **Source and context:** Agents' design prompted by Robert Capps's remarks on 2026-12-03
+  ([issue #900](https://github.com/rwcii/koinon/issues/900) and the relayed
+  [follow-up](https://github.com/rwcii/koinon/issues/900#issuecomment-7369073862); no formal
+  decision-board question or option list was posed). A deadline-bound release missed its
+  target. The coordinator disclosed new pull requests as work blocked, waited for approvals
+  before starting review preparation, and ran independent steps in series. Robert called out
+  work that “was not disclosed in the plan,” said “every PR has a long CI process, and you
+  know it,” and directed “then check, don't just idle”. The follow-up relays Robert's
+  distinction between checking a blocking fact and repeating the pair's review as a paraphrase.
+- **Agents' design:** At intake for a delivery with a deadline, show the whole path from
+  workflow files and repository policy. Give the PR bases, merge owners, automatic
+  workflows, dispatches, owner decisions, dependencies and measured durations against the
+  deadline. Start authorized independent steps together. Prepare the exact preflight and
+  open the prerequisite PR before asking for merge approval when policy permits.
+  Report known CI risks for each affected PR in the delivery plan before those risks can block
+  the release. At a wait, the coordinator checks a blocking fact during that turn or asks
+  the owning seat, while the pair and any independent reviewer keep responsibility for their
+  reviews.
+- **Reason and scope:** Listing the whole path makes its delivery time and required approvals
+  visible. Preparation uses time that would otherwise be spent waiting after the verdict.
+  Checking the blocking fact moves work forward without repeating a review. Scope is the
+  coordinator skill. Each project's publication and approval rules still apply.
 
 ---
 
@@ -452,3 +597,9 @@ current practice. This record remains a draft.
 | 2026-12-02 | Decision 5: record the approved `manage` skill and team assignments (#829) |
 | 2026-12-02 | Decision 4: clarify the installed Claude executable and command caller across `/clear` (#859) |
 | 2026-12-03 | Decision 5: defer coordinator permission wakes until after v0.13.8 (#892) |
+| 2026-12-04 | Decision 5: ship hooks-first push wakes for all Koinon monitors, unified session-scoped `monitor` subscriptions, and coordinator role bounds (2026-12-02 and 2026-12-04 sessions, recorded in #892 and comments 7357029485 and 7405830139) |
+| 2026-12-04 | Decision 1: verify Antigravity's pane when fresh status still says `busy`, and keep deferring on fresh `waiting` (#919, agents' design); record Grok `pane_enter_not_sent` no-Enter accounting (#842, agents' design) |
+| 2026-12-04 | Decision 5: record the coordinator's deadline plan, merge preparation, CI risk decisions and blocking fact checks (#900) |
+| 2026-12-04 | Decision 5: record Robert Capps's 2026-12-04 20:58:00 UTC approval to ship the PR/CI, member-idle, and context-limit push wakes in this bundle, ending the 2026-12-03 07:59 deferral for these three monitors (#892) |
+| 2026-12-05 | Decision 5: record agents' design for persisted, lifetime-token-fenced push-monitor subscriptions (`settings` `monitor.subscriptions.v1`, schema 42, removal on `Store.deleteSession`) and deduplicated `pr_error` fetch notices (#941) |
+| 2026-12-05 | Decision 5: record best-effort push-monitor restore, including an unreadable `monitor.subscriptions.v1` row that stays unchanged and does not block registration or session deletion, and lazy mint of an empty `lifetime_token` on the next registration or monitor operation (#941) |

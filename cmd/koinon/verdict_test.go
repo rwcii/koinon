@@ -5,9 +5,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -79,5 +82,79 @@ esac
 	var card struct{ Result core.DecisionItem }
 	if err != nil || json.Unmarshal(data, &card) != nil || len(card.Result.Runs) != 1 || card.Result.Runs[0].ID != reply.AuditID || card.Result.Runs[0].Result != "completed" {
 		t.Fatalf("card: %s %v", data, err)
+	}
+}
+
+// TestVerdictExecFallbackAgainstReleasedDaemon verifies that when a running v0.13.8 daemon
+// decodes /v1/decisions/exec with DisallowUnknownFields (no reporter field), verdictCommand
+// retries once without reporter and succeeds (#782).
+func TestVerdictExecFallbackAgainstReleasedDaemon(t *testing.T) {
+	type releasedVerdictExecution struct {
+		Reference string   `json:"reference"`
+		Directory string   `json:"directory"`
+		Command   []string `json:"command"`
+	}
+	var attempts int
+	var accepted releasedVerdictExecution
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/decisions/exec" {
+			http.NotFound(w, r)
+			return
+		}
+		attempts++
+		var got releasedVerdictExecution
+		dec := json.NewDecoder(r.Body)
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&got); err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"ok":false,"code":"invalid_request","error":"unknown field"}`))
+			return
+		}
+		accepted = got
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{"ok":true,"audit_id":42}`))
+	}))
+	defer srv.Close()
+
+	state := t.TempDir()
+	addr := strings.TrimPrefix(srv.URL, "http://")
+	if err := os.WriteFile(filepath.Join(state, "secret"), []byte(strings.Repeat("a", 64)), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("KOINON_STATE_DIR", state)
+	t.Setenv("KOINON_DAEMON_ADDRESS", addr)
+
+	var out bytes.Buffer
+	if err := verdictCommand(context.Background(), []string{"exec", "--reference", "CLI-COMPAT", "--", "git", "push", "origin", "HEAD"}, &out); err != nil {
+		t.Fatalf("verdictCommand fallback failed: %v", err)
+	}
+	if attempts != 2 {
+		t.Fatalf("attempts = %d, want 2 (initial invalid_request + retry without reporter)", attempts)
+	}
+	if accepted.Reference != "CLI-COMPAT" || len(accepted.Command) != 4 {
+		t.Fatalf("accepted verdict execution mismatch: %+v", accepted)
+	}
+
+	// A transport error (connection dropped before response) must NEVER trigger a second attempt.
+	var dropAttempts atomic.Int64
+	dropSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		dropAttempts.Add(1)
+		if hj, ok := w.(http.Hijacker); ok {
+			if conn, _, err := hj.Hijack(); err == nil {
+				conn.Close()
+				return
+			}
+		}
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	defer dropSrv.Close()
+	t.Setenv("KOINON_DAEMON_ADDRESS", strings.TrimPrefix(dropSrv.URL, "http://"))
+	out.Reset()
+	if err := verdictCommand(context.Background(), []string{"exec", "--reference", "CLI-COMPAT", "--", "git", "push", "origin", "HEAD"}, &out); err == nil {
+		t.Fatal("expected transport error from dropped connection")
+	}
+	dropSrv.Close()
+	if got := dropAttempts.Load(); got != 1 {
+		t.Fatalf("transport error retried: attempts = %d, want 1", got)
 	}
 }

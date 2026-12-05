@@ -228,6 +228,7 @@ func TestRemoteLifecycle(t *testing.T) {
 }
 
 func TestRemoteInterruptedSetupAndDisable(t *testing.T) {
+	parallelTest(t)
 	d, root, fake := remoteFixture(t)
 	ctx := context.Background()
 	fake.fail = true
@@ -286,6 +287,7 @@ func TestRemotePortConflictAndUnsafeConfig(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer occupied.Close()
 	d.restoreRemote(ctx)
 	if s := d.remoteStatus(ctx); s.Listener != "unavailable" || !strings.Contains(s.Error, "remote_listener_unavailable") {
 		t.Fatal(s)
@@ -297,7 +299,9 @@ func TestRemotePortConflictAndUnsafeConfig(t *testing.T) {
 	if forwarding {
 		t.Fatal("port conflict retained forwarding to foreign process")
 	}
-	occupied.Close()
+	if err := occupied.Close(); err != nil {
+		t.Fatal(err)
+	}
 	d.restoreRemote(ctx)
 	if s := d.remoteStatus(ctx); s.Listener != "ready" {
 		t.Fatal(s)
@@ -314,6 +318,7 @@ func TestRemotePortConflictAndUnsafeConfig(t *testing.T) {
 }
 
 func TestRemoteUninstallCleanup(t *testing.T) {
+	parallelTest(t)
 	d, root, fake := remoteFixture(t)
 	if err := d.remoteEnable(context.Background(), 0); err != nil {
 		t.Fatal(err)
@@ -335,6 +340,7 @@ func TestRemoteUninstallCleanup(t *testing.T) {
 
 // Optional dependencies must not be invoked at all in an ordinary installation.
 func TestRemoteDisabledHasNoDependencyCalls(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	fake := &syntheticTailscale{}
 	d.remote.mu.Lock()
@@ -413,6 +419,7 @@ func (missingRemoteAdapter) Run(context.Context, ...string) ([]byte, error) {
 }
 
 func TestRemoteUninstallMissingDependencyRecovers(t *testing.T) {
+	parallelTest(t)
 	d, root, fake := remoteFixture(t)
 	ctx := context.Background()
 	if err := d.remoteEnable(ctx, 0); err != nil {
@@ -464,6 +471,7 @@ func TestRemoteExplicitReenableCanRecoverOccupiedReleasedPort(t *testing.T) {
 }
 
 func TestRemoteRenamedIdentityRecoveryWithoutJournalEditing(t *testing.T) {
+	parallelTest(t)
 	d, root, fake := remoteFixture(t)
 	ctx := context.Background()
 	if err := d.remoteEnable(ctx, 0); err != nil {
@@ -499,6 +507,7 @@ func TestRemoteRenamedIdentityRecoveryWithoutJournalEditing(t *testing.T) {
 }
 
 func TestRemoteSignedOutIsNotIdentityChange(t *testing.T) {
+	parallelTest(t)
 	d, _, fake := remoteFixture(t)
 	ctx := context.Background()
 	if err := d.remoteEnable(ctx, 0); err != nil {
@@ -533,6 +542,7 @@ func TestRemoteSignedOutIsNotIdentityChange(t *testing.T) {
 }
 
 func TestRemoteStatusUnavailableSecretIsUnknown(t *testing.T) {
+	parallelTest(t)
 	d, _, _ := remoteFixture(t)
 	if err := d.remoteEnable(context.Background(), 0); err != nil {
 		t.Fatal(err)
@@ -548,6 +558,7 @@ func TestRemoteStatusUnavailableSecretIsUnknown(t *testing.T) {
 // A disable closes the surface also when its record cannot be written, and the
 // reconciler retries the write instead of opening the surface again.
 func TestRemoteDisableClosesWhenRecordWriteFails(t *testing.T) {
+	parallelTest(t)
 	d, root, _ := remoteFixture(t)
 	ctx := context.Background()
 	if err := d.remoteEnable(ctx, 0); err != nil {
@@ -584,6 +595,7 @@ func TestRemoteDisableClosesWhenRecordWriteFails(t *testing.T) {
 
 // A signed-out host is not a rename: disable says to connect Tailscale.
 func TestRemoteDisableSignedOutIsNotRename(t *testing.T) {
+	parallelTest(t)
 	d, _, fake := remoteFixture(t)
 	ctx := context.Background()
 	if err := d.remoteEnable(ctx, 0); err != nil {

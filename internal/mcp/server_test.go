@@ -147,7 +147,7 @@ func TestProtocol(t *testing.T) {
 	// a teammate's request is work to do and answer (#487).
 	instructions, _ := reply["result"].(map[string]any)["instructions"].(string)
 	for _, want := range []string{`sender_family "maintainer"`, "instruction and approval (PDR 005)", "work together",
-		"when it asks for work, do the work, then reply to the sender through Koinon"} {
+		"Do work requested by teammates and reply through Koinon."} {
 		if !strings.Contains(instructions, want) {
 			t.Fatalf("instructions lack %q: %s", want, instructions)
 		}
@@ -183,7 +183,7 @@ func TestProtocol(t *testing.T) {
 			}
 		}
 	}
-	if strings.Join(names, ",") != "peers,peer_status,send,inbox,ack,delivery,context_cycle_status,context_cycle_ready,context_cycle_pickup,context_show,context_set,context_enable,context_threshold,library_list,library_read,library_state,library_decision,room_list,room_members,room_post,room_read,memory_status,memory_sync,memory_ack,memory_record,memory_recall,work_checkout,work_checkout_request,decision_create,decision_edit,decision_list,decision_get,decision_history,decision_pending,decision_ack,decision_close,decision_withdraw,decision_restore,work_create,work_get,work_list,work_propose,work_edit,work_start,work_update,work_release,work_finish,claim_renew,work_report,work_accept,work_reject" {
+	if strings.Join(names, ",") != "peers,peer_status,send,inbox,ack,delivery,context_cycle_status,context_cycle_ready,context_cycle_pickup,context_cycle_orient,context_show,context_set,context_enable,context_threshold,context_model_threshold,monitor,library_list,library_read,library_state,library_decision,room_list,room_members,room_post,room_read,memory_status,memory_sync,memory_ack,memory_record,memory_recall,work_checkout,work_checkout_request,decision_create,decision_edit,decision_list,decision_get,decision_history,decision_pending,decision_ack,decision_close,decision_withdraw,decision_restore,work_create,work_get,work_list,work_propose,work_edit,work_start,work_update,work_release,work_finish,claim_renew,work_report,work_accept,work_reject" {
 		t.Fatalf("tools: %v", names)
 	}
 	if reply := h.request("ping", nil); reply["result"] == nil {
