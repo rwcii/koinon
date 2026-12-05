@@ -1542,8 +1542,8 @@ return `invalid_request`.
 
 Schema 42 (#941) adds `lifetime_token TEXT NOT NULL DEFAULT ''` to `sessions`. Each new
 session registration or inactive-to-active revival mints a fresh random 128-bit hex token
-(active renewals preserve the existing token; an upgraded active session with an empty
-token receives one lazily when it starts a push monitor). Persisted push-monitor
+(active renewals preserve a non-empty token, and an upgraded active row with an empty
+token receives one on its next registration or monitor operation). Persisted push-monitor
 subscriptions in `settings` (`monitor.subscriptions.v1`) store the subscriber's
 `lifetime_token`, and restore, list, recipient lookup, and polling keep a subscription
 only when the session exists, is active, and has the matching non-empty token. Deleting a
