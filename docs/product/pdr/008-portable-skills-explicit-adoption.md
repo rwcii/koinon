@@ -436,7 +436,8 @@ procedures stay offered and not adopted.
 - **Review reuse (agents' design):** The catalog runner defaults review reuse to `off` so
   adopting projects run every lens fresh without requiring `flock` or Perl. A project opts in
   by setting the `Review reuse` fact in `.koinon/skills/preflight.md` to `on` (read at the
-  policy commit, or at the head when the base predates the `Review reuse` heading), which keeps completed lens evidence under `$reports/content-v1/`, locks it
+  policy commit, with a base-side bootstrap exception for Koinon's legacy base before the
+  heading landed), which keeps completed lens evidence under `$reports/content-v1/`, locks it
   with `flock` or Perl, and writes a per-head receipt for its publish command to verify.
   - **Reason and scope:** [WDR 004, Decision 8](../../engineering/wdr/004-publication-and-verification.md#9-decision-8-preflight-and-the-maintainers-approval-before-develop-the-maintainer-merges-main)
     decided review reuse for Koinon's own preflight; making it an opt-in fact keeps that

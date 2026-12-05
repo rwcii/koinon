@@ -111,18 +111,21 @@ read_reuse_setting() {
 		END { exit(found ? 0 : 1) }'
 }
 review_reuse=off
-reuse_raw=
 if reuse_raw=$(read_reuse_setting "$policy_commit"); then
-	:
-elif [ "$policy_commit" != "$head" ] && reuse_raw=$(read_reuse_setting "$head"); then
-	:
+	reuse_val=$(printf '%s' "$reuse_raw" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')
+	case "$reuse_val" in
+	""|off) review_reuse=off ;;
+	on) review_reuse=on ;;
+	*) die "Review reuse in $facts_path must be on or off" ;;
+	esac
+elif [ "$policy_commit" != "$head" ] &&
+	git cat-file -e "$policy_commit:scripts/preflight-publish.sh" 2>/dev/null &&
+	git cat-file -e "$policy_commit:go.mod" 2>/dev/null &&
+	git show "$policy_commit:go.mod" | grep -Eq '^module github\.com/rwcii/koinon[[:space:]]*$'; then
+	# Koinon's legacy base predates the Review reuse heading; keep Koinon's approved
+	# receipt path at bootstrap using base-side evidence only (#917).
+	review_reuse=on
 fi
-reuse_val=$(printf '%s' "$reuse_raw" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')
-case "$reuse_val" in
-""|off) review_reuse=off ;;
-on) review_reuse=on ;;
-*) die "Review reuse in $facts_path must be on or off" ;;
-esac
 skill_path=agents/skills/preflight/SKILL.md
 # brief_of LENS prints the lens's brief: its section's text, or, when the section has no text,
 # the standard lens of that name in the repository's preflight skill at the policy's commit,
