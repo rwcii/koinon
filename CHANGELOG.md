@@ -5,6 +5,13 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+## 2026-12-05 — Push monitors, update notices, and preflight review reuse
+
+v0.13.9 adds push notifications for team events and pull request checks, the dashboard's
+local update notice, and reuse of completed preflight reviews. It also adds exact Codex
+project check rules and per-model context handoff thresholds. The store moves to schema 42
+to bind monitor subscriptions to a session lifetime.
+
 - The dashboard local-binary notice keeps the digest check at the daemon's own install
   path, while binaries on other known paths are shown only when their version is strictly
   higher than the running daemon's version (hiding older, equal, or unversioned sibling
@@ -204,6 +211,34 @@ into a dated release section when promoted to `main`.
 
 - `koinon verdict exec` reads GitHub merge results with CLI color disabled. Daemon startup
   removes temporary bare push repositories left by an interrupted daemon (#882).
+
+To upgrade from v0.13.8:
+
+1. Stop the daemon and make a [private schema 41 backup](docs/INSTALL.md#back-up-the-schema-in-use-before-upgrading)
+   of the entire state directory while it is stopped.
+2. With Homebrew, run `brew update` and `brew upgrade koinon`. With a downloaded binary,
+   run [the new binary's install command](docs/INSTALL.md#upgrade-the-go-runtime) with the
+   same prefix and state directory.
+3. Start the new daemon. For a Homebrew user installation, run `koinon install` to start it
+   after the stopped backup. For a macOS system-mode daemon, run
+   `$(brew --prefix)/bin/koinon install --system` to update and start its separate copy.
+   A manually managed daemon starts with your usual `koinon serve` command using the new
+   binary and the same state directory.
+4. Run `koinon status` and confirm v0.13.9 and schema 42. Run `koinon install --plan` to
+   check for remaining setup steps. Use the same state directory if it is customized.
+
+Upgrade notes:
+
+- v0.13.8 cannot open the migrated schema 42 store. To roll back, follow the
+  [restore steps](docs/INSTALL.md#restore-the-pre-upgrade-backup) with the schema 41 backup.
+- The restart ends local dashboard logins. Log in again with the Koinon password or run
+  `koinon dashboard` for a one-time link. Remote sign-ins keep the rest of their fixed
+  48-hour window.
+- Running `koinon mcp` servers pick up the new binary. Claude Code and OpenCode read the
+  updated tool catalog. Restart Codex, Antigravity, and Grok sessions to pick up the new
+  monitor and context tools.
+- After a daemon restart, coordinators can check their restored subscriptions with
+  `koinon monitor list --as FAMILY:ID` and subscribe again if one is missing (#941).
 
 ## 2026-12-04 — Verdict-bound actions, permission rules, sender sessions, and bounded pickup
 
