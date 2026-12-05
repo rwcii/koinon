@@ -14,9 +14,12 @@ from the same installation planner as `koinon install --plan` (preserving `Versi
 executable's path, SHA-256, and compiled version; on dashboard reads it hashes only
 recognized Koinon binaries (`debug/buildinfo` matching `github.com/rwcii/koinon/cmd/koinon`
 and `github.com/rwcii/koinon`) at known install paths, never executing any file or running
-the install planner, for every daemon build including development builds. When a recognized
-candidate's SHA-256 differs, the dashboard header and Health view show the path, the version
-when available, and `koinon install --plan`. To check GitHub for a newer published release on
+the install planner, for every daemon build including development builds. At the daemon's own
+install path, a different SHA-256 shows the notice in the dashboard header and Health view
+with the path, the version when available, and `koinon install --plan`. At another known path,
+a recognized binary is shown only when its version is strictly higher than the running
+daemon's version (lower, equal, and unknown versions are hidden, and development daemons hide
+other paths) (#782, #936). To check GitHub for a newer published release on
 demand, run `koinon version --check` (compares releases by SemVer precedence; development
 builds report `latest_release` with `update_available: false`) (#782).
 
