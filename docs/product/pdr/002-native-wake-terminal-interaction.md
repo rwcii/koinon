@@ -516,8 +516,11 @@ A cycled agent resumes with its participant address, claims and handoff.
      or review subagents; the WDR 002, Decision 7 completion check and the merge-prompt
      checks in Section 2 remain required), replaces the timed prompt watch with push monitors,
      and links `#853`. Section 3 item 3 holds the `#900` blocking-fact check.
-     After a daemon restart the skill checks `koinon monitor list` and subscribes again
-     when a subscription is missing.
+     After a daemon restart the skill lists subscriptions with
+     `koinon monitor list --as FAMILY:ID` or the `monitor` tool (`action: "list"`) and
+     subscribes again when a subscription is missing. If resubscription fails, the
+     coordinator reports the error that start returns. A persistently unreadable saved row
+     stays unchanged, and start returns that restore error instead of replacing the row.
 - **Reason and scope:** Push wakes eliminate recurring model-wake token burn from timed
   polling loops while keeping prompt content out of inboxes; keeping the coordinator out of
   re-checking pairs' work avoids duplicate token spend and noisy wake loops. For the 2026-12-04 20:58:00 UTC scope approval: “You said that

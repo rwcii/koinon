@@ -4165,7 +4165,8 @@ unavailable. Private diagnostics exclude raw credentials and message bodies.
 
 - `POST /v1/monitor`: authenticated session request `{caller, action, kind, repo?, pr?}`,
   exposed through the `monitor` MCP tool and the `koinon monitor` CLI (`koinon monitor team
-  start|stop`, `koinon monitor pr start|stop OWNER/REPO N`, `koinon monitor list`).
+  start|stop --as FAMILY:ID`, `koinon monitor pr start|stop OWNER/REPO N --as FAMILY:ID`,
+  `koinon monitor list --as FAMILY:ID`).
   `action` is `"start"`, `"stop"`, or `"list"`. `kind` is `"team"` (subscribes the calling
   session to repository team alerts over proven panes, with Claude hook-first and pane
   fallback; multiple sessions in the same repository may each subscribe and each receives

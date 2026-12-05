@@ -18,7 +18,9 @@ into a dated release section when promoted to `main`.
   fails. A later subscription write persists that reconciled set. When the row
   cannot be read, memory stays empty and a later write leaves the row unchanged.
   Registration and session deletion still succeed in that case, and they leave the
-  row unchanged.
+  row unchanged. After a restart, the coordinator lists subscriptions with
+  `koinon monitor list --as FAMILY:ID` or the monitor tool action `list`, and reports
+  the error that start returns when resubscription fails.
   Subscriptions end when the session
   expires or retires, and they are removed when the session is deleted, so a later
   registration does not revive them. A pull-request fetch failure sends one `pr_error`
