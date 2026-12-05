@@ -264,25 +264,28 @@ file_digest() {
 	git hash-object --no-filters -- "$1"
 }
 normalize_repository() {
-	url=$1
+	raw=$1
+	url=$raw
 	while [ "${url%/}" != "$url" ]; do url=${url%/}; done
 	case "$url" in
 	*.git) url=${url%.git} ;;
 	esac
-	case "$url" in
-	https://*/*/*|http://*/*/*|ssh://*/*/*)
-		rest=${url#*://}
-		rest=${rest#*/}
-		printf '%s' "$rest" | tr '[:upper:]' '[:lower:]'
+	lower=$(printf '%s' "$url" | tr '[:upper:]' '[:lower:]')
+	rest=
+	case "$lower" in
+	https://github.com/*/*) rest=${lower#https://github.com/} ;;
+	ssh://git@github.com/*/*) rest=${lower#ssh://git@github.com/} ;;
+	ssh://git@github.com:22/*/*) rest=${lower#ssh://git@github.com:22/} ;;
+	git@github.com:*/*) rest=${lower#git@github.com:} ;;
+	esac
+	case "$rest" in
+	*/*)
+		case "$rest" in
+		*/*/*) printf '%s' "$raw" ;;
+		*) printf 'github.com/%s' "$rest" ;;
+		esac
 		;;
-	*:*/*)
-		rest=${url#*:}
-		rest=${rest#/}
-		printf '%s' "$rest" | tr '[:upper:]' '[:lower:]'
-		;;
-	*)
-		printf '%s' "$url"
-		;;
+	*) printf '%s' "$raw" ;;
 	esac
 }
 repository=$(normalize_repository "$(git config --get remote.origin.url || printf '%s' "$common")")

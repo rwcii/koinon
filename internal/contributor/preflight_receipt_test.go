@@ -700,3 +700,31 @@ func TestPreflightReceiptNormalizesRemoteURLAcrossHTTPSAndSSH(t *testing.T) {
 		t.Fatalf("rerun did not reuse lenses after HTTPS->SSH URL change: %v %s", err, out)
 	}
 }
+
+func TestPreflightReceiptDoesNotCollideAcrossDistinctHosts(t *testing.T) {
+	e := newGateEnv(t)
+	repo, _, _ := publishReuseRepository(t, e)
+	receiptGit(t, repo, "remote", "add", "origin", "https://forge-a.example/Owner/Repo.git")
+	reports := t.TempDir()
+	env := []string{"PREFLIGHT_REPORTS=" + reports}
+
+	if out, err := e.run(t, repo, "preflight-run.sh", env, "--base", "origin/develop"); err != nil {
+		t.Fatalf("first run on forge-a failed: %v %s", err, out)
+	}
+	for _, otherURL := range []string{
+		"https://forge-b.example/owner/repo.git",
+		"git@github.com:OWNER/Repo.git",
+	} {
+		receiptGit(t, repo, "remote", "set-url", "origin", otherURL)
+		if out, err := e.run(t, repo, "preflight-publish.sh", env, "42"); err == nil ||
+			!strings.Contains(out, "receipt does not match the current review content") {
+			t.Fatalf("origin %s reused forge-a receipt at publish: %v %s", otherURL, err, out)
+		}
+	}
+	// Switching to forge-b must run fresh workers rather than reusing forge-a evidence.
+	receiptGit(t, repo, "remote", "set-url", "origin", "https://forge-b.example/owner/repo.git")
+	if out, err := e.run(t, repo, "preflight-run.sh", env, "--base", "origin/develop"); err != nil ||
+		strings.Contains(out, "kept completed") || strings.Count(e.read("workers"), "lens=") != 4 {
+		t.Fatalf("forge-b reused forge-a lens evidence: %v %s", err, out)
+	}
+}
