@@ -433,17 +433,26 @@ procedures stay offered and not adopted.
   and no lookup of its own. Scope: the runner and the brief command; `scripts/preflight-publish.sh`
   stays in Koinon's checkout.
 
-- **Review reuse (agents' design):** The catalog runner defaults review reuse to `off` so
-  adopting projects run every lens fresh without requiring `flock` or Perl. A project opts in
-  by setting the `Review reuse` fact in `.koinon/skills/preflight.md` to `on` (read at the
-  policy commit, with a base-side bootstrap exception for Koinon's legacy base before the
-  heading landed), which keeps completed lens evidence under `$reports/content-v1/`, locks it
-  with `flock` or Perl, and writes a per-head receipt for its publish command to verify.
-  - **Reason and scope:** [WDR 004, Decision 8](../../engineering/wdr/004-publication-and-verification.md#9-decision-8-preflight-and-the-maintainers-approval-before-develop-the-maintainer-merges-main)
-    decided review reuse for Koinon's own preflight; making it an opt-in fact keeps that
-    behavior scoped to Koinon (which sets `Review reuse` to `on` in `.koinon/skills/preflight.md`)
-    while letting adopting projects opt in without imposing reuse or a lock-tool dependency by
-    default.
+**Review reuse for adopting projects (#917), agents' design, 2026-12-04.**
+
+- **Source:** Engineering change (agents' design), [issue #917](https://github.com/rwcii/koinon/issues/917) (2026-12-04).
+- **Design:** The catalog runner (`scripts/preflight-run.sh` / `setup.preflight-runner`) defaults
+  `Review reuse` to `off` so adopting projects run every lens fresh without requiring `flock` or
+  Perl. A project opts in by setting the `Review reuse` fact in `.koinon/skills/preflight.md` to
+  `on` (read at the policy commit; explicit base `on`/`off` wins, and a base lens policy without
+  the heading stays `off` for adopting projects). For Koinon's legacy base before the
+  `Review reuse` heading landed, the runner enables reuse via base-side evidence only:
+  `scripts/preflight-publish.sh` and `go.mod` declaring `module github.com/rwcii/koinon` at the
+  policy commit. When reuse is `on`, completed lens evidence is kept under `$reports/content-v1/`,
+  locked with `flock` or Perl, and recorded in a per-head receipt for the publish command to
+  verify.
+- **Reason and scope:** [WDR 004, Decision 8](../../engineering/wdr/004-publication-and-verification.md#9-decision-8-preflight-and-the-maintainers-approval-before-develop-the-maintainer-merges-main)
+  decided review reuse for Koinon's own preflight; making it an opt-in fact keeps that behavior
+  scoped to Koinon (which sets `Review reuse` to `on` in `.koinon/skills/preflight.md`) while
+  letting adopting projects opt in without imposing reuse or a lock-tool dependency by default.
+  Scope: `scripts/preflight-run.sh`, `agents/skills/preflight/SKILL.md`, and
+  `.koinon/skills/preflight.md`.
+- **Status:** Implemented.
 
 **Preflight report check for adopting projects (#815).**
 
@@ -530,5 +539,5 @@ drift defect are ordinary corrections; they add no product decision.
 | 2026-12-02 | Decision 5: sprint-closeout pair quality facts, the catalog reporter and preflight lens evidence (#858, WDR 003, Decision 3) |
 | 2026-12-02 | Decision 5: offer the preflight report privacy check as a standalone catalog item (#815) |
 | 2026-12-02 | Decisions 1 and 5: add `comment-audit` and rename `refusal-review` to `source-review` and `refusal-audit` to `source-audit` (#887, WDR 001, Decision 6) |
-| 2026-12-04 | Decision 5: use the preflight receipt procedure in WDR 004, Decision 8 (#917) |
+| 2026-12-04 | Decision 5: agents' design for opt-in `Review reuse` fact (default `off` for adopting projects, `on` in Koinon, with base `go.mod` module bootstrap for Koinon's legacy base) under WDR 004, Decision 8 (#917) |
 | 2026-12-04 | Decision 2: adoption steps live in the installed guide, and MCP instructions point to it (#915) |
