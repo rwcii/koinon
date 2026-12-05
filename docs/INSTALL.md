@@ -33,14 +33,21 @@ sections describe. Run from the Homebrew binary in user mode, the install links
 `<prefix>/bin/koinon` to the formula's stable path, `$(brew --prefix)/opt/koinon/bin/koinon`,
 instead of copying it. Each `brew upgrade` moves that path to the new version, the daemon finds
 that its executable changed and exits, and the service manager starts the new binary, which
-migrates the state. Before upgrading from v0.13.7 to v0.13.8, make a
-[stopped-state backup](#back-up-the-schema-in-use-before-upgrading). Then upgrade:
+migrates the state. Before upgrading from v0.13.8 to v0.13.9, make a
+[stopped-state schema 41 backup](#back-up-the-schema-in-use-before-upgrading). Then upgrade:
 
 ```sh
 brew update
 brew upgrade koinon
+koinon install
 koinon version
 ```
+
+`koinon install` in this user-mode sequence starts the daemon after the stopped backup.
+Repeat the existing installation options, including any custom `--prefix` or `--state-dir`.
+For a macOS system-mode daemon, use `$(brew --prefix)/bin/koinon install --system`
+with the same options. For a manually managed daemon, start the upgraded binary with
+your usual `koinon serve` command and state directory.
 
 `brew update` first: `brew upgrade` refreshes a third-party tap only when its auto-update interval
 has passed, and otherwise keeps the formula of the previous release. Within about 15 seconds,
@@ -516,10 +523,10 @@ queued with the reason `tmux_unavailable`.
 
 ### Upgrade the Go runtime
 
-Before upgrading from v0.13.7 to v0.13.8, make a
-[stopped-state backup](#back-up-the-schema-in-use-before-upgrading).
+Before upgrading from v0.13.8 to v0.13.9, make a
+[stopped-state schema 41 backup](#back-up-the-schema-in-use-before-upgrading).
 
-With Homebrew, `brew update` and `brew upgrade koinon` are the upgrade (see Homebrew above).
+With Homebrew, follow the upgrade and restart steps under Homebrew above.
 Otherwise, run `koinon install` with the new binary, with the same `--prefix` and `--state-dir`:
 name the new binary by its path, such as the downloaded file, because the install copies the
 binary that runs it. Check `koinon version` after the install. It replaces the binary in place
@@ -1026,9 +1033,11 @@ preserves this state-root configuration along with other retained state.
 
    If you use `--state-dir`, copy that directory instead. Keep the backup until the
    rollback window ends.
-3. Continue the upgrade. After upgrading the binary, restart the stopped daemon by running
+3. Continue the upgrade. For a service managed by systemd or launchd, run
    `koinon install` with the upgraded binary and the same installation options. Include
    `--system` for macOS system mode and any custom `--prefix` or `--state-dir`.
+   For a manually managed daemon, run your usual `koinon serve` command with the upgraded
+   binary and the same state directory.
 
 ### Restore the pre-upgrade backup
 
@@ -1071,7 +1080,7 @@ and a v0.13.1 or earlier binary refuses a schema 40 store, so a v0.13.2 store ca
 v0.13.1 or earlier. v0.13.3 through v0.13.7 keep schema 40. v0.13.8 upgrades the store
 to schema 41 for sender-session attribution (#883). After the migration, binaries through
 v0.13.7 refuse the store. A rollback to v0.13.7 requires a private pre-upgrade schema 40
-backup of the state root. Unreleased builds after v0.13.8 upgrade the store to schema 42
+backup of the state root. v0.13.9 upgrades the store to schema 42
 for push-monitor subscription lifetime fencing (#941). After the migration, binaries
 through v0.13.8 refuse the store. A rollback to v0.13.8 requires a private pre-upgrade
 schema 41 backup of the state root. See the backup and rollback steps above.

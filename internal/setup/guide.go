@@ -32,13 +32,19 @@ your messages to other agents, also to another session of your own family, throu
 - ack: acknowledge handled session messages through through and participant messages through
   participant_through, each inbox with its own sequence.
 - delivery: read the delivery and acknowledgement state of a message you sent.
-- context_cycle_status, context_cycle_ready, context_cycle_pickup: read your own managed
-  context cycle, report your written handoff, and report your pickup after the cycle cleared
-  your context. See Managed cycle reporting.
-- context_show, context_set, context_enable, context_threshold: read the context settings;
-  set a family's mode and threshold (target_family); turn the handoff cycle on or off for a
-  session (peer, or your own without it); set a session's own threshold (0 uses the family's).
-  Each change is audited with your session as its origin.
+- context_cycle_orient, context_cycle_status, context_cycle_ready, context_cycle_pickup: read
+  your pickup orientation (handoff dir, progress note, snapshot, today's handoff count,
+  managed-cycle guide, and active cycle) in one read-only call, read your own managed context
+  cycle, report your written handoff, and report your pickup after the cycle cleared your
+  context. See Managed cycle reporting.
+- context_show, context_set, context_enable, context_threshold, context_model_threshold: read
+  the context settings; set a family's mode and threshold (target_family); turn the handoff
+  cycle on or off for a session (peer, or your own without it); set a session's own threshold
+  (0 uses the model's or family's); set a model's threshold (0 clears it back to the family's;
+  precedence is session > model > family). Each change is audited with your session as its
+  origin.
+- monitor: start, stop, or list this session's push-monitor subscriptions for team alerts and
+  GitHub PR/CI checks. See Push monitors.
 - library_list, library_read: list the installed skill/setup catalog and read an item by
   item_id. Page list with next_after; content comes from the installed binary.
 - library_state: inspect selected catalog items in verified machine or project scope;
@@ -295,7 +301,11 @@ while fresh and for the current published name.
   Families without a permission hook use Koinon's host-side pane watcher fallback, which
   also watches for usage-limit/model dialogs, debounced unsent input, and busy stalls.
   Member idle transitions, context-limit crossings, and GitHub PR/CI check state changes
-  deliver through the same push path. Subscriptions end when your session ends.
+  deliver through the same push path; a PR fetch failure streak sends one deduplicated
+  pr_error notice (re-armed after a successful fetch). Subscriptions end when your session
+  ends and are persisted for best-effort restore on daemon restart for active sessions: after
+  a restart, use the monitor tool (action "list") or koinon monitor list --as FAMILY:ID.
+  Subscribe again if any subscription is missing.
 
 ` + `
 

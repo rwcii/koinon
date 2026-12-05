@@ -908,13 +908,18 @@ cycle summary), run `koinon cycle-orient --as FAMILY:ID` or call MCP `context_cy
 
 ### Push monitors, diagnostics, and exact checks
 
-- **Push monitors (`koinon monitor`, MCP `monitor`, #892):** Subscribe a coordinator session to
+- **Push monitors (`koinon monitor`, MCP `monitor`, #892, #941):** Subscribe a coordinator session to
   repository team alerts over proven panes (Claude hook-first with host-side pane fallback;
   permission, usage-limit, and composer notices carry fixed text with no pane excerpts or digests)
   or to host-side GitHub PR state, head, and aggregate CI check changes (PR notices use a
   PR-specific header and fixed aggregate check statuses with check names omitted and lazy
   mergeability excluded; capped daemon-wide at 10 distinct active `(repository, PR)` targets
-  shared across subscribers, with one GitHub fetch per target per tick and idempotent starts):
+  shared across subscribers, with one GitHub fetch per target per tick, idempotent starts, and
+  one deduplicated `pr_error` notice per fetch failure streak, re-armed after a successful
+  fetch). Active subscriptions are persisted and restored best-effort on daemon restart without
+  refusing startup; after a restart, check active subscriptions with MCP `monitor` action
+  `list` or `koinon monitor list --as FAMILY:ID` and subscribe again if
+  missing:
 
   ```sh
   koinon monitor team start --as FAMILY:ID              # or: stop

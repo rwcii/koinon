@@ -5,6 +5,13 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+## 2026-12-05 — Push monitors, update notices, and preflight review reuse
+
+v0.13.9 adds push notifications for team events and pull request checks, the dashboard's
+local update notice, and reuse of completed preflight reviews. It also adds exact Codex
+project check rules and per-model context handoff thresholds. The store moves to schema 42
+to bind monitor subscriptions to a session lifetime.
+
 - The dashboard local-binary notice keeps the digest check at the daemon's own install
   path, while binaries on other known paths are shown only when their version is strictly
   higher than the running daemon's version (hiding older, equal, or unversioned sibling
@@ -73,7 +80,8 @@ into a dated release section when promoted to `main`.
 
 - The coordinator skill maps the full path to a deadline, prepares merge requests, runs
   independent steps together, groups known CI risks, and checks the blocking fact at each
-  wait (#900).
+  wait (#900). After answering a permission prompt, the coordinator sends the member a short
+  Koinon message with what they read, the option, and the result (#940).
 
 - Shorter MCP first-connect instructions link to the installed guide for skill catalog
   and adoption details (#915).
@@ -126,7 +134,9 @@ into a dated release section when promoted to `main`.
   `koinon context model MODEL THRESHOLD|family`, MCP `context_model_threshold`,
   `POST /v1/context/model-threshold`, and the dashboard `Settings` page; `koinon context show`
   and `context_show` report configured model thresholds and per-session `threshold_source`
-  (`session`, `model`, or `family`) (#912).
+  (`session`, `model`, or `family`). A native compaction pauses if the daemon cannot resolve
+  the model that supplied the threshold. A confirmed change to the mode, threshold, or
+  session epoch still cancels that compaction (#912).
 
 - `peers` (`POST /v1/peers`) applies `same_repository` and `active` in SQL before the 1,000-session
   discovery cap, so active teammates are not dropped when more than 1,000 older or other-repository
@@ -164,6 +174,8 @@ into a dated release section when promoted to `main`.
 - The portable `ship`, `sprint` and `release` skills and WDR 004 Decision 2 add a bundle path
   for merging multiple reviewed branches into the single open pull request while keeping
   exact-head review, preflight, merge-approval and release-notes gates intact (#894).
+- Koinon's pairing procedure records that `codex-koinon` can set the `peer-review` and
+  `refusal-review` statuses on the exact pull request head it reviews and approves (#823).
 - Review, recheck, observer and repair checkouts are removed when the report is recorded.
   Every family uses `koinon review-worktree` under `~/.cache/koinon/review-worktrees`,
   including `koinon review-worktree clean ID PATH` for known harness scratch inside the
@@ -186,9 +198,10 @@ into a dated release section when promoted to `main`.
   for a farther host and gets `witness_host_unverified` (#848).
 - `koinon status` now includes `cli_version` and, when it differs from the running daemon's
   `version`, reports `version_mismatch: true` and `next_step` from `koinon install --plan`.
-  The dashboard shows a local-only header notice and Health detail when a local binary differs
-  from the running daemon, and `koinon version --check` checks GitHub for a newer published
-  release on request (#782).
+  The dashboard shows a local-only header notice and Health detail when the binary at the
+  daemon's own path has a different digest from the running binary or a binary on another
+  known path has a strictly higher release version. `koinon version --check` checks GitHub
+  for a newer published release on request (#782, #936).
 
 - `koinon check-run` executes one exact project check from `.koinon/skills/check.md` without a
   shell and refuses any extra flags or trailing operands (#903). Codex setup and install offer
@@ -200,10 +213,43 @@ into a dated release section when promoted to `main`.
   inventory` command (#914).
 
 - `koinon verdict exec` records the verified calling session or `by cli` in the local audit
-  log (#860).
+  log. Command run records stay on the local board and are omitted from paired-computer
+  reads (#860).
 
 - `koinon verdict exec` reads GitHub merge results with CLI color disabled. Daemon startup
-  removes temporary bare push repositories left by an interrupted daemon (#882).
+  removes temporary bare push repositories left by an interrupted daemon. The publication
+  record states that a merge approval names the target base branch and the executor checks
+  it live along with the reviewed head (#882).
+
+To upgrade from v0.13.8:
+
+1. Stop the daemon and make a [private schema 41 backup](docs/INSTALL.md#back-up-the-schema-in-use-before-upgrading)
+   of the entire state directory while it is stopped.
+2. With Homebrew, run `brew update` and `brew upgrade koinon`. If a service manager runs
+   your downloaded binary, run [the new binary's install command](docs/INSTALL.md#upgrade-the-go-runtime)
+   with the same prefix and state directory. For a manually managed daemon, use the new
+   binary with your existing startup command in the next step.
+3. Start the new daemon. After a Homebrew upgrade, run `koinon install` for a user service
+   or `$(brew --prefix)/bin/koinon install --system` for a macOS system service. Repeat
+   the existing installation options, including any custom `--prefix` or `--state-dir`.
+   A manually managed daemon starts with your usual `koinon serve` command using the new
+   binary and the same state directory.
+4. Run `koinon status` and confirm v0.13.9 and schema 42. Run `koinon install --plan` to
+   check for remaining setup steps. Use the same state directory if it is customized.
+
+Upgrade notes:
+
+- v0.13.8 cannot open the migrated schema 42 store. To roll back, follow the
+  [restore steps](docs/INSTALL.md#restore-the-pre-upgrade-backup) with the schema 41 backup.
+- The restart ends local dashboard logins. Log in again with the Koinon password or run
+  `koinon dashboard` for a one-time link. Remote sign-ins keep the rest of their fixed
+  48-hour window.
+- Running `koinon mcp` servers pick up the new binary. Claude Code and OpenCode read the
+  updated tool catalog. Restart Codex, Antigravity, and Grok sessions to pick up the new
+  monitor and context tools.
+- After a daemon restart, coordinators can check restored subscriptions with the `monitor`
+  tool (action `list`) or `koinon monitor list --as FAMILY:ID` and subscribe again if one is
+  missing (#941).
 
 ## 2026-12-04 — Verdict-bound actions, permission rules, sender sessions, and bounded pickup
 
