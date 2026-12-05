@@ -284,7 +284,7 @@ while fresh and for the current published name.
 ` + guideManagedCycle + `
 ## Push monitors
 - Every Koinon monitor uses push wakes (system_kind "pane_alert" in your inbox) with no
-  timed model wakes (PDR 002, Decision 5). Do not build a timed polling loop.
+  timed model wakes (PDR 002, Decision 5).
 - Subscribe with the monitor tool (action "start"|"stop"|"list", kind "team"|"pr") or:
     koinon monitor team start --as FAMILY:ID
     koinon monitor team stop --as FAMILY:ID

@@ -347,6 +347,8 @@ A cycled agent resumes with its participant address, claims and handoff.
 
 ## 6. Decision 5: A coordinator watches and checks a running team
 
+**Status:** Partially superseded on 2026-12-04 by **Push wakes for every agent monitor and coordinator role bounds (#892)** below (items 1–3, the interval-facts clause, the no-runtime-behavior statement, and the review condition; the 2026-11-21 text is kept below as history).
+
 - **Decided by:** Robert Capps. **Date:** 2026-11-21, decision board, revision 1 approved (#784).
 - **Context:** an orchestrator session of another project described its watch for its members'
   permission prompts. Robert Capps, 2026-11-21, relayed by that session: "that's fantastic. you
@@ -360,14 +362,21 @@ A cycled agent resumes with its participant address, claims and handoff.
   1. One watch over each member's pane, with a background tool of the family; its ID and last
      event are kept in private state, an earlier watch is kept, and the watch stops when
      coordination stops. With no such tool, the coordinator says so and reads the panes at its
-     own turns. The intervals are project facts.
+     own turns. The intervals are project facts. *(Changed by #892 on 2026-12-04: replaced by
+     Koinon push monitors, and the interval fact headings were retired; see the #892 subsection
+     below.)*
   2. On a prompt, the coordinator reads the whole command or diff, compares it with the member's
      approved work and exact action (for a merge, the reviewed head), answers with the
      `peer-tmux` steps, and sends the member one short Koinon message with what it read, the
-     option and the result. Raw captures stay private.
+     option and the result. Raw captures stay private. *(Changed by #892 on 2026-12-04: the
+     post-answer Koinon message for approved prompts was dropped as agents' design under Robert
+     Capps's 2026-12-02 problem statement "coordinators are doing way more than their role
+     needs"; see the #892 subsection below.)*
   3. A team check at an interval: the inbox, pending verdicts, each member's pane, open pull
      requests and context cycles, with only the changes in the report. Each fact of a card is
      checked against its evidence, and a standing decision that covers the work is used.
+     *(Changed by #892 on 2026-12-04: team checks now run on push alerts, inbox messages, and
+     verdicts rather than at an interval; see the #892 subsection below.)*
   4. `peer-tmux` lists the family dialogs that were observed, with the installed version. Terminal
      steps stay in `peer-tmux`; the stop of a family whose login is gone, with no handoff, is in
      `spin-down`, and its restart in `recover-team`. Saved panes are evidence, not a handoff.
@@ -380,11 +389,13 @@ A cycled agent resumes with its participant address, claims and handoff.
      is left alone.
 - **Reason and scope:** the coordinator did these steps by hand, and each session learned them
   again. Answering a member's prompt is ordinary terminal work (Decision 2). The skill changes no
-  runtime behavior.
+  runtime behavior. *(Changed by #892 on 2026-12-04: Koinon's daemon now runs the host-side pane
+  watcher and push-monitor endpoints; see the #892 subsection below.)*
 - **Alternatives considered:** all steps in `spin-up`, `peer-tmux` and `recover-team`, with no
   new skill (no one place for the loop); a daemon feature that reports prompts, with no tmux
   polling (a product change with its own design, which can follow later).
-- **Review when:** the daemon reports members' prompts itself.
+- **Review when:** the daemon reports members' prompts itself. *(Condition met on 2026-12-04 by
+  #892; see the #892 subsection below.)*
 
 **Provenance (2026-11-27, #829):**
 
