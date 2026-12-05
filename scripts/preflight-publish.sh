@@ -13,10 +13,11 @@
 # verifies, it publishes the newest verified incomplete receipt with a failure status (WDR 004,
 # Decision 8) and omits unverified report and usage evidence for failed lenses. When a comment
 # for that result is already on the pull request, it prints its link and posts nothing.
-# A LENS.public.md copy is labelled as an author-redacted copy with its redacted blob digest
-# and the verified receipt's review_content key (never the unredacted report's blob digest,
-# because an unsalted SHA-1 allows offline confirmation of redacted text). A value that the
-# result does not have shows as "unknown".
+# A LENS.public.md copy is used whenever that file exists, with or without a review receipt,
+# and is labelled as an author-redacted copy with its redacted blob digest and the result's
+# review_content key (never the unredacted report's blob digest, because an unsalted SHA-1
+# allows offline confirmation of redacted text). A value that the result does not have shows
+# as "unknown".
 # The comment ends with a koinon-review trailer for each lens (WDR 003, Decision 3).
 # It reads the posted status back, up to 5 times, STATUS_READBACK_DELAY seconds
 # apart (2 by default), until the newest preflight status is the one it posted, by its status
@@ -126,7 +127,7 @@ checker=$(dirname "$0")/preflight-report-check.sh
 secrets=$(sh "$checker" --pattern secrets) || die "cannot load the report check"
 report_path() {
 	report=$dir/$1.md
-	if [ -n "$receipt_dir" ] && [ -f "$dir/$1.public.md" ]; then
+	if [ -f "$dir/$1.public.md" ]; then
 		report=$dir/$1.public.md
 	fi
 	printf '%s\n' "$report"
@@ -238,7 +239,7 @@ trap 'exit 130' INT TERM
 		fi
 		echo
 		report=$(report_path "$lens")
-		if [ -n "$receipt_dir" ] && [ -f "$dir/$lens.public.md" ]; then
+		if [ -f "$dir/$lens.public.md" ]; then
 			echo "<details><summary>$lens report (author-redacted copy)</summary>"
 			echo
 			public_digest=$(git hash-object --no-filters -- "$dir/$lens.public.md")

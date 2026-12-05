@@ -381,6 +381,40 @@ func TestPreflightPublishLabelsAuthorRedactedPublicReport(t *testing.T) {
 	}
 }
 
+func TestPreflightPublishUsesPublicReportWithoutReceipt(t *testing.T) {
+	e := newGateEnv(t)
+	repo, head, base := publishRepository(t, e)
+	reports := t.TempDir()
+	const run = "20261123T000000Z-0000000001"
+	dir := writeResult(t, reports, head, base, run, true, true)
+	if err := os.WriteFile(filepath.Join(dir, "code.md"), []byte("PRIVATE-HOST internal-only note\nVERDICT: APPROVE\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	publicPath := filepath.Join(dir, "code.public.md")
+	if err := os.WriteFile(publicPath, []byte("Redacted code report body.\nVERDICT: APPROVE\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	publicDigest := receiptGit(t, repo, "hash-object", "--no-filters", "--", publicPath)
+	out, err := e.run(t, repo, "preflight-publish.sh", []string{"PREFLIGHT_REPORTS=" + reports}, "42")
+	if err != nil || !strings.Contains(out, "success on "+head) {
+		t.Fatalf("publish without a receipt failed: %v %s", err, out)
+	}
+	comments := e.read("comments.json")
+	for _, want := range []string{
+		"code report (author-redacted copy)",
+		"Redacted code report body.",
+		"redacted blob `" + publicDigest + "`",
+		"receipt `unknown`",
+	} {
+		if !strings.Contains(comments, want) {
+			t.Fatalf("comment missing %q:\n%s", want, comments)
+		}
+	}
+	if strings.Contains(comments, "PRIVATE-HOST") {
+		t.Fatalf("comment posted the unredacted report:\n%s", comments)
+	}
+}
+
 func TestPreflightPublishIgnoresLaterUnreadableReceipt(t *testing.T) {
 	e := newGateEnv(t)
 	repo, head, _ := publishReuseRepository(t, e)

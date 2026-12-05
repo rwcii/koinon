@@ -24,7 +24,8 @@ into a dated release section when promoted to `main`.
   complete receipt verifies. To redact private text without breaking receipt verification,
   authors leave `LENS.md` intact and write a sibling `LENS.public.md` copy, which the publisher
   labels as an author-redacted copy with the redacted blob digest and the verified receipt's
-  `review_content` key (omitting the unredacted report's blob digest).
+  `review_content` key (omitting the unredacted report's blob digest). The publisher posts that
+  copy whenever the file exists, including when the run has no review receipt (#942).
 
 - The dashboard Sessions page reads managed cycle state and history in batches (#928).
 
