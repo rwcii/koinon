@@ -265,7 +265,7 @@ that agents run (CLI-RULES-550 in PDR 003, Decision 4): `guide`,
 the managed checkout and `koinon review-worktree delete-branch` for a merged local branch.
 They leave out `install`, `uninstall`,
 `upgrade`, `serve`, `setup`, `maintainer`, `dashboard` (it gives a login), `context set`,
-`enable`, `disable` and `threshold`, `sessions` and `participant holder`. Install and setup also
+`enable`, `disable`, `threshold` and `model`, `sessions` and `participant holder`. Install and setup also
 offer each Bash rule for the absolute path of the installed binary, which the Claude
 configuration runs and agents also call, for example `Bash(/home/me/.local/share/koinon/go/bin/koinon status *)`;
 a path that the shell must quote is quoted, as in `Bash('/Users/Me Two/bin/koinon' status *)`.
