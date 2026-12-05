@@ -188,8 +188,10 @@ func Start(c Config) (*Daemon, error) {
 			return nil, err
 		}
 	}
-	// Push-monitor restore is best effort. A failed read or prune write leaves the
-	// in-memory set empty and the settings row unchanged, and startup continues.
+	// Push-monitor restore is best effort and startup continues when it fails.
+	// A readable row is reconciled into memory even if the prune write fails,
+	// and that write leaves the settings row unchanged. An unreadable row stays
+	// empty in memory and is not replaced by a later subscription write.
 	if restoreErr := d.store.restoreMonitorSubscriptions(context.Background()); restoreErr != nil {
 		if d.logEvent != nil {
 			d.logEvent("monitor_restore_failed", map[string]any{"error": restoreErr.Error()})

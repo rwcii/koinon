@@ -1025,6 +1025,158 @@ func TestStartContinuesWhenMonitorRestoreWriteFails(t *testing.T) {
 	}
 }
 
+func TestFailedMonitorRestorePreservesActiveSubscriptions(t *testing.T) {
+	ctx := context.Background()
+	root := filepath.Join(t.TempDir(), "state")
+	repo := t.TempDir()
+	if out, err := exec.Command("git", "init", "-q", repo).CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v: %s", err, out)
+	}
+	d1, err := Start(Config{StateDir: root, Listen: []string{"127.0.0.1:0"}})
+	if err != nil {
+		t.Fatalf("start d1: %v", err)
+	}
+	active := Key{Family: "claude", ID: "coord-active-keep"}
+	retired := Key{Family: "codex", ID: "coord-retired-drop"}
+	var activeRepo string
+	for i, k := range []Key{active, retired} {
+		reg := Registration{
+			Family: k.Family, ID: k.ID, Repository: repo, Directory: repo, TTLSeconds: 3600,
+		}
+		if k.Family == "claude" {
+			reg.WakeTarget = json.RawMessage(fmt.Sprintf(`{"claude_pid":%d}`, 4100+i))
+		}
+		sess, err := d1.store.Register(ctx, reg)
+		if err != nil {
+			d1.Close()
+			t.Fatalf("register %v: %v", k, err)
+		}
+		if k == active {
+			activeRepo = sess.Repository
+		}
+		if _, err := d1.store.MonitorManage(ctx, MonitorRequest{Caller: k, Action: "start", Kind: "team"}); err != nil {
+			d1.Close()
+			t.Fatalf("start team %v: %v", k, err)
+		}
+	}
+	if _, err := d1.store.db.ExecContext(ctx, `UPDATE sessions SET retired_at=? WHERE family=? AND id=?`,
+		d1.store.now().UnixMilli(), retired.Family, retired.ID); err != nil {
+		d1.Close()
+		t.Fatalf("retire: %v", err)
+	}
+	if err := d1.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	s, err := openStore(root)
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	var saved string
+	if err := s.db.QueryRowContext(ctx, `SELECT value FROM settings WHERE name=?`, monitorSubscriptionsSetting).Scan(&saved); err != nil {
+		s.db.Close()
+		t.Fatalf("read subscriptions: %v", err)
+	}
+	if !strings.Contains(saved, active.ID) || !strings.Contains(saved, retired.ID) {
+		s.db.Close()
+		t.Fatalf("saved subscriptions: %s", saved)
+	}
+	if err := s.db.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	d2, err := Start(Config{
+		StateDir: root,
+		Listen:   []string{"127.0.0.1:0"},
+		monitorRestorePrepare: func(st *Store) error {
+			for _, stmt := range []string{
+				`CREATE TEMP TRIGGER fail_mon_ins BEFORE INSERT ON settings WHEN NEW.name = 'monitor.subscriptions.v1' BEGIN SELECT RAISE(ABORT, 'synthetic write fail'); END`,
+				`CREATE TEMP TRIGGER fail_mon_upd BEFORE UPDATE ON settings WHEN NEW.name = 'monitor.subscriptions.v1' BEGIN SELECT RAISE(ABORT, 'synthetic write fail'); END`,
+			} {
+				if _, err := st.db.ExecContext(ctx, stmt); err != nil {
+					return err
+				}
+			}
+			return nil
+		},
+	})
+	if err != nil {
+		t.Fatalf("restore write failure refused startup: %v", err)
+	}
+	var after string
+	if err := d2.store.db.QueryRowContext(ctx, `SELECT value FROM settings WHERE name=?`, monitorSubscriptionsSetting).Scan(&after); err != nil {
+		d2.Close()
+		t.Fatalf("reread subscriptions: %v", err)
+	}
+	if after != saved {
+		d2.Close()
+		t.Fatalf("failed prune changed the settings row:\n got %s\nwant %s", after, saved)
+	}
+	gotActive, err := d2.store.MonitorManage(ctx, MonitorRequest{Caller: active, Action: "list"})
+	if err != nil || len(gotActive.TeamRepositories) != 1 || gotActive.TeamRepositories[0] != activeRepo {
+		d2.Close()
+		t.Fatalf("active team monitor missing after failed prune: %+v %v", gotActive, err)
+	}
+	if gotRetired := d2.store.monitorListFor(retired); len(gotRetired.TeamRepositories) != 0 || len(gotRetired.PRs) != 0 {
+		d2.Close()
+		t.Fatalf("retired monitor installed after failed prune: %+v", gotRetired)
+	}
+
+	for _, stmt := range []string{`DROP TRIGGER fail_mon_ins`, `DROP TRIGGER fail_mon_upd`} {
+		if _, err := d2.store.db.ExecContext(ctx, stmt); err != nil {
+			d2.Close()
+			t.Fatalf("drop trigger: %v", err)
+		}
+	}
+	if _, err := d2.store.MonitorManage(ctx, MonitorRequest{Caller: active, Action: "start", Kind: "pr", Repo: "rwcii/koinon", PR: 941}); err != nil {
+		d2.Close()
+		t.Fatalf("start pr: %v", err)
+	}
+	if err := d2.store.db.QueryRowContext(ctx, `SELECT value FROM settings WHERE name=?`, monitorSubscriptionsSetting).Scan(&after); err != nil {
+		d2.Close()
+		t.Fatalf("reread after pr start: %v", err)
+	}
+	if !strings.Contains(after, active.ID) || !strings.Contains(after, `"pr":941`) || strings.Contains(after, retired.ID) {
+		d2.Close()
+		t.Fatalf("pr start snapshot = %s", after)
+	}
+	listed, err := d2.store.MonitorManage(ctx, MonitorRequest{Caller: active, Action: "list"})
+	if err != nil || len(listed.TeamRepositories) != 1 || len(listed.PRs) != 1 || listed.PRs[0].PR != 941 {
+		d2.Close()
+		t.Fatalf("list after pr start: %+v %v", listed, err)
+	}
+	if err := d2.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	broken, err := openStore(root)
+	if err != nil {
+		t.Fatalf("open broken: %v", err)
+	}
+	if _, err := broken.db.ExecContext(ctx, `UPDATE settings SET value=? WHERE name=?`, `{`, monitorSubscriptionsSetting); err != nil {
+		broken.db.Close()
+		t.Fatalf("corrupt row: %v", err)
+	}
+	if err := broken.db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	d3, err := Start(Config{StateDir: root, Listen: []string{"127.0.0.1:0"}})
+	if err != nil {
+		t.Fatalf("start after unreadable row: %v", err)
+	}
+	defer d3.Close()
+	if _, err := d3.store.MonitorManage(ctx, MonitorRequest{Caller: active, Action: "start", Kind: "pr", Repo: "rwcii/koinon", PR: 942}); err == nil {
+		t.Fatal("start replaced an unreadable subscription row")
+	}
+	var still string
+	if err := d3.store.db.QueryRowContext(ctx, `SELECT value FROM settings WHERE name=?`, monitorSubscriptionsSetting).Scan(&still); err != nil {
+		t.Fatalf("reread unreadable row: %v", err)
+	}
+	if still != `{` {
+		t.Fatalf("unreadable row replaced: %s", still)
+	}
+}
+
 func TestStartRefusesUnsupportedCatalog(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "state")
 	d, err := Start(Config{StateDir: root, Listen: []string{"127.0.0.1:0"}})

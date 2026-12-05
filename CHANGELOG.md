@@ -12,8 +12,12 @@ into a dated release section when promoted to `main`.
   [pre-upgrade schema 41 backup](docs/INSTALL.md#back-up-the-schema-in-use-before-upgrading)
   of the state root. Restore it with the
   [rollback steps](docs/INSTALL.md#restore-the-pre-upgrade-backup). A failed
-  push-monitor subscription restore does not refuse daemon startup: the in-memory
-  set stays empty and the saved settings row stays unchanged (#941). Subscriptions end when the session
+  push-monitor subscription restore does not refuse daemon startup (#941).
+  When the saved row can be read, startup keeps the subscriptions that still
+  belong to active sessions and leaves the row unchanged if the prune write
+  fails. A later subscription write persists that reconciled set. When the row
+  cannot be read, memory stays empty and a later write leaves the row unchanged.
+  Subscriptions end when the session
   expires or retires, and they are removed when the session is deleted, so a later
   registration does not revive them. A pull-request fetch failure sends one `pr_error`
   notice for each failure streak, and a later successful fetch arms the next notice (#941).
