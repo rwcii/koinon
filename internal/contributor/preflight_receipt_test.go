@@ -727,4 +727,19 @@ func TestPreflightReceiptDoesNotCollideAcrossDistinctHosts(t *testing.T) {
 		strings.Contains(out, "kept completed") || strings.Count(e.read("workers"), "lens=") != 4 {
 		t.Fatalf("forge-b reused forge-a lens evidence: %v %s", err, out)
 	}
+
+	// A raw relative filesystem origin "github.com/owner/repo" must not collide with HTTPS GitHub.
+	e2 := newGateEnv(t)
+	repo2, _, _ := publishReuseRepository(t, e2)
+	receiptGit(t, repo2, "remote", "add", "origin", "https://github.com/owner/repo.git")
+	reports2 := t.TempDir()
+	env2 := []string{"PREFLIGHT_REPORTS=" + reports2}
+	if out, err := e2.run(t, repo2, "preflight-run.sh", env2, "--base", "origin/develop"); err != nil {
+		t.Fatalf("first run on GitHub origin failed: %v %s", err, out)
+	}
+	receiptGit(t, repo2, "remote", "set-url", "origin", "github.com/owner/repo")
+	if out, err := e2.run(t, repo2, "preflight-publish.sh", env2, "42"); err == nil ||
+		!strings.Contains(out, "receipt does not match the current review content") {
+		t.Fatalf("relative origin github.com/owner/repo collided with GitHub receipt: %v %s", err, out)
+	}
 }

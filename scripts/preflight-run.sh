@@ -281,11 +281,11 @@ normalize_repository() {
 	case "$rest" in
 	*/*)
 		case "$rest" in
-		*/*/*) printf '%s' "$raw" ;;
-		*) printf 'github.com/%s' "$rest" ;;
+		*/*/*) printf 'raw:%s' "$raw" ;;
+		*) printf 'github:%s' "$rest" ;;
 		esac
 		;;
-	*) printf '%s' "$raw" ;;
+	*) printf 'raw:%s' "$raw" ;;
 	esac
 }
 repository=$(normalize_repository "$(git config --get remote.origin.url || printf '%s' "$common")")
