@@ -116,9 +116,9 @@ input, and unchanged busy output (`unchanged_output`; PDR 002, Decision 5; #892)
 5. When the maintainer or a permission rule refused a member's action, honor that refusal:
    report it to the maintainer with the reason that the tool gave, and do not do that action
    another way for the member.
-6. Do not send a message to the member after answering an approved prompt (PDR 002,
-   Decision 5; #892). Send a Koinon message only when you refused a prompt (item 4). Raw
-   pane captures stay in your private state.
+6. After answering a prompt, send the member one short Koinon message with what you read,
+   the option and the result (PDR 002, Decision 5). Raw pane captures stay in your private
+   state.
 
 ## 3. Check the team on events
 

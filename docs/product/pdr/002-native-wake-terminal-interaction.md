@@ -347,7 +347,7 @@ A cycled agent resumes with its participant address, claims and handoff.
 
 ## 6. Decision 5: A coordinator watches and checks a running team
 
-**Status:** Partially superseded on 2026-12-04 by **Push wakes for every agent monitor and coordinator role bounds (#892)** below (items 1–3, the interval-facts clause, the no-runtime-behavior statement, and the review condition; the 2026-11-21 text is kept below as history).
+**Status:** Partially superseded on 2026-12-04 by **Push wakes for every agent monitor and coordinator role bounds (#892)** below (items 1 and 3, the interval-facts clause, the no-runtime-behavior statement, and the review condition; the 2026-11-21 text is kept below as history).
 
 - **Decided by:** Robert Capps. **Date:** 2026-11-21, decision board, revision 1 approved (#784).
 - **Context:** an orchestrator session of another project described its watch for its members'
@@ -368,10 +368,7 @@ A cycled agent resumes with its participant address, claims and handoff.
   2. On a prompt, the coordinator reads the whole command or diff, compares it with the member's
      approved work and exact action (for a merge, the reviewed head), answers with the
      `peer-tmux` steps, and sends the member one short Koinon message with what it read, the
-     option and the result. Raw captures stay private. *(Changed by #892 on 2026-12-04: the
-     post-answer Koinon message for approved prompts was dropped as agents' design under Robert
-     Capps's 2026-12-02 problem statement "coordinators are doing way more than their role
-     needs"; see the #892 subsection below.)*
+     option and the result. Raw captures stay private.
   3. A team check at an interval: the inbox, pending verdicts, each member's pane, open pull
      requests and context cycles, with only the changes in the report. Each fact of a card is
      checked against its evidence, and a standing decision that covers the work is used.
@@ -499,13 +496,10 @@ A cycled agent resumes with its participant address, claims and handoff.
      observer's report and does not repeat the pair's review by rerunning its tests, diffs,
      or review subagents; the WDR 002, Decision 7 completion check and the merge-prompt
      checks in Section 2 remain required), replaces the timed prompt watch with push monitors,
-     omits a post-answer inbox message after answering an approved prompt (messaging only on
-     refused prompts in Section 2 item 6), and links `#853`. Section 3 item 3 holds the `#900`
-     blocking-fact check.
+     and links `#853`. Section 3 item 3 holds the `#900` blocking-fact check.
 - **Reason and scope:** Push wakes eliminate recurring model-wake token burn from timed
   polling loops while keeping prompt content out of inboxes; keeping the coordinator out of
-  re-checking pairs' work and omitting redundant post-answer messages avoids duplicate token
-  spend and noisy wake loops. For the 2026-12-04 20:58:00 UTC scope approval: “You said that
+  re-checking pairs' work avoids duplicate token spend and noisy wake loops. For the 2026-12-04 20:58:00 UTC scope approval: “You said that
   every agent monitor must be a push wake, so that agents do not make timed wakes. Without
   these three, coordinators keep timed checks for PR, idle and context state.” Scope is
   Koinon's monitor API, daemon watcher, Claude Notification hook, and

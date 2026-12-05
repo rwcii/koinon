@@ -54,8 +54,7 @@ into a dated release section when promoted to `main`.
   (with fixed aggregate check statuses and a daemon-wide cap of 10 distinct active
   `(repository, PR)` targets shared across subscribers)
   use the same push model. Updated `coordinate/SKILL.md` with a `Role` section, push-monitor
-  instructions, no post-answer message for approved prompts, and the `#853` allow-rule
-  reference. The retired `coordinate` fact headings (`Watch interval`, `Watch lines`, and
+  instructions, and the `#853` allow-rule reference. The retired `coordinate` fact headings (`Watch interval`, `Watch lines`, and
   `Check interval`) remain accepted in existing `.koinon/skills/coordinate.md` files and are
   ignored with no effect.
 

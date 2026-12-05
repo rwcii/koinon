@@ -6,7 +6,7 @@ import (
 )
 
 // #892: every Koinon monitor uses push wakes with no timed model wakes, and the coordinator
-// only coordinates (Role section, push-monitor Section 1, no post-answer message in Section 2
+// only coordinates (Role section, push-monitor Section 1, post-answer message kept in Section 2
 // item 6, blocking-fact checks in Section 3 item 3 as updated by #900, and #853 allow rules).
 func TestCoordinatePushWakeAndRole(t *testing.T) {
 	text := read(t, "agents/skills/coordinate/SKILL.md")
@@ -20,6 +20,7 @@ func TestCoordinatePushWakeAndRole(t *testing.T) {
 		"koinon monitor pr start",
 		"pr_monitor_limit",
 		"koinon hook claude-notification",
+		"After answering a prompt, send the member one short Koinon message",
 		"At a wait, check the blocking fact in that turn or ask the seat that owns it.",
 		"PR subscriptions for later changes. The pair and the review bot own their reviews.",
 		"#853",
@@ -30,6 +31,7 @@ func TestCoordinatePushWakeAndRole(t *testing.T) {
 	}
 	for _, forbidden := range []string{
 		"does not check the pair's work again",
+		"Do not send a message to the member after answering an approved prompt",
 		"## 1. Start the prompt watch",
 		"## 3. Check the team at an interval",
 		"Start one watch over each member's pane except your own",
