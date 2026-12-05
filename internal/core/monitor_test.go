@@ -962,13 +962,13 @@ func TestMonitorExpiredAndRetiredReregisterDoesNotReviveSubscriptions(t *testing
 	}
 
 	// Restore after restart must not revive expired-lifetime subscriptions, even if a stale
-	// generation-1 entry is injected into settings.
+	// prior-lifetime entry is injected into settings.
 	s2, err := openStore(root)
 	if err != nil {
 		t.Fatalf("reopen store: %v", err)
 	}
 	s2.now = func() time.Time { return clock }
-	stalePayload := fmt.Sprintf(`{"team":[{"subscriber":{"family":"codex","id":"coord-life"},"repo":%q,"lifetime":1}],"pr":[{"subscriber":{"family":"codex","id":"coord-life"},"repo":"rwcii/koinon","pr":941,"lifetime":1}]}`, sess1.Repository)
+	stalePayload := fmt.Sprintf(`{"team":[{"subscriber":{"family":"codex","id":"coord-life"},"repo":%q,"lifetime_token":"stale-prior-token"}],"pr":[{"subscriber":{"family":"codex","id":"coord-life"},"repo":"rwcii/koinon","pr":941,"lifetime_token":"stale-prior-token"}]}`, sess1.Repository)
 	if _, err := s2.db.ExecContext(ctx, `INSERT INTO settings(name,value,updated_at) VALUES(?,?,?) ON CONFLICT(name) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at`,
 		monitorSubscriptionsSetting, stalePayload, clock.UnixMilli()); err != nil {
 		t.Fatalf("inject stale payload: %v", err)
@@ -978,7 +978,7 @@ func TestMonitorExpiredAndRetiredReregisterDoesNotReviveSubscriptions(t *testing
 	}
 	listed, err = s2.MonitorManage(ctx, MonitorRequest{Caller: coord, Action: "list"})
 	if err != nil || len(listed.TeamRepositories) != 0 || len(listed.PRs) != 0 {
-		t.Fatalf("stale generation-1 subscriptions revived on restore: %+v %v", listed, err)
+		t.Fatalf("stale prior-lifetime subscriptions revived on restore: %+v %v", listed, err)
 	}
 
 	// 2. Retire and re-register before any poll or restore.
@@ -1039,5 +1039,59 @@ func TestMonitorExpiredAndRetiredReregisterDoesNotReviveSubscriptions(t *testing
 	listed, err = s3.MonitorManage(ctx, MonitorRequest{Caller: coord, Action: "list"})
 	if err != nil || len(listed.TeamRepositories) != 0 || len(listed.PRs) != 1 || listed.PRs[0].PR != 943 {
 		t.Fatalf("unexpected monitors after restart following active repo change: %+v %v", listed, err)
+	}
+
+	// 4. Delete session row via Store.deleteSession, then re-register same family/id without polling.
+	if _, err := s3.MonitorManage(ctx, MonitorRequest{Caller: coord, Action: "start", Kind: "team"}); err != nil {
+		t.Fatalf("start team before delete: %v", err)
+	}
+	oldToken, err := s3.sessionLifetimeToken(ctx, coord)
+	if err != nil || oldToken == "" {
+		t.Fatalf("expected non-empty lifetime_token before delete: %q %v", oldToken, err)
+	}
+	clock = clock.Add(4000 * time.Second)
+	deleted, err := s3.deleteSession(ctx, coord, `s.expires_at<=?1`, clock.UnixMilli())
+	if err != nil || !deleted {
+		t.Fatalf("deleteSession failed: deleted=%v err=%v", deleted, err)
+	}
+	// Memory was cleared on delete.
+	if mem := s3.monitorListFor(coord); len(mem.TeamRepositories) != 0 || len(mem.PRs) != 0 {
+		t.Fatalf("in-memory monitors not cleared by deleteSession: %+v", mem)
+	}
+	// Re-register same family/id with no poll; new row gets a fresh random token.
+	_ = registerIn(s3, repo2, 3600)
+	newToken, err := s3.sessionLifetimeToken(ctx, coord)
+	if err != nil || newToken == "" || newToken == oldToken {
+		t.Fatalf("expected fresh lifetime_token after delete+reregister: old=%q new=%q err=%v", oldToken, newToken, err)
+	}
+	if err := s3.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	// Reopen and restore: neither saved nor stale-injected old-token subscriptions may revive.
+	s4, err := openStore(root)
+	if err != nil {
+		t.Fatalf("reopen s4: %v", err)
+	}
+	defer s4.Close()
+	s4.now = func() time.Time { return clock }
+	if err := s4.restoreMonitorSubscriptions(ctx); err != nil {
+		t.Fatalf("restore s4: %v", err)
+	}
+	listed, err = s4.MonitorManage(ctx, MonitorRequest{Caller: coord, Action: "list"})
+	if err != nil || len(listed.TeamRepositories) != 0 || len(listed.PRs) != 0 {
+		t.Fatalf("deleted session subscriptions revived on restore: %+v %v", listed, err)
+	}
+	staleDeletedPayload := fmt.Sprintf(`{"pr":[{"subscriber":{"family":"codex","id":"coord-life"},"repo":"rwcii/koinon","pr":943,"lifetime_token":%q}]}`, oldToken)
+	if _, err := s4.db.ExecContext(ctx, `INSERT INTO settings(name,value,updated_at) VALUES(?,?,?) ON CONFLICT(name) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at`,
+		monitorSubscriptionsSetting, staleDeletedPayload, clock.UnixMilli()); err != nil {
+		t.Fatalf("inject deleted-token payload: %v", err)
+	}
+	if err := s4.restoreMonitorSubscriptions(ctx); err != nil {
+		t.Fatalf("restore s4 after stale injection: %v", err)
+	}
+	listed, err = s4.MonitorManage(ctx, MonitorRequest{Caller: coord, Action: "list"})
+	if err != nil || len(listed.PRs) != 0 {
+		t.Fatalf("stale deleted-token PR revived on restore: %+v %v", listed, err)
 	}
 }
