@@ -121,6 +121,10 @@ type monitorState struct {
 	teamSubs map[teamMonitorKey]string
 	prSubs   map[prMonitorKey]*prMonitorSub
 	fetchPR  func(ctx context.Context, repo string, pr int) (prSnapshot, error)
+	// subscriptionsLoaded is true once teamSubs and prSubs are the reconciled
+	// settings row. A write before that would store the empty maps over monitors
+	// that are still saved.
+	subscriptionsLoaded bool
 }
 
 func newMonitorLifetimeToken() (string, error) {
@@ -304,6 +308,9 @@ func buildMonitorSnapshot(team map[teamMonitorKey]string, prs map[prMonitorKey]*
 }
 
 func (s *Store) writeMonitorSubscriptionsLocked(ctx context.Context, payload persistedMonitorSubscriptions) error {
+	if !s.monitor.subscriptionsLoaded {
+		return errors.New("push-monitor subscriptions are not reconciled")
+	}
 	data, err := json.Marshal(payload)
 	if err != nil {
 		return err
@@ -317,11 +324,24 @@ func (s *Store) writeMonitorSubscriptionsLocked(ctx context.Context, payload per
 func (s *Store) restoreMonitorSubscriptions(ctx context.Context) error {
 	s.monitor.mu.Lock()
 	defer s.monitor.mu.Unlock()
+	return s.loadMonitorSubscriptionsLocked(ctx)
+}
 
+func (s *Store) ensureMonitorSubscriptionsLocked(ctx context.Context) error {
+	if s.monitor.subscriptionsLoaded {
+		return nil
+	}
+	return s.loadMonitorSubscriptionsLocked(ctx)
+}
+
+func (s *Store) loadMonitorSubscriptionsLocked(ctx context.Context) error {
 	var data string
 	err := s.db.QueryRowContext(ctx, `SELECT value FROM settings WHERE name=?`, monitorSubscriptionsSetting).Scan(&data)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
+		s.monitor.teamSubs = map[teamMonitorKey]string{}
+		s.monitor.prSubs = map[prMonitorKey]*prMonitorSub{}
+		s.monitor.subscriptionsLoaded = true
 		return nil
 	case err != nil:
 		return err
@@ -364,13 +384,17 @@ func (s *Store) restoreMonitorSubscriptions(ctx context.Context) error {
 		prSubs[k] = &prMonitorSub{lifetimeToken: info.token}
 	}
 
+	// Install the reconciled set before the prune write. A failed write leaves
+	// this set in memory and the settings row unchanged, so a later write does
+	// not persist the empty maps over subscriptions the row still holds.
+	s.monitor.teamSubs = teamSubs
+	s.monitor.prSubs = prSubs
+	s.monitor.subscriptionsLoaded = true
 	if pruned {
 		if err := s.writeMonitorSubscriptionsLocked(ctx, buildMonitorSnapshot(teamSubs, prSubs)); err != nil {
 			return err
 		}
 	}
-	s.monitor.teamSubs = teamSubs
-	s.monitor.prSubs = prSubs
 	return nil
 }
 
@@ -393,6 +417,9 @@ func (s *Store) MonitorManage(ctx context.Context, req MonitorRequest) (MonitorR
 	}
 	switch req.Action {
 	case "start", "stop":
+		if err := s.ensureMonitorSubscriptionsLocked(ctx); err != nil {
+			return MonitorResult{}, err
+		}
 		switch req.Kind {
 		case "team":
 			if session.Repository == "" {

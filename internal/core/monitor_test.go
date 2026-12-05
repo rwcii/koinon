@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os/exec"
@@ -12,8 +13,11 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
+
+	"github.com/rwcii/koinon/internal/platform"
 )
 
 func TestMonitorTeamSubscriptionLifecycle(t *testing.T) {
@@ -909,6 +913,342 @@ func TestMonitorConcurrentWriteFailureDoesNotAcknowledgeStopOrStart(t *testing.T
 	})
 	if err != nil || len(listed.PRs) != 0 {
 		t.Fatalf("stop after trigger removal failed: %+v %v", listed, err)
+	}
+}
+
+func TestStartContinuesWhenMonitorRestoreWriteFails(t *testing.T) {
+	ctx := context.Background()
+	root := filepath.Join(t.TempDir(), "state")
+	repo := t.TempDir()
+	if out, err := exec.Command("git", "init", "-q", repo).CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v: %s", err, out)
+	}
+	d1, err := Start(Config{StateDir: root, Listen: []string{"127.0.0.1:0"}})
+	if err != nil {
+		t.Fatalf("start d1: %v", err)
+	}
+	coord := Key{Family: "codex", ID: "coord-restore"}
+	if _, err := d1.store.Register(ctx, Registration{
+		Family: coord.Family, ID: coord.ID, Repository: repo, Directory: repo, TTLSeconds: 3600,
+	}); err != nil {
+		d1.Close()
+		t.Fatalf("register: %v", err)
+	}
+	if _, err := d1.store.MonitorManage(ctx, MonitorRequest{Caller: coord, Action: "start", Kind: "team"}); err != nil {
+		d1.Close()
+		t.Fatalf("start team: %v", err)
+	}
+	if _, err := d1.store.db.ExecContext(ctx, `UPDATE sessions SET retired_at=? WHERE family=? AND id=?`,
+		d1.store.now().UnixMilli(), coord.Family, coord.ID); err != nil {
+		d1.Close()
+		t.Fatalf("retire: %v", err)
+	}
+	if err := d1.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	s, err := openStore(root)
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	var saved string
+	if err := s.db.QueryRowContext(ctx, `SELECT value FROM settings WHERE name=?`, monitorSubscriptionsSetting).Scan(&saved); err != nil {
+		s.db.Close()
+		t.Fatalf("read subscriptions: %v", err)
+	}
+	if !strings.Contains(saved, coord.ID) {
+		s.db.Close()
+		t.Fatalf("saved subscriptions lack the retired session: %s", saved)
+	}
+	if err := s.db.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	var logged []string
+	d2, err := Start(Config{
+		StateDir: root,
+		Listen:   []string{"127.0.0.1:0"},
+		LogEvent: func(event string, fields map[string]any) {
+			if event == "monitor_restore_failed" {
+				logged = append(logged, fmt.Sprint(fields["error"]))
+			}
+		},
+		monitorRestorePrepare: func(s *Store) error {
+			// Temporary triggers are invisible to the schema catalog and die with this
+			// connection. A stored trigger would make the next open refuse the database.
+			for _, stmt := range []string{
+				`CREATE TEMP TRIGGER fail_mon_ins BEFORE INSERT ON settings WHEN NEW.name = 'monitor.subscriptions.v1' BEGIN SELECT RAISE(ABORT, 'synthetic write fail'); END`,
+				`CREATE TEMP TRIGGER fail_mon_upd BEFORE UPDATE ON settings WHEN NEW.name = 'monitor.subscriptions.v1' BEGIN SELECT RAISE(ABORT, 'synthetic write fail'); END`,
+			} {
+				if _, err := s.db.ExecContext(ctx, stmt); err != nil {
+					return err
+				}
+			}
+			return nil
+		},
+	})
+	if err != nil {
+		t.Fatalf("restore write failure refused startup: %v", err)
+	}
+	defer d2.Close()
+	if len(logged) != 1 || !strings.Contains(logged[0], "synthetic write fail") {
+		t.Fatalf("restore log: %+v", logged)
+	}
+	if got := d2.store.monitorListFor(coord); len(got.TeamRepositories) != 0 || len(got.PRs) != 0 {
+		t.Fatalf("failed prune installed subscriptions: %+v", got)
+	}
+	d2.store.monitor.mu.Lock()
+	teamN, prN := len(d2.store.monitor.teamSubs), len(d2.store.monitor.prSubs)
+	d2.store.monitor.mu.Unlock()
+	if teamN != 0 || prN != 0 {
+		t.Fatal("failed restore left an in-memory subscription set")
+	}
+	var after string
+	if err := d2.store.db.QueryRowContext(ctx, `SELECT value FROM settings WHERE name=?`, monitorSubscriptionsSetting).Scan(&after); err != nil {
+		t.Fatalf("reread subscriptions: %v", err)
+	}
+	if after != saved {
+		t.Fatalf("failed prune changed the settings row:\n got %s\nwant %s", after, saved)
+	}
+	if err := checkCatalog(d2.store.db, schemaVersion); err != nil {
+		t.Fatalf("temporary trigger changed the catalog: %v", err)
+	}
+	if err := d2.Close(); err != nil {
+		t.Fatal(err)
+	}
+	d3, err := Start(Config{StateDir: root, Listen: []string{"127.0.0.1:0"}})
+	if err != nil {
+		t.Fatalf("next open after a temporary trigger: %v", err)
+	}
+	if err := d3.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestFailedMonitorRestorePreservesActiveSubscriptions(t *testing.T) {
+	ctx := context.Background()
+	root := filepath.Join(t.TempDir(), "state")
+	repo := t.TempDir()
+	if out, err := exec.Command("git", "init", "-q", repo).CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v: %s", err, out)
+	}
+	d1, err := Start(Config{StateDir: root, Listen: []string{"127.0.0.1:0"}})
+	if err != nil {
+		t.Fatalf("start d1: %v", err)
+	}
+	active := Key{Family: "claude", ID: "coord-active-keep"}
+	retired := Key{Family: "codex", ID: "coord-retired-drop"}
+	var activeRepo string
+	for i, k := range []Key{active, retired} {
+		reg := Registration{
+			Family: k.Family, ID: k.ID, Repository: repo, Directory: repo, TTLSeconds: 3600,
+		}
+		if k.Family == "claude" {
+			reg.WakeTarget = json.RawMessage(fmt.Sprintf(`{"claude_pid":%d}`, 4100+i))
+		}
+		sess, err := d1.store.Register(ctx, reg)
+		if err != nil {
+			d1.Close()
+			t.Fatalf("register %v: %v", k, err)
+		}
+		if k == active {
+			activeRepo = sess.Repository
+		}
+		if _, err := d1.store.MonitorManage(ctx, MonitorRequest{Caller: k, Action: "start", Kind: "team"}); err != nil {
+			d1.Close()
+			t.Fatalf("start team %v: %v", k, err)
+		}
+	}
+	if _, err := d1.store.db.ExecContext(ctx, `UPDATE sessions SET retired_at=? WHERE family=? AND id=?`,
+		d1.store.now().UnixMilli(), retired.Family, retired.ID); err != nil {
+		d1.Close()
+		t.Fatalf("retire: %v", err)
+	}
+	if err := d1.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	s, err := openStore(root)
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	var saved string
+	if err := s.db.QueryRowContext(ctx, `SELECT value FROM settings WHERE name=?`, monitorSubscriptionsSetting).Scan(&saved); err != nil {
+		s.db.Close()
+		t.Fatalf("read subscriptions: %v", err)
+	}
+	if !strings.Contains(saved, active.ID) || !strings.Contains(saved, retired.ID) {
+		s.db.Close()
+		t.Fatalf("saved subscriptions: %s", saved)
+	}
+	if err := s.db.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	d2, err := Start(Config{
+		StateDir: root,
+		Listen:   []string{"127.0.0.1:0"},
+		monitorRestorePrepare: func(st *Store) error {
+			for _, stmt := range []string{
+				`CREATE TEMP TRIGGER fail_mon_ins BEFORE INSERT ON settings WHEN NEW.name = 'monitor.subscriptions.v1' BEGIN SELECT RAISE(ABORT, 'synthetic write fail'); END`,
+				`CREATE TEMP TRIGGER fail_mon_upd BEFORE UPDATE ON settings WHEN NEW.name = 'monitor.subscriptions.v1' BEGIN SELECT RAISE(ABORT, 'synthetic write fail'); END`,
+			} {
+				if _, err := st.db.ExecContext(ctx, stmt); err != nil {
+					return err
+				}
+			}
+			return nil
+		},
+	})
+	if err != nil {
+		t.Fatalf("restore write failure refused startup: %v", err)
+	}
+	var after string
+	if err := d2.store.db.QueryRowContext(ctx, `SELECT value FROM settings WHERE name=?`, monitorSubscriptionsSetting).Scan(&after); err != nil {
+		d2.Close()
+		t.Fatalf("reread subscriptions: %v", err)
+	}
+	if after != saved {
+		d2.Close()
+		t.Fatalf("failed prune changed the settings row:\n got %s\nwant %s", after, saved)
+	}
+	gotActive, err := d2.store.MonitorManage(ctx, MonitorRequest{Caller: active, Action: "list"})
+	if err != nil || len(gotActive.TeamRepositories) != 1 || gotActive.TeamRepositories[0] != activeRepo {
+		d2.Close()
+		t.Fatalf("active team monitor missing after failed prune: %+v %v", gotActive, err)
+	}
+	if gotRetired := d2.store.monitorListFor(retired); len(gotRetired.TeamRepositories) != 0 || len(gotRetired.PRs) != 0 {
+		d2.Close()
+		t.Fatalf("retired monitor installed after failed prune: %+v", gotRetired)
+	}
+
+	for _, stmt := range []string{`DROP TRIGGER fail_mon_ins`, `DROP TRIGGER fail_mon_upd`} {
+		if _, err := d2.store.db.ExecContext(ctx, stmt); err != nil {
+			d2.Close()
+			t.Fatalf("drop trigger: %v", err)
+		}
+	}
+	if _, err := d2.store.MonitorManage(ctx, MonitorRequest{Caller: active, Action: "start", Kind: "pr", Repo: "rwcii/koinon", PR: 941}); err != nil {
+		d2.Close()
+		t.Fatalf("start pr: %v", err)
+	}
+	if err := d2.store.db.QueryRowContext(ctx, `SELECT value FROM settings WHERE name=?`, monitorSubscriptionsSetting).Scan(&after); err != nil {
+		d2.Close()
+		t.Fatalf("reread after pr start: %v", err)
+	}
+	if !strings.Contains(after, active.ID) || !strings.Contains(after, `"pr":941`) || strings.Contains(after, retired.ID) {
+		d2.Close()
+		t.Fatalf("pr start snapshot = %s", after)
+	}
+	listed, err := d2.store.MonitorManage(ctx, MonitorRequest{Caller: active, Action: "list"})
+	if err != nil || len(listed.TeamRepositories) != 1 || len(listed.PRs) != 1 || listed.PRs[0].PR != 941 {
+		d2.Close()
+		t.Fatalf("list after pr start: %+v %v", listed, err)
+	}
+	if err := d2.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	broken, err := openStore(root)
+	if err != nil {
+		t.Fatalf("open broken: %v", err)
+	}
+	if _, err := broken.db.ExecContext(ctx, `UPDATE settings SET value=? WHERE name=?`, `{`, monitorSubscriptionsSetting); err != nil {
+		broken.db.Close()
+		t.Fatalf("corrupt row: %v", err)
+	}
+	if err := broken.db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	d3, err := Start(Config{StateDir: root, Listen: []string{"127.0.0.1:0"}})
+	if err != nil {
+		t.Fatalf("start after unreadable row: %v", err)
+	}
+	defer d3.Close()
+	if _, err := d3.store.MonitorManage(ctx, MonitorRequest{Caller: active, Action: "start", Kind: "pr", Repo: "rwcii/koinon", PR: 942}); err == nil {
+		t.Fatal("start replaced an unreadable subscription row")
+	}
+	var still string
+	if err := d3.store.db.QueryRowContext(ctx, `SELECT value FROM settings WHERE name=?`, monitorSubscriptionsSetting).Scan(&still); err != nil {
+		t.Fatalf("reread unreadable row: %v", err)
+	}
+	if still != `{` {
+		t.Fatalf("unreadable row replaced: %s", still)
+	}
+}
+
+func TestStartRefusesUnsupportedCatalog(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "state")
+	d, err := Start(Config{StateDir: root, Listen: []string{"127.0.0.1:0"}})
+	if err != nil {
+		t.Fatalf("start: %v", err)
+	}
+	if err := d.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s, err := openStore(root)
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	if _, err := fixtureExec(s, `CREATE TRIGGER unexpected_settings_trigger BEFORE INSERT ON settings BEGIN SELECT RAISE(ABORT,'x'); END`); err != nil {
+		s.db.Close()
+		t.Fatal(err)
+	}
+	if err := s.db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Start(Config{StateDir: root, Listen: []string{"127.0.0.1:0"}}); err == nil || !strings.Contains(err.Error(), "unsupported_runtime") {
+		t.Fatalf("start with a stored trigger: %v", err)
+	}
+	canonical, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lock, err := platform.Lock(filepath.Join(canonical, "daemon.lock"))
+	if err != nil {
+		t.Fatalf("daemon lock still held: %v", err)
+	}
+	if err := platform.Unlock(lock); err != nil {
+		t.Fatal(err)
+	}
+	raw := rawStore(t, root)
+	defer raw.Close()
+	var version, triggers int
+	if err := raw.QueryRow(`PRAGMA user_version`).Scan(&version); err != nil || version != schemaVersion {
+		t.Fatalf("version after refusing an extra trigger: %d %v", version, err)
+	}
+	if err := raw.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name='unexpected_settings_trigger'`).Scan(&triggers); err != nil || triggers != 1 {
+		t.Fatalf("stored trigger after refusal: %d %v", triggers, err)
+	}
+}
+
+func TestStartFailureReleasesLockAndStore(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "state")
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	if _, err := Start(Config{StateDir: root, Listen: []string{ln.Addr().String()}}); !errors.Is(err, syscall.EADDRINUSE) {
+		t.Fatalf("start: %v", err)
+	}
+	canonical, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lock, err := platform.Lock(filepath.Join(canonical, "daemon.lock"))
+	if err != nil {
+		t.Fatalf("daemon lock still held: %v", err)
+	}
+	if err := platform.Unlock(lock); err != nil {
+		t.Fatal(err)
+	}
+	d, err := Start(Config{StateDir: root, Listen: []string{"127.0.0.1:0"}})
+	if err != nil {
+		t.Fatalf("restart after failed start: %v", err)
+	}
+	if err := d.Close(); err != nil {
+		t.Fatal(err)
 	}
 }
 

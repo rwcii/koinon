@@ -3,7 +3,7 @@ wdr: "004"
 title: "Publication and Verification"
 status: draft
 created: "2026-10-12"
-updated: "2026-12-04"
+updated: "2026-12-05"
 authors:
   - "Robert Capps"
 reviewers: []
