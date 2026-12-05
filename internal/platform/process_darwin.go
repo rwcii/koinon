@@ -201,5 +201,5 @@ func DirectoryInUse(ctx context.Context, dir string) (bool, error) {
 		}
 		code = exit.ExitCode()
 	}
-	return lsofDirectoryState(out, stderr.Bytes(), code, err)
+	return lsofDirectoryState(out, stderr.Bytes(), code, err, target)
 }
