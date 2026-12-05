@@ -338,16 +338,23 @@ func TestDashboardNetworkAddressLoss(t *testing.T) {
 		t.Fatal(err)
 	}
 	var lost atomic.Bool
+	var listener *net.TCPListener
 	d.startDashboardNetwork(func() ([]net.Addr, error) {
 		if lost.Load() {
 			return nil, nil
 		}
 		return networkTestInterfaces()
-	}, func(_, _ string) (net.Listener, error) { return net.Listen("tcp", "127.0.0.1:0") })
+	}, func(_, _ string) (net.Listener, error) {
+		bound, err := net.ListenTCP("tcp4", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)})
+		if err != nil {
+			return nil, err
+		}
+		listener = bound
+		return bound, nil
+	})
 	if status := d.dashboardNetworkStatus(context.Background()); status.Code != "running" {
 		t.Fatalf("initial status %+v", status)
 	}
-	networkAddress := d.networkListener.Addr().String()
 	lost.Store(true)
 	bearer, _ := ReadSecret(root)
 	for i := 0; i < 2; i++ {
@@ -374,8 +381,7 @@ func TestDashboardNetworkAddressLoss(t *testing.T) {
 		t.Fatalf("address loss logged twice: %+v", event)
 	default:
 	}
-	if conn, err := net.DialTimeout("tcp", networkAddress, time.Second); err == nil {
-		conn.Close()
-		t.Fatal("network listener stayed open after its IP disappeared")
+	if err := listener.SetDeadline(time.Time{}); !errors.Is(err, net.ErrClosed) {
+		t.Fatalf("expected a closed network listener after its IP disappeared, got %v", err)
 	}
 }
