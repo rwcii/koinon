@@ -225,9 +225,10 @@ To upgrade from v0.13.8:
 
 1. Stop the daemon and make a [private schema 41 backup](docs/INSTALL.md#back-up-the-schema-in-use-before-upgrading)
    of the entire state directory while it is stopped.
-2. With Homebrew, run `brew update` and `brew upgrade koinon`. With a downloaded binary,
-   run [the new binary's install command](docs/INSTALL.md#upgrade-the-go-runtime) with the
-   same prefix and state directory.
+2. With Homebrew, run `brew update` and `brew upgrade koinon`. If a service manager runs
+   your downloaded binary, run [the new binary's install command](docs/INSTALL.md#upgrade-the-go-runtime)
+   with the same prefix and state directory. For a manually managed daemon, use the new
+   binary with your existing startup command in the next step.
 3. Start the new daemon. For a Homebrew user installation, run `koinon install` to start it
    after the stopped backup. For a macOS system-mode daemon, run
    `$(brew --prefix)/bin/koinon install --system` to update and start its separate copy.

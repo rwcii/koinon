@@ -1030,9 +1030,11 @@ preserves this state-root configuration along with other retained state.
 
    If you use `--state-dir`, copy that directory instead. Keep the backup until the
    rollback window ends.
-3. Continue the upgrade. After upgrading the binary, restart the stopped daemon by running
+3. Continue the upgrade. For a service managed by systemd or launchd, run
    `koinon install` with the upgraded binary and the same installation options. Include
    `--system` for macOS system mode and any custom `--prefix` or `--state-dir`.
+   For a manually managed daemon, run your usual `koinon serve` command with the upgraded
+   binary and the same state directory.
 
 ### Restore the pre-upgrade backup
 
