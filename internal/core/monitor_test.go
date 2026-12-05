@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -1103,6 +1104,12 @@ func TestFailedMonitorRestorePreservesActiveSubscriptions(t *testing.T) {
 	if err != nil {
 		t.Fatalf("restore write failure refused startup: %v", err)
 	}
+	// Ordinary tests stay off the person's GitHub credentials (WDR 006, Decision 2).
+	d2.store.monitor.mu.Lock()
+	d2.store.monitor.fetchPR = func(context.Context, string, int) (prSnapshot, error) {
+		return prSnapshot{}, errors.New("stub")
+	}
+	d2.store.monitor.mu.Unlock()
 	var after string
 	if err := d2.store.db.QueryRowContext(ctx, `SELECT value FROM settings WHERE name=?`, monitorSubscriptionsSetting).Scan(&after); err != nil {
 		d2.Close()
@@ -1165,6 +1172,11 @@ func TestFailedMonitorRestorePreservesActiveSubscriptions(t *testing.T) {
 		t.Fatalf("start after unreadable row: %v", err)
 	}
 	defer d3.Close()
+	d3.store.monitor.mu.Lock()
+	d3.store.monitor.fetchPR = func(context.Context, string, int) (prSnapshot, error) {
+		return prSnapshot{}, errors.New("stub")
+	}
+	d3.store.monitor.mu.Unlock()
 	if _, err := d3.store.MonitorManage(ctx, MonitorRequest{Caller: active, Action: "start", Kind: "pr", Repo: "rwcii/koinon", PR: 942}); err == nil {
 		t.Fatal("start replaced an unreadable subscription row")
 	}
@@ -1480,5 +1492,99 @@ func TestMonitorExpiredAndRetiredReregisterDoesNotReviveSubscriptions(t *testing
 	listed, err = s4.MonitorManage(ctx, MonitorRequest{Caller: coord, Action: "list"})
 	if err != nil || len(listed.PRs) != 0 {
 		t.Fatalf("stale deleted-token PR revived on restore: %+v %v", listed, err)
+	}
+}
+
+func TestBlockedStorageRefusesMonitorWriteAndList(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	repo := t.TempDir()
+	if out, err := exec.Command("git", "init", "-q", repo).CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v: %s", err, out)
+	}
+	s, err := openStore(root)
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	defer s.Close()
+	coord := Key{Family: "codex", ID: "coord-block"}
+	if _, err := s.Register(ctx, Registration{
+		Family: coord.Family, ID: coord.ID, Repository: repo, Directory: repo, TTLSeconds: 60,
+	}); err != nil {
+		t.Fatalf("register: %v", err)
+	}
+	var saved sql.NullString
+	if err := s.db.QueryRowContext(ctx, `SELECT value FROM settings WHERE name=?`, monitorSubscriptionsSetting).Scan(&saved); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		t.Fatalf("read subscriptions: %v", err)
+	}
+	s.storage.mu.Lock()
+	s.storage.blocked = "synthetic write admission block"
+	s.storage.mu.Unlock()
+	if _, err := s.MonitorManage(ctx, MonitorRequest{Caller: coord, Action: "start", Kind: "team"}); code(err) != "storage_blocked" {
+		t.Fatalf("start: %v", err)
+	}
+	var still sql.NullString
+	if err := s.db.QueryRowContext(ctx, `SELECT value FROM settings WHERE name=?`, monitorSubscriptionsSetting).Scan(&still); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		t.Fatalf("reread subscriptions: %v", err)
+	}
+	if still.Valid != saved.Valid || still.String != saved.String {
+		t.Fatalf("blocked start wrote subscriptions: %q", still.String)
+	}
+	if _, err := s.db.ExecContext(ctx, `UPDATE sessions SET lifetime_token='' WHERE family=? AND id=?`, coord.Family, coord.ID); err != nil {
+		t.Fatalf("clear token: %v", err)
+	}
+	if _, err := s.MonitorManage(ctx, MonitorRequest{Caller: coord, Action: "list"}); code(err) != "storage_blocked" {
+		t.Fatalf("list: %v", err)
+	}
+	var token string
+	if err := s.db.QueryRowContext(ctx, `SELECT lifetime_token FROM sessions WHERE family=? AND id=?`, coord.Family, coord.ID).Scan(&token); err != nil {
+		t.Fatalf("reread token: %v", err)
+	}
+	if token != "" {
+		t.Fatalf("blocked list wrote a token: %q", token)
+	}
+}
+
+func TestTerminalPRWriteFailureDoesNotRenotify(t *testing.T) {
+	f := newPaneWatchFixture(t, "codex")
+	ctx := context.Background()
+	f.s.monitor.fetchPR = func(context.Context, string, int) (prSnapshot, error) {
+		return prSnapshot{State: "closed", Merged: true, HeadSHA: strings.Repeat("c", 40)}, nil
+	}
+	if _, err := f.s.MonitorManage(ctx, MonitorRequest{Caller: f.coord, Action: "start", Kind: "pr", Repo: "rwcii/koinon", PR: 941}); err != nil {
+		t.Fatalf("start pr: %v", err)
+	}
+	var before string
+	if err := f.s.db.QueryRowContext(ctx, `SELECT value FROM settings WHERE name=?`, monitorSubscriptionsSetting).Scan(&before); err != nil {
+		t.Fatalf("read subscriptions: %v", err)
+	}
+	for _, stmt := range []string{
+		`CREATE TEMP TRIGGER fail_mon_ins BEFORE INSERT ON settings WHEN NEW.name = 'monitor.subscriptions.v1' BEGIN SELECT RAISE(ABORT, 'synthetic write fail'); END`,
+		`CREATE TEMP TRIGGER fail_mon_upd BEFORE UPDATE ON settings WHEN NEW.name = 'monitor.subscriptions.v1' BEGIN SELECT RAISE(ABORT, 'synthetic write fail'); END`,
+	} {
+		if _, err := f.s.db.ExecContext(ctx, stmt); err != nil {
+			t.Fatalf("trigger: %v", err)
+		}
+	}
+	f.s.githubMonitorStep(ctx)
+	alerts := f.coordAlerts(t)
+	if len(alerts) != 1 || !strings.Contains(alerts[0].Body, "["+paneAlertPRState+"]") {
+		t.Fatalf("terminal notice: %+v", alerts)
+	}
+	var after string
+	if err := f.s.db.QueryRowContext(ctx, `SELECT value FROM settings WHERE name=?`, monitorSubscriptionsSetting).Scan(&after); err != nil {
+		t.Fatalf("reread subscriptions: %v", err)
+	}
+	if after != before {
+		t.Fatalf("failed prune changed the row:\n got %s\nwant %s", after, before)
+	}
+	listed, err := f.s.MonitorManage(ctx, MonitorRequest{Caller: f.coord, Action: "list"})
+	if err != nil || len(listed.PRs) != 1 {
+		t.Fatalf("failed prune dropped the subscription: %+v %v", listed, err)
+	}
+	f.now = f.now.Add(githubMonitorInterval)
+	f.s.githubMonitorStep(ctx)
+	if got := f.coordAlerts(t); len(got) != 1 {
+		t.Fatalf("failed prune resent pr_state: %+v", got)
 	}
 }

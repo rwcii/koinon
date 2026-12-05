@@ -191,10 +191,18 @@ func (s *Store) ensureSessionLifetimeToken(ctx context.Context, k Key) (string, 
 	if err != nil {
 		return "", err
 	}
-	if _, err := s.db.ExecContext(ctx, `UPDATE sessions SET lifetime_token=? WHERE family=? AND id=? AND lifetime_token=''`, minted, k.Family, k.ID); err != nil {
+	tx, err := s.begin(ctx, ordinary)
+	if err != nil {
 		return "", err
 	}
-	if err := s.db.QueryRowContext(ctx, `SELECT lifetime_token FROM sessions WHERE family=? AND id=?`, k.Family, k.ID).Scan(&token); err != nil {
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `UPDATE sessions SET lifetime_token=? WHERE family=? AND id=? AND lifetime_token=''`, minted, k.Family, k.ID); err != nil {
+		return "", tx.fail(err)
+	}
+	if err := tx.QueryRowContext(ctx, `SELECT lifetime_token FROM sessions WHERE family=? AND id=?`, k.Family, k.ID).Scan(&token); err != nil {
+		return "", tx.fail(err)
+	}
+	if err := tx.Commit(); err != nil {
 		return "", err
 	}
 	return token, nil
@@ -316,10 +324,17 @@ func (s *Store) writeMonitorSubscriptionsLocked(ctx context.Context, payload per
 	if err != nil {
 		return err
 	}
-	_, err = s.db.ExecContext(ctx, `INSERT INTO settings(name,value,updated_at) VALUES(?,?,?)
+	tx, err := s.begin(ctx, ordinary)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err = tx.ExecContext(ctx, `INSERT INTO settings(name,value,updated_at) VALUES(?,?,?)
 		ON CONFLICT(name) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at`,
-		monitorSubscriptionsSetting, string(data), s.now().UnixMilli())
-	return err
+		monitorSubscriptionsSetting, string(data), s.now().UnixMilli()); err != nil {
+		return tx.fail(err)
+	}
+	return tx.Commit()
 }
 
 func (s *Store) restoreMonitorSubscriptions(ctx context.Context) error {
@@ -803,6 +818,9 @@ func (s *Store) deliverPRUpdates(ctx context.Context, now time.Time, k prMonitor
 	}
 	sub.stateKey = stateKey
 	if terminal {
+		// The notice is delivered before the prune write. A failed write leaves the
+		// subscription in memory, and a later poll must not send the same pr_state again.
+		sub.initialized = true
 		nextPRs := make(map[prMonitorKey]*prMonitorSub, len(s.monitor.prSubs))
 		for pk, ps := range s.monitor.prSubs {
 			if pk == k {
