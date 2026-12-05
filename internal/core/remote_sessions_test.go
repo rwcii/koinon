@@ -284,12 +284,13 @@ func TestDurableRemoteRestoreDisabledConfiguration(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Model a new daemon's empty runtime configuration while retaining disk state.
+	saved.Enabled = false
 	d.remote.mu.Lock()
+	err = writeRemoteConfig(root, saved)
 	d.closeRemoteLocked()
 	d.remote.config = nil
 	d.remote.mu.Unlock()
-	saved.Enabled = false
-	if err := writeRemoteConfig(root, saved); err != nil {
+	if err != nil {
 		t.Fatal(err)
 	}
 	d.restoreRemote(ctx)

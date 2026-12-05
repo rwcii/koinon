@@ -97,6 +97,8 @@ func TestPlainDirectorySession(t *testing.T) {
 // or 60-second synthetic session leases, while keeping smaller CI runners saturated (#905).
 var parallelTestSlots = make(chan struct{}, min(max(runtime.GOMAXPROCS(0), 1), 8))
 
+// Keep tests that release and rebind a saved listener serial so parallel
+// fixtures in this package cannot claim the port between those operations.
 func parallelTest(t *testing.T) {
 	t.Helper()
 	t.Parallel()

@@ -33,7 +33,6 @@ func serveRoot(f *syntheticTailscale, key string) (string, bool) {
 // #665: enable on 8443 writes Serve's HTTPS port 8443, and the URL, the policy hint, a
 // repeated enable, an orderly shutdown, a restart and disable all keep that port.
 func TestRemotePortLifecycle(t *testing.T) {
-	parallelTest(t)
 	d, root, fake := remoteFixture(t)
 	ctx := context.Background()
 	if err := d.remoteEnable(ctx, 8443); err != nil {

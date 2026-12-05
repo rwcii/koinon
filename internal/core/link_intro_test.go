@@ -152,7 +152,6 @@ func TestLinkIntroductionsMakeTheGroup(t *testing.T) {
 // A computer that is off gets its introduction when it answers again, also after the
 // introducing daemon restarts; until then the introduction waits in link.json.
 func TestLinkIntroductionWaitsForAnOfflineComputer(t *testing.T) {
-	parallelTest(t)
 	n := &linkNet{}
 	a := newLinkHost(t, n, "alpha", "100.64.0.1")
 	b := newLinkHost(t, n, "beta", "100.64.0.2")
@@ -573,7 +572,6 @@ func TestLinkIntroductionUnpairAndLeave(t *testing.T) {
 
 // With Remote off, nothing is delivered and the introduction stays; Remote on delivers it.
 func TestLinkIntroductionWaitsWhileRemoteIsOff(t *testing.T) {
-	parallelTest(t)
 	n := &linkNet{}
 	a := newLinkHost(t, n, "alpha", "100.64.0.1")
 	b := newLinkHost(t, n, "beta", "100.64.0.2")
