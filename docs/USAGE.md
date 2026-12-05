@@ -207,7 +207,7 @@ leave `LENS.md` intact (editing it breaks receipt verification) and write a reda
 `scripts/preflight-publish.sh`) posts that copy when the file exists, with or without a review
 receipt, labelled as an author-redacted copy with the redacted blob digest and the result's
 `review_content` key, or `unknown` when the result has none (omitting the unredacted
-report's blob digest; PDR 008). A `## NAME`
+report's blob digest; WDR 004). A `## NAME`
 section with no text turns on the standard lens NAME of the `preflight` skill. The runner takes its
 brief from `agents/skills/preflight/SKILL.md` at the same commit when the repository's copy has
 that lens, and otherwise from the installed release. Each lens has a deadline of 1,800
@@ -291,7 +291,11 @@ review checkout. The command keeps tracked content and refuses symlinks and path
 the checkout. Then run `koinon review-worktree remove ID` from the source workspace.
 It checks the Git status and whether a live process is using the checkout before running
 `git worktree remove` on the exact checkout. On Linux, the live-use check covers processes
-whose working directories or file descriptors are readable through `/proc`. If the command reports changes, untracked or ignored
+whose working directory, executable, mapped files, or file descriptors are readable through
+`/proc` (#939). On macOS, a can't-stat warning whose path is disjoint from the checkout is
+ignored, including the indented continuation lines that follow it. A warning that names the
+checkout, and an indented line after a kept warning or with no ignored warning before it,
+still leaves the checkout (#938). If the command reports changes, untracked or ignored
 content, a live process, or another error, keep the checkout and name its path in the
 report. A checkout with a submodule can report that working trees containing submodules cannot be moved or removed.
 Antigravity can run each command as a standalone tool call in its source workspace.

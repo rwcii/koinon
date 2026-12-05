@@ -664,9 +664,11 @@ check, and the worker and publication details. The decisions below record their 
     Older exact-head reports remain readable for existing work and cannot seed the content store.
     Public report copies (`LENS.public.md`) allow removal of private text from the displayed report
     while retaining the original verified `LENS.md` evidence locally, and are labelled as
-    author-redacted copies with the redacted blob digest and the verified receipt's
-    `review_content` key (the unredacted report's unsalted blob digest is omitted from public
-    comments so redacted emails or paths cannot be confirmed offline). Any new findings from a
+    author-redacted copies with the redacted blob digest and the result's
+    `review_content` key, or `unknown` when the result has none (the unredacted report's
+    unsalted blob digest is omitted from public comments so redacted emails or paths cannot
+    be confirmed offline). The publisher posts that copy when the file exists, with or
+    without a review receipt (#942). Any new findings from a
     later run on the same content do not
     stop the PR or replace the kept receipt; they are triaged separately with a reason (WDR 003,
     Decision 4), with each accepted finding fixed in a follow-up or filed as an issue.
@@ -848,3 +850,4 @@ the target base branch, which the executor checks live along with the head. The 
 | 2026-12-03 | Decision 2: record Robert Capps's 2026-12-02 direction and the agents'-design bundle procedure for merging reviewed branches into one PR in `ship`, `sprint` and `release` (#894) |
 | 2026-12-04 | Decision 8: distinguish the maintainer’s target base-branch requirement from the agents’ Where design and carry the live base check through the rationale and conclusion (#882) |
 | 2026-12-04 | Decision 8: keep the first complete preflight result for unchanged review content (#917) |
+| 2026-12-05 | #917 implementation: the publisher posts `LENS.public.md` with or without a receipt, and `review_content` is `unknown` when the result has none (#942) |

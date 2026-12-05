@@ -447,11 +447,16 @@ and Decision 6 gives what it then reports.
   The checkout directory is not removed with `rm`. When Git reports that working trees
   containing submodules cannot be moved or removed, or a process is using the checkout, the
   checkout stays and the report names its path. On macOS, `lsof` stderr with no process line
-  leaves the live-use check unresolved, so the checkout stays and the report names it.
+  leaves the live-use check unresolved, so the checkout stays and the report names it,
+  except a can't-stat warning whose path is disjoint from the checkout. That warning is
+  ignored together with the indented continuation lines that follow it (#938). A warning
+  that names the checkout, and an indented line after a kept warning or with no ignored
+  warning before it, still leaves the checkout.
   A removal started inside the review checkout asks the caller to retry from the source workspace.
   A quiet exit 1 is treated as no match, which also covers a failure with no diagnostic. On
-  Linux the live-use check covers the working directories and file descriptors it can read
-  through `/proc`. It cannot rule out use by processes hidden by the operating system.
+  Linux the live-use check covers the working directories, executables, mapped files, and
+  file descriptors it can read through `/proc` (#939). It cannot rule out use by processes
+  hidden by the operating system.
   After a merge, ship and sprint closeout remove the item's review checkouts, run
   `git worktree prune` once, and report the count from `git worktree list`. Coordinate reports
   that count for each repository that has a team. Install and setup offer `git worktree prune`
@@ -1068,3 +1073,4 @@ the approval of a plan; the rest is shipped behavior the maintainer has not yet 
 | 2026-12-04 | Decision 4: offer `gh run rerun` and `gh run view` allow rules for Claude and Codex (#876) |
 | 2026-12-04 | Decision 4: record Robert Capps's approval of Codex `koinon check-run` rules for `go test` and `go vet`, end both `#896` Codex deferrals, and retain the direct `gofmt -l .` offer (#903) |
 | 2026-12-04 | Decision 4: record guarded `$CODEX_HOME/hooks.json` refusals (`settings_symlink`, `settings_unsafe`, `settings_conflict`, #904, agents' design) and add the decision-board source on `#927` |
+| 2026-12-05 | Decision 4: the Linux live-use check includes the executable and mapped files, and a disjoint macOS can't-stat warning includes its indented continuation lines (#938, #939) |
