@@ -23,7 +23,8 @@ into a dated release section when promoted to `main`.
   `failure` status (omitting unverified report/usage evidence for failed lenses) when no
   complete receipt verifies. To redact private text without breaking receipt verification,
   authors leave `LENS.md` intact and write a sibling `LENS.public.md` copy, which the publisher
-  labels as an author-redacted copy with both blob digests.
+  labels as an author-redacted copy with the redacted blob digest and the verified receipt's
+  `review_content` key (omitting the unredacted report's blob digest).
 
 - The dashboard Sessions page reads managed cycle state and history in batches (#928).
 

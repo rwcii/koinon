@@ -663,8 +663,11 @@ check, and the worker and publication details. The decisions below record their 
     publishes a `failure` status and omits unverified report and usage evidence for failed lenses.
     Older exact-head reports remain readable for existing work and cannot seed the content store.
     Public report copies (`LENS.public.md`) allow removal of private text from the displayed report
-    while retaining the original verified `LENS.md` evidence, and are labelled as author-redacted
-    copies with both blob digests. Any new findings from a later run on the same content do not
+    while retaining the original verified `LENS.md` evidence locally, and are labelled as
+    author-redacted copies with the redacted blob digest and the verified receipt's
+    `review_content` key (the unredacted report's unsalted blob digest is omitted from public
+    comments so redacted emails or paths cannot be confirmed offline). Any new findings from a
+    later run on the same content do not
     stop the PR or replace the kept receipt; they are triaged separately with a reason (WDR 003,
     Decision 4), with each accepted finding fixed in a follow-up or filed as an issue.
 

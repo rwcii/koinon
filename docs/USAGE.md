@@ -204,8 +204,9 @@ interrupted run resumes with only the missing lenses, and each run writes a per-
 account's email address, so if a report contains an email address, a private path, or a secret,
 leave `LENS.md` intact (editing it breaks receipt verification) and write a redacted sibling copy
 `LENS.public.md`; the project's publication procedure (in Koinon's own repository,
-`scripts/preflight-publish.sh`) posts that copy labelled as an author-redacted copy alongside
-both blob digests (PDR 008). A `## NAME`
+`scripts/preflight-publish.sh`) posts that copy labelled as an author-redacted copy with the
+redacted blob digest and the verified receipt's `review_content` key (omitting the unredacted
+report's blob digest; PDR 008). A `## NAME`
 section with no text turns on the standard lens NAME of the `preflight` skill. The runner takes its
 brief from `agents/skills/preflight/SKILL.md` at the same commit when the repository's copy has
 that lens, and otherwise from the installed release. Each lens has a deadline of 1,800

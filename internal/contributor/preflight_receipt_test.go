@@ -351,6 +351,16 @@ func TestPreflightPublishLabelsAuthorRedactedPublicReport(t *testing.T) {
 	}
 	publicDigest := receiptGit(t, repo, "hash-object", "--no-filters", "--", publicPath)
 	origDigest := receiptGit(t, repo, "hash-object", "--no-filters", "--", origFiles[0])
+	resultBytes, err := os.ReadFile(filepath.Join(filepath.Dir(origFiles[0]), "result.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var receipt struct {
+		ReviewContent string `json:"review_content"`
+	}
+	if err := json.Unmarshal(resultBytes, &receipt); err != nil || receipt.ReviewContent == "" {
+		t.Fatalf("result.json review_content: %v %s", err, resultBytes)
+	}
 	if out, err := e.run(t, repo, "preflight-publish.sh", env, "42"); err != nil ||
 		!strings.Contains(out, "success on "+head) {
 		t.Fatalf("publish with public copy failed: %v %s", err, out)
@@ -360,11 +370,14 @@ func TestPreflightPublishLabelsAuthorRedactedPublicReport(t *testing.T) {
 		"code report (author-redacted copy)",
 		"Redacted code report body.",
 		"redacted blob `" + publicDigest + "`",
-		"original verified blob `" + origDigest + "`",
+		"receipt `" + receipt.ReviewContent + "`",
 	} {
 		if !strings.Contains(comments, want) {
 			t.Fatalf("comment missing %q:\n%s", want, comments)
 		}
+	}
+	if strings.Contains(comments, origDigest) {
+		t.Fatalf("comment leaked unredacted original blob digest %q:\n%s", origDigest, comments)
 	}
 }
 

@@ -13,8 +13,10 @@
 # verifies, it publishes the newest verified incomplete receipt with a failure status (WDR 004,
 # Decision 8) and omits unverified report and usage evidence for failed lenses. When a comment
 # for that result is already on the pull request, it prints its link and posts nothing.
-# A LENS.public.md copy is labelled as an author-redacted copy with both its blob digest and
-# the verified original's digest. A value that the result does not have shows as "unknown".
+# A LENS.public.md copy is labelled as an author-redacted copy with its redacted blob digest
+# and the verified receipt's review_content key (never the unredacted report's blob digest,
+# because an unsalted SHA-1 allows offline confirmation of redacted text). A value that the
+# result does not have shows as "unknown".
 # The comment ends with a koinon-review trailer for each lens (WDR 003, Decision 3).
 # It reads the posted status back, up to 5 times, STATUS_READBACK_DELAY seconds
 # apart (2 by default), until the newest preflight status is the one it posted, by its status
@@ -240,11 +242,8 @@ trap 'exit 130' INT TERM
 			echo "<details><summary>$lens report (author-redacted copy)</summary>"
 			echo
 			public_digest=$(git hash-object --no-filters -- "$dir/$lens.public.md")
-			original_digest=unknown
-			if [ -f "$dir/$lens.md" ]; then
-				original_digest=$(git hash-object --no-filters -- "$dir/$lens.md")
-			fi
-			echo "Author-redacted copy of the verified \`$lens\` report (redacted blob \`$public_digest\`; original verified blob \`$original_digest\`)."
+			review_key=$(jq -r '.review_content // "unknown"' "$result")
+			echo "Author-redacted copy of the verified \`$lens\` report (redacted blob \`$public_digest\`; receipt \`$review_key\`)."
 			echo
 		else
 			echo "<details><summary>$lens report</summary>"
