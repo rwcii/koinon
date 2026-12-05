@@ -532,4 +532,58 @@ func TestPreflightRunReuseOffByDefaultAndOptIn(t *testing.T) {
 			}
 		}
 	})
+
+	t.Run("bootstrap head enables reuse when base lacks heading, explicit base off wins", func(t *testing.T) {
+		// Case 1: old base has preflight facts without Review reuse heading; candidate head adds Review reuse: on.
+		e := newGateEnv(t)
+		repo, _, _ := publishRepository(t, e)
+		factsPath := filepath.Join(repo, ".koinon", "skills", "preflight.md")
+		if err := os.MkdirAll(filepath.Dir(factsPath), 0700); err != nil {
+			t.Fatal(err)
+		}
+		receiptGit(t, repo, "checkout", "-q", "base")
+		if err := os.WriteFile(factsPath, []byte("# Repository facts — preflight\n\n## Base ref\norigin/develop\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		receiptGit(t, repo, "add", ".koinon/skills/preflight.md")
+		receiptGit(t, repo, "commit", "-qm", "base facts without Review reuse heading")
+		receiptGit(t, repo, "update-ref", "refs/remotes/origin/develop", "HEAD")
+		receiptGit(t, repo, "checkout", "-q", "main")
+		receiptGit(t, repo, "merge", "-q", "--no-edit", "base")
+		if err := os.WriteFile(factsPath, []byte("# Repository facts — preflight\n\n## Base ref\norigin/develop\n## Review reuse\non\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		receiptGit(t, repo, "add", ".koinon/skills/preflight.md")
+		receiptGit(t, repo, "commit", "-qm", "candidate enables Review reuse")
+		reports := t.TempDir()
+		env := []string{"PREFLIGHT_REPORTS=" + reports}
+		if out, err := e.run(t, repo, "preflight-run.sh", env, "--base", "origin/develop"); err != nil {
+			t.Fatalf("bootstrap first run failed: %v %s", err, out)
+		}
+		if out, err := e.run(t, repo, "preflight-run.sh", env, "--base", "origin/develop"); err != nil ||
+			strings.Count(out, "kept completed") != 2 || strings.Count(e.read("workers"), "lens=") != 2 {
+			t.Fatalf("bootstrap head did not enable reuse: %v %s", err, out)
+		}
+
+		// Case 2: explicit base Review reuse: off is not overridden by candidate head Review reuse: on.
+		e2 := newGateEnv(t)
+		repo2, _, _ := publishRepositoryWithReuse(t, e2, "off")
+		factsPath2 := filepath.Join(repo2, ".koinon", "skills", "preflight.md")
+		if err := os.WriteFile(factsPath2, []byte("# Repository facts — preflight\n\n## Review reuse\non\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		receiptGit(t, repo2, "add", ".koinon/skills/preflight.md")
+		receiptGit(t, repo2, "commit", "-qm", "head tries to turn reuse on")
+		reports2 := t.TempDir()
+		env2 := []string{"PREFLIGHT_REPORTS=" + reports2}
+		for i := 1; i <= 2; i++ {
+			if out, err := e2.run(t, repo2, "preflight-run.sh", env2, "--base", "origin/develop"); err != nil ||
+				strings.Contains(out, "kept completed") {
+				t.Fatalf("run %d with explicit base off: %v %s", i, err, out)
+			}
+		}
+		if got := strings.Count(e2.read("workers"), "lens="); got != 4 {
+			t.Fatalf("explicit base off was overridden by head: workers=%d", got)
+		}
+	})
 }

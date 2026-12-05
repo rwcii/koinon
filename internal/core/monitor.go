@@ -329,6 +329,11 @@ func (s *Store) githubMonitorStep(ctx context.Context) {
 	if err != nil {
 		return
 	}
+	type fetchOutcome struct {
+		snap prSnapshot
+		err  error
+	}
+	fetched := make(map[PRMonitorEntry]fetchOutcome)
 	now := s.now()
 	for k, sub := range subscriptions {
 		if !active[k.subscriber] {
@@ -339,11 +344,17 @@ func (s *Store) githubMonitorStep(ctx context.Context) {
 			s.monitor.mu.Unlock()
 			continue
 		}
-		snap, err := fetch(ctx, k.repo, k.pr)
-		if err != nil {
+		target := PRMonitorEntry{Repo: k.repo, PR: k.pr}
+		outcome, seen := fetched[target]
+		if !seen {
+			snap, err := fetch(ctx, k.repo, k.pr)
+			outcome = fetchOutcome{snap: snap, err: err}
+			fetched[target] = outcome
+		}
+		if outcome.err != nil {
 			continue
 		}
-		s.deliverPRUpdates(ctx, now, k, sub, snap)
+		s.deliverPRUpdates(ctx, now, k, sub, outcome.snap)
 	}
 }
 

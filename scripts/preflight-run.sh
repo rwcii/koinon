@@ -101,17 +101,28 @@ policy=$(git show "$policy_commit:$policy_path")
 lenses=$(printf '%s\n' "$policy" | sed -n 's/^## \([a-z][a-z0-9-]*\)[[:space:]]*$/\1/p')
 [ -n "$lenses" ] || die "the lens policy has no '## NAME' section"
 facts_path=.koinon/skills/preflight.md
+read_reuse_setting() {
+	commit=$1
+	git cat-file -e "$commit:$facts_path" 2>/dev/null || return 1
+	git show "$commit:$facts_path" | awk '
+		/^## Review reuse[[:space:]]*$/ { found = 1; on = 1; next }
+		/^## / { on = 0; next }
+		on { print }
+		END { exit(found ? 0 : 1) }'
+}
 review_reuse=off
-if git cat-file -e "$policy_commit:$facts_path" 2>/dev/null; then
-	reuse_val=$(git show "$policy_commit:$facts_path" | awk '
-		/^## / { on = ($0 ~ /^## Review reuse[[:space:]]*$/); next }
-		on { print }' | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')
-	case "$reuse_val" in
-	""|off) review_reuse=off ;;
-	on) review_reuse=on ;;
-	*) die "Review reuse in $facts_path must be on or off" ;;
-	esac
+reuse_raw=
+if reuse_raw=$(read_reuse_setting "$policy_commit"); then
+	:
+elif [ "$policy_commit" != "$head" ] && reuse_raw=$(read_reuse_setting "$head"); then
+	:
 fi
+reuse_val=$(printf '%s' "$reuse_raw" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')
+case "$reuse_val" in
+""|off) review_reuse=off ;;
+on) review_reuse=on ;;
+*) die "Review reuse in $facts_path must be on or off" ;;
+esac
 skill_path=agents/skills/preflight/SKILL.md
 # brief_of LENS prints the lens's brief: its section's text, or, when the section has no text,
 # the standard lens of that name in the repository's preflight skill at the policy's commit,

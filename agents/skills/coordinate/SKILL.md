@@ -89,8 +89,8 @@ input, and unchanged busy output (`unchanged_output`; PDR 002, Decision 5; #892)
 3. To watch a pull request's state and CI checks without polling, subscribe with `monitor`
    (`action: "start"`, `kind: "pr"`, `repo: "OWNER/REPO"`, `pr: N`) or
    `koinon monitor pr start OWNER/REPO N --as FAMILY:ID`. When `pr_monitor_limit` is returned,
-   stop a finished PR subscription; otherwise check that PR once per turn without a timed
-   polling loop.
+   stop a finished PR subscription and retry the requested subscription; otherwise check that PR
+   once per turn without a timed polling loop.
 4. Subscriptions end automatically when your session ends. After a managed handoff pickup,
    subscribe again at the start of the successor session.
 5. When coordination stops, unsubscribe with `monitor` (`action: "stop"`, `kind: "team"`) or

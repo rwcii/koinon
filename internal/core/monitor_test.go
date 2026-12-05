@@ -361,6 +361,65 @@ func TestMonitorPRLimitsAndPathValidation(t *testing.T) {
 	}
 }
 
+func TestMonitorPRSharedTargetFetchesOncePerTickAndFansOut(t *testing.T) {
+	f := newPaneWatchFixture(t, "codex")
+	ctx := context.Background()
+	for _, caller := range []Key{f.coord, f.other} {
+		if _, err := f.s.MonitorManage(ctx, MonitorRequest{
+			Caller: caller, Action: "start", Kind: "pr", Repo: "rwcii/koinon", PR: 42,
+		}); err != nil {
+			t.Fatalf("start PR monitor for %v: %v", caller, err)
+		}
+	}
+	fetches := 0
+	snap := prSnapshot{State: "open", HeadSHA: strings.Repeat("a", 40), ChecksDigest: "d1", ChecksSummary: "in_progress=1"}
+	var fetchErr error
+	f.s.monitor.fetchPR = func(_ context.Context, repo string, pr int) (prSnapshot, error) {
+		fetches++
+		if fetchErr != nil {
+			return prSnapshot{}, fetchErr
+		}
+		return snap, nil
+	}
+
+	// Tick 1 (baseline): 2 subscribers share 1 fetch.
+	f.s.githubMonitorStep(ctx)
+	if fetches != 1 {
+		t.Fatalf("baseline tick fetches = %d, want 1", fetches)
+	}
+
+	// Tick 2 (error): memoized per target so 2 subscribers still trigger only 1 fetch.
+	fetchErr = errors.New("synthetic gh failure")
+	f.s.githubMonitorStep(ctx)
+	if fetches != 2 {
+		t.Fatalf("error tick fetches = %d, want 2", fetches)
+	}
+
+	// Tick 3 (change): 1 fetch fans out to both subscribers.
+	fetchErr = nil
+	snap.ChecksDigest = "d2"
+	snap.ChecksSummary = "success=1"
+	f.s.githubMonitorStep(ctx)
+	if fetches != 3 {
+		t.Fatalf("change tick fetches = %d, want 3", fetches)
+	}
+	for _, recipient := range []Key{f.coord, f.other} {
+		box, err := f.s.ReadInbox(ctx, recipient, 0, 10)
+		if err != nil {
+			t.Fatalf("inbox %v: %v", recipient, err)
+		}
+		found := false
+		for _, msg := range box.Messages {
+			if msg.SystemKind == "pane_alert" && strings.Contains(msg.Body, "pr_checks") && strings.Contains(msg.Body, "success=1") {
+				found = true
+			}
+		}
+		if !found {
+			t.Fatalf("subscriber %v did not receive shared PR fan-out alert: %+v", recipient, box.Messages)
+		}
+	}
+}
+
 func TestMonitorReadGitHubCheckPagesUsesFixedText(t *testing.T) {
 	sha := strings.Repeat("a", 40)
 	head := sha

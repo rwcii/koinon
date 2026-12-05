@@ -4157,9 +4157,9 @@ unavailable. Private diagnostics exclude raw credentials and message bodies.
   fallback; multiple sessions in the same repository may each subscribe and each receives
   alerts for other members) or `"pr"` (subscribes to host-side GitHub PR state, head, and aggregate CI check
   transitions for `OWNER/REPO` and `pr`, excluding GitHub lazy mergeability). PR
-  subscriptions are capped daemon-wide at 10 active `(subscriber, repository, PR)` entries
-  with idempotent starts to protect the user's shared GitHub API quota (refused with
-  `pr_monitor_limit` when full). Starting a `"team"` monitor requires a session registered in
+  subscriptions are capped daemon-wide at 10 distinct active `(repository, PR)` targets shared
+  across subscribers (one GitHub fetch per target per tick, with idempotent starts) to protect
+  the user's shared GitHub API quota (refused with `pr_monitor_limit` when full). Starting a `"team"` monitor requires a session registered in
   a repository (refused with `no_repository` otherwise). Subscriptions are in
   memory and end when the session expires or retires.
 - `POST /v1/monitor/event`: hook/client event `{family, session_id, kind, excerpt, event_id?}`
