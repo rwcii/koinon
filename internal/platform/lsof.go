@@ -43,28 +43,58 @@ func lsofKeptStderr(stderr []byte, target string) string {
 
 func lsofIgnorableWarning(line, target string) bool {
 	const prefix = "lsof: WARNING: can't stat()"
-	if !strings.HasPrefix(line, prefix) {
+	body, ok := strings.CutPrefix(line, prefix)
+	if !ok {
 		return false
 	}
-	path, ok := lsofWarningPath(strings.TrimSpace(line[len(prefix):]))
+	path, ok := lsofWarningPath(body)
 	return ok && lsofPathsDisjoint(path, target)
 }
 
 // A typed warning is one filesystem token, the first " file system ", then the path.
+// Those path bytes stay as they are. Leading or trailing whitespace, or any control
+// or non-printable byte, stays a scan error.
 // A bare warning is one absolute path and no blank. Any other text stays a scan error.
-func lsofWarningPath(rest string) (string, bool) {
+func lsofWarningPath(body string) (string, bool) {
+	if body == "" || body[0] != ' ' {
+		return "", false
+	}
+	rest := body[1:]
 	const marker = " file system "
 	if token, after, ok := lsofFirstToken(rest); ok && lsofFSType(token) && strings.HasPrefix(after, marker) {
-		path := strings.TrimSpace(after[len(marker):])
-		if path == "" || strings.ContainsAny(path, "\t\r") || !filepath.IsAbs(path) || lsofNonASCII(path) {
+		path := after[len(marker):]
+		if !lsofTypedPath(path) {
 			return "", false
 		}
 		return path, true
 	}
-	if rest == "" || strings.ContainsAny(rest, " \t") || !filepath.IsAbs(rest) || lsofNonASCII(rest) {
+	if !lsofBarePath(rest) {
 		return "", false
 	}
 	return rest, true
+}
+
+func lsofTypedPath(path string) bool {
+	if path == "" || path[0] == ' ' || path[len(path)-1] == ' ' || !filepath.IsAbs(path) {
+		return false
+	}
+	return lsofPrintableASCII(path)
+}
+
+func lsofBarePath(path string) bool {
+	if path == "" || strings.ContainsAny(path, " \t") || !filepath.IsAbs(path) {
+		return false
+	}
+	return lsofPrintableASCII(path)
+}
+
+func lsofPrintableASCII(path string) bool {
+	for i := 0; i < len(path); i++ {
+		if path[i] < 0x20 || path[i] >= 0x7f {
+			return false
+		}
+	}
+	return true
 }
 
 func lsofFirstToken(s string) (token, after string, ok bool) {

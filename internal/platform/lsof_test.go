@@ -102,6 +102,58 @@ func TestLsofProcessLineWithUnrelatedWarningIsInUse(t *testing.T) {
 	}
 }
 
+func TestLsofWhitespaceEdgedPathsStayErrors(t *testing.T) {
+	cases := []struct {
+		name   string
+		stderr string
+		target string
+		ignore bool
+		kept   string
+	}{
+		{
+			name:   "trailing space on the mount name",
+			stderr: "lsof: WARNING: can't stat() smbfs file system /Volumes/team \n",
+			target: "/Volumes/team /checkouts/review",
+			kept:   "/Volumes/team ",
+		},
+		{
+			name:   "leading space on the path",
+			stderr: "lsof: WARNING: can't stat() smbfs file system  /Volumes/share\n",
+			target: lsofTarget,
+			kept:   "file system  /Volumes/share",
+		},
+		{
+			name:   "trailing tab on the path",
+			stderr: "lsof: WARNING: can't stat() smbfs file system /Volumes/share\t\n",
+			target: lsofTarget,
+			kept:   "/Volumes/share\t",
+		},
+		{
+			name:   "sibling volume still ignored",
+			stderr: "lsof: WARNING: can't stat() smbfs file system /Volumes/team-backup\n",
+			target: "/Volumes/team/checkouts/review",
+			ignore: true,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			inUse, err := lsofDirectoryState(nil, []byte(tc.stderr), 1, errors.New("lsof exit 1"), tc.target)
+			if inUse {
+				t.Fatalf("inUse=%v err=%v", inUse, err)
+			}
+			if tc.ignore {
+				if err != nil {
+					t.Fatalf("err=%v", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tc.kept) {
+				t.Fatalf("err=%v", err)
+			}
+		})
+	}
+}
+
 func TestLsofAmbiguousPathsAndCaseVariants(t *testing.T) {
 	const typed = "lsof: WARNING: can't stat() smbfs file system /Volumes/team file system /archive"
 	const checkout = "/Volumes/team file system /archive/checkouts/review"
