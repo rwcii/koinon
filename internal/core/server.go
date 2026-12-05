@@ -43,6 +43,11 @@ type Config struct {
 	// ManagedCycleGuide returns the focused managed-cycle guide section for a family (#923).
 	ManagedCycleGuide func(family string) string
 	linkHooks         func(*linkRuntime)
+	// monitorRestorePrepare runs after the catalog check and before push-monitor restore.
+	// A test installs a temporary write-failure trigger on this connection. A stored
+	// trigger changes the schema catalog, and the next open refuses it. Production
+	// callers leave it nil.
+	monitorRestorePrepare func(*Store) error
 }
 
 type Daemon struct {
@@ -178,11 +183,20 @@ func Start(c Config) (*Daemon, error) {
 	d.unfinished = map[int64][2]string{}
 	// Record an unknown result for actions that a previous daemon did not finish recording.
 	d.store.closeStartedAuditRuns(context.Background())
-	if err := d.store.restoreMonitorSubscriptions(context.Background()); err != nil {
-		return nil, err
+	if c.monitorRestorePrepare != nil {
+		if err = c.monitorRestorePrepare(d.store); err != nil {
+			return nil, err
+		}
 	}
-	if err := removeStaleVerdictPushDirs(root); err != nil && d.logEvent != nil {
-		d.logEvent("verdict_push_cleanup_failed", map[string]any{"error": err.Error()})
+	// Push-monitor restore is best effort. A failed read or prune write leaves the
+	// in-memory set empty and the settings row unchanged, and startup continues.
+	if restoreErr := d.store.restoreMonitorSubscriptions(context.Background()); restoreErr != nil {
+		if d.logEvent != nil {
+			d.logEvent("monitor_restore_failed", map[string]any{"error": restoreErr.Error()})
+		}
+	}
+	if cleanupErr := removeStaleVerdictPushDirs(root); cleanupErr != nil && d.logEvent != nil {
+		d.logEvent("verdict_push_cleanup_failed", map[string]any{"error": cleanupErr.Error()})
 	}
 	d.store.wake.send = d.store.providerWake
 	d.wakePass = d.store.wakeStep
@@ -233,8 +247,8 @@ func Start(c Config) (*Daemon, error) {
 		d.wg.Add(1)
 		go func() {
 			defer d.wg.Done()
-			if err := server.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
-				d.errors <- err
+			if serveErr := server.Serve(listener); serveErr != nil && !errors.Is(serveErr, http.ErrServerClosed) {
+				d.errors <- serveErr
 			}
 		}()
 	}

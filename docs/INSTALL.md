@@ -34,7 +34,7 @@ sections describe. Run from the Homebrew binary in user mode, the install links
 instead of copying it. Each `brew upgrade` moves that path to the new version, the daemon finds
 that its executable changed and exits, and the service manager starts the new binary, which
 migrates the state. Before upgrading from v0.13.7 to v0.13.8, make a
-[stopped-state backup](#back-up-schema-40-before-upgrading). Then upgrade:
+[stopped-state backup](#back-up-the-schema-in-use-before-upgrading). Then upgrade:
 
 ```sh
 brew update
@@ -517,7 +517,7 @@ queued with the reason `tmux_unavailable`.
 ### Upgrade the Go runtime
 
 Before upgrading from v0.13.7 to v0.13.8, make a
-[stopped-state backup](#back-up-schema-40-before-upgrading).
+[stopped-state backup](#back-up-the-schema-in-use-before-upgrading).
 
 With Homebrew, `brew update` and `brew upgrade koinon` are the upgrade (see Homebrew above).
 Otherwise, run `koinon install` with the new binary, with the same `--prefix` and `--state-dir`:
@@ -1005,9 +1005,9 @@ preserves this state-root configuration along with other retained state.
 
 ## State, recovery and compatibility
 
-### Back up schema 40 before upgrading
+### Back up the schema in use before upgrading
 
-1. Before replacing the v0.13.7 binary, stop the daemon and keep it stopped while you copy
+1. Before replacing the binary you are running, stop the daemon and keep it stopped while you copy
    the state. Use the service manager that runs it:
    - Linux user service: `systemctl --user stop koinon.service`.
    - macOS user agent: `launchctl bootout "gui/$(id -u)/io.github.rwcii.koinon.daemon"`.
@@ -1015,11 +1015,12 @@ preserves this state-root configuration along with other retained state.
    - Manual service: stop the process running `koinon serve` and wait for it to exit.
 2. Copy the entire state directory, including any SQLite sidecar files, to a new directory
    inside a private backup directory you own. Use `cp -a` to preserve modes. Use storage
-   outside shared or synced folders. For the default state location, for example:
+   outside shared or synced folders. Name the backup for the schema in use before the
+   upgrade. For the schema 41 store that v0.13.8 uses, and the default state location:
 
    ```sh
    umask 077
-   backup=$(mktemp -d "$HOME/koinon-schema40.XXXXXX")
+   backup=$(mktemp -d "$HOME/koinon-schema41.XXXXXX")
    cp -a "${XDG_STATE_HOME:-$HOME/.local/state}/koinon/go" "$backup/state"
    ```
 
@@ -1029,17 +1030,18 @@ preserves this state-root configuration along with other retained state.
    `koinon install` with the upgraded binary and the same installation options. Include
    `--system` for macOS system mode and any custom `--prefix` or `--state-dir`.
 
-### Restore the schema 40 backup
+### Restore the pre-upgrade backup
 
-Stop the daemon as above. Save the schema 41 state in a separate private directory and
-restore a copy of the schema 40 backup to the configured state directory. The backup
+Stop the daemon as above. Save the upgraded state in a separate private directory and
+restore a copy of the pre-upgrade backup to the configured state directory. The backup
 contains the secret, signing keys and remote sign-ins as of the copy. Restoring it also
 undoes revocations saved after that time.
 
-Before the first v0.13.7 start, move any restored `remote-dashboard.json` and
+Before the first start of the release you return to, move any restored `remote-dashboard.json` and
 `dashboard-address.json` out of the restored state directory and keep them private. This
-keeps both optional listeners off during recovery. Start v0.13.7 against the restored state.
-Run `koinon remote disable` to end restored remote logins and set a new password with
+keeps both optional listeners off during recovery. Start that release against the restored
+state. For a rollback to v0.13.8, that release is v0.13.8 and the backup is the schema 41
+copy. Run `koinon remote disable` to end restored remote logins and set a new password with
 `koinon maintainer secret set`. Reapply post-backup key changes and revocations before
 reconfiguring either listener.
 

@@ -9,7 +9,11 @@ into a dated release section when promoted to `main`.
   `monitor.subscriptions.v1`) and restored on startup for sessions that are still active.
   Upgrade from v0.13.8 migrates the store to schema 42 (`sessions.lifetime_token`).
   Binaries through v0.13.8 refuse an upgraded store; rolling back to v0.13.8 requires a
-  pre-upgrade schema 41 backup of the state root. Subscriptions end when the session
+  [pre-upgrade schema 41 backup](docs/INSTALL.md#back-up-the-schema-in-use-before-upgrading)
+  of the state root. Restore it with the
+  [rollback steps](docs/INSTALL.md#restore-the-pre-upgrade-backup). A failed
+  push-monitor subscription restore does not refuse daemon startup: the in-memory
+  set stays empty and the saved settings row stays unchanged (#941). Subscriptions end when the session
   expires or retires, and they are removed when the session is deleted, so a later
   registration does not revive them. A pull-request fetch failure sends one `pr_error`
   notice for each failure streak, and a later successful fetch arms the next notice (#941).
@@ -359,9 +363,9 @@ context percentage. Post-reset Claude pickup usage remains unmeasured.
   `aarch64`. The unversioned Linux names stay recognized. A literal ` (deleted)` suffix is
   still not a Grok name. `agent leader` on a versioned name is still `grok_leader_mode`.
 
-Before upgrading from v0.13.7, make a [stopped-state schema 40 backup](docs/INSTALL.md#back-up-schema-40-before-upgrading).
+Before upgrading from v0.13.7, make a [stopped-state schema 40 backup](docs/INSTALL.md#back-up-the-schema-in-use-before-upgrading).
 v0.13.7 cannot open the migrated schema 41 store. Follow the
-[restore steps](docs/INSTALL.md#restore-the-schema-40-backup) if you roll back.
+[restore steps](docs/INSTALL.md#restore-the-pre-upgrade-backup) if you roll back.
 Then run `brew update` and `brew upgrade koinon`, and check the installation with
 `koinon install --plan`.
 
