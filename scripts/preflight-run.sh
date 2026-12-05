@@ -1,6 +1,9 @@
 #!/bin/sh
-# Keep the first complete preflight review of the committed content and write a receipt for
-# the head. Each missing lens runs in a fresh worker without forge credentials (WDR 004, Decision 8).
+# Run the repository's preflight review lenses. When the Review reuse fact in
+# .koinon/skills/preflight.md (read at the policy commit) is "on" (default "off"), keep the
+# first complete review of the committed content and write a receipt for the head; otherwise
+# run every lens fresh. Each lens that runs uses a fresh worker without forge credentials
+# (PDR 008, Decision 5; WDR 004, Decision 8).
 #
 # Usage: sh preflight-run.sh [--base REF] [--verify-result RESULT.json], from the repository; the catalog item installs it as
 # scripts/koinon-preflight-run.sh. --verify-result checks a saved receipt's head, base, content
@@ -97,6 +100,18 @@ fi
 policy=$(git show "$policy_commit:$policy_path")
 lenses=$(printf '%s\n' "$policy" | sed -n 's/^## \([a-z][a-z0-9-]*\)[[:space:]]*$/\1/p')
 [ -n "$lenses" ] || die "the lens policy has no '## NAME' section"
+facts_path=.koinon/skills/preflight.md
+review_reuse=off
+if git cat-file -e "$policy_commit:$facts_path" 2>/dev/null; then
+	reuse_val=$(git show "$policy_commit:$facts_path" | awk '
+		/^## / { on = ($0 ~ /^## Review reuse[[:space:]]*$/); next }
+		on { print }' | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')
+	case "$reuse_val" in
+	""|off) review_reuse=off ;;
+	on) review_reuse=on ;;
+	*) die "Review reuse in $facts_path must be on or off" ;;
+	esac
+fi
 skill_path=agents/skills/preflight/SKILL.md
 # brief_of LENS prints the lens's brief: its section's text, or, when the section has no text,
 # the standard lens of that name in the repository's preflight skill at the policy's commit,
@@ -314,19 +329,21 @@ key=$(
 	printf '%s\0' "$content_digest" "$runner_hash" "$model" |
 		git hash-object --stdin
 )
-cache=$reports/content-v1/$key
-
-mkdir -p "$cache"
-exec 9>"$cache/lock"
-if command -v flock >/dev/null; then
-	flock 9 || die "cannot lock review evidence"
-elif command -v perl >/dev/null; then
-	perl -e 'open my $lock, ">&=9" or die $!; flock $lock, 2 or die $!' ||
-		die "cannot lock review evidence"
-else
-	die "flock or Perl is required to lock review evidence"
+cache=
+if [ "$review_reuse" = on ]; then
+	cache=$reports/content-v1/$key
+	mkdir -p "$cache"
+	exec 9>"$cache/lock"
+	if command -v flock >/dev/null; then
+		flock 9 || die "cannot lock review evidence"
+	elif command -v perl >/dev/null; then
+		perl -e 'open my $lock, ">&=9" or die $!; flock $lock, 2 or die $!' ||
+			die "cannot lock review evidence"
+	else
+		die "flock or Perl is required to lock review evidence"
+	fi
+	[ -e "$cache/.gitignore" ] || printf '*\n' >"$cache/.gitignore"
 fi
-[ -e "$cache/.gitignore" ] || printf '*\n' >"$cache/.gitignore"
 run=$(date -u +%Y%m%dT%H%M%SZ)-$(printf '%010d' "$$")
 mkdir -p "$reports/$head/$run"
 out=$(cd "$reports/$head/$run" && pwd -P)
@@ -371,23 +388,26 @@ all_same_api=true
 lens_count=0
 for lens in $lenses; do
 	lens_count=$((lens_count + 1))
-	saved=$cache/$lens
-	if [ -d "$saved" ]; then
-		[ "$(artifact_manifest "$saved")" = "$(cat "$saved/manifest.json")" ] ||
-			die "saved $lens evidence has changed"
-		cp "$saved/report.md" "$out/$lens.md"
-		cp "$saved/usage.json" "$out/$lens.usage.json"
-		row=$(cat "$saved/lens.json")
-		results="$results$row
+	saved=
+	if [ "$review_reuse" = on ]; then
+		saved=$cache/$lens
+		if [ -d "$saved" ]; then
+			[ "$(artifact_manifest "$saved")" = "$(cat "$saved/manifest.json")" ] ||
+				die "saved $lens evidence has changed"
+			cp "$saved/report.md" "$out/$lens.md"
+			cp "$saved/usage.json" "$out/$lens.usage.json"
+			row=$(cat "$saved/lens.json")
+			results="$results$row
 "
-		sources="$sources$(receipt_source "$saved")
+			sources="$sources$(receipt_source "$saved")
 "
-		if [ "$(printf '%s' "$row" | jq -r .verdict)" = reject ] && [ "$status" -ne 2 ]; then
-			status=1
+			if [ "$(printf '%s' "$row" | jq -r .verdict)" = reject ] && [ "$status" -ne 2 ]; then
+				status=1
+			fi
+			all_same_api=false
+			echo "preflight-run: kept completed $lens review"
+			continue
 		fi
-		all_same_api=false
-		echo "preflight-run: kept completed $lens review"
-		continue
 	fi
 	brief=$(brief_of "$lens")
 	prompt=$out/$lens.prompt.md
@@ -514,7 +534,7 @@ EOF
 		   else $findings | split("\n") end)}
 		+ (if $worker_error == null then {} else {worker_error: $worker_error} end)
 	')
-	if [ "$verdict" != failed ]; then
+	if [ "$review_reuse" = on ] && [ "$verdict" != failed ]; then
 		stage=$(mktemp -d "$cache/.lens.XXXXXX")
 		cp "$report" "$stage/report.md"
 		cp "$usage" "$stage/usage.json"
@@ -536,12 +556,19 @@ if [ "$all_same_api" = true ] && [ -n "$common_error" ]; then
 	printf 'preflight-run: None of the %s lenses reviewed the head. %s\n' "$lens_count" "$common_reason" >&2
 fi
 
-printf '%s' "$results" | jq -s --arg head "$head" --arg base "$base" --arg merge_base "$merge_base" --arg run "$run" \
-	--arg policy "$policy_source" --argjson status "$status" --arg key "$key" --arg content "$content_digest" \
-	--arg sources "$sources" \
-	'{schema: 1, review_content: $key, content_digest: $content, head: $head, base: $base, merge_base: $merge_base,
-	  run: $run, family: "claude", policy: $policy, approved: ($status == 0), lenses: .,
-	  sources: ($sources | split("\n") | map(select(length > 0) | fromjson))}' >"$out/result.tmp"
+if [ "$review_reuse" = on ]; then
+	printf '%s' "$results" | jq -s --arg head "$head" --arg base "$base" --arg merge_base "$merge_base" --arg run "$run" \
+		--arg policy "$policy_source" --argjson status "$status" --arg key "$key" --arg content "$content_digest" \
+		--arg sources "$sources" \
+		'{schema: 1, review_content: $key, content_digest: $content, head: $head, base: $base, merge_base: $merge_base,
+		  run: $run, family: "claude", policy: $policy, approved: ($status == 0), lenses: .,
+		  sources: ($sources | split("\n") | map(select(length > 0) | fromjson))}' >"$out/result.tmp"
+else
+	printf '%s' "$results" | jq -s --arg head "$head" --arg base "$base" --arg merge_base "$merge_base" --arg run "$run" \
+		--arg policy "$policy_source" --argjson status "$status" \
+		'{head: $head, base: $base, merge_base: $merge_base,
+		  run: $run, family: "claude", policy: $policy, approved: ($status == 0), lenses: .}' >"$out/result.tmp"
+fi
 mv "$out/result.tmp" "$out/result.json"
 echo "preflight-run: result $out/result.json"
 exit "$status"

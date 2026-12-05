@@ -191,13 +191,15 @@ The catalog's setup item `setup.preflight-runner` is Koinon's preflight runner. 
 writes it to `scripts/koinon-preflight-run.sh`, records the adoption as a project receipt (above),
 and runs it with `sh scripts/koinon-preflight-run.sh --base BRANCH`, the pull request's base
 branch, as the `preflight` skill's Review run command; the base defaults to `origin/develop`. It
-reads the lens policy `.koinon/preflight/lenses.md` at the merge base, needs `git`, `jq`, the
-`claude` CLI, and `flock` or Perl (for the review-evidence lock), and writes local reports only,
-to `_preflight/HEAD/RUN/` in the main checkout (or `$PREFLIGHT_REPORTS/HEAD/RUN/` when
+reads the lens policy `.koinon/preflight/lenses.md` at the merge base, needs `git`, `jq`, and
+the `claude` CLI (plus `flock` or Perl when `Review reuse` is `on`), and writes local reports
+only, to `_preflight/HEAD/RUN/` in the main checkout (or `$PREFLIGHT_REPORTS/HEAD/RUN/` when
 `PREFLIGHT_REPORTS` is set); a `.gitignore` of `*` in each new RUN folder keeps that run's
-reports out of Git and hides nothing else. Completed lens evidence is stored under
-`$reports/content-v1/KEY` and reused for unchanged review content; an interrupted run resumes
-with only the missing lenses, and each run writes a per-head receipt (`result.json`). Set
+reports out of Git and hides nothing else. When the `Review reuse` fact in
+`.koinon/skills/preflight.md` is `on` (default `off`; `on` in Koinon), completed lens evidence
+is stored under `$reports/content-v1/KEY` and reused for unchanged review content, an
+interrupted run resumes with only the missing lenses, and each run writes a per-head receipt
+(`result.json`). Set
 `PREFLIGHT_MODEL` to choose the worker model (default `opus`). A lens worker can see the
 account's email address, so if a report contains an email address, a private path, or a secret,
 leave `LENS.md` intact (editing it breaks receipt verification) and write a redacted sibling copy

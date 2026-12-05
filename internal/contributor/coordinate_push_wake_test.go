@@ -18,6 +18,7 @@ func TestCoordinatePushWakeAndRole(t *testing.T) {
 		"Do not build a timed polling loop or a timed model wake",
 		"koinon monitor team start",
 		"koinon monitor pr start",
+		"pr_monitor_limit",
 		"koinon hook claude-notification",
 		"At a wait, check the blocking fact in that turn or ask the seat that owns it.",
 		"PR subscriptions for later changes. The pair and the review bot own their reviews.",

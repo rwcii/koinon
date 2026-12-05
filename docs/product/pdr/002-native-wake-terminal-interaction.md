@@ -472,8 +472,9 @@ A cycled agent resumes with its participant address, claims and handoff.
      MCP tool, `koinon monitor`) use the same push-wake pipeline. PR notices use a
      PR-specific header and fixed aggregate check statuses (check names stay out of inbox
      notices; GitHub lazy mergeability is excluded), with an **agents' design** daemon-wide
-     cap of 10 active `(subscriber, repository, PR)` subscriptions (idempotent starts; 11th
-     refused with `pr_monitor_limit`): at the 30-second poll interval, single-page PR and
+     cap of 10 distinct active `(repository, PR)` targets shared across subscribers
+     (idempotent starts; an 11th distinct PR is refused with `pr_monitor_limit`, and the
+     coordinator skill stops a finished subscription or checks that PR once per turn): at the 30-second poll interval, single-page PR and
      check-runs responses use `10 × 2 / 30 s = 2,400 req/h` of the user's shared `5,000 req/h`
      GitHub API quota (pagination via `gh api --paginate` and other clients' `gh` calls can
      raise usage further).

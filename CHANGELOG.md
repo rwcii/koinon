@@ -13,9 +13,10 @@ into a dated release section when promoted to `main`.
   write. A model switch drops the previous model's shrink warning (#911).
 
 - Preflight keeps completed lens results for unchanged review content and records a receipt
-  for each PR head, resuming interrupted runs with only the missing lenses (#917). The runner
-  adds `PREFLIGHT_MODEL` (default `opus`) and requires `flock` or Perl to lock the evidence
-  store. Review identity covers only repository, code, base, diff, check rules, runner version,
+  for each PR head, resuming interrupted runs with only the missing lenses, when the
+  `Review reuse` fact in `.koinon/skills/preflight.md` is `on` (default `off` for adopting
+  projects; `on` in Koinon, #917). The runner adds `PREFLIGHT_MODEL` (default `opus`) and
+  requires `flock` or Perl to lock the evidence store only when `Review reuse` is `on`. Review identity covers only repository, code, base, diff, check rules, runner version,
   and model; the publisher selects the earliest verified complete receipt per identity (approve
   or reject) so a later run on the same identity cannot replace it in either direction, keeps
   incomplete or damaged receipts ineligible when a complete receipt exists, and publishes a
@@ -50,7 +51,8 @@ into a dated release section when promoted to `main`.
   unsent input, and unchanged busy output (`unchanged_output`), all deduplicated in memory and delivered as `pane_alert`
   notices through the existing content-free wake pipeline with zero timed model wakes. Member
   idle transitions, context-limit crossings, and host-side GitHub PR/CI check state changes
-  (with fixed aggregate check statuses and a daemon-wide cap of 10 active PR subscriptions)
+  (with fixed aggregate check statuses and a daemon-wide cap of 10 distinct active
+  `(repository, PR)` targets shared across subscribers)
   use the same push model. Updated `coordinate/SKILL.md` with a `Role` section, push-monitor
   instructions, no post-answer message for approved prompts, and the `#853` allow-rule
   reference. The retired `coordinate` fact headings (`Watch interval`, `Watch lines`, and

@@ -32,6 +32,8 @@ agents/skills/preflight/SKILL.md at the same commit. The change that adopts pref
 with the head's policy, because its base has none.
 ## Base ref
 origin/develop
+## Review reuse
+on
 ## Route and image rules
 The worker is `claude -p` on this computer, for an author of any family, with no MCP servers,
 no forge token and no Git credential prompt. It has only the Read, Grep and Glob tools, loads

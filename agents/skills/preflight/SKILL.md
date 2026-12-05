@@ -12,8 +12,8 @@ Koinon's procedure source is [PDR 008](https://github.com/rwcii/koinon/blob/deve
 A preflight is an author check, not an independent review. The project's independent reviews
 stay required. Their round and stop rules apply to those reviews, not to preflight runs.
 
-Load the Review run command, Review publish command, Lens policy, Base ref, and Docs and agent
-files facts. When the
+Load the Review run command, Review publish command, Lens policy, Base ref, Review reuse, and
+Docs and agent files facts. When the
 project declares a Review tool pin, use a review tool built from that exact source revision.
 
 ## Before you start
@@ -27,8 +27,9 @@ project declares a Review tool pin, use a review tool built from that exact sour
 ## 1. Run the lenses before the pull request
 
 1. Run the Review run command against the Base ref. Use the pull request's base branch.
-2. The command follows the repository's review reuse policy. Each lens that needs work gets
-   a fresh worker.
+2. When the Review reuse fact is `on` (default `off`), the command keeps completed lens
+   evidence for unchanged review content and runs only missing lenses; otherwise every lens
+   gets a fresh worker.
 3. Give the run no forge credential. No worker or candidate test gets a credential.
 4. Find the reports and usage files in the Report folder for the head and run.
 5. Exit status 0 means that each lens approves.
@@ -138,6 +139,11 @@ the file. The parser reads the file as plain text, up to 64 KiB.
       "heading": "Base ref",
       "required": false,
       "default": "the pull request's base branch"
+    },
+    {
+      "heading": "Review reuse",
+      "required": false,
+      "default": "off"
     },
     {
       "heading": "Review tool pin",

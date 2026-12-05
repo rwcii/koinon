@@ -436,7 +436,17 @@ func writeResult(t *testing.T, reports, head, mergeBase, run string, approved bo
 // pull request's base branch; it returns the repository, the head and their merge base.
 func publishRepository(t *testing.T, e gateEnv) (string, string, string) {
 	t.Helper()
-	repo := gateRepository(t, e, true)
+	return publishRepositoryWithReuse(t, e, "")
+}
+
+func publishReuseRepository(t *testing.T, e gateEnv) (string, string, string) {
+	t.Helper()
+	return publishRepositoryWithReuse(t, e, "on")
+}
+
+func publishRepositoryWithReuse(t *testing.T, e gateEnv, reviewReuse string) (string, string, string) {
+	t.Helper()
+	repo := gateRepositoryWithReuse(t, e, true, reviewReuse)
 	git := func(args ...string) string {
 		t.Helper()
 		cmd := exec.Command("git", append([]string{"-C", repo}, args...)...)
@@ -798,6 +808,11 @@ func TestPreflightPublishScript(t *testing.T) {
 // changes a file and weakens the policy to one lens.
 func gateRepository(t *testing.T, e gateEnv, policyAtBase bool) string {
 	t.Helper()
+	return gateRepositoryWithReuse(t, e, policyAtBase, "")
+}
+
+func gateRepositoryWithReuse(t *testing.T, e gateEnv, policyAtBase bool, reviewReuse string) string {
+	t.Helper()
 	repo := filepath.Join(t.TempDir(), "repo")
 	git := func(args ...string) {
 		t.Helper()
@@ -816,6 +831,13 @@ func gateRepository(t *testing.T, e gateEnv, policyAtBase bool) string {
 	os.WriteFile(filepath.Join(repo, "file"), []byte("base\n"), 0600)
 	if policyAtBase {
 		os.WriteFile(policy, []byte("# Lenses\n\n## security\n\nCheck security.\n\n## code\n\nCheck code.\n"), 0600)
+	}
+	if reviewReuse != "" {
+		facts := filepath.Join(repo, ".koinon", "skills", "preflight.md")
+		if err := os.MkdirAll(filepath.Dir(facts), 0700); err != nil {
+			t.Fatal(err)
+		}
+		os.WriteFile(facts, []byte("# Repository facts — preflight\n\n## Review reuse\n"+reviewReuse+"\n"), 0600)
 	}
 	git("add", "-A")
 	git("commit", "-q", "-m", "base")
@@ -1104,7 +1126,7 @@ func TestPreflightRunPerlLockFallback(t *testing.T) {
 		}
 	}
 	e := newGateEnv(t)
-	repo := gateRepository(t, e, true)
+	repo := gateRepositoryWithReuse(t, e, true, "on")
 	reports := t.TempDir()
 	out, err := e.run(t, repo, "preflight-run.sh", []string{
 		"PATH=" + e.bin + string(os.PathListSeparator) + noFlockBin,

@@ -348,10 +348,16 @@ func TestMonitorPRLimitsAndPathValidation(t *testing.T) {
 	if result, err := f.s.MonitorManage(ctx, request); err != nil || len(result.PRs) != maxPRSubscriptions {
 		t.Fatalf("idempotent start at limit: %+v %v", result, err)
 	}
-	request.PR++
+	// A second subscriber watching an already-watched (repo, PR) shares its slot.
 	request.Caller = f.other
-	if _, err := f.s.MonitorManage(ctx, request); err == nil {
-		t.Fatal("second session bypassed daemon-wide cap")
+	if result, err := f.s.MonitorManage(ctx, request); err != nil || len(result.PRs) != 1 {
+		t.Fatalf("shared (repo, PR) start at limit: %+v %v", result, err)
+	}
+	// An 11th distinct (repo, PR) is still refused.
+	request.PR++
+	var refusal Refusal
+	if _, err := f.s.MonitorManage(ctx, request); !errors.As(err, &refusal) || refusal.Code != "pr_monitor_limit" {
+		t.Fatalf("second session bypassed distinct PR cap: %v", err)
 	}
 }
 

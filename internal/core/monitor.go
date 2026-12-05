@@ -134,7 +134,12 @@ func (s *Store) MonitorManage(ctx context.Context, req MonitorRequest) (MonitorR
 			}
 			if req.Action == "start" {
 				if _, exists := s.monitor.prSubs[k]; !exists {
-					if len(s.monitor.prSubs) >= maxPRSubscriptions {
+					watched := make(map[PRMonitorEntry]struct{}, len(s.monitor.prSubs))
+					for existing := range s.monitor.prSubs {
+						watched[PRMonitorEntry{Repo: existing.repo, PR: existing.pr}] = struct{}{}
+					}
+					target := PRMonitorEntry{Repo: k.repo, PR: k.pr}
+					if _, shared := watched[target]; !shared && len(watched) >= maxPRSubscriptions {
 						s.monitor.mu.Unlock()
 						return MonitorResult{}, Refusal{Code: "pr_monitor_limit", Message: "stop an existing PR monitor before starting another"}
 					}

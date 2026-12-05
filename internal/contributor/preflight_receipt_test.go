@@ -24,7 +24,7 @@ func receiptGit(t *testing.T, repo string, args ...string) string {
 
 func TestPreflightReceiptReusesContentAndBindsPublicationToHead(t *testing.T) {
 	e := newGateEnv(t)
-	repo, first, base := publishRepository(t, e)
+	repo, first, base := publishReuseRepository(t, e)
 	reports := t.TempDir()
 	env := []string{"PREFLIGHT_REPORTS=" + reports}
 	run := func() (string, error) {
@@ -94,7 +94,7 @@ func TestPreflightReceiptReusesContentAndBindsPublicationToHead(t *testing.T) {
 
 func TestPreflightReceiptConcurrentResumeKeepsCompletedLenses(t *testing.T) {
 	e := newGateEnv(t)
-	repo, head, _ := publishRepository(t, e)
+	repo, head, _ := publishReuseRepository(t, e)
 	reports := t.TempDir()
 	env := []string{"PREFLIGHT_REPORTS=" + reports}
 	e.write(t, "verdict-code", "EXIT")
@@ -141,7 +141,7 @@ func TestPreflightReceiptConcurrentResumeKeepsCompletedLenses(t *testing.T) {
 
 func TestPreflightPublishVerifiesReceiptAcrossModelAndWorkerChanges(t *testing.T) {
 	e := newGateEnv(t)
-	repo, head, _ := publishRepository(t, e)
+	repo, head, _ := publishReuseRepository(t, e)
 	reports := t.TempDir()
 	env := []string{"PREFLIGHT_REPORTS=" + reports}
 	if out, err := e.run(t, repo, "preflight-run.sh", append(env, "PREFLIGHT_MODEL=sonnet"), "--base", "origin/develop"); err != nil {
@@ -164,7 +164,7 @@ func TestPreflightPublishVerifiesReceiptAcrossModelAndWorkerChanges(t *testing.T
 
 func TestPreflightPublishRefusesEvidenceFromDifferentCandidate(t *testing.T) {
 	e := newGateEnv(t)
-	repo, firstHead, _ := publishRepository(t, e)
+	repo, firstHead, _ := publishReuseRepository(t, e)
 	reports := t.TempDir()
 	env := []string{"PREFLIGHT_REPORTS=" + reports}
 	if out, err := e.run(t, repo, "preflight-run.sh", env, "--base", "origin/develop"); err != nil {
@@ -215,7 +215,19 @@ func TestPreflightPublishRefusesEvidenceFromDifferentCandidate(t *testing.T) {
 func TestPreflightPublishRefusesEvidenceFromDifferentPolicy(t *testing.T) {
 	e := newGateEnv(t)
 	repo := standardLensRepository(t, false)
-	receiptGit(t, repo, "update-ref", "refs/remotes/origin/develop", "base")
+	receiptGit(t, repo, "checkout", "-q", "base")
+	factsPath := filepath.Join(repo, ".koinon", "skills", "preflight.md")
+	if err := os.MkdirAll(filepath.Dir(factsPath), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(factsPath, []byte("# Repository facts — preflight\n\n## Review reuse\non\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	receiptGit(t, repo, "add", ".koinon/skills/preflight.md")
+	receiptGit(t, repo, "commit", "-qm", "enable review reuse")
+	receiptGit(t, repo, "update-ref", "refs/remotes/origin/develop", "HEAD")
+	receiptGit(t, repo, "checkout", "-q", "main")
+	receiptGit(t, repo, "merge", "-q", "--no-edit", "base")
 	head := receiptGit(t, repo, "rev-parse", "HEAD")
 	e.write(t, "head", head+"\n")
 	e.write(t, "brief-wording", "Original standard wording brief.\n")
@@ -235,7 +247,7 @@ func TestPreflightPublishRefusesEvidenceFromDifferentPolicy(t *testing.T) {
 
 func TestPreflightPublishKeepsVerifiedCompleteReceiptOverLaterRun(t *testing.T) {
 	e := newGateEnv(t)
-	repo, head, _ := publishRepository(t, e)
+	repo, head, _ := publishReuseRepository(t, e)
 	reports := t.TempDir()
 	env := []string{"PREFLIGHT_REPORTS=" + reports}
 	if out, err := e.run(t, repo, "preflight-run.sh", env, "--base", "origin/develop"); err != nil {
@@ -266,7 +278,7 @@ func TestPreflightPublishKeepsVerifiedCompleteReceiptOverLaterRun(t *testing.T) 
 
 func TestPreflightPublishKeepsEarlierRejectAcrossEffortAndAllowsNewModelIdentity(t *testing.T) {
 	e := newGateEnv(t)
-	repo, head, _ := publishRepository(t, e)
+	repo, head, _ := publishReuseRepository(t, e)
 	reports := t.TempDir()
 	env := []string{"PREFLIGHT_REPORTS=" + reports}
 
@@ -323,7 +335,7 @@ func TestPreflightPublishKeepsEarlierRejectAcrossEffortAndAllowsNewModelIdentity
 
 func TestPreflightPublishLabelsAuthorRedactedPublicReport(t *testing.T) {
 	e := newGateEnv(t)
-	repo, head, _ := publishRepository(t, e)
+	repo, head, _ := publishReuseRepository(t, e)
 	reports := t.TempDir()
 	env := []string{"PREFLIGHT_REPORTS=" + reports}
 	if out, err := e.run(t, repo, "preflight-run.sh", env, "--base", "origin/develop"); err != nil {
@@ -358,7 +370,7 @@ func TestPreflightPublishLabelsAuthorRedactedPublicReport(t *testing.T) {
 
 func TestPreflightPublishIgnoresLaterUnreadableReceipt(t *testing.T) {
 	e := newGateEnv(t)
-	repo, head, _ := publishRepository(t, e)
+	repo, head, _ := publishReuseRepository(t, e)
 	reports := t.TempDir()
 	env := []string{"PREFLIGHT_REPORTS=" + reports}
 	if out, err := e.run(t, repo, "preflight-run.sh", env, "--base", "origin/develop"); err != nil {
@@ -386,7 +398,7 @@ func TestPreflightPublishIgnoresLaterUnreadableReceipt(t *testing.T) {
 
 func TestPreflightPublishOmitsUnverifiedEvidenceForFailedLens(t *testing.T) {
 	e := newGateEnv(t)
-	repo, head, _ := publishRepository(t, e)
+	repo, head, _ := publishReuseRepository(t, e)
 	reports := t.TempDir()
 	env := []string{"PREFLIGHT_REPORTS=" + reports}
 	e.write(t, "verdict-code", "NONE")
@@ -427,4 +439,97 @@ func TestPreflightPublishOmitsUnverifiedEvidenceForFailedLens(t *testing.T) {
 			t.Fatalf("comment leaked unverified failed-lens evidence %q:\n%s", forbidden, comments)
 		}
 	}
+}
+
+func TestPreflightRunReuseOffByDefaultAndOptIn(t *testing.T) {
+	filteredPath := func(t *testing.T, exclude ...string) string {
+		t.Helper()
+		dir := t.TempDir()
+		seen := map[string]bool{}
+		for _, name := range exclude {
+			seen[name] = true
+		}
+		for _, pathDir := range filepath.SplitList(os.Getenv("PATH")) {
+			entries, err := os.ReadDir(pathDir)
+			if err != nil {
+				continue
+			}
+			for _, entry := range entries {
+				name := entry.Name()
+				if seen[name] {
+					continue
+				}
+				seen[name] = true
+				_ = os.Symlink(filepath.Join(pathDir, name), filepath.Join(dir, name))
+			}
+		}
+		return dir
+	}
+
+	t.Run("default off runs full review on rerun without lock tool", func(t *testing.T) {
+		e := newGateEnv(t)
+		repo, _, _ := publishRepository(t, e)
+		reports := t.TempDir()
+		env := []string{"PREFLIGHT_REPORTS=" + reports}
+		if _, err := exec.LookPath("timeout"); err == nil {
+			env = append(env, "PATH="+e.bin+string(os.PathListSeparator)+filteredPath(t, "flock", "perl"))
+		} else if _, err := exec.LookPath("gtimeout"); err == nil {
+			env = append(env, "PATH="+e.bin+string(os.PathListSeparator)+filteredPath(t, "flock", "perl"))
+		}
+		for i := 1; i <= 2; i++ {
+			out, err := e.run(t, repo, "preflight-run.sh", env, "--base", "origin/develop")
+			if err != nil || strings.Contains(out, "kept completed") {
+				t.Fatalf("run %d with default reuse off: err=%v out=%s", i, err, out)
+			}
+		}
+		if got := strings.Count(e.read("workers"), "lens="); got != 4 {
+			t.Fatalf("expected 4 fresh lens workers across 2 runs, got %d:\n%s", got, e.read("workers"))
+		}
+		if _, err := os.Stat(filepath.Join(reports, "content-v1")); !os.IsNotExist(err) {
+			t.Fatalf("default reuse off created content-v1 cache: %v", err)
+		}
+	})
+
+	t.Run("explicit off runs full review on rerun", func(t *testing.T) {
+		e := newGateEnv(t)
+		repo, _, _ := publishRepositoryWithReuse(t, e, "off")
+		reports := t.TempDir()
+		env := []string{"PREFLIGHT_REPORTS=" + reports}
+		for i := 1; i <= 2; i++ {
+			out, err := e.run(t, repo, "preflight-run.sh", env, "--base", "origin/develop")
+			if err != nil || strings.Contains(out, "kept completed") {
+				t.Fatalf("run %d with explicit reuse off: err=%v out=%s", i, err, out)
+			}
+		}
+		if got := strings.Count(e.read("workers"), "lens="); got != 4 {
+			t.Fatalf("expected 4 fresh lens workers across 2 runs, got %d", got)
+		}
+		if _, err := os.Stat(filepath.Join(reports, "content-v1")); !os.IsNotExist(err) {
+			t.Fatalf("explicit reuse off created content-v1 cache: %v", err)
+		}
+	})
+
+	t.Run("opt-in on reuses completed lenses and requires lock tool", func(t *testing.T) {
+		e := newGateEnv(t)
+		repo, _, _ := publishReuseRepository(t, e)
+		reports := t.TempDir()
+		env := []string{"PREFLIGHT_REPORTS=" + reports}
+		if out, err := e.run(t, repo, "preflight-run.sh", env, "--base", "origin/develop"); err != nil {
+			t.Fatalf("first run with reuse on: %v %s", err, out)
+		}
+		if out, err := e.run(t, repo, "preflight-run.sh", env, "--base", "origin/develop"); err != nil ||
+			strings.Count(out, "kept completed") != 2 || strings.Count(e.read("workers"), "lens=") != 2 {
+			t.Fatalf("second run with reuse on did not reuse lenses: %v %s", err, out)
+		}
+		if _, err := exec.LookPath("timeout"); err == nil {
+			noLockEnv := []string{
+				"PREFLIGHT_REPORTS=" + reports,
+				"PATH=" + e.bin + string(os.PathListSeparator) + filteredPath(t, "flock", "perl"),
+			}
+			if out, err := e.run(t, repo, "preflight-run.sh", noLockEnv, "--base", "origin/develop"); err == nil ||
+				!strings.Contains(out, "flock or Perl is required to lock review evidence") {
+				t.Fatalf("reuse on without flock/perl did not fail as expected: %v %s", err, out)
+			}
+		}
+	})
 }
