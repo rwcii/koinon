@@ -917,8 +917,8 @@ cycle summary), run `koinon cycle-orient --as FAMILY:ID` or call MCP `context_cy
   shared across subscribers, with one GitHub fetch per target per tick, idempotent starts, and
   one deduplicated `pr_error` notice per fetch failure streak, re-armed after a successful
   fetch). Active subscriptions are persisted and restored best-effort on daemon restart without
-  refusing startup; after a restart, check active subscriptions with
-  `koinon monitor list --as FAMILY:ID` (or MCP `monitor` action `list`) and subscribe again if
+  refusing startup; after a restart, check active subscriptions with MCP `monitor` action
+  `list` or `koinon monitor list --as FAMILY:ID` and subscribe again if
   missing:
 
   ```sh

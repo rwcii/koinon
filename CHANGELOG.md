@@ -229,9 +229,9 @@ To upgrade from v0.13.8:
    your downloaded binary, run [the new binary's install command](docs/INSTALL.md#upgrade-the-go-runtime)
    with the same prefix and state directory. For a manually managed daemon, use the new
    binary with your existing startup command in the next step.
-3. Start the new daemon. For a Homebrew user installation, run `koinon install` to start it
-   after the stopped backup. For a macOS system-mode daemon, run
-   `$(brew --prefix)/bin/koinon install --system` to update and start its separate copy.
+3. Start the new daemon. After a Homebrew upgrade, run `koinon install` for a user service
+   or `$(brew --prefix)/bin/koinon install --system` for a macOS system service. Repeat
+   the existing installation options, including any custom `--prefix` or `--state-dir`.
    A manually managed daemon starts with your usual `koinon serve` command using the new
    binary and the same state directory.
 4. Run `koinon status` and confirm v0.13.9 and schema 42. Run `koinon install --plan` to
@@ -247,8 +247,9 @@ Upgrade notes:
 - Running `koinon mcp` servers pick up the new binary. Claude Code and OpenCode read the
   updated tool catalog. Restart Codex, Antigravity, and Grok sessions to pick up the new
   monitor and context tools.
-- After a daemon restart, coordinators can check their restored subscriptions with
-  `koinon monitor list --as FAMILY:ID` and subscribe again if one is missing (#941).
+- After a daemon restart, coordinators can check restored subscriptions with the `monitor`
+  tool (action `list`) or `koinon monitor list --as FAMILY:ID` and subscribe again if one is
+  missing (#941).
 
 ## 2026-12-04 — Verdict-bound actions, permission rules, sender sessions, and bounded pickup
 

@@ -44,7 +44,10 @@ koinon version
 ```
 
 `koinon install` in this user-mode sequence starts the daemon after the stopped backup.
-For a macOS system-mode daemon, use `$(brew --prefix)/bin/koinon install --system` instead.
+Repeat the existing installation options, including any custom `--prefix` or `--state-dir`.
+For a macOS system-mode daemon, use `$(brew --prefix)/bin/koinon install --system`
+with the same options. For a manually managed daemon, start the upgraded binary with
+your usual `koinon serve` command and state directory.
 
 `brew update` first: `brew upgrade` refreshes a third-party tap only when its auto-update interval
 has passed, and otherwise keeps the formula of the previous release. Within about 15 seconds,

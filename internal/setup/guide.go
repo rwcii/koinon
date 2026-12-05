@@ -304,8 +304,8 @@ while fresh and for the current published name.
   deliver through the same push path; a PR fetch failure streak sends one deduplicated
   pr_error notice (re-armed after a successful fetch). Subscriptions end when your session
   ends and are persisted for best-effort restore on daemon restart for active sessions: after
-  a restart, check active subscriptions with koinon monitor list --as FAMILY:ID (or monitor
-  action "list") and subscribe again if any is missing.
+  a restart, use the monitor tool (action "list") or koinon monitor list --as FAMILY:ID.
+  Subscribe again if any subscription is missing.
 
 ` + `
 
