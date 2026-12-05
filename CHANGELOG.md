@@ -80,7 +80,8 @@ to bind monitor subscriptions to a session lifetime.
 
 - The coordinator skill maps the full path to a deadline, prepares merge requests, runs
   independent steps together, groups known CI risks, and checks the blocking fact at each
-  wait (#900).
+  wait (#900). After answering a permission prompt, the coordinator sends the member a short
+  Koinon message with what they read, the option, and the result (#940).
 
 - Shorter MCP first-connect instructions link to the installed guide for skill catalog
   and adoption details (#915).
@@ -133,7 +134,9 @@ to bind monitor subscriptions to a session lifetime.
   `koinon context model MODEL THRESHOLD|family`, MCP `context_model_threshold`,
   `POST /v1/context/model-threshold`, and the dashboard `Settings` page; `koinon context show`
   and `context_show` report configured model thresholds and per-session `threshold_source`
-  (`session`, `model`, or `family`) (#912).
+  (`session`, `model`, or `family`). A native compaction pauses if the daemon cannot resolve
+  the model that supplied the threshold. A confirmed change to the mode, threshold, or
+  session epoch still cancels that compaction (#912).
 
 - `peers` (`POST /v1/peers`) applies `same_repository` and `active` in SQL before the 1,000-session
   discovery cap, so active teammates are not dropped when more than 1,000 older or other-repository
@@ -171,6 +174,8 @@ to bind monitor subscriptions to a session lifetime.
 - The portable `ship`, `sprint` and `release` skills and WDR 004 Decision 2 add a bundle path
   for merging multiple reviewed branches into the single open pull request while keeping
   exact-head review, preflight, merge-approval and release-notes gates intact (#894).
+- Koinon's pairing procedure records that `codex-koinon` can set the `peer-review` and
+  `refusal-review` statuses on the exact pull request head it reviews and approves (#823).
 - Review, recheck, observer and repair checkouts are removed when the report is recorded.
   Every family uses `koinon review-worktree` under `~/.cache/koinon/review-worktrees`,
   including `koinon review-worktree clean ID PATH` for known harness scratch inside the
@@ -193,9 +198,10 @@ to bind monitor subscriptions to a session lifetime.
   for a farther host and gets `witness_host_unverified` (#848).
 - `koinon status` now includes `cli_version` and, when it differs from the running daemon's
   `version`, reports `version_mismatch: true` and `next_step` from `koinon install --plan`.
-  The dashboard shows a local-only header notice and Health detail when a local binary differs
-  from the running daemon, and `koinon version --check` checks GitHub for a newer published
-  release on request (#782).
+  The dashboard shows a local-only header notice and Health detail when the binary at the
+  daemon's own path has a different digest from the running binary or a binary on another
+  known path has a strictly higher release version. `koinon version --check` checks GitHub
+  for a newer published release on request (#782, #936).
 
 - `koinon check-run` executes one exact project check from `.koinon/skills/check.md` without a
   shell and refuses any extra flags or trailing operands (#903). Codex setup and install offer
@@ -207,10 +213,13 @@ to bind monitor subscriptions to a session lifetime.
   inventory` command (#914).
 
 - `koinon verdict exec` records the verified calling session or `by cli` in the local audit
-  log (#860).
+  log. Command run records stay on the local board and are omitted from paired-computer
+  reads (#860).
 
 - `koinon verdict exec` reads GitHub merge results with CLI color disabled. Daemon startup
-  removes temporary bare push repositories left by an interrupted daemon (#882).
+  removes temporary bare push repositories left by an interrupted daemon. The publication
+  record states that a merge approval names the target base branch and the executor checks
+  it live along with the reviewed head (#882).
 
 To upgrade from v0.13.8:
 
