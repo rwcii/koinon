@@ -13,7 +13,7 @@ import (
 
 func buildReleaseStyleKoinon(t *testing.T, outPath, ver, sha string) {
 	t.Helper()
-	cmd := exec.Command("go", "build", "-trimpath",
+	cmd := exec.Command("go", "build",
 		"-ldflags", "-s -w -X main.version="+ver+" -X main.commit="+sha,
 		"-o", outPath, "../../cmd/koinon")
 	cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
@@ -99,17 +99,24 @@ func TestDashboardLocalUpdateNotice(t *testing.T) {
 		}
 	})
 
-	t.Run("dev daemon still checks local binaries", func(t *testing.T) {
+	t.Run("dev daemon still checks own install path", func(t *testing.T) {
 		dir := t.TempDir()
-		oldBin := filepath.Join(dir, "koinon-old")
+		liveBin := filepath.Join(dir, "koinon")
 		newBin := filepath.Join(dir, "koinon-new")
-		buildReleaseStyleKoinon(t, oldBin, "v0.13.2", "1111111111111111111111111111111111111111")
+		buildReleaseStyleKoinon(t, liveBin, "v0.13.2", "1111111111111111111111111111111111111111")
 		buildReleaseStyleKoinon(t, newBin, "v0.13.3", "2222222222222222222222222222222222222222")
 		if err := os.Chmod(newBin, 0600); err != nil {
 			t.Fatal(err)
 		}
-		oldSum, err := boundedSHA256(oldBin)
+		oldSum, err := boundedSHA256(liveBin)
 		if err != nil {
+			t.Fatal(err)
+		}
+		newBytes, err := os.ReadFile(newBin)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(liveBin, newBytes, 0600); err != nil {
 			t.Fatal(err)
 		}
 
@@ -125,8 +132,8 @@ func TestDashboardLocalUpdateNotice(t *testing.T) {
 		}
 		t.Cleanup(func() { d.Close() })
 		d.update.mu.Lock()
-		d.update.self = selfBinaryIdentity{Path: oldBin, SHA256: oldSum, Version: "dev"}
-		d.update.candidates = func() []string { return []string{newBin} }
+		d.update.self = selfBinaryIdentity{Path: liveBin, SHA256: oldSum, Version: "dev"}
+		d.update.candidates = func() []string { return []string{liveBin} }
 		d.update.mu.Unlock()
 
 		client := newActionClient(t, d, root)
@@ -136,7 +143,7 @@ func TestDashboardLocalUpdateNotice(t *testing.T) {
 		}
 		for _, want := range []string{
 			"<dt>Local binary</dt>",
-			"at <code>" + newBin + "</code> differs from running daemon <code>dev</code>",
+			"at <code>" + liveBin + "</code> differs from running daemon <code>dev</code>",
 			"<code>koinon install --plan</code>",
 		} {
 			if !strings.Contains(health.body, want) {
@@ -286,6 +293,114 @@ func TestCleanBuildInfoVersionTreatsPseudoVersionsAsEmpty(t *testing.T) {
 	} {
 		if got := cleanBuildInfoVersion(tc.in); got != tc.want {
 			t.Fatalf("cleanBuildInfoVersion(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}
+
+func TestDetectLocalBinaryUpdateSiblingVersionFilter(t *testing.T) {
+	dir := t.TempDir()
+	binOlder := filepath.Join(dir, "koinon-v0132")
+	binEqualA := filepath.Join(dir, "koinon-v0133-a")
+	binEqualB := filepath.Join(dir, "koinon-v0133-b")
+	binNewer := filepath.Join(dir, "koinon-v0134")
+	binUnversioned := filepath.Join(dir, "koinon-dev")
+
+	buildReleaseStyleKoinon(t, binOlder, "v0.13.2", "1111111111111111111111111111111111111111")
+	buildReleaseStyleKoinon(t, binEqualA, "v0.13.3", "2222222222222222222222222222222222222222")
+	buildReleaseStyleKoinon(t, binEqualB, "v0.13.3", "3333333333333333333333333333333333333333")
+	buildReleaseStyleKoinon(t, binNewer, "v0.13.4", "4444444444444444444444444444444444444444")
+	buildReleaseStyleKoinon(t, binUnversioned, "dev", "5555555555555555555555555555555555555555")
+
+	sumEqualA, err := boundedSHA256(binEqualA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	self := selfBinaryIdentity{Path: binEqualA, SHA256: sumEqualA, Version: "v0.13.3"}
+
+	t.Run("older sibling on another path is hidden", func(t *testing.T) {
+		if got := detectLocalBinaryUpdate(self, []string{binEqualA, binOlder}); got != nil {
+			t.Fatalf("older sibling produced notice: %+v", got)
+		}
+	})
+
+	t.Run("equal-version sibling with different digest on another path is hidden", func(t *testing.T) {
+		if got := detectLocalBinaryUpdate(self, []string{binEqualA, binEqualB}); got != nil {
+			t.Fatalf("equal-version sibling produced notice: %+v", got)
+		}
+	})
+
+	t.Run("unversioned sibling on another path is hidden", func(t *testing.T) {
+		if got := detectLocalBinaryUpdate(self, []string{binEqualA, binUnversioned}); got != nil {
+			t.Fatalf("unversioned sibling produced notice: %+v", got)
+		}
+	})
+
+	t.Run("dev daemon hides sibling on another path", func(t *testing.T) {
+		devSelf := selfBinaryIdentity{Path: binEqualA, SHA256: sumEqualA, Version: "dev"}
+		if got := detectLocalBinaryUpdate(devSelf, []string{binEqualA, binNewer}); got != nil {
+			t.Fatalf("dev daemon showed sibling notice: %+v", got)
+		}
+	})
+
+	t.Run("strictly higher sibling after older sibling is shown", func(t *testing.T) {
+		got := detectLocalBinaryUpdate(self, []string{binEqualA, binOlder, binEqualB, binUnversioned, binNewer})
+		if got == nil || got.Path != binNewer || got.LocalVersion != "v0.13.4" || got.RunningVersion != "v0.13.3" {
+			t.Fatalf("strictly higher sibling notice = %+v", got)
+		}
+	})
+
+	t.Run("own path replacement with older or unversioned binary still shows via digest check", func(t *testing.T) {
+		ownPath := filepath.Join(t.TempDir(), "koinon")
+		equalBytes, err := os.ReadFile(binEqualA)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(ownPath, equalBytes, 0600); err != nil {
+			t.Fatal(err)
+		}
+		ownSum, err := boundedSHA256(ownPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ownSelf := selfBinaryIdentity{Path: ownPath, SHA256: ownSum, Version: "v0.13.3"}
+
+		olderBytes, err := os.ReadFile(binOlder)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(ownPath, olderBytes, 0600); err != nil {
+			t.Fatal(err)
+		}
+		got := detectLocalBinaryUpdate(ownSelf, []string{ownPath})
+		if got == nil || got.Path != ownPath || got.LocalVersion != "v0.13.2" {
+			t.Fatalf("own path replacement with older binary notice = %+v", got)
+		}
+	})
+}
+
+func TestIsStrictlyHigherVersion(t *testing.T) {
+	for _, tc := range []struct {
+		cand, run string
+		want      bool
+	}{
+		{"v0.13.4", "v0.13.3", true},
+		{"v0.14.0", "v0.13.9", true},
+		{"v1.0.0", "v0.99.99", true},
+		{"v0.13.4", "v0.13.4-rc.1", true},
+		{"v0.13.4-rc.2", "v0.13.4-rc.1", true},
+		{"v0.13.4-rc.10", "v0.13.4-rc.2", true},
+		{"v0.13.3", "v0.13.3", false},
+		{"v0.13.2", "v0.13.3", false},
+		{"v0.13.4-rc.1", "v0.13.4", false},
+		{"", "v0.13.3", false},
+		{"v0.13.4", "", false},
+		{"dev", "v0.13.3", false},
+		{"v0.13.4", "dev", false},
+		{"v0.13.4+dirty", "v0.13.3", false},
+		{"v0.13.4-0.20261202145700-abcdef123456", "v0.13.3", false},
+	} {
+		if got := isStrictlyHigherVersion(tc.cand, tc.run); got != tc.want {
+			t.Fatalf("isStrictlyHigherVersion(%q, %q) = %v, want %v", tc.cand, tc.run, got, tc.want)
 		}
 	}
 }

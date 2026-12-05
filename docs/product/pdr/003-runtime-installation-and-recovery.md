@@ -602,6 +602,27 @@ and Decision 6 gives what it then reports.
   (`koinon status` gives the exact step), and a new upstream release appears only on explicit
   request or after `brew upgrade`.
 
+**Local-binary notice on other known paths (#936).**
+
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-05 06:47:09 UTC (decision board, revision 1, “Approved”).
+- **Context:** Under the 2026-12-02 `#782` scope, any recognized Koinon binary on a known
+  path with a different SHA-256 showed the dashboard local-binary notice. An older install
+  left on another known path (for example `/usr/local/bin/koinon` next to a newer install)
+  kept the notice on every dashboard page even when `koinon install --plan` reported the
+  running install as current, so no install step could clear it. The options were keeping
+  the `#782` scope, showing another path when its version is not lower, or showing another
+  path only when its version is strictly higher.
+- **Decision:** Narrow the `#782` local-binary notice for binaries on other paths: at the
+  daemon's own install path, keep the SHA-256 digest check so a replaced binary at that path
+  still shows the notice; at another known path, show the binary only when its version is
+  strictly higher than the running daemon's version, and hide binaries with a lower, equal,
+  or unknown version.
+- **Reason and scope:** An old binary on another path shows a notice that no install step
+  can clear; the notice must show only a binary that the person can install. Scope is
+  `detectLocalBinaryUpdate` (`internal/core/update_notice.go`). Limit: a newer binary on
+  another path with no readable version does not show.
+
 **Focused Go checks for agy (#877).**
 
 - **Decided by:** Robert Capps.
@@ -893,6 +914,8 @@ and Decision 6 gives what it then reports.
 | Plain Grok `Bash` prefix (#902) | Offer `Bash(go test ./...)` and `Bash(gofmt -l .)` as written | Grok Build 1.0.100 matches a trailing argument, including `gofmt -l . extra` |
 | No Grok check rule (#902) | Leave every Go check on the permission prompt | A full-suite check waits for an answer in the pane |
 | Design an exact Codex check command before v0.13.8 (#896) | Build a non-prefix wrapper or exact Codex rule before releasing v0.13.8 | Delays the release bundle for new design and native proof |
+| Keep the `#782` scope (#936) | Continue showing any recognized Koinon binary on another known path whose SHA-256 differs | Leaves an unclearable notice whenever an older install remains on another known path |
+| Show other paths when version is not lower (#936) | Hide strictly older versions on other paths while keeping unknown versions visible | Keeps the same unclearable-notice defect for unversioned old builds |
 
 ### Rationale
 
@@ -1075,3 +1098,4 @@ the approval of a plan; the rest is shipped behavior the maintainer has not yet 
 | 2026-12-04 | Decision 4: record guarded `$CODEX_HOME/hooks.json` refusals (`settings_symlink`, `settings_unsafe`, `settings_conflict`, #904, agents' design) and add the decision-board source on `#927` |
 | 2026-12-05 | Decision 4: the Linux live-use check includes the executable and mapped files, and a disjoint macOS can't-stat warning includes its indented continuation lines (#938, #939) |
 | 2026-12-05 | Decision 4: an ignored can't-stat warning drops only `Output information may be incomplete.` and `assuming "dev=HEX" from mount table`; a blank line or any other line stays an error (#938) |
+| 2026-12-05 | Decision 4: record Robert Capps's approval to narrow the `#782` dashboard local-binary notice on other known paths to strictly higher versions while keeping the own-path digest check (#936) |

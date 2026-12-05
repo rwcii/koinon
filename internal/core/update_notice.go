@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -155,19 +156,143 @@ func detectLocalBinaryUpdate(self selfBinaryIdentity, candidates []string) *Loca
 	}
 	for _, candidate := range candidates {
 		version, sum, ok := inspectAndHashKoinonBinary(candidate)
-		if !ok {
+		if !ok || bytes.Equal(sum, self.SHA256) {
 			continue
 		}
-		if !bytes.Equal(sum, self.SHA256) {
-			return &LocalUpdateNotice{
-				Path:           candidate,
-				RunningVersion: self.Version,
-				LocalVersion:   version,
-				NextStep:       dashboardUpdateNextStep,
-			}
+		if !sameInstallPath(self.Path, candidate) && !isStrictlyHigherVersion(version, self.Version) {
+			continue
+		}
+		return &LocalUpdateNotice{
+			Path:           candidate,
+			RunningVersion: self.Version,
+			LocalVersion:   version,
+			NextStep:       dashboardUpdateNextStep,
 		}
 	}
 	return nil
+}
+
+func sameInstallPath(selfPath, candidate string) bool {
+	if selfPath == "" || candidate == "" {
+		return false
+	}
+	if filepath.Clean(selfPath) == filepath.Clean(candidate) {
+		return true
+	}
+	selfReal, err1 := filepath.EvalSymlinks(selfPath)
+	candReal, err2 := filepath.EvalSymlinks(candidate)
+	return err1 == nil && err2 == nil && selfReal != "" && selfReal == candReal
+}
+
+type releaseSemver struct {
+	major, minor, patch int
+	prerelease          []string
+}
+
+func parseReleaseSemver(v string) (releaseSemver, bool) {
+	v = cleanBuildInfoVersion(v)
+	if v == "" {
+		return releaseSemver{}, false
+	}
+	v = strings.TrimPrefix(v, "v")
+	if core, _, hasBuild := strings.Cut(v, "+"); hasBuild {
+		v = core
+	}
+	var pre []string
+	if core, preStr, hasPre := strings.Cut(v, "-"); hasPre {
+		if preStr == "" {
+			return releaseSemver{}, false
+		}
+		parts := strings.Split(preStr, ".")
+		for _, p := range parts {
+			if p == "" {
+				return releaseSemver{}, false
+			}
+		}
+		pre = parts
+		v = core
+	}
+	nums := strings.Split(v, ".")
+	if len(nums) != 3 {
+		return releaseSemver{}, false
+	}
+	parsePart := func(s string) (int, bool) {
+		if s == "" || (len(s) > 1 && s[0] == '0') {
+			return 0, false
+		}
+		n, err := strconv.Atoi(s)
+		if err != nil || n < 0 {
+			return 0, false
+		}
+		return n, true
+	}
+	maj, ok1 := parsePart(nums[0])
+	min, ok2 := parsePart(nums[1])
+	pat, ok3 := parsePart(nums[2])
+	if !ok1 || !ok2 || !ok3 {
+		return releaseSemver{}, false
+	}
+	return releaseSemver{major: maj, minor: min, patch: pat, prerelease: pre}, true
+}
+
+func comparePrerelease(a, b []string) int {
+	if len(a) == 0 && len(b) == 0 {
+		return 0
+	}
+	if len(a) == 0 {
+		return 1
+	}
+	if len(b) == 0 {
+		return -1
+	}
+	for i := 0; i < len(a) && i < len(b); i++ {
+		if a[i] == b[i] {
+			continue
+		}
+		an, aErr := strconv.Atoi(a[i])
+		bn, bErr := strconv.Atoi(b[i])
+		switch {
+		case aErr == nil && bErr == nil:
+			if an < bn {
+				return -1
+			}
+			return 1
+		case aErr == nil:
+			return -1
+		case bErr == nil:
+			return 1
+		case a[i] < b[i]:
+			return -1
+		default:
+			return 1
+		}
+	}
+	switch {
+	case len(a) < len(b):
+		return -1
+	case len(a) > len(b):
+		return 1
+	default:
+		return 0
+	}
+}
+
+func isStrictlyHigherVersion(candidate, running string) bool {
+	c, ok1 := parseReleaseSemver(candidate)
+	r, ok2 := parseReleaseSemver(running)
+	if !ok1 || !ok2 {
+		return false
+	}
+	if c.major != r.major {
+		return c.major > r.major
+	}
+	if c.minor != r.minor {
+		return c.minor > r.minor
+	}
+	if c.patch != r.patch {
+		return c.patch > r.patch
+	}
+	return comparePrerelease(c.prerelease, r.prerelease) > 0
 }
 
 // inspectAndHashKoinonBinary opens binary once with O_NONBLOCK, verifies via fstat that it

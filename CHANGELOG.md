@@ -5,6 +5,11 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- The dashboard local-binary notice keeps the digest check at the daemon's own install
+  path, while binaries on other known paths are shown only when their version is strictly
+  higher than the running daemon's version (hiding older, equal, or unversioned sibling
+  binaries) (#936).
+
 - Push-monitor team and pull-request subscriptions are stored in the daemon (`settings`
   `monitor.subscriptions.v1`) and restored on startup for sessions that are still active.
   Upgrade from v0.13.8 migrates the store to schema 42 (`sessions.lifetime_token`).
