@@ -93,6 +93,7 @@ func rowsOf(t *testing.T, db *sql.DB) string {
 // A develop f88a42c store opens with its stored names, messages, acknowledgements, memory
 // cursors and claims unchanged. Retained native rows without launches are now plain peers.
 func TestUpgradeFromF88a42cKeepsParticipants(t *testing.T) {
+	parallelTest(t)
 	root := loadFixture(t)
 	before, err := sql.Open("sqlite", filepath.Join(root, "state.sqlite3"))
 	if err != nil {
@@ -134,6 +135,7 @@ func TestUpgradeFromF88a42cKeepsParticipants(t *testing.T) {
 
 // A failed migration leaves the schema 9 store as it was.
 func TestFailedParticipantMigrationLeavesStore(t *testing.T) {
+	parallelTest(t)
 	root := loadFixture(t)
 	db, err := sql.Open("sqlite", filepath.Join(root, "state.sqlite3"))
 	if err != nil {

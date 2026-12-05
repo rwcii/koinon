@@ -340,13 +340,17 @@ func cyclesWhere(ctx context.Context, q querier, where string, args ...any) ([]c
 
 const activeCycle = `state NOT IN ('complete','cancelled','failed','uncertain')`
 
-func (c cycleRow) view(ctx context.Context, q querier, role string) (CycleView, error) {
-	v := CycleView{ID: c.ID, Revision: c.Revision, State: c.State, PromptFrom: c.PromptFrom, Reason: c.Reason, Peer: c.Peer,
+func (c cycleRow) viewBase(role string) CycleView {
+	return CycleView{ID: c.ID, Revision: c.Revision, State: c.State, PromptFrom: c.PromptFrom, Reason: c.Reason, Peer: c.Peer,
 		Address: c.Address, Mode: c.Mode, Threshold: c.Threshold, CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt,
 		StageDeadline: c.StageDeadline, CycleDeadline: c.CycleDeadline, Artifact: c.Artifact, ArtifactBytes: c.ArtifactSize,
 		CatalogDigest: c.CatalogDigest,
 		Outcome:       c.Outcome, ReportBytes: len(c.Report), FinishedAt: c.FinishedAt, Role: role, Events: []CycleEvent{},
 		Refusals: []CycleRefusal{}}
+}
+
+func (c cycleRow) view(ctx context.Context, q querier, role string) (CycleView, error) {
+	v := c.viewBase(role)
 	rows, err := q.QueryContext(ctx, `SELECT ordinal,at,stage,result,reason FROM context_cycle_events WHERE cycle_id=? ORDER BY ordinal`, c.ID)
 	if err != nil {
 		return v, err
@@ -836,12 +840,12 @@ func (s *Store) admitContextCycle(ctx context.Context, k Key) (bool, error) {
 	if err != nil || !enables[k].Enabled {
 		return false, err
 	}
-	policy := s.sessionContextPolicy(k.Family, enables[k])
+	now := s.now().UnixMilli()
+	policy := s.sessionContextPolicy(k, enables[k], now)
 	evidence := s.contextEvidence(k)
 	s.observed.mu.Lock()
 	latched := s.latches.latched(k, evidence, policy.Threshold)
 	s.observed.mu.Unlock()
-	now := s.now().UnixMilli()
 	conflict, err := overwatchNameHeld(ctx, s.db)
 	if err != nil {
 		return false, err
@@ -878,7 +882,8 @@ func (s *Store) admitContextCycle(ctx context.Context, k Key) (bool, error) {
 	}
 	// The policy may have changed since the read above (the session's own threshold, #391):
 	// the selection and the cycle's recorded snapshot both use the policy in force now.
-	policy = s.sessionContextPolicy(k.Family, enable)
+	var thresholdSource, thresholdModel string
+	policy, thresholdSource, thresholdModel = s.sessionContextPolicyWithSource(k, enable, now)
 	if awaiting, err = awaitingRead(ctx, tx, k, enable.Revision, evidence.Epoch); err != nil {
 		return false, err
 	}
@@ -935,6 +940,13 @@ func (s *Store) admitContextCycle(ctx context.Context, k Key) (bool, error) {
 		// waits for an idle pane and enters the native command (#509).
 		c.State, c.CatalogDigest = cycleCompactWaiting, ""
 		if err := insertCycle(ctx, tx, c); err != nil {
+			return false, tx.fail(err)
+		}
+		prov := cycleThresholdProvenance{Source: thresholdSource}
+		if thresholdSource == "model" {
+			prov.Model = thresholdModel
+		}
+		if err := saveCycleThresholdProvenance(ctx, tx, c.ID, prov, now); err != nil {
 			return false, tx.fail(err)
 		}
 	} else {
@@ -1232,6 +1244,11 @@ func (s *Store) endCycleTx(ctx context.Context, tx *writeTx, c *cycleRow, outcom
 	if err := updateCycle(ctx, tx, *c); err != nil {
 		return err
 	}
+	if c.Mode == ContextNativeCompaction {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM settings WHERE name=?`, cycleThresholdPrefix+c.ID); err != nil {
+			return err
+		}
+	}
 	switch {
 	case outcome == cycleComplete:
 		if carry != nil {
@@ -1332,8 +1349,12 @@ func (s *Store) successorOf(ctx context.Context, q querier, c cycleRow, caller K
 			return false, err
 		}
 	}
-	return session.State == "active" && hostPID == c.HostPID && hostStart == c.HostStart && socket == c.Socket && pane == c.Pane &&
-		c.Address != "" && session.Address == c.Address && session.HoldsAddress, nil
+	return c.matchesSuccessor(session, sessionHostPin{hostPID, hostStart, socket, pane}), nil
+}
+
+func (c cycleRow) matchesSuccessor(session Session, pin sessionHostPin) bool {
+	return session.State == "active" && pin.pid == c.HostPID && pin.start == c.HostStart && pin.socket == c.Socket && pin.pane == c.Pane &&
+		c.Address != "" && session.Address == c.Address && session.HoldsAddress
 }
 
 // ContextCycleStatus returns the caller's current cycle, or its newest retained one, as its

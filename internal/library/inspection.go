@@ -279,8 +279,15 @@ func inspectFacts(root ReadRoot, item Item) *FactState {
 	state.Digest = digest(data)
 	if _, err := ParseFactValues(data, item.Name, item.Facts); err != nil {
 		state.State = "invalid"
-		if strings.HasPrefix(err.Error(), "missing fact:") {
+		var parseErr FactParseError
+		if errors.As(err, &parseErr) {
+			state.Reason = parseErr.Code
+			if parseErr.Code == "missing_fact" {
+				state.State = "incomplete"
+			}
+		} else if strings.HasPrefix(err.Error(), "missing fact:") {
 			state.State = "incomplete"
+			state.Reason = "missing_fact"
 		}
 		return state
 	}

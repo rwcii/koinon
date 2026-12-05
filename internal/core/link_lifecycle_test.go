@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -34,6 +35,7 @@ func pairedLinkHosts(t *testing.T) (*linkNet, *linkHost, *linkHost) {
 }
 
 func TestLinkUnpairWhileOwnRemoteOffStaysLocal(t *testing.T) {
+	parallelTest(t)
 	_, a, b := pairedLinkHosts(t)
 	ctx := context.Background()
 	if err := a.d.remoteDisable(ctx); err != nil {
@@ -48,6 +50,7 @@ func TestLinkUnpairWhileOwnRemoteOffStaysLocal(t *testing.T) {
 }
 
 func TestLinkMonitorDialEndsAtDisable(t *testing.T) {
+	parallelTest(t)
 	n, a, b := pairedLinkHosts(t)
 	// The join left both computers observing the pair as connected. Beta's generation does
 	// not change, so an authenticated ping after alpha's disable would show there again.
@@ -56,22 +59,42 @@ func TestLinkMonitorDialEndsAtDisable(t *testing.T) {
 	delete(b.d.link.observed, id)
 	b.d.link.mu.Unlock()
 	entered, release := make(chan struct{}), make(chan struct{})
+	var enterOnce, releaseOnce sync.Once
+	unblock := func() { releaseOnce.Do(func() { close(release) }) }
+	t.Cleanup(unblock)
 	a.d.link.mu.Lock()
 	a.d.link.dial = func(ctx context.Context, address string) (net.Conn, error) {
-		close(entered)
-		<-release
+		var wait bool
+		enterOnce.Do(func() {
+			close(entered)
+			wait = true
+		})
+		if wait {
+			select {
+			case <-release:
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+		}
 		return n.dial(ctx, address)
 	}
 	a.d.link.mu.Unlock()
 	finished := make(chan struct{})
 	go func() { a.d.passNow(); close(finished) }()
-	<-entered
+	select {
+	case <-entered:
+	case <-time.After(10 * time.Second):
+		t.Fatal("monitor dial did not enter barrier")
+	}
 	if err := a.d.remoteDisable(context.Background()); err != nil {
-		close(release)
 		t.Fatal(err)
 	}
-	close(release)
-	<-finished
+	unblock()
+	select {
+	case <-finished:
+	case <-time.After(10 * time.Second):
+		t.Fatal("monitor pass did not finish")
+	}
 	b.d.link.mu.Lock()
 	observation := b.d.link.observed[id]
 	b.d.link.mu.Unlock()
@@ -106,16 +129,27 @@ func TestLinkDisableWithFailedCleanupRevokesInvitations(t *testing.T) {
 	}
 }
 
+type statusBarrierKey struct{}
+
 type statusBarrier struct {
 	inner            remote.Adapter
 	entered, release chan struct{}
 	used             atomic.Bool
+	releaseOnce      sync.Once
+}
+
+func (a *statusBarrier) unblock() {
+	a.releaseOnce.Do(func() { close(a.release) })
 }
 
 func (a *statusBarrier) Run(ctx context.Context, args ...string) ([]byte, error) {
-	if len(args) == 2 && args[0] == "status" && a.used.CompareAndSwap(false, true) {
+	if ctx.Value(statusBarrierKey{}) == a && len(args) == 2 && args[0] == "status" && a.used.CompareAndSwap(false, true) {
 		close(a.entered)
-		<-a.release
+		select {
+		case <-a.release:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
 	}
 	return a.inner.Run(ctx, args...)
 }
@@ -125,6 +159,7 @@ func TestLinkInviteInFlightAtDisableIsNotValid(t *testing.T) {
 	a := newLinkHost(t, n, "alpha", "100.64.0.1")
 	b := newLinkHost(t, n, "beta", "100.64.0.2")
 	barrier := &statusBarrier{inner: b.fake, entered: make(chan struct{}), release: make(chan struct{})}
+	t.Cleanup(barrier.unblock)
 	b.d.remote.mu.Lock()
 	b.d.remote.manager = remote.Manager{Adapter: barrier}
 	b.d.remote.mu.Unlock()
@@ -133,14 +168,25 @@ func TestLinkInviteInFlightAtDisableIsNotValid(t *testing.T) {
 		err  error
 	}
 	done := make(chan result, 1)
-	go func() { text, err := b.d.linkInvite(context.Background()); done <- result{text, err} }()
-	<-barrier.entered
+	inviteCtx := context.WithValue(context.Background(), statusBarrierKey{}, barrier)
+	go func() { text, err := b.d.linkInvite(inviteCtx); done <- result{text, err} }()
+	select {
+	case <-barrier.entered:
+	case r := <-done:
+		t.Fatalf("linkInvite finished before entering status barrier: err=%v", r.err)
+	case <-time.After(10 * time.Second):
+		t.Fatal("linkInvite did not enter status barrier")
+	}
 	if err := b.d.remoteDisable(context.Background()); err != nil {
-		close(barrier.release)
 		t.Fatal(err)
 	}
-	close(barrier.release)
-	r := <-done
+	barrier.unblock()
+	var r result
+	select {
+	case r = <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("linkInvite did not finish after barrier release")
+	}
 	if r.err != nil && !errors.Is(r.err, ErrLinkRemoteOff) {
 		t.Fatal(r.err)
 	}
@@ -155,6 +201,7 @@ func TestLinkInviteInFlightAtDisableIsNotValid(t *testing.T) {
 }
 
 func TestLinkNameOnlySetupKeepsSavedPort(t *testing.T) {
+	parallelTest(t)
 	n := &linkNet{}
 	a := newLinkHost(t, n, "alpha", "100.64.0.1")
 	if err := a.d.linkSetup(context.Background(), "alpha", 47673); err != nil {
@@ -278,22 +325,33 @@ func TestLinkOldJoinDoesNotSendInNewGeneration(t *testing.T) {
 		t.Fatal(err)
 	}
 	barrier := &statusBarrier{inner: a.fake, entered: make(chan struct{}), release: make(chan struct{})}
+	t.Cleanup(barrier.unblock)
 	a.d.remote.mu.Lock()
 	a.d.remote.manager = remote.Manager{Adapter: barrier}
 	a.d.remote.mu.Unlock()
 	finished := make(chan error, 1)
-	go func() { _, err := a.d.linkJoin(ctx, text); finished <- err }()
-	<-barrier.entered
+	joinCtx := context.WithValue(ctx, statusBarrierKey{}, barrier)
+	go func() { _, err := a.d.linkJoin(joinCtx, text); finished <- err }()
+	select {
+	case <-barrier.entered:
+	case err := <-finished:
+		t.Fatalf("linkJoin finished before entering status barrier: err=%v", err)
+	case <-time.After(10 * time.Second):
+		t.Fatal("linkJoin did not enter status barrier")
+	}
 	if err := a.d.remoteDisable(ctx); err != nil {
-		close(barrier.release)
 		t.Fatal(err)
 	}
 	if err := a.d.remoteEnable(ctx, 0); err != nil {
-		close(barrier.release)
 		t.Fatal(err)
 	}
-	close(barrier.release)
-	result := <-finished
+	barrier.unblock()
+	var result error
+	select {
+	case result = <-finished:
+	case <-time.After(10 * time.Second):
+		t.Fatal("linkJoin did not finish after barrier release")
+	}
 	state := b.state(t)
 	if len(state.Pairs) != 0 || len(state.Invites) != 1 {
 		t.Fatalf("old join sent pair-hello in new generation: local error=%v, peer pairs=%d, peer invitations=%d", result, len(state.Pairs), len(state.Invites))
@@ -303,6 +361,7 @@ func TestLinkOldJoinDoesNotSendInNewGeneration(t *testing.T) {
 // A link port that Tailscale Serve already uses is refused with the Serve diagnostic, and the
 // saved name, port, link mapping and journal stay as they were (#788).
 func TestLinkSetupServeConflictKeepsSavedLink(t *testing.T) {
+	parallelTest(t)
 	n := &linkNet{}
 	a := newLinkHost(t, n, "alpha", "100.64.0.1")
 	before, _ := ReadRemoteConfig(a.root)
@@ -338,6 +397,7 @@ func TestLinkSetupServeConflictKeepsSavedLink(t *testing.T) {
 // The first `link name` without a port uses the default. An existing Serve forward must
 // produce the diagnostic and leave both the unnamed daemon and that forward alone (#788).
 func TestLinkNameRouteRefusesUsedDefaultPortBeforeSaving(t *testing.T) {
+	parallelTest(t)
 	d, root, fake := remoteFixture(t)
 	if err := d.remoteEnable(context.Background(), 0); err != nil {
 		t.Fatal(err)
@@ -375,6 +435,7 @@ func TestLinkNameRouteRefusesUsedDefaultPortBeforeSaving(t *testing.T) {
 // A rename on the saved port whose Serve mapping now forwards to another target is refused at
 // the Serve check, before the name is saved (#788).
 func TestLinkSetupSamePortConflictKeepsName(t *testing.T) {
+	parallelTest(t)
 	n := &linkNet{}
 	a := newLinkHost(t, n, "alpha", "100.64.0.1")
 	a.fake.mu.Lock()

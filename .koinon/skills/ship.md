@@ -32,8 +32,10 @@ Read back the merge and issue state. Promotion to main uses the release skill. C
 when it is fully delivered.
 ## Extra checks
 Before the pull request opens, run the preflight skill at the frozen head with
-.koinon/skills/preflight.md; after it opens, post the result with
-scripts/preflight-publish.sh PR. A new head needs a new run (WDR 004, Decision 8).
+.koinon/skills/preflight.md; run scripts/preflight-run.sh for each new head to record its
+receipt (reusing saved lens results when the review content matches, WDR 004, Decision 8).
+After the pull request opens, run scripts/preflight-publish.sh PR to select, verify, and post
+the receipt.
 ## Merge approval
 A board approval for each pull request into develop (WDR 004, Decision 8). After peer-review
 and refusal-review pass on the frozen head, use the maintainer's item card whose Where is

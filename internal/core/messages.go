@@ -170,24 +170,58 @@ type Peer struct {
 	ActivityAt         int64  `json:"activity_at,omitempty"`
 }
 
-// Peers lists every session for an active caller.
-func (s *Store) Peers(ctx context.Context, caller Key) ([]Peer, bool, error) {
+// PeersFilter narrows Store.Peers before the 1,000-session discovery cap (#913).
+type PeersFilter struct {
+	SameRepository bool
+	Active         bool
+}
+
+// Peers lists sessions matching filter for an active caller, applying the
+// repository and active conditions in SQL before the 1,000-row cap (#913).
+// A zero filter returns every session, matching unfiltered discovery.
+func (s *Store) Peers(ctx context.Context, caller Key, filter PeersFilter) ([]Peer, bool, error) {
+	now := s.now().UnixMilli()
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, false, err
 	}
 	defer tx.Rollback()
-	if err := active(ctx, tx, s.now().UnixMilli(), caller); err != nil {
+	if err := active(ctx, tx, now, caller); err != nil {
 		return nil, false, err
+	}
+	var callerRepo string
+	if filter.SameRepository {
+		if err := tx.QueryRowContext(ctx, `SELECT repository FROM sessions WHERE family=? AND id=?`, caller.Family, caller.ID).Scan(&callerRepo); err != nil {
+			return nil, false, err
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return nil, false, err
 	}
-	items, truncated, err := s.List(ctx)
+	var clauses []string
+	var args []any
+	if filter.SameRepository {
+		if callerRepo == "" {
+			clauses = append(clauses, `s.family=? AND s.id=?`)
+			args = append(args, caller.Family, caller.ID)
+		} else {
+			clauses = append(clauses, `s.repository=?`)
+			args = append(args, callerRepo)
+		}
+	}
+	if filter.Active {
+		clauses = append(clauses, `s.retired_at=0 AND s.expires_at>?`)
+		args = append(args, now)
+	}
+	items, truncated, err := s.listFiltered(ctx, now, strings.Join(clauses, " AND "), args)
 	if err != nil {
 		return nil, false, err
 	}
-	return s.peerRows(ctx, &caller, items, truncated)
+	peers, truncated, err := s.peerRows(ctx, &caller, items, truncated)
+	if err != nil {
+		return nil, false, err
+	}
+	return filterPeers(peers, filter.SameRepository, filter.Active), truncated, nil
 }
 
 // filterPeers keeps the rows of the caller's own repository when sameRepository is set, and

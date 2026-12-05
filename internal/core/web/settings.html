@@ -9,7 +9,17 @@
 <td data-label="Family">{{$row.Family}}</td><td data-label="Mode"><select name="mode" form="context-{{$row.Family}}" aria-label="Mode for {{$row.Family}}">{{range $.Data.Modes}}{{if or (ne . "native_compaction") (eq $row.Family "codex")}}<option value="{{.}}"{{if eq . $row.Mode}} selected{{end}}>{{.}}</option>{{end}}{{end}}</select>{{with $row.Error}}<br><small>stored value not applied: {{.}}</small>{{end}}</td><td data-label="Threshold"><input name="threshold" form="context-{{$row.Family}}" type="number" min="1" max="100" required value="{{$row.Threshold}}" aria-label="Threshold for {{$row.Family}}, percent of the context limit">%</td>
 <td data-label="Change"><form id="context-{{$row.Family}}" method="post" action="/dashboard/actions/context-family-settings" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="family" value="{{$row.Family}}"><button type="submit" aria-label="Save the context handoff of {{$row.Family}}">Save</button></form></td>
 </tr>{{end}}</tbody></table>
-<p><small>The family mode and threshold are defaults; no session runs a handoff cycle or compaction until it is enabled on the Sessions page. <code>native_compaction</code> (Codex only) enters Codex's own <code>/compact</code> at the threshold, once Codex is idle; no mode changes a native setting. Save changes that family only, applies to its sessions at once and enables none of them; the audit log records it.</small></p>{{end}}
+<p><small>The family mode and threshold are defaults; no session runs a handoff cycle or compaction until it is enabled on the Sessions page. <code>native_compaction</code> (Codex only) enters Codex's own <code>/compact</code> at the threshold, once Codex is idle; no mode changes a native setting. Save changes that family only, applies to its sessions at once and enables none of them; the audit log records it.</small></p>
+<h3>Per-model thresholds</h3>
+{{if .Data.ModelContext}}<table id="context-model-policy"><thead><tr><th>Model</th><th>Threshold</th><th>Change</th></tr></thead><tbody>{{range $m := .Data.ModelContext}}<tr>
+<td data-label="Model"><code>{{$m.Model}}</code></td><td data-label="Threshold">{{$m.Threshold}}%</td>
+<td data-label="Change"><form method="post" action="/dashboard/actions/context-model-threshold" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="model" value="{{$m.Model}}"><input type="hidden" name="threshold" value="0"><button type="submit">Use family default</button></form></td>
+</tr>{{end}}</tbody></table>{{end}}
+<form method="post" action="/dashboard/actions/context-model-threshold" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}">
+<label>Model <input name="model" required maxlength="128" placeholder="claude-fable-5-2"></label>
+<label>Threshold <input name="threshold" type="number" min="1" max="100" required value="75">%</label>
+<button type="submit">Save model threshold</button></form>
+<p><small>Precedence is session, then model, then family. Clearing a model threshold returns sessions on that model to their family default.</small></p>{{end}}
 {{define "actions"}}<details class="action" id="signed-in-devices" data-section="signed-in-devices"><summary>Signed-in remote devices</summary>
 {{if .Remote}}<p>Signed in until {{ms .SessionExpires}}. This is a fixed 48-hour window.</p>{{end}}
 <p><small>Each entry is a browser session. Last observed use does not prove that a person is online.</small></p>

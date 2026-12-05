@@ -41,8 +41,10 @@ func Plan(ctx context.Context, o Options) ([]string, error) {
 // PlanResult is the plan with the reason for each step, the form of
 // `koinon install --plan --json` (#745). Current is true exactly when Steps is empty.
 type PlanResult struct {
-	Current bool       `json:"current"`
-	Steps   []PlanStep `json:"steps"`
+	Current             bool                             `json:"current"`
+	Steps               []PlanStep                       `json:"steps"`
+	WindowShrinks       []core.WindowShrink              `json:"window_shrinks,omitempty"`
+	ClaudeCompactWindow *setup.ClaudeCompactWindowResult `json:"claude_compact_window,omitempty"`
 }
 
 // PlanStep is one command of the plan and why it is needed.
@@ -65,11 +67,20 @@ type PlanReason struct {
 
 // PlanSteps is Plan with the reason for each step.
 func PlanSteps(ctx context.Context, o Options) (PlanResult, error) {
+	if err := o.defaults(); err != nil {
+		return PlanResult{}, err
+	}
 	steps, err := planSteps(ctx, o)
 	if err != nil {
 		return PlanResult{}, err
 	}
-	return PlanResult{Current: len(steps) == 0, Steps: steps}, nil
+	res := PlanResult{Current: len(steps) == 0, Steps: steps}
+	if shrinks := daemonWindowShrinks(ctx, o); len(shrinks) > 0 {
+		res.WindowShrinks = shrinks
+		cur := setup.InspectClaudeCompactWindow(o.ClaudeConfig)
+		res.ClaudeCompactWindow = &cur
+	}
+	return res, nil
 }
 
 func planSteps(ctx context.Context, o Options) ([]PlanStep, error) {

@@ -243,7 +243,11 @@ func TestSetupClaudeRepairsACellarPath(t *testing.T) {
 	if report, err = Run(ctx, o); err != nil || report.StatusLine.Outcome != "changed" || report.StatusLine.Reason != "statusline_changed" {
 		t.Fatalf("edited wrapper: %+v %v", report, err)
 	}
-	if data, _ := os.ReadFile(settings); string(data) != edited {
+	var before, after struct {
+		StatusLine json.RawMessage `json:"statusLine"`
+	}
+	_ = json.Unmarshal([]byte(edited), &before)
+	if data, _ := os.ReadFile(settings); json.Unmarshal(data, &after) != nil || !sameJSON(before.StatusLine, after.StatusLine) {
 		t.Fatalf("edited wrapper changed: %s", data)
 	}
 }

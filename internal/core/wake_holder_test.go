@@ -12,6 +12,7 @@ import (
 // the address, the next pass wakes it. Messages at the notice limit still fail without a
 // holder.
 func TestWakeHolderlessParticipant(t *testing.T) {
+	parallelTest(t)
 	s, _, sender, receiver, _, clock := wakeFixture(t, "codex")
 	ctx := context.Background()
 	from := Key{sender.Family, sender.ID}
@@ -124,6 +125,7 @@ func TestWakeHolderlessParticipant(t *testing.T) {
 // A native session whose ID starts with the participant prefix in another case is a session
 // inbox: it is listed and woken as before (#759).
 func TestWakeMixedCaseNativeID(t *testing.T) {
+	parallelTest(t)
 	s, _, sender, _, _, _ := wakeFixture(t, "codex")
 	ctx := context.Background()
 	calls := countingWake(s, accepted())

@@ -34,10 +34,20 @@ type Config struct {
 	SecretCost int
 	// Tailscale is injectable; nil uses the installed CLI only when remote access is configured.
 	Tailscale remote.Adapter
+	// LocalUpdate overrides the local binary update detector in tests; nil uses the
+	// default local-only binary probe (#782).
+	LocalUpdate func(context.Context) *LocalUpdateNotice
 	// linkHooks sets a test's link hooks, such as its dial and clock, before any goroutine of
 	// the daemon starts, so a restored Remote reads them without a race (#773). Production
 	// callers leave it nil.
-	linkHooks func(*linkRuntime)
+	// ManagedCycleGuide returns the focused managed-cycle guide section for a family (#923).
+	ManagedCycleGuide func(family string) string
+	linkHooks         func(*linkRuntime)
+	// monitorRestorePrepare runs after the catalog check and before push-monitor restore.
+	// A test installs a temporary write-failure trigger on this connection. A stored
+	// trigger changes the schema catalog, and the next open refuses it. Production
+	// callers leave it nil.
+	monitorRestorePrepare func(*Store) error
 }
 
 type Daemon struct {
@@ -48,6 +58,7 @@ type Daemon struct {
 	remote            remoteRuntime
 	link              linkRuntime
 	release           string
+	update            localUpdateCache
 	store             *Store
 	secret            string
 	catalog           library.Catalog
@@ -74,11 +85,12 @@ type Daemon struct {
 	launch func(ctx context.Context, args []string) ([]byte, error)
 	// unfinished holds launch results whose audit update failed, by record ID; the
 	// maintenance loop writes them when storage allows. A launch never runs again.
-	launchMu         sync.Mutex
-	unfinished       map[int64][2]string
-	workNoticeSignal chan struct{}
-	logEvent         func(string, map[string]any)
-	wakePass         func(context.Context) error // the real pass, injectable in loop tests
+	launchMu          sync.Mutex
+	unfinished        map[int64][2]string
+	workNoticeSignal  chan struct{}
+	logEvent          func(string, map[string]any)
+	managedCycleGuide func(family string) string
+	wakePass          func(context.Context) error // the real pass, injectable in loop tests
 	// sweepMu keeps the maintenance sweep and koinon maintenance sweep from overlapping.
 	sweepMu sync.Mutex
 
@@ -139,8 +151,9 @@ func Start(c Config) (*Daemon, error) {
 		defer cancel()
 		lookup(ctx)
 	}()
-	d := &Daemon{release: c.Release, lock: lock, errors: make(chan error, 3), stop: make(chan struct{}), root: root, launch: runLauncher, catalog: catalog, workNoticeSignal: make(chan struct{}, 1), notices: make(chan struct{}, 1)}
+	d := &Daemon{release: c.Release, update: localUpdateCache{self: recordSelfBinaryIdentity(c.Release), probe: c.LocalUpdate}, lock: lock, errors: make(chan error, 3), stop: make(chan struct{}), root: root, launch: runLauncher, catalog: catalog, workNoticeSignal: make(chan struct{}, 1), notices: make(chan struct{}, 1)}
 	d.logEvent = c.LogEvent
+	d.managedCycleGuide = c.ManagedCycleGuide
 	d.remote.manager = remote.Manager{Adapter: c.Tailscale}
 	if c.linkHooks != nil {
 		c.linkHooks(&d.link)
@@ -170,6 +183,23 @@ func Start(c Config) (*Daemon, error) {
 	d.unfinished = map[int64][2]string{}
 	// Record an unknown result for actions that a previous daemon did not finish recording.
 	d.store.closeStartedAuditRuns(context.Background())
+	if c.monitorRestorePrepare != nil {
+		if err = c.monitorRestorePrepare(d.store); err != nil {
+			return nil, err
+		}
+	}
+	// Push-monitor restore is best effort and startup continues when it fails.
+	// A readable row is reconciled into memory even if the prune write fails,
+	// and that write leaves the settings row unchanged. An unreadable row stays
+	// empty in memory and is not replaced by a later subscription write.
+	if restoreErr := d.store.restoreMonitorSubscriptions(context.Background()); restoreErr != nil {
+		if d.logEvent != nil {
+			d.logEvent("monitor_restore_failed", map[string]any{"error": restoreErr.Error()})
+		}
+	}
+	if cleanupErr := removeStaleVerdictPushDirs(root); cleanupErr != nil && d.logEvent != nil {
+		d.logEvent("verdict_push_cleanup_failed", map[string]any{"error": cleanupErr.Error()})
+	}
 	d.store.wake.send = d.store.providerWake
 	d.wakePass = d.store.wakeStep
 	d.store.OnMemoryChange(func(string) { d.signalWorkNotices() })
@@ -201,6 +231,10 @@ func Start(c Config) (*Daemon, error) {
 	d.wg.Add(1)
 	go d.maintainCycles()
 	d.wg.Add(1)
+	go d.maintainPaneWatch()
+	d.wg.Add(1)
+	go d.maintainGitHubMonitors()
+	d.wg.Add(1)
 	go d.maintainWorkNotices()
 	d.wg.Add(1)
 	go d.maintainOpenCodeContext()
@@ -215,8 +249,8 @@ func Start(c Config) (*Daemon, error) {
 		d.wg.Add(1)
 		go func() {
 			defer d.wg.Done()
-			if err := server.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
-				d.errors <- err
+			if serveErr := server.Serve(listener); serveErr != nil && !errors.Is(serveErr, http.ErrServerClosed) {
+				d.errors <- serveErr
 			}
 		}()
 	}
@@ -448,8 +482,12 @@ func (d *Daemon) handler() http.Handler {
 			failure(w, err)
 			return
 		}
-		respond(w, 200, map[string]any{"ok": true, "daemon": "running", "version": d.release, "pid": os.Getpid(), "listeners": d.Addresses(), "sessions": counts,
-			"schema": schemaVersion, "storage": storage, "wake": wake, "retention": retention, "maintainer_secret_set": secretSet, "dashboard_network": d.dashboardNetworkStatus(r.Context())})
+		reply := map[string]any{"ok": true, "daemon": "running", "version": d.release, "pid": os.Getpid(), "listeners": d.Addresses(), "sessions": counts,
+			"schema": schemaVersion, "storage": storage, "wake": wake, "retention": retention, "maintainer_secret_set": secretSet, "dashboard_network": d.dashboardNetworkStatus(r.Context())}
+		if shrinks := d.store.WindowShrinks(); len(shrinks) > 0 {
+			reply["window_shrinks"] = shrinks
+		}
+		respond(w, 200, reply)
 	})
 	mux.HandleFunc("GET /v1/sessions", func(w http.ResponseWriter, r *http.Request) {
 		items, truncated, err := d.store.List(r.Context())

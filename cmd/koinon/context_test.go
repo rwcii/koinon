@@ -133,7 +133,83 @@ func TestPickupHeadroom(t *testing.T) {
 		t.Fatalf("zero percentage: %+v", got)
 	}
 	if got := checkPickupHeadroom([]core.ContextSessionView{session}, "synthetic", 150_000, 400_000); got.State != "at_or_above_threshold" ||
-		got.WindowSource != "measured" || got.ThresholdTokens != 160_000 {
+		got.WindowSource != "measured" || got.ThresholdTokens != 160_000 || got.Stale {
 		t.Fatalf("measured window overrides native usage: %+v", got)
+	}
+	// #920: stale observation marks estimated/reported headroom stale, but not a measured window.
+	percentage = 20.0
+	session.ObservationStale = true
+	gotStale := checkPickupHeadroom([]core.ContextSessionView{session}, "synthetic", 150_000, 0)
+	if !gotStale.Stale || gotStale.WindowSource != "estimated_from_usage" {
+		t.Fatalf("stale estimated headroom: %+v", gotStale)
+	}
+	var out bytes.Buffer
+	if err := printContext(&out, contextShow{PickupHeadroom: &gotStale}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "stale observation") {
+		t.Fatalf("text output missing stale observation marker: %s", out.String())
+	}
+	if gotMeasured := checkPickupHeadroom([]core.ContextSessionView{session}, "synthetic", 150_000, 400_000); gotMeasured.Stale {
+		t.Fatalf("measured window must not be marked stale: %+v", gotMeasured)
+	}
+}
+
+// #920: integration test for koinon context show --pickup-peer/--pickup-base-tokens/--pickup-window-tokens.
+func TestContextShowPickupFlagsIntegration(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "state")
+	d, err := core.Start(core.Config{StateDir: root, Listen: []string{"127.0.0.1:0"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	secret, err := core.ReadSecret(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := core.Call(context.Background(), d.Addresses()[0], secret, "/v1/sessions/register",
+		core.Registration{Family: "deepseek", ID: "synthetic-pickup-cli", Directory: t.TempDir()}); err != nil {
+		t.Fatal(err)
+	}
+	run := func(args ...string) (string, error) {
+		var out bytes.Buffer
+		full := append([]string{"show", "--state-dir", root, "--address", d.Addresses()[0]}, args...)
+		err := contextCommand(context.Background(), full, &out)
+		return out.String(), err
+	}
+	raw, err := run("--json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var initShow contextShow
+	if err := json.Unmarshal([]byte(raw), &initShow); err != nil || len(initShow.Sessions) != 1 {
+		t.Fatalf("initial show: %v %s", err, raw)
+	}
+	peer := initShow.Sessions[0].Peer
+
+	// Invalid flag combinations are refused.
+	if _, err := run("--pickup-peer", peer); err == nil {
+		t.Fatal("expected refusal without --pickup-base-tokens")
+	}
+	if _, err := run("--pickup-base-tokens", "50000"); err == nil {
+		t.Fatal("expected refusal without --pickup-peer")
+	}
+
+	// Valid --pickup-peer + --pickup-base-tokens + --pickup-window-tokens returns headroom in JSON and text.
+	jsonOut, err := run("--json", "--pickup-peer", peer, "--pickup-base-tokens", "100000", "--pickup-window-tokens", "400000")
+	if err != nil {
+		t.Fatalf("pickup flags json: %v", err)
+	}
+	var got contextShow
+	if err := json.Unmarshal([]byte(jsonOut), &got); err != nil || got.PickupHeadroom == nil {
+		t.Fatalf("decode pickup headroom: %v %s", err, jsonOut)
+	}
+	if got.PickupHeadroom.Peer != peer || got.PickupHeadroom.WindowSource != "measured" ||
+		got.PickupHeadroom.RequiredTokens != 100_000+core.PickupBudgetTokens || got.PickupHeadroom.State != "fits" {
+		t.Fatalf("unexpected pickup headroom: %+v", got.PickupHeadroom)
+	}
+	textOut, err := run("--pickup-peer", peer, "--pickup-base-tokens", "100000", "--pickup-window-tokens", "400000")
+	if err != nil || !strings.Contains(textOut, "Pickup "+peer+":") || !strings.Contains(textOut, "measured window") {
+		t.Fatalf("pickup flags text: %v\n%s", err, textOut)
 	}
 }

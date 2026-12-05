@@ -1,8 +1,9 @@
 package core
 
 import (
-	"github.com/rwcii/koinon/internal/link"
 	"net/http"
+
+	"github.com/rwcii/koinon/internal/link"
 )
 
 // messageRoutes adds the message API. Every request names its caller, which must be an
@@ -42,7 +43,10 @@ func (d *Daemon) messageRoutes(mux *http.ServeMux) {
 			return
 		}
 		d.store.ToolCall(request.Caller)
-		items, truncated, err := d.store.Peers(r.Context(), request.Caller)
+		items, truncated, err := d.store.Peers(r.Context(), request.Caller, PeersFilter{
+			SameRepository: request.SameRepository,
+			Active:         request.Active,
+		})
 		if err != nil {
 			failure(w, err)
 			return
@@ -164,5 +168,52 @@ func (d *Daemon) messageRoutes(mux *http.ServeMux) {
 			return
 		}
 		respond(w, 200, map[string]any{"ok": true, "message": result})
+	})
+	mux.HandleFunc("POST /v1/monitor", func(w http.ResponseWriter, r *http.Request) {
+		var request MonitorRequest
+		if err := decode(w, r, &request); err != nil {
+			failure(w, err)
+			return
+		}
+		d.store.ToolCall(request.Caller)
+		result, err := d.store.MonitorManage(r.Context(), request)
+		if err != nil {
+			failure(w, err)
+			return
+		}
+		respond(w, 200, map[string]any{"ok": true, "monitor": result})
+	})
+	mux.HandleFunc("POST /v1/monitor/event", func(w http.ResponseWriter, r *http.Request) {
+		var request struct {
+			Family         string               `json:"family"`
+			SessionID      string               `json:"session_id"`
+			Kind           string               `json:"kind"`
+			Excerpt        string               `json:"excerpt"`
+			EventID        string               `json:"event_id,omitempty"`
+			ClaudeReporter *ObservationReporter `json:"claude_reporter,omitempty"`
+		}
+		if err := decode(w, r, &request); err != nil {
+			failure(w, err)
+			return
+		}
+		ctx := r.Context()
+		caller := Key{Family: request.Family, ID: request.SessionID}
+		if request.ClaudeReporter != nil {
+			if caller.Family != "claude" {
+				failure(w, ErrInvalid)
+				return
+			}
+			var err error
+			caller, err = d.store.claudeObservationCaller(ctx, caller, *request.ClaudeReporter)
+			if err != nil {
+				failure(w, err)
+				return
+			}
+		}
+		if err := d.store.ReportHookPaneAlert(ctx, caller, request.Kind, request.Excerpt, request.EventID); err != nil {
+			failure(w, err)
+			return
+		}
+		respond(w, 200, map[string]any{"ok": true})
 	})
 }

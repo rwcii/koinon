@@ -361,12 +361,12 @@ and maintainer keys.
 
 | Route | Operation |
 | --- | --- |
-| `GET /v1/status` | Daemon readiness, the release `version`, `pid`, listeners, schema, session counts, storage, content-free wake health and `maintainer_secret_set`. |
+| `GET /v1/status` | Daemon readiness, the release `version`, `pid`, listeners, schema, session counts, storage, content-free wake health and `maintainer_secret_set`. The `koinon status` CLI adds `cli_version`, and when `cli_version` differs from `version`, adds `version_mismatch: true` and `next_step` from `install.PlanSteps` with `Version` and any explicit `--state-dir` (#782). `koinon version --check` adds `latest_release` and `update_available` (SemVer 2.0.0 precedence; `false` for development builds) on explicit request. The dashboard records the daemon executable's SHA-256 at start and hashes only recognized Koinon binaries at known install paths without executing any process or planner: at the daemon's own install path a differing SHA-256 shows the path, version when available, and `koinon install --plan`, while at another known path a binary is shown only when its version is strictly higher than the running daemon's version (lower, equal, or unknown versions are hidden, and development daemons hide other paths; #782, #936). |
 | `GET /v1/sessions` | Up to 1,000 records ordered by family and ID; `truncated` reports more records. |
 | `POST /v1/sessions/register` | Register or reactivate one session identified by `(family, id)`. |
 | `POST /v1/sessions/renew` | Renew an active session's expiry. |
 | `POST /v1/sessions/retire` | Mark an active session retired, retaining its record. |
-| `POST /v1/peers` | Each session's `name`, held `alias`, `family`, `state`, `repository`, optional `role` and `address`, true-only `holds_address` and `subagent`, and optional `succession` and fresh `naming`, for an active caller; never a wake target, directory or session ID. Optional `same_repository` keeps local rows in the caller's repository and keeps only the caller's row outside a repository. Optional `active` keeps active rows. The caller's own row always stays, marked with true-only `self` (#909). When the list is truncated, the caller's row follows the listed rows, before the maintainer row. |
+| `POST /v1/peers` | Each session's `name`, held `alias`, `family`, `state`, `repository`, optional `role` and `address`, true-only `holds_address` and `subagent`, and optional `succession` and fresh `naming`, for an active caller; never a wake target, directory or session ID. Optional `same_repository` keeps local rows in the caller's repository and keeps only the caller's row outside a repository. Optional `active` keeps active rows. Both filters apply in SQL before the 1,000-row discovery cap (#913), so `truncated` reports whether more than 1,000 matching local sessions exist. The caller's own row always stays, marked with true-only `self` (#909). When the list is truncated, the caller's row follows the listed rows, before the maintainer row. |
 | `POST /v1/peers/status` | Resolve a published peer name or held alias and read public identity plus observed model, context and activity for an active caller. |
 | `POST /v1/messages/send` | Store one message for the session that a peer name or alias names, or queue one to NAME@COMPUTER on a paired computer; `reply_to` answers a message from another computer on its pair. |
 | `POST /v1/inbox/read` | Read session and held participant inboxes after their independent sequences. |
@@ -573,8 +573,11 @@ applied at start, and the defaults apply.
 The managed context handoff (#196, PDR 006) is configured per family and switched on per
 session; chunk 01 added the policy, the Enable switch and the trigger selection, and the
 cycle itself is under Managed context cycles. The `settings` table holds `context_mode_FAMILY` (0 `observe`, 1
-`native_compaction`, 2 `handoff_cycle`) and `context_threshold_FAMILY` (1–100 percent of the
-context limit) for each supported family. Defaults: Claude `handoff_cycle`, Codex
+`native_compaction`, 2 `handoff_cycle`), `context_threshold_FAMILY` (1–100 percent of the
+context limit) for each supported family, `context_model_threshold_MODEL` (1–100 percent) for
+each configured per-model override (#912), and `cycle.threshold:ID` (JSON `{source, model?}`
+recording the admission threshold provenance of an active native compaction cycle, removed when
+the cycle ends, #912). Defaults: Claude `handoff_cycle`, Codex
 `native_compaction`, every other family `observe`; threshold 75. `native_compaction` is
 Codex's only: at the threshold the daemon enters Codex's own `/compact` in the session's pane
 ([Native compaction](#native-compaction)). No mode edits a native setting. A
@@ -585,17 +588,22 @@ or future session.
 
 Schema 22 adds `context_enables`, one private row per session with its Enable switch and
 revision and the session revision, participant address, host and tmux pane it was set for;
-none of these leave the store. The action `context-enable` (`peer`, `revision` of the session
-as shown, `if_revision` of the Enable, `enabled` `on` or `off`) changes one session with its
-audit record. Enabling needs an active session whose family adapter's Probe passes for its
+none of these stored values leave the store. The action `context-enable` (`peer`, the
+session `revision`, optional `fence` from the page, `if_revision` of the Enable, and
+`enabled` `on` or `off`) changes one session with its audit record. The fence is a
+64-character lowercase hexadecimal hash of the shown participant address, host and tmux
+pane. A malformed fence is `invalid_request`. Enabling needs an active session whose family adapter's Probe passes for its
 pinned host and pane (the cycle adapters below; in `native_compaction`, the compaction's own
 checks); otherwise it refuses with
 `context_cycle_unavailable` and writes nothing. Before the adapter's Probe, a session with a
 host process (every family but DeepSeek) whose recorded host is gone, or whose process ID now
 names a process with another start, is unavailable as `host_ended` (#637); a recorded start of
 0 or another read error leaves the decision to the Probe. Disabling is always
-accepted. A changed session refuses `revision_changed`, a changed Enable
-`context_enable_changed`. Deleting a session deletes its Enable.
+accepted. Enabling an active successor while an in-flight managed cycle is carrying
+its predecessor's Enable refuses `cycle_carry_pending` and writes nothing (PDR 006, Decision 2; #926). When the session revision has moved, a matching fence permits the action so a
+plain renewal can keep the Enable request valid. A missing or non-matching fence with
+a moved revision is `revision_changed`. A changed Enable is `context_enable_changed`.
+Deleting a session deletes its Enable.
 
 Schema 27 (#391) adds `context_enables.threshold`: a session's own threshold, 1 to 100, or 0
 for its family's threshold. The trigger, the admission and the Sessions page use the session's
@@ -617,8 +625,9 @@ calling session). Without `peer`, a request with a caller names the caller's own
   name after it, with `next_after` when a full page may continue (`koinon context show` reads
   every page). Each is an active agent session's `peer`, `family`, `enabled`,
   `enable_revision`, `mode`, and observed `limit_tokens`, `used_tokens`,
-  `used_percent` and Claude's `occupied_tokens` when available,
-  `threshold`, `threshold_source` (`session` or `family`),
+  `used_percent` and Claude's `occupied_tokens` when available, true-only `observation_stale`
+  when the stored context reading is older than the context freshness window (#920),
+  `threshold`, `threshold_source` (`session`, `model`, or `family`),
   `available`, `unavailable`, `eligible`, `reason`, and its newest cycle's `cycle_id`,
   `cycle_revision`, `cycle_state`, `cycle_reason` and waiting native `dialog` (`lines`,
   `options`, `digest`). The table shows the cycle's reason after its state.
@@ -633,6 +642,16 @@ calling session). Without `peer`, a request with a caller names the caller's own
   and `enabled` (boolean) and applies them at the session's and the Enable's current revisions.
 - `POST /v1/context/threshold` (`context_threshold`, `koinon context threshold`) takes `peer`
   and `threshold` 0 to 100, as `context-threshold`.
+- `POST /v1/context/model-threshold` (`context_model_threshold`, `koinon context model`) takes
+  `model` (valid observed model ID) and `threshold` 0 to 100 (0 clears back to the family
+  default in HTTP/MCP/dashboard; the CLI uses `family` and rejects `0`), as
+  `context-model-threshold` (#912). Precedence is `session`, then `model`, then
+  `family`; `POST /v1/context/show` returns `models` and `window_shrinks` (when active)
+  alongside `families` and `sessions`, and each session view reports `threshold_source` as
+  `session`, `model`, or `family`, plus `effective_window_tokens` and `window_shrunk` (#911).
+  `claude_statusline` context observations may carry `cli_version` from Claude Code's status
+  payload so `window_shrinks` records `changed_after_update` only on fresh before/after
+  version transitions. `GET /v1/status` also includes `window_shrinks` when active.
 
 No route, command or MCP tool answers a native dialog: the Sessions page does, or keys in the
 session's own pane (#391).
@@ -712,6 +731,14 @@ caller, epoch, host, pane, socket or another session.
 - `POST /v1/cycles/status` (`context_cycle_status`, `koinon cycle-status --as deepseek:ID`)
   returns the caller's unfinished or newest cycle, as requester or managed successor, with its
   history. It reads only and moves no inbox, memory or work cursor.
+- `POST /v1/cycles/orient` (`context_cycle_orient`, `koinon cycle-orient --as FAMILY:ID`)
+  returns the caller's pickup orientation in one read-only call (#923): canonical
+  `agent_dir_name` (`family` or `family-role`, never peer name) and `handoff_dir` (reusing
+  `handoffDirectory`), bounded `progress_note` (`<= 4096` bytes), target `handoff` (active
+  cycle artifact in `reset_verified`/`waiting_pickup`, else newest timestamped file, bounded
+  to `6144` bytes with `truncated` when larger), `today_handoff_count`, `managed_cycle_guide`,
+  and active `cycle` summary. Optional `agent` and `file` override the directory or file
+  when the maintainer names another target. It moves no inbox, memory, decision, or work cursor.
 - `POST /v1/cycles/ready` (`context_cycle_ready`) takes `cycle_id`, the `revision` shown and the
   handoff file name. The requester under its pre-reset epoch moves a `waiting_ready` cycle to
   `ready` when the file is `<main checkout>/<handoff directory>/<name>`. The handoff directory
@@ -1462,7 +1489,12 @@ copying every row unchanged:
   (`source_stale`), and a restart forgets the choice. It ends `cancelled` with
   `mode_changed`, `threshold_changed`, `epoch_changed` or the trigger's reason (such as
   `source_stale` or `below_threshold`) when the mode, the threshold or the reading no longer
-  admit it, and `failed` with the Probe's reason. A compaction whose pane is not ready within 15
+  admit it, and `failed` with the Probe's reason. For a compaction admitted on a per-model
+  threshold (`cycle.threshold:ID`, #912): when the current model observation is missing or stale,
+  an edited or removed override for the admitted model cancels as `threshold_changed`, a known
+  epoch mismatch cancels as `epoch_changed` before unresolved-model deferral, and an unchanged
+  override waits as `context_unknown` (with the input fence deferring input until fresh model
+  evidence returns). A compaction whose pane is not ready within 15
   minutes of its admission ends `cancelled` (`compact_waiting_timeout.SEEN`).
 - `compact_intent`: recorded before the first key. The adapter types `/compact` only while the
   composer is empty and the thread's rollout shows its last turn ended (when the step chose a
@@ -1507,6 +1539,20 @@ The socket is an absolute clean path without control characters, at most 4,096 b
 pane matches `%` followed by 1–9 digits. The optional `executable` (#418) is the absolute tmux
 that the session's own terminal runs, with the same path rules as the socket. Invalid values
 return `invalid_request`.
+
+Schema 42 (#941) adds `lifetime_token TEXT NOT NULL DEFAULT ''` to `sessions`. Each new
+session registration or inactive-to-active revival mints a fresh random 128-bit hex token
+(active renewals preserve a non-empty token, and an upgraded active row with an empty
+token receives one on its next registration or monitor operation). Persisted push-monitor
+subscriptions in `settings` (`monitor.subscriptions.v1`) store the subscriber's
+`lifetime_token`, and restore, list, recipient lookup, and polling keep a subscription
+only when the session exists, is active, and has the matching non-empty token. Deleting a
+session (`Store.deleteSession`) removes its saved subscriptions in the same transaction
+and clears matching in-memory subscriptions after commit. An unreadable
+`monitor.subscriptions.v1` value is left unchanged and does not fail registration or
+session deletion. On startup a readable row is reconciled into memory even when
+rewriting it fails, and that failed write leaves the row unchanged. A schema 41 binary
+refuses the upgraded store.
 
 Schema 41 (#883) adds `sender_session TEXT NOT NULL DEFAULT ''` to `messages` and
 `room_posts`. Existing rows retain their sender name and start with an empty sender
@@ -1859,9 +1905,9 @@ sends nothing, waits with `pane_in_mode`, and retries with normal backoff (#871)
 is idle: every line of the last input box (`│ ❯` and its bordered continuation lines) is
 empty, no line is the running-turn status (a spinner glyph that ends with `[stop]`), and no
 line below the box shows a cancel shortcut (Grok Build 1.0.50 keeps the box empty during a
-turn; conversation text that mentions `[stop]` does not count). Otherwise it waits with `receiver_busy`. It sends the notice with `send-keys -l` and
-then Enter, nothing else, and records `notified` only when a second read shows the box empty
-and the notice as a submitted prompt (`❯ NOTICE`); otherwise `uncertain` with
+turn; conversation text that mentions `[stop]` does not count). Otherwise it waits with `receiver_busy`. It sends the notice with `send-keys -l`, rechecks the pane mode, and
+then sends Enter, nothing else. When typing the notice or checking the pane mode before Enter fails, it sends no Enter and records `uncertain` with `pane_enter_not_sent` (#842); typed text can stay in the input box, the attempt uses none of the four notices, and a later attempt that sees the retained text waits as `receiver_busy`. It records `notified` only when a second read after Enter shows the box empty
+and the notice as a submitted prompt (`❯ NOTICE`); otherwise (including when sending Enter fails) `uncertain` with
 `pane_submission_unconfirmed`. A directly started Grok session has no host record and gets
 no pane wake. Leader mode stays refused.
 
@@ -1936,9 +1982,10 @@ the rollout again. A session that holds no participant address keeps the queue.
 On Linux (checked against Antigravity CLI 1.5.22), Antigravity (#844) can take a session or
 participant notice in the tmux pane recorded by `koinon agy`. On other platforms the wake worker
 does not list Antigravity inboxes and leaves them to the Stop hook.
-A fresh `busy` or `waiting` activity observation defers with `receiver_busy`. With stale or
-missing activity, the daemon proves the pane's ancestry and captures its screen. A draft, a
-running turn or an approval dialog defers with `receiver_busy`, except that a leftover draft
+A fresh `waiting` activity observation defers with `receiver_busy`. For each other state,
+including a fresh `busy` report, the daemon proves the pane's ancestry and captures its screen.
+An idle screen can establish readiness while the status line still reports `busy` (#919).
+A draft, a running turn or an approval dialog defers with `receiver_busy`, except that a leftover draft
 matching the current or earlier typed notice for this target (with no running turn, menu or
 dialog) is erased with `C-u` on a later pass so the wake can recover. An idle screen has an empty
 composer with its menu closed and its idle footer. Only then does the daemon prove the host
@@ -2384,7 +2431,13 @@ or `edited` states, reasons, collision state, scoped decision and its revision o
 sequence. Outdated requires a retained adopted baseline. Edited content wins over update
 recommendation; a read failure has no guessed aggregate state. Collections have at most
 32 targets and a 64 KiB aggregate read bound. Facts are a separate fixed, bounded project
-sidecar with schema digest and validation state; local facts are not canonical catalog bytes.
+sidecar with schema digest, validation state (`present-valid`, `no-sidecar-needed`,
+`missing-required`, `incomplete`, `invalid`, `unavailable` or `inspection-error`) and a
+fixed `reason` when `invalid` or `incomplete` (`empty_facts`, `invalid_utf8`,
+`control_characters`, `duplicate_heading`, `unexpected_preamble`, `invalid_version`,
+`skill_mismatch`, `missing_sources`, `invalid_source_path`, `undeclared_heading`,
+`missing_fact`; a facts file larger than the read bound stops as `inspection-error` with
+`item_too_large`); local facts are not canonical catalog bytes.
 No response contains adopted file bodies, resolved private home paths or native provenance IDs.
 Read-only state records no decision and moves no memory cursor.
 
@@ -2536,7 +2589,8 @@ about 540 pages of 4 KiB under the ordinary admission.
 
 `POST /v1/decisions/exec` is a local bearer-authenticated command route used by
 `koinon verdict exec`. Its request has `reference`, `directory` (the client's current
-directory for Git push), and `command` (the argument list). The request limit is 8192
+directory for Git push), `command` (the argument list), and an optional `reporter` with
+`pid` and `start` for audit attribution. The request limit is 8192
 bytes. Target checks and command execution share a two-minute deadline. The daemon checks the current
 card's maintainer origin and the exact snapshot entry against the supported target-bound
 forms in `docs/PERMISSIONS.md`. It checks the target and records an audit start under that
@@ -2560,8 +2614,13 @@ With no other required checks, use a merge-only card bound to the reviewed head.
 maintainer merges Koinon promotion PRs to `main` (WDR 004, Decision 8). Success
 returns `{"ok":true,"audit_id":N}`. The card's
 `runs` contains up to 16 retained audit entries with action `verdict-exec`, newest first.
+Paired-computer reads omit `runs`; command run records stay on the local board.
 Each start identifies the card, verdict and command index. A work-branch push also records
-its resolved source SHA and an item merge records its actual head SHA. A confirmed rejection records
+its resolved source SHA and an item merge records its actual head SHA. The audit target ends
+with ` by agent PEER` for a verified live calling session or ` by cli` when the evidence is
+absent, ambiguous or cannot be verified. The daemon checks process start times and ancestry
+for this attribution. Verdict authorization uses the approved card and target.
+A confirmed rejection records
 `refused` with a fixed reason, such as `github_http_409`. An unconfirmed result records
 `unknown` with `command_unconfirmed`. Startup marks unfinished runs `unknown` with
 `daemon_restarted`. If writing the result fails, the run remains in progress until that
@@ -2867,9 +2926,10 @@ room routes.
 `decision_create`, `decision_edit`, `decision_list`, `decision_get`, `decision_history`,
 `decision_pending`, `decision_ack`, `decision_close`, `decision_withdraw` and `decision_restore` take the fields of the
 decision routes, refuse any other argument by name and call those routes.
-`context_cycle_status`, `context_cycle_ready` and `context_cycle_pickup` call the cycle routes,
-and `context_show`, `context_set`, `context_enable` and `context_threshold` the context routes
-(both described above).
+`context_cycle_status`, `context_cycle_ready`, `context_cycle_pickup` and `context_cycle_orient`
+call the cycle routes, `context_show`, `context_set`, `context_enable`, `context_threshold` and
+`context_model_threshold` call the context routes (both described above), and `monitor`
+(`action`, `kind`, optional `repo`, `pr`) calls `POST /v1/monitor` ([Push monitors](#push-monitors-892)).
 They take no model-supplied consumer or caller identity. A tool
 error is a result with `isError` and a JSON text `{"ok": false, "code": ...}`: the daemon's code,
 `daemon_unavailable`, `identity_unavailable`, `grok_leader_mode`, `invalid_arguments` or `unknown_tool`, with the
@@ -3384,9 +3444,16 @@ from elsewhere. Peer message bodies appear here, escaped, and nowhere else outsi
   `ref` is set, a Clear link returns to the view without it.
   Each count links to `status=waiting`,
   `returned`, `in_progress`, `fyi` or `archived`, which lists only the cards of that status, or only the
-  archive for `archived`; an `all` link removes it. The counts stay totals under a filter, the
-  current filter's link carries `aria-current="true"`, and the lookup form, reference and page
-  links and a verdict's redirect keep it. An unknown `status` is 400), `memory` (per store:
+  archive for `archived`; an `all` link (labelled `open` when an explicit `scope` is set) removes it.
+  An inline repository picker (`scope`) selects `"All repositories"` (`all`, selected first when
+  `scope` is empty or `all`), a repository (`repo:PATH`), or `"No repository"` (`unassigned`,
+  matching items with an empty `author_participant` or an empty repository segment in
+  `author_participant`). Empty `scope` and `scope=all` both cover all repositories; the unscoped
+  view shows open cards and archive by default, while an explicit `scope` shows open cards by
+  default (with archive under `status=archived`). An unknown or malformed `scope` is 400 (#914).
+  The counts stay totals under a `status` filter (within the active `scope`), the current
+  filter's link carries `aria-current="true"`, and the lookup form, reference and page links and
+  a verdict's redirect keep both `status` and `scope`. An unknown `status` is 400), `memory` (per store:
   head, floor, entries and logical bytes against their ceilings, consumers, work debt and
   maintenance, 50 stores per page; with `store=REPOSITORY`, that store's entries, newest first,
   50 per page with `before=SEQ`: sequence, time, type, scope, path, writer, author, body, state
@@ -3493,15 +3560,19 @@ from elsewhere. Peer message bodies appear here, escaped, and nowhere else outsi
     `family:id:revision`, and `confirm=purge` for a purge): applies the single action to each
     selected session through its store path, with its own audit record and refusal code
     (`revision_changed`, `maintainer_session`). The notice is `bulk_applied`, or `bulk_partial`
-    when any session was refused; an unknown action or more than 100 selections is
+    when any session was refused. A server-signed refusal list lets the dashboard show up to
+    20 refused sessions with their reasons and count any remaining refusals. An unknown selection uses the fixed
+    label `session`. A missing or invalid signature leaves a generic refusal notice.
+    An unknown action or more than 100 selections is
     `invalid_request`, a known action without a selection is `no_selection` (#442), and a
     purge without the confirmation is `confirmation_required` and changes nothing (#388). The sessions view has a box before each agent session's name.
     `context-on` and `context-off` (#718) turn each selected session's managed context Enable on
-    or off, as `context-enable` does for one session, with an `enable:family:id` value for each
-    selected session: the Enable revision that the page showed. The change is bound to the
-    selected key, not to a name; each session gets its own `context-enable` audit record, and a
-    changed Enable is `context_enable_changed`, an unavailable cycle `context_cycle_unavailable`,
-    and a missing or malformed Enable revision `invalid_request`, for that session only.
+    or off, as `context-enable` does for one session. For each selected session, the page
+    sends `enable:family:id` with the Enable revision and `fence:family:id` with the optional
+    session fence. The selected key binds the change. Each session gets its own
+    `context-enable` audit record. A changed Enable is `context_enable_changed`, an
+    unavailable cycle is `context_cycle_unavailable`, a successor awaiting carry is `cycle_carry_pending` (#926), and a missing or malformed Enable
+    revision or malformed fence is `invalid_request` for that session only.
   - `release` (`repository`, `work_id`, `revision`, `generation`, `consumer`): the work release
     of the claim's owner, with the checkpoint `Released by the maintainer from the dashboard`;
     the work event names family and name `maintainer`. Stale values get the work refusal codes.
@@ -3590,8 +3661,9 @@ from elsewhere. Peer message bodies appear here, escaped, and nowhere else outsi
   the result when the launcher returns; when that update cannot be written, the notice says
   `launched_unrecorded` or `launch_refused_unrecorded`, and the maintenance loop writes the
   result later without starting anything again. Approved command runs also use the audit log.
-  Their action is `verdict-exec`, their target is `REF verdict N command M`, and their result
-  is `started`, `completed`, `refused` or `unknown`. At startup, the daemon marks any launch
+  Their action is `verdict-exec`. Their target starts with `REF verdict N command M`
+  and includes the caller attribution on new runs. Their result is `started`, `completed`,
+  `refused` or `unknown`. At startup, the daemon marks any launch
   or approved command still `started` as `unknown` with `daemon_restarted`. The maintenance
   sweep keeps 90 days and at most 10,000 records.
 
@@ -4088,3 +4160,41 @@ Authenticated, origin-checked browser routes (all POSTs also require current CSR
 historical state stays unknown. Public sign-in copy remains generic. Receipts and pending IDs never
 authorize a write, bypass CSRF or permit automatic retries. Remote `/v1/` remains
 unavailable. Private diagnostics exclude raw credentials and message bodies.
+
+## Push monitors (`#892`)
+
+- `POST /v1/monitor`: authenticated session request `{caller, action, kind, repo?, pr?}`,
+  exposed through the `monitor` MCP tool and the `koinon monitor` CLI (`koinon monitor team
+  start|stop --as FAMILY:ID`, `koinon monitor pr start|stop OWNER/REPO N --as FAMILY:ID`,
+  `koinon monitor list --as FAMILY:ID`).
+  `action` is `"start"`, `"stop"`, or `"list"`. `kind` is `"team"` (subscribes the calling
+  session to repository team alerts over proven panes, with Claude hook-first and pane
+  fallback; multiple sessions in the same repository may each subscribe and each receives
+  alerts for other members) or `"pr"` (subscribes to host-side GitHub PR state, head, and aggregate CI check
+  transitions for `OWNER/REPO` and `pr`, excluding GitHub lazy mergeability). PR
+  subscriptions are capped daemon-wide at 10 distinct active `(repository, PR)` targets shared
+  across subscribers (one GitHub fetch per target per tick, with idempotent starts) to protect
+  the user's shared GitHub API quota (refused with `pr_monitor_limit` when full). Starting a `"team"` monitor requires a session registered in
+  a repository (refused with `no_repository` otherwise). Subscriptions are persisted in
+  the daemon store. Restore on daemon start is best effort and does not refuse startup.
+  A readable row is reconciled for sessions that remain active even when the prune write
+  fails, and that write leaves the row unchanged. An unreadable row leaves memory empty,
+  is not replaced by a later subscription write, and does not fail registration or
+  session deletion. Subscriptions end when the session expires or retires.
+- `POST /v1/monitor/event`: hook/client event `{family, session_id, kind, excerpt, event_id?}`
+  for `permission_prompt` or `limit_or_model_dialog`. Native Notification monitor events
+  include an optional per-invocation `event_id` (allowing distinct native events to
+  distinguish identical Claude prompts between polls) and carry fixed kind text in `excerpt`;
+  legacy hook excerpts remain accepted and private. Feeds the same in-memory deduplication
+  table as the host-side pane-watcher fallback. After Claude `/clear`, a hook with an
+  unregistered session ID can retry with `claude_reporter: {pid, start}`. The daemon verifies
+  native process ancestry and routes the alert through the existing host session without
+  changing its registration.
+- Alert messages are inserted into the subscriber's inbox with `sender_family: "koinon"` and
+  `system_kind: "pane_alert"`, reusing the content-free wake pipeline. Permission,
+  usage-limit, and composer notices carry fixed text identifying the member and pane without
+  pane excerpts or deduplication digests in the inbox. PR notices use a PR-specific header
+  and fixed aggregate check statuses (check names stay out of inbox notices). Alert kinds:
+  `permission_prompt`, `limit_or_model_dialog`, `unsent_input`, `unchanged_output`, `member_idle`,
+  `context_limit`, `pr_state`, `pr_checks`, and `pr_error` (one deduplicated notice per PR
+  fetch failure streak, re-armed after a successful fetch).

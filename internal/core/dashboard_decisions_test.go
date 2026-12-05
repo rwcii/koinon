@@ -36,6 +36,7 @@ func cardOf(t *testing.T, body, reference string) string {
 }
 
 func TestDecisionBoard(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	client := newActionClient(t, d, root)
 	peer := join(t, d.store, "claude", "synthetic-board-peer", "")
@@ -158,6 +159,7 @@ func TestDecisionBoard(t *testing.T) {
 }
 
 func TestDecisionBoardLoadsCommandRunsOnlyInLookup(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	client := newActionClient(t, d, root)
 	ctx := context.Background()
@@ -188,6 +190,7 @@ func TestDecisionBoardLoadsCommandRunsOnlyInLookup(t *testing.T) {
 // TestDecisionBoardSubagentRow shows an active subagent like any other agent session: its
 // public name, its native work and the waiting references that name it.
 func TestDecisionBoardSubagentRow(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	client := newActionClient(t, d, root)
 	sub, err := d.store.Register(context.Background(), withLaunch(t, d.store, Registration{
@@ -226,6 +229,7 @@ func create_(t *testing.T, s *Store, m MemoryCaller, title string) string {
 
 // TestDecisionBoardNoticeOnCard shows a verdict's answer on its card, not at the top.
 func TestDecisionBoardNoticeOnCard(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	client := newActionClient(t, d, root)
 	peer := join(t, d.store, "claude", "synthetic-board-notice", "")
@@ -251,6 +255,7 @@ func TestDecisionBoardNoticeOnCard(t *testing.T) {
 // TestDecisionBoardPages walks the cards and the archive by their keyset links: every item
 // appears once, and an insert during the walk does not repeat an item.
 func TestDecisionBoardPages(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	client := newActionClient(t, d, root)
 	peer := join(t, d.store, "claude", "synthetic-board-pages", "")
@@ -296,6 +301,7 @@ func TestDecisionBoardPages(t *testing.T) {
 // chooses (#411). The counts stay totals, "all" removes the filter, an unknown filter is
 // refused, and the filter stays through the lookup, the page links and a verdict's redirect.
 func TestDecisionBoardStatusFilter(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	client := newActionClient(t, d, root)
 	peer := join(t, d.store, "claude", "synthetic-board-filter", "")
@@ -449,6 +455,7 @@ func lookupSection(t *testing.T, body string) string {
 // archived or deep-archived item stays read only, an unknown reference keeps its error, and
 // the verdict history stays below the item.
 func TestDecisionLookupCard(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	client := newActionClient(t, d, root)
 	peer := join(t, d.store, "claude", "synthetic-lookup-card", "")
@@ -630,6 +637,7 @@ func boardMatches(section string) []string {
 // their references, deep-archived ones too, in pages. A Clear link ends the search and keeps
 // the status filter, and a refresh and a verdict keep the search.
 func TestDecisionBoardSearch(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	client := newActionClient(t, d, root)
 	peer := join(t, d.store, "claude", "synthetic-search", "")
@@ -733,6 +741,7 @@ func TestDecisionBoardSearch(t *testing.T) {
 // beside buttons that name the card, and the verdict's audit record names the Host of the
 // page that posted it (#800). With a link name the computer is that name.
 func TestDecisionBoardNamesCardAndComputer(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	client := newActionClient(t, d, root)
 	peer := join(t, d.store, "claude", "synthetic-board-peer", "")
@@ -799,6 +808,7 @@ func TestDecisionBoardNamesCardAndComputer(t *testing.T) {
 // Decision cards render one-click Copy buttons for fenced code blocks, http/https URLs in
 // prose, and verdict-history snapshot commands, without emitting clickable anchor tags (#820).
 func TestDashboardDecisionCopyControls(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	client := newActionClient(t, d, root)
 	peer := join(t, d.store, "claude", "synthetic-copy-peer", "")
@@ -859,5 +869,65 @@ func TestDashboardDecisionCopyControls(t *testing.T) {
 		if !strings.Contains(js.body, want) {
 			t.Errorf("app.js missing selection-hold wiring %q", want)
 		}
+	}
+}
+
+func TestDecisionBoardRepositoryScope(t *testing.T) {
+	d, root := startTestDaemon(t)
+	client := newActionClient(t, d, root)
+	repoA, repoB := namedRepo(t, "scope-a"), namedRepo(t, "scope-b")
+	a := joinAs(t, d.store, "codex", "synthetic-scope-a", repoA, "")
+	b := joinAs(t, d.store, "claude", "synthetic-scope-b", repoB, "")
+	unassigned := join(t, d.store, "codex", "synthetic-unassigned", "")
+	create := func(session Session, ref string, order int64) {
+		fields := DecisionFields{Title: ptr("Synthetic " + ref), Kind: ptr("decision"), Order: &order}
+		mustCreate(t, d.store, Key{session.Family, session.ID}, ref, fields)
+	}
+	for i := 0; i <= decisionBoardCards; i++ {
+		create(a, fmt.Sprintf("SC-A-%02d", i), int64(i))
+	}
+	create(a, "SC-A-ARCHIVED", 0)
+	mustVerdict(t, d.store, "SC-A-ARCHIVED", 1, "declined")
+	create(b, "SC-B-OPEN", -1)
+	create(b, "SC-B-ARCHIVED", -1)
+	mustVerdict(t, d.store, "SC-B-ARCHIVED", 1, "declined")
+	create(unassigned, "SC-UNASSIGNED", -2)
+	get := func(path string) string {
+		t.Helper()
+		page := dashboardDo(t, d, "GET", path, client.cookie, nil, nil)
+		if page.status != 200 {
+			t.Fatalf("GET %s: %d", path, page.status)
+		}
+		return page.body
+	}
+	base := "/dashboard/decisions?scope=" + url.QueryEscape("repo:"+a.Repository)
+	body := get(base)
+	cards := boardCards(body)
+	if len(cards) != decisionBoardCards || cards[0] != "SC-A-00" ||
+		!strings.Contains(body, "<b>26</b> waiting") || !strings.Contains(body, "<b>1</b> archived") ||
+		strings.Contains(body, "SC-B-OPEN") || strings.Contains(body, "SC-UNASSIGNED") || strings.Contains(body, "SC-A-ARCHIVED") {
+		t.Fatalf("first scoped page: cards %v", cards)
+	}
+	path := regexp.MustCompile(`href="([^"]+)">Next items`).FindStringSubmatch(body)
+	if len(path) != 2 {
+		t.Fatal("missing scoped pagination link")
+	}
+	if refs := boardCards(get(strings.ReplaceAll(path[1], "&amp;", "&"))); len(refs) != 1 || refs[0] != "SC-A-25" {
+		t.Fatalf("second scoped page: %v", refs)
+	}
+	archive := get(base + "&status=archived")
+	if !strings.Contains(archive, "SC-A-ARCHIVED") || strings.Contains(archive, "SC-B-ARCHIVED") {
+		t.Fatal("archive did not keep repository scope")
+	}
+	if refs := boardCards(get("/dashboard/decisions?scope=unassigned")); len(refs) != 1 || refs[0] != "SC-UNASSIGNED" {
+		t.Fatalf("unassigned cards: %v", refs)
+	}
+	if all := get("/dashboard/decisions?scope=all"); !strings.Contains(all, "SC-B-OPEN") ||
+		!strings.Contains(all, "SC-UNASSIGNED") || strings.Contains(all, "SC-A-ARCHIVED") {
+		t.Fatal("all repositories should show open work by default")
+	}
+	if body := get(base + "&ref=SC-B-OPEN"); !strings.Contains(body, `id="lookup-SC-B-OPEN"`) ||
+		!strings.Contains(body, `name="back" value="ref=SC-B-OPEN&amp;scope=`) {
+		t.Fatal("exact lookup across repositories lost its return scope")
 	}
 }

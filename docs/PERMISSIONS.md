@@ -102,6 +102,24 @@ entry point. The daemon checks the card and target for every run.
 | Claude Code | `settings.json` | `Bash(koinon verdict exec:*)` and the same rule with the installed binary path |
 | Antigravity | `antigravity-cli/settings.json` | `command(regex:^koinon\x20verdict\x20exec\x20--reference\x20[A-Za-z0-9-]{1,32}\x20--(\x20[A-Za-z0-9_./:=-]+)+$)` |
 
+## Review checkout cleanup
+
+Install and setup offer the commands that remove a review checkout (#836, PDR 003).
+`koinon review-worktree add` of a full hash creates the checkout under
+`~/.cache/koinon/review-worktrees`. When the report is recorded, run
+`koinon review-worktree remove` on that ID. The managed command checks for live
+processes using the checkout, runs `git worktree remove` on the exact checkout, and
+passes no `--force`. After a merge, `git worktree prune` runs once, and `git worktree list`
+reports how many linked worktrees remain. The separate `koinon review-worktree delete-branch NAME`
+command can delete one local branch whose tip is merged into the source workspace's `HEAD`.
+A checkout that
+is in use or that Git refuses stays, and the report
+names its path. Known harness files inside the managed checkout may be removed with
+`koinon review-worktree clean ID PATH` (which verifies containment inside that exact
+checkout and refuses traversal, symlinks and tracked files) before the managed remove;
+install and setup offer no general shell deletion rule. Antigravity's opt-in review
+session still denies raw `git worktree add` and `git worktree remove`.
+
 ## What the Koinon tools enable
 
 The scoped server rules below cover every tool registered by `internal/mcp`, including
@@ -120,6 +138,7 @@ wake accounting can still update internal metadata while these tools read that d
 | `inbox` | Read waiting messages before handling and acknowledging them. |
 | `delivery` | Check delivery and acknowledgement of a sent message. |
 | `context_cycle_status` | Read this session's own managed context cycle; it moves no cursor. |
+| `context_cycle_orient` | Read this session's pickup orientation (canonical handoff dir, progress note, handoff snapshot, today's handoff count, managed-cycle guide, and active cycle) in one read-only call; it moves no cursor. |
 | `context_show` | Read the family context settings and each active session's Enable, threshold, trigger state and managed cycle. Observations include `limit_tokens`, `used_tokens`, `used_percent` and Claude's `occupied_tokens` when available. |
 | `library_list` | Page the installed skill/setup catalog metadata for the calling family. |
 | `library_read` | Read one catalog item's canonical content and destination metadata. |
@@ -151,6 +170,8 @@ State-changing tools send messages, advance acknowledgements or write shared wor
 | `context_set` | Set a family's context mode and threshold; the audit log names this session. |
 | `context_enable` | Turn a session's managed handoff cycle on or off; the audit log names this session. |
 | `context_threshold` | Set or clear a session's own context threshold; the audit log names this session. |
+| `context_model_threshold` | Set or clear a per-model context handoff threshold; the audit log names this session. |
+| `monitor` | Manage this session's push-monitor subscriptions for team alerts and GitHub PR/CI checks. |
 | `memory_ack` | Advance the memory cursor after processing all pages/deltas. |
 | `memory_record` | Write a memory entry. |
 | `decision_create` | Create a decision-board item for the maintainer, who gives the verdict in the dashboard or a maintainer client. |
@@ -221,7 +242,13 @@ In `~/.claude/settings.json` (`$CLAUDE_CONFIG_DIR/settings.json` when overridden
       "Bash(koinon room read *)",
       "Bash(koinon library)",
       "Bash(koinon library *)",
-      "Bash(koinon verdict exec:*)"
+      "Bash(koinon review-worktree)",
+      "Bash(koinon review-worktree *)",
+      "Bash(git worktree prune)",
+      "Bash(git worktree list)",
+      "Bash(koinon verdict exec:*)",
+      "Bash(gh run rerun:*)",
+      "Bash(gh run view:*)"
     ]
   }
 }
@@ -232,14 +259,22 @@ The first rule covers the configured `koinon` server; an individual rule is, for
 that agents run (CLI-RULES-550 in PDR 003, Decision 4): `guide`,
 `status`, `context show`, `peers`, `peer-status`, `inbox`, `ack`, `send`, `cycle-status`,
 `cycle-ready`, `cycle-pickup`, `decision`, `work`, `claim renew`, `memory`, `room list`,
-`room members`, `room post`, `room read` and `library`. They leave out `install`, `uninstall`,
+`room members`, `room post`, `room read`, `library` and `review-worktree`. They also permit
+`git worktree prune` and `git worktree list`. Use
+`koinon review-worktree clean` for known scratch, `koinon review-worktree remove` for
+the managed checkout and `koinon review-worktree delete-branch` for a merged local branch.
+They leave out `install`, `uninstall`,
 `upgrade`, `serve`, `setup`, `maintainer`, `dashboard` (it gives a login), `context set`,
 `enable`, `disable` and `threshold`, `sessions` and `participant holder`. Install and setup also
 offer each Bash rule for the absolute path of the installed binary, which the Claude
 configuration runs and agents also call, for example `Bash(/home/me/.local/share/koinon/go/bin/koinon status *)`;
 a path that the shell must quote is quoted, as in `Bash('/Users/Me Two/bin/koinon' status *)`.
 The `verdict exec` entry permits the approved-card command (PDR 005, Decision 3). Install
-and setup offer it for the PATH name and installed binary. Claude Code 2.1.312 accepted
+and setup offer it for the PATH name and installed binary. They also offer
+`Bash(gh run rerun:*)` and `Bash(gh run view:*)` for reading and rerunning CI runs on an
+unchanged head (#876, PDR 003 Decision 4); flags on those two commands never dispatch
+another `gh` subcommand, though `--repo` reaches other repositories under the same `gh`
+credential and `gh run view --web` opens the configured browser. Claude Code 2.1.312 accepted
 the server rule and CLI-RULES-550 entries in `claude doctor`. Inspect the effective rules in
 `/permissions`. Repository-local permissions can instead live in `.claude/settings.local.json`.
 
@@ -310,20 +345,53 @@ prefix_rule(pattern=["koinon", "guide", "--agent", "codex"], decision="allow")
 
 It covers that command prefix. Install and setup also offer the
 `prefix_rule(pattern=["koinon", "verdict", "exec"], decision="allow")` entry for an
-approved card command. An explicit MCP approval mode in `config.toml` stays in place.
-The command rule is offered separately in that case.
+approved card command, plus `prefix_rule(pattern=["gh", "run", "rerun"], decision="allow")`
+and `prefix_rule(pattern=["gh", "run", "view"], decision="allow")` for reading and
+rerunning CI runs on an unchanged head (#876, PDR 003 Decision 4; flags never dispatch
+another `gh` subcommand, while `--repo` reaches other repositories under the same `gh`
+credential and `gh run view --web` opens the configured browser).
 
-Run setup or install from a worktree to also include the exact-token `prefix_rule` entry
-`prefix_rule(pattern=["gofmt", "-l", "."], decision="allow")` in `$CODEX_HOME/rules/koinon.rules`
-when `Required checks` in `.koinon/skills/check.md` lists `gofmt -l .` (#896, PDR 003 Decision 4).
-An existing shorter allow prefix (such as `["gofmt", "-l"]`) covers the rule and stays in place.
-Because Codex `prefix_rule` matches leading tokens, trailing arguments after `gofmt -l .` are
-also permitted by that prefix; on Go 1.26.6 `gofmt -l . -w` treats `-w` as a path (`lstat -w: no
-such file or directory`). Codex `go test` and `go vet` prefix rules are deferred because Go
-1.26.6 parses trailing `-exec`, `-toolexec`, and `-vettool` flags after `./...`
-(`go vet ./... -vettool=/bin/true` executed `/bin/true -flags`). Verified with Codex **0.173.0**
-using isolated `codex execpolicy check`: `gofmt -l .` matched `decision: "allow"`, while
-`gofmt -w .`, `go vet ./...`, and `go test ./...` matched no rule.
+Install and setup also offer these review-checkout rules (PDR 003):
+
+```python
+prefix_rule(pattern=["koinon", "review-worktree", "add"], decision="allow")
+prefix_rule(pattern=["koinon", "review-worktree", "clean"], decision="allow")
+prefix_rule(pattern=["koinon", "review-worktree", "remove"], decision="allow")
+prefix_rule(pattern=["koinon", "review-worktree", "delete-branch"], decision="allow")
+prefix_rule(pattern=["git", "worktree", "prune"], decision="allow")
+prefix_rule(pattern=["git", "worktree", "list"], decision="allow")
+```
+
+The `delete-branch` command accepts one literal branch name and passes no force flag to Git.
+
+An explicit MCP approval mode in `config.toml` stays in place.
+The command rules are offered separately in that case.
+
+Run setup or install from a worktree to also include the approved project check rules in
+`$CODEX_HOME/rules/koinon.rules` when `.koinon/skills/check.md` lists them (#896, #903,
+PDR 003 Decision 4):
+
+- `prefix_rule(pattern=["gofmt", "-l", "."], decision="allow")` (direct rule retained as
+  approved on 2026-12-03; trailing path arguments are treated by `gofmt -l` as paths to list
+  rather than write flags)
+- `prefix_rule(pattern=["koinon", "check-run", "go", "vet", "./..."], decision="allow")`
+- `prefix_rule(pattern=["koinon", "check-run", "go", "test", "./..."], decision="allow")`
+- `prefix_rule(pattern=["koinon", "check-run", "go", "test", "-race", "-timeout", "DURATION", "./..."], decision="allow")`
+
+An existing shorter allow prefix (such as `["gofmt", "-l"]` or `["koinon", "check-run"]`)
+covers the matching rule and stays in place.
+
+`koinon check-run` is a no-shell exact check runner that validates the four built-in check
+forms (`go test ./...`, `go test -race -timeout DURATION ./...`, `go vet ./...`, and
+`gofmt -l .`) against `.koinon/skills/check.md` and rejects any extra flag or trailing operand
+(`-exec`, `-toolexec`, `-vettool`, `-w`, or `gofmt -l . extra.go`) before `go` or `gofmt`
+starts (#903).
+
+Verified with Codex **0.173.0** using isolated `codex execpolicy check`:
+`gofmt -l .` and the `koinon check-run` `go test` / `go vet` rules matched `decision: "allow"`,
+while raw `gofmt -w .`, `go vet ./...`, and `go test ./...` matched no rule. The built
+`koinon check-run` binary refused trailing flags and extra operands (`-exec`, `-toolexec`,
+`-vettool`, `-timeout 0s`, `gofmt -l . -w`, `gofmt -l . extra.go`) with `invalid_request`.
 
 Verified configuration syntax with Codex **0.162.0** using isolated configuration and
 `codex app-server --strict-config`: server and per-tool entries were accepted, and an
@@ -349,14 +417,21 @@ In `~/.gemini/antigravity-cli/settings.json`, merge:
       "mcp(koinon/*)",
       "command(koinon guide --agent agy)",
       "command(koinon guide --agent agy --section managed-cycle)",
-      "command(regex:^koinon\\x20verdict\\x20exec\\x20--reference\\x20[A-Za-z0-9-]{1,32}\\x20--(\\x20[A-Za-z0-9_./:=-]+)+$)"
+      "command(regex:^koinon\\x20verdict\\x20exec\\x20--reference\\x20[A-Za-z0-9-]{1,32}\\x20--(\\x20[A-Za-z0-9_./:=-]+)+$)",
+      "command(git worktree prune)",
+      "command(git worktree list)",
+      "command(regex:^koinon\\x20review-worktree\\x20add\\x20([0-9a-f]{40}|[0-9a-f]{64})$)",
+      "command(regex:^koinon\\x20review-worktree\\x20clean\\x20review\\.[0-9]+\\x20([A-Za-z0-9._/-]+|'[^'\\r\\n]+')$)",
+      "command(regex:^koinon\\x20review-worktree\\x20remove\\x20review\\.[0-9]+$)",
+      "command(regex:^koinon\\x20review-worktree\\x20delete-branch\\x20[A-Za-z0-9_][A-Za-z0-9_-]*(\\.[A-Za-z0-9_-]+)*(/[A-Za-z0-9_][A-Za-z0-9_-]*(\\.[A-Za-z0-9_-]+)*)*$)"
     ]
   }
 }
 ```
 
 An individual tool entry is `mcp(koinon/inbox)`. The literal command rules list the
-full guide and the managed-cycle section. The anchored rule covers approved-card execution. The CLI settings
+full guide and the managed-cycle section. The anchored rule covers approved-card execution.
+The other allow entries cover managed review checkout cleanup. The CLI settings
 location differs from Koinon's default Stop-hook customization
 root, `~/.gemini/config`; put this example in the CLI settings file.
 Install and setup append missing rules to `permissions.allow`. An existing literal command
@@ -366,15 +441,19 @@ every command rule. Both forms leave the existing grant in place.
 For review work, `koinon install` and `koinon setup agy` offer `git diff --check` at a
 terminal (PDR 003, Decision 4). The rule accepts the bare command or one range, `A..B`
 or `A...B`, between two commit names such as `origin/develop` and `HEAD`. It takes
-no path arguments. Other Git review commands, including
-worktree, apply and checkout commands, use agy's normal permission flow.
+no path arguments. The same offer includes the managed `add`, `clean`, `remove` and
+`delete-branch` operations, plus `git worktree prune` and `git worktree list`.
+Raw `git worktree add`, `git worktree remove`, `git diff`, `git checkout`, `git apply`
+and `git -C` stay in agy's normal permission flow. The opt-in review session denies
+those raw commands.
 
 The bare `git diff --check` reads the working tree and can refresh the index. During that
 work Git can invoke a `core.fsmonitor` hook or a `filter.<name>.clean` command configured
 in the repository's local Git configuration.
 The commit-range forms compare committed trees and skip the working-tree refresh.
 
-The opt-in review session uses four anchored `koinon review-worktree` rules for #853.
+The opt-in review session uses four anchored `koinon review-worktree` rules for `add`,
+`remove`, `apply` and `checkout`.
 They match one command at a time. Koinon checks the repository and paths before it runs Git.
 Run each command from the source workspace. Use the ID from `add` for `remove`, `apply`, and
 `checkout`. Use a full local commit hash for `add` and `checkout`. Use a relative path for
@@ -483,7 +562,10 @@ In `$XDG_CONFIG_HOME/opencode/opencode.json` (default
     "koinon_*": "allow",
     "bash": {
       "koinon guide --agent opencode": "allow",
-      "koinon guide --agent opencode --section managed-cycle": "allow"
+      "koinon guide --agent opencode --section managed-cycle": "allow",
+      "koinon review-worktree *": "allow",
+      "git worktree prune": "allow",
+      "git worktree list": "allow"
     }
   }
 }
@@ -498,7 +580,7 @@ Install and setup append the missing members to `permission` and to its `bash` o
 come last. A `permission` or `bash` value that is one action is kept: `"allow"` covers the
 rules, another action is reported as `different` and nothing is added. A configuration in
 `opencode.jsonc` is reported for a manual merge. OpenCode **1.18.35**: `opencode debug config --pure` resolved a
-file that setup wrote with both rules.
+file that setup wrote with the server wildcard and the guide command.
 
 Verified configuration syntax with OpenCode **1.18.35**, using private configuration and
 `opencode debug config --pure`: the resolved config retained the scoped wildcard and guide
@@ -523,7 +605,11 @@ koinon grok --allow 'MCPTool(koinon__*)' \
   --allow 'Bash(gofmt -l [.])'
 ```
 
-The four `Bash` rules are the check-fact shapes in `.koinon/skills/check.md` when that file
+Also allow `Bash(koinon review-worktree *)`, `Bash(git worktree prune)` and
+`Bash(git worktree list)`. The managed command covers `delete-branch`, which accepts one
+literal branch name for deletion and uses Git's merge check.
+
+The four check `Bash` rules in the launch example are the shapes in `.koinon/skills/check.md` when that file
 lists them: `go test ./...`, `go test -race -timeout DURATION ./...`, `go vet ./...` and
 `gofmt -l .` (#902, #896, PDR 003 Decision 4). Setup and install name only the listed shapes.
 `30m` above is one duration; a duration such as `1.5s` keeps its own dot.
@@ -546,7 +632,7 @@ and `HOME` set aside, `permission_mode = dontAsk`, no copied user rules):
 - `grok inspect` loaded those four rules. The same inspection skipped a malformed allow
   entry (`Bash(not a rule`) and named the missing parenthesis.
 
-Grok keeps no rule in a settings file, so install and setup show this command and change
+Grok keeps no rule in a settings file, so install and setup show these commands and change
 nothing. Grok names MCP tools `<server>__<tool>`, so an individual rule is `MCPTool(koinon__inbox)`.
 The MCP syntax comes from Grok Build **1.0.50**'s documentation; the #254 evidence ran no model
 tool call under that rule. The check-fact evidence above is Grok Build **1.0.100**.
@@ -578,9 +664,10 @@ same `--as` caller. Discovery/inbox commands read coordination data; registratio
 and memory/work mutations change runtime state.
 
 For managed pickup, DeepSeek uses the following command forms in the session's own
-approval flow. Approve the exact invocation, with the actual session and cycle values.
+approval flow (PDR 006, Decision 4).
 
 ```sh
+koinon cycle-orient --as "deepseek:$DSH_SESSION_ID"
 koinon guide --agent deepseek --section managed-cycle
 koinon peers --as "deepseek:$DSH_SESSION_ID" --same-repository --active
 koinon inbox --as "deepseek:$DSH_SESSION_ID" --limit 5

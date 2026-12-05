@@ -87,6 +87,7 @@ func TestRemotePortLifecycle(t *testing.T) {
 // mapping is removed before the new one is written. A failed removal keeps the old record,
 // disabled and owned, and writes no new mapping.
 func TestRemotePortChange(t *testing.T) {
+	parallelTest(t)
 	d, root, fake := remoteFixture(t)
 	ctx := context.Background()
 	if err := d.remoteEnable(ctx, 0); err != nil {
@@ -148,6 +149,7 @@ func TestRemotePortChange(t *testing.T) {
 
 // The API takes an optional https_port; an invalid one is refused before any change.
 func TestRemoteEnableRoutePort(t *testing.T) {
+	parallelTest(t)
 	d, root, fake := remoteFixture(t)
 	for _, body := range []string{`{"https_port":65536}`, `{"https_port":-1}`, `{"https_port":"8443"}`, `{"https_port":8443,"other":1}`} {
 		response := request(t, d, "/v1/remote/enable", body, d.secret)
@@ -179,6 +181,7 @@ func TestRemoteEnableRoutePort(t *testing.T) {
 // On 8443 the remote surface accepts only Host and Origin with that port: login, a write
 // and ticket redemption work there, and the origin without the port is refused.
 func TestRemotePortBoundary(t *testing.T) {
+	parallelTest(t)
 	d, root, _ := onboardingFixture(t)
 	local := newActionClient(t, d, root)
 	if err := d.remoteEnable(context.Background(), 8443); err != nil {
@@ -244,6 +247,7 @@ func TestRemotePortBoundary(t *testing.T) {
 
 // The dashboard setup shows the URL with the port, and its QR encodes exactly that URL.
 func TestRemotePortDashboardURLAndQR(t *testing.T) {
+	parallelTest(t)
 	d, root, _ := onboardingFixture(t)
 	client := newActionClient(t, d, root)
 	if err := d.remoteEnable(context.Background(), 8443); err != nil {

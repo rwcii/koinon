@@ -19,9 +19,9 @@ func observationHostRefusal() error {
 	return Refusal{Code: "observation_host_unverified", Message: "the observation cannot be attributed to one live Claude host"}
 }
 
-// claudeObservationCaller resolves a post-clear status line to the session of its actual
-// native host. The daemon reads ancestry itself; no client-supplied ancestry or identity
-// choice can move a registration, alias, claim or cursor.
+// claudeObservationCaller resolves a post-clear hook to the session of its native host.
+// The daemon reads process ancestry itself and leaves the registration, alias, claims
+// and cursors in place.
 func (s *Store) claudeObservationCaller(ctx context.Context, caller Key, reporter ObservationReporter) (Key, error) {
 	if !validKey(caller.Family, caller.ID) || reporter.PID <= 1 || reporter.Start <= 0 {
 		return Key{}, ErrInvalid

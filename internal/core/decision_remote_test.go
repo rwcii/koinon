@@ -78,6 +78,7 @@ func noticeEvents(ns []noticeRow) string {
 // A recipient NAME@COMPUTER of a paired computer resolves as remote with its pair; another
 // computer's name is unresolved with link_computer_unknown; a local name is unchanged.
 func TestBoardRemoteRecipientsResolve(t *testing.T) {
+	parallelTest(t)
 	f := newVerdictFixture(t)
 	s, ctx := f.s, context.Background()
 	withPairs(s, linkPairRef{ID: pairAlpha, Effective: "alpha"})
@@ -111,6 +112,7 @@ func TestBoardRemoteRecipientsResolve(t *testing.T) {
 // Each event queues one notice per remote recipient, in its own transaction: create, edit
 // (changed, named, removed), verdict, withdraw, the reopen of a withdrawal, and close.
 func TestBoardNoticesForEachEvent(t *testing.T) {
+	parallelTest(t)
 	f := newVerdictFixture(t)
 	s, ctx := f.s, context.Background()
 	withPairs(s, linkPairRef{ID: pairAlpha, Effective: "alpha"}, linkPairRef{ID: pairBeta, Effective: "beta"})
@@ -180,6 +182,7 @@ func TestBoardNoticesForEachEvent(t *testing.T) {
 // edit; the verdict goes to the stored pair. A computer that is no longer paired gets an
 // unpaired notice and a skipped delivery.
 func TestBoardRemoteIdentityIsStable(t *testing.T) {
+	parallelTest(t)
 	f := newVerdictFixture(t)
 	s, ctx := f.s, context.Background()
 	pairs := withPairs(s, linkPairRef{ID: pairAlpha, Effective: "alpha"})
@@ -214,6 +217,7 @@ func TestBoardRemoteIdentityIsStable(t *testing.T) {
 // A failed notice insert rolls back the whole event; a repeated create key queues nothing
 // more.
 func TestBoardNoticeCaptureIsAtomic(t *testing.T) {
+	parallelTest(t)
 	f := newVerdictFixture(t)
 	s, ctx := f.s, context.Background()
 	withPairs(s, linkPairRef{ID: pairAlpha, Effective: "alpha"})
@@ -252,6 +256,7 @@ func TestBoardNoticeCaptureIsAtomic(t *testing.T) {
 
 // Unpair retires the pair's live notices; the reconciliation sees a pair with notices only.
 func TestBoardUnpairRetiresNotices(t *testing.T) {
+	parallelTest(t)
 	f := newVerdictFixture(t)
 	s, ctx := f.s, context.Background()
 	withPairs(s, linkPairRef{ID: pairAlpha, Effective: "alpha"}, linkPairRef{ID: pairBeta, Effective: "beta"})
@@ -281,6 +286,7 @@ func TestBoardUnpairRetiresNotices(t *testing.T) {
 // The message stream and the notice stream of one pair and direction are separate rows:
 // a notice stream row never moves the message stream's sequence or high water.
 func TestBoardNoticeStreamIsSeparate(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	ctx := context.Background()
 	if _, err := fixtureExec(s, `INSERT INTO link_streams(pair_id,stream,direction,next_seq,high_water,last_result,last_digest)
@@ -316,6 +322,7 @@ func TestBoardNoticeStreamIsSeparate(t *testing.T) {
 // The deep archive keeps the remote columns and waits for live notices; restore brings them
 // back and notifies.
 func TestBoardDeepArchiveKeepsRemoteRows(t *testing.T) {
+	parallelTest(t)
 	f := newVerdictFixture(t)
 	s, ctx := f.s, context.Background()
 	withPairs(s, linkPairRef{ID: pairAlpha, Effective: "alpha"})
@@ -373,7 +380,7 @@ func boardV39Store(t *testing.T) (*Store, string, *verdictFixture) {
 	mustVerdict(t, s, "M-verdict", 1, "approved")
 	mustCreate(t, s, f.peerKey, "M-archived", DecisionFields{Title: ptr("Archived"), Kind: ptr("fyi"), Recipients: &[]string{"agent-one@alpha"}})
 	mustVerdict(t, s, "M-archived", 1, "acknowledged")
-	if _, err := fixtureExec(s, undoSchemaFortyOne+undoSchemaForty+`PRAGMA user_version=39`); err != nil {
+	if _, err := fixtureExec(s, undoSchemaFortyTwo+undoSchemaFortyOne+undoSchemaForty+`PRAGMA user_version=39`); err != nil {
 		t.Fatal(err)
 	}
 	if n := count(t, s, `SELECT COUNT(*) FROM decision_deliveries WHERE name='agent-one@alpha' AND outcome='skipped' AND reason='unknown_name'`); n != 2 {
@@ -399,6 +406,7 @@ func writePairs(t *testing.T, root string, pairs ...linkPairRef) {
 // The 39 to 40 migration reconciles open cards that already name a paired computer's agent,
 // once; archived cards stay as they are.
 func TestBoardMigrationReconcilesTaggedCards(t *testing.T) {
+	parallelTest(t)
 	_, root, _ := boardV39Store(t)
 	writePairs(t, root, linkPairRef{ID: pairAlpha, Effective: "alpha"})
 	s, err := openStore(root)
@@ -442,6 +450,7 @@ func TestBoardMigrationReconcilesTaggedCards(t *testing.T) {
 // with its data, and a later open with a good file migrates and reconciles. A missing file is
 // no pair.
 func TestBoardMigrationNeedsReadableLinkState(t *testing.T) {
+	parallelTest(t)
 	_, root, _ := boardV39Store(t)
 	if err := os.WriteFile(filepath.Join(root, link.StateFile), []byte("{not json"), 0o600); err != nil {
 		t.Fatal(err)
@@ -480,6 +489,7 @@ func TestBoardMigrationNeedsReadableLinkState(t *testing.T) {
 // of the unpaired pair is live; an inbound message delivery and card creations do not
 // deadlock.
 func TestBoardFenceOrdersCaptureWithUnpair(t *testing.T) {
+	parallelTest(t)
 	s, root := testStore(t)
 	d := &Daemon{store: s, root: root}
 	s.linkFence = d.boardFence
@@ -536,6 +546,7 @@ func TestBoardFenceOrdersCaptureWithUnpair(t *testing.T) {
 // answerDeliver does) and a forwarded signed verdict (which runs under the link lock, as
 // answerMaintainer does) finish together: the lock order is one.
 func TestBoardFenceHasOneLockOrder(t *testing.T) {
+	parallelTest(t)
 	s, root := testStore(t)
 	d := &Daemon{store: s, root: root}
 	s.linkFence = d.boardFence

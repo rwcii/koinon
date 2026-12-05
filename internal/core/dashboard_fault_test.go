@@ -13,6 +13,7 @@ import (
 // read is a daemon fault too, and the fault page loads the whole view, with its actions, once
 // the read works again.
 func TestDashboardViewFaultIsNotARequestError(t *testing.T) {
+	parallelTest(t)
 	root := filepath.Join(t.TempDir(), "state")
 	seedState(t, root)
 	var mu sync.Mutex

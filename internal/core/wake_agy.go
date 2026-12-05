@@ -253,13 +253,14 @@ func validWakeSequenceRange(firstStr, lastStr string) bool {
 }
 
 // wakeAgy uses the same pane and foreground proof as the managed cycle. A fresh
-// busy observation defers, but the screen can prove an idle pane after it goes stale.
+// waiting observation defers, while a busy observation still reads the pane so an
+// idle screen wins over a stuck status-line busy report (#919).
 func (s *Store) wakeAgy(ctx context.Context, session Session, notice string) wakeResult {
 	if !agyPaneWakeSupported() {
 		return waiting("platform_unverified")
 	}
 	activity := s.sessionObservations(ctx, session)["activity"].Value
-	if activity != nil && (activity.State == "busy" || activity.State == "waiting") {
+	if activity != nil && activity.State == "waiting" {
 		return waiting("receiver_busy")
 	}
 	var t CycleTarget

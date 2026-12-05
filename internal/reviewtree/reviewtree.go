@@ -27,11 +27,14 @@ const (
 var commit = regexp.MustCompile(`^` + CommitPattern + `$`)
 var reviewID = regexp.MustCompile(`^` + IDPattern + `$`)
 
-// Run accepts an operation in cwd. Add provides its own destination and ID. Other
-// operations select a checkout by ID and verify that it belongs to this workspace.
+// Run accepts an operation in cwd. Add and delete-branch operate in the source
+// workspace. The other operations verify a managed checkout by ID.
 func Run(ctx context.Context, home, cwd string, args []string, out io.Writer) error {
 	if len(args) == 2 && args[0] == "add" && commit.MatchString(args[1]) {
 		return add(ctx, home, cwd, args[1], out)
+	}
+	if len(args) == 2 && args[0] == "delete-branch" {
+		return deleteBranch(ctx, home, cwd, args[1])
 	}
 	if len(args) >= 2 && reviewID.MatchString(args[1]) {
 		id := args[1]
@@ -39,6 +42,10 @@ func Run(ctx context.Context, home, cwd string, args []string, out io.Writer) er
 		case "remove":
 			if len(args) == 2 {
 				return remove(ctx, home, cwd, id)
+			}
+		case "clean":
+			if len(args) == 3 && validPath(args[2]) {
+				return clean(ctx, home, cwd, id, args[2])
 			}
 		case "apply":
 			if len(args) == 3 && validPath(args[2]) {
@@ -52,7 +59,7 @@ func Run(ctx context.Context, home, cwd string, args []string, out io.Writer) er
 	}
 	return core.Refusal{
 		Code:    "invalid_request",
-		Message: "use koinon review-worktree add COMMIT, remove ID, apply ID PATCH, or checkout ID COMMIT PATH",
+		Message: "use koinon review-worktree add COMMIT, clean ID PATH, remove ID, apply ID PATCH, checkout ID COMMIT PATH, or delete-branch NAME",
 	}
 }
 
@@ -99,6 +106,13 @@ func remove(ctx context.Context, home, cwd, id string) error {
 		return err
 	}
 	defer unlock()
+	caller, err := repository(ctx, cwd, "--show-toplevel")
+	if err != nil {
+		return err
+	}
+	if caller == checkout {
+		return refused("run koinon review-worktree remove from the source workspace")
+	}
 	status, err := git(ctx, checkout, nil, "status", "--ignored", "--short", "--untracked-files=all", "--ignore-submodules=none")
 	if err != nil {
 		return err
@@ -106,11 +120,122 @@ func remove(ctx context.Context, home, cwd, id string) error {
 	if len(status) != 0 {
 		return refused("review checkout has changes, untracked files, or ignored files")
 	}
+	inUse, err := platform.DirectoryInUse(ctx, checkout)
+	if err != nil {
+		return fmt.Errorf("check whether review checkout is in use: %w", err)
+	}
+	if inUse {
+		return refused("review checkout is in use by a running process")
+	}
 	if _, err := git(ctx, source, nil, "worktree", "remove", "--", checkout); err != nil {
 		return err
 	}
 	entry := filepath.Dir(checkout)
 	return errors.Join(os.Remove(filepath.Join(entry, "source")), os.Remove(entry))
+}
+
+func deleteBranch(ctx context.Context, home, cwd, name string) error {
+	if name == "" || strings.HasPrefix(name, "-") {
+		return refused("delete-branch requires one literal local branch name")
+	}
+	source, err := repository(ctx, cwd, "--show-toplevel")
+	if err != nil {
+		return err
+	}
+	if err := withinCheckout(source, cwd); err != nil {
+		return err
+	}
+	if !filepath.IsAbs(home) {
+		return refused("home directory must be absolute")
+	}
+	physicalHome, err := filepath.EvalSymlinks(home)
+	if err != nil {
+		return err
+	}
+	managedRoot := filepath.Join(physicalHome, ".cache", "koinon", "review-worktrees")
+	if rel, err := filepath.Rel(managedRoot, source); err == nil && filepath.IsLocal(rel) {
+		return refused("run koinon review-worktree delete-branch from the source workspace")
+	}
+	resolved, err := git(ctx, source, nil, "check-ref-format", "--branch", name)
+	if err != nil || strings.TrimSuffix(string(resolved), "\n") != name {
+		return refused("delete-branch requires one literal local branch name")
+	}
+	// Check HEAD because Git's -d can check the configured upstream instead.
+	if _, err := git(ctx, source, nil, "merge-base", "--is-ancestor", "refs/heads/"+name, "HEAD"); err != nil {
+		var exit *exec.ExitError
+		if errors.As(err, &exit) && exit.ExitCode() == 1 {
+			return refused("the local branch is not merged into the source workspace HEAD")
+		}
+		return err
+	}
+	_, err = git(ctx, source, nil, "branch", "-d", "--", name)
+	return err
+}
+
+func clean(ctx context.Context, home, cwd, id, path string) error {
+	checkout, _, unlock, err := managed(ctx, home, cwd, id)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	root, err := os.OpenRoot(checkout)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	var targetAncestors []fs.FileInfo
+	for parent := filepath.Dir(path); parent != "."; parent = filepath.Dir(parent) {
+		info, err := root.Lstat(parent)
+		if err != nil || !info.IsDir() {
+			return refused("the scratch path must use real directories inside the review checkout")
+		}
+		targetAncestors = append(targetAncestors, info)
+	}
+	info, err := root.Lstat(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return refused("the scratch path does not exist inside the review checkout")
+	}
+	if err != nil {
+		return refused("the scratch path must stay inside the review checkout")
+	}
+	if info.Mode()&os.ModeSymlink != 0 {
+		return refused("the scratch path must not be a symlink")
+	}
+	tracked, err := git(ctx, checkout, nil, "ls-files", "-z")
+	if err != nil {
+		return err
+	}
+	for entry := range strings.SplitSeq(strings.TrimSuffix(string(tracked), "\x00"), "\x00") {
+		if entry == "" {
+			continue
+		}
+		entryInfo, err := root.Lstat(entry)
+		if err == nil {
+			if os.SameFile(info, entryInfo) {
+				return refused("the scratch path contains tracked files")
+			}
+			if entryInfo.IsDir() {
+				for _, anc := range targetAncestors {
+					if os.SameFile(anc, entryInfo) {
+						return refused("the scratch path contains tracked files")
+					}
+				}
+			}
+		} else if !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, syscall.ENOTDIR) {
+			return err
+		}
+		for parent := filepath.Dir(entry); parent != "."; parent = filepath.Dir(parent) {
+			ancInfo, err := root.Lstat(parent)
+			if err == nil {
+				if os.SameFile(info, ancInfo) {
+					return refused("the scratch path contains tracked files")
+				}
+			} else if !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, syscall.ENOTDIR) {
+				return err
+			}
+		}
+	}
+	return root.RemoveAll(path)
 }
 
 func apply(ctx context.Context, home, cwd, id, path string) error {

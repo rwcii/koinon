@@ -12,6 +12,7 @@ import (
 )
 
 func TestRemoteDashboardBoundary(t *testing.T) {
+	parallelTest(t)
 	d, _ := startTestDaemon(t)
 	d.store.secretCost = 1000
 	if _, err := d.changeSecret(context.Background(), "set", testSecret); err != nil {
@@ -113,6 +114,7 @@ func TestRemoteDashboardBoundary(t *testing.T) {
 }
 
 func TestRemoteSessionInvalidation(t *testing.T) {
+	parallelTest(t)
 	d, _ := startTestDaemon(t)
 	d.store.secretCost = 1000
 	if _, err := d.changeSecret(context.Background(), "set", testSecret); err != nil {
@@ -148,6 +150,7 @@ func TestRemoteSessionInvalidation(t *testing.T) {
 }
 
 func TestDashboardSafeReturn(t *testing.T) {
+	parallelTest(t)
 	for _, v := range []string{"https://evil.example/dashboard/sessions", "//evil.example/dashboard/sessions", "/dashboard/login?token=x", "/v1/status", "/dashboard/logout", "/dashboard/../v1/status", "/dashboard/sessions#x", "/dashboard/sessions\\evil"} {
 		if got := dashboardReturn(v); got != "" {
 			t.Errorf("unsafe %q -> %q", v, got)
@@ -159,6 +162,7 @@ func TestDashboardSafeReturn(t *testing.T) {
 }
 
 func TestRemoteActionsShareStateAndAttribution(t *testing.T) {
+	parallelTest(t)
 	d, root, _ := remoteFixture(t)
 	local := newActionClient(t, d, root)
 	peer := join(t, d.store, "claude", "synthetic-remote-recipient", "")
@@ -230,6 +234,7 @@ func TestRemoteActionsShareStateAndAttribution(t *testing.T) {
 // Browsers do not separate cookies by port. Two daemons served on one tailnet name, such as an
 // installed Koinon on 443 and a second one on 8444, must not replace each other's remote login.
 func TestRemoteCookieNamedByPort(t *testing.T) {
+	parallelTest(t)
 	for origin, want := range map[string]string{
 		"https://host.example.ts.net":       "koinon_remote_dashboard_443",
 		"https://host.example.ts.net:443":   "koinon_remote_dashboard_443",

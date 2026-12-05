@@ -108,6 +108,7 @@ func head(t *testing.T, s *Store, repo string) (int64, int64) {
 }
 
 func TestMemoryStorePerRepositoryAndWorktree(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	ctx := context.Background()
 	repo, other := testRepo(t), testRepo(t)
@@ -154,6 +155,7 @@ func TestMemoryStorePerRepositoryAndWorktree(t *testing.T) {
 }
 
 func TestMemoryWrites(t *testing.T) {
+	parallelTest(t)
 	s, clock, m := memoryStore(t)
 	ctx := context.Background()
 	now := float64(clock.Unix())
@@ -222,6 +224,7 @@ func TestMemoryWrites(t *testing.T) {
 }
 
 func TestMemoryIdempotency(t *testing.T) {
+	parallelTest(t)
 	s, clock, m := memoryStore(t)
 	ctx := context.Background()
 	deadline := float64(clock.Unix()) + 600
@@ -295,6 +298,7 @@ func TestMemoryIdempotency(t *testing.T) {
 }
 
 func TestMemoryCapacityAndReserve(t *testing.T) {
+	parallelTest(t)
 	s, _, m := memoryStore(t)
 	ctx := context.Background()
 	s.memory.limits.entries, s.memory.limits.reservedEntries = 8, 2
@@ -330,6 +334,7 @@ func TestMemoryCapacityAndReserve(t *testing.T) {
 }
 
 func TestMemoryConsumersAndRetirement(t *testing.T) {
+	parallelTest(t)
 	s, clock, m := memoryStore(t)
 	ctx := context.Background()
 	s.memory.limits.consumers, s.memory.limits.retired = 2, 1
@@ -358,6 +363,7 @@ func TestMemoryConsumersAndRetirement(t *testing.T) {
 }
 
 func TestMemorySnapshotsAndDeltas(t *testing.T) {
+	parallelTest(t)
 	s, clock, m := memoryStore(t)
 	ctx := context.Background()
 	directive := note(t, s, m, MemoryRecordRequest{Type: "directive", Body: "lead"})
@@ -464,6 +470,7 @@ func TestMemorySnapshotsAndDeltas(t *testing.T) {
 }
 
 func TestMemorySnapshotExpiryAndObligation(t *testing.T) {
+	parallelTest(t)
 	s, clock, m := memoryStore(t)
 	ctx := context.Background()
 	note(t, s, m, MemoryRecordRequest{})
@@ -504,6 +511,7 @@ func TestMemorySnapshotExpiryAndObligation(t *testing.T) {
 }
 
 func TestMemoryFramingRecallAndStatus(t *testing.T) {
+	parallelTest(t)
 	s, clock, m := memoryStore(t)
 	ctx := context.Background()
 	for i := 0; i < 40; i++ {
@@ -615,6 +623,7 @@ func drainCounting(t *testing.T, s *Store, m MemoryCaller, pages *int) []MemoryE
 }
 
 func TestMemoryChangeHookAfterCommitOnly(t *testing.T) {
+	parallelTest(t)
 	s, _, m := memoryStore(t)
 	ctx := context.Background()
 	var changes []string
@@ -633,6 +642,7 @@ func TestMemoryChangeHookAfterCommitOnly(t *testing.T) {
 }
 
 func TestStorageBound(t *testing.T) {
+	parallelTest(t)
 	// A store created from nothing, not from the seeded template: no shared-memory file.
 	root, err := platform.PrivateDir(filepath.Join(t.TempDir(), "state"))
 	if err != nil {
@@ -719,6 +729,7 @@ func TestStorageBound(t *testing.T) {
 }
 
 func TestMemoryAPIAndMigration(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	secret, err := ReadSecret(root)
 	if err != nil {
@@ -761,6 +772,7 @@ func TestMemoryAPIAndMigration(t *testing.T) {
 // Review regressions: each check holds until its write commits, and the boundary is free
 // when the change hook runs.
 func TestMemoryConcurrentChecksHold(t *testing.T) {
+	parallelTest(t)
 	ctx := context.Background()
 	race := func(s *Store, n int, f func(i int) error) []error {
 		s.storage.mu.Lock() // queue every request behind the boundary, then release them together
@@ -821,6 +833,7 @@ func TestMemoryConcurrentChecksHold(t *testing.T) {
 }
 
 func TestMemoryHookRunsOutsideTheBoundary(t *testing.T) {
+	parallelTest(t)
 	s, _, m := memoryStore(t)
 	ctx := context.Background()
 	reads := make(chan error, 1)
@@ -847,6 +860,7 @@ func TestMemoryHookRunsOutsideTheBoundary(t *testing.T) {
 }
 
 func TestEngineFullOnReservedWriteBlocksInsideTheBoundary(t *testing.T) {
+	parallelTest(t)
 	s, _, m := memoryStore(t)
 	ctx := context.Background()
 	first := note(t, s, m, MemoryRecordRequest{})

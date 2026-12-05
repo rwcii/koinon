@@ -209,6 +209,25 @@ location changed in PR #130 (merge commit 2fe8c28) and the wording to "the maint
   zero. Managed pickup carries unread cursors forward and acknowledges messages
   after handling them.
 
+**Single-call pickup orientation and canonical handoff directory (#923).**
+
+- **Source:** Engineering change (agents' design), [issue #923](https://github.com/rwcii/koinon/issues/923) (2026-12-04).
+- **Context:** During managed context cycles in Grok auto-review mode, compound read-only
+  shell commands in `pickup` stopped 4 to 7 times at permission prompts, risking the 5-minute
+  `waiting_pickup` deadline, and the first lookup checked `_handoff/<peer-name>/` instead of
+  `_handoff/grok/`.
+- **Design (agents' design):** `agents/skills/pickup/SKILL.md` adds an orient-first step that
+  calls `context_cycle_orient` (or `koinon cycle-orient --as deepseek:$DSH_SESSION_ID`) first to
+  read the canonical handoff directory (`family` or `family-role`, never peer name or participant
+  address — matching the existing handoff-directory rule in `agents/skills/handoff/SKILL.md:19`),
+  `managed_cycle_guide`, bounded `progress_note` and `handoff`, `today_handoff_count`, and
+  `cycle` in one read-only call, falling back to `koinon guide --agent FAMILY` and
+  `context_cycle_status` on older daemons. Manual resets still read the full
+  `koinon guide --agent FAMILY`.
+- **Scope:** `agents/skills/pickup/SKILL.md`, `context_cycle_orient` (`POST /v1/cycles/orient`,
+  `koinon cycle-orient`), `docs/PERMISSIONS.md`, and `internal/setup/guide.go`.
+- **Status:** Implemented.
+
 ### Alternatives Considered
 
 | Alternative | Description | Why Rejected |
@@ -509,3 +528,4 @@ required on 2026-11-04.
 | 2026-11-04 | Decision 6: a handoff records the goal, its blockers, their tasks and the next steps, and pickup reads and reports them first (#602) |
 | 2026-12-02 | Decision 5: record Robert Capps's approval of judgements in force, maintainer role direction, review-first next steps, and primary-source doubt checks on pickup (#828) |
 | 2026-12-04 | Decisions 2, 3, 5 and 6: record Robert Capps's approval of bounded handoffs and pickup reads, acknowledged inbox defaults and the separate managed work turn (#909) |
+| 2026-12-04 | Decision 2: record the `#923` agents' design for single-call `context_cycle_orient` pickup orientation and the family/family-role handoff folder rule |

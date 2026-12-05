@@ -459,7 +459,11 @@ func (l statusLine) writeRaw(expected, data []byte) error {
 		return err
 	}
 	conflict := SettingsError{"settings_conflict", l.name() + " changed while Koinon was editing them; the other change was kept", l.settings}
-	if !bytes.Equal(current(l.settings), expected) {
+	latest, err := l.readRaw()
+	if err != nil {
+		return err
+	}
+	if (latest == nil) != (expected == nil) || !bytes.Equal(latest, expected) {
 		return conflict
 	}
 	if err := os.Rename(temp, l.settings); err != nil {
@@ -468,7 +472,11 @@ func (l statusLine) writeRaw(expected, data []byte) error {
 	if err := platform.SyncDir(filepath.Dir(l.settings)); err != nil {
 		return err
 	}
-	if !bytes.Equal(current(l.settings), data) {
+	latest, err = l.readRaw()
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(latest, data) {
 		conflict.Message = l.name() + " changed right after Koinon wrote them; the other change was kept"
 		return conflict
 	}

@@ -14,6 +14,7 @@ import (
 // without a sidecar (#453). Every catalog skill but pickup has one, and a skill already named
 // koinon-NAME, such as koinon-guide, keeps its name as a Shared entry (#461).
 func TestTeamSkills(t *testing.T) {
+	parallelTest(t)
 	skills, err := TeamSkills()
 	if err != nil {
 		t.Fatal(err)
