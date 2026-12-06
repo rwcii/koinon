@@ -38,7 +38,9 @@ and the agent continues the work that does not wait.
    in PDR 005, Decision 5. Add the Codex hook here (`internal/setup/codex_hooks.go`; Codex CLI
    0.174.0 has `request_user_input`, `request_user_input_async` and a `PreToolUse` event) and the
    Grok hook (`~/.grok/hooks/koinon.json`; Grok 1.0.104 has `ask_user_question` and a
-   `PreToolUse` event; its input `sessionId` must match `GROK_SESSION_ID`). The
+   `PreToolUse` event; its input `sessionId` must match `GROK_SESSION_ID`) and the agy hook
+   (Koinon's entry of `~/.gemini/config/hooks.json`; agy 1.5.25 has `ask_question` and a
+   `PreToolUse` event). The
    OpenCode hook is implemented and tested in chunk 05, which owns the plugin section. File
    one issue for each family with no hook point.
 7. `internal/library/catalog.go`: an adoption item with a short board rule for a project's
