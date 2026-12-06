@@ -16,7 +16,7 @@ own card. The release number is the maintainer's decision on the release card.
 | [06 Monitors are correct](chunks/06-monitors.md) | Team alerts only for members, rate-limited; a documented reset of a bad subscription row | #952, #946 | none | `internal/core/monitor.go` |
 | [07 Daemon CPU](chunks/07-cpu.md) | Profiled; signal-driven wake and cycle passes; no pane capture for hook families; fewer status-line and observe wakes; batched sessions-page reads | #959, #928, #931 | 04 | `internal/core/pane_watch.go`, `internal/core/context_cycle_controller.go`, `internal/core/context_policy.go`, `internal/mcp/observe.go`, `internal/setup/hooks.go` |
 | [08 Token load](chunks/08-tokens.md) | Shorter tool text, a core guide with sections on demand, one listing per skill, byte budgets | #915 | 01, 02, 03, 05, 06 | `internal/mcp/work_tools.go`, `internal/contributor/token_budget_test.go` |
-| [09 Test time](chunks/09-tests.md) | `internal/core` race tests finish inside a fixed budget | #905 | 01, 02, 03, 04, 05, 06, 07, 08 | `internal/core/testmain_test.go`, `.github/workflows/tests.yml` |
+| [09 Test time](chunks/09-tests.md) | `internal/core` race tests finish inside a fixed budget | #905 | 01, 02, 03, 04, 05, 06, 07, 08 | `internal/core/testmain_test.go` |
 
 Shared files are not owned: CHANGELOG.md, README.md, docs/USAGE.md, docs/PERMISSIONS.md,
 PROTOCOL.md, and these files in which each chunk changes only its own named section:
@@ -46,7 +46,9 @@ every file under it.
 
 ## Pairing and review
 
-The maintainer started the team on 2026-12-06 and asked to test agy as the coordinator:
+The maintainer, in the terminal of the Koinon Claude session on 2026-12-06: "I've spun up a
+team for you.  they await work." and "I want to test AGY as coordinator once we start work."
+So
 `agy-koinon` coordinates with `coordinate`: it dispatches each chunk when its dependencies
 have merged and no chunk in progress owns an item in common (WDR 002, Decision 7), relays
 verdicts, and answers prompts for approved work. `claude-koinon` and `grok-koinon` drive

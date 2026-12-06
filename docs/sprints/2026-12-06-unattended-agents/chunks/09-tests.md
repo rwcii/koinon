@@ -13,8 +13,8 @@ Depends on every other chunk.
    the computer.
 2. Remove the time that tests wait for nothing (fixed sleeps, real timers), and share fixtures
    that each test builds again, through `internal/core/testmain_test.go` (new).
-3. Set the CI package timeout for `internal/core` to 25 min in `.github/workflows/tests.yml`.
-4. Record the three runs in `../verification.md`. CHANGELOG.
+3. Record the three runs in `../verification.md`. CHANGELOG. A change of the CI timeout changes
+   the required check of WDR 004, Decision 3, so it goes on a card of its own (with #960).
 
 ## Tests
 
