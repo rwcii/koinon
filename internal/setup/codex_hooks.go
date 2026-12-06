@@ -183,9 +183,15 @@ func codexHook(o Options, report *Report) error {
 	entry := "Codex SessionStart hook in " + path
 	if changed {
 		report.Changed = append(report.Changed, entry)
-		report.Note = "Codex asks to review the new SessionStart hook at its next start: trust it, so that the address moves at the first turn after /clear."
 	} else {
 		report.Unchanged = append(report.Unchanged, entry)
+	}
+	before := len(report.Changed)
+	if err := codexAsk.install(o.Binary, path, "Codex", report); err != nil {
+		return err
+	}
+	if changed || len(report.Changed) > before {
+		report.Note = "Codex asks to review its new Koinon hooks at its next start: trust them, so that the address moves at the first turn after /clear and, in a session registered with Koinon, request_user_input is denied with a pointer to the decision board."
 	}
 	// The retired Python runtime's instructions leave the Codex AGENTS.md (#487).
 	instructions := filepath.Join(root, "AGENTS.md")
@@ -224,5 +230,5 @@ func removeCodexHook(o Options, report *Report) error {
 	} else {
 		report.Unchanged = append(report.Unchanged, "Codex SessionStart hook in "+path+" (absent, or not the one setup wrote)")
 	}
-	return nil
+	return codexAsk.remove(o.Binary, path, "Codex", report)
 }

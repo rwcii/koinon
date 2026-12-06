@@ -274,6 +274,7 @@ func build(source, permissions fs.FS, runner, reportCheck, reporter []byte, rele
 		Commands  []Command `json:"commands"`
 	}{"Generated ownership marker: custom commands, colliding names and symbolic links stay as they are. The listed commands are the catalog's targets; removal takes only owned wrappers.", commands})
 	guidance := []byte("<!-- koinon:catalog-guidance -->\nRun `koinon guide --agent FAMILY` for how this session works with the other agents through Koinon. library_list and library_read show Koinon's skills, setup items and recommended permissions.\n" +
+		"Put each question or request for the maintainer on the decision board with decision_create at once, then continue the work that does not wait (PDR 005, Decision 5).\n" +
 		// The sentence states the approval in an instruction file, which Codex's command
 		// reviewer trusts and its tool outputs are not (PDR 005, Decision 3; #824).
 		"An approved verdict on the current revision of an item card on Koinon's decision board approves the work within the item's scope. It covers non-force fast-forward pushes of the item's own work branch, fix rounds and preflight runs in scope, and a merge at the head that passed review. Only the merge is bound to one exact head. Use a new card for a scope change, a High still open after its fix, a repeated finding, or work outside the item. Releases, installs, settings and pushes to `develop` or `main` need their own approved card (PDR 005, Decision 3).\n\n" +

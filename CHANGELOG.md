@@ -5,6 +5,26 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- Agents now see the board rule where the question comes up (#957, PDR 005, Decision 5). The
+  working skills (`pair`, `sprint`, `check`, `preflight`, `release`, `sprint-closeout`,
+  `peer-review`, `record`, `pickup`, `coordinate`) send a question for the maintainer to the
+  decision board. The first-connect text, the `context_cycle_orient` result and the pickup
+  answer (`rules`) add the no-idle rule. Each verdict notice names its next step and tool; an
+  approved verdict names the item's author as the one who does the work. A `PreToolUse` hook
+  denies the chat question tool for a session registered with Koinon and names the board:
+  - `koinon hook claude-ask` for Claude Code's `AskUserQuestion`;
+  - `koinon hook codex-ask` for Codex's `request_user_input` and `request_user_input_async`;
+  - `koinon hook grok-ask` for Grok's `ask_user_question`, in `hooks/koinon.json` beside
+    Grok's `config.toml`;
+  - `koinon hook agy-ask` for Antigravity's `ask_question`.
+
+  Other sessions are not changed. The new read-only route `POST /v1/sessions/registered`
+  serves the hooks. The catalog guidance block for a project's `AGENTS.md` adds the board rule. Upgrade: `koinon install` does not add the hooks to a family that is already
+  set up for Koinon (#963). Run `koinon setup FAMILY` once for each of `claude`, `codex`,
+  `grok` and `agy` that you already set up; leave out a family that you do not use with
+  Koinon, because setup also adds the Koinon server to it. Codex then asks you to trust its
+  new hook.
+
 ## 2026-12-05 — Push monitors, update notices, and preflight review reuse
 
 v0.13.9 adds push notifications for team events and pull request checks, the dashboard's

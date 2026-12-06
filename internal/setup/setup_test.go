@@ -162,7 +162,7 @@ func TestSetupEachFamilyAndRepeat(t *testing.T) {
 		t.Run(family, func(t *testing.T) {
 			cli, state, log := syntheticCLI(t, family)
 			o := Options{Family: family, CLI: cli, Binary: binary, StateDir: filepath.Join(t.TempDir(), "state"),
-				ClaudeConfig: filepath.Join(t.TempDir(), "claude"), AgyRoot: filepath.Join(t.TempDir(), "agy"), Opencode: xdgOpenCode(t, t.TempDir())}
+				ClaudeConfig: filepath.Join(t.TempDir(), "claude"), AgyRoot: filepath.Join(t.TempDir(), "agy"), Opencode: xdgOpenCode(t, t.TempDir()), GrokHome: filepath.Join(t.TempDir(), "grok")}
 			report, err := Run(context.Background(), o)
 			if err != nil || len(report.Changed) == 0 || report.CLI != cli {
 				t.Fatalf("first run: %+v %v", report, err)
