@@ -840,7 +840,10 @@ explicit notice of the consequence (larger requests, more cost, and higher laten
 It writes the key only when accepted and leaves any existing value untouched.
 
 `koinon setup codex` also adds a SessionStart hook, `'BINARY' hook codex-session-start`, to
-`$CODEX_HOME/hooks.json` (default `~/.codex/hooks.json`). Setup and removal use guarded settings
+`$CODEX_HOME/hooks.json` (default `~/.codex/hooks.json`). It also adds a `PreToolUse` group with the matcher
+`^(request_user_input|request_user_input_async)$`, `'BINARY' hook codex-ask`, which denies
+Codex's question tools for a session registered with Koinon and names the decision board, as
+the Claude hook does (#957). Setup and removal use guarded settings
 writes that keep every other hook: unsafe paths — a symbolic link (`settings_symlink`) or a
 non-regular, non-owned, or oversized file (`settings_unsafe`) — are refused before replacement,
 and a detected conflicting edit (`settings_conflict`) is kept (PDR 003, Decision 4; #904); if

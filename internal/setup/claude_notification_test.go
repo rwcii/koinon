@@ -108,7 +108,7 @@ func TestClaudeNotificationHookSetupAndRemove(t *testing.T) {
 	if err := claudeHook(o, &report); err != nil {
 		t.Fatalf("claudeHook: %v", err)
 	}
-	if len(report.Changed) != 2 || !strings.Contains(report.Changed[0], "Claude Notification hook") || !strings.Contains(report.Changed[1], "Claude AskUserQuestion hook") {
+	if len(report.Changed) != 2 || !strings.Contains(report.Changed[0], "Claude Notification hook") || !strings.Contains(report.Changed[1], "Claude question hook") {
 		t.Fatalf("unexpected changed: %+v", report.Changed)
 	}
 	data, err := os.ReadFile(path)
@@ -125,7 +125,7 @@ func TestClaudeNotificationHookSetupAndRemove(t *testing.T) {
 	if parsed.StatusLine["command"] != "/usr/local/bin/status" {
 		t.Fatalf("statusLine lost: %+v", parsed.StatusLine)
 	}
-	if pre := parsed.Hooks["PreToolUse"]; len(pre) != 2 || !sameJSON(pre[1], claudeAskHookGroup(o.Binary)) {
+	if pre := parsed.Hooks["PreToolUse"]; len(pre) != 2 || !sameJSON(pre[1], claudeAsk.group(o.Binary)) {
 		t.Fatalf("PreToolUse: user group lost or ask hook missing: %+v", pre)
 	}
 	notifs := parsed.Hooks["Notification"]

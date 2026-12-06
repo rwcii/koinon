@@ -89,8 +89,8 @@ func TestClaudeAskDeniesOnlyForRegisteredSessions(t *testing.T) {
 }
 
 func TestClaudeAskHookGroupForm(t *testing.T) {
-	group := claudeAskHookGroup("/opt/koinon/bin/koinon")
-	if !koinonAskHookGroup(group) {
+	group := claudeAsk.group("/opt/koinon/bin/koinon")
+	if !claudeAsk.koinon(group) {
 		t.Fatalf("setup's own group not recognized: %s", group)
 	}
 	for _, user := range []string{
@@ -98,8 +98,52 @@ func TestClaudeAskHookGroupForm(t *testing.T) {
 		`{"matcher":"Bash","hooks":[{"type":"command","command":"'/opt/koinon/bin/koinon' hook claude-ask","timeout":10}]}`,
 		`{"hooks":[{"type":"command","command":"'/opt/koinon/bin/koinon' hook claude-ask","timeout":10}]}`,
 	} {
-		if koinonAskHookGroup(json.RawMessage(user)) {
+		if claudeAsk.koinon(json.RawMessage(user)) {
 			t.Errorf("user group recognized as Koinon's: %s", user)
 		}
+	}
+}
+
+func TestCodexAskDeniesQuestionTools(t *testing.T) {
+	var bodies []map[string]any
+	var mu sync.Mutex
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		mu.Lock()
+		bodies = append(bodies, body)
+		mu.Unlock()
+		_, _ = w.Write([]byte(`{"ok":true,"registered":true}`))
+	}))
+	defer server.Close()
+	stateDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(stateDir, "secret"), []byte(strings.Repeat("a", 64)), 0600); err != nil {
+		t.Fatal(err)
+	}
+	env := HookEnv{Getenv: func(k string) string {
+		switch k {
+		case "KOINON_STATE_DIR":
+			return stateDir
+		case "KOINON_DAEMON_ADDRESS":
+			return server.Listener.Addr().String()
+		}
+		return ""
+	}, Now: time.Now}
+	for _, tool := range []string{"request_user_input", "request_user_input_async"} {
+		var out bytes.Buffer
+		CodexAsk(strings.NewReader(`{"session_id":"synthetic-thread","tool_name":"`+tool+`"}`), &out, env)
+		if !strings.Contains(out.String(), `"permissionDecision":"deny"`) || !strings.Contains(out.String(), "decision_create") {
+			t.Errorf("%s: %q", tool, out.String())
+		}
+	}
+	var out bytes.Buffer
+	CodexAsk(strings.NewReader(`{"session_id":"synthetic-thread","tool_name":"shell"}`), &out, env)
+	if out.Len() != 0 {
+		t.Errorf("other tool: %q", out.String())
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(bodies) != 2 || bodies[0]["family"] != "codex" || bodies[0]["claude_reporter"] != nil {
+		t.Fatalf("lookups: %+v", bodies)
 	}
 }

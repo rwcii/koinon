@@ -187,6 +187,9 @@ func codexHook(o Options, report *Report) error {
 	} else {
 		report.Unchanged = append(report.Unchanged, entry)
 	}
+	if err := codexAsk.install(o.Binary, path, "Codex", report); err != nil {
+		return err
+	}
 	// The retired Python runtime's instructions leave the Codex AGENTS.md (#487).
 	instructions := filepath.Join(root, "AGENTS.md")
 	result, err := core.RemoveRetiredCodexBlocks(instructions)
@@ -224,5 +227,5 @@ func removeCodexHook(o Options, report *Report) error {
 	} else {
 		report.Unchanged = append(report.Unchanged, "Codex SessionStart hook in "+path+" (absent, or not the one setup wrote)")
 	}
-	return nil
+	return codexAsk.remove(o.Binary, path, "Codex", report)
 }
