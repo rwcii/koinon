@@ -12,7 +12,8 @@ into a dated release section when promoted to `main`.
   the no-idle rule. Each verdict notice names its next step and tool. `koinon setup claude` adds
   a `PreToolUse` hook, `koinon hook claude-ask`, that denies `AskUserQuestion` for a session
   registered with Koinon and names the board; `koinon setup codex` adds `koinon hook
-  codex-ask` for `request_user_input` and `request_user_input_async`. Other sessions are not
+  codex-ask` for `request_user_input` and `request_user_input_async`. Grok Build runs the Claude group for
+  its `ask_user_question` tool and is looked up by `GROK_SESSION_ID`. Other sessions are not
   changed. The new
   read-only route `POST /v1/sessions/registered` serves the hook. The catalog guidance block
   for a project's `AGENTS.md` adds the board and no-idle rules.
