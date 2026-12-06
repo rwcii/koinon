@@ -21,17 +21,18 @@ run an approved command through `koinon verdict exec` with no prompt.
    #933), rebased on develop. Add the read-only commands of #923 and of the 2026-12-06 report
    on #930 (`cat`, `ls`, `wc`, `tail`, `sed -n`, `sha256sum`, `git show`, `git ls-tree`,
    `git rev-parse`, `git merge-base`), the `git -C PATH` form, and the cycle's own writes inside
-   `_handoff/`. No rule for `python`, `curl` or another program that runs any code (the
-   maintainer, 2026-12-04, on #930: defaults cover general development needs only).
-   `gh pr comment` and `gh pr review` publish, so they need a board decision before they go in.
+   `_handoff/`. The maintainer on #930, 2026-12-04: "be very careful adding these kinds of
+   rules and permissions to the general project rules that are placed on projects using koinon
+   in their development process." So `python`, `curl` and `gh pr comment` or `gh pr review` are
+   not added to the default without the maintainer's decision on a card.
 4. Codex (#937): `codexVerdictRule` exists (`internal/setup/permissions.go:152, 528`). Find why
    `koinon install --plan` reports "current" when `$CODEX_HOME/rules/` has no Koinon rules file,
    and make the plan report it and install write it (this chunk's section of the shared
    `internal/install/plan.go`, lines 170 to 189, and `plan_setup_test.go`).
 5. `agents/skills/peer-tmux/`: command rows for Grok, agy and OpenCode (#958 area A, A-2).
 6. Check reviewer A's findings A-3, A-5, A-6, A-7 and A-8 one by one (all listed in #961); fix
-   each that is true. A-8 changes the catalog guidance block in the shared
-   `internal/library/catalog.go` section that chunk 01 does not change.
+   each that is true. A-8 changes the branch-name sentence of the catalog guidance block in the
+   shared `internal/library/catalog.go`, a sentence that chunk 01 does not change.
 7. Records: PDR 003 with the rule lists and their sources. docs/PERMISSIONS.md, guide
    (shared), CHANGELOG.
 

@@ -27,8 +27,8 @@ Grok question hook call and the agy hook entry, 02 the Grok rule call, 05 the Op
 `internal/install/plan.go` (02 the Codex rules check), `internal/install/install.go` (08 the
 skill installation), `internal/core/wake.go` (04 `wakeNotice`, 07 the wake loop),
 `internal/core/dashboard.go` (07 the sessions-page calls), `internal/core/routes.go` (01 the
-`/v1/sessions/registered` entry), `internal/library/catalog.go` (01 the adoption item, 02 the
-guidance block); the command dispatch in `cmd/koinon/main.go` (each chunk adds its own entry), the
+`/v1/sessions/registered` entry), `internal/library/catalog.go` (01 the board sentence of the guidance
+block, 02 its branch-name sentence); the command dispatch in `cmd/koinon/main.go` (each chunk adds its own entry), the
 skills README, the generated OpenCode wrappers, the store schema version, and PDR 002 (chunks
 04 and 06 each add their own decision section, 04 after 06). Files marked "(new)" in a chunk do
 not exist at the base. Each chunk adds
