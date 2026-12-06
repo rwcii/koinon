@@ -8,21 +8,27 @@ own card. The release number is the maintainer's decision on the release card.
 
 | Chunk | Complete outcome | Issues | Depends on | Owns |
 | --- | --- | --- | --- | --- |
-| [01 Next action in view](chunks/01-next-action.md) | Each working skill, the first-connect text, pickup and each verdict notice name the next action; questions go on the board; a Claude hook sends AskUserQuestion to the board | #957 | none | `agents/skills/pair/`, `agents/skills/sprint/`, `agents/skills/check/`, `agents/skills/preflight/`, `agents/skills/release/`, `agents/skills/sprint-closeout/`, `agents/skills/peer-review/`, `agents/skills/record/`, `agents/skills/pickup/`, `agents/skills/coordinate/`, `internal/mcp/server.go`, `internal/core/decision_verdicts.go`, `internal/core/context_cycle_orient.go`, `internal/setup/claude_hooks.go`, `internal/setup/ask_hook.go`, `internal/library/catalog.go`, PDR 005 |
+| [01 Next action in view](chunks/01-next-action.md) | Each working skill, the first-connect text, pickup and each verdict notice name the next action; questions go on the board; a Claude hook sends AskUserQuestion to the board | #957 | none | `agents/skills/pair/`, `agents/skills/sprint/`, `agents/skills/check/`, `agents/skills/preflight/`, `agents/skills/release/`, `agents/skills/sprint-closeout/`, `agents/skills/peer-review/`, `agents/skills/record/`, `agents/skills/pickup/`, `agents/skills/coordinate/`, `internal/mcp/server.go`, `internal/core/decision_verdicts.go`, `internal/core/context_cycle_orient.go`, `internal/setup/claude_hooks.go`, `internal/setup/ask_hook.go`, `internal/core/session_registered.go`, PDR 005 |
 | [02 Guide and rules agree](chunks/02-rules.md) | Each command that the text tells an agent to run is allowed or named as one that prompts; Grok default rules; Codex runs `koinon verdict exec` | #961, #930, #933, #923, #937 | none | `internal/setup/permissions.go`, `internal/setup/agy_permissions.go`, `internal/setup/grok_permissions.go`, `agents/skills/peer-tmux/`, `internal/contributor/command_rules_test.go`, PDR 003 |
 | [03 Card checks and method](chunks/03-cards.md) | Required Context, `changes` and `review` fields, the earlier approved text beside a changing card, the card method, the relay rule in `manage` | #955, #956 | none | `internal/core/decisions.go`, `internal/core/decision_form.go`, `internal/core/dashboard_decisions.go`, `internal/core/web/decisions.html`, `internal/mcp/decision_tools.go`, `agents/skills/manage/`, `agents/skills/card/`, PDR 007 |
-| [04 Grok runs alone](chunks/04-grok.md) | Unsent wakes are sent again or reported; Grok dialogs raise alerts; auto-review reads the inbox message as the request | #932, #953, #954 | 02, 06 | `internal/core/wake_grok.go`, `internal/core/cycle_grok.go`, `internal/core/wake_agy.go`, `internal/core/wake_notice.go` |
-| [05 Sub-agents keep off the address](chunks/05-subagents.md) | An agy or OpenCode sub-agent never takes its parent's address | #934, #935 | none | `internal/core/succession.go`, `internal/mcp/tools.go`, PDR 001 |
+| [04 Grok runs alone](chunks/04-grok.md) | Unsent wakes are sent again or reported; Grok dialogs raise alerts; auto-review reads the inbox message as the request | #932, #953, #954 | 02, 06 | `internal/core/wake_grok.go`, `internal/core/cycle_grok.go`, `internal/core/wake_agy.go` |
+| [05 Sub-agents keep off the address](chunks/05-subagents.md) | An agy or OpenCode sub-agent never takes its parent's address | #934, #935 | none | `internal/core/succession.go`, PDR 001 |
 | [06 Monitors are correct](chunks/06-monitors.md) | Team alerts only for members, rate-limited; a documented reset of a bad subscription row | #952, #946 | none | `internal/core/monitor.go` |
-| [07 Daemon CPU](chunks/07-cpu.md) | Profiled; signal-driven wake and cycle passes; no pane capture for hook families; fewer status-line and observe wakes; batched sessions-page reads | #959, #928, #931 | 04 | `internal/core/wake.go`, `internal/core/pane_watch.go`, `internal/core/context_cycle_controller.go`, `internal/mcp/observe.go`, `internal/setup/hooks.go` |
-| [08 Token load](chunks/08-tokens.md) | Shorter tool text, a core guide with sections on demand, one listing per skill, byte budgets | #915 | 01, 02, 03, 05 | `internal/mcp/tools.go`, `internal/install/`, `internal/contributor/token_budget_test.go` |
-| [09 Test time](chunks/09-tests.md) | `internal/core` race tests finish inside a fixed budget | #905 | 01, 02, 03, 04, 05, 06, 07, 08 | `internal/core/testmain_test.go` |
+| [07 Daemon CPU](chunks/07-cpu.md) | Profiled; signal-driven wake and cycle passes; no pane capture for hook families; fewer status-line and observe wakes; batched sessions-page reads | #959, #928, #931 | 04 | `internal/core/pane_watch.go`, `internal/core/context_cycle_controller.go`, `internal/core/context_policy.go`, `internal/mcp/observe.go`, `internal/setup/hooks.go` |
+| [08 Token load](chunks/08-tokens.md) | Shorter tool text, a core guide with sections on demand, one listing per skill, byte budgets | #915 | 01, 02, 03, 05 | `internal/mcp/work_tools.go`, `internal/install/`, `internal/contributor/token_budget_test.go` |
+| [09 Test time](chunks/09-tests.md) | `internal/core` race tests finish inside a fixed budget | #905 | 01, 02, 03, 04, 05, 06, 07, 08 | `internal/core/testmain_test.go`, `.github/workflows/tests.yml` |
 
 Shared files are not owned: CHANGELOG.md, README.md, docs/USAGE.md, docs/PERMISSIONS.md,
-PROTOCOL.md, `internal/setup/guide.go` and `internal/setup/setup.go` (each chunk changes its own
-section), the command dispatch in `cmd/koinon/main.go` (each chunk adds its own entry), the
+PROTOCOL.md, and these files in which each chunk changes only its own named section:
+`internal/setup/guide.go` (each chunk its own guide section), `internal/setup/setup.go` (02 the
+Grok rule call, 05 the OpenCode plugin source), `internal/mcp/tools.go` (05 the sub-agent marker,
+08 the tool descriptions), `internal/core/wake.go` (04 `wakeNotice`, 07 the wake loop),
+`internal/core/dashboard.go` (07 the sessions-page calls), `internal/core/routes.go` (01 the
+`/v1/sessions/registered` entry), `internal/library/catalog.go` (01 the adoption item, 02 the
+guidance block); the command dispatch in `cmd/koinon/main.go` (each chunk adds its own entry), the
 skills README, the generated OpenCode wrappers, the store schema version, and PDR 002 (chunks
-04 and 06 each add their own decision section, 04 after 06). Each chunk adds
+04 and 06 each add their own decision section, 04 after 06). Files marked "(new)" in a chunk do
+not exist at the base. Each chunk adds
 its own lines there, and merges develop before its head is frozen. An owned directory owns
 every file under it.
 

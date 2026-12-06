@@ -11,12 +11,12 @@ run an approved command through `koinon verdict exec` with no prompt.
 
 ## Work
 
-1. `internal/contributor/command_rules_test.go`: list the commands in the guide and the skills
+1. `internal/contributor/command_rules_test.go` (new): list the commands in the guide and the skills
    for each family; compare with the installed rules.
 2. `internal/setup/permissions.go`: add `monitor` and the read-only `sessions` forms, or change
    the guide text "need no approval"; remove the dead Claude `cycle-status`, `cycle-ready`,
    `cycle-pickup` rules (the binary refuses them for Claude).
-3. `internal/setup/grok_permissions.go`: the Grok default rules. Start from the
+3. `internal/setup/grok_permissions.go` (new): the Grok default rules. Start from the
    `fix/930-grok-readonly-rules` commits (read-only `koinon` commands, web search and fetch,
    #933), rebased on develop. Add the read-only commands of #923 and of the 2026-12-06 report
    on #930 (`cat`, `ls`, `wc`, `tail`, `sed -n`, `sha256sum`, `git show`, `git ls-tree`,
@@ -24,9 +24,13 @@ run an approved command through `koinon verdict exec` with no prompt.
    `_handoff/`. No rule for `python`, `curl` or another program that runs any code (the
    maintainer, 2026-12-04, on #930: defaults cover general development needs only).
    `gh pr comment` and `gh pr review` publish, so they need a board decision before they go in.
-4. `internal/setup/agy_permissions.go`: the Codex rule for `koinon verdict exec` (#937).
+4. Codex (#937): `codexVerdictRule` exists (`internal/setup/permissions.go:152, 528`). Find why
+   `koinon install --plan` reports "current" when `$CODEX_HOME/rules/` has no Koinon rules file,
+   and make the plan report it and install write it.
 5. `agents/skills/peer-tmux/`: command rows for Grok, agy and OpenCode (#958 area A, A-2).
-6. Check reviewer A's findings A-3, A-5, A-6 and A-7 one by one; fix each that is true.
+6. Check reviewer A's findings A-3, A-5, A-6, A-7 and A-8 one by one (all listed in #961); fix
+   each that is true. A-8 changes the catalog guidance block in the shared
+   `internal/library/catalog.go` section that chunk 01 does not change.
 7. Records: PDR 003 with the rule lists and their sources. docs/PERMISSIONS.md, guide
    (shared), CHANGELOG.
 

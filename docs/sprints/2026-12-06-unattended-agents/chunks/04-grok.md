@@ -12,18 +12,20 @@ An unsent wake is sent again or reported as failed. A Grok permission dialog rai
 
 1. `internal/core/wake_grok.go`: after Enter, check that the notice left the input box. If not,
    send Enter again, or Tab then Enter when the footer shows `accept suggestion`; stop after a
-   fixed number of tries; report a still-unsent wake as a failed delivery with a reason and a
+   3 tries; report a still-unsent wake as a failed delivery with a reason and a
    pane alert for the team lead. Start from `fix/932-grok-wake-unsent` (259174c9) and change
    its ghost-suggestion rule so that Koinon's own unsent notice is not read as an empty box.
 2. `internal/core/cycle_grok.go`: `grokDialog` finds both auto-review forms (fixtures from the
    #954 captures).
 3. #953: check whether Grok auto-review reads a project or user instruction. If it does, setup
    writes a rule that a verified inbox message is the request for the turn. If it does not,
-   change the Grok wake text (move `wakeNotice` into `internal/core/wake_notice.go`) within
+   change the Grok wake text (`wakeNotice`, a shared section of `internal/core/wake.go` that
+   chunk 07 does not change) within
    ADR 001, Decision 3 (content-free), and update the agy matcher in
    `internal/core/wake_agy.go`.
 4. Records: PDR 002 (shared; after chunk 06's section). CHANGELOG.
-5. Live check on this computer, recorded in `../verification.md`.
+5. Live check with a disposable Grok session in a temporary synthetic repository and a
+   synthetic peer, recorded in `../verification.md` with synthetic names only.
 
 ## Tests
 

@@ -10,13 +10,16 @@ a documented reset.
 
 ## Work
 
-1. `internal/core/monitor.go`, `onObservationMonitor`: take the members from the team's
-   participants (or the subscription's member list), not from every session in the
-   repository. Rate-limit `member_idle` for each member.
-2. A reset for an invalid `monitor.subscriptions.v1` row (a `koinon monitor reset` entry in the
-   shared dispatch, or a `koinon recover` step), with its event and its doc.
-3. Records: PDR 002, Decision 5 (shared; before chunk 04). PROTOCOL.md, USAGE, CHANGELOG.
+1. `koinon monitor team start` (and the `monitor` tool) takes the members as participant
+   addresses or peer names; with none, the members are the sessions that share the
+   subscriber's launch ID. The subscription stores the list.
+2. `internal/core/monitor.go`, `onObservationMonitor`: alert only on the stored members; at most
+   one `member_idle` alert for each member in a 5-minute window.
+3. A reset for an invalid `monitor.subscriptions.v1` row (`koinon monitor reset`, in the shared
+   dispatch), with its event and its doc.
+4. Records: PDR 002, Decision 5 (shared; before chunk 04). PROTOCOL.md, USAGE, CHANGELOG.
 
 ## Tests
 
-As in the definition of done, Monitors are correct.
+As in the definition of done, Monitors are correct: two teams, three members each, a
+controlled clock, expected recipients and counts.

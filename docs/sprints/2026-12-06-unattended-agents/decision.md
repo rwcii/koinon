@@ -64,6 +64,7 @@ does that work. PDR 005, Decision 5 records it in the chunk's pull request.
 5. A sub-agent of any family never takes its parent's participant address.
 6. The team monitor alerts only on the team's members, at a bounded rate, and a bad
    subscription row has a documented reset.
-7. Measured on this computer: daemon idle CPU, fixed tokens per session, one managed cycle in
-   tokens, the `internal/core` race test time and a 100-row sessions page. Each is lower than
-   the 2026-12-06 baseline, and a test or budget keeps it from growing again.
+7. Each cost has a fixed base and head command on this computer, a budget and a test or CI
+   guard that keeps it from growing again (see the definition of done, Cost):
+   idle daemon CPU, fixed tokens per session, the orient and pickup output of one managed cycle,
+   the `internal/core` race test time, and the database reads of a 100-row sessions page.

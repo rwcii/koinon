@@ -24,18 +24,20 @@ and the agent continues the work that does not wait.
    the board rule and the no-idle rule.
 4. `internal/core/decision_verdicts.go`: each verdict notice names its next step. Approved: do
    the work and run the command, then `decision_close`. Declined: stop that action, then
-   `decision_ack`. Feedback stays as it is. Acknowledged fyi: `decision_ack`.
-5. `internal/setup/ask_hook.go` and `internal/setup/claude_hooks.go`: `koinon hook claude-ask`,
+   `decision_ack`. Task completed: continue the work that waited, then `decision_ack`. Feedback
+   stays as it is. Acknowledged fyi and dismissed: `decision_ack`.
+5. `internal/setup/ask_hook.go` (new) and `internal/setup/claude_hooks.go`: `koinon hook claude-ask`,
    a Claude Code PreToolUse hook with the matcher `AskUserQuestion`. When the session is
    registered with the daemon, it denies the call with: "Put this question on the decision
    board with decision_create, then continue the work that does not wait." In every other
    case it prints nothing and the call goes on. Setup and uninstall keep the person's own
-   hooks. Add the `hook claude-ask` entry to `cmd/koinon/main.go` (shared dispatch).
+   hooks. Add the `hook claude-ask` entry to `cmd/koinon/main.go` (shared dispatch). The hook reads
+   the read-only daemon route `/v1/sessions/registered` (`internal/core/session_registered.go`,
+   new; route entry in the shared `internal/core/routes.go`; PROTOCOL.md).
 6. Other families: check each host for an equivalent tool and a hook point. Add the hook
    where one exists; file one issue for each gap.
 7. `internal/library/catalog.go`: an adoption item with a short board rule for a project's
-   agent instructions, which the project accepts or declines. Also remove the hard-coded
-   `develop`/`main` from the catalog guidance block (#958 area A, A-8).
+   agent instructions, which the project accepts or declines.
 8. Records: PDR 005, Decision 5 gets the 2026-12-06 decision with the maintainer's words.
    Guide (shared): the Decisions section names the hook and the no-idle rule. CHANGELOG.
 

@@ -5,24 +5,26 @@ Cites `../decision.md` (acceptance 7) and `../definition-of-done.md` (Cost). Iss
 
 ## Outcome
 
-The idle daemon and its helpers use less CPU, measured before and after on this computer.
+The idle daemon meets the two idle budgets in the definition of done, and the sessions page
+reads a fixed number of times for 100 rows.
 
 ## Work
 
-1. Profile `koinon serve` (CPU profile over at least 1 hour of normal use) and record the top
-   costs in `../verification.md` before any change.
-2. `internal/core/wake.go` (1 s ticker, line 661) and
-   `internal/core/context_cycle_controller.go` (1 s ticker, line 1471): run the pass on a
+1. Base: run the idle-work test and the idle-CPU command of the definition of done at the
+   sprint's base and record both. Profile `koinon serve` in the same setup to order the work.
+2. The wake pass (the loop section of the shared `internal/core/wake.go`, 1 s ticker at line
+   661) and `internal/core/context_cycle_controller.go` (1 s ticker at line 1471): run on a
    signal from the write path, with a slow fallback tick.
 3. `internal/core/pane_watch.go`: skip the screen capture for a family that reports its waits
    by hook; cache the pane proof between ticks.
 4. `internal/mcp/observe.go` (5 s loop in each `koinon mcp` process) and the Claude status line
    in `internal/setup/hooks.go` (3 processes every 30 s): reduce the work per wake.
-5. Sessions page (#928, #931): batch the per-row `CycleDialogOf` and `contextCycleProbe` reads in
-   `internal/core/context_cycle_controller.go`; extend the test to a 100-row page with
-   `waiting_prompt` rows.
-6. CHANGELOG. Only the measured top costs change; each change keeps its existing tests.
+5. Sessions page (#928, #931): batch the per-row `CycleDialogOf` and `contextCycleProbe`
+   (`internal/core/context_policy.go:403`) reads, called from the shared
+   `internal/core/dashboard.go` lines 523 and 621.
+6. Head: run the same two measures; both budgets must pass. CHANGELOG.
 
 ## Tests
 
-As in the definition of done, Cost.
+As in the definition of done, Cost: the idle-work test and the 100-row page test carry their
+counts as limits.

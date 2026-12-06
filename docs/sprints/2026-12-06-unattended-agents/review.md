@@ -5,3 +5,13 @@ hash with `peer-review` (WDR 003).
 
 | Finding | Severity | Disposition |
 | --- | --- | --- |
+| Round 1, `codex-koinon` at c3eb7fb2: reject | | |
+| card-timing: chunk 03 delayed card filing for checks; PDR 005, Decision 5 requires filing at once | High | Fixed. Filing stays "at once"; the check and review are revisions of the filed card, shown by `review`. A contributor test keeps "at once" (chunk 03, DoD). |
+| ownership: `tools.go` (05, 08), `wake.go` (04, 07) and `decision_tools.go` (03, 08) had two owners | High | Fixed. `tools.go`, `wake.go`, `dashboard.go`, `routes.go`, `setup.go` and `catalog.go` are shared, with each chunk's section named; the card form moves out of the tool schemas in 03, so 08 does not change `decision_tools.go`. |
+| cost-gates: no fixed base, budget or guard for each cost; 07 conditional on the profile | High | Fixed. DoD Cost has one command, budget and guard for each measure; 07 must meet both idle budgets, and the profile orders the work only. |
+| succession: risk to legitimate `same_host` successors; only three families tested | Medium | Fixed. 05 changes only which callers are marked; PDR 001, Decision 4 stays; a positive control next to each refusal; a check of each of the six families. |
+| verdict-coverage: no task `completed` case; no checks for wake, inbox and refusal text | Medium | Fixed. DoD lists each event with its text and check, and a case for each verdict value. |
+| base-citations: wrong marker line; the Codex rule exists; sessions-page call sites | Medium | Fixed. `tools.go` line 449; #937's gap is `install --plan` reporting "current" without the rules file; `dashboard.go` 523 and 621 and `context_policy.go` 403. |
+| synthetic-evidence: live pane captures in tracked text; no roster, window or fixture for 06 | Medium | Fixed. The Grok live check uses a disposable session in a synthetic repository; 06 has the roster source, a 5-minute window and a two-team fixture with counts. |
+| scope-957: 01 removed the catalog branch names (A-8), outside the approved card | Medium | Fixed. A-8 moves to chunk 02 under #961, which is in the approved scope. |
+| New paths not marked | Note | Fixed. Each is marked "(new)". |
