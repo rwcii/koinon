@@ -43,9 +43,9 @@ and the agent continues the work that does not wait.
    `PreToolUse` event). The
    OpenCode hook is implemented and tested in chunk 05, which owns the plugin section. File
    one issue for each family with no hook point.
-7. `internal/library/catalog.go`: the board rule and the no-idle rule in the catalog guidance
-   block (`setup.guidance`), the item that a project adopts or declines for its agent
-   instructions.
+7. `internal/library/catalog.go`: the board rule (not the no-idle rule, which items 2 and 3
+   place) in the catalog guidance block (`setup.guidance`), the item that a project adopts or
+   declines for its agent instructions.
 8. Records: PDR 005, Decision 5 gets the 2026-12-06 decision with the maintainer's words.
    Guide (shared): the Decisions section names the hook and the no-idle rule. CHANGELOG.
 

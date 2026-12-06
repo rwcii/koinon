@@ -37,8 +37,9 @@ The text in view at each event, and its check:
   `~/.gemini/config/hooks.json`) get the same hook and test in chunk 01. The OpenCode hook and
   its test are in chunk 05. Each family with no hook point gets an issue.
 - The catalog guidance block (`setup.guidance`, which a project adopts or declines) has the
-  board rule and the no-idle rule; a contributor test reads it for each family. Setup edits no
-  project file.
+  board rule only (approved item 6; the no-idle rule is checked at first connect and after a
+  context cycle); a contributor test reads it for each family. Setup edits no project
+  file.
 
 ## Card checks and method (chunk 03; acceptance 2)
 
