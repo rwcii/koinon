@@ -36,8 +36,9 @@ The text in view at each event, and its check:
   `GROK_SESSION_ID`) and agy (`ask_question`, `PreToolUse` in Koinon's entry of
   `~/.gemini/config/hooks.json`) get the same hook and test in chunk 01. The OpenCode hook and
   its test are in chunk 05. Each family with no hook point gets an issue.
-- The adoption item: `library_list` shows it, and `library_state` reports it as an item that
-  the project can accept or decline. Setup edits no project file.
+- The catalog guidance block (`setup.guidance`, which a project adopts or declines) has the
+  board rule and the no-idle rule; a contributor test reads it for each family. Setup edits no
+  project file.
 
 ## Card checks and method (chunk 03; acceptance 2)
 
@@ -64,7 +65,8 @@ The text in view at each event, and its check:
 - The dead Claude `cycle-*` rules are gone, or the binary accepts those commands for Claude.
 - Grok: the default rules are written into a temporary Grok `config.toml`, merged with the
   person's rules, and contain only read-only commands, web search and fetch, and the cycle's
-  writes inside `_handoff/`. No rule allows a program that runs any code (`python`, `curl`).
+  writes inside `_handoff/`. No rule allows `python` or `curl` without the maintainer's card
+  (#930, 2026-12-04).
   The `git -C PATH` form matches. #923's read-only pickup commands match.
 - Codex (#937): the rule `codexVerdictRule` already exists (`internal/setup/permissions.go:152,
   528`). The gap is that `koinon install --plan` reports "current" when `$CODEX_HOME/rules/`
