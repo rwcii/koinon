@@ -131,16 +131,11 @@ func removeAgyHook(o Options, report *Report) error {
 		}
 		root = filepath.Join(home, ".gemini", "config")
 	}
-	want, err := json.Marshal(map[string]any{"Stop": []map[string]any{{
-		"type": "command", "command": quote(o.Binary) + " hook agy-stop", "timeout": 10,
-	}}})
-	if err != nil {
-		return err
-	}
+	current, old := agyHookEntry(o.Binary), agyStopOnlyEntry(o.Binary)
 	path := filepath.Join(root, "hooks.json")
 	changed, err := editObject(path, func(members []member) ([]member, bool) {
 		for i, m := range members {
-			if m.key == serverName && sameJSON(m.value, want) {
+			if m.key == serverName && (sameJSON(m.value, current) || sameJSON(m.value, old)) {
 				return append(members[:i:i], members[i+1:]...), true
 			}
 		}
@@ -150,9 +145,9 @@ func removeAgyHook(o Options, report *Report) error {
 		return fmt.Errorf("agy hooks: %w", err)
 	}
 	if changed {
-		report.Changed = append(report.Changed, "agy Stop hook in "+path)
+		report.Changed = append(report.Changed, "agy Stop and question hooks in "+path)
 	} else {
-		report.Unchanged = append(report.Unchanged, "agy Stop hook in "+path+" (absent, or not the one setup wrote)")
+		report.Unchanged = append(report.Unchanged, "agy Stop and question hooks in "+path+" (absent, or not the one setup wrote)")
 	}
 	return nil
 }

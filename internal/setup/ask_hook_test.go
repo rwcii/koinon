@@ -248,3 +248,58 @@ func TestGrokAskHookSetupAndRemove(t *testing.T) {
 		t.Fatalf("after removal: %s", data)
 	}
 }
+
+func TestAgyAskDeniesAskQuestion(t *testing.T) {
+	env, seen, _ := askServer(t, "synthetic-conversation")
+	var out bytes.Buffer
+	// agy input: camelCase protojson with conversationId and toolCall (agy 1.5.25 hooks docs).
+	AgyAsk(strings.NewReader(`{"conversationId":"synthetic-conversation","hookEventName":"PreToolUse","toolCall":{"id":"1","name":"ask_question","args":{}}}`), &out, env)
+	var reply struct{ Decision, Reason string }
+	if err := json.Unmarshal(out.Bytes(), &reply); err != nil || reply.Decision != "deny" || !strings.Contains(reply.Reason, "decision_create") {
+		t.Fatalf("agy question not denied: %q %v", out.String(), err)
+	}
+	if b := seen(); len(b) != 1 || b[0]["family"] != "agy" || b[0]["session_id"] != "synthetic-conversation" {
+		t.Fatalf("lookup: %+v", b)
+	}
+	for name, input := range map[string]string{
+		"unregistered": `{"conversationId":"synthetic-other","toolCall":{"name":"ask_question"}}`,
+		"other tool":   `{"conversationId":"synthetic-conversation","toolCall":{"name":"run_command"}}`,
+	} {
+		out.Reset()
+		AgyAsk(strings.NewReader(input), &out, env)
+		if out.Len() != 0 {
+			t.Errorf("%s: wrote %q", name, out.String())
+		}
+	}
+}
+
+func TestAgyHookEntryKeepsStopAndRemovesOldForm(t *testing.T) {
+	root := t.TempDir()
+	o := Options{Binary: "/opt/koinon/bin/koinon", AgyRoot: root}
+	path := filepath.Join(root, "hooks.json")
+	user := `{"run-command-gate":{"PreToolUse":[{"matcher":"run_command","hooks":[{"type":"command","command":"gate.sh"}]}]}}`
+	os.WriteFile(path, []byte(user), 0600)
+	report := Report{}
+	if err := agyHook(o, &report); err != nil {
+		t.Fatal(err)
+	}
+	data, _ := os.ReadFile(path)
+	var file map[string]map[string][]json.RawMessage
+	if err := json.Unmarshal(data, &file); err != nil || len(file["koinon"]["Stop"]) != 1 || len(file["koinon"]["PreToolUse"]) != 1 ||
+		!agyAsk.koinon(file["koinon"]["PreToolUse"][0]) || len(file["run-command-gate"]["PreToolUse"]) != 1 {
+		t.Fatalf("setup: %s %v", data, err)
+	}
+	removed := Report{}
+	if err := removeAgyHook(o, &removed); err != nil || len(removed.Changed) != 1 {
+		t.Fatalf("remove: %+v %v", removed, err)
+	}
+	if data, _ := os.ReadFile(path); strings.Contains(string(data), "koinon") || !strings.Contains(string(data), "gate.sh") {
+		t.Fatalf("after removal: %s", data)
+	}
+	// An entry from before #957 (Stop only) is still Koinon's to remove.
+	os.WriteFile(path, []byte(`{"koinon":`+string(agyStopOnlyEntry(o.Binary))+`}`), 0600)
+	old := Report{}
+	if err := removeAgyHook(o, &old); err != nil || len(old.Changed) != 1 {
+		t.Fatalf("remove old entry: %+v %v", old, err)
+	}
+}

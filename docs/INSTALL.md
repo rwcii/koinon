@@ -694,7 +694,7 @@ staging files.
   - for OpenCode, which has no remove command, the `mcp.koinon` (OpenCode 1) or
     `mcp.servers.koinon` (OpenCode 2) entry in `opencode.json` or `opencode.jsonc`, both when
     an upgrade left both;
-  - the `agy` Stop hook, and the `agy` status line, whose saved original is restored;
+  - the `agy` Stop and `ask_question` hooks, and the `agy` status line, whose saved original is restored;
   - the Codex SessionStart hook in `$CODEX_HOME/hooks.json` (default `~/.codex/hooks.json`),
     only while it runs this binary;
   - the OpenCode identity plugin;
@@ -876,6 +876,11 @@ you removed with `--remove-status-line`, or that you edited, stays as it is. The
 the install goes on. `koinon install --plan` names `koinon setup FAMILY --binary BINARY` for such
 a family, so the Homebrew text after `brew upgrade` shows it (AGY-STATUSLINE-631 in PDR 003,
 Decision 4).
+
+`koinon setup agy` keeps one `koinon` entry in `~/.gemini/config/hooks.json` with the Stop hook
+and a `PreToolUse` group for `ask_question`, `'BINARY' hook agy-ask` (#957). For the registered
+agy conversation, it denies the question and names the decision board; any other call goes on.
+The file's other entries stay.
 
 `koinon setup grok` also writes `hooks/koinon.json` beside Grok's `config.toml` with a `PreToolUse`
 group for `ask_user_question`, `'BINARY' hook grok-ask` (#957). For the registered Grok session

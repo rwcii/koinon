@@ -14,7 +14,8 @@ into a dated release section when promoted to `main`.
   question tool for a session registered with Koinon and names the board: `koinon hook
   claude-ask` for Claude Code's `AskUserQuestion`, `koinon hook codex-ask` for Codex's
   `request_user_input` and `request_user_input_async`, and `koinon hook grok-ask` for Grok's
-  `ask_user_question` in `~/.grok/hooks/koinon.json`. Other sessions are not changed. The new
+  `ask_user_question` in `~/.grok/hooks/koinon.json`, and `koinon hook agy-ask` for
+  Antigravity's `ask_question`. Other sessions are not changed. The new
   read-only route `POST /v1/sessions/registered` serves the hooks. The catalog guidance block
   for a project's `AGENTS.md` adds the board and no-idle rules.
 

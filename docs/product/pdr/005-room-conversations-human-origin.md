@@ -601,7 +601,7 @@ instructions in the catalog guidance block.
 | Codex CLI 0.174.0 | `request_user_input`, `request_user_input_async` | `PreToolUse` group in `hooks.json`, `koinon hook codex-ask` | Codex `rust-v0.174.0` source, `codex-rs/core/src/tools/registry.rs` and `handlers/request_user_input*.rs`; Codex hooks documentation, PreToolUse |
 | Grok Build 1.0.104 | `ask_user_question` | `PreToolUse` group in `~/.grok/hooks/koinon.json`, `koinon hook grok-ask`; input `sessionId` | Grok user guide `10-hooks.md` (hook files, matcher syntax, input fields, deny output) and `26-config-reference.md` (`features.ask_user_question`) |
 | OpenCode 1.18.35 | `question` | the Koinon plugin's `tool.execute.before` | The names in the installed 1.18.35 binary; the hook and its test come in a later change |
-| Antigravity CLI 1.5.25 | none found | none | A search of the installed binary: `ask_user` is a permission decision of its prompter, not a model tool |
+| Antigravity CLI 1.5.25 | `ask_question` | `PreToolUse` group in Koinon's entry of `~/.gemini/config/hooks.json`, `koinon hook agy-ask`; input `conversationId` and `toolCall` | agy built-in documentation `antigravity-cli/builtin/skills/agy-customizations/docs/hooks.md` and its tool declarations, read by the agy session |
 | DeepSeek | not checked | not checked | The harness is not on the development computer (#962) |
 
 **Reason and scope.** The rule must be in view when the question comes up, not only at the

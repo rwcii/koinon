@@ -29,6 +29,10 @@ var (
 	// Grok Build's question tool, in a hook file under ~/.grok/hooks/ (Grok 1.0.104 user guide,
 	// 10-hooks.md: hook files, matcher syntax, input fields and deny output).
 	grokAsk = askHook{"grok", " hook grok-ask", "ask_user_question", []string{"ask_user_question"}}
+	// Antigravity CLI's question tool, in Koinon's entry of ~/.gemini/config/hooks.json (agy
+	// 1.5.25 built-in hooks documentation: input conversationId and toolCall, deny output
+	// {"decision":"deny","reason":...}).
+	agyAsk = askHook{"agy", " hook agy-ask", "ask_question", []string{"ask_question"}}
 	// Codex's question tools: request_user_input (Plan mode, or Default with its opt-in feature)
 	// and request_user_input_async (Codex CLI 0.174.0).
 	codexAsk = askHook{"codex", " hook codex-ask", "^(request_user_input|request_user_input_async)$",
@@ -129,9 +133,16 @@ func (h askHook) run(in io.Reader, out io.Writer, env HookEnv) {
 		ToolName       string `json:"tool_name"`
 		SessionIDCamel string `json:"sessionId"`
 		ToolNameCamel  string `json:"toolName"`
+		ConversationID string `json:"conversationId"`
+		ToolCall       struct {
+			Name string `json:"name"`
+		} `json:"toolCall"`
 	}
 	if json.Unmarshal(data, &input) != nil {
 		return
+	}
+	if h.family == "agy" {
+		input.SessionID, input.ToolName = input.ConversationID, input.ToolCall.Name
 	}
 	if input.SessionID == "" {
 		input.SessionID = input.SessionIDCamel
@@ -171,6 +182,10 @@ func (h askHook) run(in io.Reader, out io.Writer, env HookEnv) {
 	if json.Unmarshal(reply, &result) != nil || !result.Registered {
 		return
 	}
+	if h.family == "agy" {
+		json.NewEncoder(out).Encode(map[string]string{"decision": "deny", "reason": askHookReason})
+		return
+	}
 	json.NewEncoder(out).Encode(map[string]any{"hookSpecificOutput": map[string]any{
 		"hookEventName":            "PreToolUse",
 		"permissionDecision":       "deny",
@@ -190,4 +205,25 @@ func GrokAsk(in io.Reader, out io.Writer, env HookEnv) { grokAsk.run(in, out, en
 // grokHooksFile is Koinon's own hook file in Grok's global hook directory.
 func grokHooksFile(o Options) string {
 	return filepath.Join(filepath.Dir(grokConfigFile(o)), "hooks", "koinon.json")
+}
+
+// AgyAsk handles Antigravity CLI's PreToolUse hook for ask_question.
+func AgyAsk(in io.Reader, out io.Writer, env HookEnv) { agyAsk.run(in, out, env) }
+
+// agyHookEntry is Koinon's entry in the agy hooks.json: the Stop hook (#512) and the
+// ask_question PreToolUse group (#957).
+func agyHookEntry(binary string) json.RawMessage {
+	return mustJSON(map[string]any{
+		"Stop": []map[string]any{{
+			"type": "command", "command": quote(binary) + " hook agy-stop", "timeout": 10,
+		}},
+		"PreToolUse": []json.RawMessage{agyAsk.group(binary)},
+	})
+}
+
+// agyStopOnlyEntry is the entry that setup wrote before #957; removal still takes it out.
+func agyStopOnlyEntry(binary string) json.RawMessage {
+	return mustJSON(map[string]any{"Stop": []map[string]any{{
+		"type": "command", "command": quote(binary) + " hook agy-stop", "timeout": 10,
+	}}})
 }

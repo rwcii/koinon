@@ -384,7 +384,7 @@ and maintainer keys.
 | `POST /v1/library/list` | Page embedded skill/setup catalog metadata for the active caller's family. |
 | `POST /v1/library/read` | Read one catalog item's canonical content and family-specific metadata. |
 | `POST /v1/sessions/observe` | Record allowlisted observations (model, context, activity, terminal) for an active session; see "Dashboard and session observations". |
-| `POST /v1/sessions/registered` | Read-only: `{family, session_id, claude_reporter?}` returns `registered`, true only for an active, unretired agent session; a post-`/clear` Claude hook is resolved through its host process as for observations. The question-tool hooks of Claude Code, Codex and Grok read it (#957). |
+| `POST /v1/sessions/registered` | Read-only: `{family, session_id, claude_reporter?}` returns `registered`, true only for an active, unretired agent session; a post-`/clear` Claude hook is resolved through its host process as for observations. The question-tool hooks of Claude Code, Codex, Grok and agy read it (#957). |
 | `POST /v1/cycles/agy-witness` | Give one agy status-line conversation with its reporting hook process (`conversation`, `reporter` with `pid` and `start`), kept only for the agy cycle whose pinned host is the reporter's nearest native host; see "agy cycle adapter". |
 | `POST /v1/cycles/grok-witness` | Give one Grok status-line session with its reporting hook process (`conversation` is the session ID; `reporter` with `pid` and `start`), kept only for the Grok cycle whose pinned host is the reporter's nearest native host; see "Grok cycle adapter". |
 | `POST /v1/dashboard/links` | Issue a one-time dashboard login link (`path`, `expires_in`). |
