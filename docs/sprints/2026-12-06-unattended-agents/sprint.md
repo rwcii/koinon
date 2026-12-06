@@ -20,8 +20,9 @@ own card. The release number is the maintainer's decision on the release card.
 
 Shared files are not owned: CHANGELOG.md, README.md, docs/USAGE.md, docs/PERMISSIONS.md,
 PROTOCOL.md, and these files in which each chunk changes only its own named section:
-`internal/setup/guide.go` (each chunk its own guide section), `internal/setup/setup.go` (02 the
-Grok rule call, 05 the OpenCode plugin source), `internal/mcp/tools.go` (05 the sub-agent marker,
+`internal/setup/guide.go` (each chunk its own guide section), `internal/setup/setup.go` (01 the
+Grok question hook call, 02 the Grok rule call, 05 the OpenCode plugin source),
+`internal/setup/remove.go` (01 the Grok question hook removal), `internal/mcp/tools.go` (05 the sub-agent marker,
 06 the `monitor` tool schema and dispatch, 08 the other tool descriptions),
 `internal/install/plan.go` (02 the Codex rules check), `internal/install/install.go` (08 the
 skill installation), `internal/core/wake.go` (04 `wakeNotice`, 07 the wake loop),
