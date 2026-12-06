@@ -21,10 +21,11 @@ run an approved command through `koinon verdict exec` with no prompt.
    #933), rebased on develop. Add the read-only commands of #923 and of the 2026-12-06 report
    on #930 (`cat`, `ls`, `wc`, `tail`, `sed -n`, `sha256sum`, `git show`, `git ls-tree`,
    `git rev-parse`, `git merge-base`), the `git -C PATH` form, and the cycle's own writes inside
-   `_handoff/`. The maintainer on #930, 2026-12-04: "be very careful adding these kinds of
-   rules and permissions to the general project rules that are placed on projects using koinon
-   in their development process." So `python`, `curl` and `gh pr comment` or `gh pr review` are
-   not added to the default without the maintainer's decision on a card.
+   `_handoff/`. The rule list goes to a board decision before the merge, as #930 Work step 5
+   says ("Get a board decision for the rule list and the `rg --pre` limit before the merge").
+   The maintainer on #930, 2026-12-04, about which rules go in: "be very careful adding these
+   kinds of rules and permissions to the general project rules that are placed on projects
+   using koinon in their development process."
 4. Codex (#937): `codexVerdictRule` exists (`internal/setup/permissions.go:152, 528`). Find why
    `koinon install --plan` reports "current" when `$CODEX_HOME/rules/` has no Koinon rules file,
    and make the plan report it and install write it (this chunk's section of the shared
