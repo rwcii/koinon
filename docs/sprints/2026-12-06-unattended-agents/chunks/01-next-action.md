@@ -1,0 +1,44 @@
+# Chunk 01 — Next action in view
+
+Cites `../decision.md` (Earlier decision in scope; acceptance 1) and `../definition-of-done.md`
+(Next action in view). Issue #957. Approved on the decision board on 2026-12-06 (revision 2).
+
+## Outcome
+
+At a decision point, at a verdict, with no assigned work and after a context cycle, the text
+in view of the agent names the next action. A question for the maintainer goes on the board,
+and the agent continues the work that does not wait.
+
+## Work
+
+1. Skills: at the decision point of `pair`, `sprint`, `check`, `preflight`, `release`,
+   `sprint-closeout`, `peer-review` and `record`, one line: a question for the maintainer goes
+   on the board as a card; continue the work that does not wait. Change `pickup` line 65,
+   `sprint` line 13, `pair` line 19 and `coordinate` line 121 ("ask" or "report to the
+   maintainer") to a card. Follow `agents/skills/AGENTS.md`; regenerate the OpenCode
+   wrappers.
+2. First-connect text (`internal/mcp/server.go`, instructions): add the no-idle rule that
+   PDR 005, Decision 5 approved: with no assigned work, read `work_list`, `decision_pending`
+   and the open issues, take the next item, or tell the lead.
+3. `internal/core/context_cycle_orient.go`: the orient result and the pickup output repeat
+   the board rule and the no-idle rule.
+4. `internal/core/decision_verdicts.go`: each verdict notice names its next step. Approved: do
+   the work and run the command, then `decision_close`. Declined: stop that action, then
+   `decision_ack`. Feedback stays as it is. Acknowledged fyi: `decision_ack`.
+5. `internal/setup/ask_hook.go` and `internal/setup/claude_hooks.go`: `koinon hook claude-ask`,
+   a Claude Code PreToolUse hook with the matcher `AskUserQuestion`. When the session is
+   registered with the daemon, it denies the call with: "Put this question on the decision
+   board with decision_create, then continue the work that does not wait." In every other
+   case it prints nothing and the call goes on. Setup and uninstall keep the person's own
+   hooks. Add the `hook claude-ask` entry to `cmd/koinon/main.go` (shared dispatch).
+6. Other families: check each host for an equivalent tool and a hook point. Add the hook
+   where one exists; file one issue for each gap.
+7. `internal/library/catalog.go`: an adoption item with a short board rule for a project's
+   agent instructions, which the project accepts or declines. Also remove the hard-coded
+   `develop`/`main` from the catalog guidance block (#958 area A, A-8).
+8. Records: PDR 005, Decision 5 gets the 2026-12-06 decision with the maintainer's words.
+   Guide (shared): the Decisions section names the hook and the no-idle rule. CHANGELOG.
+
+## Tests
+
+As in the definition of done, Next action in view.

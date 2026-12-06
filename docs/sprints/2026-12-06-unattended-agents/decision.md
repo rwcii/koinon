@@ -1,0 +1,69 @@
+# Agents work without a person at the pane — decision
+
+## Problem
+
+On 2026-12-06 agent teams on this computer stopped for hours and waited for a person:
+
+- Agents asked the maintainer questions in chat and stayed idle. They did not use the decision
+  board until someone told them to (#957). The rule is only in text that an agent reads one
+  time at the start. The text in view at a decision point, at a verdict or with no work names
+  no action (#958 review, area B).
+- Agents brought cards that reversed earlier decisions of the maintainer and did not say so, or
+  that had facts with no source (#955, #956).
+- The guide and the installed permission rules disagree, so agents stop at prompts that the
+  guide says do not come (#961). Codex refuses actions that the maintainer approved on the
+  board (#937).
+- A Grok session waited 9 h 9 min at an auto-review prompt for its own handoff. Grok
+  auto-review refused a review comment because it read the wake line as the whole request.
+  Two of four wakes stayed unsent in the Grok input box. The team monitor raised no alert
+  for the Grok dialog (#930, #933, #923, #932, #953, #954).
+- An agy or OpenCode sub-agent can take its parent's participant address and fence the
+  parent (#934, #935).
+- The team monitor alerts on sessions of other teams, with no rate limit. One bad stored row
+  stops every monitor change (#952, #946).
+- The daemon used 19% of one core over 20 hours, mostly idle. Each session loads about 24k
+  tokens of Koinon text. The `internal/core` race tests reach the 30-minute timeout. The
+  sessions page reads each row separately (#959, #915, #905, #928, #931).
+
+## Scope decision
+
+- **Decided by:** Robert Capps. **Date:** 2026-12-06, terminal, recorded on the board as an
+  fyi card.
+- **Context:** after the #958 review, the maintainer asked to "work up the next sprint", then
+  "first let's discuss what goes in to it" and "review the open issues". The proposal had five
+  groups: agents know the next action (#957, #961, #955, #956); Grok runs alone (#930 with
+  #933, #932, #953, #954, #923); addresses are not stolen (#934, #935, #937); monitors are
+  correct (#952, #946); cost (#959, #915, #905, #928, #931). #960 comes next with its own
+  card, because it changes the CI policy (WDR 004). #917, #904, the small defects and the
+  feature issues stay out.
+- **Decision:** "yes, this is correct."
+- **Reason and scope:** the five groups are the causes of today's waits and cost. The release
+  number is the maintainer's decision on the release card.
+
+## Earlier decision in scope
+
+#957 was approved on the decision board on 2026-12-06 at 20:15 UTC (revision 2). Chunk 01
+does that work. PDR 005, Decision 5 records it in the chunk's pull request.
+
+## Acceptance
+
+1. At each event (first connect, wake, inbox message, decision point, verdict, refusal, no
+   assigned work, context cycle), the text in view of the agent names its next action. A
+   question for the maintainer goes on the board. A Claude session registered with Koinon
+   cannot open a chat question tool.
+2. A card that changes an earlier decision names it in a required field, and the board shows
+   the earlier approved text beside it. A card with an empty Context is refused. The guide
+   gives the method to prepare a card.
+3. Each `koinon` command that the guide or a skill tells an agent to run is in the installed
+   rules for that family, or the text says that it prompts. Grok has read-only default rules
+   and rules for its own handoff writes. Codex can run an approved command through
+   `koinon verdict exec` without a prompt.
+4. A Grok session completes a managed cycle and a wake-started review with no person at the
+   pane. A wake that stays unsent is sent again or reported as failed. A Grok permission
+   dialog raises a `permission_prompt` alert with the command text.
+5. A sub-agent of any family never takes its parent's participant address.
+6. The team monitor alerts only on the team's members, at a bounded rate, and a bad
+   subscription row has a documented reset.
+7. Measured on this computer: daemon idle CPU, fixed tokens per session, one managed cycle in
+   tokens, the `internal/core` race test time and a 100-row sessions page. Each is lower than
+   the 2026-12-06 baseline, and a test or budget keeps it from growing again.
