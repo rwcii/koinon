@@ -31,7 +31,9 @@ The text in view at each event, and its check:
   change, and `koinon uninstall` removes only its own group.
 - For each other family: a written check of its question tool and hook points, recorded in
   PDR 005, Decision 5 (chunk 01). Codex (`request_user_input`, `request_user_input_async`,
-  `PreToolUse` in `hooks.json`) gets the same hook and test in chunk 01. The OpenCode hook and
+  `PreToolUse` in `hooks.json`) and Grok (`ask_user_question`, `PreToolUse` in
+  `~/.grok/hooks/koinon.json`, with a case where the input session differs from
+  `GROK_SESSION_ID`) get the same hook and test in chunk 01. The OpenCode hook and
   its test are in chunk 05. Each family with no hook point gets an issue.
 - The adoption item: `library_list` shows it, and `library_state` reports it as an item that
   the project can accept or decline. Setup edits no project file.
