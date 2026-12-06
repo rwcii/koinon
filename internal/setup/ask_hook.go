@@ -122,7 +122,6 @@ func (h askHook) remove(binary, path, label string, report *Report) error {
 	return nil
 }
 
-// run handles one PreToolUse hook call.
 func (h askHook) run(in io.Reader, out io.Writer, env HookEnv) {
 	if !h.deny(in, env) {
 		if h.family == "agy" {
@@ -217,8 +216,6 @@ func grokHooksFile(o Options) string {
 // AgyAsk handles Antigravity CLI's PreToolUse hook for ask_question.
 func AgyAsk(in io.Reader, out io.Writer, env HookEnv) { agyAsk.run(in, out, env) }
 
-// agyHookEntry is Koinon's entry in the agy hooks.json: the Stop hook and the ask_question
-// PreToolUse group.
 func agyHookEntry(binary string) json.RawMessage {
 	return mustJSON(map[string]any{
 		"Stop": []map[string]any{{
