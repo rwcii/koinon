@@ -295,12 +295,21 @@ while fresh and for the current published name.
 ## Push monitors
 - Every Koinon monitor uses push wakes (system_kind "pane_alert" in your inbox) with no
   timed model wakes (PDR 002, Decision 5).
-- Subscribe with the monitor tool (action "start"|"stop"|"list", kind "team"|"pr") or:
-    koinon monitor team start --as FAMILY:ID
+- Subscribe with the monitor tool (action "start"|"stop"|"list"|"reset", kind "team"|"pr",
+  optional members) or:
+    koinon monitor team start [MEMBER ...] --as FAMILY:ID
     koinon monitor team stop --as FAMILY:ID
     koinon monitor pr start OWNER/REPO NUMBER --as FAMILY:ID
     koinon monitor pr stop OWNER/REPO NUMBER --as FAMILY:ID
     koinon monitor list --as FAMILY:ID
+    koinon monitor reset --as FAMILY:ID
+- A team start with no members watches the sessions that share your launch ID. Name peer
+  names or participant addresses to watch those sessions. member_idle and context_limit go
+  only to subscribers that stored the member. member_idle is sent at most once per member
+  in five minutes. A saved row with no members watches nobody for those two alerts until
+  you start again. koinon monitor reset replaces only an unreadable
+  monitor.subscriptions.v1 row with an empty row. A readable row stays, and start and stop
+  do not replace it.
 - Hooks report permission waits first (koinon hook claude-notification for Claude Code).
   Families without a permission hook use Koinon's host-side pane watcher fallback, which
   also watches for usage-limit/model dialogs, debounced unsent input, and busy stalls.

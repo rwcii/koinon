@@ -137,7 +137,8 @@ func TestMonitorMemberIdleAndContextLimitPush(t *testing.T) {
 	f.s.paneWatch.recipientFn = nil
 	ctx := context.Background()
 
-	if _, err := f.s.MonitorManage(ctx, MonitorRequest{Caller: f.coord, Action: "start", Kind: "team"}); err != nil {
+	memberName := sessionPeer(t, f.s, f.member)
+	if _, err := f.s.MonitorManage(ctx, MonitorRequest{Caller: f.coord, Action: "start", Kind: "team", Members: []string{memberName}}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -207,7 +208,7 @@ func TestMonitorIgnoresRejectedOutOfOrderObservations(t *testing.T) {
 	f.s.paneWatch.recipientFn = nil
 	ctx := context.Background()
 
-	if _, err := f.s.MonitorManage(ctx, MonitorRequest{Caller: f.coord, Action: "start", Kind: "team"}); err != nil {
+	if _, err := f.s.MonitorManage(ctx, MonitorRequest{Caller: f.coord, Action: "start", Kind: "team", Members: []string{sessionPeer(t, f.s, f.member)}}); err != nil {
 		t.Fatal(err)
 	}
 	nowMS := f.now.UnixMilli()
@@ -1586,5 +1587,257 @@ func TestTerminalPRWriteFailureDoesNotRenotify(t *testing.T) {
 	f.s.githubMonitorStep(ctx)
 	if got := f.coordAlerts(t); len(got) != 1 {
 		t.Fatalf("failed prune resent pr_state: %+v", got)
+	}
+}
+
+func sessionPeer(t *testing.T, s *Store, key Key) string {
+	t.Helper()
+	var name string
+	err := s.db.QueryRowContext(context.Background(),
+		`SELECT name FROM names WHERE kind='peer' AND family=? AND session_id=?`, key.Family, key.ID).Scan(&name)
+	if err != nil || name == "" {
+		t.Fatalf("peer name for %s:%s: %q %v", key.Family, key.ID, name, err)
+	}
+	return name
+}
+
+func registerLaunchCohort(t *testing.T, s *Store, family, prefix string, n int, repo string) []Session {
+	t.Helper()
+	launch, err := s.CreateLaunch(context.Background(), LaunchTarget{
+		Family: family, Directory: repo, CLI: "/synthetic/cli", HostPID: syntheticHost,
+	})
+	if err != nil {
+		t.Fatalf("launch %s: %v", family, err)
+	}
+	out := make([]Session, 0, n)
+	for i := range n {
+		r := Registration{
+			Family: family, ID: fmt.Sprintf("%s-%d", prefix, i),
+			Repository: repo, Directory: repo, TTLSeconds: 3600,
+			LaunchID: launch, Ancestors: []int{syntheticHost},
+		}
+		if family == "claude" {
+			r.WakeTarget = json.RawMessage(fmt.Sprintf(`{"claude_pid":%d}`, syntheticHost))
+		}
+		sess, err := s.Register(context.Background(), r)
+		if err != nil {
+			t.Fatalf("register %s: %v", r.ID, err)
+		}
+		out = append(out, sess)
+	}
+	return out
+}
+
+func memberIdleAlerts(t *testing.T, s *Store, caller Key) []Message {
+	t.Helper()
+	page, err := s.ReadInbox(context.Background(), caller, 0, 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var alerts []Message
+	for _, m := range page.Messages {
+		if m.SystemKind == paneAlertKind && strings.Contains(m.Body, "["+paneAlertMemberIdle+"]") {
+			alerts = append(alerts, m)
+		}
+	}
+	return alerts
+}
+
+func TestTeamMonitorMembersAndIdleRate(t *testing.T) {
+	ctx := context.Background()
+	s, err := openStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	now := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
+	s.now = func() time.Time { return now }
+	repo := testRepo(t)
+
+	teamA := registerLaunchCohort(t, s, "codex", "team-a", 3, repo)
+	teamB := registerLaunchCohort(t, s, "codex", "team-b", 3, repo)
+	claude := registerLaunchCohort(t, s, "claude", "team-c", 1, repo)[0]
+	if !claude.HoldsAddress || claude.Address == "" {
+		t.Fatalf("claude address: held %v %q", claude.HoldsAddress, claude.Address)
+	}
+	namesA := make([]string, len(teamA))
+	for i, sess := range teamA {
+		namesA[i] = sess.Name
+	}
+	slices.Sort(namesA)
+	namesB := make([]string, len(teamB))
+	for i, sess := range teamB {
+		namesB[i] = sess.Name
+	}
+	wantB := append(append([]string{}, namesB...), claude.Address)
+	slices.Sort(wantB)
+
+	coordA := Key{Family: teamA[0].Family, ID: teamA[0].ID}
+	coordB := Key{Family: teamB[0].Family, ID: teamB[0].ID}
+	listed, err := s.MonitorManage(ctx, MonitorRequest{Caller: coordA, Action: "start", Kind: "team"})
+	if err != nil || !slices.Equal(listed.TeamMembers, namesA) {
+		t.Fatalf("launch cohort: %+v %v, want %v", listed.TeamMembers, err, namesA)
+	}
+	listed, err = s.MonitorManage(ctx, MonitorRequest{Caller: coordB, Action: "start", Kind: "team", Members: wantB})
+	if err != nil || !slices.Equal(listed.TeamMembers, wantB) {
+		t.Fatalf("named members: %+v %v, want %v", listed.TeamMembers, err, wantB)
+	}
+	if _, err := s.MonitorManage(ctx, MonitorRequest{Caller: coordA, Action: "start", Kind: "team", Members: []string{"missing-member"}}); code(err) != "unknown_member" {
+		t.Fatalf("unknown member: %v", err)
+	}
+	listed, err = s.MonitorManage(ctx, MonitorRequest{Caller: coordA, Action: "list"})
+	if err != nil || !slices.Equal(listed.TeamMembers, namesA) {
+		t.Fatalf("unknown member changed the subscription: %+v %v", listed.TeamMembers, err)
+	}
+
+	observe := func(sess Session, source, state string) {
+		t.Helper()
+		now = now.Add(time.Millisecond)
+		err := s.Observe(ctx, Observation{Caller: Key{Family: sess.Family, ID: sess.ID}, Activity: &ObservedValue{
+			Source: source, At: now.UnixMilli(), State: state,
+		}})
+		if err != nil {
+			t.Fatalf("%s %s: %v", sess.Name, state, err)
+		}
+	}
+	burstStart := now
+	var firstIdle time.Time
+	for i := range 10 {
+		if i > 0 {
+			now = now.Add(5 * time.Second)
+		}
+		observe(teamA[1], "codex_rollout", "busy")
+		observe(teamA[1], "codex_rollout", "idle")
+		if i == 0 {
+			firstIdle = now
+		}
+	}
+	if now.Sub(burstStart) > 60*time.Second {
+		t.Fatalf("burst lasted %s", now.Sub(burstStart))
+	}
+	if gotA, gotB := memberIdleAlerts(t, s, coordA), memberIdleAlerts(t, s, coordB); len(gotA) != 1 || len(gotB) != 0 {
+		t.Fatalf("burst alerts: team A %d, team B %d", len(gotA), len(gotB))
+	}
+
+	now = firstIdle.Add(memberIdleAlertWindow)
+	observe(teamA[1], "codex_rollout", "busy")
+	observe(teamA[1], "codex_rollout", "idle")
+	if gotA, gotB := memberIdleAlerts(t, s, coordA), memberIdleAlerts(t, s, coordB); len(gotA) != 2 || len(gotB) != 0 {
+		t.Fatalf("after window: team A %d, team B %d", len(gotA), len(gotB))
+	}
+
+	observe(claude, "claude_registry", "busy")
+	observe(claude, "claude_registry", "idle")
+	gotA, gotB := memberIdleAlerts(t, s, coordA), memberIdleAlerts(t, s, coordB)
+	if len(gotA) != 2 || len(gotB) != 1 || !strings.Contains(gotB[0].Body, "("+claude.Address+")") {
+		t.Fatalf("address alert: team A %d, team B %+v", len(gotA), gotB)
+	}
+}
+
+func TestMonitorResetInvalidSubscriptionRow(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	s, err := openStore(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
+	s.now = func() time.Time { return now }
+	var events int
+	var setting string
+	s.logEvent = func(event string, fields map[string]any) {
+		if event == "monitor_subscriptions_reset" {
+			events++
+			setting, _ = fields["setting"].(string)
+		}
+	}
+	repo := testRepo(t)
+	coord, err := s.Register(ctx, Registration{
+		Family: "codex", ID: "coord-reset", Repository: repo, Directory: repo, TTLSeconds: 3600,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	caller := Key{Family: coord.Family, ID: coord.ID}
+	if _, err := s.MonitorManage(ctx, MonitorRequest{Caller: caller, Action: "reset"}); code(err) != "monitor_row_readable" {
+		t.Fatalf("missing row: %v", err)
+	}
+	started, err := s.MonitorManage(ctx, MonitorRequest{Caller: caller, Action: "start", Kind: "team", Members: []string{coord.Name}})
+	if err != nil || !slices.Equal(started.TeamMembers, []string{coord.Name}) {
+		t.Fatalf("start: %+v %v", started, err)
+	}
+	if _, err := s.MonitorManage(ctx, MonitorRequest{Caller: caller, Action: "reset"}); code(err) != "monitor_row_readable" {
+		t.Fatalf("readable row: %v", err)
+	}
+	var raw string
+	if err := s.db.QueryRowContext(ctx, `SELECT value FROM settings WHERE name=?`, monitorSubscriptionsSetting).Scan(&raw); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(raw, coord.Name) {
+		t.Fatalf("readable reset changed the row: %s", raw)
+	}
+	var payload map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(raw), &payload); err != nil {
+		t.Fatal(err)
+	}
+	var team []map[string]any
+	if err := json.Unmarshal(payload["team"], &team); err != nil || len(team) != 1 {
+		t.Fatalf("saved team: %s", raw)
+	}
+	delete(team[0], "members")
+	stripped, err := json.Marshal(map[string]any{"team": team})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.ExecContext(ctx, `UPDATE settings SET value=? WHERE name=?`, string(stripped), monitorSubscriptionsSetting); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	s, err = openStore(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	s.now = func() time.Time { return now }
+	s.logEvent = func(event string, fields map[string]any) {
+		if event == "monitor_subscriptions_reset" {
+			events++
+			setting, _ = fields["setting"].(string)
+		}
+	}
+	if err := s.restoreMonitorSubscriptions(ctx); err != nil {
+		t.Fatal(err)
+	}
+	legacy := s.monitorListFor(caller)
+	if len(legacy.TeamRepositories) != 1 || len(legacy.TeamMembers) != 0 {
+		t.Fatalf("missing members field: %+v", legacy)
+	}
+	if _, err := s.db.ExecContext(ctx, `UPDATE settings SET value=? WHERE name=?`, `{`, monitorSubscriptionsSetting); err != nil {
+		t.Fatal(err)
+	}
+	reset, err := s.MonitorManage(ctx, MonitorRequest{Caller: caller, Action: "reset"})
+	if err != nil || len(reset.TeamRepositories) != 0 || len(reset.TeamMembers) != 0 {
+		t.Fatalf("reset: %+v %v", reset, err)
+	}
+	if events != 1 || setting != monitorSubscriptionsSetting {
+		t.Fatalf("event: %d setting %q", events, setting)
+	}
+	var after string
+	if err := s.db.QueryRowContext(ctx, `SELECT value FROM settings WHERE name=?`, monitorSubscriptionsSetting).Scan(&after); err != nil {
+		t.Fatal(err)
+	}
+	want, err := json.Marshal(persistedMonitorSubscriptions{})
+	if err != nil || after != string(want) {
+		t.Fatalf("reset row %q, want %s (%v)", after, want, err)
+	}
+	if _, err := s.MonitorManage(ctx, MonitorRequest{Caller: caller, Action: "start", Kind: "team", Members: []string{coord.Name}}); err != nil {
+		t.Fatalf("start after reset: %v", err)
+	}
+	stopped, err := s.MonitorManage(ctx, MonitorRequest{Caller: caller, Action: "stop", Kind: "team"})
+	if err != nil || len(stopped.TeamRepositories) != 0 {
+		t.Fatalf("stop after reset: %+v %v", stopped, err)
 	}
 }

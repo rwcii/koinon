@@ -12,18 +12,19 @@ import (
 	"github.com/rwcii/koinon/internal/platform"
 )
 
-// monitorCommand manages a session's push-monitor subscriptions (#892):
+// monitorCommand manages a session's push-monitor subscriptions (#892, #952, #946):
 //
-//	koinon monitor team start|stop --as FAMILY:ID
+//	koinon monitor team start|stop [MEMBER ...] --as FAMILY:ID
 //	koinon monitor pr start|stop OWNER/REPO NUMBER --as FAMILY:ID
 //	koinon monitor list --as FAMILY:ID
+//	koinon monitor reset --as FAMILY:ID
 func monitorCommand(ctx context.Context, args []string, out io.Writer) error {
-	const usage = "use koinon monitor team start|stop, monitor pr start|stop OWNER/REPO NUMBER, or monitor list"
+	const usage = "use koinon monitor team start|stop [MEMBER ...], monitor pr start|stop OWNER/REPO NUMBER, monitor list, or monitor reset"
 	if len(args) == 0 {
 		return usageError{"invalid_request", usage}
 	}
 	sub, rest := args[0], args[1:]
-	if sub != "team" && sub != "pr" && sub != "list" {
+	if sub != "team" && sub != "pr" && sub != "list" && sub != "reset" {
 		return usageError{"invalid_request", usage}
 	}
 	root, err := platform.DefaultStateDir()
@@ -56,11 +57,19 @@ func monitorCommand(ctx context.Context, args []string, out io.Writer) error {
 			return usageError{"invalid_request", usage}
 		}
 		req.Action = "list"
+	case "reset":
+		if len(operands) != 0 {
+			return usageError{"invalid_request", usage}
+		}
+		req.Action = "reset"
 	case "team":
-		if len(operands) != 1 || (operands[0] != "start" && operands[0] != "stop") {
+		if len(operands) < 1 || (operands[0] != "start" && operands[0] != "stop") || (operands[0] == "stop" && len(operands) != 1) {
 			return usageError{"invalid_request", usage}
 		}
 		req.Action, req.Kind = operands[0], "team"
+		if operands[0] == "start" {
+			req.Members = append([]string(nil), operands[1:]...)
+		}
 	case "pr":
 		if len(operands) != 3 || (operands[0] != "start" && operands[0] != "stop") {
 			return usageError{"invalid_request", usage}

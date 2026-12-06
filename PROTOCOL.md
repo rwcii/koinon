@@ -1554,8 +1554,14 @@ session (`Store.deleteSession`) removes its saved subscriptions in the same tran
 and clears matching in-memory subscriptions after commit. An unreadable
 `monitor.subscriptions.v1` value is left unchanged and does not fail registration or
 session deletion. On startup a readable row is reconciled into memory even when
-rewriting it fails, and that failed write leaves the row unchanged. A schema 41 binary
-refuses the upgraded store.
+rewriting it fails, and that failed write leaves the row unchanged. Each team entry
+stores `members`, the peer names or participant addresses that `member_idle` and
+`context_limit` alerts use (#952). A row written before that field, or a start with no
+members and no launch ID, restores as an empty list and watches nobody for those two
+alerts until start is run again. `koinon monitor reset` replaces only an unreadable
+row with an empty object and records `monitor_subscriptions_reset` (#946). A missing
+or readable row is left unchanged. Start and stop still do not replace an unreadable
+row. A schema 41 binary refuses the upgraded store.
 
 Schema 41 (#883) adds `sender_session TEXT NOT NULL DEFAULT ''` to `messages` and
 `room_posts`. Existing rows retain their sender name and start with an empty sender
@@ -4170,15 +4176,24 @@ unavailable. Private diagnostics exclude raw credentials and message bodies.
 
 ## Push monitors (`#892`)
 
-- `POST /v1/monitor`: authenticated session request `{caller, action, kind, repo?, pr?}`,
+- `POST /v1/monitor`: authenticated session request `{caller, action, kind, repo?, pr?, members?}`,
   exposed through the `monitor` MCP tool and the `koinon monitor` CLI (`koinon monitor team
-  start|stop --as FAMILY:ID`, `koinon monitor pr start|stop OWNER/REPO N --as FAMILY:ID`,
-  `koinon monitor list --as FAMILY:ID`).
-  `action` is `"start"`, `"stop"`, or `"list"`. `kind` is `"team"` (subscribes the calling
+  start|stop [MEMBER ...] --as FAMILY:ID`, `koinon monitor pr start|stop OWNER/REPO N --as FAMILY:ID`,
+  `koinon monitor list --as FAMILY:ID`, `koinon monitor reset --as FAMILY:ID`).
+  `action` is `"start"`, `"stop"`, `"list"`, or `"reset"`. `kind` is `"team"` (subscribes the calling
   session to repository team alerts over proven panes, with Claude hook-first and pane
-  fallback; multiple sessions in the same repository may each subscribe and each receives
-  alerts for other members) or `"pr"` (subscribes to host-side GitHub PR state, head, and aggregate CI check
-  transitions for `OWNER/REPO` and `pr`, excluding GitHub lazy mergeability). PR
+  fallback; multiple sessions in the same repository may each subscribe) or `"pr"` (subscribes to host-side GitHub PR state, head, and aggregate CI check
+  transitions for `OWNER/REPO` and `pr`, excluding GitHub lazy mergeability). `members` is
+  accepted only on `team` `start`. Each entry is a peer name or a participant address of an
+  active session in the caller's repository. With no members, the stored list is the peer
+  names of the active sessions that share the caller's launch ID. An empty launch ID stores
+  an empty list. `member_idle` and `context_limit` go only to subscribers that stored the
+  member. `member_idle` is sent at most once per member in five minutes. Permission-prompt
+  pane watches stay repository-wide. `reset` takes no kind, repository, PR, or members. It
+  replaces only an unreadable `monitor.subscriptions.v1` row with `{}` and records
+  `monitor_subscriptions_reset`. A missing or readable row is refused with
+  `monitor_row_readable` and left unchanged. Start and stop still refuse to replace an
+  unreadable row. PR
   subscriptions are capped daemon-wide at 10 distinct active `(repository, PR)` targets shared
   across subscribers (one GitHub fetch per target per tick, with idempotent starts) to protect
   the user's shared GitHub API quota (refused with `pr_monitor_limit` when full). Starting a `"team"` monitor requires a session registered in

@@ -24,6 +24,15 @@ into a dated release section when promoted to `main`.
   `grok` and `agy` that you already set up; leave out a family that you do not use with
   Koinon, because setup also adds the Koinon server to it. Codex then asks you to trust its
   new hook.
+- A team monitor stores the members it watches: peer names or participant addresses given
+  to `koinon monitor team start`, or the sessions that share the subscriber's launch ID
+  when none are named. A session with no launch ID, and a saved row with no members field,
+  watches nobody for `member_idle` and `context_limit` until start is run again. Those
+  alerts go only to subscribers that stored the member, and `member_idle` is sent at most
+  once per member in five minutes. `koinon monitor reset` replaces an unreadable
+  `monitor.subscriptions.v1` row with an empty row and records
+  `monitor_subscriptions_reset`. A missing or readable row is left unchanged. Start and
+  stop still refuse to replace an unreadable row (#952, #946).
 
 ## 2026-12-05 — Push monitors, update notices, and preflight review reuse
 
