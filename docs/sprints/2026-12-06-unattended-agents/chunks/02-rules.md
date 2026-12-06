@@ -26,7 +26,8 @@ run an approved command through `koinon verdict exec` with no prompt.
    `gh pr comment` and `gh pr review` publish, so they need a board decision before they go in.
 4. Codex (#937): `codexVerdictRule` exists (`internal/setup/permissions.go:152, 528`). Find why
    `koinon install --plan` reports "current" when `$CODEX_HOME/rules/` has no Koinon rules file,
-   and make the plan report it and install write it.
+   and make the plan report it and install write it (this chunk's section of the shared
+   `internal/install/plan.go`, lines 170 to 189, and `plan_setup_test.go`).
 5. `agents/skills/peer-tmux/`: command rows for Grok, agy and OpenCode (#958 area A, A-2).
 6. Check reviewer A's findings A-3, A-5, A-6, A-7 and A-8 one by one (all listed in #961); fix
    each that is true. A-8 changes the catalog guidance block in the shared

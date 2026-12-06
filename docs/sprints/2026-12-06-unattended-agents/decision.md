@@ -66,5 +66,6 @@ does that work. PDR 005, Decision 5 records it in the chunk's pull request.
    subscription row has a documented reset.
 7. Each cost has a fixed base and head command on this computer, a budget and a test or CI
    guard that keeps it from growing again (see the definition of done, Cost):
-   idle daemon CPU, fixed tokens per session, the orient and pickup output of one managed cycle,
-   the `internal/core` race test time, and the database reads of a 100-row sessions page.
+   idle daemon CPU, fixed tokens per session, the text that one managed cycle reads, the
+   `internal/core` race test time, and the database reads of the sessions page. Each head value
+   is lower than the base, except the sessions-page reads, which stay the same for any row count.

@@ -15,14 +15,16 @@ own card. The release number is the maintainer's decision on the release card.
 | [05 Sub-agents keep off the address](chunks/05-subagents.md) | An agy or OpenCode sub-agent never takes its parent's address | #934, #935 | none | `internal/core/succession.go`, PDR 001 |
 | [06 Monitors are correct](chunks/06-monitors.md) | Team alerts only for members, rate-limited; a documented reset of a bad subscription row | #952, #946 | none | `internal/core/monitor.go` |
 | [07 Daemon CPU](chunks/07-cpu.md) | Profiled; signal-driven wake and cycle passes; no pane capture for hook families; fewer status-line and observe wakes; batched sessions-page reads | #959, #928, #931 | 04 | `internal/core/pane_watch.go`, `internal/core/context_cycle_controller.go`, `internal/core/context_policy.go`, `internal/mcp/observe.go`, `internal/setup/hooks.go` |
-| [08 Token load](chunks/08-tokens.md) | Shorter tool text, a core guide with sections on demand, one listing per skill, byte budgets | #915 | 01, 02, 03, 05 | `internal/mcp/work_tools.go`, `internal/install/`, `internal/contributor/token_budget_test.go` |
+| [08 Token load](chunks/08-tokens.md) | Shorter tool text, a core guide with sections on demand, one listing per skill, byte budgets | #915 | 01, 02, 03, 05, 06 | `internal/mcp/work_tools.go`, `internal/contributor/token_budget_test.go` |
 | [09 Test time](chunks/09-tests.md) | `internal/core` race tests finish inside a fixed budget | #905 | 01, 02, 03, 04, 05, 06, 07, 08 | `internal/core/testmain_test.go`, `.github/workflows/tests.yml` |
 
 Shared files are not owned: CHANGELOG.md, README.md, docs/USAGE.md, docs/PERMISSIONS.md,
 PROTOCOL.md, and these files in which each chunk changes only its own named section:
 `internal/setup/guide.go` (each chunk its own guide section), `internal/setup/setup.go` (02 the
 Grok rule call, 05 the OpenCode plugin source), `internal/mcp/tools.go` (05 the sub-agent marker,
-08 the tool descriptions), `internal/core/wake.go` (04 `wakeNotice`, 07 the wake loop),
+06 the `monitor` tool schema and dispatch, 08 the other tool descriptions),
+`internal/install/plan.go` (02 the Codex rules check), `internal/install/install.go` (08 the
+skill installation), `internal/core/wake.go` (04 `wakeNotice`, 07 the wake loop),
 `internal/core/dashboard.go` (07 the sessions-page calls), `internal/core/routes.go` (01 the
 `/v1/sessions/registered` entry), `internal/library/catalog.go` (01 the adoption item, 02 the
 guidance block); the command dispatch in `cmd/koinon/main.go` (each chunk adds its own entry), the
@@ -38,7 +40,7 @@ every file under it.
 | --- | --- | --- |
 | 1 | 01, 02, 03, 05, 06 | No dependencies; their owned items do not overlap |
 | 2 | 04 | Needs 02's Grok rules for its live check and 06's alert path; adds to PDR 002 after 06 |
-| 3 | 07, 08 | 07 changes `wake.go` and `pane_watch.go` after 04; 08 shortens the text that 01, 02, 03 and 05 write |
+| 3 | 07, 08 | 07 changes `wake.go` and `pane_watch.go` after 04; 08 shortens the text that 01, 02, 03, 05 and 06 write |
 | 4 | 09 | Measures the test time after every other chunk |
 
 ## Pairing and review

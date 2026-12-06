@@ -1,7 +1,7 @@
 # Chunk 08 — Token load
 
 Cites `../decision.md` (acceptance 7) and `../definition-of-done.md` (Cost). Issue #915.
-Depends on 01, 02, 03 and 05, which write text that this chunk shortens.
+Depends on 01, 02, 03, 05 and 06, which write text that this chunk shortens.
 
 ## Outcome
 
@@ -10,12 +10,12 @@ it from growing again.
 
 ## Work
 
-1. Tool descriptions and schemas (the description sections of the shared
-   `internal/mcp/tools.go`, and `internal/mcp/work_tools.go`): the shortest text that keeps each
+1. Tool descriptions and schemas (the shared `internal/mcp/tools.go`, except the sub-agent
+   marker of chunk 05 and the `monitor` tool of chunk 06, and `internal/mcp/work_tools.go`): the shortest text that keeps each
    tool usable. Chunk 03 already moved the card form out of the decision tool schemas.
 2. Guide (shared): a core guide by default, with family and topic sections on demand through
    `koinon guide --agent FAMILY --section NAME`.
-3. `internal/install/`: one listing for each skill in a session, not both `koinon-NAME` and the
+3. The skill installation section of the shared `internal/install/install.go`: one listing for each skill in a session, not both `koinon-NAME` and the
    bare name.
 4. `internal/contributor/token_budget_test.go` (new): the byte budgets.
 5. Base and head values in `../verification.md`. CHANGELOG.

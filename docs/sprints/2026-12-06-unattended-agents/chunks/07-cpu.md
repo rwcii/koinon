@@ -6,7 +6,7 @@ Cites `../decision.md` (acceptance 7) and `../definition-of-done.md` (Cost). Iss
 ## Outcome
 
 The idle daemon meets the two idle budgets in the definition of done, and the sessions page
-reads a fixed number of times for 100 rows.
+reads the same number of times for 50 and 100 rows.
 
 ## Work
 
@@ -21,7 +21,7 @@ reads a fixed number of times for 100 rows.
    in `internal/setup/hooks.go` (3 processes every 30 s): reduce the work per wake.
 5. Sessions page (#928, #931): batch the per-row `CycleDialogOf` and `contextCycleProbe`
    (`internal/core/context_policy.go:403`) reads, called from the shared
-   `internal/core/dashboard.go` lines 523 and 621.
+   `internal/core/dashboard.go` lines 523 and 621. The test compares a 50-row and a 100-row page.
 6. Head: run the same two measures; both budgets must pass. CHANGELOG.
 
 ## Tests

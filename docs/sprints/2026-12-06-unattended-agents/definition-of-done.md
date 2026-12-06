@@ -116,11 +116,11 @@ chunk's head, on this computer, with nothing else heavy running (no host-wide lo
 | Measure | Command | Budget | Guard |
 | --- | --- | --- | --- |
 | Idle daemon work (07) | A test starts a store with 20 registered idle sessions and no messages, advances 60 s, and counts SQL queries and tmux calls | at most 10% of the base count | The test, with the count as its limit |
-| Idle daemon CPU (07) | A fresh `koinon serve` with a temporary state directory and 20 registered synthetic idle sessions; `ps -o cputime` after 30 min | at most half of the base | Recorded in `verification.md` |
-| Sessions page reads (07) | A test renders a 100-row page with 10 `waiting_prompt` rows and counts reads | a fixed count that does not grow with rows | The test |
+| Idle daemon CPU (07) | A fresh `koinon serve` with a temporary state directory and 20 registered synthetic idle sessions; read `ps -o cputime= -p PID` of that daemon at start and after 30 min; the delta | at most half of the base delta | Recorded in `verification.md` |
+| Sessions page reads (07) | A test renders a 50-row and a 100-row page, each with 10% `waiting_prompt` rows, and counts the database reads of each | the two counts are equal, and each is at most 20 | The test |
 | Fixed tokens per session (08) | Bytes of the `initialize` instructions, the tool list, the skill list and the default guide, for each family | at most 60% of the base total | `internal/contributor/token_budget_test.go` (new) |
-| One managed cycle (08) | Bytes of the orient and pickup output for a synthetic handoff directory | at most the base | The same test |
-| `internal/core` race tests (09) | `go test -race -timeout 30m ./internal/core`, three runs | each run under 20 min | The CI package timeout set to 25 min for `internal/core` |
+| One managed cycle (08) | Bytes of the text that one cycle reads, with a synthetic handoff directory: the `handoff` skill, the managed-cycle guide section, the fixed load after the clear, the orient output and the `pickup` skill | at most 75% of the base | The same test |
+| `internal/core` race tests (09) | `go test -race -count=1 -timeout 30m ./internal/core`, three runs | each run under 20 min | The CI package timeout set to 25 min for `internal/core` |
 
 Chunk 07 must meet its two idle budgets whatever the profile shows; the profile chooses the
 order of the work, not whether it is done.

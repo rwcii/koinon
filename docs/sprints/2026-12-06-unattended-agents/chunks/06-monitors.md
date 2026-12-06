@@ -12,7 +12,8 @@ a documented reset.
 
 1. `koinon monitor team start` (and the `monitor` tool) takes the members as participant
    addresses or peer names; with none, the members are the sessions that share the
-   subscriber's launch ID. The subscription stores the list.
+   subscriber's launch ID. The subscription stores the list. The `monitor` tool schema and its
+   dispatch are this chunk's section of the shared `internal/mcp/tools.go` (lines 62 and 298).
 2. `internal/core/monitor.go`, `onObservationMonitor`: alert only on the stored members; at most
    one `member_idle` alert for each member in a 5-minute window.
 3. A reset for an invalid `monitor.subscriptions.v1` row (`koinon monitor reset`, in the shared
