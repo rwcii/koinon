@@ -245,6 +245,9 @@ func planCommand(ctx context.Context, o install.Options, out io.Writer) error {
 		_, _ = fmt.Fprintf(os.Stderr, "Note: effective context window shrink on %s (~%d effective tokens vs %d reported). Run `koinon doctor` or `koinon install` to check autoCompactWindow.\n",
 			model, sh.EffectiveTokens, sh.ReportedTokens)
 	}
+	for _, family := range result.PermissionsMissing {
+		_, _ = fmt.Fprintf(os.Stderr, "Note: %s has no Koinon permission rules; koinon setup %s offers them at a terminal.\n", family, family)
+	}
 	return nil
 }
 

@@ -45,6 +45,10 @@ type PlanResult struct {
 	Steps               []PlanStep                       `json:"steps"`
 	WindowShrinks       []core.WindowShrink              `json:"window_shrinks,omitempty"`
 	ClaudeCompactWindow *setup.ClaudeCompactWindowResult `json:"claude_compact_window,omitempty"`
+	// PermissionsMissing names each configured family whose recommended permission rules are not
+	// in place. It is a note: it does not make the plan out of date, because the person may have
+	// declined the rules (#937).
+	PermissionsMissing []string `json:"permissions_missing,omitempty"`
 }
 
 // PlanStep is one command of the plan and why it is needed.
@@ -70,11 +74,12 @@ func PlanSteps(ctx context.Context, o Options) (PlanResult, error) {
 	if err := o.defaults(); err != nil {
 		return PlanResult{}, err
 	}
-	steps, err := planSteps(ctx, o)
+	var rulesMissing []string
+	steps, err := planSteps(ctx, o, &rulesMissing)
 	if err != nil {
 		return PlanResult{}, err
 	}
-	res := PlanResult{Current: len(steps) == 0, Steps: steps}
+	res := PlanResult{Current: len(steps) == 0, Steps: steps, PermissionsMissing: rulesMissing}
 	if shrinks := daemonWindowShrinks(ctx, o); len(shrinks) > 0 {
 		res.WindowShrinks = shrinks
 		cur := setup.InspectClaudeCompactWindow(o.ClaudeConfig)
@@ -83,7 +88,9 @@ func PlanSteps(ctx context.Context, o Options) (PlanResult, error) {
 	return res, nil
 }
 
-func planSteps(ctx context.Context, o Options) ([]PlanStep, error) {
+// planSteps adds to rulesMissing each configured family whose recommended permission rules are not
+// in place (#937): interactive install and koinon setup offer them, and the plan reports them.
+func planSteps(ctx context.Context, o Options, rulesMissing *[]string) ([]PlanStep, error) {
 	if err := o.defaults(); err != nil {
 		return nil, err
 	}
@@ -172,6 +179,9 @@ func planSteps(ctx context.Context, o Options) ([]PlanStep, error) {
 			AgyRoot: o.AgyRoot, GrokHome: o.GrokHome})
 		if ctx.Err() != nil {
 			return nil, fmt.Errorf("plan_timeout: the checks did not finish in %s", o.PlanWait)
+		}
+		if rulesMissing != nil && in.Error == "" && in.Configured && in.Permissions != nil && in.Permissions.Outcome == "missing" {
+			*rulesMissing = append(*rulesMissing, family)
 		}
 		switch {
 		case in.Error != "":

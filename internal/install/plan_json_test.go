@@ -197,3 +197,33 @@ func TestPlanReasonsUnreadableEntry(t *testing.T) {
 		t.Fatalf("%+v %v", result, err)
 	}
 }
+
+// A configured family without its recommended permission rules is named in the plan, which
+// stays current: the person may have declined the rules (#937).
+func TestPlanNamesMissingPermissionRules(t *testing.T) {
+	e := planEnv(t, "systemd")
+	e.o.Inspect = func(_ context.Context, o setup.Options) setup.Inspection {
+		in := setup.Inspection{Family: o.Family}
+		switch o.Family {
+		case "codex":
+			in.CLI, in.Configured = "/usr/bin/codex", true
+			in.Permissions = &setup.PermissionsResult{Outcome: "missing"}
+		case "claude":
+			in.CLI, in.Configured = "/usr/bin/claude", true
+			in.Permissions = &setup.PermissionsResult{Outcome: "present"}
+		case "agy":
+			// Not set up: its missing rules are not reported.
+			in.CLI = "/usr/bin/agy"
+			in.Permissions = &setup.PermissionsResult{Outcome: "missing"}
+		}
+		return in
+	}
+	result := planDetail(t, e)
+	if !result.Current || !reflect.DeepEqual(result.PermissionsMissing, []string{"codex"}) {
+		t.Fatalf("plan: %+v", result)
+	}
+	data, err := json.Marshal(result)
+	if err != nil || !strings.Contains(string(data), `"permissions_missing":["codex"]`) {
+		t.Fatalf("json: %s %v", data, err)
+	}
+}
