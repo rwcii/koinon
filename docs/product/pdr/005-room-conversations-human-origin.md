@@ -578,8 +578,9 @@ its next connection to an updated server.
 **Decided by** Robert Capps. **Date** 2026-12-06, decision board, approved at 20:15 UTC
 (revision 2 of the card).
 
-**Context.** Robert said that day: “I'm getting really tired of agents not knowing about and
-using the koinon decision board, constantly asking for a decision in chat and idling.” The
+**Context.** Robert said that day, in the terminal of the Koinon Claude session: “I'm getting
+really tired of agents not knowing about and using the koinon decision board, constantly
+asking for a decision in chat and idling.” The
 2026-12-01 change put the rules only in the first-connect text and the guide, which an agent
 reads one time. The no-idle rule that it approved was not in the first-connect text. At a
 decision point the open skill named no board; a verdict notice named no next step; Claude Code
@@ -604,9 +605,11 @@ pickup text with no hook, which keeps the host's chat question tool.
 >    point.
 > 6. Offer a board rule for the project's instructions as an adoption item.
 
-Item 6 is delivered in the catalog guidance block (`setup.guidance`), which a project adopts or
-declines as one item. A verdict notice goes to the author and to every recipient, so the
-approved notice names the item's author as the one who does the work, as rule 1 above says.
+Item 6 is delivered as the board rule in the catalog guidance block (`setup.guidance`), which a
+project adopts or declines as one item; the no-idle rule stays in the server instructions,
+the guide and the pickup text, as item 3 says. A verdict notice goes to the author and to
+every recipient, so the approved notice names the item's author as the one who does the work,
+as rule 1 above says.
 
 **Hosts checked on 2026-12-06.**
 

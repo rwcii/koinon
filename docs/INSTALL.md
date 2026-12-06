@@ -853,10 +853,11 @@ and a detected conflicting edit (`settings_conflict`) is kept (PDR 003, Decision
 regular file or edit its target directly. A group
 counts as Koinon's only in exactly the form setup writes; setup leaves one such group, for
 this binary, in place of the first, and removal takes out every copy for this binary. Codex runs a new or changed hook only
-after you trust it: at its next start it shows "Hooks need review"; choose to trust the
-Koinon hook. Without it, a participant moves to the thread that `/clear` started only at that
-thread's first Koinon tool call, not at its first turn. Run `koinon setup codex` again after
-an upgrade that changes this hook.
+after you trust it: at its next start it shows "Hooks need review"; choose to trust both
+Koinon hooks. Without the SessionStart hook, a participant moves to the thread that `/clear`
+started only at that thread's first Koinon tool call, not at its first turn. Without the
+question hook, `request_user_input` stays open in a registered session. Run `koinon setup codex`
+again after an upgrade that changes these hooks.
 
 `koinon setup agy` also makes `'BINARY' hook agy-status` the `statusLine` entry of
 `~/.gemini/antigravity-cli/settings.json`, so the agy session's model and context use show in
