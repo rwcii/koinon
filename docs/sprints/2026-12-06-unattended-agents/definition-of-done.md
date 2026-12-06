@@ -60,7 +60,7 @@ The text in view at each event, and its check:
 
 ## Guide and rules agree (chunk 02; acceptance 3)
 
-- A contributor test lists each `koinon ...` command that the guide or a skill tells an agent
+- A test lists each `koinon ...` command that the guide or a skill tells an agent
   to run, for each family, and fails when that command is not in the family's installed rules
   and the text does not say that it prompts. A control text with an unlisted command fails.
 - The dead Claude `cycle-*` rules are gone, or the binary accepts those commands for Claude.

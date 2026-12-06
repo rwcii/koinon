@@ -21,6 +21,11 @@ into a dated release section when promoted to `main`.
   `show`, `rev-parse`, `ls-tree`, `merge-base` and `check-ignore`, and `sha256sum`, are added;
   no `cp` or `sed` rule is added. `koinon install --plan` now names a configured family whose
   recommended permission rules are missing (`permissions_missing`), as a note (#937).
+- The Grok guide lists the default rules that install writes into `config.toml` and says that
+  `koinon verdict exec` and `git worktree prune` ask first; the OpenCode guide says how its other
+  `koinon` commands are approved, and the Codex guide says that `koinon guide` runs in the
+  sandbox without a prompt. A new test checks each `koinon` command in the guide and the skills
+  against the family's installed rules (#961).
 
 - Agents now see the board rule where the question comes up (#957, PDR 005, Decision 5). The
   working skills (`pair`, `sprint`, `check`, `preflight`, `release`, `sprint-closeout`,

@@ -489,6 +489,8 @@ Keep command/args and the launch environment.
 Optionally allow the guide command in $CODEX_HOME/rules/koinon.rules
 (default ~/.codex/rules/koinon.rules):
   prefix_rule(pattern=["koinon", "guide", "--agent", "codex"], decision="allow")
+With sandbox_mode workspace-write and approval_policy on-request, koinon guide runs in the
+sandbox without an approval prompt (Codex 0.174.0, 2026-12-06).
 Install and setup can also offer the command rule for an approved card (PDR 005, Decision 3)
 and CI run read/rerun rules (#876, PDR 003 Decision 4):
   prefix_rule(pattern=["koinon", "verdict", "exec"], decision="allow")
@@ -601,7 +603,9 @@ again.
 Merge into the existing $XDG_CONFIG_HOME/opencode/opencode.json (or .jsonc); default
 ~/.config/opencode/opencode.json:
   {"permission":{"koinon_*":"allow","bash":{"koinon guide --agent opencode":"allow","koinon guide --agent opencode --section managed-cycle":"allow","koinon review-worktree *":"allow","git worktree prune":"allow","git worktree list":"allow"}}}
-Keep the other Bash rules; in OpenCode the last matching rule wins.
+Keep the other Bash rules; in OpenCode the last matching rule wins. koinon verdict exec and
+the other koinon commands are not in these rules: each follows your own bash permission and
+asks first when that permission is ask.
 OpenCode 1.18.35: isolated debug config --pure resolved the server wildcard and the guide
 command written by setup. Koinon also needs the launcher and the identity plugin.
 See https://github.com/rwcii/koinon/blob/develop/docs/PERMISSIONS.md for tool purposes,
@@ -627,22 +631,28 @@ grok in tmux enters /new and /koinon-pickup in this pane; the new session then t
 address at its first tool call and reports the pickup. koinon install writes koinon-pickup into
 the skills of the Grok home ($GROK_HOME, else ~/.grok).
 ### Recommended permissions
-Allow the Koinon tools for a launch with Grok's own rule flag:
-  koinon grok --allow 'MCPTool(koinon__*)'
-Also allow Bash(koinon review-worktree *), Bash(git worktree prune) and Bash(git worktree list).
-When this worktree's check facts list one of the four exact checks, setup names that check
-on the same launch (#902, #896, PDR 003 Decision 4). A Bash rule with no glob character
-matches a command that starts with the rule text, so the offered rule writes the command's
-last dot as [.]:
-  --allow 'Bash(go test ./..[.])'
-  --allow 'Bash(go test -race -timeout 30m ./..[.])'
-  --allow 'Bash(go vet ./..[.])'
-  --allow 'Bash(gofmt -l [.])'
+At a terminal, koinon install and koinon setup grok offer to merge these rules into
+[permission] allow of $GROK_HOME/config.toml (default ~/.grok/config.toml). They keep every
+rule and comment already there and write no deny rule (PDR 003 Decision 4):
+__GROK_ALLOW__
+A Bash deny rule makes Grok ask on every command that it cannot split, such as $(...),
+subshells and loops. Grok's own read-only list covers cat, ls, wc, tail, rg, grep, git show,
+git rev-parse and similar commands. With these rules the Koinon tools, koinon guide and
+koinon review-worktree need no approval. koinon verdict exec, git worktree prune and the
+other koinon commands are not in them and ask first; use a Koinon tool where one does the
+same work. You can also pass the rules at launch, as in koinon grok --allow 'MCPTool(koinon__*)'.
+When this worktree's check facts list one of the four exact checks, the same offer adds that
+check (#902, #896, PDR 003 Decision 4). A Bash rule with no glob character matches a command
+that starts with the rule text, so the offered rule writes the command's last dot as [.]:
+  Bash(go test ./..[.])
+  Bash(go test -race -timeout 30m ./..[.])
+  Bash(go vet ./..[.])
+  Bash(gofmt -l [.])
 The shapes are go test ./..., go test -race -timeout DURATION ./..., go vet ./... and
 gofmt -l . (the current directory). The duration above is the 30m example. In a disposable
 configuration, Grok Build 1.0.100 allowed each exact command and refused a trailing argument, gofmt -w .,
 gofmt -l main.go, go test -exec, go test -toolexec, go vet -vettool and
-go test ./internal/setup. Setup writes no permission file.
+go test ./internal/setup.
 Grok Build 1.0.50: the MCP rule syntax is from Grok's documentation.
 See https://github.com/rwcii/koinon/blob/develop/docs/PERMISSIONS.md for tool purposes,
 paths/connections and optional terminal operations.
@@ -800,6 +810,8 @@ after retry_after_ms, then report pickup.
 	}
 	text = strings.ReplaceAll(text, "__CLAUDE_ALLOW__", string(claudeAllow))
 	text = strings.ReplaceAll(text, "__AGY_ALLOW__", string(agyAllow))
+	grokAllow := strings.TrimSuffix(formatTOMLStringArray("allow", GrokDefaultPermissions), "\n")
+	text = strings.ReplaceAll(text, "__GROK_ALLOW__", "  "+strings.ReplaceAll(grokAllow, "\n", "\n  "))
 	if _, err := io.WriteString(out, guideCommon+text); err != nil {
 		return err
 	}

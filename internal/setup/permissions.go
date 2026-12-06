@@ -100,11 +100,6 @@ func grokLaunch(checks AgyCheckFacts) string {
 	return strings.Join(parts, " ")
 }
 
-// GrokPermissionNote is the launch rule that Grok takes instead of a settings file.
-func GrokPermissionNote(checks AgyCheckFacts) string {
-	return "Grok takes its rules at launch: " + grokLaunch(checks) + ". Also allow Bash(koinon review-worktree *), Bash(git worktree prune) and Bash(git worktree list). No file was changed."
-}
-
 // PermissionsResult reports one family's recommended permission rules in its settings file.
 type PermissionsResult struct {
 	Family       string `json:"family"`

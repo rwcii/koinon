@@ -11,8 +11,9 @@ run an approved command through `koinon verdict exec` with no prompt.
 
 ## Work
 
-1. `internal/contributor/command_rules_test.go` (new): list the commands in the guide and the skills
-   for each family; compare with the installed rules.
+1. `internal/setup/command_rules_test.go` (new; in `setup` to read the installed rule lists):
+   list the commands in the guide and the skills for each family; compare with the installed
+   rules.
 2. `internal/setup/permissions.go`: add `monitor` and the read-only `sessions` forms, or change
    the guide text "need no approval"; remove the dead Claude `cycle-status`, `cycle-ready`,
    `cycle-pickup` rules (the binary refuses them for Claude).
