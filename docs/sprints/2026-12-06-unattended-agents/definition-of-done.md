@@ -65,8 +65,8 @@ The text in view at each event, and its check:
 - The dead Claude `cycle-*` rules are gone, or the binary accepts those commands for Claude.
 - Grok: the default rules are written into a temporary Grok `config.toml`, merged with the
   person's rules, and contain only read-only commands, web search and fetch, and the cycle's
-  writes inside `_handoff/`. No rule allows `python` or `curl` without the maintainer's card
-  (#930, 2026-12-04).
+  writes inside `_handoff/`. The rule list has the maintainer's board decision before the merge
+  (#930, Work step 5).
   The `git -C PATH` form matches. #923's read-only pickup commands match.
 - Codex (#937): the rule `codexVerdictRule` already exists (`internal/setup/permissions.go:152,
   528`). The gap is that `koinon install --plan` reports "current" when `$CODEX_HOME/rules/`
