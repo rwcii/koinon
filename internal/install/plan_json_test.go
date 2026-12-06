@@ -213,7 +213,6 @@ func TestPlanNamesMissingPermissionRules(t *testing.T) {
 			in.Permissions = &setup.PermissionsResult{Outcome: "present"}
 		case "agy":
 			// Not set up: its missing rules are not reported.
-			in.CLI = "/usr/bin/agy"
 			in.Permissions = &setup.PermissionsResult{Outcome: "missing"}
 		}
 		return in

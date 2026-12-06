@@ -239,7 +239,7 @@ func TestClaudeRulesCoverAgentCommands(t *testing.T) {
 	if len(ClaudePermissions) != 2+2*len(ClaudeCommands)+len(claudeCIRunRules)+len(claudeCleanupRules) || ClaudePermissions[0] != "mcp__koinon__*" {
 		t.Fatalf("rules: %q", ClaudePermissions)
 	}
-	for _, command := range []string{"status", "decision", "work", "claim renew", "memory", "room post", "library", "guide", "cycle-pickup", "review-worktree"} {
+	for _, command := range []string{"status", "decision", "work", "claim renew", "memory", "room post", "library", "guide", "monitor", "review-worktree"} {
 		for _, rule := range []string{"Bash(koinon " + command + ")", "Bash(koinon " + command + " *)",
 			"Bash(/opt/koinon/bin/koinon " + command + ")", "Bash(/opt/koinon/bin/koinon " + command + " *)"} {
 			if !slices.Contains(claudeWant, rule) {
@@ -249,7 +249,7 @@ func TestClaudeRulesCoverAgentCommands(t *testing.T) {
 	}
 	for _, rule := range claudeWant {
 		for _, left := range []string{"install", "uninstall", "upgrade", "serve", "setup", "maintainer", "dashboard",
-			"context set", "context enable", "context disable", "context threshold", "sessions", "participant"} {
+			"context set", "context enable", "context disable", "context threshold", "sessions", "participant", "cycle-"} {
 			if strings.HasPrefix(strings.TrimPrefix(strings.TrimPrefix(rule, "Bash(koinon "), "Bash(/opt/koinon/bin/koinon "), left) {
 				t.Errorf("%s allows %s", rule, left)
 			}
