@@ -29,8 +29,10 @@ The text in view at each event, and its check:
   `/v1/sessions/registered` has tests for an active, a retired, an expired and an unknown
   session. Setup adds one hook group, keeps the person's other hooks, writes it again with no
   change, and `koinon uninstall` removes only its own group.
-- For each other family: a written check of its hook points. A family with an equivalent tool
-  and hook point gets the same hook and test. Each gap gets an issue.
+- For each other family: a written check of its question tool and hook points, recorded in
+  PDR 005, Decision 5 (chunk 01). Codex (`request_user_input`, `request_user_input_async`,
+  `PreToolUse` in `hooks.json`) gets the same hook and test in chunk 01. The OpenCode hook and
+  its test are in chunk 05. Each family with no hook point gets an issue.
 - The adoption item: `library_list` shows it, and `library_state` reports it as an item that
   the project can accept or decline. Setup edits no project file.
 

@@ -34,8 +34,11 @@ and the agent continues the work that does not wait.
    hooks. Add the `hook claude-ask` entry to `cmd/koinon/main.go` (shared dispatch). The hook reads
    the read-only daemon route `/v1/sessions/registered` (`internal/core/session_registered.go`,
    new; route entry in the shared `internal/core/routes.go`; PROTOCOL.md).
-6. Other families: check each host for an equivalent tool and a hook point. Add the hook
-   where one exists; file one issue for each gap.
+6. Other families: check each host for a question tool and a hook point, and record the result
+   in PDR 005, Decision 5. Add the Codex hook here (`internal/setup/codex_hooks.go`; Codex CLI
+   0.174.0 has `request_user_input`, `request_user_input_async` and a `PreToolUse` event). The
+   OpenCode hook is implemented and tested in chunk 05, which owns the plugin section. File
+   one issue for each family with no hook point.
 7. `internal/library/catalog.go`: an adoption item with a short board rule for a project's
    agent instructions, which the project accepts or declines.
 8. Records: PDR 005, Decision 5 gets the 2026-12-06 decision with the maintainer's words.
