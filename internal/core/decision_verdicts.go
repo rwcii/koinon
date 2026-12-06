@@ -197,7 +197,7 @@ func verdictNoticeBody(reference, verdict string, id int64) string {
 	next := ""
 	switch verdict {
 	case "approved":
-		next = " It is approved: acknowledge it with decision_ack, do the work that its approved revision recommends and run its command, then close the item with decision_close."
+		next = " It is approved: acknowledge it with decision_ack. The item's author does the work that its approved revision recommends, runs its command and closes the item with decision_close; another recipient does only its own named part."
 	case "declined":
 		next = " It is declined: do not do the action that it recommends, and acknowledge it with decision_ack."
 	case "completed":

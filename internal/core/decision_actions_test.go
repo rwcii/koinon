@@ -79,6 +79,19 @@ func TestDecisionEachKindAndAction(t *testing.T) {
 			!strings.HasPrefix(body, verdictNoticeBody(c.reference, c.verdict, v.ID)) || strings.Contains(body, "Verdict and card text:") != c.recorded {
 			t.Errorf("%s notice: %q %v", c.reference, body, err)
 		}
+		if c.verdict == "approved" {
+			// The author and a separate recipient both read that only the author runs the
+			// approved command (#957, PDR 005, Decision 5).
+			var peerBody string
+			if err := s.db.QueryRow(`SELECT body FROM messages WHERE recipient_id=? AND decision_verdict=?`, f.peerKey.ID, v.ID).Scan(&peerBody); err != nil {
+				t.Fatalf("%s recipient notice: %v", c.reference, err)
+			}
+			for _, b := range []string{body, peerBody} {
+				if !strings.Contains(b, "The item's author does the work") || !strings.Contains(b, "another recipient does only its own named part") {
+					t.Errorf("%s approved notice does not give the work to the author: %q", c.reference, b)
+				}
+			}
+		}
 		item, err := s.DecisionGet(ctx, f.peerKey, c.reference)
 		if err != nil || item.State != c.state || item.Verdict == nil || item.Verdict.Verdict != c.verdict || (item.Record != nil) != c.recorded {
 			t.Errorf("%s item: %+v %v", c.reference, item, err)

@@ -877,6 +877,12 @@ the install goes on. `koinon install --plan` names `koinon setup FAMILY --binary
 a family, so the Homebrew text after `brew upgrade` shows it (AGY-STATUSLINE-631 in PDR 003,
 Decision 4).
 
+`koinon setup grok` also writes `hooks/koinon.json` beside Grok's `config.toml` with a `PreToolUse`
+group for `ask_user_question`, `'BINARY' hook grok-ask` (#957). For the registered Grok session
+whose `GROK_SESSION_ID` matches the hook input, it denies the question and names the decision
+board; any other call goes on. Grok runs a user hook only in a trusted folder. Removal keeps the
+file's other groups.
+
 `koinon setup grok` also makes `'BINARY' hook grok-status` the `command` of the
 `[ui.status_line]` table in `~/.grok/config.toml` (or `$GROK_HOME/config.toml`), so the Grok
 session's model and context use show in `peer_status` and the dashboard

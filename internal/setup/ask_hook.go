@@ -24,10 +24,11 @@ type askHook struct {
 }
 
 var (
-	// Claude Code's chat question tool. Grok Build runs the hooks of ~/.claude/settings.json and
-	// maps the matcher AskUserQuestion to its own ask_user_question tool (Grok 1.0.104 user
-	// guide, Hooks, Tool Name Aliases), so the same group serves Grok sessions.
-	claudeAsk = askHook{"claude", " hook claude-ask", "AskUserQuestion", []string{"AskUserQuestion", "ask_user_question"}}
+	// Claude Code's chat question tool.
+	claudeAsk = askHook{"claude", " hook claude-ask", "AskUserQuestion", []string{"AskUserQuestion"}}
+	// Grok Build's question tool, in a hook file under ~/.grok/hooks/ (Grok 1.0.104 user guide,
+	// 10-hooks.md: hook files, matcher syntax, input fields and deny output).
+	grokAsk = askHook{"grok", " hook grok-ask", "ask_user_question", []string{"ask_user_question"}}
 	// Codex's question tools: request_user_input (Plan mode, or Default with its opt-in feature)
 	// and request_user_input_async (Codex CLI 0.174.0).
 	codexAsk = askHook{"codex", " hook codex-ask", "^(request_user_input|request_user_input_async)$",
@@ -124,10 +125,21 @@ func (h askHook) run(in io.Reader, out io.Writer, env HookEnv) {
 		return
 	}
 	var input struct {
-		SessionID string `json:"session_id"`
-		ToolName  string `json:"tool_name"`
+		SessionID      string `json:"session_id"`
+		ToolName       string `json:"tool_name"`
+		SessionIDCamel string `json:"sessionId"`
+		ToolNameCamel  string `json:"toolName"`
 	}
-	if json.Unmarshal(data, &input) != nil || strings.TrimSpace(input.SessionID) == "" {
+	if json.Unmarshal(data, &input) != nil {
+		return
+	}
+	if input.SessionID == "" {
+		input.SessionID = input.SessionIDCamel
+	}
+	if input.ToolName == "" {
+		input.ToolName = input.ToolNameCamel
+	}
+	if strings.TrimSpace(input.SessionID) == "" {
 		return
 	}
 	known := false
@@ -137,13 +149,14 @@ func (h askHook) run(in io.Reader, out io.Writer, env HookEnv) {
 	if !known {
 		return
 	}
-	family, id := h.family, strings.TrimSpace(input.SessionID)
-	if grok := strings.TrimSpace(env.Getenv("GROK_SESSION_ID")); h.family == "claude" && grok != "" {
-		// Koinon knows a Grok session by the GROK_SESSION_ID that Grok gives its hooks.
-		family, id = "grok", grok
+	id := strings.TrimSpace(input.SessionID)
+	if grok := strings.TrimSpace(env.Getenv("GROK_SESSION_ID")); h.family == "grok" && grok != "" && grok != id {
+		// Koinon knows a Grok session by its GROK_SESSION_ID; an input that names another
+		// session is not this host's, so the call goes on.
+		return
 	}
-	request := map[string]any{"family": family, "session_id": id}
-	if family == "claude" {
+	request := map[string]any{"family": h.family, "session_id": id}
+	if h.family == "claude" {
 		if reporter := claudeHookReporter(); reporter != nil {
 			request["claude_reporter"] = reporter
 		}
@@ -170,3 +183,11 @@ func ClaudeAsk(in io.Reader, out io.Writer, env HookEnv) { claudeAsk.run(in, out
 
 // CodexAsk handles Codex's PreToolUse hook for request_user_input and request_user_input_async.
 func CodexAsk(in io.Reader, out io.Writer, env HookEnv) { codexAsk.run(in, out, env) }
+
+// GrokAsk handles Grok Build's PreToolUse hook for ask_user_question.
+func GrokAsk(in io.Reader, out io.Writer, env HookEnv) { grokAsk.run(in, out, env) }
+
+// grokHooksFile is Koinon's own hook file in Grok's global hook directory.
+func grokHooksFile(o Options) string {
+	return filepath.Join(filepath.Dir(grokConfigFile(o)), "hooks", "koinon.json")
+}

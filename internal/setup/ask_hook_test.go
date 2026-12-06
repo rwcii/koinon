@@ -3,6 +3,7 @@ package setup
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -148,36 +149,102 @@ func TestCodexAskDeniesQuestionTools(t *testing.T) {
 	}
 }
 
-// Grok runs the ~/.claude/settings.json group and gives its hooks GROK_SESSION_ID; the
-// lookup then names the Grok session.
-func TestClaudeAskUnderGrokNamesTheGrokSession(t *testing.T) {
-	var body map[string]any
+// askServer answers /v1/sessions/registered with registered=true for the IDs in registered,
+// and records each request body.
+func askServer(t *testing.T, registered ...string) (HookEnv, func() []map[string]any, func(string, string)) {
+	t.Helper()
+	var mu sync.Mutex
+	var bodies []map[string]any
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
 		_ = json.NewDecoder(r.Body).Decode(&body)
-		_, _ = w.Write([]byte(`{"ok":true,"registered":true}`))
+		mu.Lock()
+		bodies = append(bodies, body)
+		mu.Unlock()
+		yes := false
+		for _, id := range registered {
+			yes = yes || body["session_id"] == id
+		}
+		_, _ = w.Write([]byte(fmt.Sprintf(`{"ok":true,"registered":%t}`, yes)))
 	}))
-	defer server.Close()
+	t.Cleanup(server.Close)
 	stateDir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(stateDir, "secret"), []byte(strings.Repeat("a", 64)), 0600); err != nil {
 		t.Fatal(err)
 	}
-	env := HookEnv{Getenv: func(k string) string {
-		switch k {
-		case "KOINON_STATE_DIR":
-			return stateDir
-		case "KOINON_DAEMON_ADDRESS":
-			return server.Listener.Addr().String()
-		case "GROK_SESSION_ID":
-			return "synthetic-grok-session"
-		}
-		return ""
-	}, Now: time.Now}
+	vars := map[string]string{"KOINON_STATE_DIR": stateDir, "KOINON_DAEMON_ADDRESS": server.Listener.Addr().String()}
+	env := HookEnv{Getenv: func(k string) string { mu.Lock(); defer mu.Unlock(); return vars[k] }, Now: time.Now}
+	set := func(k, v string) { mu.Lock(); vars[k] = v; mu.Unlock() }
+	seen := func() []map[string]any { mu.Lock(); defer mu.Unlock(); return append([]map[string]any(nil), bodies...) }
+	return env, seen, set
+}
+
+func TestGrokAskMatchesItsOwnSession(t *testing.T) {
+	env, seen, set := askServer(t, "synthetic-grok-session")
+	set("GROK_SESSION_ID", "synthetic-grok-session")
 	var out bytes.Buffer
-	ClaudeAsk(strings.NewReader(`{"session_id":"synthetic-grok-session","tool_name":"ask_user_question"}`), &out, env)
+	// Grok's input uses camelCase keys (Grok 1.0.104 user guide, 10-hooks.md).
+	GrokAsk(strings.NewReader(`{"sessionId":"synthetic-grok-session","toolName":"ask_user_question","hook_event_name":"PreToolUse"}`), &out, env)
 	if !strings.Contains(out.String(), `"permissionDecision":"deny"`) {
 		t.Fatalf("grok question not denied: %q", out.String())
 	}
-	if body["family"] != "grok" || body["session_id"] != "synthetic-grok-session" || body["claude_reporter"] != nil {
-		t.Fatalf("lookup: %+v", body)
+	if b := seen(); len(b) != 1 || b[0]["family"] != "grok" || b[0]["session_id"] != "synthetic-grok-session" || b[0]["claude_reporter"] != nil {
+		t.Fatalf("lookup: %+v", b)
+	}
+	// An input that names another session than this host's GROK_SESSION_ID goes on, unasked.
+	out.Reset()
+	GrokAsk(strings.NewReader(`{"sessionId":"synthetic-other-session","toolName":"ask_user_question"}`), &out, env)
+	if out.Len() != 0 || len(seen()) != 1 {
+		t.Fatalf("mismatched session: out=%q lookups=%d", out.String(), len(seen()))
+	}
+}
+
+// A Claude process started under a registered Grok session is judged as Claude by its own
+// session ID, never as the Grok parent.
+func TestClaudeAskIgnoresAGrokParent(t *testing.T) {
+	env, seen, set := askServer(t, "synthetic-grok-session")
+	set("GROK_SESSION_ID", "synthetic-grok-session")
+	var out bytes.Buffer
+	ClaudeAsk(strings.NewReader(`{"session_id":"synthetic-claude-child","tool_name":"AskUserQuestion"}`), &out, env)
+	if out.Len() != 0 {
+		t.Fatalf("unregistered Claude child denied: %q", out.String())
+	}
+	if b := seen(); len(b) != 1 || b[0]["family"] != "claude" || b[0]["session_id"] != "synthetic-claude-child" {
+		t.Fatalf("lookup: %+v", b)
+	}
+}
+
+func TestGrokAskHookSetupAndRemove(t *testing.T) {
+	home := t.TempDir()
+	o := Options{Binary: "/opt/koinon/bin/koinon", GrokHome: home}
+	path := grokHooksFile(o)
+	if path != filepath.Join(home, "hooks", "koinon.json") {
+		t.Fatalf("hook file: %s", path)
+	}
+	// A fresh Grok home: the hooks directory and the file are created.
+	report := Report{}
+	if err := grokAsk.install(o.Binary, path, "Grok", &report); err != nil {
+		t.Fatal(err)
+	}
+	data, _ := os.ReadFile(path)
+	var file struct {
+		Hooks map[string][]json.RawMessage `json:"hooks"`
+	}
+	if err := json.Unmarshal(data, &file); err != nil || len(file.Hooks["PreToolUse"]) != 1 || !grokAsk.koinon(file.Hooks["PreToolUse"][0]) {
+		t.Fatalf("installed: %s %v", data, err)
+	}
+	// A user's group in the same file stays through a repeat and a removal.
+	user := `{"hooks":{"PreToolUse":[{"matcher":"read_file","hooks":[{"type":"command","command":"bin/guard.sh"}]},` + string(file.Hooks["PreToolUse"][0]) + `]}}`
+	os.WriteFile(path, []byte(user), 0600)
+	again := Report{}
+	if err := grokAsk.install(o.Binary, path, "Grok", &again); err != nil || len(again.Changed) != 0 {
+		t.Fatalf("repeat: %+v %v", again, err)
+	}
+	removed := Report{}
+	if err := grokAsk.remove(o.Binary, path, "Grok", &removed); err != nil || len(removed.Changed) != 1 {
+		t.Fatalf("remove: %+v %v", removed, err)
+	}
+	if data, _ := os.ReadFile(path); !strings.Contains(string(data), "bin/guard.sh") || strings.Contains(string(data), "grok-ask") {
+		t.Fatalf("after removal: %s", data)
 	}
 }

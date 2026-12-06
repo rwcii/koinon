@@ -215,6 +215,9 @@ func Run(ctx context.Context, o Options) (Report, error) {
 		if err == nil && result.Outcome == "changed" {
 			report.Note += " The Grok [ui.status_line] command runs an edited Koinon hook, or Koinon's status line is set up in another config.toml; it was left unchanged."
 		}
+		if err == nil {
+			err = grokAsk.install(o.Binary, grokHooksFile(o), "Grok", &report)
+		}
 	}
 	if err == nil {
 		// Reported only: the person adds the rules at install's or setup's question.

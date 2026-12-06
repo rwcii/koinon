@@ -114,6 +114,9 @@ func Remove(ctx context.Context, o Options) (Report, error) {
 		}
 		result, err := GrokStatusLine(o.Binary, o.StateDir, grokConfigFile(o), true)
 		report.StatusLine = &result
+		if err == nil {
+			err = grokAsk.remove(o.Binary, grokHooksFile(o), "Grok", &report)
+		}
 		return report, err
 	}
 	return report, nil

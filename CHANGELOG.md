@@ -8,14 +8,14 @@ into a dated release section when promoted to `main`.
 - Agents now see the board rule where the question comes up (#957, PDR 005, Decision 5). The
   working skills (`pair`, `sprint`, `check`, `preflight`, `release`, `sprint-closeout`,
   `peer-review`, `record`, `pickup`, `coordinate`) send a question for the maintainer to the
-  decision board. The first-connect text and the `context_cycle_orient` result (`rules`) add
-  the no-idle rule. Each verdict notice names its next step and tool. `koinon setup claude` adds
-  a `PreToolUse` hook, `koinon hook claude-ask`, that denies `AskUserQuestion` for a session
-  registered with Koinon and names the board; `koinon setup codex` adds `koinon hook
-  codex-ask` for `request_user_input` and `request_user_input_async`. Grok Build runs the Claude group for
-  its `ask_user_question` tool and is looked up by `GROK_SESSION_ID`. Other sessions are not
-  changed. The new
-  read-only route `POST /v1/sessions/registered` serves the hook. The catalog guidance block
+  decision board. The first-connect text, the `context_cycle_orient` result and the pickup
+  answer (`rules`) add the no-idle rule. Each verdict notice names its next step and tool; an
+  approved verdict gives the work to the item's author. A `PreToolUse` hook denies the chat
+  question tool for a session registered with Koinon and names the board: `koinon hook
+  claude-ask` for Claude Code's `AskUserQuestion`, `koinon hook codex-ask` for Codex's
+  `request_user_input` and `request_user_input_async`, and `koinon hook grok-ask` for Grok's
+  `ask_user_question` in `~/.grok/hooks/koinon.json`. Other sessions are not changed. The new
+  read-only route `POST /v1/sessions/registered` serves the hooks. The catalog guidance block
   for a project's `AGENTS.md` adds the board and no-idle rules.
 
 ## 2026-12-05 — Push monitors, update notices, and preflight review reuse
