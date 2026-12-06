@@ -454,7 +454,8 @@ At a terminal, koinon install and koinon setup claude show the missing rules and
 when the maintainer accepts; they also add the same Bash rules for the absolute path of the
 installed koinon binary, which the Claude configuration runs, and exact Bash(...) rules for the
 Go and gofmt checks selected by the project's check facts (#896, PDR 003 Decision 4). With them,
-the Koinon tools and the koinon commands that agents run need no approval. Claude Code 2.1.312 accepted the server and CLI rules in claude doctor; Claude Code 2.1.335
+the Koinon tools and the koinon commands in these rules need no approval; koinon sessions and
+the setup and maintainer commands are not in them and ask first. Claude Code 2.1.312 accepted the server and CLI rules in claude doctor; Claude Code 2.1.335
 accepted the exact Go/gofmt check rules in claude doctor and matched gofmt -l . while denying
 the unlisted gofmt -l main.go in a disposable default-mode session. Trust setup's
 hook and status line when Claude Code asks.

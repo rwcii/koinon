@@ -24,9 +24,10 @@ import (
 // ClaudeCommands are the agent-facing koinon commands that the recommended Claude rules
 // allow, each with and without its arguments (CLI-RULES-550 in PDR 003, Decision 4). install, uninstall,
 // upgrade, serve, setup, maintainer, dashboard, the context changes, sessions and participant
-// holder stay out.
+// holder stay out. The cycle-status, cycle-ready and cycle-pickup commands are for DeepSeek only
+// (cmd/koinon refuses them for another family), so they are not here (#961).
 var ClaudeCommands = []string{"guide", "status", "context show", "peers", "peer-status", "inbox", "ack", "send",
-	"cycle-status", "cycle-ready", "cycle-pickup", "decision", "work", "claim renew", "memory",
+	"decision", "work", "claim renew", "memory", "monitor",
 	"room list", "room members", "room post", "room read", "library", "review-worktree"}
 
 // claudeCleanupRules cover the Git commands used during cleanup.
