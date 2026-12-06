@@ -23,6 +23,7 @@ var GrokDefaultPermissions = []string{
 	"Bash(koinon whoami)",
 	"Bash(koinon --help)",
 	"Bash(koinon review-worktree *)",
+	"Bash(koinon verdict exec *)",
 	"Bash(git worktree list*)",
 	"Bash(jq *)",
 	"Bash(true)",

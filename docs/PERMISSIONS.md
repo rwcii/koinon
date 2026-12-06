@@ -564,6 +564,7 @@ In `$XDG_CONFIG_HOME/opencode/opencode.json` (default
       "koinon guide --agent opencode": "allow",
       "koinon guide --agent opencode --section managed-cycle": "allow",
       "koinon review-worktree *": "allow",
+      "koinon verdict exec *": "allow",
       "git worktree prune": "allow",
       "git worktree list": "allow"
     }
@@ -605,9 +606,8 @@ koinon grok --allow 'MCPTool(koinon__*)' \
   --allow 'Bash(gofmt -l [.])'
 ```
 
-Also allow `Bash(koinon review-worktree *)`, `Bash(git worktree prune)` and
-`Bash(git worktree list)`. The managed command covers `delete-branch`, which accepts one
-literal branch name for deletion and uses Git's merge check.
+The managed `koinon review-worktree` command covers `delete-branch`, which accepts one literal
+branch name for deletion and uses Git's merge check.
 
 The four check `Bash` rules in the launch example are the shapes in `.koinon/skills/check.md` when that file
 lists them: `go test ./...`, `go test -race -timeout DURATION ./...`, `go vet ./...` and
@@ -637,7 +637,7 @@ and `HOME` set aside, `permission_mode = dontAsk`, no copied user rules):
 `$GROK_HOME/config.toml`), preserving every existing user `allow`/`deny` rule, inline
 comments, and every other table (#930, #933). Defaults cover only general development needs
 (`MCPTool(koinon__*)`, `WebSearch`, `WebFetch`, `koinon guide`, `koinon whoami`,
-`koinon --help`, `koinon review-worktree`, `git worktree list`, `jq`, `true`, `head`, `echo`,
+`koinon --help`, `koinon review-worktree`, `koinon verdict exec` (PDR 005, Decision 3), `git worktree list`, `jq`, `true`, `head`, `echo`,
 read-only `git` and `git -C` subcommands (`git -C` with `status`, `log`, `diff`, `worktree list`, `show`,
 `rev-parse`, `ls-tree`, `merge-base` and `check-ignore`), `sha256sum`, and read-only
 `gh pr`/`gh issue` subcommands; `git worktree prune` is omitted from installed defaults

@@ -41,6 +41,7 @@ var openCodeBashAllows = []string{
 	"koinon guide --agent opencode",
 	"koinon guide --agent opencode --section managed-cycle",
 	"koinon review-worktree *",
+	"koinon verdict exec *",
 	"git worktree prune",
 	"git worktree list",
 }

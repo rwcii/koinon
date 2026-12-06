@@ -1044,6 +1044,20 @@ and Decision 6 gives what it then reports.
   chunk 04 lands, a Grok handoff copy still asks.
 - **Review when:** a Grok build changes Bash rule matching, or the guide or a skill tells an
   agent to run another command.
+- **Follow-up (`koinon verdict exec` for Grok and OpenCode, #966):**
+  - **Decided by:** Robert Capps.
+  - **Date:** 2026-12-06 (terminal).
+  - **Context:** The guide tells every family to run an approved command with
+    `koinon verdict exec --reference REF -- COMMAND` (PDR 005, Decision 3). Claude, Codex and
+    agy defaults allowed it; Grok's and OpenCode's did not, so a Grok session stopped at a
+    prompt on each approved command. The rules test of #961 found the gap. The options were
+    adding the rule to both families or keeping the prompt.
+  - **Decision:** Robert Capps directed: “Yes, … add it! This is a bug, a defect in your
+    original config.” Grok's defaults add `Bash(koinon verdict exec *)`; OpenCode's bash
+    allows add `koinon verdict exec *`.
+  - **Reason and scope:** `koinon verdict exec` runs only a command that an approved card
+    names and refuses any other (PDR 005, Decision 3), as for Claude, Codex and agy. Scope is
+    Grok's `~/.grok/config.toml` `[permission] allow` and OpenCode's `permission.bash`.
 
 ### Alternatives Considered
 
@@ -1269,3 +1283,4 @@ the approval of a plan; the rest is shipped behavior the maintainer has not yet 
 | 2026-12-04 | Decision 4: record Robert Capps's direction to remove Grok's default `Bash` deny rules and drop `Bash(rg *)`, `Bash(grep *)`, and `Bash(find *)` from defaults (#930) |
 | 2026-12-04 | Decision 4: record Robert Capps's approval adding `Bash(koinon guide *)`, `Bash(koinon whoami)`, and `Bash(koinon --help)` to Grok's default allow rules while keeping `find` on its prompt (#930) |
 | 2026-12-06 | Decision 4: record Robert Capps's approval of the chunk 02 rule list: Claude adds `koinon monitor` and drops the DeepSeek-only cycle rules; Grok adds read-only `git -C` forms and `sha256sum`; no `cp` rule (#961) |
+| 2026-12-06 | Decision 4: record Robert Capps's direction to add `koinon verdict exec` to the Grok and OpenCode default rules (#966) |

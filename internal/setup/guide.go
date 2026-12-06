@@ -602,10 +602,10 @@ again.
 ### Recommended permissions
 Merge into the existing $XDG_CONFIG_HOME/opencode/opencode.json (or .jsonc); default
 ~/.config/opencode/opencode.json:
-  {"permission":{"koinon_*":"allow","bash":{"koinon guide --agent opencode":"allow","koinon guide --agent opencode --section managed-cycle":"allow","koinon review-worktree *":"allow","git worktree prune":"allow","git worktree list":"allow"}}}
-Keep the other Bash rules; in OpenCode the last matching rule wins. koinon verdict exec and
-the other koinon commands are not in these rules: each follows your own bash permission and
-asks first when that permission is ask.
+  {"permission":{"koinon_*":"allow","bash":{"koinon guide --agent opencode":"allow","koinon guide --agent opencode --section managed-cycle":"allow","koinon review-worktree *":"allow","koinon verdict exec *":"allow","git worktree prune":"allow","git worktree list":"allow"}}}
+Keep the other Bash rules; in OpenCode the last matching rule wins. The other
+koinon commands are not in these rules: each follows your own bash permission and asks first
+when that permission is ask.
 OpenCode 1.18.35: isolated debug config --pure resolved the server wildcard and the guide
 command written by setup. Koinon also needs the launcher and the identity plugin.
 See https://github.com/rwcii/koinon/blob/develop/docs/PERMISSIONS.md for tool purposes,
@@ -637,9 +637,9 @@ rule and comment already there and write no deny rule (PDR 003 Decision 4):
 __GROK_ALLOW__
 A Bash deny rule makes Grok ask on every command that it cannot split, such as $(...),
 subshells and loops. Grok's own read-only list covers cat, ls, wc, tail, rg, grep, git show,
-git rev-parse and similar commands. With these rules the Koinon tools, koinon guide and
-koinon review-worktree need no approval. koinon verdict exec, git worktree prune and the
-other koinon commands are not in them and ask first; use a Koinon tool where one does the
+git rev-parse and similar commands. With these rules the Koinon tools, koinon guide, koinon
+review-worktree and koinon verdict exec need no approval. git worktree prune and the other
+koinon commands are not in them and ask first; use a Koinon tool where one does the
 same work. You can also pass the rules at launch, as in koinon grok --allow 'MCPTool(koinon__*)'.
 When this worktree's check facts list one of the four exact checks, the same offer adds that
 check (#902, #896, PDR 003 Decision 4). A Bash rule with no glob character matches a command
