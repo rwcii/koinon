@@ -129,7 +129,7 @@ chunk's head, on this computer, with nothing else heavy running (no host-wide lo
 | Sessions page reads (07) | A test renders a 50-row and a 100-row page, each with 10% `waiting_prompt` rows, and counts the database reads of each | the two counts are equal, and each is at most 20 | The test |
 | Fixed tokens per session (08) | Bytes of the `initialize` instructions, the tool list, the skill list and the default guide, for each family | at most 60% of the base total | `internal/contributor/token_budget_test.go` (new) |
 | One managed cycle (08) | Bytes of the text that one cycle reads, with a synthetic handoff directory: the `handoff` skill, the managed-cycle guide section, the fixed load after the clear, the orient output and the `pickup` skill | at most 75% of the base | The same test |
-| `internal/core` race tests (09) | `go test -race -count=1 -timeout 30m ./internal/core`, three runs | each run under 20 min | The CI package timeout set to 25 min for `internal/core` |
+| `internal/core` race tests (09) | `go test -race -count=1 -timeout 30m ./internal/core`, three runs | each run under 20 min | Recorded in `verification.md`; a CI timeout change goes on its own card (WDR 004, Decision 3) |
 
 Chunk 07 must meet its two idle budgets whatever the profile shows; the profile chooses the
 order of the work, not whether it is done.
