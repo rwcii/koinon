@@ -218,12 +218,6 @@ In `~/.claude/settings.json` (`$CLAUDE_CONFIG_DIR/settings.json` when overridden
       "Bash(koinon ack *)",
       "Bash(koinon send)",
       "Bash(koinon send *)",
-      "Bash(koinon cycle-status)",
-      "Bash(koinon cycle-status *)",
-      "Bash(koinon cycle-ready)",
-      "Bash(koinon cycle-ready *)",
-      "Bash(koinon cycle-pickup)",
-      "Bash(koinon cycle-pickup *)",
       "Bash(koinon decision)",
       "Bash(koinon decision *)",
       "Bash(koinon work)",
@@ -232,6 +226,8 @@ In `~/.claude/settings.json` (`$CLAUDE_CONFIG_DIR/settings.json` when overridden
       "Bash(koinon claim renew *)",
       "Bash(koinon memory)",
       "Bash(koinon memory *)",
+      "Bash(koinon monitor)",
+      "Bash(koinon monitor *)",
       "Bash(koinon room list)",
       "Bash(koinon room list *)",
       "Bash(koinon room members)",
@@ -641,13 +637,16 @@ and `HOME` set aside, `permission_mode = dontAsk`, no copied user rules):
 comments, and every other table (#930, #933). Defaults cover only general development needs
 (`MCPTool(koinon__*)`, `WebSearch`, `WebFetch`, `koinon guide`, `koinon whoami`,
 `koinon --help`, `koinon review-worktree`, `git worktree list`, `jq`, `true`, `head`, `echo`,
-read-only `git` and `git -C` subcommands, and read-only `gh pr`/`gh issue` subcommands; `git worktree prune` is omitted from installed defaults
+read-only `git` and `git -C` subcommands (`git -C` with `status`, `log`, `diff`, `worktree list`, `show`,
+`rev-parse`, `ls-tree`, `merge-base` and `check-ignore`), `sha256sum`, and read-only
+`gh pr`/`gh issue` subcommands; `git worktree prune` is omitted from installed defaults
 because it removes worktree records) and include no `deny` rules and no language or tool
 prohibitions. `Bash(rg *)`, `Bash(grep *)`, and `Bash(find *)` are omitted from defaults so
 Koinon writes no `Bash` deny rules (any `Bash` deny rule causes Grok to prompt on unsplit
 commands such as `$(...)`, subshells, and control flow); Grok's built-in read-only list
 already covers `rg` and `grep` while excluding `rg --pre`, and Grok's daemon route or `auto`
-mode handles `find`. You can also pass `--allow` flags at launch instead of writing
+mode handles `find`. Koinon adds no `cp` or `sed` rule: a glob cannot keep a `cp` target inside
+`_handoff/`, and a `sed` script can write files with its `w` command (#961). You can also pass `--allow` flags at launch instead of writing
 `config.toml`. Grok names MCP tools `<server>__<tool>`, so an individual rule is
 `MCPTool(koinon__inbox)`.
 The MCP syntax comes from Grok Build **1.0.50**'s documentation; the check-fact and read-only

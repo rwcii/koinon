@@ -89,7 +89,7 @@ for retained context; current members can reply.
 ## Decisions
 Get decision status with decision_list and decision_get (waiting, active, returned,
 in_progress, archived or mine, paged with next_after). decision_create needs reference, title,
-kind, key and deadline. The kind is decision (the maintainer approves, declines or gives
+kind, key and deadline; decision_close and decision_withdraw also need key and deadline. The kind is decision (the maintainer approves, declines or gives
 feedback), task (work that the maintainer must do: completed, declined or feedback) or fyi
 (information, which the maintainer acknowledges); an fyi that needs an answer is a decision or
 a task; decision_edit needs the if_revision you read. Write card prose in ASD-STE100
