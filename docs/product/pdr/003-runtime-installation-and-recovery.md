@@ -3,7 +3,7 @@ pdr: "003"
 title: "Runtime Installation and Recovery"
 status: draft
 created: "2026-10-12"
-updated: "2026-12-05"
+updated: "2026-12-06"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -1010,6 +1010,41 @@ and Decision 6 gives what it then reports.
   is Grok (`~/.grok/config.toml` `[permission] allow`).
 - **Review when:** a Grok build changes `WebSearch` or `WebFetch` rule syntax or matching.
 
+**Claude and Grok rules match the commands that the guide gives (#961)**
+
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-06 22:17:37 UTC (decision board, revision 1, “Approved”).
+- **Context:** The guide and the coordinate skill tell agents to run `koinon monitor`, but
+  Claude's defaults did not allow it. Claude's defaults allowed `koinon cycle-status`,
+  `cycle-ready` and `cycle-pickup`, which the binary refuses for every family except DeepSeek
+  (`cmd/koinon/main.go`). On 2026-12-06 a Grok session waited 9 hours at a prompt for one
+  chained command: `cp -p` of its handoff from `_handoff/grok/` into `_handoff/FAMILY-ROLE/`,
+  with `wc`, `git check-ignore` and `git status`. The copy exists only because the Grok
+  handoff is written to `_handoff/grok/` while pickup reads `_handoff/FAMILY-ROLE/` (#923).
+  Grok 1.0.104's built-in read-only list covers `git show`, `rev-parse`, `ls-tree`,
+  `merge-base` and `check-ignore`, but not their `git -C PATH` forms or `sha256sum`. The
+  options were the rule list below with no `cp` rule, or a `cp` allow rule with ask rules for
+  `..`, absolute paths, `~` and `$`. Grok's `*` glob matches `..`, spaces and slashes, so a
+  `cp` rule stays inside `_handoff/` only with ask or deny rules, and those bring back the
+  prompt on every command that Grok cannot split (see the 2026-12-04 update above).
+- **Decision:** Robert Capps's decision-board verdict was “Approved” (revision 1) on “Approve
+  this rule list for chunk 02, with no cp rule.” The approved terms state:
+  1. “Claude defaults: remove the 3 DeepSeek-only cycle rules; add koinon monitor. koinon
+     sessions stays out; the guide says it asks first.”
+  2. “Grok defaults: add `Bash(git -C * show*)`, `Bash(git -C * rev-parse*)`,
+     `Bash(git -C * ls-tree*)`, `Bash(git -C * merge-base*)`, `Bash(git -C * check-ignore*)`
+     and `Bash(sha256sum *)`. No deny or ask rules.”
+  3. “No cp rule. Instead, the Grok handoff is written directly into the folder that pickup
+     reads, so no copy is needed.” Sprint chunk 04 (Grok runs alone) does this.
+  4. “sed -n stays out: a sed w command can write files, and a prefix rule cannot exclude it,
+     as with rg --pre.”
+- **Reason and scope:** “The rules must match what the guide tells agents to run (#961). The
+  Grok stall was a copy that should not exist (#923), not missing read rules.” Scope is
+  Claude's recommended rules and Grok's `~/.grok/config.toml` `[permission] allow`. Until
+  chunk 04 lands, a Grok handoff copy still asks.
+- **Review when:** a Grok build changes Bash rule matching, or the guide or a skill tells an
+  agent to run another command.
+
 ### Alternatives Considered
 
 | Alternative | Description | Why Rejected |
@@ -1233,3 +1268,4 @@ the approval of a plan; the rest is shipped behavior the maintainer has not yet 
 | 2026-12-04 | Decision 4: record Robert Capps's approval adding read-only `WebSearch` and `WebFetch` to Grok's default allow rules (#933) |
 | 2026-12-04 | Decision 4: record Robert Capps's direction to remove Grok's default `Bash` deny rules and drop `Bash(rg *)`, `Bash(grep *)`, and `Bash(find *)` from defaults (#930) |
 | 2026-12-04 | Decision 4: record Robert Capps's approval adding `Bash(koinon guide *)`, `Bash(koinon whoami)`, and `Bash(koinon --help)` to Grok's default allow rules while keeping `find` on its prompt (#930) |
+| 2026-12-06 | Decision 4: record Robert Capps's approval of the chunk 02 rule list: Claude adds `koinon monitor` and drops the DeepSeek-only cycle rules; Grok adds read-only `git -C` forms and `sha256sum`; no `cp` rule (#961) |
