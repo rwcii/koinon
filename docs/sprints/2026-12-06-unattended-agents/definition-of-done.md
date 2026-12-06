@@ -33,7 +33,8 @@ The text in view at each event, and its check:
   PDR 005, Decision 5 (chunk 01). Codex (`request_user_input`, `request_user_input_async`,
   `PreToolUse` in `hooks.json`) and Grok (`ask_user_question`, `PreToolUse` in
   `~/.grok/hooks/koinon.json`, with a case where the input session differs from
-  `GROK_SESSION_ID`) get the same hook and test in chunk 01. The OpenCode hook and
+  `GROK_SESSION_ID`) and agy (`ask_question`, `PreToolUse` in Koinon's entry of
+  `~/.gemini/config/hooks.json`) get the same hook and test in chunk 01. The OpenCode hook and
   its test are in chunk 05. Each family with no hook point gets an issue.
 - The adoption item: `library_list` shows it, and `library_state` reports it as an item that
   the project can accept or decline. Setup edits no project file.
