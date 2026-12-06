@@ -12,7 +12,7 @@ own card. The release number is the maintainer's decision on the release card.
 | [02 Guide and rules agree](chunks/02-rules.md) | Each command that the text tells an agent to run is allowed or named as one that prompts; Grok default rules; Codex runs `koinon verdict exec` | #961, #930, #933, #923, #937 | none | `internal/setup/permissions.go`, `internal/setup/agy_permissions.go`, `internal/setup/grok_permissions.go`, `agents/skills/peer-tmux/`, `internal/contributor/command_rules_test.go`, PDR 003 |
 | [03 Card checks and method](chunks/03-cards.md) | Required Context, `changes` and `review` fields, the earlier approved text beside a changing card, the card method, the relay rule in `manage` | #955, #956 | none | `internal/core/decisions.go`, `internal/core/decision_form.go`, `internal/core/dashboard_decisions.go`, `internal/core/web/decisions.html`, `internal/mcp/decision_tools.go`, `agents/skills/manage/`, `agents/skills/card/`, PDR 007 |
 | [04 Grok runs alone](chunks/04-grok.md) | Unsent wakes are sent again or reported; Grok dialogs raise alerts; auto-review reads the inbox message as the request | #932, #953, #954 | 02, 06 | `internal/core/wake_grok.go`, `internal/core/cycle_grok.go`, `internal/core/wake_agy.go` |
-| [05 Sub-agents keep off the address](chunks/05-subagents.md) | An agy or OpenCode sub-agent never takes its parent's address | #934, #935 | none | `internal/core/succession.go`, PDR 001 |
+| [05 Sub-agents keep off the address](chunks/05-subagents.md) | An agy or OpenCode sub-agent never takes its parent's address | #934, #935, #957 (OpenCode hook) | 01 | `internal/core/succession.go`, PDR 001 |
 | [06 Monitors are correct](chunks/06-monitors.md) | Team alerts only for members, rate-limited; a documented reset of a bad subscription row | #952, #946 | none | `internal/core/monitor.go` |
 | [07 Daemon CPU](chunks/07-cpu.md) | Profiled; signal-driven wake and cycle passes; no pane capture for hook families; fewer status-line and observe wakes; batched sessions-page reads | #959, #928, #931 | 04 | `internal/core/pane_watch.go`, `internal/core/context_cycle_controller.go`, `internal/core/context_policy.go`, `internal/mcp/observe.go`, `internal/setup/hooks.go` |
 | [08 Token load](chunks/08-tokens.md) | Shorter tool text, a core guide with sections on demand, one listing per skill, byte budgets | #915 | 01, 02, 03, 05, 06 | `internal/mcp/work_tools.go`, `internal/contributor/token_budget_test.go` |
@@ -38,8 +38,8 @@ every file under it.
 
 | Group | Chunks | Reason |
 | --- | --- | --- |
-| 1 | 01, 02, 03, 05, 06 | No dependencies; their owned items do not overlap |
-| 2 | 04 | Needs 02's Grok rules for its live check and 06's alert path; adds to PDR 002 after 06 |
+| 1 | 01, 02, 03, 06 | No dependencies; their owned items do not overlap |
+| 2 | 04, 05 | 05 needs 01's `/v1/sessions/registered` route for its OpenCode hook. 04: Needs 02's Grok rules for its live check and 06's alert path; adds to PDR 002 after 06 |
 | 3 | 07, 08 | 07 changes `wake.go` and `pane_watch.go` after 04; 08 shortens the text that 01, 02, 03, 05 and 06 write |
 | 4 | 09 | Measures the test time after every other chunk |
 

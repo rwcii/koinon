@@ -16,10 +16,15 @@ successor after a reset still does (PDR 001, Decision 4).
    Codex marker): mark agy and OpenCode sub-agent callers, and any other family that the check
    finds. For OpenCode, the plugin's child `sessionID` (plugin source in the shared
    `internal/setup/setup.go`).
-3. `internal/core/succession.go`: a caller marked as a sub-agent is refused with `subagent`, as
+3. OpenCode question hook (#957, approved revision 2, item 5): OpenCode 1.18.35 has a
+   `question` tool and a `tool.execute.before` plugin hook. In the same plugin section, deny
+   `question` for a session registered with Koinon with the board text of chunk 01, through
+   `/v1/sessions/registered`. Chunk 01 found this hook point; the plugin source is this
+   chunk's section, so the work is here.
+4. `internal/core/succession.go`: a caller marked as a sub-agent is refused with `subagent`, as
    today. The guard of PDR 001, Decision 4 for `same_host` stays; this chunk changes only which
    callers are marked.
-4. Records: PDR 001. CHANGELOG.
+5. Records: PDR 001 (chunk 01 already names the OpenCode hook in PDR 005, Decision 5). CHANGELOG.
 
 ## Tests
 

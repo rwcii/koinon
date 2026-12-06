@@ -94,7 +94,9 @@ The text in view at each event, and its check:
 - Positive control next to each refusal: the parent's own successor after a reset or
   `/clear` still takes the address by `same_host` succession, as PDR 001, Decision 4 permits.
 - The Codex sub-agent test stays green.
-
+- OpenCode `question` hook (chunk 05): the plugin denies `question` for a registered session
+  with the board text, and lets it through for an unregistered session or a daemon that does
+  not answer; tested with a synthetic plugin call.
 ## Monitors are correct (chunk 06; acceptance 6)
 
 - Roster source: `koinon monitor team start` takes the members as participant addresses or
