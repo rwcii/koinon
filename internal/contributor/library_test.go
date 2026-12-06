@@ -184,6 +184,10 @@ func TestGuidanceNamesBoardVerdicts(t *testing.T) {
 		if !strings.Contains(read.Item.Content, item+"\n\n"+separateAction+"\n"+original+"\n<!-- /koinon:catalog-guidance -->") {
 			t.Fatalf("%s guidance block is missing item or original board approval: %q", family, read.Item.Content)
 		}
+		// #957: the block offers the board rule and the no-idle rule to the project.
+		if !strings.Contains(read.Item.Content, "Put each question or request for the maintainer on the decision board with decision_create at once, then continue the work that does not wait. With no assigned work, do not wait:") {
+			t.Errorf("%s guidance block lacks the board and no-idle rules", family)
+		}
 	}
 	b, err := os.ReadFile(filepath.Join(root(t), "AGENTS.md"))
 	if err != nil {

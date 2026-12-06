@@ -102,13 +102,13 @@ func TestWorkingSkillsNameTheBoard(t *testing.T) {
 	}
 }
 
-// chatQuestion returns the first sentence that asks or reports to the maintainer and names no
-// decision board, or "".
+// chatQuestion returns the first sentence that tells the agent to ask or report to the maintainer
+// and names no decision board, or "". Other sentences about the maintainer are not checked.
 func chatQuestion(text string) string {
 	flat := strings.Join(strings.Fields(text), " ")
 	for _, sentence := range strings.SplitAfter(flat, ". ") {
 		lower := strings.ToLower(sentence)
-		for _, verb := range []string{"ask the maintainer", "report it to the maintainer", "to the maintainer."} {
+		for _, verb := range []string{"ask the maintainer", "report it to the maintainer", "report to the maintainer"} {
 			if strings.Contains(lower, verb) && !strings.Contains(lower, "decision board") {
 				return strings.TrimSpace(sentence)
 			}

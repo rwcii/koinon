@@ -22,7 +22,7 @@ the exact candidate; reuse verified results for identical content. Account for f
 the release scope that the Release checks define. Prepare the promotion PR and record the
 evidence for independent review. Verify the exact head and merge it under the declared promotion
 policy. When the Promotion merge fact names the maintainer, that merge is the maintainer's:
-report to the maintainer that the promotion PR and its evidence are ready, with the exact head,
+report to the maintainer in a decision board card that the promotion PR and its evidence are ready, with the exact head,
 and continue after the maintainer's merge. Read back the result, then perform the declared
 publish steps. Confirm the published
 version, the artifacts and the supported installation and upgrade outcome. When the candidate

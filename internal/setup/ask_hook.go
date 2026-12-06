@@ -122,11 +122,32 @@ func (h askHook) remove(binary, path, label string, report *Report) error {
 	return nil
 }
 
-// run handles one PreToolUse hook call.
+// run handles one PreToolUse hook call. agy takes {} as its no-op result (as AgyStop writes),
+// so an agy call that goes on gets {}; the other hosts get no output.
 func (h askHook) run(in io.Reader, out io.Writer, env HookEnv) {
+	if !h.deny(in, env) {
+		if h.family == "agy" {
+			io.WriteString(out, "{}\n")
+		}
+		return
+	}
+	if h.family == "agy" {
+		json.NewEncoder(out).Encode(map[string]string{"decision": "deny", "reason": askHookReason})
+		return
+	}
+	json.NewEncoder(out).Encode(map[string]any{"hookSpecificOutput": map[string]any{
+		"hookEventName":            "PreToolUse",
+		"permissionDecision":       "deny",
+		"permissionDecisionReason": askHookReason,
+	}})
+}
+
+// deny reports whether the call is this host's question tool in a session registered with
+// Koinon.
+func (h askHook) deny(in io.Reader, env HookEnv) bool {
 	data, err := io.ReadAll(io.LimitReader(in, hookInputMax+1))
 	if err != nil || len(data) == 0 || len(data) > hookInputMax {
-		return
+		return false
 	}
 	var input struct {
 		SessionID      string `json:"session_id"`
@@ -139,7 +160,7 @@ func (h askHook) run(in io.Reader, out io.Writer, env HookEnv) {
 		} `json:"toolCall"`
 	}
 	if json.Unmarshal(data, &input) != nil {
-		return
+		return false
 	}
 	if h.family == "agy" {
 		input.SessionID, input.ToolName = input.ConversationID, input.ToolCall.Name
@@ -151,20 +172,20 @@ func (h askHook) run(in io.Reader, out io.Writer, env HookEnv) {
 		input.ToolName = input.ToolNameCamel
 	}
 	if strings.TrimSpace(input.SessionID) == "" {
-		return
+		return false
 	}
 	known := false
 	for _, tool := range h.tools {
 		known = known || input.ToolName == tool
 	}
 	if !known {
-		return
+		return false
 	}
 	id := strings.TrimSpace(input.SessionID)
 	if grok := strings.TrimSpace(env.Getenv("GROK_SESSION_ID")); h.family == "grok" && grok != "" && grok != id {
 		// Koinon knows a Grok session by its GROK_SESSION_ID; an input that names another
 		// session is not this host's, so the call goes on.
-		return
+		return false
 	}
 	request := map[string]any{"family": h.family, "session_id": id}
 	if h.family == "claude" {
@@ -174,23 +195,12 @@ func (h askHook) run(in io.Reader, out io.Writer, env HookEnv) {
 	}
 	reply, err := env.call("/v1/sessions/registered", request)
 	if err != nil {
-		return
+		return false
 	}
 	var result struct {
 		Registered bool `json:"registered"`
 	}
-	if json.Unmarshal(reply, &result) != nil || !result.Registered {
-		return
-	}
-	if h.family == "agy" {
-		json.NewEncoder(out).Encode(map[string]string{"decision": "deny", "reason": askHookReason})
-		return
-	}
-	json.NewEncoder(out).Encode(map[string]any{"hookSpecificOutput": map[string]any{
-		"hookEventName":            "PreToolUse",
-		"permissionDecision":       "deny",
-		"permissionDecisionReason": askHookReason,
-	}})
+	return json.Unmarshal(reply, &result) == nil && result.Registered
 }
 
 // ClaudeAsk handles Claude Code's PreToolUse hook for AskUserQuestion.

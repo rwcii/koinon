@@ -695,12 +695,14 @@ staging files.
     `mcp.servers.koinon` (OpenCode 2) entry in `opencode.json` or `opencode.jsonc`, both when
     an upgrade left both;
   - the `agy` Stop and `ask_question` hooks, and the `agy` status line, whose saved original is restored;
-  - the Codex SessionStart hook in `$CODEX_HOME/hooks.json` (default `~/.codex/hooks.json`),
-    only while it runs this binary;
+  - the Codex SessionStart hook and the `request_user_input` question hook in
+    `$CODEX_HOME/hooks.json` (default `~/.codex/hooks.json`), only while they run this binary;
   - the OpenCode identity plugin;
-  - the Claude status line (whose saved original is restored) and the Claude `Notification`
-    hook group in `<claude config>/settings.json` (only while it matches this binary);
-  - the Grok `[ui.status_line]` entry, whose saved original is restored.
+  - the Claude status line (whose saved original is restored), and the Claude `Notification`
+    and `AskUserQuestion` hook groups in `<claude config>/settings.json` (only while they match
+    this binary);
+  - the Grok `[ui.status_line]` entry, whose saved original is restored, and the
+    `ask_user_question` group in `hooks/koinon.json` beside Grok's `config.toml`.
 - The service file that carries the marker. It is removed only after the manager reports the
   service stopped. When the manager refuses the stop, or still reports the service running,
   uninstall refuses with `service_stop_failed` and keeps the service file and the binary.

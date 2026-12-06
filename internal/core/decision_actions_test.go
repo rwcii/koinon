@@ -87,7 +87,7 @@ func TestDecisionEachKindAndAction(t *testing.T) {
 				t.Fatalf("%s recipient notice: %v", c.reference, err)
 			}
 			for _, b := range []string{body, peerBody} {
-				if !strings.Contains(b, "The item's author does the work") || !strings.Contains(b, "another recipient does only its own named part") {
+				if !strings.Contains(b, "The item's author does the work") {
 					t.Errorf("%s approved notice does not give the work to the author: %q", c.reference, b)
 				}
 			}

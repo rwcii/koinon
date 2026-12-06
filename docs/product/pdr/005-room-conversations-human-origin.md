@@ -583,15 +583,30 @@ using the koinon decision board, constantly asking for a decision in chat and id
 2026-12-01 change put the rules only in the first-connect text and the guide, which an agent
 reads one time. The no-idle rule that it approved was not in the first-connect text. At a
 decision point the open skill named no board; a verdict notice named no next step; Claude Code
-offered a chat question tool. The other option on the card was the skill lines and pickup text
-with no hook, which keeps the host's chat question tool.
+offered a chat question tool. The question was whether to build this change, titled "Make
+agents use the board and not idle: board step in each skill, no-idle rule, verdict next steps,
+rule at pickup, AskUserQuestion hook". The other option on the card was the skill lines and
+pickup text with no hook, which keeps the host's chat question tool.
 
-**Decision.** The approved recommendation: a board line at each decision point of the working
-skills; the board rule and the no-idle rule in the first-connect text and repeated after each
-context cycle; a next step in each verdict notice; a `PreToolUse` hook that denies the host's
-chat question tool only for a session registered with Koinon and names the board; the same
-hook for each other family with a hook point; and the rule offered for a project's agent
-instructions in the catalog guidance block.
+**Decision.** The recommendation that Robert approved (revision 2) says:
+
+> 1. At each decision point in the 8 skills, and in pickup:65, sprint:13, pair:19,
+>    coordinate:121: a question for the maintainer goes on the board as a card; continue the
+>    work that does not wait.
+> 2. Repeat the board rule and the no-idle rule in the context_cycle_orient and pickup output.
+> 3. No-idle rule in the server instructions and guide: with no assigned work, read work_list,
+>    decision_pending and open issues, take the next item, or tell the lead.
+> 4. Verdict notices name the next step: approved, do the work and run the command, then
+>    decision_close; declined, stop that action and decision_ack.
+> 5. Claude Code PreToolUse hook for AskUserQuestion, only for sessions registered with
+>    Koinon: refuse with "Put this question on the decision board with decision_create, then
+>    continue the work that does not wait." The same for other families that have a hook
+>    point.
+> 6. Offer a board rule for the project's instructions as an adoption item.
+
+Item 6 is delivered in the catalog guidance block (`setup.guidance`), which a project adopts or
+declines as one item. A verdict notice goes to the author and to every recipient, so the
+approved notice names the item's author as the one who does the work, as rule 1 above says.
 
 **Hosts checked on 2026-12-06.**
 

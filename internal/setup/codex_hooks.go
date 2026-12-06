@@ -183,12 +183,16 @@ func codexHook(o Options, report *Report) error {
 	entry := "Codex SessionStart hook in " + path
 	if changed {
 		report.Changed = append(report.Changed, entry)
-		report.Note = "Codex asks to review the new SessionStart hook at its next start: trust it, so that the address moves at the first turn after /clear."
 	} else {
 		report.Unchanged = append(report.Unchanged, entry)
 	}
+	before := len(report.Changed)
 	if err := codexAsk.install(o.Binary, path, "Codex", report); err != nil {
 		return err
+	}
+	if changed || len(report.Changed) > before {
+		// Codex runs a new or changed hook only after the person trusts it (#957).
+		report.Note = "Codex asks to review its new Koinon hooks at its next start: trust them, so that the address moves at the first turn after /clear and a question goes to the decision board."
 	}
 	// The retired Python runtime's instructions leave the Codex AGENTS.md (#487).
 	instructions := filepath.Join(root, "AGENTS.md")

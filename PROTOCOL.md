@@ -384,7 +384,7 @@ and maintainer keys.
 | `POST /v1/library/list` | Page embedded skill/setup catalog metadata for the active caller's family. |
 | `POST /v1/library/read` | Read one catalog item's canonical content and family-specific metadata. |
 | `POST /v1/sessions/observe` | Record allowlisted observations (model, context, activity, terminal) for an active session; see "Dashboard and session observations". |
-| `POST /v1/sessions/registered` | Read-only: `{family, session_id, claude_reporter?}` returns `registered`, true only for an active, unretired agent session; a post-`/clear` Claude hook is resolved through its host process as for observations. The question-tool hooks of Claude Code, Codex, Grok and agy read it (#957). |
+| `POST /v1/sessions/registered` | Read-only: `{family, session_id, claude_reporter?}` returns `registered`, true only for an active, unretired, unexpired agent session; the `maintainer` family or an invalid key is refused with `invalid_request`; a post-`/clear` Claude hook is resolved through its host process as for observations. The question-tool hooks of Claude Code, Codex, Grok and agy read it (#957). |
 | `POST /v1/cycles/agy-witness` | Give one agy status-line conversation with its reporting hook process (`conversation`, `reporter` with `pid` and `start`), kept only for the agy cycle whose pinned host is the reporter's nearest native host; see "agy cycle adapter". |
 | `POST /v1/cycles/grok-witness` | Give one Grok status-line session with its reporting hook process (`conversation` is the session ID; `reporter` with `pid` and `start`), kept only for the Grok cycle whose pinned host is the reporter's nearest native host; see "Grok cycle adapter". |
 | `POST /v1/dashboard/links` | Issue a one-time dashboard login link (`path`, `expires_in`). |
@@ -2771,8 +2771,7 @@ dismissal, the record instruction and the verdict with its card text (see Reposi
 it holds no other card text. The body starts with `Decision REF has a verdict (ID).` and the
 instruction to read it with `decision_get`, whose `record` says how to record the decision;
 then the next step: for `approved`, `decision_ack`, and the item's author does the work, runs
-the command and closes the item with `decision_close` while another recipient does only its
-own named part; for `declined`, do not do the action and `decision_ack`; for
+the command and closes the item with `decision_close`; for `declined`, do not do the action and `decision_ack`; for
 `completed`, continue the waiting work and `decision_ack`; for `dismissed`, `decision_ack` (#957); for
 `feedback`, with `Item REF has the maintainer's feedback (ID) and is returned to its author.`
 and the instruction to edit or withdraw the item; for `acknowledged`, with `Fyi item REF was

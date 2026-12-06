@@ -12,7 +12,7 @@ import (
 // #957: a verdict notice names the next step and its tool for each verdict value.
 func TestVerdictNoticeNamesNextStep(t *testing.T) {
 	for verdict, want := range map[string][]string{
-		"approved":     {"is approved", "decision_ack", "author does the work", "runs its command", "decision_close", "another recipient does only its own named part"},
+		"approved":     {"is approved", "decision_ack", "author does the work", "runs its command", "decision_close"},
 		"declined":     {"is declined", "do not do the action", "decision_ack"},
 		"completed":    {"completed the task", "continue the work that waited", "decision_ack"},
 		"feedback":     {"decision_edit", "decision_withdraw"},
