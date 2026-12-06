@@ -103,8 +103,9 @@ Put each question or request for the maintainer on the decision board with decis
 once, including those raised in chat or a terminal. Only the action on the card waits for its
 verdict. Continue other work (PDR 005, Decision 5).
 With no assigned work, do not wait: read work_list, decision_pending and the open issues, then
-take the next item or tell your lead. After koinon setup FAMILY, the chat question tool of Claude Code, Codex, Grok and agy is refused for
-a session registered with Koinon; put the question on the board instead.
+take the next item or tell your lead. After koinon setup FAMILY, the chat question tool of
+Claude Code, Codex, Grok and agy is refused for a session registered with Koinon; put the
+question on the board instead.
 
 - The author of an approved card does the work and runs its command.
 - File an issue at once for a defect you find during use.
