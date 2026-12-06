@@ -78,8 +78,6 @@ func TestAgentGuideSkillIndex(t *testing.T) {
 	}
 }
 
-// #957: each working skill sends a question for the maintainer to the decision board, and no
-// working skill tells the agent to ask or report to the maintainer without a card.
 func TestWorkingSkillsNameTheBoard(t *testing.T) {
 	for _, name := range []string{"pair", "sprint", "check", "preflight", "release", "sprint-closeout", "peer-review", "record", "pickup", "coordinate"} {
 		data, err := fs.ReadFile(skills.Source, name+"/SKILL.md")
@@ -103,7 +101,7 @@ func TestWorkingSkillsNameTheBoard(t *testing.T) {
 }
 
 // chatQuestion returns the first sentence that tells the agent to ask or report to the maintainer
-// and names no decision board, or "". Other sentences about the maintainer are not checked.
+// and names no decision board, or "".
 func chatQuestion(text string) string {
 	flat := strings.Join(strings.Fields(text), " ")
 	for _, sentence := range strings.SplitAfter(flat, ". ") {

@@ -11,8 +11,8 @@ import (
 // The PreToolUse hooks for a host's chat question tool (#957, PDR 005, Decision 5). A session
 // registered with Koinon puts each question for the maintainer on the decision board, so the
 // hook denies the chat question tool for such a session and names the board. For any other
-// session, a daemon that does not answer, or input that it cannot read, it writes nothing and
-// the call goes on.
+// session, a daemon that does not answer, or input that it cannot read, the call goes on: agy
+// gets {}, its no-op result; the other hosts get no output.
 
 const askHookReason = "Put this question on the decision board with decision_create, then continue the work that does not wait."
 
@@ -122,8 +122,7 @@ func (h askHook) remove(binary, path, label string, report *Report) error {
 	return nil
 }
 
-// run handles one PreToolUse hook call. agy takes {} as its no-op result (as AgyStop writes),
-// so an agy call that goes on gets {}; the other hosts get no output.
+// run handles one PreToolUse hook call.
 func (h askHook) run(in io.Reader, out io.Writer, env HookEnv) {
 	if !h.deny(in, env) {
 		if h.family == "agy" {
@@ -142,8 +141,6 @@ func (h askHook) run(in io.Reader, out io.Writer, env HookEnv) {
 	}})
 }
 
-// deny reports whether the call is this host's question tool in a session registered with
-// Koinon.
 func (h askHook) deny(in io.Reader, env HookEnv) bool {
 	data, err := io.ReadAll(io.LimitReader(in, hookInputMax+1))
 	if err != nil || len(data) == 0 || len(data) > hookInputMax {
@@ -220,8 +217,8 @@ func grokHooksFile(o Options) string {
 // AgyAsk handles Antigravity CLI's PreToolUse hook for ask_question.
 func AgyAsk(in io.Reader, out io.Writer, env HookEnv) { agyAsk.run(in, out, env) }
 
-// agyHookEntry is Koinon's entry in the agy hooks.json: the Stop hook (#512) and the
-// ask_question PreToolUse group (#957).
+// agyHookEntry is Koinon's entry in the agy hooks.json: the Stop hook and the ask_question
+// PreToolUse group.
 func agyHookEntry(binary string) json.RawMessage {
 	return mustJSON(map[string]any{
 		"Stop": []map[string]any{{
@@ -231,7 +228,7 @@ func agyHookEntry(binary string) json.RawMessage {
 	})
 }
 
-// agyStopOnlyEntry is the entry that setup wrote before #957; removal still takes it out.
+// agyStopOnlyEntry is the earlier entry with the Stop hook only; removal still takes it out.
 func agyStopOnlyEntry(binary string) json.RawMessage {
 	return mustJSON(map[string]any{"Stop": []map[string]any{{
 		"type": "command", "command": quote(binary) + " hook agy-stop", "timeout": 10,

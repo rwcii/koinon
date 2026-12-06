@@ -21,8 +21,10 @@ into a dated release section when promoted to `main`.
   Other sessions are not changed. The new read-only route `POST /v1/sessions/registered`
   serves the hooks. The catalog guidance block for a project's `AGENTS.md` adds the board and
   no-idle rules. Upgrade: `koinon install` does not add the hooks to a family that is already
-  set up; run `koinon setup FAMILY` once for each of `claude`, `codex`, `grok` and `agy`.
-  Codex then asks you to trust its new hook.
+  set up for Koinon (#963). Run `koinon setup FAMILY` once for each of `claude`, `codex`,
+  `grok` and `agy` that you already set up; leave out a family that you do not use with
+  Koinon, because setup also adds the Koinon server to it. Codex then asks you to trust its
+  new hook.
 
 ## 2026-12-05 — Push monitors, update notices, and preflight review reuse
 

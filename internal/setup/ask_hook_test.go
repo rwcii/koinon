@@ -267,7 +267,6 @@ func TestAgyAskDeniesAskQuestion(t *testing.T) {
 	} {
 		out.Reset()
 		AgyAsk(strings.NewReader(input), &out, env)
-		// agy takes {} as its no-op result, as AgyStop writes.
 		if out.String() != "{}\n" {
 			t.Errorf("%s: wrote %q, want {}", name, out.String())
 		}
@@ -297,7 +296,6 @@ func TestAgyHookEntryKeepsStopAndRemovesOldForm(t *testing.T) {
 	if data, _ := os.ReadFile(path); strings.Contains(string(data), "koinon") || !strings.Contains(string(data), "gate.sh") {
 		t.Fatalf("after removal: %s", data)
 	}
-	// An entry from before #957 (Stop only) is still Koinon's to remove.
 	os.WriteFile(path, []byte(`{"koinon":`+string(agyStopOnlyEntry(o.Binary))+`}`), 0600)
 	old := Report{}
 	if err := removeAgyHook(o, &old); err != nil || len(old.Changed) != 1 {
@@ -305,13 +303,13 @@ func TestAgyHookEntryKeepsStopAndRemovesOldForm(t *testing.T) {
 	}
 }
 
-// A Codex install from before #957 has the SessionStart group; setup adds the question group
-// and still tells the person to trust the new hook.
 func TestCodexSetupNotesTheNewQuestionHook(t *testing.T) {
 	root := t.TempDir()
 	o := Options{Binary: "/opt/koinon/koinon", CodexHome: root}
 	path := filepath.Join(root, "hooks.json")
-	os.WriteFile(path, []byte(`{"hooks":{"SessionStart":[`+string(codexHookGroup(o.Binary))+`]}}`), 0600)
+	if err := os.WriteFile(path, []byte(`{"hooks":{"SessionStart":[`+string(codexHookGroup(o.Binary))+`]}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
 	report := Report{}
 	if err := codexHook(o, &report); err != nil {
 		t.Fatal(err)
