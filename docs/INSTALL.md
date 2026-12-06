@@ -828,6 +828,12 @@ and usage-limit dialogs push directly to the daemon's monitor event path (#892, 
 removal use guarded settings writes that preserve unrelated settings, keep other hooks, and leave
 symlinks intact; `koinon uninstall` removes the group only while it still matches this binary.
 
+It also adds a `PreToolUse` hook group with the matcher `AskUserQuestion`, `'BINARY' hook
+claude-ask` (#957, PDR 005, Decision 5). For a session registered with Koinon, the hook denies
+the chat question tool and tells the agent to put the question on the decision board with
+`decision_create`, then continue the work that does not wait. For any other session, or when
+the daemon does not answer, the call goes on. Setup and removal keep other `PreToolUse` groups.
+
 During interactive `koinon install`, when Claude is installed and `"autoCompactWindow"` is absent
 from `~/.claude/settings.json`, install offers to add `"autoCompactWindow": 1000000` with an
 explicit notice of the consequence (larger requests, more cost, and higher latency per turn, #911).

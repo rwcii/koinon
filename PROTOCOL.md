@@ -384,6 +384,7 @@ and maintainer keys.
 | `POST /v1/library/list` | Page embedded skill/setup catalog metadata for the active caller's family. |
 | `POST /v1/library/read` | Read one catalog item's canonical content and family-specific metadata. |
 | `POST /v1/sessions/observe` | Record allowlisted observations (model, context, activity, terminal) for an active session; see "Dashboard and session observations". |
+| `POST /v1/sessions/registered` | Read-only: `{family, session_id, claude_reporter?}` returns `registered`, true only for an active, unretired agent session; a post-`/clear` Claude hook is resolved through its host process as for observations. The Claude `AskUserQuestion` hook reads it (#957). |
 | `POST /v1/cycles/agy-witness` | Give one agy status-line conversation with its reporting hook process (`conversation`, `reporter` with `pid` and `start`), kept only for the agy cycle whose pinned host is the reporter's nearest native host; see "agy cycle adapter". |
 | `POST /v1/cycles/grok-witness` | Give one Grok status-line session with its reporting hook process (`conversation` is the session ID; `reporter` with `pid` and `start`), kept only for the Grok cycle whose pinned host is the reporter's nearest native host; see "Grok cycle adapter". |
 | `POST /v1/dashboard/links` | Issue a one-time dashboard login link (`path`, `expires_in`). |
@@ -737,7 +738,8 @@ caller, epoch, host, pane, socket or another session.
   `handoffDirectory`), bounded `progress_note` (`<= 4096` bytes), target `handoff` (active
   cycle artifact in `reset_verified`/`waiting_pickup`, else newest timestamped file, bounded
   to `6144` bytes with `truncated` when larger), `today_handoff_count`, `managed_cycle_guide`,
-  and active `cycle` summary. Optional `agent` and `file` override the directory or file
+  and active `cycle` summary. `rules` repeats the board rule and the no-idle rule of PDR 005,
+  Decision 5 (#957). Optional `agent` and `file` override the directory or file
   when the maintainer names another target. It moves no inbox, memory, decision, or work cursor.
 - `POST /v1/cycles/ready` (`context_cycle_ready`) takes `cycle_id`, the `revision` shown and the
   handoff file name. The requester under its pre-reset epoch moves a `waiting_ready` cycle to
@@ -2766,10 +2768,14 @@ with `reason` `unknown_name`, `maintainer` or `recipient_inactive`. The message 
 body that holds the reference, the ID and, for a verdict other than an fyi acknowledgement or
 dismissal, the record instruction and the verdict with its card text (see Repository record);
 it holds no other card text. The body starts with `Decision REF has a verdict (ID).` and the
-instruction to read it with `decision_get`, whose `record` says how to record the decision; for
+instruction to read it with `decision_get`, whose `record` says how to record the decision;
+then the next step: for `approved`, acknowledge with `decision_ack`, do the work and run the
+command, then `decision_close`; for `declined`, do not do the action and `decision_ack`; for
+`completed`, continue the waiting work and `decision_ack`; for `dismissed`, `decision_ack` (#957); for
 `feedback`, with `Item REF has the maintainer's feedback (ID) and is returned to its author.`
 and the instruction to edit or withdraw the item; for `acknowledged`, with `Fyi item REF was
-acknowledged (ID).` and the note that it holds no decision to record. A wake whose range
+acknowledged (ID).` and the note that it holds no decision to record and to acknowledge it with
+`decision_ack`. A wake whose range
 holds such messages ends its notice with ` Decision verdicts ID, ID.`: at most 8 IDs in
 sequence order, then ` +N more`; target selection, coalescing, retries and inbox reads and
 acknowledgements do not change.

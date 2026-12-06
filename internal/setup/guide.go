@@ -102,6 +102,9 @@ gives the verdict in the dashboard or a maintainer client.
 Put each question or request for the maintainer on the decision board with decision_create at
 once, including those raised in chat or a terminal. Only the action on the card waits for its
 verdict. Continue other work (PDR 005, Decision 5).
+With no assigned work, do not wait: read work_list, decision_pending and the open issues, then
+take the next item or tell your lead. In Claude Code, the AskUserQuestion tool is refused for a
+session registered with Koinon; put the question on the board instead.
 
 - The author of an approved card does the work and runs its command.
 - File an issue at once for a defect you find during use.

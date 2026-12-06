@@ -16,7 +16,7 @@ stages and commits. The observer reads a named committed checkpoint and reproduc
 its own scratch location: a detached worktree of that checkpoint outside the driver's worktree,
 which the observer makes and removes after the review (WDR 003). Make that checkout with `koinon review-worktree add FULL_HASH` from the source workspace. The command prints the review ID and the absolute path under `~/.cache/koinon/review-worktrees` (PDR 003, Decision 4; #836). When you record the report, run `git status --ignored --short` in that checkout. When ignored content must be kept, leave the checkout and name its path in the report. When the only extra files are known harness files, remove them with `koinon review-worktree clean ID RELATIVE` from the source workspace (which enforces containment inside the checkout and refuses symlinks, path traversal and tracked files). Remove no checkout directory with `rm`. Then run `koinon review-worktree remove ID`. That command checks for live processes using the checkout and runs `git worktree remove` on the exact checkout, with no `--force` and no `rm`. It leaves a checkout that has changes, untracked files or ignored files. When Git reports that working trees containing submodules cannot be moved or removed, or a process is using the checkout, or removal returns another error, leave the checkout and name its path in the report. Pass no `--force`. Antigravity (`agy`) uses `go test -C` and `go vet -C` in place of `cd` when running focused Go checks in a checkout inside the approved main checkout root (`-C` for a managed review tree under the private cache is outside that root and still prompts; PDR 003, Decision 4; #877). At a frozen checkpoint the observer sends one batch of verified
 findings, each with its failure and its evidence. The driver triages each finding as
-accepted or dropped, with a reason, and takes a material disagreement to the maintainer.
+accepted or dropped, with a reason, and takes a material disagreement to the maintainer as a decision board card.
 Verify the accepted fixes and the behavior they affect; unchanged content keeps its review.
 For a checkpoint that builds an artifact named in the check skill's `Built artifact checks` fact,
 the driver includes the check evidence at the checkpoint hash, and the observer verifies it and
@@ -30,6 +30,9 @@ On the paired pull request, write one `Written by: NAME, FAMILY, MODEL-ID` line 
 the writer. End each checkpoint verdict comment with the `koinon-review` block
 in WDR 003, Decision 3, using `kind: checkpoint`. Carry the same finding ID and
 first observed head into later comments. Write `unknown` for unavailable metadata.
+
+A question or request for the maintainer goes on the decision board as a card at once, and the
+work that does not wait continues (PDR 005, Decision 5).
 
 ## Repository facts
 

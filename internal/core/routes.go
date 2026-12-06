@@ -183,6 +183,29 @@ func (d *Daemon) messageRoutes(mux *http.ServeMux) {
 		}
 		respond(w, 200, map[string]any{"ok": true, "monitor": result})
 	})
+	mux.HandleFunc("POST /v1/sessions/registered", func(w http.ResponseWriter, r *http.Request) {
+		var request struct {
+			Family         string               `json:"family"`
+			SessionID      string               `json:"session_id"`
+			ClaudeReporter *ObservationReporter `json:"claude_reporter,omitempty"`
+		}
+		if err := decode(w, r, &request); err != nil {
+			failure(w, err)
+			return
+		}
+		caller := Key{Family: request.Family, ID: request.SessionID}
+		registered, err := d.store.SessionRegistered(r.Context(), caller)
+		if err == nil && !registered && request.ClaudeReporter != nil && caller.Family == "claude" {
+			if moved, moveErr := d.store.claudeObservationCaller(r.Context(), caller, *request.ClaudeReporter); moveErr == nil {
+				registered, err = d.store.SessionRegistered(r.Context(), moved)
+			}
+		}
+		if err != nil {
+			failure(w, err)
+			return
+		}
+		respond(w, 200, map[string]any{"ok": true, "registered": registered})
+	})
 	mux.HandleFunc("POST /v1/monitor/event", func(w http.ResponseWriter, r *http.Request) {
 		var request struct {
 			Family         string               `json:"family"`

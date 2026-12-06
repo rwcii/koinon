@@ -11,12 +11,12 @@ import (
 // offeredProcedures pins each PDR 008 Decision 5 skill's expected SKILL.md SHA-256.
 var offeredProcedures = map[string]string{
 	"comment-audit":    "061f63b59643762d8aace152085c19a785836f5f49eead644c2f45c30f9f8460",
-	"preflight":        "73796178217e16fc53dc66f9dc81e41c56338f5473daf108cc8b908d78a823bf",
+	"preflight":        "53dd7c39c43b0f66ca2facc3cd363c41bd5508d1ad6a6a0a3d0ae424c65c3993",
 	"provenance":       "1844610e4a31cd13143221dcbf5d6e229445562d386e4cd6e8b9ef77dc81f93c",
 	"source-audit":     "063bb0bb9458b90fe66b48b9f7b6cce8caf91c577b29419d2ac0b094dd59c055",
 	"standards-review": "eed8c2ff9e9cd330e09bd22f97a5de318c16b0a151a891331cd1ce83133047af",
-	"record":           "544e325d9fc613544f74fe5308b51233ab12bbce1fc68dd47dd3db2267bcc2b9",
-	"sprint-closeout":  "f720a7d75d3b17e428e695f765c88ceff958d298983d509d33b6c4244d1e469a",
+	"record":           "28da6daa2536d97148867ead5deb97a2887a1c11a71369f47aa3d75da1381717",
+	"sprint-closeout":  "d7cb56b04c42be0e6d953b4cfcac1c0acb26f33a9c29f492e306823033bd04c9",
 	"standards-audit":  "01e222ecdc02d18a69bb1ee3086f3097e8f3f3773fcb2df4964038616079f463",
 }
 

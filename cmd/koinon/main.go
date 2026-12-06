@@ -493,6 +493,7 @@ const usage = `Usage: koinon install [--prefix DIR] [--state-dir DIR] [--port N]
        koinon hook codex-session-start
        koinon hook claude-status [--command COMMAND]
        koinon hook claude-notification
+       koinon hook claude-ask
        koinon hook agy-status [--command COMMAND]
        koinon hook grok-status [--command COMMAND]
        koinon memory <status|sync|ack|record|recall> --as FAMILY:ID [--consumer KEY] [options]
@@ -877,8 +878,12 @@ func agentCommand(ctx context.Context, args []string, in io.Reader, out io.Write
 			setup.ClaudeNotification(in, setup.HookEnv{Getenv: os.Getenv, Now: time.Now})
 			return nil
 		}
+		if len(args) == 2 && args[1] == "claude-ask" {
+			setup.ClaudeAsk(in, out, setup.HookEnv{Getenv: os.Getenv, Now: time.Now})
+			return nil
+		}
 		if len(args) != 2 || args[1] != "agy-stop" {
-			return errors.New("unknown hook; use koinon hook agy-stop, agy-status, codex-session-start, claude-status, claude-notification or grok-status")
+			return errors.New("unknown hook; use koinon hook agy-stop, agy-status, codex-session-start, claude-status, claude-notification, claude-ask or grok-status")
 		}
 		return setup.AgyStop(in, out, setup.HookEnv{Getenv: os.Getenv, Now: time.Now})
 	case "guide":

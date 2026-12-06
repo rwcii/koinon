@@ -29,6 +29,9 @@ version, the artifacts and the supported installation and upgrade outcome. When 
 changes, run its affected checks again. When a publish step has an uncertain result, read the
 published state and complete the missing parts.
 
+A question or request for the maintainer goes on the decision board as a card at once, and the
+work that does not wait continues (PDR 005, Decision 5).
+
 ## Repository facts
 
 The project's facts for this skill are local data in the file named below, in the current

@@ -67,6 +67,9 @@ Closeout merges nothing. Each merge follows the project's merge policy.
 2. Name each gate that you could not meet. Give the reason and the open work. Keep it in the
    summary, in words that do not suggest that it passed.
 
+A question or request for the maintainer goes on the decision board as a card at once, and the
+work that does not wait continues (PDR 005, Decision 5).
+
 ## Repository facts
 
 The project's facts for this skill are local data in the file named below, in the current

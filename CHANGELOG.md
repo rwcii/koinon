@@ -5,6 +5,16 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- Agents now see the board rule where the question comes up (#957, PDR 005, Decision 5). The
+  working skills (`pair`, `sprint`, `check`, `preflight`, `release`, `sprint-closeout`,
+  `peer-review`, `record`, `pickup`, `coordinate`) send a question for the maintainer to the
+  decision board. The first-connect text and the `context_cycle_orient` result (`rules`) add
+  the no-idle rule. Each verdict notice names its next step and tool. `koinon setup claude` adds
+  a `PreToolUse` hook, `koinon hook claude-ask`, that denies `AskUserQuestion` for a session
+  registered with Koinon and names the board; other sessions are not changed. The new
+  read-only route `POST /v1/sessions/registered` serves the hook. The catalog guidance block
+  for a project's `AGENTS.md` adds the board and no-idle rules.
+
 ## 2026-12-05 — Push monitors, update notices, and preflight review reuse
 
 v0.13.9 adds push notifications for team events and pull request checks, the dashboard's

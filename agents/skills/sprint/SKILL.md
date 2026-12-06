@@ -10,8 +10,8 @@ Koinon's procedure source is [WDR 002](https://github.com/rwcii/koinon/blob/deve
 `agents/skills/AGENTS.md` when you edit a canonical skill.
 
 Use a sprint for a deliverable that needs more than one PR. Read the issue and the project's
-design. Settle the boundary with the maintainer, one open scope question at a time, each with a
-recommendation. Use the declared Plan layout, by default docs/sprints/<date>-<slug>/ with the
+design. Settle the boundary with the maintainer, one open scope question at a time on the decision
+board, each card with a recommendation. Use the declared Plan layout, by default docs/sprints/<date>-<slug>/ with the
 UTC date from the shell. Write decision.md with the problem and the observable acceptance,
 without design. Write definition-of-done.md before the chunk specifications: meaningful
 synthetic unit and integration checks, actual interfaces, platform evidence, edge cases,
@@ -41,6 +41,9 @@ request to the project's configured integration target, list every planned chunk
 Correct the plan when evidence disproves it (WDR 001, Decision 2). Reuse the issue's work item
 across chunks, and release it at a driver handoff. Finish when every criterion and its evidence
 are in place.
+
+A question or request for the maintainer goes on the decision board as a card at once, and the
+work that does not wait continues (PDR 005, Decision 5).
 
 ## Repository facts
 

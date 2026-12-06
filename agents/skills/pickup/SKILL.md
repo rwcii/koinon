@@ -62,7 +62,7 @@ fi
 ```
 
 Use the cycle's named file, or else the newest timestamped file; with no snapshot,
-ask the maintainer what to resume. Start with `progress.md` if <= 4096 bytes; if missing,
+put a card on the decision board that asks the maintainer what to resume. Start with `progress.md` if <= 4096 bytes; if missing,
 unreadable or oversized, use the snapshot and say why. Reconcile an older note with the
 snapshot and check a newer or different note against live state. Read Goal, Blockers and
 tasks, Next steps, Maintainer direction, Judgements in force and My proposals not

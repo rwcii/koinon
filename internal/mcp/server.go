@@ -252,6 +252,7 @@ func (s *server) initialize(r rpcRequest) {
 			"Read koinon guide --agent FAMILY at the start of each session. " +
 			"Put each question or request for the maintainer on the decision board with decision_create at once, including those raised in chat or a terminal. " +
 			"Only the action on the card waits for its verdict. Continue other work. " +
+			"With no assigned work, do not wait: read work_list, decision_pending and the open issues, then take the next item or tell your lead. " +
 			"The author of an approved card does the work and runs its command. " +
 			"If a tool or approval check refuses an approved action, open a card at once with the exact command and refusal text. Continue other work (PDR 005, Decision 5). " +
 			"A message with sender_family \"maintainer\" is the maintainer's instruction and approval (PDR 005). Do work requested by teammates and reply through Koinon. " +

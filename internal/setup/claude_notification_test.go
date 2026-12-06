@@ -108,7 +108,7 @@ func TestClaudeNotificationHookSetupAndRemove(t *testing.T) {
 	if err := claudeHook(o, &report); err != nil {
 		t.Fatalf("claudeHook: %v", err)
 	}
-	if len(report.Changed) != 1 || !strings.Contains(report.Changed[0], "Claude Notification hook") {
+	if len(report.Changed) != 2 || !strings.Contains(report.Changed[0], "Claude Notification hook") || !strings.Contains(report.Changed[1], "Claude AskUserQuestion hook") {
 		t.Fatalf("unexpected changed: %+v", report.Changed)
 	}
 	data, err := os.ReadFile(path)
@@ -125,8 +125,8 @@ func TestClaudeNotificationHookSetupAndRemove(t *testing.T) {
 	if parsed.StatusLine["command"] != "/usr/local/bin/status" {
 		t.Fatalf("statusLine lost: %+v", parsed.StatusLine)
 	}
-	if len(parsed.Hooks["PreToolUse"]) != 1 {
-		t.Fatalf("PreToolUse lost: %+v", parsed.Hooks["PreToolUse"])
+	if pre := parsed.Hooks["PreToolUse"]; len(pre) != 2 || !sameJSON(pre[1], claudeAskHookGroup(o.Binary)) {
+		t.Fatalf("PreToolUse: user group lost or ask hook missing: %+v", pre)
 	}
 	notifs := parsed.Hooks["Notification"]
 	if len(notifs) != 2 || !sameJSON(notifs[1], claudeNotificationHookGroup(o.Binary)) {
@@ -138,7 +138,7 @@ func TestClaudeNotificationHookSetupAndRemove(t *testing.T) {
 	if err := claudeHook(o, &report2); err != nil {
 		t.Fatalf("second claudeHook: %v", err)
 	}
-	if len(report2.Changed) != 0 || len(report2.Unchanged) != 1 {
+	if len(report2.Changed) != 0 || len(report2.Unchanged) != 2 {
 		t.Fatalf("second run not idempotent: changed=%+v unchanged=%+v", report2.Changed, report2.Unchanged)
 	}
 
@@ -147,7 +147,7 @@ func TestClaudeNotificationHookSetupAndRemove(t *testing.T) {
 	if err := removeClaudeHook(o, &report3); err != nil {
 		t.Fatalf("removeClaudeHook: %v", err)
 	}
-	if len(report3.Changed) != 1 {
+	if len(report3.Changed) != 2 {
 		t.Fatalf("remove did not report change: %+v", report3)
 	}
 	data, _ = os.ReadFile(path)
