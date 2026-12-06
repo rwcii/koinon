@@ -35,6 +35,13 @@ var GrokDefaultPermissions = []string{
 	"Bash(git -C * log*)",
 	"Bash(git -C * diff*)",
 	"Bash(git -C * worktree list*)",
+	// Read-only git -C forms and sha256sum that Grok's built-in read-only list does not cover (#961).
+	"Bash(git -C * show*)",
+	"Bash(git -C * rev-parse*)",
+	"Bash(git -C * ls-tree*)",
+	"Bash(git -C * merge-base*)",
+	"Bash(git -C * check-ignore*)",
+	"Bash(sha256sum *)",
 	"Bash(gh pr view *)",
 	"Bash(gh pr list*)",
 	"Bash(gh pr checks *)",

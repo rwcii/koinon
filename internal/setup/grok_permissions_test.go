@@ -209,3 +209,21 @@ func TestGrokDefaultPermissionsHaveNoLanguageProhibitions(t *testing.T) {
 		}
 	}
 }
+
+// The Grok defaults cover the read-only git -C forms and sha256sum, and allow no command that
+// writes files or runs code (#961, #930).
+func TestGrokDefaultsReadOnlyAdditions(t *testing.T) {
+	for _, want := range []string{"Bash(git -C * show*)", "Bash(git -C * rev-parse*)", "Bash(git -C * ls-tree*)",
+		"Bash(git -C * merge-base*)", "Bash(git -C * check-ignore*)", "Bash(sha256sum *)"} {
+		if !slices.Contains(GrokDefaultPermissions, want) {
+			t.Errorf("missing %s", want)
+		}
+	}
+	for _, rule := range GrokDefaultPermissions {
+		for _, banned := range []string{"Bash(cp", "Bash(sed", "Bash(python", "Bash(curl", "Bash(rm", "Bash(tee"} {
+			if strings.HasPrefix(rule, banned) {
+				t.Errorf("default allows %s", rule)
+			}
+		}
+	}
+}
