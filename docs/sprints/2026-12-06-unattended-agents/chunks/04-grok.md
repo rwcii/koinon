@@ -26,6 +26,9 @@ An unsent wake is sent again or reported as failed. A Grok permission dialog rai
 4. Records: PDR 002 (shared; after chunk 06's section). CHANGELOG.
 5. Live check with a disposable Grok session in a temporary synthetic repository and a
    synthetic peer, recorded in `../verification.md` with synthetic names only.
+6. The Grok handoff is written directly into the folder that pickup reads (`_handoff/FAMILY-ROLE/`),
+   so no copy is needed and no `cp` rule is offered (#923; PDR 003, Decision 4, the chunk 02
+   rule list approved 2026-12-06).
 
 ## Tests
 
