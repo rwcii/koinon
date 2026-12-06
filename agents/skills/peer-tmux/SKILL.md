@@ -47,11 +47,17 @@ a holder change.
 
 Identify the target's family before typing: the agent process in the pane (`claude`, `codex`)
 and its input prompt in a capture. Then use that family's row; each family has its own syntax.
+The Grok, agy and OpenCode reset and pickup cells are the commands that Koinon's managed cycle
+enters (`koinon guide --agent FAMILY`); their handoff cells use the installed `koinon-handoff`
+skill as a slash command.
 
 | Family | Handoff | Reset | Pickup |
 | --- | --- | --- | --- |
 | Claude | `/koinon-handoff` | `/clear` | `/koinon-pickup` |
 | Codex | `$koinon-handoff` | `/clear` | `$koinon-pickup` |
+| Grok | `/koinon-handoff` | `/new` | `/koinon-pickup` |
+| Antigravity (agy) | `/koinon-handoff` | `/clear` | `/koinon-pickup` |
+| OpenCode | `/koinon-handoff` | a new session through its own OpenCode server (the managed cycle does this; no pane command) | the `koinon-pickup` skill, run by the managed cycle |
 | DeepSeek | not verified | not verified | not verified |
 
 `koinon install` writes the `koinon-` entries for the person; a project that adopted its own
