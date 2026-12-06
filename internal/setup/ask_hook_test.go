@@ -147,3 +147,37 @@ func TestCodexAskDeniesQuestionTools(t *testing.T) {
 		t.Fatalf("lookups: %+v", bodies)
 	}
 }
+
+// Grok runs the ~/.claude/settings.json group and gives its hooks GROK_SESSION_ID; the
+// lookup then names the Grok session.
+func TestClaudeAskUnderGrokNamesTheGrokSession(t *testing.T) {
+	var body map[string]any
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		_, _ = w.Write([]byte(`{"ok":true,"registered":true}`))
+	}))
+	defer server.Close()
+	stateDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(stateDir, "secret"), []byte(strings.Repeat("a", 64)), 0600); err != nil {
+		t.Fatal(err)
+	}
+	env := HookEnv{Getenv: func(k string) string {
+		switch k {
+		case "KOINON_STATE_DIR":
+			return stateDir
+		case "KOINON_DAEMON_ADDRESS":
+			return server.Listener.Addr().String()
+		case "GROK_SESSION_ID":
+			return "synthetic-grok-session"
+		}
+		return ""
+	}, Now: time.Now}
+	var out bytes.Buffer
+	ClaudeAsk(strings.NewReader(`{"session_id":"synthetic-grok-session","tool_name":"ask_user_question"}`), &out, env)
+	if !strings.Contains(out.String(), `"permissionDecision":"deny"`) {
+		t.Fatalf("grok question not denied: %q", out.String())
+	}
+	if body["family"] != "grok" || body["session_id"] != "synthetic-grok-session" || body["claude_reporter"] != nil {
+		t.Fatalf("lookup: %+v", body)
+	}
+}

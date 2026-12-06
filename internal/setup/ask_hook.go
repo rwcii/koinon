@@ -24,8 +24,10 @@ type askHook struct {
 }
 
 var (
-	// Claude Code's chat question tool.
-	claudeAsk = askHook{"claude", " hook claude-ask", "AskUserQuestion", []string{"AskUserQuestion"}}
+	// Claude Code's chat question tool. Grok Build runs the hooks of ~/.claude/settings.json and
+	// maps the matcher AskUserQuestion to its own ask_user_question tool (Grok 1.0.104 user
+	// guide, Hooks, Tool Name Aliases), so the same group serves Grok sessions.
+	claudeAsk = askHook{"claude", " hook claude-ask", "AskUserQuestion", []string{"AskUserQuestion", "ask_user_question"}}
 	// Codex's question tools: request_user_input (Plan mode, or Default with its opt-in feature)
 	// and request_user_input_async (Codex CLI 0.174.0).
 	codexAsk = askHook{"codex", " hook codex-ask", "^(request_user_input|request_user_input_async)$",
@@ -135,8 +137,13 @@ func (h askHook) run(in io.Reader, out io.Writer, env HookEnv) {
 	if !known {
 		return
 	}
-	request := map[string]any{"family": h.family, "session_id": strings.TrimSpace(input.SessionID)}
-	if h.family == "claude" {
+	family, id := h.family, strings.TrimSpace(input.SessionID)
+	if grok := strings.TrimSpace(env.Getenv("GROK_SESSION_ID")); h.family == "claude" && grok != "" {
+		// Koinon knows a Grok session by the GROK_SESSION_ID that Grok gives its hooks.
+		family, id = "grok", grok
+	}
+	request := map[string]any{"family": family, "session_id": id}
+	if family == "claude" {
 		if reporter := claudeHookReporter(); reporter != nil {
 			request["claude_reporter"] = reporter
 		}

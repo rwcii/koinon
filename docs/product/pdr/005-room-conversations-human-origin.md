@@ -593,6 +593,16 @@ denies `AskUserQuestion` only for a session registered with Koinon and names the
 same hook for each other family with a hook point; and the rule offered for a project's agent
 instructions in the catalog guidance block.
 
+**Hosts checked on 2026-12-06.** Claude Code: `AskUserQuestion`, a `PreToolUse` hook in
+`settings.json` (`koinon hook claude-ask`). Codex CLI 0.174.0: `request_user_input` and
+`request_user_input_async`, a `PreToolUse` hook in `hooks.json` (`koinon hook codex-ask`). Grok
+Build 1.0.104: `ask_user_question`; Grok runs the hooks of `~/.claude/settings.json` and maps
+the matcher `AskUserQuestion` to its tool, so the Claude group serves a Grok session, looked up
+by `GROK_SESSION_ID`. OpenCode 1.18.35: `question`, through the plugin's `tool.execute.before`
+hook (the Koinon OpenCode plugin). Antigravity CLI 1.5.25: no question tool for the model was
+found; `ask_user` is a permission decision. DeepSeek: not checked; its harness is not on the
+development computer (#962).
+
 **Reason and scope.** The rule must be in view when the question comes up, not only at the
 start. The hook enforces this decision's own words and refuses nothing else. A question
 written as plain chat text is not stopped by a hook; the skill lines and the pickup text cover
