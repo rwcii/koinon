@@ -694,13 +694,15 @@ staging files.
   - for OpenCode, which has no remove command, the `mcp.koinon` (OpenCode 1) or
     `mcp.servers.koinon` (OpenCode 2) entry in `opencode.json` or `opencode.jsonc`, both when
     an upgrade left both;
-  - the `agy` Stop hook, and the `agy` status line, whose saved original is restored;
-  - the Codex SessionStart hook in `$CODEX_HOME/hooks.json` (default `~/.codex/hooks.json`),
-    only while it runs this binary;
+  - the `agy` Stop and `ask_question` hooks, and the `agy` status line, whose saved original is restored;
+  - the Codex SessionStart hook and the `request_user_input` question hook in
+    `$CODEX_HOME/hooks.json` (default `~/.codex/hooks.json`), only while they run this binary;
   - the OpenCode identity plugin;
-  - the Claude status line (whose saved original is restored) and the Claude `Notification`
-    hook group in `<claude config>/settings.json` (only while it matches this binary);
-  - the Grok `[ui.status_line]` entry, whose saved original is restored.
+  - the Claude status line (whose saved original is restored), and the Claude `Notification`
+    and `AskUserQuestion` hook groups in `<claude config>/settings.json` (only while they match
+    this binary);
+  - the Grok `[ui.status_line]` entry, whose saved original is restored, and the
+    `ask_user_question` group in `hooks/koinon.json` beside Grok's `config.toml`.
 - The service file that carries the marker. It is removed only after the manager reports the
   service stopped. When the manager refuses the stop, or still reports the service running,
   uninstall refuses with `service_stop_failed` and keeps the service file and the binary.
@@ -829,13 +831,22 @@ and usage-limit dialogs push directly to the daemon's monitor event path (#892, 
 removal use guarded settings writes that preserve unrelated settings, keep other hooks, and leave
 symlinks intact; `koinon uninstall` removes the group only while it still matches this binary.
 
+It also adds a `PreToolUse` hook group with the matcher `AskUserQuestion`, `'BINARY' hook
+claude-ask` (#957, PDR 005, Decision 5). For a session registered with Koinon, the hook denies
+the chat question tool and tells the agent to put the question on the decision board with
+`decision_create`, then continue the work that does not wait. For any other session, or when
+the daemon does not answer, the call goes on. Setup and removal keep other `PreToolUse` groups.
+
 During interactive `koinon install`, when Claude is installed and `"autoCompactWindow"` is absent
 from `~/.claude/settings.json`, install offers to add `"autoCompactWindow": 1000000` with an
 explicit notice of the consequence (larger requests, more cost, and higher latency per turn, #911).
 It writes the key only when accepted and leaves any existing value untouched.
 
 `koinon setup codex` also adds a SessionStart hook, `'BINARY' hook codex-session-start`, to
-`$CODEX_HOME/hooks.json` (default `~/.codex/hooks.json`). Setup and removal use guarded settings
+`$CODEX_HOME/hooks.json` (default `~/.codex/hooks.json`). It also adds a `PreToolUse` group with the matcher
+`^(request_user_input|request_user_input_async)$`, `'BINARY' hook codex-ask`, which denies
+Codex's question tools for a session registered with Koinon and names the decision board, as
+the Claude hook does (#957). Setup and removal use guarded settings
 writes that keep every other hook: unsafe paths — a symbolic link (`settings_symlink`) or a
 non-regular, non-owned, or oversized file (`settings_unsafe`) — are refused before replacement,
 and a detected conflicting edit (`settings_conflict`) is kept (PDR 003, Decision 4; #904); if
@@ -843,10 +854,11 @@ and a detected conflicting edit (`settings_conflict`) is kept (PDR 003, Decision
 regular file or edit its target directly. A group
 counts as Koinon's only in exactly the form setup writes; setup leaves one such group, for
 this binary, in place of the first, and removal takes out every copy for this binary. Codex runs a new or changed hook only
-after you trust it: at its next start it shows "Hooks need review"; choose to trust the
-Koinon hook. Without it, a participant moves to the thread that `/clear` started only at that
-thread's first Koinon tool call, not at its first turn. Run `koinon setup codex` again after
-an upgrade that changes this hook.
+after you trust it: at its next start it shows "Hooks need review"; choose to trust both
+Koinon hooks. Without the SessionStart hook, a participant moves to the thread that `/clear`
+started only at that thread's first Koinon tool call, not at its first turn. Without the
+question hook, `request_user_input` stays open in a registered session. Run `koinon setup codex`
+again after an upgrade that changes these hooks.
 
 `koinon setup agy` also makes `'BINARY' hook agy-status` the `statusLine` entry of
 `~/.gemini/antigravity-cli/settings.json`, so the agy session's model and context use show in
@@ -868,6 +880,17 @@ you removed with `--remove-status-line`, or that you edited, stays as it is. The
 the install goes on. `koinon install --plan` names `koinon setup FAMILY --binary BINARY` for such
 a family, so the Homebrew text after `brew upgrade` shows it (AGY-STATUSLINE-631 in PDR 003,
 Decision 4).
+
+`koinon setup agy` keeps one `koinon` entry in `~/.gemini/config/hooks.json` with the Stop hook
+and a `PreToolUse` group for `ask_question`, `'BINARY' hook agy-ask` (#957). For the registered
+agy conversation, it denies the question and names the decision board; any other call goes on.
+The file's other entries stay.
+
+`koinon setup grok` also writes `hooks/koinon.json` beside Grok's `config.toml` with a `PreToolUse`
+group for `ask_user_question`, `'BINARY' hook grok-ask` (#957). For the registered Grok session
+whose `GROK_SESSION_ID` matches the hook input, it denies the question and names the decision
+board; any other call goes on. Grok runs a user hook only in a trusted folder. Removal keeps the
+file's other groups.
 
 `koinon setup grok` also makes `'BINARY' hook grok-status` the `command` of the
 `[ui.status_line]` table in `~/.grok/config.toml` (or `$GROK_HOME/config.toml`), so the Grok

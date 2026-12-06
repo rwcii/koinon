@@ -81,8 +81,18 @@ func (d *Daemon) cycleRoutes(mux *http.ServeMux) {
 		d.store.ToolCall(request.Caller)
 		cycle, err := d.store.ContextCyclePickup(r.Context(), request.Caller, request.Epoch, request.CycleID, request.Revision,
 			request.Artifact, request.Outcome, request.Report)
-		cycleReply(w, cycle, err)
+		pickupReply(w, cycle, err)
 	})
+}
+
+// pickupReply answers a pickup call; a successful answer repeats the board rule and the no-idle
+// rule (#957, PDR 005, Decision 5).
+func pickupReply(w http.ResponseWriter, cycle CycleView, err error) {
+	if err != nil {
+		cycleReply(w, cycle, err)
+		return
+	}
+	respond(w, 200, map[string]any{"ok": true, "cycle": cycle, "rules": orientRules})
 }
 
 // cycleReply answers a ready or pickup call. A stale or conflicting report returns the

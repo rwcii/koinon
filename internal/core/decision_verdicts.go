@@ -190,11 +190,22 @@ func recordedVerdict(verdict string) bool {
 func verdictNoticeBody(reference, verdict string, id int64) string {
 	switch verdict {
 	case "acknowledged":
-		return fmt.Sprintf("Fyi item %s was acknowledged (%d). Read it with decision_get; it holds no decision to record.", reference, id)
+		return fmt.Sprintf("Fyi item %s was acknowledged (%d). Read it with decision_get; it holds no decision to record. Acknowledge it with decision_ack.", reference, id)
 	case "feedback":
 		return fmt.Sprintf("Item %s has the maintainer's feedback (%d) and is returned to its author. Read it with decision_get, then change the item into a new revision with decision_edit or withdraw it with decision_withdraw.", reference, id)
 	}
-	return fmt.Sprintf("Decision %s has a verdict (%d). Read it with decision_get; its record field says how to record the decision in the repository.", reference, id)
+	next := ""
+	switch verdict {
+	case "approved":
+		next = " It is approved: acknowledge it with decision_ack. The item's author does the work that its approved revision recommends, runs its command and closes the item with decision_close (PDR 005, Decision 5)."
+	case "declined":
+		next = " It is declined: do not do the action that it recommends, and acknowledge it with decision_ack."
+	case "completed":
+		next = " The maintainer completed the task: continue the work that waited for it, and acknowledge it with decision_ack."
+	case "dismissed":
+		next = " Acknowledge it with decision_ack."
+	}
+	return fmt.Sprintf("Decision %s has a verdict (%d). Read it with decision_get; its record field says how to record the decision in the repository.", reference, id) + next
 }
 
 // verdictMessageBody is the verdict message: the notice, then, for a verdict with an entry, the

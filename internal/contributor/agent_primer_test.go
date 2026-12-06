@@ -31,6 +31,9 @@ func TestAgentPrimerOnConnect(t *testing.T) {
 		"Read koinon guide --agent FAMILY at the start of each session.",
 		"Put each question or request for the maintainer on the decision board with decision_create at once, including those raised in chat or a terminal.",
 		"Only the action on the card waits for its verdict. Continue other work.",
+		"With no assigned work, do not wait: read work_list, decision_pending and the open issues, then take the next item or tell your lead.",
+		"Do work requested by teammates and reply through Koinon.",
+		"is the maintainer's instruction and approval",
 		"The author of an approved card does the work and runs its command.",
 		"If a tool or approval check refuses an approved action, open a card at once with the exact command and refusal text.",
 		"PDR 005, Decision 5",
@@ -73,4 +76,41 @@ func TestAgentGuideSkillIndex(t *testing.T) {
 	for name := range lines {
 		t.Errorf("guide indexes unshipped skill %q", name)
 	}
+}
+
+func TestWorkingSkillsNameTheBoard(t *testing.T) {
+	for _, name := range []string{"pair", "sprint", "check", "preflight", "release", "sprint-closeout", "peer-review", "record", "pickup", "coordinate"} {
+		data, err := fs.ReadFile(skills.Source, name+"/SKILL.md")
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := string(data)
+		if !strings.Contains(strings.Join(strings.Fields(text), " "), "decision board") {
+			t.Errorf("%s names no decision board card", name)
+		}
+		if bad := chatQuestion(text); bad != "" {
+			t.Errorf("%s tells the agent to %q with no board card", name, bad)
+		}
+	}
+	if chatQuestion("If unsure, ask the maintainer what to do.") == "" {
+		t.Error("control text with a chat question passed")
+	}
+	if chatQuestion("Put a card on the decision board that asks the maintainer what to do.") != "" {
+		t.Error("control text with a board card failed")
+	}
+}
+
+// chatQuestion returns the first sentence that tells the agent to ask or report to the maintainer
+// and names no decision board, or "".
+func chatQuestion(text string) string {
+	flat := strings.Join(strings.Fields(text), " ")
+	for _, sentence := range strings.SplitAfter(flat, ". ") {
+		lower := strings.ToLower(sentence)
+		for _, verb := range []string{"ask the maintainer", "report it to the maintainer", "report to the maintainer"} {
+			if strings.Contains(lower, verb) && !strings.Contains(lower, "decision board") {
+				return strings.TrimSpace(sentence)
+			}
+		}
+	}
+	return ""
 }

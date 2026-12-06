@@ -215,6 +215,9 @@ func Run(ctx context.Context, o Options) (Report, error) {
 		if err == nil && result.Outcome == "changed" {
 			report.Note += " The Grok [ui.status_line] command runs an edited Koinon hook, or Koinon's status line is set up in another config.toml; it was left unchanged."
 		}
+		if err == nil {
+			err = grokAsk.install(o.Binary, grokHooksFile(o), "Grok", &report)
+		}
 	}
 	if err == nil {
 		// Reported only: the person adds the rules at install's or setup's question.
@@ -520,21 +523,16 @@ func agyHook(o Options, report *Report) error {
 		}
 		root = filepath.Join(home, ".gemini", "config")
 	}
-	entry, err := json.Marshal(map[string]any{"Stop": []map[string]any{{
-		"type": "command", "command": quote(o.Binary) + " hook agy-stop", "timeout": 10,
-	}}})
-	if err != nil {
-		return err
-	}
+	entry := agyHookEntry(o.Binary)
 	path := filepath.Join(root, "hooks.json")
 	changed, err := mergeKey(path, serverName, entry)
 	if err != nil {
 		return fmt.Errorf("agy hooks: %w", err)
 	}
 	if changed {
-		report.Changed = append(report.Changed, "agy Stop hook in "+path)
+		report.Changed = append(report.Changed, "agy Stop and question hooks in "+path)
 	} else {
-		report.Unchanged = append(report.Unchanged, "agy Stop hook in "+path)
+		report.Unchanged = append(report.Unchanged, "agy Stop and question hooks in "+path)
 	}
 	return nil
 }

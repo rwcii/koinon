@@ -25,6 +25,9 @@ the exact commit (WDR 003, Decision 2). Before sharing artifact output in review
 private paths, credentials and private identifiers; keep the local exit status and the safe
 output.
 
+A question or request for the maintainer goes on the decision board as a card at once, and the
+work that does not wait continues (PDR 005, Decision 5).
+
 ## Repository facts
 
 The project's facts for this skill are local data in the file named below, in the current

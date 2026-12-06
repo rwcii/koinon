@@ -118,7 +118,7 @@ input, and unchanged busy output (`unchanged_output`; PDR 002, Decision 5; #892)
 4. When the request is outside the member's approved work, do not answer it. Send the member a
    Koinon message with what you read, and report it.
 5. When the maintainer or a permission rule refused a member's action, honor that refusal:
-   report it to the maintainer with the reason that the tool gave, and do not do that action
+   report it to the maintainer in a decision board card with the reason that the tool gave, and do not do that action
    another way for the member.
 6. After answering a prompt, send the member one short Koinon message with what you read,
    the option and the result (PDR 002, Decision 5). Raw pane captures stay in your private
@@ -171,6 +171,9 @@ stop and a restart with no handoff.
 
 Report active monitor subscriptions, each prompt that you answered or did not answer with its
 member and reason, the changes of each team check, and each stop or restart.
+
+A question or request for the maintainer goes on the decision board as a card at once, and the
+work that does not wait continues (PDR 005, Decision 5).
 
 ## Repository facts
 

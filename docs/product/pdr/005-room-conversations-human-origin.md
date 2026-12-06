@@ -573,6 +573,63 @@ command, board rule, rule for continuing work, and rules 1 and 4. The guide carr
 rules and one index line for each shipped skill. An agent receives the new instructions on
 its next connection to an updated server.
 
+### Changed on 2026-12-06: the rule in view at each step
+
+**Decided by** Robert Capps. **Date** 2026-12-06, decision board, approved at 20:15 UTC
+(revision 2 of the card).
+
+**Context.** Robert said that day, in the terminal of the Koinon Claude session: “I'm getting
+really tired of agents not knowing about and using the koinon decision board, constantly
+asking for a decision in chat and idling.” The
+2026-12-01 change put the rules only in the first-connect text and the guide, which an agent
+reads one time. The no-idle rule that it approved was not in the first-connect text. At a
+decision point the open skill named no board; a verdict notice named no next step; Claude Code
+offered a chat question tool. The question was whether to build this change, titled "Make
+agents use the board and not idle: board step in each skill, no-idle rule, verdict next steps,
+rule at pickup, AskUserQuestion hook". The other option on the card was the skill lines and
+pickup text with no hook, which keeps the host's chat question tool.
+
+**Decision.** The recommendation that Robert approved (revision 2) says:
+
+> 1. At each decision point in the 8 skills, and in pickup:65, sprint:13, pair:19,
+>    coordinate:121: a question for the maintainer goes on the board as a card; continue the
+>    work that does not wait.
+> 2. Repeat the board rule and the no-idle rule in the context_cycle_orient and pickup output.
+> 3. No-idle rule in the server instructions and guide: with no assigned work, read work_list,
+>    decision_pending and open issues, take the next item, or tell the lead.
+> 4. Verdict notices name the next step: approved, do the work and run the command, then
+>    decision_close; declined, stop that action and decision_ack.
+> 5. Claude Code PreToolUse hook for AskUserQuestion, only for sessions registered with
+>    Koinon: refuse with "Put this question on the decision board with decision_create, then
+>    continue the work that does not wait." The same for other families that have a hook
+>    point.
+> 6. Offer a board rule for the project's instructions as an adoption item.
+
+Item 6 is delivered as the board rule in the catalog guidance block (`setup.guidance`), which a
+project adopts or declines as one item; the no-idle rule stays in the server instructions,
+the guide and the pickup text, as item 3 says. A verdict notice goes to the author and to
+every recipient, so the approved notice names the item's author as the one who does the work,
+as rule 1 above says.
+
+**Hosts checked on 2026-12-06.**
+
+| Host | Question tool | Hook | Source |
+| --- | --- | --- | --- |
+| Claude Code | `AskUserQuestion` | `PreToolUse` group in `settings.json`, `koinon hook claude-ask` | Claude Code hooks documentation; `internal/setup/ask_hook_test.go` |
+| Codex CLI 0.174.0 | `request_user_input`, `request_user_input_async` | `PreToolUse` group in `hooks.json`, `koinon hook codex-ask` | Codex `rust-v0.174.0` source, `codex-rs/core/src/tools/registry.rs` and `handlers/request_user_input*.rs`; Codex hooks documentation, PreToolUse |
+| Grok Build 1.0.104 | `ask_user_question` | `PreToolUse` group in `~/.grok/hooks/koinon.json`, `koinon hook grok-ask`; input `sessionId` | Grok user guide `10-hooks.md` (hook files, matcher syntax, input fields, deny output) and `26-config-reference.md` (`features.ask_user_question`) |
+| OpenCode 1.18.35 | `question` | the Koinon plugin's `tool.execute.before` | The names in the installed 1.18.35 binary; the hook and its test come in a later change |
+| Antigravity CLI 1.5.25 | `ask_question` | `PreToolUse` group in Koinon's entry of `~/.gemini/config/hooks.json`, `koinon hook agy-ask`; input `conversationId` and `toolCall` | agy built-in documentation `antigravity-cli/builtin/skills/agy-customizations/docs/hooks.md` and its tool declarations, read by the agy session |
+| DeepSeek | not checked | not checked | The harness is not on the development computer (#962) |
+
+**Reason and scope.** The rule must be in view when the question comes up, not only at the
+start. The hook enforces this decision's own words and refuses nothing else. A question
+written as plain chat text is not stopped by a hook; the skill lines and the pickup text cover
+it.
+
+**Review when** agents still ask the maintainer in chat after this change, or a host adds a
+native way to send a question to the board.
+
 ---
 
 ## 7. Conclusion
@@ -609,3 +666,4 @@ questions and continue the work that can proceed (#870).
 | 2026-12-03 | Decision 5: quote the approved primer and public-text rules (#870) |
 | 2026-12-03 | Decision 3: record Codex command review outcomes for an approved source transfer and a reviewed-head merge (#893) |
 | 2026-12-04 | Decision 3: describe how the executor uses the same-user boundary for GitHub writes and records caller attribution (#860) |
+| 2026-12-06 | Decision 5: the rule in view at each step: skill lines, pickup repeat, verdict next steps, question-tool hooks (#957) |

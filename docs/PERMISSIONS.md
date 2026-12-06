@@ -402,7 +402,8 @@ no MCP call. See the
 [configuration reference](https://developers.openai.com/codex/config-reference/).
 
 Start through `koinon codex`; it forwards the native launch environment and uses
-`--no-daemon`. When Codex shows "Hooks need review", trust setup's SessionStart hook. Codex
+`--no-daemon`. When Codex shows "Hooks need review", trust both of setup's hooks: the
+SessionStart hook and the `request_user_input` question hook (#957). Codex
 keeps hook trust and MCP tool approval as two settings (#275).
 
 ## Antigravity CLI

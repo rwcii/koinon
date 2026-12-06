@@ -47,7 +47,13 @@ type CycleOrientResult struct {
 	TodayHandoffCount int        `json:"today_handoff_count"`
 	ManagedCycleGuide string     `json:"managed_cycle_guide,omitempty"`
 	Cycle             *CycleView `json:"cycle,omitempty"`
+	// Rules repeats the board rule and the no-idle rule after each context cycle (#957).
+	Rules string `json:"rules"`
 }
+
+// orientRules is the text that the pickup output repeats (PDR 005, Decision 5).
+const orientRules = "Put each question or request for the maintainer on the decision board with decision_create at once, then continue the work that does not wait. " +
+	"With no assigned work, do not wait: read work_list, decision_pending and the open issues, then take the next item or tell your lead."
 
 // ContextCycleOrient returns the caller's pickup orientation without changing any inbox,
 // memory, decision, or work cursor (#923). It reuses handoffDirectory() and cycleAgent() so
@@ -111,6 +117,7 @@ func (s *Store) ContextCycleOrient(ctx context.Context, caller Key, agentOverrid
 		AgentDirName:      agent,
 		HandoffDir:        fullDir,
 		ManagedCycleGuide: guideText,
+		Rules:             orientRules,
 		Cycle:             cycle,
 		ProgressNote:      OrientFile{File: "progress.md", Path: filepath.Join(fullDir, "progress.md"), Status: "missing"},
 		Handoff:           OrientFile{Status: "missing"},

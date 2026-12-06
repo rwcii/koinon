@@ -53,7 +53,7 @@ func claudeHook(o Options, report *Report) error {
 	} else {
 		report.Unchanged = append(report.Unchanged, entry)
 	}
-	return nil
+	return claudeAsk.install(o.Binary, path, "Claude", report)
 }
 
 func removeClaudeHook(o Options, report *Report) error {
@@ -80,5 +80,5 @@ func removeClaudeHook(o Options, report *Report) error {
 	} else {
 		report.Unchanged = append(report.Unchanged, "Claude Notification hook in "+path+" (absent, or not the one setup wrote)")
 	}
-	return nil
+	return claudeAsk.remove(o.Binary, path, "Claude", report)
 }
