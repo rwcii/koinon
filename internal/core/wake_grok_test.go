@@ -750,8 +750,8 @@ func TestGrokWakeRetriesTabEnterAndAlertsOnUnsentNotice(t *testing.T) {
 	if got.State != "failed" || got.Reason != "pane_wake_unsent" {
 		t.Fatalf("wakeGrok unsent result: %+v, want failed/pane_wake_unsent", got)
 	}
-	// Expect literal notice, Enter (try 1), Tab + Enter (try 2), Tab + Enter (try 3).
-	wantKeys := "LITERAL,Enter,Tab,Enter,Tab,Enter"
+	// Expect literal notice, 3 Enter attempts, then C-u to clear the unsent box (no Tab).
+	wantKeys := "LITERAL,Enter,Enter,Enter,C-u"
 	if strings.Join(keys, ",") != wantKeys {
 		t.Fatalf("keys sent = %q, want %q", strings.Join(keys, ","), wantKeys)
 	}
@@ -763,11 +763,11 @@ func TestGrokWakeRetriesTabEnterAndAlertsOnUnsentNotice(t *testing.T) {
 		t.Fatalf("expected unsent_input pane_alert for team lead, got %+v", inbox.Messages)
 	}
 
-	// If Tab alters the composer text (accepting a model suggestion), wakeGrok must not press
-	// Enter and must return failed/pane_wake_unsent instead of submitting foreign text.
+	// If an approval dialog appears before retry Enter, wakeGrok must not send Enter and must
+	// return uncertain/pane_submission_unconfirmed.
 	keys = nil
 	typed = false
-	tabPressed := false
+	dialogScreen := "  ┃  ›  Run command\n  ┃  Auto-review blocked this action.\n  ┃  2 (●) Yes, proceed\n  ┃  3 (○) No, reject\n  ┃    (○) Yes, and don't ask again\n\n  2/3:select  │  Tab:next option  │  Ctrl+c:cancel\n"
 	s.tmux = func(ctx context.Context, executable, socket string, args ...string) (string, error) {
 		switch args[0] {
 		case "display-message":
@@ -779,18 +779,12 @@ func TestGrokWakeRetriesTabEnterAndAlertsOnUnsentNotice(t *testing.T) {
 			if !typed {
 				return idleScreen, nil
 			}
-			if tabPressed {
-				return "╭───────╮\n│ ❯ " + notice + " plus model suggestion │\n╰───────╯\n  Enter:send  │  Shift+Tab:mode\n", nil
-			}
-			return unsentScreen, nil
+			return dialogScreen, nil
 		case "send-keys":
 			if len(args) >= 4 && args[3] == "-l" {
 				typed = true
 				keys = append(keys, "LITERAL")
 				return "", nil
-			}
-			if args[len(args)-1] == "Tab" {
-				tabPressed = true
 			}
 			keys = append(keys, args[len(args)-1])
 			return "", nil
@@ -799,11 +793,11 @@ func TestGrokWakeRetriesTabEnterAndAlertsOnUnsentNotice(t *testing.T) {
 		}
 	}
 	got = s.wakeGrok(ctx, member, notice)
-	if got.State != "failed" || got.Reason != "pane_wake_unsent" {
-		t.Fatalf("wakeGrok after Tab changed composer: %+v, want failed/pane_wake_unsent", got)
+	if got.State != "uncertain" || got.Reason != "pane_submission_unconfirmed" {
+		t.Fatalf("wakeGrok when dialog appears before retry: %+v, want uncertain/pane_submission_unconfirmed", got)
 	}
-	if strings.Join(keys, ",") != "LITERAL,Enter,Tab,C-u" {
-		t.Fatalf("keys sent when Tab changed composer = %q, want LITERAL,Enter,Tab,C-u", strings.Join(keys, ","))
+	if strings.Join(keys, ",") != "LITERAL,Enter" {
+		t.Fatalf("keys sent when dialog appeared = %q, want LITERAL,Enter", strings.Join(keys, ","))
 	}
 
 	// Verify recordWake persists failed/pane_wake_unsent, clears wake_next_at, and notifies the maintainer.

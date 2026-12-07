@@ -113,8 +113,8 @@ inboxes once per second and uses one adapter per family:
 
 A deferred notice is rechecked every 3 seconds; other failures retry with backoff up to 5
 minutes. The Codex, Grok and Antigravity pane adapters prove the pane and check its input
-before typing the notice and sending Enter. Antigravity can also erase its own unsubmitted
-notice after a fresh read. Every adapter leaves approval prompts, session models and settings
+before typing the notice and sending Enter. Antigravity and Grok can also erase their own
+unsubmitted notice after a fresh read. Every adapter leaves approval prompts, session models and settings
 to the agent and maintainer. The OpenCode adapter calls only the endpoints above because a wake
 needs only status and a prompt submission; this is the adapter's scope, not a prohibition on a later
 feature that uses other OpenCode endpoints. DeepSeek's live receiving-session proof is
@@ -144,18 +144,23 @@ sends an `unsent_input` alert to subscribed team monitors (#932). `delivery` sho
 - **Context:** Grok Build's TUI occasionally left a typed Koinon wake notice sitting in the
   input box after `Enter` (especially with a ghost suggestion footer).
 - **Decision:**
-  1. After typing the notice and sending `Enter`, `wakeGrok` checks whether the exact normalized
-     notice is still in the input box and retries up to 3 total attempts. When the footer shows
-     `accept suggestion`, it sends `Tab`, waits for two consecutive captures 100 ms apart to
-     settle (returning `accepted` if Grok submitted in the interim), and sends `Enter` only if
-     the box still holds the exact notice (never submitting foreign text or model suggestions).
-     If `Tab` alters the box text or the exact notice still sits in the box after 3 attempts,
-     `wakeGrok` emits an `unsent_input` alert to subscribed team monitors and returns `failed`
-     with reason `pane_wake_unsent`.
-  2. `deliverWake`, `submitWake`, and `recordWake` in `internal/core/wake.go` accept `failed`
-     adapter results, record `delivery_reason`, clear `wake_next_at` (stopping automatic wakes
-     until the participant holder changes), and insert a maintainer notice in the same
-     transaction when at least one row was updated.
+  1. **Dimmed ghost-suggestion idle check:** `grokIdle` captures the pane with ANSI attributes
+     (`capture-pane -p -e`) and treats a dimmed (SGR-2) ghost suggestion under
+     `Tab/→:accept suggestion` (with no `Enter:send` or `Enter:queue`) as an empty box unless
+     the box holds Koinon's own wake notice; undimmed text is always treated as a draft.
+  2. **Unsent-wake retries and clear:** After typing the notice and sending `Enter`, `wakeGrok`
+     checks whether the notice was submitted (matching single-line or wrapped prompts). If the
+     exact normalized notice is still in the box, it takes a fresh capture, verifies no
+     approval dialog or running turn appeared and the pane is not in copy mode, and retries
+     `Enter` only (never `Tab`, so no model-generated suggestion can be accepted) up to 3 total
+     attempts. If the exact notice still sits in the box after 3 attempts (with no dialog or
+     running turn), `wakeGrok` clears the box with `C-u` so later batches are not left stuck on
+     `receiver_busy`, emits an `unsent_input` alert to subscribed team monitors, and returns
+     `failed` with reason `pane_wake_unsent`.
+  3. **Failed adapter delivery recording:** `deliverWake`, `submitWake`, and `recordWake` in
+     `internal/core/wake.go` accept `failed` adapter results, record `delivery_reason`, clear
+     `wake_next_at` (stopping automatic wakes until the participant holder changes), and insert
+     a maintainer notice in the same transaction when at least one row was updated.
 - **Reason and scope:** Stops unattended Grok sessions from stalling on unsent wakes while
   guaranteeing the maintainer is notified even without a team monitor. Scope is
   `internal/core/wake_grok.go` and `internal/core/wake.go` (including `failed` adapter

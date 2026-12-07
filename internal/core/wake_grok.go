@@ -125,9 +125,10 @@ func (s *Store) wakeGrok(ctx context.Context, session Session, notice string) wa
 		}
 		return waiting(tmuxReason(err, "grok_target_unavailable"))
 	}
-	// The fixed notice as literal keys, then Enter: nothing else reaches the pane. A failure
-	// before Enter has its own reason, so the delivery record shows that no Enter was sent and
-	// that typed text can stay in the input box (#842).
+	// The fixed notice as literal keys, then Enter (retrying Enter up to 3 total attempts and
+	// clearing with C-u if the exact notice still sits unsent in the box; never sending Tab so
+	// no model suggestion can be accepted). A failure before the first Enter has its own reason,
+	// so the delivery record shows that no Enter was sent and typed text can stay in the box (#842).
 	if _, err := h.tmux(ctx, socket, "send-keys", "-t", pane, "-l", notice); err != nil {
 		return uncertain("pane_enter_not_sent")
 	}
@@ -150,74 +151,54 @@ func (s *Store) wakeGrok(ctx context.Context, session Session, notice string) wa
 		if try == maxSubmitTries {
 			break
 		}
-		if err != nil {
+		// Take a fresh capture before retrying Enter: never press Enter into a running turn
+		// or an approval dialog, and never send Tab (which accepts model-generated text).
+		fresh, freshErr := h.tmux(ctx, socket, "capture-pane", "-p", "-J", "-t", pane)
+		if freshErr != nil {
 			continue
 		}
-		raw, below, _, found := grokComposerRaw(screen)
+		screen = fresh
+		if grokSubmitted(fresh, notice) {
+			return accepted()
+		}
+		if grokHasDialogOrRunningTurn(fresh) {
+			return uncertain("pane_submission_unconfirmed")
+		}
+		raw, _, _, found := grokComposerRaw(fresh)
 		if !found || normalizeGrokComposerText(raw) != wantNotice {
 			continue
 		}
 		if err := checkPaneMode(ctx, h, socket, pane); err != nil {
 			return uncertain("pane_submission_unconfirmed")
 		}
-		if grokHasAcceptSuggestion(below) {
-			if _, err := h.tmux(ctx, socket, "send-keys", "-t", pane, "Tab"); err != nil {
-				return uncertain("pane_submission_unconfirmed")
-			}
-			// Wait for two consecutive captures 100 ms apart to settle after Tab so a slow
-			// TUI redraw cannot slip a model suggestion past the check before Enter.
-			var prevRaw string
-			var afterTab string
-			settled := false
-			for i := 0; i < 3; i++ {
-				time.Sleep(100 * time.Millisecond)
-				capScreen, tabErr := h.tmux(ctx, socket, "capture-pane", "-p", "-J", "-t", pane)
-				if tabErr != nil {
-					return uncertain("pane_submission_unconfirmed")
-				}
-				if grokSubmitted(capScreen, notice) {
-					return accepted()
-				}
-				afterTab = capScreen
-				curRaw, _, _, curFound := grokComposerRaw(capScreen)
-				if !curFound {
-					return uncertain("pane_submission_unconfirmed")
-				}
-				normCur := normalizeGrokComposerText(curRaw)
-				if normCur == "" {
-					return uncertain("pane_submission_unconfirmed")
-				}
-				if normCur != wantNotice {
-					// Clear the Tab-altered box before reporting failure so the unwanted
-					// suggestion text does not leave later wakes stuck on receiver_busy.
-					if checkPaneMode(ctx, h, socket, pane) == nil {
-						_, _ = h.tmux(ctx, socket, "send-keys", "-t", pane, "C-u")
-					}
-					s.emitGrokUnsentWakeAlert(ctx, session, notice)
-					return wakeResult{State: "failed", Reason: "pane_wake_unsent"}
-				}
-				if i > 0 && normCur == prevRaw {
-					settled = true
-					break
-				}
-				prevRaw = normCur
-			}
-			if !settled {
-				return uncertain("pane_submission_unconfirmed")
-			}
-			screen = afterTab
-		}
 		if _, err := h.tmux(ctx, socket, "send-keys", "-t", pane, "Enter"); err != nil {
 			return uncertain("pane_submission_unconfirmed")
 		}
 	}
 	if err == nil {
-		if raw, _, _, found := grokComposerRaw(screen); found && normalizeGrokComposerText(raw) == wantNotice {
+		if raw, _, _, found := grokComposerRaw(screen); found && normalizeGrokComposerText(raw) == wantNotice && !grokHasDialogOrRunningTurn(screen) {
+			// Clear the unsent notice so later batches are not left stuck on receiver_busy.
+			if checkPaneMode(ctx, h, socket, pane) == nil {
+				_, _ = h.tmux(ctx, socket, "send-keys", "-t", pane, "C-u")
+			}
 			s.emitGrokUnsentWakeAlert(ctx, session, notice)
 			return wakeResult{State: "failed", Reason: "pane_wake_unsent"}
 		}
 	}
 	return uncertain("pane_submission_unconfirmed")
+}
+
+func grokHasDialogOrRunningTurn(screen string) bool {
+	if grokDialog(readCodexScreen(screen)).dialog.Digest != "" {
+		return true
+	}
+	for _, line := range strings.Split(screen, "\n") {
+		plain, _ := sgrText(line)
+		if grokRunning(plain) {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Store) emitGrokUnsentWakeAlert(ctx context.Context, session Session, notice string) {

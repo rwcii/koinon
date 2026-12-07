@@ -384,9 +384,11 @@ conversation. Refresh discovery before sending. A delayed notice for an acknowle
 requires no repeated work. A send report proves storage/transport stages, not model processing.
 Reading the inbox from your handled sequence stops further notices for the messages it
 returned. A message that is neither read nor acknowledged gets a new notice after 2, 4, 8 and
-16 minutes; after four notices (or after a Grok pane wake remains unsent in the input box for 3
-tries, `pane_wake_unsent`, #932) it becomes `failed` and the maintainer gets a notice from
-`koinon` (and subscribed team monitors receive an `unsent_input` alert). A Codex wake whose `codex queue` command exits with a non-zero code (`wake_reason`
+16 minutes; after four notices it becomes `failed` and the maintainer gets a notice from
+`koinon`. A Grok pane wake whose exact notice still sits unsent in the input box after 3
+`Enter` attempts clears the box with `C-u`, becomes `failed` (`pane_wake_unsent`, #932), sends
+a maintainer notice from `koinon`, and sends an `unsent_input` alert to subscribed team
+monitors. A Codex wake whose `codex queue` command exits with a non-zero code (`wake_reason`
 `queue_failed`) is not a notice: it is retried with backoff and never ends as `not_read`, and
 the daemon log's `codex_queue` event gives its exit status and cleaned first error line (#466).
 A Codex, Grok or Antigravity pane wake with `pane_enter_not_sent` sent no Enter and retries with

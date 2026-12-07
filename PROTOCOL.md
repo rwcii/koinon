@@ -1939,12 +1939,10 @@ wake notice; undimmed text is always treated as a draft), no line is the running
 line below the box shows a cancel shortcut (Grok Build 1.0.50 keeps the box empty during a
 turn; conversation text that mentions `[stop]` does not count). Otherwise it waits with `receiver_busy`. For Grok targets, the content-free wake notice ends with `"Read your Koinon inbox and do the work that its messages ask for."` (#953). It sends the notice with `send-keys -l`, rechecks the pane mode, and
 then sends Enter. When typing the notice or checking the pane mode before Enter fails, it sends no Enter and records `uncertain` with `pane_enter_not_sent` (#842); typed text can stay in the input box, the attempt uses none of the four notices, and a later attempt that sees the retained text waits as `receiver_busy`. After Enter, it checks whether the notice left the input box: if the box still holds the exact
-notice Koinon typed (after normalizing whitespace/wrapping), it retries up to 3 total attempts
-(when the footer shows `accept suggestion`, it sends `Tab`, re-reads the box, and sends `Enter`
-only if the box still holds the exact notice; if `Tab` alters the box text, it clears the box
-with `C-u` without pressing `Enter`, emits an `unsent_input` alert, and records `failed` with
-`pane_wake_unsent`). It records `notified` only when a read after Enter shows the box empty
-and the notice as a submitted prompt (`❯ NOTICE`). If the notice still sits in the input box after 3 attempts, it records `failed` with `pane_wake_unsent` (stopping automatic wakes for that batch until the participant holder changes, putting a notice in the maintainer's inbox in the same transaction, and sending a fixed-text `unsent_input` `pane_alert` to subscribed team monitors; #932); otherwise (including when sending Enter fails) it records `uncertain` with
+notice Koinon typed (after normalizing whitespace/wrapping), it takes a fresh capture, verifies
+no approval dialog or running turn appeared and the pane is not in copy mode, and retries
+`Enter` only (never `Tab`) up to 3 total attempts. It records `notified` only when a read after Enter shows the box empty
+and the notice as a submitted prompt (`❯ NOTICE`, single-line or wrapped). If the exact notice still sits in the input box after 3 attempts (with no dialog or running turn), it clears the box with `C-u` so later batches are not stuck on `receiver_busy`, records `failed` with `pane_wake_unsent` (stopping automatic wakes for that batch until the participant holder changes, putting a notice in the maintainer's inbox in the same transaction when a row was updated, and sending a fixed-text `unsent_input` `pane_alert` to subscribed team monitors; #932); otherwise (including when sending Enter fails or a dialog appears) it records `uncertain` with
 `pane_submission_unconfirmed`. A directly started Grok session has no host record and gets
 no pane wake. Leader mode stays refused.
 
