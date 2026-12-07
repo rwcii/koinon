@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -20,6 +21,7 @@ import (
 	"time"
 
 	"github.com/rwcii/koinon/internal/platform"
+	"modernc.org/sqlite"
 )
 
 func TestMonitorTeamSubscriptionLifecycle(t *testing.T) {
@@ -2397,6 +2399,197 @@ func TestLegacyFillErrorKeepsOtherSubscriptions(t *testing.T) {
 	}
 	if strings.Contains(raw, badKey.ID) {
 		t.Fatalf("dropped entry still stored: %s", raw)
+	}
+}
+
+// legacyFillCancel is set only while TestLegacyFillCancelLeavesTheRow reads an
+// older roster. The succession column of that test's sessions view calls it.
+var legacyFillCancel atomic.Pointer[context.CancelFunc]
+var legacyFillCalls atomic.Int32
+var legacyFillGateOnce sync.Once
+var legacyFillGateErr error
+
+func registerLegacyFillGate() error {
+	legacyFillGateOnce.Do(func() {
+		legacyFillGateErr = sqlite.RegisterFunction("koinon_legacy_fill_gate", &sqlite.FunctionImpl{
+			NArgs: 1,
+			Scalar: func(_ *sqlite.FunctionContext, args []driver.Value) (driver.Value, error) {
+				legacyFillCalls.Add(1)
+				if cancel := legacyFillCancel.Load(); cancel != nil {
+					(*cancel)()
+				}
+				if len(args) == 0 || args[0] == nil {
+					return nil, nil
+				}
+				return args[0], nil
+			},
+		})
+	})
+	return legacyFillGateErr
+}
+
+func installLegacyFillView(t *testing.T, s *Store) {
+	t.Helper()
+	rows, err := s.db.Query(`PRAGMA table_info(sessions)`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cols []string
+	seen := false
+	for rows.Next() {
+		var cid, notnull, pk int
+		var name, typ string
+		var dflt sql.NullString
+		if err := rows.Scan(&cid, &name, &typ, &notnull, &dflt, &pk); err != nil {
+			rows.Close()
+			t.Fatal(err)
+		}
+		if name == "succession" {
+			seen = true
+			cols = append(cols, "koinon_legacy_fill_gate(succession) AS succession")
+			continue
+		}
+		cols = append(cols, `"`+name+`"`)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		t.Fatal(err)
+	}
+	rows.Close()
+	if !seen || len(cols) == 0 {
+		t.Fatal("sessions has no succession column")
+	}
+	if _, err := s.db.Exec(`ALTER TABLE sessions RENAME TO sessions_base`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec(`CREATE VIEW sessions AS SELECT ` + strings.Join(cols, ",") + ` FROM sessions_base`); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func removeLegacyFillView(t *testing.T, s *Store) {
+	t.Helper()
+	if _, err := s.db.Exec(`DROP VIEW sessions`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec(`ALTER TABLE sessions_base RENAME TO sessions`); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestLegacyFillCancelLeavesTheRow(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	s, err := openStore(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
+	s.now = func() time.Time { return now }
+	repo := testRepo(t)
+	good := registerLaunchCohort(t, s, "codex", "keep", 2, repo)
+	legacy := registerLaunchCohort(t, s, "agy", "fill", 2, repo)
+	goodKey := Key{Family: good[0].Family, ID: good[0].ID}
+	legacyKey := Key{Family: legacy[0].Family, ID: legacy[0].ID}
+	if _, err := s.MonitorManage(ctx, MonitorRequest{Caller: goodKey, Action: "start", Kind: "team", Members: []string{good[1].Name}}); err != nil {
+		t.Fatal(err)
+	}
+	var legacyToken, legacyRepo string
+	if err := s.db.QueryRowContext(ctx, `SELECT lifetime_token, repository FROM sessions WHERE family=? AND id=?`, legacyKey.Family, legacyKey.ID).Scan(&legacyToken, &legacyRepo); err != nil || legacyToken == "" {
+		t.Fatalf("legacy session: %q %v", legacyToken, err)
+	}
+	var raw string
+	if err := s.db.QueryRowContext(ctx, `SELECT value FROM settings WHERE name=?`, monitorSubscriptionsSetting).Scan(&raw); err != nil {
+		t.Fatal(err)
+	}
+	var saved persistedMonitorSubscriptions
+	if err := json.Unmarshal([]byte(raw), &saved); err != nil {
+		t.Fatal(err)
+	}
+	saved.Team = append(saved.Team, persistedTeamMonitor{
+		Subscriber: legacyKey, Repo: legacyRepo, LifetimeToken: legacyToken,
+	})
+	data, err := json.Marshal(saved)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.ExecContext(ctx, `UPDATE settings SET value=? WHERE name=?`, string(data), monitorSubscriptionsSetting); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := registerLegacyFillGate(); err != nil {
+		t.Fatal(err)
+	}
+	s, err = openStore(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	s.now = func() time.Time { return now }
+	if err := s.db.QueryRowContext(ctx, `SELECT value FROM settings WHERE name=?`, monitorSubscriptionsSetting).Scan(&raw); err != nil {
+		t.Fatal(err)
+	}
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+	s.monitor.mu.Lock()
+	_, _, _, err = s.rosterFromSavedLocked(canceled, persistedTeamMonitor{
+		Subscriber: legacyKey, Repo: legacyRepo, LifetimeToken: legacyToken,
+	})
+	s.monitor.mu.Unlock()
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("fill read: %v", err)
+	}
+	var unchanged string
+	if err := s.db.QueryRowContext(ctx, `SELECT value FROM settings WHERE name=?`, monitorSubscriptionsSetting).Scan(&unchanged); err != nil {
+		t.Fatal(err)
+	}
+	if unchanged != raw {
+		t.Fatalf("fill read wrote the row:\n%s", unchanged)
+	}
+
+	installLegacyFillView(t, s)
+	legacyFillCalls.Store(0)
+	live, stop := context.WithCancel(ctx)
+	legacyFillCancel.Store(&stop)
+	defer legacyFillCancel.Store(nil)
+	err = s.restoreMonitorSubscriptions(live)
+	legacyFillCancel.Store(nil)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("restore: %v (gate calls %d)", err, legacyFillCalls.Load())
+	}
+	if calls := legacyFillCalls.Load(); calls != 1 {
+		t.Fatalf("gate calls: %d", calls)
+	}
+	s.monitor.mu.Lock()
+	loaded := s.monitor.subscriptionsLoaded
+	subs := len(s.monitor.teamSubs)
+	s.monitor.mu.Unlock()
+	if loaded || subs != 0 {
+		t.Fatalf("cancel installed memory: loaded %v subscriptions %d", loaded, subs)
+	}
+	if err := s.db.QueryRowContext(ctx, `SELECT value FROM settings WHERE name=?`, monitorSubscriptionsSetting).Scan(&unchanged); err != nil {
+		t.Fatal(err)
+	}
+	if unchanged != raw {
+		t.Fatalf("cancel rewritten the row:\n%s", unchanged)
+	}
+
+	removeLegacyFillView(t, s)
+	if err := s.restoreMonitorSubscriptions(ctx); err != nil {
+		t.Fatal(err)
+	}
+	listed, err := s.MonitorManage(ctx, MonitorRequest{Caller: goodKey, Action: "list"})
+	if err != nil || !slices.Equal(listed.TeamMembers, []string{good[1].Name}) {
+		t.Fatalf("kept subscription: %+v %v", listed.TeamMembers, err)
+	}
+	if err := s.db.QueryRowContext(ctx, `SELECT value FROM settings WHERE name=?`, monitorSubscriptionsSetting).Scan(&unchanged); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(unchanged, legacyKey.ID) || !strings.Contains(unchanged, `"members"`) {
+		t.Fatalf("legacy row was not filled: %s", unchanged)
 	}
 }
 

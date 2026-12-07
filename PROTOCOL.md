@@ -1565,7 +1565,8 @@ A delivery does not delete a newer bound. A release that does not store `members
 that row as an older row and fills the launch cohort.
 A subscription prune keeps that array. A row with no
 `members` field is an older row: restore fills the subscriber's launch cohort and rewrites
-the row. If that read fails, restore drops that entry and keeps the other subscriptions.
+the row. When that session cannot be read, restore drops that entry and keeps the other subscriptions.
+A cancelled call or a busy database leaves the row for the next restore.
 A start with no members and no launch ID, or a row whose `members` array is
 empty, watches nobody for `member_idle`, `context_limit`, permission prompts,
 usage-limit dialogs, unsent input, or unchanged busy output until start is run again. A row that lists names and has
@@ -4214,8 +4215,8 @@ unavailable. Private diagnostics exclude raw credentials and message bodies.
   `member_keys` still matches those names until the next start. With no members, the stored list is the active sessions that
   share the caller's launch ID. A session that holds a participant address is stored as that address. A session with no address is stored as its peer name and the session key from start. An empty launch ID stores an empty list. A session in the maintainer family is not a member. Naming it returns `unknown_member`. A saved row with
   no `members` field is an older row: restore fills that subscriber's launch cohort and
-  rewrites the row. If that read fails, restore drops that entry and keeps the other
-  subscriptions. Every monitor
+  rewrites the row. When that session cannot be read, restore drops that entry and keeps the other
+  subscriptions. A cancelled call or a busy database leaves the row for the next restore. Every monitor
   result includes `team_members`, the stored names for that caller. `member_idle`,
   `context_limit`, permission prompts, usage-limit dialogs, unsent input, and unchanged busy output go only to
   subscribers that stored the member. An empty stored list sends none of those.

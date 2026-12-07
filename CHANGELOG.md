@@ -34,12 +34,14 @@ into a dated release section when promoted to `main`.
   member. The MCP `monitor` tool omits `members` when the list is empty. A later
   session that receives that peer name is not watched until start is run again. A stored
   participant address follows the session that holds the address. A saved row with no
-  members field is an older row: restore fills that subscriber's launch cohort. If that
-  read fails, restore drops that entry and keeps the other subscriptions. An active
-  sub-agent session can be a member. A session
-  with no launch ID, and a saved row whose member list is empty, watches nobody for
+  members field is an older row: restore fills that subscriber's launch cohort. When that
+  session cannot be read, restore drops that entry and keeps the other subscriptions.
+  A cancelled call or a busy database leaves the row for the next restore. An active
+  sub-agent session can be a member. A start with no members and no launch ID, and a
+  saved row whose member list is empty, watches nobody for
   `member_idle`, `context_limit`, permission prompts, usage-limit dialogs, unsent input,
-  or unchanged busy output until start is run again. Those alerts go only to subscribers that stored the
+  or unchanged busy output until start is run again. A session with no launch ID that
+  names members does watch those members. Those alerts go only to subscribers that stored the
   member, and `member_idle` is sent at most once per member for each subscriber in five minutes, including
   after a daemon restart and after another subscription is pruned.
   The inbox row and that five-minute bound commit in one transaction. A failed bound

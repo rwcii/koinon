@@ -315,9 +315,11 @@ while fresh and for the current published name.
   unchanged busy output go only to subscribers that stored the member. member_idle is sent
   at most once per member for each subscriber in five minutes, including after a restart.
   A permission prompt goes only to a subscriber that stored the member. A saved row with no members field is an older
-  row: restore fills the launch cohort. If that read fails, restore drops that entry and
-  keeps the other subscriptions. An active sub-agent session can be a member. A row that
-  lists no members watches nobody for those alerts until you start again. koinon monitor reset replaces
+  row: restore fills the launch cohort. When that session cannot be read, restore drops
+  that entry and keeps the other subscriptions. A cancelled call or a busy database
+  leaves the row for the next restore. An active sub-agent session can be a member. A row that
+  lists no members watches nobody for those alerts until you start again. A start with no
+  members and no launch ID watches nobody. Named members are watched either way. koinon monitor reset replaces
   only an unreadable monitor.subscriptions.v1 row with an empty row. A missing or readable
   row is refused and left unchanged, and start and stop do not replace an unreadable row.
 - Hooks report permission waits first (koinon hook claude-notification for Claude Code).

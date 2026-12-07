@@ -573,19 +573,23 @@ A cycled agent resumes with its participant address, claims and handoff.
   it; stop restore when one session cannot be read, or drop that entry and keep
   the others. Permission prompts were left open in that note. The record
   "Permission prompts follow the subscribed team" settles them.
-- **Agents' design:** The subscription stores the resolved list. An empty launch ID stores
-  an empty list and watches nobody for `member_idle`, `context_limit`, permission
-  prompts, usage-limit dialogs, unsent input, or unchanged busy output until start is run again. A saved row that has no
+- **Agents' design:** The subscription stores the resolved list. A start with no members
+  and an empty launch ID stores an empty list and watches nobody for `member_idle`,
+  `context_limit`, permission prompts, usage-limit dialogs, unsent input, or unchanged
+  busy output until start is run again. Named members are resolved whether or not the
+  caller has a launch ID. A saved row that has no
   `members` field is an older row: restore fills it from that subscriber's launch cohort,
-  which is the same default as start with no names, and rewrites the row. If that read
-  fails, restore drops that entry and keeps the other subscriptions, because one session
-  that cannot be read must not block every monitor and reset cannot clear a readable row.
+  which is the same default as start with no names, and rewrites the row. When that
+  session cannot be read, restore drops that entry and keeps the other subscriptions,
+  because one unreadable session must not block every monitor and reset cannot clear a
+  readable row. A cancelled call or a busy database leaves the row for the next restore.
   A session in that list that holds a participant address is stored as that address.
   An address recorded for a repository the session has left is not the address it
   holds, so the roster stores the address it holds now, or its peer name when it
   holds none. A pane alert names that same address. A
   session with no address keeps its peer name and the session key from start. A session
-  in the maintainer family is not a member. Naming it returns `unknown_member`.
+  in the maintainer family is not a member. That session is the built-in dashboard
+  session, and the pane watcher already leaves it out. Naming it returns `unknown_member`.
   An active sub-agent session can be a member. Those alerts go
   only to a subscriber that stored the member.
   `member_idle` is sent at most
@@ -693,3 +697,4 @@ current practice. This record remains a draft.
 | 2026-12-07 | Decision 5: a delivery keeps a newer `member_idle` bound, and restore drops a bound later than the current time. A launch cohort stores a held address. The agents' design names the `members` argument rules (#952, #946) |
 | 2026-12-07 | Decision 5: record Robert Capps's decision-board approval that a permission prompt goes only to a subscriber that stored the member (#952, #946) |
 | 2026-12-07 | Decision 5: a roster address, and the address in a pane alert, is the one the session holds in its current repository (#952, #946) |
+| 2026-12-07 | Decision 5: a cancelled or busy roster read leaves an older subscription row; a session that cannot be read is still dropped. A maintainer session stays off the roster because the pane watcher already leaves it out (#952, #946) |

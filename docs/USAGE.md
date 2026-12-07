@@ -929,12 +929,13 @@ cycle summary), run `koinon cycle-orient --as FAMILY:ID` or call MCP `context_cy
   it returns `unknown_member`. A later session that receives
   that peer name is not watched until start is run again. A stored participant address
   follows the session that holds the address. A saved row with no members field is an
-  older row: restore fills that subscriber's launch cohort. If that read fails, restore
-  drops that entry and keeps the other subscriptions. An active sub-agent session can be
-  a member. A session with no launch ID,
+  older row: restore fills that subscriber's launch cohort. When that session cannot be
+  read, restore drops that entry and keeps the other subscriptions. A cancelled call or
+  a busy database leaves the row for the next restore. An active sub-agent session can be
+  a member. A start with no members and no launch ID,
   and a saved row whose member list is empty, watches nobody for `member_idle`,
   `context_limit`, permission prompts, usage-limit dialogs, unsent input, or unchanged busy output until
-  start is run again. Those alerts go only to subscribers that stored the member. `member_idle` is sent at most once per member for each subscriber in five minutes, including after a
+  start is run again. A session with no launch ID that names members does watch those members. Those alerts go only to subscribers that stored the member. `member_idle` is sent at most once per member for each subscriber in five minutes, including after a
   daemon restart. A name that matches no active session is `unknown_member`, and a name
   that matches more than one is `ambiguous_member`. A permission prompt goes only to
   subscribers that stored the member. `koinon monitor reset` replaces only an unreadable

@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/rwcii/koinon/internal/platform"
+	"modernc.org/sqlite"
 )
 
 const (
@@ -467,6 +468,9 @@ func (s *Store) loadMonitorSubscriptionsLocked(ctx context.Context) error {
 			continue
 		}
 		names, keys, fill, err := s.rosterFromSavedLocked(ctx, entry)
+		if transientStoreRead(err) {
+			return err
+		}
 		if err != nil {
 			pruned = true
 			continue
@@ -940,9 +944,27 @@ func (s *Store) resolveTeamMembersLocked(ctx context.Context, session Session, a
 	return names, keys, nil
 }
 
+// transientStoreRead is a cancelled call or a busy database. A roster fill
+// that fails that way must not drop the saved subscription.
+func transientStoreRead(err error) bool {
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return true
+	}
+	var dbError *sqlite.Error
+	if errors.As(err, &dbError) {
+		switch dbError.Code() & 255 {
+		case 5, 6:
+			return true
+		}
+	}
+	return false
+}
+
 // rosterFromSavedLocked reads a saved roster. A missing members field is an
 // older row: fill it from the subscriber's launch cohort and report fill so
-// the caller rewrites the row. The caller holds s.monitor.mu.
+// the caller rewrites the row. A session that cannot be read returns that
+// error so the caller can drop the entry. A cancelled call or a busy database
+// returns that error without a drop. The caller holds s.monitor.mu.
 func (s *Store) rosterFromSavedLocked(ctx context.Context, entry persistedTeamMonitor) ([]string, []string, bool, error) {
 	if entry.Members != nil {
 		names, keys := sortMemberPairs(*entry.Members, entry.MemberKeys)
