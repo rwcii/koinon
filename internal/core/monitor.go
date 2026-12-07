@@ -48,7 +48,7 @@ func validGitHubRepo(repo string) bool {
 	return owner != "." && owner != ".." && name != "." && name != ".."
 }
 
-// MonitorRequest manages a session's push-monitor subscriptions (#892, #952, #946).
+// MonitorRequest manages a session's push-monitor subscriptions.
 type MonitorRequest struct {
 	Caller  Key      `json:"caller"`
 	Action  string   `json:"action"` // start, stop, list, reset
@@ -110,8 +110,8 @@ type persistedTeamMonitor struct {
 }
 
 // teamSub is one session's team subscription: its lifetime token, the stored
-// member names, and the session key for each name. A key is family/id. An
-// empty key is a name stored before keys existed.
+// member names, and the session key for each name. A key is family/id.
+// An empty key means that name is a participant address.
 type teamSub struct {
 	token   string
 	members []string
@@ -468,8 +468,6 @@ func (s *Store) loadMonitorSubscriptionsLocked(ctx context.Context) error {
 		}
 		names, keys, fill, err := s.rosterFromSavedLocked(ctx, entry)
 		if err != nil {
-			// One subscriber that cannot be read must not block the other
-			// subscriptions. Reset cannot clear this readable row.
 			pruned = true
 			continue
 		}
@@ -871,10 +869,10 @@ func (s *Store) repoMembersLocked(ctx context.Context, repo string, nowMS int64)
 	return members, rows.Err()
 }
 
-// resolveTeamMembersLocked stores the names the caller gave, or the peer names of
-// the active sessions that share the subscriber's launch ID when the list is empty (#952).
-// Each stored name keeps the session key of the session that held it at start.
-// The caller holds s.monitor.mu.
+// resolveTeamMembersLocked stores the names the caller gave. An empty list stores
+// the active sessions that share the subscriber's launch ID. A session that holds
+// an address is stored as that address with an empty key. A session with no
+// address keeps its peer name and session key. The caller holds s.monitor.mu.
 func (s *Store) resolveTeamMembersLocked(ctx context.Context, session Session, asked []string) ([]string, []string, error) {
 	nowMS := s.now().UnixMilli()
 	listed, err := s.repoMembersLocked(ctx, session.Repository, nowMS)
@@ -888,10 +886,16 @@ func (s *Store) resolveTeamMembersLocked(ctx context.Context, session Session, a
 		}
 		var names, keys []string
 		for _, m := range listed {
-			if m.launch == launch && m.peer != "" {
-				names = append(names, m.peer)
-				keys = append(keys, memberKey(m.family, m.id))
+			if m.launch != launch || m.peer == "" {
+				continue
 			}
+			if m.address != "" {
+				names = append(names, m.address)
+				keys = append(keys, "")
+				continue
+			}
+			names = append(names, m.peer)
+			keys = append(keys, memberKey(m.family, m.id))
 		}
 		names, keys = sortMemberPairs(names, keys)
 		return names, keys, nil
@@ -1008,8 +1012,6 @@ func (s *Store) subscriberWatchesMember(subscriber Key, member watchedMember) bo
 
 func (s *Store) forgetExpiredIdleLocked(now time.Time) {
 	for k, at := range s.monitor.idleAlertAt {
-		// A later bound stays. Deleting it would let this earlier delivery send
-		// member_idle again. Restore drops a bound later than the current time.
 		if !now.Before(at.Add(memberIdleAlertWindow)) {
 			delete(s.monitor.idleAlertAt, k)
 		}
@@ -1093,8 +1095,6 @@ func (s *Store) deliverMemberIdleAlert(ctx context.Context, now time.Time, recip
 	// A failed send leaves the window open so the next transition can retry.
 	s.monitor.idleSend.Lock()
 	defer s.monitor.idleSend.Unlock()
-	// Use the clock after this lock. A sample from before the wait would treat
-	// a bound stored by the delivery that ran first as later than now.
 	now = s.now()
 	newIdle := activity.State == "idle" && prevActivity == "busy"
 	if newIdle && !s.memberIdleOpen(recipient, member.key, now) {

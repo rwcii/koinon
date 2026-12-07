@@ -920,8 +920,11 @@ cycle summary), run `koinon cycle-orient --as FAMILY:ID` or call MCP `context_cy
   refusing startup; after a restart, check active subscriptions with MCP `monitor` action
   `list` or `koinon monitor list --as FAMILY:ID` and subscribe again if
   missing. A team start stores the members it watches. Name peer names or participant addresses.
-  With no names, the members are the sessions that share the caller's launch ID. The
-  subscription stores the session that held each peer name. A later session that receives
+  With no names, the members are the sessions that share the caller's launch ID. A
+  session that holds a participant address is stored as that address. A session with
+  no address is stored as its peer name. The subscription stores the session that
+  held each peer name. A session in the maintainer family is not a member. Naming
+  it returns `unknown_member`. A later session that receives
   that peer name is not watched until start is run again. A stored participant address
   follows the session that holds the address. A saved row with no members field is an
   older row: restore fills that subscriber's launch cohort. If that read fails, restore

@@ -1664,6 +1664,9 @@ func TestTeamMonitorMembersAndIdleRate(t *testing.T) {
 	namesA := make([]string, len(teamA))
 	for i, sess := range teamA {
 		namesA[i] = sess.Name
+		if sess.HoldsAddress {
+			namesA[i] = sess.Address
+		}
 	}
 	slices.Sort(namesA)
 	namesB := make([]string, len(teamB))
@@ -2194,6 +2197,11 @@ func TestLegacyMonitorRowFillsLaunchCohort(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []string{team[0].Name, team[1].Name}
+	for i, sess := range team {
+		if sess.HoldsAddress {
+			want[i] = sess.Address
+		}
+	}
 	slices.Sort(want)
 	listed, err := s.MonitorManage(ctx, MonitorRequest{Caller: coord, Action: "list"})
 	if err != nil || !slices.Equal(listed.TeamMembers, want) {
@@ -2422,6 +2430,88 @@ func TestStoredAddressFollowsItsHolder(t *testing.T) {
 	}
 	next, err := s.Register(ctx, Registration{
 		Family: "claude", ID: "addr-next", Repository: repo, Directory: repo, TTLSeconds: 3600,
+		LaunchID: launch, Ancestors: []int{syntheticHost},
+		WakeTarget: json.RawMessage(fmt.Sprintf(`{"claude_pid":%d}`, syntheticHost)),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.ExecContext(ctx, `UPDATE names SET holder_id=? WHERE kind='alias' AND name=?`, next.ID, holder.Address); err != nil {
+		t.Fatal(err)
+	}
+	observe := func(caller Key, state string) {
+		t.Helper()
+		now = now.Add(time.Millisecond)
+		if err := s.Observe(ctx, Observation{Caller: caller, Activity: &ObservedValue{
+			Source: "claude_registry", At: now.UnixMilli(), State: state,
+		}}); err != nil {
+			t.Fatalf("%s %s: %v", caller.ID, state, err)
+		}
+	}
+	observe(Key{Family: next.Family, ID: next.ID}, "busy")
+	observe(Key{Family: next.Family, ID: next.ID}, "idle")
+	if got := memberIdleAlerts(t, s, coord); len(got) != 1 {
+		t.Fatalf("successor alerts: %d", len(got))
+	}
+	observe(Key{Family: holder.Family, ID: holder.ID}, "busy")
+	observe(Key{Family: holder.Family, ID: holder.ID}, "idle")
+	if got := memberIdleAlerts(t, s, coord); len(got) != 1 {
+		t.Fatalf("old session alerts: %d", len(got))
+	}
+}
+
+func TestCohortAddressFollowsItsHolder(t *testing.T) {
+	ctx := context.Background()
+	s, err := openStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	now := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
+	s.now = func() time.Time { return now }
+	repo := testRepo(t)
+	team := registerLaunchCohort(t, s, "claude", "cohort-addr", 2, repo)
+	var coordSess, holder Session
+	for _, sess := range team {
+		if sess.HoldsAddress {
+			holder = sess
+			continue
+		}
+		coordSess = sess
+	}
+	if !holder.HoldsAddress || coordSess.ID == "" {
+		t.Fatalf("cohort: holder %v coord %q", holder.HoldsAddress, coordSess.ID)
+	}
+	coord := Key{Family: coordSess.Family, ID: coordSess.ID}
+	want := []string{holder.Address, coordSess.Name}
+	slices.Sort(want)
+	listed, err := s.MonitorManage(ctx, MonitorRequest{Caller: coord, Action: "start", Kind: "team"})
+	if err != nil || !slices.Equal(listed.TeamMembers, want) {
+		t.Fatalf("cohort addresses: %+v %v, want %v", listed.TeamMembers, err, want)
+	}
+	var raw string
+	if err := s.db.QueryRowContext(ctx, `SELECT value FROM settings WHERE name=?`, monitorSubscriptionsSetting).Scan(&raw); err != nil {
+		t.Fatal(err)
+	}
+	var saved persistedMonitorSubscriptions
+	if err := json.Unmarshal([]byte(raw), &saved); err != nil || len(saved.Team) != 1 {
+		t.Fatalf("saved row: %s %v", raw, err)
+	}
+	keyForAddress := "missing"
+	for i, name := range *saved.Team[0].Members {
+		if name == holder.Address {
+			keyForAddress = saved.Team[0].MemberKeys[i]
+		}
+	}
+	if keyForAddress != "" {
+		t.Fatalf("address key: %q in %s", keyForAddress, raw)
+	}
+	var launch string
+	if err := s.db.QueryRowContext(ctx, `SELECT json_extract(wake_target,'$.launch_id') FROM sessions WHERE family=? AND id=?`, holder.Family, holder.ID).Scan(&launch); err != nil || launch == "" {
+		t.Fatalf("launch: %q %v", launch, err)
+	}
+	next, err := s.Register(ctx, Registration{
+		Family: "claude", ID: "cohort-next", Repository: repo, Directory: repo, TTLSeconds: 3600,
 		LaunchID: launch, Ancestors: []int{syntheticHost},
 		WakeTarget: json.RawMessage(fmt.Sprintf(`{"claude_pid":%d}`, syntheticHost)),
 	})

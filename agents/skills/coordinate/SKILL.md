@@ -81,7 +81,9 @@ input, and unchanged busy output (`unchanged_output`; PDR 002, Decision 5; #892)
 
 1. At the start of coordination, subscribe with the `monitor` tool (`action: "start"`,
    `kind: "team"`) or `koinon monitor team start --as FAMILY:ID`. With no members, the stored
-   list is the sessions that share your launch ID. A launch belongs to one family, so pass
+   list is the sessions that share your launch ID. A session that holds a participant
+   address is stored as that address. A session with no address is stored as its peer
+   name. A launch belongs to one family, so pass
    each other member's participant address or peer name in `members`, or as
    `koinon monitor team start MEMBER ... --as FAMILY:ID`, to watch that session. The
    subscription stores the session that held a peer name. A later session that receives

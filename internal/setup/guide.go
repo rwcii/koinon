@@ -303,7 +303,9 @@ while fresh and for the current published name.
     koinon monitor pr stop OWNER/REPO NUMBER --as FAMILY:ID
     koinon monitor list --as FAMILY:ID
     koinon monitor reset --as FAMILY:ID
-- A team start with no members watches the sessions that share your launch ID. Name peer
+- A team start with no members watches the sessions that share your launch ID. A session
+  that holds a participant address is stored as that address. A session with no address
+  is stored as its peer name. Name peer
   names or participant addresses to watch those sessions. The subscription stores the
   session that held each peer name. A later session that receives that peer name is not
   watched until you start again. A participant address follows the session that holds it.

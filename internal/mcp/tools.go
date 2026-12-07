@@ -305,7 +305,10 @@ func (s *server) call(ctx context.Context, raw json.RawMessage) map[string]any {
 			Members []string `json:"members"`
 		}
 		err, path = decodeArgs(p.Arguments, &a), "/v1/monitor"
-		body["action"], body["kind"], body["repo"], body["pr"], body["members"] = a.Action, a.Kind, a.Repo, a.PR, a.Members
+		body["action"], body["kind"], body["repo"], body["pr"] = a.Action, a.Kind, a.Repo, a.PR
+		if len(a.Members) > 0 {
+			body["members"] = a.Members
+		}
 	case "context_set":
 		var a struct {
 			Family    *string `json:"target_family"`

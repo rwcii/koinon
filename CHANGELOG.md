@@ -26,7 +26,10 @@ into a dated release section when promoted to `main`.
   new hook.
 - A team monitor stores the members it watches: peer names or participant addresses given
   to `koinon monitor team start`, or the sessions that share the subscriber's launch ID
-  when none are named. It stores the session that held each peer name at start. A later
+  when none are named. A session in that list that holds a participant address is
+  stored as that address. A session with no address is stored as its peer name and
+  the session that held it at start. A session in the maintainer family is not a
+  member. The MCP `monitor` tool omits `members` when the list is empty. A later
   session that receives that peer name is not watched until start is run again. A stored
   participant address follows the session that holds the address. A saved row with no
   members field is an older row: restore fills that subscriber's launch cohort. If that

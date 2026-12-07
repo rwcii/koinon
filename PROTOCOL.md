@@ -4210,8 +4210,8 @@ unavailable. Private diagnostics exclude raw credentials and message bodies.
   address. A later session that receives a stored peer name is not watched; start again for
   that session. A stored participant address follows the session that holds the address.
   A saved row that lists names and has no
-  `member_keys` still matches those names until the next start. With no members, the stored list is the peer names of the active sessions that
-  share the caller's launch ID. An empty launch ID stores an empty list. A saved row with
+  `member_keys` still matches those names until the next start. With no members, the stored list is the active sessions that
+  share the caller's launch ID. A session that holds a participant address is stored as that address. A session with no address is stored as its peer name and the session key from start. An empty launch ID stores an empty list. A session in the maintainer family is not a member. Naming it returns `unknown_member`. A saved row with
   no `members` field is an older row: restore fills that subscriber's launch cohort and
   rewrites the row. If that read fails, restore drops that entry and keeps the other
   subscriptions. Every monitor

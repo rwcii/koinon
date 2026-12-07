@@ -12,7 +12,7 @@ import (
 	"github.com/rwcii/koinon/internal/platform"
 )
 
-// monitorCommand manages a session's push-monitor subscriptions (#892, #952, #946):
+// monitorCommand manages a session's push-monitor subscriptions:
 //
 //	koinon monitor team start [MEMBER ...] --as FAMILY:ID
 //	koinon monitor team stop --as FAMILY:ID

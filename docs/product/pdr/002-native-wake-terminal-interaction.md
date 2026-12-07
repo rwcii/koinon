@@ -564,6 +564,13 @@ A cycled agent resumes with its participant address, claims and handoff.
   has a documented reset. The roster rule in that definition of done is: start takes
   participant addresses or peer names, and with none the members are the sessions that share
   the subscriber's launch ID. The mechanism below is the agents' design for that rule.
+  No separate decision-board question or option list was posed for this mechanism.
+  The alternatives were: follow a peer name when it is issued again, or keep the
+  session that held it at start; pin an address to that session, or follow the
+  session that holds the address; replace a readable subscription row, or refuse
+  it; stop restore when one session cannot be read, or drop that entry and keep
+  the others. Whether permission prompts also stay inside the team is not settled
+  by this note.
 - **Agents' design:** The subscription stores the resolved list. An empty launch ID stores
   an empty list and watches nobody for `member_idle`, `context_limit`, usage-limit dialogs,
   unsent input, or unchanged busy output until start is run again. A saved row that has no
@@ -571,6 +578,9 @@ A cycled agent resumes with its participant address, claims and handoff.
   which is the same default as start with no names, and rewrites the row. If that read
   fails, restore drops that entry and keeps the other subscriptions, because one session
   that cannot be read must not block every monitor and reset cannot clear a readable row.
+  A session in that list that holds a participant address is stored as that address. A
+  session with no address keeps its peer name and the session key from start. A session
+  in the maintainer family is not a member. Naming it returns `unknown_member`.
   An active sub-agent session can be a member. Those alerts go
   only to a subscriber that stored the member.
   Permission prompts stay repository-wide because #952 bounds `member_idle` and the other
@@ -585,7 +595,9 @@ A cycled agent resumes with its participant address, claims and handoff.
   window. A name must match one active session: `unknown_member` or `ambiguous_member`.
   A repeated name, an empty name, a name longer than 256 bytes, or a name that contains a
   C0 control or DEL is an invalid request, so a malformed name is not stored. Surrounding
-  whitespace is removed. The subscription stores the session that held a peer name at start.
+  whitespace is removed. The field `members` is accepted only on team start. Reset
+  takes no kind, repository, pull request, or members. Any other use is an invalid
+  request. The subscription stores the session that held a peer name at start.
   A later session that receives that peer name is not watched, because a peer name can be
   issued again. A stored participant address follows the session that holds the address
   (PDR 002, Decision 4). A saved row that lists names and
@@ -651,4 +663,4 @@ current practice. This record remains a draft.
 | 2026-12-05 | Decision 5: record agents' design for persisted, lifetime-token-fenced push-monitor subscriptions (`settings` `monitor.subscriptions.v1`, schema 42, removal on `Store.deleteSession`) and deduplicated `pr_error` fetch notices (#941) |
 | 2026-12-05 | Decision 5: record best-effort push-monitor restore, including an unreadable `monitor.subscriptions.v1` row that stays unchanged and does not block registration or session deletion, and lazy mint of an empty `lifetime_token` on the next registration or monitor operation (#941) |
 | 2026-12-06 | Decision 5: record agents' design for a team monitor that stores its members and alerts only on them, at most one `member_idle` per member in five minutes, and for `koinon monitor reset` replacing only an unreadable `monitor.subscriptions.v1` row (#952, #946) |
-| 2026-12-07 | Decision 5: a delivery keeps a newer `member_idle` bound, and restore drops a bound later than the current time (#952, #946) |
+| 2026-12-07 | Decision 5: a delivery keeps a newer `member_idle` bound, and restore drops a bound later than the current time. A launch cohort stores a held address. The agents' design names the `members` argument rules (#952, #946) |
