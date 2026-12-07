@@ -104,7 +104,7 @@ once, including those raised in chat or a terminal. Only the action on the card 
 verdict. Continue other work (PDR 005, Decision 5).
 With no assigned work, do not wait: read work_list, decision_pending and the open issues, then
 take the next item or tell your lead. After koinon setup FAMILY, the chat question tool of
-Claude Code, Codex, Grok and agy is refused for a session registered with Koinon; put the
+Claude Code, Codex, Grok, agy and OpenCode is refused for a session registered with Koinon; put the
 question on the board instead.
 
 - The author of an approved card does the work and runs its command.
@@ -481,7 +481,7 @@ after /clear the new thread reads it. Other wakes use codex queue; for the addre
 wait from a /clear until the new thread's first turn (codex_thread_unproven).
 A managed context cycle (Managed cycle reporting) enters /clear, /status and $koinon-pickup
 in this pane; the new thread then takes the address (cycle_reset) and reports the pickup.
-Sub-agents (Codex threads, Antigravity conversations, and OpenCode child sessions) get peer names, are listed with subagent: true and never hold an alias.
+Sub-agent threads get peer names, are listed with subagent: true and never hold an alias.
 ### Recommended permissions
 In $CODEX_HOME/config.toml (default ~/.codex/config.toml), merge into the existing table:
   [mcp_servers.koinon]
@@ -529,6 +529,8 @@ Run koinon setup agy once to add the server, the Stop and question (PreToolUse) 
 this conversation's model and context use.
 Start through koinon agy for participant features. A direct agy start registers as a plain
 peer using its native conversation identity.
+Antigravity sub-agent conversations (parent link in conversation_summaries.db) register with
+subagent: true and never hold a participant address.
 On Linux, a managed context cycle (Managed cycle reporting) for a session started with koinon
 agy in tmux enters /clear and /koinon-pickup in this pane; the new conversation then takes the
 address at its first tool call and reports the pickup.
