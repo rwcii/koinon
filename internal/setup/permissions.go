@@ -614,39 +614,29 @@ func plainKey(key string) string {
 // are appended. A permission or bash value that is a single action is kept: "allow" covers
 // the rule, another action is reported as different and nothing is added.
 func openCodeWildcardMatches(pattern, command string) bool {
-	if !strings.ContainsAny(pattern, "*?") {
-		return pattern == command
-	}
-	// OpenCode bash keys use simple '*' / '?' globs across the full command string.
-	parts := strings.Split(pattern, "*")
-	if len(parts) == 1 {
-		return len(pattern) == len(command) && matchQuestion(pattern, command)
-	}
-	if !strings.HasPrefix(command, parts[0]) {
-		return false
-	}
-	rest := command[len(parts[0]):]
-	for i := 1; i < len(parts)-1; i++ {
-		if parts[i] == "" {
-			continue
-		}
-		idx := strings.Index(rest, parts[i])
-		if idx < 0 {
-			return false
-		}
-		rest = rest[idx+len(parts[i]):]
-	}
-	last := parts[len(parts)-1]
-	return strings.HasSuffix(rest, last)
-}
-
-func matchQuestion(pattern, s string) bool {
-	for i := range pattern {
-		if pattern[i] != '?' && pattern[i] != s[i] {
+	p, s := 0, 0
+	starIdx, matchIdx := -1, 0
+	for s < len(command) {
+		switch {
+		case p < len(pattern) && (pattern[p] == '?' || pattern[p] == command[s]):
+			p++
+			s++
+		case p < len(pattern) && pattern[p] == '*':
+			starIdx = p
+			matchIdx = s
+			p++
+		case starIdx != -1:
+			p = starIdx + 1
+			matchIdx++
+			s = matchIdx
+		default:
 			return false
 		}
 	}
-	return true
+	for p < len(pattern) && pattern[p] == '*' {
+		p++
+	}
+	return p == len(pattern)
 }
 
 func openCodeBashCommands(checks AgyCheckFacts) []string {
@@ -724,14 +714,17 @@ func openCodePermission(result *PermissionsResult, root string, checks AgyCheckF
 				result.Different = append(result.Different, fmt.Sprintf(`"bash": {%q: %q}`, command, s))
 				continue
 			}
-			// OpenCode applies the last matching rule, so a later non-allow wildcard shadows this key.
+			// OpenCode applies the last matching rule, so inspect the final matching entry.
+			finalKey, finalAction := command, s
 			for j := idx + 1; j < len(bash); j++ {
 				if openCodeWildcardMatches(bash[j].key, command) {
-					if later, ok := action(bash[j].value); ok && later != "allow" {
-						result.Different = append(result.Different, fmt.Sprintf(`"bash": {%q: %q} (shadows %q)`, bash[j].key, later, command))
-						break
+					if later, ok := action(bash[j].value); ok {
+						finalKey, finalAction = bash[j].key, later
 					}
 				}
+			}
+			if finalAction != "allow" {
+				result.Different = append(result.Different, fmt.Sprintf(`"bash": {%q: %q} (shadows %q)`, finalKey, finalAction, command))
 			}
 		}
 	}

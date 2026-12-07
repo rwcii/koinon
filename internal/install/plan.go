@@ -180,7 +180,8 @@ func planSteps(ctx context.Context, o Options, rulesMissing *[]string) ([]PlanSt
 		if ctx.Err() != nil {
 			return nil, fmt.Errorf("plan_timeout: the checks did not finish in %s", o.PlanWait)
 		}
-		if rulesMissing != nil && in.Error == "" && in.Configured && in.Permissions != nil && in.Permissions.Outcome == "missing" {
+		if rulesMissing != nil && in.Error == "" && in.Configured && in.Permissions != nil &&
+			(in.Permissions.Outcome == "missing" || len(in.Permissions.Missing) > 0 || in.Permissions.CommandRuleNote != "") {
 			*rulesMissing = append(*rulesMissing, family)
 		}
 		switch {

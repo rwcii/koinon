@@ -1389,7 +1389,7 @@ func reviewFamilies(ctx context.Context, o *Options, r *Report) ([]string, error
 		read = setup.ReadAgyCheckFacts
 	}
 	checksFamily := func(family string) bool {
-		return family == "agy" || family == "claude" || family == "codex" || family == "grok"
+		return family == "agy" || family == "claude" || family == "codex" || family == "grok" || family == "opencode"
 	}
 	checksRead := false
 	for _, agent := range agents {

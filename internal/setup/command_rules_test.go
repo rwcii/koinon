@@ -147,23 +147,18 @@ var recordedCommandExceptions = map[string][][]string{
 	"agy": {{"review-worktree", "apply"}, {"review-worktree", "checkout"}},
 }
 
-// deepseekDocumentedCommands returns the koinon commands explicitly listed in DeepSeek's
-// command-path guide and managed-cycle section (DeepSeek has no persistent permission file).
-func deepseekDocumentedCommands(guide, cycle string) [][]string {
-	var commands [][]string
-	for _, line := range strings.Split(guide+"\n"+cycle, "\n") {
-		trimmed := strings.TrimSpace(line)
-		if !strings.HasPrefix(trimmed, "koinon ") {
-			continue
-		}
-		if rest, ok := strings.CutPrefix(trimmed, "koinon "); ok {
-			if words := commandWords(rest); len(words) > 0 {
-				commands = append(commands, words)
-			}
-		}
-	}
-	commands = append(commands, []string{"guide"}, []string{"review-worktree"}, []string{"verdict", "exec"})
-	return commands
+// deepseekCommandPathCommands is the fixed inventory of DeepSeek command-path commands
+// (DeepSeek has no persistent permission file; independent of the guide text under test).
+var deepseekCommandPathCommands = [][]string{
+	{"register"}, {"peers"}, {"library", "list"}, {"library", "read"}, {"library", "state"},
+	{"room", "list"}, {"room", "members"}, {"room", "read"}, {"room", "post"},
+	{"decision", "list"}, {"decision", "get"}, {"decision", "create"}, {"decision", "edit"},
+	{"decision", "history"}, {"decision", "pending"}, {"decision", "ack"}, {"decision", "close"},
+	{"decision", "restore"}, {"decision", "withdraw"}, {"decision", "export"},
+	{"peer-status"}, {"send"}, {"inbox"}, {"ack"},
+	{"cycle-orient"}, {"cycle-status"}, {"cycle-ready"}, {"cycle-pickup"},
+	{"monitor", "team"}, {"monitor", "pr"}, {"monitor", "list"},
+	{"guide"}, {"review-worktree"}, {"verdict", "exec"},
 }
 
 // unruledAgentCommands lists each koinon command that text tells a family's agent to run
@@ -172,9 +167,7 @@ func unruledAgentCommands(t *testing.T, family, guide, text string) []string {
 	t.Helper()
 	installed := installedKoinonCommands(t, family)
 	if family == "deepseek" {
-		var cycle strings.Builder
-		_ = GuideSection("deepseek", "managed-cycle", &cycle)
-		installed = deepseekDocumentedCommands(guide, cycle.String())
+		installed = deepseekCommandPathCommands
 	}
 	exceptions := recordedCommandExceptions[family]
 	var unruled []string
@@ -182,7 +175,9 @@ func unruledAgentCommands(t *testing.T, family, guide, text string) []string {
 		if slices.ContainsFunc(notAgentRun, func(p []string) bool { return hasPrefixWords(mention.words, p) }) {
 			continue
 		}
-		if family != "deepseek" && slices.ContainsFunc(commandPathMarkers, func(m string) bool { return strings.Contains(mention.line, m) }) {
+		currentLine := mention.line[strings.LastIndex(mention.line, "\n")+1:]
+		if family != "deepseek" && (strings.Contains(currentLine, "--as ") ||
+			slices.ContainsFunc(commandPathMarkers[1:], func(m string) bool { return strings.Contains(mention.line, m) })) {
 			continue
 		}
 		if slices.ContainsFunc(installed, func(p []string) bool { return hasPrefixWords(mention.words, p) }) {
@@ -196,7 +191,7 @@ func unruledAgentCommands(t *testing.T, family, guide, text string) []string {
 		if slices.ContainsFunc(exceptions, func(p []string) bool { return hasPrefixWords(mention.words, p) }) {
 			continue
 		}
-		unruled = append(unruled, "koinon "+strings.Join(mention.words, " ")+" in: "+strings.TrimSpace(mention.line[strings.LastIndex(mention.line, "\n")+1:]))
+		unruled = append(unruled, "koinon "+strings.Join(mention.words, " ")+" in: "+strings.TrimSpace(currentLine))
 	}
 	return unruled
 }
@@ -245,7 +240,7 @@ func TestInstalledRulesCoverGitCleanupCommands(t *testing.T) {
 	}{
 		{"claude", ClaudePermissions, []string{"Bash(git worktree prune)", "Bash(git worktree list)", "Bash(git status --ignored --short)", "Bash(git diff --check)"}},
 		{"agy", AgyPermissions, []string{"command(git worktree prune)", "command(git worktree list)", "command(git status --ignored --short)"}},
-		{"grok", GrokDefaultPermissions, []string{"Bash(git worktree prune)", "Bash(git worktree list*)", "Bash(git status*)", "Bash(git diff*)", "Bash(git -C * ls-files*)"}},
+		{"grok", GrokDefaultPermissions, []string{"Bash(git worktree list*)", "Bash(git status*)", "Bash(git diff*)", "Bash(git -C * ls-files*)"}},
 		{"opencode", openCodeBashAllows, []string{"git worktree prune", "git worktree list", "git status --ignored --short", "git diff --check"}},
 	}
 	for _, tc := range want {

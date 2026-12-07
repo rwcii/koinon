@@ -642,10 +642,10 @@ and `HOME` set aside, `permission_mode = dontAsk`, no copied user rules):
 `$GROK_HOME/config.toml`), preserving every existing user `allow`/`deny` rule, inline
 comments, and every other table (#930, #933). Defaults cover only general development needs
 (`MCPTool(koinon__*)`, `WebSearch`, `WebFetch`, `koinon guide`, `koinon whoami`,
-`koinon --help`, `koinon review-worktree`, `koinon verdict exec` (PDR 005, Decision 3), `git worktree list`, `git worktree prune`, `jq`, `true`, `head`, `echo`,
+`koinon --help`, `koinon review-worktree`, `koinon verdict exec` (PDR 005, Decision 3), `git worktree list`, `jq`, `true`, `head`, `echo`,
 read-only `git` and `git -C` subcommands (`git -C` with `status`, `log`, `diff`, `worktree list`, `show`,
 `rev-parse`, `ls-tree`, `merge-base`, `check-ignore` and `ls-files`), `sha256sum`, and read-only
-`gh pr`/`gh issue` subcommands) and include no `deny` rules and no language or tool
+`gh pr`/`gh issue` subcommands; `git worktree prune` stays out of Grok defaults per PDR 003 Decision 4) and include no `deny` rules and no language or tool
 prohibitions. `Bash(rg *)`, `Bash(grep *)`, and `Bash(find *)` are omitted from defaults so
 Koinon writes no `Bash` deny rules (any `Bash` deny rule causes Grok to prompt on unsplit
 commands such as `$(...)`, subshells, and control flow); Grok's built-in read-only list

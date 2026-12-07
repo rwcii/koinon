@@ -18,20 +18,22 @@ into a dated release section when promoted to `main`.
 - The recommended rules match what the guide and skills tell agents to run (#961). Claude:
   `koinon monitor`, `git status --ignored --short`, and `git diff --check` are allowed, and the
   DeepSeek-only `cycle-status`, `cycle-ready` and `cycle-pickup` rules are removed; `koinon
-  sessions` stays out per PDR 003. Grok: `git worktree prune`, read-only `git -C` forms (`show`,
-  `rev-parse`, `ls-tree`, `merge-base`, `check-ignore`, `ls-files`), and `sha256sum` are added;
-  no `cp` or `sed` rule is added. Codex: `koinon guide --agent codex` and `git status --ignored
-  --short` are offered in `rules/koinon.rules`. Antigravity (agy): `git status --ignored --short`
-  and focused `go test -C`/`go vet -C` on managed review
-  checkouts under `~/.cache/koinon/review-worktrees` are added. OpenCode: `git status --ignored
-  --short`, `git diff --check`, and listed project checks from `.koinon/skills/check.md` are
-  offered, and shadowed wildcard bash rules are reported instead of counted as present.
-  `koinon install --plan` now names a configured family whose recommended permission rules are
-  missing (`permissions_missing`), as a note (#937).
+  sessions` stays out per PDR 003. Grok: read-only `git -C` forms (`show`, `rev-parse`,
+  `ls-tree`, `merge-base`, `check-ignore`, `ls-files`), and `sha256sum` are added; no `cp`,
+  `sed`, or `git worktree prune` rule is added (PDR 003). Codex: `koinon guide --agent codex`
+  and `git status --ignored --short` are offered in `rules/koinon.rules`. Antigravity (agy):
+  `git status --ignored --short` is added. OpenCode: `git status --ignored --short`,
+  `git diff --check`, and listed project checks from `.koinon/skills/check.md` are offered
+  across `setup` and `install`, and final-match shadowed wildcard bash rules are reported
+  instead of counted as present. `koinon install --plan` reports any configured family with
+  missing or unreadable recommended permission rules (`permissions_missing`), as a note (#937).
 - Grok and OpenCode defaults now allow `koinon verdict exec`, as Claude, Codex and agy already
-  did, so an approved command runs without a prompt (#966). A hardened contributor/setup test
-  verifies guide and skill commands against installed rules without accepting `"asks first"`
-  prose as a substitute for a rule (#961).
+  did, so an approved command runs without a prompt (#966). A hardened setup test verifies guide
+  and skill commands against installed rules without accepting `"asks first"` prose as a
+  substitute for a rule (#961).
+- `skill.pair` and `skill.peer-review` now gate `Written by:` and `koinon-review` PR attribution
+  blocks behind an optional `Attribution blocks` repository fact (default `none`) so
+  repositories that forbid AI/model attribution never receive them.
 - Overwatch managed-cycle requests now cite `koinon guide --agent FAMILY --section managed-cycle`
   directly, and `feedback` verdict notices include `decision_ack`.
 

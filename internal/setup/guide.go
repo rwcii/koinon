@@ -295,7 +295,8 @@ while fresh and for the current published name.
 ## Push monitors
 - Every Koinon monitor uses push wakes (system_kind "pane_alert" in your inbox) with no
   timed model wakes (PDR 002, Decision 5).
-- Subscribe with the monitor tool (action "start"|"stop"|"list", kind "team"|"pr") or:
+- Subscribe with the monitor tool (action "start"|"stop"|"list", kind "team"|"pr"); on the
+  command path (DeepSeek):
     koinon monitor team start --as FAMILY:ID
     koinon monitor team stop --as FAMILY:ID
     koinon monitor pr start OWNER/REPO NUMBER --as FAMILY:ID
@@ -308,7 +309,7 @@ while fresh and for the current published name.
   deliver through the same push path; a PR fetch failure streak sends one deduplicated
   pr_error notice (re-armed after a successful fetch). Subscriptions end when your session
   ends and are persisted for best-effort restore on daemon restart for active sessions: after
-  a restart, use the monitor tool (action "list") or koinon monitor list --as FAMILY:ID.
+  a restart, use the monitor tool (action "list"; command path: koinon monitor list --as FAMILY:ID).
   Subscribe again if any subscription is missing.
 
 ` + `
@@ -638,8 +639,9 @@ __GROK_ALLOW__
 A Bash deny rule makes Grok ask on every command that it cannot split, such as $(...),
 subshells and loops. Grok's own read-only list covers cat, ls, wc, tail, rg, grep, git show,
 git rev-parse and similar commands. With these rules the Koinon tools, koinon guide, koinon review-worktree, koinon verdict exec,
-git worktree prune, git worktree list, and the listed read-only commands need no approval.
-Use the Koinon MCP tools for coordination. You can also pass the rules at launch, as in koinon grok --allow 'MCPTool(koinon__*)'.
+git worktree list, and the listed read-only commands need no approval (git worktree prune stays
+out of Grok defaults per PDR 003 Decision 4). Use the Koinon MCP tools for coordination. You
+can also pass the rules at launch, as in koinon grok --allow 'MCPTool(koinon__*)'.
 When this worktree's check facts list one of the four exact checks, the same offer adds that
 check (#902, #896, PDR 003 Decision 4). A Bash rule with no glob character matches a command
 that starts with the rule text, so the offered rule writes the command's last dot as [.]:
