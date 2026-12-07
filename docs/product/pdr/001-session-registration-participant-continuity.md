@@ -236,9 +236,11 @@ check found that each Codex sub-agent registered as its own session. Grok: Rober
 approving parent-scoped attribution with no default sub-agent ban. Codex sub-agents: Robert
 Capps, 2026-10-12: "a, next item", keeping the own peer name with no participant over counting
 the sub-agent's calls as its parent's ([#306 comment 6118909834](https://github.com/rwcii/koinon/issues/306#issuecomment-6118909834)).
-Antigravity and OpenCode sub-agent detection (#934, #935): Robert Capps, 2026-12-06,
-"yes, this is correct.", approving sprint acceptance 5 ("A sub-agent of any family never takes
-its parent's participant address.") in `docs/sprints/2026-12-06-unattended-agents/decision.md`.
+Antigravity and OpenCode sub-agent detection (#934, #935) is a defect fix under Decision 2
+within the sprint scope that Robert Capps approved on 2026-12-06 (terminal, after the #958
+review, on the five-group scope proposal that included "addresses are not stolen (#934, #935,
+#937)"): "yes, this is correct." (`docs/sprints/2026-12-06-unattended-agents/decision.md`,
+Scope decision; detailed in that file's sprint acceptance 5).
 
 ### Alternatives Considered
 
