@@ -2270,3 +2270,121 @@ func TestEmptyMemberListWatchesNobody(t *testing.T) {
 		t.Fatalf("empty roster alerts: %d", len(got))
 	}
 }
+
+func TestTeamMonitorNamesSubagent(t *testing.T) {
+	ctx := context.Background()
+	s, err := openStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	now := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
+	s.now = func() time.Time { return now }
+	repo := testRepo(t)
+	team := registerLaunchCohort(t, s, "codex", "parent", 1, repo)
+	var launch string
+	if err := s.db.QueryRowContext(ctx, `SELECT json_extract(wake_target,'$.launch_id') FROM sessions WHERE family=? AND id=?`, team[0].Family, team[0].ID).Scan(&launch); err != nil || launch == "" {
+		t.Fatalf("launch id: %q %v", launch, err)
+	}
+	sub, err := s.Register(ctx, Registration{
+		Family: "codex", ID: "child", Repository: repo, Directory: repo, TTLSeconds: 3600,
+		LaunchID: launch, Ancestors: []int{syntheticHost}, Subagent: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sub.Name == "" || !sub.Subagent {
+		t.Fatalf("sub-agent: %+v", sub)
+	}
+	coord := Key{Family: team[0].Family, ID: team[0].ID}
+	listed, err := s.MonitorManage(ctx, MonitorRequest{Caller: coord, Action: "start", Kind: "team", Members: []string{sub.Name}})
+	if err != nil || !slices.Equal(listed.TeamMembers, []string{sub.Name}) {
+		t.Fatalf("named sub-agent: %+v %v", listed.TeamMembers, err)
+	}
+	for _, state := range []string{"busy", "idle"} {
+		now = now.Add(time.Millisecond)
+		if err := s.Observe(ctx, Observation{Caller: Key{Family: sub.Family, ID: sub.ID}, Activity: &ObservedValue{
+			Source: "codex_rollout", At: now.UnixMilli(), State: state,
+		}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := memberIdleAlerts(t, s, coord); len(got) != 1 {
+		t.Fatalf("sub-agent alerts: %d", len(got))
+	}
+}
+
+func TestLegacyFillErrorKeepsOtherSubscriptions(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	s, err := openStore(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
+	s.now = func() time.Time { return now }
+	repo := testRepo(t)
+	good := registerLaunchCohort(t, s, "codex", "keep", 2, repo)
+	bad := registerLaunchCohort(t, s, "agy", "drop", 1, repo)
+	goodKey := Key{Family: good[0].Family, ID: good[0].ID}
+	badKey := Key{Family: bad[0].Family, ID: bad[0].ID}
+	if _, err := s.MonitorManage(ctx, MonitorRequest{Caller: goodKey, Action: "start", Kind: "team", Members: []string{good[1].Name}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.ExecContext(ctx, `UPDATE sessions SET succession=? WHERE family=? AND id=?`, `{`, badKey.Family, badKey.ID); err != nil {
+		t.Fatal(err)
+	}
+	var badToken, badRepo string
+	if err := s.db.QueryRowContext(ctx, `SELECT lifetime_token, repository FROM sessions WHERE family=? AND id=?`, badKey.Family, badKey.ID).Scan(&badToken, &badRepo); err != nil || badToken == "" {
+		t.Fatalf("bad session: %q %v", badToken, err)
+	}
+	var raw string
+	if err := s.db.QueryRowContext(ctx, `SELECT value FROM settings WHERE name=?`, monitorSubscriptionsSetting).Scan(&raw); err != nil {
+		t.Fatal(err)
+	}
+	var saved persistedMonitorSubscriptions
+	if err := json.Unmarshal([]byte(raw), &saved); err != nil {
+		t.Fatal(err)
+	}
+	saved.Team = append(saved.Team, persistedTeamMonitor{
+		Subscriber: badKey, Repo: badRepo, LifetimeToken: badToken,
+	})
+	data, err := json.Marshal(saved)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.ExecContext(ctx, `UPDATE settings SET value=? WHERE name=?`, string(data), monitorSubscriptionsSetting); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	s, err = openStore(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	s.now = func() time.Time { return now }
+	if err := s.restoreMonitorSubscriptions(ctx); err != nil {
+		t.Fatal(err)
+	}
+	listed, err := s.MonitorManage(ctx, MonitorRequest{Caller: goodKey, Action: "list"})
+	if err != nil || !slices.Equal(listed.TeamMembers, []string{good[1].Name}) {
+		t.Fatalf("kept subscription: %+v %v", listed.TeamMembers, err)
+	}
+	s.monitor.mu.Lock()
+	for k := range s.monitor.teamSubs {
+		if k.subscriber == badKey {
+			s.monitor.mu.Unlock()
+			t.Fatalf("dropped subscription kept: %+v", k)
+		}
+	}
+	s.monitor.mu.Unlock()
+	if err := s.db.QueryRowContext(ctx, `SELECT value FROM settings WHERE name=?`, monitorSubscriptionsSetting).Scan(&raw); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(raw, badKey.ID) {
+		t.Fatalf("dropped entry still stored: %s", raw)
+	}
+}

@@ -468,7 +468,10 @@ func (s *Store) loadMonitorSubscriptionsLocked(ctx context.Context) error {
 		}
 		names, keys, fill, err := s.rosterFromSavedLocked(ctx, entry)
 		if err != nil {
-			return err
+			// One subscriber that cannot be read must not block the other
+			// subscriptions. Reset cannot clear this readable row.
+			pruned = true
+			continue
 		}
 		if fill {
 			pruned = true
@@ -851,7 +854,7 @@ func (s *Store) repoMembersLocked(ctx context.Context, repo string, nowMS int64)
 		s.family, s.id
 		FROM sessions s
 		JOIN names n ON n.kind='peer' AND n.family=s.family AND n.session_id=s.id
-		WHERE s.repository=? AND s.retired_at=0 AND s.expires_at>? AND s.subagent=0 AND s.family!='maintainer'
+		WHERE s.repository=? AND s.retired_at=0 AND s.expires_at>? AND s.family!='maintainer'
 		ORDER BY n.name`, repo, nowMS)
 	if err != nil {
 		return nil, err

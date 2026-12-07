@@ -923,10 +923,12 @@ cycle summary), run `koinon cycle-orient --as FAMILY:ID` or call MCP `context_cy
   With no names, the members are the sessions that share the caller's launch ID. The
   subscription stores the session that held each name. A later session that receives the
   name is not watched until start is run again. A saved row with no members field is an
-  older row: restore fills that subscriber's launch cohort. A session with no launch ID,
+  older row: restore fills that subscriber's launch cohort. If that read fails, restore
+  drops that entry and keeps the other subscriptions. An active sub-agent session can be
+  a member. A session with no launch ID,
   and a saved row whose member list is empty, watches nobody for `member_idle`,
   `context_limit`, usage-limit dialogs, unsent input, or unchanged busy output until
-  start is run again. Those alerts go only to subscribers that stored the member. `member_idle` is sent at most once per member in five minutes, including after a
+  start is run again. Those alerts go only to subscribers that stored the member. `member_idle` is sent at most once per member for each subscriber in five minutes, including after a
   daemon restart. A name that matches no active session is `unknown_member`, and a name
   that matches more than one is `ambiguous_member`. Permission-prompt watches stay
   repository-wide. `koinon monitor reset` replaces only an unreadable
@@ -936,7 +938,8 @@ cycle summary), run `koinon cycle-orient --as FAMILY:ID` or call MCP `context_cy
   an unreadable row (#952, #946).
 
   ```sh
-  koinon monitor team start [MEMBER ...] --as FAMILY:ID # or: stop
+  koinon monitor team start [MEMBER ...] --as FAMILY:ID
+  koinon monitor team stop --as FAMILY:ID
   koinon monitor pr start OWNER/REPO NUMBER --as FAMILY:ID   # or: stop
   koinon monitor list --as FAMILY:ID
   koinon monitor reset --as FAMILY:ID

@@ -1560,7 +1560,8 @@ stores `members`, the peer names or participant addresses that member alerts use
 The row also stores `idle`, an array of `{recipient, member, at}` for `member_idle`
 bounds still inside five minutes. A subscription prune keeps that array. A row with no
 `members` field is an older row: restore fills the subscriber's launch cohort and rewrites
-the row. A start with no members and no launch ID, or a row whose `members` array is
+the row. If that read fails, restore drops that entry and keeps the other subscriptions.
+A start with no members and no launch ID, or a row whose `members` array is
 empty, watches nobody for `member_idle`, `context_limit`, usage-limit dialogs, unsent
 input, or unchanged busy output until start is run again. A row that lists names and has
 no `member_keys` still matches those names until the next start. A later session that
@@ -4185,7 +4186,7 @@ unavailable. Private diagnostics exclude raw credentials and message bodies.
 
 - `POST /v1/monitor`: authenticated session request `{caller, action, kind, repo?, pr?, members?}`,
   exposed through the `monitor` MCP tool and the `koinon monitor` CLI (`koinon monitor team
-  start|stop [MEMBER ...] --as FAMILY:ID`, `koinon monitor pr start|stop OWNER/REPO N --as FAMILY:ID`,
+  start [MEMBER ...] --as FAMILY:ID`, `koinon monitor team stop --as FAMILY:ID`, `koinon monitor pr start|stop OWNER/REPO N --as FAMILY:ID`,
   `koinon monitor list --as FAMILY:ID`, `koinon monitor reset --as FAMILY:ID`).
   `action` is `"start"`, `"stop"`, `"list"`, or `"reset"`. `kind` is `"team"` (subscribes the calling
   session to repository team alerts over proven panes, with Claude hook-first and pane
@@ -4202,11 +4203,12 @@ unavailable. Private diagnostics exclude raw credentials and message bodies.
   `member_keys` still matches those names until the next start. With no members, the stored list is the peer names of the active sessions that
   share the caller's launch ID. An empty launch ID stores an empty list. A saved row with
   no `members` field is an older row: restore fills that subscriber's launch cohort and
-  rewrites the row. Every monitor
+  rewrites the row. If that read fails, restore drops that entry and keeps the other
+  subscriptions. Every monitor
   result includes `team_members`, the stored names for that caller. `member_idle`,
   `context_limit`, usage-limit dialogs, unsent input, and unchanged busy output go only to
   subscribers that stored the member. An empty stored list sends none of those.
-  `member_idle` is sent at most once per member in five minutes. The inbox row and that
+  `member_idle` is sent at most once per member for each subscriber in five minutes. The inbox row and that
   bound commit in one transaction, and the bound is restored with the subscription row,
   including after a subscription prune. A failed bound write stores neither. Permission-prompt
   pane watches stay repository-wide. `reset` takes no kind, repository, PR, or members. It

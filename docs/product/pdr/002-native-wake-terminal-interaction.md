@@ -568,11 +568,14 @@ A cycled agent resumes with its participant address, claims and handoff.
   an empty list and watches nobody for `member_idle`, `context_limit`, usage-limit dialogs,
   unsent input, or unchanged busy output until start is run again. A saved row that has no
   `members` field is an older row: restore fills it from that subscriber's launch cohort,
-  which is the same default as start with no names, and rewrites the row. Those alerts go
+  which is the same default as start with no names, and rewrites the row. If that read
+  fails, restore drops that entry and keeps the other subscriptions, because one session
+  that cannot be read must not block every monitor and reset cannot clear a readable row.
+  An active sub-agent session can be a member. Those alerts go
   only to a subscriber that stored the member.
   Permission prompts stay repository-wide because #952 bounds `member_idle` and the other
   roster alerts, not the prompt a coordinator answers. `member_idle` is sent at most
-  once for that member in five minutes, on the busy-to-idle change. A later change inside
+  once for that member for each subscriber in five minutes, on the busy-to-idle change. A later change inside
   the window is not sent, and there is no timer. The inbox row and the bound commit in one
   transaction, and the bound is restored after a restart and after a subscription prune.
   A failed bound write stores neither, so the next busy-to-idle transition can retry inside

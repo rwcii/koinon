@@ -28,11 +28,13 @@ into a dated release section when promoted to `main`.
   to `koinon monitor team start`, or the sessions that share the subscriber's launch ID
   when none are named. It stores the session that held each name at start. A later session
   that receives the name is not watched until start is run again. A saved row with no
-  members field is an older row: restore fills that subscriber's launch cohort. A session
+  members field is an older row: restore fills that subscriber's launch cohort. If that
+  read fails, restore drops that entry and keeps the other subscriptions. An active
+  sub-agent session can be a member. A session
   with no launch ID, and a saved row whose member list is empty, watches nobody for
   `member_idle`, `context_limit`, usage-limit dialogs, unsent input, or unchanged busy
   output until start is run again. Those alerts go only to subscribers that stored the
-  member, and `member_idle` is sent at most once per member in five minutes, including
+  member, and `member_idle` is sent at most once per member for each subscriber in five minutes, including
   after a daemon restart and after another subscription is pruned.
   The inbox row and that five-minute bound commit in one transaction. A failed bound
   write stores neither, so the next busy-to-idle transition sends the alert.

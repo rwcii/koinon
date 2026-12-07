@@ -509,7 +509,8 @@ const usage = `Usage: koinon install [--prefix DIR] [--state-dir DIR] [--port N]
        koinon check-run <go test ./... | go test -race -timeout DURATION ./... | go vet ./... | gofmt -l .>
        koinon review-worktree add COMMIT | clean ID PATH | remove ID | apply ID PATCH | checkout ID COMMIT PATH
        koinon review-worktree delete-branch NAME
-       koinon monitor team start|stop [MEMBER ...] --as FAMILY:ID
+       koinon monitor team start [MEMBER ...] --as FAMILY:ID
+       koinon monitor team stop --as FAMILY:ID
        koinon monitor pr start|stop OWNER/REPO NUMBER --as FAMILY:ID
        koinon monitor list --as FAMILY:ID
        koinon monitor reset --as FAMILY:ID

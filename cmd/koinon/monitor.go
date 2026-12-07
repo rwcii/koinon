@@ -14,12 +14,13 @@ import (
 
 // monitorCommand manages a session's push-monitor subscriptions (#892, #952, #946):
 //
-//	koinon monitor team start|stop [MEMBER ...] --as FAMILY:ID
+//	koinon monitor team start [MEMBER ...] --as FAMILY:ID
+//	koinon monitor team stop --as FAMILY:ID
 //	koinon monitor pr start|stop OWNER/REPO NUMBER --as FAMILY:ID
 //	koinon monitor list --as FAMILY:ID
 //	koinon monitor reset --as FAMILY:ID
 func monitorCommand(ctx context.Context, args []string, out io.Writer) error {
-	const usage = "use koinon monitor team start|stop [MEMBER ...], monitor pr start|stop OWNER/REPO NUMBER, monitor list, or monitor reset"
+	const usage = "use koinon monitor team start [MEMBER ...] or team stop, monitor pr start|stop OWNER/REPO NUMBER, monitor list, or monitor reset"
 	if len(args) == 0 {
 		return usageError{"invalid_request", usage}
 	}
