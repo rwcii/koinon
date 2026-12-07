@@ -141,6 +141,9 @@ type monitorState struct {
 	prSubs      map[prMonitorKey]*prMonitorSub
 	idleAlertAt map[paneAlertKey]time.Time
 	fetchPR     func(ctx context.Context, repo string, pr int) (prSnapshot, error)
+	// failIdleBound makes the next member_idle bound write fail after its inbox
+	// insert is staged, so the one transaction rolls both back. Tests set it.
+	failIdleBound bool
 	// subscriptionsLoaded is true once teamSubs and prSubs are the reconciled
 	// settings row. A write before that would store the empty maps over monitors
 	// that are still saved.
@@ -387,21 +390,28 @@ func (s *Store) writeMonitorSubscriptionsLocked(ctx context.Context, payload per
 	if !s.monitor.subscriptionsLoaded {
 		return errors.New("push-monitor subscriptions are not reconciled")
 	}
-	data, err := json.Marshal(payload)
-	if err != nil {
-		return err
-	}
 	tx, err := s.begin(ctx, ordinary)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	if _, err = tx.ExecContext(ctx, `INSERT INTO settings(name,value,updated_at) VALUES(?,?,?)
-		ON CONFLICT(name) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at`,
-		monitorSubscriptionsSetting, string(data), s.now().UnixMilli()); err != nil {
+	if err = writeMonitorSetting(ctx, tx, payload, s.now().UnixMilli()); err != nil {
 		return tx.fail(err)
 	}
 	return tx.Commit()
+}
+
+func writeMonitorSetting(ctx context.Context, tx interface {
+	ExecContext(context.Context, string, ...any) (sql.Result, error)
+}, payload persistedMonitorSubscriptions, nowMS int64) error {
+	data, err := json.Marshal(payload)
+	if err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO settings(name,value,updated_at) VALUES(?,?,?)
+		ON CONFLICT(name) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at`,
+		monitorSubscriptionsSetting, string(data), nowMS)
+	return err
 }
 
 func (s *Store) restoreMonitorSubscriptions(ctx context.Context) error {
@@ -918,23 +928,66 @@ func (s *Store) memberIdleOpen(recipient, member Key, now time.Time) bool {
 	return !now.Before(at.Add(memberIdleAlertWindow))
 }
 
-func (s *Store) markMemberIdle(ctx context.Context, recipient, member Key, now time.Time) {
+// idleBoundPayloadLocked is the subscription snapshot plus this pair's bound.
+// The caller holds s.monitor.mu. It does not change the in-memory maps.
+func (s *Store) idleBoundPayloadLocked(recipient, member Key, now time.Time) persistedMonitorSubscriptions {
+	payload := s.snapshotLocked(s.monitor.teamSubs, s.monitor.prSubs)
+	next := make(map[paneAlertKey]time.Time, len(s.monitor.idleAlertAt)+1)
+	for k, at := range s.monitor.idleAlertAt {
+		next[k] = at
+	}
+	next[paneAlertKey{recipient: recipient, member: member, kind: paneAlertMemberIdle}] = now
+	payload.Idle = persistedIdleAlerts(next, now)
+	return payload
+}
+
+// commitMemberIdleAlert stores the inbox row and the five-minute bound in one
+// transaction. A failed bound write rolls both back and leaves memory unchanged.
+func (s *Store) commitMemberIdleAlert(ctx context.Context, now time.Time, recipient, member Key, body string) error {
 	s.monitor.mu.Lock()
 	defer s.monitor.mu.Unlock()
+	if !s.monitor.subscriptionsLoaded {
+		if err := s.emitMonitorAlert(ctx, now, recipient, body); err != nil {
+			return err
+		}
+		s.rememberIdleBoundLocked(recipient, member, now)
+		return nil
+	}
+	payload := s.idleBoundPayloadLocked(recipient, member, now)
+	tx, err := s.begin(noAudit(ctx), ordinary)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := s.insertMonitorAlert(ctx, tx, now, recipient, body); err != nil {
+		return tx.fail(err)
+	}
+	if s.monitor.failIdleBound {
+		s.monitor.failIdleBound = false
+		return tx.fail(errors.New("idle bound write failed"))
+	}
+	if err := writeMonitorSetting(ctx, tx, payload, now.UnixMilli()); err != nil {
+		return tx.fail(err)
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	s.rememberIdleBoundLocked(recipient, member, now)
+	return nil
+}
+
+// rememberIdleBoundLocked stores the bound after its settings row committed.
+// The caller holds s.monitor.mu.
+func (s *Store) rememberIdleBoundLocked(recipient, member Key, now time.Time) {
 	if s.monitor.idleAlertAt == nil {
 		s.monitor.idleAlertAt = map[paneAlertKey]time.Time{}
 	}
 	s.monitor.idleAlertAt[paneAlertKey{recipient: recipient, member: member, kind: paneAlertMemberIdle}] = now
-	if !s.monitor.subscriptionsLoaded {
-		return
-	}
-	// A failed write keeps the bound in memory. The next successful subscription
-	// write stores it, and a failed send does not call this function.
-	_ = s.writeMonitorSubscriptionsLocked(ctx, s.snapshotLocked(s.monitor.teamSubs, s.monitor.prSubs))
 }
 
 // deliverMemberIdleAlert sends at most one member_idle alert for a member in
 // memberIdleAlertWindow. A busy report still clears the pending idle state.
+// The inbox row and the five-minute bound commit in one transaction.
 func (s *Store) deliverMemberIdleAlert(ctx context.Context, now time.Time, recipient Key, member watchedMember, prevActivity string, activity ObservedValue) {
 	// One pair at a time: the open check, the send, and the stored timestamp.
 	// A failed send leaves the window open so the next transition can retry.
@@ -947,23 +1000,7 @@ func (s *Store) deliverMemberIdleAlert(ctx context.Context, now time.Time, recip
 	if newIdle && s.paneWatch.alertGate != nil {
 		s.paneWatch.alertGate()
 	}
-	k := paneAlertKey{recipient: recipient, member: member.key, kind: paneAlertMemberIdle}
-	s.paneWatch.mu.Lock()
-	before := ""
-	if s.paneWatch.active != nil {
-		before = s.paneWatch.active[k].digest
-	}
-	s.paneWatch.mu.Unlock()
 	s.updateMemberIdleAlert(ctx, now, recipient, member, prevActivity, activity)
-	s.paneWatch.mu.Lock()
-	after := ""
-	if s.paneWatch.active != nil {
-		after = s.paneWatch.active[k].digest
-	}
-	s.paneWatch.mu.Unlock()
-	if after != "" && after != before {
-		s.markMemberIdle(ctx, recipient, member.key, now)
-	}
 }
 
 // onObservationMonitor emits event-driven member_idle and context_limit push alerts

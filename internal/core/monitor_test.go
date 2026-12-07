@@ -1954,3 +1954,81 @@ func TestMemberIdleBoundSurvivesRestart(t *testing.T) {
 		t.Fatalf("idle after the restored window: %d", len(got))
 	}
 }
+
+func TestMemberIdleBoundWriteRollsBackAndReopenRetries(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	s, err := openStore(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
+	s.now = func() time.Time { return now }
+	repo := testRepo(t)
+	team := registerLaunchCohort(t, s, "codex", "rollback", 2, repo)
+	coord := Key{Family: team[0].Family, ID: team[0].ID}
+	member := Key{Family: team[1].Family, ID: team[1].ID}
+	if _, err := s.MonitorManage(ctx, MonitorRequest{Caller: coord, Action: "start", Kind: "team", Members: []string{team[1].Name}}); err != nil {
+		t.Fatal(err)
+	}
+	s.monitor.failIdleBound = true
+	observe := func(store *Store, state string) {
+		t.Helper()
+		now = now.Add(time.Millisecond)
+		err := store.Observe(ctx, Observation{Caller: member, Activity: &ObservedValue{
+			Source: "codex_rollout", At: now.UnixMilli(), State: state,
+		}})
+		if err != nil {
+			t.Fatalf("%s: %v", state, err)
+		}
+	}
+	observe(s, "busy")
+	observe(s, "idle")
+	if got := memberIdleAlerts(t, s, coord); len(got) != 0 {
+		t.Fatalf("failed bound write left an alert: %d", len(got))
+	}
+	if !s.memberIdleOpen(coord, member, now) {
+		t.Fatal("failed bound write stored the bound")
+	}
+	var raw string
+	if err := s.db.QueryRowContext(ctx, `SELECT value FROM settings WHERE name=?`, monitorSubscriptionsSetting).Scan(&raw); err != nil {
+		t.Fatal(err)
+	}
+	var saved persistedMonitorSubscriptions
+	if err := json.Unmarshal([]byte(raw), &saved); err != nil {
+		t.Fatal(err)
+	}
+	if len(saved.Idle) != 0 || !strings.Contains(raw, team[1].Name) {
+		t.Fatalf("failed bound write changed the row: %s", raw)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	s, err = openStore(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	s.now = func() time.Time { return now }
+	if err := s.restoreMonitorSubscriptions(ctx); err != nil {
+		t.Fatal(err)
+	}
+	observe(s, "busy")
+	observe(s, "idle")
+	if got := memberIdleAlerts(t, s, coord); len(got) != 1 {
+		t.Fatalf("reopen retry: %d", len(got))
+	}
+	sent := now
+	observe(s, "busy")
+	observe(s, "idle")
+	if got := memberIdleAlerts(t, s, coord); len(got) != 1 {
+		t.Fatalf("idle inside the restored window: %d", len(got))
+	}
+	now = sent.Add(memberIdleAlertWindow)
+	observe(s, "busy")
+	observe(s, "idle")
+	if got := memberIdleAlerts(t, s, coord); len(got) != 2 {
+		t.Fatalf("idle after the restored window: %d", len(got))
+	}
+}

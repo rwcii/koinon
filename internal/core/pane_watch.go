@@ -435,7 +435,6 @@ func (s *Store) clearPaneAlert(member Key, kind string) {
 
 func (s *Store) updateMemberIdleAlert(ctx context.Context, now time.Time, recipient Key, member watchedMember, prevActivity string, activity ObservedValue) {
 	s.paneWatch.mu.Lock()
-	defer s.paneWatch.mu.Unlock()
 
 	pk := paneRecipientMemberKey{recipient: recipient, member: member.key}
 	digest := s.paneWatch.idlePending[pk]
@@ -443,30 +442,38 @@ func (s *Store) updateMemberIdleAlert(ctx context.Context, now time.Time, recipi
 	if activity.State == "busy" {
 		delete(s.paneWatch.idlePending, pk)
 		delete(s.paneWatch.active, k)
+		s.paneWatch.mu.Unlock()
 		return
 	}
 	if activity.State != "idle" {
+		s.paneWatch.mu.Unlock()
 		return
 	}
 	if prevActivity == "busy" {
 		digest = paneDigest(strconv.FormatInt(activity.At, 10))
 	}
 	if digest == "" || s.paneWatch.active[k].digest == digest {
+		s.paneWatch.mu.Unlock()
 		return
 	}
 	body := formatPaneAlertBody(member, paneAlertMemberIdle, "Member transitioned from busy to idle.")
-	if err := s.emitMonitorAlert(ctx, now, recipient, body); err != nil {
+	s.paneWatch.mu.Unlock()
+	if err := s.commitMemberIdleAlert(ctx, now, recipient, member.key, body); err != nil {
+		s.paneWatch.mu.Lock()
 		if s.paneWatch.idlePending == nil {
 			s.paneWatch.idlePending = map[paneRecipientMemberKey]string{}
 		}
 		s.paneWatch.idlePending[pk] = digest
+		s.paneWatch.mu.Unlock()
 		return
 	}
+	s.paneWatch.mu.Lock()
 	if s.paneWatch.active == nil {
 		s.paneWatch.active = map[paneAlertKey]paneAlertSeen{}
 	}
 	s.paneWatch.active[k] = paneAlertSeen{digest: digest}
 	delete(s.paneWatch.idlePending, pk)
+	s.paneWatch.mu.Unlock()
 }
 
 func (s *Store) recordUnsentTick(member Key, digest string) int {
@@ -554,22 +561,27 @@ func (s *Store) prunePaneWatch(active map[Key]bool) {
 }
 
 func (s *Store) emitMonitorAlert(ctx context.Context, now time.Time, recipient Key, body string) error {
-	nowMS := now.UnixMilli()
 	tx, err := s.begin(noAudit(ctx), ordinary)
 	if err != nil {
 		return err
 	}
-	seq, err := s.nextInboxSeq(ctx, tx, nowMS, recipient.Family, recipient.ID)
-	if err != nil {
-		return tx.fail(err)
-	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO messages(recipient_family,recipient_id,seq,sender_family,
-		sender_id,sender_name,body,created_at,delivery_updated_at,system_kind)
-		VALUES (?,?,?,'koinon','koinon','koinon',?,?,?,?)`,
-		recipient.Family, recipient.ID, seq, body, nowMS, nowMS, paneAlertKind); err != nil {
+	if err := s.insertMonitorAlert(ctx, tx, now, recipient, body); err != nil {
 		return tx.fail(err)
 	}
 	return tx.Commit()
+}
+
+func (s *Store) insertMonitorAlert(ctx context.Context, tx *writeTx, now time.Time, recipient Key, body string) error {
+	nowMS := now.UnixMilli()
+	seq, err := s.nextInboxSeq(ctx, tx, nowMS, recipient.Family, recipient.ID)
+	if err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO messages(recipient_family,recipient_id,seq,sender_family,
+		sender_id,sender_name,body,created_at,delivery_updated_at,system_kind)
+		VALUES (?,?,?,'koinon','koinon','koinon',?,?,?,?)`,
+		recipient.Family, recipient.ID, seq, body, nowMS, nowMS, paneAlertKind)
+	return err
 }
 
 func formatPaneAlertBody(member watchedMember, kind, summary string) string {

@@ -29,7 +29,9 @@ into a dated release section when promoted to `main`.
   when none are named. A session with no launch ID, and a saved row with no members field,
   watches nobody for `member_idle` and `context_limit` until start is run again. Those
   alerts go only to subscribers that stored the member, and `member_idle` is sent at most
-  once per member in five minutes, including after a daemon restart. Usage-limit dialogs,
+  once per member in five minutes, including after a daemon restart. The inbox row and
+  that five-minute bound commit in one transaction. A failed bound write stores neither,
+  so the next busy-to-idle transition sends the alert. Usage-limit dialogs,
   unsent input, and unchanged busy output follow that same member list. Permission-prompt
   watches stay repository-wide. `koinon monitor reset` replaces an unreadable
   `monitor.subscriptions.v1` row with an empty row and records
