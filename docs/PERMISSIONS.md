@@ -43,8 +43,8 @@ the live target. The card's lookup page and `decision_get` show each run. On a r
 open a decision card with the command and the refusal text, and continue work that can
 proceed. See PDR 005, Decision 3. Other approved commands follow their existing procedures.
 
-Native matching for the three `koinon verdict exec` rules in this document has yet to be
-verified in the corresponding native clients.
+Native matching for the five `koinon verdict exec` rules in this document has yet to be
+verified in all corresponding native clients.
 
 The supported forms use GitHub.com. Replace each placeholder with the actual value before
 you add the command to the card. Keep `REVIEWED_HEAD` and, for a future PR, `ITEM_PR` literal in the template.
@@ -101,6 +101,8 @@ entry point. The daemon checks the card and target for every run.
 | Codex | `rules/koinon.rules` in the Codex home | `prefix_rule(pattern=["koinon", "verdict", "exec"], decision="allow")` |
 | Claude Code | `settings.json` | `Bash(koinon verdict exec:*)` and the same rule with the installed binary path |
 | Antigravity | `antigravity-cli/settings.json` | `command(regex:^koinon\x20verdict\x20exec\x20--reference\x20[A-Za-z0-9-]{1,32}\x20--(\x20[A-Za-z0-9_./:=-]+)+$)` |
+| OpenCode | `opencode.json` | `"koinon verdict exec *": "allow"` under `permission.bash` |
+| Grok Build | `config.toml` | `Bash(koinon verdict exec *)` under `[permission] allow` |
 
 ## Review checkout cleanup
 
@@ -253,10 +255,10 @@ In `~/.claude/settings.json` (`$CLAUDE_CONFIG_DIR/settings.json` when overridden
 The first rule covers the configured `koinon` server; an individual rule is, for example,
 `mcp__koinon__inbox`. The Bash entries permit, with and without their arguments, the commands
 that agents run (CLI-RULES-550 in PDR 003, Decision 4): `guide`,
-`status`, `context show`, `peers`, `peer-status`, `inbox`, `ack`, `send`, `cycle-status`,
-`cycle-ready`, `cycle-pickup`, `decision`, `work`, `claim renew`, `memory`, `room list`,
+`status`, `context show`, `peers`, `peer-status`, `inbox`, `ack`, `send`,
+`decision`, `work`, `claim renew`, `memory`, `monitor`, `room list`,
 `room members`, `room post`, `room read`, `library` and `review-worktree`. They also permit
-`git worktree prune` and `git worktree list`. Use
+`git worktree prune`, `git worktree list`, `git status --ignored --short`, and `git diff --check`. Use
 `koinon review-worktree clean` for known scratch, `koinon review-worktree remove` for
 the managed checkout and `koinon review-worktree delete-branch` for a merged local branch.
 They leave out `install`, `uninstall`,
@@ -549,7 +551,7 @@ no provider-free native permission validator was available.
 
 On Linux, start through `koinon agy` in tmux to record the pane for idle wakes. Koinon verifies
 that pane before waking an idle conversation for a waiting-message notice. Setup installs the
-Stop hook, which offers notices at turn boundaries.
+Stop hook (which offers notices at turn boundaries) and the PreToolUse question hook (`agy-ask`).
 
 ## OpenCode
 
@@ -566,7 +568,10 @@ In `$XDG_CONFIG_HOME/opencode/opencode.json` (default
       "koinon review-worktree *": "allow",
       "koinon verdict exec *": "allow",
       "git worktree prune": "allow",
-      "git worktree list": "allow"
+      "git worktree list": "allow",
+      "git status --ignored --short": "allow",
+      "git diff --check": "allow",
+      "git diff --check *": "allow"
     }
   }
 }
@@ -637,11 +642,10 @@ and `HOME` set aside, `permission_mode = dontAsk`, no copied user rules):
 `$GROK_HOME/config.toml`), preserving every existing user `allow`/`deny` rule, inline
 comments, and every other table (#930, #933). Defaults cover only general development needs
 (`MCPTool(koinon__*)`, `WebSearch`, `WebFetch`, `koinon guide`, `koinon whoami`,
-`koinon --help`, `koinon review-worktree`, `koinon verdict exec` (PDR 005, Decision 3), `git worktree list`, `jq`, `true`, `head`, `echo`,
+`koinon --help`, `koinon review-worktree`, `koinon verdict exec` (PDR 005, Decision 3), `git worktree list`, `git worktree prune`, `jq`, `true`, `head`, `echo`,
 read-only `git` and `git -C` subcommands (`git -C` with `status`, `log`, `diff`, `worktree list`, `show`,
-`rev-parse`, `ls-tree`, `merge-base` and `check-ignore`), `sha256sum`, and read-only
-`gh pr`/`gh issue` subcommands; `git worktree prune` is omitted from installed defaults
-because it removes worktree records) and include no `deny` rules and no language or tool
+`rev-parse`, `ls-tree`, `merge-base`, `check-ignore` and `ls-files`), `sha256sum`, and read-only
+`gh pr`/`gh issue` subcommands) and include no `deny` rules and no language or tool
 prohibitions. `Bash(rg *)`, `Bash(grep *)`, and `Bash(find *)` are omitted from defaults so
 Koinon writes no `Bash` deny rules (any `Bash` deny rule causes Grok to prompt on unsplit
 commands such as `$(...)`, subshells, and control flow); Grok's built-in read-only list

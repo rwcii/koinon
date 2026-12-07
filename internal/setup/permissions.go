@@ -30,10 +30,13 @@ var ClaudeCommands = []string{"guide", "status", "context show", "peers", "peer-
 	"decision", "work", "claim renew", "memory", "monitor",
 	"room list", "room members", "room post", "room read", "library", "review-worktree"}
 
-// claudeCleanupRules cover the Git commands used during cleanup.
+// claudeCleanupRules cover the Git commands used during review and cleanup.
 var claudeCleanupRules = []string{
 	"Bash(git worktree prune)",
 	"Bash(git worktree list)",
+	"Bash(git status --ignored --short)",
+	"Bash(git diff --check)",
+	"Bash(git diff --check *)",
 }
 
 // openCodeBashAllows are the Bash permission keys for OpenCode.
@@ -44,6 +47,9 @@ var openCodeBashAllows = []string{
 	"koinon verdict exec *",
 	"git worktree prune",
 	"git worktree list",
+	"git status --ignored --short",
+	"git diff --check",
+	"git diff --check *",
 }
 
 // The recommended server-wide permission rules of docs/PERMISSIONS.md for each family: the
@@ -154,14 +160,16 @@ var codexCIRunRuleEntries = []codexCommandRule{
 	codexPrefixRule([]string{"gh", "run", "view"}),
 }
 
-// codexCleanupRuleEntries are the Codex command rules for cleanup.
+// codexCleanupRuleEntries are the Codex command rules for guide, review and cleanup.
 var codexCleanupRuleEntries = []codexCommandRule{
+	codexPrefixRule([]string{"koinon", "guide", "--agent", "codex"}),
 	codexPrefixRule([]string{"koinon", "review-worktree", "add"}),
 	codexPrefixRule([]string{"koinon", "review-worktree", "clean"}),
 	codexPrefixRule([]string{"koinon", "review-worktree", "remove"}),
 	codexPrefixRule([]string{"koinon", "review-worktree", "delete-branch"}),
 	codexPrefixRule([]string{"git", "worktree", "prune"}),
 	codexPrefixRule([]string{"git", "worktree", "list"}),
+	codexPrefixRule([]string{"git", "status", "--ignored", "--short"}),
 }
 
 var codexCleanupRules = func() []string {
@@ -250,8 +258,9 @@ func Permissions(o Options, add bool) (PermissionsResult, error) {
 		}
 	case "opencode":
 		var root string
+		result.ProjectCheckSource, result.ProjectCheckNote = o.AgyChecks.Source, o.AgyChecks.Note
 		if root, err = openCodeRoot(o); err == nil {
-			err = openCodePermission(&result, root, add)
+			err = openCodePermission(&result, root, o.AgyChecks, add)
 		}
 	case "grok":
 		result.ProjectCheckSource, result.ProjectCheckNote = o.AgyChecks.Source, o.AgyChecks.Note
@@ -604,7 +613,53 @@ func plainKey(key string) string {
 // permission object of opencode.json. OpenCode applies the last matching rule, so the rules
 // are appended. A permission or bash value that is a single action is kept: "allow" covers
 // the rule, another action is reported as different and nothing is added.
-func openCodePermission(result *PermissionsResult, root string, add bool) error {
+func openCodeWildcardMatches(pattern, command string) bool {
+	if !strings.ContainsAny(pattern, "*?") {
+		return pattern == command
+	}
+	// OpenCode bash keys use simple '*' / '?' globs across the full command string.
+	parts := strings.Split(pattern, "*")
+	if len(parts) == 1 {
+		return len(pattern) == len(command) && matchQuestion(pattern, command)
+	}
+	if !strings.HasPrefix(command, parts[0]) {
+		return false
+	}
+	rest := command[len(parts[0]):]
+	for i := 1; i < len(parts)-1; i++ {
+		if parts[i] == "" {
+			continue
+		}
+		idx := strings.Index(rest, parts[i])
+		if idx < 0 {
+			return false
+		}
+		rest = rest[idx+len(parts[i]):]
+	}
+	last := parts[len(parts)-1]
+	return strings.HasSuffix(rest, last)
+}
+
+func matchQuestion(pattern, s string) bool {
+	for i := range pattern {
+		if pattern[i] != '?' && pattern[i] != s[i] {
+			return false
+		}
+	}
+	return true
+}
+
+func openCodeBashCommands(checks AgyCheckFacts) []string {
+	commands := slices.Clone(openCodeBashAllows)
+	for _, cmd := range checks.commands {
+		if !slices.Contains(commands, cmd) {
+			commands = append(commands, cmd)
+		}
+	}
+	return commands
+}
+
+func openCodePermission(result *PermissionsResult, root string, checks AgyCheckFacts, add bool) error {
 	l := statusLine{settings: filepath.Join(root, "opencode.json"), label: "OpenCode configuration"}
 	result.SettingsFile = l.settings
 	if _, err := os.Lstat(filepath.Join(root, "opencode.jsonc")); err == nil {
@@ -654,16 +709,29 @@ func openCodePermission(result *PermissionsResult, root string, add bool) error 
 		if err != nil {
 			return invalid
 		}
-		for _, command := range openCodeBashAllows {
-			value := lookup(bash, command)
-			switch s, ok := action(value); {
-			case value == nil:
+		for _, command := range openCodeBashCommands(checks) {
+			idx := slices.IndexFunc(bash, func(f field) bool { return f.key == command })
+			if idx < 0 {
 				missingBash = append(missingBash, command)
 				result.Missing = append(result.Missing, openCodeBashRule(command))
-			case !ok:
+				continue
+			}
+			s, ok := action(bash[idx].value)
+			if !ok {
 				return invalid
-			case s != "allow":
+			}
+			if s != "allow" {
 				result.Different = append(result.Different, fmt.Sprintf(`"bash": {%q: %q}`, command, s))
+				continue
+			}
+			// OpenCode applies the last matching rule, so a later non-allow wildcard shadows this key.
+			for j := idx + 1; j < len(bash); j++ {
+				if openCodeWildcardMatches(bash[j].key, command) {
+					if later, ok := action(bash[j].value); ok && later != "allow" {
+						result.Different = append(result.Different, fmt.Sprintf(`"bash": {%q: %q} (shadows %q)`, bash[j].key, later, command))
+						break
+					}
+				}
 			}
 		}
 	}

@@ -72,7 +72,8 @@ var agyCleanupGrants = []agyCommandGrant{
 func agyBasePermissions() []string {
 	rules := []string{"mcp(koinon/*)", "command(koinon guide --agent agy)",
 		"command(koinon guide --agent agy --section managed-cycle)", agyVerdictRule,
-		"command(git worktree prune)", "command(git worktree list)"}
+		"command(git worktree prune)", "command(git worktree list)",
+		"command(git status --ignored --short)"}
 	for _, grant := range agyCleanupGrants {
 		rules = append(rules, grant.rule())
 	}
@@ -93,6 +94,34 @@ var agyProjectPatterns = func() []*regexp.Regexp {
 	}
 	return patterns
 }()
+
+func agyReviewCacheGoCheckGrant(cacheRoot string) (agyCommandGrant, bool) {
+	if !filepath.IsAbs(cacheRoot) {
+		return agyCommandGrant{}, false
+	}
+	clean := filepath.Clean(cacheRoot)
+	if clean != cacheRoot || slices.Contains(strings.Split(clean, "/"), "..") {
+		return agyCommandGrant{}, false
+	}
+	for _, r := range clean {
+		if r < 0x20 || r == 0x7f || r == '\'' {
+			return agyCommandGrant{}, false
+		}
+	}
+	target := regexp.QuoteMeta(clean) + `/` + reviewtree.IDPattern + `/checkout`
+	var cFlag string
+	if agySafeRootPattern.MatchString(clean) {
+		cFlag = ` -C ` + target
+	} else {
+		cFlag = ` -C '` + target + `'`
+	}
+	testBranch := `test` + cFlag + agyGoTestFlag + agyGoPkgList
+	vetBranch := `vet` + cFlag + agyGoPkgList
+	return agyCommandGrant{
+		command: `(nice -n 19 )?go`,
+		args:    ` (` + testBranch + `|` + vetBranch + `)`,
+	}, true
+}
 
 func agyFocusedGoCheckGrant(mainRoot string) (agyCommandGrant, bool) {
 	if !filepath.IsAbs(mainRoot) {
@@ -220,6 +249,11 @@ func agyCoveringRules(rule string) []string {
 			}
 		}
 		for _, grant := range agyCleanupGrants {
+			if rule == grant.rule() {
+				return agyPrefixes(grant.command, true)
+			}
+		}
+		for _, grant := range agyReviewTreeGrants {
 			if rule == grant.rule() {
 				return agyPrefixes(grant.command, true)
 			}
@@ -382,6 +416,12 @@ func agyCheckFactsWithRoot(root, mainRoot string) AgyCheckFacts {
 		if resolved, err := filepath.EvalSymlinks(mainRoot); err == nil {
 			if focused, ok := agyFocusedGoCheckGrant(resolved); ok {
 				result.required = append(result.required, focused)
+			}
+			if home, err := os.UserHomeDir(); err == nil && home != "" {
+				cacheRoot := filepath.Join(home, ".cache", "koinon", "review-worktrees")
+				if reviewFocused, ok := agyReviewCacheGoCheckGrant(cacheRoot); ok {
+					result.required = append(result.required, reviewFocused)
+				}
 			}
 		}
 	}

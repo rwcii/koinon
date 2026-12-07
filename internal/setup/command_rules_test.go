@@ -31,6 +31,8 @@ var notAgentRun = [][]string{
 	{"install"}, {"uninstall"}, {"upgrade"}, {"import"}, {"setup"}, {"serve"}, {"mcp"},
 	{"link"}, {"remote"}, {"dashboard"}, {"maintainer"}, {"recover"}, {"hook"},
 	{"participant", "holder"}, {"sessions", "purge"}, {"context", "enable"},
+	// Optional coordinator launcher commands (docs/PERMISSIONS.md, PDR 002 Decision 2)
+	// and maintainer-only commands not run inside an agent's own task work.
 	{"preflight"}, {"claude"}, {"codex"}, {"grok"}, {"agy"}, {"opencode"}, {"deepseek"},
 }
 
@@ -124,10 +126,6 @@ func installedKoinonCommands(t *testing.T, family string) [][]string {
 			}
 			add(inner)
 		}
-		// The opt-in review session adds these rules (PDR 003, Decision 4).
-		for _, grant := range agyReviewTreeGrants {
-			add(grant.command)
-		}
 	case "opencode":
 		for _, command := range openCodeBashAllows {
 			add(command)
@@ -139,28 +137,46 @@ func installedKoinonCommands(t *testing.T, family string) [][]string {
 	return commands
 }
 
-// statesApproval reports whether the family's guide states how the command is approved: a
-// sentence that names the command and says "ask first", "asks first" or "without an approval
-// prompt" (Codex's sandbox), or DeepSeek's
-// statement that every command goes through the session's own approval flow.
-func statesApproval(guide string, words []string) bool {
-	if strings.Contains(guide, "Approve the commands above and koinon guide --agent deepseek in this session's command\napproval flow.") {
-		return true
-	}
-	name := "koinon " + strings.Join(words, " ")
-	for _, sentence := range regexp.MustCompile(`[.;]\s`).Split(strings.ReplaceAll(guide, "\n", " "), -1) {
-		if strings.Contains(sentence, name) && regexp.MustCompile(`\basks? first\b|without an approval prompt`).MatchString(sentence) {
-			return true
-		}
-	}
-	return false
+// recordedCommandExceptions are the narrow commands explicitly left out of a family's
+// installed rules by a recorded maintainer decision. Prose such as "asks first" does not
+// bypass the rule check.
+var recordedCommandExceptions = map[string][][]string{
+	// PDR 003 Decision 4 (2026-12-06): "koinon sessions stays out".
+	"claude": {{"sessions"}},
+	// PDR 003 Decision 4: apply and checkout are opt-in session-only review grants.
+	"agy": {{"review-worktree", "apply"}, {"review-worktree", "checkout"}},
 }
 
-// unruledAgentCommands lists each koinon command that text tells a family's agent to run, that
-// the family's installed rules do not allow and whose approval its guide does not state.
+// deepseekDocumentedCommands returns the koinon commands explicitly listed in DeepSeek's
+// command-path guide and managed-cycle section (DeepSeek has no persistent permission file).
+func deepseekDocumentedCommands(guide, cycle string) [][]string {
+	var commands [][]string
+	for _, line := range strings.Split(guide+"\n"+cycle, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if !strings.HasPrefix(trimmed, "koinon ") {
+			continue
+		}
+		if rest, ok := strings.CutPrefix(trimmed, "koinon "); ok {
+			if words := commandWords(rest); len(words) > 0 {
+				commands = append(commands, words)
+			}
+		}
+	}
+	commands = append(commands, []string{"guide"}, []string{"review-worktree"}, []string{"verdict", "exec"})
+	return commands
+}
+
+// unruledAgentCommands lists each koinon command that text tells a family's agent to run
+// that the family's installed rules (or an explicit recorded exception) do not allow.
 func unruledAgentCommands(t *testing.T, family, guide, text string) []string {
 	t.Helper()
 	installed := installedKoinonCommands(t, family)
+	if family == "deepseek" {
+		var cycle strings.Builder
+		_ = GuideSection("deepseek", "managed-cycle", &cycle)
+		installed = deepseekDocumentedCommands(guide, cycle.String())
+	}
+	exceptions := recordedCommandExceptions[family]
 	var unruled []string
 	for _, mention := range koinonMentions(text) {
 		if slices.ContainsFunc(notAgentRun, func(p []string) bool { return hasPrefixWords(mention.words, p) }) {
@@ -177,7 +193,7 @@ func unruledAgentCommands(t *testing.T, family, guide, text string) []string {
 		if slices.ContainsFunc(installed, func(p []string) bool { return hasPrefixWords(p, mention.words) }) {
 			continue
 		}
-		if statesApproval(guide, mention.words[:1]) || statesApproval(guide, mention.words) {
+		if slices.ContainsFunc(exceptions, func(p []string) bool { return hasPrefixWords(mention.words, p) }) {
 			continue
 		}
 		unruled = append(unruled, "koinon "+strings.Join(mention.words, " ")+" in: "+strings.TrimSpace(mention.line[strings.LastIndex(mention.line, "\n")+1:]))
@@ -185,8 +201,8 @@ func unruledAgentCommands(t *testing.T, family, guide, text string) []string {
 	return unruled
 }
 
-// The guide and the skills name only commands that the family's installed rules allow, or the
-// guide says that the command asks first (#961, sprint 2026-12-06 Guide and rules agree).
+// The guide and the skills name only commands that the family's installed rules allow, or an
+// explicit recorded exception (#961, sprint 2026-12-06 Guide and rules agree).
 func TestGuideAndSkillCommandsMatchInstalledRules(t *testing.T) {
 	skills, err := filepath.Glob(filepath.Join("..", "..", "agents", "skills", "*", "SKILL.md"))
 	if err != nil || len(skills) == 0 {
@@ -219,29 +235,64 @@ func TestGuideAndSkillCommandsMatchInstalledRules(t *testing.T) {
 	}
 }
 
+// Every family with persistent installed rules must allow the Git review/cleanup commands
+// required by the guide and review skills (#961).
+func TestInstalledRulesCoverGitCleanupCommands(t *testing.T) {
+	want := []struct {
+		family string
+		rules  []string
+		need   []string
+	}{
+		{"claude", ClaudePermissions, []string{"Bash(git worktree prune)", "Bash(git worktree list)", "Bash(git status --ignored --short)", "Bash(git diff --check)"}},
+		{"agy", AgyPermissions, []string{"command(git worktree prune)", "command(git worktree list)", "command(git status --ignored --short)"}},
+		{"grok", GrokDefaultPermissions, []string{"Bash(git worktree prune)", "Bash(git worktree list*)", "Bash(git status*)", "Bash(git diff*)", "Bash(git -C * ls-files*)"}},
+		{"opencode", openCodeBashAllows, []string{"git worktree prune", "git worktree list", "git status --ignored --short", "git diff --check"}},
+	}
+	for _, tc := range want {
+		for _, rule := range tc.need {
+			if !slices.Contains(tc.rules, rule) {
+				t.Errorf("%s missing required Git cleanup/review rule %q", tc.family, rule)
+			}
+		}
+	}
+	for _, tokens := range [][]string{
+		{"koinon", "guide", "--agent", "codex"},
+		{"git", "worktree", "prune"},
+		{"git", "worktree", "list"},
+		{"git", "status", "--ignored", "--short"},
+	} {
+		if !slices.ContainsFunc(codexCleanupRuleEntries, func(e codexCommandRule) bool { return slices.Equal(e.tokens, tokens) }) {
+			t.Errorf("codex missing required rule %v", tokens)
+		}
+	}
+}
+
 func TestUnruledAgentCommandControl(t *testing.T) {
-	const guide = "### Recommended permissions\nkoinon sessions asks first.\n"
-	if got := unruledAgentCommands(t, "claude", guide, "Run koinon peers --json.\nRun koinon sessions list.\n"); len(got) != 0 {
-		t.Fatalf("allowed and asking commands reported: %v", got)
+	const prose = "### Recommended permissions\nkoinon delivery asks first.\nkoinon delivery runs without an approval prompt.\n"
+	if got := unruledAgentCommands(t, "claude", prose, "Run koinon peers --json.\nRun koinon sessions list.\n"); len(got) != 0 {
+		t.Fatalf("allowed and recorded-exception commands reported: %v", got)
 	}
-	got := unruledAgentCommands(t, "claude", guide, "Run koinon delivery 12 to read the state.\n")
+	// Prose saying "asks first" or "without an approval prompt" must NOT exempt an unruled command.
+	got := unruledAgentCommands(t, "claude", prose, "Run koinon delivery 12 to read the state.\n")
 	if len(got) != 1 || !strings.HasPrefix(got[0], "koinon delivery") {
-		t.Fatalf("an unlisted command was not reported: %v", got)
+		t.Fatalf("an unlisted command was not reported despite asks-first prose: %v", got)
 	}
-	if got := unruledAgentCommands(t, "grok", guide, "Run koinon monitor list --as FAMILY:ID.\n"); len(got) != 0 {
+	if got := unruledAgentCommands(t, "grok", prose, "Run koinon monitor list --as FAMILY:ID.\n"); len(got) != 0 {
 		t.Fatalf("a command path form was reported: %v", got)
 	}
-	if got := unruledAgentCommands(t, "grok", guide, "Run koinon monitor list.\n"); len(got) != 1 {
+	if got := unruledAgentCommands(t, "grok", prose, "Run koinon monitor list.\n"); len(got) != 1 {
 		t.Fatalf("an unlisted Grok command was not reported: %v", got)
 	}
-	if got := unruledAgentCommands(t, "grok", guide, "Read the inbox (CLI:\n`koinon inbox --limit 5`).\n"); len(got) != 0 {
+	if got := unruledAgentCommands(t, "grok", prose, "Read the inbox (CLI:\n`koinon inbox --limit 5`).\n"); len(got) != 0 {
 		t.Fatalf("a wrapped command path form was reported: %v", got)
 	}
-	const sandbox = "koinon guide runs in the sandbox without an approval prompt.\n"
-	if got := unruledAgentCommands(t, "codex", sandbox, "Read koinon guide --agent codex.\n"); len(got) != 0 {
-		t.Fatalf("a command that the guide says runs without a prompt was reported: %v", got)
+	if got := unruledAgentCommands(t, "codex", prose, "Read koinon guide --agent codex.\n"); len(got) != 0 {
+		t.Fatalf("installed codex guide rule was reported: %v", got)
 	}
-	if got := unruledAgentCommands(t, "codex", "", "Read koinon guide --agent codex.\n"); len(got) != 1 {
-		t.Fatalf("a Codex command with no rule and no statement was not reported: %v", got)
+	if got := unruledAgentCommands(t, "codex", prose, "Run koinon delivery 12.\n"); len(got) != 1 {
+		t.Fatalf("an unlisted Codex command was not reported despite prose: %v", got)
+	}
+	if got := unruledAgentCommands(t, "deepseek", "", "Run koinon delivery 12.\n"); len(got) != 1 {
+		t.Fatalf("an undocumented DeepSeek command was not reported: %v", got)
 	}
 }

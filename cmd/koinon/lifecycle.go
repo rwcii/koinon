@@ -246,7 +246,7 @@ func planCommand(ctx context.Context, o install.Options, out io.Writer) error {
 			model, sh.EffectiveTokens, sh.ReportedTokens)
 	}
 	for _, family := range result.PermissionsMissing {
-		_, _ = fmt.Fprintf(os.Stderr, "Note: %s has no Koinon permission rules; koinon setup %s offers them at a terminal.\n", family, family)
+		_, _ = fmt.Fprintf(os.Stderr, "Note: %s is missing recommended Koinon permission rules; koinon setup %s offers them at a terminal.\n", family, family)
 	}
 	return nil
 }

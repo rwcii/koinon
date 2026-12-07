@@ -6,7 +6,8 @@ Issues #961, #930, #933, #923, #937.
 ## Outcome
 
 Each `koinon` command that the guide or a skill tells an agent to run is in that family's
-installed rules, or the text says that it prompts. Grok gets read-only default rules. Codex can
+installed rules (except an explicit recorded maintainer exception; prose saying "asks first"
+does not substitute for a rule). Grok gets read-only default rules. Codex can
 run an approved command through `koinon verdict exec` with no prompt.
 
 ## Work

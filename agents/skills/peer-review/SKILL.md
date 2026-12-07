@@ -15,8 +15,8 @@ platform contract. Report each failure that a test or a command reproduces, or t
 code shows: name the scenario, the evidence, the requirement and the severity. Run the checks
 that fit the change, and reuse the author's verified results for identical content. Antigravity
 (`agy`) runs focused Go checks with `go test -C` and `go vet -C` in place of `cd`
-when checking a checkout inside the approved main checkout root (`-C` for a managed
-review tree under the private cache is outside that root and still prompts; PDR 003, Decision 4; #877). State what the evidence covers. For paired work, send one batch. A follow-up review covers the accepted
+when checking a checkout inside the approved main checkout root or a managed
+review tree under `~/.cache/koinon/review-worktrees` (PDR 003, Decision 4; #877). State what the evidence covers. For paired work, send one batch. A follow-up review covers the accepted
 fixes, the behavior they affect and the required gates, and carries forward unchanged content.
 Record the verdict at the project's review checkpoint, bound to the full hash, in its declared
 format, with the extra review gates that the project declares. Read back the status and the

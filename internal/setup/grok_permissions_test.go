@@ -199,7 +199,6 @@ func TestGrokDefaultPermissionsHaveNoLanguageProhibitions(t *testing.T) {
 		}
 	}
 	for _, forbidden := range []string{
-		"Bash(git worktree prune)",
 		"Bash(rg *)",
 		"Bash(grep *)",
 		"Bash(find *)",
@@ -213,8 +212,8 @@ func TestGrokDefaultPermissionsHaveNoLanguageProhibitions(t *testing.T) {
 // The Grok defaults cover the read-only git -C forms and sha256sum, and allow no command that
 // writes files or runs code (#961, #930).
 func TestGrokDefaultsReadOnlyAdditions(t *testing.T) {
-	for _, want := range []string{"Bash(git -C * show*)", "Bash(git -C * rev-parse*)", "Bash(git -C * ls-tree*)",
-		"Bash(git -C * merge-base*)", "Bash(git -C * check-ignore*)", "Bash(sha256sum *)"} {
+	for _, want := range []string{"Bash(git worktree prune)", "Bash(git -C * show*)", "Bash(git -C * rev-parse*)", "Bash(git -C * ls-tree*)",
+		"Bash(git -C * merge-base*)", "Bash(git -C * check-ignore*)", "Bash(git -C * ls-files*)", "Bash(sha256sum *)"} {
 		if !slices.Contains(GrokDefaultPermissions, want) {
 			t.Errorf("missing %s", want)
 		}

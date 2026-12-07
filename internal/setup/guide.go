@@ -462,7 +462,7 @@ the Koinon tools and the koinon commands in these rules need no approval; koinon
 the setup and maintainer commands are not in them and ask first. Claude Code 2.1.312 accepted the server and CLI rules in claude doctor; Claude Code 2.1.335
 accepted the exact Go/gofmt check rules in claude doctor and matched gofmt -l . while denying
 the unlisted gofmt -l main.go in a disposable default-mode session. Trust setup's
-hook and status line when Claude Code asks.
+hooks and status line when Claude Code asks.
 See https://github.com/rwcii/koinon/blob/develop/docs/PERMISSIONS.md for tool purposes,
 paths/connections and optional terminal operations.
 
@@ -486,13 +486,10 @@ In $CODEX_HOME/config.toml (default ~/.codex/config.toml), merge into the existi
   [mcp_servers.koinon]
   default_tools_approval_mode = "approve"
 Keep command/args and the launch environment.
-Optionally allow the guide command in $CODEX_HOME/rules/koinon.rules
+Install and setup also offer the guide rule, the command rule for an approved card (PDR 005, Decision 3),
+and CI run read/rerun rules (#876, PDR 003 Decision 4) in $CODEX_HOME/rules/koinon.rules
 (default ~/.codex/rules/koinon.rules):
   prefix_rule(pattern=["koinon", "guide", "--agent", "codex"], decision="allow")
-With sandbox_mode workspace-write and approval_policy on-request, koinon guide runs in the
-sandbox without an approval prompt (Codex 0.174.0, 2026-12-06).
-Install and setup can also offer the command rule for an approved card (PDR 005, Decision 3)
-and CI run read/rerun rules (#876, PDR 003 Decision 4):
   prefix_rule(pattern=["koinon", "verdict", "exec"], decision="allow")
   prefix_rule(pattern=["gh", "run", "rerun"], decision="allow")
   prefix_rule(pattern=["gh", "run", "view"], decision="allow")
@@ -503,6 +500,7 @@ Install and setup offer these review-checkout rules (PDR 003):
   prefix_rule(pattern=["koinon", "review-worktree", "delete-branch"], decision="allow")
   prefix_rule(pattern=["git", "worktree", "prune"], decision="allow")
   prefix_rule(pattern=["git", "worktree", "list"], decision="allow")
+  prefix_rule(pattern=["git", "status", "--ignored", "--short"], decision="allow")
 At a terminal from a worktree, install and setup offer exact project check rules when
 .koinon/skills/check.md lists them (#896, #903, PDR 003 Decision 4):
   prefix_rule(pattern=["gofmt", "-l", "."], decision="allow")
@@ -516,7 +514,7 @@ Codex 0.162.0: isolated app-server --strict-config accepted server/per-tool entr
 rejected an unknown field; execpolicy check matched the guide rule, not koinon install.
 Codex 0.173.0: isolated execpolicy check matched gofmt -l . and the koinon check-run go test
 and go vet rules while leaving raw go test ./..., go vet ./..., and gofmt -w . unmatched.
-Trust setup's SessionStart hook when Codex shows "Hooks need review" (#275).
+Trust setup's SessionStart and question (PreToolUse) hooks when Codex shows "Hooks need review" (#275).
 See https://github.com/rwcii/koinon/blob/develop/docs/PERMISSIONS.md for tool purposes,
 paths/connections and optional terminal operations.
 
@@ -526,7 +524,7 @@ paths/connections and optional terminal operations.
 Koinon knows this conversation by its conversation ID. On Linux, an idle session started
 with koinon agy in tmux can wake through its verified pane. The Stop hook offers notices
 at the turn boundary.
-Run koinon setup agy once to add the server, the Stop hook and the status line that reports
+Run koinon setup agy once to add the server, the Stop and question (PreToolUse) hooks, and the status line that reports
 this conversation's model and context use.
 Start through koinon agy for participant features. A direct agy start registers as a plain
 peer using its native conversation identity.
@@ -536,7 +534,7 @@ address at its first tool call and reports the pickup.
 ### Recommended permissions
 Merge into ~/.gemini/antigravity-cli/settings.json (not the Stop-hook customization root):
   {"permissions":{"allow":__AGY_ALLOW__}}
-Antigravity 1.3.2: the JSON syntax follows the official documentation. Trust setup's Stop hook
+Antigravity 1.3.2: the JSON syntax follows the official documentation. Trust setup's Stop and question hooks
 when Antigravity asks.
 At a terminal, install and setup also offer git diff --check with an optional two-dot or
 three-dot commit range and the Go checks selected by the project's check facts (#846, PDR 003 Decision 4).
@@ -555,8 +553,9 @@ Fetch and verify the full commit hash in the source workspace. Run koinon review
 add COMMIT there as one terminal call. Record the printed review ID and checkout path. Read
 the review files at that path under ~/.cache/koinon/review-worktrees. The .cache, koinon and
 review-worktrees directories must be owned by you and writable only by you.
-Run koinon review-worktree clean ID PATH, koinon review-worktree apply ID PATCH, or
-koinon review-worktree checkout ID COMMIT PATH from the source workspace when needed. Pass
+Run koinon review-worktree clean ID PATH from the source workspace when needed (in an opt-in
+review session with the session-only settings below, koinon review-worktree apply ID PATCH and
+koinon review-worktree checkout ID COMMIT PATH are also allowed). Pass
 paths relative to the review checkout. Bare paths use letters, digits, dots, underscores,
 slashes and hyphens. Single-quote other paths. The allow rules cannot match a path containing
 a single quote or a line break. Keep each operation a separate terminal call. Save evidence
@@ -602,10 +601,11 @@ again.
 ### Recommended permissions
 Merge into the existing $XDG_CONFIG_HOME/opencode/opencode.json (or .jsonc); default
 ~/.config/opencode/opencode.json:
-  {"permission":{"koinon_*":"allow","bash":{"koinon guide --agent opencode":"allow","koinon guide --agent opencode --section managed-cycle":"allow","koinon review-worktree *":"allow","koinon verdict exec *":"allow","git worktree prune":"allow","git worktree list":"allow"}}}
-Keep the other Bash rules; in OpenCode the last matching rule wins. The other
-koinon commands are not in these rules: each follows your own bash permission and asks first
-when that permission is ask.
+  {"permission":{"koinon_*":"allow","bash":{"koinon guide --agent opencode":"allow","koinon guide --agent opencode --section managed-cycle":"allow","koinon review-worktree *":"allow","koinon verdict exec *":"allow","git worktree prune":"allow","git worktree list":"allow","git status --ignored --short":"allow","git diff --check":"allow","git diff --check *":"allow"}}}
+Keep the other Bash rules; in OpenCode the last matching rule wins, so keep no later wildcard
+rule that shadows these allows. Use the allowed koinon_* MCP tools for coordination and the
+listed bash rules for shell operations. At a terminal, install and setup also offer the exact
+Go and gofmt checks selected by .koinon/skills/check.md.
 OpenCode 1.18.35: isolated debug config --pure resolved the server wildcard and the guide
 command written by setup. Koinon also needs the launcher and the identity plugin.
 See https://github.com/rwcii/koinon/blob/develop/docs/PERMISSIONS.md for tool purposes,
@@ -637,10 +637,9 @@ rule and comment already there and write no deny rule (PDR 003 Decision 4):
 __GROK_ALLOW__
 A Bash deny rule makes Grok ask on every command that it cannot split, such as $(...),
 subshells and loops. Grok's own read-only list covers cat, ls, wc, tail, rg, grep, git show,
-git rev-parse and similar commands. With these rules the Koinon tools, koinon guide, koinon
-review-worktree and koinon verdict exec need no approval. git worktree prune and the other
-koinon commands are not in them and ask first; use a Koinon tool where one does the
-same work. You can also pass the rules at launch, as in koinon grok --allow 'MCPTool(koinon__*)'.
+git rev-parse and similar commands. With these rules the Koinon tools, koinon guide, koinon review-worktree, koinon verdict exec,
+git worktree prune, git worktree list, and the listed read-only commands need no approval.
+Use the Koinon MCP tools for coordination. You can also pass the rules at launch, as in koinon grok --allow 'MCPTool(koinon__*)'.
 When this worktree's check facts list one of the four exact checks, the same offer adds that
 check (#902, #896, PDR 003 Decision 4). A Bash rule with no glob character matches a command
 that starts with the rule text, so the offered rule writes the command's last dot as [.]:
@@ -686,7 +685,8 @@ DeepSeek uses the command path until its MCP support is verified, with this sess
   koinon ack --as deepseek:$DSH_SESSION_ID SEQ
   koinon cycle-status --as deepseek:$DSH_SESSION_ID
   koinon cycle-ready --as deepseek:$DSH_SESSION_ID CYCLE_ID REVISION HANDOFF_FILE
-  koinon cycle-pickup --as deepseek:$DSH_SESSION_ID CYCLE_ID REVISION HANDOFF_FILE resumed_next_turn|paused 'report'
+  koinon cycle-pickup --as deepseek:$DSH_SESSION_ID CYCLE_ID REVISION HANDOFF_FILE resumed_next_turn 'report'
+(Use resumed_next_turn or paused as the outcome.)
 Register uses DSH_WEB_URL and DSH_HOME for the wake target; repeat it while using the session
 to renew its 15-minute lease, and add --repository PATH when selecting a repository.
 The daemon reads this session's model and context from the harness with the same credential, so
@@ -783,7 +783,8 @@ DeepSeek uses the cycle commands:
   koinon cycle-orient --as deepseek:$DSH_SESSION_ID
   koinon cycle-status --as deepseek:$DSH_SESSION_ID
   koinon cycle-ready --as deepseek:$DSH_SESSION_ID CYCLE_ID REVISION HANDOFF_FILE
-  koinon cycle-pickup --as deepseek:$DSH_SESSION_ID CYCLE_ID REVISION HANDOFF_FILE resumed_next_turn|paused 'report'
+  koinon cycle-pickup --as deepseek:$DSH_SESSION_ID CYCLE_ID REVISION HANDOFF_FILE resumed_next_turn 'report'
+(Use resumed_next_turn or paused as the outcome.)
 Call cycle-orient first; use cycle-status and the bounded pickup reads below on an older daemon:
   koinon peers --as deepseek:$DSH_SESSION_ID --same-repository --active
   koinon inbox --as deepseek:$DSH_SESSION_ID --limit 5

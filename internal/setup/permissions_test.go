@@ -164,14 +164,14 @@ func TestClaudePermissionRules(t *testing.T) {
 		binary := claudeWant[len(ClaudePermissions):]
 		dir := t.TempDir()
 		for allow, missing := range map[string][]string{
-			`["mcp__koinon","Bash(koinon *)","Bash(/opt/koinon/bin/koinon *)","Bash(gh run *)","Bash(git worktree:*)"]`: nil,
-			`["mcp__koinon","Bash(koinon *)","Bash(/opt/koinon/bin/koinon *)","Bash(gh run *)","Bash(git worktree *)"]`: nil,
-			`["mcp__koinon","Bash(koinon *)","Bash(/opt/koinon/bin/koinon *)","Bash(gh run *)","Bash(git *)"]`:          nil,
-			`["mcp__koinon","Bash(koinon *)","Bash(/opt/koinon/bin/koinon *)","Bash(gh run *)"]`:                        claudeCleanupRules,
-			`["mcp__koinon__*","Bash(koinon:*)","Bash(/opt/koinon/bin/koinon:*)","Bash(gh:*)"]`:                         claudeCleanupRules,
-			`["mcp__koinon","Bash(koinon *)","Bash(gh run:*)"]`:                                                         append(slices.Clone(claudeCleanupRules), binary...),
-			`["mcp__koinon","Bash(/opt/koinon/bin/koinon *)","Bash(gh run rerun *)","Bash(gh run view *)"]`:             path,
-			`["mcp__koinon","Bash(koinon *)","Bash(/opt/koinon/bin/koinon *)"]`:                                         append(slices.Clone(claudeCleanupRules), claudeCIRunRules...),
+			`["mcp__koinon","Bash(koinon *)","Bash(/opt/koinon/bin/koinon *)","Bash(gh run *)","Bash(git worktree:*)","Bash(git status:*)","Bash(git diff:*)"]`: nil,
+			`["mcp__koinon","Bash(koinon *)","Bash(/opt/koinon/bin/koinon *)","Bash(gh run *)","Bash(git worktree *)","Bash(git status *)","Bash(git diff *)"]`: nil,
+			`["mcp__koinon","Bash(koinon *)","Bash(/opt/koinon/bin/koinon *)","Bash(gh run *)","Bash(git *)"]`:                                                  nil,
+			`["mcp__koinon","Bash(koinon *)","Bash(/opt/koinon/bin/koinon *)","Bash(gh run *)"]`:                                                                claudeCleanupRules,
+			`["mcp__koinon__*","Bash(koinon:*)","Bash(/opt/koinon/bin/koinon:*)","Bash(gh:*)"]`:                                                                 claudeCleanupRules,
+			`["mcp__koinon","Bash(koinon *)","Bash(gh run:*)"]`:                                                                                                 append(slices.Clone(claudeCleanupRules), binary...),
+			`["mcp__koinon","Bash(/opt/koinon/bin/koinon *)","Bash(gh run rerun *)","Bash(gh run view *)"]`:                                                     path,
+			`["mcp__koinon","Bash(koinon *)","Bash(/opt/koinon/bin/koinon *)"]`:                                                                                 append(slices.Clone(claudeCleanupRules), claudeCIRunRules...),
 		} {
 			if err := os.WriteFile(filepath.Join(dir, "settings.json"), []byte(`{"permissions":{"allow":`+allow+`}}`), 0600); err != nil {
 				t.Fatal(err)
@@ -459,7 +459,7 @@ func TestAgyVerdictRuleUsesStandaloneArguments(t *testing.T) {
 func TestAgyExistingCommandRulesCoverChecks(t *testing.T) {
 	for _, rules := range []string{
 		`"command(*)"`,
-		`"command(koinon guide --agent agy)","command(koinon verdict exec)","command(koinon review-worktree)","command(git diff --check)","command(go test)","command(git worktree)","command(git branch)","command(rm)"`,
+		`"command(koinon guide --agent agy)","command(koinon verdict exec)","command(koinon review-worktree)","command(git diff --check)","command(go test)","command(git worktree)","command(git status)","command(git branch)","command(rm)"`,
 	} {
 		o := Options{Family: "agy", AgySettings: filepath.Join(t.TempDir(), "settings.json"),
 			AgyChecks: AgyCheckFacts{required: []agyCommandGrant{agyProjectGrants[0]}}}
@@ -494,7 +494,13 @@ func TestCodexOffersVerdictRuleWithExistingConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 	o := Options{Family: "codex", CodexHome: root}
-	want := append(slices.Clone(CodexPermissions), codexBaseCommandRules...)
+	var want []string
+	want = append(want, CodexPermissions...)
+	for _, rule := range codexBaseCommandRules {
+		if rule != existing {
+			want = append(want, rule)
+		}
+	}
 	result, err := Permissions(o, false)
 	if err != nil || result.Outcome != "missing" || result.SettingsFile != settings || result.AdditionalSettingsFile != rules || !slices.Equal(result.Missing, want) {
 		t.Fatalf("report: %+v %v", result, err)
@@ -514,7 +520,8 @@ func TestCodexOffersVerdictRuleWithExistingConfig(t *testing.T) {
 		t.Fatalf("add: %+v %v", result, err)
 	}
 	data, err := os.ReadFile(rules)
-	if err != nil || string(data) != existing+"\n"+strings.Join(codexBaseCommandRules, "\n")+"\n" {
+	wantRules := existing + "\n" + strings.Join(want[len(CodexPermissions):], "\n") + "\n"
+	if err != nil || string(data) != wantRules {
 		t.Fatalf("rules: %q %v", data, err)
 	}
 	if result, err = Permissions(o, true); err != nil || result.Outcome != "present" || len(result.Added) != 0 {

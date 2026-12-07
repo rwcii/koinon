@@ -567,6 +567,11 @@ func TestReadAgyCheckFactsFocusedGrantMainCheckoutOnly(t *testing.T) {
 	t.Chdir(mainRepo)
 	got := ReadAgyCheckFacts(context.Background())
 	wantMain := []agyCommandGrant{agyProjectGrants[0], agyProjectGrants[1], wantFocused}
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		if reviewFocused, ok := agyReviewCacheGoCheckGrant(filepath.Join(home, ".cache", "koinon", "review-worktrees")); ok {
+			wantMain = append(wantMain, reviewFocused)
+		}
+	}
 	if got.Note != "" || !slices.Equal(got.required, wantMain) {
 		t.Fatalf("main checkout facts: got %+v (note=%q), want %+v", got.required, got.Note, wantMain)
 	}

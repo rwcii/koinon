@@ -687,7 +687,7 @@ func cycleRequestBody(id string, revision int64, family, agent string, deadline 
 		"with your canonical handoff procedure into _handoff/" + agent + "/ of the main checkout (outside a Git checkout, of the directory " +
 		"where this session started), or into the directory that the Handoff path fact of " + handoffFacts + " names, then " + ready + " with this cycle ID, " +
 		"its revision and the handoff file name. Then end your turn and stay idle: overwatch " + reset + ", and asks again " +
-		"if your " + idle + " does not become idle. See the Managed cycle reporting section of koinon guide."
+		"if your " + idle + " does not become idle. See koinon guide --agent " + family + " --section managed-cycle."
 }
 
 // cycleNoticeSuffix names the unfinished managed cycle whose request is in a wake's range, so

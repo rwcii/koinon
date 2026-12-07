@@ -487,19 +487,21 @@ func TestTerminalInstallOffersCIRunRulesForClaudeAndCodex(t *testing.T) {
 	if len(r.Permissions) != 2 {
 		t.Fatalf("permissions=%+v", r.Permissions)
 	}
-	wantClaude := []string{"Bash(git worktree prune)", "Bash(git worktree list)", "Bash(gh run rerun:*)", "Bash(gh run view:*)"}
+	wantClaude := []string{"Bash(git worktree prune)", "Bash(git worktree list)", "Bash(git status --ignored --short)", "Bash(git diff --check)", "Bash(git diff --check *)", "Bash(gh run rerun:*)", "Bash(gh run view:*)"}
 	if r.Permissions[0].Outcome != "added" || !slices.Equal(r.Permissions[0].Added, wantClaude) {
 		t.Fatalf("claude permissions: %+v", r.Permissions[0])
 	}
 	wantCodex := []string{
 		`prefix_rule(pattern=["gh", "run", "rerun"], decision="allow")`,
 		`prefix_rule(pattern=["gh", "run", "view"], decision="allow")`,
+		`prefix_rule(pattern=["koinon", "guide", "--agent", "codex"], decision="allow")`,
 		`prefix_rule(pattern=["koinon", "review-worktree", "add"], decision="allow")`,
 		`prefix_rule(pattern=["koinon", "review-worktree", "clean"], decision="allow")`,
 		`prefix_rule(pattern=["koinon", "review-worktree", "remove"], decision="allow")`,
 		`prefix_rule(pattern=["koinon", "review-worktree", "delete-branch"], decision="allow")`,
 		`prefix_rule(pattern=["git", "worktree", "prune"], decision="allow")`,
 		`prefix_rule(pattern=["git", "worktree", "list"], decision="allow")`,
+		`prefix_rule(pattern=["git", "status", "--ignored", "--short"], decision="allow")`,
 	}
 	if r.Permissions[1].Outcome != "added" || !slices.Equal(r.Permissions[1].Added, wantCodex) {
 		t.Fatalf("codex permissions: %+v", r.Permissions[1])

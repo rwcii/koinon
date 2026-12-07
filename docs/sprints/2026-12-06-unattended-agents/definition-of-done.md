@@ -62,7 +62,8 @@ The text in view at each event, and its check:
 
 - A test lists each `koinon ...` command that the guide or a skill tells an agent
   to run, for each family, and fails when that command is not in the family's installed rules
-  and the text does not say that it prompts. A control text with an unlisted command fails.
+  or an explicit recorded maintainer exception (prose such as "asks first" does not pass). A
+  control text with an unlisted command fails even alongside "asks first" prose.
 - The dead Claude `cycle-*` rules are gone, or the binary accepts those commands for Claude.
 - Grok: the default rules are written into a temporary Grok `config.toml`, merged with the
   person's rules, and contain only read-only commands, web search and fetch, and the cycle's
