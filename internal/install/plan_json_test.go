@@ -226,3 +226,28 @@ func TestPlanNamesMissingPermissionRules(t *testing.T) {
 		t.Fatalf("json: %s %v", data, err)
 	}
 }
+
+func TestPlanReportsUnreadablePermissionRulesSeparately(t *testing.T) {
+	e := planEnv(t, "systemd")
+	const note = "/home/user/.codex/rules/koinon.rules: permission denied"
+	e.o.Inspect = func(_ context.Context, o setup.Options) setup.Inspection {
+		in := setup.Inspection{Family: o.Family}
+		if o.Family == "codex" {
+			in.CLI, in.Configured = "/usr/bin/codex", true
+			in.Permissions = &setup.PermissionsResult{Outcome: "present", CommandRuleNote: note}
+		}
+		return in
+	}
+	result := planDetail(t, e)
+	if !result.Current || len(result.PermissionsMissing) != 0 {
+		t.Fatalf("unreadable rules should not be reported as missing: %+v", result)
+	}
+	want := []PermissionNote{{Family: "codex", Note: note}}
+	if !reflect.DeepEqual(result.PermissionNotes, want) {
+		t.Fatalf("permission_notes = %+v, want %+v", result.PermissionNotes, want)
+	}
+	data, err := json.Marshal(result)
+	if err != nil || strings.Contains(string(data), `"permissions_missing"`) || !strings.Contains(string(data), `"permission_notes"`) {
+		t.Fatalf("json: %s %v", data, err)
+	}
+}

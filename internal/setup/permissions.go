@@ -710,21 +710,24 @@ func openCodePermission(result *PermissionsResult, root string, checks AgyCheckF
 			if !ok {
 				return invalid
 			}
-			if s != "allow" {
-				result.Different = append(result.Different, fmt.Sprintf(`"bash": {%q: %q}`, command, s))
-				continue
-			}
-			// OpenCode applies the last matching rule, so inspect the final matching entry.
+			// OpenCode applies the last matching rule, so inspect the final matching entry
+			// regardless of the exact key's action.
 			finalKey, finalAction := command, s
 			for j := idx + 1; j < len(bash); j++ {
 				if openCodeWildcardMatches(bash[j].key, command) {
-					if later, ok := action(bash[j].value); ok {
-						finalKey, finalAction = bash[j].key, later
+					later, ok := action(bash[j].value)
+					if !ok {
+						return invalid
 					}
+					finalKey, finalAction = bash[j].key, later
 				}
 			}
 			if finalAction != "allow" {
-				result.Different = append(result.Different, fmt.Sprintf(`"bash": {%q: %q} (shadows %q)`, finalKey, finalAction, command))
+				if finalKey == command {
+					result.Different = append(result.Different, fmt.Sprintf(`"bash": {%q: %q}`, command, finalAction))
+				} else {
+					result.Different = append(result.Different, fmt.Sprintf(`"bash": {%q: %q} (shadows %q)`, finalKey, finalAction, command))
+				}
 			}
 		}
 	}

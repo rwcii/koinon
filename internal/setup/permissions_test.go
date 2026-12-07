@@ -1096,3 +1096,32 @@ func TestPermissionsCIRunRulesClaudeAndCodex(t *testing.T) {
 		}
 	})
 }
+
+func TestOpenCodeFinalMatchAllowsExactAskCoveredByLaterWildcard(t *testing.T) {
+	root := t.TempDir()
+	var entries []string
+	for _, cmd := range openCodeBashAllows {
+		act := "allow"
+		if cmd == "git diff --check" {
+			act = "ask"
+		}
+		entries = append(entries, `"`+cmd+`": "`+act+`"`)
+	}
+	entries = append(entries, `"git *": "allow"`)
+	body := "{\n  \"permission\": {\n    \"koinon_*\": \"allow\",\n    \"bash\": {\n      " + strings.Join(entries, ",\n      ") + "\n    }\n  }\n}\n"
+	cfg := filepath.Join(root, "opencode.json")
+	if err := os.WriteFile(cfg, []byte(body), 0600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Permissions(Options{Family: "opencode", Opencode: root}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Outcome != "present" || len(got.Different) != 0 || len(got.Missing) != 0 {
+		t.Fatalf("later wildcard allow should cover earlier exact ask: %+v", got)
+	}
+	raw, err := os.ReadFile(cfg)
+	if err != nil || string(raw) != body {
+		t.Fatalf("user settings modified: %s %v", raw, err)
+	}
+}

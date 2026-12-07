@@ -11,17 +11,11 @@ import (
 	"github.com/rwcii/koinon/internal/core"
 )
 
-// knownCommands are the top-level words that cmd/koinon dispatches, with the launchers.
-var knownCommands = map[string]bool{}
-
-func init() {
-	for _, word := range strings.Fields(`setup guide hook register memory recover work claim library
-		preflight review-worktree check-run room monitor decision verdict context doctor participant
-		sessions maintenance claims rooms inbox remote link dashboard maintainer version install
-		uninstall import upgrade mcp serve status peers peer-status send delivery ack cycle-status
-		cycle-ready cycle-pickup cycle-orient whoami claude codex grok agy opencode deepseek`) {
-		knownCommands[word] = true
-	}
+// proseAfterKoinon are lowercase English words that follow "koinon" in prose
+// (such as "the koinon binary" or "from koinon to") rather than a CLI verb.
+// Unknown command verbs (such as "koinon future-action") are NOT dropped.
+var proseAfterKoinon = map[string]bool{
+	"and": true, "binary": true, "commands": true, "server": true, "to": true, "with": true,
 }
 
 // notAgentRun are commands that the maintainer runs at a terminal, that a launch or a host hook
@@ -36,15 +30,43 @@ var notAgentRun = [][]string{
 	{"preflight"}, {"claude"}, {"codex"}, {"grok"}, {"agy"}, {"opencode"}, {"deepseek"},
 }
 
-// commandPathMarkers mark the command path of a tool: DeepSeek's form, for a family that has
-// the Koinon tools, which need no approval in every family's rules.
-var commandPathMarkers = []string{"--as ", "command path", "(CLI:", "CLI: "}
-
 var mentionPattern = regexp.MustCompile(`\bkoinon((?: [a-z][a-z-]*){1,2})`)
 
 type commandMention struct {
-	words []string
-	line  string // the line and the line before it, where a wrapped marker can be
+	words       []string
+	line        string
+	commandPath bool
+}
+
+// isCommandPathInvocation reports whether one specific koinon invocation on line is a
+// DeepSeek / generic command-path alternative rather than a command for another family.
+func isCommandPathInvocation(prevLine, line string, matchStart int) bool {
+	tail := line[matchStart:]
+	inBacktick := matchStart > 0 && line[matchStart-1] == '`'
+	if inBacktick {
+		if end := strings.IndexByte(tail, '`'); end >= 0 {
+			tail = tail[:end]
+		}
+	} else if end := strings.IndexAny(tail, ").;,\n"); end >= 0 {
+		tail = tail[:end]
+	}
+	if strings.Contains(tail, "--as deepseek:") || strings.Contains(tail, "--as FAMILY:") {
+		return true
+	}
+	if strings.Contains(line[matchStart:], " on the command path") {
+		return true
+	}
+	prefix := strings.TrimSpace(line[:matchStart])
+	if inBacktick {
+		prefix = strings.TrimSpace(line[:matchStart-1])
+	}
+	if strings.HasSuffix(prefix, "(CLI:") {
+		return true
+	}
+	if prefix == "" && strings.HasSuffix(strings.TrimSpace(prevLine), "(CLI:") && strings.Contains(line[matchStart:], ")") {
+		return true
+	}
+	return false
 }
 
 // koinonMentions lists each koinon command that text names, with its line.
@@ -52,15 +74,26 @@ func koinonMentions(text string) []commandMention {
 	var mentions []commandMention
 	lines := strings.Split(text, "\n")
 	for i, line := range lines {
-		context := line
+		prevLine := ""
 		if i > 0 {
-			context = lines[i-1] + "\n" + line
+			prevLine = lines[i-1]
 		}
-		for _, match := range mentionPattern.FindAllStringSubmatch(line, -1) {
-			words := strings.Fields(match[1])
-			if knownCommands[words[0]] {
-				mentions = append(mentions, commandMention{words, context})
+		for _, idx := range mentionPattern.FindAllStringSubmatchIndex(line, -1) {
+			start := idx[0]
+			if start > 0 && strings.ContainsRune("./-_", rune(line[start-1])) {
+				continue
 			}
+			words := strings.Fields(line[idx[2]:idx[3]])
+			explicit := (start > 0 && line[start-1] == '`') ||
+				strings.HasSuffix(strings.ToLower(strings.TrimSpace(line[:start])), "run")
+			if !explicit && proseAfterKoinon[words[0]] {
+				continue
+			}
+			mentions = append(mentions, commandMention{
+				words:       words,
+				line:        line,
+				commandPath: isCommandPathInvocation(prevLine, line, start),
+			})
 		}
 	}
 	return mentions
@@ -175,9 +208,7 @@ func unruledAgentCommands(t *testing.T, family, guide, text string) []string {
 		if slices.ContainsFunc(notAgentRun, func(p []string) bool { return hasPrefixWords(mention.words, p) }) {
 			continue
 		}
-		currentLine := mention.line[strings.LastIndex(mention.line, "\n")+1:]
-		if family != "deepseek" && (strings.Contains(currentLine, "--as ") ||
-			slices.ContainsFunc(commandPathMarkers[1:], func(m string) bool { return strings.Contains(mention.line, m) })) {
+		if family != "deepseek" && mention.commandPath {
 			continue
 		}
 		if slices.ContainsFunc(installed, func(p []string) bool { return hasPrefixWords(mention.words, p) }) {
@@ -191,7 +222,7 @@ func unruledAgentCommands(t *testing.T, family, guide, text string) []string {
 		if slices.ContainsFunc(exceptions, func(p []string) bool { return hasPrefixWords(mention.words, p) }) {
 			continue
 		}
-		unruled = append(unruled, "koinon "+strings.Join(mention.words, " ")+" in: "+strings.TrimSpace(currentLine))
+		unruled = append(unruled, "koinon "+strings.Join(mention.words, " ")+" in: "+strings.TrimSpace(mention.line))
 	}
 	return unruled
 }
@@ -289,5 +320,16 @@ func TestUnruledAgentCommandControl(t *testing.T) {
 	}
 	if got := unruledAgentCommands(t, "deepseek", "", "Run koinon delivery 12.\n"); len(got) != 1 {
 		t.Fatalf("an undocumented DeepSeek command was not reported: %v", got)
+	}
+	// Explicit non-DeepSeek --as invocations, unrelated preceding CLI: lines, and unknown
+	// verbs must all be reported rather than silently skipped.
+	if got := unruledAgentCommands(t, "grok", prose, "Run koinon delivery 12 --as grok:session.\n"); len(got) != 1 {
+		t.Fatalf("explicit --as grok invocation was skipped: %v", got)
+	}
+	if got := unruledAgentCommands(t, "grok", prose, "Use --repository (CLI: --repository).\nRun koinon delivery 12.\n"); len(got) != 1 {
+		t.Fatalf("unrelated CLI: line suppressed next-line invocation: %v", got)
+	}
+	if got := unruledAgentCommands(t, "grok", prose, "Run koinon future-action.\n"); len(got) != 1 {
+		t.Fatalf("unknown verb was dropped instead of reported: %v", got)
 	}
 }
