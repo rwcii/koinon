@@ -460,9 +460,11 @@ and Decision 6 gives what it then reports.
   After a merge, ship and sprint closeout remove the item's review checkouts, run
   `git worktree prune` once, and report the count from `git worktree list`. Coordinate reports
   that count for each repository that has a team. Install and setup offer `git worktree prune`
-  and `git worktree list` for every family. Codex gets `koinon review-worktree` prefix rules
-  for `add`, `clean`, `remove` and `delete-branch`. Claude and OpenCode offer a wildcard for arguments
-  to the managed command, and Grok recommends the corresponding launch rule. Those wildcards
+  and `git worktree list` for Claude, Codex, Antigravity and OpenCode; Grok offers
+  `git worktree list` and `koinon review-worktree` in `~/.grok/config.toml` and leaves
+  `git worktree prune` out of installed defaults (#930, #961 below). Codex gets
+  `koinon review-worktree` prefix rules for `add`, `clean`, `remove` and `delete-branch`. Claude
+  and OpenCode offer a wildcard for arguments to the managed command. Those wildcards
   also cover `apply` and `checkout`. Antigravity install and setup offer four anchored
   cleanup rules for `add`, `clean`, `remove` and `delete-branch`. Its opt-in review-session
   settings retain the four #853 rules for `add`, `remove`, `apply` and `checkout`.
@@ -873,7 +875,9 @@ and Decision 6 gives what it then reports.
   `go test -race -timeout DURATION ./...`, `go vet ./...` or `gofmt -l .`, `koinon install`
   and `koinon setup grok` offer that command on the Grok launch line. The offered rule is a
   whole-command glob: the command's last `.` is written as `[.]`, as in
-  `Bash(go test ./..[.])` and `Bash(gofmt -l [.])`. Setup writes no permission file. The
+  `Bash(go test ./..[.])` and `Bash(gofmt -l [.])`. Setup writes no permission file *(superseded
+  by #930 below: `koinon install` and `koinon setup grok` now merge these whole-command check
+  rules with Grok's default allow rules into `~/.grok/config.toml`)*. The
   four shapes match the #896 check-fact rule. Claude and Codex keep their own offers in #896.
 - **Reason and scope:** On Grok Build 1.0.100 a `Bash` rule with no glob metacharacter
   matches a command that starts with the rule text. A disposable settings file allowed
@@ -1326,4 +1330,4 @@ the approval of a plan; the rest is shipped behavior the maintainer has not yet 
 | 2026-12-05 | Decision 4: record Robert Capps's approval to narrow the `#782` dashboard local-binary notice on other known paths to strictly higher versions while keeping the own-path digest check (#936) |
 | 2026-12-06 | Decision 4: record Robert Capps's approval of the chunk 02 rule list: Claude adds `koinon monitor` and drops the DeepSeek-only cycle rules; Grok adds read-only `git -C` forms and `sha256sum`; no `cp` rule (#961) |
 | 2026-12-06 | Decision 4: record Robert Capps's direction to add `koinon verdict exec` to the Grok and OpenCode default rules (#966) |
-| 2026-12-07 | Decision 4: record Robert Capps's approval dropping `git diff --check *` wildcards on Claude/OpenCode, recording the added review/check rules, and accepting Grok's `*` glob and `WebFetch` outgoing-URL limitations for opt-in defaults (#961, #930, #933, #937) |
+| 2026-12-07 | Decision 4: record Robert Capps's approval dropping `git diff --check *` wildcards on Claude/OpenCode, recording the added review/check rules, and accepting Grok's `*` glob and `WebFetch` outgoing-URL limitations for opt-in defaults (#961, #930, #933, #937); amend earlier Grok launch-line and `git worktree prune` notes to match `~/.grok/config.toml` defaults |

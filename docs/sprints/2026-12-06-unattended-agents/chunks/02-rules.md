@@ -21,9 +21,10 @@ run an approved command through `koinon verdict exec` with no prompt.
 3. `internal/setup/grok_permissions.go` (new): the Grok default rules. Start from the
    `fix/930-grok-readonly-rules` commits (read-only `koinon` commands, web search and fetch,
    #933), rebased on develop. Add the read-only commands of #923 and of the 2026-12-06 report
-   on #930 (`cat`, `ls`, `wc`, `tail`, `sed -n`, `sha256sum`, `git show`, `git ls-tree`,
-   `git rev-parse`, `git merge-base`), the `git -C PATH` form, and the cycle's own writes inside
-   `_handoff/`. The rule list goes to a board decision before the merge, as #930 Work step 5
+   on #930 (`cat`, `ls`, `wc`, `tail`, `sha256sum`, `git show`, `git ls-tree`,
+   `git rev-parse`, `git merge-base`) and the `git -C PATH` forms; per the 2026-12-06 PDR 003
+   Decision 4 approval, `sed -n` and `cp` / `_handoff/` write rules stay out (chunk 04 writes
+   the Grok handoff directly). The rule list goes to a board decision before the merge, as #930 Work step 5
    says ("Get a board decision for the rule list and the `rg --pre` limit before the merge").
    The maintainer on #930, 2026-12-04, about which rules go in: "be very careful adding these
    kinds of rules and permissions to the general project rules that are placed on projects

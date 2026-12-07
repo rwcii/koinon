@@ -38,11 +38,14 @@ into a dated release section when promoted to `main`.
   never receive them (#961, WDR 003 Decision 3).
 - Guide, MCP, and skill updates (#961): Overwatch managed-cycle requests cite
   `koinon guide --agent FAMILY --section managed-cycle`; `feedback` verdict notices include
-  `decision_ack`; `peer-tmux` adds Grok, agy, OpenCode, and updated DeepSeek family table rows;
-  `handoff` opens a board card when the handoff check is `not ready`; `pickup` documents
-  `--as FAMILY:ID` on the CLI form; `koinon guide` notes `key`/`deadline` for `decision_close`
-  and `decision_withdraw` and updates hook-trust wording; and `work_list` documents the
-  `created_by_me` filter.
+  `decision_ack`; `peer-tmux` adds Grok, agy, OpenCode, and updated DeepSeek family table rows,
+  sends ambiguous pane matches and dashboard holder choices to decision board cards, and uses
+  push `monitor` team alerts instead of interval waits; `handoff` opens a board card when the
+  handoff check is `not ready`; `pickup` documents `--as FAMILY:ID` on the CLI form;
+  `koinon guide` notes `key`/`deadline` for `decision_close` and `decision_withdraw` and updates
+  hook-trust wording; `work_list` documents the `created_by_me` filter; and `context_cycle_orient`
+  documents returning both the active cycle and newest handoff snapshot and the default
+  `family`/`family-role` handoff directory.
 
 - Agents now see the board rule where the question comes up (#957, PDR 005, Decision 5). The
   working skills (`pair`, `sprint`, `check`, `preflight`, `release`, `sprint-closeout`,

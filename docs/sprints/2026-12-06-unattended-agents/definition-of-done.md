@@ -66,9 +66,10 @@ The text in view at each event, and its check:
   control text with an unlisted command fails even alongside "asks first" prose.
 - The dead Claude `cycle-*` rules are gone, or the binary accepts those commands for Claude.
 - Grok: the default rules are written into a temporary Grok `config.toml`, merged with the
-  person's rules, and contain only read-only commands, web search and fetch, and the cycle's
-  writes inside `_handoff/`. The rule list has the maintainer's board decision before the merge
-  (#930, Work step 5).
+  person's rules, and contain only read-only commands and web search/fetch (no `cp` or
+  `_handoff/` write rule; per the 2026-12-06 PDR 003 Decision 4 approval, Grok writes its
+  handoff directly in chunk 04). The rule list has the maintainer's board decision before the
+  merge (#930, Work step 5).
   The `git -C PATH` form matches. #923's read-only pickup commands match.
 - Codex (#937): the rule `codexVerdictRule` already exists (`internal/setup/permissions.go:152,
   528`). The gap is that `koinon install --plan` reports "current" when `$CODEX_HOME/rules/`
