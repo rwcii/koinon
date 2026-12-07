@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -1839,5 +1840,117 @@ func TestMonitorResetInvalidSubscriptionRow(t *testing.T) {
 	stopped, err := s.MonitorManage(ctx, MonitorRequest{Caller: caller, Action: "stop", Kind: "team"})
 	if err != nil || len(stopped.TeamRepositories) != 0 {
 		t.Fatalf("stop after reset: %+v %v", stopped, err)
+	}
+}
+
+func TestMemberIdleOverlapSendsOnce(t *testing.T) {
+	ctx := context.Background()
+	s, err := openStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	now := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
+	s.now = func() time.Time { return now }
+	repo := testRepo(t)
+	team := registerLaunchCohort(t, s, "codex", "overlap", 2, repo)
+	coord := Key{Family: team[0].Family, ID: team[0].ID}
+	if _, err := s.MonitorManage(ctx, MonitorRequest{Caller: coord, Action: "start", Kind: "team", Members: []string{team[1].Name}}); err != nil {
+		t.Fatal(err)
+	}
+	member := watchedMember{key: Key{Family: team[1].Family, ID: team[1].ID}, peer: team[1].Name, repository: repo}
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+	s.deliverMemberIdleAlert(cancelled, now, coord, member, "busy", ObservedValue{State: "idle", At: now.Add(-time.Second).UnixMilli()})
+	if got := memberIdleAlerts(t, s, coord); len(got) != 0 {
+		t.Fatalf("failed send recorded a delivery: %d", len(got))
+	}
+	var entered atomic.Int32
+	release := make(chan struct{})
+	first := make(chan struct{})
+	s.paneWatch.alertGate = func() {
+		if entered.Add(1) == 1 {
+			close(first)
+			<-release
+		}
+	}
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		s.deliverMemberIdleAlert(ctx, now, coord, member, "busy", ObservedValue{State: "idle", At: now.UnixMilli()})
+	}()
+	<-first
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		s.deliverMemberIdleAlert(ctx, now.Add(time.Second), coord, member, "busy", ObservedValue{State: "idle", At: now.Add(time.Second).UnixMilli()})
+	}()
+	time.Sleep(200 * time.Millisecond)
+	if got := entered.Load(); got != 1 {
+		t.Fatalf("overlapping idle deliveries entered the send: %d", got)
+	}
+	close(release)
+	wg.Wait()
+	if got := memberIdleAlerts(t, s, coord); len(got) != 1 {
+		t.Fatalf("overlap alerts: %d", len(got))
+	}
+}
+
+func TestMemberIdleBoundSurvivesRestart(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	s, err := openStore(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
+	s.now = func() time.Time { return now }
+	repo := testRepo(t)
+	team := registerLaunchCohort(t, s, "codex", "restart", 2, repo)
+	coord := Key{Family: team[0].Family, ID: team[0].ID}
+	if _, err := s.MonitorManage(ctx, MonitorRequest{Caller: coord, Action: "start", Kind: "team", Members: []string{team[1].Name}}); err != nil {
+		t.Fatal(err)
+	}
+	observe := func(store *Store, state string) {
+		t.Helper()
+		now = now.Add(time.Millisecond)
+		err := store.Observe(ctx, Observation{Caller: Key{Family: team[1].Family, ID: team[1].ID}, Activity: &ObservedValue{
+			Source: "codex_rollout", At: now.UnixMilli(), State: state,
+		}})
+		if err != nil {
+			t.Fatalf("%s: %v", state, err)
+		}
+	}
+	observe(s, "busy")
+	observe(s, "idle")
+	firstIdle := now
+	if got := memberIdleAlerts(t, s, coord); len(got) != 1 {
+		t.Fatalf("first idle: %d", len(got))
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	s, err = openStore(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	s.now = func() time.Time { return now }
+	if err := s.restoreMonitorSubscriptions(ctx); err != nil {
+		t.Fatal(err)
+	}
+	now = firstIdle.Add(time.Minute)
+	observe(s, "busy")
+	observe(s, "idle")
+	if got := memberIdleAlerts(t, s, coord); len(got) != 1 {
+		t.Fatalf("idle inside the restored window: %d", len(got))
+	}
+	now = firstIdle.Add(memberIdleAlertWindow)
+	observe(s, "busy")
+	observe(s, "idle")
+	if got := memberIdleAlerts(t, s, coord); len(got) != 2 {
+		t.Fatalf("idle after the restored window: %d", len(got))
 	}
 }

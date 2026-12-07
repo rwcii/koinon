@@ -29,7 +29,9 @@ into a dated release section when promoted to `main`.
   when none are named. A session with no launch ID, and a saved row with no members field,
   watches nobody for `member_idle` and `context_limit` until start is run again. Those
   alerts go only to subscribers that stored the member, and `member_idle` is sent at most
-  once per member in five minutes. `koinon monitor reset` replaces an unreadable
+  once per member in five minutes, including after a daemon restart. Usage-limit dialogs,
+  unsent input, and unchanged busy output follow that same member list. Permission-prompt
+  watches stay repository-wide. `koinon monitor reset` replaces an unreadable
   `monitor.subscriptions.v1` row with an empty row and records
   `monitor_subscriptions_reset`. A missing or readable row is left unchanged. Start and
   stop still refuse to replace an unreadable row (#952, #946).

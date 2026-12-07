@@ -61,6 +61,7 @@ type paneWatchState struct {
 	unsent         map[Key]paneUnsentSeen
 	stall          map[Key]paneStallSeen
 	recipientFn    func(ctx context.Context, repo string) (Key, bool)
+	alertGate      func()
 	stallThreshold time.Duration
 }
 
@@ -99,6 +100,25 @@ func (s *Store) paneAlertRecipients(ctx context.Context, repo string) []Key {
 		return nil
 	}
 	return s.teamMonitorRecipients(ctx, repo)
+}
+
+// paneRosterRecipients limits a non-permission alert to subscribers that stored
+// the member. Permission prompts stay repository-wide (PDR 002). A test
+// recipient override is returned unchanged.
+func (s *Store) paneRosterRecipients(recipients []Key, member watchedMember) []Key {
+	s.paneWatch.mu.Lock()
+	override := s.paneWatch.recipientFn != nil
+	s.paneWatch.mu.Unlock()
+	if override {
+		return recipients
+	}
+	var watched []Key
+	for _, recipient := range recipients {
+		if s.subscriberWatchesMember(recipient, member) {
+			watched = append(watched, recipient)
+		}
+	}
+	return watched
 }
 
 func (s *Store) paneStallLimit() time.Duration {
@@ -184,7 +204,7 @@ func (s *Store) paneWatchStep(ctx context.Context) {
 				view := s.sessionObservations(ctx, session)["activity"]
 				obs.busy = view.Value != nil && view.Value.State == "busy"
 			}
-			s.evaluatePaneAlerts(ctx, now, targets, member, obs)
+			s.evaluatePaneAlerts(ctx, now, targets, s.paneRosterRecipients(targets, member), member, obs)
 		}
 	}
 }
@@ -216,6 +236,12 @@ func (s *Store) ReportHookPaneAlert(ctx context.Context, memberKey Key, kind, ex
 	}
 	if len(targets) == 0 {
 		return nil
+	}
+	if kind != paneAlertPermission {
+		targets = s.paneRosterRecipients(targets, member)
+		if len(targets) == 0 {
+			return nil
+		}
 	}
 	if s.activeCycleMembers(ctx)[member.key] {
 		return nil
@@ -316,15 +342,15 @@ func (s *Store) captureWatchedPane(ctx context.Context, member watchedMember) (s
 	return h.tmux(callCtx, member.socket, "capture-pane", "-p", "-e", "-J", "-t", member.pane)
 }
 
-func (s *Store) evaluatePaneAlerts(ctx context.Context, now time.Time, recipients []Key, member watchedMember, obs paneObservation) {
-	s.updatePaneDialog(ctx, now, recipients, member, paneAlertPermission, obs.permissionPrompt)
-	s.updatePaneDialog(ctx, now, recipients, member, paneAlertLimitDialog, obs.limitDialog)
+func (s *Store) evaluatePaneAlerts(ctx context.Context, now time.Time, permission, roster []Key, member watchedMember, obs paneObservation) {
+	s.updatePaneDialog(ctx, now, permission, member, paneAlertPermission, obs.permissionPrompt)
+	s.updatePaneDialog(ctx, now, roster, member, paneAlertLimitDialog, obs.limitDialog)
 
 	// Unsent input must persist across consecutive polls.
 	if obs.unsentInput != "" && obs.permissionPrompt == "" && obs.limitDialog == "" && !obs.busy {
 		digest := paneDigest(obs.unsentInput)
 		if s.recordUnsentTick(member.key, digest) >= paneUnsentConfirmTicks {
-			for _, recipient := range recipients {
+			for _, recipient := range roster {
 				_ = s.deliverPaneAlert(ctx, now, recipient, member, paneAlertUnsentInput, digest, "", false, "")
 			}
 		}
@@ -337,7 +363,7 @@ func (s *Store) evaluatePaneAlerts(ctx context.Context, now time.Time, recipient
 	if obs.busy && obs.permissionPrompt == "" && obs.limitDialog == "" {
 		if unchangedFor, ok := s.recordBusyChecksum(member.key, obs.checksum, now); ok && unchangedFor >= s.paneStallLimit() {
 			summary := fmt.Sprintf("Pane busy with unchanged output for %s.", unchangedFor.Round(time.Second))
-			for _, recipient := range recipients {
+			for _, recipient := range roster {
 				_ = s.deliverPaneAlert(ctx, now, recipient, member, paneAlertUnchangedOutput, obs.checksum, summary, false, "")
 			}
 		}

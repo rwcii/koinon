@@ -4188,8 +4188,10 @@ unavailable. Private diagnostics exclude raw credentials and message bodies.
   active session in the caller's repository. With no members, the stored list is the peer
   names of the active sessions that share the caller's launch ID. An empty launch ID stores
   an empty list. `member_idle` and `context_limit` go only to subscribers that stored the
-  member. `member_idle` is sent at most once per member in five minutes. Permission-prompt
-  pane watches stay repository-wide. `reset` takes no kind, repository, PR, or members. It
+  member. `member_idle` is sent at most once per member in five minutes, and that bound is
+  restored with the subscription row. Usage-limit dialogs, unsent input, and unchanged busy
+  output go only to subscribers that stored the member, on both the pane watcher and the hook
+  path. Permission-prompt pane watches stay repository-wide. `reset` takes no kind, repository, PR, or members. It
   replaces only an unreadable `monitor.subscriptions.v1` row with `{}` and records
   `monitor_subscriptions_reset`. A missing or readable row is refused with
   `monitor_row_readable` and left unchanged. Start and stop still refuse to replace an

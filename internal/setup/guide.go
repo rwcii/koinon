@@ -306,7 +306,9 @@ while fresh and for the current published name.
 - A team start with no members watches the sessions that share your launch ID. Name peer
   names or participant addresses to watch those sessions. member_idle and context_limit go
   only to subscribers that stored the member. member_idle is sent at most once per member
-  in five minutes. A saved row with no members watches nobody for those two alerts until
+  in five minutes, including after a restart. Usage-limit dialogs, unsent input, and
+  unchanged busy output follow that member list. Permission prompts stay repository-wide.
+  A saved row with no members watches nobody for those two alerts until
   you start again. koinon monitor reset replaces only an unreadable
   monitor.subscriptions.v1 row with an empty row. A readable row stays, and start and stop
   do not replace it.
