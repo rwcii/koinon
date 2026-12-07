@@ -10,6 +10,9 @@ into a dated release section when promoted to `main`.
 - Install plans and interactive install identify missing or outdated question hooks for already
   configured Claude, Codex, Grok and Antigravity families. Install repairs the question hook
   directly when the status line was declined (#963).
+- The source review and audit skills check decision records for unsupported clauses,
+  inspect permission ask lists, and flag requirements that contradict standing rules
+  or live tool contracts (#969).
 
 - The agent guide, primer, and shared skills no longer classify family auto-review as a
   refusal. The coordination skill explains how to verify existing approval before answering
