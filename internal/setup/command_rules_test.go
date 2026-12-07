@@ -25,8 +25,8 @@ var notAgentRun = [][]string{
 	{"install"}, {"uninstall"}, {"upgrade"}, {"import"}, {"setup"}, {"serve"}, {"mcp"},
 	{"link"}, {"remote"}, {"dashboard"}, {"maintainer"}, {"recover"}, {"hook"},
 	{"participant", "holder"}, {"sessions", "purge"}, {"context", "enable"},
-	// Optional coordinator launcher commands (docs/PERMISSIONS.md, PDR 002 Decision 2)
-	// and maintainer-only commands not run inside an agent's own task work.
+	// Coordinator/runner launcher commands stay out of ordinary agent default rules
+	// (PDR 003, Decision 4, 2026-12-07 follow-up).
 	{"preflight"}, {"claude"}, {"codex"}, {"grok"}, {"agy"}, {"opencode"}, {"deepseek"},
 }
 

@@ -823,9 +823,11 @@ terminal naming (PDR 001, Decision 1). DeepSeek keeps command registration witho
 `koinon setup grok` adds the user-scope `koinon` server with `grok mcp add --scope user`,
 reports the Grok Build version it saw, and offers to merge Koinon's default `[permission]
 allow` rules (Koinon tools, [review checkout cleanup](PERMISSIONS.md#review-checkout-cleanup)
-(#836), general read-only development commands (#930), and any listed whole-command project
+(#836), general development commands (#930), `WebSearch`/`WebFetch` (#933), and any listed whole-command project
 check rules (#902)) into `~/.grok/config.toml` (or `$GROK_HOME/config.toml`), preserving
-existing user rules and adding no language or tool prohibitions. You can also pass `--allow`
+existing user rules and adding no language or tool prohibitions. These merged rules apply in all
+workspaces and carry Grok's `*` glob and `WebFetch` limitations (see
+[PERMISSIONS.md](PERMISSIONS.md#grok-build) and PDR 003, Decision 4). You can also pass `--allow`
 flags to `koinon grok` at launch. Koinon supports Grok's default mode. A session
 served by Grok's leader process (`[cli] use_leader` on in Grok's configuration) is refused
 with `grok_leader_mode` (#254).

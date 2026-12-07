@@ -902,7 +902,11 @@ func showMissingPermissions(tell io.Writer, o Options, missing []string) {
 	}
 	if o.Family != "agy" {
 		if len(sharedMissing) > 0 {
-			fmt.Fprintf(tell, "%s: these permission rules let its sessions use Koinon without a prompt for each call:\n", o.Family)
+			if o.Family == "grok" {
+				fmt.Fprintf(tell, "grok: these permission rules apply in all workspaces (Grok's * globs can match flags such as -c/--output/difftool and WebFetch can send URL parameters; see docs/PERMISSIONS.md):\n")
+			} else {
+				fmt.Fprintf(tell, "%s: these permission rules let its sessions use Koinon without a prompt for each call:\n", o.Family)
+			}
 			for _, rule := range sharedMissing {
 				fmt.Fprintln(tell, "  "+rule)
 			}

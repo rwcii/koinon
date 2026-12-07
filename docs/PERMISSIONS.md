@@ -659,7 +659,11 @@ Koinon writes no `Bash` deny rules (any `Bash` deny rule causes Grok to prompt o
 commands such as `$(...)`, subshells, and control flow); Grok's built-in read-only list
 already covers `rg` and `grep` while excluding `rg --pre`, and Grok's daemon route or `auto`
 mode handles `find`. Koinon adds no `cp` or `sed` rule: a glob cannot keep a `cp` target inside
-`_handoff/`, and a `sed` script can write files with its `w` command (#961). You can also pass `--allow` flags at launch instead of writing
+`_handoff/`, and a `sed` script can write files with its `w` command (#961). Because
+`~/.grok/config.toml` applies in all workspaces and Grok uses `*` globs rather than regexes,
+these opt-in rules can match options such as `-c`, `difftool`, or `--output`, and `WebFetch`
+can send data in URL parameters (accepted for opt-in Grok defaults in PDR 003, Decision 4;
+shell redirection under `echo`/`head`/`jq` is tracked in #968). You can also pass `--allow` flags at launch instead of writing
 `config.toml`. Grok names MCP tools `<server>__<tool>`, so an individual rule is
 `MCPTool(koinon__inbox)`.
 The MCP syntax comes from Grok Build **1.0.50**'s documentation; the check-fact and read-only

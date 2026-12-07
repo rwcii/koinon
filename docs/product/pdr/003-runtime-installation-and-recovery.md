@@ -1107,6 +1107,31 @@ and Decision 6 gives what it then reports.
   - **Review when:** Grok adds regex or anchored permission rules, or domain-scoped `WebFetch`
     (native verification of shell output redirection under `Bash(echo *)`, `Bash(head *)`, and
     `Bash(jq *)` is tracked in #968).
+- **Follow-up (Chunk 02 polish: Grok user-wide disclosure, `notAgentRun` coordinator/runner exemptions, and `#937` advisory plan notes):**
+  - **Decided by:** Robert Capps.
+  - **Date:** 2026-12-07 05:21 UTC (decision board, revision 1, “Approved”).
+  - **Context:** Preflight `security` and `standards` lenses flagged three documentation/record
+    gaps: (1) surfacing Grok's accepted user-wide `*` glob and `WebFetch` limitations in the
+    terminal offer, `docs/PERMISSIONS.md`, and `docs/INSTALL.md`; (2) recording why
+    coordinator/runner commands (`preflight`, `claude`, `codex`, `grok`, `agy`, `opencode`,
+    `deepseek`) stay out of ordinary agent default rules (`notAgentRun` in
+    `internal/setup/command_rules_test.go`); and (3) recording `#937`'s advisory
+    `permissions_missing`/`permission_notes` design (keeping `current: true` because the person
+    may have declined the rules).
+  - **Decision:** Robert Capps's decision-board verdict was “Approved” (revision 1) on
+    “Approve one targeted polish commit on fix/961-guide-rules-cleanup for the 3 new Medium
+    findings and rerun preflight once for a 5/5 green receipt.” The approved terms state:
+    1. “Add a concise user-wide glob/`WebFetch` limitation disclosure to the Grok terminal offer
+       (`internal/setup/permissions.go`), `docs/PERMISSIONS.md`, and `docs/INSTALL.md`.”
+    2. “Record in PDR 003 Decision 4 (and cite in `command_rules_test.go`) that
+       coordinator/runner commands (`preflight`, `claude`, `codex`, `grok`, `agy`, `opencode`,
+       `deepseek`) stay out of ordinary agent default rules (`notAgentRun`).”
+    3. “Record `#937`'s advisory `permissions_missing`/`permission_notes` (`current: true`)
+       design in PDR 003 Decision 4 and update `definition-of-done.md:74-77` to match.”
+  - **Reason and scope:** Makes Grok's user-wide opt-in disclosure visible at the prompt and
+    records both `notAgentRun` and `#937`'s advisory plan contract in PDR 003. Scope is
+    `internal/setup`, `internal/install/plan.go`, `docs/PERMISSIONS.md`, `docs/INSTALL.md`,
+    and `docs/sprints/2026-12-06-unattended-agents/definition-of-done.md`.
 
 ### Alternatives Considered
 
@@ -1334,3 +1359,4 @@ the approval of a plan; the rest is shipped behavior the maintainer has not yet 
 | 2026-12-06 | Decision 4: record Robert Capps's approval of the chunk 02 rule list: Claude adds `koinon monitor` and drops the DeepSeek-only cycle rules; Grok adds read-only `git -C` forms and `sha256sum`; no `cp` rule (#961) |
 | 2026-12-06 | Decision 4: record Robert Capps's direction to add `koinon verdict exec` to the Grok and OpenCode default rules (#966) |
 | 2026-12-07 | Decision 4: record Robert Capps's approval dropping `git diff --check *` wildcards on Claude/OpenCode, recording the added review/check rules, and accepting Grok's `*` glob and `WebFetch` outgoing-URL limitations for opt-in defaults (#961, #930, #933, #937); amend earlier Grok launch-line and `git worktree prune` notes to match `~/.grok/config.toml` defaults |
+| 2026-12-07 | Decision 4: record Robert Capps's approval adding user-wide Grok glob/`WebFetch` disclosure, recording `notAgentRun` coordinator/runner exemptions, and recording `#937`'s advisory `permissions_missing`/`permission_notes` (`current: true`) plan design (#961, #937) |

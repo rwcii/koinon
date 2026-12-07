@@ -72,9 +72,11 @@ The text in view at each event, and its check:
   merge (#930, Work step 5).
   The `git -C PATH` form matches. #923's read-only pickup commands match.
 - Codex (#937): the rule `codexVerdictRule` already exists (`internal/setup/permissions.go:152,
-  528`). The gap is that `koinon install --plan` reports "current" when `$CODEX_HOME/rules/`
-  has no Koinon rules file. A test with a temporary Codex home without the file shows that the
-  plan reports the missing rule, and install writes it.
+  528`). `koinon install --plan` keeps `current: true` (because the person may have declined the
+  rules) and reports any configured family with missing recommended rules in
+  `permissions_missing` and unreadable rule files in `permission_notes` (advisory stderr `Note:`
+  lines in text mode; PDR 003, Decision 4, 2026-12-07 follow-up). Tests show the plan reports
+  both cases and install writes missing rules when accepted.
 - PDR 003 records the rule lists with the maintainer's words where they exist.
 
 ## Grok runs alone (chunk 04; acceptance 4)
