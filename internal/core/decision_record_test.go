@@ -176,11 +176,11 @@ func TestDecisionListRepository(t *testing.T) {
 			}
 		}
 	}
-	// An empty recipient list names the author, so the holder's own card is in mine with the card that names the holder.
+	// Mine lists cards that name the caller. An omitted recipient list does not
+	// name the author, so the holder's own card is absent (PDR 007, Decision 4).
 	page, err := s.DecisionList(ctx, f.holderKey, "mine", 0, 0)
-	if err != nil || len(page.Items) != 2 ||
-		page.Items[0].Reference != "REC-3" || page.Items[0].AuthorRepository != f.holder.Repository ||
-		page.Items[1].Reference != "REC-5" || page.Items[1].AuthorRepository != elsewhere.Repository {
+	if err != nil || len(page.Items) != 1 ||
+		page.Items[0].Reference != "REC-5" || page.Items[0].AuthorRepository != elsewhere.Repository {
 		t.Fatalf("mine: %+v %v", page, err)
 	}
 	// The unrelated rows before the second match must not count toward the limit.
