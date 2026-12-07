@@ -451,3 +451,62 @@ func TestPaneWatchUsesFreshActivityWhenScreenIsQuiet(t *testing.T) {
 		t.Fatalf("expected only a busy stall alert: %+v", alerts)
 	}
 }
+
+func TestClassifyGrokPaneDetectsAutoReviewDialogs(t *testing.T) {
+	blocked3 := strings.Join([]string{
+		"  ┃",
+		"  ┃  ›  Run synthetic publish check",
+		"  ┃  │ gh pr comment 123 --body-file /tmp/synthetic.md",
+		"  ┃",
+		"  ┃  Auto-review blocked this action: Publishing a PR comment is not covered by the user's request.",
+		"  ┃",
+		"  ┃  2 (●) Yes, proceed",
+		"  ┃  3 (○) No, reject (type to add feedback)",
+		"  ┃    (○) Yes, and don't ask again for anything (always-approve mode)",
+		"  ┃",
+		"",
+		"  2/3:select  │  Tab:next option  │  Ctrl+f:expand  │  Ctrl+c:cancel  │  Esc:scrollback",
+	}, "\n")
+
+	cantApprove4 := strings.Join([]string{
+		"  ┃",
+		"  ┃  ›  Push synthetic branch",
+		"  ┃  │ git push -u origin feat/synthetic",
+		"  ┃",
+		"  ┃  Auto-review can't approve this action on its own.",
+		"  ┃",
+		"  ┃  2 (●) Yes, proceed",
+		"  ┃  3 (○) No, reject (type to add feedback)",
+		"  ┃  4 (○) Never allow: git push -u origin feat/synthetic",
+		"  ┃    (○) Yes, and don't ask again for anything (always-approve mode)",
+		"  ┃",
+		"",
+		"  2/4:select  │  Tab:next option  │  Ctrl+f:expand  │  Ctrl+c:cancel  │  Esc:scrollback",
+	}, "\n")
+
+	for name, tc := range map[string]struct {
+		raw      string
+		wantOpts []string
+		wantCmd  string
+	}{
+		"blocked-3-options":      {blocked3, []string{"2", "3"}, "gh pr comment 123"},
+		"cant-approve-4-options": {cantApprove4, []string{"2", "3", "4"}, "git push -u origin feat/synthetic"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dlg := grokDialog(readCodexScreen(tc.raw))
+			if dlg.dialog.Digest == "" {
+				t.Fatalf("grokDialog missed %s", name)
+			}
+			if strings.Join(dlg.dialog.Options, ",") != strings.Join(tc.wantOpts, ",") {
+				t.Fatalf("options = %v, want %v", dlg.dialog.Options, tc.wantOpts)
+			}
+			obs := classifyGrokPane(tc.raw)
+			if obs.permissionPrompt == "" || !strings.Contains(obs.permissionPrompt, tc.wantCmd) {
+				t.Fatalf("classifyGrokPane permissionPrompt = %q, want command %q", obs.permissionPrompt, tc.wantCmd)
+			}
+			if obs.limitDialog != "" || obs.unsentInput != "" {
+				t.Fatalf("unexpected secondary observation: %+v", obs)
+			}
+		})
+	}
+}

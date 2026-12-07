@@ -50,10 +50,10 @@ var (
 	grokMenuRow = regexp.MustCompile(`^    (❯ |  )(/\S+)\s+(\S.*?)\s*$`)
 	// grokSessionLine is the notice of the session that /new started.
 	grokSessionLine = regexp.MustCompile(`^\s*Session (\S+), use /dashboard to switch between sessions\s*$`)
-	// grokOption is a numbered dialog option; (●) marks the selected one.
-	grokOption = regexp.MustCompile(`^\s*┃\s+([1-9]) \((●|○)\) (\S.*?)\s*$`)
-	// grokSelect is the dialog's footer, with its number of options.
-	grokSelect = regexp.MustCompile(`^\s*1/([1-9]):select\s`)
+	// grokOption is a dialog option row; numbered options carry 1-9, while always-approve rows omit a number.
+	grokOption = regexp.MustCompile(`^\s*┃\s+(?:([1-9])\s+)?\((●|○)\)\s+(\S.*?)\s*$`)
+	// grokSelect is the dialog's footer, with its selectable number range (e.g. 1/3 or 2/4).
+	grokSelect = regexp.MustCompile(`^\s*([1-9])/([1-9]):select\s`)
 	// grokRuleLine is a full-width rule; the menu's upper rule carries its count of matches.
 	grokRuleLine = regexp.MustCompile(`^─{10,}(?:\d+─)?$`)
 )
@@ -155,16 +155,17 @@ type grokApproval struct {
 func grokDialog(c codexScreen) grokApproval {
 	screen := grokLines(c)
 	footer := -1
-	n := ""
+	lo, hi := 0, 0
 	for i := len(screen) - 1; i >= 0; i-- {
 		if line := strings.TrimSpace(screen[i]); line != "" {
 			if m := grokSelect.FindStringSubmatch(screen[i]); m != nil {
-				footer, n = i, m[1]
+				footer = i
+				lo, hi = int(m[1][0]-'0'), int(m[2][0]-'0')
 			}
 			break
 		}
 	}
-	if footer < 0 {
+	if footer < 0 || lo > hi {
 		return grokApproval{}
 	}
 	end := footer - 1
@@ -176,23 +177,30 @@ func grokDialog(c codexScreen) grokApproval {
 		start--
 	}
 	var lines, options []string
+	optRows := 0
 	for _, raw := range screen[start+1 : end+1] {
 		if m := grokOption.FindStringSubmatch(raw); m != nil {
-			options = append(options, m[1])
-			lines = append(lines, m[1]+". "+m[3])
+			optRows++
+			if m[1] != "" {
+				options = append(options, m[1])
+				lines = append(lines, m[1]+". "+m[3])
+			} else {
+				lines = append(lines, m[3])
+			}
 			continue
 		}
 		line := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(raw), "┃"))
 		if line == "" {
 			continue
 		}
-		if len(options) > 0 {
+		if optRows > 0 {
 			lines[len(lines)-1] += " " + line // a wrapped option
 			continue
 		}
 		lines = append(lines, line)
 	}
-	if len(options) == 0 || n != string(rune('0'+len(options))) || len(lines) == len(options) {
+	wantNumbered := hi - lo + 1
+	if len(options) != wantNumbered || options[0] != string(rune('0'+lo)) || options[len(options)-1] != string(rune('0'+hi)) || len(lines) <= optRows {
 		return grokApproval{}
 	}
 	sum := sha256.Sum256([]byte(strings.Join(lines, "\n")))

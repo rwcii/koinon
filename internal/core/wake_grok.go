@@ -136,14 +136,74 @@ func (s *Store) wakeGrok(ctx context.Context, session Session, notice string) wa
 	if _, err := h.tmux(ctx, socket, "send-keys", "-t", pane, "Enter"); err != nil {
 		return uncertain("pane_submission_unconfirmed")
 	}
-	for attempt := 0; attempt < 5; attempt++ {
-		time.Sleep(100 * time.Millisecond)
-		screen, err = h.tmux(ctx, socket, "capture-pane", "-p", "-J", "-t", pane)
-		if err == nil && grokSubmitted(screen, notice) {
-			return accepted()
+	const maxSubmitTries = 3
+	for try := 1; try <= maxSubmitTries; try++ {
+		for attempt := 0; attempt < 5; attempt++ {
+			time.Sleep(100 * time.Millisecond)
+			screen, err = h.tmux(ctx, socket, "capture-pane", "-p", "-J", "-t", pane)
+			if err == nil && grokSubmitted(screen, notice) {
+				return accepted()
+			}
+		}
+		if try == maxSubmitTries {
+			break
+		}
+		if err != nil {
+			continue
+		}
+		text, below, found := grokComposer(screen)
+		if !found || text == "" {
+			continue
+		}
+		if err := checkPaneMode(ctx, h, socket, pane); err != nil {
+			return uncertain("pane_submission_unconfirmed")
+		}
+		if grokHasAcceptSuggestion(below) {
+			if _, err := h.tmux(ctx, socket, "send-keys", "-t", pane, "Tab"); err != nil {
+				return uncertain("pane_submission_unconfirmed")
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+		if _, err := h.tmux(ctx, socket, "send-keys", "-t", pane, "Enter"); err != nil {
+			return uncertain("pane_submission_unconfirmed")
+		}
+	}
+	if err == nil {
+		if text, _, found := grokComposer(screen); found && text != "" && strings.HasPrefix(text, "Koinon inbox ") {
+			s.emitGrokUnsentWakeAlert(ctx, session, notice)
+			return wakeResult{State: "failed", Reason: "pane_wake_unsent"}
 		}
 	}
 	return uncertain("pane_submission_unconfirmed")
+}
+
+func (s *Store) emitGrokUnsentWakeAlert(ctx context.Context, session Session, notice string) {
+	if session.Repository == "" {
+		return
+	}
+	member := watchedMember{
+		key:        Key{Family: session.Family, ID: session.ID},
+		peer:       session.Name,
+		address:    session.Address,
+		holdsAddr:  session.HoldsAddress,
+		repository: session.Repository,
+	}
+	var targets []Key
+	for _, r := range s.paneAlertRecipients(ctx, session.Repository) {
+		if !isPaneAlertRecipient(member, r) {
+			targets = append(targets, r)
+		}
+	}
+	recipients := s.paneRosterRecipients(targets, member)
+	if len(recipients) == 0 {
+		return
+	}
+	now := s.now()
+	digest := paneDigest(notice)
+	summary := "Grok wake notice stayed unsent in the input box after 3 tries."
+	for _, recipient := range recipients {
+		_ = s.deliverPaneAlert(ctx, now, recipient, member, paneAlertUnsentInput, digest, summary, false, "")
+	}
 }
 
 // hostTools are the store's process and tmux readers, for pane proof and cycle adapters. Its
@@ -239,9 +299,15 @@ func provenPane(ctx context.Context, h hostTools, pid, start int64, socket, pane
 	return panePID, nil
 }
 
-// grokGhostSuggestion reports whether the shortcut bar below Grok's input box shows a pure
-// ghost prompt suggestion (Grok Build 1.0.100 prompt_suggestions: "Tab/→:accept suggestion"
-// with no "Enter:send" or "Enter:queue" indicator for typed user input, #932).
+func grokHasAcceptSuggestion(below []string) bool {
+	for _, line := range below {
+		if strings.Contains(strings.ToLower(line), "accept suggestion") {
+			return true
+		}
+	}
+	return false
+}
+
 func grokGhostSuggestion(below []string) bool {
 	hasSuggestion := false
 	for _, line := range below {
@@ -256,10 +322,6 @@ func grokGhostSuggestion(below []string) bool {
 	return hasSuggestion
 }
 
-// grokComposer reads Grok's input box: the last line that starts with the box border and the
-// prompt mark, and every bordered continuation line below it up to the bottom border. It
-// returns the box's user-typed text (empty when the box holds only a ghost prompt suggestion),
-// the lines below the box, and whether a box was found.
 func grokComposer(screen string) (text string, below []string, found bool) {
 	lines := strings.Split(strings.TrimRight(screen, "\n"), "\n")
 	for i := len(lines) - 1; i >= 0; i-- {
@@ -278,10 +340,11 @@ func grokComposer(screen string) (text string, below []string, found bool) {
 			parts = append(parts, strings.TrimSpace(strings.TrimSuffix(continuation, "│")))
 		}
 		belowLines := lines[j:]
-		if grokGhostSuggestion(belowLines) {
+		joined := strings.TrimSpace(strings.Join(parts, "\n"))
+		if grokGhostSuggestion(belowLines) && !strings.HasPrefix(joined, "Koinon inbox ") {
 			return "", belowLines, true
 		}
-		return strings.TrimSpace(strings.Join(parts, "\n")), belowLines, true
+		return joined, belowLines, true
 	}
 	return "", nil, false
 }

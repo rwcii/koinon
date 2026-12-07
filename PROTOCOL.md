@@ -1929,11 +1929,12 @@ it waits with `tmux_unavailable`. Before reading or typing into the pane it chec
 `#{pane_in_mode}` on the same tmux socket; when the pane is in a mode such as copy mode, it
 sends nothing, waits with `pane_in_mode`, and retries with normal backoff (#871). It then reads the pane and types only when Grok
 is idle: every line of the last input box (`│ ❯` and its bordered continuation lines) is
-empty, no line is the running-turn status (a spinner glyph that ends with `[stop]`), and no
+empty (a ghost suggestion footer `Tab/→:accept suggestion` without `Enter:send` or `Enter:queue`
+is treated as empty only when the box does not already hold Koinon's wake notice), no line is the running-turn status (a spinner glyph that ends with `[stop]`), and no
 line below the box shows a cancel shortcut (Grok Build 1.0.50 keeps the box empty during a
-turn; conversation text that mentions `[stop]` does not count). Otherwise it waits with `receiver_busy`. It sends the notice with `send-keys -l`, rechecks the pane mode, and
-then sends Enter, nothing else. When typing the notice or checking the pane mode before Enter fails, it sends no Enter and records `uncertain` with `pane_enter_not_sent` (#842); typed text can stay in the input box, the attempt uses none of the four notices, and a later attempt that sees the retained text waits as `receiver_busy`. It records `notified` only when a second read after Enter shows the box empty
-and the notice as a submitted prompt (`❯ NOTICE`); otherwise (including when sending Enter fails) `uncertain` with
+turn; conversation text that mentions `[stop]` does not count). Otherwise it waits with `receiver_busy`. For Grok targets, the content-free wake notice ends with `"Read your Koinon inbox and do the work that its messages ask for."` (#953). It sends the notice with `send-keys -l`, rechecks the pane mode, and
+then sends Enter. When typing the notice or checking the pane mode before Enter fails, it sends no Enter and records `uncertain` with `pane_enter_not_sent` (#842); typed text can stay in the input box, the attempt uses none of the four notices, and a later attempt that sees the retained text waits as `receiver_busy`. After Enter, it checks whether the notice left the input box: if the box still holds the notice, it retries up to 3 total attempts (sending `Tab` then `Enter` when the footer shows `accept suggestion`, or `Enter` otherwise). It records `notified` only when a read after Enter shows the box empty
+and the notice as a submitted prompt (`❯ NOTICE`). If the notice still sits in the input box after 3 attempts, it records `failed` with `pane_wake_unsent` (stopping automatic retries for that attempt) and sends an `unsent_input` `pane_alert` to subscribed team monitors (#932); otherwise (including when sending Enter fails) it records `uncertain` with
 `pane_submission_unconfirmed`. A directly started Grok session has no host record and gets
 no pane wake. Leader mode stays refused.
 
@@ -2059,7 +2060,9 @@ message that is not yet due leaves that message's count and wait unchanged. Afte
 minutes for a read. When the wait ends and it is still not handled, it gets `delivery_reason`
 `not_read` and a new notice; the adapters' busy check defers that notice without counting it.
 Results that never reach the agent (`waiting` reasons and `pane_enter_not_sent`) keep the
-backoff above and do not count.
+backoff above and do not count. A `failed` delivery (such as Grok `pane_wake_unsent`, #932)
+records its fixed `delivery_reason` and clears `wake_next_at` so it does not keep retrying
+automatically.
 
 A Codex turn that fails reports the fixed code of `codex_error_info` from the rollout on the
 idle activity observation as `turn_error`: `server_overloaded`, `usage_limit_exceeded`,
