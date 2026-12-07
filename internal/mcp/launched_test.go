@@ -201,6 +201,7 @@ INSERT INTO conversation_parents (conversation_id, parent_id) VALUES
 		{"synthetic-agy-sub-nullparent", "peers", map[string]any{}},
 		{"synthetic-agy-sub-parents", "peers", map[string]any{}},
 		{"synthetic-agy-sub-libstate", "library_state", map[string]any{}},
+		{"synthetic-agy-sub-missingrow", "peers", map[string]any{}},
 	} {
 		subMeta := map[string]any{"antigravity.google/conversation_id": sub.id}
 		if reply, isError := h.tool(sub.tool, sub.args, subMeta); isError {

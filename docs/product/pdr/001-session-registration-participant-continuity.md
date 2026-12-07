@@ -207,10 +207,10 @@ flag stays set. A sub-agent has its own peer name and sends and receives by it. 
 hold or qualify for a participant: `assignNames` releases any address it holds, succession
 refuses it with `subagent`, and `ChooseHolder` refuses it with `not_participant`. Koinon detects sub-agents for Codex (via `x-codex-turn-metadata.thread_source`), Antigravity
 (via read-only lookup of `parent_conversation_id`/`nesting_depth` in `conversation_summaries` or
-`parent_id` in `conversation_parents` of `$HOME/.gemini/antigravity-cli/conversation_summaries.db`;
-native proof on Antigravity CLI `1.5.24`, defect fix under Decision 2, #934), and OpenCode (via
+`parent_id` in `conversation_parents` of `$HOME/.gemini/antigravity-cli/conversation_summaries.db`,
+covered by synthetic fixture tests in `internal/mcp/launched_test.go`, defect fix under Decision 2, #934), and OpenCode (via
 read-only lookup of `parent_id` in the `session` table of `$XDG_DATA_HOME/opencode/opencode.db`,
-default `$HOME/.local/share/opencode/opencode.db`; native proof on OpenCode `1.18.35`, defect
+default `$HOME/.local/share/opencode/opencode.db`, covered by synthetic fixture tests in `internal/mcp/launched_test.go`, defect
 fix under Decision 2, #935).
 
 Grok Build runs a sub-agent's tool calls through the parent's MCP server with the parent's

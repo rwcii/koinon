@@ -88,18 +88,37 @@ func codexSubagent(meta map[string]json.RawMessage) bool {
 type subagentStatus uint8
 
 const (
-	subagentUnknown subagentStatus = iota
+	subagentNoDB subagentStatus = iota
+	subagentUnknown
 	subagentNo
 	subagentYes
 )
 
+func checkOwnedDB(path string) (exists bool, ok bool) {
+	if _, err := os.Lstat(path); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return false, false
+		}
+		return true, false
+	}
+	f, err := platform.OpenOwned(path)
+	if err != nil {
+		return true, false
+	}
+	f.Close()
+	return true, true
+}
+
 func agySubagentStatus(ctx context.Context, home, conversationID string) subagentStatus {
-	if home == "" || conversationID == "" {
-		return subagentUnknown
+	if !filepath.IsAbs(home) || conversationID == "" {
+		return subagentNoDB
 	}
 	path := filepath.Join(home, ".gemini", "antigravity-cli", "conversation_summaries.db")
-	info, err := os.Stat(path)
-	if err != nil || info.IsDir() {
+	exists, ok := checkOwnedDB(path)
+	if !exists {
+		return subagentNoDB
+	}
+	if !ok {
 		return subagentUnknown
 	}
 	u := url.URL{
@@ -139,18 +158,23 @@ func agySubagentStatus(ctx context.Context, home, conversationID string) subagen
 
 func openCodeSubagentStatus(ctx context.Context, xdgDataHome, home, sessionID string) subagentStatus {
 	if sessionID == "" {
-		return subagentUnknown
+		return subagentNoDB
 	}
 	dataRoot := xdgDataHome
 	if dataRoot == "" {
-		if home == "" {
-			return subagentUnknown
+		if !filepath.IsAbs(home) {
+			return subagentNoDB
 		}
 		dataRoot = filepath.Join(home, ".local", "share")
+	} else if !filepath.IsAbs(dataRoot) {
+		return subagentNoDB
 	}
 	path := filepath.Join(dataRoot, "opencode", "opencode.db")
-	info, err := os.Stat(path)
-	if err != nil || info.IsDir() {
+	exists, ok := checkOwnedDB(path)
+	if !exists {
+		return subagentNoDB
+	}
+	if !ok {
 		return subagentUnknown
 	}
 	u := url.URL{
@@ -177,6 +201,17 @@ func openCodeSubagentStatus(ctx context.Context, xdgDataHome, home, sessionID st
 		return subagentYes
 	}
 	return subagentNo
+}
+
+func (s *server) hasOtherTopLevelSession(caller core.Key) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for k := range s.sessions {
+		if k.Family == caller.Family && k.ID != caller.ID && !s.subagents[k] {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *server) isSubagent(ctx context.Context, caller core.Key, meta map[string]json.RawMessage) bool {
@@ -209,7 +244,7 @@ func (s *server) isSubagent(ctx context.Context, caller core.Key, meta map[strin
 			case <-ctx.Done():
 			}
 		}
-		if status == subagentNo {
+		if status == subagentNo || status == subagentNoDB {
 			s.mu.Lock()
 			if s.subagents == nil {
 				s.subagents = map[core.Key]bool{}
@@ -218,8 +253,14 @@ func (s *server) isSubagent(ctx context.Context, caller core.Key, meta map[strin
 				s.subagents[caller] = false
 			}
 			s.mu.Unlock()
+			return false
 		}
-		return status == subagentYes
+		if status == subagentYes {
+			return true
+		}
+		// When the host DB exists but this conversation's row is not yet confirmed top-level,
+		// fail closed if another top-level session of this family already holds this server.
+		return s.hasOtherTopLevelSession(caller)
 	default:
 		return false
 	}
