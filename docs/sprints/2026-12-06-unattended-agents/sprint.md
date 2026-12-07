@@ -39,7 +39,7 @@ every file under it.
 
 | Group | Chunks | Reason |
 | --- | --- | --- |
-| 1 | 01, 02, 03, 06 | No dependencies. Chunk 06 writes the monitor text in items 1 and 4 of the coordinate skill, so it is not dispatched beside chunk 01 while both change that file. Their other owned items do not overlap |
+| 1 | 01, 02, 03 | No dependencies. Chunk 06 is not in this group: it follows chunk 01 for items 1 and 4 of `agents/skills/coordinate/SKILL.md`, and it may run beside 02 and 03 |
 | 2 | 04, 05 | 05 needs 01's `/v1/sessions/registered` route for its OpenCode hook. 04: Needs 02's Grok rules for its live check and 06's alert path; adds to PDR 002 after 06 |
 | 3 | 07, 08 | 07 changes `wake.go` and `pane_watch.go` after 04; 08 shortens the text that 01, 02, 03, 05 and 06 write |
 | 4 | 09 | Measures the test time after every other chunk |

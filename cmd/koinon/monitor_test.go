@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"slices"
 	"testing"
 )
 
@@ -20,5 +21,16 @@ func TestMonitorCommandUsage(t *testing.T) {
 		if !errors.As(err, &usage) || usage.code != "invalid_request" || out.Len() != 0 {
 			t.Errorf("%v: err=%v out=%q", args, err, out.String())
 		}
+	}
+}
+
+func TestMonitorStartForwardsMembers(t *testing.T) {
+	named, _, err := parseMonitorCommand([]string{"team", "start", "alice", "bob", "--as", "codex:synthetic"}, t.TempDir())
+	if err != nil || named.Action != "start" || named.Kind != "team" || !slices.Equal(named.Members, []string{"alice", "bob"}) {
+		t.Fatalf("named start: %+v %v", named, err)
+	}
+	plain, _, err := parseMonitorCommand([]string{"team", "start", "--as", "codex:synthetic"}, t.TempDir())
+	if err != nil || plain.Action != "start" || len(plain.Members) != 0 {
+		t.Fatalf("start with no names: %+v %v", plain, err)
 	}
 }
