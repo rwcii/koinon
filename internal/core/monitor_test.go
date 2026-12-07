@@ -2523,3 +2523,32 @@ func TestFutureIdleBoundDoesNotSuppress(t *testing.T) {
 		t.Fatalf("idle after a future bound: %d", len(got))
 	}
 }
+
+func TestEarlierIdleNowKeepsNewerBound(t *testing.T) {
+	ctx := context.Background()
+	s, err := openStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	later := time.Date(2026, 12, 6, 12, 0, 1, 0, time.UTC)
+	earlier := later.Add(-time.Second)
+	now := later
+	s.now = func() time.Time { return now }
+	repo := testRepo(t)
+	team := registerLaunchCohort(t, s, "codex", "order", 2, repo)
+	coord := Key{Family: team[0].Family, ID: team[0].ID}
+	if _, err := s.MonitorManage(ctx, MonitorRequest{Caller: coord, Action: "start", Kind: "team", Members: []string{team[1].Name}}); err != nil {
+		t.Fatal(err)
+	}
+	member := watchedMember{key: Key{Family: team[1].Family, ID: team[1].ID}, peer: team[1].Name, repository: repo}
+	s.deliverMemberIdleAlert(ctx, later, coord, member, "busy", ObservedValue{State: "idle", At: later.UnixMilli()})
+	if got := memberIdleAlerts(t, s, coord); len(got) != 1 {
+		t.Fatalf("first idle: %d", len(got))
+	}
+	now = earlier
+	s.deliverMemberIdleAlert(ctx, earlier, coord, member, "busy", ObservedValue{State: "idle", At: earlier.UnixMilli()})
+	if got := memberIdleAlerts(t, s, coord); len(got) != 1 {
+		t.Fatalf("earlier now erased the newer bound: %d", len(got))
+	}
+}

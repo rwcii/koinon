@@ -1008,7 +1008,9 @@ func (s *Store) subscriberWatchesMember(subscriber Key, member watchedMember) bo
 
 func (s *Store) forgetExpiredIdleLocked(now time.Time) {
 	for k, at := range s.monitor.idleAlertAt {
-		if at.After(now) || !now.Before(at.Add(memberIdleAlertWindow)) {
+		// A later bound stays. Deleting it would let this earlier delivery send
+		// member_idle again. Restore drops a bound later than the current time.
+		if !now.Before(at.Add(memberIdleAlertWindow)) {
 			delete(s.monitor.idleAlertAt, k)
 		}
 	}
@@ -1091,6 +1093,9 @@ func (s *Store) deliverMemberIdleAlert(ctx context.Context, now time.Time, recip
 	// A failed send leaves the window open so the next transition can retry.
 	s.monitor.idleSend.Lock()
 	defer s.monitor.idleSend.Unlock()
+	// Use the clock after this lock. A sample from before the wait would treat
+	// a bound stored by the delivery that ran first as later than now.
+	now = s.now()
 	newIdle := activity.State == "idle" && prevActivity == "busy"
 	if newIdle && !s.memberIdleOpen(recipient, member.key, now) {
 		return

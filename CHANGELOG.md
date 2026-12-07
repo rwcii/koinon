@@ -39,7 +39,11 @@ into a dated release section when promoted to `main`.
   after a daemon restart and after another subscription is pruned.
   The inbox row and that five-minute bound commit in one transaction. A failed bound
   write stores neither, so the next busy-to-idle transition sends the alert.
-  A stored bound later than the current time is dropped.
+  Restore drops a stored bound later than the current time. A delivery does not
+  delete a newer bound. The MCP `monitor` tool takes `members` on team start and
+  the action `reset`, and each monitor result includes `team_members`. A release
+  that does not store these fields rewrites the row without them. The next restore
+  then fills the launch cohort.
   Permission-prompt watches stay repository-wide. `koinon monitor reset` replaces an
   unreadable `monitor.subscriptions.v1` row with an empty row and records
   `monitor_subscriptions_reset`. A missing or readable row is refused with

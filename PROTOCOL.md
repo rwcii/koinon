@@ -1559,7 +1559,10 @@ stores `members`, the peer names or participant addresses that member alerts use
 `member_keys`, the `family/id` of the session that held each peer name at start.
 An empty key means that `members` entry is a participant address (#952).
 The row also stores `idle`, an array of `{recipient, member, at}` for `member_idle`
-bounds still inside five minutes. A bound later than the current time is dropped.
+bounds still inside five minutes. Restore drops a bound later than the current time.
+A delivery does not delete a newer bound. A release that does not store `members`,
+`member_keys` or `idle` rewrites the row without those fields. Restore then treats
+that row as an older row and fills the launch cohort.
 A subscription prune keeps that array. A row with no
 `members` field is an older row: restore fills the subscriber's launch cohort and rewrites
 the row. If that read fails, restore drops that entry and keeps the other subscriptions.
@@ -2954,7 +2957,8 @@ decision routes, refuse any other argument by name and call those routes.
 `context_cycle_status`, `context_cycle_ready`, `context_cycle_pickup` and `context_cycle_orient`
 call the cycle routes, `context_show`, `context_set`, `context_enable`, `context_threshold` and
 `context_model_threshold` call the context routes (both described above), and `monitor`
-(`action`, `kind`, optional `repo`, `pr`) calls `POST /v1/monitor` ([Push monitors](#push-monitors-892)).
+(`action` of `start`, `stop`, `list` or `reset`, `kind`, optional `repo`, `pr` and
+`members`) calls `POST /v1/monitor` ([Push monitors](#push-monitors-892)).
 They take no model-supplied consumer or caller identity. A tool
 error is a result with `isError` and a JSON text `{"ok": false, "code": ...}`: the daemon's code,
 `daemon_unavailable`, `identity_unavailable`, `grok_leader_mode`, `invalid_arguments` or `unknown_tool`, with the

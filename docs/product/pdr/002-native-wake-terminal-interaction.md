@@ -3,7 +3,7 @@ pdr: "002"
 title: "Native Wake and Terminal Interaction"
 status: draft
 created: "2026-10-12"
-updated: "2026-12-05"
+updated: "2026-12-07"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -579,8 +579,10 @@ A cycled agent resumes with its participant address, claims and handoff.
   the window is not sent, and there is no timer. The inbox row and the bound commit in one
   transaction, and the bound is restored after a restart and after a subscription prune.
   A failed bound write stores neither, so the next busy-to-idle transition can retry inside
-  the window. A stored bound later than the current time is dropped, so a clock step does
-  not keep the alert closed for longer than five minutes. A name must match one active session: `unknown_member` or `ambiguous_member`.
+  the window. Restore drops a stored bound later than the current time, so a clock
+  step does not keep the alert closed after a restart. A delivery does not delete a
+  newer bound, so an earlier observation does not send `member_idle` again inside the
+  window. A name must match one active session: `unknown_member` or `ambiguous_member`.
   A repeated name, an empty name, a name longer than 256 bytes, or a name that contains a
   C0 control or DEL is an invalid request, so a malformed name is not stored. Surrounding
   whitespace is removed. The subscription stores the session that held a peer name at start.
@@ -649,3 +651,4 @@ current practice. This record remains a draft.
 | 2026-12-05 | Decision 5: record agents' design for persisted, lifetime-token-fenced push-monitor subscriptions (`settings` `monitor.subscriptions.v1`, schema 42, removal on `Store.deleteSession`) and deduplicated `pr_error` fetch notices (#941) |
 | 2026-12-05 | Decision 5: record best-effort push-monitor restore, including an unreadable `monitor.subscriptions.v1` row that stays unchanged and does not block registration or session deletion, and lazy mint of an empty `lifetime_token` on the next registration or monitor operation (#941) |
 | 2026-12-06 | Decision 5: record agents' design for a team monitor that stores its members and alerts only on them, at most one `member_idle` per member in five minutes, and for `koinon monitor reset` replacing only an unreadable `monitor.subscriptions.v1` row (#952, #946) |
+| 2026-12-07 | Decision 5: a delivery keeps a newer `member_idle` bound, and restore drops a bound later than the current time (#952, #946) |
