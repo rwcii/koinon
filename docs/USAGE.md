@@ -920,11 +920,13 @@ cycle summary), run `koinon cycle-orient --as FAMILY:ID` or call MCP `context_cy
   refusing startup; after a restart, check active subscriptions with MCP `monitor` action
   `list` or `koinon monitor list --as FAMILY:ID` and subscribe again if
   missing. A team start stores the members it watches. Name peer names or participant addresses.
-  With no names, the members are the sessions that share the caller's launch ID. A session
-  with no launch ID, and a saved row that has no members field, watches nobody for
-  `member_idle`, `context_limit`, usage-limit dialogs, unsent input, or unchanged busy
-  output until start is run again. Those alerts go only to subscribers that stored the
-  member. `member_idle` is sent at most once per member in five minutes, including after a
+  With no names, the members are the sessions that share the caller's launch ID. The
+  subscription stores the session that held each name. A later session that receives the
+  name is not watched until start is run again. A saved row with no members field is an
+  older row: restore fills that subscriber's launch cohort. A session with no launch ID,
+  and a saved row whose member list is empty, watches nobody for `member_idle`,
+  `context_limit`, usage-limit dialogs, unsent input, or unchanged busy output until
+  start is run again. Those alerts go only to subscribers that stored the member. `member_idle` is sent at most once per member in five minutes, including after a
   daemon restart. A name that matches no active session is `unknown_member`, and a name
   that matches more than one is `ambiguous_member`. Permission-prompt watches stay
   repository-wide. `koinon monitor reset` replaces only an unreadable

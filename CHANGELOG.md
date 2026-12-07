@@ -26,11 +26,14 @@ into a dated release section when promoted to `main`.
   new hook.
 - A team monitor stores the members it watches: peer names or participant addresses given
   to `koinon monitor team start`, or the sessions that share the subscriber's launch ID
-  when none are named. A session with no launch ID, and a saved row with no members field,
-  watches nobody for `member_idle`, `context_limit`, usage-limit dialogs, unsent input,
-  or unchanged busy output until start is run again. Those alerts go only to subscribers
-  that stored the member, and `member_idle` is sent at most once per member in five
-  minutes, including after a daemon restart and after another subscription is pruned.
+  when none are named. It stores the session that held each name at start. A later session
+  that receives the name is not watched until start is run again. A saved row with no
+  members field is an older row: restore fills that subscriber's launch cohort. A session
+  with no launch ID, and a saved row whose member list is empty, watches nobody for
+  `member_idle`, `context_limit`, usage-limit dialogs, unsent input, or unchanged busy
+  output until start is run again. Those alerts go only to subscribers that stored the
+  member, and `member_idle` is sent at most once per member in five minutes, including
+  after a daemon restart and after another subscription is pruned.
   The inbox row and that five-minute bound commit in one transaction. A failed bound
   write stores neither, so the next busy-to-idle transition sends the alert.
   Permission-prompt watches stay repository-wide. `koinon monitor reset` replaces an

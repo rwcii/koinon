@@ -100,17 +100,22 @@ type teamMonitorKey struct {
 }
 
 type persistedTeamMonitor struct {
-	Subscriber    Key      `json:"subscriber"`
-	Repo          string   `json:"repo"`
-	LifetimeToken string   `json:"lifetime_token,omitempty"`
-	Members       []string `json:"members,omitempty"`
+	Subscriber    Key    `json:"subscriber"`
+	Repo          string `json:"repo"`
+	LifetimeToken string `json:"lifetime_token,omitempty"`
+	// Members is nil when an older row has no members field. An empty slice is
+	// an explicit empty roster.
+	Members    *[]string `json:"members,omitempty"`
+	MemberKeys []string  `json:"member_keys,omitempty"`
 }
 
-// teamSub is one session's team subscription: its lifetime token and the stored
-// member names (peer names or participant addresses).
+// teamSub is one session's team subscription: its lifetime token, the stored
+// member names, and the session key for each name. A key is family/id. An
+// empty key is a name stored before keys existed.
 type teamSub struct {
 	token   string
 	members []string
+	keys    []string
 }
 
 type persistedPRMonitor struct {
@@ -301,13 +306,13 @@ func (s *Store) pruneMonitorMemoryForDeletedToken(k Key, deletedToken string) {
 func buildMonitorSnapshot(team map[teamMonitorKey]teamSub, prs map[prMonitorKey]*prMonitorSub) persistedMonitorSubscriptions {
 	var out persistedMonitorSubscriptions
 	for k, sub := range team {
-		members := append([]string(nil), sub.members...)
-		slices.Sort(members)
+		names, keys := sortMemberPairs(sub.members, sub.keys)
 		out.Team = append(out.Team, persistedTeamMonitor{
 			Subscriber:    k.subscriber,
 			Repo:          k.repo,
 			LifetimeToken: sub.token,
-			Members:       members,
+			Members:       &names,
+			MemberKeys:    keys,
 		})
 	}
 	slices.SortFunc(out.Team, func(a, b persistedTeamMonitor) int {
@@ -461,9 +466,14 @@ func (s *Store) loadMonitorSubscriptionsLocked(ctx context.Context) error {
 			pruned = true
 			continue
 		}
-		members := append([]string(nil), entry.Members...)
-		slices.Sort(members)
-		teamSubs[teamMonitorKey{subscriber: entry.Subscriber, repo: entry.Repo}] = teamSub{token: info.token, members: members}
+		names, keys, fill, err := s.rosterFromSavedLocked(ctx, entry)
+		if err != nil {
+			return err
+		}
+		if fill {
+			pruned = true
+		}
+		teamSubs[teamMonitorKey{subscriber: entry.Subscriber, repo: entry.Repo}] = teamSub{token: info.token, members: names, keys: keys}
 	}
 	for _, entry := range saved.PR {
 		info, ok := active[entry.Subscriber]
@@ -544,12 +554,12 @@ func (s *Store) MonitorManage(ctx context.Context, req MonitorRequest) (MonitorR
 			}
 			k := teamMonitorKey{subscriber: req.Caller, repo: session.Repository}
 			if req.Action == "start" {
-				members, err := s.resolveTeamMembersLocked(ctx, session, req.Members)
+				members, keys, err := s.resolveTeamMembersLocked(ctx, session, req.Members)
 				if err != nil {
 					return MonitorResult{}, err
 				}
 				existing, ok := s.monitor.teamSubs[k]
-				if !ok || existing.token != token || !slices.Equal(existing.members, members) {
+				if !ok || existing.token != token || !slices.Equal(existing.members, members) || !slices.Equal(existing.keys, keys) {
 					nextTeam := make(map[teamMonitorKey]teamSub, len(s.monitor.teamSubs)+1)
 					for tk, sub := range s.monitor.teamSubs {
 						if tk.subscriber == req.Caller && (sub.token != token || tk.repo != session.Repository) {
@@ -557,7 +567,7 @@ func (s *Store) MonitorManage(ctx context.Context, req MonitorRequest) (MonitorR
 						}
 						nextTeam[tk] = sub
 					}
-					nextTeam[k] = teamSub{token: token, members: members}
+					nextTeam[k] = teamSub{token: token, members: members, keys: keys}
 					if err := s.writeMonitorSubscriptionsLocked(ctx, s.snapshotLocked(nextTeam, s.monitor.prSubs)); err != nil {
 						return MonitorResult{}, err
 					}
@@ -798,12 +808,47 @@ type repoMember struct {
 	peer    string
 	address string
 	launch  string
+	family  string
+	id      string
+}
+
+func memberKey(family, id string) string {
+	return family + "/" + id
+}
+
+func sortMemberPairs(names, keys []string) ([]string, []string) {
+	type pair struct{ name, key string }
+	pairs := make([]pair, len(names))
+	for i, name := range names {
+		key := ""
+		if i < len(keys) {
+			key = keys[i]
+		}
+		pairs[i] = pair{name, key}
+	}
+	slices.SortFunc(pairs, func(a, b pair) int {
+		if c := strings.Compare(a.name, b.name); c != 0 {
+			return c
+		}
+		return strings.Compare(a.key, b.key)
+	})
+	outNames := make([]string, len(pairs))
+	outKeys := make([]string, len(pairs))
+	for i, p := range pairs {
+		outNames[i] = p.name
+		outKeys[i] = p.key
+	}
+	if len(keys) != len(names) {
+		return outNames, nil
+	}
+	return outNames, outKeys
 }
 
 func (s *Store) repoMembersLocked(ctx context.Context, repo string, nowMS int64) ([]repoMember, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT n.name,
 		COALESCE((SELECT a.name FROM names a WHERE a.kind='alias' AND a.family=s.family AND a.holder_id=s.id LIMIT 1), ''),
-		COALESCE(json_extract(s.wake_target,'$.launch_id'),'')
+		COALESCE(json_extract(s.wake_target,'$.launch_id'),''),
+		s.family, s.id
 		FROM sessions s
 		JOIN names n ON n.kind='peer' AND n.family=s.family AND n.session_id=s.id
 		WHERE s.repository=? AND s.retired_at=0 AND s.expires_at>? AND s.subagent=0 AND s.family!='maintainer'
@@ -815,7 +860,7 @@ func (s *Store) repoMembersLocked(ctx context.Context, repo string, nowMS int64)
 	var members []repoMember
 	for rows.Next() {
 		var m repoMember
-		if err := rows.Scan(&m.peer, &m.address, &m.launch); err != nil {
+		if err := rows.Scan(&m.peer, &m.address, &m.launch, &m.family, &m.id); err != nil {
 			return nil, err
 		}
 		members = append(members, m)
@@ -825,54 +870,81 @@ func (s *Store) repoMembersLocked(ctx context.Context, repo string, nowMS int64)
 
 // resolveTeamMembersLocked stores the names the caller gave, or the peer names of
 // the active sessions that share the subscriber's launch ID when the list is empty (#952).
+// Each stored name keeps the session key of the session that held it at start.
 // The caller holds s.monitor.mu.
-func (s *Store) resolveTeamMembersLocked(ctx context.Context, session Session, asked []string) ([]string, error) {
+func (s *Store) resolveTeamMembersLocked(ctx context.Context, session Session, asked []string) ([]string, []string, error) {
 	nowMS := s.now().UnixMilli()
 	listed, err := s.repoMembersLocked(ctx, session.Repository, nowMS)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if len(asked) == 0 {
 		launch := sessionLaunchID(session)
 		if launch == "" {
-			return []string{}, nil
+			return []string{}, []string{}, nil
 		}
-		var names []string
+		var names, keys []string
 		for _, m := range listed {
 			if m.launch == launch && m.peer != "" {
 				names = append(names, m.peer)
+				keys = append(keys, memberKey(m.family, m.id))
 			}
 		}
-		slices.Sort(names)
-		return names, nil
+		names, keys = sortMemberPairs(names, keys)
+		return names, keys, nil
 	}
 	seen := map[string]struct{}{}
 	names := make([]string, 0, len(asked))
+	keys := make([]string, 0, len(asked))
 	for _, raw := range asked {
 		name := strings.TrimSpace(raw)
 		if !validMemberName(name) {
-			return nil, ErrInvalid
+			return nil, nil, ErrInvalid
 		}
 		if _, ok := seen[name]; ok {
-			return nil, ErrInvalid
+			return nil, nil, ErrInvalid
 		}
 		seen[name] = struct{}{}
+		var matched *repoMember
 		matches := 0
-		for _, m := range listed {
+		for i := range listed {
+			m := &listed[i]
 			if m.peer == name || (m.address != "" && m.address == name) {
 				matches++
+				matched = m
 			}
 		}
 		if matches == 0 {
-			return nil, Refusal{Code: "unknown_member", Message: "no active session in this repository has that peer name or participant address"}
+			return nil, nil, Refusal{Code: "unknown_member", Message: "no active session in this repository has that peer name or participant address"}
 		}
 		if matches > 1 {
-			return nil, Refusal{Code: "ambiguous_member", Message: "more than one active session has that peer name or participant address"}
+			return nil, nil, Refusal{Code: "ambiguous_member", Message: "more than one active session has that peer name or participant address"}
 		}
 		names = append(names, name)
+		keys = append(keys, memberKey(matched.family, matched.id))
 	}
-	slices.Sort(names)
-	return names, nil
+	names, keys = sortMemberPairs(names, keys)
+	return names, keys, nil
+}
+
+// rosterFromSavedLocked reads a saved roster. A missing members field is an
+// older row: fill it from the subscriber's launch cohort and report fill so
+// the caller rewrites the row. The caller holds s.monitor.mu.
+func (s *Store) rosterFromSavedLocked(ctx context.Context, entry persistedTeamMonitor) ([]string, []string, bool, error) {
+	if entry.Members != nil {
+		names, keys := sortMemberPairs(*entry.Members, entry.MemberKeys)
+		return names, keys, false, nil
+	}
+	nowMS := s.now().UnixMilli()
+	session, err := scanSession(s.db.QueryRowContext(ctx, sessionQuery+` WHERE s.family=? AND s.id=?`, entry.Subscriber.Family, entry.Subscriber.ID), nowMS)
+	if err != nil {
+		return nil, nil, false, err
+	}
+	names, keys, err := s.resolveTeamMembersLocked(ctx, session, nil)
+	if err != nil {
+		return nil, nil, false, err
+	}
+	return names, keys, true, nil
 }
 
 // observationMonitorRecipients returns team subscribers that stored this session
@@ -896,6 +968,7 @@ func (s *Store) observationMonitorRecipients(ctx context.Context, session Sessio
 
 func (s *Store) subscriberWatches(subscriber Key, session Session) bool {
 	return s.subscriberWatchesMember(subscriber, watchedMember{
+		key:        Key{Family: session.Family, ID: session.ID},
 		peer:       session.Name,
 		address:    session.Address,
 		holdsAddr:  session.HoldsAddress,
@@ -910,7 +983,13 @@ func (s *Store) subscriberWatchesMember(subscriber Key, member watchedMember) bo
 	if !ok {
 		return false
 	}
-	for _, name := range sub.members {
+	for i, name := range sub.members {
+		if i < len(sub.keys) && sub.keys[i] != "" {
+			if sub.keys[i] == memberKey(member.key.Family, member.key.ID) {
+				return true
+			}
+			continue
+		}
 		if name == member.peer || (member.holdsAddr && name == member.address) {
 			return true
 		}

@@ -565,15 +565,23 @@ A cycled agent resumes with its participant address, claims and handoff.
   participant addresses or peer names, and with none the members are the sessions that share
   the subscriber's launch ID. The mechanism below is the agents' design for that rule.
 - **Agents' design:** The subscription stores the resolved list. An empty launch ID stores
-  an empty list. A saved row with no `members` field restores as an empty list and watches
-  nobody for `member_idle`, `context_limit`, usage-limit dialogs, unsent input, or unchanged
-  busy output until start is run again. Those alerts go only to a subscriber that stored the
-  member. Permission-prompt pane watches stay repository-wide. `member_idle` is sent at most
-  once for that member in five minutes. The inbox row and the bound commit in one transaction,
-  and the bound is restored after a restart and after a subscription prune. A failed bound
-  write stores neither, so the next busy-to-idle transition can retry inside the window.
-  A name must match one active session: `unknown_member` or `ambiguous_member`. A stored peer
-  name does not follow a later session that receives that name. `koinon monitor reset`
+  an empty list and watches nobody for `member_idle`, `context_limit`, usage-limit dialogs,
+  unsent input, or unchanged busy output until start is run again. A saved row that has no
+  `members` field is an older row: restore fills it from that subscriber's launch cohort,
+  which is the same default as start with no names, and rewrites the row. Those alerts go
+  only to a subscriber that stored the member.
+  Permission prompts stay repository-wide because #952 bounds `member_idle` and the other
+  roster alerts, not the prompt a coordinator answers. `member_idle` is sent at most
+  once for that member in five minutes, on the busy-to-idle change. A later change inside
+  the window is not sent, and there is no timer. The inbox row and the bound commit in one
+  transaction, and the bound is restored after a restart and after a subscription prune.
+  A failed bound write stores neither, so the next busy-to-idle transition can retry inside
+  the window. A name must match one active session: `unknown_member` or `ambiguous_member`.
+  A repeated name, an empty name, a name longer than 256 bytes, or a name that contains a
+  C0 control or DEL is an invalid request, so a malformed name is not stored. Surrounding
+  whitespace is removed. The subscription stores the session that held the name at start.
+  A later session that receives the name is not watched. A saved row that lists names and
+  has no session keys still matches those names until the next start. `koinon monitor reset`
   replaces only an unreadable `monitor.subscriptions.v1` row with an empty object and records
   `monitor_subscriptions_reset`. A missing or readable row is refused with
   `monitor_row_not_unreadable` and left unchanged. Start and stop still refuse to replace an

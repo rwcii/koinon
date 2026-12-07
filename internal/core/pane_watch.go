@@ -103,8 +103,8 @@ func (s *Store) paneAlertRecipients(ctx context.Context, repo string) []Key {
 }
 
 // paneRosterRecipients limits a non-permission alert to subscribers that stored
-// the member. Permission prompts stay repository-wide (PDR 002). A test
-// recipient override is returned unchanged.
+// the member. Permission prompts stay repository-wide: #952 bounds member_idle,
+// not prompts. A test recipient override is returned unchanged.
 func (s *Store) paneRosterRecipients(recipients []Key, member watchedMember) []Key {
 	s.paneWatch.mu.Lock()
 	override := s.paneWatch.recipientFn != nil

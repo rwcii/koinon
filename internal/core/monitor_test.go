@@ -2109,3 +2109,164 @@ func TestMemberIdleBoundWriteRollsBackAndReopenRetries(t *testing.T) {
 		t.Fatalf("idle after the restored window: %d", len(got))
 	}
 }
+
+func TestReusedPeerNameDoesNotMatchStoredSession(t *testing.T) {
+	ctx := context.Background()
+	s, err := openStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	now := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
+	s.now = func() time.Time { return now }
+	repo := testRepo(t)
+	team := registerLaunchCohort(t, s, "codex", "reuse", 3, repo)
+	coord := Key{Family: team[0].Family, ID: team[0].ID}
+	member := Key{Family: team[1].Family, ID: team[1].ID}
+	later := Key{Family: team[2].Family, ID: team[2].ID}
+	storedName := team[1].Name
+	if _, err := s.MonitorManage(ctx, MonitorRequest{Caller: coord, Action: "start", Kind: "team", Members: []string{storedName}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.ExecContext(ctx, `UPDATE names SET session_id=? WHERE kind='peer' AND family=? AND session_id=?`, "swap-tmp", member.Family, member.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.ExecContext(ctx, `UPDATE names SET session_id=? WHERE kind='peer' AND family=? AND session_id=?`, member.ID, later.Family, later.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.ExecContext(ctx, `UPDATE names SET session_id=? WHERE kind='peer' AND family=? AND session_id=?`, later.ID, member.Family, "swap-tmp"); err != nil {
+		t.Fatal(err)
+	}
+	if got := sessionPeer(t, s, later); got != storedName {
+		t.Fatalf("later session name: got %q, want %q", got, storedName)
+	}
+	observe := func(caller Key, state string) {
+		t.Helper()
+		now = now.Add(time.Millisecond)
+		if err := s.Observe(ctx, Observation{Caller: caller, Activity: &ObservedValue{
+			Source: "codex_rollout", At: now.UnixMilli(), State: state,
+		}}); err != nil {
+			t.Fatalf("%s %s: %v", caller.ID, state, err)
+		}
+	}
+	observe(later, "busy")
+	observe(later, "idle")
+	if got := memberIdleAlerts(t, s, coord); len(got) != 0 {
+		t.Fatalf("reused name alerted: %d", len(got))
+	}
+	observe(member, "busy")
+	observe(member, "idle")
+	if got := memberIdleAlerts(t, s, coord); len(got) != 1 {
+		t.Fatalf("original session alerts: %d", len(got))
+	}
+}
+
+func TestLegacyMonitorRowFillsLaunchCohort(t *testing.T) {
+	ctx := context.Background()
+	s, err := openStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	now := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
+	s.now = func() time.Time { return now }
+	repo := testRepo(t)
+	team := registerLaunchCohort(t, s, "codex", "legacy", 2, repo)
+	coord := Key{Family: team[0].Family, ID: team[0].ID}
+	var token, storedRepo string
+	if err := s.db.QueryRowContext(ctx, `SELECT lifetime_token, repository FROM sessions WHERE family=? AND id=?`, coord.Family, coord.ID).Scan(&token, &storedRepo); err != nil || token == "" || storedRepo == "" {
+		t.Fatalf("lifetime token: %q repo %q %v", token, storedRepo, err)
+	}
+	payload, err := json.Marshal(map[string]any{
+		"team": []map[string]any{{
+			"subscriber":     map[string]string{"family": coord.Family, "id": coord.ID},
+			"repo":           storedRepo,
+			"lifetime_token": token,
+		}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.ExecContext(ctx, `INSERT INTO settings(name,value,updated_at) VALUES(?,?,?)`, monitorSubscriptionsSetting, string(payload), now.UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.restoreMonitorSubscriptions(ctx); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{team[0].Name, team[1].Name}
+	slices.Sort(want)
+	listed, err := s.MonitorManage(ctx, MonitorRequest{Caller: coord, Action: "list"})
+	if err != nil || !slices.Equal(listed.TeamMembers, want) {
+		t.Fatalf("restored cohort: %+v %v, want %v", listed.TeamMembers, err, want)
+	}
+	var raw string
+	if err := s.db.QueryRowContext(ctx, `SELECT value FROM settings WHERE name=?`, monitorSubscriptionsSetting).Scan(&raw); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(raw, `"member_keys"`) || !strings.Contains(raw, memberKey(team[1].Family, team[1].ID)) {
+		t.Fatalf("restore did not store session keys: %s", raw)
+	}
+	member := Key{Family: team[1].Family, ID: team[1].ID}
+	for _, state := range []string{"busy", "idle"} {
+		now = now.Add(time.Millisecond)
+		if err := s.Observe(ctx, Observation{Caller: member, Activity: &ObservedValue{
+			Source: "codex_rollout", At: now.UnixMilli(), State: state,
+		}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := memberIdleAlerts(t, s, coord); len(got) != 1 {
+		t.Fatalf("legacy row alerts: %d", len(got))
+	}
+}
+
+func TestEmptyMemberListWatchesNobody(t *testing.T) {
+	ctx := context.Background()
+	s, err := openStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	now := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
+	s.now = func() time.Time { return now }
+	repo := testRepo(t)
+	team := registerLaunchCohort(t, s, "codex", "empty", 2, repo)
+	coord := Key{Family: team[0].Family, ID: team[0].ID}
+	var token, storedRepo string
+	if err := s.db.QueryRowContext(ctx, `SELECT lifetime_token, repository FROM sessions WHERE family=? AND id=?`, coord.Family, coord.ID).Scan(&token, &storedRepo); err != nil || token == "" || storedRepo == "" {
+		t.Fatalf("lifetime token: %q repo %q %v", token, storedRepo, err)
+	}
+	payload, err := json.Marshal(map[string]any{
+		"team": []map[string]any{{
+			"subscriber":     map[string]string{"family": coord.Family, "id": coord.ID},
+			"repo":           storedRepo,
+			"lifetime_token": token,
+			"members":        []string{},
+		}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.ExecContext(ctx, `INSERT INTO settings(name,value,updated_at) VALUES(?,?,?)`, monitorSubscriptionsSetting, string(payload), now.UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.restoreMonitorSubscriptions(ctx); err != nil {
+		t.Fatal(err)
+	}
+	listed, err := s.MonitorManage(ctx, MonitorRequest{Caller: coord, Action: "list"})
+	if err != nil || len(listed.TeamMembers) != 0 {
+		t.Fatalf("empty roster: %+v %v", listed.TeamMembers, err)
+	}
+	member := Key{Family: team[1].Family, ID: team[1].ID}
+	for _, state := range []string{"busy", "idle"} {
+		now = now.Add(time.Millisecond)
+		if err := s.Observe(ctx, Observation{Caller: member, Activity: &ObservedValue{
+			Source: "codex_rollout", At: now.UnixMilli(), State: state,
+		}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := memberIdleAlerts(t, s, coord); len(got) != 0 {
+		t.Fatalf("empty roster alerts: %d", len(got))
+	}
+}

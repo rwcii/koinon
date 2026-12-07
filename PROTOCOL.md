@@ -1555,12 +1555,16 @@ and clears matching in-memory subscriptions after commit. An unreadable
 `monitor.subscriptions.v1` value is left unchanged and does not fail registration or
 session deletion. On startup a readable row is reconciled into memory even when
 rewriting it fails, and that failed write leaves the row unchanged. Each team entry
-stores `members`, the peer names or participant addresses that member alerts use (#952).
+stores `members`, the peer names or participant addresses that member alerts use, and
+`member_keys`, the `family/id` of the session that held each name at start (#952).
 The row also stores `idle`, an array of `{recipient, member, at}` for `member_idle`
-bounds still inside five minutes. A subscription prune keeps that array. A row written
-before `members`, or a start with no members and no launch ID, restores as an empty list
-and watches nobody for `member_idle`, `context_limit`, usage-limit dialogs, unsent input,
-or unchanged busy output until start is run again. `koinon monitor reset` replaces only
+bounds still inside five minutes. A subscription prune keeps that array. A row with no
+`members` field is an older row: restore fills the subscriber's launch cohort and rewrites
+the row. A start with no members and no launch ID, or a row whose `members` array is
+empty, watches nobody for `member_idle`, `context_limit`, usage-limit dialogs, unsent
+input, or unchanged busy output until start is run again. A row that lists names and has
+no `member_keys` still matches those names until the next start. A later session that
+receives a stored name is not watched when the row has that session's key. `koinon monitor reset` replaces only
 an unreadable row with an empty object and records `monitor_subscriptions_reset` (#946).
 A missing or readable row is refused with `monitor_row_not_unreadable` and left unchanged.
 Start and stop still do not replace an unreadable row. A schema 41 binary refuses the
@@ -4191,10 +4195,14 @@ unavailable. Private diagnostics exclude raw credentials and message bodies.
   `pr` start, is an invalid request. Each entry is a peer name or a participant address of
   one active session in the caller's repository. No match is `unknown_member`. More than
   one match is `ambiguous_member`. A repeated name, an empty name, a name longer than 256
-  characters, or a name that contains a control character is an invalid request. A stored
-  peer name does not follow a later session that receives that name; start again for the
-  new name. With no members, the stored list is the peer names of the active sessions that
-  share the caller's launch ID. An empty launch ID stores an empty list. Every monitor
+  bytes, a C0 control, or DEL is an invalid request. Surrounding whitespace is removed
+  before that check. The subscription stores the session that held the name at start, as
+  `member_keys` (`family/id`) beside `members`. A later session that receives the name is
+  not watched; start again for that session. A saved row that lists names and has no
+  `member_keys` still matches those names until the next start. With no members, the stored list is the peer names of the active sessions that
+  share the caller's launch ID. An empty launch ID stores an empty list. A saved row with
+  no `members` field is an older row: restore fills that subscriber's launch cohort and
+  rewrites the row. Every monitor
   result includes `team_members`, the stored names for that caller. `member_idle`,
   `context_limit`, usage-limit dialogs, unsent input, and unchanged busy output go only to
   subscribers that stored the member. An empty stored list sends none of those.
