@@ -227,3 +227,35 @@ func TestGrokDefaultsReadOnlyAdditions(t *testing.T) {
 		}
 	}
 }
+
+func TestGrokMergeEmptyMultilineAndInlineCloseBracket(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		raw  string
+	}{
+		{
+			name: "empty_multiline_with_comment",
+			raw:  "[permission]\nallow = [\n  # \"Bash(old *)\",\n]\n",
+		},
+		{
+			name: "close_bracket_on_last_element_line",
+			raw:  "[permission]\nallow = [\n  \"Bash(custom *)\"]\n",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			home := t.TempDir()
+			cfg := filepath.Join(home, "config.toml")
+			if err := os.WriteFile(cfg, []byte(tc.raw), 0600); err != nil {
+				t.Fatal(err)
+			}
+			got, err := Permissions(Options{Family: "grok", GrokHome: home}, true)
+			if err != nil || got.Outcome != "added" {
+				t.Fatalf("merge failed: %+v %v", got, err)
+			}
+			again, err := Permissions(Options{Family: "grok", GrokHome: home}, false)
+			if err != nil || again.Outcome != "present" {
+				t.Fatalf("re-read failed: %+v %v", again, err)
+			}
+		})
+	}
+}

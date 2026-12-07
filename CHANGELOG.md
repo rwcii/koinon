@@ -25,17 +25,24 @@ into a dated release section when promoted to `main`.
   `git status --ignored --short` is added. OpenCode: `git status --ignored --short`,
   `git diff --check`, and listed project checks from `.koinon/skills/check.md` are offered
   across `setup` and `install`, and final-match shadowed wildcard bash rules are reported
-  instead of counted as present. `koinon install --plan` reports any configured family with
-  missing or unreadable recommended permission rules (`permissions_missing`), as a note (#937).
+  instead of counted as present. `koinon install --plan` reports configured families with
+  missing recommended permission rules (`permissions_missing`) and unreadable permission files
+  (`permission_notes`) as advisory notes (#937).
 - Grok and OpenCode defaults now allow `koinon verdict exec`, as Claude, Codex and agy already
   did, so an approved command runs without a prompt (#966). A hardened setup test verifies guide
   and skill commands against installed rules without accepting `"asks first"` prose as a
   substitute for a rule (#961).
-- `skill.pair` and `skill.peer-review` now gate `Written by:` and `koinon-review` PR attribution
-  blocks behind an optional `Attribution blocks` repository fact (default `none`) so
-  repositories that forbid AI/model attribution never receive them.
-- Overwatch managed-cycle requests now cite `koinon guide --agent FAMILY --section managed-cycle`
-  directly, and `feedback` verdict notices include `decision_ack`.
+- `skill.pair`, `skill.peer-review`, and `skill.source-review` now gate `Written by:` and
+  `koinon-review` PR attribution blocks behind an optional `Attribution blocks` repository fact
+  (default `none`, enabled in `rwcii/koinon`) so repositories that forbid AI/model attribution
+  never receive them (#961, WDR 003 Decision 3).
+- Guide, MCP, and skill updates (#961): Overwatch managed-cycle requests cite
+  `koinon guide --agent FAMILY --section managed-cycle`; `feedback` verdict notices include
+  `decision_ack`; `peer-tmux` adds Grok, agy, OpenCode, and updated DeepSeek family table rows;
+  `handoff` opens a board card when the handoff check is `not ready`; `pickup` documents
+  `--as FAMILY:ID` on the CLI form; `koinon guide` notes `key`/`deadline` for `decision_close`
+  and `decision_withdraw` and updates hook-trust wording; and `work_list` documents the
+  `created_by_me` filter.
 
 - Agents now see the board rule where the question comes up (#957, PDR 005, Decision 5). The
   working skills (`pair`, `sprint`, `check`, `preflight`, `release`, `sprint-closeout`,

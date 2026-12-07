@@ -232,9 +232,13 @@ func TestPlanReportsUnreadablePermissionRulesSeparately(t *testing.T) {
 	const note = "/home/user/.codex/rules/koinon.rules: permission denied"
 	e.o.Inspect = func(_ context.Context, o setup.Options) setup.Inspection {
 		in := setup.Inspection{Family: o.Family}
-		if o.Family == "codex" {
+		switch o.Family {
+		case "codex":
 			in.CLI, in.Configured = "/usr/bin/codex", true
 			in.Permissions = &setup.PermissionsResult{Outcome: "present", CommandRuleNote: note}
+		case "grok":
+			in.CLI, in.Configured = "/usr/bin/grok", true
+			in.Permissions = &setup.PermissionsResult{Outcome: "unreadable", Reason: "settings_invalid", SettingsFile: "/home/user/.grok/config.toml"}
 		}
 		return in
 	}
@@ -242,7 +246,10 @@ func TestPlanReportsUnreadablePermissionRulesSeparately(t *testing.T) {
 	if !result.Current || len(result.PermissionsMissing) != 0 {
 		t.Fatalf("unreadable rules should not be reported as missing: %+v", result)
 	}
-	want := []PermissionNote{{Family: "codex", Note: note}}
+	want := []PermissionNote{
+		{Family: "codex", Note: note},
+		{Family: "grok", Note: "/home/user/.grok/config.toml: settings_invalid"},
+	}
 	if !reflect.DeepEqual(result.PermissionNotes, want) {
 		t.Fatalf("permission_notes = %+v, want %+v", result.PermissionNotes, want)
 	}

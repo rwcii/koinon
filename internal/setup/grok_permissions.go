@@ -289,6 +289,9 @@ func appendGrokPermissionKey(raw []byte, hasPermTable bool, key string, toAdd []
 	if err := ensureTrailingCommaBefore(out, keyStart, closeLine, closeCol); err != nil {
 		return nil, unusual
 	}
+	if newCol := strings.IndexByte(out[closeLine], ']'); newCol >= 0 {
+		closeCol = newCol
+	}
 	var insert strings.Builder
 	for _, item := range toAdd {
 		insert.WriteString("  ")
@@ -323,8 +326,8 @@ func ensureTrailingCommaBefore(lines []string, keyStart, closeLine, closeCol int
 		}
 		codeEnd := stripTOMLCommentEnd(seg)
 		trimmed := strings.TrimRight(seg[:codeEnd], " \t\r\n")
-		if trimmed == "" || trimmed == "[" {
-			if strings.HasSuffix(trimmed, "[") {
+		if s := strings.TrimSpace(trimmed); s == "" || s == "[" {
+			if s == "[" {
 				return nil // empty array
 			}
 			continue

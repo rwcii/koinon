@@ -369,6 +369,25 @@ Koinon keeps `scripts/pair-quality.sh` for direct use. It offers `sprint-closeou
 adopting projects and leaves its own `Pair quality report command` fact unset
 (PDR 008, Decision 5).
 
+**Opt-in `Attribution blocks` repository fact for portable skills (2026-12-07, #961).**
+
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-07 (direct direction and decision board approval, 03:09 UTC and 03:56 UTC).
+- **Context:** Shared portable skills (`pair`, `peer-review`, `source-review`) unconditionally
+  wrote `Written by: NAME, FAMILY, MODEL-ID` lines and `koinon-review` blocks on pull requests
+  and review comments, which conflicts with adopting repositories that forbid AI or model
+  attribution. The options were gating those blocks behind an opt-in `Attribution blocks`
+  repository fact (default `none`, enabled for `rwcii/koinon` via `.koinon/skills/{pair,peer-review,source-review}.md`),
+  or dropping the blocks in `rwcii/koinon` as well (breaking `scripts/pair-quality.sh`).
+- **Decision:** Gate `Written by:` PR lines and `koinon-review` blocks in the canonical `pair`,
+  `peer-review`, and `source-review` skills behind the optional `Attribution blocks` repository
+  fact (default `none`; never written in repositories that forbid AI or model attribution). Opt
+  `rwcii/koinon` in via `.koinon/skills/pair.md`, `.koinon/skills/peer-review.md`, and
+  `.koinon/skills/source-review.md` so `scripts/pair-quality.sh` keeps its inputs here.
+- **Reason and scope:** Preserves pair-quality reporting in `rwcii/koinon` while keeping shared
+  skills safe for repositories that forbid AI attribution. Scope is the canonical `pair`,
+  `peer-review`, and `source-review` skills and `rwcii/koinon`'s `.koinon/skills/` facts.
+
 **Review-comment author verification and portable publication contract (#874).**
 
 - **Decided by:** Robert Capps.
@@ -512,3 +531,4 @@ The other practices shipped in the shared skills without a recorded maintainer d
 | 2026-12-03 | Decision 3: record Robert Capps's 2026-11-25 approval for `codex-koinon` to set `peer-review` and `refusal-review` commit statuses on exact heads it reviews in `rwcii/koinon` (#823) |
 | 2026-12-03 | Decision 1: the observer's scratch copy is a managed review checkout under `~/.cache/koinon/review-worktrees` (#836) |
 | 2026-12-04 | Decision 3: record the review-status question and available options (#823) |
+| 2026-12-07 | Decision 3: record Robert Capps's approval gating `Written by:` and `koinon-review` blocks behind the opt-in `Attribution blocks` repository fact (default `none`, enabled for `rwcii/koinon`) (#961) |

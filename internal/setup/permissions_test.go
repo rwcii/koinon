@@ -1125,3 +1125,19 @@ func TestOpenCodeFinalMatchAllowsExactAskCoveredByLaterWildcard(t *testing.T) {
 		t.Fatalf("user settings modified: %s %v", raw, err)
 	}
 }
+
+func TestOpenCodeProjectCheckOfferWarnsAllWorkspaces(t *testing.T) {
+	root := t.TempDir()
+	facts := AgyCheckFacts{
+		Source:   "/repo/.koinon/skills/check.md",
+		commands: []string{"go vet ./..."},
+	}
+	var told bytes.Buffer
+	res, err := Offer(Options{Family: "opencode", Opencode: root, AgyChecks: facts}, Permissions, func(string) (bool, error) { return false, nil }, &told)
+	if err != nil || res.Outcome != "missing" {
+		t.Fatalf("offer: %+v %v", res, err)
+	}
+	if !strings.Contains(told.String(), `opencode: project check rules selected by "/repo/.koinon/skills/check.md". These grants apply in all workspaces:`) {
+		t.Fatalf("missing all-workspaces warning in offer output:\n%s", told.String())
+	}
+}

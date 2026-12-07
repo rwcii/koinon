@@ -36,7 +36,6 @@ var claudeCleanupRules = []string{
 	"Bash(git worktree list)",
 	"Bash(git status --ignored --short)",
 	"Bash(git diff --check)",
-	"Bash(git diff --check *)",
 }
 
 // openCodeBashAllows are the Bash permission keys for OpenCode.
@@ -49,7 +48,6 @@ var openCodeBashAllows = []string{
 	"git worktree list",
 	"git status --ignored --short",
 	"git diff --check",
-	"git diff --check *",
 }
 
 // The recommended server-wide permission rules of docs/PERMISSIONS.md for each family: the
@@ -886,6 +884,10 @@ func showMissingPermissions(tell io.Writer, o Options, missing []string) {
 		project = o.AgyChecks.codexRules()
 	case "grok":
 		project = o.AgyChecks.grokRules()
+	case "opencode":
+		for _, cmd := range o.AgyChecks.commands {
+			project = append(project, openCodeBashRule(cmd))
+		}
 	}
 	var sharedMissing, projectMissing []string
 	for _, rule := range missing {

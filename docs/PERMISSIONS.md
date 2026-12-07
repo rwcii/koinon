@@ -246,7 +246,6 @@ In `~/.claude/settings.json` (`$CLAUDE_CONFIG_DIR/settings.json` when overridden
       "Bash(git worktree list)",
       "Bash(git status --ignored --short)",
       "Bash(git diff --check)",
-      "Bash(git diff --check *)",
       "Bash(koinon verdict exec:*)",
       "Bash(gh run rerun:*)",
       "Bash(gh run view:*)"
@@ -573,8 +572,7 @@ In `$XDG_CONFIG_HOME/opencode/opencode.json` (default
       "git worktree prune": "allow",
       "git worktree list": "allow",
       "git status --ignored --short": "allow",
-      "git diff --check": "allow",
-      "git diff --check *": "allow"
+      "git diff --check": "allow"
     }
   }
 }

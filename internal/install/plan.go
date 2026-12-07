@@ -199,8 +199,16 @@ func planSteps(ctx context.Context, o Options, rulesMissing *[]string, ruleNotes
 			if rulesMissing != nil && (in.Permissions.Outcome == "missing" || len(in.Permissions.Missing) > 0) {
 				*rulesMissing = append(*rulesMissing, family)
 			}
-			if ruleNotes != nil && in.Permissions.CommandRuleNote != "" {
-				*ruleNotes = append(*ruleNotes, PermissionNote{Family: family, Note: in.Permissions.CommandRuleNote})
+			if ruleNotes != nil {
+				if in.Permissions.CommandRuleNote != "" {
+					*ruleNotes = append(*ruleNotes, PermissionNote{Family: family, Note: in.Permissions.CommandRuleNote})
+				} else if in.Permissions.Outcome == "unreadable" {
+					note := in.Permissions.Reason
+					if in.Permissions.SettingsFile != "" {
+						note = fmt.Sprintf("%s: %s", in.Permissions.SettingsFile, in.Permissions.Reason)
+					}
+					*ruleNotes = append(*ruleNotes, PermissionNote{Family: family, Note: note})
+				}
 			}
 		}
 		switch {

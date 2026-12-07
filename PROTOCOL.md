@@ -3937,7 +3937,7 @@ missing Grok home is skipped (`grok_config_missing`).
 rules of docs/PERMISSIONS.md: `family`, `settings_file`, `outcome` and, by outcome, `missing`,
 `added`, `different`, `reason` or `note`. `outcome` is `present`, `missing`, `added`,
 `different` (the file sets a rule's key to another value and is kept), `unreadable` or
-`manual` (Grok, DeepSeek). Only a yes at a terminal adds rules, with the same refusals as the
+`manual` (DeepSeek). Only a yes at a terminal adds rules, with the same refusals as the
 status line. When both Codex files need rules, `additional_settings_file` names the command
 rules file alongside `settings_file` for MCP configuration. The prompt names both files.
 If the user accepts and both writes succeed, `changed` lists both files.

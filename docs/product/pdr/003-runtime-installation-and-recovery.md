@@ -1058,6 +1058,35 @@ and Decision 6 gives what it then reports.
   - **Reason and scope:** `koinon verdict exec` runs only a command that an approved card
     names and refuses any other (PDR 005, Decision 3), as for Claude, Codex and agy. Scope is
     Grok's `~/.grok/config.toml` `[permission] allow` and OpenCode's `permission.bash`.
+- **Follow-up (Chunk 02 preflight policy resolutions: review/check rules, bare `git diff --check`, and Grok glob/`WebFetch` risk acceptance, #961, #930, #933, #937):**
+  - **Decided by:** Robert Capps.
+  - **Date:** 2026-12-07 03:56 UTC (decision board, revision 1, “Approved”).
+  - **Context:** Preflight security, code, standards, and refusal lenses on Chunk 02 flagged
+    (1) `Bash(git diff --check *)` (Claude) and `git diff --check *` (OpenCode) allowing
+    `--output=PATH` overwrites, (2) Grok's `*` glob limitation (`-c core.fsmonitor=...`,
+    `difftool`, `--output=PATH`) and bare `WebFetch` outgoing-URL exfiltration risk, and
+    (3) five added rules without a PDR 003 record (`Bash(git -C * ls-files*)` for Grok;
+    `git status --ignored --short` for Claude, Codex, agy, and OpenCode; bare `git diff --check`
+    for Claude and OpenCode; `koinon guide --agent codex` for Codex; and OpenCode project-check
+    rules). The options were accepting the Grok glob/`WebFetch` limitations for opt-in defaults
+    while dropping `git diff --check *` wildcards and recording all five rules, or removing
+    `git diff*`, `git log*`, `git -C * ...`, and `WebFetch` from Grok defaults (restoring
+    routine prompts during reviews and research).
+  - **Decision:** Robert Capps approved:
+    1. Drop the trailing `*` on Claude (`Bash(git diff --check *)`) and OpenCode
+       (`"git diff --check *"`) so only bare `git diff --check` is offered.
+    2. Keep the previously approved Grok rule set (`#930`, `#933`, `#961`) plus
+       `Bash(git -C * ls-files*)` and `"WebFetch"`/`"WebSearch"`, explicitly accepting Grok's
+       `*` glob limitation (`-c` / `difftool` / `--output`) and `WebFetch` outgoing-URL risk
+       for opt-in Grok defaults because Grok has no regex rules.
+    3. Approve and record the remaining added rules: `git status --ignored --short` (Claude,
+       Codex, agy, OpenCode), bare `git diff --check` (Claude, OpenCode),
+       `koinon guide --agent codex` (Codex), and OpenCode project-check rules.
+  - **Reason and scope:** Closes `--output=PATH` overwrites on Claude and OpenCode without
+    breaking unattended Grok review and research workflows, and records every added rule and
+    known Grok glob/`WebFetch` limitation in PDR 003. Scope is `internal/setup` default
+    permission rules and `docs/PERMISSIONS.md`.
+  - **Review when:** Grok adds regex or anchored permission rules, or domain-scoped `WebFetch`.
 
 ### Alternatives Considered
 
@@ -1275,12 +1304,13 @@ the approval of a plan; the rest is shipped behavior the maintainer has not yet 
 | 2026-12-04 | Decision 4: offer `gh run rerun` and `gh run view` allow rules for Claude and Codex (#876) |
 | 2026-12-04 | Decision 4: record Robert Capps's approval of Codex `koinon check-run` rules for `go test` and `go vet`, end both `#896` Codex deferrals, and retain the direct `gofmt -l .` offer (#903) |
 | 2026-12-04 | Decision 4: record guarded `$CODEX_HOME/hooks.json` refusals (`settings_symlink`, `settings_unsafe`, `settings_conflict`, #904, agents' design) and add the decision-board source on `#927` |
-| 2026-12-05 | Decision 4: the Linux live-use check includes the executable and mapped files, and a disjoint macOS can't-stat warning includes its indented continuation lines (#938, #939) |
-| 2026-12-05 | Decision 4: an ignored can't-stat warning drops only `Output information may be incomplete.` and `assuming "dev=HEX" from mount table`; a blank line or any other line stays an error (#938) |
-| 2026-12-05 | Decision 4: record Robert Capps's approval to narrow the `#782` dashboard local-binary notice on other known paths to strictly higher versions while keeping the own-path digest check (#936) |
 | 2026-12-04 | Decision 4: record Robert Capps's approval of the 22 default read-only allow rules and 6 search-flag deny bounds for Grok's `config.toml` (#930) |
 | 2026-12-04 | Decision 4: record Robert Capps's approval adding read-only `WebSearch` and `WebFetch` to Grok's default allow rules (#933) |
 | 2026-12-04 | Decision 4: record Robert Capps's direction to remove Grok's default `Bash` deny rules and drop `Bash(rg *)`, `Bash(grep *)`, and `Bash(find *)` from defaults (#930) |
 | 2026-12-04 | Decision 4: record Robert Capps's approval adding `Bash(koinon guide *)`, `Bash(koinon whoami)`, and `Bash(koinon --help)` to Grok's default allow rules while keeping `find` on its prompt (#930) |
+| 2026-12-05 | Decision 4: the Linux live-use check includes the executable and mapped files, and a disjoint macOS can't-stat warning includes its indented continuation lines (#938, #939) |
+| 2026-12-05 | Decision 4: an ignored can't-stat warning drops only `Output information may be incomplete.` and `assuming "dev=HEX" from mount table`; a blank line or any other line stays an error (#938) |
+| 2026-12-05 | Decision 4: record Robert Capps's approval to narrow the `#782` dashboard local-binary notice on other known paths to strictly higher versions while keeping the own-path digest check (#936) |
 | 2026-12-06 | Decision 4: record Robert Capps's approval of the chunk 02 rule list: Claude adds `koinon monitor` and drops the DeepSeek-only cycle rules; Grok adds read-only `git -C` forms and `sha256sum`; no `cp` rule (#961) |
 | 2026-12-06 | Decision 4: record Robert Capps's direction to add `koinon verdict exec` to the Grok and OpenCode default rules (#966) |
+| 2026-12-07 | Decision 4: record Robert Capps's approval dropping `git diff --check *` wildcards on Claude/OpenCode, recording the added review/check rules, and accepting Grok's `*` glob and `WebFetch` outgoing-URL limitations for opt-in defaults (#961, #930, #933, #937) |
