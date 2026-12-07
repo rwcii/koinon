@@ -244,6 +244,9 @@ In `~/.claude/settings.json` (`$CLAUDE_CONFIG_DIR/settings.json` when overridden
       "Bash(koinon review-worktree *)",
       "Bash(git worktree prune)",
       "Bash(git worktree list)",
+      "Bash(git status --ignored --short)",
+      "Bash(git diff --check)",
+      "Bash(git diff --check *)",
       "Bash(koinon verdict exec:*)",
       "Bash(gh run rerun:*)",
       "Bash(gh run view:*)"
