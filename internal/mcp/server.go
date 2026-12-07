@@ -99,10 +99,11 @@ type server struct {
 	// renewEvery; retune tells renewLoop that it changed (#249).
 	renewal time.Duration
 	retune  chan struct{}
-	// subagents are the Codex threads whose calls came from a sub-agent.
-	subagents map[core.Key]bool
-	latest    core.Key
-	obs       observer
+	// subagents are the threads or conversations whose calls came from a sub-agent.
+	subagents       map[core.Key]bool
+	subagentRetried map[core.Key]bool
+	latest          core.Key
+	obs             observer
 	// named is the published name each session's terminal was last named after, with a
 	// final result; naming marks an attempt in progress.
 	named  map[core.Key]string

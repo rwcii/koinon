@@ -108,7 +108,7 @@ and the quoted line. A fact relayed from a person or a peer says "relayed" and n
 it. Cost and limits go in Fast or complete. Detail goes in Context. The recommendation stays short.
 With no assigned work, do not wait: read work_list, decision_pending and the open issues, then
 take the next item or tell your lead. After koinon setup FAMILY, the chat question tool of
-Claude Code, Codex, Grok and agy is refused for a session registered with Koinon; put the
+Claude Code, Codex, Grok, agy and OpenCode is refused for a session registered with Koinon; put the
 question on the board instead.
 
 - The author of an approved card does the work and runs its command.
@@ -561,6 +561,8 @@ Run koinon setup agy once to add the server, the Stop and question (PreToolUse) 
 this conversation's model and context use.
 Start through koinon agy for participant features. A direct agy start registers as a plain
 peer using its native conversation identity.
+Antigravity sub-agent conversations whose parent link is recorded in conversation_summaries.db
+register with subagent: true and do not hold a participant address.
 On Linux, a managed context cycle (Managed cycle reporting) for a session started with koinon
 agy in tmux enters /clear and /koinon-pickup in this pane; the new conversation then takes the
 address at its first tool call and reports the pickup.
@@ -615,13 +617,17 @@ https://github.com/rwcii/koinon/blob/develop/docs/PERMISSIONS.md#antigravity-cli
 `,
 	"opencode": `
 ## OpenCode
-Koinon knows each OpenCode session through the Koinon plugin that koinon setup opencode
-installs; without it the tools refuse the call. Setup writes the koinon server into OpenCode's
+Koinon knows each OpenCode session through the Koinon plugin (plugins/koinon-identity.js) that
+koinon setup opencode installs; without it the tools refuse the call. The same plugin denies
+OpenCode's question tool for sessions registered with Koinon via /v1/sessions/registered,
+directing maintainer questions to decision_create. Setup writes the koinon server into OpenCode's
 global configuration: mcp.koinon with OpenCode 1 (checked with 1.18.35), mcp.servers.koinon
 with OpenCode 2 (checked with 2.3.0). Start OpenCode through koinon opencode for
 participant features and its wake endpoint. A direct opencode start registers as a plain
 peer using the plugin's native identity. It has no automatic wake because it has no launcher
 wake endpoint; read waiting messages with inbox.
+OpenCode child sessions whose non-empty parent_id is recorded in opencode.db register with
+subagent: true and do not hold a participant address.
 A session started through koinon opencode shows its model and context use in peer_status and
 on the dashboard: the daemon reads them from this session's own OpenCode server, never its
 message text.

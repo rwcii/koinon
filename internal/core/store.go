@@ -75,7 +75,7 @@ type Session struct {
 	Name     string `json:"name"`
 	// Alias is the participant address that the session holds while it is active.
 	Alias string `json:"alias,omitempty"`
-	// Subagent marks a Codex sub-agent thread, which never holds an alias.
+	// Subagent marks a sub-agent session, which never holds an alias.
 	Subagent bool `json:"subagent,omitempty"`
 	// Role, from the session's launch, selects its participant: its family, repository
 	// and role. Address is that participant's address, held or not; HoldsAddress says

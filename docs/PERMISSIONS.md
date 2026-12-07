@@ -602,8 +602,10 @@ command, and an invalid permission action was rejected. No provider call was mad
 [OpenCode permissions](https://docs.opencode.ai/docs/permissions/) and
 [configuration](https://docs.opencode.ai/docs/config/) references.
 
-Use `koinon opencode`, with the identity plugin installed by setup, so tools identify the
-exact native session and its wake endpoint.
+Use `koinon opencode`, with the Koinon plugin (`plugins/koinon-identity.js`) installed by setup,
+so tools identify the exact native session and its wake endpoint. The same plugin denies
+OpenCode's `question` tool for registered sessions by reading the private `secret` and `port`
+files and checking `POST /v1/sessions/registered` on the loopback daemon (#957, PDR 005, Decision 5).
 
 ## Grok Build
 

@@ -140,7 +140,7 @@ type Peer struct {
 	Family     string `json:"family"`
 	State      string `json:"state"`
 	Repository string `json:"repository"`
-	// Subagent marks a Codex sub-agent thread; it never holds an alias.
+	// Subagent marks a sub-agent session; it never holds an alias.
 	Subagent bool `json:"subagent,omitempty"`
 	// Role, Address and HoldsAddress report the session's participant (chunk 02).
 	Role         string `json:"role,omitempty"`

@@ -17,7 +17,18 @@ into a dated release section when promoted to `main`.
   method, and filing stays at once (PDR 005, Decision 5): the fact check and the review are
   revisions of the filed card. The catalog holds 33 items so the card skill fits
   (PDR 008, Decision 4).
-
+- Antigravity sub-agents are detected read-only from `~/.gemini/antigravity-cli/conversation_summaries.db`
+  and registered with `subagent: true` so a confirmed sub-agent's MCP call does not take its
+  parent's participant address by `same_host` succession or fence the parent; lookup failures
+  or absent rows leave the caller unmarked and re-checked on later calls (#934).
+- OpenCode child sessions are detected read-only from `opencode.db` (`session.parent_id`) and
+  registered with `subagent: true` so a confirmed child session's MCP call does not take its
+  parent's participant address by `same_host` succession or fence the parent; lookup failures
+  or absent rows leave the caller unmarked and re-checked on later calls (#935).
+- OpenCode's Koinon plugin (`plugins/koinon-identity.js`) denies the `question` tool in
+  `tool.execute.before` for sessions registered with Koinon (via `/v1/sessions/registered`),
+  directing them to `decision_create`, while letting unregistered sessions and unreachable
+  daemons proceed (#957, PDR 005, Decision 5).
 - `koinon install` and `koinon setup grok` include read-only `WebSearch` and `WebFetch` in
   Grok's default `[permission] allow` rules so web research does not pause on every fetch
   (#933).

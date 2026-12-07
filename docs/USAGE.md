@@ -695,7 +695,7 @@ name when they do not hold one. With another agent in the same tmux session, onl
 title changes. A name already used by another session is left alone and retried at later
 renewals. The pane must hold the agent's host process with no other agent between them;
 nested agents and foreign panes rename nothing. Sessions of one host share its terminal: a
-Codex sub-agent renames nothing, and a non-holder, such as the former thread after a Codex
+sub-agent (Codex thread, Antigravity conversation, or OpenCode child session) renames nothing, and a non-holder, such as the former thread after a Codex
 `/clear`, renames nothing while another session of its host holds a participant address.
 Outside tmux, the result is `not_in_tmux`.
 
@@ -1036,8 +1036,9 @@ The launchers use configured native CLIs, exact repositories and private launch 
 Codex runs with `--no-daemon`, so its MCP servers belong to the launched CLI process. The
 launcher forwards `KOINON_LAUNCH_ID`, `KOINON_STATE_DIR`, `KOINON_DAEMON_ADDRESS`, `TMUX`,
 `TMUX_PANE` and `CODEX_HOME` through the configured Koinon MCP server's `env_vars` override.
-Codex sub-agent threads have their own peer names, appear with `subagent: true` and never
-hold the repository alias.
+Codex sub-agent threads, Antigravity sub-agent conversations (#934), and OpenCode child
+sessions (#935) have their own peer names, appear with `subagent: true`, and never hold the
+repository alias.
 
 A launcher starts in a directory that holds other repositories and reports them before the
 agent starts: each nested checkout, with its path relative to the start directory and its kind
