@@ -92,7 +92,7 @@ or comments they add or change.
 Record the verdict at the project's review checkpoint, bound to the full hash, in its declared
 verdict format. The reviewer records its own gate. Read back the status and the evidence link.
 
-Only when the project's `Attribution blocks` fact explicitly enables them (default: `none`; never in repositories that forbid AI or model attribution), end the verdict comment with the `koinon-review` block in
+Only when the project's `Attribution blocks` fact explicitly enables them (default: `none`), end the verdict comment with the `koinon-review` block in
 [WDR 003](https://github.com/rwcii/koinon/blob/develop/docs/engineering/wdr/003-pairing-and-independent-review.md),
 Decision 3. Use `kind: refusal-review` (matching WDR 003, Decision 3 and the required status
 context name, unless the project's `Verdict format` fact declares another kind) and record the

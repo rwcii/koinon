@@ -2773,8 +2773,8 @@ instruction to read it with `decision_get`, whose `record` says how to record th
 then the next step: for `approved`, `decision_ack`, and the item's author does the work, runs
 the command and closes the item with `decision_close`; for `declined`, do not do the action and `decision_ack`; for
 `completed`, continue the waiting work and `decision_ack`; for `dismissed`, `decision_ack` (#957); for
-`feedback`, with `Item REF has the maintainer's feedback (ID) and is returned to its author.`
-and the instruction to edit or withdraw the item; for `acknowledged`, with `Fyi item REF was
+`feedback`, with `Item REF has the maintainer's feedback (ID) and is returned to its author.`,
+the instruction to edit or withdraw the item, and `Acknowledge it with decision_ack.`; for `acknowledged`, with `Fyi item REF was
 acknowledged (ID).` and the note that it holds no decision to record and to acknowledge it with
 `decision_ack`. A wake whose range
 holds such messages ends its notice with ` Decision verdicts ID, ID.`: at most 8 IDs in

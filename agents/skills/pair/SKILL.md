@@ -26,7 +26,7 @@ and the evidence, or finish. Do not swap during an unfinished fix or check. The 
 verifies that hash and the checkout state, then continues. Use the project's extra gates and checkpoint location when the facts declare
 them.
 
-Only when the project's `Attribution blocks` fact explicitly enables them (default: `none`; never in repositories that forbid AI or model attribution), write one `Written by: NAME, FAMILY, MODEL-ID` line on the paired pull request and end each checkpoint verdict comment with the `koinon-review` block in WDR 003, Decision 3, using `kind: checkpoint`. Carry the same finding ID and first observed head into later comments, and write `unknown` for unavailable metadata.
+Only when the project's `Attribution blocks` fact explicitly enables them (default: `none`), write one `Written by: NAME, FAMILY, MODEL-ID` line on the paired pull request and end each checkpoint verdict comment with the `koinon-review` block in WDR 003, Decision 3, using `kind: checkpoint`. Carry the same finding ID and first observed head into later comments, and write `unknown` for unavailable metadata.
 
 A question or request for the maintainer goes on the decision board as a card at once, and the
 work that does not wait continues (PDR 005, Decision 5).

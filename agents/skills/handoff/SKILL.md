@@ -62,7 +62,7 @@ else
 fi
 ```
 
-When the output is `not ready`, write no handoff (WDR 005, Decision 1), and open a decision board card with which check failed and its output (PDR 005, Decision 5).
+When the output is `not ready`, write no handoff, and open a decision board card with which check failed and its output (PDR 005, Decision 5).
 
 ## 3. Choose the snapshot
 
