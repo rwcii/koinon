@@ -577,6 +577,13 @@ function readPrivateFile(path) {
   }
 }
 
+function isLoopbackHost(host) {
+  if (host === "::1") return true
+  const parts = host.split(".")
+  if (parts.length !== 4 || parts[0] !== "127") return false
+  return parts.every((p) => /^(0|[1-9]\d{0,2})$/.test(p) && Number(p) <= 255)
+}
+
 function parseLoopbackAddress(raw) {
   let host = ""
   let portText = ""
@@ -591,7 +598,7 @@ function parseLoopbackAddress(raw) {
     host = raw.slice(0, colon)
     portText = raw.slice(colon + 1)
   }
-  if (host !== "127.0.0.1" && host !== "::1") return null
+  if (!isLoopbackHost(host)) return null
   if (!/^\d+$/.test(portText)) return null
   const port = Number(portText)
   if (!Number.isInteger(port) || port < 1 || port > 65535) return null
@@ -665,7 +672,7 @@ function isRegistered(sessionID) {
     sock.setTimeout(1000)
     let raw = ""
     sock.setEncoding("utf8")
-    sock.on("connect", () => sock.end(reqText))
+    sock.on("connect", () => sock.write(reqText))
     sock.on("data", (chunk) => {
       if (raw.length < 8192) raw += chunk
     })

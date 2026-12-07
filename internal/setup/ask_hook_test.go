@@ -14,6 +14,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/rwcii/koinon/internal/core"
 )
 
 func TestClaudeAskDeniesOnlyForRegisteredSessions(t *testing.T) {
@@ -433,13 +435,39 @@ try {
 	}
 	// Non-private secret file (group/other readable): refused locally with no request sent.
 	badState := t.TempDir()
-	if err := os.WriteFile(filepath.Join(badState, "secret"), []byte(secret), 0644); err != nil {
+	badSecret := filepath.Join(badState, "secret")
+	if err := os.WriteFile(badSecret, []byte(secret), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(badSecret, 0644); err != nil {
 		t.Fatal(err)
 	}
 	cmd := exec.Command(node, runner, pluginPath, "question", "ses_registered")
 	cmd.Env = append(os.Environ(), "KOINON_STATE_DIR="+badState, "KOINON_DAEMON_ADDRESS="+addr)
 	if out, err := cmd.CombinedOutput(); err != nil || !strings.Contains(string(out), `"ok":true`) {
 		t.Fatalf("non-private secret file: err=%v out=%s", err, out)
+	}
+	// Real core.Daemon check: registered OpenCode session is denied without cancelling r.Context().
+	realState := filepath.Join(t.TempDir(), "state")
+	d, err := core.Start(core.Config{StateDir: realState, Listen: []string{"127.0.0.1:0"}, SecretCost: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	realSecret, err := core.ReadSecret(realState)
+	if err != nil {
+		t.Fatal(err)
+	}
+	realAddr := d.Addresses()[0]
+	if _, err := core.Call(context.Background(), realAddr, realSecret, "/v1/sessions/register", core.Registration{
+		Family: "opencode", ID: "ses_real_registered", Directory: t.TempDir(), TTLSeconds: 900,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	realCmd := exec.Command(node, runner, pluginPath, "question", "ses_real_registered")
+	realCmd.Env = append(os.Environ(), "KOINON_STATE_DIR="+realState, "KOINON_DAEMON_ADDRESS="+realAddr)
+	if out, err := realCmd.CombinedOutput(); err != nil || !strings.Contains(string(out), askHookReason) {
+		t.Fatalf("real daemon registered question: err=%v out=%s", err, out)
 	}
 	// Unreachable daemon: question tool is allowed (fail-open).
 	server.Close()
