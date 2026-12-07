@@ -639,8 +639,9 @@ __GROK_ALLOW__
 A Bash deny rule makes Grok ask on every command that it cannot split, such as $(...),
 subshells and loops. Grok's own read-only list covers cat, ls, wc, tail, rg, grep, git show,
 git rev-parse and similar commands. With these rules the Koinon tools, koinon guide, koinon review-worktree, koinon verdict exec,
-git worktree list, and the listed read-only commands need no approval (git worktree prune stays
-out of Grok defaults per PDR 003 Decision 4). Use the Koinon MCP tools for coordination. You
+git worktree list, and the listed read-only commands need no approval. For post-merge cleanup
+(#836), add Bash(git worktree prune) at launch or in config.toml when needed; it stays out of
+the read-only config.toml defaults (#930). Use the Koinon MCP tools for coordination. You
 can also pass the rules at launch, as in koinon grok --allow 'MCPTool(koinon__*)'.
 When this worktree's check facts list one of the four exact checks, the same offer adds that
 check (#902, #896, PDR 003 Decision 4). A Bash rule with no glob character matches a command

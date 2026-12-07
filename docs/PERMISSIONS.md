@@ -653,7 +653,7 @@ comments, and every other table (#930, #933). Defaults cover only general develo
 `koinon --help`, `koinon review-worktree`, `koinon verdict exec` (PDR 005, Decision 3), `git worktree list`, `jq`, `true`, `head`, `echo`,
 read-only `git` and `git -C` subcommands (`git -C` with `status`, `log`, `diff`, `worktree list`, `show`,
 `rev-parse`, `ls-tree`, `merge-base`, `check-ignore` and `ls-files`), `sha256sum`, and read-only
-`gh pr`/`gh issue` subcommands; `git worktree prune` stays out of Grok defaults per PDR 003 Decision 4) and include no `deny` rules and no language or tool
+`gh pr`/`gh issue` subcommands; `Bash(git worktree prune)` stays out of read-only `config.toml` defaults (#930) and can be added manually or at launch with `--allow 'Bash(git worktree prune)'` for post-merge cleanup (#836)) and include no `deny` rules and no language or tool
 prohibitions. `Bash(rg *)`, `Bash(grep *)`, and `Bash(find *)` are omitted from defaults so
 Koinon writes no `Bash` deny rules (any `Bash` deny rule causes Grok to prompt on unsplit
 commands such as `$(...)`, subshells, and control flow); Grok's built-in read-only list

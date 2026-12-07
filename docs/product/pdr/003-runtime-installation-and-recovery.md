@@ -461,8 +461,8 @@ and Decision 6 gives what it then reports.
   `git worktree prune` once, and report the count from `git worktree list`. Coordinate reports
   that count for each repository that has a team. Install and setup offer `git worktree prune`
   and `git worktree list` for Claude, Codex, Antigravity and OpenCode; Grok offers
-  `git worktree list` and `koinon review-worktree` in `~/.grok/config.toml` and leaves
-  `git worktree prune` out of installed defaults (#930 below). Codex gets
+  `git worktree list` and `koinon review-worktree` in `~/.grok/config.toml` and recommends
+  `Bash(git worktree prune)` as a manual or launch-line rule (#836, #930 below). Codex gets
   `koinon review-worktree` prefix rules for `add`, `clean`, `remove` and `delete-branch`. Claude
   and OpenCode offer a wildcard for arguments to the managed command. Those wildcards
   also cover `apply` and `checkout`. Antigravity install and setup offer four anchored
