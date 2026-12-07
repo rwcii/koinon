@@ -319,7 +319,7 @@ while fresh and for the current published name.
   that entry and keeps the other subscriptions. A cancelled call or a busy database
   leaves the row for the next restore. An active sub-agent session can be a member. A row that
   lists no members watches nobody for those alerts until you start again. A start with no
-  members and no launch ID watches nobody. Named members are watched either way. koinon monitor reset replaces
+  members and no launch ID watches nobody. Named members are watched either way. koinon monitor reset --as FAMILY:ID replaces
   only an unreadable monitor.subscriptions.v1 row with an empty row. A missing or readable
   row is refused and left unchanged, and start and stop do not replace an unreadable row.
 - Hooks report permission waits first (koinon hook claude-notification for Claude Code).

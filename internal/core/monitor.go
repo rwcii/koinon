@@ -520,7 +520,7 @@ func (s *Store) loadMonitorSubscriptionsLocked(ctx context.Context) error {
 	return nil
 }
 
-// MonitorManage starts, stops, or lists a session's team and PR/CI push subscriptions (#892).
+// MonitorManage starts, stops, lists, or resets a session's team and PR/CI push subscriptions (#892, #946).
 func (s *Store) MonitorManage(ctx context.Context, req MonitorRequest) (MonitorResult, error) {
 	s.monitor.mu.Lock()
 	defer s.monitor.mu.Unlock()

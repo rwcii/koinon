@@ -49,7 +49,7 @@ func isCommandPathInvocation(prevLine, line string, matchStart, matchEnd int) bo
 			after = tail[end+1:]
 			tail = tail[:end]
 		}
-	} else if end := strings.IndexAny(tail, ").;,\n"); end >= 0 {
+	} else if end := commandInvocationEnd(tail); end >= 0 {
 		tail = tail[:end]
 	}
 	if strings.Contains(tail, "--as deepseek:") || strings.Contains(tail, "--as FAMILY:") {
@@ -69,6 +69,27 @@ func isCommandPathInvocation(prevLine, line string, matchStart, matchEnd int) bo
 		return true
 	}
 	return false
+}
+
+// commandInvocationEnd is the first terminator outside brackets. Dots inside
+// [MEMBER ...] are not the end of a koinon monitor example.
+func commandInvocationEnd(tail string) int {
+	depth := 0
+	for i, r := range tail {
+		switch r {
+		case '[':
+			depth++
+		case ']':
+			if depth > 0 {
+				depth--
+			}
+		case ')', '.', ';', ',', '\n':
+			if depth == 0 {
+				return i
+			}
+		}
+	}
+	return -1
 }
 
 // koinonMentions lists each koinon command that text names, with its line.
@@ -192,7 +213,7 @@ var deepseekCommandPathCommands = [][]string{
 	{"decision", "restore"}, {"decision", "withdraw"}, {"decision", "export"},
 	{"peer-status"}, {"send"}, {"inbox"}, {"ack"},
 	{"cycle-orient"}, {"cycle-status"}, {"cycle-ready"}, {"cycle-pickup"},
-	{"monitor", "team"}, {"monitor", "pr"}, {"monitor", "list"},
+	{"monitor", "team"}, {"monitor", "pr"}, {"monitor", "list"}, {"monitor", "reset"},
 	{"guide"}, {"review-worktree"}, {"verdict", "exec"},
 }
 
