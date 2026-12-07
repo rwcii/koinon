@@ -158,6 +158,8 @@ type Report struct {
 	// RetiredInstructions reports the Codex AGENTS.md without the retired Python runtime's
 	// blocks: removed, unchanged or absent (#487).
 	RetiredInstructions *RetiredInstructions `json:"retired_instructions,omitempty"`
+	// ClaudeCompactWindow reports the opt-in Claude autoCompactWindow setting (#911).
+	ClaudeCompactWindow *setup.ClaudeCompactWindowResult `json:"claude_compact_window,omitempty"`
 }
 
 // RemoteResult is the remote dashboard that the install question enabled: its URL, or why
@@ -883,6 +885,9 @@ func Install(ctx context.Context, o Options) (Report, error) {
 	if err := offerPermissions(o, agents, &r); err != nil {
 		return r, err
 	}
+	if err := offerClaudeCompactWindow(ctx, o, agents, &r); err != nil {
+		return r, err
+	}
 	if err := installPickupSkills(o, &r); err != nil {
 		return r, err
 	}
@@ -1384,7 +1389,7 @@ func reviewFamilies(ctx context.Context, o *Options, r *Report) ([]string, error
 		read = setup.ReadAgyCheckFacts
 	}
 	checksFamily := func(family string) bool {
-		return family == "agy" || family == "claude" || family == "codex" || family == "grok"
+		return family == "agy" || family == "claude" || family == "codex" || family == "grok" || family == "opencode"
 	}
 	checksRead := false
 	for _, agent := range agents {
@@ -1492,4 +1497,87 @@ func offerPermissions(o Options, agents []string, r *Report) error {
 		}
 	}
 	return nil
+}
+
+// offerClaudeCompactWindow offers, at a terminal, to add "autoCompactWindow": 1000000 to
+// Claude Code's settings.json whenever Claude is installed and the setting is absent (#911).
+// It names the setting (not a model window), reports any detected effective-window shrink
+// from daemon state, and states the consequence (larger requests, more cost, higher latency).
+func offerClaudeCompactWindow(ctx context.Context, o Options, agents []string, r *Report) error {
+	if o.Ask == nil {
+		return nil
+	}
+	claudePresent := slices.Contains(agents, "claude")
+	for _, in := range r.Review {
+		if in.Family == "claude" && (in.Configured || in.CLI != "") {
+			claudePresent = true
+		}
+	}
+	if !claudePresent {
+		return nil
+	}
+	cur := setup.InspectClaudeCompactWindow(o.ClaudeConfig)
+	if cur.State != "absent" {
+		r.ClaudeCompactWindow = &cur
+		if cur.State == "different" && o.Tell != nil {
+			fmt.Fprintf(o.Tell, "claude: %s already sets autoCompactWindow; left unchanged.\n", cur.Path)
+		}
+		return nil
+	}
+	var shrinkNote string
+	for _, sh := range daemonWindowShrinks(ctx, o) {
+		if sh.Family != "claude" {
+			continue
+		}
+		model := sh.Model
+		if model == "" {
+			model = "claude"
+		}
+		shrinkNote = fmt.Sprintf(" Detected effective-window shrink on %s (~%d effective tokens vs %d reported).", model, sh.EffectiveTokens, sh.ReportedTokens)
+		break
+	}
+	if o.Tell != nil {
+		fmt.Fprintf(o.Tell, "claude: %s has no autoCompactWindow setting.%s Adding \"autoCompactWindow\": %d restores a 1M automatic compact window, with larger requests, more cost, and higher latency per turn.\n",
+			cur.Path, shrinkNote, setup.ClaudeAutoCompactWindow)
+	}
+	yes, err := o.Ask(fmt.Sprintf("Add \"autoCompactWindow\": %d to %s? (Consequence: larger requests, more cost, and higher latency per turn.)", setup.ClaudeAutoCompactWindow, cur.Path))
+	if err != nil {
+		return err
+	}
+	if !yes {
+		r.ClaudeCompactWindow = &cur
+		return nil
+	}
+	updated, err := setup.SetClaudeCompactWindow(o.ClaudeConfig, setup.ClaudeAutoCompactWindow)
+	r.ClaudeCompactWindow = &updated
+	if err != nil {
+		return err
+	}
+	for i := range r.Agents {
+		if r.Agents[i].Family == "claude" && updated.State == "added" {
+			r.Agents[i].Changed = append(r.Agents[i].Changed, "claude autoCompactWindow in "+updated.Path)
+		}
+	}
+	return nil
+}
+
+func daemonWindowShrinks(ctx context.Context, o Options) []core.WindowShrink {
+	if o.Status == nil {
+		return nil
+	}
+	secret, err := core.ClientSecret(o.StateDir, o.Address)
+	if err != nil {
+		return nil
+	}
+	raw, err := o.Status(ctx, o.Address, secret)
+	if err != nil {
+		return nil
+	}
+	var status struct {
+		WindowShrinks []core.WindowShrink `json:"window_shrinks"`
+	}
+	if json.Unmarshal(raw, &status) != nil {
+		return nil
+	}
+	return status.WindowShrinks
 }

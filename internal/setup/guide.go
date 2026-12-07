@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"strings"
 )
 
 const guideCommon = `# Koinon
@@ -31,13 +32,19 @@ your messages to other agents, also to another session of your own family, throu
 - ack: acknowledge handled session messages through through and participant messages through
   participant_through, each inbox with its own sequence.
 - delivery: read the delivery and acknowledgement state of a message you sent.
-- context_cycle_status, context_cycle_ready, context_cycle_pickup: read your own managed
-  context cycle, report your written handoff, and report your pickup after the cycle cleared
-  your context. See Managed cycle reporting.
-- context_show, context_set, context_enable, context_threshold: read the context settings;
-  set a family's mode and threshold (target_family); turn the handoff cycle on or off for a
-  session (peer, or your own without it); set a session's own threshold (0 uses the family's).
-  Each change is audited with your session as its origin.
+- context_cycle_orient, context_cycle_status, context_cycle_ready, context_cycle_pickup: read
+  your pickup orientation (handoff dir, progress note, snapshot, today's handoff count,
+  managed-cycle guide, and active cycle) in one read-only call, read your own managed context
+  cycle, report your written handoff, and report your pickup after the cycle cleared your
+  context. See Managed cycle reporting.
+- context_show, context_set, context_enable, context_threshold, context_model_threshold: read
+  the context settings; set a family's mode and threshold (target_family); turn the handoff
+  cycle on or off for a session (peer, or your own without it); set a session's own threshold
+  (0 uses the model's or family's); set a model's threshold (0 clears it back to the family's;
+  precedence is session > model > family). Each change is audited with your session as its
+  origin.
+- monitor: start, stop, or list this session's push-monitor subscriptions for team alerts and
+  GitHub PR/CI checks. See Push monitors.
 - library_list, library_read: list the installed skill/setup catalog and read an item by
   item_id. Page list with next_after; content comes from the installed binary.
 - library_state: inspect selected catalog items in verified machine or project scope;
@@ -82,7 +89,7 @@ for retained context; current members can reply.
 ## Decisions
 Get decision status with decision_list and decision_get (waiting, active, returned,
 in_progress, archived or mine, paged with next_after). decision_create needs reference, title,
-kind, key and deadline. The kind is decision (the maintainer approves, declines or gives
+kind, key and deadline; decision_close and decision_withdraw also need key and deadline. The kind is decision (the maintainer approves, declines or gives
 feedback), task (work that the maintainer must do: completed, declined or feedback) or fyi
 (information, which the maintainer acknowledges); an fyi that needs an answer is a decision or
 a task; decision_edit needs the if_revision you read. Write card prose in ASD-STE100
@@ -95,6 +102,10 @@ gives the verdict in the dashboard or a maintainer client.
 Put each question or request for the maintainer on the decision board with decision_create at
 once, including those raised in chat or a terminal. Only the action on the card waits for its
 verdict. Continue other work (PDR 005, Decision 5).
+With no assigned work, do not wait: read work_list, decision_pending and the open issues, then
+take the next item or tell your lead. After koinon setup FAMILY, the chat question tool of
+Claude Code, Codex, Grok and agy is refused for a session registered with Koinon; put the
+question on the board instead.
 
 - The author of an approved card does the work and runs its command.
 - File an issue at once for a defect you find during use.
@@ -281,6 +292,27 @@ while fresh and for the current published name.
   handle it, so a late notice does not repeat work.
 - Find the recipient's name with peers before you send.
 ` + guideManagedCycle + `
+## Push monitors
+- Every Koinon monitor uses push wakes (system_kind "pane_alert" in your inbox) with no
+  timed model wakes (PDR 002, Decision 5).
+- Subscribe with the monitor tool (action "start"|"stop"|"list", kind "team"|"pr"); on the
+  command path (DeepSeek):
+    koinon monitor team start --as FAMILY:ID
+    koinon monitor team stop --as FAMILY:ID
+    koinon monitor pr start OWNER/REPO NUMBER --as FAMILY:ID
+    koinon monitor pr stop OWNER/REPO NUMBER --as FAMILY:ID
+    koinon monitor list --as FAMILY:ID
+- Hooks report permission waits first (koinon hook claude-notification for Claude Code).
+  Families without a permission hook use Koinon's host-side pane watcher fallback, which
+  also watches for usage-limit/model dialogs, debounced unsent input, and busy stalls.
+  Member idle transitions, context-limit crossings, and GitHub PR/CI check state changes
+  deliver through the same push path; a PR fetch failure streak sends one deduplicated
+  pr_error notice (re-armed after a successful fetch). Subscriptions end when your session
+  ends and are persisted for best-effort restore on daemon restart for active sessions: after
+  a restart, use the monitor tool (action "list"; command path: koinon monitor list --as FAMILY:ID).
+  Subscribe again if any subscription is missing.
+
+` + `
 
 At a terminal, koinon install and koinon setup show the recommended permissions below and add
 them when the person there accepts. This guide comes from the installed binary, which an
@@ -422,15 +454,16 @@ Use koinon claude --bg for a background job; Koinon supplies its private setting
 records its job ID. A launch_pending refusal retries registration at the next tool call.
 ### Recommended permissions
 Merge into $CLAUDE_CONFIG_DIR/settings.json (default ~/.claude/settings.json):
-  {"permissions":{"allow":["mcp__koinon__*","Bash(koinon guide)","Bash(koinon guide *)","Bash(koinon status)","Bash(koinon status *)","Bash(koinon context show)","Bash(koinon context show *)","Bash(koinon peers)","Bash(koinon peers *)","Bash(koinon peer-status)","Bash(koinon peer-status *)","Bash(koinon inbox)","Bash(koinon inbox *)","Bash(koinon ack)","Bash(koinon ack *)","Bash(koinon send)","Bash(koinon send *)","Bash(koinon cycle-status)","Bash(koinon cycle-status *)","Bash(koinon cycle-ready)","Bash(koinon cycle-ready *)","Bash(koinon cycle-pickup)","Bash(koinon cycle-pickup *)","Bash(koinon decision)","Bash(koinon decision *)","Bash(koinon work)","Bash(koinon work *)","Bash(koinon claim renew)","Bash(koinon claim renew *)","Bash(koinon memory)","Bash(koinon memory *)","Bash(koinon room list)","Bash(koinon room list *)","Bash(koinon room members)","Bash(koinon room members *)","Bash(koinon room post)","Bash(koinon room post *)","Bash(koinon room read)","Bash(koinon room read *)","Bash(koinon library)","Bash(koinon library *)","Bash(koinon verdict exec:*)"]}}
+  {"permissions":{"allow":__CLAUDE_ALLOW__}}
 At a terminal, koinon install and koinon setup claude show the missing rules and add them
 when the maintainer accepts; they also add the same Bash rules for the absolute path of the
 installed koinon binary, which the Claude configuration runs, and exact Bash(...) rules for the
 Go and gofmt checks selected by the project's check facts (#896, PDR 003 Decision 4). With them,
-the Koinon tools and the koinon commands that agents run need no approval. Claude Code 2.1.312 accepted the server and CLI rules in claude doctor; Claude Code 2.1.335
+the Koinon tools and the koinon commands in these rules need no approval; koinon sessions and
+the setup and maintainer commands are not in them and ask first. Claude Code 2.1.312 accepted the server and CLI rules in claude doctor; Claude Code 2.1.335
 accepted the exact Go/gofmt check rules in claude doctor and matched gofmt -l . while denying
 the unlisted gofmt -l main.go in a disposable default-mode session. Trust setup's
-hook and status line when Claude Code asks.
+hooks and status line when Claude Code asks.
 See https://github.com/rwcii/koinon/blob/develop/docs/PERMISSIONS.md for tool purposes,
 paths/connections and optional terminal operations.
 
@@ -454,22 +487,35 @@ In $CODEX_HOME/config.toml (default ~/.codex/config.toml), merge into the existi
   [mcp_servers.koinon]
   default_tools_approval_mode = "approve"
 Keep command/args and the launch environment.
-Optionally allow the guide command in $CODEX_HOME/rules/koinon.rules
+Install and setup also offer the guide rule, the command rule for an approved card (PDR 005, Decision 3),
+and CI run read/rerun rules (#876, PDR 003 Decision 4) in $CODEX_HOME/rules/koinon.rules
 (default ~/.codex/rules/koinon.rules):
   prefix_rule(pattern=["koinon", "guide", "--agent", "codex"], decision="allow")
-Install and setup can also offer the command rule for an approved card (PDR 005, Decision 3):
   prefix_rule(pattern=["koinon", "verdict", "exec"], decision="allow")
-At a terminal from a worktree, install and setup offer this rule when the project's check
-facts list gofmt -l . (#896, PDR 003 Decision 4).
+  prefix_rule(pattern=["gh", "run", "rerun"], decision="allow")
+  prefix_rule(pattern=["gh", "run", "view"], decision="allow")
+Install and setup offer these review-checkout rules (PDR 003):
+  prefix_rule(pattern=["koinon", "review-worktree", "add"], decision="allow")
+  prefix_rule(pattern=["koinon", "review-worktree", "clean"], decision="allow")
+  prefix_rule(pattern=["koinon", "review-worktree", "remove"], decision="allow")
+  prefix_rule(pattern=["koinon", "review-worktree", "delete-branch"], decision="allow")
+  prefix_rule(pattern=["git", "worktree", "prune"], decision="allow")
+  prefix_rule(pattern=["git", "worktree", "list"], decision="allow")
+  prefix_rule(pattern=["git", "status", "--ignored", "--short"], decision="allow")
+At a terminal from a worktree, install and setup offer exact project check rules when
+.koinon/skills/check.md lists them (#896, #903, PDR 003 Decision 4):
   prefix_rule(pattern=["gofmt", "-l", "."], decision="allow")
-The rule also matches trailing arguments. Go 1.26.6's gofmt treats them as paths after
-the first path. Codex go test and go vet rules are deferred because those commands can
-interpret trailing arguments as flags.
+  prefix_rule(pattern=["koinon", "check-run", "go", "vet", "./..."], decision="allow")
+  prefix_rule(pattern=["koinon", "check-run", "go", "test", "./..."], decision="allow")
+  prefix_rule(pattern=["koinon", "check-run", "go", "test", "-race", "-timeout", "DURATION", "./..."], decision="allow")
+go vet and go test run through koinon check-run, which verifies the exact form against
+.koinon/skills/check.md and refuses any extra flag or operand (-exec, -toolexec, -vettool,
+extra paths) before executing go without a shell. The direct gofmt -l . rule stays in place.
 Codex 0.162.0: isolated app-server --strict-config accepted server/per-tool entries and
 rejected an unknown field; execpolicy check matched the guide rule, not koinon install.
-Codex 0.173.0: isolated execpolicy check matched gofmt -l . and left gofmt -w ., go vet ./...,
-and go test ./... unmatched.
-Trust setup's SessionStart hook when Codex shows "Hooks need review" (#275).
+Codex 0.173.0: isolated execpolicy check matched gofmt -l . and the koinon check-run go test
+and go vet rules while leaving raw go test ./..., go vet ./..., and gofmt -w . unmatched.
+Trust setup's SessionStart and question (PreToolUse) hooks when Codex shows "Hooks need review" (#275).
 See https://github.com/rwcii/koinon/blob/develop/docs/PERMISSIONS.md for tool purposes,
 paths/connections and optional terminal operations.
 
@@ -479,7 +525,7 @@ paths/connections and optional terminal operations.
 Koinon knows this conversation by its conversation ID. On Linux, an idle session started
 with koinon agy in tmux can wake through its verified pane. The Stop hook offers notices
 at the turn boundary.
-Run koinon setup agy once to add the server, the Stop hook and the status line that reports
+Run koinon setup agy once to add the server, the Stop and question (PreToolUse) hooks, and the status line that reports
 this conversation's model and context use.
 Start through koinon agy for participant features. A direct agy start registers as a plain
 peer using its native conversation identity.
@@ -488,8 +534,8 @@ agy in tmux enters /clear and /koinon-pickup in this pane; the new conversation 
 address at its first tool call and reports the pickup.
 ### Recommended permissions
 Merge into ~/.gemini/antigravity-cli/settings.json (not the Stop-hook customization root):
-  {"permissions":{"allow":["mcp(koinon/*)","command(koinon guide --agent agy)","command(koinon guide --agent agy --section managed-cycle)","command(regex:^koinon\\x20verdict\\x20exec\\x20--reference\\x20[A-Za-z0-9-]{1,32}\\x20--(\\x20[A-Za-z0-9_./:=-]+)+$)"]}}
-Antigravity 1.3.2: the JSON syntax follows the official documentation. Trust setup's Stop hook
+  {"permissions":{"allow":__AGY_ALLOW__}}
+Antigravity 1.3.2: the JSON syntax follows the official documentation. Trust setup's Stop and question hooks
 when Antigravity asks.
 At a terminal, install and setup also offer git diff --check with an optional two-dot or
 three-dot commit range and the Go checks selected by the project's check facts (#846, PDR 003 Decision 4).
@@ -508,15 +554,25 @@ Fetch and verify the full commit hash in the source workspace. Run koinon review
 add COMMIT there as one terminal call. Record the printed review ID and checkout path. Read
 the review files at that path under ~/.cache/koinon/review-worktrees. The .cache, koinon and
 review-worktrees directories must be owned by you and writable only by you.
-Run koinon review-worktree apply ID PATCH or koinon review-worktree checkout ID COMMIT PATH
-from the source workspace when needed. Pass paths relative to the review checkout. Bare paths
-use letters, digits, dots, underscores, slashes and hyphens. Single-quote other paths. The allow
-rules cannot match a path containing a single quote or a line break. Keep each operation a
-separate terminal call. Save evidence outside the checkout. Before removal, remove unneeded
-patch and scratch files, including paths added by the patch. Restore changed tracked regular
-files from the original review commit. Then run koinon review-worktree remove ID. Preserve
-and report any checkout with changes that the managed restore cannot handle, changes to keep
-or a removal error. Use a fresh managed checkout if you need a clean copy.
+Run koinon review-worktree clean ID PATH from the source workspace when needed (in an opt-in
+review session with the session-only settings below, koinon review-worktree apply ID PATCH and
+koinon review-worktree checkout ID COMMIT PATH are also allowed). Pass
+paths relative to the review checkout. Bare paths use letters, digits, dots, underscores,
+slashes and hyphens. Single-quote other paths. The allow rules cannot match a path containing
+a single quote or a line break. Keep each operation a separate terminal call. Save evidence
+outside the checkout. Before removal, run git status --ignored --short in the checkout. When
+ignored content must be kept, leave the checkout and name its path in the report. When the
+only extra files are known harness files, remove them with koinon review-worktree clean ID
+RELATIVE from the source workspace (which enforces containment inside the checkout and refuses
+symlinks, path traversal and tracked files). Remove no checkout directory with rm. Then run
+koinon review-worktree remove ID. That command checks for live processes using the checkout
+and runs git worktree remove on the exact checkout, with no --force and no rm.
+It leaves a checkout that has changes, untracked files or ignored files. When Git reports
+that working trees containing submodules cannot be moved or removed, or a process is using
+the checkout, or removal returns another error, leave the checkout and name its path.
+Pass no --force. After a merge, run git worktree prune once and report the count from git
+worktree list. The recommended permissions include these commands.
+Use a fresh managed checkout if you need a clean copy.
 To opt into the review-session permissions, load a private file with --settings containing
 the review settings below (PDR 003, Decision 4).
 The deny rules cover all git -C calls in that session, including reads, and every raw git diff
@@ -546,10 +602,13 @@ again.
 ### Recommended permissions
 Merge into the existing $XDG_CONFIG_HOME/opencode/opencode.json (or .jsonc); default
 ~/.config/opencode/opencode.json:
-  {"permission":{"koinon_*":"allow","bash":{"koinon guide --agent opencode":"allow","koinon guide --agent opencode --section managed-cycle":"allow"}}}
-Keep the other Bash rules; in OpenCode the last matching rule wins.
-OpenCode 1.18.35: isolated debug config --pure resolved these entries. Koinon also needs the
-launcher and the identity plugin.
+  {"permission":{"koinon_*":"allow","bash":{"koinon guide --agent opencode":"allow","koinon guide --agent opencode --section managed-cycle":"allow","koinon review-worktree *":"allow","koinon verdict exec *":"allow","git worktree prune":"allow","git worktree list":"allow","git status --ignored --short":"allow","git diff --check":"allow"}}}
+Keep the other Bash rules; in OpenCode the last matching rule wins, so keep no later wildcard
+rule that shadows these allows. Use the allowed koinon_* MCP tools for coordination and the
+listed bash rules for shell operations. At a terminal, install and setup also offer the exact
+Go and gofmt checks selected by .koinon/skills/check.md.
+OpenCode 1.18.35: isolated debug config --pure resolved the server wildcard and the guide
+command written by setup. Koinon also needs the launcher and the identity plugin.
 See https://github.com/rwcii/koinon/blob/develop/docs/PERMISSIONS.md for tool purposes,
 paths/connections and optional terminal operations.
 
@@ -573,21 +632,29 @@ grok in tmux enters /new and /koinon-pickup in this pane; the new session then t
 address at its first tool call and reports the pickup. koinon install writes koinon-pickup into
 the skills of the Grok home ($GROK_HOME, else ~/.grok).
 ### Recommended permissions
-Allow the Koinon tools for a launch with Grok's own rule flag:
-  koinon grok --allow 'MCPTool(koinon__*)'
-When this worktree's check facts list one of the four exact checks, setup names that check
-on the same launch (#902, #896, PDR 003 Decision 4). A Bash rule with no glob character
-matches a command that starts with the rule text, so the offered rule writes the command's
-last dot as [.]:
-  --allow 'Bash(go test ./..[.])'
-  --allow 'Bash(go test -race -timeout 30m ./..[.])'
-  --allow 'Bash(go vet ./..[.])'
-  --allow 'Bash(gofmt -l [.])'
+At a terminal, koinon install and koinon setup grok offer to merge these rules into
+[permission] allow of $GROK_HOME/config.toml (default ~/.grok/config.toml). They keep every
+rule and comment already there and write no deny rule (PDR 003 Decision 4):
+__GROK_ALLOW__
+A Bash deny rule makes Grok ask on every command that it cannot split, such as $(...),
+subshells and loops. Grok's own read-only list covers cat, ls, wc, tail, rg, grep, git show,
+git rev-parse and similar commands. With these rules the Koinon tools, koinon guide, koinon review-worktree, koinon verdict exec,
+git worktree list, and the listed read-only commands need no approval. For post-merge cleanup
+(#836), add Bash(git worktree prune) at launch or in config.toml when needed; it stays out of
+the read-only config.toml defaults (#930). Use the Koinon MCP tools for coordination. You
+can also pass the rules at launch, as in koinon grok --allow 'MCPTool(koinon__*)'.
+When this worktree's check facts list one of the four exact checks, the same offer adds that
+check (#902, #896, PDR 003 Decision 4). A Bash rule with no glob character matches a command
+that starts with the rule text, so the offered rule writes the command's last dot as [.]:
+  Bash(go test ./..[.])
+  Bash(go test -race -timeout 30m ./..[.])
+  Bash(go vet ./..[.])
+  Bash(gofmt -l [.])
 The shapes are go test ./..., go test -race -timeout DURATION ./..., go vet ./... and
 gofmt -l . (the current directory). The duration above is the 30m example. In a disposable
 configuration, Grok Build 1.0.100 allowed each exact command and refused a trailing argument, gofmt -w .,
 gofmt -l main.go, go test -exec, go test -toolexec, go vet -vettool and
-go test ./internal/setup. Setup writes no permission file.
+go test ./internal/setup.
 Grok Build 1.0.50: the MCP rule syntax is from Grok's documentation.
 See https://github.com/rwcii/koinon/blob/develop/docs/PERMISSIONS.md for tool purposes,
 paths/connections and optional terminal operations.
@@ -621,7 +688,8 @@ DeepSeek uses the command path until its MCP support is verified, with this sess
   koinon ack --as deepseek:$DSH_SESSION_ID SEQ
   koinon cycle-status --as deepseek:$DSH_SESSION_ID
   koinon cycle-ready --as deepseek:$DSH_SESSION_ID CYCLE_ID REVISION HANDOFF_FILE
-  koinon cycle-pickup --as deepseek:$DSH_SESSION_ID CYCLE_ID REVISION HANDOFF_FILE resumed_next_turn|paused 'report'
+  koinon cycle-pickup --as deepseek:$DSH_SESSION_ID CYCLE_ID REVISION HANDOFF_FILE resumed_next_turn 'report'
+(Use resumed_next_turn or paused as the outcome.)
 Register uses DSH_WEB_URL and DSH_HOME for the wake target; repeat it while using the session
 to renew its 15-minute lease, and add --repository PATH when selecting a repository.
 The daemon reads this session's model and context from the harness with the same credential, so
@@ -678,7 +746,8 @@ const guideManagedCycle = `
   daemon writes for the person and which loads skill.pickup. If your pane does not become
   idle, overwatch sends the request again under a new revision; pause and report again. If
   the reply says that the cycle ended, no clear follows: go on with your work.
-- After a clear, call context_cycle_status. For a cycle in reset_verified or waiting_pickup,
+- After a clear, call context_cycle_orient first (falling back to context_cycle_status on an
+  older daemon). For a cycle in reset_verified or waiting_pickup,
   with or without a repository, finish your canonical pickup of the returned handoff file, then
   call context_cycle_pickup with the cycle ID, revision, file name, outcome resumed_next_turn or paused,
   and a short report of the restored work, before the cycle's stage_deadline. A report at
@@ -690,10 +759,15 @@ const guideManagedCycle = `
   when the wake starts your next turn. Use paused when no work is ready to resume.
 - context_cycle_ready and context_cycle_pickup move the cycle on; a stale or conflicting
   report returns the current state.
-
 `
 
 // Guide writes one family's guidance.
+const reviewCheckoutGuide = `
+### Review checkouts
+Make a review, recheck, observer or repair checkout with koinon review-worktree add FULL_HASH from the source workspace, as one command. The command prints the review ID and the absolute path. The checkout is under ~/.cache/koinon/review-worktrees. When you record the report, remove that checkout. Run git status --ignored --short in it. When ignored content must be kept, leave the checkout and name its path in the report. When the only extra files are known harness files, remove them with koinon review-worktree clean ID RELATIVE from the source workspace (which enforces containment inside the checkout and refuses symlinks, path traversal and tracked files). Remove no checkout directory with rm. Then run koinon review-worktree remove ID. That command checks for live processes using the checkout and runs git worktree remove on the exact checkout, with no --force and no rm. It leaves a checkout that has changes, untracked files or ignored files. When Git reports that working trees containing submodules cannot be moved or removed, or a process is using the checkout, or removal returns another error, leave the checkout and name its path in the report. Pass no --force.
+After a merge, run git worktree prune once and report the count from git worktree list (PDR 003).
+`
+
 func Guide(family string, out io.Writer) error {
 	return GuideSection(family, "", out)
 }
@@ -709,10 +783,12 @@ func GuideSection(family, section string, out io.Writer) error {
 		if family == "deepseek" {
 			sectionText += `
 DeepSeek uses the cycle commands:
+  koinon cycle-orient --as deepseek:$DSH_SESSION_ID
   koinon cycle-status --as deepseek:$DSH_SESSION_ID
   koinon cycle-ready --as deepseek:$DSH_SESSION_ID CYCLE_ID REVISION HANDOFF_FILE
-  koinon cycle-pickup --as deepseek:$DSH_SESSION_ID CYCLE_ID REVISION HANDOFF_FILE resumed_next_turn|paused 'report'
-For bounded pickup reads:
+  koinon cycle-pickup --as deepseek:$DSH_SESSION_ID CYCLE_ID REVISION HANDOFF_FILE resumed_next_turn 'report'
+(Use resumed_next_turn or paused as the outcome.)
+Call cycle-orient first; use cycle-status and the bounded pickup reads below on an older daemon:
   koinon peers --as deepseek:$DSH_SESSION_ID --same-repository --active
   koinon inbox --as deepseek:$DSH_SESSION_ID --limit 5
   koinon decision list --as deepseek:$DSH_SESSION_ID --filter FILTER --repository REPO --limit 5
@@ -728,11 +804,24 @@ after retry_after_ms, then report pickup.
 	if section != "" {
 		return errors.New("unknown guide section; use managed-cycle")
 	}
+	claudeAllow, err := json.Marshal(ClaudePermissions)
+	if err != nil {
+		return err
+	}
+	agyAllow, err := json.Marshal(AgyPermissions)
+	if err != nil {
+		return err
+	}
+	text = strings.ReplaceAll(text, "__CLAUDE_ALLOW__", string(claudeAllow))
+	text = strings.ReplaceAll(text, "__AGY_ALLOW__", string(agyAllow))
+	grokAllow := strings.TrimSuffix(formatTOMLStringArray("allow", GrokDefaultPermissions), "\n")
+	text = strings.ReplaceAll(text, "__GROK_ALLOW__", "  "+strings.ReplaceAll(grokAllow, "\n", "\n  "))
 	if _, err := io.WriteString(out, guideCommon+text); err != nil {
 		return err
 	}
 	if family != "agy" {
-		return nil
+		_, err := io.WriteString(out, reviewCheckoutGuide)
+		return err
 	}
 	if _, err := io.WriteString(out, "### Session-only review permissions\n\n"); err != nil {
 		return err

@@ -12,6 +12,7 @@ import (
 )
 
 func TestAttentionBrowserCursorsDoNotAcknowledge(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	ctx := context.Background()
 	for _, recipient := range []string{"maintainer", "codex"} {
@@ -65,6 +66,7 @@ func TestAttentionBrowserCursorsDoNotAcknowledge(t *testing.T) {
 }
 
 func TestAttentionViewAndProtectedRead(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	secret, err := ReadSecret(root)
 	if err != nil {
@@ -82,6 +84,7 @@ func TestAttentionViewAndProtectedRead(t *testing.T) {
 }
 
 func TestAttentionCountsAndUnknownObservations(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	ctx := context.Background()
 	agent := join(t, s, "codex", "attention-observation", "")
@@ -117,6 +120,7 @@ func TestAttentionCountsAndUnknownObservations(t *testing.T) {
 }
 
 func TestAttentionRejectsInvalidReceiptVersions(t *testing.T) {
+	parallelTest(t)
 	for _, raw := range []string{`{"version":99,"id":"unsupported"}`, `{not-json`} {
 		t.Run(raw, func(t *testing.T) {
 			s, _ := testStore(t)
@@ -145,6 +149,7 @@ func TestAttentionRejectsInvalidReceiptVersions(t *testing.T) {
 }
 
 func TestAttentionReadCursorRespectsStorageAdmission(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	s.storage.mu.Lock()
 	s.storage.blocked = "synthetic blocked store"
@@ -164,6 +169,7 @@ func TestAttentionReadCursorRespectsStorageAdmission(t *testing.T) {
 // A browser's read position is kept after its last mark for attentionCursorLife, then
 // deleted, so ended logins leave no permanent rows (#673 review M7).
 func TestAttentionReadPositionsExpire(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	ctx := context.Background()
 	clock := time.Date(2026, 11, 13, 12, 0, 0, 0, time.UTC)
@@ -198,6 +204,7 @@ func TestAttentionReadPositionsExpire(t *testing.T) {
 // #673 review L4 and L7: an expired receipt is not listed, also while its row is kept
 // for the future tolerance, and newer receipts of other origins do not hide this origin's.
 func TestAttentionReceiptsExpiryAndOrigin(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	now := s.now().UnixMilli()
 	put := func(id, origin string, created, expires, kept int64) {

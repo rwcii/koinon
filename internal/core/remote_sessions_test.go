@@ -32,6 +32,7 @@ func remoteRequest(token string) *http.Request {
 	return r
 }
 func TestDurableRemoteFixedDeadlineRestartAndRollback(t *testing.T) {
+	parallelTest(t)
 	a, s, now := durableAuth(t)
 	token, err := a.start("remote:https://host.example.ts.net")
 	if err != nil {
@@ -73,6 +74,7 @@ func TestDurableRemoteFixedDeadlineRestartAndRollback(t *testing.T) {
 	}
 }
 func TestDurableRemoteOfflinePasswordChangeAndRevocation(t *testing.T) {
+	parallelTest(t)
 	a, s, now := durableAuth(t)
 	token, err := a.start("remote:https://host.example.ts.net")
 	if err != nil {
@@ -107,6 +109,7 @@ func TestDurableRemoteOfflinePasswordChangeAndRevocation(t *testing.T) {
 	}
 }
 func TestDurableRemoteCapacityAndFailedWrites(t *testing.T) {
+	parallelTest(t)
 	a, s, _ := durableAuth(t)
 	var first string
 	for i := 0; i < maxRemoteSessions; i++ {
@@ -137,6 +140,7 @@ func TestDurableRemoteCapacityAndFailedWrites(t *testing.T) {
 }
 
 func TestDurableRemoteStoreReopenAndCorruption(t *testing.T) {
+	parallelTest(t)
 	a, s, now := durableAuth(t)
 	token, err := a.start("remote:https://host.example.ts.net")
 	if err != nil {
@@ -195,6 +199,7 @@ func TestDurableRemoteStoreReopenAndCorruption(t *testing.T) {
 }
 
 func TestDurableRemoteStorageAdmissionAndLogoutReadFailure(t *testing.T) {
+	parallelTest(t)
 	a, s, _ := durableAuth(t)
 	token, err := a.start("remote:https://host.example.ts.net")
 	if err != nil {
@@ -231,6 +236,7 @@ func TestDurableRemoteStorageAdmissionAndLogoutReadFailure(t *testing.T) {
 }
 
 func TestDurableRemoteTrustedOriginReconciliation(t *testing.T) {
+	parallelTest(t)
 	a, s, now := durableAuth(t)
 	token, err := a.start("remote:https://host.example.ts.net")
 	if err != nil {
@@ -263,6 +269,7 @@ func TestDurableRemoteTrustedOriginReconciliation(t *testing.T) {
 }
 
 func TestDurableRemoteRestoreDisabledConfiguration(t *testing.T) {
+	parallelTest(t)
 	d, root, _ := remoteFixture(t)
 	ctx := context.Background()
 	if err := d.remoteEnable(ctx, 0); err != nil {
@@ -277,12 +284,13 @@ func TestDurableRemoteRestoreDisabledConfiguration(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Model a new daemon's empty runtime configuration while retaining disk state.
+	saved.Enabled = false
 	d.remote.mu.Lock()
+	err = writeRemoteConfig(root, saved)
 	d.closeRemoteLocked()
 	d.remote.config = nil
 	d.remote.mu.Unlock()
-	saved.Enabled = false
-	if err := writeRemoteConfig(root, saved); err != nil {
+	if err != nil {
 		t.Fatal(err)
 	}
 	d.restoreRemote(ctx)
@@ -300,6 +308,7 @@ func TestDurableRemoteRestoreDisabledConfiguration(t *testing.T) {
 // A failed expiry write must remain visible and retry after storage recovers,
 // even when the clock rolls back before that retry.
 func TestDurableRemoteFailedExpiryRetriesBeforeRestart(t *testing.T) {
+	parallelTest(t)
 	a, s, now := durableAuth(t)
 	token, err := a.start("remote:https://host.example.ts.net")
 	if err != nil {
@@ -352,6 +361,7 @@ func TestDurableRemoteFailedExpiryRetriesBeforeRestart(t *testing.T) {
 }
 
 func TestDurableRemoteFailedExpiryDiagnosticsRetry(t *testing.T) {
+	parallelTest(t)
 	a, s, now := durableAuth(t)
 	token, err := a.start("remote:https://host.example.ts.net")
 	if err != nil {
@@ -385,6 +395,7 @@ func TestDurableRemoteFailedExpiryDiagnosticsRetry(t *testing.T) {
 }
 
 func TestDurableRemoteExpiryDiagnosticsMixedRetries(t *testing.T) {
+	parallelTest(t)
 	a, s, now := durableAuth(t)
 	for i := 0; i < 2; i++ {
 		if _, err := a.start("remote:https://host.example.ts.net"); err != nil {
@@ -441,6 +452,7 @@ func TestDurableRemoteExpiryDiagnosticsMixedRetries(t *testing.T) {
 }
 
 func TestDurableRemoteSmallClockCorrectionKeepsValidSession(t *testing.T) {
+	parallelTest(t)
 	a, s, now := durableAuth(t)
 	token, err := a.start("remote:https://host.example.ts.net")
 	if err != nil {
@@ -475,6 +487,7 @@ func TestDurableRemoteSmallClockCorrectionKeepsValidSession(t *testing.T) {
 }
 
 func TestDurableRemoteRevokeAllDiagnosticsRetry(t *testing.T) {
+	parallelTest(t)
 	a, s, now := durableAuth(t)
 	var tokens []string
 	for i := 0; i < 2; i++ {
@@ -521,6 +534,7 @@ func TestDurableRemoteRevokeAllDiagnosticsRetry(t *testing.T) {
 }
 
 func TestDurableRemoteUnreadableRevocationDiagnosticsRetry(t *testing.T) {
+	parallelTest(t)
 	for _, action := range []string{"revoke", "logout"} {
 		t.Run(action, func(t *testing.T) {
 			a, s, now := durableAuth(t)
@@ -574,6 +588,7 @@ func TestDurableRemoteUnreadableRevocationDiagnosticsRetry(t *testing.T) {
 }
 
 func TestDurableRemoteForgetAllPreservesExpiryReason(t *testing.T) {
+	parallelTest(t)
 	a, _, now := durableAuth(t)
 	token, err := a.start("remote:https://host.example.ts.net")
 	if err != nil {
@@ -594,6 +609,7 @@ func TestDurableRemoteForgetAllPreservesExpiryReason(t *testing.T) {
 // A remote login's observation is written at most once a minute, not on every request of the
 // phone's refresh (#673 review M4).
 func TestDurableRemoteObservationWritesAtMostOnceAMinute(t *testing.T) {
+	parallelTest(t)
 	a, s, now := durableAuth(t)
 	token, err := a.start("remote:https://host.example.ts.net")
 	if err != nil {

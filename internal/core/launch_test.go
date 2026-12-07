@@ -14,6 +14,7 @@ import (
 )
 
 func TestLaunchBindingAndRestart(t *testing.T) {
+	parallelTest(t)
 	s, root := testStore(t)
 	directory := testRepo(t)
 	for _, family := range []string{"claude", "codex", "agy", "opencode"} {
@@ -96,6 +97,7 @@ func TestLaunchBindingAndRestart(t *testing.T) {
 }
 
 func TestLaunchAuthenticationAndCredentialPrivacy(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	secret, err := ReadSecret(root)
 	if err != nil {
@@ -173,7 +175,7 @@ func TestLaunchMigrationPreservesSessions(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Schema 2 is the merged message runtime, with no launch table.
-	if _, err := fixtureExec(s, undoSchemaFortyOne+undoSchemaForty+undoSchemaThirtyNine+undoSchemaThirtyEight+undoSchemaThirtySeven+undoSchemaThirtySix+undoSchemaThirtyFour+undoSchemaThirtyThree+undoSchemaThirtyTwo+undoSchemaThirtyOne+undoSchemaThirty+undoSchemaTwentyNine+undoSchemaTwentyEight+undoSchemaTwentySeven+undoSchemaTwentySix+undoSchemaTwentyFive+undoSchemaTwentyFour+undoSchemaTwentyThree+undoSchemaTwentyTwo+undoSchemaTwentyOne+undoSchemaTwenty+undoSchemaNineteen+undoSchemaEighteen+undoSchemaSeventeen+undoSchemaSixteen+undoSchemaFifteen+undoSchemaFourteen+undoSchemaThirteen+undoSchemaTwelve+undoSchemaEleven+undoSchemaTen+undoSchemaNine+undoSchemaEight+undoSchemaSeven+"DROP INDEX messages_wake; ALTER TABLE messages DROP COLUMN wake_attempts; ALTER TABLE messages DROP COLUMN wake_next_at; ALTER TABLE messages DROP COLUMN wake_reason; DROP TABLE launches; DROP TABLE work_items; DROP TABLE work_scope_revisions; DROP TABLE claim_bundles; DROP TABLE claim_resources; DROP TABLE work_events; DROP TABLE work_replays; DROP TABLE memory_stores; DROP TABLE memory_entries; DROP TABLE memory_idem; DROP TABLE memory_cursors; DROP TABLE memory_retired; DROP TABLE memory_snapshots; DROP TABLE memory_snapshot_items; PRAGMA user_version=2"); err != nil {
+	if _, err := fixtureExec(s, undoSchemaFortyTwo+undoSchemaFortyOne+undoSchemaForty+undoSchemaThirtyNine+undoSchemaThirtyEight+undoSchemaThirtySeven+undoSchemaThirtySix+undoSchemaThirtyFour+undoSchemaThirtyThree+undoSchemaThirtyTwo+undoSchemaThirtyOne+undoSchemaThirty+undoSchemaTwentyNine+undoSchemaTwentyEight+undoSchemaTwentySeven+undoSchemaTwentySix+undoSchemaTwentyFive+undoSchemaTwentyFour+undoSchemaTwentyThree+undoSchemaTwentyTwo+undoSchemaTwentyOne+undoSchemaTwenty+undoSchemaNineteen+undoSchemaEighteen+undoSchemaSeventeen+undoSchemaSixteen+undoSchemaFifteen+undoSchemaFourteen+undoSchemaThirteen+undoSchemaTwelve+undoSchemaEleven+undoSchemaTen+undoSchemaNine+undoSchemaEight+undoSchemaSeven+"DROP INDEX messages_wake; ALTER TABLE messages DROP COLUMN wake_attempts; ALTER TABLE messages DROP COLUMN wake_next_at; ALTER TABLE messages DROP COLUMN wake_reason; DROP TABLE launches; DROP TABLE work_items; DROP TABLE work_scope_revisions; DROP TABLE claim_bundles; DROP TABLE claim_resources; DROP TABLE work_events; DROP TABLE work_replays; DROP TABLE memory_stores; DROP TABLE memory_entries; DROP TABLE memory_idem; DROP TABLE memory_cursors; DROP TABLE memory_retired; DROP TABLE memory_snapshots; DROP TABLE memory_snapshot_items; PRAGMA user_version=2"); err != nil {
 		t.Fatal(err)
 	}
 	s.db.Close()
@@ -198,6 +200,7 @@ func TestLaunchMigrationPreservesSessions(t *testing.T) {
 // A launch's nested list is bounded and holds only clean relative paths and known kinds
 // (#252); the session view reads it from the bound launch target.
 func TestLaunchNestedRepositories(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	directory := testRepo(t)
 	long := strings.Repeat("a", MaxNestedPath+1)
@@ -233,6 +236,7 @@ func TestLaunchNestedRepositories(t *testing.T) {
 }
 
 func TestDashboardShowsNestedRepositories(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	secret, err := ReadSecret(root)
 	if err != nil {

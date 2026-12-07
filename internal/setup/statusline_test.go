@@ -60,6 +60,9 @@ func TestStatusLineSetUpAndRemove(t *testing.T) {
 	if err := os.WriteFile(l.settings, []byte(before), 0640); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.Chmod(l.settings, 0640); err != nil {
+		t.Fatal(err)
+	}
 	result, err := l.setUp()
 	mustOutcome(t, result, err, "set_up")
 	entry, keys := settingsEntry(t, l)

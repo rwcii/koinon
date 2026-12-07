@@ -350,6 +350,7 @@ func TestDashboardRemoteSettingsReconciliationCompletes(t *testing.T) {
 	for _, query := range []string{"remote_status", "remote_setup"} {
 		for _, failure := range []string{"identity", "conflict"} {
 			t.Run(query+"/"+failure, func(t *testing.T) {
+				parallelTest(t)
 				ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 				defer cancel()
 				command := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestDashboardRemoteSettingsReconciliationCompletes$", "-test.timeout=60s")

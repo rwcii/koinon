@@ -25,6 +25,7 @@ func listed(t *testing.T, s *Store, caller Key, filter string) string {
 }
 
 func TestDecisionEachKindAndAction(t *testing.T) {
+	parallelTest(t)
 	f := newVerdictFixture(t)
 	s, ctx := f.s, context.Background()
 	recipients := &[]string{f.address, f.peer.Name}
@@ -78,6 +79,19 @@ func TestDecisionEachKindAndAction(t *testing.T) {
 			!strings.HasPrefix(body, verdictNoticeBody(c.reference, c.verdict, v.ID)) || strings.Contains(body, "Verdict and card text:") != c.recorded {
 			t.Errorf("%s notice: %q %v", c.reference, body, err)
 		}
+		if c.verdict == "approved" {
+			// The author and a separate recipient both read that only the author runs the
+			// approved command (#957, PDR 005, Decision 5).
+			var peerBody string
+			if err := s.db.QueryRow(`SELECT body FROM messages WHERE recipient_id=? AND decision_verdict=?`, f.peerKey.ID, v.ID).Scan(&peerBody); err != nil {
+				t.Fatalf("%s recipient notice: %v", c.reference, err)
+			}
+			for _, b := range []string{body, peerBody} {
+				if !strings.Contains(b, "The item's author does the work") {
+					t.Errorf("%s approved notice does not give the work to the author: %q", c.reference, b)
+				}
+			}
+		}
 		item, err := s.DecisionGet(ctx, f.peerKey, c.reference)
 		if err != nil || item.State != c.state || item.Verdict == nil || item.Verdict.Verdict != c.verdict || (item.Record != nil) != c.recorded {
 			t.Errorf("%s item: %+v %v", c.reference, item, err)
@@ -107,6 +121,7 @@ func TestDecisionEachKindAndAction(t *testing.T) {
 // it wait again at a new revision, it can get feedback again, and a withdrawal archives it
 // with every feedback kept in its history.
 func TestDecisionFeedbackReturnsToAuthor(t *testing.T) {
+	parallelTest(t)
 	f := newVerdictFixture(t)
 	s, ctx := f.s, context.Background()
 	mustCreate(t, s, f.holderKey, "FB-1", DecisionFields{Title: ptr("Pick a store"), Kind: ptr("decision"), Recipients: &[]string{f.address}})
@@ -155,6 +170,7 @@ func TestDecisionFeedbackReturnsToAuthor(t *testing.T) {
 // The author is told of every verdict: at its participant address when no recipient names it,
 // once when a recipient does, and at its peer name when it holds no participant.
 func TestDecisionVerdictReachesTheAuthor(t *testing.T) {
+	parallelTest(t)
 	f := newVerdictFixture(t)
 	s, ctx := f.s, context.Background()
 	mustCreate(t, s, f.holderKey, "AU-1", DecisionFields{Title: ptr("Read this"), Kind: ptr("fyi"), Recipients: &[]string{f.peer.Name}})
@@ -213,6 +229,7 @@ func mustVerdictNote(t *testing.T, s *Store, reference string, revision int64, v
 
 // The board shows a returned item with the feedback and no verdict form, under its own filter.
 func TestDecisionBoardReturnedCard(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	client := newActionClient(t, d, root)
 	peer := join(t, d.store, "claude", "synthetic-returned", "")
@@ -252,7 +269,7 @@ func TestSchemaThirtySixAddsTasks(t *testing.T) {
 	mustCreate(t, s, key, "V-NOTE", decisionFields("Plain notice", "fyi"))
 	mustCreate(t, s, key, "V-DEC", decisionFields("Decide", "decision"))
 	mustCreate(t, s, key, "V-GONE", decisionFields("Moved away", "decision"))
-	if _, err := fixtureExec(s, undoSchemaFortyOne+undoSchemaForty+undoSchemaThirtyNine+undoSchemaThirtyEight+undoSchemaThirtySeven+undoSchemaThirtySix+`PRAGMA user_version=35`); err != nil {
+	if _, err := fixtureExec(s, undoSchemaFortyTwo+undoSchemaFortyOne+undoSchemaForty+undoSchemaThirtyNine+undoSchemaThirtyEight+undoSchemaThirtySeven+undoSchemaThirtySix+`PRAGMA user_version=35`); err != nil {
 		t.Fatal(err)
 	}
 	if err := checkCatalog(s.db, 35); err != nil {
@@ -303,6 +320,7 @@ func TestSchemaThirtySixAddsTasks(t *testing.T) {
 // A waiting page between and after many open fyi items holds only the waiting items, and its
 // cursor passes the fyi items (#537).
 func TestDecisionWaitingSkipsOpenFYI(t *testing.T) {
+	parallelTest(t)
 	f := newVerdictFixture(t)
 	s := f.s
 	tx, err := s.db.Begin()

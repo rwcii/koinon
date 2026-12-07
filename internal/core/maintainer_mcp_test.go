@@ -77,6 +77,7 @@ func refusedMaintainer(t *testing.T, d *Daemon, bearer, token, route string, bod
 }
 
 func TestMaintainerSessionRoute(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	d.store.secretCost = 1000
 	bearer, err := ReadSecret(root)
@@ -135,6 +136,7 @@ func TestMaintainerSessionRoute(t *testing.T) {
 // Each maintainer route calls the dashboard's store method with its refusals; each action
 // records the client as its origin.
 func TestMaintainerRoutes(t *testing.T) {
+	parallelTest(t)
 	d, _, bearer := maintainerDaemon(t)
 	s, ctx := d.store, context.Background()
 	repo := namedRepo(t, "maintainerrepo")
@@ -297,6 +299,7 @@ func TestMaintainerRoutes(t *testing.T) {
 // A maintainer token ends at the idle limit, at the absolute limit, and when the secret is
 // set, generated or cleared; each authenticated request moves the idle limit.
 func TestMaintainerTokenEnds(t *testing.T) {
+	parallelTest(t)
 	d, advance := secretDaemon(t)
 	ctx := context.Background()
 	start := func() string {
@@ -356,6 +359,7 @@ func TestMaintainerTokenEnds(t *testing.T) {
 
 // A daemon restart ends every token.
 func TestMaintainerTokenEndsAtRestart(t *testing.T) {
+	parallelTest(t)
 	root := filepath.Join(t.TempDir(), "state")
 	seedState(t, root)
 	d, err := Start(Config{StateDir: root, Listen: []string{"127.0.0.1:0"}})
@@ -387,6 +391,7 @@ func TestMaintainerTokenEndsAtRestart(t *testing.T) {
 // Via: two clients and the dashboard give three distinct origins, in the audit log and in the
 // verdict history that the maintainer reads; agents never see via.
 func TestMaintainerViaOrigins(t *testing.T) {
+	parallelTest(t)
 	d, root, bearer := maintainerDaemon(t)
 	s, ctx := d.store, context.Background()
 	a := join(t, s, "codex", "synthetic-via-a", "")
@@ -480,6 +485,7 @@ func TestMaintainerViaOrigins(t *testing.T) {
 
 // No presented or correct secret reaches the audit log, the daemon log, the store or a reply.
 func TestMaintainerSecretTextStaysOut(t *testing.T) {
+	parallelTest(t)
 	root := filepath.Join(t.TempDir(), "state")
 	seedState(t, root)
 	var mu sync.Mutex
@@ -529,7 +535,7 @@ func TestSchemaThirtyOneKeepsState(t *testing.T) {
 	a := join(t, s, "codex", "synthetic-a", "")
 	mustCreate(t, s, Key{"codex", a.ID}, "S-1", DecisionFields{Title: ptr("Synthetic"), Kind: ptr("decision")})
 	mustVerdict(t, s, "S-1", 1, "approved")
-	if _, err := fixtureExec(s, undoSchemaFortyOne+undoSchemaForty+undoSchemaThirtyNine+undoSchemaThirtyEight+undoSchemaThirtySeven+undoSchemaThirtySix+undoSchemaThirtyFour+undoSchemaThirtyThree+undoSchemaThirtyTwo+undoSchemaThirtyOne+`PRAGMA user_version=30`); err != nil {
+	if _, err := fixtureExec(s, undoSchemaFortyTwo+undoSchemaFortyOne+undoSchemaForty+undoSchemaThirtyNine+undoSchemaThirtyEight+undoSchemaThirtySeven+undoSchemaThirtySix+undoSchemaThirtyFour+undoSchemaThirtyThree+undoSchemaThirtyTwo+undoSchemaThirtyOne+`PRAGMA user_version=30`); err != nil {
 		t.Fatal(err)
 	}
 	if err := checkCatalog(s.db, 30); err != nil {

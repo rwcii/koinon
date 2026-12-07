@@ -24,16 +24,18 @@ In short:
 - `main` is the released line; `develop` is the integration line. Work branches are
   `feature/*`, `fix/*` or `chore/*` from `develop` (WDR 004, Decision 1).
 - Pull requests squash into `develop`; a merge pull request promotes `develop` to `main`.
-- The repository keeps one open pull request per target branch, drafts included. To update
-  a branch, merge `origin/develop` into it (WDR 004, Decision 2).
+- The repository keeps one open pull request per target branch, drafts included. Reviewed
+  work branches can share that pull request through the bundle procedure. To update a branch,
+  merge `origin/develop` into it (WDR 004, Decision 2).
 - The `develop` ruleset requires an up-to-date branch, passing checks, resolved review
   conversations, a passing `decision-citations` check and `success` commit statuses named
   `peer-review` and `refusal-review` on the head commit, which the reviewer records with each
   sign-off (WDR 004, Decision 3; WDR 003, Decision 3; WDR 001, Decision 6).
 - Before a pull request into `develop` opens, its author runs the `preflight` skill: five lenses
-  (security, code, standards, refusal, wording), each in a fresh worker that writes nothing, with
-  `scripts/preflight-run.sh`; after it opens, `scripts/preflight-publish.sh PR` posts the result
-  and the `preflight` status on the head. After the reviews pass, use the approved item
+  (security, code, standards, refusal, wording) with `scripts/preflight-run.sh`. The command
+  records the head and reuses completed lenses for matching review content. After the PR opens,
+  `scripts/preflight-publish.sh PR` verifies the evidence and posts the `preflight` status on
+  the head. After the reviews pass, use the approved item
   card with Where `OWNER/REPO:refs/heads/WORK-BRANCH->BASE` or
   `OWNER/REPO:refs/heads/WORK-BRANCH#PR->BASE`. A merge-only card uses
   `OWNER/REPO#PR->BASE@FULLHEAD`.
@@ -105,7 +107,7 @@ and darwin/arm64, and a local compile and vet of the native-tagged tests
 `sh -n .githooks/pre-commit`, `sh -n .githooks/commit-msg`, `sh -n scripts/decision-citations.sh`,
 `sh -n scripts/rerun-unacquired.sh`, `sh -n scripts/install-skills.sh`,
 `sh -n scripts/preflight-run.sh`, `sh -n scripts/preflight-publish.sh`,
-`sh -n scripts/board-verdict.sh`, `sh -n scripts/pair-quality.sh`,
+`sh -n scripts/preflight-report-check.sh`, `sh -n scripts/board-verdict.sh`, `sh -n scripts/pair-quality.sh`,
 `bash -n scripts/homebrew-bottles.sh` and
 `bash -n scripts/homebrew-formula.sh`.
 

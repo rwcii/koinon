@@ -10,6 +10,7 @@ import (
 // The state directory records the port that koinon install --port set (#405). Without a
 // record, the port and every address stay at 47671.
 func TestRecordedPort(t *testing.T) {
+	parallelTest(t)
 	root := filepath.Join(t.TempDir(), "state")
 	noEnv := func(string) string { return "" }
 	if port, err := RecordedPort(root); err != nil || port != DefaultPort || DefaultPort != 47671 {
@@ -93,6 +94,7 @@ func TestRecordedPort(t *testing.T) {
 
 // The start hint names koinon install only at the installed service's port (#405).
 func TestStartDaemonUsesRecordedPort(t *testing.T) {
+	parallelTest(t)
 	root := filepath.Join(t.TempDir(), "state")
 	if hint := StartDaemon(root, "127.0.0.1:47671"); !strings.Contains(hint, "koinon install --state-dir") {
 		t.Fatalf("default: %s", hint)

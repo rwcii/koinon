@@ -162,7 +162,7 @@ func TestSetupEachFamilyAndRepeat(t *testing.T) {
 		t.Run(family, func(t *testing.T) {
 			cli, state, log := syntheticCLI(t, family)
 			o := Options{Family: family, CLI: cli, Binary: binary, StateDir: filepath.Join(t.TempDir(), "state"),
-				ClaudeConfig: filepath.Join(t.TempDir(), "claude"), AgyRoot: filepath.Join(t.TempDir(), "agy"), Opencode: xdgOpenCode(t, t.TempDir())}
+				ClaudeConfig: filepath.Join(t.TempDir(), "claude"), AgyRoot: filepath.Join(t.TempDir(), "agy"), Opencode: xdgOpenCode(t, t.TempDir()), GrokHome: filepath.Join(t.TempDir(), "grok")}
 			report, err := Run(context.Background(), o)
 			if err != nil || len(report.Changed) == 0 || report.CLI != cli {
 				t.Fatalf("first run: %+v %v", report, err)
@@ -304,7 +304,12 @@ func TestAgyHookMergePreservesConfiguration(t *testing.T) {
   "lint-checker": {"PostToolUse": [{"matcher": "run_command", "hooks": [{"command": "./lint.sh"}]}]},
   "reminder": {"enabled": false, "PreInvocation": [{"command": "./remind.sh"}]}
 }`
-	os.WriteFile(path, []byte(original), 0640)
+	if err := os.WriteFile(path, []byte(original), 0640); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, 0640); err != nil {
+		t.Fatal(err)
+	}
 	o := Options{Family: "agy", CLI: cli, Binary: "/opt/k o/koinon", AgyRoot: root}
 	if _, err := Run(context.Background(), o); err != nil {
 		t.Fatal(err)

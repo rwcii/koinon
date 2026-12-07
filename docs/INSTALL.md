@@ -33,14 +33,21 @@ sections describe. Run from the Homebrew binary in user mode, the install links
 `<prefix>/bin/koinon` to the formula's stable path, `$(brew --prefix)/opt/koinon/bin/koinon`,
 instead of copying it. Each `brew upgrade` moves that path to the new version, the daemon finds
 that its executable changed and exits, and the service manager starts the new binary, which
-migrates the state. Before upgrading from v0.13.7 to v0.13.8, make a
-[stopped-state backup](#back-up-schema-40-before-upgrading). Then upgrade:
+migrates the state. Before upgrading from v0.13.8 to v0.13.9, make a
+[stopped-state schema 41 backup](#back-up-the-schema-in-use-before-upgrading). Then upgrade:
 
 ```sh
 brew update
 brew upgrade koinon
+koinon install
 koinon version
 ```
+
+`koinon install` in this user-mode sequence starts the daemon after the stopped backup.
+Repeat the existing installation options, including any custom `--prefix` or `--state-dir`.
+For a macOS system-mode daemon, use `$(brew --prefix)/bin/koinon install --system`
+with the same options. For a manually managed daemon, start the upgraded binary with
+your usual `koinon serve` command and state directory.
 
 `brew update` first: `brew upgrade` refreshes a third-party tap only when its auto-update interval
 has passed, and otherwise keeps the formula of the previous release. Within about 15 seconds,
@@ -244,14 +251,19 @@ an agent's CLI fails or its output does not end, or 30 seconds pass, the plan pr
 writes the error's code to standard error.
 
 `koinon install --plan --json` does the same checks and prints one JSON object for scripts and
-agents (#745): `ok`, `current` (true exactly when `steps` is empty) and `steps`, each with its
-`command` and its `reasons`. Each reason has a `code`: `python_install`, `not_installed`,
+agents (#745): `ok`, `current` (true exactly when `steps` is empty), `steps` (each with its
+`command` and its `reasons`), and optional advisory fields `permissions_missing` (configured
+families missing recommended permission rules, #937) and `permission_notes` (per-family
+diagnostics when a permission rules file could not be inspected, each with `family` and `note`).
+Each reason has a `code`: `python_install`, `not_installed`,
 `binary_differs`, `homebrew_link_differs`, `no_current_daemon` (no service manager and no daemon
 of this release answers), `entry_needs_install` (one for each entry, with `kind`
 `pickup_skill`, `skill` or `opencode_command`, `family`, `path` and `result` `created` or
 `replaced`), `maintainer_secret_unset`, `agent_not_set_up` or `status_line_needed` (with
 `family`). As in the text form, an install or upgrade step comes alone, so the reasons are those
-of the checks that the plan reached. A check that cannot finish gives the same error, and no
+of the checks that the plan reached. In the text form, `permissions_missing` and
+`permission_notes` are printed as advisory `Note:` lines on standard error so stdout stays
+command-only. A check that cannot finish gives the same error, and no
 plan. The text form stays the one for people and the Homebrew caveats.
 
 ### Port
@@ -516,10 +528,10 @@ queued with the reason `tmux_unavailable`.
 
 ### Upgrade the Go runtime
 
-Before upgrading from v0.13.7 to v0.13.8, make a
-[stopped-state backup](#back-up-schema-40-before-upgrading).
+Before upgrading from v0.13.8 to v0.13.9, make a
+[stopped-state schema 41 backup](#back-up-the-schema-in-use-before-upgrading).
 
-With Homebrew, `brew update` and `brew upgrade koinon` are the upgrade (see Homebrew above).
+With Homebrew, follow the upgrade and restart steps under Homebrew above.
 Otherwise, run `koinon install` with the new binary, with the same `--prefix` and `--state-dir`:
 name the new binary by its path, such as the downloaded file, because the install copies the
 binary that runs it. Check `koinon version` after the install. It replaces the binary in place
@@ -687,12 +699,15 @@ staging files.
   - for OpenCode, which has no remove command, the `mcp.koinon` (OpenCode 1) or
     `mcp.servers.koinon` (OpenCode 2) entry in `opencode.json` or `opencode.jsonc`, both when
     an upgrade left both;
-  - the `agy` Stop hook, and the `agy` status line, whose saved original is restored;
-  - the Codex SessionStart hook in `$CODEX_HOME/hooks.json` (default `~/.codex/hooks.json`),
-    only while it runs this binary;
+  - the `agy` Stop and `ask_question` hooks, and the `agy` status line, whose saved original is restored;
+  - the Codex SessionStart hook and the `request_user_input` question hook in
+    `$CODEX_HOME/hooks.json` (default `~/.codex/hooks.json`), only while they run this binary;
   - the OpenCode identity plugin;
-  - the Claude status line, whose saved original is restored;
-  - the Grok `[ui.status_line]` entry, whose saved original is restored.
+  - the Claude status line (whose saved original is restored), and the Claude `Notification`
+    and `AskUserQuestion` hook groups in `<claude config>/settings.json` (only while they match
+    this binary);
+  - the Grok `[ui.status_line]` entry, whose saved original is restored, and the
+    `ask_user_question` group in `hooks/koinon.json` beside Grok's `config.toml`.
 - The service file that carries the marker. It is removed only after the manager reports the
   service stopped. When the manager refuses the stop, or still reports the service running,
   uninstall refuses with `service_stop_failed` and keeps the service file and the binary.
@@ -805,22 +820,52 @@ native CLI started directly registers as a plain peer at its first tool call. It
 own inbox and repository memory/work, with no participant address, role, succession or
 terminal naming (PDR 001, Decision 1). DeepSeek keeps command registration without a launch.
 
-`koinon setup grok` adds the user-scope `koinon` server with `grok mcp add --scope user`. It
-writes no permission rule; it reports the Grok Build version it saw and the recommended
-`koinon grok --allow 'MCPTool(koinon__*)'`. When the worktree's check facts list an exact
-check, that report also names the whole-command `Bash` rule for it (#902). Koinon supports
-Grok's default mode. A session
+`koinon setup grok` adds the user-scope `koinon` server with `grok mcp add --scope user`,
+reports the Grok Build version it saw, and offers to merge Koinon's default `[permission]
+allow` rules (Koinon tools, [review checkout cleanup](PERMISSIONS.md#review-checkout-cleanup)
+(#836), general development commands (#930), `WebSearch`/`WebFetch` (#933), and any listed whole-command project
+check rules (#902)) into `~/.grok/config.toml` (or `$GROK_HOME/config.toml`), preserving
+existing user rules and adding no language or tool prohibitions. These merged rules apply in all
+workspaces and carry Grok's `*` glob and `WebFetch` limitations (see
+[PERMISSIONS.md](PERMISSIONS.md#grok-build) and PDR 003, Decision 4). You can also pass `--allow`
+flags to `koinon grok` at launch. Koinon supports Grok's default mode. A session
 served by Grok's leader process (`[cli] use_leader` on in Grok's configuration) is refused
 with `grok_leader_mode` (#254).
 
+`koinon setup claude` also adds a `Notification` hook group, `'BINARY' hook claude-notification`,
+to `<claude config>/settings.json` (default `~/.claude/settings.json`) so Claude permission waits
+and usage-limit dialogs push directly to the daemon's monitor event path (#892, #904). Setup and
+removal use guarded settings writes that preserve unrelated settings, keep other hooks, and leave
+symlinks intact; `koinon uninstall` removes the group only while it still matches this binary.
+
+It also adds a `PreToolUse` hook group with the matcher `AskUserQuestion`, `'BINARY' hook
+claude-ask` (#957, PDR 005, Decision 5). For a session registered with Koinon, the hook denies
+the chat question tool and tells the agent to put the question on the decision board with
+`decision_create`, then continue the work that does not wait. For any other session, or when
+the daemon does not answer, the call goes on. Setup and removal keep other `PreToolUse` groups.
+
+During interactive `koinon install`, when Claude is installed and `"autoCompactWindow"` is absent
+from `~/.claude/settings.json`, install offers to add `"autoCompactWindow": 1000000` with an
+explicit notice of the consequence (larger requests, more cost, and higher latency per turn, #911).
+It writes the key only when accepted and leaves any existing value untouched.
+
 `koinon setup codex` also adds a SessionStart hook, `'BINARY' hook codex-session-start`, to
-`$CODEX_HOME/hooks.json` (default `~/.codex/hooks.json`). It keeps every other hook. A group
+`$CODEX_HOME/hooks.json` (default `~/.codex/hooks.json`). It also adds a `PreToolUse` group with the matcher
+`^(request_user_input|request_user_input_async)$`, `'BINARY' hook codex-ask`, which denies
+Codex's question tools for a session registered with Koinon and names the decision board, as
+the Claude hook does (#957). Setup and removal use guarded settings
+writes that keep every other hook: unsafe paths — a symbolic link (`settings_symlink`) or a
+non-regular, non-owned, or oversized file (`settings_unsafe`) — are refused before replacement,
+and a detected conflicting edit (`settings_conflict`) is kept (PDR 003, Decision 4; #904); if
+`hooks.json` is a symlink (for example from a dotfiles repository), replace the symlink with a
+regular file or edit its target directly. A group
 counts as Koinon's only in exactly the form setup writes; setup leaves one such group, for
 this binary, in place of the first, and removal takes out every copy for this binary. Codex runs a new or changed hook only
-after you trust it: at its next start it shows "Hooks need review"; choose to trust the
-Koinon hook. Without it, a participant moves to the thread that `/clear` started only at that
-thread's first Koinon tool call, not at its first turn. Run `koinon setup codex` again after
-an upgrade that changes this hook.
+after you trust it: at its next start it shows "Hooks need review"; choose to trust both
+Koinon hooks. Without the SessionStart hook, a participant moves to the thread that `/clear`
+started only at that thread's first Koinon tool call, not at its first turn. Without the
+question hook, `request_user_input` stays open in a registered session. Run `koinon setup codex`
+again after an upgrade that changes these hooks.
 
 `koinon setup agy` also makes `'BINARY' hook agy-status` the `statusLine` entry of
 `~/.gemini/antigravity-cli/settings.json`, so the agy session's model and context use show in
@@ -842,6 +887,17 @@ you removed with `--remove-status-line`, or that you edited, stays as it is. The
 the install goes on. `koinon install --plan` names `koinon setup FAMILY --binary BINARY` for such
 a family, so the Homebrew text after `brew upgrade` shows it (AGY-STATUSLINE-631 in PDR 003,
 Decision 4).
+
+`koinon setup agy` keeps one `koinon` entry in `~/.gemini/config/hooks.json` with the Stop hook
+and a `PreToolUse` group for `ask_question`, `'BINARY' hook agy-ask` (#957). For the registered
+agy conversation, it denies the question and names the decision board; any other call goes on.
+The file's other entries stay.
+
+`koinon setup grok` also writes `hooks/koinon.json` beside Grok's `config.toml` with a `PreToolUse`
+group for `ask_user_question`, `'BINARY' hook grok-ask` (#957). For the registered Grok session
+whose `GROK_SESSION_ID` matches the hook input, it denies the question and names the decision
+board; any other call goes on. Grok runs a user hook only in a trusted folder. Removal keeps the
+file's other groups.
 
 `koinon setup grok` also makes `'BINARY' hook grok-status` the `command` of the
 `[ui.status_line]` table in `~/.grok/config.toml` (or `$GROK_HOME/config.toml`), so the Grok
@@ -987,9 +1043,9 @@ preserves this state-root configuration along with other retained state.
 
 ## State, recovery and compatibility
 
-### Back up schema 40 before upgrading
+### Back up the schema in use before upgrading
 
-1. Before replacing the v0.13.7 binary, stop the daemon and keep it stopped while you copy
+1. Before replacing the binary you are running, stop the daemon and keep it stopped while you copy
    the state. Use the service manager that runs it:
    - Linux user service: `systemctl --user stop koinon.service`.
    - macOS user agent: `launchctl bootout "gui/$(id -u)/io.github.rwcii.koinon.daemon"`.
@@ -997,31 +1053,35 @@ preserves this state-root configuration along with other retained state.
    - Manual service: stop the process running `koinon serve` and wait for it to exit.
 2. Copy the entire state directory, including any SQLite sidecar files, to a new directory
    inside a private backup directory you own. Use `cp -a` to preserve modes. Use storage
-   outside shared or synced folders. For the default state location, for example:
+   outside shared or synced folders. Name the backup for the schema in use before the
+   upgrade. For the schema 41 store that v0.13.8 uses, and the default state location:
 
    ```sh
    umask 077
-   backup=$(mktemp -d "$HOME/koinon-schema40.XXXXXX")
+   backup=$(mktemp -d "$HOME/koinon-schema41.XXXXXX")
    cp -a "${XDG_STATE_HOME:-$HOME/.local/state}/koinon/go" "$backup/state"
    ```
 
    If you use `--state-dir`, copy that directory instead. Keep the backup until the
    rollback window ends.
-3. Continue the upgrade. After a Homebrew upgrade, restart the stopped daemon by running
+3. Continue the upgrade. For a service managed by systemd or launchd, run
    `koinon install` with the upgraded binary and the same installation options. Include
    `--system` for macOS system mode and any custom `--prefix` or `--state-dir`.
+   For a manually managed daemon, run your usual `koinon serve` command with the upgraded
+   binary and the same state directory.
 
-### Restore the schema 40 backup
+### Restore the pre-upgrade backup
 
-Stop the daemon as above. Save the schema 41 state in a separate private directory and
-restore a copy of the schema 40 backup to the configured state directory. The backup
+Stop the daemon as above. Save the upgraded state in a separate private directory and
+restore a copy of the pre-upgrade backup to the configured state directory. The backup
 contains the secret, signing keys and remote sign-ins as of the copy. Restoring it also
 undoes revocations saved after that time.
 
-Before the first v0.13.7 start, move any restored `remote-dashboard.json` and
+Before the first start of the release you return to, move any restored `remote-dashboard.json` and
 `dashboard-address.json` out of the restored state directory and keep them private. This
-keeps both optional listeners off during recovery. Start v0.13.7 against the restored state.
-Run `koinon remote disable` to end restored remote logins and set a new password with
+keeps both optional listeners off during recovery. Start that release against the restored
+state. For a rollback to v0.13.8, that release is v0.13.8 and the backup is the schema 41
+copy. Run `koinon remote disable` to end restored remote logins and set a new password with
 `koinon maintainer secret set`. Reapply post-backup key changes and revocations before
 reconfiguring either listener.
 
@@ -1051,7 +1111,10 @@ and a v0.13.1 or earlier binary refuses a schema 40 store, so a v0.13.2 store ca
 v0.13.1 or earlier. v0.13.3 through v0.13.7 keep schema 40. v0.13.8 upgrades the store
 to schema 41 for sender-session attribution (#883). After the migration, binaries through
 v0.13.7 refuse the store. A rollback to v0.13.7 requires a private pre-upgrade schema 40
-backup of the state root. See the backup and rollback steps below.
+backup of the state root. v0.13.9 upgrades the store to schema 42
+for push-monitor subscription lifetime fencing (#941). After the migration, binaries
+through v0.13.8 refuse the store. A rollback to v0.13.8 requires a private pre-upgrade
+schema 41 backup of the state root. See the backup and rollback steps above.
 
 Schema 29 originally added the secret's salted-key table; upgrading a pre-secret store
 starts with no secret set.

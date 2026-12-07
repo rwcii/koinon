@@ -41,8 +41,23 @@ func Plan(ctx context.Context, o Options) ([]string, error) {
 // PlanResult is the plan with the reason for each step, the form of
 // `koinon install --plan --json` (#745). Current is true exactly when Steps is empty.
 type PlanResult struct {
-	Current bool       `json:"current"`
-	Steps   []PlanStep `json:"steps"`
+	Current             bool                             `json:"current"`
+	Steps               []PlanStep                       `json:"steps"`
+	WindowShrinks       []core.WindowShrink              `json:"window_shrinks,omitempty"`
+	ClaudeCompactWindow *setup.ClaudeCompactWindowResult `json:"claude_compact_window,omitempty"`
+	// PermissionsMissing names each configured family whose recommended permission rules are not
+	// in place. It is a note: it does not make the plan out of date, because the person may have
+	// declined the rules (#937).
+	PermissionsMissing []string `json:"permissions_missing,omitempty"`
+	// PermissionNotes holds per-family diagnostics when a family's permission rules file could
+	// not be inspected (for example an unreadable Codex koinon.rules file).
+	PermissionNotes []PermissionNote `json:"permission_notes,omitempty"`
+}
+
+// PermissionNote records a permission-inspection diagnostic for one configured family.
+type PermissionNote struct {
+	Family string `json:"family"`
+	Note   string `json:"note"`
 }
 
 // PlanStep is one command of the plan and why it is needed.
@@ -65,14 +80,32 @@ type PlanReason struct {
 
 // PlanSteps is Plan with the reason for each step.
 func PlanSteps(ctx context.Context, o Options) (PlanResult, error) {
-	steps, err := planSteps(ctx, o)
+	if err := o.defaults(); err != nil {
+		return PlanResult{}, err
+	}
+	var rulesMissing []string
+	var ruleNotes []PermissionNote
+	steps, err := planSteps(ctx, o, &rulesMissing, &ruleNotes)
 	if err != nil {
 		return PlanResult{}, err
 	}
-	return PlanResult{Current: len(steps) == 0, Steps: steps}, nil
+	res := PlanResult{
+		Current:            len(steps) == 0,
+		Steps:              steps,
+		PermissionsMissing: rulesMissing,
+		PermissionNotes:    ruleNotes,
+	}
+	if shrinks := daemonWindowShrinks(ctx, o); len(shrinks) > 0 {
+		res.WindowShrinks = shrinks
+		cur := setup.InspectClaudeCompactWindow(o.ClaudeConfig)
+		res.ClaudeCompactWindow = &cur
+	}
+	return res, nil
 }
 
-func planSteps(ctx context.Context, o Options) ([]PlanStep, error) {
+// planSteps adds to rulesMissing each configured family whose recommended permission rules are not
+// in place (#937) and to ruleNotes any family whose rules file could not be inspected.
+func planSteps(ctx context.Context, o Options, rulesMissing *[]string, ruleNotes *[]PermissionNote) ([]PlanStep, error) {
 	if err := o.defaults(); err != nil {
 		return nil, err
 	}
@@ -161,6 +194,22 @@ func planSteps(ctx context.Context, o Options) ([]PlanStep, error) {
 			AgyRoot: o.AgyRoot, GrokHome: o.GrokHome})
 		if ctx.Err() != nil {
 			return nil, fmt.Errorf("plan_timeout: the checks did not finish in %s", o.PlanWait)
+		}
+		if in.Error == "" && in.Configured && in.Permissions != nil {
+			if rulesMissing != nil && (in.Permissions.Outcome == "missing" || len(in.Permissions.Missing) > 0) {
+				*rulesMissing = append(*rulesMissing, family)
+			}
+			if ruleNotes != nil {
+				if in.Permissions.CommandRuleNote != "" {
+					*ruleNotes = append(*ruleNotes, PermissionNote{Family: family, Note: in.Permissions.CommandRuleNote})
+				} else if in.Permissions.Outcome == "unreadable" {
+					note := in.Permissions.Reason
+					if in.Permissions.SettingsFile != "" {
+						note = fmt.Sprintf("%s: %s", in.Permissions.SettingsFile, in.Permissions.Reason)
+					}
+					*ruleNotes = append(*ruleNotes, PermissionNote{Family: family, Note: note})
+				}
+			}
 		}
 		switch {
 		case in.Error != "":

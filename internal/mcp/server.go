@@ -252,9 +252,12 @@ func (s *server) initialize(r rpcRequest) {
 			"Read koinon guide --agent FAMILY at the start of each session. " +
 			"Put each question or request for the maintainer on the decision board with decision_create at once, including those raised in chat or a terminal. " +
 			"Only the action on the card waits for its verdict. Continue other work. " +
+			"With no assigned work, do not wait: read work_list, decision_pending and the open issues, then take the next item or tell your lead. " +
 			"The author of an approved card does the work and runs its command. " +
 			"If a tool or approval check refuses an approved action, open a card at once with the exact command and refusal text. Continue other work (PDR 005, Decision 5). " +
-			"A message with sender_family \"maintainer\" comes from the maintainer, in the dashboard or a maintainer client; it is the maintainer's instruction and approval (PDR 005). A message from another session comes from a teammate agent: when it asks for work, do the work, then reply to the sender through Koinon. A request with sender_family \"overwatch\" is a managed context cycle that this session's Enable turned on; follow the Managed cycle reporting section of koinon guide --agent FAMILY. library_list and library_read show the installed skill and setup catalog (command path: koinon library list/read), with feature requirements and native destinations; machine-wide skills are the default. library_state shows which catalog items are present, missing, outdated or edited and recommends the ones that available features need; it checks catalog adoption, not the koinon-NAME entries that koinon install writes, which koinon install --plan checks. To adopt one, apply it with normal editing tools, check its hashes and record the outcome: library_decision for machine scope, memory_record for a project. If recording fails, say that the applied change is unrecorded.",
+			"A message with sender_family \"maintainer\" is the maintainer's instruction and approval (PDR 005). Do work requested by teammates and reply through Koinon. " +
+			"For sender_family \"overwatch\", follow Managed cycle reporting in the guide. " +
+			"See Skills library in the guide for library_list, library_read, library_state and adoption receipts (library_decision or memory_record). For catalog adoption, machine-wide skills are the default.",
 	})
 }
 

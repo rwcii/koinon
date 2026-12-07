@@ -46,6 +46,8 @@ var toolList = []map[string]any{
 		"inputSchema": object(map[string]any{"cycle_id": text, "revision": integer, "artifact": text,
 			"outcome": map[string]any{"type": "string", "enum": []string{core.PickupResumeNextTurn, "resumed", "paused"}}, "report": text},
 			"cycle_id", "revision", "artifact", "outcome", "report")},
+	{"name": "context_cycle_orient", "description": "Read this session's pickup orientation in one bounded call: handoff directory (by default family or family-role), progress note, active cycle and newest handoff snapshot, today's handoff count, managed-cycle guide, and active cycle summary. Reading changes no inbox, memory, decision, or work cursor.",
+		"inputSchema": object(map[string]any{"agent": text, "file": text})},
 	{"name": "context_show", "description": "Read each family's context mode and threshold. Active sessions are listed by peer name with their handoff Enable, threshold in force, trigger state and any managed cycle. Observed limit_tokens, used_tokens, used_percent and Claude's occupied_tokens are included when available. Page with next_after.",
 		"inputSchema": object(map[string]any{"after": text})},
 	{"name": "context_set", "description": "Set one family's context mode and threshold (target_family names the family): mode observe, native_compaction (codex only) or handoff_cycle, threshold 1 to 100 percent of the context limit. The audit log records the change with this session as its origin.",
@@ -53,8 +55,17 @@ var toolList = []map[string]any{
 			"threshold": map[string]any{"type": "integer", "minimum": 1, "maximum": 100}}, "target_family", "mode", "threshold")},
 	{"name": "context_enable", "description": "Turn the managed handoff cycle on or off for a session, by its peer name; without peer, for this session. The audit log records the change with this session as its origin.",
 		"inputSchema": object(map[string]any{"peer": text, "enabled": map[string]any{"type": "boolean"}}, "enabled")},
-	{"name": "context_threshold", "description": "Set a session's own context threshold, 1 to 100 percent of the context limit, or 0 to use its family's threshold; by peer name, or without peer for this session. The audit log records the change with this session as its origin.",
+	{"name": "context_threshold", "description": "Set a session's own context threshold, 1 to 100 percent of the context limit, or 0 to use its model or family threshold; by peer name, or without peer for this session. The audit log records the change with this session as its origin.",
 		"inputSchema": object(map[string]any{"peer": text, "threshold": map[string]any{"type": "integer", "minimum": 0, "maximum": 100}}, "threshold")},
+	{"name": "context_model_threshold", "description": "Set a model's context handoff threshold, 1 to 100 percent of the context limit, or 0 to clear it back to the family threshold (#912). Precedence is session > model > family. The audit log records the change with this session as its origin.",
+		"inputSchema": object(map[string]any{"model": text, "threshold": map[string]any{"type": "integer", "minimum": 0, "maximum": 100}}, "model", "threshold")},
+	{"name": "monitor", "description": "Manage this session's push-monitor subscriptions (team pane/idle/context alerts or GitHub PR/CI check state). Subscriptions end when this session ends; a successor subscribes again after pickup.",
+		"inputSchema": object(map[string]any{
+			"action": map[string]any{"type": "string", "enum": []string{"start", "stop", "list"}},
+			"kind":   map[string]any{"type": "string", "enum": []string{"team", "pr"}},
+			"repo":   text,
+			"pr":     map[string]any{"type": "integer", "minimum": 1},
+		}, "action")},
 	{"name": "library_list", "description": "List the installed skill and setup catalog, with metadata for this session's family. Page with next_after.",
 		"inputSchema": object(map[string]any{"after": text, "limit": map[string]any{"type": "integer", "minimum": 0, "maximum": 32}})},
 	{"name": "library_read", "description": "Read one installed catalog item by item_id, including its exact canonical content and family-specific destination metadata. Reading inspects no project or native-home files and records no adoption decision.",
@@ -241,6 +252,18 @@ func (s *server) call(ctx context.Context, raw json.RawMessage) map[string]any {
 	case "context_cycle_status":
 		var a struct{}
 		err, path = decodeArgs(p.Arguments, &a), "/v1/cycles/status"
+	case "context_cycle_orient":
+		var a struct {
+			Agent string `json:"agent"`
+			File  string `json:"file"`
+		}
+		err, path = decodeArgs(p.Arguments, &a), "/v1/cycles/orient"
+		if a.Agent != "" {
+			body["agent"] = a.Agent
+		}
+		if a.File != "" {
+			body["file"] = a.File
+		}
 	case "context_cycle_ready", "context_cycle_pickup":
 		var a struct {
 			CycleID  *string `json:"cycle_id"`
@@ -272,6 +295,15 @@ func (s *server) call(ctx context.Context, raw json.RawMessage) map[string]any {
 		}
 		err, path = decodeArgs(p.Arguments, &a), "/v1/context/show"
 		body["after"] = a.After
+	case "monitor":
+		var a struct {
+			Action string `json:"action"`
+			Kind   string `json:"kind"`
+			Repo   string `json:"repo"`
+			PR     int    `json:"pr"`
+		}
+		err, path = decodeArgs(p.Arguments, &a), "/v1/monitor"
+		body["action"], body["kind"], body["repo"], body["pr"] = a.Action, a.Kind, a.Repo, a.PR
 	case "context_set":
 		var a struct {
 			Family    *string `json:"target_family"`
@@ -303,6 +335,16 @@ func (s *server) call(ctx context.Context, raw json.RawMessage) map[string]any {
 			err = errors.New("missing threshold")
 		}
 		body["peer"], body["threshold"] = a.Peer, a.Threshold
+	case "context_model_threshold":
+		var a struct {
+			Model     string `json:"model"`
+			Threshold *int64 `json:"threshold"`
+		}
+		err, path = decodeArgs(p.Arguments, &a), "/v1/context/model-threshold"
+		if err == nil && (a.Model == "" || a.Threshold == nil) {
+			err = errors.New("missing model or threshold")
+		}
+		body["model"], body["threshold"] = a.Model, a.Threshold
 	case "peer_status":
 		var a struct {
 			Peer *string `json:"peer"`

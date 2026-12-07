@@ -10,8 +10,8 @@ Koinon's procedure source is [WDR 002](https://github.com/rwcii/koinon/blob/deve
 `agents/skills/AGENTS.md` when you edit a canonical skill.
 
 Use a sprint for a deliverable that needs more than one PR. Read the issue and the project's
-design. Settle the boundary with the maintainer, one open scope question at a time, each with a
-recommendation. Use the declared Plan layout, by default docs/sprints/<date>-<slug>/ with the
+design. Settle the boundary with the maintainer, one open scope question at a time on the decision
+board, each card with a recommendation. Use the declared Plan layout, by default docs/sprints/<date>-<slug>/ with the
 UTC date from the shell. Write decision.md with the problem and the observable acceptance,
 without design. Write definition-of-done.md before the chunk specifications: meaningful
 synthetic unit and integration checks, actual interfaces, platform evidence, edge cases,
@@ -33,11 +33,17 @@ progress owns an item in common with it (WDR 002, Decision 7). Commit the plan u
 peer-review, and publish the reviewed plan to the project's governing integration branch or
 configured integration target through the project's normal publication process at sprint start.
 Record each finding and its disposition in review.md; changed scope or tests get a bounded review.
-Build the chunks with ship and the project's Build checks, in dependency order. In the pull
+Build the chunks with ship and the project's Build checks, in dependency order. When multiple
+reviewed chunks are ready for the same integration target, they may be merged into one bundle
+pull request through the bundle path of `ship` (WDR 004, Decision 2), while keeping dependency
+order, ownership rules and exact-head reviews intact. In the pull
 request to the project's configured integration target, list every planned chunk and its state.
 Correct the plan when evidence disproves it (WDR 001, Decision 2). Reuse the issue's work item
 across chunks, and release it at a driver handoff. Finish when every criterion and its evidence
 are in place.
+
+A question or request for the maintainer goes on the decision board as a card at once, and the
+work that does not wait continues (PDR 005, Decision 5).
 
 ## Repository facts
 

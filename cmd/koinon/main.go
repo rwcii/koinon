@@ -53,14 +53,20 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 		return preflightCommand(args[1:], out)
 	case "review-worktree":
 		return reviewWorktreeCommand(ctx, args[1:], out)
+	case "check-run":
+		return checkRunCommand(ctx, args[1:], out)
 	case "room":
 		return roomCommand(ctx, args[1:], out)
+	case "monitor":
+		return monitorCommand(ctx, args[1:], out)
 	case "decision":
 		return decisionCommand(ctx, args[1:], out)
 	case "verdict":
 		return verdictCommand(ctx, args[1:], out)
 	case "context":
 		return contextCommand(ctx, args[1:], out)
+	case "doctor":
+		return doctorCommand(ctx, args[1:], out)
 	case "participant":
 		return participantCommand(ctx, args[1:], out)
 	case "sessions", "maintenance", "claims", "rooms":
@@ -86,7 +92,7 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 	case "maintainer":
 		return maintainerCommand(ctx, args[1:], in, out)
 	case "version":
-		return versionCommand(out)
+		return versionCommand(ctx, args[1:], out)
 	case "install", "uninstall", "import", "upgrade":
 		return lifecycleCommand(ctx, args, in, out)
 	}
@@ -117,7 +123,7 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 		listen = flags.String("listen", "", "IPv4 loopback listener")
 		listen6 = flags.String("listen-v6", "", "IPv6 loopback listener")
 		lockWait = flags.Duration("lock-wait", 0, "wait this long for the daemon lock, then exit with status 0")
-	case "status", "peers", "peer-status", "send", "delivery", "inbox", "ack", "cycle-status", "cycle-ready", "cycle-pickup":
+	case "status", "peers", "peer-status", "send", "delivery", "inbox", "ack", "cycle-status", "cycle-ready", "cycle-pickup", "cycle-orient":
 		address = addressFlag(flags)
 		if args[0] != "status" {
 			as = flags.String("as", "", "calling session as FAMILY:ID")
@@ -173,6 +179,7 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 		return serve(ctx, *state, []string{*listen, *listen6}, *lockWait, out)
 	}
 	given := addressGiven(flags)
+	stateGiven := stateDirGiven(flags)
 	if err := resolveAddress(flags); err != nil {
 		return err
 	}
@@ -201,7 +208,17 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 	if active != nil && *active {
 		peerOptions["active"] = true
 	}
-	return call(ctx, args[0], *state, *address, as, after, limit, participant, replyTo, peerOptions, flags.Args(), in, out)
+	return call(ctx, args[0], *state, stateGiven, *address, as, after, limit, participant, replyTo, peerOptions, flags.Args(), in, out)
+}
+
+func stateDirGiven(flags *flag.FlagSet) bool {
+	given := false
+	flags.Visit(func(f *flag.Flag) {
+		if f.Name == "state-dir" {
+			given = true
+		}
+	})
+	return given
 }
 
 // daemonLog receives the daemon's lifecycle lines; the service manager sends standard error
@@ -252,7 +269,14 @@ func serve(ctx context.Context, state string, listen []string, lockWait time.Dur
 	var d *core.Daemon
 	for {
 		var err error
-		d, err = core.Start(core.Config{StateDir: state, Listen: listen, Release: version, LogEvent: logEvent})
+		managedGuide := func(family string) string {
+			var buf strings.Builder
+			if err := setup.GuideSection(family, "managed-cycle", &buf); err != nil {
+				return ""
+			}
+			return buf.String()
+		}
+		d, err = core.Start(core.Config{StateDir: state, Listen: listen, Release: version, LogEvent: logEvent, ManagedCycleGuide: managedGuide})
 		if err == nil {
 			break
 		}
@@ -443,10 +467,11 @@ const usage = `Usage: koinon install [--prefix DIR] [--state-dir DIR] [--port N]
        koinon upgrade --from-python [--python-prefix DIR] [--prefix DIR] [--state-dir DIR] [--agent FAMILY]... [--repository KEY=PATH]... [--python PATH]
        koinon upgrade --status [--state-dir DIR]
        koinon import [--from DIR] [--python-prefix DIR] [--state-dir DIR] [--repository KEY=PATH]... [--verify]
-       koinon version
+       koinon version [--check]
        koinon serve [--state-dir DIR] [--listen 127.0.0.1:PORT] [--listen-v6 [::1]:PORT] [--lock-wait 60s]
        koinon register --as deepseek:ID [--directory DIR] [--repository DIR] [--dsh-url URL] [--dsh-credentials FILE] [--state-dir DIR] [--address HOST:PORT]
        koinon status [--state-dir DIR] [--address 127.0.0.1:PORT]
+       koinon doctor [--json] [--state-dir DIR] [--address 127.0.0.1:PORT] [--claude-config DIR]
        koinon remote enable [--https-port PORT] [--state-dir DIR] [--address 127.0.0.1:PORT] [--json]
        koinon remote status|disable [--state-dir DIR] [--address 127.0.0.1:PORT] [--json]
        koinon remote configure [--choice local|tailnet|network] [--https-port PORT] [--dashboard-address HOST:PORT] [--prefix DIR] [--state-dir DIR] [--address 127.0.0.1:PORT] [--json]
@@ -467,6 +492,11 @@ const usage = `Usage: koinon install [--prefix DIR] [--state-dir DIR] [--port N]
        koinon hook agy-stop
        koinon hook codex-session-start
        koinon hook claude-status [--command COMMAND]
+       koinon hook claude-notification
+       koinon hook claude-ask
+       koinon hook codex-ask
+       koinon hook grok-ask
+       koinon hook agy-ask
        koinon hook agy-status [--command COMMAND]
        koinon hook grok-status [--command COMMAND]
        koinon memory <status|sync|ack|record|recall> --as FAMILY:ID [--consumer KEY] [options]
@@ -476,7 +506,12 @@ const usage = `Usage: koinon install [--prefix DIR] [--state-dir DIR] [--port N]
        koinon library decision ITEM_ID --as FAMILY:ID --decision adopted|declined --evidence REF
          --catalog-digest SHA256 --item-digest SHA256 --if-revision N [--pre-edit JSON] [--result JSON]
        koinon preflight brief NAME
-       koinon review-worktree add COMMIT | remove ID | apply ID PATCH | checkout ID COMMIT PATH
+       koinon check-run <go test ./... | go test -race -timeout DURATION ./... | go vet ./... | gofmt -l .>
+       koinon review-worktree add COMMIT | clean ID PATH | remove ID | apply ID PATCH | checkout ID COMMIT PATH
+       koinon review-worktree delete-branch NAME
+       koinon monitor team start|stop --as FAMILY:ID
+       koinon monitor pr start|stop OWNER/REPO NUMBER --as FAMILY:ID
+       koinon monitor list --as FAMILY:ID
        koinon room list --as FAMILY:ID [--after ROOM_ID] [--limit N]
        koinon room members ROOM_ID --as FAMILY:ID [--after ORDINAL] [--limit N]
        koinon room post ROOM_ID BODY --as FAMILY:ID --key KEY --deadline UNIX_SECONDS
@@ -498,10 +533,12 @@ const usage = `Usage: koinon install [--prefix DIR] [--state-dir DIR] [--port N]
        koinon decision withdraw --as FAMILY:ID --reference REF --if-revision N --reason TEXT --key KEY --deadline UNIX_SECONDS
        koinon decision restore --as FAMILY:ID --reference REF [--if-revision N]
        koinon decision export --as FAMILY:ID PATH
+       koinon decision inventory --as FAMILY:ID [--repository REPO]
        koinon context show [--json] [--pickup-peer NAME --pickup-base-tokens N [--pickup-window-tokens N]] [--state-dir DIR] [--address 127.0.0.1:PORT]
        koinon context set FAMILY --mode observe|native_compaction|handoff_cycle --threshold PERCENT
        koinon context enable|disable NAME
        koinon context threshold NAME PERCENT|family
+       koinon context model MODEL PERCENT|family
        koinon participant list [--state-dir DIR] [--address 127.0.0.1:PORT]
        koinon participant holder ADDRESS PEER [--if-revision N] [--state-dir DIR] [--address 127.0.0.1:PORT]
        koinon sessions list [NAME ...] [--state active|expired|retired|purge-marked] [--family FAMILY] [--inactive-for DURATION] [--json]
@@ -527,6 +564,7 @@ const usage = `Usage: koinon install [--prefix DIR] [--state-dir DIR] [--port N]
        koinon inbox --as FAMILY:ID [--after SEQ] [--limit N] [--state-dir DIR] [--address 127.0.0.1:PORT]
        koinon ack --as FAMILY:ID [--state-dir DIR] [--address 127.0.0.1:PORT] SEQ
        koinon cycle-status --as deepseek:ID [--state-dir DIR] [--address 127.0.0.1:PORT]
+       koinon cycle-orient --as FAMILY:ID [--state-dir DIR] [--address 127.0.0.1:PORT]
        koinon cycle-ready --as deepseek:ID [--state-dir DIR] [--address 127.0.0.1:PORT] CYCLE_ID REVISION HANDOFF_FILE
        koinon cycle-pickup --as deepseek:ID [--state-dir DIR] [--address 127.0.0.1:PORT] CYCLE_ID REVISION HANDOFF_FILE resumed_next_turn|resumed|paused REPORT
 A BODY of - reads the message body from standard input; a REPORT of - reads the pickup report.
@@ -583,7 +621,7 @@ func registerDeepSeek(ctx context.Context, args []string, out io.Writer) error {
 }
 
 // call runs one client command against the daemon's API and prints its JSON response.
-func call(ctx context.Context, command, state, address string, as *string, after, limit, participant, replyTo *int64, peerOptions map[string]any, args []string, in io.Reader, out io.Writer) error {
+func call(ctx context.Context, command, state string, stateGiven bool, address string, as *string, after, limit, participant, replyTo *int64, peerOptions map[string]any, args []string, in io.Reader, out io.Writer) error {
 	var caller core.Key
 	if as != nil {
 		family, id, found := strings.Cut(*as, ":")
@@ -633,6 +671,8 @@ func call(ctx context.Context, command, state, address string, as *string, after
 			request["participant_after"] = *participant
 		}
 		path, body = "/v1/inbox/read", request
+	case "cycle-orient":
+		path, body = "/v1/cycles/orient", map[string]any{"caller": caller}
 	case "cycle-status", "cycle-ready", "cycle-pickup":
 		// The own-cycle commands keep DeepSeek's explicit native guard (#196): the harness
 		// session names itself, and its session is its epoch.
@@ -682,6 +722,11 @@ func call(ctx context.Context, command, state, address string, as *string, after
 	}
 	if err != nil {
 		return err
+	}
+	if command == "status" {
+		result = enrichStatus(ctx, result, version, func(ctx context.Context) string {
+			return statusNextStep(ctx, state, stateGiven, address)
+		})
 	}
 	_, err = fmt.Fprintln(out, string(result))
 	return err
@@ -832,8 +877,28 @@ func agentCommand(ctx context.Context, args []string, in io.Reader, out io.Write
 			setup.CodexSessionStart(in, setup.HookEnv{Getenv: os.Getenv, Now: time.Now, Parents: platform.ProcessParents})
 			return nil
 		}
+		if len(args) == 2 && args[1] == "claude-notification" {
+			setup.ClaudeNotification(in, setup.HookEnv{Getenv: os.Getenv, Now: time.Now})
+			return nil
+		}
+		if len(args) == 2 && args[1] == "claude-ask" {
+			setup.ClaudeAsk(in, out, setup.HookEnv{Getenv: os.Getenv, Now: time.Now})
+			return nil
+		}
+		if len(args) == 2 && args[1] == "codex-ask" {
+			setup.CodexAsk(in, out, setup.HookEnv{Getenv: os.Getenv, Now: time.Now})
+			return nil
+		}
+		if len(args) == 2 && args[1] == "grok-ask" {
+			setup.GrokAsk(in, out, setup.HookEnv{Getenv: os.Getenv, Now: time.Now})
+			return nil
+		}
+		if len(args) == 2 && args[1] == "agy-ask" {
+			setup.AgyAsk(in, out, setup.HookEnv{Getenv: os.Getenv, Now: time.Now})
+			return nil
+		}
 		if len(args) != 2 || args[1] != "agy-stop" {
-			return errors.New("unknown hook; use koinon hook agy-stop, agy-status, codex-session-start, claude-status or grok-status")
+			return errors.New("unknown hook; use koinon hook agy-stop, agy-status, codex-session-start, claude-status, claude-notification, claude-ask, codex-ask, grok-ask, agy-ask or grok-status")
 		}
 		return setup.AgyStop(in, out, setup.HookEnv{Getenv: os.Getenv, Now: time.Now})
 	case "guide":
@@ -859,7 +924,7 @@ func agentCommand(ctx context.Context, args []string, in io.Reader, out io.Write
 	if err := flags.Parse(args[2:]); err != nil || flags.NArg() != 0 {
 		return errors.New("invalid setup options; use koinon --help")
 	}
-	if (o.Family == "agy" || o.Family == "claude" || o.Family == "codex" || o.Family == "grok") && !o.RemoveStatusLine {
+	if (o.Family == "agy" || o.Family == "claude" || o.Family == "codex" || o.Family == "grok" || o.Family == "opencode") && !o.RemoveStatusLine {
 		o.AgyChecks = setup.ReadAgyCheckFacts(ctx)
 	}
 	report, err := setup.Run(ctx, o)

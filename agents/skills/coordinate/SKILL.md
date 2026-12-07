@@ -1,6 +1,6 @@
 ---
 name: coordinate
-description: "Coordinate a running team: watch the members' panes for permission prompts and answer them, check the team at an interval, and hand stops and restarts to spin-down and recover-team."
+description: "Coordinate a running team: subscribe to push monitors for permission prompts and team events, answer approved prompts, and hand stops and restarts to spin-down and recover-team."
 ---
 
 # Coordinate
@@ -13,6 +13,41 @@ This is the coordinator's loop while the team works. Terminal steps are in `peer
 launch is in `spin-up`; a stop is in `spin-down`; a restart is in `recover-team`. Read the
 installed `koinon guide --agent FAMILY` for the runtime's commands, and the private, ignored team
 manifest for the members, their panes and their approved work.
+
+## Role
+
+The coordinator assigns work, relays the maintainer's verdicts, writes and checks decision
+cards, and answers permission prompts for approved work. The pair builds, tests, reviews,
+merges branches and watches CI. The writer and the observer message each other directly.
+The coordinator reads the observer's report and does not repeat the pair's review (no
+rerunning its tests, diffs or review subagents), except for the review-before-relay check
+below (#828; WDR 002, Decision 3), the completion check in Section 3 item 6 (WDR 002,
+Decision 7), and the merge-prompt checks in Section 2 (PDR 002, Decision 5; #892).
+
+Install and setup offer per-family review-command allow rules so approved review commands do
+not prompt (see `#853`, `docs/PERMISSIONS.md`, and PDR 003 Decision 4).
+
+## Plan a delivery with a deadline
+
+1. In the first turn, read the workflow files, repository policy and recent run evidence.
+   Give the maintainer one plan with every pull request and its base, each automatic workflow
+   it triggers, including builds and pins, each merge and who performs it, each dispatch, and
+   each owner decision. Name the dependencies and give each workflow step's duration from
+   its last comparable run. Mark missing measurements. Sum the durations on the longest
+   dependent path and compare its finish with the deadline. Report any missed step as soon
+   as you find it, with its effect on the finish time.
+2. Before the release enters CI, report known CI risks for each affected pull request in the
+   delivery plan. Include a setup timeout, a late automated review or a missing artifact from
+   a partial rerun when the run history shows that risk. Give the recovery steps and their
+   time cost together.
+3. Assign independent steps together. Start the uploads, pull requests and preflights
+   whose inputs and approvals are ready, as repository policy permits.
+4. Before requesting merge approval, have the writer finish each prerequisite change,
+   pass preflight on its exact head and open its pull request, as policy permits. A draft
+   can expose the head and start checks where supported. Include the result in the merge
+   card so the approved action can proceed when its required checks pass. When preparation
+   itself needs a verdict, finish the authorized prerequisites and ask for that action
+   first (PDR 002, Decision 5; #900).
 
 ## Review before you relay
 
@@ -38,26 +73,32 @@ Decision 3).
   When the current load prevents reviewing each claim, recommend splitting the workload (no
   fixed number).
 
-## 1. Start the prompt watch
+## 1. Subscribe to push monitors
 
-1. Look in your private state for an earlier watch: its ID, the members and its last event. When
-   one still runs, keep it; do not start a second one.
-2. Start one watch over each member's pane except your own, with a background tool that your
-   family has (a monitor, a background shell job or a scheduled wakeup). Each round reads the
-   last lines of each pane and finds a prompt, a dialog or an error notice: a permission prompt,
-   a model-switch or usage-limit dialog, an API error. It reports one event for each finding
-   whose text changed since the last round, with a checksum of that text, so that a new prompt in
-   a pane that had one before is reported too. The interval and the number of lines are the
-   facts **Watch interval** and **Watch lines**.
-3. Make each stage of the watch's pipeline flush each line (for example `grep --line-buffered`),
-   or the events come late or not at all.
-4. Record the watch's ID, its members and its last event in your private state. When the tool
-   ends a watch after a time limit, start it again at once and record the new ID.
-5. With no background tool, say so in your report, and read the panes at each of your own turns
-   while you coordinate.
-6. Before your own handoff in a managed context cycle, stop the watch, so that your pane can go
-   idle for the clear, and write that in the handoff. Start it again after your pickup.
-7. When coordination stops, stop the watch and record that it stopped.
+Every Koinon monitor uses push wakes — permission prompts, CI and check results, PR state,
+a member going idle or reaching its context limit, usage-limit or model dialogs, unsent
+input, and unchanged busy output (`unchanged_output`; PDR 002, Decision 5; #892). Do not build a timed polling loop or a timed model wake.
+
+1. At the start of coordination, subscribe to your repository's team alerts with the `monitor`
+   tool (`action: "start"`, `kind: "team"`) or `koinon monitor team start --as FAMILY:ID`.
+2. Hooks report permission waits first (such as Claude Code's `Notification` hook,
+   `koinon hook claude-notification`). For families whose hooks do not report permission
+   waits, and for dialogs, unsent input, and unchanged busy output, Koinon's daemon runs the out-of-model
+   pane fallback and sends one deduplicated `pane_alert` inbox notice per new wait. The same
+   wait gets no second wake.
+3. To watch a pull request's state and CI checks without polling, subscribe with `monitor`
+   (`action: "start"`, `kind: "pr"`, `repo: "OWNER/REPO"`, `pr: N`) or
+   `koinon monitor pr start OWNER/REPO N --as FAMILY:ID`. When `pr_monitor_limit` is returned,
+   stop a finished PR subscription and retry the requested subscription; otherwise check that PR
+   once per turn without a timed polling loop.
+4. Subscriptions end automatically when your session ends. After a managed handoff pickup,
+   subscribe again at the start of the successor session. After a daemon restart, list
+   subscriptions with the `monitor` tool (`action: "list"`) or
+   `koinon monitor list --as FAMILY:ID`, and subscribe again when a subscription is missing.
+   Restore is best effort (PDR 002, Decision 5; #941). If resubscription fails, report the error that start returns.
+   A persistently unreadable saved row stays unchanged, and start returns that restore error instead of replacing the row.
+5. When coordination stops, unsubscribe with `monitor` (`action: "stop"`, `kind: "team"`) or
+   `koinon monitor team stop --as FAMILY:ID`.
 
 ## 2. Answer a prompt
 
@@ -77,14 +118,15 @@ Decision 3).
 4. When the request is outside the member's approved work, do not answer it. Send the member a
    Koinon message with what you read, and report it.
 5. When the maintainer or a permission rule refused a member's action, honor that refusal:
-   report it to the maintainer with the reason that the tool gave, and do not do that action
+   report it to the maintainer in a decision board card with the reason that the tool gave, and do not do that action
    another way for the member.
-6. Send the member one short Koinon message: what you read, the option that you chose and the
-   result. Raw pane captures stay in your private state.
+6. After answering a prompt, send the member one short Koinon message with what you read,
+   the option and the result (PDR 002, Decision 5). Raw pane captures stay in your private
+   state.
 
-## 3. Check the team at an interval
+## 3. Check the team on events
 
-At the fact **Check interval**, and when an event asks for it:
+When a push alert, inbox message, or verdict arrives (or at a maintainer-requested check):
 
 1. Review before you relay: read your inbox and `decision_pending`, page by page, read the named
    primary source for each member claim, proposal or escalation, judge it with the questions in
@@ -92,10 +134,14 @@ At the fact **Check interval**, and when an event asks for it:
    and handle each item. Verdicts on your own cards go to their recipients: name yourself as a
    recipient, or read each card that you track with `decision_get` at each check, because a
    declined decision and a completed or declined task go to `archived` at once.
-2. Read each member's pane: busy, idle, a dialog, or near its context limit. For a member near
-   its limit: when its managed cycle is on, the cycle runs; otherwise run the `peer-tmux`
-   handoff, reset and pickup steps; a family that compacts itself needs no step.
-3. List the open pull requests and their checks, and the open context cycles.
+2. Check any member pane that a push alert names (permission prompt, dialog, unsent input,
+   unchanged output, idle, or context limit). For a member near its limit: when its managed cycle is on,
+   the cycle runs; otherwise run the `peer-tmux` handoff, reset and pickup steps; a family that
+   compacts itself needs no step.
+3. At a wait, check the blocking fact in that turn or ask the seat that owns it. Check the
+   PR or CI state, a size against a known limit, or whether a step started. Use `monitor`
+   PR subscriptions for later changes. The pair and the review bot own their reviews.
+   (PDR 002, Decision 5; #900)
 4. Report the changes since the last check: a merge, a close, a block, a new card, a prompt that
    you answered, each claim you corrected, team size, inbox rate and context cycles today. When
    the load prevents reviewing each claim, recommend a split. A full list at each check hides
@@ -106,6 +152,8 @@ At the fact **Check interval**, and when an event asks for it:
    sprint plan that each planned chunk has merged, inspect the user-facing code path, and verify
    the user-visible acceptance result. When a sprint plan is absent from the governing branch or
    a pull request into it, fix that gap under project policy (WDR 002, Decision 7).
+7. For each repository that has a team, run `git worktree list` in that repository and report
+   the count of linked worktrees (PDR 003, Decision 4; #836).
 
 ## 4. Dialogs and input text
 
@@ -121,8 +169,11 @@ stop and a restart with no handoff.
 
 ## Report
 
-Report the watch's state and ID, each prompt that you answered or did not answer with its
+Report active monitor subscriptions, each prompt that you answered or did not answer with its
 member and reason, the changes of each team check, and each stop or restart.
+
+A question or request for the maintainer goes on the decision board as a card at once, and the
+work that does not wait continues (PDR 005, Decision 5).
 
 ## Repository facts
 
@@ -138,21 +189,6 @@ the file. The parser reads the file as plain text, up to 64 KiB.
   "version": 1,
   "filename": ".koinon/skills/coordinate.md",
   "fields": [
-    {
-      "heading": "Watch interval",
-      "required": false,
-      "default": "20 seconds"
-    },
-    {
-      "heading": "Watch lines",
-      "required": false,
-      "default": "40"
-    },
-    {
-      "heading": "Check interval",
-      "required": false,
-      "default": "20 minutes"
-    },
     {
       "heading": "Manifest",
       "required": false,

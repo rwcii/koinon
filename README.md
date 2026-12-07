@@ -140,8 +140,9 @@ that use Koinon tools need Koinon.
    same sessions.
 
 The agent reads `koinon guide --agent FAMILY` at startup and after a manual reset.
-After a managed reset, pickup uses `koinon guide --agent FAMILY --section managed-cycle`. See
-[docs/USAGE.md](docs/USAGE.md) for messages, memory, work items and the launchers.
+After a managed reset, pickup calls `context_cycle_orient` (or `koinon cycle-orient`) first,
+falling back to `koinon guide --agent FAMILY --section managed-cycle` on an older daemon (#923).
+See [docs/USAGE.md](docs/USAGE.md) for messages, memory, work items and the launchers.
 
 ## Agent coordination
 

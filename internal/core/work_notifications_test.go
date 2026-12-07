@@ -10,6 +10,7 @@ import (
 )
 
 func TestWorkNoticesRestartKeepsThePendingHead(t *testing.T) {
+	parallelTest(t)
 	s, clock, creator, _, _, worker := noticePair(t)
 	id := createRoleWork(t, s, creator, "codex", "worker")
 	mustReconcileNotices(t, s)
@@ -40,6 +41,7 @@ func TestWorkNoticesRestartKeepsThePendingHead(t *testing.T) {
 }
 
 func TestWorkNoticeRefusalCannotInvalidateAFundedVerdict(t *testing.T) {
+	parallelTest(t)
 	s, _, creator, owner, _, _ := noticePair(t)
 	id := createRoleWork(t, s, creator, "codex", "worker")
 	seq := mustReport(t, s, owner, id, mustStart(t, s, owner, id, nil))
@@ -70,6 +72,7 @@ func TestWorkNoticeRefusalCannotInvalidateAFundedVerdict(t *testing.T) {
 }
 
 func TestWorkNoticesProductionCallbackUsesTheExistingWake(t *testing.T) {
+	parallelTest(t)
 	root := filepath.Join(t.TempDir(), "state")
 	seedState(t, root)
 	d, err := Start(Config{StateDir: root, Listen: []string{"127.0.0.1:0"}})
@@ -106,6 +109,7 @@ func TestWorkNoticesProductionCallbackUsesTheExistingWake(t *testing.T) {
 }
 
 func TestWorkNoticeProviderRetryKeepsOneMessage(t *testing.T) {
+	parallelTest(t)
 	s, clock, creator, _, _, worker := noticePair(t)
 	createRoleWork(t, s, creator, "codex", "worker")
 	mustReconcileNotices(t, s)
@@ -134,6 +138,7 @@ func TestWorkNoticeProviderRetryKeepsOneMessage(t *testing.T) {
 }
 
 func TestWorkNoticeTargetsEveryNativeFamily(t *testing.T) {
+	parallelTest(t)
 	for _, family := range SupportedFamilies() {
 		t.Run(family, func(t *testing.T) {
 			s, _, _ := workStore(t)
@@ -208,6 +213,7 @@ func participantNotices(t *testing.T, s *Store, k Key) Inbox {
 }
 
 func TestWorkNoticesCoalesceAndSeparateReadFromAck(t *testing.T) {
+	parallelTest(t)
 	s, _, creator, _, _, worker := noticePair(t)
 	id := createRoleWork(t, s, creator, "codex", "worker")
 	mustReconcileNotices(t, s)
@@ -241,6 +247,7 @@ func TestWorkNoticesCoalesceAndSeparateReadFromAck(t *testing.T) {
 }
 
 func TestWorkNoticesDoNotLoopOnWorkerProgress(t *testing.T) {
+	parallelTest(t)
 	s, _, creator, owner, coordinator, worker := noticePair(t)
 	id := createRoleWork(t, s, creator, "codex", "worker")
 	mustReconcileNotices(t, s)
@@ -282,6 +289,7 @@ func TestWorkNoticesDoNotLoopOnWorkerProgress(t *testing.T) {
 }
 
 func TestWorkAudienceCleanupKeepsRowsAfterAnUnlockedHistoryChange(t *testing.T) {
+	parallelTest(t)
 	s, _, creator, _, _, _ := noticePair(t)
 	create(t, s, creator, "synthetic unassigned seed")
 	store, err := storeOf(context.Background(), s.db, creator.Repository)
@@ -315,6 +323,7 @@ func TestWorkAudienceCleanupKeepsRowsAfterAnUnlockedHistoryChange(t *testing.T) 
 }
 
 func TestWorkNoticesReportCreatorVerdictWorkerAndSuccession(t *testing.T) {
+	parallelTest(t)
 	s, _, creator, owner, coordinator, worker := noticePair(t)
 	id := createRoleWork(t, s, creator, "codex", "worker")
 	gen := mustStart(t, s, owner, id, nil)
@@ -353,6 +362,7 @@ func TestWorkNoticesReportCreatorVerdictWorkerAndSuccession(t *testing.T) {
 }
 
 func TestWorkNoticesUnheldCustomAndForeignAudiences(t *testing.T) {
+	parallelTest(t)
 	s, _, creator, _, _, worker := noticePair(t)
 	createRoleWork(t, s, creator, "grok", "unheld")
 	id := create(t, s, creator, "synthetic custom")
@@ -379,6 +389,7 @@ func TestWorkNoticesUnheldCustomAndForeignAudiences(t *testing.T) {
 }
 
 func TestWorkNoticesAudienceSaturationAndCompleteFallback(t *testing.T) {
+	parallelTest(t)
 	s, _, creator, worker, _, _ := noticePair(t)
 	store, err := storeOf(context.Background(), s.db, creator.Repository)
 	if err != nil {
@@ -454,6 +465,7 @@ func ensureSyntheticPendingAudience(t *testing.T, s *Store, store string, a work
 }
 
 func TestWorkCreatorQueriesPageBeyondAnAdvancedCursor(t *testing.T) {
+	parallelTest(t)
 	s, _, creator, _, _, _ := noticePair(t)
 	for i := 0; i < 110; i++ {
 		create(t, s, creator, fmt.Sprintf("synthetic item %d", i))

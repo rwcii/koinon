@@ -23,6 +23,7 @@ func checkoutSession(t *testing.T, s *Store, id, directory string) (Key, MemoryC
 }
 
 func TestCheckoutRoleRequestAndAtomicHandoff(t *testing.T) {
+	parallelTest(t)
 	checkout, linked := checkoutFixture(t)
 	s, _ := testStore(t)
 	ctx := context.Background()
@@ -128,6 +129,7 @@ func TestCheckoutRoleRequestAndAtomicHandoff(t *testing.T) {
 }
 
 func TestCheckoutRoleExpiryAndUnaddressableWriter(t *testing.T) {
+	parallelTest(t)
 	checkout, _ := checkoutFixture(t)
 	s, _ := testStore(t)
 	clock := s.now()
@@ -168,6 +170,7 @@ func TestCheckoutRoleExpiryAndUnaddressableWriter(t *testing.T) {
 }
 
 func TestCheckoutHandoffPreservesFundedPlainRelease(t *testing.T) {
+	parallelTest(t)
 	checkout, _ := checkoutFixture(t)
 	s, _ := testStore(t)
 	_, ma := checkoutSession(t, s, "synthetic-writer", checkout.Directory)

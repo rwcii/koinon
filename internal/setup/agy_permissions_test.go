@@ -1,6 +1,7 @@
 package setup
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"os"
@@ -78,6 +79,9 @@ func TestExactCheckFactsForClaudeAndCodexRejectUnapprovedShapes(t *testing.T) {
 		"Bash(gofmt -l .)",
 	}
 	wantCodex := []string{
+		`prefix_rule(pattern=["koinon", "check-run", "go", "test", "./..."], decision="allow")`,
+		`prefix_rule(pattern=["koinon", "check-run", "go", "test", "-race", "-timeout", "30m", "./..."], decision="allow")`,
+		`prefix_rule(pattern=["koinon", "check-run", "go", "vet", "./..."], decision="allow")`,
 		`prefix_rule(pattern=["gofmt", "-l", "."], decision="allow")`,
 	}
 	if !slices.Equal(got.claudeRules(), wantClaude) || !slices.Equal(got.codexRules(), wantCodex) {
@@ -88,10 +92,14 @@ func TestExactCheckFactsForClaudeAndCodexRejectUnapprovedShapes(t *testing.T) {
 // The user-wide rules accept only the approved checks (#846, PDR 003 Decision 4).
 func TestAgyRulesMatchWholeSafeCommandShapes(t *testing.T) {
 	rules := agyPermissions(AgyCheckFacts{required: agyProjectGrants})
+	checkRules := map[string]bool{agyGitReviewGrant.rule(): true}
+	for _, grant := range agyProjectGrants {
+		checkRules[grant.rule()] = true
+	}
 	var patterns []*regexp.Regexp
 	for _, rule := range rules {
-		if rule == agyVerdictRule {
-			continue // The verdict entry point is covered by its own test.
+		if !checkRules[rule] {
+			continue
 		}
 		raw, ok := strings.CutPrefix(rule, "command(regex:")
 		if !ok {
@@ -174,41 +182,24 @@ func TestGrokExactCheckFactsRejectUnapprovedShapes(t *testing.T) {
 	}
 }
 
-func TestGrokPermissionNoteOffersExactRules(t *testing.T) {
-	empty := GrokPermissionNote(AgyCheckFacts{})
-	const plain = "Grok takes its rule at launch: koinon grok --allow 'MCPTool(koinon__*)'. No file was changed."
-	if empty != plain {
-		t.Fatalf("empty note: %q", empty)
-	}
-	note := GrokPermissionNote(AgyCheckFacts{commands: []string{"gofmt -l .", "go test ./..."}})
-	for _, want := range []string{
-		"Grok takes its rules at launch: koinon grok --allow 'MCPTool(koinon__*)'",
-		"--allow 'Bash(gofmt -l [.])'",
-		"--allow 'Bash(go test ./..[.])'",
-		"No file was changed.",
-	} {
-		if !strings.Contains(note, want) {
-			t.Fatalf("note %q lacks %q", note, want)
-		}
-	}
-	if strings.Contains(note, "Bash(gofmt -l .)") || strings.Contains(note, "Bash(go *)") {
-		t.Fatalf("note offers a prefix: %q", note)
-	}
-}
-
 func TestGrokGuideDocumentsWholeCommandRules(t *testing.T) {
 	var guide strings.Builder
 	if err := Guide("grok", &guide); err != nil {
 		t.Fatal(err)
 	}
 	text := guide.String()
-	for _, want := range []string{"Bash(go test ./..[.])", "Bash(gofmt -l [.])", "1.0.100", "writes no permission file"} {
+	for _, want := range []string{"Bash(go test ./..[.])", "Bash(gofmt -l [.])", "1.0.100", "config.toml", "write no deny rule"} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("guide lacks %q", want)
 		}
 	}
 	if strings.Contains(text, "Bash(go *)") || strings.Contains(text, "Bash(gofmt -l .)") {
 		t.Fatal("guide offers a prefix rule")
+	}
+	for _, rule := range GrokDefaultPermissions {
+		if !strings.Contains(text, `  "`+rule+`",`) {
+			t.Errorf("guide does not list default rule %s", rule)
+		}
 	}
 }
 
@@ -502,6 +493,38 @@ func TestAgyFocusedGoCheckRule(t *testing.T) {
 		if g, ok := agyFocusedGoCheckGrant(bad); ok {
 			t.Errorf("unsafe root %q accepted as %q", bad, g.rule())
 		}
+	}
+}
+
+func TestAgyBranchDeleteUsesManagedCommand(t *testing.T) {
+	rules := strings.Join(agyBasePermissions(), "\n")
+	for _, sessionOnly := range []string{`review-worktree\x20apply`, `review-worktree\x20checkout`} {
+		if strings.Contains(rules, sessionOnly) {
+			t.Errorf("base permissions include the session-only command %q", sessionOnly)
+		}
+	}
+	index := slices.IndexFunc(agyCleanupGrants, func(grant agyCommandGrant) bool {
+		return grant.command == "koinon review-worktree delete-branch"
+	})
+	if index < 0 {
+		t.Fatal("base permissions omit the managed branch command")
+	}
+	grant := agyCleanupGrants[index]
+	pattern := regexp.MustCompile(grant.pattern())
+	const valid = "koinon review-worktree delete-branch fix/merged-v1.2"
+	if !pattern.MatchString(valid) || pattern.MatchString(valid+" --force") || pattern.MatchString("koinon review-worktree delete-branch --force") {
+		t.Errorf("incorrect branch deletion grant: %s", grant.rule())
+	}
+	doc, err := os.ReadFile(filepath.Join("..", "..", "docs", "PERMISSIONS.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rule, err := json.Marshal(grant.rule())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(doc, rule) {
+		t.Fatalf("PERMISSIONS.md omits %s", rule)
 	}
 }
 

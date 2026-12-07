@@ -60,6 +60,7 @@ func participantOf(t *testing.T, s *Store, address string) Participant {
 }
 
 func TestValidRole(t *testing.T) {
+	parallelTest(t)
 	for role, want := range map[string]bool{
 		"review": true, "r": true, "review-2": true, "x" + strings.Repeat("a", 23): true,
 		"": false, "Review": false, "2review": false, "-review": false, "review_2": false,
@@ -79,6 +80,7 @@ func TestValidRole(t *testing.T) {
 // Criterion 1: a participant is a family, a repository and an optional role. Linked
 // worktrees share their repository's participants; a sub-agent has none.
 func TestParticipantAddresses(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	repo := namedRepo(t, "koinon")
 	plain := joinAs(t, s, "codex", "synthetic-plain", repo, "")
@@ -131,6 +133,7 @@ func TestParticipantAddresses(t *testing.T) {
 // longer active and exactly one session qualifies; two qualifiers leave the participant
 // without a holder and record the conflict, whichever renews first.
 func TestParticipantHolderRules(t *testing.T) {
+	parallelTest(t)
 	for _, reversed := range []bool{false, true} {
 		s, _ := testStore(t)
 		repo := namedRepo(t, "koinon")
@@ -198,6 +201,7 @@ func countEvents(t *testing.T, s *Store, address string) int {
 
 // A holder that the dashboard retires frees the participant for the next qualifier.
 func TestRetiredHolderThenNewQualifier(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	repo := namedRepo(t, "koinon")
 	a := joinAs(t, s, "claude", "synthetic-a", repo, "review")
@@ -215,6 +219,7 @@ func TestRetiredHolderThenNewQualifier(t *testing.T) {
 }
 
 func TestParticipantSenderSessionSurvivesSuccession(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	ctx := context.Background()
 	repo := namedRepo(t, "koinon")
@@ -248,6 +253,7 @@ func TestParticipantSenderSessionSurvivesSuccession(t *testing.T) {
 // An address that a role would give is taken by another participant's address: the
 // participant gets a longer free name. A long label with the longest role still fits.
 func TestParticipantAddressCollisionAndLength(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	other := namedRepo(t, "koinon-review")
 	if got := joinAs(t, s, "codex", "synthetic-other", other, ""); got.Address != "codex-koinon-review" {
@@ -269,6 +275,7 @@ func TestParticipantAddressCollisionAndLength(t *testing.T) {
 // The maintainer's choice sets the holder of a participant, is audited and recorded, and
 // refuses a sub-agent, another participant's session, a changed revision and an inactive one.
 func TestChooseHolder(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	repo := namedRepo(t, "koinon")
 	clock := time.Unix(1000, 0)
@@ -330,6 +337,7 @@ func TestChooseHolder(t *testing.T) {
 // At the ordinary storage ceiling, a send to an address is refused with capacity, and the
 // maintainer's holder choice still commits: it is a control write.
 func TestChooseHolderAtTheStorageCeiling(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	ctx := context.Background()
 	repo := namedRepo(t, "koinon")
@@ -354,6 +362,7 @@ func TestChooseHolderAtTheStorageCeiling(t *testing.T) {
 // rules apply to it like to any qualifier, whether or not a renewal of another session
 // recorded the conflict first.
 func TestExpiredHolderRegistersAgain(t *testing.T) {
+	parallelTest(t)
 	for _, observed := range []bool{true, false} {
 		s, _ := testStore(t)
 		repo := namedRepo(t, "koinon")

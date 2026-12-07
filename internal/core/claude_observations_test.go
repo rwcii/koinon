@@ -7,6 +7,7 @@ import (
 )
 
 func TestClaudeStatusAfterClearRoutesOnlyVerifiedHost(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	ctx := context.Background()
 	repo := namedRepo(t, "example")
@@ -78,6 +79,7 @@ func TestClaudeStatusAfterClearRoutesOnlyVerifiedHost(t *testing.T) {
 }
 
 func TestObservationAgentProcessLiteralDeletedSuffixIgnored(t *testing.T) {
+	parallelTest(t)
 	for _, exe := range []string{
 		"/synthetic/bin/claude (deleted)",
 		"/synthetic/bin/codex (deleted)",

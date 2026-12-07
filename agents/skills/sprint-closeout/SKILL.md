@@ -38,8 +38,7 @@ Closeout merges nothing. Each merge follows the project's merge policy.
 5. Compare what the sprint delivered with the scope that its decision set.
 6. Compare the documents of each changed module with the files that merged. Fix what is out of
    date.
-7. Remove only the worktrees, branches and temporary files that this sprint made. Leave the
-   checkout clean and on a branch that still exists.
+7. Remove only the worktrees and temporary files that this sprint made. Remove each review checkout this sprint made with `koinon review-worktree remove ID`. Run `git worktree prune` once. Run `git worktree list` and report the count of linked worktrees that remain. A checkout that Git refuses stays, and the report names it. Pass no `--force` (PDR 003, Decision 4). Leave the checkout clean and on a branch that still exists.
 
 ## 3. Compare the live policy with the policy in code
 
@@ -67,6 +66,9 @@ Closeout merges nothing. Each merge follows the project's merge policy.
 1. Write a short summary with the evidence for each gate. Link each proof.
 2. Name each gate that you could not meet. Give the reason and the open work. Keep it in the
    summary, in words that do not suggest that it passed.
+
+A question or request for the maintainer goes on the decision board as a card at once, and the
+work that does not wait continues (PDR 005, Decision 5).
 
 ## Repository facts
 

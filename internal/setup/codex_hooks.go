@@ -31,17 +31,22 @@ func codexHome(o Options) (string, error) {
 	return filepath.Join(home, ".codex"), nil
 }
 
-// codexHookGroup is the SessionStart group that setup writes for binary.
-func codexHookGroup(binary string) json.RawMessage {
+// hookGroup is the hook event group that setup writes for binary and hookSuffix.
+func hookGroup(binary, hookSuffix string) json.RawMessage {
 	return mustJSON(map[string]any{"hooks": []map[string]any{{
-		"type": "command", "command": quote(binary) + codexHookCommand, "timeout": 10,
+		"type": "command", "command": quote(binary) + hookSuffix, "timeout": 10,
 	}}})
 }
 
-// koinonGroup reports whether a SessionStart group has exactly the form that setup writes,
-// for any absolute koinon binary: no matcher or other member, and one hook whose command is
-// a quoted absolute path followed by the hook command. A user's group never matches.
-func koinonGroup(group json.RawMessage) bool {
+// codexHookGroup is the SessionStart group that setup writes for binary.
+func codexHookGroup(binary string) json.RawMessage {
+	return hookGroup(binary, codexHookCommand)
+}
+
+// koinonHookGroup reports whether an event group has exactly the form that setup writes for
+// hookSuffix, for any absolute koinon binary: no matcher or other member, and one hook whose
+// command is a quoted absolute path followed by hookSuffix. A user's group never matches.
+func koinonHookGroup(group json.RawMessage, hookSuffix string) bool {
 	members, ok := decodeMembers(group)
 	if !ok || len(members) != 1 || members[0].key != "hooks" {
 		return false
@@ -58,31 +63,34 @@ func koinonGroup(group json.RawMessage) bool {
 	if !ok || len(fields) != 3 || json.Unmarshal(hooks[0], &hook) != nil || hook.Type != "command" {
 		return false
 	}
-	binary, found := strings.CutSuffix(hook.Command, codexHookCommand)
+	binary, found := strings.CutSuffix(hook.Command, hookSuffix)
 	if !found || len(binary) < 2 || binary[0] != '\'' || binary[len(binary)-1] != '\'' {
 		return false
 	}
 	path := strings.ReplaceAll(binary[1:len(binary)-1], `'"'"'`, "'")
-	return filepath.IsAbs(path) && sameJSON(group, codexHookGroup(path))
+	return filepath.IsAbs(path) && sameJSON(group, hookGroup(path, hookSuffix))
 }
 
-// editCodexHooks rewrites the SessionStart groups of a Codex hooks file with edit, and keeps
-// every other member in order. An absent file counts as empty when create is set; a file
-// that is not plain JSON in Codex's hook format is refused, never rewritten.
-func editCodexHooks(path string, create bool, edit func([]json.RawMessage) ([]json.RawMessage, bool)) (bool, error) {
-	data, err := os.ReadFile(path)
-	mode := os.FileMode(0600)
-	switch {
-	case errors.Is(err, os.ErrNotExist) && create:
-		data = []byte("{}")
-	case errors.Is(err, os.ErrNotExist):
-		return false, nil
-	case err != nil:
+// koinonGroup reports whether a SessionStart group is a Koinon Codex hook group.
+func koinonGroup(group json.RawMessage) bool {
+	return koinonHookGroup(group, codexHookCommand)
+}
+
+// editEventHooks rewrites the named event groups under "hooks" in a JSON config file with
+// edit, and keeps every other member in order. An absent file counts as empty when create is
+// set; a file that is not plain JSON in the expected hooks format is refused, never rewritten.
+func editEventHooks(path, event string, create bool, edit func([]json.RawMessage) ([]json.RawMessage, bool)) (bool, error) {
+	settings := statusLine{settings: path, label: event + " hook settings"}
+	original, err := settings.readRaw()
+	if err != nil {
 		return false, err
-	default:
-		if info, err := os.Stat(path); err == nil {
-			mode = info.Mode().Perm()
+	}
+	data := original
+	if original == nil {
+		if !create {
+			return false, nil
 		}
+		data = []byte("{}")
 	}
 	top, ok := decodeMembers(data)
 	if !ok {
@@ -97,13 +105,13 @@ func editCodexHooks(path string, create bool, edit func([]json.RawMessage) ([]js
 			hooksAt = i
 		}
 	}
-	startAt, groups := -1, []json.RawMessage{}
+	eventAt, groups := -1, []json.RawMessage{}
 	for i, m := range events {
-		if m.key == "SessionStart" {
+		if m.key == event {
 			if json.Unmarshal(m.value, &groups) != nil {
-				return false, errors.New(`"SessionStart" is not a list; left unchanged`)
+				return false, fmt.Errorf("%q is not a list; left unchanged", event)
 			}
-			startAt = i
+			eventAt = i
 		}
 	}
 	groups, changed := edit(groups)
@@ -111,12 +119,12 @@ func editCodexHooks(path string, create bool, edit func([]json.RawMessage) ([]js
 		return false, nil
 	}
 	switch {
-	case len(groups) == 0 && startAt >= 0:
-		events = append(events[:startAt:startAt], events[startAt+1:]...)
-	case startAt >= 0:
-		events[startAt].value = mustJSON(groups)
+	case len(groups) == 0 && eventAt >= 0:
+		events = append(events[:eventAt:eventAt], events[eventAt+1:]...)
+	case eventAt >= 0:
+		events[eventAt].value = mustJSON(groups)
 	default:
-		events = append(events, member{"SessionStart", mustJSON(groups)})
+		events = append(events, member{event, mustJSON(groups)})
 	}
 	switch {
 	case len(events) == 0 && hooksAt >= 0:
@@ -129,7 +137,15 @@ func editCodexHooks(path string, create bool, edit func([]json.RawMessage) ([]js
 	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 		return false, err
 	}
-	return true, writeFile(path, append(encodeMembers(top, ""), '\n'), mode)
+	if err := settings.writeRaw(original, append(encodeMembers(top, ""), '\n')); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// editCodexHooks rewrites the SessionStart groups of a Codex hooks file with edit.
+func editCodexHooks(path string, create bool, edit func([]json.RawMessage) ([]json.RawMessage, bool)) (bool, error) {
+	return editEventHooks(path, "SessionStart", create, edit)
 }
 
 func codexHook(o Options, report *Report) error {
@@ -167,9 +183,15 @@ func codexHook(o Options, report *Report) error {
 	entry := "Codex SessionStart hook in " + path
 	if changed {
 		report.Changed = append(report.Changed, entry)
-		report.Note = "Codex asks to review the new SessionStart hook at its next start: trust it, so that the address moves at the first turn after /clear."
 	} else {
 		report.Unchanged = append(report.Unchanged, entry)
+	}
+	before := len(report.Changed)
+	if err := codexAsk.install(o.Binary, path, "Codex", report); err != nil {
+		return err
+	}
+	if changed || len(report.Changed) > before {
+		report.Note = "Codex asks to review its new Koinon hooks at its next start: trust them, so that the address moves at the first turn after /clear and, in a session registered with Koinon, request_user_input is denied with a pointer to the decision board."
 	}
 	// The retired Python runtime's instructions leave the Codex AGENTS.md (#487).
 	instructions := filepath.Join(root, "AGENTS.md")
@@ -208,5 +230,5 @@ func removeCodexHook(o Options, report *Report) error {
 	} else {
 		report.Unchanged = append(report.Unchanged, "Codex SessionStart hook in "+path+" (absent, or not the one setup wrote)")
 	}
-	return nil
+	return codexAsk.remove(o.Binary, path, "Codex", report)
 }

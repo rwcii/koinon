@@ -78,17 +78,17 @@ func TestSkillTextHasNoLimitPhrases(t *testing.T) {
 		t.Fatal(err)
 	}
 	steps := map[string][]string{
-		"coordinate":   {"keep it; do not start a second one.", "send the key only when it still shows the same command or diff"},
+		"coordinate":   {"Do not build a timed polling loop or a timed model wake.", "send the key only when it still shows the same command or diff"},
 		"check":        {"When a required check\nfails, fix the cause and run the check again."},
-		"handoff":      {"`_handoff/` directory of the main checkout", "When the output is `not ready`, stop: tell the maintainer which check failed, with the output,\nand write no handoff.", "Report the path of the new file."},
+		"handoff":      {"`_handoff/` directory of the main checkout", "When the output is `not ready`, write no handoff", "Report the path of the new file."},
 		"koinon-guide": {"report the command and its output to the maintainer."},
 		"manage":       {"Check one primary source for each claim and plan.", "Write any card that decides for more than one team."},
-		"pair": {"The driver edits,\nstages and commits.", "takes a material disagreement to the maintainer.",
+		"pair": {"The driver edits,\nstages and commits.", "takes a material disagreement to the maintainer as a decision board card.",
 			"When the increment is committed, tested and has no accepted blocker, hand over the exact hash",
 			"Do not swap during an unfinished fix or check."},
 		"peer-review": {"Report each failure that a test or a command reproduces", "Read back the status and the\nevidence link."},
-		"peer-tmux":   {"An authorized cycle runs\nthrough all its steps", "ask the\nmaintainer which pane to use.", "ask the peer to save it again"},
-		"pickup": {"ask the maintainer what to resume.",
+		"peer-tmux":   {"An authorized cycle runs\nthrough all its steps", "put a card on the decision board asking the maintainer which pane to use", "ask the peer to save it again"},
+		"pickup": {"asks the maintainer what to resume.",
 			"For a cycle in\n`reset_verified` or `waiting_pickup`, restore the handoff file", // #588
 			"read the cycle again and report when it is at one of these stages.",
 			"For an ordinary manual pickup, start the next action unless the request was for orientation only."},

@@ -34,6 +34,7 @@ func refusalCode(err error) string {
 }
 
 func TestDecisionCreateEditGetListEveryFamily(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	ctx := context.Background()
 	for i, family := range []string{"claude", "codex", "agy", "opencode", "grok", "deepseek"} {
@@ -67,6 +68,7 @@ func TestDecisionCreateEditGetListEveryFamily(t *testing.T) {
 }
 
 func TestDecisionCallerAndFieldRefusals(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	ctx := context.Background()
 	session := join(t, s, "codex", "synthetic-decision-refusals", "")
@@ -187,6 +189,7 @@ func TestDecisionCallerAndFieldRefusals(t *testing.T) {
 }
 
 func TestDecisionCreateRetryReturnsFirstResult(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	ctx := context.Background()
 	session := join(t, s, "claude", "synthetic-decision-retry", "")
@@ -229,6 +232,7 @@ func TestDecisionCreateRetryReturnsFirstResult(t *testing.T) {
 }
 
 func TestDecisionRecipientsAndMine(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	ctx := context.Background()
 	repo := testRepo(t)
@@ -306,6 +310,7 @@ func TestDecisionRecipientsAndMine(t *testing.T) {
 
 // A walk in item ID order returns no item twice while items are edited and created.
 func TestDecisionListWalkUnderChange(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	ctx := context.Background()
 	session := join(t, s, "codex", "synthetic-decision-walk", "")
@@ -349,6 +354,7 @@ func TestDecisionListWalkUnderChange(t *testing.T) {
 
 // Each list reads one index range: the page cost does not grow with the stored items.
 func TestDecisionListBoundedAtScale(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	ctx := context.Background()
 	session := join(t, s, "codex", "synthetic-decision-scale", "")
@@ -424,6 +430,7 @@ func TestDecisionListBoundedAtScale(t *testing.T) {
 }
 
 func TestDecisionReadsMoveNoCursor(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	ctx := context.Background()
 	session := join(t, s, "codex", "synthetic-decision-reader", "")
@@ -464,6 +471,7 @@ func TestDecisionReadsMoveNoCursor(t *testing.T) {
 }
 
 func TestDecisionRoutes(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	secret, err := ReadSecret(root)
 	if err != nil {
@@ -528,7 +536,7 @@ func TestDecisionSchemaUpgradeKeepsRetainedState(t *testing.T) {
 	m := MemoryCaller{Family: "codex", Repository: "/synthetic/schema25/.git", Consumer: "synthetic-schema25", Name: "synthetic-schema25"}
 	note(t, s, m, MemoryRecordRequest{Type: "finding", Body: "synthetic retained schema24 note"})
 	before := rowsOf(t, s.db)
-	if _, err := fixtureExec(s, undoSchemaFortyOne+undoSchemaForty+undoSchemaThirtyNine+undoSchemaThirtyEight+undoSchemaThirtySeven+undoSchemaThirtySix+undoSchemaThirtyFour+undoSchemaThirtyThree+undoSchemaThirtyTwo+undoSchemaThirtyOne+undoSchemaThirty+undoSchemaTwentyNine+undoSchemaTwentyEight+undoSchemaTwentySeven+undoSchemaTwentySix+undoSchemaTwentyFive+`PRAGMA user_version=24`); err != nil {
+	if _, err := fixtureExec(s, undoSchemaFortyTwo+undoSchemaFortyOne+undoSchemaForty+undoSchemaThirtyNine+undoSchemaThirtyEight+undoSchemaThirtySeven+undoSchemaThirtySix+undoSchemaThirtyFour+undoSchemaThirtyThree+undoSchemaThirtyTwo+undoSchemaThirtyOne+undoSchemaThirty+undoSchemaTwentyNine+undoSchemaTwentyEight+undoSchemaTwentySeven+undoSchemaTwentySix+undoSchemaTwentyFive+`PRAGMA user_version=24`); err != nil {
 		t.Fatal(err)
 	}
 	if err := checkCatalog(s.db, 24); err != nil {
@@ -557,6 +565,7 @@ func TestDecisionSchemaUpgradeKeepsRetainedState(t *testing.T) {
 
 // The read-only Decisions page shows agent text escaped and finds an item by reference.
 func TestDecisionDashboardViewEscapesText(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	client := newActionClient(t, d, root)
 	session := join(t, d.store, "codex", "synthetic-decision-page", "")

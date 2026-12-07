@@ -49,6 +49,7 @@ func roomCopies(t *testing.T, s *Store, inbox Key) []Message {
 // member posts reach the others, not the poster; a removed member, an
 // outsider and a guessed caller cannot post; an expired member is skipped and catches up.
 func TestRoomConversation(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	ctx := context.Background()
 	repo := namedRepo(t, "koinon")
@@ -144,6 +145,7 @@ func TestRoomConversation(t *testing.T) {
 // Retries return the first receipt without another message or audit; a changed body
 // or deadline conflicts, an expired key refuses, and removal blocks a stored retry.
 func TestRoomPostRetries(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	ctx := context.Background()
 	a, b := join(t, s, "codex", "synthetic-a", ""), join(t, s, "claude", "synthetic-b", "")
@@ -210,6 +212,7 @@ func TestRoomPostRetries(t *testing.T) {
 
 // Concurrent posts get one gapless room order; every copy lands in its member's inbox.
 func TestRoomConcurrentPostsOrder(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	room := mustRoom(t, s, "synthetic order")
 	var members []Key
@@ -244,6 +247,7 @@ func TestRoomConcurrentPostsOrder(t *testing.T) {
 // Failure rolls back everything: at the storage ceiling and at the post and retry limits a
 // post writes nothing, uses no allowance and moves no sequence.
 func TestRoomPostRefusalsLeaveNothing(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	ctx := context.Background()
 	a, b := join(t, s, "codex", "synthetic-a", ""), join(t, s, "claude", "synthetic-b", "")
@@ -290,6 +294,7 @@ func TestRoomPostRefusalsLeaveNothing(t *testing.T) {
 
 // At 10,000 retained posts a post refuses and writes nothing.
 func TestRoomPostLimit(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	a, b := join(t, s, "codex", "synthetic-a", ""), join(t, s, "claude", "synthetic-b", "")
 	room := mustRoom(t, s, "synthetic post limit")
@@ -316,6 +321,7 @@ func TestRoomPostLimit(t *testing.T) {
 // Reads page by count and by about one MiB of bodies, continue after next_after, and name
 // the sequences that retention removed.
 func TestRoomReadPagesAndGaps(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	ctx := context.Background()
 	a, b := join(t, s, "codex", "synthetic-a", ""), join(t, s, "claude", "synthetic-b", "")
@@ -375,6 +381,7 @@ func TestRoomReadPagesAndGaps(t *testing.T) {
 // member is removed or a session is purged, and goes when every copy is gone; a post without
 // copies waits the message retention period. Cleanup writes no message or audit record.
 func TestRoomPostRetention(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	ctx := context.Background()
 	clock := time.Unix(1_000_000, 0)
@@ -431,6 +438,7 @@ func TestRoomPostRetention(t *testing.T) {
 // delivery rows and its retry record fit the ordinary page accounting, and the measured
 // growth stays within the derived bound.
 func TestRoomPostStorageBound(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	ctx := context.Background()
 	room := mustRoom(t, s, "synthetic fan-out")
@@ -458,6 +466,7 @@ func TestRoomPostStorageBound(t *testing.T) {
 // The post and read routes serve DeepSeek's registered command caller; a missing deadline,
 // a guessed caller and the maintainer's key are refused.
 func TestRoomPostRoutes(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	secret, err := ReadSecret(root)
 	if err != nil {
@@ -513,6 +522,7 @@ func TestRoomPostRoutes(t *testing.T) {
 // The dashboard post requires login, origin and CSRF; it stores maintainer origin, sets the
 // allowance, and the open room shows the transcript as inert text.
 func TestDashboardRoomPost(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	s := d.store
 	a := join(t, s, "codex", "synthetic-a", "")

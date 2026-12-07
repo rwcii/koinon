@@ -20,6 +20,7 @@ func participantCaller(t *testing.T, s *Store, k Key) MemoryCaller {
 // old resolved caller, explicitly named consumer and keyed retry is fenced before it
 // can touch a cursor, return a replay, reconcile work or mutate a claim.
 func TestParticipantMemoryWorkContinuityAndFencing(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	ctx := context.Background()
 	repo := namedRepo(t, "koinon")
@@ -131,6 +132,7 @@ func TestParticipantMemoryWorkContinuityAndFencing(t *testing.T) {
 }
 
 func TestParticipantConsumerCannotCrossRepositoryOrFamily(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	repo := namedRepo(t, "koinon")
 	a := joinAs(t, s, "codex", "synthetic-a", repo, "")
@@ -152,6 +154,7 @@ func TestParticipantConsumerCannotCrossRepositoryOrFamily(t *testing.T) {
 // Checkout roles are held by the participant consumer, but requests go to the exact
 // current native holder. Handback still requires the requester's explicit new start.
 func TestParticipantCheckoutHandoff(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	ctx := context.Background()
 	repo := namedRepo(t, "koinon")

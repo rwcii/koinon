@@ -191,6 +191,9 @@ func Run(ctx context.Context, o Options) (Report, error) {
 		if err == nil && result.Outcome == "changed" {
 			report.Note = "The Claude statusLine entry runs an edited Koinon hook; it was left unchanged."
 		}
+		if err == nil {
+			err = claudeHook(o, &report)
+		}
 	case "codex":
 		err = codexHook(o, &report)
 	case "agy":
@@ -211,6 +214,9 @@ func Run(ctx context.Context, o Options) (Report, error) {
 		report.StatusLine = &result
 		if err == nil && result.Outcome == "changed" {
 			report.Note += " The Grok [ui.status_line] command runs an edited Koinon hook, or Koinon's status line is set up in another config.toml; it was left unchanged."
+		}
+		if err == nil {
+			err = grokAsk.install(o.Binary, grokHooksFile(o), "Grok", &report)
 		}
 	}
 	if err == nil {
@@ -282,10 +288,10 @@ func grokEntry(output string) bool {
 // grokVersion is the Grok Build release that the #254 evidence covers.
 const grokVersion = "1.0.50"
 
-// grokNote reports the Grok Build version that setup saw and the permission rule that
-// setup recommends but does not write (#254 chunk 02, items 9 and 10).
+// grokNote reports the Grok Build version that setup saw and how Koinon's Grok permission
+// rules are configured (#254, #902, #930).
 func grokNote(ctx context.Context, cli string, checks AgyCheckFacts) string {
-	note := "Use Grok's default mode ([cli] use_leader off) for Koinon sessions. To allow the Koinon tools, start with " + grokLaunch(checks) + "; setup wrote no permission rule."
+	note := "Use Grok's default mode ([cli] use_leader off) for Koinon sessions. Default Koinon, read-only, and check permission rules are offered for ~/.grok/config.toml ([permission] allow); you can also pass " + grokLaunch(checks) + " at launch."
 	out, err := runCLI(ctx, cli, "--version")
 	fields := strings.Fields(out)
 	switch {
@@ -517,21 +523,16 @@ func agyHook(o Options, report *Report) error {
 		}
 		root = filepath.Join(home, ".gemini", "config")
 	}
-	entry, err := json.Marshal(map[string]any{"Stop": []map[string]any{{
-		"type": "command", "command": quote(o.Binary) + " hook agy-stop", "timeout": 10,
-	}}})
-	if err != nil {
-		return err
-	}
+	entry := agyHookEntry(o.Binary)
 	path := filepath.Join(root, "hooks.json")
 	changed, err := mergeKey(path, serverName, entry)
 	if err != nil {
 		return fmt.Errorf("agy hooks: %w", err)
 	}
 	if changed {
-		report.Changed = append(report.Changed, "agy Stop hook in "+path)
+		report.Changed = append(report.Changed, "agy Stop and question hooks in "+path)
 	} else {
-		report.Unchanged = append(report.Unchanged, "agy Stop hook in "+path)
+		report.Unchanged = append(report.Unchanged, "agy Stop and question hooks in "+path)
 	}
 	return nil
 }

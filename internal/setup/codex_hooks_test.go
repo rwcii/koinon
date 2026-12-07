@@ -31,7 +31,12 @@ func TestCodexHookMergePreservesConfiguration(t *testing.T) {
       {"hooks": [{"type": "command", "command": "'/old/koinon' hook codex-session-start", "timeout": 10}]}]
   }
 }`
-	os.WriteFile(path, []byte(original), 0640)
+	if err := os.WriteFile(path, []byte(original), 0640); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, 0640); err != nil {
+		t.Fatal(err)
+	}
 	// The retired Python block leaves the Codex AGENTS.md beside it (#487).
 	instructions := filepath.Join(root, "AGENTS.md")
 	os.WriteFile(instructions, []byte("keep\n\n<!-- BEGIN CODEX PEER BRIDGE -->\nold\n<!-- END CODEX PEER BRIDGE -->\nalso keep\n"), 0600)
@@ -54,13 +59,17 @@ func TestCodexHookMergePreservesConfiguration(t *testing.T) {
 			}
 		}
 	}
-	if err := json.Unmarshal(data, &config); err != nil || config.Comment != "kept" || len(config.Hooks["PreToolUse"]) != 1 {
+	if err := json.Unmarshal(data, &config); err != nil || config.Comment != "kept" || len(config.Hooks["PreToolUse"]) != 2 {
 		t.Fatalf("merged: %s %v", data, err)
 	}
 	start := config.Hooks["SessionStart"]
 	if len(start) != 2 || start[0].Hooks[0].Command != "./greet.sh" || start[1].Hooks[0].Command != `'/opt/koinon/koinon' hook codex-session-start` ||
 		start[1].Hooks[0].Timeout != 10 {
 		t.Fatalf("SessionStart: %s", data)
+	}
+	if pre := config.Hooks["PreToolUse"]; pre[0].Hooks[0].Command != "./check.sh" || pre[1].Matcher != "^(request_user_input|request_user_input_async)$" ||
+		pre[1].Hooks[0].Command != `'/opt/koinon/koinon' hook codex-ask` {
+		t.Fatalf("PreToolUse: %s", data)
 	}
 	if bytes.Index(data, []byte("comment")) > bytes.Index(data, []byte(`"hooks"`)) || bytes.Index(data, []byte("PreToolUse")) > bytes.Index(data, []byte("SessionStart")) {
 		t.Fatalf("order changed: %s", data)
@@ -76,6 +85,9 @@ func TestCodexHookMergePreservesConfiguration(t *testing.T) {
 		t.Fatal(err)
 	}
 	removed, _ := os.ReadFile(path)
+	if strings.Contains(string(removed), "codex-ask") {
+		t.Fatalf("question hook not removed: %s", removed)
+	}
 	if strings.Contains(string(removed), "codex-session-start") || !strings.Contains(string(removed), "./greet.sh") || !strings.Contains(string(removed), "./check.sh") {
 		t.Fatalf("removal: %s", removed)
 	}

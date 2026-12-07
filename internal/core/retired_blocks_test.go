@@ -8,6 +8,7 @@ import (
 
 // The retired Python blocks leave the Codex AGENTS.md; every other byte stays (#487).
 func TestRemoveRetiredCodexBlocks(t *testing.T) {
+	parallelTest(t)
 	koinon := "\n<!-- BEGIN KOINON CODEX -->\nretired text\n<!-- END KOINON CODEX -->\n"
 	bridge := "\n<!-- BEGIN CODEX PEER BRIDGE -->\nolder text\n<!-- END CODEX PEER BRIDGE -->\n"
 	for _, c := range []struct{ name, in, want string }{
@@ -40,7 +41,12 @@ func TestRemoveRetiredCodexBlocks(t *testing.T) {
 	if result, err := RemoveRetiredCodexBlocks(path); result != "absent" || err != nil {
 		t.Fatalf("absent file: %s %v", result, err)
 	}
-	os.WriteFile(path, []byte("mine\n"+koinon), 0o640)
+	if err := os.WriteFile(path, []byte("mine\n"+koinon), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, 0o640); err != nil {
+		t.Fatal(err)
+	}
 	if result, err := RemoveRetiredCodexBlocks(path); result != "removed" || err != nil {
 		t.Fatalf("remove: %s %v", result, err)
 	}

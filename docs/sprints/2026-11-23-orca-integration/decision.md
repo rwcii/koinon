@@ -156,9 +156,9 @@ It is outside the v0.13.7 release scope.
     The approved scope starts at the v0.13.7 baseline above and includes #918 and the
     dated release notes, scope record and native upgrade fixture updates. #892 stays
     deferred under PDR 002, Decision 5.
-  - **Reason and scope:** #918 fixes the pickup and context errors Robert asked to include.
-    The maintainer merges the later promotion into `main`. The release tag names that
-    verified merge (WDR 004, Decision 8).
+  - **Reason and scope:** The agents' approved proposal stated that #918 fixes the pickup and
+    context errors requested for the release. The maintainer merges the later promotion into
+    `main`. The release tag names that verified merge (WDR 004, Decision 8).
 
 **Agents' note on the release bundle.** The preflight rejected `7c4deef`, so the
 conditional approval of that head did not lead to a merge. The team withdrew the pending
@@ -170,6 +170,21 @@ checks pass.
 v0.13.6 replaces the 2026-11-28 clause "Chunks 03, 05 and 06 go into the release after
 v0.13.5": at `cb8294a`, chunks 03, 05 and 06 remained unmerged and go into a later release.
 The approved v0.13.6 card gives the release scope without naming those chunks.
+
+- **Changed on 2026-12-05: v0.13.9 covers develop after #941.**
+  - **Decided by:** Robert Capps. **Date:** 2026-12-05, 18:08:22 UTC, decision board.
+  - **Context:** The previous release is v0.13.8 at `589440296285059b721b20ac215ae0cb039f3fab`.
+    PR #941 adds push monitors and the schema 42 migration. The choice was v0.13.9 or
+    v0.14.0 to mark those changes as a feature release.
+  - **Decision:** Robert answered “Approved” to the card titled “Use version v0.13.9 for
+    the next release (develop after #941)”. The card author recommended “Release develop
+    after #941 as v0.13.9.” The recommendation includes the dated changelog, upgrade tests
+    from v0.13.8, and the release record. After publication, the work order calls for
+    closeout and then upgrades of the installed systems.
+  - **Reason and scope:** The card author gave the reason: “The v0.13 series continues
+    with patch numbers (v0.13.4 to v0.13.8). This release keeps the same series.”
+    The version decision covers develop after #941. The #941 merge has its own approval
+    and the maintainer merges the promotion to main under WDR 004, Decision 8.
 
 ### Node keys in the mesh (spec section 3)
 

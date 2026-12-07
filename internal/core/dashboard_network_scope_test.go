@@ -10,6 +10,7 @@ import (
 // A bare link-local IPv6 address has no interface scope for a TCP bind. The current
 // setting has no zone field; refuse it before saving an address that cannot start.
 func TestDashboardNetworkLinkLocalNeedsZone(t *testing.T) {
+	parallelTest(t)
 	interfaces := func() ([]net.Addr, error) {
 		var result []net.Addr
 		for _, text := range []string{"fe80::10/64", "169.254.4.5/16", "2001:db8::12/64"} {
