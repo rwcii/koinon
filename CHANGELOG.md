@@ -7,6 +7,9 @@ into a dated release section when promoted to `main`.
 
 - Decision-citation checks require explicit `--stdin` input and report an error when input is missing (#943).
 - Review checkout cleanup treats blank-only lsof stderr as a scan error (#945).
+- The source review and audit skills check decision records for unsupported clauses,
+  inspect permission ask lists, and flag requirements that contradict standing rules
+  or live tool contracts (#969).
 
 - The agent guide, primer, and shared skills no longer classify family auto-review as a
   refusal. The coordination skill explains how to verify existing approval before answering

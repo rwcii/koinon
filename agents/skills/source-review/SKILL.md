@@ -24,11 +24,14 @@ Make that checkout with `koinon review-worktree add FULL_HASH` from the source w
 Read the whole diff against its base. List every added or changed constraint, in any file:
 
 - prohibitions, refusals and exclusions, however phrased, including positively phrased
-  requirements that leave something out;
-- approval, stop, wait and permission steps, and new reasons to ask the maintainer;
+  requirements that leave something out or contradict a higher-order standing repo rule or live
+  tool contract;
+- approval, stop, wait and permission steps (including `permissions.ask` and `deny` entries),
+  and new reasons to ask the maintainer;
 - caps, limits, scope boundaries and conditions in code that refuse or skip work;
 - tests that assert a refusal or a limit;
-- maintainer decisions the change records, restates or cites as a source, in any file.
+- maintainer decisions the change records, restates or cites as a source, in any file (including
+  inside ADRs, PDRs and WDRs themselves).
 
 Also list every added or changed code comment in the diff, excluding machine directives
 (`//go:build`, `//go:embed`, `//nolint`, shebangs, license headers).
@@ -60,6 +63,14 @@ on the decision board" or a decision board reference alone, without those parts,
 A routine argument check or a demonstrated capability limit has its source in the code or the
 platform. Text that presents a plan proposal as decided, or a decision wider than its quoted
 case, is a finding.
+
+Check **clause-by-clause quote entailment** inside decision records (ADRs, PDRs, WDRs) as well
+as downstream copies: every superseding clause, recurring approval gate, or scope expansion in
+decision prose must be entailed by the owner's quoted words (for example, a quote about *where*
+to ask cannot authorize *how often* to ask or revoke an earlier blanket approval). Also check
+positively phrased skill or repository-fact requirements against the repository's standing root
+rules (such as no-AI-attribution rules) and live tool contracts (such as `context_cycle_orient`
+path rules): a contradiction is a finding (#969).
 
 ## 3. Check each added or changed code comment
 
