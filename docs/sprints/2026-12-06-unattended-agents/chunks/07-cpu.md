@@ -1,7 +1,9 @@
 # Chunk 07 — Daemon CPU
 
 Cites `../decision.md` (acceptance 7) and `../definition-of-done.md` (Cost). Issues #959,
-#928, #931. Depends on 04.
+#928, #931. Depends on 04. Chunk 06 owns the roster match, the `member_idle` send, and
+the inbox insert in `internal/core/pane_watch.go`. This chunk changes that file after chunk
+06, which 04 depends on.
 
 ## Outcome
 
@@ -16,7 +18,8 @@ reads the same number of times for 50 and 100 rows.
    661) and `internal/core/context_cycle_controller.go` (1 s ticker at line 1471): run on a
    signal from the write path, with a slow fallback tick.
 3. `internal/core/pane_watch.go`: skip the screen capture for a family that reports its waits
-   by hook; cache the pane proof between ticks.
+   by hook; cache the pane proof between ticks. Chunk 06 owns the roster match, the
+   `member_idle` send, and the inbox insert in this file. This work comes after that.
 4. `internal/mcp/observe.go` (5 s loop in each `koinon mcp` process) and the Claude status line
    in `internal/setup/hooks.go` (3 processes every 30 s): reduce the work per wake.
 5. Sessions page (#928, #931): batch the per-row `CycleDialogOf` and `contextCycleProbe`

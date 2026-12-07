@@ -1554,8 +1554,31 @@ session (`Store.deleteSession`) removes its saved subscriptions in the same tran
 and clears matching in-memory subscriptions after commit. An unreadable
 `monitor.subscriptions.v1` value is left unchanged and does not fail registration or
 session deletion. On startup a readable row is reconciled into memory even when
-rewriting it fails, and that failed write leaves the row unchanged. A schema 41 binary
-refuses the upgraded store.
+rewriting it fails, and that failed write leaves the row unchanged. Each team entry
+stores `members`, the peer names or participant addresses that member alerts use, and
+`member_keys`, the `family/id` of the session that held each peer name at start.
+An empty key means that `members` entry is a participant address (#952).
+The row also stores `idle`, an array of `{recipient, member, at}` for `member_idle`
+bounds still inside five minutes. Restore drops a bound later than the current time.
+A delivery does not delete a newer bound. A release that does not store `members`,
+`member_keys` or `idle` rewrites the row without those fields. Restore then treats
+that row as an older row and fills the launch cohort.
+A subscription prune keeps that array. A row with no
+`members` field is an older row: restore fills the subscriber's launch cohort and rewrites
+the row. When that session cannot be read, restore drops that entry and keeps the other subscriptions.
+A cancelled call or a busy database leaves the row for the next restore.
+A start with no members and no launch ID, or a row whose `members` array is
+empty, watches nobody for `member_idle`, `context_limit`, permission prompts,
+usage-limit dialogs, unsent input, or unchanged busy output until start is run again. A row that lists names and has
+no `member_keys` still matches those names until the next start. A later session that
+receives a stored peer name is not watched, because the row has the key of the session
+that held the name at start. A stored participant address follows the session that holds
+the address. An address recorded for a repository the session has left is not the
+address it holds. A pane alert names that address. `koinon monitor reset` replaces only
+an unreadable row with an empty object and records `monitor_subscriptions_reset` (#946; PDR 002, Decision 5).
+A missing or readable row is refused with `monitor_row_not_unreadable` and left unchanged.
+Start and stop still do not replace an unreadable row. A schema 41 binary refuses the
+upgraded store.
 
 Schema 41 (#883) adds `sender_session TEXT NOT NULL DEFAULT ''` to `messages` and
 `room_posts`. Existing rows retain their sender name and start with an empty sender
@@ -2936,7 +2959,8 @@ decision routes, refuse any other argument by name and call those routes.
 `context_cycle_status`, `context_cycle_ready`, `context_cycle_pickup` and `context_cycle_orient`
 call the cycle routes, `context_show`, `context_set`, `context_enable`, `context_threshold` and
 `context_model_threshold` call the context routes (both described above), and `monitor`
-(`action`, `kind`, optional `repo`, `pr`) calls `POST /v1/monitor` ([Push monitors](#push-monitors-892)).
+(`action` of `start`, `stop`, `list` or `reset`, `kind`, optional `repo`, `pr` and
+`members`) calls `POST /v1/monitor` ([Push monitors](#push-monitors-892)).
 They take no model-supplied consumer or caller identity. A tool
 error is a result with `isError` and a JSON text `{"ok": false, "code": ...}`: the daemon's code,
 `daemon_unavailable`, `identity_unavailable`, `grok_leader_mode`, `invalid_arguments` or `unknown_tool`, with the
@@ -4170,15 +4194,40 @@ unavailable. Private diagnostics exclude raw credentials and message bodies.
 
 ## Push monitors (`#892`)
 
-- `POST /v1/monitor`: authenticated session request `{caller, action, kind, repo?, pr?}`,
+- `POST /v1/monitor`: authenticated session request `{caller, action, kind, repo?, pr?, members?}`,
   exposed through the `monitor` MCP tool and the `koinon monitor` CLI (`koinon monitor team
-  start|stop --as FAMILY:ID`, `koinon monitor pr start|stop OWNER/REPO N --as FAMILY:ID`,
-  `koinon monitor list --as FAMILY:ID`).
-  `action` is `"start"`, `"stop"`, or `"list"`. `kind` is `"team"` (subscribes the calling
+  start [MEMBER ...] --as FAMILY:ID`, `koinon monitor team stop --as FAMILY:ID`, `koinon monitor pr start|stop OWNER/REPO N --as FAMILY:ID`,
+  `koinon monitor list --as FAMILY:ID`, `koinon monitor reset --as FAMILY:ID`).
+  `action` is `"start"`, `"stop"`, `"list"`, or `"reset"`. `kind` is `"team"` (subscribes the calling
   session to repository team alerts over proven panes, with Claude hook-first and pane
-  fallback; multiple sessions in the same repository may each subscribe and each receives
-  alerts for other members) or `"pr"` (subscribes to host-side GitHub PR state, head, and aggregate CI check
-  transitions for `OWNER/REPO` and `pr`, excluding GitHub lazy mergeability). PR
+  fallback; multiple sessions in the same repository may each subscribe) or `"pr"` (subscribes to host-side GitHub PR state, head, and aggregate CI check
+  transitions for `OWNER/REPO` and `pr`, excluding GitHub lazy mergeability). `members` is
+  accepted only on `team` `start`. Any other use, including `list`, `stop`, `reset`, and
+  `pr` start, is an invalid request. Each entry is a peer name or a participant address of
+  one active session in the caller's repository. No match is `unknown_member`. More than
+  one match is `ambiguous_member`. A repeated name, an empty name, a name longer than 256
+  bytes, a C0 control, or DEL is an invalid request. Surrounding whitespace is removed
+  before that check. The subscription stores the session that held a peer name at start, as
+  `member_keys` (`family/id`) beside `members`. An empty key means the entry is a participant
+  address. A later session that receives a stored peer name is not watched; start again for
+  that session. A stored participant address follows the session that holds the address.
+  A saved row that lists names and has no
+  `member_keys` still matches those names until the next start. With no members, the stored list is the active sessions that
+  share the caller's launch ID. A session that holds a participant address is stored as that address. A session with no address is stored as its peer name and the session key from start. An empty launch ID stores an empty list. A session in the maintainer family is not a member. Naming it returns `unknown_member`. A saved row with
+  no `members` field is an older row: restore fills that subscriber's launch cohort and
+  rewrites the row. When that session cannot be read, restore drops that entry and keeps the other
+  subscriptions. A cancelled call or a busy database leaves the row for the next restore. Every monitor
+  result includes `team_members`, the stored names for that caller. `member_idle`,
+  `context_limit`, permission prompts, usage-limit dialogs, unsent input, and unchanged busy output go only to
+  subscribers that stored the member. An empty stored list sends none of those.
+  `member_idle` is sent at most once per member for each subscriber in five minutes. The inbox row and that
+  bound commit in one transaction, and the bound is restored with the subscription row,
+  including after a subscription prune. A failed bound write stores neither. A permission
+  prompt goes only to a subscriber that stored the member (PDR 002, Decision 5). `reset` takes no kind, repository, PR, or members. It
+  replaces only an unreadable `monitor.subscriptions.v1` row with `{}` and records
+  `monitor_subscriptions_reset`. A missing or readable row is refused with
+  `monitor_row_not_unreadable` and left unchanged. Start and stop still refuse to replace an
+  unreadable row. PR
   subscriptions are capped daemon-wide at 10 distinct active `(repository, PR)` targets shared
   across subscribers (one GitHub fetch per target per tick, with idempotent starts) to protect
   the user's shared GitHub API quota (refused with `pr_monitor_limit` when full). Starting a `"team"` monitor requires a session registered in

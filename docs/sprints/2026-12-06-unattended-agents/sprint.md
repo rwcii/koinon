@@ -8,13 +8,13 @@ own card. The release number is the maintainer's decision on the release card.
 
 | Chunk | Complete outcome | Issues | Depends on | Owns |
 | --- | --- | --- | --- | --- |
-| [01 Next action in view](chunks/01-next-action.md) | Each working skill, the first-connect text, pickup and each verdict notice name the next action; questions go on the board; a Claude hook sends AskUserQuestion to the board | #957 | none | `agents/skills/pair/`, `agents/skills/sprint/`, `agents/skills/check/`, `agents/skills/preflight/`, `agents/skills/release/`, `agents/skills/sprint-closeout/`, `agents/skills/peer-review/`, `agents/skills/record/`, `agents/skills/pickup/`, `agents/skills/coordinate/`, `internal/mcp/server.go`, `internal/core/decision_verdicts.go`, `internal/core/context_cycle_orient.go`, `internal/setup/claude_hooks.go`, `internal/setup/codex_hooks.go`, `internal/setup/ask_hook.go`, `internal/core/session_registered.go`, PDR 005 |
+| [01 Next action in view](chunks/01-next-action.md) | Each working skill, the first-connect text, pickup and each verdict notice name the next action; questions go on the board; a Claude hook sends AskUserQuestion to the board | #957 | none | `agents/skills/pair/`, `agents/skills/sprint/`, `agents/skills/check/`, `agents/skills/preflight/`, `agents/skills/release/`, `agents/skills/sprint-closeout/`, `agents/skills/peer-review/`, `agents/skills/record/`, `agents/skills/pickup/`, `agents/skills/coordinate/` except the monitor text in items 1 and 4 of `SKILL.md`, `internal/mcp/server.go`, `internal/core/decision_verdicts.go`, `internal/core/context_cycle_orient.go`, `internal/setup/claude_hooks.go`, `internal/setup/codex_hooks.go`, `internal/setup/ask_hook.go`, `internal/core/session_registered.go`, PDR 005 |
 | [02 Guide and rules agree](chunks/02-rules.md) | Each command that the text tells an agent to run is allowed by installed rules (except recorded exceptions); Grok default rules; Codex runs `koinon verdict exec` | #961, #930, #933, #923, #937 | none | `internal/setup/permissions.go`, `internal/setup/agy_permissions.go`, `internal/setup/grok_permissions.go`, `agents/skills/peer-tmux/`, `internal/setup/command_rules_test.go`, PDR 003 |
 | [03 Card checks and method](chunks/03-cards.md) | Required Context, `changes` and `review` fields, the earlier approved text beside a changing card, the card method, the relay rule in `manage` | #955, #956 | none | `internal/core/decisions.go`, `internal/core/decision_form.go`, `internal/core/dashboard_decisions.go`, `internal/core/web/decisions.html`, `internal/mcp/decision_tools.go`, `agents/skills/manage/`, `agents/skills/card/`, PDR 007 |
 | [04 Grok runs alone](chunks/04-grok.md) | Unsent wakes are sent again or reported; Grok dialogs raise alerts; auto-review reads the inbox message as the request | #932, #953, #954 | 02, 06 | `internal/core/wake_grok.go`, `internal/core/cycle_grok.go`, `internal/core/wake_agy.go` |
 | [05 Sub-agents keep off the address](chunks/05-subagents.md) | An agy or OpenCode sub-agent never takes its parent's address | #934, #935, #957 (OpenCode hook) | 01 | `internal/core/succession.go`, PDR 001 |
-| [06 Monitors are correct](chunks/06-monitors.md) | Team alerts only for members, rate-limited; a documented reset of a bad subscription row | #952, #946 | none | `internal/core/monitor.go` |
-| [07 Daemon CPU](chunks/07-cpu.md) | Profiled; signal-driven wake and cycle passes; no pane capture for hook families; fewer status-line and observe wakes; batched sessions-page reads | #959, #928, #931 | 04 | `internal/core/pane_watch.go`, `internal/core/context_cycle_controller.go`, `internal/core/context_policy.go`, `internal/mcp/observe.go`, `internal/setup/hooks.go` |
+| [06 Monitors are correct](chunks/06-monitors.md) | Team alerts only for members, rate-limited; a documented reset of a bad subscription row | #952, #946 | 01 | `internal/core/monitor.go` and `internal/core/monitor_test.go`; `heldAliasName` in `internal/core/participants.go`; `cmd/koinon/monitor.go` and `cmd/koinon/monitor_test.go` (new); the roster match, the `member_idle` send, and the inbox insert in `internal/core/pane_watch.go` and `internal/core/pane_watch_test.go`; `internal/mcp/monitor_body_test.go` (new); the monitor text in items 1 and 4 of `agents/skills/coordinate/SKILL.md` |
+| [07 Daemon CPU](chunks/07-cpu.md) | Profiled; signal-driven wake and cycle passes; no pane capture for hook families; fewer status-line and observe wakes; batched sessions-page reads | #959, #928, #931 | 04 | `internal/core/context_cycle_controller.go`, `internal/core/context_policy.go`, `internal/mcp/observe.go`, `internal/setup/hooks.go`; `internal/core/pane_watch.go` after chunk 06 |
 | [08 Token load](chunks/08-tokens.md) | Shorter tool text, a core guide with sections on demand, one listing per skill, byte budgets | #915 | 01, 02, 03, 05, 06 | `internal/mcp/work_tools.go`, `internal/contributor/token_budget_test.go` |
 | [09 Test time](chunks/09-tests.md) | `internal/core` race tests finish inside a fixed budget | #905 | 01, 02, 03, 04, 05, 06, 07, 08 | `internal/core/testmain_test.go` |
 
@@ -22,7 +22,7 @@ Shared files are not owned: CHANGELOG.md, README.md, docs/USAGE.md, docs/PERMISS
 PROTOCOL.md, and these files in which each chunk changes only its own named section:
 `internal/setup/guide.go` (each chunk its own guide section), `internal/setup/setup.go` (01 the
 Grok question hook call and the agy hook entry, 02 the Grok rule call, 05 the OpenCode plugin source),
-`internal/setup/remove.go` (01 the Grok and agy question hook removal), `internal/mcp/tools.go` (05 the sub-agent marker,
+`internal/setup/remove.go` (01 the Grok and agy question hook removal), `internal/setup/command_rules_test.go` (02 the rules test, 06 the DeepSeek `monitor reset` entry), `internal/mcp/tools.go` (05 the sub-agent marker,
 06 the `monitor` tool schema and dispatch, 08 the other tool descriptions),
 `internal/install/plan.go` (02 the Codex rules check), `internal/install/install.go` (08 the
 skill installation), `internal/core/wake.go` (04 `wakeNotice`, 07 the wake loop),
@@ -39,10 +39,11 @@ every file under it.
 
 | Group | Chunks | Reason |
 | --- | --- | --- |
-| 1 | 01, 02, 03, 06 | No dependencies; their owned items do not overlap |
-| 2 | 04, 05 | 05 needs 01's `/v1/sessions/registered` route for its OpenCode hook. 04: Needs 02's Grok rules for its live check and 06's alert path; adds to PDR 002 after 06 |
-| 3 | 07, 08 | 07 changes `wake.go` and `pane_watch.go` after 04; 08 shortens the text that 01, 02, 03, 05 and 06 write |
-| 4 | 09 | Measures the test time after every other chunk |
+| 1 | 01, 02, 03 | No dependencies. |
+| 2 | 05, 06 | 05 and 06 depend only on 01. 06 follows 01 for items 1 and 4 of `agents/skills/coordinate/SKILL.md`. |
+| 3 | 04 | Needs 02's Grok rules for its live check and 06's alert path; adds to PDR 002 after 06. |
+| 4 | 07, 08 | 07 changes `wake.go` and `pane_watch.go` after 04; 08 shortens the text that 01, 02, 03, 05 and 06 write. |
+| 5 | 09 | Measures the test time after every other chunk. |
 
 ## Pairing and review
 

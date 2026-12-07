@@ -3,7 +3,7 @@ pdr: "002"
 title: "Native Wake and Terminal Interaction"
 status: draft
 created: "2026-10-12"
-updated: "2026-12-05"
+updated: "2026-12-07"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -554,6 +554,96 @@ A cycled agent resumes with its participant address, claims and handoff.
   Checking the blocking fact moves work forward without repeating a review. Scope is the
   coordinator skill. Each project's publication and approval rules still apply.
 
+**Team members and a reset for an unreadable subscription row (#952, #946 — agents' design).**
+
+- **Status:** In force. The permission-prompt rule is the separate record "Permission
+  prompts follow the subscribed team."
+- **Source and context:** Robert Capps, 2026-12-06, at a terminal, recorded on the board as
+  an fyi card. The sprint decision in
+  `docs/sprints/2026-12-06-unattended-agents/decision.md` is "yes, this is correct."
+  That approves the five scope groups. Acceptance 6 and the definition of done say the team
+  monitor alerts only on the team's members, at a bounded rate, and a bad subscription row
+  has a documented reset. The roster rule in that definition of done is: start takes
+  participant addresses or peer names, and with none the members are the sessions that share
+  the subscriber's launch ID. The mechanism below is the agents' design for that rule.
+  No separate decision-board question or option list was posed for this mechanism.
+  The alternatives were: follow a peer name when it is issued again, or keep the
+  session that held it at start; pin an address to that session, or follow the
+  session that holds the address; replace a readable subscription row, or refuse
+  it; stop restore when one session cannot be read, or drop that entry and keep
+  the others. Permission prompts were left open in that note. The record
+  "Permission prompts follow the subscribed team" settles them.
+- **Agents' design:** The subscription stores the resolved list. A start with no members
+  and an empty launch ID stores an empty list and watches nobody for `member_idle`,
+  `context_limit`, permission prompts, usage-limit dialogs, unsent input, or unchanged
+  busy output until start is run again. Named members are resolved whether or not the
+  caller has a launch ID. A saved row that has no
+  `members` field is an older row: restore fills it from that subscriber's launch cohort,
+  which is the same default as start with no names, and rewrites the row. When that
+  session cannot be read, restore drops that entry and keeps the other subscriptions,
+  because one unreadable session must not block every monitor and reset cannot clear a
+  readable row. A cancelled call or a busy database leaves the row for the next restore.
+  A session in that list that holds a participant address is stored as that address.
+  An address recorded for a repository the session has left is not the address it
+  holds, so the roster stores the address it holds now, or its peer name when it
+  holds none. A pane alert names that same address. A
+  session with no address keeps its peer name and the session key from start. A session
+  in the maintainer family is not a member. That session is the built-in dashboard
+  session, and the pane watcher already leaves it out. Naming it returns `unknown_member`.
+  An active sub-agent session can be a member. Those alerts go
+  only to a subscriber that stored the member.
+  `member_idle` is sent at most
+  once for that member for each subscriber in five minutes, on the busy-to-idle change. A later change inside
+  the window is not sent, and there is no timer. The inbox row and the bound commit in one
+  transaction, and the bound is restored after a restart and after a subscription prune.
+  A failed bound write stores neither, so the next busy-to-idle transition can retry inside
+  the window. Restore drops a stored bound later than the current time, so a clock
+  step does not keep the alert closed after a restart. A delivery does not delete a
+  newer bound, so an earlier observation does not send `member_idle` again inside the
+  window. A name must match one active session: `unknown_member` or `ambiguous_member`.
+  A repeated name, an empty name, a name longer than 256 bytes, or a name that contains a
+  C0 control or DEL is an invalid request, so a malformed name is not stored. Surrounding
+  whitespace is removed. The field `members` is accepted only on team start. Reset
+  takes no kind, repository, pull request, or members. Any other use is an invalid
+  request. The subscription stores the session that held a peer name at start.
+  A later session that receives that peer name is not watched, because a peer name can be
+  issued again. A stored participant address follows the session that holds the address
+  (PDR 002, Decision 4). A saved row that lists names and
+  has no session keys still matches those names until the next start. `koinon monitor reset`
+  replaces only an unreadable `monitor.subscriptions.v1` row with an empty object and records
+  `monitor_subscriptions_reset`. A missing or readable row is refused with
+  `monitor_row_not_unreadable` and left unchanged. Start and stop still refuse to replace an
+  unreadable row. The coordinate skill keeps `koinon monitor team start --as FAMILY:ID` and
+  says that this form watches the launch cohort, and that named members watch those sessions.
+- **Reason and scope:** A coordinator's monitor was waking on another team's sessions, and
+  a repeated idle alert had no bound. Replacing a readable row would drop subscriptions that
+  restore can still use. Watching every session in the repository would restore that defect.
+  Scope is the monitor API, the daemon's team alerts, the `koinon monitor` usage, and the
+  coordinate skill's description of that command.
+
+**Permission prompts follow the subscribed team.**
+
+- **Status:** In force.
+- **Decided by:** Robert Capps. **Date:** 2026-12-07, decision board, at 02:40:01 UTC
+  and 02:49:10 UTC.
+- **Context:** Acceptance 6 says the team monitor alerts only on the team's members.
+  The agents' design had left permission prompts open, and the code sent them to
+  every team monitor in the repository. The options were to keep that broadcast,
+  or to send a permission prompt only to a coordinator who subscribed for that
+  member's team. Robert Capps wrote these words at 02:40:01 UTC as the note on a
+  decision-board approval, and approved this decision at 02:49:10 UTC: "alerts and
+  wakes only go to the coordinator. They do not broadcast to all team members in a
+  repo. An agent must be subscribed to the alert."
+- **Decision:** A permission prompt uses the same team roster as the other alerts.
+  It goes only to a subscriber that stored the member.
+- **Reason and scope:** Alerts and wakes go only to the coordinator. They do not
+  broadcast to all team members in a repository. An agent must be subscribed to
+  the alert. Scope is the daemon's permission-prompt delivery, the `koinon monitor`
+  usage, and the guide text for that command.
+- **Alternatives Considered:** Keep permission prompts for every team monitor in
+  the repository and record that exception. That lost because it broadcasts an
+  alert to sessions that did not subscribe for the member.
+
 ---
 
 ## 7. Statements this record does not adopt
@@ -603,3 +693,8 @@ current practice. This record remains a draft.
 | 2026-12-04 | Decision 5: record Robert Capps's 2026-12-04 20:58:00 UTC approval to ship the PR/CI, member-idle, and context-limit push wakes in this bundle, ending the 2026-12-03 07:59 deferral for these three monitors (#892) |
 | 2026-12-05 | Decision 5: record agents' design for persisted, lifetime-token-fenced push-monitor subscriptions (`settings` `monitor.subscriptions.v1`, schema 42, removal on `Store.deleteSession`) and deduplicated `pr_error` fetch notices (#941) |
 | 2026-12-05 | Decision 5: record best-effort push-monitor restore, including an unreadable `monitor.subscriptions.v1` row that stays unchanged and does not block registration or session deletion, and lazy mint of an empty `lifetime_token` on the next registration or monitor operation (#941) |
+| 2026-12-06 | Decision 5: record agents' design for a team monitor that stores its members and alerts only on them, at most one `member_idle` per member in five minutes, and for `koinon monitor reset` replacing only an unreadable `monitor.subscriptions.v1` row (#952, #946) |
+| 2026-12-07 | Decision 5: a delivery keeps a newer `member_idle` bound, and restore drops a bound later than the current time. A launch cohort stores a held address. The agents' design names the `members` argument rules (#952, #946) |
+| 2026-12-07 | Decision 5: record Robert Capps's decision-board approval that a permission prompt goes only to a subscriber that stored the member (#952, #946) |
+| 2026-12-07 | Decision 5: a roster address, and the address in a pane alert, is the one the session holds in its current repository (#952, #946) |
+| 2026-12-07 | Decision 5: a cancelled or busy roster read leaves an older subscription row; a session that cannot be read is still dropped. A maintainer session stays off the roster because the pane watcher already leaves it out (#952, #946) |

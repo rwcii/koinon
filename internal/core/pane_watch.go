@@ -61,6 +61,7 @@ type paneWatchState struct {
 	unsent         map[Key]paneUnsentSeen
 	stall          map[Key]paneStallSeen
 	recipientFn    func(ctx context.Context, repo string) (Key, bool)
+	alertGate      func()
 	stallThreshold time.Duration
 }
 
@@ -99,6 +100,24 @@ func (s *Store) paneAlertRecipients(ctx context.Context, repo string) []Key {
 		return nil
 	}
 	return s.teamMonitorRecipients(ctx, repo)
+}
+
+// paneRosterRecipients returns the subscribers in recipients that stored member.
+// A test recipient override is returned unchanged.
+func (s *Store) paneRosterRecipients(recipients []Key, member watchedMember) []Key {
+	s.paneWatch.mu.Lock()
+	override := s.paneWatch.recipientFn != nil
+	s.paneWatch.mu.Unlock()
+	if override {
+		return recipients
+	}
+	var watched []Key
+	for _, recipient := range recipients {
+		if s.subscriberWatchesMember(recipient, member) {
+			watched = append(watched, recipient)
+		}
+	}
+	return watched
 }
 
 func (s *Store) paneStallLimit() time.Duration {
@@ -184,7 +203,8 @@ func (s *Store) paneWatchStep(ctx context.Context) {
 				view := s.sessionObservations(ctx, session)["activity"]
 				obs.busy = view.Value != nil && view.Value.State == "busy"
 			}
-			s.evaluatePaneAlerts(ctx, now, targets, member, obs)
+			roster := s.paneRosterRecipients(targets, member)
+			s.evaluatePaneAlerts(ctx, now, roster, roster, member, obs)
 		}
 	}
 }
@@ -217,6 +237,10 @@ func (s *Store) ReportHookPaneAlert(ctx context.Context, memberKey Key, kind, ex
 	if len(targets) == 0 {
 		return nil
 	}
+	targets = s.paneRosterRecipients(targets, member)
+	if len(targets) == 0 {
+		return nil
+	}
 	if s.activeCycleMembers(ctx)[member.key] {
 		return nil
 	}
@@ -245,7 +269,7 @@ func (s *Store) ReportHookPaneAlert(ctx context.Context, memberKey Key, kind, ex
 func (s *Store) activeHookMember(ctx context.Context, nowMS int64, key Key) (watchedMember, bool, error) {
 	var m watchedMember
 	err := s.db.QueryRowContext(ctx, `SELECT s.family, s.id, n.name, s.repository, s.tmux_socket, s.tmux_pane, s.tmux_path, s.host_pid, s.host_start, s.wake_target,
-		COALESCE((SELECT a.name FROM names a WHERE a.kind='alias' AND a.family=s.family AND a.holder_id=s.id LIMIT 1), '')
+		`+heldAliasName+`
 		FROM sessions s
 		JOIN names n ON n.kind='peer' AND n.family=s.family AND n.session_id=s.id
 		WHERE s.family=? AND s.id=? AND s.family!='maintainer' AND `+notParticipantRow+`
@@ -271,7 +295,7 @@ func isPaneAlertRecipient(member watchedMember, recipient Key) bool {
 
 func (s *Store) activeWatchedMembers(ctx context.Context, nowMS int64) ([]watchedMember, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT s.family, s.id, n.name, s.repository, s.tmux_socket, s.tmux_pane, s.tmux_path, s.host_pid, s.host_start, s.wake_target,
-		COALESCE((SELECT a.name FROM names a WHERE a.kind='alias' AND a.family=s.family AND a.holder_id=s.id LIMIT 1), '')
+		`+heldAliasName+`
 		FROM sessions s
 		JOIN names n ON n.kind='peer' AND n.family=s.family AND n.session_id=s.id
 		WHERE s.family!='maintainer' AND `+notParticipantRow+`
@@ -316,15 +340,15 @@ func (s *Store) captureWatchedPane(ctx context.Context, member watchedMember) (s
 	return h.tmux(callCtx, member.socket, "capture-pane", "-p", "-e", "-J", "-t", member.pane)
 }
 
-func (s *Store) evaluatePaneAlerts(ctx context.Context, now time.Time, recipients []Key, member watchedMember, obs paneObservation) {
-	s.updatePaneDialog(ctx, now, recipients, member, paneAlertPermission, obs.permissionPrompt)
-	s.updatePaneDialog(ctx, now, recipients, member, paneAlertLimitDialog, obs.limitDialog)
+func (s *Store) evaluatePaneAlerts(ctx context.Context, now time.Time, permission, roster []Key, member watchedMember, obs paneObservation) {
+	s.updatePaneDialog(ctx, now, permission, member, paneAlertPermission, obs.permissionPrompt)
+	s.updatePaneDialog(ctx, now, roster, member, paneAlertLimitDialog, obs.limitDialog)
 
 	// Unsent input must persist across consecutive polls.
 	if obs.unsentInput != "" && obs.permissionPrompt == "" && obs.limitDialog == "" && !obs.busy {
 		digest := paneDigest(obs.unsentInput)
 		if s.recordUnsentTick(member.key, digest) >= paneUnsentConfirmTicks {
-			for _, recipient := range recipients {
+			for _, recipient := range roster {
 				_ = s.deliverPaneAlert(ctx, now, recipient, member, paneAlertUnsentInput, digest, "", false, "")
 			}
 		}
@@ -337,7 +361,7 @@ func (s *Store) evaluatePaneAlerts(ctx context.Context, now time.Time, recipient
 	if obs.busy && obs.permissionPrompt == "" && obs.limitDialog == "" {
 		if unchangedFor, ok := s.recordBusyChecksum(member.key, obs.checksum, now); ok && unchangedFor >= s.paneStallLimit() {
 			summary := fmt.Sprintf("Pane busy with unchanged output for %s.", unchangedFor.Round(time.Second))
-			for _, recipient := range recipients {
+			for _, recipient := range roster {
 				_ = s.deliverPaneAlert(ctx, now, recipient, member, paneAlertUnchangedOutput, obs.checksum, summary, false, "")
 			}
 		}
@@ -409,7 +433,6 @@ func (s *Store) clearPaneAlert(member Key, kind string) {
 
 func (s *Store) updateMemberIdleAlert(ctx context.Context, now time.Time, recipient Key, member watchedMember, prevActivity string, activity ObservedValue) {
 	s.paneWatch.mu.Lock()
-	defer s.paneWatch.mu.Unlock()
 
 	pk := paneRecipientMemberKey{recipient: recipient, member: member.key}
 	digest := s.paneWatch.idlePending[pk]
@@ -417,30 +440,38 @@ func (s *Store) updateMemberIdleAlert(ctx context.Context, now time.Time, recipi
 	if activity.State == "busy" {
 		delete(s.paneWatch.idlePending, pk)
 		delete(s.paneWatch.active, k)
+		s.paneWatch.mu.Unlock()
 		return
 	}
 	if activity.State != "idle" {
+		s.paneWatch.mu.Unlock()
 		return
 	}
 	if prevActivity == "busy" {
 		digest = paneDigest(strconv.FormatInt(activity.At, 10))
 	}
 	if digest == "" || s.paneWatch.active[k].digest == digest {
+		s.paneWatch.mu.Unlock()
 		return
 	}
 	body := formatPaneAlertBody(member, paneAlertMemberIdle, "Member transitioned from busy to idle.")
-	if err := s.emitMonitorAlert(ctx, now, recipient, body); err != nil {
+	s.paneWatch.mu.Unlock()
+	if err := s.commitMemberIdleAlert(ctx, now, recipient, member.key, body); err != nil {
+		s.paneWatch.mu.Lock()
 		if s.paneWatch.idlePending == nil {
 			s.paneWatch.idlePending = map[paneRecipientMemberKey]string{}
 		}
 		s.paneWatch.idlePending[pk] = digest
+		s.paneWatch.mu.Unlock()
 		return
 	}
+	s.paneWatch.mu.Lock()
 	if s.paneWatch.active == nil {
 		s.paneWatch.active = map[paneAlertKey]paneAlertSeen{}
 	}
 	s.paneWatch.active[k] = paneAlertSeen{digest: digest}
 	delete(s.paneWatch.idlePending, pk)
+	s.paneWatch.mu.Unlock()
 }
 
 func (s *Store) recordUnsentTick(member Key, digest string) int {
@@ -528,22 +559,27 @@ func (s *Store) prunePaneWatch(active map[Key]bool) {
 }
 
 func (s *Store) emitMonitorAlert(ctx context.Context, now time.Time, recipient Key, body string) error {
-	nowMS := now.UnixMilli()
 	tx, err := s.begin(noAudit(ctx), ordinary)
 	if err != nil {
 		return err
 	}
-	seq, err := s.nextInboxSeq(ctx, tx, nowMS, recipient.Family, recipient.ID)
-	if err != nil {
-		return tx.fail(err)
-	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO messages(recipient_family,recipient_id,seq,sender_family,
-		sender_id,sender_name,body,created_at,delivery_updated_at,system_kind)
-		VALUES (?,?,?,'koinon','koinon','koinon',?,?,?,?)`,
-		recipient.Family, recipient.ID, seq, body, nowMS, nowMS, paneAlertKind); err != nil {
+	if err := s.insertMonitorAlert(ctx, tx, now, recipient, body); err != nil {
 		return tx.fail(err)
 	}
 	return tx.Commit()
+}
+
+func (s *Store) insertMonitorAlert(ctx context.Context, tx *writeTx, now time.Time, recipient Key, body string) error {
+	nowMS := now.UnixMilli()
+	seq, err := s.nextInboxSeq(ctx, tx, nowMS, recipient.Family, recipient.ID)
+	if err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO messages(recipient_family,recipient_id,seq,sender_family,
+		sender_id,sender_name,body,created_at,delivery_updated_at,system_kind)
+		VALUES (?,?,?,'koinon','koinon','koinon',?,?,?,?)`,
+		recipient.Family, recipient.ID, seq, body, nowMS, nowMS, paneAlertKind)
+	return err
 }
 
 func formatPaneAlertBody(member watchedMember, kind, summary string) string {
