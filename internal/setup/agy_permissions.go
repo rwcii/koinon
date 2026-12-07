@@ -72,7 +72,8 @@ var agyCleanupGrants = []agyCommandGrant{
 func agyBasePermissions() []string {
 	rules := []string{"mcp(koinon/*)", "command(koinon guide --agent agy)",
 		"command(koinon guide --agent agy --section managed-cycle)", agyVerdictRule,
-		"command(git worktree prune)", "command(git worktree list)"}
+		"command(git worktree prune)", "command(git worktree list)",
+		"command(git status --ignored --short)"}
 	for _, grant := range agyCleanupGrants {
 		rules = append(rules, grant.rule())
 	}
@@ -220,6 +221,11 @@ func agyCoveringRules(rule string) []string {
 			}
 		}
 		for _, grant := range agyCleanupGrants {
+			if rule == grant.rule() {
+				return agyPrefixes(grant.command, true)
+			}
+		}
+		for _, grant := range agyReviewTreeGrants {
 			if rule == grant.rule() {
 				return agyPrefixes(grant.command, true)
 			}

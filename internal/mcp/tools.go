@@ -46,7 +46,7 @@ var toolList = []map[string]any{
 		"inputSchema": object(map[string]any{"cycle_id": text, "revision": integer, "artifact": text,
 			"outcome": map[string]any{"type": "string", "enum": []string{core.PickupResumeNextTurn, "resumed", "paused"}}, "report": text},
 			"cycle_id", "revision", "artifact", "outcome", "report")},
-	{"name": "context_cycle_orient", "description": "Read this session's pickup orientation in one bounded call: canonical handoff directory (family or family-role), progress note, active cycle or newest handoff snapshot, today's handoff count, managed-cycle guide, and active cycle summary. Reading changes no inbox, memory, decision, or work cursor.",
+	{"name": "context_cycle_orient", "description": "Read this session's pickup orientation in one bounded call: handoff directory (by default family or family-role), progress note, active cycle and newest handoff snapshot, today's handoff count, managed-cycle guide, and active cycle summary. Reading changes no inbox, memory, decision, or work cursor.",
 		"inputSchema": object(map[string]any{"agent": text, "file": text})},
 	{"name": "context_show", "description": "Read each family's context mode and threshold. Active sessions are listed by peer name with their handoff Enable, threshold in force, trigger state and any managed cycle. Observed limit_tokens, used_tokens, used_percent and Claude's occupied_tokens are included when available. Page with next_after.",
 		"inputSchema": object(map[string]any{"after": text})},

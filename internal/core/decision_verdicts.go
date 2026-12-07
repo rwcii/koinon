@@ -192,7 +192,7 @@ func verdictNoticeBody(reference, verdict string, id int64) string {
 	case "acknowledged":
 		return fmt.Sprintf("Fyi item %s was acknowledged (%d). Read it with decision_get; it holds no decision to record. Acknowledge it with decision_ack.", reference, id)
 	case "feedback":
-		return fmt.Sprintf("Item %s has the maintainer's feedback (%d) and is returned to its author. Read it with decision_get, then change the item into a new revision with decision_edit or withdraw it with decision_withdraw.", reference, id)
+		return fmt.Sprintf("Item %s has the maintainer's feedback (%d) and is returned to its author. Read it with decision_get, then change the item into a new revision with decision_edit or withdraw it with decision_withdraw. Acknowledge it with decision_ack.", reference, id)
 	}
 	next := ""
 	switch verdict {

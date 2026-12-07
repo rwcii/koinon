@@ -16,13 +16,12 @@ code shows: name the scenario, the evidence, the requirement and the severity. R
 that fit the change, and reuse the author's verified results for identical content. Antigravity
 (`agy`) runs focused Go checks with `go test -C` and `go vet -C` in place of `cd`
 when checking a checkout inside the approved main checkout root (`-C` for a managed
-review tree under the private cache is outside that root and still prompts; PDR 003, Decision 4; #877). State what the evidence covers. For paired work, send one batch. A follow-up review covers the accepted
+review tree under the private cache is outside that root per PDR 003, Decision 4; #877). State what the evidence covers. For paired work, send one batch. A follow-up review covers the accepted
 fixes, the behavior they affect and the required gates, and carries forward unchanged content.
 Record the verdict at the project's review checkpoint, bound to the full hash, in its declared
 format, with the extra review gates that the project declares. Read back the status and the
 evidence link.
-End the verdict comment with the `koinon-review` block in WDR 003, Decision 3. Use
-`kind: peer-review` and record the actual reviewer family and model when known.
+Only when the project's `Attribution blocks` fact explicitly enables them (default: `none`), end the verdict comment with the `koinon-review` block in WDR 003, Decision 3, using `kind: peer-review` and recording the actual reviewer family and model when known.
 For each finding, keep its short identifier and first observed head in subsequent reviews.
 
 When the installed family guide gives checkout and cleanup steps for reviews, follow those
@@ -56,6 +55,11 @@ the file. The parser reads the file as plain text, up to 64 KiB.
       "heading": "Verdict format",
       "required": false,
       "default": "project policy/agreed checkpoint"
+    },
+    {
+      "heading": "Attribution blocks",
+      "required": false,
+      "default": "none"
     }
   ]
 }

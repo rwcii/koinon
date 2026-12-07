@@ -251,14 +251,19 @@ an agent's CLI fails or its output does not end, or 30 seconds pass, the plan pr
 writes the error's code to standard error.
 
 `koinon install --plan --json` does the same checks and prints one JSON object for scripts and
-agents (#745): `ok`, `current` (true exactly when `steps` is empty) and `steps`, each with its
-`command` and its `reasons`. Each reason has a `code`: `python_install`, `not_installed`,
+agents (#745): `ok`, `current` (true exactly when `steps` is empty), `steps` (each with its
+`command` and its `reasons`), and optional advisory fields `permissions_missing` (configured
+families missing recommended permission rules, #937) and `permission_notes` (per-family
+diagnostics when a permission rules file could not be inspected, each with `family` and `note`).
+Each reason has a `code`: `python_install`, `not_installed`,
 `binary_differs`, `homebrew_link_differs`, `no_current_daemon` (no service manager and no daemon
 of this release answers), `entry_needs_install` (one for each entry, with `kind`
 `pickup_skill`, `skill` or `opencode_command`, `family`, `path` and `result` `created` or
 `replaced`), `maintainer_secret_unset`, `agent_not_set_up` or `status_line_needed` (with
 `family`). As in the text form, an install or upgrade step comes alone, so the reasons are those
-of the checks that the plan reached. A check that cannot finish gives the same error, and no
+of the checks that the plan reached. In the text form, `permissions_missing` and
+`permission_notes` are printed as advisory `Note:` lines on standard error so stdout stays
+command-only. A check that cannot finish gives the same error, and no
 plan. The text form stays the one for people and the Homebrew caveats.
 
 ### Port
@@ -815,12 +820,15 @@ native CLI started directly registers as a plain peer at its first tool call. It
 own inbox and repository memory/work, with no participant address, role, succession or
 terminal naming (PDR 001, Decision 1). DeepSeek keeps command registration without a launch.
 
-`koinon setup grok` adds the user-scope `koinon` server with `grok mcp add --scope user`. It
-writes no permission rule; it reports the Grok Build version it saw and the recommended
-`koinon grok --allow 'MCPTool(koinon__*)'`. The report also names the Bash rules for
-[review checkout cleanup](PERMISSIONS.md#review-checkout-cleanup) (#836). When the
-worktree's check facts list an exact check, it names the whole-command Bash rule for
-that check (#902). Koinon supports Grok's default mode. A session
+`koinon setup grok` adds the user-scope `koinon` server with `grok mcp add --scope user`,
+reports the Grok Build version it saw, and offers to merge Koinon's default `[permission]
+allow` rules (Koinon tools, [review checkout cleanup](PERMISSIONS.md#review-checkout-cleanup)
+(#836), general development commands (#930), `WebSearch`/`WebFetch` (#933), and any listed whole-command project
+check rules (#902)) into `~/.grok/config.toml` (or `$GROK_HOME/config.toml`), preserving
+existing user rules and adding no language or tool prohibitions. These merged rules apply in all
+workspaces and carry Grok's `*` glob and `WebFetch` limitations (see
+[PERMISSIONS.md](PERMISSIONS.md#grok-build) and PDR 003, Decision 4). You can also pass `--allow`
+flags to `koinon grok` at launch. Koinon supports Grok's default mode. A session
 served by Grok's leader process (`[cli] use_leader` on in Grok's configuration) is refused
 with `grok_leader_mode` (#254).
 

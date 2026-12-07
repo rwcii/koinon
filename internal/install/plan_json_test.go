@@ -197,3 +197,64 @@ func TestPlanReasonsUnreadableEntry(t *testing.T) {
 		t.Fatalf("%+v %v", result, err)
 	}
 }
+
+// A configured family without its recommended permission rules is named in the plan, which
+// stays current: the person may have declined the rules (#937).
+func TestPlanNamesMissingPermissionRules(t *testing.T) {
+	e := planEnv(t, "systemd")
+	e.o.Inspect = func(_ context.Context, o setup.Options) setup.Inspection {
+		in := setup.Inspection{Family: o.Family}
+		switch o.Family {
+		case "codex":
+			in.CLI, in.Configured = "/usr/bin/codex", true
+			in.Permissions = &setup.PermissionsResult{Outcome: "missing"}
+		case "claude":
+			in.CLI, in.Configured = "/usr/bin/claude", true
+			in.Permissions = &setup.PermissionsResult{Outcome: "present"}
+		case "agy":
+			// Not set up: its missing rules are not reported.
+			in.Permissions = &setup.PermissionsResult{Outcome: "missing"}
+		}
+		return in
+	}
+	result := planDetail(t, e)
+	if !result.Current || !reflect.DeepEqual(result.PermissionsMissing, []string{"codex"}) {
+		t.Fatalf("plan: %+v", result)
+	}
+	data, err := json.Marshal(result)
+	if err != nil || !strings.Contains(string(data), `"permissions_missing":["codex"]`) {
+		t.Fatalf("json: %s %v", data, err)
+	}
+}
+
+func TestPlanReportsUnreadablePermissionRulesSeparately(t *testing.T) {
+	e := planEnv(t, "systemd")
+	const note = "/home/user/.codex/rules/koinon.rules: permission denied"
+	e.o.Inspect = func(_ context.Context, o setup.Options) setup.Inspection {
+		in := setup.Inspection{Family: o.Family}
+		switch o.Family {
+		case "codex":
+			in.CLI, in.Configured = "/usr/bin/codex", true
+			in.Permissions = &setup.PermissionsResult{Outcome: "present", CommandRuleNote: note}
+		case "grok":
+			in.CLI, in.Configured = "/usr/bin/grok", true
+			in.Permissions = &setup.PermissionsResult{Outcome: "unreadable", Reason: "settings_invalid", SettingsFile: "/home/user/.grok/config.toml"}
+		}
+		return in
+	}
+	result := planDetail(t, e)
+	if !result.Current || len(result.PermissionsMissing) != 0 {
+		t.Fatalf("unreadable rules should not be reported as missing: %+v", result)
+	}
+	want := []PermissionNote{
+		{Family: "codex", Note: note},
+		{Family: "grok", Note: "/home/user/.grok/config.toml: settings_invalid"},
+	}
+	if !reflect.DeepEqual(result.PermissionNotes, want) {
+		t.Fatalf("permission_notes = %+v, want %+v", result.PermissionNotes, want)
+	}
+	data, err := json.Marshal(result)
+	if err != nil || strings.Contains(string(data), `"permissions_missing"`) || !strings.Contains(string(data), `"permission_notes"`) {
+		t.Fatalf("json: %s %v", data, err)
+	}
+}
