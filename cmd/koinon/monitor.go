@@ -20,13 +20,19 @@ import (
 //	koinon monitor list --as FAMILY:ID
 //	koinon monitor reset --as FAMILY:ID
 func monitorCommand(ctx context.Context, args []string, out io.Writer) error {
-	root, err := platform.DefaultStateDir()
+	// Parse before the state directory so a usage error does not depend on XDG_STATE_HOME.
+	req, flags, err := parseMonitorCommand(args, "")
 	if err != nil {
 		return err
 	}
-	req, flags, err := parseMonitorCommand(args, root)
-	if err != nil {
-		return err
+	if !stateDirGiven(flags) {
+		root, err := platform.DefaultStateDir()
+		if err != nil {
+			return err
+		}
+		if err := flags.Set("state-dir", root); err != nil {
+			return err
+		}
 	}
 	if err := resolveAddress(flags); err != nil {
 		return err

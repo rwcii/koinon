@@ -9,6 +9,7 @@ import (
 )
 
 func TestMonitorCommandUsage(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", "rel")
 	ctx := context.Background()
 	for _, args := range [][]string{
 		{"monitor"},

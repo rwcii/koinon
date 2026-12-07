@@ -55,7 +55,8 @@ into a dated release section when promoted to `main`.
   unreadable `monitor.subscriptions.v1` row with an empty row and records
   `monitor_subscriptions_reset`. A missing or readable row is refused with
   `monitor_row_not_unreadable` and left unchanged. Start and stop still refuse to replace
-  an unreadable row (#952, #946).
+  an unreadable row. A usage error from `koinon monitor` is returned before the state
+  directory is read, so a relative `XDG_STATE_HOME` does not replace that error (#952, #946).
 
 ## 2026-12-05 — Push monitors, update notices, and preflight review reuse
 
