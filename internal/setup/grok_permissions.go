@@ -312,9 +312,6 @@ func appendGrokPermissionKey(raw []byte, hasPermTable bool, key string, toAdd []
 	return []byte(strings.Join(out, "")), nil
 }
 
-// ensureTrailingCommaBefore ensures the last non-comment token inside a multi-line TOML array
-// before (closeLine, closeCol) ends with ',' unless the array is empty. It reports whether it
-// inserted a comma on closeLine before closeCol.
 func ensureTrailingCommaBefore(lines []string, keyStart, closeLine, closeCol int) (bool, error) {
 	for i := closeLine; i >= keyStart; i-- {
 		seg := lines[i]
@@ -330,7 +327,7 @@ func ensureTrailingCommaBefore(lines []string, keyStart, closeLine, closeCol int
 		trimmed := strings.TrimRight(seg[:codeEnd], " \t\r\n")
 		if s := strings.TrimSpace(trimmed); s == "" || s == "[" {
 			if s == "[" {
-				return false, nil // empty array
+				return false, nil
 			}
 			continue
 		}

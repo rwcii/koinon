@@ -1117,7 +1117,10 @@ and Decision 6 gives what it then reports.
     `deepseek`) stay out of ordinary agent default rules (`notAgentRun` in
     `internal/setup/command_rules_test.go`); and (3) recording `#937`'s advisory
     `permissions_missing`/`permission_notes` design (keeping `current: true` because the person
-    may have declined the rules).
+    may have declined the rules). The options on the table were making one targeted polish commit
+    and rerunning preflight for a 5/5 green receipt, or freezing at `8a26b118`, triaging the
+    three findings as follow-ups, and accepting a failing head-bound preflight receipt unless
+    preflight reran or was bypassed.
   - **Decision:** Robert Capps's decision-board verdict was “Approved” (revision 1) on
     “Approve one targeted polish commit on fix/961-guide-rules-cleanup for the 3 new Medium
     findings and rerun preflight once for a 5/5 green receipt.” The approved terms state:
