@@ -32,7 +32,7 @@ func libraryCommand(ctx context.Context, args []string, out io.Writer) error {
 	var limit *int
 	if op == "list" {
 		after = flags.String("after", "", "catalog ID from the previous page")
-		limit = flags.Int("limit", 0, "page size (default 16; maximum 32)")
+		limit = flags.Int("limit", 0, "page size (default 16; maximum 33)")
 	}
 	itemID := ""
 	if op == "read" && len(rest) > 0 && !strings.HasPrefix(rest[0], "-") {

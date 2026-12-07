@@ -648,12 +648,17 @@ func TestDecisionCardChecks(t *testing.T) {
 	wantRefusal(create("C-CWS", DecisionFields{Title: title, Kind: task, Context: fact, Changes: ptr(" \t")}),
 		"changes_required", "a decision or task card needs changes: earlier card references, record decisions, or none")
 	partial := DecisionReview{By: session.Name}
-	wantRefusal(create("C-REV", DecisionFields{Title: title, Kind: decision, Context: fact, Changes: none, Review: &partial}),
-		"review_incomplete", "a review needs the reviewer's peer name, the reviewed card revision and the result")
+	if err := create("C-REV", DecisionFields{Title: title, Kind: decision, Context: fact, Changes: none, Review: &partial}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.DecisionGet(ctx, caller, "C-REV")
+	if err != nil || got.Review != (DecisionReview{}) {
+		t.Fatalf("partial review: %+v %v", got.Review, err)
+	}
 	if err := create("C-FYI", DecisionFields{Title: title, Kind: fyi}); err != nil {
 		t.Fatal(err)
 	}
-	got, err := s.DecisionGet(ctx, caller, "C-FYI")
+	got, err = s.DecisionGet(ctx, caller, "C-FYI")
 	if err != nil || got.Context != "" || got.Changes != "" || got.Review != (DecisionReview{}) {
 		t.Fatalf("fyi: %+v %v", got, err)
 	}
@@ -675,6 +680,25 @@ func TestDecisionCardChecks(t *testing.T) {
 	}
 	if _, err := s.DecisionEdit(ctx, caller, "C-FYI", 1, DecisionFields{Kind: decision}); refusalCode(err) != "context_required" {
 		t.Fatalf("fyi to decision: %v", err)
+	}
+	reviewed := mustCreate(t, s, caller, "C-STALE", DecisionFields{Title: title, Kind: decision, Review: &full})
+	if _, err := s.DecisionEdit(ctx, caller, "C-STALE", reviewed.Revision, DecisionFields{Recommendation: ptr("A different design.")}); err != nil {
+		t.Fatal(err)
+	}
+	got, err = s.DecisionGet(ctx, caller, "C-STALE")
+	if err != nil || got.Review != (DecisionReview{}) || got.Recommendation != "A different design." {
+		t.Fatalf("stale review: %+v %v", got, err)
+	}
+	if _, err := s.DecisionCreate(ctx, caller, "none", DecisionFields{Title: title, Kind: decision, Context: fact, Changes: none}, "key-none", deadline); err != nil {
+		t.Fatal(err)
+	}
+	mustVerdict(t, s, "none", 1, "approved")
+	if err := create("C-NONE", DecisionFields{Title: title, Kind: decision, Context: fact, Changes: none}); err != nil {
+		t.Fatal(err)
+	}
+	got, err = s.DecisionGet(ctx, caller, "C-NONE")
+	if err != nil || len(got.Prior) != 0 {
+		t.Fatalf("literal none: %+v %v", got.Prior, err)
 	}
 }
 
@@ -707,6 +731,9 @@ func TestDecisionSchema43ReadsSchema42Card(t *testing.T) {
 	got, err := upgraded.DecisionGet(ctx, caller, "OLD-42")
 	if err != nil || got.Context != "kept fact" || got.Changes != "" || got.Review != (DecisionReview{}) || got.Recommendation != "Keep the old rule." {
 		t.Fatalf("schema 42 card: %+v %v", got, err)
+	}
+	if _, err := upgraded.DecisionEdit(ctx, caller, "OLD-42", got.Revision, DecisionFields{Order: ptr(int64(2))}); err != nil {
+		t.Fatalf("edit without changes: %v", err)
 	}
 	if err := checkCatalog(upgraded.db, schemaVersion); err != nil {
 		t.Fatal(err)

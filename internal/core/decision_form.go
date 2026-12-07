@@ -49,13 +49,15 @@ const (
 		"maintainer does not take it. Then each open point with how to handle it. A recommendation that drops or " +
 		"defers a goal that the maintainer set says so in its heading, and names it as a limit in Fast or " +
 		"complete. ASD-STE100 applies to the sentences: short active sentences, one idea each, and common words."
-	// CardRecipientsNote remains for a decision or task card that still has no recipient after
-	// the write. A create or edit includes the author's address, or peer name, when the list
-	// is empty (#955).
-	CardRecipientsNote = "recipients: name the agents that act on the verdict. A decision or task card with no " +
-		"recipients includes the author's participant address, or the author's peer name when that session has no address."
+	// CardRecipientsNote is the form note for a decision or task card that names no recipient
+	// and did not ask for none: its verdict reaches only its author (#537), and the board shows
+	// no agent for it (#805).
+	CardRecipientsNote = "recipients: name the agents that act on the verdict; with no recipient, only the card's " +
+		"author gets the verdict and the board shows no agent for it. Send an empty list for a card that no other " +
+		"agent acts on."
 	// CardFormReply tells an author what form_notes in a reply means.
-	CardFormReply = "The reply has form_notes when a decision card does not follow the form: correct the card " +
+	CardFormReply = "The reply has form_notes when a decision card does not follow the form, or a decision or task card " +
+		"leaves its recipients out and has none: correct the card " +
 		"with decision_edit. A note does not refuse the card."
 )
 
@@ -119,9 +121,9 @@ func CardFormNotes(kind, context, recommendation string) []string {
 	return notes
 }
 
-// cardRecipientNotes adds CardRecipientsNote when a decision or task card still has no
-// recipient after the write. An empty list is filled with the author before this runs, so
-// the note is the leftover case. An fyi card gets none.
+// cardRecipientNotes adds CardRecipientsNote when a decision or task card left its
+// recipients out and still has none (#805). An explicit empty list gets no note. An fyi
+// card gets none.
 func cardRecipientNotes(notes []string, kind string, omitted bool, recipients int) []string {
 	if (kind == "decision" || kind == "task") && omitted && recipients == 0 {
 		return append(notes, CardRecipientsNote)

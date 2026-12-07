@@ -393,7 +393,7 @@ func (f DecisionFields) validate(create bool) error {
 	if f.Kind != nil && *f.Kind != "decision" && *f.Kind != "task" && *f.Kind != "fyi" {
 		return decisionInvalid("kind", "must be decision, task or fyi")
 	}
-	if _, err := normalizeReview(f.Review); err != nil {
+	if _, _, err := normalizeReview(f.Review); err != nil {
 		return err
 	}
 	if f.Commands != nil {
@@ -477,11 +477,29 @@ func resolveRecipient(ctx context.Context, q querier, name string) (kind, reason
 }
 
 func decisionFingerprint(reference string, f DecisionFields, deadline float64) string {
+	// Nil changes and review stay out of the hash so a receipt stored before schema 43
+	// still matches the same request. A set value is part of the request.
+	type hashedFields struct {
+		Order          *int64          `json:"order"`
+		Title          *string         `json:"title"`
+		Where          *string         `json:"where"`
+		AgentText      *string         `json:"agent_text"`
+		Context        *string         `json:"context"`
+		Recommendation *string         `json:"recommendation"`
+		Kind           *string         `json:"kind"`
+		Commands       *[]string       `json:"commands"`
+		Recipients     *[]string       `json:"recipients"`
+		Changes        *string         `json:"changes,omitempty"`
+		Review         *DecisionReview `json:"review,omitempty"`
+	}
 	data, _ := json.Marshal(struct {
-		Reference string         `json:"reference"`
-		Fields    DecisionFields `json:"fields"`
-		Deadline  string         `json:"deadline"`
-	}{reference, f, strconv.FormatFloat(deadline, 'g', -1, 64)})
+		Reference string       `json:"reference"`
+		Fields    hashedFields `json:"fields"`
+		Deadline  string       `json:"deadline"`
+	}{reference, hashedFields{
+		f.Order, f.Title, f.Where, f.AgentText, f.Context, f.Recommendation,
+		f.Kind, f.Commands, f.Recipients, f.Changes, f.Review,
+	}, strconv.FormatFloat(deadline, 'g', -1, 64)})
 	sum := sha256.Sum256(data)
 	return hex.EncodeToString(sum[:])
 }
@@ -522,49 +540,46 @@ func requireDecisionCard(kind, context, changes string) error {
 	return nil
 }
 
-// normalizeReview accepts a missing review and a review that names the reader, the card
-// revision and the result. A review that sets only some of those is refused. An empty
-// review is not reviewed.
-func normalizeReview(review *DecisionReview) (DecisionReview, error) {
+// normalizeReview reports whether review is complete. A missing review, an empty review and
+// a review that sets only some of by, revision and result are not reviewed. A complete
+// review still has to pass the line checks.
+func normalizeReview(review *DecisionReview) (DecisionReview, bool, error) {
 	if review == nil {
-		return DecisionReview{}, nil
+		return DecisionReview{}, false, nil
 	}
 	by := strings.TrimSpace(review.By)
 	result := strings.TrimSpace(review.Result)
-	if by == "" && review.Revision == 0 && result == "" {
-		return DecisionReview{}, nil
-	}
 	if by == "" || review.Revision <= 0 || result == "" {
-		return DecisionReview{}, workError("review_incomplete", "a review needs the reviewer's peer name, the reviewed card revision and the result")
+		return DecisionReview{}, false, nil
 	}
 	if err := checkLine(by, "review.by", decisionRecipientLimit, true); err != nil {
-		return DecisionReview{}, err
+		return DecisionReview{}, false, err
 	}
 	if err := checkLine(result, "review.result", decisionReviewResultLimit, true); err != nil {
-		return DecisionReview{}, err
+		return DecisionReview{}, false, err
 	}
-	return DecisionReview{By: by, Revision: review.Revision, Result: result}, nil
+	return DecisionReview{By: by, Revision: review.Revision, Result: result}, true, nil
 }
 
-// cardNeedsRecipients reports a kind whose verdict must name a recipient.
-func cardNeedsRecipients(kind string) bool {
-	return kind == "decision" || kind == "task"
-}
-
-// authorRecipientName is the author's participant address, or the author's peer name when
-// that session has no address. An empty result means the card has nobody to name.
-func authorRecipientName(ctx context.Context, q querier, author, participant string) (string, error) {
-	if participant != "" {
-		var address string
-		err := q.QueryRowContext(ctx, `SELECT name FROM names WHERE kind='alias' AND family||char(31)||repository||char(31)||role=?`, participant).Scan(&address)
-		if err != nil && !errors.Is(err, sql.ErrNoRows) {
-			return "", err
-		}
-		if address != "" {
-			return address, nil
+// requireDecisionEdit checks context and changes when an edit sets them, or when it changes
+// the kind into a decision or task. An edit that leaves those fields alone can still change
+// a card stored before schema 43.
+func requireDecisionEdit(beforeKind, kind string, f DecisionFields, context, changes string) error {
+	if kind != "decision" && kind != "task" {
+		return nil
+	}
+	kindChanged := f.Kind != nil && *f.Kind != beforeKind
+	if f.Context != nil || kindChanged {
+		if strings.TrimSpace(context) == "" {
+			return workError("context_required", "a decision or task card needs a context")
 		}
 	}
-	return author, nil
+	if f.Changes != nil || kindChanged {
+		if strings.TrimSpace(changes) == "" {
+			return workError("changes_required", "a decision or task card needs changes: earlier card references, record decisions, or none")
+		}
+	}
+	return nil
 }
 
 // DecisionCreate creates an active item as the caller. key and deadline make a retry
@@ -579,12 +594,12 @@ func (s *Store) DecisionCreate(ctx context.Context, caller Key, reference string
 	if err := f.validate(true); err != nil {
 		return DecisionCreated{}, err
 	}
-	review, err := normalizeReview(f.Review)
+	review, reviewed, err := normalizeReview(f.Review)
 	if err != nil {
 		return DecisionCreated{}, err
 	}
-	if err := requireDecisionCard(*f.Kind, deref(f.Context), deref(f.Changes)); err != nil {
-		return DecisionCreated{}, err
+	if !reviewed {
+		review = DecisionReview{}
 	}
 	if err := checkLine(key, "key", decisionKeyLimit, true); err != nil {
 		return DecisionCreated{}, err
@@ -615,6 +630,11 @@ func (s *Store) DecisionCreate(ctx context.Context, caller Key, reference string
 	read.Rollback()
 	if err != nil || original != nil {
 		return orCreated(original), err
+	}
+	// A receipt stored before schema 43 is answered above. A new decision or task still
+	// needs context and changes.
+	if err := requireDecisionCard(*f.Kind, deref(f.Context), deref(f.Changes)); err != nil {
+		return DecisionCreated{}, err
 	}
 	tx, err := s.begin(ctx, ordinary)
 	if err != nil {
@@ -649,16 +669,6 @@ func (s *Store) DecisionCreate(ctx context.Context, caller Key, reference string
 	names := []string{}
 	if f.Recipients != nil {
 		names = *f.Recipients
-	}
-	if cardNeedsRecipients(*f.Kind) && len(names) == 0 {
-		name, err := authorRecipientName(ctx, tx.Tx, author, participant)
-		if err != nil {
-			return DecisionCreated{}, err
-		}
-		if name == "" {
-			return DecisionCreated{}, workError("recipients_required", "a decision or task card needs a recipient, and this session has no peer name")
-		}
-		names = []string{name}
 	}
 	rows, err := boardRecipients(ctx, tx.Tx, pairs, names, nil)
 	if err != nil {
@@ -775,6 +785,8 @@ func (s *Store) DecisionEdit(ctx context.Context, caller Key, reference string, 
 			*dst = *src
 		}
 	}
+	beforeKind := item.Kind
+	textChanged := f.Title != nil || f.Where != nil || f.AgentText != nil || f.Context != nil || f.Recommendation != nil || f.Changes != nil || f.Kind != nil
 	if f.Order != nil {
 		item.Order = *f.Order
 	}
@@ -786,13 +798,19 @@ func (s *Store) DecisionEdit(ctx context.Context, caller Key, reference string, 
 	set(&item.Changes, f.Changes)
 	set(&item.Kind, f.Kind)
 	if f.Review != nil {
-		review, err := normalizeReview(f.Review)
+		review, reviewed, err := normalizeReview(f.Review)
 		if err != nil {
 			return DecisionItem{}, err
 		}
-		item.Review = review
+		if reviewed {
+			item.Review = review
+		} else {
+			item.Review = DecisionReview{}
+		}
+	} else if textChanged {
+		item.Review = DecisionReview{}
 	}
-	if err := requireDecisionCard(item.Kind, item.Context, item.Changes); err != nil {
+	if err := requireDecisionEdit(beforeKind, item.Kind, f, item.Context, item.Changes); err != nil {
 		return DecisionItem{}, err
 	}
 	if f.Commands != nil {
@@ -815,30 +833,10 @@ func (s *Store) DecisionEdit(ctx context.Context, caller Key, reference string, 
 		return DecisionItem{}, err
 	}
 	after := before
-	writeNames := f.Recipients != nil
 	if f.Recipients != nil {
 		if after, err = boardRecipients(ctx, tx.Tx, pairs, *f.Recipients, before); err != nil {
 			return DecisionItem{}, err
 		}
-	}
-	if cardNeedsRecipients(item.Kind) && len(after) == 0 {
-		var storedParticipant string
-		if err := tx.QueryRowContext(ctx, `SELECT author_participant FROM decision_items WHERE id=?`, id).Scan(&storedParticipant); err != nil {
-			return DecisionItem{}, err
-		}
-		name, err := authorRecipientName(ctx, tx.Tx, item.AuthorName, storedParticipant)
-		if err != nil {
-			return DecisionItem{}, err
-		}
-		if name == "" {
-			return DecisionItem{}, workError("recipients_required", "a decision or task card needs a recipient, and its author has no peer name")
-		}
-		if after, err = boardRecipients(ctx, tx.Tx, pairs, []string{name}, before); err != nil {
-			return DecisionItem{}, err
-		}
-		writeNames = true
-	}
-	if writeNames {
 		if err := writeRecipients(ctx, tx, id, after); err != nil {
 			return DecisionItem{}, err
 		}
@@ -906,7 +904,7 @@ func priorApproved(ctx context.Context, q querier, changes string) ([]DecisionPr
 	var out []DecisionPrior
 	seen := map[string]bool{}
 	for _, token := range changeTokens(changes) {
-		if !decisionReference.MatchString(token) || seen[token] {
+		if token == "none" || !decisionReference.MatchString(token) || seen[token] {
 			continue
 		}
 		seen[token] = true
@@ -936,10 +934,10 @@ func priorApproved(ctx context.Context, q querier, changes string) ([]DecisionPr
 // decisionItem reads the full record. Commands that fail the printable-ASCII rule are
 // hidden; recipients are resolved again.
 func decisionItem(ctx context.Context, q querier, reference string) (DecisionItem, error) {
-	return readDecisionItem(ctx, q, reference, true)
+	return readDecisionItem(ctx, q, reference, true, true)
 }
 
-func readDecisionItem(ctx context.Context, q querier, reference string, includeRuns bool) (DecisionItem, error) {
+func readDecisionItem(ctx context.Context, q querier, reference string, includeRuns, includePrior bool) (DecisionItem, error) {
 	id, item, err := decisionRow(ctx, q, reference)
 	if err != nil {
 		return item, err
@@ -969,8 +967,10 @@ func readDecisionItem(ctx context.Context, q querier, reference string, includeR
 	if err := noticeStates(ctx, q, id, stored, item.Recipients); err != nil {
 		return item, err
 	}
-	if item.Prior, err = priorApproved(ctx, q, item.Changes); err != nil {
-		return item, err
+	if includePrior {
+		if item.Prior, err = priorApproved(ctx, q, item.Changes); err != nil {
+			return item, err
+		}
 	}
 	// The verdict count is stored on the item, so a read does not count the history.
 	if item.Verdict, err = currentVerdict(ctx, q, id, true); err != nil {

@@ -93,7 +93,7 @@ handoff and pickup skills, and its own `koinon-pickup` entry, are PDR 006.
 
 The skills Koinon uses are the same files it offers. The binary embeds `agents/skills/*/SKILL.md`
 and the shared `AGENTS.md` and builds the catalog from those bytes; `koinon version` reports
-`catalog_digest`. The current source includes 24 skills: `source-review` (renamed from
+`catalog_digest`. The current source includes 25 skills: `card` (#955, #956), `source-review` (renamed from
 `refusal-review`, #887) and `coordinate` were added after the initial 13, alongside
 `koinon-guide`, `comment-audit` (#887), and the procedures that adopting projects brought
 (Decision 5, with `refusal-audit` renamed to `source-audit` in #887), plus setup items for
@@ -542,3 +542,4 @@ drift defect are ordinary corrections; they add no product decision.
 | 2026-12-04 | Decision 5: agents' design for opt-in `Review reuse` fact (default `off` for adopting projects, `on` in Koinon, with base `go.mod` module bootstrap for Koinon's legacy base) under WDR 004, Decision 8 (#917) |
 | 2026-12-04 | Decision 2: adoption steps live in the installed guide, and MCP instructions point to it (#915) |
 | 2026-12-07 | Decision 4: the catalog holds 33 items so `skill.card` fits (#956) |
+| 2026-12-07 | Decision 1: the current source includes 25 skills after `card` (#956) |

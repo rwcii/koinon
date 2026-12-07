@@ -206,8 +206,9 @@ func TestDecisionFormNotesInReplies(t *testing.T) {
 	}
 }
 
-// A decision or task card with no recipients includes the author, so it gets no recipients
-// note. An explicit empty list does the same. An fyi card and a named recipient get none.
+// A decision or task card that leaves recipients out gets the recipients note and stores
+// none (#805). An explicit empty list stores none and gets no note. An fyi card and a named
+// recipient get none.
 func TestCardRecipientNotes(t *testing.T) {
 	parallelTest(t)
 	d, root := startTestDaemon(t)
@@ -259,8 +260,8 @@ func TestCardRecipientNotes(t *testing.T) {
 		recipients      any
 		want            bool
 	}{
-		{"R-decision", "decision", nil, false},
-		{"R-task", "task", nil, false},
+		{"R-decision", "decision", nil, true},
+		{"R-task", "task", nil, true},
 		{"R-fyi", "fyi", nil, false},
 		{"R-empty", "decision", []string{}, false},
 		{"R-named", "decision", []string{"synthetic-peer"}, false},
@@ -269,15 +270,17 @@ func TestCardRecipientNotes(t *testing.T) {
 		if got := hasNote(created); got != c.want {
 			t.Fatalf("create %s: recipients note %v, want %v", c.reference, got, c.want)
 		}
-		if c.kind != "fyi" {
-			recipients, _ := created["result"].(map[string]any)["recipients"].([]any)
-			if len(recipients) == 0 {
-				t.Fatalf("create %s stored no recipient", c.reference)
-			}
+		recipients, _ := created["result"].(map[string]any)["recipients"].([]any)
+		wantCount := 0
+		if c.reference == "R-named" {
+			wantCount = 1
+		}
+		if len(recipients) != wantCount {
+			t.Fatalf("create %s stored %d recipients, want %d", c.reference, len(recipients), wantCount)
 		}
 	}
-	if hasNote(edit("R-decision", map[string]any{"order": 2})) {
-		t.Fatal("an edit that leaves the recipients out of a card that names the author has the recipients note")
+	if !hasNote(edit("R-decision", map[string]any{"order": 2})) {
+		t.Fatal("an edit that leaves recipients out of a decision card with none needs the recipients note")
 	}
 	if hasNote(edit("R-task", map[string]any{"recipients": []string{"synthetic-peer"}})) {
 		t.Fatal("an edit that names a recipient has the recipients note")

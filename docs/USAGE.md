@@ -455,8 +455,12 @@ is not one of the fixed answers: correct the card with `decision_edit`. A decisi
 with an empty Context is refused. `changes` lists the earlier card references or record
 decisions the card changes, or `none`, and is required on a decision or task card. `review`
 is the reviewer's peer name, the reviewed revision and the result; an empty review is not
-reviewed. A decision or task card with no recipients includes the author's participant
-address, or the author's peer name when that session has no address. A note does not
+reviewed. A partial review is not reviewed. An edit that changes the card text and does not
+set a complete review clears the stored review. The literal `none` is not an earlier card.
+A decision or task card that leaves its recipients out and has none also gets a note, because
+its verdict reaches only its author; an empty list (`recipients: []` in the tool,
+`--no-recipients` in the CLI) is for a card that no other agent acts on. A get over the link
+leaves `prior` empty. A note does not
 refuse the card. Known key formats are refused. Credentials,
 personal data, private session IDs and peer message bodies stay in their own stores; a card
 holds the decision's own text. Markdown renders as

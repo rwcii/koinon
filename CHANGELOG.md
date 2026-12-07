@@ -10,8 +10,13 @@ into a dated release section when promoted to `main`.
   reviewer's peer name, the card revision and the result; the board shows "not reviewed"
   when it is empty, shows `changes` above the recommendation, and shows the approved
   recommendation of each changed card beside the new one (#955, #956, PDR 007, Decision 5).
-  A decision or task card with no recipients includes the author's participant address, or
-  the author's peer name when that session has no address. The store moves to schema 43.
+  An edit that does not set `context` or `changes` can still change a card from before schema 43.
+  A partial review is not reviewed. An edit that changes the card text and does not set a
+  complete review clears the stored review. The literal `none` is not an earlier card. A get
+  over the link leaves `prior` empty. A retry of a request stored before schema 43 still
+  returns its first result. Recipient rules stay PDR 007 Decision 4 (#805): a decision or task
+  card that leaves recipients out gets a form note, and an explicit empty list is stored empty.
+  The store moves to schema 43.
   Upgrade from schema 42 adds the four columns with empty defaults, so existing cards stay
   readable. A schema 42 binary refuses the upgraded store. The card skill is the preparation
   method, and filing stays at once (PDR 005, Decision 5): the fact check and the review are

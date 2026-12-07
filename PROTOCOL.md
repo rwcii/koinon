@@ -1548,9 +1548,10 @@ Schema 43 (#955) adds `changes TEXT NOT NULL DEFAULT ''`, `review_by TEXT NOT NU
 `decision_items`. Existing cards stay readable and start with those columns empty. A decision
 or task card needs a non-empty `context` and `changes` (`changes` is earlier card references,
 record decisions, or the literal `none`). `review_by`, `review_revision` and `review_result`
-are empty until a reviewer records a read of that card revision. A decision or task card whose
-recipient list is empty stores the author's participant address, or the author's peer name when
-that session has no address. A schema 42 binary refuses the upgraded store.
+are empty until a reviewer records a read of that card revision. A new `decision` or `task`
+needs a non-empty `context` and `changes`. An edit that does not set those fields can still
+change a card from before the upgrade. An empty recipient list stays empty (PDR 007,
+Decision 4). A schema 42 binary refuses the upgraded store.
 
 Schema 42 (#941) adds `lifetime_token TEXT NOT NULL DEFAULT ''` to `sessions`. Each new
 session registration or inactive-to-active revival mints a fresh random 128-bit hex token
@@ -2419,7 +2420,7 @@ identifies the complete canonical catalog and matches the same binary's version 
 destination metadata in query results is filtered to the validated caller's family.
 
 `POST /v1/library/list` takes `caller` (an active registered session), optional `after` (the
-previous page's catalog ID) and `limit` (1–32, with 0 or omission selecting 16). It returns
+previous page's catalog ID) and `limit` (1–33, with 0 or omission selecting 16). It returns
 `{ok: true, library: {version, catalog_digest, recommended_scope: "machine",
 available_features, items, more, next_after?}}`. Each item contains metadata without
 `content`: stable ID, kind, name, description, purpose, requiring release, content digest,
@@ -2688,8 +2689,13 @@ of items. Reads move no inbox read or acknowledgement marker and no memory curso
 - `POST /v1/decisions/create` takes `caller`, `reference` (1–32 characters of `A-Z`, `a-z`,
   `0-9` and `-`, unique), `title` (1–256 bytes), `kind` (`decision`, `task` or `fyi`, #537), optional
   `order` (integer), `where` (256 bytes), `agent_text` (8 KiB), `context` (16 KiB),
-  `recommendation` (8 KiB), `commands` (at most 8) and `recipients` (at most 32 names of at
-  most 256 bytes), and `key` (1–256 bytes) with `deadline`. A new item is `active` at
+  `recommendation` (8 KiB), `changes` (1024 bytes: earlier card references, record decisions,
+  or the literal `none`), `review` (`by`, `revision` and `result`), `commands` (at most 8) and
+  `recipients` (at most 32 names of at
+  most 256 bytes), and `key` (1–256 bytes) with `deadline`. A `decision` or `task` create with
+  an empty `context` is `context_required`. An empty `changes` is `changes_required`. An `fyi`
+  may leave both empty. A `review` that does not name the reader, the revision and the result
+  is stored as not reviewed. A new item is `active` at
   revision 1. A retry with the same key and request before the deadline returns the first
   result with `duplicate: true`, also when the store refuses new writes; the same key with
   another request is `idempotency_conflict`, a passed deadline `retry_deadline_expired`, and a
@@ -2709,6 +2715,11 @@ of items. Reads move no inbox read or acknowledgement marker and no memory curso
   same transaction; the verdict's deliveries do not change. The result is the full item at
   its new revision, with `form_notes` for the item's text as on a create, and the recipients
   note when the edit leaves `recipients` out of a `decision` or `task` item that has none.
+  Setting `context` or `changes` to empty on a `decision` or `task`, or changing the kind into
+  one of those with either field empty, is `context_required` or `changes_required`. An edit
+  that does not set those fields can still change a card stored before schema 43. An edit that
+  changes `title`, `where`, `agent_text`, `context`, `recommendation`, `changes` or `kind`, and
+  does not set a complete `review`, clears the stored review.
 - `POST /v1/decisions/list` takes `caller`, `filter` (`waiting`: active `decision` and
   `task` items; `active`, `returned`, `in_progress`, `archived`; or `mine`: items with a recipient name that is now the
   caller's peer name or the participant address it holds, also when the name did not resolve
@@ -2734,9 +2745,11 @@ of items. Reads move no inbox read or acknowledgement marker and no memory curso
 - `POST /v1/decisions/get` takes `caller` and `reference` and returns every field with
   `state`, `revision`, `author_family`, `author_name`, times, the last close (`closed_by`,
   `closed_at`, `outcome_note`), the current `verdict` with its snapshot and deliveries (or
-  `null`), `verdicts` (the number of verdicts in its history), and `runs` (up to 16 retained
+  `null`), `verdicts` (the number of verdicts in its history), `changes`, `review`, `prior`
+  (the approved recommendation of each card reference in `changes`; the literal `none` is not
+  a card), and `runs` (up to 16 retained
   command run records, newest first, when available on the local board). Linked replies
-  omit `runs`. A deep-archived reference is `deep_archived` with `details` `moved_at` and
+  omit `runs` and `prior`. A deep-archived reference is `deep_archived` with `details` `moved_at` and
   `restore`. An unknown reference is `not_found`. Recipients are resolved again on each read:
   `kind` `participant` (an address) or `peer` (a peer name), or `resolved: false` with
   `reason` `unknown_name`. A recipient
@@ -2976,7 +2989,7 @@ error is a result with `isError` and a JSON text `{"ok": false, "code": ...}`: t
 `details` of a work refusal. When the daemon or the MCP server states the rule that refused the
 call, such as `renew_for is 60 to 3600 seconds` or `missing argument work_id`, the result also
 carries it as `error` (at most 1 KiB). The tool schemas state the lease bounds (60 to 3,600
-seconds), work/message list limits (1 to 100), catalog list limit (maximum 32) and, for each
+seconds), work/message list limits (1 to 100), catalog list limit (maximum 33) and, for each
 `deadline` that goes with a `key`, its form: a Unix time in seconds, at most the 86,400 s
 idempotency horizon ahead, sent unchanged on each retry (#534). Every
 initialize response offers the catalog and its query paths; this informational offer

@@ -2,10 +2,13 @@ package core
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 
@@ -85,6 +88,82 @@ func TestDecisionCreateReceiptSurvivesTheUpgrade(t *testing.T) {
 	got, err := s.DecisionCreate(context.Background(), Key{"codex", session.ID}, "U-1", fields, "create-u1", deadline)
 	if err != nil || !got.Duplicate || got.Reference != "U-1" || got.Revision != 1 {
 		t.Fatalf("retry after the upgrade: %+v %v", got, err)
+	}
+}
+
+// schema42DecisionFingerprint is the hash a schema 42 daemon stored: DecisionFields had no
+// changes or review keys.
+func schema42DecisionFingerprint(reference string, f DecisionFields, deadline float64) string {
+	type oldFields struct {
+		Order          *int64    `json:"order"`
+		Title          *string   `json:"title"`
+		Where          *string   `json:"where"`
+		AgentText      *string   `json:"agent_text"`
+		Context        *string   `json:"context"`
+		Recommendation *string   `json:"recommendation"`
+		Kind           *string   `json:"kind"`
+		Commands       *[]string `json:"commands"`
+		Recipients     *[]string `json:"recipients"`
+	}
+	data, _ := json.Marshal(struct {
+		Reference string    `json:"reference"`
+		Fields    oldFields `json:"fields"`
+		Deadline  string    `json:"deadline"`
+	}{reference, oldFields{
+		f.Order, f.Title, f.Where, f.AgentText, f.Context, f.Recommendation, f.Kind, f.Commands, f.Recipients,
+	}, strconv.FormatFloat(deadline, 'g', -1, 64)})
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
+}
+
+// TestDecisionSchema42ReplayReturnsTheFirstResult: a decision create stored before schema 43,
+// with no changes field, still returns its receipt. It is not changes_required.
+func TestDecisionSchema42ReplayReturnsTheFirstResult(t *testing.T) {
+	root, err := platform.PrivateDir(filepath.Join(t.TempDir(), "state"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := sql.Open("sqlite", filepath.Join(root, "state.sqlite3"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.SetMaxOpenConns(1)
+	if _, err := db.Exec("PRAGMA auto_vacuum=INCREMENTAL"); err != nil {
+		t.Fatal(err)
+	}
+	if err := migrate(db, 0, 25); err != nil {
+		t.Fatal(err)
+	}
+	contextText := "kept fact"
+	fields := DecisionFields{Title: ptr("Upgrade"), Kind: ptr("decision"), Context: &contextText}
+	deadline := float64(time.Now().Unix() + 600)
+	if decisionFingerprint("U-42", fields, deadline) != schema42DecisionFingerprint("U-42", fields, deadline) {
+		t.Fatal("a request with no changes or review hashed differently from schema 42")
+	}
+	receipt, _ := json.Marshal(DecisionCreated{Reference: "U-42", Revision: 1, State: "active", Recipients: []DecisionRecipient{}})
+	if _, err := db.Exec(`INSERT INTO decision_items(reference,item_order,title,location,agent_text,context,recommendation,kind,state,
+		commands,revision,author_family,author_name,created_at,updated_at) VALUES ('U-42',0,'Upgrade','','','kept fact','','decision','active','[]',1,'codex','synthetic',1,1)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO decision_replays(family,caller_id,key,fingerprint,deadline,result) VALUES ('codex','synthetic-schema42','create-u42',?,?,?)`,
+		schema42DecisionFingerprint("U-42", fields, deadline), deadline, string(receipt)); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(filepath.Join(root, "state.sqlite3"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s, err := openStore(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.db.Close() })
+	session := join(t, s, "codex", "synthetic-schema42", "")
+	got, err := s.DecisionCreate(context.Background(), Key{"codex", session.ID}, "U-42", fields, "create-u42", deadline)
+	if err != nil || !got.Duplicate || got.Reference != "U-42" {
+		t.Fatalf("schema 42 retry: %+v %v", got, err)
 	}
 }
 

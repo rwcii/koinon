@@ -171,6 +171,38 @@ func TestBoardRemoteGetOmitsCommandRuns(t *testing.T) {
 	}
 }
 
+// A remote get of a card that names the pair does not include prior recommendations of
+// cards that do not name the pair.
+func TestBoardRemoteGetOmitsPrior(t *testing.T) {
+	_, a, b := pairedLinkHosts(t)
+	author := join(t, a.d.store, "claude", "synthetic-prior-author", "")
+	agent := joinAs(t, b.d.store, "codex", "synthetic-prior-reader", linkRepo(t, "prior"), "")
+	const secret = "Rotate the synthetic credential."
+	boardCard(t, a, author, "SECRET-1", DecisionFields{
+		Title: ptr("Local only"), Kind: ptr("decision"), Recommendation: ptr(secret),
+	})
+	mustVerdict(t, a.d.store, "SECRET-1", 1, "approved")
+	boardCard(t, a, author, "PUB-1", DecisionFields{
+		Title: ptr("Names beta"), Kind: ptr("decision"),
+		Changes:    ptr("SECRET-1"),
+		Recipients: &[]string{agent.Name + "@beta"},
+	})
+	local, err := a.d.store.DecisionGet(context.Background(), agentKey(author), "PUB-1")
+	if err != nil || len(local.Prior) != 1 || local.Prior[0].Reference != "SECRET-1" || local.Prior[0].Recommendation != secret {
+		t.Fatalf("local prior: %+v %v", local.Prior, err)
+	}
+	status, remote, code := boardPost(t, b, agent, "get", map[string]any{"reference": "PUB-1@alpha"})
+	if status != 200 || remote["reference"] != "PUB-1" {
+		t.Fatalf("remote get: %d %s %v", status, code, remote)
+	}
+	if prior, present := remote["prior"]; present {
+		t.Fatalf("remote get included prior: %v", prior)
+	}
+	if status, _, code = boardPost(t, b, agent, "get", map[string]any{"reference": "SECRET-1@alpha"}); status == 200 || code != "not_found" {
+		t.Fatalf("secret card: %d %s", status, code)
+	}
+}
+
 // Only the caller's own names count: another agent on beta, a card that names nobody on beta,
 // a same reference and verdict ID on beta's own board, and a recipient that an edit removed,
 // which keeps its earlier verdict from its snapshot, sees no live card and cannot acknowledge

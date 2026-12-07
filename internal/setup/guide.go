@@ -146,11 +146,13 @@ options can follow at the end, under **Other options:**.
   direction and what changes. Quote the maintainer only from the maintainer's own words.
   A decision or task card with an empty Context is refused.
 - Changes: the earlier card references or record decisions this card changes, or the literal
-  none. A decision or task card needs this field. The board shows it above the recommendation.
-  When it names an approved card, the board shows that card's approved recommendation beside
-  the new one.
-- Review: the reviewer's peer name, the reviewed card revision and the result. Empty means
-  not reviewed. File the card at once, then set review with decision_edit after the cold read.
+  none. The literal none is not an earlier card. A decision or task card needs this field on
+  create. The board shows it above the recommendation. When it names an approved card, the
+  board shows that card's approved recommendation beside the new one.
+- Review: the reviewer's peer name, the reviewed card revision and the result. Empty, or only
+  some of those, means not reviewed. An edit that changes the card text and does not set a
+  complete review clears the stored review. File the card at once, then set review with
+  decision_edit after the cold read.
 - Recommendation: the heading "## Recommendation:" and the action in one line, then in this
   order: **What:** the concrete change, its source and what gets recorded, with numbered steps
   when there are steps; **Why:** the defect or the goal, from the records (recommend the fix for
@@ -186,8 +188,9 @@ The decision_create and decision_edit field text gives this form at each write, 
 has form_notes when a decision card does not follow it: the context is not a list or is over
 2500 characters, the heading or a label is missing or out of order, Fix loop or On track does
 not start with one of its answers, or the recommendation is over 3000 characters (#635). A
-decision or task card with no recipients includes the author's participant address, or the
-author's peer name when that session has no address, so the verdict names a recipient. A note
+decision or task card that leaves its recipients out and has none gets a note too, because its
+verdict reaches only its author; send an empty list for a card that no other agent acts on
+(#805). A note
 does not refuse the card: correct the card with decision_edit.
 An item is active (waiting for a verdict), returned (the maintainer's feedback came back to
 its author: change the item as the feedback says with decision_edit, which makes it wait

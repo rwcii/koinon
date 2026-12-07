@@ -125,7 +125,7 @@ func remoteGet(ctx context.Context, q querier, pair string, names []string, refe
 	if n == 0 {
 		return DecisionItem{}, workError("not_found", "no decision item that names you has this reference")
 	}
-	return readDecisionItem(ctx, q, reference, false)
+	return readDecisionItem(ctx, q, reference, false, false)
 }
 
 // remoteList is one page of the cards that name one of names on the asking pair now, in item
