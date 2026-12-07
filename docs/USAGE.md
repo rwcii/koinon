@@ -923,12 +923,37 @@ cycle summary), run `koinon cycle-orient --as FAMILY:ID` or call MCP `context_cy
   fetch). Active subscriptions are persisted and restored best-effort on daemon restart without
   refusing startup; after a restart, check active subscriptions with MCP `monitor` action
   `list` or `koinon monitor list --as FAMILY:ID` and subscribe again if
-  missing:
+  missing. A team start stores the members it watches. Name peer names or participant addresses.
+  With no names, the members are the sessions that share the caller's launch ID. A
+  session that holds a participant address is stored as that address. An address
+  recorded for a repository the session has left is not that address. A pane alert
+  names that same address. A session with
+  no address is stored as its peer name. The subscription stores the session that
+  held each peer name. A session in the maintainer family is not a member. Naming
+  it returns `unknown_member`. A later session that receives
+  that peer name is not watched until start is run again. A stored participant address
+  follows the session that holds the address. A saved row with no members field is an
+  older row: restore fills that subscriber's launch cohort. When that session cannot be
+  read, restore drops that entry and keeps the other subscriptions. A cancelled call or
+  a busy database leaves the row for the next restore. An active sub-agent session can be
+  a member. A start with no members and no launch ID,
+  and a saved row whose member list is empty, watches nobody for `member_idle`,
+  `context_limit`, permission prompts, usage-limit dialogs, unsent input, or unchanged busy output until
+  start is run again. A session with no launch ID that names members does watch those members. Those alerts go only to subscribers that stored the member. `member_idle` is sent at most once per member for each subscriber in five minutes, including after a
+  daemon restart. A name that matches no active session is `unknown_member`, and a name
+  that matches more than one is `ambiguous_member`. A permission prompt goes only to
+  subscribers that stored the member. `koinon monitor reset` replaces only an unreadable
+  `monitor.subscriptions.v1` row with an empty row and records
+  `monitor_subscriptions_reset`. A missing or readable row is refused with
+  `monitor_row_not_unreadable` and left unchanged. Start and stop still refuse to replace
+  an unreadable row (#952, #946; PDR 002, Decision 5).
 
   ```sh
-  koinon monitor team start --as FAMILY:ID              # or: stop
+  koinon monitor team start [MEMBER ...] --as FAMILY:ID
+  koinon monitor team stop --as FAMILY:ID
   koinon monitor pr start OWNER/REPO NUMBER --as FAMILY:ID   # or: stop
   koinon monitor list --as FAMILY:ID
+  koinon monitor reset --as FAMILY:ID
   ```
 
 - **Diagnostics (`koinon doctor`, #911):** Inspect daemon health, Claude Code CLI version

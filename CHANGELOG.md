@@ -66,6 +66,39 @@ into a dated release section when promoted to `main`.
   `grok` and `agy` that you already set up; leave out a family that you do not use with
   Koinon, because setup also adds the Koinon server to it. Codex then asks you to trust its
   new hook.
+- A team monitor stores the members it watches: peer names or participant addresses given
+  to `koinon monitor team start`, or the sessions that share the subscriber's launch ID
+  when none are named. A session in that list that holds a participant address is
+  stored as that address. An address recorded for a repository the session has left
+  is not that address. A pane alert names that same address. A `member_idle` or
+  `context_limit` alert names it only while the session holds it. A session with no address is stored as its peer name and
+  the session that held it at start. A session in the maintainer family is not a
+  member. The MCP `monitor` tool omits `members` when the list is empty. A later
+  session that receives that peer name is not watched until start is run again. A stored
+  participant address follows the session that holds the address. A saved row with no
+  members field is an older row: restore fills that subscriber's launch cohort. When that
+  session cannot be read, restore drops that entry and keeps the other subscriptions.
+  A cancelled call or a busy database leaves the row for the next restore. An active
+  sub-agent session can be a member. A start with no members and no launch ID, and a
+  saved row whose member list is empty, watches nobody for
+  `member_idle`, `context_limit`, permission prompts, usage-limit dialogs, unsent input,
+  or unchanged busy output until start is run again. A session with no launch ID that
+  names members does watch those members. Those alerts go only to subscribers that stored the
+  member, and `member_idle` is sent at most once per member for each subscriber in five minutes, including
+  after a daemon restart and after another subscription is pruned.
+  The inbox row and that five-minute bound commit in one transaction. A failed bound
+  write stores neither, so the next busy-to-idle transition sends the alert.
+  Restore drops a stored bound later than the current time. A delivery does not
+  delete a newer bound. The MCP `monitor` tool takes `members` on team start and
+  the action `reset`, and each monitor result includes `team_members`. A release
+  that does not store these fields rewrites the row without them. The next restore
+  then fills the launch cohort.
+  A permission prompt goes only to a subscriber that stored the member. `koinon monitor reset` replaces an
+  unreadable `monitor.subscriptions.v1` row with an empty row and records
+  `monitor_subscriptions_reset`. A missing or readable row is refused with
+  `monitor_row_not_unreadable` and left unchanged. Start and stop still refuse to replace
+  an unreadable row. A usage error from `koinon monitor` is returned before the state
+  directory is read, so a relative `XDG_STATE_HOME` does not replace that error (#952, #946).
 
 ## 2026-12-05 — Push monitors, update notices, and preflight review reuse
 

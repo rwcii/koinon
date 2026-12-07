@@ -79,8 +79,18 @@ Every Koinon monitor uses push wakes — permission prompts, CI and check result
 a member going idle or reaching its context limit, usage-limit or model dialogs, unsent
 input, and unchanged busy output (`unchanged_output`; PDR 002, Decision 5; #892). Do not build a timed polling loop or a timed model wake.
 
-1. At the start of coordination, subscribe to your repository's team alerts with the `monitor`
-   tool (`action: "start"`, `kind: "team"`) or `koinon monitor team start --as FAMILY:ID`.
+1. At the start of coordination, subscribe with the `monitor` tool (`action: "start"`,
+   `kind: "team"`) or `koinon monitor team start --as FAMILY:ID`. With no members, the stored
+   list is the sessions that share your launch ID. A session that holds a participant
+   address is stored as that address. A session with no address is stored as its peer
+   name. A launch belongs to one family, so pass
+   each other member's participant address or peer name in `members`, or as
+   `koinon monitor team start MEMBER ... --as FAMILY:ID`, to watch that session. The
+   subscription stores the session that held a peer name. A later session that receives
+   that peer name is not watched until you start again. A participant address follows the
+   session that holds it, including after that member's context cycle. `member_idle`,
+   `context_limit`, permission prompts, usage-limit dialogs, unsent input, and unchanged busy output go only to
+   subscribers that stored the member.
 2. Hooks report permission waits first (such as Claude Code's `Notification` hook,
    `koinon hook claude-notification`). For families whose hooks do not report permission
    waits, and for dialogs, unsent input, and unchanged busy output, Koinon's daemon runs the out-of-model
@@ -97,6 +107,7 @@ input, and unchanged busy output (`unchanged_output`; PDR 002, Decision 5; #892)
    `koinon monitor list --as FAMILY:ID`, and subscribe again when a subscription is missing.
    Restore is best effort (PDR 002, Decision 5; #941). If resubscription fails, report the error that start returns.
    A persistently unreadable saved row stays unchanged, and start returns that restore error instead of replacing the row.
+   `koinon monitor reset --as FAMILY:ID` replaces only that unreadable row. A missing or readable row is refused and left unchanged.
 5. When coordination stops, unsubscribe with `monitor` (`action: "stop"`, `kind: "team"`) or
    `koinon monitor team stop --as FAMILY:ID`.
 

@@ -295,13 +295,33 @@ while fresh and for the current published name.
 ## Push monitors
 - Every Koinon monitor uses push wakes (system_kind "pane_alert" in your inbox) with no
   timed model wakes (PDR 002, Decision 5).
-- Subscribe with the monitor tool (action "start"|"stop"|"list", kind "team"|"pr"); on the
-  command path (DeepSeek):
-    koinon monitor team start --as FAMILY:ID
+- Subscribe with the monitor tool (action "start"|"stop"|"list"|"reset", kind "team"|"pr",
+  optional members) or:
+    koinon monitor team start [MEMBER ...] --as FAMILY:ID
     koinon monitor team stop --as FAMILY:ID
     koinon monitor pr start OWNER/REPO NUMBER --as FAMILY:ID
     koinon monitor pr stop OWNER/REPO NUMBER --as FAMILY:ID
     koinon monitor list --as FAMILY:ID
+    koinon monitor reset --as FAMILY:ID
+- A team start with no members watches the sessions that share your launch ID. A session
+  that holds a participant address is stored as that address. An address recorded
+  for a repository the session has left is not that address. A pane alert names that
+  same address. A session with no address
+  is stored as its peer name. Name peer
+  names or participant addresses to watch those sessions. The subscription stores the
+  session that held each peer name. A later session that receives that peer name is not
+  watched until you start again. A participant address follows the session that holds it.
+  member_idle, context_limit, permission prompts, usage-limit dialogs, unsent input, and
+  unchanged busy output go only to subscribers that stored the member. member_idle is sent
+  at most once per member for each subscriber in five minutes, including after a restart.
+  A permission prompt goes only to a subscriber that stored the member. A saved row with no members field is an older
+  row: restore fills the launch cohort. When that session cannot be read, restore drops
+  that entry and keeps the other subscriptions. A cancelled call or a busy database
+  leaves the row for the next restore. An active sub-agent session can be a member. A row that
+  lists no members watches nobody for those alerts until you start again. A start with no
+  members and no launch ID watches nobody. Named members are watched either way. koinon monitor reset --as FAMILY:ID replaces
+  only an unreadable monitor.subscriptions.v1 row with an empty row. A missing or readable
+  row is refused and left unchanged, and start and stop do not replace an unreadable row.
 - Hooks report permission waits first (koinon hook claude-notification for Claude Code).
   Families without a permission hook use Koinon's host-side pane watcher fallback, which
   also watches for usage-limit/model dialogs, debounced unsent input, and busy stalls.
