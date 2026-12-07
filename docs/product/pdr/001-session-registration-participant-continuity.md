@@ -229,13 +229,16 @@ refusal of Grok sub-agent calls (#254 chunk 02).
 | OpenCode | Child session runs under the parent host with its own `sessionID` (`koinon_session`) and non-empty `session.parent_id` in `opencode.db` | New peer marked `subagent: true` (#935) | Succession refused with `subagent`; parent keeps address |
 | DeepSeek | Registers by CLI (`--as deepseek:$DSH_SESSION_ID`) with no host process record (`start == 0`); `launch` and `subagent` flags are refused (Decision 1, #493) | Unlinked hostless session (not named by any managed cycle's `hostlessCycleLink`) | Succession refused with `no_host`; cannot take an address |
 
-**Provenance:** Shipped in PR #263 (merge commit fec77b1) and PR #266 (merge commit 1eaa7e0);
-no maintainer decision found. The plan states it as acceptance criterion 1 after a live check
-found that each Codex sub-agent registered as its own session. Grok: Robert Capps, 2026-10-12:
-"your Gate B for Grok #254 recommendation is approved." (#254 comment 6118290944), approving
-parent-scoped attribution with no default sub-agent ban. Codex sub-agents: Robert Capps,
-2026-10-12: "a, next item", keeping the own peer name with no participant over counting the
-sub-agent's calls as its parent's ([#306 comment 6118909834](https://github.com/rwcii/koinon/issues/306#issuecomment-6118909834)).
+**Provenance:** Initial Codex sub-agent detection shipped in PR #263 (merge commit fec77b1) and
+PR #266 (merge commit 1eaa7e0), where the plan stated it as acceptance criterion 1 after a live
+check found that each Codex sub-agent registered as its own session. Grok: Robert Capps,
+2026-10-12: "your Gate B for Grok #254 recommendation is approved." (#254 comment 6118290944),
+approving parent-scoped attribution with no default sub-agent ban. Codex sub-agents: Robert
+Capps, 2026-10-12: "a, next item", keeping the own peer name with no participant over counting
+the sub-agent's calls as its parent's ([#306 comment 6118909834](https://github.com/rwcii/koinon/issues/306#issuecomment-6118909834)).
+Antigravity and OpenCode sub-agent detection (#934, #935): Robert Capps, 2026-12-06,
+"yes, this is correct.", approving sprint acceptance 5 ("A sub-agent of any family never takes
+its parent's participant address.") in `docs/sprints/2026-12-06-unattended-agents/decision.md`.
 
 ### Alternatives Considered
 
@@ -454,6 +457,4 @@ roles and succession evidence remain shipped behavior without a maintainer decis
 | 2026-10-25 | Decisions 1 and 3: the DeepSeek, `grok_leader_mode` and role syntax refusals are described as code behavior; the "maintainer-assigned" role text is replaced (#487) |
 | 2026-10-26 | Decision 1: the maintainer kept the DeepSeek `launch`/`subagent` refusal (493-3) and the `grok_leader_mode` refusal (493-2) (#493) |
 | 2026-11-23 | Decision 3: Orca launches always pass `--role` with the pair (#795) |
-| 2026-12-04 | Decision 2: detect Antigravity sub-agents from `conversation_summaries.db` so a sub-agent registers with `subagent: true` and never takes its parent's participant address (#934) |
-| 2026-12-04 | Decision 2: detect OpenCode child sessions from `opencode.db` so a child session registers with `subagent: true` and never takes its parent's participant address (#935) |
-| 2026-12-07 | Decision 2: record the six-family sub-agent check (Claude, Codex, Grok, agy, OpenCode, DeepSeek) for sprint chunk 05 |
+| 2026-12-07 | Decision 2: detect Antigravity sub-agents from `conversation_summaries.db` (#934), detect OpenCode child sessions from `opencode.db` (#935), and record the six-family sub-agent check (Claude, Codex, Grok, agy, OpenCode, DeepSeek) for sprint chunk 05 |

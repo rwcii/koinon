@@ -2,6 +2,7 @@ package setup
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -410,6 +411,20 @@ try {
 	if ok, msg, args := runPlugin("koinon_peers", "ses_registered", addr); !ok || args["koinon_session"] != "ses_registered" {
 		t.Fatalf("koinon_peers: ok=%v msg=%q args=%v", ok, msg, args)
 	}
+	// Non-loopback daemon address: refused locally with no request sent.
+	if ok, msg, _ := runPlugin("question", "ses_registered", "example.com:47671"); !ok {
+		t.Fatalf("non-loopback daemon address denied question: %q", msg)
+	}
+	// Non-private secret file (group/other readable): refused locally with no request sent.
+	badState := t.TempDir()
+	if err := os.WriteFile(filepath.Join(badState, "secret"), []byte(secret), 0644); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(node, runner, pluginPath, "question", "ses_registered")
+	cmd.Env = append(os.Environ(), "KOINON_STATE_DIR="+badState, "KOINON_DAEMON_ADDRESS="+addr)
+	if out, err := cmd.CombinedOutput(); err != nil || !strings.Contains(string(out), `"ok":true`) {
+		t.Fatalf("non-private secret file: err=%v out=%s", err, out)
+	}
 	// Unreachable daemon: question tool is allowed (fail-open).
 	server.Close()
 	if ok, msg, _ := runPlugin("question", "ses_registered", addr); !ok {
@@ -420,5 +435,23 @@ try {
 	defer mu.Unlock()
 	if len(bodies) != 2 {
 		t.Fatalf("expected 2 registered checks, got %d: %+v", len(bodies), bodies)
+	}
+}
+
+func TestRemoveLegacyOpenCodePlugin(t *testing.T) {
+	root := t.TempDir()
+	pluginPath := filepath.Join(root, "plugins", "koinon-identity.js")
+	if err := os.MkdirAll(filepath.Dir(pluginPath), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(pluginPath, []byte(openCodeIdentityOnlyPluginSource), 0600); err != nil {
+		t.Fatal(err)
+	}
+	report, err := Remove(context.Background(), Options{Family: "opencode", Binary: "/opt/koinon", Opencode: root})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(pluginPath); !os.IsNotExist(err) {
+		t.Fatalf("legacy plugin still present: %v (report %+v)", err, report)
 	}
 }

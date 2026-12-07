@@ -618,7 +618,7 @@ as rule 1 above says.
 | Claude Code | `AskUserQuestion` | `PreToolUse` group in `settings.json`, `koinon hook claude-ask` | Claude Code hooks documentation; `internal/setup/ask_hook_test.go` |
 | Codex CLI 0.174.0 | `request_user_input`, `request_user_input_async` | `PreToolUse` group in `hooks.json`, `koinon hook codex-ask` | Codex `rust-v0.174.0` source, `codex-rs/core/src/tools/registry.rs` and `handlers/request_user_input*.rs`; Codex hooks documentation, PreToolUse |
 | Grok Build 1.0.104 | `ask_user_question` | `PreToolUse` group in `~/.grok/hooks/koinon.json`, `koinon hook grok-ask`; input `sessionId` | Grok user guide `10-hooks.md` (hook files, matcher syntax, input fields, deny output) and `26-config-reference.md` (`features.ask_user_question`) |
-| OpenCode 1.18.35 | `question` | the Koinon plugin's `tool.execute.before` | The names in the installed 1.18.35 binary; the hook and its test come in a later change |
+| OpenCode 1.18.35 | `question` | the Koinon plugin's `tool.execute.before` | The names in the installed 1.18.35 binary; implemented in `openCodePluginSource` (`internal/setup/setup.go`) and tested in `TestOpenCodeQuestionPlugin` (`internal/setup/ask_hook_test.go`) |
 | Antigravity CLI 1.5.25 | `ask_question` | `PreToolUse` group in Koinon's entry of `~/.gemini/config/hooks.json`, `koinon hook agy-ask`; input `conversationId` and `toolCall` | agy built-in documentation `antigravity-cli/builtin/skills/agy-customizations/docs/hooks.md` and its tool declarations, read by the agy session |
 | DeepSeek | not checked | not checked | The harness is not on the development computer (#962) |
 
@@ -667,3 +667,4 @@ questions and continue the work that can proceed (#870).
 | 2026-12-03 | Decision 3: record Codex command review outcomes for an approved source transfer and a reviewed-head merge (#893) |
 | 2026-12-04 | Decision 3: describe how the executor uses the same-user boundary for GitHub writes and records caller attribution (#860) |
 | 2026-12-06 | Decision 5: the rule in view at each step: skill lines, pickup repeat, verdict next steps, question-tool hooks (#957) |
+| 2026-12-07 | Decision 5: delivered OpenCode's `question` hook in `plugins/koinon-identity.js` (`tool.execute.before`) and `TestOpenCodeQuestionPlugin` (#957) |

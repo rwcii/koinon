@@ -552,11 +552,51 @@ export const KoinonIdentity = async () => ({
 // Decision 5).
 const openCodePluginSource = `// Managed by koinon setup opencode. It names the calling session on Koinon tool calls
 // and directs registered sessions to put maintainer questions on the decision board.
-import { readFileSync } from "node:fs"
+import { lstatSync, readFileSync } from "node:fs"
+import { request as httpRequest } from "node:http"
 import { homedir } from "node:os"
 import { isAbsolute, join, resolve } from "node:path"
 
 const BOARD_REASON = "` + askHookReason + `"
+
+function readPrivateFile(path) {
+  let st
+  try {
+    st = lstatSync(path)
+  } catch (err) {
+    if (err && err.code === "ENOENT") return { missing: true }
+    return null
+  }
+  if (!st.isFile() || st.isSymbolicLink()) return null
+  if (typeof process.getuid === "function" && st.uid !== process.getuid()) return null
+  if ((st.mode & 0o077) !== 0) return null
+  try {
+    return { text: readFileSync(path, "utf8") }
+  } catch {
+    return null
+  }
+}
+
+function parseLoopbackAddress(raw) {
+  let host = ""
+  let portText = ""
+  if (raw.startsWith("[")) {
+    const end = raw.indexOf("]:")
+    if (end < 0) return null
+    host = raw.slice(1, end)
+    portText = raw.slice(end + 2)
+  } else {
+    const colon = raw.lastIndexOf(":")
+    if (colon < 0 || raw.indexOf(":") !== colon) return null
+    host = raw.slice(0, colon)
+    portText = raw.slice(colon + 1)
+  }
+  if (host !== "127.0.0.1" && host !== "::1") return null
+  if (!/^\d+$/.test(portText)) return null
+  const port = Number(portText)
+  if (!Number.isInteger(port) || port < 1 || port > 65535) return null
+  return { host, port }
+}
 
 function koinonDaemonConfig() {
   const envState = process.env.KOINON_STATE_DIR || ""
@@ -567,14 +607,10 @@ function koinonDaemonConfig() {
     if (!isAbsolute(base)) return null
     state = join(base, "koinon", "go")
   }
-  let secret
-  try {
-    secret = readFileSync(join(state, "secret"), "utf8")
-  } catch {
-    return null
-  }
-  if (!/^[0-9a-fA-F]{64}$/.test(secret)) return null
-  let address = ""
+  const secretFile = readPrivateFile(join(state, "secret"))
+  if (!secretFile || secretFile.missing) return null
+  if (!/^[0-9a-fA-F]{64}$/.test(secretFile.text)) return null
+  let target = null
   const envAddr = process.env.KOINON_DAEMON_ADDRESS || ""
   if (envAddr) {
     let defaultState = envState
@@ -584,44 +620,80 @@ function koinonDaemonConfig() {
       if (isAbsolute(base)) defaultState = join(base, "koinon", "go")
     }
     if (defaultState && resolve(defaultState) === resolve(state)) {
-      address = envAddr
+      target = parseLoopbackAddress(envAddr)
+      if (!target) return null
     }
   }
-  if (!address) {
+  if (!target) {
     let port = 47671
-    try {
-      const raw = readFileSync(join(state, "port"), "utf8").replace(/\n$/, "")
+    const portFile = readPrivateFile(join(state, "port"))
+    if (!portFile) return null
+    if (!portFile.missing) {
+      const raw = portFile.text.replace(/\n$/, "")
       if (!/^\d+$/.test(raw)) return null
       port = Number(raw)
       if (!Number.isInteger(port) || port < 1 || port > 65535) return null
-    } catch (err) {
-      if (err && err.code !== "ENOENT") return null
     }
-    address = ` + "`127.0.0.1:${port}`" + `
+    target = { host: "127.0.0.1", port }
   }
-  return { address, secret }
+  return { host: target.host, port: target.port, secret: secretFile.text }
 }
 
-async function isRegistered(sessionID) {
-  if (!sessionID || typeof sessionID !== "string") return false
+function isRegistered(sessionID) {
+  if (!sessionID || typeof sessionID !== "string") return Promise.resolve(false)
   const cfg = koinonDaemonConfig()
-  if (!cfg) return false
-  try {
-    const res = await fetch(` + "`http://${cfg.address}/v1/sessions/registered`" + `, {
-      method: "POST",
-      headers: {
-        Authorization: ` + "`Bearer ${cfg.secret}`" + `,
-        "Content-Type": "application/json",
+  if (!cfg) return Promise.resolve(false)
+  const payload = JSON.stringify({ family: "opencode", session_id: sessionID })
+  return new Promise((done) => {
+    let settled = false
+    const finish = (v) => {
+      if (!settled) {
+        settled = true
+        done(v)
+      }
+    }
+    const req = httpRequest(
+      {
+        host: cfg.host,
+        port: cfg.port,
+        path: "/v1/sessions/registered",
+        method: "POST",
+        headers: {
+          Authorization: ` + "`Bearer ${cfg.secret}`" + `,
+          "Content-Type": "application/json",
+          "Content-Length": Buffer.byteLength(payload),
+        },
+        timeout: 1000,
       },
-      body: JSON.stringify({ family: "opencode", session_id: sessionID }),
-      signal: AbortSignal.timeout(1000),
+      (res) => {
+        if (res.statusCode !== 200) {
+          res.resume()
+          finish(false)
+          return
+        }
+        let body = ""
+        res.setEncoding("utf8")
+        res.on("data", (chunk) => {
+          if (body.length < 4096) body += chunk
+        })
+        res.on("end", () => {
+          try {
+            const data = JSON.parse(body)
+            finish(Boolean(data && data.registered))
+          } catch {
+            finish(false)
+          }
+        })
+        res.on("error", () => finish(false))
+      },
+    )
+    req.on("timeout", () => {
+      req.destroy()
+      finish(false)
     })
-    if (!res.ok) return false
-    const data = await res.json()
-    return Boolean(data && data.registered)
-  } catch {
-    return false
-  }
+    req.on("error", () => finish(false))
+    req.end(payload)
+  })
 }
 
 export const KoinonIdentity = async () => ({

@@ -481,7 +481,7 @@ after /clear the new thread reads it. Other wakes use codex queue; for the addre
 wait from a /clear until the new thread's first turn (codex_thread_unproven).
 A managed context cycle (Managed cycle reporting) enters /clear, /status and $koinon-pickup
 in this pane; the new thread then takes the address (cycle_reset) and reports the pickup.
-Sub-agent threads get peer names, are listed with subagent: true and never hold an alias.
+Sub-agents (Codex threads, Antigravity conversations, and OpenCode child sessions) get peer names, are listed with subagent: true and never hold an alias.
 ### Recommended permissions
 In $CODEX_HOME/config.toml (default ~/.codex/config.toml), merge into the existing table:
   [mcp_servers.koinon]
@@ -583,13 +583,17 @@ https://github.com/rwcii/koinon/blob/develop/docs/PERMISSIONS.md#antigravity-cli
 `,
 	"opencode": `
 ## OpenCode
-Koinon knows each OpenCode session through the Koinon plugin that koinon setup opencode
-installs; without it the tools refuse the call. Setup writes the koinon server into OpenCode's
+Koinon knows each OpenCode session through the Koinon plugin (plugins/koinon-identity.js) that
+koinon setup opencode installs; without it the tools refuse the call. The same plugin denies
+OpenCode's question tool for sessions registered with Koinon via /v1/sessions/registered,
+directing maintainer questions to decision_create. Setup writes the koinon server into OpenCode's
 global configuration: mcp.koinon with OpenCode 1 (checked with 1.18.35), mcp.servers.koinon
 with OpenCode 2 (checked with 2.3.0). Start OpenCode through koinon opencode for
 participant features and its wake endpoint. A direct opencode start registers as a plain
 peer using the plugin's native identity. It has no automatic wake because it has no launcher
 wake endpoint; read waiting messages with inbox.
+OpenCode child sessions (non-empty parent_id in opencode.db) register with subagent: true and
+never hold a participant address.
 A session started through koinon opencode shows its model and context use in peer_status and
 on the dashboard: the daemon reads them from this session's own OpenCode server, never its
 message text.

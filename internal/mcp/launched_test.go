@@ -167,7 +167,8 @@ INSERT INTO conversation_summaries (conversation_id, agent_name, parent_conversa
 	('synthetic-agy-parent', '', '', 0),
 	('synthetic-agy-sub-summary', 'research', 'synthetic-agy-parent', 1);
 INSERT INTO conversation_parents (conversation_id, parent_id) VALUES
-	('synthetic-agy-sub-parents', 'synthetic-agy-parent');
+	('synthetic-agy-sub-parents', 'synthetic-agy-parent'),
+	('synthetic-agy-sub-libstate', 'synthetic-agy-parent');
 `
 	if _, err := db.Exec(schema); err != nil {
 		db.Close()
@@ -197,6 +198,7 @@ INSERT INTO conversation_parents (conversation_id, parent_id) VALUES
 	}{
 		{"synthetic-agy-sub-summary", "library_read", map[string]any{"item_id": "skill.pickup"}},
 		{"synthetic-agy-sub-parents", "peers", map[string]any{}},
+		{"synthetic-agy-sub-libstate", "library_state", map[string]any{}},
 	} {
 		subMeta := map[string]any{"antigravity.google/conversation_id": sub.id}
 		if reply, isError := h.tool(sub.tool, sub.args, subMeta); isError {
@@ -250,7 +252,8 @@ CREATE TABLE session (
 );
 INSERT INTO session (id, project_id, parent_id, slug, directory, title, version, agent, time_created, time_updated) VALUES
 	('ses_synthetic_parent', 'proj1', NULL, 'parent', '/repo', 'Parent', '1.18.35', 'build', 1, 1),
-	('ses_synthetic_child', 'proj1', 'ses_synthetic_parent', 'child', '/repo', 'Child', '1.18.35', 'explore', 2, 2);
+	('ses_synthetic_child', 'proj1', 'ses_synthetic_parent', 'child', '/repo', 'Child', '1.18.35', 'explore', 2, 2),
+	('ses_synthetic_child_libstate', 'proj1', 'ses_synthetic_parent', 'child2', '/repo', 'Child2', '1.18.35', 'explore', 3, 3);
 `
 	if _, err := db.Exec(schema); err != nil {
 		db.Close()
@@ -277,8 +280,12 @@ INSERT INTO session (id, project_id, parent_id, slug, directory, title, version,
 	if reply, isError := h.tool("library_read", childArgs, nil); isError {
 		t.Fatalf("child library_read: %v", reply)
 	}
+	libStateArgs := map[string]any{openCodeField: "ses_synthetic_child_libstate"}
+	if reply, isError := h.tool("library_state", libStateArgs, nil); isError {
+		t.Fatalf("child library_state: %v", reply)
+	}
 	for _, s := range h.sessions() {
-		sub := s.ID == "ses_synthetic_child"
+		sub := strings.HasPrefix(s.ID, "ses_synthetic_child")
 		if s.Subagent != sub || (sub && s.Alias != "") || (!sub && s.Alias == "") {
 			t.Fatalf("session %+v", s)
 		}
