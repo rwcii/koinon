@@ -554,31 +554,36 @@ A cycled agent resumes with its participant address, claims and handoff.
   Checking the blocking fact moves work forward without repeating a review. Scope is the
   coordinator skill. Each project's publication and approval rules still apply.
 
-**Team members and a reset for an unreadable subscription row (#952, #946).**
+**Team members and a reset for an unreadable subscription row (#952, #946 — agents' design).**
 
 - **Source and context:** Robert Capps, 2026-12-06, at a terminal, recorded on the board as
   an fyi card. The sprint decision in
   `docs/sprints/2026-12-06-unattended-agents/decision.md` is "yes, this is correct."
-  One of its five groups is "monitors are correct (#952, #946)". Acceptance 6 is: the team
+  That approves the five scope groups. Acceptance 6 and the definition of done say the team
   monitor alerts only on the team's members, at a bounded rate, and a bad subscription row
-  has a documented reset. The team monitor was alerting on sessions of other teams, with no
-  rate limit, and one bad stored row stopped every monitor change.
-- **Decision:** `koinon monitor team start` and the `monitor` tool take members as participant
-  addresses or peer names. With no members, the stored list is the peer names of the active
-  sessions that share the subscriber's launch ID. An empty launch ID stores an empty list.
-  The subscription stores that list. A saved row with no `members` field restores as an empty
-  list: it watches nobody for `member_idle` and `context_limit` until start is run again.
-  `member_idle` is sent only to a subscriber that stored the member, and at most once for
-  that member in five minutes. A failed first send can be retried inside that window.
-  Permission-prompt pane watches stay repository-wide. `koinon monitor reset` replaces only
-  an unreadable `monitor.subscriptions.v1` row with an empty object, records
-  `monitor_subscriptions_reset`, and leaves a missing or readable row unchanged. Start and
-  stop still refuse to replace an unreadable row.
+  has a documented reset. The roster rule in that definition of done is: start takes
+  participant addresses or peer names, and with none the members are the sessions that share
+  the subscriber's launch ID. The mechanism below is the agents' design for that rule.
+- **Agents' design:** The subscription stores the resolved list. An empty launch ID stores
+  an empty list. A saved row with no `members` field restores as an empty list and watches
+  nobody for `member_idle`, `context_limit`, usage-limit dialogs, unsent input, or unchanged
+  busy output until start is run again. Those alerts go only to a subscriber that stored the
+  member. Permission-prompt pane watches stay repository-wide. `member_idle` is sent at most
+  once for that member in five minutes. The inbox row and the bound commit in one transaction,
+  and the bound is restored after a restart and after a subscription prune. A failed bound
+  write stores neither, so the next busy-to-idle transition can retry inside the window.
+  A name must match one active session: `unknown_member` or `ambiguous_member`. A stored peer
+  name does not follow a later session that receives that name. `koinon monitor reset`
+  replaces only an unreadable `monitor.subscriptions.v1` row with an empty object and records
+  `monitor_subscriptions_reset`. A missing or readable row is refused with
+  `monitor_row_not_unreadable` and left unchanged. Start and stop still refuse to replace an
+  unreadable row. The coordinate skill keeps `koinon monitor team start --as FAMILY:ID` and
+  says that this form watches the launch cohort, and that named members watch those sessions.
 - **Reason and scope:** A coordinator's monitor was waking on another team's sessions, and
   a repeated idle alert had no bound. Replacing a readable row would drop subscriptions that
-  restore can still use. Scope is the monitor API, the daemon's team alerts, and the
-  `koinon monitor` usage. The coordinate skill's existing `koinon monitor team start` line
-  stays as it is.
+  restore can still use. Watching every session in the repository would restore that defect.
+  Scope is the monitor API, the daemon's team alerts, the `koinon monitor` usage, and the
+  coordinate skill's description of that command.
 
 ---
 
@@ -629,4 +634,4 @@ current practice. This record remains a draft.
 | 2026-12-04 | Decision 5: record Robert Capps's 2026-12-04 20:58:00 UTC approval to ship the PR/CI, member-idle, and context-limit push wakes in this bundle, ending the 2026-12-03 07:59 deferral for these three monitors (#892) |
 | 2026-12-05 | Decision 5: record agents' design for persisted, lifetime-token-fenced push-monitor subscriptions (`settings` `monitor.subscriptions.v1`, schema 42, removal on `Store.deleteSession`) and deduplicated `pr_error` fetch notices (#941) |
 | 2026-12-05 | Decision 5: record best-effort push-monitor restore, including an unreadable `monitor.subscriptions.v1` row that stays unchanged and does not block registration or session deletion, and lazy mint of an empty `lifetime_token` on the next registration or monitor operation (#941) |
-| 2026-12-06 | Decision 5: a team monitor stores its members and alerts only on them, at most one `member_idle` per member in five minutes; `koinon monitor reset` replaces only an unreadable `monitor.subscriptions.v1` row (#952, #946) |
+| 2026-12-06 | Decision 5: record agents' design for a team monitor that stores its members and alerts only on them, at most one `member_idle` per member in five minutes, and for `koinon monitor reset` replacing only an unreadable `monitor.subscriptions.v1` row (#952, #946) |

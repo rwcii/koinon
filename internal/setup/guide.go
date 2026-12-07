@@ -304,14 +304,13 @@ while fresh and for the current published name.
     koinon monitor list --as FAMILY:ID
     koinon monitor reset --as FAMILY:ID
 - A team start with no members watches the sessions that share your launch ID. Name peer
-  names or participant addresses to watch those sessions. member_idle and context_limit go
-  only to subscribers that stored the member. member_idle is sent at most once per member
-  in five minutes, including after a restart. Usage-limit dialogs, unsent input, and
-  unchanged busy output follow that member list. Permission prompts stay repository-wide.
-  A saved row with no members watches nobody for those two alerts until
-  you start again. koinon monitor reset replaces only an unreadable
-  monitor.subscriptions.v1 row with an empty row. A readable row stays, and start and stop
-  do not replace it.
+  names or participant addresses to watch those sessions. member_idle, context_limit,
+  usage-limit dialogs, unsent input, and unchanged busy output go only to subscribers that
+  stored the member. member_idle is sent at most once per member in five minutes, including
+  after a restart. Permission prompts stay repository-wide. A saved row with no members
+  watches nobody for those alerts until you start again. koinon monitor reset replaces
+  only an unreadable monitor.subscriptions.v1 row with an empty row. A missing or readable
+  row is refused and left unchanged, and start and stop do not replace an unreadable row.
 - Hooks report permission waits first (koinon hook claude-notification for Claude Code).
   Families without a permission hook use Koinon's host-side pane watcher fallback, which
   also watches for usage-limit/model dialogs, debounced unsent input, and busy stalls.

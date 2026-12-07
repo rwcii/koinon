@@ -192,7 +192,7 @@ func pruneMonitorSubscriptionsTx(ctx context.Context, tx *sql.Tx, k Key, keepRep
 	if !changed {
 		return nil
 	}
-	data, err := json.Marshal(persistedMonitorSubscriptions{Team: team, PR: prs})
+	data, err := json.Marshal(persistedMonitorSubscriptions{Team: team, PR: prs, Idle: saved.Idle})
 	if err != nil {
 		return err
 	}
@@ -737,13 +737,13 @@ func (s *Store) resetMonitorSubscriptionsLocked(ctx context.Context) error {
 	err := s.db.QueryRowContext(ctx, `SELECT value FROM settings WHERE name=?`, monitorSubscriptionsSetting).Scan(&raw)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
-		return Refusal{Code: "monitor_row_readable", Message: "reset replaces only an unreadable monitor.subscriptions.v1 row"}
+		return Refusal{Code: "monitor_row_not_unreadable", Message: "reset replaces only an unreadable monitor.subscriptions.v1 row"}
 	case err != nil:
 		return err
 	}
 	var saved persistedMonitorSubscriptions
 	if json.Unmarshal([]byte(raw), &saved) == nil {
-		return Refusal{Code: "monitor_row_readable", Message: "reset replaces only an unreadable monitor.subscriptions.v1 row"}
+		return Refusal{Code: "monitor_row_not_unreadable", Message: "reset replaces only an unreadable monitor.subscriptions.v1 row"}
 	}
 	data, err := json.Marshal(persistedMonitorSubscriptions{})
 	if err != nil {
@@ -918,9 +918,18 @@ func (s *Store) subscriberWatchesMember(subscriber Key, member watchedMember) bo
 	return false
 }
 
+func (s *Store) forgetExpiredIdleLocked(now time.Time) {
+	for k, at := range s.monitor.idleAlertAt {
+		if !now.Before(at.Add(memberIdleAlertWindow)) {
+			delete(s.monitor.idleAlertAt, k)
+		}
+	}
+}
+
 func (s *Store) memberIdleOpen(recipient, member Key, now time.Time) bool {
 	s.monitor.mu.Lock()
 	defer s.monitor.mu.Unlock()
+	s.forgetExpiredIdleLocked(now)
 	at, ok := s.monitor.idleAlertAt[paneAlertKey{recipient: recipient, member: member, kind: paneAlertMemberIdle}]
 	if !ok {
 		return true
@@ -982,6 +991,7 @@ func (s *Store) rememberIdleBoundLocked(recipient, member Key, now time.Time) {
 	if s.monitor.idleAlertAt == nil {
 		s.monitor.idleAlertAt = map[paneAlertKey]time.Time{}
 	}
+	s.forgetExpiredIdleLocked(now)
 	s.monitor.idleAlertAt[paneAlertKey{recipient: recipient, member: member, kind: paneAlertMemberIdle}] = now
 }
 

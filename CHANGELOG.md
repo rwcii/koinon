@@ -27,16 +27,17 @@ into a dated release section when promoted to `main`.
 - A team monitor stores the members it watches: peer names or participant addresses given
   to `koinon monitor team start`, or the sessions that share the subscriber's launch ID
   when none are named. A session with no launch ID, and a saved row with no members field,
-  watches nobody for `member_idle` and `context_limit` until start is run again. Those
-  alerts go only to subscribers that stored the member, and `member_idle` is sent at most
-  once per member in five minutes, including after a daemon restart. The inbox row and
-  that five-minute bound commit in one transaction. A failed bound write stores neither,
-  so the next busy-to-idle transition sends the alert. Usage-limit dialogs,
-  unsent input, and unchanged busy output follow that same member list. Permission-prompt
-  watches stay repository-wide. `koinon monitor reset` replaces an unreadable
-  `monitor.subscriptions.v1` row with an empty row and records
-  `monitor_subscriptions_reset`. A missing or readable row is left unchanged. Start and
-  stop still refuse to replace an unreadable row (#952, #946).
+  watches nobody for `member_idle`, `context_limit`, usage-limit dialogs, unsent input,
+  or unchanged busy output until start is run again. Those alerts go only to subscribers
+  that stored the member, and `member_idle` is sent at most once per member in five
+  minutes, including after a daemon restart and after another subscription is pruned.
+  The inbox row and that five-minute bound commit in one transaction. A failed bound
+  write stores neither, so the next busy-to-idle transition sends the alert.
+  Permission-prompt watches stay repository-wide. `koinon monitor reset` replaces an
+  unreadable `monitor.subscriptions.v1` row with an empty row and records
+  `monitor_subscriptions_reset`. A missing or readable row is refused with
+  `monitor_row_not_unreadable` and left unchanged. Start and stop still refuse to replace
+  an unreadable row (#952, #946).
 
 ## 2026-12-05 — Push monitors, update notices, and preflight review reuse
 

@@ -1760,14 +1760,14 @@ func TestMonitorResetInvalidSubscriptionRow(t *testing.T) {
 		t.Fatal(err)
 	}
 	caller := Key{Family: coord.Family, ID: coord.ID}
-	if _, err := s.MonitorManage(ctx, MonitorRequest{Caller: caller, Action: "reset"}); code(err) != "monitor_row_readable" {
+	if _, err := s.MonitorManage(ctx, MonitorRequest{Caller: caller, Action: "reset"}); code(err) != "monitor_row_not_unreadable" {
 		t.Fatalf("missing row: %v", err)
 	}
 	started, err := s.MonitorManage(ctx, MonitorRequest{Caller: caller, Action: "start", Kind: "team", Members: []string{coord.Name}})
 	if err != nil || !slices.Equal(started.TeamMembers, []string{coord.Name}) {
 		t.Fatalf("start: %+v %v", started, err)
 	}
-	if _, err := s.MonitorManage(ctx, MonitorRequest{Caller: caller, Action: "reset"}); code(err) != "monitor_row_readable" {
+	if _, err := s.MonitorManage(ctx, MonitorRequest{Caller: caller, Action: "reset"}); code(err) != "monitor_row_not_unreadable" {
 		t.Fatalf("readable row: %v", err)
 	}
 	var raw string
@@ -1952,6 +1952,83 @@ func TestMemberIdleBoundSurvivesRestart(t *testing.T) {
 	observe(s, "idle")
 	if got := memberIdleAlerts(t, s, coord); len(got) != 2 {
 		t.Fatalf("idle after the restored window: %d", len(got))
+	}
+}
+
+func TestMemberIdleBoundSurvivesSubscriptionPrune(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	s, err := openStore(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
+	s.now = func() time.Time { return now }
+	repo := testRepo(t)
+	team := registerLaunchCohort(t, s, "codex", "prune-idle", 2, repo)
+	coord := Key{Family: team[0].Family, ID: team[0].ID}
+	if _, err := s.MonitorManage(ctx, MonitorRequest{Caller: coord, Action: "start", Kind: "team", Members: []string{team[1].Name}}); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(time.Millisecond)
+	if err := s.Observe(ctx, Observation{Caller: Key{Family: team[1].Family, ID: team[1].ID}, Activity: &ObservedValue{
+		Source: "codex_rollout", At: now.UnixMilli(), State: "busy",
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(time.Millisecond)
+	if err := s.Observe(ctx, Observation{Caller: Key{Family: team[1].Family, ID: team[1].ID}, Activity: &ObservedValue{
+		Source: "codex_rollout", At: now.UnixMilli(), State: "idle",
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	firstIdle := now
+	if got := memberIdleAlerts(t, s, coord); len(got) != 1 {
+		t.Fatalf("first idle: %d", len(got))
+	}
+	other := registerLaunchCohort(t, s, "agy", "prune-other", 1, repo)[0]
+	otherKey := Key{Family: other.Family, ID: other.ID}
+	if _, err := s.MonitorManage(ctx, MonitorRequest{Caller: otherKey, Action: "start", Kind: "team", Members: []string{other.Name}}); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := s.begin(ctx, ordinary)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := pruneMonitorSubscriptionsTx(ctx, tx.Tx, otherKey, "", true, now.UnixMilli()); err != nil {
+		tx.Rollback()
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	s, err = openStore(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	s.now = func() time.Time { return now }
+	if err := s.restoreMonitorSubscriptions(ctx); err != nil {
+		t.Fatal(err)
+	}
+	now = firstIdle.Add(time.Minute)
+	if err := s.Observe(ctx, Observation{Caller: Key{Family: team[1].Family, ID: team[1].ID}, Activity: &ObservedValue{
+		Source: "codex_rollout", At: now.UnixMilli(), State: "busy",
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(time.Millisecond)
+	if err := s.Observe(ctx, Observation{Caller: Key{Family: team[1].Family, ID: team[1].ID}, Activity: &ObservedValue{
+		Source: "codex_rollout", At: now.UnixMilli(), State: "idle",
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := memberIdleAlerts(t, s, coord); len(got) != 1 {
+		t.Fatalf("idle inside the window after a subscription prune: %d", len(got))
 	}
 }
 

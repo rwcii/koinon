@@ -922,14 +922,16 @@ cycle summary), run `koinon cycle-orient --as FAMILY:ID` or call MCP `context_cy
   missing. A team start stores the members it watches. Name peer names or participant addresses.
   With no names, the members are the sessions that share the caller's launch ID. A session
   with no launch ID, and a saved row that has no members field, watches nobody for
-  `member_idle` and `context_limit` until start is run again. Those two alerts go only to
-  subscribers that stored the member. `member_idle` is sent at most once per member in five
-  minutes, including after a daemon restart. Usage-limit dialogs, unsent input, and unchanged
-  busy output follow that same member list. Permission-prompt watches stay repository-wide.
-  `koinon monitor reset` replaces
-  only an unreadable `monitor.subscriptions.v1` row with an empty row and records
-  `monitor_subscriptions_reset`. A missing or readable row is left unchanged. Start and stop
-  still refuse to replace an unreadable row (#952, #946).
+  `member_idle`, `context_limit`, usage-limit dialogs, unsent input, or unchanged busy
+  output until start is run again. Those alerts go only to subscribers that stored the
+  member. `member_idle` is sent at most once per member in five minutes, including after a
+  daemon restart. A name that matches no active session is `unknown_member`, and a name
+  that matches more than one is `ambiguous_member`. Permission-prompt watches stay
+  repository-wide. `koinon monitor reset` replaces only an unreadable
+  `monitor.subscriptions.v1` row with an empty row and records
+  `monitor_subscriptions_reset`. A missing or readable row is refused with
+  `monitor_row_not_unreadable` and left unchanged. Start and stop still refuse to replace
+  an unreadable row (#952, #946).
 
   ```sh
   koinon monitor team start [MEMBER ...] --as FAMILY:ID # or: stop

@@ -1555,13 +1555,16 @@ and clears matching in-memory subscriptions after commit. An unreadable
 `monitor.subscriptions.v1` value is left unchanged and does not fail registration or
 session deletion. On startup a readable row is reconciled into memory even when
 rewriting it fails, and that failed write leaves the row unchanged. Each team entry
-stores `members`, the peer names or participant addresses that `member_idle` and
-`context_limit` alerts use (#952). A row written before that field, or a start with no
-members and no launch ID, restores as an empty list and watches nobody for those two
-alerts until start is run again. `koinon monitor reset` replaces only an unreadable
-row with an empty object and records `monitor_subscriptions_reset` (#946). A missing
-or readable row is left unchanged. Start and stop still do not replace an unreadable
-row. A schema 41 binary refuses the upgraded store.
+stores `members`, the peer names or participant addresses that member alerts use (#952).
+The row also stores `idle`, an array of `{recipient, member, at}` for `member_idle`
+bounds still inside five minutes. A subscription prune keeps that array. A row written
+before `members`, or a start with no members and no launch ID, restores as an empty list
+and watches nobody for `member_idle`, `context_limit`, usage-limit dialogs, unsent input,
+or unchanged busy output until start is run again. `koinon monitor reset` replaces only
+an unreadable row with an empty object and records `monitor_subscriptions_reset` (#946).
+A missing or readable row is refused with `monitor_row_not_unreadable` and left unchanged.
+Start and stop still do not replace an unreadable row. A schema 41 binary refuses the
+upgraded store.
 
 Schema 41 (#883) adds `sender_session TEXT NOT NULL DEFAULT ''` to `messages` and
 `room_posts`. Existing rows retain their sender name and start with an empty sender
@@ -4184,17 +4187,24 @@ unavailable. Private diagnostics exclude raw credentials and message bodies.
   session to repository team alerts over proven panes, with Claude hook-first and pane
   fallback; multiple sessions in the same repository may each subscribe) or `"pr"` (subscribes to host-side GitHub PR state, head, and aggregate CI check
   transitions for `OWNER/REPO` and `pr`, excluding GitHub lazy mergeability). `members` is
-  accepted only on `team` `start`. Each entry is a peer name or a participant address of an
-  active session in the caller's repository. With no members, the stored list is the peer
-  names of the active sessions that share the caller's launch ID. An empty launch ID stores
-  an empty list. `member_idle` and `context_limit` go only to subscribers that stored the
-  member. `member_idle` is sent at most once per member in five minutes, and that bound is
-  restored with the subscription row. Usage-limit dialogs, unsent input, and unchanged busy
-  output go only to subscribers that stored the member, on both the pane watcher and the hook
-  path. Permission-prompt pane watches stay repository-wide. `reset` takes no kind, repository, PR, or members. It
+  accepted only on `team` `start`. Any other use, including `list`, `stop`, `reset`, and
+  `pr` start, is an invalid request. Each entry is a peer name or a participant address of
+  one active session in the caller's repository. No match is `unknown_member`. More than
+  one match is `ambiguous_member`. A repeated name, an empty name, a name longer than 256
+  characters, or a name that contains a control character is an invalid request. A stored
+  peer name does not follow a later session that receives that name; start again for the
+  new name. With no members, the stored list is the peer names of the active sessions that
+  share the caller's launch ID. An empty launch ID stores an empty list. Every monitor
+  result includes `team_members`, the stored names for that caller. `member_idle`,
+  `context_limit`, usage-limit dialogs, unsent input, and unchanged busy output go only to
+  subscribers that stored the member. An empty stored list sends none of those.
+  `member_idle` is sent at most once per member in five minutes. The inbox row and that
+  bound commit in one transaction, and the bound is restored with the subscription row,
+  including after a subscription prune. A failed bound write stores neither. Permission-prompt
+  pane watches stay repository-wide. `reset` takes no kind, repository, PR, or members. It
   replaces only an unreadable `monitor.subscriptions.v1` row with `{}` and records
   `monitor_subscriptions_reset`. A missing or readable row is refused with
-  `monitor_row_readable` and left unchanged. Start and stop still refuse to replace an
+  `monitor_row_not_unreadable` and left unchanged. Start and stop still refuse to replace an
   unreadable row. PR
   subscriptions are capped daemon-wide at 10 distinct active `(repository, PR)` targets shared
   across subscribers (one GitHub fetch per target per tick, with idempotent starts) to protect
