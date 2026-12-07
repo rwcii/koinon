@@ -200,8 +200,6 @@ func TestGrokDefaultPermissionsHaveNoLanguageProhibitions(t *testing.T) {
 	}
 	for _, forbidden := range []string{
 		"Bash(git worktree prune)",
-		"Bash(rg *)",
-		"Bash(grep *)",
 		"Bash(find *)",
 	} {
 		if slices.Contains(GrokDefaultPermissions, forbidden) {

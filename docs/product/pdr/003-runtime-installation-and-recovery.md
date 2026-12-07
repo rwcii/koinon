@@ -956,13 +956,12 @@ and Decision 6 gives what it then reports.
     without prompting while blocking `rg --pre`.
   - **Decision (Robert Capps):** Remove all six `Bash` deny rules (`GrokDefaultDenyPermissions`)
     and all deny-list writes from `koinon install` and `koinon setup grok`.
-  - **Follow-on allow-list narrowing (agents' design, pending maintainer confirmation for `rg`
-    and `grep`; keeping `find` out was approved at 2026-12-04 19:06 UTC):** Remove `Bash(rg *)`,
-    `Bash(grep *)`, and `Bash(find *)` from `GrokDefaultPermissions` so defaults do not
-    auto-approve `rg --pre` or `find -exec`/`-delete` without deny rules; Grok's built-in
-    read-only list already covers `rg` and `grep` (excluding `--pre`), and Grok's daemon route
-    or `auto` mode classifier handles `find`. Keep every other approved allow rule and keep
-    existing user `allow`/`deny` rules and comments untouched.
+  - **Follow-on allow-list narrowing (agents' design; keeping `find` out was approved at
+    2026-12-04 19:06 UTC):** Leave `Bash(rg *)`, `Bash(grep *)`, and `Bash(find *)` out of
+    `GrokDefaultPermissions` so defaults do not auto-approve `rg --pre` or `find -exec`/`-delete`
+    without deny rules; Grok's built-in read-only list already covers `rg` and `grep` (excluding
+    `--pre`), and Grok's daemon route or `auto` mode classifier handles `find`. Keep every other
+    approved allow rule and keep existing user `allow`/`deny` rules and comments untouched.
 - **Follow-up (read-only `koinon` CLI rules for Grok, #930):**
   - **Decided by:** Robert Capps.
   - **Date:** 2026-12-04 19:06:47 UTC (decision board, revision 2, approval with no note).

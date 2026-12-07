@@ -34,8 +34,8 @@ into a dated release section when promoted to `main`.
   substitute for a rule (#961).
 - `skill.pair`, `skill.peer-review`, and `skill.source-review` now gate `Written by:` and
   `koinon-review` PR attribution blocks behind an optional `Attribution blocks` repository fact
-  (default `none`, enabled in `rwcii/koinon`) so repositories that forbid AI/model attribution
-  never receive them (#961, WDR 003 Decision 3).
+  (default `none`, enabled in `rwcii/koinon`) so repositories that do not opt in do not receive
+  those blocks from `pair`, `peer-review`, or `source-review` (#961, WDR 003 Decision 3).
 - Guide, MCP, and skill updates (#961): Overwatch managed-cycle requests cite
   `koinon guide --agent FAMILY --section managed-cycle`; `feedback` verdict notices include
   `decision_ack`; `peer-tmux` adds Grok, agy, OpenCode, and updated DeepSeek family table rows,
