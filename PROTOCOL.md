@@ -3949,12 +3949,12 @@ rules write failed, the report is `added` with a `reason` and lists the `config.
 change in `changed`.
 A Codex command rule file error sets `command_rule_note` to the diagnostic and that
 file’s path. It leaves the MCP setting outcome available and offers only the rules that
-can be read. Claude, Antigravity, Codex and Grok can report `project_check_source` for the
+can be read. Claude, Antigravity, Codex, OpenCode and Grok can report `project_check_source` for the
 discovered facts file and `project_check_note` for a lookup, read or validation failure.
 Antigravity also uses `project_check_note` when the focused Go check rule is unavailable in
 the current worktree. Missing Git, a missing worktree or a missing facts file gives no note.
-Status-line removal skips the lookup. For Grok, `note` lists the launch approval rules from
-the facts when available (PDR 003, Decision 4). Non-terminal setup and the corresponding
+Status-line removal skips the lookup. For Grok and OpenCode, missing check rules are reported
+in `missing` and added in `added` (PDR 003, Decision 4). Non-terminal setup and the corresponding
 `agents` entry for `koinon install --agent agy` report proposed rules without adding them. `koinon install`
 at a terminal also reports `review`, one entry per family with
 `family`, `cli` and `configured` before its questions, `status_line` for a configured Claude,

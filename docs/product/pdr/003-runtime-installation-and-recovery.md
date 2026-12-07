@@ -462,7 +462,7 @@ and Decision 6 gives what it then reports.
   that count for each repository that has a team. Install and setup offer `git worktree prune`
   and `git worktree list` for Claude, Codex, Antigravity and OpenCode; Grok offers
   `git worktree list` and `koinon review-worktree` in `~/.grok/config.toml` and leaves
-  `git worktree prune` out of installed defaults (#930, #961 below). Codex gets
+  `git worktree prune` out of installed defaults (#930 below). Codex gets
   `koinon review-worktree` prefix rules for `add`, `clean`, `remove` and `delete-branch`. Claude
   and OpenCode offer a wildcard for arguments to the managed command. Those wildcards
   also cover `apply` and `checkout`. Antigravity install and setup offer four anchored
@@ -954,13 +954,15 @@ and Decision 6 gives what it then reports.
     against permission rules with command substitution. The same isolated tests confirmed that
     with an empty `config.toml`, Grok's built-in read-only list already runs `rg` and `grep`
     without prompting while blocking `rg --pre`.
-  - **Decision:** Remove all six `Bash` deny rules (`GrokDefaultDenyPermissions`) and all
-    deny-list writes from `koinon install` and `koinon setup grok`. Remove `Bash(rg *)`,
-    `Bash(grep *)`, and `Bash(find *)` from `GrokDefaultPermissions` so defaults do not
-    auto-approve `rg --pre` or `find -exec`/`-delete` without deny rules; Grok's built-in
-    read-only list already covers `rg` and `grep` (excluding `--pre`), and Grok's daemon route
-    or `auto` mode classifier handles `find`. Keep every other approved allow rule and keep
-    existing user `allow`/`deny` rules and comments untouched.
+  - **Decision (Robert Capps):** Remove all six `Bash` deny rules (`GrokDefaultDenyPermissions`)
+    and all deny-list writes from `koinon install` and `koinon setup grok`.
+  - **Follow-on allow-list narrowing (agents' design, ratified by the 2026-12-04 19:06 UTC and
+    2026-12-07 03:56 UTC board verdicts):** Remove `Bash(rg *)`, `Bash(grep *)`, and
+    `Bash(find *)` from `GrokDefaultPermissions` so defaults do not auto-approve `rg --pre` or
+    `find -exec`/`-delete` without deny rules; Grok's built-in read-only list already covers
+    `rg` and `grep` (excluding `--pre`), and Grok's daemon route or `auto` mode classifier
+    handles `find`. Keep every other approved allow rule and keep existing user `allow`/`deny`
+    rules and comments untouched.
 - **Follow-up (read-only `koinon` CLI rules for Grok, #930):**
   - **Decided by:** Robert Capps.
   - **Date:** 2026-12-04 19:06:47 UTC (decision board, revision 2, approval with no note).
@@ -1323,7 +1325,7 @@ the approval of a plan; the rest is shipped behavior the maintainer has not yet 
 | 2026-12-04 | Decision 4: record guarded `$CODEX_HOME/hooks.json` refusals (`settings_symlink`, `settings_unsafe`, `settings_conflict`, #904, agents' design) and add the decision-board source on `#927` |
 | 2026-12-04 | Decision 4: record Robert Capps's approval of the 22 default read-only allow rules and 6 search-flag deny bounds for Grok's `config.toml` (#930) |
 | 2026-12-04 | Decision 4: record Robert Capps's approval adding read-only `WebSearch` and `WebFetch` to Grok's default allow rules (#933) |
-| 2026-12-04 | Decision 4: record Robert Capps's direction to remove Grok's default `Bash` deny rules and drop `Bash(rg *)`, `Bash(grep *)`, and `Bash(find *)` from defaults (#930) |
+| 2026-12-04 | Decision 4: record Robert Capps's direction to remove Grok's default `Bash` deny rules, and the follow-on agents' design dropping `Bash(rg *)`, `Bash(grep *)`, and `Bash(find *)` from defaults (ratified by the 2026-12-04 19:06 UTC and 2026-12-07 03:56 UTC verdicts) (#930) |
 | 2026-12-04 | Decision 4: record Robert Capps's approval adding `Bash(koinon guide *)`, `Bash(koinon whoami)`, and `Bash(koinon --help)` to Grok's default allow rules while keeping `find` on its prompt (#930) |
 | 2026-12-05 | Decision 4: the Linux live-use check includes the executable and mapped files, and a disjoint macOS can't-stat warning includes its indented continuation lines (#938, #939) |
 | 2026-12-05 | Decision 4: an ignored can't-stat warning drops only `Output information may be incomplete.` and `assuming "dev=HEX" from mount table`; a blank line or any other line stays an error (#938) |

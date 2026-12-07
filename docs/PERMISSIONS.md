@@ -587,8 +587,12 @@ wins, and agent-specific rules can override global entries; check the effective 
 settings. Project `opencode.json` can also supply scoped rules.
 
 Install and setup append the missing members to `permission` and to its `bash` object, so they
-come last. A `permission` or `bash` value that is one action is kept: `"allow"` covers the
-rules, another action is reported as `different` and nothing is added. A configuration in
+come last. At a terminal, install and setup also offer each exact Go or `gofmt` check listed in
+`.koinon/skills/check.md` as a `bash` allow key (the offer warns that those grants apply in all
+workspaces). A `permission` or `bash` value that is one action is kept: `"allow"` covers the
+rules, another action is reported as `different` and nothing is added. When a later wildcard
+entry in `permission.bash` shadows an allow rule (because OpenCode applies the last matching
+rule), inspection reports that entry as `different` with `(shadows ...)`. A configuration in
 `opencode.jsonc` is reported for a manual merge. OpenCode **1.18.35**: `opencode debug config --pure` resolved a
 file that setup wrote with the server wildcard and the guide command.
 

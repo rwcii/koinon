@@ -46,9 +46,9 @@ a holder change.
 
 Identify the target's family before typing: the agent process in the pane (`claude`, `codex`)
 and its input prompt in a capture. Then use that family's row; each family has its own syntax.
-The Grok, agy and OpenCode reset and pickup cells are the commands that Koinon's managed cycle
-enters (`koinon guide --agent FAMILY`); their handoff cells use the installed `koinon-handoff`
-skill as a slash command.
+The Grok, agy, OpenCode and DeepSeek reset and pickup cells follow Koinon's managed cycle
+(`koinon guide --agent FAMILY --section managed-cycle`, PDR 006); Grok, agy and OpenCode
+handoff cells use the installed `koinon-handoff` skill as a slash command.
 
 | Family | Handoff | Reset | Pickup |
 | --- | --- | --- | --- |
