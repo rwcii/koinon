@@ -4216,12 +4216,12 @@ unavailable. Private diagnostics exclude raw credentials and message bodies.
   rewrites the row. If that read fails, restore drops that entry and keeps the other
   subscriptions. Every monitor
   result includes `team_members`, the stored names for that caller. `member_idle`,
-  `context_limit`, usage-limit dialogs, unsent input, and unchanged busy output go only to
+  `context_limit`, permission prompts, usage-limit dialogs, unsent input, and unchanged busy output go only to
   subscribers that stored the member. An empty stored list sends none of those.
   `member_idle` is sent at most once per member for each subscriber in five minutes. The inbox row and that
   bound commit in one transaction, and the bound is restored with the subscription row,
-  including after a subscription prune. A failed bound write stores neither. Permission-prompt
-  pane watches stay repository-wide. `reset` takes no kind, repository, PR, or members. It
+  including after a subscription prune. A failed bound write stores neither. A permission
+  prompt goes only to a subscriber that stored the member. `reset` takes no kind, repository, PR, or members. It
   replaces only an unreadable `monitor.subscriptions.v1` row with `{}` and records
   `monitor_subscriptions_reset`. A missing or readable row is refused with
   `monitor_row_not_unreadable` and left unchanged. Start and stop still refuse to replace an

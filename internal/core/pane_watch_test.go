@@ -353,7 +353,7 @@ func TestPaneWatchHookLimitKeepsExcerptPrivate(t *testing.T) {
 	}
 }
 
-func TestPaneRosterKeepsForeignMemberOffNonPermissionAlerts(t *testing.T) {
+func TestPaneRosterKeepsForeignMemberOffAlerts(t *testing.T) {
 	f := newPaneWatchFixture(t, "codex")
 	f.s.paneWatch.recipientFn = nil
 	ctx := context.Background()
@@ -392,13 +392,13 @@ func TestPaneRosterKeepsForeignMemberOffNonPermissionAlerts(t *testing.T) {
 	prompt := "Would you like to run the following command?\n$ git status\n› 1. Yes, proceed (y)\n  2. No, cancel (n)\n\nPress enter to confirm or esc to cancel\n"
 	f.setScreen("%2", prompt)
 	f.s.paneWatchStep(ctx)
-	if len(alerts(f.coord)) != 1 || len(alerts(foreignKey)) != 1 {
+	if len(alerts(f.coord)) != 1 || len(alerts(foreignKey)) != 0 {
 		t.Fatalf("permission alerts: owner %d foreign %d", len(alerts(f.coord)), len(alerts(foreignKey)))
 	}
 	f.setScreen("%2", "Working...\nYou've hit your limit · resets 2pm\n❯ 1. Switch model\n  2. Wait\n")
 	f.now = f.now.Add(paneWatchInterval)
 	f.s.paneWatchStep(ctx)
-	if len(alerts(f.coord)) != 2 || len(alerts(foreignKey)) != 1 {
+	if len(alerts(f.coord)) != 2 || len(alerts(foreignKey)) != 0 {
 		t.Fatalf("limit alerts: owner %d foreign %d", len(alerts(f.coord)), len(alerts(foreignKey)))
 	}
 	f.setScreen("%2", "Idle.\n› \n")
@@ -407,13 +407,13 @@ func TestPaneRosterKeepsForeignMemberOffNonPermissionAlerts(t *testing.T) {
 	if err := f.s.ReportHookPaneAlert(ctx, f.member, paneAlertLimitDialog, "usage limit stays off the foreign team", "hook-limit-1"); err != nil {
 		t.Fatal(err)
 	}
-	if len(alerts(f.coord)) != 3 || len(alerts(foreignKey)) != 1 {
+	if len(alerts(f.coord)) != 3 || len(alerts(foreignKey)) != 0 {
 		t.Fatalf("hook limit alerts: owner %d foreign %d", len(alerts(f.coord)), len(alerts(foreignKey)))
 	}
-	if err := f.s.ReportHookPaneAlert(ctx, f.member, paneAlertPermission, "permission stays repository wide", "hook-permission-1"); err != nil {
+	if err := f.s.ReportHookPaneAlert(ctx, f.member, paneAlertPermission, "permission stays on the subscribed team", "hook-permission-1"); err != nil {
 		t.Fatal(err)
 	}
-	if len(alerts(f.coord)) != 4 || len(alerts(foreignKey)) != 2 {
+	if len(alerts(f.coord)) != 4 || len(alerts(foreignKey)) != 0 {
 		t.Fatalf("hook permission alerts: owner %d foreign %d", len(alerts(f.coord)), len(alerts(foreignKey)))
 	}
 }

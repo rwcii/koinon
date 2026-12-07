@@ -38,7 +38,8 @@ func TestMonitorTeamSubscriptionLifecycle(t *testing.T) {
 	}
 
 	// Subscribe via MonitorManage -> list shows repo, pane fallback delivers 1 alert.
-	res, err := f.s.MonitorManage(ctx, MonitorRequest{Caller: f.coord, Action: "start", Kind: "team"})
+	memberName := sessionPeer(t, f.s, f.member)
+	res, err := f.s.MonitorManage(ctx, MonitorRequest{Caller: f.coord, Action: "start", Kind: "team", Members: []string{memberName}})
 	if err != nil || len(res.TeamRepositories) != 1 {
 		t.Fatalf("monitor start team: %+v %v", res, err)
 	}
@@ -541,7 +542,8 @@ func TestMonitorTeamMultipleCoordinators(t *testing.T) {
 	f := newPaneWatchFixture(t, "claude")
 	f.s.paneWatch.recipientFn = nil
 	ctx := context.Background()
-	l1, err := f.s.MonitorManage(ctx, MonitorRequest{Caller: f.coord, Action: "start", Kind: "team"})
+	memberName := sessionPeer(t, f.s, f.member)
+	l1, err := f.s.MonitorManage(ctx, MonitorRequest{Caller: f.coord, Action: "start", Kind: "team", Members: []string{memberName}})
 	if err != nil || len(l1.TeamRepositories) != 1 {
 		t.Fatalf("coord1 start team = %+v, err = %v", l1, err)
 	}
@@ -556,7 +558,7 @@ func TestMonitorTeamMultipleCoordinators(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.s.MonitorManage(ctx, MonitorRequest{Caller: coord2, Action: "start", Kind: "team"}); err != nil {
+	if _, err := f.s.MonitorManage(ctx, MonitorRequest{Caller: coord2, Action: "start", Kind: "team", Members: []string{memberName}}); err != nil {
 		t.Fatal(err)
 	}
 	// Both coordinators stay subscribed without overwriting each other.
@@ -680,8 +682,9 @@ func TestMonitorSubscriptionsSurviveDaemonRestart(t *testing.T) {
 			activeRepo = sess.Repository
 		}
 	}
+	memberName := sessionPeer(t, d1.store, member)
 	for _, k := range []Key{activeCoord, retiredCoord} {
-		if _, err := d1.store.MonitorManage(ctx, MonitorRequest{Caller: k, Action: "start", Kind: "team"}); err != nil {
+		if _, err := d1.store.MonitorManage(ctx, MonitorRequest{Caller: k, Action: "start", Kind: "team", Members: []string{memberName}}); err != nil {
 			d1.Close()
 			t.Fatalf("start team monitor %v: %v", k, err)
 		}

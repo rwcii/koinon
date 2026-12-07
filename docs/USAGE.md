@@ -931,11 +931,11 @@ cycle summary), run `koinon cycle-orient --as FAMILY:ID` or call MCP `context_cy
   drops that entry and keeps the other subscriptions. An active sub-agent session can be
   a member. A session with no launch ID,
   and a saved row whose member list is empty, watches nobody for `member_idle`,
-  `context_limit`, usage-limit dialogs, unsent input, or unchanged busy output until
+  `context_limit`, permission prompts, usage-limit dialogs, unsent input, or unchanged busy output until
   start is run again. Those alerts go only to subscribers that stored the member. `member_idle` is sent at most once per member for each subscriber in five minutes, including after a
   daemon restart. A name that matches no active session is `unknown_member`, and a name
-  that matches more than one is `ambiguous_member`. Permission-prompt watches stay
-  repository-wide. `koinon monitor reset` replaces only an unreadable
+  that matches more than one is `ambiguous_member`. A permission prompt goes only to
+  subscribers that stored the member. `koinon monitor reset` replaces only an unreadable
   `monitor.subscriptions.v1` row with an empty row and records
   `monitor_subscriptions_reset`. A missing or readable row is refused with
   `monitor_row_not_unreadable` and left unchanged. Start and stop still refuse to replace

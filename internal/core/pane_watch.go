@@ -203,7 +203,8 @@ func (s *Store) paneWatchStep(ctx context.Context) {
 				view := s.sessionObservations(ctx, session)["activity"]
 				obs.busy = view.Value != nil && view.Value.State == "busy"
 			}
-			s.evaluatePaneAlerts(ctx, now, targets, s.paneRosterRecipients(targets, member), member, obs)
+			roster := s.paneRosterRecipients(targets, member)
+			s.evaluatePaneAlerts(ctx, now, roster, roster, member, obs)
 		}
 	}
 }
@@ -236,11 +237,9 @@ func (s *Store) ReportHookPaneAlert(ctx context.Context, memberKey Key, kind, ex
 	if len(targets) == 0 {
 		return nil
 	}
-	if kind != paneAlertPermission {
-		targets = s.paneRosterRecipients(targets, member)
-		if len(targets) == 0 {
-			return nil
-		}
+	targets = s.paneRosterRecipients(targets, member)
+	if len(targets) == 0 {
+		return nil
 	}
 	if s.activeCycleMembers(ctx)[member.key] {
 		return nil

@@ -309,10 +309,10 @@ while fresh and for the current published name.
   names or participant addresses to watch those sessions. The subscription stores the
   session that held each peer name. A later session that receives that peer name is not
   watched until you start again. A participant address follows the session that holds it.
-  member_idle, context_limit, usage-limit dialogs, unsent input, and
+  member_idle, context_limit, permission prompts, usage-limit dialogs, unsent input, and
   unchanged busy output go only to subscribers that stored the member. member_idle is sent
   at most once per member for each subscriber in five minutes, including after a restart.
-  Permission prompts stay repository-wide. A saved row with no members field is an older
+  A permission prompt goes only to a subscriber that stored the member. A saved row with no members field is an older
   row: restore fills the launch cohort. If that read fails, restore drops that entry and
   keeps the other subscriptions. An active sub-agent session can be a member. A row that
   lists no members watches nobody for those alerts until you start again. koinon monitor reset replaces

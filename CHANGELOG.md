@@ -36,8 +36,8 @@ into a dated release section when promoted to `main`.
   read fails, restore drops that entry and keeps the other subscriptions. An active
   sub-agent session can be a member. A session
   with no launch ID, and a saved row whose member list is empty, watches nobody for
-  `member_idle`, `context_limit`, usage-limit dialogs, unsent input, or unchanged busy
-  output until start is run again. Those alerts go only to subscribers that stored the
+  `member_idle`, `context_limit`, permission prompts, usage-limit dialogs, unsent input,
+  or unchanged busy output until start is run again. Those alerts go only to subscribers that stored the
   member, and `member_idle` is sent at most once per member for each subscriber in five minutes, including
   after a daemon restart and after another subscription is pruned.
   The inbox row and that five-minute bound commit in one transaction. A failed bound
@@ -47,7 +47,7 @@ into a dated release section when promoted to `main`.
   the action `reset`, and each monitor result includes `team_members`. A release
   that does not store these fields rewrites the row without them. The next restore
   then fills the launch cohort.
-  Permission-prompt watches stay repository-wide. `koinon monitor reset` replaces an
+  A permission prompt goes only to a subscriber that stored the member. `koinon monitor reset` replaces an
   unreadable `monitor.subscriptions.v1` row with an empty row and records
   `monitor_subscriptions_reset`. A missing or readable row is refused with
   `monitor_row_not_unreadable` and left unchanged. Start and stop still refuse to replace
