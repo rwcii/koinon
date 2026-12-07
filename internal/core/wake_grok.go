@@ -137,6 +137,7 @@ func (s *Store) wakeGrok(ctx context.Context, session Session, notice string) wa
 		return uncertain("pane_submission_unconfirmed")
 	}
 	const maxSubmitTries = 3
+	wantNotice := normalizeGrokComposerText(notice)
 	for try := 1; try <= maxSubmitTries; try++ {
 		for attempt := 0; attempt < 5; attempt++ {
 			time.Sleep(100 * time.Millisecond)
@@ -151,8 +152,8 @@ func (s *Store) wakeGrok(ctx context.Context, session Session, notice string) wa
 		if err != nil {
 			continue
 		}
-		text, below, found := grokComposer(screen)
-		if !found || text == "" {
+		raw, below, found := grokComposerRaw(screen)
+		if !found || normalizeGrokComposerText(raw) != wantNotice {
 			continue
 		}
 		if err := checkPaneMode(ctx, h, socket, pane); err != nil {
@@ -163,13 +164,21 @@ func (s *Store) wakeGrok(ctx context.Context, session Session, notice string) wa
 				return uncertain("pane_submission_unconfirmed")
 			}
 			time.Sleep(50 * time.Millisecond)
+			afterTab, tabErr := h.tmux(ctx, socket, "capture-pane", "-p", "-J", "-t", pane)
+			if tabErr != nil {
+				return uncertain("pane_submission_unconfirmed")
+			}
+			afterRaw, _, afterFound := grokComposerRaw(afterTab)
+			if !afterFound || normalizeGrokComposerText(afterRaw) != wantNotice {
+				return uncertain("pane_submission_unconfirmed")
+			}
 		}
 		if _, err := h.tmux(ctx, socket, "send-keys", "-t", pane, "Enter"); err != nil {
 			return uncertain("pane_submission_unconfirmed")
 		}
 	}
 	if err == nil {
-		if text, _, found := grokComposer(screen); found && text != "" && strings.HasPrefix(text, "Koinon inbox ") {
+		if raw, _, found := grokComposerRaw(screen); found && normalizeGrokComposerText(raw) == wantNotice {
 			s.emitGrokUnsentWakeAlert(ctx, session, notice)
 			return wakeResult{State: "failed", Reason: "pane_wake_unsent"}
 		}
@@ -322,7 +331,15 @@ func grokGhostSuggestion(below []string) bool {
 	return hasSuggestion
 }
 
-func grokComposer(screen string) (text string, below []string, found bool) {
+func normalizeGrokComposerText(s string) string {
+	return strings.Join(strings.Fields(s), " ")
+}
+
+func isKoinonWakeNoticeText(s string) bool {
+	return strings.HasPrefix(normalizeGrokComposerText(s), "Koinon inbox ")
+}
+
+func grokComposerRaw(screen string) (text string, below []string, found bool) {
 	lines := strings.Split(strings.TrimRight(screen, "\n"), "\n")
 	for i := len(lines) - 1; i >= 0; i-- {
 		rest, ok := strings.CutPrefix(strings.TrimSpace(lines[i]), "│ ❯")
@@ -339,14 +356,20 @@ func grokComposer(screen string) (text string, below []string, found bool) {
 			}
 			parts = append(parts, strings.TrimSpace(strings.TrimSuffix(continuation, "│")))
 		}
-		belowLines := lines[j:]
-		joined := strings.TrimSpace(strings.Join(parts, "\n"))
-		if grokGhostSuggestion(belowLines) && !strings.HasPrefix(joined, "Koinon inbox ") {
-			return "", belowLines, true
-		}
-		return joined, belowLines, true
+		return strings.TrimSpace(strings.Join(parts, "\n")), lines[j:], true
 	}
 	return "", nil, false
+}
+
+func grokComposer(screen string) (text string, below []string, found bool) {
+	joined, belowLines, ok := grokComposerRaw(screen)
+	if !ok {
+		return "", nil, false
+	}
+	if grokGhostSuggestion(belowLines) && !isKoinonWakeNoticeText(joined) {
+		return "", belowLines, true
+	}
+	return joined, belowLines, true
 }
 
 // grokRunning reports whether a line is Grok's running-turn status: a spinner glyph (a

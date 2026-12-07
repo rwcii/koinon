@@ -1234,12 +1234,15 @@ those of the agy adapter.
 The pickup types `/koinon-pickup` and submits it with one Enter only while the menu selects its
 one row and that row shows the skill's description; the receipt is one more submitted
 `❯ /koinon-pickup` line than the screen showed before the Enter, above an empty input box. A
-dialog is never answered by the adapter. A Grok approval dialog (a shell command or an MCP tool) is
-a `┃` box above the footer `1/N:select`, with N numbered options `N (●) text` or `N (○) text`;
-the preselected option varies, and option 1 is always-approve mode. It is shown in
-`waiting_prompt` with its options; a dashboard option is its digit, entered while a fresh read
-shows the same dialog. In Grok the digit answers the dialog at once: no Enter follows, and the
-receipt is the dialog gone.
+dialog is never answered by the adapter. A Grok approval dialog (a shell command, an MCP tool,
+or an auto-review dialog such as `Auto-review blocked this action` or `Auto-review can't approve
+this action on its own`) is a `┃` box above a footer `L/H:select` (such as `1/N:select`,
+`2/3:select`, or `2/4:select`), with numbered options running from `L` to `H` (`N (●) text` or
+`N (○) text`); the preselected option varies, and an unnumbered always-approve row (`(○) Yes,
+and don't ask again ...`) is left out of the selectable `options` list so it cannot be chosen
+by digit (#954). It is shown in `waiting_prompt` with its numbered options; a dashboard option
+is its digit, entered while a fresh read shows the same dialog. In Grok the digit answers the
+dialog at once: no Enter follows, and the receipt is the dialog gone.
 
 ### OpenCode cycle adapter
 
@@ -1834,8 +1837,8 @@ and replies through Koinon (#487). The MCP server instructions, the `inbox` tool
 Each message has exactly one delivery state: `waiting`, `notified`, `uncertain`, or `failed` with
 a reason. Messages are stored as `waiting`; the adapters below update delivery independently
 of inbox storage and acknowledgement. While a message waits for a further notice,
-`delivery_reason` says why its last notice was not handled (`not_read` or
-`turn_failed:CODE`); a failed message keeps that reason.
+`delivery_reason` says why its last notice was not handled (`not_read`, `turn_failed:CODE`, or
+`pane_wake_unsent`); a failed message keeps that reason.
 
 Replies include `ok`. Success returns `session` or `sessions`; failures report a fixed `code`:
 `unauthorized` (401), `foreign_origin` (403), `invalid_request` (400), `session_not_found` (404),
@@ -1933,8 +1936,11 @@ empty (a ghost suggestion footer `Tab/→:accept suggestion` without `Enter:send
 is treated as empty only when the box does not already hold Koinon's wake notice), no line is the running-turn status (a spinner glyph that ends with `[stop]`), and no
 line below the box shows a cancel shortcut (Grok Build 1.0.50 keeps the box empty during a
 turn; conversation text that mentions `[stop]` does not count). Otherwise it waits with `receiver_busy`. For Grok targets, the content-free wake notice ends with `"Read your Koinon inbox and do the work that its messages ask for."` (#953). It sends the notice with `send-keys -l`, rechecks the pane mode, and
-then sends Enter. When typing the notice or checking the pane mode before Enter fails, it sends no Enter and records `uncertain` with `pane_enter_not_sent` (#842); typed text can stay in the input box, the attempt uses none of the four notices, and a later attempt that sees the retained text waits as `receiver_busy`. After Enter, it checks whether the notice left the input box: if the box still holds the notice, it retries up to 3 total attempts (sending `Tab` then `Enter` when the footer shows `accept suggestion`, or `Enter` otherwise). It records `notified` only when a read after Enter shows the box empty
-and the notice as a submitted prompt (`❯ NOTICE`). If the notice still sits in the input box after 3 attempts, it records `failed` with `pane_wake_unsent` (stopping automatic retries for that attempt) and sends an `unsent_input` `pane_alert` to subscribed team monitors (#932); otherwise (including when sending Enter fails) it records `uncertain` with
+then sends Enter. When typing the notice or checking the pane mode before Enter fails, it sends no Enter and records `uncertain` with `pane_enter_not_sent` (#842); typed text can stay in the input box, the attempt uses none of the four notices, and a later attempt that sees the retained text waits as `receiver_busy`. After Enter, it checks whether the notice left the input box: if the box still holds the exact
+notice Koinon typed (after normalizing whitespace/wrapping), it retries up to 3 total attempts
+(when the footer shows `accept suggestion`, it sends `Tab`, re-reads the box, and sends `Enter`
+only if the box still holds the exact notice; otherwise it sends `Enter`). It records `notified` only when a read after Enter shows the box empty
+and the notice as a submitted prompt (`❯ NOTICE`). If the notice still sits in the input box after 3 attempts, it records `failed` with `pane_wake_unsent` (stopping automatic wakes for that batch until the participant holder changes, putting a notice in the maintainer's inbox in the same transaction, and sending a fixed-text `unsent_input` `pane_alert` to subscribed team monitors; #932); otherwise (including when sending Enter fails or `Tab` altered the box text) it records `uncertain` with
 `pane_submission_unconfirmed`. A directly started Grok session has no host record and gets
 no pane wake. Leader mode stays refused.
 
@@ -2060,9 +2066,10 @@ message that is not yet due leaves that message's count and wait unchanged. Afte
 minutes for a read. When the wait ends and it is still not handled, it gets `delivery_reason`
 `not_read` and a new notice; the adapters' busy check defers that notice without counting it.
 Results that never reach the agent (`waiting` reasons and `pane_enter_not_sent`) keep the
-backoff above and do not count. A `failed` delivery (such as Grok `pane_wake_unsent`, #932)
-records its fixed `delivery_reason` and clears `wake_next_at` so it does not keep retrying
-automatically.
+backoff above and do not count. An adapter `failed` delivery (currently Grok `pane_wake_unsent`,
+#932) records its fixed `delivery_reason`, clears `wake_next_at` so automatic wakes stop for
+that message range until the participant holder changes, and puts a notice in the maintainer's
+inbox in the same transaction.
 
 A Codex turn that fails reports the fixed code of `codex_error_info` from the rollout on the
 idle activity observation as `turn_error`: `server_overloaded`, `usage_limit_exceeded`,

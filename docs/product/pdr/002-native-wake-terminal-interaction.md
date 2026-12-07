@@ -97,7 +97,8 @@ invariants (ADR 001).
 ### Decision
 
 Koinon currently wakes an agent with a content-free notice: "Koinon inbox FAMILY:ID has
-waiting sequence range FIRST-LAST. Read your Koinon inbox." A daemon worker checks for due
+waiting sequence range FIRST-LAST. Read your Koinon inbox." (For Grok targets, the notice ends
+with "Read your Koinon inbox and do the work that its messages ask for."; #953.) A daemon worker checks for due
 inboxes once per second and uses one adapter per family:
 
 | Family | Channel | Busy handling |
@@ -127,8 +128,40 @@ that failed otherwise, a signal among them (`queue_unconfirmed`) may have queued
 counts. Each failed command is logged with its exit status and its first error line, cleaned of
 private values (#466). A message is handled when the recipient reads or acknowledges past it. An
 unhandled message gets a new notice after 2, 4, 8 and 16 minutes, then becomes `failed`, and the
-maintainer gets a notice from `koinon`. `delivery` shows the sender `not_read`,
-`turn_failed:CODE` (a Codex turn failure) or `failed`.
+maintainer gets a notice from `koinon`. A Grok pane wake that remains unsent in the input box
+after 3 submission tries also becomes `failed` (`pane_wake_unsent`), stops automatic wakes for
+that batch until the participant holder changes, puts a notice in the maintainer's inbox, and
+sends an `unsent_input` alert to subscribed team monitors (#932). `delivery` shows the sender
+`not_read`, `pane_wake_unsent`, `turn_failed:CODE` (a Codex turn failure) or `failed`.
+
+**Grok unsent-wake retries, `failed` delivery recording, and Grok wake wording (#932, #953).**
+
+- **Status and source:** No maintainer decision found. Agents' design within the 2026-12-06
+  sprint scope (`docs/sprints/2026-12-06-unattended-agents/decision.md`, Acceptance 4;
+  `chunks/04-grok.md`).
+- **Context:** Grok Build's TUI occasionally left a typed Koinon wake notice sitting in the
+  input box after `Enter` (especially with a ghost suggestion footer), and Grok auto-review
+  refused follow-on work triggered by the bare `"Read your Koinon inbox."` wake line.
+  Inspection of `grok 1.0.104` (`grok help` and `grok inspect`) confirmed that Grok's project
+  instructions (`CLAUDE.md`) and permission rules (`~/.grok/config.toml`) configure the agent
+  and command permissions, not the built-in auto-review classifier.
+- **Decision:**
+  1. After typing the notice and sending `Enter`, `wakeGrok` checks whether the exact normalized
+     notice is still in the input box and retries up to 3 total attempts. When the footer shows
+     `accept suggestion`, it sends `Tab`, re-reads the box, and sends `Enter` only if the box
+     still holds the exact notice (never submitting foreign text or model suggestions). If the
+     exact notice still sits in the box after 3 attempts, `wakeGrok` emits an `unsent_input`
+     alert to subscribed team monitors and returns `failed` with reason `pane_wake_unsent`.
+  2. `deliverWake`, `submitWake`, and `recordWake` in `internal/core/wake.go` accept `failed`
+     adapter results, record `delivery_reason`, clear `wake_next_at` (stopping automatic wakes
+     until the participant holder changes), and insert a maintainer notice in the same
+     transaction.
+  3. For Grok targets, `wakeNotice` keeps ADR 001 Decision 3's content-free format and ends
+     with `"Read your Koinon inbox and do the work that its messages ask for."` (#953).
+- **Reason and scope:** Stops unattended Grok sessions from stalling on unsent wakes or
+  wake-only auto-review refusals, while guaranteeing the maintainer is notified even without a
+  team monitor. Scope is `internal/core/wake_grok.go` and `internal/core/wake.go` (including
+  `failed` adapter recording for any family that returns it).
 
 **Codex pane wakes without Enter (#849).**
 
@@ -644,42 +677,19 @@ A cycled agent resumes with its participant address, claims and handoff.
   the repository and record that exception. That lost because it broadcasts an
   alert to sessions that did not subscribe for the member.
 
-**Grok wakes retry unsent input, alert on failure, detect auto-review dialogs, and name inbox work.**
+**Grok auto-review permission dialog detection (#954).**
 
-- **Status:** In force.
-- **Provenance:** Agents' design for sprint defects #932, #953, and #954, under the
-  2026-12-06 sprint scope decision (Robert Capps, terminal: "yes, this is correct.";
-  `docs/sprints/2026-12-06-unattended-agents/decision.md`, Acceptance 4).
-- **Context:** Grok Build's TUI occasionally left a typed Koinon wake notice sitting in
-  the input box after `Enter` (especially when a ghost suggestion footer was visible),
-  Grok auto-review refused work triggered by the bare `"Read your Koinon inbox."` wake
-  line because it treated the wake line as the whole request, and Grok's two auto-review
-  permission dialog forms (`Blocked by auto-review` and `Auto-review couldn't approve`)
-  did not match `grokDialog` so the team monitor raised no `permission_prompt` alert.
-- **Decision:**
-  1. **Unsent wake retry and failure reporting (#932):** After typing a wake notice and
-     sending `Enter`, `wakeGrok` checks whether the notice left the input box. While the
-     composer still holds the notice, it retries up to 3 total attempts, sending `Tab`
-     then `Enter` when the footer shows `accept suggestion` (or `Enter` otherwise). If
-     the notice still sits in the input box after 3 attempts, the delivery is recorded as
-     `failed` with reason `pane_wake_unsent` (stopping further automatic retries for that
-     attempt) and sends an `unsent_input` `pane_alert` to subscribed team monitors.
-  2. **Auto-review dialog detection (#954):** `grokDialog` recognizes both Grok
-     auto-review permission dialog forms (`Blocked by auto-review` and
-     `Auto-review couldn't approve`, with their 3- and 4-option numbered menus) so the
-     pane watcher raises `permission_prompt` alerts with the command text.
-  3. **Grok wake notice wording (#953):** Inspection of `grok 1.0.104` (`grok help` and
-     `grok inspect`) confirmed that Grok's project instructions (`CLAUDE.md`) and permission
-     rules (`~/.grok/config.toml`) configure the agent and command permissions, not the
-     built-in auto-review classifier (which evaluates each action against the turn's user
-     prompt). For Grok targets, `wakeNotice` therefore keeps the content-free format of
-     ADR 001, Decision 3 (no message text, sender, or task details) and ends with
-     `"Read your Koinon inbox and do the work that its messages ask for."` so Grok
-     auto-review treats the verified inbox message as the turn's request.
-- **Reason and scope:** Unsent wakes, missed auto-review dialogs, and wake-only turn
-  refusals caused unattended Grok sessions to stall for hours. Scope is `wake_grok.go`,
-  `cycle_grok.go`, and Grok's branch of `wakeNotice` and `failed` delivery recording in
-  `wake.go`.
+- **Status and source:** No maintainer decision found. Agents' design within the 2026-12-06
+  sprint scope (`docs/sprints/2026-12-06-unattended-agents/decision.md`, Acceptance 4;
+  `chunks/04-grok.md`).
+- **Decision:** `grokDialog` in `internal/core/cycle_grok.go` recognizes both Grok auto-review
+  permission dialog forms (`Auto-review blocked this action` and `Auto-review can't approve
+  this action on its own`) with `L/H:select` footers (`2/3`, `2/4`) while leaving the
+  unnumbered always-approve row out of selectable `options`, so the pane watcher raises
+  fixed-text `permission_prompt` alerts to subscribed team monitors (`formatPaneAlertBody`,
+  PROTOCOL.md).
+- **Reason and scope:** Grok auto-review dialogs previously went undetected by the team
+  monitor. Scope is `internal/core/cycle_grok.go`.
 
 ---
 
@@ -735,4 +745,4 @@ current practice. This record remains a draft.
 | 2026-12-07 | Decision 5: record Robert Capps's decision-board approval that a permission prompt goes only to a subscriber that stored the member (#952, #946) |
 | 2026-12-07 | Decision 5: a roster address, and the address in a pane alert, is the one the session holds in its current repository (#952, #946) |
 | 2026-12-07 | Decision 5: a cancelled or busy roster read leaves an older subscription row; a session that cannot be read is still dropped. A maintainer session stays off the roster because the pane watcher already leaves it out (#952, #946) |
-| 2026-12-07 | Decision 1 & 5: record Grok unsent-wake retry/failed delivery (`pane_wake_unsent` + `unsent_input` alert), Grok auto-review dialog detection (`grokDialog`), and Grok content-free `wakeNotice` wording (#932, #953, #954) |
+| 2026-12-07 | Decision 1: record agents' design for Grok unsent-wake retries, `failed` (`pane_wake_unsent`) delivery recording with maintainer notice, and Grok content-free `wakeNotice` wording (#932, #953); Decision 5: record `grokDialog` auto-review dialog detection (#954) |

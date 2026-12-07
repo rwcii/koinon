@@ -275,6 +275,17 @@ func (s *Store) recordWake(ctx context.Context, b wakeBatch, result wakeResult, 
 	if err != nil {
 		return tx.fail(err)
 	}
+	if result.State == "failed" {
+		recipient := b.Session.Name
+		if isParticipantID(b.Session.ID) {
+			recipient = b.Session.ID[len(participantPrefix):]
+		}
+		body := fmt.Sprintf("Koinon: Wake notice for %s (seq %d-%d) failed (%s). Delivery state: failed.",
+			recipient, b.First, b.Last, result.Reason)
+		if err = s.noticeMaintainer(ctx, tx, now, body); err != nil {
+			return tx.fail(err)
+		}
+	}
 	return tx.Commit()
 }
 

@@ -338,11 +338,11 @@ func TestGrokWakeIgnoresStopInTheConversation(t *testing.T) {
 	}
 }
 
-// A notice that remains in the input box after retries is recorded as failed/unsent (#932).
+// A notice that does not leave the input box as a submitted prompt is not recorded as delivered.
 func TestGrokWakeUnconfirmedSubmission(t *testing.T) {
 	f := newGrokFixture(t)
 	p := f.pane("deaf", 0)
-	if got := f.s.providerWake(context.Background(), f.session(p.host, p.id), grokTestNotice); got.State != "failed" || got.Reason != "pane_wake_unsent" {
+	if got := f.s.providerWake(context.Background(), f.session(p.host, p.id), grokTestNotice); got != uncertain("pane_submission_unconfirmed") {
 		t.Fatalf("wake: %v", got)
 	}
 }
@@ -363,9 +363,10 @@ func TestGrokIdleScreens(t *testing.T) {
 		// Conversation text that mentions [stop] is not the running-turn status.
 		"     ❯ Explain the [stop] marker\n" + strings.Replace(box, "%s", "    ", 1) + "  Shift+Tab:mode  │  Ctrl+x:shortcuts\n": true,
 		// Ghost prompt suggestion in an idle box (Grok Build 1.0.100, #932): Tab/→:accept suggestion with no Enter:send.
-		strings.Replace(box, "%s", grokTestNotice, 1) + "  Tab/→:accept suggestion  │  Shift+Tab:mode  │  Ctrl+x:shortcuts\n": true,
-		// Multi-line ghost prompt suggestion in an idle box (#932).
-		"  ╭────╮\n  │ ❯ Koinon inbox │\n  │   Read your Koinon inbox. │\n  ╰────╯\n  Tab/→:accept suggestion  │  Shift+Tab:mode  │  Ctrl+x:shortcuts\n": true,
+		strings.Replace(box, "%s", "run go test ./...", 1) + "  Tab/→:accept suggestion  │  Shift+Tab:mode  │  Ctrl+x:shortcuts\n": true,
+		// An unsent Koinon wake notice in the box (single-line or wrapped) is never treated as an empty ghost suggestion (#932).
+		strings.Replace(box, "%s", grokTestNotice, 1) + "  Tab/→:accept suggestion  │  Shift+Tab:mode  │  Ctrl+x:shortcuts\n":                            false,
+		"  ╭────╮\n  │ ❯ Koinon inbox │\n  │   Read your Koinon inbox. │\n  ╰────╯\n  Tab/→:accept suggestion  │  Shift+Tab:mode  │  Ctrl+x:shortcuts\n": false,
 		// A real user draft with an inline suggestion still shows Enter:send and is not idle.
 		strings.Replace(box, "%s", "draft", 1) + "  Enter:send  │  Tab/→:accept suggestion  │  Shift+Tab:mode\n": false,
 	} {
@@ -750,5 +751,75 @@ func TestGrokWakeRetriesTabEnterAndAlertsOnUnsentNotice(t *testing.T) {
 	}
 	if len(inbox.Messages) != 1 || inbox.Messages[0].SystemKind != paneAlertKind || !strings.Contains(inbox.Messages[0].Body, "["+paneAlertUnsentInput+"]") {
 		t.Fatalf("expected unsent_input pane_alert for team lead, got %+v", inbox.Messages)
+	}
+
+	// If Tab alters the composer text (accepting a model suggestion), wakeGrok must not press
+	// Enter and must return uncertain/pane_submission_unconfirmed instead of submitting foreign text.
+	keys = nil
+	typed = false
+	tabPressed := false
+	s.tmux = func(ctx context.Context, executable, socket string, args ...string) (string, error) {
+		switch args[0] {
+		case "display-message":
+			if args[len(args)-1] == "#{pane_in_mode}" {
+				return "0\n", nil
+			}
+			return "%1 100\n", nil
+		case "capture-pane":
+			if !typed {
+				return idleScreen, nil
+			}
+			if tabPressed {
+				return "╭───────╮\n│ ❯ " + notice + " plus model suggestion │\n╰───────╯\n  Enter:send  │  Shift+Tab:mode\n", nil
+			}
+			return unsentScreen, nil
+		case "send-keys":
+			if len(args) >= 4 && args[3] == "-l" {
+				typed = true
+				keys = append(keys, "LITERAL")
+				return "", nil
+			}
+			if args[len(args)-1] == "Tab" {
+				tabPressed = true
+			}
+			keys = append(keys, args[len(args)-1])
+			return "", nil
+		default:
+			return "", nil
+		}
+	}
+	got = s.wakeGrok(ctx, member, notice)
+	if got.State != "uncertain" || got.Reason != "pane_submission_unconfirmed" {
+		t.Fatalf("wakeGrok after Tab changed composer: %+v, want uncertain/pane_submission_unconfirmed", got)
+	}
+	if strings.Join(keys, ",") != "LITERAL,Enter,Tab" {
+		t.Fatalf("keys sent when Tab changed composer = %q, want LITERAL,Enter,Tab", strings.Join(keys, ","))
+	}
+
+	// Verify recordWake persists failed/pane_wake_unsent, clears wake_next_at, and notifies the maintainer.
+	msg, err := s.Send(ctx, Key{coord.Family, coord.ID}, member.Name, "check unsent failed")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := wakeBatch{Session: member, Target: member, First: msg.Seq, Last: msg.Seq}
+	if err := s.recordWake(ctx, b, wakeResult{"uncertain", "attempt_in_progress"}, 1, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.recordWake(ctx, b, wakeResult{State: "failed", Reason: "pane_wake_unsent"}, 1, false); err != nil {
+		t.Fatal(err)
+	}
+	outcome, err := s.MessageOutcome(ctx, Key{coord.Family, coord.ID}, msg.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if outcome.DeliveryState != "failed" || outcome.DeliveryReason != "pane_wake_unsent" {
+		t.Fatalf("outcome = %+v, want failed/pane_wake_unsent", outcome)
+	}
+	var maintBody string
+	if err := s.db.QueryRowContext(ctx, `SELECT body FROM messages WHERE recipient_family=? AND recipient_id=? ORDER BY seq DESC LIMIT 1`, maintainerKey.Family, maintainerKey.ID).Scan(&maintBody); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(maintBody, "pane_wake_unsent") {
+		t.Fatalf("expected maintainer notice for pane_wake_unsent, got %q", maintBody)
 	}
 }

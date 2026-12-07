@@ -6,15 +6,16 @@ into a dated release section when promoted to `main`.
 ## Unreleased
 
 - Grok pane wakes now verify that the notice left the input box after `Enter`, retry up to
-  3 times (using `Tab` then `Enter` when `accept suggestion` is shown), and report a
-  still-unsent wake as `failed` (`pane_wake_unsent`) with an `unsent_input` `pane_alert`
-  for subscribed team monitors (#932).
+  3 times (only when the box still holds the exact notice, using `Tab`, re-check, then `Enter`
+  when `accept suggestion` is shown), and report a still-unsent wake as `failed`
+  (`pane_wake_unsent`) with a maintainer notice and an `unsent_input` `pane_alert` for
+  subscribed team monitors (#932).
 - Grok's content-free wake notice now ends with `"Read your Koinon inbox and do the work
   that its messages ask for."` so Grok auto-review reads the verified inbox message as the
   request for the turn (#953).
 - Team pane monitors now detect Grok Build's auto-review permission dialogs
-  (`Blocked by auto-review` and `Auto-review couldn't approve`) and raise
-  `permission_prompt` alerts with the command text (#954).
+  (`Auto-review blocked this action` and `Auto-review can't approve this action on its own`)
+  and raise `permission_prompt` alerts (#954).
 - Grok pane wakes and managed cycles now recognize Grok Build's idle ghost prompt suggestion
   (`Tab/→:accept suggestion` without `Enter:send` or `Enter:queue`) as an empty input box
   instead of reporting `receiver_busy` (#932).
