@@ -2545,6 +2545,114 @@ func TestCohortAddressFollowsItsHolder(t *testing.T) {
 	}
 }
 
+func TestMovedRepositoryAddressStaysOffTheRoster(t *testing.T) {
+	ctx := context.Background()
+	s, err := openStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	now := time.Date(2026, 12, 7, 3, 0, 0, 0, time.UTC)
+	s.now = func() time.Time { return now }
+	left := testRepo(t)
+	here := testRepo(t)
+	launchLeft, err := s.CreateLaunch(ctx, LaunchTarget{
+		Family: "claude", Directory: left, CLI: "/synthetic/cli", HostPID: syntheticHost,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wake := json.RawMessage(fmt.Sprintf(`{"claude_pid":%d}`, syntheticHost))
+	first, err := s.Register(ctx, Registration{
+		Family: "claude", ID: "moved-holder", Repository: left, Directory: left, TTLSeconds: 3600,
+		LaunchID: launchLeft, Ancestors: []int{syntheticHost}, WakeTarget: wake,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !first.HoldsAddress || first.Address == "" {
+		t.Fatalf("first address: held %v %q", first.HoldsAddress, first.Address)
+	}
+	oldAddress := first.Address
+	launchHere, err := s.CreateLaunch(ctx, LaunchTarget{
+		Family: "claude", Directory: here, CLI: "/synthetic/cli", HostPID: syntheticHost,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	moved, err := s.Register(ctx, Registration{
+		Family: "claude", ID: "moved-holder", Repository: here, Directory: here, TTLSeconds: 3600,
+		LaunchID: launchHere, Ancestors: []int{syntheticHost}, WakeTarget: wake,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !moved.HoldsAddress || moved.Address == "" || moved.Address == oldAddress {
+		t.Fatalf("moved address: held %v %q old %q", moved.HoldsAddress, moved.Address, oldAddress)
+	}
+	// A second session in the new repository clears the holder of that repository's
+	// address. The address from the repository the session left still names it.
+	if _, err := s.Register(ctx, Registration{
+		Family: "claude", ID: "moved-coord", Repository: here, Directory: here, TTLSeconds: 3600,
+		LaunchID: launchHere, Ancestors: []int{syntheticHost}, WakeTarget: wake,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var oldHolder string
+	if err := s.db.QueryRowContext(ctx, `SELECT holder_id FROM names WHERE kind='alias' AND name=?`, oldAddress).Scan(&oldHolder); err != nil {
+		t.Fatal(err)
+	}
+	if oldHolder != moved.ID {
+		t.Fatalf("old address holder: %q", oldHolder)
+	}
+	current, err := scanSession(s.db.QueryRowContext(ctx, sessionQuery+` WHERE s.family=? AND s.id=?`, moved.Family, moved.ID), s.now().UnixMilli())
+	if err != nil {
+		t.Fatal(err)
+	}
+	coord, err := scanSession(s.db.QueryRowContext(ctx, sessionQuery+` WHERE s.family=? AND s.id=?`, "claude", "moved-coord"), s.now().UnixMilli())
+	if err != nil {
+		t.Fatal(err)
+	}
+	caller := Key{Family: coord.Family, ID: coord.ID}
+	listed, err := s.MonitorManage(ctx, MonitorRequest{Caller: caller, Action: "start", Kind: "team"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if slices.Contains(listed.TeamMembers, oldAddress) {
+		t.Fatalf("roster stored the old repository address: %+v", listed.TeamMembers)
+	}
+	wantName := current.Name
+	if current.HoldsAddress {
+		wantName = current.Address
+	}
+	if !slices.Contains(listed.TeamMembers, wantName) {
+		t.Fatalf("roster missed the moved session: %+v want %s", listed.TeamMembers, wantName)
+	}
+	hookMember, ok, err := s.activeHookMember(ctx, s.now().UnixMilli(), Key{Family: moved.Family, ID: moved.ID})
+	if err != nil || !ok || hookMember.address == oldAddress || hookMember.holdsAddr != current.HoldsAddress {
+		t.Fatalf("hook member: %+v ok %v err %v", hookMember, ok, err)
+	}
+	observe := func(id, state string) {
+		t.Helper()
+		now = now.Add(time.Millisecond)
+		if err := s.Observe(ctx, Observation{Caller: Key{Family: "claude", ID: id}, Activity: &ObservedValue{
+			Source: "claude_registry", At: now.UnixMilli(), State: state,
+		}}); err != nil {
+			t.Fatalf("%s %s: %v", id, state, err)
+		}
+	}
+	observe(moved.ID, "busy")
+	observe(moved.ID, "idle")
+	if got := memberIdleAlerts(t, s, caller); len(got) != 1 {
+		t.Fatalf("idle alerts: %d, roster %+v", len(got), listed.TeamMembers)
+	}
+	_, err = s.MonitorManage(ctx, MonitorRequest{Caller: caller, Action: "start", Kind: "team", Members: []string{oldAddress}})
+	var refused Refusal
+	if !errors.As(err, &refused) || refused.Code != "unknown_member" {
+		t.Fatalf("old address: %v", err)
+	}
+}
+
 func TestFutureIdleBoundDoesNotSuppress(t *testing.T) {
 	ctx := context.Background()
 	root := t.TempDir()

@@ -27,7 +27,8 @@ into a dated release section when promoted to `main`.
 - A team monitor stores the members it watches: peer names or participant addresses given
   to `koinon monitor team start`, or the sessions that share the subscriber's launch ID
   when none are named. A session in that list that holds a participant address is
-  stored as that address. A session with no address is stored as its peer name and
+  stored as that address. An address recorded for a repository the session has left
+  is not that address. A session with no address is stored as its peer name and
   the session that held it at start. A session in the maintainer family is not a
   member. The MCP `monitor` tool omits `members` when the list is empty. A later
   session that receives that peer name is not watched until start is run again. A stored

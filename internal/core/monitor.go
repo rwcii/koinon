@@ -847,7 +847,7 @@ func sortMemberPairs(names, keys []string) ([]string, []string) {
 
 func (s *Store) repoMembersLocked(ctx context.Context, repo string, nowMS int64) ([]repoMember, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT n.name,
-		COALESCE((SELECT a.name FROM names a WHERE a.kind='alias' AND a.family=s.family AND a.holder_id=s.id LIMIT 1), ''),
+		`+heldAliasName+`,
 		COALESCE(json_extract(s.wake_target,'$.launch_id'),''),
 		s.family, s.id
 		FROM sessions s

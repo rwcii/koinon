@@ -269,7 +269,7 @@ func (s *Store) ReportHookPaneAlert(ctx context.Context, memberKey Key, kind, ex
 func (s *Store) activeHookMember(ctx context.Context, nowMS int64, key Key) (watchedMember, bool, error) {
 	var m watchedMember
 	err := s.db.QueryRowContext(ctx, `SELECT s.family, s.id, n.name, s.repository, s.tmux_socket, s.tmux_pane, s.tmux_path, s.host_pid, s.host_start, s.wake_target,
-		COALESCE((SELECT a.name FROM names a WHERE a.kind='alias' AND a.family=s.family AND a.holder_id=s.id LIMIT 1), '')
+		`+heldAliasName+`
 		FROM sessions s
 		JOIN names n ON n.kind='peer' AND n.family=s.family AND n.session_id=s.id
 		WHERE s.family=? AND s.id=? AND s.family!='maintainer' AND `+notParticipantRow+`
@@ -295,7 +295,7 @@ func isPaneAlertRecipient(member watchedMember, recipient Key) bool {
 
 func (s *Store) activeWatchedMembers(ctx context.Context, nowMS int64) ([]watchedMember, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT s.family, s.id, n.name, s.repository, s.tmux_socket, s.tmux_pane, s.tmux_path, s.host_pid, s.host_start, s.wake_target,
-		COALESCE((SELECT a.name FROM names a WHERE a.kind='alias' AND a.family=s.family AND a.holder_id=s.id LIMIT 1), '')
+		`+heldAliasName+`
 		FROM sessions s
 		JOIN names n ON n.kind='peer' AND n.family=s.family AND n.session_id=s.id
 		WHERE s.family!='maintainer' AND `+notParticipantRow+`

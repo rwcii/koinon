@@ -19,6 +19,10 @@ a documented reset.
 3. A reset for an invalid `monitor.subscriptions.v1` row (`koinon monitor reset`, in the shared
    dispatch), with its event and its doc.
 4. Records: PDR 002, Decision 5 (shared; before chunk 04). PROTOCOL.md, USAGE, CHANGELOG.
+5. The roster match in `internal/core/pane_watch.go` uses the address the session holds
+   in its current repository. The coordinate skill says that permission prompts go only
+   to a subscriber that stored the member. Chunk 07 changes `pane_watch.go` after this
+   chunk. Chunk 01 owns the rest of the coordinate skill.
 
 ## Tests
 

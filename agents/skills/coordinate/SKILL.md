@@ -89,7 +89,7 @@ input, and unchanged busy output (`unchanged_output`; PDR 002, Decision 5; #892)
    subscription stores the session that held a peer name. A later session that receives
    that peer name is not watched until you start again. A participant address follows the
    session that holds it, including after that member's context cycle. `member_idle`,
-   `context_limit`, usage-limit dialogs, unsent input, and unchanged busy output go only to
+   `context_limit`, permission prompts, usage-limit dialogs, unsent input, and unchanged busy output go only to
    subscribers that stored the member.
 2. Hooks report permission waits first (such as Claude Code's `Notification` hook,
    `koinon hook claude-notification`). For families whose hooks do not report permission

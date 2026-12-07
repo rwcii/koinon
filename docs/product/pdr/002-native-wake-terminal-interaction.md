@@ -578,7 +578,10 @@ A cycled agent resumes with its participant address, claims and handoff.
   which is the same default as start with no names, and rewrites the row. If that read
   fails, restore drops that entry and keeps the other subscriptions, because one session
   that cannot be read must not block every monitor and reset cannot clear a readable row.
-  A session in that list that holds a participant address is stored as that address. A
+  A session in that list that holds a participant address is stored as that address.
+  An address recorded for a repository the session has left is not the address it
+  holds, so the roster stores the address it holds now, or its peer name when it
+  holds none. A
   session with no address keeps its peer name and the session key from start. A session
   in the maintainer family is not a member. Naming it returns `unknown_member`.
   An active sub-agent session can be a member. Those alerts go
@@ -615,14 +618,17 @@ A cycled agent resumes with its participant address, claims and handoff.
 
 **Permission prompts follow the subscribed team.**
 
-- **Decided by:** Robert Capps. **Date:** 2026-12-07.
+- **Status:** In force.
+- **Decided by:** Robert Capps. **Date:** 2026-12-07, decision board, at 02:40:01 UTC
+  and 02:49:10 UTC.
 - **Context:** Acceptance 6 says the team monitor alerts only on the team's members.
   The agents' design had left permission prompts open, and the code sent them to
   every team monitor in the repository. The options were to keep that broadcast,
   or to send a permission prompt only to a coordinator who subscribed for that
-  member's team. Robert Capps wrote: "alerts and wakes only go to the coordinator.
-  They do not broadcast to all team members in a repo. An agent must be subscribed
-  to the alert."
+  member's team. Robert Capps wrote these words at 02:40:01 UTC as the note on a
+  decision-board approval, and approved this decision at 02:49:10 UTC: "alerts and
+  wakes only go to the coordinator. They do not broadcast to all team members in a
+  repo. An agent must be subscribed to the alert."
 - **Decision:** A permission prompt uses the same team roster as the other alerts.
   It goes only to a subscriber that stored the member.
 - **Reason and scope:** Alerts and wakes go only to the coordinator. They do not
@@ -684,4 +690,5 @@ current practice. This record remains a draft.
 | 2026-12-05 | Decision 5: record best-effort push-monitor restore, including an unreadable `monitor.subscriptions.v1` row that stays unchanged and does not block registration or session deletion, and lazy mint of an empty `lifetime_token` on the next registration or monitor operation (#941) |
 | 2026-12-06 | Decision 5: record agents' design for a team monitor that stores its members and alerts only on them, at most one `member_idle` per member in five minutes, and for `koinon monitor reset` replacing only an unreadable `monitor.subscriptions.v1` row (#952, #946) |
 | 2026-12-07 | Decision 5: a delivery keeps a newer `member_idle` bound, and restore drops a bound later than the current time. A launch cohort stores a held address. The agents' design names the `members` argument rules (#952, #946) |
-| 2026-12-07 | Decision 5: a permission prompt goes only to a subscriber that stored the member (#952, #946) |
+| 2026-12-07 | Decision 5: record Robert Capps's decision-board approval that a permission prompt goes only to a subscriber that stored the member (#952, #946) |
+| 2026-12-07 | Decision 5: a roster address is the one the session holds in its current repository (#952, #946) |

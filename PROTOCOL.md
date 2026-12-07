@@ -1567,12 +1567,13 @@ A subscription prune keeps that array. A row with no
 `members` field is an older row: restore fills the subscriber's launch cohort and rewrites
 the row. If that read fails, restore drops that entry and keeps the other subscriptions.
 A start with no members and no launch ID, or a row whose `members` array is
-empty, watches nobody for `member_idle`, `context_limit`, usage-limit dialogs, unsent
-input, or unchanged busy output until start is run again. A row that lists names and has
+empty, watches nobody for `member_idle`, `context_limit`, permission prompts,
+usage-limit dialogs, unsent input, or unchanged busy output until start is run again. A row that lists names and has
 no `member_keys` still matches those names until the next start. A later session that
 receives a stored peer name is not watched, because the row has the key of the session
 that held the name at start. A stored participant address follows the session that holds
-the address. `koinon monitor reset` replaces only
+the address. An address recorded for a repository the session has left is not the
+address it holds. `koinon monitor reset` replaces only
 an unreadable row with an empty object and records `monitor_subscriptions_reset` (#946).
 A missing or readable row is refused with `monitor_row_not_unreadable` and left unchanged.
 Start and stop still do not replace an unreadable row. A schema 41 binary refuses the
