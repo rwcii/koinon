@@ -1574,7 +1574,7 @@ receives a stored peer name is not watched, because the row has the key of the s
 that held the name at start. A stored participant address follows the session that holds
 the address. An address recorded for a repository the session has left is not the
 address it holds. A pane alert names that address. `koinon monitor reset` replaces only
-an unreadable row with an empty object and records `monitor_subscriptions_reset` (#946).
+an unreadable row with an empty object and records `monitor_subscriptions_reset` (#946; PDR 002, Decision 5).
 A missing or readable row is refused with `monitor_row_not_unreadable` and left unchanged.
 Start and stop still do not replace an unreadable row. A schema 41 binary refuses the
 upgraded store.
@@ -4222,7 +4222,7 @@ unavailable. Private diagnostics exclude raw credentials and message bodies.
   `member_idle` is sent at most once per member for each subscriber in five minutes. The inbox row and that
   bound commit in one transaction, and the bound is restored with the subscription row,
   including after a subscription prune. A failed bound write stores neither. A permission
-  prompt goes only to a subscriber that stored the member. `reset` takes no kind, repository, PR, or members. It
+  prompt goes only to a subscriber that stored the member (PDR 002, Decision 5). `reset` takes no kind, repository, PR, or members. It
   replaces only an unreadable `monitor.subscriptions.v1` row with `{}` and records
   `monitor_subscriptions_reset`. A missing or readable row is refused with
   `monitor_row_not_unreadable` and left unchanged. Start and stop still refuse to replace an

@@ -20,10 +20,12 @@ a documented reset.
    dispatch), with its event and its doc.
 4. Records: PDR 002, Decision 5 (shared; before chunk 04). PROTOCOL.md, USAGE, CHANGELOG.
 5. The roster match in `internal/core/pane_watch.go` uses the address the session holds
-   in its current repository. A pane alert names that address. The coordinate skill's
-   monitor text is items 1 and 4: the launch cohort, stored addresses, peer-name keys,
-   named members, and `koinon monitor reset`. Chunk 07 changes `pane_watch.go` after this
-   chunk. Chunk 01 owns the rest of the coordinate skill.
+   in its current repository. `internal/core/participants.go` holds that match for the
+   roster and pane queries. A pane alert names that address, and an observation alert
+   names it only while this session holds it. `cmd/koinon/monitor.go` is this chunk's
+   command. The coordinate skill's monitor text is items 1 and 4: the launch cohort,
+   stored addresses, peer-name keys, named members, and `koinon monitor reset`. Chunk 07
+   changes `pane_watch.go` after this chunk. Chunk 01 owns the rest of the coordinate skill.
 
 ## Tests
 

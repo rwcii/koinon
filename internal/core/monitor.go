@@ -1117,10 +1117,16 @@ func (s *Store) onObservationMonitor(ctx context.Context, session Session, prevA
 	if len(recipients) == 0 {
 		return
 	}
+	// Session.Address is the participant for this repository even when another
+	// session holds it. The alert names an address only while this session holds it.
+	address := ""
+	if session.HoldsAddress {
+		address = session.Address
+	}
 	member := watchedMember{
 		key:        Key{Family: session.Family, ID: session.ID},
 		peer:       session.Name,
-		address:    session.Address,
+		address:    address,
 		holdsAddr:  session.HoldsAddress,
 		repository: session.Repository,
 	}

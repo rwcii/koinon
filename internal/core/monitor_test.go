@@ -2590,8 +2590,8 @@ func TestMovedRepositoryAddressStaysOffTheRoster(t *testing.T) {
 	if !moved.HoldsAddress || moved.Address == "" || moved.Address == oldAddress {
 		t.Fatalf("moved address: held %v %q old %q", moved.HoldsAddress, moved.Address, oldAddress)
 	}
-	// A second session in the new repository clears the holder of that repository's
-	// address. The address from the repository the session left still names it.
+	// The second session subscribes. The address from the repository the session
+	// left still names it.
 	if _, err := s.Register(ctx, Registration{
 		Family: "claude", ID: "moved-coord", Repository: here, Directory: here, TTLSeconds: 3600,
 		LaunchID: launchHere, Ancestors: []int{syntheticHost}, WakeTarget: wake,
@@ -2605,9 +2605,17 @@ func TestMovedRepositoryAddressStaysOffTheRoster(t *testing.T) {
 	if oldHolder != moved.ID {
 		t.Fatalf("old address holder: %q", oldHolder)
 	}
+	// A second session does not take a holder that is still valid. Clear it so
+	// this session still has the repository's address and does not hold it.
+	if _, err := s.db.ExecContext(ctx, `UPDATE names SET holder_id='' WHERE kind='alias' AND name=?`, moved.Address); err != nil {
+		t.Fatal(err)
+	}
 	current, err := scanSession(s.db.QueryRowContext(ctx, sessionQuery+` WHERE s.family=? AND s.id=?`, moved.Family, moved.ID), s.now().UnixMilli())
 	if err != nil {
 		t.Fatal(err)
+	}
+	if current.HoldsAddress || current.Address == "" {
+		t.Fatalf("unheld address: held %v %q", current.HoldsAddress, current.Address)
 	}
 	coord, err := scanSession(s.db.QueryRowContext(ctx, sessionQuery+` WHERE s.family=? AND s.id=?`, "claude", "moved-coord"), s.now().UnixMilli())
 	if err != nil {
@@ -2643,8 +2651,14 @@ func TestMovedRepositoryAddressStaysOffTheRoster(t *testing.T) {
 	}
 	observe(moved.ID, "busy")
 	observe(moved.ID, "idle")
-	if got := memberIdleAlerts(t, s, caller); len(got) != 1 {
+	got := memberIdleAlerts(t, s, caller)
+	if len(got) != 1 {
 		t.Fatalf("idle alerts: %d, roster %+v", len(got), listed.TeamMembers)
+	}
+	for _, address := range []string{oldAddress, current.Address} {
+		if address != "" && strings.Contains(got[0].Body, " ("+address+") ") {
+			t.Fatalf("alert names %s: %s", address, got[0].Body)
+		}
 	}
 	_, err = s.MonitorManage(ctx, MonitorRequest{Caller: caller, Action: "start", Kind: "team", Members: []string{oldAddress}})
 	var refused Refusal

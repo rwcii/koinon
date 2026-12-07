@@ -941,7 +941,7 @@ cycle summary), run `koinon cycle-orient --as FAMILY:ID` or call MCP `context_cy
   `monitor.subscriptions.v1` row with an empty row and records
   `monitor_subscriptions_reset`. A missing or readable row is refused with
   `monitor_row_not_unreadable` and left unchanged. Start and stop still refuse to replace
-  an unreadable row (#952, #946).
+  an unreadable row (#952, #946; PDR 002, Decision 5).
 
   ```sh
   koinon monitor team start [MEMBER ...] --as FAMILY:ID
