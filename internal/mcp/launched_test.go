@@ -156,7 +156,7 @@ func TestAgySubagentDoesNotTakeParentAddress(t *testing.T) {
 CREATE TABLE conversation_summaries (
 	conversation_id TEXT PRIMARY KEY,
 	agent_name TEXT NOT NULL DEFAULT "",
-	parent_conversation_id TEXT NOT NULL DEFAULT "",
+	parent_conversation_id TEXT DEFAULT "",
 	nesting_depth INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE conversation_parents (
@@ -165,7 +165,8 @@ CREATE TABLE conversation_parents (
 ) WITHOUT ROWID;
 INSERT INTO conversation_summaries (conversation_id, agent_name, parent_conversation_id, nesting_depth) VALUES
 	('synthetic-agy-parent', '', '', 0),
-	('synthetic-agy-sub-summary', 'research', 'synthetic-agy-parent', 1);
+	('synthetic-agy-sub-summary', 'research', 'synthetic-agy-parent', 1),
+	('synthetic-agy-sub-nullparent', 'research', NULL, 1);
 INSERT INTO conversation_parents (conversation_id, parent_id) VALUES
 	('synthetic-agy-sub-parents', 'synthetic-agy-parent'),
 	('synthetic-agy-sub-libstate', 'synthetic-agy-parent');
@@ -197,6 +198,7 @@ INSERT INTO conversation_parents (conversation_id, parent_id) VALUES
 		args map[string]any
 	}{
 		{"synthetic-agy-sub-summary", "library_read", map[string]any{"item_id": "skill.pickup"}},
+		{"synthetic-agy-sub-nullparent", "peers", map[string]any{}},
 		{"synthetic-agy-sub-parents", "peers", map[string]any{}},
 		{"synthetic-agy-sub-libstate", "library_state", map[string]any{}},
 	} {

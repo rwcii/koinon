@@ -85,121 +85,141 @@ func codexSubagent(meta map[string]json.RawMessage) bool {
 	return json.Unmarshal(raw, &turn) == nil && turn.ThreadSource != "" && turn.ThreadSource != "user"
 }
 
-// agySubagent reports whether an Antigravity conversation ID belongs to a sub-agent by reading
-// Antigravity CLI's local conversation_summaries.db read-only (native evidence, agy 1.5.24:
-// sub-agent conversations carry a non-empty parent_conversation_id and nesting_depth > 0, or a
-// conversation_parents row, while top-level sessions have empty parent_conversation_id and
-// nesting_depth 0; #934).
-func agySubagent(ctx context.Context, home, conversationID string) bool {
+type subagentStatus uint8
+
+const (
+	subagentUnknown subagentStatus = iota
+	subagentNo
+	subagentYes
+)
+
+func agySubagentStatus(ctx context.Context, home, conversationID string) subagentStatus {
 	if home == "" || conversationID == "" {
-		return false
+		return subagentUnknown
 	}
 	path := filepath.Join(home, ".gemini", "antigravity-cli", "conversation_summaries.db")
 	info, err := os.Stat(path)
 	if err != nil || info.IsDir() {
-		return false
+		return subagentUnknown
 	}
 	u := url.URL{
 		Scheme:   "file",
 		Path:     filepath.ToSlash(path),
-		RawQuery: "mode=ro&_pragma=busy_timeout(1000)",
+		RawQuery: "mode=ro&_pragma=busy_timeout(2000)",
 	}
 	db, err := sql.Open("sqlite", u.String())
 	if err != nil {
-		return false
+		return subagentUnknown
 	}
 	defer db.Close()
-	qctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	qctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	var parentID string
-	var depth int
-	if err := db.QueryRowContext(qctx,
+	var parentID sql.NullString
+	var depth sql.NullInt64
+	summaryErr := db.QueryRowContext(qctx,
 		`SELECT parent_conversation_id, nesting_depth FROM conversation_summaries WHERE conversation_id = ?`,
 		conversationID,
-	).Scan(&parentID, &depth); err == nil && (parentID != "" || depth > 0) {
-		return true
+	).Scan(&parentID, &depth)
+	if summaryErr == nil && ((parentID.Valid && parentID.String != "") || (depth.Valid && depth.Int64 > 0)) {
+		return subagentYes
 	}
-	parentID = ""
-	if err := db.QueryRowContext(qctx,
+	var linkParent sql.NullString
+	parentErr := db.QueryRowContext(qctx,
 		`SELECT parent_id FROM conversation_parents WHERE conversation_id = ?`,
 		conversationID,
-	).Scan(&parentID); err == nil && parentID != "" {
-		return true
+	).Scan(&linkParent)
+	if parentErr == nil && linkParent.Valid && linkParent.String != "" {
+		return subagentYes
 	}
-	return false
+	if summaryErr == nil && (parentErr == nil || errors.Is(parentErr, sql.ErrNoRows)) {
+		return subagentNo
+	}
+	return subagentUnknown
 }
 
-// openCodeSubagent reports whether an OpenCode session ID belongs to a child (sub-agent)
-// session by reading OpenCode's local opencode.db read-only (native evidence, opencode 1.18.35:
-// child sessions carry a non-empty parent_id in the session table, while top-level sessions have
-// NULL parent_id; #935).
-func openCodeSubagent(ctx context.Context, xdgDataHome, home, sessionID string) bool {
+func openCodeSubagentStatus(ctx context.Context, xdgDataHome, home, sessionID string) subagentStatus {
 	if sessionID == "" {
-		return false
+		return subagentUnknown
 	}
 	dataRoot := xdgDataHome
 	if dataRoot == "" {
 		if home == "" {
-			return false
+			return subagentUnknown
 		}
 		dataRoot = filepath.Join(home, ".local", "share")
 	}
 	path := filepath.Join(dataRoot, "opencode", "opencode.db")
 	info, err := os.Stat(path)
 	if err != nil || info.IsDir() {
-		return false
+		return subagentUnknown
 	}
 	u := url.URL{
 		Scheme:   "file",
 		Path:     filepath.ToSlash(path),
-		RawQuery: "mode=ro&_pragma=busy_timeout(1000)",
+		RawQuery: "mode=ro&_pragma=busy_timeout(2000)",
 	}
 	db, err := sql.Open("sqlite", u.String())
 	if err != nil {
-		return false
+		return subagentUnknown
 	}
 	defer db.Close()
-	qctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	qctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	var parentID sql.NullString
-	if err := db.QueryRowContext(qctx,
+	err = db.QueryRowContext(qctx,
 		`SELECT parent_id FROM session WHERE id = ?`,
 		sessionID,
-	).Scan(&parentID); err == nil && parentID.Valid && parentID.String != "" {
-		return true
+	).Scan(&parentID)
+	if err != nil {
+		return subagentUnknown
 	}
-	return false
+	if parentID.Valid && parentID.String != "" {
+		return subagentYes
+	}
+	return subagentNo
 }
 
 func (s *server) isSubagent(ctx context.Context, caller core.Key, meta map[string]json.RawMessage) bool {
 	switch caller.Family {
 	case "codex":
 		return codexSubagent(meta)
-	case "agy":
+	case "agy", "opencode":
 		s.mu.Lock()
-		known := s.subagents[caller]
+		known, cached := s.subagents[caller]
 		s.mu.Unlock()
-		if known {
-			return true
-		}
-		home := ""
-		if s.c.Getenv != nil {
-			home = s.c.Getenv("HOME")
-		}
-		return agySubagent(ctx, home, caller.ID)
-	case "opencode":
-		s.mu.Lock()
-		known := s.subagents[caller]
-		s.mu.Unlock()
-		if known {
-			return true
+		if cached {
+			return known
 		}
 		var xdgData, home string
 		if s.c.Getenv != nil {
 			xdgData = s.c.Getenv("XDG_DATA_HOME")
 			home = s.c.Getenv("HOME")
 		}
-		return openCodeSubagent(ctx, xdgData, home, caller.ID)
+		lookup := func() subagentStatus {
+			if caller.Family == "agy" {
+				return agySubagentStatus(ctx, home, caller.ID)
+			}
+			return openCodeSubagentStatus(ctx, xdgData, home, caller.ID)
+		}
+		status := lookup()
+		if status == subagentUnknown && ctx.Err() == nil {
+			select {
+			case <-time.After(50 * time.Millisecond):
+				status = lookup()
+			case <-ctx.Done():
+			}
+		}
+		if status == subagentNo {
+			s.mu.Lock()
+			if s.subagents == nil {
+				s.subagents = map[core.Key]bool{}
+			}
+			if _, exists := s.subagents[caller]; !exists {
+				s.subagents[caller] = false
+			}
+			s.mu.Unlock()
+		}
+		return status == subagentYes
 	default:
 		return false
 	}
