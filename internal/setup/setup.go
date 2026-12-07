@@ -741,7 +741,7 @@ func openCodePlugin(o Options, report *Report) error {
 	path := filepath.Join(root, "plugins", "koinon-identity.js")
 	current, err := os.ReadFile(path)
 	if err == nil && string(current) == openCodePluginSource {
-		report.Unchanged = append(report.Unchanged, "OpenCode identity plugin "+path)
+		report.Unchanged = append(report.Unchanged, "OpenCode Koinon plugin "+path)
 		return nil
 	}
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -753,7 +753,7 @@ func openCodePlugin(o Options, report *Report) error {
 	if err := writeFile(path, []byte(openCodePluginSource), 0600); err != nil {
 		return err
 	}
-	report.Changed = append(report.Changed, "OpenCode identity plugin "+path)
+	report.Changed = append(report.Changed, "OpenCode Koinon plugin "+path)
 	return nil
 }
 

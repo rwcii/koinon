@@ -109,6 +109,14 @@ func checkOwnedDB(path string) (exists bool, ok bool) {
 	return true, true
 }
 
+func isMissingSchemaError(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := err.Error()
+	return strings.Contains(msg, "no such table") || strings.Contains(msg, "no such column")
+}
+
 func agySubagentStatus(ctx context.Context, home, conversationID string) subagentStatus {
 	if !filepath.IsAbs(home) || conversationID == "" {
 		return subagentNoDB
@@ -150,7 +158,9 @@ func agySubagentStatus(ctx context.Context, home, conversationID string) subagen
 	if parentErr == nil && linkParent.Valid && linkParent.String != "" {
 		return subagentYes
 	}
-	if summaryErr == nil && (parentErr == nil || errors.Is(parentErr, sql.ErrNoRows)) {
+	summaryClear := summaryErr == nil || isMissingSchemaError(summaryErr)
+	parentClear := parentErr == nil || errors.Is(parentErr, sql.ErrNoRows) || isMissingSchemaError(parentErr)
+	if summaryClear && parentClear {
 		return subagentNo
 	}
 	return subagentUnknown
@@ -195,23 +205,15 @@ func openCodeSubagentStatus(ctx context.Context, xdgDataHome, home, sessionID st
 		sessionID,
 	).Scan(&parentID)
 	if err != nil {
+		if isMissingSchemaError(err) {
+			return subagentNo
+		}
 		return subagentUnknown
 	}
 	if parentID.Valid && parentID.String != "" {
 		return subagentYes
 	}
 	return subagentNo
-}
-
-func (s *server) hasOtherTopLevelSession(caller core.Key) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for k := range s.sessions {
-		if k.Family == caller.Family && k.ID != caller.ID && !s.subagents[k] {
-			return true
-		}
-	}
-	return false
 }
 
 func (s *server) isSubagent(ctx context.Context, caller core.Key, meta map[string]json.RawMessage) bool {
@@ -255,12 +257,9 @@ func (s *server) isSubagent(ctx context.Context, caller core.Key, meta map[strin
 			s.mu.Unlock()
 			return false
 		}
-		if status == subagentYes {
-			return true
-		}
-		// When the host DB exists but this conversation's row is not yet confirmed top-level,
-		// fail closed if another top-level session of this family already holds this server.
-		return s.hasOtherTopLevelSession(caller)
+		// Return true only when the host DB confirms a sub-agent link; leave subagentUnknown
+		// uncached so a later call can re-check without blocking a top-level successor.
+		return status == subagentYes
 	default:
 		return false
 	}

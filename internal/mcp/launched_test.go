@@ -16,6 +16,7 @@ import (
 
 	"github.com/rwcii/koinon/internal/core"
 	"github.com/rwcii/koinon/internal/launcher"
+	"github.com/rwcii/koinon/internal/platform"
 )
 
 // caller is one family's native identity on a synthetic server.
@@ -182,7 +183,8 @@ INSERT INTO conversation_parents (conversation_id, parent_id) VALUES
 	h := newHarness(t, "antigravity")
 	h.parent = "/opt/agent/bin/agy"
 	h.env["HOME"] = home
-	h.s.c.ProcessStart = func(int) (int64, error) { return 99999, nil }
+	h.s.c.ParentPID = os.Getpid()
+	h.s.c.ProcessStart = platform.ProcessStart
 	if out, err := exec.Command("git", "init", "-q", h.s.c.Directory).CombinedOutput(); err != nil {
 		t.Fatalf("git: %v %s", err, out)
 	}
@@ -201,7 +203,6 @@ INSERT INTO conversation_parents (conversation_id, parent_id) VALUES
 		{"synthetic-agy-sub-nullparent", "peers", map[string]any{}},
 		{"synthetic-agy-sub-parents", "peers", map[string]any{}},
 		{"synthetic-agy-sub-libstate", "library_state", map[string]any{}},
-		{"synthetic-agy-sub-missingrow", "peers", map[string]any{}},
 	} {
 		subMeta := map[string]any{"antigravity.google/conversation_id": sub.id}
 		if reply, isError := h.tool(sub.tool, sub.args, subMeta); isError {
@@ -223,6 +224,108 @@ INSERT INTO conversation_parents (conversation_id, parent_id) VALUES
 	}
 	if reply, isError := h.tool("ack", map[string]any{"participant_through": 0}, parentMeta); isError {
 		t.Fatalf("parent ack fenced after subagent call: %v", reply)
+	}
+}
+
+// Top-level agy successors in the same MCP server — including one whose DB only has
+// conversation_summaries (no conversation_parents table) and one whose row has not been
+// written yet — register with subagent: false and succeed by same_host. An unknown lookup
+// is not cached, so a later DB row marking a caller as a sub-agent still takes effect.
+func TestAgyTopLevelSuccessorTakesAddress(t *testing.T) {
+	home := t.TempDir()
+	dbDir := filepath.Join(home, ".gemini", "antigravity-cli")
+	if err := os.MkdirAll(dbDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	dbPath := filepath.Join(dbDir, "conversation_summaries.db")
+	db, err := sql.Open("sqlite", dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	schema := `
+CREATE TABLE conversation_summaries (
+	conversation_id TEXT PRIMARY KEY,
+	agent_name TEXT,
+	parent_conversation_id TEXT,
+	nesting_depth INTEGER NOT NULL DEFAULT 0
+);
+INSERT INTO conversation_summaries (conversation_id, agent_name, parent_conversation_id, nesting_depth) VALUES
+	('synthetic-agy-parent', '', '', 0),
+	('synthetic-agy-successor-row', '', '', 0);
+`
+	if _, err := db.Exec(schema); err != nil {
+		db.Close()
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	h := newHarness(t, "antigravity")
+	h.parent = "/opt/agent/bin/agy"
+	h.env["HOME"] = home
+	h.s.c.ParentPID = os.Getpid()
+	h.s.c.ProcessStart = platform.ProcessStart
+	if out, err := exec.Command("git", "init", "-q", h.s.c.Directory).CombinedOutput(); err != nil {
+		t.Fatalf("git: %v %s", err, out)
+	}
+	h.launch("agy")
+
+	parentMeta := map[string]any{"antigravity.google/conversation_id": "synthetic-agy-parent"}
+	if reply, isError := h.tool("peers", map[string]any{}, parentMeta); isError {
+		t.Fatalf("parent peers: %v", reply)
+	}
+	// Successor 1: top-level row in a DB without conversation_parents.
+	succRowMeta := map[string]any{"antigravity.google/conversation_id": "synthetic-agy-successor-row"}
+	if reply, isError := h.tool("peers", map[string]any{}, succRowMeta); isError {
+		t.Fatalf("successor-row peers: %v", reply)
+	}
+	// Successor 2: no row yet while predecessors are still cached in s.sessions.
+	succMissingMeta := map[string]any{"antigravity.google/conversation_id": "synthetic-agy-successor-missingrow"}
+	if reply, isError := h.tool("peers", map[string]any{}, succMissingMeta); isError {
+		t.Fatalf("successor-missingrow peers: %v", reply)
+	}
+	byID := map[string]core.Session{}
+	for _, s := range h.sessions() {
+		byID[s.ID] = s
+	}
+	for _, id := range []string{"synthetic-agy-successor-row", "synthetic-agy-successor-missingrow"} {
+		s, ok := byID[id]
+		if !ok {
+			t.Fatalf("missing session %s", id)
+		}
+		if s.Subagent {
+			t.Fatalf("expected top-level successor %s to have Subagent=false, got %+v", id, s)
+		}
+		// Reaching holder_active proves the caller was not refused as a subagent and entered
+		// the same_host succession path (the holder just made a call inside the 30s guard).
+		if s.Succession == nil || s.Succession.Result != "refused" || s.Succession.Reason != "holder_active" {
+			t.Fatalf("expected %s to reach same_host (holder_active), got %+v", id, s.Succession)
+		}
+	}
+
+	// Because missingrow was unknown and not cached, writing a sub-agent row for it later
+	// causes its next tool call to re-check and mark it as a sub-agent.
+	db, err = sql.Open("sqlite", dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO conversation_summaries (conversation_id, agent_name, parent_conversation_id, nesting_depth) VALUES ('synthetic-agy-successor-missingrow', 'research', 'synthetic-agy-parent', 1)`); err != nil {
+		db.Close()
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if reply, isError := h.tool("peers", map[string]any{}, succMissingMeta); isError {
+		t.Fatalf("late-row recheck peers: %v", reply)
+	}
+	for _, s := range h.sessions() {
+		if s.ID == "synthetic-agy-successor-missingrow" {
+			if !s.Subagent || s.Succession == nil || s.Succession.Reason != "subagent" {
+				t.Fatalf("expected late sub-agent row to be picked up on re-check: %+v", s)
+			}
+		}
 	}
 }
 
@@ -269,7 +372,8 @@ INSERT INTO session (id, project_id, parent_id, slug, directory, title, version,
 	h := newHarness(t, "opencode")
 	h.parent = "/opt/agent/bin/opencode"
 	h.env["XDG_DATA_HOME"] = xdgData
-	h.s.c.ProcessStart = func(int) (int64, error) { return 99999, nil }
+	h.s.c.ParentPID = os.Getpid()
+	h.s.c.ProcessStart = platform.ProcessStart
 	if out, err := exec.Command("git", "init", "-q", h.s.c.Directory).CombinedOutput(); err != nil {
 		t.Fatalf("git: %v %s", err, out)
 	}
@@ -304,6 +408,38 @@ INSERT INTO session (id, project_id, parent_id, slug, directory, title, version,
 	ackArgs := map[string]any{openCodeField: "ses_synthetic_parent", "participant_through": 0}
 	if reply, isError := h.tool("ack", ackArgs, nil); isError {
 		t.Fatalf("parent ack fenced after child session call: %v", reply)
+	}
+
+	// Positive control: a second top-level OpenCode session (parent_id NULL) in the same
+	// server registers with subagent: false and succeeds by same_host.
+	db, err = sql.Open("sqlite", dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO session (id, project_id, parent_id, slug, directory, title, version, agent, time_created, time_updated) VALUES ('ses_synthetic_successor', 'proj1', NULL, 'succ', '/repo', 'Successor', '1.18.35', 'build', 4, 4)`); err != nil {
+		db.Close()
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	succArgs := map[string]any{openCodeField: "ses_synthetic_successor"}
+	if reply, isError := h.tool("peers", succArgs, nil); isError {
+		t.Fatalf("successor peers: %v", reply)
+	}
+	var found bool
+	for _, s := range h.sessions() {
+		if s.ID == "ses_synthetic_successor" {
+			found = true
+			// Reaching holder_active proves the top-level OpenCode successor was not refused
+			// as a subagent and entered the same_host succession path.
+			if s.Subagent || s.Succession == nil || s.Succession.Result != "refused" || s.Succession.Reason != "holder_active" {
+				t.Fatalf("expected OpenCode top-level successor to reach same_host (holder_active): %+v", s)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("ses_synthetic_successor missing from sessions")
 	}
 }
 
