@@ -16,9 +16,9 @@ into a dated release section when promoted to `main`.
 - Team pane monitors now detect Grok Build's auto-review permission dialogs
   (`Auto-review blocked this action` and `Auto-review can't approve this action on its own`)
   and raise `permission_prompt` alerts (#954).
-- Grok pane wakes and managed cycles now recognize dimmed (SGR-2) Grok Build idle ghost
-  prompt suggestions (`Tab/→:accept suggestion` without `Enter:send` or `Enter:queue`) as an
-  empty input box while treating undimmed drafts and Koinon wake notices as busy (#932).
+- Grok pane wakes now recognize dimmed (SGR-2) Grok Build idle ghost prompt suggestions
+  (`Tab/→:accept suggestion` without `Enter:send` or `Enter:queue`) as an empty input box
+  while treating undimmed drafts and Koinon wake notices as busy (#932).
 - Antigravity sub-agents are detected read-only from `~/.gemini/antigravity-cli/conversation_summaries.db`
   and registered with `subagent: true` so a confirmed sub-agent's MCP call does not take its
   parent's participant address by `same_host` succession or fence the parent; lookup failures

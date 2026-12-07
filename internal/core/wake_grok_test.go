@@ -380,6 +380,14 @@ func TestGrokIdleScreens(t *testing.T) {
 	if !grokSubmitted(submitted, grokTestNotice) || grokSubmitted(strings.Replace(box, "%s", grokTestNotice, 1), grokTestNotice) {
 		t.Fatal("submission check")
 	}
+	longNotice := `Koinon inbox "grok":"participant:grok-repo" has waiting sequence range 1-1. Read your Koinon inbox and do the work that its messages ask for.`
+	wrappedSubmitted := "     ❯ Koinon inbox \"grok\":\"participant:grok-repo\" has waiting       6:29 PM\n" +
+		"       sequence range 1-1. Read your Koinon inbox and do the work\n" +
+		"       that its messages ask for.\n" +
+		strings.Replace(box, "%s", "    ", 1)
+	if !grokSubmitted(wrappedSubmitted, longNotice) {
+		t.Fatal("wrapped multi-line Grok #953 submission not confirmed")
+	}
 }
 
 func TestGrokWakeCopyMode(t *testing.T) {
@@ -756,7 +764,7 @@ func TestGrokWakeRetriesTabEnterAndAlertsOnUnsentNotice(t *testing.T) {
 	}
 
 	// If Tab alters the composer text (accepting a model suggestion), wakeGrok must not press
-	// Enter and must return uncertain/pane_submission_unconfirmed instead of submitting foreign text.
+	// Enter and must return failed/pane_wake_unsent instead of submitting foreign text.
 	keys = nil
 	typed = false
 	tabPressed := false

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -163,16 +164,40 @@ func (s *Store) wakeGrok(ctx context.Context, session Session, notice string) wa
 			if _, err := h.tmux(ctx, socket, "send-keys", "-t", pane, "Tab"); err != nil {
 				return uncertain("pane_submission_unconfirmed")
 			}
-			time.Sleep(50 * time.Millisecond)
-			afterTab, tabErr := h.tmux(ctx, socket, "capture-pane", "-p", "-J", "-t", pane)
-			if tabErr != nil {
+			// Wait for two consecutive captures 100 ms apart to settle after Tab so a slow
+			// TUI redraw cannot slip a model suggestion past the check before Enter.
+			var prevRaw string
+			var afterTab string
+			settled := false
+			for i := 0; i < 3; i++ {
+				time.Sleep(100 * time.Millisecond)
+				capScreen, tabErr := h.tmux(ctx, socket, "capture-pane", "-p", "-J", "-t", pane)
+				if tabErr != nil {
+					return uncertain("pane_submission_unconfirmed")
+				}
+				if grokSubmitted(capScreen, notice) {
+					return accepted()
+				}
+				afterTab = capScreen
+				curRaw, _, _, curFound := grokComposerRaw(capScreen)
+				if !curFound {
+					return uncertain("pane_submission_unconfirmed")
+				}
+				normCur := normalizeGrokComposerText(curRaw)
+				if normCur != wantNotice {
+					s.emitGrokUnsentWakeAlert(ctx, session, notice)
+					return wakeResult{State: "failed", Reason: "pane_wake_unsent"}
+				}
+				if i > 0 && normCur == prevRaw {
+					settled = true
+					break
+				}
+				prevRaw = normCur
+			}
+			if !settled {
 				return uncertain("pane_submission_unconfirmed")
 			}
-			afterRaw, _, _, afterFound := grokComposerRaw(afterTab)
-			if !afterFound || normalizeGrokComposerText(afterRaw) != wantNotice {
-				s.emitGrokUnsentWakeAlert(ctx, session, notice)
-				return wakeResult{State: "failed", Reason: "pane_wake_unsent"}
-			}
+			screen = afterTab
 		}
 		if _, err := h.tmux(ctx, socket, "send-keys", "-t", pane, "Enter"); err != nil {
 			return uncertain("pane_submission_unconfirmed")
@@ -432,16 +457,41 @@ func grokIdle(screen string) bool {
 	return true
 }
 
+var grokTrailingClock = regexp.MustCompile(`\s{2,}\d{1,2}:\d{2}(?:\s*[AP]M)?\s*$`)
+
 // grokSubmitted reports whether the notice left the input box as a submitted prompt: the
-// box is empty and a transcript line above it shows the prompt mark and the notice.
+// box is empty and a transcript block above it (single-line or wrapped by Grok's TUI)
+// shows the prompt mark and the notice.
 func grokSubmitted(screen, notice string) bool {
 	text, _, found := grokComposer(screen)
 	if !found || text != "" {
 		return false
 	}
-	for _, line := range strings.Split(screen, "\n") {
-		line = strings.TrimSpace(line)
-		if !strings.HasPrefix(line, "│") && strings.HasPrefix(line, "❯ "+notice) {
+	want := normalizeGrokComposerText(notice)
+	lines := strings.Split(strings.TrimRight(screen, "\n"), "\n")
+	for i := 0; i < len(lines); i++ {
+		plain, _ := sgrText(lines[i])
+		trimmed := strings.TrimSpace(plain)
+		if strings.HasPrefix(trimmed, "│") || !strings.HasPrefix(trimmed, "❯ ") {
+			continue
+		}
+		first := grokTrailingClock.ReplaceAllString(strings.TrimPrefix(trimmed, "❯ "), "")
+		parts := []string{strings.TrimSpace(first)}
+		for j := i + 1; j < len(lines); j++ {
+			nextPlain, _ := sgrText(lines[j])
+			nextTrim := strings.TrimSpace(nextPlain)
+			if nextTrim == "" {
+				break
+			}
+			if strings.HasPrefix(nextTrim, "❯ ") || strings.HasPrefix(nextTrim, "╭") ||
+				strings.HasPrefix(nextTrim, "│") || strings.HasPrefix(nextTrim, "╰") ||
+				strings.HasPrefix(nextTrim, "◈") || strings.HasPrefix(nextTrim, "◆") ||
+				strings.HasPrefix(nextTrim, "┃") {
+				break
+			}
+			parts = append(parts, nextTrim)
+		}
+		if strings.HasPrefix(normalizeGrokComposerText(strings.Join(parts, " ")), want) {
 			return true
 		}
 	}

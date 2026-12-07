@@ -315,14 +315,17 @@ the #487 source).
   `"Read your Koinon inbox."`. The options were to amend Decision 3 so Grok's content-free
   wake notice ends with `"Read your Koinon inbox and do the work that its messages ask for."`,
   or keep `"Read your Koinon inbox."` and accept auto-review stalls on unattended Grok tasks.
-- **Decision:** Approved amending Decision 3 for Grok targets to end with `"Read your Koinon
-  inbox and do the work that its messages ask for."`, while keeping all wake notices free of
-  message bodies, senders, or task text and leaving other families on `"Read your Koinon
-  inbox."`.
+- **Decision:** Robert Capps's verdict on 2026-12-07 at 18:59:10 UTC (revision 1) was
+  "Approved" on "Approve amending ADR 001 Decision 3 to allow Grok's wake notice to end with
+  \"Read your Koinon inbox and do the work that its messages ask for.\" (#953)." The approved
+  card keeps all wake notices free of message bodies, senders, or task text and leaves other
+  families on `"Read your Koinon inbox."`.
 - **Reason and scope:** Unblocks unattended wake-started Grok work while keeping Koinon's own
-  board, rules, and permission boundaries in place (recognizing that Grok auto-review will
-  treat verified Koinon inbox requests, including from local peers or paired computers, as
-  within the turn's user request). Scope is Grok's branch of `wakeNotice` in
+  board, rules, and permission boundaries in place. The approved card explicitly noted the
+  scope and security trade-off: "Known security trade-off: Grok's auto-review will treat
+  verified Koinon inbox requests (from local peers or paired computers) as within the turn's
+  user request; Koinon's own board/rules/permission boundaries still apply, and `grok` still
+  blocks destructive or unauthorized commands." Scope is Grok's branch of `wakeNotice` in
   `internal/core/wake.go` and the docs that describe it.
 - **Review when:** Grok adds a dedicated user or project instruction setting for its
   auto-review classifier.
