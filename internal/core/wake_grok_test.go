@@ -362,10 +362,12 @@ func TestGrokIdleScreens(t *testing.T) {
 		"  ╭────╮\n  │ ❯     │\n  │   continued draft │\n  ╰────╯\n  Shift+Tab:mode  │  Ctrl+x:shortcuts\n": false,
 		// Conversation text that mentions [stop] is not the running-turn status.
 		"     ❯ Explain the [stop] marker\n" + strings.Replace(box, "%s", "    ", 1) + "  Shift+Tab:mode  │  Ctrl+x:shortcuts\n": true,
-		// Ghost prompt suggestion in an idle box (Grok Build 1.0.100, #932): Tab/→:accept suggestion with no Enter:send.
-		strings.Replace(box, "%s", "run go test ./...", 1) + "  Tab/→:accept suggestion  │  Shift+Tab:mode  │  Ctrl+x:shortcuts\n": true,
-		// An unsent Koinon wake notice in the box (single-line or wrapped) is never treated as an empty ghost suggestion (#932).
-		strings.Replace(box, "%s", grokTestNotice, 1) + "  Tab/→:accept suggestion  │  Shift+Tab:mode  │  Ctrl+x:shortcuts\n":                            false,
+		// Dimmed ghost prompt suggestion in an idle box (Grok Build 1.0.100, #932): SGR dim + Tab/→:accept suggestion with no Enter:send.
+		strings.Replace(box, "%s", "\x1b[2mrun go test ./...\x1b[0m", 1) + "  Tab/→:accept suggestion  │  Shift+Tab:mode  │  Ctrl+x:shortcuts\n": true,
+		// Undimmed real user draft under Tab/→:accept suggestion (even without Enter:send) is never treated as empty (#932).
+		strings.Replace(box, "%s", "rm the old fixtures and", 1) + "  Tab/→:accept suggestion  │  Shift+Tab:mode  │  Ctrl+x:shortcuts\n": false,
+		// An unsent Koinon wake notice in the box (single-line or wrapped, even dimmed) is never treated as an empty ghost suggestion (#932).
+		strings.Replace(box, "%s", "\x1b[2m"+grokTestNotice+"\x1b[0m", 1) + "  Tab/→:accept suggestion  │  Shift+Tab:mode  │  Ctrl+x:shortcuts\n":        false,
 		"  ╭────╮\n  │ ❯ Koinon inbox │\n  │   Read your Koinon inbox. │\n  ╰────╯\n  Tab/→:accept suggestion  │  Shift+Tab:mode  │  Ctrl+x:shortcuts\n": false,
 		// A real user draft with an inline suggestion still shows Enter:send and is not idle.
 		strings.Replace(box, "%s", "draft", 1) + "  Enter:send  │  Tab/→:accept suggestion  │  Shift+Tab:mode\n": false,
@@ -655,7 +657,7 @@ func TestGrokWakeIgnoresGhostSuggestion(t *testing.T) {
 		`if [ "$state" = busy ]; then printf '  Shift+Tab:mode  │  Ctrl+c:cancel\n'; elif [ "$state" = suggestion ]; then printf '  Tab/→:accept suggestion  │  Shift+Tab:mode  │  Ctrl+x:shortcuts\n'; else printf '  Shift+Tab:mode  │  Ctrl+x:shortcuts\n'; fi`, 1)
 	program = strings.Replace(program,
 		`[ "$state" = draft ] && draft="synthetic draft"`,
-		`[ "$state" = draft ] && draft="synthetic draft"; [ "$state" = suggestion ] && draft="summarize recent commits"`, 1)
+		`[ "$state" = draft ] && draft="synthetic draft"; [ "$state" = suggestion ] && draft="$(printf '\033[2msummarize recent commits\033[0m')"`, 1)
 	if err := os.WriteFile(f.program, []byte(program), 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -789,8 +791,8 @@ func TestGrokWakeRetriesTabEnterAndAlertsOnUnsentNotice(t *testing.T) {
 		}
 	}
 	got = s.wakeGrok(ctx, member, notice)
-	if got.State != "uncertain" || got.Reason != "pane_submission_unconfirmed" {
-		t.Fatalf("wakeGrok after Tab changed composer: %+v, want uncertain/pane_submission_unconfirmed", got)
+	if got.State != "failed" || got.Reason != "pane_wake_unsent" {
+		t.Fatalf("wakeGrok after Tab changed composer: %+v, want failed/pane_wake_unsent", got)
 	}
 	if strings.Join(keys, ",") != "LITERAL,Enter,Tab" {
 		t.Fatalf("keys sent when Tab changed composer = %q, want LITERAL,Enter,Tab", strings.Join(keys, ","))

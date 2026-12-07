@@ -778,7 +778,9 @@ func tailHasBusyHint(lines []string, hints []string) bool {
 func isLimitOrModelDialog(text string) bool {
 	lower := strings.ToLower(text)
 	for _, line := range strings.Split(lower, "\n") {
-		if strings.Contains(line, "1. yes") || strings.Contains(line, "1. allow") {
+		if strings.Contains(line, "1. yes") || strings.Contains(line, "1. allow") ||
+			strings.Contains(line, "2. yes") || strings.Contains(line, "2. allow") ||
+			strings.Contains(line, "auto-review blocked") || strings.Contains(line, "auto-review can't approve") {
 			return false
 		}
 	}

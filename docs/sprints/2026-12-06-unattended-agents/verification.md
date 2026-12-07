@@ -19,7 +19,7 @@ Each chunk adds its measurement and its live check here.
 #### #953 Grok instruction-source check (`grok 1.0.104`)
 
 - **Commands:** `grok --version`, `grok help`, `grok inspect`
-- **Result:** `grok 1.0.104` discovers Project Instructions (`CLAUDE.md`) and Permissions (`config.toml` / `settings.local.json`) for the agent and command rules, with `--rules` / `--system-prompt` for the agent's system prompt. None of those configure the built-in auto-review classifier, which evaluates actions against the turn's user prompt. Chunk 04 therefore updates Grok's content-free `wakeNotice` (`internal/core/wake.go`) to end with `"Read your Koinon inbox and do the work that its messages ask for."` (ADR 001, Decision 3).
+- **Result:** `grok 1.0.104` discovers Project Instructions (`CLAUDE.md`) and Permissions (`config.toml` / `settings.local.json`) for the agent and command rules, with `--rules` / `--system-prompt` for the agent's system prompt. None of those configure the built-in auto-review classifier, which evaluates actions against the turn's user prompt. Chunk 04 therefore updates Grok's content-free `wakeNotice` (`internal/core/wake.go`) to end with `"Read your Koinon inbox and do the work that its messages ask for."` (ADR 001, Decision 3). Because this wording applies only to Grok targets, `internal/core/wake_agy.go` (`wakeNoticeSuffix = ". Read your Koinon inbox."`) did not need changes.
 
 #### Disposable live check (isolated daemon, synthetic repo, synthetic peer)
 

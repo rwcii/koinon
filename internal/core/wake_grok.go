@@ -111,7 +111,7 @@ func (s *Store) wakeGrok(ctx context.Context, session Session, notice string) wa
 		}
 		return waiting(tmuxReason(err, "grok_target_unavailable"))
 	}
-	screen, err := h.tmux(ctx, socket, "capture-pane", "-p", "-t", pane)
+	screen, err := h.tmux(ctx, socket, "capture-pane", "-p", "-e", "-t", pane)
 	if err != nil {
 		return waiting(tmuxReason(err, "grok_target_unavailable"))
 	}
@@ -152,7 +152,7 @@ func (s *Store) wakeGrok(ctx context.Context, session Session, notice string) wa
 		if err != nil {
 			continue
 		}
-		raw, below, found := grokComposerRaw(screen)
+		raw, below, _, found := grokComposerRaw(screen)
 		if !found || normalizeGrokComposerText(raw) != wantNotice {
 			continue
 		}
@@ -168,9 +168,10 @@ func (s *Store) wakeGrok(ctx context.Context, session Session, notice string) wa
 			if tabErr != nil {
 				return uncertain("pane_submission_unconfirmed")
 			}
-			afterRaw, _, afterFound := grokComposerRaw(afterTab)
+			afterRaw, _, _, afterFound := grokComposerRaw(afterTab)
 			if !afterFound || normalizeGrokComposerText(afterRaw) != wantNotice {
-				return uncertain("pane_submission_unconfirmed")
+				s.emitGrokUnsentWakeAlert(ctx, session, notice)
+				return wakeResult{State: "failed", Reason: "pane_wake_unsent"}
 			}
 		}
 		if _, err := h.tmux(ctx, socket, "send-keys", "-t", pane, "Enter"); err != nil {
@@ -178,7 +179,7 @@ func (s *Store) wakeGrok(ctx context.Context, session Session, notice string) wa
 		}
 	}
 	if err == nil {
-		if raw, _, found := grokComposerRaw(screen); found && normalizeGrokComposerText(raw) == wantNotice {
+		if raw, _, _, found := grokComposerRaw(screen); found && normalizeGrokComposerText(raw) == wantNotice {
 			s.emitGrokUnsentWakeAlert(ctx, session, notice)
 			return wakeResult{State: "failed", Reason: "pane_wake_unsent"}
 		}
@@ -339,34 +340,60 @@ func isKoinonWakeNoticeText(s string) bool {
 	return strings.HasPrefix(normalizeGrokComposerText(s), "Koinon inbox ")
 }
 
-func grokComposerRaw(screen string) (text string, below []string, found bool) {
+func grokComposerRaw(screen string) (text string, below []string, undimmed bool, found bool) {
 	lines := strings.Split(strings.TrimRight(screen, "\n"), "\n")
 	for i := len(lines) - 1; i >= 0; i-- {
-		rest, ok := strings.CutPrefix(strings.TrimSpace(lines[i]), "│ ❯")
-		if !ok {
+		plainLine, _ := sgrText(lines[i])
+		if !strings.HasPrefix(strings.TrimSpace(plainLine), "│ ❯") {
 			continue
 		}
-		parts := []string{strings.TrimSpace(strings.TrimSuffix(rest, "│"))}
+		// Strip the border and prompt mark from the raw line to inspect SGR dim attributes on
+		// the composer text itself (matching wake_codex.go's sgrText placeholder check).
+		afterMark := lines[i]
+		if idx := strings.Index(afterMark, "❯"); idx >= 0 {
+			afterMark = afterMark[idx+len("❯"):]
+		}
+		if idx := strings.LastIndex(afterMark, "│"); idx >= 0 {
+			afterMark = afterMark[:idx]
+		}
+		firstText, firstUndimmed := sgrText(afterMark)
+		parts := []string{strings.TrimSpace(firstText)}
+		anyUndimmed := firstUndimmed
 		j := i + 1
 		for ; j < len(lines); j++ {
-			line := strings.TrimSpace(lines[j])
-			continuation, ok := strings.CutPrefix(line, "│")
-			if !ok {
+			pLine, _ := sgrText(lines[j])
+			if !strings.HasPrefix(strings.TrimSpace(pLine), "│") {
 				break
 			}
-			parts = append(parts, strings.TrimSpace(strings.TrimSuffix(continuation, "│")))
+			contRaw := lines[j]
+			if idx := strings.Index(contRaw, "│"); idx >= 0 {
+				contRaw = contRaw[idx+len("│"):]
+			}
+			if idx := strings.LastIndex(contRaw, "│"); idx >= 0 {
+				contRaw = contRaw[:idx]
+			}
+			contText, contUndimmed := sgrText(contRaw)
+			parts = append(parts, strings.TrimSpace(contText))
+			if contUndimmed {
+				anyUndimmed = true
+			}
 		}
-		return strings.TrimSpace(strings.Join(parts, "\n")), lines[j:], true
+		var plainBelow []string
+		for _, b := range lines[j:] {
+			pb, _ := sgrText(b)
+			plainBelow = append(plainBelow, pb)
+		}
+		return strings.TrimSpace(strings.Join(parts, "\n")), plainBelow, anyUndimmed, true
 	}
-	return "", nil, false
+	return "", nil, false, false
 }
 
 func grokComposer(screen string) (text string, below []string, found bool) {
-	joined, belowLines, ok := grokComposerRaw(screen)
+	joined, belowLines, undimmed, ok := grokComposerRaw(screen)
 	if !ok {
 		return "", nil, false
 	}
-	if grokGhostSuggestion(belowLines) && !isKoinonWakeNoticeText(joined) {
+	if !undimmed && grokGhostSuggestion(belowLines) && !isKoinonWakeNoticeText(joined) {
 		return "", belowLines, true
 	}
 	return joined, belowLines, true
@@ -392,7 +419,8 @@ func grokIdle(screen string) bool {
 		return false
 	}
 	for _, line := range strings.Split(screen, "\n") {
-		if grokRunning(line) {
+		plain, _ := sgrText(line)
+		if grokRunning(plain) {
 			return false
 		}
 	}

@@ -262,7 +262,7 @@ func (s *Store) recordWake(ctx context.Context, b wakeBatch, result wakeResult, 
 		due, later := s.dueArgs()
 		args = append(args, due, later, offer)
 	}
-	_, err = tx.ExecContext(ctx, `UPDATE messages AS m SET delivery_state=?,delivery_updated_at=?,
+	res, err := tx.ExecContext(ctx, `UPDATE messages AS m SET delivery_state=?,delivery_updated_at=?,
  delivery_reason=CASE WHEN ?='failed' THEN ? WHEN ?=1 THEN '' WHEN wake_notices>0 AND delivery_reason='' THEN 'not_read' ELSE delivery_reason END,
  wake_reason=?,wake_attempts=?,wake_notices=wake_notices+?,
  wake_next_at=CASE WHEN ?='failed' THEN 0 WHEN ?=0 THEN ? WHEN wake_notices=0 THEN ? WHEN wake_notices=1 THEN ? WHEN wake_notices=2 THEN ? ELSE ? END
@@ -276,14 +276,16 @@ func (s *Store) recordWake(ctx context.Context, b wakeBatch, result wakeResult, 
 		return tx.fail(err)
 	}
 	if result.State == "failed" {
-		recipient := b.Session.Name
-		if isParticipantID(b.Session.ID) {
-			recipient = b.Session.ID[len(participantPrefix):]
-		}
-		body := fmt.Sprintf("Koinon: Wake notice for %s (seq %d-%d) failed (%s). Delivery state: failed.",
-			recipient, b.First, b.Last, result.Reason)
-		if err = s.noticeMaintainer(ctx, tx, now, body); err != nil {
-			return tx.fail(err)
+		if updated, _ := res.RowsAffected(); updated > 0 {
+			recipient := b.Session.Name
+			if isParticipantID(b.Session.ID) {
+				recipient = b.Session.ID[len(participantPrefix):]
+			}
+			body := fmt.Sprintf("Koinon: Wake notice for %s (seq %d-%d) failed (%s). Delivery state: failed.",
+				recipient, b.First, b.Last, result.Reason)
+			if err = s.noticeMaintainer(ctx, tx, now, body); err != nil {
+				return tx.fail(err)
+			}
 		}
 	}
 	return tx.Commit()

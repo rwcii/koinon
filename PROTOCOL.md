@@ -1932,15 +1932,17 @@ it waits with `tmux_unavailable`. Before reading or typing into the pane it chec
 `#{pane_in_mode}` on the same tmux socket; when the pane is in a mode such as copy mode, it
 sends nothing, waits with `pane_in_mode`, and retries with normal backoff (#871). It then reads the pane and types only when Grok
 is idle: every line of the last input box (`│ ❯` and its bordered continuation lines) is
-empty (a ghost suggestion footer `Tab/→:accept suggestion` without `Enter:send` or `Enter:queue`
-is treated as empty only when the box does not already hold Koinon's wake notice), no line is the running-turn status (a spinner glyph that ends with `[stop]`), and no
+empty (a dimmed SGR-2 ghost suggestion with footer `Tab/→:accept suggestion` and no
+`Enter:send` or `Enter:queue` is treated as empty only when the box does not hold Koinon's
+wake notice; undimmed text is always treated as a draft), no line is the running-turn status (a spinner glyph that ends with `[stop]`), and no
 line below the box shows a cancel shortcut (Grok Build 1.0.50 keeps the box empty during a
 turn; conversation text that mentions `[stop]` does not count). Otherwise it waits with `receiver_busy`. For Grok targets, the content-free wake notice ends with `"Read your Koinon inbox and do the work that its messages ask for."` (#953). It sends the notice with `send-keys -l`, rechecks the pane mode, and
 then sends Enter. When typing the notice or checking the pane mode before Enter fails, it sends no Enter and records `uncertain` with `pane_enter_not_sent` (#842); typed text can stay in the input box, the attempt uses none of the four notices, and a later attempt that sees the retained text waits as `receiver_busy`. After Enter, it checks whether the notice left the input box: if the box still holds the exact
 notice Koinon typed (after normalizing whitespace/wrapping), it retries up to 3 total attempts
 (when the footer shows `accept suggestion`, it sends `Tab`, re-reads the box, and sends `Enter`
-only if the box still holds the exact notice; otherwise it sends `Enter`). It records `notified` only when a read after Enter shows the box empty
-and the notice as a submitted prompt (`❯ NOTICE`). If the notice still sits in the input box after 3 attempts, it records `failed` with `pane_wake_unsent` (stopping automatic wakes for that batch until the participant holder changes, putting a notice in the maintainer's inbox in the same transaction, and sending a fixed-text `unsent_input` `pane_alert` to subscribed team monitors; #932); otherwise (including when sending Enter fails or `Tab` altered the box text) it records `uncertain` with
+only if the box still holds the exact notice; if `Tab` alters the box text, it stops without
+pressing `Enter`, emits an `unsent_input` alert, and records `failed` with `pane_wake_unsent`). It records `notified` only when a read after Enter shows the box empty
+and the notice as a submitted prompt (`❯ NOTICE`). If the notice still sits in the input box after 3 attempts, it records `failed` with `pane_wake_unsent` (stopping automatic wakes for that batch until the participant holder changes, putting a notice in the maintainer's inbox in the same transaction, and sending a fixed-text `unsent_input` `pane_alert` to subscribed team monitors; #932); otherwise (including when sending Enter fails) it records `uncertain` with
 `pane_submission_unconfirmed`. A directly started Grok session has no host record and gets
 no pane wake. Leader mode stays refused.
 
