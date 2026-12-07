@@ -184,7 +184,15 @@ func (s *Store) wakeGrok(ctx context.Context, session Session, notice string) wa
 					return uncertain("pane_submission_unconfirmed")
 				}
 				normCur := normalizeGrokComposerText(curRaw)
+				if normCur == "" {
+					return uncertain("pane_submission_unconfirmed")
+				}
 				if normCur != wantNotice {
+					// Clear the Tab-altered box before reporting failure so the unwanted
+					// suggestion text does not leave later wakes stuck on receiver_busy.
+					if checkPaneMode(ctx, h, socket, pane) == nil {
+						_, _ = h.tmux(ctx, socket, "send-keys", "-t", pane, "C-u")
+					}
 					s.emitGrokUnsentWakeAlert(ctx, session, notice)
 					return wakeResult{State: "failed", Reason: "pane_wake_unsent"}
 				}

@@ -802,8 +802,8 @@ func TestGrokWakeRetriesTabEnterAndAlertsOnUnsentNotice(t *testing.T) {
 	if got.State != "failed" || got.Reason != "pane_wake_unsent" {
 		t.Fatalf("wakeGrok after Tab changed composer: %+v, want failed/pane_wake_unsent", got)
 	}
-	if strings.Join(keys, ",") != "LITERAL,Enter,Tab" {
-		t.Fatalf("keys sent when Tab changed composer = %q, want LITERAL,Enter,Tab", strings.Join(keys, ","))
+	if strings.Join(keys, ",") != "LITERAL,Enter,Tab,C-u" {
+		t.Fatalf("keys sent when Tab changed composer = %q, want LITERAL,Enter,Tab,C-u", strings.Join(keys, ","))
 	}
 
 	// Verify recordWake persists failed/pane_wake_unsent, clears wake_next_at, and notifies the maintainer.

@@ -5,11 +5,12 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
-- Grok pane wakes now verify that the notice left the input box after `Enter`, retry up to
-  3 times (only when the box still holds the exact notice, using `Tab`, re-check, then `Enter`
-  when `accept suggestion` is shown; failing with `pane_wake_unsent` if `Tab` alters the box
-  text), and report a still-unsent wake as `failed` (`pane_wake_unsent`) with a maintainer
-  notice and an `unsent_input` `pane_alert` for subscribed team monitors (#932).
+- Grok pane wakes now verify that the notice left the input box after `Enter`, make up to
+  3 total submission attempts (only when the box still holds the exact notice, using `Tab`,
+  re-check, then `Enter` when `accept suggestion` is shown; clearing the box with `C-u` and
+  failing with `pane_wake_unsent` if `Tab` alters the box text), and report a still-unsent
+  wake as `failed` (`pane_wake_unsent`) with a maintainer notice and an `unsent_input`
+  `pane_alert` for subscribed team monitors (#932).
 - Grok's content-free wake notice now ends with `"Read your Koinon inbox and do the work
   that its messages ask for."` so Grok auto-review reads the verified inbox message as the
   request for the turn (#953, ADR 001 Decision 3).
