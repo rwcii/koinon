@@ -33,6 +33,7 @@ func boardPost(t *testing.T, h *linkHost, s Session, op string, body map[string]
 // boardCard creates a card on h by author that names recipients, and returns it.
 func boardCard(t *testing.T, h *linkHost, author Session, reference string, fields DecisionFields) {
 	t.Helper()
+	fields = fillCardChecks(fields)
 	if _, err := h.d.store.DecisionCreate(context.Background(), agentKey(author), reference, fields, reference+"-key", h.d.store.clock()+600); err != nil {
 		t.Fatal(err)
 	}

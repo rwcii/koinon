@@ -5,7 +5,8 @@ description: "Prepare a decision card: search earlier decisions, file it at once
 
 # Card
 
-Koinon's procedure source is [PDR 007](https://github.com/rwcii/koinon/blob/develop/docs/product/pdr/007-human-decision-board.md), Decision 5, and [PDR 005](https://github.com/rwcii/koinon/blob/develop/docs/product/pdr/005-maintainer-instruction-authority.md), Decision 5. Invoking this skill or its task authorizes its steps (WDR 002, Decision 1). Apply them with the adopting project's instructions, and use `agents/skills/AGENTS.md` when you edit a canonical skill.
+Koinon's procedure source is [PDR 007](https://github.com/rwcii/koinon/blob/develop/docs/product/pdr/007-human-decision-board.md), Decision 5, and [PDR 005](https://github.com/rwcii/koinon/blob/develop/docs/product/pdr/005-maintainer-instruction-authority.md), Decision 5. Invoking this skill or its task authorizes its steps
+(WDR 002, Decision 1). Apply them with the adopting project's instructions, and use `agents/skills/AGENTS.md` when you edit a canonical skill.
 
 File each question or request for the maintainer with `decision_create` at once, including one raised in chat or a terminal. Only the action on the card waits. Continue other work. Do the fact check and the review as later revisions of that filed card. `review` shows the state. A refused approved action stays at once: the card carries the exact command and the refusal text.
 

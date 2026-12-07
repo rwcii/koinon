@@ -240,7 +240,7 @@ func TestChangeVersionsStayForRetriesAndRefusals(t *testing.T) {
 	}
 	for name, write := range map[string]func() error{
 		"decision create retry": func() error {
-			_, err := s.DecisionCreate(ctx, f.peerKey, "R-1", DecisionFields{Title: ptr("Synthetic"), Kind: ptr("decision")}, "key-R-1", s.clock()+600)
+			_, err := s.DecisionCreate(ctx, f.peerKey, "R-1", fillCardChecks(DecisionFields{Title: ptr("Synthetic"), Kind: ptr("decision")}), "key-R-1", s.clock()+600)
 			return err
 		},
 		"room create retry": func() error {

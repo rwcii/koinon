@@ -140,7 +140,7 @@ decision. Give one recommendation, not a menu of options; other
 options can follow at the end, under **Other options:**.
 - Title: the action, in one line.
 - Context: a short list of facts. Each item has one fact, its source (a file and line, a
-  record or a pull request) and the date you checked it. A fact about an outside document
+  record, a pull request or a report) and the date you checked it. A fact about an outside document
   needs that document and the quoted line. A relayed fact says "relayed" and names who said
   it. When the card changes an earlier direction of the maintainer, the first item names that
   direction and what changes. Quote the maintainer only from the maintainer's own words.
@@ -441,6 +441,7 @@ state to read. Project receipts use memory_record's fixed key/deadline and super
 decline keeps adopted digests. Page all relevant memory_recall receipts.
 
 ### Skill index
+- card — Prepare a decision card and file it at once.
 - check — Run the project's required checks.
 - comment-audit — Audit code comments against the readability rule.
 - coordinate — Watch the running team and handle permission prompts.
@@ -704,7 +705,7 @@ DeepSeek uses the command path until its MCP support is verified, with this sess
   koinon room post --as deepseek:$DSH_SESSION_ID ROOM_ID 'message' --key KEY --deadline UNIX_SECONDS
   koinon decision list --as deepseek:$DSH_SESSION_ID --filter waiting
   koinon decision get --as deepseek:$DSH_SESSION_ID --reference REF
-  koinon decision create --as deepseek:$DSH_SESSION_ID --reference REF --title 'title' --kind decision --key KEY --deadline UNIX_SECONDS
+  koinon decision create --as deepseek:$DSH_SESSION_ID --reference REF --title 'title' --kind decision --context fact --changes none --key KEY --deadline UNIX_SECONDS
   koinon decision edit --as deepseek:$DSH_SESSION_ID --reference REF --if-revision REVISION --title 'title'
   koinon decision history --as deepseek:$DSH_SESSION_ID --reference REF
   koinon decision pending --as deepseek:$DSH_SESSION_ID

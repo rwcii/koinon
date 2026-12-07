@@ -78,6 +78,9 @@ func TestSkillTextHasNoLimitPhrases(t *testing.T) {
 		t.Fatal(err)
 	}
 	steps := map[string][]string{
+		"card": {"File each question or request for the maintainer with `decision_create` at once",
+			"Put each one in `changes`, or `none`",
+			"A decision or task card needs `changes` and a Context"},
 		"coordinate":   {"Do not build a timed polling loop or a timed model wake.", "send the key only when it still shows the same command or diff"},
 		"check":        {"When a required check\nfails, fix the cause and run the check again."},
 		"handoff":      {"`_handoff/` directory of the main checkout", "When the output is `not ready`, write no handoff", "Report the path of the new file."},

@@ -148,7 +148,7 @@ func TestLibraryRoutesIdentityAndArguments(t *testing.T) {
 		{"list", `{}`, "invalid_request", 400},
 		{"list", `{"caller":{"family":"foreign","id":"synthetic"}}`, "invalid_request", 400},
 		{"list", `{"caller":{"family":"deepseek","id":"missing"}}`, "caller_inactive", 403},
-		{"list", `{"caller":{"family":"deepseek","id":"synthetic-library"},"limit":33}`, "invalid_request", 400},
+		{"list", `{"caller":{"family":"deepseek","id":"synthetic-library"},"limit":34}`, "invalid_request", 400},
 		{"list", `{"caller":{"family":"deepseek","id":"synthetic-library"},"after":"https://example.invalid"}`, "invalid_request", 400},
 		{"read", `{"caller":{"family":"deepseek","id":"synthetic-library"},"item_id":"../local.md"}`, "invalid_request", 400},
 		{"read", `{"caller":{"family":"deepseek","id":"synthetic-library"},"item_id":"skill.missing"}`, "library_item_not_found", 404},

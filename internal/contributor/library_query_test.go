@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -106,7 +107,7 @@ func TestStandaloneBinaryCatalogQueries(t *testing.T) {
 		Library library.Page `json:"library"`
 	}
 	options := []string{"--as", "deepseek:synthetic-standalone", "--state-dir", state, "--address", listeners[0]}
-	if err := json.Unmarshal(command(append([]string{"library", "list", "--limit", "32"}, options...)...), &page); err != nil {
+	if err := json.Unmarshal(command(append([]string{"library", "list", "--limit", strconv.Itoa(library.MaxItems)}, options...)...), &page); err != nil {
 		t.Fatal(err)
 	}
 	cat, err := library.Embedded("dev")

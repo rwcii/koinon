@@ -221,7 +221,7 @@ func TestBoardNoticeCaptureIsAtomic(t *testing.T) {
 	f := newVerdictFixture(t)
 	s, ctx := f.s, context.Background()
 	withPairs(s, linkPairRef{ID: pairAlpha, Effective: "alpha"})
-	fields := DecisionFields{Title: ptr("Atomic"), Kind: ptr("decision"), Recipients: &[]string{"agent-one@alpha"}}
+	fields := fillCardChecks(DecisionFields{Title: ptr("Atomic"), Kind: ptr("decision"), Recipients: &[]string{"agent-one@alpha"}})
 	if _, err := s.db.Exec(`CREATE TEMP TRIGGER notice_fails BEFORE INSERT ON decision_notices BEGIN SELECT RAISE(ABORT,'synthetic notice failure'); END`); err != nil {
 		t.Fatal(err)
 	}
