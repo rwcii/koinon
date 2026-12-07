@@ -20,8 +20,9 @@ a documented reset.
    dispatch), with its event and its doc.
 4. Records: PDR 002, Decision 5 (shared; before chunk 04). PROTOCOL.md, USAGE, CHANGELOG.
 5. The roster match in `internal/core/pane_watch.go` uses the address the session holds
-   in its current repository. The coordinate skill says that permission prompts go only
-   to a subscriber that stored the member. Chunk 07 changes `pane_watch.go` after this
+   in its current repository. A pane alert names that address. The coordinate skill's
+   monitor text is items 1 and 4: the launch cohort, stored addresses, peer-name keys,
+   named members, and `koinon monitor reset`. Chunk 07 changes `pane_watch.go` after this
    chunk. Chunk 01 owns the rest of the coordinate skill.
 
 ## Tests

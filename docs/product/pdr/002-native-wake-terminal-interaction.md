@@ -556,6 +556,8 @@ A cycled agent resumes with its participant address, claims and handoff.
 
 **Team members and a reset for an unreadable subscription row (#952, #946 — agents' design).**
 
+- **Status:** In force. The permission-prompt rule is the separate record "Permission
+  prompts follow the subscribed team."
 - **Source and context:** Robert Capps, 2026-12-06, at a terminal, recorded on the board as
   an fyi card. The sprint decision in
   `docs/sprints/2026-12-06-unattended-agents/decision.md` is "yes, this is correct."
@@ -569,8 +571,8 @@ A cycled agent resumes with its participant address, claims and handoff.
   session that held it at start; pin an address to that session, or follow the
   session that holds the address; replace a readable subscription row, or refuse
   it; stop restore when one session cannot be read, or drop that entry and keep
-  the others. Permission prompts were left open in that note. Robert Capps
-  settled them on 2026-12-07.
+  the others. Permission prompts were left open in that note. The record
+  "Permission prompts follow the subscribed team" settles them.
 - **Agents' design:** The subscription stores the resolved list. An empty launch ID stores
   an empty list and watches nobody for `member_idle`, `context_limit`, permission
   prompts, usage-limit dialogs, unsent input, or unchanged busy output until start is run again. A saved row that has no
@@ -581,12 +583,11 @@ A cycled agent resumes with its participant address, claims and handoff.
   A session in that list that holds a participant address is stored as that address.
   An address recorded for a repository the session has left is not the address it
   holds, so the roster stores the address it holds now, or its peer name when it
-  holds none. A
+  holds none. A pane alert names that same address. A
   session with no address keeps its peer name and the session key from start. A session
   in the maintainer family is not a member. Naming it returns `unknown_member`.
   An active sub-agent session can be a member. Those alerts go
   only to a subscriber that stored the member.
-  A permission prompt goes only to a subscriber that stored the member.
   `member_idle` is sent at most
   once for that member for each subscriber in five minutes, on the busy-to-idle change. A later change inside
   the window is not sent, and there is no timer. The inbox row and the bound commit in one
@@ -691,4 +692,4 @@ current practice. This record remains a draft.
 | 2026-12-06 | Decision 5: record agents' design for a team monitor that stores its members and alerts only on them, at most one `member_idle` per member in five minutes, and for `koinon monitor reset` replacing only an unreadable `monitor.subscriptions.v1` row (#952, #946) |
 | 2026-12-07 | Decision 5: a delivery keeps a newer `member_idle` bound, and restore drops a bound later than the current time. A launch cohort stores a held address. The agents' design names the `members` argument rules (#952, #946) |
 | 2026-12-07 | Decision 5: record Robert Capps's decision-board approval that a permission prompt goes only to a subscriber that stored the member (#952, #946) |
-| 2026-12-07 | Decision 5: a roster address is the one the session holds in its current repository (#952, #946) |
+| 2026-12-07 | Decision 5: a roster address, and the address in a pane alert, is the one the session holds in its current repository (#952, #946) |

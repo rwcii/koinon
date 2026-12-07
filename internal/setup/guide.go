@@ -305,7 +305,8 @@ while fresh and for the current published name.
     koinon monitor reset --as FAMILY:ID
 - A team start with no members watches the sessions that share your launch ID. A session
   that holds a participant address is stored as that address. An address recorded
-  for a repository the session has left is not that address. A session with no address
+  for a repository the session has left is not that address. A pane alert names that
+  same address. A session with no address
   is stored as its peer name. Name peer
   names or participant addresses to watch those sessions. The subscription stores the
   session that held each peer name. A later session that receives that peer name is not
