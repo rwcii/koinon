@@ -579,11 +579,14 @@ A cycled agent resumes with its participant address, claims and handoff.
   the window is not sent, and there is no timer. The inbox row and the bound commit in one
   transaction, and the bound is restored after a restart and after a subscription prune.
   A failed bound write stores neither, so the next busy-to-idle transition can retry inside
-  the window. A name must match one active session: `unknown_member` or `ambiguous_member`.
+  the window. A stored bound later than the current time is dropped, so a clock step does
+  not keep the alert closed for longer than five minutes. A name must match one active session: `unknown_member` or `ambiguous_member`.
   A repeated name, an empty name, a name longer than 256 bytes, or a name that contains a
   C0 control or DEL is an invalid request, so a malformed name is not stored. Surrounding
-  whitespace is removed. The subscription stores the session that held the name at start.
-  A later session that receives the name is not watched. A saved row that lists names and
+  whitespace is removed. The subscription stores the session that held a peer name at start.
+  A later session that receives that peer name is not watched, because a peer name can be
+  issued again. A stored participant address follows the session that holds the address
+  (PDR 002, Decision 4). A saved row that lists names and
   has no session keys still matches those names until the next start. `koinon monitor reset`
   replaces only an unreadable `monitor.subscriptions.v1` row with an empty object and records
   `monitor_subscriptions_reset`. A missing or readable row is refused with

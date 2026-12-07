@@ -2388,3 +2388,138 @@ func TestLegacyFillErrorKeepsOtherSubscriptions(t *testing.T) {
 		t.Fatalf("dropped entry still stored: %s", raw)
 	}
 }
+
+func TestStoredAddressFollowsItsHolder(t *testing.T) {
+	ctx := context.Background()
+	s, err := openStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	now := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
+	s.now = func() time.Time { return now }
+	repo := testRepo(t)
+	coordSess := registerLaunchCohort(t, s, "codex", "addr-coord", 1, repo)[0]
+	holder := registerLaunchCohort(t, s, "claude", "addr-holder", 1, repo)[0]
+	if !holder.HoldsAddress || holder.Address == "" {
+		t.Fatalf("holder address: held %v %q", holder.HoldsAddress, holder.Address)
+	}
+	coord := Key{Family: coordSess.Family, ID: coordSess.ID}
+	listed, err := s.MonitorManage(ctx, MonitorRequest{Caller: coord, Action: "start", Kind: "team", Members: []string{holder.Address}})
+	if err != nil || !slices.Equal(listed.TeamMembers, []string{holder.Address}) {
+		t.Fatalf("address start: %+v %v", listed.TeamMembers, err)
+	}
+	var raw string
+	if err := s.db.QueryRowContext(ctx, `SELECT value FROM settings WHERE name=?`, monitorSubscriptionsSetting).Scan(&raw); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(raw, `"member_keys":[""]`) {
+		t.Fatalf("address stored a session key: %s", raw)
+	}
+	var launch string
+	if err := s.db.QueryRowContext(ctx, `SELECT json_extract(wake_target,'$.launch_id') FROM sessions WHERE family=? AND id=?`, holder.Family, holder.ID).Scan(&launch); err != nil || launch == "" {
+		t.Fatalf("launch: %q %v", launch, err)
+	}
+	next, err := s.Register(ctx, Registration{
+		Family: "claude", ID: "addr-next", Repository: repo, Directory: repo, TTLSeconds: 3600,
+		LaunchID: launch, Ancestors: []int{syntheticHost},
+		WakeTarget: json.RawMessage(fmt.Sprintf(`{"claude_pid":%d}`, syntheticHost)),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.ExecContext(ctx, `UPDATE names SET holder_id=? WHERE kind='alias' AND name=?`, next.ID, holder.Address); err != nil {
+		t.Fatal(err)
+	}
+	observe := func(caller Key, state string) {
+		t.Helper()
+		now = now.Add(time.Millisecond)
+		if err := s.Observe(ctx, Observation{Caller: caller, Activity: &ObservedValue{
+			Source: "claude_registry", At: now.UnixMilli(), State: state,
+		}}); err != nil {
+			t.Fatalf("%s %s: %v", caller.ID, state, err)
+		}
+	}
+	observe(Key{Family: next.Family, ID: next.ID}, "busy")
+	observe(Key{Family: next.Family, ID: next.ID}, "idle")
+	if got := memberIdleAlerts(t, s, coord); len(got) != 1 {
+		t.Fatalf("successor alerts: %d", len(got))
+	}
+	observe(Key{Family: holder.Family, ID: holder.ID}, "busy")
+	observe(Key{Family: holder.Family, ID: holder.ID}, "idle")
+	if got := memberIdleAlerts(t, s, coord); len(got) != 1 {
+		t.Fatalf("old session alerts: %d", len(got))
+	}
+}
+
+func TestFutureIdleBoundDoesNotSuppress(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	s, err := openStore(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
+	s.now = func() time.Time { return now }
+	repo := testRepo(t)
+	team := registerLaunchCohort(t, s, "codex", "future", 2, repo)
+	coord := Key{Family: team[0].Family, ID: team[0].ID}
+	member := Key{Family: team[1].Family, ID: team[1].ID}
+	if _, err := s.MonitorManage(ctx, MonitorRequest{Caller: coord, Action: "start", Kind: "team", Members: []string{team[1].Name}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, state := range []string{"busy", "idle"} {
+		now = now.Add(time.Millisecond)
+		if err := s.Observe(ctx, Observation{Caller: member, Activity: &ObservedValue{
+			Source: "codex_rollout", At: now.UnixMilli(), State: state,
+		}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := memberIdleAlerts(t, s, coord); len(got) != 1 {
+		t.Fatalf("first idle: %d", len(got))
+	}
+	var raw string
+	if err := s.db.QueryRowContext(ctx, `SELECT value FROM settings WHERE name=?`, monitorSubscriptionsSetting).Scan(&raw); err != nil {
+		t.Fatal(err)
+	}
+	var saved persistedMonitorSubscriptions
+	if err := json.Unmarshal([]byte(raw), &saved); err != nil {
+		t.Fatal(err)
+	}
+	if len(saved.Idle) != 1 {
+		t.Fatalf("idle bounds: %+v", saved.Idle)
+	}
+	saved.Idle[0].At = now.Add(time.Hour).UnixMilli()
+	data, err := json.Marshal(saved)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.ExecContext(ctx, `UPDATE settings SET value=? WHERE name=?`, string(data), monitorSubscriptionsSetting); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	s, err = openStore(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	s.now = func() time.Time { return now }
+	if err := s.restoreMonitorSubscriptions(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for _, state := range []string{"busy", "idle"} {
+		now = now.Add(time.Millisecond)
+		if err := s.Observe(ctx, Observation{Caller: member, Activity: &ObservedValue{
+			Source: "codex_rollout", At: now.UnixMilli(), State: state,
+		}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := memberIdleAlerts(t, s, coord); len(got) != 2 {
+		t.Fatalf("idle after a future bound: %d", len(got))
+	}
+}

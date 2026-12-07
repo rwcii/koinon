@@ -84,8 +84,9 @@ input, and unchanged busy output (`unchanged_output`; PDR 002, Decision 5; #892)
    list is the sessions that share your launch ID. A launch belongs to one family, so pass
    each other member's participant address or peer name in `members`, or as
    `koinon monitor team start MEMBER ... --as FAMILY:ID`, to watch that session. The
-   subscription stores the session that held the name. A later session that receives the
-   name is not watched until you start again. `member_idle`,
+   subscription stores the session that held a peer name. A later session that receives
+   that peer name is not watched until you start again. A participant address follows the
+   session that holds it, including after that member's context cycle. `member_idle`,
    `context_limit`, usage-limit dialogs, unsent input, and unchanged busy output go only to
    subscribers that stored the member.
 2. Hooks report permission waits first (such as Claude Code's `Notification` hook,

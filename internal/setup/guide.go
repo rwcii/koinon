@@ -305,8 +305,9 @@ while fresh and for the current published name.
     koinon monitor reset --as FAMILY:ID
 - A team start with no members watches the sessions that share your launch ID. Name peer
   names or participant addresses to watch those sessions. The subscription stores the
-  session that held each name. A later session that receives the name is not watched until
-  you start again. member_idle, context_limit, usage-limit dialogs, unsent input, and
+  session that held each peer name. A later session that receives that peer name is not
+  watched until you start again. A participant address follows the session that holds it.
+  member_idle, context_limit, usage-limit dialogs, unsent input, and
   unchanged busy output go only to subscribers that stored the member. member_idle is sent
   at most once per member for each subscriber in five minutes, including after a restart.
   Permission prompts stay repository-wide. A saved row with no members field is an older

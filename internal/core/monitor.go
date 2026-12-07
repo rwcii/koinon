@@ -496,7 +496,7 @@ func (s *Store) loadMonitorSubscriptionsLocked(ctx context.Context) error {
 	now := s.now()
 	for _, entry := range saved.Idle {
 		at := time.UnixMilli(entry.At).UTC()
-		if entry.Recipient.Family == "" || entry.Recipient.ID == "" || entry.Member.Family == "" || entry.Member.ID == "" || !now.Before(at.Add(memberIdleAlertWindow)) {
+		if entry.Recipient.Family == "" || entry.Recipient.ID == "" || entry.Member.Family == "" || entry.Member.ID == "" || at.After(now) || !now.Before(at.Add(memberIdleAlertWindow)) {
 			pruned = true
 			continue
 		}
@@ -923,8 +923,14 @@ func (s *Store) resolveTeamMembersLocked(ctx context.Context, session Session, a
 		if matches > 1 {
 			return nil, nil, Refusal{Code: "ambiguous_member", Message: "more than one active session has that peer name or participant address"}
 		}
+		// A participant address follows the session that holds it. A peer name
+		// keeps the session key from start. An empty key marks an address.
+		key := ""
+		if matched.address == "" || matched.address != name {
+			key = memberKey(matched.family, matched.id)
+		}
 		names = append(names, name)
-		keys = append(keys, memberKey(matched.family, matched.id))
+		keys = append(keys, key)
 	}
 	names, keys = sortMemberPairs(names, keys)
 	return names, keys, nil
@@ -1002,7 +1008,7 @@ func (s *Store) subscriberWatchesMember(subscriber Key, member watchedMember) bo
 
 func (s *Store) forgetExpiredIdleLocked(now time.Time) {
 	for k, at := range s.monitor.idleAlertAt {
-		if !now.Before(at.Add(memberIdleAlertWindow)) {
+		if at.After(now) || !now.Before(at.Add(memberIdleAlertWindow)) {
 			delete(s.monitor.idleAlertAt, k)
 		}
 	}
