@@ -384,7 +384,7 @@ and maintainer keys.
 | `POST /v1/library/list` | Page embedded skill/setup catalog metadata for the active caller's family. |
 | `POST /v1/library/read` | Read one catalog item's canonical content and family-specific metadata. |
 | `POST /v1/sessions/observe` | Record allowlisted observations (model, context, activity, terminal) for an active session; see "Dashboard and session observations". |
-| `POST /v1/sessions/registered` | Read-only: `{family, session_id, claude_reporter?}` returns `registered`, true only for an active, unretired, unexpired agent session; the `maintainer` family or an invalid key is refused with `invalid_request`; a post-`/clear` Claude hook is resolved through its host process as for observations. The question-tool hooks of Claude Code, Codex, Grok and agy read it (#957). |
+| `POST /v1/sessions/registered` | Read-only: `{family, session_id, claude_reporter?}` returns `registered`, true only for an active, unretired, unexpired agent session; the `maintainer` family or an invalid key is refused with `invalid_request`; a post-`/clear` Claude hook is resolved through its host process as for observations. The question-tool hooks of Claude Code, Codex, Grok, agy and OpenCode read it (#957). |
 | `POST /v1/cycles/agy-witness` | Give one agy status-line conversation with its reporting hook process (`conversation`, `reporter` with `pid` and `start`), kept only for the agy cycle whose pinned host is the reporter's nearest native host; see "agy cycle adapter". |
 | `POST /v1/cycles/grok-witness` | Give one Grok status-line session with its reporting hook process (`conversation` is the session ID; `reporter` with `pid` and `start`), kept only for the Grok cycle whose pinned host is the reporter's nearest native host; see "Grok cycle adapter". |
 | `POST /v1/dashboard/links` | Issue a one-time dashboard login link (`path`, `expires_in`). |
@@ -3002,9 +3002,9 @@ call whose arguments hold `caller`, `family`, `id`, `as`, `session` or `session_
 | Family | Identity source |
 | --- | --- |
 | Codex | `_meta.threadId`, from a client whose name starts with `codex`; each thread is its own session. `x-codex-turn-metadata.thread_source` in the call metadata marks a non-empty value other than `user` as `subagent`; turn metadata may be an object or a JSON string. Missing metadata does not mark a sub-agent. |
-| Antigravity | `_meta["antigravity.google/conversation_id"]`. |
+| Antigravity | `_meta["antigravity.google/conversation_id"]`. The server checks `$HOME/.gemini/antigravity-cli/conversation_summaries.db` read-only (`parent_conversation_id`/`nesting_depth` in `conversation_summaries`, or `parent_id` in `conversation_parents`) and marks confirmed sub-agent conversations as `subagent` (#934); if the database is missing or lacks both tables/columns, the caller is cached as not a sub-agent, while an unreadable or unowned database or an absent row leaves the caller unmarked and re-checked on later calls. |
 | Claude | `CLAUDE_CODE_SESSION_ID` in the server's environment, only when `initialize` names the client `claude-code` and the server's parent process is a Claude Code executable. |
-| OpenCode | The `koinon_session` argument that the Koinon plugin sets from the calling session's ID; accepted only from the `opencode` client. |
+| OpenCode | The `koinon_session` argument that the Koinon plugin sets from the calling session's ID; accepted only from the `opencode` client. The server checks `$XDG_DATA_HOME/opencode/opencode.db` (default `$HOME/.local/share/opencode/opencode.db`) read-only (`session.parent_id`) and marks confirmed child sessions as `subagent` (#935); if the database is missing or lacks `session.parent_id`, the caller is cached as not a sub-agent, while an unreadable or unowned database or an absent row leaves the caller unmarked and re-checked on later calls. |
 | Grok | `GROK_SESSION_ID` in the server's environment, only when `initialize` names the client `grok-shell-koinon` and the server's parent is a Grok terminal process. The parent's executable basename must be `grok-native`, `grok`, `grok-linux-x86_64`, `grok-linux-aarch64`, or `grok-VERSION-OS-ARCH` where VERSION is `X.Y.Z` or `X.Y.Z-suffix` and OS-ARCH is `linux` or `macos` with `x86_64` or `aarch64` (#901). Koinon ignores the Linux ` (deleted)` executable suffix. The arguments only distinguish the leader from a terminal session. Koinon returns `grok_leader_mode` for arguments that begin with `agent leader`, including for a versioned name. Koinon supports Grok's default mode only, because a leader-mode server has the first terminal's directory and pane. A Grok sub-agent's call carries its parent's `GROK_SESSION_ID` with no per-call marker and acts as the parent session (PDR 001, Decision 2). |
 
 Claude keeps the MCP server's startup `CLAUDE_CODE_SESSION_ID` as the registered caller
@@ -3014,8 +3014,8 @@ stays active. Shell `--as claude:ID` uses the same startup ID (PDR 002, Decision
 DeepSeek has no MCP identity source yet and uses the `koinon` commands with `--as`. For the
 other families, the server registers the native session at its first call, with the working
 directory and, inside Git, its repository, and registers it again after the renewal interval,
-when the daemon reports it inactive, or at once when a Codex thread is first marked as a
-sub-agent. At the renewal interval it renews the session it served last. The interval is the
+when the daemon reports it inactive, or at once when a Codex thread, Antigravity conversation,
+or OpenCode child session is first marked as a sub-agent. At the renewal interval it renews the session it served last. The interval is the
 daemon's renewal setting from the `renewal_seconds` of its last register or renew reply (30
 to 1,800), and five minutes before a reply carries one. A renewal that fails because the
 daemon is unreachable, its storage is blocked or the call times out is tried again at the next

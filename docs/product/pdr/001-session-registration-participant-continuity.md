@@ -3,7 +3,7 @@ pdr: "001"
 title: "Session Registration and Participant Continuity"
 status: draft
 created: "2026-10-12"
-updated: "2026-11-23"
+updated: "2026-12-07"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -32,10 +32,11 @@ tags:
 ## Executive Summary
 
 Koinon registers a native Claude, Codex, OpenCode or Antigravity session as a plain peer;
-`koinon <family>` adds participant features. DeepSeek registers by command. It gives a Codex sub-agent a peer name
-but no participant, takes roles from the launch record, moves a participant's address only on
-host or pane evidence, and lets only the maintainer's holder choice (the dashboard's **Make
-holder** or `koinon participant holder`) lift a former holder's fence.
+`koinon <family>` adds participant features. DeepSeek registers by command. It gives a Codex,
+Antigravity or OpenCode sub-agent a peer name but no participant, takes roles from the launch
+record, moves a participant's address only on host or pane evidence, and lets only the
+maintainer's holder choice (the dashboard's **Make holder** or `koinon participant holder`)
+lift a former holder's fence.
 
 This behavior shipped with the participants sprint (PRs #263 to #268) and later fixes. On
 2026-10-12 the maintainer decided four of these choices (#306): a direct start becomes a plain
@@ -204,21 +205,47 @@ Koinon currently treats a Codex call whose turn metadata names a `thread_source`
 `user` as a sub-agent; `koinon mcp` registers that thread again with `subagent: true`, and the
 flag stays set. A sub-agent has its own peer name and sends and receives by it. It does not
 hold or qualify for a participant: `assignNames` releases any address it holds, succession
-refuses it with `subagent`, and `ChooseHolder` refuses it with `not_participant`. Koinon
-detects sub-agents only for Codex.
+refuses it with `subagent`, and `ChooseHolder` refuses it with `not_participant`. Koinon detects sub-agents for Codex (via `x-codex-turn-metadata.thread_source`), Antigravity
+(via read-only lookup of `parent_conversation_id`/`nesting_depth` in `conversation_summaries` or
+`parent_id` in `conversation_parents` of `$HOME/.gemini/antigravity-cli/conversation_summaries.db`,
+covered by synthetic fixture tests in `internal/mcp/launched_test.go`, defect fix under Decision 2, #934), and OpenCode (via
+read-only lookup of `parent_id` in the `session` table of `$XDG_DATA_HOME/opencode/opencode.db`,
+default `$HOME/.local/share/opencode/opencode.db`, covered by synthetic fixture tests in `internal/mcp/launched_test.go`, defect
+fix under Decision 2, #935). When the host database is missing or lacks the expected
+table/column (so a host version without that schema does not re-query on every call), the
+caller is cached as not a sub-agent; when the database is unreadable, not owned by the current
+user, or has no row for the conversation/session yet, the lookup cannot confirm a parent link
+and leaves the caller unmarked and uncached, so a later call re-checks without blocking a
+top-level successor whose row has not yet been written.
 
 Grok Build runs a sub-agent's tool calls through the parent's MCP server with the parent's
 session ID and no per-call marker. Koinon attributes those calls to the parent session, as it
 does for Claude Code sub-agents, and documents that in the guide and PROTOCOL; it adds no
 refusal of Grok sub-agent calls (#254 chunk 02).
 
-**Provenance:** Shipped in PR #263 (merge commit fec77b1) and PR #266 (merge commit 1eaa7e0);
-no maintainer decision found. The plan states it as acceptance criterion 1 after a live check
-found that each Codex sub-agent registered as its own session. Grok: Robert Capps, 2026-10-12:
-"your Gate B for Grok #254 recommendation is approved." (#254 comment 6118290944), approving
-parent-scoped attribution with no default sub-agent ban. Codex sub-agents: Robert Capps,
-2026-10-12: "a, next item", keeping the own peer name with no participant over counting the
-sub-agent's calls as its parent's ([#306 comment 6118909834](https://github.com/rwcii/koinon/issues/306#issuecomment-6118909834)).
+**Family sub-agent check (2026-12-07, sprint chunk 05):**
+
+| Family | How the host runs a sub-agent | What Koinon sees | Result | Source |
+| --- | --- | --- | --- | --- |
+| Claude Code | Sub-agent tool calls run through the parent's MCP server with `CLAUDE_CODE_SESSION_ID` and no per-call sub-agent marker | Parent session ID only (no new peer) | Attributed to parent; cannot trigger succession | ADR 001, Decision 1 (`CLAUDE_CODE_SESSION_ID` process-scoped MCP env); `internal/mcp/identity.go` |
+| Codex | Sub-agent thread runs under the parent host with its own `threadId` and `x-codex-turn-metadata.thread_source != "user"` | New peer marked `subagent: true` | Succession refused with `subagent`; parent keeps address | Live check in PR #263 (`fec77b1`) and PR #266 (`1eaa7e0`); `TestCodexSubagentThreads` |
+| Grok Build | Sub-agent tool calls run through the parent's MCP server with `GROK_SESSION_ID` and no per-call marker | Parent session ID only (no new peer) | Attributed to parent; cannot trigger succession (#254) | #254 Gate B verification and 2026-10-12 approval; `internal/mcp/identity.go` |
+| Antigravity (agy) | Sub-agent conversation runs under the parent host with its own `antigravity.google/conversation_id` and a parent link in `conversation_summaries.db` | New peer marked `subagent: true` when DB confirms a parent link (#934); unmarked and re-checked if DB is unreadable/unowned or row is absent | Confirmed sub-agent refused with `subagent`; parent keeps address | Antigravity CLI 1.5.25 live read-only inspection of `$HOME/.gemini/antigravity-cli/conversation_summaries.db` (`conversation_summaries.parent_conversation_id`, `nesting_depth`; `conversation_parents.parent_id`); `TestAgySubagentDoesNotTakeParentAddress` |
+| OpenCode | Child session runs under the parent host with its own `sessionID` (`koinon_session`) and non-empty `session.parent_id` in `opencode.db` | New peer marked `subagent: true` when DB confirms `parent_id` (#935); unmarked and re-checked if DB is unreadable/unowned or row is absent | Confirmed child refused with `subagent`; parent keeps address | OpenCode 1.18.35 live read-only inspection of `$HOME/.local/share/opencode/opencode.db` (`session.parent_id`); `TestOpenCodeSubagentDoesNotTakeParentAddress` |
+| DeepSeek | Registers by CLI (`--as deepseek:$DSH_SESSION_ID`) with no host process record (`start == 0`); `launch` and `subagent` flags are refused (Decision 1, #493) | Unlinked hostless session (not named by any managed cycle's `hostlessCycleLink`) | Succession refused with `no_host`; cannot take an address | Decision 1 (#493) and `internal/core/succession.go` (`hostlessCycleLink`, `no_host`) |
+
+**Provenance:** Initial Codex sub-agent detection shipped in PR #263 (merge commit fec77b1) and
+PR #266 (merge commit 1eaa7e0), where the plan stated it as acceptance criterion 1 after a live
+check found that each Codex sub-agent registered as its own session. Grok: Robert Capps,
+2026-10-12: "your Gate B for Grok #254 recommendation is approved." (#254 comment 6118290944),
+approving parent-scoped attribution with no default sub-agent ban. Codex sub-agents: Robert
+Capps, 2026-10-12: "a, next item", keeping the own peer name with no participant over counting
+the sub-agent's calls as its parent's ([#306 comment 6118909834](https://github.com/rwcii/koinon/issues/306#issuecomment-6118909834)).
+Antigravity and OpenCode sub-agent detection (#934, #935) is a defect fix under Decision 2
+within the sprint scope that Robert Capps approved on 2026-12-06 (terminal, after the #958
+review, on the five-group scope proposal that included "addresses are not stolen (#934, #935,
+#937)"): "yes, this is correct." (`docs/sprints/2026-12-06-unattended-agents/decision.md`,
+Scope decision; detailed in that file's sprint acceptance 5).
 
 ### Alternatives Considered
 
@@ -437,3 +464,4 @@ roles and succession evidence remain shipped behavior without a maintainer decis
 | 2026-10-25 | Decisions 1 and 3: the DeepSeek, `grok_leader_mode` and role syntax refusals are described as code behavior; the "maintainer-assigned" role text is replaced (#487) |
 | 2026-10-26 | Decision 1: the maintainer kept the DeepSeek `launch`/`subagent` refusal (493-3) and the `grok_leader_mode` refusal (493-2) (#493) |
 | 2026-11-23 | Decision 3: Orca launches always pass `--role` with the pair (#795) |
+| 2026-12-07 | Decision 2: detect Antigravity sub-agents from `conversation_summaries.db` (#934), detect OpenCode child sessions from `opencode.db` (#935), and record the six-family sub-agent check (Claude, Codex, Grok, agy, OpenCode, DeepSeek) for sprint chunk 05 |

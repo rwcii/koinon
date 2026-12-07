@@ -18,7 +18,7 @@ import (
 
 // Remove takes out what Run added for one family, for `koinon uninstall` (sprint chunk
 // 11): the MCP entry only while it still runs this binary's `mcp` command, the agy Stop
-// hook and the OpenCode identity plugin only while they are the ones setup wrote, and
+// hook and the OpenCode Koinon plugin only while they are the ones setup wrote, and
 // the Claude status line, whose saved original is restored. Anything else is reported
 // and left in place. An agent CLI that is not installed is skipped.
 func Remove(ctx context.Context, o Options) (Report, error) {
@@ -210,13 +210,13 @@ func removeOpenCode(o Options, report *Report) error {
 	path := filepath.Join(root, "plugins", "koinon-identity.js")
 	current, err := os.ReadFile(path)
 	switch {
-	case err == nil && string(current) == openCodePluginSource:
+	case err == nil && (string(current) == openCodePluginSource || string(current) == openCodeIdentityOnlyPluginSource):
 		if err := os.Remove(path); err != nil {
 			return err
 		}
-		report.Changed = append(report.Changed, "OpenCode identity plugin "+path)
+		report.Changed = append(report.Changed, "OpenCode Koinon plugin "+path)
 	case err == nil:
-		report.Unchanged = append(report.Unchanged, "OpenCode identity plugin "+path+" (edited; left in place)")
+		report.Unchanged = append(report.Unchanged, "OpenCode Koinon plugin "+path+" (edited; left in place)")
 	case !errors.Is(err, os.ErrNotExist):
 		return err
 	}

@@ -702,7 +702,7 @@ staging files.
   - the `agy` Stop and `ask_question` hooks, and the `agy` status line, whose saved original is restored;
   - the Codex SessionStart hook and the `request_user_input` question hook in
     `$CODEX_HOME/hooks.json` (default `~/.codex/hooks.json`), only while they run this binary;
-  - the OpenCode identity plugin;
+  - the OpenCode Koinon plugin (`plugins/koinon-identity.js`, identity and `question` hook);
   - the Claude status line (whose saved original is restored), and the Claude `Notification`
     and `AskUserQuestion` hook groups in `<claude config>/settings.json` (only while they match
     this binary);
@@ -866,6 +866,17 @@ Koinon hooks. Without the SessionStart hook, a participant moves to the thread t
 started only at that thread's first Koinon tool call, not at its first turn. Without the
 question hook, `request_user_input` stays open in a registered session. Run `koinon setup codex`
 again after an upgrade that changes these hooks.
+
+`koinon setup opencode` writes `plugins/koinon-identity.js` under OpenCode's config directory
+(`$XDG_CONFIG_HOME/opencode`, default `~/.config/opencode`). In `tool.execute.before`, the plugin
+adds `koinon_session` to Koinon tool calls and denies OpenCode's `question` tool for sessions
+registered with Koinon by checking `POST /v1/sessions/registered` on the loopback daemon using
+`KOINON_STATE_DIR` (or `$XDG_STATE_HOME/koinon/go`, default `~/.local/state/koinon/go`),
+`KOINON_DAEMON_ADDRESS` (literal loopback only) or the private `port` file, and the private
+`secret` file (#957, PDR 005, Decision 5). For any unregistered session, invalid/non-private
+state file, non-loopback address, or unreachable daemon, the `question` call proceeds. Run
+`koinon setup opencode` again after upgrading from an earlier identity-only plugin to install
+the `question` hook; `koinon uninstall` (or `koinon uninstall --agent opencode`) removes either version while unedited.
 
 `koinon setup agy` also makes `'BINARY' hook agy-status` the `statusLine` entry of
 `~/.gemini/antigravity-cli/settings.json`, so the agy session's model and context use show in
