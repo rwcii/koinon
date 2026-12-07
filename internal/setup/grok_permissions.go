@@ -286,11 +286,12 @@ func appendGrokPermissionKey(raw []byte, hasPermTable bool, key string, toAdd []
 	// Multi-line array: ensure the last existing element before ']' has a trailing comma,
 	// then insert new element lines before the closing ']' line (preserving any comment on
 	// that line and all comments inside the array).
-	if err := ensureTrailingCommaBefore(out, keyStart, closeLine, closeCol); err != nil {
+	insertedOnCloseLine, err := ensureTrailingCommaBefore(out, keyStart, closeLine, closeCol)
+	if err != nil {
 		return nil, unusual
 	}
-	if newCol := strings.IndexByte(out[closeLine], ']'); newCol >= 0 {
-		closeCol = newCol
+	if insertedOnCloseLine {
+		closeCol++
 	}
 	var insert strings.Builder
 	for _, item := range toAdd {
@@ -312,8 +313,9 @@ func appendGrokPermissionKey(raw []byte, hasPermTable bool, key string, toAdd []
 }
 
 // ensureTrailingCommaBefore ensures the last non-comment token inside a multi-line TOML array
-// before (closeLine, closeCol) ends with ',' unless the array is empty.
-func ensureTrailingCommaBefore(lines []string, keyStart, closeLine, closeCol int) error {
+// before (closeLine, closeCol) ends with ',' unless the array is empty. It reports whether it
+// inserted a comma on closeLine before closeCol.
+func ensureTrailingCommaBefore(lines []string, keyStart, closeLine, closeCol int) (bool, error) {
 	for i := closeLine; i >= keyStart; i-- {
 		seg := lines[i]
 		if i == closeLine {
@@ -328,12 +330,12 @@ func ensureTrailingCommaBefore(lines []string, keyStart, closeLine, closeCol int
 		trimmed := strings.TrimRight(seg[:codeEnd], " \t\r\n")
 		if s := strings.TrimSpace(trimmed); s == "" || s == "[" {
 			if s == "[" {
-				return nil // empty array
+				return false, nil // empty array
 			}
 			continue
 		}
 		if strings.HasSuffix(trimmed, ",") {
-			return nil
+			return false, nil
 		}
 		// Insert ',' right after the last non-whitespace code byte on line i.
 		offset := 0
@@ -344,9 +346,9 @@ func ensureTrailingCommaBefore(lines []string, keyStart, closeLine, closeCol int
 		}
 		pos := offset + len(trimmed)
 		lines[i] = lines[i][:pos] + "," + lines[i][pos:]
-		return nil
+		return i == closeLine, nil
 	}
-	return nil
+	return false, nil
 }
 
 // stripTOMLCommentEnd returns the index where a '#' comment begins outside string literals,

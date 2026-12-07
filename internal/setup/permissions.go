@@ -612,6 +612,9 @@ func plainKey(key string) string {
 // are appended. A permission or bash value that is a single action is kept: "allow" covers
 // the rule, another action is reported as different and nothing is added.
 func openCodeWildcardMatches(pattern, command string) bool {
+	if strings.HasSuffix(pattern, " *") && command == strings.TrimSuffix(pattern, " *") {
+		return true
+	}
 	p, s := 0, 0
 	starIdx, matchIdx := -1, 0
 	for s < len(command) {

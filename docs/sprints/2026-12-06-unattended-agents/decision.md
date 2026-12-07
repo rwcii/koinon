@@ -55,11 +55,10 @@ does that work. PDR 005, Decision 5 records it in the chunk's pull request.
    the earlier approved text beside it. A card with an empty Context is refused. The guide
    gives the method to prepare a card.
 3. Each `koinon` command that the guide or a skill tells an agent to run is in the installed
-   rules for that family (except an explicit recorded maintainer exception, approved by Robert
-   Capps on 2026-12-07 to replace the "or the text says that it prompts" prose route). Grok has
-   read-only default rules and writes its handoff directly without a `cp` rule (PDR 003,
-   Decision 4). Codex can run an approved command through `koinon verdict exec` without a
-   prompt.
+   rules for that family (except an explicit recorded maintainer exception; PDR 003, Decision 4,
+   2026-12-07 follow-up). Grok has read-only default rules and writes its handoff directly
+   without a `cp` rule (PDR 003, Decision 4). Codex can run an approved command through
+   `koinon verdict exec` without a prompt.
 4. A Grok session completes a managed cycle and a wake-started review with no person at the
    pane. A wake that stays unsent is sent again or reported as failed. A Grok permission
    dialog raises a `permission_prompt` alert with the command text.

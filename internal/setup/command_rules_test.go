@@ -174,7 +174,7 @@ func installedKoinonCommands(t *testing.T, family string) [][]string {
 
 // recordedCommandExceptions are the narrow commands explicitly left out of a family's
 // installed rules by a recorded maintainer decision. Prose such as "asks first" does not
-// bypass the rule check.
+// bypass the rule check (PDR 003, Decision 4, 2026-12-07 follow-up).
 var recordedCommandExceptions = map[string][][]string{
 	// PDR 003 Decision 4 (2026-12-06): "koinon sessions stays out".
 	"claude": {{"sessions"}},

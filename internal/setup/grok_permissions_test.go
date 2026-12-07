@@ -241,6 +241,10 @@ func TestGrokMergeEmptyMultilineAndInlineCloseBracket(t *testing.T) {
 			name: "close_bracket_on_last_element_line",
 			raw:  "[permission]\nallow = [\n  \"Bash(custom *)\"]\n",
 		},
+		{
+			name: "close_bracket_in_string_on_last_element_line",
+			raw:  "[permission]\nallow = [\n  \"Bash(gofmt -l [.])\"]\n",
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			home := t.TempDir()

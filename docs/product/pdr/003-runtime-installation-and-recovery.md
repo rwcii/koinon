@@ -3,7 +3,7 @@ pdr: "003"
 title: "Runtime Installation and Recovery"
 status: draft
 created: "2026-10-12"
-updated: "2026-12-06"
+updated: "2026-12-07"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -1058,34 +1058,47 @@ and Decision 6 gives what it then reports.
   - **Reason and scope:** `koinon verdict exec` runs only a command that an approved card
     names and refuses any other (PDR 005, Decision 3), as for Claude, Codex and agy. Scope is
     Grok's `~/.grok/config.toml` `[permission] allow` and OpenCode's `permission.bash`.
-- **Follow-up (Chunk 02 preflight policy resolutions: review/check rules, bare `git diff --check`, and Grok glob/`WebFetch` risk acceptance, #961, #930, #933, #937):**
+- **Follow-up (Chunk 02 preflight policy resolutions: review/check rules, bare `git diff --check`, Grok glob/`WebFetch` risk acceptance, attribution opt-in, and acceptance 3, #961, #930, #933, #937):**
   - **Decided by:** Robert Capps.
   - **Date:** 2026-12-07 03:56 UTC (decision board, revision 1, “Approved”).
   - **Context:** Preflight security, code, standards, and refusal lenses on Chunk 02 flagged
     (1) `Bash(git diff --check *)` (Claude) and `git diff --check *` (OpenCode) allowing
     `--output=PATH` overwrites, (2) Grok's `*` glob limitation (`-c core.fsmonitor=...`,
-    `difftool`, `--output=PATH`) and bare `WebFetch` outgoing-URL exfiltration risk, and
+    `difftool`, `--output=PATH`) and bare `WebFetch` outgoing-URL exfiltration risk,
     (3) five added rules without a PDR 003 record (`Bash(git -C * ls-files*)` for Grok;
     `git status --ignored --short` for Claude, Codex, agy, and OpenCode; bare `git diff --check`
     for Claude and OpenCode; `koinon guide --agent codex` for Codex; and OpenCode project-check
-    rules). The options were accepting the Grok glob/`WebFetch` limitations for opt-in defaults
-    while dropping `git diff --check *` wildcards and recording all five rules, or removing
-    `git diff*`, `git log*`, `git -C * ...`, and `WebFetch` from Grok defaults (restoring
-    routine prompts during reviews and research).
-  - **Decision:** Robert Capps approved:
-    1. Drop the trailing `*` on Claude (`Bash(git diff --check *)`) and OpenCode
-       (`"git diff --check *"`) so only bare `git diff --check` is offered.
-    2. Keep the previously approved Grok rule set (`#930`, `#933`, `#961`) plus
-       `Bash(git -C * ls-files*)` and `"WebFetch"`/`"WebSearch"`, explicitly accepting Grok's
-       `*` glob limitation (`-c` / `difftool` / `--output`) and `WebFetch` outgoing-URL risk
-       for opt-in Grok defaults because Grok has no regex rules.
-    3. Approve and record the remaining added rules: `git status --ignored --short` (Claude,
-       Codex, agy, OpenCode), bare `git diff --check` (Claude, OpenCode),
-       `koinon guide --agent codex` (Codex), and OpenCode project-check rules.
+    rules), (4) recording the `Attribution blocks` opt-in in WDR 003 and `source-review`, and
+    (5) replacing the `"or the text says that it prompts"` prose loophole in sprint acceptance 3.
+    The options were approving the recommendation below, or removing `git diff*`, `git log*`,
+    `git -C * ...`, and `WebFetch` from Grok defaults (restoring routine prompts during reviews
+    and research).
+  - **Decision:** Robert Capps's decision-board verdict was “Approved” (revision 1) on
+    “Approve the Chunk 02 preflight policy resolutions, drop the `git diff --check *` wildcards,
+    record the rule/attribution decisions, and fix the 9 code/doc bugs in one commit.” The
+    approved terms state:
+    1. “Drop the trailing `*` on Claude (`Bash(git diff --check *)`) and OpenCode
+       (`"git diff --check *"`) so only bare `git diff --check` is offered (prevents
+       `--output=PATH` overwrites).”
+    2. “Keep the previously approved Grok rule set (`#930`, `#933`, `#961`) plus
+       `Bash(git -C * ls-files*)` and `"WebFetch"`/`"WebSearch"`, explicitly recording in
+       PDR 003 Decision 4 that Grok's `*` glob limitation (`-c` / `difftool` / `--output`) and
+       `WebFetch` outgoing-URL risk are accepted for opt-in Grok defaults because Grok has no
+       regex rules.”
+    3. “Approve and record in PDR 003 Decision 4 the remaining added rules:
+       `git status --ignored --short` (Claude, Codex, agy, OpenCode), bare `git diff --check`
+       (Claude, OpenCode), `koinon guide --agent codex` (Codex), and OpenCode project-check
+       rules.”
+    4. “Record your 2026-12-07 `Attribution blocks` opt-in decision (default `none`; enabled in
+       `rwcii/koinon`) in WDR 003 Decision 3 and apply the same gate to
+       `agents/skills/source-review/SKILL.md`.” (Recorded in WDR 003, Decision 3.)
+    5. “Approve replacing the "or the text says that it prompts" loophole in sprint acceptance 3
+       with explicit recorded maintainer exceptions.”
   - **Reason and scope:** Closes `--output=PATH` overwrites on Claude and OpenCode without
-    breaking unattended Grok review and research workflows, and records every added rule and
-    known Grok glob/`WebFetch` limitation in PDR 003. Scope is `internal/setup` default
-    permission rules and `docs/PERMISSIONS.md`.
+    breaking unattended Grok review and research workflows, records every added rule and known
+    Grok glob/`WebFetch` limitation in PDR 003, and enforces explicit recorded exceptions in
+    `TestGuideAndSkillCommandsMatchInstalledRules`. Scope is `internal/setup`, `docs/PERMISSIONS.md`,
+    `docs/sprints/2026-12-06-unattended-agents/`, and (for item 4) WDR 003 and the review skills.
   - **Review when:** Grok adds regex or anchored permission rules, or domain-scoped `WebFetch`.
 
 ### Alternatives Considered
@@ -1120,7 +1133,7 @@ and Decision 6 gives what it then reports.
 | Design an exact Codex check command before v0.13.8 (#896) | Build a non-prefix wrapper or exact Codex rule before releasing v0.13.8 | Delays the release bundle for new design and native proof |
 | Keep the `#782` scope (#936) | Continue showing any recognized Koinon binary on another known path whose SHA-256 differs | Leaves an unclearable notice whenever an older install remains on another known path |
 | Show other paths when version is not lower (#936) | Hide strictly older versions on other paths while keeping unknown versions visible | Keeps the same unclearable-notice defect for unversioned old builds |
-| Drop `rg` and `find` from Grok defaults (#930) | Omit `rg` and `find` allow rules so no deny rules are needed | Keeps permission prompts for everyday file search |
+| Drop `rg` and `find` from Grok defaults (#930) | Omit `rg` and `find` allow rules so no deny rules are needed | Initially rejected for keeping search prompts; later adopted by the 2026-12-04 Update when Grok deny rules were removed |
 | Keep launch-only `--allow` flags for Grok (#930) | Write no `~/.grok/config.toml` permission rules | Leaves routine read-only commands prompting in Grok sessions |
 | Allow only some domains for Grok web fetch (#933) | Restrict `WebFetch` in defaults to a fixed domain list | Keeps a smaller scope, but each new research topic needs new domains and new prompts |
 | Decline Grok web search and fetch defaults (#933) | Leave `WebSearch` and `WebFetch` out of `GrokDefaultPermissions` | Grok keeps prompting on every web fetch during research |

@@ -339,8 +339,8 @@ has no `koinon` server or keeps it other than as a `[mcp_servers.koinon]` table 
 the result must differ only in that key. Codex **0.163.0** with isolated configuration: `codex app-server --strict-config`
 accepted a file that setup wrote, and rejected an unknown-field control.
 
-For the startup guidance command, an optional rule in `$CODEX_HOME/rules/koinon.rules`
-(default `~/.codex/rules/koinon.rules`) is:
+Install and setup offer the startup guidance rule in `$CODEX_HOME/rules/koinon.rules`
+(default `~/.codex/rules/koinon.rules`):
 
 ```python
 prefix_rule(pattern=["koinon", "guide", "--agent", "codex"], decision="allow")
@@ -363,6 +363,7 @@ prefix_rule(pattern=["koinon", "review-worktree", "remove"], decision="allow")
 prefix_rule(pattern=["koinon", "review-worktree", "delete-branch"], decision="allow")
 prefix_rule(pattern=["git", "worktree", "prune"], decision="allow")
 prefix_rule(pattern=["git", "worktree", "list"], decision="allow")
+prefix_rule(pattern=["git", "status", "--ignored", "--short"], decision="allow")
 ```
 
 The `delete-branch` command accepts one literal branch name and passes no force flag to Git.
@@ -424,6 +425,7 @@ In `~/.gemini/antigravity-cli/settings.json`, merge:
       "command(regex:^koinon\\x20verdict\\x20exec\\x20--reference\\x20[A-Za-z0-9-]{1,32}\\x20--(\\x20[A-Za-z0-9_./:=-]+)+$)",
       "command(git worktree prune)",
       "command(git worktree list)",
+      "command(git status --ignored --short)",
       "command(regex:^koinon\\x20review-worktree\\x20add\\x20([0-9a-f]{40}|[0-9a-f]{64})$)",
       "command(regex:^koinon\\x20review-worktree\\x20clean\\x20review\\.[0-9]+\\x20([A-Za-z0-9._/-]+|'[^'\\r\\n]+')$)",
       "command(regex:^koinon\\x20review-worktree\\x20remove\\x20review\\.[0-9]+$)",
@@ -446,7 +448,8 @@ For review work, `koinon install` and `koinon setup agy` offer `git diff --check
 terminal (PDR 003, Decision 4). The rule accepts the bare command or one range, `A..B`
 or `A...B`, between two commit names such as `origin/develop` and `HEAD`. It takes
 no path arguments. The same offer includes the managed `add`, `clean`, `remove` and
-`delete-branch` operations, plus `git worktree prune` and `git worktree list`.
+`delete-branch` operations, plus `git worktree prune`, `git worktree list`, and
+`git status --ignored --short`.
 Raw `git worktree add`, `git worktree remove`, `git diff`, `git checkout`, `git apply`
 and `git -C` stay in agy's normal permission flow. The opt-in review session denies
 those raw commands.

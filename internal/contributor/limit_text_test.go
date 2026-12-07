@@ -80,7 +80,7 @@ func TestSkillTextHasNoLimitPhrases(t *testing.T) {
 	steps := map[string][]string{
 		"coordinate":   {"Do not build a timed polling loop or a timed model wake.", "send the key only when it still shows the same command or diff"},
 		"check":        {"When a required check\nfails, fix the cause and run the check again."},
-		"handoff":      {"`_handoff/` directory of the main checkout", "When the output is `not ready`, write no handoff to an unignored or tracked path", "Report the path of the new file."},
+		"handoff":      {"`_handoff/` directory of the main checkout", "When the output is `not ready`, write no handoff", "Report the path of the new file."},
 		"koinon-guide": {"report the command and its output to the maintainer."},
 		"manage":       {"Check one primary source for each claim and plan.", "Write any card that decides for more than one team."},
 		"pair": {"The driver edits,\nstages and commits.", "takes a material disagreement to the maintainer as a decision board card.",

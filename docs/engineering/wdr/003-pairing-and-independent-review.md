@@ -3,7 +3,7 @@ wdr: "003"
 title: "Pairing and Independent Review"
 status: draft
 created: "2026-10-12"
-updated: "2026-12-04"
+updated: "2026-12-07"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -372,18 +372,23 @@ adopting projects and leaves its own `Pair quality report command` fact unset
 **Opt-in `Attribution blocks` repository fact for portable skills (2026-12-07, #961).**
 
 - **Decided by:** Robert Capps.
-- **Date:** 2026-12-07 (direct direction and decision board approval, 03:09 UTC and 03:56 UTC).
+- **Date:** 2026-12-07 03:09 UTC and 03:56 UTC (decision board, revision 1, “Approved”).
 - **Context:** Shared portable skills (`pair`, `peer-review`, `source-review`) unconditionally
   wrote `Written by: NAME, FAMILY, MODEL-ID` lines and `koinon-review` blocks on pull requests
   and review comments, which conflicts with adopting repositories that forbid AI or model
   attribution. The options were gating those blocks behind an opt-in `Attribution blocks`
-  repository fact (default `none`, enabled for `rwcii/koinon` via `.koinon/skills/{pair,peer-review,source-review}.md`),
-  or dropping the blocks in `rwcii/koinon` as well (breaking `scripts/pair-quality.sh`).
-- **Decision:** Gate `Written by:` PR lines and `koinon-review` blocks in the canonical `pair`,
-  `peer-review`, and `source-review` skills behind the optional `Attribution blocks` repository
-  fact (default `none`; never written in repositories that forbid AI or model attribution). Opt
-  `rwcii/koinon` in via `.koinon/skills/pair.md`, `.koinon/skills/peer-review.md`, and
-  `.koinon/skills/source-review.md` so `scripts/pair-quality.sh` keeps its inputs here.
+  repository fact (default `none`, enabled for `rwcii/koinon` via
+  `.koinon/skills/{pair,peer-review,source-review}.md`), or dropping the blocks in `rwcii/koinon`
+  as well (breaking `scripts/pair-quality.sh`).
+- **Decision:** Robert Capps's decision-board verdict at 03:09 UTC was “Approved” (revision 1)
+  on “Approve Chunk 02 fix round 2 on fix/961-guide-rules-cleanup and opt rwcii/koinon into
+  Attribution blocks”, whose approved term states: “Add `## Attribution blocks` opt-in sections
+  to `.koinon/skills/pair.md` and `.koinon/skills/peer-review.md` so `rwcii/koinon` keeps the
+  WDR 003 blocks while other repos stay at default `none`.” His decision-board verdict at 03:56
+  UTC was “Approved” (revision 1) on the Chunk 02 preflight policy resolutions, whose approved
+  item 4 states: “Record your 2026-12-07 `Attribution blocks` opt-in decision (default `none`;
+  enabled in `rwcii/koinon`) in WDR 003 Decision 3 and apply the same gate to
+  `agents/skills/source-review/SKILL.md`.”
 - **Reason and scope:** Preserves pair-quality reporting in `rwcii/koinon` while keeping shared
   skills safe for repositories that forbid AI attribution. Scope is the canonical `pair`,
   `peer-review`, and `source-review` skills and `rwcii/koinon`'s `.koinon/skills/` facts.
