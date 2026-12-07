@@ -15,3 +15,5 @@ PR comment bound to the full commit, headed "Source review" (or "Refusal review"
 `kind: refusal-review` in the `koinon-review` block and a `refusal-review` commit status
 pointing to that comment while that status context is required; read back state and URL.
 Same reviewer as peer-review is allowed.
+## Attribution blocks
+Enabled (WDR 003, Decision 3): end each verdict comment with the `koinon-review` block (`kind: refusal-review`) for `scripts/pair-quality.sh`.

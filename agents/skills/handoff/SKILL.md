@@ -62,8 +62,7 @@ else
 fi
 ```
 
-When the output is `not ready`, stop: tell the maintainer which check failed, with the output,
-and write no handoff.
+When the output is `not ready`, write no handoff, and open a decision board card with which check failed and its output (PDR 005, Decision 5).
 
 ## 3. Choose the snapshot
 

@@ -2773,8 +2773,8 @@ instruction to read it with `decision_get`, whose `record` says how to record th
 then the next step: for `approved`, `decision_ack`, and the item's author does the work, runs
 the command and closes the item with `decision_close`; for `declined`, do not do the action and `decision_ack`; for
 `completed`, continue the waiting work and `decision_ack`; for `dismissed`, `decision_ack` (#957); for
-`feedback`, with `Item REF has the maintainer's feedback (ID) and is returned to its author.`
-and the instruction to edit or withdraw the item; for `acknowledged`, with `Fyi item REF was
+`feedback`, with `Item REF has the maintainer's feedback (ID) and is returned to its author.`,
+the instruction to edit or withdraw the item, and `Acknowledge it with decision_ack.`; for `acknowledged`, with `Fyi item REF was
 acknowledged (ID).` and the note that it holds no decision to record and to acknowledge it with
 `decision_ack`. A wake whose range
 holds such messages ends its notice with ` Decision verdicts ID, ID.`: at most 8 IDs in
@@ -3937,7 +3937,7 @@ missing Grok home is skipped (`grok_config_missing`).
 rules of docs/PERMISSIONS.md: `family`, `settings_file`, `outcome` and, by outcome, `missing`,
 `added`, `different`, `reason` or `note`. `outcome` is `present`, `missing`, `added`,
 `different` (the file sets a rule's key to another value and is kept), `unreadable` or
-`manual` (Grok, DeepSeek). Only a yes at a terminal adds rules, with the same refusals as the
+`manual` (DeepSeek). Only a yes at a terminal adds rules, with the same refusals as the
 status line. When both Codex files need rules, `additional_settings_file` names the command
 rules file alongside `settings_file` for MCP configuration. The prompt names both files.
 If the user accepts and both writes succeed, `changed` lists both files.
@@ -3949,12 +3949,12 @@ rules write failed, the report is `added` with a `reason` and lists the `config.
 change in `changed`.
 A Codex command rule file error sets `command_rule_note` to the diagnostic and that
 file’s path. It leaves the MCP setting outcome available and offers only the rules that
-can be read. Claude, Antigravity, Codex and Grok can report `project_check_source` for the
+can be read. Claude, Antigravity, Codex, OpenCode and Grok can report `project_check_source` for the
 discovered facts file and `project_check_note` for a lookup, read or validation failure.
 Antigravity also uses `project_check_note` when the focused Go check rule is unavailable in
 the current worktree. Missing Git, a missing worktree or a missing facts file gives no note.
-Status-line removal skips the lookup. For Grok, `note` lists the launch approval rules from
-the facts when available (PDR 003, Decision 4). Non-terminal setup and the corresponding
+Status-line removal skips the lookup. For Grok and OpenCode, missing check rules are reported
+in `missing` and added in `added` (PDR 003, Decision 4). Non-terminal setup and the corresponding
 `agents` entry for `koinon install --agent agy` report proposed rules without adding them. `koinon install`
 at a terminal also reports `review`, one entry per family with
 `family`, `cli` and `configured` before its questions, `status_line` for a configured Claude,

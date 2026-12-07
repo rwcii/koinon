@@ -98,9 +98,11 @@ func TestNonTerminalInstallNamesGrokCheckRules(t *testing.T) {
 	if err := os.WriteFile(facts, []byte(body), 0600); err != nil {
 		t.Fatal(err)
 	}
+	grokHome := filepath.Join(t.TempDir(), "grok")
 	e.o.Agents = []string{"grok"}
 	e.o.ReadAgyCheckFacts = func(ctx context.Context) setup.AgyCheckFacts { return setup.ReadAgyCheckFacts(ctx) }
 	e.o.Setup = func(_ context.Context, o setup.Options) (setup.Report, error) {
+		o.GrokHome = grokHome
 		p, err := setup.Permissions(o, false)
 		return setup.Report{OK: true, Family: o.Family, Permissions: &p}, err
 	}
@@ -111,18 +113,24 @@ func TestNonTerminalInstallNamesGrokCheckRules(t *testing.T) {
 	if len(r.Agents) != 1 || r.Agents[0].Permissions == nil {
 		t.Fatalf("report: %+v", r.Agents)
 	}
-	note := r.Agents[0].Permissions.Note
+	missing := r.Agents[0].Permissions.Missing
 	for _, want := range []string{
-		"--allow 'Bash(go test ./..[.])'",
-		"--allow 'Bash(go test -race -timeout 30m ./..[.])'",
-		"--allow 'Bash(go vet ./..[.])'",
-		"--allow 'Bash(gofmt -l [.])'",
+		"MCPTool(koinon__*)",
+		"Bash(go test ./..[.])",
+		"Bash(go test -race -timeout 30m ./..[.])",
+		"Bash(go vet ./..[.])",
+		"Bash(gofmt -l [.])",
 	} {
-		if !strings.Contains(note, want) {
-			t.Fatalf("note lacks %q: %s", want, note)
+		if !slices.Contains(missing, want) {
+			t.Fatalf("missing rules lack %q: %v", want, missing)
 		}
 	}
-	if strings.Contains(note, "-exec") || r.Agents[0].Permissions.Outcome != "manual" {
+	for _, rule := range missing {
+		if !strings.HasPrefix(rule, "deny: ") && strings.Contains(rule, "-exec") {
+			t.Fatalf("unexpected -exec allow rule in missing: %q", rule)
+		}
+	}
+	if r.Agents[0].Permissions.Outcome != "missing" {
 		t.Fatalf("permission report: %+v", r.Agents[0].Permissions)
 	}
 	if r.Agents[0].Permissions.ProjectCheckSource != facts {
@@ -479,19 +487,21 @@ func TestTerminalInstallOffersCIRunRulesForClaudeAndCodex(t *testing.T) {
 	if len(r.Permissions) != 2 {
 		t.Fatalf("permissions=%+v", r.Permissions)
 	}
-	wantClaude := []string{"Bash(git worktree prune)", "Bash(git worktree list)", "Bash(gh run rerun:*)", "Bash(gh run view:*)"}
+	wantClaude := []string{"Bash(git worktree prune)", "Bash(git worktree list)", "Bash(git status --ignored --short)", "Bash(git diff --check)", "Bash(gh run rerun:*)", "Bash(gh run view:*)"}
 	if r.Permissions[0].Outcome != "added" || !slices.Equal(r.Permissions[0].Added, wantClaude) {
 		t.Fatalf("claude permissions: %+v", r.Permissions[0])
 	}
 	wantCodex := []string{
 		`prefix_rule(pattern=["gh", "run", "rerun"], decision="allow")`,
 		`prefix_rule(pattern=["gh", "run", "view"], decision="allow")`,
+		`prefix_rule(pattern=["koinon", "guide", "--agent", "codex"], decision="allow")`,
 		`prefix_rule(pattern=["koinon", "review-worktree", "add"], decision="allow")`,
 		`prefix_rule(pattern=["koinon", "review-worktree", "clean"], decision="allow")`,
 		`prefix_rule(pattern=["koinon", "review-worktree", "remove"], decision="allow")`,
 		`prefix_rule(pattern=["koinon", "review-worktree", "delete-branch"], decision="allow")`,
 		`prefix_rule(pattern=["git", "worktree", "prune"], decision="allow")`,
 		`prefix_rule(pattern=["git", "worktree", "list"], decision="allow")`,
+		`prefix_rule(pattern=["git", "status", "--ignored", "--short"], decision="allow")`,
 	}
 	if r.Permissions[1].Outcome != "added" || !slices.Equal(r.Permissions[1].Added, wantCodex) {
 		t.Fatalf("codex permissions: %+v", r.Permissions[1])

@@ -239,7 +239,11 @@ worker reports several or none (#874).
 
 Use `library_read` with item ID `setup.pair-quality-reporter` to get the standalone reporter.
 Write its content to `scripts/koinon-pair-quality.sh` in the adopting project and record the
-project adoption as described in Inspect and adopt an item above. Set the `sprint-closeout`
+project adoption as described in Inspect and adopt an item above. Enable the optional
+`Attribution blocks` repository fact in `.koinon/skills/pair.md`,
+`.koinon/skills/peer-review.md`, and `.koinon/skills/source-review.md` (default `none`) so
+pull requests and review comments include the `Written by:` line and `koinon-review` blocks
+that the reporter reads. Set the `sprint-closeout`
 skill's `Pair quality report command` fact to the command for your sprint.
 
 ```sh

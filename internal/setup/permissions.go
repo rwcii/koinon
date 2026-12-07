@@ -24,15 +24,18 @@ import (
 // ClaudeCommands are the agent-facing koinon commands that the recommended Claude rules
 // allow, each with and without its arguments (CLI-RULES-550 in PDR 003, Decision 4). install, uninstall,
 // upgrade, serve, setup, maintainer, dashboard, the context changes, sessions and participant
-// holder stay out.
+// holder stay out. The cycle-status, cycle-ready and cycle-pickup commands are for DeepSeek only
+// (cmd/koinon refuses them for another family), so they are not here (#961).
 var ClaudeCommands = []string{"guide", "status", "context show", "peers", "peer-status", "inbox", "ack", "send",
-	"cycle-status", "cycle-ready", "cycle-pickup", "decision", "work", "claim renew", "memory",
+	"decision", "work", "claim renew", "memory", "monitor",
 	"room list", "room members", "room post", "room read", "library", "review-worktree"}
 
-// claudeCleanupRules cover the Git commands used during cleanup.
+// claudeCleanupRules cover the Git commands used during review and cleanup.
 var claudeCleanupRules = []string{
 	"Bash(git worktree prune)",
 	"Bash(git worktree list)",
+	"Bash(git status --ignored --short)",
+	"Bash(git diff --check)",
 }
 
 // openCodeBashAllows are the Bash permission keys for OpenCode.
@@ -40,8 +43,11 @@ var openCodeBashAllows = []string{
 	"koinon guide --agent opencode",
 	"koinon guide --agent opencode --section managed-cycle",
 	"koinon review-worktree *",
+	"koinon verdict exec *",
 	"git worktree prune",
 	"git worktree list",
+	"git status --ignored --short",
+	"git diff --check",
 }
 
 // The recommended server-wide permission rules of docs/PERMISSIONS.md for each family: the
@@ -99,11 +105,6 @@ func grokLaunch(checks AgyCheckFacts) string {
 	return strings.Join(parts, " ")
 }
 
-// GrokPermissionNote is the launch rule that Grok takes instead of a settings file.
-func GrokPermissionNote(checks AgyCheckFacts) string {
-	return "Grok takes its rules at launch: " + grokLaunch(checks) + ". Also allow Bash(koinon review-worktree *), Bash(git worktree prune) and Bash(git worktree list). No file was changed."
-}
-
 // PermissionsResult reports one family's recommended permission rules in its settings file.
 type PermissionsResult struct {
 	Family       string `json:"family"`
@@ -157,14 +158,16 @@ var codexCIRunRuleEntries = []codexCommandRule{
 	codexPrefixRule([]string{"gh", "run", "view"}),
 }
 
-// codexCleanupRuleEntries are the Codex command rules for cleanup.
+// codexCleanupRuleEntries are the Codex command rules for guide, review and cleanup.
 var codexCleanupRuleEntries = []codexCommandRule{
+	codexPrefixRule([]string{"koinon", "guide", "--agent", "codex"}),
 	codexPrefixRule([]string{"koinon", "review-worktree", "add"}),
 	codexPrefixRule([]string{"koinon", "review-worktree", "clean"}),
 	codexPrefixRule([]string{"koinon", "review-worktree", "remove"}),
 	codexPrefixRule([]string{"koinon", "review-worktree", "delete-branch"}),
 	codexPrefixRule([]string{"git", "worktree", "prune"}),
 	codexPrefixRule([]string{"git", "worktree", "list"}),
+	codexPrefixRule([]string{"git", "status", "--ignored", "--short"}),
 }
 
 var codexCleanupRules = func() []string {
@@ -253,12 +256,13 @@ func Permissions(o Options, add bool) (PermissionsResult, error) {
 		}
 	case "opencode":
 		var root string
+		result.ProjectCheckSource, result.ProjectCheckNote = o.AgyChecks.Source, o.AgyChecks.Note
 		if root, err = openCodeRoot(o); err == nil {
-			err = openCodePermission(&result, root, add)
+			err = openCodePermission(&result, root, o.AgyChecks, add)
 		}
 	case "grok":
 		result.ProjectCheckSource, result.ProjectCheckNote = o.AgyChecks.Source, o.AgyChecks.Note
-		result.Outcome, result.Note = "manual", GrokPermissionNote(o.AgyChecks)
+		err = grokPermissions(&result, grokConfigFile(o), o.AgyChecks, add)
 	case "deepseek":
 		result.Outcome, result.Note = "manual", "Approve the exact commands of koinon guide --agent deepseek in the session's own approval flow."
 	default:
@@ -607,7 +611,46 @@ func plainKey(key string) string {
 // permission object of opencode.json. OpenCode applies the last matching rule, so the rules
 // are appended. A permission or bash value that is a single action is kept: "allow" covers
 // the rule, another action is reported as different and nothing is added.
-func openCodePermission(result *PermissionsResult, root string, add bool) error {
+func openCodeWildcardMatches(pattern, command string) bool {
+	if strings.HasSuffix(pattern, " *") && command == strings.TrimSuffix(pattern, " *") {
+		return true
+	}
+	p, s := 0, 0
+	starIdx, matchIdx := -1, 0
+	for s < len(command) {
+		switch {
+		case p < len(pattern) && (pattern[p] == '?' || pattern[p] == command[s]):
+			p++
+			s++
+		case p < len(pattern) && pattern[p] == '*':
+			starIdx = p
+			matchIdx = s
+			p++
+		case starIdx != -1:
+			p = starIdx + 1
+			matchIdx++
+			s = matchIdx
+		default:
+			return false
+		}
+	}
+	for p < len(pattern) && pattern[p] == '*' {
+		p++
+	}
+	return p == len(pattern)
+}
+
+func openCodeBashCommands(checks AgyCheckFacts) []string {
+	commands := slices.Clone(openCodeBashAllows)
+	for _, cmd := range checks.commands {
+		if !slices.Contains(commands, cmd) {
+			commands = append(commands, cmd)
+		}
+	}
+	return commands
+}
+
+func openCodePermission(result *PermissionsResult, root string, checks AgyCheckFacts, add bool) error {
 	l := statusLine{settings: filepath.Join(root, "opencode.json"), label: "OpenCode configuration"}
 	result.SettingsFile = l.settings
 	if _, err := os.Lstat(filepath.Join(root, "opencode.jsonc")); err == nil {
@@ -657,16 +700,35 @@ func openCodePermission(result *PermissionsResult, root string, add bool) error 
 		if err != nil {
 			return invalid
 		}
-		for _, command := range openCodeBashAllows {
-			value := lookup(bash, command)
-			switch s, ok := action(value); {
-			case value == nil:
+		for _, command := range openCodeBashCommands(checks) {
+			idx := slices.IndexFunc(bash, func(f field) bool { return f.key == command })
+			if idx < 0 {
 				missingBash = append(missingBash, command)
 				result.Missing = append(result.Missing, openCodeBashRule(command))
-			case !ok:
+				continue
+			}
+			s, ok := action(bash[idx].value)
+			if !ok {
 				return invalid
-			case s != "allow":
-				result.Different = append(result.Different, fmt.Sprintf(`"bash": {%q: %q}`, command, s))
+			}
+			// OpenCode applies the last matching rule, so inspect the final matching entry
+			// regardless of the exact key's action.
+			finalKey, finalAction := command, s
+			for j := idx + 1; j < len(bash); j++ {
+				if openCodeWildcardMatches(bash[j].key, command) {
+					later, ok := action(bash[j].value)
+					if !ok {
+						return invalid
+					}
+					finalKey, finalAction = bash[j].key, later
+				}
+			}
+			if finalAction != "allow" {
+				if finalKey == command {
+					result.Different = append(result.Different, fmt.Sprintf(`"bash": {%q: %q}`, command, finalAction))
+				} else {
+					result.Different = append(result.Different, fmt.Sprintf(`"bash": {%q: %q} (shadows %q)`, finalKey, finalAction, command))
+				}
 			}
 		}
 	}
@@ -823,6 +885,12 @@ func showMissingPermissions(tell io.Writer, o Options, missing []string) {
 		project = o.AgyChecks.claudeRules()
 	case "codex":
 		project = o.AgyChecks.codexRules()
+	case "grok":
+		project = o.AgyChecks.grokRules()
+	case "opencode":
+		for _, cmd := range o.AgyChecks.commands {
+			project = append(project, openCodeBashRule(cmd))
+		}
 	}
 	var sharedMissing, projectMissing []string
 	for _, rule := range missing {
@@ -834,7 +902,11 @@ func showMissingPermissions(tell io.Writer, o Options, missing []string) {
 	}
 	if o.Family != "agy" {
 		if len(sharedMissing) > 0 {
-			fmt.Fprintf(tell, "%s: these permission rules let its sessions use Koinon without a prompt for each call:\n", o.Family)
+			if o.Family == "grok" {
+				fmt.Fprintf(tell, "grok: these permission rules apply in all workspaces (Grok's * globs can match flags such as -c/--output/difftool and WebFetch can send URL parameters; see docs/PERMISSIONS.md):\n")
+			} else {
+				fmt.Fprintf(tell, "%s: these permission rules let its sessions use Koinon without a prompt for each call:\n", o.Family)
+			}
 			for _, rule := range sharedMissing {
 				fmt.Fprintln(tell, "  "+rule)
 			}

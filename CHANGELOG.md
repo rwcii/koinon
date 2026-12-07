@@ -5,6 +5,48 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- `koinon install` and `koinon setup grok` include read-only `WebSearch` and `WebFetch` in
+  Grok's default `[permission] allow` rules so web research does not pause on every fetch
+  (#933).
+
+- `koinon install` and `koinon setup grok` now offer to merge default Koinon (`koinon guide`,
+  `koinon whoami`, `koinon --help`, `koinon review-worktree`), general read-only development
+  (`jq`, `true`, `head`, `echo`, read-only `git`/`git -C` and `gh pr`/`gh issue` commands),
+  and listed project-check `allow` rules into `~/.grok/config.toml` (`[permission]`),
+  preserving existing user rules and inline comments and writing no `deny` rules or
+  language/tool prohibitions (#930).
+- The recommended rules match what the guide and skills tell agents to run (#961). Claude:
+  `koinon monitor`, `git status --ignored --short`, and `git diff --check` are allowed, and the
+  DeepSeek-only `cycle-status`, `cycle-ready` and `cycle-pickup` rules are removed; `koinon
+  sessions` stays out per PDR 003. Grok: read-only `git -C` forms (`show`, `rev-parse`,
+  `ls-tree`, `merge-base`, `check-ignore`, `ls-files`), and `sha256sum` are added; no `cp`,
+  `sed`, or `git worktree prune` rule is added (PDR 003). Codex: `koinon guide --agent codex`
+  and `git status --ignored --short` are offered in `rules/koinon.rules`. Antigravity (agy):
+  `git status --ignored --short` is added. OpenCode: `git status --ignored --short`,
+  `git diff --check`, and listed project checks from `.koinon/skills/check.md` are offered
+  across `setup` and `install`, and final-match shadowed wildcard bash rules are reported
+  instead of counted as present. `koinon install --plan` reports configured families with
+  missing recommended permission rules (`permissions_missing`) and unreadable permission files
+  (`permission_notes`) as advisory notes (#937).
+- Grok and OpenCode defaults now allow `koinon verdict exec`, as Claude, Codex and agy already
+  did, so an approved command runs without a prompt (#966). A hardened setup test verifies guide
+  and skill commands against installed rules without accepting `"asks first"` prose as a
+  substitute for a rule (#961).
+- `skill.pair`, `skill.peer-review`, and `skill.source-review` now gate `Written by:` and
+  `koinon-review` PR attribution blocks behind an optional `Attribution blocks` repository fact
+  (default `none`, enabled in `rwcii/koinon`) so repositories that do not opt in do not receive
+  those blocks from `pair`, `peer-review`, or `source-review` (#961, WDR 003 Decision 3).
+- Guide, MCP, and skill updates (#961): Overwatch managed-cycle requests cite
+  `koinon guide --agent FAMILY --section managed-cycle`; `feedback` verdict notices include
+  `decision_ack`; `peer-tmux` adds Grok, agy, OpenCode, and updated DeepSeek family table rows,
+  sends ambiguous pane matches and dashboard holder choices to decision board cards, and uses
+  push `monitor` team alerts instead of interval waits; `handoff` opens a board card when the
+  handoff check is `not ready`; `pickup` documents `--as FAMILY:ID` on the CLI form;
+  `koinon guide` notes `key`/`deadline` for `decision_close` and `decision_withdraw` and updates
+  hook-trust wording; `work_list` documents the `created_by_me` filter; and `context_cycle_orient`
+  documents returning both the active cycle and newest handoff snapshot and the default
+  `family`/`family-role` handoff directory.
+
 - Agents now see the board rule where the question comes up (#957, PDR 005, Decision 5). The
   working skills (`pair`, `sprint`, `check`, `preflight`, `release`, `sprint-closeout`,
   `peer-review`, `record`, `pickup`, `coordinate`) send a question for the maintainer to the
