@@ -379,10 +379,26 @@ try {
 	if err := os.WriteFile(runner, []byte(script), 0600); err != nil {
 		t.Fatal(err)
 	}
+	proxyHits := 0
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		proxyHits++
+		mu.Unlock()
+		w.WriteHeader(http.StatusForbidden)
+	}))
+	defer proxy.Close()
+
 	runPlugin := func(tool, sessionID, addr string) (bool, string, map[string]any) {
 		t.Helper()
 		cmd := exec.Command(node, runner, pluginPath, tool, sessionID)
-		cmd.Env = append(os.Environ(), "KOINON_STATE_DIR="+stateDir, "KOINON_DAEMON_ADDRESS="+addr)
+		cmd.Env = append(os.Environ(),
+			"KOINON_STATE_DIR="+stateDir,
+			"KOINON_DAEMON_ADDRESS="+addr,
+			"HTTP_PROXY="+proxy.URL,
+			"http_proxy="+proxy.URL,
+			"NO_PROXY=",
+			"no_proxy=",
+		)
 		out, err := cmd.CombinedOutput()
 		if err != nil {
 			t.Fatalf("node %s %s: %v\n%s", tool, sessionID, err, out)
@@ -433,6 +449,9 @@ try {
 
 	mu.Lock()
 	defer mu.Unlock()
+	if proxyHits != 0 {
+		t.Fatalf("HTTP_PROXY received %d requests; plugin must bypass proxies", proxyHits)
+	}
 	if len(bodies) != 2 {
 		t.Fatalf("expected 2 registered checks, got %d: %+v", len(bodies), bodies)
 	}

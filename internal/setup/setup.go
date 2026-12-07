@@ -553,7 +553,7 @@ export const KoinonIdentity = async () => ({
 const openCodePluginSource = `// Managed by koinon setup opencode. It names the calling session on Koinon tool calls
 // and directs registered sessions to put maintainer questions on the decision board.
 import { lstatSync, readFileSync } from "node:fs"
-import { request as httpRequest } from "node:http"
+import { connect as netConnect } from "node:net"
 import { homedir } from "node:os"
 import { isAbsolute, join, resolve } from "node:path"
 
@@ -644,6 +644,15 @@ function isRegistered(sessionID) {
   const cfg = koinonDaemonConfig()
   if (!cfg) return Promise.resolve(false)
   const payload = JSON.stringify({ family: "opencode", session_id: sessionID })
+  const hostHeader = cfg.host.includes(":") ? ` + "`[${cfg.host}]:${cfg.port}`" + ` : ` + "`${cfg.host}:${cfg.port}`" + `
+  const reqText =
+    "POST /v1/sessions/registered HTTP/1.1\r\n" +
+    ` + "`Host: ${hostHeader}\r\n`" + ` +
+    ` + "`Authorization: Bearer ${cfg.secret}\r\n`" + ` +
+    "Content-Type: application/json\r\n" +
+    ` + "`Content-Length: ${Buffer.byteLength(payload)}\r\n`" + ` +
+    "Connection: close\r\n\r\n" +
+    payload
   return new Promise((done) => {
     let settled = false
     const finish = (v) => {
@@ -652,47 +661,47 @@ function isRegistered(sessionID) {
         done(v)
       }
     }
-    const req = httpRequest(
-      {
-        host: cfg.host,
-        port: cfg.port,
-        path: "/v1/sessions/registered",
-        method: "POST",
-        headers: {
-          Authorization: ` + "`Bearer ${cfg.secret}`" + `,
-          "Content-Type": "application/json",
-          "Content-Length": Buffer.byteLength(payload),
-        },
-        timeout: 1000,
-      },
-      (res) => {
-        if (res.statusCode !== 200) {
-          res.resume()
-          finish(false)
-          return
+    const sock = netConnect({ host: cfg.host, port: cfg.port })
+    sock.setTimeout(1000)
+    let raw = ""
+    sock.setEncoding("utf8")
+    sock.on("connect", () => sock.end(reqText))
+    sock.on("data", (chunk) => {
+      if (raw.length < 8192) raw += chunk
+    })
+    sock.on("end", () => {
+      const split = raw.indexOf("\r\n\r\n")
+      if (split < 0) return finish(false)
+      const head = raw.slice(0, split)
+      if (!/^HTTP\/1\.[01] 200\b/.test(head)) return finish(false)
+      let body = raw.slice(split + 4)
+      if (/^transfer-encoding:\s*chunked\b/im.test(head)) {
+        let out = ""
+        let i = 0
+        while (i < body.length) {
+          const crlf = body.indexOf("\r\n", i)
+          if (crlf < 0) return finish(false)
+          const size = parseInt(body.slice(i, crlf).split(";")[0].trim(), 16)
+          if (!Number.isFinite(size) || size < 0) return finish(false)
+          if (size === 0) break
+          const start = crlf + 2
+          out += body.slice(start, start + size)
+          i = start + size + 2
         }
-        let body = ""
-        res.setEncoding("utf8")
-        res.on("data", (chunk) => {
-          if (body.length < 4096) body += chunk
-        })
-        res.on("end", () => {
-          try {
-            const data = JSON.parse(body)
-            finish(Boolean(data && data.registered))
-          } catch {
-            finish(false)
-          }
-        })
-        res.on("error", () => finish(false))
-      },
-    )
-    req.on("timeout", () => {
-      req.destroy()
+        body = out
+      }
+      try {
+        const data = JSON.parse(body)
+        finish(Boolean(data && data.registered))
+      } catch {
+        finish(false)
+      }
+    })
+    sock.on("timeout", () => {
+      sock.destroy()
       finish(false)
     })
-    req.on("error", () => finish(false))
-    req.end(payload)
+    sock.on("error", () => finish(false))
   })
 }
 

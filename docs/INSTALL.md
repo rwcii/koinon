@@ -876,7 +876,7 @@ registered with Koinon by checking `POST /v1/sessions/registered` on the loopbac
 `secret` file (#957, PDR 005, Decision 5). For any unregistered session, invalid/non-private
 state file, non-loopback address, or unreachable daemon, the `question` call proceeds. Run
 `koinon setup opencode` again after upgrading from an earlier identity-only plugin to install
-the `question` hook; `koinon remove opencode` removes either version while unedited.
+the `question` hook; `koinon uninstall` (or `koinon uninstall --agent opencode`) removes either version while unedited.
 
 `koinon setup agy` also makes `'BINARY' hook agy-status` the `statusLine` entry of
 `~/.gemini/antigravity-cli/settings.json`, so the agy session's model and context use show in
