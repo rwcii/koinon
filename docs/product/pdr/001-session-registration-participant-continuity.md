@@ -3,7 +3,7 @@ pdr: "001"
 title: "Session Registration and Participant Continuity"
 status: draft
 created: "2026-10-12"
-updated: "2026-12-04"
+updated: "2026-12-07"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -217,6 +217,17 @@ Grok Build runs a sub-agent's tool calls through the parent's MCP server with th
 session ID and no per-call marker. Koinon attributes those calls to the parent session, as it
 does for Claude Code sub-agents, and documents that in the guide and PROTOCOL; it adds no
 refusal of Grok sub-agent calls (#254 chunk 02).
+
+**Family sub-agent check (2026-12-07, sprint chunk 05):**
+
+| Family | How the host runs a sub-agent | What Koinon sees | Result |
+| --- | --- | --- | --- |
+| Claude Code | Sub-agent tool calls run through the parent's MCP server with `CLAUDE_CODE_SESSION_ID` and no per-call sub-agent marker | Parent session ID only (no new peer) | Attributed to parent; cannot trigger succession |
+| Codex | Sub-agent thread runs under the parent host with its own `threadId` and `x-codex-turn-metadata.thread_source != "user"` | New peer marked `subagent: true` | Succession refused with `subagent`; parent keeps address |
+| Grok Build | Sub-agent tool calls run through the parent's MCP server with `GROK_SESSION_ID` and no per-call marker | Parent session ID only (no new peer) | Attributed to parent; cannot trigger succession (#254) |
+| Antigravity (agy) | Sub-agent conversation runs under the parent host with its own `antigravity.google/conversation_id` and a parent link in `conversation_summaries.db` | New peer marked `subagent: true` (#934) | Succession refused with `subagent`; parent keeps address |
+| OpenCode | Child session runs under the parent host with its own `sessionID` (`koinon_session`) and non-empty `session.parent_id` in `opencode.db` | New peer marked `subagent: true` (#935) | Succession refused with `subagent`; parent keeps address |
+| DeepSeek | Registers by CLI (`--as deepseek:$DSH_SESSION_ID`) with no host process record (`start == 0`); `launch` and `subagent` flags are refused (Decision 1, #493) | Unlinked hostless session (not named by any managed cycle's `hostlessCycleLink`) | Succession refused with `no_host`; cannot take an address |
 
 **Provenance:** Shipped in PR #263 (merge commit fec77b1) and PR #266 (merge commit 1eaa7e0);
 no maintainer decision found. The plan states it as acceptance criterion 1 after a live check
@@ -445,3 +456,4 @@ roles and succession evidence remain shipped behavior without a maintainer decis
 | 2026-11-23 | Decision 3: Orca launches always pass `--role` with the pair (#795) |
 | 2026-12-04 | Decision 2: detect Antigravity sub-agents from `conversation_summaries.db` so a sub-agent registers with `subagent: true` and never takes its parent's participant address (#934) |
 | 2026-12-04 | Decision 2: detect OpenCode child sessions from `opencode.db` so a child session registers with `subagent: true` and never takes its parent's participant address (#935) |
+| 2026-12-07 | Decision 2: record the six-family sub-agent check (Claude, Codex, Grok, agy, OpenCode, DeepSeek) for sprint chunk 05 |

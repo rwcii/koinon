@@ -180,6 +180,7 @@ INSERT INTO conversation_parents (conversation_id, parent_id) VALUES
 	h := newHarness(t, "antigravity")
 	h.parent = "/opt/agent/bin/agy"
 	h.env["HOME"] = home
+	h.s.c.ProcessStart = func(int) (int64, error) { return 99999, nil }
 	if out, err := exec.Command("git", "init", "-q", h.s.c.Directory).CombinedOutput(); err != nil {
 		t.Fatalf("git: %v %s", err, out)
 	}
@@ -207,10 +208,16 @@ INSERT INTO conversation_parents (conversation_id, parent_id) VALUES
 		if s.Subagent != sub || (sub && s.Alias != "") || (!sub && s.Alias == "") {
 			t.Fatalf("session %+v", s)
 		}
+		if sub && (s.Succession == nil || s.Succession.Result != "refused" || s.Succession.Reason != "subagent") {
+			t.Fatalf("subagent %s succession: %+v", s.ID, s.Succession)
+		}
 	}
 	// The parent keeps its participant address and is not fenced with stale_holder.
 	if reply, isError := h.tool("inbox", map[string]any{"participant_after": 0}, parentMeta); isError {
 		t.Fatalf("parent inbox fenced after subagent call: %v", reply)
+	}
+	if reply, isError := h.tool("ack", map[string]any{"participant_through": 0}, parentMeta); isError {
+		t.Fatalf("parent ack fenced after subagent call: %v", reply)
 	}
 }
 
@@ -256,6 +263,7 @@ INSERT INTO session (id, project_id, parent_id, slug, directory, title, version,
 	h := newHarness(t, "opencode")
 	h.parent = "/opt/agent/bin/opencode"
 	h.env["XDG_DATA_HOME"] = xdgData
+	h.s.c.ProcessStart = func(int) (int64, error) { return 99999, nil }
 	if out, err := exec.Command("git", "init", "-q", h.s.c.Directory).CombinedOutput(); err != nil {
 		t.Fatalf("git: %v %s", err, out)
 	}
@@ -274,11 +282,18 @@ INSERT INTO session (id, project_id, parent_id, slug, directory, title, version,
 		if s.Subagent != sub || (sub && s.Alias != "") || (!sub && s.Alias == "") {
 			t.Fatalf("session %+v", s)
 		}
+		if sub && (s.Succession == nil || s.Succession.Result != "refused" || s.Succession.Reason != "subagent") {
+			t.Fatalf("child %s succession: %+v", s.ID, s.Succession)
+		}
 	}
 	// The parent keeps its participant address and is not fenced with stale_holder.
 	inboxArgs := map[string]any{openCodeField: "ses_synthetic_parent", "participant_after": 0}
 	if reply, isError := h.tool("inbox", inboxArgs, nil); isError {
 		t.Fatalf("parent inbox fenced after child session call: %v", reply)
+	}
+	ackArgs := map[string]any{openCodeField: "ses_synthetic_parent", "participant_through": 0}
+	if reply, isError := h.tool("ack", ackArgs, nil); isError {
+		t.Fatalf("parent ack fenced after child session call: %v", reply)
 	}
 }
 

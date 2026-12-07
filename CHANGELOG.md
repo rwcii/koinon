@@ -11,6 +11,10 @@ into a dated release section when promoted to `main`.
 - OpenCode child sessions are detected read-only from `opencode.db` (`session.parent_id`) and
   registered with `subagent: true` so a child session's MCP call never takes its parent's
   participant address by `same_host` succession or fences the parent (#935).
+- OpenCode's Koinon plugin (`plugins/koinon-identity.js`) denies the `question` tool in
+  `tool.execute.before` for sessions registered with Koinon (via `/v1/sessions/registered`),
+  directing them to `decision_create`, while letting unregistered sessions and unreachable
+  daemons proceed (#957, PDR 005, Decision 5).
 - `koinon install` and `koinon setup grok` include read-only `WebSearch` and `WebFetch` in
   Grok's default `[permission] allow` rules so web research does not pause on every fetch
   (#933).

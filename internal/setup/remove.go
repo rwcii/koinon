@@ -210,7 +210,7 @@ func removeOpenCode(o Options, report *Report) error {
 	path := filepath.Join(root, "plugins", "koinon-identity.js")
 	current, err := os.ReadFile(path)
 	switch {
-	case err == nil && string(current) == openCodePluginSource:
+	case err == nil && (string(current) == openCodePluginSource || string(current) == openCodeIdentityOnlyPluginSource):
 		if err := os.Remove(path); err != nil {
 			return err
 		}

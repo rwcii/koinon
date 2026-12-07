@@ -537,12 +537,102 @@ func agyHook(o Options, report *Report) error {
 	return nil
 }
 
-// openCodePluginSource adds the calling session's ID to every Koinon tool call. OpenCode
-// passes the same argument object to the hook and to the MCP call (spike fact 6).
-const openCodePluginSource = `// Managed by koinon setup opencode. It names the calling session on Koinon tool calls.
+// openCodeIdentityOnlyPluginSource is the earlier identity-only plugin written before #957
+// added the OpenCode question hook; remove.go still recognizes it as Koinon-managed.
+const openCodeIdentityOnlyPluginSource = `// Managed by koinon setup opencode. It names the calling session on Koinon tool calls.
 export const KoinonIdentity = async () => ({
   "tool.execute.before": async (input, output) => {
     if (input.tool.startsWith("koinon_")) output.args.koinon_session = input.sessionID
+  },
+})
+`
+
+// openCodePluginSource adds the calling session's ID to every Koinon tool call (spike fact 6)
+// and denies OpenCode's chat question tool for sessions registered with Koinon (#957, PDR 005,
+// Decision 5).
+const openCodePluginSource = `// Managed by koinon setup opencode. It names the calling session on Koinon tool calls
+// and directs registered sessions to put maintainer questions on the decision board.
+import { readFileSync } from "node:fs"
+import { homedir } from "node:os"
+import { isAbsolute, join, resolve } from "node:path"
+
+const BOARD_REASON = "` + askHookReason + `"
+
+function koinonDaemonConfig() {
+  const envState = process.env.KOINON_STATE_DIR || ""
+  let state = envState
+  if (!state) {
+    const xdg = process.env.XDG_STATE_HOME || ""
+    const base = xdg || join(homedir(), ".local", "state")
+    if (!isAbsolute(base)) return null
+    state = join(base, "koinon", "go")
+  }
+  let secret
+  try {
+    secret = readFileSync(join(state, "secret"), "utf8")
+  } catch {
+    return null
+  }
+  if (!/^[0-9a-fA-F]{64}$/.test(secret)) return null
+  let address = ""
+  const envAddr = process.env.KOINON_DAEMON_ADDRESS || ""
+  if (envAddr) {
+    let defaultState = envState
+    if (!defaultState) {
+      const xdg = process.env.XDG_STATE_HOME || ""
+      const base = xdg || join(homedir(), ".local", "state")
+      if (isAbsolute(base)) defaultState = join(base, "koinon", "go")
+    }
+    if (defaultState && resolve(defaultState) === resolve(state)) {
+      address = envAddr
+    }
+  }
+  if (!address) {
+    let port = 47671
+    try {
+      const raw = readFileSync(join(state, "port"), "utf8").replace(/\n$/, "")
+      if (!/^\d+$/.test(raw)) return null
+      port = Number(raw)
+      if (!Number.isInteger(port) || port < 1 || port > 65535) return null
+    } catch (err) {
+      if (err && err.code !== "ENOENT") return null
+    }
+    address = ` + "`127.0.0.1:${port}`" + `
+  }
+  return { address, secret }
+}
+
+async function isRegistered(sessionID) {
+  if (!sessionID || typeof sessionID !== "string") return false
+  const cfg = koinonDaemonConfig()
+  if (!cfg) return false
+  try {
+    const res = await fetch(` + "`http://${cfg.address}/v1/sessions/registered`" + `, {
+      method: "POST",
+      headers: {
+        Authorization: ` + "`Bearer ${cfg.secret}`" + `,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ family: "opencode", session_id: sessionID }),
+      signal: AbortSignal.timeout(1000),
+    })
+    if (!res.ok) return false
+    const data = await res.json()
+    return Boolean(data && data.registered)
+  } catch {
+    return false
+  }
+}
+
+export const KoinonIdentity = async () => ({
+  "tool.execute.before": async (input, output) => {
+    if (input.tool.startsWith("koinon_")) {
+      output.args.koinon_session = input.sessionID
+      return
+    }
+    if (input.tool === "question" && (await isRegistered(input.sessionID))) {
+      throw new Error(BOARD_REASON)
+    }
   },
 })
 `

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -320,5 +321,104 @@ func TestCodexSetupNotesTheNewQuestionHook(t *testing.T) {
 	again := Report{}
 	if err := codexHook(o, &again); err != nil || again.Note != "" {
 		t.Fatalf("unchanged setup gave a note: %q %v", again.Note, err)
+	}
+}
+
+func TestOpenCodeQuestionPlugin(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node not on PATH")
+	}
+	secret := strings.Repeat("b", 64)
+	var mu sync.Mutex
+	var bodies []map[string]any
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer "+secret {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		if r.URL.Path != "/v1/sessions/registered" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		mu.Lock()
+		bodies = append(bodies, body)
+		mu.Unlock()
+		reg := body["family"] == "opencode" && body["session_id"] == "ses_registered"
+		_, _ = w.Write([]byte(`{"ok":true,"registered":` + map[bool]string{true: "true", false: "false"}[reg] + `}`))
+	}))
+	defer server.Close()
+
+	stateDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(stateDir, "secret"), []byte(secret), 0600); err != nil {
+		t.Fatal(err)
+	}
+	pluginDir := t.TempDir()
+	pluginPath := filepath.Join(pluginDir, "koinon-identity.mjs")
+	if err := os.WriteFile(pluginPath, []byte(openCodePluginSource), 0600); err != nil {
+		t.Fatal(err)
+	}
+	runner := filepath.Join(pluginDir, "run.mjs")
+	script := `
+import { pathToFileURL } from "node:url"
+const { KoinonIdentity } = await import(pathToFileURL(process.argv[2]).href)
+const hook = (await KoinonIdentity())["tool.execute.before"]
+const tool = process.argv[3]
+const sessionID = process.argv[4]
+const output = { args: {} }
+try {
+  await hook({ tool, sessionID }, output)
+  console.log(JSON.stringify({ ok: true, args: output.args }))
+} catch (err) {
+  console.log(JSON.stringify({ ok: false, message: err && err.message ? err.message : String(err) }))
+}
+`
+	if err := os.WriteFile(runner, []byte(script), 0600); err != nil {
+		t.Fatal(err)
+	}
+	runPlugin := func(tool, sessionID, addr string) (bool, string, map[string]any) {
+		t.Helper()
+		cmd := exec.Command(node, runner, pluginPath, tool, sessionID)
+		cmd.Env = append(os.Environ(), "KOINON_STATE_DIR="+stateDir, "KOINON_DAEMON_ADDRESS="+addr)
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("node %s %s: %v\n%s", tool, sessionID, err, out)
+		}
+		var res struct {
+			OK      bool           `json:"ok"`
+			Message string         `json:"message"`
+			Args    map[string]any `json:"args"`
+		}
+		if err := json.Unmarshal(out, &res); err != nil {
+			t.Fatalf("parse %q: %v", out, err)
+		}
+		return res.OK, res.Message, res.Args
+	}
+
+	addr := server.Listener.Addr().String()
+	// Registered OpenCode session: question tool is denied with the board reason.
+	if ok, msg, _ := runPlugin("question", "ses_registered", addr); ok || msg != askHookReason {
+		t.Fatalf("registered question: ok=%v msg=%q", ok, msg)
+	}
+	// Unregistered OpenCode session: question tool is allowed.
+	if ok, msg, _ := runPlugin("question", "ses_unregistered", addr); !ok {
+		t.Fatalf("unregistered question denied: %q", msg)
+	}
+	// Koinon tool call: sessionID is injected into output.args.koinon_session.
+	if ok, msg, args := runPlugin("koinon_peers", "ses_registered", addr); !ok || args["koinon_session"] != "ses_registered" {
+		t.Fatalf("koinon_peers: ok=%v msg=%q args=%v", ok, msg, args)
+	}
+	// Unreachable daemon: question tool is allowed (fail-open).
+	server.Close()
+	if ok, msg, _ := runPlugin("question", "ses_registered", addr); !ok {
+		t.Fatalf("unreachable daemon denied question: %q", msg)
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	if len(bodies) != 2 {
+		t.Fatalf("expected 2 registered checks, got %d: %+v", len(bodies), bodies)
 	}
 }
