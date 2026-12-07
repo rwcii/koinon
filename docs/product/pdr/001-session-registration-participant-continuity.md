@@ -211,7 +211,10 @@ refuses it with `subagent`, and `ChooseHolder` refuses it with `not_participant`
 covered by synthetic fixture tests in `internal/mcp/launched_test.go`, defect fix under Decision 2, #934), and OpenCode (via
 read-only lookup of `parent_id` in the `session` table of `$XDG_DATA_HOME/opencode/opencode.db`,
 default `$HOME/.local/share/opencode/opencode.db`, covered by synthetic fixture tests in `internal/mcp/launched_test.go`, defect
-fix under Decision 2, #935).
+fix under Decision 2, #935). When the host database is missing, unreadable, not owned by the
+current user, or has no row for the conversation/session yet, the lookup cannot confirm a parent
+link and leaves the caller unmarked (uncached on unknown lookup, so a later call re-checks
+without blocking a top-level successor whose row has not yet been written).
 
 Grok Build runs a sub-agent's tool calls through the parent's MCP server with the parent's
 session ID and no per-call marker. Koinon attributes those calls to the parent session, as it
@@ -220,14 +223,14 @@ refusal of Grok sub-agent calls (#254 chunk 02).
 
 **Family sub-agent check (2026-12-07, sprint chunk 05):**
 
-| Family | How the host runs a sub-agent | What Koinon sees | Result |
-| --- | --- | --- | --- |
-| Claude Code | Sub-agent tool calls run through the parent's MCP server with `CLAUDE_CODE_SESSION_ID` and no per-call sub-agent marker | Parent session ID only (no new peer) | Attributed to parent; cannot trigger succession |
-| Codex | Sub-agent thread runs under the parent host with its own `threadId` and `x-codex-turn-metadata.thread_source != "user"` | New peer marked `subagent: true` | Succession refused with `subagent`; parent keeps address |
-| Grok Build | Sub-agent tool calls run through the parent's MCP server with `GROK_SESSION_ID` and no per-call marker | Parent session ID only (no new peer) | Attributed to parent; cannot trigger succession (#254) |
-| Antigravity (agy) | Sub-agent conversation runs under the parent host with its own `antigravity.google/conversation_id` and a parent link in `conversation_summaries.db` | New peer marked `subagent: true` (#934) | Succession refused with `subagent`; parent keeps address |
-| OpenCode | Child session runs under the parent host with its own `sessionID` (`koinon_session`) and non-empty `session.parent_id` in `opencode.db` | New peer marked `subagent: true` (#935) | Succession refused with `subagent`; parent keeps address |
-| DeepSeek | Registers by CLI (`--as deepseek:$DSH_SESSION_ID`) with no host process record (`start == 0`); `launch` and `subagent` flags are refused (Decision 1, #493) | Unlinked hostless session (not named by any managed cycle's `hostlessCycleLink`) | Succession refused with `no_host`; cannot take an address |
+| Family | How the host runs a sub-agent | What Koinon sees | Result | Source |
+| --- | --- | --- | --- | --- |
+| Claude Code | Sub-agent tool calls run through the parent's MCP server with `CLAUDE_CODE_SESSION_ID` and no per-call sub-agent marker | Parent session ID only (no new peer) | Attributed to parent; cannot trigger succession | ADR 001, Decision 1 (`CLAUDE_CODE_SESSION_ID` process-scoped MCP env); `internal/mcp/identity.go` |
+| Codex | Sub-agent thread runs under the parent host with its own `threadId` and `x-codex-turn-metadata.thread_source != "user"` | New peer marked `subagent: true` | Succession refused with `subagent`; parent keeps address | Live check in PR #263 (`fec77b1`) and PR #266 (`1eaa7e0`); `TestCodexSubagentThreads` |
+| Grok Build | Sub-agent tool calls run through the parent's MCP server with `GROK_SESSION_ID` and no per-call marker | Parent session ID only (no new peer) | Attributed to parent; cannot trigger succession (#254) | #254 Gate B verification and 2026-10-12 approval; `internal/mcp/identity.go` |
+| Antigravity (agy) | Sub-agent conversation runs under the parent host with its own `antigravity.google/conversation_id` and a parent link in `conversation_summaries.db` | New peer marked `subagent: true` when DB confirms a parent link (#934); unmarked and re-checked if DB is unreadable/unowned or row is absent | Confirmed sub-agent refused with `subagent`; parent keeps address | Antigravity CLI 1.5.25 live read-only inspection of `$HOME/.gemini/antigravity-cli/conversation_summaries.db` (`conversation_summaries.parent_conversation_id`, `nesting_depth`; `conversation_parents.parent_id`); `TestAgySubagentDoesNotTakeParentAddress` |
+| OpenCode | Child session runs under the parent host with its own `sessionID` (`koinon_session`) and non-empty `session.parent_id` in `opencode.db` | New peer marked `subagent: true` when DB confirms `parent_id` (#935); unmarked and re-checked if DB is unreadable/unowned or row is absent | Confirmed child refused with `subagent`; parent keeps address | OpenCode 1.18.35 live read-only inspection of `$HOME/.local/share/opencode/opencode.db` (`session.parent_id`); `TestOpenCodeSubagentDoesNotTakeParentAddress` |
+| DeepSeek | Registers by CLI (`--as deepseek:$DSH_SESSION_ID`) with no host process record (`start == 0`); `launch` and `subagent` flags are refused (Decision 1, #493) | Unlinked hostless session (not named by any managed cycle's `hostlessCycleLink`) | Succession refused with `no_host`; cannot take an address | Decision 1 (#493) and `internal/core/succession.go` (`hostlessCycleLink`, `no_host`) |
 
 **Provenance:** Initial Codex sub-agent detection shipped in PR #263 (merge commit fec77b1) and
 PR #266 (merge commit 1eaa7e0), where the plan stated it as acceptance criterion 1 after a live

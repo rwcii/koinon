@@ -549,8 +549,8 @@ Run koinon setup agy once to add the server, the Stop and question (PreToolUse) 
 this conversation's model and context use.
 Start through koinon agy for participant features. A direct agy start registers as a plain
 peer using its native conversation identity.
-Antigravity sub-agent conversations (parent link in conversation_summaries.db) register with
-subagent: true and never hold a participant address.
+Antigravity sub-agent conversations whose parent link is recorded in conversation_summaries.db
+register with subagent: true and do not hold a participant address.
 On Linux, a managed context cycle (Managed cycle reporting) for a session started with koinon
 agy in tmux enters /clear and /koinon-pickup in this pane; the new conversation then takes the
 address at its first tool call and reports the pickup.
@@ -614,8 +614,8 @@ with OpenCode 2 (checked with 2.3.0). Start OpenCode through koinon opencode for
 participant features and its wake endpoint. A direct opencode start registers as a plain
 peer using the plugin's native identity. It has no automatic wake because it has no launcher
 wake endpoint; read waiting messages with inbox.
-OpenCode child sessions (non-empty parent_id in opencode.db) register with subagent: true and
-never hold a participant address.
+OpenCode child sessions whose non-empty parent_id is recorded in opencode.db register with
+subagent: true and do not hold a participant address.
 A session started through koinon opencode shows its model and context use in peer_status and
 on the dashboard: the daemon reads them from this session's own OpenCode server, never its
 message text.

@@ -89,6 +89,7 @@ type subagentStatus uint8
 
 const (
 	subagentNoDB subagentStatus = iota
+	subagentUnowned
 	subagentUnknown
 	subagentNo
 	subagentYes
@@ -127,7 +128,7 @@ func agySubagentStatus(ctx context.Context, home, conversationID string) subagen
 		return subagentNoDB
 	}
 	if !ok {
-		return subagentUnknown
+		return subagentUnowned
 	}
 	u := url.URL{
 		Scheme:   "file",
@@ -185,7 +186,7 @@ func openCodeSubagentStatus(ctx context.Context, xdgDataHome, home, sessionID st
 		return subagentNoDB
 	}
 	if !ok {
-		return subagentUnknown
+		return subagentUnowned
 	}
 	u := url.URL{
 		Scheme:   "file",
@@ -240,10 +241,21 @@ func (s *server) isSubagent(ctx context.Context, caller core.Key, meta map[strin
 		}
 		status := lookup()
 		if status == subagentUnknown && ctx.Err() == nil {
-			select {
-			case <-time.After(50 * time.Millisecond):
-				status = lookup()
-			case <-ctx.Done():
+			s.mu.Lock()
+			alreadyRetried := s.subagentRetried[caller]
+			if !alreadyRetried {
+				if s.subagentRetried == nil {
+					s.subagentRetried = map[core.Key]bool{}
+				}
+				s.subagentRetried[caller] = true
+			}
+			s.mu.Unlock()
+			if !alreadyRetried {
+				select {
+				case <-time.After(50 * time.Millisecond):
+					status = lookup()
+				case <-ctx.Done():
+				}
 			}
 		}
 		if status == subagentNo || status == subagentNoDB {
