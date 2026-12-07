@@ -26,7 +26,7 @@ func TestDecisionToolsEveryNativeFamily(t *testing.T) {
 			reference := fmt.Sprintf("T-%d", i)
 			deadline := float64(time.Now().Unix() + 600)
 			r, failed := h.tool("decision_create", with(map[string]any{"reference": reference, "title": "Synthetic " + c.family,
-				"kind": "decision", "commands": []string{"go test ./..."}, "key": "k", "deadline": deadline}), c.meta)
+				"kind": "decision", "context": "- synthetic fact", "changes": "none", "commands": []string{"go test ./..."}, "key": "k", "deadline": deadline}), c.meta)
 			if failed || r["ok"] != true || r["result"].(map[string]any)["revision"] != 1.0 {
 				t.Fatalf("create: %v", r)
 			}
@@ -85,7 +85,7 @@ func TestDecisionVerdictToolsEveryNativeFamily(t *testing.T) {
 			}
 			reference := fmt.Sprintf("U-%d", i)
 			deadline := float64(time.Now().Unix() + 600)
-			if r, failed := h.tool("decision_create", with(map[string]any{"reference": reference, "title": "t", "kind": "decision", "key": "k", "deadline": deadline}), c.meta); failed {
+			if r, failed := h.tool("decision_create", with(map[string]any{"reference": reference, "title": "t", "kind": "decision", "context": "- synthetic fact", "changes": "none", "key": "k", "deadline": deadline}), c.meta); failed {
 				t.Fatalf("create: %v", r)
 			}
 			if r, failed := h.tool("decision_history", with(map[string]any{"reference": reference}), c.meta); failed || len(r["result"].(map[string]any)["verdicts"].([]any)) != 0 {
@@ -196,6 +196,7 @@ func TestDecisionPendingSummaryWithRealVerdict(t *testing.T) {
 		"title":          "Synthetic summary test",
 		"kind":           "decision",
 		"context":        cardContext,
+		"changes":        "none",
 		"recommendation": cardRec,
 		"recipients":     []string{selfName},
 		"key":            "sum-920-create",

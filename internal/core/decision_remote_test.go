@@ -380,7 +380,7 @@ func boardV39Store(t *testing.T) (*Store, string, *verdictFixture) {
 	mustVerdict(t, s, "M-verdict", 1, "approved")
 	mustCreate(t, s, f.peerKey, "M-archived", DecisionFields{Title: ptr("Archived"), Kind: ptr("fyi"), Recipients: &[]string{"agent-one@alpha"}})
 	mustVerdict(t, s, "M-archived", 1, "acknowledged")
-	if _, err := fixtureExec(s, undoSchemaFortyTwo+undoSchemaFortyOne+undoSchemaForty+`PRAGMA user_version=39`); err != nil {
+	if _, err := fixtureExec(s, undoSchemaFortyThree+undoSchemaFortyTwo+undoSchemaFortyOne+undoSchemaForty+`PRAGMA user_version=39`); err != nil {
 		t.Fatal(err)
 	}
 	if n := count(t, s, `SELECT COUNT(*) FROM decision_deliveries WHERE name='agent-one@alpha' AND outcome='skipped' AND reason='unknown_name'`); n != 2 {

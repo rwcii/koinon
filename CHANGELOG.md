@@ -5,6 +5,19 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- A decision or task card needs a Context and `changes` (earlier card references, record
+  decisions, or `none`). An empty Context or `changes` is refused. `review` records the
+  reviewer's peer name, the card revision and the result; the board shows "not reviewed"
+  when it is empty, shows `changes` above the recommendation, and shows the approved
+  recommendation of each changed card beside the new one (#955, #956, PDR 007, Decision 5).
+  A decision or task card with no recipients includes the author's participant address, or
+  the author's peer name when that session has no address. The store moves to schema 43.
+  Upgrade from schema 42 adds the four columns with empty defaults, so existing cards stay
+  readable. A schema 42 binary refuses the upgraded store. The card skill is the preparation
+  method, and filing stays at once (PDR 005, Decision 5): the fact check and the review are
+  revisions of the filed card. The catalog holds 33 items so the card skill fits
+  (PDR 008, Decision 4).
+
 - `koinon install` and `koinon setup grok` include read-only `WebSearch` and `WebFetch` in
   Grok's default `[permission] allow` rules so web research does not pause on every fetch
   (#933).

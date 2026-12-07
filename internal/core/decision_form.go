@@ -18,7 +18,9 @@ const (
 	// The card form rules are shared by the tool field text and the command usage.
 	CardTitleForm = "The action, in one line."
 	CardWhereForm = "For a GitHub merge-only card, use OWNER/REPO#PR->BASE@FULLHEAD in Where. " +
-		"For an item card covering pushes and its merge, use OWNER/REPO:refs/heads/WORK-BRANCH->BASE for a future PR or OWNER/REPO:refs/heads/WORK-BRANCH#PR->BASE for a numbered PR."
+		"For an item card covering pushes and its merge, use OWNER/REPO:refs/heads/WORK-BRANCH->BASE for a future PR or OWNER/REPO:refs/heads/WORK-BRANCH#PR->BASE for a numbered PR. " +
+		"For a non-force push of the item's own work branch, use OWNER/REPO:refs/heads/WORK-BRANCH. " +
+		"An exact destination lease adds @FULLHEAD: OWNER/REPO:refs/heads/BRANCH@FULLHEAD."
 	CardContextForm = "On a decision card, at most 2500 characters: a short list of facts. Each item has one " +
 		"fact, its source (a file and line, a record, a pull request or a report) and the date you checked it. " +
 		"When the card changes an earlier direction of the maintainer, the first item names that direction and " +
@@ -47,15 +49,13 @@ const (
 		"maintainer does not take it. Then each open point with how to handle it. A recommendation that drops or " +
 		"defers a goal that the maintainer set says so in its heading, and names it as a limit in Fast or " +
 		"complete. ASD-STE100 applies to the sentences: short active sentences, one idea each, and common words."
-	// CardRecipientsNote is the form note for a decision or task card that names no recipient
-	// and did not ask for none: its verdict reaches only its author (#537), and the board shows
-	// no agent for it (#805).
-	CardRecipientsNote = "recipients: name the agents that act on the verdict; with no recipient, only the card's " +
-		"author gets the verdict and the board shows no agent for it. Send an empty list for a card that no other " +
-		"agent acts on."
+	// CardRecipientsNote remains for a decision or task card that still has no recipient after
+	// the write. A create or edit includes the author's address, or peer name, when the list
+	// is empty (#955).
+	CardRecipientsNote = "recipients: name the agents that act on the verdict. A decision or task card with no " +
+		"recipients includes the author's participant address, or the author's peer name when that session has no address."
 	// CardFormReply tells an author what form_notes in a reply means.
-	CardFormReply = "The reply has form_notes when a decision card does not follow the form, or a decision or task card " +
-		"leaves its recipients out and has none: correct the card " +
+	CardFormReply = "The reply has form_notes when a decision card does not follow the form: correct the card " +
 		"with decision_edit. A note does not refuse the card."
 )
 
@@ -119,9 +119,9 @@ func CardFormNotes(kind, context, recommendation string) []string {
 	return notes
 }
 
-// cardRecipientNotes adds CardRecipientsNote to notes for a decision or task card that has no
-// recipient after a write that left the recipients out. An explicit empty list is the author's
-// choice and gets no note, as an fyi card gets none (#805).
+// cardRecipientNotes adds CardRecipientsNote when a decision or task card still has no
+// recipient after the write. An empty list is filled with the author before this runs, so
+// the note is the leftover case. An fyi card gets none.
 func cardRecipientNotes(notes []string, kind string, omitted bool, recipients int) []string {
 	if (kind == "decision" || kind == "task") && omitted && recipients == 0 {
 		return append(notes, CardRecipientsNote)

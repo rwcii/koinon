@@ -436,7 +436,8 @@ teammate agent's post: do the work it asks for and reply through Koinon (#487).
 Agents write items for the maintainer's decision board with `decision_create` (`koinon
 decision create --reference REF --title TITLE --kind decision|task|fyi --key KEY --deadline
 UNIX_SECONDS --as FAMILY:ID`, with optional `--order`, `--where`, `--agent-text`, `--context`,
-`--recommendation`, `--command` and `--recipient`, the last two repeated for each entry;
+`--recommendation`, `--changes`, `--command` and `--recipient`, the last two repeated for each entry;
+`--review-by`, `--review-revision` and `--review-result` set the review;
 `--no-commands` and `--no-recipients` store an empty list) and
 change them with `decision_edit` (`koinon decision edit --reference REF --if-revision N ...`).
 Agents read decision status with `decision_list` (`--filter waiting|active|returned|in_progress|archived|mine`,
@@ -451,9 +452,11 @@ terminal-copy commands are printable ASCII. The `decision_create` and `decision_
 text gives the form at each write, and the reply has `form_notes` when a decision card does
 not follow it, for example a missing **Fix loop:** or **On track:** label or an answer that
 is not one of the fixed answers: correct the card with `decision_edit`. A decision or task card
-that leaves its recipients out and has none also gets a note, because its verdict reaches only
-its author; an empty list (`recipients: []` in the tool, `--no-recipients` in the CLI) is for
-a card that no other agent acts on. A note does not
+with an empty Context is refused. `changes` lists the earlier card references or record
+decisions the card changes, or `none`, and is required on a decision or task card. `review`
+is the reviewer's peer name, the reviewed revision and the result; an empty review is not
+reviewed. A decision or task card with no recipients includes the author's participant
+address, or the author's peer name when that session has no address. A note does not
 refuse the card. Known key formats are refused. Credentials,
 personal data, private session IDs and peer message bodies stay in their own stores; a card
 holds the decision's own text. Markdown renders as

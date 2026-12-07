@@ -1543,6 +1543,15 @@ pane matches `%` followed by 1–9 digits. The optional `executable` (#418) is t
 that the session's own terminal runs, with the same path rules as the socket. Invalid values
 return `invalid_request`.
 
+Schema 43 (#955) adds `changes TEXT NOT NULL DEFAULT ''`, `review_by TEXT NOT NULL DEFAULT ''`,
+`review_revision INTEGER NOT NULL DEFAULT 0` and `review_result TEXT NOT NULL DEFAULT ''` to
+`decision_items`. Existing cards stay readable and start with those columns empty. A decision
+or task card needs a non-empty `context` and `changes` (`changes` is earlier card references,
+record decisions, or the literal `none`). `review_by`, `review_revision` and `review_result`
+are empty until a reviewer records a read of that card revision. A decision or task card whose
+recipient list is empty stores the author's participant address, or the author's peer name when
+that session has no address. A schema 42 binary refuses the upgraded store.
+
 Schema 42 (#941) adds `lifetime_token TEXT NOT NULL DEFAULT ''` to `sessions`. Each new
 session registration or inactive-to-active revival mints a fresh random 128-bit hex token
 (active renewals preserve a non-empty token, and an upgraded active row with an empty

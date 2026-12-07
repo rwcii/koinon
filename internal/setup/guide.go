@@ -101,7 +101,11 @@ peer name; an unknown name is flagged. Text in a known key format is refused. Th
 gives the verdict in the dashboard or a maintainer client.
 Put each question or request for the maintainer on the decision board with decision_create at
 once, including those raised in chat or a terminal. Only the action on the card waits for its
-verdict. Continue other work (PDR 005, Decision 5).
+verdict. Continue other work (PDR 005, Decision 5). The card skill is the method: search the
+board and the records, file the card at once, then check the facts and the review as revisions
+of that card. review shows that state. A fact about an outside document needs that document
+and the quoted line. A fact relayed from a person or a peer says "relayed" and names who said
+it. Cost and limits go in Fast or complete. Detail goes in Context. The recommendation stays short.
 With no assigned work, do not wait: read work_list, decision_pending and the open issues, then
 take the next item or tell your lead. After koinon setup FAMILY, the chat question tool of
 Claude Code, Codex, Grok and agy is refused for a session registered with Koinon; put the
@@ -136,9 +140,17 @@ decision. Give one recommendation, not a menu of options; other
 options can follow at the end, under **Other options:**.
 - Title: the action, in one line.
 - Context: a short list of facts. Each item has one fact, its source (a file and line, a
-  record, a pull request or a report) and the date you checked it. When the card changes an
-  earlier direction of the maintainer, the first item names that direction and what changes.
-  Quote the maintainer only from the maintainer's own words.
+  record or a pull request) and the date you checked it. A fact about an outside document
+  needs that document and the quoted line. A relayed fact says "relayed" and names who said
+  it. When the card changes an earlier direction of the maintainer, the first item names that
+  direction and what changes. Quote the maintainer only from the maintainer's own words.
+  A decision or task card with an empty Context is refused.
+- Changes: the earlier card references or record decisions this card changes, or the literal
+  none. A decision or task card needs this field. The board shows it above the recommendation.
+  When it names an approved card, the board shows that card's approved recommendation beside
+  the new one.
+- Review: the reviewer's peer name, the reviewed card revision and the result. Empty means
+  not reviewed. File the card at once, then set review with decision_edit after the cold read.
 - Recommendation: the heading "## Recommendation:" and the action in one line, then in this
   order: **What:** the concrete change, its source and what gets recorded, with numbered steps
   when there are steps; **Why:** the defect or the goal, from the records (recommend the fix for
@@ -174,9 +186,8 @@ The decision_create and decision_edit field text gives this form at each write, 
 has form_notes when a decision card does not follow it: the context is not a list or is over
 2500 characters, the heading or a label is missing or out of order, Fix loop or On track does
 not start with one of its answers, or the recommendation is over 3000 characters (#635). A
-decision or task card that leaves its recipients out and has none gets a note too, because its
-verdict reaches only its author; send an empty list for a card that no other agent acts on
-(#805). A note
+decision or task card with no recipients includes the author's participant address, or the
+author's peer name when that session has no address, so the verdict names a recipient. A note
 does not refuse the card: correct the card with decision_edit.
 An item is active (waiting for a verdict), returned (the maintainer's feedback came back to
 its author: change the item as the feedback says with decision_edit, which makes it wait

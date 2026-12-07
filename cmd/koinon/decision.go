@@ -48,10 +48,14 @@ func decisionCommand(ctx context.Context, args []string, out io.Writer) error {
 		for _, name := range []string{"title", "where", "agent-text", "context", "recommendation", "kind"} {
 			text(name, name)
 		}
+		text("changes", "earlier card references or record decisions this card changes, or none")
+		text("review-by", "peer name of the reviewer")
+		text("review-result", "result of the review")
+		ints["review-revision"] = flags.Int64("review-revision", 0, "card revision that was reviewed")
 		flags.Var(&commands, "command", "terminal-copy command (repeat for each)")
 		flags.Var(&recipients, "recipient", "participant address or peer name (repeat for each)")
 		noCommands = flags.Bool("no-commands", false, "store an empty command list")
-		noRecipients = flags.Bool("no-recipients", false, "store an empty recipient list, for a card that no other agent acts on (no form note)")
+		noRecipients = flags.Bool("no-recipients", false, "store an empty recipient list; a decision or task card then includes its author")
 		if op == "create" {
 			text("key", "idempotency key, fixed before the first attempt")
 			deadline = flags.Float64("deadline", 0, "retry deadline in Unix seconds, at most 24 hours ahead")
@@ -123,13 +127,18 @@ func decisionCommand(ctx context.Context, args []string, out io.Writer) error {
 	flags.Visit(func(f *flag.Flag) { set[f.Name] = true })
 	body := map[string]any{"caller": core.Key{Family: family, ID: id}}
 	for name, value := range strs {
-		if set[name] {
+		if set[name] && !strings.HasPrefix(name, "review-") {
 			body[strings.ReplaceAll(name, "-", "_")] = *value
 		}
 	}
 	for name, value := range ints {
-		if set[name] {
+		if set[name] && !strings.HasPrefix(name, "review-") {
 			body[strings.ReplaceAll(name, "-", "_")] = *value
+		}
+	}
+	if set["review-by"] || set["review-revision"] || set["review-result"] {
+		body["review"] = map[string]any{
+			"by": *strs["review-by"], "revision": *ints["review-revision"], "result": *strs["review-result"],
 		}
 	}
 	if set["command"] && *noCommands || set["recipient"] && *noRecipients {

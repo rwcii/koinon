@@ -3,7 +3,7 @@ pdr: "007"
 title: "Human Decision Board"
 status: draft
 created: "2026-10-12"
-updated: "2026-12-04"
+updated: "2026-12-07"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -51,8 +51,9 @@ is agent-written and the requester's original words were not located.
 3. Decision 2: Only a maintainer action records a verdict; a later text change reopens the item
 4. Decision 3: Command code blocks hold printable ASCII only
 5. Decision 4: Each recipient reads the verdict record once
-6. Conclusion
-7. Document History
+6. Decision 5: A card that changes an earlier decision says so, and names its review
+7. Conclusion
+8. Document History
 
 ---
 
@@ -470,6 +471,42 @@ The maintainer decides once; each named agent receives the verdict without a ter
 
 ---
 
+## 6. Decision 5: A card that changes an earlier decision says so, and names its review
+
+### Decision
+
+A decision or task card needs a Context. `decision_create` and `decision_edit` refuse an empty
+Context. The card has `changes`: the earlier card references or record decisions it changes, or
+the literal `none`. The dashboard shows `changes` above the recommendation. When `changes` names
+an approved card, the page shows that card's approved recommendation beside the new one. The
+card has `review`: the reviewer's peer name, the reviewed card revision and the result. An empty
+review is not reviewed. The agent files the card at once, then does the fact check and the review
+as revisions of that card (PDR 005, Decision 5). A decision or task card with no recipients
+includes the author's participant address, or the author's peer name when that session has no
+address, so the board names a recipient.
+
+**Provenance:** Robert Capps, 2026-12-06, in #955: "you and your agents keep flip flopping on
+decisions because you bring unverified cards that are not fully thought out and reviewed, then
+you silently change positions in a new or revised card I already approved." The requested change
+is the Context refusal, `changes`, `review` and the display of the earlier approved text (#955).
+The preparation method is #956. The recipient rule is the verified audit of 2026-12-07: a
+decision or task card with an empty recipient list dropped the board's named recipient. Koinon
+can check that the fields are present. It cannot prove that `changes` of `none` is true.
+
+### Alternatives Considered
+
+| Alternative | Description | Why Rejected |
+| ----------- | ----------- | ------------ |
+| Hold the card until the review is done | Do not file until the cold read is finished | PDR 005, Decision 5: file at once, and continue other work. The review is a revision. |
+| Refuse `changes` of `none` without proof | Reject a card that claims no earlier decision | Koinon cannot see every record. The review reads the facts. |
+
+### Rationale
+
+The maintainer was given cards that reversed an earlier decision and did not say so. The fields
+make that reversal visible, and the review field shows whether anyone read the card.
+
+---
+
 ## Conclusion
 
 #206 asks for one board in the dashboard where agents write items, only the human records
@@ -505,3 +542,4 @@ blocks, which the maintainer copies into a terminal, hold printable ASCII only. 
 | 2026-11-27 | Decision 2: the board names its computer and each verdict form its card, the refresh holds under the pointer and a selection, and the verdict audit names the page's Host (#800) |
 | 2026-11-28 | Decision 4: a `decision` or `task` card with no recipients that left them out gets a form note; Decision 1 points to it (#805) |
 | 2026-12-04 | Decision 4: record repository `scope` filtering on the Decisions board and read-only `koinon decision inventory` (#914, agents' design) |
+| 2026-12-07 | Decision 5: a decision or task card needs Context and `changes`, `review` shows the read, and an empty recipient list includes the author (#955, #956) |

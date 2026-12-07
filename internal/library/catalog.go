@@ -24,7 +24,7 @@ import (
 	"github.com/rwcii/koinon/scripts"
 )
 
-const MaxItems = 32
+const MaxItems = 33
 const MaxItemBytes = 64 << 10
 
 // FactField declares a heading in a repository fact sidecar. Required fields have no

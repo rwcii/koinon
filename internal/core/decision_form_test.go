@@ -169,7 +169,7 @@ func TestDecisionFormNotesInReplies(t *testing.T) {
 	// The writes of this test send an explicit empty recipient list, so only the text form
 	// gives notes; TestCardRecipientNotes checks the recipients note.
 	body := map[string]any{"caller": caller, "reference": "FORM-1", "title": "Synthetic", "kind": "decision",
-		"context": "A paragraph.", "recommendation": "Prose.", "recipients": []string{}, "key": "form-key", "deadline": d.store.clock() + 600}
+		"context": "A paragraph.", "recommendation": "Prose.", "changes": "none", "recipients": []string{}, "key": "form-key", "deadline": d.store.clock() + 600}
 	notes := func(result map[string]any) []any {
 		list, _ := result["result"].(map[string]any)["form_notes"].([]any)
 		return list
@@ -200,15 +200,14 @@ func TestDecisionFormNotesInReplies(t *testing.T) {
 		t.Fatalf("get after the replay: %d %v", status, got)
 	}
 	status, task := post(t, address, secret, "/v1/decisions/create", map[string]any{"caller": caller, "reference": "FORM-2", "title": "Synthetic",
-		"kind": "task", "context": "A paragraph.", "recipients": []string{}, "key": "form-task", "deadline": d.store.clock() + 600})
+		"kind": "task", "context": "A paragraph.", "changes": "none", "recipients": []string{}, "key": "form-task", "deadline": d.store.clock() + 600})
 	if _, present := task["result"].(map[string]any)["form_notes"]; status != 200 || present {
 		t.Fatalf("task: %d %v", status, task)
 	}
 }
 
-// A decision or task card that leaves its recipients out and has none gets a form note,
-// because its verdict reaches only its author; an explicit empty list, a named recipient and an
-// fyi card get none (#805).
+// A decision or task card with no recipients includes the author, so it gets no recipients
+// note. An explicit empty list does the same. An fyi card and a named recipient get none.
 func TestCardRecipientNotes(t *testing.T) {
 	parallelTest(t)
 	d, root := startTestDaemon(t)
@@ -233,7 +232,7 @@ func TestCardRecipientNotes(t *testing.T) {
 	create := func(reference, kind string, recipients any) map[string]any {
 		t.Helper()
 		body := map[string]any{"caller": caller, "reference": reference, "title": "Synthetic", "kind": kind,
-			"context": goodCardContext, "recommendation": goodCardRecommendation, "key": "key-" + reference, "deadline": d.store.clock() + 600}
+			"context": goodCardContext, "recommendation": goodCardRecommendation, "changes": "none", "key": "key-" + reference, "deadline": d.store.clock() + 600}
 		if recipients != nil {
 			body["recipients"] = recipients
 		}
@@ -260,18 +259,25 @@ func TestCardRecipientNotes(t *testing.T) {
 		recipients      any
 		want            bool
 	}{
-		{"R-decision", "decision", nil, true},
-		{"R-task", "task", nil, true},
+		{"R-decision", "decision", nil, false},
+		{"R-task", "task", nil, false},
 		{"R-fyi", "fyi", nil, false},
 		{"R-empty", "decision", []string{}, false},
 		{"R-named", "decision", []string{"synthetic-peer"}, false},
 	} {
-		if got := hasNote(create(c.reference, c.kind, c.recipients)); got != c.want {
+		created := create(c.reference, c.kind, c.recipients)
+		if got := hasNote(created); got != c.want {
 			t.Fatalf("create %s: recipients note %v, want %v", c.reference, got, c.want)
 		}
+		if c.kind != "fyi" {
+			recipients, _ := created["result"].(map[string]any)["recipients"].([]any)
+			if len(recipients) == 0 {
+				t.Fatalf("create %s stored no recipient", c.reference)
+			}
+		}
 	}
-	if !hasNote(edit("R-decision", map[string]any{"order": 2})) {
-		t.Fatal("an edit that leaves the recipients out of a card with none has no recipients note")
+	if hasNote(edit("R-decision", map[string]any{"order": 2})) {
+		t.Fatal("an edit that leaves the recipients out of a card that names the author has the recipients note")
 	}
 	if hasNote(edit("R-task", map[string]any{"recipients": []string{"synthetic-peer"}})) {
 		t.Fatal("an edit that names a recipient has the recipients note")

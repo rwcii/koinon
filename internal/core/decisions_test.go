@@ -13,11 +13,33 @@ import (
 // Decision items (#206, chunk 01). All data is synthetic.
 
 func decisionFields(title, kind string) DecisionFields {
-	return DecisionFields{Title: ptr(title), Kind: ptr(kind)}
+	return fillCardChecks(DecisionFields{Title: ptr(title), Kind: ptr(kind)})
+}
+
+// fillCardChecks gives a decision or task fixture the context and changes the store requires.
+// A test of the refusal calls DecisionCreate with the empty fields itself.
+func fillCardChecks(f DecisionFields) DecisionFields {
+	kind := ""
+	if f.Kind != nil {
+		kind = *f.Kind
+	}
+	if kind != "decision" && kind != "task" {
+		return f
+	}
+	if f.Context == nil || strings.TrimSpace(*f.Context) == "" {
+		context := "- synthetic fact. Source: test fixture. Date: 2026-12-07."
+		f.Context = &context
+	}
+	if f.Changes == nil || strings.TrimSpace(*f.Changes) == "" {
+		changes := "none"
+		f.Changes = &changes
+	}
+	return f
 }
 
 func mustCreate(t *testing.T, s *Store, caller Key, reference string, f DecisionFields) DecisionCreated {
 	t.Helper()
+	f = fillCardChecks(f)
 	created, err := s.DecisionCreate(context.Background(), caller, reference, f, "key-"+reference, s.clock()+600)
 	if err != nil {
 		t.Fatalf("create %s: %v", reference, err)
@@ -483,7 +505,7 @@ func TestDecisionRoutes(t *testing.T) {
 	}
 	caller := Key{"deepseek", "synthetic-dsh-decision"}
 	create := map[string]any{"caller": caller, "reference": "H-1", "title": "Route <b>item</b>", "kind": "decision",
-		"context": "Use <script>x</script>.", "commands": []string{"make check"}, "key": "route-key", "deadline": d.store.clock() + 600}
+		"context": "Use <script>x</script>.", "changes": "none", "commands": []string{"make check"}, "key": "route-key", "deadline": d.store.clock() + 600}
 	status, result := post(t, address, secret, "/v1/decisions/create", create)
 	if status != 200 || result["result"].(map[string]any)["revision"] != 1.0 {
 		t.Fatalf("create: %d %v", status, result)
@@ -536,7 +558,7 @@ func TestDecisionSchemaUpgradeKeepsRetainedState(t *testing.T) {
 	m := MemoryCaller{Family: "codex", Repository: "/synthetic/schema25/.git", Consumer: "synthetic-schema25", Name: "synthetic-schema25"}
 	note(t, s, m, MemoryRecordRequest{Type: "finding", Body: "synthetic retained schema24 note"})
 	before := rowsOf(t, s.db)
-	if _, err := fixtureExec(s, undoSchemaFortyTwo+undoSchemaFortyOne+undoSchemaForty+undoSchemaThirtyNine+undoSchemaThirtyEight+undoSchemaThirtySeven+undoSchemaThirtySix+undoSchemaThirtyFour+undoSchemaThirtyThree+undoSchemaThirtyTwo+undoSchemaThirtyOne+undoSchemaThirty+undoSchemaTwentyNine+undoSchemaTwentyEight+undoSchemaTwentySeven+undoSchemaTwentySix+undoSchemaTwentyFive+`PRAGMA user_version=24`); err != nil {
+	if _, err := fixtureExec(s, undoSchemaFortyThree+undoSchemaFortyTwo+undoSchemaFortyOne+undoSchemaForty+undoSchemaThirtyNine+undoSchemaThirtyEight+undoSchemaThirtySeven+undoSchemaThirtySix+undoSchemaThirtyFour+undoSchemaThirtyThree+undoSchemaThirtyTwo+undoSchemaThirtyOne+undoSchemaThirty+undoSchemaTwentyNine+undoSchemaTwentyEight+undoSchemaTwentySeven+undoSchemaTwentySix+undoSchemaTwentyFive+`PRAGMA user_version=24`); err != nil {
 		t.Fatal(err)
 	}
 	if err := checkCatalog(s.db, 24); err != nil {
@@ -590,5 +612,103 @@ func TestDecisionDashboardViewEscapesText(t *testing.T) {
 	}
 	if page := dashboardDo(t, d, "GET", "/dashboard/decisions", "", nil, nil); page.status != 401 {
 		t.Fatalf("without a session: %d", page.status)
+	}
+}
+
+func TestDecisionCardChecks(t *testing.T) {
+	parallelTest(t)
+	s, _ := testStore(t)
+	session := join(t, s, "claude", "synthetic-card-checks", "")
+	caller := Key{session.Family, session.ID}
+	ctx := context.Background()
+	deadline := s.clock() + 600
+	title := ptr("Synthetic card")
+	decision := ptr("decision")
+	task := ptr("task")
+	fyi := ptr("fyi")
+	fact := ptr("- synthetic fact. Source: test fixture. Date: 2026-12-07.")
+	none := ptr("none")
+	create := func(reference string, f DecisionFields) error {
+		t.Helper()
+		_, err := s.DecisionCreate(ctx, caller, reference, f, "key-"+reference, deadline)
+		return err
+	}
+	wantRefusal := func(err error, code, text string) {
+		t.Helper()
+		if err == nil || refusalCode(err) != code || !strings.Contains(err.Error(), text) {
+			t.Fatalf("got %v, want %s: %s", err, code, text)
+		}
+	}
+	wantRefusal(create("C-CTX", DecisionFields{Title: title, Kind: decision, Changes: none}),
+		"context_required", "a decision or task card needs a context")
+	wantRefusal(create("C-WS", DecisionFields{Title: title, Kind: decision, Context: ptr("  \n"), Changes: none}),
+		"context_required", "a decision or task card needs a context")
+	wantRefusal(create("C-CHG", DecisionFields{Title: title, Kind: task, Context: fact}),
+		"changes_required", "a decision or task card needs changes: earlier card references, record decisions, or none")
+	wantRefusal(create("C-CWS", DecisionFields{Title: title, Kind: task, Context: fact, Changes: ptr(" \t")}),
+		"changes_required", "a decision or task card needs changes: earlier card references, record decisions, or none")
+	partial := DecisionReview{By: session.Name}
+	wantRefusal(create("C-REV", DecisionFields{Title: title, Kind: decision, Context: fact, Changes: none, Review: &partial}),
+		"review_incomplete", "a review needs the reviewer's peer name, the reviewed card revision and the result")
+	if err := create("C-FYI", DecisionFields{Title: title, Kind: fyi}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.DecisionGet(ctx, caller, "C-FYI")
+	if err != nil || got.Context != "" || got.Changes != "" || got.Review != (DecisionReview{}) {
+		t.Fatalf("fyi: %+v %v", got, err)
+	}
+	full := DecisionReview{By: session.Name, Revision: 1, Result: "The facts match the code."}
+	changes := ptr("WDR 013.2\ndocs/sprints/2026-12-06-unattended-agents/chunks/03-cards.md")
+	if err := create("C-OK", DecisionFields{Title: title, Kind: decision, Context: fact, Changes: changes, Review: &full}); err != nil {
+		t.Fatal(err)
+	}
+	got, err = s.DecisionGet(ctx, caller, "C-OK")
+	if err != nil || got.Changes != *changes || got.Review != full {
+		t.Fatalf("reviewed: %+v %v", got, err)
+	}
+	made := mustCreate(t, s, caller, "C-EDIT", DecisionFields{Title: title, Kind: decision})
+	if _, err := s.DecisionEdit(ctx, caller, "C-EDIT", made.Revision, DecisionFields{Context: ptr("  ")}); refusalCode(err) != "context_required" {
+		t.Fatalf("clear context: %v", err)
+	}
+	if _, err := s.DecisionEdit(ctx, caller, "C-EDIT", made.Revision, DecisionFields{Changes: ptr("")}); refusalCode(err) != "changes_required" {
+		t.Fatalf("clear changes: %v", err)
+	}
+	if _, err := s.DecisionEdit(ctx, caller, "C-FYI", 1, DecisionFields{Kind: decision}); refusalCode(err) != "context_required" {
+		t.Fatalf("fyi to decision: %v", err)
+	}
+}
+
+func TestDecisionSchema43ReadsSchema42Card(t *testing.T) {
+	parallelTest(t)
+	s, root := testStore(t)
+	ctx := context.Background()
+	session := join(t, s, "claude", "synthetic-schema42", "")
+	caller := Key{session.Family, session.ID}
+	if _, err := fixtureExec(s, undoSchemaFortyThree+`PRAGMA user_version=42`); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkCatalog(s.db, 42); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fixtureExec(s, `INSERT INTO decision_items(reference,item_order,title,location,agent_text,context,recommendation,kind,state,commands,revision,
+		author_family,author_name,created_at,updated_at)
+		VALUES ('OLD-42',0,'Schema 42 card','','','kept fact','Keep the old rule.','decision','active','[]',1,?,?,1,1)`,
+		session.Family, session.Name); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	upgraded, err := openStore(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer upgraded.db.Close()
+	got, err := upgraded.DecisionGet(ctx, caller, "OLD-42")
+	if err != nil || got.Context != "kept fact" || got.Changes != "" || got.Review != (DecisionReview{}) || got.Recommendation != "Keep the old rule." {
+		t.Fatalf("schema 42 card: %+v %v", got, err)
+	}
+	if err := checkCatalog(upgraded.db, schemaVersion); err != nil {
+		t.Fatal(err)
 	}
 }
