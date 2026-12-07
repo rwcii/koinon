@@ -40,11 +40,13 @@ type commandMention struct {
 
 // isCommandPathInvocation reports whether one specific koinon invocation on line is a
 // DeepSeek / generic command-path alternative rather than a command for another family.
-func isCommandPathInvocation(prevLine, line string, matchStart int) bool {
+func isCommandPathInvocation(prevLine, line string, matchStart, matchEnd int) bool {
 	tail := line[matchStart:]
+	after := line[matchEnd:]
 	inBacktick := matchStart > 0 && line[matchStart-1] == '`'
 	if inBacktick {
 		if end := strings.IndexByte(tail, '`'); end >= 0 {
+			after = tail[end+1:]
 			tail = tail[:end]
 		}
 	} else if end := strings.IndexAny(tail, ").;,\n"); end >= 0 {
@@ -53,7 +55,7 @@ func isCommandPathInvocation(prevLine, line string, matchStart int) bool {
 	if strings.Contains(tail, "--as deepseek:") || strings.Contains(tail, "--as FAMILY:") {
 		return true
 	}
-	if strings.Contains(line[matchStart:], " on the command path") {
+	if strings.HasPrefix(after, " on the command path") {
 		return true
 	}
 	prefix := strings.TrimSpace(line[:matchStart])
@@ -92,7 +94,7 @@ func koinonMentions(text string) []commandMention {
 			mentions = append(mentions, commandMention{
 				words:       words,
 				line:        line,
-				commandPath: isCommandPathInvocation(prevLine, line, start),
+				commandPath: isCommandPathInvocation(prevLine, line, start, idx[1]),
 			})
 		}
 	}
@@ -331,5 +333,8 @@ func TestUnruledAgentCommandControl(t *testing.T) {
 	}
 	if got := unruledAgentCommands(t, "grok", prose, "Run koinon future-action.\n"); len(got) != 1 {
 		t.Fatalf("unknown verb was dropped instead of reported: %v", got)
+	}
+	if got := unruledAgentCommands(t, "grok", prose, "Run `koinon delivery 12 --as grok:session`. DeepSeek uses `koinon inbox` on the command path.\n"); len(got) != 1 || !strings.HasPrefix(got[0], "koinon delivery") {
+		t.Fatalf("later command-path qualifier exempted earlier invocation on same line: %v", got)
 	}
 }
