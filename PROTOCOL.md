@@ -2746,7 +2746,8 @@ of items. Reads move no inbox read or acknowledgement marker and no memory curso
   `state`, `revision`, `author_family`, `author_name`, times, the last close (`closed_by`,
   `closed_at`, `outcome_note`), the current `verdict` with its snapshot and deliveries (or
   `null`), `verdicts` (the number of verdicts in its history), `changes`, `review`, `prior`
-  (the approved recommendation of each card reference in `changes`; the literal `none` is not
+  (at most 16 approved recommendations of card references in `changes`; references may be
+  separated by spaces, commas, semicolons or new lines; the literal `none` is not
   a card), and `runs` (up to 16 retained
   command run records, newest first, when available on the local board). Linked replies
   omit `runs` and `prior`. A deep-archived reference is `deep_archived` with `details` `moved_at` and
@@ -2793,8 +2794,8 @@ and an item with a hidden command cannot be approved (`hidden_command`); the oth
 still apply. A note is Markdown of at most 4 KiB with the credential check; it is optional,
 except for `feedback`, whose note is the maintainer's guidance and must not be blank
 (`feedback_required`). Feedback approves and declines nothing. One ordinary write stores the
-verdict, a snapshot of the item's title, where, context, recommendation and commands at that
-revision, the item's new state (`in_progress` after `approved`; `returned` after `feedback`;
+verdict, a snapshot of the item's title, where, context, recommendation, commands and changes
+at that revision, and its review when one is stored, the item's new state (`in_progress` after `approved`; `returned` after `feedback`;
 `archived` after `declined`, `completed` or `acknowledged`), one delivery per named
 recipient, resolved now, for every verdict, and one to the item's author unless a recipient
 reaches it: an author whose participant has an address gets it at that address unless a

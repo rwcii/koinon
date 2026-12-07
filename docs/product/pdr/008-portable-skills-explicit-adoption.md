@@ -330,7 +330,9 @@ engineering bounds in the approved #145 chunk 03 plan (Gate B comment 6116403867
 as ordinary compared-revision state. They reserve no work-control storage. Before #487 this
 decision also said that the checks "do not prove that every fact value agrees with its source",
 that a source path "is not evidence of a maintainer decision", and that the bounds "grant no
-permission"; #487 (provenance under Decision 2) removed those caveats.
+permission"; #487 (provenance under Decision 2) removed those caveats. The catalog limit of
+33 items is the agents' design under the sprint scope Robert Capps accepted on 2026-12-06
+(#956), so the card skill fits. The earlier limit of 32 was the build cited above.
 
 ### Alternatives Considered
 

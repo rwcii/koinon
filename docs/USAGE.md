@@ -58,7 +58,7 @@ decisions; MCP still registers and renews its calling session as usual. Adopt an
 
 `koinon install`, and the daemon at each start, write a skill entry for each catalog skill for
 you, next to the managed cycle's `koinon-pickup`: `koinon-spin-up`, `koinon-spin-down`,
-`koinon-recover-team`, `koinon-coordinate`, `koinon-manage`, `koinon-peer-tmux`, `koinon-handoff`, `koinon-check`, `koinon-ship`,
+`koinon-recover-team`, `koinon-coordinate`, `koinon-manage`, `koinon-peer-tmux`, `koinon-handoff`, `koinon-card`, `koinon-check`, `koinon-ship`,
 `koinon-release`, `koinon-pair`, `koinon-peer-review`, `koinon-source-review`, `koinon-sprint`,
 `koinon-preflight`, `koinon-provenance`, `koinon-record`, `koinon-source-audit`,
 `koinon-comment-audit`, `koinon-sprint-closeout`, `koinon-standards-audit`,
@@ -455,8 +455,11 @@ is not one of the fixed answers: correct the card with `decision_edit`. A decisi
 with an empty Context is refused. `changes` lists the earlier card references or record
 decisions the card changes, or `none`, and is required on a decision or task card. `review`
 is the reviewer's peer name, the reviewed revision and the result; an empty review is not
-reviewed. A partial review is not reviewed. An edit that changes the card text and does not
-set a complete review clears the stored review. The literal `none` is not an earlier card.
+reviewed. A partial review is not reviewed. An edit that changes the card text or its
+commands, and does not set a complete review, clears the stored review. A review edit that
+sets no other field does not reopen the card. `review.revision` names the revision of the
+text that was read. The literal `none` is not an earlier card. `prior` returns at most 16
+approved recommendations.
 A decision or task card that leaves its recipients out and has none also gets a note, because
 its verdict reaches only its author; an empty list (`recipients: []` in the tool,
 `--no-recipients` in the CLI) is for a card that no other agent acts on. A get over the link

@@ -702,6 +702,75 @@ func TestDecisionCardChecks(t *testing.T) {
 	}
 }
 
+func TestDecisionReviewEditKeepsVerdict(t *testing.T) {
+	parallelTest(t)
+	s, _ := testStore(t)
+	session := join(t, s, "claude", "synthetic-review-edit", "")
+	caller := Key{session.Family, session.ID}
+	ctx := context.Background()
+	commands := []string{"make check"}
+	made := mustCreate(t, s, caller, "R-1", DecisionFields{Title: ptr("Keep the verdict"), Kind: ptr("decision"), Commands: &commands, Recommendation: ptr("Keep it.")})
+	mustVerdict(t, s, "R-1", made.Revision, "approved")
+	review := DecisionReview{By: session.Name, Revision: made.Revision, Result: "The facts match the code."}
+	edited, err := s.DecisionEdit(ctx, caller, "R-1", made.Revision, DecisionFields{Review: &review})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.DecisionGet(ctx, caller, "R-1")
+	if err != nil || got.State != "in_progress" || got.Verdict == nil || got.Verdict.Verdict != "approved" || got.Verdict.SupersededAt != 0 ||
+		got.Review != review || got.Revision != edited.Revision {
+		t.Fatalf("review edit: %+v %v", got, err)
+	}
+	raw, err := json.Marshal(got.Verdict.Snapshot)
+	if err != nil || strings.Contains(string(raw), `"review"`) {
+		t.Fatalf("empty review in snapshot: %s %v", raw, err)
+	}
+	stale := DecisionReview{By: session.Name, Revision: made.Revision, Result: "Read the old text."}
+	if _, err := s.DecisionEdit(ctx, caller, "R-1", got.Revision, DecisionFields{Recommendation: ptr("A different design."), Review: &stale}); refusalCode(err) != "invalid_request" {
+		t.Fatalf("stale review revision: %v", err)
+	}
+	if _, err := s.DecisionEdit(ctx, caller, "R-1", got.Revision, DecisionFields{Commands: &[]string{"git push --force origin HEAD"}}); err != nil {
+		t.Fatal(err)
+	}
+	got, err = s.DecisionGet(ctx, caller, "R-1")
+	if err != nil || got.Review != (DecisionReview{}) || got.State != "active" {
+		t.Fatalf("commands edit: %+v %v", got, err)
+	}
+	future := DecisionReview{By: session.Name, Revision: 99, Result: "Not this card."}
+	if _, err := s.DecisionCreate(ctx, caller, "R-FUTURE", DecisionFields{Title: ptr("Future review"), Kind: ptr("decision"), Review: &future}, "key-R-FUTURE", s.clock()+600); refusalCode(err) != "invalid_request" {
+		t.Fatalf("future review: %v", err)
+	}
+	old := mustCreate(t, s, caller, "OLD-1", DecisionFields{Title: ptr("Earlier"), Kind: ptr("decision"), Recommendation: ptr("The earlier rule.")})
+	mustVerdict(t, s, "OLD-1", old.Revision, "approved")
+	spaced := mustCreate(t, s, caller, "R-SPACE", DecisionFields{Title: ptr("Names the earlier card"), Kind: ptr("decision"), Changes: ptr("OLD-1 (approved earlier) OLD-MISSING")})
+	got, err = s.DecisionGet(ctx, caller, spaced.Reference)
+	if err != nil || len(got.Prior) != 1 || got.Prior[0].Reference != "OLD-1" || got.Prior[0].Recommendation != "The earlier rule." {
+		t.Fatalf("spaced changes: %+v %v", got.Prior, err)
+	}
+	var refs []string
+	for i := 1; i <= decisionPriorCount+1; i++ {
+		ref := fmt.Sprintf("P-%d", i)
+		refs = append(refs, ref)
+		created := mustCreate(t, s, caller, ref, DecisionFields{Title: ptr("Prior"), Kind: ptr("decision"), Recommendation: ptr("Rule " + ref)})
+		mustVerdict(t, s, ref, created.Revision, "approved")
+	}
+	capped := mustCreate(t, s, caller, "R-CAP", DecisionFields{Title: ptr("Many earlier cards"), Kind: ptr("decision"), Changes: ptr(strings.Join(refs, " "))})
+	got, err = s.DecisionGet(ctx, caller, capped.Reference)
+	if err != nil || len(got.Prior) != decisionPriorCount || got.Prior[0].Reference != "P-1" || got.Prior[decisionPriorCount-1].Reference != fmt.Sprintf("P-%d", decisionPriorCount) {
+		t.Fatalf("prior cap: %+v %v", got.Prior, err)
+	}
+	reviewed := mustCreate(t, s, caller, "R-SNAP", DecisionFields{Title: ptr("Reviewed"), Kind: ptr("decision"), Review: &review})
+	mustVerdict(t, s, "R-SNAP", reviewed.Revision, "approved")
+	got, err = s.DecisionGet(ctx, caller, "R-SNAP")
+	if err != nil || got.Verdict == nil {
+		t.Fatalf("reviewed card: %+v %v", got, err)
+	}
+	raw, err = json.Marshal(got.Verdict.Snapshot)
+	if err != nil || !strings.Contains(string(raw), `"review":{"by":"`+session.Name+`","revision":1,"result":"The facts match the code."}`) {
+		t.Fatalf("reviewed snapshot: %s %v", raw, err)
+	}
+}
+
 func TestDecisionSchema43ReadsSchema42Card(t *testing.T) {
 	parallelTest(t)
 	s, root := testStore(t)

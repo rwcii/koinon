@@ -150,9 +150,11 @@ options can follow at the end, under **Other options:**.
   create. The board shows it above the recommendation. When it names an approved card, the
   board shows that card's approved recommendation beside the new one.
 - Review: the reviewer's peer name, the reviewed card revision and the result. Empty, or only
-  some of those, means not reviewed. An edit that changes the card text and does not set a
-  complete review clears the stored review. File the card at once, then set review with
-  decision_edit after the cold read.
+  some of those, means not reviewed. An edit that changes the card text or its commands, and
+  does not set a complete review, clears the stored review. A review edit that sets no other
+  field does not reopen the card. File the card at once, then set review with
+  decision_edit after the cold read. review.revision names the revision of the text that
+  was read.
 - Recommendation: the heading "## Recommendation:" and the action in one line, then in this
   order: **What:** the concrete change, its source and what gets recorded, with numbered steps
   when there are steps; **Why:** the defect or the goal, from the records (recommend the fix for

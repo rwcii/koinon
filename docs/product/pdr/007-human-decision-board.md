@@ -481,8 +481,13 @@ the literal `none`. The dashboard shows `changes` above the recommendation. When
 an approved card, the page shows that card's approved recommendation beside the new one. The
 card has `review`: the reviewer's peer name, the reviewed card revision and the result. An empty
 review is not reviewed. A review that sets only some of those is not reviewed, and the write
-is not refused. An edit that changes the card text and does not set a complete review clears
-the stored review. `decision_create` refuses an empty `changes` on a decision or task. An edit
+is not refused. An edit that changes the card text or its commands, and does not set a complete
+review, clears the stored review. A review edit that sets no other field does not
+supersede a verdict or reopen the card. `review.revision` names the revision of the
+text that was read: revision 1 on a new card, the current revision when an edit leaves
+the text and commands unchanged, and the revision the edit will store when it changes
+them. `prior` returns at most 16 approved recommendations. References in `changes` may
+be separated by spaces, commas, semicolons or new lines. `decision_create` refuses an empty `changes` on a decision or task. An edit
 refuses an empty Context or `changes` when it sets that field, or when it changes the kind into
 a decision or task. An edit that leaves those fields alone can still change a card stored before
 schema 43. The literal `none` is not an earlier card. A read over the link leaves `prior` empty.
@@ -493,10 +498,12 @@ list is stored empty.
 
 **Provenance:** Robert Capps, 2026-12-06, in #955: "you and your agents keep flip flopping on
 decisions because you bring unverified cards that are not fully thought out and reviewed, then
-you silently change positions in a new or revised card I already approved." The requested change
-is the Context refusal, `changes`, `review` and the display of the earlier approved text (#955).
-The preparation method in the card skill is the agents' design in sprint chunk 03 for #956,
-under the sprint scope Robert Capps accepted on 2026-12-06 ("yes, this is correct"). Koinon
+you silently change positions in a new or revised card I already approved." That complaint is
+the context. The Context refusal, `changes`, `review` and the display of the earlier approved
+text are the agents' design for it. Robert Capps accepted the sprint scope on 2026-12-06
+("yes, this is correct"), including acceptance 2 of
+`docs/sprints/2026-12-06-unattended-agents/decision.md`. The preparation method in the card
+skill is the agents' design in sprint chunk 03 for #956, under that same scope. Koinon
 can check that the fields are present. It cannot prove that `changes` of `none` is true.
 Recipients stay Decision 4.
 
@@ -550,3 +557,4 @@ blocks, which the maintainer copies into a terminal, hold printable ASCII only. 
 | 2026-11-28 | Decision 4: a `decision` or `task` card with no recipients that left them out gets a form note; Decision 1 points to it (#805) |
 | 2026-12-04 | Decision 4: record repository `scope` filtering on the Decisions board and read-only `koinon decision inventory` (#914, agents' design) |
 | 2026-12-07 | Decision 5: a decision or task card needs Context and `changes`, and `review` shows the read. Recipients stay Decision 4 (#955, #956) |
+| 2026-12-07 | Decision 5: the Context refusal and the new fields are the agents' design accepted with the sprint scope, not a request stated in the #955 quote. A review-only edit does not reopen a card. Commands clear a stored review. `prior` returns at most 16 recommendations (#955) |

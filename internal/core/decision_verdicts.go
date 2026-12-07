@@ -77,6 +77,25 @@ type DecisionSnapshot struct {
 	Review         DecisionReview `json:"review,omitempty"`
 }
 
+// MarshalJSON omits an empty review. encoding/json keeps a struct when omitempty is set.
+func (s DecisionSnapshot) MarshalJSON() ([]byte, error) {
+	type snapshot struct {
+		Title          string          `json:"title"`
+		Where          string          `json:"where,omitempty"`
+		Context        string          `json:"context"`
+		Recommendation string          `json:"recommendation"`
+		Commands       []string        `json:"commands"`
+		Changes        string          `json:"changes,omitempty"`
+		Review         *DecisionReview `json:"review,omitempty"`
+	}
+	out := snapshot{Title: s.Title, Where: s.Where, Context: s.Context, Recommendation: s.Recommendation, Commands: s.Commands, Changes: s.Changes}
+	if s.Review != (DecisionReview{}) {
+		review := s.Review
+		out.Review = &review
+	}
+	return json.Marshal(out)
+}
+
 // DecisionDelivery is one recipient's delivery record of a verdict. It records delivery and
 // acknowledgement only; it is not proof that an action was done.
 type DecisionDelivery struct {
