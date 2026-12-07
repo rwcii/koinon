@@ -7,18 +7,30 @@ into a dated release section when promoted to `main`.
 
 - Grok pane wakes now verify that the notice left the input box after `Enter`, retry up to
   3 times (only when the box still holds the exact notice, using `Tab`, re-check, then `Enter`
-  when `accept suggestion` is shown), and report a still-unsent wake as `failed`
-  (`pane_wake_unsent`) with a maintainer notice and an `unsent_input` `pane_alert` for
-  subscribed team monitors (#932).
+  when `accept suggestion` is shown; failing with `pane_wake_unsent` if `Tab` alters the box
+  text), and report a still-unsent wake as `failed` (`pane_wake_unsent`) with a maintainer
+  notice and an `unsent_input` `pane_alert` for subscribed team monitors (#932).
 - Grok's content-free wake notice now ends with `"Read your Koinon inbox and do the work
   that its messages ask for."` so Grok auto-review reads the verified inbox message as the
-  request for the turn (#953).
+  request for the turn (#953, ADR 001 Decision 3).
 - Team pane monitors now detect Grok Build's auto-review permission dialogs
   (`Auto-review blocked this action` and `Auto-review can't approve this action on its own`)
   and raise `permission_prompt` alerts (#954).
-- Grok pane wakes and managed cycles now recognize Grok Build's idle ghost prompt suggestion
-  (`Tab/→:accept suggestion` without `Enter:send` or `Enter:queue`) as an empty input box
-  instead of reporting `receiver_busy` (#932).
+- Grok pane wakes and managed cycles now recognize dimmed (SGR-2) Grok Build idle ghost
+  prompt suggestions (`Tab/→:accept suggestion` without `Enter:send` or `Enter:queue`) as an
+  empty input box while treating undimmed drafts and Koinon wake notices as busy (#932).
+- Antigravity sub-agents are detected read-only from `~/.gemini/antigravity-cli/conversation_summaries.db`
+  and registered with `subagent: true` so a confirmed sub-agent's MCP call does not take its
+  parent's participant address by `same_host` succession or fence the parent; lookup failures
+  or absent rows leave the caller unmarked and re-checked on later calls (#934).
+- OpenCode child sessions are detected read-only from `opencode.db` (`session.parent_id`) and
+  registered with `subagent: true` so a confirmed child session's MCP call does not take its
+  parent's participant address by `same_host` succession or fence the parent; lookup failures
+  or absent rows leave the caller unmarked and re-checked on later calls (#935).
+- OpenCode's Koinon plugin (`plugins/koinon-identity.js`) denies the `question` tool in
+  `tool.execute.before` for sessions registered with Koinon (via `/v1/sessions/registered`),
+  directing them to `decision_create`, while letting unregistered sessions and unreachable
+  daemons proceed (#957, PDR 005, Decision 5).
 - `koinon install` and `koinon setup grok` include read-only `WebSearch` and `WebFetch` in
   Grok's default `[permission] allow` rules so web research does not pause on every fetch
   (#933).

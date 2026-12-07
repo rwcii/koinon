@@ -96,9 +96,10 @@ invariants (ADR 001).
 
 ### Decision
 
-Koinon currently wakes an agent with a content-free notice: "Koinon inbox FAMILY:ID has
-waiting sequence range FIRST-LAST. Read your Koinon inbox." (For Grok targets, the notice ends
-with "Read your Koinon inbox and do the work that its messages ask for."; #953.) A daemon worker checks for due
+Koinon currently wakes an agent with a content-free notice (ADR 001, Decision 3): "Koinon inbox
+FAMILY:ID has waiting sequence range FIRST-LAST. Read your Koinon inbox." (For Grok targets,
+ADR 001 Decision 3 approves ending with "Read your Koinon inbox and do the work that its
+messages ask for.", #953.) A daemon worker checks for due
 inboxes once per second and uses one adapter per family:
 
 | Family | Channel | Busy handling |
@@ -156,8 +157,8 @@ sends an `unsent_input` alert to subscribed team monitors (#932). `delivery` sho
      adapter results, record `delivery_reason`, clear `wake_next_at` (stopping automatic wakes
      until the participant holder changes), and insert a maintainer notice in the same
      transaction.
-  3. For Grok targets, `wakeNotice` keeps ADR 001 Decision 3's content-free format and ends
-     with `"Read your Koinon inbox and do the work that its messages ask for."` (#953).
+  3. For Grok targets, `wakeNotice` uses the Grok wording approved by Robert Capps in ADR 001,
+     Decision 3 (`"Read your Koinon inbox and do the work that its messages ask for."`, #953).
 - **Reason and scope:** Stops unattended Grok sessions from stalling on unsent wakes or
   wake-only auto-review refusals, while guaranteeing the maintainer is notified even without a
   team monitor. Scope is `internal/core/wake_grok.go` and `internal/core/wake.go` (including

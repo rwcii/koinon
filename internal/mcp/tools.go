@@ -169,6 +169,19 @@ func (s *server) call(ctx context.Context, raw json.RawMessage) map[string]any {
 	if err != nil {
 		return failure("identity_unavailable")
 	}
+	if s.isSubagent(ctx, caller, p.Meta) {
+		s.mu.Lock()
+		if s.subagents == nil {
+			s.subagents = map[core.Key]bool{}
+		}
+		if !s.subagents[caller] {
+			// A thread or conversation first seen as a sub-agent gives up the alias: its
+			// registration is dropped, so every call registers again until one registration succeeds.
+			s.subagents[caller] = true
+			delete(s.sessions, caller)
+		}
+		s.mu.Unlock()
+	}
 	if p.Name == "library_state" || p.Name == "library_decision" {
 		return s.libraryStateCall(ctx, caller, p.Name, p.Arguments, p.Meta)
 	}
@@ -450,19 +463,6 @@ func (s *server) call(ctx context.Context, raw json.RawMessage) map[string]any {
 	if err != nil {
 		// The text names the argument and the rule, so the caller can correct the call.
 		return result(map[string]any{"ok": false, "code": "invalid_arguments", "error": refusalText(strings.TrimPrefix(err.Error(), "json: "))}, true)
-	}
-	if caller.Family == "codex" && codexSubagent(p.Meta) {
-		s.mu.Lock()
-		if s.subagents == nil {
-			s.subagents = map[core.Key]bool{}
-		}
-		if !s.subagents[caller] {
-			// A thread first seen as a sub-agent gives up the alias: its registration is
-			// dropped, so every call registers again until one registration succeeds.
-			s.subagents[caller] = true
-			delete(s.sessions, caller)
-		}
-		s.mu.Unlock()
 	}
 	if err := s.ensure(ctx, caller); err != nil {
 		return refusal(caller, err)

@@ -1,9 +1,15 @@
 package mcp
 
 import (
+	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
+	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/rwcii/koinon/internal/core"
 	"github.com/rwcii/koinon/internal/platform"
@@ -77,6 +83,199 @@ func codexSubagent(meta map[string]json.RawMessage) bool {
 		ThreadSource string `json:"thread_source"`
 	}
 	return json.Unmarshal(raw, &turn) == nil && turn.ThreadSource != "" && turn.ThreadSource != "user"
+}
+
+type subagentStatus uint8
+
+const (
+	subagentNoDB subagentStatus = iota
+	subagentUnowned
+	subagentUnknown
+	subagentNo
+	subagentYes
+)
+
+func checkOwnedDB(path string) (exists bool, ok bool) {
+	if _, err := os.Lstat(path); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return false, false
+		}
+		return true, false
+	}
+	f, err := platform.OpenOwned(path)
+	if err != nil {
+		return true, false
+	}
+	f.Close()
+	return true, true
+}
+
+func isMissingSchemaError(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := err.Error()
+	return strings.Contains(msg, "no such table") || strings.Contains(msg, "no such column")
+}
+
+func agySubagentStatus(ctx context.Context, home, conversationID string) subagentStatus {
+	if !filepath.IsAbs(home) || conversationID == "" {
+		return subagentNoDB
+	}
+	path := filepath.Join(home, ".gemini", "antigravity-cli", "conversation_summaries.db")
+	exists, ok := checkOwnedDB(path)
+	if !exists {
+		return subagentNoDB
+	}
+	if !ok {
+		return subagentUnowned
+	}
+	u := url.URL{
+		Scheme:   "file",
+		Path:     filepath.ToSlash(path),
+		RawQuery: "mode=ro&_pragma=busy_timeout(2000)",
+	}
+	db, err := sql.Open("sqlite", u.String())
+	if err != nil {
+		return subagentUnknown
+	}
+	defer db.Close()
+	qctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	var parentID sql.NullString
+	var depth sql.NullInt64
+	summaryErr := db.QueryRowContext(qctx,
+		`SELECT parent_conversation_id, nesting_depth FROM conversation_summaries WHERE conversation_id = ?`,
+		conversationID,
+	).Scan(&parentID, &depth)
+	if summaryErr == nil && ((parentID.Valid && parentID.String != "") || (depth.Valid && depth.Int64 > 0)) {
+		return subagentYes
+	}
+	var linkParent sql.NullString
+	parentErr := db.QueryRowContext(qctx,
+		`SELECT parent_id FROM conversation_parents WHERE conversation_id = ?`,
+		conversationID,
+	).Scan(&linkParent)
+	if parentErr == nil && linkParent.Valid && linkParent.String != "" {
+		return subagentYes
+	}
+	if summaryErr == nil && (parentErr == nil || errors.Is(parentErr, sql.ErrNoRows) || isMissingSchemaError(parentErr)) {
+		return subagentNo
+	}
+	if isMissingSchemaError(summaryErr) && isMissingSchemaError(parentErr) {
+		return subagentNo
+	}
+	return subagentUnknown
+}
+
+func openCodeSubagentStatus(ctx context.Context, xdgDataHome, home, sessionID string) subagentStatus {
+	if sessionID == "" {
+		return subagentNoDB
+	}
+	dataRoot := xdgDataHome
+	if dataRoot == "" {
+		if !filepath.IsAbs(home) {
+			return subagentNoDB
+		}
+		dataRoot = filepath.Join(home, ".local", "share")
+	} else if !filepath.IsAbs(dataRoot) {
+		return subagentNoDB
+	}
+	path := filepath.Join(dataRoot, "opencode", "opencode.db")
+	exists, ok := checkOwnedDB(path)
+	if !exists {
+		return subagentNoDB
+	}
+	if !ok {
+		return subagentUnowned
+	}
+	u := url.URL{
+		Scheme:   "file",
+		Path:     filepath.ToSlash(path),
+		RawQuery: "mode=ro&_pragma=busy_timeout(2000)",
+	}
+	db, err := sql.Open("sqlite", u.String())
+	if err != nil {
+		return subagentUnknown
+	}
+	defer db.Close()
+	qctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	var parentID sql.NullString
+	err = db.QueryRowContext(qctx,
+		`SELECT parent_id FROM session WHERE id = ?`,
+		sessionID,
+	).Scan(&parentID)
+	if err != nil {
+		if isMissingSchemaError(err) {
+			return subagentNo
+		}
+		return subagentUnknown
+	}
+	if parentID.Valid && parentID.String != "" {
+		return subagentYes
+	}
+	return subagentNo
+}
+
+func (s *server) isSubagent(ctx context.Context, caller core.Key, meta map[string]json.RawMessage) bool {
+	switch caller.Family {
+	case "codex":
+		return codexSubagent(meta)
+	case "agy", "opencode":
+		s.mu.Lock()
+		known, cached := s.subagents[caller]
+		s.mu.Unlock()
+		if cached {
+			return known
+		}
+		var xdgData, home string
+		if s.c.Getenv != nil {
+			xdgData = s.c.Getenv("XDG_DATA_HOME")
+			home = s.c.Getenv("HOME")
+		}
+		lookup := func() subagentStatus {
+			if caller.Family == "agy" {
+				return agySubagentStatus(ctx, home, caller.ID)
+			}
+			return openCodeSubagentStatus(ctx, xdgData, home, caller.ID)
+		}
+		status := lookup()
+		if status == subagentUnknown && ctx.Err() == nil {
+			s.mu.Lock()
+			alreadyRetried := s.subagentRetried[caller]
+			if !alreadyRetried {
+				if s.subagentRetried == nil {
+					s.subagentRetried = map[core.Key]bool{}
+				}
+				s.subagentRetried[caller] = true
+			}
+			s.mu.Unlock()
+			if !alreadyRetried {
+				select {
+				case <-time.After(50 * time.Millisecond):
+					status = lookup()
+				case <-ctx.Done():
+				}
+			}
+		}
+		if status == subagentNo || status == subagentNoDB {
+			s.mu.Lock()
+			if s.subagents == nil {
+				s.subagents = map[core.Key]bool{}
+			}
+			if _, exists := s.subagents[caller]; !exists {
+				s.subagents[caller] = false
+			}
+			s.mu.Unlock()
+			return false
+		}
+		// Return true only when the host DB confirms a sub-agent link; leave subagentUnknown
+		// uncached so a later call can re-check without blocking a top-level successor.
+		return status == subagentYes
+	default:
+		return false
+	}
 }
 
 // identity names the calling session from the family's own per-call source, or from the

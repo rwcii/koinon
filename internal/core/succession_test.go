@@ -76,7 +76,12 @@ type arrival struct {
 
 func arrive(t *testing.T, s *Store, a arrival) Session {
 	t.Helper()
-	launch, err := s.CreateLaunch(context.Background(), LaunchTarget{Family: a.family, Directory: a.repo, CLI: "/synthetic/cli", HostPID: a.pid})
+	target := LaunchTarget{Family: a.family, Directory: a.repo, CLI: "/synthetic/cli", HostPID: a.pid}
+	if a.family == "opencode" {
+		target.Address = "127.0.0.1:4096"
+		target.Password = strings.Repeat("a", 64)
+	}
+	launch, err := s.CreateLaunch(context.Background(), target)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -656,5 +661,48 @@ func TestHolderChangeRearmsWakeAndReportsHostHolder(t *testing.T) {
 	renewed, err := s.Mutate(ctx, Mutation{Family: "codex", ID: "thread-1", IfRevision: back.Revision, TTLSeconds: 900}, false)
 	if err != nil || !renewed.HostHolder {
 		t.Fatalf("renewal of the former holder: %+v %v", renewed, err)
+	}
+}
+
+// Each family that can start a sub-agent under its parent's host refuses the sub-agent with
+// reason "subagent" and leaves the parent's participant acknowledgement working, while a
+// positive control (the parent's own non-subagent successor after the guard) still takes the
+// address by same_host succession (sprint chunk 05; PDR 001, Decisions 2 and 4).
+func TestSuccessionSubagentRefusalAndPositiveControl(t *testing.T) {
+	parallelTest(t)
+	for _, family := range []string{"codex", "agy", "opencode"} {
+		t.Run(family, func(t *testing.T) {
+			s, h, advance := successionStore(t)
+			ctx := context.Background()
+			repo := namedRepo(t, "koinon")
+			h.set(100, 7)
+
+			held := arrive(t, s, arrival{family: family, id: "parent-1", repo: repo, pid: 100, pane: "%1", toolCall: true})
+			if !held.HoldsAddress {
+				t.Fatalf("parent does not hold address: %+v", held)
+			}
+			// Sub-agent under the parent's host is refused with "subagent".
+			sub := arrive(t, s, arrival{family: family, id: "sub-1", repo: repo, pid: 100, pane: "%1", toolCall: true, subagent: true})
+			if sub.HoldsAddress || sub.Alias != "" {
+				t.Fatalf("sub-agent took address: %+v", sub)
+			}
+			wantSuccession(t, sub, "refused", "subagent", held.Name)
+			// Parent keeps the address and its participant acknowledgement still works.
+			parent := sessionOf(t, s, family, "parent-1")
+			if !parent.HoldsAddress || parent.Fenced {
+				t.Fatalf("parent fenced after sub-agent call: %+v", parent)
+			}
+			if _, _, err := s.AckParticipant(ctx, Key{family, "parent-1"}, 0); err != nil {
+				t.Fatalf("parent AckParticipant after sub-agent call: %v", err)
+			}
+			// Positive control: the parent's own successor after the guard still takes the
+			// address by same_host succession.
+			advance(31 * time.Second)
+			next := arrive(t, s, arrival{family: family, id: "parent-2", repo: repo, pid: 100, pane: "%1", toolCall: true})
+			if !next.HoldsAddress {
+				t.Fatalf("successor did not take address: %+v", next)
+			}
+			wantSuccession(t, next, "succeeded", "same_host", held.Name)
+		})
 	}
 }
