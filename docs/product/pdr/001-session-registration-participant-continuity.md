@@ -211,10 +211,11 @@ refuses it with `subagent`, and `ChooseHolder` refuses it with `not_participant`
 covered by synthetic fixture tests in `internal/mcp/launched_test.go`, defect fix under Decision 2, #934), and OpenCode (via
 read-only lookup of `parent_id` in the `session` table of `$XDG_DATA_HOME/opencode/opencode.db`,
 default `$HOME/.local/share/opencode/opencode.db`, covered by synthetic fixture tests in `internal/mcp/launched_test.go`, defect
-fix under Decision 2, #935). When the host database is missing, unreadable, not owned by the
-current user, or has no row for the conversation/session yet, the lookup cannot confirm a parent
-link and leaves the caller unmarked (uncached on unknown lookup, so a later call re-checks
-without blocking a top-level successor whose row has not yet been written).
+fix under Decision 2, #935). When the host database is missing, the caller is cached as not a
+sub-agent; when the database is unreadable, not owned by the current user, or has no row for
+the conversation/session yet, the lookup cannot confirm a parent link and leaves the caller
+unmarked and uncached, so a later call re-checks without blocking a top-level successor whose
+row has not yet been written.
 
 Grok Build runs a sub-agent's tool calls through the parent's MCP server with the parent's
 session ID and no per-call marker. Koinon attributes those calls to the parent session, as it

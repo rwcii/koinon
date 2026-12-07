@@ -159,9 +159,10 @@ func agySubagentStatus(ctx context.Context, home, conversationID string) subagen
 	if parentErr == nil && linkParent.Valid && linkParent.String != "" {
 		return subagentYes
 	}
-	summaryClear := summaryErr == nil || isMissingSchemaError(summaryErr)
-	parentClear := parentErr == nil || errors.Is(parentErr, sql.ErrNoRows) || isMissingSchemaError(parentErr)
-	if summaryClear && parentClear {
+	if summaryErr == nil && (parentErr == nil || errors.Is(parentErr, sql.ErrNoRows) || isMissingSchemaError(parentErr)) {
+		return subagentNo
+	}
+	if isMissingSchemaError(summaryErr) && isMissingSchemaError(parentErr) {
 		return subagentNo
 	}
 	return subagentUnknown
