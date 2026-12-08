@@ -683,7 +683,7 @@ func TestGrokWakeIgnoresGhostSuggestion(t *testing.T) {
 	}
 }
 
-func TestGrokWakeRetriesTabEnterAndAlertsOnUnsentNotice(t *testing.T) {
+func TestGrokWakeRetriesEnterAndAlertsOnUnsentNotice(t *testing.T) {
 	s, _ := testStore(t)
 	ctx := context.Background()
 	repo := namedRepo(t, "koinon")

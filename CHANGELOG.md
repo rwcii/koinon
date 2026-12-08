@@ -8,7 +8,8 @@ into a dated release section when promoted to `main`.
 - Grok pane wakes now verify that the notice left the input box after `Enter` (matching
   single-line or wrapped submitted prompts), make up to 3 total `Enter` attempts (only when
   the box still holds the exact notice and no approval dialog or running turn appeared, never
-  sending `Tab`), and on 3-try failure clear the box with `C-u` and report `failed`
+  sending `Tab`), and on 3-try failure tries to clear the box with `C-u` (when the pane is not
+  in a mode and the send succeeds) and reports `failed`
   (`pane_wake_unsent`) with a maintainer notice and an `unsent_input` `pane_alert` for
   subscribed team monitors (#932).
 - Grok's content-free wake notice now ends with `"Read your Koinon inbox and do the work

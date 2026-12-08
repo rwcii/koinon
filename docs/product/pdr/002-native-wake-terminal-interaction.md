@@ -137,34 +137,47 @@ sends an `unsent_input` alert to subscribed team monitors (#932). `delivery` sho
 
 **Grok unsent-wake retries and `failed` delivery recording (#932).**
 
-- **Status and source:** No maintainer decision found. Agents' design within the 2026-12-06
-  sprint scope (`docs/sprints/2026-12-06-unattended-agents/decision.md`, Acceptance 4;
+- **Decided by:** Robert Capps. **Date:** 2026-12-07, 20:38:47 UTC, decision board (amending
+  the `Enter`-only retry and `C-u` clear behavior within the 2026-12-06 sprint scope,
+  `docs/sprints/2026-12-06-unattended-agents/decision.md`, Acceptance 4, and
   `chunks/04-grok.md`). The Grok wake-notice wording (#953) is recorded separately as a
   maintainer decision in ADR 001, Decision 3.
 - **Context:** Grok Build's TUI occasionally left a typed Koinon wake notice sitting in the
-  input box after `Enter` (especially with a ghost suggestion footer).
-- **Decision:**
-  1. **Dimmed ghost-suggestion idle check:** `grokIdle` captures the pane with ANSI attributes
-     (`capture-pane -p -e`) and treats a dimmed (SGR-2) ghost suggestion under
-     `Tab/→:accept suggestion` (with no `Enter:send` or `Enter:queue`) as an empty box unless
-     the box holds Koinon's own wake notice; undimmed text is always treated as a draft.
-  2. **Unsent-wake retries and clear:** After typing the notice and sending `Enter`, `wakeGrok`
-     checks whether the notice was submitted (matching single-line or wrapped prompts). If the
-     exact normalized notice is still in the box, it takes a fresh capture, verifies no
-     approval dialog or running turn appeared and the pane is not in copy mode, and retries
-     `Enter` only (never `Tab`, so no model-generated suggestion can be accepted) up to 3 total
-     attempts. If the exact notice still sits in the box after 3 attempts (with no dialog or
-     running turn), `wakeGrok` clears the box with `C-u` so later batches are not left stuck on
-     `receiver_busy`, emits an `unsent_input` alert to subscribed team monitors, and returns
-     `failed` with reason `pane_wake_unsent`.
-  3. **Failed adapter delivery recording:** `deliverWake`, `submitWake`, and `recordWake` in
-     `internal/core/wake.go` accept `failed` adapter results, record `delivery_reason`, clear
-     `wake_next_at` (stopping automatic wakes until the participant holder changes), and insert
-     a maintainer notice in the same transaction when at least one row was updated.
-- **Reason and scope:** Stops unattended Grok sessions from stalling on unsent wakes while
-  guaranteeing the maintainer is notified even without a team monitor. Scope is
-  `internal/core/wake_grok.go` and `internal/core/wake.go` (including `failed` adapter
-  recording for any family that returns it).
+  input box after `Enter` (especially with a ghost suggestion footer). `chunks/04-grok.md` and
+  `definition-of-done.md` originally specified sending `Tab` then `Enter` when retrying an
+  unsent wake whose footer shows `accept suggestion`. Because `Tab` in Grok accepts
+  model-generated suggestion text into the composer, a TUI redraw slower than the settle check
+  could let `Enter` submit unreviewed model text as the user's turn prompt. The options were
+  keeping `Tab` then `Enter` or retrying `Enter` only (up to 3 total attempts) and trying to
+  clear with `C-u` on 3-try failure.
+- **Decision:** Robert's verdict was "Approved" on amending Chunk 04 (`chunks/04-grok.md` and
+  `definition-of-done.md`) so Grok unsent-wake retries send `Enter` only (no `Tab`), up to 3
+  total attempts, and try to clear the unsent notice with `C-u` on 3-try failure (#932).
+  1. **Dimmed ghost-suggestion idle check (agents' design within sprint scope):** `grokIdle`
+     captures the pane with ANSI attributes (`capture-pane -p -e`) and treats a dimmed (SGR-2)
+     ghost suggestion under `Tab/→:accept suggestion` (with no `Enter:send` or `Enter:queue`)
+     as an empty box unless the box holds Koinon's own wake notice; undimmed text is always
+     treated as a draft.
+  2. **Unsent-wake `Enter`-only retries and best-effort `C-u` clear:** After typing the notice
+     and sending `Enter`, `wakeGrok` checks whether the notice was submitted (matching
+     single-line or wrapped prompts). If the exact normalized notice is still in the box, it
+     takes a fresh capture, verifies no approval dialog or running turn appeared and the pane
+     is not in copy mode, and retries `Enter` only (never `Tab`, so no model-generated
+     suggestion can be accepted) up to 3 total attempts. If the exact notice still sits in the
+     box after 3 attempts (with no dialog or running turn), `wakeGrok` tries to clear the box
+     with `C-u` (when the pane is not in a mode and the send succeeds) so later batches are not
+     left stuck on `receiver_busy`, emits an `unsent_input` alert to subscribed team monitors,
+     and returns `failed` with reason `pane_wake_unsent`.
+  3. **Failed adapter delivery recording (within sprint scope):** `deliverWake`, `submitWake`,
+     and `recordWake` in `internal/core/wake.go` accept `failed` adapter results, record
+     `delivery_reason`, clear `wake_next_at` (stopping automatic wakes until the participant
+     holder changes), and insert a maintainer notice in the same transaction when at least one
+     row was updated.
+- **Reason and scope:** Prevents `Tab` from accepting and submitting unreviewed model-generated
+  text while stopping unattended Grok sessions from stalling on unsent wakes and guaranteeing
+  team-lead and maintainer notification. Scope is `internal/core/wake_grok.go`,
+  `internal/core/wake.go`, `docs/sprints/2026-12-06-unattended-agents/chunks/04-grok.md`,
+  `docs/sprints/2026-12-06-unattended-agents/definition-of-done.md`, and PDR 002 Decision 1.
 
 **Codex pane wakes without Enter (#849).**
 

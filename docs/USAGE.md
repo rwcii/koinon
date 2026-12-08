@@ -386,7 +386,8 @@ Reading the inbox from your handled sequence stops further notices for the messa
 returned. A message that is neither read nor acknowledged gets a new notice after 2, 4, 8 and
 16 minutes; after four notices it becomes `failed` and the maintainer gets a notice from
 `koinon`. A Grok pane wake whose exact notice still sits unsent in the input box after 3
-`Enter` attempts clears the box with `C-u`, becomes `failed` (`pane_wake_unsent`, #932), sends
+`Enter` attempts tries to clear the box with `C-u` (when the pane is not in a mode and the
+send succeeds), becomes `failed` (`pane_wake_unsent`, #932), sends
 a maintainer notice from `koinon`, and sends an `unsent_input` alert to subscribed team
 monitors. A Codex wake whose `codex queue` command exits with a non-zero code (`wake_reason`
 `queue_failed`) is not a notice: it is retried with backoff and never ends as `not_read`, and
