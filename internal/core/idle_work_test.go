@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
 	"os/exec"
 	"sync/atomic"
 	"testing"
@@ -97,6 +98,81 @@ func TestIdleDaemonWork(t *testing.T) {
 	if gotTmux != 0 {
 		t.Fatalf("idle daemon tmux calls = %d, want 0", gotTmux)
 	}
+}
+
+// TestIdleDaemonWorkReal60s runs the unscaled maintainWake, maintainCycles, and
+// maintainPaneWatch goroutines for 60 real seconds with 20 idle sessions so the
+// exact same test command can be run at base (3a814413) and head (#959).
+func TestIdleDaemonWorkReal60s(t *testing.T) {
+	if os.Getenv("KOINON_IDLE_REAL_60S") != "1" {
+		t.Skip("set KOINON_IDLE_REAL_60S=1 to run 60s real-time idle measurement")
+	}
+	ctx := context.Background()
+	s, err := openStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+
+	repo := t.TempDir()
+	if out, err := exec.Command("git", "init", "-q", repo).CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v: %s", err, out)
+	}
+	var tmuxCalls atomic.Int64
+	s.tmux = func(_ context.Context, _, _ string, args ...string) (string, error) {
+		tmuxCalls.Add(1)
+		if len(args) > 0 && args[0] == "display-message" {
+			return "%1 100", nil
+		}
+		return "Ready\n", nil
+	}
+	s.processStart = func(int) (int64, error) { return 50, nil }
+	s.processParent = parentIn(nil)
+
+	families := []string{"claude", "codex", "grok", "agy"}
+	for i := range 20 {
+		fam := families[i%len(families)]
+		var wt json.RawMessage
+		if fam == "claude" {
+			wt = json.RawMessage(fmt.Sprintf(`{"claude_pid":%d}`, 100+i))
+		}
+		sess, err := s.Register(ctx, Registration{
+			Family:     fam,
+			ID:         fmt.Sprintf("synth-idle-%02d", i),
+			Repository: repo,
+			Directory:  repo,
+			TTLSeconds: 3600,
+			WakeTarget: wt,
+			Tmux:       &TmuxPane{Socket: "/tmp/tmux-synth/default", Pane: fmt.Sprintf("%%%d", i+1)},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.db.ExecContext(ctx, `UPDATE sessions SET host_pid=?,host_start=50,tmux_socket='/tmp/tmux-synth/default',tmux_pane=? WHERE family=? AND id=?`,
+			100+i, fmt.Sprintf("%%%d", i+1), sess.Family, sess.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	sqlCount := countAllStoreQueries(t, s)
+	d := &Daemon{
+		store:    s,
+		stop:     make(chan struct{}),
+		wakePass: s.wakeStep,
+	}
+	sqlCount.Store(0)
+	tmuxCalls.Store(0)
+
+	d.wg.Add(3)
+	go d.maintainWake()
+	go d.maintainCycles()
+	go d.maintainPaneWatch()
+
+	time.Sleep(60 * time.Second)
+	close(d.stop)
+	d.wg.Wait()
+
+	t.Logf("REAL-60S idle daemon (20 idle sessions, 60s): sql=%d, tmux=%d", sqlCount.Load(), tmuxCalls.Load())
 }
 
 func TestHasPendingWakesIgnoresMaintainerAndExpiredSessions(t *testing.T) {

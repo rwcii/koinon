@@ -193,8 +193,10 @@ sends an `unsent_input` alert to subscribed team monitors (#932). `delivery` sho
   removing the fallback timer entirely, or signalling on write-path commits with a slow idle
   fallback. Keeping a 1-second poll burned idle CPU parsing SQLite queries on every tick;
   removing the fallback risked missing a wake if a signal were dropped or a clock deadline
-  arrived. The worker therefore wakes immediately on message writes and participant holder
-  changes, runs every 1 second while deliverable or notice-exhausted unhandled wakes are
+  arrived. The worker therefore wakes immediately on message writes (`INSERT`/`UPDATE messages`),
+  session registrations (`Register`), session reactivations or address gains (`Mutate`), and
+  participant holder changes (`chooseHolder`), runs every 1 second while deliverable or
+  notice-exhausted unhandled wakes are
   pending or after an error, and falls back to every 60 seconds when idle. Scope is
   `internal/core/wake.go`, `internal/core/storage.go`, `internal/core/store.go` (`Register`,
   `Mutate`), and `internal/core/participants.go` (`chooseHolder`).
@@ -814,4 +816,4 @@ current practice. This record remains a draft.
 | 2026-12-07 | Decision 5: a roster address, and the address in a pane alert, is the one the session holds in its current repository (#952, #946) |
 | 2026-12-07 | Decision 5: a cancelled or busy roster read leaves an older subscription row; a session that cannot be read is still dropped. A maintainer session stays off the roster because the pane watcher already leaves it out (#952, #946) |
 | 2026-12-07 | Decision 1: record Robert Capps's decision-board approval for Grok unsent-wake `Enter`-only retries (up to 3 total attempts) and `C-u` clear, and agents' design for dimmed ghost-suggestion idle checks and `failed` (`pane_wake_unsent`) delivery recording with maintainer notice (#932); cite ADR 001 Decision 3 for Grok wake wording (#953); Decision 5: record `grokDialog` auto-review dialog detection (#954) |
-| 2026-12-08 | Decision 1: record agents' design for wake-worker cadence (write-signal + 1 s active / 60 s idle fallback, implementing the 2026-12-06 Cost scope); Decision 5: record agents' design for throttling hook-reporting (`claude`) fallback pane capture to 60 s (with 60–120 s unsent-input and up to 60 s fallback latency) and next-tick capture on hook-only alerts (#959) |
+| 2026-12-08 | Decision 1: record agents' design for wake-worker cadence (message writes, `Register`, `Mutate` reactivation/address gain, `chooseHolder` + 1 s active / 60 s idle fallback, implementing the 2026-12-06 Cost scope); Decision 5: record agents' design for throttling hook-reporting (`claude`) fallback pane capture to 60 s (with 60–120 s unsent-input and up to 60 s fallback latency), next-tick capture on hook-only alerts, and 60 s pane-proof caching (#959) |

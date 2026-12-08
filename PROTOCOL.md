@@ -1904,7 +1904,9 @@ Schema 6 adds durable attempt counts, retry deadlines and fixed wake reason code
 in the same atomic migration as `user_version`, preserving sessions, inboxes, memory and work.
 Unknown future schemas are refused before migration.
 
-The worker wakes immediately on message writes and holder changes, runs every 1 second while
+The worker wakes immediately on message writes (`INSERT` or `UPDATE` on `messages`), session
+registrations (`Register`), session reactivations or address gains (`Mutate`), and participant
+holder changes (`chooseHolder`), runs every 1 second while
 unhandled wakes are pending or after an error, falls back to every 60 seconds when idle, and
 handles at most 16 due inboxes per pass. Before any
 provider side effect, it commits `uncertain` with `attempt_in_progress`. Busy or unreachable
