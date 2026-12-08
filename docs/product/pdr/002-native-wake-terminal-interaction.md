@@ -99,9 +99,11 @@ invariants (ADR 001).
 Koinon currently wakes an agent with a content-free notice (ADR 001, Decision 3): "Koinon inbox
 FAMILY:ID has waiting sequence range FIRST-LAST. Read your Koinon inbox." (For Grok targets,
 ADR 001 Decision 3 approves ending with "Read your Koinon inbox and do the work that its
-messages ask for.", #953.) A daemon worker wakes immediately on message writes and holder
-changes, checks for due inboxes every 1 second while unhandled wakes are pending or after an
-error, falls back to every 60 seconds when idle, and uses one adapter per family:
+messages ask for.", #953.) A daemon worker checks for due inboxes and uses one adapter per
+family (**agents' design, #959, status: in force**, implementing the 2026-12-06 Cost scope
+in `docs/sprints/2026-12-06-unattended-agents/decision.md`: the worker wakes immediately on
+message writes and holder changes, runs every 1 second while unhandled wakes are pending or
+after an error, and falls back to every 60 seconds when idle):
 
 | Family | Channel | Busy handling |
 | --- | --- | --- |
@@ -774,4 +776,4 @@ current practice. This record remains a draft.
 | 2026-12-07 | Decision 5: a roster address, and the address in a pane alert, is the one the session holds in its current repository (#952, #946) |
 | 2026-12-07 | Decision 5: a cancelled or busy roster read leaves an older subscription row; a session that cannot be read is still dropped. A maintainer session stays off the roster because the pane watcher already leaves it out (#952, #946) |
 | 2026-12-07 | Decision 1: record Robert Capps's decision-board approval for Grok unsent-wake `Enter`-only retries (up to 3 total attempts) and `C-u` clear, and agents' design for dimmed ghost-suggestion idle checks and `failed` (`pane_wake_unsent`) delivery recording with maintainer notice (#932); cite ADR 001 Decision 3 for Grok wake wording (#953); Decision 5: record `grokDialog` auto-review dialog detection (#954) |
-| 2026-12-08 | Decision 1: update wake-worker cadence to write-signal + 1 s active / 60 s idle fallback; Decision 5: record agents' design for throttling hook-reporting (`claude`) fallback pane capture to 60 s (with 60–120 s unsent-input and up to 60 s fallback latency) and next-tick capture on hook-only alerts (#959) |
+| 2026-12-08 | Decision 1: record agents' design for wake-worker cadence (write-signal + 1 s active / 60 s idle fallback, implementing the 2026-12-06 Cost scope); Decision 5: record agents' design for throttling hook-reporting (`claude`) fallback pane capture to 60 s (with 60–120 s unsent-input and up to 60 s fallback latency) and next-tick capture on hook-only alerts (#959) |
