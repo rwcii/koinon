@@ -172,10 +172,11 @@ sends an `unsent_input` alert to subscribed team monitors (#932). `delivery` sho
   `chunks/04-grok.md`) and matching existing `failed` delivery behavior (`failUnhandledQuery`
   in `internal/core/wake.go`).
 - **Design and reason:**
-  1. **Dimmed ghost-suggestion idle check:** `grokIdle` captures the pane with ANSI attributes
-     (`capture-pane -p -e`) and treats a dimmed (SGR-2) ghost suggestion under
-     `Tab/→:accept suggestion` (with no `Enter:send` or `Enter:queue`) as an empty box unless
-     the box holds Koinon's own wake notice; undimmed text is always treated as a draft.
+  1. **Dimmed ghost-suggestion and idle placeholder check:** `grokIdle` captures the pane with
+     ANSI attributes (`capture-pane -p -e`) and treats a dimmed (SGR-2) ghost suggestion under
+     `Tab/→:accept suggestion` or Grok Build's idle `Build anything` placeholder (#986) — both
+     with no `Enter:send` or `Enter:queue` in the footer and not a Koinon wake notice — as an
+     empty box; typed drafts are always treated as busy.
   2. **Failed adapter delivery recording:** `deliverWake`, `submitWake`, and `recordWake` in
      `internal/core/wake.go` accept `failed` adapter results, record `delivery_reason`, clear
      `wake_next_at` (matching `failUnhandledQuery` so automatic wakes stop until the
@@ -767,3 +768,4 @@ current practice. This record remains a draft.
 | 2026-12-07 | Decision 5: a roster address, and the address in a pane alert, is the one the session holds in its current repository (#952, #946) |
 | 2026-12-07 | Decision 5: a cancelled or busy roster read leaves an older subscription row; a session that cannot be read is still dropped. A maintainer session stays off the roster because the pane watcher already leaves it out (#952, #946) |
 | 2026-12-07 | Decision 1: record Robert Capps's decision-board approval for Grok unsent-wake `Enter`-only retries (up to 3 total attempts) and `C-u` clear, and agents' design for dimmed ghost-suggestion idle checks and `failed` (`pane_wake_unsent`) delivery recording with maintainer notice (#932); cite ADR 001 Decision 3 for Grok wake wording (#953); Decision 5: record `grokDialog` auto-review dialog detection (#954) |
+| 2026-12-08 | Decision 1: treat Grok Build's idle `Build anything` placeholder (without `Enter:send`/`Enter:queue`) as an empty box in `grokIdle` (#986, agents' design) |

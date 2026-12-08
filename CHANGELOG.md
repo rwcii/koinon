@@ -5,6 +5,8 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- Grok pane wakes now treat Grok Build's idle `Build anything` composer placeholder (when neither `Enter:send` nor `Enter:queue` is shown) as an empty input box instead of deferring with `receiver_busy` (#986).
+
 ## 2026-12-08 — Unattended agents: board hooks, Grok reliability, sub-agent safety, and card checks
 
 v0.13.10 delivers Chunks 01–06 of the unattended-agents sprint: board-first question hooks

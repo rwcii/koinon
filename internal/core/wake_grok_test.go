@@ -681,6 +681,21 @@ func TestGrokWakeIgnoresGhostSuggestion(t *testing.T) {
 	if grokIdle(unsentScreen) {
 		t.Fatal("grokIdle treated Koinon's own unsent notice as an empty box")
 	}
+
+	// Grok Build's idle "Build anything" placeholder without "accept suggestion" IS idle (#986).
+	placeholderScreen := "╭───────╮\n│ ❯ \033[2mBuild anything\033[0m │\n╰───────╯\n  Ctrl+e:expand thinking  │  Space:prompt  │  Ctrl+l:add to chat  │  Ctrl+x:shortcuts\n"
+	if !grokIdle(placeholderScreen) {
+		t.Fatal("grokIdle treated idle 'Build anything' placeholder as busy")
+	}
+	plainPlaceholderScreen := "╭───────╮\n│ ❯ Build anything │\n╰───────╯\n  Ctrl+e:expand thinking  │  Space:prompt  │  Ctrl+l:add to chat  │  Ctrl+x:shortcuts\n"
+	if !grokIdle(plainPlaceholderScreen) {
+		t.Fatal("grokIdle treated unstyled idle 'Build anything' placeholder as busy")
+	}
+	// If the user literally typed "Build anything" as a draft, Enter:send appears in the footer -> NOT idle.
+	typedPlaceholderScreen := "╭───────╮\n│ ❯ Build anything │\n╰───────╯\n  Enter:send  │  Shift+Tab:mode  │  Ctrl+x:shortcuts\n"
+	if grokIdle(typedPlaceholderScreen) {
+		t.Fatal("grokIdle treated user-typed 'Build anything' with Enter:send as empty")
+	}
 }
 
 func TestGrokWakeRetriesEnterAndAlertsOnUnsentNotice(t *testing.T) {
