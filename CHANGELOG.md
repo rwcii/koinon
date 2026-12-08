@@ -14,9 +14,7 @@ into a dated release section when promoted to `main`.
   Claude alerts run at the 60 s cadence: 60–120 s for unsent input and up to 60 s for
   fallback limit/unchanged-output checks), and caches pane host proofs for 60 s between ticks;
   `koinon mcp` caches unchanged Claude registry records (keyed by device, inode, size, and
-  mtime older than 2 s) and skips redundant ticks for non-polled families; the status-line
-  wrapper runs simple absolute-path commands directly without an intermediate `/bin/sh`
-  (falling back to `/bin/sh -c` on shell syntax or any direct `Start` error); and the dashboard Sessions
+  mtime older than 2 s) and skips redundant ticks for non-polled families; and the dashboard Sessions
   page batches `contextCycleProbe`, OpenCode launch targets, DeepSeek `adapter_pin`, and
   `CycleDialogOf` reads so a 50-row and a 100-row mixed-family page (with 10%
   `waiting_prompt` rows) execute the same fixed number of database reads (16).

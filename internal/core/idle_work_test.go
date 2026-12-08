@@ -279,3 +279,54 @@ func TestCycleSignalWakesIdleLoopImmediately(t *testing.T) {
 	}
 	t.Fatal("maintainCycles did not wake promptly on cycle write (stuck waiting for 30s fallback)")
 }
+
+func TestHasPendingWakesIgnoresHolderlessParticipantAndPanefreeAgy(t *testing.T) {
+	ctx := context.Background()
+	s, _ := testStore(t)
+
+	repo := t.TempDir()
+	if out, err := exec.Command("git", "init", "-q", repo).CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v: %s", err, out)
+	}
+	sender := joinAs(t, s, "grok", "sender-holderless-test", repo, "")
+	holder := joinAs(t, s, "codex", "holder-expiring-test", repo, "")
+	if holder.Address == "" {
+		t.Fatal("expected participant address for holder")
+	}
+	if _, err := s.Send(ctx, Key{sender.Family, sender.ID}, holder.Address, "hello holderless"); err != nil {
+		t.Fatal(err)
+	}
+	if !s.hasPendingWakes(ctx) {
+		t.Fatal("expected hasPendingWakes true while participant holder is active")
+	}
+
+	if _, err := s.db.ExecContext(ctx, `UPDATE sessions SET expires_at=1 WHERE family=? AND id=?`, holder.Family, holder.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.wakeStep(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if s.hasPendingWakes(ctx) {
+		t.Fatal("expected hasPendingWakes false after participant holder expired")
+	}
+	if s.pendingWakes.Load() {
+		t.Fatal("expected pendingWakes false after wakeStep with expired participant holder")
+	}
+
+	agyNoPane, err := s.Register(ctx, Registration{
+		Family:     "agy",
+		ID:         "agy-no-pane-test",
+		Directory:  repo,
+		Repository: repo,
+		TTLSeconds: 3600,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Send(ctx, Key{sender.Family, sender.ID}, agyNoPane.Name, "hello agy without pane"); err != nil {
+		t.Fatal(err)
+	}
+	if s.hasPendingWakes(ctx) {
+		t.Fatal("expected hasPendingWakes false for agy session without a host pane")
+	}
+}

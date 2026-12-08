@@ -286,9 +286,9 @@ func agyStatus(data []byte, now int64) (core.Observation, string, bool) {
 }
 
 // ClaudeStatus is the Claude Code status-line command. It runs the user's own command, if
-// any, with the same input and returns its output and exit status unchanged, and meanwhile
-// reports the session's model and context use. Without a command it prints the model's
-// display name.
+// any, through /bin/sh with the same input and returns its output and exit status
+// unchanged, and meanwhile reports the session's model and context use. Without a command
+// it prints the model's display name.
 func ClaudeStatus(args []string, in io.Reader, out, errOut io.Writer, env HookEnv) int {
 	return statusCommand("claude-status", hookInputMax, claudeStatus, args, in, out, errOut, env)
 }
@@ -431,21 +431,6 @@ func (e HookEnv) witness(family, conversation string) {
 	e.call("/v1/cycles/"+family+"-witness", core.AgyWitness{Conversation: conversation, Reporter: core.ObservationReporter{PID: pid, Start: start}})
 }
 
-func statusExecCommand(command string) (*exec.Cmd, bool) {
-	if !strings.ContainsAny(command, "|&;<>()$`\"'*?[#~=%!{}\n\r\t\v\f\\") {
-		var fields []string
-		for _, part := range strings.Split(command, " ") {
-			if part != "" {
-				fields = append(fields, part)
-			}
-		}
-		if len(fields) > 0 && filepath.IsAbs(fields[0]) {
-			return exec.Command(fields[0], fields[1:]...), true
-		}
-	}
-	return exec.Command("/bin/sh", "-c", command), false
-}
-
 // statusCommand runs one status-line hook. It reads at most limit+1 bytes of the input for
 // parse, which gives no report for a longer input; a wrapped command gets those bytes and then
 // the rest of the input, unread, so its stdin is never cut short.
@@ -467,20 +452,14 @@ func statusCommand(hook string, limit int64, parse func([]byte, int64) (core.Obs
 	var child *exec.Cmd
 	var signals chan os.Signal
 	if hasCommand {
-		var direct bool
-		child, direct = statusExecCommand(command)
+		// Claude Code runs a status-line command as `/bin/sh -c <command>`; do the same, so
+		// expansions, pipes and quoting keep their meaning. agy's entry has the same type and
+		// command members.
+		child = exec.Command("/bin/sh", "-c", command)
 		child.Stdout, child.Stderr = out, errOut
 		stdin, err := child.StdinPipe()
 		if err == nil {
 			err = child.Start()
-			if direct && err != nil {
-				child = exec.Command("/bin/sh", "-c", command)
-				child.Stdout, child.Stderr = out, errOut
-				stdin, err = child.StdinPipe()
-				if err == nil {
-					err = child.Start()
-				}
-			}
 		}
 		if err != nil {
 			child = nil

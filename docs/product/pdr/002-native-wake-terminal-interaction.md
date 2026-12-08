@@ -100,10 +100,7 @@ Koinon currently wakes an agent with a content-free notice (ADR 001, Decision 3)
 FAMILY:ID has waiting sequence range FIRST-LAST. Read your Koinon inbox." (For Grok targets,
 ADR 001 Decision 3 approves ending with "Read your Koinon inbox and do the work that its
 messages ask for.", #953.) A daemon worker checks for due inboxes and uses one adapter per
-family (**agents' design, #959, status: in force**, implementing the 2026-12-06 Cost scope
-in `docs/sprints/2026-12-06-unattended-agents/decision.md`: the worker wakes immediately on
-message writes and holder changes, runs every 1 second while unhandled wakes are pending or
-after an error, and falls back to every 60 seconds when idle):
+family:
 
 | Family | Channel | Busy handling |
 | --- | --- | --- |
@@ -186,6 +183,20 @@ sends an `unsent_input` alert to subscribed team monitors (#932). `delivery` sho
      at least one row was updated. Scope is `internal/core/wake_grok.go` and
      `internal/core/wake.go` (including `failed` adapter recording for any family that returns
      it).
+
+**Signal-driven wake loop with 60-second idle fallback (#959 — agents' design).**
+
+- **Status and source:** No maintainer decision found. Agents' design within the 2026-12-06
+  sprint Cost scope (`docs/sprints/2026-12-06-unattended-agents/decision.md`, Acceptance 7;
+  `docs/sprints/2026-12-06-unattended-agents/definition-of-done.md`, Cost; `chunks/07-cpu.md`).
+- **Design and reason:** The options considered were keeping the unconditional 1-second poll,
+  removing the fallback timer entirely, or signalling on write-path commits with a slow idle
+  fallback. Keeping a 1-second poll burned idle CPU parsing SQLite queries on every tick;
+  removing the fallback risked missing a wake if a signal were dropped or a clock deadline
+  arrived. The worker therefore wakes immediately on message writes and participant holder
+  changes, runs every 1 second while deliverable or notice-exhausted unhandled wakes are
+  pending or after an error, and falls back to every 60 seconds when idle. Scope is
+  `internal/core/wake.go` and `internal/core/storage.go` (write-path signal).
 
 **Codex pane wakes without Enter (#849).**
 
@@ -531,13 +542,25 @@ A cycled agent resumes with its participant address, claims and handoff.
   2. Koinon's host-side daemon pane watcher runs over proven panes as the out-of-model
      fallback for families whose hooks do not report permission waits (`agy`, `codex`,
      `grok`, `opencode`, `deepseek`) and for usage-limit/model dialogs, debounced unsent
-     input, and unchanged busy output (`unchanged_output`). **Agents' design (#959, status: in force):** for
-     hook-reporting families (`claude`), periodic fallback screen capture runs every 60 s
-     instead of every 5 s while hook-first permission and limit alerts remain immediate; a
-     hook-only alert clears the fallback timer so the next 5 s tick captures the pane to tie
-     the dialog. Fallback-only alerts for Claude therefore run at the 60 s cadence (unsent
-     input takes 60–120 s across two confirming captures; fallback limit-dialog and
-     unchanged-output checks can lag up to 60 s).
+     input, and unchanged busy output (`unchanged_output`).
+     - **Status and source (hook-family fallback capture throttling, #959 — agents' design):**
+       No maintainer decision found. Agents' design within the 2026-12-06 sprint Cost scope
+       (`docs/sprints/2026-12-06-unattended-agents/decision.md`, Acceptance 7;
+       `docs/sprints/2026-12-06-unattended-agents/definition-of-done.md`, Cost;
+       `chunks/07-cpu.md`).
+     - **Design and reason:** The options considered were keeping 5-second `tmux capture-pane`
+       polls for Claude panes, skipping pane capture entirely for hook-reporting families, or
+       throttling periodic fallback capture to 60 seconds while keeping hook-first delivery
+       immediate. Keeping 5-second captures kept unnecessary tmux forks running on idle Claude
+       sessions, while skipping capture entirely would disable fallback unsent-input,
+       limit-dialog, and unchanged-output detection. Periodic fallback capture for
+       hook-reporting families (`claude`) therefore runs every 60 seconds instead of every
+       5 seconds; hook-first permission and limit alerts remain immediate and clear the
+       fallback timer so the next 5-second tick captures the pane to tie the dialog. The
+       trade-off is higher detection latency for fallback-only Claude alerts (unsent input
+       takes 60–120 seconds across two confirming captures; fallback limit-dialog and
+       unchanged-output checks can lag up to 60 seconds), accepted because Claude's primary
+       waits arrive via hooks. Scope is `internal/core/pane_watch.go`.
   3. Member idle (`busy -> idle`), context-limit threshold crossing (without an active managed
      cycle), and host-side GitHub PR/CI check state transitions (`POST /v1/monitor`, `monitor`
      MCP tool, `koinon monitor`) use the same push-wake pipeline. PR notices use a

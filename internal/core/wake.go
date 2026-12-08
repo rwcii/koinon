@@ -182,19 +182,23 @@ const (
 // on a supported platform. Stop-only targets take no worker slot or retry backoff. The
 // limit pass also lists inboxes without an active holder or pane. GLOB matches the
 // participant prefix with case.
-func wakeKeysQuery(condition string, submitting bool) string {
-	target := ""
-	if submitting {
-		target = `
- AND CASE WHEN s.id GLOB '` + participantPrefix + `*' THEN EXISTS (
+func wakeTargetFilter() string {
+	target := `CASE WHEN s.id GLOB '` + participantPrefix + `*' THEN EXISTS (
  SELECT 1 FROM names n JOIN sessions h ON h.family=n.family AND h.id=n.holder_id
  WHERE n.name=substr(s.id,` + strconv.Itoa(len(participantPrefix)+1) + `) AND n.kind='alias' AND n.family=s.family
  AND h.retired_at=0 AND h.expires_at>?
  AND (h.family!='agy' OR (h.host_pid>1 AND h.host_start>0 AND h.tmux_socket!='' AND h.tmux_pane!='')))
  ELSE (s.family!='agy' OR (s.host_pid>1 AND s.host_start>0 AND s.tmux_socket!='' AND s.tmux_pane!='')) END`
-		if !agyPaneWakeSupported() {
-			target += ` AND s.family!='agy'`
-		}
+	if !agyPaneWakeSupported() {
+		target = `s.family!='agy' AND ` + target
+	}
+	return target
+}
+
+func wakeKeysQuery(condition string, submitting bool) string {
+	target := ""
+	if submitting {
+		target = "\n AND (" + wakeTargetFilter() + ")"
 	}
 	return `SELECT s.family,s.id FROM sessions s
  WHERE s.retired_at=0 AND s.expires_at>? AND s.family!='maintainer'` + target + `
@@ -656,12 +660,14 @@ func (s *Store) wakeIntervals() (active, idle time.Duration) {
 }
 
 func (s *Store) hasPendingWakes(ctx context.Context) bool {
+	now := s.now().UnixMilli()
 	var pending int
 	err := s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM messages m JOIN sessions s
 		ON s.family=m.recipient_family AND s.id=m.recipient_id
 		WHERE s.retired_at=0 AND s.expires_at>? AND s.family!='maintainer'
-		AND `+unhandled+` AND m.delivery_state IN ('waiting','uncertain','notified'))`,
-		s.now().UnixMilli()).Scan(&pending)
+		AND `+unhandled+` AND m.delivery_state IN ('waiting','uncertain','notified')
+		AND (m.wake_notices>=? OR (`+wakeTargetFilter()+`)))`,
+		now, wakeNoticeLimit, now).Scan(&pending)
 	return err != nil || pending != 0
 }
 

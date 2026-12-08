@@ -3923,10 +3923,8 @@ name the session, at most 4 MiB are read per check, records longer than 1 MiB ar
 pieces across checks, and no conversation text is kept or sent.
 
 `koinon hook claude-status [--command COMMAND]` is the Claude Code `statusLine` command. It runs
-simple absolute-path `COMMAND` strings directly without an intermediate shell process, falling back
-to `/bin/sh -c` for shell syntax or any direct `Start` error (such as `ENOEXEC`, `ENOENT`, or `EACCES`),
-passing the whole input (of which the hook itself reads at most 1 MiB) and returning its output and
-exit status, or
+`COMMAND` through `/bin/sh -c` with the whole input, of which the hook itself reads at most
+1 MiB, and returns its output and exit status, or
 prints the model's display name without one, and reports the model and context of the input's
 `session_id`. `koinon setup claude` makes it the `statusLine` entry, keeping the entry's other
 fields and wrapping its previous command. The entry gets `"refreshInterval": 30`, so Claude Code
