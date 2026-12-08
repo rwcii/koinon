@@ -24,8 +24,14 @@ reads the same number of times for 50 and 100 rows.
    capture on hook-only alerts); cache the pane proof between ticks (invalidating when the
    host exits). Chunk 06 owns the roster match, the `member_idle` send, and the inbox insert
    in this file. This work comes after that.
-4. `internal/mcp/observe.go` (5 s loop in each `koinon mcp` process) and the Claude status line
-   in `internal/setup/hooks.go` (3 processes every 30 s): reduce the work per wake.
+4. `internal/mcp/observe.go` (5 s loop in each `koinon mcp` process): reduce the work per wake
+   (cache unchanged Claude registry records and skip redundant ticks for non-polled families).
+   The Claude status line in `internal/setup/hooks.go` keeps `/bin/sh -c` in Chunk 07 (agents'
+   design: Claude Code runs status-line commands through `/bin/sh -c`, observed 2026-09-23 in
+   `docs/sprints/2026-09-23-peer-status/chunks/02-claude-statusline.md`; options were
+   direct-executing simple absolute paths or keeping `/bin/sh -c`; Chunk 07 keeps `/bin/sh -c`
+   because both idle-daemon budgets already pass without changing `hooks.go` and defers
+   status-line wrapper optimization).
 5. Sessions page (#928, #931): batch the per-row `CycleDialogOf` and `contextCycleProbe`
    (`internal/core/context_policy.go:403`) reads, called from the shared
    `internal/core/dashboard.go` lines 523 and 621. The test compares a 50-row and a 100-row page.

@@ -679,6 +679,21 @@ Gate B approves the reviewed three-chunk plan with the sender addition
 ([record](https://github.com/rwcii/koinon/issues/196#issuecomment-6136155493)). Eventual
 agentic capabilities are future context, outside this managed-cycle deliverable.
 
+**Signal-driven cycle controller cadence and 5-minute trim (#959 — agents' design).**
+
+- **Status and source:** No maintainer decision found. Agents' design within the 2026-12-06
+  sprint Cost scope (`docs/sprints/2026-12-06-unattended-agents/decision.md`, Acceptance 7;
+  `docs/sprints/2026-12-06-unattended-agents/definition-of-done.md`, Cost; `chunks/07-cpu.md`).
+- **Design and reason:** The options considered were keeping the unconditional 1-second
+  controller tick and 1-minute trim, removing the fallback timer entirely, or signalling on
+  cycle write commits with a 60-second idle fallback and a 5-minute trim. Polling SQLite every
+  second and trimming finished cycles every minute burned idle daemon CPU when no cycles were
+  active, while removing the fallback risked missing a deadline or dropped signal. The
+  controller therefore wakes immediately on cycle write signals, runs every 1 second while any
+  cycle is active or after a step error, falls back to every 60 seconds when idle, and trims
+  finished cycles every 5 minutes (`cycleActiveDefault`, `cycleIdleDefault`,
+  `cycleTrimInterval`). Scope is `internal/core/context_cycle_controller.go`,
+  `internal/core/storage.go`, `PROTOCOL.md`, and `docs/CONTEXT-CYCLE-STORAGE.md`.
 
 ### Alternatives Considered
 
@@ -937,3 +952,4 @@ and terminal commands have the maintainer's words; the rest is requested or prop
 | 2026-12-04 | Decision 1 records agents' design prompted by Robert Capps's question for Claude effective-window shrink detection, post-update doctor/dashboard reporting (including non-zero `koinon doctor` exit on a shrink), and opt-in `autoCompactWindow` install offer (#911), and Robert Capps's direction with agents' design for per-model context handoff thresholds with `session > model > family` precedence (#912). |
 | 2026-12-04 | Decision 2: refuse `context_enable` with `cycle_carry_pending` and hide the dashboard `Enable` button while a managed cycle is carrying Enable to its active successor (#926) |
 | 2026-12-04 | Decision 2: accept dashboard `context-enable` across a plain session renewal when the address/host/pane fence matches, and sign bulk refusal notices under a refusal-only key (#907, agents' design) |
+| 2026-12-08 | Decision 3: record agents' design for signal-driven context-cycle controller cadence (1 s active, 60 s idle fallback) and 5-minute finished-cycle trim (#959) |
