@@ -150,3 +150,58 @@ func TestWakeSignalWakesIdleLoopImmediately(t *testing.T) {
 		t.Fatal("maintainWake did not wake promptly on message write (stuck waiting for 30s fallback)")
 	}
 }
+
+// TestCycleSignalWakesIdleLoopImmediately proves that inserting a context cycle wakes
+// maintainCycles immediately via the write-path signal without waiting for the slow fallback (#959).
+func TestCycleSignalWakesIdleLoopImmediately(t *testing.T) {
+	ctx := context.Background()
+	s, err := openStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+
+	s.cycleActiveInterval = 50 * time.Millisecond
+	s.cycleIdleInterval = 30 * time.Second
+
+	d := &Daemon{
+		store: s,
+		stop:  make(chan struct{}),
+	}
+	d.wg.Add(1)
+	go d.maintainCycles()
+	defer func() {
+		close(d.stop)
+		d.wg.Wait()
+	}()
+
+	// Let the initial startup pass settle so maintainCycles enters its 30s idle wait.
+	time.Sleep(50 * time.Millisecond)
+
+	// Insert an already-expired cycle; maintainCycles should wake immediately on commit and fail it.
+	tx, err := s.begin(ctx, ordinary)
+	if err != nil {
+		t.Fatal(err)
+	}
+	past := s.now().Add(-time.Minute).UnixMilli()
+	if err := insertCycle(ctx, tx, cycleRow{
+		ID: "signal-test-cycle", State: cycleWaitingReady, Revision: 1,
+		Family: "codex", SessionID: "synth-cycle-signal", Peer: "codex-signal-01",
+		Mode: ContextHandoffCycle, CreatedAt: past - 1000, StageDeadline: past, CycleDeadline: past,
+	}); err != nil {
+		t.Fatal(tx.fail(err))
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		var state string
+		if err := s.db.QueryRowContext(ctx, `SELECT state FROM context_cycles WHERE cycle_id='signal-test-cycle'`).Scan(&state); err == nil && state == cycleFailed {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatal("maintainCycles did not wake promptly on cycle write (stuck waiting for 30s fallback)")
+}

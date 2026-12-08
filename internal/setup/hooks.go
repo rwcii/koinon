@@ -432,14 +432,20 @@ func (e HookEnv) witness(family, conversation string) {
 }
 
 // statusExecCommand executes a simple direct absolute-path command without spawning an
-// intermediate /bin/sh process, falling back to /bin/sh -c for shell syntax (#959).
-func statusExecCommand(command string) *exec.Cmd {
-	if !strings.ContainsAny(command, "|&;<>()$`\"'*?[#~=%!{}\n\t\\") {
-		if fields := strings.Fields(command); len(fields) > 0 && filepath.IsAbs(fields[0]) {
-			return exec.Command(fields[0], fields[1:]...)
+// intermediate /bin/sh process, falling back to /bin/sh -c for shell syntax or ENOEXEC (#959).
+func statusExecCommand(command string) (*exec.Cmd, bool) {
+	if !strings.ContainsAny(command, "|&;<>()$`\"'*?[#~=%!{}\n\r\t\v\f\\") {
+		var fields []string
+		for _, part := range strings.Split(command, " ") {
+			if part != "" {
+				fields = append(fields, part)
+			}
+		}
+		if len(fields) > 0 && filepath.IsAbs(fields[0]) {
+			return exec.Command(fields[0], fields[1:]...), true
 		}
 	}
-	return exec.Command("/bin/sh", "-c", command)
+	return exec.Command("/bin/sh", "-c", command), false
 }
 
 // statusCommand runs one status-line hook. It reads at most limit+1 bytes of the input for
@@ -464,13 +470,22 @@ func statusCommand(hook string, limit int64, parse func([]byte, int64) (core.Obs
 	var signals chan os.Signal
 	if hasCommand {
 		// Claude Code runs a status-line command as `/bin/sh -c <command>`; simple absolute
-		// commands run directly to avoid an extra shell process, while shell syntax keeps
-		// `/bin/sh -c` so expansions, pipes and quoting keep their meaning.
-		child = statusExecCommand(command)
+		// commands run directly to avoid an extra shell process, falling back to `/bin/sh -c`
+		// on ENOEXEC (e.g. an executable script without a shebang) or shell syntax.
+		var direct bool
+		child, direct = statusExecCommand(command)
 		child.Stdout, child.Stderr = out, errOut
 		stdin, err := child.StdinPipe()
 		if err == nil {
 			err = child.Start()
+			if direct && errors.Is(err, syscall.ENOEXEC) {
+				child = exec.Command("/bin/sh", "-c", command)
+				child.Stdout, child.Stderr = out, errOut
+				stdin, err = child.StdinPipe()
+				if err == nil {
+					err = child.Start()
+				}
+			}
 		}
 		if err != nil {
 			child = nil

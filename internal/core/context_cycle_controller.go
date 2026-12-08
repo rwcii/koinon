@@ -1533,10 +1533,13 @@ type cycleActionKey struct{}
 // cycleTargetFromPage constructs a CycleTarget from preloaded dashboard page data without
 // per-row database queries (#931).
 func (s *Store) cycleTargetFromPage(ctx context.Context, c cycleRow, page *dashboardCycles) CycleTarget {
-	t := c.target()
 	k := Key{c.Family, c.SessionID}
+	sess, hasSess := page.sessions[k]
+	if !hasSess || c.Family == "deepseek" {
+		return s.cycleTarget(ctx, c)
+	}
+	t := c.target()
 	pin := page.pins[k]
-	sess := page.sessions[k]
 	t.Directory = sess.Directory
 	t.tools = s.hostTools(pin.tmuxPath)
 	if c.Family == "agy" || c.Family == "grok" {

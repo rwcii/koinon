@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/rwcii/koinon/internal/core"
@@ -61,6 +62,8 @@ type claudeRegistryRecord struct {
 
 type claudeRegistryCache struct {
 	path    string
+	dev     uint64
+	ino     uint64
 	size    int64
 	modTime time.Time
 	valid   bool
@@ -374,11 +377,21 @@ func (s *server) claudeActivity(session string) *core.ObservedValue {
 	var record claudeRegistryRecord
 	cachedHit := false
 	info, statErr := os.Stat(path)
+	var dev, ino uint64
+	hasStatID := false
 	if statErr == nil {
+		if st, ok := info.Sys().(*syscall.Stat_t); ok {
+			dev, ino, hasStatID = uint64(st.Dev), uint64(st.Ino), true
+		}
 		s.obs.mu.Lock()
 		cached := s.obs.claudeCache
 		s.obs.mu.Unlock()
-		if cached.valid && cached.path == path && cached.size == info.Size() && cached.modTime.Equal(info.ModTime()) {
+		// Only reuse the cached record when device, inode, size and mtime match and the
+		// file is older than 2 s, avoiding same-second mtime aliasing on same-size rewrites.
+		if cached.valid && hasStatID && cached.path == path &&
+			cached.dev == dev && cached.ino == ino &&
+			cached.size == info.Size() && cached.modTime.Equal(info.ModTime()) &&
+			s.c.Now().Sub(info.ModTime()) >= 2*time.Second {
 			record = cached.record
 			cachedHit = true
 		}
@@ -391,10 +404,12 @@ func (s *server) claudeActivity(session string) *core.ObservedValue {
 		if json.Unmarshal(data, &record) != nil {
 			return nil
 		}
-		if statErr == nil {
+		if statErr == nil && hasStatID {
 			s.obs.mu.Lock()
 			s.obs.claudeCache = claudeRegistryCache{
 				path:    path,
+				dev:     dev,
+				ino:     ino,
 				size:    info.Size(),
 				modTime: info.ModTime(),
 				valid:   true,

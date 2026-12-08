@@ -420,12 +420,25 @@ func TestSetupClaudeConfiguresTheStatusLine(t *testing.T) {
 }
 
 func TestStatusExecCommandAvoidsShellForSimpleAbsoluteCommand(t *testing.T) {
-	direct := statusExecCommand("/usr/local/bin/statusline --short")
-	if direct.Path != "/usr/local/bin/statusline" || len(direct.Args) != 2 || direct.Args[1] != "--short" {
-		t.Fatalf("expected direct exec without /bin/sh, got path=%q args=%q", direct.Path, direct.Args)
+	direct, isDirect := statusExecCommand("/usr/local/bin/statusline --short")
+	if !isDirect || direct.Path != "/usr/local/bin/statusline" || len(direct.Args) != 2 || direct.Args[1] != "--short" {
+		t.Fatalf("expected direct exec without /bin/sh, got direct=%v path=%q args=%q", isDirect, direct.Path, direct.Args)
 	}
-	shell := statusExecCommand("bash $HOME/.claude/line.sh 'quoted arg' | cat")
-	if shell.Path != "/bin/sh" || len(shell.Args) != 3 || shell.Args[1] != "-c" {
-		t.Fatalf("expected /bin/sh -c fallback for shell syntax, got path=%q args=%q", shell.Path, shell.Args)
+	shell, isDirect := statusExecCommand("bash $HOME/.claude/line.sh 'quoted arg' | cat")
+	if isDirect || shell.Path != "/bin/sh" || len(shell.Args) != 3 || shell.Args[1] != "-c" {
+		t.Fatalf("expected /bin/sh -c fallback for shell syntax, got direct=%v path=%q args=%q", isDirect, shell.Path, shell.Args)
+	}
+	// An executable script without a shebang triggers ENOEXEC on direct exec and must fall back to /bin/sh -c.
+	script := filepath.Join(t.TempDir(), "noshebang.sh")
+	if err := os.WriteFile(script, []byte("echo no-shebang-ok\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	var out, errOut bytes.Buffer
+	code := ClaudeStatus([]string{"--command", script}, strings.NewReader(`{}`), &out, &errOut, HookEnv{
+		Getenv: func(string) string { return "" },
+		Now:    time.Now,
+	})
+	if code != 0 || strings.TrimSpace(out.String()) != "no-shebang-ok" {
+		t.Fatalf("no-shebang fallback failed: code=%d out=%q err=%q", code, out.String(), errOut.String())
 	}
 }

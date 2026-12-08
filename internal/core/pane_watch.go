@@ -26,10 +26,11 @@ const (
 )
 
 const (
-	paneWatchInterval      = 5 * time.Second
-	paneProofCacheTTL      = 60 * time.Second
-	paneUnsentConfirmTicks = 2
-	paneStallThreshold     = 5 * time.Minute
+	paneWatchInterval          = 5 * time.Second
+	claudePaneFallbackInterval = 60 * time.Second
+	paneProofCacheTTL          = 60 * time.Second
+	paneUnsentConfirmTicks     = 2
+	paneStallThreshold         = 5 * time.Minute
 )
 
 type paneAlertKey struct {
@@ -70,6 +71,7 @@ type paneWatchState struct {
 	unsent         map[Key]paneUnsentSeen
 	stall          map[Key]paneStallSeen
 	proofs         map[Key]paneProofSeen
+	lastCapture    map[Key]time.Time
 	recipientFn    func(ctx context.Context, repo string) (Key, bool)
 	alertGate      func()
 	stallThreshold time.Duration
@@ -231,34 +233,29 @@ func (s *Store) paneWatchStep(ctx context.Context) {
 			}
 			var obs paneObservation
 			hookFamily := paneWatchReportsByHook(member.key.Family)
-			if hookFamily {
+			if hookFamily && !s.shouldCaptureHookFallback(member.key, now) {
 				session := Session{Family: member.key.Family, ID: member.key.ID, State: "active", WakeTarget: json.RawMessage(member.wakeTarget)}
 				view := s.sessionObservations(ctx, session)["activity"]
-				obs.busy = view.Value != nil && view.Value.State == "busy"
-			} else {
-				raw, err := s.captureWatchedPane(ctx, member)
-				if err != nil {
-					continue
-				}
-				obs = classifyPaneScreen(member.key.Family, raw)
-				if !obs.busy && obs.permissionPrompt == "" && obs.limitDialog == "" {
-					session := Session{Family: member.key.Family, ID: member.key.ID, State: "active", WakeTarget: json.RawMessage(member.wakeTarget)}
-					view := s.sessionObservations(ctx, session)["activity"]
-					obs.busy = view.Value != nil && view.Value.State == "busy"
-				}
-			}
-			roster := s.paneRosterRecipients(targets, member)
-			if hookFamily {
-				if obs.busy {
+				if view.Value != nil && view.Value.State == "busy" {
 					s.clearPaneAlert(member.key, paneAlertPermission)
 					s.clearPaneAlert(member.key, paneAlertLimitDialog)
 				}
-				s.clearUnsent(member.key)
-				s.clearPaneAlert(member.key, paneAlertUnsentInput)
-				s.clearStall(member.key)
-				s.clearPaneAlert(member.key, paneAlertUnchangedOutput)
 				continue
 			}
+			raw, err := s.captureWatchedPane(ctx, member)
+			if err != nil {
+				continue
+			}
+			if hookFamily {
+				s.recordHookFallbackCapture(member.key, now)
+			}
+			obs = classifyPaneScreen(member.key.Family, raw)
+			if !obs.busy && obs.permissionPrompt == "" && obs.limitDialog == "" {
+				session := Session{Family: member.key.Family, ID: member.key.ID, State: "active", WakeTarget: json.RawMessage(member.wakeTarget)}
+				view := s.sessionObservations(ctx, session)["activity"]
+				obs.busy = view.Value != nil && view.Value.State == "busy"
+			}
+			roster := s.paneRosterRecipients(targets, member)
 			s.evaluatePaneAlerts(ctx, now, roster, roster, member, obs)
 		}
 	}
@@ -383,6 +380,22 @@ func (s *Store) activeCycleMembers(ctx context.Context) map[Key]bool {
 		owned[Key{Family: c.Family, ID: c.SessionID}] = true
 	}
 	return owned
+}
+
+func (s *Store) shouldCaptureHookFallback(key Key, now time.Time) bool {
+	s.paneWatch.mu.Lock()
+	defer s.paneWatch.mu.Unlock()
+	last, ok := s.paneWatch.lastCapture[key]
+	return !ok || now.Sub(last) >= claudePaneFallbackInterval
+}
+
+func (s *Store) recordHookFallbackCapture(key Key, now time.Time) {
+	s.paneWatch.mu.Lock()
+	defer s.paneWatch.mu.Unlock()
+	if s.paneWatch.lastCapture == nil {
+		s.paneWatch.lastCapture = map[Key]time.Time{}
+	}
+	s.paneWatch.lastCapture[key] = now
 }
 
 func (s *Store) paneProofCached(member watchedMember, now time.Time) bool {
@@ -631,6 +644,7 @@ func (s *Store) clearMemberPaneWatch(member Key) {
 	delete(s.paneWatch.unsent, member)
 	delete(s.paneWatch.stall, member)
 	delete(s.paneWatch.proofs, member)
+	delete(s.paneWatch.lastCapture, member)
 }
 
 func (s *Store) prunePaneWatch(active map[Key]bool) {
@@ -659,6 +673,11 @@ func (s *Store) prunePaneWatch(active map[Key]bool) {
 	for k := range s.paneWatch.proofs {
 		if !active[k] {
 			delete(s.paneWatch.proofs, k)
+		}
+	}
+	for k := range s.paneWatch.lastCapture {
+		if !active[k] {
+			delete(s.paneWatch.lastCapture, k)
 		}
 	}
 }

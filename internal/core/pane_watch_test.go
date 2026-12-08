@@ -207,13 +207,13 @@ func TestPaneWatchPermissionPromptAndDedup(t *testing.T) {
 }
 
 func TestPaneWatchLimitOrModelDialog(t *testing.T) {
-	f := newPaneWatchFixture(t, "codex")
+	f := newPaneWatchFixture(t, "claude")
 	ctx := context.Background()
 
 	// Scrollback mentioning "rate limit" above an idle prompt must NOT false-positive.
 	scrollback := "Fixing rate limit handling in docs\nYou've hit your limit in test fixture\n" +
 		strings.Repeat("normal output line\n", 10) +
-		"────────\n› \x1b[2mTry something\x1b[0m\n────────\n"
+		"────────\n❯ \x1b[2mTry something\x1b[0m\n────────\n"
 	f.setScreen("%2", scrollback)
 	f.s.paneWatchStep(ctx)
 	if got := len(f.coordAlerts(t)); got != 0 {
@@ -221,11 +221,11 @@ func TestPaneWatchLimitOrModelDialog(t *testing.T) {
 	}
 
 	// Real usage-limit dialog at bottom of screen -> 1 deduplicated limit_or_model_dialog alert.
-	limitScreen := "Working...\nYou've hit your limit · resets 2pm PRIVATE-PANE-TEXT\n› 1. Switch model\n  2. Wait\n"
+	limitScreen := "Working...\nYou've hit your limit · resets 2pm PRIVATE-PANE-TEXT\n❯ 1. Switch model\n  2. Wait\n"
 	f.setScreen("%2", limitScreen)
-	f.now = f.now.Add(paneWatchInterval)
+	f.now = f.now.Add(claudePaneFallbackInterval)
 	f.s.paneWatchStep(ctx)
-	f.now = f.now.Add(paneWatchInterval)
+	f.now = f.now.Add(claudePaneFallbackInterval)
 	f.s.paneWatchStep(ctx)
 
 	alerts := f.coordAlerts(t)
@@ -237,15 +237,22 @@ func TestPaneWatchLimitOrModelDialog(t *testing.T) {
 	}
 }
 
-func TestPaneWatchSkipsHookFamilyCapture(t *testing.T) {
+func TestPaneWatchThrottlesHookFamilyCapture(t *testing.T) {
 	f := newPaneWatchFixture(t, "claude")
 	ctx := context.Background()
-	f.setScreen("%2", "Do you want to proceed?\n❯ 1. Yes\n  2. No\n")
+	f.setScreen("%2", "────────\n❯ \x1b[2mTry something\x1b[0m\n────────\n")
+	// 12 ticks of 5 s = 60 s: only the initial tick captures; the remaining 11 ticks skip capture.
+	for range 12 {
+		f.s.paneWatchStep(ctx)
+		f.now = f.now.Add(paneWatchInterval)
+	}
+	if f.captures != 1 {
+		t.Fatalf("claude pane was captured %d times over 60s, want 1 (hook-reported fallback cadence)", f.captures)
+	}
+	// After claudePaneFallbackInterval elapses, the next tick captures again as fallback.
 	f.s.paneWatchStep(ctx)
-	f.now = f.now.Add(paneWatchInterval)
-	f.s.paneWatchStep(ctx)
-	if f.captures != 0 {
-		t.Fatalf("claude pane was captured %d times, want 0 (hook-reported family)", f.captures)
+	if f.captures != 2 {
+		t.Fatalf("claude pane fallback did not capture after interval: got %d, want 2", f.captures)
 	}
 }
 

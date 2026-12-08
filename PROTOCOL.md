@@ -813,7 +813,11 @@ deadline: 15 minutes after the request, or the end of the cycle's lifetime when 
 (#467). A message, an
 acknowledgement or a peer's report advances no cycle.
 
-The controller runs once a second. Each external input holds the wake lock and is preceded
+The controller wakes immediately on context-cycle write signals, runs every 1 second while
+any cycle is active or after a step error, falls back to every 60 seconds when idle, and
+trims finished cycles every 5 minutes (the wake loop likewise wakes immediately on message
+writes, runs every 1 second while unhandled wakes are pending or after an error, and falls
+back to every 60 seconds when idle; #959). Each external input holds the wake lock and is preceded
 by its recorded intent: on a fresh idle inspection a `ready` cycle records `clear_intent`,
 clears and records `clear_received`; a proven new epoch in the same host and pane gives
 `reset_verified`; an idle inspection then records `pickup_intent`, enters pickup and records
@@ -3917,8 +3921,10 @@ name the session, at most 4 MiB are read per check, records longer than 1 MiB ar
 pieces across checks, and no conversation text is kept or sent.
 
 `koinon hook claude-status [--command COMMAND]` is the Claude Code `statusLine` command. It runs
-`COMMAND` through `/bin/sh -c` with the whole input, of which the hook itself reads at most
-1 MiB, and returns its output and exit status, or
+simple absolute-path `COMMAND` strings directly without an intermediate shell process, falling back
+to `/bin/sh -c` for shell syntax or `ENOEXEC` (for example, an executable script without a shebang),
+passing the whole input (of which the hook itself reads at most 1 MiB) and returning its output and
+exit status, or
 prints the model's display name without one, and reports the model and context of the input's
 `session_id`. `koinon setup claude` makes it the `statusLine` entry, keeping the entry's other
 fields and wrapping its previous command. The entry gets `"refreshInterval": 30`, so Claude Code

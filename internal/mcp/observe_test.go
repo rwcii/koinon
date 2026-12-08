@@ -446,4 +446,13 @@ func TestClaudeActivityCachesUnchangedRegistryFile(t *testing.T) {
 	if second == nil || second.State != "idle" {
 		t.Fatalf("second read: %+v", second)
 	}
+	// Same-size rewrite ("idle" -> "busy") within coarse mtime window must be read fresh.
+	busyPayload := fmt.Sprintf(`{"pid":4242,"sessionId":"synth-claude-1","status":"busy","statusUpdatedAt":%d,"entrypoint":"cli"}`, now-500)
+	if err := os.WriteFile(regPath, []byte(busyPayload), 0600); err != nil {
+		t.Fatal(err)
+	}
+	third := o.s.claudeActivity("synth-claude-1")
+	if third == nil || third.State != "busy" {
+		t.Fatalf("same-size rewrite served stale status: %+v", third)
+	}
 }

@@ -7,14 +7,16 @@ into a dated release section when promoted to `main`.
 
 - Reduced idle daemon CPU and database work (#959, #928, #931): the wake loop and managed
   context-cycle controller now wake immediately on write-path signals with a 60 s idle
-  fallback tick instead of polling every second; the team pane watcher skips SQLite when
-  no team monitor is subscribed, skips tmux screen capture for hook-reporting families
-  (`claude`), and caches pane host proofs between ticks; `koinon mcp` caches unchanged
-  Claude registry files and skips redundant ticks for non-polled families; the status-line
-  wrapper runs simple absolute-path commands directly without an intermediate `/bin/sh`;
-  and the dashboard Sessions page batches `contextCycleProbe` and `CycleDialogOf` reads
-  so a 50-row and a 100-row page (with 10% `waiting_prompt` rows) execute the same fixed
-  number of database reads (14).
+  fallback tick (and 5-minute cycle trim) instead of polling every second; the team pane
+  watcher skips SQLite when no team monitor is subscribed, throttles tmux fallback screen
+  capture for hook-reporting families (`claude`) from 5 s to 60 s while keeping hook-first
+  delivery and fallback alerts intact, and caches pane host proofs for 60 s between ticks;
+  `koinon mcp` caches unchanged Claude registry records (keyed by device, inode, size, and
+  mtime older than 2 s) and skips redundant ticks for non-polled families; the status-line
+  wrapper runs simple absolute-path commands directly without an intermediate `/bin/sh`
+  (falling back to `/bin/sh -c` on `ENOEXEC` or shell syntax); and the dashboard Sessions
+  page batches `contextCycleProbe` and `CycleDialogOf` reads so a 50-row and a 100-row page
+  (with 10% `waiting_prompt` rows) execute the same fixed number of database reads (14).
 
 ## 2026-12-08 — Unattended agents: board hooks, Grok reliability, sub-agent safety, and card checks
 
