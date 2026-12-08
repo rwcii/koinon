@@ -1409,9 +1409,7 @@ func (s *Store) Register(ctx context.Context, r Registration) (Session, error) {
 	if err := tx.Commit(); err != nil {
 		return Session{}, err
 	}
-	if result.HoldsAddress {
-		s.signalWake()
-	}
+	s.signalWake()
 	if !existed || !wasActive {
 		s.pruneMonitorMemoryForSession(Key{r.Family, r.ID}, "", newToken, true)
 	} else if oldRepo != common {
@@ -1547,6 +1545,9 @@ func (s *Store) Mutate(ctx context.Context, r Mutation, retire bool) (Session, e
 	}
 	if err := tx.Commit(); err != nil {
 		return Session{}, err
+	}
+	if !retire && (!current.HoldsAddress && result.HoldsAddress || current.State != "active") {
+		s.signalWake()
 	}
 	if retire {
 		delete(s.wake.lastAgyNotice, Key{r.Family, r.ID})

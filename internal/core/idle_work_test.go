@@ -170,6 +170,63 @@ func TestWakeSignalWakesIdleLoopImmediately(t *testing.T) {
 	}
 }
 
+func TestWakeSignalWakesOnExpiredReRegister(t *testing.T) {
+	ctx := context.Background()
+	s, err := openStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+
+	sender := join(t, s, "codex", "synth-rereg-sender", "")
+	receiver := join(t, s, "codex", "synth-rereg-receiver", "")
+	if _, err := s.Send(ctx, Key{sender.Family, sender.ID}, receiver.Name, "waiting for re-register"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.ExecContext(ctx, `UPDATE sessions SET expires_at=1 WHERE family=? AND id=?`, receiver.Family, receiver.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	woke := make(chan Key, 4)
+	s.wake.send = func(_ context.Context, target Session, _ string) wakeResult {
+		woke <- Key{target.Family, target.ID}
+		return wakeResult{State: "notified"}
+	}
+	s.wakeActiveInterval = 50 * time.Millisecond
+	s.wakeIdleInterval = 30 * time.Second
+
+	d := &Daemon{
+		store:    s,
+		stop:     make(chan struct{}),
+		wakePass: s.wakeStep,
+	}
+	d.wg.Add(1)
+	go d.maintainWake()
+	defer func() {
+		close(d.stop)
+		d.wg.Wait()
+	}()
+
+	time.Sleep(50 * time.Millisecond)
+
+	if _, err := s.Register(ctx, Registration{
+		Family:     receiver.Family,
+		ID:         receiver.ID,
+		Directory:  receiver.Directory,
+		TTLSeconds: 3600,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case got := <-woke:
+		if got != (Key{receiver.Family, receiver.ID}) {
+			t.Fatalf("woke unexpected target %+v", got)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("maintainWake did not wake promptly on expired session re-register")
+	}
+}
+
 func TestCycleSignalWakesIdleLoopImmediately(t *testing.T) {
 	ctx := context.Background()
 	s, err := openStore(t.TempDir())
