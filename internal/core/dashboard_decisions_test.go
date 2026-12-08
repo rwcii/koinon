@@ -35,6 +35,25 @@ func cardOf(t *testing.T, body, reference string) string {
 	return body[start : start+end]
 }
 
+func TestDecisionVerdictFormFitsShownReview(t *testing.T) {
+	parallelTest(t)
+	d, root := startTestDaemon(t)
+	client := newActionClient(t, d, root)
+	peer := join(t, d.store, "claude", "synthetic-form-fit", "")
+	mustCreate(t, d.store, Key{"claude", peer.ID}, "F-1", decisionFields("Fit the form", "decision"))
+	form := url.Values{
+		"reference":       {"F-1"},
+		"revision":        {"1"},
+		"note":            {strings.Repeat("<", decisionNoteLimit)},
+		"review_by":       {strings.Repeat("<", decisionRecipientLimit)},
+		"review_revision": {"0"},
+		"review_result":   {strings.Repeat("<", decisionReviewResultLimit)},
+	}
+	if got := client.do("decision-approve", form); got != "stale_revision" {
+		t.Fatalf("form: %s", got)
+	}
+}
+
 func TestDecisionBoard(t *testing.T) {
 	parallelTest(t)
 	d, root := startTestDaemon(t)

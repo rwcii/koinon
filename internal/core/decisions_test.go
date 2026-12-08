@@ -711,6 +711,21 @@ func TestDecisionCardChecks(t *testing.T) {
 	}
 }
 
+func TestDecisionAuthorSuccessorDoesNotReview(t *testing.T) {
+	parallelTest(t)
+	f := newVerdictFixture(t)
+	s, ctx := f.s, context.Background()
+	made := mustCreate(t, s, f.holderKey, "S-1", decisionFields("Synthetic card", "decision"))
+	self := DecisionReview{By: f.other.Name, Revision: made.Revision, Result: "The facts match the code."}
+	if _, err := s.DecisionEdit(ctx, f.otherKey, "S-1", made.Revision, DecisionFields{Review: &self}); refusalCode(err) != "invalid_request" || !strings.Contains(err.Error(), "the author does not review their own card") {
+		t.Fatalf("successor review: %v", err)
+	}
+	full := DecisionReview{By: f.peer.Name, Revision: made.Revision, Result: "The facts match the code."}
+	if _, err := s.DecisionEdit(ctx, f.peerKey, "S-1", made.Revision, DecisionFields{Review: &full}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestDecisionReviewEditKeepsVerdict(t *testing.T) {
 	parallelTest(t)
 	s, _ := testStore(t)

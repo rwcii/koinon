@@ -153,7 +153,8 @@ options can follow at the end, under **Other options:**.
   some of those, means not reviewed. An edit that changes the card text or its commands
   clears the stored review. A complete review changes no other field. A review edit that sets no other
   field does not reopen the card or change its revision. review.by is the caller's peer name,
-  and the author does not review their own card. File the card at once, then set review with
+  and the author does not review their own card. A later session of the author's participant
+  is that author. File the card at once, then set review with
   decision_edit after the cold read. review.revision names the revision of the text that
   was read.
 - Recommendation: the heading "## Recommendation:" and the action in one line, then in this

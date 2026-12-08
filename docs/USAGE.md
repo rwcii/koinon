@@ -466,7 +466,8 @@ reviewed. A partial review is not reviewed. An edit that changes the card text o
 commands clears the stored review. A complete review changes no other field. An edit that
 changes only order or recipients leaves a stored review in place. A review edit that
 sets no other field does not reopen the card or change its revision. `review.by` is the
-caller's peer name, and the author does not review their own card. `review.revision` names
+caller's peer name, and the author does not review their own card. A later session of the
+author's participant is that author. `review.revision` names
 the current revision. The literal `none` is not an earlier card. `prior` returns at most 16
 approved recommendations. A token in `changes` is an earlier card only when an approved card
 has that reference. A record name that is not a card reference adds nothing.

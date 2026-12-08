@@ -509,8 +509,9 @@ func decisionAccepted(code string) bool {
 const decisionCountQuery = `SELECT COALESCE(SUM(state='active' AND kind!='fyi'),0),COALESCE(SUM(state='returned'),0),
 	COALESCE(SUM(state='in_progress'),0),COALESCE(SUM(state='active' AND kind='fyi'),0),COALESCE(SUM(state='archived'),0) FROM decision_items`
 
-// decisionFormLimit fits a 4 KiB note, percent-encoded, with the other fields.
-const decisionFormLimit = 3*decisionNoteLimit + 4096
+// decisionFormLimit fits a 4 KiB note and the review fields, each percent-encoded,
+// with 4 KiB for the csrf token, reference, revision, cursor and back fields.
+const decisionFormLimit = 3*decisionNoteLimit + 3*(decisionRecipientLimit+decisionReviewResultLimit) + 4096
 
 // decisionActions adds the maintainer's verdicts (#206, chunk 02; #537): Approve, Decline and
 // Provide feedback on a decision item, Completed, Declined and Provide feedback on a task, and

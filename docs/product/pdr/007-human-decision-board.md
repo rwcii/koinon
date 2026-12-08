@@ -490,7 +490,8 @@ one that sets an incomplete review, leaves a stored review in place. A complete 
 changes no other field. A complete review edit that sets no other field does not
 supersede a verdict, reopen the card, or change its revision, and it queues no remote
 changed notice. `review.by` is the caller's peer name (ADR 001). The author does not review their own card (agents' design, sprint
-chunk 03), so a complete review is a later edit by another peer. `review.revision` names
+chunk 03), so a complete review is a later edit by another peer. A later session of the
+author's participant is that author. `review.revision` names
 the current revision. `prior` returns at most 16 approved recommendations. References in `changes` may
 be separated by spaces, commas, semicolons or new lines. A token is an earlier card only
 when an approved card has that reference. A record name that is not a card reference adds
@@ -517,7 +518,15 @@ text are the agents' design for it. Robert Capps accepted the sprint scope on 20
 `docs/sprints/2026-12-06-unattended-agents/decision.md`. The preparation method in the card
 skill is the agents' design in sprint chunk 03 for #956, under that same scope. The rule
 that the author does not review their own card is that same design, not ADR 001. ADR 001
-requires `review.by` to be the caller. Koinon
+requires `review.by` to be the caller. The checks on how a review is written are agents'
+design, 2026-12-08, not the maintainer's words: a complete review on create is refused; a
+complete review that sets another field is refused; `review.revision` must name the current
+revision; an incomplete review-only edit is refused. Each one keeps the review on the exact
+text that was read. A later session of the author's participant is that author, as a
+withdrawal by that participant is (#504). The dashboard refuses a verdict when the review
+the page showed differs. That extends Decision 2, which says a concurrent edit cannot make
+a verdict apply to unseen text. Decision 2's snapshot does not include `review`, so this
+extension is agents' design. Koinon
 can check that the fields are present. It cannot prove that `changes` of `none` is true.
 Recipients stay Decision 4.
 
@@ -527,6 +536,10 @@ Recipients stay Decision 4.
 | ----------- | ----------- | ------------ |
 | Hold the card until the review is done | Do not file until the cold read is finished | PDR 005, Decision 5: file at once, and continue other work. The review is a revision. |
 | Refuse `changes` of `none` without proof | Reject a card that claims no earlier decision | Koinon cannot see every record. The review reads the facts. |
+| Store a complete review on create | The author would review their own card | The review is a later edit by another peer. |
+| Let a review change other fields | The review would name text the edit replaces | A complete review changes no other field. |
+| Let the author's next session review the card | That session is the same participant | The cold read is by another peer. |
+| Ignore a review change on the verdict form | The verdict could apply to a review the page did not show | Decision 2: a concurrent edit cannot apply to unseen text. |
 
 ### Rationale
 
@@ -575,3 +588,4 @@ blocks, which the maintainer copies into a terminal, hold printable ASCII only. 
 | 2026-12-07 | Decision 5: a review-only edit keeps the revision. `review.by` is the caller's peer name (ADR 001). The author does not review their own card (agents' design, sprint chunk 03) |
 | 2026-12-08 | Decision 5: a complete review on create is refused. A review-only edit that is not complete is refused. A get over the link omits `changes` and `review` |
 | 2026-12-08 | Decision 5: a complete review changes no other field. An order or recipient edit leaves a stored review. A review-only edit queues no remote changed notice. The dashboard verdict form sends the review it showed. The signed digest's field list is unchanged |
+| 2026-12-08 | Decision 5: the review-write refusals and the dashboard review check are agents' design. A later session of the author's participant is that author |

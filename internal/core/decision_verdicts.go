@@ -933,9 +933,9 @@ const (
 )
 
 // authorParticipantOf returns the caller's participant identity, or "" for a plain peer.
-func authorParticipantOf(ctx context.Context, tx *sql.Tx, caller Key) (string, error) {
+func authorParticipantOf(ctx context.Context, q querier, caller Key) (string, error) {
 	var identity string
-	err := tx.QueryRowContext(ctx, `SELECT `+participantIdentity+` FROM sessions s WHERE s.family=? AND s.id=? AND `+participantSession,
+	err := q.QueryRowContext(ctx, `SELECT `+participantIdentity+` FROM sessions s WHERE s.family=? AND s.id=? AND `+participantSession,
 		caller.Family, caller.ID).Scan(&identity)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil

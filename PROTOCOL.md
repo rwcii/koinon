@@ -2702,7 +2702,8 @@ of items. Reads move no inbox read or acknowledgement marker and no memory curso
   `0-9` and `-`, unique), `title` (1–256 bytes), `kind` (`decision`, `task` or `fyi`, #537), optional
   `order` (integer), `where` (256 bytes), `agent_text` (8 KiB), `context` (16 KiB),
   `recommendation` (8 KiB), `changes` (1024 bytes: earlier card references, record decisions,
-  or the literal `none`), `review` (`by`, `revision` and `result`), `commands` (at most 8) and
+  or the literal `none`), `review` (`by` at most 256 bytes, `revision`, and `result` at most
+  1024 bytes; no control characters), `commands` (at most 8) and
   `recipients` (at most 32 names of at
   most 256 bytes), and `key` (1–256 bytes) with `deadline`. A `decision` or `task` create with
   an empty `context` is `context_required`. An empty `changes` is `changes_required`. An `fyi`
@@ -2737,7 +2738,8 @@ of items. Reads move no inbox read or acknowledgement marker and no memory curso
   a complete review is `invalid_request` and leaves a stored review in place. An edit that
   changes only `order` or `recipients` and sets an incomplete review leaves a stored review in
   place. A complete `review` is set with
-  `decision_edit` by a peer other than the author and changes no other field. `review.by` must be that caller's peer name
+  `decision_edit` by a peer other than the author and changes no other field. A later session
+  of the author's participant is that author. `review.by` must be that caller's peer name
   (`invalid_request` otherwise, including a review on create and a review by the author).
   `review.revision` must name the current revision. A review-only edit queues no remote changed notice.
 - `POST /v1/decisions/list` takes `caller`, `filter` (`waiting`: active `decision` and
@@ -3702,11 +3704,13 @@ from elsewhere. Peer message bodies appear here, escaped, and nowhere else outsi
   - `decision-approve` (Approve), `decision-decline` (Decline) and `decision-feedback` (Provide
     feedback) on a `decision` item; `decision-complete` (Completed), `decision-decline`
     (Declined) and `decision-feedback` on a `task`; `decision-acknowledge` (Acknowledge) on an
-    `fyi` item (`reference`, `revision`, `note`, required for feedback): the maintainer's
-    verdict on the revision the page showed (see Decision items, #537). The form takes up to
-    3 × 4,096 + 4,096 bytes. The verdict is the maintainer's instruction and approval (PDR 005,
+    `fyi` item (`reference`, `revision`, `review_by`, `review_revision`, `review_result`,
+    `note`, required for feedback): the maintainer's
+    verdict on the revision and review the page showed (see Decision items, #537). The form takes up to
+    3 × 4,096 + 3 × (256 + 1,024) + 4,096 bytes. The verdict is the maintainer's instruction and approval (PDR 005,
     Decision 3). The notices are `decision_approved`, `decision_declined`, `decision_feedback`,
-    `decision_completed` and `decision_acknowledged`; refusals are `stale_revision`,
+    `decision_completed` and `decision_acknowledged`; refusals are `stale_revision` (another
+    revision, or a review that differs from the card),
     `decided`, `invalid_verdict`, `feedback_required` and `hidden_command`. The board's title
     names this computer, by its link name or, without one, its host name; the list refresh
     carries the title, so a changed link name reaches the heading and the tab title as well as

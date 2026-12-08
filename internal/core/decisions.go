@@ -562,7 +562,7 @@ func normalizeReview(review *DecisionReview) (DecisionReview, bool, error) {
 	return DecisionReview{By: by, Revision: review.Revision, Result: result}, true, nil
 }
 
-func reviewCaller(ctx context.Context, q querier, caller Key, item DecisionItem, by string) error {
+func reviewCaller(ctx context.Context, q querier, caller Key, id int64, item DecisionItem, by string) error {
 	reviewer, err := peerOf(ctx, q, caller.Family, caller.ID)
 	if err != nil {
 		return err
@@ -571,6 +571,21 @@ func reviewCaller(ctx context.Context, q querier, caller Key, item DecisionItem,
 		return decisionInvalid("review.by", "must be the caller's peer name")
 	}
 	if caller.Family == item.AuthorFamily && reviewer == item.AuthorName {
+		return decisionInvalid("review.by", "the author does not review their own card")
+	}
+	// A later session of the author's participant is that author (#504).
+	participant, err := authorParticipantOf(ctx, q, caller)
+	if err != nil {
+		return err
+	}
+	if participant == "" {
+		return nil
+	}
+	var author string
+	if err := q.QueryRowContext(ctx, `SELECT author_participant FROM decision_items WHERE id=?`, id).Scan(&author); err != nil {
+		return err
+	}
+	if author != "" && participant == author {
 		return decisionInvalid("review.by", "the author does not review their own card")
 	}
 	return nil
@@ -833,7 +848,7 @@ func (s *Store) DecisionEdit(ctx context.Context, caller Key, reference string, 
 			if review.Revision != item.Revision {
 				return DecisionItem{}, decisionInvalid("review.revision", "must name the revision of the card text this review read")
 			}
-			if err := reviewCaller(ctx, tx.Tx, caller, item, review.By); err != nil {
+			if err := reviewCaller(ctx, tx.Tx, caller, id, item, review.By); err != nil {
 				return DecisionItem{}, err
 			}
 			item.Review = review
