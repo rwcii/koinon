@@ -11,10 +11,12 @@ An unsent wake is sent again or reported as failed. A Grok permission dialog rai
 ## Work
 
 1. `internal/core/wake_grok.go`: after Enter, check that the notice left the input box. If not,
-   send Enter again, or Tab then Enter when the footer shows `accept suggestion`; stop after a
-   3 tries; report a still-unsent wake as a failed delivery with a reason and a
-   pane alert for the team lead. Start from `fix/932-grok-wake-unsent` (259174c9) and change
-   its ghost-suggestion rule so that Koinon's own unsent notice is not read as an empty box.
+   re-check that no approval dialog or running turn appeared and retry Enter only (no Tab, per
+   the 2026-12-07 board amendment recorded in PDR 002, Decision 1), up to 3 total attempts; on
+   3-try failure, try to clear the unsent notice with C-u when the pane is not in a mode, and
+   report a still-unsent wake as a failed delivery with a reason and a pane alert for the team
+   lead. Start from `fix/932-grok-wake-unsent` (259174c9) and change its ghost-suggestion rule
+   so that Koinon's own unsent notice is not read as an empty box.
 2. `internal/core/cycle_grok.go`: `grokDialog` finds both auto-review forms (fixtures from the
    #954 captures).
 3. #953: check whether Grok auto-review reads a project or user instruction. If it does, setup

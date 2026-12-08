@@ -98,6 +98,9 @@ func wakeNotice(batch wakeBatch) string {
 	// adding instructions; the only information here is the inbox and sequence range.
 	family, _ := json.Marshal(batch.Session.Family)
 	id, _ := json.Marshal(batch.Session.ID)
+	if batch.Target.Family == "grok" || batch.Session.Family == "grok" {
+		return fmt.Sprintf("Koinon inbox %s:%s has waiting sequence range %d-%d. Read your Koinon inbox and do the work that its messages ask for.", family, id, batch.First, batch.Last)
+	}
 	return fmt.Sprintf("Koinon inbox %s:%s has waiting sequence range %d-%d. Read your Koinon inbox.", family, id, batch.First, batch.Last)
 }
 
@@ -259,18 +262,31 @@ func (s *Store) recordWake(ctx context.Context, b wakeBatch, result wakeResult, 
 		due, later := s.dueArgs()
 		args = append(args, due, later, offer)
 	}
-	_, err = tx.ExecContext(ctx, `UPDATE messages AS m SET delivery_state=?,delivery_updated_at=?,
- delivery_reason=CASE WHEN ?=1 THEN '' WHEN wake_notices>0 AND delivery_reason='' THEN 'not_read' ELSE delivery_reason END,
+	res, err := tx.ExecContext(ctx, `UPDATE messages AS m SET delivery_state=?,delivery_updated_at=?,
+ delivery_reason=CASE WHEN ?='failed' THEN ? WHEN ?=1 THEN '' WHEN wake_notices>0 AND delivery_reason='' THEN 'not_read' ELSE delivery_reason END,
  wake_reason=?,wake_attempts=?,wake_notices=wake_notices+?,
- wake_next_at=CASE WHEN ?=0 THEN ? WHEN wake_notices=0 THEN ? WHEN wake_notices=1 THEN ? WHEN wake_notices=2 THEN ? ELSE ? END
+ wake_next_at=CASE WHEN ?='failed' THEN 0 WHEN ?=0 THEN ? WHEN wake_notices=0 THEN ? WHEN wake_notices=1 THEN ? WHEN wake_notices=2 THEN ? ELSE ? END
  WHERE recipient_family=? AND recipient_id=? AND seq BETWEEN ? AND ?
  AND seq>(SELECT max(acked_through,read_through) FROM sessions WHERE family=? AND id=?) AND `+marked,
-		append([]any{result.State, now, reached, result.Reason, attempts, reached,
-			reached, now + delay.Milliseconds(), now + readWait(1).Milliseconds(), now + readWait(2).Milliseconds(),
+		append([]any{result.State, now, result.State, result.Reason, reached, result.Reason, attempts, reached,
+			result.State, reached, now + delay.Milliseconds(), now + readWait(1).Milliseconds(), now + readWait(2).Milliseconds(),
 			now + readWait(3).Milliseconds(), now + readWait(4).Milliseconds(),
 			b.Session.Family, b.Session.ID, b.First, b.Last, b.Session.Family, b.Session.ID}, args...)...)
 	if err != nil {
 		return tx.fail(err)
+	}
+	if result.State == "failed" {
+		if updated, _ := res.RowsAffected(); updated > 0 {
+			recipient := b.Session.Name
+			if isParticipantID(b.Session.ID) {
+				recipient = b.Session.ID[len(participantPrefix):]
+			}
+			body := fmt.Sprintf("Koinon: Wake notice for %s (seq %d-%d) failed (%s). Delivery state: failed.",
+				recipient, b.First, b.Last, result.Reason)
+			if err = s.noticeMaintainer(ctx, tx, now, body); err != nil {
+				return tx.fail(err)
+			}
+		}
 	}
 	return tx.Commit()
 }
@@ -401,7 +417,7 @@ func (s *Store) deliverWake(ctx context.Context, key Key) error {
 	if send != nil {
 		result = send(ctx, b.Target, notice)
 	}
-	if result.State != "waiting" && result.State != "notified" && result.State != "uncertain" {
+	if result.State != "waiting" && result.State != "notified" && result.State != "uncertain" && result.State != "failed" {
 		result = wakeResult{"uncertain", "invalid_adapter_result"}
 	}
 
@@ -427,7 +443,7 @@ func (s *Store) submitWake(ctx context.Context, key Key, offer bool) (string, er
 	if send != nil {
 		result = send(ctx, b.Target, notice)
 	}
-	if result.State != "waiting" && result.State != "notified" && result.State != "uncertain" {
+	if result.State != "waiting" && result.State != "notified" && result.State != "uncertain" && result.State != "failed" {
 		result = wakeResult{"uncertain", "invalid_adapter_result"}
 	}
 	if err = s.recordWake(ctx, *b, result, attempts, offer); err != nil {

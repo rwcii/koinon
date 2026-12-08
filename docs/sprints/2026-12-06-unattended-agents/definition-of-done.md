@@ -82,10 +82,13 @@ The text in view at each event, and its check:
 ## Grok runs alone (chunk 04; acceptance 4)
 
 - Grok wake fixture (synthetic screens built from the 2026-12-06 captures on #932): the notice
-  is in the input box with the `accept suggestion` footer after Enter. The wake sends Tab, then
-  Enter, checks again, and stops after 3 tries. A wake that is still unsent is a failed
-  delivery with a reason, and the team lead gets a pane alert. The idle check does not treat
-  Koinon's own unsent notice as an empty box.
+  is in the input box with the `accept suggestion` footer after Enter. The wake re-checks that
+  no dialog or running turn appeared, retries Enter only (no Tab, per the 2026-12-07 board
+  amendment recorded in PDR 002, Decision 1), checks again, and stops after 3 total attempts.
+  A wake that is still unsent tries to clear the box with C-u when the pane is not in a mode,
+  records a failed delivery with a reason (`pane_wake_unsent`) and a maintainer notice, and
+  sends the team lead an `unsent_input` pane alert. The idle check does not treat Koinon's own
+  unsent notice as an empty box.
 - `grokDialog` finds both auto-review forms from the #954 captures ("blocked this action" with
   3 options and "can't approve this action on its own" with 4), and `classifyGrokPane` reports
   a `permission_prompt` with the command text.

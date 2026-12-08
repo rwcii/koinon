@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -111,7 +112,7 @@ func (s *Store) wakeGrok(ctx context.Context, session Session, notice string) wa
 		}
 		return waiting(tmuxReason(err, "grok_target_unavailable"))
 	}
-	screen, err := h.tmux(ctx, socket, "capture-pane", "-p", "-t", pane)
+	screen, err := h.tmux(ctx, socket, "capture-pane", "-p", "-e", "-t", pane)
 	if err != nil {
 		return waiting(tmuxReason(err, "grok_target_unavailable"))
 	}
@@ -124,9 +125,6 @@ func (s *Store) wakeGrok(ctx context.Context, session Session, notice string) wa
 		}
 		return waiting(tmuxReason(err, "grok_target_unavailable"))
 	}
-	// The fixed notice as literal keys, then Enter: nothing else reaches the pane. A failure
-	// before Enter has its own reason, so the delivery record shows that no Enter was sent and
-	// that typed text can stay in the input box (#842).
 	if _, err := h.tmux(ctx, socket, "send-keys", "-t", pane, "-l", notice); err != nil {
 		return uncertain("pane_enter_not_sent")
 	}
@@ -136,14 +134,93 @@ func (s *Store) wakeGrok(ctx context.Context, session Session, notice string) wa
 	if _, err := h.tmux(ctx, socket, "send-keys", "-t", pane, "Enter"); err != nil {
 		return uncertain("pane_submission_unconfirmed")
 	}
-	for attempt := 0; attempt < 5; attempt++ {
-		time.Sleep(100 * time.Millisecond)
-		screen, err = h.tmux(ctx, socket, "capture-pane", "-p", "-J", "-t", pane)
-		if err == nil && grokSubmitted(screen, notice) {
+	const maxSubmitTries = 3
+	wantNotice := normalizeGrokComposerText(notice)
+	for try := 1; try <= maxSubmitTries; try++ {
+		for attempt := 0; attempt < 5; attempt++ {
+			time.Sleep(100 * time.Millisecond)
+			screen, err = h.tmux(ctx, socket, "capture-pane", "-p", "-J", "-t", pane)
+			if err == nil && grokSubmitted(screen, notice) {
+				return accepted()
+			}
+		}
+		if try == maxSubmitTries {
+			break
+		}
+		fresh, freshErr := h.tmux(ctx, socket, "capture-pane", "-p", "-J", "-t", pane)
+		if freshErr != nil {
+			continue
+		}
+		screen = fresh
+		if grokSubmitted(fresh, notice) {
 			return accepted()
+		}
+		if grokHasDialogOrRunningTurn(fresh) {
+			return uncertain("pane_submission_unconfirmed")
+		}
+		raw, _, _, found := grokComposerRaw(fresh)
+		if !found || normalizeGrokComposerText(raw) != wantNotice {
+			continue
+		}
+		if err := checkPaneMode(ctx, h, socket, pane); err != nil {
+			return uncertain("pane_submission_unconfirmed")
+		}
+		if _, err := h.tmux(ctx, socket, "send-keys", "-t", pane, "Enter"); err != nil {
+			return uncertain("pane_submission_unconfirmed")
+		}
+	}
+	if err == nil {
+		if raw, _, _, found := grokComposerRaw(screen); found && normalizeGrokComposerText(raw) == wantNotice && !grokHasDialogOrRunningTurn(screen) {
+			if checkPaneMode(ctx, h, socket, pane) == nil {
+				_, _ = h.tmux(ctx, socket, "send-keys", "-t", pane, "C-u")
+			}
+			s.emitGrokUnsentWakeAlert(ctx, session, notice)
+			return wakeResult{State: "failed", Reason: "pane_wake_unsent"}
 		}
 	}
 	return uncertain("pane_submission_unconfirmed")
+}
+
+func grokHasDialogOrRunningTurn(screen string) bool {
+	if grokDialog(readCodexScreen(screen)).dialog.Digest != "" {
+		return true
+	}
+	for _, line := range strings.Split(screen, "\n") {
+		plain, _ := sgrText(line)
+		if grokRunning(plain) {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *Store) emitGrokUnsentWakeAlert(ctx context.Context, session Session, notice string) {
+	if session.Repository == "" {
+		return
+	}
+	member := watchedMember{
+		key:        Key{Family: session.Family, ID: session.ID},
+		peer:       session.Name,
+		address:    session.Address,
+		holdsAddr:  session.HoldsAddress,
+		repository: session.Repository,
+	}
+	var targets []Key
+	for _, r := range s.paneAlertRecipients(ctx, session.Repository) {
+		if !isPaneAlertRecipient(member, r) {
+			targets = append(targets, r)
+		}
+	}
+	recipients := s.paneRosterRecipients(targets, member)
+	if len(recipients) == 0 {
+		return
+	}
+	now := s.now()
+	digest := paneDigest(notice)
+	summary := "Grok wake notice stayed unsent in the input box after 3 tries."
+	for _, recipient := range recipients {
+		_ = s.deliverPaneAlert(ctx, now, recipient, member, paneAlertUnsentInput, digest, summary, false, "")
+	}
 }
 
 // hostTools are the store's process and tmux readers, for pane proof and cycle adapters. Its
@@ -239,29 +316,92 @@ func provenPane(ctx context.Context, h hostTools, pid, start int64, socket, pane
 	return panePID, nil
 }
 
-// grokComposer reads Grok's input box: the last line that starts with the box border and the
-// prompt mark, and every bordered continuation line below it up to the bottom border. It
-// returns the box's text, the lines below the box, and whether a box was found.
-func grokComposer(screen string) (text string, below []string, found bool) {
+func grokHasAcceptSuggestion(below []string) bool {
+	for _, line := range below {
+		if strings.Contains(strings.ToLower(line), "accept suggestion") {
+			return true
+		}
+	}
+	return false
+}
+
+func grokGhostSuggestion(below []string) bool {
+	hasSuggestion := false
+	for _, line := range below {
+		lower := strings.ToLower(line)
+		if strings.Contains(lower, "enter:send") || strings.Contains(lower, "enter:queue") {
+			return false
+		}
+		if strings.Contains(lower, "accept suggestion") {
+			hasSuggestion = true
+		}
+	}
+	return hasSuggestion
+}
+
+func normalizeGrokComposerText(s string) string {
+	return strings.Join(strings.Fields(s), " ")
+}
+
+func isKoinonWakeNoticeText(s string) bool {
+	return strings.HasPrefix(normalizeGrokComposerText(s), "Koinon inbox ")
+}
+
+func grokComposerRaw(screen string) (text string, below []string, undimmed bool, found bool) {
 	lines := strings.Split(strings.TrimRight(screen, "\n"), "\n")
 	for i := len(lines) - 1; i >= 0; i-- {
-		rest, ok := strings.CutPrefix(strings.TrimSpace(lines[i]), "│ ❯")
-		if !ok {
+		plainLine, _ := sgrText(lines[i])
+		if !strings.HasPrefix(strings.TrimSpace(plainLine), "│ ❯") {
 			continue
 		}
-		parts := []string{strings.TrimSpace(strings.TrimSuffix(rest, "│"))}
+		afterMark := lines[i]
+		if idx := strings.Index(afterMark, "❯"); idx >= 0 {
+			afterMark = afterMark[idx+len("❯"):]
+		}
+		if idx := strings.LastIndex(afterMark, "│"); idx >= 0 {
+			afterMark = afterMark[:idx]
+		}
+		firstText, firstUndimmed := sgrText(afterMark)
+		parts := []string{strings.TrimSpace(firstText)}
+		anyUndimmed := firstUndimmed
 		j := i + 1
 		for ; j < len(lines); j++ {
-			line := strings.TrimSpace(lines[j])
-			continuation, ok := strings.CutPrefix(line, "│")
-			if !ok {
+			pLine, _ := sgrText(lines[j])
+			if !strings.HasPrefix(strings.TrimSpace(pLine), "│") {
 				break
 			}
-			parts = append(parts, strings.TrimSpace(strings.TrimSuffix(continuation, "│")))
+			contRaw := lines[j]
+			if idx := strings.Index(contRaw, "│"); idx >= 0 {
+				contRaw = contRaw[idx+len("│"):]
+			}
+			if idx := strings.LastIndex(contRaw, "│"); idx >= 0 {
+				contRaw = contRaw[:idx]
+			}
+			contText, contUndimmed := sgrText(contRaw)
+			parts = append(parts, strings.TrimSpace(contText))
+			if contUndimmed {
+				anyUndimmed = true
+			}
 		}
-		return strings.TrimSpace(strings.Join(parts, "\n")), lines[j:], true
+		var plainBelow []string
+		for _, b := range lines[j:] {
+			pb, _ := sgrText(b)
+			plainBelow = append(plainBelow, pb)
+		}
+		return strings.TrimSpace(strings.Join(parts, "\n")), plainBelow, anyUndimmed, true
 	}
-	return "", nil, false
+	return "", nil, false, false
+}
+
+func grokComposer(screen string) (text string, below []string, found bool) {
+	joined, belowLines, undimmed, ok := grokComposerRaw(screen)
+	if !ok {
+		return "", nil, false
+	}
+	if !undimmed && grokGhostSuggestion(belowLines) && !isKoinonWakeNoticeText(joined) {
+		return "", belowLines, true
+	}
+	return joined, belowLines, true
 }
 
 // grokRunning reports whether a line is Grok's running-turn status: a spinner glyph (a
@@ -284,7 +424,8 @@ func grokIdle(screen string) bool {
 		return false
 	}
 	for _, line := range strings.Split(screen, "\n") {
-		if grokRunning(line) {
+		plain, _ := sgrText(line)
+		if grokRunning(plain) {
 			return false
 		}
 	}
@@ -296,16 +437,41 @@ func grokIdle(screen string) bool {
 	return true
 }
 
+var grokTrailingClock = regexp.MustCompile(`\s{2,}\d{1,2}:\d{2}(?:\s*[AP]M)?\s*$`)
+
 // grokSubmitted reports whether the notice left the input box as a submitted prompt: the
-// box is empty and a transcript line above it shows the prompt mark and the notice.
+// box is empty and a transcript block above it (single-line or wrapped by Grok's TUI)
+// shows the prompt mark and the notice.
 func grokSubmitted(screen, notice string) bool {
 	text, _, found := grokComposer(screen)
 	if !found || text != "" {
 		return false
 	}
-	for _, line := range strings.Split(screen, "\n") {
-		line = strings.TrimSpace(line)
-		if !strings.HasPrefix(line, "│") && strings.HasPrefix(line, "❯ "+notice) {
+	want := normalizeGrokComposerText(notice)
+	lines := strings.Split(strings.TrimRight(screen, "\n"), "\n")
+	for i := 0; i < len(lines); i++ {
+		plain, _ := sgrText(lines[i])
+		trimmed := strings.TrimSpace(plain)
+		if strings.HasPrefix(trimmed, "│") || !strings.HasPrefix(trimmed, "❯ ") {
+			continue
+		}
+		first := grokTrailingClock.ReplaceAllString(strings.TrimPrefix(trimmed, "❯ "), "")
+		parts := []string{strings.TrimSpace(first)}
+		for j := i + 1; j < len(lines); j++ {
+			nextPlain, _ := sgrText(lines[j])
+			nextTrim := strings.TrimSpace(nextPlain)
+			if nextTrim == "" {
+				break
+			}
+			if strings.HasPrefix(nextTrim, "❯ ") || strings.HasPrefix(nextTrim, "╭") ||
+				strings.HasPrefix(nextTrim, "│") || strings.HasPrefix(nextTrim, "╰") ||
+				strings.HasPrefix(nextTrim, "◈") || strings.HasPrefix(nextTrim, "◆") ||
+				strings.HasPrefix(nextTrim, "┃") {
+				break
+			}
+			parts = append(parts, nextTrim)
+		}
+		if strings.HasPrefix(normalizeGrokComposerText(strings.Join(parts, " ")), want) {
 			return true
 		}
 	}
