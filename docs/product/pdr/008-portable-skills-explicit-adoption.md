@@ -3,7 +3,7 @@ pdr: "008"
 title: "Portable Skills and Explicit Adoption"
 status: draft
 created: "2026-10-12"
-updated: "2026-12-04"
+updated: "2026-12-07"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -93,7 +93,7 @@ handoff and pickup skills, and its own `koinon-pickup` entry, are PDR 006.
 
 The skills Koinon uses are the same files it offers. The binary embeds `agents/skills/*/SKILL.md`
 and the shared `AGENTS.md` and builds the catalog from those bytes; `koinon version` reports
-`catalog_digest`. The current source includes 24 skills: `source-review` (renamed from
+`catalog_digest`. The current source includes 25 skills: `card` (#955, #956), `source-review` (renamed from
 `refusal-review`, #887) and `coordinate` were added after the initial 13, alongside
 `koinon-guide`, `comment-audit` (#887), and the procedures that adopting projects brought
 (Decision 5, with `refusal-audit` renamed to `source-audit` in #887), plus setup items for
@@ -316,7 +316,7 @@ project targets until their roots are verified.
 
 ### Decision
 
-The catalog holds at most 32 items of 64 KiB each, and a fact file is bounded to 64 KiB. The
+The catalog holds at most 33 items of 64 KiB each, and a fact file is bounded to 64 KiB. The
 fact parser executes nothing. The initial chunk 01 head refused CRLF line endings, blank
 Sources lines and literal `$(` or `${` text; its ordinary correction accepts those forms
 as plain data. The plan bounds machine decisions to 256
@@ -330,7 +330,9 @@ engineering bounds in the approved #145 chunk 03 plan (Gate B comment 6116403867
 as ordinary compared-revision state. They reserve no work-control storage. Before #487 this
 decision also said that the checks "do not prove that every fact value agrees with its source",
 that a source path "is not evidence of a maintainer decision", and that the bounds "grant no
-permission"; #487 (provenance under Decision 2) removed those caveats.
+permission"; #487 (provenance under Decision 2) removed those caveats. The catalog limit of
+33 items is the agents' design under the sprint scope Robert Capps accepted on 2026-12-06
+(#956), so the card skill fits. The earlier limit of 32 was the build cited above.
 
 ### Alternatives Considered
 
@@ -541,3 +543,5 @@ drift defect are ordinary corrections; they add no product decision.
 | 2026-12-02 | Decisions 1 and 5: add `comment-audit` and rename `refusal-review` to `source-review` and `refusal-audit` to `source-audit` (#887, WDR 001, Decision 6) |
 | 2026-12-04 | Decision 5: agents' design for opt-in `Review reuse` fact (default `off` for adopting projects, `on` in Koinon, with base `go.mod` module bootstrap for Koinon's legacy base) under WDR 004, Decision 8 (#917) |
 | 2026-12-04 | Decision 2: adoption steps live in the installed guide, and MCP instructions point to it (#915) |
+| 2026-12-07 | Decision 4: the catalog holds 33 items so `skill.card` fits (#956) |
+| 2026-12-07 | Decision 1: the current source includes 25 skills after `card` (#956) |

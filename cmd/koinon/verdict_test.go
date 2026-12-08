@@ -51,7 +51,7 @@ esac
 		t.Fatal(err)
 	}
 	if _, err := core.Call(ctx, address, secret, "/v1/decisions/create", map[string]any{"caller": caller, "reference": reference,
-		"kind": "decision", "title": "Merge the synthetic pull request", "where": where, "commands": []string{command},
+		"kind": "decision", "title": "Merge the synthetic pull request", "context": "- synthetic fact", "changes": "none", "where": where, "commands": []string{command},
 		"key": "synthetic-verdict-cli", "deadline": time.Now().Add(time.Minute).Unix()}); err != nil {
 		t.Fatal(err)
 	}

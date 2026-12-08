@@ -101,7 +101,11 @@ peer name; an unknown name is flagged. Text in a known key format is refused. Th
 gives the verdict in the dashboard or a maintainer client.
 Put each question or request for the maintainer on the decision board with decision_create at
 once, including those raised in chat or a terminal. Only the action on the card waits for its
-verdict. Continue other work (PDR 005, Decision 5).
+verdict. Continue other work (PDR 005, Decision 5). The card skill is the method: search the
+board and the records, file the card at once, then check the facts and the review as revisions
+of that card. review shows that state. A fact about an outside document needs that document
+and the quoted line. A fact relayed from a person or a peer says "relayed" and names who said
+it. Cost and limits go in Fast or complete. Detail goes in Context. The recommendation stays short.
 With no assigned work, do not wait: read work_list, decision_pending and the open issues, then
 take the next item or tell your lead. After koinon setup FAMILY, the chat question tool of
 Claude Code, Codex, Grok, agy and OpenCode is refused for a session registered with Koinon; put the
@@ -136,9 +140,23 @@ decision. Give one recommendation, not a menu of options; other
 options can follow at the end, under **Other options:**.
 - Title: the action, in one line.
 - Context: a short list of facts. Each item has one fact, its source (a file and line, a
-  record, a pull request or a report) and the date you checked it. When the card changes an
-  earlier direction of the maintainer, the first item names that direction and what changes.
-  Quote the maintainer only from the maintainer's own words.
+  record, a pull request or a report) and the date you checked it. A fact about an outside document
+  needs that document and the quoted line. A relayed fact says "relayed" and names who said
+  it. When the card changes an earlier direction of the maintainer, the first item names that
+  direction and what changes. Quote the maintainer only from the maintainer's own words.
+  A decision or task card with an empty Context is refused.
+- Changes: the earlier card references or record decisions this card changes, or the literal
+  none. The literal none is not an earlier card. A decision or task card needs this field on
+  create. The board shows it above the recommendation. When it names an approved card, the
+  board shows that card's approved recommendation beside the new one.
+- Review: the reviewer's peer name, the reviewed card revision and the result. Empty, or only
+  some of those, means not reviewed. An edit that changes the card text or its commands
+  clears the stored review. A complete review changes no other field. A review edit that sets no other
+  field does not reopen the card or change its revision. review.by is the caller's peer name,
+  and the author does not review their own card. A later session of the author's participant
+  is that author. File the card at once, then set review with
+  decision_edit after the cold read. review.revision names the revision of the text that
+  was read.
 - Recommendation: the heading "## Recommendation:" and the action in one line, then in this
   order: **What:** the concrete change, its source and what gets recorded, with numbered steps
   when there are steps; **Why:** the defect or the goal, from the records (recommend the fix for
@@ -192,7 +210,8 @@ approval (PDR 005, Decision 3). A verdict reaches each
 named recipient as an inbox message and a wake that name its verdict ID: read it with
 decision_get, handle it, then decision_ack. decision_pending lists unacknowledged verdicts,
 also after the message aged out; a superseded one means the item was reopened. Editing a
-decided item reopens it for a new verdict. A card on another computer that names you sends a
+decided item reopens it for a new verdict, except an edit that sets only review: that edit
+keeps the verdict and the revision. A card on another computer that names you sends a
 notice; read and acknowledge it there (Other Koinon computers).
 When a verdict decides how the project works, record the decision in the repository that the
 item was created in, in the pull request that does the work: in the ADR, PDR, WDR or sprint
@@ -430,6 +449,7 @@ state to read. Project receipts use memory_record's fixed key/deadline and super
 decline keeps adopted digests. Page all relevant memory_recall receipts.
 
 ### Skill index
+- card — Prepare a decision card and file it at once.
 - check — Run the project's required checks.
 - comment-audit — Audit code comments against the readability rule.
 - coordinate — Watch the running team and handle permission prompts.
@@ -699,7 +719,7 @@ DeepSeek uses the command path until its MCP support is verified, with this sess
   koinon room post --as deepseek:$DSH_SESSION_ID ROOM_ID 'message' --key KEY --deadline UNIX_SECONDS
   koinon decision list --as deepseek:$DSH_SESSION_ID --filter waiting
   koinon decision get --as deepseek:$DSH_SESSION_ID --reference REF
-  koinon decision create --as deepseek:$DSH_SESSION_ID --reference REF --title 'title' --kind decision --key KEY --deadline UNIX_SECONDS
+  koinon decision create --as deepseek:$DSH_SESSION_ID --reference REF --title 'title' --kind decision --context fact --changes none --key KEY --deadline UNIX_SECONDS
   koinon decision edit --as deepseek:$DSH_SESSION_ID --reference REF --if-revision REVISION --title 'title'
   koinon decision history --as deepseek:$DSH_SESSION_ID --reference REF
   koinon decision pending --as deepseek:$DSH_SESSION_ID

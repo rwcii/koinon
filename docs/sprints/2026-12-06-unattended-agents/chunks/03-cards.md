@@ -13,7 +13,11 @@ to prepare a card, and a lead opens a source before it relays a claim.
 
 1. `internal/core/decisions.go`, `internal/core/decision_form.go`: refuse an empty Context on
    decision and task cards; add `changes` (required on decision and task cards) and `review`;
-   store migration (shared schema version).
+   store migration (shared schema version). The author does not review their own card
+   (agents' design under acceptance 2). A later session of the author's participant is that
+   author. A review is a later edit, not part of create. The catalog limit rises from 32 to
+   33 in `internal/library/catalog.go` so the card skill fits (PDR 008, Decision 4).
+   PROTOCOL, the MCP schema and the CLI `--limit` help follow that limit.
 2. `internal/mcp/decision_tools.go`: the new fields in `decision_create`, `decision_edit` and
    `decision_get`; the card form text once, in the guide, not in each decision tool schema (#915).
 3. `internal/core/dashboard_decisions.go`, `internal/core/web/decisions.html`: show `changes`

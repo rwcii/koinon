@@ -392,7 +392,7 @@ func checkFormat(db *sql.DB, path string) error {
 	return nil
 }
 
-const schemaVersion = 42
+const schemaVersion = 43
 
 // workItemsV16Columns are the work item columns before schema 17, which its rebuild copies.
 const workItemsV16Columns = `store,work_id,revision,lifecycle,title,criteria,non_goals,proposed_assignee,created_at,created_consumer,
@@ -1016,6 +1016,16 @@ func migrate(db *sql.DB, version, target int, links ...migrationLink) error {
 	if version < 42 && target >= 42 {
 		// Version 42 stores a random per-lifetime token on sessions for push-monitor subscription fencing (#941).
 		if _, err := tx.Exec(`ALTER TABLE sessions ADD COLUMN lifetime_token TEXT NOT NULL DEFAULT '';`); err != nil {
+			return err
+		}
+	}
+	if version < 43 && target >= 43 {
+		// Version 43 stores the earlier decisions a card changes and the review of that card (#955).
+		// Existing cards stay readable: the new columns start empty.
+		if _, err := tx.Exec(`ALTER TABLE decision_items ADD COLUMN changes TEXT NOT NULL DEFAULT '';
+			ALTER TABLE decision_items ADD COLUMN review_by TEXT NOT NULL DEFAULT '';
+			ALTER TABLE decision_items ADD COLUMN review_revision INTEGER NOT NULL DEFAULT 0;
+			ALTER TABLE decision_items ADD COLUMN review_result TEXT NOT NULL DEFAULT '';`); err != nil {
 			return err
 		}
 	}

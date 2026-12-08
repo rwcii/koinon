@@ -33,12 +33,16 @@ const (
 	decisionCommandCount        = 8
 	decisionRecipientLimit      = 256
 	decisionRecipientCount      = 32
+	decisionChangesLimit        = 1024
+	decisionPriorCount          = 16
+	decisionReviewResultLimit   = 1024
 	decisionKeyLimit            = 256
 	decisionPageItems           = 100
 	decisionPageBytes           = 64 << 10
 	// A create or edit at every field limit, with every byte escaped in JSON.
 	decisionRequestBytes = 6*(decisionRefLimit+decisionTitleLimit+decisionWhereLimit+decisionAgentTextLimit+
-		decisionContextLimit+decisionRecommendationLimit+decisionCommandCount*decisionCommandLimit+
+		decisionContextLimit+decisionRecommendationLimit+decisionChangesLimit+decisionRecipientLimit+
+		decisionReviewResultLimit+decisionCommandCount*decisionCommandLimit+
 		decisionRecipientCount*decisionRecipientLimit+decisionKeyLimit) + 8192
 )
 
@@ -212,6 +216,25 @@ type DecisionItem struct {
 	// Record asks the reader to record the item's verdicts in the repository (#536).
 	Record    *DecisionRecord `json:"record,omitempty"`
 	Withdrawn bool            `json:"withdrawn,omitempty"`
+	// Changes lists earlier card references or record decisions this card changes, or none (#955).
+	Changes string `json:"changes"`
+	// Review is the independent read of this card. An empty By means the card is not reviewed.
+	Review DecisionReview `json:"review"`
+	// Prior holds the approved recommendation of each card named in Changes.
+	Prior []DecisionPrior `json:"prior,omitempty"`
+}
+
+// DecisionReview is one independent read of a card: who read it, which revision, and the result.
+type DecisionReview struct {
+	By       string `json:"by"`
+	Revision int64  `json:"revision"`
+	Result   string `json:"result"`
+}
+
+// DecisionPrior is the approved recommendation of an earlier card named in Changes.
+type DecisionPrior struct {
+	Reference      string `json:"reference"`
+	Recommendation string `json:"recommendation"`
 }
 
 // DecisionWithdrawal is one agent withdrawal of an item: the revision it withdrew, the
@@ -254,15 +277,17 @@ type DecisionPage struct {
 
 // DecisionFields are the agent-written fields of an item. A nil field is absent.
 type DecisionFields struct {
-	Order          *int64    `json:"order"`
-	Title          *string   `json:"title"`
-	Where          *string   `json:"where"`
-	AgentText      *string   `json:"agent_text"`
-	Context        *string   `json:"context"`
-	Recommendation *string   `json:"recommendation"`
-	Kind           *string   `json:"kind"`
-	Commands       *[]string `json:"commands"`
-	Recipients     *[]string `json:"recipients"`
+	Order          *int64          `json:"order"`
+	Title          *string         `json:"title"`
+	Where          *string         `json:"where"`
+	AgentText      *string         `json:"agent_text"`
+	Context        *string         `json:"context"`
+	Recommendation *string         `json:"recommendation"`
+	Kind           *string         `json:"kind"`
+	Commands       *[]string       `json:"commands"`
+	Recipients     *[]string       `json:"recipients"`
+	Changes        *string         `json:"changes"`
+	Review         *DecisionReview `json:"review"`
 }
 
 // DecisionCreated is the result of decision_create, also returned to a retry.
@@ -357,7 +382,8 @@ func (f DecisionFields) validate(create bool) error {
 		value *string
 		limit int
 	}{{"agent_text", f.AgentText, decisionAgentTextLimit}, {"context", f.Context, decisionContextLimit},
-		{"recommendation", f.Recommendation, decisionRecommendationLimit}}
+		{"recommendation", f.Recommendation, decisionRecommendationLimit},
+		{"changes", f.Changes, decisionChangesLimit}}
 	for _, m := range markdown {
 		if m.value != nil {
 			if err := checkMarkdown(*m.value, m.name, m.limit); err != nil {
@@ -367,6 +393,9 @@ func (f DecisionFields) validate(create bool) error {
 	}
 	if f.Kind != nil && *f.Kind != "decision" && *f.Kind != "task" && *f.Kind != "fyi" {
 		return decisionInvalid("kind", "must be decision, task or fyi")
+	}
+	if _, _, err := normalizeReview(f.Review); err != nil {
+		return err
 	}
 	if f.Commands != nil {
 		if len(*f.Commands) > decisionCommandCount {
@@ -403,10 +432,14 @@ func (f DecisionFields) texts() []namedText {
 	for _, t := range []struct {
 		name  string
 		value *string
-	}{{"title", f.Title}, {"where", f.Where}, {"agent_text", f.AgentText}, {"context", f.Context}, {"recommendation", f.Recommendation}} {
+	}{{"title", f.Title}, {"where", f.Where}, {"agent_text", f.AgentText}, {"context", f.Context},
+		{"recommendation", f.Recommendation}, {"changes", f.Changes}} {
 		if t.value != nil {
 			out = append(out, namedText{t.name, *t.value})
 		}
+	}
+	if f.Review != nil {
+		out = append(out, namedText{"review.by", f.Review.By}, namedText{"review.result", f.Review.Result})
 	}
 	if f.Commands != nil {
 		for _, c := range *f.Commands {
@@ -445,11 +478,29 @@ func resolveRecipient(ctx context.Context, q querier, name string) (kind, reason
 }
 
 func decisionFingerprint(reference string, f DecisionFields, deadline float64) string {
+	// Nil changes and review stay out of the hash so a receipt stored before schema 43
+	// still matches the same request. A set value is part of the request.
+	type hashedFields struct {
+		Order          *int64          `json:"order"`
+		Title          *string         `json:"title"`
+		Where          *string         `json:"where"`
+		AgentText      *string         `json:"agent_text"`
+		Context        *string         `json:"context"`
+		Recommendation *string         `json:"recommendation"`
+		Kind           *string         `json:"kind"`
+		Commands       *[]string       `json:"commands"`
+		Recipients     *[]string       `json:"recipients"`
+		Changes        *string         `json:"changes,omitempty"`
+		Review         *DecisionReview `json:"review,omitempty"`
+	}
 	data, _ := json.Marshal(struct {
-		Reference string         `json:"reference"`
-		Fields    DecisionFields `json:"fields"`
-		Deadline  string         `json:"deadline"`
-	}{reference, f, strconv.FormatFloat(deadline, 'g', -1, 64)})
+		Reference string       `json:"reference"`
+		Fields    hashedFields `json:"fields"`
+		Deadline  string       `json:"deadline"`
+	}{reference, hashedFields{
+		f.Order, f.Title, f.Where, f.AgentText, f.Context, f.Recommendation,
+		f.Kind, f.Commands, f.Recipients, f.Changes, f.Review,
+	}, strconv.FormatFloat(deadline, 'g', -1, 64)})
 	sum := sha256.Sum256(data)
 	return hex.EncodeToString(sum[:])
 }
@@ -475,6 +526,92 @@ func decisionRepeat(ctx context.Context, q querier, caller Key, key, print strin
 	return &original, nil
 }
 
+// requireDecisionCard refuses a decision or task whose context or changes is empty
+// (#955; PDR 007, Decision 5). An fyi card may leave both empty. Whitespace alone is empty.
+func requireDecisionCard(kind, context, changes string) error {
+	if kind != "decision" && kind != "task" {
+		return nil
+	}
+	if strings.TrimSpace(context) == "" {
+		return workError("context_required", "a decision or task card needs a context")
+	}
+	if strings.TrimSpace(changes) == "" {
+		return workError("changes_required", "a decision or task card needs changes: earlier card references, record decisions, or none")
+	}
+	return nil
+}
+
+// normalizeReview reports whether review is complete. A missing review, an empty review and
+// a review that sets only some of by, revision and result are not reviewed. A complete
+// review still has to pass the line checks.
+func normalizeReview(review *DecisionReview) (DecisionReview, bool, error) {
+	if review == nil {
+		return DecisionReview{}, false, nil
+	}
+	by := strings.TrimSpace(review.By)
+	result := strings.TrimSpace(review.Result)
+	if by == "" || review.Revision <= 0 || result == "" {
+		return DecisionReview{}, false, nil
+	}
+	if err := checkLine(by, "review.by", decisionRecipientLimit, true); err != nil {
+		return DecisionReview{}, false, err
+	}
+	if err := checkLine(result, "review.result", decisionReviewResultLimit, true); err != nil {
+		return DecisionReview{}, false, err
+	}
+	return DecisionReview{By: by, Revision: review.Revision, Result: result}, true, nil
+}
+
+func reviewCaller(ctx context.Context, q querier, caller Key, id int64, item DecisionItem, by string) error {
+	reviewer, err := peerOf(ctx, q, caller.Family, caller.ID)
+	if err != nil {
+		return err
+	}
+	if reviewer == "" || by != reviewer {
+		return decisionInvalid("review.by", "must be the caller's peer name")
+	}
+	if caller.Family == item.AuthorFamily && reviewer == item.AuthorName {
+		return decisionInvalid("review.by", "the author does not review their own card")
+	}
+	// A later session of the author's participant is that author (#504).
+	participant, err := authorParticipantOf(ctx, q, caller)
+	if err != nil {
+		return err
+	}
+	if participant == "" {
+		return nil
+	}
+	var author string
+	if err := q.QueryRowContext(ctx, `SELECT author_participant FROM decision_items WHERE id=?`, id).Scan(&author); err != nil {
+		return err
+	}
+	if author != "" && participant == author {
+		return decisionInvalid("review.by", "the author does not review their own card")
+	}
+	return nil
+}
+
+// requireDecisionEdit checks context and changes when an edit sets them, or when it changes
+// the kind into a decision or task (#955; PDR 007, Decision 5). An edit that leaves those
+// fields alone can still change a card stored before schema 43.
+func requireDecisionEdit(beforeKind, kind string, f DecisionFields, context, changes string) error {
+	if kind != "decision" && kind != "task" {
+		return nil
+	}
+	kindChanged := f.Kind != nil && *f.Kind != beforeKind
+	if f.Context != nil || kindChanged {
+		if strings.TrimSpace(context) == "" {
+			return workError("context_required", "a decision or task card needs a context")
+		}
+	}
+	if f.Changes != nil || kindChanged {
+		if strings.TrimSpace(changes) == "" {
+			return workError("changes_required", "a decision or task card needs changes: earlier card references, record decisions, or none")
+		}
+	}
+	return nil
+}
+
 // DecisionCreate creates an active item as the caller. key and deadline make a retry
 // return the first result.
 func (s *Store) DecisionCreate(ctx context.Context, caller Key, reference string, f DecisionFields, key string, deadline float64) (DecisionCreated, error) {
@@ -487,6 +624,15 @@ func (s *Store) DecisionCreate(ctx context.Context, caller Key, reference string
 	if err := f.validate(true); err != nil {
 		return DecisionCreated{}, err
 	}
+	review, reviewed, err := normalizeReview(f.Review)
+	if err != nil {
+		return DecisionCreated{}, err
+	}
+	if reviewed {
+		// The creator is the author. A complete review is a later edit by another peer.
+		return DecisionCreated{}, decisionInvalid("review.by", "the author does not review their own card")
+	}
+	review = DecisionReview{}
 	if err := checkLine(key, "key", decisionKeyLimit, true); err != nil {
 		return DecisionCreated{}, err
 	}
@@ -516,6 +662,11 @@ func (s *Store) DecisionCreate(ctx context.Context, caller Key, reference string
 	read.Rollback()
 	if err != nil || original != nil {
 		return orCreated(original), err
+	}
+	// A receipt stored before schema 43 is answered above. A new decision or task still
+	// needs context and changes.
+	if err := requireDecisionCard(*f.Kind, deref(f.Context), deref(f.Changes)); err != nil {
+		return DecisionCreated{}, err
 	}
 	tx, err := s.begin(ctx, ordinary)
 	if err != nil {
@@ -565,9 +716,11 @@ func (s *Store) DecisionCreate(ctx context.Context, caller Key, reference string
 	}
 	encoded, _ := json.Marshal(commands)
 	inserted, err := tx.ExecContext(ctx, `INSERT INTO decision_items(reference,item_order,title,location,agent_text,context,recommendation,
-		kind,state,commands,revision,author_family,author_name,author_participant,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,'active',?,1,?,?,?,?,?)`,
+		changes,review_by,review_revision,review_result,kind,state,commands,revision,author_family,author_name,author_participant,created_at,updated_at)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'active',?,1,?,?,?,?,?)`,
 		reference, derefOrder(f.Order), *f.Title, deref(f.Where), deref(f.AgentText), deref(f.Context),
-		deref(f.Recommendation), *f.Kind, string(encoded), caller.Family, author, participant, now, now)
+		deref(f.Recommendation), deref(f.Changes), review.By, review.Revision, review.Result,
+		*f.Kind, string(encoded), caller.Family, author, participant, now, now)
 	if err != nil {
 		return DecisionCreated{}, tx.fail(err)
 	}
@@ -610,7 +763,8 @@ func derefOrder(v *int64) int64 {
 // DecisionEdit changes the present fields of an item at revision ifRevision. An edit of a
 // returned, in-progress or archived item reopens it for a new verdict: the item becomes active, its
 // current verdict is superseded and any deep-archive mark is cleared, in the same
-// transaction. The verdict's deliveries do not change; an unacknowledged one stays queued.
+// transaction. A review edit that sets no other field does not reopen the card. The verdict's
+// deliveries do not change; an unacknowledged one stays queued.
 func (s *Store) DecisionEdit(ctx context.Context, caller Key, reference string, ifRevision int64, f DecisionFields) (DecisionItem, error) {
 	if !validKey(caller.Family, caller.ID) {
 		return DecisionItem{}, ErrInvalid
@@ -643,7 +797,9 @@ func (s *Store) DecisionEdit(ctx context.Context, caller Key, reference string, 
 		return DecisionItem{}, WorkRefusal{Code: "stale_revision", Message: "the decision item changed; read it again",
 			Details: map[string]any{"current_revision": item.Revision}}
 	}
-	if item.State != "active" {
+	textChanged := f.Title != nil || f.Where != nil || f.AgentText != nil || f.Context != nil || f.Recommendation != nil || f.Changes != nil || f.Kind != nil || f.Commands != nil
+	reviewOnly := f.Review != nil && !textChanged && f.Order == nil && f.Recipients == nil
+	if item.State != "active" && !reviewOnly {
 		if _, err := tx.ExecContext(ctx, `UPDATE decision_verdicts SET superseded_at=? WHERE item_id=? AND superseded_at=0`, now, id); err != nil {
 			return DecisionItem{}, tx.fail(err)
 		}
@@ -658,12 +814,18 @@ func (s *Store) DecisionEdit(ctx context.Context, caller Key, reference string, 
 		if _, err := tx.ExecContext(ctx, `UPDATE decision_withdrawals SET reopened_at=?,reopened_by=? WHERE item_id=? AND reopened_at=0`, now, editor, id); err != nil {
 			return DecisionItem{}, tx.fail(err)
 		}
+	} else if reviewOnly {
+		// A review does not reopen the card, but it does abandon an in-progress deep-archive mark.
+		if _, err := tx.ExecContext(ctx, `UPDATE decision_items SET mark_revision=0,mark_file='',mark_offset=0 WHERE id=?`, id); err != nil {
+			return DecisionItem{}, tx.fail(err)
+		}
 	}
 	set := func(dst *string, src *string) {
 		if src != nil {
 			*dst = *src
 		}
 	}
+	beforeKind := item.Kind
 	if f.Order != nil {
 		item.Order = *f.Order
 	}
@@ -672,16 +834,47 @@ func (s *Store) DecisionEdit(ctx context.Context, caller Key, reference string, 
 	set(&item.AgentText, f.AgentText)
 	set(&item.Context, f.Context)
 	set(&item.Recommendation, f.Recommendation)
+	set(&item.Changes, f.Changes)
 	set(&item.Kind, f.Kind)
+	if f.Review != nil {
+		review, reviewed, err := normalizeReview(f.Review)
+		if err != nil {
+			return DecisionItem{}, err
+		}
+		if reviewed {
+			if !reviewOnly {
+				return DecisionItem{}, decisionInvalid("review", "a complete review changes no other field")
+			}
+			if review.Revision != item.Revision {
+				return DecisionItem{}, decisionInvalid("review.revision", "must name the revision of the card text this review read")
+			}
+			if err := reviewCaller(ctx, tx.Tx, caller, id, item, review.By); err != nil {
+				return DecisionItem{}, err
+			}
+			item.Review = review
+		} else if reviewOnly {
+			return DecisionItem{}, decisionInvalid("review", "a review-only edit must be a complete review")
+		} else if textChanged {
+			item.Review = DecisionReview{}
+		}
+	} else if textChanged {
+		item.Review = DecisionReview{}
+	}
+	if err := requireDecisionEdit(beforeKind, item.Kind, f, item.Context, item.Changes); err != nil {
+		return DecisionItem{}, err
+	}
 	if f.Commands != nil {
 		item.Commands = *f.Commands
 	}
 	encoded, _ := json.Marshal(item.Commands)
-	item.Revision++
+	if !reviewOnly {
+		item.Revision++
+	}
 	item.UpdatedAt = now
 	if _, err := tx.ExecContext(ctx, `UPDATE decision_items SET item_order=?,title=?,location=?,agent_text=?,context=?,recommendation=?,
-		kind=?,commands=?,revision=?,updated_at=? WHERE id=?`, item.Order, item.Title, item.Where, item.AgentText, item.Context,
-		item.Recommendation, item.Kind, string(encoded), item.Revision, now, id); err != nil {
+		changes=?,review_by=?,review_revision=?,review_result=?,kind=?,commands=?,revision=?,updated_at=? WHERE id=?`,
+		item.Order, item.Title, item.Where, item.AgentText, item.Context, item.Recommendation, item.Changes,
+		item.Review.By, item.Review.Revision, item.Review.Result, item.Kind, string(encoded), item.Revision, now, id); err != nil {
 		return DecisionItem{}, tx.fail(err)
 	}
 	if err := bumpChange(ctx, tx, changeDecisions); err != nil {
@@ -700,8 +893,10 @@ func (s *Store) DecisionEdit(ctx context.Context, caller Key, reference string, 
 			return DecisionItem{}, err
 		}
 	}
-	if err := editNotices(ctx, tx, now, pairs, before, after, noticeEvent{ItemID: id, Reference: reference, Revision: item.Revision}); err != nil {
-		return DecisionItem{}, err
+	if !reviewOnly {
+		if err := editNotices(ctx, tx, now, pairs, before, after, noticeEvent{ItemID: id, Reference: reference, Revision: item.Revision}); err != nil {
+			return DecisionItem{}, err
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return DecisionItem{}, err
@@ -714,10 +909,12 @@ func decisionRow(ctx context.Context, q querier, reference string) (int64, Decis
 	var id int64
 	var item DecisionItem
 	var commands string
-	err := q.QueryRowContext(ctx, `SELECT id,reference,item_order,title,location,agent_text,context,recommendation,kind,state,
-		commands,revision,author_family,author_name,created_at,updated_at,archived_at,closed_by,closed_at,outcome_note,verdict_count
+	err := q.QueryRowContext(ctx, `SELECT id,reference,item_order,title,location,agent_text,context,recommendation,changes,
+		review_by,review_revision,review_result,kind,state,commands,revision,author_family,author_name,created_at,updated_at,
+		archived_at,closed_by,closed_at,outcome_note,verdict_count
 		FROM decision_items WHERE reference=?`, reference).
 		Scan(&id, &item.Reference, &item.Order, &item.Title, &item.Where, &item.AgentText, &item.Context, &item.Recommendation,
+			&item.Changes, &item.Review.By, &item.Review.Revision, &item.Review.Result,
 			&item.Kind, &item.State, &commands, &item.Revision, &item.AuthorFamily, &item.AuthorName, &item.CreatedAt, &item.UpdatedAt,
 			&item.ArchivedAt, &item.ClosedBy, &item.ClosedAt, &item.OutcomeNote, &item.Verdicts)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -741,13 +938,64 @@ func decisionRow(ctx context.Context, q querier, reference string) (int64, Decis
 	return id, item, nil
 }
 
+// changeTokens splits a changes field into the references and record names it lists.
+func changeTokens(changes string) []string {
+	fields := strings.FieldsFunc(changes, func(r rune) bool {
+		return r == ',' || r == ';' || unicode.IsSpace(r)
+	})
+	out := make([]string, 0, len(fields))
+	for _, field := range fields {
+		token := strings.Trim(field, "()[]{}")
+		if token = strings.TrimSpace(token); token != "" {
+			out = append(out, token)
+		}
+	}
+	return out
+}
+
+// priorApproved reads the approved recommendation of each card reference in changes.
+// A record name, a missing card and a card that is not approved add nothing.
+func priorApproved(ctx context.Context, q querier, changes string) ([]DecisionPrior, error) {
+	var out []DecisionPrior
+	seen := map[string]bool{}
+	for _, token := range changeTokens(changes) {
+		if token == "none" || !decisionReference.MatchString(token) || seen[token] {
+			continue
+		}
+		seen[token] = true
+		id, item, err := decisionRow(ctx, q, token)
+		if err != nil {
+			if code := errorCode(err); code == "not_found" || code == "deep_archived" {
+				continue
+			}
+			return nil, err
+		}
+		verdict, err := currentVerdict(ctx, q, id, false)
+		if err != nil {
+			return nil, err
+		}
+		if verdict == nil || verdict.Verdict != "approved" {
+			continue
+		}
+		text := verdict.Snapshot.Recommendation
+		if text == "" {
+			text = item.Recommendation
+		}
+		out = append(out, DecisionPrior{Reference: token, Recommendation: text})
+		if len(out) == decisionPriorCount {
+			break
+		}
+	}
+	return out, nil
+}
+
 // decisionItem reads the full record. Commands that fail the printable-ASCII rule are
 // hidden; recipients are resolved again.
 func decisionItem(ctx context.Context, q querier, reference string) (DecisionItem, error) {
-	return readDecisionItem(ctx, q, reference, true)
+	return readDecisionItem(ctx, q, reference, true, true)
 }
 
-func readDecisionItem(ctx context.Context, q querier, reference string, includeRuns bool) (DecisionItem, error) {
+func readDecisionItem(ctx context.Context, q querier, reference string, includeRuns, includePrior bool) (DecisionItem, error) {
 	id, item, err := decisionRow(ctx, q, reference)
 	if err != nil {
 		return item, err
@@ -776,6 +1024,11 @@ func readDecisionItem(ctx context.Context, q querier, reference string, includeR
 	}
 	if err := noticeStates(ctx, q, id, stored, item.Recipients); err != nil {
 		return item, err
+	}
+	if includePrior {
+		if item.Prior, err = priorApproved(ctx, q, item.Changes); err != nil {
+			return item, err
+		}
 	}
 	// The verdict count is stored on the item, so a read does not count the history.
 	if item.Verdict, err = currentVerdict(ctx, q, id, true); err != nil {

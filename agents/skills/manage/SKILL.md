@@ -19,7 +19,8 @@ messages. The manager's work is review and decisions.
 2. Compare the reports for repeated work or the same finding in several teams. Name one lead
    for that scope, settle one design, and have the other leads stop the copies and use that
    design.
-3. Read the premise source of each card a lead drafts before it goes on the board. Use an
+3. Review before you relay (agents' design, sprint chunk 03; #956). Read the premise source of each card a lead drafts before it goes
+   on the board. Open that source, or mark the claim as relayed and name who said it. Use an
    existing decision when it covers the case. Write any card that decides for more than one team.
 4. Report the claims you corrected, the shared work and its lead, and the cards you reviewed.
    When you cannot check each lead's report at the current load, report that to the maintainer

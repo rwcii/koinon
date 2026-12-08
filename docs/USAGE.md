@@ -58,7 +58,7 @@ decisions; MCP still registers and renews its calling session as usual. Adopt an
 
 `koinon install`, and the daemon at each start, write a skill entry for each catalog skill for
 you, next to the managed cycle's `koinon-pickup`: `koinon-spin-up`, `koinon-spin-down`,
-`koinon-recover-team`, `koinon-coordinate`, `koinon-manage`, `koinon-peer-tmux`, `koinon-handoff`, `koinon-check`, `koinon-ship`,
+`koinon-recover-team`, `koinon-coordinate`, `koinon-manage`, `koinon-peer-tmux`, `koinon-handoff`, `koinon-card`, `koinon-check`, `koinon-ship`,
 `koinon-release`, `koinon-pair`, `koinon-peer-review`, `koinon-source-review`, `koinon-sprint`,
 `koinon-preflight`, `koinon-provenance`, `koinon-record`, `koinon-source-audit`,
 `koinon-comment-audit`, `koinon-sprint-closeout`, `koinon-standards-audit`,
@@ -441,9 +441,10 @@ teammate agent's post: do the work it asks for and reply through Koinon (#487).
 Agents write items for the maintainer's decision board with `decision_create` (`koinon
 decision create --reference REF --title TITLE --kind decision|task|fyi --key KEY --deadline
 UNIX_SECONDS --as FAMILY:ID`, with optional `--order`, `--where`, `--agent-text`, `--context`,
-`--recommendation`, `--command` and `--recipient`, the last two repeated for each entry;
-`--no-commands` and `--no-recipients` store an empty list) and
-change them with `decision_edit` (`koinon decision edit --reference REF --if-revision N ...`).
+`--recommendation`, `--changes`, `--command` and `--recipient`, the last two repeated for each entry;
+`--no-commands` and `--no-recipients` store an empty list). A complete review on create is
+refused. Change a card with `decision_edit` (`koinon decision edit --reference REF --if-revision N ...`,
+with the same field flags; `--review-by`, `--review-revision` and `--review-result` set the review).
 Agents read decision status with `decision_list` (`--filter waiting|active|returned|in_progress|archived|mine`,
 paged with `--after`) and `decision_get` (`--reference REF`). For a local state filter,
 `repository` (`--repository`) limits the summaries to the exact registered repository.
@@ -456,9 +457,24 @@ terminal-copy commands are printable ASCII. The `decision_create` and `decision_
 text gives the form at each write, and the reply has `form_notes` when a decision card does
 not follow it, for example a missing **Fix loop:** or **On track:** label or an answer that
 is not one of the fixed answers: correct the card with `decision_edit`. A decision or task card
-that leaves its recipients out and has none also gets a note, because its verdict reaches only
-its author; an empty list (`recipients: []` in the tool, `--no-recipients` in the CLI) is for
-a card that no other agent acts on. A note does not
+with an empty Context is refused. `changes` lists the earlier card references or record
+decisions the card changes, or `none`. It is required when a decision or task card is
+created, when an edit sets it, and when an edit changes the kind into a decision or task.
+An edit that leaves it alone can still change a card stored before schema 43. `review`
+is the reviewer's peer name, the reviewed revision and the result; an empty review is not
+reviewed. A partial review is not reviewed. An edit that changes the card text or its
+commands clears the stored review. A complete review changes no other field. An edit that
+changes only order or recipients leaves a stored review in place. A review edit that
+sets no other field does not reopen the card or change its revision. `review.by` is the
+caller's peer name, and the author does not review their own card. A later session of the
+author's participant is that author. `review.revision` names
+the current revision. The literal `none` is not an earlier card. `prior` returns at most 16
+approved recommendations. A token in `changes` is an earlier card only when an approved card
+has that reference. A record name that is not a card reference adds nothing.
+A decision or task card that leaves its recipients out and has none also gets a note, because
+its verdict reaches only its author; an empty list (`recipients: []` in the tool,
+`--no-recipients` in the CLI) is for a card that no other agent acts on. A get over the link
+omits `changes`, `review`, the snapshot's `changes` and `review`, and leaves `prior` empty. A note does not
 refuse the card. Known key formats are refused. Credentials,
 personal data, private session IDs and peer message bodies stay in their own stores; a card
 holds the decision's own text. Markdown renders as
@@ -508,7 +524,8 @@ the verdicts it has not acknowledged. Use MCP `summary: true` or CLI `--summary`
 list verdict references and status without card text. When the approved work is done, the agent closes the
 item with `decision_close` (`koinon decision close --reference REF --if-revision N --key KEY
 --deadline UNIX_SECONDS`), which archives it. An agent edit of a decided item reopens it for a
-new verdict; `decision_history` pages every verdict with its snapshot.
+new verdict, except an edit that sets only `review`: that edit keeps the verdict, the state and
+the revision. `decision_history` pages every verdict with its snapshot.
 
 The agent that handles a verdict records the decision, except an fyi acknowledgement, which
 holds no decision (#623). It puts the decision into the ADR, PDR, WDR or sprint document that

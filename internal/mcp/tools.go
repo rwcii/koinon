@@ -68,7 +68,7 @@ var toolList = []map[string]any{
 			"members": map[string]any{"type": "array", "items": text},
 		}, "action")},
 	{"name": "library_list", "description": "List the installed skill and setup catalog, with metadata for this session's family. Page with next_after.",
-		"inputSchema": object(map[string]any{"after": text, "limit": map[string]any{"type": "integer", "minimum": 0, "maximum": 32}})},
+		"inputSchema": object(map[string]any{"after": text, "limit": map[string]any{"type": "integer", "minimum": 0, "maximum": 33}})},
 	{"name": "library_read", "description": "Read one installed catalog item by item_id, including its exact canonical content and family-specific destination metadata. Reading inspects no project or native-home files and records no adoption decision.",
 		"inputSchema": object(map[string]any{"item_id": text}, "item_id")},
 	{"name": "library_state", "description": "Inspect catalog-derived files in this native client's verified machine or project scope. Returns content, collision, repository-fact and decision states without file bodies or private home paths. Project directory must be a listed worktree of this session's registered repository; a submodule is its own repository. A refused directory returns a code that names the cause. Reading changes no files, decisions or cursors.",

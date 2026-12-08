@@ -18,7 +18,9 @@ const (
 	// The card form rules are shared by the tool field text and the command usage.
 	CardTitleForm = "The action, in one line."
 	CardWhereForm = "For a GitHub merge-only card, use OWNER/REPO#PR->BASE@FULLHEAD in Where. " +
-		"For an item card covering pushes and its merge, use OWNER/REPO:refs/heads/WORK-BRANCH->BASE for a future PR or OWNER/REPO:refs/heads/WORK-BRANCH#PR->BASE for a numbered PR."
+		"For an item card covering pushes and its merge, use OWNER/REPO:refs/heads/WORK-BRANCH->BASE for a future PR or OWNER/REPO:refs/heads/WORK-BRANCH#PR->BASE for a numbered PR. " +
+		"For a non-force push of the item's own work branch, use OWNER/REPO:refs/heads/WORK-BRANCH. " +
+		"An exact destination lease adds @DESTINATION_SHA: OWNER/REPO:refs/heads/BRANCH@DESTINATION_SHA."
 	CardContextForm = "On a decision card, at most 2500 characters: a short list of facts. Each item has one " +
 		"fact, its source (a file and line, a record, a pull request or a report) and the date you checked it. " +
 		"When the card changes an earlier direction of the maintainer, the first item names that direction and " +
@@ -119,9 +121,9 @@ func CardFormNotes(kind, context, recommendation string) []string {
 	return notes
 }
 
-// cardRecipientNotes adds CardRecipientsNote to notes for a decision or task card that has no
-// recipient after a write that left the recipients out. An explicit empty list is the author's
-// choice and gets no note, as an fyi card gets none (#805).
+// cardRecipientNotes adds CardRecipientsNote when a decision or task card left its
+// recipients out and still has none (#805). An explicit empty list gets no note. An fyi
+// card gets none.
 func cardRecipientNotes(notes []string, kind string, omitted bool, recipients int) []string {
 	if (kind == "decision" || kind == "task") && omitted && recipients == 0 {
 		return append(notes, CardRecipientsNote)

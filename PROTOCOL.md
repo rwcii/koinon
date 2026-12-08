@@ -1547,6 +1547,16 @@ pane matches `%` followed by 1–9 digits. The optional `executable` (#418) is t
 that the session's own terminal runs, with the same path rules as the socket. Invalid values
 return `invalid_request`.
 
+Schema 43 (#955) adds `changes TEXT NOT NULL DEFAULT ''`, `review_by TEXT NOT NULL DEFAULT ''`,
+`review_revision INTEGER NOT NULL DEFAULT 0` and `review_result TEXT NOT NULL DEFAULT ''` to
+`decision_items`. Existing cards stay readable and start with those columns empty. A decision
+or task card needs a non-empty `context` and `changes` (`changes` is earlier card references,
+record decisions, or the literal `none`). `review_by`, `review_revision` and `review_result`
+are empty until a reviewer records a read of that card revision. A new `decision` or `task`
+needs a non-empty `context` and `changes`. An edit that does not set those fields can still
+change a card from before the upgrade. An empty recipient list stays empty (PDR 007,
+Decision 4). A schema 42 binary refuses the upgraded store.
+
 Schema 42 (#941) adds `lifetime_token TEXT NOT NULL DEFAULT ''` to `sessions`. Each new
 session registration or inactive-to-active revival mints a fresh random 128-bit hex token
 (active renewals preserve a non-empty token, and an upgraded active row with an empty
@@ -2422,7 +2432,7 @@ identifies the complete canonical catalog and matches the same binary's version 
 destination metadata in query results is filtered to the validated caller's family.
 
 `POST /v1/library/list` takes `caller` (an active registered session), optional `after` (the
-previous page's catalog ID) and `limit` (1–32, with 0 or omission selecting 16). It returns
+previous page's catalog ID) and `limit` (1–33, with 0 or omission selecting 16). It returns
 `{ok: true, library: {version, catalog_digest, recommended_scope: "machine",
 available_features, items, more, next_after?}}`. Each item contains metadata without
 `content`: stable ID, kind, name, description, purpose, requiring release, content digest,
@@ -2691,8 +2701,14 @@ of items. Reads move no inbox read or acknowledgement marker and no memory curso
 - `POST /v1/decisions/create` takes `caller`, `reference` (1–32 characters of `A-Z`, `a-z`,
   `0-9` and `-`, unique), `title` (1–256 bytes), `kind` (`decision`, `task` or `fyi`, #537), optional
   `order` (integer), `where` (256 bytes), `agent_text` (8 KiB), `context` (16 KiB),
-  `recommendation` (8 KiB), `commands` (at most 8) and `recipients` (at most 32 names of at
-  most 256 bytes), and `key` (1–256 bytes) with `deadline`. A new item is `active` at
+  `recommendation` (8 KiB), `changes` (1024 bytes: earlier card references, record decisions,
+  or the literal `none`), `review` (`by` at most 256 bytes, `revision`, and `result` at most
+  1024 bytes; no control characters), `commands` (at most 8) and
+  `recipients` (at most 32 names of at
+  most 256 bytes), and `key` (1–256 bytes) with `deadline`. A `decision` or `task` create with
+  an empty `context` is `context_required`. An empty `changes` is `changes_required`. An `fyi`
+  may leave both empty. A `review` that does not name the reader, the revision and the result
+  is stored as not reviewed. A new item is `active` at
   revision 1. A retry with the same key and request before the deadline returns the first
   result with `duplicate: true`, also when the store refuses new writes; the same key with
   another request is `idempotency_conflict`, a passed deadline `retry_deadline_expired`, and a
@@ -2709,9 +2725,23 @@ of items. Reads move no inbox read or acknowledgement marker and no memory curso
   field to change; a list field replaces the stored list. Another revision is
   `stale_revision` with `current_revision`. An edit of a `returned`, `in_progress` or
   `archived` item reopens it: the item becomes `active`, its current verdict gets `superseded_at`, in the
-  same transaction; the verdict's deliveries do not change. The result is the full item at
-  its new revision, with `form_notes` for the item's text as on a create, and the recipients
+  same transaction; the verdict's deliveries do not change. An edit that sets only `review` does not:
+  the verdict, the state and the revision stay, and an in-progress deep-archive mark is cleared.
+  The result is the full item, at its new revision unless the edit set only `review`, with `form_notes` for the item's text as on a create, and the recipients
   note when the edit leaves `recipients` out of a `decision` or `task` item that has none.
+  Setting `context` or `changes` to empty on a `decision` or `task`, or changing the kind into
+  one of those with either field empty, is `context_required` or `changes_required`. An edit
+  that does not set those fields can still change a card stored before schema 43. An edit that
+  changes `title`, `where`, `agent_text`, `context`, `recommendation`, `changes`, `commands` or `kind`
+  clears the stored review. A complete `review` on that edit, or on an edit that sets any other
+  field, is `invalid_request`. A review-only edit that is not
+  a complete review is `invalid_request` and leaves a stored review in place. An edit that
+  changes only `order` or `recipients` and sets an incomplete review leaves a stored review in
+  place. A complete `review` is set with
+  `decision_edit` by a peer other than the author and changes no other field. A later session
+  of the author's participant is that author. `review.by` must be that caller's peer name
+  (`invalid_request` otherwise, including a review on create and a review by the author).
+  `review.revision` must name the current revision. A review-only edit queues no remote changed notice.
 - `POST /v1/decisions/list` takes `caller`, `filter` (`waiting`: active `decision` and
   `task` items; `active`, `returned`, `in_progress`, `archived`; or `mine`: items with a recipient name that is now the
   caller's peer name or the participant address it holds, also when the name did not resolve
@@ -2737,9 +2767,13 @@ of items. Reads move no inbox read or acknowledgement marker and no memory curso
 - `POST /v1/decisions/get` takes `caller` and `reference` and returns every field with
   `state`, `revision`, `author_family`, `author_name`, times, the last close (`closed_by`,
   `closed_at`, `outcome_note`), the current `verdict` with its snapshot and deliveries (or
-  `null`), `verdicts` (the number of verdicts in its history), and `runs` (up to 16 retained
+  `null`), `verdicts` (the number of verdicts in its history), `changes`, `review`, `prior`
+  (at most 16 approved recommendations of card references in `changes`; references may be
+  separated by spaces, commas, semicolons or new lines; the literal `none` is not
+  a card), and `runs` (up to 16 retained
   command run records, newest first, when available on the local board). Linked replies
-  omit `runs`. A deep-archived reference is `deep_archived` with `details` `moved_at` and
+  omit `runs`, `prior`, `changes`, `review`, and the snapshot's `changes` and `review`, so a
+  computer on the previous release can read the card. A deep-archived reference is `deep_archived` with `details` `moved_at` and
   `restore`. An unknown reference is `not_found`. Recipients are resolved again on each read:
   `kind` `participant` (an address) or `peer` (a peer name), or `resolved: false` with
   `reason` `unknown_name`. A recipient
@@ -2783,8 +2817,8 @@ and an item with a hidden command cannot be approved (`hidden_command`); the oth
 still apply. A note is Markdown of at most 4 KiB with the credential check; it is optional,
 except for `feedback`, whose note is the maintainer's guidance and must not be blank
 (`feedback_required`). Feedback approves and declines nothing. One ordinary write stores the
-verdict, a snapshot of the item's title, where, context, recommendation and commands at that
-revision, the item's new state (`in_progress` after `approved`; `returned` after `feedback`;
+verdict, a snapshot of the item's title, where, context, recommendation, commands and changes
+at that revision, and its review when one is stored, the item's new state (`in_progress` after `approved`; `returned` after `feedback`;
 `archived` after `declined`, `completed` or `acknowledged`), one delivery per named
 recipient, resolved now, for every verdict, and one to the item's author unless a recipient
 reaches it: an author whose participant has an address gets it at that address unless a
@@ -2979,7 +3013,7 @@ error is a result with `isError` and a JSON text `{"ok": false, "code": ...}`: t
 `details` of a work refusal. When the daemon or the MCP server states the rule that refused the
 call, such as `renew_for is 60 to 3600 seconds` or `missing argument work_id`, the result also
 carries it as `error` (at most 1 KiB). The tool schemas state the lease bounds (60 to 3,600
-seconds), work/message list limits (1 to 100), catalog list limit (maximum 32) and, for each
+seconds), work/message list limits (1 to 100), catalog list limit (maximum 33) and, for each
 `deadline` that goes with a `key`, its form: a Unix time in seconds, at most the 86,400 s
 idempotency horizon ahead, sent unchanged on each retry (#534). Every
 initialize response offers the catalog and its query paths; this informational offer
@@ -3670,11 +3704,13 @@ from elsewhere. Peer message bodies appear here, escaped, and nowhere else outsi
   - `decision-approve` (Approve), `decision-decline` (Decline) and `decision-feedback` (Provide
     feedback) on a `decision` item; `decision-complete` (Completed), `decision-decline`
     (Declined) and `decision-feedback` on a `task`; `decision-acknowledge` (Acknowledge) on an
-    `fyi` item (`reference`, `revision`, `note`, required for feedback): the maintainer's
-    verdict on the revision the page showed (see Decision items, #537). The form takes up to
-    3 × 4,096 + 4,096 bytes. The verdict is the maintainer's instruction and approval (PDR 005,
+    `fyi` item (`reference`, `revision`, `review_by`, `review_revision`, `review_result`,
+    `note`, required for feedback): the maintainer's
+    verdict on the revision and review the page showed (see Decision items, #537). The form takes up to
+    3 × 4,096 + 3 × (256 + 1,024) + 4,096 bytes. The verdict is the maintainer's instruction and approval (PDR 005,
     Decision 3). The notices are `decision_approved`, `decision_declined`, `decision_feedback`,
-    `decision_completed` and `decision_acknowledged`; refusals are `stale_revision`,
+    `decision_completed` and `decision_acknowledged`; refusals are `stale_revision` (another
+    revision, or a review that differs from the card),
     `decided`, `invalid_verdict`, `feedback_required` and `hidden_command`. The board's title
     names this computer, by its link name or, without one, its host name; the list refresh
     carries the title, so a changed link name reaches the heading and the tab title as well as

@@ -240,7 +240,7 @@ func TestChangeVersionsStayForRetriesAndRefusals(t *testing.T) {
 	}
 	for name, write := range map[string]func() error{
 		"decision create retry": func() error {
-			_, err := s.DecisionCreate(ctx, f.peerKey, "R-1", DecisionFields{Title: ptr("Synthetic"), Kind: ptr("decision")}, "key-R-1", s.clock()+600)
+			_, err := s.DecisionCreate(ctx, f.peerKey, "R-1", fillCardChecks(DecisionFields{Title: ptr("Synthetic"), Kind: ptr("decision")}), "key-R-1", s.clock()+600)
 			return err
 		},
 		"room create retry": func() error {
@@ -439,7 +439,7 @@ func TestSchemaThirtyTwoStartsCounters(t *testing.T) {
 	if _, err := s.Send(context.Background(), Key{"codex", a.ID}, "maintainer", "a synthetic report"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := fixtureExec(s, undoSchemaFortyTwo+undoSchemaFortyOne+undoSchemaForty+undoSchemaThirtyNine+undoSchemaThirtyEight+undoSchemaThirtySeven+undoSchemaThirtySix+undoSchemaThirtyFour+undoSchemaThirtyThree+undoSchemaThirtyTwo+`PRAGMA user_version=31`); err != nil {
+	if _, err := fixtureExec(s, undoSchemaFortyThree+undoSchemaFortyTwo+undoSchemaFortyOne+undoSchemaForty+undoSchemaThirtyNine+undoSchemaThirtyEight+undoSchemaThirtySeven+undoSchemaThirtySix+undoSchemaThirtyFour+undoSchemaThirtyThree+undoSchemaThirtyTwo+`PRAGMA user_version=31`); err != nil {
 		t.Fatal(err)
 	}
 	if err := checkCatalog(s.db, 31); err != nil {

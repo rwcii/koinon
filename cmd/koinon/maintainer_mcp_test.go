@@ -177,7 +177,7 @@ func TestMaintainerMCPOverStdio(t *testing.T) {
 	json.Unmarshal(peers, &listed)
 	name := listed.Peers[0].Name
 	if _, err := core.Call(ctx, address, bearer, "/v1/decisions/create", map[string]any{"caller": agent, "reference": "MCP-1", "key": "k1",
-		"deadline": float64(time.Now().Unix() + 600), "title": "Synthetic decision", "kind": "decision", "recipients": []string{name}}); err != nil {
+		"deadline": float64(time.Now().Unix() + 600), "title": "Synthetic decision", "kind": "decision", "context": "- synthetic fact", "changes": "none", "recipients": []string{name}}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -615,7 +615,7 @@ func TestMaintainerMCPChangeNotices(t *testing.T) {
 	}
 	p.await(&pending, inbox)
 	agentCall("/v1/decisions/create", map[string]any{"reference": "N-1", "key": "n1", "deadline": float64(time.Now().Unix() + 600),
-		"title": "Synthetic decision", "kind": "decision"})
+		"title": "Synthetic decision", "kind": "decision", "context": "- synthetic fact", "changes": "none"})
 	p.await(&pending, decisions)
 	if text := read(decisions); text != toolText("board_list", map[string]any{"filter": "waiting"}) || !strings.Contains(text, `"reference":"N-1"`) {
 		t.Fatalf("decisions resource: %s", text)

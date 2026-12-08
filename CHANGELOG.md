@@ -5,6 +5,40 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- A decision or task card needs a Context and `changes` (earlier card references, record
+  decisions, or `none`). An empty Context or `changes` is refused. `review` records the
+  reviewer's peer name, the card revision and the result; the board shows "not reviewed"
+  when it is empty, shows `changes` above the recommendation, and shows the approved
+  recommendation of each changed card beside the new one (#955, #956, PDR 007, Decision 5).
+  An edit that does not set `context` or `changes` can still change a card from before schema 43.
+  A partial review is not reviewed. An edit that changes the card text or its commands
+  clears the stored review. `review.by` is the caller's peer name. `review.revision` names
+  the current revision. The literal `none` is not an earlier card. `prior` returns at
+  most 16 approved recommendations, and references in `changes` may be separated by spaces.
+  A verdict snapshot includes `changes` and, when a review is stored, `review`. A get
+  over the link leaves `prior` empty. A retry of a request stored before schema 43 still
+  returns its first result. Recipient rules stay PDR 007 Decision 4 (#805): a decision or task
+  card that leaves recipients out gets a form note, and an explicit empty list is stored empty.
+  The `where` form text names the non-force work-branch push and the `@DESTINATION_SHA` lease.
+  The commands description says an approved command runs with `koinon verdict exec`.
+  The store moves to schema 43.
+  Upgrade from schema 42 adds the four columns with empty defaults, so existing cards stay
+  readable. A schema 42 binary refuses the upgraded store. The card skill is the preparation
+  method, and filing stays at once (PDR 005, Decision 5): the fact check and the review are
+  revisions of the filed card. The catalog holds 33 items so the card skill fits
+  (PDR 008, Decision 4).
+- A get over the link omits `changes`, `review` and those snapshot fields, so a computer
+  on the previous release can read the card. A review-only edit that is not complete is
+  refused and does not clear a stored review (#955).
+- A complete review changes no other field and does not supersede a verdict, reopen the
+  card, or change its revision, so an approved command still runs. An edit that changes
+  only order or recipients leaves a stored review in place. A review-only edit queues no
+  remote changed notice. The author, including a later session of the author's participant,
+  does not review their own card. The dashboard verdict form sends the review it showed,
+  and the verdict is refused when the card's review differs. The signed verdict digest's
+  field list is unchanged (#955).
+- The manage skill's review step cites sprint chunk 03: review a lead's card before you
+  relay it, or mark the claim as relayed and name who said it (#956).
 - Grok pane wakes now verify that the notice left the input box after `Enter` (matching
   single-line or wrapped submitted prompts), make up to 3 total `Enter` attempts (only when
   the box still holds the exact notice and no approval dialog or running turn appeared, never
