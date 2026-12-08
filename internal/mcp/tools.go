@@ -46,7 +46,7 @@ var toolList = []map[string]any{
 		"inputSchema": object(map[string]any{"cycle_id": text, "revision": integer, "artifact": text,
 			"outcome": map[string]any{"type": "string", "enum": []string{core.PickupResumeNextTurn, "resumed", "paused"}}, "report": text},
 			"cycle_id", "revision", "artifact", "outcome", "report")},
-	{"name": "context_cycle_orient", "description": "Read this session's pickup orientation in one bounded call: canonical handoff directory (family or family-role), progress note, active cycle or newest handoff snapshot, today's handoff count, managed-cycle guide, and active cycle summary. Reading changes no inbox, memory, decision, or work cursor.",
+	{"name": "context_cycle_orient", "description": "Read this session's pickup orientation in one bounded call: handoff directory (by default family or family-role), progress note, active cycle and newest handoff snapshot, today's handoff count, managed-cycle guide, and active cycle summary. Reading changes no inbox, memory, decision, or work cursor.",
 		"inputSchema": object(map[string]any{"agent": text, "file": text})},
 	{"name": "context_show", "description": "Read each family's context mode and threshold. Active sessions are listed by peer name with their handoff Enable, threshold in force, trigger state and any managed cycle. Observed limit_tokens, used_tokens, used_percent and Claude's occupied_tokens are included when available. Page with next_after.",
 		"inputSchema": object(map[string]any{"after": text})},
@@ -59,15 +59,16 @@ var toolList = []map[string]any{
 		"inputSchema": object(map[string]any{"peer": text, "threshold": map[string]any{"type": "integer", "minimum": 0, "maximum": 100}}, "threshold")},
 	{"name": "context_model_threshold", "description": "Set a model's context handoff threshold, 1 to 100 percent of the context limit, or 0 to clear it back to the family threshold (#912). Precedence is session > model > family. The audit log records the change with this session as its origin.",
 		"inputSchema": object(map[string]any{"model": text, "threshold": map[string]any{"type": "integer", "minimum": 0, "maximum": 100}}, "model", "threshold")},
-	{"name": "monitor", "description": "Manage this session's push-monitor subscriptions (team pane/idle/context alerts or GitHub PR/CI check state). Subscriptions end when this session ends; a successor subscribes again after pickup.",
+	{"name": "monitor", "description": "Manage this session's push-monitor subscriptions (team pane/idle/context alerts or GitHub PR/CI check state). Team start takes members as participant addresses or peer names; with none, the members are the sessions that share this session's launch ID. A member_idle alert is sent at most once per member for each subscriber in five minutes. action reset replaces an unreadable monitor.subscriptions.v1 row with an empty row. Subscriptions end when this session ends; a successor subscribes again after pickup.",
 		"inputSchema": object(map[string]any{
-			"action": map[string]any{"type": "string", "enum": []string{"start", "stop", "list"}},
-			"kind":   map[string]any{"type": "string", "enum": []string{"team", "pr"}},
-			"repo":   text,
-			"pr":     map[string]any{"type": "integer", "minimum": 1},
+			"action":  map[string]any{"type": "string", "enum": []string{"start", "stop", "list", "reset"}},
+			"kind":    map[string]any{"type": "string", "enum": []string{"team", "pr"}},
+			"repo":    text,
+			"pr":      map[string]any{"type": "integer", "minimum": 1},
+			"members": map[string]any{"type": "array", "items": text},
 		}, "action")},
 	{"name": "library_list", "description": "List the installed skill and setup catalog, with metadata for this session's family. Page with next_after.",
-		"inputSchema": object(map[string]any{"after": text, "limit": map[string]any{"type": "integer", "minimum": 0, "maximum": 32}})},
+		"inputSchema": object(map[string]any{"after": text, "limit": map[string]any{"type": "integer", "minimum": 0, "maximum": 33}})},
 	{"name": "library_read", "description": "Read one installed catalog item by item_id, including its exact canonical content and family-specific destination metadata. Reading inspects no project or native-home files and records no adoption decision.",
 		"inputSchema": object(map[string]any{"item_id": text}, "item_id")},
 	{"name": "library_state", "description": "Inspect catalog-derived files in this native client's verified machine or project scope. Returns content, collision, repository-fact and decision states without file bodies or private home paths. Project directory must be a listed worktree of this session's registered repository; a submodule is its own repository. A refused directory returns a code that names the cause. Reading changes no files, decisions or cursors.",
@@ -167,6 +168,19 @@ func (s *server) call(ctx context.Context, raw json.RawMessage) map[string]any {
 	}
 	if err != nil {
 		return failure("identity_unavailable")
+	}
+	if s.isSubagent(ctx, caller, p.Meta) {
+		s.mu.Lock()
+		if s.subagents == nil {
+			s.subagents = map[core.Key]bool{}
+		}
+		if !s.subagents[caller] {
+			// A thread or conversation first seen as a sub-agent gives up the alias: its
+			// registration is dropped, so every call registers again until one registration succeeds.
+			s.subagents[caller] = true
+			delete(s.sessions, caller)
+		}
+		s.mu.Unlock()
 	}
 	if p.Name == "library_state" || p.Name == "library_decision" {
 		return s.libraryStateCall(ctx, caller, p.Name, p.Arguments, p.Meta)
@@ -297,13 +311,17 @@ func (s *server) call(ctx context.Context, raw json.RawMessage) map[string]any {
 		body["after"] = a.After
 	case "monitor":
 		var a struct {
-			Action string `json:"action"`
-			Kind   string `json:"kind"`
-			Repo   string `json:"repo"`
-			PR     int    `json:"pr"`
+			Action  string   `json:"action"`
+			Kind    string   `json:"kind"`
+			Repo    string   `json:"repo"`
+			PR      int      `json:"pr"`
+			Members []string `json:"members"`
 		}
 		err, path = decodeArgs(p.Arguments, &a), "/v1/monitor"
 		body["action"], body["kind"], body["repo"], body["pr"] = a.Action, a.Kind, a.Repo, a.PR
+		if len(a.Members) > 0 {
+			body["members"] = a.Members
+		}
 	case "context_set":
 		var a struct {
 			Family    *string `json:"target_family"`
@@ -445,19 +463,6 @@ func (s *server) call(ctx context.Context, raw json.RawMessage) map[string]any {
 	if err != nil {
 		// The text names the argument and the rule, so the caller can correct the call.
 		return result(map[string]any{"ok": false, "code": "invalid_arguments", "error": refusalText(strings.TrimPrefix(err.Error(), "json: "))}, true)
-	}
-	if caller.Family == "codex" && codexSubagent(p.Meta) {
-		s.mu.Lock()
-		if s.subagents == nil {
-			s.subagents = map[core.Key]bool{}
-		}
-		if !s.subagents[caller] {
-			// A thread first seen as a sub-agent gives up the alias: its registration is
-			// dropped, so every call registers again until one registration succeeds.
-			s.subagents[caller] = true
-			delete(s.sessions, caller)
-		}
-		s.mu.Unlock()
 	}
 	if err := s.ensure(ctx, caller); err != nil {
 		return refusal(caller, err)

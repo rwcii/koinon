@@ -390,7 +390,7 @@ func (s *Store) decisionCards(ctx context.Context, tx *sql.Tx, match, after stri
 		data.NextCards = cursors[len(cursors)-1].String()
 	}
 	for _, c := range cursors {
-		item, err := readDecisionItem(ctx, tx, c.reference, false)
+		item, err := readDecisionItem(ctx, tx, c.reference, false, true)
 		if err != nil {
 			return err
 		}
@@ -509,8 +509,9 @@ func decisionAccepted(code string) bool {
 const decisionCountQuery = `SELECT COALESCE(SUM(state='active' AND kind!='fyi'),0),COALESCE(SUM(state='returned'),0),
 	COALESCE(SUM(state='in_progress'),0),COALESCE(SUM(state='active' AND kind='fyi'),0),COALESCE(SUM(state='archived'),0) FROM decision_items`
 
-// decisionFormLimit fits a 4 KiB note, percent-encoded, with the other fields.
-const decisionFormLimit = 3*decisionNoteLimit + 4096
+// decisionFormLimit fits a 4 KiB note and the review fields, each percent-encoded,
+// with 4 KiB for the csrf token, reference, revision, cursor and back fields.
+const decisionFormLimit = 3*decisionNoteLimit + 3*(decisionRecipientLimit+decisionReviewResultLimit) + 4096
 
 // decisionActions adds the maintainer's verdicts (#206, chunk 02; #537): Approve, Decline and
 // Provide feedback on a decision item, Completed, Declined and Provide feedback on a task, and
@@ -545,6 +546,13 @@ func (d *Daemon) decisionActions(mux *http.ServeMux, authed func(int64, func(htt
 				}
 			}
 			run(w, r, action, "decision "+reference, "decisions", query, valid, func(ctx context.Context) error {
+				if _, present := r.PostForm["review_by"]; present {
+					shown := DecisionReview{By: r.PostForm.Get("review_by"), Result: r.PostForm.Get("review_result")}
+					if n, ok := formInt(r, "review_revision"); ok {
+						shown.Revision = n
+					}
+					ctx = context.WithValue(ctx, shownReviewKey{}, shown)
+				}
 				_, err := d.store.DecisionVerdict(ctx, reference, revision, verdict, note)
 				return err
 			}, "decision_"+verdict, nil)

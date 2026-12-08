@@ -176,7 +176,11 @@ func TestDecisionListRepository(t *testing.T) {
 			}
 		}
 	}
-	if page, err := s.DecisionList(ctx, f.holderKey, "mine", 0, 0); err != nil || len(page.Items) != 1 || page.Items[0].AuthorRepository != elsewhere.Repository {
+	// Mine lists cards that name the caller. An omitted recipient list does not
+	// name the author, so the holder's own card is absent (PDR 007, Decision 4).
+	page, err := s.DecisionList(ctx, f.holderKey, "mine", 0, 0)
+	if err != nil || len(page.Items) != 1 ||
+		page.Items[0].Reference != "REC-5" || page.Items[0].AuthorRepository != elsewhere.Repository {
 		t.Fatalf("mine: %+v %v", page, err)
 	}
 	// The unrelated rows before the second match must not count toward the limit.
@@ -191,7 +195,7 @@ func TestDecisionListRepository(t *testing.T) {
 			t.Fatalf("second filtered %s page: %+v %v", filter, page, err)
 		}
 	}
-	page, err := s.decisionList(ctx, f.peerKey, "waiting", f.holder.Repository+"-prefix", 0, 1)
+	page, err = s.decisionList(ctx, f.peerKey, "waiting", f.holder.Repository+"-prefix", 0, 1)
 	if err != nil || len(page.Items) != 0 {
 		t.Fatalf("repository match must be exact: %+v %v", page, err)
 	}

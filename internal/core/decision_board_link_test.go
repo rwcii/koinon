@@ -1,10 +1,12 @@
 package core
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"strings"
 	"sync"
@@ -33,6 +35,7 @@ func boardPost(t *testing.T, h *linkHost, s Session, op string, body map[string]
 // boardCard creates a card on h by author that names recipients, and returns it.
 func boardCard(t *testing.T, h *linkHost, author Session, reference string, fields DecisionFields) {
 	t.Helper()
+	fields = fillCardChecks(fields)
 	if _, err := h.d.store.DecisionCreate(context.Background(), agentKey(author), reference, fields, reference+"-key", h.d.store.clock()+600); err != nil {
 		t.Fatal(err)
 	}
@@ -168,6 +171,156 @@ func TestBoardRemoteGetOmitsCommandRuns(t *testing.T) {
 	if runs, present := remote["runs"]; present {
 		t.Fatalf("remote get included runs: %v", runs)
 	}
+}
+
+// A remote get of a card that names the pair does not include prior recommendations of
+// cards that do not name the pair.
+func TestBoardRemoteGetOmitsPrior(t *testing.T) {
+	_, a, b := pairedLinkHosts(t)
+	author := join(t, a.d.store, "claude", "synthetic-prior-author", "")
+	agent := joinAs(t, b.d.store, "codex", "synthetic-prior-reader", linkRepo(t, "prior"), "")
+	const secret = "Rotate the synthetic credential."
+	boardCard(t, a, author, "SECRET-1", DecisionFields{
+		Title: ptr("Local only"), Kind: ptr("decision"), Recommendation: ptr(secret),
+	})
+	mustVerdict(t, a.d.store, "SECRET-1", 1, "approved")
+	boardCard(t, a, author, "PUB-1", DecisionFields{
+		Title: ptr("Names beta"), Kind: ptr("decision"),
+		Changes:    ptr("SECRET-1"),
+		Recipients: &[]string{agent.Name + "@beta"},
+	})
+	local, err := a.d.store.DecisionGet(context.Background(), agentKey(author), "PUB-1")
+	if err != nil || len(local.Prior) != 1 || local.Prior[0].Reference != "SECRET-1" || local.Prior[0].Recommendation != secret {
+		t.Fatalf("local prior: %+v %v", local.Prior, err)
+	}
+	status, remote, code := boardPost(t, b, agent, "get", map[string]any{"reference": "PUB-1@alpha"})
+	if status != 200 || remote["reference"] != "PUB-1" {
+		t.Fatalf("remote get: %d %s %v", status, code, remote)
+	}
+	if prior, present := remote["prior"]; present {
+		t.Fatalf("remote get included prior: %v", prior)
+	}
+	if status, _, code = boardPost(t, b, agent, "get", map[string]any{"reference": "SECRET-1@alpha"}); status == 200 || code != "not_found" {
+		t.Fatalf("secret card: %d %s", status, code)
+	}
+}
+
+// A remote get omits changes, review and those snapshot fields so a schema 42 decode accepts it.
+func TestBoardRemoteGetOmitsSchema43Fields(t *testing.T) {
+	_, a, b := pairedLinkHosts(t)
+	author := join(t, a.d.store, "claude", "synthetic-schema-author", "")
+	reader := join(t, a.d.store, "codex", "synthetic-schema-reader", "")
+	agent := joinAs(t, b.d.store, "codex", "synthetic-schema-agent", linkRepo(t, "schema"), "")
+	const ref = "PUB-43"
+	boardCard(t, a, author, ref, DecisionFields{
+		Title: ptr("Schema 43 card"), Kind: ptr("decision"),
+		Changes: ptr("none"), Context: ptr("A synthetic fact. Source: test fixture. Date: 2026-12-08."),
+		Recipients: &[]string{agent.Name + "@beta"},
+	})
+	review := DecisionReview{By: reader.Name, Revision: 1, Result: "The facts match the code."}
+	if _, err := a.d.store.DecisionEdit(context.Background(), agentKey(reader), ref, 1, DecisionFields{Review: &review}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.d.store.DecisionVerdict(verdictCtx(), ref, 1, "approved", ""); err != nil {
+		t.Fatal(err)
+	}
+	local, err := a.d.store.DecisionGet(context.Background(), agentKey(author), ref)
+	if err != nil || local.Changes != "none" || local.Review != review || local.Verdict == nil || local.Verdict.Snapshot.Changes != "none" || local.Verdict.Snapshot.Review != review {
+		t.Fatalf("local card: changes %q review %+v snapshot %+v err %v", local.Changes, local.Review, local.Verdict, err)
+	}
+	status, remote, code := boardPost(t, b, agent, "get", map[string]any{"reference": ref + "@alpha"})
+	if status != 200 || remote["reference"] != ref {
+		t.Fatalf("remote get: %d %s %v", status, code, remote)
+	}
+	origin, _ := remote["origin"].(map[string]any)
+	pair, _ := origin["pair"].(string)
+	body, err := a.d.store.remoteRead(context.Background(), boardRequest{Op: "get", ID: pair, Names: []string{agent.Name}, Reference: ref})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fields, ok := body.(map[string]json.RawMessage)
+	if !ok {
+		t.Fatalf("remote body: %T", body)
+	}
+	if _, present := fields["changes"]; present {
+		t.Fatal("remote get included changes")
+	}
+	if _, present := fields["review"]; present {
+		t.Fatal("remote get included review")
+	}
+	raw, err := json.Marshal(fields)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	var old schema42DecisionItem
+	if err := dec.Decode(&old); err != nil {
+		t.Fatalf("schema 42 item: %v", err)
+	}
+	if old.Reference != ref || old.Verdict == nil || old.Verdict.Snapshot.Title == "" {
+		t.Fatalf("schema 42 item: %+v", old)
+	}
+	var extra any
+	if err := dec.Decode(&extra); err != io.EOF {
+		t.Fatalf("schema 42 trailing: %v", err)
+	}
+}
+
+// schema42DecisionItem is the decision_get JSON a released binary accepts: no changes,
+// review or prior field.
+type schema42DecisionItem struct {
+	Reference        string               `json:"reference"`
+	Order            int64                `json:"order"`
+	Title            string               `json:"title"`
+	Where            string               `json:"where"`
+	AgentText        string               `json:"agent_text"`
+	Context          string               `json:"context"`
+	Recommendation   string               `json:"recommendation"`
+	Kind             string               `json:"kind"`
+	State            string               `json:"state"`
+	Revision         int64                `json:"revision"`
+	Commands         []string             `json:"commands"`
+	HiddenCommands   int                  `json:"hidden_commands,omitempty"`
+	Recipients       []DecisionRecipient  `json:"recipients"`
+	FormNotes        []string             `json:"form_notes,omitempty"`
+	AuthorFamily     string               `json:"author_family"`
+	AuthorName       string               `json:"author_name"`
+	AuthorRepository string               `json:"author_repository,omitempty"`
+	CreatedAt        int64                `json:"created_at"`
+	UpdatedAt        int64                `json:"updated_at"`
+	ArchivedAt       int64                `json:"archived_at,omitempty"`
+	ClosedBy         string               `json:"closed_by,omitempty"`
+	ClosedAt         int64                `json:"closed_at,omitempty"`
+	OutcomeNote      string               `json:"outcome_note,omitempty"`
+	Verdict          *schema42Verdict     `json:"verdict"`
+	Verdicts         int64                `json:"verdicts"`
+	Runs             []AuditRecord        `json:"runs,omitempty"`
+	Withdrawals      []DecisionWithdrawal `json:"withdrawals,omitempty"`
+	WithdrawalCount  int64                `json:"withdrawal_count,omitempty"`
+	Record           *DecisionRecord      `json:"record,omitempty"`
+	Withdrawn        bool                 `json:"withdrawn,omitempty"`
+}
+
+type schema42Verdict struct {
+	ID           int64              `json:"verdict_id"`
+	Revision     int64              `json:"revision"`
+	Verdict      string             `json:"verdict"`
+	Note         string             `json:"note,omitempty"`
+	At           int64              `json:"at"`
+	SupersededAt int64              `json:"superseded_at,omitempty"`
+	Snapshot     schema42Snapshot   `json:"snapshot"`
+	Deliveries   []DecisionDelivery `json:"deliveries,omitempty"`
+	Via          string             `json:"via,omitempty"`
+	Signer       *VerdictSigner     `json:"signer,omitempty"`
+}
+
+type schema42Snapshot struct {
+	Title          string   `json:"title"`
+	Where          string   `json:"where,omitempty"`
+	Context        string   `json:"context"`
+	Recommendation string   `json:"recommendation"`
+	Commands       []string `json:"commands"`
 }
 
 // Only the caller's own names count: another agent on beta, a card that names nobody on beta,

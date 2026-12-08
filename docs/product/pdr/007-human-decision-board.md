@@ -3,7 +3,7 @@ pdr: "007"
 title: "Human Decision Board"
 status: draft
 created: "2026-10-12"
-updated: "2026-12-04"
+updated: "2026-12-07"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -51,8 +51,9 @@ is agent-written and the requester's original words were not located.
 3. Decision 2: Only a maintainer action records a verdict; a later text change reopens the item
 4. Decision 3: Command code blocks hold printable ASCII only
 5. Decision 4: Each recipient reads the verdict record once
-6. Conclusion
-7. Document History
+6. Decision 5: A card that changes an earlier decision says so, and names its review
+7. Conclusion
+8. Document History
 
 ---
 
@@ -470,6 +471,83 @@ The maintainer decides once; each named agent receives the verdict without a ter
 
 ---
 
+## 6. Decision 5: A card that changes an earlier decision says so, and names its review
+
+### Decision
+
+A decision or task card needs a Context. `decision_create` and `decision_edit` refuse an empty
+Context. The card has `changes`: the earlier card references or record decisions it changes, or
+the literal `none`. The dashboard shows `changes` above the recommendation. When `changes` names
+an approved card, the page shows that card's approved recommendation beside the new one. The
+card has `review`: the reviewer's peer name, the reviewed card revision and the result. An empty
+review is not reviewed. A review that sets only some of those is not reviewed. On create,
+a complete review is refused and an incomplete review is not stored. On an edit that changes
+the card text or its commands, an incomplete review is not refused.
+A review-only edit that is not complete is refused and does not clear a stored review.
+An edit that changes the card text or its commands clears the stored review. A complete
+review on that edit is refused. An edit that changes only order or recipients, including
+one that sets an incomplete review, leaves a stored review in place. A complete review
+changes no other field. A complete review edit that sets no other field does not
+supersede a verdict, reopen the card, or change its revision, and it queues no remote
+changed notice. `review.by` is the caller's peer name (ADR 001). The author does not review their own card (agents' design, sprint
+chunk 03), so a complete review is a later edit by another peer. A later session of the
+author's participant is that author. `review.revision` names
+the current revision. `prior` returns at most 16 approved recommendations. References in `changes` may
+be separated by spaces, commas, semicolons or new lines. A token is an earlier card only
+when an approved card has that reference. A record name that is not a card reference adds
+nothing. `decision_create` refuses an empty `changes` on a decision or task. An edit
+refuses an empty Context or `changes` when it sets that field, or when it changes the kind into
+a decision or task. An edit that leaves those fields alone can still change a card stored before
+schema 43. The literal `none` is not an earlier card. A get over the link omits `changes`,
+`review`, and the snapshot's `changes` and `review`, and leaves `prior` empty. The dashboard
+verdict form sends the review it showed, and that verdict is refused when the card's review
+differs. The signed verdict digest stays the field list in the signed-maintainer contract:
+reference, revision, kind, title, where, context, recommendation, agent text and commands.
+A review is not part of that digest. A review-only edit does not change those fields.
+The agent files the card at once, then does the fact check and the review
+as revisions of that card (PDR 005, Decision 5). Who receives a verdict stays Decision 4 (#805):
+a decision or task card that leaves its recipients out gets a form note, and an explicit empty
+list is stored empty.
+
+**Provenance:** Robert Capps, 2026-12-06, in #955: "you and your agents keep flip flopping on
+decisions because you bring unverified cards that are not fully thought out and reviewed, then
+you silently change positions in a new or revised card I already approved." That complaint is
+the context. The Context refusal, `changes`, `review` and the display of the earlier approved
+text are the agents' design for it. Robert Capps accepted the sprint scope on 2026-12-06
+("yes, this is correct"), including acceptance 2 of
+`docs/sprints/2026-12-06-unattended-agents/decision.md`. The preparation method in the card
+skill is the agents' design in sprint chunk 03 for #956, under that same scope. The rule
+that the author does not review their own card is that same design, not ADR 001. ADR 001
+requires `review.by` to be the caller. The checks on how a review is written are agents'
+design, 2026-12-08, not the maintainer's words: a complete review on create is refused; a
+complete review that sets another field is refused; `review.revision` must name the current
+revision; an incomplete review-only edit is refused. Each one keeps the review on the exact
+text that was read. A later session of the author's participant is that author, as a
+withdrawal by that participant is (#504). The dashboard refuses a verdict when the review
+the page showed differs. That extends Decision 2, which says a concurrent edit cannot make
+a verdict apply to unseen text. Decision 2's snapshot does not include `review`, so this
+extension is agents' design. Koinon
+can check that the fields are present. It cannot prove that `changes` of `none` is true.
+Recipients stay Decision 4.
+
+### Alternatives Considered
+
+| Alternative | Description | Why Rejected |
+| ----------- | ----------- | ------------ |
+| Hold the card until the review is done | Do not file until the cold read is finished | PDR 005, Decision 5: file at once, and continue other work. The review is a revision. |
+| Refuse `changes` of `none` without proof | Reject a card that claims no earlier decision | Koinon cannot see every record. The review reads the facts. |
+| Store a complete review on create | The author would review their own card | The review is a later edit by another peer. |
+| Let a review change other fields | The review would name text the edit replaces | A complete review changes no other field. |
+| Let the author's next session review the card | That session is the same participant | The cold read is by another peer. |
+| Ignore a review change on the verdict form | The verdict could apply to a review the page did not show | Decision 2: a concurrent edit cannot apply to unseen text. |
+
+### Rationale
+
+The maintainer was given cards that reversed an earlier decision and did not say so. The fields
+make that reversal visible, and the review field shows whether anyone read the card.
+
+---
+
 ## Conclusion
 
 #206 asks for one board in the dashboard where agents write items, only the human records
@@ -505,3 +583,9 @@ blocks, which the maintainer copies into a terminal, hold printable ASCII only. 
 | 2026-11-27 | Decision 2: the board names its computer and each verdict form its card, the refresh holds under the pointer and a selection, and the verdict audit names the page's Host (#800) |
 | 2026-11-28 | Decision 4: a `decision` or `task` card with no recipients that left them out gets a form note; Decision 1 points to it (#805) |
 | 2026-12-04 | Decision 4: record repository `scope` filtering on the Decisions board and read-only `koinon decision inventory` (#914, agents' design) |
+| 2026-12-07 | Decision 5: a decision or task card needs Context and `changes`, and `review` shows the read. Recipients stay Decision 4 (#955, #956) |
+| 2026-12-07 | Decision 5: the Context refusal and the new fields are the agents' design accepted with the sprint scope, not a request stated in the #955 quote. A review-only edit does not reopen a card. Commands clear a stored review. `prior` returns at most 16 recommendations (#955) |
+| 2026-12-07 | Decision 5: a review-only edit keeps the revision. `review.by` is the caller's peer name (ADR 001). The author does not review their own card (agents' design, sprint chunk 03) |
+| 2026-12-08 | Decision 5: a complete review on create is refused. A review-only edit that is not complete is refused. A get over the link omits `changes` and `review` |
+| 2026-12-08 | Decision 5: a complete review changes no other field. An order or recipient edit leaves a stored review. A review-only edit queues no remote changed notice. The dashboard verdict form sends the review it showed. The signed digest's field list is unchanged |
+| 2026-12-08 | Decision 5: the review-write refusals and the dashboard review check are agents' design. A later session of the author's participant is that author |

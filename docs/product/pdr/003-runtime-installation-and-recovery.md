@@ -3,7 +3,7 @@ pdr: "003"
 title: "Runtime Installation and Recovery"
 status: draft
 created: "2026-10-12"
-updated: "2026-12-05"
+updated: "2026-12-07"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -460,9 +460,11 @@ and Decision 6 gives what it then reports.
   After a merge, ship and sprint closeout remove the item's review checkouts, run
   `git worktree prune` once, and report the count from `git worktree list`. Coordinate reports
   that count for each repository that has a team. Install and setup offer `git worktree prune`
-  and `git worktree list` for every family. Codex gets `koinon review-worktree` prefix rules
-  for `add`, `clean`, `remove` and `delete-branch`. Claude and OpenCode offer a wildcard for arguments
-  to the managed command, and Grok recommends the corresponding launch rule. Those wildcards
+  and `git worktree list` for Claude, Codex, Antigravity and OpenCode; Grok offers
+  `git worktree list` and `koinon review-worktree` in `~/.grok/config.toml` and recommends
+  `Bash(git worktree prune)` as a manual or launch-line rule (#836, #930 below). Codex gets
+  `koinon review-worktree` prefix rules for `add`, `clean`, `remove` and `delete-branch`. Claude
+  and OpenCode offer a wildcard for arguments to the managed command. Those wildcards
   also cover `apply` and `checkout`. Antigravity install and setup offer four anchored
   cleanup rules for `add`, `clean`, `remove` and `delete-branch`. Its opt-in review-session
   settings retain the four #853 rules for `add`, `remove`, `apply` and `checkout`.
@@ -873,7 +875,9 @@ and Decision 6 gives what it then reports.
   `go test -race -timeout DURATION ./...`, `go vet ./...` or `gofmt -l .`, `koinon install`
   and `koinon setup grok` offer that command on the Grok launch line. The offered rule is a
   whole-command glob: the command's last `.` is written as `[.]`, as in
-  `Bash(go test ./..[.])` and `Bash(gofmt -l [.])`. Setup writes no permission file. The
+  `Bash(go test ./..[.])` and `Bash(gofmt -l [.])`. Setup writes no permission file *(superseded
+  by #930 below: `koinon install` and `koinon setup grok` now merge these whole-command check
+  rules with Grok's default allow rules into `~/.grok/config.toml`)*. The
   four shapes match the #896 check-fact rule. Claude and Codex keep their own offers in #896.
 - **Reason and scope:** On Grok Build 1.0.100 a `Bash` rule with no glob metacharacter
   matches a command that starts with the rule text. A disposable settings file allowed
@@ -887,6 +891,250 @@ and Decision 6 gives what it then reports.
   Grok's ordinary permission flow.
 - **Review when:** Grok changes Bash rule matching, or the check facts gain another exact
   command.
+
+**Grok installed default read-only permission rules (#930)**
+
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-04 17:17:36 UTC (decision board, revision 1, “Approved”; scope direction 2026-12-04, [issue #930](https://github.com/rwcii/koinon/issues/930)).
+- **Context:** `koinon install` wrote default permission rules for Claude, Codex, Antigravity,
+  and OpenCode, but wrote none for Grok, causing Grok sessions to stop at prompts for everyday
+  read-only commands (`find`, `head`, `echo`, `rg`, `grep`, `jq`, `git -C PATH status/log/diff/worktree list`,
+  and compound `&&`/`|` pipelines). An evaluation also asked whether Koinon defaults should
+  include Python deny rules. Robert Capps stated (2026-12-04): “the python limit provided by
+  the claude orchestrator may include prohibitions on python or other languages. this is a
+  general rule for projects I develop, this may not be a general rule for all projects. be very
+  careful adding these kinds of rules and permissions to the general project rules that are
+  placed on projects using koinon in their development process.” The question was whether to
+  offer default read-only allow rules and narrow search-flag deny bounds for Grok's
+  `~/.grok/config.toml`; the options were merging the 22 allow and 6 narrow deny rules into
+  `~/.grok/config.toml` with no language or tool prohibitions, dropping `rg` and `find` from
+  defaults to avoid deny rules, or keeping launch-only `--allow` flags.
+- **Decision:** Robert Capps's decision-board verdict was “Approved” (revision 1) on “Approve
+  the 22 default allow rules and 6 search flag deny bounds for Grok's `config.toml`.” The
+  approved scope is:
+  1. `koinon install` and `koinon setup grok` offer to merge 22 allow rules
+     (`GrokDefaultPermissions`) into `~/.grok/config.toml` (`[permission] allow`):
+     `MCPTool(koinon__*)`, `Bash(koinon review-worktree *)`, `Bash(git worktree list*)`,
+     `Bash(rg *)`, `Bash(grep *)`, `Bash(jq *)`, `Bash(true)`, `Bash(find *)`, `Bash(head *)`,
+     `Bash(echo *)`, `Bash(git status*)`, `Bash(git log*)`, `Bash(git diff*)`,
+     `Bash(git -C * status*)`, `Bash(git -C * log*)`, `Bash(git -C * diff*)`,
+     `Bash(git -C * worktree list*)`, `Bash(gh pr view *)`, `Bash(gh pr list*)`,
+     `Bash(gh pr checks *)`, `Bash(gh issue view *)`, and `Bash(gh issue list*)`, plus listed
+     `#902` project check rules (`git worktree prune` stays out of installed defaults because
+     it removes local worktree records).
+  2. Pair `rg` and `find` with 6 narrow deny rules (`GrokDefaultDenyPermissions`) in
+     `[permission] deny`: `Bash(rg *--pre*)`, `Bash(find *-exec*)`, `Bash(find *-ok*)`,
+     `Bash(find *-delete*)`, `Bash(find *-fls*)`, and `Bash(find *-fprint*)`.
+  3. Keep all existing user rules and comments intact (missing rules are appended in place
+     without reserializing existing entries; non-plain `[permission]` tables or invalid TOML
+     are refused unchanged). Add no language or tool prohibitions; those remain each project's
+     own choice.
+- **Native proof (2026-12-04, Linux, Grok Build `1.0.100`, isolated temp `GROK_HOME` + empty `HOME`):**
+  `grok inspect` loaded all 28 default rules (22 allow, 6 deny) with 0 skipped. In headless
+  single-turn runs, `echo ... && find ... | head ... && git -C . status --short && git -C . worktree list && git -C . log -n 1 --oneline && git -C . diff --stat`
+  ran without a prompt, while write commands (`mv`, `rm`), `git worktree prune`, and compound
+  mutable search flags (`echo hi && find sub -name sample.txt -delete`,
+  `true && find sub -name sample.txt -exec rm {} +`,
+  `true && rg --pre /bin/echo hello sub/sample.txt`) were blocked by permission policy before
+  execution. Shell `for ... do ... done` loops still require approval in Grok Build 1.0.100.
+- **Reason and scope:** Eliminates routine read-only permission prompts in Grok while narrow
+  deny rules keep `rg` and `find` read-only in effect and installed defaults stay free of
+  project-specific language or tool prohibitions. Scope is Grok (`~/.grok/config.toml`
+  `[permission]`).
+- **Review when:** a Grok build changes permission rule matching, or shell `for` loops can be
+  covered safely without broad shell grants.
+- **Update (2026-12-04, Robert Capps, terminal):** Robert Capps directed: “remove the deny
+  rules.”
+  - **Context:** Grok's documentation (`22-permissions-and-safety.md`, Bash Rules) states that
+    when any `Bash` restriction (`deny` rule) is configured, commands that cannot be split into
+    simple segments (`$(...)`, subshells, backticks, `&`, control flow) prompt as a single
+    unit, even when read-only. In isolated Grok Build `1.0.100` tests (`GROK_HOME` + empty
+    `HOME`, `--permission-mode dontAsk`, `use_leader = false`), adding `Bash(rg *--pre*)` to
+    `[permission] deny` caused `echo $(echo ok)` to be blocked because it could not be checked
+    against permission rules with command substitution. The same isolated tests confirmed that
+    with an empty `config.toml`, Grok's built-in read-only list already runs `rg` and `grep`
+    without prompting while blocking `rg --pre`.
+  - **Decision (Robert Capps):** Remove all six `Bash` deny rules (`GrokDefaultDenyPermissions`)
+    and all deny-list writes from `koinon install` and `koinon setup grok`.
+  - **Follow-on allow-list narrowing (agents' design; keeping `find` out was approved at
+    2026-12-04 19:06 UTC):** Leave `Bash(rg *)`, `Bash(grep *)`, and `Bash(find *)` out of
+    `GrokDefaultPermissions` so defaults do not auto-approve `rg --pre` or `find -exec`/`-delete`
+    without deny rules; Grok's built-in read-only list already covers `rg` and `grep` (excluding
+    `--pre`), and Grok's daemon route or `auto` mode classifier handles `find`. Keep every other
+    approved allow rule and keep existing user `allow`/`deny` rules and comments untouched.
+- **Follow-up (read-only `koinon` CLI rules for Grok, #930):**
+  - **Decided by:** Robert Capps.
+  - **Date:** 2026-12-04 19:06:47 UTC (decision board, revision 2, approval with no note).
+  - **Context:** A new Grok session stopped on permission prompts for `koinon guide --help`,
+    `koinon whoami`, `koinon --help`, and `find`. Each managed pickup tells Grok to read
+    `koinon guide` (#923), and the earlier `#930` allow list included only
+    `Bash(koinon review-worktree *)`. The options were adding the three read-only `koinon`
+    rules while keeping `find` on its prompt, or also adding `Bash(find *)`.
+  - **Decision:** Add `Bash(koinon guide *)`, `Bash(koinon whoami)`, and `Bash(koinon --help)`
+    to `GrokDefaultPermissions`. Keep `find` on its prompt because without `Bash` deny rules,
+    `Bash(find *)` also allows `find -exec` and `find -delete`; Grok can use its built-in
+    `Glob` tool and read-only `rg`.
+  - **Native proof (2026-12-04, Linux, Grok Build `1.0.100`, isolated temp `GROK_HOME` + empty `HOME`, `use_leader = false`, `--permission-mode dontAsk`):**
+    Before the addition, `ls` ran without prompting (built-in read-only), while
+    `koinon guide --help`, `koinon whoami`, `koinon --help`, and `find . -maxdepth 1` were
+    blocked. With the three rules added (24 rules loaded, 0 skipped), `koinon guide --help`,
+    `koinon whoami`, and `koinon --help` all executed with zero permission denials while `find`
+    kept its prompt.
+  - **Reason and scope:** Allows new Grok sessions to read their installed guide and identity
+    without blocking managed pickup, while keeping `find` out of installed defaults to avoid
+    unbounded `-exec`/`-delete` grants. Scope is Grok (`~/.grok/config.toml` `[permission] allow`).
+
+**Grok base allow rules for read-only web search and fetch (#933)**
+
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-04 17:38:58 UTC (decision board, revision 1, “Approved”; [issue #933](https://github.com/rwcii/koinon/issues/933)).
+- **Context:** A Grok research session stopped on a permission prompt for each web fetch
+  (`Allow Fetch: URL`), requiring repeated approvals during a 20-minute pass. The
+  `claude-public-website` session relayed Robert Capps's words on 2026-12-04: “relay this major
+  permission issue to claude-koinon for inclusion in the grok base permissions.” Because the
+  earlier 2026-12-04 17:17:36 UTC `#930` approval named an exact rule list with no web rule,
+  the question was whether to confirm those words and add read-only web search and public-page
+  web fetch to Grok's base allow rules. The options were adding `WebSearch` and `WebFetch` to
+  the base allow rules, allowing only a fixed list of domains, or declining and keeping fetch
+  prompts.
+- **Decision:** Robert Capps confirmed his relayed direction on the decision board (“Approved”,
+  revision 1) for “Add web search and web fetch of public pages to the grok base allow rules.”
+  `koinon install` and `koinon setup grok` include `"WebSearch"` and `"WebFetch"` in
+  `GrokDefaultPermissions` (`~/.grok/config.toml`, `[permission] allow`), merged with the
+  existing `#930` rules without removing user rules or comments. No write, post, or
+  command-execution rule is added.
+- **Native proof (2026-12-04, Linux, Grok Build `1.0.100`, isolated temp `GROK_HOME` + empty `HOME`):**
+  Grok Build `1.0.100`'s embedded permissions documentation recognizes `WebSearch` and
+  `WebFetch` as tool names and states that a bare tool prefix without parentheses matches all
+  invocations of that type. `grok inspect --json` loaded all 30 default rules (24 allow
+  including `WebSearch` and `WebFetch`, 6 deny) with `0` skipped.
+- **Reason and scope:** Removes repeated web-fetch permission prompts during Grok research
+  while keeping installed defaults read-only (web search and fetch only read public pages and
+  do not write files or run commands). A fetched page can contain text that tries to give
+  instructions to the agent; that risk already exists when approving each fetch prompt. Scope
+  is Grok (`~/.grok/config.toml` `[permission] allow`).
+- **Review when:** a Grok build changes `WebSearch` or `WebFetch` rule syntax or matching.
+
+**Claude and Grok rules match the commands that the guide gives (#961)**
+
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-06 22:17:37 UTC (decision board, revision 1, “Approved”).
+- **Context:** The guide and the coordinate skill tell agents to run `koinon monitor`, but
+  Claude's defaults did not allow it. Claude's defaults allowed `koinon cycle-status`,
+  `cycle-ready` and `cycle-pickup`, which the binary refuses for every family except DeepSeek
+  (`cmd/koinon/main.go`). On 2026-12-06 a Grok session waited 9 hours at a prompt for one
+  chained command: `cp -p` of its handoff from `_handoff/grok/` into `_handoff/FAMILY-ROLE/`,
+  with `wc`, `git check-ignore` and `git status`. The copy exists only because the Grok
+  handoff is written to `_handoff/grok/` while pickup reads `_handoff/FAMILY-ROLE/` (#923).
+  Grok 1.0.104's built-in read-only list covers `git show`, `rev-parse`, `ls-tree`,
+  `merge-base` and `check-ignore`, but not their `git -C PATH` forms or `sha256sum`. The
+  options were the rule list below with no `cp` rule, or a `cp` allow rule with ask rules for
+  `..`, absolute paths, `~` and `$`. Grok's `*` glob matches `..`, spaces and slashes, so a
+  `cp` rule stays inside `_handoff/` only with ask or deny rules, and those bring back the
+  prompt on every command that Grok cannot split (see the 2026-12-04 update above).
+- **Decision:** Robert Capps's decision-board verdict was “Approved” (revision 1) on “Approve
+  this rule list for chunk 02, with no cp rule.” The approved terms state:
+  1. “Claude defaults: remove the 3 DeepSeek-only cycle rules; add koinon monitor. koinon
+     sessions stays out; the guide says it asks first.”
+  2. “Grok defaults: add `Bash(git -C * show*)`, `Bash(git -C * rev-parse*)`,
+     `Bash(git -C * ls-tree*)`, `Bash(git -C * merge-base*)`, `Bash(git -C * check-ignore*)`
+     and `Bash(sha256sum *)`. No deny or ask rules.”
+  3. “No cp rule. Instead, the Grok handoff is written directly into the folder that pickup
+     reads, so no copy is needed.” Sprint chunk 04 (Grok runs alone) does this.
+  4. “sed -n stays out: a sed w command can write files, and a prefix rule cannot exclude it,
+     as with rg --pre.”
+- **Reason and scope:** “The rules must match what the guide tells agents to run (#961). The
+  Grok stall was a copy that should not exist (#923), not missing read rules.” Scope is
+  Claude's recommended rules and Grok's `~/.grok/config.toml` `[permission] allow`. Until
+  chunk 04 lands, a Grok handoff copy still asks.
+- **Review when:** a Grok build changes Bash rule matching, or the guide or a skill tells an
+  agent to run another command.
+- **Follow-up (`koinon verdict exec` for Grok and OpenCode, #966):**
+  - **Decided by:** Robert Capps.
+  - **Date:** 2026-12-06 (terminal).
+  - **Context:** The guide tells every family to run an approved command with
+    `koinon verdict exec --reference REF -- COMMAND` (PDR 005, Decision 3). Claude, Codex and
+    agy defaults allowed it; Grok's and OpenCode's did not, so a Grok session stopped at a
+    prompt on each approved command. The rules test of #961 found the gap. The options were
+    adding the rule to both families or keeping the prompt.
+  - **Decision:** Robert Capps directed: “Yes, … add it! This is a bug, a defect in your
+    original config.” Grok's defaults add `Bash(koinon verdict exec *)`; OpenCode's bash
+    allows add `koinon verdict exec *`.
+  - **Reason and scope:** `koinon verdict exec` runs only a command that an approved card
+    names and refuses any other (PDR 005, Decision 3), as for Claude, Codex and agy. Scope is
+    Grok's `~/.grok/config.toml` `[permission] allow` and OpenCode's `permission.bash`.
+- **Follow-up (Chunk 02 preflight policy resolutions: review/check rules, bare `git diff --check`, Grok glob/`WebFetch` risk acceptance, attribution opt-in, and acceptance 3, #961, #930, #933, #937):**
+  - **Decided by:** Robert Capps.
+  - **Date:** 2026-12-07 03:56 UTC (decision board, revision 1, “Approved”).
+  - **Context:** Preflight security, code, standards, and refusal lenses on Chunk 02 flagged
+    (1) `Bash(git diff --check *)` (Claude) and `git diff --check *` (OpenCode) allowing
+    `--output=PATH` overwrites, (2) Grok's `*` glob limitation (`-c core.fsmonitor=...`,
+    `difftool`, `--output=PATH`) and bare `WebFetch` outgoing-URL exfiltration risk,
+    (3) five added rules without a PDR 003 record (`Bash(git -C * ls-files*)` for Grok;
+    `git status --ignored --short` for Claude, Codex, agy, and OpenCode; bare `git diff --check`
+    for Claude and OpenCode; `koinon guide --agent codex` for Codex; and OpenCode project-check
+    rules), (4) recording the `Attribution blocks` opt-in in WDR 003 and `source-review`, and
+    (5) replacing the `"or the text says that it prompts"` prose loophole in sprint acceptance 3.
+    The options were approving the recommendation below, or removing `git diff*`, `git log*`,
+    `git -C * ...`, and `WebFetch` from Grok defaults (restoring routine prompts during reviews
+    and research).
+  - **Decision:** Robert Capps's decision-board verdict was “Approved” (revision 1) on
+    “Approve the Chunk 02 preflight policy resolutions, drop the `git diff --check *` wildcards,
+    record the rule/attribution decisions, and fix the 9 code/doc bugs in one commit.” The
+    approved terms state:
+    1. “Drop the trailing `*` on Claude (`Bash(git diff --check *)`) and OpenCode
+       (`"git diff --check *"`) so only bare `git diff --check` is offered (prevents
+       `--output=PATH` overwrites).”
+    2. “Keep the previously approved Grok rule set (`#930`, `#933`, `#961`) plus
+       `Bash(git -C * ls-files*)` and `"WebFetch"`/`"WebSearch"`, explicitly recording in
+       PDR 003 Decision 4 that Grok's `*` glob limitation (`-c` / `difftool` / `--output`) and
+       `WebFetch` outgoing-URL risk are accepted for opt-in Grok defaults because Grok has no
+       regex rules.”
+    3. “Approve and record in PDR 003 Decision 4 the remaining added rules:
+       `git status --ignored --short` (Claude, Codex, agy, OpenCode), bare `git diff --check`
+       (Claude, OpenCode), `koinon guide --agent codex` (Codex), and OpenCode project-check
+       rules.”
+    4. “Record your 2026-12-07 `Attribution blocks` opt-in decision (default `none`; enabled in
+       `rwcii/koinon`) in WDR 003 Decision 3 and apply the same gate to
+       `agents/skills/source-review/SKILL.md`.” (Recorded in WDR 003, Decision 3.)
+    5. “Approve replacing the "or the text says that it prompts" loophole in sprint acceptance 3
+       with explicit recorded maintainer exceptions.”
+  - **Reason and scope:** Closes `--output=PATH` overwrites on Claude and OpenCode without
+    breaking unattended Grok review and research workflows, records every added rule and known
+    Grok glob/`WebFetch` limitation in PDR 003, and enforces explicit recorded exceptions in
+    `TestGuideAndSkillCommandsMatchInstalledRules`. Scope is `internal/setup`, `docs/PERMISSIONS.md`,
+    `docs/sprints/2026-12-06-unattended-agents/`, and (for item 4) WDR 003 and the review skills.
+  - **Review when:** Grok adds regex or anchored permission rules, or domain-scoped `WebFetch`
+    (native verification of shell output redirection under `Bash(echo *)`, `Bash(head *)`, and
+    `Bash(jq *)` is tracked in #968).
+- **Follow-up (Chunk 02 polish: Grok user-wide disclosure, `notAgentRun` coordinator/runner exemptions, and `#937` advisory plan notes):**
+  - **Decided by:** Robert Capps.
+  - **Date:** 2026-12-07 05:21 UTC (decision board, revision 1, “Approved”).
+  - **Context:** Preflight `security` and `standards` lenses flagged three documentation/record
+    gaps: (1) surfacing Grok's accepted user-wide `*` glob and `WebFetch` limitations in the
+    terminal offer, `docs/PERMISSIONS.md`, and `docs/INSTALL.md`; (2) recording why
+    coordinator/runner commands (`preflight`, `claude`, `codex`, `grok`, `agy`, `opencode`,
+    `deepseek`) stay out of ordinary agent default rules (`notAgentRun` in
+    `internal/setup/command_rules_test.go`); and (3) recording `#937`'s advisory
+    `permissions_missing`/`permission_notes` design (keeping `current: true` because the person
+    may have declined the rules). The options on the table were making one targeted polish commit
+    and rerunning preflight for a 5/5 green receipt, or freezing at `8a26b118`, triaging the
+    three findings as follow-ups, and accepting a failing head-bound preflight receipt unless
+    preflight reran or was bypassed.
+  - **Decision:** Robert Capps's decision-board verdict was “Approved” (revision 1) on
+    “Approve one targeted polish commit on fix/961-guide-rules-cleanup for the 3 new Medium
+    findings and rerun preflight once for a 5/5 green receipt.” The approved terms state:
+    1. “Add a concise user-wide glob/`WebFetch` limitation disclosure to the Grok terminal offer
+       (`internal/setup/permissions.go`), `docs/PERMISSIONS.md`, and `docs/INSTALL.md`.”
+    2. “Record in PDR 003 Decision 4 (and cite in `command_rules_test.go`) that
+       coordinator/runner commands (`preflight`, `claude`, `codex`, `grok`, `agy`, `opencode`,
+       `deepseek`) stay out of ordinary agent default rules (`notAgentRun`).”
+    3. “Record `#937`'s advisory `permissions_missing`/`permission_notes` (`current: true`)
+       design in PDR 003 Decision 4 and update `definition-of-done.md:74-77` to match.”
+  - **Reason and scope:** Makes Grok's user-wide opt-in disclosure visible at the prompt and
+    records both `notAgentRun` and `#937`'s advisory plan contract in PDR 003. Scope is
+    `internal/setup`, `internal/install/plan.go`, `docs/PERMISSIONS.md`, `docs/INSTALL.md`,
+    and `docs/sprints/2026-12-06-unattended-agents/definition-of-done.md`.
 
 ### Alternatives Considered
 
@@ -920,6 +1168,10 @@ and Decision 6 gives what it then reports.
 | Design an exact Codex check command before v0.13.8 (#896) | Build a non-prefix wrapper or exact Codex rule before releasing v0.13.8 | Delays the release bundle for new design and native proof |
 | Keep the `#782` scope (#936) | Continue showing any recognized Koinon binary on another known path whose SHA-256 differs | Leaves an unclearable notice whenever an older install remains on another known path |
 | Show other paths when version is not lower (#936) | Hide strictly older versions on other paths while keeping unknown versions visible | Keeps the same unclearable-notice defect for unversioned old builds |
+| Drop `rg` and `find` from Grok defaults (#930) | Omit `rg` and `find` allow rules so no deny rules are needed | Initially rejected for keeping search prompts; later adopted by the 2026-12-04 Update when Grok deny rules were removed |
+| Keep launch-only `--allow` flags for Grok (#930) | Write no `~/.grok/config.toml` permission rules | Leaves routine read-only commands prompting in Grok sessions |
+| Allow only some domains for Grok web fetch (#933) | Restrict `WebFetch` in defaults to a fixed domain list | Keeps a smaller scope, but each new research topic needs new domains and new prompts |
+| Decline Grok web search and fetch defaults (#933) | Leave `WebSearch` and `WebFetch` out of `GrokDefaultPermissions` | Grok keeps prompting on every web fetch during research |
 
 ### Rationale
 
@@ -1100,6 +1352,14 @@ the approval of a plan; the rest is shipped behavior the maintainer has not yet 
 | 2026-12-04 | Decision 4: offer `gh run rerun` and `gh run view` allow rules for Claude and Codex (#876) |
 | 2026-12-04 | Decision 4: record Robert Capps's approval of Codex `koinon check-run` rules for `go test` and `go vet`, end both `#896` Codex deferrals, and retain the direct `gofmt -l .` offer (#903) |
 | 2026-12-04 | Decision 4: record guarded `$CODEX_HOME/hooks.json` refusals (`settings_symlink`, `settings_unsafe`, `settings_conflict`, #904, agents' design) and add the decision-board source on `#927` |
+| 2026-12-04 | Decision 4: record Robert Capps's approval of the 22 default read-only allow rules and 6 search-flag deny bounds for Grok's `config.toml` (#930) |
+| 2026-12-04 | Decision 4: record Robert Capps's approval adding read-only `WebSearch` and `WebFetch` to Grok's default allow rules (#933) |
+| 2026-12-04 | Decision 4: record Robert Capps's direction to remove Grok's default `Bash` deny rules, and the follow-on agents' design dropping `Bash(rg *)`, `Bash(grep *)`, and `Bash(find *)` from defaults (#930) |
+| 2026-12-04 | Decision 4: record Robert Capps's approval adding `Bash(koinon guide *)`, `Bash(koinon whoami)`, and `Bash(koinon --help)` to Grok's default allow rules while keeping `find` on its prompt (#930) |
 | 2026-12-05 | Decision 4: the Linux live-use check includes the executable and mapped files, and a disjoint macOS can't-stat warning includes its indented continuation lines (#938, #939) |
 | 2026-12-05 | Decision 4: an ignored can't-stat warning drops only `Output information may be incomplete.` and `assuming "dev=HEX" from mount table`; a blank line or any other line stays an error (#938) |
 | 2026-12-05 | Decision 4: record Robert Capps's approval to narrow the `#782` dashboard local-binary notice on other known paths to strictly higher versions while keeping the own-path digest check (#936) |
+| 2026-12-06 | Decision 4: record Robert Capps's approval of the chunk 02 rule list: Claude adds `koinon monitor` and drops the DeepSeek-only cycle rules; Grok adds read-only `git -C` forms and `sha256sum`; no `cp` rule (#961) |
+| 2026-12-06 | Decision 4: record Robert Capps's direction to add `koinon verdict exec` to the Grok and OpenCode default rules (#966) |
+| 2026-12-07 | Decision 4: record Robert Capps's approval dropping `git diff --check *` wildcards on Claude/OpenCode, recording the added review/check rules, and accepting Grok's `*` glob and `WebFetch` outgoing-URL limitations for opt-in defaults (#961, #930, #933, #937); amend earlier Grok launch-line and `git worktree prune` notes to match `~/.grok/config.toml` defaults |
+| 2026-12-07 | Decision 4: record Robert Capps's approval adding user-wide Grok glob/`WebFetch` disclosure, recording `notAgentRun` coordinator/runner exemptions, and recording `#937`'s advisory `permissions_missing`/`permission_notes` (`current: true`) plan design (#961, #937) |

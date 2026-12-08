@@ -1,0 +1,88 @@
+# Agents work without a person at the pane — decision
+
+## Problem
+
+On 2026-12-06 agent teams on this computer stopped for hours and waited for a person:
+
+- Agents asked the maintainer questions in chat and stayed idle. They did not use the decision
+  board until someone told them to (#957). The rule is only in text that an agent reads one
+  time at the start. The text in view at a decision point, at a verdict or with no work names
+  no action (#958 review, area B).
+- Agents brought cards that reversed earlier decisions of the maintainer and did not say so, or
+  that had facts with no source (#955, #956).
+- The guide and the installed permission rules disagree, so agents stop at prompts that the
+  guide says do not come (#961). Codex refuses actions that the maintainer approved on the
+  board (#937).
+- A Grok session waited 9 h 9 min at an auto-review prompt for its own handoff. Grok
+  auto-review refused a review comment because it read the wake line as the whole request.
+  Two of four wakes stayed unsent in the Grok input box. The team monitor raised no alert
+  for the Grok dialog (#930, #933, #923, #932, #953, #954).
+- An agy or OpenCode sub-agent can take its parent's participant address and fence the
+  parent (#934, #935).
+- The team monitor alerts on sessions of other teams, with no rate limit. One bad stored row
+  stops every monitor change (#952, #946).
+- The daemon used 19% of one core over 20 hours, mostly idle. Each session loads about 24k
+  tokens of Koinon text. The `internal/core` race tests reach the 30-minute timeout. The
+  sessions page reads each row separately (#959, #915, #905, #928, #931).
+
+## Scope decision
+
+- **Decided by:** Robert Capps. **Date:** 2026-12-06, terminal, recorded on the board as an
+  fyi card.
+- **Context:** after the #958 review, the maintainer asked to "work up the next sprint", then
+  "first let's discuss what goes in to it" and "review the open issues". The proposal had five
+  groups: agents know the next action (#957, #961, #955, #956); Grok runs alone (#930 with
+  #933, #932, #953, #954, #923); addresses are not stolen (#934, #935, #937); monitors are
+  correct (#952, #946); cost (#959, #915, #905, #928, #931). #960 comes next with its own
+  card, because it changes the CI policy (WDR 004). #917, #904, the small defects and the
+  feature issues stay out.
+- **Decision:** "yes, this is correct."
+- **Reason and scope:** the five groups are the causes of today's waits and cost. The release
+  number is the maintainer's decision on the release card.
+
+## Earlier decision in scope
+
+#957 was approved on the decision board on 2026-12-06 at 20:15 UTC (revision 2). Chunk 01
+does that work. PDR 005, Decision 5 records it in the chunk's pull request.
+
+## Acceptance
+
+1. At each event (first connect, wake, inbox message, decision point, verdict, refusal, no
+   assigned work, context cycle), the text in view of the agent names its next action. A
+   question for the maintainer goes on the board. A Claude session registered with Koinon
+   cannot open a chat question tool.
+2. A card that changes an earlier decision names it in a required field, and the board shows
+   the earlier approved text beside it. A card with an empty Context is refused. The guide
+   gives the method to prepare a card.
+3. Each `koinon` command that the guide or a skill tells an agent to run is in the installed
+   rules for that family (except an explicit recorded maintainer exception; PDR 003, Decision 4,
+   2026-12-07 follow-up). Grok has read-only default rules and writes its handoff directly
+   without a `cp` rule (PDR 003, Decision 4). Codex can run an approved command through
+   `koinon verdict exec` without a prompt.
+4. A Grok session completes a managed cycle and a wake-started review with no person at the
+   pane. A wake that stays unsent is sent again or reported as failed. A Grok permission
+   dialog raises a `permission_prompt` alert with the command text.
+5. A sub-agent of any family never takes its parent's participant address.
+6. The team monitor alerts only on the team's members, at a bounded rate, and a bad
+   subscription row has a documented reset.
+7. Each cost has a fixed base and head command on this computer, a budget and a test or CI
+   guard that keeps it from growing again (see the definition of done, Cost):
+   idle daemon CPU, fixed tokens per session, the text that one managed cycle reads, the
+   `internal/core` race test time, and the database reads of the sessions page. Each head value
+   is lower than the base, except the sessions-page reads, which stay the same for any row count.
+
+## Release cut for Chunks 01–06 (`v0.13.10`)
+
+- **Decided by:** Robert Capps. **Date:** 2026-12-08, 15:21:57 UTC, decision board (revision 1),
+  following his 2026-12-08 terminal direction: "yes, ship after that chunk. we need some of
+  the fixes. after the release, continue on the remaining issues".
+- **Context:** After Chunks 01–06 merged into `develop` (`e63569f8`, schema 43), the options
+  were cutting `v0.13.10` (continuing the `v0.13.x` series after `v0.13.9`) or `v0.14.0`
+  before continuing on Chunks 07–09 and open follow-up issues.
+- **Decision:** Robert's verdict was "Approved" (revision 1) on "Approve `v0.13.10` as the
+  release number for promoting `develop` (Chunks 01–06 of the `2026-12-06-unattended-agents`
+  sprint, schema 43) to `main`."
+- **Reason and scope:** Delivers the unattended-agent fixes in Chunks 01–06 (#930, #932, #933,
+  #934, #935, #937, #946, #952, #953, #954, #955, #956, #957, #961, #966) immediately; Chunks
+  07–09 and open follow-up issues continue after `v0.13.10` ships. Scope is the `v0.13.10`
+  release preparation and promotion from `develop` to `main`.

@@ -66,6 +66,9 @@ read it in full. If this skill and that document differ, follow the document.
 4. From the plan or the specification that relies on the record, cite it by name and revision.
    Do not copy its text there.
 
+A question or request for the maintainer goes on the decision board as a card at once, and the
+work that does not wait continues (PDR 005, Decision 5).
+
 ## Repository facts
 
 The project's facts for this skill are local data in the file named below, in the current

@@ -115,17 +115,39 @@ func nameArgs(pair string, names []string, more ...any) (string, []any) {
 
 // remoteGet returns a card that names one of names on the asking pair now. Any other card,
 // also one that exists, is not_found. Command run records stay on the local board.
-func remoteGet(ctx context.Context, q querier, pair string, names []string, reference string) (DecisionItem, error) {
+func remoteGet(ctx context.Context, q querier, pair string, names []string, reference string) (any, error) {
 	in, args := nameArgs(pair, names, reference)
 	var n int
 	if err := q.QueryRowContext(ctx, `SELECT COUNT(*) FROM decision_recipients r JOIN decision_items i ON i.id=r.item_id
 		WHERE r.kind='remote' AND r.pair_id=? AND r.remote_name IN (`+in+`) AND i.reference=?`, args...).Scan(&n); err != nil {
-		return DecisionItem{}, err
+		return nil, err
 	}
 	if n == 0 {
-		return DecisionItem{}, workError("not_found", "no decision item that names you has this reference")
+		return nil, workError("not_found", "no decision item that names you has this reference")
 	}
-	return readDecisionItem(ctx, q, reference, false)
+	item, err := readDecisionItem(ctx, q, reference, false, false)
+	if err != nil {
+		return nil, err
+	}
+	return linkDecisionItem(item)
+}
+
+func linkDecisionItem(item DecisionItem) (map[string]json.RawMessage, error) {
+	if item.Verdict != nil {
+		item.Verdict.Snapshot.Changes = ""
+		item.Verdict.Snapshot.Review = DecisionReview{}
+	}
+	raw, err := json.Marshal(item)
+	if err != nil {
+		return nil, err
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		return nil, err
+	}
+	delete(fields, "changes")
+	delete(fields, "review")
+	return fields, nil
 }
 
 // remoteList is one page of the cards that name one of names on the asking pair now, in item

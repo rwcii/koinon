@@ -215,6 +215,9 @@ func Run(ctx context.Context, o Options) (Report, error) {
 		if err == nil && result.Outcome == "changed" {
 			report.Note += " The Grok [ui.status_line] command runs an edited Koinon hook, or Koinon's status line is set up in another config.toml; it was left unchanged."
 		}
+		if err == nil {
+			err = grokAsk.install(o.Binary, grokHooksFile(o), "Grok", &report)
+		}
 	}
 	if err == nil {
 		// Reported only: the person adds the rules at install's or setup's question.
@@ -285,10 +288,10 @@ func grokEntry(output string) bool {
 // grokVersion is the Grok Build release that the #254 evidence covers.
 const grokVersion = "1.0.50"
 
-// grokNote reports the Grok Build version that setup saw and the permission rule that
-// setup recommends but does not write (#254 chunk 02, items 9 and 10).
+// grokNote reports the Grok Build version that setup saw and how Koinon's Grok permission
+// rules are configured (#254, #902, #930).
 func grokNote(ctx context.Context, cli string, checks AgyCheckFacts) string {
-	note := "Use Grok's default mode ([cli] use_leader off) for Koinon sessions. To allow the Koinon tools, start with " + grokLaunch(checks) + "; setup wrote no permission rule. Also allow Bash(koinon review-worktree *), Bash(git worktree prune) and Bash(git worktree list)."
+	note := "Use Grok's default mode ([cli] use_leader off) for Koinon sessions. Default Koinon, read-only, and check permission rules are offered for ~/.grok/config.toml ([permission] allow); you can also pass " + grokLaunch(checks) + " at launch."
 	out, err := runCLI(ctx, cli, "--version")
 	fields := strings.Fields(out)
 	switch {
@@ -520,31 +523,204 @@ func agyHook(o Options, report *Report) error {
 		}
 		root = filepath.Join(home, ".gemini", "config")
 	}
-	entry, err := json.Marshal(map[string]any{"Stop": []map[string]any{{
-		"type": "command", "command": quote(o.Binary) + " hook agy-stop", "timeout": 10,
-	}}})
-	if err != nil {
-		return err
-	}
+	entry := agyHookEntry(o.Binary)
 	path := filepath.Join(root, "hooks.json")
 	changed, err := mergeKey(path, serverName, entry)
 	if err != nil {
 		return fmt.Errorf("agy hooks: %w", err)
 	}
 	if changed {
-		report.Changed = append(report.Changed, "agy Stop hook in "+path)
+		report.Changed = append(report.Changed, "agy Stop and question hooks in "+path)
 	} else {
-		report.Unchanged = append(report.Unchanged, "agy Stop hook in "+path)
+		report.Unchanged = append(report.Unchanged, "agy Stop and question hooks in "+path)
 	}
 	return nil
 }
 
-// openCodePluginSource adds the calling session's ID to every Koinon tool call. OpenCode
-// passes the same argument object to the hook and to the MCP call (spike fact 6).
-const openCodePluginSource = `// Managed by koinon setup opencode. It names the calling session on Koinon tool calls.
+// openCodeIdentityOnlyPluginSource is the earlier identity-only plugin written before #957
+// added the OpenCode question hook; remove.go still recognizes it as Koinon-managed.
+const openCodeIdentityOnlyPluginSource = `// Managed by koinon setup opencode. It names the calling session on Koinon tool calls.
 export const KoinonIdentity = async () => ({
   "tool.execute.before": async (input, output) => {
     if (input.tool.startsWith("koinon_")) output.args.koinon_session = input.sessionID
+  },
+})
+`
+
+// openCodePluginSource adds the calling session's ID to every Koinon tool call (spike fact 6)
+// and denies OpenCode's chat question tool for sessions registered with Koinon (#957, PDR 005,
+// Decision 5).
+const openCodePluginSource = `// Managed by koinon setup opencode. It names the calling session on Koinon tool calls
+// and directs registered sessions to put maintainer questions on the decision board.
+import { lstatSync, readFileSync } from "node:fs"
+import { connect as netConnect } from "node:net"
+import { homedir } from "node:os"
+import { isAbsolute, join, resolve } from "node:path"
+
+const BOARD_REASON = "` + askHookReason + `"
+
+function readPrivateFile(path) {
+  let st
+  try {
+    st = lstatSync(path)
+  } catch (err) {
+    if (err && err.code === "ENOENT") return { missing: true }
+    return null
+  }
+  if (!st.isFile() || st.isSymbolicLink()) return null
+  if (typeof process.getuid === "function" && st.uid !== process.getuid()) return null
+  if ((st.mode & 0o077) !== 0) return null
+  try {
+    return { text: readFileSync(path, "utf8") }
+  } catch {
+    return null
+  }
+}
+
+function isLoopbackHost(host) {
+  if (host === "::1") return true
+  const parts = host.split(".")
+  if (parts.length !== 4 || parts[0] !== "127") return false
+  return parts.every((p) => /^(0|[1-9]\d{0,2})$/.test(p) && Number(p) <= 255)
+}
+
+function parseLoopbackAddress(raw) {
+  let host = ""
+  let portText = ""
+  if (raw.startsWith("[")) {
+    const end = raw.indexOf("]:")
+    if (end < 0) return null
+    host = raw.slice(1, end)
+    portText = raw.slice(end + 2)
+  } else {
+    const colon = raw.lastIndexOf(":")
+    if (colon < 0 || raw.indexOf(":") !== colon) return null
+    host = raw.slice(0, colon)
+    portText = raw.slice(colon + 1)
+  }
+  if (!isLoopbackHost(host)) return null
+  if (!/^\d+$/.test(portText)) return null
+  const port = Number(portText)
+  if (!Number.isInteger(port) || port < 1 || port > 65535) return null
+  return { host, port }
+}
+
+function koinonDaemonConfig() {
+  const envState = process.env.KOINON_STATE_DIR || ""
+  let state = envState
+  if (!state) {
+    const xdg = process.env.XDG_STATE_HOME || ""
+    const base = xdg || join(homedir(), ".local", "state")
+    if (!isAbsolute(base)) return null
+    state = join(base, "koinon", "go")
+  }
+  const secretFile = readPrivateFile(join(state, "secret"))
+  if (!secretFile || secretFile.missing) return null
+  if (!/^[0-9a-fA-F]{64}$/.test(secretFile.text)) return null
+  let target = null
+  const envAddr = process.env.KOINON_DAEMON_ADDRESS || ""
+  if (envAddr) {
+    let defaultState = envState
+    if (!defaultState) {
+      const xdg = process.env.XDG_STATE_HOME || ""
+      const base = xdg || join(homedir(), ".local", "state")
+      if (isAbsolute(base)) defaultState = join(base, "koinon", "go")
+    }
+    if (defaultState && resolve(defaultState) === resolve(state)) {
+      target = parseLoopbackAddress(envAddr)
+      if (!target) return null
+    }
+  }
+  if (!target) {
+    let port = 47671
+    const portFile = readPrivateFile(join(state, "port"))
+    if (!portFile) return null
+    if (!portFile.missing) {
+      const raw = portFile.text.replace(/\n$/, "")
+      if (!/^\d+$/.test(raw)) return null
+      port = Number(raw)
+      if (!Number.isInteger(port) || port < 1 || port > 65535) return null
+    }
+    target = { host: "127.0.0.1", port }
+  }
+  return { host: target.host, port: target.port, secret: secretFile.text }
+}
+
+function isRegistered(sessionID) {
+  if (!sessionID || typeof sessionID !== "string") return Promise.resolve(false)
+  const cfg = koinonDaemonConfig()
+  if (!cfg) return Promise.resolve(false)
+  const payload = JSON.stringify({ family: "opencode", session_id: sessionID })
+  const hostHeader = cfg.host.includes(":") ? ` + "`[${cfg.host}]:${cfg.port}`" + ` : ` + "`${cfg.host}:${cfg.port}`" + `
+  const reqText =
+    "POST /v1/sessions/registered HTTP/1.1\r\n" +
+    ` + "`Host: ${hostHeader}\r\n`" + ` +
+    ` + "`Authorization: Bearer ${cfg.secret}\r\n`" + ` +
+    "Content-Type: application/json\r\n" +
+    ` + "`Content-Length: ${Buffer.byteLength(payload)}\r\n`" + ` +
+    "Connection: close\r\n\r\n" +
+    payload
+  return new Promise((done) => {
+    let settled = false
+    const finish = (v) => {
+      if (!settled) {
+        settled = true
+        done(v)
+      }
+    }
+    const sock = netConnect({ host: cfg.host, port: cfg.port })
+    sock.setTimeout(1000)
+    let raw = ""
+    sock.setEncoding("utf8")
+    sock.on("connect", () => sock.write(reqText))
+    sock.on("data", (chunk) => {
+      if (raw.length < 8192) raw += chunk
+    })
+    sock.on("end", () => {
+      const split = raw.indexOf("\r\n\r\n")
+      if (split < 0) return finish(false)
+      const head = raw.slice(0, split)
+      if (!/^HTTP\/1\.[01] 200\b/.test(head)) return finish(false)
+      let body = raw.slice(split + 4)
+      if (/^transfer-encoding:\s*chunked\b/im.test(head)) {
+        let out = ""
+        let i = 0
+        while (i < body.length) {
+          const crlf = body.indexOf("\r\n", i)
+          if (crlf < 0) return finish(false)
+          const size = parseInt(body.slice(i, crlf).split(";")[0].trim(), 16)
+          if (!Number.isFinite(size) || size < 0) return finish(false)
+          if (size === 0) break
+          const start = crlf + 2
+          out += body.slice(start, start + size)
+          i = start + size + 2
+        }
+        body = out
+      }
+      try {
+        const data = JSON.parse(body)
+        finish(Boolean(data && data.registered))
+      } catch {
+        finish(false)
+      }
+    })
+    sock.on("timeout", () => {
+      sock.destroy()
+      finish(false)
+    })
+    sock.on("error", () => finish(false))
+  })
+}
+
+export const KoinonIdentity = async () => ({
+  "tool.execute.before": async (input, output) => {
+    if (input.tool.startsWith("koinon_")) {
+      output.args.koinon_session = input.sessionID
+      return
+    }
+    if (input.tool === "question" && (await isRegistered(input.sessionID))) {
+      throw new Error(BOARD_REASON)
+    }
   },
 })
 `
@@ -565,7 +741,7 @@ func openCodePlugin(o Options, report *Report) error {
 	path := filepath.Join(root, "plugins", "koinon-identity.js")
 	current, err := os.ReadFile(path)
 	if err == nil && string(current) == openCodePluginSource {
-		report.Unchanged = append(report.Unchanged, "OpenCode identity plugin "+path)
+		report.Unchanged = append(report.Unchanged, "OpenCode Koinon plugin "+path)
 		return nil
 	}
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -577,7 +753,7 @@ func openCodePlugin(o Options, report *Report) error {
 	if err := writeFile(path, []byte(openCodePluginSource), 0600); err != nil {
 		return err
 	}
-	report.Changed = append(report.Changed, "OpenCode identity plugin "+path)
+	report.Changed = append(report.Changed, "OpenCode Koinon plugin "+path)
 	return nil
 }
 

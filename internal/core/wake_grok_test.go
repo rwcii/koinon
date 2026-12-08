@@ -338,7 +338,7 @@ func TestGrokWakeIgnoresStopInTheConversation(t *testing.T) {
 	}
 }
 
-// A notice that does not leave the input box is not recorded as delivered.
+// A notice that does not leave the input box as a submitted prompt is not recorded as delivered.
 func TestGrokWakeUnconfirmedSubmission(t *testing.T) {
 	f := newGrokFixture(t)
 	p := f.pane("deaf", 0)
@@ -362,6 +362,15 @@ func TestGrokIdleScreens(t *testing.T) {
 		"  ╭────╮\n  │ ❯     │\n  │   continued draft │\n  ╰────╯\n  Shift+Tab:mode  │  Ctrl+x:shortcuts\n": false,
 		// Conversation text that mentions [stop] is not the running-turn status.
 		"     ❯ Explain the [stop] marker\n" + strings.Replace(box, "%s", "    ", 1) + "  Shift+Tab:mode  │  Ctrl+x:shortcuts\n": true,
+		// Dimmed ghost prompt suggestion in an idle box (Grok Build 1.0.100, #932): SGR dim + Tab/→:accept suggestion with no Enter:send.
+		strings.Replace(box, "%s", "\x1b[2mrun go test ./...\x1b[0m", 1) + "  Tab/→:accept suggestion  │  Shift+Tab:mode  │  Ctrl+x:shortcuts\n": true,
+		// Undimmed real user draft under Tab/→:accept suggestion (even without Enter:send) is never treated as empty (#932).
+		strings.Replace(box, "%s", "rm the old fixtures and", 1) + "  Tab/→:accept suggestion  │  Shift+Tab:mode  │  Ctrl+x:shortcuts\n": false,
+		// An unsent Koinon wake notice in the box (single-line or wrapped, even dimmed) is never treated as an empty ghost suggestion (#932).
+		strings.Replace(box, "%s", "\x1b[2m"+grokTestNotice+"\x1b[0m", 1) + "  Tab/→:accept suggestion  │  Shift+Tab:mode  │  Ctrl+x:shortcuts\n":        false,
+		"  ╭────╮\n  │ ❯ Koinon inbox │\n  │   Read your Koinon inbox. │\n  ╰────╯\n  Tab/→:accept suggestion  │  Shift+Tab:mode  │  Ctrl+x:shortcuts\n": false,
+		// A real user draft with an inline suggestion still shows Enter:send and is not idle.
+		strings.Replace(box, "%s", "draft", 1) + "  Enter:send  │  Tab/→:accept suggestion  │  Shift+Tab:mode\n": false,
 	} {
 		if got := grokIdle(screen); got != idle {
 			t.Errorf("idle %v, want %v:\n%s", got, idle, screen)
@@ -370,6 +379,14 @@ func TestGrokIdleScreens(t *testing.T) {
 	submitted := "     ❯ " + grokTestNotice + "   8:35 PM\n" + strings.Replace(box, "%s", "    ", 1)
 	if !grokSubmitted(submitted, grokTestNotice) || grokSubmitted(strings.Replace(box, "%s", grokTestNotice, 1), grokTestNotice) {
 		t.Fatal("submission check")
+	}
+	longNotice := `Koinon inbox "grok":"participant:grok-repo" has waiting sequence range 1-1. Read your Koinon inbox and do the work that its messages ask for.`
+	wrappedSubmitted := "     ❯ Koinon inbox \"grok\":\"participant:grok-repo\" has waiting       6:29 PM\n" +
+		"       sequence range 1-1. Read your Koinon inbox and do the work\n" +
+		"       that its messages ask for.\n" +
+		strings.Replace(box, "%s", "    ", 1)
+	if !grokSubmitted(wrappedSubmitted, longNotice) {
+		t.Fatal("wrapped multi-line Grok #953 submission not confirmed")
 	}
 }
 
@@ -638,5 +655,175 @@ func TestGrokWakePreEnterFailureThroughTheScheduler(t *testing.T) {
 	d, err = s.MessageOutcome(ctx, Key{sender.Family, sender.ID}, sent.ID)
 	if err != nil || d.DeliveryState != "waiting" || d.WakeReason != "receiver_busy" || d.Notices != 0 || enters != 0 {
 		t.Fatalf("after retry with retained draft: %+v enters=%d err=%v", d, enters, err)
+	}
+}
+
+func TestGrokWakeIgnoresGhostSuggestion(t *testing.T) {
+	f := newGrokFixture(t)
+	program := strings.Replace(grokScreen,
+		`if [ "$state" = busy ]; then printf '  Shift+Tab:mode  │  Ctrl+c:cancel\n'; else printf '  Shift+Tab:mode  │  Ctrl+x:shortcuts\n'; fi`,
+		`if [ "$state" = busy ]; then printf '  Shift+Tab:mode  │  Ctrl+c:cancel\n'; elif [ "$state" = suggestion ]; then printf '  Tab/→:accept suggestion  │  Shift+Tab:mode  │  Ctrl+x:shortcuts\n'; else printf '  Shift+Tab:mode  │  Ctrl+x:shortcuts\n'; fi`, 1)
+	program = strings.Replace(program,
+		`[ "$state" = draft ] && draft="synthetic draft"`,
+		`[ "$state" = draft ] && draft="synthetic draft"; [ "$state" = suggestion ] && draft="$(printf '\033[2msummarize recent commits\033[0m')"`, 1)
+	if err := os.WriteFile(f.program, []byte(program), 0700); err != nil {
+		t.Fatal(err)
+	}
+	p := f.pane("suggestion", 0)
+	if got := f.s.providerWake(context.Background(), f.session(p.host, p.id), grokTestNotice); got != accepted() {
+		t.Fatalf("wake with ghost suggestion: got %v, want accepted", got)
+	}
+	if got := f.received(p); got != grokTestNotice+"\n" {
+		t.Fatalf("received %q, want %q", got, grokTestNotice+"\n")
+	}
+	// Koinon's own unsent notice in the input box with an accept-suggestion footer is NOT idle.
+	unsentScreen := "╭───────╮\n│ ❯ " + grokTestNotice + " │\n╰───────╯\n  Tab/→:accept suggestion  │  Shift+Tab:mode\n"
+	if grokIdle(unsentScreen) {
+		t.Fatal("grokIdle treated Koinon's own unsent notice as an empty box")
+	}
+}
+
+func TestGrokWakeRetriesEnterAndAlertsOnUnsentNotice(t *testing.T) {
+	s, _ := testStore(t)
+	ctx := context.Background()
+	repo := namedRepo(t, "koinon")
+	s.processStart = func(pid int) (int64, error) { return 77, nil }
+	s.processParent = func(pid int) (int, error) { return 1, nil }
+	s.processCommand = func(pid int) (string, []string, error) { return "/opt/xai/grok/bin/grok-native", []string{"grok"}, nil }
+
+	coord, err := s.Register(ctx, Registration{Family: "agy", ID: "coord-1", Repository: repo, Directory: repo, TTLSeconds: 900})
+	if err != nil {
+		t.Fatal(err)
+	}
+	launchID, err := s.CreateLaunch(ctx, LaunchTarget{Family: "grok", Directory: repo, CLI: "/opt/xai/grok/bin/grok-native", HostPID: 100})
+	if err != nil {
+		t.Fatal(err)
+	}
+	member, err := s.Register(ctx, Registration{
+		Family: "grok", ID: "grok-1", Repository: repo, Directory: repo, TTLSeconds: 900, LaunchID: launchID,
+		Ancestors: []int{100}, Tmux: &TmuxPane{Socket: "/synthetic/tmux", Pane: "%1"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.MonitorManage(ctx, MonitorRequest{
+		Caller: Key{coord.Family, coord.ID}, Action: "start", Kind: "team", Members: []string{member.Name},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	notice := wakeNotice(wakeBatch{Session: member, Target: member, First: 1, Last: 1})
+	if !strings.Contains(notice, "do the work that its messages ask for") {
+		t.Fatalf("grok wakeNotice: %q", notice)
+	}
+	idleScreen := "╭───────╮\n│ ❯ │\n╰───────╯\n  Shift+Tab:mode  │  Ctrl+x:shortcuts\n"
+	unsentScreen := "╭───────╮\n│ ❯ " + notice + " │\n╰───────╯\n  Tab/→:accept suggestion  │  Shift+Tab:mode\n"
+
+	var keys []string
+	typed := false
+	s.tmux = func(ctx context.Context, executable, socket string, args ...string) (string, error) {
+		switch args[0] {
+		case "display-message":
+			if args[len(args)-1] == "#{pane_in_mode}" {
+				return "0\n", nil
+			}
+			return "%1 100\n", nil
+		case "capture-pane":
+			if !typed {
+				return idleScreen, nil
+			}
+			return unsentScreen, nil
+		case "send-keys":
+			if len(args) >= 4 && args[3] == "-l" {
+				typed = true
+				keys = append(keys, "LITERAL")
+				return "", nil
+			}
+			keys = append(keys, args[len(args)-1])
+			return "", nil
+		default:
+			return "", nil
+		}
+	}
+
+	got := s.wakeGrok(ctx, member, notice)
+	if got.State != "failed" || got.Reason != "pane_wake_unsent" {
+		t.Fatalf("wakeGrok unsent result: %+v, want failed/pane_wake_unsent", got)
+	}
+	// Expect literal notice, 3 Enter attempts, then C-u to clear the unsent box (no Tab).
+	wantKeys := "LITERAL,Enter,Enter,Enter,C-u"
+	if strings.Join(keys, ",") != wantKeys {
+		t.Fatalf("keys sent = %q, want %q", strings.Join(keys, ","), wantKeys)
+	}
+	inbox, err := s.ReadInbox(ctx, Key{coord.Family, coord.ID}, 0, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(inbox.Messages) != 1 || inbox.Messages[0].SystemKind != paneAlertKind || !strings.Contains(inbox.Messages[0].Body, "["+paneAlertUnsentInput+"]") {
+		t.Fatalf("expected unsent_input pane_alert for team lead, got %+v", inbox.Messages)
+	}
+
+	// If an approval dialog appears before retry Enter, wakeGrok must not send Enter and must
+	// return uncertain/pane_submission_unconfirmed.
+	keys = nil
+	typed = false
+	dialogScreen := "  ┃  ›  Run command\n  ┃  Auto-review blocked this action.\n  ┃  2 (●) Yes, proceed\n  ┃  3 (○) No, reject\n  ┃    (○) Yes, and don't ask again\n\n  2/3:select  │  Tab:next option  │  Ctrl+c:cancel\n"
+	s.tmux = func(ctx context.Context, executable, socket string, args ...string) (string, error) {
+		switch args[0] {
+		case "display-message":
+			if args[len(args)-1] == "#{pane_in_mode}" {
+				return "0\n", nil
+			}
+			return "%1 100\n", nil
+		case "capture-pane":
+			if !typed {
+				return idleScreen, nil
+			}
+			return dialogScreen, nil
+		case "send-keys":
+			if len(args) >= 4 && args[3] == "-l" {
+				typed = true
+				keys = append(keys, "LITERAL")
+				return "", nil
+			}
+			keys = append(keys, args[len(args)-1])
+			return "", nil
+		default:
+			return "", nil
+		}
+	}
+	got = s.wakeGrok(ctx, member, notice)
+	if got.State != "uncertain" || got.Reason != "pane_submission_unconfirmed" {
+		t.Fatalf("wakeGrok when dialog appears before retry: %+v, want uncertain/pane_submission_unconfirmed", got)
+	}
+	if strings.Join(keys, ",") != "LITERAL,Enter" {
+		t.Fatalf("keys sent when dialog appeared = %q, want LITERAL,Enter", strings.Join(keys, ","))
+	}
+
+	// Verify recordWake persists failed/pane_wake_unsent, clears wake_next_at, and notifies the maintainer.
+	msg, err := s.Send(ctx, Key{coord.Family, coord.ID}, member.Name, "check unsent failed")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := wakeBatch{Session: member, Target: member, First: msg.Seq, Last: msg.Seq}
+	if err := s.recordWake(ctx, b, wakeResult{"uncertain", "attempt_in_progress"}, 1, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.recordWake(ctx, b, wakeResult{State: "failed", Reason: "pane_wake_unsent"}, 1, false); err != nil {
+		t.Fatal(err)
+	}
+	outcome, err := s.MessageOutcome(ctx, Key{coord.Family, coord.ID}, msg.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if outcome.DeliveryState != "failed" || outcome.DeliveryReason != "pane_wake_unsent" {
+		t.Fatalf("outcome = %+v, want failed/pane_wake_unsent", outcome)
+	}
+	var maintBody string
+	if err := s.db.QueryRowContext(ctx, `SELECT body FROM messages WHERE recipient_family=? AND recipient_id=? ORDER BY seq DESC LIMIT 1`, maintainerKey.Family, maintainerKey.ID).Scan(&maintBody); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(maintBody, "pane_wake_unsent") {
+		t.Fatalf("expected maintainer notice for pane_wake_unsent, got %q", maintBody)
 	}
 }

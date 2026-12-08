@@ -61,7 +61,7 @@
 {{if .Deliveries}}<ul class="deliveries">{{range .Deliveries}}<li>{{.Name}} <small>{{.Outcome}}{{with .Reason}} ({{.}}){{end}}</small></li>{{end}}</ul>{{end}}{{end}}<p><small>An agent closes the item when the work is done.</small></p>{{end}}
 {{if eq .State "returned"}}{{with .Verdict}}<p><small>Returned to the author with your feedback on revision {{.Revision}}, {{ms .At}}.</small></p>{{with .Note}}<h4>Your feedback</h4><div class="md">{{markdown .}}</div>{{end}}
 {{if .Deliveries}}<ul class="deliveries">{{range .Deliveries}}<li>{{.Name}} <small>{{.Outcome}}{{with .Reason}} ({{.}}){{end}}</small></li>{{end}}</ul>{{end}}{{end}}<p><small>The author changes the item into a new revision, which waits for you again, or withdraws it.</small></p>{{end}}
-{{if eq .State "active"}}<form method="post" class="verdict"><input type="hidden" name="csrf" value="{{$p.CSRF}}"><input type="hidden" name="reference" value="{{.Reference}}"><input type="hidden" name="revision" value="{{.Revision}}"><input type="hidden" name="cards" value="{{$p.Data.CardsAt}}">{{template "back" $p}}
+{{if eq .State "active"}}<form method="post" class="verdict"><input type="hidden" name="csrf" value="{{$p.CSRF}}"><input type="hidden" name="reference" value="{{.Reference}}"><input type="hidden" name="revision" value="{{.Revision}}"><input type="hidden" name="review_by" value="{{.Review.By}}"><input type="hidden" name="review_revision" value="{{.Review.Revision}}"><input type="hidden" name="review_result" value="{{.Review.Result}}"><input type="hidden" name="cards" value="{{$p.Data.CardsAt}}">{{template "back" $p}}
 <p class="verdict-target">Answer <b>{{.Reference}}</b>, revision {{.Revision}}, on <b>{{$p.Computer}}</b></p>
 {{if eq .Kind "fyi"}}<label>Note (optional) <textarea name="note" rows="2" maxlength="4096"></textarea></label>
 <p class="buttons"><button type="submit" formaction="/dashboard/actions/decision-acknowledge">Acknowledge {{.Reference}}</button></p></form>
@@ -74,6 +74,9 @@
 {{define "card-notice"}}<p class="card-notice{{if .CardRefused}} refused{{end}}" role="status">{{.CardNotice}}</p>{{end}}
 {{define "body"}}{{with .Where}}<p class="where"><small>Where: {{.}}</small></p>{{end}}
 {{with .Context}}<h4>Context</h4><div class="md">{{markdown .}}</div>{{end}}
+{{with .Changes}}<h4>Changes</h4><div class="box changes">{{.}}</div>{{end}}
+{{if .Review.By}}<h4>Review</h4><p>{{.Review.By}} reviewed revision {{.Review.Revision}}: {{.Review.Result}}</p>{{else if or (eq .Kind "decision") (eq .Kind "task")}}<p class="review">not reviewed</p>{{end}}
+{{with .Prior}}<h4>Earlier approved recommendations</h4>{{range .}}<div class="prior"><p><b>{{.Reference}}</b></p><div class="md">{{markdown .Recommendation}}</div></div>{{end}}{{end}}
 {{with .Recommendation}}<h4>Recommendation</h4><div class="md">{{markdown .}}</div>{{end}}
 {{with .AgentText}}<h4>Agent text</h4><div class="md">{{markdown .}}</div>{{end}}
 {{if .Commands}}<h4>Commands</h4>{{range .Commands}}<div class="command"><pre><code>{{.}}</code></pre><button type="button" class="copy">Copy</button></div>{{end}}{{end}}

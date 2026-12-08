@@ -493,6 +493,10 @@ const usage = `Usage: koinon install [--prefix DIR] [--state-dir DIR] [--port N]
        koinon hook codex-session-start
        koinon hook claude-status [--command COMMAND]
        koinon hook claude-notification
+       koinon hook claude-ask
+       koinon hook codex-ask
+       koinon hook grok-ask
+       koinon hook agy-ask
        koinon hook agy-status [--command COMMAND]
        koinon hook grok-status [--command COMMAND]
        koinon memory <status|sync|ack|record|recall> --as FAMILY:ID [--consumer KEY] [options]
@@ -505,15 +509,17 @@ const usage = `Usage: koinon install [--prefix DIR] [--state-dir DIR] [--port N]
        koinon check-run <go test ./... | go test -race -timeout DURATION ./... | go vet ./... | gofmt -l .>
        koinon review-worktree add COMMIT | clean ID PATH | remove ID | apply ID PATCH | checkout ID COMMIT PATH
        koinon review-worktree delete-branch NAME
-       koinon monitor team start|stop --as FAMILY:ID
+       koinon monitor team start [MEMBER ...] --as FAMILY:ID
+       koinon monitor team stop --as FAMILY:ID
        koinon monitor pr start|stop OWNER/REPO NUMBER --as FAMILY:ID
        koinon monitor list --as FAMILY:ID
+       koinon monitor reset --as FAMILY:ID
        koinon room list --as FAMILY:ID [--after ROOM_ID] [--limit N]
        koinon room members ROOM_ID --as FAMILY:ID [--after ORDINAL] [--limit N]
        koinon room post ROOM_ID BODY --as FAMILY:ID --key KEY --deadline UNIX_SECONDS
        koinon room read ROOM_ID --as FAMILY:ID [--after SEQ] [--limit N]
-       koinon decision create --as FAMILY:ID --reference REF --title TITLE --kind decision|task|fyi --key KEY --deadline UNIX_SECONDS [--order N] [--where TEXT] [--agent-text TEXT] [--context TEXT] [--recommendation TEXT] [--command CMD]... [--recipient NAME]... [--no-commands] [--no-recipients]
-       koinon decision edit --as FAMILY:ID --reference REF --if-revision N [field flags as for create]
+       koinon decision create --as FAMILY:ID --reference REF --title TITLE --kind decision|task|fyi --key KEY --deadline UNIX_SECONDS [--order N] [--where TEXT] [--agent-text TEXT] [--context TEXT] [--changes TEXT] [--recommendation TEXT] [--command CMD]... [--recipient NAME]... [--no-commands] [--no-recipients]
+       koinon decision edit --as FAMILY:ID --reference REF --if-revision N [field flags as for create] [--review-by NAME --review-revision N --review-result TEXT]
          --title: ` + core.CardTitleForm + `
          --where: ` + core.CardWhereForm + `
          --context: ` + core.CardContextForm + `
@@ -877,8 +883,24 @@ func agentCommand(ctx context.Context, args []string, in io.Reader, out io.Write
 			setup.ClaudeNotification(in, setup.HookEnv{Getenv: os.Getenv, Now: time.Now})
 			return nil
 		}
+		if len(args) == 2 && args[1] == "claude-ask" {
+			setup.ClaudeAsk(in, out, setup.HookEnv{Getenv: os.Getenv, Now: time.Now})
+			return nil
+		}
+		if len(args) == 2 && args[1] == "codex-ask" {
+			setup.CodexAsk(in, out, setup.HookEnv{Getenv: os.Getenv, Now: time.Now})
+			return nil
+		}
+		if len(args) == 2 && args[1] == "grok-ask" {
+			setup.GrokAsk(in, out, setup.HookEnv{Getenv: os.Getenv, Now: time.Now})
+			return nil
+		}
+		if len(args) == 2 && args[1] == "agy-ask" {
+			setup.AgyAsk(in, out, setup.HookEnv{Getenv: os.Getenv, Now: time.Now})
+			return nil
+		}
 		if len(args) != 2 || args[1] != "agy-stop" {
-			return errors.New("unknown hook; use koinon hook agy-stop, agy-status, codex-session-start, claude-status, claude-notification or grok-status")
+			return errors.New("unknown hook; use koinon hook agy-stop, agy-status, codex-session-start, claude-status, claude-notification, claude-ask, codex-ask, grok-ask, agy-ask or grok-status")
 		}
 		return setup.AgyStop(in, out, setup.HookEnv{Getenv: os.Getenv, Now: time.Now})
 	case "guide":
@@ -904,7 +926,7 @@ func agentCommand(ctx context.Context, args []string, in io.Reader, out io.Write
 	if err := flags.Parse(args[2:]); err != nil || flags.NArg() != 0 {
 		return errors.New("invalid setup options; use koinon --help")
 	}
-	if (o.Family == "agy" || o.Family == "claude" || o.Family == "codex" || o.Family == "grok") && !o.RemoveStatusLine {
+	if (o.Family == "agy" || o.Family == "claude" || o.Family == "codex" || o.Family == "grok" || o.Family == "opencode") && !o.RemoveStatusLine {
 		o.AgyChecks = setup.ReadAgyCheckFacts(ctx)
 	}
 	report, err := setup.Run(ctx, o)

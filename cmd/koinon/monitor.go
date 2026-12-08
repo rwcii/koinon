@@ -12,33 +12,65 @@ import (
 	"github.com/rwcii/koinon/internal/platform"
 )
 
-// monitorCommand manages a session's push-monitor subscriptions (#892):
+// monitorCommand manages a session's push-monitor subscriptions:
 //
-//	koinon monitor team start|stop --as FAMILY:ID
+//	koinon monitor team start [MEMBER ...] --as FAMILY:ID
+//	koinon monitor team stop --as FAMILY:ID
 //	koinon monitor pr start|stop OWNER/REPO NUMBER --as FAMILY:ID
 //	koinon monitor list --as FAMILY:ID
+//	koinon monitor reset --as FAMILY:ID
 func monitorCommand(ctx context.Context, args []string, out io.Writer) error {
-	const usage = "use koinon monitor team start|stop, monitor pr start|stop OWNER/REPO NUMBER, or monitor list"
-	if len(args) == 0 {
-		return usageError{"invalid_request", usage}
-	}
-	sub, rest := args[0], args[1:]
-	if sub != "team" && sub != "pr" && sub != "list" {
-		return usageError{"invalid_request", usage}
-	}
-	root, err := platform.DefaultStateDir()
+	// Parse before the state directory so a usage error does not depend on XDG_STATE_HOME.
+	req, flags, err := parseMonitorCommand(args, "")
 	if err != nil {
 		return err
 	}
+	if !stateDirGiven(flags) {
+		root, err := platform.DefaultStateDir()
+		if err != nil {
+			return err
+		}
+		if err := flags.Set("state-dir", root); err != nil {
+			return err
+		}
+	}
+	if err := resolveAddress(flags); err != nil {
+		return err
+	}
+	state := flags.Lookup("state-dir").Value.String()
+	address := flags.Lookup("address").Value.String()
+	secret, err := core.ClientSecret(state, address)
+	if err != nil {
+		return err
+	}
+	data, err := core.Call(ctx, address, secret, "/v1/monitor", req)
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintln(out, string(data))
+	return err
+}
+
+// parseMonitorCommand builds the monitor request. It does not open the state
+// directory or call the daemon. stateDefault is the --state-dir default.
+func parseMonitorCommand(args []string, stateDefault string) (core.MonitorRequest, *flag.FlagSet, error) {
+	const usage = "use koinon monitor team start [MEMBER ...] or team stop, monitor pr start|stop OWNER/REPO NUMBER, monitor list, or monitor reset"
+	if len(args) == 0 {
+		return core.MonitorRequest{}, nil, usageError{"invalid_request", usage}
+	}
+	sub, rest := args[0], args[1:]
+	if sub != "team" && sub != "pr" && sub != "list" && sub != "reset" {
+		return core.MonitorRequest{}, nil, usageError{"invalid_request", usage}
+	}
 	flags := flag.NewFlagSet("monitor "+sub, flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
-	state := flags.String("state-dir", root, "private Go state directory")
-	address := addressFlag(flags)
+	flags.String("state-dir", stateDefault, "private Go state directory")
+	addressFlag(flags)
 	as := flags.String("as", "", "calling session as FAMILY:ID")
 	var operands []string
 	for {
 		if err := flags.Parse(rest); err != nil {
-			return usageError{"invalid_request", err.Error()}
+			return core.MonitorRequest{}, nil, usageError{"invalid_request", err.Error()}
 		}
 		if flags.NArg() == 0 {
 			break
@@ -47,41 +79,37 @@ func monitorCommand(ctx context.Context, args []string, out io.Writer) error {
 	}
 	family, id, found := strings.Cut(*as, ":")
 	if !found || family == "" || id == "" {
-		return usageError{"invalid_request", "--as must name the calling session as FAMILY:ID"}
+		return core.MonitorRequest{}, nil, usageError{"invalid_request", "--as must name the calling session as FAMILY:ID"}
 	}
 	req := core.MonitorRequest{Caller: core.Key{Family: family, ID: id}}
 	switch sub {
 	case "list":
 		if len(operands) != 0 {
-			return usageError{"invalid_request", usage}
+			return core.MonitorRequest{}, nil, usageError{"invalid_request", usage}
 		}
 		req.Action = "list"
+	case "reset":
+		if len(operands) != 0 {
+			return core.MonitorRequest{}, nil, usageError{"invalid_request", usage}
+		}
+		req.Action = "reset"
 	case "team":
-		if len(operands) != 1 || (operands[0] != "start" && operands[0] != "stop") {
-			return usageError{"invalid_request", usage}
+		if len(operands) < 1 || (operands[0] != "start" && operands[0] != "stop") || (operands[0] == "stop" && len(operands) != 1) {
+			return core.MonitorRequest{}, nil, usageError{"invalid_request", usage}
 		}
 		req.Action, req.Kind = operands[0], "team"
+		if operands[0] == "start" {
+			req.Members = append([]string(nil), operands[1:]...)
+		}
 	case "pr":
 		if len(operands) != 3 || (operands[0] != "start" && operands[0] != "stop") {
-			return usageError{"invalid_request", usage}
+			return core.MonitorRequest{}, nil, usageError{"invalid_request", usage}
 		}
 		pr, err := strconv.Atoi(operands[2])
 		if err != nil || pr <= 0 {
-			return usageError{"invalid_request", "PR number must be a positive integer"}
+			return core.MonitorRequest{}, nil, usageError{"invalid_request", "PR number must be a positive integer"}
 		}
 		req.Action, req.Kind, req.Repo, req.PR = operands[0], "pr", operands[1], pr
 	}
-	if err := resolveAddress(flags); err != nil {
-		return err
-	}
-	secret, err := core.ClientSecret(*state, *address)
-	if err != nil {
-		return err
-	}
-	data, err := core.Call(ctx, *address, secret, "/v1/monitor", req)
-	if err != nil {
-		return err
-	}
-	_, err = fmt.Fprintln(out, string(data))
-	return err
+	return req, flags, nil
 }

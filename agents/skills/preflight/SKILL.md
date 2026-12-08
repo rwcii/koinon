@@ -104,6 +104,9 @@ is a finding too. Settled policy texts and fixed third-party API names are not f
 comments, README files, agent files and other repository documentation are outside this lens.
 When the change has no such content, approve.
 
+A question or request for the maintainer goes on the decision board as a card at once, and the
+work that does not wait continues (PDR 005, Decision 5).
+
 ## Repository facts
 
 The project's facts for this skill are local data in the file named below, in the current

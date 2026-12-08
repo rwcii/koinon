@@ -5,6 +5,205 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+## 2026-12-08 — Unattended agents: board hooks, Grok reliability, sub-agent safety, and card checks
+
+v0.13.10 delivers Chunks 01–06 of the unattended-agents sprint: board-first question hooks
+across agent families, aligned guide and permission rules (including Grok defaults), team
+monitor roster scoping and rate limits, Antigravity and OpenCode sub-agent protection, Grok
+wake and dialog reliability, and decision-card Context, `changes`, and `review` checks. The
+store moves to schema 43 to store card `changes` and `review` fields.
+
+- A decision or task card needs a Context and `changes` (earlier card references, record
+  decisions, or `none`). An empty Context or `changes` is refused. `review` records the
+  reviewer's peer name, the card revision and the result; the board shows "not reviewed"
+  when it is empty, shows `changes` above the recommendation, and shows the approved
+  recommendation of each changed card beside the new one (#955, #956, PDR 007, Decision 5).
+  An edit that does not set `context` or `changes` can still change a card from before schema 43.
+  A partial review is not reviewed. An edit that changes the card text or its commands
+  clears the stored review. `review.by` is the caller's peer name. `review.revision` names
+  the current revision. The literal `none` is not an earlier card. `prior` returns at
+  most 16 approved recommendations, and references in `changes` may be separated by spaces.
+  A verdict snapshot includes `changes` and, when a review is stored, `review`. A get
+  over the link leaves `prior` empty. A retry of a request stored before schema 43 still
+  returns its first result. Recipient rules stay PDR 007 Decision 4 (#805): a decision or task
+  card that leaves recipients out gets a form note, and an explicit empty list is stored empty.
+  The `where` form text names the non-force work-branch push and the `@DESTINATION_SHA` lease.
+  The commands description says an approved command runs with `koinon verdict exec`.
+  The store moves to schema 43.
+  Upgrade from schema 42 adds the four columns with empty defaults, so existing cards stay
+  readable. A schema 42 binary refuses the upgraded store. The card skill is the preparation
+  method, and filing stays at once (PDR 005, Decision 5): the fact check and the review are
+  revisions of the filed card. The catalog holds 33 items so the card skill fits
+  (PDR 008, Decision 4).
+- A get over the link omits `changes`, `review` and those snapshot fields, so a computer
+  on the previous release can read the card. A review-only edit that is not complete is
+  refused and does not clear a stored review (#955).
+- A complete review changes no other field and does not supersede a verdict, reopen the
+  card, or change its revision, so an approved command still runs. An edit that changes
+  only order or recipients leaves a stored review in place. A review-only edit queues no
+  remote changed notice. The author, including a later session of the author's participant,
+  does not review their own card. The dashboard verdict form sends the review it showed,
+  and the verdict is refused when the card's review differs. The signed verdict digest's
+  field list is unchanged (#955).
+- The manage skill's review step cites sprint chunk 03: review a lead's card before you
+  relay it, or mark the claim as relayed and name who said it (#956).
+- Grok pane wakes now verify that the notice left the input box after `Enter` (matching
+  single-line or wrapped submitted prompts), make up to 3 total `Enter` attempts (only when
+  the box still holds the exact notice and no approval dialog or running turn appeared, never
+  sending `Tab`), and on 3-try failure tries to clear the box with `C-u` (when the pane is not
+  in a mode and the send succeeds) and reports `failed`
+  (`pane_wake_unsent`) with a maintainer notice and an `unsent_input` `pane_alert` for
+  subscribed team monitors (#932).
+- Grok's content-free wake notice now ends with `"Read your Koinon inbox and do the work
+  that its messages ask for."` so Grok auto-review reads the verified inbox message as the
+  request for the turn (#953, ADR 001 Decision 3).
+- Team pane monitors now detect Grok Build's auto-review permission dialogs
+  (`Auto-review blocked this action` and `Auto-review can't approve this action on its own`)
+  and raise `permission_prompt` alerts (#954).
+- Grok pane wakes now recognize dimmed (SGR-2) Grok Build idle ghost prompt suggestions
+  (`Tab/→:accept suggestion` without `Enter:send` or `Enter:queue`) as an empty input box
+  while treating undimmed drafts and Koinon wake notices as busy (#932).
+- Antigravity sub-agents are detected read-only from `~/.gemini/antigravity-cli/conversation_summaries.db`
+  and registered with `subagent: true` so a confirmed sub-agent's MCP call does not take its
+  parent's participant address by `same_host` succession or fence the parent; lookup failures
+  or absent rows leave the caller unmarked and re-checked on later calls (#934).
+- OpenCode child sessions are detected read-only from `opencode.db` (`session.parent_id`) and
+  registered with `subagent: true` so a confirmed child session's MCP call does not take its
+  parent's participant address by `same_host` succession or fence the parent; lookup failures
+  or absent rows leave the caller unmarked and re-checked on later calls (#935).
+- OpenCode's Koinon plugin (`plugins/koinon-identity.js`) denies the `question` tool in
+  `tool.execute.before` for sessions registered with Koinon (via `/v1/sessions/registered`),
+  directing them to `decision_create`, while letting unregistered sessions and unreachable
+  daemons proceed (#957, PDR 005, Decision 5).
+- `koinon install` and `koinon setup grok` include read-only `WebSearch` and `WebFetch` in
+  Grok's default `[permission] allow` rules so web research does not pause on every fetch
+  (#933).
+
+- `koinon install` and `koinon setup grok` now offer to merge default Koinon (`koinon guide`,
+  `koinon whoami`, `koinon --help`, `koinon review-worktree`), general read-only development
+  (`jq`, `true`, `head`, `echo`, read-only `git`/`git -C` and `gh pr`/`gh issue` commands),
+  and listed project-check `allow` rules into `~/.grok/config.toml` (`[permission]`),
+  preserving existing user rules and inline comments and writing no `deny` rules or
+  language/tool prohibitions (#930).
+- The recommended rules match what the guide and skills tell agents to run (#961). Claude:
+  `koinon monitor`, `git status --ignored --short`, and `git diff --check` are allowed, and the
+  DeepSeek-only `cycle-status`, `cycle-ready` and `cycle-pickup` rules are removed; `koinon
+  sessions` stays out per PDR 003. Grok: read-only `git -C` forms (`show`, `rev-parse`,
+  `ls-tree`, `merge-base`, `check-ignore`, `ls-files`), and `sha256sum` are added; no `cp`,
+  `sed`, or `git worktree prune` rule is added (PDR 003). Codex: `koinon guide --agent codex`
+  and `git status --ignored --short` are offered in `rules/koinon.rules`. Antigravity (agy):
+  `git status --ignored --short` is added. OpenCode: `git status --ignored --short`,
+  `git diff --check`, and listed project checks from `.koinon/skills/check.md` are offered
+  across `setup` and `install`, and final-match shadowed wildcard bash rules are reported
+  instead of counted as present. `koinon install --plan` reports configured families with
+  missing recommended permission rules (`permissions_missing`) and unreadable permission files
+  (`permission_notes`) as advisory notes (#937).
+- Grok and OpenCode defaults now allow `koinon verdict exec`, as Claude, Codex and agy already
+  did, so an approved command runs without a prompt (#966). A hardened setup test verifies guide
+  and skill commands against installed rules without accepting `"asks first"` prose as a
+  substitute for a rule (#961).
+- `skill.pair`, `skill.peer-review`, and `skill.source-review` now gate `Written by:` and
+  `koinon-review` PR attribution blocks behind an optional `Attribution blocks` repository fact
+  (default `none`, enabled in `rwcii/koinon`) so repositories that do not opt in do not receive
+  those blocks from `pair`, `peer-review`, or `source-review` (#961, WDR 003 Decision 3).
+- Guide, MCP, and skill updates (#961): Overwatch managed-cycle requests cite
+  `koinon guide --agent FAMILY --section managed-cycle`; `feedback` verdict notices include
+  `decision_ack`; `peer-tmux` adds Grok, agy, OpenCode, and updated DeepSeek family table rows,
+  sends ambiguous pane matches and dashboard holder choices to decision board cards, and uses
+  push `monitor` team alerts instead of interval waits; `handoff` opens a board card when the
+  handoff check is `not ready`; `pickup` documents `--as FAMILY:ID` on the CLI form;
+  `koinon guide` notes `key`/`deadline` for `decision_close` and `decision_withdraw` and updates
+  hook-trust wording; `work_list` documents the `created_by_me` filter; and `context_cycle_orient`
+  documents returning both the active cycle and newest handoff snapshot and the default
+  `family`/`family-role` handoff directory.
+
+- Agents now see the board rule where the question comes up (#957, PDR 005, Decision 5). The
+  working skills (`pair`, `sprint`, `check`, `preflight`, `release`, `sprint-closeout`,
+  `peer-review`, `record`, `pickup`, `coordinate`) send a question for the maintainer to the
+  decision board. The first-connect text, the `context_cycle_orient` result and the pickup
+  answer (`rules`) add the no-idle rule. Each verdict notice names its next step and tool; an
+  approved verdict names the item's author as the one who does the work. A `PreToolUse` hook
+  denies the chat question tool for a session registered with Koinon and names the board:
+  - `koinon hook claude-ask` for Claude Code's `AskUserQuestion`;
+  - `koinon hook codex-ask` for Codex's `request_user_input` and `request_user_input_async`;
+  - `koinon hook grok-ask` for Grok's `ask_user_question`, in `hooks/koinon.json` beside
+    Grok's `config.toml`;
+  - `koinon hook agy-ask` for Antigravity's `ask_question`.
+
+  Other sessions are not changed. The new read-only route `POST /v1/sessions/registered`
+  serves the hooks. The catalog guidance block for a project's `AGENTS.md` adds the board rule. Upgrade: `koinon install` does not add the hooks to a family that is already
+  set up for Koinon (#963). Run `koinon setup FAMILY` once for each of `claude`, `codex`,
+  `grok`, `agy`, and `opencode` that you already set up (OpenCode also updates its
+  `plugins/koinon-identity.js` plugin for the `question` hook); leave out a family that you do
+  not use with Koinon, because setup also adds the Koinon server to it. Codex then asks you
+  to trust its new hook.
+- A team monitor stores the members it watches: peer names or participant addresses given
+  to `koinon monitor team start`, or the sessions that share the subscriber's launch ID
+  when none are named. A session in that list that holds a participant address is
+  stored as that address. An address recorded for a repository the session has left
+  is not that address. A pane alert names that same address. A `member_idle` or
+  `context_limit` alert names it only while the session holds it. A session with no address is stored as its peer name and
+  the session that held it at start. A session in the maintainer family is not a
+  member. The MCP `monitor` tool omits `members` when the list is empty. A later
+  session that receives that peer name is not watched until start is run again. A stored
+  participant address follows the session that holds the address. A saved row with no
+  members field is an older row: restore fills that subscriber's launch cohort. When that
+  session cannot be read, restore drops that entry and keeps the other subscriptions.
+  A cancelled call or a busy database leaves the row for the next restore. An active
+  sub-agent session can be a member. A start with no members and no launch ID, and a
+  saved row whose member list is empty, watches nobody for
+  `member_idle`, `context_limit`, permission prompts, usage-limit dialogs, unsent input,
+  or unchanged busy output until start is run again. A session with no launch ID that
+  names members does watch those members. Those alerts go only to subscribers that stored the
+  member, and `member_idle` is sent at most once per member for each subscriber in five minutes, including
+  after a daemon restart and after another subscription is pruned.
+  The inbox row and that five-minute bound commit in one transaction. A failed bound
+  write stores neither, so the next busy-to-idle transition sends the alert.
+  Restore drops a stored bound later than the current time. A delivery does not
+  delete a newer bound. The MCP `monitor` tool takes `members` on team start and
+  the action `reset`, and each monitor result includes `team_members`. A release
+  that does not store these fields rewrites the row without them. The next restore
+  then fills the launch cohort.
+  A permission prompt goes only to a subscriber that stored the member. `koinon monitor reset` replaces an
+  unreadable `monitor.subscriptions.v1` row with an empty row and records
+  `monitor_subscriptions_reset`. A missing or readable row is refused with
+  `monitor_row_not_unreadable` and left unchanged. Start and stop still refuse to replace
+  an unreadable row. A usage error from `koinon monitor` is returned before the state
+  directory is read, so a relative `XDG_STATE_HOME` does not replace that error (#952, #946).
+
+To upgrade from v0.13.9:
+
+1. Stop the daemon and make a [private schema 42 backup](docs/INSTALL.md#back-up-the-schema-in-use-before-upgrading)
+   of the entire state directory while it is stopped.
+2. With Homebrew, run `brew update` and `brew upgrade koinon`. If a service manager runs
+   your downloaded binary, run [the new binary's install command](docs/INSTALL.md#upgrade-the-go-runtime)
+   with the same prefix and state directory. For a manually managed daemon, use the new
+   binary with your existing startup command in the next step.
+3. Start the new daemon. After a Homebrew upgrade, run `koinon install` for a user service
+   or `$(brew --prefix)/bin/koinon install --system` for a macOS system service. Repeat
+   the existing installation options, including any custom `--prefix` or `--state-dir`.
+   A manually managed daemon starts with your usual `koinon serve` command using the new
+   binary and the same state directory.
+4. Run `koinon status` and confirm v0.13.10 and schema 43. Run `koinon install --plan` to
+   check for remaining setup steps. Use the same state directory if it is customized.
+5. Run `koinon setup FAMILY` once for each of `claude`, `codex`, `grok`, `agy`, and `opencode`
+   that you already set up to install the question-tool hooks and updated OpenCode plugin
+   (#957, #963); leave out any family you do not use with Koinon.
+
+Upgrade notes:
+
+- v0.13.9 cannot open the migrated schema 43 store. To roll back, follow the
+  [restore steps](docs/INSTALL.md#restore-the-pre-upgrade-backup) with the schema 42 backup.
+- The restart ends local dashboard logins. Log in again with the Koinon password or run
+  `koinon dashboard` for a one-time link. Remote sign-ins keep the rest of their fixed
+  48-hour window.
+- Running `koinon mcp` servers pick up the new binary. Claude Code and OpenCode read the
+  updated tool catalog. Restart Codex, Antigravity, and Grok sessions to pick up the updated
+  tools and descriptions.
+- After a daemon restart, coordinators can check restored subscriptions with the `monitor`
+  tool (action `list`) or `koinon monitor list --as FAMILY:ID` and subscribe again if one is
+  missing.
+
 ## 2026-12-05 — Push monitors, update notices, and preflight review reuse
 
 v0.13.9 adds push notifications for team events and pull request checks, the dashboard's

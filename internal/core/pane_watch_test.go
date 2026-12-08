@@ -353,6 +353,71 @@ func TestPaneWatchHookLimitKeepsExcerptPrivate(t *testing.T) {
 	}
 }
 
+func TestPaneRosterKeepsForeignMemberOffAlerts(t *testing.T) {
+	f := newPaneWatchFixture(t, "codex")
+	f.s.paneWatch.recipientFn = nil
+	ctx := context.Background()
+	var repo string
+	if err := f.s.db.QueryRowContext(ctx, `SELECT repository FROM sessions WHERE family=? AND id=?`, f.coord.Family, f.coord.ID).Scan(&repo); err != nil {
+		t.Fatal(err)
+	}
+	memberName := sessionPeer(t, f.s, f.member)
+	foreign, err := f.s.Register(ctx, Registration{
+		Family: "agy", ID: "foreign-coord", Repository: repo, Directory: repo, TTLSeconds: 3600,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	foreignKey := Key{Family: foreign.Family, ID: foreign.ID}
+	if _, err := f.s.MonitorManage(ctx, MonitorRequest{Caller: f.coord, Action: "start", Kind: "team", Members: []string{memberName}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.s.MonitorManage(ctx, MonitorRequest{Caller: foreignKey, Action: "start", Kind: "team", Members: []string{foreign.Name}}); err != nil {
+		t.Fatal(err)
+	}
+	alerts := func(caller Key) []Message {
+		t.Helper()
+		page, err := f.s.ReadInbox(ctx, caller, 0, 50)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []Message
+		for _, m := range page.Messages {
+			if m.SystemKind == paneAlertKind {
+				out = append(out, m)
+			}
+		}
+		return out
+	}
+	prompt := "Would you like to run the following command?\n$ git status\n› 1. Yes, proceed (y)\n  2. No, cancel (n)\n\nPress enter to confirm or esc to cancel\n"
+	f.setScreen("%2", prompt)
+	f.s.paneWatchStep(ctx)
+	if len(alerts(f.coord)) != 1 || len(alerts(foreignKey)) != 0 {
+		t.Fatalf("permission alerts: owner %d foreign %d", len(alerts(f.coord)), len(alerts(foreignKey)))
+	}
+	f.setScreen("%2", "Working...\nYou've hit your limit · resets 2pm\n❯ 1. Switch model\n  2. Wait\n")
+	f.now = f.now.Add(paneWatchInterval)
+	f.s.paneWatchStep(ctx)
+	if len(alerts(f.coord)) != 2 || len(alerts(foreignKey)) != 0 {
+		t.Fatalf("limit alerts: owner %d foreign %d", len(alerts(f.coord)), len(alerts(foreignKey)))
+	}
+	f.setScreen("%2", "Idle.\n› \n")
+	f.now = f.now.Add(paneWatchInterval)
+	f.s.paneWatchStep(ctx)
+	if err := f.s.ReportHookPaneAlert(ctx, f.member, paneAlertLimitDialog, "usage limit stays off the foreign team", "hook-limit-1"); err != nil {
+		t.Fatal(err)
+	}
+	if len(alerts(f.coord)) != 3 || len(alerts(foreignKey)) != 0 {
+		t.Fatalf("hook limit alerts: owner %d foreign %d", len(alerts(f.coord)), len(alerts(foreignKey)))
+	}
+	if err := f.s.ReportHookPaneAlert(ctx, f.member, paneAlertPermission, "permission stays on the subscribed team", "hook-permission-1"); err != nil {
+		t.Fatal(err)
+	}
+	if len(alerts(f.coord)) != 4 || len(alerts(foreignKey)) != 0 {
+		t.Fatalf("hook permission alerts: owner %d foreign %d", len(alerts(f.coord)), len(alerts(foreignKey)))
+	}
+}
+
 func TestPaneWatchProvesHostBeforeCapture(t *testing.T) {
 	f := newPaneWatchFixture(t, "grok")
 	f.setScreen("%2", "API error: 429 PRIVATE-PANE-TEXT")
@@ -384,5 +449,64 @@ func TestPaneWatchUsesFreshActivityWhenScreenIsQuiet(t *testing.T) {
 	alerts := f.coordAlerts(t)
 	if len(alerts) != 1 || !strings.Contains(alerts[0].Body, "["+paneAlertUnchangedOutput+"]") {
 		t.Fatalf("expected only a busy stall alert: %+v", alerts)
+	}
+}
+
+func TestClassifyGrokPaneDetectsAutoReviewDialogs(t *testing.T) {
+	blocked3 := strings.Join([]string{
+		"  ┃",
+		"  ┃  ›  Run synthetic publish check",
+		"  ┃  │ gh pr comment 123 --body-file /tmp/synthetic.md",
+		"  ┃",
+		"  ┃  Auto-review blocked this action: Publishing a PR comment is not covered by the user's request.",
+		"  ┃",
+		"  ┃  2 (●) Yes, proceed",
+		"  ┃  3 (○) No, reject (type to add feedback)",
+		"  ┃    (○) Yes, and don't ask again for anything (always-approve mode)",
+		"  ┃",
+		"",
+		"  2/3:select  │  Tab:next option  │  Ctrl+f:expand  │  Ctrl+c:cancel  │  Esc:scrollback",
+	}, "\n")
+
+	cantApprove4 := strings.Join([]string{
+		"  ┃",
+		"  ┃  ›  Push synthetic branch",
+		"  ┃  │ git push -u origin feat/synthetic",
+		"  ┃",
+		"  ┃  Auto-review can't approve this action on its own.",
+		"  ┃",
+		"  ┃  2 (●) Yes, proceed",
+		"  ┃  3 (○) No, reject (type to add feedback)",
+		"  ┃  4 (○) Never allow: git push -u origin feat/synthetic",
+		"  ┃    (○) Yes, and don't ask again for anything (always-approve mode)",
+		"  ┃",
+		"",
+		"  2/4:select  │  Tab:next option  │  Ctrl+f:expand  │  Ctrl+c:cancel  │  Esc:scrollback",
+	}, "\n")
+
+	for name, tc := range map[string]struct {
+		raw      string
+		wantOpts []string
+		wantCmd  string
+	}{
+		"blocked-3-options":      {blocked3, []string{"2", "3"}, "gh pr comment 123"},
+		"cant-approve-4-options": {cantApprove4, []string{"2", "3", "4"}, "git push -u origin feat/synthetic"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dlg := grokDialog(readCodexScreen(tc.raw))
+			if dlg.dialog.Digest == "" {
+				t.Fatalf("grokDialog missed %s", name)
+			}
+			if strings.Join(dlg.dialog.Options, ",") != strings.Join(tc.wantOpts, ",") {
+				t.Fatalf("options = %v, want %v", dlg.dialog.Options, tc.wantOpts)
+			}
+			obs := classifyGrokPane(tc.raw)
+			if obs.permissionPrompt == "" || !strings.Contains(obs.permissionPrompt, tc.wantCmd) {
+				t.Fatalf("classifyGrokPane permissionPrompt = %q, want command %q", obs.permissionPrompt, tc.wantCmd)
+			}
+			if obs.limitDialog != "" || obs.unsentInput != "" {
+				t.Fatalf("unexpected secondary observation: %+v", obs)
+			}
+		})
 	}
 }

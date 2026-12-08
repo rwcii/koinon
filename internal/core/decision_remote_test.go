@@ -178,6 +178,23 @@ func TestBoardNoticesForEachEvent(t *testing.T) {
 	}
 }
 
+// A review-only edit is not visible over the link, so it queues no changed notice.
+func TestReviewOnlyEditDoesNotNotify(t *testing.T) {
+	parallelTest(t)
+	f := newVerdictFixture(t)
+	s, ctx := f.s, context.Background()
+	withPairs(s, linkPairRef{ID: pairAlpha, Effective: "alpha"})
+	mustCreate(t, s, f.peerKey, "N-1", DecisionFields{Title: ptr("Notice"), Kind: ptr("decision"), Recipients: &[]string{"agent-one@alpha"}})
+	before := noticeEvents(notices(t, s, "N-1"))
+	review := DecisionReview{By: f.other.Name, Revision: 1, Result: "The facts match the code."}
+	if _, err := s.DecisionEdit(ctx, f.otherKey, "N-1", 1, DecisionFields{Review: &review}); err != nil {
+		t.Fatal(err)
+	}
+	if got := noticeEvents(notices(t, s, "N-1")); got != before {
+		t.Fatalf("review-only notices: %s", got)
+	}
+}
+
 // A kept remote recipient keeps its pair through a rename of the computer and an unrelated
 // edit; the verdict goes to the stored pair. A computer that is no longer paired gets an
 // unpaired notice and a skipped delivery.
@@ -221,7 +238,7 @@ func TestBoardNoticeCaptureIsAtomic(t *testing.T) {
 	f := newVerdictFixture(t)
 	s, ctx := f.s, context.Background()
 	withPairs(s, linkPairRef{ID: pairAlpha, Effective: "alpha"})
-	fields := DecisionFields{Title: ptr("Atomic"), Kind: ptr("decision"), Recipients: &[]string{"agent-one@alpha"}}
+	fields := fillCardChecks(DecisionFields{Title: ptr("Atomic"), Kind: ptr("decision"), Recipients: &[]string{"agent-one@alpha"}})
 	if _, err := s.db.Exec(`CREATE TEMP TRIGGER notice_fails BEFORE INSERT ON decision_notices BEGIN SELECT RAISE(ABORT,'synthetic notice failure'); END`); err != nil {
 		t.Fatal(err)
 	}
@@ -380,7 +397,7 @@ func boardV39Store(t *testing.T) (*Store, string, *verdictFixture) {
 	mustVerdict(t, s, "M-verdict", 1, "approved")
 	mustCreate(t, s, f.peerKey, "M-archived", DecisionFields{Title: ptr("Archived"), Kind: ptr("fyi"), Recipients: &[]string{"agent-one@alpha"}})
 	mustVerdict(t, s, "M-archived", 1, "acknowledged")
-	if _, err := fixtureExec(s, undoSchemaFortyTwo+undoSchemaFortyOne+undoSchemaForty+`PRAGMA user_version=39`); err != nil {
+	if _, err := fixtureExec(s, undoSchemaFortyThree+undoSchemaFortyTwo+undoSchemaFortyOne+undoSchemaForty+`PRAGMA user_version=39`); err != nil {
 		t.Fatal(err)
 	}
 	if n := count(t, s, `SELECT COUNT(*) FROM decision_deliveries WHERE name='agent-one@alpha' AND outcome='skipped' AND reason='unknown_name'`); n != 2 {

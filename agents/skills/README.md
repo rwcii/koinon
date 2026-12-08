@@ -31,6 +31,7 @@ slash-command wrappers that load these same skills. Rules for writing a skill ar
 | [comment-audit](comment-audit/SKILL.md) | Audit code comments in a named scope against the readability rule, apply each category's action, and report counts by category. |
 | [standards-review](standards-review/SKILL.md) | Start an independent standards review of a frozen commit in a fresh context, bound to the head. |
 | [record](record/SKILL.md) | Write or change a decision record: route it to its kind and repository, number it and run the record checks. |
+| [card](card/SKILL.md) | Prepare a decision card: search earlier decisions, file it at once, then check the facts and the review as revisions. |
 | [sprint-closeout](sprint-closeout/SKILL.md) | Finish a sprint: a handoff while its candidates wait, a closeout after they merge, and a read-only policy check. |
 | [standards-audit](standards-audit/SKILL.md) | Audit a repository or path in a fresh context for decisions that have no record. |
 

@@ -58,7 +58,7 @@ decisions; MCP still registers and renews its calling session as usual. Adopt an
 
 `koinon install`, and the daemon at each start, write a skill entry for each catalog skill for
 you, next to the managed cycle's `koinon-pickup`: `koinon-spin-up`, `koinon-spin-down`,
-`koinon-recover-team`, `koinon-coordinate`, `koinon-manage`, `koinon-peer-tmux`, `koinon-handoff`, `koinon-check`, `koinon-ship`,
+`koinon-recover-team`, `koinon-coordinate`, `koinon-manage`, `koinon-peer-tmux`, `koinon-handoff`, `koinon-card`, `koinon-check`, `koinon-ship`,
 `koinon-release`, `koinon-pair`, `koinon-peer-review`, `koinon-source-review`, `koinon-sprint`,
 `koinon-preflight`, `koinon-provenance`, `koinon-record`, `koinon-source-audit`,
 `koinon-comment-audit`, `koinon-sprint-closeout`, `koinon-standards-audit`,
@@ -239,7 +239,11 @@ worker reports several or none (#874).
 
 Use `library_read` with item ID `setup.pair-quality-reporter` to get the standalone reporter.
 Write its content to `scripts/koinon-pair-quality.sh` in the adopting project and record the
-project adoption as described in Inspect and adopt an item above. Set the `sprint-closeout`
+project adoption as described in Inspect and adopt an item above. Enable the optional
+`Attribution blocks` repository fact in `.koinon/skills/pair.md`,
+`.koinon/skills/peer-review.md`, and `.koinon/skills/source-review.md` (default `none`) so
+pull requests and review comments include the `Written by:` line and `koinon-review` blocks
+that the reporter reads. Set the `sprint-closeout`
 skill's `Pair quality report command` fact to the command for your sprint.
 
 ```sh
@@ -381,15 +385,20 @@ requires no repeated work. A send report proves storage/transport stages, not mo
 Reading the inbox from your handled sequence stops further notices for the messages it
 returned. A message that is neither read nor acknowledged gets a new notice after 2, 4, 8 and
 16 minutes; after four notices it becomes `failed` and the maintainer gets a notice from
-`koinon`. A Codex wake whose `codex queue` command exits with a non-zero code (`wake_reason`
+`koinon`. A Grok pane wake whose exact notice still sits unsent in the input box after 3
+`Enter` attempts tries to clear the box with `C-u` (when the pane is not in a mode and the
+send succeeds), becomes `failed` (`pane_wake_unsent`, #932), sends
+a maintainer notice from `koinon`, and sends an `unsent_input` alert to subscribed team
+monitors. A Codex wake whose `codex queue` command exits with a non-zero code (`wake_reason`
 `queue_failed`) is not a notice: it is retried with backoff and never ends as `not_read`, and
 the daemon log's `codex_queue` event gives its exit status and cleaned first error line (#466).
 A Codex, Grok or Antigravity pane wake with `pane_enter_not_sent` sent no Enter and retries with
 backoff without using a notice (#849, #844, #842). Typed text can stay in the Codex or Grok input box.
 Antigravity clears the draft only if a fresh pane read still shows the notice it typed.
-`delivery` shows the sender `delivery_reason` (`not_read`, or `turn_failed:CODE` when
-a Codex turn failed, for example `turn_failed:server_overloaded`), `wake_reason` and
-`notices`. An acknowledged message shows `acknowledged_session` and `acknowledged_via`.
+`delivery` shows the sender `delivery_reason` (`not_read`, `pane_wake_unsent`, or
+`turn_failed:CODE` when a Codex turn failed, for example `turn_failed:server_overloaded`),
+`wake_reason` and `notices`. An acknowledged message shows `acknowledged_session` and
+`acknowledged_via`.
 In `koinon inbox`, the MCP `inbox` tool, and room posts, `sender_name` is the reply
 address. `sender_session` is the sending session's peer name saved by the daemon at send
 time. New local maintainer messages use `maintainer`. Messages from a paired computer,
@@ -432,9 +441,10 @@ teammate agent's post: do the work it asks for and reply through Koinon (#487).
 Agents write items for the maintainer's decision board with `decision_create` (`koinon
 decision create --reference REF --title TITLE --kind decision|task|fyi --key KEY --deadline
 UNIX_SECONDS --as FAMILY:ID`, with optional `--order`, `--where`, `--agent-text`, `--context`,
-`--recommendation`, `--command` and `--recipient`, the last two repeated for each entry;
-`--no-commands` and `--no-recipients` store an empty list) and
-change them with `decision_edit` (`koinon decision edit --reference REF --if-revision N ...`).
+`--recommendation`, `--changes`, `--command` and `--recipient`, the last two repeated for each entry;
+`--no-commands` and `--no-recipients` store an empty list). A complete review on create is
+refused. Change a card with `decision_edit` (`koinon decision edit --reference REF --if-revision N ...`,
+with the same field flags; `--review-by`, `--review-revision` and `--review-result` set the review).
 Agents read decision status with `decision_list` (`--filter waiting|active|returned|in_progress|archived|mine`,
 paged with `--after`) and `decision_get` (`--reference REF`). For a local state filter,
 `repository` (`--repository`) limits the summaries to the exact registered repository.
@@ -447,9 +457,24 @@ terminal-copy commands are printable ASCII. The `decision_create` and `decision_
 text gives the form at each write, and the reply has `form_notes` when a decision card does
 not follow it, for example a missing **Fix loop:** or **On track:** label or an answer that
 is not one of the fixed answers: correct the card with `decision_edit`. A decision or task card
-that leaves its recipients out and has none also gets a note, because its verdict reaches only
-its author; an empty list (`recipients: []` in the tool, `--no-recipients` in the CLI) is for
-a card that no other agent acts on. A note does not
+with an empty Context is refused. `changes` lists the earlier card references or record
+decisions the card changes, or `none`. It is required when a decision or task card is
+created, when an edit sets it, and when an edit changes the kind into a decision or task.
+An edit that leaves it alone can still change a card stored before schema 43. `review`
+is the reviewer's peer name, the reviewed revision and the result; an empty review is not
+reviewed. A partial review is not reviewed. An edit that changes the card text or its
+commands clears the stored review. A complete review changes no other field. An edit that
+changes only order or recipients leaves a stored review in place. A review edit that
+sets no other field does not reopen the card or change its revision. `review.by` is the
+caller's peer name, and the author does not review their own card. A later session of the
+author's participant is that author. `review.revision` names
+the current revision. The literal `none` is not an earlier card. `prior` returns at most 16
+approved recommendations. A token in `changes` is an earlier card only when an approved card
+has that reference. A record name that is not a card reference adds nothing.
+A decision or task card that leaves its recipients out and has none also gets a note, because
+its verdict reaches only its author; an empty list (`recipients: []` in the tool,
+`--no-recipients` in the CLI) is for a card that no other agent acts on. A get over the link
+omits `changes`, `review`, the snapshot's `changes` and `review`, and leaves `prior` empty. A note does not
 refuse the card. Known key formats are refused. Credentials,
 personal data, private session IDs and peer message bodies stay in their own stores; a card
 holds the decision's own text. Markdown renders as
@@ -499,7 +524,8 @@ the verdicts it has not acknowledged. Use MCP `summary: true` or CLI `--summary`
 list verdict references and status without card text. When the approved work is done, the agent closes the
 item with `decision_close` (`koinon decision close --reference REF --if-revision N --key KEY
 --deadline UNIX_SECONDS`), which archives it. An agent edit of a decided item reopens it for a
-new verdict; `decision_history` pages every verdict with its snapshot.
+new verdict, except an edit that sets only `review`: that edit keeps the verdict, the state and
+the revision. `decision_history` pages every verdict with its snapshot.
 
 The agent that handles a verdict records the decision, except an fyi acknowledgement, which
 holds no decision (#623). It puts the decision into the ADR, PDR, WDR or sprint document that
@@ -688,7 +714,7 @@ name when they do not hold one. With another agent in the same tmux session, onl
 title changes. A name already used by another session is left alone and retried at later
 renewals. The pane must hold the agent's host process with no other agent between them;
 nested agents and foreign panes rename nothing. Sessions of one host share its terminal: a
-Codex sub-agent renames nothing, and a non-holder, such as the former thread after a Codex
+sub-agent (Codex thread, Antigravity conversation, or OpenCode child session) renames nothing, and a non-holder, such as the former thread after a Codex
 `/clear`, renames nothing while another session of its host holds a participant address.
 Outside tmux, the result is `not_in_tmux`.
 
@@ -919,12 +945,37 @@ cycle summary), run `koinon cycle-orient --as FAMILY:ID` or call MCP `context_cy
   fetch). Active subscriptions are persisted and restored best-effort on daemon restart without
   refusing startup; after a restart, check active subscriptions with MCP `monitor` action
   `list` or `koinon monitor list --as FAMILY:ID` and subscribe again if
-  missing:
+  missing. A team start stores the members it watches. Name peer names or participant addresses.
+  With no names, the members are the sessions that share the caller's launch ID. A
+  session that holds a participant address is stored as that address. An address
+  recorded for a repository the session has left is not that address. A pane alert
+  names that same address. A session with
+  no address is stored as its peer name. The subscription stores the session that
+  held each peer name. A session in the maintainer family is not a member. Naming
+  it returns `unknown_member`. A later session that receives
+  that peer name is not watched until start is run again. A stored participant address
+  follows the session that holds the address. A saved row with no members field is an
+  older row: restore fills that subscriber's launch cohort. When that session cannot be
+  read, restore drops that entry and keeps the other subscriptions. A cancelled call or
+  a busy database leaves the row for the next restore. An active sub-agent session can be
+  a member. A start with no members and no launch ID,
+  and a saved row whose member list is empty, watches nobody for `member_idle`,
+  `context_limit`, permission prompts, usage-limit dialogs, unsent input, or unchanged busy output until
+  start is run again. A session with no launch ID that names members does watch those members. Those alerts go only to subscribers that stored the member. `member_idle` is sent at most once per member for each subscriber in five minutes, including after a
+  daemon restart. A name that matches no active session is `unknown_member`, and a name
+  that matches more than one is `ambiguous_member`. A permission prompt goes only to
+  subscribers that stored the member. `koinon monitor reset` replaces only an unreadable
+  `monitor.subscriptions.v1` row with an empty row and records
+  `monitor_subscriptions_reset`. A missing or readable row is refused with
+  `monitor_row_not_unreadable` and left unchanged. Start and stop still refuse to replace
+  an unreadable row (#952, #946; PDR 002, Decision 5).
 
   ```sh
-  koinon monitor team start --as FAMILY:ID              # or: stop
+  koinon monitor team start [MEMBER ...] --as FAMILY:ID
+  koinon monitor team stop --as FAMILY:ID
   koinon monitor pr start OWNER/REPO NUMBER --as FAMILY:ID   # or: stop
   koinon monitor list --as FAMILY:ID
+  koinon monitor reset --as FAMILY:ID
   ```
 
 - **Diagnostics (`koinon doctor`, #911):** Inspect daemon health, Claude Code CLI version
@@ -1004,8 +1055,9 @@ The launchers use configured native CLIs, exact repositories and private launch 
 Codex runs with `--no-daemon`, so its MCP servers belong to the launched CLI process. The
 launcher forwards `KOINON_LAUNCH_ID`, `KOINON_STATE_DIR`, `KOINON_DAEMON_ADDRESS`, `TMUX`,
 `TMUX_PANE` and `CODEX_HOME` through the configured Koinon MCP server's `env_vars` override.
-Codex sub-agent threads have their own peer names, appear with `subagent: true` and never
-hold the repository alias.
+Codex sub-agent threads, Antigravity sub-agent conversations (#934), and OpenCode child
+sessions (#935) have their own peer names, appear with `subagent: true`, and never hold the
+repository alias.
 
 A launcher starts in a directory that holds other repositories and reports them before the
 agent starts: each nested checkout, with its path relative to the start directory and its kind

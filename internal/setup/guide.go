@@ -89,7 +89,7 @@ for retained context; current members can reply.
 ## Decisions
 Get decision status with decision_list and decision_get (waiting, active, returned,
 in_progress, archived or mine, paged with next_after). decision_create needs reference, title,
-kind, key and deadline. The kind is decision (the maintainer approves, declines or gives
+kind, key and deadline; decision_close and decision_withdraw also need key and deadline. The kind is decision (the maintainer approves, declines or gives
 feedback), task (work that the maintainer must do: completed, declined or feedback) or fyi
 (information, which the maintainer acknowledges); an fyi that needs an answer is a decision or
 a task; decision_edit needs the if_revision you read. Write card prose in ASD-STE100
@@ -101,7 +101,15 @@ peer name; an unknown name is flagged. Text in a known key format is refused. Th
 gives the verdict in the dashboard or a maintainer client.
 Put each question or request for the maintainer on the decision board with decision_create at
 once, including those raised in chat or a terminal. Only the action on the card waits for its
-verdict. Continue other work (PDR 005, Decision 5).
+verdict. Continue other work (PDR 005, Decision 5). The card skill is the method: search the
+board and the records, file the card at once, then check the facts and the review as revisions
+of that card. review shows that state. A fact about an outside document needs that document
+and the quoted line. A fact relayed from a person or a peer says "relayed" and names who said
+it. Cost and limits go in Fast or complete. Detail goes in Context. The recommendation stays short.
+With no assigned work, do not wait: read work_list, decision_pending and the open issues, then
+take the next item or tell your lead. After koinon setup FAMILY, the chat question tool of
+Claude Code, Codex, Grok, agy and OpenCode is refused for a session registered with Koinon; put the
+question on the board instead.
 
 - The author of an approved card does the work and runs its command.
 - File an issue at once for a defect you find during use.
@@ -132,9 +140,23 @@ decision. Give one recommendation, not a menu of options; other
 options can follow at the end, under **Other options:**.
 - Title: the action, in one line.
 - Context: a short list of facts. Each item has one fact, its source (a file and line, a
-  record, a pull request or a report) and the date you checked it. When the card changes an
-  earlier direction of the maintainer, the first item names that direction and what changes.
-  Quote the maintainer only from the maintainer's own words.
+  record, a pull request or a report) and the date you checked it. A fact about an outside document
+  needs that document and the quoted line. A relayed fact says "relayed" and names who said
+  it. When the card changes an earlier direction of the maintainer, the first item names that
+  direction and what changes. Quote the maintainer only from the maintainer's own words.
+  A decision or task card with an empty Context is refused.
+- Changes: the earlier card references or record decisions this card changes, or the literal
+  none. The literal none is not an earlier card. A decision or task card needs this field on
+  create. The board shows it above the recommendation. When it names an approved card, the
+  board shows that card's approved recommendation beside the new one.
+- Review: the reviewer's peer name, the reviewed card revision and the result. Empty, or only
+  some of those, means not reviewed. An edit that changes the card text or its commands
+  clears the stored review. A complete review changes no other field. A review edit that sets no other
+  field does not reopen the card or change its revision. review.by is the caller's peer name,
+  and the author does not review their own card. A later session of the author's participant
+  is that author. File the card at once, then set review with
+  decision_edit after the cold read. review.revision names the revision of the text that
+  was read.
 - Recommendation: the heading "## Recommendation:" and the action in one line, then in this
   order: **What:** the concrete change, its source and what gets recorded, with numbered steps
   when there are steps; **Why:** the defect or the goal, from the records (recommend the fix for
@@ -188,7 +210,8 @@ approval (PDR 005, Decision 3). A verdict reaches each
 named recipient as an inbox message and a wake that name its verdict ID: read it with
 decision_get, handle it, then decision_ack. decision_pending lists unacknowledged verdicts,
 also after the message aged out; a superseded one means the item was reopened. Editing a
-decided item reopens it for a new verdict. A card on another computer that names you sends a
+decided item reopens it for a new verdict, except an edit that sets only review: that edit
+keeps the verdict and the revision. A card on another computer that names you sends a
 notice; read and acknowledge it there (Other Koinon computers).
 When a verdict decides how the project works, record the decision in the repository that the
 item was created in, in the pull request that does the work: in the ADR, PDR, WDR or sprint
@@ -291,12 +314,33 @@ while fresh and for the current published name.
 ## Push monitors
 - Every Koinon monitor uses push wakes (system_kind "pane_alert" in your inbox) with no
   timed model wakes (PDR 002, Decision 5).
-- Subscribe with the monitor tool (action "start"|"stop"|"list", kind "team"|"pr") or:
-    koinon monitor team start --as FAMILY:ID
+- Subscribe with the monitor tool (action "start"|"stop"|"list"|"reset", kind "team"|"pr",
+  optional members) or:
+    koinon monitor team start [MEMBER ...] --as FAMILY:ID
     koinon monitor team stop --as FAMILY:ID
     koinon monitor pr start OWNER/REPO NUMBER --as FAMILY:ID
     koinon monitor pr stop OWNER/REPO NUMBER --as FAMILY:ID
     koinon monitor list --as FAMILY:ID
+    koinon monitor reset --as FAMILY:ID
+- A team start with no members watches the sessions that share your launch ID. A session
+  that holds a participant address is stored as that address. An address recorded
+  for a repository the session has left is not that address. A pane alert names that
+  same address. A session with no address
+  is stored as its peer name. Name peer
+  names or participant addresses to watch those sessions. The subscription stores the
+  session that held each peer name. A later session that receives that peer name is not
+  watched until you start again. A participant address follows the session that holds it.
+  member_idle, context_limit, permission prompts, usage-limit dialogs, unsent input, and
+  unchanged busy output go only to subscribers that stored the member. member_idle is sent
+  at most once per member for each subscriber in five minutes, including after a restart.
+  A permission prompt goes only to a subscriber that stored the member. A saved row with no members field is an older
+  row: restore fills the launch cohort. When that session cannot be read, restore drops
+  that entry and keeps the other subscriptions. A cancelled call or a busy database
+  leaves the row for the next restore. An active sub-agent session can be a member. A row that
+  lists no members watches nobody for those alerts until you start again. A start with no
+  members and no launch ID watches nobody. Named members are watched either way. koinon monitor reset --as FAMILY:ID replaces
+  only an unreadable monitor.subscriptions.v1 row with an empty row. A missing or readable
+  row is refused and left unchanged, and start and stop do not replace an unreadable row.
 - Hooks report permission waits first (koinon hook claude-notification for Claude Code).
   Families without a permission hook use Koinon's host-side pane watcher fallback, which
   also watches for usage-limit/model dialogs, debounced unsent input, and busy stalls.
@@ -304,7 +348,7 @@ while fresh and for the current published name.
   deliver through the same push path; a PR fetch failure streak sends one deduplicated
   pr_error notice (re-armed after a successful fetch). Subscriptions end when your session
   ends and are persisted for best-effort restore on daemon restart for active sessions: after
-  a restart, use the monitor tool (action "list") or koinon monitor list --as FAMILY:ID.
+  a restart, use the monitor tool (action "list"; command path: koinon monitor list --as FAMILY:ID).
   Subscribe again if any subscription is missing.
 
 ` + `
@@ -405,6 +449,7 @@ state to read. Project receipts use memory_record's fixed key/deadline and super
 decline keeps adopted digests. Page all relevant memory_recall receipts.
 
 ### Skill index
+- card — Prepare a decision card and file it at once.
 - check — Run the project's required checks.
 - comment-audit — Audit code comments against the readability rule.
 - coordinate — Watch the running team and handle permission prompts.
@@ -454,10 +499,11 @@ At a terminal, koinon install and koinon setup claude show the missing rules and
 when the maintainer accepts; they also add the same Bash rules for the absolute path of the
 installed koinon binary, which the Claude configuration runs, and exact Bash(...) rules for the
 Go and gofmt checks selected by the project's check facts (#896, PDR 003 Decision 4). With them,
-the Koinon tools and the koinon commands that agents run need no approval. Claude Code 2.1.312 accepted the server and CLI rules in claude doctor; Claude Code 2.1.335
+the Koinon tools and the koinon commands in these rules need no approval; koinon sessions and
+the setup and maintainer commands are not in them and ask first. Claude Code 2.1.312 accepted the server and CLI rules in claude doctor; Claude Code 2.1.335
 accepted the exact Go/gofmt check rules in claude doctor and matched gofmt -l . while denying
 the unlisted gofmt -l main.go in a disposable default-mode session. Trust setup's
-hook and status line when Claude Code asks.
+hooks and status line when Claude Code asks.
 See https://github.com/rwcii/koinon/blob/develop/docs/PERMISSIONS.md for tool purposes,
 paths/connections and optional terminal operations.
 
@@ -481,11 +527,10 @@ In $CODEX_HOME/config.toml (default ~/.codex/config.toml), merge into the existi
   [mcp_servers.koinon]
   default_tools_approval_mode = "approve"
 Keep command/args and the launch environment.
-Optionally allow the guide command in $CODEX_HOME/rules/koinon.rules
+Install and setup also offer the guide rule, the command rule for an approved card (PDR 005, Decision 3),
+and CI run read/rerun rules (#876, PDR 003 Decision 4) in $CODEX_HOME/rules/koinon.rules
 (default ~/.codex/rules/koinon.rules):
   prefix_rule(pattern=["koinon", "guide", "--agent", "codex"], decision="allow")
-Install and setup can also offer the command rule for an approved card (PDR 005, Decision 3)
-and CI run read/rerun rules (#876, PDR 003 Decision 4):
   prefix_rule(pattern=["koinon", "verdict", "exec"], decision="allow")
   prefix_rule(pattern=["gh", "run", "rerun"], decision="allow")
   prefix_rule(pattern=["gh", "run", "view"], decision="allow")
@@ -496,6 +541,7 @@ Install and setup offer these review-checkout rules (PDR 003):
   prefix_rule(pattern=["koinon", "review-worktree", "delete-branch"], decision="allow")
   prefix_rule(pattern=["git", "worktree", "prune"], decision="allow")
   prefix_rule(pattern=["git", "worktree", "list"], decision="allow")
+  prefix_rule(pattern=["git", "status", "--ignored", "--short"], decision="allow")
 At a terminal from a worktree, install and setup offer exact project check rules when
 .koinon/skills/check.md lists them (#896, #903, PDR 003 Decision 4):
   prefix_rule(pattern=["gofmt", "-l", "."], decision="allow")
@@ -509,7 +555,7 @@ Codex 0.162.0: isolated app-server --strict-config accepted server/per-tool entr
 rejected an unknown field; execpolicy check matched the guide rule, not koinon install.
 Codex 0.173.0: isolated execpolicy check matched gofmt -l . and the koinon check-run go test
 and go vet rules while leaving raw go test ./..., go vet ./..., and gofmt -w . unmatched.
-Trust setup's SessionStart hook when Codex shows "Hooks need review" (#275).
+Trust setup's SessionStart and question (PreToolUse) hooks when Codex shows "Hooks need review" (#275).
 See https://github.com/rwcii/koinon/blob/develop/docs/PERMISSIONS.md for tool purposes,
 paths/connections and optional terminal operations.
 
@@ -519,17 +565,19 @@ paths/connections and optional terminal operations.
 Koinon knows this conversation by its conversation ID. On Linux, an idle session started
 with koinon agy in tmux can wake through its verified pane. The Stop hook offers notices
 at the turn boundary.
-Run koinon setup agy once to add the server, the Stop hook and the status line that reports
+Run koinon setup agy once to add the server, the Stop and question (PreToolUse) hooks, and the status line that reports
 this conversation's model and context use.
 Start through koinon agy for participant features. A direct agy start registers as a plain
 peer using its native conversation identity.
+Antigravity sub-agent conversations whose parent link is recorded in conversation_summaries.db
+register with subagent: true and do not hold a participant address.
 On Linux, a managed context cycle (Managed cycle reporting) for a session started with koinon
 agy in tmux enters /clear and /koinon-pickup in this pane; the new conversation then takes the
 address at its first tool call and reports the pickup.
 ### Recommended permissions
 Merge into ~/.gemini/antigravity-cli/settings.json (not the Stop-hook customization root):
   {"permissions":{"allow":__AGY_ALLOW__}}
-Antigravity 1.3.2: the JSON syntax follows the official documentation. Trust setup's Stop hook
+Antigravity 1.3.2: the JSON syntax follows the official documentation. Trust setup's Stop and question hooks
 when Antigravity asks.
 At a terminal, install and setup also offer git diff --check with an optional two-dot or
 three-dot commit range and the Go checks selected by the project's check facts (#846, PDR 003 Decision 4).
@@ -548,8 +596,9 @@ Fetch and verify the full commit hash in the source workspace. Run koinon review
 add COMMIT there as one terminal call. Record the printed review ID and checkout path. Read
 the review files at that path under ~/.cache/koinon/review-worktrees. The .cache, koinon and
 review-worktrees directories must be owned by you and writable only by you.
-Run koinon review-worktree clean ID PATH, koinon review-worktree apply ID PATCH, or
-koinon review-worktree checkout ID COMMIT PATH from the source workspace when needed. Pass
+Run koinon review-worktree clean ID PATH from the source workspace when needed (in an opt-in
+review session with the session-only settings below, koinon review-worktree apply ID PATCH and
+koinon review-worktree checkout ID COMMIT PATH are also allowed). Pass
 paths relative to the review checkout. Bare paths use letters, digits, dots, underscores,
 slashes and hyphens. Single-quote other paths. The allow rules cannot match a path containing
 a single quote or a line break. Keep each operation a separate terminal call. Save evidence
@@ -576,13 +625,17 @@ https://github.com/rwcii/koinon/blob/develop/docs/PERMISSIONS.md#antigravity-cli
 `,
 	"opencode": `
 ## OpenCode
-Koinon knows each OpenCode session through the Koinon plugin that koinon setup opencode
-installs; without it the tools refuse the call. Setup writes the koinon server into OpenCode's
+Koinon knows each OpenCode session through the Koinon plugin (plugins/koinon-identity.js) that
+koinon setup opencode installs; without it the tools refuse the call. The same plugin denies
+OpenCode's question tool for sessions registered with Koinon via /v1/sessions/registered,
+directing maintainer questions to decision_create. Setup writes the koinon server into OpenCode's
 global configuration: mcp.koinon with OpenCode 1 (checked with 1.18.35), mcp.servers.koinon
 with OpenCode 2 (checked with 2.3.0). Start OpenCode through koinon opencode for
 participant features and its wake endpoint. A direct opencode start registers as a plain
 peer using the plugin's native identity. It has no automatic wake because it has no launcher
 wake endpoint; read waiting messages with inbox.
+OpenCode child sessions whose non-empty parent_id is recorded in opencode.db register with
+subagent: true and do not hold a participant address.
 A session started through koinon opencode shows its model and context use in peer_status and
 on the dashboard: the daemon reads them from this session's own OpenCode server, never its
 message text.
@@ -595,8 +648,11 @@ again.
 ### Recommended permissions
 Merge into the existing $XDG_CONFIG_HOME/opencode/opencode.json (or .jsonc); default
 ~/.config/opencode/opencode.json:
-  {"permission":{"koinon_*":"allow","bash":{"koinon guide --agent opencode":"allow","koinon guide --agent opencode --section managed-cycle":"allow","koinon review-worktree *":"allow","git worktree prune":"allow","git worktree list":"allow"}}}
-Keep the other Bash rules; in OpenCode the last matching rule wins.
+  {"permission":{"koinon_*":"allow","bash":{"koinon guide --agent opencode":"allow","koinon guide --agent opencode --section managed-cycle":"allow","koinon review-worktree *":"allow","koinon verdict exec *":"allow","git worktree prune":"allow","git worktree list":"allow","git status --ignored --short":"allow","git diff --check":"allow"}}}
+Keep the other Bash rules; in OpenCode the last matching rule wins, so keep no later wildcard
+rule that shadows these allows. Use the allowed koinon_* MCP tools for coordination and the
+listed bash rules for shell operations. At a terminal, install and setup also offer the exact
+Go and gofmt checks selected by .koinon/skills/check.md.
 OpenCode 1.18.35: isolated debug config --pure resolved the server wildcard and the guide
 command written by setup. Koinon also needs the launcher and the identity plugin.
 See https://github.com/rwcii/koinon/blob/develop/docs/PERMISSIONS.md for tool purposes,
@@ -622,22 +678,29 @@ grok in tmux enters /new and /koinon-pickup in this pane; the new session then t
 address at its first tool call and reports the pickup. koinon install writes koinon-pickup into
 the skills of the Grok home ($GROK_HOME, else ~/.grok).
 ### Recommended permissions
-Allow the Koinon tools for a launch with Grok's own rule flag:
-  koinon grok --allow 'MCPTool(koinon__*)'
-Also allow Bash(koinon review-worktree *), Bash(git worktree prune) and Bash(git worktree list).
-When this worktree's check facts list one of the four exact checks, setup names that check
-on the same launch (#902, #896, PDR 003 Decision 4). A Bash rule with no glob character
-matches a command that starts with the rule text, so the offered rule writes the command's
-last dot as [.]:
-  --allow 'Bash(go test ./..[.])'
-  --allow 'Bash(go test -race -timeout 30m ./..[.])'
-  --allow 'Bash(go vet ./..[.])'
-  --allow 'Bash(gofmt -l [.])'
+At a terminal, koinon install and koinon setup grok offer to merge these rules into
+[permission] allow of $GROK_HOME/config.toml (default ~/.grok/config.toml). They keep every
+rule and comment already there and write no deny rule (PDR 003 Decision 4):
+__GROK_ALLOW__
+A Bash deny rule makes Grok ask on every command that it cannot split, such as $(...),
+subshells and loops. Grok's own read-only list covers cat, ls, wc, tail, rg, grep, git show,
+git rev-parse and similar commands. With these rules the Koinon tools, koinon guide, koinon review-worktree, koinon verdict exec,
+git worktree list, and the listed read-only commands need no approval. For post-merge cleanup
+(#836), add Bash(git worktree prune) at launch or in config.toml when needed; it stays out of
+the read-only config.toml defaults (#930). Use the Koinon MCP tools for coordination. You
+can also pass the rules at launch, as in koinon grok --allow 'MCPTool(koinon__*)'.
+When this worktree's check facts list one of the four exact checks, the same offer adds that
+check (#902, #896, PDR 003 Decision 4). A Bash rule with no glob character matches a command
+that starts with the rule text, so the offered rule writes the command's last dot as [.]:
+  Bash(go test ./..[.])
+  Bash(go test -race -timeout 30m ./..[.])
+  Bash(go vet ./..[.])
+  Bash(gofmt -l [.])
 The shapes are go test ./..., go test -race -timeout DURATION ./..., go vet ./... and
 gofmt -l . (the current directory). The duration above is the 30m example. In a disposable
 configuration, Grok Build 1.0.100 allowed each exact command and refused a trailing argument, gofmt -w .,
 gofmt -l main.go, go test -exec, go test -toolexec, go vet -vettool and
-go test ./internal/setup. Setup writes no permission file.
+go test ./internal/setup.
 Grok Build 1.0.50: the MCP rule syntax is from Grok's documentation.
 See https://github.com/rwcii/koinon/blob/develop/docs/PERMISSIONS.md for tool purposes,
 paths/connections and optional terminal operations.
@@ -656,7 +719,7 @@ DeepSeek uses the command path until its MCP support is verified, with this sess
   koinon room post --as deepseek:$DSH_SESSION_ID ROOM_ID 'message' --key KEY --deadline UNIX_SECONDS
   koinon decision list --as deepseek:$DSH_SESSION_ID --filter waiting
   koinon decision get --as deepseek:$DSH_SESSION_ID --reference REF
-  koinon decision create --as deepseek:$DSH_SESSION_ID --reference REF --title 'title' --kind decision --key KEY --deadline UNIX_SECONDS
+  koinon decision create --as deepseek:$DSH_SESSION_ID --reference REF --title 'title' --kind decision --context fact --changes none --key KEY --deadline UNIX_SECONDS
   koinon decision edit --as deepseek:$DSH_SESSION_ID --reference REF --if-revision REVISION --title 'title'
   koinon decision history --as deepseek:$DSH_SESSION_ID --reference REF
   koinon decision pending --as deepseek:$DSH_SESSION_ID
@@ -671,7 +734,8 @@ DeepSeek uses the command path until its MCP support is verified, with this sess
   koinon ack --as deepseek:$DSH_SESSION_ID SEQ
   koinon cycle-status --as deepseek:$DSH_SESSION_ID
   koinon cycle-ready --as deepseek:$DSH_SESSION_ID CYCLE_ID REVISION HANDOFF_FILE
-  koinon cycle-pickup --as deepseek:$DSH_SESSION_ID CYCLE_ID REVISION HANDOFF_FILE resumed_next_turn|paused 'report'
+  koinon cycle-pickup --as deepseek:$DSH_SESSION_ID CYCLE_ID REVISION HANDOFF_FILE resumed_next_turn 'report'
+(Use resumed_next_turn or paused as the outcome.)
 Register uses DSH_WEB_URL and DSH_HOME for the wake target; repeat it while using the session
 to renew its 15-minute lease, and add --repository PATH when selecting a repository.
 The daemon reads this session's model and context from the harness with the same credential, so
@@ -768,7 +832,8 @@ DeepSeek uses the cycle commands:
   koinon cycle-orient --as deepseek:$DSH_SESSION_ID
   koinon cycle-status --as deepseek:$DSH_SESSION_ID
   koinon cycle-ready --as deepseek:$DSH_SESSION_ID CYCLE_ID REVISION HANDOFF_FILE
-  koinon cycle-pickup --as deepseek:$DSH_SESSION_ID CYCLE_ID REVISION HANDOFF_FILE resumed_next_turn|paused 'report'
+  koinon cycle-pickup --as deepseek:$DSH_SESSION_ID CYCLE_ID REVISION HANDOFF_FILE resumed_next_turn 'report'
+(Use resumed_next_turn or paused as the outcome.)
 Call cycle-orient first; use cycle-status and the bounded pickup reads below on an older daemon:
   koinon peers --as deepseek:$DSH_SESSION_ID --same-repository --active
   koinon inbox --as deepseek:$DSH_SESSION_ID --limit 5
@@ -795,6 +860,8 @@ after retry_after_ms, then report pickup.
 	}
 	text = strings.ReplaceAll(text, "__CLAUDE_ALLOW__", string(claudeAllow))
 	text = strings.ReplaceAll(text, "__AGY_ALLOW__", string(agyAllow))
+	grokAllow := strings.TrimSuffix(formatTOMLStringArray("allow", GrokDefaultPermissions), "\n")
+	text = strings.ReplaceAll(text, "__GROK_ALLOW__", "  "+strings.ReplaceAll(grokAllow, "\n", "\n  "))
 	if _, err := io.WriteString(out, guideCommon+text); err != nil {
 		return err
 	}

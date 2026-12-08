@@ -79,6 +79,19 @@ func TestDecisionEachKindAndAction(t *testing.T) {
 			!strings.HasPrefix(body, verdictNoticeBody(c.reference, c.verdict, v.ID)) || strings.Contains(body, "Verdict and card text:") != c.recorded {
 			t.Errorf("%s notice: %q %v", c.reference, body, err)
 		}
+		if c.verdict == "approved" {
+			// The author and a separate recipient both read that only the author runs the
+			// approved command (#957, PDR 005, Decision 5).
+			var peerBody string
+			if err := s.db.QueryRow(`SELECT body FROM messages WHERE recipient_id=? AND decision_verdict=?`, f.peerKey.ID, v.ID).Scan(&peerBody); err != nil {
+				t.Fatalf("%s recipient notice: %v", c.reference, err)
+			}
+			for _, b := range []string{body, peerBody} {
+				if !strings.Contains(b, "The item's author does the work") {
+					t.Errorf("%s approved notice does not give the work to the author: %q", c.reference, b)
+				}
+			}
+		}
 		item, err := s.DecisionGet(ctx, f.peerKey, c.reference)
 		if err != nil || item.State != c.state || item.Verdict == nil || item.Verdict.Verdict != c.verdict || (item.Record != nil) != c.recorded {
 			t.Errorf("%s item: %+v %v", c.reference, item, err)
@@ -256,7 +269,7 @@ func TestSchemaThirtySixAddsTasks(t *testing.T) {
 	mustCreate(t, s, key, "V-NOTE", decisionFields("Plain notice", "fyi"))
 	mustCreate(t, s, key, "V-DEC", decisionFields("Decide", "decision"))
 	mustCreate(t, s, key, "V-GONE", decisionFields("Moved away", "decision"))
-	if _, err := fixtureExec(s, undoSchemaFortyTwo+undoSchemaFortyOne+undoSchemaForty+undoSchemaThirtyNine+undoSchemaThirtyEight+undoSchemaThirtySeven+undoSchemaThirtySix+`PRAGMA user_version=35`); err != nil {
+	if _, err := fixtureExec(s, undoSchemaFortyThree+undoSchemaFortyTwo+undoSchemaFortyOne+undoSchemaForty+undoSchemaThirtyNine+undoSchemaThirtyEight+undoSchemaThirtySeven+undoSchemaThirtySix+`PRAGMA user_version=35`); err != nil {
 		t.Fatal(err)
 	}
 	if err := checkCatalog(s.db, 35); err != nil {

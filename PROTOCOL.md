@@ -384,6 +384,7 @@ and maintainer keys.
 | `POST /v1/library/list` | Page embedded skill/setup catalog metadata for the active caller's family. |
 | `POST /v1/library/read` | Read one catalog item's canonical content and family-specific metadata. |
 | `POST /v1/sessions/observe` | Record allowlisted observations (model, context, activity, terminal) for an active session; see "Dashboard and session observations". |
+| `POST /v1/sessions/registered` | Read-only: `{family, session_id, claude_reporter?}` returns `registered`, true only for an active, unretired, unexpired agent session; the `maintainer` family or an invalid key is refused with `invalid_request`; a post-`/clear` Claude hook is resolved through its host process as for observations. The question-tool hooks of Claude Code, Codex, Grok, agy and OpenCode read it (#957). |
 | `POST /v1/cycles/agy-witness` | Give one agy status-line conversation with its reporting hook process (`conversation`, `reporter` with `pid` and `start`), kept only for the agy cycle whose pinned host is the reporter's nearest native host; see "agy cycle adapter". |
 | `POST /v1/cycles/grok-witness` | Give one Grok status-line session with its reporting hook process (`conversation` is the session ID; `reporter` with `pid` and `start`), kept only for the Grok cycle whose pinned host is the reporter's nearest native host; see "Grok cycle adapter". |
 | `POST /v1/dashboard/links` | Issue a one-time dashboard login link (`path`, `expires_in`). |
@@ -737,7 +738,8 @@ caller, epoch, host, pane, socket or another session.
   `handoffDirectory`), bounded `progress_note` (`<= 4096` bytes), target `handoff` (active
   cycle artifact in `reset_verified`/`waiting_pickup`, else newest timestamped file, bounded
   to `6144` bytes with `truncated` when larger), `today_handoff_count`, `managed_cycle_guide`,
-  and active `cycle` summary. Optional `agent` and `file` override the directory or file
+  and active `cycle` summary. `rules` repeats the board rule and the no-idle rule of PDR 005,
+  Decision 5 (#957). Optional `agent` and `file` override the directory or file
   when the maintainer names another target. It moves no inbox, memory, decision, or work cursor.
 - `POST /v1/cycles/ready` (`context_cycle_ready`) takes `cycle_id`, the `revision` shown and the
   handoff file name. The requester under its pre-reset epoch moves a `waiting_ready` cycle to
@@ -771,7 +773,8 @@ caller, epoch, host, pane, socket or another session.
   message in the successor's session inbox in the completion transaction with
   `sender_family`, `sender_id` and `sender_name` all `koinon`. It names the cycle
   and asks the session to continue from its report. The normal content-free
-  wake starts the next turn. The private report is kept in the cycle.
+  wake starts the next turn. The private report is kept in the cycle. A successful answer also has
+  `rules`, the board rule and the no-idle rule of PDR 005, Decision 5 (#957).
   `resumed` and `paused` complete the cycle without scheduling a wake. A cycle at
   `reset_verified` or `waiting_pickup` completes when the caller runs under a new epoch (the
   epoch that the adapter proved) and is the requester itself or a managed successor: an active
@@ -1231,12 +1234,16 @@ those of the agy adapter.
 The pickup types `/koinon-pickup` and submits it with one Enter only while the menu selects its
 one row and that row shows the skill's description; the receipt is one more submitted
 `❯ /koinon-pickup` line than the screen showed before the Enter, above an empty input box. A
-dialog is never answered by the adapter. A Grok approval dialog (a shell command or an MCP tool) is
-a `┃` box above the footer `1/N:select`, with N numbered options `N (●) text` or `N (○) text`;
-the preselected option varies, and option 1 is always-approve mode. It is shown in
-`waiting_prompt` with its options; a dashboard option is its digit, entered while a fresh read
-shows the same dialog. In Grok the digit answers the dialog at once: no Enter follows, and the
-receipt is the dialog gone.
+dialog is never answered by the adapter. A Grok approval dialog (a shell command, an MCP tool,
+or an auto-review dialog such as `Auto-review blocked this action` or `Auto-review can't approve
+this action on its own`) is a `┃` box above a footer `L/H:select` (such as `1/N:select`,
+`2/3:select`, or `2/4:select`), with numbered options running from `L` to `H` (`N (●) text` or
+`N (○) text`); the preselected option varies. In shell and MCP approval dialogs (`1/N:select`),
+option 1 is always-approve mode and remains selectable by digit; in auto-review dialogs
+(`2/3:select`, `2/4:select`), the unnumbered always-approve row (`(○) Yes, and don't ask again
+...`) has no digit on Grok's screen and is therefore omitted from the numbered `options` list (#954). It is shown in `waiting_prompt` with its numbered options; a dashboard option
+is its digit, entered while a fresh read shows the same dialog. In Grok the digit answers the
+dialog at once: no Enter follows, and the receipt is the dialog gone.
 
 ### OpenCode cycle adapter
 
@@ -1540,6 +1547,16 @@ pane matches `%` followed by 1–9 digits. The optional `executable` (#418) is t
 that the session's own terminal runs, with the same path rules as the socket. Invalid values
 return `invalid_request`.
 
+Schema 43 (#955) adds `changes TEXT NOT NULL DEFAULT ''`, `review_by TEXT NOT NULL DEFAULT ''`,
+`review_revision INTEGER NOT NULL DEFAULT 0` and `review_result TEXT NOT NULL DEFAULT ''` to
+`decision_items`. Existing cards stay readable and start with those columns empty. A decision
+or task card needs a non-empty `context` and `changes` (`changes` is earlier card references,
+record decisions, or the literal `none`). `review_by`, `review_revision` and `review_result`
+are empty until a reviewer records a read of that card revision. A new `decision` or `task`
+needs a non-empty `context` and `changes`. An edit that does not set those fields can still
+change a card from before the upgrade. An empty recipient list stays empty (PDR 007,
+Decision 4). A schema 42 binary refuses the upgraded store.
+
 Schema 42 (#941) adds `lifetime_token TEXT NOT NULL DEFAULT ''` to `sessions`. Each new
 session registration or inactive-to-active revival mints a fresh random 128-bit hex token
 (active renewals preserve a non-empty token, and an upgraded active row with an empty
@@ -1551,8 +1568,31 @@ session (`Store.deleteSession`) removes its saved subscriptions in the same tran
 and clears matching in-memory subscriptions after commit. An unreadable
 `monitor.subscriptions.v1` value is left unchanged and does not fail registration or
 session deletion. On startup a readable row is reconciled into memory even when
-rewriting it fails, and that failed write leaves the row unchanged. A schema 41 binary
-refuses the upgraded store.
+rewriting it fails, and that failed write leaves the row unchanged. Each team entry
+stores `members`, the peer names or participant addresses that member alerts use, and
+`member_keys`, the `family/id` of the session that held each peer name at start.
+An empty key means that `members` entry is a participant address (#952).
+The row also stores `idle`, an array of `{recipient, member, at}` for `member_idle`
+bounds still inside five minutes. Restore drops a bound later than the current time.
+A delivery does not delete a newer bound. A release that does not store `members`,
+`member_keys` or `idle` rewrites the row without those fields. Restore then treats
+that row as an older row and fills the launch cohort.
+A subscription prune keeps that array. A row with no
+`members` field is an older row: restore fills the subscriber's launch cohort and rewrites
+the row. When that session cannot be read, restore drops that entry and keeps the other subscriptions.
+A cancelled call or a busy database leaves the row for the next restore.
+A start with no members and no launch ID, or a row whose `members` array is
+empty, watches nobody for `member_idle`, `context_limit`, permission prompts,
+usage-limit dialogs, unsent input, or unchanged busy output until start is run again. A row that lists names and has
+no `member_keys` still matches those names until the next start. A later session that
+receives a stored peer name is not watched, because the row has the key of the session
+that held the name at start. A stored participant address follows the session that holds
+the address. An address recorded for a repository the session has left is not the
+address it holds. A pane alert names that address. `koinon monitor reset` replaces only
+an unreadable row with an empty object and records `monitor_subscriptions_reset` (#946; PDR 002, Decision 5).
+A missing or readable row is refused with `monitor_row_not_unreadable` and left unchanged.
+Start and stop still do not replace an unreadable row. A schema 41 binary refuses the
+upgraded store.
 
 Schema 41 (#883) adds `sender_session TEXT NOT NULL DEFAULT ''` to `messages` and
 `room_posts`. Existing rows retain their sender name and start with an empty sender
@@ -1808,8 +1848,8 @@ and replies through Koinon (#487). The MCP server instructions, the `inbox` tool
 Each message has exactly one delivery state: `waiting`, `notified`, `uncertain`, or `failed` with
 a reason. Messages are stored as `waiting`; the adapters below update delivery independently
 of inbox storage and acknowledgement. While a message waits for a further notice,
-`delivery_reason` says why its last notice was not handled (`not_read` or
-`turn_failed:CODE`); a failed message keeps that reason.
+`delivery_reason` says why its last notice was not handled (`not_read`, `turn_failed:CODE`, or
+`pane_wake_unsent`); a failed message keeps that reason.
 
 Replies include `ok`. Success returns `session` or `sessions`; failures report a fixed `code`:
 `unauthorized` (401), `foreign_origin` (403), `invalid_request` (400), `session_not_found` (404),
@@ -1903,11 +1943,16 @@ it waits with `tmux_unavailable`. Before reading or typing into the pane it chec
 `#{pane_in_mode}` on the same tmux socket; when the pane is in a mode such as copy mode, it
 sends nothing, waits with `pane_in_mode`, and retries with normal backoff (#871). It then reads the pane and types only when Grok
 is idle: every line of the last input box (`│ ❯` and its bordered continuation lines) is
-empty, no line is the running-turn status (a spinner glyph that ends with `[stop]`), and no
+empty (a dimmed SGR-2 ghost suggestion with footer `Tab/→:accept suggestion` and no
+`Enter:send` or `Enter:queue` is treated as empty only when the box does not hold Koinon's
+wake notice; undimmed text is always treated as a draft), no line is the running-turn status (a spinner glyph that ends with `[stop]`), and no
 line below the box shows a cancel shortcut (Grok Build 1.0.50 keeps the box empty during a
-turn; conversation text that mentions `[stop]` does not count). Otherwise it waits with `receiver_busy`. It sends the notice with `send-keys -l`, rechecks the pane mode, and
-then sends Enter, nothing else. When typing the notice or checking the pane mode before Enter fails, it sends no Enter and records `uncertain` with `pane_enter_not_sent` (#842); typed text can stay in the input box, the attempt uses none of the four notices, and a later attempt that sees the retained text waits as `receiver_busy`. It records `notified` only when a second read after Enter shows the box empty
-and the notice as a submitted prompt (`❯ NOTICE`); otherwise (including when sending Enter fails) `uncertain` with
+turn; conversation text that mentions `[stop]` does not count). Otherwise it waits with `receiver_busy`. For Grok targets, the content-free wake notice ends with `"Read your Koinon inbox and do the work that its messages ask for."` (#953). It sends the notice with `send-keys -l`, rechecks the pane mode, and
+then sends Enter. When typing the notice or checking the pane mode before Enter fails, it sends no Enter and records `uncertain` with `pane_enter_not_sent` (#842); typed text can stay in the input box, the attempt uses none of the four notices, and a later attempt that sees the retained text waits as `receiver_busy`. After Enter, it checks whether the notice left the input box: if the box still holds the exact
+notice Koinon typed (after normalizing whitespace/wrapping), it takes a fresh capture, verifies
+no approval dialog or running turn appeared and the pane is not in copy mode, and retries
+`Enter` only (never `Tab`) up to 3 total attempts. It records `notified` only when a read after Enter shows the box empty
+and the notice as a submitted prompt (`❯ NOTICE`, single-line or wrapped). If the exact notice still sits in the input box after 3 attempts (with no dialog or running turn), it tries to clear the box with `C-u` (when the pane is not in a mode and the send succeeds) so later batches are not stuck on `receiver_busy`, records `failed` with `pane_wake_unsent` (stopping automatic wakes for that batch until the participant holder changes, putting a notice in the maintainer's inbox in the same transaction when a row was updated, and sending a fixed-text `unsent_input` `pane_alert` to subscribed team monitors; #932); otherwise (including when sending Enter fails or a dialog appears) it records `uncertain` with
 `pane_submission_unconfirmed`. A directly started Grok session has no host record and gets
 no pane wake. Leader mode stays refused.
 
@@ -2033,7 +2078,10 @@ message that is not yet due leaves that message's count and wait unchanged. Afte
 minutes for a read. When the wait ends and it is still not handled, it gets `delivery_reason`
 `not_read` and a new notice; the adapters' busy check defers that notice without counting it.
 Results that never reach the agent (`waiting` reasons and `pane_enter_not_sent`) keep the
-backoff above and do not count.
+backoff above and do not count. An adapter `failed` delivery (currently Grok `pane_wake_unsent`,
+#932) records its fixed `delivery_reason`, clears `wake_next_at` so automatic wakes stop for
+that message range until the participant holder changes, and puts a notice in the maintainer's
+inbox in the same transaction.
 
 A Codex turn that fails reports the fixed code of `codex_error_info` from the rollout on the
 idle activity observation as `turn_error`: `server_overloaded`, `usage_limit_exceeded`,
@@ -2384,7 +2432,7 @@ identifies the complete canonical catalog and matches the same binary's version 
 destination metadata in query results is filtered to the validated caller's family.
 
 `POST /v1/library/list` takes `caller` (an active registered session), optional `after` (the
-previous page's catalog ID) and `limit` (1–32, with 0 or omission selecting 16). It returns
+previous page's catalog ID) and `limit` (1–33, with 0 or omission selecting 16). It returns
 `{ok: true, library: {version, catalog_digest, recommended_scope: "machine",
 available_features, items, more, next_after?}}`. Each item contains metadata without
 `content`: stable ID, kind, name, description, purpose, requiring release, content digest,
@@ -2653,8 +2701,14 @@ of items. Reads move no inbox read or acknowledgement marker and no memory curso
 - `POST /v1/decisions/create` takes `caller`, `reference` (1–32 characters of `A-Z`, `a-z`,
   `0-9` and `-`, unique), `title` (1–256 bytes), `kind` (`decision`, `task` or `fyi`, #537), optional
   `order` (integer), `where` (256 bytes), `agent_text` (8 KiB), `context` (16 KiB),
-  `recommendation` (8 KiB), `commands` (at most 8) and `recipients` (at most 32 names of at
-  most 256 bytes), and `key` (1–256 bytes) with `deadline`. A new item is `active` at
+  `recommendation` (8 KiB), `changes` (1024 bytes: earlier card references, record decisions,
+  or the literal `none`), `review` (`by` at most 256 bytes, `revision`, and `result` at most
+  1024 bytes; no control characters), `commands` (at most 8) and
+  `recipients` (at most 32 names of at
+  most 256 bytes), and `key` (1–256 bytes) with `deadline`. A `decision` or `task` create with
+  an empty `context` is `context_required`. An empty `changes` is `changes_required`. An `fyi`
+  may leave both empty. A `review` that does not name the reader, the revision and the result
+  is stored as not reviewed. A new item is `active` at
   revision 1. A retry with the same key and request before the deadline returns the first
   result with `duplicate: true`, also when the store refuses new writes; the same key with
   another request is `idempotency_conflict`, a passed deadline `retry_deadline_expired`, and a
@@ -2671,9 +2725,23 @@ of items. Reads move no inbox read or acknowledgement marker and no memory curso
   field to change; a list field replaces the stored list. Another revision is
   `stale_revision` with `current_revision`. An edit of a `returned`, `in_progress` or
   `archived` item reopens it: the item becomes `active`, its current verdict gets `superseded_at`, in the
-  same transaction; the verdict's deliveries do not change. The result is the full item at
-  its new revision, with `form_notes` for the item's text as on a create, and the recipients
+  same transaction; the verdict's deliveries do not change. An edit that sets only `review` does not:
+  the verdict, the state and the revision stay, and an in-progress deep-archive mark is cleared.
+  The result is the full item, at its new revision unless the edit set only `review`, with `form_notes` for the item's text as on a create, and the recipients
   note when the edit leaves `recipients` out of a `decision` or `task` item that has none.
+  Setting `context` or `changes` to empty on a `decision` or `task`, or changing the kind into
+  one of those with either field empty, is `context_required` or `changes_required`. An edit
+  that does not set those fields can still change a card stored before schema 43. An edit that
+  changes `title`, `where`, `agent_text`, `context`, `recommendation`, `changes`, `commands` or `kind`
+  clears the stored review. A complete `review` on that edit, or on an edit that sets any other
+  field, is `invalid_request`. A review-only edit that is not
+  a complete review is `invalid_request` and leaves a stored review in place. An edit that
+  changes only `order` or `recipients` and sets an incomplete review leaves a stored review in
+  place. A complete `review` is set with
+  `decision_edit` by a peer other than the author and changes no other field. A later session
+  of the author's participant is that author. `review.by` must be that caller's peer name
+  (`invalid_request` otherwise, including a review on create and a review by the author).
+  `review.revision` must name the current revision. A review-only edit queues no remote changed notice.
 - `POST /v1/decisions/list` takes `caller`, `filter` (`waiting`: active `decision` and
   `task` items; `active`, `returned`, `in_progress`, `archived`; or `mine`: items with a recipient name that is now the
   caller's peer name or the participant address it holds, also when the name did not resolve
@@ -2699,9 +2767,13 @@ of items. Reads move no inbox read or acknowledgement marker and no memory curso
 - `POST /v1/decisions/get` takes `caller` and `reference` and returns every field with
   `state`, `revision`, `author_family`, `author_name`, times, the last close (`closed_by`,
   `closed_at`, `outcome_note`), the current `verdict` with its snapshot and deliveries (or
-  `null`), `verdicts` (the number of verdicts in its history), and `runs` (up to 16 retained
+  `null`), `verdicts` (the number of verdicts in its history), `changes`, `review`, `prior`
+  (at most 16 approved recommendations of card references in `changes`; references may be
+  separated by spaces, commas, semicolons or new lines; the literal `none` is not
+  a card), and `runs` (up to 16 retained
   command run records, newest first, when available on the local board). Linked replies
-  omit `runs`. A deep-archived reference is `deep_archived` with `details` `moved_at` and
+  omit `runs`, `prior`, `changes`, `review`, and the snapshot's `changes` and `review`, so a
+  computer on the previous release can read the card. A deep-archived reference is `deep_archived` with `details` `moved_at` and
   `restore`. An unknown reference is `not_found`. Recipients are resolved again on each read:
   `kind` `participant` (an address) or `peer` (a peer name), or `resolved: false` with
   `reason` `unknown_name`. A recipient
@@ -2745,8 +2817,8 @@ and an item with a hidden command cannot be approved (`hidden_command`); the oth
 still apply. A note is Markdown of at most 4 KiB with the credential check; it is optional,
 except for `feedback`, whose note is the maintainer's guidance and must not be blank
 (`feedback_required`). Feedback approves and declines nothing. One ordinary write stores the
-verdict, a snapshot of the item's title, where, context, recommendation and commands at that
-revision, the item's new state (`in_progress` after `approved`; `returned` after `feedback`;
+verdict, a snapshot of the item's title, where, context, recommendation, commands and changes
+at that revision, and its review when one is stored, the item's new state (`in_progress` after `approved`; `returned` after `feedback`;
 `archived` after `declined`, `completed` or `acknowledged`), one delivery per named
 recipient, resolved now, for every verdict, and one to the item's author unless a recipient
 reaches it: an author whose participant has an address gets it at that address unless a
@@ -2766,10 +2838,14 @@ with `reason` `unknown_name`, `maintainer` or `recipient_inactive`. The message 
 body that holds the reference, the ID and, for a verdict other than an fyi acknowledgement or
 dismissal, the record instruction and the verdict with its card text (see Repository record);
 it holds no other card text. The body starts with `Decision REF has a verdict (ID).` and the
-instruction to read it with `decision_get`, whose `record` says how to record the decision; for
-`feedback`, with `Item REF has the maintainer's feedback (ID) and is returned to its author.`
-and the instruction to edit or withdraw the item; for `acknowledged`, with `Fyi item REF was
-acknowledged (ID).` and the note that it holds no decision to record. A wake whose range
+instruction to read it with `decision_get`, whose `record` says how to record the decision;
+then the next step: for `approved`, `decision_ack`, and the item's author does the work, runs
+the command and closes the item with `decision_close`; for `declined`, do not do the action and `decision_ack`; for
+`completed`, continue the waiting work and `decision_ack`; for `dismissed`, `decision_ack` (#957); for
+`feedback`, with `Item REF has the maintainer's feedback (ID) and is returned to its author.`,
+the instruction to edit or withdraw the item, and `Acknowledge it with decision_ack.`; for `acknowledged`, with `Fyi item REF was
+acknowledged (ID).` and the note that it holds no decision to record and to acknowledge it with
+`decision_ack`. A wake whose range
 holds such messages ends its notice with ` Decision verdicts ID, ID.`: at most 8 IDs in
 sequence order, then ` +N more`; target selection, coalescing, retries and inbox reads and
 acknowledgements do not change.
@@ -2929,14 +3005,15 @@ decision routes, refuse any other argument by name and call those routes.
 `context_cycle_status`, `context_cycle_ready`, `context_cycle_pickup` and `context_cycle_orient`
 call the cycle routes, `context_show`, `context_set`, `context_enable`, `context_threshold` and
 `context_model_threshold` call the context routes (both described above), and `monitor`
-(`action`, `kind`, optional `repo`, `pr`) calls `POST /v1/monitor` ([Push monitors](#push-monitors-892)).
+(`action` of `start`, `stop`, `list` or `reset`, `kind`, optional `repo`, `pr` and
+`members`) calls `POST /v1/monitor` ([Push monitors](#push-monitors-892)).
 They take no model-supplied consumer or caller identity. A tool
 error is a result with `isError` and a JSON text `{"ok": false, "code": ...}`: the daemon's code,
 `daemon_unavailable`, `identity_unavailable`, `grok_leader_mode`, `invalid_arguments` or `unknown_tool`, with the
 `details` of a work refusal. When the daemon or the MCP server states the rule that refused the
 call, such as `renew_for is 60 to 3600 seconds` or `missing argument work_id`, the result also
 carries it as `error` (at most 1 KiB). The tool schemas state the lease bounds (60 to 3,600
-seconds), work/message list limits (1 to 100), catalog list limit (maximum 32) and, for each
+seconds), work/message list limits (1 to 100), catalog list limit (maximum 33) and, for each
 `deadline` that goes with a `key`, its form: a Unix time in seconds, at most the 86,400 s
 idempotency horizon ahead, sent unchanged on each retry (#534). Every
 initialize response offers the catalog and its query paths; this informational offer
@@ -2971,9 +3048,9 @@ call whose arguments hold `caller`, `family`, `id`, `as`, `session` or `session_
 | Family | Identity source |
 | --- | --- |
 | Codex | `_meta.threadId`, from a client whose name starts with `codex`; each thread is its own session. `x-codex-turn-metadata.thread_source` in the call metadata marks a non-empty value other than `user` as `subagent`; turn metadata may be an object or a JSON string. Missing metadata does not mark a sub-agent. |
-| Antigravity | `_meta["antigravity.google/conversation_id"]`. |
+| Antigravity | `_meta["antigravity.google/conversation_id"]`. The server checks `$HOME/.gemini/antigravity-cli/conversation_summaries.db` read-only (`parent_conversation_id`/`nesting_depth` in `conversation_summaries`, or `parent_id` in `conversation_parents`) and marks confirmed sub-agent conversations as `subagent` (#934); if the database is missing or lacks both tables/columns, the caller is cached as not a sub-agent, while an unreadable or unowned database or an absent row leaves the caller unmarked and re-checked on later calls. |
 | Claude | `CLAUDE_CODE_SESSION_ID` in the server's environment, only when `initialize` names the client `claude-code` and the server's parent process is a Claude Code executable. |
-| OpenCode | The `koinon_session` argument that the Koinon plugin sets from the calling session's ID; accepted only from the `opencode` client. |
+| OpenCode | The `koinon_session` argument that the Koinon plugin sets from the calling session's ID; accepted only from the `opencode` client. The server checks `$XDG_DATA_HOME/opencode/opencode.db` (default `$HOME/.local/share/opencode/opencode.db`) read-only (`session.parent_id`) and marks confirmed child sessions as `subagent` (#935); if the database is missing or lacks `session.parent_id`, the caller is cached as not a sub-agent, while an unreadable or unowned database or an absent row leaves the caller unmarked and re-checked on later calls. |
 | Grok | `GROK_SESSION_ID` in the server's environment, only when `initialize` names the client `grok-shell-koinon` and the server's parent is a Grok terminal process. The parent's executable basename must be `grok-native`, `grok`, `grok-linux-x86_64`, `grok-linux-aarch64`, or `grok-VERSION-OS-ARCH` where VERSION is `X.Y.Z` or `X.Y.Z-suffix` and OS-ARCH is `linux` or `macos` with `x86_64` or `aarch64` (#901). Koinon ignores the Linux ` (deleted)` executable suffix. The arguments only distinguish the leader from a terminal session. Koinon returns `grok_leader_mode` for arguments that begin with `agent leader`, including for a versioned name. Koinon supports Grok's default mode only, because a leader-mode server has the first terminal's directory and pane. A Grok sub-agent's call carries its parent's `GROK_SESSION_ID` with no per-call marker and acts as the parent session (PDR 001, Decision 2). |
 
 Claude keeps the MCP server's startup `CLAUDE_CODE_SESSION_ID` as the registered caller
@@ -2983,8 +3060,8 @@ stays active. Shell `--as claude:ID` uses the same startup ID (PDR 002, Decision
 DeepSeek has no MCP identity source yet and uses the `koinon` commands with `--as`. For the
 other families, the server registers the native session at its first call, with the working
 directory and, inside Git, its repository, and registers it again after the renewal interval,
-when the daemon reports it inactive, or at once when a Codex thread is first marked as a
-sub-agent. At the renewal interval it renews the session it served last. The interval is the
+when the daemon reports it inactive, or at once when a Codex thread, Antigravity conversation,
+or OpenCode child session is first marked as a sub-agent. At the renewal interval it renews the session it served last. The interval is the
 daemon's renewal setting from the `renewal_seconds` of its last register or renew reply (30
 to 1,800), and five minutes before a reply carries one. A renewal that fails because the
 daemon is unreachable, its storage is blocked or the call times out is tried again at the next
@@ -3627,11 +3704,13 @@ from elsewhere. Peer message bodies appear here, escaped, and nowhere else outsi
   - `decision-approve` (Approve), `decision-decline` (Decline) and `decision-feedback` (Provide
     feedback) on a `decision` item; `decision-complete` (Completed), `decision-decline`
     (Declined) and `decision-feedback` on a `task`; `decision-acknowledge` (Acknowledge) on an
-    `fyi` item (`reference`, `revision`, `note`, required for feedback): the maintainer's
-    verdict on the revision the page showed (see Decision items, #537). The form takes up to
-    3 × 4,096 + 4,096 bytes. The verdict is the maintainer's instruction and approval (PDR 005,
+    `fyi` item (`reference`, `revision`, `review_by`, `review_revision`, `review_result`,
+    `note`, required for feedback): the maintainer's
+    verdict on the revision and review the page showed (see Decision items, #537). The form takes up to
+    3 × 4,096 + 3 × (256 + 1,024) + 4,096 bytes. The verdict is the maintainer's instruction and approval (PDR 005,
     Decision 3). The notices are `decision_approved`, `decision_declined`, `decision_feedback`,
-    `decision_completed` and `decision_acknowledged`; refusals are `stale_revision`,
+    `decision_completed` and `decision_acknowledged`; refusals are `stale_revision` (another
+    revision, or a review that differs from the card),
     `decided`, `invalid_verdict`, `feedback_required` and `hidden_command`. The board's title
     names this computer, by its link name or, without one, its host name; the list refresh
     carries the title, so a changed link name reaches the heading and the tab title as well as
@@ -3930,7 +4009,7 @@ missing Grok home is skipped (`grok_config_missing`).
 rules of docs/PERMISSIONS.md: `family`, `settings_file`, `outcome` and, by outcome, `missing`,
 `added`, `different`, `reason` or `note`. `outcome` is `present`, `missing`, `added`,
 `different` (the file sets a rule's key to another value and is kept), `unreadable` or
-`manual` (Grok, DeepSeek). Only a yes at a terminal adds rules, with the same refusals as the
+`manual` (DeepSeek). Only a yes at a terminal adds rules, with the same refusals as the
 status line. When both Codex files need rules, `additional_settings_file` names the command
 rules file alongside `settings_file` for MCP configuration. The prompt names both files.
 If the user accepts and both writes succeed, `changed` lists both files.
@@ -3942,12 +4021,12 @@ rules write failed, the report is `added` with a `reason` and lists the `config.
 change in `changed`.
 A Codex command rule file error sets `command_rule_note` to the diagnostic and that
 file’s path. It leaves the MCP setting outcome available and offers only the rules that
-can be read. Claude, Antigravity, Codex and Grok can report `project_check_source` for the
+can be read. Claude, Antigravity, Codex, OpenCode and Grok can report `project_check_source` for the
 discovered facts file and `project_check_note` for a lookup, read or validation failure.
 Antigravity also uses `project_check_note` when the focused Go check rule is unavailable in
 the current worktree. Missing Git, a missing worktree or a missing facts file gives no note.
-Status-line removal skips the lookup. For Grok, `note` lists the launch approval rules from
-the facts when available (PDR 003, Decision 4). Non-terminal setup and the corresponding
+Status-line removal skips the lookup. For Grok and OpenCode, missing check rules are reported
+in `missing` and added in `added` (PDR 003, Decision 4). Non-terminal setup and the corresponding
 `agents` entry for `koinon install --agent agy` report proposed rules without adding them. `koinon install`
 at a terminal also reports `review`, one entry per family with
 `family`, `cli` and `configured` before its questions, `status_line` for a configured Claude,
@@ -4163,15 +4242,40 @@ unavailable. Private diagnostics exclude raw credentials and message bodies.
 
 ## Push monitors (`#892`)
 
-- `POST /v1/monitor`: authenticated session request `{caller, action, kind, repo?, pr?}`,
+- `POST /v1/monitor`: authenticated session request `{caller, action, kind, repo?, pr?, members?}`,
   exposed through the `monitor` MCP tool and the `koinon monitor` CLI (`koinon monitor team
-  start|stop --as FAMILY:ID`, `koinon monitor pr start|stop OWNER/REPO N --as FAMILY:ID`,
-  `koinon monitor list --as FAMILY:ID`).
-  `action` is `"start"`, `"stop"`, or `"list"`. `kind` is `"team"` (subscribes the calling
+  start [MEMBER ...] --as FAMILY:ID`, `koinon monitor team stop --as FAMILY:ID`, `koinon monitor pr start|stop OWNER/REPO N --as FAMILY:ID`,
+  `koinon monitor list --as FAMILY:ID`, `koinon monitor reset --as FAMILY:ID`).
+  `action` is `"start"`, `"stop"`, `"list"`, or `"reset"`. `kind` is `"team"` (subscribes the calling
   session to repository team alerts over proven panes, with Claude hook-first and pane
-  fallback; multiple sessions in the same repository may each subscribe and each receives
-  alerts for other members) or `"pr"` (subscribes to host-side GitHub PR state, head, and aggregate CI check
-  transitions for `OWNER/REPO` and `pr`, excluding GitHub lazy mergeability). PR
+  fallback; multiple sessions in the same repository may each subscribe) or `"pr"` (subscribes to host-side GitHub PR state, head, and aggregate CI check
+  transitions for `OWNER/REPO` and `pr`, excluding GitHub lazy mergeability). `members` is
+  accepted only on `team` `start`. Any other use, including `list`, `stop`, `reset`, and
+  `pr` start, is an invalid request. Each entry is a peer name or a participant address of
+  one active session in the caller's repository. No match is `unknown_member`. More than
+  one match is `ambiguous_member`. A repeated name, an empty name, a name longer than 256
+  bytes, a C0 control, or DEL is an invalid request. Surrounding whitespace is removed
+  before that check. The subscription stores the session that held a peer name at start, as
+  `member_keys` (`family/id`) beside `members`. An empty key means the entry is a participant
+  address. A later session that receives a stored peer name is not watched; start again for
+  that session. A stored participant address follows the session that holds the address.
+  A saved row that lists names and has no
+  `member_keys` still matches those names until the next start. With no members, the stored list is the active sessions that
+  share the caller's launch ID. A session that holds a participant address is stored as that address. A session with no address is stored as its peer name and the session key from start. An empty launch ID stores an empty list. A session in the maintainer family is not a member. Naming it returns `unknown_member`. A saved row with
+  no `members` field is an older row: restore fills that subscriber's launch cohort and
+  rewrites the row. When that session cannot be read, restore drops that entry and keeps the other
+  subscriptions. A cancelled call or a busy database leaves the row for the next restore. Every monitor
+  result includes `team_members`, the stored names for that caller. `member_idle`,
+  `context_limit`, permission prompts, usage-limit dialogs, unsent input, and unchanged busy output go only to
+  subscribers that stored the member. An empty stored list sends none of those.
+  `member_idle` is sent at most once per member for each subscriber in five minutes. The inbox row and that
+  bound commit in one transaction, and the bound is restored with the subscription row,
+  including after a subscription prune. A failed bound write stores neither. A permission
+  prompt goes only to a subscriber that stored the member (PDR 002, Decision 5). `reset` takes no kind, repository, PR, or members. It
+  replaces only an unreadable `monitor.subscriptions.v1` row with `{}` and records
+  `monitor_subscriptions_reset`. A missing or readable row is refused with
+  `monitor_row_not_unreadable` and left unchanged. Start and stop still refuse to replace an
+  unreadable row. PR
   subscriptions are capped daemon-wide at 10 distinct active `(repository, PR)` targets shared
   across subscribers (one GitHub fetch per target per tick, with idempotent starts) to protect
   the user's shared GitHub API quota (refused with `pr_monitor_limit` when full). Starting a `"team"` monitor requires a session registered in

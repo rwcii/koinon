@@ -22,3 +22,5 @@ paths and the content-free notices (ADR 001, Decision 3). Check that visible cha
 Unreleased changelog entry (CONTRIBUTING.md, WDR 004).
 ## Verdict format
 PR comment bound to the full commit and peer-review status pointing to that comment; read back state and URL.
+## Attribution blocks
+Enabled (WDR 003, Decision 3): end each verdict comment with the `koinon-review` block (`kind: peer-review`) for `scripts/pair-quality.sh`.

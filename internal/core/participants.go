@@ -242,6 +242,14 @@ const notParticipantRow = `substr(s.id,1,12)!='participant:'`
 // DeepSeek retains its launch-free command registration and participant behavior.
 const participantQualifier = `(s.family='deepseek' OR COALESCE(json_extract(s.wake_target,'$.launch_id'),'')!='')`
 
+// heldAliasName is the participant address sessions s holds in its current
+// repository, or "". The match is the one heldAddress uses. A session that
+// moved can remain the recorded holder of an address in the repository it
+// left, and that address is not the one it holds now.
+const heldAliasName = `COALESCE((SELECT a.name FROM names a WHERE a.kind='alias' AND a.family=s.family AND a.holder_id=s.id` +
+	` AND a.repository=s.repository AND a.role=s.role AND s.subagent=0 AND s.repository!='' AND ` + participantQualifier +
+	` ORDER BY a.name LIMIT 1), '')`
+
 // heldAddress returns the address that the caller holds now, or "": an address recorded
 // for it whose participant matches its current repository and role while it is active and
 // not a sub-agent. A session that moved can still be recorded on an earlier participant.

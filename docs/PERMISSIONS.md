@@ -23,7 +23,7 @@ Without a terminal, as for scripts and agents, install and setup ask nothing and
 their output reports each family's rules in `permissions`: `present`, `missing`, `different`
 (the file sets a rule's key to another value; the file is not changed), `unreadable` (with
 `reason`) or
-`manual` (Grok, DeepSeek). At a terminal, when Codex reports `different` for
+`manual` (DeepSeek). At a terminal, when Codex reports `different` for
 `config.toml`, it can still offer the command rule in the separate file named by
 `additional_settings_file`. If the MCP rule was added and the command rule write failed,
 the report is `added` with a `reason` and lists the `config.toml` change in `changed`.
@@ -43,8 +43,8 @@ the live target. The card's lookup page and `decision_get` show each run. On a r
 open a decision card with the command and the refusal text, and continue work that can
 proceed. See PDR 005, Decision 3. Other approved commands follow their existing procedures.
 
-Native matching for the three `koinon verdict exec` rules in this document has yet to be
-verified in the corresponding native clients.
+Native matching for the five `koinon verdict exec` rules in this document has yet to be
+verified in all corresponding native clients.
 
 The supported forms use GitHub.com. Replace each placeholder with the actual value before
 you add the command to the card. Keep `REVIEWED_HEAD` and, for a future PR, `ITEM_PR` literal in the template.
@@ -101,6 +101,8 @@ entry point. The daemon checks the card and target for every run.
 | Codex | `rules/koinon.rules` in the Codex home | `prefix_rule(pattern=["koinon", "verdict", "exec"], decision="allow")` |
 | Claude Code | `settings.json` | `Bash(koinon verdict exec:*)` and the same rule with the installed binary path |
 | Antigravity | `antigravity-cli/settings.json` | `command(regex:^koinon\x20verdict\x20exec\x20--reference\x20[A-Za-z0-9-]{1,32}\x20--(\x20[A-Za-z0-9_./:=-]+)+$)` |
+| OpenCode | `opencode.json` | `"koinon verdict exec *": "allow"` under `permission.bash` |
+| Grok Build | `config.toml` | `Bash(koinon verdict exec *)` under `[permission] allow` |
 
 ## Review checkout cleanup
 
@@ -218,12 +220,6 @@ In `~/.claude/settings.json` (`$CLAUDE_CONFIG_DIR/settings.json` when overridden
       "Bash(koinon ack *)",
       "Bash(koinon send)",
       "Bash(koinon send *)",
-      "Bash(koinon cycle-status)",
-      "Bash(koinon cycle-status *)",
-      "Bash(koinon cycle-ready)",
-      "Bash(koinon cycle-ready *)",
-      "Bash(koinon cycle-pickup)",
-      "Bash(koinon cycle-pickup *)",
       "Bash(koinon decision)",
       "Bash(koinon decision *)",
       "Bash(koinon work)",
@@ -232,6 +228,8 @@ In `~/.claude/settings.json` (`$CLAUDE_CONFIG_DIR/settings.json` when overridden
       "Bash(koinon claim renew *)",
       "Bash(koinon memory)",
       "Bash(koinon memory *)",
+      "Bash(koinon monitor)",
+      "Bash(koinon monitor *)",
       "Bash(koinon room list)",
       "Bash(koinon room list *)",
       "Bash(koinon room members)",
@@ -246,6 +244,8 @@ In `~/.claude/settings.json` (`$CLAUDE_CONFIG_DIR/settings.json` when overridden
       "Bash(koinon review-worktree *)",
       "Bash(git worktree prune)",
       "Bash(git worktree list)",
+      "Bash(git status --ignored --short)",
+      "Bash(git diff --check)",
       "Bash(koinon verdict exec:*)",
       "Bash(gh run rerun:*)",
       "Bash(gh run view:*)"
@@ -257,10 +257,10 @@ In `~/.claude/settings.json` (`$CLAUDE_CONFIG_DIR/settings.json` when overridden
 The first rule covers the configured `koinon` server; an individual rule is, for example,
 `mcp__koinon__inbox`. The Bash entries permit, with and without their arguments, the commands
 that agents run (CLI-RULES-550 in PDR 003, Decision 4): `guide`,
-`status`, `context show`, `peers`, `peer-status`, `inbox`, `ack`, `send`, `cycle-status`,
-`cycle-ready`, `cycle-pickup`, `decision`, `work`, `claim renew`, `memory`, `room list`,
+`status`, `context show`, `peers`, `peer-status`, `inbox`, `ack`, `send`,
+`decision`, `work`, `claim renew`, `memory`, `monitor`, `room list`,
 `room members`, `room post`, `room read`, `library` and `review-worktree`. They also permit
-`git worktree prune` and `git worktree list`. Use
+`git worktree prune`, `git worktree list`, `git status --ignored --short`, and `git diff --check`. Use
 `koinon review-worktree clean` for known scratch, `koinon review-worktree remove` for
 the managed checkout and `koinon review-worktree delete-branch` for a merged local branch.
 They leave out `install`, `uninstall`,
@@ -339,8 +339,8 @@ has no `koinon` server or keeps it other than as a `[mcp_servers.koinon]` table 
 the result must differ only in that key. Codex **0.163.0** with isolated configuration: `codex app-server --strict-config`
 accepted a file that setup wrote, and rejected an unknown-field control.
 
-For the startup guidance command, an optional rule in `$CODEX_HOME/rules/koinon.rules`
-(default `~/.codex/rules/koinon.rules`) is:
+Install and setup offer the startup guidance rule in `$CODEX_HOME/rules/koinon.rules`
+(default `~/.codex/rules/koinon.rules`):
 
 ```python
 prefix_rule(pattern=["koinon", "guide", "--agent", "codex"], decision="allow")
@@ -363,6 +363,7 @@ prefix_rule(pattern=["koinon", "review-worktree", "remove"], decision="allow")
 prefix_rule(pattern=["koinon", "review-worktree", "delete-branch"], decision="allow")
 prefix_rule(pattern=["git", "worktree", "prune"], decision="allow")
 prefix_rule(pattern=["git", "worktree", "list"], decision="allow")
+prefix_rule(pattern=["git", "status", "--ignored", "--short"], decision="allow")
 ```
 
 The `delete-branch` command accepts one literal branch name and passes no force flag to Git.
@@ -406,7 +407,8 @@ no MCP call. See the
 [configuration reference](https://developers.openai.com/codex/config-reference/).
 
 Start through `koinon codex`; it forwards the native launch environment and uses
-`--no-daemon`. When Codex shows "Hooks need review", trust setup's SessionStart hook. Codex
+`--no-daemon`. When Codex shows "Hooks need review", trust both of setup's hooks: the
+SessionStart hook and the `request_user_input` question hook (#957). Codex
 keeps hook trust and MCP tool approval as two settings (#275).
 
 ## Antigravity CLI
@@ -423,6 +425,7 @@ In `~/.gemini/antigravity-cli/settings.json`, merge:
       "command(regex:^koinon\\x20verdict\\x20exec\\x20--reference\\x20[A-Za-z0-9-]{1,32}\\x20--(\\x20[A-Za-z0-9_./:=-]+)+$)",
       "command(git worktree prune)",
       "command(git worktree list)",
+      "command(git status --ignored --short)",
       "command(regex:^koinon\\x20review-worktree\\x20add\\x20([0-9a-f]{40}|[0-9a-f]{64})$)",
       "command(regex:^koinon\\x20review-worktree\\x20clean\\x20review\\.[0-9]+\\x20([A-Za-z0-9._/-]+|'[^'\\r\\n]+')$)",
       "command(regex:^koinon\\x20review-worktree\\x20remove\\x20review\\.[0-9]+$)",
@@ -445,7 +448,8 @@ For review work, `koinon install` and `koinon setup agy` offer `git diff --check
 terminal (PDR 003, Decision 4). The rule accepts the bare command or one range, `A..B`
 or `A...B`, between two commit names such as `origin/develop` and `HEAD`. It takes
 no path arguments. The same offer includes the managed `add`, `clean`, `remove` and
-`delete-branch` operations, plus `git worktree prune` and `git worktree list`.
+`delete-branch` operations, plus `git worktree prune`, `git worktree list`, and
+`git status --ignored --short`.
 Raw `git worktree add`, `git worktree remove`, `git diff`, `git checkout`, `git apply`
 and `git -C` stay in agy's normal permission flow. The opt-in review session denies
 those raw commands.
@@ -552,7 +556,7 @@ no provider-free native permission validator was available.
 
 On Linux, start through `koinon agy` in tmux to record the pane for idle wakes. Koinon verifies
 that pane before waking an idle conversation for a waiting-message notice. Setup installs the
-Stop hook, which offers notices at turn boundaries.
+Stop hook (which offers notices at turn boundaries) and the PreToolUse question hook (`agy-ask`).
 
 ## OpenCode
 
@@ -567,8 +571,11 @@ In `$XDG_CONFIG_HOME/opencode/opencode.json` (default
       "koinon guide --agent opencode": "allow",
       "koinon guide --agent opencode --section managed-cycle": "allow",
       "koinon review-worktree *": "allow",
+      "koinon verdict exec *": "allow",
       "git worktree prune": "allow",
-      "git worktree list": "allow"
+      "git worktree list": "allow",
+      "git status --ignored --short": "allow",
+      "git diff --check": "allow"
     }
   }
 }
@@ -580,8 +587,12 @@ wins, and agent-specific rules can override global entries; check the effective 
 settings. Project `opencode.json` can also supply scoped rules.
 
 Install and setup append the missing members to `permission` and to its `bash` object, so they
-come last. A `permission` or `bash` value that is one action is kept: `"allow"` covers the
-rules, another action is reported as `different` and nothing is added. A configuration in
+come last. At a terminal, install and setup also offer each exact Go or `gofmt` check listed in
+`.koinon/skills/check.md` as a `bash` allow key (the offer warns that those grants apply in all
+workspaces). A `permission` or `bash` value that is one action is kept: `"allow"` covers the
+rules, another action is reported as `different` and nothing is added. When a later wildcard
+entry in `permission.bash` shadows an allow rule (because OpenCode applies the last matching
+rule), inspection reports that entry as `different` with `(shadows ...)`. A configuration in
 `opencode.jsonc` is reported for a manual merge. OpenCode **1.18.35**: `opencode debug config --pure` resolved a
 file that setup wrote with the server wildcard and the guide command.
 
@@ -591,8 +602,10 @@ command, and an invalid permission action was rejected. No provider call was mad
 [OpenCode permissions](https://docs.opencode.ai/docs/permissions/) and
 [configuration](https://docs.opencode.ai/docs/config/) references.
 
-Use `koinon opencode`, with the identity plugin installed by setup, so tools identify the
-exact native session and its wake endpoint.
+Use `koinon opencode`, with the Koinon plugin (`plugins/koinon-identity.js`) installed by setup,
+so tools identify the exact native session and its wake endpoint. The same plugin denies
+OpenCode's `question` tool for registered sessions by reading the private `secret` and `port`
+files and checking `POST /v1/sessions/registered` on the loopback daemon (#957, PDR 005, Decision 5).
 
 ## Grok Build
 
@@ -608,9 +621,8 @@ koinon grok --allow 'MCPTool(koinon__*)' \
   --allow 'Bash(gofmt -l [.])'
 ```
 
-Also allow `Bash(koinon review-worktree *)`, `Bash(git worktree prune)` and
-`Bash(git worktree list)`. The managed command covers `delete-branch`, which accepts one
-literal branch name for deletion and uses Git's merge check.
+The managed `koinon review-worktree` command covers `delete-branch`, which accepts one literal
+branch name for deletion and uses Git's merge check.
 
 The four check `Bash` rules in the launch example are the shapes in `.koinon/skills/check.md` when that file
 lists them: `go test ./...`, `go test -race -timeout DURATION ./...`, `go vet ./...` and
@@ -635,10 +647,29 @@ and `HOME` set aside, `permission_mode = dontAsk`, no copied user rules):
 - `grok inspect` loaded those four rules. The same inspection skipped a malformed allow
   entry (`Bash(not a rule`) and named the missing parenthesis.
 
-Grok keeps no rule in a settings file, so install and setup show these commands and change
-nothing. Grok names MCP tools `<server>__<tool>`, so an individual rule is `MCPTool(koinon__inbox)`.
-The MCP syntax comes from Grok Build **1.0.50**'s documentation; the #254 evidence ran no model
-tool call under that rule. The check-fact evidence above is Grok Build **1.0.100**.
+`koinon install` and `koinon setup grok` offer to merge Koinon's default `[permission]`
+`allow` rules (plus any listed project check rules) into `~/.grok/config.toml` (or
+`$GROK_HOME/config.toml`), preserving every existing user `allow`/`deny` rule, inline
+comments, and every other table (#930, #933). Defaults cover only general development needs
+(`MCPTool(koinon__*)`, `WebSearch`, `WebFetch`, `koinon guide`, `koinon whoami`,
+`koinon --help`, `koinon review-worktree`, `koinon verdict exec` (PDR 005, Decision 3), `git worktree list`, `jq`, `true`, `head`, `echo`,
+read-only `git` and `git -C` subcommands (`git -C` with `status`, `log`, `diff`, `worktree list`, `show`,
+`rev-parse`, `ls-tree`, `merge-base`, `check-ignore` and `ls-files`), `sha256sum`, and read-only
+`gh pr`/`gh issue` subcommands; `Bash(git worktree prune)` stays out of read-only `config.toml` defaults (#930) and can be added manually or at launch with `--allow 'Bash(git worktree prune)'` for post-merge cleanup (#836)) and include no `deny` rules and no language or tool
+prohibitions. `Bash(rg *)`, `Bash(grep *)`, and `Bash(find *)` are omitted from defaults so
+Koinon writes no `Bash` deny rules (any `Bash` deny rule causes Grok to prompt on unsplit
+commands such as `$(...)`, subshells, and control flow); Grok's built-in read-only list
+already covers `rg` and `grep` while excluding `rg --pre`, and Grok's daemon route or `auto`
+mode handles `find`. Koinon adds no `cp` or `sed` rule: a glob cannot keep a `cp` target inside
+`_handoff/`, and a `sed` script can write files with its `w` command (#961). Because
+`~/.grok/config.toml` applies in all workspaces and Grok uses `*` globs rather than regexes,
+these opt-in rules can match options such as `-c`, `difftool`, or `--output`, and `WebFetch`
+can send data in URL parameters (accepted for opt-in Grok defaults in PDR 003, Decision 4;
+shell redirection under `echo`/`head`/`jq` is tracked in #968). You can also pass `--allow` flags at launch instead of writing
+`config.toml`. Grok names MCP tools `<server>__<tool>`, so an individual rule is
+`MCPTool(koinon__inbox)`.
+The MCP syntax comes from Grok Build **1.0.50**'s documentation; the check-fact and read-only
+permission evidence above is Grok Build **1.0.100**.
 
 Use `koinon grok` in Grok's default mode, so tools identify the exact native session. A
 session served by Grok's leader process is refused with `grok_leader_mode`, and a Grok

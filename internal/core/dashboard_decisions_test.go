@@ -35,6 +35,25 @@ func cardOf(t *testing.T, body, reference string) string {
 	return body[start : start+end]
 }
 
+func TestDecisionVerdictFormFitsShownReview(t *testing.T) {
+	parallelTest(t)
+	d, root := startTestDaemon(t)
+	client := newActionClient(t, d, root)
+	peer := join(t, d.store, "claude", "synthetic-form-fit", "")
+	mustCreate(t, d.store, Key{"claude", peer.ID}, "F-1", decisionFields("Fit the form", "decision"))
+	form := url.Values{
+		"reference":       {"F-1"},
+		"revision":        {"1"},
+		"note":            {strings.Repeat("<", decisionNoteLimit)},
+		"review_by":       {strings.Repeat("<", decisionRecipientLimit)},
+		"review_revision": {"0"},
+		"review_result":   {strings.Repeat("<", decisionReviewResultLimit)},
+	}
+	if got := client.do("decision-approve", form); got != "stale_revision" {
+		t.Fatalf("form: %s", got)
+	}
+}
+
 func TestDecisionBoard(t *testing.T) {
 	parallelTest(t)
 	d, root := startTestDaemon(t)
@@ -929,5 +948,77 @@ func TestDecisionBoardRepositoryScope(t *testing.T) {
 	if body := get(base + "&ref=SC-B-OPEN"); !strings.Contains(body, `id="lookup-SC-B-OPEN"`) ||
 		!strings.Contains(body, `name="back" value="ref=SC-B-OPEN&amp;scope=`) {
 		t.Fatal("exact lookup across repositories lost its return scope")
+	}
+}
+
+func TestDecisionBoardShowsChangesReviewAndPrior(t *testing.T) {
+	parallelTest(t)
+	d, root := startTestDaemon(t)
+	client := newActionClient(t, d, root)
+	peer := join(t, d.store, "claude", "synthetic-board-checks", "")
+	key := Key{"claude", peer.ID}
+	ctx := context.Background()
+	mustCreate(t, d.store, key, "OLD-1", DecisionFields{
+		Title: ptr("Old rule"), Kind: ptr("decision"), Recommendation: ptr("Keep the old rule."),
+	})
+	if got := client.do("decision-approve", url.Values{"reference": {"OLD-1"}, "revision": {"1"}}); got != "decision_approved" {
+		t.Fatalf("approve: %s", got)
+	}
+	mustCreate(t, d.store, key, "NONE-1", DecisionFields{
+		Title: ptr("No earlier card"), Kind: ptr("decision"), Recommendation: ptr("Stand alone."),
+	})
+	mustCreate(t, d.store, key, "NEW-1", DecisionFields{
+		Title: ptr("New rule"), Kind: ptr("decision"), Changes: ptr("OLD-1"), Recommendation: ptr("Use the new rule."),
+	})
+	mustCreate(t, d.store, key, "FYI-1", DecisionFields{Title: ptr("Notice"), Kind: ptr("fyi")})
+	body := dashboardDo(t, d, "GET", "/dashboard/decisions", client.cookie, nil, nil).body
+	newCard := cardOf(t, body, "NEW-1")
+	changesAt := strings.Index(newCard, "<h4>Changes</h4>")
+	recAt := strings.Index(newCard, "<h4>Recommendation</h4>")
+	priorAt := strings.Index(newCard, "Keep the old rule.")
+	if changesAt < 0 || recAt < 0 || priorAt < 0 || changesAt > recAt || priorAt > recAt ||
+		!strings.Contains(newCard, `class="box changes">OLD-1`) || !strings.Contains(newCard, "not reviewed") ||
+		!strings.Contains(newCard, "Earlier approved recommendations") {
+		t.Fatalf("new card: changes %d prior %d recommendation %d\n%s", changesAt, priorAt, recAt, newCard)
+	}
+	none := cardOf(t, body, "NONE-1")
+	if strings.Contains(none, "Earlier approved recommendations") || !strings.Contains(none, "not reviewed") {
+		t.Fatalf("card with changes none: %s", none)
+	}
+	if strings.Contains(cardOf(t, body, "FYI-1"), "not reviewed") {
+		t.Fatal("an fyi card says it is not reviewed")
+	}
+	reader := join(t, d.store, "codex", "synthetic-board-reader", "")
+	review := DecisionReview{By: reader.Name, Revision: 1, Result: "The facts match the code."}
+	if _, err := d.store.DecisionEdit(ctx, Key{reader.Family, reader.ID}, "NEW-1", 1, DecisionFields{Review: &review}); err != nil {
+		t.Fatal(err)
+	}
+	reviewed := cardOf(t, dashboardDo(t, d, "GET", "/dashboard/decisions", client.cookie, nil, nil).body, "NEW-1")
+	if strings.Contains(reviewed, "not reviewed") || !strings.Contains(reviewed, reader.Name+" reviewed revision 1: The facts match the code.") ||
+		!strings.Contains(reviewed, `name="review_by" value="`+reader.Name+`"`) || !strings.Contains(reviewed, `name="review_revision" value="1"`) {
+		t.Fatalf("reviewed card: %s", reviewed)
+	}
+}
+
+func TestDashboardVerdictBindsShownReview(t *testing.T) {
+	parallelTest(t)
+	d, root := startTestDaemon(t)
+	client := newActionClient(t, d, root)
+	peer := join(t, d.store, "claude", "synthetic-shown-review", "")
+	key := Key{peer.Family, peer.ID}
+	mustCreate(t, d.store, key, "SHOWN-1", DecisionFields{Title: ptr("Shown review"), Kind: ptr("decision")})
+	match := url.Values{"reference": {"SHOWN-1"}, "revision": {"1"}, "review_by": {""}, "review_revision": {"0"}, "review_result": {""}}
+	if got := client.do("decision-approve", match); got != "decision_approved" {
+		t.Fatalf("matching review: %s", got)
+	}
+	mustCreate(t, d.store, key, "SHOWN-2", DecisionFields{Title: ptr("Stale review"), Kind: ptr("decision")})
+	reader := join(t, d.store, "codex", "synthetic-shown-reader", "")
+	review := DecisionReview{By: reader.Name, Revision: 1, Result: "The facts match the code."}
+	if _, err := d.store.DecisionEdit(context.Background(), Key{reader.Family, reader.ID}, "SHOWN-2", 1, DecisionFields{Review: &review}); err != nil {
+		t.Fatal(err)
+	}
+	stale := url.Values{"reference": {"SHOWN-2"}, "revision": {"1"}, "review_by": {""}, "review_revision": {"0"}, "review_result": {""}}
+	if got := client.do("decision-approve", stale); got != "stale_revision" {
+		t.Fatalf("stale review: %s", got)
 	}
 }

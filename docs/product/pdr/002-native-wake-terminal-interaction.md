@@ -3,7 +3,7 @@ pdr: "002"
 title: "Native Wake and Terminal Interaction"
 status: draft
 created: "2026-10-12"
-updated: "2026-12-05"
+updated: "2026-12-07"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -96,8 +96,10 @@ invariants (ADR 001).
 
 ### Decision
 
-Koinon currently wakes an agent with a content-free notice: "Koinon inbox FAMILY:ID has
-waiting sequence range FIRST-LAST. Read your Koinon inbox." A daemon worker checks for due
+Koinon currently wakes an agent with a content-free notice (ADR 001, Decision 3): "Koinon inbox
+FAMILY:ID has waiting sequence range FIRST-LAST. Read your Koinon inbox." (For Grok targets,
+ADR 001 Decision 3 approves ending with "Read your Koinon inbox and do the work that its
+messages ask for.", #953.) A daemon worker checks for due
 inboxes once per second and uses one adapter per family:
 
 | Family | Channel | Busy handling |
@@ -111,8 +113,8 @@ inboxes once per second and uses one adapter per family:
 
 A deferred notice is rechecked every 3 seconds; other failures retry with backoff up to 5
 minutes. The Codex, Grok and Antigravity pane adapters prove the pane and check its input
-before typing the notice and sending Enter. Antigravity can also erase its own unsubmitted
-notice after a fresh read. Every adapter leaves approval prompts, session models and settings
+before typing the notice and sending Enter. Antigravity and Grok can also erase their own
+unsubmitted notice after a fresh read. Every adapter leaves approval prompts, session models and settings
 to the agent and maintainer. The OpenCode adapter calls only the endpoints above because a wake
 needs only status and a prompt submission; this is the adapter's scope, not a prohibition on a later
 feature that uses other OpenCode endpoints. DeepSeek's live receiving-session proof is
@@ -127,8 +129,60 @@ that failed otherwise, a signal among them (`queue_unconfirmed`) may have queued
 counts. Each failed command is logged with its exit status and its first error line, cleaned of
 private values (#466). A message is handled when the recipient reads or acknowledges past it. An
 unhandled message gets a new notice after 2, 4, 8 and 16 minutes, then becomes `failed`, and the
-maintainer gets a notice from `koinon`. `delivery` shows the sender `not_read`,
-`turn_failed:CODE` (a Codex turn failure) or `failed`.
+maintainer gets a notice from `koinon`. A Grok pane wake that remains unsent in the input box
+after 3 submission tries also becomes `failed` (`pane_wake_unsent`), stops automatic wakes for
+that batch until the participant holder changes, puts a notice in the maintainer's inbox, and
+sends an `unsent_input` alert to subscribed team monitors (#932). `delivery` shows the sender
+`not_read`, `pane_wake_unsent`, `turn_failed:CODE` (a Codex turn failure) or `failed`.
+
+**Grok unsent-wake `Enter`-only retries and `C-u` clear (#932).**
+
+- **Decided by:** Robert Capps. **Date:** 2026-12-07, 20:38:47 UTC, decision board (revision 1).
+- **Context:** Grok Build's TUI occasionally left a typed Koinon wake notice sitting in the
+  input box after `Enter` (especially with a ghost suggestion footer). `chunks/04-grok.md` and
+  `definition-of-done.md` originally specified sending `Tab` then `Enter` when retrying an
+  unsent wake whose footer shows `accept suggestion`. Because `Tab` in Grok accepts
+  model-generated suggestion text into the composer, a TUI redraw slower than the settle check
+  could let `Enter` submit unreviewed model text as the user's turn prompt. The options were
+  keeping `Tab` then `Enter` or retrying `Enter` only (up to 3 total attempts) and clearing
+  with `C-u` on 3-try failure.
+- **Decision:** Robert's verdict was "Approved" (revision 1) on "Approve amending Chunk 04
+  (`chunks/04-grok.md` and `definition-of-done.md`) so Grok unsent-wake retries send `Enter`
+  only (no `Tab`), up to 3 total attempts, and clear the unsent notice with `C-u` on 3-try
+  failure (#932)." ([Issue #932](https://github.com/rwcii/koinon/issues/932)) After typing the
+  notice and sending `Enter`, `wakeGrok` checks whether the notice was submitted (matching
+  single-line or wrapped prompts). If the exact normalized notice is still in the box, it
+  takes a fresh capture, verifies no approval dialog or running turn appeared and the pane is
+  not in copy mode, and retries `Enter` only (never `Tab`) up to 3 total attempts. If the
+  exact notice still sits in the box after 3 attempts (with no dialog or running turn),
+  `wakeGrok` tries to clear the box with `C-u` (when the pane is not in a mode and the send
+  succeeds), emits an `unsent_input` alert to subscribed team monitors, and returns `failed`
+  with reason `pane_wake_unsent`.
+- **Reason and scope:** Prevents `Tab` from accepting and submitting unreviewed model-generated
+  text while stopping unattended Grok sessions from stalling on unsent wakes. Scope is
+  `internal/core/wake_grok.go`, `docs/sprints/2026-12-06-unattended-agents/chunks/04-grok.md`,
+  `docs/sprints/2026-12-06-unattended-agents/definition-of-done.md`, and PDR 002 Decision 1.
+  The Grok wake-notice wording (#953) is recorded separately as a maintainer decision in
+  ADR 001, Decision 3.
+
+**Grok dimmed ghost-suggestion idle check and `failed` adapter delivery recording (#932 — agents' design).**
+
+- **Status and source:** No maintainer decision found. Agents' design within the 2026-12-06
+  sprint scope (`docs/sprints/2026-12-06-unattended-agents/decision.md`, Acceptance 4;
+  `chunks/04-grok.md`) and matching existing `failed` delivery behavior (`failUnhandledQuery`
+  in `internal/core/wake.go`).
+- **Design and reason:**
+  1. **Dimmed ghost-suggestion idle check:** `grokIdle` captures the pane with ANSI attributes
+     (`capture-pane -p -e`) and treats a dimmed (SGR-2) ghost suggestion under
+     `Tab/→:accept suggestion` (with no `Enter:send` or `Enter:queue`) as an empty box unless
+     the box holds Koinon's own wake notice; undimmed text is always treated as a draft.
+  2. **Failed adapter delivery recording:** `deliverWake`, `submitWake`, and `recordWake` in
+     `internal/core/wake.go` accept `failed` adapter results, record `delivery_reason`, clear
+     `wake_next_at` (matching `failUnhandledQuery` so automatic wakes stop until the
+     participant holder changes), and insert a maintainer notice in the same transaction when
+     at least one row was updated. Scope is `internal/core/wake_grok.go` and
+     `internal/core/wake.go` (including `failed` adapter recording for any family that returns
+     it).
 
 **Codex pane wakes without Enter (#849).**
 
@@ -554,6 +608,110 @@ A cycled agent resumes with its participant address, claims and handoff.
   Checking the blocking fact moves work forward without repeating a review. Scope is the
   coordinator skill. Each project's publication and approval rules still apply.
 
+**Team members and a reset for an unreadable subscription row (#952, #946 — agents' design).**
+
+- **Status:** In force. The permission-prompt rule is the separate record "Permission
+  prompts follow the subscribed team."
+- **Source and context:** Robert Capps, 2026-12-06, at a terminal, recorded on the board as
+  an fyi card. The sprint decision in
+  `docs/sprints/2026-12-06-unattended-agents/decision.md` is "yes, this is correct."
+  That approves the five scope groups. Acceptance 6 and the definition of done say the team
+  monitor alerts only on the team's members, at a bounded rate, and a bad subscription row
+  has a documented reset. The roster rule in that definition of done is: start takes
+  participant addresses or peer names, and with none the members are the sessions that share
+  the subscriber's launch ID. The mechanism below is the agents' design for that rule.
+  No separate decision-board question or option list was posed for this mechanism.
+  The alternatives were: follow a peer name when it is issued again, or keep the
+  session that held it at start; pin an address to that session, or follow the
+  session that holds the address; replace a readable subscription row, or refuse
+  it; stop restore when one session cannot be read, or drop that entry and keep
+  the others. Permission prompts were left open in that note. The record
+  "Permission prompts follow the subscribed team" settles them.
+- **Agents' design:** The subscription stores the resolved list. A start with no members
+  and an empty launch ID stores an empty list and watches nobody for `member_idle`,
+  `context_limit`, permission prompts, usage-limit dialogs, unsent input, or unchanged
+  busy output until start is run again. Named members are resolved whether or not the
+  caller has a launch ID. A saved row that has no
+  `members` field is an older row: restore fills it from that subscriber's launch cohort,
+  which is the same default as start with no names, and rewrites the row. When that
+  session cannot be read, restore drops that entry and keeps the other subscriptions,
+  because one unreadable session must not block every monitor and reset cannot clear a
+  readable row. A cancelled call or a busy database leaves the row for the next restore.
+  A session in that list that holds a participant address is stored as that address.
+  An address recorded for a repository the session has left is not the address it
+  holds, so the roster stores the address it holds now, or its peer name when it
+  holds none. A pane alert names that same address. A
+  session with no address keeps its peer name and the session key from start. A session
+  in the maintainer family is not a member. That session is the built-in dashboard
+  session, and the pane watcher already leaves it out. Naming it returns `unknown_member`.
+  An active sub-agent session can be a member. Those alerts go
+  only to a subscriber that stored the member.
+  `member_idle` is sent at most
+  once for that member for each subscriber in five minutes, on the busy-to-idle change. A later change inside
+  the window is not sent, and there is no timer. The inbox row and the bound commit in one
+  transaction, and the bound is restored after a restart and after a subscription prune.
+  A failed bound write stores neither, so the next busy-to-idle transition can retry inside
+  the window. Restore drops a stored bound later than the current time, so a clock
+  step does not keep the alert closed after a restart. A delivery does not delete a
+  newer bound, so an earlier observation does not send `member_idle` again inside the
+  window. A name must match one active session: `unknown_member` or `ambiguous_member`.
+  A repeated name, an empty name, a name longer than 256 bytes, or a name that contains a
+  C0 control or DEL is an invalid request, so a malformed name is not stored. Surrounding
+  whitespace is removed. The field `members` is accepted only on team start. Reset
+  takes no kind, repository, pull request, or members. Any other use is an invalid
+  request. The subscription stores the session that held a peer name at start.
+  A later session that receives that peer name is not watched, because a peer name can be
+  issued again. A stored participant address follows the session that holds the address
+  (PDR 002, Decision 4). A saved row that lists names and
+  has no session keys still matches those names until the next start. `koinon monitor reset`
+  replaces only an unreadable `monitor.subscriptions.v1` row with an empty object and records
+  `monitor_subscriptions_reset`. A missing or readable row is refused with
+  `monitor_row_not_unreadable` and left unchanged. Start and stop still refuse to replace an
+  unreadable row. The coordinate skill keeps `koinon monitor team start --as FAMILY:ID` and
+  says that this form watches the launch cohort, and that named members watch those sessions.
+- **Reason and scope:** A coordinator's monitor was waking on another team's sessions, and
+  a repeated idle alert had no bound. Replacing a readable row would drop subscriptions that
+  restore can still use. Watching every session in the repository would restore that defect.
+  Scope is the monitor API, the daemon's team alerts, the `koinon monitor` usage, and the
+  coordinate skill's description of that command.
+
+**Permission prompts follow the subscribed team.**
+
+- **Status:** In force.
+- **Decided by:** Robert Capps. **Date:** 2026-12-07, decision board, at 02:40:01 UTC
+  and 02:49:10 UTC.
+- **Context:** Acceptance 6 says the team monitor alerts only on the team's members.
+  The agents' design had left permission prompts open, and the code sent them to
+  every team monitor in the repository. The options were to keep that broadcast,
+  or to send a permission prompt only to a coordinator who subscribed for that
+  member's team. Robert Capps wrote these words at 02:40:01 UTC as the note on a
+  decision-board approval, and approved this decision at 02:49:10 UTC: "alerts and
+  wakes only go to the coordinator. They do not broadcast to all team members in a
+  repo. An agent must be subscribed to the alert."
+- **Decision:** A permission prompt uses the same team roster as the other alerts.
+  It goes only to a subscriber that stored the member.
+- **Reason and scope:** Alerts and wakes go only to the coordinator. They do not
+  broadcast to all team members in a repository. An agent must be subscribed to
+  the alert. Scope is the daemon's permission-prompt delivery, the `koinon monitor`
+  usage, and the guide text for that command.
+- **Alternatives Considered:** Keep permission prompts for every team monitor in
+  the repository and record that exception. That lost because it broadcasts an
+  alert to sessions that did not subscribe for the member.
+
+**Grok auto-review permission dialog detection (#954).**
+
+- **Status and source:** No maintainer decision found. Agents' design within the 2026-12-06
+  sprint scope (`docs/sprints/2026-12-06-unattended-agents/decision.md`, Acceptance 4;
+  `chunks/04-grok.md`).
+- **Decision:** `grokDialog` in `internal/core/cycle_grok.go` recognizes both Grok auto-review
+  permission dialog forms (`Auto-review blocked this action` and `Auto-review can't approve
+  this action on its own`) with `L/H:select` footers (`2/3`, `2/4`), omitting the unnumbered
+  always-approve row from numbered `options` because Grok displays it without a digit, so the
+  pane watcher raises fixed-text `permission_prompt` alerts to subscribed team monitors
+  (`formatPaneAlertBody`, PROTOCOL.md).
+- **Reason and scope:** Grok auto-review dialogs previously went undetected by the team
+  monitor. Scope is `internal/core/cycle_grok.go`.
+
 ---
 
 ## 7. Statements this record does not adopt
@@ -603,3 +761,9 @@ current practice. This record remains a draft.
 | 2026-12-04 | Decision 5: record Robert Capps's 2026-12-04 20:58:00 UTC approval to ship the PR/CI, member-idle, and context-limit push wakes in this bundle, ending the 2026-12-03 07:59 deferral for these three monitors (#892) |
 | 2026-12-05 | Decision 5: record agents' design for persisted, lifetime-token-fenced push-monitor subscriptions (`settings` `monitor.subscriptions.v1`, schema 42, removal on `Store.deleteSession`) and deduplicated `pr_error` fetch notices (#941) |
 | 2026-12-05 | Decision 5: record best-effort push-monitor restore, including an unreadable `monitor.subscriptions.v1` row that stays unchanged and does not block registration or session deletion, and lazy mint of an empty `lifetime_token` on the next registration or monitor operation (#941) |
+| 2026-12-06 | Decision 5: record agents' design for a team monitor that stores its members and alerts only on them, at most one `member_idle` per member in five minutes, and for `koinon monitor reset` replacing only an unreadable `monitor.subscriptions.v1` row (#952, #946) |
+| 2026-12-07 | Decision 5: a delivery keeps a newer `member_idle` bound, and restore drops a bound later than the current time. A launch cohort stores a held address. The agents' design names the `members` argument rules (#952, #946) |
+| 2026-12-07 | Decision 5: record Robert Capps's decision-board approval that a permission prompt goes only to a subscriber that stored the member (#952, #946) |
+| 2026-12-07 | Decision 5: a roster address, and the address in a pane alert, is the one the session holds in its current repository (#952, #946) |
+| 2026-12-07 | Decision 5: a cancelled or busy roster read leaves an older subscription row; a session that cannot be read is still dropped. A maintainer session stays off the roster because the pane watcher already leaves it out (#952, #946) |
+| 2026-12-07 | Decision 1: record Robert Capps's decision-board approval for Grok unsent-wake `Enter`-only retries (up to 3 total attempts) and `C-u` clear, and agents' design for dimmed ghost-suggestion idle checks and `failed` (`pane_wake_unsent`) delivery recording with maintainer notice (#932); cite ADR 001 Decision 3 for Grok wake wording (#953); Decision 5: record `grokDialog` auto-review dialog detection (#954) |

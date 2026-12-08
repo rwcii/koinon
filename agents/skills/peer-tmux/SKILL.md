@@ -29,8 +29,7 @@ Match the maintainer-selected session, repository and running program. `pane_pid
 shell; look for the agent among its descendants. Match the exact native session's observed
 process and repository, and verify the prompt in a capture. Koinon's one daemon PID belongs to
 the daemon, not to an agent or a terminal. When several sessions share the repository, match
-the process and the prompt as well as the name or directory; when two panes still match, ask the
-maintainer which pane to use. MCP discovery gives the observed native sessions.
+the process and the prompt as well as the name or directory; when two panes still match, put a card on the decision board asking the maintainer which pane to use and continue independent work (PDR 005, Decision 5). MCP discovery gives the observed native sessions.
 
 Use discovery's participant address, role, holder flag and fresh naming result as context.
 A launched agent names its session after its held address, else its peer name; another agent
@@ -47,12 +46,18 @@ a holder change.
 
 Identify the target's family before typing: the agent process in the pane (`claude`, `codex`)
 and its input prompt in a capture. Then use that family's row; each family has its own syntax.
+The Grok, agy, OpenCode and DeepSeek reset and pickup cells follow Koinon's managed cycle
+(`koinon guide --agent FAMILY --section managed-cycle`, PDR 006); Grok, agy and OpenCode
+handoff cells use the installed `koinon-handoff` skill as a slash command.
 
 | Family | Handoff | Reset | Pickup |
 | --- | --- | --- | --- |
 | Claude | `/koinon-handoff` | `/clear` | `/koinon-pickup` |
 | Codex | `$koinon-handoff` | `/clear` | `$koinon-pickup` |
-| DeepSeek | not verified | not verified | not verified |
+| Grok | `/koinon-handoff` | `/new` | `/koinon-pickup` |
+| Antigravity (agy) | `/koinon-handoff` | `/clear` | `/koinon-pickup` |
+| OpenCode | `/koinon-handoff` | a new session through its own OpenCode server (the managed cycle does this; no pane command) | the `koinon-pickup` skill, run by the managed cycle |
+| DeepSeek | no pane command (`koinon install` writes `koinon-pickup` only) | a new harness session created by the managed cycle (no pane command; do not type a reset) | `/koinon-pickup`, sent by the managed cycle as the new session's prompt |
 
 `koinon install` writes the `koinon-` entries for the person; a project that adopted its own
 `handoff` or `pickup` can use that name instead. The guide's Team operations section has the
@@ -173,14 +178,14 @@ or continuing, as it was.
    the same host PID/start after the tool-call guard (30 seconds by default), or the same verified tmux
    server/pane after the former host ends, can replace the holder. The runtime retires and
    fences the predecessor. `holder_active` retries at the next native tool call after the
-   daemon wait. Report any other refusal and tell the maintainer when a dashboard holder
-   choice is needed; a fenced old thread stays fenced, including on `/resume`.
+   daemon wait. Report any other refusal and open a decision board card when a dashboard holder
+   choice is needed, then continue independent work (PDR 005, Decision 5); a fenced old thread stays fenced, including on `/resume`.
    Check the current work item and saved checkpoint before writing. A confirmed holder
    continues participant-owned claims with their existing generation and lease.
    Native-session claims keep their old owners until they expire or are released. Installed
    predecessors keep their own guidance.
 
-Capture after each stage and wait in bounded intervals when the peer is still working. Send each
+Capture after each stage and rely on push `monitor` team alerts for idle transitions when coordinated instead of polling (PDR 002, Decision 5). Send each
 stage after the previous one completes. When progress stalls, report the last completed stage;
 the saved handoff stays available for pickup.
 

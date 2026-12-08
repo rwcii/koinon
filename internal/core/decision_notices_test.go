@@ -57,8 +57,8 @@ func TestNoticeRoundTrip(t *testing.T) {
 	receiver := joinAs(t, b.d.store, "codex", "synthetic-notice-receiver", linkRepo(t, "recv"), "")
 	ctx := context.Background()
 	authorKey := Key{"claude", author.ID}
-	if _, err := a.d.store.DecisionCreate(ctx, authorKey, "N-1", DecisionFields{Title: ptr("Secret title text"), Kind: ptr("decision"),
-		Context: ptr("Secret context text."), Recipients: &[]string{receiver.Name + "@beta"}}, "n1", a.d.store.clock()+600); err != nil {
+	if _, err := a.d.store.DecisionCreate(ctx, authorKey, "N-1", fillCardChecks(DecisionFields{Title: ptr("Secret title text"), Kind: ptr("decision"),
+		Context: ptr("Secret context text."), Recipients: &[]string{receiver.Name + "@beta"}}), "n1", a.d.store.clock()+600); err != nil {
 		t.Fatal(err)
 	}
 	waitNotices(t, a.d.store, "N-1", 1)
@@ -128,8 +128,8 @@ func TestNoticeRecipientsResolveAtTheReceiver(t *testing.T) {
 	holder := joinAs(t, b.d.store, "codex", "synthetic-notice-holder", repo, "")
 	ctx := context.Background()
 	authorKey := Key{"claude", author.ID}
-	if _, err := a.d.store.DecisionCreate(ctx, authorKey, "H-1", DecisionFields{Title: ptr("Held"), Kind: ptr("decision"),
-		Recipients: &[]string{holder.Address + "@beta", "synthetic-nobody@beta", "maintainer@beta"}}, "h1", a.d.store.clock()+600); err != nil {
+	if _, err := a.d.store.DecisionCreate(ctx, authorKey, "H-1", fillCardChecks(DecisionFields{Title: ptr("Held"), Kind: ptr("decision"),
+		Recipients: &[]string{holder.Address + "@beta", "synthetic-nobody@beta", "maintainer@beta"}}), "h1", a.d.store.clock()+600); err != nil {
 		t.Fatal(err)
 	}
 	ns := waitNotices(t, a.d.store, "H-1", 3)
@@ -179,8 +179,8 @@ func TestNoticeEarlierReleaseThenUpgrade(t *testing.T) {
 	author := joinAs(t, a.d.store, "claude", "synthetic-notice-author", linkRepo(t, "author"), "")
 	receiver := joinAs(t, b.d.store, "codex", "synthetic-notice-receiver", linkRepo(t, "recv"), "")
 	ctx := context.Background()
-	if _, err := a.d.store.DecisionCreate(ctx, Key{"claude", author.ID}, "O-1", DecisionFields{Title: ptr("Old"), Kind: ptr("decision"),
-		Recipients: &[]string{receiver.Name + "@beta"}}, "o1", a.d.store.clock()+600); err != nil {
+	if _, err := a.d.store.DecisionCreate(ctx, Key{"claude", author.ID}, "O-1", fillCardChecks(DecisionFields{Title: ptr("Old"), Kind: ptr("decision"),
+		Recipients: &[]string{receiver.Name + "@beta"}}), "o1", a.d.store.clock()+600); err != nil {
 		t.Fatal(err)
 	}
 	deadline := time.Now().Add(20 * time.Second)
@@ -234,8 +234,8 @@ func TestNoticeLostAnswerAfterCommit(t *testing.T) {
 	b.d.link.mu.Unlock()
 	author := join(t, a.d.store, "claude", "synthetic-notice-author", "")
 	receiver := joinAs(t, b.d.store, "codex", "synthetic-notice-receiver", linkRepo(t, "recv"), "")
-	if _, err := a.d.store.DecisionCreate(context.Background(), Key{"claude", author.ID}, "L-1", DecisionFields{Title: ptr("Lost"), Kind: ptr("decision"),
-		Recipients: &[]string{receiver.Name + "@beta"}}, "l1", a.d.store.clock()+600); err != nil {
+	if _, err := a.d.store.DecisionCreate(context.Background(), Key{"claude", author.ID}, "L-1", fillCardChecks(DecisionFields{Title: ptr("Lost"), Kind: ptr("decision"),
+		Recipients: &[]string{receiver.Name + "@beta"}}), "l1", a.d.store.clock()+600); err != nil {
 		t.Fatal(err)
 	}
 	ns := waitNotices(t, a.d.store, "L-1", 1)
@@ -261,8 +261,8 @@ func TestNoticeWorkerIdleRace(t *testing.T) {
 	receiver := joinAs(t, b.d.store, "codex", "synthetic-notice-receiver", linkRepo(t, "recv"), "")
 	ctx := context.Background()
 	for i := 0; i < 24; i++ {
-		if _, err := a.d.store.DecisionCreate(ctx, Key{"claude", author.ID}, fmt.Sprintf("R-%d", i), DecisionFields{Title: ptr("Race"),
-			Kind: ptr("decision"), Recipients: &[]string{receiver.Name + "@beta"}}, fmt.Sprintf("r%d", i), a.d.store.clock()+600); err != nil {
+		if _, err := a.d.store.DecisionCreate(ctx, Key{"claude", author.ID}, fmt.Sprintf("R-%d", i), fillCardChecks(DecisionFields{Title: ptr("Race"),
+			Kind: ptr("decision"), Recipients: &[]string{receiver.Name + "@beta"}}), fmt.Sprintf("r%d", i), a.d.store.clock()+600); err != nil {
 			t.Fatal(err)
 		}
 		if i%5 == 0 {
@@ -342,8 +342,8 @@ func TestNoticeWaitsForADisconnectedComputer(t *testing.T) {
 	if err := b.d.remoteDisable(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.d.store.DecisionCreate(ctx, Key{"claude", author.ID}, "W-1", DecisionFields{Title: ptr("Wait"), Kind: ptr("decision"),
-		Recipients: &[]string{receiver.Name + "@beta"}}, "w1", a.d.store.clock()+600); err != nil {
+	if _, err := a.d.store.DecisionCreate(ctx, Key{"claude", author.ID}, "W-1", fillCardChecks(DecisionFields{Title: ptr("Wait"), Kind: ptr("decision"),
+		Recipients: &[]string{receiver.Name + "@beta"}}), "w1", a.d.store.clock()+600); err != nil {
 		t.Fatal(err)
 	}
 	time.Sleep(300 * time.Millisecond)
@@ -392,8 +392,8 @@ func TestNoticeAfterRemoteOffAndOn(t *testing.T) {
 		t.Fatal(err)
 	}
 	time.Sleep(100 * time.Millisecond)
-	if _, err := a.d.store.DecisionCreate(ctx, Key{"claude", author.ID}, "G-1", DecisionFields{Title: ptr("Generation"), Kind: ptr("decision"),
-		Recipients: &[]string{receiver.Name + "@beta"}}, "g1", a.d.store.clock()+600); err != nil {
+	if _, err := a.d.store.DecisionCreate(ctx, Key{"claude", author.ID}, "G-1", fillCardChecks(DecisionFields{Title: ptr("Generation"), Kind: ptr("decision"),
+		Recipients: &[]string{receiver.Name + "@beta"}}), "g1", a.d.store.clock()+600); err != nil {
 		t.Fatal(err)
 	}
 	waitNotices(t, a.d.store, "G-1", 1)

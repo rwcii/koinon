@@ -182,41 +182,24 @@ func TestGrokExactCheckFactsRejectUnapprovedShapes(t *testing.T) {
 	}
 }
 
-func TestGrokPermissionNoteOffersExactRules(t *testing.T) {
-	empty := GrokPermissionNote(AgyCheckFacts{})
-	const plain = "Grok takes its rules at launch: koinon grok --allow 'MCPTool(koinon__*)'. Also allow Bash(koinon review-worktree *), Bash(git worktree prune) and Bash(git worktree list). No file was changed."
-	if empty != plain {
-		t.Fatalf("empty note: %q", empty)
-	}
-	note := GrokPermissionNote(AgyCheckFacts{commands: []string{"gofmt -l .", "go test ./..."}})
-	for _, want := range []string{
-		"Grok takes its rules at launch: koinon grok --allow 'MCPTool(koinon__*)'",
-		"--allow 'Bash(gofmt -l [.])'",
-		"--allow 'Bash(go test ./..[.])'",
-		"No file was changed.",
-	} {
-		if !strings.Contains(note, want) {
-			t.Fatalf("note %q lacks %q", note, want)
-		}
-	}
-	if strings.Contains(note, "Bash(gofmt -l .)") || strings.Contains(note, "Bash(go *)") {
-		t.Fatalf("note offers a prefix: %q", note)
-	}
-}
-
 func TestGrokGuideDocumentsWholeCommandRules(t *testing.T) {
 	var guide strings.Builder
 	if err := Guide("grok", &guide); err != nil {
 		t.Fatal(err)
 	}
 	text := guide.String()
-	for _, want := range []string{"Bash(go test ./..[.])", "Bash(gofmt -l [.])", "1.0.100", "writes no permission file"} {
+	for _, want := range []string{"Bash(go test ./..[.])", "Bash(gofmt -l [.])", "1.0.100", "config.toml", "write no deny rule"} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("guide lacks %q", want)
 		}
 	}
 	if strings.Contains(text, "Bash(go *)") || strings.Contains(text, "Bash(gofmt -l .)") {
 		t.Fatal("guide offers a prefix rule")
+	}
+	for _, rule := range GrokDefaultPermissions {
+		if !strings.Contains(text, `  "`+rule+`",`) {
+			t.Errorf("guide does not list default rule %s", rule)
+		}
 	}
 }
 

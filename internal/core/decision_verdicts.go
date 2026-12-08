@@ -64,15 +64,39 @@ const decisionVerdictsTableV26 = `
 		note TEXT NOT NULL, created_at INTEGER NOT NULL, snapshot TEXT NOT NULL,
 		superseded_at INTEGER NOT NULL DEFAULT 0)`
 
+// shownReviewKey is the context key of the review a dashboard verdict form showed.
+type shownReviewKey struct{}
+
 // DecisionSnapshot is the text that the maintainer saw when giving a verdict.
 type DecisionSnapshot struct {
 	Title string `json:"title"`
 	// Where is the item's where text, kept since #536 for the repository record; an older
 	// snapshot has none.
-	Where          string   `json:"where,omitempty"`
-	Context        string   `json:"context"`
-	Recommendation string   `json:"recommendation"`
-	Commands       []string `json:"commands"`
+	Where          string         `json:"where,omitempty"`
+	Context        string         `json:"context"`
+	Recommendation string         `json:"recommendation"`
+	Commands       []string       `json:"commands"`
+	Changes        string         `json:"changes,omitempty"`
+	Review         DecisionReview `json:"review,omitempty"`
+}
+
+// MarshalJSON omits an empty review. encoding/json keeps a struct when omitempty is set.
+func (s DecisionSnapshot) MarshalJSON() ([]byte, error) {
+	type snapshot struct {
+		Title          string          `json:"title"`
+		Where          string          `json:"where,omitempty"`
+		Context        string          `json:"context"`
+		Recommendation string          `json:"recommendation"`
+		Commands       []string        `json:"commands"`
+		Changes        string          `json:"changes,omitempty"`
+		Review         *DecisionReview `json:"review,omitempty"`
+	}
+	out := snapshot{Title: s.Title, Where: s.Where, Context: s.Context, Recommendation: s.Recommendation, Commands: s.Commands, Changes: s.Changes}
+	if s.Review != (DecisionReview{}) {
+		review := s.Review
+		out.Review = &review
+	}
+	return json.Marshal(out)
 }
 
 // DecisionDelivery is one recipient's delivery record of a verdict. It records delivery and
@@ -190,11 +214,22 @@ func recordedVerdict(verdict string) bool {
 func verdictNoticeBody(reference, verdict string, id int64) string {
 	switch verdict {
 	case "acknowledged":
-		return fmt.Sprintf("Fyi item %s was acknowledged (%d). Read it with decision_get; it holds no decision to record.", reference, id)
+		return fmt.Sprintf("Fyi item %s was acknowledged (%d). Read it with decision_get; it holds no decision to record. Acknowledge it with decision_ack.", reference, id)
 	case "feedback":
-		return fmt.Sprintf("Item %s has the maintainer's feedback (%d) and is returned to its author. Read it with decision_get, then change the item into a new revision with decision_edit or withdraw it with decision_withdraw.", reference, id)
+		return fmt.Sprintf("Item %s has the maintainer's feedback (%d) and is returned to its author. Read it with decision_get, then change the item into a new revision with decision_edit or withdraw it with decision_withdraw. Acknowledge it with decision_ack.", reference, id)
 	}
-	return fmt.Sprintf("Decision %s has a verdict (%d). Read it with decision_get; its record field says how to record the decision in the repository.", reference, id)
+	next := ""
+	switch verdict {
+	case "approved":
+		next = " It is approved: acknowledge it with decision_ack. The item's author does the work that its approved revision recommends, runs its command and closes the item with decision_close (PDR 005, Decision 5)."
+	case "declined":
+		next = " It is declined: do not do the action that it recommends, and acknowledge it with decision_ack."
+	case "completed":
+		next = " The maintainer completed the task: continue the work that waited for it, and acknowledge it with decision_ack."
+	case "dismissed":
+		next = " Acknowledge it with decision_ack."
+	}
+	return fmt.Sprintf("Decision %s has a verdict (%d). Read it with decision_get; its record field says how to record the decision in the repository.", reference, id) + next
 }
 
 // verdictMessageBody is the verdict message: the notice, then, for a verdict with an entry, the
@@ -316,6 +351,10 @@ func (s *Store) DecisionVerdict(ctx context.Context, reference string, revision 
 		return DecisionVerdict{}, tx.operationRefusal(WorkRefusal{Code: "stale_revision", Message: "the decision item changed after the page showed it",
 			Details: map[string]any{"current_revision": item.Revision}})
 	}
+	if shown, ok := ctx.Value(shownReviewKey{}).(DecisionReview); ok && shown != item.Review {
+		return DecisionVerdict{}, tx.operationRefusal(WorkRefusal{Code: "stale_revision", Message: "the decision item's review changed after the page showed it",
+			Details: map[string]any{"current_revision": item.Revision}})
+	}
 	// A signed verdict names the snapshot that its client showed (Decision 2.2 of the signed
 	// maintainer contract): the target refuses a verdict for other text than it holds.
 	if a := signedOf(ctx); a != nil && a.snapshot != shownSnapshot(reference, item) {
@@ -338,7 +377,7 @@ func (s *Store) DecisionVerdict(ctx context.Context, reference string, revision 
 			return DecisionVerdict{}, workError("hidden_command", "a stored command is hidden; the item cannot be approved as displayed")
 		}
 	}
-	snapshot, _ := json.Marshal(DecisionSnapshot{Title: item.Title, Where: item.Where, Context: item.Context, Recommendation: item.Recommendation, Commands: item.Commands})
+	snapshot, _ := json.Marshal(DecisionSnapshot{Title: item.Title, Where: item.Where, Context: item.Context, Recommendation: item.Recommendation, Commands: item.Commands, Changes: item.Changes, Review: item.Review})
 	// A signed verdict records its signer from this computer's authorization (Decision 7).
 	var signerUser, signerKey, signerClient string
 	if a := signedOf(ctx); a != nil {
@@ -366,7 +405,7 @@ func (s *Store) DecisionVerdict(ctx context.Context, reference string, revision 
 		return DecisionVerdict{}, tx.fail(err)
 	}
 	result := DecisionVerdict{ID: verdictID, Revision: revision, Verdict: verdict, Note: note, At: now,
-		Snapshot: DecisionSnapshot{Title: item.Title, Where: item.Where, Context: item.Context, Recommendation: item.Recommendation, Commands: item.Commands}}
+		Snapshot: DecisionSnapshot{Title: item.Title, Where: item.Where, Context: item.Context, Recommendation: item.Recommendation, Commands: item.Commands, Changes: item.Changes, Review: item.Review}}
 	if signerUser != "" {
 		result.Signer = &VerdictSigner{User: signerUser, Client: signerClient, KeyID: signerKey}
 	}
@@ -894,9 +933,9 @@ const (
 )
 
 // authorParticipantOf returns the caller's participant identity, or "" for a plain peer.
-func authorParticipantOf(ctx context.Context, tx *sql.Tx, caller Key) (string, error) {
+func authorParticipantOf(ctx context.Context, q querier, caller Key) (string, error) {
 	var identity string
-	err := tx.QueryRowContext(ctx, `SELECT `+participantIdentity+` FROM sessions s WHERE s.family=? AND s.id=? AND `+participantSession,
+	err := q.QueryRowContext(ctx, `SELECT `+participantIdentity+` FROM sessions s WHERE s.family=? AND s.id=? AND `+participantSession,
 		caller.Family, caller.ID).Scan(&identity)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil

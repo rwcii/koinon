@@ -62,7 +62,7 @@ fi
 ```
 
 Use the cycle's named file, or else the newest timestamped file; with no snapshot,
-ask the maintainer what to resume. Start with `progress.md` if <= 4096 bytes; if missing,
+put a card on the decision board that asks the maintainer what to resume. Start with `progress.md` if <= 4096 bytes; if missing,
 unreadable or oversized, use the snapshot and say why. Reconcile an older note with the
 snapshot and check a newer or different note against live state. Read Goal, Blockers and
 tasks, Next steps, Maintainer direction, Judgements in force and My proposals not
@@ -101,7 +101,7 @@ Acknowledge only handled messages. Carry unread cursors and pending work into th
   on an older daemon, check named references and report summary reads unverified with the
   reason. After the report, recover remaining pages and complete or close approved items.
 - Read one `decision_pending` page with `summary: true` and `limit: 5` (CLI:
-  `koinon decision pending --summary --limit 5`). Carry unhandled deliveries forward and
+  `koinon decision pending --as FAMILY:ID --summary --limit 5`). Carry unhandled deliveries forward and
   ack after handling; if unavailable, report unverified with the reason.
 - Use `decision_get` only for handoff-named cards (WDR 005, Decision 5). Record
   active decision/task revisions as waiting; report approved, returned, reopened,
