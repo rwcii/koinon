@@ -133,9 +133,10 @@ store moves to schema 43 to store card `changes` and `review` fields.
   Other sessions are not changed. The new read-only route `POST /v1/sessions/registered`
   serves the hooks. The catalog guidance block for a project's `AGENTS.md` adds the board rule. Upgrade: `koinon install` does not add the hooks to a family that is already
   set up for Koinon (#963). Run `koinon setup FAMILY` once for each of `claude`, `codex`,
-  `grok` and `agy` that you already set up; leave out a family that you do not use with
-  Koinon, because setup also adds the Koinon server to it. Codex then asks you to trust its
-  new hook.
+  `grok`, `agy`, and `opencode` that you already set up (OpenCode also updates its
+  `plugins/koinon-identity.js` plugin for the `question` hook); leave out a family that you do
+  not use with Koinon, because setup also adds the Koinon server to it. Codex then asks you
+  to trust its new hook.
 - A team monitor stores the members it watches: peer names or participant addresses given
   to `koinon monitor team start`, or the sessions that share the subscriber's launch ID
   when none are named. A session in that list that holds a participant address is
@@ -185,9 +186,9 @@ To upgrade from v0.13.9:
    binary and the same state directory.
 4. Run `koinon status` and confirm v0.13.10 and schema 43. Run `koinon install --plan` to
    check for remaining setup steps. Use the same state directory if it is customized.
-5. Run `koinon setup FAMILY` once for each of `claude`, `codex`, `grok`, and `agy` that you
-   already set up to install the question-tool hooks (#957, #963); leave out any family you
-   do not use with Koinon.
+5. Run `koinon setup FAMILY` once for each of `claude`, `codex`, `grok`, `agy`, and `opencode`
+   that you already set up to install the question-tool hooks and updated OpenCode plugin
+   (#957, #963); leave out any family you do not use with Koinon.
 
 Upgrade notes:
 

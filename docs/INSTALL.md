@@ -1065,11 +1065,11 @@ preserves this state-root configuration along with other retained state.
 2. Copy the entire state directory, including any SQLite sidecar files, to a new directory
    inside a private backup directory you own. Use `cp -a` to preserve modes. Use storage
    outside shared or synced folders. Name the backup for the schema in use before the
-   upgrade. For the schema 41 store that v0.13.8 uses, and the default state location:
+   upgrade. For the schema 42 store that v0.13.9 uses, and the default state location:
 
    ```sh
    umask 077
-   backup=$(mktemp -d "$HOME/koinon-schema41.XXXXXX")
+   backup=$(mktemp -d "$HOME/koinon-schema42.XXXXXX")
    cp -a "${XDG_STATE_HOME:-$HOME/.local/state}/koinon/go" "$backup/state"
    ```
 
@@ -1091,7 +1091,7 @@ undoes revocations saved after that time.
 Before the first start of the release you return to, move any restored `remote-dashboard.json` and
 `dashboard-address.json` out of the restored state directory and keep them private. This
 keeps both optional listeners off during recovery. Start that release against the restored
-state. For a rollback to v0.13.8, that release is v0.13.8 and the backup is the schema 41
+state. For a rollback to v0.13.9, that release is v0.13.9 and the backup is the schema 42
 copy. Run `koinon remote disable` to end restored remote logins and set a new password with
 `koinon maintainer secret set`. Reapply post-backup key changes and revocations before
 reconfiguring either listener.
