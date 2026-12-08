@@ -1573,7 +1573,7 @@ func (s *Store) cycleTargetFromPage(ctx context.Context, c cycleRow, page *dashb
 	if c.Family == "deepseek" {
 		t.Pickup = deepSeekPickupEntry()
 	}
-	t.Holds = sess.HoldsAddress
+	t.Holds = pin.holdsAlias
 	switch c.State {
 	case cycleReady, cycleClearIntent, cycleClearReceived:
 		t.ReadyAt = c.CreatedAt

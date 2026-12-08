@@ -659,7 +659,9 @@ func (s *Store) hasPendingWakes(ctx context.Context) bool {
 	var pending int
 	err := s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM messages m JOIN sessions s
 		ON s.family=m.recipient_family AND s.id=m.recipient_id
-		WHERE s.retired_at=0 AND `+unhandled+` AND m.delivery_state IN ('waiting','uncertain','notified'))`).Scan(&pending)
+		WHERE s.retired_at=0 AND s.expires_at>? AND s.family!='maintainer'
+		AND `+unhandled+` AND m.delivery_state IN ('waiting','uncertain','notified'))`,
+		s.now().UnixMilli()).Scan(&pending)
 	return err != nil || pending != 0
 }
 

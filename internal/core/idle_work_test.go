@@ -99,6 +99,30 @@ func TestIdleDaemonWork(t *testing.T) {
 	}
 }
 
+func TestHasPendingWakesIgnoresMaintainerAndExpiredSessions(t *testing.T) {
+	ctx := context.Background()
+	s, err := openStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+
+	sender := join(t, s, "codex", "synth-maint-sender", "")
+	expired := join(t, s, "codex", "synth-expired-receiver", "")
+	if _, err := s.Send(ctx, Key{sender.Family, sender.ID}, "maintainer", "maintainer notice"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Send(ctx, Key{sender.Family, sender.ID}, expired.Name, "to expired"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.ExecContext(ctx, `UPDATE sessions SET expires_at=1 WHERE family=? AND id=?`, expired.Family, expired.ID); err != nil {
+		t.Fatal(err)
+	}
+	if s.hasPendingWakes(ctx) {
+		t.Fatal("hasPendingWakes returned true for unread maintainer and expired-session messages")
+	}
+}
+
 func TestWakeSignalWakesIdleLoopImmediately(t *testing.T) {
 	ctx := context.Background()
 	s, err := openStore(t.TempDir())
