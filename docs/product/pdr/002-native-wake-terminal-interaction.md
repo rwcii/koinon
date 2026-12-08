@@ -562,6 +562,20 @@ A cycled agent resumes with its participant address, claims and handoff.
        takes 60–120 seconds across two confirming captures; fallback limit-dialog and
        unchanged-output checks can lag up to 60 seconds), accepted because Claude's primary
        waits arrive via hooks. Scope is `internal/core/pane_watch.go`.
+     - **Status and source (60-second pane-proof cache, #959 — agents' design):** No maintainer
+       decision found. Agents' design within the 2026-12-06 sprint Cost scope
+       (`docs/sprints/2026-12-06-unattended-agents/decision.md`, Acceptance 7;
+       `docs/sprints/2026-12-06-unattended-agents/definition-of-done.md`, Cost;
+       `chunks/07-cpu.md`).
+     - **Design and reason:** The options considered were proving the pane via process-table
+       and tmux ancestry walks before every 5-second capture, caching proofs indefinitely for
+       a session's lifetime, or caching a verified proof for 60 seconds (`paneProofCacheTTL`).
+       Re-proving every 5 seconds added repeated process-table scans and tmux queries for idle
+       members, while an unbounded cache risked capturing a reused pane after a host exit. The
+       watcher therefore reuses a verified proof for up to 60 seconds and invalidates it
+       immediately when `hostEnded` reports the host exited (when `hostStart > 0`), when the
+       member's recorded pane/host changes, or when a capture fails. Scope is
+       `internal/core/pane_watch.go`.
   3. Member idle (`busy -> idle`), context-limit threshold crossing (without an active managed
      cycle), and host-side GitHub PR/CI check state transitions (`POST /v1/monitor`, `monitor`
      MCP tool, `koinon monitor`) use the same push-wake pipeline. PR notices use a

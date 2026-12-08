@@ -239,11 +239,14 @@ func (s *Store) rearm(k Key) {
 // enters pickup and a prompt is answered. Each input is preceded by its recorded intent,
 // and holds wake.mu, so no pane wake interleaves with it.
 func (s *Store) cycleStep(ctx context.Context) error {
+	s.activeCycles.Store(false)
 	cycles, err := cyclesWhere(ctx, s.db, activeCycle+` ORDER BY created_at`)
 	if err != nil {
 		return err
 	}
-	s.activeCycles.Store(len(cycles) > 0)
+	if len(cycles) > 0 {
+		s.activeCycles.Store(true)
+	}
 	s.paneSeen.keep(cycles)
 	s.compactChoices.keep(cycles)
 	s.cycleWork.keep(cycles)

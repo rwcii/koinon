@@ -555,3 +555,35 @@ func TestClassifyGrokPaneDetectsAutoReviewDialogs(t *testing.T) {
 		})
 	}
 }
+
+func TestClaudeSkippedTickDoesNotClearVisibleDialogAlert(t *testing.T) {
+	f := newPaneWatchFixture(t, "claude")
+	ctx := context.Background()
+
+	prompt := "Do you want to proceed?\n❯ 1. Yes\n  2. No\nEsc to cancel\n"
+	f.setScreen("%2", prompt)
+	// Simulate stale activity=busy reported just before the permission dialog opened.
+	if err := f.s.Observe(ctx, Observation{
+		Caller:   f.member,
+		Activity: &ObservedValue{Source: "claude_registry", At: f.now.UnixMilli(), State: "busy"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.s.ReportHookPaneAlert(ctx, f.member, paneAlertPermission, "permission prompt", "ev-1"); err != nil {
+		t.Fatal(err)
+	}
+	if got := len(f.coordAlerts(t)); got != 1 {
+		t.Fatalf("expected 1 initial hook alert, got %d", got)
+	}
+
+	// Skipped tick (5s later, well inside 60s fallback window) with stale busy must NOT clear the alert.
+	f.now = f.now.Add(paneWatchInterval)
+	f.s.paneWatchStep(ctx)
+
+	// Next fallback capture (60s later) seeing the same unanswered prompt must NOT send a duplicate alert.
+	f.now = f.now.Add(60 * time.Second)
+	f.s.paneWatchStep(ctx)
+	if got := len(f.coordAlerts(t)); got != 1 {
+		t.Fatalf("expected 1 deduplicated alert across skipped tick and fallback capture, got %d", got)
+	}
+}

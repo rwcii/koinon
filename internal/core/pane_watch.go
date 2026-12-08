@@ -232,12 +232,6 @@ func (s *Store) paneWatchStep(ctx context.Context) {
 			var obs paneObservation
 			hookFamily := paneWatchReportsByHook(member.key.Family)
 			if hookFamily && !s.shouldCaptureHookFallback(member.key, now) {
-				session := Session{Family: member.key.Family, ID: member.key.ID, State: "active", WakeTarget: json.RawMessage(member.wakeTarget)}
-				view := s.sessionObservations(ctx, session)["activity"]
-				if view.Value != nil && view.Value.State == "busy" {
-					s.clearPaneAlert(member.key, paneAlertPermission)
-					s.clearPaneAlert(member.key, paneAlertLimitDialog)
-				}
 				continue
 			}
 			raw, err := s.captureWatchedPane(ctx, member)
