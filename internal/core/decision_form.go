@@ -20,7 +20,7 @@ const (
 	CardWhereForm = "For a GitHub merge-only card, use OWNER/REPO#PR->BASE@FULLHEAD in Where. " +
 		"For an item card covering pushes and its merge, use OWNER/REPO:refs/heads/WORK-BRANCH->BASE for a future PR or OWNER/REPO:refs/heads/WORK-BRANCH#PR->BASE for a numbered PR. " +
 		"For a non-force push of the item's own work branch, use OWNER/REPO:refs/heads/WORK-BRANCH. " +
-		"An exact destination lease adds @FULLHEAD: OWNER/REPO:refs/heads/BRANCH@FULLHEAD."
+		"An exact destination lease adds @DESTINATION_SHA: OWNER/REPO:refs/heads/BRANCH@DESTINATION_SHA."
 	CardContextForm = "On a decision card, at most 2500 characters: a short list of facts. Each item has one " +
 		"fact, its source (a file and line, a record, a pull request or a report) and the date you checked it. " +
 		"When the card changes an earlier direction of the maintainer, the first item names that direction and " +

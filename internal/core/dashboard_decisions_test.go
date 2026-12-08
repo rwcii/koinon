@@ -969,12 +969,13 @@ func TestDecisionBoardShowsChangesReviewAndPrior(t *testing.T) {
 	if strings.Contains(cardOf(t, body, "FYI-1"), "not reviewed") {
 		t.Fatal("an fyi card says it is not reviewed")
 	}
-	review := DecisionReview{By: peer.Name, Revision: 1, Result: "The facts match the code."}
-	if _, err := d.store.DecisionEdit(ctx, key, "NEW-1", 1, DecisionFields{Review: &review}); err != nil {
+	reader := join(t, d.store, "codex", "synthetic-board-reader", "")
+	review := DecisionReview{By: reader.Name, Revision: 1, Result: "The facts match the code."}
+	if _, err := d.store.DecisionEdit(ctx, Key{reader.Family, reader.ID}, "NEW-1", 1, DecisionFields{Review: &review}); err != nil {
 		t.Fatal(err)
 	}
 	reviewed := cardOf(t, dashboardDo(t, d, "GET", "/dashboard/decisions", client.cookie, nil, nil).body, "NEW-1")
-	if strings.Contains(reviewed, "not reviewed") || !strings.Contains(reviewed, peer.Name+" reviewed revision 1: The facts match the code.") {
+	if strings.Contains(reviewed, "not reviewed") || !strings.Contains(reviewed, reader.Name+" reviewed revision 1: The facts match the code.") {
 		t.Fatalf("reviewed card: %s", reviewed)
 	}
 }

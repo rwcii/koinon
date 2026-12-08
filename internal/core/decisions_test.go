@@ -662,13 +662,19 @@ func TestDecisionCardChecks(t *testing.T) {
 	if err != nil || got.Context != "" || got.Changes != "" || got.Review != (DecisionReview{}) {
 		t.Fatalf("fyi: %+v %v", got, err)
 	}
-	full := DecisionReview{By: session.Name, Revision: 1, Result: "The facts match the code."}
+	authorReview := DecisionReview{By: session.Name, Revision: 1, Result: "The facts match the code."}
 	changes := ptr("WDR 013.2\ndocs/sprints/2026-12-06-unattended-agents/chunks/03-cards.md")
-	if err := create("C-OK", DecisionFields{Title: title, Kind: decision, Context: fact, Changes: changes, Review: &full}); err != nil {
+	wantRefusal(create("C-OK", DecisionFields{Title: title, Kind: decision, Context: fact, Changes: changes, Review: &authorReview}),
+		"invalid_request", "the author does not review their own card")
+	reader := join(t, s, "codex", "synthetic-card-reader", "")
+	readerKey := Key{reader.Family, reader.ID}
+	full := DecisionReview{By: reader.Name, Revision: 1, Result: "The facts match the code."}
+	madeOK := mustCreate(t, s, caller, "C-OK", DecisionFields{Title: title, Kind: decision, Context: fact, Changes: changes})
+	if _, err := s.DecisionEdit(ctx, readerKey, "C-OK", madeOK.Revision, DecisionFields{Review: &full}); err != nil {
 		t.Fatal(err)
 	}
 	got, err = s.DecisionGet(ctx, caller, "C-OK")
-	if err != nil || got.Changes != *changes || got.Review != full {
+	if err != nil || got.Changes != *changes || got.Review != full || got.Revision != madeOK.Revision {
 		t.Fatalf("reviewed: %+v %v", got, err)
 	}
 	made := mustCreate(t, s, caller, "C-EDIT", DecisionFields{Title: title, Kind: decision})
@@ -681,7 +687,10 @@ func TestDecisionCardChecks(t *testing.T) {
 	if _, err := s.DecisionEdit(ctx, caller, "C-FYI", 1, DecisionFields{Kind: decision}); refusalCode(err) != "context_required" {
 		t.Fatalf("fyi to decision: %v", err)
 	}
-	reviewed := mustCreate(t, s, caller, "C-STALE", DecisionFields{Title: title, Kind: decision, Review: &full})
+	reviewed := mustCreate(t, s, caller, "C-STALE", DecisionFields{Title: title, Kind: decision})
+	if _, err := s.DecisionEdit(ctx, readerKey, "C-STALE", reviewed.Revision, DecisionFields{Review: &full}); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := s.DecisionEdit(ctx, caller, "C-STALE", reviewed.Revision, DecisionFields{Recommendation: ptr("A different design.")}); err != nil {
 		t.Fatal(err)
 	}
@@ -707,26 +716,31 @@ func TestDecisionReviewEditKeepsVerdict(t *testing.T) {
 	s, _ := testStore(t)
 	session := join(t, s, "claude", "synthetic-review-edit", "")
 	caller := Key{session.Family, session.ID}
+	reader := join(t, s, "codex", "synthetic-review-reader", "")
+	readerKey := Key{reader.Family, reader.ID}
 	ctx := context.Background()
 	commands := []string{"make check"}
 	made := mustCreate(t, s, caller, "R-1", DecisionFields{Title: ptr("Keep the verdict"), Kind: ptr("decision"), Commands: &commands, Recommendation: ptr("Keep it.")})
 	mustVerdict(t, s, "R-1", made.Revision, "approved")
-	review := DecisionReview{By: session.Name, Revision: made.Revision, Result: "The facts match the code."}
-	edited, err := s.DecisionEdit(ctx, caller, "R-1", made.Revision, DecisionFields{Review: &review})
+	review := DecisionReview{By: reader.Name, Revision: made.Revision, Result: "The facts match the code."}
+	if _, err := s.DecisionEdit(ctx, caller, "R-1", made.Revision, DecisionFields{Review: &review}); refusalCode(err) != "invalid_request" {
+		t.Fatalf("author review: %v", err)
+	}
+	edited, err := s.DecisionEdit(ctx, readerKey, "R-1", made.Revision, DecisionFields{Review: &review})
 	if err != nil {
 		t.Fatal(err)
 	}
 	got, err := s.DecisionGet(ctx, caller, "R-1")
 	if err != nil || got.State != "in_progress" || got.Verdict == nil || got.Verdict.Verdict != "approved" || got.Verdict.SupersededAt != 0 ||
-		got.Review != review || got.Revision != edited.Revision {
+		got.Verdict.Revision != made.Revision || got.Review != review || got.Revision != made.Revision || edited.Revision != made.Revision {
 		t.Fatalf("review edit: %+v %v", got, err)
 	}
 	raw, err := json.Marshal(got.Verdict.Snapshot)
 	if err != nil || strings.Contains(string(raw), `"review"`) {
 		t.Fatalf("empty review in snapshot: %s %v", raw, err)
 	}
-	stale := DecisionReview{By: session.Name, Revision: made.Revision, Result: "Read the old text."}
-	if _, err := s.DecisionEdit(ctx, caller, "R-1", got.Revision, DecisionFields{Recommendation: ptr("A different design."), Review: &stale}); refusalCode(err) != "invalid_request" {
+	stale := DecisionReview{By: reader.Name, Revision: made.Revision, Result: "Read the old text."}
+	if _, err := s.DecisionEdit(ctx, readerKey, "R-1", got.Revision, DecisionFields{Recommendation: ptr("A different design."), Review: &stale}); refusalCode(err) != "invalid_request" {
 		t.Fatalf("stale review revision: %v", err)
 	}
 	if _, err := s.DecisionEdit(ctx, caller, "R-1", got.Revision, DecisionFields{Commands: &[]string{"git push --force origin HEAD"}}); err != nil {
@@ -759,14 +773,17 @@ func TestDecisionReviewEditKeepsVerdict(t *testing.T) {
 	if err != nil || len(got.Prior) != decisionPriorCount || got.Prior[0].Reference != "P-1" || got.Prior[decisionPriorCount-1].Reference != fmt.Sprintf("P-%d", decisionPriorCount) {
 		t.Fatalf("prior cap: %+v %v", got.Prior, err)
 	}
-	reviewed := mustCreate(t, s, caller, "R-SNAP", DecisionFields{Title: ptr("Reviewed"), Kind: ptr("decision"), Review: &review})
-	mustVerdict(t, s, "R-SNAP", reviewed.Revision, "approved")
+	reviewedCard := mustCreate(t, s, caller, "R-SNAP", DecisionFields{Title: ptr("Reviewed"), Kind: ptr("decision")})
+	if _, err := s.DecisionEdit(ctx, readerKey, "R-SNAP", reviewedCard.Revision, DecisionFields{Review: &review}); err != nil {
+		t.Fatal(err)
+	}
+	mustVerdict(t, s, "R-SNAP", reviewedCard.Revision, "approved")
 	got, err = s.DecisionGet(ctx, caller, "R-SNAP")
 	if err != nil || got.Verdict == nil {
 		t.Fatalf("reviewed card: %+v %v", got, err)
 	}
 	raw, err = json.Marshal(got.Verdict.Snapshot)
-	if err != nil || !strings.Contains(string(raw), `"review":{"by":"`+session.Name+`","revision":1,"result":"The facts match the code."}`) {
+	if err != nil || !strings.Contains(string(raw), `"review":{"by":"`+reader.Name+`","revision":1,"result":"The facts match the code."}`) {
 		t.Fatalf("reviewed snapshot: %s %v", raw, err)
 	}
 }

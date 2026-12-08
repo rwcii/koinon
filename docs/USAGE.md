@@ -457,8 +457,9 @@ decisions the card changes, or `none`, and is required on a decision or task car
 is the reviewer's peer name, the reviewed revision and the result; an empty review is not
 reviewed. A partial review is not reviewed. An edit that changes the card text or its
 commands, and does not set a complete review, clears the stored review. A review edit that
-sets no other field does not reopen the card. `review.revision` names the revision of the
-text that was read. The literal `none` is not an earlier card. `prior` returns at most 16
+sets no other field does not reopen the card or change its revision. `review.by` is the
+caller's peer name, and the author does not review their own card. `review.revision` names
+the revision of the text that was read. The literal `none` is not an earlier card. `prior` returns at most 16
 approved recommendations.
 A decision or task card that leaves its recipients out and has none also gets a note, because
 its verdict reaches only its author; an empty list (`recipients: []` in the tool,
@@ -513,7 +514,8 @@ the verdicts it has not acknowledged. Use MCP `summary: true` or CLI `--summary`
 list verdict references and status without card text. When the approved work is done, the agent closes the
 item with `decision_close` (`koinon decision close --reference REF --if-revision N --key KEY
 --deadline UNIX_SECONDS`), which archives it. An agent edit of a decided item reopens it for a
-new verdict; `decision_history` pages every verdict with its snapshot.
+new verdict, except an edit that sets only `review`: that edit keeps the verdict, the state and
+the revision. `decision_history` pages every verdict with its snapshot.
 
 The agent that handles a verdict records the decision, except an fyi acknowledgement, which
 holds no decision (#623). It puts the decision into the ADR, PDR, WDR or sprint document that

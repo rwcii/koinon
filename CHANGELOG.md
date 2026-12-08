@@ -13,14 +13,15 @@ into a dated release section when promoted to `main`.
   An edit that does not set `context` or `changes` can still change a card from before schema 43.
   A partial review is not reviewed. An edit that changes the card text or its commands, and
   does not set a complete review, clears the stored review. A review edit that sets no other
-  field does not supersede a verdict or reopen the card. `review.revision` names the revision
-  of the text that was read. The literal `none` is not an earlier card. `prior` returns at
+  field does not supersede a verdict, reopen the card, or change its revision, so an
+  approved command still runs. `review.by` is the caller's peer name, and the author does
+  not review their own card. `review.revision` names the revision of the text that was read. The literal `none` is not an earlier card. `prior` returns at
   most 16 approved recommendations, and references in `changes` may be separated by spaces.
   A verdict snapshot includes `changes` and, when a review is stored, `review`. A get
   over the link leaves `prior` empty. A retry of a request stored before schema 43 still
   returns its first result. Recipient rules stay PDR 007 Decision 4 (#805): a decision or task
   card that leaves recipients out gets a form note, and an explicit empty list is stored empty.
-  The `where` form text names the non-force work-branch push and the `@FULLHEAD` lease.
+  The `where` form text names the non-force work-branch push and the `@DESTINATION_SHA` lease.
   The commands description says an approved command runs with `koinon verdict exec`.
   The store moves to schema 43.
   Upgrade from schema 42 adds the four columns with empty defaults, so existing cards stay

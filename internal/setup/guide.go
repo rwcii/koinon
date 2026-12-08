@@ -152,7 +152,8 @@ options can follow at the end, under **Other options:**.
 - Review: the reviewer's peer name, the reviewed card revision and the result. Empty, or only
   some of those, means not reviewed. An edit that changes the card text or its commands, and
   does not set a complete review, clears the stored review. A review edit that sets no other
-  field does not reopen the card. File the card at once, then set review with
+  field does not reopen the card or change its revision. review.by is the caller's peer name,
+  and the author does not review their own card. File the card at once, then set review with
   decision_edit after the cold read. review.revision names the revision of the text that
   was read.
 - Recommendation: the heading "## Recommendation:" and the action in one line, then in this
@@ -208,7 +209,8 @@ approval (PDR 005, Decision 3). A verdict reaches each
 named recipient as an inbox message and a wake that name its verdict ID: read it with
 decision_get, handle it, then decision_ack. decision_pending lists unacknowledged verdicts,
 also after the message aged out; a superseded one means the item was reopened. Editing a
-decided item reopens it for a new verdict. A card on another computer that names you sends a
+decided item reopens it for a new verdict, except an edit that sets only review: that edit
+keeps the verdict and the revision. A card on another computer that names you sends a
 notice; read and acknowledge it there (Other Koinon computers).
 When a verdict decides how the project works, record the decision in the repository that the
 item was created in, in the pull request that does the work: in the ADR, PDR, WDR or sprint

@@ -2712,14 +2712,19 @@ of items. Reads move no inbox read or acknowledgement marker and no memory curso
   field to change; a list field replaces the stored list. Another revision is
   `stale_revision` with `current_revision`. An edit of a `returned`, `in_progress` or
   `archived` item reopens it: the item becomes `active`, its current verdict gets `superseded_at`, in the
-  same transaction; the verdict's deliveries do not change. The result is the full item at
-  its new revision, with `form_notes` for the item's text as on a create, and the recipients
+  same transaction; the verdict's deliveries do not change. An edit that sets only `review` does not:
+  the verdict, the state and the revision stay, and an in-progress deep-archive mark is cleared.
+  The result is the full item, at its new revision unless the edit set only `review`, with `form_notes` for the item's text as on a create, and the recipients
   note when the edit leaves `recipients` out of a `decision` or `task` item that has none.
   Setting `context` or `changes` to empty on a `decision` or `task`, or changing the kind into
   one of those with either field empty, is `context_required` or `changes_required`. An edit
   that does not set those fields can still change a card stored before schema 43. An edit that
-  changes `title`, `where`, `agent_text`, `context`, `recommendation`, `changes` or `kind`, and
-  does not set a complete `review`, clears the stored review.
+  changes `title`, `where`, `agent_text`, `context`, `recommendation`, `changes`, `commands` or `kind`, and
+  does not set a complete `review`, clears the stored review. A complete `review` is set with
+  `decision_edit` by a peer other than the author. `review.by` must be that caller's peer name
+  (`invalid_request` otherwise, including a review on create and a review by the author).
+  `review.revision` must name the text that was read: the current revision when the text and
+  commands stay, and the revision the edit will store when they change.
 - `POST /v1/decisions/list` takes `caller`, `filter` (`waiting`: active `decision` and
   `task` items; `active`, `returned`, `in_progress`, `archived`; or `mine`: items with a recipient name that is now the
   caller's peer name or the participant address it holds, also when the name did not resolve

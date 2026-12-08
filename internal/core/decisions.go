@@ -562,6 +562,22 @@ func normalizeReview(review *DecisionReview) (DecisionReview, bool, error) {
 	return DecisionReview{By: by, Revision: review.Revision, Result: result}, true, nil
 }
 
+// reviewCaller requires a complete review to name the caller, and not the card's author.
+// ADR 001 attributes the call to the session that made it.
+func reviewCaller(ctx context.Context, q querier, caller Key, item DecisionItem, by string) error {
+	reviewer, err := peerOf(ctx, q, caller.Family, caller.ID)
+	if err != nil {
+		return err
+	}
+	if reviewer == "" || by != reviewer {
+		return decisionInvalid("review.by", "must be the caller's peer name")
+	}
+	if caller.Family == item.AuthorFamily && reviewer == item.AuthorName {
+		return decisionInvalid("review.by", "the author does not review their own card")
+	}
+	return nil
+}
+
 // requireDecisionEdit checks context and changes when an edit sets them, or when it changes
 // the kind into a decision or task (#955; PDR 007, Decision 5). An edit that leaves those
 // fields alone can still change a card stored before schema 43.
@@ -599,11 +615,11 @@ func (s *Store) DecisionCreate(ctx context.Context, caller Key, reference string
 	if err != nil {
 		return DecisionCreated{}, err
 	}
-	if !reviewed {
-		review = DecisionReview{}
-	} else if review.Revision != 1 {
-		return DecisionCreated{}, decisionInvalid("review.revision", "must name revision 1 of a new card")
+	if reviewed {
+		// The creator is the author. A complete review is a later edit by another peer.
+		return DecisionCreated{}, decisionInvalid("review.by", "the author does not review their own card")
 	}
+	review = DecisionReview{}
 	if err := checkLine(key, "key", decisionKeyLimit, true); err != nil {
 		return DecisionCreated{}, err
 	}
@@ -785,6 +801,11 @@ func (s *Store) DecisionEdit(ctx context.Context, caller Key, reference string, 
 		if _, err := tx.ExecContext(ctx, `UPDATE decision_withdrawals SET reopened_at=?,reopened_by=? WHERE item_id=? AND reopened_at=0`, now, editor, id); err != nil {
 			return DecisionItem{}, tx.fail(err)
 		}
+	} else if reviewOnly {
+		// A review does not reopen the card, but it does abandon an in-progress deep-archive mark.
+		if _, err := tx.ExecContext(ctx, `UPDATE decision_items SET mark_revision=0,mark_file='',mark_offset=0 WHERE id=?`, id); err != nil {
+			return DecisionItem{}, tx.fail(err)
+		}
 	}
 	set := func(dst *string, src *string) {
 		if src != nil {
@@ -815,6 +836,9 @@ func (s *Store) DecisionEdit(ctx context.Context, caller Key, reference string, 
 			if review.Revision != readRevision {
 				return DecisionItem{}, decisionInvalid("review.revision", "must name the revision of the card text this review read")
 			}
+			if err := reviewCaller(ctx, tx.Tx, caller, item, review.By); err != nil {
+				return DecisionItem{}, err
+			}
 			item.Review = review
 		} else {
 			item.Review = DecisionReview{}
@@ -829,7 +853,9 @@ func (s *Store) DecisionEdit(ctx context.Context, caller Key, reference string, 
 		item.Commands = *f.Commands
 	}
 	encoded, _ := json.Marshal(item.Commands)
-	item.Revision++
+	if !reviewOnly {
+		item.Revision++
+	}
 	item.UpdatedAt = now
 	if _, err := tx.ExecContext(ctx, `UPDATE decision_items SET item_order=?,title=?,location=?,agent_text=?,context=?,recommendation=?,
 		changes=?,review_by=?,review_revision=?,review_result=?,kind=?,commands=?,revision=?,updated_at=? WHERE id=?`,

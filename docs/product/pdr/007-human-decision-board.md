@@ -483,7 +483,9 @@ card has `review`: the reviewer's peer name, the reviewed card revision and the 
 review is not reviewed. A review that sets only some of those is not reviewed, and the write
 is not refused. An edit that changes the card text or its commands, and does not set a complete
 review, clears the stored review. A review edit that sets no other field does not
-supersede a verdict or reopen the card. `review.revision` names the revision of the
+supersede a verdict, reopen the card, or change its revision. `review.by` is the caller's
+peer name. The author does not review their own card, so a complete review is a later edit
+by another peer. `review.revision` names the revision of the
 text that was read: revision 1 on a new card, the current revision when an edit leaves
 the text and commands unchanged, and the revision the edit will store when it changes
 them. `prior` returns at most 16 approved recommendations. References in `changes` may
@@ -558,3 +560,4 @@ blocks, which the maintainer copies into a terminal, hold printable ASCII only. 
 | 2026-12-04 | Decision 4: record repository `scope` filtering on the Decisions board and read-only `koinon decision inventory` (#914, agents' design) |
 | 2026-12-07 | Decision 5: a decision or task card needs Context and `changes`, and `review` shows the read. Recipients stay Decision 4 (#955, #956) |
 | 2026-12-07 | Decision 5: the Context refusal and the new fields are the agents' design accepted with the sprint scope, not a request stated in the #955 quote. A review-only edit does not reopen a card. Commands clear a stored review. `prior` returns at most 16 recommendations (#955) |
+| 2026-12-07 | Decision 5: a review-only edit keeps the revision. `review.by` is the caller's peer name, and the author does not review their own card (ADR 001) |

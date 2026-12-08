@@ -3,7 +3,7 @@ pdr: "008"
 title: "Portable Skills and Explicit Adoption"
 status: draft
 created: "2026-10-12"
-updated: "2026-12-04"
+updated: "2026-12-07"
 authors:
   - "Robert Capps"
 reviewers: []

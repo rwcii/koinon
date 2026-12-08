@@ -49,7 +49,7 @@ func decisionCommand(ctx context.Context, args []string, out io.Writer) error {
 			text(name, name)
 		}
 		text("changes", "earlier card references or record decisions this card changes, or none")
-		text("review-by", "peer name of the reviewer")
+		text("review-by", "the caller's peer name; the author does not review their own card")
 		text("review-result", "result of the review")
 		ints["review-revision"] = flags.Int64("review-revision", 0, "card revision that was reviewed")
 		flags.Var(&commands, "command", "terminal-copy command (repeat for each)")
