@@ -9,8 +9,10 @@ into a dated release section when promoted to `main`.
   context-cycle controller now wake immediately on write-path signals with a 60 s idle
   fallback tick (and 5-minute cycle trim) instead of polling every second; the team pane
   watcher skips SQLite when no team monitor is subscribed, throttles tmux fallback screen
-  capture for hook-reporting families (`claude`) from 5 s to 60 s while keeping hook-first
-  delivery and fallback alerts intact, and caches pane host proofs for 60 s between ticks;
+  capture for hook-reporting families (`claude`) from 5 s to 60 s (keeping hook-first
+  delivery immediate and forcing a next-tick capture on hook-only alerts, while fallback-only
+  Claude alerts run at the 60 s cadence: 60–120 s for unsent input and up to 60 s for
+  fallback limit/unchanged-output checks), and caches pane host proofs for 60 s between ticks;
   `koinon mcp` caches unchanged Claude registry records (keyed by device, inode, size, and
   mtime older than 2 s) and skips redundant ticks for non-polled families; the status-line
   wrapper runs simple absolute-path commands directly without an intermediate `/bin/sh`

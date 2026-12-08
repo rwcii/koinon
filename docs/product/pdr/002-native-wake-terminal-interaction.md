@@ -99,8 +99,9 @@ invariants (ADR 001).
 Koinon currently wakes an agent with a content-free notice (ADR 001, Decision 3): "Koinon inbox
 FAMILY:ID has waiting sequence range FIRST-LAST. Read your Koinon inbox." (For Grok targets,
 ADR 001 Decision 3 approves ending with "Read your Koinon inbox and do the work that its
-messages ask for.", #953.) A daemon worker checks for due
-inboxes once per second and uses one adapter per family:
+messages ask for.", #953.) A daemon worker wakes immediately on message writes and holder
+changes, checks for due inboxes every 1 second while unhandled wakes are pending or after an
+error, falls back to every 60 seconds when idle, and uses one adapter per family:
 
 | Family | Channel | Busy handling |
 | --- | --- | --- |
@@ -530,8 +531,11 @@ A cycled agent resumes with its participant address, claims and handoff.
      `grok`, `opencode`, `deepseek`) and for usage-limit/model dialogs, debounced unsent
      input, and unchanged busy output (`unchanged_output`). **Agents' design (#959):** for
      hook-reporting families (`claude`), periodic fallback screen capture runs every 60 s
-     instead of every 5 s while hook-first alerts remain immediate; a hook-only alert clears
-     the fallback timer so the next 5 s tick captures the pane to tie the dialog.
+     instead of every 5 s while hook-first permission and limit alerts remain immediate; a
+     hook-only alert clears the fallback timer so the next 5 s tick captures the pane to tie
+     the dialog. Fallback-only alerts for Claude therefore run at the 60 s cadence (unsent
+     input takes 60–120 s across two confirming captures; fallback limit-dialog and
+     unchanged-output checks can lag up to 60 s).
   3. Member idle (`busy -> idle`), context-limit threshold crossing (without an active managed
      cycle), and host-side GitHub PR/CI check state transitions (`POST /v1/monitor`, `monitor`
      MCP tool, `koinon monitor`) use the same push-wake pipeline. PR notices use a
@@ -770,4 +774,4 @@ current practice. This record remains a draft.
 | 2026-12-07 | Decision 5: a roster address, and the address in a pane alert, is the one the session holds in its current repository (#952, #946) |
 | 2026-12-07 | Decision 5: a cancelled or busy roster read leaves an older subscription row; a session that cannot be read is still dropped. A maintainer session stays off the roster because the pane watcher already leaves it out (#952, #946) |
 | 2026-12-07 | Decision 1: record Robert Capps's decision-board approval for Grok unsent-wake `Enter`-only retries (up to 3 total attempts) and `C-u` clear, and agents' design for dimmed ghost-suggestion idle checks and `failed` (`pane_wake_unsent`) delivery recording with maintainer notice (#932); cite ADR 001 Decision 3 for Grok wake wording (#953); Decision 5: record `grokDialog` auto-review dialog detection (#954) |
-| 2026-12-08 | Decision 5: record agents' design for throttling hook-reporting (`claude`) fallback pane capture to 60 s with next-tick capture on hook-only alerts (#959) |
+| 2026-12-08 | Decision 1: update wake-worker cadence to write-signal + 1 s active / 60 s idle fallback; Decision 5: record agents' design for throttling hook-reporting (`claude`) fallback pane capture to 60 s (with 60–120 s unsent-input and up to 60 s fallback latency) and next-tick capture on hook-only alerts (#959) |

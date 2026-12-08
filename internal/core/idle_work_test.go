@@ -10,9 +10,6 @@ import (
 	"time"
 )
 
-// TestIdleDaemonWork guards the Chunk 07 idle-daemon budget (#959): with 20 registered idle
-// sessions and no messages over 60 simulated seconds, SQL queries and tmux calls must stay
-// at most 10% of the sprint-base (3a814413) count (210 SQL queries -> limit 21).
 func TestIdleDaemonWork(t *testing.T) {
 	const (
 		baseSQL60s = 210
@@ -102,8 +99,6 @@ func TestIdleDaemonWork(t *testing.T) {
 	}
 }
 
-// TestWakeSignalWakesIdleLoopImmediately proves that inserting a message wakes maintainWake
-// immediately via the write-path signal without waiting for the slow idle fallback tick (#959).
 func TestWakeSignalWakesIdleLoopImmediately(t *testing.T) {
 	ctx := context.Background()
 	s, err := openStore(t.TempDir())
@@ -151,8 +146,6 @@ func TestWakeSignalWakesIdleLoopImmediately(t *testing.T) {
 	}
 }
 
-// TestCycleSignalWakesIdleLoopImmediately proves that inserting a context cycle wakes
-// maintainCycles immediately via the write-path signal without waiting for the slow fallback (#959).
 func TestCycleSignalWakesIdleLoopImmediately(t *testing.T) {
 	ctx := context.Background()
 	s, err := openStore(t.TempDir())
