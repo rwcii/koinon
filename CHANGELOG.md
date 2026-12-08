@@ -11,11 +11,11 @@ into a dated release section when promoted to `main`.
   when it is empty, shows `changes` above the recommendation, and shows the approved
   recommendation of each changed card beside the new one (#955, #956, PDR 007, Decision 5).
   An edit that does not set `context` or `changes` can still change a card from before schema 43.
-  A partial review is not reviewed. An edit that changes the card text or its commands, and
-  does not set a complete review, clears the stored review. A review edit that sets no other
+  A partial review is not reviewed. An edit that changes the card text or its commands
+  clears the stored review. A complete review changes no other field. A review edit that sets no other
   field does not supersede a verdict, reopen the card, or change its revision, so an
   approved command still runs. `review.by` is the caller's peer name, and the author does
-  not review their own card. `review.revision` names the revision of the text that was read. The literal `none` is not an earlier card. `prior` returns at
+  not review their own card. `review.revision` names the current revision. The literal `none` is not an earlier card. `prior` returns at
   most 16 approved recommendations, and references in `changes` may be separated by spaces.
   A verdict snapshot includes `changes` and, when a review is stored, `review`. A get
   over the link leaves `prior` empty. A retry of a request stored before schema 43 still
@@ -32,6 +32,12 @@ into a dated release section when promoted to `main`.
 - A get over the link omits `changes`, `review` and those snapshot fields, so a computer
   on the previous release can read the card. A review-only edit that is not complete is
   refused and does not clear a stored review (#955).
+- A complete review changes no other field. An edit that changes only order or recipients
+  leaves a stored review in place. A review-only edit queues no remote changed notice.
+  The dashboard verdict form sends the review it showed, and the verdict is refused when
+  the card's review differs. The signed verdict digest's field list is unchanged (#955).
+- The manage skill's review step cites sprint chunk 03: review a lead's card before you
+  relay it, or mark the claim as relayed and name who said it (#956).
 - Grok pane wakes now verify that the notice left the input box after `Enter` (matching
   single-line or wrapped submitted prompts), make up to 3 total `Enter` attempts (only when
   the box still holds the exact notice and no approval dialog or running turn appeared, never

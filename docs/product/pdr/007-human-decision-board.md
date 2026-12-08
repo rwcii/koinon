@@ -481,20 +481,28 @@ the literal `none`. The dashboard shows `changes` above the recommendation. When
 an approved card, the page shows that card's approved recommendation beside the new one. The
 card has `review`: the reviewer's peer name, the reviewed card revision and the result. An empty
 review is not reviewed. A review that sets only some of those is not reviewed. On create,
-and on an edit that changes the card text or its commands, that write is not refused.
+a complete review is refused and an incomplete review is not stored. On an edit that changes
+the card text or its commands, an incomplete review is not refused.
 A review-only edit that is not complete is refused and does not clear a stored review.
-An edit that changes the card text or its commands, and does not set a complete
-review, clears the stored review. A complete review edit that sets no other field does not
-supersede a verdict, reopen the card, or change its revision. `review.by` is the caller's
-peer name (ADR 001). The author does not review their own card (agents' design, sprint
+An edit that changes the card text or its commands clears the stored review. A complete
+review on that edit is refused. An edit that changes only order or recipients, including
+one that sets an incomplete review, leaves a stored review in place. A complete review
+changes no other field. A complete review edit that sets no other field does not
+supersede a verdict, reopen the card, or change its revision, and it queues no remote
+changed notice. `review.by` is the caller's peer name (ADR 001). The author does not review their own card (agents' design, sprint
 chunk 03), so a complete review is a later edit by another peer. `review.revision` names
-the revision of the text that was read: the current revision when an edit leaves
-the text and commands unchanged, and the revision the edit will store when it changes
-them. `prior` returns at most 16 approved recommendations. References in `changes` may
-be separated by spaces, commas, semicolons or new lines. `decision_create` refuses an empty `changes` on a decision or task. An edit
+the current revision. `prior` returns at most 16 approved recommendations. References in `changes` may
+be separated by spaces, commas, semicolons or new lines. A token is an earlier card only
+when an approved card has that reference. A record name that is not a card reference adds
+nothing. `decision_create` refuses an empty `changes` on a decision or task. An edit
 refuses an empty Context or `changes` when it sets that field, or when it changes the kind into
 a decision or task. An edit that leaves those fields alone can still change a card stored before
-schema 43. The literal `none` is not an earlier card. A read over the link leaves `prior` empty.
+schema 43. The literal `none` is not an earlier card. A get over the link omits `changes`,
+`review`, and the snapshot's `changes` and `review`, and leaves `prior` empty. The dashboard
+verdict form sends the review it showed, and that verdict is refused when the card's review
+differs. The signed verdict digest stays the field list in the signed-maintainer contract:
+reference, revision, kind, title, where, context, recommendation, agent text and commands.
+A review is not part of that digest. A review-only edit does not change those fields.
 The agent files the card at once, then does the fact check and the review
 as revisions of that card (PDR 005, Decision 5). Who receives a verdict stays Decision 4 (#805):
 a decision or task card that leaves its recipients out gets a form note, and an explicit empty
@@ -565,4 +573,5 @@ blocks, which the maintainer copies into a terminal, hold printable ASCII only. 
 | 2026-12-07 | Decision 5: a decision or task card needs Context and `changes`, and `review` shows the read. Recipients stay Decision 4 (#955, #956) |
 | 2026-12-07 | Decision 5: the Context refusal and the new fields are the agents' design accepted with the sprint scope, not a request stated in the #955 quote. A review-only edit does not reopen a card. Commands clear a stored review. `prior` returns at most 16 recommendations (#955) |
 | 2026-12-07 | Decision 5: a review-only edit keeps the revision. `review.by` is the caller's peer name (ADR 001). The author does not review their own card (agents' design, sprint chunk 03) |
-| 2026-12-08 | Decision 5: a review is not stored on create. A review-only edit that is not complete is refused. A get over the link omits `changes` and `review` |
+| 2026-12-08 | Decision 5: a complete review on create is refused. A review-only edit that is not complete is refused. A get over the link omits `changes` and `review` |
+| 2026-12-08 | Decision 5: a complete review changes no other field. An order or recipient edit leaves a stored review. A review-only edit queues no remote changed notice. The dashboard verdict form sends the review it showed. The signed digest's field list is unchanged |

@@ -126,21 +126,7 @@ func decisionCommand(ctx context.Context, args []string, out io.Writer) error {
 	set := map[string]bool{}
 	flags.Visit(func(f *flag.Flag) { set[f.Name] = true })
 	body := map[string]any{"caller": core.Key{Family: family, ID: id}}
-	for name, value := range strs {
-		if set[name] && !strings.HasPrefix(name, "review-") {
-			body[strings.ReplaceAll(name, "-", "_")] = *value
-		}
-	}
-	for name, value := range ints {
-		if set[name] && !strings.HasPrefix(name, "review-") {
-			body[strings.ReplaceAll(name, "-", "_")] = *value
-		}
-	}
-	if set["review-by"] || set["review-revision"] || set["review-result"] {
-		body["review"] = map[string]any{
-			"by": *strs["review-by"], "revision": *ints["review-revision"], "result": *strs["review-result"],
-		}
-	}
+	appendDecisionFields(body, set, strs, ints)
 	if set["command"] && *noCommands || set["recipient"] && *noRecipients {
 		return usageError{"invalid_request", "use --command or --no-commands, and --recipient or --no-recipients, not both"}
 	}
@@ -208,4 +194,23 @@ func decisionCommand(ctx context.Context, args []string, out io.Writer) error {
 	}
 	_, err = fmt.Fprintln(out, string(data))
 	return err
+}
+
+// appendDecisionFields copies set flags into a decision request. Review flags go in review.
+func appendDecisionFields(body map[string]any, set map[string]bool, strs map[string]*string, ints map[string]*int64) {
+	for name, value := range strs {
+		if set[name] && !strings.HasPrefix(name, "review-") {
+			body[strings.ReplaceAll(name, "-", "_")] = *value
+		}
+	}
+	for name, value := range ints {
+		if set[name] && !strings.HasPrefix(name, "review-") {
+			body[strings.ReplaceAll(name, "-", "_")] = *value
+		}
+	}
+	if set["review-by"] || set["review-revision"] || set["review-result"] {
+		body["review"] = map[string]any{
+			"by": *strs["review-by"], "revision": *ints["review-revision"], "result": *strs["review-result"],
+		}
+	}
 }

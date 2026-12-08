@@ -975,7 +975,31 @@ func TestDecisionBoardShowsChangesReviewAndPrior(t *testing.T) {
 		t.Fatal(err)
 	}
 	reviewed := cardOf(t, dashboardDo(t, d, "GET", "/dashboard/decisions", client.cookie, nil, nil).body, "NEW-1")
-	if strings.Contains(reviewed, "not reviewed") || !strings.Contains(reviewed, reader.Name+" reviewed revision 1: The facts match the code.") {
+	if strings.Contains(reviewed, "not reviewed") || !strings.Contains(reviewed, reader.Name+" reviewed revision 1: The facts match the code.") ||
+		!strings.Contains(reviewed, `name="review_by" value="`+reader.Name+`"`) || !strings.Contains(reviewed, `name="review_revision" value="1"`) {
 		t.Fatalf("reviewed card: %s", reviewed)
+	}
+}
+
+func TestDashboardVerdictBindsShownReview(t *testing.T) {
+	parallelTest(t)
+	d, root := startTestDaemon(t)
+	client := newActionClient(t, d, root)
+	peer := join(t, d.store, "claude", "synthetic-shown-review", "")
+	key := Key{peer.Family, peer.ID}
+	mustCreate(t, d.store, key, "SHOWN-1", DecisionFields{Title: ptr("Shown review"), Kind: ptr("decision")})
+	match := url.Values{"reference": {"SHOWN-1"}, "revision": {"1"}, "review_by": {""}, "review_revision": {"0"}, "review_result": {""}}
+	if got := client.do("decision-approve", match); got != "decision_approved" {
+		t.Fatalf("matching review: %s", got)
+	}
+	mustCreate(t, d.store, key, "SHOWN-2", DecisionFields{Title: ptr("Stale review"), Kind: ptr("decision")})
+	reader := join(t, d.store, "codex", "synthetic-shown-reader", "")
+	review := DecisionReview{By: reader.Name, Revision: 1, Result: "The facts match the code."}
+	if _, err := d.store.DecisionEdit(context.Background(), Key{reader.Family, reader.ID}, "SHOWN-2", 1, DecisionFields{Review: &review}); err != nil {
+		t.Fatal(err)
+	}
+	stale := url.Values{"reference": {"SHOWN-2"}, "revision": {"1"}, "review_by": {""}, "review_revision": {"0"}, "review_result": {""}}
+	if got := client.do("decision-approve", stale); got != "stale_revision" {
+		t.Fatalf("stale review: %s", got)
 	}
 }

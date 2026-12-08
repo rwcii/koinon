@@ -750,6 +750,23 @@ func TestDecisionReviewEditKeepsVerdict(t *testing.T) {
 	if _, err := s.DecisionEdit(ctx, readerKey, "R-1", got.Revision, DecisionFields{Recommendation: ptr("A different design."), Review: &stale}); refusalCode(err) != "invalid_request" {
 		t.Fatalf("stale review revision: %v", err)
 	}
+	bundled := DecisionReview{By: reader.Name, Revision: got.Revision + 1, Result: "The facts match the code."}
+	if _, err := s.DecisionEdit(ctx, readerKey, "R-1", got.Revision, DecisionFields{Recommendation: ptr("A different design."), Review: &bundled}); refusalCode(err) != "invalid_request" {
+		t.Fatalf("review with a text edit: %v", err)
+	}
+	ordered := mustCreate(t, s, caller, "R-ORDER", DecisionFields{Title: ptr("Order keeps the review"), Kind: ptr("decision")})
+	orderReview := DecisionReview{By: reader.Name, Revision: ordered.Revision, Result: "The facts match the code."}
+	if _, err := s.DecisionEdit(ctx, readerKey, "R-ORDER", ordered.Revision, DecisionFields{Review: &orderReview}); err != nil {
+		t.Fatal(err)
+	}
+	order := int64(4)
+	if _, err := s.DecisionEdit(ctx, caller, "R-ORDER", ordered.Revision, DecisionFields{Order: &order, Review: &DecisionReview{}}); err != nil {
+		t.Fatal(err)
+	}
+	gotOrder, err := s.DecisionGet(ctx, caller, "R-ORDER")
+	if err != nil || gotOrder.Review != orderReview || gotOrder.Order != order || gotOrder.Revision != ordered.Revision+1 {
+		t.Fatalf("order edit: %+v %v", gotOrder, err)
+	}
 	if _, err := s.DecisionEdit(ctx, caller, "R-1", got.Revision, DecisionFields{Commands: &[]string{"git push --force origin HEAD"}}); err != nil {
 		t.Fatal(err)
 	}

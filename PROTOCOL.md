@@ -2731,13 +2731,15 @@ of items. Reads move no inbox read or acknowledgement marker and no memory curso
   Setting `context` or `changes` to empty on a `decision` or `task`, or changing the kind into
   one of those with either field empty, is `context_required` or `changes_required`. An edit
   that does not set those fields can still change a card stored before schema 43. An edit that
-  changes `title`, `where`, `agent_text`, `context`, `recommendation`, `changes`, `commands` or `kind`, and
-  does not set a complete `review`, clears the stored review. A review-only edit that is not
-  a complete review is `invalid_request` and leaves a stored review in place. A complete `review` is set with
-  `decision_edit` by a peer other than the author. `review.by` must be that caller's peer name
+  changes `title`, `where`, `agent_text`, `context`, `recommendation`, `changes`, `commands` or `kind`
+  clears the stored review. A complete `review` on that edit, or on an edit that sets any other
+  field, is `invalid_request`. A review-only edit that is not
+  a complete review is `invalid_request` and leaves a stored review in place. An edit that
+  changes only `order` or `recipients` and sets an incomplete review leaves a stored review in
+  place. A complete `review` is set with
+  `decision_edit` by a peer other than the author and changes no other field. `review.by` must be that caller's peer name
   (`invalid_request` otherwise, including a review on create and a review by the author).
-  `review.revision` must name the text that was read: the current revision when the text and
-  commands stay, and the revision the edit will store when they change.
+  `review.revision` must name the current revision. A review-only edit queues no remote changed notice.
 - `POST /v1/decisions/list` takes `caller`, `filter` (`waiting`: active `decision` and
   `task` items; `active`, `returned`, `in_progress`, `archived`; or `mine`: items with a recipient name that is now the
   caller's peer name or the participant address it holds, also when the name did not resolve

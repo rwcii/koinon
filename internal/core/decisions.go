@@ -827,11 +827,10 @@ func (s *Store) DecisionEdit(ctx context.Context, caller Key, reference string, 
 			return DecisionItem{}, err
 		}
 		if reviewed {
-			readRevision := item.Revision
-			if textChanged {
-				readRevision = item.Revision + 1
+			if !reviewOnly {
+				return DecisionItem{}, decisionInvalid("review", "a complete review changes no other field")
 			}
-			if review.Revision != readRevision {
+			if review.Revision != item.Revision {
 				return DecisionItem{}, decisionInvalid("review.revision", "must name the revision of the card text this review read")
 			}
 			if err := reviewCaller(ctx, tx.Tx, caller, item, review.By); err != nil {
@@ -840,7 +839,7 @@ func (s *Store) DecisionEdit(ctx context.Context, caller Key, reference string, 
 			item.Review = review
 		} else if reviewOnly {
 			return DecisionItem{}, decisionInvalid("review", "a review-only edit must be a complete review")
-		} else {
+		} else if textChanged {
 			item.Review = DecisionReview{}
 		}
 	} else if textChanged {
@@ -879,8 +878,10 @@ func (s *Store) DecisionEdit(ctx context.Context, caller Key, reference string, 
 			return DecisionItem{}, err
 		}
 	}
-	if err := editNotices(ctx, tx, now, pairs, before, after, noticeEvent{ItemID: id, Reference: reference, Revision: item.Revision}); err != nil {
-		return DecisionItem{}, err
+	if !reviewOnly {
+		if err := editNotices(ctx, tx, now, pairs, before, after, noticeEvent{ItemID: id, Reference: reference, Revision: item.Revision}); err != nil {
+			return DecisionItem{}, err
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return DecisionItem{}, err

@@ -64,6 +64,9 @@ const decisionVerdictsTableV26 = `
 		note TEXT NOT NULL, created_at INTEGER NOT NULL, snapshot TEXT NOT NULL,
 		superseded_at INTEGER NOT NULL DEFAULT 0)`
 
+// shownReviewKey is the context key of the review a dashboard verdict form showed.
+type shownReviewKey struct{}
+
 // DecisionSnapshot is the text that the maintainer saw when giving a verdict.
 type DecisionSnapshot struct {
 	Title string `json:"title"`
@@ -346,6 +349,10 @@ func (s *Store) DecisionVerdict(ctx context.Context, reference string, revision 
 	}
 	if item.Revision != revision {
 		return DecisionVerdict{}, tx.operationRefusal(WorkRefusal{Code: "stale_revision", Message: "the decision item changed after the page showed it",
+			Details: map[string]any{"current_revision": item.Revision}})
+	}
+	if shown, ok := ctx.Value(shownReviewKey{}).(DecisionReview); ok && shown != item.Review {
+		return DecisionVerdict{}, tx.operationRefusal(WorkRefusal{Code: "stale_revision", Message: "the decision item's review changed after the page showed it",
 			Details: map[string]any{"current_revision": item.Revision}})
 	}
 	// A signed verdict names the snapshot that its client showed (Decision 2.2 of the signed

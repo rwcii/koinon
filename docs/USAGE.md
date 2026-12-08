@@ -442,9 +442,9 @@ Agents write items for the maintainer's decision board with `decision_create` (`
 decision create --reference REF --title TITLE --kind decision|task|fyi --key KEY --deadline
 UNIX_SECONDS --as FAMILY:ID`, with optional `--order`, `--where`, `--agent-text`, `--context`,
 `--recommendation`, `--changes`, `--command` and `--recipient`, the last two repeated for each entry;
-`--review-by`, `--review-revision` and `--review-result` set the review;
-`--no-commands` and `--no-recipients` store an empty list) and
-change them with `decision_edit` (`koinon decision edit --reference REF --if-revision N ...`).
+`--no-commands` and `--no-recipients` store an empty list). A complete review on create is
+refused. Change a card with `decision_edit` (`koinon decision edit --reference REF --if-revision N ...`,
+with the same field flags; `--review-by`, `--review-revision` and `--review-result` set the review).
 Agents read decision status with `decision_list` (`--filter waiting|active|returned|in_progress|archived|mine`,
 paged with `--after`) and `decision_get` (`--reference REF`). For a local state filter,
 `repository` (`--repository`) limits the summaries to the exact registered repository.
@@ -463,15 +463,17 @@ created, when an edit sets it, and when an edit changes the kind into a decision
 An edit that leaves it alone can still change a card stored before schema 43. `review`
 is the reviewer's peer name, the reviewed revision and the result; an empty review is not
 reviewed. A partial review is not reviewed. An edit that changes the card text or its
-commands, and does not set a complete review, clears the stored review. A review edit that
+commands clears the stored review. A complete review changes no other field. An edit that
+changes only order or recipients leaves a stored review in place. A review edit that
 sets no other field does not reopen the card or change its revision. `review.by` is the
 caller's peer name, and the author does not review their own card. `review.revision` names
-the revision of the text that was read. The literal `none` is not an earlier card. `prior` returns at most 16
-approved recommendations.
+the current revision. The literal `none` is not an earlier card. `prior` returns at most 16
+approved recommendations. A token in `changes` is an earlier card only when an approved card
+has that reference. A record name that is not a card reference adds nothing.
 A decision or task card that leaves its recipients out and has none also gets a note, because
 its verdict reaches only its author; an empty list (`recipients: []` in the tool,
 `--no-recipients` in the CLI) is for a card that no other agent acts on. A get over the link
-leaves `prior` empty. A note does not
+omits `changes`, `review`, the snapshot's `changes` and `review`, and leaves `prior` empty. A note does not
 refuse the card. Known key formats are refused. Credentials,
 personal data, private session IDs and peer message bodies stay in their own stores; a card
 holds the decision's own text. Markdown renders as

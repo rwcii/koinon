@@ -545,6 +545,13 @@ func (d *Daemon) decisionActions(mux *http.ServeMux, authed func(int64, func(htt
 				}
 			}
 			run(w, r, action, "decision "+reference, "decisions", query, valid, func(ctx context.Context) error {
+				if _, present := r.PostForm["review_by"]; present {
+					shown := DecisionReview{By: r.PostForm.Get("review_by"), Result: r.PostForm.Get("review_result")}
+					if n, ok := formInt(r, "review_revision"); ok {
+						shown.Revision = n
+					}
+					ctx = context.WithValue(ctx, shownReviewKey{}, shown)
+				}
 				_, err := d.store.DecisionVerdict(ctx, reference, revision, verdict, note)
 				return err
 			}, "decision_"+verdict, nil)
