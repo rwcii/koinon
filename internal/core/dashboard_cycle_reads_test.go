@@ -269,9 +269,11 @@ func TestDashboardSessionsPageAllReadsBounded(t *testing.T) {
 			}
 			return "Would you like to run this command?\n› 1. Yes\n  2. No\n", nil
 		}
+		families := []string{"codex", "opencode", "deepseek"}
 		for i := range totalRows {
+			fam := families[i%len(families)]
 			id := fmt.Sprintf("synthetic-page-%03d-%03d", totalRows, i)
-			session := join(t, s, "codex", id, "")
+			session := join(t, s, fam, id, "")
 			if _, err := s.db.ExecContext(ctx, `UPDATE sessions SET host_pid=100,host_start=50,tmux_socket='/tmp/tmux-synth/default',tmux_pane='%1' WHERE family=? AND id=?`,
 				session.Family, session.ID); err != nil {
 				t.Fatal(err)

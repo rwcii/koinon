@@ -17,8 +17,9 @@ into a dated release section when promoted to `main`.
   mtime older than 2 s) and skips redundant ticks for non-polled families; the status-line
   wrapper runs simple absolute-path commands directly without an intermediate `/bin/sh`
   (falling back to `/bin/sh -c` on shell syntax or any direct `Start` error); and the dashboard Sessions
-  page batches `contextCycleProbe` and `CycleDialogOf` reads so a 50-row and a 100-row page
-  (with 10% `waiting_prompt` rows) execute the same fixed number of database reads (14).
+  page batches `contextCycleProbe`, OpenCode launch targets, DeepSeek `adapter_pin`, and
+  `CycleDialogOf` reads so a 50-row and a 100-row mixed-family page (with 10%
+  `waiting_prompt` rows) execute the same fixed number of database reads (16).
 
 ## 2026-12-08 — Unattended agents: board hooks, Grok reliability, sub-agent safety, and card checks
 

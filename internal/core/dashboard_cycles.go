@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"strings"
 )
@@ -32,14 +33,16 @@ func dashboardCyclesFromContext(ctx context.Context) *dashboardCycles {
 }
 
 type dashboardCycles struct {
-	rows     map[Key]dashboardCycleRow
-	events   map[string][]CycleEvent
-	refusals map[string][]CycleRefusal
-	blocked  map[Key]string
-	conflict bool
-	kept     map[Key]dashboardKeptRead
-	pins     map[Key]sessionHostPin
-	sessions map[Key]Session
+	rows            map[Key]dashboardCycleRow
+	events          map[string][]CycleEvent
+	refusals        map[string][]CycleRefusal
+	blocked         map[Key]string
+	conflict        bool
+	kept            map[Key]dashboardKeptRead
+	pins            map[Key]sessionHostPin
+	sessions        map[Key]Session
+	openCodeTargets map[string]LaunchTarget
+	adapterPins     map[string]string
 }
 
 func (s *Store) dashboardCycles(ctx context.Context, sessions []Session, enables map[Key]ContextEnable, pins map[Key]sessionHostPin) (dashboardCycles, error) {
@@ -113,17 +116,92 @@ func (s *Store) dashboardCycles(ctx context.Context, sessions []Session, enables
 			seen[id] = true
 		}
 	}
+	if err := page.loadOpenCodeTargets(ctx, tx, sessions); err != nil {
+		return page, err
+	}
 	if len(ids) == 0 {
-		return page, nil
+		return page, tx.Commit()
 	}
 	page.blocked, err = draftBlockedCycles(ctx, tx)
 	if err != nil {
+		return page, err
+	}
+	if err := page.loadAdapterPins(ctx, tx, ids); err != nil {
 		return page, err
 	}
 	if err := page.loadHistory(ctx, tx, ids); err != nil {
 		return page, err
 	}
 	return page, tx.Commit()
+}
+
+func (page *dashboardCycles) loadOpenCodeTargets(ctx context.Context, q querier, sessions []Session) error {
+	var args []any
+	seen := map[string]bool{}
+	for _, sess := range sessions {
+		if sess.Family != "opencode" || len(sess.WakeTarget) == 0 {
+			continue
+		}
+		var wake struct {
+			LaunchID string `json:"launch_id"`
+		}
+		if json.Unmarshal(sess.WakeTarget, &wake) == nil && wake.LaunchID != "" && !seen[wake.LaunchID] {
+			seen[wake.LaunchID] = true
+			args = append(args, wake.LaunchID)
+		}
+	}
+	if len(args) == 0 {
+		return nil
+	}
+	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(args)), ",")
+	rows, err := q.QueryContext(ctx, `SELECT id, target FROM launches WHERE family='opencode' AND id IN (`+placeholders+`)`, args...)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	page.openCodeTargets = make(map[string]LaunchTarget, len(args))
+	for rows.Next() {
+		var id, raw string
+		if err := rows.Scan(&id, &raw); err != nil {
+			return err
+		}
+		var target LaunchTarget
+		if json.Unmarshal([]byte(raw), &target) == nil && validAddress(target.Address) && len(target.Password) == 64 {
+			if _, err := hex.DecodeString(target.Password); err == nil {
+				page.openCodeTargets[id] = target
+			}
+		}
+	}
+	return rows.Err()
+}
+
+func (page *dashboardCycles) loadAdapterPins(ctx context.Context, q querier, ids []any) error {
+	var dsIDs []any
+	seen := map[string]bool{}
+	for _, row := range page.rows {
+		if row.cycle.Family == "deepseek" && row.cycle.ID != "" && !seen[row.cycle.ID] {
+			seen[row.cycle.ID] = true
+			dsIDs = append(dsIDs, row.cycle.ID)
+		}
+	}
+	if len(dsIDs) == 0 {
+		return nil
+	}
+	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(dsIDs)), ",")
+	rows, err := q.QueryContext(ctx, `SELECT cycle_id, adapter_pin FROM context_cycles WHERE cycle_id IN (`+placeholders+`)`, dsIDs...)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	page.adapterPins = make(map[string]string, len(dsIDs))
+	for rows.Next() {
+		var id, pin string
+		if err := rows.Scan(&id, &pin); err != nil {
+			return err
+		}
+		page.adapterPins[id] = pin
+	}
+	return rows.Err()
 }
 
 func (page *dashboardCycles) loadKeptReads(ctx context.Context, q querier) error {

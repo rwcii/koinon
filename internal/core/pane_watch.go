@@ -142,8 +142,6 @@ func (s *Store) paneStallLimit() time.Duration {
 	return paneStallThreshold
 }
 
-// paneWatchReportsByHook reports whether family delivers permission and limit waits via
-// native hooks.
 func paneWatchReportsByHook(family string) bool {
 	return family == "claude"
 }

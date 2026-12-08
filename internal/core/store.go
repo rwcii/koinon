@@ -150,12 +150,11 @@ type Store struct {
 	memory    memoryState
 	work      workState
 	// observed and openCode hold session observations, memory-only (sprint chunk 08).
-	observed  observations
-	openCode  openCodeCache
-	wake      wakeState
-	paneWatch paneWatchState
-	monitor   monitorState
-	// wakeSignal and cycleSignal wake the daemon's background loops on writes.
+	observed            observations
+	openCode            openCodeCache
+	wake                wakeState
+	paneWatch           paneWatchState
+	monitor             monitorState
 	wakeSignal          chan struct{}
 	cycleSignal         chan struct{}
 	pendingWakes        atomic.Bool

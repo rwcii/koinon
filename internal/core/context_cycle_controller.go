@@ -1483,8 +1483,6 @@ func (s *Store) cycleIntervals() (active, idle time.Duration) {
 	return active, idle
 }
 
-// maintainCycles runs the cycle controller on a signal from the write path with a slow
-// fallback tick when idle, and every 1 s while any cycle is active.
 func (d *Daemon) maintainCycles() {
 	defer d.wg.Done()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -1530,11 +1528,10 @@ func (d *Daemon) maintainCycles() {
 // cycleActionKey marks a dashboard action whose audit record joins its cycle transition.
 type cycleActionKey struct{}
 
-// cycleTargetFromPage constructs a CycleTarget from preloaded dashboard page data.
 func (s *Store) cycleTargetFromPage(ctx context.Context, c cycleRow, page *dashboardCycles) CycleTarget {
 	k := Key{c.Family, c.SessionID}
 	sess, hasSess := page.sessions[k]
-	if !hasSess || c.Family == "deepseek" {
+	if !hasSess {
 		return s.cycleTarget(ctx, c)
 	}
 	t := c.target()
@@ -1546,10 +1543,15 @@ func (s *Store) cycleTargetFromPage(ctx context.Context, c cycleRow, page *dashb
 		t.observedEpoch = s.contextEvidence(k).Epoch
 		t.stateRoot = s.root
 	}
-	if c.Family == "deepseek" && len(sess.WakeTarget) > 0 {
-		var target wakeTarget
-		if json.Unmarshal(sess.WakeTarget, &target) == nil && target.DSHURL != "" && target.DSHCredentials != "" {
-			t.deepSeek = &target
+	if c.Family == "deepseek" {
+		if len(sess.WakeTarget) > 0 {
+			var target wakeTarget
+			if json.Unmarshal(sess.WakeTarget, &target) == nil && target.DSHURL != "" && target.DSHCredentials != "" {
+				t.deepSeek = &target
+			}
+		}
+		if c.ID != "" {
+			t.pin = page.adapterPins[c.ID]
 		}
 	}
 	if (c.Family == "opencode" || c.Family == "deepseek") && c.ID != "" {
@@ -1564,8 +1566,9 @@ func (s *Store) cycleTargetFromPage(ctx context.Context, c cycleRow, page *dashb
 			LaunchID string `json:"launch_id"`
 		}
 		if json.Unmarshal(sess.WakeTarget, &wake) == nil && wake.LaunchID != "" {
-			if target, err := s.openCodeTarget(ctx, wake.LaunchID); err == nil {
-				t.openCode = &target
+			if target, ok := page.openCodeTargets[wake.LaunchID]; ok {
+				cp := target
+				t.openCode = &cp
 			}
 		}
 	}
