@@ -33,8 +33,8 @@ sections describe. Run from the Homebrew binary in user mode, the install links
 `<prefix>/bin/koinon` to the formula's stable path, `$(brew --prefix)/opt/koinon/bin/koinon`,
 instead of copying it. Each `brew upgrade` moves that path to the new version, the daemon finds
 that its executable changed and exits, and the service manager starts the new binary, which
-migrates the state. Before upgrading from v0.13.8 to v0.13.9, make a
-[stopped-state schema 41 backup](#back-up-the-schema-in-use-before-upgrading). Then upgrade:
+migrates the state. Before upgrading from v0.13.9 to v0.13.10, make a
+[stopped-state schema 42 backup](#back-up-the-schema-in-use-before-upgrading). Then upgrade:
 
 ```sh
 brew update
@@ -528,8 +528,8 @@ queued with the reason `tmux_unavailable`.
 
 ### Upgrade the Go runtime
 
-Before upgrading from v0.13.8 to v0.13.9, make a
-[stopped-state schema 41 backup](#back-up-the-schema-in-use-before-upgrading).
+Before upgrading from v0.13.9 to v0.13.10, make a
+[stopped-state schema 42 backup](#back-up-the-schema-in-use-before-upgrading).
 
 With Homebrew, follow the upgrade and restart steps under Homebrew above.
 Otherwise, run `koinon install` with the new binary, with the same `--prefix` and `--state-dir`:
@@ -1065,11 +1065,11 @@ preserves this state-root configuration along with other retained state.
 2. Copy the entire state directory, including any SQLite sidecar files, to a new directory
    inside a private backup directory you own. Use `cp -a` to preserve modes. Use storage
    outside shared or synced folders. Name the backup for the schema in use before the
-   upgrade. For the schema 41 store that v0.13.8 uses, and the default state location:
+   upgrade. For the schema 42 store that v0.13.9 uses, and the default state location:
 
    ```sh
    umask 077
-   backup=$(mktemp -d "$HOME/koinon-schema41.XXXXXX")
+   backup=$(mktemp -d "$HOME/koinon-schema42.XXXXXX")
    cp -a "${XDG_STATE_HOME:-$HOME/.local/state}/koinon/go" "$backup/state"
    ```
 
@@ -1091,7 +1091,7 @@ undoes revocations saved after that time.
 Before the first start of the release you return to, move any restored `remote-dashboard.json` and
 `dashboard-address.json` out of the restored state directory and keep them private. This
 keeps both optional listeners off during recovery. Start that release against the restored
-state. For a rollback to v0.13.8, that release is v0.13.8 and the backup is the schema 41
+state. For a rollback to v0.13.9, that release is v0.13.9 and the backup is the schema 42
 copy. Run `koinon remote disable` to end restored remote logins and set a new password with
 `koinon maintainer secret set`. Reapply post-backup key changes and revocations before
 reconfiguring either listener.
@@ -1125,7 +1125,10 @@ v0.13.7 refuse the store. A rollback to v0.13.7 requires a private pre-upgrade s
 backup of the state root. v0.13.9 upgrades the store to schema 42
 for push-monitor subscription lifetime fencing (#941). After the migration, binaries
 through v0.13.8 refuse the store. A rollback to v0.13.8 requires a private pre-upgrade
-schema 41 backup of the state root. See the backup and rollback steps above.
+schema 41 backup of the state root. v0.13.10 upgrades the store to schema 43 for
+decision-card `changes` and `review` fields (#955). After the migration, binaries through
+v0.13.9 refuse the store. A rollback to v0.13.9 requires a private pre-upgrade schema 42
+backup of the state root. See the backup and rollback steps above.
 
 Schema 29 originally added the secret's salted-key table; upgrading a pre-secret store
 starts with no secret set.

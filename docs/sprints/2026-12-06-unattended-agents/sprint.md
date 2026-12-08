@@ -4,7 +4,8 @@ Each chunk cites `decision.md` and `definition-of-done.md`, and merges complete 
 into develop. Claude drives, Codex observes (WDR 003). One open pull request at a time; a
 bundle pull request of reviewed branches is allowed. Chunk 01 is the work that the maintainer
 approved on the board on 2026-12-06 (#957). #960 is the next item after this sprint, with its
-own card. The release number is the maintainer's decision on the release card.
+own card. The release number for the Chunks 01–06 cut is `v0.13.10` (approved 2026-12-08,
+`decision.md`); Chunks 07–09 continue after `v0.13.10` ships.
 
 | Chunk | Complete outcome | Issues | Depends on | Owns |
 | --- | --- | --- | --- | --- |

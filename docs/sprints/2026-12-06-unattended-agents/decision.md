@@ -70,3 +70,19 @@ does that work. PDR 005, Decision 5 records it in the chunk's pull request.
    idle daemon CPU, fixed tokens per session, the text that one managed cycle reads, the
    `internal/core` race test time, and the database reads of the sessions page. Each head value
    is lower than the base, except the sessions-page reads, which stay the same for any row count.
+
+## Release cut for Chunks 01–06 (`v0.13.10`)
+
+- **Decided by:** Robert Capps. **Date:** 2026-12-08, 15:21:57 UTC, decision board (revision 1),
+  following his 2026-12-08 terminal direction: "yes, ship after that chunk. we need some of
+  the fixes. after the release, continue on the remaining issues".
+- **Context:** After Chunks 01–06 merged into `develop` (`e63569f8`, schema 43), the options
+  were cutting `v0.13.10` (continuing the `v0.13.x` series after `v0.13.9`) or `v0.14.0`
+  before continuing on Chunks 07–09 and open follow-up issues.
+- **Decision:** Robert's verdict was "Approved" (revision 1) on "Approve `v0.13.10` as the
+  release number for promoting `develop` (Chunks 01–06 of the `2026-12-06-unattended-agents`
+  sprint, schema 43) to `main`."
+- **Reason and scope:** Delivers the unattended-agent fixes in Chunks 01–06 (#930, #932, #933,
+  #934, #935, #937, #946, #952, #953, #954, #955, #956, #957, #961, #966) immediately; Chunks
+  07–09 and open follow-up issues continue after `v0.13.10` ships. Scope is the `v0.13.10`
+  release preparation and promotion from `develop` to `main`.

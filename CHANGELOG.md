@@ -5,6 +5,14 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+## 2026-12-08 — Unattended agents: board hooks, Grok reliability, sub-agent safety, and card checks
+
+v0.13.10 delivers Chunks 01–06 of the unattended-agents sprint: board-first question hooks
+across agent families, aligned guide and permission rules (including Grok defaults), team
+monitor roster scoping and rate limits, Antigravity and OpenCode sub-agent protection, Grok
+wake and dialog reliability, and decision-card Context, `changes`, and `review` checks. The
+store moves to schema 43 to store card `changes` and `review` fields.
+
 - A decision or task card needs a Context and `changes` (earlier card references, record
   decisions, or `none`). An empty Context or `changes` is refused. `review` records the
   reviewer's peer name, the card revision and the result; the board shows "not reviewed"
@@ -125,9 +133,10 @@ into a dated release section when promoted to `main`.
   Other sessions are not changed. The new read-only route `POST /v1/sessions/registered`
   serves the hooks. The catalog guidance block for a project's `AGENTS.md` adds the board rule. Upgrade: `koinon install` does not add the hooks to a family that is already
   set up for Koinon (#963). Run `koinon setup FAMILY` once for each of `claude`, `codex`,
-  `grok` and `agy` that you already set up; leave out a family that you do not use with
-  Koinon, because setup also adds the Koinon server to it. Codex then asks you to trust its
-  new hook.
+  `grok`, `agy`, and `opencode` that you already set up (OpenCode also updates its
+  `plugins/koinon-identity.js` plugin for the `question` hook); leave out a family that you do
+  not use with Koinon, because setup also adds the Koinon server to it. Codex then asks you
+  to trust its new hook.
 - A team monitor stores the members it watches: peer names or participant addresses given
   to `koinon monitor team start`, or the sessions that share the subscriber's launch ID
   when none are named. A session in that list that holds a participant address is
@@ -161,6 +170,39 @@ into a dated release section when promoted to `main`.
   `monitor_row_not_unreadable` and left unchanged. Start and stop still refuse to replace
   an unreadable row. A usage error from `koinon monitor` is returned before the state
   directory is read, so a relative `XDG_STATE_HOME` does not replace that error (#952, #946).
+
+To upgrade from v0.13.9:
+
+1. Stop the daemon and make a [private schema 42 backup](docs/INSTALL.md#back-up-the-schema-in-use-before-upgrading)
+   of the entire state directory while it is stopped.
+2. With Homebrew, run `brew update` and `brew upgrade koinon`. If a service manager runs
+   your downloaded binary, run [the new binary's install command](docs/INSTALL.md#upgrade-the-go-runtime)
+   with the same prefix and state directory. For a manually managed daemon, use the new
+   binary with your existing startup command in the next step.
+3. Start the new daemon. After a Homebrew upgrade, run `koinon install` for a user service
+   or `$(brew --prefix)/bin/koinon install --system` for a macOS system service. Repeat
+   the existing installation options, including any custom `--prefix` or `--state-dir`.
+   A manually managed daemon starts with your usual `koinon serve` command using the new
+   binary and the same state directory.
+4. Run `koinon status` and confirm v0.13.10 and schema 43. Run `koinon install --plan` to
+   check for remaining setup steps. Use the same state directory if it is customized.
+5. Run `koinon setup FAMILY` once for each of `claude`, `codex`, `grok`, `agy`, and `opencode`
+   that you already set up to install the question-tool hooks and updated OpenCode plugin
+   (#957, #963); leave out any family you do not use with Koinon.
+
+Upgrade notes:
+
+- v0.13.9 cannot open the migrated schema 43 store. To roll back, follow the
+  [restore steps](docs/INSTALL.md#restore-the-pre-upgrade-backup) with the schema 42 backup.
+- The restart ends local dashboard logins. Log in again with the Koinon password or run
+  `koinon dashboard` for a one-time link. Remote sign-ins keep the rest of their fixed
+  48-hour window.
+- Running `koinon mcp` servers pick up the new binary. Claude Code and OpenCode read the
+  updated tool catalog. Restart Codex, Antigravity, and Grok sessions to pick up the updated
+  tools and descriptions.
+- After a daemon restart, coordinators can check restored subscriptions with the `monitor`
+  tool (action `list`) or `koinon monitor list --as FAMILY:ID` and subscribe again if one is
+  missing.
 
 ## 2026-12-05 — Push monitors, update notices, and preflight review reuse
 
