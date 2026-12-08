@@ -286,9 +286,9 @@ func agyStatus(data []byte, now int64) (core.Observation, string, bool) {
 }
 
 // ClaudeStatus is the Claude Code status-line command. It runs the user's own command, if
-// any, through /bin/sh with the same input and returns its output and exit status
-// unchanged, and meanwhile reports the session's model and context use. Without a command
-// it prints the model's display name.
+// any, directly for simple absolute paths or through /bin/sh -c with the same input and
+// returns its output and exit status unchanged, and meanwhile reports the session's model
+// and context use. Without a command it prints the model's display name.
 func ClaudeStatus(args []string, in io.Reader, out, errOut io.Writer, env HookEnv) int {
 	return statusCommand("claude-status", hookInputMax, claudeStatus, args, in, out, errOut, env)
 }

@@ -529,7 +529,7 @@ A cycled agent resumes with its participant address, claims and handoff.
   2. Koinon's host-side daemon pane watcher runs over proven panes as the out-of-model
      fallback for families whose hooks do not report permission waits (`agy`, `codex`,
      `grok`, `opencode`, `deepseek`) and for usage-limit/model dialogs, debounced unsent
-     input, and unchanged busy output (`unchanged_output`). **Agents' design (#959):** for
+     input, and unchanged busy output (`unchanged_output`). **Agents' design (#959, status: in force):** for
      hook-reporting families (`claude`), periodic fallback screen capture runs every 60 s
      instead of every 5 s while hook-first permission and limit alerts remain immediate; a
      hook-only alert clears the fallback timer so the next 5 s tick captures the pane to tie

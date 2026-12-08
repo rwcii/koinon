@@ -36,7 +36,7 @@ Claude context in `peers`. Installing it into the settings is chunk 03.
   launcher is inferred, not proven. `/bin/sh -c` stays the implementation on both systems,
   and chunk 03's command-equivalence tests (expansion, a pipe, a quoted argument) run on
   macOS as well. Chunk 03 builds the entry.
-  *(Agents' design, 2026-12-08, Chunk 07 of `2026-12-06-unattended-agents`, #959 — partially
+  *(Agents' design, 2026-12-08, status: in force, Chunk 07 of `2026-12-06-unattended-agents`, #959 — partially
   supersedes `/bin/sh -c` for `statusCommand`, which serves `claude-status`, `agy-status`,
   and `grok-status`. Context: spawning `/bin/sh -c` on every 30 s status-line refresh adds an
   extra shell process per session; options were keeping `/bin/sh -c` unconditionally or
