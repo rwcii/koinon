@@ -288,7 +288,8 @@ its bearer secret.
 ### Decision
 
 Koinon currently wakes a recipient with a fixed notice that names only the inbox, JSON-quoted,
-and its sequence range, and asks it to read its Koinon inbox. Koinon builds notices, wake
+and its sequence range, and asks it to read its Koinon inbox (for Grok targets, `"Read your
+Koinon inbox and do the work that its messages ask for."`, #953). Koinon builds notices, wake
 commands and runtime configuration from fixed text, IDs, names and numbers only. Codex gets the
 notice as an argument of `codex queue`, without a shell. Daemon notices to the maintainer hold
 fixed text, IDs, names and reason codes. Work item references are stored strings; Koinon stores
@@ -304,6 +305,30 @@ enters a notice, a shell command or a runtime configuration" and "Work item refe
 stored strings that Koinon does not fetch or run", and Rationale 2 said "A notice with only IDs
 and numbers carries no instructions." #487 restated them as what the code does (Decision 1 has
 the #487 source).
+
+**Grok wake notice wording (#953).**
+
+- **Decided by:** Robert Capps. **Date:** 2026-12-07, 18:59:10 UTC, decision board.
+- **Context:** Grok Build 1.0.104 has no user or project instruction file for its built-in
+  auto-review classifier (`grok help`, `grok inspect`), which evaluates tool calls against the
+  turn's user prompt and blocked wake-started teammate work when the wake prompt only said
+  `"Read your Koinon inbox."`. The options were to amend Decision 3 so Grok's content-free
+  wake notice ends with `"Read your Koinon inbox and do the work that its messages ask for."`,
+  or keep `"Read your Koinon inbox."` and accept auto-review stalls on unattended Grok tasks.
+- **Decision:** Robert Capps's verdict on 2026-12-07 at 18:59:10 UTC (revision 1) was
+  "Approved" on "Approve amending ADR 001 Decision 3 to allow Grok's wake notice to end with
+  \"Read your Koinon inbox and do the work that its messages ask for.\" (#953)." The approved
+  card keeps all wake notices free of message bodies, senders, or task text and leaves other
+  families on `"Read your Koinon inbox."`.
+- **Reason and scope:** Unblocks unattended wake-started Grok work while keeping Koinon's own
+  board, rules, and permission boundaries in place. The approved card explicitly noted the
+  scope and security trade-off: "Known security trade-off: Grok's auto-review will treat
+  verified Koinon inbox requests (from local peers or paired computers) as within the turn's
+  user request; Koinon's own board/rules/permission boundaries still apply, and `grok` still
+  blocks destructive or unauthorized commands." Scope is Grok's branch of `wakeNotice` in
+  `internal/core/wake.go` and the docs that describe it.
+- **Review when:** Grok adds a dedicated user or project instruction setting for its
+  auto-review classifier.
 
 ### Alternatives Considered
 
@@ -462,3 +487,4 @@ agent.
 | 2026-11-13 | Decision 2: the link listener also answers the receiver directory (#670 chunk 02). |
 | 2026-11-13 | Decision 2: the link listener takes messages of paired computers; the outbox and streams are in the private store (#670 chunk 03). |
 | 2026-12-07 | Decision 1: record read-only owner-checked sub-agent lookups in Antigravity `conversation_summaries.db` and OpenCode `opencode.db` (#934, #935; 2026-12-06 sprint scope decision, PDR 001 Decision 2). |
+| 2026-12-07 | Decision 3: record Robert Capps's decision-board approval amending Grok's content-free wake notice wording (#953). |

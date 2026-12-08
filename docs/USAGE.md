@@ -385,15 +385,20 @@ requires no repeated work. A send report proves storage/transport stages, not mo
 Reading the inbox from your handled sequence stops further notices for the messages it
 returned. A message that is neither read nor acknowledged gets a new notice after 2, 4, 8 and
 16 minutes; after four notices it becomes `failed` and the maintainer gets a notice from
-`koinon`. A Codex wake whose `codex queue` command exits with a non-zero code (`wake_reason`
+`koinon`. A Grok pane wake whose exact notice still sits unsent in the input box after 3
+`Enter` attempts tries to clear the box with `C-u` (when the pane is not in a mode and the
+send succeeds), becomes `failed` (`pane_wake_unsent`, #932), sends
+a maintainer notice from `koinon`, and sends an `unsent_input` alert to subscribed team
+monitors. A Codex wake whose `codex queue` command exits with a non-zero code (`wake_reason`
 `queue_failed`) is not a notice: it is retried with backoff and never ends as `not_read`, and
 the daemon log's `codex_queue` event gives its exit status and cleaned first error line (#466).
 A Codex, Grok or Antigravity pane wake with `pane_enter_not_sent` sent no Enter and retries with
 backoff without using a notice (#849, #844, #842). Typed text can stay in the Codex or Grok input box.
 Antigravity clears the draft only if a fresh pane read still shows the notice it typed.
-`delivery` shows the sender `delivery_reason` (`not_read`, or `turn_failed:CODE` when
-a Codex turn failed, for example `turn_failed:server_overloaded`), `wake_reason` and
-`notices`. An acknowledged message shows `acknowledged_session` and `acknowledged_via`.
+`delivery` shows the sender `delivery_reason` (`not_read`, `pane_wake_unsent`, or
+`turn_failed:CODE` when a Codex turn failed, for example `turn_failed:server_overloaded`),
+`wake_reason` and `notices`. An acknowledged message shows `acknowledged_session` and
+`acknowledged_via`.
 In `koinon inbox`, the MCP `inbox` tool, and room posts, `sender_name` is the reply
 address. `sender_session` is the sending session's peer name saved by the daemon at send
 time. New local maintainer messages use `maintainer`. Messages from a paired computer,

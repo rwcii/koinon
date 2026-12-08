@@ -96,8 +96,10 @@ invariants (ADR 001).
 
 ### Decision
 
-Koinon currently wakes an agent with a content-free notice: "Koinon inbox FAMILY:ID has
-waiting sequence range FIRST-LAST. Read your Koinon inbox." A daemon worker checks for due
+Koinon currently wakes an agent with a content-free notice (ADR 001, Decision 3): "Koinon inbox
+FAMILY:ID has waiting sequence range FIRST-LAST. Read your Koinon inbox." (For Grok targets,
+ADR 001 Decision 3 approves ending with "Read your Koinon inbox and do the work that its
+messages ask for.", #953.) A daemon worker checks for due
 inboxes once per second and uses one adapter per family:
 
 | Family | Channel | Busy handling |
@@ -111,8 +113,8 @@ inboxes once per second and uses one adapter per family:
 
 A deferred notice is rechecked every 3 seconds; other failures retry with backoff up to 5
 minutes. The Codex, Grok and Antigravity pane adapters prove the pane and check its input
-before typing the notice and sending Enter. Antigravity can also erase its own unsubmitted
-notice after a fresh read. Every adapter leaves approval prompts, session models and settings
+before typing the notice and sending Enter. Antigravity and Grok can also erase their own
+unsubmitted notice after a fresh read. Every adapter leaves approval prompts, session models and settings
 to the agent and maintainer. The OpenCode adapter calls only the endpoints above because a wake
 needs only status and a prompt submission; this is the adapter's scope, not a prohibition on a later
 feature that uses other OpenCode endpoints. DeepSeek's live receiving-session proof is
@@ -127,8 +129,60 @@ that failed otherwise, a signal among them (`queue_unconfirmed`) may have queued
 counts. Each failed command is logged with its exit status and its first error line, cleaned of
 private values (#466). A message is handled when the recipient reads or acknowledges past it. An
 unhandled message gets a new notice after 2, 4, 8 and 16 minutes, then becomes `failed`, and the
-maintainer gets a notice from `koinon`. `delivery` shows the sender `not_read`,
-`turn_failed:CODE` (a Codex turn failure) or `failed`.
+maintainer gets a notice from `koinon`. A Grok pane wake that remains unsent in the input box
+after 3 submission tries also becomes `failed` (`pane_wake_unsent`), stops automatic wakes for
+that batch until the participant holder changes, puts a notice in the maintainer's inbox, and
+sends an `unsent_input` alert to subscribed team monitors (#932). `delivery` shows the sender
+`not_read`, `pane_wake_unsent`, `turn_failed:CODE` (a Codex turn failure) or `failed`.
+
+**Grok unsent-wake `Enter`-only retries and `C-u` clear (#932).**
+
+- **Decided by:** Robert Capps. **Date:** 2026-12-07, 20:38:47 UTC, decision board (revision 1).
+- **Context:** Grok Build's TUI occasionally left a typed Koinon wake notice sitting in the
+  input box after `Enter` (especially with a ghost suggestion footer). `chunks/04-grok.md` and
+  `definition-of-done.md` originally specified sending `Tab` then `Enter` when retrying an
+  unsent wake whose footer shows `accept suggestion`. Because `Tab` in Grok accepts
+  model-generated suggestion text into the composer, a TUI redraw slower than the settle check
+  could let `Enter` submit unreviewed model text as the user's turn prompt. The options were
+  keeping `Tab` then `Enter` or retrying `Enter` only (up to 3 total attempts) and clearing
+  with `C-u` on 3-try failure.
+- **Decision:** Robert's verdict was "Approved" (revision 1) on "Approve amending Chunk 04
+  (`chunks/04-grok.md` and `definition-of-done.md`) so Grok unsent-wake retries send `Enter`
+  only (no `Tab`), up to 3 total attempts, and clear the unsent notice with `C-u` on 3-try
+  failure (#932)." ([Issue #932](https://github.com/rwcii/koinon/issues/932)) After typing the
+  notice and sending `Enter`, `wakeGrok` checks whether the notice was submitted (matching
+  single-line or wrapped prompts). If the exact normalized notice is still in the box, it
+  takes a fresh capture, verifies no approval dialog or running turn appeared and the pane is
+  not in copy mode, and retries `Enter` only (never `Tab`) up to 3 total attempts. If the
+  exact notice still sits in the box after 3 attempts (with no dialog or running turn),
+  `wakeGrok` tries to clear the box with `C-u` (when the pane is not in a mode and the send
+  succeeds), emits an `unsent_input` alert to subscribed team monitors, and returns `failed`
+  with reason `pane_wake_unsent`.
+- **Reason and scope:** Prevents `Tab` from accepting and submitting unreviewed model-generated
+  text while stopping unattended Grok sessions from stalling on unsent wakes. Scope is
+  `internal/core/wake_grok.go`, `docs/sprints/2026-12-06-unattended-agents/chunks/04-grok.md`,
+  `docs/sprints/2026-12-06-unattended-agents/definition-of-done.md`, and PDR 002 Decision 1.
+  The Grok wake-notice wording (#953) is recorded separately as a maintainer decision in
+  ADR 001, Decision 3.
+
+**Grok dimmed ghost-suggestion idle check and `failed` adapter delivery recording (#932 — agents' design).**
+
+- **Status and source:** No maintainer decision found. Agents' design within the 2026-12-06
+  sprint scope (`docs/sprints/2026-12-06-unattended-agents/decision.md`, Acceptance 4;
+  `chunks/04-grok.md`) and matching existing `failed` delivery behavior (`failUnhandledQuery`
+  in `internal/core/wake.go`).
+- **Design and reason:**
+  1. **Dimmed ghost-suggestion idle check:** `grokIdle` captures the pane with ANSI attributes
+     (`capture-pane -p -e`) and treats a dimmed (SGR-2) ghost suggestion under
+     `Tab/→:accept suggestion` (with no `Enter:send` or `Enter:queue`) as an empty box unless
+     the box holds Koinon's own wake notice; undimmed text is always treated as a draft.
+  2. **Failed adapter delivery recording:** `deliverWake`, `submitWake`, and `recordWake` in
+     `internal/core/wake.go` accept `failed` adapter results, record `delivery_reason`, clear
+     `wake_next_at` (matching `failUnhandledQuery` so automatic wakes stop until the
+     participant holder changes), and insert a maintainer notice in the same transaction when
+     at least one row was updated. Scope is `internal/core/wake_grok.go` and
+     `internal/core/wake.go` (including `failed` adapter recording for any family that returns
+     it).
 
 **Codex pane wakes without Enter (#849).**
 
@@ -644,6 +698,20 @@ A cycled agent resumes with its participant address, claims and handoff.
   the repository and record that exception. That lost because it broadcasts an
   alert to sessions that did not subscribe for the member.
 
+**Grok auto-review permission dialog detection (#954).**
+
+- **Status and source:** No maintainer decision found. Agents' design within the 2026-12-06
+  sprint scope (`docs/sprints/2026-12-06-unattended-agents/decision.md`, Acceptance 4;
+  `chunks/04-grok.md`).
+- **Decision:** `grokDialog` in `internal/core/cycle_grok.go` recognizes both Grok auto-review
+  permission dialog forms (`Auto-review blocked this action` and `Auto-review can't approve
+  this action on its own`) with `L/H:select` footers (`2/3`, `2/4`), omitting the unnumbered
+  always-approve row from numbered `options` because Grok displays it without a digit, so the
+  pane watcher raises fixed-text `permission_prompt` alerts to subscribed team monitors
+  (`formatPaneAlertBody`, PROTOCOL.md).
+- **Reason and scope:** Grok auto-review dialogs previously went undetected by the team
+  monitor. Scope is `internal/core/cycle_grok.go`.
+
 ---
 
 ## 7. Statements this record does not adopt
@@ -698,3 +766,4 @@ current practice. This record remains a draft.
 | 2026-12-07 | Decision 5: record Robert Capps's decision-board approval that a permission prompt goes only to a subscriber that stored the member (#952, #946) |
 | 2026-12-07 | Decision 5: a roster address, and the address in a pane alert, is the one the session holds in its current repository (#952, #946) |
 | 2026-12-07 | Decision 5: a cancelled or busy roster read leaves an older subscription row; a session that cannot be read is still dropped. A maintainer session stays off the roster because the pane watcher already leaves it out (#952, #946) |
+| 2026-12-07 | Decision 1: record Robert Capps's decision-board approval for Grok unsent-wake `Enter`-only retries (up to 3 total attempts) and `C-u` clear, and agents' design for dimmed ghost-suggestion idle checks and `failed` (`pane_wake_unsent`) delivery recording with maintainer notice (#932); cite ADR 001 Decision 3 for Grok wake wording (#953); Decision 5: record `grokDialog` auto-review dialog detection (#954) |
