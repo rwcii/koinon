@@ -155,8 +155,7 @@ type Store struct {
 	wake      wakeState
 	paneWatch paneWatchState
 	monitor   monitorState
-	// wakeSignal and cycleSignal wake the daemon's background loops on writes, with a slow
-	// fallback tick when idle (#959).
+	// wakeSignal and cycleSignal wake the daemon's background loops on writes.
 	wakeSignal          chan struct{}
 	cycleSignal         chan struct{}
 	pendingWakes        atomic.Bool
@@ -1409,6 +1408,9 @@ func (s *Store) Register(ctx context.Context, r Registration) (Session, error) {
 	}
 	if err := tx.Commit(); err != nil {
 		return Session{}, err
+	}
+	if result.HoldsAddress {
+		s.signalWake()
 	}
 	if !existed || !wasActive {
 		s.pruneMonitorMemoryForSession(Key{r.Family, r.ID}, "", newToken, true)

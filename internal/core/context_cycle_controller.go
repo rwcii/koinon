@@ -1484,7 +1484,7 @@ func (s *Store) cycleIntervals() (active, idle time.Duration) {
 }
 
 // maintainCycles runs the cycle controller on a signal from the write path with a slow
-// fallback tick when idle, and at 1 s while any cycle is active (#959).
+// fallback tick when idle, and every 1 s while any cycle is active.
 func (d *Daemon) maintainCycles() {
 	defer d.wg.Done()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -1530,8 +1530,7 @@ func (d *Daemon) maintainCycles() {
 // cycleActionKey marks a dashboard action whose audit record joins its cycle transition.
 type cycleActionKey struct{}
 
-// cycleTargetFromPage constructs a CycleTarget from preloaded dashboard page data without
-// per-row database queries (#931).
+// cycleTargetFromPage constructs a CycleTarget from preloaded dashboard page data.
 func (s *Store) cycleTargetFromPage(ctx context.Context, c cycleRow, page *dashboardCycles) CycleTarget {
 	k := Key{c.Family, c.SessionID}
 	sess, hasSess := page.sessions[k]

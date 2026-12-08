@@ -429,6 +429,10 @@ func TestClaudeActivityCachesUnchangedRegistryFile(t *testing.T) {
 	if err := os.WriteFile(regPath, []byte(payload), 0600); err != nil {
 		t.Fatal(err)
 	}
+	old := time.Now().Add(-10 * time.Second)
+	if err := os.Chtimes(regPath, old, old); err != nil {
+		t.Fatal(err)
+	}
 	o.s.c.ProcessStart = func(int) (int64, error) {
 		return 100, nil
 	}
@@ -442,9 +446,17 @@ func TestClaudeActivityCachesUnchangedRegistryFile(t *testing.T) {
 	if !cached.valid || cached.path != regPath || cached.record.SessionID != "synth-claude-1" {
 		t.Fatalf("expected claudeActivity to populate registry cache, got %+v", cached)
 	}
+	// Make the file unreadable while keeping its stat metadata unchanged: a cache hit must succeed without opening disk.
+	if err := os.Chmod(regPath, 0000); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(regPath, 0600) })
 	second := o.s.claudeActivity("synth-claude-1")
 	if second == nil || second.State != "idle" {
-		t.Fatalf("second read: %+v", second)
+		t.Fatalf("second read did not hit cache: %+v", second)
+	}
+	if err := os.Chmod(regPath, 0600); err != nil {
+		t.Fatal(err)
 	}
 	// Same-size rewrite ("idle" -> "busy") within coarse mtime window must be read fresh.
 	busyPayload := fmt.Sprintf(`{"pid":4242,"sessionId":"synth-claude-1","status":"busy","statusUpdatedAt":%d,"entrypoint":"cli"}`, now-500)

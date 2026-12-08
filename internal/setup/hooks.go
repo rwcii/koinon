@@ -431,8 +431,6 @@ func (e HookEnv) witness(family, conversation string) {
 	e.call("/v1/cycles/"+family+"-witness", core.AgyWitness{Conversation: conversation, Reporter: core.ObservationReporter{PID: pid, Start: start}})
 }
 
-// statusExecCommand executes a simple direct absolute-path command without spawning an
-// intermediate /bin/sh process, falling back to /bin/sh -c for shell syntax or ENOEXEC (#959).
 func statusExecCommand(command string) (*exec.Cmd, bool) {
 	if !strings.ContainsAny(command, "|&;<>()$`\"'*?[#~=%!{}\n\r\t\v\f\\") {
 		var fields []string
@@ -469,16 +467,13 @@ func statusCommand(hook string, limit int64, parse func([]byte, int64) (core.Obs
 	var child *exec.Cmd
 	var signals chan os.Signal
 	if hasCommand {
-		// Claude Code runs a status-line command as `/bin/sh -c <command>`; simple absolute
-		// commands run directly to avoid an extra shell process, falling back to `/bin/sh -c`
-		// on ENOEXEC (e.g. an executable script without a shebang) or shell syntax.
 		var direct bool
 		child, direct = statusExecCommand(command)
 		child.Stdout, child.Stderr = out, errOut
 		stdin, err := child.StdinPipe()
 		if err == nil {
 			err = child.Start()
-			if direct && errors.Is(err, syscall.ENOEXEC) {
+			if direct && err != nil {
 				child = exec.Command("/bin/sh", "-c", command)
 				child.Stdout, child.Stderr = out, errOut
 				stdin, err = child.StdinPipe()

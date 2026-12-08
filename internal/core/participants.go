@@ -153,6 +153,7 @@ func (s *Store) chooseHolder(ctx context.Context, address string, k Key, revisio
 		if err := setHolder(ctx, tx.Tx, now, address, holder, k.ID, "maintainer_choice", "maintainer", details); err != nil {
 			return "", tx.fail(err)
 		}
+		tx.onCommit(s.signalWake)
 	}
 	return former, tx.Commit()
 }

@@ -53,13 +53,15 @@ Each chunk adds its measurement and its live check here.
 
 #### Base CPU profile (`3a814413`, 20 synthetic idle sessions, 60 s simulated)
 
-- **Command:** `go test -v -cpuprofile=/tmp/koinon-c07-base/cpu.prof -run TestBaseIdleWorkAndProfile ./internal/core && go tool pprof -top -nodecount=15 /tmp/koinon-c07-base/cpu.prof`
-- **Result:** `modernc.org/sqlite/lib._yy_reduce` accounted for **57.89% cum** (with `modernc.org/libc.(*TLS).Alloc` 10.53% flat, `_keywordCode` / `_sqlite3ExprDeleteNN` / `_sqlite3StrICmp` / `_yy_find_*` totaling >70% of idle CPU) from parsing and executing SQLite queries on every 1 s `maintainWake` + `maintainCycles` tick and every 5 s `maintainPaneWatch` tick. This ordered the work: signal-driven wake and cycle loops with a 60 s idle fallback first, then pane-watch idle short-circuit + hook-family capture skip + pane-proof caching, then `koinon mcp` / Claude status-line reductions and Sessions-page batching.
+- **Setup:** 20 synthetic idle sessions (5 each of `claude`, `codex`, `grok`, `agy`, `ttl_seconds: 3600`, `claude` with synthetic `wake_target.claude_pid`) registered in a temporary Git repo, running 60 ticks of `wakeStep`, 60 ticks of `cycleStep` + 1 `trimCycles`, and 12 ticks of `paneWatchStep` under `go test -cpuprofile` (matching the same 20-session 60 s fixture as `TestIdleDaemonWork` in `internal/core/idle_work_test.go`).
+- **Result:** `modernc.org/sqlite/lib._yy_reduce` accounted for **57.89% cum** (with `modernc.org/libc.(*TLS).Alloc` 10.53% flat, `_keywordCode` / `_sqlite3ExprDeleteNN` / `_sqlite3StrICmp` / `_yy_find_*` totaling >70% of idle CPU) from parsing and executing SQLite queries on every 1 s `maintainWake` + `maintainCycles` tick and every 5 s `maintainPaneWatch` tick. This ordered the work: signal-driven wake and cycle loops with a 60 s idle fallback first, then pane-watch idle short-circuit + hook-family fallback throttling + pane-proof caching, then `koinon mcp` / Claude status-line reductions and Sessions-page batching.
 
-#### Cost measurements (sprint base `3a814413` vs. `feat/c07-daemon-cpu` head)
+#### Cost measurements (sprint base `3a814413` vs. head `e182fb47` / `feat/c07-daemon-cpu`)
 
-| Measure | Base (`3a814413`) | Head (`feat/c07-daemon-cpu`) | Budget | Result |
+- **Idle daemon CPU setup (identical for base `3a814413` and head):** Fresh `koinon serve --state-dir <tmp> --listen 127.0.0.1:<port> --listen-v6 [::1]:<port>` with 20 synthetic idle sessions registered via `POST /v1/sessions/register` (5 each of `claude`, `codex`, `grok`, `agy`, `ttl_seconds: 3600`, `claude` with synthetic `wake_target.claude_pid`), `ps -o cputime= -p $PID` and `/proc/$PID/stat` (`utime`, `stime` at 100 Hz) recorded after 2 s settle and again after 1800 s.
+
+| Measure | Base (`3a814413`) | Head (`e182fb47`) | Budget | Result |
 | --- | --- | --- | --- | --- |
-| Idle daemon work (20 idle sessions, 60 s simulated) | `210` SQL queries, `0` tmux calls | `10` SQL queries (`4.8%` of base), `0` tmux calls | `<= 10%` (`<= 21`) | PASS (`TestIdleDaemonWork`) |
-| Idle daemon CPU (20 synthetic idle sessions, 30 min fresh `koinon serve`, `ps -o cputime= -p PID` + `/proc/PID/stat`) | `00:00:00` → `00:00:06` (`58+7` → `580+70` ticks, delta **`5.85 s`**) | `00:00:00` → `00:00:01` (`55+9` → `160+28` ticks, delta **`1.24 s`**) | `<= 50%` (`<= 2.92 s`) | PASS (`21.2%` of base, `78.8%` reduction) |
-| Sessions page database reads (50 rows / 5 `waiting_prompt` vs. 100 rows / 10 `waiting_prompt`) | Per-row `contextCycleProbe` + `CycleDialogOf` reads | `14` reads (50 rows) vs. `14` reads (100 rows) | Equal and `<= 20` | PASS (`TestDashboardSessionsPageAllReadsBounded`) |
+| Idle daemon work (20 idle sessions, 60 s simulated; `go test -run TestIdleDaemonWork ./internal/core`) | `210` SQL queries, `0` tmux calls | `10` SQL queries (`4.8%` of base), `0` tmux calls | `<= 10%` (`<= 21`) | PASS (`TestIdleDaemonWork`) |
+| Idle daemon CPU (20 synthetic idle sessions, 30 min fresh `koinon serve`) | `00:00:00` → `00:00:06` (`58+7` → `580+70` ticks, delta **`5.85 s`**) | `00:00:00` → `00:00:01` (`55+9` → `160+28` ticks, delta **`1.24 s`**) | `<= 50%` (`<= 2.92 s`) | PASS (`21.2%` of base, `78.8%` reduction) |
+| Sessions page database reads (50 rows / 5 `waiting_prompt` vs. 100 rows / 10 `waiting_prompt`; `go test -run TestDashboardSessionsPageAllReadsBounded ./internal/core`) | Per-row `contextCycleProbe` + `CycleDialogOf` reads | `14` reads (50 rows) vs. `14` reads (100 rows) | Equal and `<= 20` | PASS (`TestDashboardSessionsPageAllReadsBounded`) |

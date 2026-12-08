@@ -386,8 +386,6 @@ func (s *server) claudeActivity(session string) *core.ObservedValue {
 		s.obs.mu.Lock()
 		cached := s.obs.claudeCache
 		s.obs.mu.Unlock()
-		// Only reuse the cached record when device, inode, size and mtime match and the
-		// file is older than 2 s, avoiding same-second mtime aliasing on same-size rewrites.
 		if cached.valid && hasStatID && cached.path == path &&
 			cached.dev == dev && cached.ino == ino &&
 			cached.size == info.Size() && cached.modTime.Equal(info.ModTime()) &&

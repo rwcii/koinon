@@ -1903,7 +1903,9 @@ Schema 6 adds durable attempt counts, retry deadlines and fixed wake reason code
 in the same atomic migration as `user_version`, preserving sessions, inboxes, memory and work.
 Unknown future schemas are refused before migration.
 
-The worker polls once per second and handles at most 16 due inboxes per pass. Before any
+The worker wakes immediately on message writes and holder changes, runs every 1 second while
+unhandled wakes are pending or after an error, falls back to every 60 seconds when idle, and
+handles at most 16 due inboxes per pass. Before any
 provider side effect, it commits `uncertain` with `attempt_in_progress`. Busy or unreachable
 results become `waiting`; confirmed queue acceptance becomes `notified`; ambiguous results
 remain `uncertain`. Busy receivers are rechecked every 3 seconds without increasing the failed

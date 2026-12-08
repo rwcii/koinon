@@ -143,7 +143,7 @@ func (s *Store) paneStallLimit() time.Duration {
 }
 
 // paneWatchReportsByHook reports whether family delivers permission and limit waits via
-// native hooks instead of requiring periodic tmux screen capture (#959).
+// native hooks.
 func paneWatchReportsByHook(family string) bool {
 	return family == "claude"
 }
@@ -399,6 +399,10 @@ func (s *Store) recordHookFallbackCapture(key Key, now time.Time) {
 }
 
 func (s *Store) paneProofCached(member watchedMember, now time.Time) bool {
+	if member.hostStart > 0 && s.processStart != nil && s.hostEnded(host{pid: member.hostPID, start: member.hostStart}) {
+		s.invalidatePaneProof(member.key)
+		return false
+	}
 	s.paneWatch.mu.Lock()
 	defer s.paneWatch.mu.Unlock()
 	seen, ok := s.paneWatch.proofs[member.key]

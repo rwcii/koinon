@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/rwcii/koinon/internal/platform"
 	"modernc.org/sqlite"
 )
 
@@ -247,6 +248,8 @@ func countAllStoreQueries(t *testing.T, s *Store) *atomic.Int64 {
 }
 
 func TestDashboardSessionsPageAllReadsBounded(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("CODEX_HOME", t.TempDir())
 	measure := func(totalRows int) int64 {
 		t.Helper()
 		s, _ := testStore(t)
@@ -254,6 +257,12 @@ func TestDashboardSessionsPageAllReadsBounded(t *testing.T) {
 		now := s.now().UnixMilli()
 		wantWaiting := totalRows / 10
 		s.processStart = func(int) (int64, error) { return 50, nil }
+		s.processEnvironment = func(int, string) (string, error) { return "", nil }
+		s.processGroups = func() (map[int]platform.ProcessGroup, error) { return nil, nil }
+		s.processParent = parentIn(nil)
+		s.processCommand = func(int) (string, []string, error) {
+			return "/opt/agent/bin/codex", []string{"/opt/agent/bin/codex"}, nil
+		}
 		s.tmux = func(_ context.Context, _, _ string, args ...string) (string, error) {
 			if len(args) > 0 && args[0] == "display-message" {
 				return "%1 100", nil

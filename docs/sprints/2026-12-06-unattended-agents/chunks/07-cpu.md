@@ -17,8 +17,10 @@ reads the same number of times for 50 and 100 rows.
 2. The wake pass (the loop section of the shared `internal/core/wake.go`, 1 s ticker at line
    661) and `internal/core/context_cycle_controller.go` (1 s ticker at line 1471): run on a
    signal from the write path, with a slow fallback tick.
-3. `internal/core/pane_watch.go`: skip the screen capture for a family that reports its waits
-   by hook; cache the pane proof between ticks. Chunk 06 owns the roster match, the
+3. `internal/core/pane_watch.go`: throttle the screen capture for a family that reports its
+   waits by hook (`claude`) from 5 s to a 60 s fallback cadence (preserving PDR 002, Decision 5
+   pane-fallback, unsent-input, and unchanged-output coverage); cache the pane proof between
+   ticks (invalidating when the host exits). Chunk 06 owns the roster match, the
    `member_idle` send, and the inbox insert in this file. This work comes after that.
 4. `internal/mcp/observe.go` (5 s loop in each `koinon mcp` process) and the Claude status line
    in `internal/setup/hooks.go` (3 processes every 30 s): reduce the work per wake.
