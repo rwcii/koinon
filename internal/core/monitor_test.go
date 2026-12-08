@@ -100,6 +100,35 @@ func TestClaudePermissionHookAndPaneFallbackCoalesce(t *testing.T) {
 	}
 }
 
+func TestClaudeHookOnlyAlertForcesNextTickCapture(t *testing.T) {
+	f := newPaneWatchFixture(t, "claude")
+	ctx := context.Background()
+	// T=0: initial fallback capture succeeds on an idle pane.
+	f.setScreen("%2", "────────\n❯ \x1b[2mTry something\x1b[0m\n────────\n")
+	f.s.paneWatchStep(ctx)
+
+	// T=20: permission hook fires before the dialog has rendered on screen (hookOnly=true).
+	f.now = f.now.Add(20 * time.Second)
+	if err := f.s.ReportHookPaneAlert(ctx, f.member, paneAlertPermission, "Allow Bash", ""); err != nil {
+		t.Fatal(err)
+	}
+	if alerts := f.coordAlerts(t); len(alerts) != 1 {
+		t.Fatalf("expected 1 hook alert, got %d", len(alerts))
+	}
+
+	// T=25: dialog is now visible; next 5s tick must capture (not wait until T=60) and tie it to the hook alert.
+	f.now = f.now.Add(paneWatchInterval)
+	f.setScreen("%2", "Do you want to proceed?\n$ git status\n❯ 1. Yes\n  2. No\n")
+	f.s.paneWatchStep(ctx)
+
+	// T=60: fallback tick sees the same dialog and must NOT send a duplicate alert.
+	f.now = f.now.Add(35 * time.Second)
+	f.s.paneWatchStep(ctx)
+	if alerts := f.coordAlerts(t); len(alerts) != 1 {
+		t.Fatalf("hook-only alert duplicated on fallback tick: got %d alerts", len(alerts))
+	}
+}
+
 func TestClaudePermissionEventsDistinguishIdenticalPanePrompts(t *testing.T) {
 	f := newPaneWatchFixture(t, "claude")
 	ctx := context.Background()

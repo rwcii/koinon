@@ -528,7 +528,10 @@ A cycled agent resumes with its participant address, claims and handoff.
   2. Koinon's host-side daemon pane watcher runs over proven panes as the out-of-model
      fallback for families whose hooks do not report permission waits (`agy`, `codex`,
      `grok`, `opencode`, `deepseek`) and for usage-limit/model dialogs, debounced unsent
-     input, and unchanged busy output (`unchanged_output`).
+     input, and unchanged busy output (`unchanged_output`). **Agents' design (#959):** for
+     hook-reporting families (`claude`), periodic fallback screen capture runs every 60 s
+     instead of every 5 s while hook-first alerts remain immediate; a hook-only alert clears
+     the fallback timer so the next 5 s tick captures the pane to tie the dialog.
   3. Member idle (`busy -> idle`), context-limit threshold crossing (without an active managed
      cycle), and host-side GitHub PR/CI check state transitions (`POST /v1/monitor`, `monitor`
      MCP tool, `koinon monitor`) use the same push-wake pipeline. PR notices use a
@@ -767,3 +770,4 @@ current practice. This record remains a draft.
 | 2026-12-07 | Decision 5: a roster address, and the address in a pane alert, is the one the session holds in its current repository (#952, #946) |
 | 2026-12-07 | Decision 5: a cancelled or busy roster read leaves an older subscription row; a session that cannot be read is still dropped. A maintainer session stays off the roster because the pane watcher already leaves it out (#952, #946) |
 | 2026-12-07 | Decision 1: record Robert Capps's decision-board approval for Grok unsent-wake `Enter`-only retries (up to 3 total attempts) and `C-u` clear, and agents' design for dimmed ghost-suggestion idle checks and `failed` (`pane_wake_unsent`) delivery recording with maintainer notice (#932); cite ADR 001 Decision 3 for Grok wake wording (#953); Decision 5: record `grokDialog` auto-review dialog detection (#954) |
+| 2026-12-08 | Decision 5: record agents' design for throttling hook-reporting (`claude`) fallback pane capture to 60 s with next-tick capture on hook-only alerts (#959) |

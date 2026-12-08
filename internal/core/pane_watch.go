@@ -309,6 +309,9 @@ func (s *Store) ReportHookPaneAlert(ctx context.Context, memberKey Key, kind, ex
 		}
 	}
 	digest := paneDigest(excerpt)
+	if hookOnly {
+		s.clearHookFallbackCapture(member.key)
+	}
 	var firstErr error
 	for _, recipient := range targets {
 		if err := s.deliverPaneAlert(ctx, now, recipient, member, kind, digest, "", hookOnly, eventID); err != nil && firstErr == nil {
@@ -396,6 +399,12 @@ func (s *Store) recordHookFallbackCapture(key Key, now time.Time) {
 		s.paneWatch.lastCapture = map[Key]time.Time{}
 	}
 	s.paneWatch.lastCapture[key] = now
+}
+
+func (s *Store) clearHookFallbackCapture(key Key) {
+	s.paneWatch.mu.Lock()
+	delete(s.paneWatch.lastCapture, key)
+	s.paneWatch.mu.Unlock()
 }
 
 func (s *Store) paneProofCached(member watchedMember, now time.Time) bool {

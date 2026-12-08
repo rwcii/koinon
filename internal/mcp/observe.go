@@ -402,7 +402,7 @@ func (s *server) claudeActivity(session string) *core.ObservedValue {
 		if json.Unmarshal(data, &record) != nil {
 			return nil
 		}
-		if statErr == nil && hasStatID {
+		if statErr == nil && hasStatID && s.c.Now().Sub(info.ModTime()) >= 2*time.Second {
 			s.obs.mu.Lock()
 			s.obs.claudeCache = claudeRegistryCache{
 				path:    path,
