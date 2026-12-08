@@ -17,6 +17,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/rwcii/koinon/internal/link"
@@ -154,6 +155,17 @@ type Store struct {
 	wake      wakeState
 	paneWatch paneWatchState
 	monitor   monitorState
+	// wakeSignal and cycleSignal wake the daemon's background loops on writes, with a slow
+	// fallback tick when idle (#959).
+	wakeSignal          chan struct{}
+	cycleSignal         chan struct{}
+	pendingWakes        atomic.Bool
+	activeCycles        atomic.Bool
+	wakeActiveInterval  time.Duration
+	wakeIdleInterval    time.Duration
+	cycleActiveInterval time.Duration
+	cycleIdleInterval   time.Duration
+	paneWatchInterval   time.Duration
 	// agyWitness holds the agy cycles' host-linked conversation reports, memory-only (#512).
 	agyWitness agyWitnessState
 	// openCodeContext holds the last OpenCode context reading recorded per session (#513).
@@ -327,7 +339,9 @@ func openStoreFile(root, name string) (*Store, error) {
 		processParents: platform.ProcessParents, processParent: platform.ProcessParent, processCommand: platform.ProcessCommand,
 		processEnvironment: platform.ProcessEnvironment, tmux: runTmux,
 		processGroups: platform.ProcessGroups,
-		codexPane:     runtime.GOOS == "linux" || runtime.GOOS == "darwin", processStartTime: platform.ProcessStartTime}
+		codexPane:     runtime.GOOS == "linux" || runtime.GOOS == "darwin", processStartTime: platform.ProcessStartTime,
+		wakeSignal:  make(chan struct{}, 1),
+		cycleSignal: make(chan struct{}, 1)}
 	if err := s.loadContextPolicy(context.Background()); err != nil {
 		db.Close()
 		return nil, err

@@ -17,6 +17,20 @@ type dashboardKeptRead struct {
 	epoch    string
 }
 
+type dashboardCyclesKey struct{}
+
+func withDashboardCycles(ctx context.Context, page *dashboardCycles) context.Context {
+	if page == nil {
+		return ctx
+	}
+	return context.WithValue(ctx, dashboardCyclesKey{}, page)
+}
+
+func dashboardCyclesFromContext(ctx context.Context) *dashboardCycles {
+	page, _ := ctx.Value(dashboardCyclesKey{}).(*dashboardCycles)
+	return page
+}
+
 type dashboardCycles struct {
 	rows     map[Key]dashboardCycleRow
 	events   map[string][]CycleEvent
@@ -24,10 +38,20 @@ type dashboardCycles struct {
 	blocked  map[Key]string
 	conflict bool
 	kept     map[Key]dashboardKeptRead
+	pins     map[Key]sessionHostPin
+	sessions map[Key]Session
 }
 
 func (s *Store) dashboardCycles(ctx context.Context, sessions []Session, enables map[Key]ContextEnable, pins map[Key]sessionHostPin) (dashboardCycles, error) {
-	page := dashboardCycles{rows: make(map[Key]dashboardCycleRow, len(sessions))}
+	bySession := make(map[Key]Session, len(sessions))
+	for _, sess := range sessions {
+		bySession[Key{sess.Family, sess.ID}] = sess
+	}
+	page := dashboardCycles{
+		rows:     make(map[Key]dashboardCycleRow, len(sessions)),
+		pins:     pins,
+		sessions: bySession,
+	}
 	if len(sessions) == 0 {
 		return page, nil
 	}

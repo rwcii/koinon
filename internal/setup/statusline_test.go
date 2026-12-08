@@ -418,3 +418,14 @@ func TestSetupClaudeConfiguresTheStatusLine(t *testing.T) {
 		t.Fatal("status line removal for codex accepted")
 	}
 }
+
+func TestStatusExecCommandAvoidsShellForSimpleAbsoluteCommand(t *testing.T) {
+	direct := statusExecCommand("/usr/local/bin/statusline --short")
+	if direct.Path != "/usr/local/bin/statusline" || len(direct.Args) != 2 || direct.Args[1] != "--short" {
+		t.Fatalf("expected direct exec without /bin/sh, got path=%q args=%q", direct.Path, direct.Args)
+	}
+	shell := statusExecCommand("bash $HOME/.claude/line.sh 'quoted arg' | cat")
+	if shell.Path != "/bin/sh" || len(shell.Args) != 3 || shell.Args[1] != "-c" {
+		t.Fatalf("expected /bin/sh -c fallback for shell syntax, got path=%q args=%q", shell.Path, shell.Args)
+	}
+}

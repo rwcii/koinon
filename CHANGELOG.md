@@ -5,6 +5,17 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- Reduced idle daemon CPU and database work (#959, #928, #931): the wake loop and managed
+  context-cycle controller now wake immediately on write-path signals with a 60 s idle
+  fallback tick instead of polling every second; the team pane watcher skips SQLite when
+  no team monitor is subscribed, skips tmux screen capture for hook-reporting families
+  (`claude`), and caches pane host proofs between ticks; `koinon mcp` caches unchanged
+  Claude registry files and skips redundant ticks for non-polled families; the status-line
+  wrapper runs simple absolute-path commands directly without an intermediate `/bin/sh`;
+  and the dashboard Sessions page batches `contextCycleProbe` and `CycleDialogOf` reads
+  so a 50-row and a 100-row page (with 10% `waiting_prompt` rows) execute the same fixed
+  number of database reads (14).
+
 ## 2026-12-08 — Unattended agents: board hooks, Grok reliability, sub-agent safety, and card checks
 
 v0.13.10 delivers Chunks 01–06 of the unattended-agents sprint: board-first question hooks

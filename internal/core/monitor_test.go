@@ -75,24 +75,26 @@ func TestClaudePermissionHookAndPaneFallbackCoalesce(t *testing.T) {
 	hook()
 	hook()
 	f.setScreen("%2", prompt)
+	capturesBefore := f.captures
 	f.s.paneWatchStep(ctx)
+	// Claude reports waits by hook, so periodic paneWatchStep does not capture its pane (#959).
+	if f.captures != capturesBefore {
+		t.Fatalf("expected 0 periodic captures from paneWatchStep for claude, got %d", f.captures-capturesBefore)
+	}
 	hook()
 	if alerts := f.coordAlerts(t); len(alerts) != 1 || !strings.Contains(alerts[0].Body, "[permission_prompt]") || strings.Contains(alerts[0].Body, "PRIVATE-CAPACITY") {
 		t.Fatalf("hook and pane did not coalesce privately: %+v", alerts)
 	}
 
-	f.setScreen("%2", "")
-	f.s.paneWatchStep(ctx)
-	f.setScreen("%2", prompt)
-	f.s.paneWatchStep(ctx)
-	if alerts := f.coordAlerts(t); len(alerts) != 2 {
-		t.Fatalf("repeated prompt without hook did not alert: %+v", alerts)
+	// Once Claude becomes busy again, the active hook alert clears so a subsequent identical hook alerts.
+	if err := f.s.Observe(ctx, Observation{Caller: f.member, Activity: &ObservedValue{
+		Source: "claude_registry", At: f.now.UnixMilli(), State: "busy",
+	}}); err != nil {
+		t.Fatal(err)
 	}
-	hook()
-	f.setScreen("%2", "")
 	f.s.paneWatchStep(ctx)
 	hook()
-	if alerts := f.coordAlerts(t); len(alerts) != 3 {
+	if alerts := f.coordAlerts(t); len(alerts) != 2 {
 		t.Fatalf("repeated identical hook after prompt clears did not alert: %+v", alerts)
 	}
 }

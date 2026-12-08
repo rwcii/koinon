@@ -414,3 +414,36 @@ func TestRolloutTurnErrorCode(t *testing.T) {
 		t.Fatalf("new turn: %+v", r.activity)
 	}
 }
+
+func TestClaudeActivityCachesUnchangedRegistryFile(t *testing.T) {
+	o := newObserveHarness(t, "claude-code", "/opt/agent/bin/claude")
+	dir := t.TempDir()
+	o.env["CLAUDE_CONFIG_DIR"] = dir
+	sessionsDir := filepath.Join(dir, "sessions")
+	if err := os.MkdirAll(sessionsDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UnixMilli()
+	regPath := filepath.Join(sessionsDir, "4242.json")
+	payload := fmt.Sprintf(`{"pid":4242,"sessionId":"synth-claude-1","status":"idle","statusUpdatedAt":%d,"entrypoint":"cli"}`, now-1000)
+	if err := os.WriteFile(regPath, []byte(payload), 0600); err != nil {
+		t.Fatal(err)
+	}
+	o.s.c.ProcessStart = func(int) (int64, error) {
+		return 100, nil
+	}
+	first := o.s.claudeActivity("synth-claude-1")
+	if first == nil || first.State != "idle" {
+		t.Fatalf("first read: %+v", first)
+	}
+	o.s.obs.mu.Lock()
+	cached := o.s.obs.claudeCache
+	o.s.obs.mu.Unlock()
+	if !cached.valid || cached.path != regPath || cached.record.SessionID != "synth-claude-1" {
+		t.Fatalf("expected claudeActivity to populate registry cache, got %+v", cached)
+	}
+	second := o.s.claudeActivity("synth-claude-1")
+	if second == nil || second.State != "idle" {
+		t.Fatalf("second read: %+v", second)
+	}
+}

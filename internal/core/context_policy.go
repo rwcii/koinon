@@ -363,6 +363,7 @@ var errSessionRevisionChanged = Refusal{"revision_changed", "the session changed
 type sessionHostPin struct {
 	pid, start   int64
 	socket, pane string
+	tmuxPath     string
 }
 
 // sessionFence is the identity a dashboard Enable is fenced on: participant address, host
@@ -381,7 +382,7 @@ func sessionFence(address string, pin sessionHostPin) string {
 
 // sessionHostPins reads the host fence of each agent session.
 func (s *Store) sessionHostPins(ctx context.Context) (map[Key]sessionHostPin, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT family,id,host_pid,host_start,tmux_socket,tmux_pane FROM sessions WHERE family!='maintainer'`)
+	rows, err := s.db.QueryContext(ctx, `SELECT family,id,host_pid,host_start,tmux_socket,tmux_pane,tmux_path FROM sessions WHERE family!='maintainer'`)
 	if err != nil {
 		return nil, err
 	}
@@ -390,7 +391,7 @@ func (s *Store) sessionHostPins(ctx context.Context) (map[Key]sessionHostPin, er
 	for rows.Next() {
 		var k Key
 		var pin sessionHostPin
-		if err := rows.Scan(&k.Family, &k.ID, &pin.pid, &pin.start, &pin.socket, &pin.pane); err != nil {
+		if err := rows.Scan(&k.Family, &k.ID, &pin.pid, &pin.start, &pin.socket, &pin.pane, &pin.tmuxPath); err != nil {
 			return nil, err
 		}
 		pins[k] = pin
@@ -502,7 +503,7 @@ func (s *Store) setContextEnable(ctx context.Context, resolve func(querier) (Key
 	revision, address := session.Revision, session.Address
 	// The page's session revision moves on a plain renewal. The fence is the address, host
 	// and pane the page showed; when that fence still matches, the renewal is not a change (#907).
-	if revision != sessionRevision && (shownFence == "" || shownFence != sessionFence(address, sessionHostPin{hostPID, hostStart, socket, pane})) {
+	if revision != sessionRevision && (shownFence == "" || shownFence != sessionFence(address, sessionHostPin{pid: hostPID, start: hostStart, socket: socket, pane: pane})) {
 		return ContextEnable{}, errSessionRevisionChanged
 	}
 	current, err := contextEnableOf(ctx, tx.Tx, k)

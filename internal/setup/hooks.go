@@ -431,6 +431,17 @@ func (e HookEnv) witness(family, conversation string) {
 	e.call("/v1/cycles/"+family+"-witness", core.AgyWitness{Conversation: conversation, Reporter: core.ObservationReporter{PID: pid, Start: start}})
 }
 
+// statusExecCommand executes a simple direct absolute-path command without spawning an
+// intermediate /bin/sh process, falling back to /bin/sh -c for shell syntax (#959).
+func statusExecCommand(command string) *exec.Cmd {
+	if !strings.ContainsAny(command, "|&;<>()$`\"'*?[#~=%!{}\n\t\\") {
+		if fields := strings.Fields(command); len(fields) > 0 && filepath.IsAbs(fields[0]) {
+			return exec.Command(fields[0], fields[1:]...)
+		}
+	}
+	return exec.Command("/bin/sh", "-c", command)
+}
+
 // statusCommand runs one status-line hook. It reads at most limit+1 bytes of the input for
 // parse, which gives no report for a longer input; a wrapped command gets those bytes and then
 // the rest of the input, unread, so its stdin is never cut short.
@@ -452,10 +463,10 @@ func statusCommand(hook string, limit int64, parse func([]byte, int64) (core.Obs
 	var child *exec.Cmd
 	var signals chan os.Signal
 	if hasCommand {
-		// Claude Code runs a status-line command as `/bin/sh -c <command>`; do the same, so
-		// expansions, pipes and quoting keep their meaning. agy's entry has the same type and
-		// command members.
-		child = exec.Command("/bin/sh", "-c", command)
+		// Claude Code runs a status-line command as `/bin/sh -c <command>`; simple absolute
+		// commands run directly to avoid an extra shell process, while shell syntax keeps
+		// `/bin/sh -c` so expansions, pipes and quoting keep their meaning.
+		child = statusExecCommand(command)
 		child.Stdout, child.Stderr = out, errOut
 		stdin, err := child.StdinPipe()
 		if err == nil {

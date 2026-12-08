@@ -243,6 +243,7 @@ func (s *Store) cycleStep(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	s.activeCycles.Store(len(cycles) > 0)
 	s.paneSeen.keep(cycles)
 	s.compactChoices.keep(cycles)
 	s.cycleWork.keep(cycles)
@@ -1455,8 +1456,35 @@ func (s *Store) trimCycles(ctx context.Context) error {
 	return tx.Commit()
 }
 
-// maintainCycles runs the cycle controller once a second and trims finished cycles once a
-// minute, until the daemon stops.
+const (
+	cycleActiveDefault = time.Second
+	cycleIdleDefault   = 60 * time.Second
+	cycleTrimInterval  = 5 * time.Minute
+)
+
+func (s *Store) signalCycle() {
+	if s == nil || s.cycleSignal == nil {
+		return
+	}
+	select {
+	case s.cycleSignal <- struct{}{}:
+	default:
+	}
+}
+
+func (s *Store) cycleIntervals() (active, idle time.Duration) {
+	active, idle = s.cycleActiveInterval, s.cycleIdleInterval
+	if active <= 0 {
+		active = cycleActiveDefault
+	}
+	if idle <= 0 {
+		idle = cycleIdleDefault
+	}
+	return active, idle
+}
+
+// maintainCycles runs the cycle controller on a signal from the write path with a slow
+// fallback tick when idle, and at 1 s while any cycle is active (#959).
 func (d *Daemon) maintainCycles() {
 	defer d.wg.Done()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -1468,23 +1496,98 @@ func (d *Daemon) maintainCycles() {
 		case <-ctx.Done():
 		}
 	}()
-	ticker := time.NewTicker(time.Second)
-	defer ticker.Stop()
-	for tick := 0; ; tick++ {
-		d.store.cycleStep(ctx)
-		if tick%60 == 0 {
-			d.store.trimCycles(ctx)
+	activeInterval, idleInterval := d.store.cycleIntervals()
+	timer := time.NewTimer(idleInterval)
+	defer timer.Stop()
+	lastTrim := time.Time{}
+	for {
+		err := d.store.cycleStep(ctx)
+		now := d.store.now()
+		if lastTrim.IsZero() || now.Sub(lastTrim) >= cycleTrimInterval {
+			_ = d.store.trimCycles(ctx)
+			lastTrim = now
 		}
+		wait := idleInterval
+		if err != nil || d.store.activeCycles.Load() {
+			wait = activeInterval
+		}
+		if !timer.Stop() {
+			select {
+			case <-timer.C:
+			default:
+			}
+		}
+		timer.Reset(wait)
 		select {
 		case <-ctx.Done():
 			return
-		case <-ticker.C:
+		case <-d.store.cycleSignal:
+		case <-timer.C:
 		}
 	}
 }
 
 // cycleActionKey marks a dashboard action whose audit record joins its cycle transition.
 type cycleActionKey struct{}
+
+// cycleTargetFromPage constructs a CycleTarget from preloaded dashboard page data without
+// per-row database queries (#931).
+func (s *Store) cycleTargetFromPage(ctx context.Context, c cycleRow, page *dashboardCycles) CycleTarget {
+	t := c.target()
+	k := Key{c.Family, c.SessionID}
+	pin := page.pins[k]
+	sess := page.sessions[k]
+	t.Directory = sess.Directory
+	t.tools = s.hostTools(pin.tmuxPath)
+	if c.Family == "agy" || c.Family == "grok" {
+		t.witnesses = s.agyWitness.of(c.ID)
+		t.observedEpoch = s.contextEvidence(k).Epoch
+		t.stateRoot = s.root
+	}
+	if c.Family == "deepseek" && len(sess.WakeTarget) > 0 {
+		var target wakeTarget
+		if json.Unmarshal(sess.WakeTarget, &target) == nil && target.DSHURL != "" && target.DSHCredentials != "" {
+			t.deepSeek = &target
+		}
+	}
+	if (c.Family == "opencode" || c.Family == "deepseek") && c.ID != "" {
+		for _, ev := range page.events[c.ID] {
+			if ev.Stage == cyclePickupIntent && ev.At > t.pickupAt {
+				t.pickupAt = ev.At
+			}
+		}
+	}
+	if c.Family == "opencode" && len(sess.WakeTarget) > 0 {
+		var wake struct {
+			LaunchID string `json:"launch_id"`
+		}
+		if json.Unmarshal(sess.WakeTarget, &wake) == nil && wake.LaunchID != "" {
+			if target, err := s.openCodeTarget(ctx, wake.LaunchID); err == nil {
+				t.openCode = &target
+			}
+		}
+	}
+	t.Pickup = pickupSkillEntry()
+	if c.Family == "deepseek" {
+		t.Pickup = deepSeekPickupEntry()
+	}
+	t.Holds = sess.HoldsAddress
+	switch c.State {
+	case cycleReady, cycleClearIntent, cycleClearReceived:
+		t.ReadyAt = c.CreatedAt
+		var maxOrdinal int64
+		for _, ev := range page.events[c.ID] {
+			if ev.Stage == cycleReady && ev.Reason == "" && ev.Ordinal >= maxOrdinal {
+				maxOrdinal = ev.Ordinal
+				t.ReadyAt, t.ReadyRevision = ev.At, ev.Ordinal-1
+			}
+		}
+	}
+	if _, creates := cycleAdapterOf(c.Family).(SessionAdapter); creates && (c.State == cycleReady || c.State == cycleWaitingReady || c.State == cycleClearIntent) {
+		t.keptSuccessor, t.SuccessorEpoch = c.SuccessorEpoch, ""
+	}
+	return t
+}
 
 // CycleDialogOf reads the dialog that a waiting cycle's pane shows, for the dashboard. It
 // sends nothing.
@@ -1498,6 +1601,17 @@ func (s *Store) CycleDialogOf(ctx context.Context, id string) (CycleDialog, erro
 		return CycleDialog{}, ErrCycleChanged
 	}
 	return adapter.Dialog(ctx, s.cycleTarget(ctx, c))
+}
+
+func (s *Store) cycleDialogFromPage(ctx context.Context, c cycleRow, page *dashboardCycles) (CycleDialog, error) {
+	if c.State != cycleWaitingPrompt {
+		return CycleDialog{}, ErrCycleChanged
+	}
+	adapter := cycleAdapterOf(c.Family)
+	if adapter == nil || adapter.Answerable(cyclePrompt(c)) {
+		return CycleDialog{}, ErrCycleChanged
+	}
+	return adapter.Dialog(ctx, s.cycleTargetFromPage(ctx, c, page))
 }
 
 // AnswerCycleDialog applies the maintainer's option to a dialog that the adapter does not

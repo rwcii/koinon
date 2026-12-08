@@ -207,13 +207,13 @@ func TestPaneWatchPermissionPromptAndDedup(t *testing.T) {
 }
 
 func TestPaneWatchLimitOrModelDialog(t *testing.T) {
-	f := newPaneWatchFixture(t, "claude")
+	f := newPaneWatchFixture(t, "codex")
 	ctx := context.Background()
 
 	// Scrollback mentioning "rate limit" above an idle prompt must NOT false-positive.
 	scrollback := "Fixing rate limit handling in docs\nYou've hit your limit in test fixture\n" +
 		strings.Repeat("normal output line\n", 10) +
-		"────────\n❯ \x1b[2mTry something\x1b[0m\n────────\n"
+		"────────\n› \x1b[2mTry something\x1b[0m\n────────\n"
 	f.setScreen("%2", scrollback)
 	f.s.paneWatchStep(ctx)
 	if got := len(f.coordAlerts(t)); got != 0 {
@@ -221,7 +221,7 @@ func TestPaneWatchLimitOrModelDialog(t *testing.T) {
 	}
 
 	// Real usage-limit dialog at bottom of screen -> 1 deduplicated limit_or_model_dialog alert.
-	limitScreen := "Working...\nYou've hit your limit · resets 2pm PRIVATE-PANE-TEXT\n❯ 1. Switch model\n  2. Wait\n"
+	limitScreen := "Working...\nYou've hit your limit · resets 2pm PRIVATE-PANE-TEXT\n› 1. Switch model\n  2. Wait\n"
 	f.setScreen("%2", limitScreen)
 	f.now = f.now.Add(paneWatchInterval)
 	f.s.paneWatchStep(ctx)
@@ -234,6 +234,44 @@ func TestPaneWatchLimitOrModelDialog(t *testing.T) {
 	}
 	if strings.Contains(alerts[0].Body, "PRIVATE-PANE-TEXT") || strings.Contains(alerts[0].Body, "digest") {
 		t.Fatalf("pane text in alert: %q", alerts[0].Body)
+	}
+}
+
+func TestPaneWatchSkipsHookFamilyCapture(t *testing.T) {
+	f := newPaneWatchFixture(t, "claude")
+	ctx := context.Background()
+	f.setScreen("%2", "Do you want to proceed?\n❯ 1. Yes\n  2. No\n")
+	f.s.paneWatchStep(ctx)
+	f.now = f.now.Add(paneWatchInterval)
+	f.s.paneWatchStep(ctx)
+	if f.captures != 0 {
+		t.Fatalf("claude pane was captured %d times, want 0 (hook-reported family)", f.captures)
+	}
+}
+
+func TestPaneWatchCachesPaneProof(t *testing.T) {
+	f := newPaneWatchFixture(t, "codex")
+	ctx := context.Background()
+	var proofs int
+	orig := f.s.tmux
+	f.s.tmux = func(ctx context.Context, exe, socket string, args ...string) (string, error) {
+		if len(args) > 0 && args[0] == "display-message" {
+			proofs++
+		}
+		return orig(ctx, exe, socket, args...)
+	}
+	f.setScreen("%2", "Ready\n› \x1b[2mAsk Codex anything\x1b[0m\n")
+	for range 5 {
+		f.s.paneWatchStep(ctx)
+		f.now = f.now.Add(paneWatchInterval)
+	}
+	if proofs != 1 {
+		t.Fatalf("provePane ran %d times within cache TTL, want 1", proofs)
+	}
+	f.now = f.now.Add(paneProofCacheTTL)
+	f.s.paneWatchStep(ctx)
+	if proofs != 2 {
+		t.Fatalf("provePane ran %d times after cache TTL expired, want 2", proofs)
 	}
 }
 

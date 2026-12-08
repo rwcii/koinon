@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"sync"
 )
 
@@ -142,7 +143,22 @@ type writeTx struct {
 	after []func()
 	// audited marks the transaction of a dashboard action's own change; only it carries the
 	// action's audit record, never a maintenance write that runs first under the same context.
-	audited bool
+	audited      bool
+	wakeChanged  bool
+	cycleChanged bool
+}
+
+func (t *writeTx) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
+	res, err := t.Tx.ExecContext(ctx, query, args...)
+	if err == nil {
+		if strings.Contains(query, "INTO messages") {
+			t.wakeChanged = true
+		}
+		if strings.Contains(query, "INTO context_cycles") || strings.Contains(query, "UPDATE context_cycles") {
+			t.cycleChanged = true
+		}
+	}
+	return res, err
 }
 
 // begin enters the storage boundary: it refuses writes while blocked, proves the log
@@ -256,6 +272,12 @@ func (t *writeTx) Commit() error {
 	// Hooks run outside the boundary; they may read status or start other writes.
 	for _, f := range t.after {
 		f()
+	}
+	if t.wakeChanged {
+		t.s.signalWake()
+	}
+	if t.cycleChanged {
+		t.s.signalCycle()
 	}
 	return nil
 }
