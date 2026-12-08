@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -179,10 +180,6 @@ func (s *Store) paneWatchStep(ctx context.Context) {
 			continue
 		}
 		for _, member := range team {
-			if inCycle[member.key] {
-				s.clearMemberPaneWatch(member.key)
-				continue
-			}
 			var targets []Key
 			for _, r := range recipients {
 				if !isPaneAlertRecipient(member, r) {
@@ -193,17 +190,30 @@ func (s *Store) paneWatchStep(ctx context.Context) {
 				s.clearMemberPaneWatch(member.key)
 				continue
 			}
+			roster := s.paneRosterRecipients(targets, member)
+			if len(roster) == 0 {
+				s.clearMemberPaneWatch(member.key)
+				continue
+			}
 			raw, err := s.captureWatchedPane(ctx, member)
 			if err != nil {
 				continue
 			}
 			obs := classifyPaneScreen(member.key.Family, raw)
+			if inCycle[member.key] {
+				s.updatePaneDialog(ctx, now, roster, member, paneAlertPermission, obs.permissionPrompt)
+				s.updatePaneDialog(ctx, now, roster, member, paneAlertLimitDialog, obs.limitDialog)
+				s.clearUnsent(member.key)
+				s.clearPaneAlert(member.key, paneAlertUnsentInput)
+				s.clearStall(member.key)
+				s.clearPaneAlert(member.key, paneAlertUnchangedOutput)
+				continue
+			}
 			if !obs.busy && obs.permissionPrompt == "" && obs.limitDialog == "" {
 				session := Session{Family: member.key.Family, ID: member.key.ID, State: "active", WakeTarget: json.RawMessage(member.wakeTarget)}
 				view := s.sessionObservations(ctx, session)["activity"]
 				obs.busy = view.Value != nil && view.Value.State == "busy"
 			}
-			roster := s.paneRosterRecipients(targets, member)
 			s.evaluatePaneAlerts(ctx, now, roster, roster, member, obs)
 		}
 	}
@@ -239,9 +249,6 @@ func (s *Store) ReportHookPaneAlert(ctx context.Context, memberKey Key, kind, ex
 	}
 	targets = s.paneRosterRecipients(targets, member)
 	if len(targets) == 0 {
-		return nil
-	}
-	if s.activeCycleMembers(ctx)[member.key] {
 		return nil
 	}
 	// When the member has a pane and the dialog is already visible, use the same identity as the watcher.
@@ -390,6 +397,9 @@ func (s *Store) updatePaneDialog(ctx context.Context, now time.Time, recipients 
 }
 
 func (s *Store) deliverPaneAlert(ctx context.Context, now time.Time, recipient Key, member watchedMember, kind, digest, summary string, hookOnly bool, eventID string) error {
+	if !s.subscriberWantsAlert(recipient, member, kind) {
+		return nil
+	}
 	s.paneWatch.mu.Lock()
 	defer s.paneWatch.mu.Unlock()
 	if s.paneWatch.active == nil {
@@ -582,10 +592,22 @@ func (s *Store) insertMonitorAlert(ctx context.Context, tx *writeTx, now time.Ti
 	return err
 }
 
+func memberRepoLabel(repo string) string {
+	trimmed := strings.TrimSuffix(strings.TrimRight(repo, "/"), "/.git")
+	if trimmed == "" {
+		return ""
+	}
+	return filepath.Base(trimmed)
+}
+
 func formatPaneAlertBody(member watchedMember, kind, summary string) string {
 	target := member.peer
 	if member.address != "" {
 		target += " (" + member.address + ")"
+	}
+	repoPart := ""
+	if label := memberRepoLabel(member.repository); label != "" {
+		repoPart = ", repo " + label
 	}
 	switch kind {
 	case paneAlertPermission:
@@ -596,10 +618,10 @@ func formatPaneAlertBody(member watchedMember, kind, summary string) string {
 		summary = "Check the member's live composer for unsent input."
 	}
 	if member.pane == "" {
-		return fmt.Sprintf("Team alert [%s] for %s (%s):\n%s", kind, target, member.key.Family, summary)
+		return fmt.Sprintf("Team alert [%s] for %s (%s%s):\n%s", kind, target, member.key.Family, repoPart, summary)
 	}
-	return fmt.Sprintf("Pane alert [%s] for %s (%s, pane %s on %s):\n%s",
-		kind, target, member.key.Family, member.pane, member.socket, summary)
+	return fmt.Sprintf("Pane alert [%s] for %s (%s%s, pane %s on %s):\n%s",
+		kind, target, member.key.Family, repoPart, member.pane, member.socket, summary)
 }
 
 func paneDigest(text string) string {

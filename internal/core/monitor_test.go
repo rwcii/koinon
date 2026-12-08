@@ -2960,3 +2960,170 @@ func TestEarlierIdleNowKeepsNewerBound(t *testing.T) {
 		t.Fatalf("earlier now erased the newer bound: %d", len(got))
 	}
 }
+
+func TestMonitorSelectableAlertKindsAndCrossRepoMembers(t *testing.T) {
+	ctx := context.Background()
+	s, err := openStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	now := time.Date(2026, 12, 8, 21, 0, 0, 0, time.UTC)
+	s.now = func() time.Time { return now }
+
+	repoA := testRepo(t)
+	repoB := testRepo(t)
+	teamA := registerLaunchCohort(t, s, "claude", "coord-a", 2, repoA)
+	coordA := teamA[0]
+	unsubA := teamA[1]
+	teamB := registerLaunchCohort(t, s, "codex", "team-b", 2, repoB)
+	leadB := teamB[0]
+	unwatchedB := teamB[1]
+	if !leadB.HoldsAddress || leadB.Address == "" {
+		t.Fatalf("expected leadB to hold participant address: %+v", leadB)
+	}
+	coordKey := Key{Family: coordA.Family, ID: coordA.ID}
+	unsubKey := Key{Family: unsubA.Family, ID: unsubA.ID}
+
+	// Invalid or duplicate alert kinds are refused.
+	if _, err := s.MonitorManage(ctx, MonitorRequest{
+		Caller: coordKey, Action: "start", Kind: "team",
+		Members: []string{leadB.Address}, Kinds: []string{"bogus_kind"},
+	}); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("invalid kind: got %v, want ErrInvalid", err)
+	}
+	if _, err := s.MonitorManage(ctx, MonitorRequest{
+		Caller: coordKey, Action: "start", Kind: "team",
+		Members: []string{leadB.Address}, Kinds: []string{paneAlertPermission, paneAlertPermission},
+	}); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("duplicate kind: got %v, want ErrInvalid", err)
+	}
+
+	// Subscribe from repoA to leadB (in repoB) for permission_prompt only.
+	res, err := s.MonitorManage(ctx, MonitorRequest{
+		Caller: coordKey, Action: "start", Kind: "team",
+		Members: []string{leadB.Address}, Kinds: []string{paneAlertPermission},
+	})
+	if err != nil {
+		t.Fatalf("cross-repo team start failed: %v", err)
+	}
+	if !slices.Equal(res.TeamMembers, []string{leadB.Address}) || !slices.Equal(res.TeamKinds, []string{paneAlertPermission}) {
+		t.Fatalf("unexpected monitor list: %+v", res)
+	}
+
+	// member_idle on leadB must NOT alert because only permission_prompt was selected.
+	now = now.Add(time.Second)
+	if err := s.Observe(ctx, Observation{
+		Caller:   Key{Family: leadB.Family, ID: leadB.ID},
+		Activity: &ObservedValue{Source: "codex_rollout", At: now.UnixMilli(), State: "busy"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(time.Second)
+	if err := s.Observe(ctx, Observation{
+		Caller:   Key{Family: leadB.Family, ID: leadB.ID},
+		Activity: &ObservedValue{Source: "codex_rollout", At: now.UnixMilli(), State: "idle"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got := memberIdleAlerts(t, s, coordKey); len(got) != 0 {
+		t.Fatalf("expected 0 member_idle alerts when only permission_prompt selected, got %d", len(got))
+	}
+
+	// permission_prompt on leadB (in repoB) MUST alert coordA (in repoA).
+	if err := s.ReportHookPaneAlert(ctx, Key{Family: leadB.Family, ID: leadB.ID}, paneAlertPermission, "Approve command?", "ev-1"); err != nil {
+		t.Fatal(err)
+	}
+	// permission_prompt on unwatchedB (in repoB) must NOT alert coordA.
+	if err := s.ReportHookPaneAlert(ctx, Key{Family: unwatchedB.Family, ID: unwatchedB.ID}, paneAlertPermission, "Approve other?", "ev-2"); err != nil {
+		t.Fatal(err)
+	}
+	// limit_or_model_dialog on leadB must NOT alert because only permission_prompt was selected.
+	if err := s.ReportHookPaneAlert(ctx, Key{Family: leadB.Family, ID: leadB.ID}, paneAlertLimitDialog, "Usage limit", "ev-3"); err != nil {
+		t.Fatal(err)
+	}
+	inbox, err := s.ReadInbox(ctx, coordKey, 0, 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(inbox.Messages) != 1 || !strings.Contains(inbox.Messages[0].Body, "["+paneAlertPermission+"]") || !strings.Contains(inbox.Messages[0].Body, leadB.Address) || !strings.Contains(inbox.Messages[0].Body, "repo "+memberRepoLabel(repoB)) {
+		t.Fatalf("expected 1 cross-repo permission_prompt alert naming %s and repo, got: %+v", leadB.Address, inbox.Messages)
+	}
+	// Unsubscribed session in repoA must receive 0 alerts.
+	unsubInbox, err := s.ReadInbox(ctx, unsubKey, 0, 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(unsubInbox.Messages) != 0 {
+		t.Fatalf("expected 0 alerts for unsubscribed session, got: %+v", unsubInbox.Messages)
+	}
+
+	// Known participant address with expired holder is accepted on team start (restart gap).
+	if _, err := s.db.ExecContext(ctx, `UPDATE sessions SET expires_at=1 WHERE family=? AND id=?`, leadB.Family, leadB.ID); err != nil {
+		t.Fatal(err)
+	}
+	gapRes, err := s.MonitorManage(ctx, MonitorRequest{
+		Caller: coordKey, Action: "start", Kind: "team",
+		Members: []string{leadB.Address}, Kinds: []string{paneAlertPermission},
+	})
+	if err != nil || !slices.Equal(gapRes.TeamMembers, []string{leadB.Address}) {
+		t.Fatalf("known holderless address should be accepted during restart gap: %+v %v", gapRes, err)
+	}
+
+	// Downgrade-safe restore: unknown saved kind is dropped while keeping known kinds.
+	var rawSaved string
+	if err := s.db.QueryRowContext(ctx, `SELECT value FROM settings WHERE name=?`, monitorSubscriptionsSetting).Scan(&rawSaved); err != nil {
+		t.Fatal(err)
+	}
+	patched := strings.Replace(rawSaved, `"permission_prompt"`, `"permission_prompt","future_kind"`, 1)
+	if patched == rawSaved {
+		t.Fatalf("expected saved row to contain permission_prompt: %s", rawSaved)
+	}
+	if _, err := s.db.ExecContext(ctx, `UPDATE settings SET value=? WHERE name=?`, patched, monitorSubscriptionsSetting); err != nil {
+		t.Fatal(err)
+	}
+	s.monitor.mu.Lock()
+	s.monitor.subscriptionsLoaded = false
+	s.monitor.teamSubs = nil
+	s.monitor.prSubs = nil
+	if err := s.ensureMonitorSubscriptionsLocked(ctx); err != nil {
+		s.monitor.mu.Unlock()
+		t.Fatalf("restore with unknown kind failed: %v", err)
+	}
+	s.monitor.mu.Unlock()
+	restored, err := s.MonitorManage(ctx, MonitorRequest{Caller: coordKey, Action: "list"})
+	if err != nil || !slices.Equal(restored.TeamKinds, []string{paneAlertPermission}) {
+		t.Fatalf("expected unknown kind dropped and permission_prompt kept, got: %+v %v", restored, err)
+	}
+
+	// PR monitor selectable kinds: subscribe to pr_state only, verify pr_checks is suppressed.
+	prRes, err := s.MonitorManage(ctx, MonitorRequest{
+		Caller: coordKey, Action: "start", Kind: "pr", Repo: "owner/repo", PR: 42,
+		Kinds: []string{paneAlertPRState},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(prRes.PRs) != 1 || !slices.Equal(prRes.PRs[0].Kinds, []string{paneAlertPRState}) {
+		t.Fatalf("unexpected PR monitor list: %+v", prRes.PRs)
+	}
+	k := prMonitorKey{subscriber: coordKey, repo: "owner/repo", pr: 42}
+	sub := s.monitor.prSubs[k]
+	s.deliverPRUpdates(ctx, now, k, sub, prSnapshot{State: "open", HeadSHA: strings.Repeat("a", 40), ChecksDigest: "d1", ChecksSummary: "in_progress=1"})
+	s.deliverPRUpdates(ctx, now, k, sub, prSnapshot{State: "open", HeadSHA: strings.Repeat("a", 40), ChecksDigest: "d2", ChecksSummary: "success=1"})
+	inbox, err = s.ReadInbox(ctx, coordKey, 0, 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(inbox.Messages) != 1 {
+		t.Fatalf("expected pr_checks suppressed when only pr_state selected, got %d messages: %+v", len(inbox.Messages), inbox.Messages)
+	}
+	s.deliverPRUpdates(ctx, now, k, sub, prSnapshot{State: "closed", Merged: true, HeadSHA: strings.Repeat("a", 40)})
+	inbox, err = s.ReadInbox(ctx, coordKey, 0, 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(inbox.Messages) != 2 || !strings.Contains(inbox.Messages[1].Body, "["+paneAlertPRState+"]") {
+		t.Fatalf("expected pr_state alert on merge, got: %+v", inbox.Messages)
+	}
+}

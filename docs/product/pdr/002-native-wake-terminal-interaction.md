@@ -583,6 +583,36 @@ A cycled agent resumes with its participant address, claims and handoff.
   Koinon's monitor API, daemon watcher, Claude Notification hook, and
   `agents/skills/coordinate/SKILL.md`.
 
+**Selectable alert types, cross-repository members, and prompts during managed cycles (#987).**
+
+- **Decided by:** Robert Capps. **Date:** 2026-12-08 20:56:03 UTC, terminal (recorded in
+  [issue #987](https://github.com/rwcii/koinon/issues/987#issuecomment-7530998137)).
+- **Context:** A multi-team coordinator on `v0.13.10` reported nuisance, non-actionable
+  `member_idle` wakes for leads waiting between events, which increased token usage when
+  subscribing to team alerts for permission prompts. The options were making `member_idle`
+  opt-in only or making every alert type selectable by the subscribing agent.
+- **Decision:** “all alert types should be selectable by the agent subscribing.”
+  `POST /v1/monitor`, the `monitor` MCP tool, and `koinon monitor` accept optional `kinds`
+  (`--kinds K,...`) on `team` `start` (`permission_prompt`, `limit_or_model_dialog`,
+  `unsent_input`, `unchanged_output`, `member_idle`, `context_limit`) and `pr` `start`
+  (`pr_state`, `pr_checks`, `pr_error`). Omitting `kinds` preserves the existing default
+  (all alert types for that monitor).
+- **Reason and scope:** Lets each coordinator subscribe only to actionable alert types without
+  waking on non-actionable transitions. Scope is `internal/core/monitor.go`,
+  `internal/core/pane_watch.go`, `internal/mcp/tools.go`, `cmd/koinon/monitor.go`, and
+  `PROTOCOL.md`.
+- **Agents' design (#987, status: in force):** Within the same issue (#987), two companion fixes
+  address the other field failures reported by the coordinator:
+  1. **Cross-repository members:** When `members` is given on `team` `start`, member lookup
+     resolves active sessions across all repositories on the same computer (empty `members`
+     still defaults to the caller's launch cohort in its own repository), and alert routing
+     delivers to any active subscriber whose roster matches the member.
+  2. **Permission and limit dialogs during managed context cycles:** `paneWatchStep` and
+     `ReportHookPaneAlert` continue to deliver `permission_prompt` and `limit_or_model_dialog`
+     alerts while a member has an active managed context cycle (keeping `unsent_input`,
+     `unchanged_output`, and `context_limit` suppressed during the cycle so cycle resets do
+     not emit transient noise).
+
 **Plan deadline-bound delivery and check blocking facts (#900 — agents' design).**
 
 - **Source and context:** Agents' design prompted by Robert Capps's remarks on 2026-12-03
@@ -767,3 +797,4 @@ current practice. This record remains a draft.
 | 2026-12-07 | Decision 5: a roster address, and the address in a pane alert, is the one the session holds in its current repository (#952, #946) |
 | 2026-12-07 | Decision 5: a cancelled or busy roster read leaves an older subscription row; a session that cannot be read is still dropped. A maintainer session stays off the roster because the pane watcher already leaves it out (#952, #946) |
 | 2026-12-07 | Decision 1: record Robert Capps's decision-board approval for Grok unsent-wake `Enter`-only retries (up to 3 total attempts) and `C-u` clear, and agents' design for dimmed ghost-suggestion idle checks and `failed` (`pane_wake_unsent`) delivery recording with maintainer notice (#932); cite ADR 001 Decision 3 for Grok wake wording (#953); Decision 5: record `grokDialog` auto-review dialog detection (#954) |
+| 2026-12-08 | Decision 5: record Robert Capps's terminal direction that all alert types are selectable by the subscribing agent (`kinds` on `monitor` start), and agents' design for cross-repository named members and `permission_prompt`/`limit_or_model_dialog` alerts during active managed context cycles (#987) |

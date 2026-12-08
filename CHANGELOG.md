@@ -5,6 +5,8 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- Push monitors now support selectable alert types (`kinds` on `monitor` start / `--kinds` on `koinon monitor team|pr start`), cross-repository named members on the same computer, and `permission_prompt` / `limit_or_model_dialog` alerts during active managed context cycles (#987, PDR 002 Decision 5).
+
 ## 2026-12-08 — Unattended agents: board hooks, Grok reliability, sub-agent safety, and card checks
 
 v0.13.10 delivers Chunks 01–06 of the unattended-agents sprint: board-first question hooks

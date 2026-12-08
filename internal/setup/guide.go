@@ -315,25 +315,33 @@ while fresh and for the current published name.
 - Every Koinon monitor uses push wakes (system_kind "pane_alert" in your inbox) with no
   timed model wakes (PDR 002, Decision 5).
 - Subscribe with the monitor tool (action "start"|"stop"|"list"|"reset", kind "team"|"pr",
-  optional members) or:
-    koinon monitor team start [MEMBER ...] --as FAMILY:ID
+  optional members and kinds) or:
+    koinon monitor team start [--kinds K,...] [MEMBER ...] --as FAMILY:ID
     koinon monitor team stop --as FAMILY:ID
-    koinon monitor pr start OWNER/REPO NUMBER --as FAMILY:ID
+    koinon monitor pr start [--kinds K,...] OWNER/REPO NUMBER --as FAMILY:ID
     koinon monitor pr stop OWNER/REPO NUMBER --as FAMILY:ID
     koinon monitor list --as FAMILY:ID
     koinon monitor reset --as FAMILY:ID
-- A team start with no members watches the sessions that share your launch ID. A session
-  that holds a participant address is stored as that address. An address recorded
-  for a repository the session has left is not that address. A pane alert names that
-  same address. A session with no address
-  is stored as its peer name. Name peer
-  names or participant addresses to watch those sessions. The subscription stores the
-  session that held each peer name. A later session that receives that peer name is not
-  watched until you start again. A participant address follows the session that holds it.
+- A team start replaces the stored members and kinds (omitting kinds resets to all alert
+  types for that monitor: team permission_prompt, limit_or_model_dialog, unsent_input,
+  unchanged_output, member_idle, context_limit; pr pr_state, pr_checks, pr_error). A team
+  start with no members watches the sessions in your repository that share your launch ID.
+  Name peer names or participant addresses from this or another repository on this computer
+  to watch them; a known participant address with no current holder is accepted so it follows
+  the next holder after a restart. Subscribe by participant address so monitoring follows
+  successors across /clear and restarts. Alerts stay content-free and name the member's
+  repository. A session that holds a participant address is stored as that address. An address
+  recorded for a repository the session has left is not that address. A pane alert names that
+  same address. A session with no address is stored as its peer name, and a later session
+  that receives that peer name is not watched until you start again.
   member_idle, context_limit, permission prompts, usage-limit dialogs, unsent input, and
-  unchanged busy output go only to subscribers that stored the member. member_idle is sent
-  at most once per member for each subscriber in five minutes, including after a restart.
-  A permission prompt goes only to a subscriber that stored the member. A saved row with no members field is an older
+  unchanged busy output go only to subscribers that stored the member and selected that alert
+  kind. member_idle is sent at most once per member for each subscriber in five minutes,
+  including after a restart. Permission and limit dialogs still alert during an active
+  managed context cycle (unsent_input, unchanged_output, and context_limit stay suppressed).
+  A permission prompt goes only to a subscriber that stored the member. On restore after a
+  downgrade, unknown alert kinds are dropped while keeping the subscription (unless none
+  remain). A saved row with no members field is an older
   row: restore fills the launch cohort. When that session cannot be read, restore drops
   that entry and keeps the other subscriptions. A cancelled call or a busy database
   leaves the row for the next restore. An active sub-agent session can be a member. A row that
