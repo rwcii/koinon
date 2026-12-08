@@ -1241,7 +1241,7 @@ this action on its own`) is a `┃` box above a footer `L/H:select` (such as `1/
 `N (○) text`); the preselected option varies. In shell and MCP approval dialogs (`1/N:select`),
 option 1 is always-approve mode and remains selectable by digit; in auto-review dialogs
 (`2/3:select`, `2/4:select`), the unnumbered always-approve row (`(○) Yes, and don't ask again
-...`) is left out of the selectable `options` list so it cannot be chosen by digit (#954). It is shown in `waiting_prompt` with its numbered options; a dashboard option
+...`) has no digit on Grok's screen and is therefore omitted from the numbered `options` list (#954). It is shown in `waiting_prompt` with its numbered options; a dashboard option
 is its digit, entered while a fresh read shows the same dialog. In Grok the digit answers the
 dialog at once: no Enter follows, and the receipt is the dialog gone.
 

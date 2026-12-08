@@ -151,8 +151,8 @@ type grokApproval struct {
 }
 
 // grokDialog reads an approval dialog (shell command, MCP tool, or auto-review prompt, N8/#954):
-// the ┃ box above an L/H:select footer, with numbered options running from L to H and optional
-// unnumbered always-approve rows excluded from selectable Options. Any other screen is no dialog.
+// the ┃ box above an L/H:select footer, with numbered options running from L to H; rows Grok
+// displays without a leading digit are not included in numbered Options. Any other screen is no dialog.
 func grokDialog(c codexScreen) grokApproval {
 	screen := grokLines(c)
 	footer := -1
