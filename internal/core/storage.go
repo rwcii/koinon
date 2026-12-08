@@ -276,7 +276,7 @@ func (t *writeTx) Commit() error {
 	if t.wakeChanged {
 		t.s.signalWake()
 	}
-	if t.cycleChanged {
+	if t.cycleChanged && !t.s.activeCycles.Load() {
 		t.s.signalCycle()
 	}
 	return nil
