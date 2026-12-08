@@ -2732,7 +2732,8 @@ of items. Reads move no inbox read or acknowledgement marker and no memory curso
   one of those with either field empty, is `context_required` or `changes_required`. An edit
   that does not set those fields can still change a card stored before schema 43. An edit that
   changes `title`, `where`, `agent_text`, `context`, `recommendation`, `changes`, `commands` or `kind`, and
-  does not set a complete `review`, clears the stored review. A complete `review` is set with
+  does not set a complete `review`, clears the stored review. A review-only edit that is not
+  a complete review is `invalid_request` and leaves a stored review in place. A complete `review` is set with
   `decision_edit` by a peer other than the author. `review.by` must be that caller's peer name
   (`invalid_request` otherwise, including a review on create and a review by the author).
   `review.revision` must name the text that was read: the current revision when the text and
@@ -2767,7 +2768,8 @@ of items. Reads move no inbox read or acknowledgement marker and no memory curso
   separated by spaces, commas, semicolons or new lines; the literal `none` is not
   a card), and `runs` (up to 16 retained
   command run records, newest first, when available on the local board). Linked replies
-  omit `runs` and `prior`. A deep-archived reference is `deep_archived` with `details` `moved_at` and
+  omit `runs`, `prior`, `changes`, `review`, and the snapshot's `changes` and `review`, so a
+  computer on the previous release can read the card. A deep-archived reference is `deep_archived` with `details` `moved_at` and
   `restore`. An unknown reference is `not_found`. Recipients are resolved again on each read:
   `kind` `participant` (an address) or `peer` (a peer name), or `resolved: false` with
   `reason` `unknown_name`. A recipient

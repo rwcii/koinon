@@ -29,6 +29,9 @@ into a dated release section when promoted to `main`.
   method, and filing stays at once (PDR 005, Decision 5): the fact check and the review are
   revisions of the filed card. The catalog holds 33 items so the card skill fits
   (PDR 008, Decision 4).
+- A get over the link omits `changes`, `review` and those snapshot fields, so a computer
+  on the previous release can read the card. A review-only edit that is not complete is
+  refused and does not clear a stored review (#955).
 - Grok pane wakes now verify that the notice left the input box after `Enter` (matching
   single-line or wrapped submitted prompts), make up to 3 total `Enter` attempts (only when
   the box still holds the exact notice and no approval dialog or running turn appeared, never

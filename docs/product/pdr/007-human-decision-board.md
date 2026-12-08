@@ -480,13 +480,15 @@ Context. The card has `changes`: the earlier card references or record decisions
 the literal `none`. The dashboard shows `changes` above the recommendation. When `changes` names
 an approved card, the page shows that card's approved recommendation beside the new one. The
 card has `review`: the reviewer's peer name, the reviewed card revision and the result. An empty
-review is not reviewed. A review that sets only some of those is not reviewed, and the write
-is not refused. An edit that changes the card text or its commands, and does not set a complete
-review, clears the stored review. A review edit that sets no other field does not
+review is not reviewed. A review that sets only some of those is not reviewed. On create,
+and on an edit that changes the card text or its commands, that write is not refused.
+A review-only edit that is not complete is refused and does not clear a stored review.
+An edit that changes the card text or its commands, and does not set a complete
+review, clears the stored review. A complete review edit that sets no other field does not
 supersede a verdict, reopen the card, or change its revision. `review.by` is the caller's
-peer name. The author does not review their own card, so a complete review is a later edit
-by another peer. `review.revision` names the revision of the
-text that was read: revision 1 on a new card, the current revision when an edit leaves
+peer name (ADR 001). The author does not review their own card (agents' design, sprint
+chunk 03), so a complete review is a later edit by another peer. `review.revision` names
+the revision of the text that was read: the current revision when an edit leaves
 the text and commands unchanged, and the revision the edit will store when it changes
 them. `prior` returns at most 16 approved recommendations. References in `changes` may
 be separated by spaces, commas, semicolons or new lines. `decision_create` refuses an empty `changes` on a decision or task. An edit
@@ -505,7 +507,9 @@ the context. The Context refusal, `changes`, `review` and the display of the ear
 text are the agents' design for it. Robert Capps accepted the sprint scope on 2026-12-06
 ("yes, this is correct"), including acceptance 2 of
 `docs/sprints/2026-12-06-unattended-agents/decision.md`. The preparation method in the card
-skill is the agents' design in sprint chunk 03 for #956, under that same scope. Koinon
+skill is the agents' design in sprint chunk 03 for #956, under that same scope. The rule
+that the author does not review their own card is that same design, not ADR 001. ADR 001
+requires `review.by` to be the caller. Koinon
 can check that the fields are present. It cannot prove that `changes` of `none` is true.
 Recipients stay Decision 4.
 
@@ -560,4 +564,5 @@ blocks, which the maintainer copies into a terminal, hold printable ASCII only. 
 | 2026-12-04 | Decision 4: record repository `scope` filtering on the Decisions board and read-only `koinon decision inventory` (#914, agents' design) |
 | 2026-12-07 | Decision 5: a decision or task card needs Context and `changes`, and `review` shows the read. Recipients stay Decision 4 (#955, #956) |
 | 2026-12-07 | Decision 5: the Context refusal and the new fields are the agents' design accepted with the sprint scope, not a request stated in the #955 quote. A review-only edit does not reopen a card. Commands clear a stored review. `prior` returns at most 16 recommendations (#955) |
-| 2026-12-07 | Decision 5: a review-only edit keeps the revision. `review.by` is the caller's peer name, and the author does not review their own card (ADR 001) |
+| 2026-12-07 | Decision 5: a review-only edit keeps the revision. `review.by` is the caller's peer name (ADR 001). The author does not review their own card (agents' design, sprint chunk 03) |
+| 2026-12-08 | Decision 5: a review is not stored on create. A review-only edit that is not complete is refused. A get over the link omits `changes` and `review` |

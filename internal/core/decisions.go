@@ -562,8 +562,6 @@ func normalizeReview(review *DecisionReview) (DecisionReview, bool, error) {
 	return DecisionReview{By: by, Revision: review.Revision, Result: result}, true, nil
 }
 
-// reviewCaller requires a complete review to name the caller, and not the card's author.
-// ADR 001 attributes the call to the session that made it.
 func reviewCaller(ctx context.Context, q querier, caller Key, item DecisionItem, by string) error {
 	reviewer, err := peerOf(ctx, q, caller.Family, caller.ID)
 	if err != nil {
@@ -840,6 +838,8 @@ func (s *Store) DecisionEdit(ctx context.Context, caller Key, reference string, 
 				return DecisionItem{}, err
 			}
 			item.Review = review
+		} else if reviewOnly {
+			return DecisionItem{}, decisionInvalid("review", "a review-only edit must be a complete review")
 		} else {
 			item.Review = DecisionReview{}
 		}

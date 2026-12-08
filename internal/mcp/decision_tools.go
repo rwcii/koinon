@@ -26,7 +26,7 @@ var decisionFieldSchema = map[string]any{
 	"recipients": map[string]any{"type": "array", "maxItems": 32, "items": text,
 		"description": "Participant addresses or peer names that receive the verdict. A decision or task card that leaves recipients out and has none gets a form note. An empty list is for a card that no other agent acts on."},
 	"changes": map[string]any{"type": "string", "description": "Earlier card references or record decisions that this card changes, or the literal none. Required on a decision or task card. At most 1024 bytes, no control characters."},
-	"review": map[string]any{"type": "object", "description": "The independent read of this card. by is the caller's peer name, and the author does not review their own card. revision is the reviewed card revision, and result is the result. Empty means not reviewed. File the card at once, then set review with decision_edit.",
+	"review": map[string]any{"type": "object", "description": "The independent read of this card. by is the caller's peer name, and the author does not review their own card. revision is the reviewed card revision, and result is the result. Empty means not reviewed.",
 		"properties": map[string]any{"by": text, "revision": integer, "result": text}},
 }
 

@@ -730,6 +730,13 @@ func TestDecisionReviewEditKeepsVerdict(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	partial := DecisionReview{By: reader.Name}
+	if _, err := s.DecisionEdit(ctx, caller, "R-1", made.Revision, DecisionFields{Review: &partial}); refusalCode(err) != "invalid_request" {
+		t.Fatalf("partial review-only edit: %v", err)
+	}
+	if _, err := s.DecisionEdit(ctx, readerKey, "R-1", made.Revision, DecisionFields{Review: &DecisionReview{}}); refusalCode(err) != "invalid_request" {
+		t.Fatalf("empty review-only edit: %v", err)
+	}
 	got, err := s.DecisionGet(ctx, caller, "R-1")
 	if err != nil || got.State != "in_progress" || got.Verdict == nil || got.Verdict.Verdict != "approved" || got.Verdict.SupersededAt != 0 ||
 		got.Verdict.Revision != made.Revision || got.Review != review || got.Revision != made.Revision || edited.Revision != made.Revision {
