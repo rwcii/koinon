@@ -689,9 +689,10 @@ agentic capabilities are future context, outside this managed-cycle deliverable.
   cycle write commits with a 60-second idle fallback and a 5-minute trim. Polling SQLite every
   second and trimming finished cycles every minute burned idle daemon CPU when no cycles were
   active, while removing the fallback risked missing a deadline or dropped signal. The
-  controller therefore wakes immediately on cycle write signals, runs every 1 second while any
-  cycle is active or after a step error, falls back to every 60 seconds when idle, and trims
-  finished cycles every 5 minutes (`cycleActiveDefault`, `cycleIdleDefault`,
+  controller therefore wakes immediately from its 60-second idle wait on cycle write signals
+  (writes while a cycle is already active run on the 1-second active tick), runs every 1 second
+  while any cycle is active or after a step error, falls back to every 60 seconds when idle, and
+  trims finished cycles every 5 minutes (`cycleActiveDefault`, `cycleIdleDefault`,
   `cycleTrimInterval`). Scope is `internal/core/context_cycle_controller.go`,
   `internal/core/storage.go`, `PROTOCOL.md`, and `docs/CONTEXT-CYCLE-STORAGE.md`.
 

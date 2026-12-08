@@ -813,8 +813,9 @@ deadline: 15 minutes after the request, or the end of the cycle's lifetime when 
 (#467). A message, an
 acknowledgement or a peer's report advances no cycle.
 
-The controller wakes immediately on context-cycle write signals, runs every 1 second while
-any cycle is active or after a step error, falls back to every 60 seconds when idle, and
+The controller wakes immediately from its 60-second idle wait on context-cycle write signals
+(writes while a cycle is already active run on the 1-second active tick), runs every 1 second
+while any cycle is active or after a step error, falls back to every 60 seconds when idle, and
 trims finished cycles every 5 minutes (the wake loop likewise wakes immediately on message
 writes, runs every 1 second while unhandled wakes are pending or after an error, and falls
 back to every 60 seconds when idle; #959). Each external input holds the wake lock and is preceded

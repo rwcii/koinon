@@ -196,7 +196,8 @@ sends an `unsent_input` alert to subscribed team monitors (#932). `delivery` sho
   arrived. The worker therefore wakes immediately on message writes and participant holder
   changes, runs every 1 second while deliverable or notice-exhausted unhandled wakes are
   pending or after an error, and falls back to every 60 seconds when idle. Scope is
-  `internal/core/wake.go` and `internal/core/storage.go` (write-path signal).
+  `internal/core/wake.go`, `internal/core/storage.go`, `internal/core/store.go` (`Register`,
+  `Mutate`), and `internal/core/participants.go` (`chooseHolder`).
 
 **Codex pane wakes without Enter (#849).**
 

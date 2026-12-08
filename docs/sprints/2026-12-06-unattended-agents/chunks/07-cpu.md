@@ -26,12 +26,16 @@ reads the same number of times for 50 and 100 rows.
    in this file. This work comes after that.
 4. `internal/mcp/observe.go` (5 s loop in each `koinon mcp` process): reduce the work per wake
    (cache unchanged Claude registry records and skip redundant ticks for non-polled families).
-   The Claude status line in `internal/setup/hooks.go` keeps `/bin/sh -c` in Chunk 07 (agents'
-   design: Claude Code runs status-line commands through `/bin/sh -c`, observed 2026-09-23 in
-   `docs/sprints/2026-09-23-peer-status/chunks/02-claude-statusline.md`; options were
-   direct-executing simple absolute paths or keeping `/bin/sh -c`; Chunk 07 keeps `/bin/sh -c`
-   because both idle-daemon budgets already pass without changing `hooks.go` and defers
-   status-line wrapper optimization).
+   - **Status-line wrapper deferral (#989 — agents' design):**
+     - **Status and source:** No maintainer decision found. Agents' design within the 2026-12-06
+       sprint Cost scope (`../decision.md`, Acceptance 7; `../definition-of-done.md`, Cost),
+       tracked as follow-up issue #989.
+     - **Design and reason:** The options were direct-executing simple absolute-path status-line
+       commands in `internal/setup/hooks.go` or keeping `/bin/sh -c` (matching how Claude Code
+       runs status-line commands, observed 2026-09-23 in
+       `docs/sprints/2026-09-23-peer-status/chunks/02-claude-statusline.md`). Chunk 07 keeps
+       `/bin/sh -c` because both idle-daemon budgets already pass without changing `hooks.go`,
+       and defers any status-line wrapper optimization to #989. Scope is `internal/setup/hooks.go`.
 5. Sessions page (#928, #931): batch the per-row `CycleDialogOf` and `contextCycleProbe`
    (`internal/core/context_policy.go:403`) reads, called from the shared
    `internal/core/dashboard.go` lines 523 and 621. The test compares a 50-row and a 100-row page.
