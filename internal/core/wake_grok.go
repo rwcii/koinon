@@ -125,10 +125,6 @@ func (s *Store) wakeGrok(ctx context.Context, session Session, notice string) wa
 		}
 		return waiting(tmuxReason(err, "grok_target_unavailable"))
 	}
-	// The fixed notice as literal keys, then Enter (retrying Enter up to 3 total attempts and
-	// clearing with C-u if the exact notice still sits unsent in the box; never sending Tab so
-	// no model suggestion can be accepted). A failure before the first Enter has its own reason,
-	// so the delivery record shows that no Enter was sent and typed text can stay in the box (#842).
 	if _, err := h.tmux(ctx, socket, "send-keys", "-t", pane, "-l", notice); err != nil {
 		return uncertain("pane_enter_not_sent")
 	}
@@ -151,8 +147,6 @@ func (s *Store) wakeGrok(ctx context.Context, session Session, notice string) wa
 		if try == maxSubmitTries {
 			break
 		}
-		// Take a fresh capture before retrying Enter: never press Enter into a running turn
-		// or an approval dialog, and never send Tab (which accepts model-generated text).
 		fresh, freshErr := h.tmux(ctx, socket, "capture-pane", "-p", "-J", "-t", pane)
 		if freshErr != nil {
 			continue
@@ -177,7 +171,6 @@ func (s *Store) wakeGrok(ctx context.Context, session Session, notice string) wa
 	}
 	if err == nil {
 		if raw, _, _, found := grokComposerRaw(screen); found && normalizeGrokComposerText(raw) == wantNotice && !grokHasDialogOrRunningTurn(screen) {
-			// Clear the unsent notice so later batches are not left stuck on receiver_busy.
 			if checkPaneMode(ctx, h, socket, pane) == nil {
 				_, _ = h.tmux(ctx, socket, "send-keys", "-t", pane, "C-u")
 			}
@@ -361,8 +354,6 @@ func grokComposerRaw(screen string) (text string, below []string, undimmed bool,
 		if !strings.HasPrefix(strings.TrimSpace(plainLine), "│ ❯") {
 			continue
 		}
-		// Strip the border and prompt mark from the raw line to inspect SGR dim attributes on
-		// the composer text itself (matching wake_codex.go's sgrText placeholder check).
 		afterMark := lines[i]
 		if idx := strings.Index(afterMark, "❯"); idx >= 0 {
 			afterMark = afterMark[idx+len("❯"):]
