@@ -50,7 +50,7 @@ func TestGenerateLifecycle(t *testing.T) {
 	run(t, root, false)
 	run(t, root, true)
 	first := get(t, root, ".opencode/commands/alpha.md")
-	if strings.Count(first, "$ARGUMENTS") != 1 || !strings.Contains(first, "Load the `alpha` skill") || strings.Contains(first, "Synthetic instructions") || strings.Contains(first, "\r") || !strings.HasSuffix(first, "\n") {
+	if strings.Count(first, "$ARGUMENTS") != 1 || !strings.Contains(first, "Load the `koinon-alpha` skill") || strings.Contains(first, "Load the `alpha` skill") || strings.Contains(first, "Synthetic instructions") || strings.Contains(first, "\r") || !strings.HasSuffix(first, "\n") {
 		t.Fatal(first)
 	}
 	info, _ := os.Stat(filepath.Join(root, ".opencode/commands/alpha.md"))

@@ -37,11 +37,14 @@ func read(t *testing.T, name string) string {
 }
 
 func TestSharedSkillsAndGuidance(t *testing.T) {
-	for _, name := range []string{".claude/skills", ".agents/skills", ".codex/skills"} {
-		_, err := os.Lstat(filepath.Join(root(t), name))
-		if !os.IsNotExist(err) {
-			t.Fatalf("%s is present: %v", name, err)
-		}
+	cmd := exec.Command("git", "ls-tree", "HEAD", "--", ".claude/skills", ".agents/skills", ".codex/skills")
+	cmd.Dir = root(t)
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.TrimSpace(string(out)) != "" {
+		t.Fatalf("discovery links are committed:\n%s", out)
 	}
 	entries, err := os.ReadDir(filepath.Join(root(t), "agents/skills"))
 	if err != nil {

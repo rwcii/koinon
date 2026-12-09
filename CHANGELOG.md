@@ -15,6 +15,7 @@ into a dated release section when promoted to `main`.
   each skill once, as `koinon-NAME`, and this change does not alter that writer. The
   repository does not commit `.claude/skills`, `.agents/skills` or `.codex/skills`
   (PDR 008, Decision 6). A session here runs the installed `koinon-NAME` procedure.
+  The repository's OpenCode commands load that installed entry.
   `setup.discovery-links` still describes those links for a project that uses them as
   its only listing. The pickup skill stays within 8 KiB. It no longer says
   what the 20,000-token count includes, no longer says to use a byte ceiling when tokens

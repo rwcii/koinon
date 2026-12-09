@@ -519,13 +519,13 @@ writing its facts in `.koinon/skills/NAME.md`.
 
 ### Decision
 
-This repository does not commit `.claude/skills`, `.agents/skills` or `.codex/skills`.
-`setup.discovery-links` still describes those links for a project that uses them as its
-only listing. `koinon install` still writes only the `koinon-NAME` entries (Decision 2).
-The token measure counts one project discovery tree once and does not fail only because
-a project keeps a skill of the bare name. A session in this repository runs the installed
-procedure. To try an edit of a skill in this checkout, read `agents/skills/<name>/SKILL.md`,
-or install.
+Robert Capps approved this text:
+
+> Remove the three discovery links from this repository, and record that in PDR 008.
+>
+> Delete `.claude/skills`, `.agents/skills` and `.codex/skills` from this repository. Record the change in PDR 008 with your name, the date, the context, the decision and the reason. `setup.discovery-links` stays for a project that uses those links as its only listing. The install writer stays `koinon-NAME` only. The token test counts one discovery tree once. It does not fail only because a project keeps a bare-name skill. A session here runs the installed procedure. To try a checkout edit, read `agents/skills/<name>/SKILL.md`, or install.
+
+**The agents' design.** The OpenCode command wrappers in this repository load that installed entry. A skill whose name already starts with `koinon-` keeps that name, so the wrapper does not add a second prefix.
 
 - **Decided by:** Robert Capps.
 - **Date:** 2026-12-09, 18:18:39 UTC, decision board.
@@ -542,13 +542,7 @@ or install.
   and so was a test that fails when a bare-name project skill repeats an installed name.
   The options were to remove the three links from this repository, or to keep them and
   narrow #915 so the cap measures the installed listings only.
-- **Decision:** The recommendation Robert Capps approved says: "Remove the three discovery
-  links from this repository, and record that in PDR 008." Delete `.claude/skills`,
-  `.agents/skills` and `.codex/skills` from this repository. `setup.discovery-links` stays
-  for a project that uses those links as its only listing. The install writer stays
-  `koinon-NAME` only. The token test counts one discovery tree once. It does not fail only
-  because a project keeps a bare-name skill. A session here runs the installed procedure.
-  To try a checkout edit, read `agents/skills/<name>/SKILL.md`, or install.
+- **Decision:** the quoted text above.
 - **Reason and scope:** #915 requires one listing per skill. This checkout listed each
   skill twice: the installed `koinon-NAME` entry, and the bare name from the links.
   Counting both listings adds 4984 bytes. The tightest room under the 60% cap is 631
@@ -603,3 +597,4 @@ drift defect are ordinary corrections; they add no product decision.
 | 2026-12-07 | Decision 4: the catalog holds 33 items so `skill.card` fits (#956) |
 | 2026-12-07 | Decision 1: the current source includes 25 skills after `card` (#956) |
 | 2026-12-09 | Decision 6: this repository does not commit the three discovery links (#915) |
+| 2026-12-09 | Decision 6: the OpenCode wrappers in this repository load the installed entry (#915) |

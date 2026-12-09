@@ -5,7 +5,8 @@ writes each skill once, as `koinon-NAME`, into the user skill directory and does
 write the bare name. This repository does not commit `.claude/skills`, `.agents/skills` or
 `.codex/skills` (PDR 008, Decision 6), so a session here runs the installed procedure. To
 try an edit in this checkout, read `agents/skills/<name>/SKILL.md`, or install. OpenCode
-also has generated slash-command wrappers that load these same skills. Rules for writing a
+also has generated slash-command wrappers that load the installed `koinon-NAME` entries.
+Rules for writing a
 skill are in [AGENTS.md](AGENTS.md).
 
 ## Skills
@@ -50,7 +51,7 @@ The facts can also reserve the merge into `main` for the maintainer (`release`, 
 | --- | --- |
 | Claude Code | `/<name>`, for example `/handoff` |
 | Codex | `$<name>`, for example `$handoff`, or select it from `/skills` |
-| OpenCode | `/<name>`, for example `/handoff`; the command loads the canonical skill |
+| OpenCode | `/<name>`, for example `/handoff`; the command loads the installed `koinon-NAME` entry |
 | Any other agent | Tell the agent: "Read `agents/skills/<name>/SKILL.md` and follow it." |
 
 ## OpenCode commands
