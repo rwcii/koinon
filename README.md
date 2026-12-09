@@ -139,7 +139,8 @@ that use Koinon tools need Koinon.
    started session with its peer name and alias. In the agent, the `peers` tool lists the
    same sessions.
 
-The agent reads `koinon guide --agent FAMILY` at startup and after a manual reset.
+The agent reads `koinon guide --agent FAMILY` at startup and after a manual reset, and
+`koinon guide --agent FAMILY --section family` for that family's startup steps.
 After a managed reset, pickup calls `context_cycle_orient` (or `koinon cycle-orient`) first,
 falling back to `koinon guide --agent FAMILY --section managed-cycle` on an older daemon (#923).
 See [docs/USAGE.md](docs/USAGE.md) for messages, memory, work items and the launchers.

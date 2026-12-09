@@ -44,8 +44,9 @@ include this repository's fact values. `--state-dir` and `--address` select the 
 for the other commands.
 
 At each MCP connection, the instructions tell agents to read `koinon guide --agent FAMILY`
-at session start, put maintainer questions and requests on the decision board, and continue
-work that can proceed. That command prints the core guide. A section is
+at session start and `koinon guide --agent FAMILY --section family` for that family's
+startup steps. They also say to put maintainer questions and requests on the decision
+board and to continue work that can proceed. The first command prints the core guide. A section is
 `koinon guide --agent FAMILY --section NAME`. The skills section lists when to use each
 shipped skill (PDR 005, Decision 5). The instructions and the core guide both point to
 `koinon guide --agent FAMILY --section skills` for the catalog.

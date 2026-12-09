@@ -24,8 +24,9 @@ section, the instructions and the tool text in
 `fb7d0d71d60fa8b4fe3f4066cadb97b32afa242d` after the tools and decisions sections
 named their cross-references as section commands. The table did not change. Those
 two sections are outside the fixed total and the cycle total. Re-run the test at
-`fb7d0d71d60fa8b4fe3f4066cadb97b32afa242d` to reproduce the table. The commit that
-records this re-run changes no counted guide, skill, instruction, or tool text.
+`fb7d0d71d60fa8b4fe3f4066cadb97b32afa242d` to reproduce the table. Commits after
+that re-run change records, tests, and the skills-section DeepSeek pointer. None of
+that text is in the fixed total or the cycle total.
 The family section stops before the review-checkout procedure.
 The fixed load is the default guide, the family section, the initialize instructions,
 the tool-list JSON and the installed skill-listing stubs. Chunk 08's install item was
