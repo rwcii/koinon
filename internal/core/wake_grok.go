@@ -139,7 +139,7 @@ func (s *Store) wakeGrok(ctx context.Context, session Session, notice string) wa
 	for try := 1; try <= maxSubmitTries; try++ {
 		for attempt := 0; attempt < 5; attempt++ {
 			time.Sleep(100 * time.Millisecond)
-			screen, err = h.tmux(ctx, socket, "capture-pane", "-p", "-J", "-t", pane)
+			screen, err = h.tmux(ctx, socket, "capture-pane", "-p", "-e", "-J", "-t", pane)
 			if err == nil && grokSubmitted(screen, notice) {
 				return accepted()
 			}
@@ -147,7 +147,7 @@ func (s *Store) wakeGrok(ctx context.Context, session Session, notice string) wa
 		if try == maxSubmitTries {
 			break
 		}
-		fresh, freshErr := h.tmux(ctx, socket, "capture-pane", "-p", "-J", "-t", pane)
+		fresh, freshErr := h.tmux(ctx, socket, "capture-pane", "-p", "-e", "-J", "-t", pane)
 		if freshErr != nil {
 			continue
 		}

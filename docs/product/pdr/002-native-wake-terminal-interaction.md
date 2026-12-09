@@ -172,10 +172,10 @@ sends an `unsent_input` alert to subscribed team monitors (#932). `delivery` sho
   `chunks/04-grok.md`) and matching existing `failed` delivery behavior (`failUnhandledQuery`
   in `internal/core/wake.go`).
 - **Design and reason:**
-  1. **Dimmed ghost-suggestion check:** `grokIdle` captures the pane with ANSI attributes
+  1. **Dimmed ghost-suggestion idle check:** `grokIdle` captures the pane with ANSI attributes
      (`capture-pane -p -e`) and treats a dimmed (SGR-2) ghost suggestion under
-     `Tab/→:accept suggestion` (with no `Enter:send` or `Enter:queue` in the footer and not a
-     Koinon wake notice) as an empty box; typed drafts are always treated as busy.
+     `Tab/→:accept suggestion` (with no `Enter:send` or `Enter:queue`) as an empty box unless
+     the box holds Koinon's own wake notice; undimmed text is always treated as a draft.
   2. **Failed adapter delivery recording:** `deliverWake`, `submitWake`, and `recordWake` in
      `internal/core/wake.go` accept `failed` adapter results, record `delivery_reason`, clear
      `wake_next_at` (matching `failUnhandledQuery` so automatic wakes stop until the
@@ -195,9 +195,12 @@ sends an `unsent_input` alert to subscribed team monitors (#932). `delivery` sho
   `Build anything` without native evidence, or treating an exact dimmed SGR-2 `Build anything`
   placeholder with neither `Enter:send` nor `Enter:queue` (and not a Koinon wake notice) as
   empty. Scoping recognition to the observed dimmed placeholder without a submit bar fixes the
-  `receiver_busy` stalls while keeping all undimmed text treated as a draft. Scope is
-  `internal/core/wake_grok.go`, `internal/core/wake_grok_test.go`, `PROTOCOL.md`, and
-  `CHANGELOG.md`.
+  `receiver_busy` stalls while keeping all undimmed text treated as a draft. Post-Enter submit
+  confirmation (`deliverGrokWake`) also captures with `-e -J` so a dimmed `Build anything`
+  placeholder after Enter still confirms submission as empty. Scope is pane wakes only
+  (`internal/core/wake_grok.go`, `internal/core/wake_grok_test.go`, `PROTOCOL.md`, and
+  `CHANGELOG.md`); managed context cycles (`internal/core/cycle_grok.go`) inspect plain
+  `codexScreen` lines without SGR attributes and are unchanged.
 
 **Signal-driven wake loop with 60-second idle fallback (#959 — agents' design).**
 

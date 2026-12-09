@@ -696,6 +696,67 @@ func TestGrokWakeIgnoresGhostSuggestion(t *testing.T) {
 	}
 }
 
+func TestGrokWakeConfirmsDimmedPlaceholderAfterEnter(t *testing.T) {
+	s, _ := testStore(t)
+	ctx := context.Background()
+	s.processStart = func(int) (int64, error) { return 77, nil }
+	s.processParent = func(int) (int, error) { return 0, nil }
+	s.processCommand = func(int) (string, []string, error) { return "/opt/xai/grok/bin/grok-native", []string{"grok"}, nil }
+
+	idleScreen := "╭───────╮\n│ ❯ \033[2mBuild anything\033[0m │\n╰───────╯\n  Ctrl+e:expand thinking  │  Space:prompt  │  Ctrl+l:add to chat  │  Ctrl+x:shortcuts\n"
+	submittedWithDim := "  ❯ " + grokTestNotice + "   12:00 PM\n\n" + idleScreen
+	submittedPlain := "  ❯ " + grokTestNotice + "   12:00 PM\n\n╭───────╮\n│ ❯ Build anything │\n╰───────╯\n  Ctrl+e:expand thinking  │  Space:prompt  │  Ctrl+l:add to chat  │  Ctrl+x:shortcuts\n"
+
+	sentEnter := false
+	s.tmux = func(_ context.Context, _, _ string, args ...string) (string, error) {
+		if len(args) == 0 {
+			return "", nil
+		}
+		switch args[0] {
+		case "display-message":
+			if len(args) >= 4 && args[3] == "#{pane_in_mode}" {
+				return "0", nil
+			}
+			return "%1 100", nil
+		case "send-keys":
+			for _, a := range args {
+				if a == "Enter" {
+					sentEnter = true
+				}
+			}
+			return "", nil
+		case "capture-pane":
+			hasE := false
+			for _, a := range args {
+				if a == "-e" {
+					hasE = true
+				}
+			}
+			if !sentEnter {
+				if hasE {
+					return idleScreen, nil
+				}
+				return submittedPlain, nil
+			}
+			if hasE {
+				return submittedWithDim, nil
+			}
+			return submittedPlain, nil
+		}
+		return "", nil
+	}
+
+	target := Session{
+		Family: "grok", ID: "grok-dim-confirm", State: "active",
+		HostPID: 100, HostStart: 77,
+		TmuxSocket: "/synthetic/tmux", TmuxPane: "%1",
+		WakeTarget: json.RawMessage(`{"cli":"/opt/xai/grok/bin/grok-native","host_pid":100}`),
+	}
+	if got := s.deliverGrokWake(ctx, target, grokTestNotice); got != accepted() {
+		t.Fatalf("deliverGrokWake with dimmed placeholder after Enter: got %+v, want accepted", got)
+	}
+}
+
 func TestGrokWakeRetriesEnterAndAlertsOnUnsentNotice(t *testing.T) {
 	s, _ := testStore(t)
 	ctx := context.Background()
