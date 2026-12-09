@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -42,10 +43,7 @@ var baseCycleBytes = map[string]int{
 	"deepseek": 125677,
 }
 
-// TestTokenLoadBudgets keeps the fixed session text at 60% of the sprint base and one
-// managed cycle at 75% of its base (definition of done, Cost). The fixed total includes
-// the family section, because the core tells every session to read it at startup. That
-// section stops before the review-checkout procedure.
+// TestTokenLoadBudgets fails when the fixed total or one managed cycle exceeds its base cap.
 func TestTokenLoadBudgets(t *testing.T) {
 	families := []string{"claude", "codex", "agy", "opencode", "grok", "deepseek"}
 	guides := map[string]int{}
@@ -134,11 +132,178 @@ func listingBytes(t *testing.T) int {
 	if err != nil {
 		t.Fatal(err)
 	}
+	names := map[string]struct{}{core.PickupSkillName: {}}
 	var total int
 	for _, skill := range listed {
+		names[skill.Name] = struct{}{}
 		total += len(skill.Content)
 	}
-	return total + len(core.PickupSkill())
+	total += len(core.PickupSkill())
+	discovered, err := discoveryListingBytes(root(t), names)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return total + discovered
+}
+
+// sessionDiscoveryRoots are the project skill directories checked beside the installer entries.
+var sessionDiscoveryRoots = []string{".claude/skills", ".agents/skills", ".codex/skills"}
+
+// discoveryListingBytes reads each skill's frontmatter under sessionDiscoveryRoots.
+// One file reached by more than one root counts once.
+func discoveryListingBytes(repo string, installer map[string]struct{}) (int, error) {
+	var seen []os.FileInfo
+	seenNames := map[string]struct{}{}
+	var total int
+	for _, rel := range sessionDiscoveryRoots {
+		path := filepath.Join(repo, filepath.FromSlash(rel))
+		info, err := os.Lstat(path)
+		if err != nil {
+			if os.IsNotExist(err) {
+				continue
+			}
+			return 0, err
+		}
+		if info.Mode()&os.ModeSymlink == 0 && !info.IsDir() {
+			return 0, fmt.Errorf("%s is not a skill directory", rel)
+		}
+		followed, err := os.Stat(path)
+		if err != nil {
+			return 0, err
+		}
+		if !followed.IsDir() {
+			return 0, fmt.Errorf("%s is not a skill directory", rel)
+		}
+		shared := false
+		for _, prev := range seen {
+			if os.SameFile(prev, followed) {
+				shared = true
+				break
+			}
+		}
+		if shared {
+			continue
+		}
+		seen = append(seen, followed)
+		entries, err := os.ReadDir(path)
+		if err != nil {
+			return 0, err
+		}
+		for _, entry := range entries {
+			data, err := os.ReadFile(filepath.Join(path, entry.Name(), "SKILL.md"))
+			if err != nil {
+				if os.IsNotExist(err) {
+					continue
+				}
+				return 0, err
+			}
+			name, listing, err := skillListEntry(data)
+			if err != nil {
+				return 0, fmt.Errorf("%s/%s: %w", rel, entry.Name(), err)
+			}
+			if _, ok := seenNames[name]; ok {
+				return 0, fmt.Errorf("discovery skill %s is listed twice", name)
+			}
+			if _, ok := installer[name]; ok {
+				return 0, fmt.Errorf("discovery skill %s duplicates an installed listing", name)
+			}
+			if _, ok := installer["koinon-"+name]; ok {
+				return 0, fmt.Errorf("discovery skill %s duplicates installed koinon-%s", name, name)
+			}
+			seenNames[name] = struct{}{}
+			total += len(listing)
+		}
+	}
+	return total, nil
+}
+
+func skillListEntry(data []byte) (string, []byte, error) {
+	const open = "---\n"
+	if !bytes.HasPrefix(data, []byte(open)) {
+		return "", nil, fmt.Errorf("skill listing has no frontmatter")
+	}
+	rest := data[len(open):]
+	end := bytes.Index(rest, []byte("\n---"))
+	if end < 0 {
+		return "", nil, fmt.Errorf("skill listing frontmatter does not close")
+	}
+	closed := end + len("\n---")
+	if closed < len(rest) && rest[closed] != '\n' {
+		return "", nil, fmt.Errorf("skill listing frontmatter does not close")
+	}
+	var name string
+	for _, line := range bytes.Split(rest[:end], []byte("\n")) {
+		if bytes.HasPrefix(line, []byte("name:")) {
+			name = strings.Trim(strings.TrimSpace(string(line[len("name:"):])), `"'`)
+		}
+	}
+	if name == "" {
+		return "", nil, fmt.Errorf("skill listing has no name")
+	}
+	return name, data[:len(open)+closed], nil
+}
+
+func TestDiscoveryListingBytes(t *testing.T) {
+	t.Run("one shared tree", func(t *testing.T) {
+		repo := t.TempDir()
+		canonical := filepath.Join(repo, "agents", "skills", "beta")
+		if err := os.MkdirAll(canonical, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		body := []byte("---\nname: beta\ndescription: one\n---\n\nprocedure\n")
+		if err := os.WriteFile(filepath.Join(canonical, "SKILL.md"), body, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		_, listing, err := skillListEntry(body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, dir := range []string{".claude", ".agents", ".codex"} {
+			if err := os.Mkdir(filepath.Join(repo, dir), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink("../agents/skills", filepath.Join(repo, dir, "skills")); err != nil {
+				t.Fatal(err)
+			}
+		}
+		got, err := discoveryListingBytes(repo, map[string]struct{}{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != len(listing) {
+			t.Fatalf("counted %d bytes; one listing is %d", got, len(listing))
+		}
+	})
+	t.Run("installer name", func(t *testing.T) {
+		repo := t.TempDir()
+		dir := filepath.Join(repo, ".claude", "skills", "alpha")
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		body := []byte("---\nname: alpha\ndescription: one\n---\n")
+		if err := os.WriteFile(filepath.Join(dir, "SKILL.md"), body, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := discoveryListingBytes(repo, map[string]struct{}{"koinon-alpha": {}}); err == nil {
+			t.Fatal("accepted a bare name beside koinon-alpha")
+		}
+	})
+	t.Run("two trees", func(t *testing.T) {
+		repo := t.TempDir()
+		body := []byte("---\nname: alpha\ndescription: one\n---\n")
+		for _, rel := range []string{".claude/skills/alpha", ".agents/skills/alpha"} {
+			dir := filepath.Join(repo, filepath.FromSlash(rel))
+			if err := os.MkdirAll(dir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, "SKILL.md"), body, 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := discoveryListingBytes(repo, map[string]struct{}{}); err == nil {
+			t.Fatal("accepted the same discovery name from two trees")
+		}
+	})
 }
 
 func skillFile(t *testing.T, name string) []byte {

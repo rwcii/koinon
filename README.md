@@ -200,8 +200,10 @@ they are on the computer: for example
 `koinon-spin-up`, `koinon-coordinate` and `koinon-spin-down` start, run and stop a team, and
 `koinon-handoff`, `koinon-pickup`, `koinon-check`, `koinon-ship`, `koinon-sprint` and
 `koinon-release` carry the work from a plan to a release. Install writes each skill once,
-as `koinon-NAME`, and does not also write the bare name. This repository's discovery
-links still expose the canonical skills under their bare names. Each skill reads the project's own
+as `koinon-NAME`, and does not also write the bare name. This repository does not commit
+`.claude/skills`, `.agents/skills` or `.codex/skills`, so a session here lists those
+installed names and not a second bare-name copy. `setup.discovery-links` still describes
+those links for a project that adopts the canonical tree as its only listing. Each skill reads the project's own
 facts from `.koinon/skills/NAME.md`. The [skills README](agents/skills/README.md) lists them all
 ([PDR 008](docs/product/pdr/008-portable-skills-explicit-adoption.md)).
 

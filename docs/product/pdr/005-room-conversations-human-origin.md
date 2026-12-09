@@ -680,6 +680,11 @@ index. This decision covers the skill index in the default guide. The shorter
 approved sentence. It adds about 1838 bytes and fails the Grok 60% cap, which has 660 bytes
 of room.
 
+**Later measurement.** After this decision, the installed coordinate description grew by 29
+bytes, and each family's fixed and cycle totals are 29 bytes above the figures above. Grok's
+fixed load is 61558 bytes, so the room under the 62189 cap is 631 bytes. The 61529 and 660
+figures are the measurement at 2026-12-09 16:01:22 UTC. The index is still 1838 bytes.
+
 ---
 
 ## 7. Conclusion
@@ -724,3 +729,4 @@ questions and continue the work that can proceed (#870).
 | 2026-12-09 | Decision 5: the shorter decision text, and the guide sections other than the skill index, are the agents' design (#915) |
 | 2026-12-09 | Decision 5: an earlier note said the index split was waiting; the next row records the decision (#915) |
 | 2026-12-09 | Decision 5: the default guide keeps the five rules and does not carry one index line per skill (#915) |
+| 2026-12-09 | Decision 5: a later measurement is 29 bytes above the 16:01:22 figures; Grok fixed is 61558 and the room is 631 (#915) |

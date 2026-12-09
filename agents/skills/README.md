@@ -1,10 +1,10 @@
 # Shared agent skills
 
-The skills in this directory work in every agent that develops Koinon. Claude Code, Codex
-and OpenCode discover the canonical skills through symlinks. `koinon install` writes each
-skill once, as `koinon-NAME`, into the user skill directory and does not also write the bare
-name. OpenCode also has generated slash-command wrappers that load these same skills. Rules
-for writing a skill are in [AGENTS.md](AGENTS.md).
+The skills in this directory work in every agent that develops Koinon. `koinon install`
+writes each skill once, as `koinon-NAME`, into the user skill directory and does not also
+write the bare name. This repository does not commit discovery links to this directory, so
+a session here does not list the bare names as well. OpenCode has generated slash-command
+wrappers that load these same skills. Rules for writing a skill are in [AGENTS.md](AGENTS.md).
 
 ## Skills
 
@@ -46,8 +46,8 @@ The facts can also reserve the merge into `main` for the maintainer (`release`, 
 
 | Agent | Command |
 | --- | --- |
-| Claude Code | `/<name>`, for example `/handoff` |
-| Codex | `$<name>`, for example `$handoff`, or select it from `/skills` |
+| Claude Code | `/koinon-<name>` from the user install, for example `/koinon-handoff` |
+| Codex | `$koinon-<name>` from the user install, for example `$koinon-handoff` |
 | OpenCode | `/<name>`, for example `/handoff`; the command loads the canonical skill |
 | Any other agent | Tell the agent: "Read `agents/skills/<name>/SKILL.md` and follow it." |
 
@@ -91,17 +91,13 @@ because a linked worktree is removed when its work merges.
 
 ```text
 agents/skills/          the tracked skills, embedded as the catalog
-.claude/skills  -> ../agents/skills
-.agents/skills  -> ../agents/skills   (Codex repository discovery)
-.codex/skills   -> ../agents/skills
 .opencode/commands/    generated slash commands that load the skills
 _handoff/<agent>/       ignored handoffs, one directory per agent (main checkout only)
 ```
 
-`setup.discovery-links` describes these same `.claude/skills`, `.agents/skills` and
-`.codex/skills` links for a project that adopts the canonical tree as its only listing.
-This repository commits them, so a session here finds the canonical skills. Install does
-not add a second bare-name copy beside `koinon-NAME`.
+`setup.discovery-links` describes `.claude/skills`, `.agents/skills` and `.codex/skills`
+links for a project that adopts the canonical tree as its only listing. This repository
+does not commit those links. A session here lists the installed `koinon-NAME` entries.
 
 To add a skill, create `agents/skills/<name>/SKILL.md`, add a row to the table above, and run
 `go run ./scripts/skill-commands`. Commit the generated wrappers with the skill change.
