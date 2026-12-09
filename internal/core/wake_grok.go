@@ -139,7 +139,7 @@ func (s *Store) wakeGrok(ctx context.Context, session Session, notice string) wa
 	for try := 1; try <= maxSubmitTries; try++ {
 		for attempt := 0; attempt < 5; attempt++ {
 			time.Sleep(100 * time.Millisecond)
-			screen, err = h.tmux(ctx, socket, "capture-pane", "-p", "-J", "-t", pane)
+			screen, err = h.tmux(ctx, socket, "capture-pane", "-p", "-e", "-J", "-t", pane)
 			if err == nil && grokSubmitted(screen, notice) {
 				return accepted()
 			}
@@ -147,7 +147,7 @@ func (s *Store) wakeGrok(ctx context.Context, session Session, notice string) wa
 		if try == maxSubmitTries {
 			break
 		}
-		fresh, freshErr := h.tmux(ctx, socket, "capture-pane", "-p", "-J", "-t", pane)
+		fresh, freshErr := h.tmux(ctx, socket, "capture-pane", "-p", "-e", "-J", "-t", pane)
 		if freshErr != nil {
 			continue
 		}
@@ -325,18 +325,33 @@ func grokHasAcceptSuggestion(below []string) bool {
 	return false
 }
 
-func grokGhostSuggestion(below []string) bool {
-	hasSuggestion := false
+func grokHasSubmitBar(below []string) bool {
 	for _, line := range below {
 		lower := strings.ToLower(line)
 		if strings.Contains(lower, "enter:send") || strings.Contains(lower, "enter:queue") {
-			return false
-		}
-		if strings.Contains(lower, "accept suggestion") {
-			hasSuggestion = true
+			return true
 		}
 	}
-	return hasSuggestion
+	return false
+}
+
+func grokGhostSuggestion(below []string) bool {
+	if grokHasSubmitBar(below) {
+		return false
+	}
+	for _, line := range below {
+		if strings.Contains(strings.ToLower(line), "accept suggestion") {
+			return true
+		}
+	}
+	return false
+}
+
+func grokIdlePlaceholder(joined string, below []string, undimmed bool) bool {
+	if undimmed || grokHasSubmitBar(below) || isKoinonWakeNoticeText(joined) {
+		return false
+	}
+	return grokGhostSuggestion(below) || joined == "Build anything"
 }
 
 func normalizeGrokComposerText(s string) string {
@@ -398,7 +413,7 @@ func grokComposer(screen string) (text string, below []string, found bool) {
 	if !ok {
 		return "", nil, false
 	}
-	if !undimmed && grokGhostSuggestion(belowLines) && !isKoinonWakeNoticeText(joined) {
+	if grokIdlePlaceholder(joined, belowLines, undimmed) {
 		return "", belowLines, true
 	}
 	return joined, belowLines, true
