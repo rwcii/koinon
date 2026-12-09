@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/rwcii/koinon/internal/platform"
@@ -362,6 +363,87 @@ func isKoinonWakeNoticeText(s string) bool {
 	return strings.HasPrefix(normalizeGrokComposerText(s), "Koinon inbox ")
 }
 
+type grokSGRState struct {
+	dim     bool
+	italic  bool
+	gray244 bool
+}
+
+func (st grokSGRState) placeholderStyled() bool {
+	return st.dim || (st.italic && st.gray244)
+}
+
+func grokSGRUpdate(params string, st grokSGRState) grokSGRState {
+	fields := strings.Split(params, ";")
+	for i := 0; i < len(fields); i++ {
+		switch fields[i] {
+		case "", "0":
+			st = grokSGRState{}
+		case "2":
+			st.dim = true
+		case "22":
+			st.dim = false
+		case "3":
+			st.italic = true
+		case "23":
+			st.italic = false
+		case "39", "30", "31", "32", "33", "34", "35", "36", "37", "90", "91", "92", "93", "94", "95", "96", "97":
+			st.gray244 = false
+		case "38":
+			st.gray244 = false
+			if i+1 < len(fields) {
+				switch fields[i+1] {
+				case "5":
+					if i+2 < len(fields) && fields[i+2] == "244" {
+						st.gray244 = true
+					}
+					i += 2
+				case "2":
+					i += 4
+				}
+			}
+		case "48", "58":
+			if i+1 < len(fields) {
+				switch fields[i+1] {
+				case "5":
+					i += 2
+				case "2":
+					i += 4
+				}
+			}
+		}
+	}
+	return st
+}
+
+func grokSgrText(line string) (text string, undimmed bool) {
+	var b strings.Builder
+	var st grokSGRState
+	for i := 0; i < len(line); {
+		if line[i] == 0x1b && i+1 < len(line) && line[i+1] == '[' {
+			end := i + 2
+			for end < len(line) && (line[end] < 0x40 || line[end] > 0x7e) {
+				end++
+			}
+			if end < len(line) && line[end] == 'm' {
+				st = grokSGRUpdate(line[i+2:end], st)
+			}
+			i = end + 1
+			continue
+		}
+		r, size := rune(line[i]), 1
+		if line[i] >= 0x80 {
+			r, size = utf8.DecodeRuneInString(line[i:])
+		}
+		b.WriteString(line[i : i+size])
+		if !st.placeholderStyled() && !unicode.IsSpace(r) {
+			undimmed = true
+		}
+		i += size
+	}
+	return b.String(), undimmed
+}
+
 func grokComposerRaw(screen string) (text string, below []string, undimmed bool, found bool) {
 	lines := strings.Split(strings.TrimRight(screen, "\n"), "\n")
 	for i := len(lines) - 1; i >= 0; i-- {
@@ -376,7 +458,7 @@ func grokComposerRaw(screen string) (text string, below []string, undimmed bool,
 		if idx := strings.LastIndex(afterMark, "│"); idx >= 0 {
 			afterMark = afterMark[:idx]
 		}
-		firstText, firstUndimmed := sgrText(afterMark)
+		firstText, firstUndimmed := grokSgrText(afterMark)
 		parts := []string{strings.TrimSpace(firstText)}
 		anyUndimmed := firstUndimmed
 		j := i + 1
@@ -392,7 +474,7 @@ func grokComposerRaw(screen string) (text string, below []string, undimmed bool,
 			if idx := strings.LastIndex(contRaw, "│"); idx >= 0 {
 				contRaw = contRaw[:idx]
 			}
-			contText, contUndimmed := sgrText(contRaw)
+			contText, contUndimmed := grokSgrText(contRaw)
 			parts = append(parts, strings.TrimSpace(contText))
 			if contUndimmed {
 				anyUndimmed = true

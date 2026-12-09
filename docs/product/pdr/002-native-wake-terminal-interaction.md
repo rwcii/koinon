@@ -205,6 +205,22 @@ sends an `unsent_input` alert to subscribed team monitors (#932). `delivery` sho
   `CHANGELOG.md`); managed context cycles (`internal/core/cycle_grok.go`) inspect plain
   `codexScreen` lines without SGR attributes and are unchanged.
 
+**Grok italic 256-color gray ghost-suggestion placeholder check (#981 — agents' design).**
+
+- **Status and source:** In force. No maintainer decision found; agents' design for field bug
+  #981 (observed in live Grok Build sessions on 2026-12-08 where empty input boxes rendered
+  ghost suggestions with `\x1b[3m\x1b[38;5;244m` instead of SGR-2 dim).
+- **Design and reason:** Options considered were changing the shared Codex `sgrDim` helper in
+  `internal/core/sgr.go` (risking unintended changes to Codex's SGR-2-only placeholder check
+  and #371 extended-color tests) or adding a Grok-only SGR parser (`grokSgrText`) in
+  `internal/core/wake_grok.go` that treats either SGR-2 dim or italic (`3`) combined with
+  256-color gray foreground (`38;5;244`) as placeholder-styled. Keeping the rule Grok-specific
+  and requiring both italic and `38;5;244` preserves Codex's SGR-2 rule and keeps italic-only,
+  gray-only, and undimmed text treated as drafts, while fixing `receiver_busy` stalls and
+  post-Enter confirmation for Grok's italic gray suggestions. Scope is Grok pane wakes only
+  (`internal/core/wake_grok.go`, `internal/core/wake_grok_test.go`, `PROTOCOL.md`, and
+  `CHANGELOG.md`); Codex (`internal/core/sgr.go`) and managed context cycles are unchanged.
+
 **Signal-driven wake loop with 60-second idle fallback (#959 — agents' design).**
 
 - **Status and source:** No maintainer decision found. Agents' design within the 2026-12-06
@@ -923,3 +939,4 @@ current practice. This record remains a draft.
 | 2026-12-08 | Decision 5: record Robert Capps's terminal direction that all alert types are selectable by the subscribing agent (`kinds` on `monitor` start), and agents' design for cross-repository named members, accepting known participant addresses that no active session holds (amending #952/#946), `, repo NAME` alert labels, `kinds` `invalid_request` refusals, downgrade-safe restore between `kinds`-aware releases, and `permission_prompt`/`limit_or_model_dialog` alerts during active managed context cycles (#987) |
 | 2026-12-08 | Decision 1: treat Grok Build's dimmed (SGR-2) `Build anything` placeholder (without `Enter:send`/`Enter:queue`) as an empty box in `grokIdle` and capture post-Enter wake confirmation (`wakeGrok`) with `-e -J` (#986, agents' design) |
 | 2026-12-09 | Decision 5: record agents' design for `grokDialog` scanning up to four trailing non-empty lines before the `┃` box and accepting `[/-]` in `grokSelect` so wrapped footers on narrow panes still trigger `permission_prompt` alerts (#991) |
+| 2026-12-09 | Decision 1: record agents' design for Grok-only `grokSgrText` treating italic 256-color gray (`\x1b[3m\x1b[38;5;244m`) ghost suggestions and `Build anything` placeholders as empty in Grok idle and post-Enter checks while leaving Codex `sgrDim` unchanged (#981) |
