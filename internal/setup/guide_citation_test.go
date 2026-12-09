@@ -33,6 +33,7 @@ func TestGuideLeavesDecisionCitationToTheProject(t *testing.T) {
 	}
 }
 
+// Chunk 08 item 2 and the definition of done keep review checkouts out of the family section (#915).
 func TestFamilySectionStopsBeforeReviewCheckouts(t *testing.T) {
 	for family := range guideFamily {
 		var familyText, review bytes.Buffer

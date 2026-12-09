@@ -65,6 +65,7 @@ func TestSharedSkillsAndGuidance(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// PDR 008, Decision 6: this repository does not commit the three discovery links (#915).
 	if links := discoverySymlinkLines(string(out)); len(links) != 0 {
 		t.Fatalf("discovery links are committed:\n%s", strings.Join(links, "\n"))
 	}
