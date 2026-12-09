@@ -5,6 +5,8 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- Codex pane wake and native compaction now recognize Codex CLI 0.174.0+ horizontal `─` composer border rules above and below the composer as composer boundaries rather than non-empty input text, unblocking idle pane wakes (`receiver_busy`) and native `/compact` (`compact_waiting_timeout.input_not_empty`) (#1000, #976).
+
 - The default `koinon guide --agent FAMILY` prints a short core. Read a topic with
   `--section NAME` (`tools`, `decisions`, `participants`, `naming`, `agents`, `monitors`,
   `team`, `computers`, `skills`, `family`, `review-checkouts` or `managed-cycle`).

@@ -265,13 +265,36 @@ func (c codexScreen) composer() int {
 // empty, or the warnings mark alone ("⚠ 2 warnings · f2 to view"), which stays when text is
 // typed and the hint goes (#825). Another layout, such as a longer last run or none, gives -1,
 // and the composer counts as not empty.
+// codexRule reports whether line is a horizontal composer border drawn by Codex CLI 0.174.0+
+// (at least 8 U+2500 box-drawing characters, with optional surrounding spaces).
+func codexRule(line string) bool {
+	trimmed := strings.TrimSpace(line)
+	if len(trimmed) == 0 {
+		return false
+	}
+	count := 0
+	for _, r := range trimmed {
+		if r != '─' {
+			return false
+		}
+		count++
+	}
+	return count >= 8
+}
+
+// codexSeparator reports whether line separates the composer from the footer: either a blank
+// row or a Codex 0.174.0+ horizontal composer border rule (#1000, #976).
+func codexSeparator(line string) bool {
+	return strings.TrimSpace(line) == "" || codexRule(line)
+}
+
 func (c codexScreen) footer(i int) int {
 	end := len(c.plain) - 1
 	for end > i && strings.TrimSpace(c.plain[end]) == "" {
 		end--
 	}
 	start := end
-	for start-1 > i && strings.TrimSpace(c.plain[start-1]) != "" {
+	for start-1 > i && !codexSeparator(c.plain[start-1]) {
 		start--
 	}
 	if end <= i || start-1 <= i {
@@ -306,7 +329,11 @@ func (c codexScreen) composerText(i int) (text string, ok bool) {
 	if first, typed := sgrText(rest); typed {
 		parts = append(parts, strings.TrimSpace(first))
 	}
-	for _, line := range c.plain[i+1 : footer] {
+	limit := footer
+	if limit > i+1 && codexRule(c.plain[limit-1]) {
+		limit--
+	}
+	for _, line := range c.plain[i+1 : limit] {
 		if line = strings.TrimSpace(line); line != "" {
 			parts = append(parts, line)
 		}
@@ -332,7 +359,7 @@ func codexIdle(screen string) bool {
 	}
 	for j := i - 1; j >= 0; j-- {
 		line := strings.TrimSpace(c.plain[j])
-		if line == "" {
+		if line == "" || codexRule(line) {
 			continue
 		}
 		if strings.Contains(line, "Working (") && strings.HasSuffix(line, "esc to interrupt)") {
