@@ -265,9 +265,17 @@ runtime can differ "until an authorized upgrade".
 **Before #909:** The installed guide had one form for startup and reset. The
 managed-cycle form now covers managed pickup (WDR 005, Decision 2).
 
-**Before #915:** `koinon guide --agent FAMILY` printed one document. Startup and a manual
-reset now read the core. Other topics are `koinon guide --agent FAMILY --section NAME`
-(sprint 2026-12-06, cost, #915). The command in this decision is unchanged.
+**Before #915:** `koinon guide --agent FAMILY` printed one document. It now prints the core.
+Other topics are `koinon guide --agent FAMILY --section NAME`.
+
+**Startup reads the core and the family section (#915).**
+
+- **Source:** Engineering change (agents' design), sprint 2026-12-06, cost, [issue #915](https://github.com/rwcii/koinon/issues/915).
+- **Context:** This decision says agents read `koinon guide --agent FAMILY` at startup and after a manual reset. That command now prints the core. The family section holds that family's startup steps and recommended permissions. The fixed token measure counts the core and the family section.
+- **Design (agents' design):** Startup and a manual reset read the core and `koinon guide --agent FAMILY --section family`. The initialize instructions, the core, AGENTS.md, the README, the install and usage docs, and the pickup, koinon-guide and coordinate skills say both. On an older binary, `--section family` is refused; read the core. Other topics stay on demand.
+- **Scope:** The startup and manual-reset reads. The command `koinon guide --agent FAMILY` still prints the core.
+- **Status:** Implemented.
+- **Other options:** Read only the core at those points. The family section, including recommended permissions, would then be absent from startup. Put the family section back into the core. The largest family section is 4236 bytes, and the tightest 60% cap has 660 bytes of room, so it does not fit.
 
 **Provenance:** `koinon guide` shipped in PR #186 (merge commit e2bc2f3). The AGENTS.md wording
 shipped in PR #207 (merge commit 10ea1e4); its first form, in PR #3 (merge commit 2963a38), was
@@ -461,3 +469,4 @@ private instruction file.
 | 2026-12-02 | Decision 7: record Robert Capps's approval of tracked sprint plan publication, handoff/pickup chunk-state tracking, and coordinator completion evidence (#873) |
 | 2026-12-04 | Decision 4: point to the approved managed-cycle guide scope in WDR 005, Decision 2 (#909) |
 | 2026-12-09 | Decision 4: the default guide prints the core, and other topics are `--section NAME` (#915) |
+| 2026-12-09 | Decision 4: startup and a manual reset read the core and `--section family` (#915) |

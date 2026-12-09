@@ -235,8 +235,9 @@ location changed in PR #130 (merge commit 2fe8c28) and the wording to "the maint
   address — matching the existing handoff-directory rule in `agents/skills/handoff/SKILL.md:19`),
   `managed_cycle_guide`, bounded `progress_note` and `handoff`, `today_handoff_count`, and
   `cycle` in one read-only call, falling back to `koinon guide --agent FAMILY` and
-  `context_cycle_status` on older daemons. Manual resets still read
-  `koinon guide --agent FAMILY`, which prints the core.
+  `context_cycle_status` on older daemons. A manual reset reads
+  `koinon guide --agent FAMILY`, which prints the core, and
+  `koinon guide --agent FAMILY --section family` (WDR 002, Decision 4).
 - **Scope:** `agents/skills/pickup/SKILL.md`, `context_cycle_orient` (`POST /v1/cycles/orient`,
   `koinon cycle-orient`), `docs/PERMISSIONS.md`, and `internal/setup/guide.go`.
 - **Status:** Implemented.
@@ -545,3 +546,4 @@ required on 2026-11-04.
 | 2026-12-09 | Decision 2: the default guide prints the core, and managed pickup still reads `--section managed-cycle` (#915) |
 | 2026-12-09 | Decision 2: the pickup skill dropped three sentences so it stays within 8 KiB (#915) |
 | 2026-12-09 | Decision 2: that trim is recorded as the agents' design, with its other options (#915) |
+| 2026-12-09 | Decision 2: a manual reset reads the core and `--section family` (WDR 002, Decision 4, #915) |
