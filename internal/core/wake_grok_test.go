@@ -682,19 +682,17 @@ func TestGrokWakeIgnoresGhostSuggestion(t *testing.T) {
 		t.Fatal("grokIdle treated Koinon's own unsent notice as an empty box")
 	}
 
-	// Grok Build's idle "Build anything" placeholder without "accept suggestion" IS idle (#986).
 	placeholderScreen := "╭───────╮\n│ ❯ \033[2mBuild anything\033[0m │\n╰───────╯\n  Ctrl+e:expand thinking  │  Space:prompt  │  Ctrl+l:add to chat  │  Ctrl+x:shortcuts\n"
 	if !grokIdle(placeholderScreen) {
-		t.Fatal("grokIdle treated idle 'Build anything' placeholder as busy")
+		t.Fatal("grokIdle treated dimmed 'Build anything' placeholder as busy")
 	}
 	plainPlaceholderScreen := "╭───────╮\n│ ❯ Build anything │\n╰───────╯\n  Ctrl+e:expand thinking  │  Space:prompt  │  Ctrl+l:add to chat  │  Ctrl+x:shortcuts\n"
-	if !grokIdle(plainPlaceholderScreen) {
-		t.Fatal("grokIdle treated unstyled idle 'Build anything' placeholder as busy")
+	if grokIdle(plainPlaceholderScreen) {
+		t.Fatal("grokIdle treated undimmed 'Build anything' as empty")
 	}
-	// If the user literally typed "Build anything" as a draft, Enter:send appears in the footer -> NOT idle.
-	typedPlaceholderScreen := "╭───────╮\n│ ❯ Build anything │\n╰───────╯\n  Enter:send  │  Shift+Tab:mode  │  Ctrl+x:shortcuts\n"
+	typedPlaceholderScreen := "╭───────╮\n│ ❯ \033[2mBuild anything\033[0m │\n╰───────╯\n  Enter:send  │  Shift+Tab:mode  │  Ctrl+x:shortcuts\n"
 	if grokIdle(typedPlaceholderScreen) {
-		t.Fatal("grokIdle treated user-typed 'Build anything' with Enter:send as empty")
+		t.Fatal("grokIdle treated 'Build anything' with Enter:send as empty")
 	}
 }
 

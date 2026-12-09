@@ -348,13 +348,10 @@ func grokGhostSuggestion(below []string) bool {
 }
 
 func grokIdlePlaceholder(joined string, below []string, undimmed bool) bool {
-	if grokHasSubmitBar(below) || isKoinonWakeNoticeText(joined) {
+	if undimmed || grokHasSubmitBar(below) || isKoinonWakeNoticeText(joined) {
 		return false
 	}
-	if !undimmed && grokGhostSuggestion(below) {
-		return true
-	}
-	return joined == "Build anything"
+	return grokGhostSuggestion(below) || joined == "Build anything"
 }
 
 func normalizeGrokComposerText(s string) string {

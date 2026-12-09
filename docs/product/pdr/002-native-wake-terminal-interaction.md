@@ -188,14 +188,14 @@ sends an `unsent_input` alert to subscribed team monitors (#932). `delivery` sho
 
 - **Status and source:** In force. No maintainer decision found; agents' design for bug #986
   observed during the 2026-12-06 sprint.
-- **Design and reason:** Grok Build shows the literal placeholder `Build anything` in an empty
-  composer (sometimes undimmed depending on terminal theme/styling), without `Enter:send` or
-  `Enter:queue` in the footer; any real typed draft displays `Enter:send` (or `Enter:queue`
-  during a turn). Options considered were requiring specific extra footer hints (such as
-  `Ctrl+e:expand thinking` or `Space:prompt`, which vary by screen state) or treating an exact
-  `Build anything` match with neither `Enter:send` nor `Enter:queue` (and not a Koinon wake
-  notice) as empty. Treating the exact placeholder without a submit bar as empty avoids false
-  `receiver_busy` stalls while keeping every typed draft protected. Scope is
+- **Design and reason:** Grok Build shows a dimmed (SGR-2) `Build anything` placeholder in an
+  empty composer without `Tab/→:accept suggestion`, `Enter:send`, or `Enter:queue` in the
+  footer (#986). Options considered were requiring specific extra footer hints (such as
+  `Ctrl+e:expand thinking` or `Space:prompt`, which vary by screen state), accepting undimmed
+  `Build anything` without native evidence, or treating an exact dimmed SGR-2 `Build anything`
+  placeholder with neither `Enter:send` nor `Enter:queue` (and not a Koinon wake notice) as
+  empty. Scoping recognition to the observed dimmed placeholder without a submit bar fixes the
+  `receiver_busy` stalls while keeping all undimmed text treated as a draft. Scope is
   `internal/core/wake_grok.go`, `internal/core/wake_grok_test.go`, `PROTOCOL.md`, and
   `CHANGELOG.md`.
 
