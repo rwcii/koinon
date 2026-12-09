@@ -571,7 +571,8 @@ Robert also approved five rules for the guide:
 The first-connect text reaches agents before they read the guide. It states the session-start
 command, board rule, rule for continuing work, and rules 1 and 4. The guide carries all five
 rules and one index line for each shipped skill. An agent receives the new instructions on
-its next connection to an updated server.
+its next connection to an updated server. The index-line part of that sentence is changed by
+the decision dated 2026-12-09.
 
 **Before #915:** the default guide carried the five rules and one index line for each shipped
 skill. The core still carries the five rules. The skill index is now on demand:
@@ -587,10 +588,10 @@ says a message with sender_family maintainer is the maintainer's instruction and
 
 - **Source:** Engineering change (agents' design), sprint 2026-12-06, cost, [issue #915](https://github.com/rwcii/koinon/issues/915). That sprint's cost measure counts the core and the family section. It does not count the skills section.
 - **Context:** The reason above says the guide carries the five rules and one index line for each shipped skill. The default guide was the whole guide. This change prints the core and puts the other topics on demand. The shortened `decision_pending` text no longer says that a board verdict is the maintainer's approval.
-- **Design (agents' design):** The five rules stay in the core. The code puts the skill index at `koinon guide --agent FAMILY --section skills`. The core names that command and does not require it at startup. The initialize instructions name `--section skills`, `--section family` and `--section managed-cycle`. The board-verdict sentence is in `--section decisions`. The core still says a message with sender_family maintainer is the maintainer's instruction and approval. Moving the index out of the default guide changes the approved reason above. That scope change is on the decision board. It is not recorded as decided.
-- **Scope:** The default guide, the initialize instructions, and the `decision_pending` description.
-- **Status:** Waiting for the maintainer. The code is in the tree. The record of the index split waits for the verdict.
-- **Other options:** Keep the index lines in the core, which would count them in the 60% measure. Put the verdict-approval sentence back into `decision_pending`, which would add those bytes to the tool list.
+- **Design (agents' design):** The initialize instructions name `--section skills`, `--section family` and `--section managed-cycle`. The board-verdict sentence is in `--section decisions`. The core still says a message with sender_family maintainer is the maintainer's instruction and approval. Where the skill index sits is the maintainer decision dated 2026-12-09, not this design note.
+- **Scope:** The initialize instructions and the `decision_pending` description. The default guide's skill index is that decision.
+- **Status:** The shorter decision text is the agents' design. The skill index is decided on 2026-12-09.
+- **Other options:** Put the verdict-approval sentence back into `decision_pending`, which would add those bytes to the tool list.
 
 ### Changed on 2026-12-06: the rule in view at each step
 
@@ -649,6 +650,36 @@ it.
 **Review when** agents still ask the maintainer in chat after this change, or a host adds a
 native way to send a question to the board.
 
+### Changed on 2026-12-09: the skill index stays on demand
+
+**Decided by** Robert Capps. **Date** 2026-12-09 16:01:22 UTC, decision board.
+
+**Context.** The reason above says the guide carries all five rules and one index line for
+each shipped skill. The default guide is now the core. The index is the skills section of
+`internal/setup/guide.go`, 1838 bytes, measured on 2026-12-09. The Grok fixed load is 61529
+bytes and the 60% cap is 62189 bytes, so the room is 660 bytes
+(`docs/sprints/2026-12-06-unattended-agents/verification.md`). The sprint decision records
+"yes, this is correct" for the groups that include this cost
+(`docs/sprints/2026-12-06-unattended-agents/decision.md`). A standards review of commit
+570030dc rejected an agents' design record of this split and asked for a maintainer
+decision, or for the index to go back into the core. The options were to leave the index
+on demand, or to put the index lines back into the core.
+
+**Decision.** The recommendation that Robert approved says:
+
+> Record in PDR 005, Decision 5, that the default guide keeps the five rules and does not carry one index line per skill. The index stays at koinon guide --agent FAMILY --section skills. The core names that command. Do not put the index back into the core.
+
+**Reason and scope.** The earlier reason says the guide carries the index. The core no
+longer does. The index is 1838 bytes. The tightest 60% cap has 660 bytes of room. Putting
+the index back fails that test. The five rules stay in the core. A session reads the index
+with `koinon guide --agent FAMILY --section skills`. The startup text does not include the
+index. This decision covers the skill index in the default guide. The shorter
+`decision_pending` text remains the agents' design above.
+
+**Alternatives Considered.** Put the index lines back into the core. That keeps the earlier
+approved sentence. It adds about 1838 bytes and fails the Grok 60% cap, which has 660 bytes
+of room.
+
 ---
 
 ## 7. Conclusion
@@ -692,3 +723,4 @@ questions and continue the work that can proceed (#870).
 | 2026-12-09 | Decision 5: the instructions name the skills section, and the board-verdict sentence is in the decisions section (#915) |
 | 2026-12-09 | Decision 5: the guide split and the shorter decision text are recorded as the agents' design (#915) |
 | 2026-12-09 | Decision 5: the index split waits for the maintainer; it is not recorded as decided (#915) |
+| 2026-12-09 | Decision 5: the default guide keeps the five rules and does not carry one index line per skill (#915) |
