@@ -175,8 +175,9 @@ sends an `unsent_input` alert to subscribed team monitors (#932). `delivery` sho
   1. **Dimmed ghost-suggestion idle check:** `grokIdle` captures the pane with ANSI attributes
      (`capture-pane -p -e`) and treats a dimmed (SGR-2) ghost suggestion under
      `Tab/→:accept suggestion` (with no `Enter:send` or `Enter:queue`) as an empty box unless
-     the box holds Koinon's own wake notice; undimmed text is always treated as a draft.
-     (Extended to post-Enter submit confirmation in `wakeGrok` by #986 below.)
+     the box holds Koinon's own wake notice; text without a qualifying style is always treated
+     as a draft. (Extended to post-Enter submit confirmation in `wakeGrok` by #986, and amended
+     by #981 below so italic 256-color gray ghost suggestions also count as empty.)
   2. **Failed adapter delivery recording:** `deliverWake`, `submitWake`, and `recordWake` in
      `internal/core/wake.go` accept `failed` adapter results, record `delivery_reason`, clear
      `wake_next_at` (matching `failUnhandledQuery` so automatic wakes stop until the
@@ -196,7 +197,7 @@ sends an `unsent_input` alert to subscribed team monitors (#932). `delivery` sho
   `Build anything` without native evidence, or treating an exact dimmed SGR-2 `Build anything`
   placeholder with neither `Enter:send` nor `Enter:queue` (and not a Koinon wake notice) as
   empty. Scoping recognition to the observed dimmed placeholder without a submit bar fixes the
-  `receiver_busy` stalls while keeping all undimmed text treated as a draft. Post-Enter submit
+  `receiver_busy` stalls while keeping undimmed `Build anything` text treated as a draft. Post-Enter submit
   confirmation (`wakeGrok`) also captures with `-p -e -J`, extending both the dimmed
   `Build anything` placeholder rule and the #932 dimmed ghost-suggestion rule to post-Enter
   confirmation so delivery records `notified` instead of `pane_submission_unconfirmed` when
@@ -204,6 +205,25 @@ sends an `unsent_input` alert to subscribed team monitors (#932). `delivery` sho
   (`internal/core/wake_grok.go`, `internal/core/wake_grok_test.go`, `PROTOCOL.md`, and
   `CHANGELOG.md`); managed context cycles (`internal/core/cycle_grok.go`) inspect plain
   `codexScreen` lines without SGR attributes and are unchanged.
+
+**Grok italic 256-color gray ghost-suggestion placeholder check (#981 — agents' design).**
+
+- **Status and source:** In force. No maintainer decision found; agents' design for field bug
+  #981 (observed in live Grok Build sessions on 2026-12-08 where empty input boxes rendered
+  ghost suggestions with `\x1b[3m\x1b[38;5;244m` instead of SGR-2 dim).
+- **Design and reason:** Options considered were changing the shared Codex `sgrDim` helper in
+  `internal/core/sgr.go` (risking unintended changes to Codex's SGR-2-only placeholder check
+  and #371 extended-color tests) or adding a Grok-only SGR parser (`grokSgrText`) in
+  `internal/core/wake_grok.go` that tracks SGR-2 dim and italic (`3`) combined with 256-color
+  gray foreground (`38;5;244`) separately, applying italic-gray recognition only to ghost
+  suggestions under `Tab/→:accept suggestion` (with neither `Enter:send` nor `Enter:queue`)
+  while keeping the #986 `Build anything` placeholder check strictly SGR-2 dim. Keeping the
+  rule Grok-specific and scoped behind the suggestion footer preserves Codex's SGR-2 rule and
+  the #986 placeholder guard, keeps italic-only, gray-only, and unstyled text treated as
+  drafts, and fixes `receiver_busy` stalls and post-Enter confirmation for Grok's italic gray
+  ghost suggestions. Scope is Grok pane wakes only
+  (`internal/core/wake_grok.go`, `internal/core/wake_grok_test.go`, `PROTOCOL.md`, and
+  `CHANGELOG.md`); Codex (`internal/core/sgr.go`) and managed context cycles are unchanged.
 
 **Signal-driven wake loop with 60-second idle fallback (#959 — agents' design).**
 
@@ -923,3 +943,4 @@ current practice. This record remains a draft.
 | 2026-12-08 | Decision 5: record Robert Capps's terminal direction that all alert types are selectable by the subscribing agent (`kinds` on `monitor` start), and agents' design for cross-repository named members, accepting known participant addresses that no active session holds (amending #952/#946), `, repo NAME` alert labels, `kinds` `invalid_request` refusals, downgrade-safe restore between `kinds`-aware releases, and `permission_prompt`/`limit_or_model_dialog` alerts during active managed context cycles (#987) |
 | 2026-12-08 | Decision 1: treat Grok Build's dimmed (SGR-2) `Build anything` placeholder (without `Enter:send`/`Enter:queue`) as an empty box in `grokIdle` and capture post-Enter wake confirmation (`wakeGrok`) with `-e -J` (#986, agents' design) |
 | 2026-12-09 | Decision 5: record agents' design for `grokDialog` scanning up to four trailing non-empty lines before the `┃` box and accepting `[/-]` in `grokSelect` so wrapped footers on narrow panes still trigger `permission_prompt` alerts (#991) |
+| 2026-12-09 | Decision 1: record agents' design for Grok-only `grokSgrText` treating italic 256-color gray (`\x1b[3m\x1b[38;5;244m`) ghost suggestions under `Tab/→:accept suggestion` as empty in Grok idle and post-Enter checks while keeping #986 `Build anything` SGR-2-only and Codex `sgrDim` unchanged (#981) |
