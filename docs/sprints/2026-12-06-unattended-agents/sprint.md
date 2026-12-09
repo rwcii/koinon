@@ -15,7 +15,7 @@ own card. The release number for the Chunks 01–06 cut is `v0.13.10` (approved 
 | [04 Grok runs alone](chunks/04-grok.md) | Unsent wakes are sent again or reported; Grok dialogs raise alerts; auto-review reads the inbox message as the request | #932, #953, #954 | 02, 06 | `internal/core/wake_grok.go`, `internal/core/cycle_grok.go`, `internal/core/wake_agy.go` |
 | [05 Sub-agents keep off the address](chunks/05-subagents.md) | An agy or OpenCode sub-agent never takes its parent's address | #934, #935, #957 (OpenCode hook) | 01 | `internal/core/succession.go`, PDR 001 |
 | [06 Monitors are correct](chunks/06-monitors.md) | Team alerts only for members, rate-limited; a documented reset of a bad subscription row | #952, #946 | 01 | `internal/core/monitor.go` and `internal/core/monitor_test.go`; `heldAliasName` in `internal/core/participants.go`; `cmd/koinon/monitor.go` and `cmd/koinon/monitor_test.go` (new); the roster match, the `member_idle` send, and the inbox insert in `internal/core/pane_watch.go` and `internal/core/pane_watch_test.go`; `internal/mcp/monitor_body_test.go` (new); the monitor text in items 1 and 4 of `agents/skills/coordinate/SKILL.md` |
-| [07 Daemon CPU](chunks/07-cpu.md) | Profiled; signal-driven wake and cycle passes; no pane capture for hook families; fewer status-line and observe wakes; batched sessions-page reads | #959, #928, #931 | 04 | `internal/core/context_cycle_controller.go`, `internal/core/context_policy.go`, `internal/mcp/observe.go`, `internal/setup/hooks.go`; `internal/core/pane_watch.go` after chunk 06 |
+| [07 Daemon CPU](chunks/07-cpu.md) | Profiled; signal-driven wake and cycle passes; 60 s fallback capture for hook families; fewer observe wakes; batched sessions-page reads | #959, #928, #931 | 04 | `internal/core/context_cycle_controller.go`, `internal/core/context_cycle.go`, `internal/core/context_policy.go`, `internal/core/dashboard_cycles.go`, `internal/core/dashboard_cycle_reads_test.go`, `internal/core/idle_work_test.go` (new), `internal/core/store.go`, `internal/core/storage.go`, `chooseHolder` in `internal/core/participants.go`, `internal/mcp/observe.go`, `internal/mcp/observe_test.go`, `docs/CONTEXT-CYCLE-STORAGE.md`, PDR 006; `internal/core/pane_watch.go`, `internal/core/pane_watch_test.go`, and `internal/core/monitor_test.go` after chunk 06 |
 | [08 Token load](chunks/08-tokens.md) | Shorter tool text, a core guide with sections on demand, one listing per skill, byte budgets | #915 | 01, 02, 03, 05, 06 | `internal/mcp/work_tools.go`, `internal/contributor/token_budget_test.go` |
 | [09 Test time](chunks/09-tests.md) | `internal/core` race tests finish inside a fixed budget | #905 | 01, 02, 03, 04, 05, 06, 07, 08 | `internal/core/testmain_test.go` |
 
@@ -31,7 +31,7 @@ skill installation), `internal/core/wake.go` (04 `wakeNotice`, 07 the wake loop)
 `/v1/sessions/registered` entry), `internal/library/catalog.go` (01 the board sentence of the guidance
 block, 02 its branch-name sentence); the command dispatch in `cmd/koinon/main.go` (each chunk adds its own entry), the
 skills README, the generated OpenCode wrappers, the store schema version, and PDR 002 (chunks
-04 and 06 each add their own decision section, 04 after 06). Files marked "(new)" in a chunk do
+04, 06 and 07 each add their own decision updates, 04 after 06 and 07 after 04). Files marked "(new)" in a chunk do
 not exist at the base. Each chunk adds
 its own lines there, and merges develop before its head is frozen. An owned directory owns
 every file under it.
