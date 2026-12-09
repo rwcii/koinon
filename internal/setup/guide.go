@@ -362,11 +362,6 @@ while fresh and for the current published name.
   Subscribe again if any subscription is missing.
 
 ` + `
-
-At a terminal, koinon install and koinon setup show the recommended permissions in the family
-section and add them when the person there accepts. Read that section with
-koinon guide --agent FAMILY --section family.
-
 ## Team operations
 The koinon-spin-up, koinon-spin-down, koinon-recover-team, koinon-coordinate, koinon-peer-tmux
 and koinon-handoff skills, which koinon install writes for you with the other koinon-NAME skills, load their
@@ -852,9 +847,15 @@ This is the core guide. Read a section when you need it:
 Sections: tools, decisions, participants, naming, agents, monitors, team, computers, skills,
 family, review-checkouts, managed-cycle.
 
-The family section is this family's startup and recommended permissions. managed-cycle is the
-procedure after a context clear. This guide comes from the installed binary, which an upgrade
-replaces; checkout documentation can be newer.
+At startup, and after a manual reset, read the family section. It has this family's
+startup steps and recommended permissions:
+
+  koinon guide --agent FAMILY --section family
+
+At a terminal, koinon install and koinon setup show those permissions and add them when
+the person there accepts. managed-cycle is the procedure after a context clear. Read it
+with koinon guide --agent FAMILY --section managed-cycle. This guide comes from the
+installed binary, which an upgrade replaces; checkout documentation can be newer.
 
 Put each question or request for the maintainer on the decision board with decision_create at
 once, including those raised in chat or a terminal. Only the action on the card waits for its

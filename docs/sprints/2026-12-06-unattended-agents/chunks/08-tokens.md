@@ -12,7 +12,8 @@ it from growing again.
 
 1. Tool descriptions and schemas (the shared `internal/mcp/tools.go`, except the sub-agent
    marker of chunk 05 and the `monitor` tool of chunk 06, and `internal/mcp/work_tools.go`): the shortest text that keeps each
-   tool usable. Chunk 03 already moved the card form out of the decision tool schemas.
+   tool usable. The card form stays in the decision tool schemas (PDR 007, Decision 1).
+   Chunk 08 shortens the text around that form, including `internal/mcp/decision_tools.go`.
 2. Guide (shared): a core guide by default, with family and topic sections on demand through
    `koinon guide --agent FAMILY --section NAME`.
 3. The skill installation section of the shared `internal/install/install.go`: one listing for each skill in a session, not both `koinon-NAME` and the

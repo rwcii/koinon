@@ -19,7 +19,8 @@ evidence with pointers or cursors. Leave work files and transcripts for after th
 Call `context_cycle_orient` (or `koinon cycle-orient --as deepseek:$DSH_SESSION_ID`)
 first for the canonical handoff dir (`family` or `family-role`, never peer name),
 `managed_cycle_guide`, `progress_note`, `handoff`, `today_handoff_count`, and `cycle`
-in one read-only call. After a manual reset, read `koinon guide --agent FAMILY`.
+in one read-only call. After a manual reset, read `koinon guide --agent FAMILY`
+and `koinon guide --agent FAMILY --section family`.
 On an older daemon, read `koinon guide --agent FAMILY`
 (`--section managed-cycle` for managed pickup) and `context_cycle_status` (or
 `koinon cycle-status --as deepseek:$DSH_SESSION_ID`). For a cycle in
