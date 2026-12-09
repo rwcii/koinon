@@ -31,7 +31,7 @@ skill installation), `internal/core/wake.go` (04 `wakeNotice`, 07 the wake loop)
 `/v1/sessions/registered` entry), `internal/library/catalog.go` (01 the board sentence of the guidance
 block, 02 its branch-name sentence, 08 the sentence that points at `--section family`),
 `internal/mcp/decision_tools.go` (03 the new fields, 08 shorter text around the card form, which stays),
-`internal/setup/permissions.go` and `internal/setup/agy_permissions.go` (02 the rule lists; 08 the guide section rules, which wait on a board verdict); the command dispatch in `cmd/koinon/main.go` (each chunk adds its own entry), the
+`internal/setup/permissions.go` and `internal/setup/agy_permissions.go` (02 the rule lists; 08 the guide section rules, recorded in PDR 003 Decision 4); the command dispatch in `cmd/koinon/main.go` (each chunk adds its own entry), the
 skills README, the generated OpenCode wrappers, the store schema version, and PDR 002 (chunks
 04, 06 and 07 each add their own decision updates, 04 after 06 and 07 after 04). Files marked "(new)" in a chunk do
 not exist at the base. Each chunk adds

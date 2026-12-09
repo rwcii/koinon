@@ -11,8 +11,10 @@ into a dated release section when promoted to `main`.
   MCP tool descriptions are shorter. The card form stays on `decision_create` and
   `decision_edit`. Install already writes each skill once, as `koinon-NAME`, and this
   change does not alter that writer. The repository keeps the skill-directory links.
-  A test keeps the fixed session text at 60% of the sprint base and one managed cycle
-  at 75% (#915).
+  Install offers Antigravity a regex for those section names, OpenCode the key
+  `koinon guide --agent opencode --section *`, and lists each DeepSeek section command
+  for the person to approve (PDR 003 Decision 4). A test keeps the fixed session text
+  at 60% of the sprint base and one managed cycle at 75% (#915).
 - Grok dialog detection (`grokDialog`) now matches wrapped select footers on narrow panes (scanning up to four trailing non-empty lines before the `┃` box) and hyphenated `L-H:select` ranges so `permission_prompt` alerts still fire on 80-column terminals (#991, PDR 002 Decision 5).
 - Grok pane wakes now treat Grok Build's dimmed (SGR-2) `Build anything` composer placeholder (when neither `Enter:send` nor `Enter:queue` is shown) as an empty input box instead of deferring with `receiver_busy`, and post-Enter submission confirmation captures ANSI attributes (`-e -J`) so a dimmed `Build anything` placeholder or dimmed `#932` ghost suggestion left in the box after Enter confirms as `notified` instead of `pane_submission_unconfirmed` (#986).
 - Push monitors now support selectable alert types (`kinds` on `monitor` start / `--kinds` on `koinon monitor team|pr start`), cross-repository named members on the same computer, accepting known participant addresses that no active session holds instead of refusing with `unknown_member`, naming the member's repository as `, repo NAME` in alert text, and delivering `permission_prompt` / `limit_or_model_dialog` alerts during active managed context cycles (#987, PDR 002 Decision 5).

@@ -1135,6 +1135,30 @@ and Decision 6 gives what it then reports.
     records both `notAgentRun` and `#937`'s advisory plan contract in PDR 003. Scope is
     `internal/setup`, `internal/install/plan.go`, `docs/PERMISSIONS.md`, `docs/INSTALL.md`,
     and `docs/sprints/2026-12-06-unattended-agents/definition-of-done.md`.
+- **Follow-up (guide section commands, #915):**
+  - **Decided by:** Robert Capps.
+  - **Date:** 2026-12-09 (decision board, Approved).
+  - **Context:** `koinon guide --agent FAMILY` prints a short core. Other topics use
+    `--section NAME`. The core tells a session to run
+    `koinon guide --agent FAMILY --section family` at startup. Antigravity's shorter rule
+    `command(koinon guide --agent agy)` does not grant `--section`. OpenCode's exact key
+    `koinon guide --agent opencode` does not grant `--section`. DeepSeek has no allow file.
+    The options were to record the three rules below, to leave the section commands
+    unallowed, or to replace the OpenCode glob with one exact key for each section name.
+  - **Decision:** Robert Capps approved these three rules. Antigravity's install list adds
+    `command(regex:^koinon\x20guide\x20--agent\x20agy\x20--section\x20(tools|decisions|participants|naming|agents|monitors|team|computers|skills|family|review-checkouts|managed-cycle)$)`.
+    OpenCode's bash allows add `koinon guide --agent opencode --section *`. DeepSeek has no
+    allow file; the family section lists each
+    `koinon guide --agent deepseek --section NAME` for the person to approve. The section
+    names are `tools`, `decisions`, `participants`, `naming`, `agents`, `monitors`, `team`,
+    `computers`, `skills`, `family`, `review-checkouts` and `managed-cycle`.
+  - **Reason and scope:** The core tells each session to run the family section command.
+    The older rules do not grant that command for Antigravity, OpenCode or DeepSeek. The
+    OpenCode key is a glob, so it is wider than Antigravity's closed list. That gap stays
+    until OpenCode can use a closed name list. Scope is the Antigravity allow list, the
+    OpenCode bash allows, and the DeepSeek family-section text.
+  - **Review when:** OpenCode can match a closed list of section names, or the section list
+    changes.
 
 ### Alternatives Considered
 
@@ -1172,6 +1196,8 @@ and Decision 6 gives what it then reports.
 | Keep launch-only `--allow` flags for Grok (#930) | Write no `~/.grok/config.toml` permission rules | Leaves routine read-only commands prompting in Grok sessions |
 | Allow only some domains for Grok web fetch (#933) | Restrict `WebFetch` in defaults to a fixed domain list | Keeps a smaller scope, but each new research topic needs new domains and new prompts |
 | Decline Grok web search and fetch defaults (#933) | Leave `WebSearch` and `WebFetch` out of `GrokDefaultPermissions` | Grok keeps prompting on every web fetch during research |
+| Leave the section commands unallowed (#915) | Add no Antigravity, OpenCode or DeepSeek section rule | The family-section command that the core tells a session to run stays blocked for those three families |
+| One exact OpenCode key per section (#915) | Replace `koinon guide --agent opencode --section *` with one allow key for each section name | The approved rule keeps OpenCode's glob. A later change can tighten it to the closed list |
 
 ### Rationale
 
@@ -1363,3 +1389,4 @@ the approval of a plan; the rest is shipped behavior the maintainer has not yet 
 | 2026-12-06 | Decision 4: record Robert Capps's direction to add `koinon verdict exec` to the Grok and OpenCode default rules (#966) |
 | 2026-12-07 | Decision 4: record Robert Capps's approval dropping `git diff --check *` wildcards on Claude/OpenCode, recording the added review/check rules, and accepting Grok's `*` glob and `WebFetch` outgoing-URL limitations for opt-in defaults (#961, #930, #933, #937); amend earlier Grok launch-line and `git worktree prune` notes to match `~/.grok/config.toml` defaults |
 | 2026-12-07 | Decision 4: record Robert Capps's approval adding user-wide Grok glob/`WebFetch` disclosure, recording `notAgentRun` coordinator/runner exemptions, and recording `#937`'s advisory `permissions_missing`/`permission_notes` (`current: true`) plan design (#961, #937) |
+| 2026-12-09 | Decision 4: record Robert Capps's approval of the guide section rules: an Antigravity regex for the closed section-name list, the OpenCode allow key `koinon guide --agent opencode --section *`, and the DeepSeek manual list of each section command (#915) |
