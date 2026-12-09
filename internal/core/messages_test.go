@@ -289,16 +289,18 @@ func TestMessagesBetweenEveryFamilyPair(t *testing.T) {
 				}
 				m := got[0].(map[string]any)
 				// Each sender holds its family's address, so it sends as that participant.
+				// Signal-driven maintainWake can mark a targetless recipient uncertain before read/outcome.
+				stateOK := func(v any) bool { return v == "waiting" || v == "uncertain" }
 				if m["body"] != body || m["sender_name"] != addresses[from] || m["sender_session"] != names[from] ||
 					m["sender_family"] != from || m["seq"] != seq || m["acknowledged"] != false ||
-					m["delivery_state"] != "waiting" || m["inbox"] != "session" {
+					!stateOK(m["delivery_state"]) || m["inbox"] != "session" {
 					t.Fatalf("stored: %v", m)
 				}
 				if status, acked := post(t, address, secret, "/v1/inbox/ack", map[string]any{"caller": recipient, "through": seq}); status != 200 || acked["acked_through"] != seq {
 					t.Fatalf("ack: %d %v", status, acked)
 				}
 				status, outcome := post(t, address, secret, "/v1/messages/outcome", map[string]any{"caller": caller, "message_id": id})
-				if o := outcome["message"].(map[string]any); status != 200 || o["acknowledged"] != true || o["delivery_state"] != "waiting" {
+				if o := outcome["message"].(map[string]any); status != 200 || o["acknowledged"] != true || !stateOK(o["delivery_state"]) {
 					t.Fatalf("outcome: %d %v", status, outcome)
 				}
 			})
