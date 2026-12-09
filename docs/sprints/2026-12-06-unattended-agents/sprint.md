@@ -23,7 +23,7 @@ Shared files are not owned: CHANGELOG.md, README.md, docs/USAGE.md, docs/PERMISS
 PROTOCOL.md, and these files in which each chunk changes only its own named section:
 `internal/setup/guide.go` (each chunk its own guide section), `internal/setup/setup.go` (01 the
 Grok question hook call and the agy hook entry, 02 the Grok rule call, 05 the OpenCode plugin source),
-`internal/setup/remove.go` (01 the Grok and agy question hook removal), `internal/setup/command_rules_test.go` (02 the rules test, 06 the DeepSeek `monitor reset` entry), `internal/mcp/tools.go` (05 the sub-agent marker,
+`internal/setup/remove.go` (01 the Grok and agy question hook removal), `internal/setup/command_rules_test.go` (02 the rules test, 06 the DeepSeek `monitor reset` entry, 08 the guide-section command tests), `internal/mcp/tools.go` (05 the sub-agent marker,
 06 the `monitor` tool schema and dispatch, 08 the other tool descriptions),
 `internal/install/plan.go` (02 the Codex rules check), `internal/install/install.go` (08 the
 skill installation), `internal/core/wake.go` (04 `wakeNotice`, 07 the wake loop),
@@ -40,6 +40,7 @@ block, 02 its branch-name sentence, 08 the sentence that points at `--section fa
 `internal/contributor/isolation_test.go` (new; 08 points HOME, the XDG roots, DSH_HOME, CLAUDE_CONFIG_DIR, CODEX_HOME and GROK_HOME at a temporary directory and clears TMUX and the KOINON state variables, so a contributor test cannot read or write the user's agent configuration or Koinon state),
 `internal/contributor/agent_primer_test.go`, `internal/contributor/contributor_test.go`, `internal/contributor/doc_text_test.go`, `internal/contributor/permissions_test.go`, `internal/contributor/record_sources_test.go` and `internal/contributor/review_worktree_cleanup_test.go` (08 the guide assertions; `contributor_test.go` also keeps GROK_HOME inside the install fixture),
 PDR 003 (02 the rules, 08 the guide-section follow-up),
+PDR 005 (01 the board rules, 08 the skill-index decision and the shorter decision text),
 `internal/setup/permissions.go` and `internal/setup/agy_permissions.go` (02 the rule lists; 08 the guide section rules, recorded in PDR 003 Decision 4); the command dispatch in `cmd/koinon/main.go` (each chunk adds its own entry), the
 skills README, the generated OpenCode wrappers, the store schema version, and PDR 002 (chunks
 04, 06 and 07 each add their own decision updates, 04 after 06 and 07 after 04). Files marked "(new)" in a chunk do
