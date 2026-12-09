@@ -433,7 +433,7 @@ already lists an acknowledgement that was stored.
 
 ## Skills library
 Read the installed catalog with library_list and library_read. The command path is
-koinon library list/read --as FAMILY:NATIVE_SESSION_ID (DeepSeek examples are in --section family).
+koinon library list/read --as FAMILY:NATIVE_SESSION_ID (DeepSeek examples: koinon guide --agent deepseek --section family).
 The catalog includes available feature requirements, repository-fact schemas and native
 destination support. Machine-wide skills are the default; project-local adoption is also
 available. Use library_state (koinon library state on the command path) for present, missing,

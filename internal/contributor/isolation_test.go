@@ -21,6 +21,12 @@ func TestMain(m *testing.M) {
 	if home, err := os.UserHomeDir(); err == nil && os.Getenv("GOPATH") == "" {
 		os.Setenv("GOPATH", filepath.Join(home, "go"))
 	}
+	// Go reads `go env -w` settings from this file. Point at it before HOME moves.
+	if os.Getenv("GOENV") == "" {
+		if config, err := os.UserConfigDir(); err == nil {
+			os.Setenv("GOENV", filepath.Join(config, "go", "env"))
+		}
+	}
 	for _, name := range []string{"HOME", "XDG_STATE_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "DSH_HOME", "CLAUDE_CONFIG_DIR", "CODEX_HOME", "GROK_HOME"} {
 		os.Setenv(name, dir)
 	}

@@ -50,7 +50,7 @@ explicit approval of the action that the approved revision of its card recommend
 repository, pull request and head that its Where names. It approves no other action.
 (PDR 005, Decision 3.)
 
-Read `koinon guide --agent FAMILY`
+Read `koinon guide --agent FAMILY` and `koinon guide --agent FAMILY --section family`
 from the installed binary to learn the installed runtime (WDR 002, Decision 4).
 
 ## Build and test

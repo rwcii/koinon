@@ -53,7 +53,7 @@ var workSchema = map[string]map[string]any{
 // lease is a lease duration in seconds; the daemon accepts 60 to 3600.
 var lease = map[string]any{"type": "integer", "minimum": 60, "maximum": 3600}
 
-var workConsumerField = map[string]any{"type": "string", "description": "Claim owner. Default is participant:<address> for its holder, otherwise FAMILY:ID. An explicit value must match this session's native-work key."}
+var workConsumerField = map[string]any{"type": "string", "description": "Claim owner. Default is participant:<address> for its holder, otherwise FAMILY:ID. For a role claim, an explicit value must match this session's native-work key."}
 
 // workArgs are the arguments each work tool accepts besides consumer.
 func workArgs(op string) []string {

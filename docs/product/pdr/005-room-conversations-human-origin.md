@@ -578,7 +578,10 @@ skill. The core still carries the five rules. The skill index is now on demand:
 `koinon guide --agent FAMILY --section skills`. The core names that command. It does not
 tell every session to read the skills section at startup. The fixed token measure counts
 the core and the family section, not the skills section (sprint 2026-12-06, cost, #915).
-The initialize instructions also name `--section family` and `--section managed-cycle`.
+The initialize instructions also name `--section skills`, `--section family` and
+`--section managed-cycle`. `decision_pending` no longer says that a board verdict is
+the maintainer's approval. That statement is in `--section decisions`. The core still
+says a message with sender_family maintainer is the maintainer's instruction and approval.
 
 ### Changed on 2026-12-06: the rule in view at each step
 
@@ -677,3 +680,4 @@ questions and continue the work that can proceed (#870).
 | 2026-12-07 | Decision 5: delivered OpenCode's `question` hook in `plugins/koinon-identity.js` (`tool.execute.before`) and `TestOpenCodeQuestionPlugin` (#957) |
 | 2026-12-09 | Decision 5: the core keeps the five rules; the skill index is `--section skills` (#915) |
 | 2026-12-09 | Decision 5: the skill index is on demand; the core names it and does not require it at startup (#915) |
+| 2026-12-09 | Decision 5: the instructions name the skills section, and the board-verdict sentence is in the decisions section (#915) |
