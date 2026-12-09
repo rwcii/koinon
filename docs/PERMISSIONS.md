@@ -6,7 +6,9 @@ at the terminal accepts them (see "Adding the rules at install" below). To merge
 add the examples to the existing settings and keep the other entries.
 
 Use the **installed** `koinon guide --agent FAMILY` at startup and after a manual reset.
-That command prints the core. Read a topic with `--section NAME`.
+That command prints the core. Also read `koinon guide --agent FAMILY --section family`
+for that family's startup steps and recommended permissions. Read another topic with
+`--section NAME`.
 After a managed reset, use `--section managed-cycle` for pickup. The installed guide
 matches the installed binary, and an upgrade brings a checkout's changes to it (WDR 002, Decision 4).
 
