@@ -644,8 +644,15 @@ func (s *Store) sessionProbe(ctx context.Context, k Key) CycleProbe {
 	if adapter == nil || native && !compacts {
 		return CycleProbe{Reason: "context_cycle_unavailable"}
 	}
+	page := dashboardCyclesFromContext(ctx)
 	row := cycleRow{Family: k.Family, SessionID: k.ID}
-	if err := s.db.QueryRowContext(ctx, `SELECT host_pid,host_start,tmux_socket,tmux_pane FROM sessions WHERE family=? AND id=?`, k.Family, k.ID).
+	if page != nil {
+		pin, ok := page.pins[k]
+		if !ok {
+			return CycleProbe{Reason: "session_unknown"}
+		}
+		row.HostPID, row.HostStart, row.Socket, row.Pane = pin.pid, pin.start, pin.socket, pin.pane
+	} else if err := s.db.QueryRowContext(ctx, `SELECT host_pid,host_start,tmux_socket,tmux_pane FROM sessions WHERE family=? AND id=?`, k.Family, k.ID).
 		Scan(&row.HostPID, &row.HostStart, &row.Socket, &row.Pane); err != nil {
 		return CycleProbe{Reason: "session_unknown"}
 	}
@@ -657,10 +664,16 @@ func (s *Store) sessionProbe(ctx context.Context, k Key) CycleProbe {
 		// own probe decides (#637).
 		return CycleProbe{Reason: "host_ended", Step: "the host process of this session has ended; enable the session that replaced it"}
 	}
-	if native {
-		return compact.CompactProbe(ctx, s.cycleTarget(ctx, row))
+	var target CycleTarget
+	if page != nil {
+		target = s.cycleTargetFromPage(ctx, row, page)
+	} else {
+		target = s.cycleTarget(ctx, row)
 	}
-	return adapter.Probe(ctx, s.cycleTarget(ctx, row))
+	if native {
+		return compact.CompactProbe(ctx, target)
+	}
+	return adapter.Probe(ctx, target)
 }
 
 // cycleRequestBody is the fixed text of the typed request. It names the cycle and asks the
@@ -1349,7 +1362,7 @@ func (s *Store) successorOf(ctx context.Context, q querier, c cycleRow, caller K
 			return false, err
 		}
 	}
-	return c.matchesSuccessor(session, sessionHostPin{hostPID, hostStart, socket, pane}), nil
+	return c.matchesSuccessor(session, sessionHostPin{pid: hostPID, start: hostStart, socket: socket, pane: pane}), nil
 }
 
 func (c cycleRow) matchesSuccessor(session Session, pin sessionHostPin) bool {

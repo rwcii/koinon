@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"reflect"
@@ -14,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/rwcii/koinon/internal/core"
@@ -50,13 +52,32 @@ type sentValue struct {
 	at    time.Time
 }
 
+type claudeRegistryRecord struct {
+	PID             int    `json:"pid"`
+	SessionID       string `json:"sessionId"`
+	Status          string `json:"status"`
+	StatusUpdatedAt int64  `json:"statusUpdatedAt"`
+	Entrypoint      string `json:"entrypoint"`
+}
+
+type claudeRegistryCache struct {
+	path    string
+	dev     uint64
+	ino     uint64
+	size    int64
+	modTime time.Time
+	valid   bool
+	record  claudeRegistryRecord
+}
+
 type observer struct {
-	mu       sync.Mutex
-	sent     map[core.Key]map[string]sentValue
-	rollouts map[string]*rollout
-	terminal *core.ObservedValue
-	checked  time.Time
-	naming   map[core.Key]namingResult // the last terminal naming result of each session
+	mu          sync.Mutex
+	sent        map[core.Key]map[string]sentValue
+	rollouts    map[string]*rollout
+	terminal    *core.ObservedValue
+	checked     time.Time
+	naming      map[core.Key]namingResult // the last terminal naming result of each session
+	claudeCache claudeRegistryCache
 }
 
 // observeCall reports what one tool call shows: the model of a Codex turn, and that an
@@ -187,8 +208,45 @@ func (s *server) observeOnce(ctx context.Context) {
 			}
 		}
 	}
+	if len(callers) == 0 {
+		return
+	}
 	if len(callers) > maxObserved {
 		callers = callers[:maxObserved]
+	}
+	hasPolledSource := false
+	for _, c := range callers {
+		if c.key.Family == "codex" || (c.key.Family == "claude" && claude) {
+			hasPolledSource = true
+			break
+		}
+	}
+	if !hasPolledSource {
+		now := s.c.Now()
+		s.obs.mu.Lock()
+		allFresh := !s.obs.checked.IsZero() && now.Sub(s.obs.checked) < terminalEvery
+		if allFresh {
+			for _, c := range callers {
+				last := s.obs.sent[c.key]
+				if len(last) == 0 {
+					allFresh = false
+					break
+				}
+				for _, sv := range last {
+					if now.Sub(sv.at) >= confirmEvery {
+						allFresh = false
+						break
+					}
+				}
+				if !allFresh {
+					break
+				}
+			}
+		}
+		s.obs.mu.Unlock()
+		if allFresh {
+			return
+		}
 	}
 	terminal := s.terminal(ctx)
 	for _, c := range callers {
@@ -315,18 +373,50 @@ func (s *server) claudeActivity(session string) *core.ObservedValue {
 	if dir == "" {
 		return nil
 	}
-	data, err := readOwned(filepath.Join(dir, "sessions", strconv.Itoa(s.c.ParentPID)+".json"), registryRecordMax)
-	if err != nil {
-		return nil
+	path := filepath.Join(dir, "sessions", strconv.Itoa(s.c.ParentPID)+".json")
+	var record claudeRegistryRecord
+	cachedHit := false
+	info, statErr := os.Stat(path)
+	var dev, ino uint64
+	hasStatID := false
+	if statErr == nil {
+		if st, ok := info.Sys().(*syscall.Stat_t); ok {
+			dev, ino, hasStatID = uint64(st.Dev), uint64(st.Ino), true
+		}
+		s.obs.mu.Lock()
+		cached := s.obs.claudeCache
+		s.obs.mu.Unlock()
+		if cached.valid && hasStatID && cached.path == path &&
+			cached.dev == dev && cached.ino == ino &&
+			cached.size == info.Size() && cached.modTime.Equal(info.ModTime()) &&
+			s.c.Now().Sub(info.ModTime()) >= 2*time.Second {
+			record = cached.record
+			cachedHit = true
+		}
 	}
-	var record struct {
-		PID             int    `json:"pid"`
-		SessionID       string `json:"sessionId"`
-		Status          string `json:"status"`
-		StatusUpdatedAt int64  `json:"statusUpdatedAt"`
-		Entrypoint      string `json:"entrypoint"`
+	if !cachedHit {
+		data, err := readOwned(path, registryRecordMax)
+		if err != nil {
+			return nil
+		}
+		if json.Unmarshal(data, &record) != nil {
+			return nil
+		}
+		if statErr == nil && hasStatID && s.c.Now().Sub(info.ModTime()) >= 2*time.Second {
+			s.obs.mu.Lock()
+			s.obs.claudeCache = claudeRegistryCache{
+				path:    path,
+				dev:     dev,
+				ino:     ino,
+				size:    info.Size(),
+				modTime: info.ModTime(),
+				valid:   true,
+				record:  record,
+			}
+			s.obs.mu.Unlock()
+		}
 	}
-	if json.Unmarshal(data, &record) != nil || record.PID != s.c.ParentPID || record.SessionID == "" ||
+	if record.PID != s.c.ParentPID || record.SessionID == "" ||
 		len(record.SessionID) > 256 || strings.ContainsAny(record.SessionID, "\x00\r\n") || record.Entrypoint != "cli" {
 		return nil
 	}

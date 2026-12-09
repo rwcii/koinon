@@ -115,7 +115,7 @@ history keeps no text, and the slot still names the code.
 ## Retention
 
 Finished cycles are deleted with their events and refused ready reports after 30 days, or beyond the newest 1,024, in a
-control write once a minute. Unfinished cycles and their credits are never deleted. Deletion
+control write every 5 minutes. Unfinished cycles and their credits are never deleted. Deletion
 frees pages; it allocates none beyond the B-tree rebalancing that every deletion in the
 database already relies on.
 
