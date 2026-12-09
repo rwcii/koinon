@@ -854,8 +854,8 @@ startup steps and recommended permissions:
 
 At a terminal, koinon install and koinon setup show those permissions and add them when
 the person there accepts. managed-cycle is the procedure after a context clear. Read it
-with koinon guide --agent FAMILY --section managed-cycle. This guide comes from the
-installed binary, which an upgrade replaces; checkout documentation can be newer.
+with koinon guide --agent FAMILY --section managed-cycle.
+This guide comes from the installed binary, which an upgrade replaces; checkout documentation can be newer.
 
 Put each question or request for the maintainer on the decision board with decision_create at
 once, including those raised in chat or a terminal. Only the action on the card waits for its
