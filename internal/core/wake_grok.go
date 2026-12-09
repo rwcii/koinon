@@ -159,7 +159,7 @@ func (s *Store) wakeGrok(ctx context.Context, session Session, notice string) wa
 		if grokHasDialogOrRunningTurn(fresh) {
 			return uncertain("pane_submission_unconfirmed")
 		}
-		raw, _, _, found := grokComposerRaw(fresh)
+		raw, _, _, _, found := grokComposerRaw(fresh)
 		if !found || normalizeGrokComposerText(raw) != wantNotice {
 			continue
 		}
@@ -171,7 +171,7 @@ func (s *Store) wakeGrok(ctx context.Context, session Session, notice string) wa
 		}
 	}
 	if err == nil {
-		if raw, _, _, found := grokComposerRaw(screen); found && normalizeGrokComposerText(raw) == wantNotice && !grokHasDialogOrRunningTurn(screen) {
+		if raw, _, _, _, found := grokComposerRaw(screen); found && normalizeGrokComposerText(raw) == wantNotice && !grokHasDialogOrRunningTurn(screen) {
 			if checkPaneMode(ctx, h, socket, pane) == nil {
 				_, _ = h.tmux(ctx, socket, "send-keys", "-t", pane, "C-u")
 			}
@@ -348,11 +348,14 @@ func grokGhostSuggestion(below []string) bool {
 	return false
 }
 
-func grokIdlePlaceholder(joined string, below []string, undimmed bool) bool {
-	if undimmed || grokHasSubmitBar(below) || isKoinonWakeNoticeText(joined) {
+func grokIdlePlaceholder(joined string, below []string, nonDim, nonGhostStyled bool) bool {
+	if grokHasSubmitBar(below) || isKoinonWakeNoticeText(joined) {
 		return false
 	}
-	return grokGhostSuggestion(below) || joined == "Build anything"
+	if grokGhostSuggestion(below) {
+		return !nonGhostStyled
+	}
+	return joined == "Build anything" && !nonDim
 }
 
 func normalizeGrokComposerText(s string) string {
@@ -416,7 +419,7 @@ func grokSGRUpdate(params string, st grokSGRState) grokSGRState {
 	return st
 }
 
-func grokSgrText(line string) (text string, undimmed bool) {
+func grokSgrText(line string) (text string, nonDim, nonGhostStyled bool) {
 	var b strings.Builder
 	var st grokSGRState
 	for i := 0; i < len(line); {
@@ -436,15 +439,20 @@ func grokSgrText(line string) (text string, undimmed bool) {
 			r, size = utf8.DecodeRuneInString(line[i:])
 		}
 		b.WriteString(line[i : i+size])
-		if !st.placeholderStyled() && !unicode.IsSpace(r) {
-			undimmed = true
+		if !unicode.IsSpace(r) {
+			if !st.dim {
+				nonDim = true
+			}
+			if !st.placeholderStyled() {
+				nonGhostStyled = true
+			}
 		}
 		i += size
 	}
-	return b.String(), undimmed
+	return b.String(), nonDim, nonGhostStyled
 }
 
-func grokComposerRaw(screen string) (text string, below []string, undimmed bool, found bool) {
+func grokComposerRaw(screen string) (text string, below []string, nonDim, nonGhostStyled, found bool) {
 	lines := strings.Split(strings.TrimRight(screen, "\n"), "\n")
 	for i := len(lines) - 1; i >= 0; i-- {
 		plainLine, _ := sgrText(lines[i])
@@ -458,9 +466,10 @@ func grokComposerRaw(screen string) (text string, below []string, undimmed bool,
 		if idx := strings.LastIndex(afterMark, "│"); idx >= 0 {
 			afterMark = afterMark[:idx]
 		}
-		firstText, firstUndimmed := grokSgrText(afterMark)
+		firstText, firstNonDim, firstNonGhost := grokSgrText(afterMark)
 		parts := []string{strings.TrimSpace(firstText)}
-		anyUndimmed := firstUndimmed
+		anyNonDim := firstNonDim
+		anyNonGhost := firstNonGhost
 		j := i + 1
 		for ; j < len(lines); j++ {
 			pLine, _ := sgrText(lines[j])
@@ -474,10 +483,13 @@ func grokComposerRaw(screen string) (text string, below []string, undimmed bool,
 			if idx := strings.LastIndex(contRaw, "│"); idx >= 0 {
 				contRaw = contRaw[:idx]
 			}
-			contText, contUndimmed := grokSgrText(contRaw)
+			contText, contNonDim, contNonGhost := grokSgrText(contRaw)
 			parts = append(parts, strings.TrimSpace(contText))
-			if contUndimmed {
-				anyUndimmed = true
+			if contNonDim {
+				anyNonDim = true
+			}
+			if contNonGhost {
+				anyNonGhost = true
 			}
 		}
 		var plainBelow []string
@@ -485,17 +497,17 @@ func grokComposerRaw(screen string) (text string, below []string, undimmed bool,
 			pb, _ := sgrText(b)
 			plainBelow = append(plainBelow, pb)
 		}
-		return strings.TrimSpace(strings.Join(parts, "\n")), plainBelow, anyUndimmed, true
+		return strings.TrimSpace(strings.Join(parts, "\n")), plainBelow, anyNonDim, anyNonGhost, true
 	}
-	return "", nil, false, false
+	return "", nil, false, false, false
 }
 
 func grokComposer(screen string) (text string, below []string, found bool) {
-	joined, belowLines, undimmed, ok := grokComposerRaw(screen)
+	joined, belowLines, nonDim, nonGhostStyled, ok := grokComposerRaw(screen)
 	if !ok {
 		return "", nil, false
 	}
-	if grokIdlePlaceholder(joined, belowLines, undimmed) {
+	if grokIdlePlaceholder(joined, belowLines, nonDim, nonGhostStyled) {
 		return "", belowLines, true
 	}
 	return joined, belowLines, true

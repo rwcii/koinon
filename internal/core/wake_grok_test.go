@@ -363,10 +363,10 @@ func TestGrokIdleScreens(t *testing.T) {
 		// Conversation text that mentions [stop] is not the running-turn status.
 		"     ❯ Explain the [stop] marker\n" + strings.Replace(box, "%s", "    ", 1) + "  Shift+Tab:mode  │  Ctrl+x:shortcuts\n": true,
 		// Dimmed ghost prompt suggestion in an idle box (Grok Build 1.0.100, #932): SGR dim + Tab/→:accept suggestion with no Enter:send.
-		strings.Replace(box, "%s", "\x1b[2mrun go test ./...\x1b[0m", 1) + "  Tab/→:accept suggestion  │  Shift+Tab:mode  │  Ctrl+x:shortcuts\n": true,
-		// Italic 256-color gray ghost suggestion (\x1b[3m\x1b[38;5;244m, #981) and combined SGR form.
+		strings.Replace(box, "%s", "\x1b[2mrun go test ./...\x1b[0m", 1) + "  Tab/→:accept suggestion  │  Shift+Tab:mode  │  Ctrl+x:shortcuts\n":                true,
 		strings.Replace(box, "%s", "\x1b[3m\x1b[38;5;244mrun go test ./...\x1b[0m", 1) + "  Tab/→:accept suggestion  │  Shift+Tab:mode  │  Ctrl+x:shortcuts\n":  true,
-		strings.Replace(box, "%s", "\x1b[3;38;5;244mBuild anything\x1b[0m", 1) + "  Ctrl+e:expand thinking  │  Space:prompt  │  Ctrl+x:shortcuts\n":             true,
+		strings.Replace(box, "%s", "\x1b[3;38;5;244mrun go test ./...\x1b[0m", 1) + "  Tab/→:accept suggestion  │  Shift+Tab:mode  │  Ctrl+x:shortcuts\n":       true,
+		strings.Replace(box, "%s", "\x1b[3;38;5;244mBuild anything\x1b[0m", 1) + "  Ctrl+e:expand thinking  │  Space:prompt  │  Ctrl+x:shortcuts\n":             false,
 		strings.Replace(box, "%s", "\x1b[3mitalic only\x1b[0m", 1) + "  Tab/→:accept suggestion  │  Shift+Tab:mode  │  Ctrl+x:shortcuts\n":                      false,
 		strings.Replace(box, "%s", "\x1b[38;5;244mgray only\x1b[0m", 1) + "  Tab/→:accept suggestion  │  Shift+Tab:mode  │  Ctrl+x:shortcuts\n":                 false,
 		strings.Replace(box, "%s", "\x1b[3m\x1b[38;5;244m"+grokTestNotice+"\x1b[0m", 1) + "  Tab/→:accept suggestion  │  Shift+Tab:mode  │  Ctrl+x:shortcuts\n": false,

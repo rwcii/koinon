@@ -1963,10 +1963,10 @@ it waits with `tmux_unavailable`. Before reading or typing into the pane it chec
 sends nothing, waits with `pane_in_mode`, and retries with normal backoff (#871). It then reads the pane and types only when Grok
 is idle: every line of the last input box (`│ ❯` and its bordered continuation lines) is
 empty (a dimmed SGR-2 or italic 256-color gray `3`+`38;5;244` ghost suggestion with footer
-`Tab/→:accept suggestion`, or Grok Build's dimmed SGR-2 or italic gray `Build anything`
-placeholder, is treated as empty only when neither `Enter:send` nor `Enter:queue` appears in
-the footer and the box does not hold Koinon's wake notice; undimmed text is always treated as
-a draft; #986, #981), no line is the running-turn status (a spinner glyph that ends with `[stop]`), and no
+`Tab/→:accept suggestion`, or Grok Build's dimmed SGR-2 `Build anything` placeholder, is
+treated as empty only when neither `Enter:send` nor `Enter:queue` appears in the footer and
+the box does not hold Koinon's wake notice; text without a qualifying style is always treated
+as a draft; #986, #981), no line is the running-turn status (a spinner glyph that ends with `[stop]`), and no
 line below the box shows a cancel shortcut (Grok Build 1.0.50 keeps the box empty during a
 turn; conversation text that mentions `[stop]` does not count). Otherwise it waits with `receiver_busy`. For Grok targets, the content-free wake notice ends with `"Read your Koinon inbox and do the work that its messages ask for."` (#953). It sends the notice with `send-keys -l`, rechecks the pane mode, and
 then sends Enter. When typing the notice or checking the pane mode before Enter fails, it sends no Enter and records `uncertain` with `pane_enter_not_sent` (#842); typed text can stay in the input box, the attempt uses none of the four notices, and a later attempt that sees the retained text waits as `receiver_busy`. After Enter, it checks whether the notice left the input box: if the box still holds the exact
