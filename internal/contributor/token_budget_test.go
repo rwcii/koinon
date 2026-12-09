@@ -44,9 +44,6 @@ var baseCycleBytes = map[string]int{
 }
 
 // TestTokenLoadBudgets fails when the fixed total or one managed cycle exceeds its base cap.
-// The 60% and 75% caps are the chunk 08 rows in
-// docs/sprints/2026-12-06-unattended-agents/definition-of-done.md (#915).
-// WDR 002, Decision 4, keeps review checkouts out of the family section and the fixed total.
 func TestTokenLoadBudgets(t *testing.T) {
 	families := []string{"claude", "codex", "agy", "opencode", "grok", "deepseek"}
 	guides := map[string]int{}
@@ -63,7 +60,6 @@ func TestTokenLoadBudgets(t *testing.T) {
 			t.Fatal(err)
 		}
 		familySections[family] = familyText.Len()
-		// WDR 002, Decision 4: the family section does not contain the review-checkout procedure (#915).
 		if strings.Contains(familyText.String(), "### Review checkouts") {
 			t.Fatalf("%s family section includes the review-checkout procedure", family)
 		}
@@ -84,7 +80,6 @@ func TestTokenLoadBudgets(t *testing.T) {
 		cycle := len(handoff) + fixed + orient[family] + len(pickup)
 		t.Logf("%s guide=%d family=%d fixed=%d orient=%d cycle=%d", family, guides[family], familySections[family], fixed, orient[family], cycle)
 		base := baseFixedBytes[family]
-		// Chunk 08 definition of done: fixed load at most 60%, one managed cycle at most 75% (#915).
 		if fixed*100 > base*60 {
 			t.Errorf("%s fixed bytes %d exceed 60%% of base %d", family, fixed, base)
 		}

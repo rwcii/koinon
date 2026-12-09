@@ -33,7 +33,6 @@ func TestGuideLeavesDecisionCitationToTheProject(t *testing.T) {
 	}
 }
 
-// WDR 002, Decision 4: the family section does not contain the review-checkout procedure (#915).
 func TestFamilySectionStopsBeforeReviewCheckouts(t *testing.T) {
 	for family := range guideFamily {
 		var familyText, review bytes.Buffer
