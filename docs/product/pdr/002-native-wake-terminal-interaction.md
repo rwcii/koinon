@@ -884,6 +884,26 @@ A cycled agent resumes with its participant address, claims and handoff.
   Scope is `internal/core/cycle_grok.go`, `internal/core/pane_watch_test.go`, `PROTOCOL.md`, and
   `CHANGELOG.md`.
 
+**Coordinator actively rejects unauthorized peer permission prompts (#980).**
+
+- **Decided by:** Robert Capps (relayed via `#980`), 2026-12-08; exact pane-verification and
+  message steps are agents' design.
+- **Context:** `agents/skills/coordinate/SKILL.md` Section 2 item 4 previously told the
+  coordinator not to answer a permission prompt outside the member's approved work. In a live
+  2026-12-08 session, leaving an out-of-role permission modal unanswered froze the member's pane
+  and blocked Koinon inbox wake delivery (including the coordinator's correction message) until
+  the maintainer intervened. Options were keeping the modal unanswered or actively rejecting the
+  prompt in the pane.
+- **Decision:** The coordinator manages all peer permission prompts, including actively rejecting
+  unauthorized or out-of-role prompts in the pane using the UI's reject/deny option (with brief
+  feedback when supported), verifying the prompt clears, messaging the member with what was read
+  and why it was rejected, and reporting the rejection in the team report or on the decision
+  board. Robert Capps, 2026-12-08 (relayed in #980): "this is a koinon defect, report it to
+  agy-koinon. you are to manage all prompts."
+- **Reason and scope:** Unblocks the member's pane so Koinon wakes and correction messages can
+  be delivered without maintainer intervention. Scope is `agents/skills/coordinate/SKILL.md`,
+  `internal/contributor/coordinate_push_wake_test.go`, `CHANGELOG.md`, and PDR 002 Decision 5.
+
 ---
 
 ## 7. Statements this record does not adopt
@@ -944,3 +964,4 @@ current practice. This record remains a draft.
 | 2026-12-08 | Decision 1: treat Grok Build's dimmed (SGR-2) `Build anything` placeholder (without `Enter:send`/`Enter:queue`) as an empty box in `grokIdle` and capture post-Enter wake confirmation (`wakeGrok`) with `-e -J` (#986, agents' design) |
 | 2026-12-09 | Decision 5: record agents' design for `grokDialog` scanning up to four trailing non-empty lines before the `┃` box and accepting `[/-]` in `grokSelect` so wrapped footers on narrow panes still trigger `permission_prompt` alerts (#991) |
 | 2026-12-09 | Decision 1: record agents' design for Grok-only `grokSgrText` treating italic 256-color gray (`\x1b[3m\x1b[38;5;244m`) ghost suggestions under `Tab/→:accept suggestion` as empty in Grok idle and post-Enter checks while keeping #986 `Build anything` SGR-2-only and Codex `sgrDim` unchanged (#981) |
+| 2026-12-09 | Decision 5: record Robert Capps's 2026-12-08 direction (relayed in #980) that coordinators manage all peer permission prompts by actively rejecting unauthorized prompts instead of leaving blocking modals unanswered (`agents/skills/coordinate/SKILL.md`) |

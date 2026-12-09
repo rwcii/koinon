@@ -132,8 +132,12 @@ input, and unchanged busy output (`unchanged_output`; PDR 002, Decision 5; #892)
    pane again and send the key only when it still shows the same command or diff; match a
    distinctive string of it. Read the selected option back before Enter, and verify the pane
    after it.
-4. When the request is outside the member's approved work, do not answer it. Send the member a
-   Koinon message with what you read, and report it.
+4. When the request is outside the member's approved work, actively reject the prompt in the
+   pane using the UI's reject/deny option (with brief feedback when the prompt accepts text) so
+   the blocking modal does not freeze the member's pane or block Koinon wakes. Capture the pane
+   directly before the key as in item 3, verify the prompt clears, send the member a Koinon
+   message with what you read and why it was rejected, and report the rejection in your team
+   report or on the decision board (PDR 002, Decision 5; #980).
 5. When the maintainer or a permission rule refused a member's action, honor that refusal:
    report it to the maintainer in a decision board card with the reason that the tool gave, and do not do that action
    another way for the member.

@@ -26,6 +26,8 @@ func TestCoordinatePushWakeAndRole(t *testing.T) {
 		"At a wait, check the blocking fact in that turn or ask the seat that owns it.",
 		"PR subscriptions for later changes. The pair and the review bot own their reviews.",
 		"#853",
+		"actively reject the prompt in the",
+		"#980",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("agents/skills/coordinate/SKILL.md lacks %q", want)
@@ -40,6 +42,7 @@ func TestCoordinatePushWakeAndRole(t *testing.T) {
 		"## 1. Start the prompt watch",
 		"## 3. Check the team at an interval",
 		"Start one watch over each member's pane except your own",
+		"outside the member's approved work, do not answer it",
 	} {
 		if strings.Contains(text, forbidden) {
 			t.Errorf("agents/skills/coordinate/SKILL.md still contains %q", forbidden)
