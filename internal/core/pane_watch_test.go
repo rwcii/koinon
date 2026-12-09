@@ -223,9 +223,9 @@ func TestPaneWatchLimitOrModelDialog(t *testing.T) {
 	// Real usage-limit dialog at bottom of screen -> 1 deduplicated limit_or_model_dialog alert.
 	limitScreen := "Working...\nYou've hit your limit · resets 2pm PRIVATE-PANE-TEXT\n❯ 1. Switch model\n  2. Wait\n"
 	f.setScreen("%2", limitScreen)
-	f.now = f.now.Add(paneWatchInterval)
+	f.now = f.now.Add(claudePaneFallbackInterval)
 	f.s.paneWatchStep(ctx)
-	f.now = f.now.Add(paneWatchInterval)
+	f.now = f.now.Add(claudePaneFallbackInterval)
 	f.s.paneWatchStep(ctx)
 
 	alerts := f.coordAlerts(t)
@@ -234,6 +234,51 @@ func TestPaneWatchLimitOrModelDialog(t *testing.T) {
 	}
 	if strings.Contains(alerts[0].Body, "PRIVATE-PANE-TEXT") || strings.Contains(alerts[0].Body, "digest") {
 		t.Fatalf("pane text in alert: %q", alerts[0].Body)
+	}
+}
+
+func TestPaneWatchThrottlesHookFamilyCapture(t *testing.T) {
+	f := newPaneWatchFixture(t, "claude")
+	ctx := context.Background()
+	f.setScreen("%2", "────────\n❯ \x1b[2mTry something\x1b[0m\n────────\n")
+	// 12 ticks of 5 s = 60 s: only the initial tick captures; the remaining 11 ticks skip capture.
+	for range 12 {
+		f.s.paneWatchStep(ctx)
+		f.now = f.now.Add(paneWatchInterval)
+	}
+	if f.captures != 1 {
+		t.Fatalf("claude pane was captured %d times over 60s, want 1 (hook-reported fallback cadence)", f.captures)
+	}
+	// After claudePaneFallbackInterval elapses, the next tick captures again as fallback.
+	f.s.paneWatchStep(ctx)
+	if f.captures != 2 {
+		t.Fatalf("claude pane fallback did not capture after interval: got %d, want 2", f.captures)
+	}
+}
+
+func TestPaneWatchCachesPaneProof(t *testing.T) {
+	f := newPaneWatchFixture(t, "codex")
+	ctx := context.Background()
+	var proofs int
+	orig := f.s.tmux
+	f.s.tmux = func(ctx context.Context, exe, socket string, args ...string) (string, error) {
+		if len(args) > 0 && args[0] == "display-message" {
+			proofs++
+		}
+		return orig(ctx, exe, socket, args...)
+	}
+	f.setScreen("%2", "Ready\n› \x1b[2mAsk Codex anything\x1b[0m\n")
+	for range 5 {
+		f.s.paneWatchStep(ctx)
+		f.now = f.now.Add(paneWatchInterval)
+	}
+	if proofs != 1 {
+		t.Fatalf("provePane ran %d times within cache TTL, want 1", proofs)
+	}
+	f.now = f.now.Add(paneProofCacheTTL)
+	f.s.paneWatchStep(ctx)
+	if proofs != 2 {
+		t.Fatalf("provePane ran %d times after cache TTL expired, want 2", proofs)
 	}
 }
 
@@ -530,5 +575,37 @@ func TestClassifyGrokPaneDetectsAutoReviewDialogs(t *testing.T) {
 				t.Fatalf("unexpected secondary observation: %+v", obs)
 			}
 		})
+	}
+}
+
+func TestClaudeSkippedTickDoesNotClearVisibleDialogAlert(t *testing.T) {
+	f := newPaneWatchFixture(t, "claude")
+	ctx := context.Background()
+
+	prompt := "Do you want to proceed?\n❯ 1. Yes\n  2. No\nEsc to cancel\n"
+	f.setScreen("%2", prompt)
+	// Simulate stale activity=busy reported just before the permission dialog opened.
+	if err := f.s.Observe(ctx, Observation{
+		Caller:   f.member,
+		Activity: &ObservedValue{Source: "claude_registry", At: f.now.UnixMilli(), State: "busy"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.s.ReportHookPaneAlert(ctx, f.member, paneAlertPermission, "permission prompt", "ev-1"); err != nil {
+		t.Fatal(err)
+	}
+	if got := len(f.coordAlerts(t)); got != 1 {
+		t.Fatalf("expected 1 initial hook alert, got %d", got)
+	}
+
+	// Skipped tick (5s later, well inside 60s fallback window) with stale busy must NOT clear the alert.
+	f.now = f.now.Add(paneWatchInterval)
+	f.s.paneWatchStep(ctx)
+
+	// Next fallback capture (60s later) seeing the same unanswered prompt must NOT send a duplicate alert.
+	f.now = f.now.Add(60 * time.Second)
+	f.s.paneWatchStep(ctx)
+	if got := len(f.coordAlerts(t)); got != 1 {
+		t.Fatalf("expected 1 deduplicated alert across skipped tick and fallback capture, got %d", got)
 	}
 }

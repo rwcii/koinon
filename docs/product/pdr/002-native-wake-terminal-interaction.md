@@ -99,8 +99,8 @@ invariants (ADR 001).
 Koinon currently wakes an agent with a content-free notice (ADR 001, Decision 3): "Koinon inbox
 FAMILY:ID has waiting sequence range FIRST-LAST. Read your Koinon inbox." (For Grok targets,
 ADR 001 Decision 3 approves ending with "Read your Koinon inbox and do the work that its
-messages ask for.", #953.) A daemon worker checks for due
-inboxes once per second and uses one adapter per family:
+messages ask for.", #953.) A daemon worker checks for due inboxes and uses one adapter per
+family:
 
 | Family | Channel | Busy handling |
 | --- | --- | --- |
@@ -183,6 +183,23 @@ sends an `unsent_input` alert to subscribed team monitors (#932). `delivery` sho
      at least one row was updated. Scope is `internal/core/wake_grok.go` and
      `internal/core/wake.go` (including `failed` adapter recording for any family that returns
      it).
+
+**Signal-driven wake loop with 60-second idle fallback (#959 — agents' design).**
+
+- **Status and source:** No maintainer decision found. Agents' design within the 2026-12-06
+  sprint Cost scope (`docs/sprints/2026-12-06-unattended-agents/decision.md`, Acceptance 7;
+  `docs/sprints/2026-12-06-unattended-agents/definition-of-done.md`, Cost; `chunks/07-cpu.md`).
+- **Design and reason:** The options considered were keeping the unconditional 1-second poll,
+  removing the fallback timer entirely, or signalling on write-path commits with a slow idle
+  fallback. Keeping a 1-second poll burned idle CPU parsing SQLite queries on every tick;
+  removing the fallback risked missing a wake if a signal were dropped or a clock deadline
+  arrived. The worker therefore wakes immediately on message writes (`INSERT`/`UPDATE messages`),
+  session registrations (`Register`), session reactivations or address gains (`Mutate`), and
+  participant holder changes (`chooseHolder`), runs every 1 second while deliverable or
+  notice-exhausted unhandled wakes are
+  pending or after an error, and falls back to every 60 seconds when idle. Scope is
+  `internal/core/wake.go`, `internal/core/storage.go`, `internal/core/store.go` (`Register`,
+  `Mutate`), and `internal/core/participants.go` (`chooseHolder`).
 
 **Codex pane wakes without Enter (#849).**
 
@@ -529,6 +546,38 @@ A cycled agent resumes with its participant address, claims and handoff.
      fallback for families whose hooks do not report permission waits (`agy`, `codex`,
      `grok`, `opencode`, `deepseek`) and for usage-limit/model dialogs, debounced unsent
      input, and unchanged busy output (`unchanged_output`).
+     - **Status and source (hook-family fallback capture throttling, #959 — agents' design):**
+       No maintainer decision found. Agents' design within the 2026-12-06 sprint Cost scope
+       (`docs/sprints/2026-12-06-unattended-agents/decision.md`, Acceptance 7;
+       `docs/sprints/2026-12-06-unattended-agents/definition-of-done.md`, Cost;
+       `chunks/07-cpu.md`).
+     - **Design and reason:** The options considered were keeping 5-second `tmux capture-pane`
+       polls for Claude panes, skipping pane capture entirely for hook-reporting families, or
+       throttling periodic fallback capture to 60 seconds while keeping hook-first delivery
+       immediate. Keeping 5-second captures kept unnecessary tmux forks running on idle Claude
+       sessions, while skipping capture entirely would disable fallback unsent-input,
+       limit-dialog, and unchanged-output detection. Periodic fallback capture for
+       hook-reporting families (`claude`) therefore runs every 60 seconds instead of every
+       5 seconds; hook-first permission and limit alerts remain immediate and clear the
+       fallback timer so the next 5-second tick captures the pane to tie the dialog. The
+       trade-off is higher detection latency for fallback-only Claude alerts (unsent input
+       takes 60–120 seconds across two confirming captures; fallback limit-dialog and
+       unchanged-output checks can lag up to 60 seconds), accepted because Claude's primary
+       waits arrive via hooks. Scope is `internal/core/pane_watch.go`.
+     - **Status and source (60-second pane-proof cache, #959 — agents' design):** No maintainer
+       decision found. Agents' design within the 2026-12-06 sprint Cost scope
+       (`docs/sprints/2026-12-06-unattended-agents/decision.md`, Acceptance 7;
+       `docs/sprints/2026-12-06-unattended-agents/definition-of-done.md`, Cost;
+       `chunks/07-cpu.md`).
+     - **Design and reason:** The options considered were proving the pane via process-table
+       and tmux ancestry walks before every 5-second capture, caching proofs indefinitely for
+       a session's lifetime, or caching a verified proof for 60 seconds (`paneProofCacheTTL`).
+       Re-proving every 5 seconds added repeated process-table scans and tmux queries for idle
+       members, while an unbounded cache risked capturing a reused pane after a host exit. The
+       watcher therefore reuses a verified proof for up to 60 seconds and invalidates it
+       immediately when `hostEnded` reports the host exited (when `hostStart > 0`), when the
+       member's recorded pane/host changes, or when a capture fails. Scope is
+       `internal/core/pane_watch.go`.
   3. Member idle (`busy -> idle`), context-limit threshold crossing (without an active managed
      cycle), and host-side GitHub PR/CI check state transitions (`POST /v1/monitor`, `monitor`
      MCP tool, `koinon monitor`) use the same push-wake pipeline. PR notices use a
@@ -797,4 +846,5 @@ current practice. This record remains a draft.
 | 2026-12-07 | Decision 5: a roster address, and the address in a pane alert, is the one the session holds in its current repository (#952, #946) |
 | 2026-12-07 | Decision 5: a cancelled or busy roster read leaves an older subscription row; a session that cannot be read is still dropped. A maintainer session stays off the roster because the pane watcher already leaves it out (#952, #946) |
 | 2026-12-07 | Decision 1: record Robert Capps's decision-board approval for Grok unsent-wake `Enter`-only retries (up to 3 total attempts) and `C-u` clear, and agents' design for dimmed ghost-suggestion idle checks and `failed` (`pane_wake_unsent`) delivery recording with maintainer notice (#932); cite ADR 001 Decision 3 for Grok wake wording (#953); Decision 5: record `grokDialog` auto-review dialog detection (#954) |
+| 2026-12-08 | Decision 1: record agents' design for wake-worker cadence (message writes, `Register`, `Mutate` reactivation/address gain, `chooseHolder` + 1 s active / 60 s idle fallback, implementing the 2026-12-06 Cost scope); Decision 5: record agents' design for throttling hook-reporting (`claude`) fallback pane capture to 60 s (with 60–120 s unsent-input and up to 60 s fallback latency), next-tick capture on hook-only alerts, and 60 s pane-proof caching (#959) |
 | 2026-12-08 | Decision 5: record Robert Capps's terminal direction that all alert types are selectable by the subscribing agent (`kinds` on `monitor` start), and agents' design for cross-repository named members and `permission_prompt`/`limit_or_model_dialog` alerts during active managed context cycles (#987) |

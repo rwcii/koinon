@@ -520,7 +520,7 @@ func (s *Store) contextRowWithCycles(ctx context.Context, session Session, enabl
 	s.observed.mu.Lock()
 	latched := s.latches.latched(k, evidence, policy.Threshold)
 	s.observed.mu.Unlock()
-	probe := contextCycleProbe(s, ctx, k)
+	probe := contextCycleProbe(s, withDashboardCycles(ctx, page), k)
 	available := probe.Reason == ""
 	var conflict, awaiting bool
 	if page != nil {
@@ -601,7 +601,13 @@ func (s *Store) contextRowWithCycles(ctx context.Context, session Session, enabl
 				known = err == nil
 			}
 			if known {
-				if n, err := claudeRunningSubagents(s.cycleTarget(ctx, cycle), requested); err == nil {
+				var target CycleTarget
+				if page != nil {
+					target = s.cycleTargetFromPage(ctx, cycle, page)
+				} else {
+					target = s.cycleTarget(ctx, cycle)
+				}
+				if n, err := claudeRunningSubagents(target, requested); err == nil {
 					row.Subagents = strconv.Itoa(n)
 				}
 			}
@@ -610,7 +616,13 @@ func (s *Store) contextRowWithCycles(ctx context.Context, session Session, enabl
 	if _, hostless := cycleAdapterOf(cycle.Family).(HostlessAdapter); !selected.pending && hostless && cycle.SuccessorEpoch != "" {
 		row.CreatedSession = cycle.SuccessorEpoch
 		// Only a valid loopback origin is shown, as the wake would use it.
-		if t := s.cycleTarget(ctx, cycle); t.deepSeek != nil {
+		var target CycleTarget
+		if page != nil {
+			target = s.cycleTargetFromPage(ctx, cycle, page)
+		} else {
+			target = s.cycleTarget(ctx, cycle)
+		}
+		if t := target; t.deepSeek != nil {
 			if u, _, err := deepSeekDestination(ctx, t.deepSeek.DSHURL); err == nil {
 				row.HarnessOrigin = u.Scheme + "://" + u.Host
 			}
@@ -618,7 +630,16 @@ func (s *Store) contextRowWithCycles(ctx context.Context, session Session, enabl
 	}
 	if view.State == cycleWaitingPrompt {
 		// A pickup's prompt wait can show no dialog between two (#520).
-		if dialog, err := s.CycleDialogOf(ctx, view.ID); err == nil && dialog.Digest != "" {
+		var (
+			dialog CycleDialog
+			err    error
+		)
+		if page != nil {
+			dialog, err = s.cycleDialogFromPage(ctx, cycle, page)
+		} else {
+			dialog, err = s.CycleDialogOf(ctx, view.ID)
+		}
+		if err == nil && dialog.Digest != "" {
 			row.Dialog = &dialog
 		}
 	}

@@ -813,7 +813,12 @@ deadline: 15 minutes after the request, or the end of the cycle's lifetime when 
 (#467). A message, an
 acknowledgement or a peer's report advances no cycle.
 
-The controller runs once a second. Each external input holds the wake lock and is preceded
+The controller wakes immediately from its 60-second idle wait on context-cycle write signals
+(writes while a cycle is already active run on the 1-second active tick), runs every 1 second
+while any cycle is active or after a step error, falls back to every 60 seconds when idle, and
+trims finished cycles every 5 minutes (the wake loop likewise wakes immediately on message
+writes, runs every 1 second while unhandled wakes are pending or after an error, and falls
+back to every 60 seconds when idle; #959). Each external input holds the wake lock and is preceded
 by its recorded intent: on a fresh idle inspection a `ready` cycle records `clear_intent`,
 clears and records `clear_received`; a proven new epoch in the same host and pane gives
 `reset_verified`; an idle inspection then records `pickup_intent`, enters pickup and records
@@ -1899,7 +1904,11 @@ Schema 6 adds durable attempt counts, retry deadlines and fixed wake reason code
 in the same atomic migration as `user_version`, preserving sessions, inboxes, memory and work.
 Unknown future schemas are refused before migration.
 
-The worker polls once per second and handles at most 16 due inboxes per pass. Before any
+The worker wakes immediately on message writes (`INSERT` or `UPDATE` on `messages`), session
+registrations (`Register`), session reactivations or address gains (`Mutate`), and participant
+holder changes (`chooseHolder`), runs every 1 second while
+unhandled wakes are pending or after an error, falls back to every 60 seconds when idle, and
+handles at most 16 due inboxes per pass. Before any
 provider side effect, it commits `uncertain` with `attempt_in_progress`. Busy or unreachable
 results become `waiting`; confirmed queue acceptance becomes `notified`; ambiguous results
 remain `uncertain`. Busy receivers are rechecked every 3 seconds without increasing the failed
