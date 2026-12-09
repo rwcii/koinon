@@ -33,6 +33,24 @@ func TestGuideLeavesDecisionCitationToTheProject(t *testing.T) {
 	}
 }
 
+func TestFamilySectionStopsBeforeReviewCheckouts(t *testing.T) {
+	for family := range guideFamily {
+		var familyText, review bytes.Buffer
+		if err := GuideSection(family, "family", &familyText); err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(familyText.String(), "### Review checkouts") {
+			t.Fatalf("%s family section includes review checkouts", family)
+		}
+		if err := GuideSection(family, "review-checkouts", &review); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(review.String(), "### Review checkouts") {
+			t.Fatalf("%s review section lacks its heading", family)
+		}
+	}
+}
+
 func TestAgyGuideDocumentsCompoundCommandLimit(t *testing.T) {
 	var out bytes.Buffer
 	if err := GuideSection("agy", "family", &out); err != nil {

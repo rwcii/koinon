@@ -21,6 +21,7 @@ first for the canonical handoff dir (`family` or `family-role`, never peer name)
 `managed_cycle_guide`, `progress_note`, `handoff`, `today_handoff_count`, and `cycle`
 in one read-only call. After a manual reset, read `koinon guide --agent FAMILY`
 and `koinon guide --agent FAMILY --section family`.
+On an older binary, `--section family` is refused; read `koinon guide --agent FAMILY`.
 On an older daemon, read `koinon guide --agent FAMILY`
 (`--section managed-cycle` for managed pickup) and `context_cycle_status` (or
 `koinon cycle-status --as deepseek:$DSH_SESSION_ID`). For a cycle in

@@ -18,24 +18,24 @@ Each chunk adds its measurement and its live check here.
 
 Measured by `go test ./internal/contributor/ -run TestTokenLoadBudgets -count=1` on this
 computer (Linux, Go 1.26.6) on 2026-12-09. The base is develop
-`3a81441369cbcb9f1bc0b660c7e4353010c44300`. The head counts are the guide,
-instructions and tool text in `729b20cc39535b9ab34b8763159be143e8c0cb65`.
-Re-run that test at that commit to reproduce them.
-The four-part load is the default guide, the initialize instructions, the tool-list
-JSON and the installed skill-listing stubs.
+`3a81441369cbcb9f1bc0b660c7e4353010c44300`. The head counts are the guide, the family
+section, the instructions and the tool text in this change. The family section stops
+before the review-checkout procedure.
+The fixed load is the default guide, the family section, the initialize instructions,
+the tool-list JSON and the installed skill-listing stubs.
 
 | Family | Base fixed | 60% cap | Head fixed | Base cycle | 75% cap | Head cycle |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| claude | 104443 | 62665 | 57202 | 124473 | 93354 | 77652 |
-| codex | 104818 | 62890 | 57202 | 124848 | 93636 | 77652 |
-| agy | 105548 | 63328 | 57202 | 125578 | 94183 | 77652 |
-| opencode | 103129 | 61877 | 57202 | 123159 | 92369 | 77652 |
-| grok | 103649 | 62189 | 57202 | 123679 | 92759 | 77652 |
-| deepseek | 104687 | 62812 | 57202 | 125677 | 94257 | 78656 |
+| claude | 104443 | 62665 | 60591 | 124473 | 93354 | 81128 |
+| codex | 104818 | 62890 | 61030 | 124848 | 93636 | 81567 |
+| agy | 105548 | 63328 | 60256 | 125578 | 94183 | 80793 |
+| opencode | 103129 | 61877 | 60011 | 123159 | 92369 | 80548 |
+| grok | 103649 | 62189 | 61295 | 123679 | 92759 | 81832 |
+| deepseek | 104687 | 62812 | 61438 | 125677 | 94257 | 82979 |
 
-Head parts, every family: guide 2251. Instructions, tool-list JSON and skill listings together are 54951. The core keeps the five PDR 005 rules, tells a session to read `--section family` at startup and `--section skills` for the catalog, and the withdraw and review tool text names a later session of the author's participant.
+Head parts: guide 2251 for every family. Family section: claude 3389, codex 3828, agy 3054, opencode 2809, grok 4093, deepseek 4236. Instructions, tool-list JSON and skill listings together are 54951. The core keeps the five PDR 005 rules, tells a session to read `--section family` at startup and `--section skills` for the catalog, and the withdraw and review tool text names a later session of the author's participant.
 The cycle is the handoff skill (7650), that fixed load, the orient reply for a synthetic
-handoff directory (4615, or 5619 for DeepSeek) and the pickup skill (8185). The orient reply
+handoff directory (4615, or 5619 for DeepSeek) and the pickup skill (8272). The orient reply
 includes the managed-cycle section. The directory name is `/tmp/koinon915` plus 8 hex
 digits, so its length does not follow `os.MkdirTemp`. A platform that rewrites `/tmp`
 can still change the reply size. The budget assertion allows that. Caps are the

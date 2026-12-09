@@ -1146,21 +1146,20 @@ and Decision 6 gives what it then reports.
     except managed-cycle. DeepSeek has no allow file. The options were to record the
     three rules below, to leave the section commands unallowed, or to replace the
     OpenCode glob with one exact key for each section name.
-  - **Decision:** Robert Capps's decision-board verdict was "Approved". The approved text
-    says: "Approve these three guide-section rules and record them in PDR 003, Decision
-    4." It records the Antigravity regex for `koinon guide --agent agy --section` and the
-    closed list of section names, the OpenCode allow key
-    `koinon guide --agent opencode --section *`, and the DeepSeek manual list of
-    `koinon guide --agent deepseek --section NAME` for each section name. Antigravity's
-    install list adds
+  - **Decision:** Robert Capps approved: "Approve these three guide-section rules and
+    record them in PDR 003, Decision 4." The approved recommendation says: "It records
+    the Antigravity regex for `koinon guide --agent agy --section` and the closed list of
+    section names, the OpenCode allow key `koinon guide --agent opencode --section *`,
+    and the DeepSeek manual list of `koinon guide --agent deepseek --section NAME` for
+    each section name." Antigravity's install list adds
     `command(regex:^koinon\x20guide\x20--agent\x20agy\x20--section\x20(tools|decisions|participants|naming|agents|monitors|team|computers|skills|family|review-checkouts|managed-cycle)$)`.
     OpenCode's bash allows add `koinon guide --agent opencode --section *`. DeepSeek has
     no allow file; the family section lists each command for the person to approve. The
     section names are `tools`, `decisions`, `participants`, `naming`, `agents`,
     `monitors`, `team`, `computers`, `skills`, `family`, `review-checkouts` and
-    `managed-cycle`. The approved text also says the OpenCode key is wider than the
-    Antigravity list, because OpenCode matches a glob and not a closed name list, and
-    that a later change can tighten that glob.
+    `managed-cycle`. The approved recommendation says: "The OpenCode key is wider than
+    the Antigravity list, because OpenCode matches a glob and not a closed name list. A
+    later change can tighten that glob. That gap stays until then."
   - **Reason and scope:** The core tells each session to run the family section command.
     A setup with no broader `koinon` prefix receives the Antigravity regex. An existing
     literal prefix with the same leading words covers that regex, as it covers the other
@@ -1206,7 +1205,7 @@ and Decision 6 gives what it then reports.
 | Keep launch-only `--allow` flags for Grok (#930) | Write no `~/.grok/config.toml` permission rules | Leaves routine read-only commands prompting in Grok sessions |
 | Allow only some domains for Grok web fetch (#933) | Restrict `WebFetch` in defaults to a fixed domain list | Keeps a smaller scope, but each new research topic needs new domains and new prompts |
 | Decline Grok web search and fetch defaults (#933) | Leave `WebSearch` and `WebFetch` out of `GrokDefaultPermissions` | Grok keeps prompting on every web fetch during research |
-| Leave the section commands unallowed (#915) | Add no Antigravity, OpenCode or DeepSeek section rule | The family-section command that the core tells a session to run stays blocked for those three families |
+| Leave the section commands unallowed (#915) | Add no Antigravity, OpenCode or DeepSeek section rule | OpenCode and DeepSeek would have no grant for the section commands. A setup with no broader `koinon` prefix would not receive the Antigravity regex. An existing `command(koinon guide --agent agy)` already covers that regex |
 | One exact OpenCode key per section (#915) | Replace `koinon guide --agent opencode --section *` with one allow key for each section name | The approved rule keeps OpenCode's glob. A later change can tighten it to the closed list |
 
 ### Rationale

@@ -825,7 +825,9 @@ const guideManagedCycle = `
 `
 
 // reviewCheckoutGuide is the review-checkout section for every family except agy.
-// Agy's family text carries its own review-checkout section.
+// Agy's source text carries its own review-checkout section. GuideSection serves
+// that text as review-checkouts. The family section stops before it, so a startup
+// read of the family section is the startup steps and recommended permissions.
 const reviewCheckoutGuide = `
 ### Review checkouts
 Make a review, recheck, observer or repair checkout with koinon review-worktree add FULL_HASH from the source workspace, as one command. The command prints the review ID and the absolute path. The checkout is under ~/.cache/koinon/review-worktrees. When you record the report, remove that checkout. Run git status --ignored --short in it. When ignored content must be kept, leave the checkout and name its path in the report. When the only extra files are known harness files, remove them with koinon review-worktree clean ID RELATIVE from the source workspace (which enforces containment inside the checkout and refuses symlinks, path traversal and tracked files). Remove no checkout directory with rm. Then run koinon review-worktree remove ID. That command checks for live processes using the checkout and runs git worktree remove on the exact checkout, with no --force and no rm. It leaves a checkout that has changes, untracked files or ignored files. When Git reports that working trees containing submodules cannot be moved or removed, or a process is using the checkout, or removal returns another error, leave the checkout and name its path in the report. Pass no --force.
@@ -1022,6 +1024,11 @@ func guideTopic(full, section string) (string, bool) {
 			body = body[:j+1]
 		}
 		if guideSectionSlug[title] == section {
+			if section == "family" {
+				if cut := strings.Index(body, "\n### Review checkouts\n"); cut >= 0 {
+					body = body[:cut+1]
+				}
+			}
 			return heading + "\n" + body, true
 		}
 		if next == "" {

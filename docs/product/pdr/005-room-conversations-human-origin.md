@@ -3,7 +3,7 @@ pdr: "005"
 title: "Room Conversations and Human Origin"
 status: modified
 created: "2026-10-12"
-updated: "2026-12-07"
+updated: "2026-12-09"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -573,6 +573,11 @@ command, board rule, rule for continuing work, and rules 1 and 4. The guide carr
 rules and one index line for each shipped skill. An agent receives the new instructions on
 its next connection to an updated server.
 
+**Before #915:** the default guide carried the five rules and one index line for each shipped
+skill. The core still carries the five rules. The skill index is
+`koinon guide --agent FAMILY --section skills`. The initialize instructions also name
+`--section family` and `--section managed-cycle` (sprint 2026-12-06, cost, #915).
+
 ### Changed on 2026-12-06: the rule in view at each step
 
 **Decided by** Robert Capps. **Date** 2026-12-06, decision board, approved at 20:15 UTC
@@ -668,3 +673,4 @@ questions and continue the work that can proceed (#870).
 | 2026-12-04 | Decision 3: describe how the executor uses the same-user boundary for GitHub writes and records caller attribution (#860) |
 | 2026-12-06 | Decision 5: the rule in view at each step: skill lines, pickup repeat, verdict next steps, question-tool hooks (#957) |
 | 2026-12-07 | Decision 5: delivered OpenCode's `question` hook in `plugins/koinon-identity.js` (`tool.execute.before`) and `TestOpenCodeQuestionPlugin` (#957) |
+| 2026-12-09 | Decision 5: the core keeps the five rules; the skill index is `--section skills` (#915) |

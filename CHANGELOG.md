@@ -8,13 +8,22 @@ into a dated release section when promoted to `main`.
 - The default `koinon guide --agent FAMILY` prints a short core. Read a topic with
   `--section NAME` (`tools`, `decisions`, `participants`, `naming`, `agents`, `monitors`,
   `team`, `computers`, `skills`, `family`, `review-checkouts` or `managed-cycle`).
-  MCP tool descriptions are shorter. The card form stays on `decision_create` and
-  `decision_edit`. Install already writes each skill once, as `koinon-NAME`, and this
-  change does not alter that writer. The repository keeps the skill-directory links.
-  Install offers Antigravity a regex for those section names, OpenCode the key
-  `koinon guide --agent opencode --section *`, and lists each DeepSeek section command
-  for the person to approve (PDR 003 Decision 4). A test keeps the fixed session text
-  at 60% of the sprint base and one managed cycle at 75% (#915).
+  The family section is the startup steps and recommended permissions. Review checkouts
+  are `--section review-checkouts`. The initialize instructions name `--section family`,
+  `--section skills` and `--section managed-cycle`. MCP tool descriptions are shorter.
+  The card form stays on `decision_create` and `decision_edit`. Install already writes
+  each skill once, as `koinon-NAME`, and this change does not alter that writer. The
+  repository keeps the skill-directory links. The catalog `setup.guidance` block now
+  points at `--section family` and no longer lists recommended permissions among what
+  `library_list` and `library_read` show. A project that adopted the earlier block sees
+  `setup.guidance` as `outdated` or `edited` until it applies the new block (PDR 005,
+  Decision 3). A setup with no broader `koinon` prefix is offered an Antigravity regex
+  for those section names. An existing `command(koinon guide --agent agy)` covers that
+  regex, so an upgrade that already has the literal does not add a second rule. OpenCode
+  is offered `koinon guide --agent opencode --section *`. Each DeepSeek section command
+  is listed for the person to approve (PDR 003 Decision 4). A test keeps the fixed
+  session text, including the family section, at 60% of the sprint base and one managed
+  cycle at 75% (#915).
 - Grok pane wakes now also treat italic 256-color gray (`\x1b[3m\x1b[38;5;244m`) ghost suggestions under `Tab/→:accept suggestion` (without `Enter:send`/`Enter:queue`) as an empty input box during both idle checks and post-Enter submission confirmation (#981, PDR 002 Decision 1).
 - Grok dialog detection (`grokDialog`) now matches wrapped select footers on narrow panes (scanning up to four trailing non-empty lines before the `┃` box) and hyphenated `L-H:select` ranges so `permission_prompt` alerts still fire on 80-column terminals (#991, PDR 002 Decision 5).
 - Grok pane wakes now treat Grok Build's dimmed (SGR-2) `Build anything` composer placeholder (when neither `Enter:send` nor `Enter:queue` is shown) as an empty input box instead of deferring with `receiver_busy`, and post-Enter submission confirmation captures ANSI attributes (`-e -J`) so a dimmed `Build anything` placeholder or dimmed `#932` ghost suggestion left in the box after Enter confirms as `notified` instead of `pane_submission_unconfirmed` (#986).

@@ -43,10 +43,13 @@ var baseCycleBytes = map[string]int{
 }
 
 // TestTokenLoadBudgets keeps the fixed session text at 60% of the sprint base and one
-// managed cycle at 75% of its base (definition of done, Cost).
+// managed cycle at 75% of its base (definition of done, Cost). The fixed total includes
+// the family section, because the core tells every session to read it at startup. That
+// section stops before the review-checkout procedure.
 func TestTokenLoadBudgets(t *testing.T) {
 	families := []string{"claude", "codex", "agy", "opencode", "grok", "deepseek"}
 	guides := map[string]int{}
+	familySections := map[string]int{}
 	sections := map[string]string{}
 	for _, family := range families {
 		var guide bytes.Buffer
@@ -54,6 +57,14 @@ func TestTokenLoadBudgets(t *testing.T) {
 			t.Fatal(err)
 		}
 		guides[family] = guide.Len()
+		var familyText bytes.Buffer
+		if err := setup.GuideSection(family, "family", &familyText); err != nil {
+			t.Fatal(err)
+		}
+		familySections[family] = familyText.Len()
+		if strings.Contains(familyText.String(), "### Review checkouts") {
+			t.Fatalf("%s family section includes the review-checkout procedure", family)
+		}
 		var section bytes.Buffer
 		if err := setup.GuideSection(family, "managed-cycle", &section); err != nil {
 			t.Fatal(err)
@@ -66,10 +77,10 @@ func TestTokenLoadBudgets(t *testing.T) {
 	pickup := skillFile(t, "pickup/SKILL.md")
 	orient := orientBytes(t, sections)
 	for _, family := range families {
-		fixed := guides[family] + instructions + tools + listings
+		fixed := guides[family] + familySections[family] + instructions + tools + listings
 		// The orient reply includes the managed-cycle section, so that section is not added again.
 		cycle := len(handoff) + fixed + orient[family] + len(pickup)
-		t.Logf("%s guide=%d fixed=%d orient=%d cycle=%d", family, guides[family], fixed, orient[family], cycle)
+		t.Logf("%s guide=%d family=%d fixed=%d orient=%d cycle=%d", family, guides[family], familySections[family], fixed, orient[family], cycle)
 		base := baseFixedBytes[family]
 		if fixed*100 > base*60 {
 			t.Errorf("%s fixed bytes %d exceed 60%% of base %d", family, fixed, base)

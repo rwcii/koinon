@@ -442,6 +442,17 @@ func TestAgyAllowList(t *testing.T) {
 	}
 }
 
+func TestAgyGuidePrefixCoversSectionRule(t *testing.T) {
+	o := Options{Family: "agy", AgySettings: filepath.Join(t.TempDir(), "settings.json")}
+	if err := os.WriteFile(o.AgySettings, []byte(`{"permissions":{"allow":["mcp(koinon/*)","command(koinon guide --agent agy)"]}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	result, err := Permissions(o, false)
+	if err != nil || slices.Contains(result.Missing, agyGuideSectionRule()) {
+		t.Fatalf("section rule: %+v %v", result, err)
+	}
+}
+
 func TestAgySectionRuleMissingWithoutKoinonPrefix(t *testing.T) {
 	o := Options{Family: "agy", AgySettings: filepath.Join(t.TempDir(), "settings.json")}
 	if err := os.WriteFile(o.AgySettings, []byte(`{"permissions":{"allow":["command(ls)"]}}`), 0600); err != nil {

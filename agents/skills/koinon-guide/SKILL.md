@@ -13,7 +13,7 @@ Read the installed runtime's guidance with `koinon guide --agent FAMILY` at star
 on manual resume and after a Koinon error. That command prints the core. Also read
 `koinon guide --agent FAMILY --section family` for this family's startup steps,
 native identity, transport, discovery, inbox, acknowledgement and recommended
-permissions. During managed pickup use
+permissions. On an older binary, `--section family` is refused; read `koinon guide --agent FAMILY`. During managed pickup use
 `koinon guide --agent FAMILY --section managed-cycle` (WDR 005, Decision 2).
 The guide describes the
 running installation; an edit to a checkout reaches it at the next install or upgrade. Read the
