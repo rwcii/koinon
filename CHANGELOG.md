@@ -19,9 +19,10 @@ into a dated release section when promoted to `main`.
   cannot be measured, and holds transcripts, rather than work files, until after the
   report (WDR 005 Decision 2). The catalog `setup.guidance` block now
   points at `--section family` and no longer lists recommended permissions among what
-  `library_list` and `library_read` show. A project that adopted the earlier block sees
-  `setup.guidance` as `outdated` or `edited` until it applies the new block (PDR 005,
-  Decision 3). A setup with no broader `koinon` prefix is offered an Antigravity regex
+  `library_list` and `library_read` show (sprint chunk 08, #915). A project that adopted
+  the earlier block sees `setup.guidance` as `outdated` or `edited` until it applies the
+  new block (PDR 008, the state query reports present, missing, outdated or edited).
+  A setup with no broader `koinon` prefix is offered an Antigravity regex
   for those section names. An existing `command(koinon guide --agent agy)` covers that
   regex, so an upgrade that already has the literal does not add a second rule. OpenCode
   is offered `koinon guide --agent opencode --section *`. Each DeepSeek section command
