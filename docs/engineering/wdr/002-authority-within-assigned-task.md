@@ -271,7 +271,7 @@ Other topics are `koinon guide --agent FAMILY --section NAME`.
 **Startup reads the core and the family section (#915).**
 
 - **Source:** Engineering change (agents' design), sprint 2026-12-06, cost, [issue #915](https://github.com/rwcii/koinon/issues/915).
-- **Context:** This decision says agents read `koinon guide --agent FAMILY` at startup and after a manual reset. That command now prints the core. The family section holds that family's startup steps and recommended permissions. The fixed token measure counts the core and the family section.
+- **Context:** This decision says agents read `koinon guide --agent FAMILY` at startup and after a manual reset. That command now prints the core. The family section holds that family's startup steps and recommended permissions. The fixed token measure counts the core and the family section. PDR 003, Decision 4, records that the core tells a session to run `koinon guide --agent FAMILY --section family` at startup.
 - **Design (agents' design):** Startup and a manual reset read the core and `koinon guide --agent FAMILY --section family`. The initialize instructions, the core, AGENTS.md, the README, the install and usage docs, and the pickup, koinon-guide and coordinate skills say both. On an older binary, `--section family` is refused; read the core. Other topics stay on demand.
 - **Scope:** The startup and manual-reset reads. The command `koinon guide --agent FAMILY` still prints the core.
 - **Status:** Implemented.
