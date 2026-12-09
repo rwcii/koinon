@@ -1,11 +1,10 @@
 # Shared agent skills
 
-The skills in this directory work in every agent that develops Koinon. `koinon install`
-writes each one once, as `koinon-NAME`, into the user skill directory. This repository does
-not also link this directory under `.claude/skills`, `.agents/skills` or `.codex/skills`,
-so a session does not list the bare name beside `koinon-NAME`. OpenCode has generated
-slash-command wrappers that load these same skills. Rules for writing a skill are in
-[AGENTS.md](AGENTS.md).
+The skills in this directory work in every agent that develops Koinon. Claude Code, Codex
+and OpenCode discover the canonical skills through symlinks. `koinon install` writes each
+skill once, as `koinon-NAME`, into the user skill directory and does not also write the bare
+name. OpenCode also has generated slash-command wrappers that load these same skills. Rules
+for writing a skill are in [AGENTS.md](AGENTS.md).
 
 ## Skills
 
@@ -92,13 +91,17 @@ because a linked worktree is removed when its work merges.
 
 ```text
 agents/skills/          the tracked skills, embedded as the catalog
+.claude/skills  -> ../agents/skills
+.agents/skills  -> ../agents/skills   (Codex repository discovery)
+.codex/skills   -> ../agents/skills
 .opencode/commands/    generated slash commands that load the skills
 _handoff/<agent>/       ignored handoffs, one directory per agent (main checkout only)
 ```
 
-`setup.discovery-links` still describes `.claude/skills`, `.agents/skills` and `.codex/skills`
-for a project that adopts the canonical tree as its only listing. This repository uses the
-installed `koinon-NAME` entries instead, so those links are not committed here.
+`setup.discovery-links` describes these same `.claude/skills`, `.agents/skills` and
+`.codex/skills` links for a project that adopts the canonical tree as its only listing.
+This repository commits them, so a session here finds the canonical skills. Install does
+not add a second bare-name copy beside `koinon-NAME`.
 
 To add a skill, create `agents/skills/<name>/SKILL.md`, add a row to the table above, and run
 `go run ./scripts/skill-commands`. Commit the generated wrappers with the skill change.

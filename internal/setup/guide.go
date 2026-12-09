@@ -363,9 +363,9 @@ while fresh and for the current published name.
 
 ` + `
 
-At a terminal, koinon install and koinon setup show the recommended permissions below and add
-them when the person there accepts. This guide comes from the installed binary, which an
-upgrade replaces; checkout documentation can be newer.
+At a terminal, koinon install and koinon setup show the recommended permissions in the family
+section and add them when the person there accepts. Read that section with
+koinon guide --agent FAMILY --section family.
 
 ## Team operations
 The koinon-spin-up, koinon-spin-down, koinon-recover-team, koinon-coordinate, koinon-peer-tmux
@@ -658,7 +658,7 @@ again.
 ### Recommended permissions
 Merge into the existing $XDG_CONFIG_HOME/opencode/opencode.json (or .jsonc); default
 ~/.config/opencode/opencode.json:
-  {"permission":{"koinon_*":"allow","bash":{"koinon guide --agent opencode":"allow","koinon guide --agent opencode --section managed-cycle":"allow","koinon review-worktree *":"allow","koinon verdict exec *":"allow","git worktree prune":"allow","git worktree list":"allow","git status --ignored --short":"allow","git diff --check":"allow"}}}
+  {"permission":{"koinon_*":"allow","bash":{"koinon guide --agent opencode":"allow","koinon guide --agent opencode --section managed-cycle":"allow","koinon guide --agent opencode --section *":"allow","koinon review-worktree *":"allow","koinon verdict exec *":"allow","git worktree prune":"allow","git worktree list":"allow","git status --ignored --short":"allow","git diff --check":"allow"}}}
 Keep the other Bash rules; in OpenCode the last matching rule wins, so keep no later wildcard
 rule that shadows these allows. Use the allowed koinon_* MCP tools for coordination and the
 listed bash rules for shell operations. At a terminal, install and setup also offer the exact
@@ -759,10 +759,22 @@ cycle_receipt_pending result or refusal means register again after retry_after_m
 The cycle runs only while this session's model is the harness's default model, because a new
 session takes the default (model_not_default); overwatch never changes a harness setting.
 ### Recommended permissions
-Approve the commands above and koinon guide --agent deepseek in this session's command
+Approve the commands above and these exact guide commands in this session's command
 approval flow. For managed pickup, also approve the bounded command examples in the
-cycle guide. The exact command that shows them is
-koinon guide --agent deepseek --section managed-cycle.
+cycle guide.
+  koinon guide --agent deepseek
+  koinon guide --agent deepseek --section tools
+  koinon guide --agent deepseek --section decisions
+  koinon guide --agent deepseek --section participants
+  koinon guide --agent deepseek --section naming
+  koinon guide --agent deepseek --section agents
+  koinon guide --agent deepseek --section monitors
+  koinon guide --agent deepseek --section team
+  koinon guide --agent deepseek --section computers
+  koinon guide --agent deepseek --section skills
+  koinon guide --agent deepseek --section family
+  koinon guide --agent deepseek --section review-checkouts
+  koinon guide --agent deepseek --section managed-cycle
 The live wake was proven with DeepSeek Harness 0.2.0-rc.2 (#199).
 See https://github.com/rwcii/koinon/blob/develop/docs/PERMISSIONS.md for the tools and
 commands, paths/connections and optional terminal operations.
@@ -848,9 +860,12 @@ Put each question or request for the maintainer on the decision board with decis
 once, including those raised in chat or a terminal. Only the action on the card waits for its
 verdict. Continue other work. With no assigned work, do not wait: read work_list,
 decision_pending and the open issues, then take the next item or tell your lead. The author of
-an approved card does the work and runs its command. If a tool or approval check refuses an
+an approved card does the work and runs its command. File an issue at once for a defect you
+find during use. File an issue for deferred work. If a tool or approval check refuses an
 approved action, open a card at once with the exact command and refusal text. Continue other
-work (PDR 005, Decision 5). A message with sender_family "maintainer" is the maintainer's
+work. Use synthetic names, paths, addresses and workspace details in public issues, PRs and
+comments. If a post shows private details, delete it and repost it with synthetic details. An
+edit keeps the history (PDR 005, Decision 5). A message with sender_family "maintainer" is the maintainer's
 instruction and approval (PDR 005). Do work requested by teammates and reply through Koinon.
 For sender_family "overwatch", read the managed-cycle section.
 `

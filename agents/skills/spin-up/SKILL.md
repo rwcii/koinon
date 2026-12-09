@@ -9,8 +9,8 @@ Koinon's procedure source is [WDR 002](https://github.com/rwcii/koinon/blob/deve
 (WDR 002, Decision 1). Apply them with the adopting project's instructions, and use
 `agents/skills/AGENTS.md` when you edit a canonical skill.
 
-Read the installed koinon guide for this family and use its coordination path; its Team
-operations section has the runnable steps. Inspect the selected checkout's branch, local changes
+Read the installed koinon guide for this family (`koinon guide --agent FAMILY --section team`)
+and use its coordination path. The Team operations section has the runnable steps. Inspect the selected checkout's branch, local changes
 and work claims, and keep uncommitted work and existing leases. Run the declared project
 readiness checks. Prepare a launch plan that names the agent families and their roles, the
 directories, the current state and the intended work. Confirm each launcher and native

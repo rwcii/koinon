@@ -37,11 +37,10 @@ func read(t *testing.T, name string) string {
 }
 
 func TestSharedSkillsAndGuidance(t *testing.T) {
-	// Installed entries are koinon-NAME. These project links would list the same skills
-	// again under their bare names (#915).
 	for _, name := range []string{".claude/skills", ".agents/skills", ".codex/skills"} {
-		if _, err := os.Lstat(filepath.Join(root(t), name)); !os.IsNotExist(err) {
-			t.Fatalf("%s is present: %v", name, err)
+		target, err := os.Readlink(filepath.Join(root(t), name))
+		if err != nil || target != "../agents/skills" {
+			t.Fatalf("%s: %q %v", name, target, err)
 		}
 	}
 	entries, err := os.ReadDir(filepath.Join(root(t), "agents/skills"))

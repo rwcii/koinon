@@ -137,11 +137,12 @@ func skillFile(t *testing.T, name string) []byte {
 }
 
 // orientBytes is the JSON of context-cycle orient for a synthetic handoff directory.
-// The directory path is fixed so the reply size does not follow the temp-directory name.
+// The directory is created in /tmp, not the process temp directory, and MkdirTemp's
+// suffix has a fixed length, so the reply size stays stable.
 func orientBytes(t *testing.T, sections map[string]string) map[string]int {
 	t.Helper()
-	repo := "/tmp/koinon-915-cycle"
-	if err := os.RemoveAll(repo); err != nil {
+	repo, err := os.MkdirTemp("/tmp", "koinon-915-cycle-")
+	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.RemoveAll(repo) })

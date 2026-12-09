@@ -23,18 +23,20 @@ instructions, the tool-list JSON and the installed skill-listing stubs.
 
 | Family | Base fixed | 60% cap | Head fixed | Base cycle | 75% cap | Head cycle |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| claude | 104443 | 62665 | 56193 | 124473 | 93354 | 76589 |
-| codex | 104818 | 62890 | 56193 | 124848 | 93636 | 76589 |
-| agy | 105548 | 63328 | 56193 | 125578 | 94183 | 76589 |
-| opencode | 103129 | 61877 | 56193 | 123159 | 92369 | 76589 |
-| grok | 103649 | 62189 | 56193 | 123679 | 92759 | 76589 |
-| deepseek | 104687 | 62812 | 56193 | 125677 | 94257 | 77593 |
+| claude | 104443 | 62665 | 56645 | 124473 | 93354 | 77074 |
+| codex | 104818 | 62890 | 56645 | 124848 | 93636 | 77074 |
+| agy | 105548 | 63328 | 56645 | 125578 | 94183 | 77074 |
+| opencode | 103129 | 61877 | 56645 | 123159 | 92369 | 77074 |
+| grok | 103649 | 62189 | 56645 | 123679 | 92759 | 77074 |
+| deepseek | 104687 | 62812 | 56645 | 125677 | 94257 | 78078 |
 
-Head parts, every family: guide 1512. Instructions, tool-list JSON and skill listings together are 54681. Merging #992 added 358 bytes to the fixed total. Before that merge the split was guide 1512, instructions 1143, tools 41909 and skill listings 11271.
+Head parts, every family: guide 1805. Instructions, tool-list JSON and skill listings together are 54840. The core keeps the five PDR 005 rules, and the withdraw and review tool text names a later session of the author's participant.
 The cycle is the handoff skill (7650), that fixed load, the orient reply for a synthetic
-handoff directory (4612, or 5616 for DeepSeek) and the pickup skill (8134). The orient reply
-includes the managed-cycle section. Caps are the largest integer that is at most 60% or 75%
-of the base. The test fails when `head * 100` exceeds `base * 60` or `base * 75`.
+handoff directory (4645, or 5649 for DeepSeek) and the pickup skill (8134). The orient reply
+includes the managed-cycle section. The directory is under `/tmp` with a fixed-length name,
+so the reply size does not follow the process temp directory. Caps are the
+largest integer that is at most 60% or 75% of the base. The test fails when `head * 100`
+exceeds `base * 60` or `base * 75`.
 
 ### Chunk 04 — Grok runs alone (#932, #953, #954, 2026-12-07)
 

@@ -265,6 +265,10 @@ runtime can differ "until an authorized upgrade".
 **Before #909:** The installed guide had one form for startup and reset. The
 managed-cycle form now covers managed pickup (WDR 005, Decision 2).
 
+**Before #915:** `koinon guide --agent FAMILY` printed one document. Startup and a manual
+reset now read the core. Other topics are `koinon guide --agent FAMILY --section NAME`
+(sprint 2026-12-06, cost, #915). The command in this decision is unchanged.
+
 **Provenance:** `koinon guide` shipped in PR #186 (merge commit e2bc2f3). The AGENTS.md wording
 shipped in PR #207 (merge commit 10ea1e4); its first form, in PR #3 (merge commit 2963a38), was
 "report that limitation rather than claiming registration succeeded". No maintainer decision

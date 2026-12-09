@@ -26,7 +26,7 @@ var decisionFieldSchema = map[string]any{
 	"recipients": map[string]any{"type": "array", "maxItems": 32, "items": text,
 		"description": "Addresses or peer names that receive the verdict. Leave this out and a decision or task gets a form note. An empty list means no other agent acts on the card."},
 	"changes": map[string]any{"type": "string", "description": "Earlier card references or record decisions this card changes, or none. Required on a decision or task. At most 1024 bytes."},
-	"review": map[string]any{"type": "object", "description": "Independent read. by is this caller's peer name; the author does not review their own card. revision is the current revision. result is the result. Empty means not reviewed.",
+	"review": map[string]any{"type": "object", "description": "Independent read. by is this caller's peer name; the author does not review their own card. A later session of the author's participant is that author. revision is the current revision. result is the result. Empty means not reviewed.",
 		"properties": map[string]any{"by": text, "revision": integer, "result": text}},
 }
 
@@ -50,7 +50,7 @@ var decisionTools = []map[string]any{
 	{"name": "decision_close", "description": "Close an approved in-progress item at if_revision, with an optional note. The item is archived. key and deadline make a retry return the first result.",
 		"inputSchema": object(map[string]any{"reference": decisionReferenceSchema, "if_revision": integer, "note": text, "key": text, "deadline": retryDeadline},
 			"reference", "if_revision", "key", "deadline")},
-	{"name": "decision_withdraw", "description": "Withdraw a waiting decision or task, a returned item, or an open fyi. Give if_revision and a one-line reason. The author or a named recipient can withdraw it. decision_restore reopens an agent withdrawal. key and deadline make a retry return the first result.",
+	{"name": "decision_withdraw", "description": "Withdraw a waiting decision or task, a returned item, or an open fyi. Give if_revision and a one-line reason. The author, a session of the author's participant or a named recipient can withdraw it. decision_restore reopens an agent withdrawal. key and deadline make a retry return the first result.",
 		"inputSchema": object(map[string]any{"reference": decisionReferenceSchema, "if_revision": integer, "reason": text, "key": text, "deadline": retryDeadline},
 			"reference", "if_revision", "reason", "key", "deadline")},
 	{"name": "decision_restore", "description": "Bring a deep-archived item back into the archive. For an agent withdrawal, if_revision makes the item active again.",

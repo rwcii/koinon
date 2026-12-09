@@ -178,6 +178,9 @@ own, pickup says so and asks the maintainer what to resume. In a reset cycle run
 
 The skill implements the bounded read with an initial page of five entries per read.
 
+**Before #915:** `koinon guide --agent FAMILY` printed the whole guide. It now prints the
+core. Managed pickup still reads `--section managed-cycle` (sprint 2026-12-06, cost, #915).
+
 **Before #909:** with no handoff of its own, pickup listed the newest file name in each
 other agent's directory for information before asking what to resume.
 
@@ -222,8 +225,8 @@ location changed in PR #130 (merge commit 2fe8c28) and the wording to "the maint
   address — matching the existing handoff-directory rule in `agents/skills/handoff/SKILL.md:19`),
   `managed_cycle_guide`, bounded `progress_note` and `handoff`, `today_handoff_count`, and
   `cycle` in one read-only call, falling back to `koinon guide --agent FAMILY` and
-  `context_cycle_status` on older daemons. Manual resets still read the full
-  `koinon guide --agent FAMILY`.
+  `context_cycle_status` on older daemons. Manual resets still read
+  `koinon guide --agent FAMILY`, which prints the core.
 - **Scope:** `agents/skills/pickup/SKILL.md`, `context_cycle_orient` (`POST /v1/cycles/orient`,
   `koinon cycle-orient`), `docs/PERMISSIONS.md`, and `internal/setup/guide.go`.
 - **Status:** Implemented.

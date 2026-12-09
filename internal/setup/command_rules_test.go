@@ -312,6 +312,56 @@ func TestInstalledRulesCoverGitCleanupCommands(t *testing.T) {
 	}
 }
 
+func TestGuideSectionCommandsAreAllowed(t *testing.T) {
+	var names []string
+	for _, name := range guideSectionOrder {
+		if name != "" {
+			names = append(names, name)
+		}
+	}
+	const sectionGlob = "koinon guide --agent opencode --section *"
+	if !slices.Contains(openCodeBashAllows, sectionGlob) {
+		t.Fatalf("opencode rules lack %q", sectionGlob)
+	}
+	var opencode strings.Builder
+	if err := GuideSection("opencode", "family", &opencode); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range names {
+		command := "koinon guide --agent opencode --section " + name
+		if !openCodeWildcardMatches(sectionGlob, command) {
+			t.Errorf("opencode rule does not allow %s", command)
+		}
+		if !strings.Contains(opencode.String(), sectionGlob) {
+			t.Fatal("opencode family guide omits the section rule")
+		}
+	}
+	rule := agyGuideSectionRule()
+	if !slices.Contains(AgyPermissions, rule) {
+		t.Fatal("agy rules lack the guide section rule")
+	}
+	pattern := strings.TrimSuffix(strings.TrimPrefix(rule, "command(regex:"), ")")
+	pattern = strings.ReplaceAll(pattern, `\x20`, " ")
+	re := regexp.MustCompile(pattern)
+	for _, name := range names {
+		command := "koinon guide --agent agy --section " + name
+		if !re.MatchString(command) {
+			t.Errorf("agy rule does not allow %s", command)
+		}
+	}
+	var deepseek strings.Builder
+	if err := GuideSection("deepseek", "family", &deepseek); err != nil {
+		t.Fatal(err)
+	}
+	text := deepseek.String()
+	for _, name := range names {
+		command := "koinon guide --agent deepseek --section " + name
+		if !strings.Contains(text, command) {
+			t.Errorf("deepseek family guide omits %s", command)
+		}
+	}
+}
+
 func TestUnruledAgentCommandControl(t *testing.T) {
 	const prose = "### Recommended permissions\nkoinon delivery asks first.\nkoinon delivery runs without an approval prompt.\n"
 	if got := unruledAgentCommands(t, "claude", prose, "Run koinon peers --json.\nRun koinon sessions list.\n"); len(got) != 0 {

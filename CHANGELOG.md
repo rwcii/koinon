@@ -9,10 +9,8 @@ into a dated release section when promoted to `main`.
   `--section NAME` (`tools`, `decisions`, `participants`, `naming`, `agents`, `monitors`,
   `team`, `computers`, `skills`, `family`, `review-checkouts` or `managed-cycle`).
   MCP tool descriptions are shorter. The card form stays on `decision_create` and
-  `decision_edit`. This repository no longer links `agents/skills` under `.claude/skills`,
-  `.agents/skills` or `.codex/skills`, so a session lists each installed skill once, as
-  `koinon-NAME`. A test keeps the fixed session text at 60% of the sprint base and one
-  managed cycle at 75% (#915).
+  `decision_edit`. `koinon install` writes each skill once, as `koinon-NAME`. A test keeps
+  the fixed session text at 60% of the sprint base and one managed cycle at 75% (#915).
 - Push monitors now support selectable alert types (`kinds` on `monitor` start / `--kinds` on `koinon monitor team|pr start`), cross-repository named members on the same computer, accepting known participant addresses that no active session holds instead of refusing with `unknown_member`, naming the member's repository as `, repo NAME` in alert text, and delivering `permission_prompt` / `limit_or_model_dialog` alerts during active managed context cycles (#987, PDR 002 Decision 5).
 - Reduced idle daemon CPU and database work (#959, #928, #931): the wake loop and managed
   context-cycle controller now wake immediately on write-path signals with a 60 s idle
