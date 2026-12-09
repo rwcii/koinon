@@ -32,6 +32,7 @@ into a dated release section when promoted to `main`.
   is listed for the person to approve (PDR 003 Decision 4). A test keeps the fixed
   session text, including the family section, at 60% of the sprint base and one managed
   cycle at 75% (#915).
+- Updated `skill.coordinate` so coordinators actively reject unauthorized or out-of-role peer permission prompts in the pane (with brief feedback when supported) instead of leaving blocking modals hanging unanswered (#980, PDR 002 Decision 5).
 - Grok pane wakes now also treat italic 256-color gray (`\x1b[3m\x1b[38;5;244m`) ghost suggestions under `Tab/→:accept suggestion` (without `Enter:send`/`Enter:queue`) as an empty input box during both idle checks and post-Enter submission confirmation (#981, PDR 002 Decision 1).
 - Grok dialog detection (`grokDialog`) now matches wrapped select footers on narrow panes (scanning up to four trailing non-empty lines before the `┃` box) and hyphenated `L-H:select` ranges so `permission_prompt` alerts still fire on 80-column terminals (#991, PDR 002 Decision 5).
 - Grok pane wakes now treat Grok Build's dimmed (SGR-2) `Build anything` composer placeholder (when neither `Enter:send` nor `Enter:queue` is shown) as an empty input box instead of deferring with `receiver_busy`, and post-Enter submission confirmation captures ANSI attributes (`-e -J`) so a dimmed `Build anything` placeholder or dimmed `#932` ghost suggestion left in the box after Enter confirms as `notified` instead of `pane_submission_unconfirmed` (#986).

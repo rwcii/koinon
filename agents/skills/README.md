@@ -23,7 +23,7 @@ for writing a skill are in [AGENTS.md](AGENTS.md).
 | [spin-up](spin-up/SKILL.md) | Prepare and carry out a team launch, including first-run prompts. |
 | [spin-down](spin-down/SKILL.md) | Collect each session's handoff and complete the team stop plan. |
 | [recover-team](recover-team/SKILL.md) | Reconcile team state and carry out a restart plan. |
-| [coordinate](coordinate/SKILL.md) | Coordinate a running team: subscribe to push monitors for permission prompts and team events, answer approved prompts, and hand stops and restarts to spin-down and recover-team. |
+| [coordinate](coordinate/SKILL.md) | Coordinate a running team: subscribe to push monitors for permission prompts and team events, answer approved prompts and reject unauthorized ones, and hand stops and restarts to spin-down and recover-team. |
 | [manage](manage/SKILL.md) | Review team leads' evidence and settle decisions that affect more than one team. |
 | [koinon-guide](koinon-guide/SKILL.md) | Read installed runtime guidance and catalog recommendations. |
 | [preflight](preflight/SKILL.md) | Run the project's enabled review lenses locally before a pull request, and post one result bound to the head. |

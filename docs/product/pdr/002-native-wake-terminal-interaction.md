@@ -884,6 +884,39 @@ A cycled agent resumes with its participant address, claims and handoff.
   Scope is `internal/core/cycle_grok.go`, `internal/core/pane_watch_test.go`, `PROTOCOL.md`, and
   `CHANGELOG.md`.
 
+**Coordinator manages all peer permission prompts, including rejecting unauthorized ones (#980).**
+
+- **Status:** In force.
+- **Decided by:** Robert Capps, 2026-12-08 (terminal direction reported via a field coordinator and
+  recorded in the body of GitHub issue #980 by `agy-koinon`) for the scope rule that the
+  coordinator manages all prompts and that the gap be filed as a Koinon defect; the rejection
+  procedure (direct deny key or highlighted reject/deny read-back before Enter, post-key refusal
+  verification, optional feedback text, and reporting in the team report or on the decision
+  board) is agents' design within that rule.
+- **Context:** `agents/skills/coordinate/SKILL.md` Section 2 item 4 previously told the
+  coordinator not to answer a permission prompt outside the member's approved work. In a live
+  2026-12-08 session, leaving an out-of-role permission modal unanswered froze the member's pane
+  and blocked Koinon inbox wake delivery (including the coordinator's correction message) until
+  the maintainer intervened. Robert Capps, 2026-12-08 (relayed in the issue #980 body): "this is a
+  koinon defect, report it to agy-koinon. you are to manage all prompts." The defect was filed as
+  issue #980. Options for implementing "manage all prompts" on unauthorized requests were leaving
+  the modal unanswered while escalating, or actively rejecting the prompt in the pane with the
+  same pre-key read-back and post-key verification guards used for approvals.
+- **Decision:** The coordinator manages all peer permission prompts. For prompts outside the
+  member's approved work (agents' design), the coordinator actively rejects the prompt in the
+  pane using the family's prompt UI (preferring a direct deny key such as Escape or an
+  immediate-select reject digit with no Enter when supported, or selecting the reject/deny
+  option and reading the highlighted option back before Enter for selection-plus-Enter menus,
+  with brief feedback when supported), verifies the family's receipt (the dialog is gone with
+  no tool execution, and a denial or refusal when the UI shows one), messages the member with
+  what was read and why it was rejected, and reports the rejection in the team report or on the
+  decision board.
+- **Reason and scope:** Unblocks the member's pane so Koinon wakes and correction messages can
+  be delivered without maintainer intervention, while keeping the same read-back guard against
+  accidental approval. Scope is `agents/skills/coordinate/SKILL.md`, `agents/skills/README.md`,
+  `.opencode/commands/coordinate.md`, `internal/contributor/coordinate_push_wake_test.go`,
+  `CHANGELOG.md`, and PDR 002 Decision 5.
+
 ---
 
 ## 7. Statements this record does not adopt
@@ -944,3 +977,4 @@ current practice. This record remains a draft.
 | 2026-12-08 | Decision 1: treat Grok Build's dimmed (SGR-2) `Build anything` placeholder (without `Enter:send`/`Enter:queue`) as an empty box in `grokIdle` and capture post-Enter wake confirmation (`wakeGrok`) with `-e -J` (#986, agents' design) |
 | 2026-12-09 | Decision 5: record agents' design for `grokDialog` scanning up to four trailing non-empty lines before the `┃` box and accepting `[/-]` in `grokSelect` so wrapped footers on narrow panes still trigger `permission_prompt` alerts (#991) |
 | 2026-12-09 | Decision 1: record agents' design for Grok-only `grokSgrText` treating italic 256-color gray (`\x1b[3m\x1b[38;5;244m`) ghost suggestions under `Tab/→:accept suggestion` as empty in Grok idle and post-Enter checks while keeping #986 `Build anything` SGR-2-only and Codex `sgrDim` unchanged (#981) |
+| 2026-12-09 | Decision 5: record Robert Capps's 2026-12-08 terminal direction (relayed in #980) that coordinators manage all peer permission prompts, and agents' design for actively rejecting unauthorized prompts with read-back and refusal verification (`agents/skills/coordinate/SKILL.md`) |
