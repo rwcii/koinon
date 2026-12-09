@@ -19,8 +19,9 @@ Each chunk adds its measurement and its live check here.
 Measured by `go test ./internal/contributor/ -run TestTokenLoadBudgets -count=1` on this
 computer (Linux, Go 1.26.6) on 2026-12-09. The base is develop
 `3a81441369cbcb9f1bc0b660c7e4353010c44300`. The head counts are the guide, the family
-section, the instructions and the tool text in this change. The family section stops
-before the review-checkout procedure.
+section, the instructions and the tool text in
+`19dade604278b7cfff63f9f9694e424d3065b200`. Re-run that test at that commit to
+reproduce them. The family section stops before the review-checkout procedure.
 The fixed load is the default guide, the family section, the initialize instructions,
 the tool-list JSON and the installed skill-listing stubs.
 
