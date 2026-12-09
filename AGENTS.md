@@ -4,9 +4,8 @@ Koinon is one Go binary and one same-user daemon on Linux and macOS. README.md d
 product, PROTOCOL.md the wire protocol, CONTRIBUTING.md the contribution steps and
 docs/INSTALL.md installation and upgrade. Commands live in `cmd/koinon`, implementation
 packages in `internal/`, and operating-system differences in `internal/platform`. Tests live
-beside their packages. The shared skills are in `agents/skills/`. This repository does not
-link `.claude/skills`, `.agents/skills` or `.codex/skills` there, so a session here does not
-list each skill again under its bare name. `agents/skills/AGENTS.md` holds
+beside their packages. The shared skills are in `agents/skills/`; `.claude/skills`,
+`.agents/skills` and `.codex/skills` are symlinks to it, and `agents/skills/AGENTS.md` holds
 the rules for changing skills. Historical Python-era design documents are marked as such and
 keep migration and storage provenance; they do not describe current commands.
 

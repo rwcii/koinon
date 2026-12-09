@@ -16,7 +16,7 @@ it from growing again.
    Chunk 08 shortens the text around that form, including `internal/mcp/decision_tools.go`.
 2. Guide (shared): a core guide by default, with family and topic sections on demand through
    `koinon guide --agent FAMILY --section NAME`.
-3. The skill installation section of the shared `internal/install/install.go` already writes one `koinon-NAME` listing and does not also write the bare name. Checked at the sprint base. This chunk does not change that writer. This repository no longer commits `.claude/skills`, `.agents/skills` or `.codex/skills`. A session here lists the installed names and not a second bare-name copy. `setup.discovery-links` still describes those links for a project that adopts the canonical tree as its only listing. The token test counts a project discovery tree once and fails when a discovery name repeats an installed name.
+3. The skill installation section of the shared `internal/install/install.go` already writes one `koinon-NAME` listing and does not also write the bare name. Checked at the sprint base. This chunk does not change that writer. This repository's `.claude/skills`, `.agents/skills` and `.codex/skills` links still point at the canonical tree, so a session here also sees the bare names.
 4. `internal/contributor/token_budget_test.go` (new): the byte budgets.
 5. Base and head values in `../verification.md`. CHANGELOG.
 
