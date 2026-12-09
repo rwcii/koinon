@@ -183,7 +183,9 @@ core. Managed pickup still reads `--section managed-cycle` (sprint 2026-12-06, c
 The pickup skill no longer says that the 20,000-token count includes the skill, guidance,
 files and replies, and it no longer says to use a byte ceiling when tokens cannot be
 measured. It holds transcripts until after the report, and it no longer says to hold work
-files the same way. The skill stays within 8 KiB.
+files the same way. Those three sentences were removed so the skill stays inside the
+8 KiB cap this decision sets. A session that cannot measure tokens still keeps that
+file cap and still bounds its output. The skill no longer states a separate byte ceiling.
 
 **Before #909:** with no handoff of its own, pickup listed the newest file name in each
 other agent's directory for information before asking what to resume.
@@ -537,3 +539,4 @@ required on 2026-11-04.
 | 2026-12-04 | Decisions 2, 3, 5 and 6: record Robert Capps's approval of bounded handoffs and pickup reads, acknowledged inbox defaults and the separate managed work turn (#909) |
 | 2026-12-04 | Decision 2: record the `#923` agents' design for single-call `context_cycle_orient` pickup orientation and the family/family-role handoff folder rule |
 | 2026-12-09 | Decision 2: the default guide prints the core, and managed pickup still reads `--section managed-cycle` (#915) |
+| 2026-12-09 | Decision 2: the pickup skill dropped three sentences so it stays within 8 KiB (#915) |

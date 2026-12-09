@@ -36,7 +36,7 @@ your messages to other agents, also to another session of your own family, throu
   your pickup orientation (handoff dir, progress note, snapshot, today's handoff count,
   managed-cycle guide, and active cycle) in one read-only call, read your own managed context
   cycle, report your written handoff, and report your pickup after the cycle cleared your
-  context. See Managed cycle reporting.
+  context. See (--section managed-cycle).
 - context_show, context_set, context_enable, context_threshold, context_model_threshold: read
   the context settings; set a family's mode and threshold (target_family); turn the handoff
   cycle on or off for a session (peer, or your own without it); set a session's own threshold
@@ -44,7 +44,7 @@ your messages to other agents, also to another session of your own family, throu
   precedence is session > model > family). Each change is audited with your session as its
   origin.
 - monitor: start, stop, or list this session's push-monitor subscriptions for team alerts and
-  GitHub PR/CI checks. See Push monitors.
+  GitHub PR/CI checks. See (--section monitors).
 - library_list, library_read: list the installed skill/setup catalog and read an item by
   item_id. Page list with next_after; content comes from the installed binary.
 - library_state: inspect selected catalog items in verified machine or project scope;
@@ -66,7 +66,7 @@ for retained context; current members can reply.
 - decision_pending, decision_ack, decision_close, decision_withdraw, decision_restore: read and
   acknowledge the verdicts delivered to you, close approved work, withdraw an item that no
   longer needs the maintainer, and restore a deep-archived or withdrawn item.
-  See Decisions.
+  See (--section decisions).
 - memory_sync, memory_ack: read this repository's shared memory. Page a snapshot to the end
   before acknowledging it; acknowledge a delta through next_cursor after you process it.
 - memory_record, memory_recall, memory_status: record an entry (decision, finding, gotcha,
@@ -212,7 +212,7 @@ decision_get, handle it, then decision_ack. decision_pending lists unacknowledge
 also after the message aged out; a superseded one means the item was reopened. Editing a
 decided item reopens it for a new verdict, except an edit that sets only review: that edit
 keeps the verdict and the revision. A card on another computer that names you sends a
-notice; read and acknowledge it there (Other Koinon computers).
+notice; read and acknowledge it there (--section computers).
 When a verdict decides how the project works, record the decision in the repository that the
 item was created in, in the pull request that does the work: in the ADR, PDR, WDR or sprint
 document that holds the rule (WDR 001, Decision 7). A one-time approval, such as approval to
