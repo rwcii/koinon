@@ -525,7 +525,7 @@ Robert Capps approved this text:
 >
 > Delete `.claude/skills`, `.agents/skills` and `.codex/skills` from this repository. Record the change in PDR 008 with your name, the date, the context, the decision and the reason. `setup.discovery-links` stays for a project that uses those links as its only listing. The install writer stays `koinon-NAME` only. The token test counts one discovery tree once. It does not fail only because a project keeps a bare-name skill. A session here runs the installed procedure. To try a checkout edit, read `agents/skills/<name>/SKILL.md`, or install.
 
-**The agents' design.** The OpenCode command wrappers in this repository load that installed entry. A skill whose name already starts with `koinon-` keeps that name, so the wrapper does not add a second prefix.
+**The agents' design.** The OpenCode command wrappers committed in this repository load that installed entry. A skill whose name already starts with `koinon-` keeps that name, so the wrapper does not add a second prefix. The catalog item `setup.opencode-commands` still loads the bare name, so an adopting project that uses the discovery links as its only listing is unchanged.
 
 - **Decided by:** Robert Capps.
 - **Date:** 2026-12-09, 18:18:39 UTC, decision board.

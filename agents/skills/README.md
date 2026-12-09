@@ -49,9 +49,9 @@ The facts can also reserve the merge into `main` for the maintainer (`release`, 
 
 | Agent | Command |
 | --- | --- |
-| Claude Code | `/<name>`, for example `/handoff` |
-| Codex | `$<name>`, for example `$handoff`, or select it from `/skills` |
-| OpenCode | `/<name>`, for example `/handoff`; the command loads the installed `koinon-NAME` entry |
+| Claude Code | `/koinon-handoff`. A name that already starts with `koinon-` is unchanged. |
+| Codex | `$koinon-handoff`, or select the installed entry from `/skills`. A name that already starts with `koinon-` is unchanged. |
+| OpenCode | `/handoff` in this repository; the command loads the installed `koinon-NAME` entry. |
 | Any other agent | Tell the agent: "Read `agents/skills/<name>/SKILL.md` and follow it." |
 
 ## OpenCode commands

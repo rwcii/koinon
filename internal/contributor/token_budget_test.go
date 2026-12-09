@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -125,23 +126,41 @@ func sessionToolLoad(t *testing.T) (instructions, tools int) {
 	return instructions, tools
 }
 
-// discoveryListingBytes is the listing frontmatter of project skills under
-// .claude/skills, .agents/skills and .codex/skills. One directory reached by
-// more than one of those roots counts once. A bare name that matches an
-// installed skill is still counted.
-func discoveryListingBytes(t *testing.T, root string) int {
+// discoveryListingBytes counts listing frontmatter for discovery roots that HEAD
+// contains. One directory reached by more than one of those roots counts once.
+// A bare name that matches an installed skill is still counted.
+func discoveryListingBytes(t *testing.T, repo string) int {
 	t.Helper()
-	total, err := countDiscoveryListings(root)
+	cmd := exec.Command("git", "ls-tree", "HEAD", "--", ".claude/skills", ".agents/skills", ".codex/skills")
+	cmd.Dir = repo
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	committed := map[string]bool{}
+	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+		if line == "" {
+			continue
+		}
+		parts := strings.SplitN(line, "\t", 2)
+		if len(parts) == 2 {
+			committed[parts[1]] = true
+		}
+	}
+	total, err := countDiscoveryListings(repo, committed)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return total
 }
 
-func countDiscoveryListings(root string) (int, error) {
+func countDiscoveryListings(root string, only map[string]bool) (int, error) {
 	var seen []os.FileInfo
 	total := 0
 	for _, rel := range []string{".claude/skills", ".agents/skills", ".codex/skills"} {
+		if only != nil && !only[rel] {
+			continue
+		}
 		path := filepath.Join(root, rel)
 		info, err := os.Stat(path)
 		if err != nil {
@@ -226,7 +245,10 @@ func TestDiscoveryListingCountsSharedTreeOnce(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	got := discoveryListingBytes(t, dir)
+	got, err := countDiscoveryListings(dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
 	want := len(listingFrontmatter([]byte(body)))
 	if got != want {
 		t.Fatalf("discovery listings = %d, want %d", got, want)

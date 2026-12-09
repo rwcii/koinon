@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/rwcii/koinon/internal/skillmeta"
 )
 
 func put(t *testing.T, root, path, text string) {
@@ -123,7 +125,7 @@ func TestLegacyMigration(t *testing.T) {
 	root := t.TempDir()
 	for _, name := range legacyNames {
 		skill(t, root, name, "Canonical "+name)
-		put(t, root, ".opencode/commands/"+name+".md", "---\ndescription: Original wrapper description\n---\n"+template(name))
+		put(t, root, ".opencode/commands/"+name+".md", "---\ndescription: Original wrapper description\n---\n"+skillmeta.CommandTemplate(name))
 	}
 	run(t, root, false)
 	run(t, root, true)
@@ -134,7 +136,7 @@ func TestLegacyMigration(t *testing.T) {
 	}
 	// A similar custom wrapper outside the known legacy set is never adopted.
 	skill(t, root, "extra", "Extra")
-	put(t, root, ".opencode/commands/extra.md", "---\ndescription: Custom\n---\n"+template("extra"))
+	put(t, root, ".opencode/commands/extra.md", "---\ndescription: Custom\n---\n"+skillmeta.CommandTemplate("extra"))
 	if err := generate(root, false); err == nil {
 		t.Fatal("adopted unknown legacy command")
 	}

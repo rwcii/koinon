@@ -2,6 +2,7 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"flag"
 	"fmt"
@@ -40,8 +41,14 @@ func metadata(data []byte, directory string) (string, string, error) {
 	}
 	return name, desc, err
 }
-func template(name string) string      { return skillmeta.CommandTemplate(name) }
-func wrapper(name, desc string) []byte { return skillmeta.CommandWrapper(name, desc) }
+func template(name string) string {
+	return "Load the `" + skillmeta.InstalledEntryName(name) + "` skill with the skill tool and follow it exactly. $ARGUMENTS\n"
+}
+func wrapper(name, desc string) []byte {
+	return bytes.Replace(skillmeta.CommandWrapper(name, desc),
+		[]byte("Load the `"+name+"` skill"),
+		[]byte("Load the `"+skillmeta.InstalledEntryName(name)+"` skill"), 1)
+}
 func owned(name string, data []byte) bool {
 	text := string(data)
 	if strings.Contains(text, "\n"+marker+"\n") {
@@ -52,7 +59,7 @@ func owned(name string, data []byte) bool {
 		return false
 	}
 	header, body, ok := strings.Cut(strings.TrimPrefix(text, "---\ndescription: "), "\n---\n")
-	if !ok || strings.Contains(header, "\n") || body != template(name) {
+	if !ok || strings.Contains(header, "\n") || body != skillmeta.CommandTemplate(name) {
 		return false
 	}
 	_, err := scalar(header)

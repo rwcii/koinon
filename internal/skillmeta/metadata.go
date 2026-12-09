@@ -107,12 +107,13 @@ func InstalledEntryName(name string) string {
 	return "koinon-" + name
 }
 
-// CommandTemplate loads the installed entry. It never copies the skill instructions.
+// CommandTemplate loads the bare-name skill for an adopting project. It never copies
+// the skill instructions. This repository's command generator loads InstalledEntryName.
 func CommandTemplate(name string) string {
-	return "Load the `" + InstalledEntryName(name) + "` skill with the skill tool and follow it exactly. $ARGUMENTS\n"
+	return "Load the `" + name + "` skill with the skill tool and follow it exactly. $ARGUMENTS\n"
 }
 
-// CommandWrapper derives the same bytes for repository and catalog descriptors.
+// CommandWrapper is the catalog command. It loads the bare name.
 func CommandWrapper(name, description string) []byte {
 	quoted, _ := json.Marshal(description)
 	return []byte("---\ndescription: " + string(quoted) + "\n---\n" + CommandMarker + "\n" + CommandTemplate(name))
