@@ -239,11 +239,11 @@ func TestFreshInstallWithoutPython(t *testing.T) {
 	env := []string{}
 	for _, entry := range os.Environ() {
 		key, _, _ := strings.Cut(entry, "=")
-		if key != "HOME" && key != "PATH" && !strings.HasPrefix(key, "XDG_") && key != "CLAUDE_CONFIG_DIR" && key != "CODEX_HOME" {
+		if key != "HOME" && key != "PATH" && !strings.HasPrefix(key, "XDG_") && key != "CLAUDE_CONFIG_DIR" && key != "CODEX_HOME" && key != "GROK_HOME" {
 			env = append(env, entry)
 		}
 	}
-	cmd.Env = append(env, "HOME="+dir, "PATH="+filepath.Join(dir, "empty-path"), "XDG_DATA_HOME="+filepath.Join(dir, "data"), "XDG_CONFIG_HOME="+filepath.Join(dir, "config"), "XDG_STATE_HOME="+filepath.Join(dir, "states"))
+	cmd.Env = append(env, "HOME="+dir, "PATH="+filepath.Join(dir, "empty-path"), "XDG_DATA_HOME="+filepath.Join(dir, "data"), "XDG_CONFIG_HOME="+filepath.Join(dir, "config"), "XDG_STATE_HOME="+filepath.Join(dir, "states"), "GROK_HOME="+filepath.Join(dir, "grok"))
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("install with no Python: %v\n%s", err, out)
