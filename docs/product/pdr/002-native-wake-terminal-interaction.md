@@ -3,7 +3,7 @@ pdr: "002"
 title: "Native Wake and Terminal Interaction"
 status: draft
 created: "2026-10-12"
-updated: "2026-12-07"
+updated: "2026-12-09"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -824,6 +824,19 @@ A cycled agent resumes with its participant address, claims and handoff.
 - **Reason and scope:** Grok auto-review dialogs previously went undetected by the team
   monitor. Scope is `internal/core/cycle_grok.go`.
 
+**Grok wrapped dialog footer detection on narrow panes (#991 — agents' design).**
+
+- **Status and source:** In force. No maintainer decision found; agents' design for field bug
+  #991 (78-minute missed Grok `permission_prompt` on an 80×24 pane).
+- **Design and reason:** On an 80-column terminal, Grok's select footer wraps onto two or more
+  lines so `L/H:select` is no longer on the last non-empty line, and some menus use `L-H:select`.
+  Options considered were scanning the entire screen for `:select` (risking false positives from
+  transcript text) or scanning up to four trailing non-empty lines before the `┃` dialog box and
+  accepting `[/-]` in `grokSelect`. Bounding the scan to four trailing lines before `┃` detects
+  wrapped footers on narrow panes while still requiring a contiguous `┃` option box above it.
+  Scope is `internal/core/cycle_grok.go`, `internal/core/pane_watch_test.go`, `PROTOCOL.md`, and
+  `CHANGELOG.md`.
+
 ---
 
 ## 7. Statements this record does not adopt
@@ -881,3 +894,4 @@ current practice. This record remains a draft.
 | 2026-12-07 | Decision 1: record Robert Capps's decision-board approval for Grok unsent-wake `Enter`-only retries (up to 3 total attempts) and `C-u` clear, and agents' design for dimmed ghost-suggestion idle checks and `failed` (`pane_wake_unsent`) delivery recording with maintainer notice (#932); cite ADR 001 Decision 3 for Grok wake wording (#953); Decision 5: record `grokDialog` auto-review dialog detection (#954) |
 | 2026-12-08 | Decision 1: record agents' design for wake-worker cadence (message writes, `Register`, `Mutate` reactivation/address gain, `chooseHolder` + 1 s active / 60 s idle fallback, implementing the 2026-12-06 Cost scope); Decision 5: record agents' design for throttling hook-reporting (`claude`) fallback pane capture to 60 s (with 60–120 s unsent-input and up to 60 s fallback latency), next-tick capture on hook-only alerts, and 60 s pane-proof caching (#959) |
 | 2026-12-08 | Decision 5: record Robert Capps's terminal direction that all alert types are selectable by the subscribing agent (`kinds` on `monitor` start), and agents' design for cross-repository named members, accepting known participant addresses that no active session holds (amending #952/#946), `, repo NAME` alert labels, `kinds` `invalid_request` refusals, downgrade-safe restore between `kinds`-aware releases, and `permission_prompt`/`limit_or_model_dialog` alerts during active managed context cycles (#987) |
+| 2026-12-09 | Decision 5: record agents' design for `grokDialog` scanning up to four trailing non-empty lines before the `┃` box and accepting `[/-]` in `grokSelect` so wrapped footers on narrow panes still trigger `permission_prompt` alerts (#991) |

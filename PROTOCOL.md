@@ -1241,8 +1241,10 @@ one row and that row shows the skill's description; the receipt is one more subm
 `❯ /koinon-pickup` line than the screen showed before the Enter, above an empty input box. A
 dialog is never answered by the adapter. A Grok approval dialog (a shell command, an MCP tool,
 or an auto-review dialog such as `Auto-review blocked this action` or `Auto-review can't approve
-this action on its own`) is a `┃` box above a footer `L/H:select` (such as `1/N:select`,
-`2/3:select`, or `2/4:select`), with numbered options running from `L` to `H` (`N (●) text` or
+this action on its own`) is a `┃` box above a footer `L/H:select` or `L-H:select` (such as
+`1/N:select`, `1-5:select`, `2/3:select`, or `2/4:select`, scanned across up to four trailing
+non-empty lines before the `┃` box so narrow 80-column panes with wrapped footers still match,
+#991), with numbered options running from `L` to `H` (`N (●) text` or
 `N (○) text`); the preselected option varies. In shell and MCP approval dialogs (`1/N:select`),
 option 1 is always-approve mode and remains selectable by digit; in auto-review dialogs
 (`2/3:select`, `2/4:select`), the unnumbered always-approve row (`(○) Yes, and don't ask again

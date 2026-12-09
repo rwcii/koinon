@@ -5,6 +5,8 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- Grok dialog detection (`grokDialog`) now matches wrapped select footers on narrow panes (scanning up to four trailing non-empty lines before the `┃` box) and hyphenated `L-H:select` ranges so `permission_prompt` alerts still fire on 80-column terminals (#991, PDR 002 Decision 5).
+
 - Push monitors now support selectable alert types (`kinds` on `monitor` start / `--kinds` on `koinon monitor team|pr start`), cross-repository named members on the same computer, accepting known participant addresses that no active session holds instead of refusing with `unknown_member`, naming the member's repository as `, repo NAME` in alert text, and delivering `permission_prompt` / `limit_or_model_dialog` alerts during active managed context cycles (#987, PDR 002 Decision 5).
 - Reduced idle daemon CPU and database work (#959, #928, #931): the wake loop and managed
   context-cycle controller now wake immediately on write-path signals with a 60 s idle
