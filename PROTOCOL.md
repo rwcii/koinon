@@ -4258,7 +4258,7 @@ unavailable. Private diagnostics exclude raw credentials and message bodies.
 
 - `POST /v1/monitor`: authenticated session request `{caller, action, kind, repo?, pr?, members?, kinds?}`,
   exposed through the `monitor` MCP tool and the `koinon monitor` CLI (`koinon monitor team
-  start [--kinds K,...] [MEMBER ...] --as FAMILY:ID`, `koinon monitor team stop --as FAMILY:ID`, `koinon monitor pr start|stop [--kinds K,...] OWNER/REPO N --as FAMILY:ID`,
+  start [--kinds K,...] [MEMBER ...] --as FAMILY:ID`, `koinon monitor team stop --as FAMILY:ID`, `koinon monitor pr start [--kinds K,...] OWNER/REPO N --as FAMILY:ID`, `koinon monitor pr stop OWNER/REPO N --as FAMILY:ID`,
   `koinon monitor list --as FAMILY:ID`, `koinon monitor reset --as FAMILY:ID`).
   `action` is `"start"`, `"stop"`, `"list"`, or `"reset"`. `kind` is `"team"` (subscribes the calling
   session to team alerts over proven panes, with Claude hook-first and pane
@@ -4295,7 +4295,7 @@ unavailable. Private diagnostics exclude raw credentials and message bodies.
   `member_idle` is sent at most once per member for each subscriber in five minutes. The inbox row and that
   bound commit in one transaction, and the bound is restored with the subscription row,
   including after a subscription prune. A failed bound write stores neither. A permission
-  prompt goes only to a subscriber that stored the member and selected `permission_prompt` (PDR 002, Decision 5). `reset` takes no kind, repository, PR, or members. It
+  prompt goes only to a subscriber that stored the member and selected `permission_prompt` (PDR 002, Decision 5). `reset` takes no kind, repository, PR, members, or kinds. It
   replaces only an unreadable `monitor.subscriptions.v1` row with `{}` and records
   `monitor_subscriptions_reset`. A missing or readable row is refused with
   `monitor_row_not_unreadable` and left unchanged. Start and stop still refuse to replace an

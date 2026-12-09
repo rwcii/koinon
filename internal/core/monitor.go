@@ -1094,7 +1094,14 @@ func (s *Store) resolveTeamMembersLocked(ctx context.Context, session Session, a
 		}
 		if matches == 0 {
 			var aliasCount int
-			if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM names WHERE kind='alias' AND name=?`, name).Scan(&aliasCount); err != nil {
+			if err := s.db.QueryRowContext(ctx, `
+				SELECT COUNT(*) FROM names n
+				WHERE n.kind='alias' AND n.name=?
+				  AND NOT EXISTS (
+					SELECT 1 FROM sessions s
+					WHERE s.family=n.family AND s.id=n.holder_id
+					  AND s.retired_at=0 AND s.expires_at > ?
+				  )`, name, nowMS).Scan(&aliasCount); err != nil {
 				return nil, nil, err
 			}
 			if aliasCount == 1 {
@@ -1102,10 +1109,7 @@ func (s *Store) resolveTeamMembersLocked(ctx context.Context, session Session, a
 				keys = append(keys, "")
 				continue
 			}
-			if aliasCount > 1 {
-				return nil, nil, Refusal{Code: "ambiguous_member", Message: "more than one participant address matches that name"}
-			}
-			return nil, nil, Refusal{Code: "unknown_member", Message: "no active session or known participant address on this computer has that name"}
+			return nil, nil, Refusal{Code: "unknown_member", Message: "no active session or unheld participant address on this computer has that name"}
 		}
 		if matches > 1 {
 			return nil, nil, Refusal{Code: "ambiguous_member", Message: "more than one active session has that peer name or participant address"}

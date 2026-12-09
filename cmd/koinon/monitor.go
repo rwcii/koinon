@@ -55,7 +55,7 @@ func monitorCommand(ctx context.Context, args []string, out io.Writer) error {
 // parseMonitorCommand builds the monitor request. It does not open the state
 // directory or call the daemon. stateDefault is the --state-dir default.
 func parseMonitorCommand(args []string, stateDefault string) (core.MonitorRequest, *flag.FlagSet, error) {
-	const usage = "use koinon monitor team start [--kinds K,...] [MEMBER ...] or team stop, monitor pr start|stop [--kinds K,...] OWNER/REPO NUMBER, monitor list, or monitor reset"
+	const usage = "use koinon monitor team start [--kinds K,...] [MEMBER ...] or team stop, monitor pr start [--kinds K,...] OWNER/REPO NUMBER or pr stop OWNER/REPO NUMBER, monitor list, or monitor reset"
 	if len(args) == 0 {
 		return core.MonitorRequest{}, nil, usageError{"invalid_request", usage}
 	}

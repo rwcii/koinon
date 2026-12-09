@@ -339,7 +339,8 @@ while fresh and for the current published name.
   kind. member_idle is sent at most once per member for each subscriber in five minutes,
   including after a restart. Permission and limit dialogs still alert during an active
   managed context cycle (unsent_input, unchanged_output, and context_limit stay suppressed).
-  A permission prompt goes only to a subscriber that stored the member. On restore after a
+  A permission prompt goes only to a subscriber that stored the member and selected
+  permission_prompt. On restore after a
   downgrade between releases that understand kinds, unknown alert kinds are dropped while
   keeping the subscription (unless none remain); releases before #987 ignore kinds and rewrite
   the row without it. A saved row with no members field is an older

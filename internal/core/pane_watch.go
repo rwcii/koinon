@@ -210,11 +210,11 @@ func (s *Store) paneWatchStep(ctx context.Context) {
 	s.prunePaneWatch(activeSet)
 
 	inCycle := s.activeCycleMembers(ctx)
-	for repo, team := range byRepo {
-		recipients := s.paneAlertRecipients(ctx, repo)
-		if len(recipients) == 0 {
-			continue
-		}
+	recipients := s.paneAlertRecipients(ctx, "")
+	if len(recipients) == 0 {
+		return
+	}
+	for _, team := range byRepo {
 		for _, member := range team {
 			var targets []Key
 			for _, r := range recipients {
