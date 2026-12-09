@@ -848,16 +848,19 @@ A cycled agent resumes with its participant address, claims and handoff.
 **Grok wrapped dialog footer detection on narrow panes (#991 — agents' design).**
 
 - **Status and source:** In force. No maintainer decision found; agents' design for field bug
-  #991 (v0.13.10 team-monitor reports of a 78-minute missed Grok `permission_prompt` on an
-  80×24 pane with a 1–5 menu and a permission-rule dialog; covered by synthetic layout fixtures
-  in `internal/core/pane_watch_test.go`, no new raw screen capture added under
+  #991, which reported two separate v0.13.10 misses: a 78-minute missed Grok `permission_prompt`
+  outside a managed cycle on an 80×24 pane with a five-option auto-review dialog, and a separate
+  permission-rule dialog miss on a 230×70 pane during a managed cycle (addressed by #987's
+  managed-cycle alert change). Covered by synthetic layout fixtures in
+  `internal/core/pane_watch_test.go` (no new raw screen capture added under
   `testdata/grok-screens/`).
 - **Design and reason:** On an 80-column terminal, Grok's select footer wraps onto two or more
-  lines so `L/H:select` is no longer on the last non-empty line, and some menus use `L-H:select`.
-  Options considered were scanning the entire screen for `:select` (risking false positives from
-  transcript text) or scanning up to four trailing non-empty lines before the `┃` dialog box and
-  accepting `[/-]` in `grokSelect`. Bounding the scan to four trailing lines before `┃` detects
-  wrapped footers on narrow panes while still requiring a contiguous `┃` option box above it.
+  lines so `L/H:select` is no longer on the last non-empty line. Options considered were scanning
+  the entire screen for `:select` (risking false positives from transcript text) or scanning up
+  to four trailing non-empty lines before the `┃` dialog box and defensively accepting `[/-]`
+  (`L-H:select`, unverified in native captures and covered by synthetic fixtures) in `grokSelect`.
+  Bounding the scan to four trailing lines before `┃` detects wrapped footers on narrow panes
+  while still requiring a contiguous `┃` option box above it.
   Scope is `internal/core/cycle_grok.go`, `internal/core/pane_watch_test.go`, `PROTOCOL.md`, and
   `CHANGELOG.md`.
 

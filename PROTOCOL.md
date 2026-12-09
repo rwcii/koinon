@@ -1242,16 +1242,16 @@ one row and that row shows the skill's description; the receipt is one more subm
 dialog is never answered by the adapter. A Grok approval dialog (a shell command, an MCP tool,
 a permission-rule prompt such as `A permission rule asks before this action.`, or an auto-review
 dialog such as `Auto-review blocked this action` or `Auto-review can't approve this action on
-its own`) is a `┃` box above a footer `L/H:select` or `L-H:select` (such as `1/N:select`,
-`1-5:select`, `2/3:select`, or `2/4:select`, scanned across up to four trailing non-empty lines
-before the `┃` box so narrow 80-column panes with wrapped footers still match, #991), with
-numbered options running from `L` to `H` (`N (●) text` or `N (○) text`); the preselected option
-and the meaning of each digit come from the dialog's own rows. In `1/N:select` shell and MCP
-approval dialogs, option 1 is always-approve mode and remains selectable by digit; in `2/3:select`
-and `2/4:select` auto-review and permission-rule dialogs, the unnumbered always-approve row
-(`(○) Yes, and don't ask again ...`) has no digit on Grok's screen and is therefore omitted from
-the numbered `options` list (#954), while `1-5:select` dialogs carry five explicitly numbered
-rows (#991). It is shown in `waiting_prompt` with its numbered options; a dashboard option
+its own`) is a `┃` box above a footer `L/H:select` or, defensively, `L-H:select` (such as
+`1/N:select`, `2/3:select`, `2/4:select`, or a defensive `1-5:select` range, scanned across up
+to four trailing non-empty lines before the `┃` box so narrow 80-column panes with wrapped
+footers still match, #991), with numbered options running from `L` to `H` (`N (●) text` or
+`N (○) text`); the preselected option and the meaning of each digit come from the dialog's own
+rows. In `1/N:select` shell and MCP approval dialogs, option 1 is always-approve mode and remains
+selectable by digit; in `2/3:select` and `2/4:select` auto-review and permission-rule dialogs,
+the unnumbered always-approve row (`(○) Yes, and don't ask again ...`) has no digit on Grok's
+screen and is therefore omitted from the numbered `options` list (#954), while a five-option
+menu with explicitly numbered rows `1`–`5` exposes all five digits (#991). It is shown in `waiting_prompt` with its numbered options; a dashboard option
 is its digit, entered while a fresh read shows the same dialog. In Grok the digit answers the
 dialog at once: no Enter follows, and the receipt is the dialog gone.
 
