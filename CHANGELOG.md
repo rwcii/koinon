@@ -5,7 +5,7 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
-- Push monitors now support selectable alert types (`kinds` on `monitor` start / `--kinds` on `koinon monitor team|pr start`), cross-repository named members on the same computer, and `permission_prompt` / `limit_or_model_dialog` alerts during active managed context cycles (#987, PDR 002 Decision 5).
+- Push monitors now support selectable alert types (`kinds` on `monitor` start / `--kinds` on `koinon monitor team|pr start`), cross-repository named members on the same computer, accepting known participant addresses with no current holder instead of refusing with `unknown_member`, naming the member's repository as `, repo NAME` in alert text, and delivering `permission_prompt` / `limit_or_model_dialog` alerts during active managed context cycles (#987, PDR 002 Decision 5).
 - Reduced idle daemon CPU and database work (#959, #928, #931): the wake loop and managed
   context-cycle controller now wake immediately on write-path signals with a 60 s idle
   fallback tick (and 5-minute cycle trim) instead of polling every second; the team pane

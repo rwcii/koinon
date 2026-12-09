@@ -80,27 +80,33 @@ a member going idle or reaching its context limit, usage-limit or model dialogs,
 input, and unchanged busy output (`unchanged_output`; PDR 002, Decision 5; #892). Do not build a timed polling loop or a timed model wake.
 
 1. At the start of coordination, subscribe with the `monitor` tool (`action: "start"`,
-   `kind: "team"`) or `koinon monitor team start --as FAMILY:ID`. With no members, the stored
-   list is the sessions that share your launch ID. A session that holds a participant
-   address is stored as that address. A session with no address is stored as its peer
-   name. A launch belongs to one family, so pass
-   each other member's participant address or peer name in `members`, or as
-   `koinon monitor team start MEMBER ... --as FAMILY:ID`, to watch that session. The
-   subscription stores the session that held a peer name. A later session that receives
-   that peer name is not watched until you start again. A participant address follows the
-   session that holds it, including after that member's context cycle. `member_idle`,
-   `context_limit`, permission prompts, usage-limit dialogs, unsent input, and unchanged busy output go only to
-   subscribers that stored the member.
+   `kind: "team"`, optional `kinds`) or `koinon monitor team start [--kinds K,...] [MEMBER ...] --as FAMILY:ID`.
+   With no members, the stored list is the sessions that share your launch ID in your repository.
+   A session that holds a participant address is stored as that address. A session with no address
+   is stored as its peer name. A launch belongs to one family, so pass each other member's
+   participant address or peer name in `members`, or as `koinon monitor team start MEMBER ... --as FAMILY:ID`,
+   to watch that session; named members may belong to any repository on the same computer, and a
+   known participant address with no current holder is accepted and followed once held. Pass
+   `kinds` (`--kinds K,...`) to select only the team alert kinds you want (`permission_prompt`,
+   `limit_or_model_dialog`, `unsent_input`, `unchanged_output`, `member_idle`, `context_limit`);
+   omitting `kinds` subscribes to all six. The subscription stores the session that held a peer
+   name. A later session that receives that peer name is not watched until you start again. A
+   participant address follows the session that holds it, including after that member's context
+   cycle. `member_idle`, `context_limit`, permission prompts, usage-limit dialogs, unsent input,
+   and unchanged busy output go only to subscribers that stored the member and selected that alert
+   kind (`permission_prompt` and `limit_or_model_dialog` also fire during an active managed
+   context cycle).
 2. Hooks report permission waits first (such as Claude Code's `Notification` hook,
    `koinon hook claude-notification`). For families whose hooks do not report permission
    waits, and for dialogs, unsent input, and unchanged busy output, Koinon's daemon runs the out-of-model
    pane fallback and sends one deduplicated `pane_alert` inbox notice per new wait. The same
    wait gets no second wake.
 3. To watch a pull request's state and CI checks without polling, subscribe with `monitor`
-   (`action: "start"`, `kind: "pr"`, `repo: "OWNER/REPO"`, `pr: N`) or
-   `koinon monitor pr start OWNER/REPO N --as FAMILY:ID`. When `pr_monitor_limit` is returned,
-   stop a finished PR subscription and retry the requested subscription; otherwise check that PR
-   once per turn without a timed polling loop.
+   (`action: "start"`, `kind: "pr"`, `repo: "OWNER/REPO"`, `pr: N`, optional `kinds`) or
+   `koinon monitor pr start [--kinds K,...] OWNER/REPO N --as FAMILY:ID` (selectable PR alert
+   kinds: `pr_state`, `pr_checks`, `pr_error`; omitting `kinds` subscribes to all three). When
+   `pr_monitor_limit` is returned, stop a finished PR subscription and retry the requested
+   subscription; otherwise check that PR once per turn without a timed polling loop.
 4. Subscriptions end automatically when your session ends. After a managed handoff pickup,
    subscribe again at the start of the successor session. After a daemon restart, list
    subscriptions with the `monitor` tool (`action: "list"`) or

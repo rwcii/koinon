@@ -14,9 +14,10 @@ import (
 
 // monitorCommand manages a session's push-monitor subscriptions:
 //
-//	koinon monitor team start [MEMBER ...] --as FAMILY:ID
+//	koinon monitor team start [--kinds K,...] [MEMBER ...] --as FAMILY:ID
 //	koinon monitor team stop --as FAMILY:ID
-//	koinon monitor pr start|stop OWNER/REPO NUMBER --as FAMILY:ID
+//	koinon monitor pr start [--kinds K,...] OWNER/REPO NUMBER --as FAMILY:ID
+//	koinon monitor pr stop OWNER/REPO NUMBER --as FAMILY:ID
 //	koinon monitor list --as FAMILY:ID
 //	koinon monitor reset --as FAMILY:ID
 func monitorCommand(ctx context.Context, args []string, out io.Writer) error {
