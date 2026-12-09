@@ -210,11 +210,24 @@ func (s *Store) paneWatchStep(ctx context.Context) {
 	s.prunePaneWatch(activeSet)
 
 	inCycle := s.activeCycleMembers(ctx)
-	recipients := s.paneAlertRecipients(ctx, "")
-	if len(recipients) == 0 {
-		return
+	s.paneWatch.mu.Lock()
+	hasOverride := s.paneWatch.recipientFn != nil
+	s.paneWatch.mu.Unlock()
+	var sharedRecipients []Key
+	if !hasOverride {
+		sharedRecipients = s.teamMonitorRecipients(ctx, "")
+		if len(sharedRecipients) == 0 {
+			return
+		}
 	}
-	for _, team := range byRepo {
+	for repo, team := range byRepo {
+		recipients := sharedRecipients
+		if hasOverride {
+			recipients = s.paneAlertRecipients(ctx, repo)
+			if len(recipients) == 0 {
+				continue
+			}
+		}
 		for _, member := range team {
 			var targets []Key
 			for _, r := range recipients {
