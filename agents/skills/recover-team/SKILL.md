@@ -9,7 +9,7 @@ Koinon's procedure source is [WDR 002](https://github.com/rwcii/koinon/blob/deve
 (WDR 002, Decision 1). Apply them with the adopting project's instructions, and use
 `agents/skills/AGENTS.md` when you edit a canonical skill.
 
-Read the installed `koinon guide --agent FAMILY`; its Team operations section has the runnable
+Read `koinon guide --agent FAMILY --section team`. On an older binary, `--section team` is refused; read `koinon guide --agent FAMILY`. Its Team operations section has the runnable
 steps. Use outage notices, the private, ignored team manifest and checkpoints as evidence. Check
 the daemon's health and current native discovery with the supported read interfaces. Tell apart
 lost transport, expired registration, retired or fenced ownership, an unavailable CLI and an

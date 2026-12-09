@@ -19,7 +19,8 @@ to prepare a card, and a lead opens a source before it relays a claim.
    33 in `internal/library/catalog.go` so the card skill fits (PDR 008, Decision 4).
    PROTOCOL, the MCP schema and the CLI `--limit` help follow that limit.
 2. `internal/mcp/decision_tools.go`: the new fields in `decision_create`, `decision_edit` and
-   `decision_get`; the card form text once, in the guide, not in each decision tool schema (#915).
+   `decision_get`. The card form stays in each decision tool schema (PDR 007, Decision 1).
+   Chunk 08 shortens the text around the form. It does not move the form out of the schemas.
 3. `internal/core/dashboard_decisions.go`, `internal/core/web/decisions.html`: show `changes`
    above the recommendation, "not reviewed" with no review, and the approved recommendation of
    each changed card beside the new one.

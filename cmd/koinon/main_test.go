@@ -283,7 +283,7 @@ func TestMessageCommands(t *testing.T) {
 
 func TestAgentCommands(t *testing.T) {
 	var out bytes.Buffer
-	if err := run(context.Background(), []string{"guide", "--agent", "codex"}, nil, &out); err != nil || !strings.Contains(out.String(), "## Codex") {
+	if err := run(context.Background(), []string{"guide", "--agent", "codex", "--section", "family"}, nil, &out); err != nil || !strings.Contains(out.String(), "## Codex") {
 		t.Fatalf("guide: %v %s", err, out.String())
 	}
 	out.Reset()

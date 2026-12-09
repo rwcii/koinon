@@ -3,7 +3,7 @@ wdr: "002"
 title: "Authority Within the Assigned Task"
 status: draft
 created: "2026-10-12"
-updated: "2026-12-04"
+updated: "2026-12-09"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -254,7 +254,9 @@ found. For peer requests, the maintainer's own boundary in Decision 2. Changed b
 ### Decision
 
 Agents read `koinon guide --agent FAMILY` from the installed binary at startup and after a
-manual reset, because the installed runtime can differ from the checkout. The guide describes that
+manual reset, and also `koinon guide --agent FAMILY --section family`, because the installed
+runtime can differ from the checkout. The first command prints the core. The family section
+is that family's startup steps and recommended permissions. The guide describes that
 runtime. After a managed reset, pickup reads the installed guide's managed-cycle
 section within the budget in WDR 005, Decision 2. When the guide fails, the agent reports the failure and continues the task, such as
 repairing or testing registration.
@@ -264,6 +266,27 @@ runtime can differ "until an authorized upgrade".
 
 **Before #909:** The installed guide had one form for startup and reset. The
 managed-cycle form now covers managed pickup (WDR 005, Decision 2).
+
+**Before #915:** `koinon guide --agent FAMILY` printed one document. It now prints the core.
+Other topics are `koinon guide --agent FAMILY --section NAME`.
+
+**Startup reads the core and the family section (#915).**
+
+- **Source:** Engineering change (agents' design), sprint 2026-12-06, cost, [issue #915](https://github.com/rwcii/koinon/issues/915).
+- **Context:** This decision says agents read `koinon guide --agent FAMILY` at startup and after a manual reset. That command now prints the core. The family section holds that family's startup steps and recommended permissions. The fixed token measure counts the core and the family section. PDR 003, Decision 4, records that the core tells a session to run `koinon guide --agent FAMILY --section family` at startup.
+- **Design (agents' design):** Startup and a manual reset read the core and `koinon guide --agent FAMILY --section family`. The initialize instructions, the core, AGENTS.md, the README, the install, usage and permissions docs, and the pickup and koinon-guide skills say both. The coordinate skill reads `--section monitors` and `--section team`. On an older binary, a section name is refused; read the core. Other topics stay on demand.
+- **Scope:** The startup and manual-reset reads. The command `koinon guide --agent FAMILY` still prints the core.
+- **Status:** Implemented.
+- **Other options:** Read only the core at those points. The family section, including recommended permissions, would then be absent from startup. Put the family section back into the default guide. The fixed total would not change, because the measure already counts the family section. The core stays one shared text, and the family section stays the place for that family's startup steps and permissions.
+
+**Review checkouts stay out of the family section (#915).**
+
+- **Source:** Engineering change (agents' design), sprint 2026-12-06, cost, [issue #915](https://github.com/rwcii/koinon/issues/915).
+- **Context:** The fixed token measure counts the default guide and the family section. The family section is the startup text. The review procedure is a separate topic, `koinon guide --agent FAMILY --section review-checkouts`. Counting that procedure inside the family section would put review steps into the startup read and into the 60% total.
+- **Design (agents' design):** The family section stops before `### Review checkouts`. That procedure stays in its own section and is not part of the fixed total. The tests fail when the family section contains that heading.
+- **Scope:** The family-section boundary and the fixed token measure. Other topics stay on demand.
+- **Status:** Implemented.
+- **Other options:** Count the whole guide, including review checkouts, in the fixed total. The 60% cap would then include a procedure the startup read does not run. Put the review procedure into the family section. Startup would carry review steps for every family.
 
 **Provenance:** `koinon guide` shipped in PR #186 (merge commit e2bc2f3). The AGENTS.md wording
 shipped in PR #207 (merge commit 10ea1e4); its first form, in PR #3 (merge commit 2963a38), was
@@ -456,3 +479,7 @@ private instruction file.
 | 2026-12-02 | Decision 3: record Robert Capps's approval of coordinator claim judgement before relay, single lead/design for shared work, card premise/scope checks, team metrics and one-line refusal reporting (#828) |
 | 2026-12-02 | Decision 7: record Robert Capps's approval of tracked sprint plan publication, handoff/pickup chunk-state tracking, and coordinator completion evidence (#873) |
 | 2026-12-04 | Decision 4: point to the approved managed-cycle guide scope in WDR 005, Decision 2 (#909) |
+| 2026-12-09 | Decision 4: the default guide prints the core, and other topics are `--section NAME` (#915) |
+| 2026-12-09 | Decision 4: startup and a manual reset read the core and `--section family` (#915) |
+| 2026-12-09 | Decision 4: the decision statement names that family-section read; keeping the section separate is not a byte-cap claim (#915) |
+| 2026-12-09 | Decision 4: review checkouts stay out of the family section and the fixed total (agents' design, #915) |

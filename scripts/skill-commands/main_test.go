@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/rwcii/koinon/internal/skillmeta"
 )
 
 func put(t *testing.T, root, path, text string) {
@@ -50,7 +52,7 @@ func TestGenerateLifecycle(t *testing.T) {
 	run(t, root, false)
 	run(t, root, true)
 	first := get(t, root, ".opencode/commands/alpha.md")
-	if strings.Count(first, "$ARGUMENTS") != 1 || !strings.Contains(first, "Load the `alpha` skill") || strings.Contains(first, "Synthetic instructions") || strings.Contains(first, "\r") || !strings.HasSuffix(first, "\n") {
+	if strings.Count(first, "$ARGUMENTS") != 1 || !strings.Contains(first, "Load the `koinon-alpha` skill") || strings.Contains(first, "Load the `alpha` skill") || strings.Contains(first, "Synthetic instructions") || strings.Contains(first, "\r") || !strings.HasSuffix(first, "\n") {
 		t.Fatal(first)
 	}
 	info, _ := os.Stat(filepath.Join(root, ".opencode/commands/alpha.md"))
@@ -119,11 +121,28 @@ func TestDescriptionEscaping(t *testing.T) {
 		t.Fatalf("single quote parsing: %s %s %v", name, desc, err)
 	}
 }
+func TestDescriptionKeepsLoadPhrase(t *testing.T) {
+	root := t.TempDir()
+	desc := "Load the `alpha` skill for fixture tasks."
+	skill(t, root, "alpha", desc)
+	run(t, root, false)
+	text := get(t, root, ".opencode/commands/alpha.md")
+	quoted, _ := json.Marshal(desc)
+	if !strings.Contains(text, "description: "+string(quoted)) {
+		t.Fatalf("description changed:\n%s", text)
+	}
+	if !strings.Contains(text, "Load the `koinon-alpha` skill with the skill tool") {
+		t.Fatalf("body:\n%s", text)
+	}
+	if strings.Count(text, "Load the `alpha` skill") != 1 {
+		t.Fatalf("bare load phrase:\n%s", text)
+	}
+}
 func TestLegacyMigration(t *testing.T) {
 	root := t.TempDir()
 	for _, name := range legacyNames {
 		skill(t, root, name, "Canonical "+name)
-		put(t, root, ".opencode/commands/"+name+".md", "---\ndescription: Original wrapper description\n---\n"+template(name))
+		put(t, root, ".opencode/commands/"+name+".md", "---\ndescription: Original wrapper description\n---\n"+skillmeta.CommandTemplate(name))
 	}
 	run(t, root, false)
 	run(t, root, true)
@@ -134,7 +153,7 @@ func TestLegacyMigration(t *testing.T) {
 	}
 	// A similar custom wrapper outside the known legacy set is never adopted.
 	skill(t, root, "extra", "Extra")
-	put(t, root, ".opencode/commands/extra.md", "---\ndescription: Custom\n---\n"+template("extra"))
+	put(t, root, ".opencode/commands/extra.md", "---\ndescription: Custom\n---\n"+skillmeta.CommandTemplate("extra"))
 	if err := generate(root, false); err == nil {
 		t.Fatal("adopted unknown legacy command")
 	}

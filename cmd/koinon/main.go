@@ -488,7 +488,7 @@ const usage = `Usage: koinon install [--prefix DIR] [--state-dir DIR] [--port N]
        koinon setup claude --remove-status-line [--claude-config DIR] [--state-dir DIR]
        koinon setup agy --remove-status-line [--agy-config DIR] [--state-dir DIR]
        koinon setup grok --remove-status-line [--grok-home DIR] [--state-dir DIR]
-       koinon guide --agent <claude|codex|agy|opencode|grok|deepseek> [--section managed-cycle]
+       koinon guide --agent <claude|codex|agy|opencode|grok|deepseek> [--section NAME]
        koinon hook agy-stop
        koinon hook codex-session-start
        koinon hook claude-status [--command COMMAND]
@@ -908,7 +908,7 @@ func agentCommand(ctx context.Context, args []string, in io.Reader, out io.Write
 		agent := flags.String("agent", "", "agent family")
 		section := flags.String("section", "", "guide section, such as managed-cycle")
 		if err := flags.Parse(args[1:]); err != nil || flags.NArg() != 0 || *agent == "" {
-			return errors.New("use koinon guide --agent FAMILY [--section managed-cycle]")
+			return errors.New("use koinon guide --agent FAMILY [--section NAME]")
 		}
 		return setup.GuideSection(*agent, *section, out)
 	}

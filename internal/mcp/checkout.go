@@ -10,9 +10,9 @@ import (
 
 func init() {
 	toolList = append(toolList, map[string]any{"name": "work_checkout",
-		"description": "Read this checkout's advisory writer role: canonical resource, holder, work ID, generation token, expiry and checkpoint. Defaults to the MCP working directory. Pass the resource to work_start for explicit acceptance. Reading claims nothing.",
+		"description": "Read this checkout's advisory writer role. Defaults to the working directory. Pass the resource to work_start. Reading claims nothing.",
 		"inputSchema": object(map[string]any{"directory": text})}, map[string]any{"name": "work_checkout_request",
-		"description": "Notify the currently observed checkout writer that this session requests the role, with an optional note. Uses its exact native peer; changes no ownership. The writer can work_release with handoff_to and checkout_resource to notify this requester to explicitly pick up the role.",
+		"description": "Ask the current checkout writer to hand off the role. Changes no ownership. The writer releases with handoff_to and checkout_resource.",
 		"inputSchema": object(map[string]any{"directory": text, "note": text})})
 }
 

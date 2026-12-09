@@ -69,9 +69,19 @@ var agyCleanupGrants = []agyCommandGrant{
 	{"koinon review-worktree delete-branch", " " + agyGitRefPart + `(/` + agyGitRefPart + `)*`},
 }
 
+func agyGuideSectionRule() string {
+	var names []string
+	for _, name := range guideSectionOrder {
+		if name != "" {
+			names = append(names, regexp.QuoteMeta(name))
+		}
+	}
+	return agyCommandGrant{"koinon guide --agent agy --section", " (" + strings.Join(names, "|") + ")"}.rule()
+}
+
 func agyBasePermissions() []string {
 	rules := []string{"mcp(koinon/*)", "command(koinon guide --agent agy)",
-		"command(koinon guide --agent agy --section managed-cycle)", agyVerdictRule,
+		"command(koinon guide --agent agy --section managed-cycle)", agyGuideSectionRule(), agyVerdictRule,
 		"command(git worktree prune)", "command(git worktree list)",
 		"command(git status --ignored --short)"}
 	for _, grant := range agyCleanupGrants {
@@ -229,6 +239,9 @@ func agyCoveringRules(rule string) []string {
 			if rule == grant.rule() {
 				return agyPrefixes(grant.command, true)
 			}
+		}
+		if rule == agyGuideSectionRule() {
+			return agyPrefixes("koinon guide --agent agy --section", true)
 		}
 		return []string{"command(*)"}
 	}

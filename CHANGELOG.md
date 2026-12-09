@@ -5,6 +5,39 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- The default `koinon guide --agent FAMILY` prints a short core. Read a topic with
+  `--section NAME` (`tools`, `decisions`, `participants`, `naming`, `agents`, `monitors`,
+  `team`, `computers`, `skills`, `family`, `review-checkouts` or `managed-cycle`).
+  The family section is the startup steps and recommended permissions. Review checkouts
+  are `--section review-checkouts`. The initialize instructions name `--section family`,
+  `--section skills` and `--section managed-cycle`. MCP tool descriptions are shorter.
+  The card form stays on `decision_create` and `decision_edit`. Install already writes
+  each skill once, as `koinon-NAME`, and this change does not alter that writer. The
+  repository does not commit `.claude/skills`, `.agents/skills` or `.codex/skills`
+  (PDR 008, Decision 6). A session here runs the installed `koinon-NAME` procedure.
+  The repository's OpenCode commands load that installed entry. A description
+  that contains the load phrase is kept. The catalog item
+  `setup.opencode-commands` still loads the bare name. The contributor check
+  rejects a committed discovery symlink and allows a project skill directory.
+  `setup.discovery-links` still describes those links for a project that uses them as
+  its only listing. The pickup skill stays within 8 KiB. It no longer says
+  what the 20,000-token count includes, no longer says to use a byte ceiling when tokens
+  cannot be measured, and holds transcripts, rather than work files, until after the
+  report (WDR 005 Decision 2). The catalog `setup.guidance` block now
+  points at `--section family` and no longer lists recommended permissions among what
+  `library_list` and `library_read` show (sprint chunk 08, #915). A project that adopted
+  the earlier block sees `setup.guidance` as `outdated` or `edited` until it applies the
+  new block (PDR 008, the state query reports present, missing, outdated or edited).
+  An adopted skill copy from before this change that tells a session to read the whole
+  guide now receives the core from that command. `library_state` reports that copy
+  outdated until the project applies the new text.
+  A setup with no broader `koinon` prefix is offered an Antigravity regex
+  for those section names. An existing `command(koinon guide --agent agy)` covers that
+  regex, so an upgrade that already has the literal does not add a second rule. OpenCode
+  is offered `koinon guide --agent opencode --section *`. Each DeepSeek section command
+  is listed for the person to approve (PDR 003 Decision 4). A test keeps the fixed
+  session text, including the family section, at 60% of the sprint base and one managed
+  cycle at 75% (#915).
 - Updated `skill.coordinate` so coordinators actively reject unauthorized or out-of-role peer permission prompts in the pane (with brief feedback when supported) instead of leaving blocking modals hanging unanswered (#980, PDR 002 Decision 5).
 - Grok pane wakes now also treat italic 256-color gray (`\x1b[3m\x1b[38;5;244m`) ghost suggestions under `Tab/→:accept suggestion` (without `Enter:send`/`Enter:queue`) as an empty input box during both idle checks and post-Enter submission confirmation (#981, PDR 002 Decision 1).
 - Grok dialog detection (`grokDialog`) now matches wrapped select footers on narrow panes (scanning up to four trailing non-empty lines before the `┃` box) and hyphenated `L-H:select` ranges so `permission_prompt` alerts still fire on 80-column terminals (#991, PDR 002 Decision 5).

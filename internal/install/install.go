@@ -677,7 +677,7 @@ func eachOpenCodeCommand(o Options, r *Report, change func(path string, command 
 	return nil
 }
 
-// eachTeamSkill applies change to each family's skill entry files and reports them.
+// eachTeamSkill applies change to each family's koinon-NAME entry.
 func eachTeamSkill(o Options, r *Report, change func(path string, skill core.TeamSkill) (string, error)) error {
 	skills, err := core.TeamSkills()
 	if err != nil {

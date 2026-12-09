@@ -964,7 +964,8 @@ the acknowledgement record; a binary from before schema 15 refuses it. After the
 message that was notified and is still unacknowledged gets one new notice, because no read
 of it was recorded before.
 
-Read `koinon guide --agent FAMILY` at startup and after a manual reset. After a managed
+Read `koinon guide --agent FAMILY` at startup and after a manual reset, and
+`koinon guide --agent FAMILY --section family` for that family's startup steps. After a managed
 reset, pickup uses `koinon guide --agent FAMILY --section managed-cycle`. Find the recipient with
 `peers`, read notices through `inbox`, do the work a teammate's message asks for, reply through
 Koinon, and acknowledge the messages you handled. Use MCP when available; command examples

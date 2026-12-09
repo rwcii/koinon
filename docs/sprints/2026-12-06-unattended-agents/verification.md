@@ -14,6 +14,46 @@
 
 Each chunk adds its measurement and its live check here.
 
+### Chunk 08 — Token load (#915)
+
+Measured by `go test ./internal/contributor/ -run TestTokenLoadBudgets -count=1` on this
+computer (Linux, Go 1.26.6) on 2026-12-09. The base is develop
+`3a81441369cbcb9f1bc0b660c7e4353010c44300`. The head counts are the guide, the family
+section, the instructions and the tool text in
+`b39d2acd1064295691d88836fb1bbfbb68cebc78`. A re-run on
+`fb7d0d71d60fa8b4fe3f4066cadb97b32afa242d` left the table unchanged. A later re-run
+after the role-claim consumer sentence added 234 bytes to the tool-list JSON. The
+table below is the re-run after the coordinate skill description grew by 29 bytes in
+the installed listing. Guide, family section, orient reply and pickup skill are unchanged
+from the role-claim measurement. The family section stops before the review-checkout
+procedure.
+The fixed load is the default guide, the family section, the initialize instructions,
+the tool-list JSON, the installed skill-listing stubs and the frontmatter of project
+discovery skills. One discovery tree reached by more than one root counts once. This
+repository does not commit `.claude/skills`, `.agents/skills` or `.codex/skills`
+(PDR 008, Decision 6), so that part of the measurement is zero. `koinon install` writes one `koinon-NAME` listing
+and does not write the bare name.
+
+| Family | Base fixed | 60% cap | Head fixed | Base cycle | 75% cap | Head cycle |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| claude | 104443 | 62665 | 60854 | 124473 | 93354 | 81293 |
+| codex | 104818 | 62890 | 61293 | 124848 | 93636 | 81732 |
+| agy | 105548 | 63328 | 60519 | 125578 | 94183 | 80958 |
+| opencode | 103129 | 61877 | 60274 | 123159 | 92369 | 80713 |
+| grok | 103649 | 62189 | 61558 | 123679 | 92759 | 81997 |
+| deepseek | 104687 | 62812 | 61701 | 125677 | 94257 | 83144 |
+
+Head parts: guide 2251 for every family. Family section: claude 3389, codex 3828, agy 3054, opencode 2809, grok 4093, deepseek 4236. Instructions, tool-list JSON and skill listings together are 55214. Each fixed total and each cycle total is 29 bytes above the measurement recorded with PDR 005 Decision 5 at 2026-12-09 16:01:22 UTC. The core keeps the five PDR 005 rules, tells a session to read `--section family` at startup and `--section skills` for the catalog, and the withdraw and review tool text names a later session of the author's participant.
+The cycle is the handoff skill (7650), that fixed load, the orient reply for a synthetic
+handoff directory (4615, or 5619 for DeepSeek) and the pickup skill (8174). The orient reply
+includes the managed-cycle section. The directory name is `/tmp/koinon915` plus 8 hex
+digits, so its length does not follow `os.MkdirTemp`. The base cycle column was measured
+with the orient directory `/tmp/koinon-915-cycle`. This test is new, so it cannot
+reproduce that column at base `3a814413`. A platform that rewrites `/tmp`
+can still change the reply size. The budget assertion allows that. Caps are the
+largest integer that is at most 60% or 75% of the base. The test fails when `head * 100`
+exceeds `base * 60` or `base * 75`.
+
 ### Chunk 04 — Grok runs alone (#932, #953, #954, 2026-12-07)
 
 #### #953 Grok instruction-source check (`grok 1.0.104`)

@@ -28,7 +28,7 @@ func TestAgentPrimerOnConnect(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		"Read koinon guide --agent FAMILY at the start of each session.",
+		"Read koinon guide --agent FAMILY at the start of each session, and koinon guide --agent FAMILY --section family for that family's startup steps.",
 		"Put each question or request for the maintainer on the decision board with decision_create at once, including those raised in chat or a terminal.",
 		"Only the action on the card waits for its verdict. Continue other work.",
 		"With no assigned work, do not wait: read work_list, decision_pending and the open issues, then take the next item or tell your lead.",
@@ -46,7 +46,7 @@ func TestAgentPrimerOnConnect(t *testing.T) {
 
 func TestAgentGuideSkillIndex(t *testing.T) {
 	var guide bytes.Buffer
-	if err := setup.Guide("codex", &guide); err != nil {
+	if err := setup.GuideSection("codex", "skills", &guide); err != nil {
 		t.Fatal(err)
 	}
 	_, index, found := strings.Cut(guide.String(), "\n### Skill index\n")

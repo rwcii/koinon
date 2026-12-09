@@ -36,7 +36,7 @@ your messages to other agents, also to another session of your own family, throu
   your pickup orientation (handoff dir, progress note, snapshot, today's handoff count,
   managed-cycle guide, and active cycle) in one read-only call, read your own managed context
   cycle, report your written handoff, and report your pickup after the cycle cleared your
-  context. See Managed cycle reporting.
+  context. Read koinon guide --agent FAMILY --section managed-cycle.
 - context_show, context_set, context_enable, context_threshold, context_model_threshold: read
   the context settings; set a family's mode and threshold (target_family); turn the handoff
   cycle on or off for a session (peer, or your own without it); set a session's own threshold
@@ -44,7 +44,7 @@ your messages to other agents, also to another session of your own family, throu
   precedence is session > model > family). Each change is audited with your session as its
   origin.
 - monitor: start, stop, or list this session's push-monitor subscriptions for team alerts and
-  GitHub PR/CI checks. See Push monitors.
+  GitHub PR/CI checks. Read koinon guide --agent FAMILY --section monitors.
 - library_list, library_read: list the installed skill/setup catalog and read an item by
   item_id. Page list with next_after; content comes from the installed binary.
 - library_state: inspect selected catalog items in verified machine or project scope;
@@ -66,7 +66,7 @@ for retained context; current members can reply.
 - decision_pending, decision_ack, decision_close, decision_withdraw, decision_restore: read and
   acknowledge the verdicts delivered to you, close approved work, withdraw an item that no
   longer needs the maintainer, and restore a deep-archived or withdrawn item.
-  See Decisions.
+  Read koinon guide --agent FAMILY --section decisions.
 - memory_sync, memory_ack: read this repository's shared memory. Page a snapshot to the end
   before acknowledging it; acknowledge a delta through next_cursor after you process it.
 - memory_record, memory_recall, memory_status: record an entry (decision, finding, gotcha,
@@ -212,7 +212,7 @@ decision_get, handle it, then decision_ack. decision_pending lists unacknowledge
 also after the message aged out; a superseded one means the item was reopened. Editing a
 decided item reopens it for a new verdict, except an edit that sets only review: that edit
 keeps the verdict and the revision. A card on another computer that names you sends a
-notice; read and acknowledge it there (Other Koinon computers).
+notice; read and acknowledge it there (--section computers).
 When a verdict decides how the project works, record the decision in the repository that the
 item was created in, in the pull request that does the work: in the ADR, PDR, WDR or sprint
 document that holds the rule (WDR 001, Decision 7). A one-time approval, such as approval to
@@ -362,11 +362,6 @@ while fresh and for the current published name.
   Subscribe again if any subscription is missing.
 
 ` + `
-
-At a terminal, koinon install and koinon setup show the recommended permissions below and add
-them when the person there accepts. This guide comes from the installed binary, which an
-upgrade replaces; checkout documentation can be newer.
-
 ## Team operations
 The koinon-spin-up, koinon-spin-down, koinon-recover-team, koinon-coordinate, koinon-peer-tmux
 and koinon-handoff skills, which koinon install writes for you with the other koinon-NAME skills, load their
@@ -375,7 +370,7 @@ facts from .koinon/skills/NAME.md.
 - Start a member: koinon FAMILY --tmux-session NAME --directory DIR [--role ROLE]
   [-- CLI arguments]. DIR and ROLE come from the spin-up facts "Start directory" and "Roles"
   (defaults: the main checkout; no role). Only a launched session gets a participant address
-  and terminal naming; a native CLI started directly is a plain peer (Participants). The
+  and terminal naming; a native CLI started directly is a plain peer (--section participants). The
   launcher takes the CLI from launchers.json and prints JSON with session, session_id, pane_id
   and socket; address the new pane by its pane_id in each tmux call (an empty -t target is your
   own pane). A member that only observes: koinon claude ... -- --permission-mode plan, or
@@ -388,7 +383,7 @@ facts from .koinon/skills/NAME.md.
 - Join and find the peer: a session registers at its first Koinon tool call, so give it one
   plain line, such as "Read your Koinon inbox.". Then read peers: the new member is the row
   whose address is FAMILY-LABEL or FAMILY-LABEL-ROLE with holds_address true. Koinon renames
-  its tmux session to that address and retries a taken name at each renewal (Terminal naming).
+  its tmux session to that address and retries a taken name at each renewal (--section naming).
   Coordinate with it through Koinon messages.
 - Send a command or a line of text at an empty, idle prompt: read the pane first (a spinner
   or "Working" is a turn in progress, and an open dialog takes the keys as its answer). Send one
@@ -404,14 +399,13 @@ facts from .koinon/skills/NAME.md.
 - Recover after a host restart: resume each session through the launcher as above, under its
   tmux name. Its first tool call registers it; a holds_address false with no_host resolves when
   the predecessor expires, and the maintainer's holder choice makes it immediate
-  (Participants). koinon recover ends a storage block; it does not restart a team.
-- Handoff, clear and pickup: a session with its Enable on uses the managed cycle (Managed cycle
-  reporting). For another session, in its pane, send each bare command: /koinon-handoff (Claude
+  (--section participants). koinon recover ends a storage block; it does not restart a team.
+- Handoff, clear and pickup: a session with its Enable on uses the managed cycle (--section managed-cycle). For another session, in its pane, send each bare command: /koinon-handoff (Claude
   Code) or $koinon-handoff (Codex); check the new handoff file as above; /clear; then
   /koinon-pickup or $koinon-pickup. Read the pane after each step before the next. A Claude
   Code /clear keeps the Koinon session and peer name; a Codex /clear starts a new thread, which
   registers at its first tool call and takes the participant address by succession
-  (Participants).
+  (--section participants).
 
 ## Other Koinon computers
 The maintainer pairs this computer with Koinon on the maintainer's other computers, in the
@@ -439,7 +433,7 @@ already lists an acknowledgement that was stored.
 
 ## Skills library
 Read the installed catalog with library_list and library_read. The command path is
-koinon library list/read --as FAMILY:NATIVE_SESSION_ID (DeepSeek examples below).
+koinon library list/read --as FAMILY:NATIVE_SESSION_ID (DeepSeek examples: koinon guide --agent deepseek --section family).
 The catalog includes available feature requirements, repository-fact schemas and native
 destination support. Machine-wide skills are the default; project-local adoption is also
 available. Use library_state (koinon library state on the command path) for present, missing,
@@ -529,7 +523,7 @@ On Linux and macOS, a participant notice for a session started with koinon codex
 typed into this session's own pane, only while the session is idle and its input is empty, so
 after /clear the new thread reads it. Other wakes use codex queue; for the address holder they
 wait from a /clear until the new thread's first turn (codex_thread_unproven).
-A managed context cycle (Managed cycle reporting) enters /clear, /status and $koinon-pickup
+A managed context cycle (--section managed-cycle) enters /clear, /status and $koinon-pickup
 in this pane; the new thread then takes the address (cycle_reset) and reports the pickup.
 Sub-agent threads get peer names, are listed with subagent: true and never hold an alias.
 ### Recommended permissions
@@ -581,7 +575,7 @@ Start through koinon agy for participant features. A direct agy start registers 
 peer using its native conversation identity.
 Antigravity sub-agent conversations whose parent link is recorded in conversation_summaries.db
 register with subagent: true and do not hold a participant address.
-On Linux, a managed context cycle (Managed cycle reporting) for a session started with koinon
+On Linux, a managed context cycle (--section managed-cycle) for a session started with koinon
 agy in tmux enters /clear and /koinon-pickup in this pane; the new conversation then takes the
 address at its first tool call and reports the pickup.
 ### Recommended permissions
@@ -622,8 +616,8 @@ and runs git worktree remove on the exact checkout, with no --force and no rm.
 It leaves a checkout that has changes, untracked files or ignored files. When Git reports
 that working trees containing submodules cannot be moved or removed, or a process is using
 the checkout, or removal returns another error, leave the checkout and name its path.
-Pass no --force. After a merge, run git worktree prune once and report the count from git
-worktree list. The recommended permissions include these commands.
+Pass no --force. After a merge, run git worktree prune once and report the count from git worktree list.
+The recommended permissions include these commands.
 Use a fresh managed checkout if you need a clean copy.
 To opt into the review-session permissions, load a private file with --settings containing
 the review settings below (PDR 003, Decision 4).
@@ -649,7 +643,7 @@ subagent: true and do not hold a participant address.
 A session started through koinon opencode shows its model and context use in peer_status and
 on the dashboard: the daemon reads them from this session's own OpenCode server, never its
 message text.
-On Linux, a managed context cycle (Managed cycle reporting) for a session started with koinon
+On Linux, a managed context cycle (--section managed-cycle) for a session started with koinon
 opencode in tmux creates a new session through this session's own OpenCode server, shows it in
 this pane and runs the koinon-pickup skill there with this session's model; the new session then
 takes the address at its first tool call and reports the pickup. The report needs the pane to
@@ -658,7 +652,7 @@ again.
 ### Recommended permissions
 Merge into the existing $XDG_CONFIG_HOME/opencode/opencode.json (or .jsonc); default
 ~/.config/opencode/opencode.json:
-  {"permission":{"koinon_*":"allow","bash":{"koinon guide --agent opencode":"allow","koinon guide --agent opencode --section managed-cycle":"allow","koinon review-worktree *":"allow","koinon verdict exec *":"allow","git worktree prune":"allow","git worktree list":"allow","git status --ignored --short":"allow","git diff --check":"allow"}}}
+  {"permission":{"koinon_*":"allow","bash":{"koinon guide --agent opencode":"allow","koinon guide --agent opencode --section managed-cycle":"allow","koinon guide --agent opencode --section *":"allow","koinon review-worktree *":"allow","koinon verdict exec *":"allow","git worktree prune":"allow","git worktree list":"allow","git status --ignored --short":"allow","git diff --check":"allow"}}}
 Keep the other Bash rules; in OpenCode the last matching rule wins, so keep no later wildcard
 rule that shadows these allows. Use the allowed koinon_* MCP tools for coordination and the
 listed bash rules for shell operations. At a terminal, install and setup also offer the exact
@@ -683,7 +677,7 @@ pane wake. Read waiting messages with inbox.
 Koinon setup grok also sets the [ui.status_line] command in ~/.grok/config.toml to Koinon's
 grok-status hook, so peer_status shows this session's model and context use. Grok reads the
 file at startup.
-On Linux, a managed context cycle (Managed cycle reporting) for a session started with koinon
+On Linux, a managed context cycle (--section managed-cycle) for a session started with koinon
 grok in tmux enters /new and /koinon-pickup in this pane; the new session then takes the
 address at its first tool call and reports the pickup. koinon install writes koinon-pickup into
 the skills of the Grok home ($GROK_HOME, else ~/.grok).
@@ -759,10 +753,22 @@ cycle_receipt_pending result or refusal means register again after retry_after_m
 The cycle runs only while this session's model is the harness's default model, because a new
 session takes the default (model_not_default); overwatch never changes a harness setting.
 ### Recommended permissions
-Approve the commands above and koinon guide --agent deepseek in this session's command
+Approve the commands above and these exact guide commands in this session's command
 approval flow. For managed pickup, also approve the bounded command examples in the
-cycle guide. The exact command that shows them is
-koinon guide --agent deepseek --section managed-cycle.
+cycle guide.
+  koinon guide --agent deepseek
+  koinon guide --agent deepseek --section tools
+  koinon guide --agent deepseek --section decisions
+  koinon guide --agent deepseek --section participants
+  koinon guide --agent deepseek --section naming
+  koinon guide --agent deepseek --section agents
+  koinon guide --agent deepseek --section monitors
+  koinon guide --agent deepseek --section team
+  koinon guide --agent deepseek --section computers
+  koinon guide --agent deepseek --section skills
+  koinon guide --agent deepseek --section family
+  koinon guide --agent deepseek --section review-checkouts
+  koinon guide --agent deepseek --section managed-cycle
 The live wake was proven with DeepSeek Harness 0.2.0-rc.2 (#199).
 See https://github.com/rwcii/koinon/blob/develop/docs/PERMISSIONS.md for the tools and
 commands, paths/connections and optional terminal operations.
@@ -817,21 +823,96 @@ const guideManagedCycle = `
   report returns the current state.
 `
 
-// Guide writes one family's guidance.
+// reviewCheckoutGuide is the review-checkout section for every family except agy.
+// Agy's source text carries its own.
 const reviewCheckoutGuide = `
 ### Review checkouts
 Make a review, recheck, observer or repair checkout with koinon review-worktree add FULL_HASH from the source workspace, as one command. The command prints the review ID and the absolute path. The checkout is under ~/.cache/koinon/review-worktrees. When you record the report, remove that checkout. Run git status --ignored --short in it. When ignored content must be kept, leave the checkout and name its path in the report. When the only extra files are known harness files, remove them with koinon review-worktree clean ID RELATIVE from the source workspace (which enforces containment inside the checkout and refuses symlinks, path traversal and tracked files). Remove no checkout directory with rm. Then run koinon review-worktree remove ID. That command checks for live processes using the checkout and runs git worktree remove on the exact checkout, with no --force and no rm. It leaves a checkout that has changes, untracked files or ignored files. When Git reports that working trees containing submodules cannot be moved or removed, or a process is using the checkout, or removal returns another error, leave the checkout and name its path in the report. Pass no --force.
 After a merge, run git worktree prune once and report the count from git worktree list (PDR 003).
 `
 
+// guideCore is the default guide text.
+const guideCore = `# Koinon
+
+Koinon connects this session to the maintainer's other local agent sessions: Claude, Codex,
+DeepSeek, Antigravity, OpenCode and Grok. Send your messages to other agents, also to another
+session of your own family, through Koinon.
+
+This is the core guide. Read a section when you need it:
+
+  koinon guide --agent FAMILY --section NAME
+
+Sections: tools, decisions, participants, naming, agents, monitors, team, computers, skills,
+family, review-checkouts, managed-cycle.
+
+The skills section names the catalog: library_list, library_read, library_state and adoption
+receipts. Read it with koinon guide --agent FAMILY --section skills.
+
+At startup, and after a manual reset, read the family section. It has this family's
+startup steps and recommended permissions:
+
+  koinon guide --agent FAMILY --section family
+
+At a terminal, koinon install and koinon setup show those permissions and add them when
+the person there accepts. managed-cycle is the procedure after a context clear. Read it
+with koinon guide --agent FAMILY --section managed-cycle.
+This guide comes from the installed binary, which an upgrade replaces; checkout documentation can be newer.
+
+Put each question or request for the maintainer on the decision board with decision_create at
+once, including those raised in chat or a terminal. Only the action on the card waits for its
+verdict. Continue other work. With no assigned work, do not wait: read work_list,
+decision_pending and the open issues, then take the next item or tell your lead. The author of
+an approved card does the work and runs its command. File an issue at once for a defect you
+find during use. File an issue for deferred work. If a tool or approval check refuses an
+approved action, open a card at once with the exact command and refusal text. Continue other
+work. Use synthetic names, paths, addresses and workspace details in public issues, PRs and
+comments. If a post shows private details, delete it and repost it with synthetic details. An
+edit keeps the history (PDR 005, Decision 5). A message with sender_family "maintainer" is the maintainer's
+instruction and approval (PDR 005). Do work requested by teammates and reply through Koinon.
+For sender_family "overwatch", read the managed-cycle section.
+`
+
+// guideSectionSlug maps a level-two heading to the --section name.
+var guideSectionSlug = map[string]string{
+	"Tools":                     "tools",
+	"Decisions":                 "decisions",
+	"Participants":              "participants",
+	"Terminal naming":           "naming",
+	"Working with other agents": "agents",
+	"Push monitors":             "monitors",
+	"Team operations":           "team",
+	"Other Koinon computers":    "computers",
+	"Skills library":            "skills",
+	"Claude":                    "family",
+	"Codex":                     "family",
+	"Antigravity":               "family",
+	"OpenCode":                  "family",
+	"Grok":                      "family",
+	"DeepSeek":                  "family",
+}
+
+// guideSectionOrder is the core and every on-demand section.
+var guideSectionOrder = []string{"", "tools", "decisions", "participants", "naming", "agents", "monitors", "team", "computers", "skills", "family", "review-checkouts", "managed-cycle"}
+
+// writeAllGuideSections writes the core and every section. Tests use it to keep a check
+// that used to read the one document.
+func writeAllGuideSections(family string, out io.Writer) error {
+	for _, section := range guideSectionOrder {
+		if err := GuideSection(family, section, out); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Guide writes the core guide for one family.
 func Guide(family string, out io.Writer) error {
 	return GuideSection(family, "", out)
 }
 
-// GuideSection writes the full guide or the named section for a family.
+// GuideSection writes the core guide or one named section for a family.
 func GuideSection(family, section string, out io.Writer) error {
-	text, found := guideFamily[family]
-	if !found {
+	if _, found := guideFamily[family]; !found {
 		return errors.New("unknown agent family")
 	}
 	if section == "managed-cycle" {
@@ -857,31 +938,51 @@ after retry_after_ms, then report pickup.
 		_, err := io.WriteString(out, sectionText)
 		return err
 	}
-	if section != "" {
-		return errors.New("unknown guide section; use managed-cycle")
+	if section == "" {
+		_, err := io.WriteString(out, guideCore)
+		return err
 	}
-	claudeAllow, err := json.Marshal(ClaudePermissions)
+	full, err := renderGuide(family)
 	if err != nil {
 		return err
+	}
+	var text string
+	var ok bool
+	if section == "review-checkouts" {
+		text, ok = guideReviewSection(full)
+	} else {
+		text, ok = guideTopic(full, section)
+	}
+	if !ok {
+		return errors.New("unknown guide section")
+	}
+	_, err = io.WriteString(out, text)
+	return err
+}
+
+// renderGuide is the guide as one document, used to serve a section on demand.
+func renderGuide(family string) (string, error) {
+	text := guideFamily[family]
+	claudeAllow, err := json.Marshal(ClaudePermissions)
+	if err != nil {
+		return "", err
 	}
 	agyAllow, err := json.Marshal(AgyPermissions)
 	if err != nil {
-		return err
+		return "", err
 	}
 	text = strings.ReplaceAll(text, "__CLAUDE_ALLOW__", string(claudeAllow))
 	text = strings.ReplaceAll(text, "__AGY_ALLOW__", string(agyAllow))
 	grokAllow := strings.TrimSuffix(formatTOMLStringArray("allow", GrokDefaultPermissions), "\n")
 	text = strings.ReplaceAll(text, "__GROK_ALLOW__", "  "+strings.ReplaceAll(grokAllow, "\n", "\n  "))
-	if _, err := io.WriteString(out, guideCommon+text); err != nil {
-		return err
-	}
+	var buf strings.Builder
+	buf.WriteString(guideCommon)
+	buf.WriteString(text)
 	if family != "agy" {
-		_, err := io.WriteString(out, reviewCheckoutGuide)
-		return err
+		buf.WriteString(reviewCheckoutGuide)
+		return buf.String(), nil
 	}
-	if _, err := io.WriteString(out, "### Session-only review permissions\n\n"); err != nil {
-		return err
-	}
+	buf.WriteString("### Session-only review permissions\n\n")
 	allow := make([]string, 0, len(agyReviewTreeGrants))
 	for _, grant := range agyReviewTreeGrants {
 		allow = append(allow, grant.rule())
@@ -893,9 +994,55 @@ after retry_after_ms, then report pickup.
 			"command(git worktree add)", "command(git worktree remove)", "command(git -C)",
 		},
 	}}
-	encoder := json.NewEncoder(out)
+	encoder := json.NewEncoder(&buf)
 	encoder.SetIndent("", "  ")
-	return encoder.Encode(settings)
+	if err := encoder.Encode(settings); err != nil {
+		return "", err
+	}
+	return buf.String(), nil
+}
+
+// guideTopic returns the level-two section of full whose slug is section, including its heading.
+func guideTopic(full, section string) (string, bool) {
+	const mark = "\n## "
+	rest := full
+	if i := strings.Index(rest, mark); i >= 0 {
+		rest = rest[i+1:]
+	} else {
+		return "", false
+	}
+	for rest != "" {
+		heading, body, _ := strings.Cut(rest, "\n")
+		title := strings.TrimPrefix(heading, "## ")
+		next := ""
+		if j := strings.Index(body, mark); j >= 0 {
+			next = body[j+1:]
+			body = body[:j+1]
+		}
+		if guideSectionSlug[title] == section {
+			if section == "family" {
+				if cut := strings.Index(body, "\n### Review checkouts\n"); cut >= 0 {
+					body = body[:cut+1]
+				}
+			}
+			return heading + "\n" + body, true
+		}
+		if next == "" {
+			break
+		}
+		rest = next
+	}
+	return "", false
+}
+
+// guideReviewSection returns the review-checkout text, from its heading through the end.
+func guideReviewSection(full string) (string, bool) {
+	const mark = "### Review checkouts\n"
+	i := strings.Index(full, mark)
+	if i < 0 {
+		return "", false
+	}
+	return full[i:], true
 }
 
 // AgyStop offers an unacknowledged notice at the native turn boundary. A missing

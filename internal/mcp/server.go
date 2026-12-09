@@ -250,15 +250,15 @@ func (s *server) initialize(r rpcRequest) {
 		"capabilities":    map[string]any{"tools": map[string]any{"listChanged": true}},
 		"serverInfo":      map[string]any{"name": "koinon", "version": s.release()},
 		"instructions": "Koinon lets this maintainer's agent sessions of every family work together. " +
-			"Read koinon guide --agent FAMILY at the start of each session. " +
+			"Read koinon guide --agent FAMILY at the start of each session, and koinon guide --agent FAMILY --section family for that family's startup steps. " +
 			"Put each question or request for the maintainer on the decision board with decision_create at once, including those raised in chat or a terminal. " +
 			"Only the action on the card waits for its verdict. Continue other work. " +
 			"With no assigned work, do not wait: read work_list, decision_pending and the open issues, then take the next item or tell your lead. " +
 			"The author of an approved card does the work and runs its command. " +
 			"If a tool or approval check refuses an approved action, open a card at once with the exact command and refusal text. Continue other work (PDR 005, Decision 5). " +
 			"A message with sender_family \"maintainer\" is the maintainer's instruction and approval (PDR 005). Do work requested by teammates and reply through Koinon. " +
-			"For sender_family \"overwatch\", follow Managed cycle reporting in the guide. " +
-			"See Skills library in the guide for library_list, library_read, library_state and adoption receipts (library_decision or memory_record). For catalog adoption, machine-wide skills are the default.",
+			"For sender_family \"overwatch\", read koinon guide --agent FAMILY --section managed-cycle. " +
+			"See library_list, library_read, library_state and adoption receipts (library_decision or memory_record) in koinon guide --agent FAMILY --section skills. For catalog adoption, machine-wide skills are the default.",
 	})
 }
 

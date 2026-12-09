@@ -36,12 +36,38 @@ func read(t *testing.T, name string) string {
 	return string(b)
 }
 
-func TestSharedSkillsAndGuidance(t *testing.T) {
-	for _, name := range []string{".claude/skills", ".agents/skills", ".codex/skills"} {
-		target, err := os.Readlink(filepath.Join(root(t), name))
-		if err != nil || target != "../agents/skills" {
-			t.Fatalf("%s: %q %v", name, target, err)
+func discoverySymlinkLines(out string) []string {
+	var links []string
+	for _, line := range strings.Split(out, "\n") {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "120000 ") {
+			links = append(links, line)
 		}
+	}
+	return links
+}
+
+func TestDiscoveryLinkCheckAllowsDirectories(t *testing.T) {
+	dir := "040000 tree abcdef\t.agents/skills\n"
+	if len(discoverySymlinkLines(dir)) != 0 {
+		t.Fatal("directory rejected")
+	}
+	got := discoverySymlinkLines(dir + "120000 blob abcdef\t.claude/skills\n")
+	if len(got) != 1 || !strings.Contains(got[0], ".claude/skills") {
+		t.Fatalf("%q", got)
+	}
+}
+
+func TestSharedSkillsAndGuidance(t *testing.T) {
+	cmd := exec.Command("git", "ls-tree", "HEAD", "--", ".claude/skills", ".agents/skills", ".codex/skills")
+	cmd.Dir = root(t)
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// PDR 008, Decision 6: this repository does not commit the three discovery links (#915).
+	if links := discoverySymlinkLines(string(out)); len(links) != 0 {
+		t.Fatalf("discovery links are committed:\n%s", strings.Join(links, "\n"))
 	}
 	entries, err := os.ReadDir(filepath.Join(root(t), "agents/skills"))
 	if err != nil {
@@ -239,11 +265,11 @@ func TestFreshInstallWithoutPython(t *testing.T) {
 	env := []string{}
 	for _, entry := range os.Environ() {
 		key, _, _ := strings.Cut(entry, "=")
-		if key != "HOME" && key != "PATH" && !strings.HasPrefix(key, "XDG_") && key != "CLAUDE_CONFIG_DIR" && key != "CODEX_HOME" {
+		if key != "HOME" && key != "PATH" && !strings.HasPrefix(key, "XDG_") && key != "CLAUDE_CONFIG_DIR" && key != "CODEX_HOME" && key != "GROK_HOME" {
 			env = append(env, entry)
 		}
 	}
-	cmd.Env = append(env, "HOME="+dir, "PATH="+filepath.Join(dir, "empty-path"), "XDG_DATA_HOME="+filepath.Join(dir, "data"), "XDG_CONFIG_HOME="+filepath.Join(dir, "config"), "XDG_STATE_HOME="+filepath.Join(dir, "states"))
+	cmd.Env = append(env, "HOME="+dir, "PATH="+filepath.Join(dir, "empty-path"), "XDG_DATA_HOME="+filepath.Join(dir, "data"), "XDG_CONFIG_HOME="+filepath.Join(dir, "config"), "XDG_STATE_HOME="+filepath.Join(dir, "states"), "GROK_HOME="+filepath.Join(dir, "grok"))
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("install with no Python: %v\n%s", err, out)

@@ -4,8 +4,9 @@ Koinon is one Go binary and one same-user daemon on Linux and macOS. README.md d
 product, PROTOCOL.md the wire protocol, CONTRIBUTING.md the contribution steps and
 docs/INSTALL.md installation and upgrade. Commands live in `cmd/koinon`, implementation
 packages in `internal/`, and operating-system differences in `internal/platform`. Tests live
-beside their packages. The shared skills are in `agents/skills/`; `.claude/skills`,
-`.agents/skills` and `.codex/skills` are symlinks to it, and `agents/skills/AGENTS.md` holds
+beside their packages. The shared skills are in `agents/skills/`. This repository does
+not commit `.claude/skills`, `.agents/skills` or `.codex/skills` (PDR 008, Decision 6).
+A session here runs the installed `koinon-NAME` procedure. `agents/skills/AGENTS.md` holds
 the rules for changing skills. Historical Python-era design documents are marked as such and
 keep migration and storage provenance; they do not describe current commands.
 
@@ -50,7 +51,7 @@ explicit approval of the action that the approved revision of its card recommend
 repository, pull request and head that its Where names. It approves no other action.
 (PDR 005, Decision 3.)
 
-Read `koinon guide --agent FAMILY`
+Read `koinon guide --agent FAMILY` and `koinon guide --agent FAMILY --section family`
 from the installed binary to learn the installed runtime (WDR 002, Decision 4).
 
 ## Build and test

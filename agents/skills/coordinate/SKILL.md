@@ -10,9 +10,11 @@ Koinon's procedure source is [PDR 002](https://github.com/rwcii/koinon/blob/deve
 `agents/skills/AGENTS.md` when you edit a canonical skill.
 
 This is the coordinator's loop while the team works. Terminal steps are in `peer-tmux`; a
-launch is in `spin-up`; a stop is in `spin-down`; a restart is in `recover-team`. Read the
-installed `koinon guide --agent FAMILY` for the runtime's commands, and the private, ignored team
-manifest for the members, their panes and their approved work.
+launch is in `spin-up`; a stop is in `spin-down`; a restart is in `recover-team`. Read
+`koinon guide --agent FAMILY --section monitors` for the push-monitor commands, and
+`koinon guide --agent FAMILY --section team` for the pane procedures. On an older binary,
+`--section monitors` and `--section team` are refused; read `koinon guide --agent FAMILY`.
+Read the private, ignored team manifest for the members, their panes and their approved work.
 
 ## Role
 
