@@ -13,7 +13,11 @@ into a dated release section when promoted to `main`.
   `--section skills` and `--section managed-cycle`. MCP tool descriptions are shorter.
   The card form stays on `decision_create` and `decision_edit`. Install already writes
   each skill once, as `koinon-NAME`, and this change does not alter that writer. The
-  repository keeps the skill-directory links. The catalog `setup.guidance` block now
+  repository keeps the skill-directory links, so a session here also sees the canonical
+  skills under their bare names. The pickup skill stays within 8 KiB. It no longer says
+  what the 20,000-token count includes, no longer says to use a byte ceiling when tokens
+  cannot be measured, and holds transcripts, rather than work files, until after the
+  report (WDR 005 Decision 2). The catalog `setup.guidance` block now
   points at `--section family` and no longer lists recommended permissions among what
   `library_list` and `library_read` show. A project that adopted the earlier block sees
   `setup.guidance` as `outdated` or `edited` until it applies the new block (PDR 005,

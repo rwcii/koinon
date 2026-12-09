@@ -23,7 +23,9 @@ section, the instructions and the tool text in
 `b39d2acd1064295691d88836fb1bbfbb68cebc78`. Re-run that test at that commit to
 reproduce them. The family section stops before the review-checkout procedure.
 The fixed load is the default guide, the family section, the initialize instructions,
-the tool-list JSON and the installed skill-listing stubs.
+the tool-list JSON and the installed skill-listing stubs. Chunk 08's install item was
+already met at the base: `koinon install` writes one `koinon-NAME` listing and does not
+write the bare name.
 
 | Family | Base fixed | 60% cap | Head fixed | Base cycle | 75% cap | Head cycle |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |

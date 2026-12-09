@@ -460,4 +460,4 @@ private instruction file.
 | 2026-12-02 | Decision 3: record Robert Capps's approval of coordinator claim judgement before relay, single lead/design for shared work, card premise/scope checks, team metrics and one-line refusal reporting (#828) |
 | 2026-12-02 | Decision 7: record Robert Capps's approval of tracked sprint plan publication, handoff/pickup chunk-state tracking, and coordinator completion evidence (#873) |
 | 2026-12-04 | Decision 4: point to the approved managed-cycle guide scope in WDR 005, Decision 2 (#909) |
-| 2026-12-09 | Decision 2: the default guide prints the core, and other topics are `--section NAME` (#915) |
+| 2026-12-09 | Decision 4: the default guide prints the core, and other topics are `--section NAME` (#915) |

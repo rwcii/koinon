@@ -180,6 +180,10 @@ The skill implements the bounded read with an initial page of five entries per r
 
 **Before #915:** `koinon guide --agent FAMILY` printed the whole guide. It now prints the
 core. Managed pickup still reads `--section managed-cycle` (sprint 2026-12-06, cost, #915).
+The pickup skill no longer says that the 20,000-token count includes the skill, guidance,
+files and replies, and it no longer says to use a byte ceiling when tokens cannot be
+measured. It holds transcripts until after the report, and it no longer says to hold work
+files the same way. The skill stays within 8 KiB.
 
 **Before #909:** with no handoff of its own, pickup listed the newest file name in each
 other agent's directory for information before asking what to resume.
