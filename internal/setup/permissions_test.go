@@ -412,7 +412,8 @@ func TestAgyAllowList(t *testing.T) {
 		t.Fatal(err)
 	}
 	o.AgyChecks = AgyCheckFacts{required: []agyCommandGrant{agyProjectGrants[0], agyProjectGrants[2]}}
-	want := append([]string{"mcp(koinon/*)"}, o.AgyChecks.rules()...)
+	// The section regex is not covered by command(koinon). A shorter literal does not grant --section.
+	want := append([]string{"mcp(koinon/*)", agyGuideSectionRule()}, o.AgyChecks.rules()...)
 	result, err := Permissions(o, false)
 	if err != nil || result.Outcome != "missing" || !slices.Equal(result.Missing, want) {
 		t.Fatalf("check: %+v %v", result, err)
@@ -424,7 +425,7 @@ func TestAgyAllowList(t *testing.T) {
 	data, _ := os.ReadFile(o.AgySettings)
 	if json.Unmarshal(data, &got) != nil || !reflect.DeepEqual(got, map[string]any{
 		"permissions": map[string]any{
-			"allow": []any{"command(ls)", "command(koinon)", "command(git)", "mcp(koinon/*)", agyProjectGrants[0].rule(), agyProjectGrants[2].rule()},
+			"allow": []any{"command(ls)", "command(koinon)", "command(git)", "mcp(koinon/*)", agyGuideSectionRule(), agyProjectGrants[0].rule(), agyProjectGrants[2].rule()},
 			"deny":  []any{"command(git push)"},
 		},
 		"trustedWorkspaces": []any{"/w"}}) {
@@ -457,9 +458,13 @@ func TestAgyVerdictRuleUsesStandaloneArguments(t *testing.T) {
 }
 
 func TestAgyExistingCommandRulesCoverChecks(t *testing.T) {
+	section, err := json.Marshal(agyGuideSectionRule())
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, rules := range []string{
 		`"command(*)"`,
-		`"command(koinon guide --agent agy)","command(koinon verdict exec)","command(koinon review-worktree)","command(git diff --check)","command(go test)","command(git worktree)","command(git status)","command(git branch)","command(rm)"`,
+		`"command(koinon guide --agent agy)","command(koinon verdict exec)","command(koinon review-worktree)","command(git diff --check)","command(go test)","command(git worktree)","command(git status)","command(git branch)","command(rm)",` + string(section),
 	} {
 		o := Options{Family: "agy", AgySettings: filepath.Join(t.TempDir(), "settings.json"),
 			AgyChecks: AgyCheckFacts{required: []agyCommandGrant{agyProjectGrants[0]}}}
