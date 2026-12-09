@@ -23,14 +23,14 @@ instructions, the tool-list JSON and the installed skill-listing stubs.
 
 | Family | Base fixed | 60% cap | Head fixed | Base cycle | 75% cap | Head cycle |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| claude | 104443 | 62665 | 55835 | 124473 | 93354 | 76231 |
-| codex | 104818 | 62890 | 55835 | 124848 | 93636 | 76231 |
-| agy | 105548 | 63328 | 55835 | 125578 | 94183 | 76231 |
-| opencode | 103129 | 61877 | 55835 | 123159 | 92369 | 76231 |
-| grok | 103649 | 62189 | 55835 | 123679 | 92759 | 76231 |
-| deepseek | 104687 | 62812 | 55835 | 125677 | 94257 | 77235 |
+| claude | 104443 | 62665 | 56193 | 124473 | 93354 | 76589 |
+| codex | 104818 | 62890 | 56193 | 124848 | 93636 | 76589 |
+| agy | 105548 | 63328 | 56193 | 125578 | 94183 | 76589 |
+| opencode | 103129 | 61877 | 56193 | 123159 | 92369 | 76589 |
+| grok | 103649 | 62189 | 56193 | 123679 | 92759 | 76589 |
+| deepseek | 104687 | 62812 | 56193 | 125677 | 94257 | 77593 |
 
-Head parts, every family: guide 1512, instructions 1143, tools 41909, skill listings 11271.
+Head parts, every family: guide 1512. Instructions, tool-list JSON and skill listings together are 54681. Merging #992 added 358 bytes to the fixed total. Before that merge the split was guide 1512, instructions 1143, tools 41909 and skill listings 11271.
 The cycle is the handoff skill (7650), that fixed load, the orient reply for a synthetic
 handoff directory (4612, or 5616 for DeepSeek) and the pickup skill (8134). The orient reply
 includes the managed-cycle section. Caps are the largest integer that is at most 60% or 75%

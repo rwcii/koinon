@@ -60,7 +60,7 @@ func TestMonitorOmitsEmptyMembers(t *testing.T) {
 		{"action": "list"},
 		{"action": "stop", "kind": "team"},
 		{"action": "start", "kind": "pr", "repo": "owner/repo", "pr": 1},
-		{"action": "start", "kind": "team", "members": []string{"alice"}},
+		{"action": "start", "kind": "team", "members": []string{"alice"}, "kinds": []string{"permission_prompt"}},
 	}
 	for _, args := range calls {
 		got, isErr := h.tool("monitor", args, map[string]any{"threadId": "synthetic-thread"})
@@ -77,6 +77,12 @@ func TestMonitorOmitsEmptyMembers(t *testing.T) {
 		if _, ok := body["members"]; ok {
 			t.Fatalf("call %d sent members: %s", i, body["members"])
 		}
+		if _, ok := body["kinds"]; ok {
+			t.Fatalf("call %d sent kinds: %s", i, body["kinds"])
+		}
+	}
+	if string(bodies[3]["kinds"]) != `["permission_prompt"]` {
+		t.Fatalf("call 3 kinds: %s", bodies[3]["kinds"])
 	}
 	got := string(bodies[3]["members"])
 	if got != `["alice"]` {
