@@ -551,13 +551,49 @@ func TestClassifyGrokPaneDetectsAutoReviewDialogs(t *testing.T) {
 		"  2/4:select  │  Tab:next option  │  Ctrl+f:expand  │  Ctrl+c:cancel  │  Esc:scrollback",
 	}, "\n")
 
+	wrapped80x24Menu5 := strings.Join([]string{
+		"  ┃",
+		"  ┃  ›  Run synthetic 80-column command",
+		"  ┃  │ gh pr comment 456 --body-file /tmp/synthetic.md",
+		"  ┃  … Ctrl+F to expand",
+		"  ┃  Auto-review blocked this action.",
+		"  ┃",
+		"  ┃  1 (●) Yes, proceed",
+		"  ┃  2 (○) Yes, allow for this session",
+		"  ┃  3 (○) No, reject (type to add feedback)",
+		"  ┃  4 (○) Never allow: gh pr comment",
+		"  ┃  5 (○) Cancel",
+		"  ┃",
+		"",
+		"  1-5:select  │  Tab:next option  │  ←/→:scope  │  Ctrl+f:expand  │",
+		"  Ctrl+c:cancel  │  Esc:scrollback",
+	}, "\n")
+
+	wrappedRulePrompt := strings.Join([]string{
+		"  ┃",
+		"  ┃  ›  Write timestamped handoff and progress note",
+		"  ┃  │ set -euo pipefail",
+		"  ┃  … Ctrl+F to expand",
+		"  ┃  A permission rule asks before this action.",
+		"  ┃",
+		"  ┃  2 (●) Yes, proceed",
+		"  ┃  3 (○) No, reject (type to add feedback)",
+		"  ┃    (○) Yes, and don't ask again for anything (always-approve mode)",
+		"  ┃",
+		"",
+		"  2/3:select  │  Tab:next option  │  Ctrl+f:expand  │",
+		"  Ctrl+c:cancel  │  Esc:scrollback",
+	}, "\n")
+
 	for name, tc := range map[string]struct {
 		raw      string
 		wantOpts []string
 		wantCmd  string
 	}{
-		"blocked-3-options":      {blocked3, []string{"2", "3"}, "gh pr comment 123"},
-		"cant-approve-4-options": {cantApprove4, []string{"2", "3", "4"}, "git push -u origin feat/synthetic"},
+		"blocked-3-options":         {blocked3, []string{"2", "3"}, "gh pr comment 123"},
+		"cant-approve-4-options":    {cantApprove4, []string{"2", "3", "4"}, "git push -u origin feat/synthetic"},
+		"wrapped-80x24-5-options":   {wrapped80x24Menu5, []string{"1", "2", "3", "4", "5"}, "gh pr comment 456"},
+		"wrapped-permission-rule-3": {wrappedRulePrompt, []string{"2", "3"}, "Write timestamped handoff"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			dlg := grokDialog(readCodexScreen(tc.raw))
