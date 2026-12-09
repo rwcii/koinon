@@ -121,6 +121,23 @@ func TestDescriptionEscaping(t *testing.T) {
 		t.Fatalf("single quote parsing: %s %s %v", name, desc, err)
 	}
 }
+func TestDescriptionKeepsLoadPhrase(t *testing.T) {
+	root := t.TempDir()
+	desc := "Load the `alpha` skill for fixture tasks."
+	skill(t, root, "alpha", desc)
+	run(t, root, false)
+	text := get(t, root, ".opencode/commands/alpha.md")
+	quoted, _ := json.Marshal(desc)
+	if !strings.Contains(text, "description: "+string(quoted)) {
+		t.Fatalf("description changed:\n%s", text)
+	}
+	if !strings.Contains(text, "Load the `koinon-alpha` skill with the skill tool") {
+		t.Fatalf("body:\n%s", text)
+	}
+	if strings.Count(text, "Load the `alpha` skill") != 1 {
+		t.Fatalf("bare load phrase:\n%s", text)
+	}
+}
 func TestLegacyMigration(t *testing.T) {
 	root := t.TempDir()
 	for _, name := range legacyNames {

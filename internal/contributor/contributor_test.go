@@ -36,6 +36,28 @@ func read(t *testing.T, name string) string {
 	return string(b)
 }
 
+func discoverySymlinkLines(out string) []string {
+	var links []string
+	for _, line := range strings.Split(out, "\n") {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "120000 ") {
+			links = append(links, line)
+		}
+	}
+	return links
+}
+
+func TestDiscoveryLinkCheckAllowsDirectories(t *testing.T) {
+	dir := "040000 tree abcdef\t.agents/skills\n"
+	if len(discoverySymlinkLines(dir)) != 0 {
+		t.Fatal("directory rejected")
+	}
+	got := discoverySymlinkLines(dir + "120000 blob abcdef\t.claude/skills\n")
+	if len(got) != 1 || !strings.Contains(got[0], ".claude/skills") {
+		t.Fatalf("%q", got)
+	}
+}
+
 func TestSharedSkillsAndGuidance(t *testing.T) {
 	cmd := exec.Command("git", "ls-tree", "HEAD", "--", ".claude/skills", ".agents/skills", ".codex/skills")
 	cmd.Dir = root(t)
@@ -43,8 +65,8 @@ func TestSharedSkillsAndGuidance(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.TrimSpace(string(out)) != "" {
-		t.Fatalf("discovery links are committed:\n%s", out)
+	if links := discoverySymlinkLines(string(out)); len(links) != 0 {
+		t.Fatalf("discovery links are committed:\n%s", strings.Join(links, "\n"))
 	}
 	entries, err := os.ReadDir(filepath.Join(root(t), "agents/skills"))
 	if err != nil {

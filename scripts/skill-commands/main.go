@@ -2,7 +2,7 @@
 package main
 
 import (
-	"bytes"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -45,9 +45,8 @@ func template(name string) string {
 	return "Load the `" + skillmeta.InstalledEntryName(name) + "` skill with the skill tool and follow it exactly. $ARGUMENTS\n"
 }
 func wrapper(name, desc string) []byte {
-	return bytes.Replace(skillmeta.CommandWrapper(name, desc),
-		[]byte("Load the `"+name+"` skill"),
-		[]byte("Load the `"+skillmeta.InstalledEntryName(name)+"` skill"), 1)
+	quoted, _ := json.Marshal(desc)
+	return []byte("---\ndescription: " + string(quoted) + "\n---\n" + marker + "\n" + template(name))
 }
 func owned(name string, data []byte) bool {
 	text := string(data)
