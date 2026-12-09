@@ -60,8 +60,8 @@ handoff cells use the installed `koinon-handoff` skill as a slash command.
 | DeepSeek | no pane command (`koinon install` writes `koinon-pickup` only) | a new harness session created by the managed cycle (no pane command; do not type a reset) | `/koinon-pickup`, sent by the managed cycle as the new session's prompt |
 
 `koinon install` writes the `koinon-` entries for the person; a project that adopted its own
-`handoff` or `pickup` can use that name instead. The guide's Team operations section has the
-runnable steps.
+`handoff` or `pickup` can use that name instead. The Team operations section
+(`koinon guide --agent FAMILY --section team`) has the runnable steps.
 
 Send the bare command, with no added text: extra prose costs tokens and can make the agent
 refuse. After each Enter, capture the pane and validate that the agent received the command

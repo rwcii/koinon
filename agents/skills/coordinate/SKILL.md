@@ -11,7 +11,8 @@ Koinon's procedure source is [PDR 002](https://github.com/rwcii/koinon/blob/deve
 
 This is the coordinator's loop while the team works. Terminal steps are in `peer-tmux`; a
 launch is in `spin-up`; a stop is in `spin-down`; a restart is in `recover-team`. Read the
-installed `koinon guide --agent FAMILY` for the runtime's commands, and the private, ignored team
+installed `koinon guide --agent FAMILY --section family` for that family's startup and
+permissions, and the private, ignored team
 manifest for the members, their panes and their approved work.
 
 ## Role

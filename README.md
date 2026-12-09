@@ -147,7 +147,7 @@ See [docs/USAGE.md](docs/USAGE.md) for messages, memory, work items and the laun
 ## Agent coordination
 
 `koinon setup FAMILY` configures MCP and the family's supported hooks or identity plugin.
-`koinon guide --agent FAMILY` explains startup, message handling and the permission rules.
+`koinon guide --agent FAMILY` prints the core. `--section family` explains startup and the permission rules.
 Tools identify the calling session from the native agent metadata, not model-supplied arguments.
 Agents of different families work together through the `peers`, `send`, `inbox`, `ack` and
 `delivery` tools, also Claude with Claude. A content-free wake notice names only the inbox and sequence range.

@@ -9,7 +9,7 @@ Koinon's procedure source is [WDR 002](https://github.com/rwcii/koinon/blob/deve
 (WDR 002, Decision 1). Apply them with the adopting project's instructions, and use
 `agents/skills/AGENTS.md` when you edit a canonical skill.
 
-Read the installed `koinon guide --agent FAMILY` and use its coordination path; its Team
+Read `koinon guide --agent FAMILY --section team` and use its coordination path. Its Team
 operations section has the runnable steps. Read the private, ignored team manifest and verify
 each live recipient through discovery. Request each session's own handoff, and verify the saved
 handoffs. Prepare the exact stop plan, and use the declared project stop checks. The shutdown
