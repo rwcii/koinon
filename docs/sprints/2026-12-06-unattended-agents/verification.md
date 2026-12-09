@@ -18,8 +18,9 @@ Each chunk adds its measurement and its live check here.
 
 Measured by `go test ./internal/contributor/ -run TestTokenLoadBudgets -count=1` on this
 computer (Linux, Go 1.26.6) on 2026-12-09. The base is develop
-`3a81441369cbcb9f1bc0b660c7e4353010c44300`. Re-run that test at the commit that
-contains these counts to reproduce them. The branch name is not the measurement.
+`3a81441369cbcb9f1bc0b660c7e4353010c44300`. The head counts are the guide,
+instructions and tool text in `58ff44b85b72323f58203143e1a2a3630f8bae59`.
+Re-run that test at that commit to reproduce them.
 The four-part load is the default guide, the initialize instructions, the tool-list
 JSON and the installed skill-listing stubs.
 
