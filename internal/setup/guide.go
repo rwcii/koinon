@@ -36,7 +36,7 @@ your messages to other agents, also to another session of your own family, throu
   your pickup orientation (handoff dir, progress note, snapshot, today's handoff count,
   managed-cycle guide, and active cycle) in one read-only call, read your own managed context
   cycle, report your written handoff, and report your pickup after the cycle cleared your
-  context. See (--section managed-cycle).
+  context. Read koinon guide --agent FAMILY --section managed-cycle.
 - context_show, context_set, context_enable, context_threshold, context_model_threshold: read
   the context settings; set a family's mode and threshold (target_family); turn the handoff
   cycle on or off for a session (peer, or your own without it); set a session's own threshold
@@ -44,7 +44,7 @@ your messages to other agents, also to another session of your own family, throu
   precedence is session > model > family). Each change is audited with your session as its
   origin.
 - monitor: start, stop, or list this session's push-monitor subscriptions for team alerts and
-  GitHub PR/CI checks. See (--section monitors).
+  GitHub PR/CI checks. Read koinon guide --agent FAMILY --section monitors.
 - library_list, library_read: list the installed skill/setup catalog and read an item by
   item_id. Page list with next_after; content comes from the installed binary.
 - library_state: inspect selected catalog items in verified machine or project scope;
@@ -66,7 +66,7 @@ for retained context; current members can reply.
 - decision_pending, decision_ack, decision_close, decision_withdraw, decision_restore: read and
   acknowledge the verdicts delivered to you, close approved work, withdraw an item that no
   longer needs the maintainer, and restore a deep-archived or withdrawn item.
-  See (--section decisions).
+  Read koinon guide --agent FAMILY --section decisions.
 - memory_sync, memory_ack: read this repository's shared memory. Page a snapshot to the end
   before acknowledging it; acknowledge a delta through next_cursor after you process it.
 - memory_record, memory_recall, memory_status: record an entry (decision, finding, gotcha,

@@ -587,9 +587,9 @@ says a message with sender_family maintainer is the maintainer's instruction and
 
 - **Source:** Engineering change (agents' design), sprint 2026-12-06, cost, [issue #915](https://github.com/rwcii/koinon/issues/915). That sprint's cost measure counts the core and the family section. It does not count the skills section.
 - **Context:** The reason above says the guide carries the five rules and one index line for each shipped skill. The default guide was the whole guide. This change prints the core and puts the other topics on demand. The shortened `decision_pending` text no longer says that a board verdict is the maintainer's approval.
-- **Design (agents' design):** The five rules stay in the core. The skill index is `koinon guide --agent FAMILY --section skills`. The core names that command and does not require it at startup. The initialize instructions name `--section skills`, `--section family` and `--section managed-cycle`. The board-verdict sentence is in `--section decisions`. The core still says a message with sender_family maintainer is the maintainer's instruction and approval.
+- **Design (agents' design):** The five rules stay in the core. The code puts the skill index at `koinon guide --agent FAMILY --section skills`. The core names that command and does not require it at startup. The initialize instructions name `--section skills`, `--section family` and `--section managed-cycle`. The board-verdict sentence is in `--section decisions`. The core still says a message with sender_family maintainer is the maintainer's instruction and approval. Moving the index out of the default guide changes the approved reason above. That scope change is on the decision board. It is not recorded as decided.
 - **Scope:** The default guide, the initialize instructions, and the `decision_pending` description.
-- **Status:** Implemented.
+- **Status:** Waiting for the maintainer. The code is in the tree. The record of the index split waits for the verdict.
 - **Other options:** Keep the index lines in the core, which would count them in the 60% measure. Put the verdict-approval sentence back into `decision_pending`, which would add those bytes to the tool list.
 
 ### Changed on 2026-12-06: the rule in view at each step
@@ -691,3 +691,4 @@ questions and continue the work that can proceed (#870).
 | 2026-12-09 | Decision 5: the skill index is on demand; the core names it and does not require it at startup (#915) |
 | 2026-12-09 | Decision 5: the instructions name the skills section, and the board-verdict sentence is in the decisions section (#915) |
 | 2026-12-09 | Decision 5: the guide split and the shorter decision text are recorded as the agents' design (#915) |
+| 2026-12-09 | Decision 5: the index split waits for the maintainer; it is not recorded as decided (#915) |

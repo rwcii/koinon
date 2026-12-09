@@ -9,4 +9,4 @@ peer-tmux
 - CONTRIBUTING.md
 
 ## Extra repository checks
-Read koinon guide --agent FAMILY --section naming for the native session selection and socket paths, and koinon guide --agent FAMILY --section team for the launcher steps.
+Read koinon guide --agent FAMILY --section naming for the native session selection and socket paths, and koinon guide --agent FAMILY --section team for the launcher steps. On an older binary, --section naming and --section team are refused; read koinon guide --agent FAMILY.

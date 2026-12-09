@@ -285,7 +285,7 @@ to restore one tracked regular file from a full local commit hash, including the
 Both path operands are relative to the review checkout root. For the Antigravity allow
 rules, unquoted paths use letters, digits, `.`, `_`, `/` and `-`. Single-quote paths with
 other characters, except that a literal single quote or line break is outside the allow rule.
-The installed Antigravity guide prints the opt-in session settings for these commands.
+`koinon guide --agent agy --section review-checkouts` prints the opt-in session settings for these commands.
 
 Keep the review report and needed files outside the checkout before cleanup. After `apply`
 or `checkout`, remove review-created patch and scratch files you no longer need, including
