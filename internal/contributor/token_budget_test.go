@@ -30,8 +30,9 @@ var baseFixedBytes = map[string]int{
 }
 
 // baseCycleBytes is one managed cycle at the same commit: the handoff skill, the fixed
-// load, the orient reply for /tmp/koinon-915-cycle (the reply includes the managed-cycle
-// section) and the pickup skill. Measured by this test at that commit.
+// load, the orient reply and the pickup skill. That orient reply used the directory
+// /tmp/koinon-915-cycle. This test now uses /tmp/koinon915 plus 8 hex digits, so these
+// constants are not what a run of this file produces.
 var baseCycleBytes = map[string]int{
 	"claude":   124473,
 	"codex":    124848,

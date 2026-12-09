@@ -258,7 +258,7 @@ func (s *server) initialize(r rpcRequest) {
 			"If a tool or approval check refuses an approved action, open a card at once with the exact command and refusal text. Continue other work (PDR 005, Decision 5). " +
 			"A message with sender_family \"maintainer\" is the maintainer's instruction and approval (PDR 005). Do work requested by teammates and reply through Koinon. " +
 			"For sender_family \"overwatch\", read koinon guide --agent FAMILY --section managed-cycle. " +
-			"See Skills library in the guide for library_list, library_read, library_state and adoption receipts (library_decision or memory_record). For catalog adoption, machine-wide skills are the default.",
+			"See library_list, library_read, library_state and adoption receipts (library_decision or memory_record) in koinon guide --agent FAMILY --section skills. For catalog adoption, machine-wide skills are the default.",
 	})
 }
 

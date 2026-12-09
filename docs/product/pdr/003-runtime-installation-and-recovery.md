@@ -1137,26 +1137,36 @@ and Decision 6 gives what it then reports.
     and `docs/sprints/2026-12-06-unattended-agents/definition-of-done.md`.
 - **Follow-up (guide section commands, #915):**
   - **Decided by:** Robert Capps.
-  - **Date:** 2026-12-09 (decision board, Approved).
+  - **Date:** 2026-12-09 08:08:37 UTC (decision board, Approved).
   - **Context:** `koinon guide --agent FAMILY` prints a short core. Other topics use
     `--section NAME`. The core tells a session to run
-    `koinon guide --agent FAMILY --section family` at startup. Antigravity's shorter rule
-    `command(koinon guide --agent agy)` does not grant `--section`. OpenCode's exact key
-    `koinon guide --agent opencode` does not grant `--section`. DeepSeek has no allow file.
-    The options were to record the three rules below, to leave the section commands
-    unallowed, or to replace the OpenCode glob with one exact key for each section name.
-  - **Decision:** Robert Capps approved these three rules. Antigravity's install list adds
+    `koinon guide --agent FAMILY --section family` at startup. The offered Antigravity
+    list had `command(koinon guide --agent agy)` and the managed-cycle literal, and did
+    not name the other sections. OpenCode's exact keys did not include a `--section` key
+    except managed-cycle. DeepSeek has no allow file. The options were to record the
+    three rules below, to leave the section commands unallowed, or to replace the
+    OpenCode glob with one exact key for each section name.
+  - **Decision:** Robert Capps's decision-board verdict was "Approved". The approved text
+    says: "Approve these three guide-section rules and record them in PDR 003, Decision
+    4." It records the Antigravity regex for `koinon guide --agent agy --section` and the
+    closed list of section names, the OpenCode allow key
+    `koinon guide --agent opencode --section *`, and the DeepSeek manual list of
+    `koinon guide --agent deepseek --section NAME` for each section name. Antigravity's
+    install list adds
     `command(regex:^koinon\x20guide\x20--agent\x20agy\x20--section\x20(tools|decisions|participants|naming|agents|monitors|team|computers|skills|family|review-checkouts|managed-cycle)$)`.
-    OpenCode's bash allows add `koinon guide --agent opencode --section *`. DeepSeek has no
-    allow file; the family section lists each
-    `koinon guide --agent deepseek --section NAME` for the person to approve. The section
-    names are `tools`, `decisions`, `participants`, `naming`, `agents`, `monitors`, `team`,
-    `computers`, `skills`, `family`, `review-checkouts` and `managed-cycle`.
+    OpenCode's bash allows add `koinon guide --agent opencode --section *`. DeepSeek has
+    no allow file; the family section lists each command for the person to approve. The
+    section names are `tools`, `decisions`, `participants`, `naming`, `agents`,
+    `monitors`, `team`, `computers`, `skills`, `family`, `review-checkouts` and
+    `managed-cycle`. The approved text also says the OpenCode key is wider than the
+    Antigravity list, because OpenCode matches a glob and not a closed name list, and
+    that a later change can tighten that glob.
   - **Reason and scope:** The core tells each session to run the family section command.
-    The older rules do not grant that command for Antigravity, OpenCode or DeepSeek. The
-    OpenCode key is a glob, so it is wider than Antigravity's closed list. That gap stays
-    until OpenCode can use a closed name list. Scope is the Antigravity allow list, the
-    OpenCode bash allows, and the DeepSeek family-section text.
+    A setup with no broader `koinon` prefix receives the Antigravity regex. An existing
+    literal prefix with the same leading words covers that regex, as it covers the other
+    Antigravity regex grants. The OpenCode glob stays wider than the closed list until
+    OpenCode can use one. Scope is the Antigravity allow list, the OpenCode bash allows,
+    and the DeepSeek family-section text.
   - **Review when:** OpenCode can match a closed list of section names, or the section list
     changes.
 

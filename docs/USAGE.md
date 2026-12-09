@@ -47,7 +47,8 @@ At each MCP connection, the instructions tell agents to read `koinon guide --age
 at session start, put maintainer questions and requests on the decision board, and continue
 work that can proceed. That command prints the core guide. A section is
 `koinon guide --agent FAMILY --section NAME`. The skills section lists when to use each
-shipped skill (PDR 005, Decision 5). The instructions and guide both point to the catalog.
+shipped skill (PDR 005, Decision 5). The instructions and the core guide both point to
+`koinon guide --agent FAMILY --section skills` for the catalog.
 Machine-wide skills are the recommended default; project-local adoption is an explicit
 alternative. Destination metadata includes native discovery evidence and identifies
 unverified support. List/read inspect no installed files and report no present, missing,

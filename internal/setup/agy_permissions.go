@@ -240,6 +240,9 @@ func agyCoveringRules(rule string) []string {
 				return agyPrefixes(grant.command, true)
 			}
 		}
+		if rule == agyGuideSectionRule() {
+			return agyPrefixes("koinon guide --agent agy --section", true)
+		}
 		return []string{"command(*)"}
 	}
 	return agyPrefixes(command, false)

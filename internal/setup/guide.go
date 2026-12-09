@@ -847,6 +847,9 @@ This is the core guide. Read a section when you need it:
 Sections: tools, decisions, participants, naming, agents, monitors, team, computers, skills,
 family, review-checkouts, managed-cycle.
 
+The skills section names the catalog: library_list, library_read, library_state and adoption
+receipts. Read it with koinon guide --agent FAMILY --section skills.
+
 At startup, and after a manual reset, read the family section. It has this family's
 startup steps and recommended permissions:
 

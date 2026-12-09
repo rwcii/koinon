@@ -471,7 +471,7 @@ paths with other characters. The allow rules do not cover a path with a single q
 line break. See the review checkout workflow in [Usage](USAGE.md#review-checkouts).
 
 To opt into review-session permissions, copy the Session-only review permissions JSON
-from `koinon guide --agent agy` to a private settings file and load it with `--settings`.
+from `koinon guide --agent agy --section review-checkouts` to a private settings file and load it with `--settings`.
 The JSON includes all four scoped allows and six deny prefixes. The prefixes deny every
 `git -C DIR ...` and raw `git diff` call in that session, including read-only comparisons
 and `git diff --check`. Use `git show`, `git diff-tree` or a saved diff from the workspace. See
