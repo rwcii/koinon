@@ -19,21 +19,21 @@ Each chunk adds its measurement and its live check here.
 Measured by `go test ./internal/contributor/ -run TestTokenLoadBudgets -count=1` on this
 computer (Linux, Go 1.26.6) on 2026-12-09. The base is develop
 `3a81441369cbcb9f1bc0b660c7e4353010c44300`. The head counts are the guide,
-instructions and tool text in `58ff44b85b72323f58203143e1a2a3630f8bae59`.
+instructions and tool text in `729b20cc39535b9ab34b8763159be143e8c0cb65`.
 Re-run that test at that commit to reproduce them.
 The four-part load is the default guide, the initialize instructions, the tool-list
 JSON and the installed skill-listing stubs.
 
 | Family | Base fixed | 60% cap | Head fixed | Base cycle | 75% cap | Head cycle |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| claude | 104443 | 62665 | 57023 | 124473 | 93354 | 77473 |
-| codex | 104818 | 62890 | 57023 | 124848 | 93636 | 77473 |
-| agy | 105548 | 63328 | 57023 | 125578 | 94183 | 77473 |
-| opencode | 103129 | 61877 | 57023 | 123159 | 92369 | 77473 |
-| grok | 103649 | 62189 | 57023 | 123679 | 92759 | 77473 |
-| deepseek | 104687 | 62812 | 57023 | 125677 | 94257 | 78477 |
+| claude | 104443 | 62665 | 57202 | 124473 | 93354 | 77652 |
+| codex | 104818 | 62890 | 57202 | 124848 | 93636 | 77652 |
+| agy | 105548 | 63328 | 57202 | 125578 | 94183 | 77652 |
+| opencode | 103129 | 61877 | 57202 | 123159 | 92369 | 77652 |
+| grok | 103649 | 62189 | 57202 | 123679 | 92759 | 77652 |
+| deepseek | 104687 | 62812 | 57202 | 125677 | 94257 | 78656 |
 
-Head parts, every family: guide 2088. Instructions, tool-list JSON and skill listings together are 54935. The core keeps the five PDR 005 rules, tells a session to read `--section family` at startup, and the withdraw and review tool text names a later session of the author's participant.
+Head parts, every family: guide 2251. Instructions, tool-list JSON and skill listings together are 54951. The core keeps the five PDR 005 rules, tells a session to read `--section family` at startup and `--section skills` for the catalog, and the withdraw and review tool text names a later session of the author's participant.
 The cycle is the handoff skill (7650), that fixed load, the orient reply for a synthetic
 handoff directory (4615, or 5619 for DeepSeek) and the pickup skill (8185). The orient reply
 includes the managed-cycle section. The directory name is `/tmp/koinon915` plus 8 hex
