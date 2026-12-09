@@ -3,7 +3,7 @@ pdr: "002"
 title: "Native Wake and Terminal Interaction"
 status: draft
 created: "2026-10-12"
-updated: "2026-12-07"
+updated: "2026-12-08"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -172,11 +172,10 @@ sends an `unsent_input` alert to subscribed team monitors (#932). `delivery` sho
   `chunks/04-grok.md`) and matching existing `failed` delivery behavior (`failUnhandledQuery`
   in `internal/core/wake.go`).
 - **Design and reason:**
-  1. **Dimmed ghost-suggestion and idle placeholder check:** `grokIdle` captures the pane with
-     ANSI attributes (`capture-pane -p -e`) and treats a dimmed (SGR-2) ghost suggestion under
-     `Tab/→:accept suggestion` or Grok Build's idle `Build anything` placeholder (#986) — both
-     with no `Enter:send` or `Enter:queue` in the footer and not a Koinon wake notice — as an
-     empty box; typed drafts are always treated as busy.
+  1. **Dimmed ghost-suggestion check:** `grokIdle` captures the pane with ANSI attributes
+     (`capture-pane -p -e`) and treats a dimmed (SGR-2) ghost suggestion under
+     `Tab/→:accept suggestion` (with no `Enter:send` or `Enter:queue` in the footer and not a
+     Koinon wake notice) as an empty box; typed drafts are always treated as busy.
   2. **Failed adapter delivery recording:** `deliverWake`, `submitWake`, and `recordWake` in
      `internal/core/wake.go` accept `failed` adapter results, record `delivery_reason`, clear
      `wake_next_at` (matching `failUnhandledQuery` so automatic wakes stop until the
@@ -184,6 +183,21 @@ sends an `unsent_input` alert to subscribed team monitors (#932). `delivery` sho
      at least one row was updated. Scope is `internal/core/wake_grok.go` and
      `internal/core/wake.go` (including `failed` adapter recording for any family that returns
      it).
+
+**Grok Build `Build anything` idle placeholder check (#986 — agents' design).**
+
+- **Status and source:** In force. No maintainer decision found; agents' design for bug #986
+  observed during the 2026-12-06 sprint.
+- **Design and reason:** Grok Build shows the literal placeholder `Build anything` in an empty
+  composer (sometimes undimmed depending on terminal theme/styling), without `Enter:send` or
+  `Enter:queue` in the footer; any real typed draft displays `Enter:send` (or `Enter:queue`
+  during a turn). Options considered were requiring specific extra footer hints (such as
+  `Ctrl+e:expand thinking` or `Space:prompt`, which vary by screen state) or treating an exact
+  `Build anything` match with neither `Enter:send` nor `Enter:queue` (and not a Koinon wake
+  notice) as empty. Treating the exact placeholder without a submit bar as empty avoids false
+  `receiver_busy` stalls while keeping every typed draft protected. Scope is
+  `internal/core/wake_grok.go`, `internal/core/wake_grok_test.go`, `PROTOCOL.md`, and
+  `CHANGELOG.md`.
 
 **Signal-driven wake loop with 60-second idle fallback (#959 — agents' design).**
 
