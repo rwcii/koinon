@@ -43,7 +43,7 @@ func TestPermissionRecommendationsCoverRegisteredTools(t *testing.T) {
 	for family := range launcher.Families {
 		t.Run(family, func(t *testing.T) {
 			var guide bytes.Buffer
-			if err := setup.Guide(family, &guide); err != nil {
+			if err := setup.GuideSection(family, "family", &guide); err != nil {
 				t.Fatal(err)
 			}
 			text := guide.String()

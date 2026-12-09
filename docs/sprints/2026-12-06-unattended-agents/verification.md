@@ -14,6 +14,28 @@
 
 Each chunk adds its measurement and its live check here.
 
+### Chunk 08 — Token load (#915)
+
+Measured by `go test ./internal/contributor/ -run TestTokenLoadBudgets` on this computer.
+The base is develop `3a81441369cbcb9f1bc0b660c7e4353010c44300`. The head is
+`fix/915-token-load`. The four-part load is the default guide, the initialize
+instructions, the tool-list JSON and the installed skill-listing stubs.
+
+| Family | Base fixed | 60% cap | Head fixed | Base cycle | 75% cap | Head cycle |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| claude | 104443 | 62665 | 55835 | 124473 | 93354 | 76231 |
+| codex | 104818 | 62890 | 55835 | 124848 | 93636 | 76231 |
+| agy | 105548 | 63328 | 55835 | 125578 | 94183 | 76231 |
+| opencode | 103129 | 61877 | 55835 | 123159 | 92369 | 76231 |
+| grok | 103649 | 62189 | 55835 | 123679 | 92759 | 76231 |
+| deepseek | 104687 | 62812 | 55835 | 125677 | 94257 | 77235 |
+
+Head parts, every family: guide 1512, instructions 1143, tools 41909, skill listings 11271.
+The cycle is the handoff skill (7650), that fixed load, the orient reply for a synthetic
+handoff directory (4612, or 5616 for DeepSeek) and the pickup skill (8134). The orient reply
+includes the managed-cycle section. Caps are the largest integer that is at most 60% or 75%
+of the base. The test fails when `head * 100` exceeds `base * 60` or `base * 75`.
+
 ### Chunk 04 — Grok runs alone (#932, #953, #954, 2026-12-07)
 
 #### #953 Grok instruction-source check (`grok 1.0.104`)

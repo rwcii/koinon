@@ -18,7 +18,7 @@ func TestGuideAndVerdictGiveTheSameRecordCondition(t *testing.T) {
 		t.Fatal("verdict instruction omits the condition for a decision record")
 	}
 	var guide bytes.Buffer
-	if err := setup.Guide("codex", &guide); err != nil {
+	if err := setup.GuideSection("codex", "decisions", &guide); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(guide.String(), "When a "+condition) {

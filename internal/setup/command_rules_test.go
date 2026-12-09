@@ -260,14 +260,10 @@ func TestGuideAndSkillCommandsMatchInstalledRules(t *testing.T) {
 	for _, family := range core.SupportedFamilies() {
 		t.Run(family, func(t *testing.T) {
 			var guide strings.Builder
-			if err := Guide(family, &guide); err != nil {
+			if err := writeAllGuideSections(family, &guide); err != nil {
 				t.Fatal(err)
 			}
-			cycle := &strings.Builder{}
-			if err := GuideSection(family, "managed-cycle", cycle); err != nil {
-				t.Fatal(err)
-			}
-			texts := map[string]string{"guide": guide.String() + cycle.String()}
+			texts := map[string]string{"guide": guide.String()}
 			for _, path := range skills {
 				raw, err := os.ReadFile(path)
 				if err != nil {

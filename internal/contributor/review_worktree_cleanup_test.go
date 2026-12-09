@@ -63,7 +63,7 @@ func TestReviewWorktreeCleanup(t *testing.T) {
 	}
 	for family := range map[string]bool{"claude": true, "codex": true, "agy": true, "opencode": true, "grok": true, "deepseek": true} {
 		var guide strings.Builder
-		if err := setup.Guide(family, &guide); err != nil {
+		if err := setup.GuideSection(family, "review-checkouts", &guide); err != nil {
 			t.Fatal(err)
 		}
 		text := guide.String()

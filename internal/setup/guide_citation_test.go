@@ -11,7 +11,7 @@ import (
 func TestGuideLeavesDecisionCitationToTheProject(t *testing.T) {
 	for family := range guideFamily {
 		var out bytes.Buffer
-		if err := Guide(family, &out); err != nil {
+		if err := GuideSection(family, "decisions", &out); err != nil {
 			t.Fatal(err)
 		}
 		text := out.String()
@@ -35,7 +35,7 @@ func TestGuideLeavesDecisionCitationToTheProject(t *testing.T) {
 
 func TestAgyGuideDocumentsCompoundCommandLimit(t *testing.T) {
 	var out bytes.Buffer
-	if err := Guide("agy", &out); err != nil {
+	if err := GuideSection("agy", "family", &out); err != nil {
 		t.Fatal(err)
 	}
 	flat := strings.Join(strings.Fields(out.String()), " ")

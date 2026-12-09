@@ -198,7 +198,8 @@ The binary holds a catalog of portable skills (`library_list`, `library_read`,
 they are on the computer: for example
 `koinon-spin-up`, `koinon-coordinate` and `koinon-spin-down` start, run and stop a team, and
 `koinon-handoff`, `koinon-pickup`, `koinon-check`, `koinon-ship`, `koinon-sprint` and
-`koinon-release` carry the work from a plan to a release. Each skill reads the project's own
+`koinon-release` carry the work from a plan to a release. Each skill is listed once under
+that name. Each skill reads the project's own
 facts from `.koinon/skills/NAME.md`. The [skills README](agents/skills/README.md) lists them all
 ([PDR 008](docs/product/pdr/008-portable-skills-explicit-adoption.md)).
 

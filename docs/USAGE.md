@@ -45,8 +45,9 @@ for the other commands.
 
 At each MCP connection, the instructions tell agents to read `koinon guide --agent FAMILY`
 at session start, put maintainer questions and requests on the decision board, and continue
-work that can proceed. The guide lists when to use each shipped skill (PDR 005, Decision 5).
-The instructions and guide both point to the catalog.
+work that can proceed. That command prints the core guide. A section is
+`koinon guide --agent FAMILY --section NAME`. The skills section lists when to use each
+shipped skill (PDR 005, Decision 5). The instructions and guide both point to the catalog.
 Machine-wide skills are the recommended default; project-local adoption is an explicit
 alternative. Destination metadata includes native discovery evidence and identifies
 unverified support. List/read inspect no installed files and report no present, missing,
@@ -69,7 +70,7 @@ item, so the procedure is the installed release's, and the procedure reads this 
 facts from `.koinon/skills/NAME.md`; give a project its own start checks, stop checks or
 manifest path there. The runnable steps, such as the launch command, first-run prompts and
 the stop and recovery steps, are in the Team operations section of
-`koinon guide --agent FAMILY`. A project's own skill of the bare name stays as it is
+`koinon guide --agent FAMILY --section team`. A project's own skill of the bare name stays as it is
 (PDR 008, Decision 2).
 
 ### Inspect and adopt an item
@@ -451,7 +452,7 @@ paged with `--after`) and `decision_get` (`--reference REF`). For a local state 
 
 ### Write and read cards
 
-Use the card form in the guide's Decisions section (`koinon guide --agent FAMILY`) and write
+Use the card form in the guide's Decisions section (`koinon guide --agent FAMILY --section decisions`) and write
 card prose in ASD-STE100; context, recommendation and agent text are Markdown, and
 terminal-copy commands are printable ASCII. The `decision_create` and `decision_edit` field
 text gives the form at each write, and the reply has `form_notes` when a decision card does

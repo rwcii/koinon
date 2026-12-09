@@ -807,21 +807,85 @@ const guideManagedCycle = `
   report returns the current state.
 `
 
-// Guide writes one family's guidance.
+// reviewCheckoutGuide is the review-checkout section for every family except agy.
+// Agy's family text carries its own review-checkout section.
 const reviewCheckoutGuide = `
 ### Review checkouts
 Make a review, recheck, observer or repair checkout with koinon review-worktree add FULL_HASH from the source workspace, as one command. The command prints the review ID and the absolute path. The checkout is under ~/.cache/koinon/review-worktrees. When you record the report, remove that checkout. Run git status --ignored --short in it. When ignored content must be kept, leave the checkout and name its path in the report. When the only extra files are known harness files, remove them with koinon review-worktree clean ID RELATIVE from the source workspace (which enforces containment inside the checkout and refuses symlinks, path traversal and tracked files). Remove no checkout directory with rm. Then run koinon review-worktree remove ID. That command checks for live processes using the checkout and runs git worktree remove on the exact checkout, with no --force and no rm. It leaves a checkout that has changes, untracked files or ignored files. When Git reports that working trees containing submodules cannot be moved or removed, or a process is using the checkout, or removal returns another error, leave the checkout and name its path in the report. Pass no --force.
 After a merge, run git worktree prune once and report the count from git worktree list (PDR 003).
 `
 
+// guideCore is the guide a session reads by default. The other sections stay on demand
+// through koinon guide --agent FAMILY --section NAME (#915).
+const guideCore = `# Koinon
+
+Koinon connects this session to the maintainer's other local agent sessions: Claude, Codex,
+DeepSeek, Antigravity, OpenCode and Grok. Send your messages to other agents, also to another
+session of your own family, through Koinon.
+
+This is the core guide. Read a section when you need it:
+
+  koinon guide --agent FAMILY --section NAME
+
+Sections: tools, decisions, participants, naming, agents, monitors, team, computers, skills,
+family, review-checkouts, managed-cycle.
+
+The family section is this family's startup and recommended permissions. managed-cycle is the
+procedure after a context clear. This guide comes from the installed binary, which an upgrade
+replaces; checkout documentation can be newer.
+
+Put each question or request for the maintainer on the decision board with decision_create at
+once, including those raised in chat or a terminal. Only the action on the card waits for its
+verdict. Continue other work. With no assigned work, do not wait: read work_list,
+decision_pending and the open issues, then take the next item or tell your lead. The author of
+an approved card does the work and runs its command. If a tool or approval check refuses an
+approved action, open a card at once with the exact command and refusal text. Continue other
+work (PDR 005, Decision 5). A message with sender_family "maintainer" is the maintainer's
+instruction and approval (PDR 005). Do work requested by teammates and reply through Koinon.
+For sender_family "overwatch", read the managed-cycle section.
+`
+
+// guideSectionSlug maps a level-two heading to the --section name.
+var guideSectionSlug = map[string]string{
+	"Tools":                     "tools",
+	"Decisions":                 "decisions",
+	"Participants":              "participants",
+	"Terminal naming":           "naming",
+	"Working with other agents": "agents",
+	"Push monitors":             "monitors",
+	"Team operations":           "team",
+	"Other Koinon computers":    "computers",
+	"Skills library":            "skills",
+	"Claude":                    "family",
+	"Codex":                     "family",
+	"Antigravity":               "family",
+	"OpenCode":                  "family",
+	"Grok":                      "family",
+	"DeepSeek":                  "family",
+}
+
+// guideSectionOrder is the core and every on-demand section.
+var guideSectionOrder = []string{"", "tools", "decisions", "participants", "naming", "agents", "monitors", "team", "computers", "skills", "family", "review-checkouts", "managed-cycle"}
+
+// writeAllGuideSections writes the core and every section. Tests use it to keep a check
+// that used to read the one document.
+func writeAllGuideSections(family string, out io.Writer) error {
+	for _, section := range guideSectionOrder {
+		if err := GuideSection(family, section, out); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Guide writes the core guide for one family.
 func Guide(family string, out io.Writer) error {
 	return GuideSection(family, "", out)
 }
 
-// GuideSection writes the full guide or the named section for a family.
+// GuideSection writes the core guide or one named section for a family.
 func GuideSection(family, section string, out io.Writer) error {
-	text, found := guideFamily[family]
-	if !found {
+	if _, found := guideFamily[family]; !found {
 		return errors.New("unknown agent family")
 	}
 	if section == "managed-cycle" {
@@ -847,31 +911,51 @@ after retry_after_ms, then report pickup.
 		_, err := io.WriteString(out, sectionText)
 		return err
 	}
-	if section != "" {
-		return errors.New("unknown guide section; use managed-cycle")
+	if section == "" {
+		_, err := io.WriteString(out, guideCore)
+		return err
 	}
-	claudeAllow, err := json.Marshal(ClaudePermissions)
+	full, err := renderGuide(family)
 	if err != nil {
 		return err
+	}
+	var text string
+	var ok bool
+	if section == "review-checkouts" {
+		text, ok = guideReviewSection(full)
+	} else {
+		text, ok = guideTopic(full, section)
+	}
+	if !ok {
+		return errors.New("unknown guide section")
+	}
+	_, err = io.WriteString(out, text)
+	return err
+}
+
+// renderGuide is the guide as one document, used to serve a section on demand.
+func renderGuide(family string) (string, error) {
+	text := guideFamily[family]
+	claudeAllow, err := json.Marshal(ClaudePermissions)
+	if err != nil {
+		return "", err
 	}
 	agyAllow, err := json.Marshal(AgyPermissions)
 	if err != nil {
-		return err
+		return "", err
 	}
 	text = strings.ReplaceAll(text, "__CLAUDE_ALLOW__", string(claudeAllow))
 	text = strings.ReplaceAll(text, "__AGY_ALLOW__", string(agyAllow))
 	grokAllow := strings.TrimSuffix(formatTOMLStringArray("allow", GrokDefaultPermissions), "\n")
 	text = strings.ReplaceAll(text, "__GROK_ALLOW__", "  "+strings.ReplaceAll(grokAllow, "\n", "\n  "))
-	if _, err := io.WriteString(out, guideCommon+text); err != nil {
-		return err
-	}
+	var buf strings.Builder
+	buf.WriteString(guideCommon)
+	buf.WriteString(text)
 	if family != "agy" {
-		_, err := io.WriteString(out, reviewCheckoutGuide)
-		return err
+		buf.WriteString(reviewCheckoutGuide)
+		return buf.String(), nil
 	}
-	if _, err := io.WriteString(out, "### Session-only review permissions\n\n"); err != nil {
-		return err
-	}
+	buf.WriteString("### Session-only review permissions\n\n")
 	allow := make([]string, 0, len(agyReviewTreeGrants))
 	for _, grant := range agyReviewTreeGrants {
 		allow = append(allow, grant.rule())
@@ -883,9 +967,50 @@ after retry_after_ms, then report pickup.
 			"command(git worktree add)", "command(git worktree remove)", "command(git -C)",
 		},
 	}}
-	encoder := json.NewEncoder(out)
+	encoder := json.NewEncoder(&buf)
 	encoder.SetIndent("", "  ")
-	return encoder.Encode(settings)
+	if err := encoder.Encode(settings); err != nil {
+		return "", err
+	}
+	return buf.String(), nil
+}
+
+// guideTopic returns the level-two section of full whose slug is section, including its heading.
+func guideTopic(full, section string) (string, bool) {
+	const mark = "\n## "
+	rest := full
+	if i := strings.Index(rest, mark); i >= 0 {
+		rest = rest[i+1:]
+	} else {
+		return "", false
+	}
+	for rest != "" {
+		heading, body, _ := strings.Cut(rest, "\n")
+		title := strings.TrimPrefix(heading, "## ")
+		next := ""
+		if j := strings.Index(body, mark); j >= 0 {
+			next = body[j+1:]
+			body = body[:j+1]
+		}
+		if guideSectionSlug[title] == section {
+			return heading + "\n" + body, true
+		}
+		if next == "" {
+			break
+		}
+		rest = next
+	}
+	return "", false
+}
+
+// guideReviewSection returns the review-checkout text, from its heading through the end.
+func guideReviewSection(full string) (string, bool) {
+	const mark = "### Review checkouts\n"
+	i := strings.Index(full, mark)
+	if i < 0 {
+		return "", false
+	}
+	return full[i:], true
 }
 
 // AgyStop offers an unacknowledged notice at the native turn boundary. A missing

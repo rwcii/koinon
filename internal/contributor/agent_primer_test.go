@@ -46,7 +46,7 @@ func TestAgentPrimerOnConnect(t *testing.T) {
 
 func TestAgentGuideSkillIndex(t *testing.T) {
 	var guide bytes.Buffer
-	if err := setup.Guide("codex", &guide); err != nil {
+	if err := setup.GuideSection("codex", "skills", &guide); err != nil {
 		t.Fatal(err)
 	}
 	_, index, found := strings.Cut(guide.String(), "\n### Skill index\n")

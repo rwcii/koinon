@@ -5,6 +5,15 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- The default `koinon guide --agent FAMILY` prints a short core. Read a topic with
+  `--section NAME` (`tools`, `decisions`, `participants`, `naming`, `agents`, `monitors`,
+  `team`, `computers`, `skills`, `family`, `review-checkouts` or `managed-cycle`).
+  MCP tool descriptions are shorter. The card form stays on `decision_create` and
+  `decision_edit`. This repository no longer links `agents/skills` under `.claude/skills`,
+  `.agents/skills` or `.codex/skills`, so a session lists each installed skill once, as
+  `koinon-NAME`. A test keeps the fixed session text at 60% of the sprint base and one
+  managed cycle at 75% (#915).
+
 ## 2026-12-08 — Unattended agents: board hooks, Grok reliability, sub-agent safety, and card checks
 
 v0.13.10 delivers Chunks 01–06 of the unattended-agents sprint: board-first question hooks
