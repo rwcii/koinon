@@ -12,15 +12,16 @@ Koinon's procedure source is [WDR 005](https://github.com/rwcii/koinon/blob/deve
 ## 1. Budget and managed cycle
 
 Keep managed and manual pickup orientation within 20,000 added tokens above the
-fresh-session base (WDR 005, Decision 2). Include the skill, guidance, files and replies.
-Bound output and report unread or unverified evidence with pointers or cursors. Leave work files and transcripts for after the report.
+fresh-session base (WDR 005, Decision 2).
+Bound output and report unread or unverified evidence with pointers or cursors. Leave transcripts until after the report.
 
 Call `context_cycle_orient` (or `koinon cycle-orient --as deepseek:$DSH_SESSION_ID`)
 first for the canonical handoff dir (`family` or `family-role`, never peer name),
 `managed_cycle_guide`, `progress_note`, `handoff`, `today_handoff_count`, and `cycle`
 in one read-only call. After a manual reset, read `koinon guide --agent FAMILY`
 and `koinon guide --agent FAMILY --section family`.
-On an older binary, `--section family` is refused; read `koinon guide --agent FAMILY`
+On an older binary, `--section family` is refused; read `koinon guide --agent FAMILY`.
+On an older daemon, when `context_cycle_orient` is unavailable, read that guide
 (`--section managed-cycle` for managed pickup) and `context_cycle_status` (or
 `koinon cycle-status --as deepseek:$DSH_SESSION_ID`). For a cycle in
 `reset_verified` or `waiting_pickup`, restore the handoff file named by that reply.

@@ -3,7 +3,7 @@ wdr: "005"
 title: "Private Handoffs and Continuity"
 status: draft
 created: "2026-10-12"
-updated: "2026-12-04"
+updated: "2026-12-09"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -532,3 +532,4 @@ required on 2026-11-04.
 | 2026-12-02 | Decision 5: record Robert Capps's approval of judgements in force, maintainer role direction, review-first next steps, and primary-source doubt checks on pickup (#828) |
 | 2026-12-04 | Decisions 2, 3, 5 and 6: record Robert Capps's approval of bounded handoffs and pickup reads, acknowledged inbox defaults and the separate managed work turn (#909) |
 | 2026-12-04 | Decision 2: record the `#923` agents' design for single-call `context_cycle_orient` pickup orientation and the family/family-role handoff folder rule |
+| 2026-12-09 | Decision 2: the default guide prints the core, and managed pickup still reads `--section managed-cycle` (#915) |

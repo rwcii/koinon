@@ -370,7 +370,7 @@ facts from .koinon/skills/NAME.md.
 - Start a member: koinon FAMILY --tmux-session NAME --directory DIR [--role ROLE]
   [-- CLI arguments]. DIR and ROLE come from the spin-up facts "Start directory" and "Roles"
   (defaults: the main checkout; no role). Only a launched session gets a participant address
-  and terminal naming; a native CLI started directly is a plain peer (Participants). The
+  and terminal naming; a native CLI started directly is a plain peer (--section participants). The
   launcher takes the CLI from launchers.json and prints JSON with session, session_id, pane_id
   and socket; address the new pane by its pane_id in each tmux call (an empty -t target is your
   own pane). A member that only observes: koinon claude ... -- --permission-mode plan, or
@@ -383,7 +383,7 @@ facts from .koinon/skills/NAME.md.
 - Join and find the peer: a session registers at its first Koinon tool call, so give it one
   plain line, such as "Read your Koinon inbox.". Then read peers: the new member is the row
   whose address is FAMILY-LABEL or FAMILY-LABEL-ROLE with holds_address true. Koinon renames
-  its tmux session to that address and retries a taken name at each renewal (Terminal naming).
+  its tmux session to that address and retries a taken name at each renewal (--section naming).
   Coordinate with it through Koinon messages.
 - Send a command or a line of text at an empty, idle prompt: read the pane first (a spinner
   or "Working" is a turn in progress, and an open dialog takes the keys as its answer). Send one
@@ -399,14 +399,13 @@ facts from .koinon/skills/NAME.md.
 - Recover after a host restart: resume each session through the launcher as above, under its
   tmux name. Its first tool call registers it; a holds_address false with no_host resolves when
   the predecessor expires, and the maintainer's holder choice makes it immediate
-  (Participants). koinon recover ends a storage block; it does not restart a team.
-- Handoff, clear and pickup: a session with its Enable on uses the managed cycle (Managed cycle
-  reporting). For another session, in its pane, send each bare command: /koinon-handoff (Claude
+  (--section participants). koinon recover ends a storage block; it does not restart a team.
+- Handoff, clear and pickup: a session with its Enable on uses the managed cycle (--section managed-cycle). For another session, in its pane, send each bare command: /koinon-handoff (Claude
   Code) or $koinon-handoff (Codex); check the new handoff file as above; /clear; then
   /koinon-pickup or $koinon-pickup. Read the pane after each step before the next. A Claude
   Code /clear keeps the Koinon session and peer name; a Codex /clear starts a new thread, which
   registers at its first tool call and takes the participant address by succession
-  (Participants).
+  (--section participants).
 
 ## Other Koinon computers
 The maintainer pairs this computer with Koinon on the maintainer's other computers, in the
@@ -524,7 +523,7 @@ On Linux and macOS, a participant notice for a session started with koinon codex
 typed into this session's own pane, only while the session is idle and its input is empty, so
 after /clear the new thread reads it. Other wakes use codex queue; for the address holder they
 wait from a /clear until the new thread's first turn (codex_thread_unproven).
-A managed context cycle (Managed cycle reporting) enters /clear, /status and $koinon-pickup
+A managed context cycle (--section managed-cycle) enters /clear, /status and $koinon-pickup
 in this pane; the new thread then takes the address (cycle_reset) and reports the pickup.
 Sub-agent threads get peer names, are listed with subagent: true and never hold an alias.
 ### Recommended permissions
@@ -576,7 +575,7 @@ Start through koinon agy for participant features. A direct agy start registers 
 peer using its native conversation identity.
 Antigravity sub-agent conversations whose parent link is recorded in conversation_summaries.db
 register with subagent: true and do not hold a participant address.
-On Linux, a managed context cycle (Managed cycle reporting) for a session started with koinon
+On Linux, a managed context cycle (--section managed-cycle) for a session started with koinon
 agy in tmux enters /clear and /koinon-pickup in this pane; the new conversation then takes the
 address at its first tool call and reports the pickup.
 ### Recommended permissions
@@ -644,7 +643,7 @@ subagent: true and do not hold a participant address.
 A session started through koinon opencode shows its model and context use in peer_status and
 on the dashboard: the daemon reads them from this session's own OpenCode server, never its
 message text.
-On Linux, a managed context cycle (Managed cycle reporting) for a session started with koinon
+On Linux, a managed context cycle (--section managed-cycle) for a session started with koinon
 opencode in tmux creates a new session through this session's own OpenCode server, shows it in
 this pane and runs the koinon-pickup skill there with this session's model; the new session then
 takes the address at its first tool call and reports the pickup. The report needs the pane to
@@ -678,7 +677,7 @@ pane wake. Read waiting messages with inbox.
 Koinon setup grok also sets the [ui.status_line] command in ~/.grok/config.toml to Koinon's
 grok-status hook, so peer_status shows this session's model and context use. Grok reads the
 file at startup.
-On Linux, a managed context cycle (Managed cycle reporting) for a session started with koinon
+On Linux, a managed context cycle (--section managed-cycle) for a session started with koinon
 grok in tmux enters /new and /koinon-pickup in this pane; the new session then takes the
 address at its first tool call and reports the pickup. koinon install writes koinon-pickup into
 the skills of the Grok home ($GROK_HOME, else ~/.grok).
