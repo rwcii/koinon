@@ -46,7 +46,9 @@ Head parts: guide 2251 for every family. Family section: claude 3389, codex 3828
 The cycle is the handoff skill (7650), that fixed load, the orient reply for a synthetic
 handoff directory (4615, or 5619 for DeepSeek) and the pickup skill (8174). The orient reply
 includes the managed-cycle section. The directory name is `/tmp/koinon915` plus 8 hex
-digits, so its length does not follow `os.MkdirTemp`. A platform that rewrites `/tmp`
+digits, so its length does not follow `os.MkdirTemp`. The base cycle column was measured
+with the orient directory `/tmp/koinon-915-cycle`. This test is new, so it cannot
+reproduce that column at base `3a814413`. A platform that rewrites `/tmp`
 can still change the reply size. The budget assertion allows that. Caps are the
 largest integer that is at most 60% or 75% of the base. The test fails when `head * 100`
 exceeds `base * 60` or `base * 75`.

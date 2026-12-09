@@ -22,6 +22,9 @@ into a dated release section when promoted to `main`.
   `library_list` and `library_read` show (sprint chunk 08, #915). A project that adopted
   the earlier block sees `setup.guidance` as `outdated` or `edited` until it applies the
   new block (PDR 008, the state query reports present, missing, outdated or edited).
+  An adopted skill copy from before this change that tells a session to read the whole
+  guide now receives the core from that command. `library_state` reports that copy
+  outdated until the project applies the new text.
   A setup with no broader `koinon` prefix is offered an Antigravity regex
   for those section names. An existing `command(koinon guide --agent agy)` covers that
   regex, so an upgrade that already has the literal does not add a second rule. OpenCode
