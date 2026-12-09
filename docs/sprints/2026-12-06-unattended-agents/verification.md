@@ -30,8 +30,8 @@ procedure.
 The fixed load is the default guide, the family section, the initialize instructions,
 the tool-list JSON, the installed skill-listing stubs and the frontmatter of project
 discovery skills. One discovery tree reached by more than one root counts once. This
-repository does not commit `.claude/skills`, `.agents/skills` or `.codex/skills`, so
-that part of the measurement is zero. `koinon install` writes one `koinon-NAME` listing
+repository does not commit `.claude/skills`, `.agents/skills` or `.codex/skills`
+(PDR 008, Decision 6), so that part of the measurement is zero. `koinon install` writes one `koinon-NAME` listing
 and does not write the bare name.
 
 | Family | Base fixed | 60% cap | Head fixed | Base cycle | 75% cap | Head cycle |

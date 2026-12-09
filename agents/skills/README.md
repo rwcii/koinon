@@ -1,10 +1,12 @@
 # Shared agent skills
 
-The skills in this directory work in every agent that develops Koinon. Claude Code, Codex
-and OpenCode discover the canonical skills through symlinks. `koinon install` writes each
-skill once, as `koinon-NAME`, into the user skill directory and does not also write the bare
-name. OpenCode also has generated slash-command wrappers that load these same skills. Rules
-for writing a skill are in [AGENTS.md](AGENTS.md).
+The skills in this directory work in every agent that develops Koinon. `koinon install`
+writes each skill once, as `koinon-NAME`, into the user skill directory and does not also
+write the bare name. This repository does not commit `.claude/skills`, `.agents/skills` or
+`.codex/skills` (PDR 008, Decision 6), so a session here runs the installed procedure. To
+try an edit in this checkout, read `agents/skills/<name>/SKILL.md`, or install. OpenCode
+also has generated slash-command wrappers that load these same skills. Rules for writing a
+skill are in [AGENTS.md](AGENTS.md).
 
 ## Skills
 
@@ -91,17 +93,14 @@ because a linked worktree is removed when its work merges.
 
 ```text
 agents/skills/          the tracked skills, embedded as the catalog
-.claude/skills  -> ../agents/skills
-.agents/skills  -> ../agents/skills   (Codex repository discovery)
-.codex/skills   -> ../agents/skills
 .opencode/commands/    generated slash commands that load the skills
 _handoff/<agent>/       ignored handoffs, one directory per agent (main checkout only)
 ```
 
-`setup.discovery-links` describes these same `.claude/skills`, `.agents/skills` and
-`.codex/skills` links for a project that adopts the canonical tree as its only listing.
-This repository commits them, so a session here finds the canonical skills. Install does
-not add a second bare-name copy beside `koinon-NAME`.
+`setup.discovery-links` describes `.claude/skills`, `.agents/skills` and `.codex/skills`
+links for a project that adopts the canonical tree as its only listing. This repository
+does not commit those links (PDR 008, Decision 6). Install does not add a second
+bare-name copy beside `koinon-NAME`.
 
 To add a skill, create `agents/skills/<name>/SKILL.md`, add a row to the table above, and run
 `go run ./scripts/skill-commands`. Commit the generated wrappers with the skill change.

@@ -13,8 +13,10 @@ into a dated release section when promoted to `main`.
   `--section skills` and `--section managed-cycle`. MCP tool descriptions are shorter.
   The card form stays on `decision_create` and `decision_edit`. Install already writes
   each skill once, as `koinon-NAME`, and this change does not alter that writer. The
-  repository keeps the skill-directory links, so a session here also sees the canonical
-  skills under their bare names. The pickup skill stays within 8 KiB. It no longer says
+  repository does not commit `.claude/skills`, `.agents/skills` or `.codex/skills`
+  (PDR 008, Decision 6). A session here runs the installed `koinon-NAME` procedure.
+  `setup.discovery-links` still describes those links for a project that uses them as
+  its only listing. The pickup skill stays within 8 KiB. It no longer says
   what the 20,000-token count includes, no longer says to use a byte ceiling when tokens
   cannot be measured, and holds transcripts, rather than work files, until after the
   report (WDR 005 Decision 2). The catalog `setup.guidance` block now

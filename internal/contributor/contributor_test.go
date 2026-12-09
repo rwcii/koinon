@@ -38,9 +38,9 @@ func read(t *testing.T, name string) string {
 
 func TestSharedSkillsAndGuidance(t *testing.T) {
 	for _, name := range []string{".claude/skills", ".agents/skills", ".codex/skills"} {
-		target, err := os.Readlink(filepath.Join(root(t), name))
-		if err != nil || target != "../agents/skills" {
-			t.Fatalf("%s: %q %v", name, target, err)
+		_, err := os.Lstat(filepath.Join(root(t), name))
+		if !os.IsNotExist(err) {
+			t.Fatalf("%s is present: %v", name, err)
 		}
 	}
 	entries, err := os.ReadDir(filepath.Join(root(t), "agents/skills"))

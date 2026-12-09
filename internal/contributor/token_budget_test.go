@@ -69,7 +69,7 @@ func TestTokenLoadBudgets(t *testing.T) {
 		sections[family] = section.String()
 	}
 	instructions, tools := sessionToolLoad(t)
-	listings := listingBytes(t)
+	listings := listingBytes(t) + discoveryListingBytes(t, root(t))
 	handoff := skillFile(t, "handoff/SKILL.md")
 	pickup := skillFile(t, "pickup/SKILL.md")
 	orient := orientBytes(t, sections)
@@ -123,6 +123,114 @@ func sessionToolLoad(t *testing.T) (instructions, tools int) {
 		t.Fatal("initialize or tools/list returned no text")
 	}
 	return instructions, tools
+}
+
+// discoveryListingBytes is the listing frontmatter of project skills under
+// .claude/skills, .agents/skills and .codex/skills. One directory reached by
+// more than one of those roots counts once. A bare name that matches an
+// installed skill is still counted.
+func discoveryListingBytes(t *testing.T, root string) int {
+	t.Helper()
+	total, err := countDiscoveryListings(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return total
+}
+
+func countDiscoveryListings(root string) (int, error) {
+	var seen []os.FileInfo
+	total := 0
+	for _, rel := range []string{".claude/skills", ".agents/skills", ".codex/skills"} {
+		path := filepath.Join(root, rel)
+		info, err := os.Stat(path)
+		if err != nil {
+			if os.IsNotExist(err) {
+				continue
+			}
+			return 0, err
+		}
+		if !info.IsDir() {
+			continue
+		}
+		shared := false
+		for _, earlier := range seen {
+			if os.SameFile(earlier, info) {
+				shared = true
+				break
+			}
+		}
+		if shared {
+			continue
+		}
+		seen = append(seen, info)
+		entries, err := os.ReadDir(path)
+		if err != nil {
+			return 0, err
+		}
+		for _, entry := range entries {
+			skillPath := filepath.Join(path, entry.Name())
+			skillInfo, err := os.Stat(skillPath)
+			if err != nil {
+				if os.IsNotExist(err) {
+					continue
+				}
+				return 0, err
+			}
+			if !skillInfo.IsDir() {
+				continue
+			}
+			data, err := os.ReadFile(filepath.Join(skillPath, "SKILL.md"))
+			if err != nil {
+				if os.IsNotExist(err) {
+					continue
+				}
+				return 0, err
+			}
+			total += len(listingFrontmatter(data))
+		}
+	}
+	return total, nil
+}
+
+func listingFrontmatter(data []byte) []byte {
+	text := string(data)
+	const open = "---\n"
+	if !strings.HasPrefix(text, open) {
+		return nil
+	}
+	rest := text[len(open):]
+	idx := strings.Index(rest, "\n---")
+	if idx < 0 {
+		return nil
+	}
+	return []byte(text[:len(open)+idx+len("\n---")])
+}
+
+func TestDiscoveryListingCountsSharedTreeOnce(t *testing.T) {
+	dir := t.TempDir()
+	tree := filepath.Join(dir, "tree")
+	body := "---\nname: check\ndescription: \"one\"\n---\n\nbody\n"
+	if err := os.MkdirAll(filepath.Join(tree, "check"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(tree, "check", "SKILL.md"), []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, rel := range []string{".claude/skills", ".agents/skills", ".codex/skills"} {
+		path := filepath.Join(dir, rel)
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(tree, path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := discoveryListingBytes(t, dir)
+	want := len(listingFrontmatter([]byte(body)))
+	if got != want {
+		t.Fatalf("discovery listings = %d, want %d", got, want)
+	}
 }
 
 func listingBytes(t *testing.T) int {

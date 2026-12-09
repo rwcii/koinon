@@ -3,7 +3,7 @@ pdr: "008"
 title: "Portable Skills and Explicit Adoption"
 status: draft
 created: "2026-10-12"
-updated: "2026-12-07"
+updated: "2026-12-09"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -39,6 +39,8 @@ plan document, not an independent decision for each sentence in it. Chunks 01 an
 merged (PRs #320 and #323); chunk 03 adds native-client state inspection, scoped decisions
 and the agent adoption procedure. This record describes those interfaces and their sources.
 Since #487 the agent applies an adoption with ordinary editing tools and records its outcome.
+This repository does not commit `.claude/skills`, `.agents/skills` or `.codex/skills`
+(Decision 6). `setup.discovery-links` still describes those links for an adopting project.
 
 ---
 
@@ -50,8 +52,9 @@ Since #487 the agent applies an adoption with ordinary editing tools and records
 4. Decision 3: Machine targets follow verified native discovery
 5. Decision 4: Catalog bounds and checks are engineering limits
 6. Decision 5: Procedures that adopting projects bring to the catalog
-7. Conclusion
-8. Document History
+7. Decision 6: This repository does not commit the three discovery links
+8. Conclusion
+9. Document History
 
 ---
 
@@ -512,6 +515,60 @@ writing its facts in `.koinon/skills/NAME.md`.
 
 ---
 
+## 7. Decision 6: This repository does not commit the three discovery links
+
+### Decision
+
+This repository does not commit `.claude/skills`, `.agents/skills` or `.codex/skills`.
+`setup.discovery-links` still describes those links for a project that uses them as its
+only listing. `koinon install` still writes only the `koinon-NAME` entries (Decision 2).
+The token measure counts one project discovery tree once and does not fail only because
+a project keeps a skill of the bare name. A session in this repository runs the installed
+procedure. To try an edit of a skill in this checkout, read `agents/skills/<name>/SKILL.md`,
+or install.
+
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-09, 18:18:39 UTC, decision board.
+- **Context:** The #145 plan says Koinon uses the skill files through those three symlinks
+  (`docs/sprints/2026-10-11-skills-library/decision.md`, lines 42-43). Gate B covers that
+  plan (provenance under Decision 2). Issue #915 asks for one listing per skill, and not
+  both a `koinon-NAME` entry and a bare-name entry. It names this repository's links as
+  the bare-name source (Robert Capps, 2026-12-03). The 25 files under `agents/skills`
+  have 4984 bytes of listing frontmatter, counted once. Grok's fixed load is 61558 bytes
+  and the 60% cap is 62189 bytes, so the room is 631 bytes. 4984 bytes is more than every
+  family's room. The peer review of `6d82fca3` on pull request #1001 rejected the duplicate
+  listings and said to fix the duplicate, or to record a maintainer decision that narrows
+  #915 and says what the cap measures. A removal with no maintainer decision was rejected,
+  and so was a test that fails when a bare-name project skill repeats an installed name.
+  The options were to remove the three links from this repository, or to keep them and
+  narrow #915 so the cap measures the installed listings only.
+- **Decision:** The recommendation Robert Capps approved says: "Remove the three discovery
+  links from this repository, and record that in PDR 008." Delete `.claude/skills`,
+  `.agents/skills` and `.codex/skills` from this repository. `setup.discovery-links` stays
+  for a project that uses those links as its only listing. The install writer stays
+  `koinon-NAME` only. The token test counts one discovery tree once. It does not fail only
+  because a project keeps a bare-name skill. A session here runs the installed procedure.
+  To try a checkout edit, read `agents/skills/<name>/SKILL.md`, or install.
+- **Reason and scope:** #915 requires one listing per skill. This checkout listed each
+  skill twice: the installed `koinon-NAME` entry, and the bare name from the links.
+  Counting both listings adds 4984 bytes. The tightest room under the 60% cap is 631
+  bytes, so the cap cannot hold both. Scope: the three links in this repository, the
+  token measure, and the docs that describe them. The install writer does not change.
+  An adopting project may still use the links as its only listing.
+
+### Alternatives Considered
+
+| Alternative | Description | Why Rejected |
+| ----------- | ----------- | ------------ |
+| Keep the three links and narrow #915 | The cap measures the installed listings only. A session here still lists each skill twice. The 4984 bytes stay outside the cap. | That drops the one-listing requirement in #915. |
+
+### User Impact
+
+A session in this repository runs the installed `koinon-NAME` procedure. An uncommitted
+edit of `agents/skills` reaches that session at the next install.
+
+---
+
 ## Conclusion
 
 The catalog uses one embedded skill source, offers machine and project targets, and an agent
@@ -545,3 +602,4 @@ drift defect are ordinary corrections; they add no product decision.
 | 2026-12-04 | Decision 2: adoption steps live in the installed guide, and MCP instructions point to it (#915) |
 | 2026-12-07 | Decision 4: the catalog holds 33 items so `skill.card` fits (#956) |
 | 2026-12-07 | Decision 1: the current source includes 25 skills after `card` (#956) |
+| 2026-12-09 | Decision 6: this repository does not commit the three discovery links (#915) |
