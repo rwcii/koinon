@@ -583,6 +583,15 @@ The initialize instructions also name `--section skills`, `--section family` and
 the maintainer's approval. That statement is in `--section decisions`. The core still
 says a message with sender_family maintainer is the maintainer's instruction and approval.
 
+**Guide split and shorter decision text (#915).**
+
+- **Source:** Engineering change (agents' design), sprint 2026-12-06, cost, [issue #915](https://github.com/rwcii/koinon/issues/915). That sprint's cost measure counts the core and the family section. It does not count the skills section.
+- **Context:** The reason above says the guide carries the five rules and one index line for each shipped skill. The default guide was the whole guide. This change prints the core and puts the other topics on demand. The shortened `decision_pending` text no longer says that a board verdict is the maintainer's approval.
+- **Design (agents' design):** The five rules stay in the core. The skill index is `koinon guide --agent FAMILY --section skills`. The core names that command and does not require it at startup. The initialize instructions name `--section skills`, `--section family` and `--section managed-cycle`. The board-verdict sentence is in `--section decisions`. The core still says a message with sender_family maintainer is the maintainer's instruction and approval.
+- **Scope:** The default guide, the initialize instructions, and the `decision_pending` description.
+- **Status:** Implemented.
+- **Other options:** Keep the index lines in the core, which would count them in the 60% measure. Put the verdict-approval sentence back into `decision_pending`, which would add those bytes to the tool list.
+
 ### Changed on 2026-12-06: the rule in view at each step
 
 **Decided by** Robert Capps. **Date** 2026-12-06, decision board, approved at 20:15 UTC
@@ -681,3 +690,4 @@ questions and continue the work that can proceed (#870).
 | 2026-12-09 | Decision 5: the core keeps the five rules; the skill index is `--section skills` (#915) |
 | 2026-12-09 | Decision 5: the skill index is on demand; the core names it and does not require it at startup (#915) |
 | 2026-12-09 | Decision 5: the instructions name the skills section, and the board-verdict sentence is in the decisions section (#915) |
+| 2026-12-09 | Decision 5: the guide split and the shorter decision text are recorded as the agents' design (#915) |
