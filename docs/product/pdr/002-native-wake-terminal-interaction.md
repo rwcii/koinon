@@ -176,6 +176,7 @@ sends an `unsent_input` alert to subscribed team monitors (#932). `delivery` sho
      (`capture-pane -p -e`) and treats a dimmed (SGR-2) ghost suggestion under
      `Tab/→:accept suggestion` (with no `Enter:send` or `Enter:queue`) as an empty box unless
      the box holds Koinon's own wake notice; undimmed text is always treated as a draft.
+     (Extended to post-Enter submit confirmation in `wakeGrok` by #986 below.)
   2. **Failed adapter delivery recording:** `deliverWake`, `submitWake`, and `recordWake` in
      `internal/core/wake.go` accept `failed` adapter results, record `delivery_reason`, clear
      `wake_next_at` (matching `failUnhandledQuery` so automatic wakes stop until the
@@ -196,8 +197,10 @@ sends an `unsent_input` alert to subscribed team monitors (#932). `delivery` sho
   placeholder with neither `Enter:send` nor `Enter:queue` (and not a Koinon wake notice) as
   empty. Scoping recognition to the observed dimmed placeholder without a submit bar fixes the
   `receiver_busy` stalls while keeping all undimmed text treated as a draft. Post-Enter submit
-  confirmation (`wakeGrok`) also captures with `-e -J` so a dimmed `Build anything`
-  placeholder after Enter still confirms submission as empty. Scope is pane wakes only
+  confirmation (`wakeGrok`) also captures with `-p -e -J`, extending both the dimmed
+  `Build anything` placeholder rule and the #932 dimmed ghost-suggestion rule to post-Enter
+  confirmation so delivery records `notified` instead of `pane_submission_unconfirmed` when
+  either dimmed text appears in the empty composer after Enter. Scope is pane wakes only
   (`internal/core/wake_grok.go`, `internal/core/wake_grok_test.go`, `PROTOCOL.md`, and
   `CHANGELOG.md`); managed context cycles (`internal/core/cycle_grok.go`) inspect plain
   `codexScreen` lines without SGR attributes and are unchanged.

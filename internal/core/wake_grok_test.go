@@ -716,51 +716,69 @@ func TestGrokWakeConfirmsDimmedPlaceholderAfterEnter(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	idleScreen := "╭───────╮\n│ ❯ \033[2mBuild anything\033[0m │\n╰───────╯\n  Ctrl+e:expand thinking  │  Space:prompt  │  Ctrl+l:add to chat  │  Ctrl+x:shortcuts\n"
-	submittedWithDim := "  ❯ " + grokTestNotice + "   12:00 PM\n\n" + idleScreen
-	submittedPlain := "  ❯ " + grokTestNotice + "   12:00 PM\n\n╭───────╮\n│ ❯ Build anything │\n╰───────╯\n  Ctrl+e:expand thinking  │  Space:prompt  │  Ctrl+l:add to chat  │  Ctrl+x:shortcuts\n"
-
-	sentEnter := false
-	s.tmux = func(_ context.Context, _, _ string, args ...string) (string, error) {
-		if len(args) == 0 {
-			return "", nil
-		}
-		switch args[0] {
-		case "display-message":
-			if len(args) >= 4 && args[3] == "#{pane_in_mode}" {
-				return "0", nil
-			}
-			return "%1 100", nil
-		case "send-keys":
-			for _, a := range args {
-				if a == "Enter" {
-					sentEnter = true
-				}
-			}
-			return "", nil
-		case "capture-pane":
-			hasE := false
-			for _, a := range args {
-				if a == "-e" {
-					hasE = true
-				}
-			}
-			if !sentEnter {
-				if hasE {
-					return idleScreen, nil
-				}
-				return submittedPlain, nil
-			}
-			if hasE {
-				return submittedWithDim, nil
-			}
-			return submittedPlain, nil
-		}
-		return "", nil
+	cases := []struct {
+		name           string
+		idleScreen     string
+		submittedPlain string
+	}{
+		{
+			name:           "build anything placeholder",
+			idleScreen:     "╭───────╮\n│ ❯ \033[2mBuild anything\033[0m │\n╰───────╯\n  Ctrl+e:expand thinking  │  Space:prompt  │  Ctrl+l:add to chat  │  Ctrl+x:shortcuts\n",
+			submittedPlain: "  ❯ " + grokTestNotice + "   12:00 PM\n\n╭───────╮\n│ ❯ Build anything │\n╰───────╯\n  Ctrl+e:expand thinking  │  Space:prompt  │  Ctrl+l:add to chat  │  Ctrl+x:shortcuts\n",
+		},
+		{
+			name:           "ghost suggestion",
+			idleScreen:     "╭───────╮\n│ ❯ \033[2mexplain this file\033[0m │\n╰───────╯\n  Tab/→:accept suggestion\n",
+			submittedPlain: "  ❯ " + grokTestNotice + "   12:00 PM\n\n╭───────╮\n│ ❯ explain this file │\n╰───────╯\n  Tab/→:accept suggestion\n",
+		},
 	}
 
-	if got := s.providerWake(ctx, target, grokTestNotice); got != accepted() {
-		t.Fatalf("providerWake with dimmed placeholder after Enter: got %+v, want accepted", got)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			submittedWithDim := "  ❯ " + grokTestNotice + "   12:00 PM\n\n" + tc.idleScreen
+			sentEnter := false
+			s.tmux = func(_ context.Context, _, _ string, args ...string) (string, error) {
+				if len(args) == 0 {
+					return "", nil
+				}
+				switch args[0] {
+				case "display-message":
+					if args[len(args)-1] == "#{pane_in_mode}" {
+						return "0", nil
+					}
+					return "%1 100", nil
+				case "send-keys":
+					for _, a := range args {
+						if a == "Enter" {
+							sentEnter = true
+						}
+					}
+					return "", nil
+				case "capture-pane":
+					hasE := false
+					for _, a := range args {
+						if a == "-e" {
+							hasE = true
+						}
+					}
+					if !sentEnter {
+						if hasE {
+							return tc.idleScreen, nil
+						}
+						return tc.submittedPlain, nil
+					}
+					if hasE {
+						return submittedWithDim, nil
+					}
+					return tc.submittedPlain, nil
+				}
+				return "", nil
+			}
+
+			if got := s.providerWake(ctx, target, grokTestNotice); got != accepted() {
+				t.Fatalf("providerWake with dimmed %s after Enter: got %+v, want accepted", tc.name, got)
+			}
+		})
 	}
 }
 
