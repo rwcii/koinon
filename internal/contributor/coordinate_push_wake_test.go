@@ -27,6 +27,8 @@ func TestCoordinatePushWakeAndRole(t *testing.T) {
 		"PR subscriptions for later changes. The pair and the review bot own their reviews.",
 		"#853",
 		"actively reject the prompt in the",
+		"read the highlighted reject/deny option",
+		"shows a denial or refusal rather than tool output",
 		"#980",
 	} {
 		if !strings.Contains(text, want) {

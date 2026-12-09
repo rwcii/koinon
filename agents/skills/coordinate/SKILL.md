@@ -1,6 +1,6 @@
 ---
 name: coordinate
-description: "Coordinate a running team: subscribe to push monitors for permission prompts and team events, answer approved prompts, and hand stops and restarts to spin-down and recover-team."
+description: "Coordinate a running team: subscribe to push monitors for permission prompts and team events, answer approved prompts and reject unauthorized ones, and hand stops and restarts to spin-down and recover-team."
 ---
 
 # Coordinate
@@ -17,7 +17,8 @@ manifest for the members, their panes and their approved work.
 ## Role
 
 The coordinator assigns work, relays the maintainer's verdicts, writes and checks decision
-cards, and answers permission prompts for approved work. The pair builds, tests, reviews,
+cards, and manages peer permission prompts (answering prompts for approved work and rejecting
+unauthorized ones). The pair builds, tests, reviews,
 merges branches and watches CI. The writer and the observer message each other directly.
 The coordinator reads the observer's report and does not repeat the pair's review (no
 rerunning its tests, diffs or review subagents), except for the review-before-relay check
@@ -133,11 +134,14 @@ input, and unchanged busy output (`unchanged_output`; PDR 002, Decision 5; #892)
    distinctive string of it. Read the selected option back before Enter, and verify the pane
    after it.
 4. When the request is outside the member's approved work, actively reject the prompt in the
-   pane using the UI's reject/deny option (with brief feedback when the prompt accepts text) so
-   the blocking modal does not freeze the member's pane or block Koinon wakes. Capture the pane
-   directly before the key as in item 3, verify the prompt clears, send the member a Koinon
-   message with what you read and why it was rejected, and report the rejection in your team
-   report or on the decision board (PDR 002, Decision 5; #980).
+   pane so the blocking modal does not freeze the member's pane or block Koinon wakes. Use the
+   same pane checks as item 3: directly before the key, capture the pane again and match a
+   distinctive string of the command or diff; prefer a direct deny key such as Escape when the
+   UI supports it, or select the reject/deny option and read the highlighted reject/deny option
+   back before Enter (adding brief feedback when the prompt accepts text). After the key, verify
+   the pane shows a denial or refusal rather than tool output that the action ran, send the
+   member a Koinon message with what you read and why it was rejected, and report the rejection
+   in your team report or on the decision board (PDR 002, Decision 5; #980).
 5. When the maintainer or a permission rule refused a member's action, honor that refusal:
    report it to the maintainer in a decision board card with the reason that the tool gave, and do not do that action
    another way for the member.
