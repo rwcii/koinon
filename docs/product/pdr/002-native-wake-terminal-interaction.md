@@ -175,8 +175,9 @@ sends an `unsent_input` alert to subscribed team monitors (#932). `delivery` sho
   1. **Dimmed ghost-suggestion idle check:** `grokIdle` captures the pane with ANSI attributes
      (`capture-pane -p -e`) and treats a dimmed (SGR-2) ghost suggestion under
      `Tab/→:accept suggestion` (with no `Enter:send` or `Enter:queue`) as an empty box unless
-     the box holds Koinon's own wake notice; undimmed text is always treated as a draft.
-     (Extended to post-Enter submit confirmation in `wakeGrok` by #986 below.)
+     the box holds Koinon's own wake notice; text without a qualifying style is always treated
+     as a draft. (Extended to post-Enter submit confirmation in `wakeGrok` by #986, and amended
+     by #981 below so italic 256-color gray ghost suggestions also count as empty.)
   2. **Failed adapter delivery recording:** `deliverWake`, `submitWake`, and `recordWake` in
      `internal/core/wake.go` accept `failed` adapter results, record `delivery_reason`, clear
      `wake_next_at` (matching `failUnhandledQuery` so automatic wakes stop until the
@@ -196,7 +197,7 @@ sends an `unsent_input` alert to subscribed team monitors (#932). `delivery` sho
   `Build anything` without native evidence, or treating an exact dimmed SGR-2 `Build anything`
   placeholder with neither `Enter:send` nor `Enter:queue` (and not a Koinon wake notice) as
   empty. Scoping recognition to the observed dimmed placeholder without a submit bar fixes the
-  `receiver_busy` stalls while keeping all undimmed text treated as a draft. Post-Enter submit
+  `receiver_busy` stalls while keeping undimmed `Build anything` text treated as a draft. Post-Enter submit
   confirmation (`wakeGrok`) also captures with `-p -e -J`, extending both the dimmed
   `Build anything` placeholder rule and the #932 dimmed ghost-suggestion rule to post-Enter
   confirmation so delivery records `notified` instead of `pane_submission_unconfirmed` when
