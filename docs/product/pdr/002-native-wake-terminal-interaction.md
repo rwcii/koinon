@@ -3,7 +3,7 @@ pdr: "002"
 title: "Native Wake and Terminal Interaction"
 status: draft
 created: "2026-10-12"
-updated: "2026-12-07"
+updated: "2026-12-08"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -176,6 +176,7 @@ sends an `unsent_input` alert to subscribed team monitors (#932). `delivery` sho
      (`capture-pane -p -e`) and treats a dimmed (SGR-2) ghost suggestion under
      `Tab/→:accept suggestion` (with no `Enter:send` or `Enter:queue`) as an empty box unless
      the box holds Koinon's own wake notice; undimmed text is always treated as a draft.
+     (Extended to post-Enter submit confirmation in `wakeGrok` by #986 below.)
   2. **Failed adapter delivery recording:** `deliverWake`, `submitWake`, and `recordWake` in
      `internal/core/wake.go` accept `failed` adapter results, record `delivery_reason`, clear
      `wake_next_at` (matching `failUnhandledQuery` so automatic wakes stop until the
@@ -183,6 +184,26 @@ sends an `unsent_input` alert to subscribed team monitors (#932). `delivery` sho
      at least one row was updated. Scope is `internal/core/wake_grok.go` and
      `internal/core/wake.go` (including `failed` adapter recording for any family that returns
      it).
+
+**Grok Build `Build anything` idle placeholder check (#986 — agents' design).**
+
+- **Status and source:** In force. No maintainer decision found; agents' design for bug #986
+  observed during the 2026-12-06 sprint.
+- **Design and reason:** Grok Build shows a dimmed (SGR-2) `Build anything` placeholder in an
+  empty composer without `Tab/→:accept suggestion`, `Enter:send`, or `Enter:queue` in the
+  footer (#986). Options considered were requiring specific extra footer hints (such as
+  `Ctrl+e:expand thinking` or `Space:prompt`, which vary by screen state), accepting undimmed
+  `Build anything` without native evidence, or treating an exact dimmed SGR-2 `Build anything`
+  placeholder with neither `Enter:send` nor `Enter:queue` (and not a Koinon wake notice) as
+  empty. Scoping recognition to the observed dimmed placeholder without a submit bar fixes the
+  `receiver_busy` stalls while keeping all undimmed text treated as a draft. Post-Enter submit
+  confirmation (`wakeGrok`) also captures with `-p -e -J`, extending both the dimmed
+  `Build anything` placeholder rule and the #932 dimmed ghost-suggestion rule to post-Enter
+  confirmation so delivery records `notified` instead of `pane_submission_unconfirmed` when
+  either dimmed text appears in the empty composer after Enter. Scope is pane wakes only
+  (`internal/core/wake_grok.go`, `internal/core/wake_grok_test.go`, `PROTOCOL.md`, and
+  `CHANGELOG.md`); managed context cycles (`internal/core/cycle_grok.go`) inspect plain
+  `codexScreen` lines without SGR attributes and are unchanged.
 
 **Signal-driven wake loop with 60-second idle fallback (#959 — agents' design).**
 
@@ -881,3 +902,4 @@ current practice. This record remains a draft.
 | 2026-12-07 | Decision 1: record Robert Capps's decision-board approval for Grok unsent-wake `Enter`-only retries (up to 3 total attempts) and `C-u` clear, and agents' design for dimmed ghost-suggestion idle checks and `failed` (`pane_wake_unsent`) delivery recording with maintainer notice (#932); cite ADR 001 Decision 3 for Grok wake wording (#953); Decision 5: record `grokDialog` auto-review dialog detection (#954) |
 | 2026-12-08 | Decision 1: record agents' design for wake-worker cadence (message writes, `Register`, `Mutate` reactivation/address gain, `chooseHolder` + 1 s active / 60 s idle fallback, implementing the 2026-12-06 Cost scope); Decision 5: record agents' design for throttling hook-reporting (`claude`) fallback pane capture to 60 s (with 60–120 s unsent-input and up to 60 s fallback latency), next-tick capture on hook-only alerts, and 60 s pane-proof caching (#959) |
 | 2026-12-08 | Decision 5: record Robert Capps's terminal direction that all alert types are selectable by the subscribing agent (`kinds` on `monitor` start), and agents' design for cross-repository named members, accepting known participant addresses that no active session holds (amending #952/#946), `, repo NAME` alert labels, `kinds` `invalid_request` refusals, downgrade-safe restore between `kinds`-aware releases, and `permission_prompt`/`limit_or_model_dialog` alerts during active managed context cycles (#987) |
+| 2026-12-08 | Decision 1: treat Grok Build's dimmed (SGR-2) `Build anything` placeholder (without `Enter:send`/`Enter:queue`) as an empty box in `grokIdle` and capture post-Enter wake confirmation (`wakeGrok`) with `-e -J` (#986, agents' design) |
