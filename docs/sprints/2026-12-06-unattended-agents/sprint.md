@@ -35,6 +35,10 @@ block, 02 its branch-name sentence, 08 the sentence that points at `--section fa
 `agents/skills/pickup/` (01 the next action, 08 the budget lines),
 `agents/skills/peer-review/` and `agents/skills/coordinate/` (01 the next action, 08 the section reads),
 `agents/skills/peer-tmux/` (02 the terminal steps, 08 the section reads),
+`agents/skills/koinon-guide/`, `agents/skills/spin-up/`, `agents/skills/spin-down/`, `agents/skills/recover-team/` and `agents/skills/source-review/` (08 the section reads),
+`internal/mcp/checkout.go` (08 the shorter checkout tool text),
+`internal/contributor/isolation_test.go` (new; 08 points HOME, the XDG roots, DSH_HOME, CLAUDE_CONFIG_DIR, CODEX_HOME and GROK_HOME at a temporary directory and clears TMUX and the KOINON state variables, so a contributor test cannot read or write the user's agent configuration or Koinon state),
+`internal/contributor/agent_primer_test.go`, `internal/contributor/contributor_test.go`, `internal/contributor/doc_text_test.go`, `internal/contributor/permissions_test.go`, `internal/contributor/record_sources_test.go` and `internal/contributor/review_worktree_cleanup_test.go` (08 the guide assertions; `contributor_test.go` also keeps GROK_HOME inside the install fixture),
 PDR 003 (02 the rules, 08 the guide-section follow-up),
 `internal/setup/permissions.go` and `internal/setup/agy_permissions.go` (02 the rule lists; 08 the guide section rules, recorded in PDR 003 Decision 4); the command dispatch in `cmd/koinon/main.go` (each chunk adds its own entry), the
 skills README, the generated OpenCode wrappers, the store schema version, and PDR 002 (chunks

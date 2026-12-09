@@ -721,6 +721,6 @@ questions and continue the work that can proceed (#870).
 | 2026-12-09 | Decision 5: the core keeps the five rules; the skill index is `--section skills` (#915) |
 | 2026-12-09 | Decision 5: the skill index is on demand; the core names it and does not require it at startup (#915) |
 | 2026-12-09 | Decision 5: the instructions name the skills section, and the board-verdict sentence is in the decisions section (#915) |
-| 2026-12-09 | Decision 5: the guide split and the shorter decision text are recorded as the agents' design (#915) |
-| 2026-12-09 | Decision 5: the index split waits for the maintainer; it is not recorded as decided (#915) |
+| 2026-12-09 | Decision 5: the shorter decision text, and the guide sections other than the skill index, are the agents' design (#915) |
+| 2026-12-09 | Decision 5: an earlier note said the index split was waiting; the next row records the decision (#915) |
 | 2026-12-09 | Decision 5: the default guide keeps the five rules and does not carry one index line per skill (#915) |
