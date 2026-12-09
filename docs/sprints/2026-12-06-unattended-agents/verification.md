@@ -20,23 +20,23 @@ Measured by `go test ./internal/contributor/ -run TestTokenLoadBudgets -count=1`
 computer (Linux, Go 1.26.6) on 2026-12-09. The base is develop
 `3a81441369cbcb9f1bc0b660c7e4353010c44300`. The head counts are the guide, the family
 section, the instructions and the tool text in
-`f15e333839d2e103b375d03df71f5e4e5c39e1a2`. Re-run that test at that commit to
+`b39d2acd1064295691d88836fb1bbfbb68cebc78`. Re-run that test at that commit to
 reproduce them. The family section stops before the review-checkout procedure.
 The fixed load is the default guide, the family section, the initialize instructions,
 the tool-list JSON and the installed skill-listing stubs.
 
 | Family | Base fixed | 60% cap | Head fixed | Base cycle | 75% cap | Head cycle |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| claude | 104443 | 62665 | 60591 | 124473 | 93354 | 81010 |
-| codex | 104818 | 62890 | 61030 | 124848 | 93636 | 81449 |
-| agy | 105548 | 63328 | 60256 | 125578 | 94183 | 80675 |
-| opencode | 103129 | 61877 | 60011 | 123159 | 92369 | 80430 |
-| grok | 103649 | 62189 | 61295 | 123679 | 92759 | 81714 |
-| deepseek | 104687 | 62812 | 61438 | 125677 | 94257 | 82861 |
+| claude | 104443 | 62665 | 60591 | 124473 | 93354 | 81030 |
+| codex | 104818 | 62890 | 61030 | 124848 | 93636 | 81469 |
+| agy | 105548 | 63328 | 60256 | 125578 | 94183 | 80695 |
+| opencode | 103129 | 61877 | 60011 | 123159 | 92369 | 80450 |
+| grok | 103649 | 62189 | 61295 | 123679 | 92759 | 81734 |
+| deepseek | 104687 | 62812 | 61438 | 125677 | 94257 | 82881 |
 
 Head parts: guide 2251 for every family. Family section: claude 3389, codex 3828, agy 3054, opencode 2809, grok 4093, deepseek 4236. Instructions, tool-list JSON and skill listings together are 54951. The core keeps the five PDR 005 rules, tells a session to read `--section family` at startup and `--section skills` for the catalog, and the withdraw and review tool text names a later session of the author's participant.
 The cycle is the handoff skill (7650), that fixed load, the orient reply for a synthetic
-handoff directory (4615, or 5619 for DeepSeek) and the pickup skill (8154). The orient reply
+handoff directory (4615, or 5619 for DeepSeek) and the pickup skill (8174). The orient reply
 includes the managed-cycle section. The directory name is `/tmp/koinon915` plus 8 hex
 digits, so its length does not follow `os.MkdirTemp`. A platform that rewrites `/tmp`
 can still change the reply size. The budget assertion allows that. Caps are the
