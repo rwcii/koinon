@@ -254,7 +254,9 @@ found. For peer requests, the maintainer's own boundary in Decision 2. Changed b
 ### Decision
 
 Agents read `koinon guide --agent FAMILY` from the installed binary at startup and after a
-manual reset, because the installed runtime can differ from the checkout. The guide describes that
+manual reset, and also `koinon guide --agent FAMILY --section family`, because the installed
+runtime can differ from the checkout. The first command prints the core. The family section
+is that family's startup steps and recommended permissions. The guide describes that
 runtime. After a managed reset, pickup reads the installed guide's managed-cycle
 section within the budget in WDR 005, Decision 2. When the guide fails, the agent reports the failure and continues the task, such as
 repairing or testing registration.
@@ -275,7 +277,7 @@ Other topics are `koinon guide --agent FAMILY --section NAME`.
 - **Design (agents' design):** Startup and a manual reset read the core and `koinon guide --agent FAMILY --section family`. The initialize instructions, the core, AGENTS.md, the README, the install, usage and permissions docs, and the pickup and koinon-guide skills say both. The coordinate skill reads `--section monitors` and `--section team`. On an older binary, a section name is refused; read the core. Other topics stay on demand.
 - **Scope:** The startup and manual-reset reads. The command `koinon guide --agent FAMILY` still prints the core.
 - **Status:** Implemented.
-- **Other options:** Read only the core at those points. The family section, including recommended permissions, would then be absent from startup. Put the family section back into the core. The largest family section is 4236 bytes, and the tightest 60% cap has 660 bytes of room, so it does not fit.
+- **Other options:** Read only the core at those points. The family section, including recommended permissions, would then be absent from startup. Put the family section back into the default guide. The fixed total would not change, because the measure already counts the family section. The core stays one shared text, and the family section stays the place for that family's startup steps and permissions.
 
 **Provenance:** `koinon guide` shipped in PR #186 (merge commit e2bc2f3). The AGENTS.md wording
 shipped in PR #207 (merge commit 10ea1e4); its first form, in PR #3 (merge commit 2963a38), was
@@ -470,3 +472,4 @@ private instruction file.
 | 2026-12-04 | Decision 4: point to the approved managed-cycle guide scope in WDR 005, Decision 2 (#909) |
 | 2026-12-09 | Decision 4: the default guide prints the core, and other topics are `--section NAME` (#915) |
 | 2026-12-09 | Decision 4: startup and a manual reset read the core and `--section family` (#915) |
+| 2026-12-09 | Decision 4: the decision statement names that family-section read; keeping the section separate is not a byte-cap claim (#915) |
