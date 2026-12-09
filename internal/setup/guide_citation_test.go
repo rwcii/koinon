@@ -33,7 +33,7 @@ func TestGuideLeavesDecisionCitationToTheProject(t *testing.T) {
 	}
 }
 
-// Chunk 08 item 2 and the definition of done keep review checkouts out of the family section (#915).
+// WDR 002, Decision 4: the family section does not contain the review-checkout procedure (#915).
 func TestFamilySectionStopsBeforeReviewCheckouts(t *testing.T) {
 	for family := range guideFamily {
 		var familyText, review bytes.Buffer
