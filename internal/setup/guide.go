@@ -327,8 +327,8 @@ while fresh and for the current published name.
   unchanged_output, member_idle, context_limit; pr pr_state, pr_checks, pr_error). A team
   start with no members watches the sessions in your repository that share your launch ID.
   Name peer names or participant addresses from this or another repository on this computer
-  to watch them; a known participant address with no current holder is accepted so it follows
-  the next holder after a restart. Subscribe by participant address so monitoring follows
+  to watch them; a known participant address that no active session holds is accepted so it
+  follows the next holder after a restart. Subscribe by participant address so monitoring follows
   successors across /clear and restarts. Alerts stay content-free and name the member's
   repository. A session that holds a participant address is stored as that address. An address
   recorded for a repository the session has left is not that address. A pane alert names that
@@ -340,8 +340,9 @@ while fresh and for the current published name.
   including after a restart. Permission and limit dialogs still alert during an active
   managed context cycle (unsent_input, unchanged_output, and context_limit stay suppressed).
   A permission prompt goes only to a subscriber that stored the member. On restore after a
-  downgrade, unknown alert kinds are dropped while keeping the subscription (unless none
-  remain). A saved row with no members field is an older
+  downgrade between releases that understand kinds, unknown alert kinds are dropped while
+  keeping the subscription (unless none remain); releases before #987 ignore kinds and rewrite
+  the row without it. A saved row with no members field is an older
   row: restore fills the launch cohort. When that session cannot be read, restore drops
   that entry and keeps the other subscriptions. A cancelled call or a busy database
   leaves the row for the next restore. An active sub-agent session can be a member. A row that

@@ -86,7 +86,7 @@ input, and unchanged busy output (`unchanged_output`; PDR 002, Decision 5; #892)
    is stored as its peer name. A launch belongs to one family, so pass each other member's
    participant address or peer name in `members`, or as `koinon monitor team start MEMBER ... --as FAMILY:ID`,
    to watch that session; named members may belong to any repository on the same computer, and a
-   known participant address with no current holder is accepted and followed once held. Pass
+   known participant address that no active session holds is accepted and followed once held. Pass
    `kinds` (`--kinds K,...`) to select only the team alert kinds you want (`permission_prompt`,
    `limit_or_model_dialog`, `unsent_input`, `unchanged_output`, `member_idle`, `context_limit`);
    omitting `kinds` subscribes to all six. The subscription stores the session that held a peer

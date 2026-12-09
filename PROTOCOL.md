@@ -1574,14 +1574,19 @@ and clears matching in-memory subscriptions after commit. An unreadable
 `monitor.subscriptions.v1` value is left unchanged and does not fail registration or
 session deletion. On startup a readable row is reconciled into memory even when
 rewriting it fails, and that failed write leaves the row unchanged. Each team entry
-stores `members`, the peer names or participant addresses that member alerts use, and
-`member_keys`, the `family/id` of the session that held each peer name at start.
+stores `members`, the peer names or participant addresses that member alerts use,
+`member_keys`, the `family/id` of the session that held each peer name at start, and
+optional `kinds`, the selected alert kinds when filtered (`json:"kinds,omitempty"`, also
+stored on each PR entry; #987).
 An empty key means that `members` entry is a participant address (#952).
 The row also stores `idle`, an array of `{recipient, member, at}` for `member_idle`
 bounds still inside five minutes. Restore drops a bound later than the current time.
 A delivery does not delete a newer bound. A release that does not store `members`,
-`member_keys` or `idle` rewrites the row without those fields. Restore then treats
-that row as an older row and fills the launch cohort.
+`member_keys`, `kinds`, or `idle` rewrites the row without those fields (so a release
+from before #987 drops `kinds` and restores all alert types). Restore then treats
+a row without `members` as an older row and fills the launch cohort. On a downgrade
+between releases that understand `kinds`, restore drops unknown saved kinds while keeping
+the subscription, dropping the entry only if all saved kinds were unknown (#987).
 A subscription prune keeps that array. A row with no
 `members` field is an older row: restore fills the subscriber's launch cohort and rewrites
 the row. When that session cannot be read, restore drops that entry and keeps the other subscriptions.
@@ -4262,7 +4267,7 @@ unavailable. Private diagnostics exclude raw credentials and message bodies.
   accepted only on `team` `start`. Any other use, including `list`, `stop`, `reset`, and
   `pr` start, is an invalid request. Each entry is a peer name or a participant address of
   one active session on this computer (including other repositories, #987), or a known
-  participant address with no current holder (so it follows the next holder after a restart).
+  participant address that no active session holds (so it follows the next holder after a restart).
   No match is `unknown_member`. More than
   one match is `ambiguous_member`. A repeated name, an empty name, a name longer than 256
   bytes, a C0 control, or DEL is an invalid request. Surrounding whitespace is removed
@@ -4272,8 +4277,9 @@ unavailable. Private diagnostics exclude raw credentials and message bodies.
   values are refused as invalid, and omitting `kinds` subscribes to all alert types for that
   monitor (#987, PDR 002 Decision 5). A repeated `start` replaces the stored `members` and
   `kinds` and returns `team_kinds` and per-PR `kinds` when filtered. On restore after a
-  downgrade, unknown saved kinds are dropped while keeping the subscription (dropping the
-  entry only if all saved kinds were unknown). The subscription stores the session that held a peer name at start, as
+  downgrade between releases that understand `kinds`, unknown saved kinds are dropped while
+  keeping the subscription (dropping the entry only if all saved kinds were unknown); releases
+  from before #987 ignore `kinds` and rewrite the row without it. The subscription stores the session that held a peer name at start, as
   `member_keys` (`family/id`) beside `members`. An empty key means the entry is a participant
   address. A later session that receives a stored peer name is not watched; start again for
   that session. A stored participant address follows the session that holds the address.

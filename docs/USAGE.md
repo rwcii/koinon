@@ -948,9 +948,10 @@ cycle summary), run `koinon cycle-orient --as FAMILY:ID` or call MCP `context_cy
   or `pr start` (`pr_state`, `pr_checks`, `pr_error`) to select only the alert kinds you want;
   omitting `kinds` subscribes to all kinds for that monitor. Every monitor result includes
   `team_kinds` (and each PR entry includes `kinds`) when filtered. Active subscriptions are
-  persisted and restored best-effort on daemon restart without refusing startup (on a downgrade,
-  unknown saved kinds are dropped while keeping the subscription, dropping the entry only if all
-  saved kinds were unknown); after a restart, check active subscriptions with MCP `monitor` action
+  persisted and restored best-effort on daemon restart without refusing startup (on a downgrade
+  between releases that understand `kinds`, unknown saved kinds are dropped while keeping the
+  subscription, dropping the entry only if all saved kinds were unknown; releases from before
+  #987 ignore `kinds` and rewrite the row without it); after a restart, check active subscriptions with MCP `monitor` action
   `list` or `koinon monitor list --as FAMILY:ID` and subscribe again if
   missing. A team start stores the members it watches. Name peer names or participant addresses
   from any repository on the same computer.
@@ -975,7 +976,7 @@ cycle summary), run `koinon cycle-orient --as FAMILY:ID` or call MCP `context_cy
   managed context cycle (while `unsent_input`, `unchanged_output`, and `context_limit` stay
   suppressed during the cycle). `member_idle` is sent at most once per member for each subscriber in five minutes, including after a
   daemon restart. A name that matches no active session and no known participant address is
-  `unknown_member` (a known participant address with no current holder is accepted and watches
+  `unknown_member` (a known participant address that no active session holds is accepted and watches
   whichever session next holds it), and a name that matches more than one active session is
   `ambiguous_member`. A permission prompt goes only to
   subscribers that stored the member and selected `permission_prompt`. `koinon monitor reset` replaces only an unreadable
