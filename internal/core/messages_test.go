@@ -289,7 +289,6 @@ func TestMessagesBetweenEveryFamilyPair(t *testing.T) {
 				}
 				m := got[0].(map[string]any)
 				// Each sender holds its family's address, so it sends as that participant.
-				// Signal-driven maintainWake can mark a targetless recipient uncertain before read/outcome.
 				stateOK := func(v any) bool { return v == "waiting" || v == "uncertain" }
 				if m["body"] != body || m["sender_name"] != addresses[from] || m["sender_session"] != names[from] ||
 					m["sender_family"] != from || m["seq"] != seq || m["acknowledged"] != false ||
