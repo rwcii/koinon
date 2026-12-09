@@ -180,12 +180,7 @@ The skill implements the bounded read with an initial page of five entries per r
 
 **Before #915:** `koinon guide --agent FAMILY` printed the whole guide. It now prints the
 core. Managed pickup still reads `--section managed-cycle` (sprint 2026-12-06, cost, #915).
-The pickup skill no longer says that the 20,000-token count includes the skill, guidance,
-files and replies, and it no longer says to use a byte ceiling when tokens cannot be
-measured. It holds transcripts until after the report, and it no longer says to hold work
-files the same way. Those three sentences were removed so the skill stays inside the
-8 KiB cap this decision sets. A session that cannot measure tokens still keeps that
-file cap and still bounds its output. The skill no longer states a separate byte ceiling.
+The pickup skill's trim to the 8 KiB cap is the agents' design below.
 
 **Before #909:** with no handoff of its own, pickup listed the newest file name in each
 other agent's directory for information before asking what to resume.
@@ -217,6 +212,15 @@ location changed in PR #130 (merge commit 2fe8c28) and the wording to "the maint
   and participant inbox reads. Clients that omitted the cursor for history now send
   zero. Managed pickup carries unread cursors forward and acknowledges messages
   after handling them.
+
+**Pickup skill trimmed to the 8 KiB cap (#915).**
+
+- **Source:** Engineering change (agents' design), sprint 2026-12-06, cost, [issue #915](https://github.com/rwcii/koinon/issues/915).
+- **Context:** Decision 2 sets a 20,000-token pickup budget and an 8 KiB cap per skill. With three extra sentences, the pickup skill was over 8 KiB.
+- **Design (agents' design):** The skill no longer says that the 20,000-token count includes the skill, guidance, files and replies. It no longer says to use a byte ceiling when tokens cannot be measured. It holds transcripts until after the report, and it no longer says to hold work files the same way. It still states the 20,000-token bound, and the file stays within 8 KiB. A session that cannot measure tokens keeps that file cap and still bounds its output. The skill no longer states a separate byte ceiling.
+- **Scope:** `agents/skills/pickup/SKILL.md`.
+- **Status:** Implemented.
+- **Other options:** Cut other text in the skill and keep the three sentences, or ask to raise the 8 KiB cap. Cutting the markers the contributor test requires would drop text that check still needs. Raising the cap would change this decision, and that question was not taken to the maintainer.
 
 **Single-call pickup orientation and canonical handoff directory (#923).**
 
@@ -540,3 +544,4 @@ required on 2026-11-04.
 | 2026-12-04 | Decision 2: record the `#923` agents' design for single-call `context_cycle_orient` pickup orientation and the family/family-role handoff folder rule |
 | 2026-12-09 | Decision 2: the default guide prints the core, and managed pickup still reads `--section managed-cycle` (#915) |
 | 2026-12-09 | Decision 2: the pickup skill dropped three sentences so it stays within 8 KiB (#915) |
+| 2026-12-09 | Decision 2: that trim is recorded as the agents' design, with its other options (#915) |

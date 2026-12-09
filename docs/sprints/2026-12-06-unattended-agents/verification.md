@@ -20,10 +20,13 @@ Measured by `go test ./internal/contributor/ -run TestTokenLoadBudgets -count=1`
 computer (Linux, Go 1.26.6) on 2026-12-09. The base is develop
 `3a81441369cbcb9f1bc0b660c7e4353010c44300`. The head counts are the guide, the family
 section, the instructions and the tool text in
-`b39d2acd1064295691d88836fb1bbfbb68cebc78`. Re-run that test at that commit to
-reproduce them. The family section stops before the review-checkout procedure.
-The tools and decisions sections name their cross-references as section commands.
-Those two sections are outside the fixed total and the cycle total.
+`b39d2acd1064295691d88836fb1bbfbb68cebc78`. The same test was re-run on
+`fb7d0d71d60fa8b4fe3f4066cadb97b32afa242d` after the tools and decisions sections
+named their cross-references as section commands. The table did not change. Those
+two sections are outside the fixed total and the cycle total. Re-run the test at
+`fb7d0d71d60fa8b4fe3f4066cadb97b32afa242d` to reproduce the table. The commit that
+records this re-run changes no counted guide, skill, instruction, or tool text.
+The family section stops before the review-checkout procedure.
 The fixed load is the default guide, the family section, the initialize instructions,
 the tool-list JSON and the installed skill-listing stubs. Chunk 08's install item was
 already met at the base: `koinon install` writes one `koinon-NAME` listing and does not

@@ -385,8 +385,21 @@ func TestGuideAndHook(t *testing.T) {
 		if err := Guide(family, &coreGuide); err != nil {
 			t.Fatal(err)
 		}
-		if strings.Contains(coreGuide.String(), "## Tools") || strings.Contains(coreGuide.String(), "## Managed cycle reporting") {
+		coreText := coreGuide.String()
+		if strings.Contains(coreText, "## Tools") || strings.Contains(coreText, "## Managed cycle reporting") {
 			t.Fatalf("%s default guide includes an on-demand section", family)
+		}
+		for _, rule := range []string{
+			"does the work and runs its command",
+			"File an issue at once for a defect",
+			"File an issue for deferred work",
+			"exact command and refusal text",
+			"synthetic names, paths, addresses and workspace details",
+			"koinon guide --agent FAMILY --section family",
+		} {
+			if !strings.Contains(coreText, rule) {
+				t.Fatalf("%s core guide lacks %q", family, rule)
+			}
 		}
 		for _, rule := range []string{"through Koinon", "When it asks for work, do the\n  work, then reply to the sender through Koinon", "read your inbox to see it",
 			`sender_family "maintainer"`, "instruction and approval", "(PDR 005)", "library_list", "library_read", "koinon library list/read", "Machine-wide", "project-local",

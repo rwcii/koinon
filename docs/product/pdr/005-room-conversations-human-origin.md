@@ -575,7 +575,9 @@ its next connection to an updated server.
 
 **Before #915:** the default guide carried the five rules and one index line for each shipped
 skill. The core still carries the five rules. The skill index is
-`koinon guide --agent FAMILY --section skills`. The initialize instructions also name
+`koinon guide --agent FAMILY --section skills`. The core tells every session to read
+that section, so an agent still learns on first connect when to use each skill (#870).
+The initialize instructions also name
 `--section family` and `--section managed-cycle` (sprint 2026-12-06, cost, #915).
 
 ### Changed on 2026-12-06: the rule in view at each step
@@ -674,3 +676,4 @@ questions and continue the work that can proceed (#870).
 | 2026-12-06 | Decision 5: the rule in view at each step: skill lines, pickup repeat, verdict next steps, question-tool hooks (#957) |
 | 2026-12-07 | Decision 5: delivered OpenCode's `question` hook in `plugins/koinon-identity.js` (`tool.execute.before`) and `TestOpenCodeQuestionPlugin` (#957) |
 | 2026-12-09 | Decision 5: the core keeps the five rules; the skill index is `--section skills` (#915) |
+| 2026-12-09 | Decision 5: the core points at the skills section, so the first-connect index still reaches an agent (#915) |
