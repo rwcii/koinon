@@ -34,4 +34,15 @@ func TestMonitorStartForwardsMembers(t *testing.T) {
 	if err != nil || plain.Action != "start" || len(plain.Members) != 0 {
 		t.Fatalf("start with no names: %+v %v", plain, err)
 	}
+	filtered, _, err := parseMonitorCommand([]string{"team", "start", "--kinds", "permission_prompt,limit_or_model_dialog", "alice", "--as", "codex:synthetic"}, t.TempDir())
+	if err != nil || !slices.Equal(filtered.Kinds, []string{"permission_prompt", "limit_or_model_dialog"}) || !slices.Equal(filtered.Members, []string{"alice"}) {
+		t.Fatalf("filtered team start: %+v %v", filtered, err)
+	}
+	prFiltered, _, err := parseMonitorCommand([]string{"pr", "start", "--kinds", "pr_state", "owner/repo", "7", "--as", "codex:synthetic"}, t.TempDir())
+	if err != nil || !slices.Equal(prFiltered.Kinds, []string{"pr_state"}) || prFiltered.PR != 7 {
+		t.Fatalf("filtered pr start: %+v %v", prFiltered, err)
+	}
+	if _, _, err := parseMonitorCommand([]string{"team", "stop", "--kinds", "permission_prompt", "--as", "codex:synthetic"}, t.TempDir()); err == nil {
+		t.Fatal("expected error for --kinds on team stop")
+	}
 }

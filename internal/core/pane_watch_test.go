@@ -363,7 +363,7 @@ func TestPaneWatchStallAndQuietTeam(t *testing.T) {
 	}
 }
 
-func TestPaneWatchSkipsActiveManagedCycle(t *testing.T) {
+func TestPaneWatchAlertsPermissionPromptDuringActiveManagedCycle(t *testing.T) {
 	f := newPaneWatchFixture(t, "codex")
 	ctx := context.Background()
 
@@ -371,16 +371,38 @@ func TestPaneWatchSkipsActiveManagedCycle(t *testing.T) {
 	if _, err := f.s.db.ExecContext(ctx, `INSERT INTO context_cycles(
 		cycle_id,credit,held,revision,state,family,session_id,peer,address,host_pid,host_start,tmux_socket,tmux_pane,
 		enable_revision,epoch,mode,threshold,used_tokens,limit_tokens,source_at,confirmed_at,message_seq,created_at,updated_at,stage_deadline,cycle_deadline,events)
-		VALUES ('cycle-active-1',0,0,1,'waiting_prompt',?,?,?,?,'100',1,'/tmp/tmux-1000/default','%2',
+		VALUES ('cycle-active-1',0,0,1,'waiting_ready',?,?,?,?,'100',1,'/tmp/tmux-1000/default','%2',
 		1,'epoch-1','handoff_cycle',40,1000,2000,?,?,0,?,?,?,?,0)`,
 		f.member.Family, f.member.ID, "codex-member", "codex-main", nowMS, nowMS, nowMS, nowMS, nowMS+60_000, nowMS+300_000); err != nil {
 		t.Fatal(err)
 	}
 
-	f.setScreen("%2", "Would you like to run the following command?\n$ git status\n› 1. Yes, proceed (y)\n  2. No, cancel (n)\n\nPress enter to confirm or esc to cancel\n")
+	// Unsent input during an active cycle stays suppressed.
+	f.setScreen("%2", "› /clear\n")
+	f.s.paneWatchStep(ctx)
+	f.now = f.now.Add(paneWatchInterval)
 	f.s.paneWatchStep(ctx)
 	if got := len(f.coordAlerts(t)); got != 0 {
-		t.Fatalf("active managed cycle member emitted duplicate pane_alert: %+v", f.coordAlerts(t))
+		t.Fatalf("expected unsent_input suppressed during active cycle, got: %+v", f.coordAlerts(t))
+	}
+
+	// Permission prompts during an active cycle must still alert (#987).
+	f.setScreen("%2", "Would you like to run the following command?\n$ git status\n› 1. Yes, proceed (y)\n  2. No, cancel (n)\n\nPress enter to confirm or esc to cancel\n")
+	f.now = f.now.Add(paneWatchInterval)
+	f.s.paneWatchStep(ctx)
+	alerts := f.coordAlerts(t)
+	if len(alerts) != 1 || !strings.Contains(alerts[0].Body, "["+paneAlertPermission+"]") {
+		t.Fatalf("expected 1 permission_prompt alert during active cycle, got: %+v", alerts)
+	}
+
+	// Overwatch bumping the cycle revision while the same prompt stays open must not duplicate the alert.
+	if _, err := f.s.db.ExecContext(ctx, `UPDATE context_cycles SET revision=2 WHERE cycle_id='cycle-active-1'`); err != nil {
+		t.Fatal(err)
+	}
+	f.now = f.now.Add(paneWatchInterval)
+	f.s.paneWatchStep(ctx)
+	if got := len(f.coordAlerts(t)); got != 1 {
+		t.Fatalf("expected 1 deduplicated alert across cycle revision bump, got %d", got)
 	}
 }
 
