@@ -699,9 +699,22 @@ func TestGrokWakeIgnoresGhostSuggestion(t *testing.T) {
 func TestGrokWakeConfirmsDimmedPlaceholderAfterEnter(t *testing.T) {
 	s, _ := testStore(t)
 	ctx := context.Background()
+	repo := namedRepo(t, "koinon")
 	s.processStart = func(int) (int64, error) { return 77, nil }
-	s.processParent = func(int) (int, error) { return 0, nil }
+	s.processParent = func(int) (int, error) { return 1, nil }
 	s.processCommand = func(int) (string, []string, error) { return "/opt/xai/grok/bin/grok-native", []string{"grok"}, nil }
+
+	launchID, err := s.CreateLaunch(ctx, LaunchTarget{Family: "grok", Directory: repo, CLI: "/opt/xai/grok/bin/grok-native", HostPID: 100})
+	if err != nil {
+		t.Fatal(err)
+	}
+	target, err := s.Register(ctx, Registration{
+		Family: "grok", ID: "grok-dim-confirm", Repository: repo, Directory: repo, TTLSeconds: 900, LaunchID: launchID,
+		Ancestors: []int{100}, Tmux: &TmuxPane{Socket: "/synthetic/tmux", Pane: "%1"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	idleScreen := "╭───────╮\n│ ❯ \033[2mBuild anything\033[0m │\n╰───────╯\n  Ctrl+e:expand thinking  │  Space:prompt  │  Ctrl+l:add to chat  │  Ctrl+x:shortcuts\n"
 	submittedWithDim := "  ❯ " + grokTestNotice + "   12:00 PM\n\n" + idleScreen
@@ -746,14 +759,8 @@ func TestGrokWakeConfirmsDimmedPlaceholderAfterEnter(t *testing.T) {
 		return "", nil
 	}
 
-	target := Session{
-		Family: "grok", ID: "grok-dim-confirm", State: "active",
-		HostPID: 100, HostStart: 77,
-		TmuxSocket: "/synthetic/tmux", TmuxPane: "%1",
-		WakeTarget: json.RawMessage(`{"cli":"/opt/xai/grok/bin/grok-native","host_pid":100}`),
-	}
-	if got := s.deliverGrokWake(ctx, target, grokTestNotice); got != accepted() {
-		t.Fatalf("deliverGrokWake with dimmed placeholder after Enter: got %+v, want accepted", got)
+	if got := s.providerWake(ctx, target, grokTestNotice); got != accepted() {
+		t.Fatalf("providerWake with dimmed placeholder after Enter: got %+v, want accepted", got)
 	}
 }
 
