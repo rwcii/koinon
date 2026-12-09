@@ -904,11 +904,13 @@ A cycled agent resumes with its participant address, claims and handoff.
   same pre-key read-back and post-key verification guards used for approvals.
 - **Decision:** The coordinator manages all peer permission prompts. For prompts outside the
   member's approved work (agents' design), the coordinator actively rejects the prompt in the
-  pane (preferring a direct deny key such as Escape when supported, or selecting the reject/deny
-  option and reading the highlighted option back before Enter, with brief feedback when
-  supported), verifies the pane shows a denial or refusal rather than tool execution, messages
-  the member with what was read and why it was rejected, and reports the rejection in the team
-  report or on the decision board.
+  pane using the family's prompt UI (preferring a direct deny key such as Escape or an
+  immediate-select reject digit with no Enter when supported, or selecting the reject/deny
+  option and reading the highlighted option back before Enter for selection-plus-Enter menus,
+  with brief feedback when supported), verifies the family's receipt (the dialog is gone with
+  no tool execution, and a denial or refusal when the UI shows one), messages the member with
+  what was read and why it was rejected, and reports the rejection in the team report or on the
+  decision board.
 - **Reason and scope:** Unblocks the member's pane so Koinon wakes and correction messages can
   be delivered without maintainer intervention, while keeping the same read-back guard against
   accidental approval. Scope is `agents/skills/coordinate/SKILL.md`, `agents/skills/README.md`,
