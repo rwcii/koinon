@@ -107,15 +107,18 @@ type grokTerminal struct {
 	news      int
 	noNew     bool     // /new does not take effect
 	queued    []string // prompts that Grok accepted during a running turn (#593)
-	home, dir string
-	state     string
-	pid       int64
-	start     int64
-	env       map[string]string
-	groups    map[int]platform.ProcessGroup
-	parents   map[int]int
-	commands  map[int]string
-	args      map[int][]string
+	// newMenu is how many captures paint the /new menu: 0 always, a positive count
+	// that many times, and a negative count never.
+	newMenu, newMenuShown int
+	home, dir             string
+	state                 string
+	pid                   int64
+	start                 int64
+	env                   map[string]string
+	groups                map[int]platform.ProcessGroup
+	parents               map[int]int
+	commands              map[int]string
+	args                  map[int][]string
 }
 
 const grokWrapperCommand = "'/opt/koinon' hook grok-status"
@@ -196,7 +199,7 @@ func (g *grokTerminal) screen() string {
 		lines = append(lines, "")
 	}
 	switch {
-	case g.input == "/new":
+	case g.input == "/new" && g.showsNewMenu():
 		lines = append(lines, rule+"5─", "    ❯ /new                   Start a new session", "      /context-window        Set the context window", rule)
 	case g.input == grokPickupCommand:
 		lines = append(lines, rule+"1─", g.pickupRow, rule)
@@ -213,6 +216,21 @@ func (g *grokTerminal) screen() string {
 		lines = append(lines, "  Shift+Tab:mode  │  Ctrl+x:shortcuts")
 	}
 	return strings.Join(lines, "\n") + "\n"
+}
+
+// showsNewMenu reports whether this capture paints the /new menu. The terminal calls
+// it while it holds its lock.
+func (g *grokTerminal) showsNewMenu() bool {
+	if g.newMenu < 0 {
+		return false
+	}
+	if g.newMenu == 0 || g.newMenuShown < g.newMenu {
+		if g.newMenu > 0 {
+			g.newMenuShown++
+		}
+		return true
+	}
+	return false
 }
 
 func (g *grokTerminal) tmux(_ context.Context, socket string, args ...string) (string, error) {
@@ -576,6 +594,201 @@ func TestGrokClear(t *testing.T) {
 	g.failAt = 2
 	if received, err := (grokCycle{}).Clear(ctx, g.target(), g.fence); received || !errors.Is(err, ErrCycleChanged) || g.input != "" || g.news != 0 {
 		t.Fatalf("fenced: %v %v %q %q", received, err, g.sent(), g.input)
+	}
+}
+
+// Unsent /new, a pickup menu miss, and a submit that is not read back.
+func TestGrokNewMenuUnsent(t *testing.T) {
+	if grokKeyWait != 10*time.Second {
+		t.Fatalf("grokKeyWait = %s", grokKeyWait)
+	}
+	ctx := context.Background()
+	g := newGrokTerminal(t)
+	g.newMenu = -1
+	if received, err := (grokCycle{}).Clear(ctx, g.target(), g.fence); received || !errors.Is(err, errGrokNewUnsent) || g.input != "" || g.news != 0 {
+		t.Fatalf("menu timeout: %v %v input=%q news=%d keys=%q", received, err, g.input, g.news, g.sent())
+	}
+	if got := g.sent(); !slices.Equal(got, []string{"-l /new", "C-u"}) {
+		t.Fatalf("menu timeout keys: %q", got)
+	}
+	// The menu is gone again on the read that would send Enter.
+	g = newGrokTerminal(t)
+	g.newMenu = 1
+	if received, err := (grokCycle{}).Clear(ctx, g.target(), g.fence); received || !errors.Is(err, errGrokNewUnsent) || g.input != "" || g.news != 0 {
+		t.Fatalf("enter refused: %v %v input=%q news=%d keys=%q", received, err, g.input, g.news, g.sent())
+	}
+	if got := g.sent(); !slices.Equal(got, []string{"-l /new", "C-u"}) {
+		t.Fatalf("enter refused keys: %q", got)
+	}
+	// The cycle ends during the menu wait, still on its own session. The fence then
+	// refuses C-u, and the cleanup erase still removes the typed /new.
+	g = newGrokTerminal(t)
+	g.newMenu = -1
+	g.failAt = 2
+	g.session = "01a17e66-0000-7000-8000-000000000001"
+	own := g.target()
+	own.Epoch = g.session
+	if received, err := (grokCycle{}).Clear(ctx, own, g.fence); received || !errors.Is(err, ErrCycleChanged) || g.input != "" || g.news != 0 {
+		t.Fatalf("ended during wait: %v %v input=%q news=%d keys=%q", received, err, g.input, g.news, g.sent())
+	}
+	if got := g.sent(); !slices.Equal(got, []string{"-l /new", "C-u"}) {
+		t.Fatalf("ended during wait keys: %q", got)
+	}
+	// The same end on another session leaves that session's /new draft.
+	g = newGrokTerminal(t)
+	g.newMenu = -1
+	g.session = "01a17e66-0000-7000-8000-000000000001"
+	other := g.target()
+	other.Epoch = g.session
+	moved := "01a17e66-0000-7000-8000-000000000099"
+	fences := 0
+	fence := func(context.Context) error {
+		g.mu.Lock()
+		defer g.mu.Unlock()
+		fences++
+		if fences == 2 {
+			g.session = moved
+			return ErrCycleChanged
+		}
+		return nil
+	}
+	if received, err := (grokCycle{}).Clear(ctx, other, fence); received || !errors.Is(err, ErrCycleChanged) || g.input != "/new" || g.session != moved {
+		t.Fatalf("other epoch: %v %v input=%q session=%q keys=%q", received, err, g.input, g.session, g.sent())
+	}
+	if got := g.sent(); !slices.Equal(got, []string{"-l /new"}) {
+		t.Fatalf("other epoch keys: %q", got)
+	}
+	// A screen with no session notice preserves the draft when the cycle ends.
+	g = newGrokTerminal(t)
+	g.newMenu = -1
+	g.failAt = 2
+	if received, err := (grokCycle{}).Clear(ctx, g.target(), g.fence); received || !errors.Is(err, ErrCycleChanged) || g.input != "/new" || g.session != "" {
+		t.Fatalf("no notice: %v %v input=%q session=%q keys=%q", received, err, g.input, g.session, g.sent())
+	}
+	if got := g.sent(); !slices.Equal(got, []string{"-l /new"}) {
+		t.Fatalf("no notice keys: %q", got)
+	}
+}
+
+// An ended pickup erases /koinon-pickup while the screen still shows the successor.
+// Another session's draft of that command is left.
+func TestGrokEndedCycleErasesPickupOnSuccessor(t *testing.T) {
+	ctx := context.Background()
+	g := newGrokTerminal(t)
+	g.session = "grok-b"
+	g.pickupRow = "    ❯ /koinon-pickup not the installed skill"
+	g.failAt = 2
+	target := g.target()
+	target.SuccessorEpoch, target.State = "grok-b", cycleResetVerified
+	if received, err := (grokCycle{}).Pickup(ctx, target, g.fence); received || !errors.Is(err, ErrCycleChanged) || g.input != "" {
+		t.Fatalf("successor: %v %v input=%q keys=%q", received, err, g.input, g.sent())
+	}
+	if got := g.sent(); !slices.Equal(got, []string{"-l " + grokPickupCommand, "C-u"}) {
+		t.Fatalf("successor keys: %q", got)
+	}
+	g = newGrokTerminal(t)
+	g.session = "grok-b"
+	g.pickupRow = "    ❯ /koinon-pickup not the installed skill"
+	target = g.target()
+	target.SuccessorEpoch, target.State = "grok-b", cycleResetVerified
+	fences := 0
+	fence := func(context.Context) error {
+		g.mu.Lock()
+		defer g.mu.Unlock()
+		fences++
+		if fences == 2 {
+			g.session = "grok-c"
+			return ErrCycleChanged
+		}
+		return nil
+	}
+	if received, err := (grokCycle{}).Pickup(ctx, target, fence); received || !errors.Is(err, ErrCycleChanged) || g.input != grokPickupCommand || g.session != "grok-c" {
+		t.Fatalf("other successor: %v %v input=%q session=%q keys=%q", received, err, g.input, g.session, g.sent())
+	}
+	if got := g.sent(); !slices.Equal(got, []string{"-l " + grokPickupCommand}) {
+		t.Fatalf("other successor keys: %q", got)
+	}
+	// A proved successor whose session notice disappears before cleanup preserves the draft.
+	g = newGrokTerminal(t)
+	g.session = "grok-b"
+	g.pickupRow = "    ❯ /koinon-pickup not the installed skill"
+	target = g.target()
+	target.SuccessorEpoch, target.State = "grok-b", cycleResetVerified
+	fences = 0
+	fence = func(context.Context) error {
+		g.mu.Lock()
+		defer g.mu.Unlock()
+		fences++
+		if fences == 2 {
+			g.session = ""
+			return ErrCycleChanged
+		}
+		return nil
+	}
+	if received, err := (grokCycle{}).Pickup(ctx, target, fence); received || !errors.Is(err, ErrCycleChanged) || g.input != grokPickupCommand || g.session != "" {
+		t.Fatalf("lost successor notice: %v %v input=%q session=%q keys=%q", received, err, g.input, g.session, g.sent())
+	}
+	if got := g.sent(); !slices.Equal(got, []string{"-l " + grokPickupCommand}) {
+		t.Fatalf("lost successor notice keys: %q", got)
+	}
+}
+
+// A Grok read-back releases the wake lock between reads.
+func TestGrokAwaitReleasesWakeLock(t *testing.T) {
+	if grokKeyWait != 10*time.Second {
+		t.Fatalf("grokKeyWait = %s", grokKeyWait)
+	}
+	previous := grokKeyWait
+	grokKeyWait = 500 * time.Millisecond
+	t.Cleanup(func() { grokKeyWait = previous })
+
+	s := &Store{}
+	s.wake.mu.Lock()
+	defer s.wake.mu.Unlock()
+	ctx := s.withGrokWakeHold(context.Background())
+	acquired := make(chan struct{})
+	go func() {
+		s.wake.mu.Lock()
+		s.wake.mu.Unlock()
+		close(acquired)
+	}()
+	target := CycleTarget{Family: "grok", SessionID: "synthetic", Socket: "synthetic", Pane: "%0"}
+	target.tools.tmux = func(context.Context, string, ...string) (string, error) {
+		return "", errors.New("synthetic")
+	}
+	if awaitGrok(ctx, target, func(codexScreen) bool { return false }) {
+		t.Fatal("a failing read matched")
+	}
+	select {
+	case <-acquired:
+	case <-time.After(time.Second):
+		t.Fatal("wake.mu stayed held for the Grok read-back")
+	}
+	held := make(chan struct{})
+	go func() {
+		s.wake.mu.Lock()
+		close(held)
+		s.wake.mu.Unlock()
+	}()
+	select {
+	case <-held:
+		t.Fatal("wake.mu was not held when the read-back returned")
+	case <-time.After(50 * time.Millisecond):
+	}
+}
+
+// A capture that finishes after the read-back wait is not a match, even when it matches.
+func TestGrokAwaitRejectsLateCapture(t *testing.T) {
+	previous := grokKeyWait
+	grokKeyWait = 20 * time.Millisecond
+	t.Cleanup(func() { grokKeyWait = previous })
+	target := CycleTarget{Family: "grok", SessionID: "synthetic", Socket: "synthetic", Pane: "%0"}
+	target.tools.tmux = func(context.Context, string, ...string) (string, error) {
+		time.Sleep(50 * time.Millisecond)
+		return "idle\n", nil
+	}
+	if awaitGrok(context.Background(), target, func(codexScreen) bool { return true }) {
+		t.Fatal("a capture after the read-back wait counted")
 	}
 }
 

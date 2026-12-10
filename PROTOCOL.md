@@ -818,8 +818,12 @@ The controller wakes immediately from its 60-second idle wait on context-cycle w
 while any cycle is active or after a step error, falls back to every 60 seconds when idle, and
 trims finished cycles every 5 minutes (the wake loop likewise wakes immediately on message
 writes, runs every 1 second while unhandled wakes are pending or after an error, and falls
-back to every 60 seconds when idle; #959). Each external input holds the wake lock and is preceded
-by its recorded intent: on a fresh idle inspection a `ready` cycle records `clear_intent`,
+back to every 60 seconds when idle; #959). Each external input is preceded by its recorded
+intent and holds the wake lock, except that a Grok cycle step's read-back releases that lock
+between pane reads so its 10 second wait stays inside the API write timeout (PDR 006 Decision 6,
+#999). A dashboard dialog answer keeps the lock. Only a Grok dialog answer bounds that
+read-back, at 3 seconds, because its own wait is otherwise 10 seconds. On a
+fresh idle inspection a `ready` cycle records `clear_intent`,
 clears and records `clear_received`; a proven new epoch in the same host and pane gives
 `reset_verified`; an idle inspection then records `pickup_intent`, enters pickup and records
 `waiting_pickup`. Right before the pickup input the adapter must read the proven new epoch
@@ -850,14 +854,17 @@ typed request with the new revision in the session's inbox; `waiting_ready` does
 pane, so its wake goes out. The codes are `status_busy` (a turn in progress), `status_waiting`
 (a native wait), `status_unknown`, `input_not_empty` (a draft), `input_line_not_found`,
 `turn_running` and `turn_not_ended` (Codex), `transcript_unread` (#592), or
-`pane_not_ready`. `history_unread` (a record that could not be read back to the ready report)
-and `input_queued` (input that the session accepted and has not started, such as Grok's queue or
-DeepSeek's inbox) wait without a new request; their timeout ends the cycle (#593; for `agy`
-`ready_timeout.history_unread` Enable retention, see below, #897). A `ready`
+`pane_not_ready`. `history_unread` (a record that could not be read back to the ready report),
+`input_queued` (input that the session accepted and has not started, such as Grok's queue or
+DeepSeek's inbox) and `new_menu_unverified` (a Grok `/new` erased before Enter because its menu
+row was not read back, #999, PDR 006 Decision 6) wait without a new request; their timeout ends
+the cycle (#593; for `agy` `ready_timeout.history_unread` Enable retention, see below, #897).
+`ready_timeout.new_menu_unverified` fails the ready stage and turns Enable off. A `ready`
 stage that sees `subagent_after_ready` (Claude, #456) or `turn_after_ready` (every family:
 Claude and Codex, #592; agy, Grok, OpenCode and DeepSeek, #593) asks again at once, the same
-way. An input refused before it was made, for a turn, unread history or queued input, returns
-the cycle to `ready` with that code as its reason; the report and its time stay. A repeat refused because the
+way. An input refused before it was made, for a turn, unread history, queued input or a Grok
+`/new` whose menu was not read back, returns the cycle to `ready` with that code as its reason;
+the report and its time stay. A repeat refused because the
 cycle changed, its Enable or pin ended, or the store is full ends the cycle as a timeout; the
 lifetime, the event limit (`event_limit`) and the page credit end repeated requests. A `ready`
 stage whose pane could not be read or proven, and a `bootstrap_verified` or `reset_verified`
@@ -1227,6 +1234,27 @@ runs. A queue that shows when the clear would type `/new` refuses it with
 nothing typed; the clear reads the queue and the log again after the Enter's proof and fence,
 right before the key, and a queue or a turn found then erases the typed `/new`. Both return the
 cycle to `ready`.
+
+Each Grok read-back after a cycle key waits 10 seconds (PDR 006 Decision 6, #999): the `/new`
+menu, the new-session notice, the pickup menu and its receipt, and an erase. Between those
+reads the cycle releases the wake lock. The next key still waits for its fence. If the cycle
+ends during the wait, the typed text is still erased only when the composer shows exactly it,
+the host proof passes, and the screen positively shows the session notice for the session the
+text was typed into: the successor during pickup, otherwise the session being cleared. A notice
+for another session, or a screen with no session notice, leaves that draft. A capture that
+finishes after the wait is not a receipt. When `/new` is typed and the menu row `Start a new session` is not read
+back, the adapter erases `/new` before Enter. The cycle returns to `ready` with
+`new_menu_unverified`. While the pane stays idle it does not type `/new` again. A native
+dialog during that wait leaves the stage. When the dialog is gone the cycle is ready with
+`prompt_resolved`, and a later idle look can type `/new`. The idle stage's
+deadline ends it `failed` as `ready_timeout.new_menu_unverified`, which turns Enable off. A
+draft (`input_not_empty`) asks for a new handoff, as any other draft does. After a restart an
+idle pane keeps that reason. A pickup menu that is not read back stays
+`pickup_entry_unverified`. A `/new` that was submitted and whose new-session notice is not read
+back stays `submit_not_read_back` and uncertain. An erase that does not show an empty composer
+stays unreceived. A dashboard dialog answer keeps the wake lock for its whole read-back and
+waits at most 3 seconds for the dialog to go, so the controller does not end it
+`prompt_unreceipted` while the answer is still in progress.
 
 The reset is proven by a witness, with the agy contract: the Grok status-line hook sends each
 session it reports to `POST /v1/cycles/grok-witness` with its own PID and start, also for an input

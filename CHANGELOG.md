@@ -5,6 +5,26 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- A Grok managed cycle waits up to 10 seconds, instead of 3, to read back each key, including
+  the `/new` menu, the new-session notice, the pickup and an erase. It releases the wake lock
+  between those reads, so another session's register or acknowledgement is not held for the
+  whole wait. When `/new` is erased before Enter because that menu was not read back, the cycle
+  returns to ready and keeps Enable for the rest of that ready stage, with reason
+  `new_menu_unverified`, instead of ending uncertain as `pickup_entry_unverified`. While the
+  pane stays idle it does not type `/new` again. A native dialog during that wait leaves it,
+  and a later idle look can type `/new` again. That stage's deadline ends
+  `ready_timeout.new_menu_unverified` and then turns Enable off. A draft asks for a new
+  handoff. A pickup menu miss stays `pickup_entry_unverified`. A `/new` that was submitted and
+  whose new-session notice is not read back stays uncertain. If the cycle ends during a
+  read-back, Koinon still erases the `/new` or `/koinon-pickup` it typed only while the composer
+  shows exactly that text, the host proof passes, and the screen positively shows the session
+  notice for the session the text was typed into: the successor during pickup, otherwise the
+  session being cleared. A notice for another session, or a screen with no session notice, leaves
+  that draft. A capture that
+  finishes after the wait is not a receipt. A Grok dashboard dialog answer keeps the wake
+  lock and waits at most 3 seconds to read the dialog gone, so the request stays inside the
+  write timeout. Other families keep their own dialog waits.
+  (#999, PDR 006 Decision 6).
 - Updated `skill.handoff` and `skill.pickup` so maintainer-waiting steps carry their open
   decision-board card reference (filing a missing card at once with an unavailable-board
   fallback, and on pickup—treating unreferenced-wait reconciliation as `resumed_next_turn`
