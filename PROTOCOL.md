@@ -819,8 +819,10 @@ while any cycle is active or after a step error, falls back to every 60 seconds 
 trims finished cycles every 5 minutes (the wake loop likewise wakes immediately on message
 writes, runs every 1 second while unhandled wakes are pending or after an error, and falls
 back to every 60 seconds when idle; #959). Each external input is preceded by its recorded
-intent and holds the wake lock, except that a Grok read-back releases that lock between pane
-reads so its 10 second wait stays inside the API write timeout (PDR 006 Decision 6, #999). On a
+intent and holds the wake lock, except that a Grok cycle step's read-back releases that lock
+between pane reads so its 10 second wait stays inside the API write timeout (PDR 006 Decision 6,
+#999). A dashboard dialog answer keeps the lock, and its read-back waits at most 3 seconds,
+because the controller would otherwise end that answer while it is still in progress. On a
 fresh idle inspection a `ready` cycle records `clear_intent`,
 clears and records `clear_received`; a proven new epoch in the same host and pane gives
 `reset_verified`; an idle inspection then records `pickup_intent`, enters pickup and records
@@ -1245,7 +1247,9 @@ draft (`input_not_empty`) asks for a new handoff, as any other draft does. After
 idle pane keeps that reason. A pickup menu that is not read back stays
 `pickup_entry_unverified`. A `/new` that was submitted and whose new-session notice is not read
 back stays `submit_not_read_back` and uncertain. An erase that does not show an empty composer
-stays unreceived.
+stays unreceived. A dashboard dialog answer keeps the wake lock for its whole read-back and
+waits at most 3 seconds for the dialog to go, so the controller does not end it
+`prompt_unreceipted` while the answer is still in progress.
 
 The reset is proven by a witness, with the agy contract: the Grok status-line hook sends each
 session it reports to `POST /v1/cycles/grok-witness` with its own PID and start, also for an input

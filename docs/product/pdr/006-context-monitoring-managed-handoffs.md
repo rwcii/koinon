@@ -905,8 +905,11 @@ cycle at the step that no longer matches.
 - **Date:** 2026-12-10.
 - **Design:** Grok's read-back after a cycle key waits 10 seconds. Between reads it releases
   the wake lock. The API write timeout is 10 seconds, so holding the lock for the whole wait
-  would drop a register or an acknowledgement after it had committed. The next key still waits
-  for its fence. Ordinary wakes to the pane still wait while the cycle holds the pane. If the
+  would drop a register or an acknowledgement after it had committed. A dashboard dialog
+  answer does not release that lock: the controller ends a `prompt_intent` it observes, so a
+  released read-back would record the answer as unreceipted while it is still in progress.
+  That answer waits at most 3 seconds, which stays inside the write timeout. The next key still
+  waits for its fence. Ordinary wakes to the pane still wait while the cycle holds the pane. If the
   cycle ends during the wait, the typed text is still erased when the composer shows exactly
   that text and the host proof passes. A `/new` whose menu row is not read back, and that is
   erased before Enter so the composer is empty again, is reason `new_menu_unverified`. The
@@ -928,17 +931,19 @@ cycle at the step that no longer matches.
 | Hold the wake lock for the whole read-back | Keep other writes out until the key sequence finishes | A 10 second hold meets the API write timeout, so a register or acknowledgement can commit and then lose its reply |
 | Shorter read-back under the lock | Stay inside the write timeout without releasing the lock | The menu miss that this issue recorded did not finish within 3 seconds |
 | Read back on a worker | Never hold the wake lock, as an OpenCode pickup receipt does | Grok's keys stay on the cycle step; only the wait between reads releases the lock |
+| Retry `/new` on the next idle inspection | Type `/new` again while the pane stays idle, as the other ready refusals do | The recorded cycle left `/new` in the composer for the whole read-back, and Enter was never sent. Another `/new` in that same idle stage repeats that read before the deadline. This note does not add a retry |
+| Release the lock during a dashboard dialog answer | Let other writes proceed during the answer's read-back | The controller would see `prompt_intent` and end the cycle `prompt_unreceipted` while the answer is still in progress |
 
 ### Rationale
 
 1. A menu that paints slowly is not a submitted reset. Ending the cycle and turning Enable off strands a session that never left.
 2. The pickup miss and the clear miss are different steps. The recorded reason names the step that failed.
 3. The recorded cycle left `/new` in the composer for the whole read-back, and Enter was never sent. Typing `/new` again in that same idle stage repeats that read before the deadline. The stage waits instead.
-4. The read-back and the API write timeout are the same length. Releasing the wake lock between reads lets another session's register or acknowledgement finish. The fence still guards the next key.
+4. The read-back and the API write timeout are the same length. Releasing the wake lock between reads of a cycle step lets another session's register or acknowledgement finish. The fence still guards the next key. A dashboard dialog answer keeps the lock and waits at most 3 seconds, because the controller would end it while the answer is in progress.
 
 ### User Impact
 
-While that ready stage waits, Enable stays on and the cycle shows `new_menu_unverified`. It does not type `/new` again while the pane stays idle. If the stage reaches its deadline with the pane still idle, the cycle fails as `ready_timeout.new_menu_unverified` and Enable turns off. A draft asks for a new handoff. A pickup that does not match, and a `/new` that was submitted without a new-session notice, still end as before.
+While that ready stage waits, Enable stays on and the cycle shows `new_menu_unverified`. It does not type `/new` again on a later idle look in that stage. If the stage reaches its deadline with the pane still idle, the cycle fails as `ready_timeout.new_menu_unverified` and Enable turns off. A draft asks for a new handoff. A pickup that does not match, and a `/new` that was submitted without a new-session notice, still end as before. A dashboard dialog answer keeps the wake lock and waits at most 3 seconds.
 
 ---
 
@@ -1008,3 +1013,4 @@ Decision 6 is agents' design for a Grok `/new` that is erased before Enter (#999
 | 2026-12-08 | Decision 3: record agents' design for signal-driven context-cycle controller cadence (1 s active, 60 s idle fallback) and 5-minute finished-cycle trim (#959) |
 | 2026-12-10 | Decision 6: a Grok `/new` erased before Enter stays unsubmitted, with a 10 second read-back wait and reason `new_menu_unverified` (#999, agents' design) |
 | 2026-12-10 | Decision 6: the Grok read-back releases the wake lock between reads, and an ended cycle still erases the typed text (#999, agents' design) |
+| 2026-12-10 | Decision 6: a dashboard dialog answer keeps the wake lock and waits at most 3 seconds (#999, agents' design) |

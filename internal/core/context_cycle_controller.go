@@ -240,8 +240,9 @@ func (s *Store) rearm(k Key) {
 
 // cycleStep advances every unfinished cycle by at most one external effect: deadlines end
 // it, a ready cycle clears its pane, a cleared one waits for its new epoch, a reset one
-// enters pickup and a prompt is answered. Each input is preceded by its recorded intent,
-// and holds wake.mu, so no pane wake interleaves with it.
+// enters pickup and a prompt is answered. Each input is preceded by its recorded intent
+// and holds wake.mu, so no pane wake interleaves with it. A Grok cycle step releases that
+// lock between pane reads (#999). A dashboard dialog answer does not.
 func (s *Store) cycleStep(ctx context.Context) error {
 	s.activeCycles.Store(false)
 	cycles, err := cyclesWhere(ctx, s.db, activeCycle+` ORDER BY created_at`)
@@ -1656,8 +1657,9 @@ func (s *Store) AnswerCycleDialog(ctx context.Context, id string, revision int64
 	t := s.cycleTarget(ctx, c)
 	s.wake.mu.Lock()
 	defer s.wake.mu.Unlock()
-	// Choose's read-back is the same 10 second Grok wait as a cycle step (#999).
-	ctx = s.withGrokWakeHold(ctx)
+	// Keep this lock. The controller ends a prompt_intent it observes, so a released
+	// read-back would record the answer as unreceipted. The wait below stays inside
+	// the API write timeout (#999).
 	if dialog, err := adapter.Dialog(ctx, t); err != nil || dialog.Digest != digest {
 		return ErrCycleDialogChanged
 	}
@@ -1665,7 +1667,9 @@ func (s *Store) AnswerCycleDialog(ctx context.Context, id string, revision int64
 	if err != nil {
 		return err
 	}
-	answered, err := adapter.Choose(ctx, t, digest, option, s.cycleFence(c))
+	choiceCtx, cancel := context.WithTimeout(ctx, grokChoiceWait)
+	defer cancel()
+	answered, err := adapter.Choose(choiceCtx, t, digest, option, s.cycleFence(c))
 	if errors.Is(err, ErrCycleDialogChanged) {
 		// Choose found another dialog before any key: nothing was entered, so the cycle
 		// waits again for a response to the dialog that shows now.

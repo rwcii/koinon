@@ -78,6 +78,60 @@ func pickupPromptWait(t *testing.T, f *cycleFixture) (CycleView, string) {
 	return v, name
 }
 
+// A dashboard dialog answer keeps the wake lock and a short read-back. The controller
+// ends a prompt_intent it can observe, so the answer must not release the lock (#999).
+func TestAnswerCycleDialogKeepsTheWakeLock(t *testing.T) {
+	ctx := context.Background()
+	f := newCycleFixture(t)
+	waiting, _ := pickupPromptWait(t, f)
+	entered := make(chan struct{})
+	f.adapter.beforeChoose = func() {
+		f.adapter.mu.Lock()
+		held, _ := f.adapter.chooseCtx.Value(grokWakeHold{}).(*Store)
+		f.adapter.mu.Unlock()
+		if held != nil {
+			t.Errorf("dialog answer installed the wake hold")
+		}
+		close(entered)
+		time.Sleep(100 * time.Millisecond)
+	}
+	stepped := make(chan error, 1)
+	go func() {
+		<-entered
+		stepped <- f.s.cycleStep(context.Background())
+	}()
+	start := time.Now()
+	if err := f.s.AnswerCycleDialog(ctx, waiting.ID, waiting.Revision, fmt.Sprintf("%064d", 0), "1"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-stepped:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("controller step stayed blocked after the answer")
+	}
+	if time.Since(start) < 100*time.Millisecond {
+		t.Fatal("the answer returned before Choose finished")
+	}
+	ended := f.status(t, f.k)
+	if ended.State == cycleUncertain || strings.Contains(ended.Reason, "prompt_unreceipted") {
+		t.Fatalf("answer raced the controller: %+v", ended)
+	}
+	f.adapter.mu.Lock()
+	choice := f.adapter.chooseCtx
+	f.adapter.mu.Unlock()
+	deadline, ok := choice.Deadline()
+	if !ok {
+		t.Fatal("dialog answer had no deadline")
+	}
+	remain := time.Until(deadline)
+	if remain > grokChoiceWait || remain < grokChoiceWait-time.Second {
+		t.Fatalf("choice deadline remains %s", remain)
+	}
+}
+
 // Twenty dialogs that the native session resolves, well beyond the four that the old return
 // to waiting_pickup allowed, add no event and spend no credit; a maintainer's answer spends
 // its intent and its return. The wait keeps its first deadline, and the report completes the

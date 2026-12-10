@@ -36,6 +36,11 @@ var grokEvidencedPlatforms = map[string]bool{"linux": true}
 // longer than a few seconds to paint the /new menu or the new-session notice (#999).
 var grokKeyWait = 10 * time.Second
 
+// grokChoiceWait bounds a dashboard dialog answer. That answer keeps the wake lock:
+// the controller ends a prompt_intent it observes. Three seconds stays inside the
+// API write timeout (#999).
+var grokChoiceWait = 3 * time.Second
+
 // errGrokNewUnsent is /new typed and then erased before Enter, because its menu row
 // was not read back. Nothing was submitted (#999). Pickup keeps errAgyMenuEntry.
 var errGrokNewUnsent = errors.New("new_menu_unverified")
@@ -670,6 +675,9 @@ func grokWithoutWake(ctx context.Context, fn func()) {
 // (#999). The next key still runs only after its fence.
 func awaitGrok(ctx context.Context, t CycleTarget, ok func(codexScreen) bool) bool {
 	deadline := time.Now().Add(grokKeyWait)
+	if d, ok := ctx.Deadline(); ok && d.Before(deadline) {
+		deadline = d
+	}
 	for {
 		var matched, stopped bool
 		grokWithoutWake(ctx, func() {

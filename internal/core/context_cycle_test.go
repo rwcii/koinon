@@ -37,6 +37,8 @@ type fakeAdapter struct {
 	afterChoose func()
 	// beforeChoose runs as Choose starts, before its digest check: the pane's next dialog.
 	beforeChoose func()
+	// chooseCtx is the context of the latest Choose.
+	chooseCtx context.Context
 }
 
 func (f *fakeAdapter) Version() string { return "synthetic-1" }
@@ -103,6 +105,9 @@ func (f *fakeAdapter) Dialog(context.Context, CycleTarget) (CycleDialog, error) 
 	return f.dialog, nil
 }
 func (f *fakeAdapter) Choose(ctx context.Context, _ CycleTarget, digest, option string, fence CycleFence) (bool, error) {
+	f.mu.Lock()
+	f.chooseCtx = ctx
+	f.mu.Unlock()
 	if f.beforeChoose != nil {
 		f.beforeChoose()
 	}
