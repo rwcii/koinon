@@ -791,7 +791,6 @@ func TestBoardRemoteUnpairDuringDial(t *testing.T) {
 // A local deadline ends the call while it waits for the link lock, and the call sends nothing
 // after it gave up (review 746-C3-F2).
 func TestBoardRemoteDeadlineWhileLockHeld(t *testing.T) {
-	parallelTest(t)
 	_, a, b := pairedLinkHosts(t)
 	author := join(t, a.d.store, "claude", "synthetic-board-author", "")
 	agent := joinAs(t, b.d.store, "codex", "synthetic-board-agent", linkRepo(t, "agent"), "")

@@ -105,7 +105,6 @@ func exportAll(t *testing.T, s *Store, caller Key, limit int) ([]map[string]any,
 // deep archive's line format; a restore between pages changes the version; a locator that
 // does not match its line fails the page.
 func TestDecisionExport(t *testing.T) {
-	parallelTest(t)
 	f, v := deepArchiveFixture(t)
 	s, ctx := f.s, context.Background()
 	if _, err := s.DecisionAck(ctx, f.peerKey, []int64{v.ID}); err != nil {

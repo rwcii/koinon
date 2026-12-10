@@ -30,9 +30,11 @@ func TestMain(m *testing.M) {
 	// A test that passes the real environment must not see this terminal.
 	os.Unsetenv("TMUX")
 	os.Unsetenv("TMUX_PANE")
-	if err := initTemplateState(); err != nil {
-		os.RemoveAll(dir)
-		panic(err)
+	if os.Getenv("KOINON_CRASH_STATE") == "" && os.Getenv("KOINON_WAKE_CRASH_STATE") == "" {
+		if err := initTemplateState(); err != nil {
+			os.RemoveAll(dir)
+			panic(err)
+		}
 	}
 	code := m.Run()
 	os.RemoveAll(dir)

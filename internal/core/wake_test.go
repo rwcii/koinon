@@ -16,7 +16,6 @@ import (
 )
 
 func TestWakeCrashAfterAcceptanceHelper(t *testing.T) {
-	parallelTest(t)
 	root := os.Getenv("KOINON_WAKE_CRASH_STATE")
 	if root == "" {
 		t.Skip("subprocess helper only")
@@ -31,7 +30,6 @@ func TestWakeCrashAfterAcceptanceHelper(t *testing.T) {
 	}
 }
 func TestWakeCrashAfterAcceptanceRetries(t *testing.T) {
-	parallelTest(t)
 	s, root, sender, receiver, message, clock := wakeFixture(t, "codex")
 	s.db.Close()
 	// The bound ends a child that hangs; a loaded runner can take more than seconds to start

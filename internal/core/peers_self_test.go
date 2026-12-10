@@ -211,7 +211,6 @@ func TestFilterPeersOutsideRepository(t *testing.T) {
 // active teammate past the unfiltered cap is not missed, while >1,000 matching sessions still
 // respect the cap and report truncated: true.
 func TestPeersFiltersApplyBeforeCap(t *testing.T) {
-	parallelTest(t)
 	d, root := startTestDaemon(t)
 	repo := namedRepo(t, "peers-precap")
 	otherRepo := namedRepo(t, "peers-precap-other")

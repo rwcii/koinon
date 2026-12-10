@@ -196,7 +196,6 @@ func TestDecisionHiddenCommandBlocksOnlyApprove(t *testing.T) {
 // TestDecisionGetIsBoundedByHistory: decision_get of an item with a long superseded history
 // does about the same work as an item with one verdict, and still reports the count.
 func TestDecisionGetIsBoundedByHistory(t *testing.T) {
-	parallelTest(t)
 	f := newVerdictFixture(t)
 	s, ctx := f.s, context.Background()
 	mustCreate(t, s, f.peerKey, "B-1", decisionFields("Short", "decision"))

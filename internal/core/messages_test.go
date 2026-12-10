@@ -541,7 +541,6 @@ func TestSchemaOneMigration(t *testing.T) {
 
 // TestCrashHelper is the daemon process that TestMessagesSurviveCrash kills.
 func TestCrashHelper(t *testing.T) {
-	parallelTest(t)
 	root := os.Getenv("KOINON_CRASH_STATE")
 	if root == "" {
 		t.Skip("helper process only")

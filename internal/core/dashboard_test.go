@@ -586,7 +586,6 @@ func TestDashboardViewsRenderSyntheticState(t *testing.T) {
 }
 
 func TestDashboardSessionPagination(t *testing.T) {
-	parallelTest(t)
 	// Keep the full-page request out of the parallel fixture workload.
 	d, root := startTestDaemon(t)
 	secret, err := ReadSecret(root)
