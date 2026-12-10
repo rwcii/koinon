@@ -35,6 +35,8 @@ type resumeState struct {
 	Subagents    []core.Key       `json:"subagents,omitempty"`
 	// ClaudeHostStart is the start of the Claude host that initialize pinned.
 	ClaudeHostStart int64 `json:"claude_host_start,omitempty"`
+	GrokHostStart   int64 `json:"grok_host_start,omitempty"`
+	GrokParentStart int64 `json:"grok_parent_start,omitempty"`
 }
 
 type resumedSession struct {
@@ -141,7 +143,8 @@ func (s *server) state() resumeState {
 	defer s.mu.Unlock()
 	now := s.c.Now()
 	r := resumeState{Version: ResumeVersion, Protocol: s.protocol, Client: s.client, Capabilities: s.capabilities,
-		Latest: s.latest, Renewal: int64(s.renewal / time.Second), ClaudeHostStart: s.claudeHostStart}
+		Latest: s.latest, Renewal: int64(s.renewal / time.Second), ClaudeHostStart: s.claudeHostStart,
+		GrokHostStart: s.grokHostStart, GrokParentStart: s.grokParentStart}
 	for key, current := range s.sessions {
 		session := resumedSession{Key: key, Revision: current.revision}
 		if wait := current.retryAt.Sub(now); !current.retryAt.IsZero() {
@@ -178,6 +181,12 @@ func (s *server) resume(data []byte) error {
 	if s.claude && r.ClaudeHostStart > 0 {
 		// The host stays the one pinned at the first initialize, never a reused PID.
 		s.claudeHostStart = r.ClaudeHostStart
+	}
+	if s.grokUnified && r.GrokHostStart > 0 {
+		s.grokHostStart = r.GrokHostStart
+	}
+	if s.grokUnified && r.GrokParentStart > 0 {
+		s.grokParentStart = r.GrokParentStart
 	}
 	now := s.c.Now()
 	for _, session := range r.Sessions {

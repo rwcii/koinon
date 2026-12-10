@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -25,6 +26,10 @@ var errGrokLeader = errors.New("grok_leader_mode")
 // grokClient is the clientInfo name that Grok Build sends for a server named koinon
 // ("grok-shell-<server>", #254 spike fact 1).
 const grokClient = "grok-shell-koinon"
+
+const grokUnifiedClient = "Cursor"
+
+const grokActiveSessionsMaxBytes = 1 << 20
 
 type grokParent int
 
@@ -51,6 +56,196 @@ func grokProcess(command func(int) (string, []string, error), pid int) grokParen
 		return grokLeader
 	}
 	return grokTUI
+}
+
+func isGrokAgentHost(command func(int) (string, []string, error), env func(int, string) (string, error), pid int) bool {
+	if command == nil || pid <= 1 {
+		return false
+	}
+	_, args, err := command(pid)
+	if err != nil {
+		return false
+	}
+	hasScript := false
+	hasRouting := false
+	for _, arg := range args {
+		if arg == "xai-grok-agent-host.cjs" || strings.HasSuffix(arg, "/xai-grok-agent-host.cjs") {
+			hasScript = true
+		}
+		if arg == "--grok-host-server" || arg == "--hosted-mcp-routing" {
+			hasRouting = true
+		}
+	}
+	if !hasScript {
+		return false
+	}
+	if hasRouting {
+		return true
+	}
+	if env != nil {
+		if app, err := env(pid, "GROK_AGENT_HOST_HOST_APP_NAME"); err == nil && app == "grok-build-tui" {
+			return true
+		}
+	}
+	return false
+}
+
+func isGrokSupervisor(command func(int) (string, []string, error), pid int) bool {
+	if command == nil || pid <= 1 {
+		return false
+	}
+	executable, args, err := command(pid)
+	if err != nil {
+		return false
+	}
+	if filepath.Base(strings.TrimSuffix(executable, " (deleted)")) == "grok-agent-host-supervisor" {
+		return true
+	}
+	for _, arg := range args {
+		if strings.Contains(arg, "grok-agent-host-supervisor") {
+			return true
+		}
+	}
+	return false
+}
+
+func grokUnifiedAncestor(parentPID int, parents func() (map[int]int, error), command func(int) (string, []string, error), env func(int, string) (string, error)) (grokParent, int) {
+	if parentPID <= 1 || parents == nil || command == nil {
+		return grokNone, 0
+	}
+	if !isGrokAgentHost(command, env, parentPID) {
+		return grokNone, 0
+	}
+	table, err := parents()
+	if err != nil {
+		return grokNone, 0
+	}
+	pid := table[parentPID]
+	for hops := 0; pid > 1 && hops < 4; hops++ {
+		if kind := grokProcess(command, pid); kind != grokNone {
+			return kind, pid
+		}
+		if !isGrokSupervisor(command, pid) {
+			return grokNone, 0
+		}
+		pid = table[pid]
+	}
+	return grokNone, 0
+}
+
+// GrokUnifiedDaemonEnv returns KOINON_STATE_DIR and KOINON_DAEMON_ADDRESS from a verified Grok unified ancestor.
+func GrokUnifiedDaemonEnv(parentPID int, parents func() (map[int]int, error), command func(int) (string, []string, error), env func(int, string) (string, error)) (stateDir, daemonAddr string) {
+	if env == nil {
+		return "", ""
+	}
+	kind, hostPID := grokUnifiedAncestor(parentPID, parents, command, env)
+	if kind != grokTUI {
+		return "", ""
+	}
+	for _, pid := range []int{parentPID, hostPID} {
+		if pid <= 1 {
+			continue
+		}
+		if v, err := env(pid, "KOINON_STATE_DIR"); err == nil && platform.CleanAbsolutePath(v) {
+			addr, _ := env(pid, "KOINON_DAEMON_ADDRESS")
+			return v, addr
+		}
+	}
+	return "", ""
+}
+
+func grokSessionIDFromArgs(args []string) string {
+	for i := 1; i < len(args); i++ {
+		if args[i] == "--session-id" && i+1 < len(args) {
+			return strings.TrimSpace(args[i+1])
+		}
+		if v, ok := strings.CutPrefix(args[i], "--session-id="); ok {
+			return strings.TrimSpace(v)
+		}
+	}
+	return ""
+}
+
+func grokSessionIDFromActiveSessions(grokDir string, hostPID int, hostStart int64, hasStart bool) (string, bool) {
+	if !filepath.IsAbs(grokDir) || hostPID <= 1 {
+		return "", false
+	}
+	path := filepath.Join(grokDir, "active_sessions.json")
+	f, err := platform.OpenOwned(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return "", false
+		}
+		return "", true
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, grokActiveSessionsMaxBytes+1))
+	if err != nil || len(data) > grokActiveSessionsMaxBytes {
+		return "", true
+	}
+	type activeSession struct {
+		SessionID string          `json:"session_id"`
+		PID       int             `json:"pid"`
+		PIDStart  json.RawMessage `json:"pid_start"`
+	}
+	var list []activeSession
+	if json.Unmarshal(data, &list) != nil {
+		return "", true
+	}
+	var match string
+	for _, entry := range list {
+		if entry.PID != hostPID || entry.SessionID == "" {
+			continue
+		}
+		rawStart := strings.TrimSpace(string(entry.PIDStart))
+		if rawStart != "" && rawStart != "null" {
+			var parsed int64
+			if !hasStart || json.Unmarshal(entry.PIDStart, &parsed) != nil || parsed != hostStart {
+				continue
+			}
+		}
+		if match != "" && match != entry.SessionID {
+			return "", true
+		}
+		match = entry.SessionID
+	}
+	return match, true
+}
+
+func (s *server) grokSessionID() string {
+	s.mu.Lock()
+	unified, hostPID, pinnedHostStart, pinnedParentStart := s.grokUnified, s.grokHostPID, s.grokHostStart, s.grokParentStart
+	s.mu.Unlock()
+	if !unified {
+		if s.c.Getenv != nil {
+			return s.c.Getenv("GROK_SESSION_ID")
+		}
+		return ""
+	}
+	hostStart, alive := s.grokHostAlive(hostPID, pinnedHostStart, pinnedParentStart)
+	if !alive {
+		return ""
+	}
+	grokDir := s.hostEnv("GROK_HOME")
+	if !filepath.IsAbs(grokDir) {
+		grokDir = ""
+		if s.c.Getenv != nil {
+			if home := s.c.Getenv("HOME"); filepath.IsAbs(home) {
+				grokDir = filepath.Join(home, ".grok")
+			}
+		}
+	}
+	if id, filePresent := grokSessionIDFromActiveSessions(grokDir, hostPID, hostStart, true); filePresent {
+		return id
+	}
+	if s.c.Command != nil {
+		if _, args, err := s.c.Command(hostPID); err == nil {
+			if id := grokSessionIDFromArgs(args); id != "" {
+				return id
+			}
+		}
+	}
+	return ""
 }
 
 // openCodeField is the argument that the Koinon OpenCode plugin sets on every Koinon tool
@@ -314,14 +509,14 @@ func (s *server) identity(meta map[string]json.RawMessage, args map[string]json.
 		if plugin {
 			key = core.Key{Family: "opencode", ID: text(session)}
 		}
-	case client == grokClient && !plugin:
+	case (client == grokClient || (client == grokUnifiedClient && grok != grokNone)) && !plugin:
 		// A Grok sub-agent's call arrives with its parent's ID and is the parent's call
 		// (PDR 001, Decision 2).
 		switch grok {
 		case grokLeader:
 			return core.Key{}, errGrokLeader
 		case grokTUI:
-			key = core.Key{Family: "grok", ID: s.c.Getenv("GROK_SESSION_ID")}
+			key = core.Key{Family: "grok", ID: s.grokSessionID()}
 		}
 	}
 	if plugin && key.Family != "opencode" {

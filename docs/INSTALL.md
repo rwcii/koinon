@@ -33,8 +33,8 @@ sections describe. Run from the Homebrew binary in user mode, the install links
 `<prefix>/bin/koinon` to the formula's stable path, `$(brew --prefix)/opt/koinon/bin/koinon`,
 instead of copying it. Each `brew upgrade` moves that path to the new version, the daemon finds
 that its executable changed and exits, and the service manager starts the new binary, which
-migrates the state. Before upgrading from v0.13.9 to v0.13.10, make a
-[stopped-state schema 42 backup](#back-up-the-schema-in-use-before-upgrading). Then upgrade:
+migrates the state. Before upgrading from v0.13.10 to v0.13.11, make a
+[stopped-state schema 43 backup](#back-up-the-schema-in-use-before-upgrading). Then upgrade:
 
 ```sh
 brew update
@@ -528,8 +528,8 @@ queued with the reason `tmux_unavailable`.
 
 ### Upgrade the Go runtime
 
-Before upgrading from v0.13.9 to v0.13.10, make a
-[stopped-state schema 42 backup](#back-up-the-schema-in-use-before-upgrading).
+Before upgrading from v0.13.10 to v0.13.11, make a
+[stopped-state schema 43 backup](#back-up-the-schema-in-use-before-upgrading).
 
 With Homebrew, follow the upgrade and restart steps under Homebrew above.
 Otherwise, run `koinon install` with the new binary, with the same `--prefix` and `--state-dir`:
@@ -812,8 +812,11 @@ Permission rules for the new path are offered as before, only after a yes at a t
 for an old path stay. Setup does not create an agent conversation.
 Codex and Antigravity identify the calling conversation on every MCP call; Claude uses its
 native session environment and verified executable; OpenCode needs the managed identity
-plugin; Grok uses the `GROK_SESSION_ID` that Grok Build gives its MCP server, with a verified
-Grok terminal process as the server's parent. Start Claude Code, Codex, Antigravity, OpenCode
+plugin; Grok uses the `GROK_SESSION_ID` that Grok Build gives its MCP server (with a verified
+Grok terminal process as the server's parent). Under Grok 2.0.15+ unified `agent-host`
+(`xai-grok-agent-host.cjs` under a verified Grok terminal ancestor), Koinon recovers the
+session ID from owner-checked `active_sessions.json` or, when that file is absent (or no
+absolute `GROK_HOME`/`HOME` is set), the Grok ancestor's `--session-id` argument (#1002). Start Claude Code, Codex, Antigravity, OpenCode
 and Grok Build through `koinon claude`, `koinon codex`, `koinon agy`, `koinon opencode` and
 `koinon grok` for participant features. After setup, a
 native CLI started directly registers as a plain peer at its first tool call. It can use its
@@ -1066,11 +1069,11 @@ preserves this state-root configuration along with other retained state.
 2. Copy the entire state directory, including any SQLite sidecar files, to a new directory
    inside a private backup directory you own. Use `cp -a` to preserve modes. Use storage
    outside shared or synced folders. Name the backup for the schema in use before the
-   upgrade. For the schema 42 store that v0.13.9 uses, and the default state location:
+   upgrade. For the schema 43 store that v0.13.10 uses, and the default state location:
 
    ```sh
    umask 077
-   backup=$(mktemp -d "$HOME/koinon-schema42.XXXXXX")
+   backup=$(mktemp -d "$HOME/koinon-schema43.XXXXXX")
    cp -a "${XDG_STATE_HOME:-$HOME/.local/state}/koinon/go" "$backup/state"
    ```
 
@@ -1092,7 +1095,7 @@ undoes revocations saved after that time.
 Before the first start of the release you return to, move any restored `remote-dashboard.json` and
 `dashboard-address.json` out of the restored state directory and keep them private. This
 keeps both optional listeners off during recovery. Start that release against the restored
-state. For a rollback to v0.13.9, that release is v0.13.9 and the backup is the schema 42
+state. For a rollback to v0.13.10, that release is v0.13.10 and the backup is the schema 43
 copy. Run `koinon remote disable` to end restored remote logins and set a new password with
 `koinon maintainer secret set`. Reapply post-backup key changes and revocations before
 reconfiguring either listener.
@@ -1129,7 +1132,7 @@ through v0.13.8 refuse the store. A rollback to v0.13.8 requires a private pre-u
 schema 41 backup of the state root. v0.13.10 upgrades the store to schema 43 for
 decision-card `changes` and `review` fields (#955). After the migration, binaries through
 v0.13.9 refuse the store. A rollback to v0.13.9 requires a private pre-upgrade schema 42
-backup of the state root. See the backup and rollback steps above.
+backup of the state root. v0.13.11 keeps schema 43. See the backup and rollback steps above.
 
 Schema 29 originally added the secret's salted-key table; upgrading a pre-secret store
 starts with no secret set.

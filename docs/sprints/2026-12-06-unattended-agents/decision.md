@@ -86,3 +86,25 @@ does that work. PDR 005, Decision 5 records it in the chunk's pull request.
   #934, #935, #937, #946, #952, #953, #954, #955, #956, #957, #961, #966) immediately; Chunks
   07–09 and open follow-up issues continue after `v0.13.10` ships. Scope is the `v0.13.10`
   release preparation and promotion from `develop` to `main`.
+
+## Release cut for Chunks 07–08 and Grok/monitor fixes (`v0.13.11`)
+
+- **Decided by:** Robert Capps. **Date:** 2026-12-10, 01:37:02 UTC and 01:43:47 UTC, decision
+  board (revision 1 each), following his 2026-12-09 terminal selection of Option 3 for
+  `v0.13.11`.
+- **Context:** After Chunks 07–08 and `#980`, `#981`, `#986`, `#987`, `#991`, `#1002` merged
+  into `develop` (`4e09e90b`, schema 43), `scripts/preflight-run.sh` (`claude -p`) hit
+  Claude's weekly limit (`HTTP 429`, resets 2026-12-12 06:00 UTC). The options were cutting
+  `v0.13.11` immediately after PR #1003 (temporarily removing `preflight` from the `develop`
+  branch policy ruleset for the docs/nativetest release-prep PR while keeping `peer-review`,
+  `refusal-review`, `board-verdict`, `decision-citations`, and full Ubuntu/macOS CI), holding
+  `v0.13.11` until Claude quota resets, or also shipping `#1000`+`#976`, `#995`+`#994`, and
+  `#999` without Claude preflight.
+- **Decision:** Cut `v0.13.11` now from `develop` (`4e09e90b`), hold `#1000`+`#976`,
+  `#995`+`#994`, and `#999` for `v0.13.12`, and temporarily remove `preflight` from the
+  `develop` branch policy ruleset for the `Prepare v0.13.11 release` PR.
+- **Reason and scope:** Delivers the eight already-preflighted fixes immediately while keeping
+  the `preflight` requirement for feature/fix PRs. Scope is the `v0.13.11` release preparation
+  and promotion from `develop` to `main`.
+- **Review when:** Claude weekly quota resets on 2026-12-12 06:00 UTC, at which point restore
+  `preflight` on the `develop` branch policy ruleset.
