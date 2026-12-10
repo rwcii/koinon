@@ -545,10 +545,12 @@ A declined decision goes into the record's Alternatives Considered. Koinon write
 file. The agent writes the decision succinctly, corrects the spelling and typing errors in your
 words, and writes the decision itself into the record, which is its source: neither the card
 reference nor the verdict ID is cited as the source, because both exist only in this machine's
-store. An approved item card covers the item's work within its scope (branch pushes, fix
-rounds, preflight runs, and merge at the reviewed head); a new card or verdict comes only for
-a scope change, a High still open after its fix, a repeated finding, work outside the item, or
-a changed card revision (PDR 005, Decision 3). How a project cites its decisions is that project's own rule. A decision
+store. An approved item card covers the item's work within its scope (non-force fast-forward
+pushes of the item's own work branch, fix rounds, preflight runs, and merge at the reviewed
+head); a new card or verdict comes only for a scope change, a High still open after its fix,
+a repeated finding, work outside the item, or a changed card revision. Releases, installs,
+settings and pushes to `develop` or `main` need their own approved card (PDR 005,
+Decision 3). How a project cites its decisions is that project's own rule. A decision
 is recorded only in the repository that its item was created in. Recorded text is public, so
 agents write every card as public text.
 

@@ -414,11 +414,13 @@ exist only in one machine's store (#723). Recorded text is public, so agents wri
 A decision from another repository is recorded in a checkout of the repository that it names
 (`author_repository`), with no new approval. A verdict read (`decision_get`, `decision_pending`, the verdict message) gives the verdict,
 the card text, and this record form, plus the PDR 005 Decision 3 item-card rule that an
-approved item card covers its work within scope and a new card or verdict comes only for a
-scope change, a High still open after its fix, a repeated finding, work outside the item, or a
-changed card revision (#994 — in force as agents' design derived from PDR 005 Decision 3
-(#852), no new maintainer decision); the installed guide gives this form and that item-card
-rule, and the ship skill gives this record form. `koinon decision export --as FAMILY:ID PATH` writes every item, live and
+approved item card covers its work within scope (non-force fast-forward pushes of its own work
+branch, fix rounds, preflight runs, and merge at the reviewed head), a new card or verdict
+comes only for a scope change, a High still open after its fix, a repeated finding, work
+outside the item, or a changed card revision, and releases, installs, settings and pushes to
+`develop` or `main` need their own approved card (#994 — in force as agents' design derived
+from PDR 005 Decision 3 (#852), no new maintainer decision); the installed guide gives this
+form and that item-card rule, and the ship skill gives this record form. `koinon decision export --as FAMILY:ID PATH` writes every item, live and
 deep-archived, as JSON lines to a new private file outside a Git work tree, so a person or CI
 can read a copy of the board without the daemon. The ship skill no longer declares the
 `Decision record` fact: a `.koinon/skills/ship.md` that holds it stays valid, and Koinon
