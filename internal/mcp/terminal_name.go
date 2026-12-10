@@ -173,8 +173,8 @@ func (s *server) nameAfterRegistration(caller core.Key, session core.Session) {
 // nameTerminal applies the naming rules for one host process in the pane that TMUX and
 // TMUX_PANE select and returns the result.
 func (s *server) nameTerminal(ctx context.Context, host int, name string) string {
-	socket, _, _ := strings.Cut(s.c.Getenv("TMUX"), ",")
-	return s.namePane(ctx, socket, s.c.Getenv("TMUX_PANE"), host, name)
+	socket, _, _ := strings.Cut(s.hostEnv("TMUX"), ",")
+	return s.namePane(ctx, socket, s.hostEnv("TMUX_PANE"), host, name)
 }
 
 // namePane applies the naming rules for host in the candidate pane of the server at socket.
@@ -263,8 +263,8 @@ func (s *server) registrationPane(ctx context.Context) *core.TmuxPane {
 	}
 	ctx, cancel := context.WithTimeout(ctx, tmuxTimeout)
 	defer cancel()
-	envSocket, _, _ := strings.Cut(s.c.Getenv("TMUX"), ",")
-	socket, pane, _, _, reason := s.hostPane(ctx, envSocket, s.c.Getenv("TMUX_PANE"), s.c.ParentPID)
+	envSocket, _, _ := strings.Cut(s.hostEnv("TMUX"), ",")
+	socket, pane, _, _, reason := s.hostPane(ctx, envSocket, s.hostEnv("TMUX_PANE"), s.hostPID())
 	if reason != "" || !platform.CleanAbsolutePath(socket) || !registrationPaneID.MatchString(pane) {
 		return nil
 	}

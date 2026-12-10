@@ -33,12 +33,13 @@ type Config struct {
 	// Address.
 	Resolve func() (string, error)
 	// Environment and process facts, injected so that tests use synthetic values.
-	Getenv       func(string) string
-	ParentPID    int
-	Command      func(pid int) (string, []string, error)
-	ProcessStart func(pid int) (int64, error)
-	Directory    string
-	Now          func() time.Time
+	Getenv             func(string) string
+	ParentPID          int
+	Command            func(pid int) (string, []string, error)
+	ProcessStart       func(pid int) (int64, error)
+	ProcessEnvironment func(pid int, name string) (string, error)
+	Directory          string
+	Now                func() time.Time
 	// TmuxSession names the tmux session of a pane; nil reports the pane without a name.
 	TmuxSession func(ctx context.Context, socket, pane string) (string, error)
 	// Tmux runs one command on a tmux server, and Parents reads the process table; the
@@ -89,6 +90,10 @@ type server struct {
 	capabilities      json.RawMessage // the client's initialize capabilities
 	claude            bool            // the client is Claude Code and its parent is a Claude process
 	grok              grokParent
+	grokUnified       bool
+	grokHostPID       int
+	grokHostStart     int64
+	grokParentStart   int64
 	claudeHostChecked bool
 	claudeHostStart   int64
 
@@ -280,13 +285,95 @@ func (s *server) setClient(protocol, client string, capabilities json.RawMessage
 	// and this server's parent is a Claude process (spike fact 1).
 	s.claude = s.client == "claude-code" && claudeProcess(s.c.Command, s.c.ParentPID)
 	s.grok = grokNone
-	if s.client == grokClient {
+	s.grokUnified = false
+	s.grokHostPID = 0
+	s.grokHostStart = 0
+	s.grokParentStart = 0
+	switch s.client {
+	case grokClient:
 		s.grok = grokProcess(s.c.Command, s.c.ParentPID)
+		if s.grok != grokNone {
+			s.grokHostPID = s.c.ParentPID
+		}
+	case grokUnifiedClient:
+		s.grok, s.grokHostPID = grokUnifiedAncestor(s.c.ParentPID, s.c.Parents, s.c.Command, s.processEnv)
+		if s.grok == grokTUI && s.grokHostPID > 1 {
+			hostStart, hostErr := s.processStart(s.grokHostPID)
+			parentStart, parentErr := s.processStart(s.c.ParentPID)
+			if hostErr == nil && hostStart > 0 && parentErr == nil && parentStart > 0 {
+				s.grokUnified = true
+				s.grokHostStart = hostStart
+				s.grokParentStart = parentStart
+			} else {
+				s.grok = grokNone
+				s.grokHostPID = 0
+			}
+		}
 	}
 	if s.claude && !s.claudeHostChecked {
 		s.claudeHostChecked = true
 		s.claudeHostStart, _ = s.processStart(s.c.ParentPID)
 	}
+}
+
+func (s *server) processEnv(pid int, name string) (string, error) {
+	if s.c.ProcessEnvironment != nil {
+		return s.c.ProcessEnvironment(pid, name)
+	}
+	return platform.ProcessEnvironment(pid, name)
+}
+
+func (s *server) grokHostAlive(hostPID int, pinnedHostStart, pinnedParentStart int64) (int64, bool) {
+	if hostPID <= 1 || pinnedHostStart <= 0 || pinnedParentStart <= 0 {
+		return 0, false
+	}
+	parentStart, err := s.processStart(s.c.ParentPID)
+	if err != nil || parentStart != pinnedParentStart {
+		return 0, false
+	}
+	hostStart, err := s.processStart(hostPID)
+	if err != nil || hostStart != pinnedHostStart {
+		return 0, false
+	}
+	return hostStart, true
+}
+
+func (s *server) hostEnv(name string) string {
+	if s.c.Getenv != nil {
+		if v := s.c.Getenv(name); v != "" {
+			return v
+		}
+	}
+	s.mu.Lock()
+	unified, hostPID, pinnedHostStart, pinnedParentStart := s.grokUnified, s.grokHostPID, s.grokHostStart, s.grokParentStart
+	s.mu.Unlock()
+	if !unified {
+		return ""
+	}
+	if _, ok := s.grokHostAlive(hostPID, pinnedHostStart, pinnedParentStart); !ok {
+		return ""
+	}
+	if s.c.ParentPID > 1 {
+		if v, err := s.processEnv(s.c.ParentPID, name); err == nil && v != "" {
+			return v
+		}
+	}
+	if hostPID > 1 && hostPID != s.c.ParentPID {
+		if v, err := s.processEnv(hostPID, name); err == nil && v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
+func (s *server) hostPID() int {
+	s.mu.Lock()
+	unified, hostPID := s.grokUnified, s.grokHostPID
+	s.mu.Unlock()
+	if unified && hostPID > 1 {
+		return hostPID
+	}
+	return s.c.ParentPID
 }
 
 func (s *server) processStart(pid int) (int64, error) {

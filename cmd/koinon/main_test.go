@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"os"
@@ -526,4 +527,51 @@ func TestWorkCommands(t *testing.T) {
 	}
 	cancel()
 	<-done
+}
+
+func TestRecoverGrokUnifiedDaemonEnv(t *testing.T) {
+	t.Run("recovers paired state and address", func(t *testing.T) {
+		flags := flag.NewFlagSet("mcp", flag.ContinueOnError)
+		state := flags.String("state-dir", "/default", "")
+		env := map[string]string{"KOINON_DAEMON_ADDRESS": "127.0.0.1:9999"}
+		recoverGrokUnifiedDaemonEnv(flags, false, false,
+			func(k string) string { return env[k] },
+			func(k, v string) error { env[k] = v; return nil },
+			func(k string) error { delete(env, k); return nil },
+			func() (string, string) { return "/recovered/state", "127.0.0.1:4242" },
+		)
+		if *state != "/recovered/state" || env["KOINON_STATE_DIR"] != "/recovered/state" || env["KOINON_DAEMON_ADDRESS"] != "127.0.0.1:4242" {
+			t.Fatalf("state=%q env=%v", *state, env)
+		}
+	})
+
+	t.Run("unsets stray daemon address when ancestor has only state dir", func(t *testing.T) {
+		flags := flag.NewFlagSet("mcp", flag.ContinueOnError)
+		state := flags.String("state-dir", "/default", "")
+		env := map[string]string{"KOINON_DAEMON_ADDRESS": "127.0.0.1:9999"}
+		recoverGrokUnifiedDaemonEnv(flags, false, false,
+			func(k string) string { return env[k] },
+			func(k, v string) error { env[k] = v; return nil },
+			func(k string) error { delete(env, k); return nil },
+			func() (string, string) { return "/recovered/state", "" },
+		)
+		if *state != "/recovered/state" || env["KOINON_STATE_DIR"] != "/recovered/state" || env["KOINON_DAEMON_ADDRESS"] != "" {
+			t.Fatalf("stray address not cleared: state=%q env=%v", *state, env)
+		}
+	})
+
+	t.Run("skips when state-dir already given", func(t *testing.T) {
+		flags := flag.NewFlagSet("mcp", flag.ContinueOnError)
+		state := flags.String("state-dir", "/explicit", "")
+		env := map[string]string{"KOINON_DAEMON_ADDRESS": "127.0.0.1:9999"}
+		recoverGrokUnifiedDaemonEnv(flags, true, false,
+			func(k string) string { return env[k] },
+			func(k, v string) error { env[k] = v; return nil },
+			func(k string) error { delete(env, k); return nil },
+			func() (string, string) { return "/recovered/state", "127.0.0.1:4242" },
+		)
+		if *state != "/explicit" || env["KOINON_DAEMON_ADDRESS"] != "127.0.0.1:9999" {
+			t.Fatalf("unexpected recovery: state=%q env=%v", *state, env)
+		}
+	})
 }
