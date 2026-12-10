@@ -755,7 +755,7 @@ func cycleRepeatable(seen string) bool {
 	case "", errTmuxUnavailable.Error(), "pane_unproven", "pane_in_mode", "pane_unreadable", "home_unknown", "rollout_unreadable",
 		"harness_unreadable", "harness_changed", historyUnread, inputQueued, errGrokNewUnsent.Error():
 		// Unread history, input that has not started, and a Grok /new erased before Enter
-		// are no turn: the cycle waits (#593, #999).
+		// are no turn: the cycle waits (#593).
 		return false
 	}
 	return true

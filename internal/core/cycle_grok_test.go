@@ -597,9 +597,7 @@ func TestGrokClear(t *testing.T) {
 	}
 }
 
-// A /new whose menu is not read back is erased before Enter and reported as unsubmitted.
-// The pickup menu miss stays the pickup reason, and a submitted /new that does not take
-// effect stays a submit miss. The production read-back wait is 10 seconds (#999).
+// Unsent /new, a pickup menu miss, and a submit that is not read back.
 func TestGrokNewMenuUnsent(t *testing.T) {
 	if grokKeyWait != 10*time.Second {
 		t.Fatalf("grokKeyWait = %s", grokKeyWait)
@@ -622,21 +620,47 @@ func TestGrokNewMenuUnsent(t *testing.T) {
 	if got := g.sent(); !slices.Equal(got, []string{"-l /new", "C-u"}) {
 		t.Fatalf("enter refused keys: %q", got)
 	}
-	// The cycle ends during the menu wait. The fence then refuses C-u, and a host-only
-	// erase still removes the typed /new.
+	// The cycle ends during the menu wait, still on its own session. The fence then
+	// refuses C-u, and the cleanup erase still removes the typed /new.
 	g = newGrokTerminal(t)
 	g.newMenu = -1
 	g.failAt = 2
-	if received, err := (grokCycle{}).Clear(ctx, g.target(), g.fence); received || !errors.Is(err, ErrCycleChanged) || g.input != "" || g.news != 0 {
+	g.session = "01a17e66-0000-7000-8000-000000000001"
+	own := g.target()
+	own.Epoch = g.session
+	if received, err := (grokCycle{}).Clear(ctx, own, g.fence); received || !errors.Is(err, ErrCycleChanged) || g.input != "" || g.news != 0 {
 		t.Fatalf("ended during wait: %v %v input=%q news=%d keys=%q", received, err, g.input, g.news, g.sent())
 	}
 	if got := g.sent(); !slices.Equal(got, []string{"-l /new", "C-u"}) {
 		t.Fatalf("ended during wait keys: %q", got)
 	}
+	// The same end on another session leaves that session's /new draft.
+	g = newGrokTerminal(t)
+	g.newMenu = -1
+	g.session = "01a17e66-0000-7000-8000-000000000001"
+	other := g.target()
+	other.Epoch = g.session
+	moved := "01a17e66-0000-7000-8000-000000000099"
+	fences := 0
+	fence := func(context.Context) error {
+		g.mu.Lock()
+		defer g.mu.Unlock()
+		fences++
+		if fences == 2 {
+			g.session = moved
+			return ErrCycleChanged
+		}
+		return nil
+	}
+	if received, err := (grokCycle{}).Clear(ctx, other, fence); received || !errors.Is(err, ErrCycleChanged) || g.input != "/new" || g.session != moved {
+		t.Fatalf("other epoch: %v %v input=%q session=%q keys=%q", received, err, g.input, g.session, g.sent())
+	}
+	if got := g.sent(); !slices.Equal(got, []string{"-l /new"}) {
+		t.Fatalf("other epoch keys: %q", got)
+	}
 }
 
-// The 10 second read-back releases the cycle step's wake lock between reads, so a register
-// or an acknowledgement is not held for the whole wait (#999).
+// A Grok read-back releases the wake lock between reads.
 func TestGrokAwaitReleasesWakeLock(t *testing.T) {
 	if grokKeyWait != 10*time.Second {
 		t.Fatalf("grokKeyWait = %s", grokKeyWait)
@@ -677,6 +701,21 @@ func TestGrokAwaitReleasesWakeLock(t *testing.T) {
 	case <-held:
 		t.Fatal("wake.mu was not held when the read-back returned")
 	case <-time.After(50 * time.Millisecond):
+	}
+}
+
+// A capture that finishes after the read-back wait is not a match, even when it matches.
+func TestGrokAwaitRejectsLateCapture(t *testing.T) {
+	previous := grokKeyWait
+	grokKeyWait = 20 * time.Millisecond
+	t.Cleanup(func() { grokKeyWait = previous })
+	target := CycleTarget{Family: "grok", SessionID: "synthetic", Socket: "synthetic", Pane: "%0"}
+	target.tools.tmux = func(context.Context, string, ...string) (string, error) {
+		time.Sleep(50 * time.Millisecond)
+		return "idle\n", nil
+	}
+	if awaitGrok(context.Background(), target, func(codexScreen) bool { return true }) {
+		t.Fatal("a capture after the read-back wait counted")
 	}
 }
 

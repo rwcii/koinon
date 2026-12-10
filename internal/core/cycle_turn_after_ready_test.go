@@ -456,8 +456,7 @@ func TestContextCycleWaitsForQueuedInput(t *testing.T) {
 }
 
 // A Grok /new erased before Enter returns the cycle to ready and keeps Enable. An idle
-// pane does not type /new again. The ready deadline ends the stage and turns Enable off,
-// and it does not ask for a new handoff (#999).
+// pane does not type /new again. The ready deadline ends the stage and turns Enable off.
 func TestGrokNewMenuUnsentWaits(t *testing.T) {
 	f := newCycleFixture(t)
 	first, _ := f.readyCycle(t)
@@ -504,7 +503,7 @@ func TestGrokNewMenuUnsentRestartTimeout(t *testing.T) {
 }
 
 // A native dialog during the idle wait leaves that stage. When it is gone, a later idle
-// look can type /new again (#999).
+// look can type /new again.
 func TestGrokNewMenuUnsentDialogAllowsAnotherClear(t *testing.T) {
 	f := newCycleFixture(t)
 	f.readyCycle(t)

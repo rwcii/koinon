@@ -78,8 +78,7 @@ func pickupPromptWait(t *testing.T, f *cycleFixture) (CycleView, string) {
 	return v, name
 }
 
-// A dashboard dialog answer keeps the wake lock. The 3 second bound is only for Grok,
-// so a Claude answer has no extra deadline (#999).
+// A dashboard dialog answer keeps the wake lock. The 3 second bound is only for Grok.
 func TestAnswerCycleDialogKeepsTheWakeLock(t *testing.T) {
 	ctx := context.Background()
 	f := newCycleFixture(t)

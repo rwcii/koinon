@@ -918,7 +918,8 @@ cycle at the step that no longer matches.
   families keep their own waits. The next key still
   waits for its fence. Ordinary wakes to the pane still wait while the cycle holds the pane. If the
   cycle ends during the wait, the typed text is still erased when the composer shows exactly
-  that text and the host proof passes. A `/new` whose menu row is not read back, and that is
+  that text, the screen still shows this cycle's session, and the host proof passes. The same
+  text in another session is left. A capture that finishes after the wait is not a receipt. A `/new` whose menu row is not read back, and that is
   erased before Enter so the composer is empty again, is reason `new_menu_unverified`. The
   cycle returns to ready and keeps Enable. While the pane stays idle it does not type `/new`
   again. A native dialog during that wait leaves the stage. When the dialog is gone the cycle
@@ -951,7 +952,7 @@ cycle at the step that no longer matches.
 
 ### User Impact
 
-While that ready stage waits, Enable stays on and the cycle shows `new_menu_unverified`. It does not type `/new` again on a later idle look in that stage. A native dialog leaves that stage, and a later idle look can type `/new` again. If the stage reaches its deadline with the pane still idle, the cycle fails as `ready_timeout.new_menu_unverified` and Enable turns off. A draft asks for a new handoff. A pickup that does not match, and a `/new` that was submitted without a new-session notice, still end as before. A dashboard dialog answer keeps the wake lock and waits at most 3 seconds.
+A draft of the same text in another session is left when this cycle ends during a read-back. A capture that finishes after the wait is not a receipt. While that ready stage waits, Enable stays on and the cycle shows `new_menu_unverified`. It does not type `/new` again on a later idle look in that stage. A native dialog leaves that stage, and a later idle look can type `/new` again. If the stage reaches its deadline with the pane still idle, the cycle fails as `ready_timeout.new_menu_unverified` and Enable turns off. A draft asks for a new handoff. A pickup that does not match, and a `/new` that was submitted without a new-session notice, still end as before. A dashboard dialog answer keeps the wake lock and waits at most 3 seconds.
 
 ---
 
@@ -1022,3 +1023,4 @@ Decision 6 is agents' design for a Grok `/new` that is erased before Enter (#999
 | 2026-12-10 | Decision 6: a Grok `/new` erased before Enter stays unsubmitted, with a 10 second read-back wait and reason `new_menu_unverified` (#999, agents' design) |
 | 2026-12-10 | Decision 6: the Grok read-back releases the wake lock between reads, and an ended cycle still erases the typed text (#999, agents' design) |
 | 2026-12-10 | Decision 6: a dashboard dialog answer keeps the wake lock and waits at most 3 seconds (#999, agents' design) |
+| 2026-12-10 | Decision 6: an ended cycle erases typed text only while the screen still shows that cycle's session, and a capture after the read-back wait is not a receipt (#999, agents' design) |

@@ -32,17 +32,13 @@ const grokCycleVersion = "grok-tmux-1"
 // grokEvidencedPlatforms are the operating systems with native evidence for this adapter.
 var grokEvidencedPlatforms = map[string]bool{"linux": true}
 
-// grokKeyWait bounds the read-back after each key. A long-running Grok pane can take
-// longer than a few seconds to paint the /new menu or the new-session notice (#999).
+// grokKeyWait bounds the read-back after each Grok key.
 var grokKeyWait = 10 * time.Second
 
-// grokChoiceWait bounds a dashboard dialog answer. That answer keeps the wake lock:
-// the controller ends a prompt_intent it observes. Three seconds stays inside the
-// API write timeout (#999).
+// grokChoiceWait bounds a Grok dialog answer. The caller holds the wake lock for that answer.
 var grokChoiceWait = 3 * time.Second
 
-// errGrokNewUnsent is /new typed and then erased before Enter, because its menu row
-// was not read back. Nothing was submitted (#999). Pickup keeps errAgyMenuEntry.
+// errGrokNewUnsent is /new typed and then erased before Enter. Pickup keeps errAgyMenuEntry.
 var errGrokNewUnsent = errors.New("new_menu_unverified")
 
 // errGrokChoice is a dialog whose answer was not read back: the dialog stayed.
@@ -671,25 +667,28 @@ func grokWithoutWake(ctx context.Context, fn func()) {
 }
 
 // awaitGrok reads the pane until ok holds or the key wait ends. Between reads it releases
-// the cycle step's wake lock: the wait is 10 seconds, and the API write timeout is 10 seconds
-// (#999). The next key still runs only after its fence.
+// the wake lock and returns holding it. A capture that finishes after the wait is not a
+// match. The next key still runs only after its fence.
 func awaitGrok(ctx context.Context, t CycleTarget, ok func(codexScreen) bool) bool {
 	deadline := time.Now().Add(grokKeyWait)
-	if d, ok := ctx.Deadline(); ok && d.Before(deadline) {
+	if d, has := ctx.Deadline(); has && d.Before(deadline) {
 		deadline = d
 	}
+	readCtx, cancel := context.WithDeadline(ctx, deadline)
+	defer cancel()
 	for {
 		var matched, stopped bool
 		grokWithoutWake(ctx, func() {
-			if ctx.Err() != nil {
+			if readCtx.Err() != nil {
 				stopped = true
 				return
 			}
-			if screen, err := readAgy(ctx, t); err == nil && ok(screen) {
+			screen, err := readAgy(readCtx, t)
+			if err == nil && ok(screen) && !time.Now().After(deadline) {
 				matched = true
 				return
 			}
-			if time.Now().After(deadline) {
+			if time.Now().After(deadline) || readCtx.Err() != nil {
 				stopped = true
 				return
 			}
@@ -704,7 +703,7 @@ func awaitGrok(ctx context.Context, t CycleTarget, ok func(codexScreen) bool) bo
 			timer := time.NewTimer(pause)
 			select {
 			case <-timer.C:
-			case <-ctx.Done():
+			case <-readCtx.Done():
 				timer.Stop()
 				stopped = true
 			}
@@ -726,10 +725,14 @@ func (grokCycle) keyIf(ctx context.Context, t CycleTarget, fence CycleFence, che
 // erase removes text that the adapter typed: C-u clears the whole composer (N3), so it is sent
 // only while a fresh read shows exactly that text; then an empty composer is read back.
 func (g grokCycle) erase(ctx context.Context, t CycleTarget, fence CycleFence, text string) error {
-	typed := func(s codexScreen) bool {
+	return g.eraseIf(ctx, t, fence, func(s codexScreen) bool {
 		composer, _, found := grokComposer(grokText(s))
 		return found && composer == text
-	}
+	})
+}
+
+// eraseIf sends C-u when typed holds on a fresh read, then reads an empty composer.
+func (g grokCycle) eraseIf(ctx context.Context, t CycleTarget, fence CycleFence, typed func(codexScreen) bool) error {
 	if err := g.keyIf(ctx, t, fence, typed, errAgyErase, "C-u"); err != nil {
 		return err
 	}
@@ -739,13 +742,22 @@ func (g grokCycle) erase(ctx context.Context, t CycleTarget, fence CycleFence, t
 	return nil
 }
 
+// grokOwnSession reports that the screen still shows the session this cycle typed into.
+func grokOwnSession(t CycleTarget, c codexScreen) bool {
+	session := grokSession(c)
+	return t.Epoch != "" && session == t.Epoch
+}
+
 // eraseTyped removes text this step typed. A cycle that ends during the read-back fails
-// the fence, and the fenced erase then sends nothing. A second erase proves only the host
-// and sends C-u while the composer still shows that text, so a later Enter cannot submit it.
+// the fence, and that erase sends nothing. A second erase sends C-u only while the composer
+// still shows that text and the screen still shows this cycle's session.
 func (g grokCycle) eraseTyped(ctx context.Context, t CycleTarget, fence CycleFence, text string) error {
 	err := g.erase(ctx, t, fence, text)
 	if errors.Is(err, ErrCycleChanged) {
-		_ = g.erase(ctx, t, func(context.Context) error { return nil }, text)
+		_ = g.eraseIf(ctx, t, func(context.Context) error { return nil }, func(s codexScreen) bool {
+			composer, _, found := grokComposer(grokText(s))
+			return found && composer == text && grokOwnSession(t, s)
+		})
 	}
 	return err
 }
@@ -812,7 +824,6 @@ func (g grokCycle) command(ctx context.Context, t CycleTarget, fence CycleFence,
 			}
 			return false, refused
 		}
-		// The menu check refused Enter, and erase put the typed /new back to empty (#999).
 		if errors.Is(err, errAgyTyped) && erased == nil && text == "/new" {
 			return false, errGrokNewUnsent
 		}

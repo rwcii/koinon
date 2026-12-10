@@ -17,7 +17,8 @@ into a dated release section when promoted to `main`.
   handoff. A pickup menu miss stays `pickup_entry_unverified`. A `/new` that was submitted and
   whose new-session notice is not read back stays uncertain. If the cycle ends during a
   read-back, Koinon still erases the `/new` or `/koinon-pickup` it typed while the composer
-  shows exactly that text. A Grok dashboard dialog answer keeps the wake lock and waits at
+  shows exactly that text and the screen still shows that cycle's session. The same text in
+  another session is left. A capture that finishes after the wait is not a receipt. A Grok dashboard dialog answer keeps the wake lock and waits at
   most 3 seconds to read the dialog gone, so the request stays inside the write timeout.
   Other families keep their own dialog waits.
   (#999, PDR 006 Decision 6).

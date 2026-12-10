@@ -1238,8 +1238,9 @@ cycle to `ready`.
 Each Grok read-back after a cycle key waits 10 seconds (PDR 006 Decision 6, #999): the `/new`
 menu, the new-session notice, the pickup menu and its receipt, and an erase. Between those
 reads the cycle releases the wake lock. The next key still waits for its fence. If the cycle
-ends during the wait, the typed text is still erased when the composer shows exactly it and the
-host proof passes. When `/new` is typed and the menu row `Start a new session` is not read
+ends during the wait, the typed text is still erased when the composer shows exactly it, the
+screen still shows that cycle's session, and the host proof passes. The same text in another
+session is left. A capture that finishes after the wait is not a receipt. When `/new` is typed and the menu row `Start a new session` is not read
 back, the adapter erases `/new` before Enter. The cycle returns to `ready` with
 `new_menu_unverified`. While the pane stays idle it does not type `/new` again. A native
 dialog during that wait leaves the stage. When the dialog is gone the cycle is ready with
