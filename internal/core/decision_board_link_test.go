@@ -844,7 +844,6 @@ func TestBoardRemoteDeadlineWhileLockHeld(t *testing.T) {
 // A cancel during an acknowledgement and a failed write are uncertain; the retry reports the
 // stored result once.
 func TestBoardRemoteAckCancelAndWriteFailure(t *testing.T) {
-	parallelTest(t)
 	_, a, b := pairedLinkHosts(t)
 	author := join(t, a.d.store, "claude", "synthetic-board-author", "")
 	agent := joinAs(t, b.d.store, "codex", "synthetic-board-agent", linkRepo(t, "agent"), "")
@@ -976,7 +975,6 @@ func TestBoardRemotePageWalk(t *testing.T) {
 // A cancel after the write returns uncertain at once, also while the exchange's cleanup waits
 // for the link lock (review 746-C3-F2, writing phase).
 func TestBoardRemoteCancelAfterWriteDuringCleanup(t *testing.T) {
-	parallelTest(t)
 	_, a, b := pairedLinkHosts(t)
 	author := join(t, a.d.store, "claude", "synthetic-board-author", "")
 	agent := joinAs(t, b.d.store, "codex", "synthetic-board-agent", linkRepo(t, "agent"), "")

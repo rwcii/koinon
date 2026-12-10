@@ -748,7 +748,6 @@ func TestLinkMessageEnqueueRacesUnpair(t *testing.T) {
 // A queue longer than one connection's frame limit is delivered in order, each message once,
 // with no answer lost to the limit.
 func TestLinkMessageLongQueue(t *testing.T) {
-	parallelTest(t)
 	_, a, b, sender, receiver := fastLinkHosts(t)
 	if err := b.d.remoteDisable(context.Background()); err != nil {
 		t.Fatal(err)

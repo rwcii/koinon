@@ -201,13 +201,8 @@ func TestHasPendingWakesIgnoresMaintainerAndExpiredSessions(t *testing.T) {
 }
 
 func TestWakeSignalWakesIdleLoopImmediately(t *testing.T) {
-	parallelTest(t)
 	ctx := context.Background()
-	s, err := openStore(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
+	s, _ := testStore(t)
 
 	sender := join(t, s, "codex", "synth-signal-sender", "")
 	receiver := join(t, s, "codex", "synth-signal-receiver", "")
@@ -249,13 +244,8 @@ func TestWakeSignalWakesIdleLoopImmediately(t *testing.T) {
 }
 
 func TestWakeSignalWakesOnExpiredReRegister(t *testing.T) {
-	parallelTest(t)
 	ctx := context.Background()
-	s, err := openStore(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
+	s, _ := testStore(t)
 
 	sender := join(t, s, "codex", "synth-rereg-sender", "")
 	receiver := join(t, s, "codex", "synth-rereg-receiver", "")
@@ -307,13 +297,8 @@ func TestWakeSignalWakesOnExpiredReRegister(t *testing.T) {
 }
 
 func TestCycleSignalWakesIdleLoopImmediately(t *testing.T) {
-	parallelTest(t)
 	ctx := context.Background()
-	s, err := openStore(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
+	s, _ := testStore(t)
 
 	s.cycleActiveInterval = 50 * time.Millisecond
 	s.cycleIdleInterval = 30 * time.Second
