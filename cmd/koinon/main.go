@@ -180,6 +180,11 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 	}
 	given := addressGiven(flags)
 	stateGiven := stateDirGiven(flags)
+	if args[0] == "mcp" {
+		recoverGrokUnifiedDaemonEnv(flags, stateGiven, given, os.Getenv, os.Setenv, os.Unsetenv, func() (string, string) {
+			return mcp.GrokUnifiedDaemonEnv(os.Getppid(), platform.ProcessParents, platform.ProcessCommand, platform.ProcessEnvironment)
+		})
+	}
 	if err := resolveAddress(flags); err != nil {
 		return err
 	}
@@ -196,7 +201,7 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 		os.Unsetenv(mcpResumeVariable)
 		changed, replace := mcpReplacement()
 		return mcp.Serve(ctx, mcp.Config{StateDir: *state, Address: *address, Resolve: followAddress(*state, given), Getenv: os.Getenv,
-			ParentPID: os.Getppid(), Command: platform.ProcessCommand, Directory: directory, Now: time.Now,
+			ParentPID: os.Getppid(), Command: platform.ProcessCommand, ProcessEnvironment: platform.ProcessEnvironment, Directory: directory, Now: time.Now,
 			TmuxSession: mcp.TmuxSessionName,
 			Tmux:        mcp.RunTmux, Parents: platform.ProcessParents, TmuxExecutable: mcp.LookTmux,
 			Version: version, Changed: changed, Replace: replace, Resume: []byte(resume), Stderr: os.Stderr}, in, out)
@@ -1007,4 +1012,24 @@ func errorReport(err error) map[string]any {
 func dirExists(path string) bool {
 	info, err := os.Stat(path)
 	return err == nil && info.IsDir()
+}
+
+func recoverGrokUnifiedDaemonEnv(flags *flag.FlagSet, stateGiven, addressGiven bool, getenv func(string) string, setenv func(string, string) error, unsetenv func(string) error, recoverFn func() (string, string)) {
+	if stateGiven || getenv("KOINON_STATE_DIR") != "" {
+		return
+	}
+	recoveredState, recoveredAddr := recoverFn()
+	if recoveredState == "" {
+		return
+	}
+	_ = setenv("KOINON_STATE_DIR", recoveredState)
+	_ = flags.Set("state-dir", recoveredState)
+	if addressGiven {
+		return
+	}
+	if recoveredAddr != "" {
+		_ = setenv("KOINON_DAEMON_ADDRESS", recoveredAddr)
+	} else {
+		_ = unsetenv("KOINON_DAEMON_ADDRESS")
+	}
 }

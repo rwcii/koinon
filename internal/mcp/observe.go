@@ -265,7 +265,7 @@ func (s *server) observeOnce(ctx context.Context) {
 		// The daemon attributes a terminal only to a launched or a Claude session; this
 		// server offers it only for those, so that a shared server's environment is not
 		// reported as another session's terminal.
-		if terminal != nil && (c.key.Family == "claude" && claude || s.c.Getenv("KOINON_LAUNCH_ID") != "") {
+		if terminal != nil && (c.key.Family == "claude" && claude || s.hostEnv("KOINON_LAUNCH_ID") != "") {
 			v := *terminal
 			o.Terminal = &v
 		}
@@ -299,7 +299,7 @@ func (s *server) unmarked(caller core.Key) *core.ObservedValue {
 // terminal reads this server's tmux pane from its environment and asks tmux for the pane's
 // session name, at most once a minute.
 func (s *server) terminal(ctx context.Context) *core.ObservedValue {
-	tmux, pane := s.c.Getenv("TMUX"), s.c.Getenv("TMUX_PANE")
+	tmux, pane := s.hostEnv("TMUX"), s.hostEnv("TMUX_PANE")
 	socket, _, _ := strings.Cut(tmux, ",")
 	if socket == "" || pane == "" {
 		return nil
