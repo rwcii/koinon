@@ -5,6 +5,13 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+## 2026-12-10 — Daemon CPU, token-load budgets, monitor flexibility, and Grok 2.0.15+ identity
+
+v0.13.11 delivers Chunks 07–08 of the unattended-agents sprint alongside push-monitor
+flexibility, coordinator prompt rejection, and Grok 2.0.15+ unified (`agent-host`) MCP
+caller identity and pane wake/dialog fixes (#915, #928, #931, #959, #980, #981, #986,
+#987, #991, #1002). The store stays on schema 43.
+
 - Added Grok 2.0.15+ unified (`agent-host`) native MCP caller identity support (#1002,
   ADR 001 Decision 1): `koinon mcp` recognizes `xai-grok-agent-host.cjs` under a verified
   Grok terminal ancestor (refusing plain `Cursor` clients per ADR 001 Decision 1 and
@@ -75,6 +82,41 @@ into a dated release section when promoted to `main`.
   page batches `contextCycleProbe`, OpenCode launch targets, DeepSeek `adapter_pin`, and
   `CycleDialogOf` reads so a 50-row and a 100-row mixed-family page (with 10%
   `waiting_prompt` rows) execute the same fixed number of database reads (16).
+
+To upgrade from v0.13.10:
+
+1. Stop the daemon and make a [private schema 43 backup](docs/INSTALL.md#back-up-the-schema-in-use-before-upgrading)
+   of the entire state directory while it is stopped.
+2. With Homebrew, run `brew update` and `brew upgrade koinon`. If a service manager runs
+   your downloaded binary, run [the new binary's install command](docs/INSTALL.md#upgrade-the-go-runtime)
+   with the same prefix and state directory. For a manually managed daemon, use the new
+   binary with your existing startup command in the next step.
+3. Start the new daemon. After a Homebrew upgrade, run `koinon install` for a user service
+   or `$(brew --prefix)/bin/koinon install --system` for a macOS system service. Repeat
+   the existing installation options, including any custom `--prefix` or `--state-dir`.
+   A manually managed daemon starts with your usual `koinon serve` command using the new
+   binary and the same state directory. Both `koinon install` and daemon startup refresh
+   the installed `koinon-NAME` skill entries (#915, #980).
+4. Run `koinon status` and confirm v0.13.11 and schema 43. Run `koinon install --plan` to
+   check for remaining setup steps. Use the same state directory if it is customized.
+5. Run `koinon setup agy` or `koinon setup opencode` if you want the updated `--section`
+   guide permission rules for Antigravity or OpenCode (#915). For DeepSeek, read
+   `koinon guide --agent deepseek --section family` to review and individually approve the
+   `--section` commands (PDR 003 Decision 4).
+
+Upgrade notes:
+
+- v0.13.11 keeps schema 43. To roll back to v0.13.10, follow the
+  [restore steps](docs/INSTALL.md#restore-the-pre-upgrade-backup) with the schema 43 backup.
+- The restart ends local dashboard logins. Log in again with the Koinon password or run
+  `koinon dashboard` for a one-time link. Remote sign-ins keep the rest of their fixed
+  48-hour window.
+- Running `koinon mcp` servers pick up the new binary. Claude Code and OpenCode read the
+  updated tool catalog. Restart Codex, Antigravity, and Grok sessions to pick up the shorter
+  tool descriptions and Grok 2.0.15+ `agent-host` identity support.
+- After a daemon restart, coordinators can check restored subscriptions with the `monitor`
+  tool (action `list`) or `koinon monitor list --as FAMILY:ID` and subscribe again if one is
+  missing.
 
 ## 2026-12-08 — Unattended agents: board hooks, Grok reliability, sub-agent safety, and card checks
 
