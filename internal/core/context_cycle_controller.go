@@ -400,6 +400,12 @@ func (s *Store) stepCycle(ctx context.Context, c cycleRow) error {
 			return nil
 		}
 		s.paneSeen.set(c.ID, "")
+		// A Grok /new erased before Enter leaves an idle composer. Another /new in this
+		// stage would repeat the miss, so the cycle waits for the stage deadline (#999).
+		if c.State == cycleReady && c.Reason == errGrokNewUnsent.Error() {
+			s.paneSeen.set(c.ID, c.Reason)
+			return nil
+		}
 		// The saved handoff must still be the reported file before any input. A changed
 		// file before the clear needs a new ready report; after it, the cycle fails.
 		if _, err := s.verifyArtifact(ctx, c, c.Artifact); err != nil {
@@ -776,10 +782,11 @@ const inputQueued = "input_queued"
 
 var errInputQueued = errors.New(inputQueued)
 
-// unsentRefusal is the code of an effect that an adapter refused before making it because of
-// the session's conversation since its ready report (#592, #593).
+// unsentRefusal is the code of an effect that an adapter refused before making it: the
+// session's conversation since its ready report (#592, #593), or a Grok /new erased
+// before Enter (#999).
 func unsentRefusal(err error) (string, bool) {
-	for _, refusal := range []error{errTurnAfterReady, errHistoryUnread, errInputQueued} {
+	for _, refusal := range []error{errTurnAfterReady, errHistoryUnread, errInputQueued, errGrokNewUnsent} {
 		if errors.Is(err, refusal) {
 			return refusal.Error(), true
 		}
@@ -813,8 +820,9 @@ func (s *Store) enterInput(ctx context.Context, c cycleRow, intent, received str
 	ok, err := input(s.cycleFence(c))
 	if code, unsent := unsentRefusal(err); intent == cycleClearIntent && unsent {
 		// Nothing was entered: the session had a turn after its ready report, holds input that
-		// has not started, or its record could not rule a turn out. The cycle returns to ready,
-		// whose next step asks for a new handoff after a turn, or waits (#592, #593).
+		// has not started, its record could not rule a turn out, or a Grok /new was erased
+		// before Enter. The cycle returns to ready, whose next step asks for a new handoff
+		// after a turn, or waits (#592, #593, #999).
 		_, err := s.advanceCycle(ctx, c.ID, c.Revision, intent, cycleReady, code, nil, nil)
 		return err
 	}

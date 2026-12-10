@@ -454,3 +454,32 @@ func TestContextCycleWaitsForQueuedInput(t *testing.T) {
 		}
 	}
 }
+
+// A Grok /new erased before Enter returns the cycle to ready and keeps Enable. An idle
+// pane does not type /new again. The ready deadline ends the stage and turns Enable off,
+// and it does not ask for a new handoff (#999).
+func TestGrokNewMenuUnsentWaits(t *testing.T) {
+	f := newCycleFixture(t)
+	first, _ := f.readyCycle(t)
+	f.adapter.clearErr = errGrokNewUnsent
+	f.step(t)
+	back := f.status(t, f.k)
+	enabled, _ := f.s.contextEnables(context.Background())
+	if back.State != cycleReady || back.Reason != errGrokNewUnsent.Error() || back.Revision != first.Revision+2 || f.adapter.count("clear") != 1 || !enabled[f.k].Enabled {
+		t.Fatalf("unsent clear: %+v enabled=%v clears=%d", back, enabled[f.k].Enabled, f.adapter.count("clear"))
+	}
+	f.adapter.clearErr = nil
+	f.adapter.pane = PaneState{Idle: true}
+	f.step(t)
+	waiting := f.status(t, f.k)
+	if waiting.State != cycleReady || waiting.Reason != errGrokNewUnsent.Error() || f.adapter.count("clear") != 1 || len(f.overwatchRequests(t)) != 1 {
+		t.Fatalf("waits: %+v clears=%d requests=%d", waiting, f.adapter.count("clear"), len(f.overwatchRequests(t)))
+	}
+	f.clock = time.UnixMilli(waiting.StageDeadline)
+	f.step(t)
+	ended := f.status(t, f.k)
+	enabled, _ = f.s.contextEnables(context.Background())
+	if ended.State != cycleFailed || ended.Reason != "ready_timeout."+errGrokNewUnsent.Error() || len(f.overwatchRequests(t)) != 1 || enabled[f.k].Enabled {
+		t.Fatalf("deadline: %+v enabled=%v requests=%d", ended, enabled[f.k].Enabled, len(f.overwatchRequests(t)))
+	}
+}

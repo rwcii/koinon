@@ -753,8 +753,9 @@ func readyNext(family string, cycle CycleView) string {
 func cycleRepeatable(seen string) bool {
 	switch seen {
 	case "", errTmuxUnavailable.Error(), "pane_unproven", "pane_in_mode", "pane_unreadable", "home_unknown", "rollout_unreadable",
-		"harness_unreadable", "harness_changed", historyUnread, inputQueued:
-		// Unread history and input that has not started are no turn: the cycle waits (#593).
+		"harness_unreadable", "harness_changed", historyUnread, inputQueued, errGrokNewUnsent.Error():
+		// Unread history, input that has not started, and a Grok /new erased before Enter
+		// are no turn: the cycle waits (#593, #999).
 		return false
 	}
 	return true

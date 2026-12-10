@@ -32,8 +32,13 @@ const grokCycleVersion = "grok-tmux-1"
 // grokEvidencedPlatforms are the operating systems with native evidence for this adapter.
 var grokEvidencedPlatforms = map[string]bool{"linux": true}
 
-// grokKeyWait bounds the read-back after each key.
-var grokKeyWait = 3 * time.Second
+// grokKeyWait bounds the read-back after each key. A long-running Grok pane can take
+// longer than a few seconds to paint the /new menu or the new-session notice (#999).
+var grokKeyWait = 10 * time.Second
+
+// errGrokNewUnsent is /new typed and then erased before Enter, because its menu row
+// was not read back. Nothing was submitted (#999). Pickup keeps errAgyMenuEntry.
+var errGrokNewUnsent = errors.New("new_menu_unverified")
 
 // errGrokChoice is a dialog whose answer was not read back: the dialog stayed.
 var errGrokChoice = errors.New("option_not_read_back")
@@ -673,6 +678,15 @@ func (g grokCycle) erase(ctx context.Context, t CycleTarget, fence CycleFence, t
 	return nil
 }
 
+// grokMenuMiss is the menu read-back failure after a successful erase. /new was not
+// submitted. A pickup menu miss keeps the pickup reason.
+func grokMenuMiss(text string) error {
+	if text == "/new" {
+		return errGrokNewUnsent
+	}
+	return errAgyMenuEntry
+}
+
 // command types a slash command while a fresh read shows the pane ready, and submits it with
 // one Enter while the composer holds exactly it and its menu selects its one row (match accepts
 // that row). done compares the screen read before the Enter with later reads, so only a fresh
@@ -697,7 +711,7 @@ func (g grokCycle) command(ctx context.Context, t CycleTarget, fence CycleFence,
 	if !awaitGrok(ctx, t, typed) {
 		// erase succeeds only on the typed text: then the menu row was what failed.
 		if err := g.erase(ctx, t, fence, text); err == nil && match != nil {
-			return false, errAgyMenuEntry
+			return false, grokMenuMiss(text)
 		}
 		return false, errAgyTyped
 	}
@@ -721,6 +735,10 @@ func (g grokCycle) command(ctx context.Context, t CycleTarget, fence CycleFence,
 				return false, erased
 			}
 			return false, refused
+		}
+		// The menu check refused Enter, and erase put the typed /new back to empty (#999).
+		if errors.Is(err, errAgyTyped) && erased == nil && text == "/new" {
+			return false, errGrokNewUnsent
 		}
 		return false, err
 	}

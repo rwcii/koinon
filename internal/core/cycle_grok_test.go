@@ -107,15 +107,18 @@ type grokTerminal struct {
 	news      int
 	noNew     bool     // /new does not take effect
 	queued    []string // prompts that Grok accepted during a running turn (#593)
-	home, dir string
-	state     string
-	pid       int64
-	start     int64
-	env       map[string]string
-	groups    map[int]platform.ProcessGroup
-	parents   map[int]int
-	commands  map[int]string
-	args      map[int][]string
+	// newMenu is how many captures paint the /new menu: 0 always, a positive count
+	// that many times, and a negative count never.
+	newMenu, newMenuShown int
+	home, dir             string
+	state                 string
+	pid                   int64
+	start                 int64
+	env                   map[string]string
+	groups                map[int]platform.ProcessGroup
+	parents               map[int]int
+	commands              map[int]string
+	args                  map[int][]string
 }
 
 const grokWrapperCommand = "'/opt/koinon' hook grok-status"
@@ -196,7 +199,7 @@ func (g *grokTerminal) screen() string {
 		lines = append(lines, "")
 	}
 	switch {
-	case g.input == "/new":
+	case g.input == "/new" && g.showsNewMenu():
 		lines = append(lines, rule+"5─", "    ❯ /new                   Start a new session", "      /context-window        Set the context window", rule)
 	case g.input == grokPickupCommand:
 		lines = append(lines, rule+"1─", g.pickupRow, rule)
@@ -213,6 +216,21 @@ func (g *grokTerminal) screen() string {
 		lines = append(lines, "  Shift+Tab:mode  │  Ctrl+x:shortcuts")
 	}
 	return strings.Join(lines, "\n") + "\n"
+}
+
+// showsNewMenu reports whether this capture paints the /new menu. The terminal calls
+// it while it holds its lock.
+func (g *grokTerminal) showsNewMenu() bool {
+	if g.newMenu < 0 {
+		return false
+	}
+	if g.newMenu == 0 || g.newMenuShown < g.newMenu {
+		if g.newMenu > 0 {
+			g.newMenuShown++
+		}
+		return true
+	}
+	return false
 }
 
 func (g *grokTerminal) tmux(_ context.Context, socket string, args ...string) (string, error) {
@@ -576,6 +594,33 @@ func TestGrokClear(t *testing.T) {
 	g.failAt = 2
 	if received, err := (grokCycle{}).Clear(ctx, g.target(), g.fence); received || !errors.Is(err, ErrCycleChanged) || g.input != "" || g.news != 0 {
 		t.Fatalf("fenced: %v %v %q %q", received, err, g.sent(), g.input)
+	}
+}
+
+// A /new whose menu is not read back is erased before Enter and reported as unsubmitted.
+// The pickup menu miss stays the pickup reason, and a submitted /new that does not take
+// effect stays a submit miss. The production read-back wait is 10 seconds (#999).
+func TestGrokNewMenuUnsent(t *testing.T) {
+	if grokKeyWait != 10*time.Second {
+		t.Fatalf("grokKeyWait = %s", grokKeyWait)
+	}
+	ctx := context.Background()
+	g := newGrokTerminal(t)
+	g.newMenu = -1
+	if received, err := (grokCycle{}).Clear(ctx, g.target(), g.fence); received || !errors.Is(err, errGrokNewUnsent) || g.input != "" || g.news != 0 {
+		t.Fatalf("menu timeout: %v %v input=%q news=%d keys=%q", received, err, g.input, g.news, g.sent())
+	}
+	if got := g.sent(); !slices.Equal(got, []string{"-l /new", "C-u"}) {
+		t.Fatalf("menu timeout keys: %q", got)
+	}
+	// The menu is gone again on the read that would send Enter.
+	g = newGrokTerminal(t)
+	g.newMenu = 1
+	if received, err := (grokCycle{}).Clear(ctx, g.target(), g.fence); received || !errors.Is(err, errGrokNewUnsent) || g.input != "" || g.news != 0 {
+		t.Fatalf("enter refused: %v %v input=%q news=%d keys=%q", received, err, g.input, g.news, g.sent())
+	}
+	if got := g.sent(); !slices.Equal(got, []string{"-l /new", "C-u"}) {
+		t.Fatalf("enter refused keys: %q", got)
 	}
 }
 
