@@ -339,18 +339,20 @@ func (s *server) grokHostAlive(hostPID int, pinnedHostStart, pinnedParentStart i
 }
 
 func (s *server) hostEnv(name string) string {
+	s.mu.Lock()
+	unified, hostPID, pinnedHostStart, pinnedParentStart := s.grokUnified, s.grokHostPID, s.grokHostStart, s.grokParentStart
+	s.mu.Unlock()
+	if unified {
+		if _, ok := s.grokHostAlive(hostPID, pinnedHostStart, pinnedParentStart); !ok {
+			return ""
+		}
+	}
 	if s.c.Getenv != nil {
 		if v := s.c.Getenv(name); v != "" {
 			return v
 		}
 	}
-	s.mu.Lock()
-	unified, hostPID, pinnedHostStart, pinnedParentStart := s.grokUnified, s.grokHostPID, s.grokHostStart, s.grokParentStart
-	s.mu.Unlock()
 	if !unified {
-		return ""
-	}
-	if _, ok := s.grokHostAlive(hostPID, pinnedHostStart, pinnedParentStart); !ok {
 		return ""
 	}
 	if s.c.ParentPID > 1 {

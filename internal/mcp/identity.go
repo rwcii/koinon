@@ -227,9 +227,12 @@ func (s *server) grokSessionID() string {
 		return ""
 	}
 	grokDir := s.hostEnv("GROK_HOME")
-	if grokDir == "" && s.c.Getenv != nil {
-		if home := s.c.Getenv("HOME"); home != "" {
-			grokDir = filepath.Join(home, ".grok")
+	if !filepath.IsAbs(grokDir) {
+		grokDir = ""
+		if s.c.Getenv != nil {
+			if home := s.c.Getenv("HOME"); filepath.IsAbs(home) {
+				grokDir = filepath.Join(home, ".grok")
+			}
 		}
 	}
 	if id, filePresent := grokSessionIDFromActiveSessions(grokDir, hostPID, hostStart, true); filePresent {

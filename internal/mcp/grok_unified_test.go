@@ -135,13 +135,18 @@ func TestGrokUnifiedAgentHostIdentityAndEnvRecovery(t *testing.T) {
 	// Wait for the naming goroutine started by registration before mutating hostStart.
 	waitNaming(t, h.s, core.Key{Family: "grok", ID: sessionUUID})
 
-	// If the Grok host PID is later reused (start time changes), identity and hostEnv refuse.
+	// If the Grok host PID is later reused (start time changes), identity and hostEnv refuse
+	// both ancestor-recovered and inherited environment values.
 	hostStart.Store(9999)
+	h.env["TMUX_PANE"] = "%99"
 	if reply, isError := h.tool("peers", map[string]any{}, nil); !isError || reply["code"] != "identity_unavailable" {
 		t.Fatalf("reused Grok host PID reply = %+v (isError=%v), want identity_unavailable", reply, isError)
 	}
 	if got := h.s.hostEnv("KOINON_LAUNCH_ID"); got != "" {
 		t.Fatalf("hostEnv after PID reuse = %q, want empty", got)
+	}
+	if got := h.s.hostEnv("TMUX_PANE"); got != "" {
+		t.Fatalf("inherited hostEnv after PID reuse = %q, want empty", got)
 	}
 }
 
@@ -231,6 +236,53 @@ func TestGrokUnifiedActiveSessionsFallback(t *testing.T) {
 		sessions := h.sessions()
 		if len(sessions) != 1 || sessions[0].ID != "00000000-0000-4000-8000-000000003009" {
 			t.Fatalf("sessions = %+v, want active_sessions ID 00000000-0000-4000-8000-000000003009", sessions)
+		}
+	})
+
+	t.Run("relative GROK_HOME falls back to absolute HOME active_sessions", func(t *testing.T) {
+		absHome := t.TempDir()
+		if err := os.MkdirAll(filepath.Join(absHome, ".grok"), 0700); err != nil {
+			t.Fatal(err)
+		}
+		data, _ := json.Marshal([]map[string]any{
+			{"session_id": "00000000-0000-4000-8000-000000003011", "pid": 2000, "pid_start": int64(888)},
+		})
+		if err := os.WriteFile(filepath.Join(absHome, ".grok", "active_sessions.json"), data, 0600); err != nil {
+			t.Fatal(err)
+		}
+		h := newHarness(t, "")
+		h.env["HOME"] = absHome
+		h.s.c.ParentPID = 2002
+		h.s.c.Parents = func() (map[int]int, error) { return map[int]int{2002: 2000}, nil }
+		h.s.c.Command = func(pid int) (string, []string, error) {
+			if pid == 2002 {
+				return "/usr/bin/node", []string{"node", "/opt/xai/grok/xai-grok-agent-host.cjs", "--hosted-mcp-routing"}, nil
+			}
+			return "/opt/xai/grok/bin/grok", []string{"grok", "--session-id", "00000000-0000-4000-8000-000000003001"}, nil
+		}
+		h.s.c.ProcessStart = func(pid int) (int64, error) {
+			if pid == 2000 {
+				return 888, nil
+			}
+			return 889, nil
+		}
+		h.s.c.ProcessEnvironment = func(pid int, name string) (string, error) {
+			if pid == 2002 && name == "GROK_HOME" {
+				return "relative/grok", nil
+			}
+			return "", nil
+		}
+		h.request("initialize", map[string]any{
+			"protocolVersion": "2025-06-18",
+			"clientInfo":      map[string]any{"name": "Cursor", "version": "1.0.0"},
+			"capabilities":    map[string]any{},
+		})
+		if reply, isError := h.tool("peers", map[string]any{}, nil); isError {
+			t.Fatalf("peers failed: %+v", reply)
+		}
+		sessions := h.sessions()
+		if len(sessions) != 1 || sessions[0].ID != "00000000-0000-4000-8000-000000003011" {
+			t.Fatalf("sessions = %+v, want HOME active_sessions ID 00000000-0000-4000-8000-000000003011", sessions)
 		}
 	})
 
