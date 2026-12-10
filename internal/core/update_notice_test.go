@@ -71,6 +71,7 @@ func TestDashboardLocalUpdateNotice(t *testing.T) {
 	parallelTest(t)
 	t.Run("mismatch shows in header and health", func(t *testing.T) {
 		root := filepath.Join(t.TempDir(), "state")
+		seedState(t, root)
 		d, err := Start(Config{
 			StateDir:   root,
 			Listen:     []string{"127.0.0.1:0"},
@@ -121,6 +122,7 @@ func TestDashboardLocalUpdateNotice(t *testing.T) {
 
 	t.Run("matching versions show no notice", func(t *testing.T) {
 		root := filepath.Join(t.TempDir(), "state")
+		seedState(t, root)
 		d, err := Start(Config{
 			StateDir:    root,
 			Listen:      []string{"127.0.0.1:0"},
@@ -167,6 +169,7 @@ func TestDashboardLocalUpdateNotice(t *testing.T) {
 		}
 
 		root := filepath.Join(t.TempDir(), "state")
+		seedState(t, root)
 		d, err := Start(Config{
 			StateDir:   root,
 			Listen:     []string{"127.0.0.1:0"},

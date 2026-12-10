@@ -179,7 +179,6 @@ func TestMachineDecisionsDoNotConsumeFundedWorkControls(t *testing.T) {
 }
 
 func TestLibrarySchemaTwentyOnePreservesPublishedSchemaTwentyState(t *testing.T) {
-	parallelTest(t)
 	s, root := testStore(t)
 	ctx := context.Background()
 	room := mustRoom(t, s, "synthetic preserved room")

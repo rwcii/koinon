@@ -547,7 +547,6 @@ func TestDecisionRoutes(t *testing.T) {
 // Schema 25 adds three empty tables and changes no retained message, session, cursor,
 // claim or name.
 func TestDecisionSchemaUpgradeKeepsRetainedState(t *testing.T) {
-	parallelTest(t)
 	s, root := testStore(t)
 	ctx := context.Background()
 	repo := testRepo(t)

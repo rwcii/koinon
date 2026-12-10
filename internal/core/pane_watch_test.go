@@ -26,11 +26,7 @@ type paneWatchFixture struct {
 func newPaneWatchFixture(t *testing.T, memberFamily string) *paneWatchFixture {
 	t.Helper()
 	ctx := context.Background()
-	s, err := openStore(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = s.Close() })
+	s, _ := testStore(t)
 	now := time.Date(2026, 12, 4, 8, 30, 0, 0, time.UTC)
 	f := &paneWatchFixture{
 		s:       s,

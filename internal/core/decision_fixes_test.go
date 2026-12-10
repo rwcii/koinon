@@ -48,7 +48,6 @@ func TestDecisionCloseRetryReturnsTheFirstResult(t *testing.T) {
 // TestDecisionCreateReceiptSurvivesTheUpgrade: a create receipt stored by schema 25 still
 // answers its retry after the migration to schema 26.
 func TestDecisionCreateReceiptSurvivesTheUpgrade(t *testing.T) {
-	parallelTest(t)
 	root, err := platform.PrivateDir(filepath.Join(t.TempDir(), "state"))
 	if err != nil {
 		t.Fatal(err)
@@ -121,7 +120,6 @@ func schema42DecisionFingerprint(reference string, f DecisionFields, deadline fl
 // TestDecisionSchema42ReplayReturnsTheFirstResult: a decision create stored before schema 43,
 // with no changes field, still returns its receipt. It is not changes_required.
 func TestDecisionSchema42ReplayReturnsTheFirstResult(t *testing.T) {
-	parallelTest(t)
 	root, err := platform.PrivateDir(filepath.Join(t.TempDir(), "state"))
 	if err != nil {
 		t.Fatal(err)

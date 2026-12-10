@@ -527,7 +527,6 @@ func TestMaintainerSecretTextStaysOut(t *testing.T) {
 }
 
 func TestSchemaThirtyOneKeepsState(t *testing.T) {
-	parallelTest(t)
 	root := t.TempDir()
 	s, err := openStore(root)
 	if err != nil {

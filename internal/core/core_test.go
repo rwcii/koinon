@@ -99,8 +99,7 @@ var parallelTestSlots = make(chan struct{}, min(max(runtime.GOMAXPROCS(0), 1), 8
 
 // Keep tests that release and rebind a saved listener serial so parallel
 // fixtures in this package cannot claim the port between those operations.
-// Callers must not start parallel subtests: holding a slot through t.Cleanup
-// while subtests wait on testing's -parallel queue can deadlock at low GOMAXPROCS.
+// Callers must not start parallel subtests.
 func parallelTest(t *testing.T) {
 	t.Helper()
 	t.Parallel()
@@ -108,9 +107,7 @@ func parallelTest(t *testing.T) {
 	t.Cleanup(func() { <-parallelTestSlots })
 }
 
-// templateState is a state database migrated once in TestMain. Under the race detector
-// a migration from schema 0 takes seconds, and nearly every test opens a new store; a copy of
-// the template still passes every check that openStore runs on an existing database.
+// templateState holds the migrated state database bytes initialized in TestMain.
 var templateState struct {
 	data []byte
 }

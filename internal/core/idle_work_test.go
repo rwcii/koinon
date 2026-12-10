@@ -17,11 +17,7 @@ func TestIdleDaemonWork(t *testing.T) {
 		sqlLimit   = baseSQL60s / 10 // 10% budget = 21
 	)
 	ctx := context.Background()
-	s, err := openStore(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
+	s, _ := testStore(t)
 
 	repo := t.TempDir()
 	if out, err := exec.Command("git", "init", "-q", repo).CombinedOutput(); err != nil {
@@ -108,11 +104,7 @@ func TestIdleDaemonWorkReal60s(t *testing.T) {
 		t.Skip("set KOINON_IDLE_REAL_60S=1 to run 60s real-time idle measurement")
 	}
 	ctx := context.Background()
-	s, err := openStore(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
+	s, _ := testStore(t)
 
 	repo := t.TempDir()
 	if out, err := exec.Command("git", "init", "-q", repo).CombinedOutput(); err != nil {
@@ -178,11 +170,7 @@ func TestIdleDaemonWorkReal60s(t *testing.T) {
 func TestHasPendingWakesIgnoresMaintainerAndExpiredSessions(t *testing.T) {
 	parallelTest(t)
 	ctx := context.Background()
-	s, err := openStore(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
+	s, _ := testStore(t)
 
 	sender := join(t, s, "codex", "synth-maint-sender", "")
 	expired := join(t, s, "codex", "synth-expired-receiver", "")

@@ -334,7 +334,6 @@ func TestDecisionWithdrawalOnTheBoard(t *testing.T) {
 
 // Schema 33 adds the withdrawal table to a schema 32 store and keeps every retained row.
 func TestSchemaThirtyThreeAddsWithdrawals(t *testing.T) {
-	parallelTest(t)
 	root := t.TempDir()
 	s, err := openStore(root)
 	if err != nil {
