@@ -17,10 +17,12 @@ into a dated release section when promoted to `main`.
   handoff. A pickup menu miss stays `pickup_entry_unverified`. A `/new` that was submitted and
   whose new-session notice is not read back stays uncertain. If the cycle ends during a
   read-back, Koinon still erases the `/new` or `/koinon-pickup` it typed while the composer
-  shows exactly that text and the screen still shows that cycle's session. The same text in
-  another session is left. A capture that finishes after the wait is not a receipt. A Grok dashboard dialog answer keeps the wake lock and waits at
-  most 3 seconds to read the dialog gone, so the request stays inside the write timeout.
-  Other families keep their own dialog waits.
+  shows exactly that text and the host proof passes. When a session notice is on screen, it
+  must still name the session the text was typed into: the successor during pickup, otherwise
+  the session being cleared. A notice for another session leaves that draft. A capture that
+  finishes after the wait is not a receipt. A Grok dashboard dialog answer keeps the wake
+  lock and waits at most 3 seconds to read the dialog gone, so the request stays inside the
+  write timeout. Other families keep their own dialog waits.
   (#999, PDR 006 Decision 6).
 - Updated `skill.handoff` and `skill.pickup` so maintainer-waiting steps carry their open
   decision-board card reference (filing a missing card at once with an unavailable-board

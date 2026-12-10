@@ -742,10 +742,29 @@ func (g grokCycle) eraseIf(ctx context.Context, t CycleTarget, fence CycleFence,
 	return nil
 }
 
-// grokOwnSession reports that the screen still shows the session this cycle typed into.
-func grokOwnSession(t CycleTarget, c codexScreen) bool {
-	session := grokSession(c)
-	return t.Epoch != "" && session == t.Epoch
+// grokTypedSession is the session the command was typed into: the successor during
+// pickup, otherwise the session being cleared.
+func grokTypedSession(t CycleTarget) string {
+	if t.SuccessorEpoch != "" {
+		return t.SuccessorEpoch
+	}
+	return t.Epoch
+}
+
+// grokCleanupOwned reports that the composer still shows text this step typed. A session
+// notice, when the screen has one, must name that session. A screen with no notice has
+// only the composer to go on.
+func grokCleanupOwned(t CycleTarget, text string, c codexScreen) bool {
+	composer, _, found := grokComposer(grokText(c))
+	if !found || composer != text {
+		return false
+	}
+	shown := grokSession(c)
+	if shown == "" {
+		return true
+	}
+	want := grokTypedSession(t)
+	return want != "" && shown == want
 }
 
 // eraseTyped removes text this step typed. A cycle that ends during the read-back fails
@@ -755,8 +774,7 @@ func (g grokCycle) eraseTyped(ctx context.Context, t CycleTarget, fence CycleFen
 	err := g.erase(ctx, t, fence, text)
 	if errors.Is(err, ErrCycleChanged) {
 		_ = g.eraseIf(ctx, t, func(context.Context) error { return nil }, func(s codexScreen) bool {
-			composer, _, found := grokComposer(grokText(s))
-			return found && composer == text && grokOwnSession(t, s)
+			return grokCleanupOwned(t, text, s)
 		})
 	}
 	return err

@@ -918,12 +918,15 @@ cycle at the step that no longer matches.
   families keep their own waits. The next key still
   waits for its fence. Ordinary wakes to the pane still wait while the cycle holds the pane. If the
   cycle ends during the wait, the typed text is still erased when the composer shows exactly
-  that text, the screen still shows this cycle's session, and the host proof passes. The same
-  text in another session is left. A capture that finishes after the wait is not a receipt. A `/new` whose menu row is not read back, and that is
+  that text and the host proof passes. When a session notice is on screen, it must still name
+  the session the text was typed into: the successor during pickup, otherwise the session
+  being cleared. A notice for another session leaves that draft. A capture that finishes
+  after the wait is not a receipt. A `/new` whose menu row is not read back, and that is
   erased before Enter so the composer is empty again, is reason `new_menu_unverified`. The
   cycle returns to ready and keeps Enable. While the pane stays idle it does not type `/new`
   again. A native dialog during that wait leaves the stage. When the dialog is gone the cycle
-  is ready with `prompt_resolved`, and a later idle look can type `/new`. A draft asks for a new handoff. The idle stage's deadline ends the cycle `failed` as
+  is ready with `prompt_resolved`, and a later idle look can type `/new`. A draft asks for a
+  new handoff. The idle stage's deadline ends the cycle `failed` as
   `ready_timeout.new_menu_unverified`, including after a restart that drops the in-memory pane
   note, and that end turns Enable off, as a ready timeout on input that has not started does.
   A pickup menu that is not read back stays `pickup_entry_unverified`. A `/new` that was
@@ -945,14 +948,29 @@ cycle at the step that no longer matches.
 
 ### Rationale
 
-1. A menu that paints slowly is not a submitted reset. Ending the cycle and turning Enable off strands a session that never left.
-2. The pickup miss and the clear miss are different steps. The recorded reason names the step that failed.
-3. The recorded cycle left `/new` in the composer for the whole read-back, and Enter was never sent. Typing `/new` again in that same idle stage repeats that read before the deadline. The stage waits instead.
-4. The read-back and the API write timeout are the same length. Releasing the wake lock between reads of a cycle step lets another session's register or acknowledgement finish. The fence still guards the next key. A dashboard dialog answer keeps the lock and waits at most 3 seconds, because the controller would end it while the answer is in progress.
+1. A menu that paints slowly is not a submitted reset. Ending the cycle and turning Enable
+   off strands a session that never left.
+2. The pickup miss and the clear miss are different steps. The recorded reason names the
+   step that failed.
+3. The recorded cycle left `/new` in the composer for the whole read-back, and Enter was never
+   sent. Typing `/new` again in that same idle stage repeats that read before the deadline.
+   The stage waits instead.
+4. The read-back and the API write timeout are the same length. Releasing the wake lock
+   between reads of a cycle step lets another session's register or acknowledgement finish.
+   The fence still guards the next key. A dashboard dialog answer keeps the lock and waits
+   at most 3 seconds, because the controller would end it while the answer is in progress.
 
 ### User Impact
 
-A draft of the same text in another session is left when this cycle ends during a read-back. A capture that finishes after the wait is not a receipt. While that ready stage waits, Enable stays on and the cycle shows `new_menu_unverified`. It does not type `/new` again on a later idle look in that stage. A native dialog leaves that stage, and a later idle look can type `/new` again. If the stage reaches its deadline with the pane still idle, the cycle fails as `ready_timeout.new_menu_unverified` and Enable turns off. A draft asks for a new handoff. A pickup that does not match, and a `/new` that was submitted without a new-session notice, still end as before. A dashboard dialog answer keeps the wake lock and waits at most 3 seconds.
+A notice for another session leaves that session's draft when this cycle ends during a
+read-back. A capture that finishes after the wait is not a receipt. While that ready stage
+waits, Enable stays on and the cycle shows `new_menu_unverified`. It does not type `/new`
+again on a later idle look in that stage. A native dialog leaves that stage, and a later
+idle look can type `/new` again. If the stage reaches its deadline with the pane still idle,
+the cycle fails as `ready_timeout.new_menu_unverified` and Enable turns off. A draft asks
+for a new handoff. A pickup that does not match, and a `/new` that was submitted without a
+new-session notice, still end as before. A dashboard dialog answer keeps the wake lock and
+waits at most 3 seconds.
 
 ---
 

@@ -658,6 +658,56 @@ func TestGrokNewMenuUnsent(t *testing.T) {
 	if got := g.sent(); !slices.Equal(got, []string{"-l /new"}) {
 		t.Fatalf("other epoch keys: %q", got)
 	}
+	// A session with no notice still loses the typed /new when the cycle ends.
+	g = newGrokTerminal(t)
+	g.newMenu = -1
+	g.failAt = 2
+	if received, err := (grokCycle{}).Clear(ctx, g.target(), g.fence); received || !errors.Is(err, ErrCycleChanged) || g.input != "" || g.session != "" {
+		t.Fatalf("no notice: %v %v input=%q session=%q keys=%q", received, err, g.input, g.session, g.sent())
+	}
+	if got := g.sent(); !slices.Equal(got, []string{"-l /new", "C-u"}) {
+		t.Fatalf("no notice keys: %q", got)
+	}
+}
+
+// An ended pickup erases /koinon-pickup while the screen still shows the successor.
+// Another session's draft of that command is left.
+func TestGrokEndedCycleErasesPickupOnSuccessor(t *testing.T) {
+	ctx := context.Background()
+	g := newGrokTerminal(t)
+	g.session = "grok-b"
+	g.pickupRow = "    ❯ /koinon-pickup not the installed skill"
+	g.failAt = 2
+	target := g.target()
+	target.SuccessorEpoch, target.State = "grok-b", cycleResetVerified
+	if received, err := (grokCycle{}).Pickup(ctx, target, g.fence); received || !errors.Is(err, ErrCycleChanged) || g.input != "" {
+		t.Fatalf("successor: %v %v input=%q keys=%q", received, err, g.input, g.sent())
+	}
+	if got := g.sent(); !slices.Equal(got, []string{"-l " + grokPickupCommand, "C-u"}) {
+		t.Fatalf("successor keys: %q", got)
+	}
+	g = newGrokTerminal(t)
+	g.session = "grok-b"
+	g.pickupRow = "    ❯ /koinon-pickup not the installed skill"
+	target = g.target()
+	target.SuccessorEpoch, target.State = "grok-b", cycleResetVerified
+	fences := 0
+	fence := func(context.Context) error {
+		g.mu.Lock()
+		defer g.mu.Unlock()
+		fences++
+		if fences == 2 {
+			g.session = "grok-c"
+			return ErrCycleChanged
+		}
+		return nil
+	}
+	if received, err := (grokCycle{}).Pickup(ctx, target, fence); received || !errors.Is(err, ErrCycleChanged) || g.input != grokPickupCommand || g.session != "grok-c" {
+		t.Fatalf("other successor: %v %v input=%q session=%q keys=%q", received, err, g.input, g.session, g.sent())
+	}
+	if got := g.sent(); !slices.Equal(got, []string{"-l " + grokPickupCommand}) {
+		t.Fatalf("other successor keys: %q", got)
+	}
 }
 
 // A Grok read-back releases the wake lock between reads.

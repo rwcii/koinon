@@ -1655,7 +1655,7 @@ func (s *Store) AnswerCycleDialog(ctx context.Context, id string, revision int64
 	t := s.cycleTarget(ctx, c)
 	s.wake.mu.Lock()
 	defer s.wake.mu.Unlock()
-	// Hold this lock for the whole answer. The caller holds it on entry.
+	// This function takes the wake lock and holds it for the whole answer.
 	if dialog, err := adapter.Dialog(ctx, t); err != nil || dialog.Digest != digest {
 		return ErrCycleDialogChanged
 	}
