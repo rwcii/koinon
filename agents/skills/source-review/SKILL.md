@@ -52,8 +52,10 @@ with the decider's words quoted when the record attributes it to them; the reaso
 scope (what it covers and what it does not); and, when one is known, the condition that calls
 for its review. A bare quote, or one without its question or reason, cannot show its scope, so
 a later agent may read it as a wider rule. Check these parts in the document that states the
-rule, such as the ADR, PDR, WDR or sprint document that the decision changes. A decision board
-reference alone is not a source: a reviewer on another machine cannot read the board.
+rule, such as the ADR, PDR, WDR or sprint document that the decision changes. A complete
+repository decision record with those required parts is itself the verifiable source for a
+decision-board approval: do not require a local card reference or verdict ID. A bare "approved
+on the decision board" or a decision board reference alone, without those parts, is a finding.
 
 A routine argument check or a demonstrated capability limit has its source in the code or the
 platform. Text that presents a plan proposal as decided, or a decision wider than its quoted

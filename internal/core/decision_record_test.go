@@ -139,6 +139,7 @@ func TestDecisionRecordInstructionGivesTheForm(t *testing.T) {
 		"Review when", "succinctly", "spelling and typing errors", "Alternatives Considered",
 		"The repository record holds the decision itself and is its source",
 		"cite neither the card reference nor the verdict ID as the source", "both exist only in this machine's store",
+		"An approved verdict applies only to the card revision the maintainer approved; editing card text or commands creates a new revision that requires its own verdict (PDR 005, Decision 3).",
 		"Koinon writes no record file"} {
 		if !strings.Contains(decisionRecordInstruction, want) {
 			t.Errorf("instruction lacks %q", want)

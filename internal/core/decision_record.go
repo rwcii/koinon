@@ -24,7 +24,9 @@ const decisionRecordInstruction = "When this verdict decides how the project wor
 	"Reason and scope, and Review when (a known condition that calls for a review of the decision; leave it out when there is none). " +
 	"Correct the spelling and typing errors in quoted words and keep their meaning. Put a declined decision into the record's Alternatives Considered. " +
 	"The repository record holds the decision itself and is its source: cite neither the card reference nor the verdict ID as the source, " +
-	"because both exist only in this machine's store."
+	"because both exist only in this machine's store. " +
+	"An approved verdict applies only to the card revision the maintainer approved; " +
+	"editing card text or commands creates a new revision that requires its own verdict (PDR 005, Decision 3)."
 
 // DecisionVerdictText renders one verdict and the card text that the maintainer saw, as a
 // verdict read gives it (#623). Card text is Markdown, so each field is a block quote, which
