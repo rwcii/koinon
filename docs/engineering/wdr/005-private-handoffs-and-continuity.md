@@ -404,12 +404,14 @@ read when they are written; a draft that the maintainer has not seen is a propos
 raised, and a point raised in a conversation without an item keeps that source. `pickup` reads
 the board after it reconnects, using bounded repository summaries and `decision_get` only for
 named items within the pickup budget (Decision 2). It reports as waiting only the active items of the work
-it resumes: an active decision or task at the named revision. A step the handoff explicitly
-marked `unfiled` because the board was unavailable is filed at once on pickup (#995). Any
-other claim with no item, or with an item that is missing, no longer active, reopened at a
-newer revision or of kind `fyi`, is reported as a difference, and its point keeps the source
-that the handoff gives; a board that cannot be read leaves the claim unverified, with the
-error. The
+it resumes: an active decision or task at the named revision. A verified, still-unanswered
+maintainer wait with no existing board card (whether marked `unfiled` or from a pre-upgrade
+snapshot) is checked against current board state—reusing any existing matching card—and filed
+at once if absent, saving its reference so retries do not create duplicates (#995). Draft
+proposals stay distinct from maintainer waits, and a named item that is missing, no longer
+active, reopened at a newer revision or of kind `fyi`, or an unverified claim with no item, is
+reported as a difference and keeps the source that the handoff gives; a board that cannot be
+read leaves the claim unverified, with the error. The
 maintainer's direct instructions, quoted directions and approvals given in a conversation or a
 native prompt keep their own sources: the rule adds no item before an agent acts on them.
 
@@ -454,21 +456,23 @@ maintainer is told that a decision waits only when the board holds it.
   waits on the maintainer carries its open decision-board card reference; if no card exists yet,
   the agent files it at once, and if filing fails (unavailable board), writes the handoff with
   the step marked unfiled and unverified with the reason (preserving the WDR 005 Decision 5
-  non-blocking handoff rule). In `skill.pickup`, a card is filed when the handoff explicitly
-  marked a maintainer-waiting step `unfiled` (because filing failed during handoff); a named
-  card that is decided or withdrawn is reported as a difference and never refiled, and a
-  missing named card or an unmarked claim with no item is reported as a difference rather than
-  auto-filed (because a missing reference may be a typo or wrong-repository lookup for an
-  existing card, and unmarked claims preserve the rejected alternative "A card for every open
-  point"). Scope is `agents/skills/handoff/SKILL.md`, `agents/skills/pickup/SKILL.md`,
-  `CHANGELOG.md`, and WDR 005 Decisions 2 and 5; no runtime gate is added to
-  `context_cycle_ready`.
-- **Other options:** (1) Report `unfiled` maintainer waits at pickup only and leave filing to
-  the next turn (rejected because an unfiled maintainer wait can stall silently across turns).
-  (2) Auto-refile decided, withdrawn, or missing named cards (rejected because decided and
-  withdrawn cards already have board history that refiling would duplicate or override, and a
-  missing named reference may be a typo or wrong-repo lookup that should be verified before
-  creating a new card).
+  non-blocking handoff rule). In `skill.pickup`, each maintainer wait is verified against
+  current board state: if an existing matching card is found, reuse it; if a verified,
+  still-unanswered maintainer wait (whether marked `unfiled` or from a pre-upgrade snapshot)
+  has no existing card, file it at once and save its reference so repeated pickups or lost
+  create responses do not create duplicates. Draft proposals under `My proposals not yet
+  raised` stay distinct (preserving the rejected alternative "A card for every open point"), a
+  named card that is decided or withdrawn is reported as a difference and never refiled, and a
+  missing named card is reported as a difference rather than auto-filed (because a missing
+  reference may be a typo or wrong-repository lookup for an existing card). Scope is
+  `agents/skills/handoff/SKILL.md`, `agents/skills/pickup/SKILL.md`, `CHANGELOG.md`, and WDR 005
+  Decisions 2 and 5; no runtime gate is added to `context_cycle_ready`.
+- **Other options:** (1) File only when the handoff contains a literal `unfiled` marker
+  (rejected because pre-upgrade snapshots can contain genuine unanswered maintainer waits
+  without that marker). (2) Auto-refile decided, withdrawn, or missing named cards (rejected
+  because decided and withdrawn cards already have board history that refiling would duplicate
+  or override, and a missing named reference may be a typo or wrong-repo lookup that should be
+  verified before creating a new card).
 
 ### Alternatives Considered
 
