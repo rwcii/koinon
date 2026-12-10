@@ -62,7 +62,6 @@ func remoteRowsOf(rows []any) []map[string]any {
 }
 
 func TestLinkDirectoryPeersStatusAndSend(t *testing.T) {
-	parallelTest(t)
 	n := &linkNet{}
 	a := newLinkHost(t, n, "alpha", "100.64.0.1")
 	b := newLinkHost(t, n, "beta", "100.64.0.2")
@@ -308,7 +307,6 @@ func pairByAdvertised(t *testing.T, h *linkHost, advertised string) link.Pair {
 }
 
 func TestLinkNamesFollowTheOtherComputer(t *testing.T) {
-	parallelTest(t)
 	n := &linkNet{}
 	a := newLinkHost(t, n, "alpha", "100.64.0.1")
 	b := newLinkHost(t, n, "beta", "100.64.0.2")

@@ -111,7 +111,6 @@ func TestLinkMessageOrderAndRefusal(t *testing.T) {
 // sequence again and it is received exactly once (A9). Remote disable in the same window
 // has the same result.
 func TestLinkMessageCrashAfterWrite(t *testing.T) {
-	parallelTest(t)
 	for _, mode := range []string{"crash", "disable"} {
 		t.Run(mode, func(t *testing.T) {
 			_, a, b, sender, receiver := fastLinkHosts(t)
@@ -163,7 +162,6 @@ func TestLinkMessageCrashAfterWrite(t *testing.T) {
 // After a lost receipt, a busy answer does not return the message to queued (A9a), and an
 // older handler that commits after that busy answer resolves it, once.
 func TestLinkMessageLostReceiptThenBusy(t *testing.T) {
-	parallelTest(t)
 	_, a, b, sender, receiver := fastLinkHosts(t)
 	// Attempt 1: the receiver's handler is held before its commit; the sender stops after
 	// its write.
@@ -273,7 +271,6 @@ func cancelMessage(t *testing.T, h *linkHost, id string) {
 
 // Cancel: a queued message and a middle one end at once; the others go in order.
 func TestLinkMessageCancelQueued(t *testing.T) {
-	parallelTest(t)
 	_, a, b, sender, receiver := fastLinkHosts(t)
 	if err := b.d.remoteDisable(context.Background()); err != nil {
 		t.Fatal(err)
@@ -316,7 +313,6 @@ func TestLinkMessageCancelQueued(t *testing.T) {
 // the commit, with the cancel's answer lost once, the stored result stays received. Later
 // messages wait until the cancel is resolved (stream rule 4).
 func TestLinkMessageCancelAttemptedHead(t *testing.T) {
-	parallelTest(t)
 	for _, committed := range []bool{false, true} {
 		name := map[bool]string{false: "before-commit", true: "after-commit"}[committed]
 		t.Run(name, func(t *testing.T) {
@@ -398,7 +394,6 @@ func TestLinkMessageCancelAttemptedHead(t *testing.T) {
 // delivered; a new pairing does not revive them, and an old reply never reaches the new pair
 // of the same name (A1, M8).
 func TestLinkMessageUnpairAndRepair(t *testing.T) {
-	parallelTest(t)
 	_, a, b, sender, receiver := fastLinkHosts(t)
 	to := receiver.Name + "@beta"
 	first := mustQueue(t, a, sender, to, "first")
@@ -638,7 +633,6 @@ func TestLinkMessageReceiverGuards(t *testing.T) {
 // The sender binds one cross-node ID to one sequence: a head read twice keeps its sequence
 // and digest, and a result with another sequence or digest settles nothing (A4, A5).
 func TestLinkMessageHeadBinding(t *testing.T) {
-	parallelTest(t)
 	_, a, b, sender, receiver := fastLinkHosts(t)
 	if err := b.d.remoteDisable(context.Background()); err != nil {
 		t.Fatal(err)
@@ -673,7 +667,6 @@ func TestLinkMessageHeadBinding(t *testing.T) {
 // A queue survives a restart while Remote is off, with its IDs and order, and is delivered
 // once Remote is on again.
 func TestLinkMessageQueueSurvivesRestart(t *testing.T) {
-	parallelTest(t)
 	n, a, b, sender, receiver := fastLinkHosts(t)
 	if err := b.d.remoteDisable(context.Background()); err != nil {
 		t.Fatal(err)
@@ -717,7 +710,6 @@ func TestLinkMessageQueueSurvivesRestart(t *testing.T) {
 
 // A send that races an unpair is retired with the pair's other messages (A7).
 func TestLinkMessageEnqueueRacesUnpair(t *testing.T) {
-	parallelTest(t)
 	_, a, b, sender, receiver := fastLinkHosts(t)
 	if err := b.d.remoteDisable(context.Background()); err != nil {
 		t.Fatal(err)
@@ -780,7 +772,6 @@ func TestLinkMessageLongQueue(t *testing.T) {
 // A pair that leaves the link state without an unpair here, as an expired pending pair does,
 // has its queue retired by the worker, which then stops.
 func TestLinkMessagePairGoneRetiresQueue(t *testing.T) {
-	parallelTest(t)
 	_, a, b, sender, receiver := fastLinkHosts(t)
 	if err := b.d.remoteDisable(context.Background()); err != nil {
 		t.Fatal(err)

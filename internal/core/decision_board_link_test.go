@@ -612,7 +612,6 @@ func TestBoardRemoteFailures(t *testing.T) {
 // Alpha turns Remote off between the pair check of the request and its commit: the
 // acknowledgement is not stored, and the agent gets uncertain.
 func TestBoardRemoteOffBeforeCommit(t *testing.T) {
-	parallelTest(t)
 	_, a, b := pairedLinkHosts(t)
 	author := join(t, a.d.store, "claude", "synthetic-board-author", "")
 	agent := joinAs(t, b.d.store, "codex", "synthetic-board-agent", linkRepo(t, "agent"), "")
