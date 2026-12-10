@@ -13,6 +13,11 @@ into a dated release section when promoted to `main`.
   `decision_pending`, verdict messages) with `skill.source-review` so complete repository
   decision records count as their own verifiable source and item-card re-verdict triggers
   from PDR 005 Decision 3 are restated (#994, WDR 001 Decisions 6–7, PDR 005 Decision 3).
+- Codex screen parsing (shared by pane wakes, native `/compact`, and the team pane
+  watcher) now recognizes Codex CLI 0.174.0+ flush-left horizontal `─` border rules framing
+  the composer (requiring a top rule directly above `›` before treating a flush-left bottom
+  rule as a footer separator) rather than counting them as non-empty composer text (#976,
+  part of #1000, PDR 002 Decision 1).
 
 ## 2026-12-10 — Daemon CPU, token-load budgets, monitor flexibility, and Grok 2.0.15+ identity
 
