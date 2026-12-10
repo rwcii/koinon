@@ -144,7 +144,8 @@ Decision 5). A decision waits only if the board holds it. Record the reference, 
 and what waits on it. An unavailable board leaves the claim unverified. Put the open card
 reference beside each maintainer-waiting step in Blockers and tasks or Next steps; if no card
 exists yet, file it at once (PDR 005, Decision 5; WDR 005, Decision 5), and if filing fails,
-write the handoff with the step marked unfiled and unverified with the reason. Keep drafts under
+write the handoff with the step marked unfiled and unverified with the reason (verify or file
+any `pending: REF` in `progress.md` before writing). Keep drafts under
 proposals; direct maintainer instructions keep their own authority.
 
 Name credentials by where they are kept and summarize peer messages. Keep credential

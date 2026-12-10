@@ -314,6 +314,11 @@ approval (reviewers do not require a local card reference or verdict ID), while 
 on another machine cannot read the board (#589, #623, #994; provenance in Decision 7 and the
 #994 record below).
 
+**Before #994:** Decision 6 ended with "The review checks these parts in the document that
+states the rule; a bare 'approved on the decision board' or a board reference alone is not a
+source, because a reviewer on another machine cannot read the board (#589, #623)" without
+explicitly stating that a complete repository record is itself the verifiable source.
+
 **Provenance:** Robert Capps, 2026-10-12, approving Gate B for #140: "make sure you and your
 peer didn't slip more refusal language in these two projects. if you have spare time, build a
 gate for identifying this same refusal language in future PRs to run alongside our code
@@ -421,6 +426,10 @@ can read a copy of the board without the daemon. The ship skill no longer declar
 ignores its value.
 
 **Complete repository records as source and card-revision verdict rule (#994 — agents' design).**
+
+- **Before #994:** The verdict read instruction (`decision_get`, `decision_pending`, verdict
+  messages) and `koinon guide` gave the record form without restating the PDR 005 Decision 3
+  card-revision verdict rule.
 
 - **Source:** Engineering change (agents' design), [issue #994](https://github.com/rwcii/koinon/issues/994) (2026-12-10), derived from Decision 7 (#723) and PDR 005 Decision 3; no new maintainer decision.
 - **Context:** Following Decision 7's rule not to cite local card references or verdict IDs caused source-verification review lenses to reject board-approved repository records as unverifiable, and editing card text during a fix round did not remind agents at verdict-read time that a changed revision requires a new verdict.

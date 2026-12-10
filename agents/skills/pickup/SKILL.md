@@ -27,7 +27,7 @@ On an older daemon, when `context_cycle_orient` is unavailable, read that guide
 `reset_verified` or `waiting_pickup`, restore the handoff file named by that reply.
 Then call `context_cycle_pickup` (DeepSeek:
 `koinon cycle-pickup --as deepseek:$DSH_SESSION_ID ID REVISION FILE OUTCOME REPORT`)
-with ID, revision, file, outcome and brief report. On a stage refusal,
+with those fields. On a stage refusal,
 read the cycle again and report when it is at one of these stages. Keep the deadline.
 
 ## 2. Read the progress note, then find the newest handoff
@@ -39,14 +39,9 @@ or file, and resolve the Handoff path or default:
 ```sh
 if common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null); then
   wt=$(git config --file "$common/config" --get core.worktree 2>/dev/null || true)
-  if [ -n "$wt" ]; then
-    root=$(CDPATH= cd -- "$common" && CDPATH= cd -- "$wt" && pwd -P) || { echo "no handoff root: core.worktree could not be resolved"; root=""; }
-  else
-    root=$(dirname "$common")
-  fi
-else
-  root=$PWD
-fi
+  if [ -n "$wt" ]; then root=$(CDPATH= cd -- "$common" && CDPATH= cd -- "$wt" && pwd -P) || { echo "no handoff root: core.worktree could not be resolved"; root=""; }
+  else root=$(dirname "$common"); fi
+else root=$PWD; fi
 if [ -n "$root" ]; then
   dir="$root/_handoff/<agent-id>"
   file=$(ls "$dir"/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-[0-9][0-9][0-9][0-9][0-9][0-9]*.md 2>/dev/null | LC_ALL=C sort | tail -1)
@@ -100,8 +95,8 @@ Acknowledge only handled messages. Carry unread cursors and pending work into th
   active decision/task revisions as waiting; report approved, returned, reopened,
   withdrawn, missing or fyi item as a difference. Close completed items after the
   report with `decision_close` and evidence. After recovering `waiting`/`in_progress`/`returned`
-  pages, reuse any match (save ref) or save a pending ref in `progress.md` before filing a
-  verified still-unanswered maintainer wait once (file an absent pending ref; never refile
+  pages, reuse any match (save ref) or save `pending: REF` in `progress.md` before filing a
+  verified still-unanswered maintainer wait once (file an absent `pending: REF`; never refile
   decided/withdrawn). An interrupted read leaves the claim unverified.
   The agent's proposals stay distinct from maintainer waits.
 
@@ -115,22 +110,20 @@ Say what you question first about whether the work in flight still serves the go
 Read one primary source for the top unresolved doubt. Reserve room before optional
 reads for the relevant passage. If unreadable, mark it unverified and make the check
 the first next action. Say when there is no open doubt.
-Give today's handoff count from your handoff dir.
+Give today's handoff count from filenames in your handoff dir.
 
 For managed pickup with work ready (including filing an unreferenced wait), report
-`resumed_next_turn` and end the turn (PDR 006, Decision 4); next turn, read the inbox wake
-and start it. Report `paused` when no work is ready. Else report first.
+`resumed_next_turn` and end the turn (PDR 006, Decision 4); next turn, read the continuation
+in your inbox and start it. Report `paused` when no work is ready. On a runtime without
+`resumed_next_turn`, report `resumed` and continue.
 For an ordinary manual pickup, start the next action unless the request was for orientation only.
 Continue in the same turn after reporting and read any remaining pages as needed.
 
 ## Repository facts
 
-Read applicable Version 1 facts. Use the defaults if the file or heading is absent.
+Read Version 1 facts; use defaults if absent.
 
 <!-- koinon:repository-facts -->
 ```json
-{"version":1,"filename":".koinon/skills/pickup.md","fields":[
-{"heading":"Handoff path","required":false,"default":"_handoff/<agent>/ in main checkout"},
-{"heading":"Extra resume checks","required":false,"default":"none"}
-]}
+{"version":1,"filename":".koinon/skills/pickup.md","fields":[{"heading":"Handoff path","required":false,"default":"_handoff/<agent>/ in main checkout"},{"heading":"Extra resume checks","required":false,"default":"none"}]}
 ```
