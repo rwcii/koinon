@@ -97,12 +97,13 @@ Acknowledge only handled messages. Carry unread cursors and pending work into th
 - Read one `decision_pending` page with `summary: true` and `limit: 5` (CLI:
   `koinon decision pending --as FAMILY:ID --summary --limit 5`). Carry unhandled deliveries forward and
   ack after handling; if unavailable, report unverified with the reason.
-- Use `decision_get` only for handoff-named cards (WDR 005, Decision 5). Record active
-  revisions as waiting; report non-active, missing or fyi as differences. After the report,
-  close completed items (`decision_close`) and, after recovering `waiting`/`in_progress`/`returned`
+- Use `decision_get` only for handoff-named cards (WDR 005, Decision 5). Record
+  active decision/task revisions as waiting; report approved, returned, reopened,
+  withdrawn, missing or fyi item as a difference. Close completed items after the
+  report with `decision_close` and evidence. After recovering `waiting`/`in_progress`/`returned`
   pages, reuse any match or save a chosen ref in `progress.md` before filing a verified
-  unreferenced wait once (never refile decided/withdrawn). Interrupted reads stay unverified;
-  proposals stay distinct.
+  still-unanswered maintainer wait once (never refile decided/withdrawn). An interrupted read
+  leaves the claim unverified. The agent's proposals stay distinct from maintainer waits.
 
 ## 5. Report
 
@@ -129,20 +130,8 @@ Read applicable Version 1 facts. Use the defaults if the file or heading is abse
 
 <!-- koinon:repository-facts -->
 ```json
-{
-  "version": 1,
-  "filename": ".koinon/skills/pickup.md",
-  "fields": [
-    {
-      "heading": "Handoff path",
-      "required": false,
-      "default": "_handoff/<agent>/ in main checkout"
-    },
-    {
-      "heading": "Extra resume checks",
-      "required": false,
-      "default": "none"
-    }
-  ]
-}
+{"version":1,"filename":".koinon/skills/pickup.md","fields":[
+{"heading":"Handoff path","required":false,"default":"_handoff/<agent>/ in main checkout"},
+{"heading":"Extra resume checks","required":false,"default":"none"}
+]}
 ```

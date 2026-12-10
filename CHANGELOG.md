@@ -10,15 +10,16 @@ into a dated release section when promoted to `main`.
   fallback, and on pickup—treating unreferenced-wait reconciliation as `resumed_next_turn`
   ready work and checking after recovering remaining `waiting`/`in_progress`/`returned`
   pages—reusing any existing matching card or saving a chosen reference in `progress.md`
-  before filing a verified unreferenced maintainer wait once, including pre-upgrade snapshots,
-  while reporting missing, withdrawn, or decided cards as differences and never refiling
-  decided or withdrawn cards; trimmed `skill.pickup` shell/fallback wording to stay under
-  8 KiB; #995, WDR 005 Decisions 2 and 5). Updated `skill.source-review` and WDR 001 Decision 6 so a complete repository decision record
-  counts as its own verifiable source without requiring a local card reference or verdict ID,
-  and restated the PDR 005 Decision 3 card-revision verdict rule (editing card text or
-  commands creates a new revision requiring its own verdict) in the verdict record instruction
-  (`decision_get`, `decision_pending`, verdict messages) and `koinon guide` (decisions
-  section) (#994, WDR 001 Decisions 6–7, PDR 005 Decision 3).
+  before filing a verified still-unanswered maintainer wait once, including pre-upgrade
+  snapshots, while reporting missing, withdrawn, or decided cards as differences and never
+  refiling decided or withdrawn cards; trimmed `skill.pickup` phrasing and JSON whitespace to
+  stay under 8 KiB; #995, WDR 005 Decisions 2 and 5).
+- Updated `skill.source-review` and WDR 001 Decision 6 so a complete repository decision
+  record counts as its own verifiable source without requiring a local card reference or
+  verdict ID, and restated the PDR 005 Decision 3 card-revision verdict rule (editing card
+  text or commands creates a new revision requiring its own verdict) in the verdict record
+  instruction (`decision_get`, `decision_pending`, verdict messages) and `koinon guide`
+  (decisions section) (#994, WDR 001 Decisions 6–7, PDR 005 Decision 3).
 - Codex screen parsing (shared by pane wakes, native `/compact`, and the team pane
   watcher) now recognizes Codex CLI 0.174.0+ flush-left horizontal `─` border rules framing
   the composer (requiring a top rule directly above `›` before treating a flush-left bottom

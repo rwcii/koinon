@@ -226,8 +226,8 @@ location changed in PR #130 (merge commit 2fe8c28) and the wording to "the maint
 
 - **Source:** Engineering change (agents' design), [issue #995](https://github.com/rwcii/koinon/issues/995) (2026-12-10).
 - **Context:** Adding the #995 maintainer-waiting board-reference verification rules pushed `agents/skills/pickup/SKILL.md` above Decision 2's 8 KiB cap.
-- **Design (agents' design):** Dropped the redundant "`--section family` is refused" clause on older binaries (keeping the core-guide fallback that still agrees with WDR 002 Decision 4) and compressed the handoff-root shell snippet while keeping all contributor-tested messages intact (`handoff_location_test.go`), bringing the file within 8,192 bytes.
-- **Scope:** `agents/skills/pickup/SKILL.md`, `CHANGELOG.md`, and WDR 005 Decision 2.
+- **Design (agents' design):** Dropped the redundant "`--section family` is refused" clause on older binaries (keeping the core-guide fallback that still agrees with WDR 002 Decision 4), compressed the handoff-root shell snippet, tightened the section 5 handoff-count and managed-turn sentences, and compacted the `koinon:repository-facts` JSON indentation while keeping every contributor-tested phrase and shell message intact (`handoff_location_test.go`, `pickup_budget_test.go`), bringing the file within 8,192 bytes.
+- **Scope:** `agents/skills/pickup/SKILL.md` (sections 1, 2, 4, 5, and `koinon:repository-facts`), `CHANGELOG.md`, and WDR 005 Decision 2.
 - **Status:** In force.
 - **Other options:** Trim other pickup sections or ask the maintainer to raise the 8 KiB cap. Trimming required verification steps would weaken pickup continuity; raising the cap would change Decision 2 and was not taken to the maintainer.
 
