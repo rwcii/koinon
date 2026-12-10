@@ -25,7 +25,9 @@ func TestGuideLeavesDecisionCitationToTheProject(t *testing.T) {
 			"cite neither the card reference nor the verdict ID as the source, because both exist only in this machine's store",
 			"How a project cites its decisions is that project's own rule.", "in the ADR, PDR, WDR or sprint document that holds the rule",
 			"Koinon writes no record file.", "Decided by (the person's name, not a role), Date, Context (the question and the options), Decision, Reason and scope, and Review when",
-			"Put a declined decision into the record's Alternatives Considered.", "koinon decision export --as FAMILY:ID PATH"} {
+			"Put a declined decision into the record's Alternatives Considered.",
+			"An approved verdict applies only to the card revision the maintainer approved; editing card text or commands creates a new revision that requires its own verdict (PDR 005, Decision 3).",
+			"koinon decision export --as FAMILY:ID PATH"} {
 			if !strings.Contains(flat, want) {
 				t.Fatalf("%s guide lacks %q", family, want)
 			}
