@@ -11,7 +11,8 @@ into a dated release section when promoted to `main`.
   whole wait. When `/new` is erased before Enter because that menu was not read back, the cycle
   returns to ready and keeps Enable for the rest of that ready stage, with reason
   `new_menu_unverified`, instead of ending uncertain as `pickup_entry_unverified`. While the
-  pane stays idle it does not type `/new` again. That stage's deadline ends
+  pane stays idle it does not type `/new` again. A native dialog during that wait leaves it,
+  and a later idle look can type `/new` again. That stage's deadline ends
   `ready_timeout.new_menu_unverified` and then turns Enable off. A draft asks for a new
   handoff. A pickup menu miss stays `pickup_entry_unverified`. A `/new` that was submitted and
   whose new-session notice is not read back stays uncertain. If the cycle ends during a

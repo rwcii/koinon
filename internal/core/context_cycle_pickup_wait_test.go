@@ -127,6 +127,108 @@ func TestAnswerCycleDialogKeepsTheWakeLock(t *testing.T) {
 	}
 }
 
+// grokReleaseAdapter is the fake adapter with a Grok clear that takes the wake lock
+// only when the step installed the hold.
+type grokReleaseAdapter struct {
+	*fakeAdapter
+	store    *Store
+	released bool
+}
+
+func (a *grokReleaseAdapter) Clear(ctx context.Context, _ CycleTarget, fence CycleFence) (bool, error) {
+	if err := fence(ctx); err != nil {
+		return false, err
+	}
+	acquired := make(chan struct{})
+	go func() {
+		a.store.wake.mu.Lock()
+		close(acquired)
+		a.store.wake.mu.Unlock()
+	}()
+	grokWithoutWake(ctx, func() {
+		select {
+		case <-acquired:
+			a.released = true
+		case <-time.After(time.Second):
+		}
+	})
+	return false, errGrokNewUnsent
+}
+
+// grokReadySession is one enabled Grok session whose cycle is ready, on the fixture store.
+func grokReadySession(t *testing.T, f *cycleFixture, adapter CycleAdapter) (Key, CycleView) {
+	t.Helper()
+	cycleAdapters["grok"] = adapter
+	const id = "synthetic-grok-choice"
+	join(t, f.s, "grok", id, f.repo)
+	k := Key{"grok", id}
+	if _, err := fixtureExec(f.s, `UPDATE sessions SET host_pid=4242,host_start=77,tmux_socket='/tmp/synthetic-socket',tmux_pane='%4' WHERE family='grok' AND id=?`, id); err != nil {
+		t.Fatal(err)
+	}
+	sess := f.reload(t, k)
+	if _, err := f.s.SetContextEnable(roomCtx("context-enable"), sess.Name, sess.Revision, 0, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.s.SetContextPolicy(roomCtx("context-family-settings"), "grok", ContextHandoffCycle, 75); err != nil {
+		t.Fatal(err)
+	}
+	f.clock = f.clock.Add(time.Millisecond)
+	if err := f.s.Observe(context.Background(), Observation{Caller: k, Context: &ObservedValue{Source: "grok_statusline",
+		At: f.s.now().UnixMilli(), LimitTokens: int64p(1000), UsedTokens: int64p(900), Epoch: "synthetic-epoch-1"}}); err != nil {
+		t.Fatal(err)
+	}
+	v := f.status(t, k)
+	if v == nil {
+		t.Fatal("no Grok cycle")
+	}
+	name := f.handoff(t, "grok", "2026-10-13-120000.md", "synthetic handoff")
+	ready, err := f.s.ContextCycleReady(context.Background(), k, "synthetic-epoch-1", v.ID, v.Revision, name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return k, ready
+}
+
+// The controller's Grok step installs the wake hold, so a clear's read-back can take the lock.
+func TestGrokStepReleasesWakeLock(t *testing.T) {
+	f := newCycleFixture(t)
+	adapter := &grokReleaseAdapter{fakeAdapter: &fakeAdapter{pane: PaneState{Idle: true}, probe: CycleProbe{Entry: "koinon-pickup"}}, store: f.s}
+	_, ready := grokReadySession(t, f, adapter)
+	if ready.State != cycleReady {
+		t.Fatalf("ready: %+v", ready)
+	}
+	f.step(t)
+	if !adapter.released {
+		t.Fatal("the Grok step did not release wake.mu during the clear")
+	}
+}
+
+// A Grok dashboard answer bounds its read-back. Other families do not.
+func TestGrokDialogAnswerBoundsTheReadBack(t *testing.T) {
+	f := newCycleFixture(t)
+	adapter := &fakeAdapter{pane: PaneState{Idle: true}, probe: CycleProbe{Entry: "koinon-pickup"},
+		dialog: CycleDialog{Options: []string{"1"}, Digest: strings.Repeat("a", 64)}}
+	k, ready := grokReadySession(t, f, adapter)
+	if _, err := f.s.advanceCycle(context.Background(), ready.ID, ready.Revision, cycleReady, cycleWaitingPrompt, "native_dialog", nil, func(n *cycleRow) { n.PromptFrom = cycleReady }); err != nil {
+		t.Fatal(err)
+	}
+	waiting := f.status(t, k)
+	if err := f.s.AnswerCycleDialog(context.Background(), waiting.ID, waiting.Revision, adapter.dialog.Digest, "1"); err != nil {
+		t.Fatal(err)
+	}
+	adapter.mu.Lock()
+	choice := adapter.chooseCtx
+	adapter.mu.Unlock()
+	deadline, ok := choice.Deadline()
+	if !ok {
+		t.Fatal("Grok dialog answer had no deadline")
+	}
+	remain := time.Until(deadline)
+	if remain > grokChoiceWait || remain < grokChoiceWait-time.Second {
+		t.Fatalf("choice deadline remains %s", remain)
+	}
+}
+
 // Twenty dialogs that the native session resolves, well beyond the four that the old return
 // to waiting_pickup allowed, add no event and spend no credit; a maintainer's answer spends
 // its intent and its return. The wait keeps its first deadline, and the report completes the

@@ -1241,7 +1241,9 @@ reads the cycle releases the wake lock. The next key still waits for its fence. 
 ends during the wait, the typed text is still erased when the composer shows exactly it and the
 host proof passes. When `/new` is typed and the menu row `Start a new session` is not read
 back, the adapter erases `/new` before Enter. The cycle returns to `ready` with
-`new_menu_unverified`. While the pane stays idle it does not type `/new` again, and the stage
+`new_menu_unverified`. While the pane stays idle it does not type `/new` again. A native
+dialog during that wait leaves the stage. When the dialog is gone the cycle is ready with
+`prompt_resolved`, and a later idle look can type `/new`. The idle stage's
 deadline ends it `failed` as `ready_timeout.new_menu_unverified`, which turns Enable off. A
 draft (`input_not_empty`) asks for a new handoff, as any other draft does. After a restart an
 idle pane keeps that reason. A pickup menu that is not read back stays

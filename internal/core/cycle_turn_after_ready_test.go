@@ -502,3 +502,27 @@ func TestGrokNewMenuUnsentRestartTimeout(t *testing.T) {
 		t.Fatalf("restart deadline: %+v", ended)
 	}
 }
+
+// A native dialog during the idle wait leaves that stage. When it is gone, a later idle
+// look can type /new again (#999).
+func TestGrokNewMenuUnsentDialogAllowsAnotherClear(t *testing.T) {
+	f := newCycleFixture(t)
+	f.readyCycle(t)
+	f.adapter.clearErr = errGrokNewUnsent
+	f.step(t)
+	f.adapter.clearErr = nil
+	f.adapter.pane = PaneState{Prompt: "native_dialog"}
+	f.step(t)
+	if v := f.status(t, f.k); v.State != cycleWaitingPrompt {
+		t.Fatalf("dialog: %+v", v)
+	}
+	f.adapter.pane = PaneState{Idle: true}
+	f.step(t)
+	if v := f.status(t, f.k); v.State != cycleReady || v.Reason != "prompt_resolved" {
+		t.Fatalf("after dialog: %+v", v)
+	}
+	f.step(t)
+	if f.adapter.count("clear") != 2 {
+		t.Fatalf("clears=%d", f.adapter.count("clear"))
+	}
+}
