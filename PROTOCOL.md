@@ -1990,13 +1990,17 @@ the pane is in a mode such as copy mode, it sends nothing, waits with `pane_in_m
 with normal backoff (#871). Codex CLI
 0.162.0 shows no busy marker while a reply streams, so the wake also requires the session's
 observed activity to be `idle`. An unknown or busy activity waits with `receiver_busy`, as does
-a screen that shows the running-turn status (`Working (… esc to interrupt)`) or whose input
-area holds text: any text after the mark (`›`) other than the dim placeholder, or on any row
-from there down to the footer. The footer is the last run of rows after a blank row: at most
+a screen that shows the running-turn status (`Working (… esc to interrupt)` on the nearest
+non-blank, non-border row above the composer) or whose input area holds text: any text after
+the mark (`›`) other than the dim placeholder, or on any row from there down to the footer
+(excluding a Codex CLI 0.174.0+ horizontal border rule of at least 8 `─` characters directly
+above the footer, while preserving any literal `─` rule earlier inside a draft; #1000, #976).
+The footer is the last run of rows after a blank row or a horizontal `─` border rule: at most
 two rows, or three or four rows whose last row is the shortcut hint (`? for shortcuts`), as in
 an 80-column pane where the status line wraps (#761), or the startup warnings mark alone
 (`⚠ N warnings · f2 to view`), which Codex CLI 0.172.0 keeps there while the input holds text
-(#825). A screen without that footer counts as busy. Each attempt sends the notice once with `send-keys -l`,
+(#825). A screen without that footer counts as busy (this same screen parser is shared by Codex
+pane wakes, native compaction / managed cycles, and the team pane watcher). Each attempt sends the notice once with `send-keys -l`,
 reads the input back, and sends Enter once, only when the input holds exactly the notice. It
 records `notified` only when a later read shows the input empty and the notice as the latest
 submitted prompt. When typing the notice, the pause after it, the read-back or the pane's proof

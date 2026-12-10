@@ -257,14 +257,6 @@ func (c codexScreen) composer() int {
 	return -1
 }
 
-// footer is the index of the first footer row below the composer at line i: the last run of
-// non-blank rows on the screen, the status line and, while the composer is empty, the
-// shortcut hint. In every T1 capture a blank row separates it from the composer. In a narrow
-// pane, such as 80 columns, the status line takes two rows (#761), so a run of 3 or 4 rows is
-// the footer when its last row is the shortcut hint, which shows only while the composer is
-// empty, or the warnings mark alone ("⚠ 2 warnings · f2 to view"), which stays when text is
-// typed and the hint goes (#825). Another layout, such as a longer last run or none, gives -1,
-// and the composer counts as not empty.
 // codexRule reports whether line is a horizontal composer border drawn by Codex CLI 0.174.0+
 // (at least 8 U+2500 box-drawing characters, with optional surrounding spaces).
 func codexRule(line string) bool {
@@ -288,6 +280,15 @@ func codexSeparator(line string) bool {
 	return strings.TrimSpace(line) == "" || codexRule(line)
 }
 
+// footer is the index of the first footer row below the composer at line i: the last run of
+// non-blank rows on the screen, the status line and, while the composer is empty, the
+// shortcut hint. A blank row or a Codex 0.174.0+ horizontal border rule separates it from
+// the composer (#1000, #976). In a narrow pane, such as 80 columns, the status line takes two
+// rows (#761), so a run of 3 or 4 rows is the footer when its last row is the shortcut hint,
+// which shows only while the composer is empty, or the warnings mark alone
+// ("⚠ 2 warnings · f2 to view"), which stays when text is typed and the hint goes (#825).
+// Another layout, such as a longer last run or none, gives -1, and the composer counts as not
+// empty.
 func (c codexScreen) footer(i int) int {
 	end := len(c.plain) - 1
 	for end > i && strings.TrimSpace(c.plain[end]) == "" {
@@ -347,10 +348,10 @@ func (c codexScreen) empty(i int) bool {
 	return ok && text == ""
 }
 
-// codexIdle reports whether a Codex 0.162.0 screen shows an empty composer and no running-turn
-// status: the composer holds only the placeholder, and the nearest line above it is not
-// "Working (… esc to interrupt)". A reply that streams shows no status, so the caller also
-// requires an idle activity.
+// codexIdle reports whether a Codex screen shows an empty composer and no running-turn
+// status: the composer holds only the placeholder, and the nearest non-blank, non-border line
+// above it is not "Working (… esc to interrupt)". A reply that streams shows no status, so
+// the caller also requires an idle activity.
 func codexIdle(screen string) bool {
 	c := readCodexScreen(screen)
 	i := c.composer()
