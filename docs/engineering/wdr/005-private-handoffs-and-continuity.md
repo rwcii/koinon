@@ -454,9 +454,16 @@ maintainer is told that a decision waits only when the board holds it.
   the step marked unfiled and unverified with the reason (preserving the WDR 005 Decision 5
   non-blocking handoff rule). In `skill.pickup`, each maintainer-waiting reference is verified
   (reporting verdicts as differences rather than filing duplicates), and a card is filed only
-  when no open card exists (never refiling a card that already has a verdict). Scope is
+  when no open card exists (never refiling a card that already has a verdict). Pickup filing
+  applies only to steps the handoff explicitly marked as waiting on the maintainer, not to
+  ordinary open points or claims with no item (which stay reported as differences with their
+  handoff source, preserving the rejected alternative "A card for every open point"). Scope is
   `agents/skills/handoff/SKILL.md`, `agents/skills/pickup/SKILL.md`, `CHANGELOG.md`, and WDR 005
   Decisions 2 and 5; no runtime gate is added to `context_cycle_ready`.
+- **Other options:** (1) Report missing cards at pickup only and leave filing to the next turn
+  (rejected because an unfiled maintainer wait can stall silently across turns). (2) Refile on
+  decline or archived verdict (rejected because a decided card already has the maintainer's
+  verdict and refiling creates duplicate requests).
 
 ### Alternatives Considered
 

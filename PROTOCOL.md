@@ -2998,9 +2998,11 @@ repository that the item was created in, in the pull request that does the work,
 PDR, WDR or sprint document that holds the rule, with Decided by (the person's name, not a
 role), Date, Context, Decision, Reason and scope, and Review when; a declined decision goes
 into Alternatives Considered; the repository record holds the decision itself and is its
-source, and neither the card reference nor the verdict ID is cited as the source (#723); for an
-item card, a scope change, a High still open after its fix, a repeated finding, work outside
-the item, or a changed card revision needs a new card or verdict (PDR 005, Decision 3; #994). An item read carries `author_repository`, the repository of the participant that the item
+source, and neither the card reference nor the verdict ID is cited as the source (#723); an
+approved item card covers the item's work within its scope (branch pushes, fix rounds,
+preflight runs, and merge at the reviewed head), and a new card or verdict comes only for a
+scope change, a High still open after its fix, a repeated finding, work outside the item, or a
+changed card revision (PDR 005, Decision 3; #994). An item read carries `author_repository`, the repository of the participant that the item
 stored for its author at create; a plain peer's item has none. A snapshot stores the item's
 `where` since #536; an older snapshot has none. The `decision_record` tool and `koinon
 decision record` are removed (#623). The ship skill no longer declares the `Decision record`
