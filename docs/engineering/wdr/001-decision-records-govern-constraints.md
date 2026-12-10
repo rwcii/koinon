@@ -307,9 +307,14 @@ question and the options that were on the table; the decision, with the decider'
 when the record attributes it to them; the reason with its scope, what the decision covers and
 what it does not; and the condition for its review, when one is known. A bare quote, or one
 without its question or reason, is a finding, as is a decision applied beyond its stated scope.
-The review checks these parts in the document that states the rule. A board reference alone is
-not a source, because a reviewer on another machine cannot read the board (#589, #623;
-provenance in Decision 7).
+The review checks these parts in the document that states the rule. A complete repository
+decision record with those required parts is itself the verifiable source for a decision-board
+approval (reviewers do not require a local card reference or verdict ID), while a bare
+"approved on the decision board" or a board reference alone is not a source, because a reviewer
+on another machine cannot read the board (#589, #623, #994; provenance in Decision 7). A change
+in scope or meaning during a fix round needs a new card or revision verdict (PDR 005,
+Decision 3; #994 — agents' design aligning `skill.source-review` and the verdict record
+instruction, no maintainer decision found).
 
 **Provenance:** Robert Capps, 2026-10-12, approving Gate B for #140: "make sure you and your
 peer didn't slip more refusal language in these two projects. if you have spare time, build a
@@ -585,3 +590,4 @@ for its review.
 | 2026-12-02 | Decision 6: Robert Capps limited code comments to human readability and approved the #887 scope (`comment-audit`, `source-review` and `source-audit` replacing `refusal-review` and `refusal-audit`) (#887) |
 | 2026-12-03 | Decision 6: distinguish the source review name from the status context, comment kind and lens name (#887) |
 | 2026-12-04 | Rename remaining "refusal review" references in Decisions 1 and 5 and the conclusion to "source review" (#887) |
+| 2026-12-09 | Decisions 6 and 7: state explicitly that a complete repository decision record is itself the verifiable source for a board approval (not a bare board mention), and note in the verdict record instruction that a fix-round change in scope or meaning needs a new card or revision verdict per PDR 005 Decision 3 (#994, agents' design) |

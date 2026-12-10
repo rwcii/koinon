@@ -434,6 +434,21 @@ no board claims. The fix was settled with the reviewing peer, without a board it
 decision is a board fact, written with its reference and read again at pickup. The intent: the
 maintainer is told that a decision waits only when the board holds it.
 
+**Maintainer-waiting steps carry open board card references (#995 — agents' design).**
+
+- **Status and source:** In force. No maintainer decision found; agents' design for field bug
+  #995 under Decision 5 and PDR 005 Decision 5 (where maintainer-waiting steps passed through
+  handoff and pickup without open board cards).
+- **Design and reason:** In `skill.handoff`, each step in Blockers and tasks or Next steps that
+  waits on the maintainer carries its open decision-board card reference; if no card exists yet,
+  the agent files it at once, and if filing fails (unavailable board), writes the handoff with
+  the step marked unfiled and unverified with the reason (preserving the WDR 005 Decision 5
+  non-blocking handoff rule). In `skill.pickup`, each maintainer-waiting reference is verified
+  (reporting verdicts as differences rather than filing duplicates), and a card is filed only
+  when no open card exists. Scope is `agents/skills/handoff/SKILL.md`,
+  `agents/skills/pickup/SKILL.md`, `CHANGELOG.md`, and WDR 005 Decision 5; no runtime gate is
+  added to `context_cycle_ready`.
+
 ### Alternatives Considered
 
 | Alternative | Description | Why Rejected |
@@ -547,3 +562,4 @@ required on 2026-11-04.
 | 2026-12-09 | Decision 2: the pickup skill dropped three sentences so it stays within 8 KiB (#915) |
 | 2026-12-09 | Decision 2: that trim is recorded as the agents' design, with its other options (#915) |
 | 2026-12-09 | Decision 2: a manual reset reads the core and `--section family` (WDR 002, Decision 4, #915) |
+| 2026-12-09 | Decision 5: require an open decision-board card reference beside each maintainer-waiting step in `handoff` (filing at once, with an unavailable-board fallback) and verify without duplicates on `pickup` (#995, agents' design) |

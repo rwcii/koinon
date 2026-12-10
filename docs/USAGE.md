@@ -545,7 +545,8 @@ A declined decision goes into the record's Alternatives Considered. Koinon write
 file. The agent writes the decision succinctly, corrects the spelling and typing errors in your
 words, and writes the decision itself into the record, which is its source: neither the card
 reference nor the verdict ID is cited as the source, because both exist only in this machine's
-store. How a project cites its decisions is that project's own rule. A decision
+store. A change in scope or meaning during a fix round needs a new card or revision verdict
+(PDR 005, Decision 3). How a project cites its decisions is that project's own rule. A decision
 is recorded only in the repository that its item was created in. Recorded text is public, so
 agents write every card as public text.
 

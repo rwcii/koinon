@@ -20,7 +20,7 @@ first for the canonical handoff dir (`family` or `family-role`, never peer name)
 `managed_cycle_guide`, `progress_note`, `handoff`, `today_handoff_count`, and `cycle`
 in one read-only call. After a manual reset, read `koinon guide --agent FAMILY`
 and `koinon guide --agent FAMILY --section family`.
-On an older binary, `--section family` is refused; read `koinon guide --agent FAMILY`.
+On an older binary, read `koinon guide --agent FAMILY`.
 On an older daemon, when `context_cycle_orient` is unavailable, read that guide
 (`--section managed-cycle` for managed pickup) and `context_cycle_status` (or
 `koinon cycle-status --as deepseek:$DSH_SESSION_ID`). For a cycle in
@@ -40,10 +40,7 @@ or file, and resolve the Handoff path or default:
 if common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null); then
   wt=$(git config --file "$common/config" --get core.worktree 2>/dev/null || true)
   if [ -n "$wt" ]; then
-    if ! root=$(CDPATH= cd -- "$common" && CDPATH= cd -- "$wt" && pwd -P); then
-      echo "no handoff root: core.worktree could not be resolved"
-      root=""
-    fi
+    root=$(CDPATH= cd -- "$common" && CDPATH= cd -- "$wt" && pwd -P) || { echo "no handoff root: core.worktree could not be resolved"; root=""; }
   else
     root=$(dirname "$common")
   fi
@@ -54,11 +51,7 @@ if [ -n "$root" ]; then
   dir="$root/_handoff/<agent-id>"
   note="$dir/progress.md"
   file=$(ls "$dir"/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-[0-9][0-9][0-9][0-9][0-9][0-9]*.md 2>/dev/null | LC_ALL=C sort | tail -1)
-  if [ -z "$file" ]; then
-    echo "no handoff for <agent-id>"
-  else
-    echo "newest handoff: $file"
-  fi
+  [ -n "$file" ] && echo "newest handoff: $file" || echo "no handoff for <agent-id>"
 fi
 ```
 
@@ -105,7 +98,7 @@ Acknowledge only handled messages. Carry unread cursors and pending work into th
   `koinon decision pending --as FAMILY:ID --summary --limit 5`). Carry unhandled deliveries forward and
   ack after handling; if unavailable, report unverified with the reason.
 - Use `decision_get` only for handoff-named cards (WDR 005, Decision 5). Verify each
-  maintainer-waiting card (file one only when none is open, never a duplicate). Record
+  maintainer wait; file a card only when none is open. Record
   active decision/task revisions as waiting; report approved, returned, reopened,
   withdrawn, missing or fyi item as a difference. Close completed items after the
   report with `decision_close` and evidence. An interrupted read leaves the claim unverified.
@@ -124,10 +117,11 @@ the first next action. Say when there is no open doubt.
 Give today's handoff count from the filenames in your own handoff directory.
 
 For managed pickup with work ready, report `resumed_next_turn` and end the turn
-(PDR 006, Decision 4). Next turn, read the inbox continuation and start the reported
-work. Report `paused` when no work is ready. If the runtime accepts only `resumed` or
+(PDR 006, Decision 4). Next turn, read the continuation in your inbox and start the reported
+work. Report `paused` when no work is ready. If the runtime only accepts `resumed` or
 `paused`, report before continuing.
-For manual pickup, start the next action unless orientation-only, and read remaining pages as needed.
+For an ordinary manual pickup, start the next action unless the request was for orientation only.
+Continue in the same turn after reporting and read any remaining pages as needed.
 
 ## Repository facts
 

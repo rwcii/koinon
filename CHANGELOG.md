@@ -5,7 +5,13 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
-- Updated `skill.handoff` and `skill.pickup` so maintainer-waiting steps carry their open decision-board card reference (filing a missing card before handoff and verifying existing references on pickup without duplicates, #995), and aligned `decisionRecordInstruction` with `skill.source-review` so complete repository decision records are accepted as their own verifiable source and fix rounds that alter approved wording require a new verdict (#994).
+- Updated `skill.handoff` and `skill.pickup` so maintainer-waiting steps carry their open
+  decision-board card reference (filing a missing card at once with an unavailable-board
+  fallback, and verifying existing references on pickup without duplicates; #995, WDR 005
+  Decision 5), and aligned the verdict record instruction (`decision_get`, `decision_pending`,
+  verdict messages) with `skill.source-review` so complete repository decision records count
+  as their own verifiable source and fix-round changes in scope or meaning note that a new
+  card or revision verdict is required (#994, WDR 001 Decisions 6–7, PDR 005 Decision 3).
 
 - The default `koinon guide --agent FAMILY` prints a short core. Read a topic with
   `--section NAME` (`tools`, `decisions`, `participants`, `naming`, `agents`, `monitors`,
