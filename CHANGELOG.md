@@ -16,10 +16,11 @@ into a dated release section when promoted to `main`.
   `ready_timeout.new_menu_unverified` and then turns Enable off. A draft asks for a new
   handoff. A pickup menu miss stays `pickup_entry_unverified`. A `/new` that was submitted and
   whose new-session notice is not read back stays uncertain. If the cycle ends during a
-  read-back, Koinon still erases the `/new` or `/koinon-pickup` it typed while the composer
-  shows exactly that text and the host proof passes. When a session notice is on screen, it
-  must still name the session the text was typed into: the successor during pickup, otherwise
-  the session being cleared. A notice for another session leaves that draft. A capture that
+  read-back, Koinon still erases the `/new` or `/koinon-pickup` it typed only while the composer
+  shows exactly that text, the host proof passes, and the screen positively shows the session
+  notice for the session the text was typed into: the successor during pickup, otherwise the
+  session being cleared. A notice for another session, or a screen with no session notice, leaves
+  that draft. A capture that
   finishes after the wait is not a receipt. A Grok dashboard dialog answer keeps the wake
   lock and waits at most 3 seconds to read the dialog gone, so the request stays inside the
   write timeout. Other families keep their own dialog waits.

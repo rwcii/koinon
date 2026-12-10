@@ -1655,7 +1655,6 @@ func (s *Store) AnswerCycleDialog(ctx context.Context, id string, revision int64
 	t := s.cycleTarget(ctx, c)
 	s.wake.mu.Lock()
 	defer s.wake.mu.Unlock()
-	// This function takes the wake lock and holds it for the whole answer.
 	if dialog, err := adapter.Dialog(ctx, t); err != nil || dialog.Digest != digest {
 		return ErrCycleDialogChanged
 	}
@@ -1665,7 +1664,6 @@ func (s *Store) AnswerCycleDialog(ctx context.Context, id string, revision int64
 	}
 	chooseCtx := ctx
 	if c.Family == "grok" {
-		// Only a Grok answer has this bound. Other families keep their own waits.
 		var cancel context.CancelFunc
 		chooseCtx, cancel = context.WithTimeout(ctx, grokChoiceWait)
 		defer cancel()

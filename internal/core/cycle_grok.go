@@ -751,25 +751,15 @@ func grokTypedSession(t CycleTarget) string {
 	return t.Epoch
 }
 
-// grokCleanupOwned reports that the composer still shows text this step typed. A session
-// notice, when the screen has one, must name that session. A screen with no notice has
-// only the composer to go on.
 func grokCleanupOwned(t CycleTarget, text string, c codexScreen) bool {
 	composer, _, found := grokComposer(grokText(c))
 	if !found || composer != text {
 		return false
 	}
-	shown := grokSession(c)
-	if shown == "" {
-		return true
-	}
 	want := grokTypedSession(t)
-	return want != "" && shown == want
+	return want != "" && grokSession(c) == want
 }
 
-// eraseTyped removes text this step typed. A cycle that ends during the read-back fails
-// the fence, and that erase sends nothing. A second erase sends C-u only while the composer
-// still shows that text and the screen still shows this cycle's session.
 func (g grokCycle) eraseTyped(ctx context.Context, t CycleTarget, fence CycleFence, text string) error {
 	err := g.erase(ctx, t, fence, text)
 	if errors.Is(err, ErrCycleChanged) {

@@ -658,14 +658,14 @@ func TestGrokNewMenuUnsent(t *testing.T) {
 	if got := g.sent(); !slices.Equal(got, []string{"-l /new"}) {
 		t.Fatalf("other epoch keys: %q", got)
 	}
-	// A session with no notice still loses the typed /new when the cycle ends.
+	// A screen with no session notice preserves the draft when the cycle ends.
 	g = newGrokTerminal(t)
 	g.newMenu = -1
 	g.failAt = 2
-	if received, err := (grokCycle{}).Clear(ctx, g.target(), g.fence); received || !errors.Is(err, ErrCycleChanged) || g.input != "" || g.session != "" {
+	if received, err := (grokCycle{}).Clear(ctx, g.target(), g.fence); received || !errors.Is(err, ErrCycleChanged) || g.input != "/new" || g.session != "" {
 		t.Fatalf("no notice: %v %v input=%q session=%q keys=%q", received, err, g.input, g.session, g.sent())
 	}
-	if got := g.sent(); !slices.Equal(got, []string{"-l /new", "C-u"}) {
+	if got := g.sent(); !slices.Equal(got, []string{"-l /new"}) {
 		t.Fatalf("no notice keys: %q", got)
 	}
 }
@@ -707,6 +707,29 @@ func TestGrokEndedCycleErasesPickupOnSuccessor(t *testing.T) {
 	}
 	if got := g.sent(); !slices.Equal(got, []string{"-l " + grokPickupCommand}) {
 		t.Fatalf("other successor keys: %q", got)
+	}
+	// A proved successor whose session notice disappears before cleanup preserves the draft.
+	g = newGrokTerminal(t)
+	g.session = "grok-b"
+	g.pickupRow = "    ❯ /koinon-pickup not the installed skill"
+	target = g.target()
+	target.SuccessorEpoch, target.State = "grok-b", cycleResetVerified
+	fences = 0
+	fence = func(context.Context) error {
+		g.mu.Lock()
+		defer g.mu.Unlock()
+		fences++
+		if fences == 2 {
+			g.session = ""
+			return ErrCycleChanged
+		}
+		return nil
+	}
+	if received, err := (grokCycle{}).Pickup(ctx, target, fence); received || !errors.Is(err, ErrCycleChanged) || g.input != grokPickupCommand || g.session != "" {
+		t.Fatalf("lost successor notice: %v %v input=%q session=%q keys=%q", received, err, g.input, g.session, g.sent())
+	}
+	if got := g.sent(); !slices.Equal(got, []string{"-l " + grokPickupCommand}) {
+		t.Fatalf("lost successor notice keys: %q", got)
 	}
 }
 
