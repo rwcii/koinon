@@ -100,8 +100,8 @@ Acknowledge only handled messages. Carry unread cursors and pending work into th
 - Use `decision_get` only for handoff-named cards (WDR 005, Decision 5). Record active
   revisions as waiting; report non-active, missing or fyi as differences. After the report,
   close completed items (`decision_close`) and, after recovering `waiting`/`in_progress`/`returned`
-  pages, reuse any match or file a verified unreferenced wait once and save its ref in
-  `progress.md` (never refile decided/withdrawn). Interrupted reads stay unverified;
+  pages, reuse any match or save a chosen ref in `progress.md` before filing a verified
+  unreferenced wait once (never refile decided/withdrawn). Interrupted reads stay unverified;
   proposals stay distinct.
 
 ## 5. Report
@@ -114,12 +114,12 @@ Say what you question first about whether the work in flight still serves the go
 Read one primary source for the top unresolved doubt. Reserve room before optional
 reads for the relevant passage. If unreadable, mark it unverified and make the check
 the first next action. Say when there is no open doubt.
-Give today's handoff count from the filenames in your own handoff directory.
+Give today's handoff count from your handoff dir.
 
-For managed pickup with work ready, report `resumed_next_turn` and end the turn
-(PDR 006, Decision 4). Next turn, read the continuation in your inbox and start the reported
-work. Report `paused` when no work is ready. If the runtime only accepts `resumed` or
-`paused`, report before continuing.
+For managed pickup with work ready (including filing an unreferenced wait), report
+`resumed_next_turn` and end the turn (PDR 006, Decision 4); next turn, read the inbox wake
+and start it. Report `paused` when no work is ready. If only `resumed`/`paused` is accepted,
+report first.
 For an ordinary manual pickup, start the next action unless the request was for orientation only.
 Continue in the same turn after reporting and read any remaining pages as needed.
 

@@ -7,12 +7,13 @@ into a dated release section when promoted to `main`.
 
 - Updated `skill.handoff` and `skill.pickup` so maintainer-waiting steps carry their open
   decision-board card reference (filing a missing card at once with an unavailable-board
-  fallback, and on pickup—after recovering remaining `waiting`/`in_progress`/`returned`
-  pages—reusing any existing matching card or filing a verified unreferenced maintainer wait
-  once, including pre-upgrade snapshots, and recording its reference in `progress.md` while
-  reporting missing, withdrawn, or decided cards as differences and never refiling decided or
-  withdrawn cards; trimmed `skill.pickup` shell/fallback wording to stay under 8 KiB; #995,
-  WDR 005 Decisions 2 and 5). Updated `skill.source-review` and WDR 001 Decision 6 so a complete repository decision record
+  fallback, and on pickup—treating unreferenced-wait reconciliation as `resumed_next_turn`
+  ready work and checking after recovering remaining `waiting`/`in_progress`/`returned`
+  pages—reusing any existing matching card or saving a chosen reference in `progress.md`
+  before filing a verified unreferenced maintainer wait once, including pre-upgrade snapshots,
+  while reporting missing, withdrawn, or decided cards as differences and never refiling
+  decided or withdrawn cards; trimmed `skill.pickup` shell/fallback wording to stay under
+  8 KiB; #995, WDR 005 Decisions 2 and 5). Updated `skill.source-review` and WDR 001 Decision 6 so a complete repository decision record
   counts as its own verifiable source without requiring a local card reference or verdict ID,
   and restated the PDR 005 Decision 3 card-revision verdict rule (editing card text or
   commands creates a new revision requiring its own verdict) in the verdict record instruction
