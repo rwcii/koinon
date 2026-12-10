@@ -818,8 +818,10 @@ The controller wakes immediately from its 60-second idle wait on context-cycle w
 while any cycle is active or after a step error, falls back to every 60 seconds when idle, and
 trims finished cycles every 5 minutes (the wake loop likewise wakes immediately on message
 writes, runs every 1 second while unhandled wakes are pending or after an error, and falls
-back to every 60 seconds when idle; #959). Each external input holds the wake lock and is preceded
-by its recorded intent: on a fresh idle inspection a `ready` cycle records `clear_intent`,
+back to every 60 seconds when idle; #959). Each external input is preceded by its recorded
+intent and holds the wake lock, except that a Grok read-back releases that lock between pane
+reads so its 10 second wait stays inside the API write timeout (PDR 006 Decision 6, #999). On a
+fresh idle inspection a `ready` cycle records `clear_intent`,
 clears and records `clear_received`; a proven new epoch in the same host and pane gives
 `reset_verified`; an idle inspection then records `pickup_intent`, enters pickup and records
 `waiting_pickup`. Right before the pickup input the adapter must read the proven new epoch
@@ -1232,11 +1234,15 @@ right before the key, and a queue or a turn found then erases the typed `/new`. 
 cycle to `ready`.
 
 Each Grok read-back after a cycle key waits 10 seconds (PDR 006 Decision 6, #999): the `/new`
-menu, the new-session notice, the pickup menu and its receipt, and an erase. When `/new` is
-typed and the menu row `Start a new session` is not read back, the adapter erases `/new` before
-Enter. The cycle returns to `ready` with `new_menu_unverified` and does not type `/new` again
-in that stage. The stage deadline ends it `failed` as `ready_timeout.new_menu_unverified`, and
-that failed end turns Enable off. A pickup menu that is not read back stays
+menu, the new-session notice, the pickup menu and its receipt, and an erase. Between those
+reads the cycle releases the wake lock. The next key still waits for its fence. If the cycle
+ends during the wait, the typed text is still erased when the composer shows exactly it and the
+host proof passes. When `/new` is typed and the menu row `Start a new session` is not read
+back, the adapter erases `/new` before Enter. The cycle returns to `ready` with
+`new_menu_unverified`. While the pane stays idle it does not type `/new` again, and the stage
+deadline ends it `failed` as `ready_timeout.new_menu_unverified`, which turns Enable off. A
+draft (`input_not_empty`) asks for a new handoff, as any other draft does. After a restart an
+idle pane keeps that reason. A pickup menu that is not read back stays
 `pickup_entry_unverified`. A `/new` that was submitted and whose new-session notice is not read
 back stays `submit_not_read_back` and uncertain. An erase that does not show an empty composer
 stays unreceived.

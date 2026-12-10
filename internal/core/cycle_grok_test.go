@@ -622,6 +622,17 @@ func TestGrokNewMenuUnsent(t *testing.T) {
 	if got := g.sent(); !slices.Equal(got, []string{"-l /new", "C-u"}) {
 		t.Fatalf("enter refused keys: %q", got)
 	}
+	// The cycle ends during the menu wait. The fence then refuses C-u, and a host-only
+	// erase still removes the typed /new.
+	g = newGrokTerminal(t)
+	g.newMenu = -1
+	g.failAt = 2
+	if received, err := (grokCycle{}).Clear(ctx, g.target(), g.fence); received || !errors.Is(err, ErrCycleChanged) || g.input != "" || g.news != 0 {
+		t.Fatalf("ended during wait: %v %v input=%q news=%d keys=%q", received, err, g.input, g.news, g.sent())
+	}
+	if got := g.sent(); !slices.Equal(got, []string{"-l /new", "C-u"}) {
+		t.Fatalf("ended during wait keys: %q", got)
+	}
 }
 
 // The 10 second read-back releases the cycle step's wake lock between reads, so a register

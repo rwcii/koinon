@@ -731,6 +731,17 @@ func (g grokCycle) erase(ctx context.Context, t CycleTarget, fence CycleFence, t
 	return nil
 }
 
+// eraseTyped removes text this step typed. A cycle that ends during the read-back fails
+// the fence, and the fenced erase then sends nothing. A second erase proves only the host
+// and sends C-u while the composer still shows that text, so a later Enter cannot submit it.
+func (g grokCycle) eraseTyped(ctx context.Context, t CycleTarget, fence CycleFence, text string) error {
+	err := g.erase(ctx, t, fence, text)
+	if errors.Is(err, ErrCycleChanged) {
+		_ = g.erase(ctx, t, func(context.Context) error { return nil }, text)
+	}
+	return err
+}
+
 // grokMenuMiss is the menu read-back failure after a successful erase. /new was not
 // submitted. A pickup menu miss keeps the pickup reason.
 func grokMenuMiss(text string) error {
@@ -763,7 +774,11 @@ func (g grokCycle) command(ctx context.Context, t CycleTarget, fence CycleFence,
 	typed := func(s codexScreen) bool { return grokMenuReady(s, text, match) }
 	if !awaitGrok(ctx, t, typed) {
 		// erase succeeds only on the typed text: then the menu row was what failed.
-		if err := g.erase(ctx, t, fence, text); err == nil && match != nil {
+		err := g.eraseTyped(ctx, t, fence, text)
+		if errors.Is(err, ErrCycleChanged) {
+			return false, err
+		}
+		if err == nil && match != nil {
 			return false, grokMenuMiss(text)
 		}
 		return false, errAgyTyped
@@ -781,7 +796,7 @@ func (g grokCycle) command(ctx context.Context, t CycleTarget, fence CycleFence,
 		return refused == nil
 	}
 	if err := g.keyIf(ctx, t, fence, check, errAgyTyped, "Enter"); err != nil {
-		erased := g.erase(ctx, t, fence, text)
+		erased := g.eraseTyped(ctx, t, fence, text)
 		if refused != nil {
 			// A refusal that says nothing was entered holds only after the erase (#592).
 			if erased != nil {

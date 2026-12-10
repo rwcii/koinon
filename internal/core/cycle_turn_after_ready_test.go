@@ -483,3 +483,22 @@ func TestGrokNewMenuUnsentWaits(t *testing.T) {
 		t.Fatalf("deadline: %+v enabled=%v requests=%d", ended, enabled[f.k].Enabled, len(f.overwatchRequests(t)))
 	}
 }
+
+// A restart drops the in-memory pane note. An idle pane still ends with the stored reason.
+func TestGrokNewMenuUnsentRestartTimeout(t *testing.T) {
+	f := newCycleFixture(t)
+	f.readyCycle(t)
+	f.adapter.clearErr = errGrokNewUnsent
+	f.step(t)
+	f.adapter.clearErr = nil
+	f.adapter.pane = PaneState{Idle: true}
+	f.step(t)
+	waiting := f.status(t, f.k)
+	f.s.paneSeen.forget(waiting.ID)
+	f.clock = time.UnixMilli(waiting.StageDeadline)
+	f.step(t)
+	ended := f.status(t, f.k)
+	if ended.State != cycleFailed || ended.Reason != "ready_timeout."+errGrokNewUnsent.Error() {
+		t.Fatalf("restart deadline: %+v", ended)
+	}
+}

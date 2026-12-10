@@ -156,6 +156,10 @@ func (s *Store) timeoutSeen(ctx context.Context, c cycleRow) string {
 	case pane.Prompt != "" && cycleCode.MatchString(pane.Prompt):
 		return pane.Prompt
 	case pane.Idle:
+		// A restart drops the in-memory note. An idle pane keeps the stored reason (#999).
+		if c.State == cycleReady && c.Reason == errGrokNewUnsent.Error() {
+			return c.Reason
+		}
 		return ""
 	case pane.Seen != "" && cycleCode.MatchString(pane.Seen):
 		return pane.Seen
@@ -1652,6 +1656,8 @@ func (s *Store) AnswerCycleDialog(ctx context.Context, id string, revision int64
 	t := s.cycleTarget(ctx, c)
 	s.wake.mu.Lock()
 	defer s.wake.mu.Unlock()
+	// Choose's read-back is the same 10 second Grok wait as a cycle step (#999).
+	ctx = s.withGrokWakeHold(ctx)
 	if dialog, err := adapter.Dialog(ctx, t); err != nil || dialog.Digest != digest {
 		return ErrCycleDialogChanged
 	}
