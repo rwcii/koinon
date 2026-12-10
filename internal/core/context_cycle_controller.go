@@ -364,6 +364,9 @@ func (s *Store) stepCycle(ctx context.Context, c cycleRow) error {
 	}
 	s.wake.mu.Lock()
 	defer s.wake.mu.Unlock()
+	// A Grok read-back waits 10 seconds. It releases this lock between reads so an API write
+	// can finish inside the server's write timeout (#999).
+	ctx = s.withGrokWakeHold(ctx)
 	switch c.State {
 	case cycleCompactWaiting:
 		return s.stepCompaction(ctx, c, t, adapter)

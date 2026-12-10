@@ -5,13 +5,14 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
-- A Grok managed clear waits up to 10 seconds for the `/new` menu and for the new-session
-  notice. When `/new` is erased before Enter because that menu was not read back, the cycle
-  returns to ready and keeps Enable for the rest of that ready stage, with reason
-  `new_menu_unverified`, instead of ending uncertain as `pickup_entry_unverified`. It does not
-  type `/new` again in that stage. The stage deadline ends `ready_timeout.new_menu_unverified`
-  and then turns Enable off. A pickup menu miss stays `pickup_entry_unverified`. A `/new` that
-  was submitted and whose new-session notice is not read back stays uncertain
+- A Grok managed cycle waits up to 10 seconds, instead of 3, to read back each key, including
+  the `/new` menu, the new-session notice, the pickup and an erase. When `/new` is erased
+  before Enter because that menu was not read back, the cycle returns to ready and keeps Enable
+  for the rest of that ready stage, with reason `new_menu_unverified`, instead of ending
+  uncertain as `pickup_entry_unverified`. It does not type `/new` again in that stage. The
+  stage deadline ends `ready_timeout.new_menu_unverified` and then turns Enable off. A pickup
+  menu miss stays `pickup_entry_unverified`. A `/new` that was submitted and whose new-session
+  notice is not read back stays uncertain
   (#999, PDR 006 Decision 6).
 
 ## 2026-12-10 — Daemon CPU, token-load budgets, monitor flexibility, and Grok 2.0.15+ identity

@@ -643,17 +643,70 @@ func (grokCycle) Inspect(ctx context.Context, t CycleTarget, fence CycleFence) (
 	}
 }
 
-// awaitGrok reads the pane until ok holds or the key wait ends.
+// grokWakeHold is the store whose wake lock the current cycle step holds.
+type grokWakeHold struct{}
+
+// withGrokWakeHold lets a Grok read-back release s.wake.mu between reads. The caller holds
+// that lock.
+func (s *Store) withGrokWakeHold(ctx context.Context) context.Context {
+	return context.WithValue(ctx, grokWakeHold{}, s)
+}
+
+// grokWithoutWake runs fn without the cycle step's wake lock. A call that has no hold runs
+// fn as the adapter tests do. The lock is held again when fn returns.
+func grokWithoutWake(ctx context.Context, fn func()) {
+	s, _ := ctx.Value(grokWakeHold{}).(*Store)
+	if s == nil {
+		fn()
+		return
+	}
+	s.wake.mu.Unlock()
+	defer s.wake.mu.Lock()
+	fn()
+}
+
+// awaitGrok reads the pane until ok holds or the key wait ends. Between reads it releases
+// the cycle step's wake lock: the wait is 10 seconds, and the API write timeout is 10 seconds
+// (#999). The next key still runs only after its fence.
 func awaitGrok(ctx context.Context, t CycleTarget, ok func(codexScreen) bool) bool {
 	deadline := time.Now().Add(grokKeyWait)
 	for {
-		if screen, err := readAgy(ctx, t); err == nil && ok(screen) {
+		var matched, stopped bool
+		grokWithoutWake(ctx, func() {
+			if ctx.Err() != nil {
+				stopped = true
+				return
+			}
+			if screen, err := readAgy(ctx, t); err == nil && ok(screen) {
+				matched = true
+				return
+			}
+			if time.Now().After(deadline) {
+				stopped = true
+				return
+			}
+			pause := 100 * time.Millisecond
+			if remain := time.Until(deadline); remain < pause {
+				pause = remain
+			}
+			if pause <= 0 {
+				stopped = true
+				return
+			}
+			timer := time.NewTimer(pause)
+			select {
+			case <-timer.C:
+			case <-ctx.Done():
+				timer.Stop()
+				stopped = true
+			}
+		})
+		if matched {
 			return true
 		}
-		if time.Now().After(deadline) || ctx.Err() != nil {
+		if stopped {
 			return false
 		}
-		time.Sleep(100 * time.Millisecond)
 	}
 }
 

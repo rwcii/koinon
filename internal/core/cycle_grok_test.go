@@ -624,6 +624,51 @@ func TestGrokNewMenuUnsent(t *testing.T) {
 	}
 }
 
+// The 10 second read-back releases the cycle step's wake lock between reads, so a register
+// or an acknowledgement is not held for the whole wait (#999).
+func TestGrokAwaitReleasesWakeLock(t *testing.T) {
+	if grokKeyWait != 10*time.Second {
+		t.Fatalf("grokKeyWait = %s", grokKeyWait)
+	}
+	previous := grokKeyWait
+	grokKeyWait = 500 * time.Millisecond
+	t.Cleanup(func() { grokKeyWait = previous })
+
+	s := &Store{}
+	s.wake.mu.Lock()
+	defer s.wake.mu.Unlock()
+	ctx := s.withGrokWakeHold(context.Background())
+	acquired := make(chan struct{})
+	go func() {
+		s.wake.mu.Lock()
+		s.wake.mu.Unlock()
+		close(acquired)
+	}()
+	target := CycleTarget{Family: "grok", SessionID: "synthetic", Socket: "synthetic", Pane: "%0"}
+	target.tools.tmux = func(context.Context, string, ...string) (string, error) {
+		return "", errors.New("synthetic")
+	}
+	if awaitGrok(ctx, target, func(codexScreen) bool { return false }) {
+		t.Fatal("a failing read matched")
+	}
+	select {
+	case <-acquired:
+	case <-time.After(time.Second):
+		t.Fatal("wake.mu stayed held for the Grok read-back")
+	}
+	held := make(chan struct{})
+	go func() {
+		s.wake.mu.Lock()
+		close(held)
+		s.wake.mu.Unlock()
+	}()
+	select {
+	case <-held:
+		t.Fatal("wake.mu was not held when the read-back returned")
+	case <-time.After(50 * time.Millisecond):
+	}
+}
+
 // Pickup enters /koinon-pickup only on the successor's screen and for the menu row with the
 // canonical description, and its receipt is one more submitted pickup line.
 func TestGrokPickup(t *testing.T) {
