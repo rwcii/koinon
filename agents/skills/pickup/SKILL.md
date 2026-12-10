@@ -97,12 +97,12 @@ Acknowledge only handled messages. Carry unread cursors and pending work into th
 - Read one `decision_pending` page with `summary: true` and `limit: 5` (CLI:
   `koinon decision pending --as FAMILY:ID --summary --limit 5`). Carry unhandled deliveries forward and
   ack after handling; if unavailable, report unverified with the reason.
-- Use `decision_get` only for handoff-named cards (WDR 005, Decision 5). Verify each
-  maintainer wait on the board; reuse any match, file a verified wait with no card (save
-  ref), never refile decided/withdrawn. Record active revisions as waiting; report
-  approved, returned, reopened, withdrawn, missing or fyi as differences. Close completed
-  items after the report (`decision_close` + evidence). Interrupted reads stay unverified;
-  proposals stay distinct from maintainer waits.
+- Use `decision_get` only for handoff-named cards (WDR 005, Decision 5). Record active
+  revisions as waiting; report non-active, missing or fyi as differences. After the report,
+  close completed items (`decision_close`) and, after recovering `waiting`/`in_progress`/`returned`
+  pages, reuse any match or file a verified unreferenced wait once and save its ref in
+  `progress.md` (never refile decided/withdrawn). Interrupted reads stay unverified;
+  proposals stay distinct.
 
 ## 5. Report
 

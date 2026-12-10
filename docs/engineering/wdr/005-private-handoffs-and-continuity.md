@@ -404,14 +404,15 @@ read when they are written; a draft that the maintainer has not seen is a propos
 raised, and a point raised in a conversation without an item keeps that source. `pickup` reads
 the board after it reconnects, using bounded repository summaries and `decision_get` only for
 named items within the pickup budget (Decision 2). It reports as waiting only the active items of the work
-it resumes: an active decision or task at the named revision. A verified, still-unanswered
-maintainer wait with no existing board card (whether marked `unfiled` or from a pre-upgrade
-snapshot) is checked against current board state—reusing any existing matching card—and filed
-at once if absent, saving its reference so retries do not create duplicates (#995). Draft
-proposals stay distinct from maintainer waits, and a named item that is missing, no longer
-active, reopened at a newer revision or of kind `fyi`, or an unverified claim with no item, is
-reported as a difference and keeps the source that the handoff gives; a board that cannot be
-read leaves the claim unverified, with the error. The
+it resumes: an active decision or task at the named revision. After the report and after
+recovering remaining `waiting`, `in_progress`, and `returned` board pages, a verified,
+still-unanswered maintainer wait with no existing board card (whether marked `unfiled` or
+from a pre-upgrade snapshot) is checked against those pages—reusing any existing matching
+card—and filed once if absent, saving its reference in `progress.md` so retries do not create
+duplicates (#995). Draft proposals stay distinct from maintainer waits, and a named item that
+is missing, no longer active, reopened at a newer revision or of kind `fyi`, or an unverified
+claim with no item, is reported as a difference and keeps the source that the handoff gives;
+a board that cannot be read leaves the claim unverified, with the error. The
 maintainer's direct instructions, quoted directions and approvals given in a conversation or a
 native prompt keep their own sources: the rule adds no item before an agent acts on them.
 
@@ -456,10 +457,11 @@ maintainer is told that a decision waits only when the board holds it.
   waits on the maintainer carries its open decision-board card reference; if no card exists yet,
   the agent files it at once, and if filing fails (unavailable board), writes the handoff with
   the step marked unfiled and unverified with the reason (preserving the WDR 005 Decision 5
-  non-blocking handoff rule). In `skill.pickup`, each maintainer wait is verified against
-  current board state: if an existing matching card is found, reuse it; if a verified,
-  still-unanswered maintainer wait (whether marked `unfiled` or from a pre-upgrade snapshot)
-  has no existing card, file it at once and save its reference so repeated pickups or lost
+  non-blocking handoff rule). In `skill.pickup`, after the bounded pickup report and after
+  recovering remaining `waiting`, `in_progress`, and `returned` pages, each verified,
+  still-unanswered maintainer wait with no card reference (whether marked `unfiled` or from a
+  pre-upgrade snapshot) is checked against those full board pages: reuse any existing matching
+  card, or file it once and record its reference in `progress.md` so repeated pickups or lost
   create responses do not create duplicates. Draft proposals under `My proposals not yet
   raised` stay distinct (preserving the rejected alternative "A card for every open point"), a
   named card that is decided or withdrawn is reported as a difference and never refiled, and a
@@ -587,4 +589,4 @@ required on 2026-11-04.
 | 2026-12-09 | Decision 2: the pickup skill dropped three sentences so it stays within 8 KiB (#915) |
 | 2026-12-09 | Decision 2: that trim is recorded as the agents' design, with its other options (#915) |
 | 2026-12-09 | Decision 2: a manual reset reads the core and `--section family` (WDR 002, Decision 4, #915) |
-| 2026-12-10 | Decision 5: require an open decision-board card reference beside each maintainer-waiting step in `handoff` (filing at once, with an unavailable-board fallback) and file on `pickup` only for unfiled maintainer waits without refiling named cards (#995, agents' design); Decision 2: trim `pickup` shell and older-binary fallback phrasing to keep it within 8 KiB (#995, agents' design) |
+| 2026-12-10 | Decision 5: require an open decision-board card reference beside each maintainer-waiting step in `handoff` (filing at once, with an unavailable-board fallback) and on `pickup`, after recovering remaining `waiting`/`in_progress`/`returned` pages, reuse any match or file a verified unreferenced maintainer wait once (including pre-upgrade snapshots) and save its ref in `progress.md` without refiling decided/withdrawn cards (#995, agents' design); Decision 2: trim `pickup` shell and older-binary fallback phrasing to keep it within 8 KiB (#995, agents' design) |
