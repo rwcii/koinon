@@ -257,21 +257,39 @@ func (c codexScreen) composer() int {
 	return -1
 }
 
-// footer is the index of the first footer row below the composer at line i: the last run of
-// non-blank rows on the screen, the status line and, while the composer is empty, the
-// shortcut hint. In every T1 capture a blank row separates it from the composer. In a narrow
-// pane, such as 80 columns, the status line takes two rows (#761), so a run of 3 or 4 rows is
-// the footer when its last row is the shortcut hint, which shows only while the composer is
-// empty, or the warnings mark alone ("⚠ 2 warnings · f2 to view"), which stays when text is
-// typed and the hint goes (#825). Another layout, such as a longer last run or none, gives -1,
-// and the composer counts as not empty.
+// codexRule reports whether line is a flush-left Codex composer border rule.
+func codexRule(line string) bool {
+	trimmed := strings.TrimRight(line, " \t")
+	if len(trimmed) == 0 {
+		return false
+	}
+	count := 0
+	for _, r := range trimmed {
+		if r != '─' {
+			return false
+		}
+		count++
+	}
+	return count >= 8
+}
+
+func (c codexScreen) framed(i int) bool {
+	return i > 0 && codexRule(c.plain[i-1])
+}
+
+// footer is the index of the first footer row below the composer at line i.
+// Returns -1 when no valid footer is found, so the composer counts as not empty.
 func (c codexScreen) footer(i int) int {
 	end := len(c.plain) - 1
 	for end > i && strings.TrimSpace(c.plain[end]) == "" {
 		end--
 	}
+	framed := c.framed(i)
+	isSep := func(line string) bool {
+		return strings.TrimSpace(line) == "" || (framed && codexRule(line))
+	}
 	start := end
-	for start-1 > i && strings.TrimSpace(c.plain[start-1]) != "" {
+	for start-1 > i && !isSep(c.plain[start-1]) {
 		start--
 	}
 	if end <= i || start-1 <= i {
@@ -306,7 +324,11 @@ func (c codexScreen) composerText(i int) (text string, ok bool) {
 	if first, typed := sgrText(rest); typed {
 		parts = append(parts, strings.TrimSpace(first))
 	}
-	for _, line := range c.plain[i+1 : footer] {
+	limit := footer
+	if c.framed(i) && limit > i+1 && codexRule(c.plain[limit-1]) {
+		limit--
+	}
+	for _, line := range c.plain[i+1 : limit] {
 		if line = strings.TrimSpace(line); line != "" {
 			parts = append(parts, line)
 		}
@@ -320,19 +342,19 @@ func (c codexScreen) empty(i int) bool {
 	return ok && text == ""
 }
 
-// codexIdle reports whether a Codex 0.162.0 screen shows an empty composer and no running-turn
-// status: the composer holds only the placeholder, and the nearest line above it is not
-// "Working (… esc to interrupt)". A reply that streams shows no status, so the caller also
-// requires an idle activity.
+// codexIdle reports whether the composer is empty and no running-turn status is above it.
+// A streaming reply shows no status, so callers also require idle observed activity.
 func codexIdle(screen string) bool {
 	c := readCodexScreen(screen)
 	i := c.composer()
 	if i < 0 || !c.empty(i) {
 		return false
 	}
+	framed := c.framed(i)
 	for j := i - 1; j >= 0; j-- {
-		line := strings.TrimSpace(c.plain[j])
-		if line == "" {
+		raw := c.plain[j]
+		line := strings.TrimSpace(raw)
+		if line == "" || (framed && codexRule(raw)) {
 			continue
 		}
 		if strings.Contains(line, "Working (") && strings.HasSuffix(line, "esc to interrupt)") {

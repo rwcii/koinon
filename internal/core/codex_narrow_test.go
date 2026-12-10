@@ -125,3 +125,71 @@ func TestCodexWakeNarrowPane(t *testing.T) {
 		t.Fatalf("received %q", got)
 	}
 }
+
+func TestCodexBorderedComposer(t *testing.T) {
+	const (
+		rule      = "\x1b[38;2;128;128;128m" + "────────────────────────────────────────────────────────────────────────────────"
+		status    = "\x1b[39m  GPT-6.2-Sol medium · /tmp · Context 64% used · weekly 68% left"
+		hint      = "\x1b[39m  ← for agents · ? for shortcuts                       ⚠ 1 warning · f2 to view"
+		banner    = "  >_ OpenAI Codex (v0.174.0)"
+		workLine  = "• Working (4s • esc to interrupt)"
+		draftLine = "\x1b[1m›\x1b[0m /compact"
+	)
+	bordered := func(above []string, composer []string, footer ...string) string {
+		rows := append([]string{"", banner, ""}, above...)
+		rows = append(rows, rule)
+		rows = append(rows, composer...)
+		rows = append(rows, rule)
+		rows = append(rows, footer...)
+		return strings.Join(rows, "\n") + "\n"
+	}
+
+	idle := bordered(nil, []string{narrowPlaceholder}, status, hint)
+	c := readCodexScreen(idle)
+	if i := c.composer(); c.footer(i) != i+2 || !c.empty(i) || !codexIdle(idle) || codexScreenBusy(c) != "" {
+		t.Fatalf("bordered idle screen: composer=%d footer=%d empty=%v idle=%v busy=%q",
+			i, c.footer(i), c.empty(i), codexIdle(idle), codexScreenBusy(c))
+	}
+
+	working := bordered([]string{workLine}, []string{narrowPlaceholder}, status, hint)
+	if codexIdle(working) || codexScreenBusy(readCodexScreen(working)) != "turn_running" {
+		t.Fatalf("bordered working screen should be turn_running, got idle=%v busy=%q",
+			codexIdle(working), codexScreenBusy(readCodexScreen(working)))
+	}
+
+	compactTyped := bordered([]string{"› /compact  summarize conversation to prevent hitting the context limit"}, []string{draftLine}, status)
+	if got := codexDraft(compactTyped); got != "/compact" {
+		t.Fatalf("bordered /compact readback = %q, want /compact", got)
+	}
+	if codexIdle(compactTyped) || codexScreenBusy(readCodexScreen(compactTyped)) != "input_not_empty" {
+		t.Fatalf("bordered /compact screen should be input_not_empty")
+	}
+
+	multi := bordered(nil, []string{"\x1b[1m›\x1b[0m first line", "  second line"}, status)
+	if got := codexDraft(multi); got != "first line\nsecond line" {
+		t.Fatalf("bordered multiline draft = %q, want %q", got, "first line\nsecond line")
+	}
+
+	literalRule := bordered(nil, []string{"\x1b[1m›\x1b[0m heading", "  ────────────────"}, status)
+	if got := codexDraft(literalRule); got != "heading\n────────────────" {
+		t.Fatalf("bordered draft with literal rule = %q", got)
+	}
+
+	unframedNoFooter := strings.Join([]string{"", banner, "", "\x1b[1m›\x1b[0m", "  ────────────────", "  draft line"}, "\n") + "\n"
+	if c := readCodexScreen(unframedNoFooter); c.footer(c.composer()) >= 0 || codexIdle(unframedNoFooter) {
+		t.Fatalf("unframed capture with indented rule and no footer must not be idle: footer=%d idle=%v",
+			c.footer(c.composer()), codexIdle(unframedNoFooter))
+	}
+
+	framedNoBottomRule := strings.Join([]string{"", banner, "", rule, "\x1b[1m›\x1b[0m", "  ────────────────", "  draft line"}, "\n") + "\n"
+	if c := readCodexScreen(framedNoBottomRule); c.footer(c.composer()) >= 0 || codexIdle(framedNoBottomRule) {
+		t.Fatalf("framed capture with indented rule and no footer must not be idle: footer=%d idle=%v",
+			c.footer(c.composer()), codexIdle(framedNoBottomRule))
+	}
+
+	framedMissingFooter := strings.Join([]string{"", banner, "", rule, narrowPlaceholder, rule}, "\n") + "\n"
+	if c := readCodexScreen(framedMissingFooter); c.footer(c.composer()) >= 0 || codexIdle(framedMissingFooter) {
+		t.Fatalf("framed capture missing footer below bottom rule must not be idle: footer=%d idle=%v",
+			c.footer(c.composer()), codexIdle(framedMissingFooter))
+	}
+}
