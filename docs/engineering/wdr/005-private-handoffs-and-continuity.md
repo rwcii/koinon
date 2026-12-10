@@ -226,7 +226,7 @@ location changed in PR #130 (merge commit 2fe8c28) and the wording to "the maint
 
 - **Source:** Engineering change (agents' design), [issue #995](https://github.com/rwcii/koinon/issues/995) (2026-12-10).
 - **Context:** Adding the #995 maintainer-waiting board-reference verification rules pushed `agents/skills/pickup/SKILL.md` above Decision 2's 8 KiB cap.
-- **Design (agents' design):** Dropped the redundant "`--section family` is refused" clause on older binaries (keeping the core-guide fallback that still agrees with WDR 002 Decision 4) and compressed the handoff-root shell snippet while keeping all contributor-tested messages intact (`handoff_location_test.go`), bringing the file to 8,187 / 8,192 bytes.
+- **Design (agents' design):** Dropped the redundant "`--section family` is refused" clause on older binaries (keeping the core-guide fallback that still agrees with WDR 002 Decision 4) and compressed the handoff-root shell snippet while keeping all contributor-tested messages intact (`handoff_location_test.go`), bringing the file within 8,192 bytes.
 - **Scope:** `agents/skills/pickup/SKILL.md`, `CHANGELOG.md`, and WDR 005 Decision 2.
 - **Status:** In force.
 - **Other options:** Trim other pickup sections or ask the maintainer to raise the 8 KiB cap. Trimming required verification steps would weaken pickup continuity; raising the cap would change Decision 2 and was not taken to the maintainer.
@@ -452,18 +452,18 @@ maintainer is told that a decision waits only when the board holds it.
   waits on the maintainer carries its open decision-board card reference; if no card exists yet,
   the agent files it at once, and if filing fails (unavailable board), writes the handoff with
   the step marked unfiled and unverified with the reason (preserving the WDR 005 Decision 5
-  non-blocking handoff rule). In `skill.pickup`, each maintainer-waiting reference is verified
-  (reporting verdicts as differences rather than filing duplicates), and a card is filed only
-  when no open card exists (never refiling a card that already has a verdict). Pickup filing
-  applies only to steps the handoff explicitly marked as waiting on the maintainer, not to
-  ordinary open points or claims with no item (which stay reported as differences with their
-  handoff source, preserving the rejected alternative "A card for every open point"). Scope is
+  non-blocking handoff rule). In `skill.pickup`, a card is filed only when a step explicitly
+  marked as waiting on the maintainer has no card reference (`unfiled`); any named card that is
+  approved, returned, reopened, withdrawn, missing, or fyi is reported as a difference and
+  never refiled. Claims with no item stay reported as differences with their handoff source,
+  preserving the rejected alternative "A card for every open point". Scope is
   `agents/skills/handoff/SKILL.md`, `agents/skills/pickup/SKILL.md`, `CHANGELOG.md`, and WDR 005
   Decisions 2 and 5; no runtime gate is added to `context_cycle_ready`.
-- **Other options:** (1) Report missing cards at pickup only and leave filing to the next turn
-  (rejected because an unfiled maintainer wait can stall silently across turns). (2) Refile on
-  decline or archived verdict (rejected because a decided card already has the maintainer's
-  verdict and refiling creates duplicate requests).
+- **Other options:** (1) Report unfiled maintainer waits at pickup only and leave filing to the
+  next turn (rejected because an unfiled maintainer wait can stall silently across turns).
+  (2) Refile on missing, withdrawn, or decided cards (rejected because a decided or withdrawn
+  card already has a board history and refiling creates duplicate requests or overrides a
+  decision).
 
 ### Alternatives Considered
 
@@ -578,4 +578,4 @@ required on 2026-11-04.
 | 2026-12-09 | Decision 2: the pickup skill dropped three sentences so it stays within 8 KiB (#915) |
 | 2026-12-09 | Decision 2: that trim is recorded as the agents' design, with its other options (#915) |
 | 2026-12-09 | Decision 2: a manual reset reads the core and `--section family` (WDR 002, Decision 4, #915) |
-| 2026-12-09 | Decision 5: require an open decision-board card reference beside each maintainer-waiting step in `handoff` (filing at once, with an unavailable-board fallback) and verify without duplicates on `pickup` (#995, agents' design); Decision 2: trim `pickup` shell and older-binary fallback phrasing to keep it within 8 KiB (#995, agents' design) |
+| 2026-12-10 | Decision 5: require an open decision-board card reference beside each maintainer-waiting step in `handoff` (filing at once, with an unavailable-board fallback) and file on `pickup` only for unfiled maintainer waits without refiling named cards (#995, agents' design); Decision 2: trim `pickup` shell and older-binary fallback phrasing to keep it within 8 KiB (#995, agents' design) |

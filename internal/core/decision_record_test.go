@@ -139,7 +139,7 @@ func TestDecisionRecordInstructionGivesTheForm(t *testing.T) {
 		"Review when", "succinctly", "spelling and typing errors", "Alternatives Considered",
 		"The repository record holds the decision itself and is its source",
 		"cite neither the card reference nor the verdict ID as the source", "both exist only in this machine's store",
-		"An approved item card covers the item's work within its scope (non-force fast-forward pushes of the item's own work branch, fix rounds, preflight runs, and merge at the reviewed head); a new card or verdict comes only for a scope change, a High still open after its fix, a repeated finding, work outside the item, or a changed card revision. Releases, installs, settings and pushes to develop or main need their own approved card (PDR 005, Decision 3).",
+		"An approved verdict applies only to the card revision the maintainer approved; editing card text or commands creates a new revision that requires its own verdict (PDR 005, Decision 3).",
 		"Koinon writes no record file"} {
 		if !strings.Contains(decisionRecordInstruction, want) {
 			t.Errorf("instruction lacks %q", want)
