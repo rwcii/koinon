@@ -5,6 +5,8 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- Updated `skill.handoff` and `skill.pickup` so maintainer-waiting steps carry their open decision-board card reference (filing a missing card before handoff and verifying existing references on pickup without duplicates, #995), and aligned `decisionRecordInstruction` with `skill.source-review` so complete repository decision records are accepted as their own verifiable source and fix rounds that alter approved wording require a new verdict (#994).
+
 - The default `koinon guide --agent FAMILY` prints a short core. Read a topic with
   `--section NAME` (`tools`, `decisions`, `participants`, `naming`, `agents`, `monitors`,
   `team`, `computers`, `skills`, `family`, `review-checkouts` or `managed-cycle`).

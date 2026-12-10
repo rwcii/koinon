@@ -104,7 +104,8 @@ Acknowledge only handled messages. Carry unread cursors and pending work into th
 - Read one `decision_pending` page with `summary: true` and `limit: 5` (CLI:
   `koinon decision pending --as FAMILY:ID --summary --limit 5`). Carry unhandled deliveries forward and
   ack after handling; if unavailable, report unverified with the reason.
-- Use `decision_get` only for handoff-named cards (WDR 005, Decision 5). Record
+- Use `decision_get` only for handoff-named cards (WDR 005, Decision 5). Verify each
+  maintainer-waiting card (file one only when none is open, never a duplicate). Record
   active decision/task revisions as waiting; report approved, returned, reopened,
   withdrawn, missing or fyi item as a difference. Close completed items after the
   report with `decision_close` and evidence. An interrupted read leaves the claim unverified.
@@ -123,11 +124,10 @@ the first next action. Say when there is no open doubt.
 Give today's handoff count from the filenames in your own handoff directory.
 
 For managed pickup with work ready, report `resumed_next_turn` and end the turn
-(PDR 006, Decision 4). Next turn, read the continuation in your inbox and start the reported
-work. Report `paused` when no work is ready. If the runtime only accepts `resumed` or
+(PDR 006, Decision 4). Next turn, read the inbox continuation and start the reported
+work. Report `paused` when no work is ready. If the runtime accepts only `resumed` or
 `paused`, report before continuing.
-For an ordinary manual pickup, start the next action unless the request was for orientation only.
-Continue in the same turn after reporting and read any remaining pages as needed.
+For manual pickup, start the next action unless orientation-only, and read remaining pages as needed.
 
 ## Repository facts
 
