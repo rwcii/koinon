@@ -408,15 +408,17 @@ it resumes: an active decision or task at the named revision. After the report a
 recovering remaining `waiting`, `in_progress`, and `returned` board pages, a verified,
 still-unanswered maintainer wait with no existing board card (whether marked `unfiled` or
 from a pre-upgrade snapshot) is checked against those pages—reusing any existing matching
-card—or assigned a chosen reference saved in `progress.md` before calling `decision_create`
-once (so even a lost create reply followed by archive/close/withdrawal resolves via
-`decision_get` on that saved reference without creating duplicates; #995). Reconciling and
-filing an unreferenced maintainer wait counts as ready work for managed pickup
+card and saving its reference in `progress.md`—or assigned a pending reference saved in
+`progress.md` before calling `decision_create` once (so a lost create reply followed by
+archive/close/withdrawal resolves via `decision_get` on that saved reference without creating
+duplicates, while a pending reference confirmed absent after a pre-create reset is filed under
+that same reference rather than stranded as an unexpectedly missing filed card; #995).
+Reconciling and filing an unreferenced maintainer wait counts as ready work for managed pickup
 (`resumed_next_turn`, even when the underlying task is blocked). Draft proposals stay distinct
-from maintainer waits, and a named item that is missing, no longer active, reopened at a newer
-revision or of kind `fyi`, or an unverified claim with no item, is reported as a difference
-and keeps the source that the handoff gives; a board that cannot be read leaves the claim
-unverified, with the error. The
+from maintainer waits, and a previously filed named item that is missing, no longer active,
+reopened at a newer revision or of kind `fyi`, or an unverified claim with no item, is
+reported as a difference and keeps the source that the handoff gives; a board that cannot be
+read leaves the claim unverified, with the error. The
 maintainer's direct instructions, quoted directions and approvals given in a conversation or a
 native prompt keep their own sources: the rule adds no item before an agent acts on them.
 
@@ -465,17 +467,20 @@ maintainer is told that a decision waits only when the board holds it.
   recovering remaining `waiting`, `in_progress`, and `returned` pages, each verified,
   still-unanswered maintainer wait with no card reference (whether marked `unfiled` or from a
   pre-upgrade snapshot) is checked against those full board pages: reuse any existing matching
-  card, or save a chosen card reference in `progress.md` before calling `decision_create` once
-  (so even if the create reply is lost and the card is later archived, closed, or withdrawn
-  before retry, `decision_get` on the saved reference finds it and avoids duplicates).
-  Reconciling/filing an unreferenced wait counts as ready work for managed pickup
-  (`resumed_next_turn`, naming it as the next action even if the underlying task is blocked).
-  Draft proposals under `My proposals not yet raised` stay distinct (preserving the rejected alternative "A card for every open point"), a
+  card (saving its reference in `progress.md`), or save a pending card reference in
+  `progress.md` before calling `decision_create` once (distinguishing a pending saved ref from
+  a previously filed ref: on retry, `decision_get` on the pending ref finds an already-created
+  card—even if archived, closed, or withdrawn—and if confirmed absent and still needed after a
+  pre-create reset, files it under that same pending ref). Reconciling/filing an unreferenced
+  wait counts as ready work for managed pickup (`resumed_next_turn`, naming it as the next
+  action even if the underlying task is blocked). Draft proposals under `My proposals not yet
+  raised` stay distinct (preserving the rejected alternative "A card for every open point"), a
   named card that is decided or withdrawn is reported as a difference and never refiled, and a
-  missing named card is reported as a difference rather than auto-filed (because a missing
-  reference may be a typo or wrong-repository lookup for an existing card). Scope is
-  `agents/skills/handoff/SKILL.md`, `agents/skills/pickup/SKILL.md`, `CHANGELOG.md`, and WDR 005
-  Decisions 2 and 5; no runtime gate is added to `context_cycle_ready`.
+  previously filed named card that is missing unexpectedly is reported as a difference rather
+  than auto-filed (because a missing reference may be a typo or wrong-repository lookup for an
+  existing card). Scope is `agents/skills/handoff/SKILL.md`, `agents/skills/pickup/SKILL.md`,
+  `CHANGELOG.md`, and WDR 005 Decisions 2 and 5; no runtime gate is added to
+  `context_cycle_ready`.
 - **Other options:** (1) File only when the handoff contains a literal `unfiled` marker
   (rejected because pre-upgrade snapshots can contain genuine unanswered maintainer waits
   without that marker). (2) Auto-refile decided, withdrawn, or missing named cards (rejected

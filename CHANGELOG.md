@@ -9,11 +9,12 @@ into a dated release section when promoted to `main`.
   decision-board card reference (filing a missing card at once with an unavailable-board
   fallback, and on pickup—treating unreferenced-wait reconciliation as `resumed_next_turn`
   ready work and checking after recovering remaining `waiting`/`in_progress`/`returned`
-  pages—reusing any existing matching card or saving a chosen reference in `progress.md`
-  before filing a verified still-unanswered maintainer wait once, including pre-upgrade
-  snapshots, while reporting missing, withdrawn, or decided cards as differences and never
-  refiling decided or withdrawn cards; trimmed `skill.pickup` phrasing and JSON whitespace to
-  stay under 8 KiB; #995, WDR 005 Decisions 2 and 5).
+  pages—reusing any existing matching card (and saving its reference) or saving a pending
+  reference in `progress.md` before filing a verified still-unanswered maintainer wait once
+  (filing an absent pending reference on retry rather than stranding it, including pre-upgrade
+  snapshots), while reporting unexpectedly missing filed cards, withdrawn, or decided cards
+  as differences and never refiling decided or withdrawn cards; trimmed `skill.pickup`
+  phrasing and JSON whitespace to stay under 8 KiB; #995, WDR 005 Decisions 2 and 5).
 - Updated `skill.source-review` and WDR 001 Decision 6 so a complete repository decision
   record counts as its own verifiable source without requiring a local card reference or
   verdict ID, and restated the PDR 005 Decision 3 card-revision verdict rule (editing card

@@ -49,7 +49,6 @@ else
 fi
 if [ -n "$root" ]; then
   dir="$root/_handoff/<agent-id>"
-  note="$dir/progress.md"
   file=$(ls "$dir"/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-[0-9][0-9][0-9][0-9][0-9][0-9]*.md 2>/dev/null | LC_ALL=C sort | tail -1)
   [ -n "$file" ] && echo "newest handoff: $file" || echo "no handoff for <agent-id>"
 fi
@@ -101,9 +100,10 @@ Acknowledge only handled messages. Carry unread cursors and pending work into th
   active decision/task revisions as waiting; report approved, returned, reopened,
   withdrawn, missing or fyi item as a difference. Close completed items after the
   report with `decision_close` and evidence. After recovering `waiting`/`in_progress`/`returned`
-  pages, reuse any match or save a chosen ref in `progress.md` before filing a verified
-  still-unanswered maintainer wait once (never refile decided/withdrawn). An interrupted read
-  leaves the claim unverified. The agent's proposals stay distinct from maintainer waits.
+  pages, reuse any match (save ref) or save a pending ref in `progress.md` before filing a
+  verified still-unanswered maintainer wait once (file an absent pending ref; never refile
+  decided/withdrawn). An interrupted read leaves the claim unverified.
+  The agent's proposals stay distinct from maintainer waits.
 
 ## 5. Report
 
@@ -119,8 +119,7 @@ Give today's handoff count from your handoff dir.
 
 For managed pickup with work ready (including filing an unreferenced wait), report
 `resumed_next_turn` and end the turn (PDR 006, Decision 4); next turn, read the inbox wake
-and start it. Report `paused` when no work is ready. If only `resumed`/`paused` is accepted,
-report first.
+and start it. Report `paused` when no work is ready. Else report first.
 For an ordinary manual pickup, start the next action unless the request was for orientation only.
 Continue in the same turn after reporting and read any remaining pages as needed.
 
