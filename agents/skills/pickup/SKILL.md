@@ -98,7 +98,7 @@ Acknowledge only handled messages. Carry unread cursors and pending work into th
   `koinon decision pending --as FAMILY:ID --summary --limit 5`). Carry unhandled deliveries forward and
   ack after handling; if unavailable, report unverified with the reason.
 - Use `decision_get` only for handoff-named cards (WDR 005, Decision 5). Verify each
-  maintainer wait; file only when unfiled (no ref); never refile. Record
+  maintainer wait; file if marked unfiled; never refile decided/withdrawn. Record
   active decision/task revisions as waiting; report approved, returned, reopened,
   withdrawn, missing or fyi item as a difference. Close completed items after the
   report with `decision_close` and evidence. An interrupted read leaves the claim unverified.
