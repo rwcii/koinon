@@ -87,12 +87,14 @@ To upgrade from v0.13.10:
    or `$(brew --prefix)/bin/koinon install --system` for a macOS system service. Repeat
    the existing installation options, including any custom `--prefix` or `--state-dir`.
    A manually managed daemon starts with your usual `koinon serve` command using the new
-   binary and the same state directory.
+   binary and the same state directory. Both `koinon install` and daemon startup refresh
+   the installed `koinon-NAME` skill entries (#915, #980).
 4. Run `koinon status` and confirm v0.13.11 and schema 43. Run `koinon install --plan` to
    check for remaining setup steps. Use the same state directory if it is customized.
-5. Run `koinon setup FAMILY` if you want the updated `--section` guide permission rules for
-   Antigravity (`agy`), OpenCode (`opencode`), or DeepSeek (`deepseek`), or updated installed
-   `koinon-NAME` skills (#915, #980).
+5. Run `koinon setup agy` or `koinon setup opencode` if you want the updated `--section`
+   guide permission rules for Antigravity or OpenCode (#915). For DeepSeek, read
+   `koinon guide --agent deepseek --section family` to review and individually approve the
+   `--section` commands (PDR 003 Decision 4).
 
 Upgrade notes:
 
