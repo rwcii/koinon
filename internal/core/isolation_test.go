@@ -30,6 +30,10 @@ func TestMain(m *testing.M) {
 	// A test that passes the real environment must not see this terminal.
 	os.Unsetenv("TMUX")
 	os.Unsetenv("TMUX_PANE")
+	if err := initTemplateState(); err != nil {
+		os.RemoveAll(dir)
+		panic(err)
+	}
 	code := m.Run()
 	os.RemoveAll(dir)
 	os.Exit(code)

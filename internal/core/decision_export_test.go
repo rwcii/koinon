@@ -24,6 +24,7 @@ import (
 // holds it, with any value, stays a valid facts file whose values leave it out: Koinon ignores
 // it and writes no record file (#623). Another undeclared heading is still refused.
 func TestRetiredDecisionRecordFactStaysValid(t *testing.T) {
+	parallelTest(t)
 	catalog, err := library.Embedded("")
 	if err != nil {
 		t.Fatal(err)
@@ -104,6 +105,7 @@ func exportAll(t *testing.T, s *Store, caller Key, limit int) ([]map[string]any,
 // deep archive's line format; a restore between pages changes the version; a locator that
 // does not match its line fails the page.
 func TestDecisionExport(t *testing.T) {
+	parallelTest(t)
 	f, v := deepArchiveFixture(t)
 	s, ctx := f.s, context.Background()
 	if _, err := s.DecisionAck(ctx, f.peerKey, []int64{v.ID}); err != nil {
@@ -217,6 +219,7 @@ func TestDecisionExport(t *testing.T) {
 // and Call: 85 verdict snapshots of a 16 KiB context make one item of more than 8 MiB, and its
 // parts put it together byte for byte.
 func TestDecisionExportLargeRecordCrossesTransport(t *testing.T) {
+	parallelTest(t)
 	f := newVerdictFixture(t)
 	s, ctx := f.s, context.Background()
 	created := mustCreate(t, s, f.peerKey, "L-1", DecisionFields{Title: ptr("Large history"), Kind: ptr("decision"),

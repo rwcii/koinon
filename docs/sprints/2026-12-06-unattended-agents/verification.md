@@ -107,3 +107,18 @@ exceeds `base * 60` or `base * 75`.
 | Idle daemon work (20 idle sessions, 60 s real-time `TestIdleDaemonWorkReal60s` + scaled CI guard `TestIdleDaemonWork`) | `210` SQL queries, `0` tmux calls (`3a814413` + `TestIdleDaemonWorkReal60s` & `countAllStoreQueries` only) | `14` SQL queries (`6.7%` of base), `0` tmux calls (real 60 s); `10`–`13` SQL (`4.8%`–`6.2%`), `0` tmux (`TestIdleDaemonWork`) | `<= 10%` (`<= 21`) | PASS (`TestIdleDaemonWork`) |
 | Idle daemon CPU (20 synthetic idle sessions, 30 min fresh `koinon serve`) | `00:00:00` → `00:00:06` (`58+7` → `580+70` ticks, delta **`5.85 s`**) | `00:00:00` → `00:00:01` (`59+14` → `129+30` ticks, delta **`0.86 s`**) | `<= 50%` (`<= 2.92 s`) | PASS (`14.7%` of base, `85.3%` reduction) |
 | Sessions page database reads (50 rows / 5 `waiting_prompt` vs. 100 rows / 10 `waiting_prompt`, mixed Codex/OpenCode/DeepSeek) | `271` reads (50 rows) vs. `527` reads (100 rows) (`3a814413` + `TestDashboardSessionsPageAllReadsBounded` & `countAllStoreQueries` only) | `16` reads (50 rows) vs. `16` reads (100 rows) (`go test -v -count=1 -run TestDashboardSessionsPageAllReadsBounded ./internal/core`) | Equal and `<= 20` | PASS (`TestDashboardSessionsPageAllReadsBounded`, `97.0%` reduction at 100 rows) |
+
+### Chunk 09 — Test time (#905, 2026-12-10)
+
+- **Command:** `go test -race -count=1 -timeout 30m ./internal/core` (Linux, Go 1.26.6, 80-core host, no other Koinon test runs).
+- **Baseline:** Sprint base `3a814413` exceeded 30 minutes on three full runs (`#905`). Pre-Chunk-09 `develop` (`d4f47960`, after Chunks 01–08 and `#995`/`#994`/`#999`) measured **`1,231.54 s` (`20m 31.5s`)** across 1,188 top-level tests (`-json` profile: 640 serial tests accounted for `969.5 s` / `78.7%` of wall time on 1 core; `parallelTestSlots` bounded parallel tests at 8).
+- **Changes:** Moved one-time schema-0 SQLite template database initialization into `TestMain` via `internal/core/testmain_test.go` (called from `internal/core/isolation_test.go`), kept `parallelTestSlots` bounded at 8 so 60-second synthetic session leases are not starved, and added `parallelTest(t)` to 186 verified-isolated serial tests across 25 `internal/core/*_test.go` files (keeping tests that mutate package globals, call `Setenv`/`Chdir`, rebind listeners, or run full-schema 60-second-lease migrations serial). No CI timeout change is included (WDR 004, Decision 3; remains with `#960`).
+- **Three consecutive head runs (final Go test tree):**
+
+| Run | Command | Elapsed | Budget | Result |
+| --- | --- | ---: | ---: | --- |
+| Base (`3a814413`) | `go test -race -count=1 -timeout 30m ./internal/core` | `> 1,800 s` (`> 30m`) | `< 1,200 s` (`< 20m`) | Baseline (`#905`) |
+| Pre-Chunk-09 (`d4f47960`) | `go test -race -count=1 -timeout 30m -json ./internal/core` | `1,231.54 s` (`20m 31.5s`) | `< 1,200 s` (`< 20m`) | Over budget |
+| Head Run 1 | `go test -race -count=1 -timeout 30m ./internal/core` | `1,163.12 s` (`19m 23.1s`) | `< 1,200 s` (`< 20m`) | PASS |
+| Head Run 2 | `go test -race -count=1 -timeout 30m ./internal/core` | `1,023.25 s` (`17m 03.2s`) | `< 1,200 s` (`< 20m`) | PASS |
+| Head Run 3 | `go test -race -count=1 -timeout 30m ./internal/core` | `1,105.51 s` (`18m 25.5s`) | `< 1,200 s` (`< 20m`) | PASS |

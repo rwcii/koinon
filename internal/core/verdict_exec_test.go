@@ -225,6 +225,7 @@ func TestDaemonRestartRemovesStaleVerdictPushDirs(t *testing.T) {
 }
 
 func TestVerdictPushUsesApprovedLeaseAndIsolatesRepository(t *testing.T) {
+	parallelTest(t)
 	const ref = "refs/heads/release"
 	for _, expected := range []string{testVerdictSHA, missingRefSHA} {
 		t.Run(expected, func(t *testing.T) {
@@ -288,6 +289,7 @@ func TestVerdictPushUsesApprovedLeaseAndIsolatesRepository(t *testing.T) {
 }
 
 func TestVerdictWorkBranchPushPinsEachReviewedHead(t *testing.T) {
+	parallelTest(t)
 	const ref = "refs/heads/fix/change"
 	const reference = "EXEC-BRANCH"
 	ctx := context.Background()
@@ -365,6 +367,7 @@ func TestVerdictWorkBranchPushPinsEachReviewedHead(t *testing.T) {
 }
 
 func TestVerdictWorkBranchPushRequiresSameNonForceRef(t *testing.T) {
+	parallelTest(t)
 	target, err := parseVerdictTarget("owner/repo:refs/heads/fix/change")
 	if err != nil {
 		t.Fatal(err)
@@ -385,6 +388,7 @@ func TestVerdictWorkBranchPushRequiresSameNonForceRef(t *testing.T) {
 }
 
 func TestVerdictItemBindsMergeToReviewedBranchHead(t *testing.T) {
+	parallelTest(t)
 	const where = "owner/repo:refs/heads/fix/change#12->release/v1"
 	const ref = "EXEC-ITEM"
 	const reviewCheck = `{"context":"external/review","state":"SUCCESS","isRequired":true}`
@@ -522,6 +526,7 @@ func TestVerdictItemBindsMergeToReviewedBranchHead(t *testing.T) {
 }
 
 func TestVerdictPushRefusals(t *testing.T) {
+	parallelTest(t)
 	const ref = "refs/heads/release"
 	const reference = "EXEC-PUSH"
 	for _, tt := range []struct {
@@ -599,6 +604,7 @@ func TestVerdictPushRefusals(t *testing.T) {
 }
 
 func TestVerdictExplainsKoinonPromotionRestriction(t *testing.T) {
+	parallelTest(t)
 	const ref = "EXEC-PROMOTION"
 	for _, tc := range []struct{ name, where, approvedPR, approvedHead string }{
 		{"item", "rwcii/koinon:refs/heads/release/v1#12->main", "12", "REVIEWED_HEAD"},
@@ -632,6 +638,7 @@ func TestVerdictExplainsKoinonPromotionRestriction(t *testing.T) {
 }
 
 func TestVerdictMatchesExactRemoteRef(t *testing.T) {
+	parallelTest(t)
 	target := verdictTarget{ref: "refs/heads/release", sha: testVerdictSHA}
 	other := testVerdictSHA + "\trefs/heads/other/refs/heads/release\n"
 	exact := testVerdictSHA + "\t" + target.ref + "\n"
@@ -645,6 +652,7 @@ func TestVerdictMatchesExactRemoteRef(t *testing.T) {
 }
 
 func TestParseVerdictTarget(t *testing.T) {
+	parallelTest(t)
 	const sha = "0123456789abcdef0123456789abcdef01234567"
 	for where, want := range map[string]verdictTarget{
 		"owner/repo#12->release/v1@" + sha:             {repo: "owner/repo", pr: 12, base: "release/v1", sha: sha},
@@ -671,6 +679,7 @@ func TestParseVerdictTarget(t *testing.T) {
 }
 
 func TestReadVerdictCommandUsesStoredOrigin(t *testing.T) {
+	parallelTest(t)
 	f := newVerdictFixture(t)
 	ctx := context.Background()
 	where := "owner/repo#12->develop@" + testVerdictSHA
@@ -698,6 +707,7 @@ func TestReadVerdictCommandUsesStoredOrigin(t *testing.T) {
 }
 
 func TestBeginVerdictRunRecordsCheckedApproval(t *testing.T) {
+	parallelTest(t)
 	f := newVerdictFixture(t)
 	ctx := context.Background()
 	argv := []string{"gh", "pr", "view", "12", "--repo", "owner/repo"}
@@ -744,6 +754,7 @@ func TestBeginVerdictRunRecordsCheckedApproval(t *testing.T) {
 }
 
 func TestVerdictMergeResultKeepsOnlyKnownReason(t *testing.T) {
+	parallelTest(t)
 	for _, tt := range []struct{ stderr, result, reason string }{
 		{"gh: private data from the remote (HTTP 403)\n", "refused", "github_http_403"},
 		{"gh: private data from the remote (HTTP 500)\n", "unknown", "command_unconfirmed"},
@@ -786,6 +797,7 @@ func TestVerdictRunnerResolvesGitHubCLIForGitAndHTTP(t *testing.T) {
 }
 
 func TestApprovedVerdictCommand(t *testing.T) {
+	parallelTest(t)
 	argv := []string{"gh", "pr", "view", "12", "--repo", "owner/repo"}
 	for _, tt := range []struct {
 		name   string
@@ -831,6 +843,7 @@ func TestApprovedVerdictCommand(t *testing.T) {
 }
 
 func TestVerdictCommandText(t *testing.T) {
+	parallelTest(t)
 	argv := []string{"gh", "--title", "Fixture's fix", "", "$literal;"}
 	if got, want := verdictCommandText(argv), `gh --title 'Fixture'"'"'s fix' '' '$literal;'`; got != want {
 		t.Fatalf("command text = %q, want %q", got, want)
@@ -838,6 +851,7 @@ func TestVerdictCommandText(t *testing.T) {
 }
 
 func TestVerdictExecRecordsCallerSession(t *testing.T) {
+	parallelTest(t)
 	ctx := context.Background()
 	f := newVerdictFixture(t)
 	if _, err := fixtureExec(f.s, `UPDATE sessions SET host_pid=4000,host_start=44 WHERE family=? AND id=?`, f.peerKey.Family, f.peerKey.ID); err != nil {
@@ -924,6 +938,7 @@ func TestVerdictExecRecordsCallerSession(t *testing.T) {
 }
 
 func TestBeginVerdictRunMatchesLegacyAndAttributedRows(t *testing.T) {
+	parallelTest(t)
 	ctx := context.Background()
 	f := newVerdictFixture(t)
 	now := f.s.now().UnixMilli()

@@ -5,6 +5,12 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- Reduced `internal/core` `-race` test runtime below the 20-minute budget (Chunk 09 of the
+  unattended-agents sprint, #905): moved one-time migrated SQLite template database creation
+  into `TestMain` (`internal/core/testmain_test.go`) and parallelized 186 isolated serial tests
+  through the bounded `parallelTest` helper (three consecutive `go test -race -count=1` runs
+  finished in 17m 03s to 19m 23s, down from >30m at sprint start and 20m 32s on pre-Chunk-09
+  `develop`; CI timeouts are unchanged per WDR 004 Decision 3).
 - A Grok managed cycle waits up to 10 seconds, instead of 3, to read back each key, including
   the `/new` menu, the new-session notice, the pickup and an erase. It releases the wake lock
   between those reads, so another session's register or acknowledgement is not held for the

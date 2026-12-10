@@ -196,6 +196,7 @@ func (f *grokFixture) received(p grokPaneUnderTest) string {
 const grokTestNotice = `Koinon inbox "grok":"synthetic" has waiting sequence range 1-2. Read your Koinon inbox.`
 
 func TestGrokWakeTypesTheNoticeIntoTheProvenIdlePane(t *testing.T) {
+	parallelTest(t)
 	f := newGrokFixture(t)
 	p := f.pane("idle", 0)
 	other := f.pane("idle", 0)
@@ -212,6 +213,7 @@ func TestGrokWakeTypesTheNoticeIntoTheProvenIdlePane(t *testing.T) {
 }
 
 func TestGrokWakeSendsNothingWithoutProofOrIdle(t *testing.T) {
+	parallelTest(t)
 	f := newGrokFixture(t)
 	for name, c := range map[string]func() (Session, grokPaneUnderTest, string){
 		"busy turn": func() (Session, grokPaneUnderTest, string) {
@@ -314,6 +316,7 @@ func TestGrokWakeSendsNothingWithoutProofOrIdle(t *testing.T) {
 
 // A multi-line draft keeps its text: nothing is typed when any line of the box holds text.
 func TestGrokWakeLeavesAMultiLineDraft(t *testing.T) {
+	parallelTest(t)
 	f := newGrokFixture(t)
 	program := strings.Replace(grokScreen, "  │ ❯ %s\\n", "  │ ❯ %s\\n  │   synthetic continuation draft\\n", 1)
 	if err := os.WriteFile(f.program, []byte(program), 0700); err != nil {
@@ -327,6 +330,7 @@ func TestGrokWakeLeavesAMultiLineDraft(t *testing.T) {
 
 // An idle session whose conversation mentions [stop] is still woken.
 func TestGrokWakeIgnoresStopInTheConversation(t *testing.T) {
+	parallelTest(t)
 	f := newGrokFixture(t)
 	program := strings.Replace(grokScreen, `box "$draft"`, "printf '     ❯ Explain the [stop] marker\\n'\nbox \"$draft\"", 1)
 	if err := os.WriteFile(f.program, []byte(program), 0700); err != nil {
@@ -340,6 +344,7 @@ func TestGrokWakeIgnoresStopInTheConversation(t *testing.T) {
 
 // A notice that does not leave the input box as a submitted prompt is not recorded as delivered.
 func TestGrokWakeUnconfirmedSubmission(t *testing.T) {
+	parallelTest(t)
 	f := newGrokFixture(t)
 	p := f.pane("deaf", 0)
 	if got := f.s.providerWake(context.Background(), f.session(p.host, p.id), grokTestNotice); got != uncertain("pane_submission_unconfirmed") {
@@ -350,6 +355,7 @@ func TestGrokWakeUnconfirmedSubmission(t *testing.T) {
 // The recorded Grok screens: the box stays empty during a turn, so the spinner and the
 // cancel bar decide.
 func TestGrokIdleScreens(t *testing.T) {
+	parallelTest(t)
 	box := "  ╭────╮\n  │ ❯ %s│\n  ╰────╯\n"
 	for screen, idle := range map[string]bool{
 		strings.Replace(box, "%s", "    ", 1) + "  Shift+Tab:mode  │  Ctrl+x:shortcuts\n":                                      true,
@@ -400,6 +406,7 @@ func TestGrokIdleScreens(t *testing.T) {
 }
 
 func TestGrokWakeCopyMode(t *testing.T) {
+	parallelTest(t)
 	ctx := context.Background()
 	s, _ := testStore(t)
 	clock := time.Now().UTC().Truncate(time.Second)
@@ -539,6 +546,7 @@ func TestGrokWakeCopyMode(t *testing.T) {
 // #842: a Grok pane wake that fails before Enter records pane_enter_not_sent and sends no
 // Enter, while an Enter failure keeps pane_submission_unconfirmed.
 func TestGrokWakePreEnterFailureRecordsEnterNotSent(t *testing.T) {
+	parallelTest(t)
 	const idleScreen = "╭───╮\n│ ❯ │\n╰───╯\n"
 	setup := func(t *testing.T, failMode string) (wakeResult, int) {
 		t.Helper()
@@ -606,6 +614,7 @@ func TestGrokWakePreEnterFailureRecordsEnterNotSent(t *testing.T) {
 // uses no notice, retries with normal backoff, and waits as receiver_busy when typed text
 // remains in Grok's input box.
 func TestGrokWakePreEnterFailureThroughTheScheduler(t *testing.T) {
+	parallelTest(t)
 	ctx := context.Background()
 	s, _ := testStore(t)
 	clock := s.now()
@@ -668,6 +677,7 @@ func TestGrokWakePreEnterFailureThroughTheScheduler(t *testing.T) {
 }
 
 func TestGrokWakeIgnoresGhostSuggestion(t *testing.T) {
+	parallelTest(t)
 	f := newGrokFixture(t)
 	program := strings.Replace(grokScreen,
 		`if [ "$state" = busy ]; then printf '  Shift+Tab:mode  │  Ctrl+c:cancel\n'; else printf '  Shift+Tab:mode  │  Ctrl+x:shortcuts\n'; fi`,
@@ -706,6 +716,7 @@ func TestGrokWakeIgnoresGhostSuggestion(t *testing.T) {
 }
 
 func TestGrokWakeConfirmsDimmedPlaceholderAfterEnter(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	ctx := context.Background()
 	repo := namedRepo(t, "koinon")
@@ -797,6 +808,7 @@ func TestGrokWakeConfirmsDimmedPlaceholderAfterEnter(t *testing.T) {
 }
 
 func TestGrokWakeRetriesEnterAndAlertsOnUnsentNotice(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	ctx := context.Background()
 	repo := namedRepo(t, "koinon")

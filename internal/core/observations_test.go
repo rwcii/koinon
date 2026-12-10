@@ -19,6 +19,7 @@ func boolp(v bool) *bool    { return &v }
 func observe(s *Store, o Observation) string { return code(s.Observe(context.Background(), o)) }
 
 func TestObservationValidationAndAttribution(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	clock := time.Unix(1_800_000_000, 0)
 	s.now = func() time.Time { return clock }
@@ -161,6 +162,7 @@ func TestObservationValidationAndAttribution(t *testing.T) {
 }
 
 func TestLaunchedTerminalsAndOpenCodeStatus(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	ctx := context.Background()
 	now := s.now().UnixMilli()
@@ -277,6 +279,7 @@ func TestObservationCapPrunesEndedSessions(t *testing.T) {
 }
 
 func TestObservationFreshness(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	clock := time.Unix(1_800_000_000, 0)
 	s.now = func() time.Time { return clock }
@@ -330,6 +333,7 @@ func TestObservationFreshness(t *testing.T) {
 }
 
 func TestDashboardSessionPaging(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	ctx := context.Background()
 	want := map[Key]bool{}

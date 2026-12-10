@@ -106,39 +106,18 @@ func parallelTest(t *testing.T) {
 	t.Cleanup(func() { <-parallelTestSlots })
 }
 
-// templateState is a state database migrated once per test binary. Under the race detector
+// templateState is a state database migrated once in TestMain. Under the race detector
 // a migration from schema 0 takes seconds, and nearly every test opens a new store; a copy of
 // the template still passes every check that openStore runs on an existing database.
 var templateState struct {
-	once sync.Once
 	data []byte
-	err  error
 }
 
 // seedState writes a copy of the migrated template database into root, which it creates.
 func seedState(t *testing.T, root string) {
 	t.Helper()
-	templateState.once.Do(func() {
-		dir, err := os.MkdirTemp("", "koinon-template-state-")
-		if err != nil {
-			templateState.err = err
-			return
-		}
-		defer os.RemoveAll(dir)
-		state, err := platform.PrivateDir(filepath.Join(dir, "state"))
-		if err == nil {
-			var s *Store
-			if s, err = openStore(state); err == nil {
-				err = s.db.Close()
-			}
-		}
-		if err == nil {
-			templateState.data, err = os.ReadFile(filepath.Join(state, "state.sqlite3"))
-		}
-		templateState.err = err
-	})
-	if templateState.err != nil {
-		t.Fatal(templateState.err)
+	if len(templateState.data) == 0 {
+		t.Fatal("template state not initialized by TestMain")
 	}
 	if _, err := platform.PrivateDir(root); err != nil {
 		t.Fatal(err)

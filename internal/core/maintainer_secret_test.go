@@ -458,6 +458,7 @@ func TestMaintainerSecretAuditFailure(t *testing.T) {
 }
 
 func TestSchemaTwentyNineKeepsState(t *testing.T) {
+	parallelTest(t)
 	root := t.TempDir()
 	s, err := openStore(root)
 	if err != nil {

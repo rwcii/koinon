@@ -257,6 +257,7 @@ func TestDecisionBoardReturnedCard(t *testing.T) {
 // kept, the AUTOINCREMENT high-water marks are kept, and open ACTION FOR YOU fyi items become
 // tasks.
 func TestSchemaThirtySixAddsTasks(t *testing.T) {
+	parallelTest(t)
 	root := t.TempDir()
 	s, err := openStore(root)
 	if err != nil {

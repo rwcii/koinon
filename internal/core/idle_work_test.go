@@ -176,6 +176,7 @@ func TestIdleDaemonWorkReal60s(t *testing.T) {
 }
 
 func TestHasPendingWakesIgnoresMaintainerAndExpiredSessions(t *testing.T) {
+	parallelTest(t)
 	ctx := context.Background()
 	s, err := openStore(t.TempDir())
 	if err != nil {
@@ -200,6 +201,7 @@ func TestHasPendingWakesIgnoresMaintainerAndExpiredSessions(t *testing.T) {
 }
 
 func TestWakeSignalWakesIdleLoopImmediately(t *testing.T) {
+	parallelTest(t)
 	ctx := context.Background()
 	s, err := openStore(t.TempDir())
 	if err != nil {
@@ -247,6 +249,7 @@ func TestWakeSignalWakesIdleLoopImmediately(t *testing.T) {
 }
 
 func TestWakeSignalWakesOnExpiredReRegister(t *testing.T) {
+	parallelTest(t)
 	ctx := context.Background()
 	s, err := openStore(t.TempDir())
 	if err != nil {
@@ -304,6 +307,7 @@ func TestWakeSignalWakesOnExpiredReRegister(t *testing.T) {
 }
 
 func TestCycleSignalWakesIdleLoopImmediately(t *testing.T) {
+	parallelTest(t)
 	ctx := context.Background()
 	s, err := openStore(t.TempDir())
 	if err != nil {
@@ -357,6 +361,7 @@ func TestCycleSignalWakesIdleLoopImmediately(t *testing.T) {
 }
 
 func TestHasPendingWakesIgnoresHolderlessParticipantAndPanefreeAgy(t *testing.T) {
+	parallelTest(t)
 	ctx := context.Background()
 	s, _ := testStore(t)
 

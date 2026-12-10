@@ -20,6 +20,7 @@ import (
 // TestDecisionCloseRetryReturnsTheFirstResult: a lost close reply, an edit that reopens the
 // item, then the retry with the same key, which returns the first result.
 func TestDecisionCloseRetryReturnsTheFirstResult(t *testing.T) {
+	parallelTest(t)
 	f := newVerdictFixture(t)
 	s, ctx := f.s, context.Background()
 	mustCreate(t, s, f.peerKey, "R-1", DecisionFields{Title: ptr("Original"), Kind: ptr("decision")})
@@ -47,6 +48,7 @@ func TestDecisionCloseRetryReturnsTheFirstResult(t *testing.T) {
 // TestDecisionCreateReceiptSurvivesTheUpgrade: a create receipt stored by schema 25 still
 // answers its retry after the migration to schema 26.
 func TestDecisionCreateReceiptSurvivesTheUpgrade(t *testing.T) {
+	parallelTest(t)
 	root, err := platform.PrivateDir(filepath.Join(t.TempDir(), "state"))
 	if err != nil {
 		t.Fatal(err)
@@ -119,6 +121,7 @@ func schema42DecisionFingerprint(reference string, f DecisionFields, deadline fl
 // TestDecisionSchema42ReplayReturnsTheFirstResult: a decision create stored before schema 43,
 // with no changes field, still returns its receipt. It is not changes_required.
 func TestDecisionSchema42ReplayReturnsTheFirstResult(t *testing.T) {
+	parallelTest(t)
 	root, err := platform.PrivateDir(filepath.Join(t.TempDir(), "state"))
 	if err != nil {
 		t.Fatal(err)
@@ -170,6 +173,7 @@ func TestDecisionSchema42ReplayReturnsTheFirstResult(t *testing.T) {
 // TestDecisionHiddenCommandBlocksOnlyApprove: a hidden command keeps Approve away, and
 // Decline and Dismiss still archive the item.
 func TestDecisionHiddenCommandBlocksOnlyApprove(t *testing.T) {
+	parallelTest(t)
 	f := newVerdictFixture(t)
 	s := f.s
 	mustCreate(t, s, f.peerKey, "H-1", decisionFields("Decide", "decision"))
@@ -192,6 +196,7 @@ func TestDecisionHiddenCommandBlocksOnlyApprove(t *testing.T) {
 // TestDecisionGetIsBoundedByHistory: decision_get of an item with a long superseded history
 // does about the same work as an item with one verdict, and still reports the count.
 func TestDecisionGetIsBoundedByHistory(t *testing.T) {
+	parallelTest(t)
 	f := newVerdictFixture(t)
 	s, ctx := f.s, context.Background()
 	mustCreate(t, s, f.peerKey, "B-1", decisionFields("Short", "decision"))
