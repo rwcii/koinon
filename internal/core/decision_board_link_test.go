@@ -887,7 +887,6 @@ func TestBoardRemoteAckCancelAndWriteFailure(t *testing.T) {
 // A list and a pending walk over several pages: each page fits its local byte bound and the
 // board answer's frame, the cursor moves forward, and every item comes once.
 func TestBoardRemotePageWalk(t *testing.T) {
-	parallelTest(t)
 	_, a, b := pairedLinkHosts(t)
 	author := join(t, a.d.store, "claude", "synthetic-board-author", "")
 	agent := joinAs(t, b.d.store, "codex", "synthetic-board-agent", linkRepo(t, "agent"), "")

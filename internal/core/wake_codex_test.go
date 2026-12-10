@@ -160,7 +160,6 @@ func (f *codexFixture) untouched(p grokPaneUnderTest) {
 }
 
 func TestCodexWakeTypesTheNoticeIntoTheProvenIdlePane(t *testing.T) {
-	parallelTest(t)
 	f := newCodexFixture(t)
 	other := f.pane("idle", "")
 	// The pane's shell waits for the host, which shares its foreground group (T1).
@@ -180,7 +179,6 @@ func TestCodexWakeTypesTheNoticeIntoTheProvenIdlePane(t *testing.T) {
 
 // A notice typed on a truecolor composer reads back as the draft, so Enter is sent (#371).
 func TestCodexWakeTruecolorComposer(t *testing.T) {
-	parallelTest(t)
 	f := newCodexFixture(t)
 	p := f.pane("truecolor", "sh -c 'PROGRAM; exit'")
 	session := f.session(f.child(p.shell), p.id, "idle")
@@ -193,7 +191,6 @@ func TestCodexWakeTruecolorComposer(t *testing.T) {
 }
 
 func TestCodexWakeSendsNothingWithoutProofOrIdle(t *testing.T) {
-	parallelTest(t)
 	f := newCodexFixture(t)
 	for name, c := range map[string]func() (Session, grokPaneUnderTest, wakeResult){
 		"activity unknown": func() (Session, grokPaneUnderTest, wakeResult) {
@@ -248,7 +245,6 @@ func TestCodexWakeSendsNothingWithoutProofOrIdle(t *testing.T) {
 
 // A multi-line draft whose first rows are blank still holds text: nothing is typed.
 func TestCodexWakeLeavesADraftBelowBlankRows(t *testing.T) {
-	parallelTest(t)
 	f := newCodexFixture(t)
 	program := strings.Replace(codexScreenProgram, `composer "$draft"`, `if [ "$state" = blankdraft ]; then
 	printf '\033[1m›\033[0m \n\n  synthetic draft\n\n  synthetic-model · /tmp/synthetic/repo · Context 0%% used\n'
@@ -271,7 +267,6 @@ fi`, 1)
 
 // The scheduler records whether the pane wake failed before or after attempting Enter.
 func TestCodexWakeAttemptsThroughTheScheduler(t *testing.T) {
-	parallelTest(t)
 	t.Run("read-back fails before Enter", func(t *testing.T) {
 		testCodexWakeThroughScheduler(t, true, false, 0, "pane_enter_not_sent")
 	})
@@ -392,7 +387,6 @@ func testCodexWakeThroughScheduler(t *testing.T, failReadback, priorNotice bool,
 // Enter is sent only after the composer shows exactly the notice. A failed read-back has its
 // own reason, so the record shows that no Enter was sent (#827).
 func TestCodexWakeReadsTheComposerBackBeforeEnter(t *testing.T) {
-	parallelTest(t)
 	f := newCodexFixture(t)
 	p := f.pane("noecho", "")
 	if got := f.s.providerWake(context.Background(), f.session(p.host, p.id, "idle"), codexTestNotice); got != uncertain("pane_enter_not_sent") {
@@ -406,7 +400,6 @@ func TestCodexWakeReadsTheComposerBackBeforeEnter(t *testing.T) {
 
 // Failures before Enter keep the same reason even after the notice reached the composer.
 func TestCodexWakePreEnterFailures(t *testing.T) {
-	parallelTest(t)
 	for _, phase := range []string{"typing", "pause", "foreground proof"} {
 		t.Run(phase, func(t *testing.T) {
 			f := newCodexFixture(t)
@@ -459,7 +452,6 @@ func TestCodexWakePreEnterFailures(t *testing.T) {
 
 // A notice that does not leave the composer is not recorded as delivered.
 func TestCodexWakeUnconfirmedSubmission(t *testing.T) {
-	parallelTest(t)
 	f := newCodexFixture(t)
 	p := f.pane("deaf", "")
 	if got := f.s.providerWake(context.Background(), f.session(p.host, p.id, "idle"), codexTestNotice); got != uncertain("pane_submission_unconfirmed") {
@@ -470,7 +462,6 @@ func TestCodexWakeUnconfirmedSubmission(t *testing.T) {
 // The queue stays for a session inbox, a session without a pane, and a platform without the
 // pane evidence. The synthetic launch has no CLI, so the queue path waits without input.
 func TestCodexWakeKeepsTheQueue(t *testing.T) {
-	parallelTest(t)
 	f := newCodexFixture(t)
 	sessionNotice := `Koinon inbox "codex":"00000000-0000-4000-8000-000000000001" has waiting sequence range 1-1. Read your Koinon inbox.`
 	for name, c := range map[string]func() (Session, grokPaneUnderTest, string){
@@ -518,7 +509,6 @@ func readCodexFixture(t *testing.T, name string) string {
 
 // The Codex CLI 0.162.0 captures from the T1 evidence (capture-pane -e).
 func TestCodexIdleScreens(t *testing.T) {
-	parallelTest(t)
 	for name, idle := range map[string]bool{
 		"idle":               true,
 		"draft":              false,
@@ -570,7 +560,6 @@ func TestCodexIdleScreens(t *testing.T) {
 }
 
 func TestCodexWakeCopyMode(t *testing.T) {
-	parallelTest(t)
 	ctx := context.Background()
 	s, _ := testStore(t)
 	clock := time.Now().UTC().Truncate(time.Second)

@@ -9,7 +9,7 @@ into a dated release section when promoted to `main`.
   sprint-start baseline (Chunk 09 of the unattended-agents sprint, #905): moved one-time
   migrated SQLite template database creation into `TestMain` (`internal/core/testmain_test.go`),
   seeded unseeded `openStore`/`Start` fixtures in `pane_watch_test.go`, `monitor_test.go`,
-  `idle_work_test.go`, and `update_notice_test.go` from that template, and parallelized 149
+  `idle_work_test.go`, and `update_notice_test.go` from that template, and parallelized 125
   isolated serial tests through the bounded `parallelTest` helper (three consecutive
   `go test -race -count=1` runs finished in 15m 00s to 17m 41s, down from 19m 07s at sprint
   start `3a814413` and 20m 32s on pre-Chunk-09 `develop`; CI timeouts are unchanged per
