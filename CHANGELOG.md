@@ -10,7 +10,7 @@ into a dated release section when promoted to `main`.
   into `TestMain` (`internal/core/testmain_test.go`), switched three `idle_work_test.go`
   signal tests from full schema-0 migrations to `testStore`, and parallelized 157 isolated
   serial tests through the bounded `parallelTest` helper (three consecutive
-  `go test -race -count=1` runs finished in 17m 03s to 19m 23s, down from >30m at sprint
+  `go test -race -count=1` runs finished in 19m 16s to 19m 35s, down from >30m at sprint
   start and 20m 32s on pre-Chunk-09 `develop`; CI timeouts are unchanged per WDR 004
   Decision 3).
 - A Grok managed cycle waits up to 10 seconds, instead of 3, to read back each key, including

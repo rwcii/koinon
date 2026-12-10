@@ -113,12 +113,12 @@ exceeds `base * 60` or `base * 75`.
 - **Command:** `go test -race -count=1 -timeout 30m ./internal/core` (Linux, Go 1.26.6, 80-core host, no other Koinon test runs).
 - **Baseline:** Sprint base `3a814413` exceeded 30 minutes on three full runs (`#905`). Pre-Chunk-09 `develop` (`d4f47960`, after Chunks 01–08 and `#995`/`#994`/`#999`) measured **`1,231.54 s` (`20m 31.5s`)** across 1,188 top-level tests (`-json` profile: 640 serial tests accounted for `969.5 s` / `78.7%` of wall time on 1 core; `parallelTestSlots` bounded parallel tests at 8).
 - **Changes:** Moved one-time schema-0 SQLite template database initialization into `TestMain` via `internal/core/testmain_test.go` (called from `internal/core/isolation_test.go`, skipped in crash-helper child processes), switched the three wake/cycle promptness tests in `internal/core/idle_work_test.go` from full schema-0 `openStore` to `testStore`, kept `parallelTestSlots` bounded at 8 so 60-second synthetic session leases are not starved, and added `parallelTest(t)` to 157 isolated serial tests across 23 `internal/core/*_test.go` files (keeping tests that mutate package globals, call `Setenv`/`Chdir`, rebind listeners, start parallel subtests, rely on tight wall-clock limits, or run 60-second-lease full-schema migrations/bulk-insert/long-queue fixtures serial). No CI timeout change is included (WDR 004, Decision 3; remains with `#960`).
-- **Three consecutive head runs (final Go test tree):**
+- **Three consecutive head runs (final Go test tree `950ae429`):**
 
 | Run | Command | Elapsed | Budget | Result |
 | --- | --- | ---: | ---: | --- |
 | Base (`3a814413`) | `go test -race -count=1 -timeout 30m ./internal/core` | `> 1,800 s` (`> 30m`) | `< 1,200 s` (`< 20m`) | Baseline (`#905`) |
 | Pre-Chunk-09 (`d4f47960`) | `go test -race -count=1 -timeout 30m -json ./internal/core` | `1,231.54 s` (`20m 31.5s`) | `< 1,200 s` (`< 20m`) | Over budget |
-| Head Run 1 | `go test -race -count=1 -timeout 30m ./internal/core` | `1,163.12 s` (`19m 23.1s`) | `< 1,200 s` (`< 20m`) | PASS |
-| Head Run 2 | `go test -race -count=1 -timeout 30m ./internal/core` | `1,023.25 s` (`17m 03.2s`) | `< 1,200 s` (`< 20m`) | PASS |
-| Head Run 3 | `go test -race -count=1 -timeout 30m ./internal/core` | `1,105.51 s` (`18m 25.5s`) | `< 1,200 s` (`< 20m`) | PASS |
+| Head Run 1 | `go test -race -count=1 -timeout 30m ./internal/core` | `1,158.52 s` (`19m 18.5s`) | `< 1,200 s` (`< 20m`) | PASS |
+| Head Run 2 | `go test -race -count=1 -timeout 30m ./internal/core` | `1,175.46 s` (`19m 35.5s`) | `< 1,200 s` (`< 20m`) | PASS |
+| Head Run 3 | `go test -race -count=1 -timeout 30m ./internal/core` | `1,156.31 s` (`19m 16.3s`) | `< 1,200 s` (`< 20m`) | PASS |
