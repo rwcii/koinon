@@ -112,6 +112,45 @@ func TestPlanReasons(t *testing.T) {
 	}
 }
 
+// A configured family whose official survey opt-out is still off gets its own setup step.
+// A status-line step already runs that setup, and an unreadable survey fails the plan (#1011).
+func TestPlanSurveyNeeded(t *testing.T) {
+	e := planEnv(t, "systemd")
+	b, installed := e.o.Source, Binary(e.o.Prefix)
+	e.o.Inspect = func(_ context.Context, o setup.Options) setup.Inspection {
+		in := setup.Inspection{Family: o.Family}
+		if o.Family == "claude" {
+			in.CLI, in.Configured, in.StatusLine, in.Survey = "/usr/bin/claude", true, setup.StatusLineCurrent, "needed"
+		}
+		return in
+	}
+	want := []string{b + " setup claude --binary " + installed + " | survey_needed claude"}
+	if got := codes(planDetail(t, e)); !reflect.DeepEqual(got, want) {
+		t.Fatalf("survey: %q", got)
+	}
+	e.o.Inspect = func(_ context.Context, o setup.Options) setup.Inspection {
+		in := setup.Inspection{Family: o.Family}
+		if o.Family == "agy" {
+			in.CLI, in.Configured, in.StatusLine, in.Survey = "/usr/bin/agy", true, setup.StatusLineNeeded, "needed"
+		}
+		return in
+	}
+	want = []string{b + " setup agy --binary " + installed + " | status_line_needed agy"}
+	if got := codes(planDetail(t, e)); !reflect.DeepEqual(got, want) {
+		t.Fatalf("status line covers the survey: %q", got)
+	}
+	e.o.Inspect = func(_ context.Context, o setup.Options) setup.Inspection {
+		in := setup.Inspection{Family: o.Family}
+		if o.Family == "grok" {
+			in.CLI, in.Configured, in.SurveyError = "/usr/bin/grok", true, "settings_symlink"
+		}
+		return in
+	}
+	if _, err := PlanSteps(context.Background(), e.o); err == nil || !strings.Contains(err.Error(), "agent_unreadable: grok survey:") {
+		t.Fatalf("unreadable survey: %v", err)
+	}
+}
+
 // A Homebrew copy that is not the link to the formula's opt path, and an older macOS system
 // copy, name their reasons.
 func TestPlanReasonsBinaries(t *testing.T) {

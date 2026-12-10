@@ -5,6 +5,15 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- `koinon setup` and `koinon install` turn off each family's official interactive feedback
+  survey: Claude Code sets `CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY` to `"1"` in `settings.json`
+  `env`, Antigravity sets `showFeedbackSurvey` to false, and Grok sets `[features] feedback`
+  to false. Codex, OpenCode, and DeepSeek have no official opt-out and are left unchanged.
+  `koinon install --plan` adds a setup step with reason `survey_needed` when a configured
+  family still needs that opt-out and is not already getting a setup step. `koinon doctor`
+  reports each family's survey state and still passes when an opt-out is absent. `koinon
+  uninstall` removes only the value setup wrote.
+  (#1011, PDR 003 Decision 7).
 - A Grok managed cycle waits up to 10 seconds, instead of 3, to read back each key, including
   the `/new` menu, the new-session notice, the pickup and an erase. It releases the wake lock
   between those reads, so another session's register or acknowledgement is not held for the

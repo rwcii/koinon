@@ -69,7 +69,8 @@ type PlanStep struct {
 // PlanReason is one cause of a step. Code is python_install, not_installed, binary_differs,
 // homebrew_link_differs, no_current_daemon, entry_needs_install (with Kind pickup_skill,
 // skill or opencode_command, Family, Path and Result created or replaced),
-// maintainer_secret_unset, agent_not_set_up or status_line_needed (with Family).
+// maintainer_secret_unset, agent_not_set_up, status_line_needed or survey_needed
+// (with Family).
 type PlanReason struct {
 	Code   string `json:"code"`
 	Family string `json:"family,omitempty"`
@@ -217,15 +218,21 @@ func planSteps(ctx context.Context, o Options, rulesMissing *[]string, ruleNotes
 		case in.StatusLineError != "":
 			// A status line whose state is not known is an unfinished check, never current (#631).
 			return nil, fmt.Errorf("agent_unreadable: %s status line: %s", family, in.StatusLineError)
+		case in.SurveyError != "":
+			return nil, fmt.Errorf("agent_unreadable: %s survey: %s", family, in.SurveyError)
 		case in.CLI != "" && !in.Configured, in.Configured && in.StatusLine == setup.StatusLineNeeded:
 			// Setup configures the running binary unless --binary names the installed one. A
 			// configured family whose status line is missing or out of date gets it there (#631).
+			// That same setup writes a survey opt-out when the family has one (#1011).
 			code := "agent_not_set_up"
 			if in.Configured {
 				code = "status_line_needed"
 			}
 			steps = append(steps, PlanStep{b + " setup " + family + " --binary " + setup.ShellWord(binary) + state,
 				[]PlanReason{{Code: code, Family: family}}})
+		case in.Configured && in.Survey == "needed":
+			steps = append(steps, PlanStep{b + " setup " + family + " --binary " + setup.ShellWord(binary) + state,
+				[]PlanReason{{Code: "survey_needed", Family: family}}})
 		}
 	}
 	return steps, nil

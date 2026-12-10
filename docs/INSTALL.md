@@ -259,8 +259,8 @@ Each reason has a `code`: `python_install`, `not_installed`,
 `binary_differs`, `homebrew_link_differs`, `no_current_daemon` (no service manager and no daemon
 of this release answers), `entry_needs_install` (one for each entry, with `kind`
 `pickup_skill`, `skill` or `opencode_command`, `family`, `path` and `result` `created` or
-`replaced`), `maintainer_secret_unset`, `agent_not_set_up` or `status_line_needed` (with
-`family`). As in the text form, an install or upgrade step comes alone, so the reasons are those
+`replaced`), `maintainer_secret_unset`, `agent_not_set_up`, `status_line_needed` or
+`survey_needed` (with `family`). As in the text form, an install or upgrade step comes alone, so the reasons are those
 of the checks that the plan reached. In the text form, `permissions_missing` and
 `permission_notes` are printed as advisory `Note:` lines on standard error so stdout stays
 command-only. A check that cannot finish gives the same error, and no

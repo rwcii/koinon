@@ -1000,6 +1000,8 @@ cycle summary), run `koinon cycle-orient --as FAMILY:ID` or call MCP `context_cy
 
 - **Diagnostics (`koinon doctor`, #911):** Inspect daemon health, Claude Code CLI version
   changes, `~/.claude/settings.json` `autoCompactWindow`, and any active effective-window shrink.
+  It also reports each family's feedback-survey state (`disabled`, `needed`, `unsupported`, or
+  `error`). A missing opt-out does not fail the check (#1011).
   It exits non-zero when the daemon is down, Claude settings cannot be read, or a context window
   has shrunk:
 

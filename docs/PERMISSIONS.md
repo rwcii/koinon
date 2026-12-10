@@ -12,6 +12,21 @@ for that family's startup steps and recommended permissions. Read another topic 
 After a managed reset, use `--section managed-cycle` for pickup. The installed guide
 matches the installed binary, and an upgrade brings a checkout's changes to it (WDR 002, Decision 4).
 
+## Feedback surveys
+
+`koinon setup` and `koinon install` turn off an official interactive feedback survey when the
+family publishes an opt-out. This is not a permission rule. Other settings in the same file stay.
+`koinon uninstall` removes only the value setup wrote. `koinon doctor` reports the state and does
+not fail because an opt-out is absent. See
+[PDR 003, Decision 7](product/pdr/003-runtime-installation-and-recovery.md#8-decision-7-setup-turns-off-each-familys-official-feedback-survey).
+
+- Claude Code: `CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY` set to `"1"` in the `env` object of
+  `~/.claude/settings.json`.
+- Antigravity: `showFeedbackSurvey` set to false in `~/.gemini/antigravity-cli/settings.json`.
+- Grok: `feedback = false` under `[features]` in `~/.grok/config.toml` (or `$GROK_HOME/config.toml`).
+- Codex, OpenCode, and DeepSeek publish no survey opt-out. Setup does not invent one and does
+  not change their configuration for this.
+
 ## Adding the rules at install
 
 `koinon install` on a terminal (standard input and standard error are terminals) first lists

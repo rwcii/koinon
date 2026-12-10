@@ -220,6 +220,9 @@ func Run(ctx context.Context, o Options) (Report, error) {
 		}
 	}
 	if err == nil {
+		err = applySurvey(o, &report)
+	}
+	if err == nil {
 		// Reported only: the person adds the rules at install's or setup's question.
 		rules, _ := Permissions(o, false)
 		report.Permissions = &rules

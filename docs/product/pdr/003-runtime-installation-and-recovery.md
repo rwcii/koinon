@@ -3,7 +3,7 @@ pdr: "003"
 title: "Runtime Installation and Recovery"
 status: draft
 created: "2026-10-12"
-updated: "2026-12-09"
+updated: "2026-12-10"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -35,7 +35,8 @@ unreachable, and which commands change services and agent configuration. Each de
 what Koinon currently does, why, and where it came from.
 
 The record is a draft. The maintainer decided the launcher PATH lookup (Decision 5), the
-post-install and post-upgrade instructions (Decision 6) and the removal of an operation ban on
+post-install and post-upgrade instructions (Decision 6), the official feedback-survey opt-outs
+(Decision 7), and the removal of an operation ban on
 agents (not adopted); the macOS system mode traces to the
 approval of a plan, and the rest is shipped behavior without a maintainer decision.
 
@@ -50,9 +51,10 @@ approval of a plan, and the rest is shipped behavior without a maintainer decisi
 5. Decision 4: Services and configuration change through Koinon's commands
 6. Decision 5: A launcher records the CLI it finds on PATH
 7. Decision 6: After install and upgrade, Koinon says clearly what the person must do
-8. Statements this record does not adopt
-9. Conclusion
-10. Document History
+8. Decision 7: Setup turns off each family's official feedback survey
+9. Statements this record does not adopt
+10. Conclusion
+11. Document History
 
 ---
 
@@ -1336,6 +1338,62 @@ starts the daemon and says to run it again after a restart.
 
 ---
 
+## 8. Decision 7: Setup turns off each family's official feedback survey
+
+### Decision
+
+Decided: `koinon setup`, and `koinon install` through that setup, turns off each supported
+family's official interactive feedback survey. It writes only that opt-out and leaves every
+other setting. `koinon uninstall` removes only the value setup wrote. `koinon install --plan`
+adds `koinon setup FAMILY` with reason `survey_needed` when that family is already configured,
+its opt-out is absent or still on, and it is not already receiving a setup step because it is
+unconfigured or its status line is needed. A survey file that cannot be read fails the plan
+with `agent_unreadable`. `koinon doctor` reports every family's state and does not fail because
+an opt-out is absent.
+
+An explicit on value is overwritten to the opt-out. A value setup did not write is left in
+place on uninstall. Codex, OpenCode, and DeepSeek have no official opt-out; setup does not
+invent one and does not change their configuration for this.
+
+**Provenance:** Robert Capps, 2026-12-10, in #1011: "Maintainer direction (2026-12-10): agents
+get stuck when an interactive survey/feedback prompt appears in their CLI pane; `koinon setup`
+should turn these off."
+
+The audit on 2026-12-10 found these official opt-outs:
+
+| Family | What setup writes | Source |
+| ------ | ----------------- | ------ |
+| Claude Code | `CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY` set to `"1"` in the `env` object of `settings.json` (`CLAUDE_CONFIG_DIR`, else `~/.claude`) | [Environment variables](https://code.claude.com/docs/en/env-vars) and [data usage](https://code.claude.com/docs/en/data-usage). The variable disables the "How is Claude doing?" session-quality survey. `feedbackSurveyRate` is a separate rate; setup does not change it. |
+| Antigravity CLI | `showFeedbackSurvey` set to false in `settings.json` (`AgySettings`, else beside `AgyRoot`, else `~/.gemini/antigravity-cli/settings.json`) | [CLI settings](https://antigravity.google/docs/cli/settings/). The key "Displays periodic quality feedback surveys upon active task completions." The documented default is true. |
+| Grok | `feedback = false` under `[features]` in `config.toml` (`GrokHome`, else `$GROK_HOME`, else `~/.grok`) | Grok CLI source, `FEEDBACK_DISABLED_MESSAGE` in [feedback.rs](https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-shell/src/extensions/feedback.rs): "Feedback is disabled. To enable, set GROK_FEEDBACK_ENABLED=true or [features] feedback = true in config.toml." Setup writes the config key. It does not export `GROK_FEEDBACK_ENABLED`. |
+| Codex | nothing | [Environment variables](https://developers.openai.com/codex/environment-variables) lists `CODEX_NON_INTERACTIVE` for the installer, not a session survey. `approval_policy` in `config.toml` is command approval, not a feedback survey. |
+| OpenCode | nothing | The OpenCode config reference (`opencode.json`, `cli.json`, and environment variables such as `OPENCODE_DISABLE_PROJECT_CONFIG`) has no survey or feedback-prompt key. |
+| DeepSeek | nothing | No published survey opt-out. Setup still changes nothing for DeepSeek. |
+
+### Alternatives Considered
+
+| Alternative | Description | Why Rejected |
+| ----------- | ----------- | ------------ |
+| `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` | Claude's broader traffic switch | It also disables auto-updates, `/feedback`, and release notes |
+| `DISABLE_FEEDBACK_COMMAND` | Disables Claude's `/feedback`, `/bug`, and `/share` | It does not turn off the session-quality survey |
+| `IS_DEMO=1` for Antigravity | Hides the survey in a demo session | It also hides account information |
+| Disable Grok telemetry | A different Grok switch | The direction is the feedback survey, not telemetry |
+| Invent a setting for Codex, OpenCode, or DeepSeek | Write a key those products do not document | It would not turn a prompt off |
+
+### Rationale
+
+1. An interactive survey in the CLI pane stops an agent that is waiting for a normal prompt.
+2. Setup writes the official opt-out and keeps the person's other settings.
+3. A family with no official opt-out is reported and left unchanged.
+
+### User Impact
+
+After `koinon setup` or `koinon install`, Claude Code, Antigravity, and Grok have their official
+feedback surveys off. `koinon doctor` lists each family as `disabled`, `needed`, `unsupported`,
+or `error`. `koinon uninstall` removes the opt-out setup wrote and leaves the rest of the file.
+
+---
+
 ## Statements this record does not adopt
 
 | Inventory row | Statement (short) | Where it appears | Why not adopted |
@@ -1350,7 +1408,8 @@ Koinon currently installs into the user's own service manager, offers a macOS La
 through an explicit `--system` install, keeps state through install operations and outages, and
 changes the host through its own commands. A launcher records the CLI it finds on PATH, the
 text after install and upgrade clearly says what the person must do, an install without a
-service manager starts the daemon itself, and agents can
+service manager starts the daemon itself, setup turns off each family's official feedback
+survey, and agents can
 run `--system` or `sudo`, as the maintainer decided. The macOS system mode traces to
 the approval of a plan; the rest is shipped behavior the maintainer has not yet decided.
 
@@ -1399,3 +1458,4 @@ the approval of a plan; the rest is shipped behavior the maintainer has not yet 
 | 2026-12-07 | Decision 4: record Robert Capps's approval dropping `git diff --check *` wildcards on Claude/OpenCode, recording the added review/check rules, and accepting Grok's `*` glob and `WebFetch` outgoing-URL limitations for opt-in defaults (#961, #930, #933, #937); amend earlier Grok launch-line and `git worktree prune` notes to match `~/.grok/config.toml` defaults |
 | 2026-12-07 | Decision 4: record Robert Capps's approval adding user-wide Grok glob/`WebFetch` disclosure, recording `notAgentRun` coordinator/runner exemptions, and recording `#937`'s advisory `permissions_missing`/`permission_notes` (`current: true`) plan design (#961, #937) |
 | 2026-12-09 | Decision 4: record Robert Capps's approval of the guide section rules: an Antigravity regex for the closed section-name list, the OpenCode allow key `koinon guide --agent opencode --section *`, and the DeepSeek manual list of each section command (#915) |
+| 2026-12-10 | Decision 7: setup turns off each family's official feedback survey, and records the per-family audit (#1011) |
