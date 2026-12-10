@@ -227,7 +227,7 @@ location changed in PR #130 (merge commit 2fe8c28) and the wording to "the maint
 - **Source:** Engineering change (agents' design), [issue #995](https://github.com/rwcii/koinon/issues/995) (2026-12-10).
 - **Context:** Adding the #995 maintainer-waiting board-reference verification rules pushed `agents/skills/pickup/SKILL.md` above Decision 2's 8 KiB cap.
 - **Design (agents' design):** Dropped the redundant "`--section family` is refused" clause on older binaries (keeping the core-guide fallback that still agrees with WDR 002 Decision 4), compressed the handoff-root shell snippet (dropping the unused `note=` variable), tightened the section 5 handoff-count and managed-turn phrasing (keeping filename-based counting, the inbox continuation read, and the older-runtime `resumed` fallback), and compacted the `koinon:repository-facts` JSON indentation while keeping every contributor-tested phrase and shell message intact (`handoff_location_test.go`, `pickup_budget_test.go`), bringing the file within 8,192 bytes.
-- **Scope:** `agents/skills/pickup/SKILL.md` (sections 1, 2, 4, 5, and `koinon:repository-facts`), `CHANGELOG.md`, and WDR 005 Decision 2.
+- **Scope:** `agents/skills/pickup/SKILL.md` (sections 1, 2, 5, and `koinon:repository-facts`), `CHANGELOG.md`, and WDR 005 Decision 2.
 - **Status:** In force.
 - **Other options:** Trim other pickup sections or ask the maintainer to raise the 8 KiB cap. Trimming required verification steps would weaken pickup continuity; raising the cap would change Decision 2 and was not taken to the maintainer.
 
@@ -406,19 +406,21 @@ the board after it reconnects, using bounded repository summaries and `decision_
 named items within the pickup budget (Decision 2). It reports as waiting only the active items of the work
 it resumes: an active decision or task at the named revision. After the report and after
 recovering remaining `waiting`, `in_progress`, and `returned` board pages, a verified,
-still-unanswered maintainer wait with no existing board card (whether marked `unfiled` or
-from a pre-upgrade snapshot) is checked against those pages—reusing any existing matching
-card and saving its reference in `progress.md`—or assigned a pending reference saved in
-`progress.md` before calling `decision_create` once (so a lost create reply followed by
-archive/close/withdrawal resolves via `decision_get` on that saved reference without creating
-duplicates, while a pending reference confirmed absent after a pre-create reset is filed under
-that same reference rather than stranded as an unexpectedly missing filed card; #995).
-Reconciling and filing an unreferenced maintainer wait counts as ready work for managed pickup
-(`resumed_next_turn`, even when the underlying task is blocked). Draft proposals stay distinct
-from maintainer waits, and a previously filed named item that is missing, no longer active,
-reopened at a newer revision or of kind `fyi`, or an unverified claim with no item, is
-reported as a difference and keeps the source that the handoff gives; a board that cannot be
-read leaves the claim unverified, with the error. The
+still-unanswered maintainer wait with no existing board card—verified by either an explicit
+`unfiled` marker from a failed handoff-time filing or a live-checked blocker/quoted question
+that still requires maintainer action (never an unraised agent proposal)—is checked against
+those pages (reusing any existing matching card and saving its reference in `progress.md`) or
+assigned `pending: REF` saved in `progress.md` before calling `decision_create` once (so a lost
+create reply followed by archive/close/withdrawal resolves via `decision_get` on that saved
+reference without creating duplicates, while a `pending: REF` confirmed absent after a
+pre-create reset is filed under that same reference rather than stranded as an unexpectedly
+missing filed card; #995). Reconciling and filing such a verified unreferenced maintainer wait
+counts as ready work for managed pickup (`resumed_next_turn`, even when the underlying task is
+blocked). Draft proposals stay distinct from maintainer waits, and a previously filed named
+item that is missing, no longer active, reopened at a newer revision or of kind `fyi`, or an
+unverified claim with no item, is reported as a difference (not filed) and keeps the source
+that the handoff gives; a board that cannot be read leaves the claim unverified, with the
+error. The
 maintainer's direct instructions, quoted directions and approvals given in a conversation or a
 native prompt keep their own sources: the rule adds no item before an agent acts on them.
 
@@ -467,14 +469,16 @@ maintainer is told that a decision waits only when the board holds it.
 - **Design (agents' design):** In `skill.handoff`, each step in Blockers and tasks or Next
   steps that waits on the maintainer carries its open decision-board card reference; if no card
   exists yet, the agent files it at once (verifying or filing any `pending: REF` in
-  `progress.md`), and if filing fails (unavailable board), writes the handoff with the step
+  `progress.md`, or if the board is unavailable, keeping it marked `pending: REF`, unverified,
+  with the reason), and if filing fails (unavailable board), writes the handoff with the step
   marked unfiled and unverified with the reason (preserving the WDR 005 Decision 5 non-blocking
   handoff rule). In `skill.pickup`, after the bounded pickup report and after recovering
   remaining `waiting`, `in_progress`, and `returned` pages, each verified, still-unanswered
-  maintainer wait with no card reference (whether marked `unfiled` or from a pre-upgrade
-  snapshot) is checked against those full board pages: reuse any existing matching card (saving
-  its reference in `progress.md`), or save `pending: REF` in `progress.md` before calling
-  `decision_create` once (distinguishing `pending: REF` from a previously filed ref: on retry,
+  maintainer wait with no card reference—meaning either marked `unfiled` after a failed
+  handoff-time filing or verified against live state/quoted question as still needing
+  maintainer action, never an unraised agent proposal—is checked against those full board pages:
+  reuse any existing matching card (saving its reference in `progress.md`), or save
+  `pending: REF` in `progress.md` before calling `decision_create` once (distinguishing `pending: REF` from a previously filed ref: on retry,
   `decision_get` on `pending: REF` finds an already-created card—even if archived, closed, or
   withdrawn—and if confirmed absent and still needed after a pre-create reset, files it under
   that same `REF`). Reconciling/filing an unreferenced wait counts as ready work for managed

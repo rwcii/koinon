@@ -96,8 +96,8 @@ Acknowledge only handled messages. Carry unread cursors and pending work into th
   withdrawn, missing or fyi item as a difference. Close completed items after the
   report with `decision_close` and evidence. After recovering `waiting`/`in_progress`/`returned`
   pages, reuse any match (save ref) or save `pending: REF` in `progress.md` before filing a
-  verified still-unanswered maintainer wait once (file an absent `pending: REF`; never refile
-  decided/withdrawn). An interrupted read leaves the claim unverified.
+  verified still-unanswered maintainer wait once (not proposals; file an absent `pending: REF`;
+  never refile decided/withdrawn). An interrupted read leaves the claim unverified.
   The agent's proposals stay distinct from maintainer waits.
 
 ## 5. Report

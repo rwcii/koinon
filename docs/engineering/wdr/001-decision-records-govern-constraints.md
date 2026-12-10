@@ -314,10 +314,11 @@ approval (reviewers do not require a local card reference or verdict ID), while 
 on another machine cannot read the board (#589, #623, #994; provenance in Decision 7 and the
 #994 record below).
 
-**Before #994:** Decision 6 ended with "The review checks these parts in the document that
-states the rule; a bare 'approved on the decision board' or a board reference alone is not a
-source, because a reviewer on another machine cannot read the board (#589, #623)" without
-explicitly stating that a complete repository record is itself the verifiable source.
+**Before #994:** Decision 6 ended with: "The review checks these parts in the document that
+states the rule. A board reference alone is not a source, because a reviewer on another machine
+cannot read the board (#589, #623; provenance in Decision 7)." Both the explicit statement that
+a complete repository decision record is itself the verifiable source and the clause that a
+bare "approved on the decision board" mention is not a source are new in #994.
 
 **Provenance:** Robert Capps, 2026-10-12, approving Gate B for #140: "make sure you and your
 peer didn't slip more refusal language in these two projects. if you have spare time, build a
@@ -433,7 +434,7 @@ ignores its value.
 
 - **Source:** Engineering change (agents' design), [issue #994](https://github.com/rwcii/koinon/issues/994) (2026-12-10), derived from Decision 7 (#723) and PDR 005 Decision 3; no new maintainer decision.
 - **Context:** Following Decision 7's rule not to cite local card references or verdict IDs caused source-verification review lenses to reject board-approved repository records as unverifiable, and editing card text during a fix round did not remind agents at verdict-read time that a changed revision requires a new verdict.
-- **Design (agents' design):** Clarified Decision 6 and `skill.source-review` that a complete repository decision record containing Decision 7's required parts is itself the verifiable source (reviewers do not require a local card reference or verdict ID, while bare board mentions remain findings), and restated the project-neutral PDR 005 Decision 3 revision rule ("An approved verdict applies only to the card revision the maintainer approved; editing card text or commands creates a new revision that requires its own verdict") in the verdict record instruction and `koinon guide` (decisions section).
+- **Design (agents' design):** Clarified Decision 6 and `skill.source-review` that a complete repository decision record containing Decision 7's required parts is itself the verifiable source (reviewers do not require a local card reference or verdict ID, while bare "approved on the decision board" mentions remain findings), and restated PDR 005 Decision 3's card-revision verdict rule ("an approved verdict applies to the card's current revision"; "A changed card revision requires its own verdict") in the verdict record instruction and `koinon guide` (decisions section) using the agents' wording that an approved verdict applies only to the card revision the maintainer approved and editing card text or commands creates a new revision that requires its own verdict.
 - **Scope:** `agents/skills/source-review/SKILL.md`, `internal/core/decision_record.go`, `internal/core/decision_record_test.go`, `internal/setup/guide.go`, `internal/setup/guide_citation_test.go`, `PROTOCOL.md`, `docs/USAGE.md`, `CHANGELOG.md`, and WDR 001 Decisions 6 and 7. Does not change Koinon's `ship` skill or impose Koinon's branch-protection policy on adopting projects.
 - **Status:** In force.
 - **Other options:** (1) Require exporting or committing local board cards as public artifacts (rejected by Decision 7 #723 because cards exist only in one machine's store). (2) Put Koinon's full `develop`/`main` item-card policy into the shipped verdict instruction and guide (rejected because adopting projects govern their own branch policies).
