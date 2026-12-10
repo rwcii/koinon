@@ -78,8 +78,8 @@ func pickupPromptWait(t *testing.T, f *cycleFixture) (CycleView, string) {
 	return v, name
 }
 
-// A dashboard dialog answer keeps the wake lock and a short read-back. The controller
-// ends a prompt_intent it can observe, so the answer must not release the lock (#999).
+// A dashboard dialog answer keeps the wake lock. The 3 second bound is only for Grok,
+// so a Claude answer has no extra deadline (#999).
 func TestAnswerCycleDialogKeepsTheWakeLock(t *testing.T) {
 	ctx := context.Background()
 	f := newCycleFixture(t)
@@ -122,13 +122,8 @@ func TestAnswerCycleDialogKeepsTheWakeLock(t *testing.T) {
 	f.adapter.mu.Lock()
 	choice := f.adapter.chooseCtx
 	f.adapter.mu.Unlock()
-	deadline, ok := choice.Deadline()
-	if !ok {
-		t.Fatal("dialog answer had no deadline")
-	}
-	remain := time.Until(deadline)
-	if remain > grokChoiceWait || remain < grokChoiceWait-time.Second {
-		t.Fatalf("choice deadline remains %s", remain)
+	if _, ok := choice.Deadline(); ok {
+		t.Fatal("a non-Grok dialog answer got a read-back deadline")
 	}
 }
 

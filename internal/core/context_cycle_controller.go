@@ -1667,9 +1667,15 @@ func (s *Store) AnswerCycleDialog(ctx context.Context, id string, revision int64
 	if err != nil {
 		return err
 	}
-	choiceCtx, cancel := context.WithTimeout(ctx, grokChoiceWait)
-	defer cancel()
-	answered, err := adapter.Choose(choiceCtx, t, digest, option, s.cycleFence(c))
+	chooseCtx := ctx
+	if c.Family == "grok" {
+		// Grok's own read-back is 10 seconds. Bound only that answer so it stays
+		// inside the API write timeout. Other families keep their own waits (#999).
+		var cancel context.CancelFunc
+		chooseCtx, cancel = context.WithTimeout(ctx, grokChoiceWait)
+		defer cancel()
+	}
+	answered, err := adapter.Choose(chooseCtx, t, digest, option, s.cycleFence(c))
 	if errors.Is(err, ErrCycleDialogChanged) {
 		// Choose found another dialog before any key: nothing was entered, so the cycle
 		// waits again for a response to the dialog that shows now.

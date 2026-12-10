@@ -16,8 +16,9 @@ into a dated release section when promoted to `main`.
   handoff. A pickup menu miss stays `pickup_entry_unverified`. A `/new` that was submitted and
   whose new-session notice is not read back stays uncertain. If the cycle ends during a
   read-back, Koinon still erases the `/new` or `/koinon-pickup` it typed while the composer
-  shows exactly that text. A dashboard dialog answer keeps the wake lock and waits at most 3
-  seconds to read the dialog gone, so the request stays inside the write timeout
+  shows exactly that text. A Grok dashboard dialog answer keeps the wake lock and waits at
+  most 3 seconds to read the dialog gone, so the request stays inside the write timeout.
+  Other families keep their own dialog waits.
   (#999, PDR 006 Decision 6).
 - Codex screen parsing (shared by pane wakes, native `/compact`, and the team pane
   watcher) now recognizes Codex CLI 0.174.0+ flush-left horizontal `─` border rules framing

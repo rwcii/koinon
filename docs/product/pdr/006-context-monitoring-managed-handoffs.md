@@ -903,12 +903,19 @@ cycle at the step that no longer matches.
   `uncertain` with `pickup_entry_unverified` about three seconds after the clear intent, with
   Enable turned off, while the pane was still the old session and Enter had not been sent.
 - **Date:** 2026-12-10.
+- **Decider:** agents' design, recorded by grok-koinon on 2026-12-10. No maintainer decided this.
+- **Scope:** a Grok managed cycle's key read-back and a Grok dashboard dialog answer.
+  Files: `internal/core/cycle_grok.go`, the Grok paths in `internal/core/context_cycle_controller.go`
+  and `internal/core/context_cycle.go`, `PROTOCOL.md` and `CHANGELOG.md`. It does not change
+  Claude, Codex, agy, OpenCode or DeepSeek dialog answers or their key waits, and it does not
+  add an Enable keep.
 - **Design:** Grok's read-back after a cycle key waits 10 seconds. Between reads it releases
   the wake lock. The API write timeout is 10 seconds, so holding the lock for the whole wait
   would drop a register or an acknowledgement after it had committed. A dashboard dialog
   answer does not release that lock: the controller ends a `prompt_intent` it observes, so a
   released read-back would record the answer as unreceipted while it is still in progress.
-  That answer waits at most 3 seconds, which stays inside the write timeout. The next key still
+  Only that Grok answer waits at most 3 seconds, which stays inside the write timeout. Other
+  families keep their own waits. The next key still
   waits for its fence. Ordinary wakes to the pane still wait while the cycle holds the pane. If the
   cycle ends during the wait, the typed text is still erased when the composer shows exactly
   that text and the host proof passes. A `/new` whose menu row is not read back, and that is

@@ -821,8 +821,8 @@ writes, runs every 1 second while unhandled wakes are pending or after an error,
 back to every 60 seconds when idle; #959). Each external input is preceded by its recorded
 intent and holds the wake lock, except that a Grok cycle step's read-back releases that lock
 between pane reads so its 10 second wait stays inside the API write timeout (PDR 006 Decision 6,
-#999). A dashboard dialog answer keeps the lock, and its read-back waits at most 3 seconds,
-because the controller would otherwise end that answer while it is still in progress. On a
+#999). A dashboard dialog answer keeps the lock. Only a Grok dialog answer bounds that
+read-back, at 3 seconds, because its own wait is otherwise 10 seconds. On a
 fresh idle inspection a `ready` cycle records `clear_intent`,
 clears and records `clear_received`; a proven new epoch in the same host and pane gives
 `reset_verified`; an idle inspection then records `pickup_intent`, enters pickup and records
