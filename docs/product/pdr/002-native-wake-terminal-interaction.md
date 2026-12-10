@@ -233,15 +233,16 @@ sends an `unsent_input` alert to subscribed team monitors (#932). `delivery` sho
   than blank rows).
 - **Design and reason:** Options considered were stripping every `─` line anywhere in the
   composer (which would discard a user's literal horizontal rule typed inside a draft) or
-  treating a line of at least 8 U+2500 `─` characters (`codexRule`) as a footer separator
-  alongside blank rows (`codexSeparator`), omitting only the border row directly above the
-  footer (`footer - 1`) from `composerText`, and skipping `codexRule` rows when `codexIdle`
-  scans upward for `Working (… esc to interrupt)`. The 8-character threshold distinguishes
-  Codex's full-width composer border from short dashes, keeping literal rules higher in a draft
-  intact while restoring idle detection, draft readback, and `/compact` receipt across Codex
-  pane wakes, native compaction / managed cycles, and the team pane watcher. Scope is
-  `internal/core/wake_codex.go`, `internal/core/codex_narrow_test.go`, `PROTOCOL.md`,
-  `CHANGELOG.md`, and PDR 002 Decision 1.
+  accepting any `─` row as a footer separator (which would let an indented draft rule mask a
+  missing footer on an incomplete capture). The parser instead requires flush-left horizontal
+  border rules (`codexRule`, at least 8 `─` characters with no leading whitespace) and treats
+  a flush-left bottom rule as a footer separator only when a flush-left top rule immediately
+  precedes the composer (`framed`), omitting only that bottom border row (`footer - 1`) from
+  `composerText` and skipping border rows above a framed composer in `codexIdle`. This keeps
+  missing-footer detection intact and preserves indented or earlier literal rules in drafts
+  while restoring bordered-composer recognition across Codex pane wakes, native compaction /
+  managed cycles, and the team pane watcher. Scope is `internal/core/wake_codex.go`,
+  `internal/core/codex_narrow_test.go`, `PROTOCOL.md`, `CHANGELOG.md`, and PDR 002 Decision 1.
 
 **Signal-driven wake loop with 60-second idle fallback (#959 — agents' design).**
 
@@ -996,4 +997,4 @@ current practice. This record remains a draft.
 | 2026-12-09 | Decision 5: record agents' design for `grokDialog` scanning up to four trailing non-empty lines before the `┃` box and accepting `[/-]` in `grokSelect` so wrapped footers on narrow panes still trigger `permission_prompt` alerts (#991) |
 | 2026-12-09 | Decision 1: record agents' design for Grok-only `grokSgrText` treating italic 256-color gray (`\x1b[3m\x1b[38;5;244m`) ghost suggestions under `Tab/→:accept suggestion` as empty in Grok idle and post-Enter checks while keeping #986 `Build anything` SGR-2-only and Codex `sgrDim` unchanged (#981) |
 | 2026-12-09 | Decision 5: record Robert Capps's 2026-12-08 terminal direction (relayed in #980) that coordinators manage all peer permission prompts, and agents' design for actively rejecting unauthorized prompts with read-back and refusal verification (`agents/skills/coordinate/SKILL.md`) |
-| 2026-12-09 | Decision 1: record agents' design for Codex 0.174.0+ horizontal U+2500 `─` composer border rules (at least 8 `─` characters as footer separator, omitting only the rule directly above the footer from draft text, and skipping rule rows in `codexIdle`; #1000, #976) |
+| 2026-12-09 | Decision 1: record agents' design for Codex 0.174.0+ flush-left horizontal U+2500 `─` composer border rules (requiring a flush-left top rule directly above `›` before treating a flush-left bottom rule as a footer separator; #976, part of #1000) |

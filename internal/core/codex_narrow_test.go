@@ -126,10 +126,6 @@ func TestCodexWakeNarrowPane(t *testing.T) {
 	}
 }
 
-// Codex CLI 0.174.0+ draws horizontal U+2500 border rules immediately above and below the
-// composer when the terminal does not advertise a truecolor background (#1000, #976).
-// Idle detection, draft readback, running-turn detection, and /compact receipt must treat
-// those border rules as composer boundaries rather than non-empty composer text.
 func TestCodexBorderedComposer(t *testing.T) {
 	const (
 		rule      = "\x1b[38;2;128;128;128m" + "────────────────────────────────────────────────────────────────────────────────"
@@ -174,9 +170,26 @@ func TestCodexBorderedComposer(t *testing.T) {
 		t.Fatalf("bordered multiline draft = %q, want %q", got, "first line\nsecond line")
 	}
 
-	// A literal rule typed inside a draft (before the bottom border) is preserved as draft text.
 	literalRule := bordered(nil, []string{"\x1b[1m›\x1b[0m heading", "  ────────────────"}, status)
 	if got := codexDraft(literalRule); got != "heading\n────────────────" {
 		t.Fatalf("bordered draft with literal rule = %q", got)
+	}
+
+	unframedNoFooter := strings.Join([]string{"", banner, "", "\x1b[1m›\x1b[0m", "  ────────────────", "  draft line"}, "\n") + "\n"
+	if c := readCodexScreen(unframedNoFooter); c.footer(c.composer()) >= 0 || codexIdle(unframedNoFooter) {
+		t.Fatalf("unframed capture with indented rule and no footer must not be idle: footer=%d idle=%v",
+			c.footer(c.composer()), codexIdle(unframedNoFooter))
+	}
+
+	framedNoBottomRule := strings.Join([]string{"", banner, "", rule, "\x1b[1m›\x1b[0m", "  ────────────────", "  draft line"}, "\n") + "\n"
+	if c := readCodexScreen(framedNoBottomRule); c.footer(c.composer()) >= 0 || codexIdle(framedNoBottomRule) {
+		t.Fatalf("framed capture with indented rule and no footer must not be idle: footer=%d idle=%v",
+			c.footer(c.composer()), codexIdle(framedNoBottomRule))
+	}
+
+	framedMissingFooter := strings.Join([]string{"", banner, "", rule, narrowPlaceholder, rule}, "\n") + "\n"
+	if c := readCodexScreen(framedMissingFooter); c.footer(c.composer()) >= 0 || codexIdle(framedMissingFooter) {
+		t.Fatalf("framed capture missing footer below bottom rule must not be idle: footer=%d idle=%v",
+			c.footer(c.composer()), codexIdle(framedMissingFooter))
 	}
 }

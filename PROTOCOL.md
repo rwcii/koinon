@@ -1993,9 +1993,12 @@ observed activity to be `idle`. An unknown or busy activity waits with `receiver
 a screen that shows the running-turn status (`Working (… esc to interrupt)` on the nearest
 non-blank, non-border row above the composer) or whose input area holds text: any text after
 the mark (`›`) other than the dim placeholder, or on any row from there down to the footer
-(excluding a Codex CLI 0.174.0+ horizontal border rule of at least 8 `─` characters directly
-above the footer, while preserving any literal `─` rule earlier inside a draft; #1000, #976).
-The footer is the last run of rows after a blank row or a horizontal `─` border rule: at most
+(excluding a flush-left Codex CLI 0.174.0+ horizontal border rule of at least 8 `─`
+characters directly above the footer when a flush-left top border rule also appears
+directly above `›`, while preserving any indented or earlier literal `─` rule inside a
+draft; #976, part of #1000).
+The footer is the last run of rows after a blank row (or, when the composer is framed by a
+flush-left top border rule, a flush-left horizontal `─` border rule): at most
 two rows, or three or four rows whose last row is the shortcut hint (`? for shortcuts`), as in
 an 80-column pane where the status line wraps (#761), or the startup warnings mark alone
 (`⚠ N warnings · f2 to view`), which Codex CLI 0.172.0 keeps there while the input holds text

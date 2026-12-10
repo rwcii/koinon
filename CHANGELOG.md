@@ -5,10 +5,11 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
-- Codex pane wake and native compaction now recognize Codex CLI 0.174.0+ horizontal `─`
-  composer border rules above and below the composer as composer boundaries rather than
-  non-empty input text, unblocking idle pane wakes (`receiver_busy`) and native `/compact`
-  (`compact_waiting_timeout.input_not_empty`) (#1000, #976, PDR 002 Decision 1).
+- Codex screen parsing (shared by pane wakes, native `/compact`, and the team pane
+  watcher) now recognizes Codex CLI 0.174.0+ flush-left horizontal `─` border rules framing
+  the composer (requiring a top rule directly above `›` before treating a flush-left bottom
+  rule as a footer separator) rather than counting them as non-empty composer text (#976,
+  part of #1000, PDR 002 Decision 1).
 
 ## 2026-12-10 — Daemon CPU, token-load budgets, monitor flexibility, and Grok 2.0.15+ identity
 
