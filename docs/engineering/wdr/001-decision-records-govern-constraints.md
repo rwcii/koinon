@@ -312,6 +312,9 @@ decision record with those required parts is itself the verifiable source for a 
 approval (reviewers do not require a local card reference or verdict ID), while a bare
 "approved on the decision board" or a board reference alone is not a source, because a reviewer
 on another machine cannot read the board (#589, #623, #994; provenance in Decision 7).
+(The #994 clarification that reviewers do not require a local card reference or verdict ID
+when a complete repository record is present is in force as agents' design derived from
+Decision 7 (#723); no new maintainer decision.)
 
 **Provenance:** Robert Capps, 2026-10-12, approving Gate B for #140: "make sure you and your
 peer didn't slip more refusal language in these two projects. if you have spare time, build a
@@ -409,11 +412,12 @@ holds a board decision itself and is its source. A commit, a pull request or a d
 that record, and cites neither the card reference nor the verdict ID as the source, because both
 exist only in one machine's store (#723). Recorded text is public, so agents write every card as public text.
 A decision from another repository is recorded in a checkout of the repository that it names
-(`author_repository`), with no new approval. A verdict read (`decision_get`, `decision_pending`,
-the verdict message) gives the verdict, the card text and this form, plus the item-card
-re-verdict triggers of PDR 005 Decision 3 (scope change, a High still open after its fix, a
-repeated finding, work outside the item, or a changed card revision; #994); the installed guide
-and the ship skill give the same form. `koinon decision export --as FAMILY:ID PATH` writes every item, live and
+(`author_repository`), with no new approval. A verdict read (`decision_get`, `decision_pending`, the verdict message) gives the verdict,
+the card text, and this record form, plus the item-card re-verdict triggers of PDR 005
+Decision 3 (scope change, a High still open after its fix, a repeated finding, work outside
+the item, or a changed card revision; #994 — in force as agents' design derived from PDR 005
+Decision 3 (#852), no new maintainer decision); the installed guide gives this form and the
+re-verdict triggers, and the ship skill gives this record form. `koinon decision export --as FAMILY:ID PATH` writes every item, live and
 deep-archived, as JSON lines to a new private file outside a Git work tree, so a person or CI
 can read a copy of the board without the daemon. The ship skill no longer declares the
 `Decision record` fact: a `.koinon/skills/ship.md` that holds it stays valid, and Koinon

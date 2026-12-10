@@ -222,6 +222,15 @@ location changed in PR #130 (merge commit 2fe8c28) and the wording to "the maint
 - **Status:** Implemented.
 - **Other options:** Cut other text in the skill and keep the three sentences, or ask to raise the 8 KiB cap. Cutting the markers the contributor test requires would drop text that check still needs. Raising the cap would change this decision, and that question was not taken to the maintainer.
 
+**Pickup skill trimmed to the 8 KiB cap (#995).**
+
+- **Source:** Engineering change (agents' design), [issue #995](https://github.com/rwcii/koinon/issues/995) (2026-12-10).
+- **Context:** Adding the #995 maintainer-waiting board-reference verification rules pushed `agents/skills/pickup/SKILL.md` above Decision 2's 8 KiB cap.
+- **Design (agents' design):** Dropped the redundant "`--section family` is refused" clause on older binaries (keeping the core-guide fallback that still agrees with WDR 002 Decision 4) and compressed the handoff-root shell snippet while keeping all contributor-tested messages intact (`handoff_location_test.go`), bringing the file to 8,187 / 8,192 bytes.
+- **Scope:** `agents/skills/pickup/SKILL.md`, `CHANGELOG.md`, and WDR 005 Decision 2.
+- **Status:** In force.
+- **Other options:** Trim other pickup sections or ask the maintainer to raise the 8 KiB cap. Trimming required verification steps would weaken pickup continuity; raising the cap would change Decision 2 and was not taken to the maintainer.
+
 **Single-call pickup orientation and canonical handoff directory (#923).**
 
 - **Source:** Engineering change (agents' design), [issue #923](https://github.com/rwcii/koinon/issues/923) (2026-12-04).
@@ -447,7 +456,7 @@ maintainer is told that a decision waits only when the board holds it.
   (reporting verdicts as differences rather than filing duplicates), and a card is filed only
   when no open card exists (never refiling a card that already has a verdict). Scope is
   `agents/skills/handoff/SKILL.md`, `agents/skills/pickup/SKILL.md`, `CHANGELOG.md`, and WDR 005
-  Decision 5; no runtime gate is added to `context_cycle_ready`.
+  Decisions 2 and 5; no runtime gate is added to `context_cycle_ready`.
 
 ### Alternatives Considered
 
