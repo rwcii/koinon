@@ -99,6 +99,8 @@ var parallelTestSlots = make(chan struct{}, min(max(runtime.GOMAXPROCS(0), 1), 8
 
 // Keep tests that release and rebind a saved listener serial so parallel
 // fixtures in this package cannot claim the port between those operations.
+// Callers must not start parallel subtests: holding a slot through t.Cleanup
+// while subtests wait on testing's -parallel queue can deadlock at low GOMAXPROCS.
 func parallelTest(t *testing.T) {
 	t.Helper()
 	t.Parallel()

@@ -133,7 +133,6 @@ func wakeFixture(t *testing.T, family string) (*Store, string, Session, Session,
 	return s, root, sender, receiver, outcome, &clock
 }
 func TestWakeAdaptersBoundary(t *testing.T) {
-	parallelTest(t)
 	ctx := context.Background()
 	for _, family := range families {
 		t.Run(family, func(t *testing.T) {
@@ -197,7 +196,6 @@ func TestWakeAcknowledgedBeforeSubmission(t *testing.T) {
 	}
 }
 func TestWakeBusyThenIdleIsPrompt(t *testing.T) {
-	parallelTest(t)
 	for _, family := range []string{"codex", "claude", "deepseek", "opencode"} {
 		t.Run(family, func(t *testing.T) {
 			t.Parallel()
