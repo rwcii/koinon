@@ -445,9 +445,9 @@ maintainer is told that a decision waits only when the board holds it.
   the step marked unfiled and unverified with the reason (preserving the WDR 005 Decision 5
   non-blocking handoff rule). In `skill.pickup`, each maintainer-waiting reference is verified
   (reporting verdicts as differences rather than filing duplicates), and a card is filed only
-  when no open card exists. Scope is `agents/skills/handoff/SKILL.md`,
-  `agents/skills/pickup/SKILL.md`, `CHANGELOG.md`, and WDR 005 Decision 5; no runtime gate is
-  added to `context_cycle_ready`.
+  when no open card exists (never refiling a card that already has a verdict). Scope is
+  `agents/skills/handoff/SKILL.md`, `agents/skills/pickup/SKILL.md`, `CHANGELOG.md`, and WDR 005
+  Decision 5; no runtime gate is added to `context_cycle_ready`.
 
 ### Alternatives Considered
 
@@ -562,4 +562,4 @@ required on 2026-11-04.
 | 2026-12-09 | Decision 2: the pickup skill dropped three sentences so it stays within 8 KiB (#915) |
 | 2026-12-09 | Decision 2: that trim is recorded as the agents' design, with its other options (#915) |
 | 2026-12-09 | Decision 2: a manual reset reads the core and `--section family` (WDR 002, Decision 4, #915) |
-| 2026-12-09 | Decision 5: require an open decision-board card reference beside each maintainer-waiting step in `handoff` (filing at once, with an unavailable-board fallback) and verify without duplicates on `pickup` (#995, agents' design) |
+| 2026-12-09 | Decision 5: require an open decision-board card reference beside each maintainer-waiting step in `handoff` (filing at once, with an unavailable-board fallback) and verify without duplicates on `pickup` (#995, agents' design); Decision 2: trim `pickup` shell and older-binary fallback phrasing to keep it within 8 KiB (#995, agents' design) |
