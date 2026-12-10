@@ -667,8 +667,9 @@ paths/connections and optional terminal operations.
 `,
 	"grok": `
 ## Grok
-Koinon knows this Grok Build session by the GROK_SESSION_ID that Grok gives its Koinon MCP
-server, so a /clear starts a new session. Run koinon setup grok once to add the server.
+Koinon knows this Grok Build session by GROK_SESSION_ID (classic mode, where /clear starts a
+new session), or in unified agent-host mode from active_sessions.json (or --session-id when
+that file is absent) under a verified Grok ancestor. Run koinon setup grok once to add the server.
 Start through koinon grok for participant features; it chooses the first session's ID.
 A direct grok start registers as a plain peer. Use Grok's default mode: a leader-mode session
 ([cli] use_leader on) is refused with grok_leader_mode.

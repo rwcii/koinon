@@ -637,7 +637,7 @@ func (s *server) registerAs(ctx context.Context, caller core.Key, toolCall bool)
 	}
 	// A missing launch registers a plain peer. The daemon checks a supplied launch's
 	// family, directory and host process, or its background job.
-	r.LaunchID = s.c.Getenv("KOINON_LAUNCH_ID")
+	r.LaunchID = s.hostEnv("KOINON_LAUNCH_ID")
 	r.Ancestors = s.ancestors()
 	r.Tmux = s.registrationPane(ctx)
 	if caller.Family == "claude" {
