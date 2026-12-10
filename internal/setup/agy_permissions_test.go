@@ -184,7 +184,7 @@ func TestGrokExactCheckFactsRejectUnapprovedShapes(t *testing.T) {
 
 func TestGrokGuideDocumentsWholeCommandRules(t *testing.T) {
 	var guide strings.Builder
-	if err := Guide("grok", &guide); err != nil {
+	if err := GuideSection("grok", "family", &guide); err != nil {
 		t.Fatal(err)
 	}
 	text := guide.String()
@@ -205,7 +205,7 @@ func TestGrokGuideDocumentsWholeCommandRules(t *testing.T) {
 
 func TestAgyGuideSessionOnlyReviewRules(t *testing.T) {
 	var guide strings.Builder
-	if err := Guide("agy", &guide); err != nil {
+	if err := GuideSection("agy", "review-checkouts", &guide); err != nil {
 		t.Fatal(err)
 	}
 	_, body, found := strings.Cut(guide.String(), "### Session-only review permissions\n\n")

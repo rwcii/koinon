@@ -44,7 +44,7 @@ func TestAntigravityReviewSessionDenyRules(t *testing.T) {
 		}
 	}
 	var guide strings.Builder
-	if err := setup.Guide("agy", &guide); err != nil {
+	if err := setup.GuideSection("agy", "review-checkouts", &guide); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(guide.String(), "opt into the review-session permissions") ||

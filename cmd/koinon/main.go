@@ -180,6 +180,11 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 	}
 	given := addressGiven(flags)
 	stateGiven := stateDirGiven(flags)
+	if args[0] == "mcp" {
+		recoverGrokUnifiedDaemonEnv(flags, stateGiven, given, os.Getenv, os.Setenv, os.Unsetenv, func() (string, string) {
+			return mcp.GrokUnifiedDaemonEnv(os.Getppid(), platform.ProcessParents, platform.ProcessCommand, platform.ProcessEnvironment)
+		})
+	}
 	if err := resolveAddress(flags); err != nil {
 		return err
 	}
@@ -196,7 +201,7 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 		os.Unsetenv(mcpResumeVariable)
 		changed, replace := mcpReplacement()
 		return mcp.Serve(ctx, mcp.Config{StateDir: *state, Address: *address, Resolve: followAddress(*state, given), Getenv: os.Getenv,
-			ParentPID: os.Getppid(), Command: platform.ProcessCommand, Directory: directory, Now: time.Now,
+			ParentPID: os.Getppid(), Command: platform.ProcessCommand, ProcessEnvironment: platform.ProcessEnvironment, Directory: directory, Now: time.Now,
 			TmuxSession: mcp.TmuxSessionName,
 			Tmux:        mcp.RunTmux, Parents: platform.ProcessParents, TmuxExecutable: mcp.LookTmux,
 			Version: version, Changed: changed, Replace: replace, Resume: []byte(resume), Stderr: os.Stderr}, in, out)
@@ -488,7 +493,7 @@ const usage = `Usage: koinon install [--prefix DIR] [--state-dir DIR] [--port N]
        koinon setup claude --remove-status-line [--claude-config DIR] [--state-dir DIR]
        koinon setup agy --remove-status-line [--agy-config DIR] [--state-dir DIR]
        koinon setup grok --remove-status-line [--grok-home DIR] [--state-dir DIR]
-       koinon guide --agent <claude|codex|agy|opencode|grok|deepseek> [--section managed-cycle]
+       koinon guide --agent <claude|codex|agy|opencode|grok|deepseek> [--section NAME]
        koinon hook agy-stop
        koinon hook codex-session-start
        koinon hook claude-status [--command COMMAND]
@@ -509,9 +514,10 @@ const usage = `Usage: koinon install [--prefix DIR] [--state-dir DIR] [--port N]
        koinon check-run <go test ./... | go test -race -timeout DURATION ./... | go vet ./... | gofmt -l .>
        koinon review-worktree add COMMIT | clean ID PATH | remove ID | apply ID PATCH | checkout ID COMMIT PATH
        koinon review-worktree delete-branch NAME
-       koinon monitor team start [MEMBER ...] --as FAMILY:ID
+       koinon monitor team start [--kinds K,...] [MEMBER ...] --as FAMILY:ID
        koinon monitor team stop --as FAMILY:ID
-       koinon monitor pr start|stop OWNER/REPO NUMBER --as FAMILY:ID
+       koinon monitor pr start [--kinds K,...] OWNER/REPO NUMBER --as FAMILY:ID
+       koinon monitor pr stop OWNER/REPO NUMBER --as FAMILY:ID
        koinon monitor list --as FAMILY:ID
        koinon monitor reset --as FAMILY:ID
        koinon room list --as FAMILY:ID [--after ROOM_ID] [--limit N]
@@ -907,7 +913,7 @@ func agentCommand(ctx context.Context, args []string, in io.Reader, out io.Write
 		agent := flags.String("agent", "", "agent family")
 		section := flags.String("section", "", "guide section, such as managed-cycle")
 		if err := flags.Parse(args[1:]); err != nil || flags.NArg() != 0 || *agent == "" {
-			return errors.New("use koinon guide --agent FAMILY [--section managed-cycle]")
+			return errors.New("use koinon guide --agent FAMILY [--section NAME]")
 		}
 		return setup.GuideSection(*agent, *section, out)
 	}
@@ -1006,4 +1012,24 @@ func errorReport(err error) map[string]any {
 func dirExists(path string) bool {
 	info, err := os.Stat(path)
 	return err == nil && info.IsDir()
+}
+
+func recoverGrokUnifiedDaemonEnv(flags *flag.FlagSet, stateGiven, addressGiven bool, getenv func(string) string, setenv func(string, string) error, unsetenv func(string) error, recoverFn func() (string, string)) {
+	if stateGiven || getenv("KOINON_STATE_DIR") != "" {
+		return
+	}
+	recoveredState, recoveredAddr := recoverFn()
+	if recoveredState == "" {
+		return
+	}
+	_ = setenv("KOINON_STATE_DIR", recoveredState)
+	_ = flags.Set("state-dir", recoveredState)
+	if addressGiven {
+		return
+	}
+	if recoveredAddr != "" {
+		_ = setenv("KOINON_DAEMON_ADDRESS", recoveredAddr)
+	} else {
+		_ = unsetenv("KOINON_DAEMON_ADDRESS")
+	}
 }

@@ -363,7 +363,16 @@ func TestGrokIdleScreens(t *testing.T) {
 		// Conversation text that mentions [stop] is not the running-turn status.
 		"     ❯ Explain the [stop] marker\n" + strings.Replace(box, "%s", "    ", 1) + "  Shift+Tab:mode  │  Ctrl+x:shortcuts\n": true,
 		// Dimmed ghost prompt suggestion in an idle box (Grok Build 1.0.100, #932): SGR dim + Tab/→:accept suggestion with no Enter:send.
-		strings.Replace(box, "%s", "\x1b[2mrun go test ./...\x1b[0m", 1) + "  Tab/→:accept suggestion  │  Shift+Tab:mode  │  Ctrl+x:shortcuts\n": true,
+		strings.Replace(box, "%s", "\x1b[2mrun go test ./...\x1b[0m", 1) + "  Tab/→:accept suggestion  │  Shift+Tab:mode  │  Ctrl+x:shortcuts\n":                true,
+		strings.Replace(box, "%s", "\x1b[3m\x1b[38;5;244mrun go test ./...\x1b[0m", 1) + "  Tab/→:accept suggestion  │  Shift+Tab:mode  │  Ctrl+x:shortcuts\n":  true,
+		strings.Replace(box, "%s", "\x1b[3;38;5;244mrun go test ./...\x1b[0m", 1) + "  Tab/→:accept suggestion  │  Shift+Tab:mode  │  Ctrl+x:shortcuts\n":       true,
+		strings.Replace(box, "%s", "\x1b[3;38;5;244mBuild anything\x1b[0m", 1) + "  Ctrl+e:expand thinking  │  Space:prompt  │  Ctrl+x:shortcuts\n":             false,
+		strings.Replace(box, "%s", "\x1b[3mitalic only\x1b[0m", 1) + "  Tab/→:accept suggestion  │  Shift+Tab:mode  │  Ctrl+x:shortcuts\n":                      false,
+		strings.Replace(box, "%s", "\x1b[38;5;244mgray only\x1b[0m", 1) + "  Tab/→:accept suggestion  │  Shift+Tab:mode  │  Ctrl+x:shortcuts\n":                 false,
+		strings.Replace(box, "%s", "\x1b[3m\x1b[38;5;244m"+grokTestNotice+"\x1b[0m", 1) + "  Tab/→:accept suggestion  │  Shift+Tab:mode  │  Ctrl+x:shortcuts\n": false,
+		strings.Replace(box, "%s", "\x1b[3m\x1b[38;5;244mrun\x1b[23m draft\x1b[0m", 1) + "  Tab/→:accept suggestion  │  Shift+Tab:mode  │  Ctrl+x:shortcuts\n":  false,
+		strings.Replace(box, "%s", "\x1b[3m\x1b[38;5;244mrun\x1b[39m draft\x1b[0m", 1) + "  Tab/→:accept suggestion  │  Shift+Tab:mode  │  Ctrl+x:shortcuts\n":  false,
+		strings.Replace(box, "%s", "\x1b[3m\x1b[38;5;244mrun go test\x1b[0m", 1) + "  Enter:send  │  Tab/→:accept suggestion  │  Shift+Tab:mode\n":              false,
 		// Undimmed real user draft under Tab/→:accept suggestion (even without Enter:send) is never treated as empty (#932).
 		strings.Replace(box, "%s", "rm the old fixtures and", 1) + "  Tab/→:accept suggestion  │  Shift+Tab:mode  │  Ctrl+x:shortcuts\n": false,
 		// An unsent Koinon wake notice in the box (single-line or wrapped, even dimmed) is never treated as an empty ghost suggestion (#932).
@@ -680,6 +689,110 @@ func TestGrokWakeIgnoresGhostSuggestion(t *testing.T) {
 	unsentScreen := "╭───────╮\n│ ❯ " + grokTestNotice + " │\n╰───────╯\n  Tab/→:accept suggestion  │  Shift+Tab:mode\n"
 	if grokIdle(unsentScreen) {
 		t.Fatal("grokIdle treated Koinon's own unsent notice as an empty box")
+	}
+
+	placeholderScreen := "╭───────╮\n│ ❯ \033[2mBuild anything\033[0m │\n╰───────╯\n  Ctrl+e:expand thinking  │  Space:prompt  │  Ctrl+l:add to chat  │  Ctrl+x:shortcuts\n"
+	if !grokIdle(placeholderScreen) {
+		t.Fatal("grokIdle treated dimmed 'Build anything' placeholder as busy")
+	}
+	plainPlaceholderScreen := "╭───────╮\n│ ❯ Build anything │\n╰───────╯\n  Ctrl+e:expand thinking  │  Space:prompt  │  Ctrl+l:add to chat  │  Ctrl+x:shortcuts\n"
+	if grokIdle(plainPlaceholderScreen) {
+		t.Fatal("grokIdle treated undimmed 'Build anything' as empty")
+	}
+	typedPlaceholderScreen := "╭───────╮\n│ ❯ \033[2mBuild anything\033[0m │\n╰───────╯\n  Enter:send  │  Shift+Tab:mode  │  Ctrl+x:shortcuts\n"
+	if grokIdle(typedPlaceholderScreen) {
+		t.Fatal("grokIdle treated 'Build anything' with Enter:send as empty")
+	}
+}
+
+func TestGrokWakeConfirmsDimmedPlaceholderAfterEnter(t *testing.T) {
+	s, _ := testStore(t)
+	ctx := context.Background()
+	repo := namedRepo(t, "koinon")
+	s.processStart = func(int) (int64, error) { return 77, nil }
+	s.processParent = func(int) (int, error) { return 1, nil }
+	s.processCommand = func(int) (string, []string, error) { return "/opt/xai/grok/bin/grok-native", []string{"grok"}, nil }
+
+	launchID, err := s.CreateLaunch(ctx, LaunchTarget{Family: "grok", Directory: repo, CLI: "/opt/xai/grok/bin/grok-native", HostPID: 100})
+	if err != nil {
+		t.Fatal(err)
+	}
+	target, err := s.Register(ctx, Registration{
+		Family: "grok", ID: "grok-dim-confirm", Repository: repo, Directory: repo, TTLSeconds: 900, LaunchID: launchID,
+		Ancestors: []int{100}, Tmux: &TmuxPane{Socket: "/synthetic/tmux", Pane: "%1"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	cases := []struct {
+		name           string
+		idleScreen     string
+		submittedPlain string
+	}{
+		{
+			name:           "build anything placeholder",
+			idleScreen:     "╭───────╮\n│ ❯ \033[2mBuild anything\033[0m │\n╰───────╯\n  Ctrl+e:expand thinking  │  Space:prompt  │  Ctrl+l:add to chat  │  Ctrl+x:shortcuts\n",
+			submittedPlain: "  ❯ " + grokTestNotice + "   12:00 PM\n\n╭───────╮\n│ ❯ Build anything │\n╰───────╯\n  Ctrl+e:expand thinking  │  Space:prompt  │  Ctrl+l:add to chat  │  Ctrl+x:shortcuts\n",
+		},
+		{
+			name:           "ghost suggestion",
+			idleScreen:     "╭───────╮\n│ ❯ \033[2mexplain this file\033[0m │\n╰───────╯\n  Tab/→:accept suggestion\n",
+			submittedPlain: "  ❯ " + grokTestNotice + "   12:00 PM\n\n╭───────╮\n│ ❯ explain this file │\n╰───────╯\n  Tab/→:accept suggestion\n",
+		},
+		{
+			name:           "italic gray ghost suggestion",
+			idleScreen:     "╭───────╮\n│ ❯ \033[3m\033[38;5;244mexplain this file\033[0m │\n╰───────╯\n  Tab/→:accept suggestion\n",
+			submittedPlain: "  ❯ " + grokTestNotice + "   12:00 PM\n\n╭───────╮\n│ ❯ explain this file │\n╰───────╯\n  Tab/→:accept suggestion\n",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			submittedWithDim := "  ❯ " + grokTestNotice + "   12:00 PM\n\n" + tc.idleScreen
+			sentEnter := false
+			s.tmux = func(_ context.Context, _, _ string, args ...string) (string, error) {
+				if len(args) == 0 {
+					return "", nil
+				}
+				switch args[0] {
+				case "display-message":
+					if args[len(args)-1] == "#{pane_in_mode}" {
+						return "0", nil
+					}
+					return "%1 100", nil
+				case "send-keys":
+					for _, a := range args {
+						if a == "Enter" {
+							sentEnter = true
+						}
+					}
+					return "", nil
+				case "capture-pane":
+					hasE := false
+					for _, a := range args {
+						if a == "-e" {
+							hasE = true
+						}
+					}
+					if !sentEnter {
+						if hasE {
+							return tc.idleScreen, nil
+						}
+						return tc.submittedPlain, nil
+					}
+					if hasE {
+						return submittedWithDim, nil
+					}
+					return tc.submittedPlain, nil
+				}
+				return "", nil
+			}
+
+			if got := s.providerWake(ctx, target, grokTestNotice); got != accepted() {
+				t.Fatalf("providerWake with dimmed %s after Enter: got %+v, want accepted", tc.name, got)
+			}
+		})
 	}
 }
 

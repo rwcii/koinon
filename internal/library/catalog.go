@@ -273,7 +273,7 @@ func build(source, permissions fs.FS, runner, reportCheck, reporter []byte, rele
 		Ownership string    `json:"ownership"`
 		Commands  []Command `json:"commands"`
 	}{"Generated ownership marker: custom commands, colliding names and symbolic links stay as they are. The listed commands are the catalog's targets; removal takes only owned wrappers.", commands})
-	guidance := []byte("<!-- koinon:catalog-guidance -->\nRun `koinon guide --agent FAMILY` for how this session works with the other agents through Koinon. library_list and library_read show Koinon's skills, setup items and recommended permissions.\n" +
+	guidance := []byte("<!-- koinon:catalog-guidance -->\nRun `koinon guide --agent FAMILY` for how this session works with the other agents through Koinon. Read recommended permissions with `koinon guide --agent FAMILY --section family`. library_list and library_read show Koinon's skills and setup items.\n" +
 		"Put each question or request for the maintainer on the decision board with decision_create at once, then continue the work that does not wait (PDR 005, Decision 5).\n" +
 		// The sentence states the approval in an instruction file, which Codex's command
 		// reviewer trusts and its tool outputs are not (PDR 005, Decision 3; #824).

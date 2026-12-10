@@ -42,7 +42,7 @@ func TestDecisionCommandsOfTheDeepSeekGuide(t *testing.T) {
 		t.Fatal(err)
 	}
 	var guide bytes.Buffer
-	if err := setup.Guide("deepseek", &guide); err != nil {
+	if err := setup.GuideSection("deepseek", "family", &guide); err != nil {
 		t.Fatal(err)
 	}
 	deadline := strconv.FormatInt(time.Now().Unix()+600, 10)

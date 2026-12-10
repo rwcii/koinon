@@ -5,6 +5,111 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+## 2026-12-10 — Daemon CPU, token-load budgets, monitor flexibility, and Grok 2.0.15+ identity
+
+v0.13.11 delivers Chunks 07–08 of the unattended-agents sprint alongside push-monitor
+flexibility, coordinator prompt rejection, and Grok 2.0.15+ unified (`agent-host`) MCP
+caller identity and pane wake/dialog fixes (#915, #928, #931, #959, #980, #981, #986,
+#987, #991, #1002). The store stays on schema 43.
+
+- Added Grok 2.0.15+ unified (`agent-host`) native MCP caller identity support (#1002,
+  ADR 001 Decision 1): `koinon mcp` recognizes `xai-grok-agent-host.cjs` under a verified
+  Grok terminal ancestor (refusing plain `Cursor` clients per ADR 001 Decision 1 and
+  `grok agent leader` per PDR 001 Decision 1), pins the host and `agent-host` start times
+  against PID reuse, resolves the session ID from owner-checked
+  `GROK_HOME`/`$HOME/.grok/active_sessions.json` (`pid_start` format checked on Linux Grok
+  1.0.106, provisional on Grok 2.0.15 / macOS) or, when that file is absent (or no
+  absolute `GROK_HOME`/`HOME` is set), the Grok ancestor's `--session-id` argument, and
+  recovers stripped `KOINON_STATE_DIR` + `KOINON_DAEMON_ADDRESS` (as a paired ancestor
+  env), `KOINON_LAUNCH_ID`, `GROK_HOME`, `TMUX`, and `TMUX_PANE` from the verified
+  ancestor chain.
+- The default `koinon guide --agent FAMILY` prints a short core. Read a topic with
+  `--section NAME` (`tools`, `decisions`, `participants`, `naming`, `agents`, `monitors`,
+  `team`, `computers`, `skills`, `family`, `review-checkouts` or `managed-cycle`).
+  The family section is the startup steps and recommended permissions. Review checkouts
+  are `--section review-checkouts`. The initialize instructions name `--section family`,
+  `--section skills` and `--section managed-cycle`. MCP tool descriptions are shorter.
+  The card form stays on `decision_create` and `decision_edit`. Install already writes
+  each skill once, as `koinon-NAME`, and this change does not alter that writer. The
+  repository does not commit `.claude/skills`, `.agents/skills` or `.codex/skills`
+  (PDR 008, Decision 6). A session here runs the installed `koinon-NAME` procedure.
+  The repository's OpenCode commands load that installed entry. A description
+  that contains the load phrase is kept. The catalog item
+  `setup.opencode-commands` still loads the bare name. The contributor check
+  rejects a committed discovery symlink and allows a project skill directory.
+  `setup.discovery-links` still describes those links for a project that uses them as
+  its only listing. The pickup skill stays within 8 KiB. It no longer says
+  what the 20,000-token count includes, no longer says to use a byte ceiling when tokens
+  cannot be measured, and holds transcripts, rather than work files, until after the
+  report (WDR 005 Decision 2). The catalog `setup.guidance` block now
+  points at `--section family` and no longer lists recommended permissions among what
+  `library_list` and `library_read` show (sprint chunk 08, #915). A project that adopted
+  the earlier block sees `setup.guidance` as `outdated` or `edited` until it applies the
+  new block (PDR 008, the state query reports present, missing, outdated or edited).
+  An adopted skill copy from before this change that tells a session to read the whole
+  guide now receives the core from that command. `library_state` reports that copy
+  outdated until the project applies the new text.
+  A setup with no broader `koinon` prefix is offered an Antigravity regex
+  for those section names. An existing `command(koinon guide --agent agy)` covers that
+  regex, so an upgrade that already has the literal does not add a second rule. OpenCode
+  is offered `koinon guide --agent opencode --section *`. Each DeepSeek section command
+  is listed for the person to approve (PDR 003 Decision 4). A test keeps the fixed
+  session text, including the family section, at 60% of the sprint base and one managed
+  cycle at 75% (#915).
+- Updated `skill.coordinate` so coordinators actively reject unauthorized or out-of-role peer permission prompts in the pane (with brief feedback when supported) instead of leaving blocking modals hanging unanswered (#980, PDR 002 Decision 5).
+- Grok pane wakes now also treat italic 256-color gray (`\x1b[3m\x1b[38;5;244m`) ghost suggestions under `Tab/→:accept suggestion` (without `Enter:send`/`Enter:queue`) as an empty input box during both idle checks and post-Enter submission confirmation (#981, PDR 002 Decision 1).
+- Grok dialog detection (`grokDialog`) now matches wrapped select footers on narrow panes (scanning up to four trailing non-empty lines before the `┃` box) and hyphenated `L-H:select` ranges so `permission_prompt` alerts still fire on 80-column terminals (#991, PDR 002 Decision 5).
+- Grok pane wakes now treat Grok Build's dimmed (SGR-2) `Build anything` composer placeholder (when neither `Enter:send` nor `Enter:queue` is shown) as an empty input box instead of deferring with `receiver_busy`, and post-Enter submission confirmation captures ANSI attributes (`-e -J`) so a dimmed `Build anything` placeholder or dimmed `#932` ghost suggestion left in the box after Enter confirms as `notified` instead of `pane_submission_unconfirmed` (#986).
+- Push monitors now support selectable alert types (`kinds` on `monitor` start / `--kinds` on `koinon monitor team|pr start`), cross-repository named members on the same computer, accepting known participant addresses that no active session holds instead of refusing with `unknown_member`, naming the member's repository as `, repo NAME` in alert text, and delivering `permission_prompt` / `limit_or_model_dialog` alerts during active managed context cycles (#987, PDR 002 Decision 5).
+- Reduced idle daemon CPU and database work (#959, #928, #931): the wake loop and managed
+  context-cycle controller now wake immediately on write-path signals with a 60 s idle
+  fallback tick (and 5-minute cycle trim) instead of polling every second; the team pane
+  watcher skips SQLite when no team monitor is subscribed, throttles tmux fallback screen
+  capture for hook-reporting families (`claude`) from 5 s to 60 s (keeping hook-first
+  delivery immediate and forcing a next-tick capture on hook-only alerts, while fallback-only
+  Claude alerts run at the 60 s cadence: 60–120 s for unsent input and up to 60 s for
+  fallback limit/unchanged-output checks), and caches pane host proofs for 60 s between ticks;
+  `koinon mcp` caches unchanged Claude registry records (keyed by device, inode, size, and
+  mtime older than 2 s) and skips redundant ticks for non-polled families; and the dashboard Sessions
+  page batches `contextCycleProbe`, OpenCode launch targets, DeepSeek `adapter_pin`, and
+  `CycleDialogOf` reads so a 50-row and a 100-row mixed-family page (with 10%
+  `waiting_prompt` rows) execute the same fixed number of database reads (16).
+
+To upgrade from v0.13.10:
+
+1. Stop the daemon and make a [private schema 43 backup](docs/INSTALL.md#back-up-the-schema-in-use-before-upgrading)
+   of the entire state directory while it is stopped.
+2. With Homebrew, run `brew update` and `brew upgrade koinon`. If a service manager runs
+   your downloaded binary, run [the new binary's install command](docs/INSTALL.md#upgrade-the-go-runtime)
+   with the same prefix and state directory. For a manually managed daemon, use the new
+   binary with your existing startup command in the next step.
+3. Start the new daemon. After a Homebrew upgrade, run `koinon install` for a user service
+   or `$(brew --prefix)/bin/koinon install --system` for a macOS system service. Repeat
+   the existing installation options, including any custom `--prefix` or `--state-dir`.
+   A manually managed daemon starts with your usual `koinon serve` command using the new
+   binary and the same state directory. Both `koinon install` and daemon startup refresh
+   the installed `koinon-NAME` skill entries (#915, #980).
+4. Run `koinon status` and confirm v0.13.11 and schema 43. Run `koinon install --plan` to
+   check for remaining setup steps. Use the same state directory if it is customized.
+5. Run `koinon setup agy` or `koinon setup opencode` if you want the updated `--section`
+   guide permission rules for Antigravity or OpenCode (#915). For DeepSeek, read
+   `koinon guide --agent deepseek --section family` to review and individually approve the
+   `--section` commands (PDR 003 Decision 4).
+
+Upgrade notes:
+
+- v0.13.11 keeps schema 43. To roll back to v0.13.10, follow the
+  [restore steps](docs/INSTALL.md#restore-the-pre-upgrade-backup) with the schema 43 backup.
+- The restart ends local dashboard logins. Log in again with the Koinon password or run
+  `koinon dashboard` for a one-time link. Remote sign-ins keep the rest of their fixed
+  48-hour window.
+- Running `koinon mcp` servers pick up the new binary. Claude Code and OpenCode read the
+  updated tool catalog. Restart Codex, Antigravity, and Grok sessions to pick up the shorter
+  tool descriptions and Grok 2.0.15+ `agent-host` identity support.
+- After a daemon restart, coordinators can check restored subscriptions with the `monitor`
+  tool (action `list`) or `koinon monitor list --as FAMILY:ID` and subscribe again if one is
+  missing.
+
 ## 2026-12-08 — Unattended agents: board hooks, Grok reliability, sub-agent safety, and card checks
 
 v0.13.10 delivers Chunks 01–06 of the unattended-agents sprint: board-first question hooks

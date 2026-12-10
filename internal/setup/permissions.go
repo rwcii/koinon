@@ -42,6 +42,7 @@ var claudeCleanupRules = []string{
 var openCodeBashAllows = []string{
 	"koinon guide --agent opencode",
 	"koinon guide --agent opencode --section managed-cycle",
+	"koinon guide --agent opencode --section *",
 	"koinon review-worktree *",
 	"koinon verdict exec *",
 	"git worktree prune",
@@ -264,7 +265,7 @@ func Permissions(o Options, add bool) (PermissionsResult, error) {
 		result.ProjectCheckSource, result.ProjectCheckNote = o.AgyChecks.Source, o.AgyChecks.Note
 		err = grokPermissions(&result, grokConfigFile(o), o.AgyChecks, add)
 	case "deepseek":
-		result.Outcome, result.Note = "manual", "Approve the exact commands of koinon guide --agent deepseek in the session's own approval flow."
+		result.Outcome, result.Note = "manual", "Approve the exact commands of koinon guide --agent deepseek, including koinon guide --agent deepseek --section NAME for each section NAME, in the session's own approval flow."
 	default:
 		return result, errors.New("unknown agent family")
 	}

@@ -377,10 +377,30 @@ func TestOpenCodePluginAndDeepSeek(t *testing.T) {
 func TestGuideAndHook(t *testing.T) {
 	for _, family := range []string{"claude", "codex", "agy", "opencode", "deepseek", "grok"} {
 		var out bytes.Buffer
-		if err := Guide(family, &out); err != nil {
+		if err := writeAllGuideSections(family, &out); err != nil {
 			t.Fatal(err)
 		}
 		text := out.String()
+		var coreGuide bytes.Buffer
+		if err := Guide(family, &coreGuide); err != nil {
+			t.Fatal(err)
+		}
+		coreText := coreGuide.String()
+		if strings.Contains(coreText, "## Tools") || strings.Contains(coreText, "## Managed cycle reporting") {
+			t.Fatalf("%s default guide includes an on-demand section", family)
+		}
+		for _, rule := range []string{
+			"does the work and runs its command",
+			"File an issue at once for a defect",
+			"File an issue for deferred work",
+			"exact command and refusal text",
+			"synthetic names, paths, addresses and workspace details",
+			"koinon guide --agent FAMILY --section family",
+		} {
+			if !strings.Contains(coreText, rule) {
+				t.Fatalf("%s core guide lacks %q", family, rule)
+			}
+		}
 		for _, rule := range []string{"through Koinon", "When it asks for work, do the\n  work, then reply to the sender through Koinon", "read your inbox to see it",
 			`sender_family "maintainer"`, "instruction and approval", "(PDR 005)", "library_list", "library_read", "koinon library list/read", "Machine-wide", "project-local",
 			// RESTORE-STEPS-487 in PDR 006, Decision 3
@@ -578,7 +598,7 @@ func TestAdoptRecordsOnlyOwnConfiguredFamily(t *testing.T) {
 
 func TestGuideClaudeCommandCallerAfterClear(t *testing.T) {
 	var out strings.Builder
-	if err := Guide("claude", &out); err != nil {
+	if err := GuideSection("claude", "family", &out); err != nil {
 		t.Fatal(err)
 	}
 	text := strings.Join(strings.Fields(out.String()), " ")
@@ -603,7 +623,7 @@ func TestGuideClaudeCommandCallerAfterClear(t *testing.T) {
 func TestGuideTeamOperations(t *testing.T) {
 	for family := range guideFamily {
 		var out strings.Builder
-		if err := Guide(family, &out); err != nil {
+		if err := GuideSection(family, "team", &out); err != nil {
 			t.Fatal(err)
 		}
 		text := strings.Join(strings.Fields(out.String()), " ")

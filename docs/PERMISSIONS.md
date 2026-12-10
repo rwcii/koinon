@@ -6,6 +6,9 @@ at the terminal accepts them (see "Adding the rules at install" below). To merge
 add the examples to the existing settings and keep the other entries.
 
 Use the **installed** `koinon guide --agent FAMILY` at startup and after a manual reset.
+That command prints the core. Also read `koinon guide --agent FAMILY --section family`
+for that family's startup steps and recommended permissions. Read another topic with
+`--section NAME`.
 After a managed reset, use `--section managed-cycle` for pickup. The installed guide
 matches the installed binary, and an upgrade brings a checkout's changes to it (WDR 002, Decision 4).
 
@@ -422,6 +425,7 @@ In `~/.gemini/antigravity-cli/settings.json`, merge:
       "mcp(koinon/*)",
       "command(koinon guide --agent agy)",
       "command(koinon guide --agent agy --section managed-cycle)",
+      "command(regex:^koinon\\x20guide\\x20--agent\\x20agy\\x20--section\\x20(tools|decisions|participants|naming|agents|monitors|team|computers|skills|family|review-checkouts|managed-cycle)$)",
       "command(regex:^koinon\\x20verdict\\x20exec\\x20--reference\\x20[A-Za-z0-9-]{1,32}\\x20--(\\x20[A-Za-z0-9_./:=-]+)+$)",
       "command(git worktree prune)",
       "command(git worktree list)",
@@ -435,8 +439,8 @@ In `~/.gemini/antigravity-cli/settings.json`, merge:
 }
 ```
 
-An individual tool entry is `mcp(koinon/inbox)`. The literal command rules list the
-full guide and the managed-cycle section. The anchored rule covers approved-card execution.
+An individual tool entry is `mcp(koinon/inbox)`. The allow list includes the core guide,
+each guide section and the managed-cycle section. The anchored rule covers approved-card execution.
 The other allow entries cover managed review checkout cleanup. The CLI settings
 location differs from Koinon's default Stop-hook customization
 root, `~/.gemini/config`; put this example in the CLI settings file.
@@ -469,7 +473,7 @@ paths with other characters. The allow rules do not cover a path with a single q
 line break. See the review checkout workflow in [Usage](USAGE.md#review-checkouts).
 
 To opt into review-session permissions, copy the Session-only review permissions JSON
-from `koinon guide --agent agy` to a private settings file and load it with `--settings`.
+from `koinon guide --agent agy --section review-checkouts` to a private settings file and load it with `--settings`.
 The JSON includes all four scoped allows and six deny prefixes. The prefixes deny every
 `git -C DIR ...` and raw `git diff` call in that session, including read-only comparisons
 and `git diff --check`. Use `git show`, `git diff-tree` or a saved diff from the workspace. See
@@ -570,6 +574,7 @@ In `$XDG_CONFIG_HOME/opencode/opencode.json` (default
     "bash": {
       "koinon guide --agent opencode": "allow",
       "koinon guide --agent opencode --section managed-cycle": "allow",
+      "koinon guide --agent opencode --section *": "allow",
       "koinon review-worktree *": "allow",
       "koinon verdict exec *": "allow",
       "git worktree prune": "allow",
@@ -682,6 +687,18 @@ DeepSeek uses explicit native-session commands. Run them with the session's own
 
 ```sh
 koinon guide --agent deepseek
+koinon guide --agent deepseek --section tools
+koinon guide --agent deepseek --section decisions
+koinon guide --agent deepseek --section participants
+koinon guide --agent deepseek --section naming
+koinon guide --agent deepseek --section agents
+koinon guide --agent deepseek --section monitors
+koinon guide --agent deepseek --section team
+koinon guide --agent deepseek --section computers
+koinon guide --agent deepseek --section skills
+koinon guide --agent deepseek --section family
+koinon guide --agent deepseek --section review-checkouts
+koinon guide --agent deepseek --section managed-cycle
 koinon register --as "deepseek:$DSH_SESSION_ID"
 koinon peers --as "deepseek:$DSH_SESSION_ID"
 koinon peer-status --as "deepseek:$DSH_SESSION_ID" NAME

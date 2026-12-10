@@ -3,7 +3,7 @@ adr: "001"
 title: "Native Identity and Local Runtime Trust"
 status: draft
 created: "2026-10-12"
-updated: "2026-12-07"
+updated: "2026-12-09"
 parent_adr: ""
 authors:
   - "Robert Capps"
@@ -98,8 +98,11 @@ Koinon currently takes the calling session from the agent's own per-call source,
 arguments: Codex `_meta.threadId` (client named `codex…`), Antigravity
 `_meta["antigravity.google/conversation_id"]`, Claude `CLAUDE_CODE_SESSION_ID` (client
 `claude-code` whose process is the server's parent), the OpenCode plugin's `koinon_session`
-argument (client `opencode` only) and Grok `GROK_SESSION_ID` (client `grok-shell-koinon` whose
-parent is a Grok terminal process, not Grok's leader; #254). A call whose arguments hold `caller`, `family`, `id`, `as`,
+argument (client `opencode` only), Grok `GROK_SESSION_ID` (client `grok-shell-koinon` whose
+parent is a Grok terminal process, not Grok's leader; #254), and Grok 2.0.15+ unified
+`agent-host` (`active_sessions.json` or `--session-id` under a verified Grok terminal ancestor
+when `clientInfo.name` is `Cursor` and the parent is `xai-grok-agent-host.cjs`, walking up to
+four ancestors through optional `grok-agent-host-supervisor` processes; #1002). A call whose arguments hold `caller`, `family`, `id`, `as`,
 `session` or `session_id` is refused with `identity_unavailable`. DeepSeek has no MCP identity
 source yet and uses the `koinon` commands with `--as`.
 
@@ -146,6 +149,69 @@ session that made the call, and it stops no work." Without the refusal, a call c
 identity, and an agent could read another session's inbox or send as that session. Scope: this refusal; the code does not
 change. The Grok leader-mode refusal is PDR 001 (Decision 1).
 
+**Grok 2.0.15+ unified (`agent-host`) native identity and stripped-environment recovery (#1002 — agents' design).**
+
+- **Status and source:** Proposed (draft ADR; agents' design for field bug `#1002` under ADR 001
+  Requirement 1 and WDR 001 Decision 2; ships with `#1002` before a separate record-confirmation
+  verdict and stays open to the Review-when condition below).
+- **Context:** Field bug `#1002` (observed 2026-12-09 against Grok Build 2.0.15 `[unified]` /
+  `agent-host` under Koinon `v0.13.10`): `koinon mcp` is spawned by `xai-grok-agent-host.cjs`
+  (with `--grok-host-server`, `--hosted-mcp-routing`, or
+  `GROK_AGENT_HOST_HOST_APP_NAME=grok-build-tui`, optionally under a
+  `grok-agent-host-supervisor` process under `grok`), initializes MCP with
+  `clientInfo.name = "Cursor"`, does not set `GROK_SESSION_ID`, and strips `KOINON_*`, `TMUX`,
+  `TMUX_PANE`, and `GROK_HOME`, returning `identity_unavailable` on every MCP call. Question:
+  how should `koinon mcp` identify unified Grok sessions without weakening ADR 001 Requirement 1?
+  Options considered were trusting `clientInfo.name = "Cursor"` on its own (rejected: any Cursor
+  process could impersonate Grok) or verifying the `agent-host` and Grok terminal ancestry,
+  pinning the host and parent process start times, and resolving the session ID from
+  owner-checked `active_sessions.json` (or `--session-id` when that file is absent).
+- **Decision:** Accept `clientInfo.name = "Cursor"` as Grok only when the direct parent is
+  `xai-grok-agent-host.cjs` (with `--grok-host-server`, `--hosted-mcp-routing`, or
+  `GROK_AGENT_HOST_HOST_APP_NAME=grok-build-tui`) and walking at most four ancestors (bounded
+  against process-table cycles) through optional `grok-agent-host-supervisor` processes
+  (matching executable basename `grok-agent-host-supervisor` or any argument containing
+  `grok-agent-host-supervisor`) reaches a `platform.GrokExecutable` process (still refusing
+  `agent leader` with `grok_leader_mode`, PDR 001 Decision 1). Pin both the Grok host's and
+  `agent-host` parent's `platform.ProcessStart` at `initialize` (carrying both across binary
+  replacement in `resumeState`) and refuse `grokSessionID` and `hostEnv` if `ProcessStart`
+  fails or changes (preventing PID-reuse impersonation under ADR 001 Requirement 1). Before
+  `initialize`, `koinon mcp` uses that same verified ancestry to recover `KOINON_STATE_DIR` and
+  `KOINON_DAEMON_ADDRESS` as a pair from the same ancestor into the process environment
+  (unsetting any pre-existing `KOINON_DAEMON_ADDRESS` if the ancestor sets only
+  `KOINON_STATE_DIR`), keeping `core.DaemonAddress`'s state-directory pairing check and
+  recorded-port following (#549). Once `initialize` confirms `clientInfo.name = "Cursor"` under
+  verified `agent-host`/Grok ancestry (`grokUnified`), `koinon mcp` ignores any `GROK_SESSION_ID`
+  in its environment (which in unified mode could only have been inherited from an outer session)
+  and resolves the session ID from owner-checked (`platform.OpenOwned`, capped at 1 MiB to bound
+  memory) `active_sessions.json` under `GROK_HOME` (or `$HOME/.grok`) — matching `pid` and
+  requiring any non-null `pid_start` to parse as an integer matching the pinned host's
+  `platform.ProcessStart`. When `active_sessions.json` exists, unreadable files, `ProcessStart`
+  errors, missing PID rows, mismatched/non-integer `pid_start` values, and ambiguous multi-ID
+  matches all refuse with `identity_unavailable` as a technical invariant under ADR 001
+  Requirement 1 rather than falling back to launch-time `--session-id` (which could attribute
+  calls to a stale pre-`/clear` session). Only when `active_sessions.json` does not exist (or
+  neither `GROK_HOME` nor `HOME` yields an absolute directory) does it fall back to the Grok
+  ancestor's `--session-id` argument. It also recovers stripped `KOINON_LAUNCH_ID`, `GROK_HOME`,
+  `TMUX`, and `TMUX_PANE` from the `agent-host` or Grok ancestor and proves the tmux pane against
+  the Grok host PID.
+- **Reason and scope:** Restores MCP caller identity, launch registration, and tmux pane
+  attribution for Grok 2.0.15+ unified `agent-host` sessions without weakening ADR 001
+  Requirement 1 for plain `Cursor` clients, PID reuse, or `grok agent leader`. Covers `Cursor`
+  clients under verified `xai-grok-agent-host.cjs` + Grok terminal hosts on Linux (`active_sessions.json`
+  array schema and `/proc/<pid>/stat` field-22 `pid_start` checked live on Linux Grok 1.0.106 on
+  2026-12-09) and provisionally on Grok 2.0.15 / macOS; does not cover plain `Cursor` clients,
+  non-Grok hosts, or leader mode. Live verification on a Grok 2.0.15 unified host and macOS
+  `pid_start` units is named in `#1002` (assigned to `agy-koinon`, WDR 006 Decision 3).
+  Implementation files: `internal/mcp/identity.go`,
+  `internal/mcp/server.go`, `internal/mcp/replace.go`, `internal/mcp/tools.go`,
+  `internal/mcp/observe.go`, `internal/mcp/terminal_name.go`, `internal/mcp/grok_unified_test.go`,
+  `cmd/koinon/main.go`, `cmd/koinon/main_test.go`, `internal/setup/guide.go`, `docs/INSTALL.md`,
+  `PROTOCOL.md`, `CHANGELOG.md`, PDR 001 Decision 2, and ADR 001 Decision 1.
+- **Review when:** Live verification on a Grok 2.0.15 unified host (and macOS `pid_start` units)
+  shows different `agent-host` flags/ancestry or a macOS `pid_start` unit that differs from
+  `platform.ProcessStart` (microseconds since epoch).
+
 ### Alternatives Considered
 
 | Alternative | Description | Why Rejected |
@@ -154,6 +220,7 @@ change. The Grok leader-mode refusal is PDR 001 (Decision 1).
 | Environment of the MCP server | Read identity from the server's variables | One server can serve several sessions; Codex removes variables from MCP servers |
 | Shared Codex app-server | Let launched Codex join the user's daemon | Its MCP servers lose `TMUX` and the launch ID and report the daemon's pane |
 | Edit `config.toml` | Write `--no-daemon` or the variable list into the Codex configuration | Changes every Codex session of the user, not only launched ones |
+| Trust `Cursor` client name alone (#1002) | Accept `clientInfo.name = "Cursor"` as Grok without checking `agent-host` and Grok ancestry | Any plain Cursor process could impersonate a Grok session |
 
 ### Rationale
 
@@ -488,3 +555,4 @@ agent.
 | 2026-11-13 | Decision 2: the link listener takes messages of paired computers; the outbox and streams are in the private store (#670 chunk 03). |
 | 2026-12-07 | Decision 1: record read-only owner-checked sub-agent lookups in Antigravity `conversation_summaries.db` and OpenCode `opencode.db` (#934, #935; 2026-12-06 sprint scope decision, PDR 001 Decision 2). |
 | 2026-12-07 | Decision 3: record Robert Capps's decision-board approval amending Grok's content-free wake notice wording (#953). |
+| 2026-12-09 | Decision 1: record agents' design for Grok 2.0.15+ unified `agent-host` (`xai-grok-agent-host.cjs` under verified Grok terminal ancestor) identity with pinned host/parent start times, owner-checked `GROK_HOME`/`active_sessions.json` (`pid_start` checked on Linux Grok 1.0.106) and `--session-id` lookup, and stripped `KOINON_*`/`GROK_HOME`/`TMUX*` ancestor recovery (#1002). |

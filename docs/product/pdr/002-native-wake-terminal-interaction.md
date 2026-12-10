@@ -3,7 +3,7 @@ pdr: "002"
 title: "Native Wake and Terminal Interaction"
 status: draft
 created: "2026-10-12"
-updated: "2026-12-07"
+updated: "2026-12-09"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -99,8 +99,8 @@ invariants (ADR 001).
 Koinon currently wakes an agent with a content-free notice (ADR 001, Decision 3): "Koinon inbox
 FAMILY:ID has waiting sequence range FIRST-LAST. Read your Koinon inbox." (For Grok targets,
 ADR 001 Decision 3 approves ending with "Read your Koinon inbox and do the work that its
-messages ask for.", #953.) A daemon worker checks for due
-inboxes once per second and uses one adapter per family:
+messages ask for.", #953.) A daemon worker checks for due inboxes and uses one adapter per
+family:
 
 | Family | Channel | Busy handling |
 | --- | --- | --- |
@@ -175,7 +175,9 @@ sends an `unsent_input` alert to subscribed team monitors (#932). `delivery` sho
   1. **Dimmed ghost-suggestion idle check:** `grokIdle` captures the pane with ANSI attributes
      (`capture-pane -p -e`) and treats a dimmed (SGR-2) ghost suggestion under
      `Tab/→:accept suggestion` (with no `Enter:send` or `Enter:queue`) as an empty box unless
-     the box holds Koinon's own wake notice; undimmed text is always treated as a draft.
+     the box holds Koinon's own wake notice; text without a qualifying style is always treated
+     as a draft. (Extended to post-Enter submit confirmation in `wakeGrok` by #986, and amended
+     by #981 below so italic 256-color gray ghost suggestions also count as empty.)
   2. **Failed adapter delivery recording:** `deliverWake`, `submitWake`, and `recordWake` in
      `internal/core/wake.go` accept `failed` adapter results, record `delivery_reason`, clear
      `wake_next_at` (matching `failUnhandledQuery` so automatic wakes stop until the
@@ -183,6 +185,62 @@ sends an `unsent_input` alert to subscribed team monitors (#932). `delivery` sho
      at least one row was updated. Scope is `internal/core/wake_grok.go` and
      `internal/core/wake.go` (including `failed` adapter recording for any family that returns
      it).
+
+**Grok Build `Build anything` idle placeholder check (#986 — agents' design).**
+
+- **Status and source:** In force. No maintainer decision found; agents' design for bug #986
+  observed during the 2026-12-06 sprint.
+- **Design and reason:** Grok Build shows a dimmed (SGR-2) `Build anything` placeholder in an
+  empty composer without `Tab/→:accept suggestion`, `Enter:send`, or `Enter:queue` in the
+  footer (#986). Options considered were requiring specific extra footer hints (such as
+  `Ctrl+e:expand thinking` or `Space:prompt`, which vary by screen state), accepting undimmed
+  `Build anything` without native evidence, or treating an exact dimmed SGR-2 `Build anything`
+  placeholder with neither `Enter:send` nor `Enter:queue` (and not a Koinon wake notice) as
+  empty. Scoping recognition to the observed dimmed placeholder without a submit bar fixes the
+  `receiver_busy` stalls while keeping undimmed `Build anything` text treated as a draft. Post-Enter submit
+  confirmation (`wakeGrok`) also captures with `-p -e -J`, extending both the dimmed
+  `Build anything` placeholder rule and the #932 dimmed ghost-suggestion rule to post-Enter
+  confirmation so delivery records `notified` instead of `pane_submission_unconfirmed` when
+  either dimmed text appears in the empty composer after Enter. Scope is pane wakes only
+  (`internal/core/wake_grok.go`, `internal/core/wake_grok_test.go`, `PROTOCOL.md`, and
+  `CHANGELOG.md`); managed context cycles (`internal/core/cycle_grok.go`) inspect plain
+  `codexScreen` lines without SGR attributes and are unchanged.
+
+**Grok italic 256-color gray ghost-suggestion placeholder check (#981 — agents' design).**
+
+- **Status and source:** In force. No maintainer decision found; agents' design for field bug
+  #981 (observed in live Grok Build sessions on 2026-12-08 where empty input boxes rendered
+  ghost suggestions with `\x1b[3m\x1b[38;5;244m` instead of SGR-2 dim).
+- **Design and reason:** Options considered were changing the shared Codex `sgrDim` helper in
+  `internal/core/sgr.go` (risking unintended changes to Codex's SGR-2-only placeholder check
+  and #371 extended-color tests) or adding a Grok-only SGR parser (`grokSgrText`) in
+  `internal/core/wake_grok.go` that tracks SGR-2 dim and italic (`3`) combined with 256-color
+  gray foreground (`38;5;244`) separately, applying italic-gray recognition only to ghost
+  suggestions under `Tab/→:accept suggestion` (with neither `Enter:send` nor `Enter:queue`)
+  while keeping the #986 `Build anything` placeholder check strictly SGR-2 dim. Keeping the
+  rule Grok-specific and scoped behind the suggestion footer preserves Codex's SGR-2 rule and
+  the #986 placeholder guard, keeps italic-only, gray-only, and unstyled text treated as
+  drafts, and fixes `receiver_busy` stalls and post-Enter confirmation for Grok's italic gray
+  ghost suggestions. Scope is Grok pane wakes only
+  (`internal/core/wake_grok.go`, `internal/core/wake_grok_test.go`, `PROTOCOL.md`, and
+  `CHANGELOG.md`); Codex (`internal/core/sgr.go`) and managed context cycles are unchanged.
+
+**Signal-driven wake loop with 60-second idle fallback (#959 — agents' design).**
+
+- **Status and source:** No maintainer decision found. Agents' design within the 2026-12-06
+  sprint Cost scope (`docs/sprints/2026-12-06-unattended-agents/decision.md`, Acceptance 7;
+  `docs/sprints/2026-12-06-unattended-agents/definition-of-done.md`, Cost; `chunks/07-cpu.md`).
+- **Design and reason:** The options considered were keeping the unconditional 1-second poll,
+  removing the fallback timer entirely, or signalling on write-path commits with a slow idle
+  fallback. Keeping a 1-second poll burned idle CPU parsing SQLite queries on every tick;
+  removing the fallback risked missing a wake if a signal were dropped or a clock deadline
+  arrived. The worker therefore wakes immediately on message writes (`INSERT`/`UPDATE messages`),
+  session registrations (`Register`), session reactivations or address gains (`Mutate`), and
+  participant holder changes (`chooseHolder`), runs every 1 second while deliverable or
+  notice-exhausted unhandled wakes are
+  pending or after an error, and falls back to every 60 seconds when idle. Scope is
+  `internal/core/wake.go`, `internal/core/storage.go`, `internal/core/store.go` (`Register`,
+  `Mutate`), and `internal/core/participants.go` (`chooseHolder`).
 
 **Codex pane wakes without Enter (#849).**
 
@@ -529,6 +587,38 @@ A cycled agent resumes with its participant address, claims and handoff.
      fallback for families whose hooks do not report permission waits (`agy`, `codex`,
      `grok`, `opencode`, `deepseek`) and for usage-limit/model dialogs, debounced unsent
      input, and unchanged busy output (`unchanged_output`).
+     - **Status and source (hook-family fallback capture throttling, #959 — agents' design):**
+       No maintainer decision found. Agents' design within the 2026-12-06 sprint Cost scope
+       (`docs/sprints/2026-12-06-unattended-agents/decision.md`, Acceptance 7;
+       `docs/sprints/2026-12-06-unattended-agents/definition-of-done.md`, Cost;
+       `chunks/07-cpu.md`).
+     - **Design and reason:** The options considered were keeping 5-second `tmux capture-pane`
+       polls for Claude panes, skipping pane capture entirely for hook-reporting families, or
+       throttling periodic fallback capture to 60 seconds while keeping hook-first delivery
+       immediate. Keeping 5-second captures kept unnecessary tmux forks running on idle Claude
+       sessions, while skipping capture entirely would disable fallback unsent-input,
+       limit-dialog, and unchanged-output detection. Periodic fallback capture for
+       hook-reporting families (`claude`) therefore runs every 60 seconds instead of every
+       5 seconds; hook-first permission and limit alerts remain immediate and clear the
+       fallback timer so the next 5-second tick captures the pane to tie the dialog. The
+       trade-off is higher detection latency for fallback-only Claude alerts (unsent input
+       takes 60–120 seconds across two confirming captures; fallback limit-dialog and
+       unchanged-output checks can lag up to 60 seconds), accepted because Claude's primary
+       waits arrive via hooks. Scope is `internal/core/pane_watch.go`.
+     - **Status and source (60-second pane-proof cache, #959 — agents' design):** No maintainer
+       decision found. Agents' design within the 2026-12-06 sprint Cost scope
+       (`docs/sprints/2026-12-06-unattended-agents/decision.md`, Acceptance 7;
+       `docs/sprints/2026-12-06-unattended-agents/definition-of-done.md`, Cost;
+       `chunks/07-cpu.md`).
+     - **Design and reason:** The options considered were proving the pane via process-table
+       and tmux ancestry walks before every 5-second capture, caching proofs indefinitely for
+       a session's lifetime, or caching a verified proof for 60 seconds (`paneProofCacheTTL`).
+       Re-proving every 5 seconds added repeated process-table scans and tmux queries for idle
+       members, while an unbounded cache risked capturing a reused pane after a host exit. The
+       watcher therefore reuses a verified proof for up to 60 seconds and invalidates it
+       immediately when `hostEnded` reports the host exited (when `hostStart > 0`), when the
+       member's recorded pane/host changes, or when a capture fails. Scope is
+       `internal/core/pane_watch.go`.
   3. Member idle (`busy -> idle`), context-limit threshold crossing (without an active managed
      cycle), and host-side GitHub PR/CI check state transitions (`POST /v1/monitor`, `monitor`
      MCP tool, `koinon monitor`) use the same push-wake pipeline. PR notices use a
@@ -582,6 +672,67 @@ A cycled agent resumes with its participant address, claims and handoff.
   these three, coordinators keep timed checks for PR, idle and context state.” Scope is
   Koinon's monitor API, daemon watcher, Claude Notification hook, and
   `agents/skills/coordinate/SKILL.md`.
+
+**Selectable alert types, cross-repository members, and prompts during managed cycles (#987).**
+
+- **Status:** In force.
+- **Decided by:** Robert Capps. **Date:** 2026-12-08 20:56:03 UTC, terminal (recorded in
+  [issue #987](https://github.com/rwcii/koinon/issues/987#issuecomment-7530998137)).
+- **Context:** A multi-team coordinator on `v0.13.10` reported nuisance, non-actionable
+  `member_idle` wakes for leads waiting between events, which increased token usage when
+  subscribing to team alerts for permission prompts. The options were making `member_idle`
+  opt-in only or making every alert type selectable by the subscribing agent.
+- **Decision:** “all alert types should be selectable by the agent subscribing.”
+  `POST /v1/monitor`, the `monitor` MCP tool, and `koinon monitor` accept optional `kinds`
+  (`--kinds K,...`) on `team` `start` (`permission_prompt`, `limit_or_model_dialog`,
+  `unsent_input`, `unchanged_output`, `member_idle`, `context_limit`) and `pr` `start`
+  (`pr_state`, `pr_checks`, `pr_error`). Omitting `kinds` preserves the existing default
+  (all alert types for that monitor).
+- **Reason and scope:** Lets each coordinator subscribe only to actionable alert types without
+  waking on non-actionable transitions. Scope is `internal/core/monitor.go`,
+  `internal/core/pane_watch.go`, `internal/mcp/tools.go`, `internal/setup/guide.go`,
+  `cmd/koinon/monitor.go`, `cmd/koinon/main.go`, `PROTOCOL.md`, `docs/USAGE.md`, and
+  `agents/skills/coordinate/SKILL.md`.
+- **Agents' design (#987):**
+  - **Status and source:** In force. No maintainer decision found; agents' design for the
+    companion field failures and argument/restore semantics of #987.
+  - **Design and reason:**
+    1. **Cross-repository members and unheld known participant addresses:** When `members` is
+       given on `team` `start`, member lookup resolves active sessions across all repositories on
+       the same computer (empty `members` still defaults to the caller's launch cohort in its own
+       repository), and alert routing delivers to any active subscriber whose roster matches the
+       member and selected that alert kind. If a name matches no active session but matches a
+       known participant address (`names` table) that no active session holds, `team` `start`
+       accepts it as that participant address and watches whichever session next holds it
+       (amending the `#952/#946` active-session-only `unknown_member` rule). Options considered:
+       keep refusing cross-repo or unheld known addresses (which forces coordinators to retry
+       after every peer restart or context cycle), or accept them on `start`; accepting them lets
+       a multi-repo coordinator subscribe once across restarts.
+    2. **Permission and limit dialogs during managed context cycles:** `paneWatchStep` and
+       `ReportHookPaneAlert` continue to deliver `permission_prompt` and `limit_or_model_dialog`
+       alerts while a member has an active managed context cycle (keeping `unsent_input`,
+       `unchanged_output`, and `context_limit` suppressed during the cycle so cycle resets do
+       not emit transient noise). Options considered: suppress all pane alerts during a cycle
+       (which hid handoff permission prompts until the cycle deadline expired), or allow only
+       blocking dialogs; allowing blocking dialogs unblocks handoffs without adding noise.
+    3. **Repository label in alert text:** Team and pane alert headers include `, repo NAME`
+       (`memberRepoLabel` / `formatPaneAlertBody`) so a cross-repository coordinator can tell
+       which repository an alert came from without an extra lookup.
+    4. **Validation of `kinds` (`invalid_request`):** Unknown or duplicate kind names, and
+       passing `kinds` / `--kinds` on actions other than `team` `start` or `pr` `start` (`stop`,
+       `list`, `reset`), are refused as `invalid_request`. Options considered: silently ignore
+       unknown kinds or flags, or refuse them; refusing them mirrors the `#952/#946` `members`
+       argument rules so typos and misapplied flags fail visibly.
+    5. **Downgrade-safe restore (`restoreAlertKinds`):** When restoring a saved subscription row
+       on an older daemon that understands `kinds` (from #987 onward) but does not recognize some
+       newer kind names, restore drops only the unknown kinds and keeps the subscription, dropping
+       the subscription entry only when every saved kind in that entry is unknown. Releases from
+       before #987 do not know `kinds` and ignore/drop that field on rewrite, restoring all alert
+       types. Options considered for releases that understand `kinds`: fall back to all alert
+       kinds when none are recognized (which would silently re-enable alert kinds the subscriber
+       explicitly excluded, such as `member_idle`), refuse daemon startup, or drop only an
+       all-unknown entry; dropping only an all-unknown entry preserves best-effort restore (#941)
+       without violating the subscriber's explicit kind filter.
 
 **Plan deadline-bound delivery and check blocking facts (#900 — agents' design).**
 
@@ -654,7 +805,9 @@ A cycled agent resumes with its participant address, claims and handoff.
   the window. Restore drops a stored bound later than the current time, so a clock
   step does not keep the alert closed after a restart. A delivery does not delete a
   newer bound, so an earlier observation does not send `member_idle` again inside the
-  window. A name must match one active session: `unknown_member` or `ambiguous_member`.
+  window. A name must match one active session: `unknown_member` or `ambiguous_member`
+  (amended by #987 above: a name that matches no active session but matches a known
+  participant address that no active session holds is accepted as that address).
   A repeated name, an empty name, a name longer than 256 bytes, or a name that contains a
   C0 control or DEL is an invalid request, so a malformed name is not stored. Surrounding
   whitespace is removed. The field `members` is accepted only on team start. Reset
@@ -712,6 +865,58 @@ A cycled agent resumes with its participant address, claims and handoff.
 - **Reason and scope:** Grok auto-review dialogs previously went undetected by the team
   monitor. Scope is `internal/core/cycle_grok.go`.
 
+**Grok wrapped dialog footer detection on narrow panes (#991 — agents' design).**
+
+- **Status and source:** In force. No maintainer decision found; agents' design for field bug
+  #991, which reported two separate v0.13.10 misses: a 78-minute missed Grok `permission_prompt`
+  outside a managed cycle on an 80×24 pane with a five-option auto-review dialog, and a separate
+  permission-rule dialog miss on a 230×70 pane during a managed cycle (addressed by #987's
+  managed-cycle alert change). Covered by synthetic layout fixtures in
+  `internal/core/pane_watch_test.go` (no new raw screen capture added under
+  `testdata/grok-screens/`).
+- **Design and reason:** On an 80-column terminal, Grok's select footer wraps onto two or more
+  lines so `L/H:select` is no longer on the last non-empty line. Options considered were scanning
+  the entire screen for `:select` (risking false positives from transcript text) or scanning up
+  to four trailing non-empty lines before the `┃` dialog box and defensively accepting `[/-]`
+  (`L-H:select`, unverified in native captures and covered by synthetic fixtures) in `grokSelect`.
+  Bounding the scan to four trailing lines before `┃` detects wrapped footers on narrow panes
+  while still requiring a contiguous `┃` option box above it.
+  Scope is `internal/core/cycle_grok.go`, `internal/core/pane_watch_test.go`, `PROTOCOL.md`, and
+  `CHANGELOG.md`.
+
+**Coordinator manages all peer permission prompts, including rejecting unauthorized ones (#980).**
+
+- **Status:** In force.
+- **Decided by:** Robert Capps, 2026-12-08 (terminal direction reported via a field coordinator and
+  recorded in the body of GitHub issue #980 by `agy-koinon`) for the scope rule that the
+  coordinator manages all prompts and that the gap be filed as a Koinon defect; the rejection
+  procedure (direct deny key or highlighted reject/deny read-back before Enter, post-key refusal
+  verification, optional feedback text, and reporting in the team report or on the decision
+  board) is agents' design within that rule.
+- **Context:** `agents/skills/coordinate/SKILL.md` Section 2 item 4 previously told the
+  coordinator not to answer a permission prompt outside the member's approved work. In a live
+  2026-12-08 session, leaving an out-of-role permission modal unanswered froze the member's pane
+  and blocked Koinon inbox wake delivery (including the coordinator's correction message) until
+  the maintainer intervened. Robert Capps, 2026-12-08 (relayed in the issue #980 body): "this is a
+  koinon defect, report it to agy-koinon. you are to manage all prompts." The defect was filed as
+  issue #980. Options for implementing "manage all prompts" on unauthorized requests were leaving
+  the modal unanswered while escalating, or actively rejecting the prompt in the pane with the
+  same pre-key read-back and post-key verification guards used for approvals.
+- **Decision:** The coordinator manages all peer permission prompts. For prompts outside the
+  member's approved work (agents' design), the coordinator actively rejects the prompt in the
+  pane using the family's prompt UI (preferring a direct deny key such as Escape or an
+  immediate-select reject digit with no Enter when supported, or selecting the reject/deny
+  option and reading the highlighted option back before Enter for selection-plus-Enter menus,
+  with brief feedback when supported), verifies the family's receipt (the dialog is gone with
+  no tool execution, and a denial or refusal when the UI shows one), messages the member with
+  what was read and why it was rejected, and reports the rejection in the team report or on the
+  decision board.
+- **Reason and scope:** Unblocks the member's pane so Koinon wakes and correction messages can
+  be delivered without maintainer intervention, while keeping the same read-back guard against
+  accidental approval. Scope is `agents/skills/coordinate/SKILL.md`, `agents/skills/README.md`,
+  `.opencode/commands/coordinate.md`, `internal/contributor/coordinate_push_wake_test.go`,
+  `CHANGELOG.md`, and PDR 002 Decision 5.
+
 ---
 
 ## 7. Statements this record does not adopt
@@ -767,3 +972,9 @@ current practice. This record remains a draft.
 | 2026-12-07 | Decision 5: a roster address, and the address in a pane alert, is the one the session holds in its current repository (#952, #946) |
 | 2026-12-07 | Decision 5: a cancelled or busy roster read leaves an older subscription row; a session that cannot be read is still dropped. A maintainer session stays off the roster because the pane watcher already leaves it out (#952, #946) |
 | 2026-12-07 | Decision 1: record Robert Capps's decision-board approval for Grok unsent-wake `Enter`-only retries (up to 3 total attempts) and `C-u` clear, and agents' design for dimmed ghost-suggestion idle checks and `failed` (`pane_wake_unsent`) delivery recording with maintainer notice (#932); cite ADR 001 Decision 3 for Grok wake wording (#953); Decision 5: record `grokDialog` auto-review dialog detection (#954) |
+| 2026-12-08 | Decision 1: record agents' design for wake-worker cadence (message writes, `Register`, `Mutate` reactivation/address gain, `chooseHolder` + 1 s active / 60 s idle fallback, implementing the 2026-12-06 Cost scope); Decision 5: record agents' design for throttling hook-reporting (`claude`) fallback pane capture to 60 s (with 60–120 s unsent-input and up to 60 s fallback latency), next-tick capture on hook-only alerts, and 60 s pane-proof caching (#959) |
+| 2026-12-08 | Decision 5: record Robert Capps's terminal direction that all alert types are selectable by the subscribing agent (`kinds` on `monitor` start), and agents' design for cross-repository named members, accepting known participant addresses that no active session holds (amending #952/#946), `, repo NAME` alert labels, `kinds` `invalid_request` refusals, downgrade-safe restore between `kinds`-aware releases, and `permission_prompt`/`limit_or_model_dialog` alerts during active managed context cycles (#987) |
+| 2026-12-08 | Decision 1: treat Grok Build's dimmed (SGR-2) `Build anything` placeholder (without `Enter:send`/`Enter:queue`) as an empty box in `grokIdle` and capture post-Enter wake confirmation (`wakeGrok`) with `-e -J` (#986, agents' design) |
+| 2026-12-09 | Decision 5: record agents' design for `grokDialog` scanning up to four trailing non-empty lines before the `┃` box and accepting `[/-]` in `grokSelect` so wrapped footers on narrow panes still trigger `permission_prompt` alerts (#991) |
+| 2026-12-09 | Decision 1: record agents' design for Grok-only `grokSgrText` treating italic 256-color gray (`\x1b[3m\x1b[38;5;244m`) ghost suggestions under `Tab/→:accept suggestion` as empty in Grok idle and post-Enter checks while keeping #986 `Build anything` SGR-2-only and Codex `sgrDim` unchanged (#981) |
+| 2026-12-09 | Decision 5: record Robert Capps's 2026-12-08 terminal direction (relayed in #980) that coordinators manage all peer permission prompts, and agents' design for actively rejecting unauthorized prompts with read-back and refusal verification (`agents/skills/coordinate/SKILL.md`) |

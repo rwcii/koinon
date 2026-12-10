@@ -10,11 +10,15 @@ Koinon's procedure source is [WDR 002](https://github.com/rwcii/koinon/blob/deve
 `agents/skills/AGENTS.md` when you edit a canonical skill.
 
 Read the installed runtime's guidance with `koinon guide --agent FAMILY` at startup,
-on manual resume and after a Koinon error. During managed pickup use
+on manual resume and after a Koinon error. That command prints the core. Also read
+`koinon guide --agent FAMILY --section family` for this family's startup steps,
+native identity and recommended permissions. Inbox and acknowledgement are
+`koinon guide --agent FAMILY --section tools`. Working with other agents is
+`koinon guide --agent FAMILY --section agents`. Catalog discovery is
+`koinon guide --agent FAMILY --section skills`. On an older binary, a section
+name is refused; read `koinon guide --agent FAMILY`. During managed pickup use
 `koinon guide --agent FAMILY --section managed-cycle` (WDR 005, Decision 2).
-Use the guide's native identity,
-configured transport, discovery, inbox and
-acknowledgement, work and memory procedures for the maintainer's task. The guide describes the
+The guide describes the
 running installation; an edit to a checkout reaches it at the next install or upgrade. Read the
 installed catalog with its list and read interface. When the guide or the daemon is unavailable,
 report the command and its output to the maintainer.

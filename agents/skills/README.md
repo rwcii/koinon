@@ -1,9 +1,13 @@
 # Shared agent skills
 
-The skills in this directory work in every agent that develops Koinon. Claude Code, Codex
-and OpenCode discover the canonical skills through symlinks. OpenCode also has generated
-slash-command wrappers that load these same skills. Rules for writing a skill are in
-[AGENTS.md](AGENTS.md).
+The skills in this directory work in every agent that develops Koinon. `koinon install`
+writes each skill once, as `koinon-NAME`, into the user skill directory and does not also
+write the bare name. This repository does not commit `.claude/skills`, `.agents/skills` or
+`.codex/skills` (PDR 008, Decision 6), so a session here runs the installed procedure. To
+try an edit in this checkout, read `agents/skills/<name>/SKILL.md`, or install. OpenCode
+also has generated slash-command wrappers that load the installed `koinon-NAME` entries.
+Rules for writing a
+skill are in [AGENTS.md](AGENTS.md).
 
 ## Skills
 
@@ -22,7 +26,7 @@ slash-command wrappers that load these same skills. Rules for writing a skill ar
 | [spin-up](spin-up/SKILL.md) | Prepare and carry out a team launch, including first-run prompts. |
 | [spin-down](spin-down/SKILL.md) | Collect each session's handoff and complete the team stop plan. |
 | [recover-team](recover-team/SKILL.md) | Reconcile team state and carry out a restart plan. |
-| [coordinate](coordinate/SKILL.md) | Coordinate a running team: subscribe to push monitors for permission prompts and team events, answer approved prompts, and hand stops and restarts to spin-down and recover-team. |
+| [coordinate](coordinate/SKILL.md) | Coordinate a running team: subscribe to push monitors for permission prompts and team events, answer approved prompts and reject unauthorized ones, and hand stops and restarts to spin-down and recover-team. |
 | [manage](manage/SKILL.md) | Review team leads' evidence and settle decisions that affect more than one team. |
 | [koinon-guide](koinon-guide/SKILL.md) | Read installed runtime guidance and catalog recommendations. |
 | [preflight](preflight/SKILL.md) | Run the project's enabled review lenses locally before a pull request, and post one result bound to the head. |
@@ -45,9 +49,9 @@ The facts can also reserve the merge into `main` for the maintainer (`release`, 
 
 | Agent | Command |
 | --- | --- |
-| Claude Code | `/<name>`, for example `/handoff` |
-| Codex | `$<name>`, for example `$handoff`, or select it from `/skills` |
-| OpenCode | `/<name>`, for example `/handoff`; the command loads the canonical skill |
+| Claude Code | `/koinon-handoff`. A name that already starts with `koinon-` is unchanged. |
+| Codex | `$koinon-handoff`, or select the installed entry from `/skills`. A name that already starts with `koinon-` is unchanged. |
+| OpenCode | `/handoff` in this repository; the command loads the installed `koinon-NAME` entry. |
 | Any other agent | Tell the agent: "Read `agents/skills/<name>/SKILL.md` and follow it." |
 
 ## OpenCode commands
@@ -89,13 +93,15 @@ because a linked worktree is removed when its work merges.
 ## Layout
 
 ```text
-agents/skills/          the tracked skills
-.claude/skills  -> ../agents/skills
-.agents/skills  -> ../agents/skills   (Codex repository discovery)
-.codex/skills   -> ../agents/skills
+agents/skills/          the tracked skills, embedded as the catalog
 .opencode/commands/    generated slash commands that load the skills
 _handoff/<agent>/       ignored handoffs, one directory per agent (main checkout only)
 ```
+
+`setup.discovery-links` describes `.claude/skills`, `.agents/skills` and `.codex/skills`
+links for a project that adopts the canonical tree as its only listing. This repository
+does not commit those links (PDR 008, Decision 6). Install does not add a second
+bare-name copy beside `koinon-NAME`.
 
 To add a skill, create `agents/skills/<name>/SKILL.md`, add a row to the table above, and run
 `go run ./scripts/skill-commands`. Commit the generated wrappers with the skill change.

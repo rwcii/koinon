@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -26,9 +27,11 @@ const (
 )
 
 const (
-	paneWatchInterval      = 5 * time.Second
-	paneUnsentConfirmTicks = 2
-	paneStallThreshold     = 5 * time.Minute
+	paneWatchInterval          = 5 * time.Second
+	claudePaneFallbackInterval = 60 * time.Second
+	paneProofCacheTTL          = 60 * time.Second
+	paneUnsentConfirmTicks     = 2
+	paneStallThreshold         = 5 * time.Minute
 )
 
 type paneAlertKey struct {
@@ -52,6 +55,14 @@ type paneStallSeen struct {
 	since    time.Time
 }
 
+type paneProofSeen struct {
+	hostPID   int64
+	hostStart int64
+	socket    string
+	pane      string
+	at        time.Time
+}
+
 // paneWatchState holds in-memory deduplication, unsent-input debounce, and unchanged-output timers
 // for the daemon's host-side team pane watcher (#892).
 type paneWatchState struct {
@@ -60,6 +71,8 @@ type paneWatchState struct {
 	idlePending    map[paneRecipientMemberKey]string
 	unsent         map[Key]paneUnsentSeen
 	stall          map[Key]paneStallSeen
+	proofs         map[Key]paneProofSeen
+	lastCapture    map[Key]time.Time
 	recipientFn    func(ctx context.Context, repo string) (Key, bool)
 	alertGate      func()
 	stallThreshold time.Duration
@@ -130,6 +143,23 @@ func (s *Store) paneStallLimit() time.Duration {
 	return paneStallThreshold
 }
 
+func paneWatchReportsByHook(family string) bool {
+	return family == "claude"
+}
+
+func (s *Store) hasPaneAlertRecipients() bool {
+	s.paneWatch.mu.Lock()
+	hasFn := s.paneWatch.recipientFn != nil
+	s.paneWatch.mu.Unlock()
+	if hasFn {
+		return true
+	}
+	s.monitor.mu.Lock()
+	hasSubs := len(s.monitor.teamSubs) > 0
+	s.monitor.mu.Unlock()
+	return hasSubs
+}
+
 // maintainPaneWatch runs the host-side pane watcher on paneWatchInterval until the daemon
 // stops. It never wakes a model on a timer: a wake happens only when a new pane alert is
 // inserted into the coordinator's inbox (#892).
@@ -144,7 +174,11 @@ func (d *Daemon) maintainPaneWatch() {
 		case <-ctx.Done():
 		}
 	}()
-	ticker := time.NewTicker(paneWatchInterval)
+	interval := d.store.paneWatchInterval
+	if interval <= 0 {
+		interval = paneWatchInterval
+	}
+	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for {
 		d.store.paneWatchStep(ctx)
@@ -159,6 +193,9 @@ func (d *Daemon) maintainPaneWatch() {
 // paneWatchStep inspects every active tmux-backed member pane in repositories that have a
 // pane-alert recipient and emits deduplicated pane_alert messages on new conditions.
 func (s *Store) paneWatchStep(ctx context.Context) {
+	if !s.hasPaneAlertRecipients() {
+		return
+	}
 	now := s.now()
 	members, err := s.activeWatchedMembers(ctx, now.UnixMilli())
 	if err != nil {
@@ -173,16 +210,25 @@ func (s *Store) paneWatchStep(ctx context.Context) {
 	s.prunePaneWatch(activeSet)
 
 	inCycle := s.activeCycleMembers(ctx)
-	for repo, team := range byRepo {
-		recipients := s.paneAlertRecipients(ctx, repo)
-		if len(recipients) == 0 {
-			continue
+	s.paneWatch.mu.Lock()
+	hasOverride := s.paneWatch.recipientFn != nil
+	s.paneWatch.mu.Unlock()
+	var sharedRecipients []Key
+	if !hasOverride {
+		sharedRecipients = s.teamMonitorRecipients(ctx, "")
+		if len(sharedRecipients) == 0 {
+			return
 		}
-		for _, member := range team {
-			if inCycle[member.key] {
-				s.clearMemberPaneWatch(member.key)
+	}
+	for repo, team := range byRepo {
+		recipients := sharedRecipients
+		if hasOverride {
+			recipients = s.paneAlertRecipients(ctx, repo)
+			if len(recipients) == 0 {
 				continue
 			}
+		}
+		for _, member := range team {
 			var targets []Key
 			for _, r := range recipients {
 				if !isPaneAlertRecipient(member, r) {
@@ -193,17 +239,37 @@ func (s *Store) paneWatchStep(ctx context.Context) {
 				s.clearMemberPaneWatch(member.key)
 				continue
 			}
+			roster := s.paneRosterRecipients(targets, member)
+			if len(roster) == 0 {
+				s.clearMemberPaneWatch(member.key)
+				continue
+			}
+			hookFamily := paneWatchReportsByHook(member.key.Family)
+			if hookFamily && !s.shouldCaptureHookFallback(member.key, now) {
+				continue
+			}
 			raw, err := s.captureWatchedPane(ctx, member)
 			if err != nil {
 				continue
 			}
+			if hookFamily {
+				s.recordHookFallbackCapture(member.key, now)
+			}
 			obs := classifyPaneScreen(member.key.Family, raw)
+			if inCycle[member.key] {
+				s.updatePaneDialog(ctx, now, roster, member, paneAlertPermission, obs.permissionPrompt)
+				s.updatePaneDialog(ctx, now, roster, member, paneAlertLimitDialog, obs.limitDialog)
+				s.clearUnsent(member.key)
+				s.clearPaneAlert(member.key, paneAlertUnsentInput)
+				s.clearStall(member.key)
+				s.clearPaneAlert(member.key, paneAlertUnchangedOutput)
+				continue
+			}
 			if !obs.busy && obs.permissionPrompt == "" && obs.limitDialog == "" {
 				session := Session{Family: member.key.Family, ID: member.key.ID, State: "active", WakeTarget: json.RawMessage(member.wakeTarget)}
 				view := s.sessionObservations(ctx, session)["activity"]
 				obs.busy = view.Value != nil && view.Value.State == "busy"
 			}
-			roster := s.paneRosterRecipients(targets, member)
 			s.evaluatePaneAlerts(ctx, now, roster, roster, member, obs)
 		}
 	}
@@ -241,9 +307,6 @@ func (s *Store) ReportHookPaneAlert(ctx context.Context, memberKey Key, kind, ex
 	if len(targets) == 0 {
 		return nil
 	}
-	if s.activeCycleMembers(ctx)[member.key] {
-		return nil
-	}
 	// When the member has a pane and the dialog is already visible, use the same identity as the watcher.
 	hookOnly := true
 	if member.socket != "" && member.pane != "" {
@@ -257,6 +320,9 @@ func (s *Store) ReportHookPaneAlert(ctx context.Context, memberKey Key, kind, ex
 		}
 	}
 	digest := paneDigest(excerpt)
+	if hookOnly {
+		s.clearHookFallbackCapture(member.key)
+	}
 	var firstErr error
 	for _, recipient := range targets {
 		if err := s.deliverPaneAlert(ctx, now, recipient, member, kind, digest, "", hookOnly, eventID); err != nil && firstErr == nil {
@@ -330,14 +396,84 @@ func (s *Store) activeCycleMembers(ctx context.Context) map[Key]bool {
 	return owned
 }
 
+func (s *Store) shouldCaptureHookFallback(key Key, now time.Time) bool {
+	s.paneWatch.mu.Lock()
+	defer s.paneWatch.mu.Unlock()
+	last, ok := s.paneWatch.lastCapture[key]
+	return !ok || now.Sub(last) >= claudePaneFallbackInterval
+}
+
+func (s *Store) recordHookFallbackCapture(key Key, now time.Time) {
+	s.paneWatch.mu.Lock()
+	defer s.paneWatch.mu.Unlock()
+	if s.paneWatch.lastCapture == nil {
+		s.paneWatch.lastCapture = map[Key]time.Time{}
+	}
+	s.paneWatch.lastCapture[key] = now
+}
+
+func (s *Store) clearHookFallbackCapture(key Key) {
+	s.paneWatch.mu.Lock()
+	delete(s.paneWatch.lastCapture, key)
+	s.paneWatch.mu.Unlock()
+}
+
+func (s *Store) paneProofCached(member watchedMember, now time.Time) bool {
+	if member.hostStart > 0 && s.processStart != nil && s.hostEnded(host{pid: member.hostPID, start: member.hostStart}) {
+		s.invalidatePaneProof(member.key)
+		return false
+	}
+	s.paneWatch.mu.Lock()
+	defer s.paneWatch.mu.Unlock()
+	seen, ok := s.paneWatch.proofs[member.key]
+	if !ok {
+		return false
+	}
+	return seen.hostPID == member.hostPID &&
+		seen.hostStart == member.hostStart &&
+		seen.socket == member.socket &&
+		seen.pane == member.pane &&
+		now.Sub(seen.at) < paneProofCacheTTL
+}
+
+func (s *Store) cachePaneProof(member watchedMember, now time.Time) {
+	s.paneWatch.mu.Lock()
+	defer s.paneWatch.mu.Unlock()
+	if s.paneWatch.proofs == nil {
+		s.paneWatch.proofs = map[Key]paneProofSeen{}
+	}
+	s.paneWatch.proofs[member.key] = paneProofSeen{
+		hostPID:   member.hostPID,
+		hostStart: member.hostStart,
+		socket:    member.socket,
+		pane:      member.pane,
+		at:        now,
+	}
+}
+
+func (s *Store) invalidatePaneProof(key Key) {
+	s.paneWatch.mu.Lock()
+	delete(s.paneWatch.proofs, key)
+	s.paneWatch.mu.Unlock()
+}
+
 func (s *Store) captureWatchedPane(ctx context.Context, member watchedMember) (string, error) {
 	callCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
 	h := s.hostTools(member.executable)
-	if err := provePane(callCtx, h, member.hostPID, member.hostStart, member.socket, member.pane); err != nil {
+	now := s.now()
+	if !s.paneProofCached(member, now) {
+		if err := provePane(callCtx, h, member.hostPID, member.hostStart, member.socket, member.pane); err != nil {
+			return "", err
+		}
+		s.cachePaneProof(member, now)
+	}
+	raw, err := h.tmux(callCtx, member.socket, "capture-pane", "-p", "-e", "-J", "-t", member.pane)
+	if err != nil {
+		s.invalidatePaneProof(member.key)
 		return "", err
 	}
-	return h.tmux(callCtx, member.socket, "capture-pane", "-p", "-e", "-J", "-t", member.pane)
+	return raw, nil
 }
 
 func (s *Store) evaluatePaneAlerts(ctx context.Context, now time.Time, permission, roster []Key, member watchedMember, obs paneObservation) {
@@ -390,6 +526,9 @@ func (s *Store) updatePaneDialog(ctx context.Context, now time.Time, recipients 
 }
 
 func (s *Store) deliverPaneAlert(ctx context.Context, now time.Time, recipient Key, member watchedMember, kind, digest, summary string, hookOnly bool, eventID string) error {
+	if !s.subscriberWantsAlert(recipient, member, kind) {
+		return nil
+	}
 	s.paneWatch.mu.Lock()
 	defer s.paneWatch.mu.Unlock()
 	if s.paneWatch.active == nil {
@@ -531,6 +670,8 @@ func (s *Store) clearMemberPaneWatch(member Key) {
 	}
 	delete(s.paneWatch.unsent, member)
 	delete(s.paneWatch.stall, member)
+	delete(s.paneWatch.proofs, member)
+	delete(s.paneWatch.lastCapture, member)
 }
 
 func (s *Store) prunePaneWatch(active map[Key]bool) {
@@ -554,6 +695,16 @@ func (s *Store) prunePaneWatch(active map[Key]bool) {
 	for k := range s.paneWatch.stall {
 		if !active[k] {
 			delete(s.paneWatch.stall, k)
+		}
+	}
+	for k := range s.paneWatch.proofs {
+		if !active[k] {
+			delete(s.paneWatch.proofs, k)
+		}
+	}
+	for k := range s.paneWatch.lastCapture {
+		if !active[k] {
+			delete(s.paneWatch.lastCapture, k)
 		}
 	}
 }
@@ -582,10 +733,22 @@ func (s *Store) insertMonitorAlert(ctx context.Context, tx *writeTx, now time.Ti
 	return err
 }
 
+func memberRepoLabel(repo string) string {
+	trimmed := strings.TrimSuffix(strings.TrimRight(repo, "/"), "/.git")
+	if trimmed == "" {
+		return ""
+	}
+	return filepath.Base(trimmed)
+}
+
 func formatPaneAlertBody(member watchedMember, kind, summary string) string {
 	target := member.peer
 	if member.address != "" {
 		target += " (" + member.address + ")"
+	}
+	repoPart := ""
+	if label := memberRepoLabel(member.repository); label != "" {
+		repoPart = ", repo " + label
 	}
 	switch kind {
 	case paneAlertPermission:
@@ -596,10 +759,10 @@ func formatPaneAlertBody(member watchedMember, kind, summary string) string {
 		summary = "Check the member's live composer for unsent input."
 	}
 	if member.pane == "" {
-		return fmt.Sprintf("Team alert [%s] for %s (%s):\n%s", kind, target, member.key.Family, summary)
+		return fmt.Sprintf("Team alert [%s] for %s (%s%s):\n%s", kind, target, member.key.Family, repoPart, summary)
 	}
-	return fmt.Sprintf("Pane alert [%s] for %s (%s, pane %s on %s):\n%s",
-		kind, target, member.key.Family, member.pane, member.socket, summary)
+	return fmt.Sprintf("Pane alert [%s] for %s (%s%s, pane %s on %s):\n%s",
+		kind, target, member.key.Family, repoPart, member.pane, member.socket, summary)
 }
 
 func paneDigest(text string) string {

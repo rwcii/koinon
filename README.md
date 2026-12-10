@@ -139,7 +139,8 @@ that use Koinon tools need Koinon.
    started session with its peer name and alias. In the agent, the `peers` tool lists the
    same sessions.
 
-The agent reads `koinon guide --agent FAMILY` at startup and after a manual reset.
+The agent reads `koinon guide --agent FAMILY` at startup and after a manual reset, and
+`koinon guide --agent FAMILY --section family` for that family's startup steps.
 After a managed reset, pickup calls `context_cycle_orient` (or `koinon cycle-orient`) first,
 falling back to `koinon guide --agent FAMILY --section managed-cycle` on an older daemon (#923).
 See [docs/USAGE.md](docs/USAGE.md) for messages, memory, work items and the launchers.
@@ -147,7 +148,7 @@ See [docs/USAGE.md](docs/USAGE.md) for messages, memory, work items and the laun
 ## Agent coordination
 
 `koinon setup FAMILY` configures MCP and the family's supported hooks or identity plugin.
-`koinon guide --agent FAMILY` explains startup, message handling and the permission rules.
+`koinon guide --agent FAMILY` prints the core. `--section family` explains startup and the permission rules.
 Tools identify the calling session from the native agent metadata, not model-supplied arguments.
 Agents of different families work together through the `peers`, `send`, `inbox`, `ack` and
 `delivery` tools, also Claude with Claude. A content-free wake notice names only the inbox and sequence range.
@@ -198,7 +199,10 @@ The binary holds a catalog of portable skills (`library_list`, `library_read`,
 they are on the computer: for example
 `koinon-spin-up`, `koinon-coordinate` and `koinon-spin-down` start, run and stop a team, and
 `koinon-handoff`, `koinon-pickup`, `koinon-check`, `koinon-ship`, `koinon-sprint` and
-`koinon-release` carry the work from a plan to a release. Each skill reads the project's own
+`koinon-release` carry the work from a plan to a release. Install writes each skill once,
+as `koinon-NAME`, and does not also write the bare name. This repository does not
+commit `.claude/skills`, `.agents/skills` or `.codex/skills` (PDR 008, Decision 6),
+so a session here runs the installed `koinon-NAME` procedure. Each skill reads the project's own
 facts from `.koinon/skills/NAME.md`. The [skills README](agents/skills/README.md) lists them all
 ([PDR 008](docs/product/pdr/008-portable-skills-explicit-adoption.md)).
 

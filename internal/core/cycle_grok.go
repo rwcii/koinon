@@ -52,8 +52,8 @@ var (
 	grokSessionLine = regexp.MustCompile(`^\s*Session (\S+), use /dashboard to switch between sessions\s*$`)
 	// grokOption is a dialog option row; numbered options carry 1-9, while always-approve rows omit a number.
 	grokOption = regexp.MustCompile(`^\s*┃\s+(?:([1-9])\s+)?\((●|○)\)\s+(\S.*?)\s*$`)
-	// grokSelect is the dialog's footer, with its selectable number range (e.g. 1/3 or 2/4).
-	grokSelect = regexp.MustCompile(`^\s*([1-9])/([1-9]):select\s`)
+	// grokSelect is the dialog's footer, with its selectable number range (e.g. 1/3, 2/4, or 1-5).
+	grokSelect = regexp.MustCompile(`^\s*([1-9])[/-]([1-9]):select\b`)
 	// grokRuleLine is a full-width rule; the menu's upper rule carries its count of matches.
 	grokRuleLine = regexp.MustCompile(`^─{10,}(?:\d+─)?$`)
 )
@@ -154,12 +154,22 @@ func grokDialog(c codexScreen) grokApproval {
 	screen := grokLines(c)
 	footer := -1
 	lo, hi := 0, 0
+	seen := 0
 	for i := len(screen) - 1; i >= 0; i-- {
-		if line := strings.TrimSpace(screen[i]); line != "" {
-			if m := grokSelect.FindStringSubmatch(screen[i]); m != nil {
-				footer = i
-				lo, hi = int(m[1][0]-'0'), int(m[2][0]-'0')
-			}
+		line := strings.TrimSpace(screen[i])
+		if line == "" {
+			continue
+		}
+		if strings.HasPrefix(line, "┃") {
+			break
+		}
+		if m := grokSelect.FindStringSubmatch(screen[i]); m != nil {
+			footer = i
+			lo, hi = int(m[1][0]-'0'), int(m[2][0]-'0')
+			break
+		}
+		seen++
+		if seen >= 4 {
 			break
 		}
 	}

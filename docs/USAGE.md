@@ -44,9 +44,12 @@ include this repository's fact values. `--state-dir` and `--address` select the 
 for the other commands.
 
 At each MCP connection, the instructions tell agents to read `koinon guide --agent FAMILY`
-at session start, put maintainer questions and requests on the decision board, and continue
-work that can proceed. The guide lists when to use each shipped skill (PDR 005, Decision 5).
-The instructions and guide both point to the catalog.
+at session start and `koinon guide --agent FAMILY --section family` for that family's
+startup steps. They also say to put maintainer questions and requests on the decision
+board and to continue work that can proceed. The first command prints the core guide. A section is
+`koinon guide --agent FAMILY --section NAME`. The skills section lists when to use each
+shipped skill (PDR 005, Decision 5). The instructions and the core guide both point to
+`koinon guide --agent FAMILY --section skills` for the catalog.
 Machine-wide skills are the recommended default; project-local adoption is an explicit
 alternative. Destination metadata includes native discovery evidence and identifies
 unverified support. List/read inspect no installed files and report no present, missing,
@@ -69,7 +72,7 @@ item, so the procedure is the installed release's, and the procedure reads this 
 facts from `.koinon/skills/NAME.md`; give a project its own start checks, stop checks or
 manifest path there. The runnable steps, such as the launch command, first-run prompts and
 the stop and recovery steps, are in the Team operations section of
-`koinon guide --agent FAMILY`. A project's own skill of the bare name stays as it is
+`koinon guide --agent FAMILY --section team`. A project's own skill of the bare name stays as it is
 (PDR 008, Decision 2).
 
 ### Inspect and adopt an item
@@ -282,7 +285,7 @@ to restore one tracked regular file from a full local commit hash, including the
 Both path operands are relative to the review checkout root. For the Antigravity allow
 rules, unquoted paths use letters, digits, `.`, `_`, `/` and `-`. Single-quote paths with
 other characters, except that a literal single quote or line break is outside the allow rule.
-The installed Antigravity guide prints the opt-in session settings for these commands.
+`koinon guide --agent agy --section review-checkouts` prints the opt-in session settings for these commands.
 
 Keep the review report and needed files outside the checkout before cleanup. After `apply`
 or `checkout`, remove review-created patch and scratch files you no longer need, including
@@ -451,7 +454,7 @@ paged with `--after`) and `decision_get` (`--reference REF`). For a local state 
 
 ### Write and read cards
 
-Use the card form in the guide's Decisions section (`koinon guide --agent FAMILY`) and write
+Use the card form in the guide's Decisions section (`koinon guide --agent FAMILY --section decisions`) and write
 card prose in ASD-STE100; context, recommendation and agent text are Markdown, and
 terminal-copy commands are printable ASCII. The `decision_create` and `decision_edit` field
 text gives the form at each write, and the reply has `form_notes` when a decision card does
@@ -934,19 +937,28 @@ cycle summary), run `koinon cycle-orient --as FAMILY:ID` or call MCP `context_cy
 
 ### Push monitors, diagnostics, and exact checks
 
-- **Push monitors (`koinon monitor`, MCP `monitor`, #892, #941):** Subscribe a coordinator session to
-  repository team alerts over proven panes (Claude hook-first with host-side pane fallback;
-  permission, usage-limit, and composer notices carry fixed text with no pane excerpts or digests)
+- **Push monitors (`koinon monitor`, MCP `monitor`, #892, #941, #987):** Subscribe a coordinator session to
+  team alerts over proven panes (Claude hook-first with host-side pane fallback;
+  permission, usage-limit, and composer notices carry fixed text with no pane excerpts or digests,
+  and name the member's repository as `, repo NAME`)
   or to host-side GitHub PR state, head, and aggregate CI check changes (PR notices use a
   PR-specific header and fixed aggregate check statuses with check names omitted and lazy
   mergeability excluded; capped daemon-wide at 10 distinct active `(repository, PR)` targets
   shared across subscribers, with one GitHub fetch per target per tick, idempotent starts, and
   one deduplicated `pr_error` notice per fetch failure streak, re-armed after a successful
-  fetch). Active subscriptions are persisted and restored best-effort on daemon restart without
-  refusing startup; after a restart, check active subscriptions with MCP `monitor` action
+  fetch). Pass optional `kinds` (`--kinds K,...`) on `team start` (`permission_prompt`,
+  `limit_or_model_dialog`, `unsent_input`, `unchanged_output`, `member_idle`, `context_limit`)
+  or `pr start` (`pr_state`, `pr_checks`, `pr_error`) to select only the alert kinds you want;
+  omitting `kinds` subscribes to all kinds for that monitor. Every monitor result includes
+  `team_kinds` (and each PR entry includes `kinds`) when filtered. Active subscriptions are
+  persisted and restored best-effort on daemon restart without refusing startup (on a downgrade
+  between releases that understand `kinds`, unknown saved kinds are dropped while keeping the
+  subscription, dropping the entry only if all saved kinds were unknown; releases from before
+  #987 ignore `kinds` and rewrite the row without it); after a restart, check active subscriptions with MCP `monitor` action
   `list` or `koinon monitor list --as FAMILY:ID` and subscribe again if
-  missing. A team start stores the members it watches. Name peer names or participant addresses.
-  With no names, the members are the sessions that share the caller's launch ID. A
+  missing. A team start stores the members it watches. Name peer names or participant addresses
+  from any repository on the same computer.
+  With no names, the members are the sessions that share the caller's launch ID in its own repository. A
   session that holds a participant address is stored as that address. An address
   recorded for a repository the session has left is not that address. A pane alert
   names that same address. A session with
@@ -961,19 +973,25 @@ cycle summary), run `koinon cycle-orient --as FAMILY:ID` or call MCP `context_cy
   a member. A start with no members and no launch ID,
   and a saved row whose member list is empty, watches nobody for `member_idle`,
   `context_limit`, permission prompts, usage-limit dialogs, unsent input, or unchanged busy output until
-  start is run again. A session with no launch ID that names members does watch those members. Those alerts go only to subscribers that stored the member. `member_idle` is sent at most once per member for each subscriber in five minutes, including after a
-  daemon restart. A name that matches no active session is `unknown_member`, and a name
-  that matches more than one is `ambiguous_member`. A permission prompt goes only to
-  subscribers that stored the member. `koinon monitor reset` replaces only an unreadable
+  start is run again. A session with no launch ID that names members does watch those members.
+  Those alerts go only to subscribers that stored the member and selected that alert kind.
+  `permission_prompt` and `limit_or_model_dialog` alerts continue to fire during an active
+  managed context cycle (while `unsent_input`, `unchanged_output`, and `context_limit` stay
+  suppressed during the cycle). `member_idle` is sent at most once per member for each subscriber in five minutes, including after a
+  daemon restart. A name that matches no active session and no known participant address is
+  `unknown_member` (a known participant address that no active session holds is accepted and watches
+  whichever session next holds it), and a name that matches more than one active session is
+  `ambiguous_member`. A permission prompt goes only to
+  subscribers that stored the member and selected `permission_prompt`. `koinon monitor reset` replaces only an unreadable
   `monitor.subscriptions.v1` row with an empty row and records
   `monitor_subscriptions_reset`. A missing or readable row is refused with
   `monitor_row_not_unreadable` and left unchanged. Start and stop still refuse to replace
-  an unreadable row (#952, #946; PDR 002, Decision 5).
+  an unreadable row (#952, #946, #987; PDR 002, Decision 5).
 
   ```sh
-  koinon monitor team start [MEMBER ...] --as FAMILY:ID
+  koinon monitor team start [--kinds K,...] [MEMBER ...] --as FAMILY:ID
   koinon monitor team stop --as FAMILY:ID
-  koinon monitor pr start OWNER/REPO NUMBER --as FAMILY:ID   # or: stop
+  koinon monitor pr start [--kinds K,...] OWNER/REPO NUMBER --as FAMILY:ID   # or: stop OWNER/REPO NUMBER
   koinon monitor list --as FAMILY:ID
   koinon monitor reset --as FAMILY:ID
   ```

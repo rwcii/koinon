@@ -15,7 +15,7 @@ func TestGuideCardFormLabels(t *testing.T) {
 		"**A separate choice, which you can add to any option:**", "Then each open point with how to handle it."}
 	for family := range guideFamily {
 		var out bytes.Buffer
-		if err := Guide(family, &out); err != nil {
+		if err := GuideSection(family, "decisions", &out); err != nil {
 			t.Fatal(err)
 		}
 		text := out.String()
@@ -49,7 +49,7 @@ func TestGuideCardFormLabels(t *testing.T) {
 func TestCardFormTextMatchesTheGuide(t *testing.T) {
 	flat := func(s string) string { return strings.Join(strings.Fields(s), " ") }
 	var text strings.Builder
-	if err := Guide("claude", &text); err != nil {
+	if err := GuideSection("claude", "decisions", &text); err != nil {
 		t.Fatal(err)
 	}
 	guide := strings.ToLower(flat(text.String()))

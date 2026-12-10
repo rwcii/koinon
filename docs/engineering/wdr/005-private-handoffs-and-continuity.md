@@ -3,7 +3,7 @@ wdr: "005"
 title: "Private Handoffs and Continuity"
 status: draft
 created: "2026-10-12"
-updated: "2026-12-04"
+updated: "2026-12-09"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -178,6 +178,10 @@ own, pickup says so and asks the maintainer what to resume. In a reset cycle run
 
 The skill implements the bounded read with an initial page of five entries per read.
 
+**Before #915:** `koinon guide --agent FAMILY` printed the whole guide. It now prints the
+core. Managed pickup still reads `--section managed-cycle` (sprint 2026-12-06, cost, #915).
+The pickup skill's trim to the 8 KiB cap is the agents' design below.
+
 **Before #909:** with no handoff of its own, pickup listed the newest file name in each
 other agent's directory for information before asking what to resume.
 
@@ -209,6 +213,15 @@ location changed in PR #130 (merge commit 2fe8c28) and the wording to "the maint
   zero. Managed pickup carries unread cursors forward and acknowledges messages
   after handling them.
 
+**Pickup skill trimmed to the 8 KiB cap (#915).**
+
+- **Source:** Engineering change (agents' design), sprint 2026-12-06, cost, [issue #915](https://github.com/rwcii/koinon/issues/915).
+- **Context:** Decision 2 sets a 20,000-token pickup budget and an 8 KiB cap per skill. With three extra sentences, the pickup skill was over 8 KiB.
+- **Design (agents' design):** The skill no longer says that the 20,000-token count includes the skill, guidance, files and replies. It no longer says to use a byte ceiling when tokens cannot be measured. It holds transcripts until after the report, and it no longer says to hold work files the same way. It still states the 20,000-token bound, and the file stays within 8 KiB. A session that cannot measure tokens keeps that file cap and still bounds its output. The skill no longer states a separate byte ceiling.
+- **Scope:** `agents/skills/pickup/SKILL.md`.
+- **Status:** Implemented.
+- **Other options:** Cut other text in the skill and keep the three sentences, or ask to raise the 8 KiB cap. Cutting the markers the contributor test requires would drop text that check still needs. Raising the cap would change this decision, and that question was not taken to the maintainer.
+
 **Single-call pickup orientation and canonical handoff directory (#923).**
 
 - **Source:** Engineering change (agents' design), [issue #923](https://github.com/rwcii/koinon/issues/923) (2026-12-04).
@@ -222,8 +235,9 @@ location changed in PR #130 (merge commit 2fe8c28) and the wording to "the maint
   address — matching the existing handoff-directory rule in `agents/skills/handoff/SKILL.md:19`),
   `managed_cycle_guide`, bounded `progress_note` and `handoff`, `today_handoff_count`, and
   `cycle` in one read-only call, falling back to `koinon guide --agent FAMILY` and
-  `context_cycle_status` on older daemons. Manual resets still read the full
-  `koinon guide --agent FAMILY`.
+  `context_cycle_status` on older daemons. A manual reset reads
+  `koinon guide --agent FAMILY`, which prints the core, and
+  `koinon guide --agent FAMILY --section family` (WDR 002, Decision 4).
 - **Scope:** `agents/skills/pickup/SKILL.md`, `context_cycle_orient` (`POST /v1/cycles/orient`,
   `koinon cycle-orient`), `docs/PERMISSIONS.md`, and `internal/setup/guide.go`.
 - **Status:** Implemented.
@@ -529,3 +543,7 @@ required on 2026-11-04.
 | 2026-12-02 | Decision 5: record Robert Capps's approval of judgements in force, maintainer role direction, review-first next steps, and primary-source doubt checks on pickup (#828) |
 | 2026-12-04 | Decisions 2, 3, 5 and 6: record Robert Capps's approval of bounded handoffs and pickup reads, acknowledged inbox defaults and the separate managed work turn (#909) |
 | 2026-12-04 | Decision 2: record the `#923` agents' design for single-call `context_cycle_orient` pickup orientation and the family/family-role handoff folder rule |
+| 2026-12-09 | Decision 2: the default guide prints the core, and managed pickup still reads `--section managed-cycle` (#915) |
+| 2026-12-09 | Decision 2: the pickup skill dropped three sentences so it stays within 8 KiB (#915) |
+| 2026-12-09 | Decision 2: that trim is recorded as the agents' design, with its other options (#915) |
+| 2026-12-09 | Decision 2: a manual reset reads the core and `--section family` (WDR 002, Decision 4, #915) |

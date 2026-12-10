@@ -60,8 +60,8 @@ handoff cells use the installed `koinon-handoff` skill as a slash command.
 | DeepSeek | no pane command (`koinon install` writes `koinon-pickup` only) | a new harness session created by the managed cycle (no pane command; do not type a reset) | `/koinon-pickup`, sent by the managed cycle as the new session's prompt |
 
 `koinon install` writes the `koinon-` entries for the person; a project that adopted its own
-`handoff` or `pickup` can use that name instead. The guide's Team operations section has the
-runnable steps.
+`handoff` or `pickup` can use that name instead. The Team operations section
+(`koinon guide --agent FAMILY --section team`) has the runnable steps.
 
 Send the bare command, with no added text: extra prose costs tokens and can make the agent
 refuse. After each Enter, capture the pane and validate that the agent received the command
@@ -173,7 +173,7 @@ or continuing, as it was.
 5. **Verify recovery.** Confirm the pickup report restores the intended task and pause state.
    Rediscover native session/peer identity after reset; the native key can change while the
    PID and the name stay. The peer follows its installed guidance
-   (`koinon guide --agent FAMILY`) and uses its configured MCP tools for the current session.
+   (`koinon guide --agent FAMILY --section family` and `--section participants`) and uses its configured MCP tools for the current session.
    Compare participant address and role with the handoff and inspect the reported succession:
    the same host PID/start after the tool-call guard (30 seconds by default), or the same verified tmux
    server/pane after the former host ends, can replace the holder. The runtime retires and

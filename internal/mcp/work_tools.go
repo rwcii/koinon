@@ -12,19 +12,19 @@ import (
 // agents report about their shared work.
 
 var workDescriptions = map[string]string{
-	"work-create":  "Create a work item in this repository's shared store, with title, criteria and non_goals. It starts open and unclaimed; key and deadline make a retry safe.",
-	"work-get":     "Read one work item with its current claim, lease and progress state, or a retained scope revision. Reading never claims or renews anything.",
-	"work-list":    "Page work item summaries in work-ID order with after, more and next_after; filter by lifecycle, owner, proposed_assignee, assigned_to_me, created_by_me, stale or blocked. assigned_to_me includes proposals to this native holder's family/role. Page to the end for a complete current inventory, then use memory catch-up for changes.",
-	"work-propose": "Set or clear (null) a proposed_assignee consumer or proposed_role {family, role}; empty role names the default participant. Supply one of the mutually exclusive fields. A proposal moves no claim.",
-	"work-edit":    "Revise the title, criteria or non_goals of a work item. While it is claimed, its owner edits it with claim_generation.",
-	"work-start":   "Claim a work item before writing: an exclusive writer lease plus optional [kind, key] resources (path or exact), all or nothing. A role proposal requires its current native holder and derives a native-work consumer bound to that session for the full claim generation. Another session can start it after its release or expiry. Existing participant claims continue unchanged.",
-	"work-update":  "Report progress on a work item you hold: progress, checkpoint, next_artifact and the next progress_deadline; lifecycle blocked needs a blocker.",
-	"work-release": "Release a work item you hold with a final checkpoint; it returns to open. Optional handoff_to (exact same-repository peer) and checkout_resource atomically notify that peer to explicitly pick up the released checkout role.",
-	"work-finish":  "Finish a work item you hold: outcome completed with evidence references, or withdrawn with a reason.",
+	"work-create":  "Create a work item with title, criteria and non_goals. It starts open and unclaimed. key and deadline make a retry safe.",
+	"work-get":     "Read one work item, its claim and a retained scope revision. Reading claims nothing.",
+	"work-list":    "Page work summaries in work-ID order. Filter with lifecycle, owner, proposed_assignee, assigned_to_me, created_by_me, stale or blocked. Page with after until more is false.",
+	"work-propose": "Set or clear proposed_assignee or proposed_role. Send one of them. A proposal moves no claim.",
+	"work-edit":    "Revise title, criteria or non_goals. The owner of a claim sends claim_generation.",
+	"work-start":   "Claim a work item before writing, with optional [kind, key] resources, all or nothing. A role proposal needs its current native holder. Another session can start it after release or expiry.",
+	"work-update":  "Report progress you hold: progress, checkpoint, next_artifact and progress_deadline. lifecycle blocked needs a blocker.",
+	"work-release": "Release a work item you hold. It returns to open. handoff_to and checkout_resource notify that peer to pick up the checkout.",
+	"work-finish":  "Finish a work item you hold: completed with evidence references, or withdrawn with a reason.",
 	"claim-renew":  "Extend the lease of a claim you hold. Renewal moves no progress deadline.",
-	"work-report":  "Report the result of a work item you hold, with a summary and evidence references. The claim is released and the item stays reported until another worker accepts or rejects it; the store reserves that verdict first, or refuses and keeps your claim.",
-	"work-accept":  "Accept the current report of a reported item, naming its report_seq and evidence references. The item finishes as completed. A worker other than the reporter records it.",
-	"work-reject":  "Reject the current report of a reported item, naming its report_seq, evidence references and corrected criteria and non_goals (optional title). A new scope revision is written and the item returns open, unclaimed. A worker other than the reporter records it.",
+	"work-report":  "Report a result you hold, with a summary and evidence references. The claim is released and the item stays reported until another worker accepts or rejects it.",
+	"work-accept":  "Accept a reported item's current report by report_seq. The item finishes as completed. A worker other than the reporter records it.",
+	"work-reject":  "Reject a reported item's current report by report_seq, with corrected criteria and non_goals. The item returns open and unclaimed. A worker other than the reporter records it.",
 }
 
 // workSchema describes each field's JSON type.
@@ -53,7 +53,7 @@ var workSchema = map[string]map[string]any{
 // lease is a lease duration in seconds; the daemon accepts 60 to 3600.
 var lease = map[string]any{"type": "integer", "minimum": 60, "maximum": 3600}
 
-var workConsumerField = map[string]any{"type": "string", "description": "Legacy claims default to participant:<address> for its holder, otherwise FAMILY:ID. New role claims derive a native-work key bound to this native session; an explicit consumer must match that derived key. Participant keys require the current holder."}
+var workConsumerField = map[string]any{"type": "string", "description": "Claim owner. Default is participant:<address> for its holder, otherwise FAMILY:ID. For a role claim, an explicit value must match this session's native-work key."}
 
 // workArgs are the arguments each work tool accepts besides consumer.
 func workArgs(op string) []string {

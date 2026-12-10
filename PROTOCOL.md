@@ -813,7 +813,12 @@ deadline: 15 minutes after the request, or the end of the cycle's lifetime when 
 (#467). A message, an
 acknowledgement or a peer's report advances no cycle.
 
-The controller runs once a second. Each external input holds the wake lock and is preceded
+The controller wakes immediately from its 60-second idle wait on context-cycle write signals
+(writes while a cycle is already active run on the 1-second active tick), runs every 1 second
+while any cycle is active or after a step error, falls back to every 60 seconds when idle, and
+trims finished cycles every 5 minutes (the wake loop likewise wakes immediately on message
+writes, runs every 1 second while unhandled wakes are pending or after an error, and falls
+back to every 60 seconds when idle; #959). Each external input holds the wake lock and is preceded
 by its recorded intent: on a fresh idle inspection a `ready` cycle records `clear_intent`,
 clears and records `clear_received`; a proven new epoch in the same host and pane gives
 `reset_verified`; an idle inspection then records `pickup_intent`, enters pickup and records
@@ -1235,13 +1240,18 @@ The pickup types `/koinon-pickup` and submits it with one Enter only while the m
 one row and that row shows the skill's description; the receipt is one more submitted
 `❯ /koinon-pickup` line than the screen showed before the Enter, above an empty input box. A
 dialog is never answered by the adapter. A Grok approval dialog (a shell command, an MCP tool,
-or an auto-review dialog such as `Auto-review blocked this action` or `Auto-review can't approve
-this action on its own`) is a `┃` box above a footer `L/H:select` (such as `1/N:select`,
-`2/3:select`, or `2/4:select`), with numbered options running from `L` to `H` (`N (●) text` or
-`N (○) text`); the preselected option varies. In shell and MCP approval dialogs (`1/N:select`),
-option 1 is always-approve mode and remains selectable by digit; in auto-review dialogs
-(`2/3:select`, `2/4:select`), the unnumbered always-approve row (`(○) Yes, and don't ask again
-...`) has no digit on Grok's screen and is therefore omitted from the numbered `options` list (#954). It is shown in `waiting_prompt` with its numbered options; a dashboard option
+a permission-rule prompt such as `A permission rule asks before this action.`, or an auto-review
+dialog such as `Auto-review blocked this action` or `Auto-review can't approve this action on
+its own`) is a `┃` box above a footer `L/H:select` or, defensively, `L-H:select` (such as
+`1/N:select`, `2/3:select`, `2/4:select`, or a defensive `1-5:select` range, scanned across up
+to four trailing non-empty lines before the `┃` box so narrow 80-column panes with wrapped
+footers still match, #991), with numbered options running from `L` to `H` (`N (●) text` or
+`N (○) text`); the preselected option and the meaning of each digit come from the dialog's own
+rows. In `1/N:select` shell and MCP approval dialogs, option 1 is always-approve mode and remains
+selectable by digit; in `2/3:select` and `2/4:select` auto-review and permission-rule dialogs,
+the unnumbered always-approve row (`(○) Yes, and don't ask again ...`) has no digit on Grok's
+screen and is therefore omitted from the numbered `options` list (#954), while a five-option
+menu with explicitly numbered rows `1`–`5` exposes all five digits (#991). It is shown in `waiting_prompt` with its numbered options; a dashboard option
 is its digit, entered while a fresh read shows the same dialog. In Grok the digit answers the
 dialog at once: no Enter follows, and the receipt is the dialog gone.
 
@@ -1569,14 +1579,19 @@ and clears matching in-memory subscriptions after commit. An unreadable
 `monitor.subscriptions.v1` value is left unchanged and does not fail registration or
 session deletion. On startup a readable row is reconciled into memory even when
 rewriting it fails, and that failed write leaves the row unchanged. Each team entry
-stores `members`, the peer names or participant addresses that member alerts use, and
-`member_keys`, the `family/id` of the session that held each peer name at start.
+stores `members`, the peer names or participant addresses that member alerts use,
+`member_keys`, the `family/id` of the session that held each peer name at start, and
+optional `kinds`, the selected alert kinds when filtered (`json:"kinds,omitempty"`, also
+stored on each PR entry; #987).
 An empty key means that `members` entry is a participant address (#952).
 The row also stores `idle`, an array of `{recipient, member, at}` for `member_idle`
 bounds still inside five minutes. Restore drops a bound later than the current time.
 A delivery does not delete a newer bound. A release that does not store `members`,
-`member_keys` or `idle` rewrites the row without those fields. Restore then treats
-that row as an older row and fills the launch cohort.
+`member_keys`, `kinds`, or `idle` rewrites the row without those fields (so a release
+from before #987 drops `kinds` and restores all alert types). Restore then treats
+a row without `members` as an older row and fills the launch cohort. On a downgrade
+between releases that understand `kinds`, restore drops unknown saved kinds while keeping
+the subscription, dropping the entry only if all saved kinds were unknown (#987).
 A subscription prune keeps that array. A row with no
 `members` field is an older row: restore fills the subscriber's launch cohort and rewrites
 the row. When that session cannot be read, restore drops that entry and keeps the other subscriptions.
@@ -1899,7 +1914,11 @@ Schema 6 adds durable attempt counts, retry deadlines and fixed wake reason code
 in the same atomic migration as `user_version`, preserving sessions, inboxes, memory and work.
 Unknown future schemas are refused before migration.
 
-The worker polls once per second and handles at most 16 due inboxes per pass. Before any
+The worker wakes immediately on message writes (`INSERT` or `UPDATE` on `messages`), session
+registrations (`Register`), session reactivations or address gains (`Mutate`), and participant
+holder changes (`chooseHolder`), runs every 1 second while
+unhandled wakes are pending or after an error, falls back to every 60 seconds when idle, and
+handles at most 16 due inboxes per pass. Before any
 provider side effect, it commits `uncertain` with `attempt_in_progress`. Busy or unreachable
 results become `waiting`; confirmed queue acceptance becomes `notified`; ambiguous results
 remain `uncertain`. Busy receivers are rechecked every 3 seconds without increasing the failed
@@ -1943,9 +1962,11 @@ it waits with `tmux_unavailable`. Before reading or typing into the pane it chec
 `#{pane_in_mode}` on the same tmux socket; when the pane is in a mode such as copy mode, it
 sends nothing, waits with `pane_in_mode`, and retries with normal backoff (#871). It then reads the pane and types only when Grok
 is idle: every line of the last input box (`│ ❯` and its bordered continuation lines) is
-empty (a dimmed SGR-2 ghost suggestion with footer `Tab/→:accept suggestion` and no
-`Enter:send` or `Enter:queue` is treated as empty only when the box does not hold Koinon's
-wake notice; undimmed text is always treated as a draft), no line is the running-turn status (a spinner glyph that ends with `[stop]`), and no
+empty (a dimmed SGR-2 or italic 256-color gray `3`+`38;5;244` ghost suggestion with footer
+`Tab/→:accept suggestion`, or Grok Build's dimmed SGR-2 `Build anything` placeholder, is
+treated as empty only when neither `Enter:send` nor `Enter:queue` appears in the footer and
+the box does not hold Koinon's wake notice; text without a qualifying style is always treated
+as a draft; #986, #981), no line is the running-turn status (a spinner glyph that ends with `[stop]`), and no
 line below the box shows a cancel shortcut (Grok Build 1.0.50 keeps the box empty during a
 turn; conversation text that mentions `[stop]` does not count). Otherwise it waits with `receiver_busy`. For Grok targets, the content-free wake notice ends with `"Read your Koinon inbox and do the work that its messages ask for."` (#953). It sends the notice with `send-keys -l`, rechecks the pane mode, and
 then sends Enter. When typing the notice or checking the pane mode before Enter fails, it sends no Enter and records `uncertain` with `pane_enter_not_sent` (#842); typed text can stay in the input box, the attempt uses none of the four notices, and a later attempt that sees the retained text waits as `receiver_busy`. After Enter, it checks whether the notice left the input box: if the box still holds the exact
@@ -3005,8 +3026,8 @@ decision routes, refuse any other argument by name and call those routes.
 `context_cycle_status`, `context_cycle_ready`, `context_cycle_pickup` and `context_cycle_orient`
 call the cycle routes, `context_show`, `context_set`, `context_enable`, `context_threshold` and
 `context_model_threshold` call the context routes (both described above), and `monitor`
-(`action` of `start`, `stop`, `list` or `reset`, `kind`, optional `repo`, `pr` and
-`members`) calls `POST /v1/monitor` ([Push monitors](#push-monitors-892)).
+(`action` of `start`, `stop`, `list` or `reset`, `kind`, optional `repo`, `pr`,
+`members` and `kinds`) calls `POST /v1/monitor` ([Push monitors](#push-monitors-892)).
 They take no model-supplied consumer or caller identity. A tool
 error is a result with `isError` and a JSON text `{"ok": false, "code": ...}`: the daemon's code,
 `daemon_unavailable`, `identity_unavailable`, `grok_leader_mode`, `invalid_arguments` or `unknown_tool`, with the
@@ -3051,7 +3072,7 @@ call whose arguments hold `caller`, `family`, `id`, `as`, `session` or `session_
 | Antigravity | `_meta["antigravity.google/conversation_id"]`. The server checks `$HOME/.gemini/antigravity-cli/conversation_summaries.db` read-only (`parent_conversation_id`/`nesting_depth` in `conversation_summaries`, or `parent_id` in `conversation_parents`) and marks confirmed sub-agent conversations as `subagent` (#934); if the database is missing or lacks both tables/columns, the caller is cached as not a sub-agent, while an unreadable or unowned database or an absent row leaves the caller unmarked and re-checked on later calls. |
 | Claude | `CLAUDE_CODE_SESSION_ID` in the server's environment, only when `initialize` names the client `claude-code` and the server's parent process is a Claude Code executable. |
 | OpenCode | The `koinon_session` argument that the Koinon plugin sets from the calling session's ID; accepted only from the `opencode` client. The server checks `$XDG_DATA_HOME/opencode/opencode.db` (default `$HOME/.local/share/opencode/opencode.db`) read-only (`session.parent_id`) and marks confirmed child sessions as `subagent` (#935); if the database is missing or lacks `session.parent_id`, the caller is cached as not a sub-agent, while an unreadable or unowned database or an absent row leaves the caller unmarked and re-checked on later calls. |
-| Grok | `GROK_SESSION_ID` in the server's environment, only when `initialize` names the client `grok-shell-koinon` and the server's parent is a Grok terminal process. The parent's executable basename must be `grok-native`, `grok`, `grok-linux-x86_64`, `grok-linux-aarch64`, or `grok-VERSION-OS-ARCH` where VERSION is `X.Y.Z` or `X.Y.Z-suffix` and OS-ARCH is `linux` or `macos` with `x86_64` or `aarch64` (#901). Koinon ignores the Linux ` (deleted)` executable suffix. The arguments only distinguish the leader from a terminal session. Koinon returns `grok_leader_mode` for arguments that begin with `agent leader`, including for a versioned name. Koinon supports Grok's default mode only, because a leader-mode server has the first terminal's directory and pane. A Grok sub-agent's call carries its parent's `GROK_SESSION_ID` with no per-call marker and acts as the parent session (PDR 001, Decision 2). |
+| Grok | Classic mode: `GROK_SESSION_ID` in the server's environment when `initialize` names the client `grok-shell-koinon` and the server's parent is a Grok terminal process. Unified `agent-host` mode (Grok 2.0.15+, #1002): owner-checked (1 MiB capped) `GROK_HOME`/`$HOME/.grok/active_sessions.json` (or the Grok ancestor's `--session-id` argument only when `active_sessions.json` is absent or no absolute `GROK_HOME`/`HOME` is set), accepted when `initialize` names the client `Cursor`, the server's parent is `xai-grok-agent-host.cjs` (with `--grok-host-server`, `--hosted-mcp-routing`, or `GROK_AGENT_HOST_HOST_APP_NAME=grok-build-tui`), and walking at most four ancestors (bounded against process-table cycles) through optional `grok-agent-host-supervisor` processes (executable basename or argument substring `grok-agent-host-supervisor`) reaches a Grok terminal process. Before `initialize`, `koinon mcp` uses that same verified ancestry to recover `KOINON_STATE_DIR` and `KOINON_DAEMON_ADDRESS` as a pair from the same ancestor (unsetting any stray `KOINON_DAEMON_ADDRESS` when the ancestor sets only `KOINON_STATE_DIR`) so `core.DaemonAddress` keeps state-directory pairing and port following (#549). In unified mode (`Cursor` with verified ancestry), `koinon mcp` pins both the Grok host's and `agent-host` parent's `platform.ProcessStart` at `initialize` (and carries them across binary replacement), ignores `GROK_SESSION_ID` in the environment, refuses `grokSessionID` and `hostEnv` if `ProcessStart` fails or changes, matches `active_sessions.json` rows by `pid` while requiring any non-null `pid_start` to parse as an integer matching the pinned `platform.ProcessStart` (checked on Linux Grok 1.0.106 as `/proc/<pid>/stat` field 22, provisional on Grok 2.0.15 and macOS) and refusing unreadable files, missing PID rows, mismatched/non-integer `pid_start`, or ambiguous multi-ID matches with `identity_unavailable`, and recovers stripped `KOINON_LAUNCH_ID`, `GROK_HOME`, `TMUX`, and `TMUX_PANE` from the `agent-host` or Grok ancestor while proving the tmux pane against the Grok host PID. The Grok process's executable basename must be `grok-native`, `grok`, `grok-linux-x86_64`, `grok-linux-aarch64`, or `grok-VERSION-OS-ARCH` where VERSION is `X.Y.Z` or `X.Y.Z-suffix` and OS-ARCH is `linux` or `macos` with `x86_64` or `aarch64` (#901). Koinon ignores the Linux ` (deleted)` executable suffix. The arguments only distinguish the leader from a terminal session. Koinon returns `grok_leader_mode` for arguments that begin with `agent leader`, including for a versioned name or under unified `agent-host` (PDR 001, Decision 1). Koinon supports Grok's default mode only, because a leader-mode server has the first terminal's directory and pane. A Grok sub-agent's call carries its parent's session identity (via `GROK_SESSION_ID` in classic mode, or the parent's pinned host PID in unified mode) with no per-call marker and acts as the parent session (PDR 001, Decision 2). |
 
 Claude keeps the MCP server's startup `CLAUDE_CODE_SESSION_ID` as the registered caller
 through `/clear`. The registry's new transcript epoch proves the cycle while the registration
@@ -4242,20 +4263,30 @@ unavailable. Private diagnostics exclude raw credentials and message bodies.
 
 ## Push monitors (`#892`)
 
-- `POST /v1/monitor`: authenticated session request `{caller, action, kind, repo?, pr?, members?}`,
+- `POST /v1/monitor`: authenticated session request `{caller, action, kind, repo?, pr?, members?, kinds?}`,
   exposed through the `monitor` MCP tool and the `koinon monitor` CLI (`koinon monitor team
-  start [MEMBER ...] --as FAMILY:ID`, `koinon monitor team stop --as FAMILY:ID`, `koinon monitor pr start|stop OWNER/REPO N --as FAMILY:ID`,
+  start [--kinds K,...] [MEMBER ...] --as FAMILY:ID`, `koinon monitor team stop --as FAMILY:ID`, `koinon monitor pr start [--kinds K,...] OWNER/REPO N --as FAMILY:ID`, `koinon monitor pr stop OWNER/REPO N --as FAMILY:ID`,
   `koinon monitor list --as FAMILY:ID`, `koinon monitor reset --as FAMILY:ID`).
   `action` is `"start"`, `"stop"`, `"list"`, or `"reset"`. `kind` is `"team"` (subscribes the calling
-  session to repository team alerts over proven panes, with Claude hook-first and pane
+  session to team alerts over proven panes, with Claude hook-first and pane
   fallback; multiple sessions in the same repository may each subscribe) or `"pr"` (subscribes to host-side GitHub PR state, head, and aggregate CI check
   transitions for `OWNER/REPO` and `pr`, excluding GitHub lazy mergeability). `members` is
   accepted only on `team` `start`. Any other use, including `list`, `stop`, `reset`, and
   `pr` start, is an invalid request. Each entry is a peer name or a participant address of
-  one active session in the caller's repository. No match is `unknown_member`. More than
+  one active session on this computer (including other repositories, #987), or a known
+  participant address that no active session holds (so it follows the next holder after a restart).
+  No match is `unknown_member`. More than
   one match is `ambiguous_member`. A repeated name, an empty name, a name longer than 256
   bytes, a C0 control, or DEL is an invalid request. Surrounding whitespace is removed
-  before that check. The subscription stores the session that held a peer name at start, as
+  before that check. `kinds` is accepted only on `start` (for `team`: `permission_prompt`,
+  `limit_or_model_dialog`, `unsent_input`, `unchanged_output`, `member_idle`,
+  `context_limit`; for `pr`: `pr_state`, `pr_checks`, `pr_error`); unknown or duplicate
+  values are refused as invalid, and omitting `kinds` subscribes to all alert types for that
+  monitor (#987, PDR 002 Decision 5). A repeated `start` replaces the stored `members` and
+  `kinds` and returns `team_kinds` and per-PR `kinds` when filtered. On restore after a
+  downgrade between releases that understand `kinds`, unknown saved kinds are dropped while
+  keeping the subscription (dropping the entry only if all saved kinds were unknown); releases
+  from before #987 ignore `kinds` and rewrite the row without it. The subscription stores the session that held a peer name at start, as
   `member_keys` (`family/id`) beside `members`. An empty key means the entry is a participant
   address. A later session that receives a stored peer name is not watched; start again for
   that session. A stored participant address follows the session that holds the address.
@@ -4267,11 +4298,11 @@ unavailable. Private diagnostics exclude raw credentials and message bodies.
   subscriptions. A cancelled call or a busy database leaves the row for the next restore. Every monitor
   result includes `team_members`, the stored names for that caller. `member_idle`,
   `context_limit`, permission prompts, usage-limit dialogs, unsent input, and unchanged busy output go only to
-  subscribers that stored the member. An empty stored list sends none of those.
+  subscribers that stored the member and selected that alert kind. An empty stored list sends none of those.
   `member_idle` is sent at most once per member for each subscriber in five minutes. The inbox row and that
   bound commit in one transaction, and the bound is restored with the subscription row,
   including after a subscription prune. A failed bound write stores neither. A permission
-  prompt goes only to a subscriber that stored the member (PDR 002, Decision 5). `reset` takes no kind, repository, PR, or members. It
+  prompt goes only to a subscriber that stored the member and selected `permission_prompt` (PDR 002, Decision 5). `reset` takes no kind, repository, PR, members, or kinds. It
   replaces only an unreadable `monitor.subscriptions.v1` row with `{}` and records
   `monitor_subscriptions_reset`. A missing or readable row is refused with
   `monitor_row_not_unreadable` and left unchanged. Start and stop still refuse to replace an

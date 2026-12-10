@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/rwcii/koinon/internal/platform"
 	"modernc.org/sqlite"
 )
 
@@ -195,5 +196,147 @@ func TestDashboardBatchesCarryPendingCycle(t *testing.T) {
 	t.Logf("carry-pending context-cycle queries: %d for %d row, %d for %d rows", small, one, full, many)
 	if one != 1 || many <= one || small == 0 || full > small+1 || full > 5 {
 		t.Fatalf("carry-pending cycle query counts: %d queries for %d rows, %d queries for %d rows", small, one, full, many)
+	}
+}
+
+type dashboardAllQueryConnector struct {
+	driver.Connector
+	count *atomic.Int64
+}
+
+func (c dashboardAllQueryConnector) Connect(ctx context.Context) (driver.Conn, error) {
+	conn, err := c.Connector.Connect(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return dashboardAllQueryConn{Conn: conn, count: c.count}, nil
+}
+
+type dashboardAllQueryConn struct {
+	driver.Conn
+	count *atomic.Int64
+}
+
+func (c dashboardAllQueryConn) BeginTx(ctx context.Context, opts driver.TxOptions) (driver.Tx, error) {
+	return c.Conn.(driver.ConnBeginTx).BeginTx(ctx, opts)
+}
+
+func (c dashboardAllQueryConn) QueryContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
+	c.count.Add(1)
+	return c.Conn.(driver.QueryerContext).QueryContext(ctx, query, args)
+}
+
+func (c dashboardAllQueryConn) ExecContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Result, error) {
+	c.count.Add(1)
+	return c.Conn.(driver.ExecerContext).ExecContext(ctx, query, args)
+}
+
+func countAllStoreQueries(t *testing.T, s *Store) *atomic.Int64 {
+	t.Helper()
+	if err := s.db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	path := (&url.URL{Scheme: "file", Path: filepath.Join(s.root, "state.sqlite3")}).String()
+	connector, err := sqlite.NewConnector(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	count := new(atomic.Int64)
+	s.db = sql.OpenDB(dashboardAllQueryConnector{Connector: connector, count: count})
+	s.db.SetMaxOpenConns(1)
+	return count
+}
+
+func TestDashboardSessionsPageAllReadsBounded(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("CODEX_HOME", t.TempDir())
+	measure := func(totalRows int) int64 {
+		t.Helper()
+		s, _ := testStore(t)
+		ctx := context.Background()
+		now := s.now().UnixMilli()
+		wantWaiting := totalRows / 10
+		s.processStart = func(int) (int64, error) { return 50, nil }
+		s.processEnvironment = func(int, string) (string, error) { return "", nil }
+		s.processGroups = func() (map[int]platform.ProcessGroup, error) { return nil, nil }
+		s.processParent = parentIn(nil)
+		s.processCommand = func(int) (string, []string, error) {
+			return "/opt/agent/bin/codex", []string{"/opt/agent/bin/codex"}, nil
+		}
+		s.tmux = func(_ context.Context, _, _ string, args ...string) (string, error) {
+			if len(args) > 0 && args[0] == "display-message" {
+				return "%1 100", nil
+			}
+			return "Would you like to run this command?\n› 1. Yes\n  2. No\n", nil
+		}
+		families := []string{"codex", "opencode", "deepseek"}
+		for i := range totalRows {
+			fam := families[i%len(families)]
+			id := fmt.Sprintf("synthetic-page-%03d-%03d", totalRows, i)
+			session := join(t, s, fam, id, "")
+			if _, err := s.db.ExecContext(ctx, `UPDATE sessions SET host_pid=100,host_start=50,tmux_socket='/tmp/tmux-synth/default',tmux_pane='%1' WHERE family=? AND id=?`,
+				session.Family, session.ID); err != nil {
+				t.Fatal(err)
+			}
+			if i < wantWaiting {
+				tx, err := s.begin(ctx, ordinary)
+				if err != nil {
+					t.Fatal(err)
+				}
+				cycleID := fmt.Sprintf("waiting-prompt-%03d-%03d", totalRows, i)
+				err = insertCycle(ctx, tx, cycleRow{
+					ID: cycleID, State: cycleWaitingPrompt, Revision: 3,
+					Family: session.Family, SessionID: session.ID, Peer: session.Name,
+					Mode: ContextHandoffCycle, HostPID: 100, HostStart: 50,
+					Socket: "/tmp/tmux-synth/default", Pane: "%1",
+					CreatedAt: now - 1000, StageDeadline: now + 60000, CycleDeadline: now + 300000,
+				})
+				if err == nil {
+					_, err = tx.ExecContext(ctx, `INSERT INTO context_cycle_events(cycle_id,ordinal,at,stage,result,reason)
+						VALUES (?,1,?,'waiting_prompt','observed','native_dialog')`, cycleID, now)
+				}
+				if err != nil {
+					t.Fatal(tx.fail(err))
+				}
+				if err := tx.Commit(); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		count := countAllStoreQueries(t, s)
+		d := &Daemon{store: s}
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, "/dashboard/sessions", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		count.Store(0)
+		data, err := d.dashboardData(req, "sessions")
+		if err != nil {
+			t.Fatal(err)
+		}
+		result := data.(sessionsData)
+		if len(result.Rows) != totalRows {
+			t.Fatalf("got %d rows, want %d", len(result.Rows), totalRows)
+		}
+		gotWaiting := 0
+		for _, row := range result.Rows {
+			if row.Cycle.Managed != nil && row.Cycle.Managed.State == cycleWaitingPrompt {
+				gotWaiting++
+			}
+		}
+		if gotWaiting != wantWaiting {
+			t.Fatalf("got %d waiting_prompt rows, want %d", gotWaiting, wantWaiting)
+		}
+		return count.Load()
+	}
+
+	reads50 := measure(50)
+	reads100 := measure(100)
+	t.Logf("total sessions-page database reads: %d for 50 rows (5 waiting_prompt), %d for 100 rows (10 waiting_prompt)", reads50, reads100)
+	if reads50 != reads100 {
+		t.Fatalf("sessions-page database reads vary with page size: 50 rows=%d, 100 rows=%d", reads50, reads100)
+	}
+	if reads50 > 20 || reads100 > 20 {
+		t.Fatalf("sessions-page database reads exceed 20: 50 rows=%d, 100 rows=%d", reads50, reads100)
 	}
 }

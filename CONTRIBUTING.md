@@ -141,8 +141,11 @@ says when a record is needed and how other documents cite it.
 
 ## Agent skills and handoffs
 
-Agents that develop Koinon share the skills in [agents/skills](agents/skills/README.md);
-`.claude/skills`, `.agents/skills` and `.codex/skills` are symlinks to that one directory.
+Agents that develop Koinon share the skills in [agents/skills](agents/skills/README.md).
+This repository does not commit `.claude/skills`, `.agents/skills` or `.codex/skills`
+(PDR 008, Decision 6). `koinon install` writes each skill once, as `koinon-NAME`, and does
+not also write the bare name. That writer predates #915. A session here runs the installed
+procedure.
 Each agent writes its session handoffs to the Git-ignored `_handoff/<agent>/` of the main
 checkout with the [handoff](agents/skills/handoff/SKILL.md) skill; Git ignores them
 ([WDR 005](docs/engineering/wdr/005-private-handoffs-and-continuity.md)).

@@ -223,9 +223,9 @@ func TestPaneWatchLimitOrModelDialog(t *testing.T) {
 	// Real usage-limit dialog at bottom of screen -> 1 deduplicated limit_or_model_dialog alert.
 	limitScreen := "Working...\nYou've hit your limit · resets 2pm PRIVATE-PANE-TEXT\n❯ 1. Switch model\n  2. Wait\n"
 	f.setScreen("%2", limitScreen)
-	f.now = f.now.Add(paneWatchInterval)
+	f.now = f.now.Add(claudePaneFallbackInterval)
 	f.s.paneWatchStep(ctx)
-	f.now = f.now.Add(paneWatchInterval)
+	f.now = f.now.Add(claudePaneFallbackInterval)
 	f.s.paneWatchStep(ctx)
 
 	alerts := f.coordAlerts(t)
@@ -234,6 +234,51 @@ func TestPaneWatchLimitOrModelDialog(t *testing.T) {
 	}
 	if strings.Contains(alerts[0].Body, "PRIVATE-PANE-TEXT") || strings.Contains(alerts[0].Body, "digest") {
 		t.Fatalf("pane text in alert: %q", alerts[0].Body)
+	}
+}
+
+func TestPaneWatchThrottlesHookFamilyCapture(t *testing.T) {
+	f := newPaneWatchFixture(t, "claude")
+	ctx := context.Background()
+	f.setScreen("%2", "────────\n❯ \x1b[2mTry something\x1b[0m\n────────\n")
+	// 12 ticks of 5 s = 60 s: only the initial tick captures; the remaining 11 ticks skip capture.
+	for range 12 {
+		f.s.paneWatchStep(ctx)
+		f.now = f.now.Add(paneWatchInterval)
+	}
+	if f.captures != 1 {
+		t.Fatalf("claude pane was captured %d times over 60s, want 1 (hook-reported fallback cadence)", f.captures)
+	}
+	// After claudePaneFallbackInterval elapses, the next tick captures again as fallback.
+	f.s.paneWatchStep(ctx)
+	if f.captures != 2 {
+		t.Fatalf("claude pane fallback did not capture after interval: got %d, want 2", f.captures)
+	}
+}
+
+func TestPaneWatchCachesPaneProof(t *testing.T) {
+	f := newPaneWatchFixture(t, "codex")
+	ctx := context.Background()
+	var proofs int
+	orig := f.s.tmux
+	f.s.tmux = func(ctx context.Context, exe, socket string, args ...string) (string, error) {
+		if len(args) > 0 && args[0] == "display-message" {
+			proofs++
+		}
+		return orig(ctx, exe, socket, args...)
+	}
+	f.setScreen("%2", "Ready\n› \x1b[2mAsk Codex anything\x1b[0m\n")
+	for range 5 {
+		f.s.paneWatchStep(ctx)
+		f.now = f.now.Add(paneWatchInterval)
+	}
+	if proofs != 1 {
+		t.Fatalf("provePane ran %d times within cache TTL, want 1", proofs)
+	}
+	f.now = f.now.Add(paneProofCacheTTL)
+	f.s.paneWatchStep(ctx)
+	if proofs != 2 {
+		t.Fatalf("provePane ran %d times after cache TTL expired, want 2", proofs)
 	}
 }
 
@@ -318,7 +363,7 @@ func TestPaneWatchStallAndQuietTeam(t *testing.T) {
 	}
 }
 
-func TestPaneWatchSkipsActiveManagedCycle(t *testing.T) {
+func TestPaneWatchAlertsPermissionPromptDuringActiveManagedCycle(t *testing.T) {
 	f := newPaneWatchFixture(t, "codex")
 	ctx := context.Background()
 
@@ -326,16 +371,38 @@ func TestPaneWatchSkipsActiveManagedCycle(t *testing.T) {
 	if _, err := f.s.db.ExecContext(ctx, `INSERT INTO context_cycles(
 		cycle_id,credit,held,revision,state,family,session_id,peer,address,host_pid,host_start,tmux_socket,tmux_pane,
 		enable_revision,epoch,mode,threshold,used_tokens,limit_tokens,source_at,confirmed_at,message_seq,created_at,updated_at,stage_deadline,cycle_deadline,events)
-		VALUES ('cycle-active-1',0,0,1,'waiting_prompt',?,?,?,?,'100',1,'/tmp/tmux-1000/default','%2',
+		VALUES ('cycle-active-1',0,0,1,'waiting_ready',?,?,?,?,'100',1,'/tmp/tmux-1000/default','%2',
 		1,'epoch-1','handoff_cycle',40,1000,2000,?,?,0,?,?,?,?,0)`,
 		f.member.Family, f.member.ID, "codex-member", "codex-main", nowMS, nowMS, nowMS, nowMS, nowMS+60_000, nowMS+300_000); err != nil {
 		t.Fatal(err)
 	}
 
-	f.setScreen("%2", "Would you like to run the following command?\n$ git status\n› 1. Yes, proceed (y)\n  2. No, cancel (n)\n\nPress enter to confirm or esc to cancel\n")
+	// Unsent input during an active cycle stays suppressed.
+	f.setScreen("%2", "› /clear\n")
+	f.s.paneWatchStep(ctx)
+	f.now = f.now.Add(paneWatchInterval)
 	f.s.paneWatchStep(ctx)
 	if got := len(f.coordAlerts(t)); got != 0 {
-		t.Fatalf("active managed cycle member emitted duplicate pane_alert: %+v", f.coordAlerts(t))
+		t.Fatalf("expected unsent_input suppressed during active cycle, got: %+v", f.coordAlerts(t))
+	}
+
+	// Permission prompts during an active cycle must still alert (#987).
+	f.setScreen("%2", "Would you like to run the following command?\n$ git status\n› 1. Yes, proceed (y)\n  2. No, cancel (n)\n\nPress enter to confirm or esc to cancel\n")
+	f.now = f.now.Add(paneWatchInterval)
+	f.s.paneWatchStep(ctx)
+	alerts := f.coordAlerts(t)
+	if len(alerts) != 1 || !strings.Contains(alerts[0].Body, "["+paneAlertPermission+"]") {
+		t.Fatalf("expected 1 permission_prompt alert during active cycle, got: %+v", alerts)
+	}
+
+	// Overwatch bumping the cycle revision while the same prompt stays open must not duplicate the alert.
+	if _, err := f.s.db.ExecContext(ctx, `UPDATE context_cycles SET revision=2 WHERE cycle_id='cycle-active-1'`); err != nil {
+		t.Fatal(err)
+	}
+	f.now = f.now.Add(paneWatchInterval)
+	f.s.paneWatchStep(ctx)
+	if got := len(f.coordAlerts(t)); got != 1 {
+		t.Fatalf("expected 1 deduplicated alert across cycle revision bump, got %d", got)
 	}
 }
 
@@ -484,13 +551,49 @@ func TestClassifyGrokPaneDetectsAutoReviewDialogs(t *testing.T) {
 		"  2/4:select  │  Tab:next option  │  Ctrl+f:expand  │  Ctrl+c:cancel  │  Esc:scrollback",
 	}, "\n")
 
+	wrapped80x24Menu5 := strings.Join([]string{
+		"  ┃",
+		"  ┃  ›  Run synthetic 80-column command",
+		"  ┃  │ gh pr comment 456 --body-file /tmp/synthetic.md",
+		"  ┃  … Ctrl+F to expand",
+		"  ┃  Auto-review blocked this action.",
+		"  ┃",
+		"  ┃  1 (●) Yes, proceed",
+		"  ┃  2 (○) Yes, allow for this session",
+		"  ┃  3 (○) No, reject (type to add feedback)",
+		"  ┃  4 (○) Never allow: gh pr comment",
+		"  ┃  5 (○) Cancel",
+		"  ┃",
+		"",
+		"  1-5:select  │  Tab:next option  │  ←/→:scope  │  Ctrl+f:expand  │",
+		"  Ctrl+c:cancel  │  Esc:scrollback",
+	}, "\n")
+
+	wrappedRulePrompt := strings.Join([]string{
+		"  ┃",
+		"  ┃  ›  Write timestamped handoff and progress note",
+		"  ┃  │ set -euo pipefail",
+		"  ┃  … Ctrl+F to expand",
+		"  ┃  A permission rule asks before this action.",
+		"  ┃",
+		"  ┃  2 (●) Yes, proceed",
+		"  ┃  3 (○) No, reject (type to add feedback)",
+		"  ┃    (○) Yes, and don't ask again for anything (always-approve mode)",
+		"  ┃",
+		"",
+		"  2/3:select  │  Tab:next option  │  Ctrl+f:expand  │",
+		"  Ctrl+c:cancel  │  Esc:scrollback",
+	}, "\n")
+
 	for name, tc := range map[string]struct {
 		raw      string
 		wantOpts []string
 		wantCmd  string
 	}{
-		"blocked-3-options":      {blocked3, []string{"2", "3"}, "gh pr comment 123"},
-		"cant-approve-4-options": {cantApprove4, []string{"2", "3", "4"}, "git push -u origin feat/synthetic"},
+		"blocked-3-options":         {blocked3, []string{"2", "3"}, "gh pr comment 123"},
+		"cant-approve-4-options":    {cantApprove4, []string{"2", "3", "4"}, "git push -u origin feat/synthetic"},
+		"wrapped-80x24-5-options":   {wrapped80x24Menu5, []string{"1", "2", "3", "4", "5"}, "gh pr comment 456"},
+		"wrapped-permission-rule-3": {wrappedRulePrompt, []string{"2", "3"}, "Write timestamped handoff"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			dlg := grokDialog(readCodexScreen(tc.raw))
@@ -508,5 +611,37 @@ func TestClassifyGrokPaneDetectsAutoReviewDialogs(t *testing.T) {
 				t.Fatalf("unexpected secondary observation: %+v", obs)
 			}
 		})
+	}
+}
+
+func TestClaudeSkippedTickDoesNotClearVisibleDialogAlert(t *testing.T) {
+	f := newPaneWatchFixture(t, "claude")
+	ctx := context.Background()
+
+	prompt := "Do you want to proceed?\n❯ 1. Yes\n  2. No\nEsc to cancel\n"
+	f.setScreen("%2", prompt)
+	// Simulate stale activity=busy reported just before the permission dialog opened.
+	if err := f.s.Observe(ctx, Observation{
+		Caller:   f.member,
+		Activity: &ObservedValue{Source: "claude_registry", At: f.now.UnixMilli(), State: "busy"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.s.ReportHookPaneAlert(ctx, f.member, paneAlertPermission, "permission prompt", "ev-1"); err != nil {
+		t.Fatal(err)
+	}
+	if got := len(f.coordAlerts(t)); got != 1 {
+		t.Fatalf("expected 1 initial hook alert, got %d", got)
+	}
+
+	// Skipped tick (5s later, well inside 60s fallback window) with stale busy must NOT clear the alert.
+	f.now = f.now.Add(paneWatchInterval)
+	f.s.paneWatchStep(ctx)
+
+	// Next fallback capture (60s later) seeing the same unanswered prompt must NOT send a duplicate alert.
+	f.now = f.now.Add(60 * time.Second)
+	f.s.paneWatchStep(ctx)
+	if got := len(f.coordAlerts(t)); got != 1 {
+		t.Fatalf("expected 1 deduplicated alert across skipped tick and fallback capture, got %d", got)
 	}
 }

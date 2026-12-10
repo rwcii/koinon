@@ -6,8 +6,10 @@
   with identical bytes/digest. No independent skill-body tree exists in `internal/library`.
   Add a valid skill to a temporary source tree, rebuild, and observe it in the catalog through
   the same enumeration; changing canonical content changes the embedded read result.
-- `.agents/skills`, `.codex/skills` and `.claude/skills` remain relative symlinks to the shared
-  tree. The wrapper generator/check covers every actual skill, including the new team skills.
+- `.agents/skills`, `.codex/skills` and `.claude/skills` were relative symlinks to the shared
+  tree. PDR 008 Decision 6 later removes those three links from this repository.
+  `setup.discovery-links` still describes them for an adopting project. The wrapper
+  generator/check covers every actual skill, including the new team skills.
   A policy-extraction review verifies that Koinon's rules remain in root instructions and
   its repository facts move to sidecars; contributor tests catch sidecar/source/CI drift.
 - The raw embedding whitelist excludes root `AGENTS.md`/pairing authorization, handoffs,
