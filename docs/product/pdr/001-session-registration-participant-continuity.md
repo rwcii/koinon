@@ -3,7 +3,7 @@ pdr: "001"
 title: "Session Registration and Participant Continuity"
 status: draft
 created: "2026-10-12"
-updated: "2026-12-07"
+updated: "2026-12-09"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -229,7 +229,7 @@ refusal of Grok sub-agent calls (#254 chunk 02).
 | --- | --- | --- | --- | --- |
 | Claude Code | Sub-agent tool calls run through the parent's MCP server with `CLAUDE_CODE_SESSION_ID` and no per-call sub-agent marker | Parent session ID only (no new peer) | Attributed to parent; cannot trigger succession | ADR 001, Decision 1 (`CLAUDE_CODE_SESSION_ID` process-scoped MCP env); `internal/mcp/identity.go` |
 | Codex | Sub-agent thread runs under the parent host with its own `threadId` and `x-codex-turn-metadata.thread_source != "user"` | New peer marked `subagent: true` | Succession refused with `subagent`; parent keeps address | Live check in PR #263 (`fec77b1`) and PR #266 (`1eaa7e0`); `TestCodexSubagentThreads` |
-| Grok Build | Sub-agent tool calls run through the parent's MCP server with `GROK_SESSION_ID` and no per-call marker | Parent session ID only (no new peer) | Attributed to parent; cannot trigger succession (#254) | #254 Gate B verification and 2026-10-12 approval; `internal/mcp/identity.go` |
+| Grok Build | Sub-agent tool calls run through the parent's MCP server with `GROK_SESSION_ID` (classic mode) and no per-call marker; unified `agent-host` mode (#1002, not yet live-verified for sub-agents) resolves through the parent's pinned Grok host PID | Parent session ID only (no new peer) | Attributed to parent; cannot trigger succession (#254) | #254 Gate B verification and 2026-10-12 approval (classic mode); ADR 001 Decision 1 (#1002, unified host-PID attribution); `internal/mcp/identity.go` |
 | Antigravity (agy) | Sub-agent conversation runs under the parent host with its own `antigravity.google/conversation_id` and a parent link in `conversation_summaries.db` | New peer marked `subagent: true` when DB confirms a parent link (#934); unmarked and re-checked if DB is unreadable/unowned or row is absent | Confirmed sub-agent refused with `subagent`; parent keeps address | Antigravity CLI 1.5.25 live read-only inspection of `$HOME/.gemini/antigravity-cli/conversation_summaries.db` (`conversation_summaries.parent_conversation_id`, `nesting_depth`; `conversation_parents.parent_id`); `TestAgySubagentDoesNotTakeParentAddress` |
 | OpenCode | Child session runs under the parent host with its own `sessionID` (`koinon_session`) and non-empty `session.parent_id` in `opencode.db` | New peer marked `subagent: true` when DB confirms `parent_id` (#935); unmarked and re-checked if DB is unreadable/unowned or row is absent | Confirmed child refused with `subagent`; parent keeps address | OpenCode 1.18.35 live read-only inspection of `$HOME/.local/share/opencode/opencode.db` (`session.parent_id`); `TestOpenCodeSubagentDoesNotTakeParentAddress` |
 | DeepSeek | Registers by CLI (`--as deepseek:$DSH_SESSION_ID`) with no host process record (`start == 0`); `launch` and `subagent` flags are refused (Decision 1, #493) | Unlinked hostless session (not named by any managed cycle's `hostlessCycleLink`) | Succession refused with `no_host`; cannot take an address | Decision 1 (#493) and `internal/core/succession.go` (`hostlessCycleLink`, `no_host`) |
@@ -465,3 +465,4 @@ roles and succession evidence remain shipped behavior without a maintainer decis
 | 2026-10-26 | Decision 1: the maintainer kept the DeepSeek `launch`/`subagent` refusal (493-3) and the `grok_leader_mode` refusal (493-2) (#493) |
 | 2026-11-23 | Decision 3: Orca launches always pass `--role` with the pair (#795) |
 | 2026-12-07 | Decision 2: detect Antigravity sub-agents from `conversation_summaries.db` (#934), detect OpenCode child sessions from `opencode.db` (#935), and record the six-family sub-agent check (Claude, Codex, Grok, agy, OpenCode, DeepSeek) for sprint chunk 05 |
+| 2026-12-09 | Decision 2: note Grok unified `agent-host` host-PID attribution in the six-family sub-agent table (#1002) |

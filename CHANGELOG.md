@@ -5,6 +5,17 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- Added Grok 2.0.15+ unified (`agent-host`) native MCP caller identity support (#1002,
+  ADR 001 Decision 1): `koinon mcp` recognizes `xai-grok-agent-host.cjs` under a verified
+  Grok terminal ancestor (refusing plain `Cursor` clients per ADR 001 Decision 1 and
+  `grok agent leader` per PDR 001 Decision 1), pins the host and `agent-host` start times
+  against PID reuse, resolves the session ID from owner-checked
+  `GROK_HOME`/`$HOME/.grok/active_sessions.json` (`pid_start` format checked on Linux Grok
+  1.0.106, provisional on Grok 2.0.15 / macOS) or, when that file is absent (or no
+  absolute `GROK_HOME`/`HOME` is set), the Grok ancestor's `--session-id` argument, and
+  recovers stripped `KOINON_STATE_DIR` + `KOINON_DAEMON_ADDRESS` (as a paired ancestor
+  env), `KOINON_LAUNCH_ID`, `GROK_HOME`, `TMUX`, and `TMUX_PANE` from the verified
+  ancestor chain.
 - The default `koinon guide --agent FAMILY` prints a short core. Read a topic with
   `--section NAME` (`tools`, `decisions`, `participants`, `naming`, `agents`, `monitors`,
   `team`, `computers`, `skills`, `family`, `review-checkouts` or `managed-cycle`).

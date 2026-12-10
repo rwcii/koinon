@@ -812,8 +812,11 @@ Permission rules for the new path are offered as before, only after a yes at a t
 for an old path stay. Setup does not create an agent conversation.
 Codex and Antigravity identify the calling conversation on every MCP call; Claude uses its
 native session environment and verified executable; OpenCode needs the managed identity
-plugin; Grok uses the `GROK_SESSION_ID` that Grok Build gives its MCP server, with a verified
-Grok terminal process as the server's parent. Start Claude Code, Codex, Antigravity, OpenCode
+plugin; Grok uses the `GROK_SESSION_ID` that Grok Build gives its MCP server (with a verified
+Grok terminal process as the server's parent). Under Grok 2.0.15+ unified `agent-host`
+(`xai-grok-agent-host.cjs` under a verified Grok terminal ancestor), Koinon recovers the
+session ID from owner-checked `active_sessions.json` or, when that file is absent (or no
+absolute `GROK_HOME`/`HOME` is set), the Grok ancestor's `--session-id` argument (#1002). Start Claude Code, Codex, Antigravity, OpenCode
 and Grok Build through `koinon claude`, `koinon codex`, `koinon agy`, `koinon opencode` and
 `koinon grok` for participant features. After setup, a
 native CLI started directly registers as a plain peer at its first tool call. It can use its
