@@ -16,6 +16,11 @@ into a dated release section when promoted to `main`.
   handoff. A pickup menu miss stays `pickup_entry_unverified`. A `/new` that was submitted and
   whose new-session notice is not read back stays uncertain
   (#999, PDR 006 Decision 6).
+- Codex screen parsing (shared by pane wakes, native `/compact`, and the team pane
+  watcher) now recognizes Codex CLI 0.174.0+ flush-left horizontal `─` border rules framing
+  the composer (requiring a top rule directly above `›` before treating a flush-left bottom
+  rule as a footer separator) rather than counting them as non-empty composer text (#976,
+  part of #1000, PDR 002 Decision 1).
 
 ## 2026-12-10 — Daemon CPU, token-load budgets, monitor flexibility, and Grok 2.0.15+ identity
 
