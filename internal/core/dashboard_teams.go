@@ -7,12 +7,15 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/url"
 	"os"
+	"os/exec"
 	"path"
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -243,9 +246,11 @@ func (s *Store) dashboardTeams(ctx context.Context, q url.Values) (teamsData, er
 		activeSprint := ""
 		if indexGitCtx.Err() == nil {
 			if gitDir, ok := resolveGitDirForTeam(repo); ok {
-				if _, commit, err := resolveDefaultTeamCommit(indexGitCtx, gitDir); err == nil {
-					if dirs, err := gitListSprintDirs(indexGitCtx, gitDir, commit); err == nil && len(dirs) > 0 {
-						activeSprint = dirs[0]
+				if refs, err := gitLocalBranches(indexGitCtx, gitDir); err == nil {
+					if _, commit, err := resolveDefaultTeamCommit(indexGitCtx, gitDir, refs); err == nil {
+						if dirs, err := gitListSprintDirs(indexGitCtx, gitDir, commit); err == nil && len(dirs) > 0 {
+							activeSprint = dirs[0]
+						}
 					}
 				}
 			}
@@ -284,8 +289,12 @@ func (s *Store) teamRepositoryCohorts(ctx context.Context) ([]string, map[string
 		repoSet[sess.Repository] = struct{}{}
 		ctxPct := "—"
 		ev := s.contextEvidence(Key{sess.Family, sess.ID})
-		if ev.UsedPercent != nil {
-			v := &ObservedValue{UsedPercent: ev.UsedPercent}
+		if ev.UsedPercent != nil || (ev.UsedTokens != nil && ev.LimitTokens != nil) {
+			v := &ObservedValue{
+				UsedPercent: ev.UsedPercent,
+				UsedTokens:  ev.UsedTokens,
+				LimitTokens: ev.LimitTokens,
+			}
 			ctxPct = formatTeamContextPct(v)
 		}
 		byRepo[sess.Repository] = append(byRepo[sess.Repository], teamMemberRow{
@@ -300,6 +309,25 @@ func (s *Store) teamRepositoryCohorts(ctx context.Context) ([]string, map[string
 	if err := rows.Err(); err != nil {
 		return nil, nil, err
 	}
+	// Include any repository Koinon has on record (active, expired, or retired sessions, or memory stores)
+	// so idle repositories with committed sprints remain browsable (#990).
+	knownRows, err := s.db.QueryContext(ctx, `SELECT DISTINCT repository FROM sessions WHERE family!='maintainer' AND repository!='' UNION SELECT DISTINCT repository FROM memory_stores WHERE repository!=''`)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer knownRows.Close()
+	for knownRows.Next() {
+		var r string
+		if err := knownRows.Scan(&r); err != nil {
+			return nil, nil, err
+		}
+		if r != "" {
+			repoSet[r] = struct{}{}
+		}
+	}
+	if err := knownRows.Err(); err != nil {
+		return nil, nil, err
+	}
 	repos := make([]string, 0, len(repoSet))
 	for r := range repoSet {
 		repos = append(repos, r)
@@ -309,14 +337,24 @@ func (s *Store) teamRepositoryCohorts(ctx context.Context) ([]string, map[string
 }
 
 func formatTeamContextPct(v *ObservedValue) string {
-	if v == nil || v.UsedPercent == nil {
+	if v == nil {
 		return "—"
 	}
-	val := int(*v.UsedPercent)
-	if val < 0 {
-		val = 0
+	var pct float64
+	switch {
+	case v.UsedPercent != nil:
+		pct = *v.UsedPercent
+	case v.UsedTokens != nil && v.LimitTokens != nil && *v.LimitTokens > 0:
+		pct = 100 * float64(*v.UsedTokens) / float64(*v.LimitTokens)
+	default:
+		return "—"
 	}
-	return itoaInt(val) + "%"
+	if pct < 0 {
+		pct = 0
+	}
+	// Truncate to tenths (trimming ".0") so 39.6% never rounds up to 40%.
+	floored := math.Floor(pct*10) / 10
+	return strings.TrimSuffix(strconv.FormatFloat(floored, 'f', 1, 64), ".0") + "%"
 }
 
 func itoaInt(n int) string {
@@ -395,7 +433,7 @@ func (s *Store) teamWorkItems(ctx context.Context) (map[string][]teamWorkRow, er
 }
 
 func validTeamRefParam(ref string) bool {
-	if ref == "" || len(ref) > 256 || strings.HasPrefix(ref, "-") || strings.Contains(ref, "..") {
+	if ref == "" || len(ref) > 256 || strings.HasPrefix(ref, "-") || strings.Contains(ref, "..") || strings.Contains(ref, "@{") {
 		return false
 	}
 	return !strings.ContainsAny(ref, "\x00\r\n\t ~^:?*[\\")
@@ -422,22 +460,32 @@ func (s *Store) buildTeamDetail(ctx context.Context, repo string, q url.Values, 
 		if err != nil {
 			return teamDetail{}, fmt.Errorf("teams git branches: %w", err)
 		}
+		refCommit := make(map[string]string, len(refs))
+		for _, r := range refs {
+			refCommit[r.Name] = r.Commit
+		}
 
 		var selectedRef, commit string
 		if reqRef != "" {
 			if !validTeamRefParam(reqRef) {
 				return teamDetail{}, ErrInvalid
 			}
-			c, exists, err := gitResolveRefChecked(ctx, gitDir, reqRef)
-			if err != nil {
-				return teamDetail{}, fmt.Errorf("teams git resolve ref: %w", err)
-			}
-			if !exists {
+			if c, ok := refCommit[reqRef]; ok {
+				selectedRef, commit = reqRef, c
+			} else if reqRef == "HEAD" {
+				c, exists, err := gitResolveHeadChecked(ctx, gitDir)
+				if err != nil {
+					return teamDetail{}, fmt.Errorf("teams git resolve ref: %w", err)
+				}
+				if !exists {
+					return teamDetail{}, ErrInvalid
+				}
+				selectedRef, commit = reqRef, c
+			} else {
 				return teamDetail{}, ErrInvalid
 			}
-			selectedRef, commit = reqRef, c
 		} else {
-			r, c, err := resolveDefaultTeamCommit(ctx, gitDir)
+			r, c, err := resolveDefaultTeamCommit(ctx, gitDir, refs)
 			if err != nil {
 				// Empty repository with no commits yet is valid; render with no sprints.
 				if !errors.Is(err, errGitNoCommit) {
@@ -451,10 +499,10 @@ func (s *Store) buildTeamDetail(ctx context.Context, repo string, q url.Values, 
 		detail.SelectedRef = selectedRef
 		for _, ref := range refs {
 			detail.Refs = append(detail.Refs, teamNavLink{
-				Label:   ref,
-				Value:   ref,
-				Href:    teamHref(repo, ref, "", ""),
-				Current: ref == selectedRef,
+				Label:   ref.Name,
+				Value:   ref.Name,
+				Href:    teamHref(repo, ref.Name, "", ""),
+				Current: ref.Name == selectedRef,
 			})
 		}
 
@@ -500,27 +548,33 @@ func (s *Store) buildTeamDetail(ctx context.Context, repo string, q url.Values, 
 				for _, b := range blobs {
 					blobByPath[b.Path] = b
 				}
-				if b, ok := blobByPath["sprint.md"]; ok {
-					txt, _, err := gitReadBlob(ctx, gitDir, b.OID)
-					if err != nil {
-						return teamDetail{}, fmt.Errorf("teams git read sprint.md: %w", err)
-					}
-					sprintDocText = txt
-					chunks = parseSprintChunkTable(txt, blobByPath)
-				}
-				if b, ok := blobByPath["verification.md"]; ok {
-					txt, _, err := gitReadBlob(ctx, gitDir, b.OID)
-					if err != nil {
-						return teamDetail{}, fmt.Errorf("teams git read verification.md: %w", err)
-					}
-					verificationText = txt
-				}
 				selectedDoc := reqDoc
 				if selectedDoc == "" && len(blobs) > 0 {
 					if _, ok := blobByPath["sprint.md"]; ok {
 						selectedDoc = "sprint.md"
 					} else {
 						selectedDoc = blobs[0].Path
+					}
+				}
+				if b, ok := blobByPath["sprint.md"]; ok {
+					txt, _, err := gitReadBlob(ctx, gitDir, b.OID)
+					if err != nil {
+						if !errors.Is(err, errNonUTF8Blob) || selectedDoc == "sprint.md" {
+							return teamDetail{}, fmt.Errorf("teams git read sprint.md: %w", err)
+						}
+					} else {
+						sprintDocText = txt
+						chunks = parseSprintChunkTable(ctx, txt, blobByPath)
+					}
+				}
+				if b, ok := blobByPath["verification.md"]; ok {
+					txt, _, err := gitReadBlob(ctx, gitDir, b.OID)
+					if err != nil {
+						if !errors.Is(err, errNonUTF8Blob) || selectedDoc == "verification.md" {
+							return teamDetail{}, fmt.Errorf("teams git read verification.md: %w", err)
+						}
+					} else {
+						verificationText = txt
 					}
 				}
 				if selectedDoc != "" {
@@ -554,11 +608,11 @@ func (s *Store) buildTeamDetail(ctx context.Context, repo string, q url.Values, 
 		return teamDetail{}, ErrInvalid
 	}
 
-	buildKanbanAndSummary(&detail, chunks, sprintDocText, verificationText, waitingCards, workItems)
+	buildKanbanAndSummary(ctx, &detail, chunks, sprintDocText, verificationText, waitingCards, workItems)
 	return detail, nil
 }
 
-func buildKanbanAndSummary(detail *teamDetail, chunks []sprintChunkSpec, sprintDocText, verificationText string, waitingCards []DecisionSummary, workItems []teamWorkRow) {
+func buildKanbanAndSummary(ctx context.Context, detail *teamDetail, chunks []sprintChunkSpec, sprintDocText, verificationText string, waitingCards []DecisionSummary, workItems []teamWorkRow) {
 	colYou := teamKanbanColumn{ID: "you", Title: "Needs decision", Empty: "Nothing waits for a decision."}
 	colDoing := teamKanbanColumn{ID: "doing", Title: "In progress", Empty: "Nothing is active."}
 	colNext := teamKanbanColumn{ID: "next", Title: "Next", Empty: "Nothing is queued."}
@@ -598,8 +652,12 @@ func buildKanbanAndSummary(detail *teamDetail, chunks []sprintChunkSpec, sprintD
 		standaloneWork = append(standaloneWork, w)
 	}
 
+	verifiedChunks := parseVerifiedChunks(ctx, verificationText)
 	doneChunks := 0
 	for _, c := range chunks {
+		if ctx.Err() != nil {
+			break
+		}
 		card := teamKanbanCard{
 			Tag:       "Chunk " + c.ID,
 			Title:     c.Title,
@@ -654,7 +712,46 @@ func buildKanbanAndSummary(detail *teamDetail, chunks []sprintChunkSpec, sprintD
 				step.Status = "Unmapped"
 				colLater.Cards = append(colLater.Cards, card)
 			}
-		} else if chunkHasTrackedCompletion(c, sprintDocText, verificationText) {
+			// Render any additional live work items matching this chunk so none are dropped.
+			for _, extra := range ws {
+				if extra.WorkID == w.WorkID {
+					continue
+				}
+				extraCard := teamKanbanCard{
+					Tag:       "Chunk " + c.ID,
+					Title:     extra.Title,
+					Note:      extra.Checkpoint,
+					Owner:     extra.Owner,
+					Href:      "/dashboard/work?store=" + url.QueryEscape(detail.Repository) + "&item=" + url.QueryEscape(extra.WorkID),
+					LinkLabel: "Work item",
+				}
+				if extraCard.Owner == "" {
+					extraCard.Proposed = extra.ProposedAssignee
+				}
+				switch extra.Lifecycle {
+				case "blocked":
+					extraCard.Col, extraCard.Pill = "you", "blocked"
+					if extra.Blocker != "" {
+						extraCard.Note = extra.Blocker
+					}
+					colYou.Cards = append(colYou.Cards, extraCard)
+				case "active":
+					extraCard.Col, extraCard.Pill = "doing", "active"
+					colDoing.Cards = append(colDoing.Cards, extraCard)
+				case "reported":
+					extraCard.Col, extraCard.Pill = "next", "in review"
+					colNext.Cards = append(colNext.Cards, extraCard)
+				case "open":
+					extraCard.Col, extraCard.Pill = "next", "open"
+					colNext.Cards = append(colNext.Cards, extraCard)
+				case "finished":
+					if extra.Outcome == "completed" {
+						extraCard.Col, extraCard.Pill = "done", "done"
+						colDone.Cards = append(colDone.Cards, extraCard)
+					}
+				}
+			}
+		} else if chunkHasTrackedCompletion(c, verifiedChunks) {
 			card.Col, card.Pill = "done", "done (tracked)"
 			step.Status, step.Class = "Done", "done"
 			doneChunks++
@@ -779,16 +876,24 @@ func isKeyWordChar(b byte) bool {
 }
 
 var (
-	chunkLinkRe       = regexp.MustCompile(`^\[([^\]]+)\]\(([^)]+)\)$`)
-	chunkLeadingNumRe = regexp.MustCompile(`^(\d{2,3})\b(?:\s*[:.-]?\s*(.*))?$`)
-	negCompletionRe   = regexp.MustCompile(`(?i)\b(?:not\s+(?:verified|done|merged|passed|complete|shipped)|unverified|pending|abandoned|failed|incomplete|todo|wip|blocked|open)\b`)
-	posCompletionRe   = regexp.MustCompile(`(?i)\b(?:passed|verified|merged|done|complete|completed|shipped)\b`)
+	chunkLinkRe           = regexp.MustCompile(`^\[([^\]]+)\]\(([^)]+)\)$`)
+	chunkLeadingNumRe     = regexp.MustCompile(`^(\d{2,3})\b(?:\s*[:.-]?\s*(.*))?$`)
+	negCompletionRe       = regexp.MustCompile(`(?i)\b(?:not|never|no|unverified|unfinished|incomplete|pending|awaiting|to\s+be|needs?|without|abandoned|failed|failing|fail|todo|tbd|wip|blocked|open|in\s+progress)\b`)
+	posCompletionRe       = regexp.MustCompile(`(?i)\b(?:passed|pass|verified|merged|done|complete|completed|shipped)\b`)
+	verifyInlineChunkRe   = regexp.MustCompile(`(?i)^(?:[-*+]\s+|\|\s*)?chunk\s+(\d{2,3})\b(.*)$`)
+	verifyHeadingChunkRe  = regexp.MustCompile(`(?i)^#+\s*chunk\s+(\d{2,3})\b(.*)$`)
+	verifyTableChunkIDRe  = regexp.MustCompile(`(?i)^(?:chunk\s+)?(\d{2,3})\b`)
+	verifyStatusLineRe    = regexp.MustCompile(`(?i)^(?:[-*+]\s*)?(?:status|verdict|result)\s*[:—-]\s*(.+)$`)
+	verifyStandalonePosRe = regexp.MustCompile(`(?i)^(?:[-*+]\s*)?(?:passed|verified|merged|done|complete|completed|shipped)\b`)
 )
 
-func parseSprintChunkTable(md string, blobs map[string]sprintBlob) []sprintChunkSpec {
+func parseSprintChunkTable(ctx context.Context, md string, blobs map[string]sprintBlob) []sprintChunkSpec {
 	lines := strings.Split(md, "\n")
 	var chunks []sprintChunkSpec
 	for i := 0; i < len(lines)-2; i++ {
+		if ctx.Err() != nil {
+			return chunks
+		}
 		if !strings.HasPrefix(strings.TrimSpace(lines[i]), "|") {
 			continue
 		}
@@ -885,31 +990,88 @@ func isMarkdownSepRow(cells []string) bool {
 	return len(cells) > 0
 }
 
-func chunkHasTrackedCompletion(c sprintChunkSpec, _, verificationText string) bool {
+func parseVerifiedChunks(ctx context.Context, verificationText string) map[string]bool {
+	done := map[string]bool{}
+	if verificationText == "" {
+		return done
+	}
+	currentChunk := ""
+	for _, rawLine := range strings.Split(verificationText, "\n") {
+		if ctx.Err() != nil {
+			return done
+		}
+		line := strings.TrimSpace(rawLine)
+		if line == "" {
+			continue
+		}
+		if strings.HasPrefix(line, "#") {
+			currentChunk = ""
+			if m := verifyHeadingChunkRe.FindStringSubmatch(line); m != nil {
+				currentChunk = m[1]
+				if rest := m[2]; !negCompletionRe.MatchString(rest) && posCompletionRe.MatchString(rest) {
+					done[currentChunk] = true
+				}
+			}
+			continue
+		}
+		if m := verifyInlineChunkRe.FindStringSubmatch(line); m != nil {
+			id, rest := m[1], m[2]
+			if !negCompletionRe.MatchString(rest) && posCompletionRe.MatchString(rest) {
+				done[id] = true
+			}
+			continue
+		}
+		if strings.HasPrefix(line, "|") {
+			cells := splitMarkdownRow(line)
+			if len(cells) >= 2 && !isMarkdownSepRow(cells) {
+				if m := verifyTableChunkIDRe.FindStringSubmatch(cells[0]); m != nil {
+					id := m[1]
+					for _, cell := range cells[1:] {
+						if verifyStandalonePosRe.MatchString(cell) && !negCompletionRe.MatchString(cell) {
+							done[id] = true
+							break
+						}
+					}
+				}
+			}
+			continue
+		}
+		if currentChunk != "" {
+			if m := verifyStatusLineRe.FindStringSubmatch(line); m != nil {
+				rest := m[1]
+				if negCompletionRe.MatchString(rest) {
+					delete(done, currentChunk)
+				} else if posCompletionRe.MatchString(rest) {
+					done[currentChunk] = true
+				}
+			} else if verifyStandalonePosRe.MatchString(line) && !negCompletionRe.MatchString(line) {
+				done[currentChunk] = true
+			}
+		}
+	}
+	return done
+}
+
+func chunkHasTrackedCompletion(c sprintChunkSpec, verifiedChunks map[string]bool) bool {
 	if c.StatusCol != "" {
 		if !negCompletionRe.MatchString(c.StatusCol) && posCompletionRe.MatchString(c.StatusCol) {
 			return true
 		}
 	}
-	if verificationText != "" && c.ID != "" {
-		prefixRe := regexp.MustCompile(`(?i)^(?:[-*+]\s+|\|\s*|#+\s*)?chunk\s+` + regexp.QuoteMeta(c.ID) + `\b(.*)$`)
-		for _, line := range strings.Split(verificationText, "\n") {
-			m := prefixRe.FindStringSubmatch(strings.TrimSpace(line))
-			if m == nil {
-				continue
-			}
-			rest := m[1]
-			if !negCompletionRe.MatchString(rest) && posCompletionRe.MatchString(rest) {
-				return true
-			}
-		}
-	}
-	return false
+	return c.ID != "" && verifiedChunks[c.ID]
 }
 
 // --- Read-only Git helpers (committed regular blobs only; local objects only, current user owned) ---
 
-var errGitNoCommit = errors.New("no commit")
+var (
+	errGitNoCommit = errors.New("no commit")
+	errNonUTF8Blob = errors.New("non-utf8 blob")
+)
+
+type gitLocalBranch struct {
+	Name   string
+	Commit string
+}
 
 func gitDirOwnedByCurrentUser(path string) bool {
 	info, err := os.Stat(path)
@@ -954,6 +1116,9 @@ func runTeamGitBounded(ctx context.Context, gitDir string, maxBytes int64, args 
 	raw, readErr := io.ReadAll(io.LimitReader(stdout, maxBytes+1))
 	_ = stdout.Close()
 	waitErr := cmd.Wait()
+	if tctx.Err() != nil {
+		return nil, false, tctx.Err()
+	}
 	truncated := int64(len(raw)) > maxBytes
 	if truncated {
 		raw = raw[:maxBytes]
@@ -966,32 +1131,34 @@ func runTeamGitBounded(ctx context.Context, gitDir string, maxBytes int64, args 
 	return raw, truncated, nil
 }
 
-func gitLocalBranches(ctx context.Context, gitDir string) ([]string, error) {
-	out, _, err := runTeamGitBounded(ctx, gitDir, sprintGitMetaMaxBytes, "for-each-ref", "--format=%(refname:lstrip=2)", "refs/heads/")
+func gitLocalBranches(ctx context.Context, gitDir string) ([]gitLocalBranch, error) {
+	out, _, err := runTeamGitBounded(ctx, gitDir, sprintGitMetaMaxBytes, "for-each-ref", "--format=%(refname:lstrip=2)\t%(objectname)", "refs/heads/")
 	if err != nil {
 		return nil, err
 	}
-	var refs []string
+	var refs []gitLocalBranch
 	for _, line := range strings.Split(string(out), "\n") {
-		if ref := strings.TrimSpace(line); ref != "" {
-			refs = append(refs, ref)
+		name, commit, ok := strings.Cut(strings.TrimSpace(line), "\t")
+		if !ok || name == "" || len(commit) < 7 {
+			continue
 		}
+		refs = append(refs, gitLocalBranch{Name: name, Commit: commit})
 	}
-	sort.Strings(refs)
+	sort.Slice(refs, func(i, j int) bool { return refs[i].Name < refs[j].Name })
 	return refs, nil
 }
 
-func gitResolveRefChecked(ctx context.Context, gitDir, ref string) (string, bool, error) {
-	target := ref
-	if ref != "HEAD" {
-		target = "refs/heads/" + ref
-	}
-	out, _, err := runTeamGitBounded(ctx, gitDir, 256, "rev-parse", "--verify", "--quiet", target+"^{commit}")
+func gitResolveHeadChecked(ctx context.Context, gitDir string) (string, bool, error) {
+	out, _, err := runTeamGitBounded(ctx, gitDir, 256, "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
 	if err != nil {
-		if ctx.Err() != nil {
-			return "", false, ctx.Err()
+		if ctx.Err() != nil || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+			return "", false, err
 		}
-		return "", false, nil
+		var exitErr *exec.ExitError
+		if errors.As(err, &exitErr) && exitErr.ExitCode() == 1 {
+			return "", false, nil
+		}
+		return "", false, err
 	}
 	commit := strings.TrimSpace(string(out))
 	if len(commit) < 7 {
@@ -1000,15 +1167,22 @@ func gitResolveRefChecked(ctx context.Context, gitDir, ref string) (string, bool
 	return commit, true, nil
 }
 
-func resolveDefaultTeamCommit(ctx context.Context, gitDir string) (string, string, error) {
-	for _, candidate := range []string{"develop", "main", "HEAD"} {
-		commit, ok, err := gitResolveRefChecked(ctx, gitDir, candidate)
-		if err != nil {
-			return "", "", err
-		}
-		if ok {
+func resolveDefaultTeamCommit(ctx context.Context, gitDir string, refs []gitLocalBranch) (string, string, error) {
+	byName := make(map[string]string, len(refs))
+	for _, r := range refs {
+		byName[r.Name] = r.Commit
+	}
+	for _, candidate := range []string{"develop", "main"} {
+		if commit, ok := byName[candidate]; ok {
 			return candidate, commit, nil
 		}
+	}
+	commit, ok, err := gitResolveHeadChecked(ctx, gitDir)
+	if err != nil {
+		return "", "", err
+	}
+	if ok {
+		return "HEAD", commit, nil
 	}
 	return "", "", errGitNoCommit
 }
@@ -1065,10 +1239,14 @@ func gitListSprintMarkdownBlobs(ctx context.Context, gitDir, commit, sprint stri
 			continue
 		}
 		rel := strings.TrimPrefix(rawPath, prefix)
-		if rel == rawPath || rel == "" || strings.HasPrefix(rel, "/") || strings.Contains(rel, "..") || !strings.HasSuffix(strings.ToLower(rel), ".md") {
+		if rel == rawPath || rel == "" || strings.HasPrefix(rel, "/") || !strings.HasSuffix(strings.ToLower(rel), ".md") {
 			continue
 		}
-		blobs = append(blobs, sprintBlob{Path: path.Clean(rel), OID: fields[2]})
+		cleaned := path.Clean(rel)
+		if cleaned == "." || cleaned == ".." || strings.HasPrefix(cleaned, "../") {
+			continue
+		}
+		blobs = append(blobs, sprintBlob{Path: cleaned, OID: fields[2]})
 	}
 	sort.Slice(blobs, func(i, j int) bool { return blobs[i].Path < blobs[j].Path })
 	return blobs, nil
@@ -1086,7 +1264,7 @@ func gitReadBlob(ctx context.Context, gitDir, oid string) (string, bool, error) 
 		}
 	}
 	if !utf8.Valid(raw) {
-		return "", false, errors.New("non-utf8 blob")
+		return "", false, errNonUTF8Blob
 	}
 	return string(raw), truncated, nil
 }
