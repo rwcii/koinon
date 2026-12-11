@@ -13,7 +13,9 @@ into a dated release section when promoted to `main`.
   non-plain `[features]` shapes unchanged after TOML parse validation). Codex, OpenCode, and
   DeepSeek have no official opt-out and are left unchanged. `koinon install --plan` emits reason
   `survey_opt_out_needed` when a configured family still needs that opt-out and reports
-  unreadable survey files in advisory `survey_notes`. `koinon doctor` reports each family's
+  survey-only inspection/shape errors in advisory `survey_notes` (when the shared settings file
+  cannot be read for an active status line, the status-line check still stops the plan with
+  `agent_unreadable`). `koinon doctor` reports each family's
   opt-out state (`set`/`not set`/`not available`/`error`; JSON `opt_out_set`/`opt_out_needed`/
   `no_opt_out`/`error`) and still passes when an opt-out is absent. `koinon uninstall` removes
   only an opt-out that setup recorded as its own in the state directory, leaving user-set

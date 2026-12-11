@@ -134,9 +134,11 @@ func planSteps(ctx context.Context, o Options, rulesMissing *[]string, ruleNotes
 	if o.PlanState {
 		state = " --state-dir " + setup.ShellWord(o.StateDir)
 	}
-	// An installation step comes alone: the install offers each agent family at a terminal,
-	// and a daemon that is not current cannot answer for the secret. The recheck after it
-	// finds the rest.
+	// An installation step comes alone when the daemon or binary needs install/upgrade: the
+	// install offers each agent family at a terminal, and a daemon that is not current cannot
+	// answer for the secret. The recheck after it finds the rest. (An exception is a trailing
+	// survey_opt_out_needed step for a family whose status line is declined, which can appear
+	// alongside secret or other setup steps.)
 	if i, err := legacy.ReadInstall(o.PythonPrefix); err != nil {
 		return nil, err
 	} else if i != nil {

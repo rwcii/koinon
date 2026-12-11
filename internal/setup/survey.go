@@ -1,6 +1,7 @@
 package setup
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -63,13 +64,13 @@ func surveyFinding(o Options) SurveyFinding {
 	switch o.Family {
 	case "claude":
 		finding.Path = claudeSettingsPath(o.ClaudeConfig)
-		finding.Detail = claudeSurveyEnv + "=1 in settings.json env"
+		finding.Detail = "opt-out setting: " + claudeSurveyEnv + `="1" in settings.json env`
 	case "agy":
 		finding.Path = agySettingsFile(o)
-		finding.Detail = agySurveyKey + "=false in settings.json"
+		finding.Detail = "opt-out setting: " + agySurveyKey + "=false in settings.json"
 	case "grok":
 		finding.Path = grokConfigFile(o)
-		finding.Detail = "[features] " + grokSurveyKey + " = false in config.toml"
+		finding.Detail = "opt-out setting: [features] " + grokSurveyKey + " = false in config.toml"
 	case "codex":
 		finding.Detail = "no official session-survey opt-out in the Codex config or environment docs"
 		return finding
@@ -227,30 +228,34 @@ func applySurvey(o Options, report *Report) {
 		report.Changed = append(report.Changed, label)
 		return
 	}
-	report.Unchanged = append(report.Unchanged, label+" (already off)")
+	report.Unchanged = append(report.Unchanged, label+" (already set)")
 }
 
 // removeSurvey removes a survey opt-out that setup recorded as its own. If no matching
-// ownership record exists, the settings file is not read. Errors are reported in report.Note
-// so uninstall can still stop and remove the daemon.
+// ownership record exists, the settings file is not read. When the record names a custom
+// settings file, removal targets that recorded path (matching status-line removal). Errors
+// are reported in report.Note so uninstall can still stop and remove the daemon.
 func removeSurvey(o Options, report *Report) {
 	switch o.Family {
 	case "claude", "agy", "grok":
 	default:
 		return
 	}
-	label := surveyLabel(o)
 	path := surveyPath(o)
 	rec, err := loadSurveyRecord(o.StateDir, o.Family)
 	if err != nil {
-		appendNote(report, fmt.Sprintf("%s ownership record unreadable: %v", label, err))
+		appendNote(report, fmt.Sprintf("%s ownership record unreadable: %v", surveyLabelPath(o.Family, path), err))
 		return
 	}
-	if !rec.Owned || (rec.SettingsFile != "" && rec.SettingsFile != path) {
-		report.Unchanged = append(report.Unchanged, label+" (absent, or not written by setup)")
+	if !rec.Owned {
+		report.Unchanged = append(report.Unchanged, surveyLabelPath(o.Family, path)+" (absent, or not written by setup)")
 		return
 	}
-	changed, err := writeSurvey(o, false)
+	if rec.SettingsFile != "" {
+		path = rec.SettingsFile
+	}
+	label := surveyLabelPath(o.Family, path)
+	changed, err := writeSurveyPath(o.Family, path, false)
 	if err != nil {
 		appendNote(report, fmt.Sprintf("%s could not be removed: %v", label, err))
 		return
@@ -311,24 +316,32 @@ func CompleteSurveyOptOut(ctx context.Context, o Options) (Report, bool, error) 
 }
 
 func surveyLabel(o Options) string {
-	switch o.Family {
+	return surveyLabelPath(o.Family, surveyPath(o))
+}
+
+func surveyLabelPath(family, path string) string {
+	switch family {
 	case "claude":
-		return "Claude feedback survey opt-out in " + claudeSettingsPath(o.ClaudeConfig)
+		return "Claude feedback survey opt-out in " + path
 	case "agy":
-		return "agy feedback survey opt-out in " + agySettingsFile(o)
+		return "agy feedback survey opt-out in " + path
 	default:
-		return "Grok feedback survey opt-out in " + grokConfigFile(o)
+		return "Grok feedback survey opt-out in " + path
 	}
 }
 
 func writeSurvey(o Options, disable bool) (bool, error) {
-	switch o.Family {
+	return writeSurveyPath(o.Family, surveyPath(o), disable)
+}
+
+func writeSurveyPath(family, path string, disable bool) (bool, error) {
+	switch family {
 	case "claude":
-		return writeClaudeSurvey(claudeSettingsPath(o.ClaudeConfig), disable)
+		return writeClaudeSurvey(path, disable)
 	case "agy":
-		return writeAgySurvey(agySettingsFile(o), disable)
+		return writeAgySurvey(path, disable)
 	case "grok":
-		return writeGrokSurvey(grokConfigFile(o), disable)
+		return writeGrokSurvey(path, disable)
 	default:
 		return false, nil
 	}
@@ -436,11 +449,7 @@ func readAgySurvey(path string) (string, string, error) {
 	if !found {
 		return SurveyOptOutNeeded, "", nil
 	}
-	var on bool
-	if json.Unmarshal(value, &on) != nil {
-		return "", "", errors.New(agySurveyKey + " is not a boolean")
-	}
-	if !on {
+	if bytes.Equal(bytes.TrimSpace(value), []byte("false")) {
 		return SurveyOptOutSet, "", nil
 	}
 	return SurveyOptOutNeeded, "", nil
@@ -462,16 +471,13 @@ func writeAgySurvey(path string, disable bool) (bool, error) {
 	}
 	value, at, found := memberValue(members, agySurveyKey)
 	if found {
-		var on bool
-		if json.Unmarshal(value, &on) != nil {
-			return false, errors.New(agySurveyKey + " is not a boolean")
-		}
+		isFalse := bytes.Equal(bytes.TrimSpace(value), []byte("false"))
 		if !disable {
-			if on {
+			if !isFalse {
 				return false, nil
 			}
 			members = append(members[:at:at], members[at+1:]...)
-		} else if on {
+		} else if !isFalse {
 			members[at].value = json.RawMessage("false")
 		} else {
 			return false, nil
@@ -514,11 +520,16 @@ func readGrokSurvey(path string) (string, string, error) {
 		return "", "", grokSurveyUnusual(path)
 	}
 	v, set := table[grokSurveyKey]
-	if !set {
-		return SurveyOptOutNeeded, "", nil
+	if set {
+		if on, ok := v.(bool); ok && !on {
+			return SurveyOptOutSet, "", nil
+		}
 	}
-	if on, ok := v.(bool); ok && !on {
-		return SurveyOptOutSet, "", nil
+	// If [features] exists in decoded TOML without a plain [features] header (inline table,
+	// dotted key, subtable-only, or duplicate header), report settings_unusual on read so
+	// install --plan emits an advisory note rather than a step setup cannot complete.
+	if _, _, start, _, ok := featuresLines(string(raw)); !ok || start < 0 {
+		return "", "", grokSurveyUnusual(path)
 	}
 	return SurveyOptOutNeeded, "", nil
 }

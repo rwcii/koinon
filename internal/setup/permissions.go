@@ -821,13 +821,21 @@ func Inspect(ctx context.Context, o Options) Inspection {
 		}
 	}
 	if in.Configured && statusLineFamilies[o.Family] {
-		finding := surveyFinding(o)
-		switch finding.State {
-		case SurveyError:
-			in.SurveyError = finding.Detail
-		case SurveyNoOptOut:
-		default:
-			in.Survey = finding.State
+		skipAgySurvey := false
+		if o.Family == "agy" {
+			if info, err := os.Stat(filepath.Dir(agySettingsFile(o))); err != nil || !info.IsDir() {
+				skipAgySurvey = true
+			}
+		}
+		if !skipAgySurvey {
+			finding := surveyFinding(o)
+			switch finding.State {
+			case SurveyError:
+				in.SurveyError = finding.Detail
+			case SurveyNoOptOut:
+			default:
+				in.Survey = finding.State
+			}
 		}
 	}
 	return in

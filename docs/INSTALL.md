@@ -258,14 +258,18 @@ agents (#745): `ok`, `current` (true exactly when `steps` is empty), `steps` (ea
 families missing recommended permission rules, #937), `permission_notes` (per-family
 diagnostics when a permission rules file could not be inspected, each with `family` and `note`),
 and `survey_notes` (per-family diagnostics when a configured family's feedback survey opt-out
-file could not be inspected, #1011).
+could not be inspected or edited while its status-line check still succeeded, #1011; when the
+shared settings file itself cannot be read for an active status line, the status-line check
+still stops the plan with `agent_unreadable`).
 Each reason has a `code`: `python_install`, `not_installed`,
 `binary_differs`, `homebrew_link_differs`, `no_current_daemon` (no service manager and no daemon
 of this release answers), `entry_needs_install` (one for each entry, with `kind`
 `pickup_skill`, `skill` or `opencode_command`, `family`, `path` and `result` `created` or
 `replaced`), `maintainer_secret_unset`, `agent_not_set_up`, `status_line_needed` or
-`survey_opt_out_needed` (with `family`). As in the text form, an install or upgrade step comes alone, so the reasons are those
-of the checks that the plan reached. In the text form, `permissions_missing`,
+`survey_opt_out_needed` (with `family`). As in the text form, an install or upgrade step for
+daemon/binary/skill checks comes alone, so the reasons are those of the checks that the plan
+reached; a trailing `koinon install` step for `survey_opt_out_needed` on a declined status line
+can appear alongside secret or other setup steps. In the text form, `permissions_missing`,
 `permission_notes` and `survey_notes` are printed as advisory `Note:` lines on standard error so stdout stays
 command-only. A check that cannot finish gives the same error, and no
 plan. The text form stays the one for people and the Homebrew caveats.

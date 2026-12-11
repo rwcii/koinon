@@ -242,7 +242,9 @@ Koinon currently changes services and agent configuration through the commands t
 or an agent runs: `koinon install`, `koinon upgrade`, `koinon uninstall` and `koinon setup
 FAMILY`. Install sets up the families it is told to set up and reads the configuration of the
 others; for a configured Claude, agy or Grok family, it also completes the status line that the
-family's setup writes now, unless the person removed or edited it (AGY-STATUSLINE-631, below).
+family's setup writes now, unless the person removed or edited it (AGY-STATUSLINE-631, below),
+and completes the official feedback survey opt-out without re-enabling a declined status line
+(Decision 7, below).
 The daemon runs none of these commands itself.
 
 An agent that has an install, upgrade or installation-test task runs its steps and reports the
@@ -302,7 +304,9 @@ and Decision 6 gives what it then reports.
   status line was part of the setup that the person accepted, so completing it needs no new
   question. Scope: the status lines of Claude, agy and Grok. MCP entries, hooks, launchers and
   permission rules keep their current behavior.
-- **Review when:** a family gets another setup part that a later release adds.
+- **Review when:** a family gets another setup part that a later release adds. (Answered in
+  Decision 7 below: `koinon install` also completes each configured Claude, agy, or Grok
+  family's official feedback survey opt-out without changing a declined or edited status line.)
 
 **Provenance (Claude permission rules, CLI-RULES-550):**
 
@@ -1344,38 +1348,44 @@ starts the daemon and says to run it again after a restart.
 
 **Maintainer direction (Robert Capps, 2026-12-10, terminal, tracked in #1011):**
 - **Context:** Unattended agents stall in live CLI panes when an interactive quality/feedback
-  survey prompt appears; options were turning off each family's official survey opt-out in
-  `koinon setup` (included before `v0.13.12`) or deferring to a later release.
+  survey prompt appears; the question was whether `koinon setup` should turn those prompts off.
 - **Decision:** "`I note that agents get stuck when there's a survey prompt. we need to turn
-  these off in the koinon setup.`" (and confirmed including #1011 before `v0.13.12`).
-- **Reason and scope:** Keep unattended agents from stalling on interactive survey prompts;
-  applies to supported agent families that publish an official opt-out (Claude Code, Antigravity
-  CLI, Grok). Families without an official opt-out (Codex, OpenCode, DeepSeek) are left
-  unchanged.
+  these off in the koinon setup.`"
+- **Reason and scope:** Keep unattended agents from stalling on interactive survey prompts in
+  their CLI panes; applies to `koinon setup`.
 
 **Agents' design (implementing the direction and answering Decision 4's review condition for a
 new setup part added in a later release):**
+- Scope of opt-outs: supported agent families that publish an official opt-out (Claude Code,
+  Antigravity CLI, Grok). Families without an official opt-out (Codex, OpenCode, DeepSeek) are
+  left unchanged.
 - `koinon setup` writes the official opt-out for Claude Code, Antigravity CLI (when the
   `antigravity-cli` directory exists, matching the status-line directory check), and Grok,
-  keeping every other setting in the file. An explicit "on" value is overwritten to the
-  opt-out; a survey write error is recorded in the setup report's note rather than aborting the
-  rest of setup or install.
+  keeping every other setting in the file. Any non-opt-out value (including an explicit "on"
+  value or wrong scalar type) is overwritten to the opt-out; a survey write error is recorded
+  in the setup report's note rather than aborting the rest of setup or install.
 - When setup writes the opt-out, it saves a private ownership record (`survey-optout-FAMILY.json`)
-  in Koinon's Go state directory. `koinon uninstall` removes the opt-out only when that matching
-  ownership record exists, leaving any user-set opt-out untouched and never reading an unowned
-  family's settings file. A removal failure is reported in the family's note so uninstall still
-  stops and removes the daemon.
+  in Koinon's Go state directory with the written `settings_file` path. `koinon uninstall`
+  removes the opt-out from that recorded path only when that ownership record exists, leaving
+  any user-set opt-out untouched and never reading an unowned family's settings file. A removal
+  failure is reported in the family's note so uninstall still stops and removes the daemon.
 - `koinon install` completes the opt-out for already-configured Claude, agy, and Grok families
   that the install does not explicitly set up (`CompleteSurveyOptOut`), without changing a
   declined or edited status line.
 - `koinon install --plan` emits reason `survey_opt_out_needed` when a configured family's
   opt-out is not set (using `koinon setup FAMILY --binary ...` when the status line is not
   declined, or `koinon install` when the status line is `declined` so the declined status line
-  is not re-enabled; skipped for `agy` when the config directory is absent). An unreadable
-  survey file is reported in advisory `survey_notes` and never fails the plan.
+  is not re-enabled; skipped for `agy` when the config directory is absent). When the status-line
+  check still succeeds (for example a declined status line, a non-object Claude `env`, or a
+  non-plain Grok `[features]` table), an unreadable or uneditable survey setting is reported in
+  advisory `survey_notes` without blocking the plan; when the shared settings file itself cannot
+  be read for an active status line, the status-line check still stops the plan with
+  `agent_unreadable` (Decision 4).
 - For Grok's `config.toml`, setup parses TOML before and after the edit and refuses, unchanged,
   with `settings_unusual` if `features.feedback` is not in a plain `[features]` table or if
-  anything else in the file's decoded meaning would change.
+  anything else in the file's decoded meaning would change; the read path returns the same
+  `settings_unusual` error so the plan emits `survey_notes` instead of a step setup cannot
+  complete.
 - `koinon doctor` reports every family's opt-out state (`opt_out_set`, `opt_out_needed`,
   `no_opt_out`, or `error` in JSON; `set`, `not set`, `not available`, or `error` in text) and
   does not fail because an opt-out is absent.

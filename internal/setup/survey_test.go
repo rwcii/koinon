@@ -1,6 +1,7 @@
 package setup
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -278,16 +279,21 @@ func TestGrokSurveyOptOutAndTOMLEdgeCases(t *testing.T) {
 		t.Fatalf("quoted header features: %#v", f)
 	}
 
-	// Unusual shapes (inline table, dotted root key) are refused unchanged.
+	// Unusual shapes (inline table, dotted root key, subtable-only) are refused unchanged on
+	// both read and write so install --plan reports survey_notes instead of a non-converging step.
 	for name, body := range map[string]string{
-		"inline": `features = { show_tips = true }` + "\n",
-		"dotted": "features.show_tips = true\n",
+		"inline":   `features = { show_tips = true }` + "\n",
+		"dotted":   "features.show_tips = true\n",
+		"subtable": "[features.sub]\nflag = true\n",
 	} {
 		t.Run(name, func(t *testing.T) {
 			d := t.TempDir()
 			p := filepath.Join(d, "config.toml")
 			if err := os.WriteFile(p, []byte(body), 0600); err != nil {
 				t.Fatal(err)
+			}
+			if _, _, err := readGrokSurvey(p); err == nil {
+				t.Fatalf("%s: expected settings_unusual on read, got nil", name)
 			}
 			_, err := writeGrokSurvey(p, true)
 			if err == nil {
@@ -297,6 +303,95 @@ func TestGrokSurveyOptOutAndTOMLEdgeCases(t *testing.T) {
 				t.Fatalf("%s: file modified on refusal", name)
 			}
 		})
+	}
+}
+
+func TestAgySurveyNullAndNonBooleanOverwritten(t *testing.T) {
+	for _, body := range []string{
+		"{\"showFeedbackSurvey\": null}\n",
+		"{\"showFeedbackSurvey\": \"true\"}\n",
+	} {
+		dir := t.TempDir()
+		state := filepath.Join(t.TempDir(), "state")
+		path := filepath.Join(dir, "settings.json")
+		if err := os.WriteFile(path, []byte(body), 0600); err != nil {
+			t.Fatal(err)
+		}
+		o := Options{Family: "agy", AgySettings: path, StateDir: state}
+		if st, _, err := readSurvey(o); err != nil || st != SurveyOptOutNeeded {
+			t.Fatalf("%s: read = %s %v, want opt_out_needed", body, st, err)
+		}
+		var rep Report
+		applySurvey(o, &rep)
+		if len(rep.Changed) != 1 || rep.Note != "" {
+			t.Fatalf("%s: apply = %+v", body, rep)
+		}
+		if st, _, err := readSurvey(o); err != nil || st != SurveyOptOutSet {
+			t.Fatalf("%s: after = %s %v, want opt_out_set", body, st, err)
+		}
+	}
+}
+
+func TestUninstallRemovesRecordedNonDefaultPath(t *testing.T) {
+	customDir := t.TempDir()
+	otherDir := t.TempDir()
+	state := filepath.Join(t.TempDir(), "state")
+	customPath := filepath.Join(customDir, "settings.json")
+	if err := os.WriteFile(customPath, []byte("{}\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var applyRep Report
+	applySurvey(Options{Family: "claude", ClaudeConfig: customDir, StateDir: state}, &applyRep)
+	if len(applyRep.Changed) != 1 {
+		t.Fatalf("apply: %+v", applyRep)
+	}
+	// Uninstall passes a different (e.g. default) config dir, but removes from the recorded path.
+	var removeRep Report
+	removeSurvey(Options{Family: "claude", ClaudeConfig: otherDir, StateDir: state}, &removeRep)
+	if len(removeRep.Changed) != 1 || !strings.Contains(removeRep.Changed[0], customPath) {
+		t.Fatalf("remove: %+v", removeRep)
+	}
+	if st, _, err := readClaudeSurvey(customPath); err != nil || st != SurveyOptOutNeeded {
+		t.Fatalf("after remove: %s %v", st, err)
+	}
+}
+
+func TestCompleteSurveyOptOut(t *testing.T) {
+	dir := t.TempDir()
+	state := filepath.Join(t.TempDir(), "state")
+	claudeDir := filepath.Join(dir, "claude")
+	if err := os.MkdirAll(claudeDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	binary := filepath.Join(dir, "koinon")
+	cli, entries, _ := syntheticCLI(t, "claude")
+	if err := os.WriteFile(entries, []byte("koinon "+binary+" mcp\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	o := Options{Family: "claude", Binary: binary, CLI: cli, StateDir: state, ClaudeConfig: claudeDir}
+	rep, ran, err := CompleteSurveyOptOut(context.Background(), o)
+	if err != nil || !ran || len(rep.Changed) != 1 {
+		t.Fatalf("complete: ran=%v err=%v rep=%+v", ran, err, rep)
+	}
+	// Ownership record was saved and opt-out is now set.
+	if st, _, err := readSurvey(o); err != nil || st != SurveyOptOutSet {
+		t.Fatalf("after complete: %s %v", st, err)
+	}
+	rec, err := loadSurveyRecord(state, "claude")
+	if err != nil || !rec.Owned {
+		t.Fatalf("record: %+v %v", rec, err)
+	}
+	// Running again is a no-op.
+	if _, ran, err := CompleteSurveyOptOut(context.Background(), o); err != nil || ran {
+		t.Fatalf("second complete: ran=%v err=%v", ran, err)
+	}
+	// Unconfigured CLI does nothing.
+	unconfCLI, _, _ := syntheticCLI(t, "claude")
+	o2 := o
+	o2.CLI = unconfCLI
+	o2.ClaudeConfig = filepath.Join(dir, "claude2")
+	if _, ran, err := CompleteSurveyOptOut(context.Background(), o2); err != nil || ran {
+		t.Fatalf("unconfigured complete: ran=%v err=%v", ran, err)
 	}
 }
 
