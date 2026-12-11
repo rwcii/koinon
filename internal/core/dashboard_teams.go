@@ -672,7 +672,7 @@ func buildKanbanAndSummary(ctx context.Context, detail *teamDetail, sprintDirs [
 		standaloneWork = append(standaloneWork, w)
 	}
 
-	verifiedPass, verifiedBlock := parseVerifiedChunks(ctx, verificationText)
+	verifiedPass, verifiedBlock := parseVerifiedChunks(ctx, verificationText, detail.SelectedSprint)
 	doneChunks := 0
 	for _, c := range chunks {
 		if ctx.Err() != nil {
@@ -925,13 +925,13 @@ func isKeyWordChar(b byte) bool {
 }
 
 var (
-	chunkLinkRe           = regexp.MustCompile(`^\[([^\]]+)\]\(([^)]+)\)$`)
-	chunkLeadingNumRe     = regexp.MustCompile(`^(\d{2,3})\b(?:\s*[:.-]?\s*(.*))?$`)
-	verifyInlineChunkRe   = regexp.MustCompile(`(?i)^(?:[-*+]\s+)?chunk\s+(\d{2,3})\s*[:—-]\s*(.+)$`)
-	verifyHeadingChunkRe  = regexp.MustCompile(`(?i)^(#+)\s*chunk\s+(\d{2,3})\b`)
-	verifyTableChunkIDsRe = regexp.MustCompile(`\b(\d{2,3})\b`)
-	verifyStatusLineRe    = regexp.MustCompile(`(?i)^(?:[-*+]\s+)?[*_\x60]*(?:status|verdict|result)[*_\x60]*\s*[:—-]\s*[*_\x60]*(.+)$`)
-	verifyExactPassRe     = regexp.MustCompile(`(?i)^(?:passed|pass|verified|merged|done|complete|completed|shipped)[.!]?$`)
+	chunkLinkRe          = regexp.MustCompile(`^\[([^\]]+)\]\(([^)]+)\)$`)
+	chunkLeadingNumRe    = regexp.MustCompile(`^(\d{2,3})\b(?:\s*[:.-]?\s*(.*))?$`)
+	verifyInlineChunkRe  = regexp.MustCompile(`(?i)^(?:[-*+]\s+)?chunk\s+(\d{2,3})\s*[:—-]\s*(.+)$`)
+	verifyHeadingChunkRe = regexp.MustCompile(`(?i)^(#{1,6})[ \t]+chunk\s+(\d{2,3})\b`)
+	verifyLeadingChunkRe = regexp.MustCompile(`(?i)^(?:chunk\s+)?(\d{2,3})\b`)
+	verifyStatusLineRe   = regexp.MustCompile(`(?i)^(?:[-*+]\s+)?[*_\x60]*(?:status|verdict|result)[*_\x60]*\s*[:—-]\s*[*_\x60]*(.+)$`)
+	verifyExactPassRe    = regexp.MustCompile(`(?i)^(?:passed|pass|verified|merged|done|complete|completed|shipped)[.!]?$`)
 )
 
 func parseSprintChunkTable(ctx context.Context, md string, blobs map[string]sprintBlob) []sprintChunkSpec {
@@ -1074,7 +1074,31 @@ func classifyExplicitStatus(s string) (pass, block bool) {
 	return false, true
 }
 
-func parseVerifiedChunks(ctx context.Context, verificationText string) (map[string]bool, map[string]bool) {
+func parseVerificationChunkCell(cell, selectedSprint string) []string {
+	var ids []string
+	for _, part := range strings.FieldsFunc(cell, func(r rune) bool { return r == ',' || r == ';' || r == '&' }) {
+		item := strings.TrimSpace(strings.Trim(strings.TrimSpace(part), "*_`"))
+		if item == "" {
+			continue
+		}
+		if slash := strings.IndexByte(item, '/'); slash >= 0 {
+			prefix := strings.TrimSpace(item[:slash])
+			rest := strings.TrimSpace(item[slash+1:])
+			if selectedSprint != "" && strings.EqualFold(prefix, selectedSprint) {
+				if m := verifyLeadingChunkRe.FindStringSubmatch(rest); m != nil {
+					ids = append(ids, m[1])
+				}
+			}
+			continue
+		}
+		if m := verifyLeadingChunkRe.FindStringSubmatch(item); m != nil {
+			ids = append(ids, m[1])
+		}
+	}
+	return ids
+}
+
+func parseVerifiedChunks(ctx context.Context, verificationText, selectedSprint string) (map[string]bool, map[string]bool) {
 	passed := map[string]bool{}
 	blocked := map[string]bool{}
 	if verificationText == "" {
@@ -1124,14 +1148,16 @@ func parseVerifiedChunks(ctx context.Context, verificationText string) (map[stri
 			for level < len(line) && line[level] == '#' {
 				level++
 			}
-			if m := verifyHeadingChunkRe.FindStringSubmatch(line); m != nil {
-				currentChunk = m[2]
-				currentChunkLevel = len(m[1])
-			} else if level <= currentChunkLevel {
-				currentChunk = ""
-				currentChunkLevel = 0
+			if level <= 6 && (level == len(line) || line[level] == ' ' || line[level] == '\t') {
+				if m := verifyHeadingChunkRe.FindStringSubmatch(line); m != nil {
+					currentChunk = m[2]
+					currentChunkLevel = len(m[1])
+				} else if level <= currentChunkLevel {
+					currentChunk = ""
+					currentChunkLevel = 0
+				}
+				continue
 			}
-			continue
 		}
 		if m := verifyInlineChunkRe.FindStringSubmatch(line); m != nil {
 			recordStatus(m[1], m[2])
@@ -1158,9 +1184,7 @@ func parseVerifiedChunks(ctx context.Context, verificationText string) (map[stri
 			if len(tableStatusCols) > 0 {
 				var rowIDs []string
 				if tableChunkCol >= 0 && tableChunkCol < len(cells) {
-					for _, m := range verifyTableChunkIDsRe.FindAllStringSubmatch(cells[tableChunkCol], -1) {
-						rowIDs = append(rowIDs, m[1])
-					}
+					rowIDs = parseVerificationChunkCell(cells[tableChunkCol], selectedSprint)
 				} else if tableChunkCol < 0 && currentChunk != "" {
 					rowIDs = []string{currentChunk}
 				}
