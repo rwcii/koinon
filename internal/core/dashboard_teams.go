@@ -925,13 +925,21 @@ func isKeyWordChar(b byte) bool {
 }
 
 var (
-	chunkLinkRe          = regexp.MustCompile(`^\[([^\]]+)\]\(([^)]+)\)$`)
-	chunkLeadingNumRe    = regexp.MustCompile(`^(\d{2,3})\b(?:\s*[:.-]?\s*(.*))?$`)
-	verifyInlineChunkRe  = regexp.MustCompile(`(?i)^(?:[-*+]\s+)?chunk\s+(\d{2,3})\s*[:—-]\s*(.+)$`)
-	verifyHeadingChunkRe = regexp.MustCompile(`(?i)^(#{1,6})[ \t]+chunk\s+(\d{2,3})\b`)
-	verifyLeadingChunkRe = regexp.MustCompile(`(?i)^(?:chunk\s+)?(\d{2,3})\b`)
-	verifyStatusLineRe   = regexp.MustCompile(`(?i)^(?:[-*+]\s+)?[*_\x60]*(?:status|verdict|result)[*_\x60]*\s*[:—-]\s*[*_\x60]*(.+)$`)
-	verifyExactPassRe    = regexp.MustCompile(`(?i)^(?:passed|pass|verified|merged|done|complete|completed|shipped)[.!]?$`)
+	chunkLinkRe                   = regexp.MustCompile(`^\[([^\]]+)\]\(([^)]+)\)$`)
+	chunkLeadingNumRe             = regexp.MustCompile(`^(\d{2,3})\b(?:\s*[:.-]?\s*(.*))?$`)
+	verifyInlineChunkColonRe      = regexp.MustCompile(`(?i)^(?:[-*+]\s+)?chunks?\s+(.+?)\s*[:—]\s*(.+)$`)
+	verifyInlineChunkSpacedDashRe = regexp.MustCompile(`(?i)^(?:[-*+]\s+)?chunks?\s+(.+?)\s+-\s+(.+)$`)
+	verifyInlineChunkTightDashRe  = regexp.MustCompile(`(?i)^(?:[-*+]\s+)?chunks?\s+(\d{2,3})\s*-\s*([^\d].*)$`)
+	verifyHeadingChunkRe          = regexp.MustCompile(`(?i)^(#{1,6})[ \t]+chunks?\s+(.+)$`)
+	verifyLeadingChunksPrefixRe   = regexp.MustCompile(`(?i)^chunks?\s+`)
+	verifyChunkRangeRe            = regexp.MustCompile(`^(\d{2,3})\s*[-–—]\s*(\d{2,3})$`)
+	verifyChunkOnlyRe             = regexp.MustCompile(`^(\d{2,3})$`)
+	verifyChunkTokenRe            = regexp.MustCompile(`\b(\d{2,3})\b`)
+	verifyAndSepRe                = regexp.MustCompile(`(?i)\band\b`)
+	verifyLeadingChunkTokenRe     = regexp.MustCompile(`(?i)^(?:chunks?\s+)?(\d{2,3})(?:\s*[-–—]\s*(\d{2,3}))?\b`)
+	verifyHeadingConnRe           = regexp.MustCompile(`(?i)^(?:\s*[,;&/]\s*|\s+and\s+)`)
+	verifyStatusLineRe            = regexp.MustCompile(`(?i)^(?:[-*+]\s+)?[*_\x60]*(?:status|verdict|result)[*_\x60]*\s*[:—-]\s*[*_\x60]*(.+)$`)
+	verifyExactPassRe             = regexp.MustCompile(`(?i)^(?:passed|pass|verified|merged|done|complete|completed|shipped)[.!]?$`)
 )
 
 func parseSprintChunkTable(ctx context.Context, md string, blobs map[string]sprintBlob) []sprintChunkSpec {
@@ -1074,28 +1082,145 @@ func classifyExplicitStatus(s string) (pass, block bool) {
 	return false, true
 }
 
-func parseVerificationChunkCell(cell, selectedSprint string) []string {
+func expandChunkRange(startStr, endStr string) []string {
+	start, err1 := strconv.Atoi(startStr)
+	end, err2 := strconv.Atoi(endStr)
+	if err1 != nil || err2 != nil || start > end || end-start > 100 {
+		return []string{startStr, endStr}
+	}
+	width := len(startStr)
+	if len(endStr) > width {
+		width = len(endStr)
+	}
+	out := make([]string, 0, end-start+1)
+	for n := start; n <= end; n++ {
+		out = append(out, fmt.Sprintf("%0*d", width, n))
+	}
+	return out
+}
+
+func parseChunkTokens(expr string) []string {
+	item := strings.TrimSpace(strings.Trim(strings.TrimSpace(expr), "*_`"))
+	item = verifyLeadingChunksPrefixRe.ReplaceAllString(item, "")
+	item = strings.TrimSpace(item)
+	if item == "" {
+		return nil
+	}
+	if m := verifyChunkRangeRe.FindStringSubmatch(item); m != nil {
+		return expandChunkRange(m[1], m[2])
+	}
+	if m := verifyChunkOnlyRe.FindStringSubmatch(item); m != nil {
+		return []string{m[1]}
+	}
+	matches := verifyChunkTokenRe.FindAllStringSubmatch(item, -1)
+	if len(matches) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(matches))
+	for _, m := range matches {
+		out = append(out, m[1])
+	}
+	return out
+}
+
+func parseVerificationHeadingChunks(rest string) []string {
+	s := strings.TrimSpace(rest)
+	m := verifyLeadingChunkTokenRe.FindStringSubmatchIndex(s)
+	if m == nil {
+		return nil
+	}
 	var ids []string
-	for _, part := range strings.FieldsFunc(cell, func(r rune) bool { return r == ',' || r == ';' || r == '&' }) {
+	appendMatch := func(src string, idx []int) {
+		first := src[idx[2]:idx[3]]
+		if idx[4] >= 0 && idx[5] >= 0 {
+			ids = append(ids, expandChunkRange(first, src[idx[4]:idx[5]])...)
+		} else {
+			ids = append(ids, first)
+		}
+	}
+	appendMatch(s, m)
+	s = s[m[1]:]
+	for {
+		conn := verifyHeadingConnRe.FindStringIndex(s)
+		if conn == nil {
+			break
+		}
+		next := s[conn[1]:]
+		nm := verifyLeadingChunkTokenRe.FindStringSubmatchIndex(next)
+		if nm == nil {
+			break
+		}
+		appendMatch(next, nm)
+		s = next[nm[1]:]
+	}
+	return ids
+}
+
+func matchVerifyInlineChunk(line string) (chunkExpr, status string, ok bool) {
+	for _, re := range []*regexp.Regexp{verifyInlineChunkColonRe, verifyInlineChunkSpacedDashRe, verifyInlineChunkTightDashRe} {
+		if m := re.FindStringSubmatch(line); m != nil {
+			return m[1], m[2], true
+		}
+	}
+	return "", "", false
+}
+
+func parseVerificationChunkCell(cell, selectedSprint string) ([]string, bool) {
+	cleaned := strings.TrimSpace(strings.Trim(strings.TrimSpace(cell), "*_`"))
+	if cleaned == "" || cleaned == "-" || cleaned == "—" {
+		return nil, false
+	}
+	normalized := verifyAndSepRe.ReplaceAllString(cleaned, ",")
+	var ids []string
+	unparsed := false
+	skippedOtherSprint := false
+	for _, part := range strings.FieldsFunc(normalized, func(r rune) bool { return r == ',' || r == ';' || r == '&' }) {
 		item := strings.TrimSpace(strings.Trim(strings.TrimSpace(part), "*_`"))
 		if item == "" {
 			continue
 		}
-		if slash := strings.IndexByte(item, '/'); slash >= 0 {
-			prefix := strings.TrimSpace(item[:slash])
-			rest := strings.TrimSpace(item[slash+1:])
-			if selectedSprint != "" && strings.EqualFold(prefix, selectedSprint) {
-				if m := verifyLeadingChunkRe.FindStringSubmatch(rest); m != nil {
-					ids = append(ids, m[1])
+		if strings.Contains(item, "/") {
+			slashParts := strings.Split(item, "/")
+			if len(slashParts) == 2 {
+				prefix := strings.TrimSpace(verifyLeadingChunksPrefixRe.ReplaceAllString(strings.TrimSpace(slashParts[0]), ""))
+				rest := strings.TrimSpace(slashParts[1])
+				if !verifyChunkOnlyRe.MatchString(prefix) && !verifyChunkRangeRe.MatchString(prefix) {
+					if selectedSprint != "" && strings.EqualFold(prefix, selectedSprint) {
+						got := parseChunkTokens(rest)
+						if len(got) == 0 {
+							unparsed = true
+						} else {
+							ids = append(ids, got...)
+						}
+					} else if selectedSprint != "" {
+						skippedOtherSprint = true
+					} else {
+						unparsed = true
+					}
+					continue
+				}
+			}
+			for _, sp := range slashParts {
+				got := parseChunkTokens(sp)
+				if len(got) == 0 {
+					unparsed = true
+				} else {
+					ids = append(ids, got...)
 				}
 			}
 			continue
 		}
-		if m := verifyLeadingChunkRe.FindStringSubmatch(item); m != nil {
-			ids = append(ids, m[1])
+		got := parseChunkTokens(item)
+		if len(got) == 0 {
+			unparsed = true
+		} else {
+			ids = append(ids, got...)
 		}
 	}
-	return ids
+	if len(ids) == 0 && !skippedOtherSprint {
+		unparsed = true
+	}
+	return ids, unparsed
 }
 
 func parseVerifiedChunks(ctx context.Context, verificationText, selectedSprint string) (map[string]bool, map[string]bool) {
@@ -1112,8 +1237,18 @@ func parseVerifiedChunks(ctx context.Context, verificationText, selectedSprint s
 			passed[id] = true
 		}
 	}
+	recordRow := func(ids []string, unparsed bool, status string) {
+		for _, id := range ids {
+			recordStatus(id, status)
+		}
+		if unparsed {
+			if _, b := classifyExplicitStatus(status); b {
+				blocked["*"] = true
+			}
+		}
+	}
 	lines := strings.Split(verificationText, "\n")
-	currentChunk := ""
+	var currentChunks []string
 	currentChunkLevel := 0
 	tableChunkCol := -1
 	var tableStatusCols []int
@@ -1150,17 +1285,23 @@ func parseVerifiedChunks(ctx context.Context, verificationText, selectedSprint s
 			}
 			if level <= 6 && (level == len(line) || line[level] == ' ' || line[level] == '\t') {
 				if m := verifyHeadingChunkRe.FindStringSubmatch(line); m != nil {
-					currentChunk = m[2]
-					currentChunkLevel = len(m[1])
+					if ids := parseVerificationHeadingChunks(m[2]); len(ids) > 0 {
+						currentChunks = ids
+						currentChunkLevel = len(m[1])
+					} else if level <= currentChunkLevel {
+						currentChunks = nil
+						currentChunkLevel = 0
+					}
 				} else if level <= currentChunkLevel {
-					currentChunk = ""
+					currentChunks = nil
 					currentChunkLevel = 0
 				}
 				continue
 			}
 		}
-		if m := verifyInlineChunkRe.FindStringSubmatch(line); m != nil {
-			recordStatus(m[1], m[2])
+		if chunkExpr, status, ok := matchVerifyInlineChunk(line); ok {
+			ids, unparsed := parseVerificationChunkCell(chunkExpr, selectedSprint)
+			recordRow(ids, unparsed, status)
 			continue
 		}
 		if strings.HasPrefix(line, "|") {
@@ -1183,24 +1324,25 @@ func parseVerifiedChunks(ctx context.Context, verificationText, selectedSprint s
 			}
 			if len(tableStatusCols) > 0 {
 				var rowIDs []string
+				rowUnparsed := false
 				if tableChunkCol >= 0 && tableChunkCol < len(cells) {
-					rowIDs = parseVerificationChunkCell(cells[tableChunkCol], selectedSprint)
-				} else if tableChunkCol < 0 && currentChunk != "" {
-					rowIDs = []string{currentChunk}
+					rowIDs, rowUnparsed = parseVerificationChunkCell(cells[tableChunkCol], selectedSprint)
+				} else if tableChunkCol < 0 && len(currentChunks) > 0 {
+					rowIDs = currentChunks
 				}
-				for _, id := range rowIDs {
-					for _, col := range tableStatusCols {
-						if col < len(cells) {
-							recordStatus(id, cells[col])
-						}
+				for _, col := range tableStatusCols {
+					if col < len(cells) {
+						recordRow(rowIDs, rowUnparsed, cells[col])
 					}
 				}
 			}
 			continue
 		}
-		if currentChunk != "" {
+		if len(currentChunks) > 0 {
 			if m := verifyStatusLineRe.FindStringSubmatch(line); m != nil {
-				recordStatus(currentChunk, m[1])
+				for _, id := range currentChunks {
+					recordStatus(id, m[1])
+				}
 			}
 		}
 	}
@@ -1209,7 +1351,7 @@ func parseVerifiedChunks(ctx context.Context, verificationText, selectedSprint s
 
 func chunkHasTrackedCompletion(c sprintChunkSpec, verifiedPass, verifiedBlock map[string]bool) bool {
 	hasPass := c.ID != "" && verifiedPass[c.ID]
-	hasBlock := c.ID != "" && verifiedBlock[c.ID]
+	hasBlock := c.ID != "" && (verifiedBlock[c.ID] || verifiedBlock["*"])
 	if c.StatusCol != "" {
 		p, b := classifyExplicitStatus(c.StatusCol)
 		if b {
@@ -1380,9 +1522,16 @@ func runTeamGitBounded(ctx context.Context, gitDir string, maxBytes int64, args 
 }
 
 func gitLocalBranches(ctx context.Context, gitDir string) ([]gitLocalBranch, error) {
-	out, _, err := runTeamGitBounded(ctx, gitDir, sprintGitMetaMaxBytes, "for-each-ref", "--format=%(refname:lstrip=2)\t%(objectname)", "refs/heads/")
+	return gitLocalBranchesBounded(ctx, gitDir, sprintGitMetaMaxBytes)
+}
+
+func gitLocalBranchesBounded(ctx context.Context, gitDir string, maxBytes int64) ([]gitLocalBranch, error) {
+	out, truncated, err := runTeamGitBounded(ctx, gitDir, maxBytes, "for-each-ref", "--format=%(refname:lstrip=2)\t%(objectname)", "refs/heads/")
 	if err != nil {
 		return nil, err
+	}
+	if truncated {
+		return nil, fmt.Errorf("git for-each-ref output exceeded %d bytes", maxBytes)
 	}
 	var refs []gitLocalBranch
 	for _, line := range strings.Split(string(out), "\n") {
@@ -1436,9 +1585,16 @@ func resolveDefaultTeamCommit(ctx context.Context, gitDir string, refs []gitLoca
 }
 
 func gitListSprintDirs(ctx context.Context, gitDir, commit string) ([]string, error) {
-	out, _, err := runTeamGitBounded(ctx, gitDir, sprintGitMetaMaxBytes, "ls-tree", "-z", commit, "--", "docs/sprints/")
+	return gitListSprintDirsBounded(ctx, gitDir, commit, sprintGitMetaMaxBytes)
+}
+
+func gitListSprintDirsBounded(ctx context.Context, gitDir, commit string, maxBytes int64) ([]string, error) {
+	out, truncated, err := runTeamGitBounded(ctx, gitDir, maxBytes, "ls-tree", "-z", commit, "--", "docs/sprints/")
 	if err != nil {
 		return nil, err
+	}
+	if truncated {
+		return nil, fmt.Errorf("git ls-tree sprint dirs output exceeded %d bytes", maxBytes)
 	}
 	var dirs []string
 	for _, entry := range bytes.Split(out, []byte{0}) {
@@ -1482,10 +1638,17 @@ func hasSprintDatePrefix(name string) bool {
 }
 
 func gitListSprintMarkdownBlobs(ctx context.Context, gitDir, commit, sprint string) ([]sprintBlob, error) {
+	return gitListSprintMarkdownBlobsBounded(ctx, gitDir, commit, sprint, sprintGitMetaMaxBytes)
+}
+
+func gitListSprintMarkdownBlobsBounded(ctx context.Context, gitDir, commit, sprint string, maxBytes int64) ([]sprintBlob, error) {
 	prefix := "docs/sprints/" + sprint + "/"
-	out, _, err := runTeamGitBounded(ctx, gitDir, sprintGitMetaMaxBytes, "ls-tree", "-r", "-z", commit, "--", prefix)
+	out, truncated, err := runTeamGitBounded(ctx, gitDir, maxBytes, "ls-tree", "-r", "-z", commit, "--", prefix)
 	if err != nil {
 		return nil, err
+	}
+	if truncated {
+		return nil, fmt.Errorf("git ls-tree sprint docs output exceeded %d bytes", maxBytes)
 	}
 	var blobs []sprintBlob
 	for _, entry := range bytes.Split(out, []byte{0}) {

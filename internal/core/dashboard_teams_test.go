@@ -465,3 +465,71 @@ func TestDashboardTeamsHTTPRoute(t *testing.T) {
 		t.Fatalf("GET /dashboard/teams non-utf8 doc: status=%d want 500", r.status)
 	}
 }
+
+func TestDashboardTeamsMultiChunkVerificationFailClosed(t *testing.T) {
+	parallelTest(t)
+	ctx := context.Background()
+	sprint := "2026-12-11-demo"
+	chunks := []sprintChunkSpec{
+		{ID: "01", Title: "One", StatusCol: "Done"},
+		{ID: "02", Title: "Two", StatusCol: "Done"},
+		{ID: "03", Title: "Three", StatusCol: "Done"},
+		{ID: "04", Title: "Four", StatusCol: "Done"},
+		{ID: "05", Title: "Five", StatusCol: "Done"},
+		{ID: "06", Title: "Six", StatusCol: "Done"},
+		{ID: "07", Title: "Seven", StatusCol: "Done"},
+		{ID: "08", Title: "Eight", StatusCol: "Done"},
+		{ID: "09", Title: "Nine", StatusCol: "Done"},
+		{ID: "10", Title: "Ten", StatusCol: "Done"},
+		{ID: "11", Title: "Eleven", StatusCol: "Done"},
+	}
+	verification := strings.Join([]string{
+		"| Chunk | Check | Result |",
+		"| --- | --- | --- |",
+		"| Chunks 01 & 02 | macOS | Failed |",
+		"| 03-04 | Linux | Failed |",
+		"| 05/06 | CI | Failed |",
+		"| 2026-12-01-other/11 | macOS | Failed |",
+		"",
+		"- Chunks 07, 08: failed",
+		"",
+		"### Chunk 09 and 10: Cross-platform",
+		"Status: failed",
+	}, "\n")
+	pass, block := parseVerifiedChunks(ctx, verification, sprint)
+	for _, c := range chunks {
+		gotDone := chunkHasTrackedCompletion(c, pass, block)
+		wantDone := c.ID == "11"
+		if gotDone != wantDone {
+			t.Errorf("chunk %s: tracked Done=%v, want %v (pass=%v block=%v)", c.ID, gotDone, wantDone, pass[c.ID], block[c.ID])
+		}
+	}
+
+	// An unparseable chunk cell with a non-passing status fails closed for every chunk.
+	unparsedFail := "| Chunk | Check | Result |\n| --- | --- | --- |\n| All chunks | macOS | Failed |\n"
+	pAll, bAll := parseVerifiedChunks(ctx, unparsedFail, sprint)
+	if chunkHasTrackedCompletion(sprintChunkSpec{ID: "11", StatusCol: "Done"}, pAll, bAll) {
+		t.Fatal("unparsed chunk cell with Failed status must block tracked Done for all chunks")
+	}
+	// An unparseable chunk cell with Passed does not grant Done on its own.
+	unparsedPass := "| Chunk | Check | Result |\n| --- | --- | --- |\n| All chunks | macOS | Passed |\n"
+	pPass, bPass := parseVerifiedChunks(ctx, unparsedPass, sprint)
+	if chunkHasTrackedCompletion(sprintChunkSpec{ID: "11"}, pPass, bPass) {
+		t.Fatal("unparsed chunk cell with Passed status must not mark chunks Done")
+	}
+}
+
+func TestDashboardTeamsTruncatedGitMetadataFailsClosed(t *testing.T) {
+	parallelTest(t)
+	ctx := context.Background()
+	repo, developSHA := initTeamSprintRepo(t)
+	if _, err := gitLocalBranchesBounded(ctx, repo, 8); err == nil {
+		t.Fatal("gitLocalBranchesBounded: expected error on truncated output")
+	}
+	if _, err := gitListSprintDirsBounded(ctx, repo, developSHA, 8); err == nil {
+		t.Fatal("gitListSprintDirsBounded: expected error on truncated output")
+	}
+	if _, err := gitListSprintMarkdownBlobsBounded(ctx, repo, developSHA, "2026-12-11-demo", 8); err == nil {
+		t.Fatal("gitListSprintMarkdownBlobsBounded: expected error on truncated output")
+	}
+}

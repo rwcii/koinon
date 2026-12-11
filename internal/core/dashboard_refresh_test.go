@@ -30,9 +30,9 @@ function run(name, script) {
     { tagName: 'INPUT', type: 'checkbox', checked: false, defaultChecked: false }];
   let html = 'unsaved edit form';
   const list = {
-    dataset: { refresh: '5000', holdPointer: name.startsWith('board-') ? 'true' : undefined }, details: fresh(), fields: fields(), checked: false, held: false, hovered: false,
+    dataset: { refresh: '5000', holdPointer: name.startsWith('board-') ? 'true' : undefined }, details: fresh(), fields: fields(), checked: false, held: false, hovered: false, kanban: null,
     get innerHTML() { return html; },
-    set innerHTML(v) { html = v; this.details = fresh(); this.fields = fields(); },
+    set innerHTML(v) { html = v; this.details = fresh(); this.fields = fields(); if (this.kanban) { this.kanban = { scrollLeft: 0 }; } },
     querySelector(selector) {
       const match = {
         'details[open]:not([data-key])': d => d.open && !d.key,
@@ -40,6 +40,7 @@ function run(name, script) {
         'form[data-busy]': () => false
       };
       if (selector === 'article.card:hover') { return this.hovered ? {} : null; }
+      if (selector === '.kanban') { return this.kanban; }
       if (selector === '[data-page-title]') { return html.startsWith('renamed') ? { dataset: { pageTitle: 'Decisions on renamed' } } : null; }
       return selector.split(', ').some(part => {
         if (part === 'input[form=bulk]:checked') { return this.checked; }
@@ -82,6 +83,7 @@ const settle = () => new Promise(resolve => setImmediate(resolve));
   await run('open-in-flight', async (state, tick, list) => { tick(); state.open = true; answer(state); await settle(); return list.innerHTML; });
   await run('focus-in-flight', async (state, tick, list) => { tick(); state.focused = true; answer(state); await settle(); return list.innerHTML; });
   await run('keyed-open', async (state, tick, list) => { list.details[1].open = true; tick(); answer(state); await settle(); return list.innerHTML + ' reopened ' + list.details[1].open; });
+  await run('kanban-scroll', async (state, tick, list) => { list.kanban = { scrollLeft: 240 }; tick(); answer(state); await settle(); return list.innerHTML + ' scroll ' + list.kanban.scrollLeft; });
   await run('unkeyed-open', async (state, tick, list) => { list.details[2].open = true; tick(); return state.requests + ' ' + list.innerHTML; });
   await run('checked-before', async (state, tick, list) => { list.checked = true; tick(); return state.requests + ' ' + list.innerHTML; });
   await run('checked-in-flight', async (state, tick, list) => { tick(); list.checked = true; answer(state); await settle(); return list.innerHTML; });
@@ -152,7 +154,7 @@ func TestRefreshKeepsFormsInUse(t *testing.T) {
 		t.Fatalf("node: %v %s", err, out)
 	}
 	want := "idle replacement fragment\nopen-before 1 unsaved edit form\nopen-in-flight unsaved edit form\nfocus-in-flight unsaved edit form\n" +
-		"keyed-open replacement fragment reopened true\nunkeyed-open 1 unsaved edit form\n" +
+		"keyed-open replacement fragment reopened true\nkanban-scroll replacement fragment scroll 240\nunkeyed-open 1 unsaved edit form\n" +
 		"checked-before 1 unsaved edit form\nchecked-in-flight unsaved edit form\n" +
 		"typed-unfocused 1 unsaved edit form held true\ntyped-in-flight unsaved edit form held true\n" +
 		"select-changed 1 unsaved edit form\nimplicit-select-changed 1 unsaved edit form\n" +
