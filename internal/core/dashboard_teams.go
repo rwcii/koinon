@@ -512,12 +512,18 @@ func (s *Store) buildTeamDetail(ctx context.Context, repo string, q url.Values, 
 		}
 		if commit != "" {
 			if _, ok := refCommit["HEAD"]; !ok {
-				detail.Refs = append(detail.Refs, teamNavLink{
-					Label:   "HEAD",
-					Value:   "HEAD",
-					Href:    teamHref(repo, "HEAD", "", ""),
-					Current: selectedRef == "HEAD",
-				})
+				headOK := selectedRef == "HEAD"
+				if !headOK {
+					_, headOK, _ = gitResolveHeadChecked(gitCtx, gitDir)
+				}
+				if headOK {
+					detail.Refs = append(detail.Refs, teamNavLink{
+						Label:   "HEAD",
+						Value:   "HEAD",
+						Href:    teamHref(repo, "HEAD", "", ""),
+						Current: selectedRef == "HEAD",
+					})
+				}
 			}
 		}
 
@@ -934,6 +940,7 @@ var (
 	verifyHeadingChunkRe          = regexp.MustCompile(`(?i)^(#{1,6})[ \t]+[*_\x60]*chunks?\s+(.+)$`)
 	verifyHeadingSepRe            = regexp.MustCompile(`^(?:\s*[:—]\s*|\s+-\s+)`)
 	verifyHeadingNonPassRe        = regexp.MustCompile(`(?i)^(?:fail(?:ed|ure|ing)?|blocked|pending|incomplete|open|rejected|in[- ]progress|not[- ]done|wip|todo|skipped|cancelled|canceled|error|broken|reopened|partial|unverified|needs[- ].+)(?:\b.*)?$`)
+	verifyHeadingPassPrefixRe     = regexp.MustCompile(`(?i)^(?:passed|pass|verified|merged|done|complete|completed|shipped)\b`)
 	verifyLeadingChunksPrefixRe   = regexp.MustCompile(`(?i)^chunks?\s+`)
 	verifyChunkRangeRe            = regexp.MustCompile(`^(\d{2,3})\s*[-–]\s*(\d{2,3})$`)
 	verifyChunkOnlyRe             = regexp.MustCompile(`^(\d{2,3})$`)
@@ -1291,7 +1298,7 @@ func parseVerifiedChunks(ctx context.Context, verificationText, selectedSprint s
 						currentChunkLevel = len(m[1])
 						if sep := verifyHeadingSepRe.FindStringIndex(trailing); sep != nil {
 							statusText := strings.TrimSpace(strings.Trim(strings.TrimSpace(trailing[sep[1]:]), "*_`"))
-							if verifyExactPassRe.MatchString(statusText) || verifyHeadingNonPassRe.MatchString(statusText) {
+							if verifyExactPassRe.MatchString(statusText) || verifyHeadingNonPassRe.MatchString(statusText) || verifyHeadingPassPrefixRe.MatchString(statusText) {
 								recordRow(ids, false, statusText)
 							}
 						}
@@ -1476,7 +1483,7 @@ type gitLocalBranch struct {
 	Commit string
 }
 
-func gitDirOwnedByCurrentUser(path string) bool {
+func gitDirOwnedByUID(path string, uid uint32) bool {
 	info, err := os.Stat(path)
 	if err != nil || !info.IsDir() {
 		return false
@@ -1485,7 +1492,11 @@ func gitDirOwnedByCurrentUser(path string) bool {
 	if !ok {
 		return true
 	}
-	return st.Uid == uint32(os.Geteuid())
+	return st.Uid == uid
+}
+
+func gitDirOwnedByCurrentUser(path string) bool {
+	return gitDirOwnedByUID(path, uint32(os.Geteuid()))
 }
 
 func resolveGitDirForTeam(repo string) (string, bool) {

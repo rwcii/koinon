@@ -573,6 +573,14 @@ func TestDashboardTeamsMultiChunkVerificationFailClosed(t *testing.T) {
 	if chunkHasTrackedCompletion(sprintChunkSpec{ID: "04"}, pBlank, bBlank) {
 		t.Fatal("failing table row with blank/dash Chunk cell must block tracked Done for all chunks")
 	}
+	// A chunk heading starting with a passing word followed by a failure qualifier must block Done.
+	qualifiedHeading := "### Chunk 05: Passed on Linux; macOS failed\n### Chunk 06 — Done except macOS\n"
+	pQual, bQual := parseVerifiedChunks(ctx, qualifiedHeading, sprint)
+	for _, id := range []string{"05", "06"} {
+		if chunkHasTrackedCompletion(sprintChunkSpec{ID: id, StatusCol: "Done"}, pQual, bQual) {
+			t.Fatalf("chunk %s: qualified passing heading must block tracked Done", id)
+		}
+	}
 }
 
 func TestDashboardTeamsTruncatedGitMetadataFailsClosed(t *testing.T) {
@@ -587,5 +595,11 @@ func TestDashboardTeamsTruncatedGitMetadataFailsClosed(t *testing.T) {
 	}
 	if _, err := gitListSprintMarkdownBlobsBounded(ctx, repo, developSHA, "2026-12-11-demo", 8); err == nil {
 		t.Fatal("gitListSprintMarkdownBlobsBounded: expected error on truncated output")
+	}
+	if !gitDirOwnedByUID(repo, uint32(os.Geteuid())) {
+		t.Fatal("expected repo to be owned by current euid")
+	}
+	if gitDirOwnedByUID(repo, uint32(os.Geteuid())+1) {
+		t.Fatal("expected repo not to be owned by a different uid")
 	}
 }
