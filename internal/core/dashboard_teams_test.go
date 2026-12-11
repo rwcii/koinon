@@ -617,6 +617,21 @@ func TestDashboardTeamsMultiChunkVerificationFailClosed(t *testing.T) {
 			t.Fatalf("chunk %s: slash in free text must still block tracked Done", id)
 		}
 	}
+	// A failing Status/Result line that contains '|' outside a Markdown table must still block Done.
+	pipedStatusLine := strings.Join([]string{
+		"### Chunk 04 — Guide size",
+		"- **Status:** Passed",
+		"- **Status:** Failed on macOS (`koinon guide | wc -c` too large)",
+	}, "\n")
+	pPiped, bPiped := parseVerifiedChunks(ctx, pipedStatusLine, sprint)
+	if chunkHasTrackedCompletion(sprintChunkSpec{ID: "04"}, pPiped, bPiped) {
+		t.Fatal("piped failing Status line under a chunk heading must block tracked Done")
+	}
+	topPipedFail := "- Chunk 04: passed\nResult: Failed (Linux | macOS)\n"
+	pTopPiped, bTopPiped := parseVerifiedChunks(ctx, topPipedFail, sprint)
+	if chunkHasTrackedCompletion(sprintChunkSpec{ID: "04"}, pTopPiped, bTopPiped) {
+		t.Fatal("top-level piped failing Result line must block tracked Done for all chunks")
+	}
 }
 
 func TestDashboardTeamsTruncatedGitMetadataFailsClosed(t *testing.T) {
@@ -632,11 +647,25 @@ func TestDashboardTeamsTruncatedGitMetadataFailsClosed(t *testing.T) {
 	if _, err := gitListSprintMarkdownBlobsBounded(ctx, repo, developSHA, "2026-12-11-demo", 8); err == nil {
 		t.Fatal("gitListSprintMarkdownBlobsBounded: expected error on truncated output")
 	}
-	if !gitDirOwnedByUID(repo, uint32(os.Geteuid())) {
-		t.Fatal("expected repo to be owned by current euid")
+	// A registered repository whose .git dir is absent renders live state without Git data
+	// and refuses ref, sprint, and doc parameters with ErrInvalid.
+	s, _ := testStore(t)
+	missingRepo, _ := initTeamSprintRepo(t)
+	join(t, s, "codex", "teams-no-git", missingRepo)
+	if err := os.RemoveAll(missingRepo); err != nil {
+		t.Fatal(err)
 	}
-	if gitDirOwnedByUID(repo, uint32(os.Geteuid())+1) {
-		t.Fatal("expected repo not to be owned by a different uid")
+	data, err := s.dashboardTeams(ctx, url.Values{"repo": {missingRepo}})
+	if err != nil {
+		t.Fatalf("missing git dir should render live state, got %v", err)
+	}
+	if data.Selected == nil || len(data.Selected.Members) != 1 || len(data.Selected.Sprints) != 0 {
+		t.Fatalf("unexpected detail for missing git dir: %+v", data.Selected)
+	}
+	for _, key := range []string{"ref", "sprint", "doc"} {
+		if _, err := s.dashboardTeams(ctx, url.Values{"repo": {missingRepo}, key: {"develop"}}); !errors.Is(err, ErrInvalid) {
+			t.Fatalf("missing git dir with %s=: got %v want ErrInvalid", key, err)
+		}
 	}
 }
 

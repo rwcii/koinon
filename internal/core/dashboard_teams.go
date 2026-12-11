@@ -18,7 +18,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 	"unicode/utf8"
 )
@@ -1382,8 +1381,8 @@ func parseVerifiedChunks(ctx context.Context, verificationText, selectedSprint s
 						recordRow(rowIDs, rowUnparsed, cells[col])
 					}
 				}
+				continue
 			}
-			continue
 		}
 		if m := verifyStatusLineRe.FindStringSubmatch(line); m != nil {
 			if len(currentChunks) > 0 {
@@ -1514,31 +1513,15 @@ type gitLocalBranch struct {
 	Commit string
 }
 
-func gitDirOwnedByUID(path string, uid uint32) bool {
-	info, err := os.Stat(path)
-	if err != nil || !info.IsDir() {
-		return false
-	}
-	st, ok := info.Sys().(*syscall.Stat_t)
-	if !ok {
-		return true
-	}
-	return st.Uid == uid
-}
-
-func gitDirOwnedByCurrentUser(path string) bool {
-	return gitDirOwnedByUID(path, uint32(os.Geteuid()))
-}
-
 func resolveGitDirForTeam(repo string) (string, bool) {
 	if repo == "" || !validRepository(repo) {
 		return "", false
 	}
-	if info, err := os.Stat(filepath.Join(repo, "HEAD")); err == nil && !info.IsDir() && gitDirOwnedByCurrentUser(repo) {
+	if info, err := os.Stat(filepath.Join(repo, "HEAD")); err == nil && !info.IsDir() {
 		return repo, true
 	}
 	dotGit := filepath.Join(repo, ".git")
-	if info, err := os.Stat(filepath.Join(dotGit, "HEAD")); err == nil && !info.IsDir() && gitDirOwnedByCurrentUser(dotGit) {
+	if info, err := os.Stat(filepath.Join(dotGit, "HEAD")); err == nil && !info.IsDir() {
 		return dotGit, true
 	}
 	return "", false

@@ -764,7 +764,7 @@ without a host record resolves when that predecessor expires: the successor take
 registration or renewal. **Make holder** only makes that immediate. After a daemon restart, the guard
 waits at least one guard period because earlier tool-call activity is unknown.
 
-The dashboard **Teams** page (`/dashboard/teams`, #990) lists teams grouped by registered
+The dashboard **Teams** page (`/dashboard/teams`, #990, PDR 012, Decision 1) lists teams grouped by registered
 repository, showing active sessions, waiting decisions, open work, and the latest tracked sprint.
 Selecting a team opens its live roster, summary tiles, horizontal chunk strip, 5-column Kanban
 board (**Needs decision** for waiting decision cards and `blocked` work, **In progress** for
@@ -773,8 +773,7 @@ chunks, and **Done** for `completed` work or explicitly verified chunks; `withdr
 hidden, and **Owner** reflects only the current live claim while unowned proposals show under
 **Proposed**), and a read-only **Sprint documents** explorer for committed Markdown files under
 `docs/sprints/` on a selectable local branch ref (`develop`, `main`, any local branch, or `HEAD`,
-pinned to one commit per render) when the repository's `.git` directory is owned by the daemon's
-user. Live `work_items` attach to sprint chunks only when a single unique
+pinned to one commit per render). Live `work_items` attach to sprint chunks only when a single unique
 `<sprint>/<NN>` token appears in the work item's `title` (bare, ambiguous, cross-sprint, or unmatched items
 appear as standalone cards). When a chunk has no live work item, tracked completion reads
 untruncated `sprint.md`'s `Status` column and untruncated `verification.md` entries (`Result`/`Status`/`Verdict` table cells,
