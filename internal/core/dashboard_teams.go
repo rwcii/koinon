@@ -298,7 +298,7 @@ func (s *Store) teamRepositoryCohorts(ctx context.Context) ([]string, map[string
 		}
 		byRepo[sess.Repository] = append(byRepo[sess.Repository], teamMemberRow{
 			Name:       sess.Name,
-			Address:    sess.Address,
+			Address:    sess.Alias,
 			Family:     sess.Family,
 			Role:       sess.Role,
 			State:      sess.State,
@@ -979,8 +979,70 @@ var (
 	verifyExactPassRe             = regexp.MustCompile(`(?i)^(?:passed|pass|verified|merged|done|complete|completed|shipped)[.!]?$`)
 )
 
+func stripMarkdownHTMLComments(text string) (string, bool) {
+	lines := strings.Split(text, "\n")
+	out := make([]string, 0, len(lines))
+	inFence := ""
+	inHTMLComment := false
+	for _, raw := range lines {
+		if inHTMLComment {
+			end := strings.Index(raw, "-->")
+			if end < 0 {
+				out = append(out, "")
+				continue
+			}
+			inHTMLComment = false
+			raw = raw[end+3:]
+		}
+		trimmedLeft := strings.TrimLeft(raw, " ")
+		if inFence != "" {
+			if close := strings.TrimSpace(raw); strings.HasPrefix(close, inFence) && strings.Trim(close, inFence[:1]) == "" {
+				inFence = ""
+			}
+			out = append(out, raw)
+			continue
+		}
+		if fence := fenceOf(trimmedLeft); fence != "" && len(raw)-len(trimmedLeft) < 4 {
+			inFence = fence
+			out = append(out, raw)
+			continue
+		}
+		var b strings.Builder
+		codeTicks := 0
+		for i := 0; i < len(raw); {
+			if raw[i] == '`' {
+				n := 0
+				for i+n < len(raw) && raw[i+n] == '`' {
+					n++
+				}
+				if codeTicks == 0 {
+					codeTicks = n
+				} else if codeTicks == n {
+					codeTicks = 0
+				}
+				b.WriteString(raw[i : i+n])
+				i += n
+				continue
+			}
+			if codeTicks == 0 && strings.HasPrefix(raw[i:], "<!--") {
+				if end := strings.Index(raw[i+4:], "-->"); end >= 0 {
+					i += 4 + end + 3
+					continue
+				}
+				inHTMLComment = true
+				break
+			}
+			b.WriteByte(raw[i])
+			i++
+		}
+		out = append(out, b.String())
+	}
+	return strings.Join(out, "\n"), inHTMLComment
+}
+
 func parseSprintChunkTable(ctx context.Context, md string, blobs map[string]sprintBlob) []sprintChunkSpec {
-	lines := strings.Split(md, "\n")
+	cleaned, _ := stripMarkdownHTMLComments(md)
+	lines := strings.Split(cleaned, "\n")
 	var chunks []sprintChunkSpec
 	inFence := ""
 	for i := 0; i < len(lines)-2; i++ {
@@ -1293,13 +1355,16 @@ func parseVerifiedChunks(ctx context.Context, verificationText, selectedSprint s
 			}
 		}
 	}
-	lines := strings.Split(verificationText, "\n")
+	cleanedVerification, unclosedComment := stripMarkdownHTMLComments(verificationText)
+	if unclosedComment {
+		blocked["*"] = true
+	}
+	lines := strings.Split(cleanedVerification, "\n")
 	var currentChunks []string
 	currentChunkLevel := 0
 	tableChunkCol := -1
 	var tableStatusCols []int
 	inFence := ""
-	inHTMLComment := false
 	for i := 0; i < len(lines); i++ {
 		if ctx.Err() != nil {
 			return passed, blocked
@@ -1316,27 +1381,6 @@ func parseVerifiedChunks(ctx context.Context, verificationText, selectedSprint s
 			inFence = fence
 			tableChunkCol, tableStatusCols = -1, nil
 			continue
-		}
-		if inHTMLComment {
-			if end := strings.Index(raw, "-->"); end >= 0 {
-				inHTMLComment = false
-				raw = raw[end+3:]
-			} else {
-				continue
-			}
-		}
-		for {
-			start := strings.Index(raw, "<!--")
-			if start < 0 {
-				break
-			}
-			if end := strings.Index(raw[start+4:], "-->"); end >= 0 {
-				raw = raw[:start] + raw[start+4+end+3:]
-			} else {
-				raw = raw[:start]
-				inHTMLComment = true
-				break
-			}
 		}
 		line := strings.TrimSpace(raw)
 		if line == "" {

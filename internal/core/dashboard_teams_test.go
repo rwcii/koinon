@@ -673,6 +673,23 @@ func TestDashboardTeamsMultiChunkVerificationFailClosed(t *testing.T) {
 			t.Fatalf("chunk %s: qualified status label or prose failure line must block tracked Done", id)
 		}
 	}
+	// Backtick-quoted <!-- must not start an HTML comment, and a real unclosed <!-- must fail closed.
+	backtickCommentMD := "- Chunk 05: passed\n- Chunk 04: failed — renderer emits `<!--` unescaped\n- Chunk 05: failed on macOS\n"
+	pBT, bBT := parseVerifiedChunks(ctx, backtickCommentMD, sprint)
+	if chunkHasTrackedCompletion(sprintChunkSpec{ID: "05"}, pBT, bBT) {
+		t.Fatal("backtick-quoted <!-- must not swallow subsequent Chunk 05 failure")
+	}
+	unclosedCommentMD := "- Chunk 05: passed\n<!-- unclosed comment\n- Chunk 05: failed\n"
+	pUC, bUC := parseVerifiedChunks(ctx, unclosedCommentMD, sprint)
+	if chunkHasTrackedCompletion(sprintChunkSpec{ID: "05"}, pUC, bUC) {
+		t.Fatal("unclosed HTML comment in verification.md must fail closed for all chunks")
+	}
+	// Commented-out chunk table in sprint.md must be ignored so the real table is parsed.
+	commentedSprintMD := "<!--\n| Chunk | Status |\n| --- | --- |\n| 01 Old plan | Done |\n-->\n| Chunk | Status |\n| --- | --- |\n| 01 New plan | In progress |\n"
+	parsedChunks := parseSprintChunkTable(ctx, commentedSprintMD, nil)
+	if len(parsedChunks) != 1 || parsedChunks[0].Title != "New plan" || parsedChunks[0].StatusCol != "In progress" {
+		t.Fatalf("commented-out sprint.md table should be skipped, got %+v", parsedChunks)
+	}
 }
 
 func TestDashboardTeamsTruncatedGitMetadataFailsClosed(t *testing.T) {
