@@ -53,6 +53,8 @@ func initTeamSprintRepo(t *testing.T) (string, string) {
 		"| [05 Table done chunk](chunks/05-table.md) | Table verified | #5 | none | |",
 		"| [06 Heading done chunk](chunks/06-head.md) | Section verified | #6 | none | |",
 		"| [07 Mixed fail chunk](chunks/07-mixed.md) | One row failed | #7 | none | |",
+		"| [08 Prose ref chunk](chunks/08-prose.md) | Mentions 04 merged | #8 | 04 | |",
+		"| [09 Heading prose chunk](chunks/09-hprose.md) | Heading mentions done | #9 | 04 | |",
 		"",
 	}, "\n")
 	if err := os.WriteFile(filepath.Join(sprintDir, "sprint.md"), []byte(sprintMD), 0o644); err != nil {
@@ -63,16 +65,20 @@ func initTeamSprintRepo(t *testing.T) (string, string) {
 		"- Chunk 02: will be verified on macOS",
 		"- Chunk 03: done except the macOS check",
 		"- Chunk 04: passed on CI",
+		"- Chunk 08 starts after chunk 04 is merged",
 		"",
-		"| Chunk | Check | Result |",
-		"| --- | --- | --- |",
-		"| 05 | unit tests | Passed |",
-		"| 07 | Linux tests | Passed |",
-		"| 07 | macOS live check | Failed |",
+		"| Chunk | Check | Result | Evidence |",
+		"| --- | --- | --- | --- |",
+		"| 05 | unit tests | Passed | the headings that v0.13.3 does not declare |",
+		"| 07 | Linux tests | Passed | ok |",
+		"| 07 | macOS live check | Failed | timed out |",
 		"",
 		"### Chunk 06 — Heading format",
 		"#### Live check",
 		"- Status: Passed",
+		"",
+		"### Chunk 09 — run after 04 is done",
+		"- Waiting for macOS runner.",
 		"",
 	}, "\n")
 	if err := os.WriteFile(filepath.Join(sprintDir, "verification.md"), []byte(verificationMD), 0o644); err != nil {
@@ -282,11 +288,12 @@ func TestDashboardTeamsIndexDetailKanbanAndSecurity(t *testing.T) {
 	if len(colByID["next"].Cards) != 1 || !strings.Contains(colByID["next"].Cards[0].Title, "chunk 02 bare title") || !strings.Contains(colByID["next"].Cards[0].Href, "/dashboard/work?store=") || !strings.Contains(colByID["next"].Cards[0].Href, "&item=") {
 		t.Fatalf("expected bare work item with ?store=&item= link as standalone in Next, got %+v", colByID["next"].Cards)
 	}
-	// Chunks 02 (partial/will be verified), 03 (done except/withdrawn), and 07 (mixed Pass+Fail) -> Later (unmapped).
-	if len(colByID["later"].Cards) != 3 {
-		t.Fatalf("expected 3 unmapped chunks (02, 03, 07) in Later, got %+v", colByID["later"].Cards)
+	// Chunks 02 (partial/will be verified), 03 (done except/withdrawn), 07 (mixed Pass+Fail),
+	// 08 (inline prose mentioning 04 merged), and 09 (heading mentioning 04 done) -> Later (unmapped).
+	if len(colByID["later"].Cards) != 5 {
+		t.Fatalf("expected 5 unmapped chunks (02, 03, 07, 08, 09) in Later, got %+v", colByID["later"].Cards)
 	}
-	// Chunks 04 (inline), 05 (table), and 06 (nested sub-heading) have explicit verification.md pass -> Done (tracked).
+	// Chunks 04 (inline), 05 (table Passed with "not" in Evidence cell), and 06 (nested sub-heading) -> Done (tracked).
 	if len(colByID["done"].Cards) != 3 {
 		t.Fatalf("expected 3 tracked done chunks (04, 05, 06) in Done, got %+v", colByID["done"].Cards)
 	}
@@ -367,10 +374,16 @@ func TestDashboardTeamsIndexDetailKanbanAndSecurity(t *testing.T) {
 	if strings.Contains(html, "TOP_SECRET_VALUE") || strings.Contains(html, "UNTRACKED_PRIVATE") {
 		t.Fatal("symlink or untracked content leaked into rendered HTML")
 	}
-	// Verify sprintMarkdown renders headings and pipe tables while escaping HTML.
+	// Verify sprintMarkdown renders headings and pipe tables while escaping HTML,
+	// and does not amplify a 64 KiB adversarial wide/tall table into gigabytes.
 	renderedSprint := string(renderSprintMarkdown("# Demo Sprint\n\n| Chunk | Status |\n| --- | --- |\n| 01 | <b>ok</b> |\n"))
 	if !strings.Contains(renderedSprint, "<h3>Demo Sprint</h3>") || !strings.Contains(renderedSprint, "<table><thead><tr><th>Chunk</th><th>Status</th></tr></thead>") || strings.Contains(renderedSprint, "<b>ok</b>") {
 		t.Fatalf("unexpected renderSprintMarkdown output: %s", renderedSprint)
+	}
+	advTable := strings.Repeat("|", 10000) + "\n" + strings.Repeat("|-", 9999) + "|\n" + strings.Repeat("|\n", 12000)
+	advOut := renderSprintMarkdown(advTable)
+	if len(advOut) > 1<<20 {
+		t.Fatalf("adversarial table amplified to %d bytes (want <= 1 MiB)", len(advOut))
 	}
 }
 

@@ -435,7 +435,7 @@ func (s *Store) teamWorkItems(ctx context.Context) (map[string][]teamWorkRow, er
 }
 
 func validTeamRefParam(ref string) bool {
-	if ref == "" || len(ref) > 256 || strings.HasPrefix(ref, "-") || strings.Contains(ref, "..") || strings.Contains(ref, "@{") {
+	if ref == "" || strings.HasPrefix(ref, "-") || strings.Contains(ref, "..") || strings.Contains(ref, "@{") {
 		return false
 	}
 	return !strings.ContainsAny(ref, "\x00\r\n\t ~^:?*[\\")
@@ -884,13 +884,13 @@ func isKeyWordChar(b byte) bool {
 var (
 	chunkLinkRe           = regexp.MustCompile(`^\[([^\]]+)\]\(([^)]+)\)$`)
 	chunkLeadingNumRe     = regexp.MustCompile(`^(\d{2,3})\b(?:\s*[:.-]?\s*(.*))?$`)
-	negCompletionRe       = regexp.MustCompile(`(?i)\b(?:not|never|no|unverified|unfinished|incomplete|pending|awaiting|to\s+be|needs?|without|abandoned|failed|failing|fail|todo|tbd|wip|blocked|open|in\s+progress|partial(?:ly)?|almost|mostly|except|will|should|would|may|might|plan(?:ned|ning)?|draft|remaining)\b`)
-	posCompletionRe       = regexp.MustCompile(`(?i)\b(?:passed|pass|verified|merged|done|complete|completed|shipped)\b`)
-	verifyInlineChunkRe   = regexp.MustCompile(`(?i)^(?:[-*+]\s+|\|\s*)?chunk\s+(\d{2,3})\b(.*)$`)
-	verifyHeadingChunkRe  = regexp.MustCompile(`(?i)^(#+)\s*chunk\s+(\d{2,3})\b(.*)$`)
+	statusCaveatRe        = regexp.MustCompile(`(?i)\b(?:not|never|unverified|unfinished|incomplete|pending|awaiting|to\s+be|abandoned|failed|failing|fail|todo|tbd|wip|blocked|open|in\s+progress|partial(?:ly)?|almost|mostly|except|unless|will|should)\b`)
+	verifyInlineChunkRe   = regexp.MustCompile(`(?i)^(?:[-*+]\s+|\|\s*)?chunk\s+(\d{2,3})\s*[:—-]\s*(.+)$`)
+	verifyHeadingChunkRe  = regexp.MustCompile(`(?i)^(#+)\s*chunk\s+(\d{2,3})\b`)
 	verifyTableChunkIDRe  = regexp.MustCompile(`(?i)^(?:chunk\s+)?(\d{2,3})\b`)
 	verifyStatusLineRe    = regexp.MustCompile(`(?i)^(?:[-*+]\s*)?(?:status|verdict|result)\s*[:—-]\s*(.+)$`)
-	verifyStandalonePosRe = regexp.MustCompile(`(?i)^(?:[-*+]\s*)?(?:passed|verified|merged|done|complete|completed|shipped)\b`)
+	verifyStandalonePosRe = regexp.MustCompile(`(?i)^(?:[-*+]\s*)?(?:passed|pass|verified|merged|done|complete|completed|shipped)\b`)
+	verifyStandaloneNegRe = regexp.MustCompile(`(?i)^(?:[-*+]\s*)?(?:failed|fail|failing|not|never|no|unverified|unfinished|incomplete|pending|awaiting|to\s+be|needs?|without|abandoned|todo|tbd|wip|blocked|open|in\s+progress|partial(?:ly)?|almost|mostly|will|should)\b`)
 )
 
 func parseSprintChunkTable(ctx context.Context, md string, blobs map[string]sprintBlob) []sprintChunkSpec {
@@ -996,6 +996,23 @@ func isMarkdownSepRow(cells []string) bool {
 	return len(cells) > 0
 }
 
+func classifyVerificationStatus(s string) (pass, block bool) {
+	trimmed := strings.TrimSpace(s)
+	if trimmed == "" {
+		return false, false
+	}
+	if verifyStandaloneNegRe.MatchString(trimmed) {
+		return false, true
+	}
+	if verifyStandalonePosRe.MatchString(trimmed) {
+		if statusCaveatRe.MatchString(trimmed) {
+			return false, true
+		}
+		return true, false
+	}
+	return false, false
+}
+
 func parseVerifiedChunks(ctx context.Context, verificationText string) map[string]bool {
 	done := map[string]bool{}
 	if verificationText == "" {
@@ -1003,15 +1020,30 @@ func parseVerifiedChunks(ctx context.Context, verificationText string) map[strin
 	}
 	passed := map[string]bool{}
 	blocked := map[string]bool{}
+	recordStatus := func(id, status string) {
+		p, b := classifyVerificationStatus(status)
+		if b {
+			blocked[id] = true
+		} else if p {
+			passed[id] = true
+		}
+	}
+	lines := strings.Split(verificationText, "\n")
 	currentChunk := ""
 	currentChunkLevel := 0
-	for _, rawLine := range strings.Split(verificationText, "\n") {
+	tableChunkCol := -1
+	tableStatusCol := -1
+	for i := 0; i < len(lines); i++ {
 		if ctx.Err() != nil {
 			return done
 		}
-		line := strings.TrimSpace(rawLine)
+		line := strings.TrimSpace(lines[i])
 		if line == "" {
+			tableChunkCol, tableStatusCol = -1, -1
 			continue
+		}
+		if !strings.HasPrefix(line, "|") {
+			tableChunkCol, tableStatusCol = -1, -1
 		}
 		if strings.HasPrefix(line, "#") {
 			level := 0
@@ -1021,12 +1053,6 @@ func parseVerifiedChunks(ctx context.Context, verificationText string) map[strin
 			if m := verifyHeadingChunkRe.FindStringSubmatch(line); m != nil {
 				currentChunk = m[2]
 				currentChunkLevel = len(m[1])
-				rest := m[3]
-				if negCompletionRe.MatchString(rest) {
-					blocked[currentChunk] = true
-				} else if posCompletionRe.MatchString(rest) {
-					passed[currentChunk] = true
-				}
 			} else if level <= currentChunkLevel {
 				currentChunk = ""
 				currentChunkLevel = 0
@@ -1034,49 +1060,39 @@ func parseVerifiedChunks(ctx context.Context, verificationText string) map[strin
 			continue
 		}
 		if m := verifyInlineChunkRe.FindStringSubmatch(line); m != nil {
-			id, rest := m[1], m[2]
-			if negCompletionRe.MatchString(rest) {
-				blocked[id] = true
-			} else if posCompletionRe.MatchString(rest) {
-				passed[id] = true
-			}
+			recordStatus(m[1], m[2])
 			continue
 		}
 		if strings.HasPrefix(line, "|") {
 			cells := splitMarkdownRow(line)
-			if len(cells) >= 2 && !isMarkdownSepRow(cells) {
-				if m := verifyTableChunkIDRe.FindStringSubmatch(cells[0]); m != nil {
-					id := m[1]
-					rowPos := false
-					rowNeg := false
-					for _, cell := range cells[1:] {
-						if negCompletionRe.MatchString(cell) {
-							rowNeg = true
-						} else if verifyStandalonePosRe.MatchString(cell) {
-							rowPos = true
+			if i+1 < len(lines) && strings.HasPrefix(strings.TrimSpace(lines[i+1]), "|") {
+				sep := splitMarkdownRow(lines[i+1])
+				if len(cells) > 0 && len(sep) == len(cells) && isMarkdownSepRow(sep) {
+					tableChunkCol, tableStatusCol = -1, -1
+					for idx, h := range cells {
+						switch strings.ToLower(strings.TrimSpace(h)) {
+						case "chunk":
+							tableChunkCol = idx
+						case "result", "status", "verdict", "outcome", "state":
+							tableStatusCol = idx
 						}
 					}
-					if rowNeg {
-						blocked[id] = true
-					} else if rowPos {
-						passed[id] = true
-					}
+					i++ // skip separator row
+					continue
+				}
+			}
+			if tableChunkCol >= 0 && tableStatusCol >= 0 && tableChunkCol < len(cells) && tableStatusCol < len(cells) {
+				if m := verifyTableChunkIDRe.FindStringSubmatch(cells[tableChunkCol]); m != nil {
+					recordStatus(m[1], cells[tableStatusCol])
 				}
 			}
 			continue
 		}
 		if currentChunk != "" {
 			if m := verifyStatusLineRe.FindStringSubmatch(line); m != nil {
-				rest := m[1]
-				if negCompletionRe.MatchString(rest) {
-					blocked[currentChunk] = true
-				} else if verifyStandalonePosRe.MatchString(rest) {
-					passed[currentChunk] = true
-				}
-			} else if negCompletionRe.MatchString(line) && posCompletionRe.MatchString(line) {
-				blocked[currentChunk] = true
-			} else if verifyStandalonePosRe.MatchString(line) && !negCompletionRe.MatchString(line) {
-				passed[currentChunk] = true
+				recordStatus(currentChunk, m[1])
+			} else {
+				recordStatus(currentChunk, line)
 			}
 		}
 	}
@@ -1090,7 +1106,7 @@ func parseVerifiedChunks(ctx context.Context, verificationText string) map[strin
 
 func chunkHasTrackedCompletion(c sprintChunkSpec, verifiedChunks map[string]bool) bool {
 	if c.StatusCol != "" {
-		if verifyStandalonePosRe.MatchString(c.StatusCol) && !negCompletionRe.MatchString(c.StatusCol) {
+		if pass, block := classifyVerificationStatus(c.StatusCol); pass && !block {
 			return true
 		}
 	}
@@ -1166,11 +1182,13 @@ func renderSprintMarkdown(text string) template.HTML {
 					}
 					cells := splitMarkdownRow(lines[i])
 					b.WriteString("<tr>")
-					for cIdx := 0; cIdx < len(headers); cIdx++ {
+					limit := len(cells)
+					if limit > len(headers) {
+						limit = len(headers)
+					}
+					for cIdx := 0; cIdx < limit; cIdx++ {
 						b.WriteString("<td>")
-						if cIdx < len(cells) {
-							writeInline(&b, cells[cIdx])
-						}
+						writeInline(&b, cells[cIdx])
 						b.WriteString("</td>")
 					}
 					b.WriteString("</tr>")

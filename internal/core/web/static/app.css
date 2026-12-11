@@ -173,7 +173,7 @@ meter { width: 8em; }
   --accent-soft: #e3eef6;
   --idle-soft: #e9edf0;
 }
-@media (prefers-color-scheme: dark) {
+@media (prefers-color-scheme: dark), (max-width: 700px), (max-width: 950px) and (pointer: coarse) {
   :root {
     --good: #6fcf9c; --good-soft: #173527;
     --doing: #e6b450; --doing-soft: #3a2e12;
