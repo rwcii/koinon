@@ -31,6 +31,7 @@ type doctorReport struct {
 	ClaudeUpdated       bool                            `json:"claude_updated,omitempty"`
 	ClaudeCompactWindow setup.ClaudeCompactWindowResult `json:"claude_compact_window"`
 	WindowShrinks       []core.WindowShrink             `json:"window_shrinks,omitempty"`
+	Surveys             []setup.SurveyFinding           `json:"surveys,omitempty"`
 }
 
 type claudeVersionState struct {
@@ -75,6 +76,7 @@ func doctorCommand(ctx context.Context, args []string, out io.Writer) error {
 
 	report := doctorReport{
 		ClaudeCompactWindow: setup.InspectClaudeCompactWindow(*claudeConfig),
+		Surveys:             setup.SurveyFindings(setup.Options{ClaudeConfig: *claudeConfig}),
 	}
 
 	// Track Claude Code CLI version updates across runs so an undisclosed effective-window
@@ -135,6 +137,27 @@ func doctorCommand(ctx context.Context, args []string, out io.Writer) error {
 		} else {
 			fmt.Fprintf(out, "Claude CLI: %s\n", report.ClaudeCLIVersion)
 		}
+	}
+	for _, survey := range report.Surveys {
+		label := survey.State
+		switch survey.State {
+		case setup.SurveyOptOutSet:
+			label = "set"
+		case setup.SurveyOptOutNeeded:
+			label = "not set"
+		case setup.SurveyNoOptOut:
+			label = "not available"
+		case setup.SurveyError:
+			label = "error"
+		}
+		fmt.Fprintf(out, "Feedback survey opt-out: %s %s", survey.Family, label)
+		if survey.Path != "" {
+			fmt.Fprintf(out, " (%s)", survey.Path)
+		}
+		if survey.Detail != "" && survey.State != setup.SurveyOptOutSet && survey.State != setup.SurveyOptOutNeeded {
+			fmt.Fprintf(out, " - %s", survey.Detail)
+		}
+		fmt.Fprintln(out)
 	}
 	fmt.Fprintf(out, "Claude autoCompactWindow (%s): %s", report.ClaudeCompactWindow.Path, report.ClaudeCompactWindow.State)
 	if report.ClaudeCompactWindow.Current != nil {

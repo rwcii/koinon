@@ -100,9 +100,12 @@ func newEnv(t *testing.T, backend string) *env {
 			e.adopts = append(e.adopts, o.Family+" "+o.Binary+" "+o.StateDir)
 			return setup.Report{OK: true, Family: o.Family, Changed: []string{o.Family + " CLI in launchers.json"}}, e.adopted[o.Family], nil
 		},
-		// No test runs an agent CLI from PATH to complete a status line (#631).
+		// No test runs an agent CLI from PATH to complete a status line (#631) or survey opt-out (#1011).
 		CompleteStatusLine: func(_ context.Context, o setup.Options) (setup.Report, bool, error) {
 			e.completions = append(e.completions, o.Family+" "+o.Binary)
+			return setup.Report{OK: true, Family: o.Family}, false, nil
+		},
+		CompleteSurveyOptOut: func(_ context.Context, o setup.Options) (setup.Report, bool, error) {
 			return setup.Report{OK: true, Family: o.Family}, false, nil
 		},
 		Remove: func(_ context.Context, o setup.Options) (setup.Report, error) {

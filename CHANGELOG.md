@@ -5,6 +5,20 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- `koinon setup` and `koinon install` (including automatic completion for already-configured
+  families without re-enabling a declined status line) turn off each family's dedicated
+  official interactive feedback survey: Claude Code sets `CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY`
+  to `"1"` in `settings.json` `env`, and Antigravity sets `showFeedbackSurvey` to false (when
+  the `antigravity-cli` directory exists). Grok (whose `[features] feedback` gates manual
+  `/feedback` and `send_feedback`), Codex, OpenCode, and DeepSeek have no dedicated
+  session-survey opt-out and are left unchanged. `koinon install --plan` emits reason
+  `survey_opt_out_needed` when a configured Claude or agy family still needs that opt-out and
+  reports survey-only inspection errors in advisory `survey_notes` (when the shared settings
+  file cannot be read for an active status line, the status-line check still stops the plan
+  with `agent_unreadable`). `koinon doctor` reports each family's opt-out state (`set`/`not
+  set`/`not available`/`error`; JSON `opt_out_set`/`opt_out_needed`/`no_opt_out`/`error`) and
+  still passes when an opt-out is absent. `koinon uninstall` leaves the opt-out in place,
+  matching `autoCompactWindow` (#1011, PDR 003 Decision 7).
 - Reduced `internal/core` `-race` test runtime below both the 20-minute budget and the
   sprint-start baseline (Chunk 09 of the unattended-agents sprint, #905): moved one-time
   migrated SQLite template database creation into `TestMain` (`internal/core/testmain_test.go`),

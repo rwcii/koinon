@@ -240,9 +240,11 @@ names the running binary, or the formula's opt path for a Homebrew binary, and r
    `GET /v1/status`; the plan waits up to 20 seconds for it, since the daemon restarts after
    `brew upgrade`.
 8. Each agent family whose CLI is on `PATH` without the koinon server for the installed binary,
-   and each configured Claude, agy or Grok family whose status line is missing or out of date
-   (#631): `koinon setup FAMILY --binary <prefix>/bin/koinon`, which configures the installed
-   binary as the install does.
+   each configured Claude, agy or Grok family whose status line is missing or out of date
+   (#631), and each configured Claude or agy family whose official feedback survey opt-out
+   is not set (#1011, skipped for agy when its config directory is absent): `koinon setup FAMILY
+   --binary <prefix>/bin/koinon` (or `koinon install` when only the survey opt-out is needed and
+   the status line is `declined`, so the declined status line stays declined).
 
 The port is not in the plan; a change is optional (Port, below). When a check cannot finish,
 for example when the daemon does not answer, a daemon of an earlier release does not report the
@@ -253,16 +255,22 @@ writes the error's code to standard error.
 `koinon install --plan --json` does the same checks and prints one JSON object for scripts and
 agents (#745): `ok`, `current` (true exactly when `steps` is empty), `steps` (each with its
 `command` and its `reasons`), and optional advisory fields `permissions_missing` (configured
-families missing recommended permission rules, #937) and `permission_notes` (per-family
-diagnostics when a permission rules file could not be inspected, each with `family` and `note`).
+families missing recommended permission rules, #937), `permission_notes` (per-family
+diagnostics when a permission rules file could not be inspected, each with `family` and `note`),
+and `survey_notes` (per-family diagnostics when a configured family's feedback survey opt-out
+could not be inspected or edited while its status-line check still succeeded, #1011; when the
+shared settings file itself cannot be read for an active status line, the status-line check
+still stops the plan with `agent_unreadable`).
 Each reason has a `code`: `python_install`, `not_installed`,
 `binary_differs`, `homebrew_link_differs`, `no_current_daemon` (no service manager and no daemon
 of this release answers), `entry_needs_install` (one for each entry, with `kind`
 `pickup_skill`, `skill` or `opencode_command`, `family`, `path` and `result` `created` or
-`replaced`), `maintainer_secret_unset`, `agent_not_set_up` or `status_line_needed` (with
-`family`). As in the text form, an install or upgrade step comes alone, so the reasons are those
-of the checks that the plan reached. In the text form, `permissions_missing` and
-`permission_notes` are printed as advisory `Note:` lines on standard error so stdout stays
+`replaced`), `maintainer_secret_unset`, `agent_not_set_up`, `status_line_needed` or
+`survey_opt_out_needed` (with `family`). As in the text form, an install or upgrade step for
+daemon/binary/skill checks comes alone, so the reasons are those of the checks that the plan
+reached; a `koinon install` step for `survey_opt_out_needed` on a declined status line
+can appear alongside secret or other setup steps. In the text form, `permissions_missing`,
+`permission_notes` and `survey_notes` are printed as advisory `Note:` lines on standard error so stdout stays
 command-only. A check that cannot finish gives the same error, and no
 plan. The text form stays the one for people and the Homebrew caveats.
 
@@ -847,6 +855,10 @@ the chat question tool and tells the agent to put the question on the decision b
 `decision_create`, then continue the work that does not wait. For any other session, or when
 the daemon does not answer, the call goes on. Setup and removal keep other `PreToolUse` groups.
 
+It also sets `CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY` to `"1"` in `env` of `<claude config>/settings.json`
+to turn off Claude's interactive feedback survey (#1011, PDR 003 Decision 7); `koinon uninstall`
+leaves it in place.
+
 During interactive `koinon install`, when Claude is installed and `"autoCompactWindow"` is absent
 from `~/.claude/settings.json`, install offers to add `"autoCompactWindow": 1000000` with an
 explicit notice of the consequence (larger requests, more cost, and higher latency per turn, #911).
@@ -891,16 +903,21 @@ and no type (Antigravity CLI keeps `{"type": "", "command": "", "enabled": true}
 that the entry has is kept. The previous entry is saved in the Go state directory, and `koinon setup agy
 --remove-status-line` or `koinon uninstall` restores it while the entry is still Koinon's. It is
 separate from the Claude status line. Setup skips it when the `antigravity-cli` directory does
-not exist.
+not exist. When that directory exists, `koinon setup agy` also sets `showFeedbackSurvey` to
+`false` in `~/.gemini/antigravity-cli/settings.json` (#1011, PDR 003 Decision 7);
+`koinon uninstall` leaves it in place.
 
-`koinon install` also completes the status line of a Claude, agy or Grok family that an earlier
-setup configured, when it is missing (a setup from before the family had one) or Koinon's
-unedited entry is out of date. It changes only the status line and asks nothing. An entry that
-you removed with `--remove-status-line`, or that you edited, stays as it is. The family's
-`agents` entry reports the change; a settings file that cannot be read is reported there, and
-the install goes on. `koinon install --plan` names `koinon setup FAMILY --binary BINARY` for such
-a family, so the Homebrew text after `brew upgrade` shows it (AGY-STATUSLINE-631 in PDR 003,
-Decision 4).
+`koinon install` also completes the status line (Claude, agy, Grok) and the official feedback
+survey opt-out (Claude, agy) of a family that an earlier setup configured, when missing or out
+of date.
+Status-line completion changes only the status line and leaves any entry you removed with
+`--remove-status-line` or edited as it is; survey opt-out completion changes only the opt-out
+without re-enabling a declined status line (#1011). The family's `agents` entry reports the
+change; a settings file that cannot be read is reported there, and the install goes on.
+`koinon install --plan` names `koinon setup FAMILY --binary BINARY` (or `koinon install` when
+only the survey opt-out is needed and the status line is `declined`) for such a family, so the
+Homebrew text after `brew upgrade` shows it (AGY-STATUSLINE-631 in PDR 003, Decision 4;
+Decision 7).
 
 `koinon setup agy` keeps one `koinon` entry in `~/.gemini/config/hooks.json` with the Stop hook
 and a `PreToolUse` group for `ask_question`, `'BINARY' hook agy-ask` (#957). For the registered

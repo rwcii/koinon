@@ -55,6 +55,38 @@ func TestInstallCompletesStatusLines(t *testing.T) {
 	}
 }
 
+func TestInstallCompletesSurveyOptOuts(t *testing.T) {
+	e := newEnv(t, "systemd")
+	e.o.Agents = []string{"claude"}
+	var asked []string
+	e.o.CompleteSurveyOptOut = func(_ context.Context, o setup.Options) (setup.Report, bool, error) {
+		if o.Binary != Binary(e.o.Prefix) || o.StateDir != e.o.StateDir || o.AgyRoot != e.o.AgyRoot || o.ClaudeConfig != e.o.ClaudeConfig {
+			t.Fatalf("survey completion options %+v", o)
+		}
+		asked = append(asked, o.Family)
+		if o.Family == "agy" {
+			return setup.Report{OK: true, Family: "agy", Changed: []string{"agy feedback survey opt-out in /synthetic/settings.json"}}, true, nil
+		}
+		return setup.Report{OK: true, Family: o.Family}, false, nil
+	}
+	r, err := Install(context.Background(), e.o)
+	if err != nil || !r.OK {
+		t.Fatalf("install %+v %v", r, err)
+	}
+	if want := []string{"agy"}; !reflect.DeepEqual(asked, want) {
+		t.Fatalf("survey completion asked for %q, want %q", asked, want)
+	}
+	var agy *setup.Report
+	for i := range r.Agents {
+		if r.Agents[i].Family == "agy" {
+			agy = &r.Agents[i]
+		}
+	}
+	if agy == nil || !slices.Contains(agy.Changed, "agy feedback survey opt-out in /synthetic/settings.json") {
+		t.Fatalf("agy survey report %+v", agy)
+	}
+}
+
 // The plan names setup for a configured family whose status line is needed, and nothing for
 // one that is current, declined, changed or skipped (#631).
 func TestPlanNamesStatusLineCompletion(t *testing.T) {

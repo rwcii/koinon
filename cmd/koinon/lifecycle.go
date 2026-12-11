@@ -251,6 +251,9 @@ func planCommand(ctx context.Context, o install.Options, out io.Writer) error {
 	for _, note := range result.PermissionNotes {
 		_, _ = fmt.Fprintf(os.Stderr, "Note: %s permission rules could not be inspected: %s\n", note.Family, note.Note)
 	}
+	for _, note := range result.SurveyNotes {
+		_, _ = fmt.Fprintf(os.Stderr, "Note: %s feedback survey opt-out could not be inspected: %s\n", note.Family, note.Note)
+	}
 	return nil
 }
 
