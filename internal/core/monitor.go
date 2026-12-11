@@ -1759,14 +1759,18 @@ func (s *Store) githubMonitorStep(ctx context.Context) {
 	}
 }
 
-func (s *Store) isActiveMonitorSubscriber(ctx context.Context, k Key, token string) bool {
+func isActiveMonitorSubscriberTx(ctx context.Context, q querier, k Key, token string, nowMS int64) bool {
 	if token == "" {
 		return false
 	}
 	var curToken string
-	err := s.db.QueryRowContext(ctx, `SELECT lifetime_token FROM sessions WHERE family=? AND id=? AND retired_at=0 AND expires_at>?`,
-		k.Family, k.ID, s.now().UnixMilli()).Scan(&curToken)
+	err := q.QueryRowContext(ctx, `SELECT lifetime_token FROM sessions WHERE family=? AND id=? AND retired_at=0 AND expires_at>?`,
+		k.Family, k.ID, nowMS).Scan(&curToken)
 	return err == nil && curToken == token
+}
+
+func (s *Store) isActiveMonitorSubscriber(ctx context.Context, k Key, token string) bool {
+	return isActiveMonitorSubscriberTx(ctx, s.db, k, token, s.now().UnixMilli())
 }
 
 func (s *Store) deliverPRFetchError(ctx context.Context, now time.Time, k prMonitorKey, sub *prMonitorSub) {
@@ -1801,7 +1805,6 @@ func (s *Store) deliverPRUpdates(ctx context.Context, now time.Time, k prMonitor
 	if !s.isActiveMonitorSubscriber(ctx, k.subscriber, sub.lifetimeToken) {
 		return
 	}
-	sub.fetchErrorNotified = false
 	stateKey := fmt.Sprintf("%s|%t|%s", snap.State, snap.Merged, snap.HeadSHA)
 	terminal := snap.State == "closed" || snap.Merged
 	target := fmt.Sprintf("%s#%d", k.repo, k.pr)
@@ -1811,12 +1814,11 @@ func (s *Store) deliverPRUpdates(ctx context.Context, now time.Time, k prMonitor
 		if err := s.emitMonitorAlert(ctx, now, k.subscriber, body); err != nil {
 			return
 		}
-	}
-	sub.stateKey = stateKey
-	if terminal {
-		// The notice is delivered before the prune write. A failed write leaves the
-		// subscription in memory, and a later poll must not send the same pr_state again.
+		sub.fetchErrorNotified = false
+		sub.stateKey = stateKey
 		sub.initialized = true
+	}
+	if terminal {
 		nextPRs := make(map[prMonitorKey]*prMonitorSub, len(s.monitor.prSubs))
 		for pk, ps := range s.monitor.prSubs {
 			if pk == k {
@@ -1824,9 +1826,29 @@ func (s *Store) deliverPRUpdates(ctx context.Context, now time.Time, k prMonitor
 			}
 			nextPRs[pk] = ps
 		}
-		if err := s.writeMonitorSubscriptionsLocked(ctx, s.snapshotLocked(s.monitor.teamSubs, nextPRs)); err == nil {
-			s.monitor.prSubs = nextPRs
+		if s.monitor.subscriptionsLoaded {
+			tx, err := s.begin(noAudit(ctx), ordinary)
+			if err != nil {
+				return
+			}
+			defer tx.Rollback()
+			if !isActiveMonitorSubscriberTx(ctx, tx, k.subscriber, sub.lifetimeToken, s.now().UnixMilli()) {
+				return
+			}
+			if err := writeMonitorSetting(ctx, tx, s.snapshotLocked(s.monitor.teamSubs, nextPRs), s.now().UnixMilli()); err != nil {
+				_ = tx.fail(err)
+				return
+			}
+			if err := tx.Commit(); err != nil {
+				return
+			}
+		} else if !s.isActiveMonitorSubscriber(ctx, k.subscriber, sub.lifetimeToken) {
+			return
 		}
+		sub.fetchErrorNotified = false
+		sub.stateKey = stateKey
+		sub.initialized = true
+		s.monitor.prSubs = nextPRs
 		return
 	}
 	if sub.initialized && snap.ChecksDigest != "" && snap.ChecksDigest != sub.checksDigest && kindAllowed(sub.kinds, paneAlertPRChecks) {
@@ -1836,6 +1858,8 @@ func (s *Store) deliverPRUpdates(ctx context.Context, now time.Time, k prMonitor
 			return
 		}
 	}
+	sub.fetchErrorNotified = false
+	sub.stateKey = stateKey
 	if snap.ChecksDigest != "" {
 		sub.checksDigest = snap.ChecksDigest
 	}
