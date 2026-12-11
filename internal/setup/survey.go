@@ -97,11 +97,15 @@ func surveyFinding(o Options) SurveyFinding {
 }
 
 func readSurvey(o Options) (string, string, error) {
-	switch o.Family {
+	return readSurveyPath(o.Family, surveyPath(o))
+}
+
+func readSurveyPath(family, path string) (string, string, error) {
+	switch family {
 	case "claude":
-		return readClaudeSurvey(claudeSettingsPath(o.ClaudeConfig))
+		return readClaudeSurvey(path)
 	case "agy":
-		return readAgySurvey(agySettingsFile(o))
+		return readAgySurvey(path)
 	default:
 		return SurveyNoOptOut, "", nil
 	}
@@ -180,6 +184,9 @@ func saveSurveyRecord(stateDir, family string, rec surveyRecord) error {
 	if err != nil {
 		return err
 	}
+	if len(data) > 4*settingsMax {
+		return errors.New("ownership record exceeds size limit")
+	}
 	f, err := os.CreateTemp(root, ".survey-optout-"+family+"-")
 	if err != nil {
 		return err
@@ -249,8 +256,6 @@ func applySurvey(o Options, report *Report) {
 	report.Unchanged = append(report.Unchanged, label+" (already set)")
 }
 
-// applySurveyPath records ownership before editing settings so a state-dir failure never
-// leaves an untracked opt-out behind.
 func applySurveyPath(stateDir, family, path string) (bool, error) {
 	absPath, err := filepath.Abs(path)
 	if err != nil {
@@ -273,7 +278,9 @@ func applySurveyPath(stateDir, family, path string) (bool, error) {
 	}
 	if err := plan.commit(); err != nil {
 		if stateDir != "" {
-			_ = saveSurveyRecord(stateDir, family, prev)
+			if st, _, readErr := readSurveyPath(family, absPath); readErr == nil && st != SurveyOptOutSet {
+				_ = saveSurveyRecord(stateDir, family, prev)
+			}
 		}
 		return false, err
 	}
@@ -315,8 +322,7 @@ func removeSurvey(o Options, report *Report) {
 	}
 }
 
-// CompleteSurveyOptOut writes the official survey opt-out for a configured family without
-// changing its status line (#1011).
+// CompleteSurveyOptOut sets the feedback survey opt-out for a configured family.
 func CompleteSurveyOptOut(ctx context.Context, o Options) (Report, bool, error) {
 	report := Report{OK: true, Family: o.Family, Changed: []string{}, Unchanged: []string{}}
 	if !surveyOptOutFamilies[o.Family] || !filepath.IsAbs(o.Binary) || o.StateDir == "" {
@@ -621,9 +627,9 @@ func restoreAgySurvey(entry surveyEntry) (bool, error) {
 }
 
 func memberValue(members []member, key string) (json.RawMessage, int, bool) {
-	for i, m := range members {
-		if m.key == key {
-			return m.value, i, true
+	for i := len(members) - 1; i >= 0; i-- {
+		if members[i].key == key {
+			return members[i].value, i, true
 		}
 	}
 	return nil, 0, false

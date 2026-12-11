@@ -51,7 +51,7 @@ type PlanResult struct {
 	PermissionsMissing []string `json:"permissions_missing,omitempty"`
 	// PermissionNotes holds per-family permission-inspection diagnostics.
 	PermissionNotes []PermissionNote `json:"permission_notes,omitempty"`
-	// SurveyNotes holds per-family survey-inspection diagnostics (#1011).
+	// SurveyNotes holds per-family survey-inspection diagnostics.
 	SurveyNotes []PermissionNote `json:"survey_notes,omitempty"`
 }
 
@@ -107,7 +107,6 @@ func PlanSteps(ctx context.Context, o Options) (PlanResult, error) {
 	return res, nil
 }
 
-// planSteps collects plan steps and advisory permission and survey diagnostics (#937, #1011).
 func planSteps(ctx context.Context, o Options, rulesMissing *[]string, ruleNotes *[]PermissionNote, surveyNotes *[]PermissionNote) ([]PlanStep, error) {
 	if err := o.defaults(); err != nil {
 		return nil, err
@@ -130,8 +129,6 @@ func planSteps(ctx context.Context, o Options, rulesMissing *[]string, ruleNotes
 	if o.PlanState {
 		state = " --state-dir " + setup.ShellWord(o.StateDir)
 	}
-	// Daemon, binary and skill install steps come alone; an install step for
-	// survey_opt_out_needed on a declined status line can accompany secret or setup steps.
 	if i, err := legacy.ReadInstall(o.PythonPrefix); err != nil {
 		return nil, err
 	} else if i != nil {
@@ -225,7 +222,6 @@ func planSteps(ctx context.Context, o Options, rulesMissing *[]string, ruleNotes
 		case in.CLI != "" && !in.Configured, in.Configured && in.StatusLine == setup.StatusLineNeeded:
 			// Setup configures the running binary unless --binary names the installed one. A
 			// configured family whose status line is missing or out of date gets it there (#631).
-			// That same setup writes a survey opt-out when the family has one (#1011).
 			code := "agent_not_set_up"
 			if in.Configured {
 				code = "status_line_needed"
@@ -234,8 +230,7 @@ func planSteps(ctx context.Context, o Options, rulesMissing *[]string, ruleNotes
 				[]PlanReason{{Code: code, Family: family}}})
 		case in.Configured && in.Survey == setup.SurveyOptOutNeeded && !(family == "agy" && in.StatusLine == setup.StatusLineSkipped):
 			if in.StatusLine == setup.StatusLineDeclined {
-				// Avoid emitting `koinon setup FAMILY`, which would re-enable a declined status
-				// line; `koinon install` completes only the survey opt-out (#1011).
+				// Use install so a declined status line stays declined.
 				steps = appendInstallReason(steps, install, PlanReason{Code: "survey_opt_out_needed", Family: family})
 			} else {
 				steps = append(steps, PlanStep{b + " setup " + family + " --binary " + setup.ShellWord(binary) + state,

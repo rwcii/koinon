@@ -112,10 +112,6 @@ func TestPlanReasons(t *testing.T) {
 	}
 }
 
-// A configured family whose official survey opt-out is still not set gets its own step.
-// A status-line step already runs that setup, a declined status line uses install instead of
-// setup so the status line stays declined, an absent agy config directory is skipped, and an
-// unreadable survey file is reported as an advisory note without blocking the plan (#1011).
 func TestPlanSurveyOptOutNeeded(t *testing.T) {
 	e := planEnv(t, "systemd")
 	b, installed := e.o.Source, Binary(e.o.Prefix)

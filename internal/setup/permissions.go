@@ -763,9 +763,7 @@ type Inspection struct {
 	StatusLineError string `json:"status_line_error,omitempty"`
 	// Error is set when the CLI's own read failed, so Configured is not known (#551).
 	Error string `json:"error,omitempty"`
-	// Survey is opt_out_set or opt_out_needed for a configured family with an official opt-out
-	// (#1011). It is empty when the family has none, is not configured, or when SurveyError says
-	// the file could not be read.
+	// Survey is the feedback survey opt-out state for a configured family.
 	Survey      string `json:"survey,omitempty"`
 	SurveyError string `json:"survey_error,omitempty"`
 }

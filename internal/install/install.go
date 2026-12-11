@@ -88,8 +88,7 @@ type Options struct {
 	// CompleteStatusLine sets up the status line of a family that an earlier setup configured,
 	// when it is missing or out of date and the person has not removed or edited it (#631).
 	CompleteStatusLine func(context.Context, setup.Options) (setup.Report, bool, error)
-	// CompleteSurveyOptOut writes the official feedback survey opt-out of a family that an
-	// earlier setup configured, without changing its status line (#1011).
+	// CompleteSurveyOptOut completes the feedback survey opt-out of a configured family.
 	CompleteSurveyOptOut func(context.Context, setup.Options) (setup.Report, bool, error)
 	Remove               func(context.Context, setup.Options) (setup.Report, error)
 	// Ask puts a yes-or-no question to the person at the terminal; nil means no terminal,

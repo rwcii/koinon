@@ -56,7 +56,6 @@ func TestClaudeSurveyOptOut(t *testing.T) {
 }
 
 func TestClaudeSurveyPreservesPreexistingEmptyEnvAndRestoresOriginal(t *testing.T) {
-	// Pre-existing empty env object stays present after uninstall.
 	dir := t.TempDir()
 	state := filepath.Join(t.TempDir(), "state")
 	path := filepath.Join(dir, "settings.json")
@@ -286,7 +285,6 @@ func TestOwnershipSaveFailureRetryAndMultiRootUninstall(t *testing.T) {
 	if len(secondRep.Changed) != 1 || secondRep.Note != "" {
 		t.Fatalf("second root: %+v", secondRep)
 	}
-	// Uninstall with a third/default path removes both recorded paths.
 	var removeRep Report
 	removeSurvey(Options{Family: "agy", AgySettings: filepath.Join(t.TempDir(), "settings.json"), StateDir: badState}, &removeRep)
 	if len(removeRep.Changed) != 2 || removeRep.Note != "" {
@@ -359,6 +357,84 @@ func TestUninstallPreservesUserSetOptOutAndValidatesRecord(t *testing.T) {
 	}
 	if _, err := loadSurveyRecord(state, "claude"); err == nil {
 		t.Fatal("symlinked record accepted")
+	}
+}
+
+func TestSurveyPostRenameSyncFailureKeepsOwnershipAndRestores(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("mode 0300 directory permissions are bypassed by root")
+	}
+	dir := t.TempDir()
+	state := filepath.Join(t.TempDir(), "state")
+	path := filepath.Join(dir, "settings.json")
+	if err := os.WriteFile(path, []byte("{\"showFeedbackSurvey\":true}\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dir, 0300); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chmod(dir, 0700)
+	o := Options{Family: "agy", AgySettings: path, StateDir: state}
+	var failRep Report
+	applySurvey(o, &failRep)
+	if !strings.Contains(failRep.Note, "was not changed") {
+		t.Fatalf("expected sync failure note, got %+v", failRep)
+	}
+	if err := os.Chmod(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	var rem Report
+	removeSurvey(o, &rem)
+	if len(rem.Changed) != 1 || rem.Note != "" {
+		t.Fatalf("uninstall after post-rename sync failure: %+v", rem)
+	}
+	parsed := map[string]any{}
+	if err := json.Unmarshal(mustRead(t, path), &parsed); err != nil {
+		t.Fatal(err)
+	}
+	if parsed["showFeedbackSurvey"] != true {
+		t.Fatalf("original not restored after post-rename sync failure: %#v", parsed)
+	}
+}
+
+func TestSurveyRecordSizeLimitAndDuplicateKeyLastValue(t *testing.T) {
+	// Duplicate keys use last-value semantics matching encoding/json.
+	dir := t.TempDir()
+	state := filepath.Join(t.TempDir(), "state")
+	path := filepath.Join(dir, "settings.json")
+	if err := os.WriteFile(path, []byte("{\"showFeedbackSurvey\":false,\"showFeedbackSurvey\":true}\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	o := Options{Family: "agy", AgySettings: path, StateDir: state}
+	if st, _, err := readSurvey(o); err != nil || st != SurveyOptOutNeeded {
+		t.Fatalf("duplicate key read = %s %v, want opt_out_needed", st, err)
+	}
+	var rep Report
+	applySurvey(o, &rep)
+	if len(rep.Changed) != 1 || rep.Note != "" {
+		t.Fatalf("duplicate key apply: %+v", rep)
+	}
+	parsed := map[string]any{}
+	if err := json.Unmarshal(mustRead(t, path), &parsed); err != nil {
+		t.Fatal(err)
+	}
+	if parsed["showFeedbackSurvey"] != false {
+		t.Fatalf("duplicate key decoded value = %#v, want false", parsed["showFeedbackSurvey"])
+	}
+
+	// Serialized ownership record exceeding 4*settingsMax is rejected before editing settings.
+	bigState := filepath.Join(t.TempDir(), "state")
+	bigVal := json.RawMessage(`"` + strings.Repeat("a", settingsMax-100) + `"`)
+	rec := surveyRecord{Family: "agy"}
+	for i := 0; i < 5; i++ {
+		rec.Entries = append(rec.Entries, surveyEntry{
+			SettingsFile: filepath.Join(dir, "s"+string(rune('0'+i))+".json"),
+			HadKey:       true,
+			Original:     bigVal,
+		})
+	}
+	if err := saveSurveyRecord(bigState, "agy", rec); err == nil {
+		t.Fatal("oversized ownership record was saved")
 	}
 }
 

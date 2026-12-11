@@ -55,8 +55,6 @@ func TestInstallCompletesStatusLines(t *testing.T) {
 	}
 }
 
-// Install completes the feedback survey opt-out of each configured claude and agy family
-// that it does not set up; a failed completion is reported and the install goes on (#1011).
 func TestInstallCompletesSurveyOptOuts(t *testing.T) {
 	e := newEnv(t, "systemd")
 	e.o.Agents = []string{"claude"}
