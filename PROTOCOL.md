@@ -3570,7 +3570,7 @@ from elsewhere. Peer message bodies appear here, escaped, and nowhere else outsi
   (default doc selection skips non-UTF-8 blobs; a non-UTF-8 unselected `sprint.md` omits the chunk
   table so work items appear as standalone cards, a non-UTF-8 unselected `verification.md` blocks
   tracked completion, and index sprint previews degrade to `—` on Git error or timeout); #990, PDR
-  012 Decision 1), `sessions` (100 per page, with the counts of active, expired and retired
+  012, Decision 1 (agents' design)), `sessions` (100 per page, with the counts of active, expired and retired
   sessions; names, family, repository and working directory, state and times, the
   observations below with their source and time, and the live claims held under the session
   key `FAMILY:ID`; `q=TEXT`, at most 256 bytes, lists only the sessions whose peer name,
@@ -3637,7 +3637,7 @@ from elsewhere. Peer message bodies appear here, escaped, and nowhere else outsi
   while the pointer is over a card (`:hover`, only when the main pointer can hover, so not on a
   touch screen) and while any part of a text selection is in the list, so the list does not
   move under a click (PDR 007, Decision 2). On the Teams view, horizontal `.kanban` scroll
-  position is preserved across fragment replacement (PDR 012, Decision 1). Connectivity reads can continue
+  position is preserved across fragment replacement (PDR 012, Decision 1, agents' design). Connectivity reads can continue
   while replacement is held; they do not make the displayed data fresh. The page shows
   the host, connection state and last successful displayed-data refresh, and labels data
   stale after 15 seconds without one. Foregrounding or reconnecting requests an immediate

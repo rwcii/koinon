@@ -764,7 +764,7 @@ without a host record resolves when that predecessor expires: the successor take
 registration or renewal. **Make holder** only makes that immediate. After a daemon restart, the guard
 waits at least one guard period because earlier tool-call activity is unknown.
 
-The dashboard **Teams** page (`/dashboard/teams`, #990, PDR 012, Decision 1) lists teams grouped by registered
+The dashboard **Teams** page (`/dashboard/teams`, #990, PDR 012, Decision 1, agents' design) lists teams grouped by registered
 repository, showing active sessions, waiting decisions, open work, and the latest tracked sprint.
 Selecting a team opens its live roster, summary tiles, horizontal chunk strip, 5-column Kanban
 board (**Needs decision** for waiting decision cards and `blocked` work, **In progress** for

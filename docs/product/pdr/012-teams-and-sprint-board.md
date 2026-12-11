@@ -58,7 +58,7 @@ Kanban board (**Needs decision**, **In progress**, **Next**, **Later**, **Done**
 committed Markdown sprint documents from the repository's `docs/sprints/` tree.
 
 - **Status:** In force.
-- **Decided by:** Robert Capps.
+- **Decided by:** Robert Capps (a read-only Teams console view with repository-cohort teams, a 5-column Kanban board, and a Git-tracked sprint explorer); the specific refusals, size caps, failure handling, correlation, and fail-closed completion rules below are **agents' design** (no maintainer decision found).
 - **Date:** 2026-12-11 (decision board; initial request 2026-12-08 in #990 and terminal priority 2026-12-11).
 - **Context:** Options were a v1 Teams view combining repository cohorts, live Koinon work/decision state, and committed `docs/sprints/` Markdown, or a work-items-only Kanban without reading `docs/sprints/`.
 - **Decision:** On 2026-12-11 (decision board), Robert Capps's verdict was `"approved"` (with no note) on the recommendation: *"Approve `#990` on `feat/990-teams-sprint-dashboard` -> `develop` right after `#1014` merges: a `Teams` console view with repository-cohort teams, 5-column Kanban board, and read-only Git-tracked sprint explorer."*

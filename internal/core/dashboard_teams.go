@@ -968,13 +968,14 @@ var (
 	verifyInlineChunkTightDashRe  = regexp.MustCompile(`(?i)^[*_\x60]*chunks?\s+(\d{2,3})[*_\x60]*\s*[-–]\s*[*_\x60]*([^\d].*)$`)
 	verifyHeadingChunkRe          = regexp.MustCompile(`(?i)^(#{1,6})[ \t]+[*_\x60]*chunks?\s+(.+)$`)
 	verifyLeadingChunksPrefixRe   = regexp.MustCompile(`(?i)^chunks?\s+`)
-	verifyChunkRangeRe            = regexp.MustCompile(`^(\d{2,3})\s*[-–]\s*(\d{2,3})$`)
+	verifyChunkRangeRe            = regexp.MustCompile(`(?i)^(\d{2,3})\s*(?:[-–]|to|through)\s*(\d{2,3})$`)
 	verifyChunkOnlyRe             = regexp.MustCompile(`^(\d{2,3})$`)
+	verifyParenNoteRe             = regexp.MustCompile(`^\([^)]*\)$`)
 	verifyAndSepRe                = regexp.MustCompile(`(?i)\band\b`)
 	verifyLeadingChunkTokenRe     = regexp.MustCompile(`(?i)^(?:chunks?\s+)?(\d{2,3})(?:[-–](\d{2,3}))?\b`)
-	verifyHeadingConnRe           = regexp.MustCompile(`(?i)^(?:\s*[,;&/]\s*|\s+and\s+)`)
+	verifyHeadingConnRe           = regexp.MustCompile(`(?i)^(?:\s*[,;&/+]\s*|\s+and\s+)`)
 	verifyStatusLineRe            = regexp.MustCompile(`(?i)^(?:>\s*)*(?:[-*+]\s+|\d+[.)]\s+)?(?:\[[ xX]\]\s+)?[*_\x60]*(?:[^:—–\n]{0,40}\b)?(?:status|verdict|result)(?:\s*\([^)\n]{1,40}\))?[*_\x60]*\s*[:—–-]\s*[*_\x60]*(.+)$`)
-	verifyLeadingChunkProseRe     = regexp.MustCompile(`(?i)^[*_\x60]*chunks?\s+(.+)$`)
+	verifyAnyChunkTokenRe         = regexp.MustCompile(`(?i)\bchunks?\s+(\d{2,3})(?:[-–](\d{2,3}))?\b`)
 	verifyFailureWordRe           = regexp.MustCompile(`(?i)\b(?:fail(?:ed|s|ure|ing)?|blocked|pending|incomplete|rejected|in[- ]progress|not[- ]done|not\s+(?:passed|verified|done|complete|completed|merged)|did\s+not\s+pass|regressed|reverted|skipped|broken|reopened|unverified|flaky|crashes?|timed?\s+out)\b`)
 	verifyExactPassRe             = regexp.MustCompile(`(?i)^(?:passed|pass|verified|merged|done|complete|completed|shipped)[.!]?$`)
 )
@@ -1198,26 +1199,34 @@ func expandChunkRange(startStr, endStr string) []string {
 	return out
 }
 
-func parseChunkTokens(expr string) []string {
+func parseChunkTokens(expr string) ([]string, bool) {
 	item := strings.TrimSpace(strings.Trim(strings.TrimSpace(expr), "*_`"))
 	item = verifyLeadingChunksPrefixRe.ReplaceAllString(item, "")
 	item = strings.TrimSpace(item)
 	if item == "" {
-		return nil
+		return nil, false
 	}
 	if m := verifyChunkRangeRe.FindStringSubmatch(item); m != nil {
-		return expandChunkRange(m[1], m[2])
+		return expandChunkRange(m[1], m[2]), false
 	}
 	if m := verifyChunkOnlyRe.FindStringSubmatch(item); m != nil {
-		return []string{m[1]}
+		return []string{m[1]}, false
 	}
-	if m := verifyLeadingChunkTokenRe.FindStringSubmatch(item); m != nil {
-		if m[2] != "" {
-			return expandChunkRange(m[1], m[2])
+	if m := verifyLeadingChunkTokenRe.FindStringSubmatchIndex(item); m != nil {
+		var ids []string
+		first := item[m[2]:m[3]]
+		if m[4] >= 0 && m[5] >= 0 {
+			ids = expandChunkRange(first, item[m[4]:m[5]])
+		} else {
+			ids = []string{first}
 		}
-		return []string{m[1]}
+		rest := strings.TrimSpace(item[m[1]:])
+		if rest == "" || verifyParenNoteRe.MatchString(rest) {
+			return ids, false
+		}
+		return ids, true
 	}
-	return nil
+	return nil, true
 }
 
 func parseVerificationHeadingChunks(rest string) ([]string, string) {
@@ -1272,7 +1281,7 @@ func parseVerificationChunkCell(cell, selectedSprint string) ([]string, bool) {
 	var ids []string
 	unparsed := false
 	skippedOtherSprint := false
-	for _, part := range strings.FieldsFunc(normalized, func(r rune) bool { return r == ',' || r == ';' || r == '&' }) {
+	for _, part := range strings.FieldsFunc(normalized, func(r rune) bool { return r == ',' || r == ';' || r == '&' || r == '+' }) {
 		item := strings.TrimSpace(strings.Trim(strings.TrimSpace(part), "*_`"))
 		if item == "" {
 			continue
@@ -1285,7 +1294,10 @@ func parseVerificationChunkCell(cell, selectedSprint string) ([]string, bool) {
 				isSprintQualifier := !strings.ContainsAny(prefix, " \t()") && (hasSprintDatePrefix(prefix) || (selectedSprint != "" && strings.EqualFold(prefix, selectedSprint)))
 				if isSprintQualifier {
 					if selectedSprint != "" && strings.EqualFold(prefix, selectedSprint) {
-						got := parseChunkTokens(rest)
+						got, partial := parseChunkTokens(rest)
+						if partial {
+							unparsed = true
+						}
 						if len(got) == 0 {
 							unparsed = true
 						} else {
@@ -1302,8 +1314,8 @@ func parseVerificationChunkCell(cell, selectedSprint string) ([]string, bool) {
 			allChunks := true
 			var slashIDs []string
 			for _, sp := range slashParts {
-				got := parseChunkTokens(sp)
-				if len(got) == 0 {
+				got, partial := parseChunkTokens(sp)
+				if len(got) == 0 || partial {
 					allChunks = false
 					break
 				}
@@ -1311,14 +1323,20 @@ func parseVerificationChunkCell(cell, selectedSprint string) ([]string, bool) {
 			}
 			if allChunks {
 				ids = append(ids, slashIDs...)
-			} else if got := parseChunkTokens(item); len(got) > 0 {
+			} else if got, partial := parseChunkTokens(item); len(got) > 0 {
 				ids = append(ids, got...)
+				if partial {
+					unparsed = true
+				}
 			} else {
 				unparsed = true
 			}
 			continue
 		}
-		got := parseChunkTokens(item)
+		got, partial := parseChunkTokens(item)
+		if partial {
+			unparsed = true
+		}
 		if len(got) == 0 {
 			unparsed = true
 		} else {
@@ -1473,11 +1491,35 @@ func parseVerifiedChunks(ctx context.Context, verificationText, selectedSprint s
 			}
 			continue
 		}
-		strippedProse := strings.TrimSpace(verifyListPrefixRe.ReplaceAllString(line, ""))
-		if m := verifyLeadingChunkProseRe.FindStringSubmatch(strippedProse); m != nil {
-			if ids, rest := parseVerificationHeadingChunks(m[1]); len(ids) > 0 && verifyFailureWordRe.MatchString(rest) {
-				for _, id := range ids {
-					blocked[id] = true
+		if verifyFailureWordRe.MatchString(line) {
+			for _, m := range verifyAnyChunkTokenRe.FindAllStringSubmatch(line, -1) {
+				if m[2] != "" {
+					for _, id := range expandChunkRange(m[1], m[2]) {
+						blocked[id] = true
+					}
+				} else {
+					blocked[m[1]] = true
+				}
+			}
+			if selectedSprint != "" {
+				lowerLine := strings.ToLower(line)
+				prefix := strings.ToLower(selectedSprint) + "/"
+				for idx := strings.Index(lowerLine, prefix); idx >= 0; {
+					rest := line[idx+len(prefix):]
+					if m := verifyLeadingChunkTokenRe.FindStringSubmatch(rest); m != nil {
+						if m[2] != "" {
+							for _, id := range expandChunkRange(m[1], m[2]) {
+								blocked[id] = true
+							}
+						} else {
+							blocked[m[1]] = true
+						}
+					}
+					next := strings.Index(lowerLine[idx+len(prefix):], prefix)
+					if next < 0 {
+						break
+					}
+					idx += len(prefix) + next
 				}
 			}
 		}

@@ -709,6 +709,27 @@ func TestDashboardTeamsMultiChunkVerificationFailClosed(t *testing.T) {
 	if chunkHasTrackedCompletion(sprintChunkSpec{ID: "04"}, pSHF, bSHF) {
 		t.Fatal("sprint-wide failing status heading must block tracked Done for all chunks")
 	}
+	// Word ranges ("05 to 07"), space/plus lists, and mid-line chunk failure prose must all block Done.
+	rangeAndMidline := strings.Join([]string{
+		"- Chunk 05: passed",
+		"- Chunk 06: passed",
+		"- Chunk 07: passed",
+		"- Chunk 08: passed",
+		"- Chunk 09: passed",
+		"- Chunk 10: passed",
+		"",
+		"| Chunk | Result |",
+		"| --- | --- |",
+		"| 05 to 07 | Failed |",
+		"| 08+09 | Failed |",
+		"- Re-run of Chunk 10 failed on macOS",
+	}, "\n")
+	pRM, bRM := parseVerifiedChunks(ctx, rangeAndMidline, sprint)
+	for _, id := range []string{"05", "06", "07", "08", "09", "10"} {
+		if chunkHasTrackedCompletion(sprintChunkSpec{ID: id}, pRM, bRM) {
+			t.Fatalf("chunk %s: word range, plus list, or mid-line prose failure must block tracked Done", id)
+		}
+	}
 }
 
 func TestDashboardTeamsTruncatedGitMetadataFailsClosed(t *testing.T) {
