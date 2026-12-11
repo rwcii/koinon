@@ -3559,7 +3559,7 @@ from elsewhere. Peer message bodies appear here, escaped, and nowhere else outsi
   work, **Later** for unmapped chunks, and **Done** for `completed` work or explicitly verified
   chunks, hiding `withdrawn` work and showing live claim **Owner** and **Proposed** assignee —
   and a Git-committed regular-blob `.md` explorer under `docs/sprints/`; live `work_items` attach
-  to sprint chunks when an exact `<sprint>/<NN>` token appears in `title`; optional
+  to sprint chunks only when a single unique `<sprint>/<NN>` token appears in `title`; optional
   `ref=BRANCH` selects any local `refs/heads/*` branch or `HEAD`, defaulting `develop` -> `main` ->
   `HEAD` and pinned to one commit SHA per render, for registered repositories whose `.git`
   directory is owned by the daemon's user (non-owned repositories render live team state without
@@ -3568,7 +3568,8 @@ from elsewhere. Peer message bodies appear here, escaped, and nowhere else outsi
   refusing unregistered repos, invalid refs, unknown sprints or docs, symlinks, and untracked files
   with 400 and failing detail-view Git faults (including truncated listings) or explicitly
   requested non-UTF-8 docs with 500 + `dashboard_view_failed` (default doc selection skips
-  non-UTF-8 blobs; non-UTF-8 unselected `sprint.md`/`verification.md` skips tracked completion;
+  non-UTF-8 blobs; a non-UTF-8 unselected `sprint.md` omits the chunk table so work items appear
+  as standalone cards, a non-UTF-8 unselected `verification.md` blocks tracked completion, and
   index sprint previews degrade to `—` on Git error or timeout); #990, PDR 012 Decision 1), `sessions` (100 per page, with the counts of active, expired and retired
   sessions; names, family, repository and working directory, state and times, the
   observations below with their source and time, and the live claims held under the session

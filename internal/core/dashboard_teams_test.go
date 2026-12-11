@@ -529,16 +529,15 @@ func TestDashboardTeamsMultiChunkVerificationFailClosed(t *testing.T) {
 	if chunkHasTrackedCompletion(sprintChunkSpec{ID: "04"}, pTop, bTop) {
 		t.Fatal("top-level non-passing Status line outside a Chunk heading must block tracked Done for all chunks")
 	}
-	// Emphasized, numbered, checkbox, and heading-inline status forms must all block tracked Done.
+	// Emphasized, numbered, and checkbox inline status forms must all block tracked Done.
 	markdownForms := strings.Join([]string{
 		"- **Chunk 01:** Failed",
 		"**Chunk 02**: failed",
 		"1. Chunk 03: failed",
 		"- [ ] Chunk 04: failed",
-		"### Chunk 05: Failed",
 	}, "\n")
 	pMD, bMD := parseVerifiedChunks(ctx, markdownForms, sprint)
-	for _, id := range []string{"01", "02", "03", "04", "05"} {
+	for _, id := range []string{"01", "02", "03", "04"} {
 		if chunkHasTrackedCompletion(sprintChunkSpec{ID: id, StatusCol: "Done"}, pMD, bMD) {
 			t.Fatalf("chunk %s: Markdown failure form must block tracked Done", id)
 		}
@@ -573,12 +572,13 @@ func TestDashboardTeamsMultiChunkVerificationFailClosed(t *testing.T) {
 	if chunkHasTrackedCompletion(sprintChunkSpec{ID: "04"}, pBlank, bBlank) {
 		t.Fatal("failing table row with blank/dash Chunk cell must block tracked Done for all chunks")
 	}
-	// A chunk heading starting with a passing word followed by a failure qualifier must block Done.
-	qualifiedHeading := "### Chunk 05: Passed on Linux; macOS failed\n### Chunk 06 — Done except macOS\n### Chunk 07: Not verified\n### Chunk 08: Regressed\n"
-	pQual, bQual := parseVerifiedChunks(ctx, qualifiedHeading, sprint)
-	for _, id := range []string{"05", "06", "07", "08"} {
-		if chunkHasTrackedCompletion(sprintChunkSpec{ID: id, StatusCol: "Done"}, pQual, bQual) {
-			t.Fatalf("chunk %s: failing or qualified heading must block tracked Done", id)
+	// Descriptive heading titles (such as "Error handling" or "Done-state rendering") scope
+	// following status lines without blocking a passing Status line beneath them.
+	headingTitleMD := "### Chunk 04 — Error handling\n- **Status:** Passed\n\n### Chunk 05 — Done-state rendering\n- **Status:** Passed\n"
+	pTitle, bTitle := parseVerifiedChunks(ctx, headingTitleMD, sprint)
+	for _, id := range []string{"04", "05"} {
+		if !chunkHasTrackedCompletion(sprintChunkSpec{ID: id}, pTitle, bTitle) {
+			t.Fatalf("chunk %s: descriptive heading title must not block passing Status line", id)
 		}
 	}
 	// A GFM verification table without outer pipes must still block Done on Failed.
@@ -587,24 +587,17 @@ func TestDashboardTeamsMultiChunkVerificationFailClosed(t *testing.T) {
 	if chunkHasTrackedCompletion(sprintChunkSpec{ID: "05"}, pPipe, bPipe) {
 		t.Fatal("pipeless failing verification table must block tracked Done")
 	}
-	// Emphasized and plural table headers and parenthetical chunk headings must still block Done.
+	// Emphasized and plural table headers must still block Done.
 	headerAndParen := strings.Join([]string{
 		"- Chunk 05: passed",
-		"- Chunk 06: passed",
-		"- Chunk 07: passed",
 		"",
 		"| **Chunks** | **Results** |",
 		"| --- | --- |",
 		"| 05 | Failed |",
-		"",
-		"### Chunk 06 (macOS): Failed",
-		"### Chunk 07 (#12): Failed",
 	}, "\n")
 	pHP, bHP := parseVerifiedChunks(ctx, headerAndParen, sprint)
-	for _, id := range []string{"05", "06", "07"} {
-		if chunkHasTrackedCompletion(sprintChunkSpec{ID: id}, pHP, bHP) {
-			t.Fatalf("chunk %s: emphasized/plural header or parenthetical heading must block tracked Done", id)
-		}
+	if chunkHasTrackedCompletion(sprintChunkSpec{ID: "05"}, pHP, bHP) {
+		t.Fatal("chunk 05: emphasized/plural header must block tracked Done")
 	}
 	// Slashes inside free-text notes (issue pairs, platform pairs) must not skip failing rows.
 	slashFreeText := strings.Join([]string{

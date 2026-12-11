@@ -774,11 +774,12 @@ hidden, and **Owner** reflects only the current live claim while unowned proposa
 **Proposed**), and a read-only **Sprint documents** explorer for committed Markdown files under
 `docs/sprints/` on a selectable local branch ref (`develop`, `main`, any local branch, or `HEAD`,
 pinned to one commit per render) when the repository's `.git` directory is owned by the daemon's
-user. Live `work_items` attach to sprint chunks only when an exact
-`<sprint>/<NN>` token appears in the work item's `title` (bare, cross-sprint, or unmatched items
+user. Live `work_items` attach to sprint chunks only when a single unique
+`<sprint>/<NN>` token appears in the work item's `title` (bare, ambiguous, cross-sprint, or unmatched items
 appear as standalone cards). When a chunk has no live work item, tracked completion reads
 untruncated `sprint.md`'s `Status` column and untruncated `verification.md` entries (`Result`/`Status`/`Verdict` table cells,
-`Chunk NN: <status>` lines, and `Status:`/`Verdict:`/`Result:` lines under `Chunk NN` headings),
+`Chunk NN: <status>` lines, and `Status:`/`Verdict:`/`Result:` lines under `Chunk NN` headings;
+headings scope following status lines and tables rather than carrying inline status),
 marking the chunk **Done** only when at least one entry is an exact passing word (`passed`, `pass`,
 `verified`, `merged`, `done`, `complete`, `completed`, or `shipped`) and no entry is non-passing.
 

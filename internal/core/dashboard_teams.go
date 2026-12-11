@@ -968,9 +968,6 @@ var (
 	verifyInlineChunkSpacedDashRe = regexp.MustCompile(`(?i)^[*_\x60]*chunks?\s+(.+?)[*_\x60]*\s+-\s+[*_\x60]*(.+)$`)
 	verifyInlineChunkTightDashRe  = regexp.MustCompile(`(?i)^[*_\x60]*chunks?\s+(\d{2,3})[*_\x60]*\s*-\s*[*_\x60]*([^\d].*)$`)
 	verifyHeadingChunkRe          = regexp.MustCompile(`(?i)^(#{1,6})[ \t]+[*_\x60]*chunks?\s+(.+)$`)
-	verifyHeadingSepRe            = regexp.MustCompile(`(?::|—|\s+-\s+)`)
-	verifyHeadingNonPassRe        = regexp.MustCompile(`(?i)^(?:fail(?:ed|ure|ing)?|blocked|pending|incomplete|open|rejected|in[- ]progress|not[- ]done|not\s+\w+|did\s+not\s+\w+|regressed|reverted|wip|todo|skipped|cancelled|canceled|error|broken|reopened|partial|unverified|needs[- ]\w+)(?:\b.*)?$`)
-	verifyHeadingPassPrefixRe     = regexp.MustCompile(`(?i)^(?:passed|pass|verified|merged|done|complete|completed|shipped)\b`)
 	verifyLeadingChunksPrefixRe   = regexp.MustCompile(`(?i)^chunks?\s+`)
 	verifyChunkRangeRe            = regexp.MustCompile(`^(\d{2,3})\s*[-–]\s*(\d{2,3})$`)
 	verifyChunkOnlyRe             = regexp.MustCompile(`^(\d{2,3})$`)
@@ -1333,15 +1330,9 @@ func parseVerifiedChunks(ctx context.Context, verificationText, selectedSprint s
 			}
 			if level <= 6 && (level == len(line) || line[level] == ' ' || line[level] == '\t') {
 				if m := verifyHeadingChunkRe.FindStringSubmatch(line); m != nil {
-					if ids, trailing := parseVerificationHeadingChunks(m[2]); len(ids) > 0 {
+					if ids, _ := parseVerificationHeadingChunks(m[2]); len(ids) > 0 {
 						currentChunks = ids
 						currentChunkLevel = len(m[1])
-						if sep := verifyHeadingSepRe.FindStringIndex(trailing); sep != nil {
-							statusText := strings.TrimSpace(strings.Trim(strings.TrimSpace(trailing[sep[1]:]), "*_`"))
-							if verifyExactPassRe.MatchString(statusText) || verifyHeadingNonPassRe.MatchString(statusText) || verifyHeadingPassPrefixRe.MatchString(statusText) {
-								recordRow(ids, false, statusText)
-							}
-						}
 					} else if level <= currentChunkLevel {
 						currentChunks = nil
 						currentChunkLevel = 0
