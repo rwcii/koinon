@@ -632,6 +632,12 @@ func TestDashboardTeamsMultiChunkVerificationFailClosed(t *testing.T) {
 	if chunkHasTrackedCompletion(sprintChunkSpec{ID: "04"}, pTopPiped, bTopPiped) {
 		t.Fatal("top-level piped failing Result line must block tracked Done for all chunks")
 	}
+	// A one-column piped | Result | table under a Chunk heading must still block Done on Failed.
+	oneColTable := "### Chunk 01 — Single-column table\n| Result |\n| --- |\n| Failed |\n"
+	pOne, bOne := parseVerifiedChunks(ctx, oneColTable, sprint)
+	if chunkHasTrackedCompletion(sprintChunkSpec{ID: "01", StatusCol: "Done"}, pOne, bOne) {
+		t.Fatal("one-column | Result | failing table under Chunk 01 must block tracked Done")
+	}
 }
 
 func TestDashboardTeamsTruncatedGitMetadataFailsClosed(t *testing.T) {

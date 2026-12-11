@@ -3636,7 +3636,8 @@ from elsewhere. Peer message bodies appear here, escaped, and nowhere else outsi
   open confirmation, edit form or verdict note stays. On the decision board it also waits
   while the pointer is over a card (`:hover`, only when the main pointer can hover, so not on a
   touch screen) and while any part of a text selection is in the list, so the list does not
-  move under a click (PDR 007, Decision 2). Connectivity reads can continue
+  move under a click (PDR 007, Decision 2). On the Teams view, horizontal `.kanban` scroll
+  position is preserved across fragment replacement (PDR 012, Decision 1). Connectivity reads can continue
   while replacement is held; they do not make the displayed data fresh. The page shows
   the host, connection state and last successful displayed-data refresh, and labels data
   stale after 15 seconds without one. Foregrounding or reconnecting requests an immediate

@@ -1352,7 +1352,7 @@ func parseVerifiedChunks(ctx context.Context, verificationText, selectedSprint s
 			cells := splitMarkdownRow(line)
 			if i+1 < len(lines) && strings.Contains(lines[i+1], "|") {
 				sep := splitMarkdownRow(lines[i+1])
-				if len(cells) >= 2 && len(sep) == len(cells) && isMarkdownSepRow(sep) {
+				if (len(cells) >= 2 || (len(cells) == 1 && strings.HasPrefix(line, "|"))) && len(sep) == len(cells) && isMarkdownSepRow(sep) {
 					tableChunkCol, tableStatusCols = -1, nil
 					for idx, h := range cells {
 						switch strings.ToLower(strings.TrimSpace(strings.Trim(strings.TrimSpace(h), "*_`"))) {
@@ -1500,8 +1500,6 @@ func renderSprintMarkdown(text string) template.HTML {
 	flushBuf()
 	return template.HTML(b.String())
 }
-
-// --- Read-only Git helpers (committed regular blobs only; local objects only, current user owned) ---
 
 var (
 	errGitNoCommit = errors.New("no commit")
