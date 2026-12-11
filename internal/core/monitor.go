@@ -1022,7 +1022,7 @@ func (s *Store) resolveTeamMemberKindsLocked(ctx context.Context, session Sessio
 			matched := false
 			if rKey != "" {
 				if fam, id, cut := strings.Cut(rKey, "/"); cut {
-					if sess, err := scanSession(s.db.QueryRowContext(ctx, sessionQuery+` WHERE s.family=? AND s.id=?`, fam, id), nowMS); err == nil && sess.Address != "" {
+					if sess, err := scanSession(s.db.QueryRowContext(ctx, sessionQuery+` WHERE s.family=? AND s.id=?`, fam, id), nowMS); err == nil && sess.HoldsAddress && sess.Address != "" {
 						if k, exists := stored[sess.Address]; exists && k == "" {
 							rName = sess.Address
 							matched = true

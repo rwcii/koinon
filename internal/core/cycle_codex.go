@@ -429,35 +429,14 @@ func codexDialog(c codexScreen) CycleDialog {
 	if first < 0 {
 		return CycleDialog{}
 	}
-	start := max(0, first-codexDialogLines)
-	// If the Codex prompt heading appears inside the pre-option window, start there so
-	// earlier transcript lines are excluded and we know the dialog top was not clipped.
-	headingIdx := -1
-	for i := first - 1; i >= start; i-- {
-		if strings.HasPrefix(strings.ToLower(strings.TrimSpace(c.plain[i])), "would you like to run") {
-			headingIdx = i
-			break
-		}
-	}
-	windowClipped := false
-	if headingIdx >= 0 {
-		start = headingIdx
-	} else if start > 0 {
-		for i := start - 1; i >= 0; i-- {
-			if strings.TrimSpace(c.plain[i]) != "" {
-				windowClipped = true
-				break
-			}
-		}
-	}
 	var lines []string
-	for _, line := range c.plain[start : last+1] {
+	for _, line := range c.plain[max(0, first-codexDialogLines) : last+1] {
 		if line = strings.TrimSpace(line); line != "" {
 			lines = append(lines, line)
 		}
 	}
 	sum := sha256.Sum256([]byte(strings.Join(lines, "\n")))
-	return CycleDialog{Lines: lines, Options: options, Digest: hex.EncodeToString(sum[:]), windowClipped: windowClipped}
+	return CycleDialog{Lines: lines, Options: options, Digest: hex.EncodeToString(sum[:])}
 }
 
 // codexMenuHint ends the skill menu that a typed $ mention opens.

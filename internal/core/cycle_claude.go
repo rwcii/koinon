@@ -931,83 +931,29 @@ var claudeOption = regexp.MustCompile(`^\s*(?:❯\s*)?([1-9])\.\s+\S`)
 const claudeDialogLines = 8
 
 // dialogOf is the dialog that a screen shows: the lines above its options and the options.
-// It anchors to the last contiguous numbered option block so earlier numbered lists in
-// transcript text are not mistaken for dialog options.
 func dialogOf(s claudeScreen) CycleDialog {
-	last := -1
-	lastNum := 0
-	for i := len(s.lines) - 1; i >= 0; i-- {
-		if m := claudeOption.FindStringSubmatch(s.lines[i]); m != nil {
+	first, last := -1, -1
+	var options []string
+	for i, line := range s.lines {
+		if m := claudeOption.FindStringSubmatch(line); m != nil {
+			if first < 0 {
+				first = i
+			}
 			last = i
-			lastNum = int(m[1][0] - '0')
-			break
+			options = append(options, m[1])
 		}
 	}
-	if last < 0 {
+	if first < 0 {
 		return CycleDialog{}
 	}
-	first := last
-	options := []string{string(rune('0' + lastNum))}
-	prevNum := lastNum
-	for i := last - 1; i >= 0 && prevNum > 1; i-- {
-		trimmed := strings.TrimSpace(s.lines[i])
-		if strings.HasPrefix(trimmed, "──") {
-			break
-		}
-		if m := claudeOption.FindStringSubmatch(s.lines[i]); m != nil {
-			n := int(m[1][0] - '0')
-			if n < prevNum {
-				first = i
-				options = append([]string{m[1]}, options...)
-				prevNum = n
-				continue
-			}
-			break
-		}
-		// Allow wrapped option text or a blank row only if a lower-numbered option appears just above.
-		foundAbove := false
-		for j := i - 1; j >= max(0, i-2); j-- {
-			if strings.HasPrefix(strings.TrimSpace(s.lines[j]), "──") {
-				break
-			}
-			if m := claudeOption.FindStringSubmatch(s.lines[j]); m != nil && int(m[1][0]-'0') < prevNum {
-				foundAbove = true
-				break
-			}
-		}
-		if !foundAbove {
-			break
-		}
-	}
-	start := max(0, first-claudeDialogLines)
-	// If a horizontal dialog border appears inside the pre-option window, start below it
-	// so earlier transcript lines are excluded and we know the dialog top was not clipped.
-	ruleIdx := -1
-	for i := first - 1; i >= start; i-- {
-		if strings.HasPrefix(strings.TrimSpace(s.lines[i]), "──") {
-			ruleIdx = i
-			break
-		}
-	}
-	windowClipped := false
-	if ruleIdx >= 0 {
-		start = ruleIdx + 1
-	} else if start > 0 {
-		for i := start - 1; i >= 0; i-- {
-			if trimmed := strings.TrimSpace(s.lines[i]); trimmed != "" && !strings.HasPrefix(trimmed, "──") {
-				windowClipped = true
-				break
-			}
-		}
-	}
 	var lines []string
-	for _, line := range s.lines[start : last+1] {
+	for _, line := range s.lines[max(0, first-claudeDialogLines) : last+1] {
 		if line = strings.TrimSpace(line); line != "" && !strings.HasPrefix(line, "──") {
 			lines = append(lines, line)
 		}
 	}
 	sum := sha256.Sum256([]byte(strings.Join(lines, "\n")))
-	return CycleDialog{Lines: lines, Options: options, Digest: hex.EncodeToString(sum[:]), windowClipped: windowClipped}
+	return CycleDialog{Lines: lines, Options: options, Digest: hex.EncodeToString(sum[:])}
 }
 
 // Dialog reads the dialog the pane shows. It sends nothing.

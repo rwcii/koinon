@@ -3068,7 +3068,7 @@ decision routes, refuse any other argument by name and call those routes.
 call the cycle routes, `context_show`, `context_set`, `context_enable`, `context_threshold` and
 `context_model_threshold` call the context routes (both described above), and `monitor`
 (`action` of `start`, `stop`, `list` or `reset`, `kind`, optional `repo`, `pr`,
-`members` and `kinds`) calls `POST /v1/monitor` ([Push monitors](#push-monitors-892)).
+`members`, `kinds`, and `member_kinds`) calls `POST /v1/monitor` ([Push monitors](#push-monitors-892)).
 They take no model-supplied consumer or caller identity. A tool
 error is a result with `isError` and a JSON text `{"ok": false, "code": ...}`: the daemon's code,
 `daemon_unavailable`, `identity_unavailable`, `grok_leader_mode`, `invalid_arguments` or `unknown_tool`, with the
@@ -4328,8 +4328,9 @@ unavailable. Private diagnostics exclude raw credentials and message bodies.
   `context_limit`; for `pr`: `pr_state`, `pr_checks`, `pr_error`); unknown or duplicate
   values are refused as invalid, and omitting `kinds` subscribes to all alert types for that
   monitor (#987, PDR 002 Decision 5). Optional `member_kinds` (accepted only on `team` `start`;
-  CLI `--member-kinds MEMBER=K,...`, repeatable) overrides `kinds` for specific members in the
-  subscription's resolved roster (non-empty valid team kinds per member; unknown, out-of-roster,
+  JSON object mapping each member name/address to a non-empty array of valid team kinds, e.g.
+  `{"member": ["permission_prompt"]}`; CLI `--member-kinds MEMBER=K,...`, repeatable) overrides
+  `kinds` for specific members in the subscription's resolved roster (unknown, out-of-roster,
   duplicate, or empty-kind entries are refused; #1014). A repeated `start` replaces the stored
   `members`, `kinds`, and `member_kinds` and returns `team_kinds`, `team_member_kinds`, and
   per-PR `kinds` when filtered. On restore after a
@@ -4390,9 +4391,12 @@ unavailable. Private diagnostics exclude raw credentials and message bodies.
   digests in the inbox. `permission_prompt` notices emit once when a prompt opens (digested on
   the full untruncated normalized text), suppress duplicates while the same prompt stays open,
   send at most one reminder every 5 minutes, and—when captured from a live pane—include
-  sanitized, credential-redacted, `> `-quoted untrusted prompt text (up to 8 lines / 400 runes,
-  ending with `> ... [truncated]` when cut by display bounds, upstream parser window clipping,
-  or a collapse hint; legacy hook-only excerpts stay private; #1014). PR notices use a PR-specific header
+  sanitized, `> `-quoted untrusted prompt text (up to 8 lines / 400 runes, with
+  `> [earlier text may be missing]` at the top when the start was clipped and `> ... [truncated]`
+  at the bottom when cut by display bounds or a collapse hint); when any credential indicator or
+  uncertain clipped-secret context is detected (best-effort for unlabeled opaque secrets), or when
+  only dialog chrome remains, the alert falls back to the fixed placeholder
+  `"Check the member's live permission prompt."` (legacy hook-only excerpts stay private; #1014). PR notices use a PR-specific header
   and fixed aggregate check statuses (check names stay out of inbox notices). Alert kinds:
   `permission_prompt`, `limit_or_model_dialog`, `unsent_input`, `unchanged_output`, `member_idle`,
   `context_limit`, `pr_state`, `pr_checks`, and `pr_error` (one deduplicated notice per PR

@@ -602,10 +602,9 @@ type DisplayAdapter interface {
 
 // CycleDialog is a native dialog as the pane shows it.
 type CycleDialog struct {
-	Lines         []string `json:"lines"`
-	Options       []string `json:"options"` // the option numbers
-	Digest        string   `json:"digest"`
-	windowClipped bool
+	Lines   []string `json:"lines"`
+	Options []string `json:"options"` // the option numbers
+	Digest  string   `json:"digest"`
 }
 
 // cycleAdapters holds the registered adapters by family. Tests register synthetic ones.
