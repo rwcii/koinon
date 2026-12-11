@@ -962,7 +962,7 @@ func isKeyWordChar(b byte) bool {
 var (
 	chunkLinkRe                   = regexp.MustCompile(`^\[([^\]]+)\]\(([^)]+)\)$`)
 	chunkLeadingNumRe             = regexp.MustCompile(`^(\d{2,3})\b(?:\s*[:.-]?\s*(.*))?$`)
-	verifyListPrefixRe            = regexp.MustCompile(`(?i)^(?:[-*+]\s+|\d+[.)]\s+)?(?:\[[ xX]\]\s+)?`)
+	verifyListPrefixRe            = regexp.MustCompile(`(?i)^(?:>\s*)*(?:[-*+]\s+|\d+[.)]\s+)?(?:\[[ xX]\]\s+)?`)
 	verifyInlineChunkColonRe      = regexp.MustCompile(`(?i)^[*_\x60]*chunks?\s+(.+?)[*_\x60]*\s*[:—][*_\x60]*\s*(.+)$`)
 	verifyInlineChunkSpacedDashRe = regexp.MustCompile(`(?i)^[*_\x60]*chunks?\s+(.+?)[*_\x60]*\s+[-–]\s+[*_\x60]*(.+)$`)
 	verifyInlineChunkTightDashRe  = regexp.MustCompile(`(?i)^[*_\x60]*chunks?\s+(\d{2,3})[*_\x60]*\s*[-–]\s*[*_\x60]*([^\d].*)$`)
@@ -973,7 +973,7 @@ var (
 	verifyAndSepRe                = regexp.MustCompile(`(?i)\band\b`)
 	verifyLeadingChunkTokenRe     = regexp.MustCompile(`(?i)^(?:chunks?\s+)?(\d{2,3})(?:[-–](\d{2,3}))?\b`)
 	verifyHeadingConnRe           = regexp.MustCompile(`(?i)^(?:\s*[,;&/]\s*|\s+and\s+)`)
-	verifyStatusLineRe            = regexp.MustCompile(`(?i)^(?:[-*+]\s+|\d+[.)]\s+)?(?:\[[ xX]\]\s+)?[*_\x60]*(?:[^:—–\n]{0,40}\b)?(?:status|verdict|result)(?:\s*\([^)\n]{1,40}\))?[*_\x60]*\s*[:—–-]\s*[*_\x60]*(.+)$`)
+	verifyStatusLineRe            = regexp.MustCompile(`(?i)^(?:>\s*)*(?:[-*+]\s+|\d+[.)]\s+)?(?:\[[ xX]\]\s+)?[*_\x60]*(?:[^:—–\n]{0,40}\b)?(?:status|verdict|result)(?:\s*\([^)\n]{1,40}\))?[*_\x60]*\s*[:—–-]\s*[*_\x60]*(.+)$`)
 	verifyLeadingChunkProseRe     = regexp.MustCompile(`(?i)^[*_\x60]*chunks?\s+(.+)$`)
 	verifyFailureWordRe           = regexp.MustCompile(`(?i)\b(?:fail(?:ed|s|ure|ing)?|blocked|pending|incomplete|rejected|in[- ]progress|not[- ]done|not\s+(?:passed|verified|done|complete|completed|merged)|did\s+not\s+pass|regressed|reverted|skipped|broken|reopened|unverified|flaky|crashes?|timed?\s+out)\b`)
 	verifyExactPassRe             = regexp.MustCompile(`(?i)^(?:passed|pass|verified|merged|done|complete|completed|shipped)[.!]?$`)

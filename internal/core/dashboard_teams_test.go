@@ -690,6 +690,12 @@ func TestDashboardTeamsMultiChunkVerificationFailClosed(t *testing.T) {
 	if len(parsedChunks) != 1 || parsedChunks[0].Title != "New plan" || parsedChunks[0].StatusCol != "In progress" {
 		t.Fatalf("commented-out sprint.md table should be skipped, got %+v", parsedChunks)
 	}
+	// Blockquoted failure lines (such as > [!WARNING] callouts) must still block tracked Done.
+	blockquoteMD := "- Chunk 05: passed\n> [!WARNING]\n> Chunk 05: failed on macOS\n"
+	pBQ, bBQ := parseVerifiedChunks(ctx, blockquoteMD, sprint)
+	if chunkHasTrackedCompletion(sprintChunkSpec{ID: "05", StatusCol: "Done"}, pBQ, bBQ) {
+		t.Fatal("blockquoted Chunk 05 failure must block tracked Done")
+	}
 }
 
 func TestDashboardTeamsTruncatedGitMetadataFailsClosed(t *testing.T) {
@@ -741,6 +747,7 @@ func TestDashboardTeamsDefaultDocSkipsNonUTF8(t *testing.T) {
 		cmd.Dir = dir
 		cmd.Env = append(CleanGitEnvironment(),
 			"GIT_CONFIG_GLOBAL=/dev/null",
+			"GIT_CONFIG_NOSYSTEM=1",
 			"GIT_AUTHOR_NAME=Test", "GIT_AUTHOR_EMAIL=test@example.com",
 			"GIT_COMMITTER_NAME=Test", "GIT_COMMITTER_EMAIL=test@example.com",
 		)
