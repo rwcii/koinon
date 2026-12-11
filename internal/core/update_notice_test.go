@@ -68,8 +68,10 @@ func buildTaggedReleaseKoinon(t *testing.T, outPath, tag, salt string) {
 }
 
 func TestDashboardLocalUpdateNotice(t *testing.T) {
+	parallelTest(t)
 	t.Run("mismatch shows in header and health", func(t *testing.T) {
 		root := filepath.Join(t.TempDir(), "state")
+		seedState(t, root)
 		d, err := Start(Config{
 			StateDir:   root,
 			Listen:     []string{"127.0.0.1:0"},
@@ -120,6 +122,7 @@ func TestDashboardLocalUpdateNotice(t *testing.T) {
 
 	t.Run("matching versions show no notice", func(t *testing.T) {
 		root := filepath.Join(t.TempDir(), "state")
+		seedState(t, root)
 		d, err := Start(Config{
 			StateDir:    root,
 			Listen:      []string{"127.0.0.1:0"},
@@ -166,6 +169,7 @@ func TestDashboardLocalUpdateNotice(t *testing.T) {
 		}
 
 		root := filepath.Join(t.TempDir(), "state")
+		seedState(t, root)
 		d, err := Start(Config{
 			StateDir:   root,
 			Listen:     []string{"127.0.0.1:0"},
@@ -199,6 +203,7 @@ func TestDashboardLocalUpdateNotice(t *testing.T) {
 }
 
 func TestDetectLocalBinaryUpdateReleaseFlags(t *testing.T) {
+	parallelTest(t)
 	dir := t.TempDir()
 	binOld := filepath.Join(dir, "koinon-v0132")
 	binNew := filepath.Join(dir, "koinon-v0133")
@@ -326,6 +331,7 @@ func TestDetectLocalBinaryUpdateReleaseFlags(t *testing.T) {
 }
 
 func TestCleanBuildInfoVersionTreatsPseudoVersionsAsEmpty(t *testing.T) {
+	parallelTest(t)
 	for _, tc := range []struct {
 		in, want string
 	}{
@@ -343,6 +349,7 @@ func TestCleanBuildInfoVersionTreatsPseudoVersionsAsEmpty(t *testing.T) {
 }
 
 func TestDetectLocalBinaryUpdateSiblingVersionFilter(t *testing.T) {
+	parallelTest(t)
 	dir := t.TempDir()
 	binOlder := filepath.Join(dir, "koinon-v0132")
 	binEqualA := filepath.Join(dir, "koinon-v0133-a")
@@ -424,6 +431,7 @@ func TestDetectLocalBinaryUpdateSiblingVersionFilter(t *testing.T) {
 }
 
 func TestIsStrictlyHigherVersion(t *testing.T) {
+	parallelTest(t)
 	for _, tc := range []struct {
 		cand, run string
 		want      bool

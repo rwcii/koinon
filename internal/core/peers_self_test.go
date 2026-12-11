@@ -133,6 +133,7 @@ func TestPeersTruncatedListKeepsTheCaller(t *testing.T) {
 // repositories, the maintainer row and other computers; active leaves out the retired and
 // expired rows. The caller's own row always stays.
 func TestPeersRouteFilters(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	repo := namedRepo(t, "peers-filter")
 	a := join(t, d.store, "claude", "synthetic-filter-a", repo)
@@ -187,6 +188,7 @@ func TestPeersRouteFilters(t *testing.T) {
 // A caller outside a repository has no repository team: same_repository keeps only its own
 // row, not the maintainer row or other sessions outside a repository (#909 review Low).
 func TestFilterPeersOutsideRepository(t *testing.T) {
+	parallelTest(t)
 	items := []Peer{
 		{Name: "self", Family: "claude", State: "active", Self: true},
 		{Name: "maintainer", Family: maintainerKey.Family, State: "active"},

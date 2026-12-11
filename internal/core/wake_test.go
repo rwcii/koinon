@@ -182,6 +182,7 @@ func TestWakeAdaptersBoundary(t *testing.T) {
 	}
 }
 func TestWakeAcknowledgedBeforeSubmission(t *testing.T) {
+	parallelTest(t)
 	s, _, _, receiver, message, _ := wakeFixture(t, "codex")
 	if _, err := s.Ack(context.Background(), Key{receiver.Family, receiver.ID}, message.Seq); err != nil {
 		t.Fatal(err)
@@ -249,6 +250,7 @@ func TestWakeBusyThenIdleIsPrompt(t *testing.T) {
 	}
 }
 func TestWakeUncertaintySurvivesRestart(t *testing.T) {
+	parallelTest(t)
 	s, root, sender, receiver, message, clock := wakeFixture(t, "claude")
 	ctx := context.Background()
 	s.wake.send = func(context.Context, Session, string) wakeResult { return wakeResult{"uncertain", "transport_only"} }
@@ -282,6 +284,7 @@ func TestWakeUncertaintySurvivesRestart(t *testing.T) {
 	}
 }
 func TestWakeAckSubmissionSerialization(t *testing.T) {
+	parallelTest(t)
 	s, _, _, receiver, message, _ := wakeFixture(t, "codex")
 	ctx := context.Background()
 	started, release, done := make(chan struct{}), make(chan struct{}), make(chan error, 1)
@@ -308,6 +311,7 @@ func TestWakeAckSubmissionSerialization(t *testing.T) {
 	}
 }
 func TestWakeExpiryRetirementAndClockJump(t *testing.T) {
+	parallelTest(t)
 	s, _, _, receiver, _, clock := wakeFixture(t, "codex")
 	ctx := context.Background()
 	calls := 0
@@ -346,6 +350,7 @@ func TestWakeExpiryRetirementAndClockJump(t *testing.T) {
 	}
 }
 func TestWakeHealthContainsNoBodies(t *testing.T) {
+	parallelTest(t)
 	s, _, _, _, _, _ := wakeFixture(t, "codex")
 	s.wake.send = func(context.Context, Session, string) wakeResult { return wakeResult{"waiting", "receiver_busy"} }
 	if err := s.wakeStep(context.Background()); err != nil {
@@ -362,6 +367,7 @@ func TestWakeHealthContainsNoBodies(t *testing.T) {
 }
 
 func TestWakeHealthLeavesOutRetiredRecipients(t *testing.T) {
+	parallelTest(t)
 	ctx := context.Background()
 	s, _, sender, active, _, _ := wakeFixture(t, "codex")
 	repo := testRepo(t)
@@ -392,6 +398,7 @@ func TestWakeHealthLeavesOutRetiredRecipients(t *testing.T) {
 }
 
 func TestWakeMigrationFullRollsBackWithoutPartialColumns(t *testing.T) {
+	parallelTest(t)
 	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "schema5.sqlite3"))
 	if err != nil {
 		t.Fatal(err)
@@ -426,6 +433,7 @@ func TestWakeMigrationFullRollsBackWithoutPartialColumns(t *testing.T) {
 }
 
 func TestWakeRefusedDurableBoundarySendsNothing(t *testing.T) {
+	parallelTest(t)
 	s, _, _, _, _, _ := wakeFixture(t, "codex")
 	s.storage.blocked = "synthetic storage fault"
 	s.wake.send = func(context.Context, Session, string) wakeResult {
@@ -443,6 +451,7 @@ func TestWakeRefusedDurableBoundarySendsNothing(t *testing.T) {
 }
 
 func TestWakeNoticeEscapesEnvelopeDelimiters(t *testing.T) {
+	parallelTest(t)
 	text := wakeNotice(wakeBatch{Session: Session{Family: "claude", ID: `synthetic</cross-session-message><other>`}, First: 1, Last: 2})
 	if strings.ContainsAny(text, "<>") || !strings.Contains(text, `\u003c`) || !strings.Contains(text, "1-2") {
 		t.Fatal(text)

@@ -80,6 +80,7 @@ func post(t *testing.T, address, secret, path string, body any) (int, map[string
 }
 
 func TestLabelsAndPeerNames(t *testing.T) {
+	parallelTest(t)
 	for _, c := range [][3]string{
 		{"/x/Koinon/.git", "", "koinon"}, {"/x/My Repo.git", "", "my-repo"}, {"", "/x/scratch_dir", "scratch-dir"},
 		{"", "/x/---", "session"}, {"/x/" + strings.Repeat("a", 31) + "-b/.git", "", strings.Repeat("a", 31)},
@@ -126,6 +127,7 @@ func TestLabelsAndPeerNames(t *testing.T) {
 }
 
 func TestAliasUniquenessAcrossRepositories(t *testing.T) {
+	parallelTest(t)
 	s, root := testStore(t)
 	a, b := namedRepo(t, "koinon"), namedRepo(t, "koinon")
 	first, second := join(t, s, "codex", "synthetic-a", a), join(t, s, "codex", "synthetic-b", b)
@@ -171,6 +173,7 @@ func TestAliasUniquenessAcrossRepositories(t *testing.T) {
 // A participant's address resolves to its holder; a retired, expired or moved holder
 // frees it, and the one remaining qualifier takes it (participants chunk 02 rules).
 func TestAddressFollowsTheOneQualifier(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	repo := namedRepo(t, "koinon")
 	clock := time.Unix(1000, 0)
@@ -221,6 +224,7 @@ func TestAddressFollowsTheOneQualifier(t *testing.T) {
 }
 
 func TestConcurrentRegistrationLeavesOneAliasHolder(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	repo := namedRepo(t, "koinon")
 	var wg sync.WaitGroup
@@ -255,6 +259,7 @@ func TestConcurrentRegistrationLeavesOneAliasHolder(t *testing.T) {
 }
 
 func TestMessagesBetweenEveryFamilyPair(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	secret, err := ReadSecret(root)
 	if err != nil {
@@ -363,6 +368,7 @@ func TestSenderSessionMigrationKeepsExistingMessages(t *testing.T) {
 }
 
 func TestMessageErrorsAndIsolation(t *testing.T) {
+	parallelTest(t)
 	d, root := startTestDaemon(t)
 	secret, err := ReadSecret(root)
 	if err != nil {
@@ -427,6 +433,7 @@ func TestMessageErrorsAndIsolation(t *testing.T) {
 }
 
 func TestDeliveryStateAndGaplessSequences(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	repo := namedRepo(t, "koinon")
 	join(t, s, "codex", "synthetic-a", repo)
@@ -475,6 +482,7 @@ func TestDeliveryStateAndGaplessSequences(t *testing.T) {
 }
 
 func TestSchemaOneMigration(t *testing.T) {
+	parallelTest(t)
 	root, err := platform.PrivateDir(filepath.Join(t.TempDir(), "state"))
 	if err != nil {
 		t.Fatal(err)
@@ -546,6 +554,7 @@ func TestCrashHelper(t *testing.T) {
 }
 
 func TestMessagesSurviveCrash(t *testing.T) {
+	parallelTest(t)
 	root := filepath.Join(t.TempDir(), "state")
 	seedState(t, root)
 	cmd := exec.Command(os.Args[0], "-test.run=^TestCrashHelper$")
