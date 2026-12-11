@@ -773,7 +773,8 @@ chunks, and **Done** for `completed` work or explicitly verified chunks; `withdr
 hidden, and **Owner** reflects only the current live claim while unowned proposals show under
 **Proposed**), and a read-only **Sprint documents** explorer for committed Markdown files under
 `docs/sprints/` on a selectable local branch ref (`develop`, `main`, any local branch, or `HEAD`,
-pinned to one commit per render). Live `work_items` attach to sprint chunks only when an exact
+pinned to one commit per render) when the repository's `.git` directory is owned by the daemon's
+user. Live `work_items` attach to sprint chunks only when an exact
 `<sprint>/<NN>` token appears in the work item's `title` (bare, cross-sprint, or unmatched items
 appear as standalone cards). When a chunk has no live work item, tracked completion reads
 untruncated `sprint.md`'s `Status` column and untruncated `verification.md` entries (`Result`/`Status`/`Verdict` table cells,

@@ -935,12 +935,10 @@ var (
 	verifyHeadingSepRe            = regexp.MustCompile(`^(?:\s*[:—]\s*|\s+-\s+)`)
 	verifyHeadingNonPassRe        = regexp.MustCompile(`(?i)^(?:fail(?:ed|ure|ing)?|blocked|pending|incomplete|open|rejected|in[- ]progress|not[- ]done|wip|todo|skipped|cancelled|canceled|error|broken|reopened|partial|unverified|needs[- ].+)(?:\b.*)?$`)
 	verifyLeadingChunksPrefixRe   = regexp.MustCompile(`(?i)^chunks?\s+`)
-	verifyIssueRefRe              = regexp.MustCompile(`#\d+`)
-	verifyChunkRangeRe            = regexp.MustCompile(`^(\d{2,3})\s*[-–—]\s*(\d{2,3})$`)
+	verifyChunkRangeRe            = regexp.MustCompile(`^(\d{2,3})\s*[-–]\s*(\d{2,3})$`)
 	verifyChunkOnlyRe             = regexp.MustCompile(`^(\d{2,3})$`)
-	verifyChunkTokenRe            = regexp.MustCompile(`\b(\d{2,3})\b`)
 	verifyAndSepRe                = regexp.MustCompile(`(?i)\band\b`)
-	verifyLeadingChunkTokenRe     = regexp.MustCompile(`(?i)^(?:chunks?\s+)?(\d{2,3})(?:\s*[-–—]\s*(\d{2,3}))?\b`)
+	verifyLeadingChunkTokenRe     = regexp.MustCompile(`(?i)^(?:chunks?\s+)?(\d{2,3})(?:[-–](\d{2,3}))?\b`)
 	verifyHeadingConnRe           = regexp.MustCompile(`(?i)^(?:\s*[,;&/]\s*|\s+and\s+)`)
 	verifyStatusLineRe            = regexp.MustCompile(`(?i)^(?:[-*+]\s+|\d+[.)]\s+)?(?:\[[ xX]\]\s+)?[*_\x60]*(?:status|verdict|result)[*_\x60]*\s*[:—-]\s*[*_\x60]*(.+)$`)
 	verifyExactPassRe             = regexp.MustCompile(`(?i)^(?:passed|pass|verified|merged|done|complete|completed|shipped)[.!]?$`)
@@ -1116,16 +1114,13 @@ func parseChunkTokens(expr string) []string {
 	if m := verifyChunkOnlyRe.FindStringSubmatch(item); m != nil {
 		return []string{m[1]}
 	}
-	cleaned := verifyIssueRefRe.ReplaceAllString(item, "")
-	matches := verifyChunkTokenRe.FindAllStringSubmatch(cleaned, -1)
-	if len(matches) == 0 {
-		return nil
+	if m := verifyLeadingChunkTokenRe.FindStringSubmatch(item); m != nil {
+		if m[2] != "" {
+			return expandChunkRange(m[1], m[2])
+		}
+		return []string{m[1]}
 	}
-	out := make([]string, 0, len(matches))
-	for _, m := range matches {
-		out = append(out, m[1])
-	}
-	return out
+	return nil
 }
 
 func parseVerificationHeadingChunks(rest string) ([]string, string) {
@@ -1174,7 +1169,7 @@ func matchVerifyInlineChunk(line string) (chunkExpr, status string, ok bool) {
 func parseVerificationChunkCell(cell, selectedSprint string) ([]string, bool) {
 	cleaned := strings.TrimSpace(strings.Trim(strings.TrimSpace(cell), "*_`"))
 	if cleaned == "" || cleaned == "-" || cleaned == "—" {
-		return nil, false
+		return nil, true
 	}
 	normalized := verifyAndSepRe.ReplaceAllString(cleaned, ",")
 	var ids []string

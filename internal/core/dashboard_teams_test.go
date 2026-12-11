@@ -543,14 +543,35 @@ func TestDashboardTeamsMultiChunkVerificationFailClosed(t *testing.T) {
 			t.Fatalf("chunk %s: Markdown failure form must block tracked Done", id)
 		}
 	}
-	// Issue numbers like (#12) in a chunk cell or inline label must not mark chunk 12 Done.
-	issueRefMD := "| Chunk | Check | Result |\n| --- | --- | --- |\n| 2026-12-11-demo/05 (#12) | Linux | Passed |\n- Chunk 06 (#13): passed\n"
+	// Issue numbers and free-text numbers like (macOS 14) must not mark other chunks Done.
+	issueRefMD := "| Chunk | Check | Result |\n| --- | --- | --- |\n| 2026-12-11-demo/05 (#12) | Linux | Passed |\n| 07 (macOS 14) | live | Passed |\n- Chunk 06 (#13): passed\n- Chunk 08 (macOS 15): passed\n"
 	pIss, bIss := parseVerifiedChunks(ctx, issueRefMD, sprint)
-	if !chunkHasTrackedCompletion(sprintChunkSpec{ID: "05"}, pIss, bIss) || !chunkHasTrackedCompletion(sprintChunkSpec{ID: "06"}, pIss, bIss) {
-		t.Fatal("expected chunks 05 and 06 to pass")
+	for _, id := range []string{"05", "06", "07", "08"} {
+		if !chunkHasTrackedCompletion(sprintChunkSpec{ID: id}, pIss, bIss) {
+			t.Fatalf("expected chunk %s to pass", id)
+		}
 	}
-	if chunkHasTrackedCompletion(sprintChunkSpec{ID: "12"}, pIss, bIss) || chunkHasTrackedCompletion(sprintChunkSpec{ID: "13"}, pIss, bIss) {
-		t.Fatal("issue numbers (#12, #13) must not mark chunks 12 or 13 Done")
+	for _, id := range []string{"12", "13", "14", "15"} {
+		if chunkHasTrackedCompletion(sprintChunkSpec{ID: id}, pIss, bIss) {
+			t.Fatalf("free-text number %s must not mark chunk %s Done", id, id)
+		}
+	}
+	// A number after an em dash or spaced hyphen in a Chunk heading title must not expand as a range.
+	headingNumMD := "### Chunk 06 — 64 KiB cap\n- **Status:** Passed\n\n### Chunk 01 - 12 platform checks\n- **Status:** Passed\n"
+	pHead, bHead := parseVerifiedChunks(ctx, headingNumMD, sprint)
+	if !chunkHasTrackedCompletion(sprintChunkSpec{ID: "06"}, pHead, bHead) || !chunkHasTrackedCompletion(sprintChunkSpec{ID: "01"}, pHead, bHead) {
+		t.Fatal("expected chunks 01 and 06 to pass from heading status")
+	}
+	for _, id := range []string{"02", "07", "12", "64"} {
+		if chunkHasTrackedCompletion(sprintChunkSpec{ID: id}, pHead, bHead) {
+			t.Fatalf("heading title number must not expand range to chunk %s", id)
+		}
+	}
+	// A failing table row with a blank or dash Chunk cell must fail closed for all chunks.
+	blankChunkFail := "- Chunk 04: passed\n\n| Chunk | Check | Result |\n| --- | --- | --- |\n| — | full macOS suite | Failed |\n"
+	pBlank, bBlank := parseVerifiedChunks(ctx, blankChunkFail, sprint)
+	if chunkHasTrackedCompletion(sprintChunkSpec{ID: "04"}, pBlank, bBlank) {
+		t.Fatal("failing table row with blank/dash Chunk cell must block tracked Done for all chunks")
 	}
 }
 
