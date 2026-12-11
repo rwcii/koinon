@@ -681,7 +681,9 @@ A cycled agent resumes with its participant address, claims and handoff.
        and leaving an unreadable settings row unchanged without failing pickup; after commit,
        mirror the move into in-memory `teamSubs`, copied `prSubs` (preserving `initialized`,
        `stateKey`, `checksDigest`, and `fetchErrorNotified` without mutating a shared pointer),
-       and `idleAlertAt` under `monitor.mu`.
+       and `idleAlertAt` under `monitor.mu`. Retained PR targets keep their `pr_monitor_limit`
+       cap slots until pickup or cycle end so the total stays within 10 at pickup.
+
      **Agents' design (#941):** team and PR subscriptions are persisted in the daemon
      store's `settings` table (`monitor.subscriptions.v1`) and restored when the daemon
      starts for active sessions and unfinished managed-cycle requesters (#1015). Restore is best effort and does not refuse

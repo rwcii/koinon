@@ -1759,11 +1759,24 @@ func (s *Store) githubMonitorStep(ctx context.Context) {
 	}
 }
 
+func (s *Store) isActiveMonitorSubscriber(ctx context.Context, k Key, token string) bool {
+	if token == "" {
+		return false
+	}
+	var curToken string
+	err := s.db.QueryRowContext(ctx, `SELECT lifetime_token FROM sessions WHERE family=? AND id=? AND retired_at=0 AND expires_at>?`,
+		k.Family, k.ID, s.now().UnixMilli()).Scan(&curToken)
+	return err == nil && curToken == token
+}
+
 func (s *Store) deliverPRFetchError(ctx context.Context, now time.Time, k prMonitorKey, sub *prMonitorSub) {
 	s.monitor.mu.Lock()
 	defer s.monitor.mu.Unlock()
 
 	if s.monitor.prSubs[k] != sub || sub.fetchErrorNotified {
+		return
+	}
+	if !s.isActiveMonitorSubscriber(ctx, k.subscriber, sub.lifetimeToken) {
 		return
 	}
 	if !kindAllowed(sub.kinds, paneAlertPRError) {
@@ -1783,6 +1796,9 @@ func (s *Store) deliverPRUpdates(ctx context.Context, now time.Time, k prMonitor
 	defer s.monitor.mu.Unlock()
 
 	if s.monitor.prSubs[k] != sub {
+		return
+	}
+	if !s.isActiveMonitorSubscriber(ctx, k.subscriber, sub.lifetimeToken) {
 		return
 	}
 	sub.fetchErrorNotified = false

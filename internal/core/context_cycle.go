@@ -1706,7 +1706,6 @@ func (s *Store) ContextCyclePickup(ctx context.Context, caller Key, epoch, id st
 	if s.pickupWrite != nil {
 		s.pickupWrite()
 	}
-	now = s.now().UnixMilli()
 	s.monitor.mu.Lock()
 	defer s.monitor.mu.Unlock()
 	tx, err := s.begin(noAudit(ctx), control)
@@ -1714,6 +1713,7 @@ func (s *Store) ContextCyclePickup(ctx context.Context, caller Key, epoch, id st
 		return CycleView{}, err
 	}
 	defer tx.Rollback()
+	now = s.now().UnixMilli()
 	current, err := scanCycle(tx.QueryRowContext(ctx, `SELECT `+cycleColumns+` FROM context_cycles WHERE cycle_id=?`, id))
 	if err != nil {
 		return CycleView{}, err

@@ -3,8 +3,10 @@ package core
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -13,7 +15,6 @@ func TestMonitorCarryOverAcrossContextCyclePickup(t *testing.T) {
 	ctx := context.Background()
 	f := newCycleFixture(t)
 
-	// Register a watched peer in the same repository.
 	peerKey := Key{Family: "codex", ID: "synthetic-watched-peer"}
 	peer := join(t, f.s, peerKey.Family, peerKey.ID, f.repo)
 	watchedLabel := peer.Name
@@ -21,7 +22,6 @@ func TestMonitorCarryOverAcrossContextCyclePickup(t *testing.T) {
 		watchedLabel = peer.Address
 	}
 
-	// Predecessor starts both a team subscription and a PR subscription.
 	if _, err := f.s.MonitorManage(ctx, MonitorRequest{
 		Caller:  f.k,
 		Action:  "start",
@@ -42,7 +42,6 @@ func TestMonitorCarryOverAcrossContextCyclePickup(t *testing.T) {
 		t.Fatalf("pr start: %v", err)
 	}
 
-	// Establish the initial PR snapshot baseline on the predecessor.
 	checksDigest := "digest-before-reset"
 	checksSummary := "in_progress=1"
 	f.s.monitor.fetchPR = func(_ context.Context, _ string, _ int) (prSnapshot, error) {
@@ -56,7 +55,6 @@ func TestMonitorCarryOverAcrossContextCyclePickup(t *testing.T) {
 	}
 	f.s.githubMonitorStep(ctx)
 
-	// Record a member_idle alert bound on the predecessor so we can verify it carries over.
 	f.s.deliverMemberIdleAlert(ctx, f.clock, f.k, watchedMember{
 		key:        peerKey,
 		peer:       peer.Name,
@@ -64,10 +62,8 @@ func TestMonitorCarryOverAcrossContextCyclePickup(t *testing.T) {
 		repository: f.repo,
 	}, "busy", ObservedValue{State: "idle"})
 
-	// Drive the managed cycle to waiting_pickup and register the successor.
 	v, name, successor := setupWaitingPickupSuccessor(t, f, "synthetic-monitor-carry-successor")
 
-	// Simulate a PR check change occurring while the predecessor is resetting.
 	checksDigest = "digest-after-reset"
 	checksSummary = "success=1"
 
@@ -75,7 +71,6 @@ func TestMonitorCarryOverAcrossContextCyclePickup(t *testing.T) {
 		t.Fatalf("ContextCyclePickup: %v", err)
 	}
 
-	// Successor lists the carried team and PR subscriptions; predecessor has none.
 	got, err := f.s.MonitorManage(ctx, MonitorRequest{Caller: successor, Action: "list"})
 	if err != nil {
 		t.Fatalf("successor monitor list: %v", err)
@@ -100,8 +95,6 @@ func TestMonitorCarryOverAcrossContextCyclePickup(t *testing.T) {
 		t.Fatalf("predecessor kept subscriptions: %+v", prevList)
 	}
 
-	// Polling PR monitors immediately detects the change that occurred during reset
-	// and delivers the pr_checks alert to the successor.
 	f.s.githubMonitorStep(ctx)
 	inbox, err := f.s.ReadInbox(ctx, successor, 0, 20)
 	if err != nil {
@@ -118,7 +111,6 @@ func TestMonitorCarryOverAcrossContextCyclePickup(t *testing.T) {
 		t.Fatalf("expected carried PR subscription to deliver pr_checks alert to successor; messages=%+v", inbox.Messages)
 	}
 
-	// The 5-minute member_idle cooldown carried over, so a busy->idle transition 10 seconds later is suppressed.
 	f.clock = f.clock.Add(10 * time.Second)
 	f.s.deliverMemberIdleAlert(ctx, f.clock, successor, watchedMember{
 		key:        peerKey,
@@ -136,7 +128,7 @@ func TestMonitorCarryOverAcrossContextCyclePickup(t *testing.T) {
 		}
 	}
 
-	// Persisted settings row survives a simulated daemon restart (reload into empty memory).
+	// Simulate a daemon restart by clearing in-memory monitor maps before restoring.
 	f.s.monitor.mu.Lock()
 	f.s.monitor.subscriptionsLoaded = false
 	f.s.monitor.teamSubs = nil
@@ -165,7 +157,6 @@ func TestMonitorCarryOverDoesNotClobberSuccessorSubscriptions(t *testing.T) {
 		watchedLabel = peer.Address
 	}
 
-	// Predecessor subscribes to team (permission_prompt), PR #1015 (pr_state), and PR #1014.
 	if _, err := f.s.MonitorManage(ctx, MonitorRequest{
 		Caller:  f.k,
 		Action:  "start",
@@ -197,7 +188,6 @@ func TestMonitorCarryOverDoesNotClobberSuccessorSubscriptions(t *testing.T) {
 
 	v, name, successor := setupWaitingPickupSuccessor(t, f, "synthetic-noclobb-successor")
 
-	// Before pickup, successor creates its own team and PR #1015 subscriptions with different kinds.
 	if _, err := f.s.MonitorManage(ctx, MonitorRequest{
 		Caller:  successor,
 		Action:  "start",
@@ -250,7 +240,6 @@ func TestMonitorCarryOverLeavesUnreadableRowUnchanged(t *testing.T) {
 
 	v, name, successor := setupWaitingPickupSuccessor(t, f, "synthetic-unreadable-successor")
 
-	// Corrupt monitor.subscriptions.v1 before pickup.
 	if _, err := f.s.db.ExecContext(ctx, `INSERT INTO settings(name,value,updated_at) VALUES(?,?,?)
 		ON CONFLICT(name) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at`,
 		monitorSubscriptionsSetting, `{`, f.clock.UnixMilli()); err != nil {
@@ -350,7 +339,6 @@ func TestMonitorCarryOverAcrossRealSuccessionAndPrune(t *testing.T) {
 	}
 	f.s.githubMonitorStep(ctx)
 
-	// Drive cycle to waiting_pickup and retire predecessor via real Register succession.
 	f.observe(t, f.k, 800, "synthetic-epoch-1")
 	v := f.status(t, f.k)
 	if v == nil || v.State != cycleWaitingReady {
@@ -360,9 +348,9 @@ func TestMonitorCarryOverAcrossRealSuccessionAndPrune(t *testing.T) {
 	if _, err := f.s.ContextCycleReady(ctx, f.k, "synthetic-epoch-1", v.ID, v.Revision, name); err != nil {
 		t.Fatalf("ready: %v", err)
 	}
-	f.step(t) // clear
-	f.step(t) // reset_verified
-	f.step(t) // waiting_pickup
+	f.step(t)
+	f.step(t)
+	f.step(t)
 	v = f.status(t, f.k)
 	if v == nil || v.State != cycleWaitingPickup {
 		t.Fatalf("waiting_pickup: %+v", v)
@@ -370,8 +358,6 @@ func TestMonitorCarryOverAcrossRealSuccessionAndPrune(t *testing.T) {
 
 	successor := registerRealCycleSuccessor(t, f, "synthetic-epoch-2")
 
-	// Run both background monitor pruners while predecessor is retired and cycle is waiting_pickup.
-	// Neither may prune the retired requester's subscriptions, and neither may deliver to it.
 	checksDigest = "changed-during-pickup"
 	checksSummary = "success=1"
 	if recips := f.s.teamMonitorRecipients(ctx, f.session.Repository); len(recips) != 0 {
@@ -379,7 +365,7 @@ func TestMonitorCarryOverAcrossRealSuccessionAndPrune(t *testing.T) {
 	}
 	f.s.githubMonitorStep(ctx)
 
-	// Also verify a daemon restart restore in waiting_pickup preserves the pending requester's subscriptions.
+	// Simulate a daemon restart while waiting_pickup to verify pending requester retention.
 	f.s.monitor.mu.Lock()
 	f.s.monitor.subscriptionsLoaded = false
 	f.s.monitor.teamSubs = nil
@@ -390,7 +376,6 @@ func TestMonitorCarryOverAcrossRealSuccessionAndPrune(t *testing.T) {
 		t.Fatalf("restore during waiting_pickup: %v", err)
 	}
 
-	// Complete pickup: successor inherits both subscriptions.
 	if _, err := f.s.ContextCyclePickup(ctx, successor, "synthetic-epoch-2", v.ID, v.Revision, name, PickupResumeNextTurn, "restored"); err != nil {
 		t.Fatalf("ContextCyclePickup: %v", err)
 	}
@@ -443,13 +428,12 @@ func TestMonitorPrunesRetiredRequesterAfterCycleEndsWithoutPickup(t *testing.T) 
 	if _, err := f.s.ContextCycleReady(ctx, f.k, "synthetic-epoch-1", v.ID, v.Revision, name); err != nil {
 		t.Fatalf("ready: %v", err)
 	}
-	f.step(t) // clear
-	f.step(t) // reset_verified
-	f.step(t) // waiting_pickup
+	f.step(t)
+	f.step(t)
+	f.step(t)
 
 	_ = registerRealCycleSuccessor(t, f, "synthetic-epoch-2")
 
-	// End the cycle without pickup (e.g. disable), then verify both pruners clean up the retired requester.
 	if _, err := f.s.SetContextEnableNow(roomCtx("disable"), f.session.Name, false); err != nil {
 		t.Fatalf("disable cycle: %v", err)
 	}
@@ -462,5 +446,103 @@ func TestMonitorPrunesRetiredRequesterAfterCycleEndsWithoutPickup(t *testing.T) 
 	f.s.monitor.mu.Unlock()
 	if teamCount != 0 || prCount != 0 {
 		t.Fatalf("expected retired requester subscriptions to be pruned after cycle ended without pickup; team=%d pr=%d", teamCount, prCount)
+	}
+}
+
+func TestContextCyclePickupSamplesDeadlineAfterMonitorLock(t *testing.T) {
+	ctx := context.Background()
+	f := newCycleFixture(t)
+	v, name, successor := setupWaitingPickupSuccessor(t, f, "synthetic-deadline-successor")
+	fixtureExec(f.s, `UPDATE sessions SET expires_at=? WHERE family=? AND id=?`, v.StageDeadline+60_000, successor.Family, successor.ID)
+
+	var clockMu sync.Mutex
+	cur := time.UnixMilli(v.StageDeadline - 1).UTC()
+	f.s.now = func() time.Time {
+		clockMu.Lock()
+		defer clockMu.Unlock()
+		return cur
+	}
+
+	// Hold monitor.mu while pickup reaches the write boundary just before StageDeadline,
+	// then advance past the deadline before releasing so the post-lock clock check rejects it.
+	entered := make(chan struct{})
+	f.s.pickupWrite = func() { close(entered) }
+
+	f.s.monitor.mu.Lock()
+	errCh := make(chan error, 1)
+	go func() {
+		_, err := f.s.ContextCyclePickup(ctx, successor, "synthetic-epoch-2", v.ID, v.Revision, name, PickupResumeNextTurn, "restored")
+		errCh <- err
+	}()
+	select {
+	case <-entered:
+	case err := <-errCh:
+		f.s.monitor.mu.Unlock()
+		t.Fatalf("ContextCyclePickup returned before pickupWrite: %v", err)
+	}
+	clockMu.Lock()
+	cur = time.UnixMilli(v.StageDeadline + 1).UTC()
+	clockMu.Unlock()
+	f.s.monitor.mu.Unlock()
+
+	if err := <-errCh; !errors.Is(err, ErrCycleChanged) {
+		t.Fatalf("ContextCyclePickup past deadline after waiting on monitor.mu: got %v, want ErrCycleChanged", err)
+	}
+}
+
+func TestMonitorPRFetchInFlightDuringSuccessionDoesNotPrune(t *testing.T) {
+	ctx := context.Background()
+	f := newCycleFixture(t)
+
+	if _, err := f.s.MonitorManage(ctx, MonitorRequest{
+		Caller: f.k,
+		Action: "start",
+		Kind:   "pr",
+		Repo:   "rwcii/koinon",
+		PR:     1015,
+		Kinds:  []string{paneAlertPRChecks},
+	}); err != nil {
+		t.Fatalf("pr start: %v", err)
+	}
+
+	f.observe(t, f.k, 800, "synthetic-epoch-1")
+	v := f.status(t, f.k)
+	if v == nil || v.State != cycleWaitingReady {
+		t.Fatalf("admit: %+v", v)
+	}
+	name := f.handoff(t, "claude", "2026-12-11-070500.md", "synthetic handoff")
+	if _, err := f.s.ContextCycleReady(ctx, f.k, "synthetic-epoch-1", v.ID, v.Revision, name); err != nil {
+		t.Fatalf("ready: %v", err)
+	}
+	f.step(t)
+	f.step(t)
+	f.step(t)
+	v = f.status(t, f.k)
+	if v == nil || v.State != cycleWaitingPickup {
+		t.Fatalf("waiting_pickup: %+v", v)
+	}
+
+	var successor Key
+	f.s.monitor.fetchPR = func(_ context.Context, _ string, _ int) (prSnapshot, error) {
+		successor = registerRealCycleSuccessor(t, f, "synthetic-epoch-2")
+		return prSnapshot{
+			State:         "closed",
+			Merged:        false,
+			HeadSHA:       "0123456789abcdef0123456789abcdef01234567",
+			ChecksSummary: "success=1",
+			ChecksDigest:  "closed-digest",
+		}, nil
+	}
+	f.s.githubMonitorStep(ctx)
+
+	if _, err := f.s.ContextCyclePickup(ctx, successor, "synthetic-epoch-2", v.ID, v.Revision, name, PickupResumeNextTurn, "restored"); err != nil {
+		t.Fatalf("ContextCyclePickup: %v", err)
+	}
+	got, err := f.s.MonitorManage(ctx, MonitorRequest{Caller: successor, Action: "list"})
+	if err != nil {
+		t.Fatalf("successor list: %v", err)
+	}
+	if len(got.PRs) != 1 || got.PRs[0].Repo != "rwcii/koinon" || got.PRs[0].PR != 1015 {
+		t.Fatalf("expected PR subscription to survive in-flight terminal fetch during succession; got %+v", got.PRs)
 	}
 }
