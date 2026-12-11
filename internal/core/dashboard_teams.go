@@ -1220,9 +1220,10 @@ func parseVerificationChunkCell(cell, selectedSprint string) ([]string, bool) {
 		if strings.Contains(item, "/") {
 			slashParts := strings.Split(item, "/")
 			if len(slashParts) == 2 {
-				prefix := strings.TrimSpace(verifyLeadingChunksPrefixRe.ReplaceAllString(strings.TrimSpace(slashParts[0]), ""))
+				prefix := strings.TrimSpace(slashParts[0])
 				rest := strings.TrimSpace(slashParts[1])
-				if !verifyChunkOnlyRe.MatchString(prefix) && !verifyChunkRangeRe.MatchString(prefix) {
+				isSprintQualifier := !strings.ContainsAny(prefix, " \t()") && (hasSprintDatePrefix(prefix) || (selectedSprint != "" && strings.EqualFold(prefix, selectedSprint)))
+				if isSprintQualifier {
 					if selectedSprint != "" && strings.EqualFold(prefix, selectedSprint) {
 						got := parseChunkTokens(rest)
 						if len(got) == 0 {
@@ -1238,13 +1239,22 @@ func parseVerificationChunkCell(cell, selectedSprint string) ([]string, bool) {
 					continue
 				}
 			}
+			allChunks := true
+			var slashIDs []string
 			for _, sp := range slashParts {
 				got := parseChunkTokens(sp)
 				if len(got) == 0 {
-					unparsed = true
-				} else {
-					ids = append(ids, got...)
+					allChunks = false
+					break
 				}
+				slashIDs = append(slashIDs, got...)
+			}
+			if allChunks {
+				ids = append(ids, slashIDs...)
+			} else if got := parseChunkTokens(item); len(got) > 0 {
+				ids = append(ids, got...)
+			} else {
+				unparsed = true
 			}
 			continue
 		}

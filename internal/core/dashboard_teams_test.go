@@ -606,6 +606,24 @@ func TestDashboardTeamsMultiChunkVerificationFailClosed(t *testing.T) {
 			t.Fatalf("chunk %s: emphasized/plural header or parenthetical heading must block tracked Done", id)
 		}
 	}
+	// Slashes inside free-text notes (issue pairs, platform pairs) must not skip failing rows.
+	slashFreeText := strings.Join([]string{
+		"- Chunk 05: passed",
+		"- Chunk 06: passed",
+		"- Chunk 07: passed",
+		"",
+		"| Chunk | Check | Result |",
+		"| --- | --- | --- |",
+		"| 05 (#12/#13) | macOS | Failed |",
+		"| Chunk 06 (Linux/macOS) | CI | Failed |",
+		"- Chunk 07 (Linux/macOS): failed",
+	}, "\n")
+	pSlash, bSlash := parseVerifiedChunks(ctx, slashFreeText, sprint)
+	for _, id := range []string{"05", "06", "07"} {
+		if chunkHasTrackedCompletion(sprintChunkSpec{ID: id, StatusCol: "Done"}, pSlash, bSlash) {
+			t.Fatalf("chunk %s: slash in free text must still block tracked Done", id)
+		}
+	}
 }
 
 func TestDashboardTeamsTruncatedGitMetadataFailsClosed(t *testing.T) {
