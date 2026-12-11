@@ -1329,6 +1329,8 @@ func parseVerifiedChunks(ctx context.Context, verificationText, selectedSprint s
 					rowIDs, rowUnparsed = parseVerificationChunkCell(cells[tableChunkCol], selectedSprint)
 				} else if tableChunkCol < 0 && len(currentChunks) > 0 {
 					rowIDs = currentChunks
+				} else {
+					rowUnparsed = true
 				}
 				for _, col := range tableStatusCols {
 					if col < len(cells) {
@@ -1338,11 +1340,13 @@ func parseVerifiedChunks(ctx context.Context, verificationText, selectedSprint s
 			}
 			continue
 		}
-		if len(currentChunks) > 0 {
-			if m := verifyStatusLineRe.FindStringSubmatch(line); m != nil {
+		if m := verifyStatusLineRe.FindStringSubmatch(line); m != nil {
+			if len(currentChunks) > 0 {
 				for _, id := range currentChunks {
 					recordStatus(id, m[1])
 				}
+			} else {
+				recordRow(nil, true, m[1])
 			}
 		}
 	}

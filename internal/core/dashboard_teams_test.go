@@ -517,6 +517,18 @@ func TestDashboardTeamsMultiChunkVerificationFailClosed(t *testing.T) {
 	if chunkHasTrackedCompletion(sprintChunkSpec{ID: "11"}, pPass, bPass) {
 		t.Fatal("unparsed chunk cell with Passed status must not mark chunks Done")
 	}
+	// A sprint-wide status table without a Chunk column outside a Chunk heading fails closed on Failed.
+	chunklessTable := "# Verification\n- Chunk 04: passed\n\n## macOS\n| Check | Result |\n| --- | --- |\n| full suite | Failed |\n"
+	pCL, bCL := parseVerifiedChunks(ctx, chunklessTable, sprint)
+	if chunkHasTrackedCompletion(sprintChunkSpec{ID: "04"}, pCL, bCL) {
+		t.Fatal("chunkless failing table outside a Chunk heading must block tracked Done for all chunks")
+	}
+	// A top-level Status: Failed line outside a Chunk heading also fails closed.
+	topStatusFail := "# Verification\n- Chunk 04: passed\nStatus: Failed\n"
+	pTop, bTop := parseVerifiedChunks(ctx, topStatusFail, sprint)
+	if chunkHasTrackedCompletion(sprintChunkSpec{ID: "04"}, pTop, bTop) {
+		t.Fatal("top-level non-passing Status line outside a Chunk heading must block tracked Done for all chunks")
+	}
 }
 
 func TestDashboardTeamsTruncatedGitMetadataFailsClosed(t *testing.T) {
