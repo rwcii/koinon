@@ -63,6 +63,7 @@ func ids(result map[string]any, key string) []int64 {
 // acknowledges them at alpha; nothing is stored on beta, and its local answers stay as they
 // were.
 func TestBoardRemoteReadAndAck(t *testing.T) {
+	parallelTest(t)
 	_, a, b := pairedLinkHosts(t)
 	author := join(t, a.d.store, "claude", "synthetic-board-author", "")
 	agent := joinAs(t, b.d.store, "codex", "synthetic-board-agent", linkRepo(t, "agent"), "")
@@ -146,6 +147,7 @@ func TestBoardRemoteReadAndAck(t *testing.T) {
 
 // Command run records belong to the local board. Older linked peers reject unknown fields.
 func TestBoardRemoteGetOmitsCommandRuns(t *testing.T) {
+	parallelTest(t)
 	_, a, b := pairedLinkHosts(t)
 	author := join(t, a.d.store, "claude", "synthetic-run-author", "")
 	agent := joinAs(t, b.d.store, "codex", "synthetic-run-reader", linkRepo(t, "agent"), "")
@@ -176,6 +178,7 @@ func TestBoardRemoteGetOmitsCommandRuns(t *testing.T) {
 // A remote get of a card that names the pair does not include prior recommendations of
 // cards that do not name the pair.
 func TestBoardRemoteGetOmitsPrior(t *testing.T) {
+	parallelTest(t)
 	_, a, b := pairedLinkHosts(t)
 	author := join(t, a.d.store, "claude", "synthetic-prior-author", "")
 	agent := joinAs(t, b.d.store, "codex", "synthetic-prior-reader", linkRepo(t, "prior"), "")
@@ -207,6 +210,7 @@ func TestBoardRemoteGetOmitsPrior(t *testing.T) {
 
 // A remote get omits changes, review and those snapshot fields so a schema 42 decode accepts it.
 func TestBoardRemoteGetOmitsSchema43Fields(t *testing.T) {
+	parallelTest(t)
 	_, a, b := pairedLinkHosts(t)
 	author := join(t, a.d.store, "claude", "synthetic-schema-author", "")
 	reader := join(t, a.d.store, "codex", "synthetic-schema-reader", "")
@@ -328,6 +332,7 @@ type schema42Snapshot struct {
 // which keeps its earlier verdict from its snapshot, sees no live card and cannot acknowledge
 // the other recipient's delivery.
 func TestBoardRemoteNamesAndRemovedRecipients(t *testing.T) {
+	parallelTest(t)
 	_, a, b := pairedLinkHosts(t)
 	author := join(t, a.d.store, "claude", "synthetic-board-author", "")
 	one := joinAs(t, b.d.store, "codex", "synthetic-board-one", linkRepo(t, "one"), "")
@@ -404,6 +409,7 @@ func TestBoardRemoteNamesAndRemovedRecipients(t *testing.T) {
 // changes the name that reaches it, never the pair; a pair that is gone is refused, also when
 // a new computer takes the old name.
 func TestBoardRemoteHolderRenameAndRepair(t *testing.T) {
+	parallelTest(t)
 	n, a, b := pairedLinkHosts(t)
 	author := join(t, a.d.store, "claude", "synthetic-board-author", "")
 	repo := linkRepo(t, "held")
@@ -459,6 +465,7 @@ func TestBoardRemoteHolderRenameAndRepair(t *testing.T) {
 
 // The card's dashboard shows each remote recipient with its computer and its notice state.
 func TestBoardRemoteRecipientsOnTheDashboard(t *testing.T) {
+	parallelTest(t)
 	_, a, b := pairedLinkHosts(t)
 	author := join(t, a.d.store, "claude", "synthetic-board-author", "")
 	agent := joinAs(t, b.d.store, "codex", "synthetic-board-agent", linkRepo(t, "agent"), "")
@@ -635,6 +642,7 @@ func TestBoardRemoteOffBeforeCommit(t *testing.T) {
 // A maximal card, with its verdict snapshot, 32 recipients and their deliveries, in the worst
 // JSON escaping, fits one board answer.
 func TestBoardRemoteMaximalCard(t *testing.T) {
+	parallelTest(t)
 	_, a, b := pairedLinkHosts(t)
 	author := join(t, a.d.store, "claude", "synthetic-board-author", "")
 	agent := joinAs(t, b.d.store, "codex", "synthetic-board-agent", linkRepo(t, "agent"), "")
@@ -668,6 +676,7 @@ func TestBoardRemoteMaximalCard(t *testing.T) {
 
 // A board request is bounded before any store read.
 func TestBoardRequestBounds(t *testing.T) {
+	parallelTest(t)
 	id := strings.Repeat("a", 32)
 	good := []boardRequest{
 		{ID: id, Op: "get", Names: []string{"n"}, Reference: "R-1"},
@@ -716,6 +725,7 @@ type boardDialGate struct{}
 // An unpair that finishes while the board call dials: the call sends nothing, and the card's
 // computer records no acknowledgement (review 746-C3-F1).
 func TestBoardRemoteUnpairDuringDial(t *testing.T) {
+	parallelTest(t)
 	n, a, b := pairedLinkHosts(t)
 	author := join(t, a.d.store, "claude", "synthetic-board-author", "")
 	agent := joinAs(t, b.d.store, "codex", "synthetic-board-agent", linkRepo(t, "agent"), "")

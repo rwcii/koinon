@@ -26,11 +26,7 @@ type paneWatchFixture struct {
 func newPaneWatchFixture(t *testing.T, memberFamily string) *paneWatchFixture {
 	t.Helper()
 	ctx := context.Background()
-	s, err := openStore(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = s.Close() })
+	s, _ := testStore(t)
 	now := time.Date(2026, 12, 4, 8, 30, 0, 0, time.UTC)
 	f := &paneWatchFixture{
 		s:       s,
@@ -155,6 +151,7 @@ func (f *paneWatchFixture) coordAlerts(t *testing.T) []Message {
 }
 
 func TestPaneWatchPermissionPromptAndDedup(t *testing.T) {
+	parallelTest(t)
 	f := newPaneWatchFixture(t, "codex")
 	ctx := context.Background()
 
@@ -207,6 +204,7 @@ func TestPaneWatchPermissionPromptAndDedup(t *testing.T) {
 }
 
 func TestPaneWatchLimitOrModelDialog(t *testing.T) {
+	parallelTest(t)
 	f := newPaneWatchFixture(t, "claude")
 	ctx := context.Background()
 
@@ -238,6 +236,7 @@ func TestPaneWatchLimitOrModelDialog(t *testing.T) {
 }
 
 func TestPaneWatchThrottlesHookFamilyCapture(t *testing.T) {
+	parallelTest(t)
 	f := newPaneWatchFixture(t, "claude")
 	ctx := context.Background()
 	f.setScreen("%2", "────────\n❯ \x1b[2mTry something\x1b[0m\n────────\n")
@@ -257,6 +256,7 @@ func TestPaneWatchThrottlesHookFamilyCapture(t *testing.T) {
 }
 
 func TestPaneWatchCachesPaneProof(t *testing.T) {
+	parallelTest(t)
 	f := newPaneWatchFixture(t, "codex")
 	ctx := context.Background()
 	var proofs int
@@ -283,6 +283,7 @@ func TestPaneWatchCachesPaneProof(t *testing.T) {
 }
 
 func TestPaneWatchUnsentInputDebounce(t *testing.T) {
+	parallelTest(t)
 	f := newPaneWatchFixture(t, "codex")
 	ctx := context.Background()
 
@@ -319,6 +320,7 @@ func TestPaneWatchUnsentInputDebounce(t *testing.T) {
 }
 
 func TestPaneWatchStallAndQuietTeam(t *testing.T) {
+	parallelTest(t)
 	f := newPaneWatchFixture(t, "codex")
 	ctx := context.Background()
 
@@ -364,6 +366,7 @@ func TestPaneWatchStallAndQuietTeam(t *testing.T) {
 }
 
 func TestPaneWatchAlertsPermissionPromptDuringActiveManagedCycle(t *testing.T) {
+	parallelTest(t)
 	f := newPaneWatchFixture(t, "codex")
 	ctx := context.Background()
 
@@ -407,6 +410,7 @@ func TestPaneWatchAlertsPermissionPromptDuringActiveManagedCycle(t *testing.T) {
 }
 
 func TestPaneWatchHookLimitKeepsExcerptPrivate(t *testing.T) {
+	parallelTest(t)
 	f := newPaneWatchFixture(t, "claude")
 	for range 2 {
 		err := f.s.ReportHookPaneAlert(context.Background(), f.member, paneAlertLimitDialog, "usage limit PRIVATE-HOOK-TEXT", "")
@@ -421,6 +425,7 @@ func TestPaneWatchHookLimitKeepsExcerptPrivate(t *testing.T) {
 }
 
 func TestPaneRosterKeepsForeignMemberOffAlerts(t *testing.T) {
+	parallelTest(t)
 	f := newPaneWatchFixture(t, "codex")
 	f.s.paneWatch.recipientFn = nil
 	ctx := context.Background()
@@ -486,6 +491,7 @@ func TestPaneRosterKeepsForeignMemberOffAlerts(t *testing.T) {
 }
 
 func TestPaneWatchProvesHostBeforeCapture(t *testing.T) {
+	parallelTest(t)
 	f := newPaneWatchFixture(t, "grok")
 	f.setScreen("%2", "API error: 429 PRIVATE-PANE-TEXT")
 	f.panePID["%2"] = 999
@@ -501,6 +507,7 @@ func TestPaneWatchProvesHostBeforeCapture(t *testing.T) {
 }
 
 func TestPaneWatchUsesFreshActivityWhenScreenIsQuiet(t *testing.T) {
+	parallelTest(t)
 	f := newPaneWatchFixture(t, "codex")
 	ctx := context.Background()
 	f.s.paneWatch.stallThreshold = paneWatchInterval
@@ -520,6 +527,7 @@ func TestPaneWatchUsesFreshActivityWhenScreenIsQuiet(t *testing.T) {
 }
 
 func TestClassifyGrokPaneDetectsAutoReviewDialogs(t *testing.T) {
+	parallelTest(t)
 	blocked3 := strings.Join([]string{
 		"  ┃",
 		"  ┃  ›  Run synthetic publish check",
@@ -615,6 +623,7 @@ func TestClassifyGrokPaneDetectsAutoReviewDialogs(t *testing.T) {
 }
 
 func TestClaudeSkippedTickDoesNotClearVisibleDialogAlert(t *testing.T) {
+	parallelTest(t)
 	f := newPaneWatchFixture(t, "claude")
 	ctx := context.Background()
 

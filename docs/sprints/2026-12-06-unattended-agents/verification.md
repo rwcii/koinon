@@ -8,7 +8,7 @@
 | Fixed tokens per session, before the guide | about 14.2k (bytes / 4) | #958 area C |
 | Guide, per family | 40.5 to 42.9 KB (about 10.4k tokens) | `koinon guide --agent FAMILY \| wc -c` |
 | One managed cycle | about 28.6k tokens (estimate) | #958 area C |
-| `internal/core` race tests | over 30 min on three full runs | #905 |
+| `internal/core` race tests | `1,147.44 s` (`19m 07.4s`) on `3a814413` (see Chunk 09 below; `#905` originally cited Dec 3 `>30m` timeouts on earlier `4bb81f4`-based branches) | `go test -race -count=1 -timeout 30m ./internal/core` |
 
 ## Results
 
@@ -107,3 +107,18 @@ exceeds `base * 60` or `base * 75`.
 | Idle daemon work (20 idle sessions, 60 s real-time `TestIdleDaemonWorkReal60s` + scaled CI guard `TestIdleDaemonWork`) | `210` SQL queries, `0` tmux calls (`3a814413` + `TestIdleDaemonWorkReal60s` & `countAllStoreQueries` only) | `14` SQL queries (`6.7%` of base), `0` tmux calls (real 60 s); `10`–`13` SQL (`4.8%`–`6.2%`), `0` tmux (`TestIdleDaemonWork`) | `<= 10%` (`<= 21`) | PASS (`TestIdleDaemonWork`) |
 | Idle daemon CPU (20 synthetic idle sessions, 30 min fresh `koinon serve`) | `00:00:00` → `00:00:06` (`58+7` → `580+70` ticks, delta **`5.85 s`**) | `00:00:00` → `00:00:01` (`59+14` → `129+30` ticks, delta **`0.86 s`**) | `<= 50%` (`<= 2.92 s`) | PASS (`14.7%` of base, `85.3%` reduction) |
 | Sessions page database reads (50 rows / 5 `waiting_prompt` vs. 100 rows / 10 `waiting_prompt`, mixed Codex/OpenCode/DeepSeek) | `271` reads (50 rows) vs. `527` reads (100 rows) (`3a814413` + `TestDashboardSessionsPageAllReadsBounded` & `countAllStoreQueries` only) | `16` reads (50 rows) vs. `16` reads (100 rows) (`go test -v -count=1 -run TestDashboardSessionsPageAllReadsBounded ./internal/core`) | Equal and `<= 20` | PASS (`TestDashboardSessionsPageAllReadsBounded`, `97.0%` reduction at 100 rows) |
+
+### Chunk 09 — Test time (#905, 2026-12-10)
+
+- **Command:** `go test -race -count=1 -timeout 30m ./internal/core` (Linux, Go 1.26.6, 80-core host, no other Koinon test runs).
+- **Baseline:** Sprint-start `develop` (`3a814413`) measured **`1,147.44 s` (`19m 07.4s`)** with `go test -race -count=1 -timeout 30m ./internal/core` (the original `#905` report cited December 3 `go test -race -timeout 30m ./...` timeouts on earlier `4bb81f4`-based feature branches). Pre-Chunk-09 `develop` (`d4f47960`, after Chunks 01–08 and `#995`/`#994`/`#999`) measured **`1,231.54 s` (`20m 31.5s`)** across 1,188 top-level tests (`-json` profile: 640 serial tests accounted for `969.5 s` / `78.7%` of wall time on 1 core; `parallelTestSlots` bounded parallel tests at 8).
+- **Changes:** Moved one-time schema-0 SQLite template database initialization into `TestMain` via `internal/core/testmain_test.go` (called from `internal/core/isolation_test.go`, skipped in crash-helper child processes), replaced unseeded schema-0 `openStore`/`Start` calls with `testStore`/`seedState` in `pane_watch_test.go` (13 tests via `newPaneWatchFixture`), `monitor_test.go` (24 sites), `idle_work_test.go` (6 tests), and `update_notice_test.go` (3 subtests), kept `parallelTestSlots` bounded at 8 so 60-second synthetic session leases are not starved, and added `parallelTest(t)` to 125 isolated serial tests across 15 `internal/core/*_test.go` files (keeping tests that mutate package globals, call `Setenv`/`Chdir`, rebind listeners, start parallel subtests, drive real tmux sub-second wake loops, rely on tight wall-clock limits, or run 60-second-lease schema-migration/bulk-insert/long-queue fixtures serial). No CI timeout change is included (WDR 004, Decision 3; remains with `#960`).
+- **Three consecutive head runs (final Go test tree `95420dcd`):**
+
+| Run | Command | Elapsed | Budget | Result |
+| --- | --- | ---: | ---: | --- |
+| Sprint base (`3a814413`) | `go test -race -count=1 -timeout 30m ./internal/core` | `1,147.44 s` (`19m 07.4s`) | `< 1,200 s` (`< 20m`) | Baseline |
+| Pre-Chunk-09 (`d4f47960`) | `go test -race -count=1 -timeout 30m -json ./internal/core` | `1,231.54 s` (`20m 31.5s`) | `< 1,200 s` (`< 20m`) | Over budget |
+| Head Run 1 (`95420dcd`) | `go test -race -count=1 -timeout 30m ./internal/core` | `859.28 s` (`14m 19.3s`) | `< 1,200 s` (`< 20m`) | PASS (below both bases) |
+| Head Run 2 (`95420dcd`) | `go test -race -count=1 -timeout 30m ./internal/core` | `893.50 s` (`14m 53.5s`) | `< 1,200 s` (`< 20m`) | PASS (below both bases) |
+| Head Run 3 (`95420dcd`) | `go test -race -count=1 -timeout 30m ./internal/core` | `1,025.30 s` (`17m 05.3s`) | `< 1,200 s` (`< 20m`) | PASS (below both bases) |
