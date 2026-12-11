@@ -767,11 +767,14 @@ waits at least one guard period because earlier tool-call activity is unknown.
 The dashboard **Teams** page (`/dashboard/teams`, #990) lists teams grouped by registered
 repository, showing active sessions, waiting decisions, open work, and the latest tracked sprint.
 Selecting a team opens its live roster, summary tiles, horizontal chunk strip, 5-column Kanban
-board (**Needs decision**, **In progress**, **Next**, **Later**, **Done**), and a read-only
-**Sprint documents** explorer for committed Markdown files under `docs/sprints/` on a selectable
-local branch ref (`develop`, `main`, or any local branch, pinned to one commit per render).
-Live `work_items` attach to sprint chunks only on exact `<sprint>/<NN>` keys (bare or unmatched
-items appear as standalone cards, and `withdrawn` items are never marked Done).
+board (**Needs decision** for waiting decision cards and `blocked` work, **In progress** for
+`active` work, **Next** for `open` and `reported` (`in review`) work, **Later** for unmapped
+chunks, and **Done** for `completed` work or explicitly verified chunks; `withdrawn` items are
+hidden, and **Owner** reflects only the current live claim while unowned proposals show under
+**Proposed**), and a read-only **Sprint documents** explorer for committed Markdown files under
+`docs/sprints/` on a selectable local branch ref (`develop`, `main`, or any local branch, pinned
+to one commit per render). Live `work_items` attach to sprint chunks only on exact `<sprint>/<NN>`
+keys (bare or unmatched items appear as standalone cards).
 
 The dashboard **Settings** page shows and changes the session timing: the registration
 lifetime (default 900 seconds), the renewal interval of `koinon mcp` (default 300 seconds, at

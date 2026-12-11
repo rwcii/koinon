@@ -20,7 +20,8 @@ func initTeamSprintRepo(t *testing.T) string {
 	run := func(args ...string) {
 		t.Helper()
 		cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
-		cmd.Env = append(os.Environ(),
+		cmd.Env = append(CleanGitEnvironment(),
+			"GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null",
 			"GIT_AUTHOR_NAME=Test", "GIT_AUTHOR_EMAIL=test@example.com",
 			"GIT_COMMITTER_NAME=Test", "GIT_COMMITTER_EMAIL=test@example.com",
 		)
@@ -48,7 +49,15 @@ func initTeamSprintRepo(t *testing.T) string {
 	if err := os.WriteFile(filepath.Join(sprintDir, "sprint.md"), []byte(sprintMD), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(sprintDir, "verification.md"), []byte("# Verification\n- Chunk 04: passed on CI\n"), 0o644); err != nil {
+	verificationMD := strings.Join([]string{
+		"# Verification",
+		"- Chunk 02: not verified",
+		"- Chunk 03: abandoned",
+		"- Chunk 04: passed on CI",
+		"- Chunk 05 passed; chunk 02 pending",
+		"",
+	}, "\n")
+	if err := os.WriteFile(filepath.Join(sprintDir, "verification.md"), []byte(verificationMD), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(chunksDir, "01-first.md"), []byte("# Chunk 01\n<script>alert(1)</script>\n"), 0o644); err != nil {
@@ -180,16 +189,16 @@ func TestDashboardTeamsIndexDetailKanbanAndSecurity(t *testing.T) {
 	for _, col := range sel.Columns {
 		colByID[col.ID] = col
 	}
-	if len(colByID["you"].Cards) != 1 || colByID["you"].Cards[0].Tag != "DEMO-WAIT-1" {
-		t.Fatalf("expected waiting card in Needs decision, got %+v", colByID["you"].Cards)
+	if len(colByID["you"].Cards) != 1 || colByID["you"].Cards[0].Tag != "DEMO-WAIT-1" || !strings.HasPrefix(colByID["you"].Cards[0].Href, "/dashboard/decisions?ref=") {
+		t.Fatalf("expected waiting card with ?ref= link in Needs decision, got %+v", colByID["you"].Cards)
 	}
-	if len(colByID["doing"].Cards) != 1 || colByID["doing"].Cards[0].Tag != "Chunk 01" {
-		t.Fatalf("expected matched Chunk 01 in In progress, got %+v", colByID["doing"].Cards)
+	if len(colByID["doing"].Cards) != 1 || colByID["doing"].Cards[0].Tag != "Chunk 01" || colByID["doing"].Cards[0].Owner != caller.Consumer {
+		t.Fatalf("expected matched Chunk 01 with live claim Owner in In progress, got %+v", colByID["doing"].Cards)
 	}
-	if len(colByID["next"].Cards) != 1 || !strings.Contains(colByID["next"].Cards[0].Title, "chunk 02 bare title") {
-		t.Fatalf("expected bare work item as standalone in Next, got %+v", colByID["next"].Cards)
+	if len(colByID["next"].Cards) != 1 || !strings.Contains(colByID["next"].Cards[0].Title, "chunk 02 bare title") || !strings.Contains(colByID["next"].Cards[0].Href, "/dashboard/work?store=") || !strings.Contains(colByID["next"].Cards[0].Href, "&item=") {
+		t.Fatalf("expected bare work item with ?store=&item= link as standalone in Next, got %+v", colByID["next"].Cards)
 	}
-	// Chunks 02 and 03 have no live match or tracked completion -> Later (unmapped).
+	// Chunks 02 and 03 have negative/no tracked completion -> Later (unmapped).
 	if len(colByID["later"].Cards) != 2 {
 		t.Fatalf("expected 2 unmapped chunks in Later, got %+v", colByID["later"].Cards)
 	}
@@ -198,13 +207,16 @@ func TestDashboardTeamsIndexDetailKanbanAndSecurity(t *testing.T) {
 		t.Fatalf("expected Chunk 04 in Done via verification.md, got %+v", colByID["done"].Cards)
 	}
 
-	// 3. Selectable local branch ref shows integration sprint.
+	// 3. Selectable local branch ref shows integration sprint and "no chunks listed" tile note.
 	intData, err := s.dashboardTeams(ctx, url.Values{"repo": {repo}, "ref": {"integration"}})
 	if err != nil {
 		t.Fatalf("integration ref dashboardTeams: %v", err)
 	}
 	if intData.Selected.SelectedSprint != "2026-12-12-integration" {
 		t.Fatalf("expected integration sprint, got %q", intData.Selected.SelectedSprint)
+	}
+	if len(intData.Selected.Summary) == 0 || intData.Selected.Summary[0].Note != "no chunks listed" {
+		t.Fatalf("expected 'no chunks listed' tile note on sprint with no chunk table, got %+v", intData.Selected.Summary)
 	}
 
 	// 4. Security refusals: unregistered repo, invalid ref/flag injection, symlink doc, untracked doc, traversal.

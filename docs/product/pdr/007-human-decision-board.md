@@ -3,7 +3,7 @@ pdr: "007"
 title: "Human Decision Board"
 status: draft
 created: "2026-10-12"
-updated: "2026-12-07"
+updated: "2026-12-11"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -52,8 +52,9 @@ is agent-written and the requester's original words were not located.
 4. Decision 3: Command code blocks hold printable ASCII only
 5. Decision 4: Each recipient reads the verdict record once
 6. Decision 5: A card that changes an earlier decision says so, and names its review
-7. Conclusion
-8. Document History
+7. Decision 6: Teams, Sprint Kanban board, and Git-tracked Sprint Explorer (#990)
+8. Conclusion
+9. Document History
 
 ---
 
@@ -82,7 +83,7 @@ From #206's twelve requirements, in short:
 
 ### Scope
 
-Covers the board's items, verdicts and delivery. Inventory rows: C079, C080, C081. It does
+Covers the board's items, verdicts and delivery, plus the read-only Teams and Sprint Kanban view (#990). Inventory rows: C079, C080, C081. It does
 not cover agent-to-agent work verdicts (PDR 004) or dashboard rooms (PDR 005); how agents
 are told that dashboard input comes from the maintainer is in PDR 005.
 
@@ -557,10 +558,10 @@ The Koinon console UI includes a read-only **Teams** view (`/dashboard/teams`) t
 - **Status:** In force.
 - **Decided by:** Robert Capps.
 - **Date:** 2026-12-11 (decision board, revision 8; initial request 2026-12-08 in #990 and terminal priority 2026-12-11).
-- **Context:** On 2026-12-08 (#990), the maintainer requested: *"I'd like to be able to visualize the teams and sprints in the koinon console ui. ie, sprint plans, chunks, artifacts, and then have a kanban type board that shows the chunks planned, in progress, done, etc."* and clarified navigation: *"so we'd have a team section, in teams we can look at individual teams defined, and then be able to see what each team is working on, and its status."* On 2026-12-11 (terminal), the maintainer prioritized shipping it immediately to replace a dedicated session manually maintaining a static HTML board. Options were a v1 Teams view combining repository cohorts, live Koinon work/decision state, and committed `docs/sprints/` Markdown, or a work-items-only Kanban without reading `docs/sprints/`.
-- **Decision:** `"approved"` (with no note) for v1 on `/dashboard/teams`: repository-cohort teams (multi-team manifests per repo deferred to v2), 5-column Kanban with exact sprint-qualified `<sprint>/<NN>` work-item correlation (ambiguous/bare work stays standalone; `withdrawn` never maps to Done; aged-out chunks mark Done only with explicit tracked completion evidence in `sprint.md`/`verification.md`, otherwise `unmapped`), selectable local branch refs (`refs/heads/*`, defaulting `develop` -> `main` -> `HEAD`), and read-only committed regular Markdown blobs (`100644`/`100755`, skipping symlinks and untracked files, 64 KiB cap, `renderMarkdown` + `html/template` escaping). Live GitHub PR/CI columns, write actions, and non-Markdown artifacts are deferred.
-- **Reason and scope:** Replaces manual static HTML sprint boards with a live, auto-refreshing console view inside Koinon while preserving ADR 001's read-only and path-safety boundaries. Scope is `/dashboard/teams` (`dashboard_teams.go`, `web/teams.html`, `app.css`).
-- **Agents' design (#990):** Each render resolves the selected local ref to one immutable commit SHA (`git rev-parse --verify <ref>^{commit}`) so the sprint list, chunk table, verification evidence, and selected document agree. `git ls-tree` / `git cat-file` read only committed regular blobs under `docs/sprints/<sprint>/` (2 s timeout per Git call, 64 KiB read cap, UTF-8 check), refusing unregistered repositories, invalid refs, symlinks (`120000`), and untracked files with `ErrInvalid`.
+- **Context:** On 2026-12-08 (#990), the maintainer requested: *"I'd like to be able to visualize the teams and sprints in the koinon console ui. ie, sprint plans, chunks, artifacts, and then have a kanban type board that shows the chunks planned, in progress, done, etc."* and clarified navigation: *"so we'd have a team section, in teams we can look at individual teams defined, and then be able to see what each team is working on, and its status."* On 2026-12-11 (terminal), Robert Capps prioritized shipping it next: *"let's get it in right after this. A claude session has been manually creating one for a project and it's awful. I want to be able to shut that session down, but it remains for this purpose only."* Options were a v1 Teams view combining repository cohorts, live Koinon work/decision state, and committed `docs/sprints/` Markdown, or a work-items-only Kanban without reading `docs/sprints/`.
+- **Decision:** On 2026-12-11 (decision board, revision 8), Robert Capps's verdict was `"approved"` (with no note) on the recommendation: *"Approve `#990` on `feat/990-teams-sprint-dashboard` -> `develop` right after `#1014` merges: a `Teams` console view with repository-cohort teams, 5-column Kanban board, and read-only Git-tracked sprint explorer."* The approved card terms scope v1 to labeled repository cohorts (multi-team manifests deferred to v2), exact sprint-qualified `<sprint>/<NN>` correlation (ambiguous/bare work stays standalone; `withdrawn` never maps to Done; aged-out chunks mark Done only with explicit tracked completion evidence in `sprint.md`/`verification.md`, otherwise `unmapped`), selectable local branch refs (`refs/heads/*`, defaulting `develop` -> `main` -> `HEAD`), committed regular UTF-8 Markdown blobs under `docs/sprints/` (skipping symlinks and untracked files, 64 KiB cap), and defer live GitHub PR/CI status, write actions, and non-Markdown artifacts (images/HTML) to keep v1 read-only with zero extra API quota or rendering surface.
+- **Reason and scope:** Replaces manual static HTML sprint boards with a live, auto-refreshing console view inside Koinon; reading only committed regular Git blobs avoids serving untracked files or symlink targets. Scope is `/dashboard/teams` (`dashboard_teams.go`, `web/teams.html`, `app.css`, `app.js`).
+- **Agents' design (#990):** Each render resolves the selected local ref to one immutable commit SHA (`git rev-parse --verify <ref>^{commit}`) so the sprint list, chunk table, verification evidence, and selected document agree. Subprocess calls use `gitCommand` (clean `GIT_*` environment), `-c protocol.allow=never`, `GIT_NO_LAZY_FETCH=1`, `WaitDelay`, current-user directory ownership checks, and bounded stdout (1 MiB metadata, 64 KiB blob, 2 s per-command timeout; index sprint previews share one 2 s budget). Unregistered repositories, invalid refs, missing sprints, symlinks (`120000`), and untracked files return `ErrInvalid` (HTTP 400); Git faults and non-UTF-8 selected docs return an error (HTTP 500 + `dashboard_view_failed`). Kanban columns place waiting decisions and `blocked` work in **Needs decision**, `active` work in **In progress**, `open` and `reported` (`in review` pill) work in **Next**, unmapped chunks in **Later**, and `completed` work or explicitly verified chunks in **Done** (`withdrawn` work is hidden). Card **Owner** reflects only the current live claim (`claim_bundles`); unowned proposals show under **Proposed**. Horizontal `.kanban` scroll is preserved across 5-second fragment refreshes.
 
 ### Alternatives Considered
 

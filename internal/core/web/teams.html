@@ -43,8 +43,6 @@
 {{end}}
 </div>
 
-{{if .GitError}}<p class="notice">{{.GitError}}</p>{{end}}
-
 <section class="team-summary" aria-label="Summary">
 {{range .Summary}}
 <div class="team-tile">
@@ -87,6 +85,7 @@
 {{if .Note}}<p class="kanban-note">{{.Note}}</p>{{end}}
 <dl class="kanban-meta">
 {{if .Owner}}<dt>Owner</dt><dd>{{.Owner}}</dd>{{end}}
+{{if .Proposed}}<dt>Proposed</dt><dd>{{.Proposed}}</dd>{{end}}
 {{if .DependsOn}}<dt>After</dt><dd>{{.DependsOn}}</dd>{{end}}
 {{if .Href}}<dt>Link</dt><dd><a href="{{.Href}}">{{.LinkLabel}}</a></dd>{{end}}
 </dl>

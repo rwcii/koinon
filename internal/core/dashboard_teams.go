@@ -5,26 +5,25 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"io"
 	"net/url"
 	"os"
-	"os/exec"
 	"path"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"sort"
 	"strings"
+	"syscall"
 	"time"
 	"unicode/utf8"
 )
 
 const (
-	sprintDocMaxBytes = 64 * 1024
-	sprintGitTimeout  = 2 * time.Second
-	sprintMaxRefs     = 100
-	sprintMaxDirs     = 64
-	sprintMaxDocs     = 128
+	sprintDocMaxBytes     = 64 * 1024
+	sprintGitMetaMaxBytes = 1 << 20
+	sprintGitTimeout      = 2 * time.Second
+	sprintGitWaitDelay    = 500 * time.Millisecond
 )
 
 // teamsData is the /dashboard/teams view: either the repository-cohort index (Selected == nil)
@@ -71,7 +70,6 @@ type teamDetail struct {
 	SelectedDoc    string
 	DocContent     string
 	DocTruncated   bool
-	GitError       string
 }
 
 type teamNavLink struct {
@@ -108,6 +106,7 @@ type teamKanbanCard struct {
 	Title     string
 	Note      string
 	Owner     string
+	Proposed  string
 	DependsOn string
 	Href      string
 	LinkLabel string
@@ -133,7 +132,7 @@ type teamWorkRow struct {
 	Title            string
 	Lifecycle        string
 	Outcome          string
-	Owner            string
+	Owner            string // current active claim consumer, or ""
 	ProposedAssignee string
 	Blocker          string
 	Checkpoint       string
@@ -187,7 +186,6 @@ func (s *Store) dashboardTeams(ctx context.Context, q url.Values) (teamsData, er
 		return teamsData{}, err
 	}
 
-	// Include repositories that have waiting decisions or work stores even if no active session is currently running.
 	repoSet := map[string]struct{}{}
 	for _, r := range repos {
 		repoSet[r] = struct{}{}
@@ -202,6 +200,22 @@ func (s *Store) dashboardTeams(ctx context.Context, q url.Values) (teamsData, er
 			repoSet[r] = struct{}{}
 		}
 	}
+
+	selectedRepo := strings.TrimSpace(q.Get("repo"))
+	if selectedRepo != "" {
+		if !validRepository(selectedRepo) {
+			return teamsData{}, ErrInvalid
+		}
+		if _, ok := repoSet[selectedRepo]; !ok {
+			return teamsData{}, ErrInvalid
+		}
+		detail, err := s.buildTeamDetail(ctx, selectedRepo, q, membersByRepo[selectedRepo], waitingCardsByRepo[selectedRepo], workByRepo[selectedRepo])
+		if err != nil {
+			return teamsData{}, err
+		}
+		return teamsData{Selected: &detail}, nil
+	}
+
 	allRepos := make([]string, 0, len(repoSet))
 	for r := range repoSet {
 		allRepos = append(allRepos, r)
@@ -214,6 +228,10 @@ func (s *Store) dashboardTeams(ctx context.Context, q url.Values) (teamsData, er
 		return allRepos[i] < allRepos[j]
 	})
 
+	// Share one short Git budget across index sprint previews so slow repos never stall refresh.
+	indexGitCtx, cancel := context.WithTimeout(ctx, sprintGitTimeout)
+	defer cancel()
+
 	summaries := make([]teamSummary, 0, len(allRepos))
 	for _, repo := range allRepos {
 		openWork := 0
@@ -223,11 +241,10 @@ func (s *Store) dashboardTeams(ctx context.Context, q url.Values) (teamsData, er
 			}
 		}
 		activeSprint := ""
-		if gitDir, ok := resolveGitDirForTeam(repo); ok {
-			if refs, err := gitLocalBranches(ctx, gitDir); err == nil {
-				defaultRef := chooseDefaultTeamRef(refs)
-				if commit, err := gitResolveCommit(ctx, gitDir, defaultRef); err == nil {
-					if dirs, err := gitListSprintDirs(ctx, gitDir, commit); err == nil && len(dirs) > 0 {
+		if indexGitCtx.Err() == nil {
+			if gitDir, ok := resolveGitDirForTeam(repo); ok {
+				if _, commit, err := resolveDefaultTeamCommit(indexGitCtx, gitDir); err == nil {
+					if dirs, err := gitListSprintDirs(indexGitCtx, gitDir, commit); err == nil && len(dirs) > 0 {
 						activeSprint = dirs[0]
 					}
 				}
@@ -244,23 +261,7 @@ func (s *Store) dashboardTeams(ctx context.Context, q url.Values) (teamsData, er
 			Members:          membersByRepo[repo],
 		})
 	}
-
-	selectedRepo := strings.TrimSpace(q.Get("repo"))
-	if selectedRepo == "" {
-		return teamsData{Teams: summaries}, nil
-	}
-	if !validRepository(selectedRepo) {
-		return teamsData{}, ErrInvalid
-	}
-	if _, ok := repoSet[selectedRepo]; !ok {
-		return teamsData{}, ErrInvalid
-	}
-
-	detail, err := s.buildTeamDetail(ctx, selectedRepo, q, membersByRepo[selectedRepo], waitingCardsByRepo[selectedRepo], workByRepo[selectedRepo])
-	if err != nil {
-		return teamsData{}, err
-	}
-	return teamsData{Teams: summaries, Selected: &detail}, nil
+	return teamsData{Teams: summaries}, nil
 }
 
 func (s *Store) teamRepositoryCohorts(ctx context.Context) ([]string, map[string][]teamMemberRow, error) {
@@ -315,7 +316,7 @@ func formatTeamContextPct(v *ObservedValue) string {
 	if val < 0 {
 		val = 0
 	}
-	return strings.TrimSpace(itoaInt(val)) + "%"
+	return itoaInt(val) + "%"
 }
 
 func itoaInt(n int) string {
@@ -349,7 +350,7 @@ func (s *Store) teamWaitingDecisions(ctx context.Context) (map[string]int, map[s
 	counts := map[string]int{}
 	cards := map[string][]DecisionSummary{}
 	var after int64
-	for pageNum := 0; pageNum < 2; pageNum++ {
+	for {
 		page, err := decisionPage(ctx, tx, "waiting", nil, decisionRepositoryScope{}, after, 100)
 		if err != nil {
 			return nil, nil, err
@@ -370,10 +371,14 @@ func (s *Store) teamWaitingDecisions(ctx context.Context) (map[string]int, map[s
 }
 
 func (s *Store) teamWorkItems(ctx context.Context) (map[string][]teamWorkRow, error) {
+	nowSec := s.clock()
 	byRepo := map[string][]teamWorkRow{}
-	rows, err := s.db.QueryContext(ctx, `SELECT m.repository,w.work_id,w.title,w.lifecycle,COALESCE(w.outcome,''),COALESCE(w.last_writer,''),COALESCE(w.proposed_assignee,''),w.blocker,w.checkpoint
+	rows, err := s.db.QueryContext(ctx, `SELECT m.repository,w.work_id,w.title,w.lifecycle,COALESCE(w.outcome,''),
+		COALESCE((SELECT b.consumer FROM claim_bundles b WHERE b.store=w.store AND b.work_id=w.work_id AND b.active=1 AND b.expires_at>? LIMIT 1),''),
+		COALESCE(w.proposed_assignee,''),w.blocker,w.checkpoint
 		FROM work_items w JOIN memory_stores m ON m.store_id=w.store
-		WHERE m.repository!='' ORDER BY m.repository,w.work_id LIMIT 500`)
+		WHERE m.repository!='' AND (w.expires_at IS NULL OR w.expires_at>?)
+		ORDER BY m.repository,w.work_id`, nowSec, nowSec)
 	if err != nil {
 		return nil, err
 	}
@@ -387,6 +392,13 @@ func (s *Store) teamWorkItems(ctx context.Context) (map[string][]teamWorkRow, er
 		byRepo[repo] = append(byRepo[repo], w)
 	}
 	return byRepo, rows.Err()
+}
+
+func validTeamRefParam(ref string) bool {
+	if ref == "" || len(ref) > 256 || strings.HasPrefix(ref, "-") || strings.Contains(ref, "..") {
+		return false
+	}
+	return !strings.ContainsAny(ref, "\x00\r\n\t ~^:?*[\\")
 }
 
 func (s *Store) buildTeamDetail(ctx context.Context, repo string, q url.Values, members []teamMemberRow, waitingCards []DecisionSummary, workItems []teamWorkRow) (teamDetail, error) {
@@ -408,102 +420,135 @@ func (s *Store) buildTeamDetail(ctx context.Context, repo string, q url.Values, 
 	if gitDir, ok := resolveGitDirForTeam(repo); ok {
 		refs, err := gitLocalBranches(ctx, gitDir)
 		if err != nil {
-			detail.GitError = "Could not list local Git branches."
-		} else {
-			selectedRef := chooseDefaultTeamRef(refs)
-			if reqRef != "" {
-				if reqRef != "HEAD" && !slices.Contains(refs, reqRef) {
-					return teamDetail{}, ErrInvalid
-				}
-				selectedRef = reqRef
-			}
-			detail.SelectedRef = selectedRef
-			for _, ref := range refs {
-				detail.Refs = append(detail.Refs, teamNavLink{
-					Label:   ref,
-					Value:   ref,
-					Href:    teamHref(repo, ref, "", ""),
-					Current: ref == selectedRef,
-				})
-			}
+			return teamDetail{}, fmt.Errorf("teams git branches: %w", err)
+		}
 
-			// Pin the selected local ref to one immutable commit SHA for this render.
-			commit, err := gitResolveCommit(ctx, gitDir, selectedRef)
+		var selectedRef, commit string
+		if reqRef != "" {
+			if !validTeamRefParam(reqRef) {
+				return teamDetail{}, ErrInvalid
+			}
+			c, exists, err := gitResolveRefChecked(ctx, gitDir, reqRef)
 			if err != nil {
-				detail.GitError = "Selected Git ref has no readable commit."
-			} else {
-				detail.ResolvedCommit = commit
-				if len(commit) > 12 {
-					detail.ResolvedCommit = commit[:12]
-				}
-				sprintDirs, err := gitListSprintDirs(ctx, gitDir, commit)
-				if err == nil && len(sprintDirs) > 0 {
-					selectedSprint := sprintDirs[0]
-					if reqSprint != "" {
-						if !slices.Contains(sprintDirs, reqSprint) {
-							return teamDetail{}, ErrInvalid
-						}
-						selectedSprint = reqSprint
-					}
-					detail.SelectedSprint = selectedSprint
-					for _, dir := range sprintDirs {
-						detail.Sprints = append(detail.Sprints, teamNavLink{
-							Label:   dir,
-							Value:   dir,
-							Href:    teamHref(repo, selectedRef, dir, ""),
-							Current: dir == selectedSprint,
-						})
-					}
-
-					blobs, err := gitListSprintMarkdownBlobs(ctx, gitDir, commit, selectedSprint)
-					if err == nil {
-						blobByPath := make(map[string]sprintBlob, len(blobs))
-						for _, b := range blobs {
-							blobByPath[b.Path] = b
-						}
-						if b, ok := blobByPath["sprint.md"]; ok {
-							if txt, _, err := gitReadBlob(ctx, gitDir, b.OID); err == nil {
-								sprintDocText = txt
-								chunks = parseSprintChunkTable(txt, blobByPath)
-							}
-						}
-						if b, ok := blobByPath["verification.md"]; ok {
-							if txt, _, err := gitReadBlob(ctx, gitDir, b.OID); err == nil {
-								verificationText = txt
-							}
-						}
-						selectedDoc := reqDoc
-						if selectedDoc == "" && len(blobs) > 0 {
-							if _, ok := blobByPath["sprint.md"]; ok {
-								selectedDoc = "sprint.md"
-							} else {
-								selectedDoc = blobs[0].Path
-							}
-						}
-						if selectedDoc != "" {
-							b, ok := blobByPath[selectedDoc]
-							if !ok {
-								return teamDetail{}, ErrInvalid
-							}
-							detail.SelectedDoc = selectedDoc
-							if txt, trunc, err := gitReadBlob(ctx, gitDir, b.OID); err == nil {
-								detail.DocContent = txt
-								detail.DocTruncated = trunc
-							}
-						}
-						for _, b := range blobs {
-							detail.Docs = append(detail.Docs, teamNavLink{
-								Label:   b.Path,
-								Value:   b.Path,
-								Href:    teamHref(repo, selectedRef, selectedSprint, b.Path),
-								Current: b.Path == detail.SelectedDoc,
-							})
-						}
-					}
-				} else if reqSprint != "" {
-					return teamDetail{}, ErrInvalid
-				}
+				return teamDetail{}, fmt.Errorf("teams git resolve ref: %w", err)
 			}
+			if !exists {
+				return teamDetail{}, ErrInvalid
+			}
+			selectedRef, commit = reqRef, c
+		} else {
+			r, c, err := resolveDefaultTeamCommit(ctx, gitDir)
+			if err != nil {
+				// Empty repository with no commits yet is valid; render with no sprints.
+				if !errors.Is(err, errGitNoCommit) {
+					return teamDetail{}, fmt.Errorf("teams git default ref: %w", err)
+				}
+			} else {
+				selectedRef, commit = r, c
+			}
+		}
+
+		detail.SelectedRef = selectedRef
+		for _, ref := range refs {
+			detail.Refs = append(detail.Refs, teamNavLink{
+				Label:   ref,
+				Value:   ref,
+				Href:    teamHref(repo, ref, "", ""),
+				Current: ref == selectedRef,
+			})
+		}
+
+		if commit != "" {
+			detail.ResolvedCommit = commit
+			if len(commit) > 12 {
+				detail.ResolvedCommit = commit[:12]
+			}
+			sprintDirs, err := gitListSprintDirs(ctx, gitDir, commit)
+			if err != nil {
+				return teamDetail{}, fmt.Errorf("teams git sprint dirs: %w", err)
+			}
+			if len(sprintDirs) > 0 {
+				selectedSprint := sprintDirs[0]
+				if reqSprint != "" {
+					found := false
+					for _, dir := range sprintDirs {
+						if dir == reqSprint {
+							found = true
+							break
+						}
+					}
+					if !found {
+						return teamDetail{}, ErrInvalid
+					}
+					selectedSprint = reqSprint
+				}
+				detail.SelectedSprint = selectedSprint
+				for _, dir := range sprintDirs {
+					detail.Sprints = append(detail.Sprints, teamNavLink{
+						Label:   dir,
+						Value:   dir,
+						Href:    teamHref(repo, selectedRef, dir, ""),
+						Current: dir == selectedSprint,
+					})
+				}
+
+				blobs, err := gitListSprintMarkdownBlobs(ctx, gitDir, commit, selectedSprint)
+				if err != nil {
+					return teamDetail{}, fmt.Errorf("teams git sprint docs: %w", err)
+				}
+				blobByPath := make(map[string]sprintBlob, len(blobs))
+				for _, b := range blobs {
+					blobByPath[b.Path] = b
+				}
+				if b, ok := blobByPath["sprint.md"]; ok {
+					txt, _, err := gitReadBlob(ctx, gitDir, b.OID)
+					if err != nil {
+						return teamDetail{}, fmt.Errorf("teams git read sprint.md: %w", err)
+					}
+					sprintDocText = txt
+					chunks = parseSprintChunkTable(txt, blobByPath)
+				}
+				if b, ok := blobByPath["verification.md"]; ok {
+					txt, _, err := gitReadBlob(ctx, gitDir, b.OID)
+					if err != nil {
+						return teamDetail{}, fmt.Errorf("teams git read verification.md: %w", err)
+					}
+					verificationText = txt
+				}
+				selectedDoc := reqDoc
+				if selectedDoc == "" && len(blobs) > 0 {
+					if _, ok := blobByPath["sprint.md"]; ok {
+						selectedDoc = "sprint.md"
+					} else {
+						selectedDoc = blobs[0].Path
+					}
+				}
+				if selectedDoc != "" {
+					b, ok := blobByPath[selectedDoc]
+					if !ok {
+						return teamDetail{}, ErrInvalid
+					}
+					detail.SelectedDoc = selectedDoc
+					txt, trunc, err := gitReadBlob(ctx, gitDir, b.OID)
+					if err != nil {
+						return teamDetail{}, fmt.Errorf("teams git read %s: %w", selectedDoc, err)
+					}
+					detail.DocContent = txt
+					detail.DocTruncated = trunc
+				}
+				for _, b := range blobs {
+					detail.Docs = append(detail.Docs, teamNavLink{
+						Label:   b.Path,
+						Value:   b.Path,
+						Href:    teamHref(repo, selectedRef, selectedSprint, b.Path),
+						Current: b.Path == detail.SelectedDoc,
+					})
+				}
+			} else if reqSprint != "" || reqDoc != "" {
+				return teamDetail{}, ErrInvalid
+			}
+		} else if reqSprint != "" || reqDoc != "" {
+			return teamDetail{}, ErrInvalid
 		}
 	} else if reqRef != "" || reqSprint != "" || reqDoc != "" {
 		return teamDetail{}, ErrInvalid
@@ -526,7 +571,7 @@ func buildKanbanAndSummary(detail *teamDetail, chunks []sprintChunkSpec, sprintD
 			Tag:       dc.Reference,
 			Pill:      "waiting",
 			Title:     dc.Title,
-			Href:      "/dashboard/decisions?card=" + url.QueryEscape(dc.Reference),
+			Href:      "/dashboard/decisions?ref=" + url.QueryEscape(dc.Reference),
 			LinkLabel: "Open card",
 		})
 	}
@@ -571,7 +616,7 @@ func buildKanbanAndSummary(detail *teamDetail, chunks []sprintChunkSpec, sprintD
 			w := pickDominantWork(ws)
 			card.Owner = w.Owner
 			if card.Owner == "" {
-				card.Owner = w.ProposedAssignee
+				card.Proposed = w.ProposedAssignee
 			}
 			switch w.Lifecycle {
 			case "blocked":
@@ -623,17 +668,16 @@ func buildKanbanAndSummary(detail *teamDetail, chunks []sprintChunkSpec, sprintD
 	}
 
 	for _, w := range standaloneWork {
-		owner := w.Owner
-		if owner == "" {
-			owner = w.ProposedAssignee
-		}
 		card := teamKanbanCard{
 			Tag:       w.WorkID,
 			Title:     w.Title,
 			Note:      w.Checkpoint,
-			Owner:     owner,
-			Href:      "/dashboard/work?repo=" + url.QueryEscape(detail.Repository) + "&id=" + url.QueryEscape(w.WorkID),
+			Owner:     w.Owner,
+			Href:      "/dashboard/work?store=" + url.QueryEscape(detail.Repository) + "&item=" + url.QueryEscape(w.WorkID),
 			LinkLabel: "Work item",
+		}
+		if card.Owner == "" {
+			card.Proposed = w.ProposedAssignee
 		}
 		switch w.Lifecycle {
 		case "blocked":
@@ -663,6 +707,9 @@ func buildKanbanAndSummary(detail *teamDetail, chunks []sprintChunkSpec, sprintD
 
 	chunkTileVal := "—"
 	chunkTileNote := "no sprint selected"
+	if detail.SelectedSprint != "" {
+		chunkTileNote = "no chunks listed"
+	}
 	if len(chunks) > 0 {
 		chunkTileVal = itoaInt(doneChunks) + " / " + itoaInt(len(chunks))
 		chunkTileNote = "chunks done"
@@ -734,6 +781,8 @@ func isKeyWordChar(b byte) bool {
 var (
 	chunkLinkRe       = regexp.MustCompile(`^\[([^\]]+)\]\(([^)]+)\)$`)
 	chunkLeadingNumRe = regexp.MustCompile(`^(\d{2,3})\b(?:\s*[:.-]?\s*(.*))?$`)
+	negCompletionRe   = regexp.MustCompile(`(?i)\b(?:not\s+(?:verified|done|merged|passed|complete|shipped)|unverified|pending|abandoned|failed|incomplete|todo|wip|blocked|open)\b`)
+	posCompletionRe   = regexp.MustCompile(`(?i)\b(?:passed|verified|merged|done|complete|completed|shipped)\b`)
 )
 
 func parseSprintChunkTable(md string, blobs map[string]sprintBlob) []sprintChunkSpec {
@@ -838,21 +887,19 @@ func isMarkdownSepRow(cells []string) bool {
 
 func chunkHasTrackedCompletion(c sprintChunkSpec, _, verificationText string) bool {
 	if c.StatusCol != "" {
-		lower := strings.ToLower(c.StatusCol)
-		for _, kw := range []string{"done", "complete", "merged", "shipped"} {
-			if strings.HasPrefix(lower, kw) {
-				return true
-			}
+		if !negCompletionRe.MatchString(c.StatusCol) && posCompletionRe.MatchString(c.StatusCol) {
+			return true
 		}
 	}
 	if verificationText != "" && c.ID != "" {
-		needle := "chunk " + strings.ToLower(c.ID)
+		prefixRe := regexp.MustCompile(`(?i)^(?:[-*+]\s+|\|\s*|#+\s*)?chunk\s+` + regexp.QuoteMeta(c.ID) + `\b(.*)$`)
 		for _, line := range strings.Split(verificationText, "\n") {
-			lower := strings.ToLower(strings.TrimSpace(line))
-			if !strings.Contains(lower, needle) {
+			m := prefixRe.FindStringSubmatch(strings.TrimSpace(line))
+			if m == nil {
 				continue
 			}
-			if strings.Contains(lower, "passed") || strings.Contains(lower, "verified") || strings.Contains(lower, "merged") || strings.Contains(lower, "done") {
+			rest := m[1]
+			if !negCompletionRe.MatchString(rest) && posCompletionRe.MatchString(rest) {
 				return true
 			}
 		}
@@ -860,38 +907,67 @@ func chunkHasTrackedCompletion(c sprintChunkSpec, _, verificationText string) bo
 	return false
 }
 
-// --- Read-only Git helpers (committed regular blobs only; no symlinks or untracked files) ---
+// --- Read-only Git helpers (committed regular blobs only; local objects only, current user owned) ---
+
+var errGitNoCommit = errors.New("no commit")
+
+func gitDirOwnedByCurrentUser(path string) bool {
+	info, err := os.Stat(path)
+	if err != nil || !info.IsDir() {
+		return false
+	}
+	st, ok := info.Sys().(*syscall.Stat_t)
+	if !ok {
+		return true
+	}
+	return st.Uid == uint32(os.Geteuid())
+}
 
 func resolveGitDirForTeam(repo string) (string, bool) {
 	if repo == "" || !validRepository(repo) {
 		return "", false
 	}
-	if info, err := os.Stat(filepath.Join(repo, "HEAD")); err == nil && !info.IsDir() {
+	if info, err := os.Stat(filepath.Join(repo, "HEAD")); err == nil && !info.IsDir() && gitDirOwnedByCurrentUser(repo) {
 		return repo, true
 	}
 	dotGit := filepath.Join(repo, ".git")
-	if info, err := os.Stat(filepath.Join(dotGit, "HEAD")); err == nil && !info.IsDir() {
+	if info, err := os.Stat(filepath.Join(dotGit, "HEAD")); err == nil && !info.IsDir() && gitDirOwnedByCurrentUser(dotGit) {
 		return dotGit, true
 	}
 	return "", false
 }
 
-func runTeamGit(ctx context.Context, gitDir string, args ...string) ([]byte, error) {
+func runTeamGitBounded(ctx context.Context, gitDir string, maxBytes int64, args ...string) ([]byte, bool, error) {
 	tctx, cancel := context.WithTimeout(ctx, sprintGitTimeout)
 	defer cancel()
-	full := append([]string{"--git-dir=" + gitDir}, args...)
-	cmd := exec.CommandContext(tctx, "git", full...)
-	var stdout bytes.Buffer
-	cmd.Stdout = &stdout
-	cmd.Stderr = io.Discard
-	if err := cmd.Run(); err != nil {
-		return nil, err
+	full := append([]string{"-c", "protocol.allow=never", "--git-dir=" + gitDir}, args...)
+	cmd := gitCommand(tctx, full...)
+	cmd.Env = append(cmd.Env, "GIT_NO_LAZY_FETCH=1")
+	cmd.WaitDelay = sprintGitWaitDelay
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return nil, false, err
 	}
-	return stdout.Bytes(), nil
+	if err := cmd.Start(); err != nil {
+		return nil, false, err
+	}
+	raw, readErr := io.ReadAll(io.LimitReader(stdout, maxBytes+1))
+	_ = stdout.Close()
+	waitErr := cmd.Wait()
+	truncated := int64(len(raw)) > maxBytes
+	if truncated {
+		raw = raw[:maxBytes]
+	} else if waitErr != nil {
+		return nil, false, waitErr
+	}
+	if readErr != nil {
+		return nil, false, readErr
+	}
+	return raw, truncated, nil
 }
 
 func gitLocalBranches(ctx context.Context, gitDir string) ([]string, error) {
-	out, err := runTeamGit(ctx, gitDir, "for-each-ref", "--format=%(refname:short)", "refs/heads/")
+	out, _, err := runTeamGitBounded(ctx, gitDir, sprintGitMetaMaxBytes, "for-each-ref", "--format=%(refname:lstrip=2)", "refs/heads/")
 	if err != nil {
 		return nil, err
 	}
@@ -899,43 +975,46 @@ func gitLocalBranches(ctx context.Context, gitDir string) ([]string, error) {
 	for _, line := range strings.Split(string(out), "\n") {
 		if ref := strings.TrimSpace(line); ref != "" {
 			refs = append(refs, ref)
-			if len(refs) >= sprintMaxRefs {
-				break
-			}
 		}
 	}
 	sort.Strings(refs)
 	return refs, nil
 }
 
-func chooseDefaultTeamRef(refs []string) string {
-	if slices.Contains(refs, "develop") {
-		return "develop"
-	}
-	if slices.Contains(refs, "main") {
-		return "main"
-	}
-	return "HEAD"
-}
-
-func gitResolveCommit(ctx context.Context, gitDir, ref string) (string, error) {
+func gitResolveRefChecked(ctx context.Context, gitDir, ref string) (string, bool, error) {
 	target := ref
 	if ref != "HEAD" {
 		target = "refs/heads/" + ref
 	}
-	out, err := runTeamGit(ctx, gitDir, "rev-parse", "--verify", "--quiet", target+"^{commit}")
+	out, _, err := runTeamGitBounded(ctx, gitDir, 256, "rev-parse", "--verify", "--quiet", target+"^{commit}")
 	if err != nil {
-		return "", err
+		if ctx.Err() != nil {
+			return "", false, ctx.Err()
+		}
+		return "", false, nil
 	}
 	commit := strings.TrimSpace(string(out))
 	if len(commit) < 7 {
-		return "", errors.New("invalid commit")
+		return "", false, nil
 	}
-	return commit, nil
+	return commit, true, nil
+}
+
+func resolveDefaultTeamCommit(ctx context.Context, gitDir string) (string, string, error) {
+	for _, candidate := range []string{"develop", "main", "HEAD"} {
+		commit, ok, err := gitResolveRefChecked(ctx, gitDir, candidate)
+		if err != nil {
+			return "", "", err
+		}
+		if ok {
+			return candidate, commit, nil
+		}
+	}
+	return "", "", errGitNoCommit
 }
 
 func gitListSprintDirs(ctx context.Context, gitDir, commit string) ([]string, error) {
-	out, err := runTeamGit(ctx, gitDir, "ls-tree", "-z", commit, "--", "docs/sprints/")
+	out, _, err := runTeamGitBounded(ctx, gitDir, sprintGitMetaMaxBytes, "ls-tree", "-z", commit, "--", "docs/sprints/")
 	if err != nil {
 		return nil, err
 	}
@@ -957,9 +1036,6 @@ func gitListSprintDirs(ctx context.Context, gitDir, commit string) ([]string, er
 			continue
 		}
 		dirs = append(dirs, name)
-		if len(dirs) >= sprintMaxDirs {
-			break
-		}
 	}
 	sort.Slice(dirs, func(i, j int) bool { return dirs[i] > dirs[j] })
 	return dirs, nil
@@ -967,7 +1043,7 @@ func gitListSprintDirs(ctx context.Context, gitDir, commit string) ([]string, er
 
 func gitListSprintMarkdownBlobs(ctx context.Context, gitDir, commit, sprint string) ([]sprintBlob, error) {
 	prefix := "docs/sprints/" + sprint + "/"
-	out, err := runTeamGit(ctx, gitDir, "ls-tree", "-r", "-z", commit, "--", prefix)
+	out, _, err := runTeamGitBounded(ctx, gitDir, sprintGitMetaMaxBytes, "ls-tree", "-r", "-z", commit, "--", prefix)
 	if err != nil {
 		return nil, err
 	}
@@ -993,41 +1069,21 @@ func gitListSprintMarkdownBlobs(ctx context.Context, gitDir, commit, sprint stri
 			continue
 		}
 		blobs = append(blobs, sprintBlob{Path: path.Clean(rel), OID: fields[2]})
-		if len(blobs) >= sprintMaxDocs {
-			break
-		}
 	}
 	sort.Slice(blobs, func(i, j int) bool { return blobs[i].Path < blobs[j].Path })
 	return blobs, nil
 }
 
 func gitReadBlob(ctx context.Context, gitDir, oid string) (string, bool, error) {
-	tctx, cancel := context.WithTimeout(ctx, sprintGitTimeout)
-	defer cancel()
-	cmd := exec.CommandContext(tctx, "git", "--git-dir="+gitDir, "cat-file", "blob", oid)
-	stdout, err := cmd.StdoutPipe()
+	raw, truncated, err := runTeamGitBounded(ctx, gitDir, sprintDocMaxBytes, "cat-file", "blob", oid)
 	if err != nil {
 		return "", false, err
 	}
-	cmd.Stderr = io.Discard
-	if err := cmd.Start(); err != nil {
-		return "", false, err
-	}
-	raw, readErr := io.ReadAll(io.LimitReader(stdout, sprintDocMaxBytes+1))
-	_ = stdout.Close()
-	waitErr := cmd.Wait()
-	truncated := len(raw) > sprintDocMaxBytes
 	if truncated {
-		raw = raw[:sprintDocMaxBytes]
-		// Trim trailing incomplete UTF-8 sequence if cut mid-rune.
-		for len(raw) > 0 && !utf8.Valid(raw) {
+		// Trim at most one incomplete trailing UTF-8 sequence (UTFMax-1 bytes).
+		for trimmed := 0; trimmed < utf8.UTFMax-1 && len(raw) > 0 && !utf8.Valid(raw); trimmed++ {
 			raw = raw[:len(raw)-1]
 		}
-	} else if waitErr != nil {
-		return "", false, waitErr
-	}
-	if readErr != nil {
-		return "", false, readErr
 	}
 	if !utf8.Valid(raw) {
 		return "", false, errors.New("non-utf8 blob")

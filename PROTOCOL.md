@@ -3200,12 +3200,7 @@ from elsewhere. Peer message bodies appear here, escaped, and nowhere else outsi
   exists yet. The daemon checks one secret at a time and compares keys in constant time. A
   match writes the audit record `maintainer_login dashboard accepted`, then starts the same
   session and cookie as a link (303 to the requested dashboard view, else `/dashboard/sessions`); a session is started only after
-  its record is written. Dashboard views include `attention`, `teams` (read-only repository-cohort
-  team index, 5-column Sprint Kanban board correlating waiting decisions, live `work_items` on
-  exact `<sprint>/<NN>` keys, and tracked `sprint.md`/`verification.md` completion evidence, plus
-  a Git-committed regular-blob `.md` explorer under `docs/sprints/` on selectable local
-  `refs/heads/*` pinned to one commit SHA per render, 64 KiB cap; #990, PDR 007 Decision 6),
-  `sessions`, `messages`, `rooms`, `decisions`, `memory`, `work`, `health`, `settings`, and `audit`. A wrong secret is 401 and writes `maintainer_login dashboard refused
+  its record is written. A wrong secret is 401 and writes `maintainer_login dashboard refused
   secret_invalid`; no secret set is 401. The fifth wrong secret in a row starts a wait of 1
   second, and each later wrong secret doubles it, up to 60 seconds; a check during the wait is
   429 with `Retry-After`, computes no key and does not move the wait. A match resets the
@@ -3556,7 +3551,19 @@ from elsewhere. Peer message bodies appear here, escaped, and nowhere else outsi
     `fragment=1` it is 303 to `/dashboard/settings?remote_status=1#remote-access`.
     `GET /dashboard/remote/qr` is a PNG QR of the dashboard URL only (`ORIGIN/dashboard/`),
     404 when remote access is off.
-- **Views.** `attention` (`GET /dashboard/attention`, below), `sessions` (100 per page, with the counts of active, expired and retired
+- **Views.** `attention` (`GET /dashboard/attention`, below), `teams` (`GET /dashboard/teams`, read-only;
+  lists labeled repository cohorts with active session, waiting decision, open work, and latest
+  sprint counts; `repo=REPOSITORY` opens one registered repository's team roster, summary tiles,
+  horizontal chunk strip, 5-column Kanban board — **Needs decision** for waiting decisions and
+  `blocked` work, **In progress** for `active` work, **Next** for `open` and `reported` (`in review`)
+  work, **Later** for unmapped chunks, and **Done** for `completed` work or explicitly verified
+  chunks, hiding `withdrawn` work and showing live claim **Owner** and **Proposed** assignee —
+  and a Git-committed regular-blob `.md` explorer under `docs/sprints/`; optional `ref=BRANCH`
+  selects any local `refs/heads/*` branch, defaulting `develop` -> `main` -> `HEAD` and pinned to
+  one commit SHA per render; `sprint=DIR` and `doc=RELPATH` select a sprint and committed regular
+  UTF-8 `.md` blob up to 64 KiB, refusing unregistered repos, invalid refs, symlinks, and untracked
+  files with 400 and failing Git/UTF-8 faults with 500 + `dashboard_view_failed`; #990, PDR 007
+  Decision 6), `sessions` (100 per page, with the counts of active, expired and retired
   sessions; names, family, repository and working directory, state and times, the
   observations below with their source and time, and the live claims held under the session
   key `FAMILY:ID`; `q=TEXT`, at most 256 bytes, lists only the sessions whose peer name,
