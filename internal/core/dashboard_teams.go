@@ -233,8 +233,7 @@ func (s *Store) dashboardTeams(ctx context.Context, q url.Values) (teamsData, er
 		return allRepos[i] < allRepos[j]
 	})
 
-	// Share one short Git budget across index sprint previews so slow repos never stall refresh.
-	indexGitCtx, cancel := context.WithTimeout(ctx, sprintGitTimeout)
+	indexGitCtx, cancel := context.WithTimeout(ctx, sprintDetailGitTimeout)
 	defer cancel()
 
 	summaries := make([]teamSummary, 0, len(allRepos))
@@ -291,7 +290,7 @@ func (s *Store) teamRepositoryCohorts(ctx context.Context) ([]string, map[string
 		repoSet[sess.Repository] = struct{}{}
 		ctxPct := "—"
 		ev := s.contextEvidence(Key{sess.Family, sess.ID})
-		if ev.UsedPercent != nil || (ev.UsedTokens != nil && ev.LimitTokens != nil) {
+		if ev.Found && now-ev.ConfirmedAt <= observationFreshness["context"].Milliseconds() && (ev.UsedPercent != nil || (ev.UsedTokens != nil && ev.LimitTokens != nil)) {
 			v := &ObservedValue{
 				UsedPercent: ev.UsedPercent,
 				UsedTokens:  ev.UsedTokens,
@@ -311,8 +310,6 @@ func (s *Store) teamRepositoryCohorts(ctx context.Context) ([]string, map[string
 	if err := rows.Err(); err != nil {
 		return nil, nil, err
 	}
-	// Include any repository Koinon has on record (active, expired, or retired sessions, or memory stores)
-	// so idle repositories with committed sprints remain browsable (#990).
 	knownRows, err := s.db.QueryContext(ctx, `SELECT DISTINCT repository FROM sessions WHERE family!='maintainer' AND repository!='' UNION SELECT DISTINCT repository FROM memory_stores WHERE repository!=''`)
 	if err != nil {
 		return nil, nil, err
@@ -574,12 +571,12 @@ func (s *Store) buildTeamDetail(ctx context.Context, repo string, q url.Values, 
 					}
 				}
 				if b, ok := blobByPath["verification.md"]; ok {
-					txt, _, err := gitReadBlob(gitCtx, gitDir, b.OID)
+					txt, trunc, err := gitReadBlob(gitCtx, gitDir, b.OID)
 					if err != nil {
 						if !errors.Is(err, errNonUTF8Blob) || selectedDoc == "verification.md" {
 							return teamDetail{}, fmt.Errorf("teams git read verification.md: %w", err)
 						}
-					} else {
+					} else if !trunc {
 						verificationText = txt
 					}
 				}
@@ -658,7 +655,7 @@ func buildKanbanAndSummary(ctx context.Context, detail *teamDetail, chunks []spr
 		standaloneWork = append(standaloneWork, w)
 	}
 
-	verifiedChunks := parseVerifiedChunks(ctx, verificationText)
+	verifiedPass, verifiedBlock := parseVerifiedChunks(ctx, verificationText)
 	doneChunks := 0
 	for _, c := range chunks {
 		if ctx.Err() != nil {
@@ -757,7 +754,7 @@ func buildKanbanAndSummary(ctx context.Context, detail *teamDetail, chunks []spr
 					}
 				}
 			}
-		} else if chunkHasTrackedCompletion(c, verifiedChunks) {
+		} else if chunkHasTrackedCompletion(c, verifiedPass, verifiedBlock) {
 			card.Col, card.Pill = "done", "done (tracked)"
 			step.Status, step.Class = "Done", "done"
 			doneChunks++
@@ -885,12 +882,11 @@ var (
 	chunkLinkRe           = regexp.MustCompile(`^\[([^\]]+)\]\(([^)]+)\)$`)
 	chunkLeadingNumRe     = regexp.MustCompile(`^(\d{2,3})\b(?:\s*[:.-]?\s*(.*))?$`)
 	statusCaveatRe        = regexp.MustCompile(`(?i)\b(?:not|never|unverified|unfinished|incomplete|pending|awaiting|to\s+be|abandoned|failed|failing|fail|todo|tbd|wip|blocked|open|in\s+progress|partial(?:ly)?|almost|mostly|except|unless|will|should)\b`)
-	verifyInlineChunkRe   = regexp.MustCompile(`(?i)^(?:[-*+]\s+|\|\s*)?chunk\s+(\d{2,3})\s*[:—-]\s*(.+)$`)
+	verifyInlineChunkRe   = regexp.MustCompile(`(?i)^(?:[-*+]\s+)?chunk\s+(\d{2,3})\s*[:—-]\s*(.+)$`)
 	verifyHeadingChunkRe  = regexp.MustCompile(`(?i)^(#+)\s*chunk\s+(\d{2,3})\b`)
 	verifyTableChunkIDRe  = regexp.MustCompile(`(?i)^(?:chunk\s+)?(\d{2,3})\b`)
 	verifyStatusLineRe    = regexp.MustCompile(`(?i)^(?:[-*+]\s*)?(?:status|verdict|result)\s*[:—-]\s*(.+)$`)
-	verifyStandalonePosRe = regexp.MustCompile(`(?i)^(?:[-*+]\s*)?(?:passed|pass|verified|merged|done|complete|completed|shipped)\b`)
-	verifyStandaloneNegRe = regexp.MustCompile(`(?i)^(?:[-*+]\s*)?(?:failed|fail|failing|not|never|no|unverified|unfinished|incomplete|pending|awaiting|to\s+be|needs?|without|abandoned|todo|tbd|wip|blocked|open|in\s+progress|partial(?:ly)?|almost|mostly|will|should)\b`)
+	verifyStandalonePosRe = regexp.MustCompile(`(?i)^(?:passed|pass|verified|merged|done|complete|completed|shipped)\b`)
 )
 
 func parseSprintChunkTable(ctx context.Context, md string, blobs map[string]sprintBlob) []sprintChunkSpec {
@@ -996,32 +992,25 @@ func isMarkdownSepRow(cells []string) bool {
 	return len(cells) > 0
 }
 
-func classifyVerificationStatus(s string) (pass, block bool) {
-	trimmed := strings.TrimSpace(s)
-	if trimmed == "" {
+func classifyExplicitStatus(s string) (pass, block bool) {
+	trimmed := strings.TrimSpace(strings.Trim(strings.TrimSpace(s), "*_`"))
+	if trimmed == "" || trimmed == "-" || trimmed == "—" || strings.EqualFold(trimmed, "n/a") || strings.EqualFold(trimmed, "none") {
 		return false, false
 	}
-	if verifyStandaloneNegRe.MatchString(trimmed) {
-		return false, true
-	}
-	if verifyStandalonePosRe.MatchString(trimmed) {
-		if statusCaveatRe.MatchString(trimmed) {
-			return false, true
-		}
+	if verifyStandalonePosRe.MatchString(trimmed) && !statusCaveatRe.MatchString(trimmed) {
 		return true, false
 	}
-	return false, false
+	return false, true
 }
 
-func parseVerifiedChunks(ctx context.Context, verificationText string) map[string]bool {
-	done := map[string]bool{}
-	if verificationText == "" {
-		return done
-	}
+func parseVerifiedChunks(ctx context.Context, verificationText string) (map[string]bool, map[string]bool) {
 	passed := map[string]bool{}
 	blocked := map[string]bool{}
+	if verificationText == "" {
+		return passed, blocked
+	}
 	recordStatus := func(id, status string) {
-		p, b := classifyVerificationStatus(status)
+		p, b := classifyExplicitStatus(status)
 		if b {
 			blocked[id] = true
 		} else if p {
@@ -1033,11 +1022,25 @@ func parseVerifiedChunks(ctx context.Context, verificationText string) map[strin
 	currentChunkLevel := 0
 	tableChunkCol := -1
 	tableStatusCol := -1
+	inFence := ""
 	for i := 0; i < len(lines); i++ {
 		if ctx.Err() != nil {
-			return done
+			return passed, blocked
 		}
-		line := strings.TrimSpace(lines[i])
+		raw := lines[i]
+		trimmedLeft := strings.TrimLeft(raw, " ")
+		if inFence != "" {
+			if close := strings.TrimSpace(raw); strings.HasPrefix(close, inFence) && strings.Trim(close, inFence[:1]) == "" {
+				inFence = ""
+			}
+			continue
+		}
+		if fence := fenceOf(trimmedLeft); fence != "" && len(raw)-len(trimmedLeft) < 4 {
+			inFence = fence
+			tableChunkCol, tableStatusCol = -1, -1
+			continue
+		}
+		line := strings.TrimSpace(raw)
 		if line == "" {
 			tableChunkCol, tableStatusCol = -1, -1
 			continue
@@ -1091,26 +1094,24 @@ func parseVerifiedChunks(ctx context.Context, verificationText string) map[strin
 		if currentChunk != "" {
 			if m := verifyStatusLineRe.FindStringSubmatch(line); m != nil {
 				recordStatus(currentChunk, m[1])
-			} else {
-				recordStatus(currentChunk, line)
 			}
 		}
 	}
-	for id := range passed {
-		if !blocked[id] {
-			done[id] = true
-		}
-	}
-	return done
+	return passed, blocked
 }
 
-func chunkHasTrackedCompletion(c sprintChunkSpec, verifiedChunks map[string]bool) bool {
+func chunkHasTrackedCompletion(c sprintChunkSpec, verifiedPass, verifiedBlock map[string]bool) bool {
+	hasPass := c.ID != "" && verifiedPass[c.ID]
+	hasBlock := c.ID != "" && verifiedBlock[c.ID]
 	if c.StatusCol != "" {
-		if pass, block := classifyVerificationStatus(c.StatusCol); pass && !block {
-			return true
+		p, b := classifyExplicitStatus(c.StatusCol)
+		if b {
+			hasBlock = true
+		} else if p {
+			hasPass = true
 		}
 	}
-	return c.ID != "" && verifiedChunks[c.ID]
+	return hasPass && !hasBlock
 }
 
 // renderSprintMarkdown renders committed sprint Markdown with headings and pipe tables

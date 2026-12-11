@@ -772,9 +772,10 @@ board (**Needs decision** for waiting decision cards and `blocked` work, **In pr
 chunks, and **Done** for `completed` work or explicitly verified chunks; `withdrawn` items are
 hidden, and **Owner** reflects only the current live claim while unowned proposals show under
 **Proposed**), and a read-only **Sprint documents** explorer for committed Markdown files under
-`docs/sprints/` on a selectable local branch ref (`develop`, `main`, or any local branch, pinned
-to one commit per render). Live `work_items` attach to sprint chunks only on exact `<sprint>/<NN>`
-keys (bare or unmatched items appear as standalone cards).
+`docs/sprints/` on a selectable local branch ref (`develop`, `main`, any local branch, or `HEAD`,
+pinned to one commit per render). Live `work_items` attach to sprint chunks only when an exact
+`<sprint>/<NN>` token appears in the work item's `work_id` or `title` (bare or unmatched items
+appear as standalone cards).
 
 The dashboard **Settings** page shows and changes the session timing: the registration
 lifetime (default 900 seconds), the renewal interval of `koinon mcp` (default 300 seconds, at
