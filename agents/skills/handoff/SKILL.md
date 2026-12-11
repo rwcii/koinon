@@ -141,7 +141,12 @@ running subagents in place.
 A managed cycle pauses only the old turn. Keep judgements in force through the handoff and
 record the work to verify. Their absence is not blocked by any runtime gate (WDR 005,
 Decision 5). A decision waits only if the board holds it. Record the reference, live state and revision,
-and what waits on it. An unavailable board leaves the claim unverified. Keep drafts under
+and what waits on it. An unavailable board leaves the claim unverified. Put the open card
+reference beside each maintainer-waiting step in Blockers and tasks or Next steps; if no card
+exists yet, file it at once (PDR 005, Decision 5; WDR 005, Decision 5), and if filing fails,
+write the handoff with the step marked unfiled and unverified with the reason (verify or file
+any `pending: REF` in `progress.md`, or if unavailable, keep `pending: REF`, unverified, with
+the reason). Keep drafts under
 proposals; direct maintainer instructions keep their own authority.
 
 Name credentials by where they are kept and summarize peer messages. Keep credential

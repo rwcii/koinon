@@ -20,6 +20,7 @@ import (
 // TestDecisionCloseRetryReturnsTheFirstResult: a lost close reply, an edit that reopens the
 // item, then the retry with the same key, which returns the first result.
 func TestDecisionCloseRetryReturnsTheFirstResult(t *testing.T) {
+	parallelTest(t)
 	f := newVerdictFixture(t)
 	s, ctx := f.s, context.Background()
 	mustCreate(t, s, f.peerKey, "R-1", DecisionFields{Title: ptr("Original"), Kind: ptr("decision")})
@@ -170,6 +171,7 @@ func TestDecisionSchema42ReplayReturnsTheFirstResult(t *testing.T) {
 // TestDecisionHiddenCommandBlocksOnlyApprove: a hidden command keeps Approve away, and
 // Decline and Dismiss still archive the item.
 func TestDecisionHiddenCommandBlocksOnlyApprove(t *testing.T) {
+	parallelTest(t)
 	f := newVerdictFixture(t)
 	s := f.s
 	mustCreate(t, s, f.peerKey, "H-1", decisionFields("Decide", "decision"))

@@ -25,6 +25,7 @@ import (
 )
 
 func TestMonitorTeamSubscriptionLifecycle(t *testing.T) {
+	parallelTest(t)
 	f := newPaneWatchFixture(t, "codex")
 	// Clear test override so real MonitorManage team subscriptions drive delivery.
 	f.s.paneWatch.recipientFn = nil
@@ -63,6 +64,7 @@ func TestMonitorTeamSubscriptionLifecycle(t *testing.T) {
 }
 
 func TestClaudePermissionHookAndPaneFallbackCoalesce(t *testing.T) {
+	parallelTest(t)
 	f := newPaneWatchFixture(t, "claude")
 	ctx := context.Background()
 	hook := func() {
@@ -101,6 +103,7 @@ func TestClaudePermissionHookAndPaneFallbackCoalesce(t *testing.T) {
 }
 
 func TestClaudeHookOnlyAlertForcesNextTickCapture(t *testing.T) {
+	parallelTest(t)
 	f := newPaneWatchFixture(t, "claude")
 	ctx := context.Background()
 	// T=0: initial fallback capture succeeds on an idle pane.
@@ -130,6 +133,7 @@ func TestClaudeHookOnlyAlertForcesNextTickCapture(t *testing.T) {
 }
 
 func TestClaudePermissionEventsDistinguishIdenticalPanePrompts(t *testing.T) {
+	parallelTest(t)
 	f := newPaneWatchFixture(t, "claude")
 	ctx := context.Background()
 	f.setScreen("%2", "Do you want to proceed?\n$ git status\n❯ 1. Yes\n  2. No\n")
@@ -146,6 +150,7 @@ func TestClaudePermissionEventsDistinguishIdenticalPanePrompts(t *testing.T) {
 }
 
 func TestPermissionAlertKeepsPromptContentOutOfInbox(t *testing.T) {
+	parallelTest(t)
 	f := newPaneWatchFixture(t, "claude")
 	ctx := context.Background()
 	for _, prompt := range []string{
@@ -169,6 +174,7 @@ func TestPermissionAlertKeepsPromptContentOutOfInbox(t *testing.T) {
 }
 
 func TestMonitorMemberIdleAndContextLimitPush(t *testing.T) {
+	parallelTest(t)
 	f := newPaneWatchFixture(t, "codex")
 	f.s.paneWatch.recipientFn = nil
 	ctx := context.Background()
@@ -224,6 +230,7 @@ func TestMonitorMemberIdleAndContextLimitPush(t *testing.T) {
 }
 
 func TestClaudePermissionHookWithoutTmuxPane(t *testing.T) {
+	parallelTest(t)
 	f := newPaneWatchFixture(t, "claude")
 	ctx := context.Background()
 	// Clear the member's tmux socket and pane to simulate an IDE or plain-terminal Claude session.
@@ -240,6 +247,7 @@ func TestClaudePermissionHookWithoutTmuxPane(t *testing.T) {
 }
 
 func TestMonitorIgnoresRejectedOutOfOrderObservations(t *testing.T) {
+	parallelTest(t)
 	f := newPaneWatchFixture(t, "codex")
 	f.s.paneWatch.recipientFn = nil
 	ctx := context.Background()
@@ -281,6 +289,7 @@ func TestMonitorIgnoresRejectedOutOfOrderObservations(t *testing.T) {
 }
 
 func TestMonitorGitHubPRAndChecksPush(t *testing.T) {
+	parallelTest(t)
 	f := newPaneWatchFixture(t, "codex")
 	ctx := context.Background()
 
@@ -332,6 +341,7 @@ func TestMonitorGitHubPRAndChecksPush(t *testing.T) {
 }
 
 func TestMonitorHookAfterClaudeClearUsesVerifiedHost(t *testing.T) {
+	parallelTest(t)
 	f := newPaneWatchFixture(t, "claude")
 	if _, err := f.s.db.Exec(`UPDATE sessions SET host_pid=4000,host_start=66 WHERE family=? AND id=?`, f.member.Family, f.member.ID); err != nil {
 		t.Fatal(err)
@@ -374,6 +384,7 @@ func TestMonitorHookAfterClaudeClearUsesVerifiedHost(t *testing.T) {
 }
 
 func TestMonitorPRLimitsAndPathValidation(t *testing.T) {
+	parallelTest(t)
 	f := newPaneWatchFixture(t, "codex")
 	ctx := context.Background()
 	request := MonitorRequest{Caller: f.coord, Action: "start", Kind: "pr", Repo: "rwcii/koinon", PR: 1}
@@ -408,6 +419,7 @@ func TestMonitorPRLimitsAndPathValidation(t *testing.T) {
 }
 
 func TestMonitorPRSharedTargetFetchesOncePerTickAndFansOut(t *testing.T) {
+	parallelTest(t)
 	f := newPaneWatchFixture(t, "codex")
 	ctx := context.Background()
 	for _, caller := range []Key{f.coord, f.other} {
@@ -467,6 +479,7 @@ func TestMonitorPRSharedTargetFetchesOncePerTickAndFansOut(t *testing.T) {
 }
 
 func TestMonitorReadGitHubCheckPagesUsesFixedText(t *testing.T) {
+	parallelTest(t)
 	sha := strings.Repeat("a", 40)
 	head := sha
 	mergeable := "unknown"
@@ -505,6 +518,7 @@ func TestMonitorReadGitHubCheckPagesUsesFixedText(t *testing.T) {
 }
 
 func TestMonitorRetriesFailedAlerts(t *testing.T) {
+	parallelTest(t)
 	f := newPaneWatchFixture(t, "claude")
 	ctx := context.Background()
 	var snap prSnapshot
@@ -551,6 +565,7 @@ func TestMonitorRetriesFailedAlerts(t *testing.T) {
 }
 
 func TestMonitorContextLimitUsesModelThreshold(t *testing.T) {
+	parallelTest(t)
 	f := newPaneWatchFixture(t, "claude")
 	ctx := context.Background()
 	const model = "claude-fixture"
@@ -573,6 +588,7 @@ func TestMonitorContextLimitUsesModelThreshold(t *testing.T) {
 }
 
 func TestMonitorTeamMultipleCoordinators(t *testing.T) {
+	parallelTest(t)
 	f := newPaneWatchFixture(t, "claude")
 	f.s.paneWatch.recipientFn = nil
 	ctx := context.Background()
@@ -635,6 +651,7 @@ func TestMonitorTeamMultipleCoordinators(t *testing.T) {
 }
 
 func TestMonitorContextLimitUsesPercentExclusively(t *testing.T) {
+	parallelTest(t)
 	f := newPaneWatchFixture(t, "claude")
 	ctx := context.Background()
 	if err := f.s.SetContextPolicy(roomCtx("context-family-settings"), "claude", ContextObserve, 40); err != nil {
@@ -683,6 +700,7 @@ func TestMonitorContextLimitUsesPercentExclusively(t *testing.T) {
 }
 
 func TestMonitorSubscriptionsSurviveDaemonRestart(t *testing.T) {
+	parallelTest(t)
 	ctx := context.Background()
 	root := filepath.Join(t.TempDir(), "state")
 	repo := t.TempDir()
@@ -692,6 +710,7 @@ func TestMonitorSubscriptionsSurviveDaemonRestart(t *testing.T) {
 
 	// Part 1: Verify Daemon Start restores persisted active team subscriptions across restart
 	// and prunes retired sessions.
+	seedState(t, root)
 	d1, err := Start(Config{StateDir: root, Listen: []string{"127.0.0.1:0"}})
 	if err != nil {
 		t.Fatalf("start d1: %v", err)
@@ -822,6 +841,7 @@ func TestMonitorSubscriptionsSurviveDaemonRestart(t *testing.T) {
 }
 
 func TestMonitorPRFetchErrorDeduplicatedAndResetsOnSuccess(t *testing.T) {
+	parallelTest(t)
 	f := newPaneWatchFixture(t, "codex")
 	ctx := context.Background()
 
@@ -877,6 +897,7 @@ func TestMonitorPRFetchErrorDeduplicatedAndResetsOnSuccess(t *testing.T) {
 }
 
 func TestMonitorConcurrentWriteFailureDoesNotAcknowledgeStopOrStart(t *testing.T) {
+	parallelTest(t)
 	f := newPaneWatchFixture(t, "codex")
 	ctx := context.Background()
 
@@ -957,8 +978,10 @@ func TestMonitorConcurrentWriteFailureDoesNotAcknowledgeStopOrStart(t *testing.T
 }
 
 func TestStartContinuesWhenMonitorRestoreWriteFails(t *testing.T) {
+	parallelTest(t)
 	ctx := context.Background()
 	root := filepath.Join(t.TempDir(), "state")
+	seedState(t, root)
 	repo := t.TempDir()
 	if out, err := exec.Command("git", "init", "-q", repo).CombinedOutput(); err != nil {
 		t.Fatalf("git init: %v: %s", err, out)
@@ -1066,8 +1089,10 @@ func TestStartContinuesWhenMonitorRestoreWriteFails(t *testing.T) {
 }
 
 func TestFailedMonitorRestorePreservesActiveSubscriptions(t *testing.T) {
+	parallelTest(t)
 	ctx := context.Background()
 	root := filepath.Join(t.TempDir(), "state")
+	seedState(t, root)
 	repo := t.TempDir()
 	if out, err := exec.Command("git", "init", "-q", repo).CombinedOutput(); err != nil {
 		t.Fatalf("git init: %v: %s", err, out)
@@ -1229,6 +1254,7 @@ func TestFailedMonitorRestorePreservesActiveSubscriptions(t *testing.T) {
 }
 
 func TestCorruptMonitorRowDoesNotBlockRegisterOrDelete(t *testing.T) {
+	parallelTest(t)
 	ctx := context.Background()
 	root := t.TempDir()
 	repo := t.TempDir()
@@ -1276,7 +1302,9 @@ func TestCorruptMonitorRowDoesNotBlockRegisterOrDelete(t *testing.T) {
 }
 
 func TestStartRefusesUnsupportedCatalog(t *testing.T) {
+	parallelTest(t)
 	root := filepath.Join(t.TempDir(), "state")
+	seedState(t, root)
 	d, err := Start(Config{StateDir: root, Listen: []string{"127.0.0.1:0"}})
 	if err != nil {
 		t.Fatalf("start: %v", err)
@@ -1351,8 +1379,9 @@ func TestStartFailureReleasesLockAndStore(t *testing.T) {
 }
 
 func TestMonitorExpiredAndRetiredReregisterDoesNotReviveSubscriptions(t *testing.T) {
+	parallelTest(t)
 	ctx := context.Background()
-	root := t.TempDir()
+	root := filepath.Join(t.TempDir(), "state")
 	repo1, repo2 := t.TempDir(), t.TempDir()
 	for _, dir := range []string{repo1, repo2} {
 		if out, err := exec.Command("git", "init", "-q", dir).CombinedOutput(); err != nil {
@@ -1361,6 +1390,7 @@ func TestMonitorExpiredAndRetiredReregisterDoesNotReviveSubscriptions(t *testing
 	}
 
 	clock := time.Date(2026, 12, 5, 4, 0, 0, 0, time.UTC)
+	seedState(t, root)
 	s, err := openStore(root)
 	if err != nil {
 		t.Fatalf("open store: %v", err)
@@ -1535,8 +1565,10 @@ func TestMonitorExpiredAndRetiredReregisterDoesNotReviveSubscriptions(t *testing
 }
 
 func TestBlockedStorageRefusesMonitorWriteAndList(t *testing.T) {
+	parallelTest(t)
 	ctx := context.Background()
-	root := t.TempDir()
+	root := filepath.Join(t.TempDir(), "state")
+	seedState(t, root)
 	repo := t.TempDir()
 	if out, err := exec.Command("git", "init", "-q", repo).CombinedOutput(); err != nil {
 		t.Fatalf("git init: %v: %s", err, out)
@@ -1585,6 +1617,7 @@ func TestBlockedStorageRefusesMonitorWriteAndList(t *testing.T) {
 }
 
 func TestTerminalPRWriteFailureDoesNotRenotify(t *testing.T) {
+	parallelTest(t)
 	f := newPaneWatchFixture(t, "codex")
 	ctx := context.Background()
 	f.s.monitor.fetchPR = func(context.Context, string, int) (prSnapshot, error) {
@@ -1682,12 +1715,9 @@ func memberIdleAlerts(t *testing.T, s *Store, caller Key) []Message {
 }
 
 func TestTeamMonitorMembersAndIdleRate(t *testing.T) {
+	parallelTest(t)
 	ctx := context.Background()
-	s, err := openStore(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = s.Close() })
+	s, _ := testStore(t)
 	now := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
 	s.now = func() time.Time { return now }
 	repo := testRepo(t)
@@ -1776,8 +1806,10 @@ func TestTeamMonitorMembersAndIdleRate(t *testing.T) {
 }
 
 func TestMonitorResetInvalidSubscriptionRow(t *testing.T) {
+	parallelTest(t)
 	ctx := context.Background()
-	root := t.TempDir()
+	root := filepath.Join(t.TempDir(), "state")
+	seedState(t, root)
 	s, err := openStore(root)
 	if err != nil {
 		t.Fatal(err)
@@ -1884,12 +1916,9 @@ func TestMonitorResetInvalidSubscriptionRow(t *testing.T) {
 }
 
 func TestMemberIdleOverlapSendsOnce(t *testing.T) {
+	parallelTest(t)
 	ctx := context.Background()
-	s, err := openStore(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = s.Close() })
+	s, _ := testStore(t)
 	now := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
 	s.now = func() time.Time { return now }
 	repo := testRepo(t)
@@ -1938,8 +1967,10 @@ func TestMemberIdleOverlapSendsOnce(t *testing.T) {
 }
 
 func TestMemberIdleBoundSurvivesRestart(t *testing.T) {
+	parallelTest(t)
 	ctx := context.Background()
-	root := t.TempDir()
+	root := filepath.Join(t.TempDir(), "state")
+	seedState(t, root)
 	s, err := openStore(root)
 	if err != nil {
 		t.Fatal(err)
@@ -1996,8 +2027,10 @@ func TestMemberIdleBoundSurvivesRestart(t *testing.T) {
 }
 
 func TestMemberIdleBoundSurvivesSubscriptionPrune(t *testing.T) {
+	parallelTest(t)
 	ctx := context.Background()
-	root := t.TempDir()
+	root := filepath.Join(t.TempDir(), "state")
+	seedState(t, root)
 	s, err := openStore(root)
 	if err != nil {
 		t.Fatal(err)
@@ -2073,8 +2106,10 @@ func TestMemberIdleBoundSurvivesSubscriptionPrune(t *testing.T) {
 }
 
 func TestMemberIdleBoundWriteRollsBackAndReopenRetries(t *testing.T) {
+	parallelTest(t)
 	ctx := context.Background()
-	root := t.TempDir()
+	root := filepath.Join(t.TempDir(), "state")
+	seedState(t, root)
 	s, err := openStore(root)
 	if err != nil {
 		t.Fatal(err)
@@ -2151,12 +2186,9 @@ func TestMemberIdleBoundWriteRollsBackAndReopenRetries(t *testing.T) {
 }
 
 func TestReusedPeerNameDoesNotMatchStoredSession(t *testing.T) {
+	parallelTest(t)
 	ctx := context.Background()
-	s, err := openStore(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = s.Close() })
+	s, _ := testStore(t)
 	now := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
 	s.now = func() time.Time { return now }
 	repo := testRepo(t)
@@ -2202,12 +2234,9 @@ func TestReusedPeerNameDoesNotMatchStoredSession(t *testing.T) {
 }
 
 func TestLegacyMonitorRowFillsLaunchCohort(t *testing.T) {
+	parallelTest(t)
 	ctx := context.Background()
-	s, err := openStore(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = s.Close() })
+	s, _ := testStore(t)
 	now := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
 	s.now = func() time.Time { return now }
 	repo := testRepo(t)
@@ -2266,12 +2295,9 @@ func TestLegacyMonitorRowFillsLaunchCohort(t *testing.T) {
 }
 
 func TestEmptyMemberListWatchesNobody(t *testing.T) {
+	parallelTest(t)
 	ctx := context.Background()
-	s, err := openStore(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = s.Close() })
+	s, _ := testStore(t)
 	now := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
 	s.now = func() time.Time { return now }
 	repo := testRepo(t)
@@ -2317,12 +2343,9 @@ func TestEmptyMemberListWatchesNobody(t *testing.T) {
 }
 
 func TestTeamMonitorNamesSubagent(t *testing.T) {
+	parallelTest(t)
 	ctx := context.Background()
-	s, err := openStore(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = s.Close() })
+	s, _ := testStore(t)
 	now := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
 	s.now = func() time.Time { return now }
 	repo := testRepo(t)
@@ -2360,8 +2383,10 @@ func TestTeamMonitorNamesSubagent(t *testing.T) {
 }
 
 func TestLegacyFillErrorKeepsOtherSubscriptions(t *testing.T) {
+	parallelTest(t)
 	ctx := context.Background()
-	root := t.TempDir()
+	root := filepath.Join(t.TempDir(), "state")
+	seedState(t, root)
 	s, err := openStore(root)
 	if err != nil {
 		t.Fatal(err)
@@ -2511,7 +2536,8 @@ func removeLegacyFillView(t *testing.T, s *Store) {
 
 func TestLegacyFillCancelLeavesTheRow(t *testing.T) {
 	ctx := context.Background()
-	root := t.TempDir()
+	root := filepath.Join(t.TempDir(), "state")
+	seedState(t, root)
 	s, err := openStore(root)
 	if err != nil {
 		t.Fatal(err)
@@ -2626,12 +2652,9 @@ func TestLegacyFillCancelLeavesTheRow(t *testing.T) {
 }
 
 func TestStoredAddressFollowsItsHolder(t *testing.T) {
+	parallelTest(t)
 	ctx := context.Background()
-	s, err := openStore(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = s.Close() })
+	s, _ := testStore(t)
 	now := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
 	s.now = func() time.Time { return now }
 	repo := testRepo(t)
@@ -2689,12 +2712,9 @@ func TestStoredAddressFollowsItsHolder(t *testing.T) {
 }
 
 func TestCohortAddressFollowsItsHolder(t *testing.T) {
+	parallelTest(t)
 	ctx := context.Background()
-	s, err := openStore(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = s.Close() })
+	s, _ := testStore(t)
 	now := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
 	s.now = func() time.Time { return now }
 	repo := testRepo(t)
@@ -2771,12 +2791,9 @@ func TestCohortAddressFollowsItsHolder(t *testing.T) {
 }
 
 func TestMovedRepositoryAddressStaysOffTheRoster(t *testing.T) {
+	parallelTest(t)
 	ctx := context.Background()
-	s, err := openStore(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = s.Close() })
+	s, _ := testStore(t)
 	now := time.Date(2026, 12, 7, 3, 0, 0, 0, time.UTC)
 	s.now = func() time.Time { return now }
 	left := testRepo(t)
@@ -2893,8 +2910,10 @@ func TestMovedRepositoryAddressStaysOffTheRoster(t *testing.T) {
 }
 
 func TestFutureIdleBoundDoesNotSuppress(t *testing.T) {
+	parallelTest(t)
 	ctx := context.Background()
-	root := t.TempDir()
+	root := filepath.Join(t.TempDir(), "state")
+	seedState(t, root)
 	s, err := openStore(root)
 	if err != nil {
 		t.Fatal(err)
@@ -2965,12 +2984,9 @@ func TestFutureIdleBoundDoesNotSuppress(t *testing.T) {
 }
 
 func TestEarlierIdleNowKeepsNewerBound(t *testing.T) {
+	parallelTest(t)
 	ctx := context.Background()
-	s, err := openStore(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = s.Close() })
+	s, _ := testStore(t)
 	later := time.Date(2026, 12, 6, 12, 0, 1, 0, time.UTC)
 	earlier := later.Add(-time.Second)
 	now := later
@@ -2994,12 +3010,9 @@ func TestEarlierIdleNowKeepsNewerBound(t *testing.T) {
 }
 
 func TestMonitorSelectableAlertKindsAndCrossRepoMembers(t *testing.T) {
+	parallelTest(t)
 	ctx := context.Background()
-	s, err := openStore(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = s.Close() })
+	s, _ := testStore(t)
 	now := time.Date(2026, 12, 8, 21, 0, 0, 0, time.UTC)
 	s.now = func() time.Time { return now }
 

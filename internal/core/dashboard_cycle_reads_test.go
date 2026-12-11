@@ -63,6 +63,7 @@ func countDashboardCycleQueries(t *testing.T, s *Store) *atomic.Int64 {
 }
 
 func TestDashboardSessionCycleReadsAreBatched(t *testing.T) {
+	parallelTest(t)
 	s, _ := testStore(t)
 	ctx := context.Background()
 	const prefix = "synthetic-cycle-page"

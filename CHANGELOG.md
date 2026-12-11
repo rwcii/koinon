@@ -5,6 +5,104 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+## 2026-12-11 — Chunk 09 test speed, feedback survey opt-outs, and Codex/Grok fixes
+
+v0.13.12 completes the unattended-agents sprint (Chunk 09, #905), turns off official Claude
+Code and Antigravity CLI interactive feedback surveys in `koinon setup` / `koinon install`
+(#1011), keeps Grok managed-cycle Enable across unverified `/new` menus (#999), recognizes
+Codex 0.174.0+ composer border rules (#976, part of #1000), and aligns handoff maintainer-wait board
+references and decision-record review rules (#994, #995). The store stays on schema 43.
+
+- `koinon setup` and `koinon install` (including automatic completion for already-configured
+  families without re-enabling a declined status line) turn off each family's dedicated
+  official interactive feedback survey: Claude Code sets `CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY`
+  to `"1"` in `settings.json` `env`, and Antigravity sets `showFeedbackSurvey` to false (when
+  the `antigravity-cli` directory exists). Grok (whose `[features] feedback` gates manual
+  `/feedback` and `send_feedback`), Codex, OpenCode, and DeepSeek have no dedicated
+  session-survey opt-out and are left unchanged. `koinon install --plan` emits reason
+  `survey_opt_out_needed` when a configured Claude or agy family still needs that opt-out and
+  reports survey-only inspection errors in advisory `survey_notes` (when the shared settings
+  file cannot be read for an active status line, the status-line check still stops the plan
+  with `agent_unreadable`). `koinon doctor` reports each family's opt-out state (`set`/`not
+  set`/`not available`/`error`; JSON `opt_out_set`/`opt_out_needed`/`no_opt_out`/`error`) and
+  still passes when an opt-out is absent. `koinon uninstall` leaves the opt-out in place,
+  matching `autoCompactWindow` (#1011, PDR 003 Decision 7).
+- Reduced `internal/core` `-race` test runtime below both the 20-minute budget and the
+  sprint-start baseline (Chunk 09 of the unattended-agents sprint, #905): moved one-time
+  migrated SQLite template database creation into `TestMain` (`internal/core/testmain_test.go`),
+  seeded unseeded `openStore`/`Start` fixtures in `pane_watch_test.go`, `monitor_test.go`,
+  `idle_work_test.go`, and `update_notice_test.go` from that template, and parallelized 125
+  isolated serial tests through the bounded `parallelTest` helper (three consecutive
+  `go test -race -count=1` runs finished in 14m 19s to 17m 05s, down from 19m 07s at sprint
+  start `3a814413` and 20m 32s on pre-Chunk-09 `develop`; CI timeouts are unchanged per
+  WDR 004 Decision 3).
+- A Grok managed cycle waits up to 10 seconds, instead of 3, to read back each key, including
+  the `/new` menu, the new-session notice, the pickup and an erase. It releases the wake lock
+  between those reads, so another session's register or acknowledgement is not held for the
+  whole wait. When `/new` is erased before Enter because that menu was not read back, the cycle
+  returns to ready and keeps Enable for the rest of that ready stage, with reason
+  `new_menu_unverified`, instead of ending uncertain as `pickup_entry_unverified`. While the
+  pane stays idle it does not type `/new` again. A native dialog during that wait leaves it,
+  and a later idle look can type `/new` again. That stage's deadline ends
+  `ready_timeout.new_menu_unverified` and then turns Enable off. A draft asks for a new
+  handoff. A pickup menu miss stays `pickup_entry_unverified`. A `/new` that was submitted and
+  whose new-session notice is not read back stays uncertain. If the cycle ends during a
+  read-back, Koinon still erases the `/new` or `/koinon-pickup` it typed only while the composer
+  shows exactly that text, the host proof passes, and the screen positively shows the session
+  notice for the session the text was typed into: the successor during pickup, otherwise the
+  session being cleared. A notice for another session, or a screen with no session notice, leaves
+  that draft. A capture that
+  finishes after the wait is not a receipt. A Grok dashboard dialog answer keeps the wake
+  lock and waits at most 3 seconds to read the dialog gone, so the request stays inside the
+  write timeout. Other families keep their own dialog waits.
+  (#999, PDR 006 Decision 6).
+- Updated `skill.handoff` and `skill.pickup` so maintainer-waiting steps carry their open
+  decision-board card reference (filing a missing card at once with an unavailable-board
+  fallback, and on pickup—treating unreferenced-wait reconciliation as `resumed_next_turn`
+  ready work and checking after recovering remaining `waiting`/`in_progress`/`returned`
+  pages—reusing any existing matching card (and saving its reference) or saving a pending
+  reference in `progress.md` before filing a verified still-unanswered maintainer wait once
+  (filing an absent pending reference on retry rather than stranding it, including pre-upgrade
+  snapshots), while reporting unexpectedly missing filed cards, withdrawn, or decided cards
+  as differences and never refiling decided or withdrawn cards; trimmed `skill.pickup`
+  phrasing and JSON whitespace to stay under 8 KiB; #995, WDR 005 Decisions 2 and 5).
+- Updated `skill.source-review` and WDR 001 Decision 6 so a complete repository decision
+  record counts as its own verifiable source without requiring a local card reference or
+  verdict ID, and restated the PDR 005 Decision 3 card-revision verdict rule (editing card
+  text or commands creates a new revision requiring its own verdict) in the verdict record
+  instruction (`decision_get`, `decision_pending`, verdict messages) and `koinon guide`
+  (decisions section) (#994, WDR 001 Decisions 6–7, PDR 005 Decision 3).
+- Codex screen parsing (shared by pane wakes, native `/compact`, and the team pane
+  watcher) now recognizes Codex CLI 0.174.0+ flush-left horizontal `─` border rules framing
+  the composer (requiring a top rule directly above `›` before treating a flush-left bottom
+  rule as a footer separator) rather than counting them as non-empty composer text (#976,
+  part of #1000, PDR 002 Decision 1).
+
+To upgrade from v0.13.11:
+
+1. Stop the daemon and make a [private schema 43 backup](docs/INSTALL.md#back-up-the-schema-in-use-before-upgrading)
+   of the entire state directory while it is stopped.
+2. With Homebrew, run `brew update` and `brew upgrade koinon`. If a service manager runs
+   your downloaded binary, run [the new binary's install command](docs/INSTALL.md#upgrade-the-go-runtime)
+   with the same prefix and state directory. For a manually managed daemon, use the new
+   binary with your existing startup command in the next step.
+3. Start the new daemon. After a Homebrew upgrade, run `koinon install` for a user service
+   or `$(brew --prefix)/bin/koinon install --system` for a macOS system service. Repeat
+   the existing installation options, including any custom `--prefix` or `--state-dir`.
+   `koinon install` completes missing official feedback survey opt-outs for configured
+   Claude Code and Antigravity CLI setups without re-enabling a declined status line (#1011).
+4. Run `koinon status` and confirm v0.13.12 and schema 43. Run `koinon install --plan` to
+   check for remaining setup steps and `koinon doctor` to verify feedback survey opt-out
+   states. Use the same state directory if it is customized.
+
+Upgrade notes:
+
+- v0.13.12 keeps schema 43. To roll back to v0.13.11, follow the
+  [restore steps](docs/INSTALL.md#restore-the-pre-upgrade-backup) with the schema 43 backup.
+- The restart ends local dashboard logins. Log in again with the Koinon password or run
+  `koinon dashboard` for a one-time link. Remote sign-ins keep the rest of their fixed
+  48-hour window.
+
 ## 2026-12-10 — Daemon CPU, token-load budgets, monitor flexibility, and Grok 2.0.15+ identity
 
 v0.13.11 delivers Chunks 07–08 of the unattended-agents sprint alongside push-monitor

@@ -818,8 +818,12 @@ The controller wakes immediately from its 60-second idle wait on context-cycle w
 while any cycle is active or after a step error, falls back to every 60 seconds when idle, and
 trims finished cycles every 5 minutes (the wake loop likewise wakes immediately on message
 writes, runs every 1 second while unhandled wakes are pending or after an error, and falls
-back to every 60 seconds when idle; #959). Each external input holds the wake lock and is preceded
-by its recorded intent: on a fresh idle inspection a `ready` cycle records `clear_intent`,
+back to every 60 seconds when idle; #959). Each external input is preceded by its recorded
+intent and holds the wake lock, except that a Grok cycle step's read-back releases that lock
+between pane reads so its 10 second wait stays inside the API write timeout (PDR 006 Decision 6,
+#999). A dashboard dialog answer keeps the lock. Only a Grok dialog answer bounds that
+read-back, at 3 seconds, because its own wait is otherwise 10 seconds. On a
+fresh idle inspection a `ready` cycle records `clear_intent`,
 clears and records `clear_received`; a proven new epoch in the same host and pane gives
 `reset_verified`; an idle inspection then records `pickup_intent`, enters pickup and records
 `waiting_pickup`. Right before the pickup input the adapter must read the proven new epoch
@@ -850,14 +854,17 @@ typed request with the new revision in the session's inbox; `waiting_ready` does
 pane, so its wake goes out. The codes are `status_busy` (a turn in progress), `status_waiting`
 (a native wait), `status_unknown`, `input_not_empty` (a draft), `input_line_not_found`,
 `turn_running` and `turn_not_ended` (Codex), `transcript_unread` (#592), or
-`pane_not_ready`. `history_unread` (a record that could not be read back to the ready report)
-and `input_queued` (input that the session accepted and has not started, such as Grok's queue or
-DeepSeek's inbox) wait without a new request; their timeout ends the cycle (#593; for `agy`
-`ready_timeout.history_unread` Enable retention, see below, #897). A `ready`
+`pane_not_ready`. `history_unread` (a record that could not be read back to the ready report),
+`input_queued` (input that the session accepted and has not started, such as Grok's queue or
+DeepSeek's inbox) and `new_menu_unverified` (a Grok `/new` erased before Enter because its menu
+row was not read back, #999, PDR 006 Decision 6) wait without a new request; their timeout ends
+the cycle (#593; for `agy` `ready_timeout.history_unread` Enable retention, see below, #897).
+`ready_timeout.new_menu_unverified` fails the ready stage and turns Enable off. A `ready`
 stage that sees `subagent_after_ready` (Claude, #456) or `turn_after_ready` (every family:
 Claude and Codex, #592; agy, Grok, OpenCode and DeepSeek, #593) asks again at once, the same
-way. An input refused before it was made, for a turn, unread history or queued input, returns
-the cycle to `ready` with that code as its reason; the report and its time stay. A repeat refused because the
+way. An input refused before it was made, for a turn, unread history, queued input or a Grok
+`/new` whose menu was not read back, returns the cycle to `ready` with that code as its reason;
+the report and its time stay. A repeat refused because the
 cycle changed, its Enable or pin ended, or the store is full ends the cycle as a timeout; the
 lifetime, the event limit (`event_limit`) and the page credit end repeated requests. A `ready`
 stage whose pane could not be read or proven, and a `bootstrap_verified` or `reset_verified`
@@ -1227,6 +1234,27 @@ runs. A queue that shows when the clear would type `/new` refuses it with
 nothing typed; the clear reads the queue and the log again after the Enter's proof and fence,
 right before the key, and a queue or a turn found then erases the typed `/new`. Both return the
 cycle to `ready`.
+
+Each Grok read-back after a cycle key waits 10 seconds (PDR 006 Decision 6, #999): the `/new`
+menu, the new-session notice, the pickup menu and its receipt, and an erase. Between those
+reads the cycle releases the wake lock. The next key still waits for its fence. If the cycle
+ends during the wait, the typed text is still erased only when the composer shows exactly it,
+the host proof passes, and the screen positively shows the session notice for the session the
+text was typed into: the successor during pickup, otherwise the session being cleared. A notice
+for another session, or a screen with no session notice, leaves that draft. A capture that
+finishes after the wait is not a receipt. When `/new` is typed and the menu row `Start a new session` is not read
+back, the adapter erases `/new` before Enter. The cycle returns to `ready` with
+`new_menu_unverified`. While the pane stays idle it does not type `/new` again. A native
+dialog during that wait leaves the stage. When the dialog is gone the cycle is ready with
+`prompt_resolved`, and a later idle look can type `/new`. The idle stage's
+deadline ends it `failed` as `ready_timeout.new_menu_unverified`, which turns Enable off. A
+draft (`input_not_empty`) asks for a new handoff, as any other draft does. After a restart an
+idle pane keeps that reason. A pickup menu that is not read back stays
+`pickup_entry_unverified`. A `/new` that was submitted and whose new-session notice is not read
+back stays `submit_not_read_back` and uncertain. An erase that does not show an empty composer
+stays unreceived. A dashboard dialog answer keeps the wake lock for its whole read-back and
+waits at most 3 seconds for the dialog to go, so the controller does not end it
+`prompt_unreceipted` while the answer is still in progress.
 
 The reset is proven by a witness, with the agy contract: the Grok status-line hook sends each
 session it reports to `POST /v1/cycles/grok-witness` with its own PID and start, also for an input
@@ -1990,13 +2018,20 @@ the pane is in a mode such as copy mode, it sends nothing, waits with `pane_in_m
 with normal backoff (#871). Codex CLI
 0.162.0 shows no busy marker while a reply streams, so the wake also requires the session's
 observed activity to be `idle`. An unknown or busy activity waits with `receiver_busy`, as does
-a screen that shows the running-turn status (`Working (… esc to interrupt)`) or whose input
-area holds text: any text after the mark (`›`) other than the dim placeholder, or on any row
-from there down to the footer. The footer is the last run of rows after a blank row: at most
+a screen that shows the running-turn status (`Working (… esc to interrupt)` on the nearest
+non-blank, non-border row above the composer) or whose input area holds text: any text after
+the mark (`›`) other than the dim placeholder, or on any row from there down to the footer
+(excluding a flush-left Codex CLI 0.174.0+ horizontal border rule of at least 8 `─`
+characters directly above the footer when a flush-left top border rule also appears
+directly above `›`, while preserving any indented or earlier literal `─` rule inside a
+draft; #976, part of #1000).
+The footer is the last run of rows after a blank row (or, when the composer is framed by a
+flush-left top border rule, a flush-left horizontal `─` border rule): at most
 two rows, or three or four rows whose last row is the shortcut hint (`? for shortcuts`), as in
 an 80-column pane where the status line wraps (#761), or the startup warnings mark alone
 (`⚠ N warnings · f2 to view`), which Codex CLI 0.172.0 keeps there while the input holds text
-(#825). A screen without that footer counts as busy. Each attempt sends the notice once with `send-keys -l`,
+(#825). A screen without that footer counts as busy (this same screen parser is shared by Codex
+pane wakes, native compaction / managed cycles, and the team pane watcher). Each attempt sends the notice once with `send-keys -l`,
 reads the input back, and sends Enter once, only when the input holds exactly the notice. It
 records `notified` only when a later read shows the input empty and the notice as the latest
 submitted prompt. When typing the notice, the pause after it, the read-back or the pane's proof
@@ -2991,7 +3026,10 @@ repository that the item was created in, in the pull request that does the work,
 PDR, WDR or sprint document that holds the rule, with Decided by (the person's name, not a
 role), Date, Context, Decision, Reason and scope, and Review when; a declined decision goes
 into Alternatives Considered; the repository record holds the decision itself and is its
-source, and neither the card reference nor the verdict ID is cited as the source (#723). An item read carries `author_repository`, the repository of the participant that the item
+source, and neither the card reference nor the verdict ID is cited as the source (#723); an
+approved verdict applies only to the card revision the maintainer approved, and editing card
+text or commands creates a new revision that requires its own verdict (PDR 005, Decision 3;
+#994). An item read carries `author_repository`, the repository of the participant that the item
 stored for its author at create; a plain peer's item has none. A snapshot stores the item's
 `where` since #536; an older snapshot has none. The `decision_record` tool and `koinon
 decision record` are removed (#623). The ship skill no longer declares the `Decision record`
@@ -4052,9 +4090,13 @@ in `missing` and added in `added` (PDR 003, Decision 4). Non-terminal setup and 
 at a terminal also reports `review`, one entry per family with
 `family`, `cli` and `configured` before its questions, `status_line` for a configured Claude,
 agy or Grok family (`current`, `needed`, `declined`, `changed` or `skipped`; when it cannot be
-read, `status_line_error` says why), and `permissions` for each family that is set up. A family
-whose `status_line` is `needed` and that the install does not set up gets its status line set
-up, and an `agents` entry with `status_line` and `changed` (#631). For a family that got the permission question, its `review` and `agents` entries
+read, `status_line_error` says why), `survey` for a configured Claude or agy family
+(`opt_out_set` or `opt_out_needed`; when it cannot be read, `survey_error` says why; #1011),
+and `permissions` for each family that is set up. A family whose `status_line` is `needed` and
+that the install does not set up gets its status line set up, and an `agents` entry with
+`status_line` and `changed` (#631); likewise, a configured Claude or agy family whose
+official feedback survey opt-out is `opt_out_needed` gets only that opt-out completed without
+changing a declined status line (#1011). For a family that got the permission question, its `review` and `agents` entries
 report `permissions` after the question, as `koinon setup` does, and a yes also lists the rules
 in its `agents` entry's `changed`.
 

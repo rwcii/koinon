@@ -307,9 +307,18 @@ question and the options that were on the table; the decision, with the decider'
 when the record attributes it to them; the reason with its scope, what the decision covers and
 what it does not; and the condition for its review, when one is known. A bare quote, or one
 without its question or reason, is a finding, as is a decision applied beyond its stated scope.
-The review checks these parts in the document that states the rule. A board reference alone is
-not a source, because a reviewer on another machine cannot read the board (#589, #623;
-provenance in Decision 7).
+The review checks these parts in the document that states the rule. A complete repository
+decision record with those required parts is itself the verifiable source for a decision-board
+approval (reviewers do not require a local card reference or verdict ID), while a bare
+"approved on the decision board" or a board reference alone is not a source, because a reviewer
+on another machine cannot read the board (#589, #623, #994; provenance in Decision 7 and the
+#994 record below).
+
+**Before #994:** Decision 6 ended with: "The review checks these parts in the document that
+states the rule. A board reference alone is not a source, because a reviewer on another machine
+cannot read the board (#589, #623; provenance in Decision 7)." Both the explicit statement that
+a complete repository decision record is itself the verifiable source and the clause that a
+bare "approved on the decision board" mention is not a source are new in #994.
 
 **Provenance:** Robert Capps, 2026-10-12, approving Gate B for #140: "make sure you and your
 peer didn't slip more refusal language in these two projects. if you have spare time, build a
@@ -407,13 +416,28 @@ holds a board decision itself and is its source. A commit, a pull request or a d
 that record, and cites neither the card reference nor the verdict ID as the source, because both
 exist only in one machine's store (#723). Recorded text is public, so agents write every card as public text.
 A decision from another repository is recorded in a checkout of the repository that it names
-(`author_repository`), with no new approval. A verdict read (`decision_get`, `decision_pending`,
-the verdict message) gives the verdict, the card text and this form; the installed guide and
-the ship skill give the same form. `koinon decision export --as FAMILY:ID PATH` writes every item, live and
+(`author_repository`), with no new approval. A verdict read (`decision_get`, `decision_pending`, the verdict message) gives the verdict,
+the card text, and this record form, plus the PDR 005 Decision 3 revision rule that an
+approved verdict applies only to the card revision the maintainer approved and editing card
+text or commands creates a new revision that requires its own verdict (#994); the installed
+guide gives this form and that revision rule, and the ship skill gives this record form. `koinon decision export --as FAMILY:ID PATH` writes every item, live and
 deep-archived, as JSON lines to a new private file outside a Git work tree, so a person or CI
 can read a copy of the board without the daemon. The ship skill no longer declares the
 `Decision record` fact: a `.koinon/skills/ship.md` that holds it stays valid, and Koinon
 ignores its value.
+
+**Complete repository records as source and card-revision verdict rule (#994 — agents' design).**
+
+- **Before #994:** The verdict read instruction (`decision_get`, `decision_pending`, verdict
+  messages) and `koinon guide` gave the record form without restating the PDR 005 Decision 3
+  card-revision verdict rule.
+
+- **Source:** Engineering change (agents' design), [issue #994](https://github.com/rwcii/koinon/issues/994) (2026-12-10), derived from Decision 7 (#723) and PDR 005 Decision 3; no new maintainer decision.
+- **Context:** Following Decision 7's rule not to cite local card references or verdict IDs caused source-verification review lenses to reject board-approved repository records as unverifiable, and editing card text during a fix round did not remind agents at verdict-read time that a changed revision requires a new verdict.
+- **Design (agents' design):** Clarified Decision 6 and `skill.source-review` that a complete repository decision record containing Decision 7's required parts is itself the verifiable source (reviewers do not require a local card reference or verdict ID, while bare "approved on the decision board" mentions remain findings), and restated PDR 005 Decision 3's card-revision verdict rule ("an approved verdict applies to the card's current revision"; "A changed card revision requires its own verdict") in the verdict record instruction and `koinon guide` (decisions section) using the agents' wording that an approved verdict applies only to the card revision the maintainer approved and editing card text or commands creates a new revision that requires its own verdict.
+- **Scope:** `agents/skills/source-review/SKILL.md`, `internal/core/decision_record.go`, `internal/core/decision_record_test.go`, `internal/setup/guide.go`, `internal/setup/guide_citation_test.go`, `PROTOCOL.md`, `docs/USAGE.md`, `CHANGELOG.md`, and WDR 001 Decisions 6 and 7. Does not change Koinon's `ship` skill or impose Koinon's branch-protection policy on adopting projects.
+- **Status:** In force.
+- **Other options:** (1) Require exporting or committing local board cards as public artifacts (rejected by Decision 7 #723 because cards exist only in one machine's store). (2) Put Koinon's full `develop`/`main` item-card policy into the shipped verdict instruction and guide (rejected because adopting projects govern their own branch policies).
 
 Koinon's own repository moved the entries of its former `DECISIONS.md` into the records that
 hold each rule and removed the file (#623); a citation names the record and the card reference,
@@ -585,3 +609,4 @@ for its review.
 | 2026-12-02 | Decision 6: Robert Capps limited code comments to human readability and approved the #887 scope (`comment-audit`, `source-review` and `source-audit` replacing `refusal-review` and `refusal-audit`) (#887) |
 | 2026-12-03 | Decision 6: distinguish the source review name from the status context, comment kind and lens name (#887) |
 | 2026-12-04 | Rename remaining "refusal review" references in Decisions 1 and 5 and the conclusion to "source review" (#887) |
+| 2026-12-10 | Decisions 6 and 7: state explicitly that a complete repository decision record is itself the verifiable source for a board approval (not a bare board mention), and restate the PDR 005 Decision 3 card-revision verdict rule in the verdict record instruction and guide (#994) |

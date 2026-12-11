@@ -112,6 +112,69 @@ func TestPlanReasons(t *testing.T) {
 	}
 }
 
+func TestPlanSurveyOptOutNeeded(t *testing.T) {
+	e := planEnv(t, "systemd")
+	b, installed := e.o.Source, Binary(e.o.Prefix)
+	e.o.Inspect = func(_ context.Context, o setup.Options) setup.Inspection {
+		in := setup.Inspection{Family: o.Family}
+		if o.Family == "claude" {
+			in.CLI, in.Configured, in.StatusLine, in.Survey = "/usr/bin/claude", true, setup.StatusLineCurrent, setup.SurveyOptOutNeeded
+		}
+		return in
+	}
+	want := []string{b + " setup claude --binary " + installed + " | survey_opt_out_needed claude"}
+	if got := codes(planDetail(t, e)); !reflect.DeepEqual(got, want) {
+		t.Fatalf("survey: %q", got)
+	}
+	e.o.Inspect = func(_ context.Context, o setup.Options) setup.Inspection {
+		in := setup.Inspection{Family: o.Family}
+		if o.Family == "claude" {
+			in.CLI, in.Configured, in.StatusLine, in.Survey = "/usr/bin/claude", true, setup.StatusLineDeclined, setup.SurveyOptOutNeeded
+		}
+		return in
+	}
+	want = []string{b + " install | survey_opt_out_needed claude"}
+	if got := codes(planDetail(t, e)); !reflect.DeepEqual(got, want) {
+		t.Fatalf("declined status line uses install: %q", got)
+	}
+	e.o.Inspect = func(_ context.Context, o setup.Options) setup.Inspection {
+		in := setup.Inspection{Family: o.Family}
+		if o.Family == "agy" {
+			in.CLI, in.Configured, in.StatusLine, in.Survey = "/usr/bin/agy", true, setup.StatusLineNeeded, setup.SurveyOptOutNeeded
+		}
+		return in
+	}
+	want = []string{b + " setup agy --binary " + installed + " | status_line_needed agy"}
+	if got := codes(planDetail(t, e)); !reflect.DeepEqual(got, want) {
+		t.Fatalf("status line covers the survey: %q", got)
+	}
+	e.o.Inspect = func(_ context.Context, o setup.Options) setup.Inspection {
+		in := setup.Inspection{Family: o.Family}
+		if o.Family == "agy" {
+			in.CLI, in.Configured, in.StatusLine, in.Survey = "/usr/bin/agy", true, setup.StatusLineSkipped, setup.SurveyOptOutNeeded
+		}
+		return in
+	}
+	if got := codes(planDetail(t, e)); len(got) != 0 {
+		t.Fatalf("skipped agy dir should not emit setup step: %q", got)
+	}
+	e.o.Inspect = func(_ context.Context, o setup.Options) setup.Inspection {
+		in := setup.Inspection{Family: o.Family}
+		if o.Family == "claude" {
+			in.CLI, in.Configured, in.SurveyError = "/usr/bin/claude", true, "settings.json env is not a JSON object"
+		}
+		return in
+	}
+	res, err := PlanSteps(context.Background(), e.o)
+	if err != nil {
+		t.Fatalf("unreadable survey should not fail plan: %v", err)
+	}
+	wantNotes := []PermissionNote{{Family: "claude", Note: "settings.json env is not a JSON object"}}
+	if !reflect.DeepEqual(res.SurveyNotes, wantNotes) {
+		t.Fatalf("survey_notes = %+v, want %+v", res.SurveyNotes, wantNotes)
+	}
+}
+
 // A Homebrew copy that is not the link to the formula's opt path, and an older macOS system
 // copy, name their reasons.
 func TestPlanReasonsBinaries(t *testing.T) {

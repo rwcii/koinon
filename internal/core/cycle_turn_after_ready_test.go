@@ -454,3 +454,74 @@ func TestContextCycleWaitsForQueuedInput(t *testing.T) {
 		}
 	}
 }
+
+// A Grok /new erased before Enter returns the cycle to ready and keeps Enable. An idle
+// pane does not type /new again. The ready deadline ends the stage and turns Enable off.
+func TestGrokNewMenuUnsentWaits(t *testing.T) {
+	f := newCycleFixture(t)
+	first, _ := f.readyCycle(t)
+	f.adapter.clearErr = errGrokNewUnsent
+	f.step(t)
+	back := f.status(t, f.k)
+	enabled, _ := f.s.contextEnables(context.Background())
+	if back.State != cycleReady || back.Reason != errGrokNewUnsent.Error() || back.Revision != first.Revision+2 || f.adapter.count("clear") != 1 || !enabled[f.k].Enabled {
+		t.Fatalf("unsent clear: %+v enabled=%v clears=%d", back, enabled[f.k].Enabled, f.adapter.count("clear"))
+	}
+	f.adapter.clearErr = nil
+	f.adapter.pane = PaneState{Idle: true}
+	f.step(t)
+	waiting := f.status(t, f.k)
+	if waiting.State != cycleReady || waiting.Reason != errGrokNewUnsent.Error() || f.adapter.count("clear") != 1 || len(f.overwatchRequests(t)) != 1 {
+		t.Fatalf("waits: %+v clears=%d requests=%d", waiting, f.adapter.count("clear"), len(f.overwatchRequests(t)))
+	}
+	f.clock = time.UnixMilli(waiting.StageDeadline)
+	f.step(t)
+	ended := f.status(t, f.k)
+	enabled, _ = f.s.contextEnables(context.Background())
+	if ended.State != cycleFailed || ended.Reason != "ready_timeout."+errGrokNewUnsent.Error() || len(f.overwatchRequests(t)) != 1 || enabled[f.k].Enabled {
+		t.Fatalf("deadline: %+v enabled=%v requests=%d", ended, enabled[f.k].Enabled, len(f.overwatchRequests(t)))
+	}
+}
+
+// A restart drops the in-memory pane note. An idle pane still ends with the stored reason.
+func TestGrokNewMenuUnsentRestartTimeout(t *testing.T) {
+	f := newCycleFixture(t)
+	f.readyCycle(t)
+	f.adapter.clearErr = errGrokNewUnsent
+	f.step(t)
+	f.adapter.clearErr = nil
+	f.adapter.pane = PaneState{Idle: true}
+	f.step(t)
+	waiting := f.status(t, f.k)
+	f.s.paneSeen.forget(waiting.ID)
+	f.clock = time.UnixMilli(waiting.StageDeadline)
+	f.step(t)
+	ended := f.status(t, f.k)
+	if ended.State != cycleFailed || ended.Reason != "ready_timeout."+errGrokNewUnsent.Error() {
+		t.Fatalf("restart deadline: %+v", ended)
+	}
+}
+
+// A native dialog during the idle wait leaves that stage. When it is gone, a later idle
+// look can type /new again.
+func TestGrokNewMenuUnsentDialogAllowsAnotherClear(t *testing.T) {
+	f := newCycleFixture(t)
+	f.readyCycle(t)
+	f.adapter.clearErr = errGrokNewUnsent
+	f.step(t)
+	f.adapter.clearErr = nil
+	f.adapter.pane = PaneState{Prompt: "native_dialog"}
+	f.step(t)
+	if v := f.status(t, f.k); v.State != cycleWaitingPrompt {
+		t.Fatalf("dialog: %+v", v)
+	}
+	f.adapter.pane = PaneState{Idle: true}
+	f.step(t)
+	if v := f.status(t, f.k); v.State != cycleReady || v.Reason != "prompt_resolved" {
+		t.Fatalf("after dialog: %+v", v)
+	}
+	f.step(t)
+	if f.adapter.count("clear") != 2 {
+		t.Fatalf("clears=%d", f.adapter.count("clear"))
+	}
+}

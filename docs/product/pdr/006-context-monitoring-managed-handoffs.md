@@ -3,7 +3,7 @@ pdr: "006"
 title: "Context Monitoring and Managed Handoffs"
 status: draft
 created: "2026-10-12"
-updated: "2026-12-04"
+updated: "2026-12-10"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -52,9 +52,10 @@ cycle. The rest is requested in #196 or proposed in its plan.
 4. Decision 3: Ask, wait for ready, then enter commands in the agent's pane
 5. Decision 4: Verify the reset, report every step, and pick up through Koinon's own skill
 6. Decision 5: A native check certifies the CLI version current then
-7. Statements this record does not adopt
-8. Conclusion
-9. Document History
+7. Decision 6: A Grok `/new` erased before Enter stays unsubmitted
+8. Statements this record does not adopt
+9. Conclusion
+10. Document History
 
 ---
 
@@ -891,11 +892,94 @@ cycle at the step that no longer matches.
 
 ---
 
-## 7. Statements this record does not adopt
+## 7. Decision 6: A Grok `/new` erased before Enter stays unsubmitted
+
+### Decision
+
+**A slow Grok `/new` menu does not end the cycle at once (#999 — agents' design).**
+
+- **Status and source:** No maintainer decision found. Requested for
+  [issue #999](https://github.com/rwcii/koinon/issues/999) after a managed Grok clear ended
+  `uncertain` with `pickup_entry_unverified` about three seconds after the clear intent, with
+  Enable turned off, while the pane was still the old session and Enter had not been sent.
+- **Date:** 2026-12-10.
+- **Decider:** agents' design, recorded by grok-koinon on 2026-12-10. No maintainer decided this.
+- **Scope:** a Grok managed cycle's key read-back and a Grok dashboard dialog answer.
+  Files: `internal/core/cycle_grok.go`, the Grok paths in `internal/core/context_cycle_controller.go`
+  and `internal/core/context_cycle.go`, `PROTOCOL.md` and `CHANGELOG.md`. It does not change
+  Claude, Codex, agy, OpenCode or DeepSeek dialog answers or their key waits, and it does not
+  add an Enable keep.
+- **Design:** Grok's read-back after a cycle key waits 10 seconds. Between reads it releases
+  the wake lock. The API write timeout is 10 seconds, so holding the lock for the whole wait
+  would drop a register or an acknowledgement after it had committed. A dashboard dialog
+  answer does not release that lock: the controller ends a `prompt_intent` it observes, so a
+  released read-back would record the answer as unreceipted while it is still in progress.
+  Only that Grok answer waits at most 3 seconds, which stays inside the write timeout. Other
+  families keep their own waits. The next key still
+  waits for its fence. Ordinary wakes to the pane still wait while the cycle holds the pane. If the
+  cycle ends during the wait, the typed text is still erased only when the composer shows
+  exactly that text, the host proof passes, and the screen positively shows the session notice
+  for the session the text was typed into: the successor during pickup, otherwise the session
+  being cleared. A notice for another session, or a screen with no session notice, leaves that
+  draft. A capture that finishes
+  after the wait is not a receipt. A `/new` whose menu row is not read back, and that is
+  erased before Enter so the composer is empty again, is reason `new_menu_unverified`. The
+  cycle returns to ready and keeps Enable. While the pane stays idle it does not type `/new`
+  again. A native dialog during that wait leaves the stage. When the dialog is gone the cycle
+  is ready with `prompt_resolved`, and a later idle look can type `/new`. A draft asks for a
+  new handoff. The idle stage's deadline ends the cycle `failed` as
+  `ready_timeout.new_menu_unverified`, including after a restart that drops the in-memory pane
+  note, and that end turns Enable off, as a ready timeout on input that has not started does.
+  A pickup menu that is not read back stays `pickup_entry_unverified`. A `/new` that was
+  submitted and whose new-session notice is not read back stays `submit_not_read_back` and
+  uncertain. An erase that does not show an empty composer stays unreceived.
+
+### Alternatives Considered
+
+| Alternative | Description | Why Rejected |
+| ----------- | ----------- | ------------ |
+| Keep the 3 second wait and end uncertain | The menu miss ends the cycle and turns Enable off | The composer was empty and Enter was never sent, so the session had not been reset |
+| Only wait longer | Keep `pickup_entry_unverified` and the uncertain end | The reason names a pickup, and Enable still turns off when the menu is slow |
+| Keep Enable after the ready timeout | Treat the deadline like a first `waiting_ready_timeout` | A ready timeout on input that has not started does not keep Enable, and this note does not add a new keep |
+| Hold the wake lock for the whole read-back | Keep other writes out until the key sequence finishes | A 10 second hold meets the API write timeout, so a register or acknowledgement can commit and then lose its reply |
+| Shorter read-back under the lock | Stay inside the write timeout without releasing the lock | The menu miss that this issue recorded did not finish within 3 seconds |
+| Read back on a worker | Never hold the wake lock, as an OpenCode pickup receipt does | Grok's keys stay on the cycle step; only the wait between reads releases the lock |
+| Retry `/new` on the next idle inspection | Type `/new` again while the pane stays idle, as the other ready refusals do | The recorded cycle left `/new` in the composer for the whole read-back, and Enter was never sent. Another `/new` in that same idle stage repeats that read before the deadline. This note does not add a retry |
+| Release the lock during a dashboard dialog answer | Let other writes proceed during the answer's read-back | The controller would see `prompt_intent` and end the cycle `prompt_unreceipted` while the answer is still in progress |
+
+### Rationale
+
+1. A menu that paints slowly is not a submitted reset. Ending the cycle and turning Enable
+   off strands a session that never left.
+2. The pickup miss and the clear miss are different steps. The recorded reason names the
+   step that failed.
+3. The recorded cycle left `/new` in the composer for the whole read-back, and Enter was never
+   sent. Typing `/new` again in that same idle stage repeats that read before the deadline.
+   The stage waits instead.
+4. The read-back and the API write timeout are the same length. Releasing the wake lock
+   between reads of a cycle step lets another session's register or acknowledgement finish.
+   The fence still guards the next key. A dashboard dialog answer keeps the lock and waits
+   at most 3 seconds, because the controller would end it while the answer is in progress.
+
+### User Impact
+
+A notice for another session, or a screen with no session notice, leaves that draft when this
+cycle ends during a read-back. A capture that finishes after the wait is not a receipt. While
+that ready stage waits, Enable stays on and the cycle shows `new_menu_unverified`. It does not type `/new`
+again on a later idle look in that stage. A native dialog leaves that stage, and a later
+idle look can type `/new` again. If the stage reaches its deadline with the pane still idle,
+the cycle fails as `ready_timeout.new_menu_unverified` and Enable turns off. A draft asks
+for a new handoff. A pickup that does not match, and a `/new` that was submitted without a
+new-session notice, still end as before. A dashboard dialog answer keeps the wake lock and
+waits at most 3 seconds.
+
+---
+
+## 8. Statements this record does not adopt
 
 | Inventory row | Statement (short) | Where it appears | Why not adopted |
 | ------------- | ----------------- | ---------------- | --------------- |
-| C078 | Terminal input is an exception to Go sprint decision 6, approved for this cycle only | Earlier #196 issue body ("Bounds"); the original #196 plan draft (9206a1d) decision.md (constraints); both corrected in the reconciliation | Decision 6 was agent-written with no maintainer source and was removed in #305; the maintainer stated the cycle needs terminal commands (#196 comment 6117338153) |
+| C078 | Terminal input is an exception to Go sprint decision 6, approved for this cycle only | Earlier #196 issue body ("Bounds"); the original #196 plan draft (9206a1d) decision.md (constraints); both corrected in the reconciliation | The earlier Go sprint decision numbered 6 was agent-written with no maintainer source and was removed in #305; the maintainer stated the cycle needs terminal commands (#196 comment 6117338153) |
 | C078 | Only the bare reset commands may be typed; the skill bootstrap must fit a bare-command restriction | Earlier #196 issue body ("Bounds"); the original #196 plan draft (9206a1d) decision.md (criterion 4, constraints); both corrected in the reconciliation | A limit with no maintainer source; it would block clearing prompts that appear during the cycle, which the agent-written intent in #196 comment 6117338153 counts as part of the same work |
 
 ---
@@ -905,6 +989,7 @@ cycle at the step that no longer matches.
 The managed cycle monitors context, asks the agent to hand off, and after its ready reply
 enters the reset and pickup commands in its own pane, with visible outcomes. Enable carry-over
 and terminal commands have the maintainer's words; the rest is requested or proposed.
+Decision 6 is agents' design for a Grok `/new` that is erased before Enter (#999).
 
 ---
 
@@ -954,3 +1039,7 @@ and terminal commands have the maintainer's words; the rest is requested or prop
 | 2026-12-04 | Decision 2: refuse `context_enable` with `cycle_carry_pending` and hide the dashboard `Enable` button while a managed cycle is carrying Enable to its active successor (#926) |
 | 2026-12-04 | Decision 2: accept dashboard `context-enable` across a plain session renewal when the address/host/pane fence matches, and sign bulk refusal notices under a refusal-only key (#907, agents' design) |
 | 2026-12-08 | Decision 3: record agents' design for signal-driven context-cycle controller cadence (1 s active, 60 s idle fallback) and 5-minute finished-cycle trim (#959) |
+| 2026-12-10 | Decision 6: a Grok `/new` erased before Enter stays unsubmitted, with a 10 second read-back wait and reason `new_menu_unverified` (#999, agents' design) |
+| 2026-12-10 | Decision 6: the Grok read-back releases the wake lock between reads, and an ended cycle still erases the typed text (#999, agents' design) |
+| 2026-12-10 | Decision 6: a dashboard dialog answer keeps the wake lock and waits at most 3 seconds (#999, agents' design) |
+| 2026-12-10 | Decision 6: an ended cycle erases typed text only when a session notice names the session it was typed into; a missing notice leaves the draft, and a capture after the wait is not a receipt (#999, agents' design) |

@@ -156,6 +156,10 @@ func (s *Store) timeoutSeen(ctx context.Context, c cycleRow) string {
 	case pane.Prompt != "" && cycleCode.MatchString(pane.Prompt):
 		return pane.Prompt
 	case pane.Idle:
+		// A restart drops the in-memory note. An idle pane keeps the stored reason.
+		if c.State == cycleReady && c.Reason == errGrokNewUnsent.Error() {
+			return c.Reason
+		}
 		return ""
 	case pane.Seen != "" && cycleCode.MatchString(pane.Seen):
 		return pane.Seen
@@ -236,8 +240,9 @@ func (s *Store) rearm(k Key) {
 
 // cycleStep advances every unfinished cycle by at most one external effect: deadlines end
 // it, a ready cycle clears its pane, a cleared one waits for its new epoch, a reset one
-// enters pickup and a prompt is answered. Each input is preceded by its recorded intent,
-// and holds wake.mu, so no pane wake interleaves with it.
+// enters pickup and a prompt is answered. Each input is preceded by its recorded intent
+// and holds wake.mu, so no pane wake interleaves with it. A Grok step releases that
+// lock between pane reads. A dialog answer does not.
 func (s *Store) cycleStep(ctx context.Context) error {
 	s.activeCycles.Store(false)
 	cycles, err := cyclesWhere(ctx, s.db, activeCycle+` ORDER BY created_at`)
@@ -364,6 +369,8 @@ func (s *Store) stepCycle(ctx context.Context, c cycleRow) error {
 	}
 	s.wake.mu.Lock()
 	defer s.wake.mu.Unlock()
+	// A Grok read-back releases this lock between reads and returns holding it.
+	ctx = s.withGrokWakeHold(ctx)
 	switch c.State {
 	case cycleCompactWaiting:
 		return s.stepCompaction(ctx, c, t, adapter)
@@ -400,6 +407,11 @@ func (s *Store) stepCycle(ctx context.Context, c cycleRow) error {
 			return nil
 		}
 		s.paneSeen.set(c.ID, "")
+		// An idle pane with this reason waits. Another clear in this stage would repeat the miss.
+		if c.State == cycleReady && c.Reason == errGrokNewUnsent.Error() {
+			s.paneSeen.set(c.ID, c.Reason)
+			return nil
+		}
 		// The saved handoff must still be the reported file before any input. A changed
 		// file before the clear needs a new ready report; after it, the cycle fails.
 		if _, err := s.verifyArtifact(ctx, c, c.Artifact); err != nil {
@@ -776,10 +788,11 @@ const inputQueued = "input_queued"
 
 var errInputQueued = errors.New(inputQueued)
 
-// unsentRefusal is the code of an effect that an adapter refused before making it because of
-// the session's conversation since its ready report (#592, #593).
+// unsentRefusal is the code of an effect that an adapter refused before making it: the
+// session's conversation since its ready report (#592, #593), or a Grok /new erased
+// before Enter.
 func unsentRefusal(err error) (string, bool) {
-	for _, refusal := range []error{errTurnAfterReady, errHistoryUnread, errInputQueued} {
+	for _, refusal := range []error{errTurnAfterReady, errHistoryUnread, errInputQueued, errGrokNewUnsent} {
 		if errors.Is(err, refusal) {
 			return refusal.Error(), true
 		}
@@ -813,8 +826,9 @@ func (s *Store) enterInput(ctx context.Context, c cycleRow, intent, received str
 	ok, err := input(s.cycleFence(c))
 	if code, unsent := unsentRefusal(err); intent == cycleClearIntent && unsent {
 		// Nothing was entered: the session had a turn after its ready report, holds input that
-		// has not started, or its record could not rule a turn out. The cycle returns to ready,
-		// whose next step asks for a new handoff after a turn, or waits (#592, #593).
+		// has not started, its record could not rule a turn out, or a Grok /new was erased
+		// before Enter. The cycle returns to ready, whose next step asks for a new handoff
+		// after a turn, or waits (#592, #593).
 		_, err := s.advanceCycle(ctx, c.ID, c.Revision, intent, cycleReady, code, nil, nil)
 		return err
 	}
@@ -1648,7 +1662,13 @@ func (s *Store) AnswerCycleDialog(ctx context.Context, id string, revision int64
 	if err != nil {
 		return err
 	}
-	answered, err := adapter.Choose(ctx, t, digest, option, s.cycleFence(c))
+	chooseCtx := ctx
+	if c.Family == "grok" {
+		var cancel context.CancelFunc
+		chooseCtx, cancel = context.WithTimeout(ctx, grokChoiceWait)
+		defer cancel()
+	}
+	answered, err := adapter.Choose(chooseCtx, t, digest, option, s.cycleFence(c))
 	if errors.Is(err, ErrCycleDialogChanged) {
 		// Choose found another dialog before any key: nothing was entered, so the cycle
 		// waits again for a response to the dialog that shows now.

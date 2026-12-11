@@ -71,6 +71,7 @@ func runs(t *testing.T, marker string) int {
 
 // A pane's tmux must be absolute and clean; a registration with another is invalid.
 func TestTmuxPaneExecutableIsChecked(t *testing.T) {
+	parallelTest(t)
 	for path, want := range map[string]bool{
 		"":                              true,
 		"/opt/homebrew/bin/tmux":        true,
@@ -236,6 +237,7 @@ func TestCodexWakeRunsTheRecordedTmux(t *testing.T) {
 // A schema 27 store gains the recorded tmux column without changing its sessions or their
 // host records; a schema 27 writer refuses the upgraded store.
 func TestSchemaTwentyEightKeepsSessions(t *testing.T) {
+	parallelTest(t)
 	s, root := testStore(t)
 	join(t, s, "codex", "synthetic-a", "")
 	join(t, s, "claude", "synthetic-b", "")

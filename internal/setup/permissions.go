@@ -763,6 +763,9 @@ type Inspection struct {
 	StatusLineError string `json:"status_line_error,omitempty"`
 	// Error is set when the CLI's own read failed, so Configured is not known (#551).
 	Error string `json:"error,omitempty"`
+	// Survey is the feedback survey opt-out state for a configured family.
+	Survey      string `json:"survey,omitempty"`
+	SurveyError string `json:"survey_error,omitempty"`
 }
 
 // absent reports whether a failed read of the koinon server says that there is none: Claude
@@ -813,6 +816,24 @@ func Inspect(ctx context.Context, o Options) Inspection {
 			in.StatusLineError = err.Error()
 		} else {
 			in.StatusLine = state
+		}
+	}
+	if in.Configured && surveyOptOutFamilies[o.Family] {
+		skipAgySurvey := false
+		if o.Family == "agy" {
+			if info, err := os.Stat(filepath.Dir(agySettingsFile(o))); err != nil || !info.IsDir() {
+				skipAgySurvey = true
+			}
+		}
+		if !skipAgySurvey {
+			finding := surveyFinding(o)
+			switch finding.State {
+			case SurveyError:
+				in.SurveyError = finding.Detail
+			case SurveyNoOptOut:
+			default:
+				in.Survey = finding.State
+			}
 		}
 	}
 	return in

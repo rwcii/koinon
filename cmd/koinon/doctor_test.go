@@ -132,12 +132,20 @@ func TestDoctorDetectsShrinkAndClaudeUpdate(t *testing.T) {
 		!rep.WindowShrinks[0].ChangedAfterUpdate || rep.WindowShrinks[0].PreviousCLIVersion != "2.1.335" || rep.WindowShrinks[0].CLIVersion != "2.1.336" {
 		t.Fatalf("unexpected post-update shrink report: %+v", rep)
 	}
+	surveyStates := map[string]string{}
+	for _, s := range rep.Surveys {
+		surveyStates[s.Family] = s.State
+	}
+	if surveyStates["claude"] != "opt_out_needed" || surveyStates["grok"] != "no_opt_out" || surveyStates["codex"] != "no_opt_out" {
+		t.Fatalf("unexpected doctor survey states: %+v", rep.Surveys)
+	}
 
 	var humanOut bytes.Buffer
 	if err := doctorCommand(context.Background(), []string{"--state-dir", stateDir, "--address", addr, "--claude-config", claudeDir}, &humanOut); err == nil {
 		t.Fatal("doctor must exit non-zero when a shrink is present")
 	}
-	if !strings.Contains(humanOut.String(), "Effective context window shrink") || !strings.Contains(humanOut.String(), "2.1.335 -> 2.1.336") || !strings.Contains(humanOut.String(), "autoCompactWindow") {
+	if !strings.Contains(humanOut.String(), "Effective context window shrink") || !strings.Contains(humanOut.String(), "2.1.335 -> 2.1.336") || !strings.Contains(humanOut.String(), "autoCompactWindow") ||
+		!strings.Contains(humanOut.String(), "Feedback survey opt-out: claude not set") || !strings.Contains(humanOut.String(), "Feedback survey opt-out: grok not available") {
 		t.Fatalf("unexpected human output:\n%s", humanOut.String())
 	}
 
