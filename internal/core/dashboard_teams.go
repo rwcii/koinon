@@ -26,7 +26,6 @@ import (
 const (
 	sprintDocMaxBytes      = 64 * 1024
 	sprintGitMetaMaxBytes  = 1 << 20
-	sprintGitTimeout       = 2 * time.Second
 	sprintDetailGitTimeout = 6 * time.Second
 	sprintGitWaitDelay     = 500 * time.Millisecond
 )
@@ -509,6 +508,16 @@ func (s *Store) buildTeamDetail(ctx context.Context, repo string, q url.Values, 
 				Current: ref.Name == selectedRef,
 			})
 		}
+		if commit != "" {
+			if _, ok := refCommit["HEAD"]; !ok {
+				detail.Refs = append(detail.Refs, teamNavLink{
+					Label:   "HEAD",
+					Value:   "HEAD",
+					Href:    teamHref(repo, "HEAD", "", ""),
+					Current: selectedRef == "HEAD",
+				})
+			}
+		}
 
 		if commit != "" {
 			detail.ResolvedCommit = commit
@@ -882,21 +891,33 @@ func isKeyWordChar(b byte) bool {
 }
 
 var (
-	chunkLinkRe          = regexp.MustCompile(`^\[([^\]]+)\]\(([^)]+)\)$`)
-	chunkLeadingNumRe    = regexp.MustCompile(`^(\d{2,3})\b(?:\s*[:.-]?\s*(.*))?$`)
-	verifyInlineChunkRe  = regexp.MustCompile(`(?i)^(?:[-*+]\s+)?chunk\s+(\d{2,3})\s*[:—-]\s*(.+)$`)
-	verifyHeadingChunkRe = regexp.MustCompile(`(?i)^(#+)\s*chunk\s+(\d{2,3})\b`)
-	verifyTableChunkIDRe = regexp.MustCompile(`(?i)^(?:chunk\s+)?(\d{2,3})\b`)
-	verifyStatusLineRe   = regexp.MustCompile(`(?i)^(?:[-*+]\s*)?(?:status|verdict|result)\s*[:—-]\s*(.+)$`)
-	verifyExactPassRe    = regexp.MustCompile(`(?i)^(?:passed|pass|verified|merged|done|complete|completed|shipped)[.!]?$`)
+	chunkLinkRe           = regexp.MustCompile(`^\[([^\]]+)\]\(([^)]+)\)$`)
+	chunkLeadingNumRe     = regexp.MustCompile(`^(\d{2,3})\b(?:\s*[:.-]?\s*(.*))?$`)
+	verifyInlineChunkRe   = regexp.MustCompile(`(?i)^(?:[-*+]\s+)?chunk\s+(\d{2,3})\s*[:—-]\s*(.+)$`)
+	verifyHeadingChunkRe  = regexp.MustCompile(`(?i)^(#+)\s*chunk\s+(\d{2,3})\b`)
+	verifyTableChunkIDsRe = regexp.MustCompile(`\b(\d{2,3})\b`)
+	verifyStatusLineRe    = regexp.MustCompile(`(?i)^(?:[-*+]\s+)?[*_\x60]*(?:status|verdict|result)[*_\x60]*\s*[:—-]\s*[*_\x60]*(.+)$`)
+	verifyExactPassRe     = regexp.MustCompile(`(?i)^(?:passed|pass|verified|merged|done|complete|completed|shipped)[.!]?$`)
 )
 
 func parseSprintChunkTable(ctx context.Context, md string, blobs map[string]sprintBlob) []sprintChunkSpec {
 	lines := strings.Split(md, "\n")
 	var chunks []sprintChunkSpec
+	inFence := ""
 	for i := 0; i < len(lines)-2; i++ {
 		if ctx.Err() != nil {
 			return chunks
+		}
+		trimmedLeft := strings.TrimLeft(lines[i], " ")
+		if inFence != "" {
+			if close := strings.TrimSpace(lines[i]); strings.HasPrefix(close, inFence) && strings.Trim(close, inFence[:1]) == "" {
+				inFence = ""
+			}
+			continue
+		}
+		if fence := fenceOf(trimmedLeft); fence != "" && len(lines[i])-len(trimmedLeft) < 4 {
+			inFence = fence
+			continue
 		}
 		if !strings.HasPrefix(strings.TrimSpace(lines[i]), "|") {
 			continue
@@ -1037,7 +1058,7 @@ func parseVerifiedChunks(ctx context.Context, verificationText string) (map[stri
 	currentChunk := ""
 	currentChunkLevel := 0
 	tableChunkCol := -1
-	tableStatusCol := -1
+	var tableStatusCols []int
 	inFence := ""
 	for i := 0; i < len(lines); i++ {
 		if ctx.Err() != nil {
@@ -1053,16 +1074,16 @@ func parseVerifiedChunks(ctx context.Context, verificationText string) (map[stri
 		}
 		if fence := fenceOf(trimmedLeft); fence != "" && len(raw)-len(trimmedLeft) < 4 {
 			inFence = fence
-			tableChunkCol, tableStatusCol = -1, -1
+			tableChunkCol, tableStatusCols = -1, nil
 			continue
 		}
 		line := strings.TrimSpace(raw)
 		if line == "" {
-			tableChunkCol, tableStatusCol = -1, -1
+			tableChunkCol, tableStatusCols = -1, nil
 			continue
 		}
 		if !strings.HasPrefix(line, "|") {
-			tableChunkCol, tableStatusCol = -1, -1
+			tableChunkCol, tableStatusCols = -1, nil
 		}
 		if strings.HasPrefix(line, "#") {
 			level := 0
@@ -1087,22 +1108,34 @@ func parseVerifiedChunks(ctx context.Context, verificationText string) (map[stri
 			if i+1 < len(lines) && strings.HasPrefix(strings.TrimSpace(lines[i+1]), "|") {
 				sep := splitMarkdownRow(lines[i+1])
 				if len(cells) > 0 && len(sep) == len(cells) && isMarkdownSepRow(sep) {
-					tableChunkCol, tableStatusCol = -1, -1
+					tableChunkCol, tableStatusCols = -1, nil
 					for idx, h := range cells {
 						switch strings.ToLower(strings.TrimSpace(h)) {
 						case "chunk":
 							tableChunkCol = idx
 						case "result", "status", "verdict":
-							tableStatusCol = idx
+							tableStatusCols = append(tableStatusCols, idx)
 						}
 					}
 					i++ // skip separator row
 					continue
 				}
 			}
-			if tableChunkCol >= 0 && tableStatusCol >= 0 && tableChunkCol < len(cells) && tableStatusCol < len(cells) {
-				if m := verifyTableChunkIDRe.FindStringSubmatch(cells[tableChunkCol]); m != nil {
-					recordStatus(m[1], cells[tableStatusCol])
+			if len(tableStatusCols) > 0 {
+				var rowIDs []string
+				if tableChunkCol >= 0 && tableChunkCol < len(cells) {
+					for _, m := range verifyTableChunkIDsRe.FindAllStringSubmatch(cells[tableChunkCol], -1) {
+						rowIDs = append(rowIDs, m[1])
+					}
+				} else if tableChunkCol < 0 && currentChunk != "" {
+					rowIDs = []string{currentChunk}
+				}
+				for _, id := range rowIDs {
+					for _, col := range tableStatusCols {
+						if col < len(cells) {
+							recordStatus(id, cells[col])
+						}
+					}
 				}
 			}
 			continue
@@ -1259,10 +1292,8 @@ func resolveGitDirForTeam(repo string) (string, bool) {
 }
 
 func runTeamGitBounded(ctx context.Context, gitDir string, maxBytes int64, args ...string) ([]byte, bool, error) {
-	tctx, cancel := context.WithTimeout(ctx, sprintGitTimeout)
-	defer cancel()
 	full := append([]string{"-c", "protocol.allow=never", "--git-dir=" + gitDir}, args...)
-	cmd := gitCommand(tctx, full...)
+	cmd := gitCommand(ctx, full...)
 	cmd.Env = append(cmd.Env, "GIT_NO_LAZY_FETCH=1")
 	cmd.WaitDelay = sprintGitWaitDelay
 	stdout, err := cmd.StdoutPipe()
@@ -1275,8 +1306,8 @@ func runTeamGitBounded(ctx context.Context, gitDir string, maxBytes int64, args 
 	raw, readErr := io.ReadAll(io.LimitReader(stdout, maxBytes+1))
 	_ = stdout.Close()
 	waitErr := cmd.Wait()
-	if tctx.Err() != nil {
-		return nil, false, tctx.Err()
+	if ctx.Err() != nil {
+		return nil, false, ctx.Err()
 	}
 	truncated := int64(len(raw)) > maxBytes
 	if truncated {

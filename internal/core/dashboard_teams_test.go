@@ -44,6 +44,12 @@ func initTeamSprintRepo(t *testing.T) (string, string) {
 	sprintMD := strings.Join([]string{
 		"# Demo Sprint",
 		"",
+		"```",
+		"| Chunk | Status |",
+		"| --- | --- |",
+		"| 99 Fenced example | Done |",
+		"```",
+		"",
 		"| Chunk | Complete outcome | Issues | Depends on | Status |",
 		"| --- | --- | --- | --- | --- |",
 		"| [01 First chunk](chunks/01-first.md) | Ship first piece | #1 | none | In progress |",
@@ -57,6 +63,9 @@ func initTeamSprintRepo(t *testing.T) (string, string) {
 		"| [09 Heading prose chunk](chunks/09-hprose.md) | Heading prose | #9 | 04 | |",
 		"| [10 Skipped row chunk](chunks/10-skip.md) | Passed + Skipped | #10 | 04 | |",
 		"| [11 Qualified pass chunk](chunks/11-qual.md) | Qualified status | #11 | 04 | |",
+		"| [12 Bold fail chunk](chunks/12-bold.md) | Bold Result Failed | #12 | 04 | Done |",
+		"| [13 Two status cols](chunks/13-twocol.md) | Result Failed + Status Done | #13 | 04 | |",
+		"| [14 Heading table fail](chunks/14-htbl.md) | Table under heading failed | #14 | 04 | Done |",
 		"",
 	}, "\n")
 	if err := os.WriteFile(filepath.Join(sprintDir, "sprint.md"), []byte(sprintMD), 0o644); err != nil {
@@ -71,17 +80,16 @@ func initTeamSprintRepo(t *testing.T) (string, string) {
 		"- Chunk 09 starts after chunk 04 is merged",
 		"- Chunk 11: Passed on Linux; macOS skipped",
 		"",
-		"| Chunk | Check | Result | Evidence |",
-		"| --- | --- | --- | --- |",
-		"| 05 | `koinon guide \\| wc -c` | Passed | the headings that v0.13.3 does not declare |",
-		"| 07 | Linux tests | Passed | ok |",
-		"| 07 | macOS live check | **Failed** | timed out |",
-		"| 10 | Linux tests | Passed | ok |",
-		"| 10 | macOS tests | Skipped | no mac |",
+		"| Chunk | Check | Result | Status | Evidence |",
+		"| --- | --- | --- | --- | --- |",
+		"| 05 | `koinon guide \\| wc -c` | Passed | - | the headings that v0.13.3 does not declare |",
+		"| 07 | Linux tests | Passed | - | ok |",
+		"| 07 | macOS live check | **Failed** | - | timed out |",
+		"| 10, 13 | macOS tests | Failed | Done | no mac |",
 		"",
 		"### Chunk 06 — Heading format",
 		"#### Live check",
-		"- Status: Passed",
+		"- **Status:** Passed",
 		"No regressions found.",
 		"",
 		"### Chunk 09 — run after 04 is done",
@@ -89,6 +97,14 @@ func initTeamSprintRepo(t *testing.T) (string, string) {
 		"```",
 		"Status: Passed",
 		"```",
+		"",
+		"### Chunk 12 — bold fail",
+		"- **Result:** Failed",
+		"",
+		"### Chunk 14 — heading table",
+		"| Check | Result |",
+		"| --- | --- |",
+		"| macOS | Failed |",
 		"",
 	}, "\n")
 	if err := os.WriteFile(filepath.Join(sprintDir, "verification.md"), []byte(verificationMD), 0o644); err != nil {
@@ -298,13 +314,23 @@ func TestDashboardTeamsIndexDetailKanbanAndSecurity(t *testing.T) {
 	if len(colByID["next"].Cards) != 1 || !strings.Contains(colByID["next"].Cards[0].Title, "chunk 02 bare title") || !strings.Contains(colByID["next"].Cards[0].Href, "/dashboard/work?store=") || !strings.Contains(colByID["next"].Cards[0].Href, "&item=") {
 		t.Fatalf("expected bare work item with ?store=&item= link as standalone in Next, got %+v", colByID["next"].Cards)
 	}
-	// Chunks 02, 03, 07, 08, 09, 10, and 11 (qualified "Passed on Linux; macOS skipped") -> Later (unmapped).
-	if len(colByID["later"].Cards) != 7 {
-		t.Fatalf("expected 7 unmapped chunks (02, 03, 07, 08, 09, 10, 11) in Later, got %+v", colByID["later"].Cards)
+	// Chunks 02, 03, 07, 08, 09, 10, 11, 12 (bold fail), 13 (two status cols), and 14 (heading table fail) -> Later (unmapped).
+	if len(colByID["later"].Cards) != 10 {
+		t.Fatalf("expected 10 unmapped chunks in Later, got %+v", colByID["later"].Cards)
 	}
-	// Chunks 04 (inline), 05 (table Passed with escaped pipe and "not" in Evidence cell), and 06 (nested sub-heading) -> Done (tracked).
+	// Chunks 04 (inline), 05 (table Passed with escaped pipe and "not" in Evidence cell), and 06 (nested sub-heading + bold Status) -> Done (tracked).
 	if len(colByID["done"].Cards) != 3 {
 		t.Fatalf("expected 3 tracked done chunks (04, 05, 06) in Done, got %+v", colByID["done"].Cards)
+	}
+	// Verify HEAD is selectable in the branch switcher.
+	sawHeadRef := false
+	for _, r := range sel.Refs {
+		if r.Value == "HEAD" {
+			sawHeadRef = true
+		}
+	}
+	if !sawHeadRef {
+		t.Fatalf("expected HEAD in branch switcher refs, got %+v", sel.Refs)
 	}
 
 	// 2b. 64 KiB truncation and non-UTF-8 selected doc error.
