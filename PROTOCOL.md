@@ -3552,8 +3552,8 @@ from elsewhere. Peer message bodies appear here, escaped, and nowhere else outsi
     `GET /dashboard/remote/qr` is a PNG QR of the dashboard URL only (`ORIGIN/dashboard/`),
     404 when remote access is off.
 - **Views.** `attention` (`GET /dashboard/attention`, below), `teams` (`GET /dashboard/teams`, read-only;
-  lists labeled repository cohorts with active session, waiting decision, open work, and latest
-  sprint counts; `repo=REPOSITORY` opens one registered repository's team roster, summary tiles,
+  lists labeled repository cohorts with the counts of active sessions, waiting decisions and open
+  work, and the latest sprint's name; `repo=REPOSITORY` opens one registered repository's team roster, summary tiles,
   horizontal chunk strip, 5-column Kanban board — **Needs decision** for waiting decisions and
   `blocked` work, **In progress** for `active` work, **Next** for `open` and `reported` (`in review`)
   work, **Later** for unmapped chunks, and **Done** for `completed` work or explicitly verified

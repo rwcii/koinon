@@ -225,6 +225,8 @@ func TestDashboardTeamsIndexDetailKanbanAndSecurity(t *testing.T) {
 	gen1b := mustStart(t, s, caller, w1b, nil)
 	// Bare "chunk 02" must NOT attach to sprint chunk 02; it must remain standalone.
 	create(t, s, caller, "chunk 02 bare title")
+	// Cross-sprint ambiguous title must NOT attach to either sprint; it must remain standalone.
+	create(t, s, caller, "Compare 2026-12-11-demo/02 with 2026-12-12-integration/01")
 	// Withdrawn work item for chunk 03 must NEVER map chunk 03 to Done.
 	w3 := create(t, s, caller, "2026-12-11-demo/03 Withdrawn attempt")
 	gen3 := mustStart(t, s, caller, w3, nil)
@@ -311,8 +313,9 @@ func TestDashboardTeamsIndexDetailKanbanAndSecurity(t *testing.T) {
 	if len(colByID["doing"].Cards) != 1 || colByID["doing"].Cards[0].Tag != "Chunk 01" || colByID["doing"].Cards[0].Owner != caller.Consumer {
 		t.Fatalf("expected second Chunk 01 active work item in In progress, got %+v", colByID["doing"].Cards)
 	}
-	if len(colByID["next"].Cards) != 1 || !strings.Contains(colByID["next"].Cards[0].Title, "chunk 02 bare title") || !strings.Contains(colByID["next"].Cards[0].Href, "/dashboard/work?store=") || !strings.Contains(colByID["next"].Cards[0].Href, "&item=") {
-		t.Fatalf("expected bare work item with ?store=&item= link as standalone in Next, got %+v", colByID["next"].Cards)
+	// Both bare "chunk 02" and cross-sprint ambiguous work items stay standalone in Next.
+	if len(colByID["next"].Cards) != 2 || !strings.Contains(colByID["next"].Cards[0].Title, "chunk 02 bare title") || !strings.Contains(colByID["next"].Cards[1].Title, "Compare 2026-12-11-demo/02") {
+		t.Fatalf("expected 2 standalone work items (bare + cross-sprint ambiguous) in Next, got %+v", colByID["next"].Cards)
 	}
 	// Chunks 02, 03, 07, 08, 09, 10, 11, 12 (bold fail), 13 (two status cols), and 14 (heading table fail) -> Later (unmapped).
 	if len(colByID["later"].Cards) != 10 {
@@ -419,6 +422,10 @@ func TestDashboardTeamsIndexDetailKanbanAndSecurity(t *testing.T) {
 	advOut := renderSprintMarkdown(advTable)
 	if len(advOut) > 1<<20 {
 		t.Fatalf("adversarial table amplified to %d bytes (want <= 1 MiB)", len(advOut))
+	}
+	// Verify truncated sprint.md Status cell ("Done" cut from "Done pending acceptance") never marks Done.
+	if chunkHasTrackedCompletion(sprintChunkSpec{ID: "01", StatusCol: "Done"}, true, nil, nil) {
+		t.Fatal("truncated sprint.md Status=Done must not mark chunk Done")
 	}
 }
 

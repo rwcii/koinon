@@ -450,6 +450,8 @@ func (s *Store) buildTeamDetail(ctx context.Context, repo string, q url.Values, 
 	reqDoc := strings.TrimSpace(q.Get("doc"))
 
 	var chunks []sprintChunkSpec
+	var sprintDirs []string
+	var sprintTruncated bool
 	var verificationText string
 	var verificationUnreadable bool
 	var sprintDocText string
@@ -524,7 +526,8 @@ func (s *Store) buildTeamDetail(ctx context.Context, repo string, q url.Values, 
 			if len(commit) > 12 {
 				detail.ResolvedCommit = commit[:12]
 			}
-			sprintDirs, err := gitListSprintDirs(gitCtx, gitDir, commit)
+			var err error
+			sprintDirs, err = gitListSprintDirs(gitCtx, gitDir, commit)
 			if err != nil {
 				return teamDetail{}, fmt.Errorf("teams git sprint dirs: %w", err)
 			}
@@ -570,13 +573,14 @@ func (s *Store) buildTeamDetail(ctx context.Context, repo string, q url.Values, 
 					}
 				}
 				if b, ok := blobByPath["sprint.md"]; ok {
-					txt, _, err := gitReadBlob(gitCtx, gitDir, b.OID)
+					txt, trunc, err := gitReadBlob(gitCtx, gitDir, b.OID)
 					if err != nil {
 						if !errors.Is(err, errNonUTF8Blob) || selectedDoc == "sprint.md" {
 							return teamDetail{}, fmt.Errorf("teams git read sprint.md: %w", err)
 						}
 					} else {
 						sprintDocText = txt
+						sprintTruncated = trunc
 						chunks = parseSprintChunkTable(ctx, txt, blobByPath)
 					}
 				}
@@ -624,11 +628,11 @@ func (s *Store) buildTeamDetail(ctx context.Context, repo string, q url.Values, 
 		return teamDetail{}, ErrInvalid
 	}
 
-	buildKanbanAndSummary(ctx, &detail, chunks, sprintDocText, verificationText, verificationUnreadable, waitingCards, workItems)
+	buildKanbanAndSummary(ctx, &detail, sprintDirs, chunks, sprintDocText, sprintTruncated, verificationText, verificationUnreadable, waitingCards, workItems)
 	return detail, nil
 }
 
-func buildKanbanAndSummary(ctx context.Context, detail *teamDetail, chunks []sprintChunkSpec, sprintDocText, verificationText string, verificationUnreadable bool, waitingCards []DecisionSummary, workItems []teamWorkRow) {
+func buildKanbanAndSummary(ctx context.Context, detail *teamDetail, sprintDirs []string, chunks []sprintChunkSpec, sprintDocText string, sprintTruncated bool, verificationText string, verificationUnreadable bool, waitingCards []DecisionSummary, workItems []teamWorkRow) {
 	colYou := teamKanbanColumn{ID: "you", Title: "Needs decision", Empty: "Nothing waits for a decision."}
 	colDoing := teamKanbanColumn{ID: "doing", Title: "In progress", Empty: "Nothing is active."}
 	colNext := teamKanbanColumn{ID: "next", Title: "Next", Empty: "Nothing is queued."}
@@ -647,6 +651,10 @@ func buildKanbanAndSummary(ctx context.Context, detail *teamDetail, chunks []spr
 	}
 
 	// Exact sprint-qualified chunk correlation (<sprint>/<NN>). Ambiguous or bare work stays standalone.
+	chunkSet := make(map[string]struct{}, len(chunks))
+	for _, c := range chunks {
+		chunkSet[c.ID] = struct{}{}
+	}
 	matchedByChunk := map[string][]teamWorkRow{}
 	var standaloneWork []teamWorkRow
 	for _, w := range workItems {
@@ -654,15 +662,11 @@ func buildKanbanAndSummary(ctx context.Context, detail *teamDetail, chunks []spr
 			continue // withdrawn is never mapped to Done or active Kanban columns
 		}
 		if detail.SelectedSprint != "" && len(chunks) > 0 {
-			var matches []string
-			for _, c := range chunks {
-				if workMatchesSprintChunk(w, detail.SelectedSprint, c.ID) {
-					matches = append(matches, c.ID)
+			if matchedSprint, matchedChunk, ok := workUniqueSprintKey(w.Title, sprintDirs); ok && strings.EqualFold(matchedSprint, detail.SelectedSprint) {
+				if _, exists := chunkSet[matchedChunk]; exists {
+					matchedByChunk[matchedChunk] = append(matchedByChunk[matchedChunk], w)
+					continue
 				}
-			}
-			if len(matches) == 1 {
-				matchedByChunk[matches[0]] = append(matchedByChunk[matches[0]], w)
-				continue
 			}
 		}
 		standaloneWork = append(standaloneWork, w)
@@ -767,7 +771,7 @@ func buildKanbanAndSummary(ctx context.Context, detail *teamDetail, chunks []spr
 					}
 				}
 			}
-		} else if !verificationUnreadable && chunkHasTrackedCompletion(c, verifiedPass, verifiedBlock) {
+		} else if !verificationUnreadable && chunkHasTrackedCompletion(c, sprintTruncated, verifiedPass, verifiedBlock) {
 			card.Col, card.Pill = "done", "done (tracked)"
 			step.Status, step.Class = "Done", "done"
 			doneChunks++
@@ -863,27 +867,57 @@ func pickDominantWork(items []teamWorkRow) teamWorkRow {
 	return best
 }
 
-func workMatchesSprintChunk(w teamWorkRow, sprint, chunkID string) bool {
-	if sprint == "" || chunkID == "" {
-		return false
-	}
-	key := strings.ToLower(sprint + "/" + chunkID)
-	field := strings.ToLower(w.Title)
-	idx := strings.Index(field, key)
-	for idx >= 0 {
-		beforeOK := idx == 0 || !isKeyWordChar(field[idx-1])
-		end := idx + len(key)
-		afterOK := end == len(field) || !isKeyWordChar(field[end])
-		if beforeOK && afterOK {
-			return true
+var datedSprintKeyRe = regexp.MustCompile(`(?i)\b(\d{4}-\d{2}-\d{2}-[a-z0-9._-]+)/(\d{2,3})\b`)
+
+func workUniqueSprintKey(title string, sprintDirs []string) (string, string, bool) {
+	lower := strings.ToLower(title)
+	found := map[string][2]string{}
+	// 1. Collect all dated sprint-qualified keys (<YYYY-MM-DD-name>/<NN>), including sprints on other branches.
+	for _, loc := range datedSprintKeyRe.FindAllStringSubmatchIndex(lower, -1) {
+		start, end := loc[0], loc[1]
+		if (start > 0 && isKeyWordChar(lower[start-1])) || (end < len(lower) && isKeyWordChar(lower[end])) {
+			continue
 		}
-		next := strings.Index(field[idx+1:], key)
-		if next < 0 {
-			break
-		}
-		idx += 1 + next
+		sprint := lower[loc[2]:loc[3]]
+		chunkID := lower[loc[4]:loc[5]]
+		found[sprint+"/"+chunkID] = [2]string{sprint, chunkID}
 	}
-	return false
+	// 2. Collect keys matching any sprint directory on the current commit (including undated dirs).
+	for _, dir := range sprintDirs {
+		if dir == "" {
+			continue
+		}
+		prefix := strings.ToLower(dir) + "/"
+		pos := 0
+		for {
+			idx := strings.Index(lower[pos:], prefix)
+			if idx < 0 {
+				break
+			}
+			start := pos + idx
+			beforeOK := start == 0 || !isKeyWordChar(lower[start-1])
+			numStart := start + len(prefix)
+			numEnd := numStart
+			for numEnd < len(lower) && lower[numEnd] >= '0' && lower[numEnd] <= '9' {
+				numEnd++
+			}
+			numLen := numEnd - numStart
+			afterOK := numEnd == len(lower) || !isKeyWordChar(lower[numEnd])
+			if beforeOK && afterOK && (numLen == 2 || numLen == 3) {
+				sprint := strings.ToLower(dir)
+				chunkID := lower[numStart:numEnd]
+				found[sprint+"/"+chunkID] = [2]string{sprint, chunkID}
+			}
+			pos = start + 1
+		}
+	}
+	if len(found) != 1 {
+		return "", "", false
+	}
+	for _, pair := range found {
+		return pair[0], pair[1], true
+	}
+	return "", "", false
 }
 
 func isKeyWordChar(b byte) bool {
@@ -1149,10 +1183,10 @@ func parseVerifiedChunks(ctx context.Context, verificationText string) (map[stri
 	return passed, blocked
 }
 
-func chunkHasTrackedCompletion(c sprintChunkSpec, verifiedPass, verifiedBlock map[string]bool) bool {
+func chunkHasTrackedCompletion(c sprintChunkSpec, sprintTruncated bool, verifiedPass, verifiedBlock map[string]bool) bool {
 	hasPass := c.ID != "" && verifiedPass[c.ID]
 	hasBlock := c.ID != "" && verifiedBlock[c.ID]
-	if c.StatusCol != "" {
+	if !sprintTruncated && c.StatusCol != "" {
 		p, b := classifyExplicitStatus(c.StatusCol)
 		if b {
 			hasBlock = true
