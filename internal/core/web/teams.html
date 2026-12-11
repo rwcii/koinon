@@ -125,7 +125,7 @@
 {{if .SelectedDoc}}
 <article class="card team-doc-body">
 <p class="card-head"><code>{{.SelectedDoc}}</code>{{if .DocTruncated}} <span class="tag">truncated at 64 KiB</span>{{end}}</p>
-<div class="md">{{markdown .DocContent}}</div>
+<div class="md">{{sprintMarkdown .DocContent}}</div>
 </article>
 {{end}}
 </section>

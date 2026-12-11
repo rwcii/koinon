@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"html/template"
 	"io"
 	"math"
 	"net/url"
@@ -23,10 +24,11 @@ import (
 )
 
 const (
-	sprintDocMaxBytes     = 64 * 1024
-	sprintGitMetaMaxBytes = 1 << 20
-	sprintGitTimeout      = 2 * time.Second
-	sprintGitWaitDelay    = 500 * time.Millisecond
+	sprintDocMaxBytes      = 64 * 1024
+	sprintGitMetaMaxBytes  = 1 << 20
+	sprintGitTimeout       = 2 * time.Second
+	sprintDetailGitTimeout = 6 * time.Second
+	sprintGitWaitDelay     = 500 * time.Millisecond
 )
 
 // teamsData is the /dashboard/teams view: either the repository-cohort index (Selected == nil)
@@ -456,7 +458,11 @@ func (s *Store) buildTeamDetail(ctx context.Context, repo string, q url.Values, 
 	var sprintDocText string
 
 	if gitDir, ok := resolveGitDirForTeam(repo); ok {
-		refs, err := gitLocalBranches(ctx, gitDir)
+		// Share one overall Git deadline comfortably under the 10s HTTP WriteTimeout.
+		gitCtx, cancel := context.WithTimeout(ctx, sprintDetailGitTimeout)
+		defer cancel()
+
+		refs, err := gitLocalBranches(gitCtx, gitDir)
 		if err != nil {
 			return teamDetail{}, fmt.Errorf("teams git branches: %w", err)
 		}
@@ -473,7 +479,7 @@ func (s *Store) buildTeamDetail(ctx context.Context, repo string, q url.Values, 
 			if c, ok := refCommit[reqRef]; ok {
 				selectedRef, commit = reqRef, c
 			} else if reqRef == "HEAD" {
-				c, exists, err := gitResolveHeadChecked(ctx, gitDir)
+				c, exists, err := gitResolveHeadChecked(gitCtx, gitDir)
 				if err != nil {
 					return teamDetail{}, fmt.Errorf("teams git resolve ref: %w", err)
 				}
@@ -485,7 +491,7 @@ func (s *Store) buildTeamDetail(ctx context.Context, repo string, q url.Values, 
 				return teamDetail{}, ErrInvalid
 			}
 		} else {
-			r, c, err := resolveDefaultTeamCommit(ctx, gitDir, refs)
+			r, c, err := resolveDefaultTeamCommit(gitCtx, gitDir, refs)
 			if err != nil {
 				// Empty repository with no commits yet is valid; render with no sprints.
 				if !errors.Is(err, errGitNoCommit) {
@@ -511,7 +517,7 @@ func (s *Store) buildTeamDetail(ctx context.Context, repo string, q url.Values, 
 			if len(commit) > 12 {
 				detail.ResolvedCommit = commit[:12]
 			}
-			sprintDirs, err := gitListSprintDirs(ctx, gitDir, commit)
+			sprintDirs, err := gitListSprintDirs(gitCtx, gitDir, commit)
 			if err != nil {
 				return teamDetail{}, fmt.Errorf("teams git sprint dirs: %w", err)
 			}
@@ -540,7 +546,7 @@ func (s *Store) buildTeamDetail(ctx context.Context, repo string, q url.Values, 
 					})
 				}
 
-				blobs, err := gitListSprintMarkdownBlobs(ctx, gitDir, commit, selectedSprint)
+				blobs, err := gitListSprintMarkdownBlobs(gitCtx, gitDir, commit, selectedSprint)
 				if err != nil {
 					return teamDetail{}, fmt.Errorf("teams git sprint docs: %w", err)
 				}
@@ -557,7 +563,7 @@ func (s *Store) buildTeamDetail(ctx context.Context, repo string, q url.Values, 
 					}
 				}
 				if b, ok := blobByPath["sprint.md"]; ok {
-					txt, _, err := gitReadBlob(ctx, gitDir, b.OID)
+					txt, _, err := gitReadBlob(gitCtx, gitDir, b.OID)
 					if err != nil {
 						if !errors.Is(err, errNonUTF8Blob) || selectedDoc == "sprint.md" {
 							return teamDetail{}, fmt.Errorf("teams git read sprint.md: %w", err)
@@ -568,7 +574,7 @@ func (s *Store) buildTeamDetail(ctx context.Context, repo string, q url.Values, 
 					}
 				}
 				if b, ok := blobByPath["verification.md"]; ok {
-					txt, _, err := gitReadBlob(ctx, gitDir, b.OID)
+					txt, _, err := gitReadBlob(gitCtx, gitDir, b.OID)
 					if err != nil {
 						if !errors.Is(err, errNonUTF8Blob) || selectedDoc == "verification.md" {
 							return teamDetail{}, fmt.Errorf("teams git read verification.md: %w", err)
@@ -583,7 +589,7 @@ func (s *Store) buildTeamDetail(ctx context.Context, repo string, q url.Values, 
 						return teamDetail{}, ErrInvalid
 					}
 					detail.SelectedDoc = selectedDoc
-					txt, trunc, err := gitReadBlob(ctx, gitDir, b.OID)
+					txt, trunc, err := gitReadBlob(gitCtx, gitDir, b.OID)
 					if err != nil {
 						return teamDetail{}, fmt.Errorf("teams git read %s: %w", selectedDoc, err)
 					}
@@ -878,10 +884,10 @@ func isKeyWordChar(b byte) bool {
 var (
 	chunkLinkRe           = regexp.MustCompile(`^\[([^\]]+)\]\(([^)]+)\)$`)
 	chunkLeadingNumRe     = regexp.MustCompile(`^(\d{2,3})\b(?:\s*[:.-]?\s*(.*))?$`)
-	negCompletionRe       = regexp.MustCompile(`(?i)\b(?:not|never|no|unverified|unfinished|incomplete|pending|awaiting|to\s+be|needs?|without|abandoned|failed|failing|fail|todo|tbd|wip|blocked|open|in\s+progress)\b`)
+	negCompletionRe       = regexp.MustCompile(`(?i)\b(?:not|never|no|unverified|unfinished|incomplete|pending|awaiting|to\s+be|needs?|without|abandoned|failed|failing|fail|todo|tbd|wip|blocked|open|in\s+progress|partial(?:ly)?|almost|mostly|except|will|should|would|may|might|plan(?:ned|ning)?|draft|remaining)\b`)
 	posCompletionRe       = regexp.MustCompile(`(?i)\b(?:passed|pass|verified|merged|done|complete|completed|shipped)\b`)
 	verifyInlineChunkRe   = regexp.MustCompile(`(?i)^(?:[-*+]\s+|\|\s*)?chunk\s+(\d{2,3})\b(.*)$`)
-	verifyHeadingChunkRe  = regexp.MustCompile(`(?i)^#+\s*chunk\s+(\d{2,3})\b(.*)$`)
+	verifyHeadingChunkRe  = regexp.MustCompile(`(?i)^(#+)\s*chunk\s+(\d{2,3})\b(.*)$`)
 	verifyTableChunkIDRe  = regexp.MustCompile(`(?i)^(?:chunk\s+)?(\d{2,3})\b`)
 	verifyStatusLineRe    = regexp.MustCompile(`(?i)^(?:[-*+]\s*)?(?:status|verdict|result)\s*[:—-]\s*(.+)$`)
 	verifyStandalonePosRe = regexp.MustCompile(`(?i)^(?:[-*+]\s*)?(?:passed|verified|merged|done|complete|completed|shipped)\b`)
@@ -995,7 +1001,10 @@ func parseVerifiedChunks(ctx context.Context, verificationText string) map[strin
 	if verificationText == "" {
 		return done
 	}
+	passed := map[string]bool{}
+	blocked := map[string]bool{}
 	currentChunk := ""
+	currentChunkLevel := 0
 	for _, rawLine := range strings.Split(verificationText, "\n") {
 		if ctx.Err() != nil {
 			return done
@@ -1005,19 +1014,31 @@ func parseVerifiedChunks(ctx context.Context, verificationText string) map[strin
 			continue
 		}
 		if strings.HasPrefix(line, "#") {
-			currentChunk = ""
+			level := 0
+			for level < len(line) && line[level] == '#' {
+				level++
+			}
 			if m := verifyHeadingChunkRe.FindStringSubmatch(line); m != nil {
-				currentChunk = m[1]
-				if rest := m[2]; !negCompletionRe.MatchString(rest) && posCompletionRe.MatchString(rest) {
-					done[currentChunk] = true
+				currentChunk = m[2]
+				currentChunkLevel = len(m[1])
+				rest := m[3]
+				if negCompletionRe.MatchString(rest) {
+					blocked[currentChunk] = true
+				} else if posCompletionRe.MatchString(rest) {
+					passed[currentChunk] = true
 				}
+			} else if level <= currentChunkLevel {
+				currentChunk = ""
+				currentChunkLevel = 0
 			}
 			continue
 		}
 		if m := verifyInlineChunkRe.FindStringSubmatch(line); m != nil {
 			id, rest := m[1], m[2]
-			if !negCompletionRe.MatchString(rest) && posCompletionRe.MatchString(rest) {
-				done[id] = true
+			if negCompletionRe.MatchString(rest) {
+				blocked[id] = true
+			} else if posCompletionRe.MatchString(rest) {
+				passed[id] = true
 			}
 			continue
 		}
@@ -1026,11 +1047,19 @@ func parseVerifiedChunks(ctx context.Context, verificationText string) map[strin
 			if len(cells) >= 2 && !isMarkdownSepRow(cells) {
 				if m := verifyTableChunkIDRe.FindStringSubmatch(cells[0]); m != nil {
 					id := m[1]
+					rowPos := false
+					rowNeg := false
 					for _, cell := range cells[1:] {
-						if verifyStandalonePosRe.MatchString(cell) && !negCompletionRe.MatchString(cell) {
-							done[id] = true
-							break
+						if negCompletionRe.MatchString(cell) {
+							rowNeg = true
+						} else if verifyStandalonePosRe.MatchString(cell) {
+							rowPos = true
 						}
+					}
+					if rowNeg {
+						blocked[id] = true
+					} else if rowPos {
+						passed[id] = true
 					}
 				}
 			}
@@ -1040,13 +1069,20 @@ func parseVerifiedChunks(ctx context.Context, verificationText string) map[strin
 			if m := verifyStatusLineRe.FindStringSubmatch(line); m != nil {
 				rest := m[1]
 				if negCompletionRe.MatchString(rest) {
-					delete(done, currentChunk)
-				} else if posCompletionRe.MatchString(rest) {
-					done[currentChunk] = true
+					blocked[currentChunk] = true
+				} else if verifyStandalonePosRe.MatchString(rest) {
+					passed[currentChunk] = true
 				}
+			} else if negCompletionRe.MatchString(line) && posCompletionRe.MatchString(line) {
+				blocked[currentChunk] = true
 			} else if verifyStandalonePosRe.MatchString(line) && !negCompletionRe.MatchString(line) {
-				done[currentChunk] = true
+				passed[currentChunk] = true
 			}
+		}
+	}
+	for id := range passed {
+		if !blocked[id] {
+			done[id] = true
 		}
 	}
 	return done
@@ -1054,11 +1090,99 @@ func parseVerifiedChunks(ctx context.Context, verificationText string) map[strin
 
 func chunkHasTrackedCompletion(c sprintChunkSpec, verifiedChunks map[string]bool) bool {
 	if c.StatusCol != "" {
-		if !negCompletionRe.MatchString(c.StatusCol) && posCompletionRe.MatchString(c.StatusCol) {
+		if verifyStandalonePosRe.MatchString(c.StatusCol) && !negCompletionRe.MatchString(c.StatusCol) {
 			return true
 		}
 	}
 	return c.ID != "" && verifiedChunks[c.ID]
+}
+
+// renderSprintMarkdown renders committed sprint Markdown with headings and pipe tables
+// in addition to the escaped decision-card Markdown subset. Every byte of input is escaped;
+// raw HTML, anchors, and images stay literal text.
+func renderSprintMarkdown(text string) template.HTML {
+	lines := strings.Split(text, "\n")
+	var b strings.Builder
+	var buf []string
+	flushBuf := func() {
+		if len(buf) > 0 {
+			b.WriteString(string(renderMarkdown(strings.Join(buf, "\n"))))
+			buf = nil
+		}
+	}
+	inFence := ""
+	for i := 0; i < len(lines); i++ {
+		line := lines[i]
+		trimmed := strings.TrimLeft(line, " ")
+		if inFence != "" {
+			buf = append(buf, line)
+			if close := strings.TrimSpace(line); strings.HasPrefix(close, inFence) && strings.Trim(close, inFence[:1]) == "" {
+				inFence = ""
+			}
+			continue
+		}
+		if fence := fenceOf(trimmed); fence != "" && len(line)-len(trimmed) < 4 {
+			inFence = fence
+			buf = append(buf, line)
+			continue
+		}
+		// ATX headings (# .. ######).
+		if strings.HasPrefix(trimmed, "#") && len(line)-len(trimmed) < 4 {
+			level := 0
+			for level < len(trimmed) && level < 6 && trimmed[level] == '#' {
+				level++
+			}
+			if level > 0 && level < len(trimmed) && trimmed[level] == ' ' {
+				flushBuf()
+				tagLevel := level + 2 // map #..#### -> h3..h6 inside the document card
+				if tagLevel > 6 {
+					tagLevel = 6
+				}
+				tag := "h" + itoaInt(tagLevel)
+				b.WriteString("<" + tag + ">")
+				writeInline(&b, strings.TrimSpace(trimmed[level+1:]))
+				b.WriteString("</" + tag + ">")
+				continue
+			}
+		}
+		// Pipe tables (header row + separator row).
+		if i+1 < len(lines) && strings.HasPrefix(strings.TrimSpace(line), "|") {
+			headers := splitMarkdownRow(line)
+			sep := splitMarkdownRow(lines[i+1])
+			if len(headers) > 0 && len(sep) == len(headers) && isMarkdownSepRow(sep) {
+				flushBuf()
+				b.WriteString("<table><thead><tr>")
+				for _, h := range headers {
+					b.WriteString("<th>")
+					writeInline(&b, h)
+					b.WriteString("</th>")
+				}
+				b.WriteString("</tr></thead><tbody>")
+				i += 2
+				for ; i < len(lines); i++ {
+					if !strings.HasPrefix(strings.TrimSpace(lines[i]), "|") {
+						i--
+						break
+					}
+					cells := splitMarkdownRow(lines[i])
+					b.WriteString("<tr>")
+					for cIdx := 0; cIdx < len(headers); cIdx++ {
+						b.WriteString("<td>")
+						if cIdx < len(cells) {
+							writeInline(&b, cells[cIdx])
+						}
+						b.WriteString("</td>")
+					}
+					b.WriteString("</tr>")
+				}
+				b.WriteString("</tbody></table>")
+				continue
+			}
+		}
+		buf = append(buf, line)
+	}
+	flushBuf()
+	return template.HTML(b.String())
 }
 
 // --- Read-only Git helpers (committed regular blobs only; local objects only, current user owned) ---
@@ -1211,8 +1335,26 @@ func gitListSprintDirs(ctx context.Context, gitDir, commit string) ([]string, er
 		}
 		dirs = append(dirs, name)
 	}
-	sort.Slice(dirs, func(i, j int) bool { return dirs[i] > dirs[j] })
+	sort.Slice(dirs, func(i, j int) bool {
+		di, dj := hasSprintDatePrefix(dirs[i]), hasSprintDatePrefix(dirs[j])
+		if di != dj {
+			return di
+		}
+		return dirs[i] > dirs[j]
+	})
 	return dirs, nil
+}
+
+func hasSprintDatePrefix(name string) bool {
+	if len(name) < 11 || name[4] != '-' || name[7] != '-' || name[10] != '-' {
+		return false
+	}
+	for _, idx := range []int{0, 1, 2, 3, 5, 6, 8, 9} {
+		if name[idx] < '0' || name[idx] > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 func gitListSprintMarkdownBlobs(ctx context.Context, gitDir, commit, sprint string) ([]sprintBlob, error) {

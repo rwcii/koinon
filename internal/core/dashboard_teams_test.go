@@ -47,11 +47,12 @@ func initTeamSprintRepo(t *testing.T) (string, string) {
 		"| Chunk | Complete outcome | Issues | Depends on | Status |",
 		"| --- | --- | --- | --- | --- |",
 		"| [01 First chunk](chunks/01-first.md) | Ship first piece | #1 | none | In progress |",
-		"| [02 Second chunk](chunks/02-second.md) | Ship second piece | #2 | 01 | Not yet done |",
-		"| [03 Third chunk](chunks/03-third.md) | Ship third piece | #3 | 02 | Open |",
+		"| [02 Second chunk](chunks/02-second.md) | Ship second piece | #2 | 01 | Partially complete |",
+		"| [03 Third chunk](chunks/03-third.md) | Ship third piece | #3 | 02 | Done except macOS |",
 		"| [04 Aged done chunk](chunks/04-done.md) | Verified earlier | #4 | none | |",
 		"| [05 Table done chunk](chunks/05-table.md) | Table verified | #5 | none | |",
 		"| [06 Heading done chunk](chunks/06-head.md) | Section verified | #6 | none | |",
+		"| [07 Mixed fail chunk](chunks/07-mixed.md) | One row failed | #7 | none | |",
 		"",
 	}, "\n")
 	if err := os.WriteFile(filepath.Join(sprintDir, "sprint.md"), []byte(sprintMD), 0o644); err != nil {
@@ -59,15 +60,18 @@ func initTeamSprintRepo(t *testing.T) (string, string) {
 	}
 	verificationMD := strings.Join([]string{
 		"# Verification",
-		"- Chunk 02: not yet verified; to be verified; never passed",
-		"- Chunk 03: abandoned",
+		"- Chunk 02: will be verified on macOS",
+		"- Chunk 03: done except the macOS check",
 		"- Chunk 04: passed on CI",
 		"",
 		"| Chunk | Check | Result |",
 		"| --- | --- | --- |",
 		"| 05 | unit tests | Passed |",
+		"| 07 | Linux tests | Passed |",
+		"| 07 | macOS live check | Failed |",
 		"",
 		"### Chunk 06 — Heading format",
+		"#### Live check",
 		"- Status: Passed",
 		"",
 	}, "\n")
@@ -95,6 +99,14 @@ func initTeamSprintRepo(t *testing.T) (string, string) {
 		t.Fatal(err)
 	}
 	if err := os.Symlink(secretOutside, filepath.Join(sprintDir, "leak.md")); err != nil {
+		t.Fatal(err)
+	}
+	// Add an undated directory (archive/) to verify YYYY-MM-DD- sprints sort ahead of undated dirs.
+	archiveDir := filepath.Join(dir, "docs", "sprints", "archive")
+	if err := os.MkdirAll(archiveDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(archiveDir, "sprint.md"), []byte("# Archived\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	run("add", "docs/sprints", "secret.txt")
@@ -270,11 +282,11 @@ func TestDashboardTeamsIndexDetailKanbanAndSecurity(t *testing.T) {
 	if len(colByID["next"].Cards) != 1 || !strings.Contains(colByID["next"].Cards[0].Title, "chunk 02 bare title") || !strings.Contains(colByID["next"].Cards[0].Href, "/dashboard/work?store=") || !strings.Contains(colByID["next"].Cards[0].Href, "&item=") {
 		t.Fatalf("expected bare work item with ?store=&item= link as standalone in Next, got %+v", colByID["next"].Cards)
 	}
-	// Chunks 02 ("not yet verified", "Not yet done") and 03 (abandoned/withdrawn) -> Later (unmapped).
-	if len(colByID["later"].Cards) != 2 {
-		t.Fatalf("expected 2 unmapped chunks in Later, got %+v", colByID["later"].Cards)
+	// Chunks 02 (partial/will be verified), 03 (done except/withdrawn), and 07 (mixed Pass+Fail) -> Later (unmapped).
+	if len(colByID["later"].Cards) != 3 {
+		t.Fatalf("expected 3 unmapped chunks (02, 03, 07) in Later, got %+v", colByID["later"].Cards)
 	}
-	// Chunks 04 (inline), 05 (table), and 06 (heading) have explicit verification.md pass -> Done (tracked).
+	// Chunks 04 (inline), 05 (table), and 06 (nested sub-heading) have explicit verification.md pass -> Done (tracked).
 	if len(colByID["done"].Cards) != 3 {
 		t.Fatalf("expected 3 tracked done chunks (04, 05, 06) in Done, got %+v", colByID["done"].Cards)
 	}
@@ -354,6 +366,11 @@ func TestDashboardTeamsIndexDetailKanbanAndSecurity(t *testing.T) {
 	}
 	if strings.Contains(html, "TOP_SECRET_VALUE") || strings.Contains(html, "UNTRACKED_PRIVATE") {
 		t.Fatal("symlink or untracked content leaked into rendered HTML")
+	}
+	// Verify sprintMarkdown renders headings and pipe tables while escaping HTML.
+	renderedSprint := string(renderSprintMarkdown("# Demo Sprint\n\n| Chunk | Status |\n| --- | --- |\n| 01 | <b>ok</b> |\n"))
+	if !strings.Contains(renderedSprint, "<h3>Demo Sprint</h3>") || !strings.Contains(renderedSprint, "<table><thead><tr><th>Chunk</th><th>Status</th></tr></thead>") || strings.Contains(renderedSprint, "<b>ok</b>") {
+		t.Fatalf("unexpected renderSprintMarkdown output: %s", renderedSprint)
 	}
 }
 
