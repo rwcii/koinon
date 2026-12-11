@@ -1491,7 +1491,7 @@ func parseVerifiedChunks(ctx context.Context, verificationText, selectedSprint s
 					if idx == tableChunkCol {
 						continue
 					}
-					if verifyFailureWordRe.MatchString(cell) {
+					if _, b := classifyExplicitStatus(cell); b {
 						if len(rowIDs) == 0 || rowUnparsed {
 							blocked["*"] = true
 						} else {
@@ -1514,8 +1514,10 @@ func parseVerifiedChunks(ctx context.Context, verificationText, selectedSprint s
 			}
 			continue
 		}
-		if verifyFailureWordRe.MatchString(line) {
+		if verifyFailureWordRe.MatchString(line) || strings.ContainsAny(line, "❌✗✘") {
+			matchedExplicit := false
 			for _, m := range verifyAnyChunkTokenRe.FindAllStringSubmatch(line, -1) {
+				matchedExplicit = true
 				if m[2] != "" {
 					for _, id := range expandChunkRange(m[1], m[2]) {
 						blocked[id] = true
@@ -1530,6 +1532,7 @@ func parseVerifiedChunks(ctx context.Context, verificationText, selectedSprint s
 				for idx := strings.Index(lowerLine, prefix); idx >= 0; {
 					rest := line[idx+len(prefix):]
 					if m := verifyLeadingChunkTokenRe.FindStringSubmatch(rest); m != nil {
+						matchedExplicit = true
 						if m[2] != "" {
 							for _, id := range expandChunkRange(m[1], m[2]) {
 								blocked[id] = true
@@ -1543,6 +1546,11 @@ func parseVerifiedChunks(ctx context.Context, verificationText, selectedSprint s
 						break
 					}
 					idx += len(prefix) + next
+				}
+			}
+			if !matchedExplicit && len(currentChunks) > 0 {
+				for _, id := range currentChunks {
+					blocked[id] = true
 				}
 			}
 		}

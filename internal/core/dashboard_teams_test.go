@@ -770,6 +770,43 @@ func TestDashboardTeamsMultiChunkVerificationFailClosed(t *testing.T) {
 	if chunkHasTrackedCompletion(sprintChunkSpec{ID: "06", StatusCol: "Done"}, pUM, bUM) {
 		t.Fatal("chunk 06: unparsed failing row in statusless chunk matrix must fail closed for all chunks")
 	}
+	// Non-word fail marks (❌, Partial, no) in a statusless chunk matrix must fail closed.
+	nonWordMatrixMD := strings.Join([]string{
+		"- Chunk 05: passed",
+		"- Chunk 06: passed",
+		"- Chunk 07: passed",
+		"",
+		"| Chunk | Linux | macOS |",
+		"| --- | --- | --- |",
+		"| 05 | ✅ | ❌ |",
+		"| 06 | Passed | Partial |",
+		"| 07 | yes | no |",
+	}, "\n")
+	pNW, bNW := parseVerifiedChunks(ctx, nonWordMatrixMD, sprint)
+	for _, id := range []string{"05", "06", "07"} {
+		if chunkHasTrackedCompletion(sprintChunkSpec{ID: id}, pNW, bNW) {
+			t.Fatalf("chunk %s: non-passing cell in statusless chunk matrix must block tracked Done", id)
+		}
+	}
+	// Statusless table and failure prose under a Chunk heading must block that heading's chunk.
+	headingStatuslessMD := strings.Join([]string{
+		"### Chunk 05 — Guide",
+		"- **Status:** Passed",
+		"",
+		"| Platform | Outcome |",
+		"| --- | --- |",
+		"| macOS | Failed |",
+		"",
+		"### Chunk 06 — Re-run",
+		"- **Status:** Passed",
+		"macOS run failed after re-run.",
+	}, "\n")
+	pHS, bHS := parseVerifiedChunks(ctx, headingStatuslessMD, sprint)
+	for _, id := range []string{"05", "06"} {
+		if chunkHasTrackedCompletion(sprintChunkSpec{ID: id}, pHS, bHS) {
+			t.Fatalf("chunk %s: failure in heading-scoped statusless table or prose must block tracked Done", id)
+		}
+	}
 }
 
 func TestDashboardTeamsTruncatedGitMetadataFailsClosed(t *testing.T) {
