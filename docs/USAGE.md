@@ -764,6 +764,15 @@ without a host record resolves when that predecessor expires: the successor take
 registration or renewal. **Make holder** only makes that immediate. After a daemon restart, the guard
 waits at least one guard period because earlier tool-call activity is unknown.
 
+The dashboard **Teams** page (`/dashboard/teams`, #990) lists teams grouped by registered
+repository, showing active sessions, waiting decisions, open work, and the latest tracked sprint.
+Selecting a team opens its live roster, summary tiles, horizontal chunk strip, 5-column Kanban
+board (**Needs decision**, **In progress**, **Next**, **Later**, **Done**), and a read-only
+**Sprint documents** explorer for committed Markdown files under `docs/sprints/` on a selectable
+local branch ref (`develop`, `main`, or any local branch, pinned to one commit per render).
+Live `work_items` attach to sprint chunks only on exact `<sprint>/<NN>` keys (bare or unmatched
+items appear as standalone cards, and `withdrawn` items are never marked Done).
+
 The dashboard **Settings** page shows and changes the session timing: the registration
 lifetime (default 900 seconds), the renewal interval of `koinon mcp` (default 300 seconds, at
 most half the lifetime) and the succession guard (default 30 seconds, at least 30). A change

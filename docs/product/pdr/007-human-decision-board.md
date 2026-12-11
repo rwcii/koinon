@@ -548,6 +548,29 @@ make that reversal visible, and the review field shows whether anyone read the c
 
 ---
 
+## 7. Decision 6: Teams, Sprint Kanban board, and Git-tracked Sprint Explorer (#990)
+
+### Decision
+
+The Koinon console UI includes a read-only **Teams** view (`/dashboard/teams`) that lists teams as labeled repository cohorts, drills into an individual team's live roster and 5-column Sprint Kanban board (**Needs decision**, **In progress**, **Next**, **Later**, **Done**), and renders committed Markdown sprint documents from the repository's `docs/sprints/` tree.
+
+- **Status:** In force.
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-11 (decision board, revision 8; initial request 2026-12-08 in #990 and terminal priority 2026-12-11).
+- **Context:** On 2026-12-08 (#990), the maintainer requested: *"I'd like to be able to visualize the teams and sprints in the koinon console ui. ie, sprint plans, chunks, artifacts, and then have a kanban type board that shows the chunks planned, in progress, done, etc."* and clarified navigation: *"so we'd have a team section, in teams we can look at individual teams defined, and then be able to see what each team is working on, and its status."* On 2026-12-11 (terminal), the maintainer prioritized shipping it immediately to replace a dedicated session manually maintaining a static HTML board. Options were a v1 Teams view combining repository cohorts, live Koinon work/decision state, and committed `docs/sprints/` Markdown, or a work-items-only Kanban without reading `docs/sprints/`.
+- **Decision:** `"approved"` (with no note) for v1 on `/dashboard/teams`: repository-cohort teams (multi-team manifests per repo deferred to v2), 5-column Kanban with exact sprint-qualified `<sprint>/<NN>` work-item correlation (ambiguous/bare work stays standalone; `withdrawn` never maps to Done; aged-out chunks mark Done only with explicit tracked completion evidence in `sprint.md`/`verification.md`, otherwise `unmapped`), selectable local branch refs (`refs/heads/*`, defaulting `develop` -> `main` -> `HEAD`), and read-only committed regular Markdown blobs (`100644`/`100755`, skipping symlinks and untracked files, 64 KiB cap, `renderMarkdown` + `html/template` escaping). Live GitHub PR/CI columns, write actions, and non-Markdown artifacts are deferred.
+- **Reason and scope:** Replaces manual static HTML sprint boards with a live, auto-refreshing console view inside Koinon while preserving ADR 001's read-only and path-safety boundaries. Scope is `/dashboard/teams` (`dashboard_teams.go`, `web/teams.html`, `app.css`).
+- **Agents' design (#990):** Each render resolves the selected local ref to one immutable commit SHA (`git rev-parse --verify <ref>^{commit}`) so the sprint list, chunk table, verification evidence, and selected document agree. `git ls-tree` / `git cat-file` read only committed regular blobs under `docs/sprints/<sprint>/` (2 s timeout per Git call, 64 KiB read cap, UTF-8 check), refusing unregistered repositories, invalid refs, symlinks (`120000`), and untracked files with `ErrInvalid`.
+
+### Alternatives Considered
+
+| Alternative | Description | Why Rejected |
+| ----------- | ----------- | ------------ |
+| Work-items-only Kanban | Show only SQLite `work_items` without reading `docs/sprints/` | Omits sprint plans, chunk tables, and tracked sprint documents requested in #990 |
+| `os.OpenRoot` worktree reads | Read `docs/sprints/` directly from the working tree | Follows in-root symlinks and exposes untracked files; Git blob reads guarantee committed regular files only |
+
+---
+
 ## Conclusion
 
 #206 asks for one board in the dashboard where agents write items, only the human records
@@ -589,3 +612,4 @@ blocks, which the maintainer copies into a terminal, hold printable ASCII only. 
 | 2026-12-08 | Decision 5: a complete review on create is refused. A review-only edit that is not complete is refused. A get over the link omits `changes` and `review` |
 | 2026-12-08 | Decision 5: a complete review changes no other field. An order or recipient edit leaves a stored review. A review-only edit queues no remote changed notice. The dashboard verdict form sends the review it showed. The signed digest's field list is unchanged |
 | 2026-12-08 | Decision 5: the review-write refusals and the dashboard review check are agents' design. A later session of the author's participant is that author |
+| 2026-12-11 | Decision 6: record Robert Capps's 2026-12-11 `"approved"` decision (board revision 8) and agents' design for the read-only `/dashboard/teams` view, repository-cohort teams, 5-column Sprint Kanban board, exact `<sprint>/<NN>` correlation, and committed Git-blob Sprint Explorer (#990) |

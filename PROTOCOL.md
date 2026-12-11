@@ -3200,7 +3200,12 @@ from elsewhere. Peer message bodies appear here, escaped, and nowhere else outsi
   exists yet. The daemon checks one secret at a time and compares keys in constant time. A
   match writes the audit record `maintainer_login dashboard accepted`, then starts the same
   session and cookie as a link (303 to the requested dashboard view, else `/dashboard/sessions`); a session is started only after
-  its record is written. A wrong secret is 401 and writes `maintainer_login dashboard refused
+  its record is written. Dashboard views include `attention`, `teams` (read-only repository-cohort
+  team index, 5-column Sprint Kanban board correlating waiting decisions, live `work_items` on
+  exact `<sprint>/<NN>` keys, and tracked `sprint.md`/`verification.md` completion evidence, plus
+  a Git-committed regular-blob `.md` explorer under `docs/sprints/` on selectable local
+  `refs/heads/*` pinned to one commit SHA per render, 64 KiB cap; #990, PDR 007 Decision 6),
+  `sessions`, `messages`, `rooms`, `decisions`, `memory`, `work`, `health`, `settings`, and `audit`. A wrong secret is 401 and writes `maintainer_login dashboard refused
   secret_invalid`; no secret set is 401. The fifth wrong secret in a row starts a wait of 1
   second, and each later wrong secret doubles it, up to 60 seconds; a check during the wait is
   429 with `Retry-After`, computes no key and does not move the wait. A match resets the
