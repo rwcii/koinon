@@ -654,6 +654,25 @@ func TestDashboardTeamsMultiChunkVerificationFailClosed(t *testing.T) {
 			t.Fatalf("chunk %s: commented-out status must not mark chunk Done", id)
 		}
 	}
+	// Qualified status labels ("macOS status:", "Status (macOS):") and prose failure lines ("Chunk 04 failed ...") must block Done.
+	qualStatusMD := strings.Join([]string{
+		"- Chunk 04: passed",
+		"- Chunk 04 failed on macOS after re-run",
+		"",
+		"### Chunk 05 — Guide",
+		"- **Status:** Passed",
+		"- **macOS status:** Failed",
+		"",
+		"### Chunk 06 — Links",
+		"- **Status:** Passed",
+		"- Status (macOS): Failed",
+	}, "\n")
+	pQualS, bQualS := parseVerifiedChunks(ctx, qualStatusMD, sprint)
+	for _, id := range []string{"04", "05", "06"} {
+		if chunkHasTrackedCompletion(sprintChunkSpec{ID: id}, pQualS, bQualS) {
+			t.Fatalf("chunk %s: qualified status label or prose failure line must block tracked Done", id)
+		}
+	}
 }
 
 func TestDashboardTeamsTruncatedGitMetadataFailsClosed(t *testing.T) {

@@ -973,7 +973,9 @@ var (
 	verifyAndSepRe                = regexp.MustCompile(`(?i)\band\b`)
 	verifyLeadingChunkTokenRe     = regexp.MustCompile(`(?i)^(?:chunks?\s+)?(\d{2,3})(?:[-–](\d{2,3}))?\b`)
 	verifyHeadingConnRe           = regexp.MustCompile(`(?i)^(?:\s*[,;&/]\s*|\s+and\s+)`)
-	verifyStatusLineRe            = regexp.MustCompile(`(?i)^(?:[-*+]\s+|\d+[.)]\s+)?(?:\[[ xX]\]\s+)?[*_\x60]*(?:status|verdict|result)[*_\x60]*\s*[:—–-]\s*[*_\x60]*(.+)$`)
+	verifyStatusLineRe            = regexp.MustCompile(`(?i)^(?:[-*+]\s+|\d+[.)]\s+)?(?:\[[ xX]\]\s+)?[*_\x60]*(?:[^:—–\n]{0,40}\b)?(?:status|verdict|result)(?:\s*\([^)\n]{1,40}\))?[*_\x60]*\s*[:—–-]\s*[*_\x60]*(.+)$`)
+	verifyLeadingChunkProseRe     = regexp.MustCompile(`(?i)^[*_\x60]*chunks?\s+(.+)$`)
+	verifyFailureWordRe           = regexp.MustCompile(`(?i)\b(?:fail(?:ed|s|ure|ing)?|blocked|pending|incomplete|rejected|in[- ]progress|not[- ]done|not\s+(?:passed|verified|done|complete|completed|merged)|did\s+not\s+pass|regressed|reverted|skipped|broken|reopened|unverified|flaky|crashes?|timed?\s+out)\b`)
 	verifyExactPassRe             = regexp.MustCompile(`(?i)^(?:passed|pass|verified|merged|done|complete|completed|shipped)[.!]?$`)
 )
 
@@ -1413,6 +1415,15 @@ func parseVerifiedChunks(ctx context.Context, verificationText, selectedSprint s
 				}
 			} else {
 				recordRow(nil, true, m[1])
+			}
+			continue
+		}
+		strippedProse := strings.TrimSpace(verifyListPrefixRe.ReplaceAllString(line, ""))
+		if m := verifyLeadingChunkProseRe.FindStringSubmatch(strippedProse); m != nil {
+			if ids, rest := parseVerificationHeadingChunks(m[1]); len(ids) > 0 && verifyFailureWordRe.MatchString(rest) {
+				for _, id := range ids {
+					blocked[id] = true
+				}
 			}
 		}
 	}
