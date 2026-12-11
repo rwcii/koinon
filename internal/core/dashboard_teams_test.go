@@ -574,12 +574,18 @@ func TestDashboardTeamsMultiChunkVerificationFailClosed(t *testing.T) {
 		t.Fatal("failing table row with blank/dash Chunk cell must block tracked Done for all chunks")
 	}
 	// A chunk heading starting with a passing word followed by a failure qualifier must block Done.
-	qualifiedHeading := "### Chunk 05: Passed on Linux; macOS failed\n### Chunk 06 — Done except macOS\n"
+	qualifiedHeading := "### Chunk 05: Passed on Linux; macOS failed\n### Chunk 06 — Done except macOS\n### Chunk 07: Not verified\n### Chunk 08: Regressed\n"
 	pQual, bQual := parseVerifiedChunks(ctx, qualifiedHeading, sprint)
-	for _, id := range []string{"05", "06"} {
+	for _, id := range []string{"05", "06", "07", "08"} {
 		if chunkHasTrackedCompletion(sprintChunkSpec{ID: id, StatusCol: "Done"}, pQual, bQual) {
-			t.Fatalf("chunk %s: qualified passing heading must block tracked Done", id)
+			t.Fatalf("chunk %s: failing or qualified heading must block tracked Done", id)
 		}
+	}
+	// A GFM verification table without outer pipes must still block Done on Failed.
+	pipelessTable := "- Chunk 05: passed\n\nChunk | Result\n--- | ---\n05 | Failed\n"
+	pPipe, bPipe := parseVerifiedChunks(ctx, pipelessTable, sprint)
+	if chunkHasTrackedCompletion(sprintChunkSpec{ID: "05"}, pPipe, bPipe) {
+		t.Fatal("pipeless failing verification table must block tracked Done")
 	}
 }
 
@@ -601,5 +607,54 @@ func TestDashboardTeamsTruncatedGitMetadataFailsClosed(t *testing.T) {
 	}
 	if gitDirOwnedByUID(repo, uint32(os.Geteuid())+1) {
 		t.Fatal("expected repo not to be owned by a different uid")
+	}
+}
+
+func TestDashboardTeamsDefaultDocSkipsNonUTF8(t *testing.T) {
+	parallelTest(t)
+	s, _ := testStore(t)
+	ctx := context.Background()
+	dir := t.TempDir()
+	if resolved, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = resolved
+	}
+	run := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = dir
+		cmd.Env = append(CleanGitEnvironment(),
+			"GIT_CONFIG_GLOBAL=/dev/null",
+			"GIT_AUTHOR_NAME=Test", "GIT_AUTHOR_EMAIL=test@example.com",
+			"GIT_COMMITTER_NAME=Test", "GIT_COMMITTER_EMAIL=test@example.com",
+		)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	run("init", "-q", "-b", "develop")
+	sprintDir := filepath.Join(dir, "docs", "sprints", "2026-12-20-latin1")
+	if err := os.MkdirAll(sprintDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sprintDir, "sprint.md"), []byte{0xe9, 0xff}, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sprintDir, "notes.md"), []byte("# Readable Notes\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	run("add", "docs/sprints")
+	run("commit", "-q", "-m", "Add sprint with non-utf8 sprint.md")
+
+	repo := filepath.Join(dir, ".git")
+	join(t, s, "codex", "teams-utf8-fallback", repo)
+	data, err := s.dashboardTeams(ctx, url.Values{"repo": {repo}})
+	if err != nil {
+		t.Fatalf("default doc must skip non-UTF-8 sprint.md instead of 500: %v", err)
+	}
+	if data.Selected == nil || data.Selected.SelectedDoc != "notes.md" {
+		t.Fatalf("expected fallback to notes.md, got %+v", data.Selected)
+	}
+	if _, err := s.dashboardTeams(ctx, url.Values{"repo": {repo}, "doc": {"sprint.md"}}); err == nil || errors.Is(err, ErrInvalid) {
+		t.Fatalf("explicit doc=sprint.md must still fail with 500, got %v", err)
 	}
 }

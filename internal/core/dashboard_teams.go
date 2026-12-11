@@ -570,21 +570,15 @@ func (s *Store) buildTeamDetail(ctx context.Context, repo string, q url.Values, 
 				for _, b := range blobs {
 					blobByPath[b.Path] = b
 				}
-				selectedDoc := reqDoc
-				if selectedDoc == "" && len(blobs) > 0 {
-					if _, ok := blobByPath["sprint.md"]; ok {
-						selectedDoc = "sprint.md"
-					} else {
-						selectedDoc = blobs[0].Path
-					}
-				}
+				var sprintLoaded, verificationLoaded bool
 				if b, ok := blobByPath["sprint.md"]; ok {
 					txt, trunc, err := gitReadBlob(gitCtx, gitDir, b.OID)
 					if err != nil {
-						if !errors.Is(err, errNonUTF8Blob) || selectedDoc == "sprint.md" {
+						if !errors.Is(err, errNonUTF8Blob) || reqDoc == "sprint.md" {
 							return teamDetail{}, fmt.Errorf("teams git read sprint.md: %w", err)
 						}
 					} else {
+						sprintLoaded = true
 						sprintDocText = txt
 						sprintTruncated = trunc
 						chunks = parseSprintChunkTable(ctx, txt, blobByPath)
@@ -593,28 +587,64 @@ func (s *Store) buildTeamDetail(ctx context.Context, repo string, q url.Values, 
 				if b, ok := blobByPath["verification.md"]; ok {
 					txt, trunc, err := gitReadBlob(gitCtx, gitDir, b.OID)
 					if err != nil {
-						if !errors.Is(err, errNonUTF8Blob) || selectedDoc == "verification.md" {
+						if !errors.Is(err, errNonUTF8Blob) || reqDoc == "verification.md" {
 							return teamDetail{}, fmt.Errorf("teams git read verification.md: %w", err)
 						}
 						verificationUnreadable = true
 					} else if trunc {
 						verificationUnreadable = true
 					} else {
+						verificationLoaded = true
 						verificationText = txt
 					}
 				}
-				if selectedDoc != "" {
-					b, ok := blobByPath[selectedDoc]
+				if reqDoc != "" {
+					b, ok := blobByPath[reqDoc]
 					if !ok {
 						return teamDetail{}, ErrInvalid
 					}
-					detail.SelectedDoc = selectedDoc
+					detail.SelectedDoc = reqDoc
 					txt, trunc, err := gitReadBlob(gitCtx, gitDir, b.OID)
 					if err != nil {
-						return teamDetail{}, fmt.Errorf("teams git read %s: %w", selectedDoc, err)
+						return teamDetail{}, fmt.Errorf("teams git read %s: %w", reqDoc, err)
 					}
 					detail.DocContent = txt
 					detail.DocTruncated = trunc
+				} else if len(blobs) > 0 {
+					candidates := make([]sprintBlob, 0, len(blobs))
+					if b, ok := blobByPath["sprint.md"]; ok {
+						candidates = append(candidates, b)
+					}
+					for _, b := range blobs {
+						if b.Path != "sprint.md" {
+							candidates = append(candidates, b)
+						}
+					}
+					for _, b := range candidates {
+						if b.Path == "sprint.md" && sprintLoaded {
+							detail.SelectedDoc = b.Path
+							detail.DocContent = sprintDocText
+							detail.DocTruncated = sprintTruncated
+							break
+						}
+						if b.Path == "verification.md" && verificationLoaded {
+							detail.SelectedDoc = b.Path
+							detail.DocContent = verificationText
+							detail.DocTruncated = false
+							break
+						}
+						txt, trunc, err := gitReadBlob(gitCtx, gitDir, b.OID)
+						if err != nil {
+							if errors.Is(err, errNonUTF8Blob) {
+								continue
+							}
+							return teamDetail{}, fmt.Errorf("teams git read %s: %w", b.Path, err)
+						}
+						detail.SelectedDoc = b.Path
+						detail.DocContent = txt
+						detail.DocTruncated = trunc
+						break
+					}
 				}
 				for _, b := range blobs {
 					detail.Docs = append(detail.Docs, teamNavLink{
@@ -939,7 +969,7 @@ var (
 	verifyInlineChunkTightDashRe  = regexp.MustCompile(`(?i)^[*_\x60]*chunks?\s+(\d{2,3})[*_\x60]*\s*-\s*[*_\x60]*([^\d].*)$`)
 	verifyHeadingChunkRe          = regexp.MustCompile(`(?i)^(#{1,6})[ \t]+[*_\x60]*chunks?\s+(.+)$`)
 	verifyHeadingSepRe            = regexp.MustCompile(`^(?:\s*[:—]\s*|\s+-\s+)`)
-	verifyHeadingNonPassRe        = regexp.MustCompile(`(?i)^(?:fail(?:ed|ure|ing)?|blocked|pending|incomplete|open|rejected|in[- ]progress|not[- ]done|wip|todo|skipped|cancelled|canceled|error|broken|reopened|partial|unverified|needs[- ].+)(?:\b.*)?$`)
+	verifyHeadingNonPassRe        = regexp.MustCompile(`(?i)^(?:fail(?:ed|ure|ing)?|blocked|pending|incomplete|open|rejected|in[- ]progress|not[- ]done|not\s+\w+|did\s+not\s+\w+|regressed|reverted|wip|todo|skipped|cancelled|canceled|error|broken|reopened|partial|unverified|needs[- ]\w+)(?:\b.*)?$`)
 	verifyHeadingPassPrefixRe     = regexp.MustCompile(`(?i)^(?:passed|pass|verified|merged|done|complete|completed|shipped)\b`)
 	verifyLeadingChunksPrefixRe   = regexp.MustCompile(`(?i)^chunks?\s+`)
 	verifyChunkRangeRe            = regexp.MustCompile(`^(\d{2,3})\s*[-–]\s*(\d{2,3})$`)
@@ -1283,7 +1313,7 @@ func parseVerifiedChunks(ctx context.Context, verificationText, selectedSprint s
 			tableChunkCol, tableStatusCols = -1, nil
 			continue
 		}
-		if !strings.HasPrefix(line, "|") {
+		if !strings.Contains(line, "|") {
 			tableChunkCol, tableStatusCols = -1, nil
 		}
 		if strings.HasPrefix(line, "#") {
@@ -1318,11 +1348,11 @@ func parseVerifiedChunks(ctx context.Context, verificationText, selectedSprint s
 			recordRow(ids, unparsed, status)
 			continue
 		}
-		if strings.HasPrefix(line, "|") {
+		if strings.Contains(line, "|") {
 			cells := splitMarkdownRow(line)
-			if i+1 < len(lines) && strings.HasPrefix(strings.TrimSpace(lines[i+1]), "|") {
+			if i+1 < len(lines) && strings.Contains(lines[i+1], "|") {
 				sep := splitMarkdownRow(lines[i+1])
-				if len(cells) > 0 && len(sep) == len(cells) && isMarkdownSepRow(sep) {
+				if len(cells) >= 2 && len(sep) == len(cells) && isMarkdownSepRow(sep) {
 					tableChunkCol, tableStatusCols = -1, nil
 					for idx, h := range cells {
 						switch strings.ToLower(strings.TrimSpace(h)) {
