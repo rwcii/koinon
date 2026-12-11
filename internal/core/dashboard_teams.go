@@ -771,7 +771,7 @@ func buildKanbanAndSummary(ctx context.Context, detail *teamDetail, sprintDirs [
 					}
 				}
 			}
-		} else if !verificationUnreadable && chunkHasTrackedCompletion(c, sprintTruncated, verifiedPass, verifiedBlock) {
+		} else if !sprintTruncated && !verificationUnreadable && chunkHasTrackedCompletion(c, verifiedPass, verifiedBlock) {
 			card.Col, card.Pill = "done", "done (tracked)"
 			step.Status, step.Class = "Done", "done"
 			doneChunks++
@@ -1207,10 +1207,10 @@ func parseVerifiedChunks(ctx context.Context, verificationText, selectedSprint s
 	return passed, blocked
 }
 
-func chunkHasTrackedCompletion(c sprintChunkSpec, sprintTruncated bool, verifiedPass, verifiedBlock map[string]bool) bool {
+func chunkHasTrackedCompletion(c sprintChunkSpec, verifiedPass, verifiedBlock map[string]bool) bool {
 	hasPass := c.ID != "" && verifiedPass[c.ID]
 	hasBlock := c.ID != "" && verifiedBlock[c.ID]
-	if !sprintTruncated && c.StatusCol != "" {
+	if c.StatusCol != "" {
 		p, b := classifyExplicitStatus(c.StatusCol)
 		if b {
 			hasBlock = true

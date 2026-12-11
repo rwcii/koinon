@@ -426,9 +426,15 @@ func TestDashboardTeamsIndexDetailKanbanAndSecurity(t *testing.T) {
 	if len(advOut) > 1<<20 {
 		t.Fatalf("adversarial table amplified to %d bytes (want <= 1 MiB)", len(advOut))
 	}
-	// Verify truncated sprint.md Status cell ("Done" cut from "Done pending acceptance") never marks Done.
-	if chunkHasTrackedCompletion(sprintChunkSpec{ID: "01", StatusCol: "Done"}, true, nil, nil) {
-		t.Fatal("truncated sprint.md Status=Done must not mark chunk Done")
+	// Verify truncated sprint.md blocks tracked Done even when verification.md has Passed (fail closed).
+	var truncDetail teamDetail
+	buildKanbanAndSummary(ctx, &truncDetail, []string{"2026-12-11-demo"},
+		[]sprintChunkSpec{{ID: "01", Title: "Cut plan", StatusCol: "Blocked"}, {ID: "02", Title: "Cut done", StatusCol: "Done"}},
+		"", true, "- Chunk 01: passed\n- Chunk 02: passed\n", false, nil, nil)
+	for _, col := range truncDetail.Columns {
+		if col.ID == "done" && len(col.Cards) != 0 {
+			t.Fatalf("truncated sprint.md must block tracked Done, got %+v", col.Cards)
+		}
 	}
 }
 
