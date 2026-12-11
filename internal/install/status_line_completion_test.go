@@ -55,22 +55,19 @@ func TestInstallCompletesStatusLines(t *testing.T) {
 	}
 }
 
-// Install completes the feedback survey opt-out of each configured claude, agy and grok family
+// Install completes the feedback survey opt-out of each configured claude and agy family
 // that it does not set up; a failed completion is reported and the install goes on (#1011).
 func TestInstallCompletesSurveyOptOuts(t *testing.T) {
 	e := newEnv(t, "systemd")
 	e.o.Agents = []string{"claude"}
 	var asked []string
 	e.o.CompleteSurveyOptOut = func(_ context.Context, o setup.Options) (setup.Report, bool, error) {
-		if o.Binary != Binary(e.o.Prefix) || o.StateDir != e.o.StateDir || o.AgyRoot != e.o.AgyRoot || o.GrokHome != e.o.GrokHome || o.ClaudeConfig != e.o.ClaudeConfig {
+		if o.Binary != Binary(e.o.Prefix) || o.StateDir != e.o.StateDir || o.AgyRoot != e.o.AgyRoot || o.ClaudeConfig != e.o.ClaudeConfig {
 			t.Fatalf("survey completion options %+v", o)
 		}
 		asked = append(asked, o.Family)
-		switch o.Family {
-		case "agy":
+		if o.Family == "agy" {
 			return setup.Report{OK: true, Family: "agy", Changed: []string{"agy feedback survey opt-out in /synthetic/settings.json"}}, true, nil
-		case "grok":
-			return setup.Report{OK: true, Family: "grok"}, true, errors.New("feedback survey opt-out not completed: settings_unusual")
 		}
 		return setup.Report{OK: true, Family: o.Family}, false, nil
 	}
@@ -78,23 +75,17 @@ func TestInstallCompletesSurveyOptOuts(t *testing.T) {
 	if err != nil || !r.OK {
 		t.Fatalf("install %+v %v", r, err)
 	}
-	if want := []string{"agy", "grok"}; !reflect.DeepEqual(asked, want) {
+	if want := []string{"agy"}; !reflect.DeepEqual(asked, want) {
 		t.Fatalf("survey completion asked for %q, want %q", asked, want)
 	}
-	var agy, grok *setup.Report
+	var agy *setup.Report
 	for i := range r.Agents {
-		switch r.Agents[i].Family {
-		case "agy":
+		if r.Agents[i].Family == "agy" {
 			agy = &r.Agents[i]
-		case "grok":
-			grok = &r.Agents[i]
 		}
 	}
 	if agy == nil || !slices.Contains(agy.Changed, "agy feedback survey opt-out in /synthetic/settings.json") {
 		t.Fatalf("agy survey report %+v", agy)
-	}
-	if grok == nil || grok.OK || !strings.Contains(grok.Note, "settings_unusual") {
-		t.Fatalf("grok survey report %+v", grok)
 	}
 }
 

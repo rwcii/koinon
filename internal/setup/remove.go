@@ -128,7 +128,6 @@ func Remove(ctx context.Context, o Options) (Report, error) {
 		if err != nil {
 			return report, err
 		}
-		removeSurvey(o, &report)
 		return report, nil
 	}
 	return report, nil

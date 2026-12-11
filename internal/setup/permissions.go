@@ -813,14 +813,14 @@ func Inspect(ctx context.Context, o Options) Inspection {
 	if result, err := Permissions(o, false); err == nil {
 		in.Permissions = &result
 	}
-	if in.Configured && statusLineFamilies[o.Family] {
+	if in.Configured && surveyOptOutFamilies[o.Family] {
 		if state, err := StatusLineState(o); err != nil {
 			in.StatusLineError = err.Error()
 		} else {
 			in.StatusLine = state
 		}
 	}
-	if in.Configured && statusLineFamilies[o.Family] {
+	if in.Configured && surveyOptOutFamilies[o.Family] {
 		skipAgySurvey := false
 		if o.Family == "agy" {
 			if info, err := os.Stat(filepath.Dir(agySettingsFile(o))); err != nil || !info.IsDir() {

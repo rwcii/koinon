@@ -164,8 +164,8 @@ func TestPlanSurveyOptOutNeeded(t *testing.T) {
 	}
 	e.o.Inspect = func(_ context.Context, o setup.Options) setup.Inspection {
 		in := setup.Inspection{Family: o.Family}
-		if o.Family == "grok" {
-			in.CLI, in.Configured, in.SurveyError = "/usr/bin/grok", true, "settings_symlink"
+		if o.Family == "claude" {
+			in.CLI, in.Configured, in.SurveyError = "/usr/bin/claude", true, "settings.json env is not a JSON object"
 		}
 		return in
 	}
@@ -173,7 +173,7 @@ func TestPlanSurveyOptOutNeeded(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unreadable survey should not fail plan: %v", err)
 	}
-	wantNotes := []PermissionNote{{Family: "grok", Note: "settings_symlink"}}
+	wantNotes := []PermissionNote{{Family: "claude", Note: "settings.json env is not a JSON object"}}
 	if !reflect.DeepEqual(res.SurveyNotes, wantNotes) {
 		t.Fatalf("survey_notes = %+v, want %+v", res.SurveyNotes, wantNotes)
 	}

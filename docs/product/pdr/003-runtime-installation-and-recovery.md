@@ -243,8 +243,8 @@ or an agent runs: `koinon install`, `koinon upgrade`, `koinon uninstall` and `ko
 FAMILY`. Install sets up the families it is told to set up and reads the configuration of the
 others; for a configured Claude, agy or Grok family, it also completes the status line that the
 family's setup writes now, unless the person removed or edited it (AGY-STATUSLINE-631, below),
-and completes the official feedback survey opt-out without re-enabling a declined status line
-(Decision 7, below).
+and for a configured Claude or agy family it completes the official feedback survey opt-out
+without re-enabling a declined status line (Decision 7, below).
 The daemon runs none of these commands itself.
 
 An agent that has an install, upgrade or installation-test task runs its steps and reports the
@@ -304,9 +304,9 @@ and Decision 6 gives what it then reports.
   status line was part of the setup that the person accepted, so completing it needs no new
   question. Scope: the status lines of Claude, agy and Grok. MCP entries, hooks, launchers and
   permission rules keep their current behavior.
-- **Review when:** a family gets another setup part that a later release adds. (Answered in
-  Decision 7 below: `koinon install` also completes each configured Claude, agy, or Grok
-  family's official feedback survey opt-out without changing a declined or edited status line.)
+- **Review when:** a family gets another setup part that a later release adds.
+
+See Decision 7 below for how `koinon install` completes official feedback survey opt-outs.
 
 **Provenance (Claude permission rules, CLI-RULES-550):**
 
@@ -1348,7 +1348,8 @@ starts the daemon and says to run it again after a restart.
 
 **Maintainer direction (Robert Capps, 2026-12-10, terminal, tracked in #1011):**
 - **Context:** Unattended agents stall in live CLI panes when an interactive quality/feedback
-  survey prompt appears; the question was whether `koinon setup` should turn those prompts off.
+  survey prompt appears; the options were turning those prompts off in `koinon setup` or leaving
+  users to configure each CLI manually.
 - **Decision:** "`I note that agents get stuck when there's a survey prompt. we need to turn
   these off in the koinon setup.`"
 - **Reason and scope:** Keep unattended agents from stalling on interactive survey prompts in
@@ -1356,75 +1357,73 @@ starts the daemon and says to run it again after a restart.
 
 **Agents' design (implementing the direction and answering Decision 4's review condition for a
 new setup part added in a later release):**
-- Scope of opt-outs: supported agent families that publish an official opt-out (Claude Code,
-  Antigravity CLI, Grok). Families without an official opt-out (Codex, OpenCode, DeepSeek) are
-  left unchanged.
-- `koinon setup` writes the official opt-out for Claude Code, Antigravity CLI (when the
-  `antigravity-cli` directory exists, matching the status-line directory check), and Grok,
-  keeping every other setting in the file. Any non-opt-out value (including an explicit "on"
-  value or wrong scalar type) is overwritten to the opt-out; a survey write error is recorded
-  in the setup report's note rather than aborting the rest of setup or install.
-- When setup writes the opt-out, it saves a private ownership record (`survey-optout-FAMILY.json`)
-  in Koinon's Go state directory with the written `settings_file` path. `koinon uninstall`
-  removes the opt-out from that recorded path only when that ownership record exists, leaving
-  any user-set opt-out untouched and never reading an unowned family's settings file. A removal
+- Scope of opt-outs: supported agent families that publish a dedicated official session-survey
+  opt-out (Claude Code, Antigravity CLI). Families without a dedicated session-survey opt-out
+  (Grok, Codex, OpenCode, DeepSeek) are left unchanged.
+- `koinon setup` writes the official opt-out for Claude Code and Antigravity CLI (when the
+  `antigravity-cli` directory exists, matching the status-line directory check), keeping every
+  other setting in the file. Any non-opt-out value (including an explicit "on" value or wrong
+  scalar type) is overwritten to the opt-out; a survey write error is recorded in the setup
+  report's note rather than aborting the rest of setup or install.
+- Before editing settings, setup saves a private ownership record (`survey-optout-FAMILY.json`)
+  in Koinon's Go state directory with per-path entries holding `settings_file`, whether the key
+  existed, its original JSON value, and (for Claude) whether setup created the `env` object. If
+  saving the record fails, settings are not edited; if editing settings fails, the new entry is
+  rolled back. On `koinon uninstall`, Koinon validates the record via private-file checks and
+  restores each recorded path's original value (or removes only the key and empty `env` that
+  setup created), leaving user-set opt-outs untouched and never reading unowned files. A removal
   failure is reported in the family's note so uninstall still stops and removes the daemon.
-- `koinon install` completes the opt-out for already-configured Claude, agy, and Grok families
-  that the install does not explicitly set up (`CompleteSurveyOptOut`), without changing a
-  declined or edited status line.
-- `koinon install --plan` emits reason `survey_opt_out_needed` when a configured family's
-  opt-out is not set (using `koinon setup FAMILY --binary ...` when the status line is not
-  declined, or `koinon install` when the status line is `declined` so the declined status line
-  is not re-enabled; skipped for `agy` when the config directory is absent). When the status-line
-  check still succeeds (for example a declined status line, a non-object Claude `env`, or a
-  non-plain Grok `[features]` table), an unreadable or uneditable survey setting is reported in
-  advisory `survey_notes` without blocking the plan; when the shared settings file itself cannot
-  be read for an active status line, the status-line check still stops the plan with
-  `agent_unreadable` (Decision 4).
-- For Grok's `config.toml`, setup parses TOML before and after the edit and refuses, unchanged,
-  with `settings_unusual` if `features.feedback` is not in a plain `[features]` table or if
-  anything else in the file's decoded meaning would change; the read path returns the same
-  `settings_unusual` error so the plan emits `survey_notes` instead of a step setup cannot
-  complete.
+- `koinon install` completes the opt-out for already-configured Claude and agy families that
+  the install does not explicitly set up (`CompleteSurveyOptOut`), without changing a declined
+  or edited status line.
+- `koinon install --plan` emits reason `survey_opt_out_needed` when a configured Claude or agy
+  family's opt-out is not set (using `koinon setup FAMILY --binary ...` when the status line is
+  not declined, or `koinon install` when the status line is `declined` so the declined status
+  line is not re-enabled; skipped for `agy` when the config directory is absent). When the
+  status-line check still succeeds (for example a declined status line or a non-object Claude
+  `env`), an unreadable survey setting is reported in advisory `survey_notes` without blocking
+  the plan; when the shared settings file itself cannot be read for an active status line, the
+  status-line check still stops the plan with `agent_unreadable` (Decision 4).
 - `koinon doctor` reports every family's opt-out state (`opt_out_set`, `opt_out_needed`,
   `no_opt_out`, or `error` in JSON; `set`, `not set`, `not available`, or `error` in text) and
   does not fail because an opt-out is absent.
 
-The audit on 2026-12-10 found these official opt-outs:
+The audit on 2026-12-10 and 2026-12-11 found these official settings:
 
 | Family | What setup writes | Source |
 | ------ | ----------------- | ------ |
 | Claude Code | `CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY` set to `"1"` in the `env` object of `settings.json` (`CLAUDE_CONFIG_DIR`, else `~/.claude`) | [Environment variables](https://code.claude.com/docs/en/env-vars) and [data usage](https://code.claude.com/docs/en/data-usage). The variable disables the "How is Claude doing?" session-quality survey. `feedbackSurveyRate` is a separate rate; setup does not change it. |
 | Antigravity CLI | `showFeedbackSurvey` set to false in `settings.json` (`AgySettings`, else beside `AgyRoot`, else `~/.gemini/antigravity-cli/settings.json`) | [CLI settings](https://antigravity.google/docs/cli/settings/). The key "Displays periodic quality feedback surveys upon active task completions." The documented default is true. |
-| Grok | `feedback = false` under `[features]` in `config.toml` (`GrokHome`, else `$GROK_HOME`, else `~/.grok`) | Grok CLI source, `FEEDBACK_DISABLED_MESSAGE` in [feedback.rs](https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-shell/src/extensions/feedback.rs): "Feedback is disabled. To enable, set GROK_FEEDBACK_ENABLED=true or [features] feedback = true in config.toml." Setup writes the config key. It does not export `GROK_FEEDBACK_ENABLED`. |
+| Grok | nothing | Grok's configuration reference (`26-config-reference.md`) and [feedback.rs](https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-shell/src/extensions/feedback.rs) document `[features] feedback` (`GROK_FEEDBACK_ENABLED`) as the general switch gating manual `/feedback` submissions and `send_feedback`, not an unsolicited session-survey opt-out. Setup leaves `config.toml` unchanged. |
 | Codex | nothing | [Environment variables](https://developers.openai.com/codex/environment-variables) lists `CODEX_NON_INTERACTIVE` for the installer, not a session survey. `approval_policy` in `config.toml` is command approval, not a feedback survey. |
 | OpenCode | nothing | The OpenCode config reference (`opencode.json`, `cli.json`, and environment variables such as `OPENCODE_DISABLE_PROJECT_CONFIG`) has no survey or feedback-prompt key. |
 | DeepSeek | nothing | No published survey opt-out. Setup still changes nothing for DeepSeek. |
 
-### Alternatives Considered
+### Alternatives Considered (Agents' design)
 
 | Alternative | Description | Why Rejected |
 | ----------- | ----------- | ------------ |
 | `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` | Claude's broader traffic switch | It also disables auto-updates, `/feedback`, and release notes |
 | `DISABLE_FEEDBACK_COMMAND` | Disables Claude's `/feedback`, `/bug`, and `/share` | It does not turn off the session-quality survey |
 | `IS_DEMO=1` for Antigravity | Hides the survey in a demo session | It also hides account information |
+| `[features] feedback = false` for Grok | Grok's general feedback switch | Disables manual `/feedback` and `send_feedback` rather than a documented unsolicited survey prompt |
 | Disable Grok telemetry | A different Grok switch | The direction is the feedback survey, not telemetry |
 | Invent a setting for Codex, OpenCode, or DeepSeek | Write a key those products do not document | It would not turn a prompt off |
 
 ### Rationale
 
 1. An interactive survey in the CLI pane stops an agent that is waiting for a normal prompt.
-2. Setup writes the official opt-out and keeps the person's other settings.
-3. A family with no official opt-out is reported and left unchanged.
+2. Setup writes the dedicated official opt-out and keeps the person's other settings.
+3. A family with no dedicated session-survey opt-out is reported and left unchanged.
 
 ### User Impact
 
-After `koinon setup` or `koinon install`, Claude Code, Antigravity, and Grok have their official
+After `koinon setup` or `koinon install`, Claude Code and Antigravity have their official
 feedback surveys turned off (including already-configured families upgraded via `koinon install`).
 `koinon doctor` lists each family's opt-out as `set`, `not set`, `not available`, or `error`
-(`opt_out_set`, `opt_out_needed`, `no_opt_out`, `error` in JSON). `koinon uninstall` removes only
-an opt-out that setup recorded as its own and leaves the rest of the file and any user-set
-opt-out intact.
+(`opt_out_set`, `opt_out_needed`, `no_opt_out`, `error` in JSON). `koinon uninstall` restores
+the prior value (or removes only the key setup added) for paths recorded in the state directory,
+leaving the rest of the file and any user-set opt-out intact.
 
 ---
 

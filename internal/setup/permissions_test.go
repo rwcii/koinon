@@ -298,12 +298,9 @@ func TestSetupReportsPermissionRules(t *testing.T) {
 			if _, err := os.Stat(filepath.Join(o.CodexHome, "config.toml")); !os.IsNotExist(err) {
 				t.Fatalf("setup wrote Codex configuration: %v", err)
 			}
-			// Antigravity's survey opt-out is the settings file. Setup may create it and must
-			// not put permission rules there (#1011).
 			if family == "agy" {
-				data, err := os.ReadFile(o.AgySettings)
-				if err != nil || strings.Contains(string(data), "permissions") || !strings.Contains(string(data), `"showFeedbackSurvey": false`) {
-					t.Fatalf("agy survey file: %s %v", data, err)
+				if _, err := os.Stat(o.AgySettings); !os.IsNotExist(err) {
+					t.Fatalf("setup created agy settings when directory was absent: %v", err)
 				}
 			}
 			// OpenCode's mcp add writes its configuration file; no permission rule is added.

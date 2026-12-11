@@ -887,8 +887,11 @@ func Install(ctx context.Context, o Options) (Report, error) {
 		} else if ran {
 			r.Agents = append(r.Agents, report)
 		}
+		if family == "grok" {
+			continue
+		}
 		surveyReport, surveyRan, surveyErr := o.CompleteSurveyOptOut(ctx, setup.Options{Family: family, Binary: r.Binary, StateDir: o.StateDir,
-			ClaudeConfig: o.ClaudeConfig, AgyRoot: o.AgyRoot, GrokHome: o.GrokHome})
+			ClaudeConfig: o.ClaudeConfig, AgyRoot: o.AgyRoot})
 		if surveyErr != nil {
 			surveyReport.OK, surveyReport.Note = false, surveyErr.Error()
 			r.Agents = append(r.Agents, surveyReport)

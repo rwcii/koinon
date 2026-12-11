@@ -49,11 +49,9 @@ type PlanResult struct {
 	// in place. It is a note: it does not make the plan out of date, because the person may have
 	// declined the rules (#937).
 	PermissionsMissing []string `json:"permissions_missing,omitempty"`
-	// PermissionNotes holds per-family diagnostics when a family's permission rules file could
-	// not be inspected (for example an unreadable Codex koinon.rules file).
+	// PermissionNotes holds per-family permission-inspection diagnostics.
 	PermissionNotes []PermissionNote `json:"permission_notes,omitempty"`
-	// SurveyNotes holds per-family diagnostics when a configured family's feedback survey
-	// opt-out file could not be inspected (#1011). It is advisory and does not stop the plan.
+	// SurveyNotes holds per-family survey-inspection diagnostics (#1011).
 	SurveyNotes []PermissionNote `json:"survey_notes,omitempty"`
 }
 
@@ -109,9 +107,7 @@ func PlanSteps(ctx context.Context, o Options) (PlanResult, error) {
 	return res, nil
 }
 
-// planSteps adds to rulesMissing each configured family whose recommended permission rules are not
-// in place (#937), to ruleNotes any family whose rules file could not be inspected, and to
-// surveyNotes any configured family whose survey opt-out file could not be inspected (#1011).
+// planSteps collects plan steps and advisory permission and survey diagnostics (#937, #1011).
 func planSteps(ctx context.Context, o Options, rulesMissing *[]string, ruleNotes *[]PermissionNote, surveyNotes *[]PermissionNote) ([]PlanStep, error) {
 	if err := o.defaults(); err != nil {
 		return nil, err
@@ -134,11 +130,8 @@ func planSteps(ctx context.Context, o Options, rulesMissing *[]string, ruleNotes
 	if o.PlanState {
 		state = " --state-dir " + setup.ShellWord(o.StateDir)
 	}
-	// An installation step comes alone when the daemon or binary needs install/upgrade: the
-	// install offers each agent family at a terminal, and a daemon that is not current cannot
-	// answer for the secret. The recheck after it finds the rest. (An exception is a trailing
-	// survey_opt_out_needed step for a family whose status line is declined, which can appear
-	// alongside secret or other setup steps.)
+	// Daemon, binary and skill install steps come alone; a trailing install step for
+	// survey_opt_out_needed on a declined status line can accompany secret or setup steps.
 	if i, err := legacy.ReadInstall(o.PythonPrefix); err != nil {
 		return nil, err
 	} else if i != nil {

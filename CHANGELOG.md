@@ -6,19 +6,19 @@ into a dated release section when promoted to `main`.
 ## Unreleased
 
 - `koinon setup` and `koinon install` (including automatic completion for already-configured
-  families without re-enabling a declined status line) turn off each family's official
-  interactive feedback survey: Claude Code sets `CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY` to `"1"`
-  in `settings.json` `env`, Antigravity sets `showFeedbackSurvey` to false (when the
-  `antigravity-cli` directory exists), and Grok sets `[features] feedback` to false (refusing
-  non-plain `[features]` shapes unchanged after TOML parse validation). Codex, OpenCode, and
-  DeepSeek have no official opt-out and are left unchanged. `koinon install --plan` emits reason
-  `survey_opt_out_needed` when a configured family still needs that opt-out and reports
-  survey-only inspection/shape errors in advisory `survey_notes` (when the shared settings file
-  cannot be read for an active status line, the status-line check still stops the plan with
-  `agent_unreadable`). `koinon doctor` reports each family's
-  opt-out state (`set`/`not set`/`not available`/`error`; JSON `opt_out_set`/`opt_out_needed`/
-  `no_opt_out`/`error`) and still passes when an opt-out is absent. `koinon uninstall` removes
-  only an opt-out that setup recorded as its own in the state directory, leaving user-set
+  families without re-enabling a declined status line) turn off each family's dedicated
+  official interactive feedback survey: Claude Code sets `CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY`
+  to `"1"` in `settings.json` `env`, and Antigravity sets `showFeedbackSurvey` to false (when
+  the `antigravity-cli` directory exists). Grok (whose `[features] feedback` gates manual
+  `/feedback` and `send_feedback`), Codex, OpenCode, and DeepSeek have no dedicated
+  session-survey opt-out and are left unchanged. `koinon install --plan` emits reason
+  `survey_opt_out_needed` when a configured Claude or agy family still needs that opt-out and
+  reports survey-only inspection errors in advisory `survey_notes` (when the shared settings
+  file cannot be read for an active status line, the status-line check still stops the plan
+  with `agent_unreadable`). `koinon doctor` reports each family's opt-out state (`set`/`not
+  set`/`not available`/`error`; JSON `opt_out_set`/`opt_out_needed`/`no_opt_out`/`error`) and
+  still passes when an opt-out is absent. `koinon uninstall` restores the prior value (or
+  removes only the key setup added) for paths recorded in the state directory, leaving user-set
   opt-outs untouched (#1011, PDR 003 Decision 7).
 - Reduced `internal/core` `-race` test runtime below both the 20-minute budget and the
   sprint-start baseline (Chunk 09 of the unattended-agents sprint, #905): moved one-time

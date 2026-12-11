@@ -241,7 +241,7 @@ names the running binary, or the formula's opt path for a Homebrew binary, and r
    `brew upgrade`.
 8. Each agent family whose CLI is on `PATH` without the koinon server for the installed binary,
    each configured Claude, agy or Grok family whose status line is missing or out of date
-   (#631), and each configured Claude, agy or Grok family whose official feedback survey opt-out
+   (#631), and each configured Claude or agy family whose official feedback survey opt-out
    is not set (#1011, skipped for agy when its config directory is absent): `koinon setup FAMILY
    --binary <prefix>/bin/koinon` (or `koinon install` when only the survey opt-out is needed and
    the status line is `declined`, so the declined status line stays declined).
@@ -715,9 +715,8 @@ staging files.
   - the Claude status line (whose saved original is restored), the Claude `Notification`
     and `AskUserQuestion` hook groups in `<claude config>/settings.json` (only while they match
     this binary), and `CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY` in `env` if setup recorded writing it;
-  - the Grok `[ui.status_line]` entry (whose saved original is restored), the
-    `ask_user_question` group in `hooks/koinon.json` beside Grok's `config.toml`, and
-    `[features] feedback` if setup recorded writing it.
+  - the Grok `[ui.status_line]` entry, whose saved original is restored, and the
+    `ask_user_question` group in `hooks/koinon.json` beside Grok's `config.toml`.
 - The service file that carries the marker. It is removed only after the manager reports the
   service stopped. When the manager refuses the stop, or still reports the service running,
   uninstall refuses with `service_stop_failed` and keeps the service file and the binary.
@@ -909,8 +908,9 @@ not exist. When that directory exists, `koinon setup agy` also sets `showFeedbac
 `false` in `~/.gemini/antigravity-cli/settings.json` (#1011, PDR 003 Decision 7), recording
 ownership in the Go state directory.
 
-`koinon install` also completes the status line and the official feedback survey opt-out of a
-Claude, agy or Grok family that an earlier setup configured, when missing or out of date.
+`koinon install` also completes the status line (Claude, agy, Grok) and the official feedback
+survey opt-out (Claude, agy) of a family that an earlier setup configured, when missing or out
+of date.
 Status-line completion changes only the status line and leaves any entry you removed with
 `--remove-status-line` or edited as it is; survey opt-out completion changes only the opt-out
 without re-enabling a declined status line (#1011). The family's `agents` entry reports the
@@ -938,10 +938,7 @@ session's model and context use show in `peer_status` and the dashboard
 existing command, and keeps every other line of the file. The previous values are saved in the
 Go state directory, and `koinon setup grok --remove-status-line` or `koinon uninstall` restores
 them while the entry is still Koinon's. Setup refuses, unchanged, a file that keeps
-`ui.status_line` as an inline table or dotted keys. `koinon setup grok` also sets
-`feedback = false` under `[features]` in `config.toml` (#1011, PDR 003 Decision 7), parsing
-TOML before and after the edit and refusing non-plain `[features]` shapes unchanged
-(`settings_unusual`), and records ownership in the Go state directory. Grok reads the file at startup: start Grok
+`ui.status_line` as an inline table or dotted keys. Grok reads the file at startup: start Grok
 again after setup. Setup skips the status line when the Grok home does not exist.
 
 `koinon codex` uses `--no-daemon` and forwards the launch environment to its configured MCP
