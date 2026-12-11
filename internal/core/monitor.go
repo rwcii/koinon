@@ -230,10 +230,6 @@ type monitorCarryResult struct {
 	carried   bool
 }
 
-// carryMonitorSubscriptionsTx moves active team and PR monitor subscriptions and
-// member_idle bounds from a managed cycle's predecessor to its proven successor
-// inside the pickup transaction (#1015). An unreadable settings row stays
-// unchanged and does not fail pickup.
 func carryMonitorSubscriptionsTx(ctx context.Context, tx *sql.Tx, from, to Key, nowMS int64) (monitorCarryResult, error) {
 	if from == to {
 		return monitorCarryResult{}, nil
@@ -499,9 +495,6 @@ func (s *Store) activeSessionLifetimes(ctx context.Context) (map[Key]activeSessi
 	return out, rows.Err()
 }
 
-// pendingCycleRequesterLifetimes returns the sessions that are requesters of
-// unfinished managed context cycles so monitor pruners and restart restore
-// preserve their subscriptions until pickup carries them over or the cycle ends (#1015).
 func (s *Store) pendingCycleRequesterLifetimes(ctx context.Context) (map[Key]activeSessionLifetime, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT s.family,s.id,s.repository,s.lifetime_token
 		FROM context_cycles c

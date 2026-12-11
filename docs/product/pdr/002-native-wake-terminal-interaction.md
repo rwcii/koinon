@@ -3,7 +3,7 @@ pdr: "002"
 title: "Native Wake and Terminal Interaction"
 status: draft
 created: "2026-10-12"
-updated: "2026-12-09"
+updated: "2026-12-11"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -664,9 +664,11 @@ A cycled agent resumes with its participant address, claims and handoff.
      - **Decision:** `"approved"` (with no note) to carry active `team` (same repository) and
        `pr` push-monitor subscriptions from the predecessor to the proven successor during
        managed `ContextCyclePickup`.
-     - **Reason and scope:** Eliminates the alert blind spot across managed context-cycle resets
-       and removes manual resubscription from coordinator pickups, while reusing the
-       proven-successor `carry` boundary so unverified sessions never inherit subscriptions.
+     - **Reason and scope:** Removes the alert gap after pickup, narrows the gap during the
+       reset (in-memory PR baselines survive across the reset unless the daemon restarts, while
+       no alerts are delivered to the retired requester before pickup), and removes manual
+       resubscription from coordinator pickups, while reusing the proven-successor `carry`
+       boundary so unverified sessions never inherit subscriptions.
      - **Agents' design (#1015):** While a managed cycle is unfinished, `teamMonitorRecipients`,
        `githubMonitorStep`, and `loadMonitorSubscriptionsLocked` retain (without polling or
        delivering alerts to) the retired requester's matching-token subscriptions so they
@@ -682,7 +684,7 @@ A cycled agent resumes with its participant address, claims and handoff.
        and `idleAlertAt` under `monitor.mu`.
      **Agents' design (#941):** team and PR subscriptions are persisted in the daemon
      store's `settings` table (`monitor.subscriptions.v1`) and restored when the daemon
-     starts for sessions that remain active. Restore is best effort and does not refuse
+     starts for active sessions and unfinished managed-cycle requesters (#1015). Restore is best effort and does not refuse
      startup. A readable row is reconciled into memory even when the prune write fails,
      and that write leaves the settings row unchanged. An unreadable row leaves memory
      empty, is not replaced by a later subscription write, and does not fail registration
@@ -691,8 +693,10 @@ A cycled agent resumes with its participant address, claims and handoff.
      minted on new insert or inactive-to-active revival. An upgraded active row whose
      token is empty receives one on its next registration or monitor operation
      (`ensureSessionLifetimeToken`). The token is stored in each subscription; restore,
-     list, recipient lookup, and polling keep a subscription only when the session
-     exists, is active, and has the matching non-empty token. Deleting a session
+     list, recipient lookup, and polling keep a subscription when the session exists, is
+     active, and has the matching non-empty token, and restore, recipient lookup, and
+     polling also retain (without polling or delivering alerts to) a retired requester's
+     matching-token subscriptions while its managed context cycle is unfinished (#1015). Deleting a session
      (`Store.deleteSession`) removes its saved subscriptions in the same transaction
      when the row can be read, and clears matching in-memory subscriptions after commit,
      so a later registration of the same `(family, id)` never revives prior subscriptions.
