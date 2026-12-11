@@ -759,7 +759,7 @@ func (s *Store) loadMonitorSubscriptionsLocked(ctx context.Context) error {
 		if kindsChanged {
 			pruned = true
 		}
-		memberKinds, mkChanged := restoreMemberKinds(entry.MemberKinds, names)
+		memberKinds, names, keys, mkChanged := restoreMemberKinds(entry.MemberKinds, names, keys)
 		if mkChanged {
 			pruned = true
 		}
@@ -928,15 +928,16 @@ func memberKindsEqual(a, b map[string][]string) bool {
 	return true
 }
 
-func restoreMemberKinds(raw map[string][]string, members []string) (map[string][]string, bool) {
+func restoreMemberKinds(raw map[string][]string, members, keys []string) (map[string][]string, []string, []string, bool) {
 	if len(raw) == 0 {
-		return nil, false
+		return nil, members, keys, false
 	}
 	memberSet := make(map[string]struct{}, len(members))
 	for _, m := range members {
 		memberSet[m] = struct{}{}
 	}
 	var out map[string][]string
+	droppedMembers := map[string]struct{}{}
 	changed := false
 	for name, rawKinds := range raw {
 		if _, ok := memberSet[name]; !ok || len(rawKinds) == 0 {
@@ -945,6 +946,8 @@ func restoreMemberKinds(raw map[string][]string, members []string) (map[string][
 		}
 		kinds, kChanged, drop := restoreAlertKinds("team", rawKinds)
 		if drop {
+			// Drop the member from the roster rather than silently re-enabling excluded alert kinds.
+			droppedMembers[name] = struct{}{}
 			changed = true
 			continue
 		}
@@ -956,7 +959,21 @@ func restoreMemberKinds(raw map[string][]string, members []string) (map[string][
 		}
 		out[name] = kinds
 	}
-	return out, changed
+	if len(droppedMembers) > 0 {
+		nextMembers := make([]string, 0, len(members))
+		nextKeys := make([]string, 0, len(keys))
+		for i, name := range members {
+			if _, drop := droppedMembers[name]; drop {
+				continue
+			}
+			nextMembers = append(nextMembers, name)
+			if i < len(keys) {
+				nextKeys = append(nextKeys, keys[i])
+			}
+		}
+		members, keys = nextMembers, nextKeys
+	}
+	return out, members, keys, changed
 }
 
 func (s *Store) resolveTeamMemberKindsLocked(ctx context.Context, session Session, raw map[string][]string, members, keys []string) (map[string][]string, error) {
@@ -977,6 +994,7 @@ func (s *Store) resolveTeamMemberKindsLocked(ctx context.Context, session Sessio
 	}
 	sort.Strings(rawNames)
 	out := make(map[string][]string, len(raw))
+	nowMS := s.now().UnixMilli()
 	for _, rawName := range rawNames {
 		rawKinds := raw[rawName]
 		if len(rawKinds) == 0 {
@@ -1000,7 +1018,21 @@ func (s *Store) resolveTeamMemberKindsLocked(ctx context.Context, session Sessio
 		}
 		storedKey, ok := stored[rName]
 		if !ok || storedKey != rKey {
-			return nil, ErrInvalid
+			// When the roster stored a participant address (e.g. launch cohort), accept the holder's peer name too.
+			matched := false
+			if rKey != "" {
+				if fam, id, cut := strings.Cut(rKey, "/"); cut {
+					if sess, err := scanSession(s.db.QueryRowContext(ctx, sessionQuery+` WHERE s.family=? AND s.id=?`, fam, id), nowMS); err == nil && sess.Address != "" {
+						if k, exists := stored[sess.Address]; exists && k == "" {
+							rName = sess.Address
+							matched = true
+						}
+					}
+				}
+			}
+			if !matched {
+				return nil, ErrInvalid
+			}
 		}
 		if _, dup := out[rName]; dup {
 			return nil, ErrInvalid

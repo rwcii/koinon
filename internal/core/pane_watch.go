@@ -9,11 +9,13 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 )
 
 // paneAlertKind is the system_kind of a daemon-emitted pane alert message (#892).
@@ -82,11 +84,12 @@ type paneWatchState struct {
 }
 
 type paneObservation struct {
-	permissionPrompt string
-	limitDialog      string
-	unsentInput      string
-	busy             bool
-	checksum         string
+	permissionPrompt    string
+	permissionTruncated bool
+	limitDialog         string
+	unsentInput         string
+	busy                bool
+	checksum            string
 }
 
 type watchedMember struct {
@@ -260,8 +263,8 @@ func (s *Store) paneWatchStep(ctx context.Context) {
 			}
 			obs := classifyPaneScreen(member.key.Family, raw)
 			if inCycle[member.key] {
-				s.updatePaneDialog(ctx, now, roster, member, paneAlertPermission, obs.permissionPrompt)
-				s.updatePaneDialog(ctx, now, roster, member, paneAlertLimitDialog, obs.limitDialog)
+				s.updatePaneDialog(ctx, now, roster, member, paneAlertPermission, obs.permissionPrompt, obs.permissionTruncated)
+				s.updatePaneDialog(ctx, now, roster, member, paneAlertLimitDialog, obs.limitDialog, false)
 				s.clearUnsent(member.key)
 				s.clearPaneAlert(member.key, paneAlertUnsentInput)
 				s.clearStall(member.key)
@@ -312,11 +315,12 @@ func (s *Store) ReportHookPaneAlert(ctx context.Context, memberKey Key, kind, ex
 	}
 	// When the member has a pane and the dialog is already visible, use the same identity as the watcher.
 	hookOnly := true
+	upstreamTruncated := false
 	if member.socket != "" && member.pane != "" {
 		if raw, err := s.captureWatchedPane(ctx, member); err == nil {
 			obs := classifyPaneScreen(member.key.Family, raw)
 			if kind == paneAlertPermission && obs.permissionPrompt != "" {
-				excerpt, hookOnly = obs.permissionPrompt, false
+				excerpt, hookOnly, upstreamTruncated = obs.permissionPrompt, false, obs.permissionTruncated
 			} else if kind == paneAlertLimitDialog && obs.limitDialog != "" {
 				excerpt, hookOnly = obs.limitDialog, false
 			}
@@ -324,10 +328,11 @@ func (s *Store) ReportHookPaneAlert(ctx context.Context, memberKey Key, kind, ex
 	}
 	summary := ""
 	digestInput := excerpt
-	if kind == paneAlertPermission {
-		summary = formatPermissionPromptSummary(excerpt)
-		if summary != "" {
-			digestInput = summary
+	if kind == paneAlertPermission && !hookOnly {
+		body, fullNorm := extractPermissionPromptText(excerpt, upstreamTruncated)
+		summary = body
+		if fullNorm != "" {
+			digestInput = fullNorm
 		}
 	}
 	digest := paneDigest(digestInput)
@@ -488,8 +493,8 @@ func (s *Store) captureWatchedPane(ctx context.Context, member watchedMember) (s
 }
 
 func (s *Store) evaluatePaneAlerts(ctx context.Context, now time.Time, permission, roster []Key, member watchedMember, obs paneObservation) {
-	s.updatePaneDialog(ctx, now, permission, member, paneAlertPermission, obs.permissionPrompt)
-	s.updatePaneDialog(ctx, now, roster, member, paneAlertLimitDialog, obs.limitDialog)
+	s.updatePaneDialog(ctx, now, permission, member, paneAlertPermission, obs.permissionPrompt, obs.permissionTruncated)
+	s.updatePaneDialog(ctx, now, roster, member, paneAlertLimitDialog, obs.limitDialog, false)
 
 	// Unsent input must persist across consecutive polls.
 	if obs.unsentInput != "" && obs.permissionPrompt == "" && obs.limitDialog == "" && !obs.busy {
@@ -525,7 +530,7 @@ type paneAlertSeen struct {
 	at       time.Time
 }
 
-func (s *Store) updatePaneDialog(ctx context.Context, now time.Time, recipients []Key, member watchedMember, kind, dialog string) {
+func (s *Store) updatePaneDialog(ctx context.Context, now time.Time, recipients []Key, member watchedMember, kind, dialog string, upstreamTruncated bool) {
 	if dialog == "" {
 		s.clearPaneAlert(member.key, kind)
 		return
@@ -533,9 +538,10 @@ func (s *Store) updatePaneDialog(ctx context.Context, now time.Time, recipients 
 	summary := ""
 	digestInput := dialog
 	if kind == paneAlertPermission {
-		summary = formatPermissionPromptSummary(dialog)
-		if summary != "" {
-			digestInput = summary
+		body, fullNorm := extractPermissionPromptText(dialog, upstreamTruncated)
+		summary = body
+		if fullNorm != "" {
+			digestInput = fullNorm
 		}
 	}
 	digest := paneDigest(digestInput)
@@ -555,7 +561,7 @@ func (s *Store) deliverPaneAlert(ctx context.Context, now time.Time, recipient K
 	}
 	k := paneAlertKey{recipient: recipient, member: member.key, kind: kind}
 	previous, exists := s.paneWatch.active[k]
-	if exists && kind != paneAlertPermission && previous.hookOnly && now.Sub(previous.at) >= 2*paneWatchInterval {
+	if exists && previous.hookOnly && (kind != paneAlertPermission || previous.eventID == "") && now.Sub(previous.at) >= 2*paneWatchInterval {
 		exists = false
 	}
 	sameEvent := eventID != "" && previous.eventID == eventID
@@ -782,7 +788,7 @@ func formatPaneAlertBody(member watchedMember, kind, summary string) string {
 	switch kind {
 	case paneAlertPermission:
 		if summary != "" {
-			summary = "Check the member's live permission prompt.\n" + summary
+			summary = "Check the member's live permission prompt.\nPrompt excerpt (untrusted pane text; capture live pane before approving):\n" + summary
 		} else {
 			summary = "Check the member's live permission prompt."
 		}
@@ -803,37 +809,91 @@ func paneDigest(text string) string {
 	return hex.EncodeToString(sum[:])
 }
 
+var (
+	promptEnvCredRe  = regexp.MustCompile(`(?i)\b([A-Z0-9_]*(?:PASS(?:WORD)?|SECRET|TOKEN|API_?KEY|ACCESS_?KEY|PRIVATE_?KEY|AUTH|CRED(?:ENTIAL)?|COOKIE)[A-Z0-9_]*)=([^\s"'` + "`" + `;|&]+)`)
+	promptBearerRe   = regexp.MustCompile(`(?i)\b(Authorization:\s*(?:Bearer|Basic)\s+|Bearer\s+|Basic\s+)([^\s"'` + "`" + `;]+)`)
+	promptURLCredRe  = regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.-]*://)([^\s/@"'` + "`" + `]+):([^\s/@"'` + "`" + `]+)@`)
+	promptCollapseRe = regexp.MustCompile(`(?i)(…|\.\.\.)\s*(ctrl\+f\s+to\s+expand|\d+\s+more\s+rows?)|ctrl\+g\s+edit/expand`)
+)
+
+func redactPromptCredentials(s string) string {
+	s = promptURLCredRe.ReplaceAllString(s, "${1}<redacted>@")
+	s = promptEnvCredRe.ReplaceAllString(s, "${1}=<redacted>")
+	s = promptBearerRe.ReplaceAllString(s, "${1}<redacted>")
+	for _, format := range credentialFormats {
+		s = format.re.ReplaceAllString(s, "<redacted>")
+	}
+	return s
+}
+
 func formatPermissionPromptSummary(raw string) string {
+	body, _ := extractPermissionPromptText(raw, false)
+	return body
+}
+
+// extractPermissionPromptText returns (quotedBoundedBody, fullNormalizedText).
+// The dedup digest uses fullNormalizedText (untruncated), while the inbox alert
+// carries quotedBoundedBody with each line prefixed by "> ".
+func extractPermissionPromptText(raw string, upstreamTruncated bool) (string, string) {
 	cleaned := visibleText(raw)
 	if cleaned == "" {
-		return ""
+		return "", ""
 	}
-	var lines []string
-	truncated := false
-	for _, line := range strings.Split(cleaned, "\n") {
-		line = sanitizePromptLine(line)
-		if line == "" || isPromptChromeLine(line) {
+	rawLines := strings.Split(cleaned, "\n")
+	// Strip option rows and footer structurally from the bottom of the dialog,
+	// never by matching arbitrary words inside command lines.
+	end := len(rawLines)
+	for i := len(rawLines) - 1; i >= 0; i-- {
+		s := sanitizePromptLine(rawLines[i])
+		if s == "" || isDialogFooterOrOptionLine(s) {
+			if promptCollapseRe.MatchString(s) {
+				upstreamTruncated = true
+			}
+			end = i
 			continue
 		}
-		if len(lines) >= permissionPromptMaxLines {
-			truncated = true
-			break
+		break
+	}
+	var allLines []string
+	truncated := upstreamTruncated
+	for _, line := range rawLines[:end] {
+		s := sanitizePromptLine(line)
+		if s == "" {
+			continue
 		}
-		lines = append(lines, line)
+		if promptCollapseRe.MatchString(s) {
+			truncated = true
+			continue
+		}
+		if isDialogHeadingLine(s) && len(allLines) == 0 {
+			continue
+		}
+		allLines = append(allLines, redactPromptCredentials(s))
 	}
-	if len(lines) == 0 {
-		return ""
+	if len(allLines) == 0 {
+		return "", ""
 	}
-	joined := strings.Join(lines, "\n")
+	fullNorm := strings.Join(allLines, "\n")
+
+	displayLines := allLines
+	if len(displayLines) > permissionPromptMaxLines {
+		displayLines = displayLines[:permissionPromptMaxLines]
+		truncated = true
+	}
+	joined := strings.Join(displayLines, "\n")
 	runes := []rune(joined)
 	if len(runes) > permissionPromptMaxRunes {
 		joined = strings.TrimRight(string(runes[:permissionPromptMaxRunes]), " \t\n")
 		truncated = true
 	}
-	if truncated {
-		return joined + "\n... [truncated]"
+	var quoted []string
+	for _, line := range strings.Split(joined, "\n") {
+		quoted = append(quoted, "> "+line)
 	}
-	return joined
+	if truncated {
+		quoted = append(quoted, "> ... [truncated]")
+	}
+	return strings.Join(quoted, "\n"), fullNorm
 }
 
 func sanitizePromptLine(line string) string {
@@ -843,7 +903,7 @@ func sanitizePromptLine(line string) string {
 		switch {
 		case r == '\t' || r == '\r':
 			b.WriteByte(' ')
-		case r < 0x20 || r == 0x7f:
+		case unicode.IsControl(r) || unicode.Is(unicode.Cf, r):
 			continue
 		default:
 			b.WriteRune(r)
@@ -860,33 +920,29 @@ func sanitizePromptLine(line string) string {
 	return strings.TrimSpace(s)
 }
 
-func isPromptChromeLine(line string) bool {
+func isDialogHeadingLine(line string) bool {
 	lower := strings.ToLower(line)
-	if lower == "" {
+	return lower == "do you want to proceed?" || strings.HasPrefix(lower, "would you like to run")
+}
+
+func isDialogFooterOrOptionLine(line string) bool {
+	lower := strings.ToLower(line)
+	if lower == "" || strings.Trim(line, "─━═-_=•·. ") == "" {
 		return true
 	}
-	// Pure box-drawing or separator lines.
-	if strings.Trim(line, "─━═-_=•·. ") == "" {
-		return true
-	}
-	// Option/menu/footer chrome across Claude, Codex, Grok, and Agy.
 	for _, prefix := range []string{
 		"1. yes", "2. yes", "2. no", "3. no",
 		"1 (", "2 (", "3 (", "(●)", "(○)",
 		"yes, proceed", "no, reject", "yes, and don't ask",
-		"yes, allow", "allow once", "allow always", "deny",
+		"yes, allow", "allow once", "allow always",
 		"esc to cancel", "esc:scrollback", "enter to confirm", "press enter to confirm",
 		"2/3:select", "tab:next option", "ctrl+f:", "ctrl+c:",
-		"do you want to proceed?", "would you like to run",
 	} {
 		if strings.HasPrefix(lower, prefix) {
 			return true
 		}
 	}
-	if strings.Contains(lower, "ctrl+f to expand") || strings.Contains(lower, "ctrl+f:expand") || strings.Contains(lower, "ctrl+f:collapse") {
-		return true
-	}
-	return false
+	return promptCollapseRe.MatchString(line)
 }
 
 // classifyPaneScreen classifies one captured pane screen using each family's existing
@@ -927,6 +983,7 @@ func classifyClaudePane(raw string) paneObservation {
 			obs.limitDialog = text
 		} else {
 			obs.permissionPrompt = text
+			obs.permissionTruncated = dialogWindowTruncated(screen.lines, dlg.Lines)
 		}
 		return obs
 	}
@@ -953,6 +1010,7 @@ func classifyCodexPane(raw string) paneObservation {
 			obs.limitDialog = text
 		} else {
 			obs.permissionPrompt = text
+			obs.permissionTruncated = dialogWindowTruncated(c.plain, dlg.Lines)
 		}
 		return obs
 	}
@@ -981,6 +1039,7 @@ func classifyAgyPane(raw string) paneObservation {
 			obs.limitDialog = text
 		} else {
 			obs.permissionPrompt = text
+			obs.permissionTruncated = hasCollapseHint(c.plain)
 		}
 		return obs
 	}
@@ -1008,6 +1067,7 @@ func classifyGrokPane(raw string) paneObservation {
 			obs.limitDialog = text
 		} else {
 			obs.permissionPrompt = text
+			obs.permissionTruncated = hasCollapseHint(c.plain)
 		}
 		return obs
 	}
@@ -1022,6 +1082,37 @@ func classifyGrokPane(raw string) paneObservation {
 		}
 	}
 	return obs
+}
+
+func hasCollapseHint(lines []string) bool {
+	for _, line := range lines {
+		if promptCollapseRe.MatchString(line) {
+			return true
+		}
+	}
+	return false
+}
+
+// dialogWindowTruncated reports whether a parser's fixed 8-line pre-option window
+// clipped non-empty lines directly above the returned dialog lines.
+func dialogWindowTruncated(screenLines, dlgLines []string) bool {
+	if len(dlgLines) == 0 || len(screenLines) == 0 {
+		return false
+	}
+	first := strings.TrimSpace(dlgLines[0])
+	if first == "" {
+		return false
+	}
+	for i := len(screenLines) - 1; i >= 0; i-- {
+		if strings.TrimSpace(screenLines[i]) == first {
+			if i == 0 {
+				return false
+			}
+			prev := strings.TrimSpace(screenLines[i-1])
+			return prev != "" && !isDialogHeadingLine(prev)
+		}
+	}
+	return false
 }
 
 func codexUnsentInput(c codexScreen) string {

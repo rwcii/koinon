@@ -4334,8 +4334,11 @@ unavailable. Private diagnostics exclude raw credentials and message bodies.
   `members`, `kinds`, and `member_kinds` and returns `team_kinds`, `team_member_kinds`, and
   per-PR `kinds` when filtered. On restore after a
   downgrade between releases that understand `kinds`, unknown saved kinds are dropped while
-  keeping the subscription (dropping the entry only if all saved kinds were unknown); releases
-  from before #987 ignore `kinds` and rewrite the row without it. The subscription stores the session that held a peer name at start, as
+  keeping the subscription (dropping the entry only if all saved kinds were unknown; for
+  `member_kinds`, if all saved kinds for a member are unknown, that member is dropped from the
+  restored roster rather than silently re-enabling excluded alerts); releases
+  from before #987 ignore `kinds` and rewrite the row without it, and releases from #987 up to
+  #1014 ignore `member_kinds` and rewrite the row without it. The subscription stores the session that held a peer name at start, as
   `member_keys` (`family/id`) beside `members`. An empty key means the entry is a participant
   address. A later session that receives a stored peer name is not watched; start again for
   that session. A stored participant address follows the session that holds the address.
@@ -4351,7 +4354,7 @@ unavailable. Private diagnostics exclude raw credentials and message bodies.
   `member_idle` is sent at most once per member for each subscriber in five minutes. The inbox row and that
   bound commit in one transaction, and the bound is restored with the subscription row,
   including after a subscription prune. A failed bound write stores neither. A permission
-  prompt goes only to a subscriber that stored the member and selected `permission_prompt` (PDR 002, Decision 5). `reset` takes no kind, repository, PR, members, or kinds. It
+  prompt goes only to a subscriber that stored the member and selected `permission_prompt` (PDR 002, Decision 5). `reset` takes no kind, repository, PR, members, kinds, or member_kinds. It
   replaces only an unreadable `monitor.subscriptions.v1` row with `{}` and records
   `monitor_subscriptions_reset`. A missing or readable row is refused with
   `monitor_row_not_unreadable` and left unchanged. Start and stop still refuse to replace an
@@ -4384,10 +4387,12 @@ unavailable. Private diagnostics exclude raw credentials and message bodies.
 - Alert messages are inserted into the subscriber's inbox with `sender_family: "koinon"` and
   `system_kind: "pane_alert"`, reusing the content-free wake pipeline. Usage-limit and composer
   notices carry fixed text identifying the member and pane without pane excerpts or deduplication
-  digests in the inbox. `permission_prompt` notices emit once when a prompt opens, suppress
-  duplicates while the same prompt stays open, send at most one reminder every 5 minutes, and
-  include sanitized, bounded prompt command and approval-check reason text (up to 8 lines / 400
-  runes, ending with `... [truncated]` when cut; #1014). PR notices use a PR-specific header
+  digests in the inbox. `permission_prompt` notices emit once when a prompt opens (digested on
+  the full untruncated normalized text), suppress duplicates while the same prompt stays open,
+  send at most one reminder every 5 minutes, and—when captured from a live pane—include
+  sanitized, credential-redacted, `> `-quoted untrusted prompt text (up to 8 lines / 400 runes,
+  ending with `> ... [truncated]` when cut by display bounds, upstream parser window clipping,
+  or a collapse hint; legacy hook-only excerpts stay private; #1014). PR notices use a PR-specific header
   and fixed aggregate check statuses (check names stay out of inbox notices). Alert kinds:
   `permission_prompt`, `limit_or_model_dialog`, `unsent_input`, `unchanged_output`, `member_idle`,
   `context_limit`, `pr_state`, `pr_checks`, and `pr_error` (one deduplicated notice per PR

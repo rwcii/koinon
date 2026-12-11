@@ -71,23 +71,52 @@ func TestPermissionPromptSummaryTruncation(t *testing.T) {
 
 	longLines := make([]string, 0, 12)
 	for i := 0; i < 12; i++ {
-		longLines = append(longLines, "\x1b[32m┃ │ cmd-line-"+string(rune('a'+i))+"\x1b[0m\x07")
+		longLines = append(longLines, "\x1b[32m┃ │ cmd-line-"+string(rune('a'+i))+"\x1b[0m\x07\u202e")
 	}
 	got := formatPermissionPromptSummary(strings.Join(longLines, "\n"))
-	if !strings.HasSuffix(got, "\n... [truncated]") {
+	if !strings.HasSuffix(got, "\n> ... [truncated]") {
 		t.Fatalf("expected truncation marker for >8 lines, got: %q", got)
 	}
-	if strings.Contains(got, "\x1b") || strings.Contains(got, "\x07") {
-		t.Fatalf("expected ANSI and C0 control chars stripped, got: %q", got)
+	if strings.Contains(got, "\x1b") || strings.Contains(got, "\x07") || strings.Contains(got, "\u202e") {
+		t.Fatalf("expected ANSI, C0, and bidi Cf chars stripped, got: %q", got)
 	}
 
 	longSingle := strings.Repeat("x", permissionPromptMaxRunes+50)
 	gotRunes := formatPermissionPromptSummary(longSingle)
-	if !strings.HasSuffix(gotRunes, "\n... [truncated]") {
+	if !strings.HasSuffix(gotRunes, "\n> ... [truncated]") {
 		t.Fatalf("expected truncation marker for >400 runes, got: %q", gotRunes)
 	}
-	if len([]rune(strings.TrimSuffix(gotRunes, "\n... [truncated]"))) > permissionPromptMaxRunes {
-		t.Fatalf("extracted text exceeded rune bound: %d", len([]rune(gotRunes)))
+	trimmed := strings.TrimPrefix(strings.TrimSuffix(gotRunes, "\n> ... [truncated]"), "> ")
+	if len([]rune(trimmed)) > permissionPromptMaxRunes {
+		t.Fatalf("extracted text exceeded rune bound: %d", len([]rune(trimmed)))
+	}
+
+	// Credentials are redacted and command lines starting with "deny" or containing "ctrl+f:expand" are preserved.
+	credPrompt := "curl -H 'Authorization: Bearer secret-tok-123' https://user:pw@example.com\ndeny all; # ctrl+f:expand\n1. Yes\n2. No\n"
+	gotCred, fullCred := extractPermissionPromptText(credPrompt, false)
+	if strings.Contains(gotCred, "secret-tok-123") || strings.Contains(gotCred, "user:pw") {
+		t.Fatalf("credentials leaked in prompt summary: %q", gotCred)
+	}
+	if !strings.Contains(gotCred, "deny all;") {
+		t.Fatalf("command line starting with 'deny' was dropped: %q", gotCred)
+	}
+	if !strings.Contains(fullCred, "deny all;") {
+		t.Fatalf("full normalized text dropped command line: %q", fullCred)
+	}
+
+	// Collapse hint triggers truncation marker even under 8 lines.
+	collapsed := "┃ │ set -euo pipefail\n┃ … Ctrl+F to expand\n┃ 2 (●) Yes, proceed\n"
+	gotCollapsed, _ := extractPermissionPromptText(collapsed, false)
+	if !strings.HasSuffix(gotCollapsed, "\n> ... [truncated]") {
+		t.Fatalf("expected truncation marker for collapsed prompt, got: %q", gotCollapsed)
+	}
+
+	// Two long prompts differing only after 400 runes have distinct dedup digests.
+	prefix := strings.Repeat("a", permissionPromptMaxRunes+10)
+	_, fullA := extractPermissionPromptText(prefix+"-one", false)
+	_, fullB := extractPermissionPromptText(prefix+"-two", false)
+	if paneDigest(fullA) == paneDigest(fullB) {
+		t.Fatal("distinct long prompts differing past 400 runes collided on dedup digest")
 	}
 
 	pureChrome := "Do you want to proceed?\n1. Yes\n2. No\nPress enter to confirm or esc to cancel\n"
@@ -195,5 +224,30 @@ func TestMonitorPerMemberAlertKinds(t *testing.T) {
 	}
 	if !slices.Equal(listed.TeamMemberKinds[member2Name], []string{paneAlertPermission}) {
 		t.Fatalf("restored TeamMemberKinds = %+v, want %s:[permission_prompt]", listed.TeamMemberKinds, member2Name)
+	}
+
+	// If all saved kinds in a member's override are unknown on downgrade, drop that member rather than re-enabling excluded alerts.
+	saved.Team[0].MemberKinds[member2Name] = []string{"future_only_kind"}
+	patched2, err := json.Marshal(saved)
+	if err != nil {
+		t.Fatalf("marshal patched2: %v", err)
+	}
+	if _, err := f.s.db.ExecContext(ctx, `UPDATE settings SET value=? WHERE name=?`, string(patched2), monitorSubscriptionsSetting); err != nil {
+		t.Fatalf("update settings 2: %v", err)
+	}
+	f.s.monitor.mu.Lock()
+	f.s.monitor.subscriptionsLoaded = false
+	f.s.monitor.teamSubs = nil
+	f.s.monitor.prSubs = nil
+	f.s.monitor.mu.Unlock()
+	if err := f.s.restoreMonitorSubscriptions(ctx); err != nil {
+		t.Fatalf("restoreMonitorSubscriptions 2: %v", err)
+	}
+	listed2, err := f.s.MonitorManage(ctx, MonitorRequest{Caller: f.coord, Action: "list"})
+	if err != nil {
+		t.Fatalf("list after all-unknown restore: %v", err)
+	}
+	if slices.Contains(listed2.TeamMembers, member2Name) {
+		t.Fatalf("expected member with all-unknown member_kinds to be dropped on restore, got TeamMembers=%v", listed2.TeamMembers)
 	}
 }

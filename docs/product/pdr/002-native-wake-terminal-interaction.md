@@ -655,31 +655,48 @@ A cycled agent resumes with its participant address, claims and handoff.
      - **Decided by:** Robert Capps.
      - **Date:** 2026-12-11 (decision board, revision 1).
      - **Context:** Team `permission_prompt` alerts repeated roughly every 5 seconds while the
-       same prompt stayed open, carried only fixed text (forcing coordinators to capture the
-       member's tmux pane just to inspect the command), and applied one uniform `kinds` filter
-       across all watched members (`#1014`). Options were shipping all three improvements
-       together on `monitor.go`/`pane_watch.go`, or splitting them into three separate PRs.
+       same prompt stayed open, carried only fixed text (under the earlier `#892` rule that
+       kept prompt content out of inboxes, forcing coordinators to capture the member's tmux
+       pane just to inspect the command), and applied one uniform `kinds` filter across all
+       watched members (`#1014`). Options were shipping all three improvements together on
+       `monitor.go`/`pane_watch.go`, or splitting them into three separate PRs.
      - **Decision:** `"approved"` (with no note) to ship all three `#1014` improvements together:
        deduplicate open `permission_prompt` alerts with a 5-minute reminder cooldown, include
-       bounded prompt command and approval-check reason text (with a truncation marker when cut)
-       in the private inbox alert body, and allow per-member alert `kinds` overrides on `team`
-       subscriptions.
-     - **Reason and scope:** Eliminates 5-second permission-prompt alert storms, avoids costly
-       coordinator tmux captures just to read the pending command, and lets coordinators watch
-       different alert kinds per teammate. Scope is `permission_prompt` deduplication/formatting
-       and `team` monitor `member_kinds`; terminal wakes remain content-free (ADR 001 Decision 3).
-     - **Agents' design (#1014):** `formatPermissionPromptSummary` strips ANSI escapes, control
-       characters, box-drawing prefixes, and menu/option chrome, bounding extracted lines to 8
-       lines and 400 runes with `... [truncated]` when cut; `deliverPaneAlert` computes the
-       `permission_prompt` dedup digest from that extracted summary (falling back to the raw
-       prompt when empty), suppresses duplicates while the same prompt stays open, and emits at
-       most one reminder every 5 minutes (`permissionPromptReminderWindow`, clearing state when
-       the prompt closes or changes). Per-member overrides are accepted as `member_kinds` on
+       sanitized, credential-redacted, bounded prompt command and approval-check reason text
+       (with a truncation marker when cut) in the private inbox alert body (amending `#892`'s
+       fixed-text-only rule for captured `permission_prompt` dialogs), and allow per-member
+       alert `kinds` overrides on `team` subscriptions.
+     - **Reason and scope:** Eliminates 5-second permission-prompt alert storms, gives
+       coordinators safe triage context without an extra pane capture while keeping full live
+       pane capture required before approving, and lets coordinators watch different alert kinds
+       per teammate. Scope is `permission_prompt` deduplication/formatting and `team` monitor
+       `member_kinds`; legacy hook-only excerpts remain private and terminal wakes remain
+       content-free (ADR 001 Decision 3).
+     - **Agents' design (#1014):** `extractPermissionPromptText` strips ANSI escapes,
+       `unicode.IsControl` and `unicode.Cf` characters, box-drawing prefixes, and trailing
+       dialog option/footer rows structurally (never by matching arbitrary words inside command
+       lines), redacts credential-named env assignments, Bearer/Basic headers, URL userinfo, and
+       `credentialFormats` patterns to `<redacted>`, and frames extracted lines as `> `-quoted
+       untrusted pane text bounded to 8 lines and 400 runes with `> ... [truncated]` when cut
+       either by those bounds, by an upstream 8-line parser window clip, or by a family collapse
+       hint (`… Ctrl+F to expand`, `… N more rows`, `ctrl+g edit/expand`). `deliverPaneAlert`
+       computes the `permission_prompt` dedup digest from the full untruncated normalized text
+       (so distinct long prompts differing past the display bound still alert immediately),
+       suppresses duplicates while the same prompt stays open, and emits at most one reminder
+       every 5 minutes (`permissionPromptReminderWindow`, clearing state when the prompt closes
+       or changes); hook-only alerts without an `event_id` keep the 10-second expiry so pane-less
+       legacy hooks are not suppressed. Per-member overrides are accepted as `member_kinds` on
        `team` `start` (`--member-kinds MEMBER=K,...` in CLI, `team_member_kinds` in monitor
        results, persisted in `monitor.subscriptions.v1` as `member_kinds` with downgrade-safe
-       restore via `restoreAlertKinds`), resolving each key to a member in the subscription's
-       stored roster (refusing unknown, out-of-roster, duplicate, or empty-kind entries with
-       `invalid_request` / `unknown_member` / `ambiguous_member`).
+       restore via `restoreAlertKinds`: if all kinds in a member's override are unknown on
+       downgrade, that member is dropped from the restored roster rather than silently
+       re-enabling excluded alert kinds, matching `#987`; releases from `#987` up to `#1014`
+       ignore `member_kinds` and rewrite the row without it). Following the `#987` and
+       `#952/#946` argument rules so a misapplied filter fails visibly instead of silently
+       broadening or dropping alerts, `resolveTeamMemberKindsLocked` refuses unknown,
+       out-of-roster, duplicate, or empty-kind entries and use on non-`team`-`start` actions
+       with `invalid_request` / `unknown_member` / `ambiguous_member` (accepting a rostered
+       participant address holder's peer name when the launch cohort stored its address).
 
   4. Subscriptions are session-scoped (end when a session expires or retires, while carrying
      over to the proven successor during a managed context-cycle pickup), keeping existing
@@ -752,7 +769,10 @@ A cycled agent resumes with its participant address, claims and handoff.
      coordinator reports the error that start returns. A persistently unreadable saved row
      stays unchanged, and start returns that restore error instead of replacing the row.
 - **Reason and scope:** Push wakes eliminate recurring model-wake token burn from timed
-  polling loops while keeping prompt content out of inboxes; keeping the coordinator out of
+  polling loops while keeping terminal wakes content-free (and keeping usage-limit, composer,
+  and legacy hook-only prompt excerpts out of inboxes; amended by `#1014` to include
+  sanitized, credential-redacted, bounded prompt excerpts in captured `permission_prompt`
+  inbox notices); keeping the coordinator out of
   re-checking pairs' work avoids duplicate token spend and noisy wake loops. For the 2026-12-04 20:58:00 UTC scope approval: “You said that
   every agent monitor must be a push wake, so that agents do not make timed wakes. Without
   these three, coordinators keep timed checks for PR, idle and context state.” Scope is
@@ -946,8 +966,9 @@ A cycled agent resumes with its participant address, claims and handoff.
   permission dialog forms (`Auto-review blocked this action` and `Auto-review can't approve
   this action on its own`) with `L/H:select` footers (`2/3`, `2/4`), omitting the unnumbered
   always-approve row from numbered `options` because Grok displays it without a digit, so the
-  pane watcher raises fixed-text `permission_prompt` alerts to subscribed team monitors
-  (`formatPaneAlertBody`, PROTOCOL.md).
+  pane watcher raises `permission_prompt` alerts to subscribed team monitors (fixed-text in
+  `#954`; amended by `#1014` to include redacted, bounded prompt excerpts in
+  `formatPaneAlertBody`, PROTOCOL.md).
 - **Reason and scope:** Grok auto-review dialogs previously went undetected by the team
   monitor. Scope is `internal/core/cycle_grok.go`.
 

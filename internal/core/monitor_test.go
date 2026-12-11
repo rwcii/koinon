@@ -374,7 +374,7 @@ func TestMonitorHookAfterClaudeClearUsesVerifiedHost(t *testing.T) {
 		t.Fatalf("valid native host proof: got %d, want 200", status)
 	}
 	alerts := f.coordAlerts(t)
-	if len(alerts) != 1 || !strings.Contains(alerts[0].Body, "%2") || !strings.Contains(alerts[0].Body, "synthetic prompt") {
+	if len(alerts) != 1 || !strings.Contains(alerts[0].Body, "%2") || strings.Contains(alerts[0].Body, "synthetic prompt") {
 		t.Fatalf("unexpected alerts: %+v", alerts)
 	}
 	var sessions int

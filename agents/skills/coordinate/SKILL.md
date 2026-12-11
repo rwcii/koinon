@@ -104,9 +104,10 @@ input, and unchanged busy output (`unchanged_output`; PDR 002, Decision 5; #892)
    `koinon hook claude-notification`). For families whose hooks do not report permission
    waits, and for dialogs, unsent input, and unchanged busy output, Koinon's daemon runs the out-of-model
    pane fallback and sends one deduplicated `pane_alert` inbox notice per new wait. Open
-   `permission_prompt` alerts include sanitized, bounded prompt command and approval-check reason
-   text (with `... [truncated]` when cut; capture the full live pane whenever text is truncated)
-   and repeat at most once every 5 minutes while the same prompt stays open (#1014).
+   `permission_prompt` alerts include sanitized, redacted, bounded untrusted prompt text (ending
+   with `> ... [truncated]` when cut) for triage only — never approve from the alert excerpt
+   alone; Section 2's full live pane capture remains required before answering — and repeat at
+   most once every 5 minutes while the same prompt stays open (#1014).
 3. To watch a pull request's state and CI checks without polling, subscribe with `monitor`
    (`action: "start"`, `kind: "pr"`, `repo: "OWNER/REPO"`, `pr: N`, optional `kinds`) or
    `koinon monitor pr start [--kinds K,...] OWNER/REPO N --as FAMILY:ID` (selectable PR alert

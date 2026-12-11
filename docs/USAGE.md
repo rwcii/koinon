@@ -943,7 +943,8 @@ cycle summary), run `koinon cycle-orient --as FAMILY:ID` or call MCP `context_cy
   team alerts over proven panes (Claude hook-first with host-side pane fallback;
   usage-limit and composer notices carry fixed text with no pane excerpts or digests,
   `permission_prompt` notices emit once per open prompt with a 5-minute reminder cooldown and
-  include sanitized, bounded prompt command/reason text with `... [truncated]` when cut, and
+  include sanitized, credential-redacted, `> `-quoted bounded prompt text (with `> ... [truncated]`
+  when cut; legacy hook-only excerpts stay private), and
   alerts name the member's repository as `, repo NAME`)
   or to host-side GitHub PR state, head, and aggregate CI check changes (PR notices use a
   PR-specific header and fixed aggregate check statuses with check names omitted and lazy
@@ -960,8 +961,10 @@ cycle summary), run `koinon cycle-orient --as FAMILY:ID` or call MCP `context_cy
   and each PR entry's `kinds` when filtered. Active subscriptions are
   persisted and restored best-effort on daemon restart without refusing startup (on a downgrade
   between releases that understand `kinds`, unknown saved kinds are dropped while keeping the
-  subscription, dropping the entry only if all saved kinds were unknown; releases from before
-  #987 ignore `kinds` and rewrite the row without it). Active `team` (same repository) and `pr`
+  subscription, dropping the entry only if all saved kinds were unknown; for `member_kinds`, a
+  member whose saved kinds are all unknown is dropped rather than re-enabling excluded alerts;
+  releases from before #987 ignore `kinds` and releases from #987 up to #1014 ignore `member_kinds`,
+  rewriting the row without them). Active `team` (same repository) and `pr`
   subscriptions and `member_idle` bounds carry over automatically from the predecessor to the
   proven successor during a managed context-cycle pickup (#1015); after a daemon restart or
   manual reset, check active subscriptions with MCP `monitor` action `list` or

@@ -169,7 +169,7 @@ func TestPaneWatchPermissionPromptAndDedup(t *testing.T) {
 	if len(alerts) != 1 {
 		t.Fatalf("got %d alerts, want 1: %+v", len(alerts), alerts)
 	}
-	if !strings.Contains(alerts[0].Body, "["+paneAlertPermission+"]") || !strings.Contains(alerts[0].Body, "%2") || !strings.Contains(alerts[0].Body, "$ PGPASSWORD=placeholder psql") || strings.Contains(alerts[0].Body, "Press enter to confirm") {
+	if !strings.Contains(alerts[0].Body, "["+paneAlertPermission+"]") || !strings.Contains(alerts[0].Body, "%2") || strings.Contains(alerts[0].Body, "placeholder") || !strings.Contains(alerts[0].Body, "PGPASSWORD=<redacted>") || strings.Contains(alerts[0].Body, "Press enter to confirm") {
 		t.Fatalf("unexpected alert body: %q", alerts[0].Body)
 	}
 	if alerts[0].DeliveryState != "waiting" {

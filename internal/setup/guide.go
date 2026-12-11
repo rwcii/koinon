@@ -342,8 +342,9 @@ while fresh and for the current published name.
   A permission prompt goes only to a subscriber that stored the member and selected
   permission_prompt. On restore after a
   downgrade between releases that understand kinds, unknown alert kinds are dropped while
-  keeping the subscription (unless none remain); releases before #987 ignore kinds and rewrite
-  the row without it. A saved row with no members field is an older
+  keeping the subscription (unless none remain; a member whose member_kinds are all unknown
+  is dropped); releases before #987 ignore kinds and releases before #1014 ignore member_kinds,
+  rewriting the row without them. A saved row with no members field is an older
   row: restore fills the launch cohort. When that session cannot be read, restore drops
   that entry and keeps the other subscriptions. A cancelled call or a busy database
   leaves the row for the next restore. An active sub-agent session can be a member. A row that
