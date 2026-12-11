@@ -649,8 +649,26 @@ A cycled agent resumes with its participant address, claims and handoff.
      check-runs responses use `10 × 2 / 30 s = 2,400 req/h` of the user's shared `5,000 req/h`
      GitHub API quota (pagination via `gh api --paginate` and other clients' `gh` calls can
      raise usage further).
-  4. Subscriptions are session-scoped (end with the session; a successor subscribes again at
-     pickup), keeping existing participant addresses and handoff directories unchanged.
+  4. Subscriptions are session-scoped (end when a session expires or retires, while carrying
+     over to the proven successor during a managed context-cycle pickup), keeping existing
+     participant addresses and handoff directories unchanged.
+     **Maintainer direction (2026-12-11, decision board, revision 1):** Robert Capps decided
+     `"approved"` (with no note) on carrying active `team` and `pr` push-monitor subscriptions
+     from a managed cycle's predecessor to its proven successor during `ContextCyclePickup`
+     instead of requiring manual resubscription at pickup (`#1015`; alternatives considered:
+     keeping manual resubscription at pickup, or carrying subscriptions earlier at `Register`
+     before the successor is proven in the pinned pane). **Reason and scope:** eliminates the
+     alert blind spot across managed context-cycle resets and removes the manual `monitor start`
+     resubscribe step from coordinator pickups, while reusing the proven-successor `carry`
+     boundary so unverified sessions never inherit subscriptions. **Agents' design (#1015):**
+     inside `ContextCyclePickup`'s `carry` transaction (when `caller.ID != current.SessionID`),
+     re-key the predecessor's matching `team` (same repository as successor) and `pr` entries
+     in `monitor.subscriptions.v1` and `Idle` bounds to the successor with its `lifetime_token`
+     (minting one in-tx if empty), never clobbering a subscription the successor already started
+     and leaving an unreadable settings row unchanged without failing pickup; after commit,
+     mirror the move into in-memory `teamSubs`, `prSubs` (preserving `initialized`, `stateKey`,
+     `checksDigest`, and `fetchErrorNotified` so changes during reset fire on the next poll),
+     and `idleAlertAt` under `monitor.mu`.
      **Agents' design (#941):** team and PR subscriptions are persisted in the daemon
      store's `settings` table (`monitor.subscriptions.v1`) and restored when the daemon
      starts for sessions that remain active. Restore is best effort and does not refuse
@@ -994,6 +1012,7 @@ current practice. This record remains a draft.
 | 2026-12-08 | Decision 1: record agents' design for wake-worker cadence (message writes, `Register`, `Mutate` reactivation/address gain, `chooseHolder` + 1 s active / 60 s idle fallback, implementing the 2026-12-06 Cost scope); Decision 5: record agents' design for throttling hook-reporting (`claude`) fallback pane capture to 60 s (with 60–120 s unsent-input and up to 60 s fallback latency), next-tick capture on hook-only alerts, and 60 s pane-proof caching (#959) |
 | 2026-12-08 | Decision 5: record Robert Capps's terminal direction that all alert types are selectable by the subscribing agent (`kinds` on `monitor` start), and agents' design for cross-repository named members, accepting known participant addresses that no active session holds (amending #952/#946), `, repo NAME` alert labels, `kinds` `invalid_request` refusals, downgrade-safe restore between `kinds`-aware releases, and `permission_prompt`/`limit_or_model_dialog` alerts during active managed context cycles (#987) |
 | 2026-12-08 | Decision 1: treat Grok Build's dimmed (SGR-2) `Build anything` placeholder (without `Enter:send`/`Enter:queue`) as an empty box in `grokIdle` and capture post-Enter wake confirmation (`wakeGrok`) with `-e -J` (#986, agents' design) |
+| 2026-12-11 | Decision 5: record Robert Capps's 2026-12-11 `"approved"` decision (board revision 1) and agents' design to carry active `team` and `pr` push-monitor subscriptions and `member_idle` bounds to the proven successor during managed `ContextCyclePickup` (#1015) |
 | 2026-12-09 | Decision 5: record agents' design for `grokDialog` scanning up to four trailing non-empty lines before the `┃` box and accepting `[/-]` in `grokSelect` so wrapped footers on narrow panes still trigger `permission_prompt` alerts (#991) |
 | 2026-12-09 | Decision 1: record agents' design for Grok-only `grokSgrText` treating italic 256-color gray (`\x1b[3m\x1b[38;5;244m`) ghost suggestions under `Tab/→:accept suggestion` as empty in Grok idle and post-Enter checks while keeping #986 `Build anything` SGR-2-only and Codex `sgrDim` unchanged (#981) |
 | 2026-12-09 | Decision 5: record Robert Capps's 2026-12-08 terminal direction (relayed in #980) that coordinators manage all peer permission prompts, and agents' design for actively rejecting unauthorized prompts with read-back and refusal verification (`agents/skills/coordinate/SKILL.md`) |

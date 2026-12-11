@@ -358,9 +358,11 @@ while fresh and for the current published name.
   also watches for usage-limit/model dialogs, debounced unsent input, and busy stalls.
   Member idle transitions, context-limit crossings, and GitHub PR/CI check state changes
   deliver through the same push path; a PR fetch failure streak sends one deduplicated
-  pr_error notice (re-armed after a successful fetch). Subscriptions end when your session
-  ends and are persisted for best-effort restore on daemon restart for active sessions: after
-  a restart, use the monitor tool (action "list"; command path: koinon monitor list --as FAMILY:ID).
+  pr_error notice (re-armed after a successful fetch). Active team (same repository) and PR
+  subscriptions and member_idle bounds carry over to the proven successor during a managed
+  context-cycle pickup; otherwise subscriptions end when your session ends. Subscriptions are
+  persisted for best-effort restore on daemon restart for active sessions: after a restart or
+  manual reset, use the monitor tool (action "list"; command path: koinon monitor list --as FAMILY:ID).
   Subscribe again if any subscription is missing.
 
 ` + `

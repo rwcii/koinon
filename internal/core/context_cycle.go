@@ -1707,6 +1707,8 @@ func (s *Store) ContextCyclePickup(ctx context.Context, caller Key, epoch, id st
 		s.pickupWrite()
 	}
 	now = s.now().UnixMilli()
+	s.monitor.mu.Lock()
+	defer s.monitor.mu.Unlock()
 	tx, err := s.begin(noAudit(ctx), control)
 	if err != nil {
 		return CycleView{}, err
@@ -1746,6 +1748,7 @@ func (s *Store) ContextCyclePickup(ctx context.Context, caller Key, epoch, id st
 		return CycleView{}, ErrCycleChanged
 	}
 	current.SuccessorID, current.SuccessorEpoch, current.Report = caller.ID, epoch, report
+	var carriedMonitors monitorCarryResult
 	carry := func() error {
 		if caller.ID == current.SessionID {
 			return nil // the retained caller keeps its own Enable
@@ -1762,8 +1765,11 @@ func (s *Store) ContextCyclePickup(ctx context.Context, caller Key, epoch, id st
 		if err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, `UPDATE context_enables SET enabled=0,revision=revision+1,updated_at=? WHERE family=? AND session_id=? AND enabled=1`,
-			now, current.Family, current.SessionID)
+		if _, err := tx.ExecContext(ctx, `UPDATE context_enables SET enabled=0,revision=revision+1,updated_at=? WHERE family=? AND session_id=? AND enabled=1`,
+			now, current.Family, current.SessionID); err != nil {
+			return err
+		}
+		carriedMonitors, err = carryMonitorSubscriptionsTx(ctx, tx.Tx, Key{current.Family, current.SessionID}, caller, now)
 		return err
 	}
 	if err := s.endCycleTx(ctx, tx, &current, cycleComplete, outcome, carry); err != nil {
@@ -1785,6 +1791,7 @@ func (s *Store) ContextCyclePickup(ctx context.Context, caller Key, epoch, id st
 	if err := tx.Commit(); err != nil {
 		return CycleView{}, err
 	}
+	s.carryMonitorSubscriptionsLocked(carriedMonitors)
 	return current.view(ctx, s.db, "successor")
 }
 

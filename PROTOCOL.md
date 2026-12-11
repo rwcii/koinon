@@ -4357,7 +4357,10 @@ unavailable. Private diagnostics exclude raw credentials and message bodies.
   A readable row is reconciled for sessions that remain active even when the prune write
   fails, and that write leaves the row unchanged. An unreadable row leaves memory empty,
   is not replaced by a later subscription write, and does not fail registration or
-  session deletion. Subscriptions end when the session expires or retires.
+  session deletion. Active `team` (same repository) and `pr` subscriptions and `member_idle`
+  bounds carry over from the predecessor to the proven successor during managed
+  `ContextCyclePickup` without clobbering subscriptions the successor already started (#1015);
+  otherwise subscriptions end when the session expires or retires.
 - `POST /v1/monitor/event`: hook/client event `{family, session_id, kind, excerpt, event_id?}`
   for `permission_prompt` or `limit_or_model_dialog`. Native Notification monitor events
   include an optional per-invocation `event_id` (allowing distinct native events to

@@ -221,6 +221,222 @@ func pruneMonitorSubscriptionsTx(ctx context.Context, tx *sql.Tx, k Key, keepRep
 	return err
 }
 
+type monitorCarryResult struct {
+	from      Key
+	to        Key
+	fromToken string
+	toToken   string
+	toRepo    string
+	carried   bool
+}
+
+// carryMonitorSubscriptionsTx moves active team and PR monitor subscriptions and
+// member_idle bounds from a managed cycle's predecessor to its proven successor
+// inside the pickup transaction (#1015). An unreadable settings row stays
+// unchanged and does not fail pickup.
+func carryMonitorSubscriptionsTx(ctx context.Context, tx *sql.Tx, from, to Key, nowMS int64) (monitorCarryResult, error) {
+	if from == to {
+		return monitorCarryResult{}, nil
+	}
+	var fromToken string
+	err := tx.QueryRowContext(ctx, `SELECT lifetime_token FROM sessions WHERE family=? AND id=?`, from.Family, from.ID).Scan(&fromToken)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return monitorCarryResult{}, nil
+	case err != nil:
+		return monitorCarryResult{}, err
+	}
+	if fromToken == "" {
+		return monitorCarryResult{}, nil
+	}
+	var toToken, toRepo string
+	if err := tx.QueryRowContext(ctx, `SELECT lifetime_token, repository FROM sessions WHERE family=? AND id=?`, to.Family, to.ID).Scan(&toToken, &toRepo); err != nil {
+		return monitorCarryResult{}, err
+	}
+	if toToken == "" {
+		minted, err := newMonitorLifetimeToken()
+		if err != nil {
+			return monitorCarryResult{}, err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE sessions SET lifetime_token=? WHERE family=? AND id=? AND lifetime_token=''`, minted, to.Family, to.ID); err != nil {
+			return monitorCarryResult{}, err
+		}
+		if err := tx.QueryRowContext(ctx, `SELECT lifetime_token FROM sessions WHERE family=? AND id=?`, to.Family, to.ID).Scan(&toToken); err != nil {
+			return monitorCarryResult{}, err
+		}
+	}
+	res := monitorCarryResult{
+		from:      from,
+		to:        to,
+		fromToken: fromToken,
+		toToken:   toToken,
+		toRepo:    toRepo,
+		carried:   true,
+	}
+	var raw string
+	err = tx.QueryRowContext(ctx, `SELECT value FROM settings WHERE name=?`, monitorSubscriptionsSetting).Scan(&raw)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return res, nil
+	case err != nil:
+		return monitorCarryResult{}, err
+	}
+	var saved persistedMonitorSubscriptions
+	if err := json.Unmarshal([]byte(raw), &saved); err != nil {
+		return monitorCarryResult{}, nil
+	}
+
+	existingTeam := make(map[string]struct{})
+	for _, entry := range saved.Team {
+		if entry.Subscriber == to {
+			existingTeam[entry.Repo] = struct{}{}
+		}
+	}
+	existingPR := make(map[prTarget]struct{})
+	for _, entry := range saved.PR {
+		if entry.Subscriber == to {
+			existingPR[prTarget{repo: strings.ToLower(entry.Repo), pr: entry.PR}] = struct{}{}
+		}
+	}
+	existingIdle := make(map[Key]int64)
+	for _, entry := range saved.Idle {
+		if entry.Recipient == to {
+			if prev, ok := existingIdle[entry.Member]; !ok || entry.At > prev {
+				existingIdle[entry.Member] = entry.At
+			}
+		}
+	}
+
+	changed := false
+	team := make([]persistedTeamMonitor, 0, len(saved.Team))
+	for _, entry := range saved.Team {
+		if entry.Subscriber == from && entry.LifetimeToken == fromToken {
+			changed = true
+			if entry.Repo != "" && entry.Repo == toRepo {
+				if _, exists := existingTeam[entry.Repo]; !exists {
+					entry.Subscriber = to
+					entry.LifetimeToken = toToken
+					existingTeam[entry.Repo] = struct{}{}
+					team = append(team, entry)
+				}
+			}
+			continue
+		}
+		team = append(team, entry)
+	}
+	prs := make([]persistedPRMonitor, 0, len(saved.PR))
+	for _, entry := range saved.PR {
+		if entry.Subscriber == from && entry.LifetimeToken == fromToken {
+			changed = true
+			target := prTarget{repo: strings.ToLower(entry.Repo), pr: entry.PR}
+			if _, exists := existingPR[target]; !exists {
+				entry.Subscriber = to
+				entry.LifetimeToken = toToken
+				existingPR[target] = struct{}{}
+				prs = append(prs, entry)
+			}
+			continue
+		}
+		prs = append(prs, entry)
+	}
+	idleMoved := false
+	for _, entry := range saved.Idle {
+		if entry.Recipient == from {
+			idleMoved = true
+			changed = true
+			if prev, ok := existingIdle[entry.Member]; !ok || entry.At > prev {
+				existingIdle[entry.Member] = entry.At
+			}
+		}
+	}
+	idle := saved.Idle
+	if idleMoved {
+		idle = make([]persistedIdleAlert, 0, len(saved.Idle))
+		for _, entry := range saved.Idle {
+			if entry.Recipient == from || entry.Recipient == to {
+				continue
+			}
+			idle = append(idle, entry)
+		}
+		members := make([]Key, 0, len(existingIdle))
+		for m := range existingIdle {
+			members = append(members, m)
+		}
+		sort.Slice(members, func(i, j int) bool {
+			if members[i].Family != members[j].Family {
+				return members[i].Family < members[j].Family
+			}
+			return members[i].ID < members[j].ID
+		})
+		for _, m := range members {
+			idle = append(idle, persistedIdleAlert{Recipient: to, Member: m, At: existingIdle[m]})
+		}
+	}
+	if !changed {
+		return res, nil
+	}
+	if err := writeMonitorSetting(ctx, tx, persistedMonitorSubscriptions{Team: team, PR: prs, Idle: idle}, nowMS); err != nil {
+		return monitorCarryResult{}, err
+	}
+	return res, nil
+}
+
+// carryMonitorSubscriptionsLocked mirrors a committed cycle carry-over into the
+// in-memory monitor maps. The caller holds s.monitor.mu.
+func (s *Store) carryMonitorSubscriptionsLocked(c monitorCarryResult) {
+	if !c.carried || !s.monitor.subscriptionsLoaded {
+		return
+	}
+	var movedTeam []teamMonitorKey
+	for k, sub := range s.monitor.teamSubs {
+		if k.subscriber == c.from && sub.token == c.fromToken {
+			movedTeam = append(movedTeam, k)
+		}
+	}
+	for _, k := range movedTeam {
+		sub := s.monitor.teamSubs[k]
+		delete(s.monitor.teamSubs, k)
+		if k.repo != "" && k.repo == c.toRepo {
+			dst := teamMonitorKey{subscriber: c.to, repo: k.repo}
+			if _, exists := s.monitor.teamSubs[dst]; !exists {
+				sub.token = c.toToken
+				s.monitor.teamSubs[dst] = sub
+			}
+		}
+	}
+
+	var movedPR []prMonitorKey
+	for k, sub := range s.monitor.prSubs {
+		if k.subscriber == c.from && sub.lifetimeToken == c.fromToken {
+			movedPR = append(movedPR, k)
+		}
+	}
+	for _, k := range movedPR {
+		sub := s.monitor.prSubs[k]
+		delete(s.monitor.prSubs, k)
+		dst := prMonitorKey{subscriber: c.to, repo: k.repo, pr: k.pr}
+		if _, exists := s.monitor.prSubs[dst]; !exists {
+			sub.lifetimeToken = c.toToken
+			s.monitor.prSubs[dst] = sub
+		}
+	}
+
+	var movedIdle []paneAlertKey
+	for k := range s.monitor.idleAlertAt {
+		if k.recipient == c.from {
+			movedIdle = append(movedIdle, k)
+		}
+	}
+	for _, k := range movedIdle {
+		at := s.monitor.idleAlertAt[k]
+		delete(s.monitor.idleAlertAt, k)
+		dst := paneAlertKey{recipient: c.to, member: k.member, kind: k.kind}
+		if prev, exists := s.monitor.idleAlertAt[dst]; !exists || at.After(prev) {
+			s.monitor.idleAlertAt[dst] = at
+		}
+	}
+}
+
 func (s *Store) ensureSessionLifetimeToken(ctx context.Context, k Key) (string, error) {
 	var token string
 	if err := s.db.QueryRowContext(ctx, `SELECT lifetime_token FROM sessions WHERE family=? AND id=?`, k.Family, k.ID).Scan(&token); err != nil {

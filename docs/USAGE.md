@@ -956,9 +956,11 @@ cycle summary), run `koinon cycle-orient --as FAMILY:ID` or call MCP `context_cy
   persisted and restored best-effort on daemon restart without refusing startup (on a downgrade
   between releases that understand `kinds`, unknown saved kinds are dropped while keeping the
   subscription, dropping the entry only if all saved kinds were unknown; releases from before
-  #987 ignore `kinds` and rewrite the row without it); after a restart, check active subscriptions with MCP `monitor` action
-  `list` or `koinon monitor list --as FAMILY:ID` and subscribe again if
-  missing. A team start stores the members it watches. Name peer names or participant addresses
+  #987 ignore `kinds` and rewrite the row without it). Active `team` (same repository) and `pr`
+  subscriptions and `member_idle` bounds carry over automatically from the predecessor to the
+  proven successor during a managed context-cycle pickup (#1015); after a daemon restart or
+  manual reset, check active subscriptions with MCP `monitor` action `list` or
+  `koinon monitor list --as FAMILY:ID` and subscribe again if missing. A team start stores the members it watches. Name peer names or participant addresses
   from any repository on the same computer.
   With no names, the members are the sessions that share the caller's launch ID in its own repository. A
   session that holds a participant address is stored as that address. An address
