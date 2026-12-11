@@ -5,6 +5,11 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- Team `permission_prompt` alerts now emit once per open prompt with a 5-minute reminder cooldown,
+  include sanitized, bounded prompt command and approval-check reason text (`... [truncated]` when
+  cut) in the private inbox alert body while keeping terminal wakes content-free, and `monitor`
+  `team` `start` accepts optional per-member `member_kinds` (`--member-kinds MEMBER=K,...`)
+  overrides returned in `team_member_kinds` (#1014).
 - Managed context-cycle pickups now carry active `team` (same repository) and `pr` push-monitor
   subscriptions—along with in-memory PR snapshot state and `member_idle` cooldown bounds—from
   the predecessor session to the proven successor without clobbering subscriptions the successor

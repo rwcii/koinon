@@ -27,11 +27,14 @@ const (
 )
 
 const (
-	paneWatchInterval          = 5 * time.Second
-	claudePaneFallbackInterval = 60 * time.Second
-	paneProofCacheTTL          = 60 * time.Second
-	paneUnsentConfirmTicks     = 2
-	paneStallThreshold         = 5 * time.Minute
+	paneWatchInterval              = 5 * time.Second
+	claudePaneFallbackInterval     = 60 * time.Second
+	paneProofCacheTTL              = 60 * time.Second
+	paneUnsentConfirmTicks         = 2
+	paneStallThreshold             = 5 * time.Minute
+	permissionPromptReminderWindow = 5 * time.Minute
+	permissionPromptMaxLines       = 8
+	permissionPromptMaxRunes       = 400
 )
 
 type paneAlertKey struct {
@@ -319,13 +322,21 @@ func (s *Store) ReportHookPaneAlert(ctx context.Context, memberKey Key, kind, ex
 			}
 		}
 	}
-	digest := paneDigest(excerpt)
+	summary := ""
+	digestInput := excerpt
+	if kind == paneAlertPermission {
+		summary = formatPermissionPromptSummary(excerpt)
+		if summary != "" {
+			digestInput = summary
+		}
+	}
+	digest := paneDigest(digestInput)
 	if hookOnly {
 		s.clearHookFallbackCapture(member.key)
 	}
 	var firstErr error
 	for _, recipient := range targets {
-		if err := s.deliverPaneAlert(ctx, now, recipient, member, kind, digest, "", hookOnly, eventID); err != nil && firstErr == nil {
+		if err := s.deliverPaneAlert(ctx, now, recipient, member, kind, digest, summary, hookOnly, eventID); err != nil && firstErr == nil {
 			firstErr = err
 		}
 	}
@@ -519,9 +530,17 @@ func (s *Store) updatePaneDialog(ctx context.Context, now time.Time, recipients 
 		s.clearPaneAlert(member.key, kind)
 		return
 	}
-	digest := paneDigest(dialog)
+	summary := ""
+	digestInput := dialog
+	if kind == paneAlertPermission {
+		summary = formatPermissionPromptSummary(dialog)
+		if summary != "" {
+			digestInput = summary
+		}
+	}
+	digest := paneDigest(digestInput)
 	for _, recipient := range recipients {
-		_ = s.deliverPaneAlert(ctx, now, recipient, member, kind, digest, "", false, "")
+		_ = s.deliverPaneAlert(ctx, now, recipient, member, kind, digest, summary, false, "")
 	}
 }
 
@@ -536,7 +555,7 @@ func (s *Store) deliverPaneAlert(ctx context.Context, now time.Time, recipient K
 	}
 	k := paneAlertKey{recipient: recipient, member: member.key, kind: kind}
 	previous, exists := s.paneWatch.active[k]
-	if exists && previous.hookOnly && now.Sub(previous.at) >= 2*paneWatchInterval {
+	if exists && kind != paneAlertPermission && previous.hookOnly && now.Sub(previous.at) >= 2*paneWatchInterval {
 		exists = false
 	}
 	sameEvent := eventID != "" && previous.eventID == eventID
@@ -550,6 +569,16 @@ func (s *Store) deliverPaneAlert(ctx context.Context, now time.Time, recipient K
 			// Bind the hook notice to the dialog once it becomes visible.
 			previous.digest, previous.hookOnly = digest, false
 		}
+		if kind != paneAlertPermission || now.Sub(previous.at) < permissionPromptReminderWindow {
+			s.paneWatch.active[k] = previous
+			return nil
+		}
+		// Open permission prompt stayed unanswered past the reminder interval: emit one reminder.
+		if err := s.emitMonitorAlert(ctx, now, recipient, formatPaneAlertBody(member, kind, summary)); err != nil {
+			s.paneWatch.active[k] = previous
+			return err
+		}
+		previous.at = now
 		s.paneWatch.active[k] = previous
 		return nil
 	}
@@ -752,7 +781,11 @@ func formatPaneAlertBody(member watchedMember, kind, summary string) string {
 	}
 	switch kind {
 	case paneAlertPermission:
-		summary = "Check the member's live permission prompt."
+		if summary != "" {
+			summary = "Check the member's live permission prompt.\n" + summary
+		} else {
+			summary = "Check the member's live permission prompt."
+		}
 	case paneAlertLimitDialog:
 		summary = "Check the member's live usage limit or model dialog."
 	case paneAlertUnsentInput:
@@ -768,6 +801,92 @@ func formatPaneAlertBody(member watchedMember, kind, summary string) string {
 func paneDigest(text string) string {
 	sum := sha256.Sum256([]byte(strings.TrimSpace(text)))
 	return hex.EncodeToString(sum[:])
+}
+
+func formatPermissionPromptSummary(raw string) string {
+	cleaned := visibleText(raw)
+	if cleaned == "" {
+		return ""
+	}
+	var lines []string
+	truncated := false
+	for _, line := range strings.Split(cleaned, "\n") {
+		line = sanitizePromptLine(line)
+		if line == "" || isPromptChromeLine(line) {
+			continue
+		}
+		if len(lines) >= permissionPromptMaxLines {
+			truncated = true
+			break
+		}
+		lines = append(lines, line)
+	}
+	if len(lines) == 0 {
+		return ""
+	}
+	joined := strings.Join(lines, "\n")
+	runes := []rune(joined)
+	if len(runes) > permissionPromptMaxRunes {
+		joined = strings.TrimRight(string(runes[:permissionPromptMaxRunes]), " \t\n")
+		truncated = true
+	}
+	if truncated {
+		return joined + "\n... [truncated]"
+	}
+	return joined
+}
+
+func sanitizePromptLine(line string) string {
+	var b strings.Builder
+	b.Grow(len(line))
+	for _, r := range line {
+		switch {
+		case r == '\t' || r == '\r':
+			b.WriteByte(' ')
+		case r < 0x20 || r == 0x7f:
+			continue
+		default:
+			b.WriteRune(r)
+		}
+	}
+	s := strings.TrimSpace(b.String())
+	for {
+		trimmed := strings.TrimLeft(s, "┃│╭╮╰╯├┤┬┴┼─━═❯› ")
+		if trimmed == s {
+			break
+		}
+		s = trimmed
+	}
+	return strings.TrimSpace(s)
+}
+
+func isPromptChromeLine(line string) bool {
+	lower := strings.ToLower(line)
+	if lower == "" {
+		return true
+	}
+	// Pure box-drawing or separator lines.
+	if strings.Trim(line, "─━═-_=•·. ") == "" {
+		return true
+	}
+	// Option/menu/footer chrome across Claude, Codex, Grok, and Agy.
+	for _, prefix := range []string{
+		"1. yes", "2. yes", "2. no", "3. no",
+		"1 (", "2 (", "3 (", "(●)", "(○)",
+		"yes, proceed", "no, reject", "yes, and don't ask",
+		"yes, allow", "allow once", "allow always", "deny",
+		"esc to cancel", "esc:scrollback", "enter to confirm", "press enter to confirm",
+		"2/3:select", "tab:next option", "ctrl+f:", "ctrl+c:",
+		"do you want to proceed?", "would you like to run",
+	} {
+		if strings.HasPrefix(lower, prefix) {
+			return true
+		}
+	}
+	if strings.Contains(lower, "ctrl+f to expand") || strings.Contains(lower, "ctrl+f:expand") || strings.Contains(lower, "ctrl+f:collapse") {
+		return true
+	}
+	return false
 }
 
 // classifyPaneScreen classifies one captured pane screen using each family's existing

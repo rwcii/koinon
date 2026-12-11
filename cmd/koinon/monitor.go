@@ -52,10 +52,18 @@ func monitorCommand(ctx context.Context, args []string, out io.Writer) error {
 	return err
 }
 
+type monitorMemberKindsFlag []string
+
+func (f *monitorMemberKindsFlag) String() string { return strings.Join(*f, ";") }
+func (f *monitorMemberKindsFlag) Set(v string) error {
+	*f = append(*f, v)
+	return nil
+}
+
 // parseMonitorCommand builds the monitor request. It does not open the state
 // directory or call the daemon. stateDefault is the --state-dir default.
 func parseMonitorCommand(args []string, stateDefault string) (core.MonitorRequest, *flag.FlagSet, error) {
-	const usage = "use koinon monitor team start [--kinds K,...] [MEMBER ...] or team stop, monitor pr start [--kinds K,...] OWNER/REPO NUMBER or pr stop OWNER/REPO NUMBER, monitor list, or monitor reset"
+	const usage = "use koinon monitor team start [--kinds K,...] [--member-kinds MEMBER=K,...] [MEMBER ...] or team stop, monitor pr start [--kinds K,...] OWNER/REPO NUMBER or pr stop OWNER/REPO NUMBER, monitor list, or monitor reset"
 	if len(args) == 0 {
 		return core.MonitorRequest{}, nil, usageError{"invalid_request", usage}
 	}
@@ -69,6 +77,8 @@ func parseMonitorCommand(args []string, stateDefault string) (core.MonitorReques
 	addressFlag(flags)
 	as := flags.String("as", "", "calling session as FAMILY:ID")
 	kindsFlag := flags.String("kinds", "", "comma-separated alert kinds to subscribe to")
+	var memberKindsFlags monitorMemberKindsFlag
+	flags.Var(&memberKindsFlags, "member-kinds", "per-member alert kind override as MEMBER=K1,K2 (repeatable)")
 	var operands []string
 	for {
 		if err := flags.Parse(rest); err != nil {
@@ -90,28 +100,48 @@ func parseMonitorCommand(args []string, stateDefault string) (core.MonitorReques
 			kinds = append(kinds, strings.TrimSpace(part))
 		}
 	}
+	var memberKinds map[string][]string
+	if len(memberKindsFlags) > 0 {
+		memberKinds = make(map[string][]string, len(memberKindsFlags))
+		for _, spec := range memberKindsFlags {
+			member, rawKinds, ok := strings.Cut(spec, "=")
+			member = strings.TrimSpace(member)
+			if !ok || member == "" || strings.TrimSpace(rawKinds) == "" {
+				return core.MonitorRequest{}, nil, usageError{"invalid_request", "--member-kinds must be MEMBER=K1,K2"}
+			}
+			if _, dup := memberKinds[member]; dup {
+				return core.MonitorRequest{}, nil, usageError{"invalid_request", "duplicate --member-kinds for " + member}
+			}
+			var parsed []string
+			for _, part := range strings.Split(rawKinds, ",") {
+				parsed = append(parsed, strings.TrimSpace(part))
+			}
+			memberKinds[member] = parsed
+		}
+	}
 	switch sub {
 	case "list":
-		if len(operands) != 0 || len(kinds) != 0 {
+		if len(operands) != 0 || len(kinds) != 0 || len(memberKinds) != 0 {
 			return core.MonitorRequest{}, nil, usageError{"invalid_request", usage}
 		}
 		req.Action = "list"
 	case "reset":
-		if len(operands) != 0 || len(kinds) != 0 {
+		if len(operands) != 0 || len(kinds) != 0 || len(memberKinds) != 0 {
 			return core.MonitorRequest{}, nil, usageError{"invalid_request", usage}
 		}
 		req.Action = "reset"
 	case "team":
-		if len(operands) < 1 || (operands[0] != "start" && operands[0] != "stop") || (operands[0] == "stop" && (len(operands) != 1 || len(kinds) != 0)) {
+		if len(operands) < 1 || (operands[0] != "start" && operands[0] != "stop") || (operands[0] == "stop" && (len(operands) != 1 || len(kinds) != 0 || len(memberKinds) != 0)) {
 			return core.MonitorRequest{}, nil, usageError{"invalid_request", usage}
 		}
 		req.Action, req.Kind = operands[0], "team"
 		if operands[0] == "start" {
 			req.Members = append([]string(nil), operands[1:]...)
 			req.Kinds = kinds
+			req.MemberKinds = memberKinds
 		}
 	case "pr":
-		if len(operands) != 3 || (operands[0] != "start" && operands[0] != "stop") || (operands[0] == "stop" && len(kinds) != 0) {
+		if len(operands) != 3 || (operands[0] != "start" && operands[0] != "stop") || (operands[0] == "stop" && len(kinds) != 0) || len(memberKinds) != 0 {
 			return core.MonitorRequest{}, nil, usageError{"invalid_request", usage}
 		}
 		pr, err := strconv.Atoi(operands[2])

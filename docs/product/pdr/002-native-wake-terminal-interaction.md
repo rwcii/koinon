@@ -600,8 +600,10 @@ A cycled agent resumes with its participant address, claims and handoff.
   1. Hooks report permission waits first (Claude Code `Notification` hook via
      `koinon hook claude-notification` -> `POST /v1/monitor/event` with optional
      per-invocation `event_id` and fixed kind text in `excerpt`; legacy hook excerpts remain
-     accepted and private). Permission, usage-limit, and composer notices carry fixed text
-     with no pane excerpts or deduplication digests in the coordinator inbox (#904).
+     accepted and private). Usage-limit and composer notices carry fixed text
+     with no pane excerpts or deduplication digests in the coordinator inbox (#904);
+     permission-prompt notices include sanitized, bounded prompt command and approval-check
+     reason text (`#1014`, while terminal wakes remain content-free per ADR 001 Decision 3).
   2. Koinon's host-side daemon pane watcher runs over proven panes as the out-of-model
      fallback for families whose hooks do not report permission waits (`agy`, `codex`,
      `grok`, `opencode`, `deepseek`) and for usage-limit/model dialogs, debounced unsent
@@ -649,6 +651,36 @@ A cycled agent resumes with its participant address, claims and handoff.
      check-runs responses use `10 × 2 / 30 s = 2,400 req/h` of the user's shared `5,000 req/h`
      GitHub API quota (pagination via `gh api --paginate` and other clients' `gh` calls can
      raise usage further).
+     - **Status (#1014):** In force.
+     - **Decided by:** Robert Capps.
+     - **Date:** 2026-12-11 (decision board, revision 1).
+     - **Context:** Team `permission_prompt` alerts repeated roughly every 5 seconds while the
+       same prompt stayed open, carried only fixed text (forcing coordinators to capture the
+       member's tmux pane just to inspect the command), and applied one uniform `kinds` filter
+       across all watched members (`#1014`). Options were shipping all three improvements
+       together on `monitor.go`/`pane_watch.go`, or splitting them into three separate PRs.
+     - **Decision:** `"approved"` (with no note) to ship all three `#1014` improvements together:
+       deduplicate open `permission_prompt` alerts with a 5-minute reminder cooldown, include
+       bounded prompt command and approval-check reason text (with a truncation marker when cut)
+       in the private inbox alert body, and allow per-member alert `kinds` overrides on `team`
+       subscriptions.
+     - **Reason and scope:** Eliminates 5-second permission-prompt alert storms, avoids costly
+       coordinator tmux captures just to read the pending command, and lets coordinators watch
+       different alert kinds per teammate. Scope is `permission_prompt` deduplication/formatting
+       and `team` monitor `member_kinds`; terminal wakes remain content-free (ADR 001 Decision 3).
+     - **Agents' design (#1014):** `formatPermissionPromptSummary` strips ANSI escapes, control
+       characters, box-drawing prefixes, and menu/option chrome, bounding extracted lines to 8
+       lines and 400 runes with `... [truncated]` when cut; `deliverPaneAlert` computes the
+       `permission_prompt` dedup digest from that extracted summary (falling back to the raw
+       prompt when empty), suppresses duplicates while the same prompt stays open, and emits at
+       most one reminder every 5 minutes (`permissionPromptReminderWindow`, clearing state when
+       the prompt closes or changes). Per-member overrides are accepted as `member_kinds` on
+       `team` `start` (`--member-kinds MEMBER=K,...` in CLI, `team_member_kinds` in monitor
+       results, persisted in `monitor.subscriptions.v1` as `member_kinds` with downgrade-safe
+       restore via `restoreAlertKinds`), resolving each key to a member in the subscription's
+       stored roster (refusing unknown, out-of-roster, duplicate, or empty-kind entries with
+       `invalid_request` / `unknown_member` / `ambiguous_member`).
+
   4. Subscriptions are session-scoped (end when a session expires or retires, while carrying
      over to the proven successor during a managed context-cycle pickup), keeping existing
      participant addresses and handoff directories unchanged.
@@ -1034,3 +1066,4 @@ current practice. This record remains a draft.
 | 2026-12-09 | Decision 5: record Robert Capps's 2026-12-08 terminal direction (relayed in #980) that coordinators manage all peer permission prompts, and agents' design for actively rejecting unauthorized prompts with read-back and refusal verification (`agents/skills/coordinate/SKILL.md`) |
 | 2026-12-09 | Decision 1: record agents' design for Codex 0.174.0+ flush-left horizontal U+2500 `─` composer border rules (requiring a flush-left top rule directly above `›` before treating a flush-left bottom rule as a footer separator; #976, part of #1000) |
 | 2026-12-11 | Decision 5: record Robert Capps's 2026-12-11 `"approved"` decision (board revision 1) and agents' design to retain a retired cycle requester's subscriptions while unfinished and carry active `team` (same repository) and `pr` push-monitor subscriptions and `member_idle` bounds to the proven successor during managed `ContextCyclePickup` (#1015) |
+| 2026-12-11 | Decision 5: record Robert Capps's 2026-12-11 `"approved"` decision (board revision 1) and agents' design for `permission_prompt` 5-minute reminder deduplication, sanitized bounded prompt command/reason text in inbox alerts, and per-member `member_kinds` overrides on `team` monitors (#1014) |

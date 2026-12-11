@@ -941,8 +941,10 @@ cycle summary), run `koinon cycle-orient --as FAMILY:ID` or call MCP `context_cy
 
 - **Push monitors (`koinon monitor`, MCP `monitor`, #892, #941, #987):** Subscribe a coordinator session to
   team alerts over proven panes (Claude hook-first with host-side pane fallback;
-  permission, usage-limit, and composer notices carry fixed text with no pane excerpts or digests,
-  and name the member's repository as `, repo NAME`)
+  usage-limit and composer notices carry fixed text with no pane excerpts or digests,
+  `permission_prompt` notices emit once per open prompt with a 5-minute reminder cooldown and
+  include sanitized, bounded prompt command/reason text with `... [truncated]` when cut, and
+  alerts name the member's repository as `, repo NAME`)
   or to host-side GitHub PR state, head, and aggregate CI check changes (PR notices use a
   PR-specific header and fixed aggregate check statuses with check names omitted and lazy
   mergeability excluded; capped daemon-wide at 10 distinct `(repository, PR)` targets
@@ -952,8 +954,10 @@ cycle summary), run `koinon cycle-orient --as FAMILY:ID` or call MCP `context_cy
   fetch). Pass optional `kinds` (`--kinds K,...`) on `team start` (`permission_prompt`,
   `limit_or_model_dialog`, `unsent_input`, `unchanged_output`, `member_idle`, `context_limit`)
   or `pr start` (`pr_state`, `pr_checks`, `pr_error`) to select only the alert kinds you want;
-  omitting `kinds` subscribes to all kinds for that monitor. Every monitor result includes
-  `team_kinds` (and each PR entry includes `kinds`) when filtered. Active subscriptions are
+  omitting `kinds` subscribes to all kinds for that monitor. On `team start`, pass optional
+  `member_kinds` (`--member-kinds MEMBER=K,...`, repeatable) to override `kinds` for specific
+  members in the roster (#1014). Every monitor result includes `team_kinds`, `team_member_kinds`,
+  and each PR entry's `kinds` when filtered. Active subscriptions are
   persisted and restored best-effort on daemon restart without refusing startup (on a downgrade
   between releases that understand `kinds`, unknown saved kinds are dropped while keeping the
   subscription, dropping the entry only if all saved kinds were unknown; releases from before
@@ -994,7 +998,7 @@ cycle summary), run `koinon cycle-orient --as FAMILY:ID` or call MCP `context_cy
   an unreadable row (#952, #946, #987; PDR 002, Decision 5).
 
   ```sh
-  koinon monitor team start [--kinds K,...] [MEMBER ...] --as FAMILY:ID
+  koinon monitor team start [--kinds K,...] [--member-kinds MEMBER=K,...] [MEMBER ...] --as FAMILY:ID
   koinon monitor team stop --as FAMILY:ID
   koinon monitor pr start [--kinds K,...] OWNER/REPO NUMBER --as FAMILY:ID   # or: stop OWNER/REPO NUMBER
   koinon monitor list --as FAMILY:ID

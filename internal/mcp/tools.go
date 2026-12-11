@@ -59,14 +59,15 @@ var toolList = []map[string]any{
 		"inputSchema": object(map[string]any{"peer": text, "threshold": map[string]any{"type": "integer", "minimum": 0, "maximum": 100}}, "threshold")},
 	{"name": "context_model_threshold", "description": "Set a model's context threshold, 1 to 100, or 0 to use the family threshold. Precedence is session, then model, then family.",
 		"inputSchema": object(map[string]any{"model": text, "threshold": map[string]any{"type": "integer", "minimum": 0, "maximum": 100}}, "model", "threshold")},
-	{"name": "monitor", "description": "Manage this session's push-monitor subscriptions (team pane/idle/context alerts or GitHub PR/CI check state). Team start takes members as participant addresses or peer names (from this or another repository on this computer); with none, the members are the sessions in this repository that share this session's launch ID. Optional kinds selects alert types (team: permission_prompt, limit_or_model_dialog, unsent_input, unchanged_output, member_idle, context_limit; pr: pr_state, pr_checks, pr_error); omitting kinds subscribes to all types for that monitor. A member_idle alert is sent at most once per member for each subscriber in five minutes. action reset replaces an unreadable monitor.subscriptions.v1 row with an empty row. Active subscriptions (team: same repository) carry over to the proven successor on managed context-cycle pickup; otherwise they end when this session ends.",
+	{"name": "monitor", "description": "Manage push-monitor subscriptions (team pane/idle/context alerts or GitHub PR/CI checks). Team start takes members (participant addresses or peer names across repos; omit for launch cohort), optional kinds (team: permission_prompt, limit_or_model_dialog, unsent_input, unchanged_output, member_idle, context_limit; pr: pr_state, pr_checks, pr_error), and optional member_kinds overrides per member. member_idle and open permission_prompt reminders are limited to once per 5 minutes. reset replaces an unreadable monitor.subscriptions.v1 row. Active subscriptions (team: same repository) carry over on managed pickup.",
 		"inputSchema": object(map[string]any{
-			"action":  map[string]any{"type": "string", "enum": []string{"start", "stop", "list", "reset"}},
-			"kind":    map[string]any{"type": "string", "enum": []string{"team", "pr"}},
-			"repo":    text,
-			"pr":      map[string]any{"type": "integer", "minimum": 1},
-			"members": map[string]any{"type": "array", "items": text},
-			"kinds":   map[string]any{"type": "array", "items": text},
+			"action":       map[string]any{"type": "string", "enum": []string{"start", "stop", "list", "reset"}},
+			"kind":         map[string]any{"type": "string", "enum": []string{"team", "pr"}},
+			"repo":         text,
+			"pr":           map[string]any{"type": "integer", "minimum": 1},
+			"members":      map[string]any{"type": "array", "items": text},
+			"kinds":        map[string]any{"type": "array", "items": text},
+			"member_kinds": map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "array", "items": text}},
 		}, "action")},
 	{"name": "library_list", "description": "List the installed skill and setup catalog, with metadata for this session's family. Page with next_after.",
 		"inputSchema": object(map[string]any{"after": text, "limit": map[string]any{"type": "integer", "minimum": 0, "maximum": 33}})},
@@ -312,12 +313,13 @@ func (s *server) call(ctx context.Context, raw json.RawMessage) map[string]any {
 		body["after"] = a.After
 	case "monitor":
 		var a struct {
-			Action  string   `json:"action"`
-			Kind    string   `json:"kind"`
-			Repo    string   `json:"repo"`
-			PR      int      `json:"pr"`
-			Members []string `json:"members"`
-			Kinds   []string `json:"kinds"`
+			Action      string              `json:"action"`
+			Kind        string              `json:"kind"`
+			Repo        string              `json:"repo"`
+			PR          int                 `json:"pr"`
+			Members     []string            `json:"members"`
+			Kinds       []string            `json:"kinds"`
+			MemberKinds map[string][]string `json:"member_kinds"`
 		}
 		err, path = decodeArgs(p.Arguments, &a), "/v1/monitor"
 		body["action"], body["kind"], body["repo"], body["pr"] = a.Action, a.Kind, a.Repo, a.PR
@@ -326,6 +328,9 @@ func (s *server) call(ctx context.Context, raw json.RawMessage) map[string]any {
 		}
 		if len(a.Kinds) > 0 {
 			body["kinds"] = a.Kinds
+		}
+		if len(a.MemberKinds) > 0 {
+			body["member_kinds"] = a.MemberKinds
 		}
 	case "context_set":
 		var a struct {

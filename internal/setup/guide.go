@@ -318,24 +318,22 @@ while fresh and for the current published name.
   timed model wakes (PDR 002, Decision 5).
 - Subscribe with the monitor tool (action "start"|"stop"|"list"|"reset", kind "team"|"pr",
   optional members and kinds) or:
-    koinon monitor team start [--kinds K,...] [MEMBER ...] --as FAMILY:ID
+    koinon monitor team start [--kinds K,...] [--member-kinds MEMBER=K,...] [MEMBER ...] --as FAMILY:ID
     koinon monitor team stop --as FAMILY:ID
     koinon monitor pr start [--kinds K,...] OWNER/REPO NUMBER --as FAMILY:ID
     koinon monitor pr stop OWNER/REPO NUMBER --as FAMILY:ID
     koinon monitor list --as FAMILY:ID
     koinon monitor reset --as FAMILY:ID
-- A team start replaces the stored members and kinds (omitting kinds resets to all alert
-  types for that monitor: team permission_prompt, limit_or_model_dialog, unsent_input,
+- A team start replaces stored members, kinds, and optional member_kinds overrides (omitting kinds
+  resets to all alert types: team permission_prompt, limit_or_model_dialog, unsent_input,
   unchanged_output, member_idle, context_limit; pr pr_state, pr_checks, pr_error). A team
-  start with no members watches the sessions in your repository that share your launch ID.
-  Name peer names or participant addresses from this or another repository on this computer
-  to watch them; a known participant address that no active session holds is accepted so it
-  follows the next holder after a restart. Subscribe by participant address so monitoring follows
-  successors across /clear and restarts. Alerts stay content-free and name the member's
-  repository. A session that holds a participant address is stored as that address. An address
-  recorded for a repository the session has left is not that address. A pane alert names that
-  same address. A session with no address is stored as its peer name, and a later session
-  that receives that peer name is not watched until you start again.
+  start with no members watches sessions in your repo sharing your launch ID. Name peer names or
+  participant addresses across repos on this computer; a known unheld participant address is
+  accepted and followed once held. Subscribe by participant address so monitoring follows
+  successors across /clear and restarts. Alerts name the member's repo; permission_prompt alerts
+  deduplicate per open prompt (5m reminder) and include bounded prompt text while wakes stay
+  content-free. A held address is stored as that address (only for its current repo); a session
+  without one is stored by peer name and session key (not followed if reused).
   member_idle, context_limit, permission prompts, usage-limit dialogs, unsent input, and
   unchanged busy output go only to subscribers that stored the member and selected that alert
   kind. member_idle is sent at most once per member for each subscriber in five minutes,

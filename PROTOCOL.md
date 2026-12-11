@@ -4308,9 +4308,9 @@ unavailable. Private diagnostics exclude raw credentials and message bodies.
 
 ## Push monitors (`#892`)
 
-- `POST /v1/monitor`: authenticated session request `{caller, action, kind, repo?, pr?, members?, kinds?}`,
+- `POST /v1/monitor`: authenticated session request `{caller, action, kind, repo?, pr?, members?, kinds?, member_kinds?}`,
   exposed through the `monitor` MCP tool and the `koinon monitor` CLI (`koinon monitor team
-  start [--kinds K,...] [MEMBER ...] --as FAMILY:ID`, `koinon monitor team stop --as FAMILY:ID`, `koinon monitor pr start [--kinds K,...] OWNER/REPO N --as FAMILY:ID`, `koinon monitor pr stop OWNER/REPO N --as FAMILY:ID`,
+  start [--kinds K,...] [--member-kinds MEMBER=K,...] [MEMBER ...] --as FAMILY:ID`, `koinon monitor team stop --as FAMILY:ID`, `koinon monitor pr start [--kinds K,...] OWNER/REPO N --as FAMILY:ID`, `koinon monitor pr stop OWNER/REPO N --as FAMILY:ID`,
   `koinon monitor list --as FAMILY:ID`, `koinon monitor reset --as FAMILY:ID`).
   `action` is `"start"`, `"stop"`, `"list"`, or `"reset"`. `kind` is `"team"` (subscribes the calling
   session to team alerts over proven panes, with Claude hook-first and pane
@@ -4327,8 +4327,12 @@ unavailable. Private diagnostics exclude raw credentials and message bodies.
   `limit_or_model_dialog`, `unsent_input`, `unchanged_output`, `member_idle`,
   `context_limit`; for `pr`: `pr_state`, `pr_checks`, `pr_error`); unknown or duplicate
   values are refused as invalid, and omitting `kinds` subscribes to all alert types for that
-  monitor (#987, PDR 002 Decision 5). A repeated `start` replaces the stored `members` and
-  `kinds` and returns `team_kinds` and per-PR `kinds` when filtered. On restore after a
+  monitor (#987, PDR 002 Decision 5). Optional `member_kinds` (accepted only on `team` `start`;
+  CLI `--member-kinds MEMBER=K,...`, repeatable) overrides `kinds` for specific members in the
+  subscription's resolved roster (non-empty valid team kinds per member; unknown, out-of-roster,
+  duplicate, or empty-kind entries are refused; #1014). A repeated `start` replaces the stored
+  `members`, `kinds`, and `member_kinds` and returns `team_kinds`, `team_member_kinds`, and
+  per-PR `kinds` when filtered. On restore after a
   downgrade between releases that understand `kinds`, unknown saved kinds are dropped while
   keeping the subscription (dropping the entry only if all saved kinds were unknown); releases
   from before #987 ignore `kinds` and rewrite the row without it. The subscription stores the session that held a peer name at start, as
@@ -4378,9 +4382,12 @@ unavailable. Private diagnostics exclude raw credentials and message bodies.
   native process ancestry and routes the alert through the existing host session without
   changing its registration.
 - Alert messages are inserted into the subscriber's inbox with `sender_family: "koinon"` and
-  `system_kind: "pane_alert"`, reusing the content-free wake pipeline. Permission,
-  usage-limit, and composer notices carry fixed text identifying the member and pane without
-  pane excerpts or deduplication digests in the inbox. PR notices use a PR-specific header
+  `system_kind: "pane_alert"`, reusing the content-free wake pipeline. Usage-limit and composer
+  notices carry fixed text identifying the member and pane without pane excerpts or deduplication
+  digests in the inbox. `permission_prompt` notices emit once when a prompt opens, suppress
+  duplicates while the same prompt stays open, send at most one reminder every 5 minutes, and
+  include sanitized, bounded prompt command and approval-check reason text (up to 8 lines / 400
+  runes, ending with `... [truncated]` when cut; #1014). PR notices use a PR-specific header
   and fixed aggregate check statuses (check names stay out of inbox notices). Alert kinds:
   `permission_prompt`, `limit_or_model_dialog`, `unsent_input`, `unchanged_output`, `member_idle`,
   `context_limit`, `pr_state`, `pr_checks`, and `pr_error` (one deduplicated notice per PR
