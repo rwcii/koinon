@@ -108,3 +108,16 @@ does that work. PDR 005, Decision 5 records it in the chunk's pull request.
   and promotion from `develop` to `main`.
 - **Review when:** Claude weekly quota resets on 2026-12-12 06:00 UTC, at which point restore
   `preflight` on the `develop` branch policy ruleset.
+
+## Release cut for Chunk 09 and follow-up fixes (`v0.13.12`)
+
+- **Decided by:** Robert Capps. **Date:** 2026-12-11 04:33:03 UTC (decision board, revision 1,
+  approved).
+- **Context:** After `#976` (part of `#1000`), `#994`, `#995`, `#999`, Chunk 09 (`#905`,
+  completing the sprint), and `#1011` merged into `develop` (`ed9d4cdb`, schema 43), the
+  options were cutting `v0.13.12` now from `develop` (`ed9d4cdb`) to `main` or holding
+  `v0.13.12` for `#1012` (live Grok wake issue) and `#1014`/`#1015` (monitor improvements).
+- **Decision:** Cut `v0.13.12` from `develop` (`ed9d4cdb`) to `main`.
+- **Reason and scope:** Delivers Chunk 09 (`#905`), `#1011`, and `#976`/`#994`/`#995`/`#999`
+  to installed hosts without delaying for post-sprint follow-ups. Scope is the `v0.13.12`
+  release preparation and promotion from `develop` to `main`.

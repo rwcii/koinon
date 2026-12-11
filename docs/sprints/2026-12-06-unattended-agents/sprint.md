@@ -5,7 +5,8 @@ into develop. Claude drives, Codex observes (WDR 003). One open pull request at 
 bundle pull request of reviewed branches is allowed. Chunk 01 is the work that the maintainer
 approved on the board on 2026-12-06 (#957). #960 is the next item after this sprint, with its
 own card. The release number for the Chunks 01–06 cut is `v0.13.10` (approved 2026-12-08,
-`decision.md`); Chunks 07–09 continue after `v0.13.10` ships.
+`decision.md`); Chunks 07–08 shipped in `v0.13.11` and Chunk 09 ships in `v0.13.12`
+(approved 2026-12-11, `decision.md`).
 
 | Chunk | Complete outcome | Issues | Depends on | Owns |
 | --- | --- | --- | --- | --- |
