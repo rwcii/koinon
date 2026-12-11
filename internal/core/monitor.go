@@ -416,8 +416,9 @@ func (s *Store) carryMonitorSubscriptionsLocked(c monitorCarryResult) {
 		delete(s.monitor.prSubs, k)
 		dst := prMonitorKey{subscriber: c.to, repo: k.repo, pr: k.pr}
 		if _, exists := s.monitor.prSubs[dst]; !exists {
-			sub.lifetimeToken = c.toToken
-			s.monitor.prSubs[dst] = sub
+			copied := *sub
+			copied.lifetimeToken = c.toToken
+			s.monitor.prSubs[dst] = &copied
 		}
 	}
 
@@ -482,6 +483,30 @@ type activeSessionLifetime struct {
 
 func (s *Store) activeSessionLifetimes(ctx context.Context) (map[Key]activeSessionLifetime, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT family,id,repository,lifetime_token FROM sessions WHERE retired_at=0 AND expires_at>?`, s.now().UnixMilli())
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[Key]activeSessionLifetime{}
+	for rows.Next() {
+		var k Key
+		var info activeSessionLifetime
+		if err := rows.Scan(&k.Family, &k.ID, &info.repo, &info.token); err != nil {
+			return nil, err
+		}
+		out[k] = info
+	}
+	return out, rows.Err()
+}
+
+// pendingCycleRequesterLifetimes returns the sessions that are requesters of
+// unfinished managed context cycles so monitor pruners and restart restore
+// preserve their subscriptions until pickup carries them over or the cycle ends (#1015).
+func (s *Store) pendingCycleRequesterLifetimes(ctx context.Context) (map[Key]activeSessionLifetime, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT s.family,s.id,s.repository,s.lifetime_token
+		FROM context_cycles c
+		JOIN sessions s ON s.family=c.family AND s.id=c.session_id
+		WHERE `+activeCycle)
 	if err != nil {
 		return nil, err
 	}
@@ -685,6 +710,10 @@ func (s *Store) loadMonitorSubscriptionsLocked(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	pending, err := s.pendingCycleRequesterLifetimes(ctx)
+	if err != nil {
+		return err
+	}
 
 	teamSubs := map[teamMonitorKey]teamSub{}
 	prSubs := map[prMonitorKey]*prMonitorSub{}
@@ -694,6 +723,9 @@ func (s *Store) loadMonitorSubscriptionsLocked(ctx context.Context) error {
 
 	for _, entry := range saved.Team {
 		info, ok := active[entry.Subscriber]
+		if !ok {
+			info, ok = pending[entry.Subscriber]
+		}
 		if !ok || entry.Repo == "" || info.repo != entry.Repo || info.token == "" || entry.LifetimeToken != info.token {
 			pruned = true
 			continue
@@ -721,6 +753,9 @@ func (s *Store) loadMonitorSubscriptionsLocked(ctx context.Context) error {
 	}
 	for _, entry := range saved.PR {
 		info, ok := active[entry.Subscriber]
+		if !ok {
+			info, ok = pending[entry.Subscriber]
+		}
 		if !ok || !validGitHubRepo(entry.Repo) || entry.PR <= 0 || info.token == "" || entry.LifetimeToken != info.token {
 			pruned = true
 			continue
@@ -1056,13 +1091,19 @@ func (s *Store) teamMonitorRecipients(ctx context.Context, _ string) []Key {
 		return strings.Compare(a.key.repo, b.key.repo)
 	})
 	nowMS := s.now().UnixMilli()
+	pending, pendingErr := s.pendingCycleRequesterLifetimes(ctx)
 	var active []Key
 	var stale []teamCandidate
 	seen := make(map[Key]struct{}, len(subs))
 	for _, cand := range subs {
 		session, err := scanSession(s.db.QueryRowContext(ctx, sessionQuery+` WHERE s.family=? AND s.id=?`, cand.key.subscriber.Family, cand.key.subscriber.ID), nowMS)
 		if err != nil || session.State != "active" || session.Repository != cand.key.repo {
-			stale = append(stale, cand)
+			if pendingErr == nil {
+				if p, ok := pending[cand.key.subscriber]; ok && p.repo == cand.key.repo && p.token != "" && cand.token == p.token {
+					continue
+				}
+				stale = append(stale, cand)
+			}
 			continue
 		}
 		curToken, err := s.sessionLifetimeToken(ctx, cand.key.subscriber)
@@ -1666,6 +1707,10 @@ func (s *Store) githubMonitorStep(ctx context.Context) {
 	if err != nil {
 		return
 	}
+	pending, err := s.pendingCycleRequesterLifetimes(ctx)
+	if err != nil {
+		return
+	}
 	type fetchOutcome struct {
 		snap prSnapshot
 		err  error
@@ -1680,6 +1725,9 @@ func (s *Store) githubMonitorStep(ctx context.Context) {
 	for k, sub := range subscriptions {
 		info, ok := active[k.subscriber]
 		if !ok || info.token == "" || sub.lifetimeToken == "" || sub.lifetimeToken != info.token {
+			if p, isPending := pending[k.subscriber]; isPending && p.token != "" && sub.lifetimeToken == p.token {
+				continue
+			}
 			stale = append(stale, stalePR{key: k, sub: sub})
 			continue
 		}

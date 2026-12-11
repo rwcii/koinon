@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"encoding/json"
 	"slices"
 	"strings"
 	"testing"
@@ -267,5 +268,199 @@ func TestMonitorCarryOverLeavesUnreadableRowUnchanged(t *testing.T) {
 	}
 	if raw != `{` {
 		t.Fatalf("unreadable monitor row changed to %q, want '{'", raw)
+	}
+}
+
+func registerRealCycleSuccessor(t *testing.T, f *cycleFixture, successorID string) Key {
+	t.Helper()
+	ctx := context.Background()
+	launch, err := f.s.CreateLaunch(ctx, LaunchTarget{
+		Family:    "claude",
+		Directory: f.repo,
+		CLI:       "/synthetic/cli",
+		HostPID:   4242,
+	})
+	if err != nil {
+		t.Fatalf("create launch: %v", err)
+	}
+	reg, err := f.s.Register(ctx, Registration{
+		Family:     "claude",
+		ID:         successorID,
+		Repository: f.repo,
+		Directory:  f.repo,
+		WakeTarget: json.RawMessage(`{"claude_pid":4242}`),
+		TTLSeconds: 300,
+		LaunchID:   launch,
+		Ancestors:  []int{4242},
+		Tmux:       &TmuxPane{Socket: "/tmp/synthetic-socket", Pane: "%3"},
+		ToolCall:   true,
+	})
+	if err != nil {
+		t.Fatalf("register real successor: %v", err)
+	}
+	if !reg.HoldsAddress || reg.Address != f.session.Address {
+		t.Fatalf("real successor did not take address %q: holds=%v addr=%q succession=%+v",
+			f.session.Address, reg.HoldsAddress, reg.Address, reg.Succession)
+	}
+	prev := f.reload(t, f.k)
+	if prev.State != "retired" {
+		t.Fatalf("expected predecessor to be retired after real succession, got state=%q", prev.State)
+	}
+	return Key{Family: "claude", ID: successorID}
+}
+
+func TestMonitorCarryOverAcrossRealSuccessionAndPrune(t *testing.T) {
+	ctx := context.Background()
+	f := newCycleFixture(t)
+
+	peer := join(t, f.s, "codex", "synthetic-peer-real-succ", f.repo)
+	watchedLabel := peer.Name
+	if peer.Address != "" {
+		watchedLabel = peer.Address
+	}
+
+	if _, err := f.s.MonitorManage(ctx, MonitorRequest{
+		Caller:  f.k,
+		Action:  "start",
+		Kind:    "team",
+		Members: []string{watchedLabel},
+		Kinds:   []string{paneAlertPermission},
+	}); err != nil {
+		t.Fatalf("team start: %v", err)
+	}
+	if _, err := f.s.MonitorManage(ctx, MonitorRequest{
+		Caller: f.k,
+		Action: "start",
+		Kind:   "pr",
+		Repo:   "rwcii/koinon",
+		PR:     1015,
+	}); err != nil {
+		t.Fatalf("pr start: %v", err)
+	}
+
+	checksDigest := "before-real-succ"
+	checksSummary := "in_progress=1"
+	f.s.monitor.fetchPR = func(_ context.Context, _ string, _ int) (prSnapshot, error) {
+		return prSnapshot{
+			State:         "open",
+			HeadSHA:       "0123456789abcdef0123456789abcdef01234567",
+			ChecksSummary: checksSummary,
+			ChecksDigest:  checksDigest,
+		}, nil
+	}
+	f.s.githubMonitorStep(ctx)
+
+	// Drive cycle to waiting_pickup and retire predecessor via real Register succession.
+	f.observe(t, f.k, 800, "synthetic-epoch-1")
+	v := f.status(t, f.k)
+	if v == nil || v.State != cycleWaitingReady {
+		t.Fatalf("admit: %+v", v)
+	}
+	name := f.handoff(t, "claude", "2026-12-11-065500.md", "synthetic handoff")
+	if _, err := f.s.ContextCycleReady(ctx, f.k, "synthetic-epoch-1", v.ID, v.Revision, name); err != nil {
+		t.Fatalf("ready: %v", err)
+	}
+	f.step(t) // clear
+	f.step(t) // reset_verified
+	f.step(t) // waiting_pickup
+	v = f.status(t, f.k)
+	if v == nil || v.State != cycleWaitingPickup {
+		t.Fatalf("waiting_pickup: %+v", v)
+	}
+
+	successor := registerRealCycleSuccessor(t, f, "synthetic-epoch-2")
+
+	// Run both background monitor pruners while predecessor is retired and cycle is waiting_pickup.
+	// Neither may prune the retired requester's subscriptions, and neither may deliver to it.
+	checksDigest = "changed-during-pickup"
+	checksSummary = "success=1"
+	if recips := f.s.teamMonitorRecipients(ctx, f.session.Repository); len(recips) != 0 {
+		t.Fatalf("retired requester must not receive team alerts before pickup: %+v", recips)
+	}
+	f.s.githubMonitorStep(ctx)
+
+	// Also verify a daemon restart restore in waiting_pickup preserves the pending requester's subscriptions.
+	f.s.monitor.mu.Lock()
+	f.s.monitor.subscriptionsLoaded = false
+	f.s.monitor.teamSubs = nil
+	f.s.monitor.prSubs = nil
+	f.s.monitor.idleAlertAt = nil
+	f.s.monitor.mu.Unlock()
+	if err := f.s.restoreMonitorSubscriptions(ctx); err != nil {
+		t.Fatalf("restore during waiting_pickup: %v", err)
+	}
+
+	// Complete pickup: successor inherits both subscriptions.
+	if _, err := f.s.ContextCyclePickup(ctx, successor, "synthetic-epoch-2", v.ID, v.Revision, name, PickupResumeNextTurn, "restored"); err != nil {
+		t.Fatalf("ContextCyclePickup: %v", err)
+	}
+	got, err := f.s.MonitorManage(ctx, MonitorRequest{Caller: successor, Action: "list"})
+	if err != nil {
+		t.Fatalf("successor list: %v", err)
+	}
+	if !slices.Equal(got.TeamRepositories, []string{f.session.Repository}) || !slices.Equal(got.TeamKinds, []string{paneAlertPermission}) {
+		t.Fatalf("team not carried across real succession + prune: %+v", got)
+	}
+	if len(got.PRs) != 1 || got.PRs[0].Repo != "rwcii/koinon" || got.PRs[0].PR != 1015 {
+		t.Fatalf("PR not carried across real succession + prune: %+v", got)
+	}
+}
+
+func TestMonitorPrunesRetiredRequesterAfterCycleEndsWithoutPickup(t *testing.T) {
+	ctx := context.Background()
+	f := newCycleFixture(t)
+
+	peer := join(t, f.s, "codex", "synthetic-peer-abort", f.repo)
+	watchedLabel := peer.Name
+	if peer.Address != "" {
+		watchedLabel = peer.Address
+	}
+
+	if _, err := f.s.MonitorManage(ctx, MonitorRequest{
+		Caller:  f.k,
+		Action:  "start",
+		Kind:    "team",
+		Members: []string{watchedLabel},
+	}); err != nil {
+		t.Fatalf("team start: %v", err)
+	}
+	if _, err := f.s.MonitorManage(ctx, MonitorRequest{
+		Caller: f.k,
+		Action: "start",
+		Kind:   "pr",
+		Repo:   "rwcii/koinon",
+		PR:     1015,
+	}); err != nil {
+		t.Fatalf("pr start: %v", err)
+	}
+
+	f.observe(t, f.k, 800, "synthetic-epoch-1")
+	v := f.status(t, f.k)
+	if v == nil || v.State != cycleWaitingReady {
+		t.Fatalf("admit: %+v", v)
+	}
+	name := f.handoff(t, "claude", "2026-12-11-065600.md", "synthetic handoff")
+	if _, err := f.s.ContextCycleReady(ctx, f.k, "synthetic-epoch-1", v.ID, v.Revision, name); err != nil {
+		t.Fatalf("ready: %v", err)
+	}
+	f.step(t) // clear
+	f.step(t) // reset_verified
+	f.step(t) // waiting_pickup
+
+	_ = registerRealCycleSuccessor(t, f, "synthetic-epoch-2")
+
+	// End the cycle without pickup (e.g. disable), then verify both pruners clean up the retired requester.
+	if _, err := f.s.SetContextEnableNow(roomCtx("disable"), f.session.Name, false); err != nil {
+		t.Fatalf("disable cycle: %v", err)
+	}
+	f.s.teamMonitorRecipients(ctx, f.session.Repository)
+	f.s.githubMonitorStep(ctx)
+
+	f.s.monitor.mu.Lock()
+	teamCount := len(f.s.monitor.teamSubs)
+	prCount := len(f.s.monitor.prSubs)
+	f.s.monitor.mu.Unlock()
+	if teamCount != 0 || prCount != 0 {
+		t.Fatalf("expected retired requester subscriptions to be pruned after cycle ended without pickup; team=%d pr=%d", teamCount, prCount)
 	}
 }
