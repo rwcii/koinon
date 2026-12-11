@@ -110,8 +110,9 @@ input, and unchanged busy output (`unchanged_output`; PDR 002, Decision 5; #892)
    kinds: `pr_state`, `pr_checks`, `pr_error`; omitting `kinds` subscribes to all three). When
    `pr_monitor_limit` is returned, stop a finished PR subscription and retry the requested
    subscription; otherwise check that PR once per turn without a timed polling loop.
-4. Subscriptions end automatically when your session ends. After a managed handoff pickup,
-   subscribe again at the start of the successor session. After a daemon restart, list
+4. Active team (same repository) and PR subscriptions carry over automatically to the proven
+   successor during a managed context-cycle pickup (PDR 002, Decision 5; #1015); otherwise
+   subscriptions end when your session ends. After a manual reset or daemon restart, list
    subscriptions with the `monitor` tool (`action: "list"`) or
    `koinon monitor list --as FAMILY:ID`, and subscribe again when a subscription is missing.
    Restore is best effort (PDR 002, Decision 5; #941). If resubscription fails, report the error that start returns.

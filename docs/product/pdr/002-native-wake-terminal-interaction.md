@@ -3,7 +3,7 @@ pdr: "002"
 title: "Native Wake and Terminal Interaction"
 status: draft
 created: "2026-10-12"
-updated: "2026-12-09"
+updated: "2026-12-11"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -649,11 +649,44 @@ A cycled agent resumes with its participant address, claims and handoff.
      check-runs responses use `10 × 2 / 30 s = 2,400 req/h` of the user's shared `5,000 req/h`
      GitHub API quota (pagination via `gh api --paginate` and other clients' `gh` calls can
      raise usage further).
-  4. Subscriptions are session-scoped (end with the session; a successor subscribes again at
-     pickup), keeping existing participant addresses and handoff directories unchanged.
+  4. Subscriptions are session-scoped (end when a session expires or retires, while carrying
+     over to the proven successor during a managed context-cycle pickup), keeping existing
+     participant addresses and handoff directories unchanged.
+     - **Status (#1015):** In force.
+     - **Decided by:** Robert Capps.
+     - **Date:** 2026-12-11 (decision board, revision 1).
+     - **Context:** Push-monitor subscriptions ended on session retirement across a managed
+       context-cycle reset, leaving an alert blind spot during reset/pickup and requiring the
+       successor to call `monitor start` manually after every pickup (`#1015`). Options were
+       carrying active subscriptions to the proven successor during `ContextCyclePickup`,
+       keeping manual resubscription at pickup, or carrying subscriptions earlier at `Register`
+       before the successor is proven in the pinned pane.
+     - **Decision:** `"approved"` (with no note) to carry active `team` (same repository) and
+       `pr` push-monitor subscriptions from the predecessor to the proven successor during
+       managed `ContextCyclePickup`.
+     - **Reason and scope:** Removes the alert gap after pickup, narrows the gap during the
+       reset (in-memory PR baselines survive across the reset unless the daemon restarts, while
+       no alerts are delivered to the retired requester before pickup), and removes manual
+       resubscription from coordinator pickups, while reusing the proven-successor `carry`
+       boundary so unverified sessions never inherit subscriptions.
+     - **Agents' design (#1015):** While a managed cycle is unfinished, `teamMonitorRecipients`,
+       `githubMonitorStep`, and `loadMonitorSubscriptionsLocked` retain (without polling or
+       delivering alerts to) the retired requester's matching-token subscriptions so they
+       survive succession and daemon restarts until pickup carries them over or the cycle ends
+       without pickup (after which the next tick or restore prunes them). Inside
+       `ContextCyclePickup`'s `carry` transaction (when `caller.ID != current.SessionID`),
+       re-key the predecessor's matching `team` (same repository as successor) and `pr` entries
+       in `monitor.subscriptions.v1` and `Idle` bounds to the successor with its `lifetime_token`
+       (minting one in-tx if empty), never clobbering a subscription the successor already started
+       and leaving an unreadable settings row unchanged without failing pickup; after commit,
+       mirror the move into in-memory `teamSubs`, copied `prSubs` (preserving `initialized`,
+       `stateKey`, `checksDigest`, and `fetchErrorNotified` without mutating a shared pointer),
+       and `idleAlertAt` under `monitor.mu`. Retained PR targets keep their `pr_monitor_limit`
+       cap slots until pickup or cycle end so the total stays within 10 at pickup.
+
      **Agents' design (#941):** team and PR subscriptions are persisted in the daemon
      store's `settings` table (`monitor.subscriptions.v1`) and restored when the daemon
-     starts for sessions that remain active. Restore is best effort and does not refuse
+     starts for active sessions and unfinished managed-cycle requesters (#1015). Restore is best effort and does not refuse
      startup. A readable row is reconciled into memory even when the prune write fails,
      and that write leaves the settings row unchanged. An unreadable row leaves memory
      empty, is not replaced by a later subscription write, and does not fail registration
@@ -662,8 +695,10 @@ A cycled agent resumes with its participant address, claims and handoff.
      minted on new insert or inactive-to-active revival. An upgraded active row whose
      token is empty receives one on its next registration or monitor operation
      (`ensureSessionLifetimeToken`). The token is stored in each subscription; restore,
-     list, recipient lookup, and polling keep a subscription only when the session
-     exists, is active, and has the matching non-empty token. Deleting a session
+     list, recipient lookup, and polling keep a subscription when the session exists, is
+     active, and has the matching non-empty token, and restore, recipient lookup, and
+     polling also retain (without polling or delivering alerts to) a retired requester's
+     matching-token subscriptions while its managed context cycle is unfinished (#1015). Deleting a session
      (`Store.deleteSession`) removes its saved subscriptions in the same transaction
      when the row can be read, and clears matching in-memory subscriptions after commit,
      so a later registration of the same `(family, id)` never revives prior subscriptions.
@@ -998,3 +1033,4 @@ current practice. This record remains a draft.
 | 2026-12-09 | Decision 1: record agents' design for Grok-only `grokSgrText` treating italic 256-color gray (`\x1b[3m\x1b[38;5;244m`) ghost suggestions under `Tab/→:accept suggestion` as empty in Grok idle and post-Enter checks while keeping #986 `Build anything` SGR-2-only and Codex `sgrDim` unchanged (#981) |
 | 2026-12-09 | Decision 5: record Robert Capps's 2026-12-08 terminal direction (relayed in #980) that coordinators manage all peer permission prompts, and agents' design for actively rejecting unauthorized prompts with read-back and refusal verification (`agents/skills/coordinate/SKILL.md`) |
 | 2026-12-09 | Decision 1: record agents' design for Codex 0.174.0+ flush-left horizontal U+2500 `─` composer border rules (requiring a flush-left top rule directly above `›` before treating a flush-left bottom rule as a footer separator; #976, part of #1000) |
+| 2026-12-11 | Decision 5: record Robert Capps's 2026-12-11 `"approved"` decision (board revision 1) and agents' design to retain a retired cycle requester's subscriptions while unfinished and carry active `team` (same repository) and `pr` push-monitor subscriptions and `member_idle` bounds to the proven successor during managed `ContextCyclePickup` (#1015) |

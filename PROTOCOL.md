@@ -1600,8 +1600,11 @@ session registration or inactive-to-active revival mints a fresh random 128-bit 
 (active renewals preserve a non-empty token, and an upgraded active row with an empty
 token receives one on its next registration or monitor operation). Persisted push-monitor
 subscriptions in `settings` (`monitor.subscriptions.v1`) store the subscriber's
-`lifetime_token`, and restore, list, recipient lookup, and polling keep a subscription
-only when the session exists, is active, and has the matching non-empty token. Deleting a
+`lifetime_token`. Restore, list, recipient lookup, and polling keep a subscription
+when the session exists, is active, and has the matching non-empty token; restore,
+recipient lookup, and polling also retain (without polling or delivering alerts to)
+a retired requester's matching-token subscriptions while its managed context cycle
+is unfinished (#1015). Deleting a
 session (`Store.deleteSession`) removes its saved subscriptions in the same transaction
 and clears matching in-memory subscriptions after commit. An unreadable
 `monitor.subscriptions.v1` value is left unchanged and does not fail registration or
@@ -4349,15 +4352,22 @@ unavailable. Private diagnostics exclude raw credentials and message bodies.
   `monitor_subscriptions_reset`. A missing or readable row is refused with
   `monitor_row_not_unreadable` and left unchanged. Start and stop still refuse to replace an
   unreadable row. PR
-  subscriptions are capped daemon-wide at 10 distinct active `(repository, PR)` targets shared
-  across subscribers (one GitHub fetch per target per tick, with idempotent starts) to protect
+  subscriptions are capped daemon-wide at 10 distinct `(repository, PR)` targets shared
+  across active subscribers and unfinished managed-cycle requesters whose subscriptions are
+  retained until pickup or cycle end (one GitHub fetch per active target per tick, with idempotent starts) to protect
   the user's shared GitHub API quota (refused with `pr_monitor_limit` when full). Starting a `"team"` monitor requires a session registered in
   a repository (refused with `no_repository` otherwise). Subscriptions are persisted in
   the daemon store. Restore on daemon start is best effort and does not refuse startup.
-  A readable row is reconciled for sessions that remain active even when the prune write
+  A readable row is reconciled for active sessions and unfinished managed-cycle requesters
+  (retained without polling or delivering alerts while retired) even when the prune write
   fails, and that write leaves the row unchanged. An unreadable row leaves memory empty,
   is not replaced by a later subscription write, and does not fail registration or
-  session deletion. Subscriptions end when the session expires or retires.
+  session deletion. While a managed context cycle is unfinished, a retired requester's
+  matching-token subscriptions are retained (with no alerts polled or delivered to the
+  retired session); active `team` (same repository) and `pr` subscriptions and `member_idle`
+  bounds carry over to the proven successor during managed `ContextCyclePickup` without
+  clobbering subscriptions the successor already started (#1015). Otherwise, including when
+  a cycle ends without pickup, subscriptions end when the session expires or retires.
 - `POST /v1/monitor/event`: hook/client event `{family, session_id, kind, excerpt, event_id?}`
   for `permission_prompt` or `limit_or_model_dialog`. Native Notification monitor events
   include an optional per-invocation `event_id` (allowing distinct native events to

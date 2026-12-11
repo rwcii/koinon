@@ -5,6 +5,11 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- Managed context-cycle pickups now carry active `team` (same repository) and `pr` push-monitor
+  subscriptions—along with in-memory PR snapshot state and `member_idle` cooldown bounds—from
+  the predecessor session to the proven successor without clobbering subscriptions the successor
+  already started (#1015).
+
 ## 2026-12-11 — Chunk 09 test speed, feedback survey opt-outs, and Codex/Grok fixes
 
 v0.13.12 completes the unattended-agents sprint (Chunk 09, #905), turns off official Claude

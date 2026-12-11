@@ -945,8 +945,9 @@ cycle summary), run `koinon cycle-orient --as FAMILY:ID` or call MCP `context_cy
   and name the member's repository as `, repo NAME`)
   or to host-side GitHub PR state, head, and aggregate CI check changes (PR notices use a
   PR-specific header and fixed aggregate check statuses with check names omitted and lazy
-  mergeability excluded; capped daemon-wide at 10 distinct active `(repository, PR)` targets
-  shared across subscribers, with one GitHub fetch per target per tick, idempotent starts, and
+  mergeability excluded; capped daemon-wide at 10 distinct `(repository, PR)` targets
+  shared across active subscribers and unfinished managed-cycle requesters whose targets are
+  retained until pickup or cycle end, with one GitHub fetch per active target per tick, idempotent starts, and
   one deduplicated `pr_error` notice per fetch failure streak, re-armed after a successful
   fetch). Pass optional `kinds` (`--kinds K,...`) on `team start` (`permission_prompt`,
   `limit_or_model_dialog`, `unsent_input`, `unchanged_output`, `member_idle`, `context_limit`)
@@ -956,9 +957,11 @@ cycle summary), run `koinon cycle-orient --as FAMILY:ID` or call MCP `context_cy
   persisted and restored best-effort on daemon restart without refusing startup (on a downgrade
   between releases that understand `kinds`, unknown saved kinds are dropped while keeping the
   subscription, dropping the entry only if all saved kinds were unknown; releases from before
-  #987 ignore `kinds` and rewrite the row without it); after a restart, check active subscriptions with MCP `monitor` action
-  `list` or `koinon monitor list --as FAMILY:ID` and subscribe again if
-  missing. A team start stores the members it watches. Name peer names or participant addresses
+  #987 ignore `kinds` and rewrite the row without it). Active `team` (same repository) and `pr`
+  subscriptions and `member_idle` bounds carry over automatically from the predecessor to the
+  proven successor during a managed context-cycle pickup (#1015); after a daemon restart or
+  manual reset, check active subscriptions with MCP `monitor` action `list` or
+  `koinon monitor list --as FAMILY:ID` and subscribe again if missing. A team start stores the members it watches. Name peer names or participant addresses
   from any repository on the same computer.
   With no names, the members are the sessions that share the caller's launch ID in its own repository. A
   session that holds a participant address is stored as that address. An address
