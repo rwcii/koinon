@@ -94,7 +94,8 @@ func Remove(ctx context.Context, o Options) (Report, error) {
 		if err != nil {
 			return report, err
 		}
-		return report, removeSurvey(o, &report)
+		removeSurvey(o, &report)
+		return report, nil
 	case "codex":
 		return report, removeCodexHook(o, &report)
 	case "agy":
@@ -111,7 +112,8 @@ func Remove(ctx context.Context, o Options) (Report, error) {
 		if err != nil {
 			return report, err
 		}
-		return report, removeSurvey(o, &report)
+		removeSurvey(o, &report)
+		return report, nil
 	case "grok":
 		if o.StateDir == "" {
 			if o.StateDir, err = platform.DefaultStateDir(); err != nil {
@@ -126,7 +128,8 @@ func Remove(ctx context.Context, o Options) (Report, error) {
 		if err != nil {
 			return report, err
 		}
-		return report, removeSurvey(o, &report)
+		removeSurvey(o, &report)
+		return report, nil
 	}
 	return report, nil
 }

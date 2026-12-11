@@ -763,8 +763,9 @@ type Inspection struct {
 	StatusLineError string `json:"status_line_error,omitempty"`
 	// Error is set when the CLI's own read failed, so Configured is not known (#551).
 	Error string `json:"error,omitempty"`
-	// Survey is disabled or needed for a family with an official opt-out (#1011). It is
-	// empty when the family has none, or when SurveyError says the file could not be read.
+	// Survey is opt_out_set or opt_out_needed for a configured family with an official opt-out
+	// (#1011). It is empty when the family has none, is not configured, or when SurveyError says
+	// the file could not be read.
 	Survey      string `json:"survey,omitempty"`
 	SurveyError string `json:"survey_error,omitempty"`
 }
@@ -819,13 +820,15 @@ func Inspect(ctx context.Context, o Options) Inspection {
 			in.StatusLine = state
 		}
 	}
-	finding := surveyFinding(o)
-	switch finding.State {
-	case "error":
-		in.SurveyError = finding.Detail
-	case "unsupported":
-	default:
-		in.Survey = finding.State
+	if in.Configured && statusLineFamilies[o.Family] {
+		finding := surveyFinding(o)
+		switch finding.State {
+		case SurveyError:
+			in.SurveyError = finding.Detail
+		case SurveyNoOptOut:
+		default:
+			in.Survey = finding.State
+		}
 	}
 	return in
 }

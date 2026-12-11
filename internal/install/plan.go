@@ -52,6 +52,9 @@ type PlanResult struct {
 	// PermissionNotes holds per-family diagnostics when a family's permission rules file could
 	// not be inspected (for example an unreadable Codex koinon.rules file).
 	PermissionNotes []PermissionNote `json:"permission_notes,omitempty"`
+	// SurveyNotes holds per-family diagnostics when a configured family's feedback survey
+	// opt-out file could not be inspected (#1011). It is advisory and does not stop the plan.
+	SurveyNotes []PermissionNote `json:"survey_notes,omitempty"`
 }
 
 // PermissionNote records a permission-inspection diagnostic for one configured family.
@@ -69,7 +72,7 @@ type PlanStep struct {
 // PlanReason is one cause of a step. Code is python_install, not_installed, binary_differs,
 // homebrew_link_differs, no_current_daemon, entry_needs_install (with Kind pickup_skill,
 // skill or opencode_command, Family, Path and Result created or replaced),
-// maintainer_secret_unset, agent_not_set_up, status_line_needed or survey_needed
+// maintainer_secret_unset, agent_not_set_up, status_line_needed or survey_opt_out_needed
 // (with Family).
 type PlanReason struct {
 	Code   string `json:"code"`
@@ -86,7 +89,8 @@ func PlanSteps(ctx context.Context, o Options) (PlanResult, error) {
 	}
 	var rulesMissing []string
 	var ruleNotes []PermissionNote
-	steps, err := planSteps(ctx, o, &rulesMissing, &ruleNotes)
+	var surveyNotes []PermissionNote
+	steps, err := planSteps(ctx, o, &rulesMissing, &ruleNotes, &surveyNotes)
 	if err != nil {
 		return PlanResult{}, err
 	}
@@ -95,6 +99,7 @@ func PlanSteps(ctx context.Context, o Options) (PlanResult, error) {
 		Steps:              steps,
 		PermissionsMissing: rulesMissing,
 		PermissionNotes:    ruleNotes,
+		SurveyNotes:        surveyNotes,
 	}
 	if shrinks := daemonWindowShrinks(ctx, o); len(shrinks) > 0 {
 		res.WindowShrinks = shrinks
@@ -105,8 +110,9 @@ func PlanSteps(ctx context.Context, o Options) (PlanResult, error) {
 }
 
 // planSteps adds to rulesMissing each configured family whose recommended permission rules are not
-// in place (#937) and to ruleNotes any family whose rules file could not be inspected.
-func planSteps(ctx context.Context, o Options, rulesMissing *[]string, ruleNotes *[]PermissionNote) ([]PlanStep, error) {
+// in place (#937), to ruleNotes any family whose rules file could not be inspected, and to
+// surveyNotes any configured family whose survey opt-out file could not be inspected (#1011).
+func planSteps(ctx context.Context, o Options, rulesMissing *[]string, ruleNotes *[]PermissionNote, surveyNotes *[]PermissionNote) ([]PlanStep, error) {
 	if err := o.defaults(); err != nil {
 		return nil, err
 	}
@@ -212,14 +218,15 @@ func planSteps(ctx context.Context, o Options, rulesMissing *[]string, ruleNotes
 				}
 			}
 		}
+		if in.Error == "" && in.Configured && in.SurveyError != "" && surveyNotes != nil {
+			*surveyNotes = append(*surveyNotes, PermissionNote{Family: family, Note: in.SurveyError})
+		}
 		switch {
 		case in.Error != "":
 			return nil, fmt.Errorf("agent_unreadable: %s", in.Error)
 		case in.StatusLineError != "":
 			// A status line whose state is not known is an unfinished check, never current (#631).
 			return nil, fmt.Errorf("agent_unreadable: %s status line: %s", family, in.StatusLineError)
-		case in.SurveyError != "":
-			return nil, fmt.Errorf("agent_unreadable: %s survey: %s", family, in.SurveyError)
 		case in.CLI != "" && !in.Configured, in.Configured && in.StatusLine == setup.StatusLineNeeded:
 			// Setup configures the running binary unless --binary names the installed one. A
 			// configured family whose status line is missing or out of date gets it there (#631).
@@ -230,9 +237,15 @@ func planSteps(ctx context.Context, o Options, rulesMissing *[]string, ruleNotes
 			}
 			steps = append(steps, PlanStep{b + " setup " + family + " --binary " + setup.ShellWord(binary) + state,
 				[]PlanReason{{Code: code, Family: family}}})
-		case in.Configured && in.Survey == "needed":
-			steps = append(steps, PlanStep{b + " setup " + family + " --binary " + setup.ShellWord(binary) + state,
-				[]PlanReason{{Code: "survey_needed", Family: family}}})
+		case in.Configured && in.Survey == setup.SurveyOptOutNeeded && !(family == "agy" && in.StatusLine == setup.StatusLineSkipped):
+			if in.StatusLine == setup.StatusLineDeclined {
+				// Avoid emitting `koinon setup FAMILY`, which would re-enable a declined status
+				// line; `koinon install` completes only the survey opt-out (#1011).
+				steps = appendInstallReason(steps, install, PlanReason{Code: "survey_opt_out_needed", Family: family})
+			} else {
+				steps = append(steps, PlanStep{b + " setup " + family + " --binary " + setup.ShellWord(binary) + state,
+					[]PlanReason{{Code: "survey_opt_out_needed", Family: family}}})
+			}
 		}
 	}
 	return steps, nil
@@ -241,6 +254,16 @@ func planSteps(ctx context.Context, o Options, rulesMissing *[]string, ruleNotes
 // one is a plan of one step with one reason.
 func one(command string, reason PlanReason) []PlanStep {
 	return []PlanStep{{Command: command, Reasons: []PlanReason{reason}}}
+}
+
+func appendInstallReason(steps []PlanStep, command string, reason PlanReason) []PlanStep {
+	for i := range steps {
+		if steps[i].Command == command {
+			steps[i].Reasons = append(steps[i].Reasons, reason)
+			return steps
+		}
+	}
+	return append(steps, PlanStep{Command: command, Reasons: []PlanReason{reason}})
 }
 
 // planBinary is the command word for the binary that runs the plan: the formula's opt path

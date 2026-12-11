@@ -4090,9 +4090,13 @@ in `missing` and added in `added` (PDR 003, Decision 4). Non-terminal setup and 
 at a terminal also reports `review`, one entry per family with
 `family`, `cli` and `configured` before its questions, `status_line` for a configured Claude,
 agy or Grok family (`current`, `needed`, `declined`, `changed` or `skipped`; when it cannot be
-read, `status_line_error` says why), and `permissions` for each family that is set up. A family
-whose `status_line` is `needed` and that the install does not set up gets its status line set
-up, and an `agents` entry with `status_line` and `changed` (#631). For a family that got the permission question, its `review` and `agents` entries
+read, `status_line_error` says why), `survey` for a configured Claude, agy or Grok family
+(`opt_out_set` or `opt_out_needed`; when it cannot be read, `survey_error` says why; #1011),
+and `permissions` for each family that is set up. A family whose `status_line` is `needed` and
+that the install does not set up gets its status line set up, and an `agents` entry with
+`status_line` and `changed` (#631); likewise, a configured Claude, agy or Grok family whose
+official feedback survey opt-out is `opt_out_needed` gets only that opt-out completed without
+changing a declined status line (#1011). For a family that got the permission question, its `review` and `agents` entries
 report `permissions` after the question, as `koinon setup` does, and a yes also lists the rules
 in its `agents` entry's `changed`.
 

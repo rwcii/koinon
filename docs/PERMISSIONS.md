@@ -14,10 +14,14 @@ matches the installed binary, and an upgrade brings a checkout's changes to it (
 
 ## Feedback surveys
 
-`koinon setup` and `koinon install` turn off an official interactive feedback survey when the
-family publishes an opt-out. This is not a permission rule. Other settings in the same file stay.
-`koinon uninstall` removes only the value setup wrote. `koinon doctor` reports the state and does
-not fail because an opt-out is absent. See
+`koinon setup` and `koinon install` (including already-configured families upgraded via
+`koinon install`) turn off an official interactive feedback survey when the family publishes an
+opt-out. This is not a permission rule. Other settings in the same file stay; for Grok's
+`config.toml`, setup parses TOML before and after the edit and refuses non-plain `[features]`
+tables unchanged (`settings_unusual`). Setup records ownership in Koinon's state directory when
+it writes the opt-out, so `koinon uninstall` removes only an opt-out that setup wrote and leaves
+any user-set opt-out in place. `koinon doctor` reports each family's opt-out state and does not
+fail because an opt-out is absent. See
 [PDR 003, Decision 7](product/pdr/003-runtime-installation-and-recovery.md#8-decision-7-setup-turns-off-each-familys-official-feedback-survey).
 
 - Claude Code: `CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY` set to `"1"` in the `env` object of

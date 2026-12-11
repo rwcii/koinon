@@ -1342,22 +1342,43 @@ starts the daemon and says to run it again after a restart.
 
 ### Decision
 
-Decided: `koinon setup`, and `koinon install` through that setup, turns off each supported
-family's official interactive feedback survey. It writes only that opt-out and leaves every
-other setting. `koinon uninstall` removes only the value setup wrote. `koinon install --plan`
-adds `koinon setup FAMILY` with reason `survey_needed` when that family is already configured,
-its opt-out is absent or still on, and it is not already receiving a setup step because it is
-unconfigured or its status line is needed. A survey file that cannot be read fails the plan
-with `agent_unreadable`. `koinon doctor` reports every family's state and does not fail because
-an opt-out is absent.
+**Maintainer direction (Robert Capps, 2026-12-10, terminal, tracked in #1011):**
+- **Context:** Unattended agents stall in live CLI panes when an interactive quality/feedback
+  survey prompt appears; options were turning off each family's official survey opt-out in
+  `koinon setup` (included before `v0.13.12`) or deferring to a later release.
+- **Decision:** "`I note that agents get stuck when there's a survey prompt. we need to turn
+  these off in the koinon setup.`" (and confirmed including #1011 before `v0.13.12`).
+- **Reason and scope:** Keep unattended agents from stalling on interactive survey prompts;
+  applies to supported agent families that publish an official opt-out (Claude Code, Antigravity
+  CLI, Grok). Families without an official opt-out (Codex, OpenCode, DeepSeek) are left
+  unchanged.
 
-An explicit on value is overwritten to the opt-out. A value setup did not write is left in
-place on uninstall. Codex, OpenCode, and DeepSeek have no official opt-out; setup does not
-invent one and does not change their configuration for this.
-
-**Provenance:** Robert Capps, 2026-12-10, in #1011: "Maintainer direction (2026-12-10): agents
-get stuck when an interactive survey/feedback prompt appears in their CLI pane; `koinon setup`
-should turn these off."
+**Agents' design (implementing the direction and answering Decision 4's review condition for a
+new setup part added in a later release):**
+- `koinon setup` writes the official opt-out for Claude Code, Antigravity CLI (when the
+  `antigravity-cli` directory exists, matching the status-line directory check), and Grok,
+  keeping every other setting in the file. An explicit "on" value is overwritten to the
+  opt-out; a survey write error is recorded in the setup report's note rather than aborting the
+  rest of setup or install.
+- When setup writes the opt-out, it saves a private ownership record (`survey-optout-FAMILY.json`)
+  in Koinon's Go state directory. `koinon uninstall` removes the opt-out only when that matching
+  ownership record exists, leaving any user-set opt-out untouched and never reading an unowned
+  family's settings file. A removal failure is reported in the family's note so uninstall still
+  stops and removes the daemon.
+- `koinon install` completes the opt-out for already-configured Claude, agy, and Grok families
+  that the install does not explicitly set up (`CompleteSurveyOptOut`), without changing a
+  declined or edited status line.
+- `koinon install --plan` emits reason `survey_opt_out_needed` when a configured family's
+  opt-out is not set (using `koinon setup FAMILY --binary ...` when the status line is not
+  declined, or `koinon install` when the status line is `declined` so the declined status line
+  is not re-enabled; skipped for `agy` when the config directory is absent). An unreadable
+  survey file is reported in advisory `survey_notes` and never fails the plan.
+- For Grok's `config.toml`, setup parses TOML before and after the edit and refuses, unchanged,
+  with `settings_unusual` if `features.feedback` is not in a plain `[features]` table or if
+  anything else in the file's decoded meaning would change.
+- `koinon doctor` reports every family's opt-out state (`opt_out_set`, `opt_out_needed`,
+  `no_opt_out`, or `error` in JSON; `set`, `not set`, `not available`, or `error` in text) and
+  does not fail because an opt-out is absent.
 
 The audit on 2026-12-10 found these official opt-outs:
 
@@ -1389,8 +1410,11 @@ The audit on 2026-12-10 found these official opt-outs:
 ### User Impact
 
 After `koinon setup` or `koinon install`, Claude Code, Antigravity, and Grok have their official
-feedback surveys off. `koinon doctor` lists each family as `disabled`, `needed`, `unsupported`,
-or `error`. `koinon uninstall` removes the opt-out setup wrote and leaves the rest of the file.
+feedback surveys turned off (including already-configured families upgraded via `koinon install`).
+`koinon doctor` lists each family's opt-out as `set`, `not set`, `not available`, or `error`
+(`opt_out_set`, `opt_out_needed`, `no_opt_out`, `error` in JSON). `koinon uninstall` removes only
+an opt-out that setup recorded as its own and leaves the rest of the file and any user-set
+opt-out intact.
 
 ---
 

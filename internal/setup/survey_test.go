@@ -10,19 +10,21 @@ import (
 
 func TestClaudeSurveyOptOut(t *testing.T) {
 	dir := t.TempDir()
+	state := filepath.Join(t.TempDir(), "state")
 	path := filepath.Join(dir, "settings.json")
 	original := "{\n  \"permissions\": {\"allow\": [\"mcp__koinon\"]},\n  \"env\": {\"OTHER\": \"keep\"}\n}\n"
 	if err := os.WriteFile(path, []byte(original), 0600); err != nil {
 		t.Fatal(err)
 	}
-	o := Options{Family: "claude", ClaudeConfig: dir}
-	state, _, err := readSurvey(o)
-	if err != nil || state != "needed" {
-		t.Fatalf("before: %s %v", state, err)
+	o := Options{Family: "claude", ClaudeConfig: dir, StateDir: state}
+	stateStr, _, err := readSurvey(o)
+	if err != nil || stateStr != SurveyOptOutNeeded {
+		t.Fatalf("before: %s %v", stateStr, err)
 	}
-	changed, err := writeSurvey(o, true)
-	if err != nil || !changed {
-		t.Fatalf("write: %v %v", changed, err)
+	var report Report
+	applySurvey(o, &report)
+	if len(report.Changed) != 1 || report.Note != "" {
+		t.Fatalf("apply: %+v", report)
 	}
 	parsed := map[string]any{}
 	if err := json.Unmarshal(mustRead(t, path), &parsed); err != nil {
@@ -32,11 +34,15 @@ func TestClaudeSurveyOptOut(t *testing.T) {
 	if env[claudeSurveyEnv] != "1" || env["OTHER"] != "keep" || parsed["permissions"] == nil {
 		t.Fatalf("settings: %#v", parsed)
 	}
-	if changed, err = writeSurvey(o, true); err != nil || changed {
-		t.Fatalf("second write: %v %v", changed, err)
+	var second Report
+	applySurvey(o, &second)
+	if len(second.Changed) != 0 || len(second.Unchanged) != 1 {
+		t.Fatalf("second apply: %+v", second)
 	}
-	if changed, err = writeSurvey(o, false); err != nil || !changed {
-		t.Fatalf("remove: %v %v", changed, err)
+	var removed Report
+	removeSurvey(o, &removed)
+	if len(removed.Changed) != 1 || removed.Note != "" {
+		t.Fatalf("remove: %+v", removed)
 	}
 	parsed = map[string]any{}
 	if err := json.Unmarshal(mustRead(t, path), &parsed); err != nil {
@@ -48,13 +54,44 @@ func TestClaudeSurveyOptOut(t *testing.T) {
 	}
 }
 
+func TestClaudeSurveyNonStringAndNonFatalErrors(t *testing.T) {
+	dir := t.TempDir()
+	state := filepath.Join(t.TempDir(), "state")
+	path := filepath.Join(dir, "settings.json")
+	// Numeric value should read as opt_out_needed and be replaced with "1".
+	if err := os.WriteFile(path, []byte("{\"env\":{\"CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY\":1}}\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	o := Options{Family: "claude", ClaudeConfig: dir, StateDir: state}
+	if st, _, err := readSurvey(o); err != nil || st != SurveyOptOutNeeded {
+		t.Fatalf("numeric env: %s %v", st, err)
+	}
+	var report Report
+	applySurvey(o, &report)
+	if len(report.Changed) != 1 || report.Note != "" {
+		t.Fatalf("replace numeric: %+v", report)
+	}
+	if st, _, err := readSurvey(o); err != nil || st != SurveyOptOutSet {
+		t.Fatalf("after replace: %s %v", st, err)
+	}
+	// Non-object env records a note rather than aborting setup.
+	if err := os.WriteFile(path, []byte("{\"env\":\"bad\"}\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var badReport Report
+	applySurvey(o, &badReport)
+	if !strings.Contains(badReport.Note, "was not changed") {
+		t.Fatalf("expected non-fatal note, got %+v", badReport)
+	}
+}
+
 func TestClaudeSurveyCreatesAndRefuses(t *testing.T) {
 	dir := t.TempDir()
 	o := Options{Family: "claude", ClaudeConfig: dir}
 	if changed, err := writeSurvey(o, true); err != nil || !changed {
 		t.Fatalf("create: %v %v", changed, err)
 	}
-	if state, _, err := readSurvey(o); err != nil || state != "disabled" {
+	if state, _, err := readSurvey(o); err != nil || state != SurveyOptOutSet {
 		t.Fatalf("created state: %s %v", state, err)
 	}
 	path := claudeSettingsPath(dir)
@@ -81,18 +118,33 @@ func TestClaudeSurveyCreatesAndRefuses(t *testing.T) {
 	}
 }
 
-func TestAgySurveyOptOut(t *testing.T) {
+func TestAgySurveyOptOutAndMissingDirSkip(t *testing.T) {
+	// Missing Antigravity config directory: applySurvey skips without creating the directory.
+	missingDir := filepath.Join(t.TempDir(), "absent-antigravity-cli")
+	missingPath := filepath.Join(missingDir, "settings.json")
+	var skipReport Report
+	applySurvey(Options{Family: "agy", AgySettings: missingPath, StateDir: t.TempDir()}, &skipReport)
+	if _, err := os.Stat(missingDir); !os.IsNotExist(err) {
+		t.Fatalf("applySurvey created absent agy directory: %v", err)
+	}
+	if len(skipReport.Changed) != 0 || len(skipReport.Unchanged) != 1 {
+		t.Fatalf("skip report: %+v", skipReport)
+	}
+
 	dir := t.TempDir()
+	state := filepath.Join(t.TempDir(), "state")
 	path := filepath.Join(dir, "settings.json")
 	if err := os.WriteFile(path, []byte("{\n  \"showTips\": true,\n  \"showFeedbackSurvey\": true\n}\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	o := Options{Family: "agy", AgySettings: path}
-	if state, _, err := readSurvey(o); err != nil || state != "needed" {
-		t.Fatalf("before: %s %v", state, err)
+	o := Options{Family: "agy", AgySettings: path, StateDir: state}
+	if st, _, err := readSurvey(o); err != nil || st != SurveyOptOutNeeded {
+		t.Fatalf("before: %s %v", st, err)
 	}
-	if changed, err := writeSurvey(o, true); err != nil || !changed {
-		t.Fatalf("write: %v %v", changed, err)
+	var report Report
+	applySurvey(o, &report)
+	if len(report.Changed) != 1 || report.Note != "" {
+		t.Fatalf("apply: %+v", report)
 	}
 	parsed := map[string]any{}
 	if err := json.Unmarshal(mustRead(t, path), &parsed); err != nil {
@@ -101,11 +153,13 @@ func TestAgySurveyOptOut(t *testing.T) {
 	if parsed["showFeedbackSurvey"] != false || parsed["showTips"] != true {
 		t.Fatalf("settings: %#v", parsed)
 	}
-	if state, _, err := readSurvey(o); err != nil || state != "disabled" {
-		t.Fatalf("after: %s %v", state, err)
+	if st, _, err := readSurvey(o); err != nil || st != SurveyOptOutSet {
+		t.Fatalf("after: %s %v", st, err)
 	}
-	if changed, err := writeSurvey(o, false); err != nil || !changed {
-		t.Fatalf("remove: %v %v", changed, err)
+	var removed Report
+	removeSurvey(o, &removed)
+	if len(removed.Changed) != 1 || removed.Note != "" {
+		t.Fatalf("remove: %+v", removed)
 	}
 	parsed = map[string]any{}
 	if err := json.Unmarshal(mustRead(t, path), &parsed); err != nil {
@@ -116,33 +170,133 @@ func TestAgySurveyOptOut(t *testing.T) {
 	}
 }
 
-func TestGrokSurveyOptOut(t *testing.T) {
+func TestUninstallPreservesUserSetOptOutAndIgnoresUnusedSymlink(t *testing.T) {
+	// User already set the opt-out before setup; uninstall must leave it intact.
 	dir := t.TempDir()
+	state := filepath.Join(t.TempDir(), "state")
+	path := filepath.Join(dir, "settings.json")
+	if err := os.WriteFile(path, []byte("{\"showFeedbackSurvey\":false}\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	o := Options{Family: "agy", AgySettings: path, StateDir: state}
+	var setupReport Report
+	applySurvey(o, &setupReport)
+	if len(setupReport.Changed) != 0 {
+		t.Fatalf("already-off should not change: %+v", setupReport)
+	}
+	var removeReport Report
+	removeSurvey(o, &removeReport)
+	if len(removeReport.Changed) != 0 || removeReport.Note != "" {
+		t.Fatalf("uninstall should not remove user-set opt-out: %+v", removeReport)
+	}
+	if st, _, err := readSurvey(o); err != nil || st != SurveyOptOutSet {
+		t.Fatalf("user opt-out was removed: %s %v", st, err)
+	}
+
+	// Unused family with a symlinked config must not fail or abort uninstall.
+	grokDir := t.TempDir()
+	realTOML := filepath.Join(grokDir, "real.toml")
+	if err := os.WriteFile(realTOML, []byte("[cli]\nauto_update = false\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(realTOML, filepath.Join(grokDir, "config.toml")); err != nil {
+		t.Fatal(err)
+	}
+	var grokRemove Report
+	removeSurvey(Options{Family: "grok", GrokHome: grokDir, StateDir: state}, &grokRemove)
+	if len(grokRemove.Changed) != 0 || grokRemove.Note != "" {
+		t.Fatalf("unused symlinked grok config should be skipped cleanly: %+v", grokRemove)
+	}
+}
+
+func TestGrokSurveyOptOutAndTOMLEdgeCases(t *testing.T) {
+	dir := t.TempDir()
+	state := filepath.Join(t.TempDir(), "state")
 	path := filepath.Join(dir, "config.toml")
-	original := "[cli]\nauto_update = false\n\n[features]\nshow_tips = true\n"
+	original := "[cli]\nauto_update = false\n\n[features] # my flags\nshow_tips = true\n\n[permission] # my rules\ndeny = [\"rm -rf /\"]\n"
 	if err := os.WriteFile(path, []byte(original), 0600); err != nil {
 		t.Fatal(err)
 	}
-	o := Options{Family: "grok", GrokHome: dir}
-	if state, _, err := readSurvey(o); err != nil || state != "needed" {
-		t.Fatalf("before: %s %v", state, err)
+	o := Options{Family: "grok", GrokHome: dir, StateDir: state}
+	if st, _, err := readSurvey(o); err != nil || st != SurveyOptOutNeeded {
+		t.Fatalf("before: %s %v", st, err)
 	}
-	if changed, err := writeSurvey(o, true); err != nil || !changed {
-		t.Fatalf("write: %v %v", changed, err)
+	var report Report
+	applySurvey(o, &report)
+	if len(report.Changed) != 1 || report.Note != "" {
+		t.Fatalf("apply: %+v", report)
 	}
-	text := string(mustRead(t, path))
-	if !strings.Contains(text, "auto_update = false") || !strings.Contains(text, "show_tips = true") || !strings.Contains(text, "feedback = false") {
-		t.Fatalf("config:\n%s", text)
+	raw := mustRead(t, path)
+	parsed, err := decodeTOML(raw)
+	if err != nil {
+		t.Fatalf("edited TOML invalid: %v\n%s", err, raw)
 	}
-	if changed, err := writeSurvey(o, true); err != nil || changed {
-		t.Fatalf("second: %v %v", changed, err)
+	features := parsed["features"].(map[string]any)
+	if features["feedback"] != false || features["show_tips"] != true {
+		t.Fatalf("features: %#v", features)
 	}
-	if changed, err := writeSurvey(o, false); err != nil || !changed {
-		t.Fatalf("remove: %v %v", changed, err)
+	perm := parsed["permission"].(map[string]any)
+	if _, leaked := perm["feedback"]; leaked {
+		t.Fatalf("feedback leaked into permission table: %#v", perm)
 	}
-	text = string(mustRead(t, path))
-	if strings.Contains(text, "feedback") || !strings.Contains(text, "show_tips = true") || !strings.Contains(text, "[cli]") {
-		t.Fatalf("after remove:\n%s", text)
+
+	// Uninstall preserves unrelated comments before the next table.
+	commentDir := t.TempDir()
+	commentState := filepath.Join(t.TempDir(), "state")
+	commentPath := filepath.Join(commentDir, "config.toml")
+	if err := os.WriteFile(commentPath, []byte("[features]\nfeedback = true # keep note\n\n# my model choices\n[models]\ndefault = \"grok\"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	co := Options{Family: "grok", GrokHome: commentDir, StateDir: commentState}
+	var cApply Report
+	applySurvey(co, &cApply)
+	if len(cApply.Changed) != 1 || cApply.Note != "" {
+		t.Fatalf("comment apply: %+v", cApply)
+	}
+	if !strings.Contains(string(mustRead(t, commentPath)), "feedback = false # keep note") {
+		t.Fatalf("inline comment lost:\n%s", mustRead(t, commentPath))
+	}
+	var cRemove Report
+	removeSurvey(co, &cRemove)
+	afterRemove := string(mustRead(t, commentPath))
+	if !strings.Contains(afterRemove, "# my model choices") || strings.Contains(afterRemove, "feedback =") {
+		t.Fatalf("comment dropped or feedback left:\n%s", afterRemove)
+	}
+
+	// Quoted header ["features"] is recognized by tomlLines and edited cleanly.
+	quotedDir := t.TempDir()
+	quotedPath := filepath.Join(quotedDir, "config.toml")
+	if err := os.WriteFile(quotedPath, []byte("[\"features\"]\nshow_tips = true\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if changed, err := writeGrokSurvey(quotedPath, true); err != nil || !changed {
+		t.Fatalf("quoted header: %v %v", changed, err)
+	}
+	if parsed, err := decodeTOML(mustRead(t, quotedPath)); err != nil {
+		t.Fatalf("quoted header TOML invalid: %v", err)
+	} else if f := parsed["features"].(map[string]any); f["feedback"] != false || f["show_tips"] != true {
+		t.Fatalf("quoted header features: %#v", f)
+	}
+
+	// Unusual shapes (inline table, dotted root key) are refused unchanged.
+	for name, body := range map[string]string{
+		"inline": `features = { show_tips = true }` + "\n",
+		"dotted": "features.show_tips = true\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			d := t.TempDir()
+			p := filepath.Join(d, "config.toml")
+			if err := os.WriteFile(p, []byte(body), 0600); err != nil {
+				t.Fatal(err)
+			}
+			_, err := writeGrokSurvey(p, true)
+			if err == nil {
+				t.Fatalf("%s: expected settings_unusual refusal, got nil; file:\n%s", name, mustRead(t, p))
+			}
+			if string(mustRead(t, p)) != body {
+				t.Fatalf("%s: file modified on refusal", name)
+			}
+		})
 	}
 }
 
@@ -153,12 +307,12 @@ func TestSurveyFindingsNameUnsupportedFamilies(t *testing.T) {
 		got[finding.Family] = finding.State
 	}
 	for _, family := range []string{"codex", "opencode", "deepseek"} {
-		if got[family] != "unsupported" {
+		if got[family] != SurveyNoOptOut {
 			t.Fatalf("%s: %q", family, got[family])
 		}
 	}
 	for _, family := range []string{"claude", "agy", "grok"} {
-		if got[family] != "needed" && got[family] != "disabled" && got[family] != "error" {
+		if got[family] != SurveyOptOutNeeded && got[family] != SurveyOptOutSet && got[family] != SurveyError {
 			t.Fatalf("%s: %q", family, got[family])
 		}
 	}

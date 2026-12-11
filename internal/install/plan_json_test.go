@@ -112,26 +112,39 @@ func TestPlanReasons(t *testing.T) {
 	}
 }
 
-// A configured family whose official survey opt-out is still off gets its own setup step.
-// A status-line step already runs that setup, and an unreadable survey fails the plan (#1011).
-func TestPlanSurveyNeeded(t *testing.T) {
+// A configured family whose official survey opt-out is still not set gets its own step.
+// A status-line step already runs that setup, a declined status line uses install instead of
+// setup so the status line stays declined, an absent agy config directory is skipped, and an
+// unreadable survey file is reported as an advisory note without blocking the plan (#1011).
+func TestPlanSurveyOptOutNeeded(t *testing.T) {
 	e := planEnv(t, "systemd")
 	b, installed := e.o.Source, Binary(e.o.Prefix)
 	e.o.Inspect = func(_ context.Context, o setup.Options) setup.Inspection {
 		in := setup.Inspection{Family: o.Family}
 		if o.Family == "claude" {
-			in.CLI, in.Configured, in.StatusLine, in.Survey = "/usr/bin/claude", true, setup.StatusLineCurrent, "needed"
+			in.CLI, in.Configured, in.StatusLine, in.Survey = "/usr/bin/claude", true, setup.StatusLineCurrent, setup.SurveyOptOutNeeded
 		}
 		return in
 	}
-	want := []string{b + " setup claude --binary " + installed + " | survey_needed claude"}
+	want := []string{b + " setup claude --binary " + installed + " | survey_opt_out_needed claude"}
 	if got := codes(planDetail(t, e)); !reflect.DeepEqual(got, want) {
 		t.Fatalf("survey: %q", got)
 	}
 	e.o.Inspect = func(_ context.Context, o setup.Options) setup.Inspection {
 		in := setup.Inspection{Family: o.Family}
+		if o.Family == "claude" {
+			in.CLI, in.Configured, in.StatusLine, in.Survey = "/usr/bin/claude", true, setup.StatusLineDeclined, setup.SurveyOptOutNeeded
+		}
+		return in
+	}
+	want = []string{b + " install | survey_opt_out_needed claude"}
+	if got := codes(planDetail(t, e)); !reflect.DeepEqual(got, want) {
+		t.Fatalf("declined status line uses install: %q", got)
+	}
+	e.o.Inspect = func(_ context.Context, o setup.Options) setup.Inspection {
+		in := setup.Inspection{Family: o.Family}
 		if o.Family == "agy" {
-			in.CLI, in.Configured, in.StatusLine, in.Survey = "/usr/bin/agy", true, setup.StatusLineNeeded, "needed"
+			in.CLI, in.Configured, in.StatusLine, in.Survey = "/usr/bin/agy", true, setup.StatusLineNeeded, setup.SurveyOptOutNeeded
 		}
 		return in
 	}
@@ -141,13 +154,28 @@ func TestPlanSurveyNeeded(t *testing.T) {
 	}
 	e.o.Inspect = func(_ context.Context, o setup.Options) setup.Inspection {
 		in := setup.Inspection{Family: o.Family}
+		if o.Family == "agy" {
+			in.CLI, in.Configured, in.StatusLine, in.Survey = "/usr/bin/agy", true, setup.StatusLineSkipped, setup.SurveyOptOutNeeded
+		}
+		return in
+	}
+	if got := codes(planDetail(t, e)); len(got) != 0 {
+		t.Fatalf("skipped agy dir should not emit setup step: %q", got)
+	}
+	e.o.Inspect = func(_ context.Context, o setup.Options) setup.Inspection {
+		in := setup.Inspection{Family: o.Family}
 		if o.Family == "grok" {
 			in.CLI, in.Configured, in.SurveyError = "/usr/bin/grok", true, "settings_symlink"
 		}
 		return in
 	}
-	if _, err := PlanSteps(context.Background(), e.o); err == nil || !strings.Contains(err.Error(), "agent_unreadable: grok survey:") {
-		t.Fatalf("unreadable survey: %v", err)
+	res, err := PlanSteps(context.Background(), e.o)
+	if err != nil {
+		t.Fatalf("unreadable survey should not fail plan: %v", err)
+	}
+	wantNotes := []PermissionNote{{Family: "grok", Note: "settings_symlink"}}
+	if !reflect.DeepEqual(res.SurveyNotes, wantNotes) {
+		t.Fatalf("survey_notes = %+v, want %+v", res.SurveyNotes, wantNotes)
 	}
 }
 

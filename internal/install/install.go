@@ -88,7 +88,10 @@ type Options struct {
 	// CompleteStatusLine sets up the status line of a family that an earlier setup configured,
 	// when it is missing or out of date and the person has not removed or edited it (#631).
 	CompleteStatusLine func(context.Context, setup.Options) (setup.Report, bool, error)
-	Remove             func(context.Context, setup.Options) (setup.Report, error)
+	// CompleteSurveyOptOut writes the official feedback survey opt-out of a family that an
+	// earlier setup configured, without changing its status line (#1011).
+	CompleteSurveyOptOut func(context.Context, setup.Options) (setup.Report, bool, error)
+	Remove               func(context.Context, setup.Options) (setup.Report, error)
 	// Ask puts a yes-or-no question to the person at the terminal; nil means no terminal,
 	// and install asks nothing (#449). Tell receives the review that the questions follow.
 	Ask               func(question string) (bool, error)
@@ -254,6 +257,9 @@ func (o *Options) defaults() error {
 	}
 	if o.CompleteStatusLine == nil {
 		o.CompleteStatusLine = setup.CompleteStatusLine
+	}
+	if o.CompleteSurveyOptOut == nil {
+		o.CompleteSurveyOptOut = setup.CompleteSurveyOptOut
 	}
 	if o.Remove == nil {
 		o.Remove = setup.Remove
@@ -877,10 +883,18 @@ func Install(ctx context.Context, o Options) (Report, error) {
 			ClaudeConfig: o.ClaudeConfig, AgyRoot: o.AgyRoot, GrokHome: o.GrokHome})
 		if err != nil {
 			report.OK, report.Note = false, err.Error()
-		} else if !ran {
-			continue
+			r.Agents = append(r.Agents, report)
+		} else if ran {
+			r.Agents = append(r.Agents, report)
 		}
-		r.Agents = append(r.Agents, report)
+		surveyReport, surveyRan, surveyErr := o.CompleteSurveyOptOut(ctx, setup.Options{Family: family, Binary: r.Binary, StateDir: o.StateDir,
+			ClaudeConfig: o.ClaudeConfig, AgyRoot: o.AgyRoot, GrokHome: o.GrokHome})
+		if surveyErr != nil {
+			surveyReport.OK, surveyReport.Note = false, surveyErr.Error()
+			r.Agents = append(r.Agents, surveyReport)
+		} else if surveyRan {
+			r.Agents = append(r.Agents, surveyReport)
+		}
 	}
 	if err := offerPermissions(o, agents, &r); err != nil {
 		return r, err

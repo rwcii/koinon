@@ -139,11 +139,22 @@ func doctorCommand(ctx context.Context, args []string, out io.Writer) error {
 		}
 	}
 	for _, survey := range report.Surveys {
-		fmt.Fprintf(out, "Feedback survey: %s %s", survey.Family, survey.State)
+		label := survey.State
+		switch survey.State {
+		case setup.SurveyOptOutSet:
+			label = "set"
+		case setup.SurveyOptOutNeeded:
+			label = "not set"
+		case setup.SurveyNoOptOut:
+			label = "not available"
+		case setup.SurveyError:
+			label = "error"
+		}
+		fmt.Fprintf(out, "Feedback survey opt-out: %s %s", survey.Family, label)
 		if survey.Path != "" {
 			fmt.Fprintf(out, " (%s)", survey.Path)
 		}
-		if survey.Detail != "" && survey.State != "disabled" && survey.State != "needed" {
+		if survey.Detail != "" && survey.State != setup.SurveyOptOutSet && survey.State != setup.SurveyOptOutNeeded {
 			fmt.Fprintf(out, " - %s", survey.Detail)
 		}
 		fmt.Fprintln(out)
