@@ -1397,16 +1397,27 @@ func parseVerifiedChunks(ctx context.Context, verificationText, selectedSprint s
 			}
 			if level <= 6 && (level == len(line) || line[level] == ' ' || line[level] == '\t') {
 				if m := verifyHeadingChunkRe.FindStringSubmatch(line); m != nil {
-					if ids, _ := parseVerificationHeadingChunks(m[2]); len(ids) > 0 {
+					if ids, rest := parseVerificationHeadingChunks(m[2]); len(ids) > 0 {
 						currentChunks = ids
 						currentChunkLevel = len(m[1])
+						if verifyFailureWordRe.MatchString(rest) {
+							for _, id := range ids {
+								blocked[id] = true
+							}
+						}
 					} else if level <= currentChunkLevel {
 						currentChunks = nil
 						currentChunkLevel = 0
 					}
-				} else if level <= currentChunkLevel {
-					currentChunks = nil
-					currentChunkLevel = 0
+				} else {
+					if level <= currentChunkLevel {
+						currentChunks = nil
+						currentChunkLevel = 0
+					}
+					headingText := strings.TrimSpace(line[level:])
+					if sm := verifyStatusLineRe.FindStringSubmatch(headingText); sm != nil {
+						recordRow(nil, true, sm[1])
+					}
 				}
 				continue
 			}

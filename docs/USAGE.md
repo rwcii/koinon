@@ -778,7 +778,8 @@ pinned to one commit per render). Live `work_items` attach to sprint chunks only
 appear as standalone cards). When a chunk has no live work item, tracked completion reads
 untruncated `sprint.md`'s `Status` column and untruncated `verification.md` entries (`Result`/`Status`/`Verdict` table cells,
 `Chunk NN: <status>` lines, and `Status:`/`Verdict:`/`Result:` lines under `Chunk NN` headings;
-headings scope following status lines and tables rather than carrying inline status),
+headings scope following status lines and tables, and failure wording in a heading also blocks
+tracked **Done**),
 marking the chunk **Done** only when at least one entry is an exact passing word (`passed`, `pass`,
 `verified`, `merged`, `done`, `complete`, `completed`, or `shipped`, with optional trailing `.` or
 `!`) and no entry is non-passing. Unattributed non-passing entries or unclosed HTML comments in

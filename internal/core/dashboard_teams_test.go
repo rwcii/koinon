@@ -696,6 +696,19 @@ func TestDashboardTeamsMultiChunkVerificationFailClosed(t *testing.T) {
 	if chunkHasTrackedCompletion(sprintChunkSpec{ID: "05", StatusCol: "Done"}, pBQ, bBQ) {
 		t.Fatal("blockquoted Chunk 05 failure must block tracked Done")
 	}
+	// Failure wording in a chunk heading or a sprint-wide status heading must block tracked Done.
+	headingFailMD := "- Chunk 04: passed\n### Chunk 04: Failed\n### Chunk 05 — Blocked on macOS\n- **Status:** Passed\n"
+	pHF, bHF := parseVerifiedChunks(ctx, headingFailMD, sprint)
+	for _, id := range []string{"04", "05"} {
+		if chunkHasTrackedCompletion(sprintChunkSpec{ID: id}, pHF, bHF) {
+			t.Fatalf("chunk %s: failure wording in chunk heading must block tracked Done", id)
+		}
+	}
+	sprintHeadingFail := "- Chunk 04: passed\n## Result: Failed\n"
+	pSHF, bSHF := parseVerifiedChunks(ctx, sprintHeadingFail, sprint)
+	if chunkHasTrackedCompletion(sprintChunkSpec{ID: "04"}, pSHF, bSHF) {
+		t.Fatal("sprint-wide failing status heading must block tracked Done for all chunks")
+	}
 }
 
 func TestDashboardTeamsTruncatedGitMetadataFailsClosed(t *testing.T) {
