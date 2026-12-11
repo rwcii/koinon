@@ -124,7 +124,7 @@ func TestClaudeSurveyNonStringAndNonFatalErrors(t *testing.T) {
 	}
 	var badReport Report
 	applySurvey(o, &badReport)
-	if !strings.Contains(badReport.Note, "was not changed") {
+	if !strings.Contains(badReport.Note, "could not be confirmed") {
 		t.Fatalf("expected non-fatal note, got %+v", badReport)
 	}
 }
@@ -377,7 +377,7 @@ func TestSurveyPostRenameSyncFailureKeepsOwnershipAndRestores(t *testing.T) {
 	o := Options{Family: "agy", AgySettings: path, StateDir: state}
 	var failRep Report
 	applySurvey(o, &failRep)
-	if !strings.Contains(failRep.Note, "was not changed") {
+	if !strings.Contains(failRep.Note, "could not be confirmed") {
 		t.Fatalf("expected sync failure note, got %+v", failRep)
 	}
 	if err := os.Chmod(dir, 0700); err != nil {

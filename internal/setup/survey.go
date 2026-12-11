@@ -246,7 +246,7 @@ func applySurvey(o Options, report *Report) {
 	changed, err := applySurveyPath(o.StateDir, o.Family, path)
 	label := surveyLabelPath(o.Family, path)
 	if err != nil {
-		appendNote(report, fmt.Sprintf("%s was not changed: %v", label, err))
+		appendNote(report, fmt.Sprintf("%s could not be confirmed: %v", label, err))
 		return
 	}
 	if changed {
@@ -361,7 +361,7 @@ func CompleteSurveyOptOut(ctx context.Context, o Options) (Report, bool, error) 
 		return report, false, nil
 	}
 	report.Changed = append(report.Changed, surveyLabelPath(o.Family, path))
-	appendNote(&report, "An earlier setup configured this family without its feedback survey opt-out; only the survey opt-out was changed.")
+	appendNote(&report, "The feedback survey opt-out was not set for this family, so install set it; any previous value was saved for uninstall to restore.")
 	return report, true, nil
 }
 
