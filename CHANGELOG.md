@@ -5,6 +5,14 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+## 2026-12-11 — Chunk 09 test speed, feedback survey opt-outs, and Codex/Grok fixes
+
+v0.13.12 completes the unattended-agents sprint (Chunk 09, #905), turns off official Claude
+Code and Antigravity CLI interactive feedback surveys in `koinon setup` / `koinon install`
+(#1011), keeps Grok managed-cycle Enable across unverified `/new` menus (#999), recognizes
+Codex 0.174.0+ composer border rules (#976, part of #1000), and aligns handoff maintainer-wait board
+references and decision-record review rules (#994, #995). The store stays on schema 43.
+
 - `koinon setup` and `koinon install` (including automatic completion for already-configured
   families without re-enabling a declined status line) turn off each family's dedicated
   official interactive feedback survey: Claude Code sets `CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY`
@@ -69,6 +77,31 @@ into a dated release section when promoted to `main`.
   the composer (requiring a top rule directly above `›` before treating a flush-left bottom
   rule as a footer separator) rather than counting them as non-empty composer text (#976,
   part of #1000, PDR 002 Decision 1).
+
+To upgrade from v0.13.11:
+
+1. Stop the daemon and make a [private schema 43 backup](docs/INSTALL.md#back-up-the-schema-in-use-before-upgrading)
+   of the entire state directory while it is stopped.
+2. With Homebrew, run `brew update` and `brew upgrade koinon`. If a service manager runs
+   your downloaded binary, run [the new binary's install command](docs/INSTALL.md#upgrade-the-go-runtime)
+   with the same prefix and state directory. For a manually managed daemon, use the new
+   binary with your existing startup command in the next step.
+3. Start the new daemon. After a Homebrew upgrade, run `koinon install` for a user service
+   or `$(brew --prefix)/bin/koinon install --system` for a macOS system service. Repeat
+   the existing installation options, including any custom `--prefix` or `--state-dir`.
+   `koinon install` completes missing official feedback survey opt-outs for configured
+   Claude Code and Antigravity CLI setups without re-enabling a declined status line (#1011).
+4. Run `koinon status` and confirm v0.13.12 and schema 43. Run `koinon install --plan` to
+   check for remaining setup steps and `koinon doctor` to verify feedback survey opt-out
+   states. Use the same state directory if it is customized.
+
+Upgrade notes:
+
+- v0.13.12 keeps schema 43. To roll back to v0.13.11, follow the
+  [restore steps](docs/INSTALL.md#restore-the-pre-upgrade-backup) with the schema 43 backup.
+- The restart ends local dashboard logins. Log in again with the Koinon password or run
+  `koinon dashboard` for a one-time link. Remote sign-ins keep the rest of their fixed
+  48-hour window.
 
 ## 2026-12-10 — Daemon CPU, token-load budgets, monitor flexibility, and Grok 2.0.15+ identity
 
