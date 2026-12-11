@@ -433,16 +433,11 @@ func (l statusLine) write(expected []byte, fields []field) error {
 
 // writeRaw replaces the file with data, as write does.
 func (l statusLine) writeRaw(expected, data []byte) error {
-	_, err := l.writeRawReplaced(expected, data)
-	return err
-}
-
-func (l statusLine) writeRawReplaced(expected, data []byte) (bool, error) {
 	mode := os.FileMode(0600)
 	if expected != nil {
 		info, err := os.Stat(l.settings)
 		if err != nil {
-			return false, err
+			return err
 		}
 		mode = info.Mode().Perm()
 	}
@@ -450,7 +445,7 @@ func (l statusLine) writeRawReplaced(expected, data []byte) (bool, error) {
 	os.Remove(temp)
 	f, err := os.OpenFile(temp, os.O_WRONLY|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW, 0600)
 	if err != nil {
-		return false, err
+		return err
 	}
 	defer os.Remove(temp)
 	err = f.Chmod(mode)
@@ -461,31 +456,31 @@ func (l statusLine) writeRawReplaced(expected, data []byte) (bool, error) {
 		err = f.Sync()
 	}
 	if err = errors.Join(err, f.Close()); err != nil {
-		return false, err
+		return err
 	}
 	conflict := SettingsError{"settings_conflict", l.name() + " changed while Koinon was editing them; the other change was kept", l.settings}
 	latest, err := l.readRaw()
 	if err != nil {
-		return false, err
+		return err
 	}
 	if (latest == nil) != (expected == nil) || !bytes.Equal(latest, expected) {
-		return false, conflict
+		return conflict
 	}
 	if err := os.Rename(temp, l.settings); err != nil {
-		return false, err
+		return err
 	}
 	if err := platform.SyncDir(filepath.Dir(l.settings)); err != nil {
-		return true, err
+		return err
 	}
 	latest, err = l.readRaw()
 	if err != nil {
-		return true, err
+		return err
 	}
 	if !bytes.Equal(latest, data) {
 		conflict.Message = l.name() + " changed right after Koinon wrote them; the other change was kept"
-		return true, conflict
+		return conflict
 	}
-	return true, nil
+	return nil
 }
 
 func (l statusLine) load() (statusRecord, error) {

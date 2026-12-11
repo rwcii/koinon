@@ -91,11 +91,7 @@ func Remove(ctx context.Context, o Options) (Report, error) {
 		}
 		result, err := ClaudeStatusLine(o.Binary, o.StateDir, o.ClaudeConfig, true)
 		report.StatusLine = &result
-		if err != nil {
-			return report, err
-		}
-		removeSurvey(o, &report)
-		return report, nil
+		return report, err
 	case "codex":
 		return report, removeCodexHook(o, &report)
 	case "agy":
@@ -109,11 +105,7 @@ func Remove(ctx context.Context, o Options) (Report, error) {
 		}
 		result, err := AgyStatusLine(o.Binary, o.StateDir, agySettingsFile(o), true)
 		report.StatusLine = &result
-		if err != nil {
-			return report, err
-		}
-		removeSurvey(o, &report)
-		return report, nil
+		return report, err
 	case "grok":
 		if o.StateDir == "" {
 			if o.StateDir, err = platform.DefaultStateDir(); err != nil {
@@ -125,10 +117,7 @@ func Remove(ctx context.Context, o Options) (Report, error) {
 		if err == nil {
 			err = grokAsk.remove(o.Binary, grokHooksFile(o), "Grok", &report)
 		}
-		if err != nil {
-			return report, err
-		}
-		return report, nil
+		return report, err
 	}
 	return report, nil
 }

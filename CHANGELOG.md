@@ -17,9 +17,8 @@ into a dated release section when promoted to `main`.
   file cannot be read for an active status line, the status-line check still stops the plan
   with `agent_unreadable`). `koinon doctor` reports each family's opt-out state (`set`/`not
   set`/`not available`/`error`; JSON `opt_out_set`/`opt_out_needed`/`no_opt_out`/`error`) and
-  still passes when an opt-out is absent. `koinon uninstall` restores the prior value (or
-  removes only the key setup added) for paths recorded in the state directory, leaving user-set
-  opt-outs untouched (#1011, PDR 003 Decision 7).
+  still passes when an opt-out is absent. `koinon uninstall` leaves the opt-out in place,
+  matching `autoCompactWindow` (#1011, PDR 003 Decision 7).
 - Reduced `internal/core` `-race` test runtime below both the 20-minute budget and the
   sprint-start baseline (Chunk 09 of the unattended-agents sprint, #905): moved one-time
   migrated SQLite template database creation into `TestMain` (`internal/core/testmain_test.go`),

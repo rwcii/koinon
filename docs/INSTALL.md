@@ -707,14 +707,13 @@ staging files.
   - for OpenCode, which has no remove command, the `mcp.koinon` (OpenCode 1) or
     `mcp.servers.koinon` (OpenCode 2) entry in `opencode.json` or `opencode.jsonc`, both when
     an upgrade left both;
-  - the `agy` Stop and `ask_question` hooks, the `agy` status line (whose saved original is
-    restored), and the `showFeedbackSurvey` opt-out if setup recorded writing it;
+  - the `agy` Stop and `ask_question` hooks, and the `agy` status line, whose saved original is restored;
   - the Codex SessionStart hook and the `request_user_input` question hook in
     `$CODEX_HOME/hooks.json` (default `~/.codex/hooks.json`), only while they run this binary;
   - the OpenCode Koinon plugin (`plugins/koinon-identity.js`, identity and `question` hook);
-  - the Claude status line (whose saved original is restored), the Claude `Notification`
+  - the Claude status line (whose saved original is restored), and the Claude `Notification`
     and `AskUserQuestion` hook groups in `<claude config>/settings.json` (only while they match
-    this binary), and `CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY` in `env` if setup recorded writing it;
+    this binary);
   - the Grok `[ui.status_line]` entry, whose saved original is restored, and the
     `ask_user_question` group in `hooks/koinon.json` beside Grok's `config.toml`.
 - The service file that carries the marker. It is removed only after the manager reports the
@@ -857,8 +856,8 @@ the chat question tool and tells the agent to put the question on the decision b
 the daemon does not answer, the call goes on. Setup and removal keep other `PreToolUse` groups.
 
 It also sets `CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY` to `"1"` in `env` of `<claude config>/settings.json`
-to turn off Claude's interactive feedback survey (#1011, PDR 003 Decision 7), recording ownership
-in the Go state directory so `koinon uninstall` removes only what setup wrote.
+to turn off Claude's interactive feedback survey (#1011, PDR 003 Decision 7); `koinon uninstall`
+leaves it in place.
 
 During interactive `koinon install`, when Claude is installed and `"autoCompactWindow"` is absent
 from `~/.claude/settings.json`, install offers to add `"autoCompactWindow": 1000000` with an
@@ -905,8 +904,8 @@ that the entry has is kept. The previous entry is saved in the Go state director
 --remove-status-line` or `koinon uninstall` restores it while the entry is still Koinon's. It is
 separate from the Claude status line. Setup skips it when the `antigravity-cli` directory does
 not exist. When that directory exists, `koinon setup agy` also sets `showFeedbackSurvey` to
-`false` in `~/.gemini/antigravity-cli/settings.json` (#1011, PDR 003 Decision 7), recording
-ownership in the Go state directory.
+`false` in `~/.gemini/antigravity-cli/settings.json` (#1011, PDR 003 Decision 7);
+`koinon uninstall` leaves it in place.
 
 `koinon install` also completes the status line (Claude, agy, Grok) and the official feedback
 survey opt-out (Claude, agy) of a family that an earlier setup configured, when missing or out

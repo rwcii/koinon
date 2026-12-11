@@ -1365,16 +1365,17 @@ new setup part added in a later release):**
   other setting in the file. Any non-opt-out value (including an explicit "on" value or wrong
   scalar type) is overwritten to the opt-out; a survey write error is recorded in the setup
   report's note rather than aborting the rest of setup or install.
-- Before editing settings, setup saves a private ownership record (`survey-optout-FAMILY.json`)
-  in Koinon's Go state directory with per-path entries holding `settings_file`, whether the key
-  existed, its original JSON value, and (for Claude) whether setup created the `env` object. If saving the record fails, settings are not edited. If the settings write fails before the
-atomic rename (including a pre-rename conflict when the file changed concurrently), the new
-ownership entry is rolled back so a user-set opt-out is never claimed; if an error occurs after
-the rename has replaced the settings file (for example a directory sync failure), the ownership
-entry is retained so `koinon uninstall` can still restore the prior value. On `koinon uninstall`, Koinon validates the record via private-file checks and
-  restores each recorded path's original value (or removes only the key and empty `env` that
-  setup created), leaving user-set opt-outs untouched and never reading unowned files. A removal
-  failure is reported in the family's note so uninstall still stops and removes the daemon.
+- **Uninstall handling (Decided by Robert Capps, 2026-12-11, on the decision board):**
+  - **Context:** Tracking ownership and restoring prior survey values on `koinon uninstall`
+    required a multi-root private state-file and rollback state machine that caused repeated
+    edge-case bugs. Options were (1) drop the ownership-record/uninstall-restoration machinery
+    and leave the survey opt-out in place on `koinon uninstall` (matching `autoCompactWindow`,
+    #911), (2) keep the ownership-record state machine, or (3) defer #1011 past `v0.13.12`.
+  - **Decision:** Approved option 1 — drop the ownership-record and uninstall-restoration
+    machinery; `koinon uninstall` leaves `CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY="1"` and
+    `showFeedbackSurvey=false` in place.
+  - **Reason and scope:** Avoids ongoing state-machine complexity for two simple opt-out keys;
+    applies to Claude Code and Antigravity CLI feedback survey opt-outs.
 - `koinon install` completes the opt-out for already-configured Claude and agy families that
   the install does not explicitly set up (`CompleteSurveyOptOut`), without changing a declined
   or edited status line.
@@ -1423,9 +1424,8 @@ The audit on 2026-12-10 and 2026-12-11 found these official settings:
 After `koinon setup` or `koinon install`, Claude Code and Antigravity have their official
 feedback surveys turned off (including already-configured families upgraded via `koinon install`).
 `koinon doctor` lists each family's opt-out as `set`, `not set`, `not available`, or `error`
-(`opt_out_set`, `opt_out_needed`, `no_opt_out`, `error` in JSON). `koinon uninstall` restores
-the prior value (or removes only the key setup added) for paths recorded in the state directory,
-leaving the rest of the file and any user-set opt-out intact.
+(`opt_out_set`, `opt_out_needed`, `no_opt_out`, `error` in JSON). `koinon uninstall` leaves the
+opt-out in place, matching `autoCompactWindow` (#911).
 
 ---
 

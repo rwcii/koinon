@@ -16,11 +16,9 @@ matches the installed binary, and an upgrade brings a checkout's changes to it (
 
 `koinon setup` and `koinon install` (including already-configured families upgraded via
 `koinon install`) turn off an official interactive feedback survey when the family publishes a
-dedicated opt-out. This is not a permission rule. Other settings in the same file stay. Setup
-records ownership and any prior value in Koinon's state directory before editing settings, so
-`koinon uninstall` restores or removes only what setup wrote and leaves any user-set opt-out in
-place. `koinon doctor` reports each family's opt-out state and does not fail because an opt-out
-is absent. See
+dedicated opt-out. This is not a permission rule. Other settings in the same file stay, and
+`koinon uninstall` leaves the opt-out in place (matching `autoCompactWindow`). `koinon doctor`
+reports each family's opt-out state and does not fail because an opt-out is absent. See
 [PDR 003, Decision 7](product/pdr/003-runtime-installation-and-recovery.md#8-decision-7-setup-turns-off-each-familys-official-feedback-survey).
 
 - Claude Code: `CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY` set to `"1"` in the `env` object of
