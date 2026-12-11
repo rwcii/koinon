@@ -813,7 +813,7 @@ func Inspect(ctx context.Context, o Options) Inspection {
 	if result, err := Permissions(o, false); err == nil {
 		in.Permissions = &result
 	}
-	if in.Configured && surveyOptOutFamilies[o.Family] {
+	if in.Configured && statusLineFamilies[o.Family] {
 		if state, err := StatusLineState(o); err != nil {
 			in.StatusLineError = err.Error()
 		} else {

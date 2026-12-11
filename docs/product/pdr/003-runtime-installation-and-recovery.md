@@ -3,7 +3,7 @@ pdr: "003"
 title: "Runtime Installation and Recovery"
 status: draft
 created: "2026-10-12"
-updated: "2026-12-10"
+updated: "2026-12-11"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -1491,4 +1491,4 @@ the approval of a plan; the rest is shipped behavior the maintainer has not yet 
 | 2026-12-07 | Decision 4: record Robert Capps's approval dropping `git diff --check *` wildcards on Claude/OpenCode, recording the added review/check rules, and accepting Grok's `*` glob and `WebFetch` outgoing-URL limitations for opt-in defaults (#961, #930, #933, #937); amend earlier Grok launch-line and `git worktree prune` notes to match `~/.grok/config.toml` defaults |
 | 2026-12-07 | Decision 4: record Robert Capps's approval adding user-wide Grok glob/`WebFetch` disclosure, recording `notAgentRun` coordinator/runner exemptions, and recording `#937`'s advisory `permissions_missing`/`permission_notes` (`current: true`) plan design (#961, #937) |
 | 2026-12-09 | Decision 4: record Robert Capps's approval of the guide section rules: an Antigravity regex for the closed section-name list, the OpenCode allow key `koinon guide --agent opencode --section *`, and the DeepSeek manual list of each section command (#915) |
-| 2026-12-10 | Decision 7: setup turns off each family's official feedback survey, and records the per-family audit (#1011) |
+| 2026-12-11 | Decision 7: setup turns off each family's dedicated official feedback survey, and records the per-family audit (#1011) |

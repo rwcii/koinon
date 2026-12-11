@@ -337,6 +337,130 @@ func TestUninstallPreservesUserSetOptOutAndValidatesRecord(t *testing.T) {
 	if _, err := loadSurveyRecord(state, "claude"); err == nil {
 		t.Fatal("relative path record accepted")
 	}
+	// Mode 0644 and symlinked records are refused by OpenPrivate.
+	if err := os.WriteFile(recPath, []byte(`{"family":"claude","entries":[{"settings_file":"/tmp/x"}]}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(recPath, 0644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := loadSurveyRecord(state, "claude"); err == nil {
+		t.Fatal("0644 record accepted")
+	}
+	if err := os.Remove(recPath); err != nil {
+		t.Fatal(err)
+	}
+	realRec := filepath.Join(state, "real-rec.json")
+	if err := os.WriteFile(realRec, []byte(`{"family":"claude","entries":[]}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(realRec, recPath); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := loadSurveyRecord(state, "claude"); err == nil {
+		t.Fatal("symlinked record accepted")
+	}
+}
+
+func TestSurveyReapplyUpdatesOriginalAndNormalizesRelativePath(t *testing.T) {
+	// Re-applying after user sets showFeedbackSurvey: true restores true on uninstall.
+	dir := t.TempDir()
+	state := filepath.Join(t.TempDir(), "state")
+	path := filepath.Join(dir, "settings.json")
+	if err := os.WriteFile(path, []byte("{}\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	o := Options{Family: "agy", AgySettings: path, StateDir: state}
+	var rep Report
+	applySurvey(o, &rep)
+	if err := os.WriteFile(path, []byte("{\"showFeedbackSurvey\":true}\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	applySurvey(o, &rep)
+	var rem Report
+	removeSurvey(o, &rem)
+	parsed := map[string]any{}
+	if err := json.Unmarshal(mustRead(t, path), &parsed); err != nil {
+		t.Fatal(err)
+	}
+	if parsed["showFeedbackSurvey"] != true {
+		t.Fatalf("updated original not restored: %#v", parsed)
+	}
+
+	// Relative path passed to applySurveyPath is normalized to absolute before saving.
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	relParent := t.TempDir()
+	if err := os.Chdir(relParent); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chdir(wd)
+	if err := os.MkdirAll("rel-cfg", 0700); err != nil {
+		t.Fatal(err)
+	}
+	relState := filepath.Join(t.TempDir(), "state")
+	changed, err := applySurveyPath(relState, "claude", filepath.Join("rel-cfg", "settings.json"))
+	if err != nil || !changed {
+		t.Fatalf("relative apply: changed=%v err=%v", changed, err)
+	}
+	rec, err := loadSurveyRecord(relState, "claude")
+	if err != nil || len(rec.Entries) != 1 || !filepath.IsAbs(rec.Entries[0].SettingsFile) {
+		t.Fatalf("relative record not normalized: %+v %v", rec, err)
+	}
+}
+
+func TestInspectSurveyAndGrokStatusLine(t *testing.T) {
+	dir := t.TempDir()
+	state := filepath.Join(t.TempDir(), "state")
+	binary := filepath.Join(dir, "koinon")
+
+	// Configured Grok still inspects its status line and leaves Survey empty.
+	grokCLI, grokEntries, _ := syntheticCLI(t, "grok")
+	if err := os.WriteFile(grokEntries, []byte("koinon "+binary+" mcp\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	grokHome := filepath.Join(dir, "grok")
+	if err := os.MkdirAll(grokHome, 0700); err != nil {
+		t.Fatal(err)
+	}
+	grokIn := Inspect(context.Background(), Options{Family: "grok", Binary: binary, CLI: grokCLI, StateDir: state, GrokHome: grokHome})
+	if !grokIn.Configured || grokIn.StatusLine != StatusLineNeeded || grokIn.Survey != "" || grokIn.SurveyError != "" {
+		t.Fatalf("grok inspect: %+v", grokIn)
+	}
+
+	// Configured Claude inspects Survey and reports SurveyError on non-object env.
+	claudeCLI, claudeEntries, _ := syntheticCLI(t, "claude")
+	if err := os.WriteFile(claudeEntries, []byte("koinon "+binary+" mcp\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	claudeDir := filepath.Join(dir, "claude")
+	if err := os.MkdirAll(claudeDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	claudeIn := Inspect(context.Background(), Options{Family: "claude", Binary: binary, CLI: claudeCLI, StateDir: state, ClaudeConfig: claudeDir})
+	if !claudeIn.Configured || claudeIn.Survey != SurveyOptOutNeeded || claudeIn.SurveyError != "" {
+		t.Fatalf("claude inspect: %+v", claudeIn)
+	}
+	if err := os.WriteFile(filepath.Join(claudeDir, "settings.json"), []byte(`{"env":"bad"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	claudeErrIn := Inspect(context.Background(), Options{Family: "claude", Binary: binary, CLI: claudeCLI, StateDir: state, ClaudeConfig: claudeDir})
+	if claudeErrIn.SurveyError == "" || claudeErrIn.Survey != "" {
+		t.Fatalf("claude inspect error: %+v", claudeErrIn)
+	}
+
+	// Configured agy with absent antigravity-cli directory skips Survey.
+	agyCLI, agyEntries, _ := syntheticCLI(t, "agy")
+	if err := os.WriteFile(agyEntries, []byte("koinon "+binary+" mcp\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	agyIn := Inspect(context.Background(), Options{Family: "agy", Binary: binary, CLI: agyCLI, StateDir: state,
+		AgySettings: filepath.Join(dir, "missing-agy-cli", "settings.json")})
+	if !agyIn.Configured || agyIn.Survey != "" || agyIn.SurveyError != "" {
+		t.Fatalf("agy absent-dir inspect: %+v", agyIn)
+	}
 }
 
 func TestCompleteSurveyOptOut(t *testing.T) {

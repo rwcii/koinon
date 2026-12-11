@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -129,12 +130,20 @@ func loadSurveyRecord(stateDir, family string) (surveyRecord, error) {
 	if path == "" {
 		return surveyRecord{Family: family}, nil
 	}
-	raw, err := statusLine{settings: path, label: family + " survey ownership record"}.readRaw()
+	f, err := platform.OpenPrivate(path, os.O_RDONLY)
+	if errors.Is(err, os.ErrNotExist) {
+		return surveyRecord{Family: family}, nil
+	}
 	if err != nil {
 		return surveyRecord{}, err
 	}
-	if raw == nil {
-		return surveyRecord{Family: family}, nil
+	defer f.Close()
+	raw, err := io.ReadAll(io.LimitReader(f, 4*settingsMax+1))
+	if err != nil {
+		return surveyRecord{}, err
+	}
+	if len(raw) > 4*settingsMax {
+		return surveyRecord{}, errors.New("ownership record exceeds size limit")
 	}
 	var rec surveyRecord
 	if err := json.Unmarshal(raw, &rec); err != nil {
@@ -206,15 +215,6 @@ func upsertSurveyEntry(rec surveyRecord, entry surveyEntry) surveyRecord {
 	return out
 }
 
-func hasSurveyEntry(rec surveyRecord, settingsFile string) bool {
-	for _, entry := range rec.Entries {
-		if entry.SettingsFile == settingsFile {
-			return true
-		}
-	}
-	return false
-}
-
 func appendNote(report *Report, note string) {
 	if note == "" {
 		return
@@ -252,7 +252,11 @@ func applySurvey(o Options, report *Report) {
 // applySurveyPath records ownership before editing settings so a state-dir failure never
 // leaves an untracked opt-out behind.
 func applySurveyPath(stateDir, family, path string) (bool, error) {
-	plan, err := planSurveyWrite(family, path)
+	absPath, err := filepath.Abs(path)
+	if err != nil {
+		return false, err
+	}
+	plan, err := planSurveyWrite(family, absPath)
 	if err != nil || !plan.changed {
 		return false, err
 	}
@@ -262,15 +266,13 @@ func applySurveyPath(stateDir, family, path string) (bool, error) {
 		if err != nil {
 			return false, fmt.Errorf("ownership record: %w", err)
 		}
-		if !hasSurveyEntry(prev, path) {
-			next := upsertSurveyEntry(prev, plan.entry)
-			if err := saveSurveyRecord(stateDir, family, next); err != nil {
-				return false, fmt.Errorf("ownership record: %w", err)
-			}
+		next := upsertSurveyEntry(prev, plan.entry)
+		if err := saveSurveyRecord(stateDir, family, next); err != nil {
+			return false, fmt.Errorf("ownership record: %w", err)
 		}
 	}
 	if err := plan.commit(); err != nil {
-		if stateDir != "" && !hasSurveyEntry(prev, path) {
+		if stateDir != "" {
 			_ = saveSurveyRecord(stateDir, family, prev)
 		}
 		return false, err

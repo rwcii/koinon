@@ -268,7 +268,7 @@ of this release answers), `entry_needs_install` (one for each entry, with `kind`
 `replaced`), `maintainer_secret_unset`, `agent_not_set_up`, `status_line_needed` or
 `survey_opt_out_needed` (with `family`). As in the text form, an install or upgrade step for
 daemon/binary/skill checks comes alone, so the reasons are those of the checks that the plan
-reached; a trailing `koinon install` step for `survey_opt_out_needed` on a declined status line
+reached; a `koinon install` step for `survey_opt_out_needed` on a declined status line
 can appear alongside secret or other setup steps. In the text form, `permissions_missing`,
 `permission_notes` and `survey_notes` are printed as advisory `Note:` lines on standard error so stdout stays
 command-only. A check that cannot finish gives the same error, and no

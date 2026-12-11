@@ -130,7 +130,7 @@ func planSteps(ctx context.Context, o Options, rulesMissing *[]string, ruleNotes
 	if o.PlanState {
 		state = " --state-dir " + setup.ShellWord(o.StateDir)
 	}
-	// Daemon, binary and skill install steps come alone; a trailing install step for
+	// Daemon, binary and skill install steps come alone; an install step for
 	// survey_opt_out_needed on a declined status line can accompany secret or setup steps.
 	if i, err := legacy.ReadInstall(o.PythonPrefix); err != nil {
 		return nil, err
