@@ -398,7 +398,6 @@ func TestSurveyPostRenameSyncFailureKeepsOwnershipAndRestores(t *testing.T) {
 }
 
 func TestSurveyRecordSizeLimitAndDuplicateKeyLastValue(t *testing.T) {
-	// Duplicate keys use last-value semantics matching encoding/json.
 	dir := t.TempDir()
 	state := filepath.Join(t.TempDir(), "state")
 	path := filepath.Join(dir, "settings.json")
@@ -422,7 +421,6 @@ func TestSurveyRecordSizeLimitAndDuplicateKeyLastValue(t *testing.T) {
 		t.Fatalf("duplicate key decoded value = %#v, want false", parsed["showFeedbackSurvey"])
 	}
 
-	// Serialized ownership record exceeding 4*settingsMax is rejected before editing settings.
 	bigState := filepath.Join(t.TempDir(), "state")
 	bigVal := json.RawMessage(`"` + strings.Repeat("a", settingsMax-100) + `"`)
 	rec := surveyRecord{Family: "agy"}
@@ -435,6 +433,37 @@ func TestSurveyRecordSizeLimitAndDuplicateKeyLastValue(t *testing.T) {
 	}
 	if err := saveSurveyRecord(bigState, "agy", rec); err == nil {
 		t.Fatal("oversized ownership record was saved")
+	}
+}
+
+func TestSurveyPreRenameConflictRollsBackOwnership(t *testing.T) {
+	dir := t.TempDir()
+	state := filepath.Join(t.TempDir(), "state")
+	path := filepath.Join(dir, "settings.json")
+	if err := os.WriteFile(path, []byte("{\"showFeedbackSurvey\":true}\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	plan, err := planAgySurveyWrite(path)
+	if err != nil || !plan.changed {
+		t.Fatalf("plan: changed=%v err=%v", plan.changed, err)
+	}
+	if err := os.WriteFile(path, []byte("{\"showFeedbackSurvey\":false}\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if changed, err := commitSurveyPlan(state, "agy", plan); err == nil || changed {
+		t.Fatalf("expected pre-rename conflict, got changed=%v err=%v", changed, err)
+	}
+	var rem Report
+	removeSurvey(Options{Family: "agy", AgySettings: path, StateDir: state}, &rem)
+	if len(rem.Changed) != 0 || rem.Note != "" {
+		t.Fatalf("uninstall should not touch user-set opt-out after pre-rename conflict: %+v", rem)
+	}
+	parsed := map[string]any{}
+	if err := json.Unmarshal(mustRead(t, path), &parsed); err != nil {
+		t.Fatal(err)
+	}
+	if parsed["showFeedbackSurvey"] != false {
+		t.Fatalf("user opt-out was reverted: %#v", parsed)
 	}
 }
 

@@ -265,8 +265,13 @@ func applySurveyPath(stateDir, family, path string) (bool, error) {
 	if err != nil || !plan.changed {
 		return false, err
 	}
+	return commitSurveyPlan(stateDir, family, plan)
+}
+
+func commitSurveyPlan(stateDir, family string, plan surveyWritePlan) (bool, error) {
 	var prev surveyRecord
 	if stateDir != "" {
+		var err error
 		prev, err = loadSurveyRecord(stateDir, family)
 		if err != nil {
 			return false, fmt.Errorf("ownership record: %w", err)
@@ -276,11 +281,10 @@ func applySurveyPath(stateDir, family, path string) (bool, error) {
 			return false, fmt.Errorf("ownership record: %w", err)
 		}
 	}
-	if err := plan.commit(); err != nil {
-		if stateDir != "" {
-			if st, _, readErr := readSurveyPath(family, absPath); readErr == nil && st != SurveyOptOutSet {
-				_ = saveSurveyRecord(stateDir, family, prev)
-			}
+	replaced, err := plan.commit()
+	if err != nil {
+		if stateDir != "" && !replaced {
+			_ = saveSurveyRecord(stateDir, family, prev)
 		}
 		return false, err
 	}
@@ -381,7 +385,7 @@ func surveyFile(path, label string) statusLine {
 type surveyWritePlan struct {
 	changed bool
 	entry   surveyEntry
-	commit  func() error
+	commit  func() (bool, error)
 }
 
 func planSurveyWrite(family, path string) (surveyWritePlan, error) {
@@ -486,13 +490,13 @@ func planClaudeSurveyWrite(path string) (surveyWritePlan, error) {
 	return surveyWritePlan{
 		changed: true,
 		entry:   entry,
-		commit: func() error {
+		commit: func() (bool, error) {
 			if raw == nil {
 				if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
-					return err
+					return false, err
 				}
 			}
-			return file.writeRaw(raw, body)
+			return file.writeRawReplaced(raw, body)
 		},
 	}, nil
 }
@@ -592,13 +596,13 @@ func planAgySurveyWrite(path string) (surveyWritePlan, error) {
 	return surveyWritePlan{
 		changed: true,
 		entry:   entry,
-		commit: func() error {
+		commit: func() (bool, error) {
 			if raw == nil {
 				if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
-					return err
+					return false, err
 				}
 			}
-			return file.writeRaw(raw, body)
+			return file.writeRawReplaced(raw, body)
 		},
 	}, nil
 }

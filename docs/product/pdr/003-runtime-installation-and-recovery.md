@@ -1367,9 +1367,11 @@ new setup part added in a later release):**
   report's note rather than aborting the rest of setup or install.
 - Before editing settings, setup saves a private ownership record (`survey-optout-FAMILY.json`)
   in Koinon's Go state directory with per-path entries holding `settings_file`, whether the key
-  existed, its original JSON value, and (for Claude) whether setup created the `env` object. If
-  saving the record fails, settings are not edited; if editing settings fails, the new entry is
-  rolled back. On `koinon uninstall`, Koinon validates the record via private-file checks and
+  existed, its original JSON value, and (for Claude) whether setup created the `env` object. If saving the record fails, settings are not edited. If the settings write fails before the
+atomic rename (including a pre-rename conflict when the file changed concurrently), the new
+ownership entry is rolled back so a user-set opt-out is never claimed; if an error occurs after
+the rename has replaced the settings file (for example a directory sync failure), the ownership
+entry is retained so `koinon uninstall` can still restore the prior value. On `koinon uninstall`, Koinon validates the record via private-file checks and
   restores each recorded path's original value (or removes only the key and empty `env` that
   setup created), leaving user-set opt-outs untouched and never reading unowned files. A removal
   failure is reported in the family's note so uninstall still stops and removes the daemon.
