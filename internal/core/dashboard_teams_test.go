@@ -638,6 +638,22 @@ func TestDashboardTeamsMultiChunkVerificationFailClosed(t *testing.T) {
 	if chunkHasTrackedCompletion(sprintChunkSpec{ID: "01", StatusCol: "Done"}, pOne, bOne) {
 		t.Fatal("one-column | Result | failing table under Chunk 01 must block tracked Done")
 	}
+	// En-dash separators must be recognized for inline chunk lines and Status lines.
+	enDashMD := "- Chunk 05: passed\n- Chunk 05 – failed on macOS\n\n### Chunk 06 — Guide\n- **Status:** Passed\n- **Status** – Failed\n"
+	pEn, bEn := parseVerifiedChunks(ctx, enDashMD, sprint)
+	for _, id := range []string{"05", "06"} {
+		if chunkHasTrackedCompletion(sprintChunkSpec{ID: id}, pEn, bEn) {
+			t.Fatalf("chunk %s: en-dash failure line must block tracked Done", id)
+		}
+	}
+	// Status lines inside HTML comments must not count as passing evidence.
+	commentMD := "### Chunk 03 — Setup\n<!--\n- **Status:** Passed\n-->\n<!-- - Chunk 04: passed -->\n"
+	pCom, bCom := parseVerifiedChunks(ctx, commentMD, sprint)
+	for _, id := range []string{"03", "04"} {
+		if chunkHasTrackedCompletion(sprintChunkSpec{ID: id}, pCom, bCom) {
+			t.Fatalf("chunk %s: commented-out status must not mark chunk Done", id)
+		}
+	}
 }
 
 func TestDashboardTeamsTruncatedGitMetadataFailsClosed(t *testing.T) {

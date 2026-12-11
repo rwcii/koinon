@@ -964,8 +964,8 @@ var (
 	chunkLeadingNumRe             = regexp.MustCompile(`^(\d{2,3})\b(?:\s*[:.-]?\s*(.*))?$`)
 	verifyListPrefixRe            = regexp.MustCompile(`(?i)^(?:[-*+]\s+|\d+[.)]\s+)?(?:\[[ xX]\]\s+)?`)
 	verifyInlineChunkColonRe      = regexp.MustCompile(`(?i)^[*_\x60]*chunks?\s+(.+?)[*_\x60]*\s*[:—][*_\x60]*\s*(.+)$`)
-	verifyInlineChunkSpacedDashRe = regexp.MustCompile(`(?i)^[*_\x60]*chunks?\s+(.+?)[*_\x60]*\s+-\s+[*_\x60]*(.+)$`)
-	verifyInlineChunkTightDashRe  = regexp.MustCompile(`(?i)^[*_\x60]*chunks?\s+(\d{2,3})[*_\x60]*\s*-\s*[*_\x60]*([^\d].*)$`)
+	verifyInlineChunkSpacedDashRe = regexp.MustCompile(`(?i)^[*_\x60]*chunks?\s+(.+?)[*_\x60]*\s+[-–]\s+[*_\x60]*(.+)$`)
+	verifyInlineChunkTightDashRe  = regexp.MustCompile(`(?i)^[*_\x60]*chunks?\s+(\d{2,3})[*_\x60]*\s*[-–]\s*[*_\x60]*([^\d].*)$`)
 	verifyHeadingChunkRe          = regexp.MustCompile(`(?i)^(#{1,6})[ \t]+[*_\x60]*chunks?\s+(.+)$`)
 	verifyLeadingChunksPrefixRe   = regexp.MustCompile(`(?i)^chunks?\s+`)
 	verifyChunkRangeRe            = regexp.MustCompile(`^(\d{2,3})\s*[-–]\s*(\d{2,3})$`)
@@ -973,7 +973,7 @@ var (
 	verifyAndSepRe                = regexp.MustCompile(`(?i)\band\b`)
 	verifyLeadingChunkTokenRe     = regexp.MustCompile(`(?i)^(?:chunks?\s+)?(\d{2,3})(?:[-–](\d{2,3}))?\b`)
 	verifyHeadingConnRe           = regexp.MustCompile(`(?i)^(?:\s*[,;&/]\s*|\s+and\s+)`)
-	verifyStatusLineRe            = regexp.MustCompile(`(?i)^(?:[-*+]\s+|\d+[.)]\s+)?(?:\[[ xX]\]\s+)?[*_\x60]*(?:status|verdict|result)[*_\x60]*\s*[:—-]\s*[*_\x60]*(.+)$`)
+	verifyStatusLineRe            = regexp.MustCompile(`(?i)^(?:[-*+]\s+|\d+[.)]\s+)?(?:\[[ xX]\]\s+)?[*_\x60]*(?:status|verdict|result)[*_\x60]*\s*[:—–-]\s*[*_\x60]*(.+)$`)
 	verifyExactPassRe             = regexp.MustCompile(`(?i)^(?:passed|pass|verified|merged|done|complete|completed|shipped)[.!]?$`)
 )
 
@@ -1297,6 +1297,7 @@ func parseVerifiedChunks(ctx context.Context, verificationText, selectedSprint s
 	tableChunkCol := -1
 	var tableStatusCols []int
 	inFence := ""
+	inHTMLComment := false
 	for i := 0; i < len(lines); i++ {
 		if ctx.Err() != nil {
 			return passed, blocked
@@ -1313,6 +1314,27 @@ func parseVerifiedChunks(ctx context.Context, verificationText, selectedSprint s
 			inFence = fence
 			tableChunkCol, tableStatusCols = -1, nil
 			continue
+		}
+		if inHTMLComment {
+			if end := strings.Index(raw, "-->"); end >= 0 {
+				inHTMLComment = false
+				raw = raw[end+3:]
+			} else {
+				continue
+			}
+		}
+		for {
+			start := strings.Index(raw, "<!--")
+			if start < 0 {
+				break
+			}
+			if end := strings.Index(raw[start+4:], "-->"); end >= 0 {
+				raw = raw[:start] + raw[start+4+end+3:]
+			} else {
+				raw = raw[:start]
+				inHTMLComment = true
+				break
+			}
 		}
 		line := strings.TrimSpace(raw)
 		if line == "" {
