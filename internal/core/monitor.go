@@ -1018,7 +1018,7 @@ func (s *Store) resolveTeamMemberKindsLocked(ctx context.Context, session Sessio
 		}
 		storedKey, ok := stored[rName]
 		if !ok || storedKey != rKey {
-			// When the roster stored a participant address (e.g. launch cohort), accept the holder's peer name too.
+			// Accept symmetric peer-name <-> participant-address aliases for a rostered member.
 			matched := false
 			if rKey != "" {
 				if fam, id, cut := strings.Cut(rKey, "/"); cut {
@@ -1027,6 +1027,14 @@ func (s *Store) resolveTeamMemberKindsLocked(ctx context.Context, session Sessio
 							rName = sess.Address
 							matched = true
 						}
+					}
+				}
+			} else {
+				if sess, err := scanSession(s.db.QueryRowContext(ctx, sessionQuery+` WHERE p.name=? AND p.holder_id=s.id AND s.retired_at=0 AND s.expires_at>?`, rName, nowMS), nowMS); err == nil {
+					holderKey := sess.Family + "/" + sess.ID
+					if k, exists := stored[sess.Name]; exists && k == holderKey {
+						rName = sess.Name
+						matched = true
 					}
 				}
 			}

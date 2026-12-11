@@ -251,3 +251,256 @@ func TestMonitorPerMemberAlertKinds(t *testing.T) {
 		t.Fatalf("expected member with all-unknown member_kinds to be dropped on restore, got TeamMembers=%v", listed2.TeamMembers)
 	}
 }
+
+func TestPermissionPromptRedactionAndSafeFallback(t *testing.T) {
+	parallelTest(t)
+
+	cases := []struct {
+		name   string
+		input  string
+		secret string
+	}{
+		{"double-quoted env", `PGPASSWORD="hunter2" psql`, "hunter2"},
+		{"single-quoted env", `export API_TOKEN='abc123' ./deploy`, "abc123"},
+		{"curl -u", `curl -u alice:s3cr3t https://example.com/`, "s3cr3t"},
+		{"mysql -p", `mysql -pmysqlpw appdb`, "mysqlpw"},
+		{"--password flag", `tool --password flagpw run`, "flagpw"},
+		{"X-Api-Key header", `X-Api-Key: hdrsecret99`, "hdrsecret99"},
+		{"Authorization token", `Authorization: token tokval88`, "tokval88"},
+		{"wrapped Bearer", "Authorization: Bearer\nwrappedsecret77", "wrappedsecret77"},
+		{"JSON password", `{"user":"a","password":"jsonpw66"}`, "jsonpw66"},
+		{"colonless URL userinfo", `git clone https://ghp_urltok55@github.com/org/repo`, "ghp_urltok55"},
+		{"empty-user URL userinfo", `redis://:redispw44@localhost:6379`, "redispw44"},
+		{"PEM private key body", "cat <<EOF\n-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEAsecretbody33\n-----END RSA PRIVATE KEY-----\nEOF", "secretbody33"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, _ := extractPermissionPromptText(tc.input, false)
+			if strings.Contains(got, tc.secret) {
+				t.Fatalf("secret %q leaked in %q", tc.secret, got)
+			}
+		})
+	}
+
+	// Clipped PEM END without BEGIN falls back to empty summary (fixed placeholder).
+	if got, _ := extractPermissionPromptText("MIIEowIBAAKCAQEAbody\n-----END PRIVATE KEY-----", true); got != "" {
+		t.Fatalf("expected clipped PEM body to fall back to fixed placeholder, got %q", got)
+	}
+
+	// --author= is NOT treated as a credential and distinct authors produce distinct digests.
+	gotA, fullA := extractPermissionPromptText("git log --author=alice", false)
+	gotB, fullB := extractPermissionPromptText("git log --author=bob", false)
+	if !strings.Contains(gotA, "--author=alice") || !strings.Contains(gotB, "--author=bob") {
+		t.Fatalf("expected --author= preserved, got %q and %q", gotA, gotB)
+	}
+	if paneDigest(fullA) == paneDigest(fullB) {
+		t.Fatal("distinct --author prompts collided on dedup digest")
+	}
+
+	// Command lines mentioning collapse phrases inline are preserved (collapse regex is anchored).
+	inlineCollapse := "rm -rf build # ... 3 more rows\n1. Yes\n2. No\n"
+	gotInline, fullInline := extractPermissionPromptText(inlineCollapse, false)
+	if !strings.Contains(gotInline, "rm -rf build # ... 3 more rows") || !strings.Contains(fullInline, "rm -rf build # ... 3 more rows") {
+		t.Fatalf("command line with inline collapse words was dropped: got=%q full=%q", gotInline, fullInline)
+	}
+}
+
+func TestPermissionPromptAnchoringTruncationAndOptions(t *testing.T) {
+	parallelTest(t)
+
+	// Claude: earlier numbered list in transcript must not enter the permission prompt alert.
+	claudeRaw := strings.Join([]string{
+		"1. Fix the parser",
+		"2. Add tests",
+		"Earlier explanation text.",
+		"────────────────────────────────",
+		"Bash command",
+		"  git status --short",
+		"Do you want to proceed?",
+		"❯ 1. Yes",
+		"  2. Yes, and don't ask again",
+		"  3. No",
+		"Esc to cancel",
+	}, "\n")
+	claudeObs := classifyClaudePane(claudeRaw)
+	if claudeObs.permissionPrompt == "" {
+		t.Fatal("expected Claude permission prompt")
+	}
+	if claudeObs.permissionTruncated {
+		t.Fatal("short Claude dialog below border should not be marked truncated")
+	}
+	claudeBody, _ := extractPermissionPromptText(claudeObs.permissionPrompt, claudeObs.permissionTruncated)
+	if strings.Contains(claudeBody, "Fix the parser") || strings.Contains(claudeBody, "Earlier explanation") {
+		t.Fatalf("Claude transcript leaked into prompt alert: %q", claudeBody)
+	}
+	if !strings.Contains(claudeBody, "git status --short") {
+		t.Fatalf("expected Claude command in alert, got: %q", claudeBody)
+	}
+
+	// Codex: blank row right above the 8-line clip window must still mark truncation.
+	codexClipped := strings.Join([]string{
+		"Would you like to run the following command?",
+		"$ rm -rf /important",
+		"",
+		"echo line2",
+		"echo line3",
+		"echo line4",
+		"echo line5",
+		"echo line6",
+		"echo line7",
+		"echo line8",
+		"",
+		"› 1. Yes, proceed",
+		"  2. No, reject",
+		"Press enter to confirm or esc to cancel",
+	}, "\n")
+	codexObs := classifyCodexPane(codexClipped)
+	if !codexObs.permissionTruncated {
+		t.Fatal("expected clipped Codex window with blank row at clip edge to set permissionTruncated")
+	}
+	codexBody, _ := extractPermissionPromptText(codexObs.permissionPrompt, codexObs.permissionTruncated)
+	if !strings.HasSuffix(codexBody, "\n> ... [truncated]") {
+		t.Fatalf("expected truncation marker for clipped Codex prompt, got: %q", codexBody)
+	}
+
+	// agy: static ctrl+g edit/expand hint must NOT mark truncated, and 4. No, cancel must be stripped.
+	agyRaw := strings.Join([]string{
+		"Requesting permission for:",
+		"uname -s",
+		"Run this command?",
+		"> 1. Yes, allow once",
+		"  2. Yes, allow uname for this session",
+		"  3. Yes, always allow uname",
+		"  4. No, cancel",
+		"",
+		"  " + agyDialogHint,
+		"esc to cancel",
+	}, "\n")
+	agyObs := classifyAgyPane(agyRaw)
+	if agyObs.permissionPrompt == "" {
+		t.Fatal("expected agy permission prompt")
+	}
+	if agyObs.permissionTruncated {
+		t.Fatal("agy static ctrl+g edit/expand hint falsely marked prompt truncated")
+	}
+	agyBody, _ := extractPermissionPromptText(agyObs.permissionPrompt, agyObs.permissionTruncated)
+	if !strings.Contains(agyBody, "uname -s") {
+		t.Fatalf("expected agy command in alert, got: %q", agyBody)
+	}
+	if strings.Contains(agyBody, "No, cancel") || strings.Contains(agyBody, "[truncated]") {
+		t.Fatalf("expected agy options stripped and no false truncation, got: %q", agyBody)
+	}
+
+	// Codex MCP & Grok 4 (○) options are stripped.
+	mcpBody, _ := extractPermissionPromptText("Call tool deploy\n1. Allow\n2. Cancel\nenter to submit | esc to cancel\n", false)
+	if strings.Contains(mcpBody, "2. Cancel") || strings.Contains(mcpBody, "enter to submit") {
+		t.Fatalf("Codex MCP menu not stripped: %q", mcpBody)
+	}
+	grokBody, _ := extractPermissionPromptText("┃ │ ls -la\n┃ 1 (●) Allow once\n┃ 4 (○) Never allow: ls\n", false)
+	if strings.Contains(grokBody, "Never allow") {
+		t.Fatalf("Grok option 4 not stripped: %q", grokBody)
+	}
+}
+
+func TestPermissionPromptVolatileTimerDedupAndReplacement(t *testing.T) {
+	parallelTest(t)
+	f := newPaneWatchFixture(t, "codex")
+	ctx := context.Background()
+
+	makePrompt := func(timer, cmd string) string {
+		return strings.Join([]string{
+			"Would you like to run the following command?",
+			timer,
+			"$ " + cmd,
+			"› 1. Yes, proceed",
+			"  2. No, reject",
+			"Press enter to confirm or esc to cancel",
+		}, "\n")
+	}
+
+	f.setScreen("%2", makePrompt("Running… (12s)", "go test ./..."))
+	f.s.paneWatchStep(ctx)
+	if got := len(f.coordAlerts(t)); got != 1 {
+		t.Fatalf("got %d alerts, want 1", got)
+	}
+
+	// Volatile timer ticks must NOT re-alert before the 5-minute cooldown.
+	f.now = f.now.Add(5 * time.Second)
+	f.setScreen("%2", makePrompt("Running… (17s)", "go test ./..."))
+	f.s.paneWatchStep(ctx)
+	if got := len(f.coordAlerts(t)); got != 1 {
+		t.Fatalf("volatile timer row caused duplicate alert: got %d, want 1", got)
+	}
+
+	// A genuinely different prompt replacing the open prompt without a sampled close alerts immediately.
+	f.now = f.now.Add(5 * time.Second)
+	f.setScreen("%2", makePrompt("Running… (22s)", "git push origin develop"))
+	f.s.paneWatchStep(ctx)
+	if got := len(f.coordAlerts(t)); got != 2 {
+		t.Fatalf("replacement prompt did not alert immediately: got %d, want 2", got)
+	}
+}
+
+func TestMonitorMemberKindsSymmetricAddressAlias(t *testing.T) {
+	parallelTest(t)
+	ctx := context.Background()
+	s, _ := testStore(t)
+	now := time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC)
+	s.now = func() time.Time { return now }
+	repo := testRepo(t)
+	coordSess := registerLaunchCohort(t, s, "codex", "mk-coord", 1, repo)[0]
+	holder := registerLaunchCohort(t, s, "claude", "mk-holder", 1, repo)[0]
+	if !holder.HoldsAddress || holder.Address == "" {
+		t.Fatalf("holder address: held %v %q", holder.HoldsAddress, holder.Address)
+	}
+	coord := Key{Family: coordSess.Family, ID: coordSess.ID}
+
+	// 1. Passing peer name in Members and participant address in MemberKinds succeeds.
+	res, err := s.MonitorManage(ctx, MonitorRequest{
+		Caller:  coord,
+		Action:  "start",
+		Kind:    "team",
+		Members: []string{holder.Name},
+		MemberKinds: map[string][]string{
+			holder.Address: {paneAlertPermission},
+		},
+	})
+	if err != nil {
+		t.Fatalf("team start with address in member_kinds failed: %v", err)
+	}
+	if len(res.TeamMemberKinds) != 1 {
+		t.Fatalf("expected 1 member_kinds entry, got %+v", res.TeamMemberKinds)
+	}
+
+	// 2. Passing participant address in Members and peer name in MemberKinds succeeds.
+	res2, err := s.MonitorManage(ctx, MonitorRequest{
+		Caller:  coord,
+		Action:  "start",
+		Kind:    "team",
+		Members: []string{holder.Address},
+		MemberKinds: map[string][]string{
+			holder.Name: {paneAlertPermission},
+		},
+	})
+	if err != nil {
+		t.Fatalf("team start with peer name in member_kinds failed: %v", err)
+	}
+	if len(res2.TeamMemberKinds) != 1 {
+		t.Fatalf("expected 1 member_kinds entry, got %+v", res2.TeamMemberKinds)
+	}
+
+	// 3. Direct symmetric fallback: roster stored peer name + session key, member_kinds passes participant address.
+	resolved, err := s.resolveTeamMemberKindsLocked(
+		ctx,
+		coordSess,
+		map[string][]string{holder.Address: {paneAlertPermission}},
+		[]string{holder.Name},
+		[]string{memberKey(holder.Family, holder.ID)},
+	)
+	if err != nil {
+		t.Fatalf("symmetric address-for-peer fallback failed: %v", err)
+	}
+	if !slices.Equal(resolved[holder.Name], []string{paneAlertPermission}) {
+		t.Fatalf("resolved = %+v, want %s:[permission_prompt]", resolved, holder.Name)
+	}
+}

@@ -651,52 +651,6 @@ A cycled agent resumes with its participant address, claims and handoff.
      check-runs responses use `10 × 2 / 30 s = 2,400 req/h` of the user's shared `5,000 req/h`
      GitHub API quota (pagination via `gh api --paginate` and other clients' `gh` calls can
      raise usage further).
-     - **Status (#1014):** In force.
-     - **Decided by:** Robert Capps.
-     - **Date:** 2026-12-11 (decision board, revision 1).
-     - **Context:** Team `permission_prompt` alerts repeated roughly every 5 seconds while the
-       same prompt stayed open, carried only fixed text (under the earlier `#892` rule that
-       kept prompt content out of inboxes, forcing coordinators to capture the member's tmux
-       pane just to inspect the command), and applied one uniform `kinds` filter across all
-       watched members (`#1014`). Options were shipping all three improvements together on
-       `monitor.go`/`pane_watch.go`, or splitting them into three separate PRs.
-     - **Decision:** `"approved"` (with no note) to ship all three `#1014` improvements together:
-       deduplicate open `permission_prompt` alerts with a 5-minute reminder cooldown, include
-       sanitized, credential-redacted, bounded prompt command and approval-check reason text
-       (with a truncation marker when cut) in the private inbox alert body (amending `#892`'s
-       fixed-text-only rule for captured `permission_prompt` dialogs), and allow per-member
-       alert `kinds` overrides on `team` subscriptions.
-     - **Reason and scope:** Eliminates 5-second permission-prompt alert storms, gives
-       coordinators safe triage context without an extra pane capture while keeping full live
-       pane capture required before approving, and lets coordinators watch different alert kinds
-       per teammate. Scope is `permission_prompt` deduplication/formatting and `team` monitor
-       `member_kinds`; legacy hook-only excerpts remain private and terminal wakes remain
-       content-free (ADR 001 Decision 3).
-     - **Agents' design (#1014):** `extractPermissionPromptText` strips ANSI escapes,
-       `unicode.IsControl` and `unicode.Cf` characters, box-drawing prefixes, and trailing
-       dialog option/footer rows structurally (never by matching arbitrary words inside command
-       lines), redacts credential-named env assignments, Bearer/Basic headers, URL userinfo, and
-       `credentialFormats` patterns to `<redacted>`, and frames extracted lines as `> `-quoted
-       untrusted pane text bounded to 8 lines and 400 runes with `> ... [truncated]` when cut
-       either by those bounds, by an upstream 8-line parser window clip, or by a family collapse
-       hint (`… Ctrl+F to expand`, `… N more rows`, `ctrl+g edit/expand`). `deliverPaneAlert`
-       computes the `permission_prompt` dedup digest from the full untruncated normalized text
-       (so distinct long prompts differing past the display bound still alert immediately),
-       suppresses duplicates while the same prompt stays open, and emits at most one reminder
-       every 5 minutes (`permissionPromptReminderWindow`, clearing state when the prompt closes
-       or changes); hook-only alerts without an `event_id` keep the 10-second expiry so pane-less
-       legacy hooks are not suppressed. Per-member overrides are accepted as `member_kinds` on
-       `team` `start` (`--member-kinds MEMBER=K,...` in CLI, `team_member_kinds` in monitor
-       results, persisted in `monitor.subscriptions.v1` as `member_kinds` with downgrade-safe
-       restore via `restoreAlertKinds`: if all kinds in a member's override are unknown on
-       downgrade, that member is dropped from the restored roster rather than silently
-       re-enabling excluded alert kinds, matching `#987`; releases from `#987` up to `#1014`
-       ignore `member_kinds` and rewrite the row without it). Following the `#987` and
-       `#952/#946` argument rules so a misapplied filter fails visibly instead of silently
-       broadening or dropping alerts, `resolveTeamMemberKindsLocked` refuses unknown,
-       out-of-roster, duplicate, or empty-kind entries and use on non-`team`-`start` actions
-       with `invalid_request` / `unknown_member` / `ambiguous_member` (accepting a rostered
-       participant address holder's peer name when the launch cohort stored its address).
 
   4. Subscriptions are session-scoped (end when a session expires or retires, while carrying
      over to the proven successor during a managed context-cycle pickup), keeping existing
@@ -778,6 +732,79 @@ A cycled agent resumes with its participant address, claims and handoff.
   these three, coordinators keep timed checks for PR, idle and context state.” Scope is
   Koinon's monitor API, daemon watcher, Claude Notification hook, and
   `agents/skills/coordinate/SKILL.md`.
+
+**Permission-prompt deduplication, bounded prompt excerpts, and per-member alert kinds (#1014).**
+
+- **Status:** In force.
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-11 (decision board: initial scope revision 1; fix-round-2 revision 5).
+- **Context:** Team `permission_prompt` alerts repeated roughly every 5 seconds while the same
+  prompt stayed open, carried only fixed text (under the earlier `#892` rule that kept prompt
+  content out of inboxes, forcing coordinators to capture the member's tmux pane just to
+  inspect the command), and applied one uniform `kinds` filter across all watched members
+  (`#1014`). Initial options were shipping all three improvements together on
+  `monitor.go`/`pane_watch.go`, or splitting them into three separate PRs. After round-2
+  preflight repeated redaction, truncation-marker, and changing-text-dedup findings, fix-round
+  options were closing all 15 findings in one commit or reverting to fixed placeholder text
+  (dropping part 2 of `#1014`).
+- **Decision:** `"approved"` (with no note) to ship all three `#1014` improvements together —
+  deduplicate open `permission_prompt` alerts with a 5-minute reminder cooldown, include
+  sanitized, bounded prompt command and approval-check reason text (with a truncation marker
+  when cut) in the private inbox alert body (amending `#892`'s fixed-text-only rule for
+  captured `permission_prompt` dialogs), and allow per-member alert `kinds` overrides on `team`
+  subscriptions — and `"approved"` (with no note) for fix round 2 covering multi-line
+  credential redaction with safe clipped-context fallback, in-memory unredacted dedup hashing,
+  Claude last-option-block anchoring, parser-reported window clipping, volatile timer-row
+  filtering, and symmetric peer-name/address `member_kinds` matching.
+- **Reason and scope:** Eliminates 5-second permission-prompt alert storms, gives coordinators
+  safe triage context without an extra pane capture while keeping full live pane capture
+  required before approving, and lets coordinators watch different alert kinds per teammate.
+  Scope is `permission_prompt` deduplication/formatting and `team` monitor `member_kinds`;
+  legacy hook-only excerpts remain private and terminal wakes remain content-free (ADR 001
+  Decision 3).
+- **Agents' design (#1014):**
+  - *Extraction and truncation:* `dialogOf` anchors Claude dialogs to the last contiguous
+    numbered option block (excluding earlier numbered transcript lists) and starts below a
+    horizontal dialog border when present; `codexDialog` starts at `"Would you like to run…"`
+    when present. Both parsers report `windowClipped` directly (treating uncertain cases with
+    non-blank rows above the 8-line pre-option window as clipped). `extractPermissionPromptText`
+    strips ANSI escapes, `unicode.IsControl` and `unicode.Cf` characters, box-drawing prefixes,
+    volatile spinner/elapsed-timer status rows (e.g. `Running… (12s)`), and trailing dialog
+    option/footer rows structurally from the bottom (including `agy` `4. No, cancel`, Codex MCP
+    `enter to submit | esc to cancel` / `2. Cancel`, and `grok` `1 (●)`–`4 (○)` rows), plus
+    whole-line collapse indicators (`… Ctrl+F to expand`, `… N more rows/lines`, anchored so
+    command lines are never dropped). Extracted lines are framed as `> `-quoted untrusted pane
+    text bounded to 8 lines and 400 runes with `> ... [truncated]` when cut by display bounds,
+    parser window clipping, or a whole-line collapse indicator.
+  - *Best-effort redaction and safe fallback:* `redactPromptExcerpt` runs across the joined
+    excerpt (not line-by-line) to redact quoted/unquoted credential-named env/config
+    assignments (without matching `--author=`), CLI credential flags (`--password`, `--token`,
+    `--api-key`, `curl -u`/`--user`, `mysql -p`, `redis-cli -a`), HTTP `Authorization` /
+    `X-Api-Key` / `X-Auth-Token` headers (including wrapped values), JSON credential key-value
+    pairs, URL userinfo (including colon-less `https://TOKEN@host` and empty-user forms),
+    `credentialFormats` vendor token shapes, and PEM private keys (withholding the body after
+    `BEGIN … PRIVATE KEY`). Any remaining line with a credential keyword and an unparsed value
+    is replaced with `<redacted line>`. If a vendor token is split mid-token across a wrap, or
+    if upstream clipping leaves credential context incomplete (such as a clipped PEM `END`
+    without `BEGIN` or a clipped opaque token head), the alert falls back to the fixed
+    placeholder `"Check the member's live permission prompt."`.
+  - *Deduplication:* `deliverPaneAlert` computes the in-memory `permission_prompt` dedup digest
+    from the full untruncated, unredacted normalized text (with volatile timer rows removed),
+    suppresses duplicates while the same prompt stays open, emits at most one reminder every 5
+    minutes (`permissionPromptReminderWindow`), and alerts immediately on a genuinely new
+    prompt (including a new hook `event_id` or a prompt replacement without a sampled close).
+    Hook-only alerts without an `event_id` keep the 10-second expiry so pane-less legacy hooks
+    are not suppressed.
+  - *Per-member `member_kinds`:* Accepted as `member_kinds` on `team` `start`
+    (`--member-kinds MEMBER=K,...` in CLI, `team_member_kinds` in monitor results, persisted in
+    `monitor.subscriptions.v1` as `member_kinds` with downgrade-safe restore via
+    `restoreAlertKinds`: if all kinds in a member's override are unknown on downgrade, that
+    member is dropped from the restored roster rather than silently re-enabling excluded alert
+    kinds, matching `#987`; releases from `#987` up to `#1014` ignore `member_kinds` and
+    rewrite the row without it). `resolveTeamMemberKindsLocked` refuses unknown, out-of-roster,
+    duplicate, or empty-kind entries and use on non-`team`-`start` actions with
+    `invalid_request` / `unknown_member` / `ambiguous_member`, while symmetrically matching
+    peer-name and participant-address aliases for a rostered member.
 
 **Selectable alert types, cross-repository members, and prompts during managed cycles (#987).**
 

@@ -317,7 +317,7 @@ while fresh and for the current published name.
 - Every Koinon monitor uses push wakes (system_kind "pane_alert" in your inbox) with no
   timed model wakes (PDR 002, Decision 5).
 - Subscribe with the monitor tool (action "start"|"stop"|"list"|"reset", kind "team"|"pr",
-  optional members and kinds) or:
+  optional members, kinds, and member_kinds) or:
     koinon monitor team start [--kinds K,...] [--member-kinds MEMBER=K,...] [MEMBER ...] --as FAMILY:ID
     koinon monitor team stop --as FAMILY:ID
     koinon monitor pr start [--kinds K,...] OWNER/REPO NUMBER --as FAMILY:ID

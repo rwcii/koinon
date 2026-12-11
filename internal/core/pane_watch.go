@@ -810,20 +810,99 @@ func paneDigest(text string) string {
 }
 
 var (
-	promptEnvCredRe  = regexp.MustCompile(`(?i)\b([A-Z0-9_]*(?:PASS(?:WORD)?|SECRET|TOKEN|API_?KEY|ACCESS_?KEY|PRIVATE_?KEY|AUTH|CRED(?:ENTIAL)?|COOKIE)[A-Z0-9_]*)=([^\s"'` + "`" + `;|&]+)`)
-	promptBearerRe   = regexp.MustCompile(`(?i)\b(Authorization:\s*(?:Bearer|Basic)\s+|Bearer\s+|Basic\s+)([^\s"'` + "`" + `;]+)`)
-	promptURLCredRe  = regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.-]*://)([^\s/@"'` + "`" + `]+):([^\s/@"'` + "`" + `]+)@`)
-	promptCollapseRe = regexp.MustCompile(`(?i)(…|\.\.\.)\s*(ctrl\+f\s+to\s+expand|\d+\s+more\s+rows?)|ctrl\+g\s+edit/expand`)
+	// Credential-bearing environment/config assignments (quoted, unquoted, or unclosed at EOL).
+	// Matches AUTH as a standalone word or segment (AUTH=, BASIC_AUTH=, AUTH_TOKEN=) so --author= is not matched.
+	promptEnvCredRe = regexp.MustCompile(`(?i)\b((?:[A-Z0-9_-]*(?:PASS(?:WORD|WD)?|SECRET|TOKEN|API_?KEY|ACCESS_?KEY|PRIVATE_?KEY|CLIENT_?SECRET|SIGNING_?KEY|CRED(?:ENTIAL)?|COOKIE|SESSION_?ID)[A-Z0-9_-]*|(?:[A-Z0-9_-]*_)?AUTH(?:_[A-Z0-9_-]*)?))(\s*=\s*)("(?:\\.|[^"\\])*"|"(?:\\.|[^"\\])*$|'[^']*'|'[^']*$|` + "`" + `[^` + "`" + `]*` + "`" + `|[^\s"'` + "`" + `;|&]+)`)
+	// CLI credential flags: --password val, --api-key=val, --token "val", etc.
+	promptFlagCredRe = regexp.MustCompile(`(?i)((?:^|\s)--(?:[a-z0-9-]*?(?:pass(?:word|wd)?|secret|token|api-?key|access-?key|private-?key|auth-?token|cred(?:ential)?|cookie)))(=|\s+)("(?:\\.|[^"\\])*"|"(?:\\.|[^"\\])*$|'[^']*'|'[^']*$|[^\s"'` + "`" + `;|&]+)`)
+	// Short credential flags: curl -u/--user user:pw, mysql/mariadb -ppw, redis-cli -a pw.
+	promptShortUserFlagRe = regexp.MustCompile(`(?i)((?:^|\s)(?:--user|-u))(=|\s+)("(?:\\.|[^"\\])*"|'[^']*'|[^\s"'` + "`" + `;|&]+)`)
+	promptMysqlPassFlagRe = regexp.MustCompile(`(?i)(\b(?:mysql(?:dump|admin)?|mariadb)\b[^\n;|&]*?\s-p)("(?:\\.|[^"\\])*"|'[^']*'|[^\s"'` + "`" + `;|&]+)`)
+	promptRedisAuthFlagRe = regexp.MustCompile(`(?i)(\bredis-cli\b[^\n;|&]*?\s-a\s+)("(?:\\.|[^"\\])*"|'[^']*'|[^\s"'` + "`" + `;|&]+)`)
+	// HTTP Authorization and API-key headers (spans newline wraps via \s+).
+	promptAuthHeaderRe = regexp.MustCompile(`(?i)\b(Authorization:\s*(?:Bearer|Basic|Token|Digest|ApiKey|API-Key)\s+|(?:Bearer|Basic)\s+)([^\s"'` + "`" + `;]+)`)
+	promptAPIHeaderRe  = regexp.MustCompile(`(?i)\b((?:X-Api-Key|X-Auth-Token|Api-Key|X-Access-Token|Proxy-Authorization):\s*)([^\s"'` + "`" + `;]+)`)
+	// JSON key-value credential pairs (spans whitespace/newlines).
+	promptJSONCredRe = regexp.MustCompile(`(?i)("(?:[^"\\]*?(?:pass(?:word|wd)?|secret|token|api_?key|access_?key|private_?key|auth(?:_?token|_?key|_?header)?|cred(?:ential)?|cookie)[^"\\]*)"\s*:\s*)("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^\s,}\]]+)`)
+	// URL userinfo: matches user:pass@, :pass@, and colon-less TOKEN@.
+	promptURLCredRe = regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.-]*://)([^\s/@"'` + "`" + `]+)@`)
+	// PEM private key boundaries.
+	promptPEMBeginRe = regexp.MustCompile(`(?i)-----BEGIN\s+[A-Z0-9 ]*PRIVATE KEY-----[\s\S]*$`)
+	promptPEMEndRe   = regexp.MustCompile(`(?i)-----END\s+[A-Z0-9 ]*PRIVATE KEY-----`)
+	// Unparseable credential line fallback check (after structured redaction).
+	promptResidualCredKeyRe = regexp.MustCompile(`(?i)(?:\b(?:PASS(?:WORD|WD)?|SECRET|TOKEN|API_?KEY|ACCESS_?KEY|PRIVATE_?KEY|CRED(?:ENTIAL)?|AUTHORIZATION|X-API-KEY|X-AUTH-TOKEN|BEARER)\b)`)
+	// Clipped first line that looks like a continuation of a secret (long opaque token or unbalanced quote).
+	promptClippedSecretHeadRe = regexp.MustCompile(`^[A-Za-z0-9+/=_-]{24,}(?:["']?)(?:\s|$)`)
+	// Whole-line collapse indicators (anchored so command lines are never dropped).
+	promptCollapseRe = regexp.MustCompile(`(?i)^(?:…|\.\.\.)\s*(?:ctrl\+f\s+to\s+expand|\d+\s+more\s+(?:rows?|lines?))\s*$`)
+	// Numbered option rows (Claude, Codex, agy, Codex MCP) and Grok numbered radio rows.
+	promptNumberedOptionRe = regexp.MustCompile(`^[1-9]\.\s+(?:yes|no|cancel|allow|always|reject|deny|skip|edit|amend|don't|never)\b`)
+	promptGrokOptionRe     = regexp.MustCompile(`^[1-9]\s+\([●○]\)`)
+	// Volatile spinner/elapsed-timer status rows that must not reset open-prompt dedup.
+	promptVolatileStatusRe = regexp.MustCompile(`(?i)^(?:[•·⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏✶✻✽✢*]\s*)?(?:running|working|thinking|waiting|brewing|chugging|processing|executing)(?:…|\.{3})?\s*\(\d+[smh](?:\s*\d+[smh])?(?:\s*[•·|].*)?\)\s*$`)
 )
 
-func redactPromptCredentials(s string) string {
+// redactPromptExcerpt redacts credentials across the joined prompt text so wrapped tokens,
+// multi-line headers, and PEM key bodies are caught. Returns ("", true) when upstream
+// clipping leaves credential context incomplete and the caller should fall back to the
+// fixed placeholder.
+func redactPromptExcerpt(text string, upstreamTruncated bool) (string, bool) {
+	if upstreamTruncated {
+		if promptPEMEndRe.MatchString(text) && !promptPEMBeginRe.MatchString(text) {
+			return "", true
+		}
+		firstLine, _, _ := strings.Cut(text, "\n")
+		if promptClippedSecretHeadRe.MatchString(strings.TrimSpace(firstLine)) {
+			return "", true
+		}
+	}
+	s := promptPEMBeginRe.ReplaceAllString(text, "<redacted private key>")
 	s = promptURLCredRe.ReplaceAllString(s, "${1}<redacted>@")
-	s = promptEnvCredRe.ReplaceAllString(s, "${1}=<redacted>")
-	s = promptBearerRe.ReplaceAllString(s, "${1}<redacted>")
+	s = promptJSONCredRe.ReplaceAllString(s, `${1}"<redacted>"`)
+	s = promptAuthHeaderRe.ReplaceAllString(s, "${1}<redacted>")
+	s = promptAPIHeaderRe.ReplaceAllString(s, "${1}<redacted>")
+	s = promptFlagCredRe.ReplaceAllString(s, "${1}${2}<redacted>")
+	s = promptShortUserFlagRe.ReplaceAllString(s, "${1}${2}<redacted>")
+	s = promptMysqlPassFlagRe.ReplaceAllString(s, "${1}<redacted>")
+	s = promptRedisAuthFlagRe.ReplaceAllString(s, "${1}<redacted>")
+	s = promptEnvCredRe.ReplaceAllString(s, "${1}${2}<redacted>")
 	for _, format := range credentialFormats {
 		s = format.re.ReplaceAllString(s, "<redacted>")
 	}
-	return s
+	// Guard against vendor tokens split mid-token across a UI line wrap.
+	joinedNoBreak := strings.ReplaceAll(s, "\n", "")
+	for _, format := range credentialFormats {
+		if format.re.MatchString(joinedNoBreak) {
+			return "", true
+		}
+	}
+	// Withhold any individual line that still has a credential keyword with an unredacted value.
+	lines := strings.Split(s, "\n")
+	for i, line := range lines {
+		if lineHasUnparsedCredential(line) {
+			lines[i] = "<redacted line>"
+		}
+	}
+	return strings.Join(lines, "\n"), false
+}
+
+func lineHasUnparsedCredential(line string) bool {
+	if strings.Contains(line, "<redacted") {
+		return false
+	}
+	loc := promptResidualCredKeyRe.FindStringIndex(line)
+	if loc == nil {
+		return false
+	}
+	rest := strings.TrimSpace(line[loc[1]:])
+	if rest == "" {
+		return false
+	}
+	if strings.HasPrefix(rest, "=") || strings.HasPrefix(rest, ":") {
+		val := strings.TrimSpace(rest[1:])
+		return val != "" && val != `""` && val != `''`
+	}
+	return false
 }
 
 func formatPermissionPromptSummary(raw string) string {
@@ -832,8 +911,9 @@ func formatPermissionPromptSummary(raw string) string {
 }
 
 // extractPermissionPromptText returns (quotedBoundedBody, fullNormalizedText).
-// The dedup digest uses fullNormalizedText (untruncated), while the inbox alert
-// carries quotedBoundedBody with each line prefixed by "> ".
+// The in-memory dedup digest uses fullNormalizedText (unredacted, untruncated, with volatile
+// timer rows removed), while the inbox alert carries redacted quotedBoundedBody with each
+// line prefixed by "> ".
 func extractPermissionPromptText(raw string, upstreamTruncated bool) (string, string) {
 	cleaned := visibleText(raw)
 	if cleaned == "" {
@@ -865,17 +945,27 @@ func extractPermissionPromptText(raw string, upstreamTruncated bool) (string, st
 			truncated = true
 			continue
 		}
+		if promptVolatileStatusRe.MatchString(s) {
+			continue
+		}
 		if isDialogHeadingLine(s) && len(allLines) == 0 {
 			continue
 		}
-		allLines = append(allLines, redactPromptCredentials(s))
+		allLines = append(allLines, s)
 	}
 	if len(allLines) == 0 {
 		return "", ""
 	}
+	// Compute in-memory dedup text before redaction so distinct prompts do not collide.
 	fullNorm := strings.Join(allLines, "\n")
 
-	displayLines := allLines
+	redacted, fallbackPlaceholder := redactPromptExcerpt(fullNorm, truncated)
+	if fallbackPlaceholder {
+		return "", fullNorm
+	}
+	redactedLines := strings.Split(redacted, "\n")
+
+	displayLines := redactedLines
 	if len(displayLines) > permissionPromptMaxLines {
 		displayLines = displayLines[:permissionPromptMaxLines]
 		truncated = true
@@ -930,13 +1020,18 @@ func isDialogFooterOrOptionLine(line string) bool {
 	if lower == "" || strings.Trim(line, "─━═-_=•·. ") == "" {
 		return true
 	}
+	if promptNumberedOptionRe.MatchString(lower) || promptGrokOptionRe.MatchString(line) {
+		return true
+	}
+	if lower == "run this command?" || lower == "do you want to proceed?" {
+		return true
+	}
 	for _, prefix := range []string{
-		"1. yes", "2. yes", "2. no", "3. no",
-		"1 (", "2 (", "3 (", "(●)", "(○)",
+		"(●)", "(○)",
 		"yes, proceed", "no, reject", "yes, and don't ask",
 		"yes, allow", "allow once", "allow always",
-		"esc to cancel", "esc:scrollback", "enter to confirm", "press enter to confirm",
-		"2/3:select", "tab:next option", "ctrl+f:", "ctrl+c:",
+		"esc to cancel", "esc:scrollback", "enter to confirm", "enter to submit", "press enter to confirm",
+		"↑/↓ navigate", "2/3:select", "tab:next option", "ctrl+f:", "ctrl+c:",
 	} {
 		if strings.HasPrefix(lower, prefix) {
 			return true
@@ -983,7 +1078,7 @@ func classifyClaudePane(raw string) paneObservation {
 			obs.limitDialog = text
 		} else {
 			obs.permissionPrompt = text
-			obs.permissionTruncated = dialogWindowTruncated(screen.lines, dlg.Lines)
+			obs.permissionTruncated = dlg.windowClipped || hasCollapseHint(dlg.Lines)
 		}
 		return obs
 	}
@@ -1010,7 +1105,7 @@ func classifyCodexPane(raw string) paneObservation {
 			obs.limitDialog = text
 		} else {
 			obs.permissionPrompt = text
-			obs.permissionTruncated = dialogWindowTruncated(c.plain, dlg.Lines)
+			obs.permissionTruncated = dlg.windowClipped || hasCollapseHint(dlg.Lines)
 		}
 		return obs
 	}
@@ -1039,7 +1134,7 @@ func classifyAgyPane(raw string) paneObservation {
 			obs.limitDialog = text
 		} else {
 			obs.permissionPrompt = text
-			obs.permissionTruncated = hasCollapseHint(c.plain)
+			obs.permissionTruncated = hasCollapseHint(dlg.dialog.Lines)
 		}
 		return obs
 	}
@@ -1067,7 +1162,7 @@ func classifyGrokPane(raw string) paneObservation {
 			obs.limitDialog = text
 		} else {
 			obs.permissionPrompt = text
-			obs.permissionTruncated = hasCollapseHint(c.plain)
+			obs.permissionTruncated = hasCollapseHint(dlg.dialog.Lines)
 		}
 		return obs
 	}
@@ -1086,30 +1181,8 @@ func classifyGrokPane(raw string) paneObservation {
 
 func hasCollapseHint(lines []string) bool {
 	for _, line := range lines {
-		if promptCollapseRe.MatchString(line) {
+		if promptCollapseRe.MatchString(sanitizePromptLine(line)) {
 			return true
-		}
-	}
-	return false
-}
-
-// dialogWindowTruncated reports whether a parser's fixed 8-line pre-option window
-// clipped non-empty lines directly above the returned dialog lines.
-func dialogWindowTruncated(screenLines, dlgLines []string) bool {
-	if len(dlgLines) == 0 || len(screenLines) == 0 {
-		return false
-	}
-	first := strings.TrimSpace(dlgLines[0])
-	if first == "" {
-		return false
-	}
-	for i := len(screenLines) - 1; i >= 0; i-- {
-		if strings.TrimSpace(screenLines[i]) == first {
-			if i == 0 {
-				return false
-			}
-			prev := strings.TrimSpace(screenLines[i-1])
-			return prev != "" && !isDialogHeadingLine(prev)
 		}
 	}
 	return false
