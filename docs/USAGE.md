@@ -945,8 +945,9 @@ cycle summary), run `koinon cycle-orient --as FAMILY:ID` or call MCP `context_cy
   and name the member's repository as `, repo NAME`)
   or to host-side GitHub PR state, head, and aggregate CI check changes (PR notices use a
   PR-specific header and fixed aggregate check statuses with check names omitted and lazy
-  mergeability excluded; capped daemon-wide at 10 distinct active `(repository, PR)` targets
-  shared across subscribers, with one GitHub fetch per target per tick, idempotent starts, and
+  mergeability excluded; capped daemon-wide at 10 distinct `(repository, PR)` targets
+  shared across active subscribers and unfinished managed-cycle requesters whose targets are
+  retained until pickup or cycle end, with one GitHub fetch per active target per tick, idempotent starts, and
   one deduplicated `pr_error` notice per fetch failure streak, re-armed after a successful
   fetch). Pass optional `kinds` (`--kinds K,...`) on `team start` (`permission_prompt`,
   `limit_or_model_dialog`, `unsent_input`, `unchanged_output`, `member_idle`, `context_limit`)

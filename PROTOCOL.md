@@ -4352,8 +4352,9 @@ unavailable. Private diagnostics exclude raw credentials and message bodies.
   `monitor_subscriptions_reset`. A missing or readable row is refused with
   `monitor_row_not_unreadable` and left unchanged. Start and stop still refuse to replace an
   unreadable row. PR
-  subscriptions are capped daemon-wide at 10 distinct active `(repository, PR)` targets shared
-  across subscribers (one GitHub fetch per target per tick, with idempotent starts) to protect
+  subscriptions are capped daemon-wide at 10 distinct `(repository, PR)` targets shared
+  across active subscribers and unfinished managed-cycle requesters whose subscriptions are
+  retained until pickup or cycle end (one GitHub fetch per active target per tick, with idempotent starts) to protect
   the user's shared GitHub API quota (refused with `pr_monitor_limit` when full). Starting a `"team"` monitor requires a session registered in
   a repository (refused with `no_repository` otherwise). Subscriptions are persisted in
   the daemon store. Restore on daemon start is best effort and does not refuse startup.

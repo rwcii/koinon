@@ -163,6 +163,9 @@ type monitorState struct {
 	// failIdleBound makes the next member_idle bound write fail after its inbox
 	// insert is staged, so the one transaction rolls both back. Tests set it.
 	failIdleBound bool
+	// teamScanAfterPending runs once after the initial pending-cycle query in
+	// teamMonitorRecipients so tests can interleave cycle admission and succession.
+	teamScanAfterPending func()
 	// subscriptionsLoaded is true once teamSubs and prSubs are the reconciled
 	// settings row. A write before that would store the empty maps over monitors
 	// that are still saved.
@@ -477,8 +480,8 @@ type activeSessionLifetime struct {
 	token string
 }
 
-func (s *Store) activeSessionLifetimes(ctx context.Context) (map[Key]activeSessionLifetime, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT family,id,repository,lifetime_token FROM sessions WHERE retired_at=0 AND expires_at>?`, s.now().UnixMilli())
+func activeSessionLifetimesQuery(ctx context.Context, q querier, nowMS int64) (map[Key]activeSessionLifetime, error) {
+	rows, err := q.QueryContext(ctx, `SELECT family,id,repository,lifetime_token FROM sessions WHERE retired_at=0 AND expires_at>?`, nowMS)
 	if err != nil {
 		return nil, err
 	}
@@ -495,8 +498,12 @@ func (s *Store) activeSessionLifetimes(ctx context.Context) (map[Key]activeSessi
 	return out, rows.Err()
 }
 
-func (s *Store) pendingCycleRequesterLifetimes(ctx context.Context) (map[Key]activeSessionLifetime, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT s.family,s.id,s.repository,s.lifetime_token
+func (s *Store) activeSessionLifetimes(ctx context.Context) (map[Key]activeSessionLifetime, error) {
+	return activeSessionLifetimesQuery(ctx, s.db, s.now().UnixMilli())
+}
+
+func pendingCycleRequesterLifetimesQuery(ctx context.Context, q querier) (map[Key]activeSessionLifetime, error) {
+	rows, err := q.QueryContext(ctx, `SELECT s.family,s.id,s.repository,s.lifetime_token
 		FROM context_cycles c
 		JOIN sessions s ON s.family=c.family AND s.id=c.session_id
 		WHERE `+activeCycle)
@@ -514,6 +521,10 @@ func (s *Store) pendingCycleRequesterLifetimes(ctx context.Context) (map[Key]act
 		out[k] = info
 	}
 	return out, rows.Err()
+}
+
+func (s *Store) pendingCycleRequesterLifetimes(ctx context.Context) (map[Key]activeSessionLifetime, error) {
+	return pendingCycleRequesterLifetimesQuery(ctx, s.db)
 }
 
 func (s *Store) pruneMonitorMemoryForSession(k Key, keepRepo, keepToken string, dropAll bool) {
@@ -1061,20 +1072,16 @@ func (s *Store) monitorListFor(caller Key) MonitorResult {
 }
 
 func (s *Store) teamMonitorRecipients(ctx context.Context, _ string) []Key {
-	type teamCandidate struct {
-		key   teamMonitorKey
-		token string
-	}
 	s.monitor.mu.Lock()
-	var subs []teamCandidate
+	var subs []teamMonitorCandidate
 	for k, sub := range s.monitor.teamSubs {
-		subs = append(subs, teamCandidate{key: k, token: sub.token})
+		subs = append(subs, teamMonitorCandidate{key: k, token: sub.token})
 	}
 	s.monitor.mu.Unlock()
 	if len(subs) == 0 {
 		return nil
 	}
-	slices.SortFunc(subs, func(a, b teamCandidate) int {
+	slices.SortFunc(subs, func(a, b teamMonitorCandidate) int {
 		if a.key.subscriber.Family != b.key.subscriber.Family {
 			return strings.Compare(a.key.subscriber.Family, b.key.subscriber.Family)
 		}
@@ -1085,8 +1092,11 @@ func (s *Store) teamMonitorRecipients(ctx context.Context, _ string) []Key {
 	})
 	nowMS := s.now().UnixMilli()
 	pending, pendingErr := s.pendingCycleRequesterLifetimes(ctx)
+	if hook := s.monitor.teamScanAfterPending; hook != nil {
+		hook()
+	}
 	var active []Key
-	var stale []teamCandidate
+	var stale []teamMonitorCandidate
 	seen := make(map[Key]struct{}, len(subs))
 	for _, cand := range subs {
 		session, err := scanSession(s.db.QueryRowContext(ctx, sessionQuery+` WHERE s.family=? AND s.id=?`, cand.key.subscriber.Family, cand.key.subscriber.ID), nowMS)
@@ -1110,26 +1120,81 @@ func (s *Store) teamMonitorRecipients(ctx context.Context, _ string) []Key {
 		}
 	}
 	if len(stale) > 0 {
-		s.monitor.mu.Lock()
+		s.pruneStaleTeamMonitors(ctx, stale)
+	}
+	return active
+}
+
+type teamMonitorCandidate struct {
+	key   teamMonitorKey
+	token string
+}
+
+func (s *Store) pruneStaleTeamMonitors(ctx context.Context, stale []teamMonitorCandidate) {
+	s.monitor.mu.Lock()
+	defer s.monitor.mu.Unlock()
+	filter := func(activeNow, pendingNow map[Key]activeSessionLifetime) (map[teamMonitorKey]teamSub, bool) {
 		nextTeam := make(map[teamMonitorKey]teamSub, len(s.monitor.teamSubs))
 		for k, sub := range s.monitor.teamSubs {
 			nextTeam[k] = sub
 		}
 		removed := false
 		for _, cand := range stale {
-			if cur, exists := nextTeam[cand.key]; exists && cur.token == cand.token {
-				delete(nextTeam, cand.key)
-				removed = true
+			cur, exists := nextTeam[cand.key]
+			if !exists || cur.token != cand.token {
+				continue
 			}
-		}
-		if removed {
-			if err := s.writeMonitorSubscriptionsLocked(ctx, s.snapshotLocked(nextTeam, s.monitor.prSubs)); err == nil {
-				s.monitor.teamSubs = nextTeam
+			if info, ok := activeNow[cand.key.subscriber]; ok && info.repo == cand.key.repo && info.token != "" && info.token == cand.token {
+				continue
 			}
+			if info, ok := pendingNow[cand.key.subscriber]; ok && info.repo == cand.key.repo && info.token != "" && info.token == cand.token {
+				continue
+			}
+			delete(nextTeam, cand.key)
+			removed = true
 		}
-		s.monitor.mu.Unlock()
+		return nextTeam, removed
 	}
-	return active
+	if s.monitor.subscriptionsLoaded {
+		tx, err := s.begin(noAudit(ctx), ordinary)
+		if err != nil {
+			return
+		}
+		defer tx.Rollback()
+		nowMS := s.now().UnixMilli()
+		activeNow, err := activeSessionLifetimesQuery(ctx, tx, nowMS)
+		if err != nil {
+			return
+		}
+		pendingNow, err := pendingCycleRequesterLifetimesQuery(ctx, tx)
+		if err != nil {
+			return
+		}
+		nextTeam, removed := filter(activeNow, pendingNow)
+		if !removed {
+			return
+		}
+		if err := writeMonitorSetting(ctx, tx, s.snapshotLocked(nextTeam, s.monitor.prSubs), nowMS); err != nil {
+			_ = tx.fail(err)
+			return
+		}
+		if err := tx.Commit(); err != nil {
+			return
+		}
+		s.monitor.teamSubs = nextTeam
+		return
+	}
+	activeNow, err := s.activeSessionLifetimes(ctx)
+	if err != nil {
+		return
+	}
+	pendingNow, err := s.pendingCycleRequesterLifetimes(ctx)
+	if err != nil {
+		return
+	}
+	if nextTeam, removed := filter(activeNow, pendingNow); removed {
+		s.monitor.teamSubs = nextTeam
+	}
 }
 
 // resetMonitorSubscriptionsLocked replaces an unreadable monitor.subscriptions.v1 row
@@ -1708,20 +1773,16 @@ func (s *Store) githubMonitorStep(ctx context.Context) {
 		snap prSnapshot
 		err  error
 	}
-	type stalePR struct {
-		key prMonitorKey
-		sub *prMonitorSub
-	}
 	fetched := make(map[prTarget]fetchOutcome)
 	now := s.now()
-	var stale []stalePR
+	var stale []stalePRMonitor
 	for k, sub := range subscriptions {
 		info, ok := active[k.subscriber]
 		if !ok || info.token == "" || sub.lifetimeToken == "" || sub.lifetimeToken != info.token {
 			if p, isPending := pending[k.subscriber]; isPending && p.token != "" && sub.lifetimeToken == p.token {
 				continue
 			}
-			stale = append(stale, stalePR{key: k, sub: sub})
+			stale = append(stale, stalePRMonitor{key: k, sub: sub})
 			continue
 		}
 		target := prTarget{repo: k.repo, pr: k.pr}
@@ -1738,24 +1799,78 @@ func (s *Store) githubMonitorStep(ctx context.Context) {
 		s.deliverPRUpdates(ctx, now, k, sub, outcome.snap)
 	}
 	if len(stale) > 0 {
-		s.monitor.mu.Lock()
+		s.pruneStalePRMonitors(ctx, stale)
+	}
+}
+
+type stalePRMonitor struct {
+	key prMonitorKey
+	sub *prMonitorSub
+}
+
+func (s *Store) pruneStalePRMonitors(ctx context.Context, stale []stalePRMonitor) {
+	s.monitor.mu.Lock()
+	defer s.monitor.mu.Unlock()
+	filter := func(activeNow, pendingNow map[Key]activeSessionLifetime) (map[prMonitorKey]*prMonitorSub, bool) {
 		nextPRs := make(map[prMonitorKey]*prMonitorSub, len(s.monitor.prSubs))
 		for k, sub := range s.monitor.prSubs {
 			nextPRs[k] = sub
 		}
 		removed := false
 		for _, item := range stale {
-			if nextPRs[item.key] == item.sub {
-				delete(nextPRs, item.key)
-				removed = true
+			if nextPRs[item.key] != item.sub {
+				continue
 			}
-		}
-		if removed {
-			if err := s.writeMonitorSubscriptionsLocked(ctx, s.snapshotLocked(s.monitor.teamSubs, nextPRs)); err == nil {
-				s.monitor.prSubs = nextPRs
+			if info, ok := activeNow[item.key.subscriber]; ok && info.token != "" && info.token == item.sub.lifetimeToken {
+				continue
 			}
+			if info, ok := pendingNow[item.key.subscriber]; ok && info.token != "" && info.token == item.sub.lifetimeToken {
+				continue
+			}
+			delete(nextPRs, item.key)
+			removed = true
 		}
-		s.monitor.mu.Unlock()
+		return nextPRs, removed
+	}
+	if s.monitor.subscriptionsLoaded {
+		tx, err := s.begin(noAudit(ctx), ordinary)
+		if err != nil {
+			return
+		}
+		defer tx.Rollback()
+		nowMS := s.now().UnixMilli()
+		activeNow, err := activeSessionLifetimesQuery(ctx, tx, nowMS)
+		if err != nil {
+			return
+		}
+		pendingNow, err := pendingCycleRequesterLifetimesQuery(ctx, tx)
+		if err != nil {
+			return
+		}
+		nextPRs, removed := filter(activeNow, pendingNow)
+		if !removed {
+			return
+		}
+		if err := writeMonitorSetting(ctx, tx, s.snapshotLocked(s.monitor.teamSubs, nextPRs), nowMS); err != nil {
+			_ = tx.fail(err)
+			return
+		}
+		if err := tx.Commit(); err != nil {
+			return
+		}
+		s.monitor.prSubs = nextPRs
+		return
+	}
+	activeNow, err := s.activeSessionLifetimes(ctx)
+	if err != nil {
+		return
+	}
+	pendingNow, err := s.pendingCycleRequesterLifetimes(ctx)
+	if err != nil {
+		return
+	}
+	if nextPRs, removed := filter(activeNow, pendingNow); removed {
+		s.monitor.prSubs = nextPRs
 	}
 }
 

@@ -546,3 +546,67 @@ func TestMonitorPRFetchInFlightDuringSuccessionDoesNotPrune(t *testing.T) {
 		t.Fatalf("expected PR subscription to survive in-flight terminal fetch during succession; got %+v", got.PRs)
 	}
 }
+
+func TestMonitorTeamPruneFencesPendingCycleAdmittedMidScan(t *testing.T) {
+	ctx := context.Background()
+	f := newCycleFixture(t)
+
+	peer := join(t, f.s, "codex", "synthetic-peer-midscan", f.repo)
+	watchedLabel := peer.Name
+	if peer.Address != "" {
+		watchedLabel = peer.Address
+	}
+
+	if _, err := f.s.MonitorManage(ctx, MonitorRequest{
+		Caller:  f.k,
+		Action:  "start",
+		Kind:    "team",
+		Members: []string{watchedLabel},
+		Kinds:   []string{paneAlertPermission},
+	}); err != nil {
+		t.Fatalf("team start: %v", err)
+	}
+
+	var v *CycleView
+	var name string
+	var successor Key
+	hooked := false
+	f.s.monitor.teamScanAfterPending = func() {
+		if hooked {
+			return
+		}
+		hooked = true
+		f.observe(t, f.k, 800, "synthetic-epoch-1")
+		v = f.status(t, f.k)
+		if v == nil || v.State != cycleWaitingReady {
+			t.Fatalf("admit: %+v", v)
+		}
+		name = f.handoff(t, "claude", "2026-12-11-074000.md", "synthetic handoff")
+		if _, err := f.s.ContextCycleReady(ctx, f.k, "synthetic-epoch-1", v.ID, v.Revision, name); err != nil {
+			t.Fatalf("ready: %v", err)
+		}
+		f.step(t)
+		f.step(t)
+		f.step(t)
+		v = f.status(t, f.k)
+		if v == nil || v.State != cycleWaitingPickup {
+			t.Fatalf("waiting_pickup: %+v", v)
+		}
+		successor = registerRealCycleSuccessor(t, f, "synthetic-epoch-2")
+	}
+
+	if recips := f.s.teamMonitorRecipients(ctx, f.session.Repository); len(recips) != 0 {
+		t.Fatalf("retired requester must not receive alerts: %+v", recips)
+	}
+
+	if _, err := f.s.ContextCyclePickup(ctx, successor, "synthetic-epoch-2", v.ID, v.Revision, name, PickupResumeNextTurn, "restored"); err != nil {
+		t.Fatalf("ContextCyclePickup: %v", err)
+	}
+	got, err := f.s.MonitorManage(ctx, MonitorRequest{Caller: successor, Action: "list"})
+	if err != nil {
+		t.Fatalf("successor list: %v", err)
+	}
+	if !slices.Equal(got.TeamRepositories, []string{f.session.Repository}) || !slices.Equal(got.TeamKinds, []string{paneAlertPermission}) {
+		t.Fatalf("expected team subscription to survive mid-scan cycle admission and succession; got %+v", got)
+	}
+}
