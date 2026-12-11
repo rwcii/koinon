@@ -1,0 +1,71 @@
+---
+pdr: "012"
+title: "Teams and Sprint Board"
+status: accepted
+created: "2026-12-11"
+updated: "2026-12-11"
+authors:
+  - "Robert Capps"
+reviewers: []
+supersedes: ""
+superseded_by: ""
+related_adrs:
+  - "001"
+  - "002"
+related_pdrs:
+  - "004"
+  - "007"
+tags:
+  - ux
+  - dashboard
+---
+
+# PDR 012: Teams and Sprint Board
+
+**Date:** 2026-12-11
+
+**Status:** Accepted
+
+**Authors:** Robert Capps
+
+## Executive Summary
+
+This record decides how Koinon's console UI visualizes repository teams, their live member
+rosters, a 5-column Sprint Kanban board, and committed Markdown sprint documents under
+`docs/sprints/` (#990). The view is read-only, reuses Koinon's existing session, work-item
+(PDR 004), and decision-board (PDR 007) state, and replaces manually maintained static HTML
+sprint boards.
+
+---
+
+## 1. Decision 1: Read-only Teams console view, Sprint Kanban board, and Git-tracked Sprint Explorer (#990)
+
+### Decision
+
+The Koinon console UI includes a read-only **Teams** view (`/dashboard/teams`) that lists teams
+as labeled repository cohorts, drills into an individual team's live roster and 5-column Sprint
+Kanban board (**Needs decision**, **In progress**, **Next**, **Later**, **Done**), and renders
+committed Markdown sprint documents from the repository's `docs/sprints/` tree.
+
+- **Status:** In force.
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-11 (decision board; initial request 2026-12-08 in #990 and terminal priority 2026-12-11).
+- **Context:** On 2026-12-08 (#990), Robert Capps requested: *"I'd like to be able to visualize the teams and sprints in the Koinon console UI, i.e., sprint plans, chunks, artifacts, and then have a kanban type board that shows the chunks planned, in progress, done, etc."* and clarified navigation: *"so we'd have a team section, in teams we can look at individual teams defined, and then be able to see what each team is working on, and its status."* On 2026-12-11 (terminal), Robert Capps prioritized shipping it next: *"let's get it in right after this. A Claude session has been manually creating one for a project and it's awful. I want to be able to shut that session down, but it remains for this purpose only."* Options were a v1 Teams view combining repository cohorts, live Koinon work/decision state, and committed `docs/sprints/` Markdown, or a work-items-only Kanban without reading `docs/sprints/`.
+- **Decision:** On 2026-12-11 (decision board), Robert Capps's verdict was `"approved"` (with no note) on the recommendation: *"Approve `#990` on `feat/990-teams-sprint-dashboard` -> `develop` right after `#1014` merges: a `Teams` console view with repository-cohort teams, 5-column Kanban board, and read-only Git-tracked sprint explorer."*
+- **Reason and scope:** Replaces manual static HTML sprint boards with a live, auto-refreshing console view inside Koinon. Scope is the read-only `/dashboard/teams` route and its supporting templates and assets.
+- **Agents' design (#990):**
+  - **Team cohorts:** v1 groups teams by registered repository (repositories on record in sessions, memory stores, waiting decisions, or unexpired work items); multi-team manifests, live GitHub PR/CI status, write actions, and non-Markdown artifacts are deferred.
+  - **Committed Git reads:** Each detail render pins one immutable commit from a selectable local branch (`refs/heads/*`, defaulting `develop` -> `main` -> `HEAD`) and serves only committed regular UTF-8 `.md` blobs under `docs/sprints/`, skipping symlinks, submodules, and untracked files. Unregistered repositories, invalid refs, missing sprints, symlinks, and untracked files return HTTP 400; detail-view Git or UTF-8 faults fail with HTTP 500 (`dashboard_view_failed`), while index sprint previews degrade to `—`.
+  - **Kanban correlation and columns:** Live work items attach to a sprint chunk only when a single unique `<sprint>/<NN>` token appears in the work title; bare or ambiguous work stays standalone. Columns place waiting decisions and `blocked` work in **Needs decision**, `active` work in **In progress**, `open` and `reported` (`in review`) work in **Next**, unmapped chunks in **Later**, and `completed` work or explicitly verified chunks in **Done** (`withdrawn` work is hidden). Card **Owner** shows only the current live claim; unowned proposals show under **Proposed**. Horizontal Kanban scroll is preserved across automatic fragment refreshes.
+  - **Fail-closed tracked completion:** A chunk without live `completed` work is marked **Done** only when explicit passing evidence appears in untruncated `sprint.md` or `verification.md` and no non-passing status entry or read/truncation fault blocks it.
+
+### Alternatives Considered
+
+| Alternative | Description | Why Rejected |
+| ----------- | ----------- | ------------ |
+| Work-items-only Kanban | Show only SQLite `work_items` without reading `docs/sprints/` | Omits sprint plans, chunk tables, and tracked sprint documents requested in #990 |
+| `os.OpenRoot` worktree reads | Read `docs/sprints/` directly from the working tree | Follows in-root symlinks and exposes untracked files; Git blob reads guarantee committed regular files only |
+
+### Rationale
+
+Giving the maintainer a read-only **Teams** view directly in the existing Koinon console (local and remote) eliminates keeping a dedicated agent session running solely to hand-build static HTML sprint boards, while reusing Koinon's existing session, work-item, and decision-board state without adding a new database table or daemon write path.

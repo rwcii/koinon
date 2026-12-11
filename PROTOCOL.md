@@ -3564,8 +3564,8 @@ from elsewhere. Peer message bodies appear here, escaped, and nowhere else outsi
   `HEAD` and pinned to one commit SHA per render; `sprint=DIR` and `doc=RELPATH` select a sprint and
   UTF-8 `.md` blob up to 64 KiB, refusing unregistered repos, invalid refs, symlinks, and untracked
   files with 400 and failing detail-view Git/UTF-8 faults with 500 + `dashboard_view_failed` (index
-  sprint previews degrade to `—` on Git error or timeout); #990, PDR 007
-  Decision 6), `sessions` (100 per page, with the counts of active, expired and retired
+  sprint previews degrade to `—` on Git error or timeout); #990, PDR 012
+  Decision 1), `sessions` (100 per page, with the counts of active, expired and retired
   sessions; names, family, repository and working directory, state and times, the
   observations below with their source and time, and the live claims held under the session
   key `FAMILY:ID`; `q=TEXT`, at most 256 bytes, lists only the sessions whose peer name,

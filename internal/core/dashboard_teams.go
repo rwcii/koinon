@@ -927,18 +927,22 @@ func isKeyWordChar(b byte) bool {
 var (
 	chunkLinkRe                   = regexp.MustCompile(`^\[([^\]]+)\]\(([^)]+)\)$`)
 	chunkLeadingNumRe             = regexp.MustCompile(`^(\d{2,3})\b(?:\s*[:.-]?\s*(.*))?$`)
-	verifyInlineChunkColonRe      = regexp.MustCompile(`(?i)^(?:[-*+]\s+)?chunks?\s+(.+?)\s*[:—]\s*(.+)$`)
-	verifyInlineChunkSpacedDashRe = regexp.MustCompile(`(?i)^(?:[-*+]\s+)?chunks?\s+(.+?)\s+-\s+(.+)$`)
-	verifyInlineChunkTightDashRe  = regexp.MustCompile(`(?i)^(?:[-*+]\s+)?chunks?\s+(\d{2,3})\s*-\s*([^\d].*)$`)
-	verifyHeadingChunkRe          = regexp.MustCompile(`(?i)^(#{1,6})[ \t]+chunks?\s+(.+)$`)
+	verifyListPrefixRe            = regexp.MustCompile(`(?i)^(?:[-*+]\s+|\d+[.)]\s+)?(?:\[[ xX]\]\s+)?`)
+	verifyInlineChunkColonRe      = regexp.MustCompile(`(?i)^[*_\x60]*chunks?\s+(.+?)[*_\x60]*\s*[:—][*_\x60]*\s*(.+)$`)
+	verifyInlineChunkSpacedDashRe = regexp.MustCompile(`(?i)^[*_\x60]*chunks?\s+(.+?)[*_\x60]*\s+-\s+[*_\x60]*(.+)$`)
+	verifyInlineChunkTightDashRe  = regexp.MustCompile(`(?i)^[*_\x60]*chunks?\s+(\d{2,3})[*_\x60]*\s*-\s*[*_\x60]*([^\d].*)$`)
+	verifyHeadingChunkRe          = regexp.MustCompile(`(?i)^(#{1,6})[ \t]+[*_\x60]*chunks?\s+(.+)$`)
+	verifyHeadingSepRe            = regexp.MustCompile(`^(?:\s*[:—]\s*|\s+-\s+)`)
+	verifyHeadingNonPassRe        = regexp.MustCompile(`(?i)^(?:fail(?:ed|ure|ing)?|blocked|pending|incomplete|open|rejected|in[- ]progress|not[- ]done|wip|todo|skipped|cancelled|canceled|error|broken|reopened|partial|unverified|needs[- ].+)(?:\b.*)?$`)
 	verifyLeadingChunksPrefixRe   = regexp.MustCompile(`(?i)^chunks?\s+`)
+	verifyIssueRefRe              = regexp.MustCompile(`#\d+`)
 	verifyChunkRangeRe            = regexp.MustCompile(`^(\d{2,3})\s*[-–—]\s*(\d{2,3})$`)
 	verifyChunkOnlyRe             = regexp.MustCompile(`^(\d{2,3})$`)
 	verifyChunkTokenRe            = regexp.MustCompile(`\b(\d{2,3})\b`)
 	verifyAndSepRe                = regexp.MustCompile(`(?i)\band\b`)
 	verifyLeadingChunkTokenRe     = regexp.MustCompile(`(?i)^(?:chunks?\s+)?(\d{2,3})(?:\s*[-–—]\s*(\d{2,3}))?\b`)
 	verifyHeadingConnRe           = regexp.MustCompile(`(?i)^(?:\s*[,;&/]\s*|\s+and\s+)`)
-	verifyStatusLineRe            = regexp.MustCompile(`(?i)^(?:[-*+]\s+)?[*_\x60]*(?:status|verdict|result)[*_\x60]*\s*[:—-]\s*[*_\x60]*(.+)$`)
+	verifyStatusLineRe            = regexp.MustCompile(`(?i)^(?:[-*+]\s+|\d+[.)]\s+)?(?:\[[ xX]\]\s+)?[*_\x60]*(?:status|verdict|result)[*_\x60]*\s*[:—-]\s*[*_\x60]*(.+)$`)
 	verifyExactPassRe             = regexp.MustCompile(`(?i)^(?:passed|pass|verified|merged|done|complete|completed|shipped)[.!]?$`)
 )
 
@@ -1112,7 +1116,8 @@ func parseChunkTokens(expr string) []string {
 	if m := verifyChunkOnlyRe.FindStringSubmatch(item); m != nil {
 		return []string{m[1]}
 	}
-	matches := verifyChunkTokenRe.FindAllStringSubmatch(item, -1)
+	cleaned := verifyIssueRefRe.ReplaceAllString(item, "")
+	matches := verifyChunkTokenRe.FindAllStringSubmatch(cleaned, -1)
 	if len(matches) == 0 {
 		return nil
 	}
@@ -1123,11 +1128,11 @@ func parseChunkTokens(expr string) []string {
 	return out
 }
 
-func parseVerificationHeadingChunks(rest string) []string {
+func parseVerificationHeadingChunks(rest string) ([]string, string) {
 	s := strings.TrimSpace(rest)
 	m := verifyLeadingChunkTokenRe.FindStringSubmatchIndex(s)
 	if m == nil {
-		return nil
+		return nil, ""
 	}
 	var ids []string
 	appendMatch := func(src string, idx []int) {
@@ -1153,12 +1158,13 @@ func parseVerificationHeadingChunks(rest string) []string {
 		appendMatch(next, nm)
 		s = next[nm[1]:]
 	}
-	return ids
+	return ids, strings.TrimLeft(s, "*_`")
 }
 
 func matchVerifyInlineChunk(line string) (chunkExpr, status string, ok bool) {
+	stripped := strings.TrimSpace(verifyListPrefixRe.ReplaceAllString(line, ""))
 	for _, re := range []*regexp.Regexp{verifyInlineChunkColonRe, verifyInlineChunkSpacedDashRe, verifyInlineChunkTightDashRe} {
-		if m := re.FindStringSubmatch(line); m != nil {
+		if m := re.FindStringSubmatch(stripped); m != nil {
 			return m[1], m[2], true
 		}
 	}
@@ -1285,9 +1291,15 @@ func parseVerifiedChunks(ctx context.Context, verificationText, selectedSprint s
 			}
 			if level <= 6 && (level == len(line) || line[level] == ' ' || line[level] == '\t') {
 				if m := verifyHeadingChunkRe.FindStringSubmatch(line); m != nil {
-					if ids := parseVerificationHeadingChunks(m[2]); len(ids) > 0 {
+					if ids, trailing := parseVerificationHeadingChunks(m[2]); len(ids) > 0 {
 						currentChunks = ids
 						currentChunkLevel = len(m[1])
+						if sep := verifyHeadingSepRe.FindStringIndex(trailing); sep != nil {
+							statusText := strings.TrimSpace(strings.Trim(strings.TrimSpace(trailing[sep[1]:]), "*_`"))
+							if verifyExactPassRe.MatchString(statusText) || verifyHeadingNonPassRe.MatchString(statusText) {
+								recordRow(ids, false, statusText)
+							}
+						}
 					} else if level <= currentChunkLevel {
 						currentChunks = nil
 						currentChunkLevel = 0

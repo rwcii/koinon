@@ -529,6 +529,29 @@ func TestDashboardTeamsMultiChunkVerificationFailClosed(t *testing.T) {
 	if chunkHasTrackedCompletion(sprintChunkSpec{ID: "04"}, pTop, bTop) {
 		t.Fatal("top-level non-passing Status line outside a Chunk heading must block tracked Done for all chunks")
 	}
+	// Emphasized, numbered, checkbox, and heading-inline status forms must all block tracked Done.
+	markdownForms := strings.Join([]string{
+		"- **Chunk 01:** Failed",
+		"**Chunk 02**: failed",
+		"1. Chunk 03: failed",
+		"- [ ] Chunk 04: failed",
+		"### Chunk 05: Failed",
+	}, "\n")
+	pMD, bMD := parseVerifiedChunks(ctx, markdownForms, sprint)
+	for _, id := range []string{"01", "02", "03", "04", "05"} {
+		if chunkHasTrackedCompletion(sprintChunkSpec{ID: id, StatusCol: "Done"}, pMD, bMD) {
+			t.Fatalf("chunk %s: Markdown failure form must block tracked Done", id)
+		}
+	}
+	// Issue numbers like (#12) in a chunk cell or inline label must not mark chunk 12 Done.
+	issueRefMD := "| Chunk | Check | Result |\n| --- | --- | --- |\n| 2026-12-11-demo/05 (#12) | Linux | Passed |\n- Chunk 06 (#13): passed\n"
+	pIss, bIss := parseVerifiedChunks(ctx, issueRefMD, sprint)
+	if !chunkHasTrackedCompletion(sprintChunkSpec{ID: "05"}, pIss, bIss) || !chunkHasTrackedCompletion(sprintChunkSpec{ID: "06"}, pIss, bIss) {
+		t.Fatal("expected chunks 05 and 06 to pass")
+	}
+	if chunkHasTrackedCompletion(sprintChunkSpec{ID: "12"}, pIss, bIss) || chunkHasTrackedCompletion(sprintChunkSpec{ID: "13"}, pIss, bIss) {
+		t.Fatal("issue numbers (#12, #13) must not mark chunks 12 or 13 Done")
+	}
 }
 
 func TestDashboardTeamsTruncatedGitMetadataFailsClosed(t *testing.T) {
