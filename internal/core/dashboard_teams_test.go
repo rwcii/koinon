@@ -587,6 +587,25 @@ func TestDashboardTeamsMultiChunkVerificationFailClosed(t *testing.T) {
 	if chunkHasTrackedCompletion(sprintChunkSpec{ID: "05"}, pPipe, bPipe) {
 		t.Fatal("pipeless failing verification table must block tracked Done")
 	}
+	// Emphasized and plural table headers and parenthetical chunk headings must still block Done.
+	headerAndParen := strings.Join([]string{
+		"- Chunk 05: passed",
+		"- Chunk 06: passed",
+		"- Chunk 07: passed",
+		"",
+		"| **Chunks** | **Results** |",
+		"| --- | --- |",
+		"| 05 | Failed |",
+		"",
+		"### Chunk 06 (macOS): Failed",
+		"### Chunk 07 (#12): Failed",
+	}, "\n")
+	pHP, bHP := parseVerifiedChunks(ctx, headerAndParen, sprint)
+	for _, id := range []string{"05", "06", "07"} {
+		if chunkHasTrackedCompletion(sprintChunkSpec{ID: id}, pHP, bHP) {
+			t.Fatalf("chunk %s: emphasized/plural header or parenthetical heading must block tracked Done", id)
+		}
+	}
 }
 
 func TestDashboardTeamsTruncatedGitMetadataFailsClosed(t *testing.T) {

@@ -968,7 +968,7 @@ var (
 	verifyInlineChunkSpacedDashRe = regexp.MustCompile(`(?i)^[*_\x60]*chunks?\s+(.+?)[*_\x60]*\s+-\s+[*_\x60]*(.+)$`)
 	verifyInlineChunkTightDashRe  = regexp.MustCompile(`(?i)^[*_\x60]*chunks?\s+(\d{2,3})[*_\x60]*\s*-\s*[*_\x60]*([^\d].*)$`)
 	verifyHeadingChunkRe          = regexp.MustCompile(`(?i)^(#{1,6})[ \t]+[*_\x60]*chunks?\s+(.+)$`)
-	verifyHeadingSepRe            = regexp.MustCompile(`^(?:\s*[:—]\s*|\s+-\s+)`)
+	verifyHeadingSepRe            = regexp.MustCompile(`(?::|—|\s+-\s+)`)
 	verifyHeadingNonPassRe        = regexp.MustCompile(`(?i)^(?:fail(?:ed|ure|ing)?|blocked|pending|incomplete|open|rejected|in[- ]progress|not[- ]done|not\s+\w+|did\s+not\s+\w+|regressed|reverted|wip|todo|skipped|cancelled|canceled|error|broken|reopened|partial|unverified|needs[- ]\w+)(?:\b.*)?$`)
 	verifyHeadingPassPrefixRe     = regexp.MustCompile(`(?i)^(?:passed|pass|verified|merged|done|complete|completed|shipped)\b`)
 	verifyLeadingChunksPrefixRe   = regexp.MustCompile(`(?i)^chunks?\s+`)
@@ -1010,8 +1010,8 @@ func parseSprintChunkTable(ctx context.Context, md string, blobs map[string]spri
 		}
 		chunkCol, outcomeCol, issuesCol, depCol, statusCol := -1, -1, -1, -1, -1
 		for idx, h := range headers {
-			switch strings.ToLower(strings.TrimSpace(h)) {
-			case "chunk":
+			switch strings.ToLower(strings.TrimSpace(strings.Trim(strings.TrimSpace(h), "*_`"))) {
+			case "chunk", "chunks":
 				chunkCol = idx
 			case "complete outcome", "outcome", "summary", "goal":
 				outcomeCol = idx
@@ -1019,7 +1019,7 @@ func parseSprintChunkTable(ctx context.Context, md string, blobs map[string]spri
 				issuesCol = idx
 			case "depends on", "dependencies", "after":
 				depCol = idx
-			case "status":
+			case "status", "statuses":
 				statusCol = idx
 			}
 		}
@@ -1355,10 +1355,10 @@ func parseVerifiedChunks(ctx context.Context, verificationText, selectedSprint s
 				if len(cells) >= 2 && len(sep) == len(cells) && isMarkdownSepRow(sep) {
 					tableChunkCol, tableStatusCols = -1, nil
 					for idx, h := range cells {
-						switch strings.ToLower(strings.TrimSpace(h)) {
-						case "chunk":
+						switch strings.ToLower(strings.TrimSpace(strings.Trim(strings.TrimSpace(h), "*_`"))) {
+						case "chunk", "chunks":
 							tableChunkCol = idx
-						case "result", "status", "verdict":
+						case "result", "results", "status", "statuses", "verdict", "verdicts":
 							tableStatusCols = append(tableStatusCols, idx)
 						}
 					}
