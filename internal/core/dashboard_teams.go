@@ -972,10 +972,10 @@ var (
 	verifyChunkOnlyRe             = regexp.MustCompile(`^(\d{2,3})$`)
 	verifyParenNoteRe             = regexp.MustCompile(`^\([^)]*\)$`)
 	verifyAndSepRe                = regexp.MustCompile(`(?i)\band\b`)
-	verifyLeadingChunkTokenRe     = regexp.MustCompile(`(?i)^(?:chunks?\s+)?(\d{2,3})(?:[-–](\d{2,3}))?\b`)
+	verifyLeadingChunkTokenRe     = regexp.MustCompile(`(?i)^(?:chunks?\s+)?(\d{2,3})(?:(?:[-–]|\s+(?:to|through)\s+)(\d{2,3}))?\b`)
 	verifyHeadingConnRe           = regexp.MustCompile(`(?i)^(?:\s*[,;&/+]\s*|\s+and\s+)`)
 	verifyStatusLineRe            = regexp.MustCompile(`(?i)^(?:>\s*)*(?:[-*+]\s+|\d+[.)]\s+)?(?:\[[ xX]\]\s+)?[*_\x60]*(?:[^:—–\n]{0,40}\b)?(?:status|verdict|result)(?:\s*\([^)\n]{1,40}\))?[*_\x60]*\s*[:—–-]\s*[*_\x60]*(.+)$`)
-	verifyAnyChunkTokenRe         = regexp.MustCompile(`(?i)\bchunks?\s+(\d{2,3})(?:[-–](\d{2,3}))?\b`)
+	verifyAnyChunkTokenRe         = regexp.MustCompile(`(?i)\bchunks?\s+(\d{2,3})(?:(?:[-–]|\s+(?:to|through)\s+)(\d{2,3}))?\b`)
 	verifyFailureWordRe           = regexp.MustCompile(`(?i)\b(?:fail(?:ed|s|ure|ing)?|blocked|pending|incomplete|rejected|in[- ]progress|not[- ]done|not\s+(?:passed|verified|done|complete|completed|merged)|did\s+not\s+pass|regressed|reverted|skipped|broken|reopened|unverified|flaky|crashes?|timed?\s+out)\b`)
 	verifyExactPassRe             = regexp.MustCompile(`(?i)^(?:passed|pass|verified|merged|done|complete|completed|shipped)[.!]?$`)
 )
@@ -1476,6 +1476,29 @@ func parseVerifiedChunks(ctx context.Context, verificationText, selectedSprint s
 				for _, col := range tableStatusCols {
 					if col < len(cells) {
 						recordRow(rowIDs, rowUnparsed, cells[col])
+					}
+				}
+				continue
+			} else if tableChunkCol >= 0 {
+				var rowIDs []string
+				rowUnparsed := false
+				if tableChunkCol < len(cells) {
+					rowIDs, rowUnparsed = parseVerificationChunkCell(cells[tableChunkCol], selectedSprint)
+				} else {
+					rowUnparsed = true
+				}
+				for idx, cell := range cells {
+					if idx == tableChunkCol {
+						continue
+					}
+					if verifyFailureWordRe.MatchString(cell) {
+						if len(rowIDs) == 0 || rowUnparsed {
+							blocked["*"] = true
+						} else {
+							for _, id := range rowIDs {
+								blocked[id] = true
+							}
+						}
 					}
 				}
 				continue

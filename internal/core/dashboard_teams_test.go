@@ -730,6 +730,46 @@ func TestDashboardTeamsMultiChunkVerificationFailClosed(t *testing.T) {
 			t.Fatalf("chunk %s: word range, plus list, or mid-line prose failure must block tracked Done", id)
 		}
 	}
+	// Heading word ranges ("to"/"through") and statusless chunk matrices must also fail closed.
+	headingRangeMD := strings.Join([]string{
+		"- Chunk 04: passed",
+		"- Chunk 05: passed",
+		"- Chunk 06: passed",
+		"- Chunk 07: passed",
+		"- Chunk 08: passed",
+		"- Chunk 09: passed",
+		"- Chunk 10: passed",
+		"- Chunk 11: passed",
+		"### Chunks 04 to 06",
+		"Status: Failed",
+		"### Chunks 07 through 09",
+		"Status: Failed",
+		"- Re-run of Chunks 10 to 11 failed on macOS",
+	}, "\n")
+	pHR, bHR := parseVerifiedChunks(ctx, headingRangeMD, sprint)
+	for _, id := range []string{"04", "05", "06", "07", "08", "09", "10", "11"} {
+		if chunkHasTrackedCompletion(sprintChunkSpec{ID: id}, pHR, bHR) {
+			t.Fatalf("chunk %s: heading/prose word range failure must block tracked Done", id)
+		}
+	}
+	matrixMD := strings.Join([]string{
+		"| Chunk | Linux | macOS |",
+		"| --- | --- | --- |",
+		"| 05 | Passed | Failed |",
+		"| 06 | Passed | Passed |",
+	}, "\n")
+	pMat, bMat := parseVerifiedChunks(ctx, matrixMD, sprint)
+	if chunkHasTrackedCompletion(sprintChunkSpec{ID: "05", StatusCol: "Done"}, pMat, bMat) {
+		t.Fatal("chunk 05: statusless chunk matrix failure must block tracked Done")
+	}
+	if !chunkHasTrackedCompletion(sprintChunkSpec{ID: "06", StatusCol: "Done"}, pMat, bMat) {
+		t.Fatal("chunk 06: passing row in statusless chunk matrix must preserve tracked Done")
+	}
+	unparsedMatrixMD := "| Chunk | Linux | macOS |\n| --- | --- | --- |\n| all | Passed | Failed |\n"
+	pUM, bUM := parseVerifiedChunks(ctx, unparsedMatrixMD, sprint)
+	if chunkHasTrackedCompletion(sprintChunkSpec{ID: "06", StatusCol: "Done"}, pUM, bUM) {
+		t.Fatal("chunk 06: unparsed failing row in statusless chunk matrix must fail closed for all chunks")
+	}
 }
 
 func TestDashboardTeamsTruncatedGitMetadataFailsClosed(t *testing.T) {
