@@ -413,8 +413,8 @@ The password form labels the existing maintainer secret **Koinon password**.
 The browser sign-in QR is an alternative to typing it, not a new password.
 
 All existing views and actions use the same daemon state and action handlers:
-agents and session controls, messages and delivery, rooms, decisions and history,
-launch, work, memory, audit, settings, and health. Registration alone does not
+teams and sprint explorer, agents and session controls, messages and delivery, rooms,
+decisions and history, launch, work, memory, audit, settings, and health. Registration alone does not
 mean an agent is busy; unknown observations stay unknown.
 
 The page shows its host, connection state, and last successful refresh. Visible

@@ -56,6 +56,7 @@ func initTeamSprintRepo(t *testing.T) (string, string) {
 		"| [08 Prose ref chunk](chunks/08-prose.md) | Status Blocked vs Pass | #8 | 04 | Blocked |",
 		"| [09 Heading prose chunk](chunks/09-hprose.md) | Heading prose | #9 | 04 | |",
 		"| [10 Skipped row chunk](chunks/10-skip.md) | Passed + Skipped | #10 | 04 | |",
+		"| [11 Qualified pass chunk](chunks/11-qual.md) | Qualified status | #11 | 04 | |",
 		"",
 	}, "\n")
 	if err := os.WriteFile(filepath.Join(sprintDir, "sprint.md"), []byte(sprintMD), 0o644); err != nil {
@@ -65,13 +66,14 @@ func initTeamSprintRepo(t *testing.T) (string, string) {
 		"# Verification",
 		"- Chunk 02: will be verified on macOS",
 		"- Chunk 03: done except the macOS check",
-		"- Chunk 04: passed on CI",
-		"- Chunk 08: passed on Linux",
+		"- Chunk 04: passed",
+		"- Chunk 08: passed",
 		"- Chunk 09 starts after chunk 04 is merged",
+		"- Chunk 11: Passed on Linux; macOS skipped",
 		"",
 		"| Chunk | Check | Result | Evidence |",
 		"| --- | --- | --- | --- |",
-		"| 05 | unit tests | Passed | the headings that v0.13.3 does not declare |",
+		"| 05 | `koinon guide \\| wc -c` | Passed | the headings that v0.13.3 does not declare |",
 		"| 07 | Linux tests | Passed | ok |",
 		"| 07 | macOS live check | **Failed** | timed out |",
 		"| 10 | Linux tests | Passed | ok |",
@@ -296,12 +298,11 @@ func TestDashboardTeamsIndexDetailKanbanAndSecurity(t *testing.T) {
 	if len(colByID["next"].Cards) != 1 || !strings.Contains(colByID["next"].Cards[0].Title, "chunk 02 bare title") || !strings.Contains(colByID["next"].Cards[0].Href, "/dashboard/work?store=") || !strings.Contains(colByID["next"].Cards[0].Href, "&item=") {
 		t.Fatalf("expected bare work item with ?store=&item= link as standalone in Next, got %+v", colByID["next"].Cards)
 	}
-	// Chunks 02 (partial/will be verified), 03 (done except/withdrawn), 07 (Status Done vs Failed),
-	// 08 (Status Blocked vs Passed), 09 (prose/fenced status under heading), and 10 (Passed + Skipped) -> Later (unmapped).
-	if len(colByID["later"].Cards) != 6 {
-		t.Fatalf("expected 6 unmapped chunks (02, 03, 07, 08, 09, 10) in Later, got %+v", colByID["later"].Cards)
+	// Chunks 02, 03, 07, 08, 09, 10, and 11 (qualified "Passed on Linux; macOS skipped") -> Later (unmapped).
+	if len(colByID["later"].Cards) != 7 {
+		t.Fatalf("expected 7 unmapped chunks (02, 03, 07, 08, 09, 10, 11) in Later, got %+v", colByID["later"].Cards)
 	}
-	// Chunks 04 (inline), 05 (table Passed with "not" in Evidence cell), and 06 (nested sub-heading + "No regressions" prose) -> Done (tracked).
+	// Chunks 04 (inline), 05 (table Passed with escaped pipe and "not" in Evidence cell), and 06 (nested sub-heading) -> Done (tracked).
 	if len(colByID["done"].Cards) != 3 {
 		t.Fatalf("expected 3 tracked done chunks (04, 05, 06) in Done, got %+v", colByID["done"].Cards)
 	}
@@ -382,10 +383,10 @@ func TestDashboardTeamsIndexDetailKanbanAndSecurity(t *testing.T) {
 	if strings.Contains(html, "TOP_SECRET_VALUE") || strings.Contains(html, "UNTRACKED_PRIVATE") {
 		t.Fatal("symlink or untracked content leaked into rendered HTML")
 	}
-	// Verify sprintMarkdown renders headings and pipe tables while escaping HTML,
+	// Verify sprintMarkdown renders headings, pipe tables (including escaped \|), while escaping HTML,
 	// and does not amplify a 64 KiB adversarial wide/tall table into gigabytes.
-	renderedSprint := string(renderSprintMarkdown("# Demo Sprint\n\n| Chunk | Status |\n| --- | --- |\n| 01 | <b>ok</b> |\n"))
-	if !strings.Contains(renderedSprint, "<h3>Demo Sprint</h3>") || !strings.Contains(renderedSprint, "<table><thead><tr><th>Chunk</th><th>Status</th></tr></thead>") || strings.Contains(renderedSprint, "<b>ok</b>") {
+	renderedSprint := string(renderSprintMarkdown("# Demo Sprint\n\n| Chunk | Cmd | Status |\n| --- | --- | --- |\n| 01 | `a \\| b` | <b>ok</b> |\n"))
+	if !strings.Contains(renderedSprint, "<h3>Demo Sprint</h3>") || !strings.Contains(renderedSprint, "<table><thead><tr><th>Chunk</th><th>Cmd</th><th>Status</th></tr></thead>") || !strings.Contains(renderedSprint, "<code>a | b</code>") || strings.Contains(renderedSprint, "<b>ok</b>") {
 		t.Fatalf("unexpected renderSprintMarkdown output: %s", renderedSprint)
 	}
 	advTable := strings.Repeat("|", 10000) + "\n" + strings.Repeat("|-", 9999) + "|\n" + strings.Repeat("|\n", 12000)

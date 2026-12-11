@@ -452,6 +452,7 @@ func (s *Store) buildTeamDetail(ctx context.Context, repo string, q url.Values, 
 
 	var chunks []sprintChunkSpec
 	var verificationText string
+	var verificationUnreadable bool
 	var sprintDocText string
 
 	if gitDir, ok := resolveGitDirForTeam(repo); ok {
@@ -576,7 +577,10 @@ func (s *Store) buildTeamDetail(ctx context.Context, repo string, q url.Values, 
 						if !errors.Is(err, errNonUTF8Blob) || selectedDoc == "verification.md" {
 							return teamDetail{}, fmt.Errorf("teams git read verification.md: %w", err)
 						}
-					} else if !trunc {
+						verificationUnreadable = true
+					} else if trunc {
+						verificationUnreadable = true
+					} else {
 						verificationText = txt
 					}
 				}
@@ -611,11 +615,11 @@ func (s *Store) buildTeamDetail(ctx context.Context, repo string, q url.Values, 
 		return teamDetail{}, ErrInvalid
 	}
 
-	buildKanbanAndSummary(ctx, &detail, chunks, sprintDocText, verificationText, waitingCards, workItems)
+	buildKanbanAndSummary(ctx, &detail, chunks, sprintDocText, verificationText, verificationUnreadable, waitingCards, workItems)
 	return detail, nil
 }
 
-func buildKanbanAndSummary(ctx context.Context, detail *teamDetail, chunks []sprintChunkSpec, sprintDocText, verificationText string, waitingCards []DecisionSummary, workItems []teamWorkRow) {
+func buildKanbanAndSummary(ctx context.Context, detail *teamDetail, chunks []sprintChunkSpec, sprintDocText, verificationText string, verificationUnreadable bool, waitingCards []DecisionSummary, workItems []teamWorkRow) {
 	colYou := teamKanbanColumn{ID: "you", Title: "Needs decision", Empty: "Nothing waits for a decision."}
 	colDoing := teamKanbanColumn{ID: "doing", Title: "In progress", Empty: "Nothing is active."}
 	colNext := teamKanbanColumn{ID: "next", Title: "Next", Empty: "Nothing is queued."}
@@ -754,7 +758,7 @@ func buildKanbanAndSummary(ctx context.Context, detail *teamDetail, chunks []spr
 					}
 				}
 			}
-		} else if chunkHasTrackedCompletion(c, verifiedPass, verifiedBlock) {
+		} else if !verificationUnreadable && chunkHasTrackedCompletion(c, verifiedPass, verifiedBlock) {
 			card.Col, card.Pill = "done", "done (tracked)"
 			step.Status, step.Class = "Done", "done"
 			doneChunks++
@@ -855,21 +859,20 @@ func workMatchesSprintChunk(w teamWorkRow, sprint, chunkID string) bool {
 		return false
 	}
 	key := strings.ToLower(sprint + "/" + chunkID)
-	for _, field := range []string{strings.ToLower(w.WorkID), strings.ToLower(w.Title)} {
-		idx := strings.Index(field, key)
-		for idx >= 0 {
-			beforeOK := idx == 0 || !isKeyWordChar(field[idx-1])
-			end := idx + len(key)
-			afterOK := end == len(field) || !isKeyWordChar(field[end])
-			if beforeOK && afterOK {
-				return true
-			}
-			next := strings.Index(field[idx+1:], key)
-			if next < 0 {
-				break
-			}
-			idx += 1 + next
+	field := strings.ToLower(w.Title)
+	idx := strings.Index(field, key)
+	for idx >= 0 {
+		beforeOK := idx == 0 || !isKeyWordChar(field[idx-1])
+		end := idx + len(key)
+		afterOK := end == len(field) || !isKeyWordChar(field[end])
+		if beforeOK && afterOK {
+			return true
 		}
+		next := strings.Index(field[idx+1:], key)
+		if next < 0 {
+			break
+		}
+		idx += 1 + next
 	}
 	return false
 }
@@ -879,14 +882,13 @@ func isKeyWordChar(b byte) bool {
 }
 
 var (
-	chunkLinkRe           = regexp.MustCompile(`^\[([^\]]+)\]\(([^)]+)\)$`)
-	chunkLeadingNumRe     = regexp.MustCompile(`^(\d{2,3})\b(?:\s*[:.-]?\s*(.*))?$`)
-	statusCaveatRe        = regexp.MustCompile(`(?i)\b(?:not|never|unverified|unfinished|incomplete|pending|awaiting|to\s+be|abandoned|failed|failing|fail|todo|tbd|wip|blocked|open|in\s+progress|partial(?:ly)?|almost|mostly|except|unless|will|should)\b`)
-	verifyInlineChunkRe   = regexp.MustCompile(`(?i)^(?:[-*+]\s+)?chunk\s+(\d{2,3})\s*[:—-]\s*(.+)$`)
-	verifyHeadingChunkRe  = regexp.MustCompile(`(?i)^(#+)\s*chunk\s+(\d{2,3})\b`)
-	verifyTableChunkIDRe  = regexp.MustCompile(`(?i)^(?:chunk\s+)?(\d{2,3})\b`)
-	verifyStatusLineRe    = regexp.MustCompile(`(?i)^(?:[-*+]\s*)?(?:status|verdict|result)\s*[:—-]\s*(.+)$`)
-	verifyStandalonePosRe = regexp.MustCompile(`(?i)^(?:passed|pass|verified|merged|done|complete|completed|shipped)\b`)
+	chunkLinkRe          = regexp.MustCompile(`^\[([^\]]+)\]\(([^)]+)\)$`)
+	chunkLeadingNumRe    = regexp.MustCompile(`^(\d{2,3})\b(?:\s*[:.-]?\s*(.*))?$`)
+	verifyInlineChunkRe  = regexp.MustCompile(`(?i)^(?:[-*+]\s+)?chunk\s+(\d{2,3})\s*[:—-]\s*(.+)$`)
+	verifyHeadingChunkRe = regexp.MustCompile(`(?i)^(#+)\s*chunk\s+(\d{2,3})\b`)
+	verifyTableChunkIDRe = regexp.MustCompile(`(?i)^(?:chunk\s+)?(\d{2,3})\b`)
+	verifyStatusLineRe   = regexp.MustCompile(`(?i)^(?:[-*+]\s*)?(?:status|verdict|result)\s*[:—-]\s*(.+)$`)
+	verifyExactPassRe    = regexp.MustCompile(`(?i)^(?:passed|pass|verified|merged|done|complete|completed|shipped)[.!]?$`)
 )
 
 func parseSprintChunkTable(ctx context.Context, md string, blobs map[string]sprintBlob) []sprintChunkSpec {
@@ -915,7 +917,7 @@ func parseSprintChunkTable(ctx context.Context, md string, blobs map[string]spri
 				issuesCol = idx
 			case "depends on", "dependencies", "after":
 				depCol = idx
-			case "status", "state":
+			case "status":
 				statusCol = idx
 			}
 		}
@@ -974,11 +976,25 @@ func parseSprintChunkTable(ctx context.Context, md string, blobs map[string]spri
 func splitMarkdownRow(line string) []string {
 	s := strings.TrimSpace(line)
 	s = strings.TrimPrefix(s, "|")
-	s = strings.TrimSuffix(s, "|")
-	parts := strings.Split(s, "|")
-	for i := range parts {
-		parts[i] = strings.TrimSpace(parts[i])
+	if strings.HasSuffix(s, "|") && !strings.HasSuffix(s, `\|`) {
+		s = strings.TrimSuffix(s, "|")
 	}
+	var parts []string
+	var cur strings.Builder
+	for i := 0; i < len(s); i++ {
+		if s[i] == '\\' && i+1 < len(s) && s[i+1] == '|' {
+			cur.WriteByte('|')
+			i++
+			continue
+		}
+		if s[i] == '|' {
+			parts = append(parts, strings.TrimSpace(cur.String()))
+			cur.Reset()
+			continue
+		}
+		cur.WriteByte(s[i])
+	}
+	parts = append(parts, strings.TrimSpace(cur.String()))
 	return parts
 }
 
@@ -994,10 +1010,10 @@ func isMarkdownSepRow(cells []string) bool {
 
 func classifyExplicitStatus(s string) (pass, block bool) {
 	trimmed := strings.TrimSpace(strings.Trim(strings.TrimSpace(s), "*_`"))
-	if trimmed == "" || trimmed == "-" || trimmed == "—" || strings.EqualFold(trimmed, "n/a") || strings.EqualFold(trimmed, "none") {
+	if trimmed == "" || trimmed == "-" || trimmed == "—" {
 		return false, false
 	}
-	if verifyStandalonePosRe.MatchString(trimmed) && !statusCaveatRe.MatchString(trimmed) {
+	if verifyExactPassRe.MatchString(trimmed) {
 		return true, false
 	}
 	return false, true
@@ -1076,7 +1092,7 @@ func parseVerifiedChunks(ctx context.Context, verificationText string) (map[stri
 						switch strings.ToLower(strings.TrimSpace(h)) {
 						case "chunk":
 							tableChunkCol = idx
-						case "result", "status", "verdict", "outcome", "state":
+						case "result", "status", "verdict":
 							tableStatusCol = idx
 						}
 					}

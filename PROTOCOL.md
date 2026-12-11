@@ -3559,11 +3559,12 @@ from elsewhere. Peer message bodies appear here, escaped, and nowhere else outsi
   work, **Later** for unmapped chunks, and **Done** for `completed` work or explicitly verified
   chunks, hiding `withdrawn` work and showing live claim **Owner** and **Proposed** assignee —
   and a Git-committed regular-blob `.md` explorer under `docs/sprints/`; live `work_items` attach
-  to sprint chunks when an exact `<sprint>/<NN>` token appears in `work_id` or `title`; optional
+  to sprint chunks when an exact `<sprint>/<NN>` token appears in `title`; optional
   `ref=BRANCH` selects any local `refs/heads/*` branch or `HEAD`, defaulting `develop` -> `main` ->
   `HEAD` and pinned to one commit SHA per render; `sprint=DIR` and `doc=RELPATH` select a sprint and
   UTF-8 `.md` blob up to 64 KiB, refusing unregistered repos, invalid refs, symlinks, and untracked
-  files with 400 and failing Git/UTF-8 faults with 500 + `dashboard_view_failed`; #990, PDR 007
+  files with 400 and failing detail-view Git/UTF-8 faults with 500 + `dashboard_view_failed` (index
+  sprint previews degrade to `—` on Git error or timeout); #990, PDR 007
   Decision 6), `sessions` (100 per page, with the counts of active, expired and retired
   sessions; names, family, repository and working directory, state and times, the
   observations below with their source and time, and the live claims held under the session
