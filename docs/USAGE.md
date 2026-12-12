@@ -776,19 +776,12 @@ hidden, and **Owner** reflects only the current live claim while unowned proposa
 `docs/sprints/` on a selectable local branch ref (`develop`, `main`, any local branch, or `HEAD`,
 pinned to one commit per render). Live `work_items` attach to sprint chunks only when a single unique
 `<sprint>/<NN>` token appears in the work item's `title` (bare, ambiguous, cross-sprint, or unmatched items
-appear as standalone cards). When a chunk has no live work item, tracked completion reads
-untruncated `sprint.md`'s `Status` column and untruncated `verification.md` entries (`Result`/`Status`/`Verdict` table cells,
-`Chunk NN: <status>` lines, and `Status:`/`Verdict:`/`Result:` lines under `Chunk NN` headings;
-headings scope following status lines and tables, and failure wording in a heading also blocks
-tracked **Done**),
-marking the chunk **Done** only when at least one entry is an exact passing word (`passed`, `pass`,
-`verified`, `merged`, `done`, `complete`, `completed`, or `shipped`, with optional trailing `.` or
-`!`) and no entry is non-passing. Failure wording (such as `failed`, `failures`, `blocked`,
-`pending`, `skipped`, `flaky`, `reverted`, `crashed`, `timed out`, or `❌`/`✗`/`✘`) on any
-`verification.md` line—including headings, tables, prose, and fenced code blocks—blocks the named
-chunk(s), or the enclosing `Chunk NN` heading's chunk(s), or every chunk in the sprint when outside
-a chunk heading; unattributed non-passing table rows or unclosed HTML comments also block every
-chunk in the sprint.
+appear as standalone cards). When a chunk has no live work item, tracked completion reads only
+untruncated `sprint.md`'s `Status` column, marking the chunk **Done** only when the cell is an
+exact passing word (`passed`, `pass`, `verified`, `merged`, `done`, `complete`, `completed`, or
+`shipped`, with optional trailing `.` or `!`). Any other, qualified, or blank status—or a truncated
+`sprint.md`—keeps the chunk in **Later** (`unmapped`); `verification.md` and other sprint documents
+remain readable in the Sprint Explorer.
 
 The dashboard **Settings** page shows and changes the session timing: the registration
 lifetime (default 900 seconds), the renewal interval of `koinon mcp` (default 300 seconds, at

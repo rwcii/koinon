@@ -55,61 +55,15 @@ func initTeamSprintRepo(t *testing.T) (string, string) {
 		"| [01 First chunk](chunks/01-first.md) | Ship first piece | #1 | none | In progress |",
 		"| [02 Second chunk](chunks/02-second.md) | Ship second piece | #2 | 01 | Partially complete |",
 		"| [03 Third chunk](chunks/03-third.md) | Ship third piece | #3 | 02 | Done except macOS |",
-		"| [04 Aged done chunk](chunks/04-done.md) | Verified earlier | #4 | none | |",
-		"| [05 Table done chunk](chunks/05-table.md) | Table verified | #5 | none | |",
-		"| [06 Heading done chunk](chunks/06-head.md) | Section verified | #6 | none | |",
-		"| [07 Mixed fail chunk](chunks/07-mixed.md) | Status Done vs Failed | #7 | none | Done |",
-		"| [08 Prose ref chunk](chunks/08-prose.md) | Status Blocked vs Pass | #8 | 04 | Blocked |",
-		"| [09 Heading prose chunk](chunks/09-hprose.md) | Heading prose | #9 | 04 | |",
-		"| [10 Skipped row chunk](chunks/10-skip.md) | Passed + Skipped | #10 | 04 | |",
-		"| [11 Qualified pass chunk](chunks/11-qual.md) | Qualified status | #11 | 04 | |",
-		"| [12 Bold fail chunk](chunks/12-bold.md) | Bold Result Failed | #12 | 04 | Done |",
-		"| [13 Two status cols](chunks/13-twocol.md) | Result Failed + Status Done | #13 | 04 | |",
-		"| [14 Heading table fail](chunks/14-htbl.md) | Table under heading failed | #14 | 04 | Done |",
+		"| [04 Aged done chunk](chunks/04-done.md) | Verified earlier | #4 | none | Done |",
+		"| [05 Verified chunk](chunks/05-verified.md) | Explicit pass status | #5 | none | Verified |",
+		"| [06 Blocked chunk](chunks/06-blocked.md) | Blocked status | #6 | 04 | Blocked |",
 		"",
 	}, "\n")
 	if err := os.WriteFile(filepath.Join(sprintDir, "sprint.md"), []byte(sprintMD), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	verificationMD := strings.Join([]string{
-		"# Verification",
-		"- Chunk 02: will be verified on macOS",
-		"- Chunk 03: done except the macOS check",
-		"- Chunk 04: passed",
-		"- Chunk 08: passed",
-		"- Chunk 09 starts after chunk 04 is merged",
-		"- Chunk 11: Passed on Linux; macOS skipped",
-		"",
-		"| Chunk | Check | Result | Status | Evidence |",
-		"| --- | --- | --- | --- | --- |",
-		"| 2026-12-11-demo/05 (#12) | `koinon guide \\| wc -c` | Passed | - | the headings that v0.13.3 does not declare |",
-		"| 2026-12-12-integration/11 | wrong sprint | Passed | - | other sprint |",
-		"| 07 | Linux tests | Passed | - | ok |",
-		"| 07 | macOS live check | **Failed** | - | timed out |",
-		"| 10, 13 | macOS tests | Failed | Done | no mac |",
-		"",
-		"### Chunk 06 — Heading format",
-		"#### Live check",
-		"- **Status:** Passed",
-		"No regressions found.",
-		"",
-		"### Chunk 09 — run after 04 is done",
-		"- Complete the macOS run.",
-		"```",
-		"Status: Passed",
-		"```",
-		"",
-		"### Chunk 12 — bold fail after #issue line",
-		"- **Status:** Passed",
-		"#1012 regressed after re-run",
-		"- **Result:** Failed",
-		"",
-		"### Chunk 14 — heading table",
-		"| Check | Result |",
-		"| --- | --- |",
-		"| macOS | Failed |",
-		"",
-	}, "\n")
+	verificationMD := "# Verification\n- Chunk 04 verified on Linux and macOS.\n"
 	if err := os.WriteFile(filepath.Join(sprintDir, "verification.md"), []byte(verificationMD), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -320,13 +274,13 @@ func TestDashboardTeamsIndexDetailKanbanAndSecurity(t *testing.T) {
 	if len(colByID["next"].Cards) != 2 || !strings.Contains(colByID["next"].Cards[0].Title, "chunk 02 bare title") || !strings.Contains(colByID["next"].Cards[1].Title, "Compare 2026-12-11-demo/02") {
 		t.Fatalf("expected 2 standalone work items (bare + cross-sprint ambiguous) in Next, got %+v", colByID["next"].Cards)
 	}
-	// Chunks 02, 03, 07, 08, 09, 10, 11, 12 (bold fail), 13 (two status cols), and 14 (heading table fail) -> Later (unmapped).
-	if len(colByID["later"].Cards) != 10 {
-		t.Fatalf("expected 10 unmapped chunks in Later, got %+v", colByID["later"].Cards)
+	// Chunks 02 (Partially complete), 03 (Done except macOS), and 06 (Blocked) -> Later (unmapped).
+	if len(colByID["later"].Cards) != 3 {
+		t.Fatalf("expected 3 unmapped chunks in Later, got %+v", colByID["later"].Cards)
 	}
-	// Chunks 04 (inline), 05 (table Passed with escaped pipe and "not" in Evidence cell), and 06 (nested sub-heading + bold Status) -> Done (tracked).
-	if len(colByID["done"].Cards) != 3 {
-		t.Fatalf("expected 3 tracked done chunks (04, 05, 06) in Done, got %+v", colByID["done"].Cards)
+	// Chunks 04 (Done) and 05 (Verified) -> Done (tracked).
+	if len(colByID["done"].Cards) != 2 {
+		t.Fatalf("expected 2 tracked done chunks (04, 05) in Done, got %+v", colByID["done"].Cards)
 	}
 	// Verify HEAD is selectable in the branch switcher.
 	sawHeadRef := false
@@ -426,11 +380,11 @@ func TestDashboardTeamsIndexDetailKanbanAndSecurity(t *testing.T) {
 	if len(advOut) > 1<<20 {
 		t.Fatalf("adversarial table amplified to %d bytes (want <= 1 MiB)", len(advOut))
 	}
-	// Verify truncated sprint.md blocks tracked Done even when verification.md has Passed (fail closed).
+	// Verify truncated sprint.md blocks tracked Done (fail closed).
 	var truncDetail teamDetail
 	buildKanbanAndSummary(ctx, &truncDetail, []string{"2026-12-11-demo"},
 		[]sprintChunkSpec{{ID: "01", Title: "Cut plan", StatusCol: "Blocked"}, {ID: "02", Title: "Cut done", StatusCol: "Done"}},
-		"", true, "- Chunk 01: passed\n- Chunk 02: passed\n", false, nil, nil)
+		"", true, nil, nil)
 	for _, col := range truncDetail.Columns {
 		if col.ID == "done" && len(col.Cards) != 0 {
 			t.Fatalf("truncated sprint.md must block tracked Done, got %+v", col.Cards)
@@ -466,424 +420,16 @@ func TestDashboardTeamsHTTPRoute(t *testing.T) {
 	}
 }
 
-func TestDashboardTeamsMultiChunkVerificationFailClosed(t *testing.T) {
+func TestDashboardTeamsTrackedCompletionStrictStatus(t *testing.T) {
 	parallelTest(t)
-	ctx := context.Background()
-	sprint := "2026-12-11-demo"
-	chunks := []sprintChunkSpec{
-		{ID: "01", Title: "One", StatusCol: "Done"},
-		{ID: "02", Title: "Two", StatusCol: "Done"},
-		{ID: "03", Title: "Three", StatusCol: "Done"},
-		{ID: "04", Title: "Four", StatusCol: "Done"},
-		{ID: "05", Title: "Five", StatusCol: "Done"},
-		{ID: "06", Title: "Six", StatusCol: "Done"},
-		{ID: "07", Title: "Seven", StatusCol: "Done"},
-		{ID: "08", Title: "Eight", StatusCol: "Done"},
-		{ID: "09", Title: "Nine", StatusCol: "Done"},
-		{ID: "10", Title: "Ten", StatusCol: "Done"},
-		{ID: "11", Title: "Eleven", StatusCol: "Done"},
-	}
-	verification := strings.Join([]string{
-		"| Chunk | Check | Result |",
-		"| --- | --- | --- |",
-		"| Chunks 01 & 02 | macOS | Failed |",
-		"| 03-04 | Linux | Failed |",
-		"| 05/06 | CI | Failed |",
-		"| 2026-12-01-other/11 | macOS | Failed |",
-		"",
-		"- Chunks 07, 08: failed",
-		"",
-		"### Chunk 09 and 10: Cross-platform",
-		"Status: failed",
-	}, "\n")
-	pass, block := parseVerifiedChunks(ctx, verification, sprint)
-	for _, c := range chunks {
-		gotDone := chunkHasTrackedCompletion(c, pass, block)
-		wantDone := c.ID == "11"
-		if gotDone != wantDone {
-			t.Errorf("chunk %s: tracked Done=%v, want %v (pass=%v block=%v)", c.ID, gotDone, wantDone, pass[c.ID], block[c.ID])
+	for _, pass := range []string{"Done", "done.", "Passed!", "**Verified**", "`merged`", "Complete", "Completed", "shipped"} {
+		if !chunkHasTrackedCompletion(sprintChunkSpec{ID: "01", StatusCol: pass}) {
+			t.Fatalf("status %q should count as tracked Done", pass)
 		}
 	}
-
-	// An unparseable chunk cell with a non-passing status fails closed for every chunk.
-	unparsedFail := "| Chunk | Check | Result |\n| --- | --- | --- |\n| All chunks | macOS | Failed |\n"
-	pAll, bAll := parseVerifiedChunks(ctx, unparsedFail, sprint)
-	if chunkHasTrackedCompletion(sprintChunkSpec{ID: "11", StatusCol: "Done"}, pAll, bAll) {
-		t.Fatal("unparsed chunk cell with Failed status must block tracked Done for all chunks")
-	}
-	// An unparseable chunk cell with Passed does not grant Done on its own.
-	unparsedPass := "| Chunk | Check | Result |\n| --- | --- | --- |\n| All chunks | macOS | Passed |\n"
-	pPass, bPass := parseVerifiedChunks(ctx, unparsedPass, sprint)
-	if chunkHasTrackedCompletion(sprintChunkSpec{ID: "11"}, pPass, bPass) {
-		t.Fatal("unparsed chunk cell with Passed status must not mark chunks Done")
-	}
-	// A sprint-wide status table without a Chunk column outside a Chunk heading fails closed on Failed.
-	chunklessTable := "# Verification\n- Chunk 04: passed\n\n## macOS\n| Check | Result |\n| --- | --- |\n| full suite | Failed |\n"
-	pCL, bCL := parseVerifiedChunks(ctx, chunklessTable, sprint)
-	if chunkHasTrackedCompletion(sprintChunkSpec{ID: "04"}, pCL, bCL) {
-		t.Fatal("chunkless failing table outside a Chunk heading must block tracked Done for all chunks")
-	}
-	// A top-level Status: Failed line outside a Chunk heading also fails closed.
-	topStatusFail := "# Verification\n- Chunk 04: passed\nStatus: Failed\n"
-	pTop, bTop := parseVerifiedChunks(ctx, topStatusFail, sprint)
-	if chunkHasTrackedCompletion(sprintChunkSpec{ID: "04"}, pTop, bTop) {
-		t.Fatal("top-level non-passing Status line outside a Chunk heading must block tracked Done for all chunks")
-	}
-	// Emphasized, numbered, and checkbox inline status forms must all block tracked Done.
-	markdownForms := strings.Join([]string{
-		"- **Chunk 01:** Failed",
-		"**Chunk 02**: failed",
-		"1. Chunk 03: failed",
-		"- [ ] Chunk 04: failed",
-	}, "\n")
-	pMD, bMD := parseVerifiedChunks(ctx, markdownForms, sprint)
-	for _, id := range []string{"01", "02", "03", "04"} {
-		if chunkHasTrackedCompletion(sprintChunkSpec{ID: id, StatusCol: "Done"}, pMD, bMD) {
-			t.Fatalf("chunk %s: Markdown failure form must block tracked Done", id)
-		}
-	}
-	// Issue numbers and free-text numbers like (macOS 14) must not mark other chunks Done.
-	issueRefMD := "| Chunk | Check | Result |\n| --- | --- | --- |\n| 2026-12-11-demo/05 (#12) | Linux | Passed |\n| 07 (macOS 14) | live | Passed |\n- Chunk 06 (#13): passed\n- Chunk 08 (macOS 15): passed\n"
-	pIss, bIss := parseVerifiedChunks(ctx, issueRefMD, sprint)
-	for _, id := range []string{"05", "06", "07", "08"} {
-		if !chunkHasTrackedCompletion(sprintChunkSpec{ID: id}, pIss, bIss) {
-			t.Fatalf("expected chunk %s to pass", id)
-		}
-	}
-	for _, id := range []string{"12", "13", "14", "15"} {
-		if chunkHasTrackedCompletion(sprintChunkSpec{ID: id}, pIss, bIss) {
-			t.Fatalf("free-text number %s must not mark chunk %s Done", id, id)
-		}
-	}
-	// A number after an em dash or spaced hyphen in a Chunk heading title must not expand as a range.
-	headingNumMD := "### Chunk 06 — 64 KiB cap\n- **Status:** Passed\n\n### Chunk 01 - 12 platform checks\n- **Status:** Passed\n"
-	pHead, bHead := parseVerifiedChunks(ctx, headingNumMD, sprint)
-	if !chunkHasTrackedCompletion(sprintChunkSpec{ID: "06"}, pHead, bHead) || !chunkHasTrackedCompletion(sprintChunkSpec{ID: "01"}, pHead, bHead) {
-		t.Fatal("expected chunks 01 and 06 to pass from heading status")
-	}
-	for _, id := range []string{"02", "07", "12", "64"} {
-		if chunkHasTrackedCompletion(sprintChunkSpec{ID: id}, pHead, bHead) {
-			t.Fatalf("heading title number must not expand range to chunk %s", id)
-		}
-	}
-	// A failing table row with a blank or dash Chunk cell must fail closed for all chunks.
-	blankChunkFail := "- Chunk 04: passed\n\n| Chunk | Check | Result |\n| --- | --- | --- |\n| — | full macOS suite | Failed |\n"
-	pBlank, bBlank := parseVerifiedChunks(ctx, blankChunkFail, sprint)
-	if chunkHasTrackedCompletion(sprintChunkSpec{ID: "04"}, pBlank, bBlank) {
-		t.Fatal("failing table row with blank/dash Chunk cell must block tracked Done for all chunks")
-	}
-	// Descriptive heading titles (such as "Error handling" or "Done-state rendering") scope
-	// following status lines without blocking a passing Status line beneath them.
-	headingTitleMD := "### Chunk 04 — Error handling\n- **Status:** Passed\n\n### Chunk 05 — Done-state rendering\n- **Status:** Passed\n"
-	pTitle, bTitle := parseVerifiedChunks(ctx, headingTitleMD, sprint)
-	for _, id := range []string{"04", "05"} {
-		if !chunkHasTrackedCompletion(sprintChunkSpec{ID: id}, pTitle, bTitle) {
-			t.Fatalf("chunk %s: descriptive heading title must not block passing Status line", id)
-		}
-	}
-	// A GFM verification table without outer pipes must still block Done on Failed.
-	pipelessTable := "- Chunk 05: passed\n\nChunk | Result\n--- | ---\n05 | Failed\n"
-	pPipe, bPipe := parseVerifiedChunks(ctx, pipelessTable, sprint)
-	if chunkHasTrackedCompletion(sprintChunkSpec{ID: "05"}, pPipe, bPipe) {
-		t.Fatal("pipeless failing verification table must block tracked Done")
-	}
-	// Emphasized and plural table headers must still block Done.
-	headerAndParen := strings.Join([]string{
-		"- Chunk 05: passed",
-		"",
-		"| **Chunks** | **Results** |",
-		"| --- | --- |",
-		"| 05 | Failed |",
-	}, "\n")
-	pHP, bHP := parseVerifiedChunks(ctx, headerAndParen, sprint)
-	if chunkHasTrackedCompletion(sprintChunkSpec{ID: "05"}, pHP, bHP) {
-		t.Fatal("chunk 05: emphasized/plural header must block tracked Done")
-	}
-	// Slashes inside free-text notes (issue pairs, platform pairs) must not skip failing rows.
-	slashFreeText := strings.Join([]string{
-		"- Chunk 05: passed",
-		"- Chunk 06: passed",
-		"- Chunk 07: passed",
-		"",
-		"| Chunk | Check | Result |",
-		"| --- | --- | --- |",
-		"| 05 (#12/#13) | macOS | Failed |",
-		"| Chunk 06 (Linux/macOS) | CI | Failed |",
-		"- Chunk 07 (Linux/macOS): failed",
-	}, "\n")
-	pSlash, bSlash := parseVerifiedChunks(ctx, slashFreeText, sprint)
-	for _, id := range []string{"05", "06", "07"} {
-		if chunkHasTrackedCompletion(sprintChunkSpec{ID: id, StatusCol: "Done"}, pSlash, bSlash) {
-			t.Fatalf("chunk %s: slash in free text must still block tracked Done", id)
-		}
-	}
-	// A failing Status/Result line that contains '|' outside a Markdown table must still block Done.
-	pipedStatusLine := strings.Join([]string{
-		"### Chunk 04 — Guide size",
-		"- **Status:** Passed",
-		"- **Status:** Failed on macOS (`koinon guide | wc -c` too large)",
-	}, "\n")
-	pPiped, bPiped := parseVerifiedChunks(ctx, pipedStatusLine, sprint)
-	if chunkHasTrackedCompletion(sprintChunkSpec{ID: "04"}, pPiped, bPiped) {
-		t.Fatal("piped failing Status line under a chunk heading must block tracked Done")
-	}
-	topPipedFail := "- Chunk 04: passed\nResult: Failed (Linux | macOS)\n"
-	pTopPiped, bTopPiped := parseVerifiedChunks(ctx, topPipedFail, sprint)
-	if chunkHasTrackedCompletion(sprintChunkSpec{ID: "04"}, pTopPiped, bTopPiped) {
-		t.Fatal("top-level piped failing Result line must block tracked Done for all chunks")
-	}
-	// A one-column piped | Result | table under a Chunk heading must still block Done on Failed.
-	oneColTable := "### Chunk 01 — Single-column table\n| Result |\n| --- |\n| Failed |\n"
-	pOne, bOne := parseVerifiedChunks(ctx, oneColTable, sprint)
-	if chunkHasTrackedCompletion(sprintChunkSpec{ID: "01", StatusCol: "Done"}, pOne, bOne) {
-		t.Fatal("one-column | Result | failing table under Chunk 01 must block tracked Done")
-	}
-	// En-dash separators must be recognized for inline chunk lines and Status lines.
-	enDashMD := "- Chunk 05: passed\n- Chunk 05 – failed on macOS\n\n### Chunk 06 — Guide\n- **Status:** Passed\n- **Status** – Failed\n"
-	pEn, bEn := parseVerifiedChunks(ctx, enDashMD, sprint)
-	for _, id := range []string{"05", "06"} {
-		if chunkHasTrackedCompletion(sprintChunkSpec{ID: id}, pEn, bEn) {
-			t.Fatalf("chunk %s: en-dash failure line must block tracked Done", id)
-		}
-	}
-	// Status lines inside HTML comments must not count as passing evidence.
-	commentMD := "### Chunk 03 — Setup\n<!--\n- **Status:** Passed\n-->\n<!-- - Chunk 04: passed -->\n"
-	pCom, bCom := parseVerifiedChunks(ctx, commentMD, sprint)
-	for _, id := range []string{"03", "04"} {
-		if chunkHasTrackedCompletion(sprintChunkSpec{ID: id}, pCom, bCom) {
-			t.Fatalf("chunk %s: commented-out status must not mark chunk Done", id)
-		}
-	}
-	// Qualified status labels ("macOS status:", "Status (macOS):") and prose failure lines ("Chunk 04 failed ...") must block Done.
-	qualStatusMD := strings.Join([]string{
-		"- Chunk 04: passed",
-		"- Chunk 04 failed on macOS after re-run",
-		"",
-		"### Chunk 05 — Guide",
-		"- **Status:** Passed",
-		"- **macOS status:** Failed",
-		"",
-		"### Chunk 06 — Links",
-		"- **Status:** Passed",
-		"- Status (macOS): Failed",
-	}, "\n")
-	pQualS, bQualS := parseVerifiedChunks(ctx, qualStatusMD, sprint)
-	for _, id := range []string{"04", "05", "06"} {
-		if chunkHasTrackedCompletion(sprintChunkSpec{ID: id}, pQualS, bQualS) {
-			t.Fatalf("chunk %s: qualified status label or prose failure line must block tracked Done", id)
-		}
-	}
-	// Backtick-quoted <!-- must not start an HTML comment, and a real unclosed <!-- must fail closed.
-	backtickCommentMD := "- Chunk 05: passed\n- Chunk 04: failed — renderer emits `<!--` unescaped\n- Chunk 05: failed on macOS\n"
-	pBT, bBT := parseVerifiedChunks(ctx, backtickCommentMD, sprint)
-	if chunkHasTrackedCompletion(sprintChunkSpec{ID: "05"}, pBT, bBT) {
-		t.Fatal("backtick-quoted <!-- must not swallow subsequent Chunk 05 failure")
-	}
-	unclosedCommentMD := "- Chunk 05: passed\n<!-- unclosed comment\n- Chunk 05: failed\n"
-	pUC, bUC := parseVerifiedChunks(ctx, unclosedCommentMD, sprint)
-	if chunkHasTrackedCompletion(sprintChunkSpec{ID: "05"}, pUC, bUC) {
-		t.Fatal("unclosed HTML comment in verification.md must fail closed for all chunks")
-	}
-	// Commented-out chunk table in sprint.md must be ignored so the real table is parsed.
-	commentedSprintMD := "<!--\n| Chunk | Status |\n| --- | --- |\n| 01 Old plan | Done |\n-->\n| Chunk | Status |\n| --- | --- |\n| 01 New plan | In progress |\n"
-	parsedChunks := parseSprintChunkTable(ctx, commentedSprintMD, nil)
-	if len(parsedChunks) != 1 || parsedChunks[0].Title != "New plan" || parsedChunks[0].StatusCol != "In progress" {
-		t.Fatalf("commented-out sprint.md table should be skipped, got %+v", parsedChunks)
-	}
-	// Blockquoted failure lines (such as > [!WARNING] callouts) must still block tracked Done.
-	blockquoteMD := "- Chunk 05: passed\n> [!WARNING]\n> Chunk 05: failed on macOS\n"
-	pBQ, bBQ := parseVerifiedChunks(ctx, blockquoteMD, sprint)
-	if chunkHasTrackedCompletion(sprintChunkSpec{ID: "05", StatusCol: "Done"}, pBQ, bBQ) {
-		t.Fatal("blockquoted Chunk 05 failure must block tracked Done")
-	}
-	// Failure wording in a chunk heading or a sprint-wide status heading must block tracked Done.
-	headingFailMD := "- Chunk 04: passed\n### Chunk 04: Failed\n### Chunk 05 — Blocked on macOS\n- **Status:** Passed\n"
-	pHF, bHF := parseVerifiedChunks(ctx, headingFailMD, sprint)
-	for _, id := range []string{"04", "05"} {
-		if chunkHasTrackedCompletion(sprintChunkSpec{ID: id}, pHF, bHF) {
-			t.Fatalf("chunk %s: failure wording in chunk heading must block tracked Done", id)
-		}
-	}
-	sprintHeadingFail := "- Chunk 04: passed\n## Result: Failed\n"
-	pSHF, bSHF := parseVerifiedChunks(ctx, sprintHeadingFail, sprint)
-	if chunkHasTrackedCompletion(sprintChunkSpec{ID: "04"}, pSHF, bSHF) {
-		t.Fatal("sprint-wide failing status heading must block tracked Done for all chunks")
-	}
-	// Word ranges ("05 to 07"), space/plus lists, and mid-line chunk failure prose must all block Done.
-	rangeAndMidline := strings.Join([]string{
-		"- Chunk 05: passed",
-		"- Chunk 06: passed",
-		"- Chunk 07: passed",
-		"- Chunk 08: passed",
-		"- Chunk 09: passed",
-		"- Chunk 10: passed",
-		"",
-		"| Chunk | Result |",
-		"| --- | --- |",
-		"| 05 to 07 | Failed |",
-		"| 08+09 | Failed |",
-		"- Re-run of Chunk 10 failed on macOS",
-	}, "\n")
-	pRM, bRM := parseVerifiedChunks(ctx, rangeAndMidline, sprint)
-	for _, id := range []string{"05", "06", "07", "08", "09", "10"} {
-		if chunkHasTrackedCompletion(sprintChunkSpec{ID: id}, pRM, bRM) {
-			t.Fatalf("chunk %s: word range, plus list, or mid-line prose failure must block tracked Done", id)
-		}
-	}
-	// Heading word ranges ("to"/"through") and statusless chunk matrices must also fail closed.
-	headingRangeMD := strings.Join([]string{
-		"- Chunk 04: passed",
-		"- Chunk 05: passed",
-		"- Chunk 06: passed",
-		"- Chunk 07: passed",
-		"- Chunk 08: passed",
-		"- Chunk 09: passed",
-		"- Chunk 10: passed",
-		"- Chunk 11: passed",
-		"### Chunks 04 to 06",
-		"Status: Failed",
-		"### Chunks 07 through 09",
-		"Status: Failed",
-		"- Re-run of Chunks 10 to 11 failed on macOS",
-	}, "\n")
-	pHR, bHR := parseVerifiedChunks(ctx, headingRangeMD, sprint)
-	for _, id := range []string{"04", "05", "06", "07", "08", "09", "10", "11"} {
-		if chunkHasTrackedCompletion(sprintChunkSpec{ID: id}, pHR, bHR) {
-			t.Fatalf("chunk %s: heading/prose word range failure must block tracked Done", id)
-		}
-	}
-	matrixMD := strings.Join([]string{
-		"| Chunk | Linux | macOS |",
-		"| --- | --- | --- |",
-		"| 05 | Passed | Failed |",
-		"| 06 | Passed | Passed |",
-	}, "\n")
-	pMat, bMat := parseVerifiedChunks(ctx, matrixMD, sprint)
-	if chunkHasTrackedCompletion(sprintChunkSpec{ID: "05", StatusCol: "Done"}, pMat, bMat) {
-		t.Fatal("chunk 05: statusless chunk matrix failure must block tracked Done")
-	}
-	if !chunkHasTrackedCompletion(sprintChunkSpec{ID: "06", StatusCol: "Done"}, pMat, bMat) {
-		t.Fatal("chunk 06: passing row in statusless chunk matrix must preserve tracked Done")
-	}
-	unparsedMatrixMD := "| Chunk | Linux | macOS |\n| --- | --- | --- |\n| all | Passed | Failed |\n"
-	pUM, bUM := parseVerifiedChunks(ctx, unparsedMatrixMD, sprint)
-	if chunkHasTrackedCompletion(sprintChunkSpec{ID: "06", StatusCol: "Done"}, pUM, bUM) {
-		t.Fatal("chunk 06: unparsed failing row in statusless chunk matrix must fail closed for all chunks")
-	}
-	// Non-word fail marks (❌, Partial, no) in a statusless chunk matrix must fail closed.
-	nonWordMatrixMD := strings.Join([]string{
-		"- Chunk 05: passed",
-		"- Chunk 06: passed",
-		"- Chunk 07: passed",
-		"",
-		"| Chunk | Linux | macOS |",
-		"| --- | --- | --- |",
-		"| 05 | ✅ | ❌ |",
-		"| 06 | Passed | Partial |",
-		"| 07 | yes | no |",
-	}, "\n")
-	pNW, bNW := parseVerifiedChunks(ctx, nonWordMatrixMD, sprint)
-	for _, id := range []string{"05", "06", "07"} {
-		if chunkHasTrackedCompletion(sprintChunkSpec{ID: id}, pNW, bNW) {
-			t.Fatalf("chunk %s: non-passing cell in statusless chunk matrix must block tracked Done", id)
-		}
-	}
-	// Statusless table and failure prose under a Chunk heading must block that heading's chunk.
-	headingStatuslessMD := strings.Join([]string{
-		"### Chunk 05 — Guide",
-		"- **Status:** Passed",
-		"",
-		"| Platform | Outcome |",
-		"| --- | --- |",
-		"| macOS | Failed |",
-		"",
-		"### Chunk 06 — Re-run",
-		"- **Status:** Passed",
-		"macOS run failed after re-run.",
-	}, "\n")
-	pHS, bHS := parseVerifiedChunks(ctx, headingStatuslessMD, sprint)
-	for _, id := range []string{"05", "06"} {
-		if chunkHasTrackedCompletion(sprintChunkSpec{ID: id}, pHS, bHS) {
-			t.Fatalf("chunk %s: failure in heading-scoped statusless table or prose must block tracked Done", id)
-		}
-	}
-	// Chunkless failure lines outside headings (nested list items or top-level statusless tables) fail closed for all chunks.
-	nestedFailMD := "- Chunk 04: passed\n  - macOS: failed\n"
-	pNF, bNF := parseVerifiedChunks(ctx, nestedFailMD, sprint)
-	if chunkHasTrackedCompletion(sprintChunkSpec{ID: "04"}, pNF, bNF) {
-		t.Fatal("chunk 04: nested chunkless failure line must fail closed for all chunks")
-	}
-	topTableFailMD := "- Chunk 04: passed\n\n| Check | Outcome |\n| --- | --- |\n| macOS | Failed |\n"
-	pTF, bTF := parseVerifiedChunks(ctx, topTableFailMD, sprint)
-	if chunkHasTrackedCompletion(sprintChunkSpec{ID: "04"}, pTF, bTF) {
-		t.Fatal("chunk 04: top-level statusless table failure must fail closed for all chunks")
-	}
-	// Multi-chunk inline lines, failure wording in table Notes columns, zero-padded IDs, and reversed ranges.
-	multiInlineMD := "Chunk 05: passed\nChunk 04: passed; Chunk 05: failed\n### Chunk 06\nStatus: passed — chunk 07 failed\n"
-	pMI, bMI := parseVerifiedChunks(ctx, multiInlineMD, sprint)
-	if chunkHasTrackedCompletion(sprintChunkSpec{ID: "05"}, pMI, bMI) {
-		t.Fatal("chunk 05: second chunk failure on inline line must block tracked Done")
-	}
-	if chunkHasTrackedCompletion(sprintChunkSpec{ID: "07", StatusCol: "Done"}, pMI, bMI) {
-		t.Fatal("chunk 07: failure named in another chunk's status line must block tracked Done")
-	}
-	notesFailMD := "| Chunk | Status | Notes |\n| --- | --- | --- |\n| 05 | passed | regressed on macOS, reverted |\n"
-	pNotes, bNotes := parseVerifiedChunks(ctx, notesFailMD, sprint)
-	if chunkHasTrackedCompletion(sprintChunkSpec{ID: "05"}, pNotes, bNotes) {
-		t.Fatal("chunk 05: failure wording in table Notes column must block tracked Done")
-	}
-	widthAndRevMD := "Chunk 001: failed\n- Chunk 04: passed\nChunks 05-03: failed\n"
-	pWR, bWR := parseVerifiedChunks(ctx, widthAndRevMD, sprint)
-	if chunkHasTrackedCompletion(sprintChunkSpec{ID: "01", StatusCol: "Done"}, pWR, bWR) {
-		t.Fatal("chunk 01: zero-padded Chunk 001 failure must block chunk 01")
-	}
-	if chunkHasTrackedCompletion(sprintChunkSpec{ID: "04"}, pWR, bWR) {
-		t.Fatal("chunk 04: reversed range Chunks 05-03 failure must block chunk 04")
-	}
-	// Statusless table non-word failure cells under a heading and at top level, plus fenced failure logs.
-	headingNonWordTableMD := strings.Join([]string{
-		"### Chunk 05 — Guide",
-		"- **Status:** Passed",
-		"",
-		"| Platform | Linux | macOS |",
-		"| --- | --- | --- |",
-		"| tests | yes | no |",
-	}, "\n")
-	pHNWT, bHNWT := parseVerifiedChunks(ctx, headingNonWordTableMD, sprint)
-	if chunkHasTrackedCompletion(sprintChunkSpec{ID: "05"}, pHNWT, bHNWT) {
-		t.Fatal("chunk 05: non-word non-passing cell in heading-scoped statusless table must block tracked Done")
-	}
-	fencedFailMD := "### Chunk 05\nStatus: Passed\n```text\n--- FAIL: TestGuide (0.01s)\nFAIL\n```\n"
-	pFF, bFF := parseVerifiedChunks(ctx, fencedFailMD, sprint)
-	if chunkHasTrackedCompletion(sprintChunkSpec{ID: "05"}, pFF, bFF) {
-		t.Fatal("chunk 05: failure log inside fenced code block must block tracked Done")
-	}
-	// Multi-byte UTF-8 case folding (Ⱥ grows 2->3 bytes; Kelvin sign K shrinks 3->1) must not panic or mis-slice.
-	utf8FoldMD := "- Chunk 05: passed\n- Chunk 06: passed\nȺȺȺȺȺȺȺȺȺȺ failed " + sprint + "/05\n\u212a\u212a\u212a failed " + sprint + "/06\n"
-	pUF, bUF := parseVerifiedChunks(ctx, utf8FoldMD, sprint)
-	for _, id := range []string{"05", "06"} {
-		if chunkHasTrackedCompletion(sprintChunkSpec{ID: id}, pUF, bUF) {
-			t.Fatalf("chunk %s: UTF-8 case-folded failure line must block without panic", id)
-		}
-	}
-	// Failure wording outside the captured status value (before colon, in status prefix/qualifier, or in table Chunk cell) must block.
-	for _, tc := range []struct {
-		name string
-		md   string
-	}{
-		{"inline-before-colon", "- Chunk 06 (macOS) failed; Linux: passed\n"},
-		{"inline-blocked-before-colon", "- Chunk 06 blocked on chunk 05: merged\n"},
-		{"status-prefix", "### Chunk 06\n- macOS failed, Linux status: passed\n"},
-		{"status-qualifier", "### Chunk 06\n- **Status (macOS failed):** Passed\n"},
-		{"table-chunk-cell", "| Chunk | Result |\n| --- | --- |\n| 06 failed on macOS | Passed |\n"},
-		{"nonchunk-subheading", "### Chunk 06 — Guide\n- **Status:** Passed\n#### macOS run failed\n"},
-		{"top-level-nonchunk-heading", "- Chunk 06: passed\n## macOS checks failed\n"},
-		{"failures-plural", "### Chunk 06 — Guide\n- **Status:** Passed\n- 3 failures on macOS (TestGuide)\n"},
-		{"crashed-word", "### Chunk 06 — Guide\n- **Status:** Passed\n- macOS build crashed on launch\n"},
-	} {
-		pOut, bOut := parseVerifiedChunks(ctx, tc.md, sprint)
-		if chunkHasTrackedCompletion(sprintChunkSpec{ID: "06"}, pOut, bOut) {
-			t.Fatalf("%s: failure wording outside captured status must block tracked Done", tc.name)
+	for _, nonPass := range []string{"", "-", "—", "In progress", "Partially complete", "Done except macOS", "Blocked", "Failed", "Pending", "Skipped"} {
+		if chunkHasTrackedCompletion(sprintChunkSpec{ID: "01", StatusCol: nonPass}) {
+			t.Fatalf("status %q must not count as tracked Done", nonPass)
 		}
 	}
 }

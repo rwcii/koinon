@@ -3568,8 +3568,7 @@ from elsewhere. Peer message bodies appear here, escaped, and nowhere else outsi
   or docs, symlinks, and untracked files with 400 and failing detail-view Git faults (including
   truncated listings) or explicitly requested non-UTF-8 docs with 500 + `dashboard_view_failed`
   (default doc selection skips non-UTF-8 blobs; a non-UTF-8 unselected `sprint.md` omits the chunk
-  table so work items appear as standalone cards, a non-UTF-8 unselected `verification.md` blocks
-  tracked completion, and index sprint previews degrade to `—` on Git error or timeout); #990, PDR
+  table so work items appear as standalone cards, and index sprint previews degrade to `—` on Git error or timeout); #990, PDR
   012, Decision 1 — the Teams view, repository cohorts, 5-column Kanban board, and read-only sprint
   explorer are maintainer-approved; the read-only route scope, correlation, size caps, refusals, and
   fail-closed completion rules are agents' design), `sessions` (100 per page, with the counts of active, expired and retired

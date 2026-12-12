@@ -451,8 +451,6 @@ func (s *Store) buildTeamDetail(ctx context.Context, repo string, q url.Values, 
 	var chunks []sprintChunkSpec
 	var sprintDirs []string
 	var sprintTruncated bool
-	var verificationText string
-	var verificationUnreadable bool
 	var sprintDocText string
 
 	if gitDir, ok := resolveGitDirForTeam(repo); ok {
@@ -569,7 +567,7 @@ func (s *Store) buildTeamDetail(ctx context.Context, repo string, q url.Values, 
 				for _, b := range blobs {
 					blobByPath[b.Path] = b
 				}
-				var sprintLoaded, verificationLoaded bool
+				var sprintLoaded bool
 				if b, ok := blobByPath["sprint.md"]; ok {
 					txt, trunc, err := gitReadBlob(gitCtx, gitDir, b.OID)
 					if err != nil {
@@ -581,20 +579,6 @@ func (s *Store) buildTeamDetail(ctx context.Context, repo string, q url.Values, 
 						sprintDocText = txt
 						sprintTruncated = trunc
 						chunks = parseSprintChunkTable(ctx, txt, blobByPath)
-					}
-				}
-				if b, ok := blobByPath["verification.md"]; ok {
-					txt, trunc, err := gitReadBlob(gitCtx, gitDir, b.OID)
-					if err != nil {
-						if !errors.Is(err, errNonUTF8Blob) || reqDoc == "verification.md" {
-							return teamDetail{}, fmt.Errorf("teams git read verification.md: %w", err)
-						}
-						verificationUnreadable = true
-					} else if trunc {
-						verificationUnreadable = true
-					} else {
-						verificationLoaded = true
-						verificationText = txt
 					}
 				}
 				if reqDoc != "" {
@@ -624,12 +608,6 @@ func (s *Store) buildTeamDetail(ctx context.Context, repo string, q url.Values, 
 							detail.SelectedDoc = b.Path
 							detail.DocContent = sprintDocText
 							detail.DocTruncated = sprintTruncated
-							break
-						}
-						if b.Path == "verification.md" && verificationLoaded {
-							detail.SelectedDoc = b.Path
-							detail.DocContent = verificationText
-							detail.DocTruncated = false
 							break
 						}
 						txt, trunc, err := gitReadBlob(gitCtx, gitDir, b.OID)
@@ -663,11 +641,11 @@ func (s *Store) buildTeamDetail(ctx context.Context, repo string, q url.Values, 
 		return teamDetail{}, ErrInvalid
 	}
 
-	buildKanbanAndSummary(ctx, &detail, sprintDirs, chunks, sprintDocText, sprintTruncated, verificationText, verificationUnreadable, waitingCards, workItems)
+	buildKanbanAndSummary(ctx, &detail, sprintDirs, chunks, sprintDocText, sprintTruncated, waitingCards, workItems)
 	return detail, nil
 }
 
-func buildKanbanAndSummary(ctx context.Context, detail *teamDetail, sprintDirs []string, chunks []sprintChunkSpec, sprintDocText string, sprintTruncated bool, verificationText string, verificationUnreadable bool, waitingCards []DecisionSummary, workItems []teamWorkRow) {
+func buildKanbanAndSummary(ctx context.Context, detail *teamDetail, sprintDirs []string, chunks []sprintChunkSpec, sprintDocText string, sprintTruncated bool, waitingCards []DecisionSummary, workItems []teamWorkRow) {
 	colYou := teamKanbanColumn{ID: "you", Title: "Needs decision", Empty: "Nothing waits for a decision."}
 	colDoing := teamKanbanColumn{ID: "doing", Title: "In progress", Empty: "Nothing is active."}
 	colNext := teamKanbanColumn{ID: "next", Title: "Next", Empty: "Nothing is queued."}
@@ -707,7 +685,6 @@ func buildKanbanAndSummary(ctx context.Context, detail *teamDetail, sprintDirs [
 		standaloneWork = append(standaloneWork, w)
 	}
 
-	verifiedPass, verifiedBlock := parseVerifiedChunks(ctx, verificationText, detail.SelectedSprint)
 	doneChunks := 0
 	for _, c := range chunks {
 		if ctx.Err() != nil {
@@ -806,7 +783,7 @@ func buildKanbanAndSummary(ctx context.Context, detail *teamDetail, sprintDirs [
 					}
 				}
 			}
-		} else if !sprintTruncated && !verificationUnreadable && chunkHasTrackedCompletion(c, verifiedPass, verifiedBlock) {
+		} else if !sprintTruncated && chunkHasTrackedCompletion(c) {
 			card.Col, card.Pill = "done", "done (tracked)"
 			step.Status, step.Class = "Done", "done"
 			doneChunks++
@@ -960,24 +937,9 @@ func isKeyWordChar(b byte) bool {
 }
 
 var (
-	chunkLinkRe                   = regexp.MustCompile(`^\[([^\]]+)\]\(([^)]+)\)$`)
-	chunkLeadingNumRe             = regexp.MustCompile(`^(\d{2,3})\b(?:\s*[:.-]?\s*(.*))?$`)
-	verifyListPrefixRe            = regexp.MustCompile(`(?i)^(?:>\s*)*(?:[-*+]\s+|\d+[.)]\s+)?(?:\[[ xX]\]\s+)?`)
-	verifyInlineChunkColonRe      = regexp.MustCompile(`(?i)^[*_\x60]*chunks?\s+(.+?)[*_\x60]*\s*[:—][*_\x60]*\s*(.+)$`)
-	verifyInlineChunkSpacedDashRe = regexp.MustCompile(`(?i)^[*_\x60]*chunks?\s+(.+?)[*_\x60]*\s+[-–]\s+[*_\x60]*(.+)$`)
-	verifyInlineChunkTightDashRe  = regexp.MustCompile(`(?i)^[*_\x60]*chunks?\s+(\d{2,3})[*_\x60]*\s*[-–]\s*[*_\x60]*([^\d].*)$`)
-	verifyHeadingChunkRe          = regexp.MustCompile(`(?i)^(#{1,6})[ \t]+[*_\x60]*chunks?\s+(.+)$`)
-	verifyLeadingChunksPrefixRe   = regexp.MustCompile(`(?i)^chunks?\s+`)
-	verifyChunkRangeRe            = regexp.MustCompile(`(?i)^(\d{2,3})\s*(?:[-–]|to|through)\s*(\d{2,3})$`)
-	verifyChunkOnlyRe             = regexp.MustCompile(`^(\d{2,3})$`)
-	verifyParenNoteRe             = regexp.MustCompile(`^\([^)]*\)$`)
-	verifyAndSepRe                = regexp.MustCompile(`(?i)\band\b`)
-	verifyLeadingChunkTokenRe     = regexp.MustCompile(`(?i)^(?:chunks?\s+)?(\d{2,3})(?:(?:[-–]|\s+(?:to|through)\s+)(\d{2,3}))?\b`)
-	verifyHeadingConnRe           = regexp.MustCompile(`(?i)^(?:\s*[,;&/+]\s*|\s+and\s+)`)
-	verifyStatusLineRe            = regexp.MustCompile(`(?i)^(?:>\s*)*(?:[-*+]\s+|\d+[.)]\s+)?(?:\[[ xX]\]\s+)?[*_\x60]*(?:[^:—–\n]{0,40}\b)?(?:status|verdict|result)(?:\s*\([^)\n]{1,40}\))?[*_\x60]*\s*[:—–-]\s*[*_\x60]*(.+)$`)
-	verifyAnyChunkTokenRe         = regexp.MustCompile(`(?i)\bchunks?\s+(\d{2,3})(?:(?:[-–]|\s+(?:to|through)\s+)(\d{2,3}))?\b`)
-	verifyFailureWordRe           = regexp.MustCompile(`(?i)\b(?:fail(?:ed|s|ures?|ing)?|blocked|pending|incomplete|rejected|in[- ]progress|not[- ]done|not\s+(?:passed|verified|done|complete|completed|merged)|did\s+not\s+pass|regressed|reverted|skipped|broken|reopened|unverified|flaky|crash(?:e[sd]|ing)?|timed?\s+out)\b`)
-	verifyExactPassRe             = regexp.MustCompile(`(?i)^(?:passed|pass|verified|merged|done|complete|completed|shipped)[.!]?$`)
+	chunkLinkRe       = regexp.MustCompile(`^\[([^\]]+)\]\(([^)]+)\)$`)
+	chunkLeadingNumRe = regexp.MustCompile(`^(\d{2,3})\b(?:\s*[:.-]?\s*(.*))?$`)
+	verifyExactPassRe = regexp.MustCompile(`(?i)^(?:passed|pass|verified|merged|done|complete|completed|shipped)[.!]?$`)
 )
 
 func stripMarkdownHTMLComments(text string) (string, bool) {
@@ -1182,499 +1144,9 @@ func classifyExplicitStatus(s string) (pass, block bool) {
 	return false, true
 }
 
-func canonicalChunkID(id string) string {
-	trimmed := strings.TrimSpace(id)
-	if trimmed == "" || trimmed == "*" {
-		return trimmed
-	}
-	n, err := strconv.Atoi(trimmed)
-	if err != nil || n < 0 {
-		return trimmed
-	}
-	if n < 100 {
-		return fmt.Sprintf("%02d", n)
-	}
-	return strconv.Itoa(n)
-}
-
-func expandChunkRange(startStr, endStr string) []string {
-	start, err1 := strconv.Atoi(startStr)
-	end, err2 := strconv.Atoi(endStr)
-	if err1 != nil || err2 != nil {
-		return []string{canonicalChunkID(startStr), canonicalChunkID(endStr)}
-	}
-	if start > end {
-		start, end = end, start
-	}
-	if end-start > 100 {
-		return []string{canonicalChunkID(startStr), canonicalChunkID(endStr)}
-	}
-	out := make([]string, 0, end-start+1)
-	for n := start; n <= end; n++ {
-		out = append(out, canonicalChunkID(strconv.Itoa(n)))
-	}
-	return out
-}
-
-func parseChunkTokens(expr string) ([]string, bool) {
-	item := strings.TrimSpace(strings.Trim(strings.TrimSpace(expr), "*_`"))
-	item = verifyLeadingChunksPrefixRe.ReplaceAllString(item, "")
-	item = strings.TrimSpace(item)
-	if item == "" {
-		return nil, false
-	}
-	if m := verifyChunkRangeRe.FindStringSubmatch(item); m != nil {
-		return expandChunkRange(m[1], m[2]), false
-	}
-	if m := verifyChunkOnlyRe.FindStringSubmatch(item); m != nil {
-		return []string{m[1]}, false
-	}
-	if m := verifyLeadingChunkTokenRe.FindStringSubmatchIndex(item); m != nil {
-		var ids []string
-		first := item[m[2]:m[3]]
-		if m[4] >= 0 && m[5] >= 0 {
-			ids = expandChunkRange(first, item[m[4]:m[5]])
-		} else {
-			ids = []string{first}
-		}
-		rest := strings.TrimSpace(item[m[1]:])
-		if rest == "" || verifyParenNoteRe.MatchString(rest) {
-			return ids, false
-		}
-		return ids, true
-	}
-	return nil, true
-}
-
-func parseVerificationHeadingChunks(rest string) ([]string, string) {
-	s := strings.TrimSpace(rest)
-	m := verifyLeadingChunkTokenRe.FindStringSubmatchIndex(s)
-	if m == nil {
-		return nil, ""
-	}
-	var ids []string
-	appendMatch := func(src string, idx []int) {
-		first := src[idx[2]:idx[3]]
-		if idx[4] >= 0 && idx[5] >= 0 {
-			ids = append(ids, expandChunkRange(first, src[idx[4]:idx[5]])...)
-		} else {
-			ids = append(ids, first)
-		}
-	}
-	appendMatch(s, m)
-	s = s[m[1]:]
-	for {
-		conn := verifyHeadingConnRe.FindStringIndex(s)
-		if conn == nil {
-			break
-		}
-		next := s[conn[1]:]
-		nm := verifyLeadingChunkTokenRe.FindStringSubmatchIndex(next)
-		if nm == nil {
-			break
-		}
-		appendMatch(next, nm)
-		s = next[nm[1]:]
-	}
-	return ids, strings.TrimLeft(s, "*_`")
-}
-
-func matchVerifyInlineChunk(line string) (chunkExpr, status string, ok bool) {
-	stripped := strings.TrimSpace(verifyListPrefixRe.ReplaceAllString(line, ""))
-	for _, re := range []*regexp.Regexp{verifyInlineChunkColonRe, verifyInlineChunkSpacedDashRe, verifyInlineChunkTightDashRe} {
-		if m := re.FindStringSubmatch(stripped); m != nil {
-			return m[1], m[2], true
-		}
-	}
-	return "", "", false
-}
-
-func parseVerificationChunkCell(cell, selectedSprint string) ([]string, bool) {
-	cleaned := strings.TrimSpace(strings.Trim(strings.TrimSpace(cell), "*_`"))
-	if cleaned == "" || cleaned == "-" || cleaned == "—" {
-		return nil, true
-	}
-	normalized := verifyAndSepRe.ReplaceAllString(cleaned, ",")
-	var ids []string
-	unparsed := false
-	skippedOtherSprint := false
-	for _, part := range strings.FieldsFunc(normalized, func(r rune) bool { return r == ',' || r == ';' || r == '&' || r == '+' }) {
-		item := strings.TrimSpace(strings.Trim(strings.TrimSpace(part), "*_`"))
-		if item == "" {
-			continue
-		}
-		if strings.Contains(item, "/") {
-			slashParts := strings.Split(item, "/")
-			if len(slashParts) == 2 {
-				prefix := strings.TrimSpace(slashParts[0])
-				rest := strings.TrimSpace(slashParts[1])
-				isSprintQualifier := !strings.ContainsAny(prefix, " \t()") && (hasSprintDatePrefix(prefix) || (selectedSprint != "" && strings.EqualFold(prefix, selectedSprint)))
-				if isSprintQualifier {
-					if selectedSprint != "" && strings.EqualFold(prefix, selectedSprint) {
-						got, partial := parseChunkTokens(rest)
-						if partial {
-							unparsed = true
-						}
-						if len(got) == 0 {
-							unparsed = true
-						} else {
-							ids = append(ids, got...)
-						}
-					} else if selectedSprint != "" {
-						skippedOtherSprint = true
-					} else {
-						unparsed = true
-					}
-					continue
-				}
-			}
-			allChunks := true
-			var slashIDs []string
-			for _, sp := range slashParts {
-				got, partial := parseChunkTokens(sp)
-				if len(got) == 0 || partial {
-					allChunks = false
-					break
-				}
-				slashIDs = append(slashIDs, got...)
-			}
-			if allChunks {
-				ids = append(ids, slashIDs...)
-			} else if got, partial := parseChunkTokens(item); len(got) > 0 {
-				ids = append(ids, got...)
-				if partial {
-					unparsed = true
-				}
-			} else {
-				unparsed = true
-			}
-			continue
-		}
-		got, partial := parseChunkTokens(item)
-		if partial {
-			unparsed = true
-		}
-		if len(got) == 0 {
-			unparsed = true
-		} else {
-			ids = append(ids, got...)
-		}
-	}
-	if len(ids) == 0 && !skippedOtherSprint {
-		unparsed = true
-	}
-	return ids, unparsed
-}
-
-func parseVerifiedChunks(ctx context.Context, verificationText, selectedSprint string) (map[string]bool, map[string]bool) {
-	passed := map[string]bool{}
-	blocked := map[string]bool{}
-	if verificationText == "" {
-		return passed, blocked
-	}
-	recordStatus := func(id, status string) {
-		cid := canonicalChunkID(id)
-		p, b := classifyExplicitStatus(status)
-		if b {
-			blocked[cid] = true
-		} else if p {
-			passed[cid] = true
-		}
-	}
-	blockIDs := func(ids []string) {
-		for _, id := range ids {
-			blocked[canonicalChunkID(id)] = true
-		}
-	}
-	blockFailureTokens := func(text string) bool {
-		if !verifyFailureWordRe.MatchString(text) && !strings.ContainsAny(text, "❌✗✘") {
-			return false
-		}
-		matchedExplicit := false
-		for _, m := range verifyAnyChunkTokenRe.FindAllStringSubmatch(text, -1) {
-			matchedExplicit = true
-			if m[2] != "" {
-				blockIDs(expandChunkRange(m[1], m[2]))
-			} else {
-				blocked[canonicalChunkID(m[1])] = true
-			}
-		}
-		if selectedSprint != "" {
-			lower := strings.ToLower(text)
-			prefix := strings.ToLower(selectedSprint) + "/"
-			for idx := strings.Index(lower, prefix); idx >= 0; {
-				rest := lower[idx+len(prefix):]
-				if m := verifyLeadingChunkTokenRe.FindStringSubmatch(rest); m != nil {
-					matchedExplicit = true
-					if m[2] != "" {
-						blockIDs(expandChunkRange(m[1], m[2]))
-					} else {
-						blocked[canonicalChunkID(m[1])] = true
-					}
-				}
-				next := strings.Index(lower[idx+len(prefix):], prefix)
-				if next < 0 {
-					break
-				}
-				idx += len(prefix) + next
-			}
-		}
-		return matchedExplicit
-	}
-	recordRow := func(ids []string, unparsed bool, status string) {
-		for _, id := range ids {
-			recordStatus(id, status)
-		}
-		if unparsed {
-			if _, b := classifyExplicitStatus(status); b {
-				blocked["*"] = true
-			}
-		}
-	}
-	cleanedVerification, unclosedComment := stripMarkdownHTMLComments(verificationText)
-	if unclosedComment {
-		blocked["*"] = true
-	}
-	lines := strings.Split(cleanedVerification, "\n")
-	var currentChunks []string
-	currentChunkLevel := 0
-	inTable := false
-	tableChunkCol := -1
-	var tableStatusCols []int
-	inFence := ""
-	for i := 0; i < len(lines); i++ {
-		if ctx.Err() != nil {
-			return passed, blocked
-		}
-		raw := lines[i]
-		trimmedLeft := strings.TrimLeft(raw, " ")
-		if inFence != "" {
-			if close := strings.TrimSpace(raw); strings.HasPrefix(close, inFence) && strings.Trim(close, inFence[:1]) == "" {
-				inFence = ""
-			} else if verifyFailureWordRe.MatchString(raw) || strings.ContainsAny(raw, "❌✗✘") {
-				if !blockFailureTokens(raw) {
-					if len(currentChunks) > 0 {
-						blockIDs(currentChunks)
-					} else {
-						blocked["*"] = true
-					}
-				}
-			}
-			continue
-		}
-		if fence := fenceOf(trimmedLeft); fence != "" && len(raw)-len(trimmedLeft) < 4 {
-			inFence = fence
-			inTable, tableChunkCol, tableStatusCols = false, -1, nil
-			continue
-		}
-		line := strings.TrimSpace(raw)
-		if line == "" {
-			inTable, tableChunkCol, tableStatusCols = false, -1, nil
-			continue
-		}
-		if !strings.Contains(line, "|") {
-			inTable, tableChunkCol, tableStatusCols = false, -1, nil
-		}
-		if strings.HasPrefix(line, "#") {
-			level := 0
-			for level < len(line) && line[level] == '#' {
-				level++
-			}
-			if level <= 6 && (level == len(line) || line[level] == ' ' || line[level] == '\t') {
-				if m := verifyHeadingChunkRe.FindStringSubmatch(line); m != nil {
-					if ids, rest := parseVerificationHeadingChunks(m[2]); len(ids) > 0 {
-						currentChunks = ids
-						currentChunkLevel = len(m[1])
-						if verifyFailureWordRe.MatchString(rest) || strings.ContainsAny(rest, "❌✗✘") {
-							blockIDs(ids)
-							blockFailureTokens(rest)
-						}
-					} else {
-						if level <= currentChunkLevel {
-							currentChunks = nil
-							currentChunkLevel = 0
-						}
-						headingText := strings.TrimSpace(line[level:])
-						if verifyFailureWordRe.MatchString(headingText) || strings.ContainsAny(headingText, "❌✗✘") {
-							if !blockFailureTokens(headingText) {
-								if len(currentChunks) > 0 {
-									blockIDs(currentChunks)
-								} else {
-									blocked["*"] = true
-								}
-							}
-						}
-					}
-				} else {
-					if level <= currentChunkLevel {
-						currentChunks = nil
-						currentChunkLevel = 0
-					}
-					headingText := strings.TrimSpace(line[level:])
-					if sm := verifyStatusLineRe.FindStringSubmatch(headingText); sm != nil {
-						recordRow(nil, true, sm[1])
-					}
-					if verifyFailureWordRe.MatchString(headingText) || strings.ContainsAny(headingText, "❌✗✘") {
-						if !blockFailureTokens(headingText) {
-							if len(currentChunks) > 0 {
-								blockIDs(currentChunks)
-							} else {
-								blocked["*"] = true
-							}
-						}
-					}
-				}
-				continue
-			}
-		}
-		if chunkExpr, status, ok := matchVerifyInlineChunk(line); ok {
-			ids, unparsed := parseVerificationChunkCell(chunkExpr, selectedSprint)
-			recordRow(ids, unparsed, status)
-			if verifyFailureWordRe.MatchString(line) || strings.ContainsAny(line, "❌✗✘") {
-				if len(ids) == 0 || unparsed {
-					blocked["*"] = true
-				}
-				blockIDs(ids)
-				blockFailureTokens(line)
-			}
-			continue
-		}
-		if strings.Contains(line, "|") {
-			cells := splitMarkdownRow(line)
-			if i+1 < len(lines) && strings.Contains(lines[i+1], "|") {
-				sep := splitMarkdownRow(lines[i+1])
-				if (len(cells) >= 2 || (len(cells) == 1 && strings.HasPrefix(line, "|"))) && len(sep) == len(cells) && isMarkdownSepRow(sep) {
-					inTable, tableChunkCol, tableStatusCols = true, -1, nil
-					for idx, h := range cells {
-						switch strings.ToLower(strings.TrimSpace(strings.Trim(strings.TrimSpace(h), "*_`"))) {
-						case "chunk", "chunks":
-							tableChunkCol = idx
-						case "result", "results", "status", "statuses", "verdict", "verdicts":
-							tableStatusCols = append(tableStatusCols, idx)
-						}
-					}
-					i++ // skip separator row
-					continue
-				}
-			}
-			if len(tableStatusCols) > 0 {
-				var rowIDs []string
-				rowUnparsed := false
-				if tableChunkCol >= 0 && tableChunkCol < len(cells) {
-					rowIDs, rowUnparsed = parseVerificationChunkCell(cells[tableChunkCol], selectedSprint)
-				} else if tableChunkCol < 0 && len(currentChunks) > 0 {
-					rowIDs = currentChunks
-				} else {
-					rowUnparsed = true
-				}
-				statusColSet := make(map[int]bool, len(tableStatusCols))
-				for _, col := range tableStatusCols {
-					statusColSet[col] = true
-					if col < len(cells) {
-						recordRow(rowIDs, rowUnparsed, cells[col])
-						blockFailureTokens(cells[col])
-					}
-				}
-				for idx, cell := range cells {
-					if statusColSet[idx] {
-						continue
-					}
-					if verifyFailureWordRe.MatchString(cell) || strings.ContainsAny(cell, "❌✗✘") {
-						if len(rowIDs) == 0 || rowUnparsed {
-							blocked["*"] = true
-						}
-						blockIDs(rowIDs)
-						blockFailureTokens(cell)
-					}
-				}
-				continue
-			} else if tableChunkCol >= 0 {
-				var rowIDs []string
-				rowUnparsed := false
-				if tableChunkCol < len(cells) {
-					rowIDs, rowUnparsed = parseVerificationChunkCell(cells[tableChunkCol], selectedSprint)
-				} else {
-					rowUnparsed = true
-				}
-				for idx, cell := range cells {
-					if idx == tableChunkCol {
-						continue
-					}
-					if _, b := classifyExplicitStatus(cell); b {
-						if len(rowIDs) == 0 || rowUnparsed {
-							blocked["*"] = true
-						} else {
-							blockIDs(rowIDs)
-						}
-						blockFailureTokens(cell)
-					}
-				}
-				continue
-			} else if inTable {
-				for idx, cell := range cells {
-					nonPass := false
-					if len(cells) >= 2 && idx == 0 {
-						nonPass = verifyFailureWordRe.MatchString(cell) || strings.ContainsAny(cell, "❌✗✘")
-					} else {
-						_, nonPass = classifyExplicitStatus(cell)
-					}
-					if nonPass {
-						if !blockFailureTokens(cell) {
-							if len(currentChunks) > 0 {
-								blockIDs(currentChunks)
-							} else {
-								blocked["*"] = true
-							}
-						}
-					}
-				}
-				continue
-			}
-		}
-		if m := verifyStatusLineRe.FindStringSubmatch(line); m != nil {
-			if len(currentChunks) > 0 {
-				for _, id := range currentChunks {
-					recordStatus(id, m[1])
-				}
-			} else {
-				recordRow(nil, true, m[1])
-			}
-			if verifyFailureWordRe.MatchString(line) || strings.ContainsAny(line, "❌✗✘") {
-				matched := blockFailureTokens(line)
-				if len(currentChunks) > 0 {
-					blockIDs(currentChunks)
-				} else if !matched {
-					blocked["*"] = true
-				}
-			}
-			continue
-		}
-		if verifyFailureWordRe.MatchString(line) || strings.ContainsAny(line, "❌✗✘") {
-			if !blockFailureTokens(line) {
-				if len(currentChunks) > 0 {
-					blockIDs(currentChunks)
-				} else {
-					blocked["*"] = true
-				}
-			}
-		}
-	}
-	return passed, blocked
-}
-
-func chunkHasTrackedCompletion(c sprintChunkSpec, verifiedPass, verifiedBlock map[string]bool) bool {
-	cid := canonicalChunkID(c.ID)
-	hasPass := cid != "" && verifiedPass[cid]
-	hasBlock := cid != "" && (verifiedBlock[cid] || verifiedBlock["*"])
-	if c.StatusCol != "" {
-		p, b := classifyExplicitStatus(c.StatusCol)
-		if b {
-			hasBlock = true
-		} else if p {
-			hasPass = true
-		}
-	}
-	return hasPass && !hasBlock
+func chunkHasTrackedCompletion(c sprintChunkSpec) bool {
+	p, b := classifyExplicitStatus(c.StatusCol)
+	return p && !b
 }
 
 // renderSprintMarkdown renders committed sprint Markdown with headings and pipe tables
