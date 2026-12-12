@@ -3377,21 +3377,25 @@ func TestMonitorPRChecksSettled(t *testing.T) {
 	// Late-appearing check run (e.g. a needs: job created after an earlier job settled) re-arms settled wake on same head.
 	h4 := strings.Repeat("4", 40)
 	s.deliverPRUpdates(ctx, now, k, sub, prSnapshot{
-		State: "open", HeadSHA: h4, ChecksDigest: "h4-0", ChecksSummary: "in_progress=1", ChecksTotal: 1,
+		State: "open", HeadSHA: h4, ChecksDigest: "h4-0", ChecksSummary: "in_progress=1",
 	})
 	s.deliverPRUpdates(ctx, now, k, sub, prSnapshot{
-		State: "open", HeadSHA: h4, ChecksDigest: "h4-1", ChecksSummary: "success=1", ChecksTotal: 1, ChecksSettled: true,
+		State: "open", HeadSHA: h4, ChecksDigest: "h4-1", ChecksSummary: "success=1", ChecksSettled: true,
 	})
 	// Dependent job appears and runs, then completes -> must emit a new settled wake for the final result.
 	s.deliverPRUpdates(ctx, now, k, sub, prSnapshot{
-		State: "open", HeadSHA: h4, ChecksDigest: "h4-2", ChecksSummary: "in_progress=1, success=1", ChecksTotal: 2,
+		State: "open", HeadSHA: h4, ChecksDigest: "h4-2", ChecksSummary: "in_progress=1, success=1",
 	})
 	s.deliverPRUpdates(ctx, now, k, sub, prSnapshot{
-		State: "open", HeadSHA: h4, ChecksDigest: "h4-3", ChecksSummary: "success=2", ChecksTotal: 2, ChecksSettled: true,
+		State: "open", HeadSHA: h4, ChecksDigest: "h4-3", ChecksSummary: "failure=1, success=1", ChecksHasFailure: true, ChecksSettled: true,
 	})
-	// Direct jump to a larger totalChecks (all already completed) also re-arms settled wake.
+	// Fast re-run completes between polls (same check count, new digest, no pending poll in between) -> must emit settled wake.
 	s.deliverPRUpdates(ctx, now, k, sub, prSnapshot{
-		State: "open", HeadSHA: h4, ChecksDigest: "h4-4", ChecksSummary: "success=3", ChecksTotal: 3, ChecksSettled: true,
+		State: "open", HeadSHA: h4, ChecksDigest: "h4-4", ChecksSummary: "success=2", ChecksSettled: true,
+	})
+	// Repeat poll with unchanged settled digest -> 0 extra wakes.
+	s.deliverPRUpdates(ctx, now, k, sub, prSnapshot{
+		State: "open", HeadSHA: h4, ChecksDigest: "h4-4", ChecksSummary: "success=2", ChecksSettled: true,
 	})
 	inbox, err = s.ReadInbox(ctx, coordKey, 0, 50)
 	if err != nil {
@@ -3400,8 +3404,8 @@ func TestMonitorPRChecksSettled(t *testing.T) {
 	if len(inbox.Messages) != 11 ||
 		!strings.Contains(inbox.Messages[7].Body, "["+paneAlertPRState+"]") ||
 		!strings.Contains(inbox.Messages[8].Body, "checks settled for "+h4+": success=1") ||
-		!strings.Contains(inbox.Messages[9].Body, "checks settled for "+h4+": success=2") ||
-		!strings.Contains(inbox.Messages[10].Body, "checks settled for "+h4+": success=3") {
-		t.Fatalf("expected late-appearing check runs to re-arm settled wakes for h4, got: %+v", inbox.Messages)
+		!strings.Contains(inbox.Messages[9].Body, "checks settled for "+h4+": failure=1, success=1") ||
+		!strings.Contains(inbox.Messages[10].Body, "checks settled for "+h4+": success=2") {
+		t.Fatalf("expected late-appearing and fast-rerun check runs to re-arm settled wakes for h4, got: %+v", inbox.Messages)
 	}
 }

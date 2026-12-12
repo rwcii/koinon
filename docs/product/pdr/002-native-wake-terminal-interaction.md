@@ -820,9 +820,10 @@ A cycled agent resumes with its participant address, claims and handoff.
     all visible check runs settle (`totalChecks > 0` and zero `in_progress`, `queued`, `pending`,
     `requested`, `waiting`, or `unknown` runs), combining both into one wake if they occur in the
     same poll. Per-head deduplication flags reset when `HeadSHA` changes and carry over on managed
-    context-cycle pickup. If a later poll on the same head sees pending runs again (re-run) or a
-    larger `totalChecks` (late-appearing jobs such as `needs:` dependencies), the settled flag
-    re-arms so the final settled outcome is not swallowed. `sub.checksDigest` updates immediately
+    context-cycle pickup. If a later poll on the same head sees pending runs again or a different
+    settled `ChecksDigest` (late-appearing jobs such as `needs:` dependencies, or re-runs even when
+    completed between polls), the settled flag re-arms so the final settled outcome is not swallowed.
+    `sub.checksDigest` updates immediately
     after a `pr_checks` emit succeeds so an error emitting `pr_checks_settled` does not duplicate
     `pr_checks`.
 
