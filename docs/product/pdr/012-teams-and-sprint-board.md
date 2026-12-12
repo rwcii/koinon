@@ -3,7 +3,7 @@ pdr: "012"
 title: "Teams and Sprint Board"
 status: accepted
 created: "2026-12-11"
-updated: "2026-12-11"
+updated: "2026-12-12"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -59,16 +59,31 @@ read-only Git-tracked sprint explorer for committed Markdown sprint documents fr
 repository's `docs/sprints/` tree.
 
 - **Status:** In force.
-- **Decided by:** Robert Capps (a Teams console view with repository-cohort teams, a 5-column Kanban board, and a read-only Git-tracked sprint explorer); keeping the entire v1 `/dashboard/teams` route read-only (deferring write actions) and the specific refusals, size caps, failure handling, correlation, and fail-closed completion rules below are **agents' design** (no maintainer decision found).
+- **Decided by:** Robert Capps (a Teams console view with repository-cohort teams, a 5-column Kanban board, exact `<sprint>/<NN>` work-item correlation, a read-only Git-tracked sprint explorer with committed regular blobs and a 64 KiB document cap, and deferred write actions, multi-team manifests, PR/CI status, and non-Markdown artifacts); the specific implementation mechanics below (HTTP 400/500 fault mapping, 1 MiB Git listing cap, 6-second deadline, Owner/Proposed display, horizontal Kanban scroll preservation, and exact passing-word matching) are **agents' design** (no maintainer decision found).
 - **Date:** 2026-12-11 (decision board; initial request 2026-12-08 in #990 and terminal priority 2026-12-11).
 - **Context:** Question: what should Koinon's v1 Teams console view include to visualize teams, sprints, chunks, and artifacts, and when should it ship? Options were a v1 Teams view combining repository cohorts, live Koinon work/decision state, and a read-only Git-tracked `docs/sprints/` Markdown explorer, or a work-items-only Kanban without reading `docs/sprints/`.
-- **Decision:** On 2026-12-11 (decision board), Robert Capps's verdict was `"approved"` (with no note) on the recommendation: *"Approve `#990` on `feat/990-teams-sprint-dashboard` -> `develop` right after `#1014` merges: a `Teams` console view with repository-cohort teams, 5-column Kanban board, and read-only Git-tracked sprint explorer."*
+- **Decision:** On 2026-12-11 (decision board), Robert Capps's verdict was `"approved"` (with no note) on the recommendation: *"Approve `#990` on `feat/990-teams-sprint-dashboard` -> `develop` right after `#1014` merges: a `Teams` console view with repository-cohort teams, 5-column Kanban board, and read-only Git-tracked sprint explorer."* The approved recommendation explicitly specifies labeled repository cohorts, exact sprint-qualified `<sprint>/<NN>` correlation (ambiguous/bare work standalone, `withdrawn` never **Done**), selectable local branch refs (`refs/heads/*`, defaulting `develop` -> `main` -> `HEAD`), committed regular blobs only (`100644`/`100755`, skipping symlinks and untracked files), a 64 KiB document cap, and deferring multi-team manifests, PR/CI status, write actions, and non-Markdown artifacts.
 - **Reason and scope:** Replaces manual static HTML sprint boards with a live, auto-refreshing console view inside Koinon. Scope is the `/dashboard/teams` route and its supporting templates and assets.
 - **Agents' design (#990):**
-  - **Team cohorts and v1 read-only route:** v1 groups teams by registered repository (repositories on record in sessions, memory stores, waiting decisions, or unexpired work items) and keeps the entire `/dashboard/teams` view read-only; multi-team manifests, live GitHub PR/CI status, write actions, and non-Markdown artifacts are deferred.
-  - **Committed Git reads:** Each detail render pins one immutable commit from a selectable local branch (`refs/heads/*`, defaulting `develop` -> `main` -> `HEAD`) and serves only committed regular UTF-8 `.md` blobs under `docs/sprints/`, skipping symlinks, submodules, and untracked files. Git runs only against repositories already registered in Koinon's private store; registered repositories whose Git directory is absent render live roster, work, and decision state without Git sprint data and refuse `ref`, `sprint`, or `doc` parameters with HTTP 400. Rendered `.md` blobs and Git metadata listings are size-bounded so a large repository cannot exhaust dashboard memory or response timeouts. Unregistered repositories, invalid refs, missing sprints or docs, symlinks, and untracked files return HTTP 400; detail-view Git faults (including truncated metadata listings) and explicitly requested non-UTF-8 docs fail with HTTP 500 (`dashboard_view_failed`), while default doc selection skips non-UTF-8 blobs, a non-UTF-8 unselected `sprint.md` omits the chunk table (rendering work items as standalone cards), and index sprint previews degrade to `—`.
-  - **Kanban correlation and columns:** Live work items attach to a sprint chunk only when a single unique `<sprint>/<NN>` token appears in the work title; bare or ambiguous work stays standalone. Columns place waiting decisions and `blocked` work in **Needs decision**, `active` work in **In progress**, `open` and `reported` (`in review`) work in **Next**, unmapped chunks in **Later**, and `completed` work or explicitly verified chunks in **Done** (`withdrawn` work is hidden). Card **Owner** shows only the current live claim; unowned proposals show under **Proposed**. Horizontal Kanban scroll is preserved across automatic fragment refreshes.
-  - **Fail-closed tracked completion:** A chunk without live `completed` work is marked **Done** only when untruncated `sprint.md`'s `Status` column contains an exact passing word (`passed`, `pass`, `verified`, `merged`, `done`, `complete`, `completed`, or `shipped`, with optional trailing `.` or `!`). Any other, qualified, or blank status—or a truncated `sprint.md`—keeps the chunk in **Later** (`unmapped`). Free-form `verification.md` prose is not heuristically parsed in v1 and remains browsable in the Sprint Explorer.
+  - **Repository discovery:** v1 derives registered repositories from sessions, memory stores, waiting decisions, or unexpired work items.
+  - **Git fault handling and listing bounds:** Git runs only against repositories already registered in Koinon's private store; registered repositories whose Git directory is absent render live roster, work, and decision state without Git sprint data and refuse `ref`, `sprint`, or `doc` parameters with HTTP 400. Git metadata listings are capped at 1 MiB and share a 6-second deadline so a large repository cannot exhaust dashboard memory or response timeouts. Unregistered repositories, invalid refs, missing sprints or docs, symlinks, and untracked files return HTTP 400; detail-view Git faults (including truncated metadata listings) and explicitly requested non-UTF-8 docs fail with HTTP 500 (`dashboard_view_failed`), while default doc selection skips non-UTF-8 blobs, a non-UTF-8 unselected `sprint.md` omits the chunk table (rendering work items as standalone cards), and index sprint previews degrade to `—`.
+  - **Card presentation and refresh:** Card **Owner** shows only the current live claim; unowned proposals show under **Proposed**. Horizontal Kanban scroll is preserved across automatic fragment refreshes.
+  - **Strict status-word matching:** Tracked completion (Decision 2) matches only an exact passing word (`passed`, `pass`, `verified`, `merged`, `done`, `complete`, `completed`, or `shipped`, with optional trailing `.` or `!`) in untruncated `sprint.md`'s `Status` column; any other, qualified, or blank status—or a truncated `sprint.md`—keeps the chunk in **Later** (`unmapped`).
+
+---
+
+## 3. Decision 2: Strict `sprint.md` Status-Only Tracked Completion in v1 (#990)
+
+### Decision
+
+In v1, tracked **Done** completion for chunks without live `completed` work reads only untruncated `sprint.md`'s explicit `Status` column; heuristic parsing of free-form `verification.md` prose is excluded from v1, while `verification.md` remains browsable in the Sprint Explorer.
+
+- **Status:** In force (narrows Decision 1's tracked-completion source for v1).
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-12 (direct terminal instruction).
+- **Context:** Question: after seven consecutive preflight code-lens rejections on heuristic `verification.md` Markdown parsing, should v1 patch the latest prose-parsing edge case (Option 1) or simplify v1 tracked **Done** to read only `sprint.md`'s explicit `Status` column while keeping `verification.md` browsable in the Sprint Explorer (Option 2)?
+- **Decision:** On 2026-12-12 (terminal), Robert Capps directed: *"stop the fix loop"* and *"we do not allow agents to get into fix loops. Option 2, break it for good."*
+- **Reason and scope:** Eliminates an open-ended heuristic Markdown fix loop. Scope is v1 tracked **Done** completion on `/dashboard/teams`.
 
 ### Alternatives Considered
 
@@ -76,6 +91,7 @@ repository's `docs/sprints/` tree.
 | ----------- | ----------- | ------------ |
 | Work-items-only Kanban | Show only SQLite `work_items` without reading `docs/sprints/` | Omits sprint plans, chunk tables, and tracked sprint documents requested in #990 |
 | `os.OpenRoot` worktree reads | Read `docs/sprints/` directly from the working tree | Follows in-root symlinks and exposes untracked files; Git blob reads guarantee committed regular files only |
+| Heuristic `verification.md` prose parser | Regex-parse free-form `verification.md` headings, tables, and prose for tracked **Done** | Caused a seven-round preflight fix loop on free-form Markdown edge cases; rejected in Decision 2 |
 
 ### Rationale
 
@@ -83,7 +99,7 @@ Giving the maintainer a read-only **Teams** view directly in the existing Koinon
 
 ---
 
-## 3. User Impact
+## 4. User Impact
 
 - **Maintainers (local and remote console):** Gain a **Teams** navigation entry (`/dashboard/teams`) showing every registered repository cohort, its live member roster, a 5-column Sprint Kanban board, and a branch-selectable committed sprint document explorer. Existing dashboard views, authentication, and mobile layouts are unchanged.
 - **Agents and daemon state:** No new CLI commands, MCP tools, schema tables, or write paths are added.
@@ -101,3 +117,4 @@ PDR 012 establishes the read-only **Teams** console view as the built-in surface
 | Version | Date | Author | Changes |
 | ------- | ---- | ------ | ------- |
 | 1.0 | 2026-12-11 | Robert Capps | Accepted Decision 1 for the read-only Teams console view, Sprint Kanban board, and Git-tracked Sprint Explorer (#990). |
+| 1.1 | 2026-12-12 | Robert Capps | Recorded Decision 2 restricting v1 tracked Done completion to `sprint.md`'s explicit `Status` column (#990). |

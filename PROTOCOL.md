@@ -3569,9 +3569,10 @@ from elsewhere. Peer message bodies appear here, escaped, and nowhere else outsi
   truncated listings) or explicitly requested non-UTF-8 docs with 500 + `dashboard_view_failed`
   (default doc selection skips non-UTF-8 blobs; a non-UTF-8 unselected `sprint.md` omits the chunk
   table so work items appear as standalone cards, and index sprint previews degrade to `—` on Git error or timeout); #990, PDR
-  012, Decision 1 — the Teams view, repository cohorts, 5-column Kanban board, and read-only sprint
-  explorer are maintainer-approved; the read-only route scope, correlation, size caps, refusals, and
-  fail-closed completion rules are agents' design), `sessions` (100 per page, with the counts of active, expired and retired
+  012, Decisions 1 and 2 — the Teams view, repository cohorts, 5-column Kanban board, exact
+  `<sprint>/<NN>` correlation, read-only sprint explorer with 64 KiB cap and deferred writes, and
+  `sprint.md`-only v1 tracked completion are maintainer-approved; HTTP fault mapping, 1 MiB listing
+  bounds, and exact passing-word matching are agents' design), `sessions` (100 per page, with the counts of active, expired and retired
   sessions; names, family, repository and working directory, state and times, the
   observations below with their source and time, and the live claims held under the session
   key `FAMILY:ID`; `q=TEXT`, at most 256 bytes, lists only the sessions whose peer name,
