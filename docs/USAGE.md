@@ -765,7 +765,8 @@ registration or renewal. **Make holder** only makes that immediate. After a daem
 waits at least one guard period because earlier tool-call activity is unknown.
 
 The dashboard **Teams** page (`/dashboard/teams`, #990, PDR 012, Decisions 1 and 2; implementation
-mechanics such as HTTP fault handling, listing bounds, and exact passing-word matching are agents' design) lists teams grouped by registered
+mechanics such as hiding `withdrawn` work, HTTP fault handling, listing bounds, truncation guards,
+and exact passing-word matching are agents' design) lists teams grouped by registered
 repository, showing active sessions, waiting decisions, open work, and the latest tracked sprint.
 Selecting a team opens its live roster, summary tiles, horizontal chunk strip, 5-column Kanban
 board (**Needs decision** for waiting decision cards and `blocked` work, **In progress** for

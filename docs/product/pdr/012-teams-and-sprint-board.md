@@ -67,7 +67,7 @@ repository's `docs/sprints/` tree.
 - **Agents' design (#990):**
   - **Repository discovery:** v1 derives registered repositories from sessions, memory stores, waiting decisions, or unexpired work items.
   - **Git fault handling and listing bounds:** Git runs only against repositories already registered in Koinon's private store; registered repositories whose Git directory is absent render live roster, work, and decision state without Git sprint data and refuse `ref`, `sprint`, or `doc` parameters with HTTP 400. Git metadata listings are capped at 1 MiB and share a 6-second deadline so a large repository cannot exhaust dashboard memory or response timeouts. Unregistered repositories, invalid refs, missing sprints or docs, symlinks, and untracked files return HTTP 400; detail-view Git faults (including truncated metadata listings) and explicitly requested non-UTF-8 docs fail with HTTP 500 (`dashboard_view_failed`), while default doc selection skips non-UTF-8 blobs, a non-UTF-8 unselected `sprint.md` omits the chunk table (rendering work items as standalone cards), and index sprint previews degrade to `—`.
-  - **Card presentation and refresh:** Card **Owner** shows only the current live claim; unowned proposals show under **Proposed**. Horizontal Kanban scroll is preserved across automatic fragment refreshes.
+  - **Card presentation and refresh:** `withdrawn` work items are hidden from the board rather than placed in **Later**; card **Owner** shows only the current live claim, unowned proposals show under **Proposed**, and horizontal Kanban scroll is preserved across automatic fragment refreshes.
   - **Strict status-word matching:** Tracked completion (Decision 2) matches only an exact passing word (`passed`, `pass`, `verified`, `merged`, `done`, `complete`, `completed`, or `shipped`, with optional trailing `.` or `!`) in untruncated `sprint.md`'s `Status` column; any other, qualified, or blank status—or a truncated `sprint.md`—keeps the chunk in **Later** (`unmapped`).
 
 ---
@@ -76,7 +76,7 @@ repository's `docs/sprints/` tree.
 
 ### Decision
 
-In v1, tracked **Done** completion for chunks without live `completed` work reads only untruncated `sprint.md`'s explicit `Status` column; heuristic parsing of free-form `verification.md` prose is excluded from v1, while `verification.md` remains browsable in the Sprint Explorer.
+In v1, tracked **Done** completion for chunks without live `completed` work reads only `sprint.md`'s explicit `Status` column (truncation handling and exact passing-word matching are agents' design, see Decision 1); heuristic parsing of free-form `verification.md` prose is excluded from v1, while `verification.md` remains browsable in the Sprint Explorer.
 
 - **Status:** In force (narrows Decision 1's tracked-completion source for v1).
 - **Decided by:** Robert Capps.
