@@ -5,6 +5,10 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- Team `permission_prompt` alerts now emit once per open prompt with a 5-minute reminder cooldown
+  (keeping the fixed content-free alert line while deduplicating in memory), and `monitor` `team`
+  `start` accepts optional per-member `member_kinds` (`--member-kinds MEMBER=K,...`) overrides
+  returned in `team_member_kinds` (#1014).
 - Console UI adds a read-only **Teams** view (`/dashboard/teams`) showing repository-cohort teams,
   live rosters, summary tiles, an ordered sprint-chunk strip, a 5-column Kanban board correlating
   waiting decisions, live `work_items` (`<sprint>/<NN>`), and tracked completion evidence, and a
