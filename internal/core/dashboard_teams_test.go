@@ -876,6 +876,10 @@ func TestDashboardTeamsMultiChunkVerificationFailClosed(t *testing.T) {
 		{"status-prefix", "### Chunk 06\n- macOS failed, Linux status: passed\n"},
 		{"status-qualifier", "### Chunk 06\n- **Status (macOS failed):** Passed\n"},
 		{"table-chunk-cell", "| Chunk | Result |\n| --- | --- |\n| 06 failed on macOS | Passed |\n"},
+		{"nonchunk-subheading", "### Chunk 06 — Guide\n- **Status:** Passed\n#### macOS run failed\n"},
+		{"top-level-nonchunk-heading", "- Chunk 06: passed\n## macOS checks failed\n"},
+		{"failures-plural", "### Chunk 06 — Guide\n- **Status:** Passed\n- 3 failures on macOS (TestGuide)\n"},
+		{"crashed-word", "### Chunk 06 — Guide\n- **Status:** Passed\n- macOS build crashed on launch\n"},
 	} {
 		pOut, bOut := parseVerifiedChunks(ctx, tc.md, sprint)
 		if chunkHasTrackedCompletion(sprintChunkSpec{ID: "06"}, pOut, bOut) {

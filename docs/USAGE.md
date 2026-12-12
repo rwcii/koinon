@@ -783,9 +783,12 @@ headings scope following status lines and tables, and failure wording in a headi
 tracked **Done**),
 marking the chunk **Done** only when at least one entry is an exact passing word (`passed`, `pass`,
 `verified`, `merged`, `done`, `complete`, `completed`, or `shipped`, with optional trailing `.` or
-`!`) and no entry is non-passing. Unattributed non-passing entries or unclosed HTML comments in
-`verification.md` block tracked **Done** for every chunk in the sprint, and prose lines naming
-`Chunk NN` with failure wording block that chunk.
+`!`) and no entry is non-passing. Failure wording (such as `failed`, `failures`, `blocked`,
+`pending`, `skipped`, `flaky`, `reverted`, `crashed`, `timed out`, or `❌`/`✗`/`✘`) on any
+`verification.md` line—including headings, tables, prose, and fenced code blocks—blocks the named
+chunk(s), or the enclosing `Chunk NN` heading's chunk(s), or every chunk in the sprint when outside
+a chunk heading; unattributed non-passing table rows or unclosed HTML comments also block every
+chunk in the sprint.
 
 The dashboard **Settings** page shows and changes the session timing: the registration
 lifetime (default 900 seconds), the renewal interval of `koinon mcp` (default 300 seconds, at

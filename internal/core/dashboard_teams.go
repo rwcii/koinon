@@ -976,7 +976,7 @@ var (
 	verifyHeadingConnRe           = regexp.MustCompile(`(?i)^(?:\s*[,;&/+]\s*|\s+and\s+)`)
 	verifyStatusLineRe            = regexp.MustCompile(`(?i)^(?:>\s*)*(?:[-*+]\s+|\d+[.)]\s+)?(?:\[[ xX]\]\s+)?[*_\x60]*(?:[^:—–\n]{0,40}\b)?(?:status|verdict|result)(?:\s*\([^)\n]{1,40}\))?[*_\x60]*\s*[:—–-]\s*[*_\x60]*(.+)$`)
 	verifyAnyChunkTokenRe         = regexp.MustCompile(`(?i)\bchunks?\s+(\d{2,3})(?:(?:[-–]|\s+(?:to|through)\s+)(\d{2,3}))?\b`)
-	verifyFailureWordRe           = regexp.MustCompile(`(?i)\b(?:fail(?:ed|s|ure|ing)?|blocked|pending|incomplete|rejected|in[- ]progress|not[- ]done|not\s+(?:passed|verified|done|complete|completed|merged)|did\s+not\s+pass|regressed|reverted|skipped|broken|reopened|unverified|flaky|crashes?|timed?\s+out)\b`)
+	verifyFailureWordRe           = regexp.MustCompile(`(?i)\b(?:fail(?:ed|s|ures?|ing)?|blocked|pending|incomplete|rejected|in[- ]progress|not[- ]done|not\s+(?:passed|verified|done|complete|completed|merged)|did\s+not\s+pass|regressed|reverted|skipped|broken|reopened|unverified|flaky|crash(?:e[sd]|ing)?|timed?\s+out)\b`)
 	verifyExactPassRe             = regexp.MustCompile(`(?i)^(?:passed|pass|verified|merged|done|complete|completed|shipped)[.!]?$`)
 )
 
@@ -1489,9 +1489,21 @@ func parseVerifiedChunks(ctx context.Context, verificationText, selectedSprint s
 							blockIDs(ids)
 							blockFailureTokens(rest)
 						}
-					} else if level <= currentChunkLevel {
-						currentChunks = nil
-						currentChunkLevel = 0
+					} else {
+						if level <= currentChunkLevel {
+							currentChunks = nil
+							currentChunkLevel = 0
+						}
+						headingText := strings.TrimSpace(line[level:])
+						if verifyFailureWordRe.MatchString(headingText) || strings.ContainsAny(headingText, "❌✗✘") {
+							if !blockFailureTokens(headingText) {
+								if len(currentChunks) > 0 {
+									blockIDs(currentChunks)
+								} else {
+									blocked["*"] = true
+								}
+							}
+						}
 					}
 				} else {
 					if level <= currentChunkLevel {
@@ -1501,6 +1513,15 @@ func parseVerifiedChunks(ctx context.Context, verificationText, selectedSprint s
 					headingText := strings.TrimSpace(line[level:])
 					if sm := verifyStatusLineRe.FindStringSubmatch(headingText); sm != nil {
 						recordRow(nil, true, sm[1])
+					}
+					if verifyFailureWordRe.MatchString(headingText) || strings.ContainsAny(headingText, "❌✗✘") {
+						if !blockFailureTokens(headingText) {
+							if len(currentChunks) > 0 {
+								blockIDs(currentChunks)
+							} else {
+								blocked["*"] = true
+							}
+						}
 					}
 				}
 				continue
