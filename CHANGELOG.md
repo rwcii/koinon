@@ -5,6 +5,10 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- Contributor workflow records WDR 007 adopting small single-layer pull requests for multi-layer
+  deliverables and a five-point pre-preflight self-audit (wiring, `PROTOCOL.md`, `CHANGELOG.md`,
+  PDR/WDR attribution, and portable skill opt-in) before `scripts/preflight-run.sh` (updating
+  `CONTRIBUTING.md` and `.koinon/skills/preflight.md`).
 - Grok idle detection (`grokIdle`) and post-Enter submit confirmation (`wakeGrok`) now recognize
   Grok Build 1.0.50's 24-bit truecolor dark-gray `"Build anything"` placeholder (`\x1b[38;2;R;G;Bm`
   with neutral `R == G == B <= 128`, such as `78;78;78`) as an empty composer when no submit bar is
