@@ -14,6 +14,10 @@
   var lastApplied = list.dataset.reload ? 0 : Date.now();
   var connected = !list.dataset.reload, expired = false, pending = false;
   var failures = 0, nextRead = 0;
+  var detailDefaults = Object.create(null);
+  list.querySelectorAll("details[data-key]").forEach(function (d) {
+    detailDefaults[d.dataset.key] = d.open;
+  });
   function loadedIndex(f) {
     var first = -1;
     for (var i = f.options.length - 1; i >= 0; i--) {
@@ -120,11 +124,18 @@
           heading.textContent = named.dataset.pageTitle;
           document.title = "Koinon · " + named.dataset.pageTitle;
         }
+        var nextDefaults = Object.create(null);
         list.querySelectorAll("details[data-key]").forEach(function (d) {
-          if (Object.prototype.hasOwnProperty.call(detailState, d.dataset.key)) {
-            d.open = detailState[d.dataset.key];
+          var key = d.dataset.key;
+          var nextDefault = d.open;
+          nextDefaults[key] = nextDefault;
+          if (Object.prototype.hasOwnProperty.call(detailState, key) &&
+              Object.prototype.hasOwnProperty.call(detailDefaults, key) &&
+              detailDefaults[key] === nextDefault) {
+            d.open = detailState[key];
           }
         });
+        detailDefaults = nextDefaults;
         lastApplied = Date.now();
         if (time) {
           time.dateTime = new Date(lastApplied).toISOString();

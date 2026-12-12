@@ -3639,9 +3639,14 @@ from elsewhere. Peer message bodies appear here, escaped, and nowhere else outsi
   `fragment=1` a view returns its list alone; the page script fetches it every 5 seconds while the
   page is visible, with the page's own query. The search and recipient filter forms sit outside
   the list, so a refresh never resets them. Content replacement waits while a disclosure in the
-  list is open, a form field in it has focus, or a field holds unsent input (a text value,
-  select or checkbox that differs from the loaded one, with or without focus, #510), so an
-  open confirmation, edit form or verdict note stays. On the decision board it also waits
+  list without a `data-key` or containing a form is open, a form field in it has focus, or a
+  field holds unsent input (a text value, select or checkbox that differs from the loaded one,
+  with or without focus, #510), so an open confirmation, edit form or verdict note stays. A
+  read-only disclosure with a `data-key` (such as a decision card's collapsible `Earlier
+  approved recommendations`, `Context`, `Agent text`, `Withdrawals`, `Recipients`, or
+  `Verdict history` sections) does not hold replacement and preserves its open or closed state
+  across refreshes unless the server-rendered default changes (for example, `Recipients`
+  opening when a recipient becomes unresolved). On the decision board it also waits
   while the pointer is over a card (`:hover`, only when the main pointer can hover, so not on a
   touch screen) and while any part of a text selection is in the list, so the list does not
   move under a click (PDR 007, Decision 2). On the Teams view, horizontal `.kanban` scroll
