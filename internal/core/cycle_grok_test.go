@@ -82,6 +82,25 @@ func TestGrokCycleScreenFixtures(t *testing.T) {
 	if got := grokNotReady(CycleTarget{}, grokCycleScreen(t, "dialog-1")); got != "native_dialog" {
 		t.Fatalf("dialog: %q", got)
 	}
+	sparse := readCodexScreen(strings.Join([]string{
+		"  ┃  ›  Remove the temporary pickup report",
+		"  ┃  │ rm -f /tmp/pickup-report.txt",
+		"  ┃  e edit pattern",
+		"  ┃  Auto-review blocked this action.",
+		"  ┃  1 (○) Always allow: rm -f /tmp/pickup-report.txt",
+		"  ┃  3 (●) Yes, proceed",
+		"  ┃  4 (○) No, reject (type to add feedback)",
+		"  ┃  5 (○) Never allow: rm -f",
+		"  ┃    (○) Yes, and don't ask again for anything (always-approve mode)",
+		"",
+		"  1/5:select  │  Tab:next option  │  e:edit pattern  │  Ctrl+c:cancel",
+	}, "\n"))
+	if dlg := grokDialog(sparse); !slices.Equal(dlg.dialog.Options, []string{"1", "3", "4", "5"}) || dlg.dialog.Digest == "" {
+		t.Fatalf("sparse auto-review dialog: %+v", dlg.dialog)
+	}
+	if got := grokNotReady(CycleTarget{}, sparse); got != "native_dialog" {
+		t.Fatalf("sparse dialog not ready: %q", got)
+	}
 	// After the reset, only the successor's /new notice admits the pickup.
 	if grokNotReady(CycleTarget{SuccessorEpoch: "01a17e66-0000-7000-8000-000000000002"}, grokCycleScreen(t, "after-new")) != "successor_not_cleared" ||
 		grokNotReady(CycleTarget{SuccessorEpoch: "01a17e66-0000-7000-8000-000000000002"}, grokCycleScreen(t, "after-new-2")) != "" ||
