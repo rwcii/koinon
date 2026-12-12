@@ -760,6 +760,11 @@ func TestGrokWakeConfirmsDimmedPlaceholderAfterEnter(t *testing.T) {
 			submittedPlain: "  ❯ " + grokTestNotice + "   12:00 PM\n\n╭───────╮\n│ ❯ Build anything │\n╰───────╯\n  Ctrl+e:expand thinking  │  Space:prompt  │  Ctrl+l:add to chat  │  Ctrl+x:shortcuts\n",
 		},
 		{
+			name:           "truecolor gray build anything placeholder",
+			idleScreen:     "╭───────╮\n│ ❯ \033[38;2;78;78;78mBuild anything\033[0m │\n╰───────╯\n  Ctrl+e:expand thinking  │  Space:prompt  │  Ctrl+l:add to chat  │  Ctrl+x:shortcuts\n",
+			submittedPlain: "  ❯ " + grokTestNotice + "   12:00 PM\n\n╭───────╮\n│ ❯ Build anything │\n╰───────╯\n  Ctrl+e:expand thinking  │  Space:prompt  │  Ctrl+l:add to chat  │  Ctrl+x:shortcuts\n",
+		},
+		{
 			name:           "ghost suggestion",
 			idleScreen:     "╭───────╮\n│ ❯ \033[2mexplain this file\033[0m │\n╰───────╯\n  Tab/→:accept suggestion\n",
 			submittedPlain: "  ❯ " + grokTestNotice + "   12:00 PM\n\n╭───────╮\n│ ❯ explain this file │\n╰───────╯\n  Tab/→:accept suggestion\n",

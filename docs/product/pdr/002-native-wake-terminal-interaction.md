@@ -231,6 +231,7 @@ sends an `unsent_input` alert to subscribed team monitors (#932). `delivery` sho
 
 **Grok Build `Build anything` truecolor dark-gray placeholder (#1047).**
 
+- **Status:** In force.
 - **Decided by:** Robert Capps, 2026-12-12 17:45:18 UTC, on the decision board (`"approved"`).
 - **Context:** Live Grok Build 1.0.50 panes (captured on `grok-koinon:1.1`, 2026-12-12) render the
   empty `"Build anything"` placeholder with 24-bit truecolor dark gray (`\x1b[38;2;78;78;78m`)
@@ -241,16 +242,23 @@ sends an `unsent_input` alert to subscribed team monitors (#932). `delivery` sho
   user-typed `"Build anything"` drafts as idle. Options considered were: (1) accept muted neutral
   24-bit truecolor gray (`38;2;R;G;B` with `R == G == B` and `R <= 128`) alongside SGR-2 dim for
   the exact `"Build anything"` placeholder when no submit bar is present, or (2) match `"Build
-  anything"` regardless of color. Robert Capps's board approval selected option (1).
-- **Decision:** Accept 24-bit truecolor dark-gray `"Build anything"` as an empty Grok composer:
-  "track muted neutral 24-bit truecolor gray (`38;2;R;G;B` with `R == G == B` and `R <= 128`,
-  e.g. Grok's `78;78;78`) separately from normal text" and "accept `joined == \"Build anything\"`
-  when every non-space rune is either SGR-2 dim or muted truecolor gray (and
-  `grokHasSubmitBar(below)` is false). Keep plain/bright `\"Build anything\"` rejected."
-- **Reason and scope:** Fixes stalled wakes on live Grok Build 1.0.50 idle panes while keeping
-  plain, bright, colored, and submit-bar `"Build anything"` drafts protected. Applies only to
-  Grok pane wakes (`internal/core/wake_grok.go`, `internal/core/wake_grok_test.go`, `PROTOCOL.md`,
-  and `CHANGELOG.md`); Codex (`internal/core/sgr.go`) and managed context cycles are unchanged.
+  anything"` regardless of color.
+- **Decision:** Robert Capps answered `"approved"` on 2026-12-12 17:45:18 UTC to the proposal to
+  track muted neutral 24-bit truecolor gray (`38;2;R;G;B` with `R == G == B` and `R <= 128`,
+  e.g. Grok's `78;78;78`) separately from normal text in `internal/core/wake_grok.go`, accept
+  `joined == "Build anything"` when every non-space rune is either SGR-2 dim or muted truecolor
+  gray (and `grokHasSubmitBar(below)` is false), and keep plain or bright `"Build anything"`
+  rejected.
+- **Reason and scope:** Fixes stalled wakes and post-Enter submit confirmation (`grokIdle` and
+  `wakeGrok` via `grokComposer`, so a truecolor-gray `"Build anything"` after Enter records
+  `notified` instead of `pane_submission_unconfirmed`) on live Grok Build 1.0.50 idle panes while
+  keeping plain, bright, colored, and submit-bar `"Build anything"` drafts protected. Applies
+  only to Grok pane wakes (`internal/core/wake_grok.go`, `internal/core/wake_grok_test.go`,
+  `PROTOCOL.md`, and `CHANGELOG.md`); Codex (`internal/core/sgr.go`) and managed context cycles
+  are unchanged.
+- **Alternatives Considered:** Matching `"Build anything"` regardless of color was declined
+  because a user who literally types `Build anything` without a submit bar could be treated as
+  idle.
 
 **Codex 0.174.0+ horizontal composer border rules (#1000, #976 — agents' design).**
 
