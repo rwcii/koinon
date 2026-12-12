@@ -142,8 +142,9 @@ options can follow at the end, under **Other options:**.
 - Context: a short list of facts. Each item has one fact, its source (a file and line, a
   record, a pull request or a report) and the date you checked it. A fact about an outside document
   needs that document and the quoted line. A relayed fact says "relayed" and names who said
-  it. When the card changes an earlier direction of the maintainer, the first item names that
-  direction and what changes. Quote the maintainer only from the maintainer's own words.
+  it. Aim for under 1200 characters and 300 per bullet; 2500 is a ceiling. When the card changes
+  an earlier direction of the maintainer, the first item names that direction and what changes.
+  Quote the maintainer only from the maintainer's own words.
   A decision or task card with an empty Context is refused.
 - Changes: the earlier card references or record decisions this card changes, or the literal
   none. The literal none is not an earlier card. A decision or task card needs this field on
@@ -186,12 +187,15 @@ options can follow at the end, under **Other options:**.
   Then each open point with how to handle it.
 A recommendation that drops or defers a goal that the maintainer set says so in its heading,
 and names it as a limit in Fast or complete. ASD-STE100 applies to the sentences: short active
-sentences, one idea each, and common words. The labels and their order are the form, so a
-correction of style changes the sentences and keeps the form.
+sentences, one idea each, and common words. Aim for under 1500 characters and 300 per block;
+3000 is a ceiling. The labels and their order are the form, so a correction of style changes
+the sentences and keeps the form.
 The decision_create and decision_edit field text gives this form at each write, and the reply
 has form_notes when a decision card does not follow it: the context is not a list or is over
-2500 characters, the heading or a label is missing or out of order, Fix loop or On track does
-not start with one of its answers, or the recommendation is over 3000 characters (#635). A
+2500 characters (advisory note over 1200), the heading or a label is missing or out of order,
+Fix loop or On track does not start with one of its answers, any non-fenced paragraph or list
+item exceeds 300 characters, or the recommendation is over 3000 characters (advisory note over
+1500) (#635, #1048). A
 decision or task card that leaves its recipients out and has none gets a note too, because its
 verdict reaches only its author; send an empty list for a card that no other agent acts on
 (#805). A note
