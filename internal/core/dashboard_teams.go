@@ -1403,7 +1403,7 @@ func parseVerifiedChunks(ctx context.Context, verificationText, selectedSprint s
 			lower := strings.ToLower(text)
 			prefix := strings.ToLower(selectedSprint) + "/"
 			for idx := strings.Index(lower, prefix); idx >= 0; {
-				rest := text[idx+len(prefix):]
+				rest := lower[idx+len(prefix):]
 				if m := verifyLeadingChunkTokenRe.FindStringSubmatch(rest); m != nil {
 					matchedExplicit = true
 					if m[2] != "" {

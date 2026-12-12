@@ -858,6 +858,14 @@ func TestDashboardTeamsMultiChunkVerificationFailClosed(t *testing.T) {
 	if chunkHasTrackedCompletion(sprintChunkSpec{ID: "05"}, pFF, bFF) {
 		t.Fatal("chunk 05: failure log inside fenced code block must block tracked Done")
 	}
+	// Multi-byte UTF-8 case folding (Ⱥ grows 2->3 bytes; Kelvin sign K shrinks 3->1) must not panic or mis-slice.
+	utf8FoldMD := "- Chunk 05: passed\n- Chunk 06: passed\nȺȺȺȺȺȺȺȺȺȺ failed " + sprint + "/05\n\u212a\u212a\u212a failed " + sprint + "/06\n"
+	pUF, bUF := parseVerifiedChunks(ctx, utf8FoldMD, sprint)
+	for _, id := range []string{"05", "06"} {
+		if chunkHasTrackedCompletion(sprintChunkSpec{ID: id}, pUF, bUF) {
+			t.Fatalf("chunk %s: UTF-8 case-folded failure line must block without panic", id)
+		}
+	}
 }
 
 func TestDashboardTeamsTruncatedGitMetadataFailsClosed(t *testing.T) {
