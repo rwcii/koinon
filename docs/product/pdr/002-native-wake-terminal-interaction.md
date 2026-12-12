@@ -791,6 +791,41 @@ A cycled agent resumes with its participant address, claims and handoff.
     `member_kinds` override on either matching entry takes precedence over the subscription-wide
     `kinds` fallback.
 
+**Terminal-only PR check wake kind (`pr_checks_settled`, #1038).**
+
+- **Status:** In force.
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-12 07:52:44 UTC (decision board, revision 1).
+- **Context:** Subscribing to `pr_checks` emitted a push wake on every intermediate CI check-count
+  transition as jobs finished one by one. The options considered were adding a selectable PR
+  monitor kind (`pr_checks_settled`) or adding a new boolean/mode option (`checks_mode: "settled"`)
+  to PR subscriptions (which would require new CLI flags, HTTP/MCP fields, and persisted
+  subscription JSON fields).
+- **Decision:** Robert Capps answered `"approved"` on 2026-12-12 07:52:44 UTC to the recommendation
+  to add selectable PR monitor kind `pr_checks_settled` alongside `pr_state`, `pr_checks`, and
+  `pr_error`, keeping omitted `kinds` on the existing default (`pr_state`, `pr_checks`, `pr_error`
+  only, with no duplicate `pr_checks_settled` wakes).
+- **Reason and scope:** Eliminates intermediate CI-tick wake storms for coordinators while still
+  waking immediately on first failure and on all checks settling, with zero SQLite schema or
+  wire-field changes. Scope is `internal/core/monitor.go`, `internal/core/monitor_test.go`,
+  `internal/core/monitor_cycle_carry_test.go`, `internal/mcp/tools.go`,
+  `internal/setup/guide.go`, `PROTOCOL.md`, `docs/USAGE.md`, `CHANGELOG.md`, and
+  `agents/skills/coordinate/SKILL.md`.
+- **Agents' design (#1038):**
+  - **Status and source:** In force. No separate maintainer decision found; agents' design for the
+    check-state classification and per-head deduplication details of `#1038`.
+  - **Design and reason:** When `pr_checks_settled` is selected, intermediate passing check-count
+    transitions emit no wake; each head emits at most one wake on its first failing/errored check
+    (`failure`, `timed_out`, `startup_failure`, `action_required`, `cancelled`) and one wake when
+    all visible check runs settle (`totalChecks > 0` and zero `in_progress`, `queued`, `pending`,
+    `requested`, `waiting`, or `unknown` runs), combining both into one wake if they occur in the
+    same poll. Per-head deduplication flags reset when `HeadSHA` changes and carry over on managed
+    context-cycle pickup. If a later poll on the same head sees pending runs again (re-run) or a
+    larger `totalChecks` (late-appearing jobs such as `needs:` dependencies), the settled flag
+    re-arms so the final settled outcome is not swallowed. `sub.checksDigest` updates immediately
+    after a `pr_checks` emit succeeds so an error emitting `pr_checks_settled` does not duplicate
+    `pr_checks`.
+
 **Selectable alert types, cross-repository members, and prompts during managed cycles (#987).**
 
 - **Status:** In force.
@@ -805,37 +840,13 @@ A cycled agent resumes with its participant address, claims and handoff.
   (`--kinds K,...`) on `team` `start` (`permission_prompt`, `limit_or_model_dialog`,
   `unsent_input`, `unchanged_output`, `member_idle`, `context_limit`) and `pr` `start`
   (`pr_state`, `pr_checks`, `pr_error`). Omitting `kinds` preserves the existing default
-  (all alert types for that monitor).
+  (all alert types for that monitor; amended for `pr` by `#1038`, where `pr_checks_settled` is
+  opt-in).
 - **Reason and scope:** Lets each coordinator subscribe only to actionable alert types without
   waking on non-actionable transitions. Scope is `internal/core/monitor.go`,
   `internal/core/pane_watch.go`, `internal/mcp/tools.go`, `internal/setup/guide.go`,
   `cmd/koinon/monitor.go`, `cmd/koinon/main.go`, `PROTOCOL.md`, `docs/USAGE.md`, and
   `agents/skills/coordinate/SKILL.md`.
-- **Maintainer decision (#1038 — terminal-only PR check wakes):**
-  - **Status:** In force.
-  - **Decided by:** Robert Capps.
-  - **Date:** 2026-12-12 07:52:44 UTC (decision board approval, revision 1).
-  - **Context:** Subscribing to `pr_checks` emitted a push wake on every intermediate CI check-count
-    transition as jobs finished one by one. The options considered were adding a selectable PR
-    monitor kind (`pr_checks_settled`) or adding a new boolean/mode option (`checks_mode: "settled"`)
-    to PR subscriptions (which would require new CLI flags, HTTP/MCP fields, and persisted
-    subscription JSON fields).
-  - **Decision:** Add selectable PR monitor kind `pr_checks_settled` alongside `pr_state`,
-    `pr_checks`, and `pr_error`. Omitting `kinds` preserves the existing default (`pr_state`,
-    `pr_checks`, `pr_error` only — no duplicate `pr_checks_settled` wakes). When
-    `pr_checks_settled` is selected, intermediate passing check-count transitions emit no wake;
-    each head emits at most one deduplicated wake on its first failing/errored check (`failure`,
-    `timed_out`, `startup_failure`, `action_required`, `cancelled`) and one wake when all checks
-    settle (at least one check run present and zero `in_progress`, `queued`, `pending`,
-    `requested`, `waiting`, or `unknown` runs), combining both into one wake if they occur in the
-    same poll. Per-head deduplication flags reset when `HeadSHA` changes and carry over on managed
-    context-cycle pickup.
-  - **Reason and scope:** Eliminates intermediate CI-tick wake storms for coordinators while still
-    waking immediately on first failure and on all checks settling, with zero SQLite schema or
-    wire-field changes. Scope is `internal/core/monitor.go`, `internal/core/monitor_test.go`,
-    `internal/core/monitor_cycle_carry_test.go`, `internal/mcp/tools.go`,
-    `internal/setup/guide.go`, `PROTOCOL.md`, `docs/USAGE.md`, `CHANGELOG.md`, and
-    `agents/skills/coordinate/SKILL.md`.
 - **Agents' design (#987):**
   - **Status and source:** In force. No maintainer decision found; agents' design for the
     companion field failures and argument/restore semantics of #987.
@@ -1124,4 +1135,4 @@ current practice. This record remains a draft.
 | 2026-12-09 | Decision 1: record agents' design for Codex 0.174.0+ flush-left horizontal U+2500 `─` composer border rules (requiring a flush-left top rule directly above `›` before treating a flush-left bottom rule as a footer separator; #976, part of #1000) |
 | 2026-12-11 | Decision 5: record Robert Capps's 2026-12-11 `"approved"` decision (board revision 1) and agents' design to retain a retired cycle requester's subscriptions while unfinished and carry active `team` (same repository) and `pr` push-monitor subscriptions and `member_idle` bounds to the proven successor during managed `ContextCyclePickup` (#1015) |
 | 2026-12-12 | Decision 5: record Robert Capps's 2026-12-11 board approvals and 2026-12-12 terminal decision (dropping prompt excerpts from inbox alerts) and agents' design for `permission_prompt` 5-minute reminder deduplication and per-member `member_kinds` overrides on `team` monitors (#1014) |
-| 2026-12-12 | Decision 5: record Robert Capps's 2026-12-12 07:52:44 UTC board approval adding selectable PR monitor kind `pr_checks_settled` for terminal-only PR check wakes (#1038) |
+| 2026-12-12 | Decision 5: record Robert Capps's 2026-12-12 07:52:44 UTC `"approved"` decision (board revision 1) and agents' design adding selectable PR monitor kind `pr_checks_settled` for terminal-only PR check wakes (#1038) |

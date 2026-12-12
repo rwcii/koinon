@@ -4355,7 +4355,8 @@ unavailable. Private diagnostics exclude raw credentials and message bodies.
   duplicate values are refused as invalid, and omitting `kinds` subscribes to the default alert
   types for that monitor (`pr_state`, `pr_checks`, `pr_error` for `pr`; `pr_checks_settled` is
   opt-in and emits at most one wake per head on the first failing/errored check and one wake when
-  all checks settle with at least one check run; #987, #1038, PDR 002 Decision 5). Optional `member_kinds` (accepted only on `team` `start`;
+  all checks settle with at least one check run, re-arming the settled wake if additional or
+  re-run check runs appear on the same head; #987, #1038, PDR 002 Decision 5). Optional `member_kinds` (accepted only on `team` `start`;
   JSON object mapping each member name/address to a non-empty array of valid team kinds, e.g.
   `{"member": ["permission_prompt"]}`; CLI `--member-kinds MEMBER=K,...`, repeatable) overrides
   `kinds` for specific members in the subscription's resolved roster (unknown, out-of-roster,

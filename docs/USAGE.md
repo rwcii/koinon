@@ -978,7 +978,7 @@ cycle summary), run `koinon cycle-orient --as FAMILY:ID` or call MCP `context_cy
   kinds you want; omitting `kinds` subscribes to the default kinds (`pr_state`, `pr_checks`,
   `pr_error` for `pr`). Select `pr_checks_settled` instead of `pr_checks` to suppress intermediate
   passing check-count ticks and wake only once per head on the first failing/errored check and once
-  when all checks settle (#1038). On `team start`, pass optional
+  when all checks settle (re-arming if additional or re-run checks appear on the same head; #1038). On `team start`, pass optional
   `member_kinds` (`--member-kinds MEMBER=K,...`, repeatable) to override `kinds` for specific
   members in the roster (#1014). Every monitor result includes `team_kinds`, `team_member_kinds`,
   and each PR entry's `kinds` when filtered. Active subscriptions are

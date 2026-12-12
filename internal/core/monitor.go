@@ -96,6 +96,7 @@ type prMonitorSub struct {
 	stateKey              string
 	checksDigest          string
 	checksHeadSHA         string
+	checksTotal           int
 	checksFailureNotified bool
 	checksSettledNotified bool
 	fetchErrorNotified    bool
@@ -107,6 +108,7 @@ type prSnapshot struct {
 	HeadSHA          string
 	ChecksSummary    string
 	ChecksDigest     string
+	ChecksTotal      int
 	ChecksHasFailure bool
 	ChecksSettled    bool
 }
@@ -1178,6 +1180,7 @@ func (s *Store) MonitorManage(ctx context.Context, req MonitorRequest) (MonitorR
 						nextSub.stateKey = existing.stateKey
 						nextSub.checksDigest = existing.checksDigest
 						nextSub.checksHeadSHA = existing.checksHeadSHA
+						nextSub.checksTotal = existing.checksTotal
 						nextSub.checksFailureNotified = existing.checksFailureNotified
 						nextSub.checksSettledNotified = existing.checksSettledNotified
 						nextSub.fetchErrorNotified = existing.fetchErrorNotified
@@ -2184,12 +2187,16 @@ func (s *Store) deliverPRUpdates(ctx context.Context, now time.Time, k prMonitor
 		if err := s.emitMonitorAlert(ctx, now, k.subscriber, body); err != nil {
 			return
 		}
+		sub.checksDigest = snap.ChecksDigest
 	}
 	if snap.ChecksDigest != "" {
 		failureNotified := sub.checksFailureNotified
 		settledNotified := sub.checksSettledNotified
 		if snap.HeadSHA != sub.checksHeadSHA {
 			failureNotified = false
+			settledNotified = false
+		} else if !snap.ChecksSettled || snap.ChecksTotal > sub.checksTotal {
+			// Re-arm settled wake when additional check runs appear (e.g. needs: jobs) or jobs re-run.
 			settledNotified = false
 		}
 		if sub.initialized {
@@ -2217,6 +2224,7 @@ func (s *Store) deliverPRUpdates(ctx context.Context, now time.Time, k prMonitor
 			settledNotified = snap.ChecksSettled
 		}
 		sub.checksHeadSHA = snap.HeadSHA
+		sub.checksTotal = snap.ChecksTotal
 		sub.checksFailureNotified = failureNotified
 		sub.checksSettledNotified = settledNotified
 		sub.checksDigest = snap.ChecksDigest
@@ -2303,6 +2311,7 @@ func readGitHubPR(repo string, pr int, gh func(...string) ([]byte, error)) (prSn
 	}
 	sort.Strings(parts)
 	snap.ChecksDigest = paneDigest(snap.HeadSHA + "\n" + strings.Join(parts, "\n"))
+	snap.ChecksTotal = totalChecks
 	snap.ChecksHasFailure = hasFailure
 	snap.ChecksSettled = totalChecks > 0 && pendingChecks == 0
 	var summary []string

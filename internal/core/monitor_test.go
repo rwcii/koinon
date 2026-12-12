@@ -3373,4 +3373,35 @@ func TestMonitorPRChecksSettled(t *testing.T) {
 	if len(inbox.Messages) != 7 || !strings.Contains(inbox.Messages[5].Body, "["+paneAlertPRState+"]") || !strings.Contains(inbox.Messages[6].Body, "checks settled for "+h3) {
 		t.Fatalf("expected pr_state + single combined wake for h3, got: %+v", inbox.Messages)
 	}
+
+	// Late-appearing check run (e.g. a needs: job created after an earlier job settled) re-arms settled wake on same head.
+	h4 := strings.Repeat("4", 40)
+	s.deliverPRUpdates(ctx, now, k, sub, prSnapshot{
+		State: "open", HeadSHA: h4, ChecksDigest: "h4-0", ChecksSummary: "in_progress=1", ChecksTotal: 1,
+	})
+	s.deliverPRUpdates(ctx, now, k, sub, prSnapshot{
+		State: "open", HeadSHA: h4, ChecksDigest: "h4-1", ChecksSummary: "success=1", ChecksTotal: 1, ChecksSettled: true,
+	})
+	// Dependent job appears and runs, then completes -> must emit a new settled wake for the final result.
+	s.deliverPRUpdates(ctx, now, k, sub, prSnapshot{
+		State: "open", HeadSHA: h4, ChecksDigest: "h4-2", ChecksSummary: "in_progress=1, success=1", ChecksTotal: 2,
+	})
+	s.deliverPRUpdates(ctx, now, k, sub, prSnapshot{
+		State: "open", HeadSHA: h4, ChecksDigest: "h4-3", ChecksSummary: "success=2", ChecksTotal: 2, ChecksSettled: true,
+	})
+	// Direct jump to a larger totalChecks (all already completed) also re-arms settled wake.
+	s.deliverPRUpdates(ctx, now, k, sub, prSnapshot{
+		State: "open", HeadSHA: h4, ChecksDigest: "h4-4", ChecksSummary: "success=3", ChecksTotal: 3, ChecksSettled: true,
+	})
+	inbox, err = s.ReadInbox(ctx, coordKey, 0, 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(inbox.Messages) != 11 ||
+		!strings.Contains(inbox.Messages[7].Body, "["+paneAlertPRState+"]") ||
+		!strings.Contains(inbox.Messages[8].Body, "checks settled for "+h4+": success=1") ||
+		!strings.Contains(inbox.Messages[9].Body, "checks settled for "+h4+": success=2") ||
+		!strings.Contains(inbox.Messages[10].Body, "checks settled for "+h4+": success=3") {
+		t.Fatalf("expected late-appearing check runs to re-arm settled wakes for h4, got: %+v", inbox.Messages)
+	}
 }
