@@ -215,12 +215,27 @@ func TestPermissionPromptVolatileTimerDedupAndReplacement(t *testing.T) {
 		t.Fatalf("got %d alerts, want 1", got)
 	}
 
-	// Volatile timer ticks must NOT re-alert before the 5-minute cooldown.
+	// Volatile timer ticks (including multi-unit 1h 02m 03s timers and arbitrary spinner verbs)
+	// must NOT re-alert before the 5-minute cooldown.
 	f.now = f.now.Add(5 * time.Second)
 	f.setScreen("%2", makePrompt("Running… (17s)", "go test ./..."))
 	f.s.paneWatchStep(ctx)
 	if got := len(f.coordAlerts(t)); got != 1 {
 		t.Fatalf("volatile timer row caused duplicate alert: got %d, want 1", got)
+	}
+
+	f.now = f.now.Add(5 * time.Second)
+	f.setScreen("%2", makePrompt("• Working (1h 02m 03s • esc to interrupt)", "go test ./..."))
+	f.s.paneWatchStep(ctx)
+	if got := len(f.coordAlerts(t)); got != 1 {
+		t.Fatalf("multi-unit elapsed timer caused duplicate alert: got %d, want 1", got)
+	}
+
+	f.now = f.now.Add(5 * time.Second)
+	f.setScreen("%2", makePrompt("✻ Cogitating… (12s · esc to interrupt)", "go test ./..."))
+	f.s.paneWatchStep(ctx)
+	if got := len(f.coordAlerts(t)); got != 1 {
+		t.Fatalf("custom spinner verb caused duplicate alert: got %d, want 1", got)
 	}
 
 	// A genuinely different prompt replacing the open prompt without a sampled close alerts immediately.
@@ -310,5 +325,28 @@ func TestMonitorMemberKindsSymmetricAddressAlias(t *testing.T) {
 		},
 	}); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("expected ErrInvalid when non-holder targets holder's address in member_kinds, got %v", err)
+	}
+
+	// 5. Dual-name roster [peer, address]: an override on one matching entry takes precedence
+	// over the subscription-wide kinds fallback on the other matching entry.
+	dualSub := teamSub{
+		members: []string{holder.Name, holder.Address},
+		keys:    []string{memberKey(holder.Family, holder.ID), ""},
+		kinds:   []string{paneAlertPermission, paneAlertMemberIdle},
+		memberKinds: map[string][]string{
+			holder.Name: {paneAlertPermission},
+		},
+	}
+	watched := watchedMember{
+		key:       Key{Family: holder.Family, ID: holder.ID},
+		peer:      holder.Name,
+		address:   holder.Address,
+		holdsAddr: true,
+	}
+	if !teamSubAllowsAlert(dualSub, watched, paneAlertPermission) {
+		t.Fatal("expected permission_prompt allowed for dual-listed member")
+	}
+	if teamSubAllowsAlert(dualSub, watched, paneAlertMemberIdle) {
+		t.Fatal("expected member_idle blocked when peer override restricts dual-listed member to permission_prompt")
 	}
 }

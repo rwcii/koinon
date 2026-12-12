@@ -1708,6 +1708,9 @@ func (s *Store) subscriberWatchesMember(subscriber Key, member watchedMember) bo
 }
 
 func teamSubAllowsAlert(sub teamSub, member watchedMember, alertKind string) bool {
+	matchedAny := false
+	matchedOverride := false
+	overrideAllowed := false
 	for i, name := range sub.members {
 		matched := false
 		if i < len(sub.keys) && sub.keys[i] != "" {
@@ -1718,17 +1721,21 @@ func teamSubAllowsAlert(sub teamSub, member watchedMember, alertKind string) boo
 		if !matched {
 			continue
 		}
+		matchedAny = true
 		if mk, ok := sub.memberKinds[name]; ok {
+			matchedOverride = true
 			if kindAllowed(mk, alertKind) {
-				return true
+				overrideAllowed = true
 			}
-			continue
-		}
-		if kindAllowed(sub.kinds, alertKind) {
-			return true
 		}
 	}
-	return false
+	if !matchedAny {
+		return false
+	}
+	if matchedOverride {
+		return overrideAllowed
+	}
+	return kindAllowed(sub.kinds, alertKind)
 }
 
 func (s *Store) subscriberWantsAlert(subscriber Key, member watchedMember, alertKind string) bool {

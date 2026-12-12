@@ -600,10 +600,10 @@ A cycled agent resumes with its participant address, claims and handoff.
   1. Hooks report permission waits first (Claude Code `Notification` hook via
      `koinon hook claude-notification` -> `POST /v1/monitor/event` with optional
      per-invocation `event_id` and fixed kind text in `excerpt`; legacy hook excerpts remain
-     accepted and private). Usage-limit and composer notices carry fixed text
-     with no pane excerpts or deduplication digests in the coordinator inbox (#904);
-     permission-prompt notices include sanitized, bounded prompt command and approval-check
-     reason text (`#1014`, while terminal wakes remain content-free per ADR 001 Decision 3).
+     accepted and private). Permission-prompt, usage-limit, and composer notices all carry
+     fixed text with no pane excerpts, hook excerpts, or deduplication digests in the
+     coordinator inbox (`#904`, `#1014`); `permission_prompt` alerts deduplicate per open
+     prompt with a 5-minute reminder cooldown (`#1014`).
   2. Koinon's host-side daemon pane watcher runs over proven panes as the out-of-model
      fallback for families whose hooks do not report permission waits (`agy`, `codex`,
      `grok`, `opencode`, `deepseek`) and for usage-limit/model dialogs, debounced unsent
@@ -734,42 +734,50 @@ A cycled agent resumes with its participant address, claims and handoff.
 
 - **Status:** In force.
 - **Decided by:** Robert Capps.
-- **Date:** 2026-12-11 (decision board: initial scope revision 1, fix-round-2 revision 5,
-  fix-round-3 revision 7, fix-round-4 revision 3) and 2026-12-12 (direct terminal decision
-  dropping prompt excerpts from inbox alerts).
+- **Date:** 2026-12-11 (decision board, initial `#1014` approval) and 2026-12-12 (direct
+  terminal decision dropping prompt excerpts from inbox alerts).
 - **Context:** Team `permission_prompt` alerts repeated roughly every 5 seconds while the same
   prompt stayed open, carried only fixed text, and applied one uniform `kinds` filter across all
-  watched members (`#1014`). Initial board cards approved shipping all three improvements together
-  (5-minute deduplication, bounded prompt excerpts, and per-member `member_kinds`) and attempted
-  four fix rounds to keep credentials out of inbox excerpts via regex redaction and fail-closed
-  credential-flag denylists. After round 4 failed security and code review on additional CLI
-  password flags (`docker login -p`, `az login -p`, `zip -P`, etc.), the question on 2026-12-12
-  was whether to drop prompt excerpts from `permission_prompt` inbox alerts and ship the 5-minute
-  dedup and `member_kinds` with fixed-text alerts (Option 1), or switch to a narrow command
-  allowlist (Option 2).
-- **Decision:** On 2026-12-11 (decision board), Robert Capps `"approved"` 5-minute open-prompt
-  deduplication and per-member `member_kinds` overrides on `team` subscriptions (along with
-  in-memory normalized dedup hashing, volatile timer stripping, symmetric alias lookup, and
-  `sess.HoldsAddress` enforcement). On 2026-12-12 (terminal), Robert Capps rejected copying raw
-  terminal text into inboxes (*"this sounds like a bad design at the core"*) and approved Option 1
-  (*"yes"*) to strip prompt-preview excerpts from `#1014`, keeping `permission_prompt` alerts
-  fixed-text (`"Check the member's live permission prompt."`) while shipping 5-minute
-  deduplication and `member_kinds`.
+  watched members (`#1014`). Initial board approvals on 2026-12-11 covered shipping all three
+  improvements together (5-minute deduplication, bounded prompt excerpts, and per-member
+  `member_kinds`) and attempted four fix rounds to keep credentials out of inbox excerpts via
+  regex redaction and fail-closed credential-flag denylists. After round 4 failed security and
+  code review on additional CLI password flags (`docker login -p`, `az login -p`, `zip -P`, etc.),
+  the question on 2026-12-12 was whether to drop prompt excerpts from `permission_prompt` inbox
+  alerts and ship the 5-minute dedup and `member_kinds` with fixed-text alerts (Option 1), or
+  switch to a narrow command allowlist (Option 2).
+- **Decision:** On 2026-12-11 (decision board), Robert Capps approved the `#1014` work item
+  (`"approved"`) to add 5-minute open-prompt deduplication and per-member `member_kinds` overrides
+  on `team` subscriptions (along with bounded prompt excerpts, which were reversed the next day).
+  On 2026-12-12 (direct terminal discussion), Robert Capps rejected copying raw terminal text into
+  inboxes (*"this sounds like a bad design at the core"*) and approved Option 1 (*"yes"*) to drop
+  prompt-preview excerpts from `#1014`, keeping `permission_prompt` alerts fixed-text
+  (`"Check the member's live permission prompt."`) while shipping 5-minute deduplication and
+  `member_kinds`.
 - **Reason and scope:** Eliminates 5-second permission-prompt alert storms and lets coordinators
   select different alert kinds per teammate without exposing terminal text or relying on an
   incomplete credential-flag denylist (coordinators still capture the live pane before approving).
   Scope is `permission_prompt` deduplication and `team` monitor `member_kinds`; shared
-  managed-cycle dialog parsers are unchanged, inbox alerts and terminal wakes remain content-free
-  (ADR 001 Decision 3).
+  managed-cycle dialog parsers are unchanged, and inbox alerts and terminal wakes remain
+  content-free (ADR 001 Decision 3).
+- **Alternatives Considered:**
+  1. *Bounded prompt excerpts with regex redaction and a credential-flag denylist:* Initially
+     approved on 2026-12-11 and tested through four fix rounds, then dropped on 2026-12-12 after
+     round 4 failed security and code review on additional CLI secret flags (`docker login -p`,
+     `az login -p`, `zip -P`). Maintaining an open-ended denylist over arbitrary terminal text
+     cannot guarantee credentials stay out of inbox alerts.
+  2. *Option 2 — narrow command allowlist for prompt excerpts:* Declined on 2026-12-12 in favor of
+     Option 1's fixed-text alerts, because coordinators already capture the live pane before
+     approving a prompt.
 - **Agents' design (#1014):**
   - *Deduplication:* `deliverPaneAlert` computes the in-memory `permission_prompt` dedup digest
     from the normalized dialog text (`normalizePermissionPromptForDedup`, stripping ANSI escapes,
-    control characters, and volatile spinner/elapsed-timer status rows such as `Running… (12s)`),
-    suppresses duplicates while the same prompt stays open, emits at most one reminder every
-    5 minutes (`permissionPromptReminderWindow`), and alerts immediately on a genuinely new prompt
-    (including a new hook `event_id` or a prompt replacement without a sampled close).
-    Hook-only alerts without an `event_id` keep the 10-second expiry so pane-less legacy hooks
-    are not suppressed.
+    control characters, and volatile spinner/elapsed-timer status rows such as `Running… (12s)` or
+    `• Working (1h 02m 03s • esc to interrupt)`), suppresses duplicates while the same prompt
+    stays open, emits at most one reminder every 5 minutes (`permissionPromptReminderWindow`), and
+    alerts immediately on a genuinely new prompt (including a new hook `event_id` or a prompt
+    replacement without a sampled close). Hook-only alerts without an `event_id` keep the
+    10-second expiry so pane-less legacy hooks are not suppressed.
   - *Per-member `member_kinds`:* Accepted as `member_kinds` on `team` `start`
     (`--member-kinds MEMBER=K,...` in CLI, `team_member_kinds` in monitor results, persisted in
     `monitor.subscriptions.v1` as `member_kinds` with downgrade-safe restore via
@@ -780,6 +788,9 @@ A cycled agent resumes with its participant address, claims and handoff.
     duplicate, or empty-kind entries and use on non-`team`-`start` actions with
     `invalid_request` / `unknown_member` / `ambiguous_member`, while symmetrically matching
     peer-name and held participant-address (`sess.HoldsAddress`) aliases for a rostered member.
+    When a roster lists both a session's peer name and its held participant address, an explicit
+    `member_kinds` override on either matching entry takes precedence over the subscription-wide
+    `kinds` fallback.
 
 **Selectable alert types, cross-repository members, and prompts during managed cycles (#987).**
 

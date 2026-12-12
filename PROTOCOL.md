@@ -1611,18 +1611,22 @@ and clears matching in-memory subscriptions after commit. An unreadable
 session deletion. On startup a readable row is reconciled into memory even when
 rewriting it fails, and that failed write leaves the row unchanged. Each team entry
 stores `members`, the peer names or participant addresses that member alerts use,
-`member_keys`, the `family/id` of the session that held each peer name at start, and
+`member_keys`, the `family/id` of the session that held each peer name at start,
 optional `kinds`, the selected alert kinds when filtered (`json:"kinds,omitempty"`, also
-stored on each PR entry; #987).
+stored on each PR entry; #987), and optional `member_kinds`, per-member alert kind
+overrides (`json:"member_kinds,omitempty"`, #1014).
 An empty key means that `members` entry is a participant address (#952).
 The row also stores `idle`, an array of `{recipient, member, at}` for `member_idle`
 bounds still inside five minutes. Restore drops a bound later than the current time.
 A delivery does not delete a newer bound. A release that does not store `members`,
-`member_keys`, `kinds`, or `idle` rewrites the row without those fields (so a release
-from before #987 drops `kinds` and restores all alert types). Restore then treats
+`member_keys`, `kinds`, `member_kinds`, or `idle` rewrites the row without those fields
+(so a release from before #987 drops `kinds` and restores all alert types, and a release
+from #987 up to #1014 drops `member_kinds`). Restore then treats
 a row without `members` as an older row and fills the launch cohort. On a downgrade
-between releases that understand `kinds`, restore drops unknown saved kinds while keeping
-the subscription, dropping the entry only if all saved kinds were unknown (#987).
+between releases that understand `kinds` or `member_kinds`, restore drops unknown saved
+kinds while keeping the subscription, dropping the entry only if all saved `kinds` were
+unknown (#987) and dropping a member from the restored roster if all saved kinds in that
+member's `member_kinds` override were unknown (#1014).
 A subscription prune keeps that array. A row with no
 `members` field is an older row: restore fills the subscriber's launch cohort and rewrites
 the row. When that session cannot be read, restore drops that entry and keeps the other subscriptions.

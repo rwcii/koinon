@@ -796,7 +796,7 @@ func paneDigest(text string) string {
 }
 
 // Volatile spinner/elapsed-timer status rows that must not reset open-prompt dedup.
-var promptVolatileStatusRe = regexp.MustCompile(`(?i)^(?:[•·⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏✶✻✽✢*]\s*)?(?:running|working|thinking|waiting|brewing|chugging|processing|executing)(?:…|\.{3})?\s*\(\d+[smh](?:\s*\d+[smh])?(?:\s*[•·|].*)?\)\s*$`)
+var promptVolatileStatusRe = regexp.MustCompile(`(?i)^(?:[•·⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏✶✻✽✢*]\s*)?[a-z][a-z-]*(?:…|\.{3})?\s*\(\d+[smh](?:\s*\d+[smh])*(?:\s*[•·|].*)?\)\s*$`)
 
 // normalizePermissionPromptForDedup strips ANSI escapes, control characters, and volatile
 // spinner/elapsed-timer status rows so an open prompt hashes stably in memory without
