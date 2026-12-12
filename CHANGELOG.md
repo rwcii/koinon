@@ -5,6 +5,11 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- Decision-card authoring (`CardFormNotes`, tool field text, `koinon guide`, and the `card` skill)
+  keeps the 2500/3000-character ceilings while adding non-refusing advisory `form_notes` when
+  `context` exceeds 1200 characters, `recommendation` exceeds 1500 characters, or any non-fenced
+  paragraph or list item exceeds 300 characters, prompting short scannable ASD-STE100 bullets
+  (#1048).
 - PR push monitor adds opt-in selectable kind `pr_checks_settled` (`--kinds pr_state,pr_checks_settled,pr_error`)
   that suppresses intermediate passing check-count ticks and emits at most one deduplicated wake per
   head on the first failing/errored check and one wake per settled check-run set (including on the

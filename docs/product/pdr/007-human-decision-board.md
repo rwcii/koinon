@@ -3,7 +3,7 @@ pdr: "007"
 title: "Human Decision Board"
 status: draft
 created: "2026-10-12"
-updated: "2026-12-07"
+updated: "2026-12-12"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -127,9 +127,12 @@ approved it and where the agent looked for an approval. On track is about scope,
 (CARD-LOOP-SCOPE, #638). ASD-STE100 applies to the sentences, and the form stays.
 The tool field text and the command usage give the form at each write, and the daemon checks the
 text of each `decision` item that an agent creates or edits. The reply has `form_notes` when the
-context is not a list or is over 2500 characters, when the heading or a label is missing or out
-of order, when Fix loop or On track does not start with one of its answers, or when the
-recommendation is over 3000 characters. A note refuses nothing and changes
+context is not a list or is over 2500 characters (with a soft-target advisory note over 1200
+characters), when the heading or a label is missing or out of order, when Fix loop or On track
+does not start with one of its answers, when any non-fenced paragraph or list item exceeds 300
+characters, or when the recommendation is over 3000 characters (with a soft-target advisory note
+over 1500 characters). The 2500/3000-character ceilings stay for rare exceptions and are not
+targets to fill (#1048). A note refuses nothing and changes
 no state; the author corrects the card with `decision_edit` (CARD-FORM-AT-WRITE-635, #635).
 A `decision` or `task` card that leaves its recipients out and has none also gets a form note;
 Decision 4 holds that note (#805).
@@ -179,6 +182,21 @@ has nothing to say. Card form at the write:
   `decision` items; tasks and fyi items get none. The recipients note on `decision` and `task`
   cards is in Decision 4 (#805). It is the agents' design, not part of this decision.
 - **Review when:** agents leave notes unanswered and cards drift again.
+
+Card density and soft-target advisory notes (#1048):
+- **Decided by:** Robert Capps, 2026-12-12, in terminal direction (17:33–17:35 UTC) and on the
+  decision board (17:42:41 UTC, `"approved"`).
+- **Context:** Decision cards had grown dense and long with run-together paragraphs rather than
+  scannable ASD-STE100 bullets, because authors treated the 2500/3000-character ceilings as targets.
+  Robert Capps directed: "it's good to have large maximums, but there's no need to fill it up."
+  The alternative—lowering the hard ceilings—was rejected because rare complex cards still need
+  the larger maximums.
+- **Decision:** Keep the 2500-character context and 3000-character recommendation ceilings; add
+  non-refusing advisory `form_notes` for soft targets (1200 context / 1500 recommendation) and
+  dense non-fenced blocks (>300 characters), and reflect that guidance in the write field text,
+  `koinon guide`, and the `card` skill.
+- **Reason and scope:** Guides agents toward short, active ASD-STE100 bullets at write time
+  without blocking legitimate complex cards. Applies to `decision` cards in `CardFormNotes`.
 
 Fix loop and On track:
 - **Decided by:** Robert Capps, 2026-11-09, on the decision board, "approved", with no note.
@@ -589,3 +607,4 @@ blocks, which the maintainer copies into a terminal, hold printable ASCII only. 
 | 2026-12-08 | Decision 5: a complete review on create is refused. A review-only edit that is not complete is refused. A get over the link omits `changes` and `review` |
 | 2026-12-08 | Decision 5: a complete review changes no other field. An order or recipient edit leaves a stored review. A review-only edit queues no remote changed notice. The dashboard verdict form sends the review it showed. The signed digest's field list is unchanged |
 | 2026-12-08 | Decision 5: the review-write refusals and the dashboard review check are agents' design. A later session of the author's participant is that author |
+| 2026-12-12 | Decision 1: record Robert Capps's 2026-12-12 terminal direction and board approval keeping the 2500/3000-character ceilings while adding non-refusing advisory `form_notes` for soft targets (1200/1500) and dense blocks (>300 characters) (#1048) |
