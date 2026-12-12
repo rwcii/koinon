@@ -1178,10 +1178,12 @@ func (s *Store) MonitorManage(ctx context.Context, req MonitorRequest) (MonitorR
 						nextSub.initialized = existing.initialized
 						nextSub.stateKey = existing.stateKey
 						nextSub.checksDigest = existing.checksDigest
-						nextSub.checksHeadSHA = existing.checksHeadSHA
-						nextSub.checksSettledDigest = existing.checksSettledDigest
-						nextSub.checksFailureNotified = existing.checksFailureNotified
-						nextSub.checksSettledNotified = existing.checksSettledNotified
+						if slices.Contains(kinds, paneAlertPRChecksSettled) {
+							nextSub.checksHeadSHA = existing.checksHeadSHA
+							nextSub.checksSettledDigest = existing.checksSettledDigest
+							nextSub.checksFailureNotified = existing.checksFailureNotified
+							nextSub.checksSettledNotified = existing.checksSettledNotified
+						}
 						nextSub.fetchErrorNotified = existing.fetchErrorNotified
 					}
 					nextPRs[k] = nextSub
@@ -2189,40 +2191,42 @@ func (s *Store) deliverPRUpdates(ctx context.Context, now time.Time, k prMonitor
 		sub.checksDigest = snap.ChecksDigest
 	}
 	if snap.ChecksDigest != "" {
-		failureNotified := sub.checksFailureNotified
-		settledNotified := sub.checksSettledNotified
-		settledDigest := sub.checksSettledDigest
-		if !sub.initialized || snap.HeadSHA != sub.checksHeadSHA {
-			failureNotified = false
-			settledNotified = false
-			settledDigest = ""
-		} else if !snap.ChecksSettled || snap.ChecksDigest != settledDigest {
-			settledNotified = false
-		}
-		wantFailure := snap.ChecksHasFailure && !failureNotified
-		wantSettled := snap.ChecksSettled && !settledNotified
-		if (wantFailure || wantSettled) && slices.Contains(sub.kinds, paneAlertPRChecksSettled) {
-			reason := "checks settled"
-			if wantFailure && !wantSettled {
-				reason = "check failure"
+		if slices.Contains(sub.kinds, paneAlertPRChecksSettled) {
+			failureNotified := sub.checksFailureNotified
+			settledNotified := sub.checksSettledNotified
+			settledDigest := sub.checksSettledDigest
+			if !sub.initialized || snap.HeadSHA != sub.checksHeadSHA {
+				failureNotified = false
+				settledNotified = false
+				settledDigest = ""
+			} else if !snap.ChecksSettled || snap.ChecksDigest != settledDigest {
+				settledNotified = false
 			}
-			body := fmt.Sprintf("PR update [%s] for %s: %s for %s: %s",
-				paneAlertPRChecksSettled, target, reason, snap.HeadSHA, snap.ChecksSummary)
-			if err := s.emitMonitorAlert(ctx, now, k.subscriber, body); err != nil {
-				return
+			wantFailure := snap.ChecksHasFailure && !failureNotified
+			wantSettled := snap.ChecksSettled && !settledNotified
+			if wantFailure || wantSettled {
+				reason := "checks settled"
+				if wantFailure && !wantSettled {
+					reason = "check failure"
+				}
+				body := fmt.Sprintf("PR update [%s] for %s: %s for %s: %s",
+					paneAlertPRChecksSettled, target, reason, snap.HeadSHA, snap.ChecksSummary)
+				if err := s.emitMonitorAlert(ctx, now, k.subscriber, body); err != nil {
+					return
+				}
+				if wantFailure {
+					failureNotified = true
+				}
+				if wantSettled {
+					settledNotified = true
+					settledDigest = snap.ChecksDigest
+				}
 			}
+			sub.checksHeadSHA = snap.HeadSHA
+			sub.checksSettledDigest = settledDigest
+			sub.checksFailureNotified = failureNotified
+			sub.checksSettledNotified = settledNotified
 		}
-		if wantFailure {
-			failureNotified = true
-		}
-		if wantSettled {
-			settledNotified = true
-			settledDigest = snap.ChecksDigest
-		}
-		sub.checksHeadSHA = snap.HeadSHA
-		sub.checksSettledDigest = settledDigest
-		sub.checksFailureNotified = failureNotified
-		sub.checksSettledNotified = settledNotified
 		sub.checksDigest = snap.ChecksDigest
 	}
 	sub.fetchErrorNotified = false

@@ -3469,5 +3469,49 @@ func TestMonitorPRChecksSettledFirstPollActionable(t *testing.T) {
 				t.Fatalf("expected 1 first-poll %q wake, got: %+v", tc.wantSubstr, inbox.Messages)
 			}
 		})
+
+		t.Run("switch-from-default-"+tc.name, func(t *testing.T) {
+			s, _ := testStore(t)
+			s.now = func() time.Time { return now }
+			repo := testRepo(t)
+			team := registerLaunchCohort(t, s, "agy", "coord-switch", 1, repo)
+			coordKey := Key{Family: team[0].Family, ID: team[0].ID}
+
+			head := strings.Repeat("e", 40)
+			pullJSON := `{"state":"open","merged":false,"head":{"sha":"` + head + `"}}`
+			s.monitor.fetchPR = func(_ context.Context, r string, pr int) (prSnapshot, error) {
+				return readGitHubPR(r, pr, func(args ...string) ([]byte, error) {
+					if len(args) >= 2 && strings.HasPrefix(args[1], "repos/owner/repo/pulls/") {
+						return []byte(pullJSON), nil
+					}
+					return []byte(tc.runsJSON), nil
+				})
+			}
+			// Default start + baseline poll must not consume pr_checks_settled state.
+			if _, err := s.MonitorManage(ctx, MonitorRequest{
+				Caller: coordKey, Action: "start", Kind: "pr", Repo: "owner/repo", PR: 1046,
+			}); err != nil {
+				t.Fatal(err)
+			}
+			s.githubMonitorStep(ctx)
+
+			// Switch to pr_checks_settled; next poll must emit 1 wake and subsequent identical poll deduplicates.
+			if _, err := s.MonitorManage(ctx, MonitorRequest{
+				Caller: coordKey, Action: "start", Kind: "pr", Repo: "owner/repo", PR: 1046,
+				Kinds: []string{paneAlertPRChecksSettled},
+			}); err != nil {
+				t.Fatal(err)
+			}
+			s.githubMonitorStep(ctx)
+			s.githubMonitorStep(ctx)
+
+			inbox, err := s.ReadInbox(ctx, coordKey, 0, 20)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(inbox.Messages) != 1 || !strings.Contains(inbox.Messages[0].Body, "["+paneAlertPRChecksSettled+"]") || !strings.Contains(inbox.Messages[0].Body, tc.wantSubstr+head) {
+				t.Fatalf("expected 1 wake after switching from default to pr_checks_settled (%q), got: %+v", tc.wantSubstr, inbox.Messages)
+			}
+		})
 	}
 }
