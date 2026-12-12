@@ -75,7 +75,7 @@
 {{define "body"}}{{with .Where}}<p class="where"><small>Where: {{.}}</small></p>{{end}}
 {{with .Changes}}<h4>Changes</h4><div class="box changes">{{.}}</div>{{end}}
 {{if .Review.By}}<h4>Review</h4><p>{{.Review.By}} reviewed revision {{.Review.Revision}}: {{.Review.Result}}</p>{{else if or (eq .Kind "decision") (eq .Kind "task")}}<p class="review">not reviewed</p>{{end}}
-{{with .Prior}}<details class="card-section" data-key="prior {{$.Reference}}"><summary>Earlier approved recommendations ({{len .}})</summary>{{range .}}<div class="prior"><p><b>{{.Reference}}</b></p><div class="md">{{markdown .Recommendation}}</div></div>{{end}}</details>{{end}}
+{{with .Prior}}<details class="card-section" data-key="prior {{$.Reference}}" open><summary>Earlier approved recommendations ({{len .}})</summary>{{range .}}<div class="prior"><p><b>{{.Reference}}</b></p><div class="md">{{markdown .Recommendation}}</div></div>{{end}}</details>{{end}}
 {{with .Recommendation}}<h4>Recommendation</h4><div class="md">{{markdown .}}</div>{{end}}
 {{if .Commands}}<h4>Commands</h4>{{range .Commands}}<div class="command"><pre><code>{{.}}</code></pre><button type="button" class="copy">Copy</button></div>{{end}}{{end}}
 {{with .HiddenCommands}}<p class="refused">{{.}} stored command(s) fail the printable-ASCII rule and are hidden. This item cannot be approved as shown.</p>{{end}}

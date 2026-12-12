@@ -1044,7 +1044,7 @@ func TestDecisionBoardProgressiveDisclosure(t *testing.T) {
 	})
 	body := dashboardDo(t, d, "GET", "/dashboard/decisions", client.cookie, nil, nil).body
 	card := cardOf(t, body, "DISC-1")
-	priorAt := strings.Index(card, `<details class="card-section" data-key="prior DISC-1"><summary>Earlier approved recommendations (1)</summary>`)
+	priorAt := strings.Index(card, `<details class="card-section" data-key="prior DISC-1" open><summary>Earlier approved recommendations (1)</summary>`)
 	recAt := strings.Index(card, "<h4>Recommendation</h4>")
 	cmdAt := strings.Index(card, "<h4>Commands</h4>")
 	ctxAt := strings.Index(card, `<details class="card-section" data-key="context DISC-1"><summary>Context</summary>`)

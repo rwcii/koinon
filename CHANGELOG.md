@@ -7,9 +7,9 @@ into a dated release section when promoted to `main`.
 
 - Dashboard decision cards and read-only lookup pages (`/dashboard/decisions`, shared `body`
   template) now display `Recommendation` and `Commands` prominently (after `Where`, `Changes`,
-  `Review`, and a collapsed `Earlier approved recommendations` disclosure) and wrap secondary
-  sections (`Context`, `Agent text`, `Withdrawals`, and populated `Recipients`) in
-  `<details class="card-section" data-key="...">` progressive disclosures whose open state
+  `Review`, and an `open`-by-default collapsible `Earlier approved recommendations` disclosure)
+  and wrap secondary sections (`Context`, `Agent text`, `Withdrawals`, and populated `Recipients`)
+  in `<details class="card-section" data-key="...">` progressive disclosures whose open state
   persists across live refreshes; `Recipients` opens by default when any recipient is unresolved,
   and an empty-recipients warning stays inline (#1048).
 - Decision-card authoring (`CardFormNotes`, tool field text, `koinon guide`, and the `card` skill)
