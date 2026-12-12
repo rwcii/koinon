@@ -4426,5 +4426,6 @@ unavailable. Private diagnostics exclude raw credentials and message bodies.
   and fixed aggregate check statuses (check names stay out of inbox notices). Alert kinds:
   `permission_prompt`, `limit_or_model_dialog`, `unsent_input`, `unchanged_output`, `member_idle`,
   `context_limit`, `pr_state`, `pr_checks`, `pr_checks_settled` (opt-in terminal-only check wakes:
-  first failing/errored check and all checks settled per head; #1038), and `pr_error` (one
+  first failing/errored check per head and each settled check-run set, including on the first poll
+  if already failing or settled; #1038), and `pr_error` (one
   deduplicated notice per PR fetch failure streak, re-armed after a successful fetch).
