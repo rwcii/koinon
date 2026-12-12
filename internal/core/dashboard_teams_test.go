@@ -818,6 +818,28 @@ func TestDashboardTeamsMultiChunkVerificationFailClosed(t *testing.T) {
 	if chunkHasTrackedCompletion(sprintChunkSpec{ID: "04"}, pTF, bTF) {
 		t.Fatal("chunk 04: top-level statusless table failure must fail closed for all chunks")
 	}
+	// Multi-chunk inline lines, failure wording in table Notes columns, zero-padded IDs, and reversed ranges.
+	multiInlineMD := "Chunk 05: passed\nChunk 04: passed; Chunk 05: failed\n### Chunk 06\nStatus: passed — chunk 07 failed\n"
+	pMI, bMI := parseVerifiedChunks(ctx, multiInlineMD, sprint)
+	if chunkHasTrackedCompletion(sprintChunkSpec{ID: "05"}, pMI, bMI) {
+		t.Fatal("chunk 05: second chunk failure on inline line must block tracked Done")
+	}
+	if chunkHasTrackedCompletion(sprintChunkSpec{ID: "07", StatusCol: "Done"}, pMI, bMI) {
+		t.Fatal("chunk 07: failure named in another chunk's status line must block tracked Done")
+	}
+	notesFailMD := "| Chunk | Status | Notes |\n| --- | --- | --- |\n| 05 | passed | regressed on macOS, reverted |\n"
+	pNotes, bNotes := parseVerifiedChunks(ctx, notesFailMD, sprint)
+	if chunkHasTrackedCompletion(sprintChunkSpec{ID: "05"}, pNotes, bNotes) {
+		t.Fatal("chunk 05: failure wording in table Notes column must block tracked Done")
+	}
+	widthAndRevMD := "Chunk 001: failed\n- Chunk 04: passed\nChunks 05-03: failed\n"
+	pWR, bWR := parseVerifiedChunks(ctx, widthAndRevMD, sprint)
+	if chunkHasTrackedCompletion(sprintChunkSpec{ID: "01", StatusCol: "Done"}, pWR, bWR) {
+		t.Fatal("chunk 01: zero-padded Chunk 001 failure must block chunk 01")
+	}
+	if chunkHasTrackedCompletion(sprintChunkSpec{ID: "04"}, pWR, bWR) {
+		t.Fatal("chunk 04: reversed range Chunks 05-03 failure must block chunk 04")
+	}
 }
 
 func TestDashboardTeamsTruncatedGitMetadataFailsClosed(t *testing.T) {

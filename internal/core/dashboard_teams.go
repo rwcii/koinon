@@ -1182,19 +1182,36 @@ func classifyExplicitStatus(s string) (pass, block bool) {
 	return false, true
 }
 
+func canonicalChunkID(id string) string {
+	trimmed := strings.TrimSpace(id)
+	if trimmed == "" || trimmed == "*" {
+		return trimmed
+	}
+	n, err := strconv.Atoi(trimmed)
+	if err != nil || n < 0 {
+		return trimmed
+	}
+	if n < 100 {
+		return fmt.Sprintf("%02d", n)
+	}
+	return strconv.Itoa(n)
+}
+
 func expandChunkRange(startStr, endStr string) []string {
 	start, err1 := strconv.Atoi(startStr)
 	end, err2 := strconv.Atoi(endStr)
-	if err1 != nil || err2 != nil || start > end || end-start > 100 {
-		return []string{startStr, endStr}
+	if err1 != nil || err2 != nil {
+		return []string{canonicalChunkID(startStr), canonicalChunkID(endStr)}
 	}
-	width := len(startStr)
-	if len(endStr) > width {
-		width = len(endStr)
+	if start > end {
+		start, end = end, start
+	}
+	if end-start > 100 {
+		return []string{canonicalChunkID(startStr), canonicalChunkID(endStr)}
 	}
 	out := make([]string, 0, end-start+1)
 	for n := start; n <= end; n++ {
-		out = append(out, fmt.Sprintf("%0*d", width, n))
+		out = append(out, canonicalChunkID(strconv.Itoa(n)))
 	}
 	return out
 }
@@ -1356,12 +1373,53 @@ func parseVerifiedChunks(ctx context.Context, verificationText, selectedSprint s
 		return passed, blocked
 	}
 	recordStatus := func(id, status string) {
+		cid := canonicalChunkID(id)
 		p, b := classifyExplicitStatus(status)
 		if b {
-			blocked[id] = true
+			blocked[cid] = true
 		} else if p {
-			passed[id] = true
+			passed[cid] = true
 		}
+	}
+	blockIDs := func(ids []string) {
+		for _, id := range ids {
+			blocked[canonicalChunkID(id)] = true
+		}
+	}
+	blockFailureTokens := func(text string) bool {
+		if !verifyFailureWordRe.MatchString(text) && !strings.ContainsAny(text, "❌✗✘") {
+			return false
+		}
+		matchedExplicit := false
+		for _, m := range verifyAnyChunkTokenRe.FindAllStringSubmatch(text, -1) {
+			matchedExplicit = true
+			if m[2] != "" {
+				blockIDs(expandChunkRange(m[1], m[2]))
+			} else {
+				blocked[canonicalChunkID(m[1])] = true
+			}
+		}
+		if selectedSprint != "" {
+			lower := strings.ToLower(text)
+			prefix := strings.ToLower(selectedSprint) + "/"
+			for idx := strings.Index(lower, prefix); idx >= 0; {
+				rest := text[idx+len(prefix):]
+				if m := verifyLeadingChunkTokenRe.FindStringSubmatch(rest); m != nil {
+					matchedExplicit = true
+					if m[2] != "" {
+						blockIDs(expandChunkRange(m[1], m[2]))
+					} else {
+						blocked[canonicalChunkID(m[1])] = true
+					}
+				}
+				next := strings.Index(lower[idx+len(prefix):], prefix)
+				if next < 0 {
+					break
+				}
+				idx += len(prefix) + next
+			}
+		}
+		return matchedExplicit
 	}
 	recordRow := func(ids []string, unparsed bool, status string) {
 		for _, id := range ids {
@@ -1418,10 +1476,9 @@ func parseVerifiedChunks(ctx context.Context, verificationText, selectedSprint s
 					if ids, rest := parseVerificationHeadingChunks(m[2]); len(ids) > 0 {
 						currentChunks = ids
 						currentChunkLevel = len(m[1])
-						if verifyFailureWordRe.MatchString(rest) {
-							for _, id := range ids {
-								blocked[id] = true
-							}
+						if verifyFailureWordRe.MatchString(rest) || strings.ContainsAny(rest, "❌✗✘") {
+							blockIDs(ids)
+							blockFailureTokens(rest)
 						}
 					} else if level <= currentChunkLevel {
 						currentChunks = nil
@@ -1443,6 +1500,7 @@ func parseVerifiedChunks(ctx context.Context, verificationText, selectedSprint s
 		if chunkExpr, status, ok := matchVerifyInlineChunk(line); ok {
 			ids, unparsed := parseVerificationChunkCell(chunkExpr, selectedSprint)
 			recordRow(ids, unparsed, status)
+			blockFailureTokens(status)
 			continue
 		}
 		if strings.Contains(line, "|") {
@@ -1473,9 +1531,25 @@ func parseVerifiedChunks(ctx context.Context, verificationText, selectedSprint s
 				} else {
 					rowUnparsed = true
 				}
+				statusColSet := make(map[int]bool, len(tableStatusCols))
 				for _, col := range tableStatusCols {
+					statusColSet[col] = true
 					if col < len(cells) {
 						recordRow(rowIDs, rowUnparsed, cells[col])
+						blockFailureTokens(cells[col])
+					}
+				}
+				for idx, cell := range cells {
+					if idx == tableChunkCol || statusColSet[idx] {
+						continue
+					}
+					if verifyFailureWordRe.MatchString(cell) || strings.ContainsAny(cell, "❌✗✘") {
+						if len(rowIDs) == 0 || rowUnparsed {
+							blocked["*"] = true
+						} else {
+							blockIDs(rowIDs)
+						}
+						blockFailureTokens(cell)
 					}
 				}
 				continue
@@ -1495,10 +1569,9 @@ func parseVerifiedChunks(ctx context.Context, verificationText, selectedSprint s
 						if len(rowIDs) == 0 || rowUnparsed {
 							blocked["*"] = true
 						} else {
-							for _, id := range rowIDs {
-								blocked[id] = true
-							}
+							blockIDs(rowIDs)
 						}
+						blockFailureTokens(cell)
 					}
 				}
 				continue
@@ -1512,47 +1585,13 @@ func parseVerifiedChunks(ctx context.Context, verificationText, selectedSprint s
 			} else {
 				recordRow(nil, true, m[1])
 			}
+			blockFailureTokens(m[1])
 			continue
 		}
 		if verifyFailureWordRe.MatchString(line) || strings.ContainsAny(line, "❌✗✘") {
-			matchedExplicit := false
-			for _, m := range verifyAnyChunkTokenRe.FindAllStringSubmatch(line, -1) {
-				matchedExplicit = true
-				if m[2] != "" {
-					for _, id := range expandChunkRange(m[1], m[2]) {
-						blocked[id] = true
-					}
-				} else {
-					blocked[m[1]] = true
-				}
-			}
-			if selectedSprint != "" {
-				lowerLine := strings.ToLower(line)
-				prefix := strings.ToLower(selectedSprint) + "/"
-				for idx := strings.Index(lowerLine, prefix); idx >= 0; {
-					rest := line[idx+len(prefix):]
-					if m := verifyLeadingChunkTokenRe.FindStringSubmatch(rest); m != nil {
-						matchedExplicit = true
-						if m[2] != "" {
-							for _, id := range expandChunkRange(m[1], m[2]) {
-								blocked[id] = true
-							}
-						} else {
-							blocked[m[1]] = true
-						}
-					}
-					next := strings.Index(lowerLine[idx+len(prefix):], prefix)
-					if next < 0 {
-						break
-					}
-					idx += len(prefix) + next
-				}
-			}
-			if !matchedExplicit {
+			if !blockFailureTokens(line) {
 				if len(currentChunks) > 0 {
-					for _, id := range currentChunks {
-						blocked[id] = true
-					}
+					blockIDs(currentChunks)
 				} else {
 					blocked["*"] = true
 				}
@@ -1563,8 +1602,9 @@ func parseVerifiedChunks(ctx context.Context, verificationText, selectedSprint s
 }
 
 func chunkHasTrackedCompletion(c sprintChunkSpec, verifiedPass, verifiedBlock map[string]bool) bool {
-	hasPass := c.ID != "" && verifiedPass[c.ID]
-	hasBlock := c.ID != "" && (verifiedBlock[c.ID] || verifiedBlock["*"])
+	cid := canonicalChunkID(c.ID)
+	hasPass := cid != "" && verifiedPass[cid]
+	hasBlock := cid != "" && (verifiedBlock[cid] || verifiedBlock["*"])
 	if c.StatusCol != "" {
 		p, b := classifyExplicitStatus(c.StatusCol)
 		if b {
