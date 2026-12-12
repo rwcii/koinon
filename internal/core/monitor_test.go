@@ -3409,3 +3409,65 @@ func TestMonitorPRChecksSettled(t *testing.T) {
 		t.Fatalf("expected late-appearing and fast-rerun check runs to re-arm settled wakes for h4, got: %+v", inbox.Messages)
 	}
 }
+
+func TestMonitorPRChecksSettledFirstPollActionable(t *testing.T) {
+	parallelTest(t)
+	ctx := context.Background()
+	now := time.Date(2026, 12, 12, 16, 50, 0, 0, time.UTC)
+
+	cases := []struct {
+		name       string
+		runsJSON   string
+		wantSubstr string
+	}{
+		{
+			name:       "already failing with queued job",
+			runsJSON:   `{"check_runs":[{"id":1,"status":"completed","conclusion":"failure"},{"id":2,"status":"queued","conclusion":""}]}`,
+			wantSubstr: "check failure for ",
+		},
+		{
+			name:       "already settled passing",
+			runsJSON:   `{"check_runs":[{"id":1,"status":"completed","conclusion":"success"}]}`,
+			wantSubstr: "checks settled for ",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			s, _ := testStore(t)
+			s.now = func() time.Time { return now }
+			repo := testRepo(t)
+			team := registerLaunchCohort(t, s, "agy", "coord-first", 1, repo)
+			coordKey := Key{Family: team[0].Family, ID: team[0].ID}
+
+			head := strings.Repeat("d", 40)
+			pullJSON := `{"state":"open","merged":false,"head":{"sha":"` + head + `"}}`
+			s.monitor.fetchPR = func(_ context.Context, r string, pr int) (prSnapshot, error) {
+				return readGitHubPR(r, pr, func(args ...string) ([]byte, error) {
+					if len(args) >= 2 && strings.HasPrefix(args[1], "repos/owner/repo/pulls/") {
+						return []byte(pullJSON), nil
+					}
+					return []byte(tc.runsJSON), nil
+				})
+			}
+			if _, err := s.MonitorManage(ctx, MonitorRequest{
+				Caller: coordKey, Action: "start", Kind: "pr", Repo: "owner/repo", PR: 1046,
+				Kinds: []string{paneAlertPRChecksSettled},
+			}); err != nil {
+				t.Fatal(err)
+			}
+
+			// First poll delivers 1 wake; identical second poll deduplicates.
+			s.githubMonitorStep(ctx)
+			s.githubMonitorStep(ctx)
+
+			inbox, err := s.ReadInbox(ctx, coordKey, 0, 20)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(inbox.Messages) != 1 || !strings.Contains(inbox.Messages[0].Body, "["+paneAlertPRChecksSettled+"]") || !strings.Contains(inbox.Messages[0].Body, tc.wantSubstr+head) {
+				t.Fatalf("expected 1 first-poll %q wake, got: %+v", tc.wantSubstr, inbox.Messages)
+			}
+		})
+	}
+}
