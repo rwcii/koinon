@@ -5,6 +5,9 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- PR push monitor adds opt-in selectable kind `pr_checks_settled` (`--kinds pr_state,pr_checks_settled,pr_error`)
+  that suppresses intermediate passing check-count ticks and emits at most one deduplicated wake per
+  head on the first failing/errored check and one wake when all checks settle (#1038).
 - Team `permission_prompt` alerts now emit once per open prompt with a 5-minute reminder cooldown
   (keeping the fixed content-free alert line while deduplicating in memory), and `monitor` `team`
   `start` accepts optional per-member `member_kinds` (`--member-kinds MEMBER=K,...`) overrides

@@ -811,6 +811,18 @@ A cycled agent resumes with its participant address, claims and handoff.
   `internal/core/pane_watch.go`, `internal/mcp/tools.go`, `internal/setup/guide.go`,
   `cmd/koinon/monitor.go`, `cmd/koinon/main.go`, `PROTOCOL.md`, `docs/USAGE.md`, and
   `agents/skills/coordinate/SKILL.md`.
+- **Agents' design (#1038):**
+  - **Status and source:** In force. No maintainer decision found; agents' design for terminal-only
+    PR check wakes (`pr_checks_settled`).
+  - **Design and reason:** Adds selectable PR alert kind `pr_checks_settled` alongside `pr_state`,
+    `pr_checks`, and `pr_error`. Omitting `kinds` keeps the existing default (`pr_state`,
+    `pr_checks`, `pr_error`) without emitting duplicate `pr_checks_settled` alerts. When
+    `pr_checks_settled` is selected, intermediate passing check-count transitions emit no wake;
+    each head emits at most one wake on its first failing/errored check (`failure`, `timed_out`,
+    `startup_failure`, `action_required`, `cancelled`) and one wake when all checks settle
+    (`total > 0` and zero `in_progress`/`queued`/`pending`/`requested`/`waiting`/`unknown` runs),
+    combining both into one wake if they occur in the same poll. Reusing `kinds` avoids any SQLite
+    schema or wire-field change and preserves downgrade-safe restore and managed-cycle carry-over.
 - **Agents' design (#987):**
   - **Status and source:** In force. No maintainer decision found; agents' design for the
     companion field failures and argument/restore semantics of #987.

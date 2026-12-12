@@ -110,7 +110,9 @@ input, and unchanged busy output (`unchanged_output`; PDR 002, Decision 5; #892)
 3. To watch a pull request's state and CI checks without polling, subscribe with `monitor`
    (`action: "start"`, `kind: "pr"`, `repo: "OWNER/REPO"`, `pr: N`, optional `kinds`) or
    `koinon monitor pr start [--kinds K,...] OWNER/REPO N --as FAMILY:ID` (selectable PR alert
-   kinds: `pr_state`, `pr_checks`, `pr_error`; omitting `kinds` subscribes to all three). When
+   kinds: `pr_state`, `pr_checks`, `pr_checks_settled`, `pr_error`; omitting `kinds` subscribes to
+   `pr_state`, `pr_checks`, and `pr_error`; choose `pr_checks_settled` instead of `pr_checks` for
+   terminal-only wakes on first check failure or all checks settled). When
    `pr_monitor_limit` is returned, stop a finished PR subscription and retry the requested
    subscription; otherwise check that PR once per turn without a timed polling loop.
 4. Active team (same repository) and PR subscriptions carry over automatically to the proven

@@ -4351,9 +4351,11 @@ unavailable. Private diagnostics exclude raw credentials and message bodies.
   bytes, a C0 control, or DEL is an invalid request. Surrounding whitespace is removed
   before that check. `kinds` is accepted only on `start` (for `team`: `permission_prompt`,
   `limit_or_model_dialog`, `unsent_input`, `unchanged_output`, `member_idle`,
-  `context_limit`; for `pr`: `pr_state`, `pr_checks`, `pr_error`); unknown or duplicate
-  values are refused as invalid, and omitting `kinds` subscribes to all alert types for that
-  monitor (#987, PDR 002 Decision 5). Optional `member_kinds` (accepted only on `team` `start`;
+  `context_limit`; for `pr`: `pr_state`, `pr_checks`, `pr_checks_settled`, `pr_error`); unknown or
+  duplicate values are refused as invalid, and omitting `kinds` subscribes to the default alert
+  types for that monitor (`pr_state`, `pr_checks`, `pr_error` for `pr`; `pr_checks_settled` is
+  opt-in and emits at most one wake per head on the first failing/errored check and one wake when
+  all checks settle with at least one check run; #987, #1038, PDR 002 Decision 5). Optional `member_kinds` (accepted only on `team` `start`;
   JSON object mapping each member name/address to a non-empty array of valid team kinds, e.g.
   `{"member": ["permission_prompt"]}`; CLI `--member-kinds MEMBER=K,...`, repeatable) overrides
   `kinds` for specific members in the subscription's resolved roster (unknown, out-of-roster,
@@ -4421,5 +4423,6 @@ unavailable. Private diagnostics exclude raw credentials and message bodies.
   #1014). PR notices use a PR-specific header
   and fixed aggregate check statuses (check names stay out of inbox notices). Alert kinds:
   `permission_prompt`, `limit_or_model_dialog`, `unsent_input`, `unchanged_output`, `member_idle`,
-  `context_limit`, `pr_state`, `pr_checks`, and `pr_error` (one deduplicated notice per PR
-  fetch failure streak, re-armed after a successful fetch).
+  `context_limit`, `pr_state`, `pr_checks`, `pr_checks_settled` (opt-in terminal-only check wakes:
+  first failing/errored check and all checks settled per head; #1038), and `pr_error` (one
+  deduplicated notice per PR fetch failure streak, re-armed after a successful fetch).
