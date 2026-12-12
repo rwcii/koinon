@@ -764,6 +764,26 @@ without a host record resolves when that predecessor expires: the successor take
 registration or renewal. **Make holder** only makes that immediate. After a daemon restart, the guard
 waits at least one guard period because earlier tool-call activity is unknown.
 
+The dashboard **Teams** page (`/dashboard/teams`, #990, PDR 012, Decisions 1 and 2; implementation
+mechanics such as hiding `withdrawn` work, HTTP fault handling, listing bounds, truncation guards,
+and exact passing-word matching are agents' design) lists teams grouped by registered
+repository, showing active sessions, waiting decisions, open work, and the latest tracked sprint.
+Selecting a team opens its live roster, summary tiles, horizontal chunk strip, 5-column Kanban
+board (**Needs decision** for waiting decision cards and `blocked` work, **In progress** for
+`active` work, **Next** for `open` and `reported` (`in review`) work, **Later** for unmapped
+chunks, and **Done** for `completed` work or explicitly verified chunks; `withdrawn` items are
+hidden, and **Owner** reflects only the current live claim while unowned proposals show under
+**Proposed**), and a read-only **Sprint documents** explorer for committed Markdown files under
+`docs/sprints/` on a selectable local branch ref (`develop`, `main`, any local branch, or `HEAD`,
+pinned to one commit per render). Live `work_items` attach to sprint chunks only when a single unique
+`<sprint>/<NN>` token appears in the work item's `title` (bare, ambiguous, cross-sprint, or unmatched items
+appear as standalone cards). When a chunk has no live work item, tracked completion reads only
+untruncated `sprint.md`'s `Status` column, marking the chunk **Done** only when the cell is an
+exact passing word (`passed`, `pass`, `verified`, `merged`, `done`, `complete`, `completed`, or
+`shipped`, with optional trailing `.` or `!`). Any other, qualified, or blank status—or a truncated
+`sprint.md`—keeps the chunk in **Later** (`unmapped`); `verification.md` and other sprint documents
+remain readable in the Sprint Explorer.
+
 The dashboard **Settings** page shows and changes the session timing: the registration
 lifetime (default 900 seconds), the renewal interval of `koinon mcp` (default 300 seconds, at
 most half the lifetime) and the succession guard (default 30 seconds, at least 30). A change

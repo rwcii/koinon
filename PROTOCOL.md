@@ -3551,7 +3551,28 @@ from elsewhere. Peer message bodies appear here, escaped, and nowhere else outsi
     `fragment=1` it is 303 to `/dashboard/settings?remote_status=1#remote-access`.
     `GET /dashboard/remote/qr` is a PNG QR of the dashboard URL only (`ORIGIN/dashboard/`),
     404 when remote access is off.
-- **Views.** `attention` (`GET /dashboard/attention`, below), `sessions` (100 per page, with the counts of active, expired and retired
+- **Views.** `attention` (`GET /dashboard/attention`, below), `teams` (`GET /dashboard/teams`, read-only;
+  lists labeled repository cohorts with the counts of active sessions, waiting decisions and open
+  work, and the latest sprint's name; `repo=REPOSITORY` opens one registered repository's team roster, summary tiles,
+  horizontal chunk strip, 5-column Kanban board — **Needs decision** for waiting decisions and
+  `blocked` work, **In progress** for `active` work, **Next** for `open` and `reported` (`in review`)
+  work, **Later** for unmapped chunks, and **Done** for `completed` work or explicitly verified
+  chunks, hiding `withdrawn` work and showing live claim **Owner** and **Proposed** assignee —
+  and a Git-committed regular-blob `.md` explorer under `docs/sprints/`; live `work_items` attach
+  to sprint chunks only when a single unique `<sprint>/<NN>` token appears in `title`; optional
+  `ref=BRANCH` selects any local `refs/heads/*` branch or `HEAD`, defaulting `develop` -> `main` ->
+  `HEAD` and pinned to one commit SHA per render (registered repositories whose Git directory is
+  absent render live team state without Git sprint data and refuse `ref`, `sprint`, or `doc` with
+  400); `sprint=DIR` and `doc=RELPATH` select a sprint and UTF-8 `.md` blob up to 64 KiB from
+  size-bounded Git listings (1 MiB cap), refusing unregistered repos, invalid refs, unknown sprints
+  or docs, symlinks, and untracked files with 400 and failing detail-view Git faults (including
+  truncated listings) or explicitly requested non-UTF-8 docs with 500 + `dashboard_view_failed`
+  (default doc selection skips non-UTF-8 blobs; a non-UTF-8 unselected `sprint.md` omits the chunk
+  table so work items appear as standalone cards, and index sprint previews degrade to `—` on Git error or timeout); #990, PDR
+  012, Decisions 1 and 2 — the Teams view, repository cohorts, 5-column Kanban board, exact
+  `<sprint>/<NN>` correlation, read-only sprint explorer with 64 KiB cap and deferred writes, and
+  `sprint.md`-only v1 tracked completion are maintainer-approved; hiding `withdrawn` work, HTTP fault
+  mapping, 1 MiB listing bounds, truncation guards, and exact passing-word matching are agents' design), `sessions` (100 per page, with the counts of active, expired and retired
   sessions; names, family, repository and working directory, state and times, the
   observations below with their source and time, and the live claims held under the session
   key `FAMILY:ID`; `q=TEXT`, at most 256 bytes, lists only the sessions whose peer name,
@@ -3617,7 +3638,8 @@ from elsewhere. Peer message bodies appear here, escaped, and nowhere else outsi
   open confirmation, edit form or verdict note stays. On the decision board it also waits
   while the pointer is over a card (`:hover`, only when the main pointer can hover, so not on a
   touch screen) and while any part of a text selection is in the list, so the list does not
-  move under a click (PDR 007, Decision 2). Connectivity reads can continue
+  move under a click (PDR 007, Decision 2). On the Teams view, horizontal `.kanban` scroll
+  position is preserved across fragment replacement (PDR 012, Decision 1, agents' design). Connectivity reads can continue
   while replacement is held; they do not make the displayed data fresh. The page shows
   the host, connection state and last successful displayed-data refresh, and labels data
   stale after 15 seconds without one. Foregrounding or reconnecting requests an immediate

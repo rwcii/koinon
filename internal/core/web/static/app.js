@@ -102,7 +102,13 @@
         }
         if (list.dataset.reload) { window.location.reload(); return; }
         var open = Array.prototype.map.call(list.querySelectorAll("details[open][data-key]"), function (d) { return d.dataset.key; });
+        var kanban = list.querySelector(".kanban");
+        var kanbanScroll = kanban ? kanban.scrollLeft : 0;
         list.innerHTML = html;
+        if (kanbanScroll > 0) {
+          var nextKanban = list.querySelector(".kanban");
+          if (nextKanban) { nextKanban.scrollLeft = kanbanScroll; }
+        }
         // The board's fragment carries its title, which names this computer; a changed link
         // name then reaches the heading and the tab title too, not only the verdict forms (#800).
         var named = holdPointer ? list.querySelector("[data-page-title]") : null;

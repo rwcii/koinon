@@ -164,3 +164,78 @@ meter { width: 8em; }
 #remote-ticket-output { margin-top: 12px; }
 #remote-ticket-image { max-width: 100%; height: auto; }
 .remote-panel > details, .remote-link-option { margin: 12px 0; }
+
+/* Teams, Sprint Kanban board, and Sprint Explorer. */
+:root {
+  --good: #1d7a4f; --good-soft: #e2f3ea;
+  --doing: #9a6200; --doing-soft: #fbf0d8;
+  --crit: #b3312b; --crit-soft: #fbe6e4;
+  --accent-soft: #e3eef6;
+  --idle-soft: #e9edf0;
+}
+@media (prefers-color-scheme: dark), (max-width: 700px), (max-width: 950px) and (pointer: coarse) {
+  :root {
+    --good: #6fcf9c; --good-soft: #173527;
+    --doing: #e6b450; --doing-soft: #3a2e12;
+    --crit: #f08a82; --crit-soft: #41201e;
+    --accent-soft: #1d3447;
+    --idle-soft: #242f39;
+  }
+}
+.team-card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.team-card-head h3 { margin: 0; }
+.team-meta { margin: 8px 0; }
+.team-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+.team-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px 20px; margin-bottom: 14px; }
+.team-header h2 { margin: 2px 0 4px; font-size: 20px; }
+.team-back { margin: 0 0 4px; }
+.team-controls { display: flex; flex-direction: column; gap: 6px; }
+.team-switcher { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.team-label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .03em; }
+.team-switcher a { display: inline-block; padding: 2px 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--row); color: var(--muted); text-decoration: none; font-size: 13px; }
+.team-switcher a[aria-current="page"] { border-color: var(--accent); color: var(--fg); font-weight: 600; }
+.team-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 12px 0 18px; }
+.team-tile { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; background: var(--bg); }
+.team-tile-k { font-size: 11.5px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.team-tile-v { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; margin-top: 2px; }
+.team-tile-n { font-size: 12px; color: var(--muted); }
+.team-steps { border: 1px solid var(--line); border-radius: 8px; padding: 12px; margin: 0 0 18px; overflow-x: auto; }
+.team-steps h3 { margin: 0 0 10px; font-size: 15px; }
+.team-steps ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; }
+.team-steps li { border-top: 4px solid var(--line); padding-top: 6px; font-size: 12.5px; }
+.team-steps li.step-done { border-color: var(--good); }
+.team-steps li.step-now { border-color: var(--doing); }
+.team-steps li.step-you { border-color: var(--crit); }
+.step-no { display: block; font: 11.5px/1.3 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); }
+.step-nm { display: block; font-weight: 600; }
+.step-st { display: block; font-size: 12px; color: var(--muted); }
+.team-steps li.step-done .step-st { color: var(--good); }
+.team-steps li.step-now .step-st { color: var(--doing); font-weight: 600; }
+.team-steps li.step-you .step-st { color: var(--crit); font-weight: 600; }
+.kanban { display: grid; grid-template-columns: repeat(5, minmax(220px, 1fr)); gap: 10px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 20px; }
+.kanban-col { background: var(--idle-soft); border-radius: 8px; padding: 8px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.kanban-col.col-you { background: var(--crit-soft); }
+.kanban-col.col-doing { background: var(--doing-soft); }
+.kanban-col.col-next { background: var(--accent-soft); }
+.kanban-col.col-done { background: var(--good-soft); }
+.kanban-col h4 { margin: 2px 4px; font-size: 13px; text-transform: uppercase; letter-spacing: .03em; display: flex; justify-content: space-between; align-items: baseline; }
+.kanban-col h4 span { font: 12px/1 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); font-weight: 400; }
+.kanban-card { background: var(--bg); border: 1px solid var(--line); border-left: 4px solid var(--muted); border-radius: 6px; padding: 8px 10px; display: flex; flex-direction: column; gap: 5px; }
+.kanban-card.card-you { border-left-color: var(--crit); }
+.kanban-card.card-doing { border-left-color: var(--doing); }
+.kanban-card.card-next { border-left-color: var(--accent); }
+.kanban-card.card-done { border-left-color: var(--good); }
+.kanban-top { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
+.kanban-tag { font: 11.5px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); overflow-wrap: anywhere; }
+.kanban-pill { font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px; background: var(--idle-soft); color: var(--muted); white-space: nowrap; }
+.kanban-pill.pill-you { background: var(--crit-soft); color: var(--crit); }
+.kanban-pill.pill-doing { background: var(--doing-soft); color: var(--doing); }
+.kanban-pill.pill-next { background: var(--accent-soft); color: var(--accent); }
+.kanban-pill.pill-done { background: var(--good-soft); color: var(--good); }
+.kanban-card h5 { margin: 0; font-size: 13.5px; line-height: 1.3; overflow-wrap: anywhere; }
+.kanban-note { margin: 0; font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
+.kanban-meta { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; font-size: 12px; margin: 0; }
+.kanban-meta dt { color: var(--muted); }
+.kanban-meta dd { margin: 0; overflow-wrap: anywhere; }
+.team-docs { margin-top: 20px; }
+.team-doc-body { margin-top: 10px; max-width: 960px; }

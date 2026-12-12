@@ -38,7 +38,7 @@ func (d *Daemon) requestSession(r *http.Request) (string, bool) {
 	return d.auth.session(r)
 }
 
-var dashboardViews = []string{"attention", "sessions", "messages", "rooms", "decisions", "memory", "work", "health", "settings", "audit"}
+var dashboardViews = []string{"attention", "teams", "sessions", "messages", "rooms", "decisions", "memory", "work", "health", "settings", "audit"}
 
 // settingsData is the settings view: the values in force, the defaults and the time of
 // the last change.
@@ -113,8 +113,9 @@ type dashboardPage struct {
 
 func dashboardTemplates() (map[string]*template.Template, error) {
 	funcs := template.FuncMap{
-		"namingReason": NamingReason,
-		"markdown":     renderMarkdown,
+		"namingReason":   NamingReason,
+		"markdown":       renderMarkdown,
+		"sprintMarkdown": renderSprintMarkdown,
 		"ms": func(v int64) string {
 			if v == 0 {
 				return "—"
@@ -727,6 +728,8 @@ func (d *Daemon) dashboardData(r *http.Request, view string) (any, error) {
 	case "attention":
 		id, _ := d.requestSession(r)
 		return d.store.attention(ctx, d.attentionBrowser(id), remoteOrigin(r))
+	case "teams":
+		return d.store.dashboardTeams(ctx, q)
 	case "sessions":
 		order, err := parseSort(&sessionSort, path, q, viewFilters["sessions"]...)
 		if err != nil {
