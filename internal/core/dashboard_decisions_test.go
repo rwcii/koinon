@@ -1008,9 +1008,20 @@ func TestDecisionBoardProgressiveDisclosure(t *testing.T) {
 	key := Key{"claude", peer.ID}
 	cmds := []string{"echo hi"}
 	recips := []string{peer.Name}
+	mustCreate(t, d.store, key, "PRIOR-1", DecisionFields{
+		Title:          ptr("Prior rule"),
+		Kind:           ptr("decision"),
+		Context:        ptr("- Prior fact."),
+		Recommendation: ptr("Keep prior rule."),
+		Recipients:     &recips,
+	})
+	if got := client.do("decision-approve", url.Values{"reference": {"PRIOR-1"}, "revision": {"1"}}); got != "decision_approved" {
+		t.Fatalf("approve prior: %s", got)
+	}
 	mustCreate(t, d.store, key, "DISC-1", DecisionFields{
 		Title:          ptr("Disclosure test"),
 		Kind:           ptr("decision"),
+		Changes:        ptr("PRIOR-1"),
 		Context:        ptr("- Fact one."),
 		Recommendation: ptr("Do the thing."),
 		AgentText:      ptr("Extra notes."),
@@ -1024,20 +1035,32 @@ func TestDecisionBoardProgressiveDisclosure(t *testing.T) {
 		Recommendation: ptr("Warn inline."),
 		Recipients:     &[]string{},
 	})
+	mustCreate(t, d.store, key, "UNRES-1", DecisionFields{
+		Title:          ptr("Unresolved recipient"),
+		Kind:           ptr("decision"),
+		Context:        ptr("- Fact three."),
+		Recommendation: ptr("Open recipients warning."),
+		Recipients:     &[]string{"no-such-agent"},
+	})
 	body := dashboardDo(t, d, "GET", "/dashboard/decisions", client.cookie, nil, nil).body
 	card := cardOf(t, body, "DISC-1")
+	priorAt := strings.Index(card, `<details class="card-section" data-key="prior DISC-1"><summary>Earlier approved recommendations (1)</summary>`)
 	recAt := strings.Index(card, "<h4>Recommendation</h4>")
 	cmdAt := strings.Index(card, "<h4>Commands</h4>")
 	ctxAt := strings.Index(card, `<details class="card-section" data-key="context DISC-1"><summary>Context</summary>`)
 	agentAt := strings.Index(card, `<details class="card-section" data-key="agent-text DISC-1"><summary>Agent text</summary>`)
 	recipAt := strings.Index(card, `<details class="card-section" data-key="recipients DISC-1"><summary>Recipients (1)</summary>`)
-	if recAt < 0 || cmdAt < 0 || ctxAt < 0 || agentAt < 0 || recipAt < 0 ||
-		!(recAt < cmdAt && cmdAt < ctxAt && ctxAt < agentAt && agentAt < recipAt) {
-		t.Fatalf("unexpected section order rec=%d cmd=%d ctx=%d agent=%d recip=%d\n%s", recAt, cmdAt, ctxAt, agentAt, recipAt, card)
+	if priorAt < 0 || recAt < 0 || cmdAt < 0 || ctxAt < 0 || agentAt < 0 || recipAt < 0 ||
+		!(priorAt < recAt && recAt < cmdAt && cmdAt < ctxAt && ctxAt < agentAt && agentAt < recipAt) {
+		t.Fatalf("unexpected section order prior=%d rec=%d cmd=%d ctx=%d agent=%d recip=%d\n%s", priorAt, recAt, cmdAt, ctxAt, agentAt, recipAt, card)
 	}
 	noRecip := cardOf(t, body, "NORECIP-1")
 	if !strings.Contains(noRecip, `<p class="refused">No recipients named.</p>`) || strings.Contains(noRecip, `data-key="recipients NORECIP-1"`) {
 		t.Fatalf("missing recipients warning must stay inline: %s", noRecip)
+	}
+	unres := cardOf(t, body, "UNRES-1")
+	if !strings.Contains(unres, `<details class="card-section" data-key="recipients UNRES-1" open><summary>Recipients (1)</summary>`) {
+		t.Fatalf("unresolved recipient disclosure must start open: %s", unres)
 	}
 }
 
