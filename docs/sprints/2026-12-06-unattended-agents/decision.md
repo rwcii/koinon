@@ -121,3 +121,22 @@ does that work. PDR 005, Decision 5 records it in the chunk's pull request.
 - **Reason and scope:** Delivers Chunk 09 (`#905`), `#1011`, and `#976`/`#994`/`#995`/`#999`
   to installed hosts without delaying for post-sprint follow-ups. Scope is the `v0.13.12`
   release preparation and promotion from `develop` to `main`.
+
+## Release cut for Teams console, monitor improvements, Grok wake fixes, and decision-card UX (`v0.13.13`)
+
+- **Decided by:** Robert Capps. **Date:** 2026-12-12 20:04:46 UTC (terminal direction: `"yes, then
+  update this machine and nebula"`), confirmed 2026-12-12 21:08:46 UTC (decision board, revision 1,
+  approved).
+- **Context:** After `#1015` (PR `#1021`), `#990` (PR `#1032`), `#1014` (PR `#1044`), `#1038`
+  (PR `#1046`), `#1045` (PR `#1049`), `#1048` PR 1 (PR `#1051`), `#1047` (PR `#1052`), WDR 007
+  (PR `#1053`), and `#1048` PR 2 (PR `#1055`) merged into `develop` (`3cc5c06b`, schema 43
+  unchanged), the options were cutting `v0.13.13` immediately after WDR 007 and `#1048` PR 2
+  merged (recommended) versus holding `v0.13.13` to include `#1050`/`#1041` (slim decision
+  payloads) and/or `#1043` (fix-loop detection).
+- **Decision:** Cut `v0.13.13` from `develop` (`3cc5c06b`, with release prep in PR `#1056`) to
+  `main`, and defer `#1050`/`#1041` and `#1043` to `v0.13.14`.
+- **Reason and scope:** Delivers the previously deferred monitor improvements (`#1014`, `#1015`),
+  Teams console (`#990`), `pr_checks_settled` (`#1038`), both live Grok wake/dialog fixes (`#1045`,
+  `#1047`), both halves of `#1048`, and WDR 007 to installed hosts without delaying for new
+  multi-PR work. Scope is the `v0.13.13` release preparation and promotion from `develop` to
+  `main`.
