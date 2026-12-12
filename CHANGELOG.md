@@ -5,6 +5,16 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+## 2026-12-12 — Teams console, monitor dedup & carryover, Grok wake fixes, and decision-card UX
+
+v0.13.13 adds the read-only Teams console view and Sprint Kanban board (#990), carries active
+push-monitor subscriptions across managed context-cycle pickups (#1015), deduplicates
+`permission_prompt` alerts with a 5-minute cooldown and adds per-member `member_kinds` (#1014),
+adds `pr_checks_settled` terminal-only PR check wakes (#1038), fixes Grok sparse permission
+dialogs (#1045) and truecolor dark-gray `"Build anything"` idle detection (#1047), adds
+decision-card density `form_notes` and dashboard progressive disclosure (#1048), and records
+WDR 007 for small single-layer PRs and pre-preflight self-audits. The store stays on schema 43.
+
 - Dashboard decision cards and read-only lookup pages (`/dashboard/decisions`, shared `body`
   template) now display `Recommendation` and `Commands` prominently (after `Where`, `Changes`,
   `Review`, and an `open`-by-default collapsible `Earlier approved recommendations` disclosure)
@@ -46,6 +56,28 @@ into a dated release section when promoted to `main`.
   subscriptions—along with in-memory PR snapshot state and `member_idle` cooldown bounds—from
   the predecessor session to the proven successor without clobbering subscriptions the successor
   already started (#1015).
+
+To upgrade from v0.13.12:
+
+1. Stop the daemon and make a [private schema 43 backup](docs/INSTALL.md#back-up-the-schema-in-use-before-upgrading)
+   of the entire state directory while it is stopped.
+2. With Homebrew, run `brew update` and `brew upgrade koinon`. If a service manager runs
+   your downloaded binary, run [the new binary's install command](docs/INSTALL.md#upgrade-the-go-runtime)
+   with the same prefix and state directory. For a manually managed daemon, use the new
+   binary with your existing startup command in the next step.
+3. Start the new daemon. After a Homebrew upgrade, run `koinon install` for a user service
+   or `$(brew --prefix)/bin/koinon install --system` for a macOS system service. Repeat
+   the existing installation options, including any custom `--prefix` or `--state-dir`.
+4. Run `koinon status` and confirm v0.13.13 and schema 43. Use the same state directory if
+   it is customized.
+
+Upgrade notes:
+
+- v0.13.13 keeps schema 43. To roll back to v0.13.12, follow the
+  [restore steps](docs/INSTALL.md#restore-the-pre-upgrade-backup) with the schema 43 backup.
+- The restart ends local dashboard logins. Log in again with the Koinon password or run
+  `koinon dashboard` for a one-time link. Remote sign-ins keep the rest of their fixed
+  48-hour window.
 
 ## 2026-12-11 — Chunk 09 test speed, feedback survey opt-outs, and Codex/Grok fixes
 
