@@ -233,7 +233,7 @@ sends an `unsent_input` alert to subscribed team monitors (#932). `delivery` sho
 
 - **Status:** In force.
 - **Decided by:** Robert Capps, 2026-12-12 17:45:18 UTC, on the decision board (`"approved"`).
-- **Context:** Live Grok Build 1.0.50 panes (captured on `grok-koinon:1.1`, 2026-12-12) render the
+- **Context:** Live Grok Build 1.0.50 panes (captured on 2026-12-12) render the
   empty `"Build anything"` placeholder with 24-bit truecolor dark gray (`\x1b[38;2;78;78;78m`)
   rather than SGR-2 dim (`\x1b[2m`), while normal input text uses brighter foreground
   (`\x1b[38;2;155;155;155m` or default). Because `grokIdlePlaceholder` only accepted SGR-2 dim,
@@ -245,7 +245,7 @@ sends an `unsent_input` alert to subscribed team monitors (#932). `delivery` sho
   anything"` regardless of color.
 - **Decision:** Robert Capps answered `"approved"` on 2026-12-12 17:45:18 UTC to the proposal to
   track muted neutral 24-bit truecolor gray (`38;2;R;G;B` with `R == G == B` and `R <= 128`,
-  e.g. Grok's `78;78;78`) separately from normal text in `internal/core/wake_grok.go`, accept
+  e.g. Grok's `78;78;78`) distinct from normal text in `internal/core/wake_grok.go`, accept
   `joined == "Build anything"` when every non-space rune is either SGR-2 dim or muted truecolor
   gray (and `grokHasSubmitBar(below)` is false), and keep plain or bright `"Build anything"`
   rejected.
