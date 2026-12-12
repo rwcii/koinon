@@ -663,6 +663,14 @@ func TestClassifyGrokPaneDetectsAutoReviewDialogs(t *testing.T) {
 			"",
 			"  1/5:select  │  Ctrl+c:cancel",
 		}, "\n"),
+		"out-of-bounds": strings.Join([]string{
+			"  ┃  ›  Run command",
+			"  ┃  1 (○) First",
+			"  ┃  3 (●) Third",
+			"  ┃  6 (○) OutOfBounds",
+			"",
+			"  1/5:select  │  Ctrl+c:cancel",
+		}, "\n"),
 	} {
 		t.Run("reject-"+name, func(t *testing.T) {
 			if dlg := grokDialog(readCodexScreen(raw)); dlg.dialog.Digest != "" {

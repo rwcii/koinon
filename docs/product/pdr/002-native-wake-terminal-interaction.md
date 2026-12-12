@@ -983,16 +983,26 @@ A cycled agent resumes with its participant address, claims and handoff.
 - **Reason and scope:** Grok auto-review dialogs previously went undetected by the team
   monitor. Scope is `internal/core/cycle_grok.go`.
 
-**Grok sparse numbered option rows in auto-review dialogs (#1045 — agents' design).**
+**Grok sparse numbered option rows in auto-review dialogs (#1045).**
 
-- **Status and source:** In force. No maintainer decision found; agents' design for field bug
-  #1045, where a live Grok auto-review permission dialog (`Auto-review blocked this action` with
-  `e edit pattern`) showed footer `1/5:select` and numbered rows `1, 3, 4, 5` (skipping `2`)
-  plus one unnumbered always-approve row.
-- **Design and reason:** `grokDialog` (`internal/core/cycle_grok.go`) accepts strictly increasing
-  numbered options (`len(options) >= 2`, first equal to `lo`, last equal to `hi`) instead of
-  requiring a contiguous count `hi - lo + 1`. Non-increasing, duplicate, or out-of-range rows
-  remain rejected. Scope is `internal/core/cycle_grok.go` and `internal/core/pane_watch_test.go`.
+- **Status:** In force.
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-12 16:45:04 UTC (decision board, revision 1).
+- **Context:** A live Grok Build 1.0.50 auto-review permission dialog (`Auto-review blocked this
+  action` with `e edit pattern`) showed footer `1/5:select` and numbered rows `1, 3, 4, 5`
+  (skipping `2`) plus one unnumbered always-approve row, causing `grokDialog`'s contiguous
+  `len(options) == hi - lo + 1` check to reject it and `classifyGrokPane` to miss the
+  `permission_prompt` alert. The options considered were validating strictly increasing numbered
+  options bounded by `lo..hi`, or counting unnumbered always-approve rows toward `hi - lo + 1`
+  (fragile because Grok adds or omits unnumbered rows independently of the numbered gap).
+- **Decision:** Robert Capps answered `"approved"` on 2026-12-12 16:45:04 UTC to replace the
+  contiguous `len(options) == hi - lo + 1` check in `grokDialog` with a strictly increasing range
+  check (`len(options) >= 2`, first equal to `lo`, last equal to `hi`, each subsequent option
+  number strictly greater than the previous one).
+- **Reason and scope:** Prevents missed Grok auto-review `permission_prompt` alerts while still
+  rejecting malformed, duplicate, non-increasing, or out-of-range option rows. Scope is
+  `internal/core/cycle_grok.go`, `internal/core/cycle_grok_test.go`,
+  `internal/core/pane_watch_test.go`, and `CHANGELOG.md`.
 
 **Grok wrapped dialog footer detection on narrow panes (#991 — agents' design).**
 
@@ -1110,4 +1120,4 @@ current practice. This record remains a draft.
 | 2026-12-09 | Decision 1: record agents' design for Codex 0.174.0+ flush-left horizontal U+2500 `─` composer border rules (requiring a flush-left top rule directly above `›` before treating a flush-left bottom rule as a footer separator; #976, part of #1000) |
 | 2026-12-11 | Decision 5: record Robert Capps's 2026-12-11 `"approved"` decision (board revision 1) and agents' design to retain a retired cycle requester's subscriptions while unfinished and carry active `team` (same repository) and `pr` push-monitor subscriptions and `member_idle` bounds to the proven successor during managed `ContextCyclePickup` (#1015) |
 | 2026-12-12 | Decision 5: record Robert Capps's 2026-12-11 board approvals and 2026-12-12 terminal decision (dropping prompt excerpts from inbox alerts) and agents' design for `permission_prompt` 5-minute reminder deduplication and per-member `member_kinds` overrides on `team` monitors (#1014) |
-| 2026-12-12 | Decision 5: record agents' design for `grokDialog` accepting strictly increasing sparse numbered options bounded by `lo..hi` (e.g. `1/5:select` with rows `1, 3, 4, 5`) so Grok auto-review prompts still emit `permission_prompt` alerts (#1045) |
+| 2026-12-12 | Decision 5: record Robert Capps's 2026-12-12 16:45:04 UTC `"approved"` decision (board revision 1) for `grokDialog` accepting strictly increasing sparse numbered options bounded by `lo..hi` (e.g. `1/5:select` with rows `1, 3, 4, 5`) so Grok auto-review prompts emit `permission_prompt` alerts (#1045) |
