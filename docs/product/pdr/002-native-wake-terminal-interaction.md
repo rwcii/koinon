@@ -197,7 +197,9 @@ sends an `unsent_input` alert to subscribed team monitors (#932). `delivery` sho
   `Build anything` without native evidence, or treating an exact dimmed SGR-2 `Build anything`
   placeholder with neither `Enter:send` nor `Enter:queue` (and not a Koinon wake notice) as
   empty. Scoping recognition to the observed dimmed placeholder without a submit bar fixes the
-  `receiver_busy` stalls while keeping undimmed `Build anything` text treated as a draft. Post-Enter submit
+  `receiver_busy` stalls while keeping undimmed `Build anything` text treated as a draft (amended
+  by #1047 below: muted neutral truecolor gray `38;2;R;G;B`, `R == G == B <= 128`, also counts for
+  the `Build anything` placeholder). Post-Enter submit
   confirmation (`wakeGrok`) also captures with `-p -e -J`, extending both the dimmed
   `Build anything` placeholder rule and the #932 dimmed ghost-suggestion rule to post-Enter
   confirmation so delivery records `notified` instead of `pane_submission_unconfirmed` when
@@ -217,7 +219,9 @@ sends an `unsent_input` alert to subscribed team monitors (#932). `delivery` sho
   `internal/core/wake_grok.go` that tracks SGR-2 dim and italic (`3`) combined with 256-color
   gray foreground (`38;5;244`) separately, applying italic-gray recognition only to ghost
   suggestions under `Tab/→:accept suggestion` (with neither `Enter:send` nor `Enter:queue`)
-  while keeping the #986 `Build anything` placeholder check strictly SGR-2 dim. Keeping the
+  while keeping the #986 `Build anything` placeholder check strictly SGR-2 dim (amended by #1047
+  below: muted neutral truecolor gray `38;2;R;G;B`, `R == G == B <= 128`, also counts for the
+  `Build anything` placeholder). Keeping the
   rule Grok-specific and scoped behind the suggestion footer preserves Codex's SGR-2 rule and
   the #986 placeholder guard, keeps italic-only, gray-only, and unstyled text treated as
   drafts, and fixes `receiver_busy` stalls and post-Enter confirmation for Grok's italic gray
