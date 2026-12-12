@@ -9,6 +9,10 @@ into a dated release section when promoted to `main`.
   numbered option rows bounded by the `:select` footer range (such as `1/5:select` with rows
   `1, 3, 4, 5` when Grok shows `e edit pattern`), preventing missed auto-review prompt alerts
   (#1045).
+- PR push monitor adds opt-in selectable kind `pr_checks_settled` (`--kinds pr_state,pr_checks_settled,pr_error`)
+  that suppresses intermediate passing check-count ticks and emits at most one deduplicated wake per
+  head on the first failing/errored check and one wake per settled check-run set (including on the
+  first poll if already failing or settled, and re-arming on same-head late or re-run checks; #1038).
 - Team `permission_prompt` alerts now emit once per open prompt with a 5-minute reminder cooldown
   (keeping the fixed content-free alert line while deduplicating in memory), and `monitor` `team`
   `start` accepts optional per-member `member_kinds` (`--member-kinds MEMBER=K,...`) overrides
