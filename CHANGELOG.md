@@ -5,6 +5,10 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- Contributor workflow records WDR 007 adopting small single-layer pull requests for multi-layer
+  deliverables and a five-point pre-preflight self-audit (wiring, `PROTOCOL.md`, `CHANGELOG.md`,
+  PDR/WDR attribution, and portable skill opt-in) before `scripts/preflight-run.sh` (updating
+  `CONTRIBUTING.md` and `.koinon/skills/preflight.md`).
 - Decision-card authoring (`CardFormNotes`, tool field text, `koinon guide`, and the `card` skill)
   keeps the 2500/3000-character ceilings while adding non-refusing advisory `form_notes` when
   `context` exceeds 1200 characters, `recommendation` exceeds 1500 characters, or any non-fenced

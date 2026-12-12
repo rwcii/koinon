@@ -46,7 +46,9 @@ read outside the worktree. The publish command checks each report before it post
 _preflight/HEAD/RUN/ holds the head's receipt and its reports. _preflight/content-v1/ holds
 the saved lens evidence. Use the same report folder across the checkouts that do the review.
 ## Review procedure
-Accept or drop each finding with a reason, as for peer-review findings (WDR 003, Decision 4);
+Before running `scripts/preflight-run.sh`, complete the WDR 007 pre-preflight self-audit (wiring,
+`PROTOCOL.md`, `CHANGELOG.md`, PDR/WDR attribution, and portable skill opt-in). Accept or drop
+each finding with a reason, as for peer-review findings (WDR 003, Decision 4);
 fix the accepted ones, commit, and run again at the new head. When a later run on the same
 content reports new findings, they do not stop the PR; triage each with a reason (WDR 003,
 Decision 4) and fix accepted ones in a follow-up or file an issue.
