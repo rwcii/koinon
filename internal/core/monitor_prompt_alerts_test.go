@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -383,12 +384,12 @@ func TestPermissionPromptAnchoringTruncationAndOptions(t *testing.T) {
 	if !codexObs.permissionClipped {
 		t.Fatal("expected clipped Codex window with blank row at clip edge to set permissionClipped")
 	}
-	codexBody, _ := extractPermissionPromptText(codexObs.permissionPrompt, codexObs.permissionClipped, codexObs.permissionCollapsed)
-	if !strings.HasPrefix(codexBody, "> [earlier text may be missing]\n") {
-		t.Fatalf("expected top clipped-start marker for clipped Codex prompt, got: %q", codexBody)
+	codexBody, codexFullNorm := extractPermissionPromptText(codexObs.permissionPrompt, codexObs.permissionClipped, codexObs.permissionCollapsed)
+	if codexBody != "" {
+		t.Fatalf("expected clipped Codex prompt to fail closed to fixed placeholder, got: %q", codexBody)
 	}
-	if strings.HasSuffix(codexBody, "> ... [truncated]") {
-		t.Fatalf("did not expect bottom truncation marker when only start was clipped: %q", codexBody)
+	if !strings.Contains(codexFullNorm, "echo line8") {
+		t.Fatalf("expected clipped Codex prompt to retain extracted window for dedup, got: %q", codexFullNorm)
 	}
 
 	// agy: static ctrl+g edit/expand hint must NOT mark truncated, and 4. No, cancel must be stripped.
@@ -547,5 +548,102 @@ func TestMonitorMemberKindsSymmetricAddressAlias(t *testing.T) {
 		},
 	}); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("expected ErrInvalid when non-holder targets holder's address in member_kinds, got %v", err)
+	}
+}
+
+func TestPermissionPromptRound4KeywordsFlagsClippedAndFixtures(t *testing.T) {
+	parallelTest(t)
+
+	// 1. Segmented pass/pwd keywords and backslash-continued / combined / URL-& tool flags fail closed.
+	for _, secretPrompt := range []string{
+		"DB_PASS=supervalue ./run.sh",
+		"cli --pass=myval",
+		"pass: myval",
+		"enter passphrase for key",
+		"DB_PWD=supervalue ./run.sh",
+		"cli --pwd myval",
+		"curl -sSu admin:hunter2 https://example.com",
+		"curl https://example.com?a=1&b=2 -u admin:hunter2",
+		"curl \\\n  -sSu admin:hunter2 https://example.com",
+		"mysql -uroot -psecret123 db",
+		"mysql -upsecret123 db",
+		"redis-cli -na secret123 ping",
+		"redis-cli \\\n  -a secret123 ping",
+	} {
+		if body, _ := extractPermissionPromptText(secretPrompt, false, false); body != "" {
+			t.Fatalf("expected credential prompt %q to fail closed, got %q", secretPrompt, body)
+		}
+	}
+	// Ordinary "pass" and "pwd" commands must NOT be withheld.
+	for _, safePrompt := range []string{
+		"go test ./... # expect pass",
+		"pwd && ls -la",
+	} {
+		if body, _ := extractPermissionPromptText(safePrompt, false, false); body == "" {
+			t.Fatalf("expected ordinary command %q to remain visible, got empty", safePrompt)
+		}
+	}
+
+	// 2. Internal native_dialog never quotes "> native_dialog".
+	if body, _ := extractPermissionPromptText("native_dialog", false, false); body != "" {
+		t.Fatalf("expected native_dialog to fail closed, got %q", body)
+	}
+
+	// 3. Real recorded .ansi fixtures: Grok Ctrl-F collapse, Codex indented heading, Claude ▔ border.
+	grokBytes, err := os.ReadFile("testdata/grok-screens/cycle-dialog-1.ansi")
+	if err != nil {
+		t.Fatalf("read grok fixture: %v", err)
+	}
+	grokObs := classifyGrokPane(string(grokBytes))
+	if grokObs.permissionPrompt == "" || !grokObs.permissionCollapsed {
+		t.Fatalf("expected grok fixture to set permissionPrompt and permissionCollapsed, got %+v", grokObs)
+	}
+	if grokBody, _ := extractPermissionPromptText(grokObs.permissionPrompt, grokObs.permissionClipped, grokObs.permissionCollapsed); !strings.HasSuffix(grokBody, "> ... [truncated]") {
+		t.Fatalf("expected grok Ctrl-F fixture to append truncated marker, got %q", grokBody)
+	}
+
+	codexBytes, err := os.ReadFile("testdata/codex-screens/cycle-dialog-exec.ansi")
+	if err != nil {
+		t.Fatalf("read codex fixture: %v", err)
+	}
+	codexObs := classifyCodexPane(string(codexBytes))
+	if codexObs.permissionPrompt == "" || codexObs.permissionClipped {
+		t.Fatalf("expected codex fixture with indented Would you like to run to be unclipped, got clipped=%v prompt=%q", codexObs.permissionClipped, codexObs.permissionPrompt)
+	}
+
+	claudeBytes, err := os.ReadFile("testdata/claude-screens/add-dir-dialog.ansi")
+	if err != nil {
+		t.Fatalf("read claude fixture: %v", err)
+	}
+	claudeObs := classifyClaudePane(string(claudeBytes))
+	if claudeObs.permissionPrompt == "" || claudeObs.permissionClipped {
+		t.Fatalf("expected claude fixture with ▔ border to be unclipped, got clipped=%v prompt=%q", claudeObs.permissionClipped, claudeObs.permissionPrompt)
+	}
+
+	// 4. Classifier-to-inbox test: clipped Codex and Grok (start == -1 top-of-screen) prompts send the
+	// fixed placeholder and deduplicate across ticks on their extracted window.
+	grokClippedRaw := strings.Join([]string{
+		"┃ echo top-clipped-line-1",
+		"┃ echo top-clipped-line-2",
+		"┃ 1 (●) Yes, run once",
+		"┃ 2 (○) No, cancel",
+		"  1/2:select  │  Tab:next option  │  Ctrl+f:expand",
+	}, "\n")
+	f := newPaneWatchFixture(t, "grok")
+	ctx := context.Background()
+	f.setScreen("%2", grokClippedRaw)
+	f.s.paneWatchStep(ctx)
+	alerts := f.coordAlerts(t)
+	if len(alerts) != 1 {
+		t.Fatalf("expected 1 clipped grok alert, got %d", len(alerts))
+	}
+	if !strings.Contains(alerts[0].Body, "Check the member's live permission prompt.") || strings.Contains(alerts[0].Body, "top-clipped-line") {
+		t.Fatalf("expected clipped grok alert to fail closed to fixed placeholder, got %q", alerts[0].Body)
+	}
+	// Same clipped prompt on next tick must deduplicate (no second alert).
+	f.now = f.now.Add(paneWatchInterval)
+	f.s.paneWatchStep(ctx)
+	if got := len(f.coordAlerts(t)); got != 1 {
+		t.Fatalf("expected clipped grok prompt to deduplicate across ticks, got %d alerts", got)
 	}
 }

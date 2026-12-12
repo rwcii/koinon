@@ -813,17 +813,14 @@ func paneDigest(text string) string {
 var (
 	// Fail-closed credential indicators. When any indicator matches the raw or newline-stripped
 	// prompt excerpt, the alert falls back to the fixed placeholder rather than partial redaction.
-	promptCredKeywordRe   = regexp.MustCompile(`(?i)(?:pass(?:word|wd)|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|client[_-]?secret|signing[_-]?key|cred(?:ential)?|cookie|bearer|authorization|x-api-key|x-auth-token|proxy-authorization|sshpass|session[_-]?id|private\s+key)`)
+	promptCredKeywordRe   = regexp.MustCompile(`(?i)(?:pass(?:word|wd|phrase)|(?:_|--)pass\b|\bpass:|(?:_|--)pwd\b|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|client[_-]?secret|signing[_-]?key|cred(?:ential)?|cookie|bearer|authorization|x-api-key|x-auth-token|proxy-authorization|sshpass|session[_-]?id|private\s+key)`)
 	promptCredAuthRe      = regexp.MustCompile(`(?i)(?:^|[^a-z0-9])auth(?:$|[^a-z0-9])|(?:^|_)auth(?:$|_)`)
-	promptCurlUserFlagRe  = regexp.MustCompile(`(?i)\bcurl\b[^\n;|&]*?(?:\s-u\S*|\s--user(?:=|\s)\S*)`)
-	promptMysqlPassFlagRe = regexp.MustCompile(`(?i)\b(?:mysql(?:dump|admin)?|mariadb)\b[^\n;|&]*?\s-p\S*`)
-	promptRedisAuthFlagRe = regexp.MustCompile(`(?i)\bredis-cli\b[^\n;|&]*?\s-a(?:\s+\S|\S)`)
+	promptCurlUserFlagRe  = regexp.MustCompile(`(?i)\bcurl\b[^\n;|]*?(?:\s-[a-z]*u\S*|\s--user(?:=|\s)\S*)`)
+	promptMysqlPassFlagRe = regexp.MustCompile(`(?i)\b(?:mysql(?:dump|admin)?|mariadb)\b[^\n;|]*?\s-[a-z]*p\S*`)
+	promptRedisAuthFlagRe = regexp.MustCompile(`(?i)\bredis-cli\b[^\n;|]*?\s-[a-z]*a(?:\s+\S|\S)`)
 	promptURLCredRe       = regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.-]*://)([^\s/@"'` + "`" + `]+)@`)
-	// Clipped first line that looks like a continuation of a secret (long opaque token or PEM end).
-	promptClippedSecretHeadRe = regexp.MustCompile(`^[A-Za-z0-9+/=_-]{24,}(?:["']?)(?:\s|$)`)
-	promptPEMEndRe            = regexp.MustCompile(`(?i)-----END\s+[A-Z0-9 ]*PRIVATE KEY-----`)
 	// Whole-line collapse indicators (anchored so command lines are never dropped).
-	promptCollapseRe = regexp.MustCompile(`(?i)^(?:…|\.\.\.)\s*(?:ctrl\+f\s+to\s+expand|\d+\s+more\s+(?:rows?|lines?))\s*$`)
+	promptCollapseRe = regexp.MustCompile(`(?i)^(?:…|\.\.\.)\s*(?:ctrl[+-]f\s+to\s+expand|\d+\s+more\s+(?:rows?|lines?))\s*$`)
 	// Numbered option rows (Claude, Codex, agy, Codex MCP) and Grok numbered radio rows.
 	promptNumberedOptionRe = regexp.MustCompile(`^[1-9]\.\s+(?:yes|no|cancel|allow|always|reject|deny|skip|edit|amend|don't|never)\b`)
 	promptGrokOptionRe     = regexp.MustCompile(`^[1-9]\s+\([●○]\)`)
@@ -836,16 +833,11 @@ var (
 // placeholder rather than emitting partially redacted text.
 func promptMayContainCredential(raw string, startClipped bool) bool {
 	if startClipped {
-		if promptPEMEndRe.MatchString(raw) {
-			return true
-		}
-		firstLine, _, _ := strings.Cut(raw, "\n")
-		if promptClippedSecretHeadRe.MatchString(strings.TrimSpace(firstLine)) {
-			return true
-		}
+		return true
 	}
+	joinedCont := strings.ReplaceAll(strings.ReplaceAll(raw, "\\\r\n", " "), "\\\n", " ")
 	joinedNoBreak := strings.ReplaceAll(raw, "\n", "")
-	for _, text := range []string{raw, joinedNoBreak} {
+	for _, text := range []string{raw, joinedCont, joinedNoBreak} {
 		if promptCredKeywordRe.MatchString(text) ||
 			promptCredAuthRe.MatchString(text) ||
 			promptCurlUserFlagRe.MatchString(text) ||
@@ -923,6 +915,9 @@ func extractPermissionPromptText(raw string, startClipped, collapsed bool) (stri
 		return "", ""
 	}
 	fullNorm := strings.Join(allLines, "\n")
+	if fullNorm == "native_dialog" {
+		return "", fullNorm
+	}
 
 	if promptMayContainCredential(fullNorm, startClipped) {
 		return "", fullNorm
@@ -940,9 +935,6 @@ func extractPermissionPromptText(raw string, startClipped, collapsed bool) (stri
 		endTruncated = true
 	}
 	var quoted []string
-	if startClipped {
-		quoted = append(quoted, "> [earlier text may be missing]")
-	}
 	for _, line := range strings.Split(joined, "\n") {
 		quoted = append(quoted, "> "+line)
 	}
@@ -1037,17 +1029,22 @@ func classifyClaudePane(raw string) paneObservation {
 		checksum: paneChecksum(screen.lines),
 	}
 	if screen.dialog != "" {
+		dlg := dialogOf(screen)
+		dlgText := strings.Join(dlg.Lines, "\n")
 		alertLines, startClipped := extractClaudeAlertLines(screen.lines)
 		text := strings.Join(alertLines, "\n")
 		if text == "" {
-			dlg := dialogOf(screen)
-			text = strings.Join(dlg.Lines, "\n")
+			text = dlgText
 			if text == "" {
 				text = screen.dialog
 			}
 		}
-		if isLimitOrModelDialog(text) {
-			obs.limitDialog = text
+		if isLimitOrModelDialog(dlgText) || isLimitOrModelDialog(text) {
+			if dlgText != "" {
+				obs.limitDialog = dlgText
+			} else {
+				obs.limitDialog = text
+			}
 		} else {
 			obs.permissionPrompt = text
 			obs.permissionClipped = startClipped
@@ -1073,13 +1070,18 @@ func classifyCodexPane(raw string) paneObservation {
 		checksum: paneChecksum(c.plain),
 	}
 	if dlg := codexDialog(c); dlg.Digest != "" {
+		dlgText := strings.Join(dlg.Lines, "\n")
 		alertLines, startClipped := extractCodexAlertLines(c.plain)
 		text := strings.Join(alertLines, "\n")
 		if text == "" {
-			text = strings.Join(dlg.Lines, "\n")
+			text = dlgText
 		}
-		if isLimitOrModelDialog(text) {
-			obs.limitDialog = text
+		if isLimitOrModelDialog(dlgText) || isLimitOrModelDialog(text) {
+			if dlgText != "" {
+				obs.limitDialog = dlgText
+			} else {
+				obs.limitDialog = text
+			}
 		} else {
 			obs.permissionPrompt = text
 			obs.permissionClipped = startClipped
@@ -1140,6 +1142,7 @@ func classifyGrokPane(raw string) paneObservation {
 			obs.limitDialog = text
 		} else {
 			obs.permissionPrompt = text
+			obs.permissionClipped = grokDialogClipped(c)
 			obs.permissionCollapsed = hasCollapseHint(dlg.dialog.Lines)
 		}
 		return obs
@@ -1166,6 +1169,41 @@ func hasCollapseHint(lines []string) bool {
 	return false
 }
 
+func grokDialogClipped(c codexScreen) bool {
+	screen := grokLines(c)
+	footer := -1
+	seen := 0
+	for i := len(screen) - 1; i >= 0; i-- {
+		line := strings.TrimSpace(screen[i])
+		if line == "" {
+			continue
+		}
+		if strings.HasPrefix(line, "┃") {
+			break
+		}
+		if grokSelect.FindStringSubmatch(screen[i]) != nil {
+			footer = i
+			break
+		}
+		seen++
+		if seen >= 4 {
+			break
+		}
+	}
+	if footer < 0 {
+		return false
+	}
+	end := footer - 1
+	for end >= 0 && strings.TrimSpace(screen[end]) == "" {
+		end--
+	}
+	start := end
+	for start >= 0 && strings.HasPrefix(strings.TrimSpace(screen[start]), "┃") {
+		start--
+	}
+	return end >= 0 && start == -1 && strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(screen[0]), "┃")) != ""
+}
+
 // isFlushLeftBorder reports whether raw is a flush-left full-width dialog border rule,
 // distinguishing UI borders from indented command/heredoc text.
 func isFlushLeftBorder(raw string) bool {
@@ -1173,7 +1211,18 @@ func isFlushLeftBorder(raw string) bool {
 		return false
 	}
 	trimmed := strings.TrimSpace(raw)
-	return len([]rune(trimmed)) >= 16 && strings.Trim(trimmed, "─━═") == ""
+	runes := []rune(trimmed)
+	if len(runes) < 16 {
+		return false
+	}
+	if strings.Trim(trimmed, "─━═▔") == "" {
+		return true
+	}
+	lead := 0
+	for lead < len(runes) && strings.ContainsRune("─━═▔", runes[lead]) {
+		lead++
+	}
+	return lead >= 16 && strings.ContainsRune("─━═▔", runes[len(runes)-1])
 }
 
 // extractClaudeAlertLines extracts only the alert excerpt for a Claude permission dialog,
@@ -1259,11 +1308,19 @@ func extractCodexAlertLines(plain []string) ([]string, bool) {
 	if first < 0 {
 		return nil, false
 	}
-	start := max(0, first-codexDialogLines)
+	// Count up to codexDialogLines non-blank rows above the first option so blank spacer rows
+	// (e.g., Codex's double-spaced approval layout) do not push the heading outside the window.
+	start := first
+	nonBlank := 0
+	for j := first - 1; j >= 0 && nonBlank < codexDialogLines; j-- {
+		start = j
+		if strings.TrimSpace(plain[j]) != "" {
+			nonBlank++
+		}
+	}
 	headingIdx := -1
 	for j := first - 1; j >= start; j-- {
-		if !strings.HasPrefix(plain[j], " ") && !strings.HasPrefix(plain[j], "\t") &&
-			strings.HasPrefix(strings.ToLower(strings.TrimSpace(plain[j])), "would you like to run") {
+		if strings.HasPrefix(strings.ToLower(strings.TrimSpace(plain[j])), "would you like to run") {
 			headingIdx = j
 			break
 		}
