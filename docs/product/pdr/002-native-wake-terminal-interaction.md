@@ -225,6 +225,29 @@ sends an `unsent_input` alert to subscribed team monitors (#932). `delivery` sho
   (`internal/core/wake_grok.go`, `internal/core/wake_grok_test.go`, `PROTOCOL.md`, and
   `CHANGELOG.md`); Codex (`internal/core/sgr.go`) and managed context cycles are unchanged.
 
+**Grok Build `Build anything` truecolor dark-gray placeholder (#1047).**
+
+- **Decided by:** Robert Capps, 2026-12-12 17:45:18 UTC, on the decision board (`"approved"`).
+- **Context:** Live Grok Build 1.0.50 panes (captured on `grok-koinon:1.1`, 2026-12-12) render the
+  empty `"Build anything"` placeholder with 24-bit truecolor dark gray (`\x1b[38;2;78;78;78m`)
+  rather than SGR-2 dim (`\x1b[2m`), while normal input text uses brighter foreground
+  (`\x1b[38;2;155;155;155m` or default). Because `grokIdlePlaceholder` only accepted SGR-2 dim,
+  idle Grok panes stayed permanently `receiver_busy` and queued wakes stalled (#1047). The
+  question was how to recognize Grok's truecolor `"Build anything"` placeholder without treating
+  user-typed `"Build anything"` drafts as idle. Options considered were: (1) accept muted neutral
+  24-bit truecolor gray (`38;2;R;G;B` with `R == G == B` and `R <= 128`) alongside SGR-2 dim for
+  the exact `"Build anything"` placeholder when no submit bar is present, or (2) match `"Build
+  anything"` regardless of color. Robert Capps's board approval selected option (1).
+- **Decision:** Accept 24-bit truecolor dark-gray `"Build anything"` as an empty Grok composer:
+  "track muted neutral 24-bit truecolor gray (`38;2;R;G;B` with `R == G == B` and `R <= 128`,
+  e.g. Grok's `78;78;78`) separately from normal text" and "accept `joined == \"Build anything\"`
+  when every non-space rune is either SGR-2 dim or muted truecolor gray (and
+  `grokHasSubmitBar(below)` is false). Keep plain/bright `\"Build anything\"` rejected."
+- **Reason and scope:** Fixes stalled wakes on live Grok Build 1.0.50 idle panes while keeping
+  plain, bright, colored, and submit-bar `"Build anything"` drafts protected. Applies only to
+  Grok pane wakes (`internal/core/wake_grok.go`, `internal/core/wake_grok_test.go`, `PROTOCOL.md`,
+  and `CHANGELOG.md`); Codex (`internal/core/sgr.go`) and managed context cycles are unchanged.
+
 **Codex 0.174.0+ horizontal composer border rules (#1000, #976 — agents' design).**
 
 - **Status and source:** In force. No maintainer decision found; agents' design for field bugs
@@ -1149,3 +1172,4 @@ current practice. This record remains a draft.
 | 2026-12-11 | Decision 5: record Robert Capps's 2026-12-11 `"approved"` decision (board revision 1) and agents' design to retain a retired cycle requester's subscriptions while unfinished and carry active `team` (same repository) and `pr` push-monitor subscriptions and `member_idle` bounds to the proven successor during managed `ContextCyclePickup` (#1015) |
 | 2026-12-12 | Decision 5: record Robert Capps's 2026-12-11 board approvals and 2026-12-12 terminal decision (dropping prompt excerpts from inbox alerts) and agents' design for `permission_prompt` 5-minute reminder deduplication and per-member `member_kinds` overrides on `team` monitors (#1014) |
 | 2026-12-12 | Decision 5: record Robert Capps's 2026-12-12 07:52:44 UTC and 16:45:15 UTC `"approved"` decisions adding selectable PR monitor kind `pr_checks_settled` with same-head re-arming on late/re-run checks, and agents' design for first-poll actionable delivery and deduplication (#1038) |
+| 2026-12-12 | Decision 1: record Robert Capps's 2026-12-12 17:45:18 UTC `"approved"` decision extending Grok Build `"Build anything"` idle placeholder recognition from SGR-2 dim to include muted neutral 24-bit truecolor gray (`38;2;R;G;B` with `R == G == B <= 128`) (#1047) |

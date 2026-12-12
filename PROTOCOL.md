@@ -1998,7 +1998,8 @@ it waits with `tmux_unavailable`. Before reading or typing into the pane it chec
 sends nothing, waits with `pane_in_mode`, and retries with normal backoff (#871). It then reads the pane and types only when Grok
 is idle: every line of the last input box (`│ ❯` and its bordered continuation lines) is
 empty (a dimmed SGR-2 or italic 256-color gray `3`+`38;5;244` ghost suggestion with footer
-`Tab/→:accept suggestion`, or Grok Build's dimmed SGR-2 `Build anything` placeholder, is
+`Tab/→:accept suggestion`, or Grok Build's dimmed SGR-2 or neutral dark truecolor gray
+(`38;2;R;G;B` with `R == G == B <= 128`) `Build anything` placeholder, is
 treated as empty only when neither `Enter:send` nor `Enter:queue` appears in the footer and
 the box does not hold Koinon's wake notice; text without a qualifying style is always treated
 as a draft; #986, #981), no line is the running-turn status (a spinner glyph that ends with `[stop]`), and no

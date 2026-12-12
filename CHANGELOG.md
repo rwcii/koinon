@@ -5,6 +5,10 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- Grok idle detection (`grokIdle`) now recognizes Grok Build 1.0.50's 24-bit truecolor dark-gray
+  `"Build anything"` placeholder (`\x1b[38;2;R;G;Bm` with neutral `R == G == B <= 128`, such as
+  `78;78;78`) as an empty composer when no submit bar is shown, fixing stalled wakes on idle Grok
+  panes (#1047).
 - PR push monitor adds opt-in selectable kind `pr_checks_settled` (`--kinds pr_state,pr_checks_settled,pr_error`)
   that suppresses intermediate passing check-count ticks and emits at most one deduplicated wake per
   head on the first failing/errored check and one wake per settled check-run set (including on the
