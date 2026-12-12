@@ -35,8 +35,8 @@ tools, dashboard views, shell scripts, and portable skills in a single branch re
 multi-round preflight and review loops: fixing one layer surfaces new cross-layer findings in
 another. This record establishes two workflow rules for Koinon development:
 
-1. **Small single-layer pull requests:** split multi-layer deliverables into independent,
-   single-layer pull requests that each pass tests and review on their own.
+1. **Small single-layer pull requests:** split multi-layer deliverables into small,
+   single-layer pull requests rather than shipping cross-cutting monoliths.
 2. **Pre-preflight self-audit:** before running `scripts/preflight-run.sh`, check wiring,
    `PROTOCOL.md`, `CHANGELOG.md`, PDR/WDR attribution, and portable skill opt-in locally so
    preventable cross-file drift is caught before spending a full five-lens preflight run.
@@ -85,13 +85,13 @@ Applies to Koinon repository pull requests and contributor workflow (`CONTRIBUTI
 
 Multi-layer deliverables are split into small, single-layer pull requests (for example: core
 daemon/API/CLI, then scripts and portable skills, then standalone workflow records) rather than
-shipped in one cross-cutting branch. Each pull request must stand on its own with passing tests
-and aligned documentation.
+shipped in one cross-cutting branch. Existing test, review, and merge gates (WDR 003, WDR 004)
+apply to each pull request as usual.
 
 **Provenance:**
 - **Status:** In force.
-- **Decided by:** Robert Capps, 2026-12-12, in terminal direction (`"proceed as recommended"` /
-  `"approved"`).
+- **Decided by:** Robert Capps, 2026-12-12, in terminal direction (`"proceed as recommended"`)
+  and confirmed on the decision board (`"approved"`, 2026-12-12 19:05:44 UTC).
 - **Context:** After stopping the 52-file `#1043` monolith at round 4, the agent presented one
   combined recommendation covering both decisions in this record: (a) split multi-layer
   deliverables into small single-layer pull requests, (b) add a 5-point pre-preflight self-audit
@@ -99,7 +99,9 @@ and aligned documentation.
   `scripts/preflight-run.sh`, and (c) record both rules in a standalone WDR pull request. The
   options on the table were the recommended single-layer PR split plus self-audit versus
   continuing with multi-layer monolithic pull requests and relying on preflight lenses alone.
-  Robert Capps answered `"proceed as recommended"` / `"approved"` to that combined recommendation.
+  Robert Capps answered `"proceed as recommended"` in terminal direction to that combined
+  recommendation, and subsequently answered `"approved"` on the decision board for shipping this
+  standalone WDR pull request.
 - **Decision:** Adopt small single-layer pull requests for multi-layer deliverables and record
   this rule in its own standalone WDR pull request.
 - **Reason and scope:** Small single-layer pull requests keep preflight and peer review focused
@@ -125,31 +127,38 @@ cold reads, and prevents a doc or skill finding from blocking or invalidating co
 ### Decision
 
 Before running `scripts/preflight-run.sh` on a pull request head, the author performs a short
-pre-preflight self-audit against the diff covering five recurring failure classes:
+five-point pre-preflight self-audit against the diff: wiring, `PROTOCOL.md`, `CHANGELOG.md`,
+PDR/WDR attribution, and portable skill opt-in.
 
-1. **Wiring:** every new route, CLI subcommand, MCP tool, template, or helper is wired into its
-   caller.
-2. **`PROTOCOL.md`:** any wire, field, status, or parser behavior change is reflected in
-   `PROTOCOL.md` at the same head.
-3. **`CHANGELOG.md`:** user-visible changes have an accurate `## Unreleased` entry.
-4. **PDR/WDR attribution:** new or amended decision records include WDR 001 Decision 7's
+*Explanatory checklist (agents' design; guidance expanding the five maintainer-approved audit
+labels above, not separate maintainer-approved refusal criteria):*
+
+1. **Wiring:** verify that new routes, CLI subcommands, MCP tools, templates, or helpers are
+   wired into their callers.
+2. **`PROTOCOL.md`:** check whether wire, field, status, or parser behavior changes need matching
+   updates in `PROTOCOL.md` (WDR 004, Decision 7).
+3. **`CHANGELOG.md`:** check that user-visible changes have an `## Unreleased` entry (WDR 004).
+4. **PDR/WDR attribution:** check that new or amended decision records include WDR 001 Decision 7's
    required parts (`Decided by`, `Date`, `Context`, `Decision`, `Reason and scope`, and optional
    `Review when`, with declined decisions in `Alternatives Considered`), mark superseded earlier
    records visibly (WDR 001 requirement 4), and cite neither local card references nor verdict
    IDs as sources.
-5. **Portable skill opt-in:** changes under `agents/skills/` remain project-neutral and use
-   repository facts (PDR 008) rather than hardcoding Koinon-only paths or rules.
+5. **Portable skill opt-in:** check that changes under `agents/skills/` stay project-neutral and
+   use repository facts (PDR 008).
 
 **Provenance:**
 - **Status:** In force.
-- **Decided by:** Robert Capps, 2026-12-12, in terminal direction (`"proceed as recommended"` /
-  `"approved"` — the same combined terminal approval recorded under Decision 1 above).
+- **Decided by:** Robert Capps, 2026-12-12, in terminal direction (`"proceed as recommended"`)
+  and confirmed on the decision board (`"approved"`, 2026-12-12 19:05:44 UTC) — the same combined
+  approval recorded under Decision 1 above.
 - **Context:** Repeated preflight rejections stemmed from preventable cross-file drift (unwired
   code, stale `PROTOCOL.md` wording, missing `CHANGELOG.md` entries, incomplete WDR 001
   Decision 7 records, or non-portable skill text). As part of the combined recommendation
   presented on 2026-12-12, the options were requiring this five-point author self-audit before
   `scripts/preflight-run.sh` (recommended) versus relying on the five preflight lenses alone.
-  Robert Capps answered `"proceed as recommended"` / `"approved"`.
+  Robert Capps answered `"proceed as recommended"` in terminal direction to that combined
+  recommendation, and subsequently answered `"approved"` on the decision board for shipping this
+  standalone WDR pull request.
 - **Decision:** Require the five-point pre-preflight self-audit (wiring, `PROTOCOL.md`,
   `CHANGELOG.md`, PDR/WDR attribution, and portable skill opt-in) before running
   `scripts/preflight-run.sh`.
@@ -183,4 +192,4 @@ Koinon's review loop fast, predictable, and aligned with WDR 001, WDR 003, WDR 0
 
 | Date       | Change |
 | ---------- | ------ |
-| 2026-12-12 | Initial creation: record Robert Capps's 2026-12-12 terminal direction (`"proceed as recommended"` / `"approved"`) adopting small single-layer pull requests and a five-point pre-preflight self-audit (wiring, `PROTOCOL.md`, `CHANGELOG.md`, PDR/WDR attribution, portable skill opt-in) |
+| 2026-12-12 | Initial creation: record Robert Capps's 2026-12-12 terminal direction (`"proceed as recommended"`) and decision-board approval (`"approved"`) adopting small single-layer pull requests and a five-point pre-preflight self-audit (wiring, `PROTOCOL.md`, `CHANGELOG.md`, PDR/WDR attribution, portable skill opt-in) |

@@ -8,13 +8,16 @@ preflight
 - AGENTS.md
 - CONTRIBUTING.md
 - docs/engineering/wdr/004-publication-and-verification.md
+- docs/engineering/wdr/007-small-prs-and-self-audit.md
 - docs/product/pdr/008-portable-skills-explicit-adoption.md
 - .koinon/preflight/lenses.md
 - scripts/preflight-run.sh
 - scripts/preflight-publish.sh
 
 ## Review run command
-scripts/preflight-run.sh --base origin/develop, for an author of any family. It records
+Before this command, complete the WDR 007 pre-preflight self-audit (wiring, `PROTOCOL.md`,
+`CHANGELOG.md`, PDR/WDR attribution, and portable skill opt-in). Then run
+`scripts/preflight-run.sh --base origin/develop`, for an author of any family. It records
 the exact head and keeps the first complete review of the content (WDR 004, Decision 8).
 Each missing lens uses a fresh Claude worker in a detached worktree with the change in
 .preflight/change.diff, no forge credential and no Koinon connection. Use PREFLIGHT_MODEL
@@ -46,8 +49,7 @@ read outside the worktree. The publish command checks each report before it post
 _preflight/HEAD/RUN/ holds the head's receipt and its reports. _preflight/content-v1/ holds
 the saved lens evidence. Use the same report folder across the checkouts that do the review.
 ## Review procedure
-Before running `scripts/preflight-run.sh`, complete the WDR 007 pre-preflight self-audit (wiring,
-`PROTOCOL.md`, `CHANGELOG.md`, PDR/WDR attribution, and portable skill opt-in). Accept or drop
+Accept or drop
 each finding with a reason, as for peer-review findings (WDR 003, Decision 4);
 fix the accepted ones, commit, and run again at the new head. When a later run on the same
 content reports new findings, they do not stop the PR; triage each with a reason (WDR 003,
