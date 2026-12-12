@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 const goodCardContext = "- One fact. Source: a file, 2026-11-07.\n  It continues here.\n\n- Another fact. Source: #1, 2026-11-07.\n1. A numbered fact.\n"
@@ -116,23 +117,77 @@ func TestCardFormAnswers(t *testing.T) {
 	}
 }
 
-// The sizes count characters, not bytes, and the size itself passes.
+// The sizes count characters, not bytes: short-block soft targets pass without notes,
+// over-target cards get advisory soft notes, over-ceiling cards get ceiling notes, and
+// dense blocks (>300 runes) get density notes.
 func TestCardFormNotesSizes(t *testing.T) {
 	parallelTest(t)
 	minimal := "## Recommendation: x\n**What:** a\n**Why:** b\n**Fast or complete:** c\n**Fix loop:** no\n**On track:** on track\n"
-	context := "- " + strings.Repeat("é", cardContextRunes-2)
-	if notes := CardFormNotes("decision", context, minimal); notes != nil {
-		t.Fatalf("context at the size: %q", notes)
+	repeatBullets := func(target int) string {
+		// Each bullet "- é...é\n" is 100 runes (<= cardDenseBlockRunes), so density does not fire.
+		const item = "- " + "ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé" + "\n" // 100 runes
+		var b strings.Builder
+		for utf8.RuneCountInString(b.String())+100 <= target {
+			b.WriteString(item)
+		}
+		rem := target - utf8.RuneCountInString(b.String())
+		if rem >= 2 {
+			b.WriteString("- ")
+			b.WriteString(strings.Repeat("é", rem-2))
+		} else if rem == 1 {
+			b.WriteString("é")
+		}
+		return b.String()
 	}
-	if notes := CardFormNotes("decision", context+"é", minimal); !notesHave(notes, "2501 characters") {
-		t.Fatalf("context over the size: %q", notes)
+
+	ctxSoft := repeatBullets(cardContextSoftRunes)
+	if notes := CardFormNotes("decision", ctxSoft, minimal); notes != nil {
+		t.Fatalf("context at soft target: %q", notes)
 	}
-	recommendation := minimal + strings.Repeat("é", cardRecommendationRunes-len(minimal))
-	if notes := CardFormNotes("decision", "- a", recommendation); notes != nil {
-		t.Fatalf("recommendation at the size: %q", notes)
+	if notes := CardFormNotes("decision", ctxSoft+"é", minimal); !notesHave(notes, "soft target 1200") {
+		t.Fatalf("context over soft target: %q", notes)
 	}
-	if notes := CardFormNotes("decision", "- a", recommendation+"é"); !notesHave(notes, "3001 characters") {
-		t.Fatalf("recommendation over the size: %q", notes)
+	ctxMax := repeatBullets(cardContextRunes)
+	if notes := CardFormNotes("decision", ctxMax, minimal); !notesHave(notes, "soft target 1200") || notesHave(notes, "keep it to 2500") {
+		t.Fatalf("context at ceiling: %q", notes)
+	}
+	if notes := CardFormNotes("decision", ctxMax+"é", minimal); !notesHave(notes, "2501 characters; keep it to 2500") || notesHave(notes, "soft target 1200") {
+		t.Fatalf("context over ceiling: %q", notes)
+	}
+
+	recSoft := minimal + repeatBullets(cardRecommendationSoftRunes-utf8.RuneCountInString(minimal))
+	if notes := CardFormNotes("decision", "- a", recSoft); notes != nil {
+		t.Fatalf("recommendation at soft target: %q", notes)
+	}
+	if notes := CardFormNotes("decision", "- a", recSoft+"é"); !notesHave(notes, "soft target 1500") {
+		t.Fatalf("recommendation over soft target: %q", notes)
+	}
+	recMax := minimal + repeatBullets(cardRecommendationRunes-utf8.RuneCountInString(minimal))
+	if notes := CardFormNotes("decision", "- a", recMax); !notesHave(notes, "soft target 1500") || notesHave(notes, "keep it to 3000") {
+		t.Fatalf("recommendation at ceiling: %q", notes)
+	}
+	if notes := CardFormNotes("decision", "- a", recMax+"é"); !notesHave(notes, "3001 characters; keep it to 3000") || notesHave(notes, "soft target 1500") {
+		t.Fatalf("recommendation over ceiling: %q", notes)
+	}
+
+	// Dense single-block checks: <=300 runes passes, 301 runes triggers density note, fenced code is ignored.
+	denseCtx := "- " + strings.Repeat("a", cardDenseBlockRunes-2)
+	if notes := CardFormNotes("decision", denseCtx, minimal); notes != nil {
+		t.Fatalf("context block at dense limit: %q", notes)
+	}
+	if notes := CardFormNotes("decision", denseCtx+"a", minimal); !notesHave(notes, "exceed 300 characters") {
+		t.Fatalf("context block over dense limit: %q", notes)
+	}
+	denseRec := minimal + "\n" + strings.Repeat("a", cardDenseBlockRunes)
+	if notes := CardFormNotes("decision", "- a", denseRec); notes != nil {
+		t.Fatalf("recommendation block at dense limit: %q", notes)
+	}
+	if notes := CardFormNotes("decision", "- a", denseRec+"a"); !notesHave(notes, "exceed 300 characters") {
+		t.Fatalf("recommendation block over dense limit: %q", notes)
+	}
+	fencedRec := minimal + "```\n" + strings.Repeat("a", cardDenseBlockRunes+50) + "\n```"
+	if notes := CardFormNotes("decision", "- a", fencedRec); notes != nil {
+		t.Fatalf("fenced code block should not trigger density note: %q", notes)
 	}
 }
 
