@@ -796,7 +796,7 @@ A cycled agent resumes with its participant address, claims and handoff.
 - **Status:** In force.
 - **Decided by:** Robert Capps.
 - **Date:** 2026-12-12 07:52:44 UTC (decision board, revision 1), amended 2026-12-12 16:45:15 UTC
-  (decision board, revision 1).
+  (follow-up decision board item, revision 1).
 - **Context:** Subscribing to `pr_checks` emitted a push wake on every intermediate CI check-count
   transition as jobs finished one by one. The initial options were adding a selectable PR monitor
   kind (`pr_checks_settled`) or adding a new mode field (`checks_mode: "settled"`) to PR
@@ -809,15 +809,13 @@ A cycled agent resumes with its participant address, claims and handoff.
   duplicate `pr_checks_settled` wakes). On 2026-12-12 16:45:15 UTC, Robert Capps answered
   `"approved"` to allow `pr_checks_settled` to re-arm its settled wake when a later poll on the
   same `HeadSHA` observes pending runs again or a different settled `ChecksDigest` (late-appearing
-  `needs:` jobs or same-head CI re-runs), and to emit an immediate first-poll wake when a new
-  `pr_checks_settled` subscription's first poll is already failing or already settled.
+  `needs:` jobs or same-head CI re-runs).
 - **Reason and scope:** Eliminates intermediate CI-tick wake storms for coordinators while still
-  waking immediately on first failure, on already-actionable first polls, and on final settled
-  results after late jobs or re-runs, with zero SQLite schema or wire-field changes. Scope is
-  `internal/core/monitor.go`, `internal/core/monitor_test.go`,
-  `internal/core/monitor_cycle_carry_test.go`, `internal/mcp/tools.go`,
-  `internal/setup/guide.go`, `PROTOCOL.md`, `docs/USAGE.md`, `CHANGELOG.md`, and
-  `agents/skills/coordinate/SKILL.md`.
+  waking immediately on first failure and on final settled results after late jobs or re-runs,
+  with zero SQLite schema or wire-field changes. Scope is `internal/core/monitor.go`,
+  `internal/core/monitor_test.go`, `internal/core/monitor_cycle_carry_test.go`,
+  `internal/mcp/tools.go`, `internal/setup/guide.go`, `PROTOCOL.md`, `docs/USAGE.md`,
+  `CHANGELOG.md`, and `agents/skills/coordinate/SKILL.md`.
 - **Alternatives Considered:**
   - Adding a boolean/mode option (`checks_mode: "settled"`) to PR subscriptions was declined
     because it requires new CLI flags, HTTP/MCP fields, and persisted subscription JSON fields.
@@ -825,15 +823,21 @@ A cycled agent resumes with its participant address, claims and handoff.
     because coordinators miss the final outcome on same-head CI re-runs and late `needs:` jobs.
 - **Agents' design (#1038):**
   - **Status and source:** In force. No separate maintainer decision found; agents' design for the
-    check-state classification and deduplication details of `#1038`.
+    check-state classification, first-poll delivery, and deduplication details of `#1038`.
   - **Design and reason:** When `pr_checks_settled` is selected, intermediate passing check-count
     transitions emit no wake; each head emits at most one wake on its first failing/errored check
     (`failure`, `timed_out`, `startup_failure`, `action_required`, `cancelled`) and one wake per
     settled check-run set (`totalChecks > 0` and zero `in_progress`, `queued`, `pending`,
-    `requested`, `waiting`, or `unknown` runs), combining both into one wake if they occur in the
-    same poll. Per-head deduplication flags reset when `HeadSHA` changes and carry over on managed
-    context-cycle pickup. `sub.checksDigest` updates immediately after a `pr_checks` emit succeeds
-    so an error emitting `pr_checks_settled` does not duplicate `pr_checks`.
+    `requested`, `waiting`, or `unknown` runs—treating `unknown` as pending avoids falsely
+    declaring checks settled on unrecognized GitHub states), combining both into one wake if they
+    occur in the same poll. Unlike legacy `pr_checks`, an already-failing or already-settled PR on
+    the first poll of a `pr_checks_settled` subscription emits one immediate wake and deduplicates
+    unchanged subsequent polls so a check finishing between subscription start and the first poll
+    is not silently dropped. Per-head deduplication flags are updated and preserved across
+    same-token restarts only while `pr_checks_settled` is selected, reset when `HeadSHA` changes,
+    and carry over on managed context-cycle pickup. `sub.checksDigest` updates immediately after a
+    `pr_checks` emit succeeds so an error emitting `pr_checks_settled` does not duplicate
+    `pr_checks`.
 
 **Selectable alert types, cross-repository members, and prompts during managed cycles (#987).**
 
@@ -1144,4 +1148,4 @@ current practice. This record remains a draft.
 | 2026-12-09 | Decision 1: record agents' design for Codex 0.174.0+ flush-left horizontal U+2500 `─` composer border rules (requiring a flush-left top rule directly above `›` before treating a flush-left bottom rule as a footer separator; #976, part of #1000) |
 | 2026-12-11 | Decision 5: record Robert Capps's 2026-12-11 `"approved"` decision (board revision 1) and agents' design to retain a retired cycle requester's subscriptions while unfinished and carry active `team` (same repository) and `pr` push-monitor subscriptions and `member_idle` bounds to the proven successor during managed `ContextCyclePickup` (#1015) |
 | 2026-12-12 | Decision 5: record Robert Capps's 2026-12-11 board approvals and 2026-12-12 terminal decision (dropping prompt excerpts from inbox alerts) and agents' design for `permission_prompt` 5-minute reminder deduplication and per-member `member_kinds` overrides on `team` monitors (#1014) |
-| 2026-12-12 | Decision 5: record Robert Capps's 2026-12-12 07:52:44 UTC and 16:45:15 UTC `"approved"` decisions (board revision 1) and agents' design adding selectable PR monitor kind `pr_checks_settled` for terminal-only PR check wakes with first-poll actionable delivery and same-head re-arming on late/re-run checks (#1038) |
+| 2026-12-12 | Decision 5: record Robert Capps's 2026-12-12 07:52:44 UTC and 16:45:15 UTC `"approved"` decisions adding selectable PR monitor kind `pr_checks_settled` with same-head re-arming on late/re-run checks, and agents' design for first-poll actionable delivery and deduplication (#1038) |
