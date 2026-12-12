@@ -1548,9 +1548,13 @@ func parseVerifiedChunks(ctx context.Context, verificationText, selectedSprint s
 					idx += len(prefix) + next
 				}
 			}
-			if !matchedExplicit && len(currentChunks) > 0 {
-				for _, id := range currentChunks {
-					blocked[id] = true
+			if !matchedExplicit {
+				if len(currentChunks) > 0 {
+					for _, id := range currentChunks {
+						blocked[id] = true
+					}
+				} else {
+					blocked["*"] = true
 				}
 			}
 		}

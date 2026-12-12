@@ -807,6 +807,17 @@ func TestDashboardTeamsMultiChunkVerificationFailClosed(t *testing.T) {
 			t.Fatalf("chunk %s: failure in heading-scoped statusless table or prose must block tracked Done", id)
 		}
 	}
+	// Chunkless failure lines outside headings (nested list items or top-level statusless tables) fail closed for all chunks.
+	nestedFailMD := "- Chunk 04: passed\n  - macOS: failed\n"
+	pNF, bNF := parseVerifiedChunks(ctx, nestedFailMD, sprint)
+	if chunkHasTrackedCompletion(sprintChunkSpec{ID: "04"}, pNF, bNF) {
+		t.Fatal("chunk 04: nested chunkless failure line must fail closed for all chunks")
+	}
+	topTableFailMD := "- Chunk 04: passed\n\n| Check | Outcome |\n| --- | --- |\n| macOS | Failed |\n"
+	pTF, bTF := parseVerifiedChunks(ctx, topTableFailMD, sprint)
+	if chunkHasTrackedCompletion(sprintChunkSpec{ID: "04"}, pTF, bTF) {
+		t.Fatal("chunk 04: top-level statusless table failure must fail closed for all chunks")
+	}
 }
 
 func TestDashboardTeamsTruncatedGitMetadataFailsClosed(t *testing.T) {
