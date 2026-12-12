@@ -9,6 +9,11 @@ into a dated release section when promoted to `main`.
   (keeping the fixed content-free alert line while deduplicating in memory), and `monitor` `team`
   `start` accepts optional per-member `member_kinds` (`--member-kinds MEMBER=K,...`) overrides
   returned in `team_member_kinds` (#1014).
+- Console UI adds a read-only **Teams** view (`/dashboard/teams`) showing repository-cohort teams,
+  live rosters, summary tiles, an ordered sprint-chunk strip, a 5-column Kanban board correlating
+  waiting decisions, live `work_items` (`<sprint>/<NN>`), and tracked completion evidence, and a
+  Git-committed regular-blob Markdown explorer for `docs/sprints/` on selectable local branch refs
+  (#990).
 - Managed context-cycle pickups now carry active `team` (same repository) and `pr` push-monitor
   subscriptions—along with in-memory PR snapshot state and `member_idle` cooldown bounds—from
   the predecessor session to the proven successor without clobbering subscriptions the successor
