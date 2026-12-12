@@ -840,6 +840,24 @@ func TestDashboardTeamsMultiChunkVerificationFailClosed(t *testing.T) {
 	if chunkHasTrackedCompletion(sprintChunkSpec{ID: "04"}, pWR, bWR) {
 		t.Fatal("chunk 04: reversed range Chunks 05-03 failure must block chunk 04")
 	}
+	// Statusless table non-word failure cells under a heading and at top level, plus fenced failure logs.
+	headingNonWordTableMD := strings.Join([]string{
+		"### Chunk 05 — Guide",
+		"- **Status:** Passed",
+		"",
+		"| Platform | Linux | macOS |",
+		"| --- | --- | --- |",
+		"| tests | yes | no |",
+	}, "\n")
+	pHNWT, bHNWT := parseVerifiedChunks(ctx, headingNonWordTableMD, sprint)
+	if chunkHasTrackedCompletion(sprintChunkSpec{ID: "05"}, pHNWT, bHNWT) {
+		t.Fatal("chunk 05: non-word non-passing cell in heading-scoped statusless table must block tracked Done")
+	}
+	fencedFailMD := "### Chunk 05\nStatus: Passed\n```text\n--- FAIL: TestGuide (0.01s)\nFAIL\n```\n"
+	pFF, bFF := parseVerifiedChunks(ctx, fencedFailMD, sprint)
+	if chunkHasTrackedCompletion(sprintChunkSpec{ID: "05"}, pFF, bFF) {
+		t.Fatal("chunk 05: failure log inside fenced code block must block tracked Done")
+	}
 }
 
 func TestDashboardTeamsTruncatedGitMetadataFailsClosed(t *testing.T) {

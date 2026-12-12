@@ -1438,6 +1438,7 @@ func parseVerifiedChunks(ctx context.Context, verificationText, selectedSprint s
 	lines := strings.Split(cleanedVerification, "\n")
 	var currentChunks []string
 	currentChunkLevel := 0
+	inTable := false
 	tableChunkCol := -1
 	var tableStatusCols []int
 	inFence := ""
@@ -1450,21 +1451,29 @@ func parseVerifiedChunks(ctx context.Context, verificationText, selectedSprint s
 		if inFence != "" {
 			if close := strings.TrimSpace(raw); strings.HasPrefix(close, inFence) && strings.Trim(close, inFence[:1]) == "" {
 				inFence = ""
+			} else if verifyFailureWordRe.MatchString(raw) || strings.ContainsAny(raw, "❌✗✘") {
+				if !blockFailureTokens(raw) {
+					if len(currentChunks) > 0 {
+						blockIDs(currentChunks)
+					} else {
+						blocked["*"] = true
+					}
+				}
 			}
 			continue
 		}
 		if fence := fenceOf(trimmedLeft); fence != "" && len(raw)-len(trimmedLeft) < 4 {
 			inFence = fence
-			tableChunkCol, tableStatusCols = -1, nil
+			inTable, tableChunkCol, tableStatusCols = false, -1, nil
 			continue
 		}
 		line := strings.TrimSpace(raw)
 		if line == "" {
-			tableChunkCol, tableStatusCols = -1, nil
+			inTable, tableChunkCol, tableStatusCols = false, -1, nil
 			continue
 		}
 		if !strings.Contains(line, "|") {
-			tableChunkCol, tableStatusCols = -1, nil
+			inTable, tableChunkCol, tableStatusCols = false, -1, nil
 		}
 		if strings.HasPrefix(line, "#") {
 			level := 0
@@ -1508,7 +1517,7 @@ func parseVerifiedChunks(ctx context.Context, verificationText, selectedSprint s
 			if i+1 < len(lines) && strings.Contains(lines[i+1], "|") {
 				sep := splitMarkdownRow(lines[i+1])
 				if (len(cells) >= 2 || (len(cells) == 1 && strings.HasPrefix(line, "|"))) && len(sep) == len(cells) && isMarkdownSepRow(sep) {
-					tableChunkCol, tableStatusCols = -1, nil
+					inTable, tableChunkCol, tableStatusCols = true, -1, nil
 					for idx, h := range cells {
 						switch strings.ToLower(strings.TrimSpace(strings.Trim(strings.TrimSpace(h), "*_`"))) {
 						case "chunk", "chunks":
@@ -1572,6 +1581,25 @@ func parseVerifiedChunks(ctx context.Context, verificationText, selectedSprint s
 							blockIDs(rowIDs)
 						}
 						blockFailureTokens(cell)
+					}
+				}
+				continue
+			} else if inTable {
+				for idx, cell := range cells {
+					nonPass := false
+					if len(cells) >= 2 && idx == 0 {
+						nonPass = verifyFailureWordRe.MatchString(cell) || strings.ContainsAny(cell, "❌✗✘")
+					} else {
+						_, nonPass = classifyExplicitStatus(cell)
+					}
+					if nonPass {
+						if !blockFailureTokens(cell) {
+							if len(currentChunks) > 0 {
+								blockIDs(currentChunks)
+							} else {
+								blocked["*"] = true
+							}
+						}
 					}
 				}
 				continue
