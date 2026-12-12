@@ -1002,7 +1002,9 @@ A cycled agent resumes with its participant address, claims and handoff.
 - **Reason and scope:** Prevents missed Grok auto-review `permission_prompt` alerts while still
   rejecting malformed, duplicate, non-increasing, or out-of-range option rows. Scope is
   `internal/core/cycle_grok.go`, `internal/core/cycle_grok_test.go`,
-  `internal/core/pane_watch_test.go`, and `CHANGELOG.md`.
+  `internal/core/pane_watch_test.go`, `PROTOCOL.md`, and `CHANGELOG.md`.
+- **Alternatives Considered:** Counting unnumbered always-approve rows toward `hi - lo + 1` was
+  declined because Grok adds or omits unnumbered rows independently of the numbered gap.
 
 **Grok wrapped dialog footer detection on narrow panes (#991 — agents' design).**
 
