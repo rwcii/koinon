@@ -225,6 +225,19 @@ func TestPermissionPromptVolatileTimerDedupAndReplacement(t *testing.T) {
 	}
 
 	f.now = f.now.Add(5 * time.Second)
+	f.setScreen("%2", makePrompt("◦ Working (1s • esc to interrupt)", "go test ./..."))
+	f.s.paneWatchStep(ctx)
+	f.now = f.now.Add(5 * time.Second)
+	f.setScreen("%2", makePrompt("◦ Working (6s • esc to interrupt)", "go test ./..."))
+	f.s.paneWatchStep(ctx)
+	f.now = f.now.Add(5 * time.Second)
+	f.setScreen("%2", makePrompt("◦ Working (11s • esc to interrupt)", "go test ./..."))
+	f.s.paneWatchStep(ctx)
+	if got := len(f.coordAlerts(t)); got != 1 {
+		t.Fatalf("Codex hollow-bullet spinner row caused duplicate alert: got %d, want 1", got)
+	}
+
+	f.now = f.now.Add(5 * time.Second)
 	f.setScreen("%2", makePrompt("• Working (1h 02m 03s • esc to interrupt)", "go test ./..."))
 	f.s.paneWatchStep(ctx)
 	if got := len(f.coordAlerts(t)); got != 1 {
