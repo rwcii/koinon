@@ -866,6 +866,22 @@ func TestDashboardTeamsMultiChunkVerificationFailClosed(t *testing.T) {
 			t.Fatalf("chunk %s: UTF-8 case-folded failure line must block without panic", id)
 		}
 	}
+	// Failure wording outside the captured status value (before colon, in status prefix/qualifier, or in table Chunk cell) must block.
+	for _, tc := range []struct {
+		name string
+		md   string
+	}{
+		{"inline-before-colon", "- Chunk 06 (macOS) failed; Linux: passed\n"},
+		{"inline-blocked-before-colon", "- Chunk 06 blocked on chunk 05: merged\n"},
+		{"status-prefix", "### Chunk 06\n- macOS failed, Linux status: passed\n"},
+		{"status-qualifier", "### Chunk 06\n- **Status (macOS failed):** Passed\n"},
+		{"table-chunk-cell", "| Chunk | Result |\n| --- | --- |\n| 06 failed on macOS | Passed |\n"},
+	} {
+		pOut, bOut := parseVerifiedChunks(ctx, tc.md, sprint)
+		if chunkHasTrackedCompletion(sprintChunkSpec{ID: "06"}, pOut, bOut) {
+			t.Fatalf("%s: failure wording outside captured status must block tracked Done", tc.name)
+		}
+	}
 }
 
 func TestDashboardTeamsTruncatedGitMetadataFailsClosed(t *testing.T) {

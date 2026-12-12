@@ -1509,7 +1509,13 @@ func parseVerifiedChunks(ctx context.Context, verificationText, selectedSprint s
 		if chunkExpr, status, ok := matchVerifyInlineChunk(line); ok {
 			ids, unparsed := parseVerificationChunkCell(chunkExpr, selectedSprint)
 			recordRow(ids, unparsed, status)
-			blockFailureTokens(status)
+			if verifyFailureWordRe.MatchString(line) || strings.ContainsAny(line, "❌✗✘") {
+				if len(ids) == 0 || unparsed {
+					blocked["*"] = true
+				}
+				blockIDs(ids)
+				blockFailureTokens(line)
+			}
 			continue
 		}
 		if strings.Contains(line, "|") {
@@ -1549,15 +1555,14 @@ func parseVerifiedChunks(ctx context.Context, verificationText, selectedSprint s
 					}
 				}
 				for idx, cell := range cells {
-					if idx == tableChunkCol || statusColSet[idx] {
+					if statusColSet[idx] {
 						continue
 					}
 					if verifyFailureWordRe.MatchString(cell) || strings.ContainsAny(cell, "❌✗✘") {
 						if len(rowIDs) == 0 || rowUnparsed {
 							blocked["*"] = true
-						} else {
-							blockIDs(rowIDs)
 						}
+						blockIDs(rowIDs)
 						blockFailureTokens(cell)
 					}
 				}
@@ -1613,7 +1618,14 @@ func parseVerifiedChunks(ctx context.Context, verificationText, selectedSprint s
 			} else {
 				recordRow(nil, true, m[1])
 			}
-			blockFailureTokens(m[1])
+			if verifyFailureWordRe.MatchString(line) || strings.ContainsAny(line, "❌✗✘") {
+				matched := blockFailureTokens(line)
+				if len(currentChunks) > 0 {
+					blockIDs(currentChunks)
+				} else if !matched {
+					blocked["*"] = true
+				}
+			}
 			continue
 		}
 		if verifyFailureWordRe.MatchString(line) || strings.ContainsAny(line, "❌✗✘") {
