@@ -101,7 +101,10 @@
           return;
         }
         if (list.dataset.reload) { window.location.reload(); return; }
-        var open = Array.prototype.map.call(list.querySelectorAll("details[open][data-key]"), function (d) { return d.dataset.key; });
+        var detailState = Object.create(null);
+        list.querySelectorAll("details[data-key]").forEach(function (d) {
+          detailState[d.dataset.key] = d.open;
+        });
         var kanban = list.querySelector(".kanban");
         var kanbanScroll = kanban ? kanban.scrollLeft : 0;
         list.innerHTML = html;
@@ -118,7 +121,9 @@
           document.title = "Koinon · " + named.dataset.pageTitle;
         }
         list.querySelectorAll("details[data-key]").forEach(function (d) {
-          if (open.indexOf(d.dataset.key) >= 0) { d.open = true; }
+          if (Object.prototype.hasOwnProperty.call(detailState, d.dataset.key)) {
+            d.open = detailState[d.dataset.key];
+          }
         });
         lastApplied = Date.now();
         if (time) {

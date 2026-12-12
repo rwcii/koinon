@@ -249,8 +249,9 @@ lost.
 **Provenance (dashboard card progressive disclosure, #1048, PR 2 of the two-PR approval):**
 
 - **Status:** In force.
-- **Decided by:** Robert Capps, 2026-12-12 17:42:41 UTC, on the decision board (`"approved"`, with
-  no note — the same two-PR approval recorded above for #1048 PR 1).
+- **Decided by:** Robert Capps, 2026-12-12 17:42:41 UTC (two-PR approval, `"approved"`, with no
+  note) and 2026-12-12 19:05:06 UTC (branch approval confirming `app.js` collapse-state
+  persistence and `open`-by-default `Earlier approved recommendations`, `"approved"`, with no note).
 - **Context:** On 2026-12-12 17:33 UTC in the terminal, Robert Capps reported that recent decision
   cards had become "dense, and super long. not asd-ste100, not easily understood or actioned. lots
   of dense run together paragraphs." In `internal/core/web/decisions.html`, every section
@@ -262,20 +263,22 @@ lost.
 - **Decision:** Robert Capps answered `"approved"` (with no note) on 2026-12-12 17:42:41 UTC to
   the two-PR proposal whose PR 2 text stated: "In `internal/core/web/decisions.html`, show
   `Recommendation` and `Commands` first and wrap secondary sections (`Context`, `Prior`,
-  `AgentText`, `Withdrawals`, `Recipients`) in `<details>` disclosures." The exact placement and
-  warning defaults are the agents' design: `Earlier approved recommendations` stays right above
-  `Recommendation` in a collapsible `<details class="card-section" data-key="prior ..." open>`
-  block (open by default to preserve Decision 5's side-by-side comparison visibility while still
-  allowing one-click collapse), `Context`, `Agent text`, `Withdrawals`, and populated `Recipients`
-  follow `Commands` in collapsed `<details class="card-section" data-key="...">` blocks (whose
-  open state persists across live refreshes via `app.js`), `Recipients` starts `open` when any
-  recipient is unresolved, and an empty `Recipients` warning stays inline.
+  `AgentText`, `Withdrawals`, `Recipients`) in `<details>` disclosures." On 2026-12-12 19:05:06
+  UTC, Robert Capps answered `"approved"` (with no note) to the follow-up proposal confirming the
+  exact layout and refresh persistence: keep `Earlier approved recommendations` right above
+  `Recommendation` in `<details class="card-section" data-key="prior ..." open>` (preserving
+  Decision 5 visibility with 1-click collapse), show `Recommendation` and `Commands` inline, wrap
+  `Context`, `Agent text`, `Withdrawals`, and populated `Recipients` (`open` when any recipient is
+  unresolved; empty-recipients warning stays inline) in `<details>` below `Commands`, and update
+  `internal/core/web/static/app.js` to save and restore both `true` and `false` `d.open` states
+  for `details[data-key]` across live refreshes.
 - **Reason and scope:** Surfaces the recommendation, commands, and recipient warnings immediately
-  on desktop and phone while keeping supporting context one click away. Covers active, returned,
-  and in-progress cards as well as archived/withdrawn read-only lookup pages that share the
-  `body` template (`internal/core/web/decisions.html` and `internal/core/web/static/app.css`).
-  Does not cover verdict-history `<details>` snapshots (`decisions.html:27-30`), which are
-  unchanged.
+  on desktop and phone while keeping supporting context one click away and ensuring collapsed
+  default-open disclosures stay collapsed across live refreshes. Covers active, returned, and
+  in-progress cards as well as archived/withdrawn read-only lookup pages that share the `body`
+  template (`internal/core/web/decisions.html`, `internal/core/web/static/app.css`, and
+  `internal/core/web/static/app.js`). Does not cover verdict-history `<details>` snapshots
+  (`decisions.html:27-30`), which are unchanged.
 
 ### Alternatives Considered
 
@@ -648,4 +651,4 @@ blocks, which the maintainer copies into a terminal, hold printable ASCII only. 
 | 2026-12-08 | Decision 5: a complete review changes no other field. An order or recipient edit leaves a stored review. A review-only edit queues no remote changed notice. The dashboard verdict form sends the review it showed. The signed digest's field list is unchanged |
 | 2026-12-08 | Decision 5: the review-write refusals and the dashboard review check are agents' design. A later session of the author's participant is that author |
 | 2026-12-12 | Decision 1: record Robert Capps's 2026-12-12 terminal direction and board approval keeping the 2500/3000-character ceilings while adding non-refusing advisory `form_notes` for soft targets (1200/1500) and dense blocks (>300 characters) (#1048) |
-| 2026-12-12 | Decision 1: record Robert Capps's 2026-12-12 17:42:41 UTC `"approved"` decision (with no note, shared with PR 1) and agents' design for dashboard decision-card and read-only lookup `<details>` progressive disclosure (`Earlier approved recommendations` collapsible and open by default above `Recommendation`; `Context`, `Agent text`, `Withdrawals`, and `Recipients` collapsed below `Commands`, with unresolved recipients open by default) (#1048) |
+| 2026-12-12 | Decision 1: record Robert Capps's 2026-12-12 17:42:41 UTC and 19:05:06 UTC `"approved"` decisions (with no note) for dashboard decision-card and read-only lookup `<details>` progressive disclosure (`Earlier approved recommendations` collapsible and open by default above `Recommendation`; `Context`, `Agent text`, `Withdrawals`, and `Recipients` collapsed below `Commands`, with unresolved recipients open by default) and `app.js` open/closed state persistence across live refreshes (#1048) |
