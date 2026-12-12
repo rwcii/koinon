@@ -24,11 +24,12 @@ import (
 )
 
 const (
-	paneAlertMemberIdle   = "member_idle"
-	paneAlertContextLimit = "context_limit"
-	paneAlertPRState      = "pr_state"
-	paneAlertPRChecks     = "pr_checks"
-	paneAlertPRError      = "pr_error"
+	paneAlertMemberIdle      = "member_idle"
+	paneAlertContextLimit    = "context_limit"
+	paneAlertPRState         = "pr_state"
+	paneAlertPRChecks        = "pr_checks"
+	paneAlertPRChecksSettled = "pr_checks_settled"
+	paneAlertPRError         = "pr_error"
 
 	monitorSubscriptionsSetting = "monitor.subscriptions.v1"
 
@@ -89,20 +90,26 @@ type prMonitorKey struct {
 }
 
 type prMonitorSub struct {
-	lifetimeToken      string
-	kinds              []string
-	initialized        bool
-	stateKey           string
-	checksDigest       string
-	fetchErrorNotified bool
+	lifetimeToken         string
+	kinds                 []string
+	initialized           bool
+	stateKey              string
+	checksDigest          string
+	checksHeadSHA         string
+	checksSettledDigest   string
+	checksFailureNotified bool
+	checksSettledNotified bool
+	fetchErrorNotified    bool
 }
 
 type prSnapshot struct {
-	State         string
-	Merged        bool
-	HeadSHA       string
-	ChecksSummary string
-	ChecksDigest  string
+	State            string
+	Merged           bool
+	HeadSHA          string
+	ChecksSummary    string
+	ChecksDigest     string
+	ChecksHasFailure bool
+	ChecksSettled    bool
 }
 
 // teamMonitorKey identifies one session's team alert subscription in a repository.
@@ -840,7 +847,7 @@ func restoreAlertKinds(monitorKind string, raw []string) (kinds []string, change
 			}
 		case "pr":
 			switch kind {
-			case paneAlertPRState, paneAlertPRChecks, paneAlertPRError:
+			case paneAlertPRState, paneAlertPRChecks, paneAlertPRChecksSettled, paneAlertPRError:
 				valid = true
 			}
 		}
@@ -883,7 +890,7 @@ func normalizeAlertKinds(monitorKind string, raw []string) ([]string, error) {
 			}
 		case "pr":
 			switch kind {
-			case paneAlertPRState, paneAlertPRChecks, paneAlertPRError:
+			case paneAlertPRState, paneAlertPRChecks, paneAlertPRChecksSettled, paneAlertPRError:
 				valid = true
 			}
 		}
@@ -1171,6 +1178,10 @@ func (s *Store) MonitorManage(ctx context.Context, req MonitorRequest) (MonitorR
 						nextSub.initialized = existing.initialized
 						nextSub.stateKey = existing.stateKey
 						nextSub.checksDigest = existing.checksDigest
+						nextSub.checksHeadSHA = existing.checksHeadSHA
+						nextSub.checksSettledDigest = existing.checksSettledDigest
+						nextSub.checksFailureNotified = existing.checksFailureNotified
+						nextSub.checksSettledNotified = existing.checksSettledNotified
 						nextSub.fetchErrorNotified = existing.fetchErrorNotified
 					}
 					nextPRs[k] = nextSub
@@ -2175,12 +2186,56 @@ func (s *Store) deliverPRUpdates(ctx context.Context, now time.Time, k prMonitor
 		if err := s.emitMonitorAlert(ctx, now, k.subscriber, body); err != nil {
 			return
 		}
+		sub.checksDigest = snap.ChecksDigest
+	}
+	if snap.ChecksDigest != "" {
+		failureNotified := sub.checksFailureNotified
+		settledNotified := sub.checksSettledNotified
+		settledDigest := sub.checksSettledDigest
+		if snap.HeadSHA != sub.checksHeadSHA {
+			failureNotified = false
+			settledNotified = false
+			settledDigest = ""
+		} else if !snap.ChecksSettled || snap.ChecksDigest != settledDigest {
+			// Re-arm settled wake when additional check runs appear or jobs re-run (even between polls).
+			settledNotified = false
+		}
+		if sub.initialized {
+			wantFailure := snap.ChecksHasFailure && !failureNotified
+			wantSettled := snap.ChecksSettled && !settledNotified
+			if (wantFailure || wantSettled) && slices.Contains(sub.kinds, paneAlertPRChecksSettled) {
+				reason := "checks settled"
+				if wantFailure && !wantSettled {
+					reason = "check failure"
+				}
+				body := fmt.Sprintf("PR update [%s] for %s: %s for %s: %s",
+					paneAlertPRChecksSettled, target, reason, snap.HeadSHA, snap.ChecksSummary)
+				if err := s.emitMonitorAlert(ctx, now, k.subscriber, body); err != nil {
+					return
+				}
+			}
+			if wantFailure {
+				failureNotified = true
+			}
+			if wantSettled {
+				settledNotified = true
+				settledDigest = snap.ChecksDigest
+			}
+		} else {
+			failureNotified = snap.ChecksHasFailure
+			settledNotified = snap.ChecksSettled
+			if snap.ChecksSettled {
+				settledDigest = snap.ChecksDigest
+			}
+		}
+		sub.checksHeadSHA = snap.HeadSHA
+		sub.checksSettledDigest = settledDigest
+		sub.checksFailureNotified = failureNotified
+		sub.checksSettledNotified = settledNotified
+		sub.checksDigest = snap.ChecksDigest
 	}
 	sub.fetchErrorNotified = false
 	sub.stateKey = stateKey
-	if snap.ChecksDigest != "" {
-		sub.checksDigest = snap.ChecksDigest
-	}
 	sub.initialized = true
 }
 
@@ -2228,6 +2283,8 @@ func readGitHubPR(repo string, pr int, gh func(...string) ([]byte, error)) (prSn
 	dec := json.NewDecoder(bytes.NewReader(out))
 	counts := map[string]int{}
 	var parts []string
+	var totalChecks, pendingChecks int
+	var hasFailure bool
 	for {
 		var page struct {
 			CheckRuns []struct {
@@ -2245,6 +2302,13 @@ func readGitHubPR(repo string, pr int, gh func(...string) ([]byte, error)) (prSn
 			state := githubCheckState(run.Status, run.Conclusion)
 			counts[state]++
 			parts = append(parts, fmt.Sprintf("%d=%s", run.ID, state))
+			totalChecks++
+			if githubCheckFailure(state) {
+				hasFailure = true
+			}
+			if githubCheckPending(state) {
+				pendingChecks++
+			}
 		}
 	}
 	if dec.InputOffset() == 0 {
@@ -2252,6 +2316,8 @@ func readGitHubPR(repo string, pr int, gh func(...string) ([]byte, error)) (prSn
 	}
 	sort.Strings(parts)
 	snap.ChecksDigest = paneDigest(snap.HeadSHA + "\n" + strings.Join(parts, "\n"))
+	snap.ChecksHasFailure = hasFailure
+	snap.ChecksSettled = totalChecks > 0 && pendingChecks == 0
 	var summary []string
 	for state, count := range counts {
 		summary = append(summary, fmt.Sprintf("%s=%d", state, count))
@@ -2278,5 +2344,23 @@ func githubCheckState(status, conclusion string) string {
 		return status
 	default:
 		return "unknown"
+	}
+}
+
+func githubCheckFailure(state string) bool {
+	switch state {
+	case "action_required", "cancelled", "failure", "startup_failure", "timed_out":
+		return true
+	default:
+		return false
+	}
+}
+
+func githubCheckPending(state string) bool {
+	switch state {
+	case "in_progress", "pending", "queued", "requested", "waiting", "unknown":
+		return true
+	default:
+		return false
 	}
 }

@@ -3172,3 +3172,240 @@ func TestMonitorSelectableAlertKindsAndCrossRepoMembers(t *testing.T) {
 		t.Fatalf("expected pr_state alert on merge, got: %+v", inbox.Messages)
 	}
 }
+
+func TestReadGitHubPRChecksSettledFlags(t *testing.T) {
+	head := strings.Repeat("a", 40)
+	pullJSON := `{"state":"open","merged":false,"head":{"sha":"` + head + `"}}`
+
+	cases := []struct {
+		name        string
+		runsJSON    string
+		wantFailure bool
+		wantSettled bool
+	}{
+		{
+			name:        "no checks not settled",
+			runsJSON:    `{"check_runs":[]}`,
+			wantFailure: false,
+			wantSettled: false,
+		},
+		{
+			name:        "passing and in progress",
+			runsJSON:    `{"check_runs":[{"id":1,"status":"completed","conclusion":"success"},{"id":2,"status":"in_progress","conclusion":""}]}`,
+			wantFailure: false,
+			wantSettled: false,
+		},
+		{
+			name:        "failure while queued",
+			runsJSON:    `{"check_runs":[{"id":1,"status":"completed","conclusion":"failure"},{"id":2,"status":"queued","conclusion":""}]}`,
+			wantFailure: true,
+			wantSettled: false,
+		},
+		{
+			name:        "all settled passing",
+			runsJSON:    `{"check_runs":[{"id":1,"status":"completed","conclusion":"success"},{"id":2,"status":"completed","conclusion":"skipped"},{"id":3,"status":"completed","conclusion":"neutral"}]}`,
+			wantFailure: false,
+			wantSettled: true,
+		},
+		{
+			name:        "all settled with timed_out",
+			runsJSON:    `{"check_runs":[{"id":1,"status":"completed","conclusion":"timed_out"},{"id":2,"status":"completed","conclusion":"success"}]}`,
+			wantFailure: true,
+			wantSettled: true,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			snap, err := readGitHubPR("owner/repo", 1038, func(args ...string) ([]byte, error) {
+				if len(args) >= 2 && args[1] == "repos/owner/repo/pulls/1038" {
+					return []byte(pullJSON), nil
+				}
+				return []byte(tc.runsJSON), nil
+			})
+			if err != nil {
+				t.Fatalf("readGitHubPR: %v", err)
+			}
+			if snap.ChecksHasFailure != tc.wantFailure || snap.ChecksSettled != tc.wantSettled {
+				t.Fatalf("flags = (failure=%t settled=%t), want (failure=%t settled=%t)",
+					snap.ChecksHasFailure, snap.ChecksSettled, tc.wantFailure, tc.wantSettled)
+			}
+		})
+	}
+}
+
+func TestMonitorPRChecksSettled(t *testing.T) {
+	parallelTest(t)
+	ctx := context.Background()
+	now := time.Date(2026, 12, 12, 8, 0, 0, 0, time.UTC)
+	s, _ := testStore(t)
+	s.now = func() time.Time { return now }
+
+	repo := testRepo(t)
+	team := registerLaunchCohort(t, s, "agy", "coord-1038", 1, repo)
+	coordKey := Key{Family: team[0].Family, ID: team[0].ID}
+
+	// 1. Default omitted kinds must preserve pr_checks only (no duplicate pr_checks_settled wake).
+	if _, err := s.MonitorManage(ctx, MonitorRequest{
+		Caller: coordKey, Action: "start", Kind: "pr", Repo: "owner/repo", PR: 100,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	kDef := prMonitorKey{subscriber: coordKey, repo: "owner/repo", pr: 100}
+	subDef := s.monitor.prSubs[kDef]
+	h1 := strings.Repeat("1", 40)
+	s.deliverPRUpdates(ctx, now, kDef, subDef, prSnapshot{
+		State: "open", HeadSHA: h1, ChecksDigest: "d0", ChecksSummary: "in_progress=1",
+	})
+	s.deliverPRUpdates(ctx, now, kDef, subDef, prSnapshot{
+		State: "open", HeadSHA: h1, ChecksDigest: "d1", ChecksSummary: "success=1", ChecksSettled: true,
+	})
+	inbox, err := s.ReadInbox(ctx, coordKey, 0, 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(inbox.Messages) != 1 || !strings.Contains(inbox.Messages[0].Body, "["+paneAlertPRChecks+"]") {
+		t.Fatalf("default kinds should emit only 1 pr_checks alert, got: %+v", inbox.Messages)
+	}
+	if _, err := s.MonitorManage(ctx, MonitorRequest{
+		Caller: coordKey, Action: "stop", Kind: "pr", Repo: "owner/repo", PR: 100,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// 2. Explicit pr_checks_settled suppresses intermediate passing ticks and wakes once on first failure and once on settled.
+	prRes, err := s.MonitorManage(ctx, MonitorRequest{
+		Caller: coordKey, Action: "start", Kind: "pr", Repo: "owner/repo", PR: 1038,
+		Kinds: []string{paneAlertPRChecksSettled, paneAlertPRState},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(prRes.PRs) != 1 || !slices.Equal(prRes.PRs[0].Kinds, []string{paneAlertPRChecksSettled, paneAlertPRState}) {
+		t.Fatalf("unexpected PR monitor list: %+v", prRes.PRs)
+	}
+	k := prMonitorKey{subscriber: coordKey, repo: "owner/repo", pr: 1038}
+	sub := s.monitor.prSubs[k]
+
+	// Baseline: in_progress=2, queued=1 -> 0 wakes.
+	s.deliverPRUpdates(ctx, now, k, sub, prSnapshot{
+		State: "open", HeadSHA: h1, ChecksDigest: "h1-0", ChecksSummary: "in_progress=2, queued=1",
+	})
+	// Intermediate passing ticks -> 0 wakes.
+	s.deliverPRUpdates(ctx, now, k, sub, prSnapshot{
+		State: "open", HeadSHA: h1, ChecksDigest: "h1-1", ChecksSummary: "in_progress=2, success=1",
+	})
+	s.deliverPRUpdates(ctx, now, k, sub, prSnapshot{
+		State: "open", HeadSHA: h1, ChecksDigest: "h1-2", ChecksSummary: "in_progress=1, success=2",
+	})
+	inbox, err = s.ReadInbox(ctx, coordKey, 0, 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(inbox.Messages) != 1 {
+		t.Fatalf("intermediate ticks must emit 0 wakes, got %d messages: %+v", len(inbox.Messages), inbox.Messages)
+	}
+
+	// All settled passing -> 1 wake.
+	s.deliverPRUpdates(ctx, now, k, sub, prSnapshot{
+		State: "open", HeadSHA: h1, ChecksDigest: "h1-3", ChecksSummary: "success=3", ChecksSettled: true,
+	})
+	// Repeat poll on same settled head -> 0 extra wakes.
+	s.deliverPRUpdates(ctx, now, k, sub, prSnapshot{
+		State: "open", HeadSHA: h1, ChecksDigest: "h1-3", ChecksSummary: "success=3", ChecksSettled: true,
+	})
+	inbox, err = s.ReadInbox(ctx, coordKey, 0, 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(inbox.Messages) != 2 || !strings.Contains(inbox.Messages[1].Body, "["+paneAlertPRChecksSettled+"]") || !strings.Contains(inbox.Messages[1].Body, "checks settled for "+h1) {
+		t.Fatalf("expected 1 settled wake for h1, got: %+v", inbox.Messages)
+	}
+
+	// New head h2 resets dedup flags: pr_state fires once; checks start in_progress -> 0 check wakes.
+	h2 := strings.Repeat("2", 40)
+	s.deliverPRUpdates(ctx, now, k, sub, prSnapshot{
+		State: "open", HeadSHA: h2, ChecksDigest: "h2-0", ChecksSummary: "in_progress=3",
+	})
+	// First failure while others still run -> 1 wake (check failure).
+	s.deliverPRUpdates(ctx, now, k, sub, prSnapshot{
+		State: "open", HeadSHA: h2, ChecksDigest: "h2-1", ChecksSummary: "failure=1, in_progress=2", ChecksHasFailure: true,
+	})
+	// Second failure while still running -> 0 extra wakes.
+	s.deliverPRUpdates(ctx, now, k, sub, prSnapshot{
+		State: "open", HeadSHA: h2, ChecksDigest: "h2-2", ChecksSummary: "failure=2, in_progress=1", ChecksHasFailure: true,
+	})
+	inbox, err = s.ReadInbox(ctx, coordKey, 0, 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(inbox.Messages) != 4 || !strings.Contains(inbox.Messages[2].Body, "["+paneAlertPRState+"]") || !strings.Contains(inbox.Messages[3].Body, "check failure for "+h2) {
+		t.Fatalf("expected pr_state + single first-failure wake for h2, got: %+v", inbox.Messages)
+	}
+
+	// All settled on h2 -> 1 settled wake.
+	s.deliverPRUpdates(ctx, now, k, sub, prSnapshot{
+		State: "open", HeadSHA: h2, ChecksDigest: "h2-3", ChecksSummary: "failure=2, success=1", ChecksHasFailure: true, ChecksSettled: true,
+	})
+	inbox, err = s.ReadInbox(ctx, coordKey, 0, 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(inbox.Messages) != 5 || !strings.Contains(inbox.Messages[4].Body, "checks settled for "+h2) {
+		t.Fatalf("expected 1 settled wake for h2, got: %+v", inbox.Messages)
+	}
+
+	// New head h3: failure and settlement happen in the same poll -> 1 pr_checks_settled wake, not 2.
+	h3 := strings.Repeat("3", 40)
+	s.deliverPRUpdates(ctx, now, k, sub, prSnapshot{
+		State: "open", HeadSHA: h3, ChecksDigest: "h3-0", ChecksSummary: "in_progress=1",
+	})
+	s.deliverPRUpdates(ctx, now, k, sub, prSnapshot{
+		State: "open", HeadSHA: h3, ChecksDigest: "h3-1", ChecksSummary: "failure=1", ChecksHasFailure: true, ChecksSettled: true,
+	})
+	s.deliverPRUpdates(ctx, now, k, sub, prSnapshot{
+		State: "open", HeadSHA: h3, ChecksDigest: "h3-1", ChecksSummary: "failure=1", ChecksHasFailure: true, ChecksSettled: true,
+	})
+	inbox, err = s.ReadInbox(ctx, coordKey, 0, 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(inbox.Messages) != 7 || !strings.Contains(inbox.Messages[5].Body, "["+paneAlertPRState+"]") || !strings.Contains(inbox.Messages[6].Body, "checks settled for "+h3) {
+		t.Fatalf("expected pr_state + single combined wake for h3, got: %+v", inbox.Messages)
+	}
+
+	// Late-appearing check run (e.g. a needs: job created after an earlier job settled) re-arms settled wake on same head.
+	h4 := strings.Repeat("4", 40)
+	s.deliverPRUpdates(ctx, now, k, sub, prSnapshot{
+		State: "open", HeadSHA: h4, ChecksDigest: "h4-0", ChecksSummary: "in_progress=1",
+	})
+	s.deliverPRUpdates(ctx, now, k, sub, prSnapshot{
+		State: "open", HeadSHA: h4, ChecksDigest: "h4-1", ChecksSummary: "success=1", ChecksSettled: true,
+	})
+	// Dependent job appears and runs, then completes -> must emit a new settled wake for the final result.
+	s.deliverPRUpdates(ctx, now, k, sub, prSnapshot{
+		State: "open", HeadSHA: h4, ChecksDigest: "h4-2", ChecksSummary: "in_progress=1, success=1",
+	})
+	s.deliverPRUpdates(ctx, now, k, sub, prSnapshot{
+		State: "open", HeadSHA: h4, ChecksDigest: "h4-3", ChecksSummary: "failure=1, success=1", ChecksHasFailure: true, ChecksSettled: true,
+	})
+	// Fast re-run completes between polls (same check count, new digest, no pending poll in between) -> must emit settled wake.
+	s.deliverPRUpdates(ctx, now, k, sub, prSnapshot{
+		State: "open", HeadSHA: h4, ChecksDigest: "h4-4", ChecksSummary: "success=2", ChecksSettled: true,
+	})
+	// Repeat poll with unchanged settled digest -> 0 extra wakes.
+	s.deliverPRUpdates(ctx, now, k, sub, prSnapshot{
+		State: "open", HeadSHA: h4, ChecksDigest: "h4-4", ChecksSummary: "success=2", ChecksSettled: true,
+	})
+	inbox, err = s.ReadInbox(ctx, coordKey, 0, 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(inbox.Messages) != 11 ||
+		!strings.Contains(inbox.Messages[7].Body, "["+paneAlertPRState+"]") ||
+		!strings.Contains(inbox.Messages[8].Body, "checks settled for "+h4+": success=1") ||
+		!strings.Contains(inbox.Messages[9].Body, "checks settled for "+h4+": failure=1, success=1") ||
+		!strings.Contains(inbox.Messages[10].Body, "checks settled for "+h4+": success=2") {
+		t.Fatalf("expected late-appearing and fast-rerun check runs to re-arm settled wakes for h4, got: %+v", inbox.Messages)
+	}
+}

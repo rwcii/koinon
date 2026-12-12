@@ -610,3 +610,97 @@ func TestMonitorTeamPruneFencesPendingCycleAdmittedMidScan(t *testing.T) {
 		t.Fatalf("expected team subscription to survive mid-scan cycle admission and succession; got %+v", got)
 	}
 }
+
+func TestMonitorPRChecksSettledCarryOver(t *testing.T) {
+	ctx := context.Background()
+	f := newCycleFixture(t)
+
+	if _, err := f.s.MonitorManage(ctx, MonitorRequest{
+		Caller: f.k,
+		Action: "start",
+		Kind:   "pr",
+		Repo:   "rwcii/koinon",
+		PR:     1038,
+		Kinds:  []string{paneAlertPRChecksSettled},
+	}); err != nil {
+		t.Fatalf("pr start: %v", err)
+	}
+
+	head := strings.Repeat("c", 40)
+	snap := prSnapshot{
+		State:         "open",
+		HeadSHA:       head,
+		ChecksDigest:  "d0",
+		ChecksSummary: "in_progress=2",
+	}
+	f.s.monitor.fetchPR = func(_ context.Context, _ string, _ int) (prSnapshot, error) {
+		return snap, nil
+	}
+	// Baseline + first failure notified before context cycle.
+	f.s.githubMonitorStep(ctx)
+	snap = prSnapshot{
+		State:            "open",
+		HeadSHA:          head,
+		ChecksDigest:     "d1",
+		ChecksSummary:    "failure=1, in_progress=1",
+		ChecksHasFailure: true,
+	}
+	f.s.githubMonitorStep(ctx)
+
+	v, name, successor := setupWaitingPickupSuccessor(t, f, "synthetic-pr-settled-carry-successor")
+	if _, err := f.s.ContextCyclePickup(ctx, successor, "synthetic-epoch-2", v.ID, v.Revision, name, PickupResumeNextTurn, "restored"); err != nil {
+		t.Fatalf("ContextCyclePickup: %v", err)
+	}
+
+	got, err := f.s.MonitorManage(ctx, MonitorRequest{Caller: successor, Action: "list"})
+	if err != nil {
+		t.Fatalf("successor list: %v", err)
+	}
+	if len(got.PRs) != 1 || got.PRs[0].PR != 1038 || !slices.Equal(got.PRs[0].Kinds, []string{paneAlertPRChecksSettled}) {
+		t.Fatalf("PRs = %+v, want #1038 [pr_checks_settled]", got.PRs)
+	}
+
+	// Another failure on the same head while still running must stay deduplicated on the successor.
+	snap = prSnapshot{
+		State:            "open",
+		HeadSHA:          head,
+		ChecksDigest:     "d2",
+		ChecksSummary:    "failure=2, in_progress=1",
+		ChecksHasFailure: true,
+	}
+	f.s.githubMonitorStep(ctx)
+	inbox, err := f.s.ReadInbox(ctx, successor, 0, 20)
+	if err != nil {
+		t.Fatalf("successor inbox after second failure: %v", err)
+	}
+	for _, msg := range inbox.Messages {
+		if msg.SystemKind == paneAlertKind {
+			t.Fatalf("expected carried failure dedup flag to suppress second failure wake, got: %+v", inbox.Messages)
+		}
+	}
+
+	// All checks settle -> successor receives the single settled wake.
+	snap = prSnapshot{
+		State:            "open",
+		HeadSHA:          head,
+		ChecksDigest:     "d3",
+		ChecksSummary:    "failure=2, success=1",
+		ChecksHasFailure: true,
+		ChecksSettled:    true,
+	}
+	f.s.githubMonitorStep(ctx)
+	inbox, err = f.s.ReadInbox(ctx, successor, 0, 20)
+	if err != nil {
+		t.Fatalf("successor inbox after settled: %v", err)
+	}
+	foundSettled := false
+	for _, msg := range inbox.Messages {
+		if msg.SystemKind == paneAlertKind && strings.Contains(msg.Body, "PR update [pr_checks_settled] for rwcii/koinon#1038: checks settled for "+head) {
+			foundSettled = true
+			break
+		}
+	}
+	if !foundSettled {
+		t.Fatalf("expected carried pr_checks_settled subscription to deliver settled wake; messages=%+v", inbox.Messages)
+	}
+}
