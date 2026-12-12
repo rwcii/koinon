@@ -5,6 +5,10 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- Grok `permission_prompt` dialog detection (`grokDialog`) now accepts sparse strictly-increasing
+  numbered option rows bounded by the `:select` footer range (such as `1/5:select` with rows
+  `1, 3, 4, 5` when Grok shows `e edit pattern`), preventing missed auto-review prompt alerts
+  (#1045).
 - Team `permission_prompt` alerts now emit once per open prompt with a 5-minute reminder cooldown
   (keeping the fixed content-free alert line while deduplicating in memory), and `monitor` `team`
   `start` accepts optional per-member `member_kinds` (`--member-kinds MEMBER=K,...`) overrides

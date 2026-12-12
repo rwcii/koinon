@@ -593,23 +593,45 @@ func TestClassifyGrokPaneDetectsAutoReviewDialogs(t *testing.T) {
 		"  Ctrl+c:cancel  │  Esc:scrollback",
 	}, "\n")
 
+	sparseAutoReview5 := strings.Join([]string{
+		"  ┃  ›  Remove the temporary pickup report",
+		"  ┃  │ rm -f /tmp/pickup-report.txt",
+		"  ┃  e edit pattern",
+		"  ┃",
+		"  ┃  Auto-review blocked this action: Deleting the temp report was not requested by the user.  Ctrl+F to expand",
+		"  ┃",
+		"  ┃  1 (○) Always allow: rm -f /tmp/pickup-report.txt",
+		"  ┃  3 (●) Yes, proceed",
+		"  ┃  4 (○) No, reject (type to add feedback)",
+		"  ┃  5 (○) Never allow: rm -f",
+		"  ┃    (○) Yes, and don't ask again for anything (always-approve mode)",
+		"  ┃",
+		"",
+		"  1/5:select  │  Tab:next option  │  e:edit pattern  │  Ctrl+f:expand  │  Ctrl+c:cancel  │  Esc:scrollback",
+	}, "\n")
+
 	for name, tc := range map[string]struct {
 		raw      string
 		wantOpts []string
 		wantCmd  string
 	}{
-		"blocked-3-options":         {blocked3, []string{"2", "3"}, "gh pr comment 123"},
-		"cant-approve-4-options":    {cantApprove4, []string{"2", "3", "4"}, "git push -u origin feat/synthetic"},
-		"wrapped-80x24-5-options":   {wrapped80x24Menu5, []string{"1", "2", "3", "4", "5"}, "gh pr comment 456"},
-		"wrapped-permission-rule-3": {wrappedRulePrompt, []string{"2", "3"}, "Write timestamped handoff"},
+		"blocked-3-options":          {blocked3, []string{"2", "3"}, "gh pr comment 123"},
+		"cant-approve-4-options":     {cantApprove4, []string{"2", "3", "4"}, "git push -u origin feat/synthetic"},
+		"wrapped-80x24-5-options":    {wrapped80x24Menu5, []string{"1", "2", "3", "4", "5"}, "gh pr comment 456"},
+		"wrapped-permission-rule-3":  {wrappedRulePrompt, []string{"2", "3"}, "Write timestamped handoff"},
+		"sparse-auto-review-1-3-4-5": {sparseAutoReview5, []string{"1", "3", "4", "5"}, "rm -f /tmp/pickup-report.txt"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			dlg := grokDialog(readCodexScreen(tc.raw))
+			c := readCodexScreen(tc.raw)
+			dlg := grokDialog(c)
 			if dlg.dialog.Digest == "" {
 				t.Fatalf("grokDialog missed %s", name)
 			}
 			if strings.Join(dlg.dialog.Options, ",") != strings.Join(tc.wantOpts, ",") {
 				t.Fatalf("options = %v, want %v", dlg.dialog.Options, tc.wantOpts)
+			}
+			if got := grokNotReady(CycleTarget{}, c); got != "native_dialog" {
+				t.Fatalf("grokNotReady = %q, want native_dialog", got)
 			}
 			obs := classifyGrokPane(tc.raw)
 			if obs.permissionPrompt == "" || !strings.Contains(obs.permissionPrompt, tc.wantCmd) {
@@ -617,6 +639,34 @@ func TestClassifyGrokPaneDetectsAutoReviewDialogs(t *testing.T) {
 			}
 			if obs.limitDialog != "" || obs.unsentInput != "" {
 				t.Fatalf("unexpected secondary observation: %+v", obs)
+			}
+		})
+	}
+
+	// Non-increasing or duplicate numbered options must still be rejected.
+	for name, raw := range map[string]string{
+		"non-increasing": strings.Join([]string{
+			"  ┃  ›  Run command",
+			"  ┃  1 (○) First",
+			"  ┃  4 (●) Fourth",
+			"  ┃  3 (○) Third",
+			"  ┃  5 (○) Fifth",
+			"",
+			"  1/5:select  │  Ctrl+c:cancel",
+		}, "\n"),
+		"duplicate-number": strings.Join([]string{
+			"  ┃  ›  Run command",
+			"  ┃  1 (○) First",
+			"  ┃  3 (●) Third",
+			"  ┃  3 (○) Duplicate",
+			"  ┃  5 (○) Fifth",
+			"",
+			"  1/5:select  │  Ctrl+c:cancel",
+		}, "\n"),
+	} {
+		t.Run("reject-"+name, func(t *testing.T) {
+			if dlg := grokDialog(readCodexScreen(raw)); dlg.dialog.Digest != "" {
+				t.Fatalf("expected %s dialog to be rejected, got: %+v", name, dlg.dialog)
 			}
 		})
 	}

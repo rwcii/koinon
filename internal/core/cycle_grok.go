@@ -213,9 +213,13 @@ func grokDialog(c codexScreen) grokApproval {
 		}
 		lines = append(lines, line)
 	}
-	wantNumbered := hi - lo + 1
-	if len(options) != wantNumbered || options[0] != string(rune('0'+lo)) || options[len(options)-1] != string(rune('0'+hi)) || len(lines) <= optRows {
+	if len(options) < 2 || options[0] != string(rune('0'+lo)) || options[len(options)-1] != string(rune('0'+hi)) || len(lines) <= optRows {
 		return grokApproval{}
+	}
+	for i := 1; i < len(options); i++ {
+		if options[i] <= options[i-1] {
+			return grokApproval{}
+		}
 	}
 	sum := sha256.Sum256([]byte(strings.Join(lines, "\n")))
 	return grokApproval{dialog: CycleDialog{Lines: lines, Options: options, Digest: hex.EncodeToString(sum[:])}}
