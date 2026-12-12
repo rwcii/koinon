@@ -510,7 +510,8 @@ item. The board's title names its computer ("Decisions on COMPUTER"), and each c
 says "Answer REFERENCE, revision N, on COMPUTER" above buttons that name the card, so check
 both before you answer. The board's list does not refresh while the pointer is over a card or
 any part of a text selection is in it (PDR 007, Decision 2); a touch screen gets no pointer
-hold. The Markdown note is optional, except for **Provide feedback**, where it is your
+hold. Opening or closing a card's read-only detail sections does not pause refreshes, and their
+open or closed state is kept across refreshes unless a section's server default changes. The Markdown note is optional, except for **Provide feedback**, where it is your
 guidance. The buttons are disabled while the request runs, and
 the answer shows on the card. A card with a hidden command (one that fails the printable-ASCII
 rule) cannot be approved. The verdict applies to the revision

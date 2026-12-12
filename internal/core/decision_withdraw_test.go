@@ -317,7 +317,7 @@ func TestDecisionWithdrawalOnTheBoard(t *testing.T) {
 		t.Errorf("search row: %s", section)
 	}
 	section := lookupSection(t, get("/dashboard/decisions?ref=B-1"))
-	for _, want := range []string{"withdrawn by an agent", "<h4>Withdrawals (1, newest first)</h4>", "Withdrawn by " + peer.Name + " (claude) on revision 1",
+	for _, want := range []string{"withdrawn by an agent", "<summary>Withdrawals (1, newest first)</summary>", "Withdrawn by " + peer.Name + " (claude) on revision 1",
 		": answered in chat</li>", "Read only."} {
 		if !strings.Contains(section, want) {
 			t.Errorf("lookup: no %q in %s", want, section)

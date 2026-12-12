@@ -239,3 +239,5 @@ meter { width: 8em; }
 .kanban-meta dd { margin: 0; overflow-wrap: anywhere; }
 .team-docs { margin-top: 20px; }
 .team-doc-body { margin-top: 10px; max-width: 960px; }
+details.card-section { margin: 8px 0; padding: 4px 8px; border: 1px solid var(--line); border-radius: 4px; }
+details.card-section > summary { cursor: pointer; font-weight: 600; font-size: 13px; color: var(--muted); }

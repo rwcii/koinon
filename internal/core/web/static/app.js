@@ -14,6 +14,10 @@
   var lastApplied = list.dataset.reload ? 0 : Date.now();
   var connected = !list.dataset.reload, expired = false, pending = false;
   var failures = 0, nextRead = 0;
+  var detailDefaults = Object.create(null);
+  list.querySelectorAll("details[data-key]").forEach(function (d) {
+    detailDefaults[d.dataset.key] = d.open;
+  });
   function loadedIndex(f) {
     var first = -1;
     for (var i = f.options.length - 1; i >= 0; i--) {
@@ -101,7 +105,10 @@
           return;
         }
         if (list.dataset.reload) { window.location.reload(); return; }
-        var open = Array.prototype.map.call(list.querySelectorAll("details[open][data-key]"), function (d) { return d.dataset.key; });
+        var detailState = Object.create(null);
+        list.querySelectorAll("details[data-key]").forEach(function (d) {
+          detailState[d.dataset.key] = d.open;
+        });
         var kanban = list.querySelector(".kanban");
         var kanbanScroll = kanban ? kanban.scrollLeft : 0;
         list.innerHTML = html;
@@ -117,9 +124,18 @@
           heading.textContent = named.dataset.pageTitle;
           document.title = "Koinon · " + named.dataset.pageTitle;
         }
+        var nextDefaults = Object.create(null);
         list.querySelectorAll("details[data-key]").forEach(function (d) {
-          if (open.indexOf(d.dataset.key) >= 0) { d.open = true; }
+          var key = d.dataset.key;
+          var nextDefault = d.open;
+          nextDefaults[key] = nextDefault;
+          if (Object.prototype.hasOwnProperty.call(detailState, key) &&
+              Object.prototype.hasOwnProperty.call(detailDefaults, key) &&
+              detailDefaults[key] === nextDefault) {
+            d.open = detailState[key];
+          }
         });
+        detailDefaults = nextDefaults;
         lastApplied = Date.now();
         if (time) {
           time.dateTime = new Date(lastApplied).toISOString();
