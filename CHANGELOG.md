@@ -9,6 +9,10 @@ into a dated release section when promoted to `main`.
   `"Build anything"` placeholder (`\x1b[38;2;R;G;Bm` with neutral `R == G == B <= 128`, such as
   `78;78;78`) as an empty composer when no submit bar is shown, fixing stalled wakes on idle Grok
   panes (#1047).
+- Grok `permission_prompt` dialog detection (`grokDialog`) now accepts sparse strictly-increasing
+  numbered option rows bounded by the `:select` footer range (such as `1/5:select` with rows
+  `1, 3, 4, 5` when Grok shows `e edit pattern`), preventing missed auto-review prompt alerts
+  (#1045).
 - PR push monitor adds opt-in selectable kind `pr_checks_settled` (`--kinds pr_state,pr_checks_settled,pr_error`)
   that suppresses intermediate passing check-count ticks and emits at most one deduplicated wake per
   head on the first failing/errored check and one wake per settled check-run set (including on the

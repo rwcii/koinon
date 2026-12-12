@@ -1055,6 +1055,29 @@ A cycled agent resumes with its participant address, claims and handoff.
 - **Reason and scope:** Grok auto-review dialogs previously went undetected by the team
   monitor. Scope is `internal/core/cycle_grok.go`.
 
+**Grok sparse numbered option rows in auto-review dialogs (#1045).**
+
+- **Status:** In force.
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-12 16:45:04 UTC (decision board, revision 1).
+- **Context:** A live Grok Build 1.0.50 auto-review permission dialog (`Auto-review blocked this
+  action` with `e edit pattern`) showed footer `1/5:select` and numbered rows `1, 3, 4, 5`
+  (skipping `2`) plus one unnumbered always-approve row, causing `grokDialog`'s contiguous
+  `len(options) == hi - lo + 1` check to reject it and `classifyGrokPane` to miss the
+  `permission_prompt` alert. The options considered were validating strictly increasing numbered
+  options bounded by `lo..hi`, or counting unnumbered always-approve rows toward `hi - lo + 1`
+  (fragile because Grok adds or omits unnumbered rows independently of the numbered gap).
+- **Decision:** Robert Capps answered `"approved"` on 2026-12-12 16:45:04 UTC to replace the
+  contiguous `len(options) == hi - lo + 1` check in `grokDialog` with a strictly increasing range
+  check (`len(options) >= 2`, first equal to `lo`, last equal to `hi`, each subsequent option
+  number strictly greater than the previous one).
+- **Reason and scope:** Prevents missed Grok auto-review `permission_prompt` alerts while still
+  rejecting malformed, duplicate, non-increasing, or out-of-range option rows. Scope is
+  `internal/core/cycle_grok.go`, `internal/core/cycle_grok_test.go`,
+  `internal/core/pane_watch_test.go`, `PROTOCOL.md`, and `CHANGELOG.md`.
+- **Alternatives Considered:** Counting unnumbered always-approve rows toward `hi - lo + 1` was
+  declined because Grok adds or omits unnumbered rows independently of the numbered gap.
+
 **Grok wrapped dialog footer detection on narrow panes (#991 — agents' design).**
 
 - **Status and source:** In force. No maintainer decision found; agents' design for field bug
@@ -1172,4 +1195,5 @@ current practice. This record remains a draft.
 | 2026-12-11 | Decision 5: record Robert Capps's 2026-12-11 `"approved"` decision (board revision 1) and agents' design to retain a retired cycle requester's subscriptions while unfinished and carry active `team` (same repository) and `pr` push-monitor subscriptions and `member_idle` bounds to the proven successor during managed `ContextCyclePickup` (#1015) |
 | 2026-12-12 | Decision 5: record Robert Capps's 2026-12-11 board approvals and 2026-12-12 terminal decision (dropping prompt excerpts from inbox alerts) and agents' design for `permission_prompt` 5-minute reminder deduplication and per-member `member_kinds` overrides on `team` monitors (#1014) |
 | 2026-12-12 | Decision 5: record Robert Capps's 2026-12-12 07:52:44 UTC and 16:45:15 UTC `"approved"` decisions adding selectable PR monitor kind `pr_checks_settled` with same-head re-arming on late/re-run checks, and agents' design for first-poll actionable delivery and deduplication (#1038) |
+| 2026-12-12 | Decision 5: record Robert Capps's 2026-12-12 16:45:04 UTC `"approved"` decision (board revision 1) for `grokDialog` accepting strictly increasing sparse numbered options bounded by `lo..hi` (e.g. `1/5:select` with rows `1, 3, 4, 5`) so Grok auto-review prompts emit `permission_prompt` alerts (#1045) |
 | 2026-12-12 | Decision 1: record Robert Capps's 2026-12-12 17:45:18 UTC `"approved"` decision extending Grok Build `"Build anything"` idle placeholder recognition from SGR-2 dim to include muted neutral 24-bit truecolor gray (`38;2;R;G;B` with `R == G == B <= 128`) (#1047) |
