@@ -180,6 +180,23 @@ has nothing to say. Card form at the write:
   cards is in Decision 4 (#805). It is the agents' design, not part of this decision.
 - **Review when:** agents leave notes unanswered and cards drift again.
 
+Dashboard card progressive disclosure (#1048):
+- **Status:** In force.
+- **Decided by:** Robert Capps, 2026-12-12 17:42:41 UTC, on the decision board (`"approved"`).
+- **Context:** On dense decision cards, expanding `Context`, `Earlier approved recommendations`,
+  `Agent text`, `Withdrawals`, and `Recipients` inline before or around the action buttons buried
+  `Recommendation` and made cards hard to scan and action. The question was how to keep every
+  section accessible on the card without hiding the recommendation.
+- **Decision:** Robert Capps answered `"approved"` on 2026-12-12 17:42:41 UTC to the proposal
+  to show `Recommendation` and `Commands` first (after the one-line `Where`, `Changes`, and
+  `Review` metadata) in `internal/core/web/decisions.html` and wrap secondary sections
+  (`Context`, `Earlier approved recommendations`, `Agent text`, `Withdrawals`, and populated
+  `Recipients`) in `<details>` disclosures with `data-key` persistence across live refreshes.
+  An empty `Recipients` warning stays inline.
+- **Reason and scope:** Surfaces the recommendation and action controls immediately on desktop
+  and phone while keeping all supporting context one click away. Applies to
+  `internal/core/web/decisions.html` and `internal/core/web/static/app.css`.
+
 Fix loop and On track:
 - **Decided by:** Robert Capps, 2026-11-09, on the decision board, "approved", with no note.
 - **Context:** Robert Capps: "I see claude consistently get stuck in an infinite fix loop." Many
@@ -589,3 +606,4 @@ blocks, which the maintainer copies into a terminal, hold printable ASCII only. 
 | 2026-12-08 | Decision 5: a complete review on create is refused. A review-only edit that is not complete is refused. A get over the link omits `changes` and `review` |
 | 2026-12-08 | Decision 5: a complete review changes no other field. An order or recipient edit leaves a stored review. A review-only edit queues no remote changed notice. The dashboard verdict form sends the review it showed. The signed digest's field list is unchanged |
 | 2026-12-08 | Decision 5: the review-write refusals and the dashboard review check are agents' design. A later session of the author's participant is that author |
+| 2026-12-12 | Decision 1: record Robert Capps's 2026-12-12 17:42:41 UTC `"approved"` decision placing `Recommendation` and `Commands` first on dashboard decision cards and wrapping secondary sections (`Context`, `Prior`, `AgentText`, `Withdrawals`, populated `Recipients`) in `<details>` progressive disclosures (#1048) |

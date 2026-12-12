@@ -1000,6 +1000,47 @@ func TestDecisionBoardShowsChangesReviewAndPrior(t *testing.T) {
 	}
 }
 
+func TestDecisionBoardProgressiveDisclosure(t *testing.T) {
+	parallelTest(t)
+	d, root := startTestDaemon(t)
+	client := newActionClient(t, d, root)
+	peer := join(t, d.store, "claude", "synthetic-disclosure", "")
+	key := Key{"claude", peer.ID}
+	cmds := []string{"echo hi"}
+	recips := []string{peer.Name}
+	mustCreate(t, d.store, key, "DISC-1", DecisionFields{
+		Title:          ptr("Disclosure test"),
+		Kind:           ptr("decision"),
+		Context:        ptr("- Fact one."),
+		Recommendation: ptr("Do the thing."),
+		AgentText:      ptr("Extra notes."),
+		Commands:       &cmds,
+		Recipients:     &recips,
+	})
+	mustCreate(t, d.store, key, "NORECIP-1", DecisionFields{
+		Title:          ptr("No recipients"),
+		Kind:           ptr("decision"),
+		Context:        ptr("- Fact two."),
+		Recommendation: ptr("Warn inline."),
+		Recipients:     &[]string{},
+	})
+	body := dashboardDo(t, d, "GET", "/dashboard/decisions", client.cookie, nil, nil).body
+	card := cardOf(t, body, "DISC-1")
+	recAt := strings.Index(card, "<h4>Recommendation</h4>")
+	cmdAt := strings.Index(card, "<h4>Commands</h4>")
+	ctxAt := strings.Index(card, `<details class="card-section" data-key="context DISC-1"><summary>Context</summary>`)
+	agentAt := strings.Index(card, `<details class="card-section" data-key="agent-text DISC-1"><summary>Agent text</summary>`)
+	recipAt := strings.Index(card, `<details class="card-section" data-key="recipients DISC-1"><summary>Recipients (1)</summary>`)
+	if recAt < 0 || cmdAt < 0 || ctxAt < 0 || agentAt < 0 || recipAt < 0 ||
+		!(recAt < cmdAt && cmdAt < ctxAt && ctxAt < agentAt && agentAt < recipAt) {
+		t.Fatalf("unexpected section order rec=%d cmd=%d ctx=%d agent=%d recip=%d\n%s", recAt, cmdAt, ctxAt, agentAt, recipAt, card)
+	}
+	noRecip := cardOf(t, body, "NORECIP-1")
+	if !strings.Contains(noRecip, `<p class="refused">No recipients named.</p>`) || strings.Contains(noRecip, `data-key="recipients NORECIP-1"`) {
+		t.Fatalf("missing recipients warning must stay inline: %s", noRecip)
+	}
+}
+
 func TestDashboardVerdictBindsShownReview(t *testing.T) {
 	parallelTest(t)
 	d, root := startTestDaemon(t)

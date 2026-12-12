@@ -5,6 +5,11 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- Dashboard decision cards (`/dashboard/decisions`) now display `Recommendation` and `Commands`
+  first (after `Where`, `Changes`, and `Review`) and wrap secondary sections (`Context`,
+  `Earlier approved recommendations`, `Agent text`, `Withdrawals`, and populated `Recipients`) in
+  `<details class="card-section" data-key="...">` progressive disclosures whose open state
+  persists across live refreshes (#1048).
 - Grok `permission_prompt` dialog detection (`grokDialog`) now accepts sparse strictly-increasing
   numbered option rows bounded by the `:select` footer range (such as `1/5:select` with rows
   `1, 3, 4, 5` when Grok shows `e edit pattern`), preventing missed auto-review prompt alerts
