@@ -26,7 +26,7 @@ const (
 		"An exact destination lease adds @DESTINATION_SHA: OWNER/REPO:refs/heads/BRANCH@DESTINATION_SHA."
 	CardContextForm = "On a decision card, at most 2500 characters: a short list of facts. Each item has one " +
 		"fact, its source (a file and line, a record, a pull request or a report) and the date you checked it. " +
-		"Aim under 1200 chars, <=300/bullet; 2500 is a ceiling, not a target. " +
+		"Aim for under 1200 characters and 300 per bullet; 2500 is a ceiling. " +
 		"When the card changes an earlier direction of the maintainer, the first item names that direction and " +
 		"what changes. Quote the maintainer only from the maintainer's own words."
 	CardRecommendationForm = "On a decision card, at most 3000 characters, and one recommendation, not a menu of " +
@@ -53,7 +53,7 @@ const (
 		"maintainer does not take it. Then each open point with how to handle it. A recommendation that drops or " +
 		"defers a goal that the maintainer set says so in its heading, and names it as a limit in Fast or " +
 		"complete. ASD-STE100 applies to the sentences: short active sentences, one idea each, and common words. " +
-		"Aim under 1500 chars, <=300/block; 3000 is a ceiling, not a target."
+		"Aim for under 1500 characters and 300 per block; 3000 is a ceiling."
 	// CardRecipientsNote is the form note for a decision or task card that names no recipient
 	// and did not ask for none: its verdict reaches only its author (#537), and the board shows
 	// no agent for it (#805).

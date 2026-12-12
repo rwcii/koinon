@@ -186,15 +186,22 @@ has nothing to say. Card form at the write:
 Card density and soft-target advisory notes (#1048):
 - **Decided by:** Robert Capps, 2026-12-12, in terminal direction (17:33–17:35 UTC) and on the
   decision board (17:42:41 UTC, `"approved"`).
-- **Context:** Decision cards had grown dense and long with run-together paragraphs rather than
-  scannable ASD-STE100 bullets, because authors treated the 2500/3000-character ceilings as targets.
-  Robert Capps directed: "it's good to have large maximums, but there's no need to fill it up."
-  The alternative—lowering the hard ceilings—was rejected because rare complex cards still need
-  the larger maximums.
-- **Decision:** Keep the 2500-character context and 3000-character recommendation ceilings; add
-  non-refusing advisory `form_notes` for soft targets (1200 context / 1500 recommendation) and
-  dense non-fenced blocks (>300 characters), and reflect that guidance in the write field text,
-  `koinon guide`, and the `card` skill.
+- **Context:** Robert Capps reported that recent decision cards had become "dense, and super
+  long. not asd-ste100, not easily understood or actioned. lots of dense run together paragraphs"
+  and directed: "it's good to have large maximums, but there's no need to fill it up." The
+  question was how to curb dense, ceiling-filling cards without lowering the 2500/3000-character
+  maximums. The two options were: (1) keep the 2500/3000-character ceilings and add non-refusing
+  advisory `form_notes` for dense paragraphs and soft length targets, or (2) lower the hard
+  ceilings. Robert Capps's terminal direction ruled out lowering the hard ceilings and his board
+  approval selected option (1).
+- **Decision:** Keep the 2500-character context and 3000-character recommendation ceilings, and
+  add non-refusing advisory `form_notes` for soft length targets and dense blocks, with matching
+  guidance in the write field text, `koinon guide`, and the `card` skill. The specific advisory
+  thresholds (`1200` context characters, `1500` recommendation characters, and `300` characters
+  per non-fenced paragraph or list item) are the agents' design approved on the board ("Keep the
+  2500/3000-rune ceilings in `internal/core/decision_form.go`. Add non-refusing advisory
+  `form_notes` for dense run-together paragraphs (>300 runes on one line/paragraph) and soft
+  target lengths (>1200 context / >1500 recommendation).").
 - **Reason and scope:** Guides agents toward short, active ASD-STE100 bullets at write time
   without blocking legitimate complex cards. Applies to `decision` cards in `CardFormNotes`.
 
