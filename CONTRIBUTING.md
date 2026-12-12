@@ -31,7 +31,11 @@ In short:
   conversations, a passing `decision-citations` check and `success` commit statuses named
   `peer-review` and `refusal-review` on the head commit, which the reviewer records with each
   sign-off (WDR 004, Decision 3; WDR 003, Decision 3; WDR 001, Decision 6).
-- Before a pull request into `develop` opens, its author runs the `preflight` skill: five lenses
+- Multi-layer deliverables are split into small, single-layer pull requests rather than one
+  cross-cutting branch (WDR 007, Decision 1). Before a pull request into `develop` opens, its
+  author runs the five-point pre-preflight self-audit (wiring, `PROTOCOL.md`, `CHANGELOG.md`,
+  PDR/WDR attribution, portable skill opt-in; WDR 007, Decision 2) and then runs the `preflight`
+  skill: five lenses
   (security, code, standards, refusal, wording) with `scripts/preflight-run.sh`. The command
   records the head and reuses completed lenses for matching review content. After the PR opens,
   `scripts/preflight-publish.sh PR` verifies the evidence and posts the `preflight` status on
@@ -70,6 +74,7 @@ git commit -S -s -m "Add a concise description"
 gh pr list --base develop --state open   # one open pull request at a time
 git fetch origin && git merge --no-edit origin/develop
 go test -race -timeout 30m ./...
+# Self-audit: wiring, PROTOCOL.md, CHANGELOG.md, PDR/WDR attribution, portable skill opt-in (WDR 007)
 scripts/preflight-run.sh                   # the preflight lenses
 git push -u origin feature/my-change
 gh pr create --base develop

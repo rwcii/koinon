@@ -12,6 +12,14 @@ into a dated release section when promoted to `main`.
   in `<details class="card-section" data-key="...">` progressive disclosures whose open state
   persists across live refreshes; `Recipients` opens by default when any recipient is unresolved,
   and an empty-recipients warning stays inline (#1048).
+- Contributor workflow records WDR 007 adopting small single-layer pull requests for multi-layer
+  deliverables and a five-point pre-preflight self-audit (wiring, `PROTOCOL.md`, `CHANGELOG.md`,
+  PDR/WDR attribution, and portable skill opt-in) before `scripts/preflight-run.sh` (updating
+  `CONTRIBUTING.md` and `.koinon/skills/preflight.md`).
+- Grok idle detection (`grokIdle`) and post-Enter submit confirmation (`wakeGrok`) now recognize
+  Grok Build 1.0.50's 24-bit truecolor dark-gray `"Build anything"` placeholder (`\x1b[38;2;R;G;Bm`
+  with neutral `R == G == B <= 128`, such as `78;78;78`) as an empty composer when no submit bar is
+  shown, fixing stalled wakes and post-Enter confirmation on idle Grok panes (#1047).
 - Decision-card authoring (`CardFormNotes`, tool field text, `koinon guide`, and the `card` skill)
   keeps the 2500/3000-character ceilings while adding non-refusing advisory `form_notes` when
   `context` exceeds 1200 characters, `recommendation` exceeds 1500 characters, or any non-fenced

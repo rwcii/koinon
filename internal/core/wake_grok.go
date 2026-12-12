@@ -367,13 +367,28 @@ func isKoinonWakeNoticeText(s string) bool {
 }
 
 type grokSGRState struct {
-	dim     bool
-	italic  bool
-	gray244 bool
+	dim       bool
+	italic    bool
+	gray244   bool
+	mutedGray bool
 }
 
 func (st grokSGRState) placeholderStyled() bool {
 	return st.dim || (st.italic && st.gray244)
+}
+
+func (st grokSGRState) buildPlaceholderStyled() bool {
+	return st.dim || st.mutedGray
+}
+
+func grokTruecolorMutedGray(rStr, gStr, bStr string) bool {
+	r, err1 := strconv.Atoi(rStr)
+	g, err2 := strconv.Atoi(gStr)
+	b, err3 := strconv.Atoi(bStr)
+	if err1 != nil || err2 != nil || err3 != nil {
+		return false
+	}
+	return r >= 0 && r <= 128 && r == g && g == b
 }
 
 func grokSGRUpdate(params string, st grokSGRState) grokSGRState {
@@ -392,8 +407,10 @@ func grokSGRUpdate(params string, st grokSGRState) grokSGRState {
 			st.italic = false
 		case "39", "30", "31", "32", "33", "34", "35", "36", "37", "90", "91", "92", "93", "94", "95", "96", "97":
 			st.gray244 = false
+			st.mutedGray = false
 		case "38":
 			st.gray244 = false
+			st.mutedGray = false
 			if i+1 < len(fields) {
 				switch fields[i+1] {
 				case "5":
@@ -402,6 +419,9 @@ func grokSGRUpdate(params string, st grokSGRState) grokSGRState {
 					}
 					i += 2
 				case "2":
+					if i+4 < len(fields) && grokTruecolorMutedGray(fields[i+2], fields[i+3], fields[i+4]) {
+						st.mutedGray = true
+					}
 					i += 4
 				}
 			}
@@ -440,7 +460,7 @@ func grokSgrText(line string) (text string, nonDim, nonGhostStyled bool) {
 		}
 		b.WriteString(line[i : i+size])
 		if !unicode.IsSpace(r) {
-			if !st.dim {
+			if !st.buildPlaceholderStyled() {
 				nonDim = true
 			}
 			if !st.placeholderStyled() {

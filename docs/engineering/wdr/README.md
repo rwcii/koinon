@@ -20,3 +20,4 @@ how the team and its agents work — is a WDR.
 | 004    | [Publication and Verification](004-publication-and-verification.md) | Draft |
 | 005    | [Private Handoffs and Continuity](005-private-handoffs-and-continuity.md) | Draft |
 | 006    | [Native Integration Evidence](006-native-integration-evidence.md) | Draft |
+| 007    | [Small Single-Layer Pull Requests and Pre-Preflight Self-Audit](007-small-prs-and-self-audit.md) | Accepted |
