@@ -4388,14 +4388,11 @@ unavailable. Private diagnostics exclude raw credentials and message bodies.
 - Alert messages are inserted into the subscriber's inbox with `sender_family: "koinon"` and
   `system_kind: "pane_alert"`, reusing the content-free wake pipeline. Usage-limit and composer
   notices carry fixed text identifying the member and pane without pane excerpts or deduplication
-  digests in the inbox. `permission_prompt` notices emit once when a prompt opens (digested on
-  the extracted dialog window without display truncation), suppress duplicates while the same prompt stays open,
-  send at most one reminder every 5 minutes, and—when captured from a live pane—include
-  sanitized, `> `-quoted untrusted prompt text (up to 8 lines / 400 runes, with `> ... [truncated]`
-  at the bottom when cut by display bounds or a collapse hint); when any credential indicator is
-  detected (best-effort for unlabeled opaque secrets), when the extracted window's start was clipped,
-  or when only dialog chrome remains, the alert falls back to the fixed placeholder
-  `"Check the member's live permission prompt."` (legacy hook-only excerpts stay private; #1014). PR notices use a PR-specific header
+  digests in the inbox. `permission_prompt` notices emit once when a prompt opens (digested in
+  memory on the normalized dialog text with volatile timer lines stripped), suppress duplicates
+  while the same prompt stays open, send at most one reminder every 5 minutes, and carry fixed text
+  `"Check the member's live permission prompt."` (no pane excerpts or hook excerpts enter the inbox;
+  #1014). PR notices use a PR-specific header
   and fixed aggregate check statuses (check names stay out of inbox notices). Alert kinds:
   `permission_prompt`, `limit_or_model_dialog`, `unsent_input`, `unchanged_output`, `member_idle`,
   `context_limit`, `pr_state`, `pr_checks`, and `pr_error` (one deduplicated notice per PR

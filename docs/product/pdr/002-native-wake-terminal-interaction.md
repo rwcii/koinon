@@ -722,107 +722,51 @@ A cycled agent resumes with its participant address, claims and handoff.
      coordinator reports the error that start returns. A persistently unreadable saved row
      stays unchanged, and start returns that restore error instead of replacing the row.
 - **Reason and scope:** Push wakes eliminate recurring model-wake token burn from timed
-  polling loops while keeping terminal wakes content-free (and keeping usage-limit, composer,
-  and legacy hook-only prompt excerpts out of inboxes; amended by `#1014` to include
-  sanitized, credential-withheld, bounded prompt excerpts in captured `permission_prompt`
-  inbox notices); keeping the coordinator out of
+  polling loops while keeping terminal wakes and pane-alert inboxes content-free (keeping pane
+  excerpts and legacy hook-only excerpts out of inboxes); keeping the coordinator out of
   re-checking pairs' work avoids duplicate token spend and noisy wake loops. For the 2026-12-04 20:58:00 UTC scope approval: “You said that
   every agent monitor must be a push wake, so that agents do not make timed wakes. Without
   these three, coordinators keep timed checks for PR, idle and context state.” Scope is
   Koinon's monitor API, daemon watcher, Claude Notification hook, and
   `agents/skills/coordinate/SKILL.md`.
 
-**Permission-prompt deduplication, bounded prompt excerpts, and per-member alert kinds (#1014).**
+**Permission-prompt deduplication and per-member alert kinds (#1014).**
 
 - **Status:** In force.
 - **Decided by:** Robert Capps.
-- **Date:** 2026-12-11 (decision board: initial scope revision 1; fix-round-2 revision 5;
-  fix-round-3 revision 7; fix-round-4 revision 3).
+- **Date:** 2026-12-11 (decision board: initial scope revision 1, fix-round-2 revision 5,
+  fix-round-3 revision 7, fix-round-4 revision 3) and 2026-12-12 (direct terminal decision
+  dropping prompt excerpts from inbox alerts).
 - **Context:** Team `permission_prompt` alerts repeated roughly every 5 seconds while the same
-  prompt stayed open, carried only fixed text (under the earlier `#892` rule that kept prompt
-  content out of inboxes, forcing coordinators to capture the member's tmux pane just to
-  inspect the command), and applied one uniform `kinds` filter across all watched members
-  (`#1014`). Initial options were shipping all three improvements together on
-  `monitor.go`/`pane_watch.go`, or splitting them into three separate PRs. In fix round 2
-  (revision 5), options for closing dedup/alias/redaction gaps were fixing in-memory raw
-  dedup hashing, volatile timer stripping, symmetric alias lookup, and regex redaction in place,
-  or dropping excerpts. After regex-based redaction repeated leak findings across preflight runs
-  on wrapped and alternate credential formats and shared dialog-parser edits affected
-  managed-cycle digests, fix-round-3 (revision 7) options were replacing regex redaction with
-  fail-closed withholding to the fixed placeholder on credential indicators plus alert-only
-  extraction in `pane_watch.go`, or using the fixed placeholder for all `permission_prompt`
-  alerts (dropping part 2 of `#1014`). In fix round 4 (revision 3), options for closing the
-  remaining keyword/tool-flag, clipped-start window, recorded-fixture, and wording gaps were
-  tightening the fail-closed gate (including failing closed whenever `startClipped` is true) and
-  aligning with recorded `.ansi` fixtures, or dropping prompt excerpts for all alerts.
-- **Decision:** `"approved"` (with no note) across all four cards:
-  1. Initial scope (revision 1): ship all three `#1014` improvements together — deduplicate open
-     `permission_prompt` alerts with a 5-minute reminder cooldown, include sanitized, bounded
-     prompt command and approval-check reason text (with truncation markers when cut) in the
-     private inbox alert body (amending `#892`'s fixed-text-only rule for captured
-     `permission_prompt` dialogs), and allow per-member alert `kinds` overrides on `team`
-     subscriptions.
-  2. Fix round 2 (revision 5): hash the unredacted extracted dialog window in memory for
-     deduplication, strip volatile spinner/elapsed-timer lines, and perform symmetric alias
-     lookup on `member_kinds`; revision 5's regex redaction was superseded by revision 7.
-  3. Fix round 3 (revision 7): replace regex redaction with fail-closed credential withholding
-     to the fixed placeholder on credential indicators (with residual best-effort limit for
-     unlabeled opaque secrets), alert-only extraction in `pane_watch.go` (leaving shared
-     `dialogOf`, `codexDialog`, and `CycleDialog` untouched), and `sess.HoldsAddress`
-     enforcement on `member_kinds` alias matching.
-  4. Fix round 4 (revision 3): add segmented `pass`/`pwd` keywords, `\` continuation and
-     combined tool-flag scanning (without stopping at URL `&`), fail closed to the fixed
-     placeholder whenever `startClipped` is true (including Grok `start == -1` top-of-screen
-     clip) while deduplicating on the extracted dialog window (noting that prompts differing
-     only above the 8-row window share a digest until the 5-minute reminder unless a distinct
-     hook event or sampled dialog close occurs), match recorded `.ansi` fixtures (`Ctrl-F`,
-     indented Codex heading, `▔` Claude border), run `isLimitOrModelDialog` on `dialogOf`
-     before trimming, and never quote internal `native_dialog`.
-- **Reason and scope:** Eliminates 5-second permission-prompt alert storms, gives coordinators
-  safe triage context for ordinary commands without partial-redaction leaks while keeping full
-  live pane capture required before approving, and lets coordinators watch different alert kinds
-  per teammate. Scope is `permission_prompt` deduplication/formatting and `team` monitor
-  `member_kinds`; shared managed-cycle dialog parsers are unchanged, legacy hook-only excerpts
-  remain private, and terminal wakes remain content-free (ADR 001 Decision 3).
+  prompt stayed open, carried only fixed text, and applied one uniform `kinds` filter across all
+  watched members (`#1014`). Initial board cards approved shipping all three improvements together
+  (5-minute deduplication, bounded prompt excerpts, and per-member `member_kinds`) and attempted
+  four fix rounds to keep credentials out of inbox excerpts via regex redaction and fail-closed
+  credential-flag denylists. After round 4 failed security and code review on additional CLI
+  password flags (`docker login -p`, `az login -p`, `zip -P`, etc.), the question on 2026-12-12
+  was whether to drop prompt excerpts from `permission_prompt` inbox alerts and ship the 5-minute
+  dedup and `member_kinds` with fixed-text alerts (Option 1), or switch to a narrow command
+  allowlist (Option 2).
+- **Decision:** On 2026-12-11 (decision board), Robert Capps `"approved"` 5-minute open-prompt
+  deduplication and per-member `member_kinds` overrides on `team` subscriptions (along with
+  in-memory normalized dedup hashing, volatile timer stripping, symmetric alias lookup, and
+  `sess.HoldsAddress` enforcement). On 2026-12-12 (terminal), Robert Capps rejected copying raw
+  terminal text into inboxes (*"this sounds like a bad design at the core"*) and approved Option 1
+  (*"yes"*) to strip prompt-preview excerpts from `#1014`, keeping `permission_prompt` alerts
+  fixed-text (`"Check the member's live permission prompt."`) while shipping 5-minute
+  deduplication and `member_kinds`.
+- **Reason and scope:** Eliminates 5-second permission-prompt alert storms and lets coordinators
+  select different alert kinds per teammate without exposing terminal text or relying on an
+  incomplete credential-flag denylist (coordinators still capture the live pane before approving).
+  Scope is `permission_prompt` deduplication and `team` monitor `member_kinds`; shared
+  managed-cycle dialog parsers are unchanged, inbox alerts and terminal wakes remain content-free
+  (ADR 001 Decision 3).
 - **Agents' design (#1014):**
-  - *Alert-only extraction and truncation:* `extractClaudeAlertLines` and
-    `extractCodexAlertLines` in `pane_watch.go` extract alert excerpts without modifying shared
-    `dialogOf`, `codexDialog`, or `CycleDialog` (so managed-cycle `Dialog`/`Choose` and
-    dashboard approval digests stay unchanged). Claude alert extraction anchors to the last
-    contiguous numbered option block and trims only above a flush-left full-width border rule
-    (`─`, `━`, `═`, or `▔`); Codex alert extraction trims above a `"Would you like to run…"`
-    heading (flush-left or indented); Grok checks whether the `┃`-bordered dialog reaches row 0
-    (`start == -1`). All three report `startClipped` directly when earlier dialog rows may be
-    missing above the extracted window.
-    `extractPermissionPromptText` strips ANSI escapes, `unicode.IsControl` and `unicode.Cf`
-    characters, box-drawing prefixes, volatile spinner/elapsed-timer status rows (e.g.
-    `Running… (12s)`), and trailing dialog option/footer rows structurally from the bottom
-    (stopping immediately after the dialog question row `Do you want to proceed?` /
-    `Run this command?` so command lines above are never removed, while stripping `agy`
-    `4. No, cancel`, Codex MCP `enter to submit | esc to cancel` / `2. Cancel`, and `grok`
-    `1 (●)`–`4 (○)` rows), plus whole-line collapse indicators (`… Ctrl+F/Ctrl-F to expand`,
-    `… N more rows/lines`, anchored so command lines are never dropped). Internal `native_dialog`
-    markers never emit quoted text. Extracted lines are framed as `> `-quoted untrusted pane text
-    bounded to 8 lines and 400 runes, appending `> ... [truncated]` when cut by display bounds or
-    a whole-line collapse indicator.
-  - *Fail-closed credential withholding:* `promptMayContainCredential` fails closed whenever
-    `startClipped` is true, and scans the raw excerpt, its `\`-continuation-joined form, and its
-    newline-stripped form (catching UI-wrapped tokens/headers) for credential keywords
-    (`password`/`passwd`/`passphrase`, segmented `_PASS`/`--pass`/`pass:`/`_PWD`/`--pwd`,
-    `secret`/`token`/`api_key`/`access_key`/`private_key`/`cred`/`cookie`/`bearer`/`authorization`/
-    `x-api-key`/`sshpass`/`private key`, standalone/segmented `auth` excluding `--author`), tool
-    credential flags (`curl -u`/`--user` including combined short flags like `-sSu`, `mysql -p`,
-    `redis-cli -a`, without stopping at URL `&`), URL userinfo (`://...@`), and
-    `credentialFormats` vendor token shapes. When any indicator matches or `startClipped` is true,
-    the alert fails closed to the fixed placeholder `"Check the member's live permission prompt."`
-    instead of partial redaction while deduplicating in memory on the extracted dialog window.
-    Residual limit: indicator-based withholding is best-effort for unlabeled opaque secrets with
-    no keyword or
-    vendor token shape.
   - *Deduplication:* `deliverPaneAlert` computes the in-memory `permission_prompt` dedup digest
-    from the extracted dialog window (without display truncation, with volatile timer rows removed), suppresses
-    duplicates while the same prompt stays open, emits at most one reminder every 5 minutes
-    (`permissionPromptReminderWindow`), and alerts immediately on a genuinely new prompt
+    from the normalized dialog text (`normalizePermissionPromptForDedup`, stripping ANSI escapes,
+    control characters, and volatile spinner/elapsed-timer status rows such as `Running… (12s)`),
+    suppresses duplicates while the same prompt stays open, emits at most one reminder every
+    5 minutes (`permissionPromptReminderWindow`), and alerts immediately on a genuinely new prompt
     (including a new hook `event_id` or a prompt replacement without a sampled close).
     Hook-only alerts without an `event_id` keep the 10-second expiry so pane-less legacy hooks
     are not suppressed.
@@ -1025,7 +969,6 @@ A cycled agent resumes with its participant address, claims and handoff.
   this action on its own`) with `L/H:select` footers (`2/3`, `2/4`), omitting the unnumbered
   always-approve row from numbered `options` because Grok displays it without a digit, so the
   pane watcher raises `permission_prompt` alerts to subscribed team monitors (fixed-text in
-  `#954`; amended by `#1014` to include credential-withheld, bounded prompt excerpts in
   `formatPaneAlertBody`, PROTOCOL.md).
 - **Reason and scope:** Grok auto-review dialogs previously went undetected by the team
   monitor. Scope is `internal/core/cycle_grok.go`.
@@ -1145,4 +1088,4 @@ current practice. This record remains a draft.
 | 2026-12-09 | Decision 5: record Robert Capps's 2026-12-08 terminal direction (relayed in #980) that coordinators manage all peer permission prompts, and agents' design for actively rejecting unauthorized prompts with read-back and refusal verification (`agents/skills/coordinate/SKILL.md`) |
 | 2026-12-09 | Decision 1: record agents' design for Codex 0.174.0+ flush-left horizontal U+2500 `─` composer border rules (requiring a flush-left top rule directly above `›` before treating a flush-left bottom rule as a footer separator; #976, part of #1000) |
 | 2026-12-11 | Decision 5: record Robert Capps's 2026-12-11 `"approved"` decision (board revision 1) and agents' design to retain a retired cycle requester's subscriptions while unfinished and carry active `team` (same repository) and `pr` push-monitor subscriptions and `member_idle` bounds to the proven successor during managed `ContextCyclePickup` (#1015) |
-| 2026-12-11 | Decision 5: record Robert Capps's 2026-12-11 `"approved"` decisions (board revisions 1, 5, and 7) and agents' design for `permission_prompt` 5-minute reminder deduplication, sanitized bounded untrusted prompt excerpts with fail-closed credential withholding and alert-only extraction, and per-member `member_kinds` overrides on `team` monitors (#1014) |
+| 2026-12-12 | Decision 5: record Robert Capps's 2026-12-11 board approvals and 2026-12-12 terminal decision (dropping prompt excerpts from inbox alerts) and agents' design for `permission_prompt` 5-minute reminder deduplication and per-member `member_kinds` overrides on `team` monitors (#1014) |

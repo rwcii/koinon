@@ -943,11 +943,8 @@ cycle summary), run `koinon cycle-orient --as FAMILY:ID` or call MCP `context_cy
   team alerts over proven panes (Claude hook-first with host-side pane fallback;
   usage-limit and composer notices carry fixed text with no pane excerpts or digests,
   `permission_prompt` notices emit once per open prompt with a 5-minute reminder cooldown and
-  include sanitized, `> `-quoted bounded untrusted prompt text (`> ... [truncated]` at the bottom
-  when cut by display bounds or a collapse hint, falling back fail-closed to
-  `"Check the member's live permission prompt."` when a credential indicator is detected or when
-  the extracted window's start was clipped; best-effort for unlabeled opaque secrets; legacy
-  hook-only excerpts stay private), and
+  carry fixed text `"Check the member's live permission prompt."` (no pane excerpts or hook
+  excerpts enter the inbox), and
   alerts name the member's repository as `, repo NAME`)
   or to host-side GitHub PR state, head, and aggregate CI check changes (PR notices use a
   PR-specific header and fixed aggregate check statuses with check names omitted and lazy

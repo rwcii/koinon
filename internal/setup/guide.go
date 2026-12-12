@@ -330,9 +330,8 @@ while fresh and for the current published name.
   start with no members watches sessions in your repo sharing your launch ID. Name peer names or
   participant addresses across repos on this computer; a known unheld participant address is
   accepted and followed once held. Subscribe by participant address so monitoring follows
-  successors across /clear and restarts. Alerts name the member's repo; permission_prompt alerts
-  deduplicate per open prompt (5m reminder) and include bounded prompt text while wakes stay
-  content-free. A held address is stored as that address (only for its current repo); a session
+  successors across /clear and restarts. Alerts stay content-free and name the member's repo;
+  permission_prompt alerts deduplicate per open prompt with a 5-minute reminder cooldown. A held address is stored as that address (only for its current repo); a session
   without one is stored by peer name and session key (not followed if reused).
   member_idle, context_limit, permission prompts, usage-limit dialogs, unsent input, and
   unchanged busy output go only to subscribers that stored the member and selected that alert

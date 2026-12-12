@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -25,11 +24,11 @@ func TestPermissionPromptDedupAndFiveMinuteReminder(t *testing.T) {
 	if len(alerts) != 1 {
 		t.Fatalf("got %d alerts, want 1: %+v", len(alerts), alerts)
 	}
-	if !strings.Contains(alerts[0].Body, "go test ./internal/core") || !strings.Contains(alerts[0].Body, "Auto-review can't approve this action on its own.") {
-		t.Fatalf("expected bounded command and reason in alert body, got: %q", alerts[0].Body)
+	if !strings.HasSuffix(alerts[0].Body, "\nCheck the member's live permission prompt.") {
+		t.Fatalf("expected fixed-text permission_prompt body, got: %q", alerts[0].Body)
 	}
-	if strings.Contains(alerts[0].Body, "Yes, proceed") || strings.Contains(alerts[0].Body, "2/3:select") {
-		t.Fatalf("expected menu chrome stripped from alert body, got: %q", alerts[0].Body)
+	if strings.Contains(alerts[0].Body, "go test ./internal/core") || strings.Contains(alerts[0].Body, "Auto-review") {
+		t.Fatalf("pane text must not leak into permission_prompt inbox alert: %q", alerts[0].Body)
 	}
 
 	// Polling repeatedly below 5 minutes suppresses duplicates.
@@ -64,70 +63,6 @@ func TestPermissionPromptDedupAndFiveMinuteReminder(t *testing.T) {
 	f.s.paneWatchStep(ctx)
 	if got := len(f.coordAlerts(t)); got != 3 {
 		t.Fatalf("re-opened prompt did not alert: got %d, want 3", got)
-	}
-}
-
-func TestPermissionPromptSummaryTruncation(t *testing.T) {
-	parallelTest(t)
-
-	longLines := make([]string, 0, 12)
-	for i := 0; i < 12; i++ {
-		longLines = append(longLines, "\x1b[32m┃ │ cmd-line-"+string(rune('a'+i))+"\x1b[0m\x07\u202e")
-	}
-	got := formatPermissionPromptSummary(strings.Join(longLines, "\n"))
-	if !strings.HasSuffix(got, "\n> ... [truncated]") {
-		t.Fatalf("expected truncation marker for >8 lines, got: %q", got)
-	}
-	if strings.Contains(got, "\x1b") || strings.Contains(got, "\x07") || strings.Contains(got, "\u202e") {
-		t.Fatalf("expected ANSI, C0, and bidi Cf chars stripped, got: %q", got)
-	}
-
-	longSingle := strings.Repeat("x", permissionPromptMaxRunes+50)
-	gotRunes := formatPermissionPromptSummary(longSingle)
-	if !strings.HasSuffix(gotRunes, "\n> ... [truncated]") {
-		t.Fatalf("expected truncation marker for >400 runes, got: %q", gotRunes)
-	}
-	trimmed := strings.TrimPrefix(strings.TrimSuffix(gotRunes, "\n> ... [truncated]"), "> ")
-	if len([]rune(trimmed)) > permissionPromptMaxRunes {
-		t.Fatalf("extracted text exceeded rune bound: %d", len([]rune(trimmed)))
-	}
-
-	// Credentials fail closed to "" (fixed placeholder), while ordinary commands starting with "deny" or using "git push -u" are preserved.
-	credPrompt := "curl -H 'Authorization: Bearer secret-tok-123' https://user:pw@example.com\n1. Yes\n2. No\n"
-	gotCred, fullCred := extractPermissionPromptText(credPrompt, false, false)
-	if gotCred != "" {
-		t.Fatalf("expected credential prompt to fail closed to empty summary (fixed placeholder), got: %q", gotCred)
-	}
-	if !strings.Contains(fullCred, "secret-tok-123") {
-		t.Fatalf("expected in-memory fullNorm preserved for dedup, got: %q", fullCred)
-	}
-	normalPrompt := "git push -u origin main\ndeny all; # ctrl+f:expand\n1. Yes\n2. No\n"
-	gotNormal, fullNormal := extractPermissionPromptText(normalPrompt, false, false)
-	if !strings.Contains(gotNormal, "git push -u origin main") || !strings.Contains(gotNormal, "deny all;") {
-		t.Fatalf("ordinary command lines were altered or dropped: %q", gotNormal)
-	}
-	if !strings.Contains(fullNormal, "deny all;") {
-		t.Fatalf("full normalized text dropped command line: %q", fullNormal)
-	}
-
-	// Collapse hint triggers bottom truncation marker even under 8 lines.
-	collapsed := "┃ │ set -euo pipefail\n┃ … Ctrl+F to expand\n┃ 2 (●) Yes, proceed\n"
-	gotCollapsed, _ := extractPermissionPromptText(collapsed, false, false)
-	if !strings.HasSuffix(gotCollapsed, "\n> ... [truncated]") {
-		t.Fatalf("expected truncation marker for collapsed prompt, got: %q", gotCollapsed)
-	}
-
-	// Two long prompts differing only after 400 runes have distinct dedup digests.
-	prefix := strings.Repeat("a", permissionPromptMaxRunes+10)
-	_, fullA := extractPermissionPromptText(prefix+"-one", false, false)
-	_, fullB := extractPermissionPromptText(prefix+"-two", false, false)
-	if paneDigest(fullA) == paneDigest(fullB) {
-		t.Fatal("distinct long prompts differing past 400 runes collided on dedup digest")
-	}
-
-	pureChrome := "Do you want to proceed?\n1. Yes\n2. No\nPress enter to confirm or esc to cancel\n"
-	if gotChrome := formatPermissionPromptSummary(pureChrome); gotChrome != "" {
-		t.Fatalf("expected pure chrome to yield empty summary, got: %q", gotChrome)
 	}
 }
 
@@ -258,179 +193,6 @@ func TestMonitorPerMemberAlertKinds(t *testing.T) {
 	}
 }
 
-func TestPermissionPromptRedactionAndSafeFallback(t *testing.T) {
-	parallelTest(t)
-
-	cases := []struct {
-		name  string
-		input string
-	}{
-		{"double-quoted env", `PGPASSWORD="hunter2" psql`},
-		{"single-quoted env", `export API_TOKEN='abc123' ./deploy`},
-		{"curl -u", `curl -u alice:s3cr3t https://example.com/`},
-		{"curl -u attached", `curl -ualice:s3cr3t https://example.com/`},
-		{"curl -u quoted pw", `curl -u alice:"hunter2" https://example.com/`},
-		{"mysql -p", `mysql -pmysqlpw appdb`},
-		{"--password flag", `tool --password flagpw run`},
-		{"X-Api-Key header", `X-Api-Key: hdrsecret99`},
-		{"Authorization token", `Authorization: token tokval88`},
-		{"wrapped Bearer tail", "curl -H 'Authorization: Bearer FIRST_PART\nREST_OF_TOKEN' https://host/"},
-		{"split ghp token", "GH_TOKEN=ghp_AAAAAAAAAA\nBBBBBBBBBBBBBBBBBBBBBBBBBB gh api"},
-		{"escaped JSON password", `curl -d "{\"password\":\"hunter2\"}" https://host/`},
-		{"single-quoted dict", `json={'password': 'hunter2'}`},
-		{"YAML DB_PASSWORD", `DB_PASSWORD: hunter2`},
-		{"Cookie header", `curl -H 'Cookie: sid=abc123' https://host/`},
-		{"aws configure secret", `aws configure set aws_secret_access_key VALUE`},
-		{"sshpass -p", `sshpass -p hunter2 ssh host`},
-		{"colonless URL userinfo", `git clone https://ghp_urltok55@github.com/org/repo`},
-		{"empty-user URL userinfo", `redis://:redispw44@localhost:6379`},
-		{"PEM private key body", "cat <<EOF\n-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEAsecretbody33\n-----END RSA PRIVATE KEY-----\nEOF"},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			got, _ := extractPermissionPromptText(tc.input, false, false)
-			if got != "" {
-				t.Fatalf("expected fail-closed empty summary (fixed placeholder) for %s, got %q", tc.name, got)
-			}
-		})
-	}
-
-	// Clipped PEM END without BEGIN falls back to empty summary (fixed placeholder).
-	if got, _ := extractPermissionPromptText("MIIEowIBAAKCAQEAbody\n-----END PRIVATE KEY-----", true, false); got != "" {
-		t.Fatalf("expected clipped PEM body to fall back to fixed placeholder, got %q", got)
-	}
-
-	// Ordinary commands (--author=, git push -u, sudo -u) are NOT withheld and produce distinct digests.
-	gotA, fullA := extractPermissionPromptText("git log --author=alice", false, false)
-	gotB, fullB := extractPermissionPromptText("git log --author=bob", false, false)
-	if !strings.Contains(gotA, "--author=alice") || !strings.Contains(gotB, "--author=bob") {
-		t.Fatalf("expected --author= preserved, got %q and %q", gotA, gotB)
-	}
-	if paneDigest(fullA) == paneDigest(fullB) {
-		t.Fatal("distinct --author prompts collided on dedup digest")
-	}
-	if gotU, _ := extractPermissionPromptText("sudo -u postgres psql -c 'select 1'", false, false); !strings.Contains(gotU, "sudo -u postgres") {
-		t.Fatalf("expected sudo -u preserved, got %q", gotU)
-	}
-
-	// Command lines mentioning collapse phrases inline are preserved (collapse regex is anchored).
-	inlineCollapse := "rm -rf build # ... 3 more rows\n1. Yes\n2. No\n"
-	gotInline, fullInline := extractPermissionPromptText(inlineCollapse, false, false)
-	if !strings.Contains(gotInline, "rm -rf build # ... 3 more rows") || !strings.Contains(fullInline, "rm -rf build # ... 3 more rows") {
-		t.Fatalf("command line with inline collapse words was dropped: got=%q full=%q", gotInline, fullInline)
-	}
-
-	// Bottom stripping stops at the dialog question row so command lines above it are never removed.
-	heredocPrompt := "cat <<EOF\n1. Allow all traffic\nallow once\nEOF\nDo you want to proceed?\n1. Yes\n2. No\n"
-	gotHeredoc, _ := extractPermissionPromptText(heredocPrompt, false, false)
-	if !strings.Contains(gotHeredoc, "1. Allow all traffic") || !strings.Contains(gotHeredoc, "allow once") {
-		t.Fatalf("bottom option strip removed command lines above question: %q", gotHeredoc)
-	}
-}
-
-func TestPermissionPromptAnchoringTruncationAndOptions(t *testing.T) {
-	parallelTest(t)
-
-	// Claude: earlier numbered list in transcript must not enter the permission prompt alert,
-	// and indented "── status ──" inside command text must not hide earlier command rows.
-	claudeRaw := strings.Join([]string{
-		"1. Fix the parser",
-		"2. Add tests",
-		"Earlier explanation text.",
-		"────────────────────────────────",
-		"Bash command",
-		"  rm -rf /tmp/build; cat <<EOF",
-		"  ── status ──",
-		"  EOF",
-		"Do you want to proceed?",
-		"❯ 1. Yes",
-		"  2. Yes, and don't ask again",
-		"  3. No",
-		"Esc to cancel",
-	}, "\n")
-	claudeObs := classifyClaudePane(claudeRaw)
-	if claudeObs.permissionPrompt == "" {
-		t.Fatal("expected Claude permission prompt")
-	}
-	if claudeObs.permissionClipped {
-		t.Fatal("short Claude dialog below flush-left border should not be marked clipped")
-	}
-	claudeBody, _ := extractPermissionPromptText(claudeObs.permissionPrompt, claudeObs.permissionClipped, claudeObs.permissionCollapsed)
-	if strings.Contains(claudeBody, "Fix the parser") || strings.Contains(claudeBody, "Earlier explanation") {
-		t.Fatalf("Claude transcript leaked into prompt alert: %q", claudeBody)
-	}
-	if !strings.Contains(claudeBody, "rm -rf /tmp/build") {
-		t.Fatalf("indented border hid Claude command line: %q", claudeBody)
-	}
-
-	// Codex: blank row right above the 8-line clip window must set permissionClipped and place top marker.
-	codexClipped := strings.Join([]string{
-		"Would you like to run the following command?",
-		"$ rm -rf /important",
-		"",
-		"echo line2",
-		"echo line3",
-		"echo line4",
-		"echo line5",
-		"echo line6",
-		"echo line7",
-		"echo line8",
-		"",
-		"› 1. Yes, proceed",
-		"  2. No, reject",
-		"Press enter to confirm or esc to cancel",
-	}, "\n")
-	codexObs := classifyCodexPane(codexClipped)
-	if !codexObs.permissionClipped {
-		t.Fatal("expected clipped Codex window with blank row at clip edge to set permissionClipped")
-	}
-	codexBody, codexFullNorm := extractPermissionPromptText(codexObs.permissionPrompt, codexObs.permissionClipped, codexObs.permissionCollapsed)
-	if codexBody != "" {
-		t.Fatalf("expected clipped Codex prompt to fail closed to fixed placeholder, got: %q", codexBody)
-	}
-	if !strings.Contains(codexFullNorm, "echo line8") {
-		t.Fatalf("expected clipped Codex prompt to retain extracted window for dedup, got: %q", codexFullNorm)
-	}
-
-	// agy: static ctrl+g edit/expand hint must NOT mark truncated, and 4. No, cancel must be stripped.
-	agyRaw := strings.Join([]string{
-		"Requesting permission for:",
-		"uname -s",
-		"Run this command?",
-		"> 1. Yes, allow once",
-		"  2. Yes, allow uname for this session",
-		"  3. Yes, always allow uname",
-		"  4. No, cancel",
-		"",
-		"  " + agyDialogHint,
-		"esc to cancel",
-	}, "\n")
-	agyObs := classifyAgyPane(agyRaw)
-	if agyObs.permissionPrompt == "" {
-		t.Fatal("expected agy permission prompt")
-	}
-	if agyObs.permissionClipped || agyObs.permissionCollapsed {
-		t.Fatal("agy static ctrl+g edit/expand hint falsely marked prompt truncated")
-	}
-	agyBody, _ := extractPermissionPromptText(agyObs.permissionPrompt, agyObs.permissionClipped, agyObs.permissionCollapsed)
-	if !strings.Contains(agyBody, "uname -s") {
-		t.Fatalf("expected agy command in alert, got: %q", agyBody)
-	}
-	if strings.Contains(agyBody, "No, cancel") || strings.Contains(agyBody, "[truncated]") {
-		t.Fatalf("expected agy options stripped and no false truncation, got: %q", agyBody)
-	}
-
-	// Codex MCP & Grok 4 (○) options are stripped.
-	mcpBody, _ := extractPermissionPromptText("Call tool deploy\n1. Allow\n2. Cancel\nenter to submit | esc to cancel\n", false, false)
-	if strings.Contains(mcpBody, "2. Cancel") || strings.Contains(mcpBody, "enter to submit") {
-		t.Fatalf("Codex MCP menu not stripped: %q", mcpBody)
-	}
-	grokBody, _ := extractPermissionPromptText("┃ │ ls -la\n┃ 1 (●) Allow once\n┃ 4 (○) Never allow: ls\n", false, false)
-	if strings.Contains(grokBody, "Never allow") {
-		t.Fatalf("Grok option 4 not stripped: %q", grokBody)
-	}
-}
-
 func TestPermissionPromptVolatileTimerDedupAndReplacement(t *testing.T) {
 	parallelTest(t)
 	f := newPaneWatchFixture(t, "codex")
@@ -548,102 +310,5 @@ func TestMonitorMemberKindsSymmetricAddressAlias(t *testing.T) {
 		},
 	}); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("expected ErrInvalid when non-holder targets holder's address in member_kinds, got %v", err)
-	}
-}
-
-func TestPermissionPromptRound4KeywordsFlagsClippedAndFixtures(t *testing.T) {
-	parallelTest(t)
-
-	// 1. Segmented pass/pwd keywords and backslash-continued / combined / URL-& tool flags fail closed.
-	for _, secretPrompt := range []string{
-		"DB_PASS=supervalue ./run.sh",
-		"cli --pass=myval",
-		"pass: myval",
-		"enter passphrase for key",
-		"DB_PWD=supervalue ./run.sh",
-		"cli --pwd myval",
-		"curl -sSu admin:hunter2 https://example.com",
-		"curl https://example.com?a=1&b=2 -u admin:hunter2",
-		"curl \\\n  -sSu admin:hunter2 https://example.com",
-		"mysql -uroot -psecret123 db",
-		"mysql -upsecret123 db",
-		"redis-cli -na secret123 ping",
-		"redis-cli \\\n  -a secret123 ping",
-	} {
-		if body, _ := extractPermissionPromptText(secretPrompt, false, false); body != "" {
-			t.Fatalf("expected credential prompt %q to fail closed, got %q", secretPrompt, body)
-		}
-	}
-	// Ordinary "pass" and "pwd" commands must NOT be withheld.
-	for _, safePrompt := range []string{
-		"go test ./... # expect pass",
-		"pwd && ls -la",
-	} {
-		if body, _ := extractPermissionPromptText(safePrompt, false, false); body == "" {
-			t.Fatalf("expected ordinary command %q to remain visible, got empty", safePrompt)
-		}
-	}
-
-	// 2. Internal native_dialog never quotes "> native_dialog".
-	if body, _ := extractPermissionPromptText("native_dialog", false, false); body != "" {
-		t.Fatalf("expected native_dialog to fail closed, got %q", body)
-	}
-
-	// 3. Real recorded .ansi fixtures: Grok Ctrl-F collapse, Codex indented heading, Claude ▔ border.
-	grokBytes, err := os.ReadFile("testdata/grok-screens/cycle-dialog-1.ansi")
-	if err != nil {
-		t.Fatalf("read grok fixture: %v", err)
-	}
-	grokObs := classifyGrokPane(string(grokBytes))
-	if grokObs.permissionPrompt == "" || !grokObs.permissionCollapsed {
-		t.Fatalf("expected grok fixture to set permissionPrompt and permissionCollapsed, got %+v", grokObs)
-	}
-	if grokBody, _ := extractPermissionPromptText(grokObs.permissionPrompt, grokObs.permissionClipped, grokObs.permissionCollapsed); !strings.HasSuffix(grokBody, "> ... [truncated]") {
-		t.Fatalf("expected grok Ctrl-F fixture to append truncated marker, got %q", grokBody)
-	}
-
-	codexBytes, err := os.ReadFile("testdata/codex-screens/cycle-dialog-exec.ansi")
-	if err != nil {
-		t.Fatalf("read codex fixture: %v", err)
-	}
-	codexObs := classifyCodexPane(string(codexBytes))
-	if codexObs.permissionPrompt == "" || codexObs.permissionClipped {
-		t.Fatalf("expected codex fixture with indented Would you like to run to be unclipped, got clipped=%v prompt=%q", codexObs.permissionClipped, codexObs.permissionPrompt)
-	}
-
-	claudeBytes, err := os.ReadFile("testdata/claude-screens/add-dir-dialog.ansi")
-	if err != nil {
-		t.Fatalf("read claude fixture: %v", err)
-	}
-	claudeObs := classifyClaudePane(string(claudeBytes))
-	if claudeObs.permissionPrompt == "" || claudeObs.permissionClipped {
-		t.Fatalf("expected claude fixture with ▔ border to be unclipped, got clipped=%v prompt=%q", claudeObs.permissionClipped, claudeObs.permissionPrompt)
-	}
-
-	// 4. Classifier-to-inbox test: clipped Codex and Grok (start == -1 top-of-screen) prompts send the
-	// fixed placeholder and deduplicate across ticks on their extracted window.
-	grokClippedRaw := strings.Join([]string{
-		"┃ echo top-clipped-line-1",
-		"┃ echo top-clipped-line-2",
-		"┃ 1 (●) Yes, run once",
-		"┃ 2 (○) No, cancel",
-		"  1/2:select  │  Tab:next option  │  Ctrl+f:expand",
-	}, "\n")
-	f := newPaneWatchFixture(t, "grok")
-	ctx := context.Background()
-	f.setScreen("%2", grokClippedRaw)
-	f.s.paneWatchStep(ctx)
-	alerts := f.coordAlerts(t)
-	if len(alerts) != 1 {
-		t.Fatalf("expected 1 clipped grok alert, got %d", len(alerts))
-	}
-	if !strings.Contains(alerts[0].Body, "Check the member's live permission prompt.") || strings.Contains(alerts[0].Body, "top-clipped-line") {
-		t.Fatalf("expected clipped grok alert to fail closed to fixed placeholder, got %q", alerts[0].Body)
-	}
-	// Same clipped prompt on next tick must deduplicate (no second alert).
-	f.now = f.now.Add(paneWatchInterval)
-	f.s.paneWatchStep(ctx)
-	if got := len(f.coordAlerts(t)); got != 1 {
-		t.Fatalf("expected clipped grok prompt to deduplicate across ticks, got %d alerts", got)
 	}
 }
