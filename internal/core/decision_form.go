@@ -12,8 +12,11 @@ import (
 // the tool text and the reply come with each write. The replies also hold
 // CardRecipientsNote, from PDR 007, Decision 4 (#805).
 const (
-	cardContextRunes        = 2500
-	cardRecommendationRunes = 3000
+	cardContextRunes            = 2500
+	cardContextSoftRunes        = 1200
+	cardRecommendationRunes     = 3000
+	cardRecommendationSoftRunes = 1500
+	cardDenseBlockRunes         = 300
 
 	// The card form rules are shared by the tool field text and the command usage.
 	CardTitleForm = "The action, in one line."
@@ -23,6 +26,7 @@ const (
 		"An exact destination lease adds @DESTINATION_SHA: OWNER/REPO:refs/heads/BRANCH@DESTINATION_SHA."
 	CardContextForm = "On a decision card, at most 2500 characters: a short list of facts. Each item has one " +
 		"fact, its source (a file and line, a record, a pull request or a report) and the date you checked it. " +
+		"Aim for under 1200 characters and 300 per bullet; 2500 is a ceiling. " +
 		"When the card changes an earlier direction of the maintainer, the first item names that direction and " +
 		"what changes. Quote the maintainer only from the maintainer's own words."
 	CardRecommendationForm = "On a decision card, at most 3000 characters, and one recommendation, not a menu of " +
@@ -48,7 +52,8 @@ const (
 		"of the options, with its cost, what it does not solve, whether you recommend it, and the default when the " +
 		"maintainer does not take it. Then each open point with how to handle it. A recommendation that drops or " +
 		"defers a goal that the maintainer set says so in its heading, and names it as a limit in Fast or " +
-		"complete. ASD-STE100 applies to the sentences: short active sentences, one idea each, and common words."
+		"complete. ASD-STE100 applies to the sentences: short active sentences, one idea each, and common words. " +
+		"Aim for under 1500 characters and 300 per block; 3000 is a ceiling."
 	// CardRecipientsNote is the form note for a decision or task card that names no recipient
 	// and did not ask for none: its verdict reaches only its author (#537), and the board shows
 	// no agent for it (#805).
@@ -83,6 +88,11 @@ func CardFormNotes(kind, context, recommendation string) []string {
 	}
 	if n := utf8.RuneCountInString(context); n > cardContextRunes {
 		notes = append(notes, fmt.Sprintf("context: %d characters; keep it to %d or fewer.", n, cardContextRunes))
+	} else if n > cardContextSoftRunes {
+		notes = append(notes, fmt.Sprintf("context: %d characters (soft target %d; ceiling %d is for rare exceptions, not a target to fill). Trim to short facts.", n, cardContextSoftRunes, cardContextRunes))
+	}
+	if cardHasDenseBlock(context, cardDenseBlockRunes) {
+		notes = append(notes, fmt.Sprintf("context: one or more list items exceed %d characters; split dense run-together text into short ASD-STE100 bullets.", cardDenseBlockRunes))
 	}
 	lines := strings.Split(recommendation, "\n")
 	if !cardHasHeading(lines) {
@@ -114,6 +124,11 @@ func CardFormNotes(kind, context, recommendation string) []string {
 	}
 	if n := utf8.RuneCountInString(recommendation); n > cardRecommendationRunes {
 		notes = append(notes, fmt.Sprintf("recommendation: %d characters; keep it to %d or fewer.", n, cardRecommendationRunes))
+	} else if n > cardRecommendationSoftRunes {
+		notes = append(notes, fmt.Sprintf("recommendation: %d characters (soft target %d; ceiling %d is for rare exceptions, not a target to fill). Keep it brief and scannable.", n, cardRecommendationSoftRunes, cardRecommendationRunes))
+	}
+	if cardHasDenseBlock(recommendation, cardDenseBlockRunes) {
+		notes = append(notes, fmt.Sprintf("recommendation: one or more paragraphs or list items exceed %d characters; split dense run-together text into short ASD-STE100 sentences or bullets.", cardDenseBlockRunes))
 	}
 	if len(notes) == 0 {
 		return nil
@@ -169,6 +184,66 @@ func cardLabelLine(lines []string, label string) int {
 		}
 	}
 	return -1
+}
+
+// cardHasDenseBlock reports whether any non-fenced paragraph or list item exceeds limit
+// runes when continuation lines are collapsed.
+func cardHasDenseBlock(text string, limit int) bool {
+	inFence := false
+	blockRunes := 0
+	flush := func() bool {
+		dense := blockRunes > limit
+		blockRunes = 0
+		return dense
+	}
+	for _, line := range strings.Split(text, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, "```") || strings.HasPrefix(trimmed, "~~~") {
+			if flush() {
+				return true
+			}
+			inFence = !inFence
+			continue
+		}
+		if inFence {
+			continue
+		}
+		if trimmed == "" {
+			if flush() {
+				return true
+			}
+			continue
+		}
+		startsNew := strings.HasPrefix(trimmed, "#") || cardStartsLabel(trimmed)
+		if !startsNew {
+			left := strings.TrimLeft(line, " ")
+			if _, _, _, ok := listItem(left); ok && len(line)-len(left) < 4 {
+				startsNew = true
+			}
+		}
+		if startsNew {
+			if flush() {
+				return true
+			}
+			blockRunes = utf8.RuneCountInString(trimmed)
+			continue
+		}
+		if blockRunes > 0 {
+			blockRunes++ // collapsed space between continuation lines
+		}
+		blockRunes += utf8.RuneCountInString(trimmed)
+	}
+	return flush()
+}
+
+// cardStartsLabel reports a line that begins with a bold card label such as "**What:**".
+func cardStartsLabel(trimmed string) bool {
+	if !strings.HasPrefix(trimmed, "**") {
+		return false
+	}
+	rest := trimmed[2:]
+	end := strings.Index(rest, ":**")
+	return end > 0
 }
 
 // cardAnswered reports a label line whose text after the label starts with one whole answer,

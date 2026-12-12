@@ -5,6 +5,11 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- Decision-card authoring (`CardFormNotes`, tool field text, `koinon guide`, and the `card` skill)
+  keeps the 2500/3000-character ceilings while adding non-refusing advisory `form_notes` when
+  `context` exceeds 1200 characters, `recommendation` exceeds 1500 characters, or any non-fenced
+  paragraph or list item exceeds 300 characters, prompting short scannable ASD-STE100 bullets
+  (#1048).
 - Grok `permission_prompt` dialog detection (`grokDialog`) now accepts sparse strictly-increasing
   numbered option rows bounded by the `:select` footer range (such as `1/5:select` with rows
   `1, 3, 4, 5` when Grok shows `e edit pattern`), preventing missed auto-review prompt alerts
