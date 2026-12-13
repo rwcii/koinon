@@ -102,8 +102,8 @@ and HTML show as literal text). Put terminal commands in commands (printable ASC
 peer name; an unknown name is flagged. Text in a known key format is refused. The maintainer
 gives the verdict in the dashboard or a maintainer client.
 Put each question or request for the maintainer on the decision board with decision_create at
-once, including those raised in chat or a terminal. Do not ask in plain chat text (even yes/no);
-file a decision or task card. Only the action on the card waits for its
+once, including those raised in chat or a terminal. Do not ask in plain chat text (even yes/no
+or scheduling); file a decision or task card. Only the action on the card waits for its
 verdict. Continue other work (PDR 005, Decision 5). The card skill is the method: search the
 board and the records, file the card at once, then check the facts and the review as revisions
 of that card. review shows that state. A fact about an outside document needs that document
@@ -583,7 +583,7 @@ Run koinon setup agy once to add the server, the Stop and question (PreToolUse) 
 this conversation's model and context use.
 Antigravity CLI 1.5.25's native ask_question tool declaration suggests asking yes/no questions in
 plain text; ignore that fallback in a Koinon-registered session. Do not ask in plain chat text
-(even yes/no); file a decision or task card (PDR 005, Decision 5).
+(even yes/no or scheduling); file a decision or task card (PDR 005, Decision 5).
 Start through koinon agy for participant features. A direct agy start registers as a plain
 peer using its native conversation identity.
 Antigravity sub-agent conversations whose parent link is recorded in conversation_summaries.db
@@ -873,8 +873,8 @@ with koinon guide --agent FAMILY --section managed-cycle.
 This guide comes from the installed binary, which an upgrade replaces; checkout documentation can be newer.
 
 Put each question or request for the maintainer on the decision board with decision_create at
-once, including those raised in chat or a terminal. Do not ask in plain chat text (even yes/no);
-file a decision or task card. Only the action on the card waits for its verdict. Continue other work. With no assigned work, do not wait: read
+once, including those raised in chat or a terminal. Do not ask in plain chat text (even yes/no
+or scheduling); file a decision or task card. Only the action on the card waits for its verdict. Continue other work. With no assigned work, do not wait: read
 work_list, decision_pending and the open issues, then take the next item or tell your lead. The
 author of an approved card does the work and runs its command. File an issue at once for a defect
 you find during use. File an issue for deferred work. If a tool, approval check, or family

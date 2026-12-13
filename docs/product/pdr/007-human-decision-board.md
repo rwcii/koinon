@@ -214,7 +214,7 @@ Advisory `fyi` guardrail note and `kind` clarity (#1062):
 - **Decided by:** Robert Capps, 2026-12-13 07:20:31 UTC, on the decision board (revision 1,
   `"approved"`, with no note; the same board approval covers both this entry and PDR 005
   Decision 5).
-- **Context:** Field report relayed by `agy-unify-04` in #1062 (2026-12-13): an agent filed a
+- **Context:** Field report relayed by an Antigravity session of another project in #1062 (2026-12-13): an agent filed a
   refused-action blocker as `kind: "fyi"` with `commands` and a `recommendation`; because `fyi`
   cards skip the waiting decision queue, the blocker went unseen. The other option listed on the
   card was: "Reject `fyi` cards with commands/recommendation as hard errors: breaks existing

@@ -30,7 +30,7 @@ func TestAgentPrimerOnConnect(t *testing.T) {
 	for _, want := range []string{
 		"Read koinon guide --agent FAMILY at the start of each session, and koinon guide --agent FAMILY --section family for that family's startup steps.",
 		"Put each question or request for the maintainer on the decision board with decision_create at once, including those raised in chat or a terminal.",
-		"Do not ask in plain chat text (even yes/no); file a decision or task card.",
+		"Do not ask in plain chat text (even yes/no or scheduling); file a decision or task card.",
 		"Only the action on the card waits for its verdict. Continue other work.",
 		"With no assigned work, do not wait: read work_list, decision_pending and the open issues, then take the next item or tell your lead.",
 		"Do work requested by teammates and reply through Koinon.",

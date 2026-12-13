@@ -690,7 +690,7 @@ figures are the measurement at 2026-12-09 16:01:22 UTC. The index is still 1838 
 **Decided by** Robert Capps. **Date** 2026-12-13 07:20:31 UTC, decision board (revision 1,
 `"approved"`, with no note; the same board approval covers both this entry and PDR 007 Decision 1).
 
-**Context.** Field reports relayed by `agy-unify-04` in #1062 and #1062 comment 7667552088
+**Context.** Field reports relayed by an Antigravity session of another project in #1062 and #1062 comment 7667552088
 (2026-12-13): (1) an agent filed a refused-action blocker as `kind: "fyi"` with `commands` and a
 `recommendation`, which skipped the waiting decision queue; (2) even with `koinon hook agy-ask`
 blocking `ask_question`, Antigravity CLI 1.5.25's native `ask_question` tool declaration instructs
