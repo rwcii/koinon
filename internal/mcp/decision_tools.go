@@ -20,7 +20,7 @@ var decisionFieldSchema = map[string]any{
 	"context":        map[string]any{"type": "string", "description": "Markdown, at most 16 KiB. " + core.CardContextForm},
 	"recommendation": map[string]any{"type": "string", "description": "Markdown, at most 8 KiB. " + core.CardRecommendationForm},
 	"kind": map[string]any{"type": "string", "enum": []string{"decision", "task", "fyi"},
-		"description": "decision, task, or fyi."},
+		"description": core.CardKindForm},
 	"commands": map[string]any{"type": "array", "maxItems": 8, "items": text,
 		"description": "Commands, each 1 to 512 bytes of printable ASCII. An approved command runs with koinon verdict exec."},
 	"recipients": map[string]any{"type": "array", "maxItems": 32, "items": text,

@@ -527,6 +527,7 @@ const usage = `Usage: koinon install [--prefix DIR] [--state-dir DIR] [--port N]
        koinon decision create --as FAMILY:ID --reference REF --title TITLE --kind decision|task|fyi --key KEY --deadline UNIX_SECONDS [--order N] [--where TEXT] [--agent-text TEXT] [--context TEXT] [--changes TEXT] [--recommendation TEXT] [--command CMD]... [--recipient NAME]... [--no-commands] [--no-recipients]
        koinon decision edit --as FAMILY:ID --reference REF --if-revision N [field flags as for create] [--review-by NAME --review-revision N --review-result TEXT]
          --title: ` + core.CardTitleForm + `
+         --kind: ` + core.CardKindForm + `
          --where: ` + core.CardWhereForm + `
          --context: ` + core.CardContextForm + `
          --recommendation: ` + core.CardRecommendationForm + `

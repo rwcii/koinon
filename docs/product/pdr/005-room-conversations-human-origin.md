@@ -685,6 +685,32 @@ bytes, and each family's fixed and cycle totals are 29 bytes above the figures a
 fixed load is 61558 bytes, so the room under the 62189 cap is 631 bytes. The 61529 and 660
 figures are the measurement at 2026-12-09 16:01:22 UTC. The index is still 1838 bytes.
 
+### Changed on 2026-12-13: plain-chat question wording and refused-action kind clarity (#1062)
+
+**Decided by** Robert Capps. **Date** 2026-12-13 07:20:31 UTC, decision board (revision 1,
+`"approved"`, with no note; the same board approval covers both this entry and PDR 007 Decision 1).
+
+**Context.** Field reports relayed by an Antigravity session of another project in #1062 and #1062 comment 7667552088
+(2026-12-13): (1) an agent filed a refused-action blocker as `kind: "fyi"` with `commands` and a
+`recommendation`, which skipped the waiting decision queue; (2) even with `koinon hook agy-ask`
+blocking `ask_question`, Antigravity CLI 1.5.25's native `ask_question` tool declaration instructs
+agents `"Don't use it for trivial yes/no questions; ask those in plain text"` (checked
+2026-12-13), leading agents to ask plain-text chat questions instead of filing a board card.
+
+**Decision.** The recommendation that Robert approved (revision 1) says:
+
+> Build and merge #1062 as one small PR (`fix/1062-decision-kind-clarity` -> `develop`):
+> 1. Add an advisory `form_notes` warning when `kind == "fyi"` carries non-empty `commands` or `recommendation` (`internal/core/decision_form.go`, `decision_routes.go`, tests).
+> 2. Clarify `kind` (`decision` vs `task` vs `fyi`) in `decision_create` schema (`internal/mcp/decision_tools.go`), `internal/mcp/server.go`, `internal/setup/guide.go` (core, `--section decisions`, `--agent agy --section family`), `agents/skills/card/SKILL.md`, and `agents/skills/coordinate/SKILL.md`.
+> 3. State explicitly in the guide and AGY family section never to ask the maintainer plain-text chat questions (including yes/no or scheduling questions); always file a `decision` or `task` card.
+
+Naming a family auto-review alongside tool and approval checks in the refused-action wording is
+the agents' clarification of that existing Decision 5 rule.
+
+**Reason and scope.** Keeps Decision 5 visible on every surface, overrides Antigravity CLI
+1.5.25's plain-text yes/no fallback without adding a new hard hook refusal, and clarifies that
+refused-action blocker cards use `decision` or `task` rather than `fyi`.
+
 ---
 
 ## 7. Conclusion
@@ -730,3 +756,4 @@ questions and continue the work that can proceed (#870).
 | 2026-12-09 | Decision 5: an earlier note said the index split was waiting; the next row records the decision (#915) |
 | 2026-12-09 | Decision 5: the default guide keeps the five rules and does not carry one index line per skill (#915) |
 | 2026-12-09 | Decision 5: a later measurement is 29 bytes above the 16:01:22 figures; Grok fixed is 61558 and the room is 631 (#915) |
+| 2026-12-13 | Decision 5: record Robert Capps's 2026-12-13 07:20:31 UTC `"approved"` decision (board revision 1, with no note) stating the plain-chat question rule across surfaces (overriding Antigravity CLI 1.5.25's `ask_question` plain-text yes/no fallback) and clarifying `decision`/`task` vs `fyi` for refused actions (#1062) |

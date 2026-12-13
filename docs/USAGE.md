@@ -458,8 +458,10 @@ Use the card form in the guide's Decisions section (`koinon guide --agent FAMILY
 card prose in ASD-STE100; context, recommendation and agent text are Markdown, and
 terminal-copy commands are printable ASCII. The `decision_create` and `decision_edit` field
 text gives the form at each write, and the reply has `form_notes` when a decision card does
-not follow it, for example a missing **Fix loop:** or **On track:** label or an answer that
-is not one of the fixed answers: correct the card with `decision_edit`. A decision or task card
+not follow it (for example a missing **Fix loop:** or **On track:** label or an answer that
+is not one of the fixed answers), when a decision or task request leaves `recipients` out and
+the item has none, or when an `fyi` card carries `commands` or a `recommendation` (`fyi` does
+not enter the waiting decision queue): correct the card with `decision_edit`. A decision or task card
 with an empty Context is refused. `changes` lists the earlier card references or record
 decisions the card changes, or `none`. It is required when a decision or task card is
 created, when an edit sets it, and when an edit changes the kind into a decision or task.

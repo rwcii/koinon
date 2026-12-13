@@ -152,7 +152,7 @@ func TestDecisionWriteToolsGiveTheCardForm(t *testing.T) {
 			t.Errorf("%s description: %q", name, tool["description"])
 		}
 		properties := tool["inputSchema"].(map[string]any)["properties"].(map[string]any)
-		for field, want := range map[string]string{"title": core.CardTitleForm, "context": core.CardContextForm, "recommendation": core.CardRecommendationForm} {
+		for field, want := range map[string]string{"title": core.CardTitleForm, "kind": core.CardKindForm, "context": core.CardContextForm, "recommendation": core.CardRecommendationForm} {
 			description, _ := properties[field].(map[string]any)["description"].(string)
 			if !strings.Contains(description, want) {
 				t.Errorf("%s %s: %q", name, field, description)

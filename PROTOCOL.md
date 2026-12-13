@@ -2784,7 +2784,9 @@ of items. Reads move no inbox read or acknowledgement marker and no memory curso
   a list of what to correct, from the request, so a retry gets the same notes. A `decision` or
   `task` item whose request leaves `recipients` out and that has none also gets a note about
   the missing recipients, because its verdict reaches only its author; an explicit empty list
-  gets none (#805). A note refuses
+  gets none (#805). An `fyi` item that carries non-empty `commands` or a non-blank
+  `recommendation` also gets an advisory note warning that `fyi` does not enter the waiting
+  decision queue (#1062). A note refuses
   nothing and changes no state. Expired retry records are deleted by the maintenance sweep in bounded control
   deletions.
 - `POST /v1/decisions/edit` takes `caller`, `reference`, `if_revision` and at least one
@@ -2793,8 +2795,8 @@ of items. Reads move no inbox read or acknowledgement marker and no memory curso
   `archived` item reopens it: the item becomes `active`, its current verdict gets `superseded_at`, in the
   same transaction; the verdict's deliveries do not change. An edit that sets only `review` does not:
   the verdict, the state and the revision stay, and an in-progress deep-archive mark is cleared.
-  The result is the full item, at its new revision unless the edit set only `review`, with `form_notes` for the item's text as on a create, and the recipients
-  note when the edit leaves `recipients` out of a `decision` or `task` item that has none.
+  The result is the full item, at its new revision unless the edit set only `review`, with `form_notes` for the item's text as on a create, the recipients
+  note when the edit leaves `recipients` out of a `decision` or `task` item that has none, and the `fyi` note when an `fyi` item carries non-empty `commands` or a non-blank `recommendation`.
   Setting `context` or `changes` to empty on a `decision` or `task`, or changing the kind into
   one of those with either field empty, is `context_required` or `changes_required`. An edit
   that does not set those fields can still change a card stored before schema 43. An edit that
