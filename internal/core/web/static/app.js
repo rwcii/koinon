@@ -340,15 +340,25 @@
     }
   });
   document.addEventListener("keydown", function (event) {
-    var input = event.target;
-    if (event.key !== "Enter" || !input || !input.matches("input[data-filter-select]")) {
+    var target = event.target;
+    if (target && target.matches('select[data-auto-submit="true"]')) {
+      if (event.key === "Enter" && target.form) {
+        delete target.dataset.kbNav;
+        event.preventDefault();
+        target.form.submit();
+      } else if (/^(ArrowUp|ArrowDown|Home|End|PageUp|PageDown)$/.test(event.key)) {
+        target.dataset.kbNav = "1";
+      }
       return;
     }
-    var select = document.getElementById(input.dataset.filterSelect);
+    if (event.key !== "Enter" || !target || !target.matches("input[data-filter-select]")) {
+      return;
+    }
+    var select = document.getElementById(target.dataset.filterSelect);
     if (!select || !select.form) {
       return;
     }
-    var needle = input.value.trim().toLowerCase();
+    var needle = target.value.trim().toLowerCase();
     if (needle !== "") {
       for (var i = 0; i < select.options.length; i++) {
         var opt = select.options[i];
@@ -361,9 +371,18 @@
     event.preventDefault();
     select.form.submit();
   });
+  document.addEventListener("pointerdown", function (event) {
+    var select = event.target;
+    if (select && select.matches('select[data-auto-submit="true"]')) {
+      delete select.dataset.kbNav;
+    }
+  });
   document.addEventListener("change", function (event) {
     var select = event.target;
     if (select && select.matches('select[data-auto-submit="true"]') && select.form) {
+      if (select.dataset.kbNav === "1") {
+        return;
+      }
       select.form.submit();
     }
   });

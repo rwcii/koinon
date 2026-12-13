@@ -3,7 +3,7 @@ pdr: "012"
 title: "Teams and Sprint Board"
 status: accepted
 created: "2026-12-11"
-updated: "2026-12-12"
+updated: "2026-12-13"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -85,19 +85,6 @@ In v1, tracked **Done** completion for chunks without live `completed` work read
 - **Decision:** On 2026-12-12 (terminal), Robert Capps directed: *"stop the fix loop"* and *"we do not allow agents to get into fix loops. Option 2, break it for good."*
 - **Reason and scope:** Eliminates an open-ended heuristic Markdown fix loop. Scope is v1 tracked **Done** completion on `/dashboard/teams`.
 
-### Decision 3: Active-only Teams index filtering, worktree deduplication, and searchable Branch/Sprint dropdowns (#1065)
-
-- **Status:** Accepted.
-- **Decided by:** Robert Capps.
-- **Date:** 2026-12-13 18:57:04 UTC (direct terminal feedback + decision board revision 2, `"approved"`, with no note).
-- **Context:** Direct maintainer feedback on `/dashboard/teams` (2026-12-13): the Teams index showed too much data, including duplicate inactive worktrees, and repositories with many uncleaned branches flooded the top of the team detail page with inline branch and sprint buttons.
-- **Decision:** The recommendation that Robert approved (revision 2) says:
-  > Build and merge PR 1 of #1065 on `feat/1065-teams-filters-and-dropdowns` -> `develop`:
-  > 1. Add Sessions-style status filter pills (`Active` default, `Inactive`, `All` with counts) and a search box (`q`) to `/dashboard/teams`, and collapse linked `.git/worktrees/<name>` paths to their common `.git` repo (`internal/core/dashboard_teams.go`, `web/teams.html`, `dashboard.go`).
-  > 2. Replace the Branch and Sprint button lists on the selected team page with searchable `<select>` dropdowns + live filter inputs (`web/teams.html`, `web/static/app.js`, `web/static/app.css`), keeping full no-JS form submission support.
-  > 3. Update `internal/core/dashboard_teams_test.go`, `docs/product/pdr/012-teams-and-sprint-board.md`, `docs/USAGE.md`, and `CHANGELOG.md`.
-- **Reason and scope:** Keeps the Teams index focused on active repository teams by default, deduplicates linked worktrees, and replaces unbounded branch/sprint button lists with compact searchable dropdowns while preserving no-JS form submission.
-
 ### Alternatives Considered
 
 | Alternative | Description | Why Rejected |
@@ -112,9 +99,25 @@ Giving the maintainer a read-only **Teams** view directly in the existing Koinon
 
 ---
 
-## 4. User Impact
+## 4. Decision 3: Active-only Teams index filtering, worktree deduplication, and searchable Branch/Sprint dropdowns (#1065)
 
-- **Maintainers (local and remote console):** Gain a **Teams** navigation entry (`/dashboard/teams`) showing every registered repository cohort, its live member roster, a 5-column Sprint Kanban board, and a branch-selectable committed sprint document explorer. Existing dashboard views, authentication, and mobile layouts are unchanged.
+- **Status:** In force.
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-13 18:57:04 UTC (terminal feedback at 17:43 UTC + decision board revision 2, `"approved"`, with no note).
+- **Context:** On 2026-12-13, Robert Capps reported in terminal: *"the list shows a bunch of duplicate teams that seem to be inactive worktrees. we could filter by active and inactive state, ie, only active teams show up on the board by default, and inactive teams need to be selected for showing. we could use the sessions filtering technique, ie, buttons to apply filters, and apply a search box. on the actual selected team page, branch needs to be a drop down. ... make this a drop down, consider a search box to select from the dropdown. same for the sprint buttons, these should be dropdown and search."* Question: keep rendering every historical repository cohort and inline branch/sprint link list, or default the Teams index to active teams with Sessions-style filter pills/search, collapse linked worktrees, and switch Branch/Sprint to searchable dropdowns?
+- **Decision:** The recommendation that Robert approved (revision 2) says:
+  > Build and merge PR 1 of #1065 on `feat/1065-teams-filters-and-dropdowns` -> `develop`:
+  > 1. Add Sessions-style status filter pills (`Active` default, `Inactive`, `All` with counts) and a search box (`q`) to `/dashboard/teams`, and collapse linked `.git/worktrees/<name>` paths to their common `.git` repo (`internal/core/dashboard_teams.go`, `web/teams.html`, `dashboard.go`).
+  > 2. Replace the Branch and Sprint button lists on the selected team page with searchable `<select>` dropdowns + live filter inputs (`web/teams.html`, `web/static/app.js`, `web/static/app.css`), keeping full no-JS form submission support.
+  > 3. Update `internal/core/dashboard_teams_test.go`, `docs/product/pdr/012-teams-and-sprint-board.md`, `docs/USAGE.md`, and `CHANGELOG.md`.
+- **Agents' design (#1065, no separate maintainer decision):** Returning HTTP 400 (`ErrInvalid`) for unknown `status` values or `q` longer than 256 bytes (matching the Sessions `dashboardSearchMax` precedent), limiting worktree path collapsing to single-segment `.git/worktrees/<name>` paths so nested submodule Git directories stay separate, and matching `q` against repository label, repository path, latest sprint, and member name, address, role, and family.
+- **Reason and scope:** Keeps `/dashboard/teams` focused on active repository teams by default, deduplicates linked worktrees, and replaces unbounded branch/sprint link lists with compact searchable dropdowns while preserving no-JS form submission.
+
+---
+
+## 5. User Impact
+
+- **Maintainers (local and remote console):** Gain a **Teams** navigation entry (`/dashboard/teams`) showing active registered repository cohorts by default (with **Inactive** and **All** filter pills and search), each team's live member roster, a 5-column Sprint Kanban board, and a read-only committed sprint document explorer with searchable **Branch** and **Sprint** dropdowns. Existing dashboard views, authentication, and mobile layouts are unchanged.
 - **Agents and daemon state:** No new CLI commands, MCP tools, schema tables, or write paths are added.
 
 ---

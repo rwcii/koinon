@@ -154,8 +154,12 @@ func canonicalTeamRepo(repo string) string {
 		return ""
 	}
 	slash := filepath.ToSlash(clean)
-	if idx := strings.Index(slash, "/.git/worktrees/"); idx > 0 {
-		return filepath.FromSlash(slash[:idx] + "/.git")
+	const marker = "/.git/worktrees/"
+	if idx := strings.Index(slash, marker); idx > 0 {
+		rest := slash[idx+len(marker):]
+		if rest != "" && !strings.Contains(rest, "/") {
+			return filepath.FromSlash(slash[:idx] + "/.git")
+		}
 	}
 	return clean
 }

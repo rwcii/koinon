@@ -526,7 +526,7 @@ func TestCanonicalTeamRepo(t *testing.T) {
 	}{
 		{"/tmp/proj/.git", "/tmp/proj/.git"},
 		{"/tmp/proj/.git/worktrees/review-abc", "/tmp/proj/.git"},
-		{"/tmp/proj/.git/worktrees/nested/sub", "/tmp/proj/.git"},
+		{"/tmp/proj/.git/worktrees/wt-1/modules/sub", "/tmp/proj/.git/worktrees/wt-1/modules/sub"},
 		{"", ""},
 	}
 	for _, c := range cases {
