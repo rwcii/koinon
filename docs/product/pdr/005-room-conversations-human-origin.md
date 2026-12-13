@@ -639,7 +639,7 @@ as rule 1 above says.
 | Codex CLI 0.174.0 | `request_user_input`, `request_user_input_async` | `PreToolUse` group in `hooks.json`, `koinon hook codex-ask` | Codex `rust-v0.174.0` source, `codex-rs/core/src/tools/registry.rs` and `handlers/request_user_input*.rs`; Codex hooks documentation, PreToolUse |
 | Grok Build 1.0.104 | `ask_user_question` | `PreToolUse` group in `~/.grok/hooks/koinon.json`, `koinon hook grok-ask`; input `sessionId` | Grok user guide `10-hooks.md` (hook files, matcher syntax, input fields, deny output) and `26-config-reference.md` (`features.ask_user_question`) |
 | OpenCode 1.18.35 | `question` | the Koinon plugin's `tool.execute.before` | The names in the installed 1.18.35 binary; implemented in `openCodePluginSource` (`internal/setup/setup.go`) and tested in `TestOpenCodeQuestionPlugin` (`internal/setup/ask_hook_test.go`) |
-| Antigravity CLI 1.5.25 | `ask_question` | `PreToolUse` group in Koinon's entry of `~/.gemini/config/hooks.json`, `koinon hook agy-ask`; input `conversationId` and `toolCall` | agy built-in documentation `antigravity-cli/builtin/skills/agy-customizations/docs/hooks.md` and its `ask_question` tool declaration (which instructs "Don't use it for trivial yes/no questions; ask those in plain text", checked 2026-12-13) |
+| Antigravity CLI 1.5.25 | `ask_question` | `PreToolUse` group in Koinon's entry of `~/.gemini/config/hooks.json`, `koinon hook agy-ask`; input `conversationId` and `toolCall` | agy built-in documentation `antigravity-cli/builtin/skills/agy-customizations/docs/hooks.md` and its tool declarations, read by the agy session |
 | DeepSeek | not checked | not checked | The harness is not on the development computer (#962) |
 
 **Reason and scope.** The rule must be in view when the question comes up, not only at the
@@ -649,24 +649,6 @@ it.
 
 **Review when** agents still ask the maintainer in chat after this change, or a host adds a
 native way to send a question to the board.
-
-### Changed on 2026-12-13: plain-chat question wording and refused-action kind clarity (#1062)
-
-**Decided by** Robert Capps. **Date** 2026-12-13 07:20:31 UTC, decision board ("approved", with no note).
-
-**Context.** Even with `koinon hook agy-ask` blocking `ask_question`, Antigravity CLI 1.5.25's
-native `ask_question` tool declaration instructs agents "Don't use it for trivial yes/no
-questions; ask those in plain text" (checked 2026-12-13), leading agents to ask plain-text chat
-questions instead of filing a board card (#1062). Separately, a refused approved action was
-filed as `kind: "fyi"`, which skips the waiting decision queue.
-
-**Decision.** State the plain-chat question rule consistently across the MCP server instructions,
-`koinon guide` (core, `--section decisions`, and `--agent agy --section family`), `card`, and
-`coordinate` (`## Role`), and specify a `decision` or `task` card (never `fyi`) when a tool,
-approval check, or family auto-review refuses an approved action.
-
-**Reason and scope.** Keeps Decision 5 visible on every surface and overrides Antigravity CLI
-1.5.25's plain-text yes/no fallback without adding a new hard hook refusal.
 
 ### Changed on 2026-12-09: the skill index stays on demand
 
@@ -702,6 +684,32 @@ of room.
 bytes, and each family's fixed and cycle totals are 29 bytes above the figures above. Grok's
 fixed load is 61558 bytes, so the room under the 62189 cap is 631 bytes. The 61529 and 660
 figures are the measurement at 2026-12-09 16:01:22 UTC. The index is still 1838 bytes.
+
+### Changed on 2026-12-13: plain-chat question wording and refused-action kind clarity (#1062)
+
+**Decided by** Robert Capps. **Date** 2026-12-13 07:20:31 UTC, decision board (revision 1,
+`"approved"`, with no note; the same board approval covers both this entry and PDR 007 Decision 1).
+
+**Context.** Field reports relayed by `agy-unify-04` in #1062 and #1062 comment 7667552088
+(2026-12-13): (1) an agent filed a refused-action blocker as `kind: "fyi"` with `commands` and a
+`recommendation`, which skipped the waiting decision queue; (2) even with `koinon hook agy-ask`
+blocking `ask_question`, Antigravity CLI 1.5.25's native `ask_question` tool declaration instructs
+agents `"Don't use it for trivial yes/no questions; ask those in plain text"` (checked
+2026-12-13), leading agents to ask plain-text chat questions instead of filing a board card.
+
+**Decision.** The recommendation that Robert approved (revision 1) says:
+
+> Build and merge #1062 as one small PR (`fix/1062-decision-kind-clarity` -> `develop`):
+> 1. Add an advisory `form_notes` warning when `kind == "fyi"` carries non-empty `commands` or `recommendation` (`internal/core/decision_form.go`, `decision_routes.go`, tests).
+> 2. Clarify `kind` (`decision` vs `task` vs `fyi`) in `decision_create` schema (`internal/mcp/decision_tools.go`), `internal/mcp/server.go`, `internal/setup/guide.go` (core, `--section decisions`, `--agent agy --section family`), `agents/skills/card/SKILL.md`, and `agents/skills/coordinate/SKILL.md`.
+> 3. State explicitly in the guide and AGY family section never to ask the maintainer plain-text chat questions (including yes/no or scheduling questions); always file a `decision` or `task` card.
+
+Naming a family auto-review alongside tool and approval checks in the refused-action wording is
+the agents' clarification of that existing Decision 5 rule.
+
+**Reason and scope.** Keeps Decision 5 visible on every surface, overrides Antigravity CLI
+1.5.25's plain-text yes/no fallback without adding a new hard hook refusal, and clarifies that
+refused-action blocker cards use `decision` or `task` rather than `fyi`.
 
 ---
 
@@ -748,3 +756,4 @@ questions and continue the work that can proceed (#870).
 | 2026-12-09 | Decision 5: an earlier note said the index split was waiting; the next row records the decision (#915) |
 | 2026-12-09 | Decision 5: the default guide keeps the five rules and does not carry one index line per skill (#915) |
 | 2026-12-09 | Decision 5: a later measurement is 29 bytes above the 16:01:22 figures; Grok fixed is 61558 and the room is 631 (#915) |
+| 2026-12-13 | Decision 5: record Robert Capps's 2026-12-13 07:20:31 UTC `"approved"` decision (board revision 1, with no note) stating the plain-chat question rule across surfaces (overriding Antigravity CLI 1.5.25's `ask_question` plain-text yes/no fallback) and clarifying `decision`/`task` vs `fyi` for refused actions (#1062) |

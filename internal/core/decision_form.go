@@ -20,6 +20,7 @@ const (
 
 	// The card form rules are shared by the tool field text and the command usage.
 	CardTitleForm = "The action, in one line."
+	// CardKindForm explains decision/task/fyi selection at write time (PDR 007, Decision 1; #1062).
 	CardKindForm  = "decision, task, or fyi. Use decision or task when action or an answer is needed."
 	CardWhereForm = "For a GitHub merge-only card, use OWNER/REPO#PR->BASE@FULLHEAD in Where. " +
 		"For an item card covering pushes and its merge, use OWNER/REPO:refs/heads/WORK-BRANCH->BASE for a future PR or OWNER/REPO:refs/heads/WORK-BRANCH#PR->BASE for a numbered PR. " +

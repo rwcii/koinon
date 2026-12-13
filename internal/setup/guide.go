@@ -92,7 +92,8 @@ in_progress, archived or mine, paged with next_after). decision_create needs ref
 kind, key and deadline; decision_close and decision_withdraw also need key and deadline. The kind is decision (the maintainer approves, declines or gives
 feedback), task (work that the maintainer must do: completed, declined or feedback) or fyi
 (information only, which the maintainer acknowledges; fyi does not enter the waiting decision
-queue — never use fyi when maintainer action, confirmation, or a decision is needed); an fyi
+queue — never use fyi when maintainer action, confirmation, or a decision is needed; PDR 007,
+Decision 1); an fyi
 that needs an answer is a decision or a task; decision_edit needs the if_revision you read. Write card prose in ASD-STE100
 Simplified Technical English; context, recommendation and agent_text are Markdown
 (paragraphs, line breaks, lists, emphasis, inline code, fenced code blocks with one-click Copy

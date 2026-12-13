@@ -181,9 +181,10 @@ has nothing to say. Card form at the write:
   sizes come from the cards with a list context since 2026-10-31: 75% have a context under 2280
   characters and a recommendation under 3114. A note does not refuse, under "remove all limit
   text" (#487), so an agent can leave a note unanswered. Scope: the text form notes are for
-  `decision` items; tasks and fyi items get none, except the recipients note in Decision 4 (#805)
-  and the `fyi` commands/recommendation advisory note recorded below (#1062). The recipients note on `decision` and `task`
-  cards is in Decision 4 (#805). It is the agents' design, not part of this decision.
+  `decision` items; tasks and fyi items get none. The recipients note on `decision` and `task`
+  cards is in Decision 4 (#805); it is the agents' design, not part of this decision. The
+  advisory `fyi` note for non-empty `commands` or `recommendation` is a separate 2026-12-13
+  maintainer decision recorded below (#1062).
 - **Review when:** agents leave notes unanswered and cards drift again.
 
 Card density and soft-target advisory notes (#1048, PR 1 of the two-PR approval):
@@ -210,20 +211,22 @@ Card density and soft-target advisory notes (#1048, PR 1 of the two-PR approval)
   without blocking legitimate complex cards. Applies to `decision` cards in `CardFormNotes`.
 
 Advisory `fyi` guardrail note and `kind` clarity (#1062):
-- **Decided by:** Robert Capps, 2026-12-13, on the decision board, "approved", with no note.
-- **Context:** Field report in #1062 (2026-12-13): an agent filed a refused-action blocker as
-  `kind: "fyi"` with `commands` and a `recommendation`; because `fyi` cards do not enter the
-  waiting decision queue, the blocker went unseen. The two options were: (1) add a non-refusing
-  advisory `form_notes` warning when `kind == "fyi"` carries non-empty `commands` or a non-blank
-  `recommendation`, plus clearer `kind` guidance, or (2) reject such `fyi` cards as hard errors.
-  Hard rejection was not chosen because advisory `form_notes` match Koinon's non-refusing card
-  form pattern (#487, #635).
-- **Decision:** Add `CardFYINote` (`form_notes` on create and edit when `kind == "fyi"` has
-  non-empty `commands` or a non-blank `recommendation`), and clarify `kind` (`decision`, `task`,
-  `fyi`) in `CardKindForm`, the MCP schema, CLI usage, `koinon guide`, and the `card` and
-  `coordinate` skills.
-- **Reason and scope:** Surfaces misfiled `fyi` blockers at write time without refusing any
-  card, and updates the earlier "fyi items get none" scope line above for this advisory note.
+- **Decided by:** Robert Capps, 2026-12-13 07:20:31 UTC, on the decision board (revision 1,
+  `"approved"`, with no note; the same board approval covers both this entry and PDR 005
+  Decision 5).
+- **Context:** Field report relayed by `agy-unify-04` in #1062 (2026-12-13): an agent filed a
+  refused-action blocker as `kind: "fyi"` with `commands` and a `recommendation`; because `fyi`
+  cards skip the waiting decision queue, the blocker went unseen. The other option listed on the
+  card was: "Reject `fyi` cards with commands/recommendation as hard errors: breaks existing
+  callers; advisory `form_notes` matches Koinon's card-form pattern."
+- **Decision:** The recommendation that Robert approved (revision 1) says:
+  > Build and merge #1062 as one small PR (`fix/1062-decision-kind-clarity` -> `develop`):
+  > 1. Add an advisory `form_notes` warning when `kind == "fyi"` carries non-empty `commands` or `recommendation` (`internal/core/decision_form.go`, `decision_routes.go`, tests).
+  > 2. Clarify `kind` (`decision` vs `task` vs `fyi`) in `decision_create` schema (`internal/mcp/decision_tools.go`), `internal/mcp/server.go`, `internal/setup/guide.go` (core, `--section decisions`, `--agent agy --section family`), `agents/skills/card/SKILL.md`, and `agents/skills/coordinate/SKILL.md`.
+  > 3. State explicitly in the guide and AGY family section never to ask the maintainer plain-text chat questions (including yes/no or scheduling questions); always file a `decision` or `task` card.
+- **Reason and scope:** Prevents blockers from disappearing into `fyi` without refusing any
+  card; applies to `fyi` creates and edits carrying non-empty `commands` or a non-blank
+  `recommendation`, and clarifies `kind` across the schema, CLI usage, guide, and skills.
 
 Fix loop and On track:
 - **Decided by:** Robert Capps, 2026-11-09, on the decision board, "approved", with no note.
@@ -671,3 +674,4 @@ blocks, which the maintainer copies into a terminal, hold printable ASCII only. 
 | 2026-12-08 | Decision 5: the review-write refusals and the dashboard review check are agents' design. A later session of the author's participant is that author |
 | 2026-12-12 | Decision 1: record Robert Capps's 2026-12-12 terminal direction and board approval keeping the 2500/3000-character ceilings while adding non-refusing advisory `form_notes` for soft targets (1200/1500) and dense blocks (>300 characters) (#1048) |
 | 2026-12-12 | Decision 1: record Robert Capps's 2026-12-12 17:42:41 UTC and 19:05:06 UTC `"approved"` decisions (with no note) for dashboard decision-card and read-only lookup `<details>` progressive disclosure (`Earlier approved recommendations` collapsible and open by default above `Recommendation`; `Context`, `Agent text`, `Withdrawals`, and `Recipients` collapsed below `Commands`, with unresolved recipients open by default) and `app.js` open/closed state persistence across live refreshes (#1048) |
+| 2026-12-13 | Decision 1: record Robert Capps's 2026-12-13 07:20:31 UTC `"approved"` decision (board revision 1, with no note) adding the advisory `fyi` `form_notes` warning (`CardFYINote`) for non-empty `commands` or `recommendation` and clarifying `kind` across schema, CLI usage, guide, and skills (#1062) |
