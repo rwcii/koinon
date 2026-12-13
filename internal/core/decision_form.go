@@ -20,8 +20,7 @@ const (
 
 	// The card form rules are shared by the tool field text and the command usage.
 	CardTitleForm = "The action, in one line."
-	// CardKindForm explains decision/task/fyi selection at write time (PDR 007, Decision 1; #1062).
-	CardKindForm  = "decision, task, or fyi. Use decision or task when action or an answer is needed."
+	CardKindForm  = "decision (verdict), task (maintainer work), or fyi (information only; skips waiting queue)."
 	CardWhereForm = "For a GitHub merge-only card, use OWNER/REPO#PR->BASE@FULLHEAD in Where. " +
 		"For an item card covering pushes and its merge, use OWNER/REPO:refs/heads/WORK-BRANCH->BASE for a future PR or OWNER/REPO:refs/heads/WORK-BRANCH#PR->BASE for a numbered PR. " +
 		"For a non-force push of the item's own work branch, use OWNER/REPO:refs/heads/WORK-BRANCH. " +
@@ -62,8 +61,7 @@ const (
 	CardRecipientsNote = "recipients: name the agents that act on the verdict; with no recipient, only the card's " +
 		"author gets the verdict and the board shows no agent for it. Send an empty list for a card that no other " +
 		"agent acts on."
-	// CardFYINote warns when an fyi card carries commands or a recommendation (PDR 007, Decision 1; #1062):
-	// fyi cards do not enter the waiting decision queue, so a blocker filed as fyi can go unseen.
+	// CardFYINote is the form note for an fyi card with commands or a recommendation.
 	CardFYINote = "kind: fyi does not enter the waiting decision queue; use kind \"decision\" or \"task\" when " +
 		"maintainer action, confirmation, or a decision is needed, or remove commands and recommendation if this is purely informational."
 	// CardFormReply tells an author what form_notes in a reply means.
@@ -150,8 +148,6 @@ func cardRecipientNotes(notes []string, kind string, omitted bool, recipients in
 	return notes
 }
 
-// cardFYINotes adds CardFYINote when an fyi card carries non-empty commands or a
-// recommendation (#1062).
 func cardFYINotes(notes []string, kind, recommendation string, commands int) []string {
 	if kind == "fyi" && (commands > 0 || strings.TrimSpace(recommendation) != "") {
 		return append(notes, CardFYINote)

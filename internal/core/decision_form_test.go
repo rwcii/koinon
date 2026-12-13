@@ -418,15 +418,12 @@ func TestCardFYINote(t *testing.T) {
 			t.Fatalf("create %s: fyi note %v, want %v", c.reference, got, c.want)
 		}
 	}
-	// Editing an fyi card to clear recommendation and commands removes the note.
 	if hasFYINote(edit("FYI-both", 1, map[string]any{"recommendation": "", "commands": []string{}})) {
 		t.Fatal("edit clearing recommendation and commands on fyi still has fyi note")
 	}
-	// Editing an fyi card to kind decision removes the fyi note.
 	if hasFYINote(edit("FYI-rec", 1, map[string]any{"kind": "decision"})) {
 		t.Fatal("edit changing fyi to decision still has fyi note")
 	}
-	// Editing a plain fyi card to add a command triggers the fyi note.
 	if !hasFYINote(edit("FYI-plain", 1, map[string]any{"commands": []string{"echo hi"}})) {
 		t.Fatal("edit adding commands to fyi missing fyi note")
 	}
