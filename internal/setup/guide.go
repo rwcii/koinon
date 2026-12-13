@@ -142,8 +142,9 @@ options can follow at the end, under **Other options:**.
 - Context: a short list of facts. Each item has one fact, its source (a file and line, a
   record, a pull request or a report) and the date you checked it. A fact about an outside document
   needs that document and the quoted line. A relayed fact says "relayed" and names who said
-  it. When the card changes an earlier direction of the maintainer, the first item names that
-  direction and what changes. Quote the maintainer only from the maintainer's own words.
+  it. Aim for under 1200 characters and 300 per bullet; 2500 is a ceiling. When the card changes
+  an earlier direction of the maintainer, the first item names that direction and what changes.
+  Quote the maintainer only from the maintainer's own words.
   A decision or task card with an empty Context is refused.
 - Changes: the earlier card references or record decisions this card changes, or the literal
   none. The literal none is not an earlier card. A decision or task card needs this field on
@@ -186,12 +187,15 @@ options can follow at the end, under **Other options:**.
   Then each open point with how to handle it.
 A recommendation that drops or defers a goal that the maintainer set says so in its heading,
 and names it as a limit in Fast or complete. ASD-STE100 applies to the sentences: short active
-sentences, one idea each, and common words. The labels and their order are the form, so a
-correction of style changes the sentences and keeps the form.
+sentences, one idea each, and common words. Aim for under 1500 characters and 300 per block;
+3000 is a ceiling. The labels and their order are the form, so a correction of style changes
+the sentences and keeps the form.
 The decision_create and decision_edit field text gives this form at each write, and the reply
 has form_notes when a decision card does not follow it: the context is not a list or is over
-2500 characters, the heading or a label is missing or out of order, Fix loop or On track does
-not start with one of its answers, or the recommendation is over 3000 characters (#635). A
+2500 characters (advisory note over 1200), the heading or a label is missing or out of order,
+Fix loop or On track does not start with one of its answers, any non-fenced paragraph or list
+item exceeds 300 characters, or the recommendation is over 3000 characters (advisory note over
+1500) (#635, #1048). A
 decision or task card that leaves its recipients out and has none gets a note too, because its
 verdict reaches only its author; send an empty list for a card that no other agent acts on
 (#805). A note
@@ -317,25 +321,23 @@ while fresh and for the current published name.
 - Every Koinon monitor uses push wakes (system_kind "pane_alert" in your inbox) with no
   timed model wakes (PDR 002, Decision 5).
 - Subscribe with the monitor tool (action "start"|"stop"|"list"|"reset", kind "team"|"pr",
-  optional members and kinds) or:
-    koinon monitor team start [--kinds K,...] [MEMBER ...] --as FAMILY:ID
+  optional members, kinds, and member_kinds) or:
+    koinon monitor team start [--kinds K,...] [--member-kinds MEMBER=K,...] [MEMBER ...] --as FAMILY:ID
     koinon monitor team stop --as FAMILY:ID
     koinon monitor pr start [--kinds K,...] OWNER/REPO NUMBER --as FAMILY:ID
     koinon monitor pr stop OWNER/REPO NUMBER --as FAMILY:ID
     koinon monitor list --as FAMILY:ID
     koinon monitor reset --as FAMILY:ID
-- A team start replaces the stored members and kinds (omitting kinds resets to all alert
-  types for that monitor: team permission_prompt, limit_or_model_dialog, unsent_input,
-  unchanged_output, member_idle, context_limit; pr pr_state, pr_checks, pr_error). A team
-  start with no members watches the sessions in your repository that share your launch ID.
-  Name peer names or participant addresses from this or another repository on this computer
-  to watch them; a known participant address that no active session holds is accepted so it
-  follows the next holder after a restart. Subscribe by participant address so monitoring follows
-  successors across /clear and restarts. Alerts stay content-free and name the member's
-  repository. A session that holds a participant address is stored as that address. An address
-  recorded for a repository the session has left is not that address. A pane alert names that
-  same address. A session with no address is stored as its peer name, and a later session
-  that receives that peer name is not watched until you start again.
+- A team start replaces stored members, kinds, and optional member_kinds overrides (omitting kinds
+  resets to the default alert types: team permission_prompt, limit_or_model_dialog, unsent_input,
+  unchanged_output, member_idle, context_limit; pr pr_state, pr_checks, pr_error; pr_checks_settled
+  is opt-in via kinds for terminal-only PR check wakes on first failure or all checks settled). A team
+  start with no members watches sessions in your repo sharing your launch ID. Name peer names or
+  participant addresses across repos on this computer; a known unheld participant address is
+  accepted and followed once held. Subscribe by participant address so monitoring follows
+  successors across /clear and restarts. Alerts stay content-free and name the member's repo;
+  permission_prompt alerts deduplicate per open prompt with a 5-minute reminder cooldown. A held address is stored as that address (only for its current repo); a session
+  without one is stored by peer name and session key (not followed if reused).
   member_idle, context_limit, permission prompts, usage-limit dialogs, unsent input, and
   unchanged busy output go only to subscribers that stored the member and selected that alert
   kind. member_idle is sent at most once per member for each subscriber in five minutes,
@@ -344,8 +346,9 @@ while fresh and for the current published name.
   A permission prompt goes only to a subscriber that stored the member and selected
   permission_prompt. On restore after a
   downgrade between releases that understand kinds, unknown alert kinds are dropped while
-  keeping the subscription (unless none remain); releases before #987 ignore kinds and rewrite
-  the row without it. A saved row with no members field is an older
+  keeping the subscription (unless none remain; a member whose member_kinds are all unknown
+  is dropped); releases before #987 ignore kinds and releases before #1014 ignore member_kinds,
+  rewriting the row without them. A saved row with no members field is an older
   row: restore fills the launch cohort. When that session cannot be read, restore drops
   that entry and keeps the other subscriptions. A cancelled call or a busy database
   leaves the row for the next restore. An active sub-agent session can be a member. A row that
@@ -358,9 +361,11 @@ while fresh and for the current published name.
   also watches for usage-limit/model dialogs, debounced unsent input, and busy stalls.
   Member idle transitions, context-limit crossings, and GitHub PR/CI check state changes
   deliver through the same push path; a PR fetch failure streak sends one deduplicated
-  pr_error notice (re-armed after a successful fetch). Subscriptions end when your session
-  ends and are persisted for best-effort restore on daemon restart for active sessions: after
-  a restart, use the monitor tool (action "list"; command path: koinon monitor list --as FAMILY:ID).
+  pr_error notice (re-armed after a successful fetch). Active team (same repository) and PR
+  subscriptions and member_idle bounds carry over to the proven successor during a managed
+  context-cycle pickup; otherwise subscriptions end when your session ends. Subscriptions are
+  persisted for best-effort restore on daemon restart for active sessions: after a restart or
+  manual reset, use the monitor tool (action "list"; command path: koinon monitor list --as FAMILY:ID).
   Subscribe again if any subscription is missing.
 
 ` + `

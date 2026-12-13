@@ -510,7 +510,8 @@ item. The board's title names its computer ("Decisions on COMPUTER"), and each c
 says "Answer REFERENCE, revision N, on COMPUTER" above buttons that name the card, so check
 both before you answer. The board's list does not refresh while the pointer is over a card or
 any part of a text selection is in it (PDR 007, Decision 2); a touch screen gets no pointer
-hold. The Markdown note is optional, except for **Provide feedback**, where it is your
+hold. Opening or closing a card's read-only detail sections does not pause refreshes, and their
+open or closed state is kept across refreshes unless a section's server default changes. The Markdown note is optional, except for **Provide feedback**, where it is your
 guidance. The buttons are disabled while the request runs, and
 the answer shows on the card. A card with a hidden command (one that fails the printable-ASCII
 rule) cannot be approved. The verdict applies to the revision
@@ -764,6 +765,26 @@ without a host record resolves when that predecessor expires: the successor take
 registration or renewal. **Make holder** only makes that immediate. After a daemon restart, the guard
 waits at least one guard period because earlier tool-call activity is unknown.
 
+The dashboard **Teams** page (`/dashboard/teams`, #990, PDR 012, Decisions 1 and 2; implementation
+mechanics such as hiding `withdrawn` work, HTTP fault handling, listing bounds, truncation guards,
+and exact passing-word matching are agents' design) lists teams grouped by registered
+repository, showing active sessions, waiting decisions, open work, and the latest tracked sprint.
+Selecting a team opens its live roster, summary tiles, horizontal chunk strip, 5-column Kanban
+board (**Needs decision** for waiting decision cards and `blocked` work, **In progress** for
+`active` work, **Next** for `open` and `reported` (`in review`) work, **Later** for unmapped
+chunks, and **Done** for `completed` work or explicitly verified chunks; `withdrawn` items are
+hidden, and **Owner** reflects only the current live claim while unowned proposals show under
+**Proposed**), and a read-only **Sprint documents** explorer for committed Markdown files under
+`docs/sprints/` on a selectable local branch ref (`develop`, `main`, any local branch, or `HEAD`,
+pinned to one commit per render). Live `work_items` attach to sprint chunks only when a single unique
+`<sprint>/<NN>` token appears in the work item's `title` (bare, ambiguous, cross-sprint, or unmatched items
+appear as standalone cards). When a chunk has no live work item, tracked completion reads only
+untruncated `sprint.md`'s `Status` column, marking the chunk **Done** only when the cell is an
+exact passing word (`passed`, `pass`, `verified`, `merged`, `done`, `complete`, `completed`, or
+`shipped`, with optional trailing `.` or `!`). Any other, qualified, or blank status—or a truncated
+`sprint.md`—keeps the chunk in **Later** (`unmapped`); `verification.md` and other sprint documents
+remain readable in the Sprint Explorer.
+
 The dashboard **Settings** page shows and changes the session timing: the registration
 lifetime (default 900 seconds), the renewal interval of `koinon mcp` (default 300 seconds, at
 most half the lifetime) and the succession guard (default 30 seconds, at least 30). A change
@@ -941,24 +962,37 @@ cycle summary), run `koinon cycle-orient --as FAMILY:ID` or call MCP `context_cy
 
 - **Push monitors (`koinon monitor`, MCP `monitor`, #892, #941, #987):** Subscribe a coordinator session to
   team alerts over proven panes (Claude hook-first with host-side pane fallback;
-  permission, usage-limit, and composer notices carry fixed text with no pane excerpts or digests,
-  and name the member's repository as `, repo NAME`)
+  usage-limit and composer notices carry fixed text with no pane excerpts or digests,
+  `permission_prompt` notices emit once per open prompt with a 5-minute reminder cooldown and
+  carry fixed text `"Check the member's live permission prompt."` (no pane excerpts or hook
+  excerpts enter the inbox), and
+  alerts name the member's repository as `, repo NAME`)
   or to host-side GitHub PR state, head, and aggregate CI check changes (PR notices use a
   PR-specific header and fixed aggregate check statuses with check names omitted and lazy
-  mergeability excluded; capped daemon-wide at 10 distinct active `(repository, PR)` targets
-  shared across subscribers, with one GitHub fetch per target per tick, idempotent starts, and
+  mergeability excluded; capped daemon-wide at 10 distinct `(repository, PR)` targets
+  shared across active subscribers and unfinished managed-cycle requesters whose targets are
+  retained until pickup or cycle end, with one GitHub fetch per active target per tick, idempotent starts, and
   one deduplicated `pr_error` notice per fetch failure streak, re-armed after a successful
   fetch). Pass optional `kinds` (`--kinds K,...`) on `team start` (`permission_prompt`,
   `limit_or_model_dialog`, `unsent_input`, `unchanged_output`, `member_idle`, `context_limit`)
-  or `pr start` (`pr_state`, `pr_checks`, `pr_error`) to select only the alert kinds you want;
-  omitting `kinds` subscribes to all kinds for that monitor. Every monitor result includes
-  `team_kinds` (and each PR entry includes `kinds`) when filtered. Active subscriptions are
+  or `pr start` (`pr_state`, `pr_checks`, `pr_checks_settled`, `pr_error`) to select only the alert
+  kinds you want; omitting `kinds` subscribes to the default kinds (`pr_state`, `pr_checks`,
+  `pr_error` for `pr`). Select `pr_checks_settled` instead of `pr_checks` to suppress intermediate
+  passing check-count ticks and wake only once per head on the first failing/errored check and once
+  when all checks settle (re-arming if additional or re-run checks appear on the same head; #1038). On `team start`, pass optional
+  `member_kinds` (`--member-kinds MEMBER=K,...`, repeatable) to override `kinds` for specific
+  members in the roster (#1014). Every monitor result includes `team_kinds`, `team_member_kinds`,
+  and each PR entry's `kinds` when filtered. Active subscriptions are
   persisted and restored best-effort on daemon restart without refusing startup (on a downgrade
   between releases that understand `kinds`, unknown saved kinds are dropped while keeping the
-  subscription, dropping the entry only if all saved kinds were unknown; releases from before
-  #987 ignore `kinds` and rewrite the row without it); after a restart, check active subscriptions with MCP `monitor` action
-  `list` or `koinon monitor list --as FAMILY:ID` and subscribe again if
-  missing. A team start stores the members it watches. Name peer names or participant addresses
+  subscription, dropping the entry only if all saved kinds were unknown; for `member_kinds`, a
+  member whose saved kinds are all unknown is dropped rather than re-enabling excluded alerts;
+  releases from before #987 ignore `kinds` and releases from #987 up to #1014 ignore `member_kinds`,
+  rewriting the row without them). Active `team` (same repository) and `pr`
+  subscriptions and `member_idle` bounds carry over automatically from the predecessor to the
+  proven successor during a managed context-cycle pickup (#1015); after a daemon restart or
+  manual reset, check active subscriptions with MCP `monitor` action `list` or
+  `koinon monitor list --as FAMILY:ID` and subscribe again if missing. A team start stores the members it watches. Name peer names or participant addresses
   from any repository on the same computer.
   With no names, the members are the sessions that share the caller's launch ID in its own repository. A
   session that holds a participant address is stored as that address. An address
@@ -991,7 +1025,7 @@ cycle summary), run `koinon cycle-orient --as FAMILY:ID` or call MCP `context_cy
   an unreadable row (#952, #946, #987; PDR 002, Decision 5).
 
   ```sh
-  koinon monitor team start [--kinds K,...] [MEMBER ...] --as FAMILY:ID
+  koinon monitor team start [--kinds K,...] [--member-kinds MEMBER=K,...] [MEMBER ...] --as FAMILY:ID
   koinon monitor team stop --as FAMILY:ID
   koinon monitor pr start [--kinds K,...] OWNER/REPO NUMBER --as FAMILY:ID   # or: stop OWNER/REPO NUMBER
   koinon monitor list --as FAMILY:ID

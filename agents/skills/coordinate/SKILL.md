@@ -83,7 +83,7 @@ a member going idle or reaching its context limit, usage-limit or model dialogs,
 input, and unchanged busy output (`unchanged_output`; PDR 002, Decision 5; #892). Do not build a timed polling loop or a timed model wake.
 
 1. At the start of coordination, subscribe with the `monitor` tool (`action: "start"`,
-   `kind: "team"`, optional `kinds`) or `koinon monitor team start [--kinds K,...] [MEMBER ...] --as FAMILY:ID`.
+   `kind: "team"`, optional `kinds` and `member_kinds`) or `koinon monitor team start [--kinds K,...] [--member-kinds MEMBER=K,...] [MEMBER ...] --as FAMILY:ID`.
    With no members, the stored list is the sessions that share your launch ID in your repository.
    A session that holds a participant address is stored as that address. A session with no address
    is stored as its peer name. A launch belongs to one family, so pass each other member's
@@ -92,7 +92,8 @@ input, and unchanged busy output (`unchanged_output`; PDR 002, Decision 5; #892)
    known participant address that no active session holds is accepted and followed once held. Pass
    `kinds` (`--kinds K,...`) to select only the team alert kinds you want (`permission_prompt`,
    `limit_or_model_dialog`, `unsent_input`, `unchanged_output`, `member_idle`, `context_limit`);
-   omitting `kinds` subscribes to all six. The subscription stores the session that held a peer
+   omitting `kinds` subscribes to all six. Pass `member_kinds` (`--member-kinds MEMBER=K,...`)
+   to override alert kinds for specific members in the roster (#1014). The subscription stores the session that held a peer
    name. A later session that receives that peer name is not watched until you start again. A
    participant address follows the session that holds it, including after that member's context
    cycle. `member_idle`, `context_limit`, permission prompts, usage-limit dialogs, unsent input,
@@ -102,16 +103,21 @@ input, and unchanged busy output (`unchanged_output`; PDR 002, Decision 5; #892)
 2. Hooks report permission waits first (such as Claude Code's `Notification` hook,
    `koinon hook claude-notification`). For families whose hooks do not report permission
    waits, and for dialogs, unsent input, and unchanged busy output, Koinon's daemon runs the out-of-model
-   pane fallback and sends one deduplicated `pane_alert` inbox notice per new wait. The same
-   wait gets no second wake.
+   pane fallback and sends one deduplicated `pane_alert` inbox notice per new wait. Open
+   `permission_prompt` alerts carry fixed text (keeping pane text out of inboxes; capture the live
+   pane in Section 2 before answering) and repeat at most once every 5 minutes while the same
+   prompt stays open (#1014).
 3. To watch a pull request's state and CI checks without polling, subscribe with `monitor`
    (`action: "start"`, `kind: "pr"`, `repo: "OWNER/REPO"`, `pr: N`, optional `kinds`) or
    `koinon monitor pr start [--kinds K,...] OWNER/REPO N --as FAMILY:ID` (selectable PR alert
-   kinds: `pr_state`, `pr_checks`, `pr_error`; omitting `kinds` subscribes to all three). When
+   kinds: `pr_state`, `pr_checks`, `pr_checks_settled`, `pr_error`; omitting `kinds` subscribes to
+   `pr_state`, `pr_checks`, and `pr_error`; choose `pr_checks_settled` instead of `pr_checks` for
+   terminal-only wakes on first check failure or all checks settled). When
    `pr_monitor_limit` is returned, stop a finished PR subscription and retry the requested
    subscription; otherwise check that PR once per turn without a timed polling loop.
-4. Subscriptions end automatically when your session ends. After a managed handoff pickup,
-   subscribe again at the start of the successor session. After a daemon restart, list
+4. Active team (same repository) and PR subscriptions carry over automatically to the proven
+   successor during a managed context-cycle pickup (PDR 002, Decision 5; #1015); otherwise
+   subscriptions end when your session ends. After a manual reset or daemon restart, list
    subscriptions with the `monitor` tool (`action: "list"`) or
    `koinon monitor list --as FAMILY:ID`, and subscribe again when a subscription is missing.
    Restore is best effort (PDR 002, Decision 5; #941). If resubscription fails, report the error that start returns.

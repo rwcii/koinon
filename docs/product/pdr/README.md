@@ -28,3 +28,4 @@ mechanism, a PDR decides the behavior that mechanism serves. Cross-reference via
 | 009    | [Maintainer Secret and Maintainer MCP Mode](009-maintainer-secret-and-mcp-mode.md) | Modified |
 | 010    | [Private Remote Dashboard Access](010-private-remote-dashboard-access.md) | Accepted |
 | 011    | [Linked Koinon Computers](011-linked-koinon-computers.md) | Accepted |
+| 012    | [Teams and Sprint Board](012-teams-and-sprint-board.md) | Accepted |

@@ -9,11 +9,13 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 )
 
 // paneAlertKind is the system_kind of a daemon-emitted pane alert message (#892).
@@ -27,11 +29,12 @@ const (
 )
 
 const (
-	paneWatchInterval          = 5 * time.Second
-	claudePaneFallbackInterval = 60 * time.Second
-	paneProofCacheTTL          = 60 * time.Second
-	paneUnsentConfirmTicks     = 2
-	paneStallThreshold         = 5 * time.Minute
+	paneWatchInterval              = 5 * time.Second
+	claudePaneFallbackInterval     = 60 * time.Second
+	paneProofCacheTTL              = 60 * time.Second
+	paneUnsentConfirmTicks         = 2
+	paneStallThreshold             = 5 * time.Minute
+	permissionPromptReminderWindow = 5 * time.Minute
 )
 
 type paneAlertKey struct {
@@ -319,7 +322,13 @@ func (s *Store) ReportHookPaneAlert(ctx context.Context, memberKey Key, kind, ex
 			}
 		}
 	}
-	digest := paneDigest(excerpt)
+	digestInput := excerpt
+	if kind == paneAlertPermission && !hookOnly {
+		if norm := normalizePermissionPromptForDedup(excerpt); norm != "" {
+			digestInput = norm
+		}
+	}
+	digest := paneDigest(digestInput)
 	if hookOnly {
 		s.clearHookFallbackCapture(member.key)
 	}
@@ -519,7 +528,13 @@ func (s *Store) updatePaneDialog(ctx context.Context, now time.Time, recipients 
 		s.clearPaneAlert(member.key, kind)
 		return
 	}
-	digest := paneDigest(dialog)
+	digestInput := dialog
+	if kind == paneAlertPermission {
+		if norm := normalizePermissionPromptForDedup(dialog); norm != "" {
+			digestInput = norm
+		}
+	}
+	digest := paneDigest(digestInput)
 	for _, recipient := range recipients {
 		_ = s.deliverPaneAlert(ctx, now, recipient, member, kind, digest, "", false, "")
 	}
@@ -536,7 +551,7 @@ func (s *Store) deliverPaneAlert(ctx context.Context, now time.Time, recipient K
 	}
 	k := paneAlertKey{recipient: recipient, member: member.key, kind: kind}
 	previous, exists := s.paneWatch.active[k]
-	if exists && previous.hookOnly && now.Sub(previous.at) >= 2*paneWatchInterval {
+	if exists && previous.hookOnly && (kind != paneAlertPermission || previous.eventID == "") && now.Sub(previous.at) >= 2*paneWatchInterval {
 		exists = false
 	}
 	sameEvent := eventID != "" && previous.eventID == eventID
@@ -550,6 +565,16 @@ func (s *Store) deliverPaneAlert(ctx context.Context, now time.Time, recipient K
 			// Bind the hook notice to the dialog once it becomes visible.
 			previous.digest, previous.hookOnly = digest, false
 		}
+		if kind != paneAlertPermission || now.Sub(previous.at) < permissionPromptReminderWindow {
+			s.paneWatch.active[k] = previous
+			return nil
+		}
+		// Open permission prompt stayed unanswered past the reminder interval: emit one reminder.
+		if err := s.emitMonitorAlert(ctx, now, recipient, formatPaneAlertBody(member, kind, summary)); err != nil {
+			s.paneWatch.active[k] = previous
+			return err
+		}
+		previous.at = now
 		s.paneWatch.active[k] = previous
 		return nil
 	}
@@ -768,6 +793,51 @@ func formatPaneAlertBody(member watchedMember, kind, summary string) string {
 func paneDigest(text string) string {
 	sum := sha256.Sum256([]byte(strings.TrimSpace(text)))
 	return hex.EncodeToString(sum[:])
+}
+
+// Volatile spinner/elapsed-timer status rows that must not reset open-prompt dedup.
+var promptVolatileStatusRe = regexp.MustCompile(`(?i)^(?:[^\w\s]\s*)?[a-z][a-z-]*(?:…|\.{3})?\s*\(\d+[smh](?:\s*\d+[smh])*(?:\s*[•·|].*)?\)\s*$`)
+
+// normalizePermissionPromptForDedup strips ANSI escapes, control characters, and volatile
+// spinner/elapsed-timer status rows so an open prompt hashes stably in memory without
+// emitting any pane text into inbox alerts (#1014).
+func normalizePermissionPromptForDedup(raw string) string {
+	cleaned := visibleText(raw)
+	if cleaned == "" {
+		return ""
+	}
+	var out []string
+	for _, line := range strings.Split(cleaned, "\n") {
+		s := sanitizePromptLine(line)
+		if s == "" || promptVolatileStatusRe.MatchString(s) {
+			continue
+		}
+		out = append(out, s)
+	}
+	return strings.Join(out, "\n")
+}
+
+func sanitizePromptLine(line string) string {
+	var b strings.Builder
+	for _, r := range line {
+		switch {
+		case r == '\t' || r == '\r':
+			b.WriteByte(' ')
+		case unicode.IsControl(r) || unicode.Is(unicode.Cf, r):
+			continue
+		default:
+			b.WriteRune(r)
+		}
+	}
+	s := strings.TrimSpace(b.String())
+	for {
+		trimmed := strings.TrimLeft(s, "┃│╭╮╰╯├┤┬┴┼─━═❯› ")
+		if trimmed == s {
+			break
+		}
+		s = trimmed
+	}
+	return strings.TrimSpace(s)
 }
 
 // classifyPaneScreen classifies one captured pane screen using each family's existing

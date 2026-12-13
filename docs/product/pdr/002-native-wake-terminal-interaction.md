@@ -3,7 +3,7 @@ pdr: "002"
 title: "Native Wake and Terminal Interaction"
 status: draft
 created: "2026-10-12"
-updated: "2026-12-09"
+updated: "2026-12-12"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -197,7 +197,9 @@ sends an `unsent_input` alert to subscribed team monitors (#932). `delivery` sho
   `Build anything` without native evidence, or treating an exact dimmed SGR-2 `Build anything`
   placeholder with neither `Enter:send` nor `Enter:queue` (and not a Koinon wake notice) as
   empty. Scoping recognition to the observed dimmed placeholder without a submit bar fixes the
-  `receiver_busy` stalls while keeping undimmed `Build anything` text treated as a draft. Post-Enter submit
+  `receiver_busy` stalls while keeping undimmed `Build anything` text treated as a draft (amended
+  by #1047 below: muted neutral truecolor gray `38;2;R;G;B`, `R == G == B <= 128`, also counts for
+  the `Build anything` placeholder). Post-Enter submit
   confirmation (`wakeGrok`) also captures with `-p -e -J`, extending both the dimmed
   `Build anything` placeholder rule and the #932 dimmed ghost-suggestion rule to post-Enter
   confirmation so delivery records `notified` instead of `pane_submission_unconfirmed` when
@@ -217,13 +219,46 @@ sends an `unsent_input` alert to subscribed team monitors (#932). `delivery` sho
   `internal/core/wake_grok.go` that tracks SGR-2 dim and italic (`3`) combined with 256-color
   gray foreground (`38;5;244`) separately, applying italic-gray recognition only to ghost
   suggestions under `Tab/→:accept suggestion` (with neither `Enter:send` nor `Enter:queue`)
-  while keeping the #986 `Build anything` placeholder check strictly SGR-2 dim. Keeping the
+  while keeping the #986 `Build anything` placeholder check strictly SGR-2 dim (amended by #1047
+  below: muted neutral truecolor gray `38;2;R;G;B`, `R == G == B <= 128`, also counts for the
+  `Build anything` placeholder). Keeping the
   rule Grok-specific and scoped behind the suggestion footer preserves Codex's SGR-2 rule and
   the #986 placeholder guard, keeps italic-only, gray-only, and unstyled text treated as
   drafts, and fixes `receiver_busy` stalls and post-Enter confirmation for Grok's italic gray
   ghost suggestions. Scope is Grok pane wakes only
   (`internal/core/wake_grok.go`, `internal/core/wake_grok_test.go`, `PROTOCOL.md`, and
   `CHANGELOG.md`); Codex (`internal/core/sgr.go`) and managed context cycles are unchanged.
+
+**Grok Build `Build anything` truecolor dark-gray placeholder (#1047).**
+
+- **Status:** In force.
+- **Decided by:** Robert Capps, 2026-12-12 17:45:18 UTC, on the decision board (`"approved"`).
+- **Context:** Live Grok Build 1.0.50 panes (captured on 2026-12-12) render the
+  empty `"Build anything"` placeholder with 24-bit truecolor dark gray (`\x1b[38;2;78;78;78m`)
+  rather than SGR-2 dim (`\x1b[2m`), while normal input text uses brighter foreground
+  (`\x1b[38;2;155;155;155m` or default). Because `grokIdlePlaceholder` only accepted SGR-2 dim,
+  idle Grok panes stayed permanently `receiver_busy` and queued wakes stalled (#1047). The
+  question was how to recognize Grok's truecolor `"Build anything"` placeholder without treating
+  user-typed `"Build anything"` drafts as idle. Options considered were: (1) accept muted neutral
+  24-bit truecolor gray (`38;2;R;G;B` with `R == G == B` and `R <= 128`) alongside SGR-2 dim for
+  the exact `"Build anything"` placeholder when no submit bar is present, or (2) match `"Build
+  anything"` regardless of color.
+- **Decision:** Robert Capps answered `"approved"` on 2026-12-12 17:45:18 UTC to the proposal to
+  track muted neutral 24-bit truecolor gray (`38;2;R;G;B` with `R == G == B` and `R <= 128`,
+  e.g. Grok's `78;78;78`) distinct from normal text in `internal/core/wake_grok.go`, accept
+  `joined == "Build anything"` when every non-space rune is either SGR-2 dim or muted truecolor
+  gray (and `grokHasSubmitBar(below)` is false), and keep plain or bright `"Build anything"`
+  rejected.
+- **Reason and scope:** Fixes stalled wakes and post-Enter submit confirmation (`grokIdle` and
+  `wakeGrok` via `grokComposer`, so a truecolor-gray `"Build anything"` after Enter records
+  `notified` instead of `pane_submission_unconfirmed`) on live Grok Build 1.0.50 idle panes while
+  keeping plain, bright, colored, and submit-bar `"Build anything"` drafts protected. Applies
+  only to Grok pane wakes (`internal/core/wake_grok.go`, `internal/core/wake_grok_test.go`,
+  `PROTOCOL.md`, and `CHANGELOG.md`); Codex (`internal/core/sgr.go`) and managed context cycles
+  are unchanged.
+- **Alternatives Considered:** Matching `"Build anything"` regardless of color was declined
+  because a user who literally types `Build anything` without a submit bar could be treated as
+  idle.
 
 **Codex 0.174.0+ horizontal composer border rules (#1000, #976 — agents' design).**
 
@@ -600,8 +635,10 @@ A cycled agent resumes with its participant address, claims and handoff.
   1. Hooks report permission waits first (Claude Code `Notification` hook via
      `koinon hook claude-notification` -> `POST /v1/monitor/event` with optional
      per-invocation `event_id` and fixed kind text in `excerpt`; legacy hook excerpts remain
-     accepted and private). Permission, usage-limit, and composer notices carry fixed text
-     with no pane excerpts or deduplication digests in the coordinator inbox (#904).
+     accepted and private). Permission-prompt, usage-limit, and composer notices all carry
+     fixed text with no pane excerpts, hook excerpts, or deduplication digests in the
+     coordinator inbox (`#904`, `#1014`); `permission_prompt` alerts deduplicate per open
+     prompt with a 5-minute reminder cooldown (`#1014`).
   2. Koinon's host-side daemon pane watcher runs over proven panes as the out-of-model
      fallback for families whose hooks do not report permission waits (`agy`, `codex`,
      `grok`, `opencode`, `deepseek`) and for usage-limit/model dialogs, debounced unsent
@@ -649,11 +686,44 @@ A cycled agent resumes with its participant address, claims and handoff.
      check-runs responses use `10 × 2 / 30 s = 2,400 req/h` of the user's shared `5,000 req/h`
      GitHub API quota (pagination via `gh api --paginate` and other clients' `gh` calls can
      raise usage further).
-  4. Subscriptions are session-scoped (end with the session; a successor subscribes again at
-     pickup), keeping existing participant addresses and handoff directories unchanged.
+  4. Subscriptions are session-scoped (end when a session expires or retires, while carrying
+     over to the proven successor during a managed context-cycle pickup), keeping existing
+     participant addresses and handoff directories unchanged.
+     - **Status (#1015):** In force.
+     - **Decided by:** Robert Capps.
+     - **Date:** 2026-12-11 (decision board, revision 1).
+     - **Context:** Push-monitor subscriptions ended on session retirement across a managed
+       context-cycle reset, leaving an alert blind spot during reset/pickup and requiring the
+       successor to call `monitor start` manually after every pickup (`#1015`). Options were
+       carrying active subscriptions to the proven successor during `ContextCyclePickup`,
+       keeping manual resubscription at pickup, or carrying subscriptions earlier at `Register`
+       before the successor is proven in the pinned pane.
+     - **Decision:** `"approved"` (with no note) to carry active `team` (same repository) and
+       `pr` push-monitor subscriptions from the predecessor to the proven successor during
+       managed `ContextCyclePickup`.
+     - **Reason and scope:** Removes the alert gap after pickup, narrows the gap during the
+       reset (in-memory PR baselines survive across the reset unless the daemon restarts, while
+       no alerts are delivered to the retired requester before pickup), and removes manual
+       resubscription from coordinator pickups, while reusing the proven-successor `carry`
+       boundary so unverified sessions never inherit subscriptions.
+     - **Agents' design (#1015):** While a managed cycle is unfinished, `teamMonitorRecipients`,
+       `githubMonitorStep`, and `loadMonitorSubscriptionsLocked` retain (without polling or
+       delivering alerts to) the retired requester's matching-token subscriptions so they
+       survive succession and daemon restarts until pickup carries them over or the cycle ends
+       without pickup (after which the next tick or restore prunes them). Inside
+       `ContextCyclePickup`'s `carry` transaction (when `caller.ID != current.SessionID`),
+       re-key the predecessor's matching `team` (same repository as successor) and `pr` entries
+       in `monitor.subscriptions.v1` and `Idle` bounds to the successor with its `lifetime_token`
+       (minting one in-tx if empty), never clobbering a subscription the successor already started
+       and leaving an unreadable settings row unchanged without failing pickup; after commit,
+       mirror the move into in-memory `teamSubs`, copied `prSubs` (preserving `initialized`,
+       `stateKey`, `checksDigest`, and `fetchErrorNotified` without mutating a shared pointer),
+       and `idleAlertAt` under `monitor.mu`. Retained PR targets keep their `pr_monitor_limit`
+       cap slots until pickup or cycle end so the total stays within 10 at pickup.
+
      **Agents' design (#941):** team and PR subscriptions are persisted in the daemon
      store's `settings` table (`monitor.subscriptions.v1`) and restored when the daemon
-     starts for sessions that remain active. Restore is best effort and does not refuse
+     starts for active sessions and unfinished managed-cycle requesters (#1015). Restore is best effort and does not refuse
      startup. A readable row is reconciled into memory even when the prune write fails,
      and that write leaves the settings row unchanged. An unreadable row leaves memory
      empty, is not replaced by a later subscription write, and does not fail registration
@@ -662,8 +732,10 @@ A cycled agent resumes with its participant address, claims and handoff.
      minted on new insert or inactive-to-active revival. An upgraded active row whose
      token is empty receives one on its next registration or monitor operation
      (`ensureSessionLifetimeToken`). The token is stored in each subscription; restore,
-     list, recipient lookup, and polling keep a subscription only when the session
-     exists, is active, and has the matching non-empty token. Deleting a session
+     list, recipient lookup, and polling keep a subscription when the session exists, is
+     active, and has the matching non-empty token, and restore, recipient lookup, and
+     polling also retain (without polling or delivering alerts to) a retired requester's
+     matching-token subscriptions while its managed context cycle is unfinished (#1015). Deleting a session
      (`Store.deleteSession`) removes its saved subscriptions in the same transaction
      when the row can be read, and clears matching in-memory subscriptions after commit,
      so a later registration of the same `(family, id)` never revives prior subscriptions.
@@ -692,6 +764,116 @@ A cycled agent resumes with its participant address, claims and handoff.
   Koinon's monitor API, daemon watcher, Claude Notification hook, and
   `agents/skills/coordinate/SKILL.md`.
 
+**Permission-prompt deduplication and per-member alert kinds (#1014).**
+
+- **Status:** In force.
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-11 (decision board, initial `#1014` approval) and 2026-12-12 (direct
+  terminal decision dropping prompt excerpts from inbox alerts).
+- **Context:** Team `permission_prompt` alerts repeated roughly every 5 seconds while the same
+  prompt stayed open, carried only fixed text, and applied one uniform `kinds` filter across all
+  watched members (`#1014`). Initial board approvals on 2026-12-11 covered shipping all three
+  improvements together (5-minute deduplication, bounded prompt excerpts, and per-member
+  `member_kinds`) and attempted four fix rounds to keep credentials out of inbox excerpts via
+  regex redaction and fail-closed credential-flag denylists. After round 4 failed security and
+  code review on additional CLI password flags (`docker login -p`, `az login -p`, `zip -P`, etc.),
+  the question on 2026-12-12 was whether to drop prompt excerpts from `permission_prompt` inbox
+  alerts and ship the 5-minute dedup and `member_kinds` with fixed-text alerts (Option 1), or
+  switch to a narrow command allowlist (Option 2).
+- **Decision:** On 2026-12-11 (decision board), Robert Capps approved the `#1014` work item
+  (`"approved"`) to add 5-minute open-prompt deduplication and per-member `member_kinds` overrides
+  on `team` subscriptions (along with bounded prompt excerpts, which were reversed the next day).
+  On 2026-12-12 (direct terminal discussion), Robert Capps rejected copying raw terminal text into
+  inboxes (*"this sounds like a bad design at the core"*) and approved Option 1 (*"yes"*) to drop
+  prompt-preview excerpts from `#1014`, keeping `permission_prompt` alerts fixed-text
+  (`"Check the member's live permission prompt."`) while shipping 5-minute deduplication and
+  `member_kinds`.
+- **Reason and scope:** Eliminates 5-second permission-prompt alert storms and lets coordinators
+  select different alert kinds per teammate without exposing terminal text or relying on an
+  incomplete credential-flag denylist (coordinators still capture the live pane before approving).
+  Scope is `permission_prompt` deduplication and `team` monitor `member_kinds`; shared
+  managed-cycle dialog parsers are unchanged, and inbox alerts and terminal wakes remain
+  content-free (ADR 001 Decision 3).
+- **Alternatives Considered:**
+  1. *Bounded prompt excerpts with regex redaction and a credential-flag denylist:* Initially
+     approved on 2026-12-11 and tested through four fix rounds, then dropped on 2026-12-12 after
+     round 4 failed security and code review on additional CLI secret flags (`docker login -p`,
+     `az login -p`, `zip -P`). Maintaining an open-ended denylist over arbitrary terminal text
+     cannot guarantee credentials stay out of inbox alerts.
+  2. *Option 2 — narrow command allowlist for prompt excerpts:* Declined on 2026-12-12 in favor of
+     Option 1's fixed-text alerts, because coordinators already capture the live pane before
+     approving a prompt.
+- **Agents' design (#1014):**
+  - *Deduplication:* `deliverPaneAlert` computes the in-memory `permission_prompt` dedup digest
+    from the normalized dialog text (`normalizePermissionPromptForDedup`, stripping ANSI escapes,
+    control characters, and volatile spinner/elapsed-timer status rows such as `Running… (12s)` or
+    `• Working (1h 02m 03s • esc to interrupt)`), suppresses duplicates while the same prompt
+    stays open, emits at most one reminder every 5 minutes (`permissionPromptReminderWindow`), and
+    alerts immediately on a genuinely new prompt (including a new hook `event_id` or a prompt
+    replacement without a sampled close). Hook-only alerts without an `event_id` keep the
+    10-second expiry so pane-less legacy hooks are not suppressed.
+  - *Per-member `member_kinds`:* Accepted as `member_kinds` on `team` `start`
+    (`--member-kinds MEMBER=K,...` in CLI, `team_member_kinds` in monitor results, persisted in
+    `monitor.subscriptions.v1` as `member_kinds` with downgrade-safe restore via
+    `restoreAlertKinds`: if all kinds in a member's override are unknown on downgrade, that
+    member is dropped from the restored roster rather than silently re-enabling excluded alert
+    kinds, matching `#987`; releases from `#987` up to `#1014` ignore `member_kinds` and
+    rewrite the row without it). `resolveTeamMemberKindsLocked` refuses unknown, out-of-roster,
+    duplicate, or empty-kind entries and use on non-`team`-`start` actions with
+    `invalid_request` / `unknown_member` / `ambiguous_member`, while symmetrically matching
+    peer-name and held participant-address (`sess.HoldsAddress`) aliases for a rostered member.
+    When a roster lists both a session's peer name and its held participant address, an explicit
+    `member_kinds` override on either matching entry takes precedence over the subscription-wide
+    `kinds` fallback.
+
+**Terminal-only PR check wake kind (`pr_checks_settled`, #1038).**
+
+- **Status:** In force.
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-12 07:52:44 UTC (decision board, revision 1), amended 2026-12-12 16:45:15 UTC
+  (follow-up decision board item, revision 1).
+- **Context:** Subscribing to `pr_checks` emitted a push wake on every intermediate CI check-count
+  transition as jobs finished one by one. The initial options were adding a selectable PR monitor
+  kind (`pr_checks_settled`) or adding a new mode field (`checks_mode: "settled"`) to PR
+  subscriptions. A follow-up question arose during review on whether `pr_checks_settled` should
+  re-arm on the same `HeadSHA` when a late `needs:` job or CI re-run changes the settled check-run
+  set, or enforce a strict maximum of one settled wake per `HeadSHA`.
+- **Decision:** Robert Capps answered `"approved"` on 2026-12-12 07:52:44 UTC to add selectable PR
+  monitor kind `pr_checks_settled` alongside `pr_state`, `pr_checks`, and `pr_error`, keeping
+  omitted `kinds` on the existing default (`pr_state`, `pr_checks`, `pr_error` only, with no
+  duplicate `pr_checks_settled` wakes). On 2026-12-12 16:45:15 UTC, Robert Capps answered
+  `"approved"` to allow `pr_checks_settled` to re-arm its settled wake when a later poll on the
+  same `HeadSHA` observes pending runs again or a different settled `ChecksDigest` (late-appearing
+  `needs:` jobs or same-head CI re-runs).
+- **Reason and scope:** Eliminates intermediate CI-tick wake storms for coordinators while still
+  waking immediately on first failure and on final settled results after late jobs or re-runs,
+  with zero SQLite schema or wire-field changes. Scope is `internal/core/monitor.go`,
+  `internal/core/monitor_test.go`, `internal/core/monitor_cycle_carry_test.go`,
+  `internal/mcp/tools.go`, `internal/setup/guide.go`, `PROTOCOL.md`, `docs/USAGE.md`,
+  `CHANGELOG.md`, and `agents/skills/coordinate/SKILL.md`.
+- **Alternatives Considered:**
+  - Adding a boolean/mode option (`checks_mode: "settled"`) to PR subscriptions was declined
+    because it requires new CLI flags, HTTP/MCP fields, and persisted subscription JSON fields.
+  - Enforcing a strict maximum of one settled wake per `HeadSHA` without re-arming was declined
+    because coordinators miss the final outcome on same-head CI re-runs and late `needs:` jobs.
+- **Agents' design (#1038):**
+  - **Status and source:** In force. No separate maintainer decision found; agents' design for the
+    check-state classification, first-poll delivery, and deduplication details of `#1038`.
+  - **Design and reason:** When `pr_checks_settled` is selected, intermediate passing check-count
+    transitions emit no wake; each head emits at most one wake on its first failing/errored check
+    (`failure`, `timed_out`, `startup_failure`, `action_required`, `cancelled`) and one wake per
+    settled check-run set (`totalChecks > 0` and zero `in_progress`, `queued`, `pending`,
+    `requested`, `waiting`, or `unknown` runs—treating `unknown` as pending avoids falsely
+    declaring checks settled on unrecognized GitHub states), combining both into one wake if they
+    occur in the same poll. Unlike legacy `pr_checks`, an already-failing or already-settled PR on
+    the first poll of a `pr_checks_settled` subscription emits one immediate wake and deduplicates
+    unchanged subsequent polls so a check finishing between subscription start and the first poll
+    is not silently dropped. Per-head deduplication flags are updated and preserved across
+    same-token restarts only while `pr_checks_settled` is selected, reset when `HeadSHA` changes,
+    and carry over on managed context-cycle pickup. `sub.checksDigest` updates immediately after a
+    `pr_checks` emit succeeds so an error emitting `pr_checks_settled` does not duplicate
+    `pr_checks`.
+
 **Selectable alert types, cross-repository members, and prompts during managed cycles (#987).**
 
 - **Status:** In force.
@@ -706,7 +888,8 @@ A cycled agent resumes with its participant address, claims and handoff.
   (`--kinds K,...`) on `team` `start` (`permission_prompt`, `limit_or_model_dialog`,
   `unsent_input`, `unchanged_output`, `member_idle`, `context_limit`) and `pr` `start`
   (`pr_state`, `pr_checks`, `pr_error`). Omitting `kinds` preserves the existing default
-  (all alert types for that monitor).
+  (all alert types for that monitor; amended for `pr` by `#1038`, where `pr_checks_settled` is
+  opt-in).
 - **Reason and scope:** Lets each coordinator subscribe only to actionable alert types without
   waking on non-actionable transitions. Scope is `internal/core/monitor.go`,
   `internal/core/pane_watch.go`, `internal/mcp/tools.go`, `internal/setup/guide.go`,
@@ -879,10 +1062,33 @@ A cycled agent resumes with its participant address, claims and handoff.
   permission dialog forms (`Auto-review blocked this action` and `Auto-review can't approve
   this action on its own`) with `L/H:select` footers (`2/3`, `2/4`), omitting the unnumbered
   always-approve row from numbered `options` because Grok displays it without a digit, so the
-  pane watcher raises fixed-text `permission_prompt` alerts to subscribed team monitors
-  (`formatPaneAlertBody`, PROTOCOL.md).
+  pane watcher raises `permission_prompt` alerts to subscribed team monitors (fixed-text in
+  `formatPaneAlertBody`, PROTOCOL.md).
 - **Reason and scope:** Grok auto-review dialogs previously went undetected by the team
   monitor. Scope is `internal/core/cycle_grok.go`.
+
+**Grok sparse numbered option rows in auto-review dialogs (#1045).**
+
+- **Status:** In force.
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-12 16:45:04 UTC (decision board, revision 1).
+- **Context:** A live Grok Build 1.0.50 auto-review permission dialog (`Auto-review blocked this
+  action` with `e edit pattern`) showed footer `1/5:select` and numbered rows `1, 3, 4, 5`
+  (skipping `2`) plus one unnumbered always-approve row, causing `grokDialog`'s contiguous
+  `len(options) == hi - lo + 1` check to reject it and `classifyGrokPane` to miss the
+  `permission_prompt` alert. The options considered were validating strictly increasing numbered
+  options bounded by `lo..hi`, or counting unnumbered always-approve rows toward `hi - lo + 1`
+  (fragile because Grok adds or omits unnumbered rows independently of the numbered gap).
+- **Decision:** Robert Capps answered `"approved"` on 2026-12-12 16:45:04 UTC to replace the
+  contiguous `len(options) == hi - lo + 1` check in `grokDialog` with a strictly increasing range
+  check (`len(options) >= 2`, first equal to `lo`, last equal to `hi`, each subsequent option
+  number strictly greater than the previous one).
+- **Reason and scope:** Prevents missed Grok auto-review `permission_prompt` alerts while still
+  rejecting malformed, duplicate, non-increasing, or out-of-range option rows. Scope is
+  `internal/core/cycle_grok.go`, `internal/core/cycle_grok_test.go`,
+  `internal/core/pane_watch_test.go`, `PROTOCOL.md`, and `CHANGELOG.md`.
+- **Alternatives Considered:** Counting unnumbered always-approve rows toward `hi - lo + 1` was
+  declined because Grok adds or omits unnumbered rows independently of the numbered gap.
 
 **Grok wrapped dialog footer detection on narrow panes (#991 — agents' design).**
 
@@ -998,3 +1204,8 @@ current practice. This record remains a draft.
 | 2026-12-09 | Decision 1: record agents' design for Grok-only `grokSgrText` treating italic 256-color gray (`\x1b[3m\x1b[38;5;244m`) ghost suggestions under `Tab/→:accept suggestion` as empty in Grok idle and post-Enter checks while keeping #986 `Build anything` SGR-2-only and Codex `sgrDim` unchanged (#981) |
 | 2026-12-09 | Decision 5: record Robert Capps's 2026-12-08 terminal direction (relayed in #980) that coordinators manage all peer permission prompts, and agents' design for actively rejecting unauthorized prompts with read-back and refusal verification (`agents/skills/coordinate/SKILL.md`) |
 | 2026-12-09 | Decision 1: record agents' design for Codex 0.174.0+ flush-left horizontal U+2500 `─` composer border rules (requiring a flush-left top rule directly above `›` before treating a flush-left bottom rule as a footer separator; #976, part of #1000) |
+| 2026-12-11 | Decision 5: record Robert Capps's 2026-12-11 `"approved"` decision (board revision 1) and agents' design to retain a retired cycle requester's subscriptions while unfinished and carry active `team` (same repository) and `pr` push-monitor subscriptions and `member_idle` bounds to the proven successor during managed `ContextCyclePickup` (#1015) |
+| 2026-12-12 | Decision 5: record Robert Capps's 2026-12-11 board approvals and 2026-12-12 terminal decision (dropping prompt excerpts from inbox alerts) and agents' design for `permission_prompt` 5-minute reminder deduplication and per-member `member_kinds` overrides on `team` monitors (#1014) |
+| 2026-12-12 | Decision 5: record Robert Capps's 2026-12-12 07:52:44 UTC and 16:45:15 UTC `"approved"` decisions adding selectable PR monitor kind `pr_checks_settled` with same-head re-arming on late/re-run checks, and agents' design for first-poll actionable delivery and deduplication (#1038) |
+| 2026-12-12 | Decision 5: record Robert Capps's 2026-12-12 16:45:04 UTC `"approved"` decision (board revision 1) for `grokDialog` accepting strictly increasing sparse numbered options bounded by `lo..hi` (e.g. `1/5:select` with rows `1, 3, 4, 5`) so Grok auto-review prompts emit `permission_prompt` alerts (#1045) |
+| 2026-12-12 | Decision 1: record Robert Capps's 2026-12-12 17:45:18 UTC `"approved"` decision extending Grok Build `"Build anything"` idle placeholder recognition from SGR-2 dim to include muted neutral 24-bit truecolor gray (`38;2;R;G;B` with `R == G == B <= 128`) (#1047) |

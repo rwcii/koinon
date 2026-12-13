@@ -5,6 +5,80 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+## 2026-12-12 — Teams console, monitor dedup & carryover, Grok wake fixes, and decision-card UX
+
+v0.13.13 adds the read-only Teams console view and Sprint Kanban board (#990), carries active
+push-monitor subscriptions across managed context-cycle pickups (#1015), deduplicates
+`permission_prompt` alerts with a 5-minute cooldown and adds per-member `member_kinds` (#1014),
+adds `pr_checks_settled` terminal-only PR check wakes (#1038), fixes Grok sparse permission
+dialogs (#1045) and truecolor dark-gray `"Build anything"` idle detection (#1047), adds
+decision-card density `form_notes` and dashboard progressive disclosure (#1048), and records
+WDR 007 for small single-layer PRs and pre-preflight self-audits. The store stays on schema 43.
+
+- Dashboard decision cards and read-only lookup pages (`/dashboard/decisions`, shared `body`
+  template) now display `Recommendation` and `Commands` prominently (after `Where`, `Changes`,
+  `Review`, and an `open`-by-default collapsible `Earlier approved recommendations` disclosure)
+  and wrap secondary sections (`Context`, `Agent text`, `Withdrawals`, and populated `Recipients`)
+  in `<details class="card-section" data-key="...">` progressive disclosures whose open state
+  persists across live refreshes; `Recipients` opens by default when any recipient is unresolved,
+  and an empty-recipients warning stays inline (#1048).
+- Contributor workflow records WDR 007 adopting small single-layer pull requests for multi-layer
+  deliverables and a five-point pre-preflight self-audit (wiring, `PROTOCOL.md`, `CHANGELOG.md`,
+  PDR/WDR attribution, and portable skill opt-in) before `scripts/preflight-run.sh` (updating
+  `CONTRIBUTING.md` and `.koinon/skills/preflight.md`).
+- Grok idle detection (`grokIdle`) and post-Enter submit confirmation (`wakeGrok`) now recognize
+  Grok Build 1.0.50's 24-bit truecolor dark-gray `"Build anything"` placeholder (`\x1b[38;2;R;G;Bm`
+  with neutral `R == G == B <= 128`, such as `78;78;78`) as an empty composer when no submit bar is
+  shown, fixing stalled wakes and post-Enter confirmation on idle Grok panes (#1047).
+- Decision-card authoring (`CardFormNotes`, tool field text, `koinon guide`, and the `card` skill)
+  keeps the 2500/3000-character ceilings while adding non-refusing advisory `form_notes` when
+  `context` exceeds 1200 characters, `recommendation` exceeds 1500 characters, or any non-fenced
+  paragraph or list item exceeds 300 characters, prompting short scannable ASD-STE100 bullets
+  (#1048).
+- Grok `permission_prompt` dialog detection (`grokDialog`) now accepts sparse strictly-increasing
+  numbered option rows bounded by the `:select` footer range (such as `1/5:select` with rows
+  `1, 3, 4, 5` when Grok shows `e edit pattern`), preventing missed auto-review prompt alerts
+  (#1045).
+- PR push monitor adds opt-in selectable kind `pr_checks_settled` (`--kinds pr_state,pr_checks_settled,pr_error`)
+  that suppresses intermediate passing check-count ticks and emits at most one deduplicated wake per
+  head on the first failing/errored check and one wake per settled check-run set (including on the
+  first poll if already failing or settled, and re-arming on same-head late or re-run checks; #1038).
+- Team `permission_prompt` alerts now emit once per open prompt with a 5-minute reminder cooldown
+  (keeping the fixed content-free alert line while deduplicating in memory), and `monitor` `team`
+  `start` accepts optional per-member `member_kinds` (`--member-kinds MEMBER=K,...`) overrides
+  returned in `team_member_kinds` (#1014).
+- Console UI adds a read-only **Teams** view (`/dashboard/teams`) showing repository-cohort teams,
+  live rosters, summary tiles, an ordered sprint-chunk strip, a 5-column Kanban board correlating
+  waiting decisions, live `work_items` (`<sprint>/<NN>`), and tracked completion evidence, and a
+  Git-committed regular-blob Markdown explorer for `docs/sprints/` on selectable local branch refs
+  (#990).
+- Managed context-cycle pickups now carry active `team` (same repository) and `pr` push-monitor
+  subscriptions—along with in-memory PR snapshot state and `member_idle` cooldown bounds—from
+  the predecessor session to the proven successor without clobbering subscriptions the successor
+  already started (#1015).
+
+To upgrade from v0.13.12:
+
+1. Stop the daemon and make a [private schema 43 backup](docs/INSTALL.md#back-up-the-schema-in-use-before-upgrading)
+   of the entire state directory while it is stopped.
+2. With Homebrew, run `brew update` and `brew upgrade koinon`. If a service manager runs
+   your downloaded binary, run [the new binary's install command](docs/INSTALL.md#upgrade-the-go-runtime)
+   with the same prefix and state directory. For a manually managed daemon, use the new
+   binary with your existing startup command in the next step.
+3. Start the new daemon. After a Homebrew upgrade, run `koinon install` for a user service
+   or `$(brew --prefix)/bin/koinon install --system` for a macOS system service. Repeat
+   the existing installation options, including any custom `--prefix` or `--state-dir`.
+4. Run `koinon status` and confirm v0.13.13 and schema 43. Use the same state directory if
+   it is customized.
+
+Upgrade notes:
+
+- v0.13.13 keeps schema 43. To roll back to v0.13.12, follow the
+  [restore steps](docs/INSTALL.md#restore-the-pre-upgrade-backup) with the schema 43 backup.
+- The restart ends local dashboard logins. Log in again with the Koinon password or run
+  `koinon dashboard` for a one-time link. Remote sign-ins keep the rest of their fixed
+  48-hour window.
+
 ## 2026-12-11 — Chunk 09 test speed, feedback survey opt-outs, and Codex/Grok fixes
 
 v0.13.12 completes the unattended-agents sprint (Chunk 09, #905), turns off official Claude

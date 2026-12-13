@@ -1,0 +1,135 @@
+{{define "list"}}
+{{if not .Data.Selected}}
+{{if not .Data.Teams}}
+<p class="empty">No registered repository teams yet. Start a session in a Git repository to see its team, sprints, and Kanban board.</p>
+{{else}}
+<div class="cards">
+{{range .Data.Teams}}
+<article class="card team-card">
+<div class="team-card-head">
+<h3><a href="{{.Href}}">{{.Label}}</a></h3>
+<span class="tag">{{.ActiveSessions}} active</span>
+</div>
+<p><small><code>{{.Repository}}</code></small></p>
+<dl class="team-meta">
+<dt>Waiting decisions</dt><dd>{{.WaitingDecisions}}</dd>
+<dt>Open work</dt><dd>{{.OpenWork}}</dd>
+<dt>Latest sprint</dt><dd>{{if .ActiveSprint}}<code>{{.ActiveSprint}}</code>{{else}}—{{end}}</dd>
+</dl>
+{{if .Members}}
+<div class="team-chips">{{range .Members}}<span class="tag">{{if .Address}}{{.Address}}{{else}}{{.Name}}{{end}}{{if .Role}} ({{.Role}}){{end}}</span>{{end}}</div>
+{{end}}
+</article>
+{{end}}
+</div>
+{{end}}
+{{else}}
+{{with .Data.Selected}}
+<div class="team-header">
+<div>
+<p class="team-back"><a href="{{.BackHref}}">← All teams</a></p>
+<h2>{{.Label}}</h2>
+<p><small><code>{{.Repository}}</code>{{if .ResolvedCommit}} · ref <code>{{.SelectedRef}}</code> @ <code>{{.ResolvedCommit}}</code>{{end}}</small></p>
+</div>
+{{if or .Refs .Sprints}}
+<div class="team-controls">
+{{if .Refs}}
+<div class="team-switcher"><span class="team-label">Branch:</span> {{range .Refs}}<a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}</div>
+{{end}}
+{{if .Sprints}}
+<div class="team-switcher"><span class="team-label">Sprint:</span> {{range .Sprints}}<a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}</div>
+{{end}}
+</div>
+{{end}}
+</div>
+
+<section class="team-summary" aria-label="Summary">
+{{range .Summary}}
+<div class="team-tile">
+<div class="team-tile-k">{{.Label}}</div>
+<div class="team-tile-v">{{.Value}}</div>
+<div class="team-tile-n">{{.Note}}</div>
+</div>
+{{end}}
+</section>
+
+{{if .Steps}}
+<section class="team-steps" aria-label="Sprint chunks">
+<h3>Sprint chunks{{if .SelectedSprint}} · <code>{{.SelectedSprint}}</code>{{end}}</h3>
+<ol>
+{{range .Steps}}
+<li class="step-{{.Class}}">
+<span class="step-no">Chunk {{.No}}</span>
+<span class="step-nm">{{.Name}}</span>
+<span class="step-st">{{.Status}}</span>
+</li>
+{{end}}
+</ol>
+</section>
+{{end}}
+
+<section aria-label="Kanban board">
+<h3>Board</h3>
+<div class="kanban">
+{{range .Columns}}
+<div class="kanban-col col-{{.ID}}">
+<h4>{{.Title}} <span>{{len .Cards}}</span></h4>
+{{if not .Cards}}<p class="empty">{{.Empty}}</p>{{end}}
+{{range .Cards}}
+<article class="kanban-card card-{{.Col}}">
+<div class="kanban-top">
+<span class="kanban-tag">{{.Tag}}</span>
+<span class="kanban-pill pill-{{.Col}}">{{.Pill}}</span>
+</div>
+<h5>{{.Title}}</h5>
+{{if .Note}}<p class="kanban-note">{{.Note}}</p>{{end}}
+<dl class="kanban-meta">
+{{if .Owner}}<dt>Owner</dt><dd>{{.Owner}}</dd>{{end}}
+{{if .Proposed}}<dt>Proposed</dt><dd>{{.Proposed}}</dd>{{end}}
+{{if .DependsOn}}<dt>After</dt><dd>{{.DependsOn}}</dd>{{end}}
+{{if .Href}}<dt>Link</dt><dd><a href="{{.Href}}">{{.LinkLabel}}</a></dd>{{end}}
+</dl>
+</article>
+{{end}}
+</div>
+{{end}}
+</div>
+</section>
+
+<section aria-label="Team roster">
+<h3>Team roster</h3>
+{{if not .Members}}
+<p class="empty">No active sessions in this repository.</p>
+{{else}}
+<table class="mobile-cards">
+<thead><tr><th>Member</th><th>Family</th><th>Role</th><th>Context</th><th>State</th></tr></thead>
+<tbody>
+{{range .Members}}
+<tr>
+<td data-label="Member">{{if .Address}}<strong>{{.Address}}</strong> <small>({{.Name}})</small>{{else}}{{.Name}}{{end}}</td>
+<td data-label="Family">{{.Family}}</td>
+<td data-label="Role">{{if .Role}}{{.Role}}{{else}}—{{end}}</td>
+<td data-label="Context">{{.ContextPct}}</td>
+<td data-label="State">{{.State}}</td>
+</tr>
+{{end}}
+</tbody>
+</table>
+{{end}}
+</section>
+
+{{if .Docs}}
+<section class="team-docs" aria-label="Sprint documents">
+<h3>Sprint documents{{if .SelectedSprint}} · <code>docs/sprints/{{.SelectedSprint}}/</code>{{end}}</h3>
+<div class="team-switcher">{{range .Docs}}<a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}</div>
+{{if .SelectedDoc}}
+<article class="card team-doc-body">
+<p class="card-head"><code>{{.SelectedDoc}}</code>{{if .DocTruncated}} <span class="tag">truncated at 64 KiB</span>{{end}}</p>
+<div class="md">{{sprintMarkdown .DocContent}}</div>
+</article>
+{{end}}
+</section>
+{{end}}
+{{end}}
+{{end}}
+{{end}}

@@ -3,7 +3,7 @@ pdr: "007"
 title: "Human Decision Board"
 status: draft
 created: "2026-10-12"
-updated: "2026-12-07"
+updated: "2026-12-12"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -127,9 +127,12 @@ approved it and where the agent looked for an approval. On track is about scope,
 (CARD-LOOP-SCOPE, #638). ASD-STE100 applies to the sentences, and the form stays.
 The tool field text and the command usage give the form at each write, and the daemon checks the
 text of each `decision` item that an agent creates or edits. The reply has `form_notes` when the
-context is not a list or is over 2500 characters, when the heading or a label is missing or out
-of order, when Fix loop or On track does not start with one of its answers, or when the
-recommendation is over 3000 characters. A note refuses nothing and changes
+context is not a list or is over 2500 characters (with a soft-target advisory note over 1200
+characters), when the heading or a label is missing or out of order, when Fix loop or On track
+does not start with one of its answers, when any non-fenced paragraph or list item exceeds 300
+characters, or when the recommendation is over 3000 characters (with a soft-target advisory note
+over 1500 characters). The 2500/3000-character ceilings stay for rare exceptions and are not
+targets to fill (#1048). A note refuses nothing and changes
 no state; the author corrects the card with `decision_edit` (CARD-FORM-AT-WRITE-635, #635).
 A `decision` or `task` card that leaves its recipients out and has none also gets a form note;
 Decision 4 holds that note (#805).
@@ -180,6 +183,29 @@ has nothing to say. Card form at the write:
   cards is in Decision 4 (#805). It is the agents' design, not part of this decision.
 - **Review when:** agents leave notes unanswered and cards drift again.
 
+Card density and soft-target advisory notes (#1048, PR 1 of the two-PR approval):
+- **Decided by:** Robert Capps, 2026-12-12, in terminal direction (17:33–17:35 UTC) and on the
+  decision board (17:42:41 UTC, `"approved"`, with no note — covering both PR 1 below and PR 2
+  under "dashboard card progressive disclosure" at the end of Decision 1).
+- **Context:** Robert Capps reported that recent decision cards had become "dense, and super
+  long. not asd-ste100, not easily understood or actioned. lots of dense run together paragraphs"
+  and directed: "it's good to have large maximums, but there's no need to fill it up." The
+  question was how to curb dense, ceiling-filling cards without lowering the 2500/3000-character
+  maximums. The two options were: (1) keep the 2500/3000-character ceilings and add non-refusing
+  advisory `form_notes` for dense paragraphs and soft length targets, or (2) lower the hard
+  ceilings. Robert Capps's terminal direction ruled out lowering the hard ceilings and his board
+  approval selected option (1).
+- **Decision:** Keep the 2500-character context and 3000-character recommendation ceilings, and
+  add non-refusing advisory `form_notes` for soft length targets and dense blocks, with matching
+  guidance in the write field text, `koinon guide`, and the `card` skill. The specific advisory
+  thresholds (`1200` context characters, `1500` recommendation characters, and `300` characters
+  per non-fenced paragraph or list item) are the agents' design approved on the board ("Keep the
+  2500/3000-rune ceilings in `internal/core/decision_form.go`. Add non-refusing advisory
+  `form_notes` for dense run-together paragraphs (>300 runes on one line/paragraph) and soft
+  target lengths (>1200 context / >1500 recommendation).").
+- **Reason and scope:** Guides agents toward short, active ASD-STE100 bullets at write time
+  without blocking legitimate complex cards. Applies to `decision` cards in `CardFormNotes`.
+
 Fix loop and On track:
 - **Decided by:** Robert Capps, 2026-11-09, on the decision board, "approved", with no note.
 - **Context:** Robert Capps: "I see claude consistently get stuck in an infinite fix loop." Many
@@ -220,12 +246,47 @@ lost.
   switch for each repository adds a list to maintain. The decision covers the switch only.
 - **Review when:** Robert Capps wants to mute one repository.
 
+**Provenance (dashboard card progressive disclosure, #1048, PR 2 of the two-PR approval):**
+
+- **Status:** In force.
+- **Decided by:** Robert Capps, 2026-12-12 17:42:41 UTC (two-PR approval, `"approved"`, with no
+  note) and 2026-12-12 19:05:06 UTC (branch approval confirming `app.js` collapse-state
+  persistence and `open`-by-default `Earlier approved recommendations`, `"approved"`, with no note).
+- **Context:** On 2026-12-12 17:33 UTC in the terminal, Robert Capps reported that recent decision
+  cards had become "dense, and super long. not asd-ste100, not easily understood or actioned. lots
+  of dense run together paragraphs." In `internal/core/web/decisions.html`, every section
+  (`Context`, `Earlier approved recommendations`, `Agent text`, `Withdrawals`, `Recipients`)
+  expanded inline before or around `Recommendation` and the verdict buttons. The question was how
+  to keep every section accessible on the card without burying `Recommendation`. Options considered
+  were: (1) keep `Recommendation` and `Commands` inline while wrapping secondary sections in
+  `<details>` progressive disclosures, or (2) keep all sections expanded inline.
+- **Decision:** Robert Capps answered `"approved"` (with no note) on 2026-12-12 17:42:41 UTC to
+  the two-PR proposal whose PR 2 text stated: "In `internal/core/web/decisions.html`, show
+  `Recommendation` and `Commands` first and wrap secondary sections (`Context`, `Prior`,
+  `AgentText`, `Withdrawals`, `Recipients`) in `<details>` disclosures." On 2026-12-12 19:05:06
+  UTC, Robert Capps answered `"approved"` (with no note) to the follow-up proposal confirming the
+  exact layout and refresh persistence: keep `Earlier approved recommendations` right above
+  `Recommendation` in `<details class="card-section" data-key="prior ..." open>` (preserving
+  Decision 5 visibility with 1-click collapse), show `Recommendation` and `Commands` inline, wrap
+  `Context`, `Agent text`, `Withdrawals`, and populated `Recipients` (`open` when any recipient is
+  unresolved; empty-recipients warning stays inline) in `<details>` below `Commands`, and update
+  `internal/core/web/static/app.js` to save and restore both `true` and `false` `d.open` states
+  for `details[data-key]` across live refreshes.
+- **Reason and scope:** Surfaces the recommendation, commands, and recipient warnings immediately
+  on desktop and phone while keeping supporting context one click away and ensuring collapsed
+  default-open disclosures stay collapsed across live refreshes. Covers active, returned, and
+  in-progress cards as well as archived/withdrawn read-only lookup pages that share the `body`
+  template (`internal/core/web/decisions.html`, `internal/core/web/static/app.css`, and
+  `internal/core/web/static/app.js`). Does not cover verdict-history `<details>` snapshots
+  (`decisions.html:27-30`), which are unchanged.
+
 ### Alternatives Considered
 
 | Alternative | Description | Why Rejected |
 | ----------- | ----------- | ------------ |
 | Keep the single-family board | Relay verdicts by hand | The problem #206 names |
 | A title marker for manual work | `ACTION FOR YOU` on an `fyi` item (the #206 plan) | Retired by #537: an `fyi` item has one action, and the maintainer's work needs Completed, Declined and Provide feedback |
+| Keep all card sections expanded inline | Show full `Context`, `Earlier approved recommendations`, `Agent text`, `Withdrawals`, and `Recipients` inline | Buries `Recommendation` and verdict buttons on dense cards (#1048) |
 
 ### Rationale
 
@@ -589,3 +650,5 @@ blocks, which the maintainer copies into a terminal, hold printable ASCII only. 
 | 2026-12-08 | Decision 5: a complete review on create is refused. A review-only edit that is not complete is refused. A get over the link omits `changes` and `review` |
 | 2026-12-08 | Decision 5: a complete review changes no other field. An order or recipient edit leaves a stored review. A review-only edit queues no remote changed notice. The dashboard verdict form sends the review it showed. The signed digest's field list is unchanged |
 | 2026-12-08 | Decision 5: the review-write refusals and the dashboard review check are agents' design. A later session of the author's participant is that author |
+| 2026-12-12 | Decision 1: record Robert Capps's 2026-12-12 terminal direction and board approval keeping the 2500/3000-character ceilings while adding non-refusing advisory `form_notes` for soft targets (1200/1500) and dense blocks (>300 characters) (#1048) |
+| 2026-12-12 | Decision 1: record Robert Capps's 2026-12-12 17:42:41 UTC and 19:05:06 UTC `"approved"` decisions (with no note) for dashboard decision-card and read-only lookup `<details>` progressive disclosure (`Earlier approved recommendations` collapsible and open by default above `Recommendation`; `Context`, `Agent text`, `Withdrawals`, and `Recipients` collapsed below `Commands`, with unresolved recipients open by default) and `app.js` open/closed state persistence across live refreshes (#1048) |

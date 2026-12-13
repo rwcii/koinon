@@ -1271,15 +1271,17 @@ dialog is never answered by the adapter. A Grok approval dialog (a shell command
 a permission-rule prompt such as `A permission rule asks before this action.`, or an auto-review
 dialog such as `Auto-review blocked this action` or `Auto-review can't approve this action on
 its own`) is a `┃` box above a footer `L/H:select` or, defensively, `L-H:select` (such as
-`1/N:select`, `2/3:select`, `2/4:select`, or a defensive `1-5:select` range, scanned across up
+`1/N:select`, `2/3:select`, `2/4:select`, `1/5:select`, or a defensive `1-5:select` range, scanned across up
 to four trailing non-empty lines before the `┃` box so narrow 80-column panes with wrapped
-footers still match, #991), with numbered options running from `L` to `H` (`N (●) text` or
-`N (○) text`); the preselected option and the meaning of each digit come from the dialog's own
-rows. In `1/N:select` shell and MCP approval dialogs, option 1 is always-approve mode and remains
-selectable by digit; in `2/3:select` and `2/4:select` auto-review and permission-rule dialogs,
-the unnumbered always-approve row (`(○) Yes, and don't ask again ...`) has no digit on Grok's
-screen and is therefore omitted from the numbered `options` list (#954), while a five-option
-menu with explicitly numbered rows `1`–`5` exposes all five digits (#991). It is shown in `waiting_prompt` with its numbered options; a dashboard option
+footers still match, #991), with at least two strictly increasing numbered options bounded by `L`
+and `H` (`N (●) text` or `N (○) text`; intermediate digits may be skipped, #1045); the preselected
+option and the meaning of each digit come from the dialog's own rows. In `1/N:select` shell and
+MCP approval dialogs, option 1 is always-approve mode and remains selectable by digit; in
+`2/3:select`, `2/4:select`, and `1/5:select` auto-review and permission-rule dialogs (including
+`1/5:select` forms that skip `2` and number rows `1`, `3`, `4`, `5` alongside `e edit pattern`,
+#1045), the unnumbered always-approve row (`(○) Yes, and don't ask again ...`) has no digit on
+Grok's screen and is therefore omitted from the numbered `options` list (#954), while a
+five-option menu with explicitly numbered rows `1`–`5` exposes all five digits (#991). It is shown in `waiting_prompt` with its numbered options; a dashboard option
 is its digit, entered while a fresh read shows the same dialog. In Grok the digit answers the
 dialog at once: no Enter follows, and the receipt is the dialog gone.
 
@@ -1600,26 +1602,33 @@ session registration or inactive-to-active revival mints a fresh random 128-bit 
 (active renewals preserve a non-empty token, and an upgraded active row with an empty
 token receives one on its next registration or monitor operation). Persisted push-monitor
 subscriptions in `settings` (`monitor.subscriptions.v1`) store the subscriber's
-`lifetime_token`, and restore, list, recipient lookup, and polling keep a subscription
-only when the session exists, is active, and has the matching non-empty token. Deleting a
+`lifetime_token`. Restore, list, recipient lookup, and polling keep a subscription
+when the session exists, is active, and has the matching non-empty token; restore,
+recipient lookup, and polling also retain (without polling or delivering alerts to)
+a retired requester's matching-token subscriptions while its managed context cycle
+is unfinished (#1015). Deleting a
 session (`Store.deleteSession`) removes its saved subscriptions in the same transaction
 and clears matching in-memory subscriptions after commit. An unreadable
 `monitor.subscriptions.v1` value is left unchanged and does not fail registration or
 session deletion. On startup a readable row is reconciled into memory even when
 rewriting it fails, and that failed write leaves the row unchanged. Each team entry
 stores `members`, the peer names or participant addresses that member alerts use,
-`member_keys`, the `family/id` of the session that held each peer name at start, and
+`member_keys`, the `family/id` of the session that held each peer name at start,
 optional `kinds`, the selected alert kinds when filtered (`json:"kinds,omitempty"`, also
-stored on each PR entry; #987).
+stored on each PR entry; #987), and optional `member_kinds`, per-member alert kind
+overrides (`json:"member_kinds,omitempty"`, #1014).
 An empty key means that `members` entry is a participant address (#952).
 The row also stores `idle`, an array of `{recipient, member, at}` for `member_idle`
 bounds still inside five minutes. Restore drops a bound later than the current time.
 A delivery does not delete a newer bound. A release that does not store `members`,
-`member_keys`, `kinds`, or `idle` rewrites the row without those fields (so a release
-from before #987 drops `kinds` and restores all alert types). Restore then treats
+`member_keys`, `kinds`, `member_kinds`, or `idle` rewrites the row without those fields
+(so a release from before #987 drops `kinds` and restores all alert types, and a release
+from #987 up to #1014 drops `member_kinds`). Restore then treats
 a row without `members` as an older row and fills the launch cohort. On a downgrade
-between releases that understand `kinds`, restore drops unknown saved kinds while keeping
-the subscription, dropping the entry only if all saved kinds were unknown (#987).
+between releases that understand `kinds` or `member_kinds`, restore drops unknown saved
+kinds while keeping the subscription, dropping the entry only if all saved `kinds` were
+unknown (#987) and dropping a member from the restored roster if all saved kinds in that
+member's `member_kinds` override were unknown (#1014).
 A subscription prune keeps that array. A row with no
 `members` field is an older row: restore fills the subscriber's launch cohort and rewrites
 the row. When that session cannot be read, restore drops that entry and keeps the other subscriptions.
@@ -1991,7 +2000,8 @@ it waits with `tmux_unavailable`. Before reading or typing into the pane it chec
 sends nothing, waits with `pane_in_mode`, and retries with normal backoff (#871). It then reads the pane and types only when Grok
 is idle: every line of the last input box (`│ ❯` and its bordered continuation lines) is
 empty (a dimmed SGR-2 or italic 256-color gray `3`+`38;5;244` ghost suggestion with footer
-`Tab/→:accept suggestion`, or Grok Build's dimmed SGR-2 `Build anything` placeholder, is
+`Tab/→:accept suggestion`, or Grok Build's dimmed SGR-2 or neutral dark truecolor gray
+(`38;2;R;G;B` with `R == G == B <= 128`) `Build anything` placeholder, is
 treated as empty only when neither `Enter:send` nor `Enter:queue` appears in the footer and
 the box does not hold Koinon's wake notice; text without a qualifying style is always treated
 as a draft; #986, #981), no line is the running-turn status (a spinner glyph that ends with `[stop]`), and no
@@ -3065,7 +3075,7 @@ decision routes, refuse any other argument by name and call those routes.
 call the cycle routes, `context_show`, `context_set`, `context_enable`, `context_threshold` and
 `context_model_threshold` call the context routes (both described above), and `monitor`
 (`action` of `start`, `stop`, `list` or `reset`, `kind`, optional `repo`, `pr`,
-`members` and `kinds`) calls `POST /v1/monitor` ([Push monitors](#push-monitors-892)).
+`members`, `kinds`, and `member_kinds`) calls `POST /v1/monitor` ([Push monitors](#push-monitors-892)).
 They take no model-supplied consumer or caller identity. A tool
 error is a result with `isError` and a JSON text `{"ok": false, "code": ...}`: the daemon's code,
 `daemon_unavailable`, `identity_unavailable`, `grok_leader_mode`, `invalid_arguments` or `unknown_tool`, with the
@@ -3548,7 +3558,28 @@ from elsewhere. Peer message bodies appear here, escaped, and nowhere else outsi
     `fragment=1` it is 303 to `/dashboard/settings?remote_status=1#remote-access`.
     `GET /dashboard/remote/qr` is a PNG QR of the dashboard URL only (`ORIGIN/dashboard/`),
     404 when remote access is off.
-- **Views.** `attention` (`GET /dashboard/attention`, below), `sessions` (100 per page, with the counts of active, expired and retired
+- **Views.** `attention` (`GET /dashboard/attention`, below), `teams` (`GET /dashboard/teams`, read-only;
+  lists labeled repository cohorts with the counts of active sessions, waiting decisions and open
+  work, and the latest sprint's name; `repo=REPOSITORY` opens one registered repository's team roster, summary tiles,
+  horizontal chunk strip, 5-column Kanban board — **Needs decision** for waiting decisions and
+  `blocked` work, **In progress** for `active` work, **Next** for `open` and `reported` (`in review`)
+  work, **Later** for unmapped chunks, and **Done** for `completed` work or explicitly verified
+  chunks, hiding `withdrawn` work and showing live claim **Owner** and **Proposed** assignee —
+  and a Git-committed regular-blob `.md` explorer under `docs/sprints/`; live `work_items` attach
+  to sprint chunks only when a single unique `<sprint>/<NN>` token appears in `title`; optional
+  `ref=BRANCH` selects any local `refs/heads/*` branch or `HEAD`, defaulting `develop` -> `main` ->
+  `HEAD` and pinned to one commit SHA per render (registered repositories whose Git directory is
+  absent render live team state without Git sprint data and refuse `ref`, `sprint`, or `doc` with
+  400); `sprint=DIR` and `doc=RELPATH` select a sprint and UTF-8 `.md` blob up to 64 KiB from
+  size-bounded Git listings (1 MiB cap), refusing unregistered repos, invalid refs, unknown sprints
+  or docs, symlinks, and untracked files with 400 and failing detail-view Git faults (including
+  truncated listings) or explicitly requested non-UTF-8 docs with 500 + `dashboard_view_failed`
+  (default doc selection skips non-UTF-8 blobs; a non-UTF-8 unselected `sprint.md` omits the chunk
+  table so work items appear as standalone cards, and index sprint previews degrade to `—` on Git error or timeout); #990, PDR
+  012, Decisions 1 and 2 — the Teams view, repository cohorts, 5-column Kanban board, exact
+  `<sprint>/<NN>` correlation, read-only sprint explorer with 64 KiB cap and deferred writes, and
+  `sprint.md`-only v1 tracked completion are maintainer-approved; hiding `withdrawn` work, HTTP fault
+  mapping, 1 MiB listing bounds, truncation guards, and exact passing-word matching are agents' design), `sessions` (100 per page, with the counts of active, expired and retired
   sessions; names, family, repository and working directory, state and times, the
   observations below with their source and time, and the live claims held under the session
   key `FAMILY:ID`; `q=TEXT`, at most 256 bytes, lists only the sessions whose peer name,
@@ -3609,12 +3640,18 @@ from elsewhere. Peer message bodies appear here, escaped, and nowhere else outsi
   `fragment=1` a view returns its list alone; the page script fetches it every 5 seconds while the
   page is visible, with the page's own query. The search and recipient filter forms sit outside
   the list, so a refresh never resets them. Content replacement waits while a disclosure in the
-  list is open, a form field in it has focus, or a field holds unsent input (a text value,
-  select or checkbox that differs from the loaded one, with or without focus, #510), so an
-  open confirmation, edit form or verdict note stays. On the decision board it also waits
+  list without a `data-key` or containing a form is open, a form field in it has focus, or a
+  field holds unsent input (a text value, select or checkbox that differs from the loaded one,
+  with or without focus, #510), so an open confirmation, edit form or verdict note stays. A
+  read-only disclosure with a `data-key` (such as a decision card's collapsible `Earlier
+  approved recommendations`, `Context`, `Agent text`, `Withdrawals`, `Recipients`, or
+  `Verdict history` sections) does not hold replacement and preserves its open or closed state
+  across refreshes unless the server-rendered default changes (for example, `Recipients`
+  opening when a recipient becomes unresolved). On the decision board it also waits
   while the pointer is over a card (`:hover`, only when the main pointer can hover, so not on a
   touch screen) and while any part of a text selection is in the list, so the list does not
-  move under a click (PDR 007, Decision 2). Connectivity reads can continue
+  move under a click (PDR 007, Decision 2). On the Teams view, horizontal `.kanban` scroll
+  position is preserved across fragment replacement (PDR 012, Decision 1, agents' design). Connectivity reads can continue
   while replacement is held; they do not make the displayed data fresh. The page shows
   the host, connection state and last successful displayed-data refresh, and labels data
   stale after 15 seconds without one. Foregrounding or reconnecting requests an immediate
@@ -4305,9 +4342,9 @@ unavailable. Private diagnostics exclude raw credentials and message bodies.
 
 ## Push monitors (`#892`)
 
-- `POST /v1/monitor`: authenticated session request `{caller, action, kind, repo?, pr?, members?, kinds?}`,
+- `POST /v1/monitor`: authenticated session request `{caller, action, kind, repo?, pr?, members?, kinds?, member_kinds?}`,
   exposed through the `monitor` MCP tool and the `koinon monitor` CLI (`koinon monitor team
-  start [--kinds K,...] [MEMBER ...] --as FAMILY:ID`, `koinon monitor team stop --as FAMILY:ID`, `koinon monitor pr start [--kinds K,...] OWNER/REPO N --as FAMILY:ID`, `koinon monitor pr stop OWNER/REPO N --as FAMILY:ID`,
+  start [--kinds K,...] [--member-kinds MEMBER=K,...] [MEMBER ...] --as FAMILY:ID`, `koinon monitor team stop --as FAMILY:ID`, `koinon monitor pr start [--kinds K,...] OWNER/REPO N --as FAMILY:ID`, `koinon monitor pr stop OWNER/REPO N --as FAMILY:ID`,
   `koinon monitor list --as FAMILY:ID`, `koinon monitor reset --as FAMILY:ID`).
   `action` is `"start"`, `"stop"`, `"list"`, or `"reset"`. `kind` is `"team"` (subscribes the calling
   session to team alerts over proven panes, with Claude hook-first and pane
@@ -4322,13 +4359,25 @@ unavailable. Private diagnostics exclude raw credentials and message bodies.
   bytes, a C0 control, or DEL is an invalid request. Surrounding whitespace is removed
   before that check. `kinds` is accepted only on `start` (for `team`: `permission_prompt`,
   `limit_or_model_dialog`, `unsent_input`, `unchanged_output`, `member_idle`,
-  `context_limit`; for `pr`: `pr_state`, `pr_checks`, `pr_error`); unknown or duplicate
-  values are refused as invalid, and omitting `kinds` subscribes to all alert types for that
-  monitor (#987, PDR 002 Decision 5). A repeated `start` replaces the stored `members` and
-  `kinds` and returns `team_kinds` and per-PR `kinds` when filtered. On restore after a
+  `context_limit`; for `pr`: `pr_state`, `pr_checks`, `pr_checks_settled`, `pr_error`); unknown or
+  duplicate values are refused as invalid, and omitting `kinds` subscribes to the default alert
+  types for that monitor (`pr_state`, `pr_checks`, `pr_error` for `pr`; `pr_checks_settled` is
+  opt-in and emits at most one wake per head on the first failing/errored check and one wake when
+  all checks settle with at least one check run (including on the first poll if already failing or
+  settled, and re-arming the settled wake if additional or re-run check runs appear on the same
+  head; #987, #1038, PDR 002 Decision 5). Optional `member_kinds` (accepted only on `team` `start`;
+  JSON object mapping each member name/address to a non-empty array of valid team kinds, e.g.
+  `{"member": ["permission_prompt"]}`; CLI `--member-kinds MEMBER=K,...`, repeatable) overrides
+  `kinds` for specific members in the subscription's resolved roster (unknown, out-of-roster,
+  duplicate, or empty-kind entries are refused; #1014). A repeated `start` replaces the stored
+  `members`, `kinds`, and `member_kinds` and returns `team_kinds`, `team_member_kinds`, and
+  per-PR `kinds` when filtered. On restore after a
   downgrade between releases that understand `kinds`, unknown saved kinds are dropped while
-  keeping the subscription (dropping the entry only if all saved kinds were unknown); releases
-  from before #987 ignore `kinds` and rewrite the row without it. The subscription stores the session that held a peer name at start, as
+  keeping the subscription (dropping the entry only if all saved kinds were unknown; for
+  `member_kinds`, if all saved kinds for a member are unknown, that member is dropped from the
+  restored roster rather than silently re-enabling excluded alerts); releases
+  from before #987 ignore `kinds` and rewrite the row without it, and releases from #987 up to
+  #1014 ignore `member_kinds` and rewrite the row without it. The subscription stores the session that held a peer name at start, as
   `member_keys` (`family/id`) beside `members`. An empty key means the entry is a participant
   address. A later session that receives a stored peer name is not watched; start again for
   that session. A stored participant address follows the session that holds the address.
@@ -4344,20 +4393,27 @@ unavailable. Private diagnostics exclude raw credentials and message bodies.
   `member_idle` is sent at most once per member for each subscriber in five minutes. The inbox row and that
   bound commit in one transaction, and the bound is restored with the subscription row,
   including after a subscription prune. A failed bound write stores neither. A permission
-  prompt goes only to a subscriber that stored the member and selected `permission_prompt` (PDR 002, Decision 5). `reset` takes no kind, repository, PR, members, or kinds. It
+  prompt goes only to a subscriber that stored the member and selected `permission_prompt` (PDR 002, Decision 5). `reset` takes no kind, repository, PR, members, kinds, or member_kinds. It
   replaces only an unreadable `monitor.subscriptions.v1` row with `{}` and records
   `monitor_subscriptions_reset`. A missing or readable row is refused with
   `monitor_row_not_unreadable` and left unchanged. Start and stop still refuse to replace an
   unreadable row. PR
-  subscriptions are capped daemon-wide at 10 distinct active `(repository, PR)` targets shared
-  across subscribers (one GitHub fetch per target per tick, with idempotent starts) to protect
+  subscriptions are capped daemon-wide at 10 distinct `(repository, PR)` targets shared
+  across active subscribers and unfinished managed-cycle requesters whose subscriptions are
+  retained until pickup or cycle end (one GitHub fetch per active target per tick, with idempotent starts) to protect
   the user's shared GitHub API quota (refused with `pr_monitor_limit` when full). Starting a `"team"` monitor requires a session registered in
   a repository (refused with `no_repository` otherwise). Subscriptions are persisted in
   the daemon store. Restore on daemon start is best effort and does not refuse startup.
-  A readable row is reconciled for sessions that remain active even when the prune write
+  A readable row is reconciled for active sessions and unfinished managed-cycle requesters
+  (retained without polling or delivering alerts while retired) even when the prune write
   fails, and that write leaves the row unchanged. An unreadable row leaves memory empty,
   is not replaced by a later subscription write, and does not fail registration or
-  session deletion. Subscriptions end when the session expires or retires.
+  session deletion. While a managed context cycle is unfinished, a retired requester's
+  matching-token subscriptions are retained (with no alerts polled or delivered to the
+  retired session); active `team` (same repository) and `pr` subscriptions and `member_idle`
+  bounds carry over to the proven successor during managed `ContextCyclePickup` without
+  clobbering subscriptions the successor already started (#1015). Otherwise, including when
+  a cycle ends without pickup, subscriptions end when the session expires or retires.
 - `POST /v1/monitor/event`: hook/client event `{family, session_id, kind, excerpt, event_id?}`
   for `permission_prompt` or `limit_or_model_dialog`. Native Notification monitor events
   include an optional per-invocation `event_id` (allowing distinct native events to
@@ -4368,10 +4424,16 @@ unavailable. Private diagnostics exclude raw credentials and message bodies.
   native process ancestry and routes the alert through the existing host session without
   changing its registration.
 - Alert messages are inserted into the subscriber's inbox with `sender_family: "koinon"` and
-  `system_kind: "pane_alert"`, reusing the content-free wake pipeline. Permission,
-  usage-limit, and composer notices carry fixed text identifying the member and pane without
-  pane excerpts or deduplication digests in the inbox. PR notices use a PR-specific header
+  `system_kind: "pane_alert"`, reusing the content-free wake pipeline. Usage-limit and composer
+  notices carry fixed text identifying the member and pane without pane excerpts or deduplication
+  digests in the inbox. `permission_prompt` notices emit once when a prompt opens (digested in
+  memory on the normalized dialog text with volatile timer lines stripped), suppress duplicates
+  while the same prompt stays open, send at most one reminder every 5 minutes, and carry fixed text
+  `"Check the member's live permission prompt."` (no pane excerpts or hook excerpts enter the inbox;
+  #1014). PR notices use a PR-specific header
   and fixed aggregate check statuses (check names stay out of inbox notices). Alert kinds:
   `permission_prompt`, `limit_or_model_dialog`, `unsent_input`, `unchanged_output`, `member_idle`,
-  `context_limit`, `pr_state`, `pr_checks`, and `pr_error` (one deduplicated notice per PR
-  fetch failure streak, re-armed after a successful fetch).
+  `context_limit`, `pr_state`, `pr_checks`, `pr_checks_settled` (opt-in terminal-only check wakes:
+  first failing/errored check per head and each settled check-run set, including on the first poll
+  if already failing or settled; #1038), and `pr_error` (one
+  deduplicated notice per PR fetch failure streak, re-armed after a successful fetch).

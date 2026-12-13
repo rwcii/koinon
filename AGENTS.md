@@ -28,7 +28,7 @@ source.
   portable skills.
 - [WDRs](docs/engineering/wdr/README.md): how the work is done: the record system, authority
   within a task, pairing and review, branches, pull requests and commits, handoffs, native
-  test evidence.
+  test evidence, small single-layer pull requests and pre-preflight self-audit.
 
 ## Working together
 
@@ -83,7 +83,8 @@ every change (WDR 004, Decision 3). Contributor tests in `internal/contributor` 
 skills, the retired Python paths and CI coverage. The fixture generator is retired. Ordinary
 tests are isolated from the person's environment, and the native service-manager tests in
 `internal/nativetest` run on disposable CI runners (WDR 006). Branches, pull requests and
-commits are in WDR 004; review is in WDR 003.
+commits are in WDR 004; review is in WDR 003; PR splitting and the pre-preflight self-audit
+are in WDR 007.
 
 ## Privacy
 

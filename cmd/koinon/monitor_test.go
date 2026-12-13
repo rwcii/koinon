@@ -45,4 +45,30 @@ func TestMonitorStartForwardsMembers(t *testing.T) {
 	if _, _, err := parseMonitorCommand([]string{"team", "stop", "--kinds", "permission_prompt", "--as", "codex:synthetic"}, t.TempDir()); err == nil {
 		t.Fatal("expected error for --kinds on team stop")
 	}
+	perMember, _, err := parseMonitorCommand([]string{
+		"team", "start", "--kinds", "member_idle",
+		"--member-kinds", "alice=permission_prompt",
+		"--member-kinds", "bob=permission_prompt,context_limit",
+		"alice", "bob", "--as", "codex:synthetic",
+	}, t.TempDir())
+	if err != nil {
+		t.Fatalf("per-member team start: %v", err)
+	}
+	if !slices.Equal(perMember.MemberKinds["alice"], []string{"permission_prompt"}) || !slices.Equal(perMember.MemberKinds["bob"], []string{"permission_prompt", "context_limit"}) {
+		t.Fatalf("unexpected MemberKinds: %+v", perMember.MemberKinds)
+	}
+	for _, bad := range [][]string{
+		{"team", "start", "--member-kinds", "alice", "alice", "--as", "codex:synthetic"},
+		{"team", "start", "--member-kinds", "=permission_prompt", "alice", "--as", "codex:synthetic"},
+		{"team", "start", "--member-kinds", "alice=", "alice", "--as", "codex:synthetic"},
+		{"team", "start", "--member-kinds", "alice=permission_prompt", "--member-kinds", "alice=member_idle", "alice", "--as", "codex:synthetic"},
+		{"team", "stop", "--member-kinds", "alice=permission_prompt", "--as", "codex:synthetic"},
+		{"pr", "start", "--member-kinds", "alice=permission_prompt", "owner/repo", "7", "--as", "codex:synthetic"},
+		{"list", "--member-kinds", "alice=permission_prompt", "--as", "codex:synthetic"},
+		{"reset", "--member-kinds", "alice=permission_prompt", "--as", "codex:synthetic"},
+	} {
+		if _, _, err := parseMonitorCommand(bad, t.TempDir()); err == nil {
+			t.Fatalf("expected error for %v", bad)
+		}
+	}
 }

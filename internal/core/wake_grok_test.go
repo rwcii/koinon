@@ -703,6 +703,30 @@ func TestGrokWakeIgnoresGhostSuggestion(t *testing.T) {
 	if grokIdle(typedPlaceholderScreen) {
 		t.Fatal("grokIdle treated 'Build anything' with Enter:send as empty")
 	}
+	// Live Grok Build 1.0.50 capture (#1047): 24-bit truecolor dark gray 38;2;78;78;78m.
+	truecolorPlaceholderScreen := "  \033[38;2;50;50;55m╭──────────────╮\033[39m  \n" +
+		"  \033[38;2;50;50;55m│\033[38;2;155;155;155m \033[38;2;65;65;65m❯ \033[38;2;78;78;78mBuild anything\033[38;2;155;155;155m   \033[38;2;50;50;55m│\033[39m  \n" +
+		"  \033[38;2;50;50;55m╰──────────────╯\033[39m  \n" +
+		"  \033[1m\033[38;2;200;200;200mCtrl+e\033[0m\033[38;2;108;108;108m:expand thinking  │  Space:prompt  │  Ctrl+x:shortcuts\033[39m\n"
+	if !grokIdle(truecolorPlaceholderScreen) {
+		t.Fatal("grokIdle treated truecolor dark-gray 'Build anything' placeholder as busy")
+	}
+	brightTruecolorScreen := "╭───────╮\n│ ❯ \033[38;2;155;155;155mBuild anything\033[0m │\n╰───────╯\n  Ctrl+e:expand thinking  │  Space:prompt  │  Ctrl+x:shortcuts\n"
+	if grokIdle(brightTruecolorScreen) {
+		t.Fatal("grokIdle treated bright truecolor 'Build anything' as empty")
+	}
+	tintedTruecolorScreen := "╭───────╮\n│ ❯ \033[38;2;78;90;78mBuild anything\033[0m │\n╰───────╯\n  Ctrl+e:expand thinking  │  Space:prompt  │  Ctrl+x:shortcuts\n"
+	if grokIdle(tintedTruecolorScreen) {
+		t.Fatal("grokIdle treated non-neutral truecolor 'Build anything' as empty")
+	}
+	truecolorWithSubmitScreen := "╭───────╮\n│ ❯ \033[38;2;78;78;78mBuild anything\033[0m │\n╰───────╯\n  Enter:send  │  Shift+Tab:mode  │  Ctrl+x:shortcuts\n"
+	if grokIdle(truecolorWithSubmitScreen) {
+		t.Fatal("grokIdle treated truecolor 'Build anything' with Enter:send as empty")
+	}
+	truecolorOtherTextScreen := "╭───────╮\n│ ❯ \033[38;2;78;78;78mexplain this file\033[0m │\n╰───────╯\n  Ctrl+e:expand thinking  │  Space:prompt  │  Ctrl+x:shortcuts\n"
+	if grokIdle(truecolorOtherTextScreen) {
+		t.Fatal("grokIdle treated truecolor non-placeholder text as empty")
+	}
 }
 
 func TestGrokWakeConfirmsDimmedPlaceholderAfterEnter(t *testing.T) {
@@ -733,6 +757,11 @@ func TestGrokWakeConfirmsDimmedPlaceholderAfterEnter(t *testing.T) {
 		{
 			name:           "build anything placeholder",
 			idleScreen:     "╭───────╮\n│ ❯ \033[2mBuild anything\033[0m │\n╰───────╯\n  Ctrl+e:expand thinking  │  Space:prompt  │  Ctrl+l:add to chat  │  Ctrl+x:shortcuts\n",
+			submittedPlain: "  ❯ " + grokTestNotice + "   12:00 PM\n\n╭───────╮\n│ ❯ Build anything │\n╰───────╯\n  Ctrl+e:expand thinking  │  Space:prompt  │  Ctrl+l:add to chat  │  Ctrl+x:shortcuts\n",
+		},
+		{
+			name:           "truecolor gray build anything placeholder",
+			idleScreen:     "╭───────╮\n│ ❯ \033[38;2;78;78;78mBuild anything\033[0m │\n╰───────╯\n  Ctrl+e:expand thinking  │  Space:prompt  │  Ctrl+l:add to chat  │  Ctrl+x:shortcuts\n",
 			submittedPlain: "  ❯ " + grokTestNotice + "   12:00 PM\n\n╭───────╮\n│ ❯ Build anything │\n╰───────╯\n  Ctrl+e:expand thinking  │  Space:prompt  │  Ctrl+l:add to chat  │  Ctrl+x:shortcuts\n",
 		},
 		{

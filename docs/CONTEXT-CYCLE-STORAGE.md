@@ -73,6 +73,15 @@ terminal reservation and its remaining funded stages. Legacy clients complete th
 cycles without a continuation message. If a current client requests one on an older
 cycle, the extra objects use the shared control reserve.
 
+When a successor completes pickup and the predecessor holds active push-monitor
+subscriptions (#1015), the same terminal transaction also rewrites the
+`monitor.subscriptions.v1` row in `settings` (and mints an empty `lifetime_token` on
+the successor's `sessions` row, which the transaction already rewrites when queueing a
+continuation). Because the `settings` JSON holds every subscriber's monitors rather than
+a per-cycle bound, that rewrite uses the shared 2,048-page control reserve, like the
+legacy continuation write above, instead of adding a fixed page credit to
+`cycleTerminalPages`.
+
 At most 16 cycles are unfinished, so the cycle debt is at most 16 × 4,760 = 76,160 pages
 (about 298 MiB). `debtPages` adds the remaining credits of the unfinished cycles to the work
 debt, and every write ceiling subtracts it after the mutation. An admission that does not fit
