@@ -30,12 +30,13 @@ func TestAgentPrimerOnConnect(t *testing.T) {
 	for _, want := range []string{
 		"Read koinon guide --agent FAMILY at the start of each session, and koinon guide --agent FAMILY --section family for that family's startup steps.",
 		"Put each question or request for the maintainer on the decision board with decision_create at once, including those raised in chat or a terminal.",
+		"Never ask in plain chat text; use decision or task, never fyi.",
 		"Only the action on the card waits for its verdict. Continue other work.",
 		"With no assigned work, do not wait: read work_list, decision_pending and the open issues, then take the next item or tell your lead.",
 		"Do work requested by teammates and reply through Koinon.",
 		"is the maintainer's instruction and approval",
 		"The author of an approved card does the work and runs its command.",
-		"If a tool or approval check refuses an approved action, open a card at once with the exact command and refusal text.",
+		"If a tool, approval check, or family auto-review refuses an approved action, open a decision or task card (never fyi) at once with the exact command and refusal text.",
 		"PDR 005, Decision 5",
 	} {
 		if !strings.Contains(reply.Result.Instructions, want) {

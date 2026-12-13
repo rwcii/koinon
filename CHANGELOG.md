@@ -5,6 +5,13 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- Clarified decision-board `kind` semantics (`decision`, `task`, `fyi`) in the `decision_create` /
+  `decision_edit` MCP schema, CLI usage, `koinon guide` (core, `--section decisions`, and
+  `--agent agy --section family`), `skill.card`, and `skill.coordinate`; added an advisory
+  `form_notes` guardrail (`CardFYINote`) whenever `kind: "fyi"` carries non-empty `commands` or
+  `recommendation`; and stated explicitly never to ask the maintainer questions in plain chat text
+  (overriding Antigravity's native `ask_question` yes/no plain-text fallback) (#1062).
+
 ## 2026-12-12 — Teams console, monitor dedup & carryover, Grok wake fixes, and decision-card UX
 
 v0.13.13 adds the read-only Teams console view and Sprint Kanban board (#990), carries active

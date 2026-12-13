@@ -347,3 +347,87 @@ func TestCardRecipientNotes(t *testing.T) {
 		t.Fatal("an edit to an explicit empty list has the recipients note")
 	}
 }
+
+func TestCardFYINote(t *testing.T) {
+	parallelTest(t)
+	d, root := startTestDaemon(t)
+	secret, err := ReadSecret(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	address := d.Addresses()[0]
+	if _, err := d.store.Register(context.Background(), Registration{Family: "deepseek", ID: "synthetic-dsh-fyi-note", Directory: t.TempDir(), TTLSeconds: 60}); err != nil {
+		t.Fatal(err)
+	}
+	caller := Key{"deepseek", "synthetic-dsh-fyi-note"}
+	hasFYINote := func(body map[string]any) bool {
+		result, _ := body["result"].(map[string]any)
+		notes, _ := result["form_notes"].([]any)
+		for _, note := range notes {
+			if note == CardFYINote {
+				return true
+			}
+		}
+		return false
+	}
+	create := func(reference, kind, recommendation string, commands []string) map[string]any {
+		t.Helper()
+		body := map[string]any{
+			"caller": caller, "reference": reference, "title": "Synthetic", "kind": kind,
+			"context": goodCardContext, "changes": "none", "key": "key-" + reference, "deadline": d.store.clock() + 600,
+			"recipients": []string{},
+		}
+		if recommendation != "" {
+			body["recommendation"] = recommendation
+		}
+		if commands != nil {
+			body["commands"] = commands
+		}
+		status, created := post(t, address, secret, "/v1/decisions/create", body)
+		if status != 200 {
+			t.Fatalf("create %s: %d %v", reference, status, created)
+		}
+		return created
+	}
+	edit := func(reference string, rev int64, fields map[string]any) map[string]any {
+		t.Helper()
+		body := map[string]any{"caller": caller, "reference": reference, "if_revision": rev}
+		for k, v := range fields {
+			body[k] = v
+		}
+		status, edited := post(t, address, secret, "/v1/decisions/edit", body)
+		if status != 200 {
+			t.Fatalf("edit %s: %d %v", reference, status, edited)
+		}
+		return edited
+	}
+	for _, c := range []struct {
+		reference, kind, rec string
+		cmds                 []string
+		want                 bool
+	}{
+		{"FYI-plain", "fyi", "", nil, false},
+		{"FYI-rec", "fyi", "Please confirm", nil, true},
+		{"FYI-cmd", "fyi", "", []string{"echo hi"}, true},
+		{"FYI-both", "fyi", "Please confirm", []string{"echo hi"}, true},
+		{"DEC-both", "decision", goodCardRecommendation, []string{"echo hi"}, false},
+		{"TASK-both", "task", "Please do this", []string{"echo hi"}, false},
+	} {
+		created := create(c.reference, c.kind, c.rec, c.cmds)
+		if got := hasFYINote(created); got != c.want {
+			t.Fatalf("create %s: fyi note %v, want %v", c.reference, got, c.want)
+		}
+	}
+	// Editing an fyi card to clear recommendation and commands removes the note.
+	if hasFYINote(edit("FYI-both", 1, map[string]any{"recommendation": "", "commands": []string{}})) {
+		t.Fatal("edit clearing recommendation and commands on fyi still has fyi note")
+	}
+	// Editing an fyi card to kind decision removes the fyi note.
+	if hasFYINote(edit("FYI-rec", 1, map[string]any{"kind": "decision"})) {
+		t.Fatal("edit changing fyi to decision still has fyi note")
+	}
+	// Editing a plain fyi card to add a command triggers the fyi note.
+	if !hasFYINote(edit("FYI-plain", 1, map[string]any{"commands": []string{"echo hi"}})) {
+		t.Fatal("edit adding commands to fyi missing fyi note")
+	}
+}

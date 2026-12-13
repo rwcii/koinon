@@ -51,8 +51,14 @@ func (d *Daemon) decisionRoutes(mux *http.ServeMux) {
 			return
 		}
 		d.store.ToolCall(request.Caller)
-		result.FormNotes = cardRecipientNotes(CardFormNotes(deref(request.Kind), deref(request.Context), deref(request.Recommendation)),
-			deref(request.Kind), request.Recipients == nil, len(result.Recipients))
+		commands := 0
+		if request.Commands != nil {
+			commands = len(*request.Commands)
+		}
+		result.FormNotes = cardFYINotes(
+			cardRecipientNotes(CardFormNotes(deref(request.Kind), deref(request.Context), deref(request.Recommendation)),
+				deref(request.Kind), request.Recipients == nil, len(result.Recipients)),
+			deref(request.Kind), deref(request.Recommendation), commands)
 		respond(w, 200, map[string]any{"ok": true, "result": result})
 	})
 	mux.HandleFunc("POST /v1/decisions/edit", func(w http.ResponseWriter, r *http.Request) {
@@ -76,8 +82,10 @@ func (d *Daemon) decisionRoutes(mux *http.ServeMux) {
 			return
 		}
 		d.store.ToolCall(request.Caller)
-		item.FormNotes = cardRecipientNotes(CardFormNotes(item.Kind, item.Context, item.Recommendation),
-			item.Kind, request.Recipients == nil, len(item.Recipients))
+		item.FormNotes = cardFYINotes(
+			cardRecipientNotes(CardFormNotes(item.Kind, item.Context, item.Recommendation),
+				item.Kind, request.Recipients == nil, len(item.Recipients)),
+			item.Kind, item.Recommendation, len(item.Commands))
 		respond(w, 200, map[string]any{"ok": true, "result": item})
 	})
 	mux.HandleFunc("POST /v1/decisions/list", func(w http.ResponseWriter, r *http.Request) {
