@@ -20,10 +20,9 @@ Read the private, ignored team manifest for the members, their panes and their a
 
 The coordinator assigns work, relays the maintainer's verdicts, writes and checks decision
 cards, and manages peer permission prompts (answering prompts for approved work and rejecting
-unauthorized ones). Put every question or request for the maintainer on the decision board as a
-`decision` or `task` card (never `fyi`, and never in plain chat text — including yes/no or
-scheduling questions) at once, name its reference, and continue work that does not wait
-(PDR 005, Decision 5). The pair builds, tests, reviews,
+unauthorized ones). Put every question or request for the maintainer on the decision board at
+once and continue work that does not wait. Do not ask in plain chat text (even yes/no); file a
+decision or task card (PDR 005, Decision 5). The pair builds, tests, reviews,
 merges branches and watches CI. The writer and the observer message each other directly.
 The coordinator reads the observer's report and does not repeat the pair's review (no
 rerunning its tests, diffs or review subagents), except for the review-before-relay check

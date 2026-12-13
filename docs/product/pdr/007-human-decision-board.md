@@ -135,7 +135,9 @@ over 1500 characters). The 2500/3000-character ceilings stay for rare exceptions
 targets to fill (#1048). A note refuses nothing and changes
 no state; the author corrects the card with `decision_edit` (CARD-FORM-AT-WRITE-635, #635).
 A `decision` or `task` card that leaves its recipients out and has none also gets a form note;
-Decision 4 holds that note (#805).
+Decision 4 holds that note (#805). An `fyi` card that carries non-empty `commands` or a
+non-blank `recommendation` also gets an advisory form note warning that `fyi` does not enter
+the waiting decision queue (#1062).
 
 **Provenance:** Requested in #206 (issue body, requirements 1, 2, 5, 6, 8, 10, 11, 12 and
 the settled point on rows); a request record. Agent withdrawal: requested in #504 (issue body,
@@ -179,7 +181,8 @@ has nothing to say. Card form at the write:
   sizes come from the cards with a list context since 2026-10-31: 75% have a context under 2280
   characters and a recommendation under 3114. A note does not refuse, under "remove all limit
   text" (#487), so an agent can leave a note unanswered. Scope: the text form notes are for
-  `decision` items; tasks and fyi items get none. The recipients note on `decision` and `task`
+  `decision` items; tasks and fyi items get none, except the recipients note in Decision 4 (#805)
+  and the `fyi` commands/recommendation advisory note recorded below (#1062). The recipients note on `decision` and `task`
   cards is in Decision 4 (#805). It is the agents' design, not part of this decision.
 - **Review when:** agents leave notes unanswered and cards drift again.
 
@@ -205,6 +208,22 @@ Card density and soft-target advisory notes (#1048, PR 1 of the two-PR approval)
   target lengths (>1200 context / >1500 recommendation).").
 - **Reason and scope:** Guides agents toward short, active ASD-STE100 bullets at write time
   without blocking legitimate complex cards. Applies to `decision` cards in `CardFormNotes`.
+
+Advisory `fyi` guardrail note and `kind` clarity (#1062):
+- **Decided by:** Robert Capps, 2026-12-13, on the decision board, "approved", with no note.
+- **Context:** Field report in #1062 (2026-12-13): an agent filed a refused-action blocker as
+  `kind: "fyi"` with `commands` and a `recommendation`; because `fyi` cards do not enter the
+  waiting decision queue, the blocker went unseen. The two options were: (1) add a non-refusing
+  advisory `form_notes` warning when `kind == "fyi"` carries non-empty `commands` or a non-blank
+  `recommendation`, plus clearer `kind` guidance, or (2) reject such `fyi` cards as hard errors.
+  Hard rejection was not chosen because advisory `form_notes` match Koinon's non-refusing card
+  form pattern (#487, #635).
+- **Decision:** Add `CardFYINote` (`form_notes` on create and edit when `kind == "fyi"` has
+  non-empty `commands` or a non-blank `recommendation`), and clarify `kind` (`decision`, `task`,
+  `fyi`) in `CardKindForm`, the MCP schema, CLI usage, `koinon guide`, and the `card` and
+  `coordinate` skills.
+- **Reason and scope:** Surfaces misfiled `fyi` blockers at write time without refusing any
+  card, and updates the earlier "fyi items get none" scope line above for this advisory note.
 
 Fix loop and On track:
 - **Decided by:** Robert Capps, 2026-11-09, on the decision board, "approved", with no note.
