@@ -518,3 +518,111 @@ func TestDashboardTeamsDefaultDocSkipsNonUTF8(t *testing.T) {
 		t.Fatalf("explicit doc=sprint.md must still fail with 500, got %v", err)
 	}
 }
+
+func TestCanonicalTeamRepo(t *testing.T) {
+	parallelTest(t)
+	cases := []struct {
+		in, want string
+	}{
+		{"/tmp/proj/.git", "/tmp/proj/.git"},
+		{"/tmp/proj/.git/worktrees/review-abc", "/tmp/proj/.git"},
+		{"/tmp/proj/.git/worktrees/nested/sub", "/tmp/proj/.git"},
+		{"", ""},
+	}
+	for _, c := range cases {
+		if got := canonicalTeamRepo(c.in); got != c.want {
+			t.Errorf("canonicalTeamRepo(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}
+
+func TestDashboardTeamsIndexFilterSearchAndWorktreeDedup(t *testing.T) {
+	parallelTest(t)
+	s, _ := testStore(t)
+	ctx := context.Background()
+
+	activeRepo, _ := initTeamSprintRepo(t)
+	inactiveRepo, _ := initTeamSprintRepo(t)
+	worktreeRepo := filepath.Join(activeRepo, "worktrees", "review-01")
+
+	join(t, s, "codex", "alpha-active", activeRepo)
+	join(t, s, "codex", "alpha-worktree", activeRepo)
+	join(t, s, "codex", "beta-retired", inactiveRepo)
+	if _, err := s.db.ExecContext(ctx, `UPDATE sessions SET repository=? WHERE family=? AND id=?`, worktreeRepo, "codex", "alpha-worktree"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.ExecContext(ctx, `UPDATE sessions SET retired_at=? WHERE family=? AND id=?`, s.now().UnixMilli(), "codex", "beta-retired"); err != nil {
+		t.Fatal(err)
+	}
+
+	def, err := s.dashboardTeams(ctx, url.Values{})
+	if err != nil {
+		t.Fatalf("default index: %v", err)
+	}
+	if def.Status != "active" || def.Counts["active"] != 1 || def.Counts["inactive"] != 1 || def.Counts["all"] != 2 {
+		t.Fatalf("counts/status = %s %+v, want active 1/1/2", def.Status, def.Counts)
+	}
+	if len(def.Teams) != 1 || def.Teams[0].Repository != activeRepo || def.Teams[0].ActiveSessions != 2 {
+		t.Fatalf("expected deduplicated active team with 2 sessions, got %+v", def.Teams)
+	}
+
+	inactive, err := s.dashboardTeams(ctx, url.Values{"status": {"inactive"}})
+	if err != nil {
+		t.Fatalf("inactive index: %v", err)
+	}
+	if len(inactive.Teams) != 1 || inactive.Teams[0].Repository != inactiveRepo || inactive.Teams[0].ActiveSessions != 0 {
+		t.Fatalf("expected inactive team beta, got %+v", inactive.Teams)
+	}
+
+	all, err := s.dashboardTeams(ctx, url.Values{"status": {"all"}})
+	if err != nil {
+		t.Fatalf("all index: %v", err)
+	}
+	if len(all.Teams) != 2 {
+		t.Fatalf("expected 2 teams in all, got %+v", all.Teams)
+	}
+
+	searched, err := s.dashboardTeams(ctx, url.Values{"status": {"all"}, "q": {teamRepoLabel(inactiveRepo)}})
+	if err != nil {
+		t.Fatalf("search index: %v", err)
+	}
+	if len(searched.Teams) != 1 || searched.Teams[0].Repository != inactiveRepo {
+		t.Fatalf("expected search match %s, got %+v", inactiveRepo, searched.Teams)
+	}
+
+	if _, err := s.dashboardTeams(ctx, url.Values{"status": {"bogus"}}); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("bad status: got %v want ErrInvalid", err)
+	}
+	if _, err := s.dashboardTeams(ctx, url.Values{"q": {strings.Repeat("a", 257)}}); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("oversized q: got %v want ErrInvalid", err)
+	}
+}
+
+func TestDashboardTeamsDropdownHTML(t *testing.T) {
+	parallelTest(t)
+	d, root := startTestDaemon(t)
+	secret, err := ReadSecret(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo, _ := initTeamSprintRepo(t)
+	join(t, d.store, "codex", "teams-dropdown-1", repo)
+	cookie := dashboardLogin(t, d, secret)
+
+	q := url.Values{"repo": {repo}}
+	r := dashboardDo(t, d, "GET", "/dashboard/teams?"+q.Encode(), cookie, nil, nil)
+	if r.status != http.StatusOK {
+		t.Fatalf("GET detail: status=%d", r.status)
+	}
+	for _, want := range []string{
+		`id="team-ref-select"`,
+		`data-filter-select="team-ref-select"`,
+		`id="team-sprint-select"`,
+		`data-filter-select="team-sprint-select"`,
+		`data-auto-submit="true"`,
+	} {
+		if !strings.Contains(r.body, want) {
+			t.Errorf("detail HTML missing %q", want)
+		}
+	}
+}

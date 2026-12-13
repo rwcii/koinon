@@ -85,6 +85,19 @@ In v1, tracked **Done** completion for chunks without live `completed` work read
 - **Decision:** On 2026-12-12 (terminal), Robert Capps directed: *"stop the fix loop"* and *"we do not allow agents to get into fix loops. Option 2, break it for good."*
 - **Reason and scope:** Eliminates an open-ended heuristic Markdown fix loop. Scope is v1 tracked **Done** completion on `/dashboard/teams`.
 
+### Decision 3: Active-only Teams index filtering, worktree deduplication, and searchable Branch/Sprint dropdowns (#1065)
+
+- **Status:** Accepted.
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-13 18:57:04 UTC (direct terminal feedback + decision board revision 2, `"approved"`, with no note).
+- **Context:** Direct maintainer feedback on `/dashboard/teams` (2026-12-13): the Teams index showed too much data, including duplicate inactive worktrees, and repositories with many uncleaned branches flooded the top of the team detail page with inline branch and sprint buttons.
+- **Decision:** The recommendation that Robert approved (revision 2) says:
+  > Build and merge PR 1 of #1065 on `feat/1065-teams-filters-and-dropdowns` -> `develop`:
+  > 1. Add Sessions-style status filter pills (`Active` default, `Inactive`, `All` with counts) and a search box (`q`) to `/dashboard/teams`, and collapse linked `.git/worktrees/<name>` paths to their common `.git` repo (`internal/core/dashboard_teams.go`, `web/teams.html`, `dashboard.go`).
+  > 2. Replace the Branch and Sprint button lists on the selected team page with searchable `<select>` dropdowns + live filter inputs (`web/teams.html`, `web/static/app.js`, `web/static/app.css`), keeping full no-JS form submission support.
+  > 3. Update `internal/core/dashboard_teams_test.go`, `docs/product/pdr/012-teams-and-sprint-board.md`, `docs/USAGE.md`, and `CHANGELOG.md`.
+- **Reason and scope:** Keeps the Teams index focused on active repository teams by default, deduplicates linked worktrees, and replaces unbounded branch/sprint button lists with compact searchable dropdowns while preserving no-JS form submission.
+
 ### Alternatives Considered
 
 | Alternative | Description | Why Rejected |
@@ -118,3 +131,4 @@ PDR 012 establishes the read-only **Teams** console view as the built-in surface
 | ------- | ---- | ------ | ------- |
 | 1.0 | 2026-12-11 | Robert Capps | Accepted Decision 1 for the read-only Teams console view, Sprint Kanban board, and Git-tracked Sprint Explorer (#990). |
 | 1.1 | 2026-12-12 | Robert Capps | Recorded Decision 2 restricting v1 tracked Done completion to `sprint.md`'s explicit `Status` column (#990). |
+| 1.2 | 2026-12-13 | Robert Capps | Recorded Decision 3 defaulting `/dashboard/teams` to active teams with Sessions-style filter pills and search, collapsing linked worktrees to their common `.git` repo, and replacing branch/sprint button lists with searchable dropdowns (#1065). |

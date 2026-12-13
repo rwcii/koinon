@@ -319,3 +319,52 @@
     }
   });
 })();
+// Teams view: live option filter for Branch/Sprint dropdowns and auto-submit on selection.
+(function () {
+  "use strict";
+  document.addEventListener("input", function (event) {
+    var input = event.target;
+    if (!input || !input.matches("input[data-filter-select]")) {
+      return;
+    }
+    var select = document.getElementById(input.dataset.filterSelect);
+    if (!select) {
+      return;
+    }
+    var needle = input.value.trim().toLowerCase();
+    for (var i = 0; i < select.options.length; i++) {
+      var opt = select.options[i];
+      var match = needle === "" || opt.textContent.toLowerCase().indexOf(needle) !== -1;
+      opt.hidden = !match && !opt.selected;
+      opt.disabled = !match && !opt.selected;
+    }
+  });
+  document.addEventListener("keydown", function (event) {
+    var input = event.target;
+    if (event.key !== "Enter" || !input || !input.matches("input[data-filter-select]")) {
+      return;
+    }
+    var select = document.getElementById(input.dataset.filterSelect);
+    if (!select || !select.form) {
+      return;
+    }
+    var needle = input.value.trim().toLowerCase();
+    if (needle !== "") {
+      for (var i = 0; i < select.options.length; i++) {
+        var opt = select.options[i];
+        if (!opt.hidden && !opt.disabled && opt.textContent.toLowerCase().indexOf(needle) !== -1) {
+          select.selectedIndex = i;
+          break;
+        }
+      }
+    }
+    event.preventDefault();
+    select.form.submit();
+  });
+  document.addEventListener("change", function (event) {
+    var select = event.target;
+    if (select && select.matches('select[data-auto-submit="true"]') && select.form) {
+      select.form.submit();
+    }
+  });
+})();

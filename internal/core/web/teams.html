@@ -1,7 +1,20 @@
 {{define "list"}}
 {{if not .Data.Selected}}
+<ul class="tally" aria-label="Show teams by activity">
+<li><a href="{{.Data.ActiveHref}}"{{if eq .Data.Status "active"}} aria-current="true"{{end}}><b>{{index .Data.Counts "active"}}</b> active</a></li>
+<li><a href="{{.Data.InactiveHref}}"{{if eq .Data.Status "inactive"}} aria-current="true"{{end}}><b>{{index .Data.Counts "inactive"}}</b> inactive</a></li>
+<li><a href="{{.Data.AllHref}}"{{if eq .Data.Status "all"}} aria-current="true"{{end}}><b>{{index .Data.Counts "all"}}</b> all</a></li>
+</ul>
 {{if not .Data.Teams}}
+{{if .Data.Search}}
+<p class="empty">No {{if ne .Data.Status "all"}}{{.Data.Status}} {{end}}teams match “{{.Data.Search}}”.{{if and (eq .Data.Status "active") (gt (index .Data.Counts "inactive") 0)}} <a href="{{.Data.AllHref}}">Search all teams</a>.{{end}}</p>
+{{else if and (eq .Data.Status "active") (gt (index .Data.Counts "inactive") 0)}}
+<p class="empty">No active teams right now. <a href="{{.Data.InactiveHref}}">Show {{index .Data.Counts "inactive"}} inactive</a>.</p>
+{{else if eq .Data.Status "inactive"}}
+<p class="empty">No inactive teams.</p>
+{{else}}
 <p class="empty">No registered repository teams yet. Start a session in a Git repository to see its team, sprints, and Kanban board.</p>
+{{end}}
 {{else}}
 <div class="cards">
 {{range .Data.Teams}}
@@ -34,10 +47,27 @@
 {{if or .Refs .Sprints}}
 <div class="team-controls">
 {{if .Refs}}
-<div class="team-switcher"><span class="team-label">Branch:</span> {{range .Refs}}<a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}</div>
+<form method="get" action="/dashboard/teams" class="team-select-form">
+<input type="hidden" name="repo" value="{{.Repository}}">
+<label class="team-label" for="team-ref-select">Branch</label>
+<input type="search" class="team-select-search" data-filter-select="team-ref-select" placeholder="Filter branches" aria-label="Filter branches">
+<select id="team-ref-select" name="ref" data-auto-submit="true" aria-label="Branch">
+{{range .Refs}}<option value="{{.Value}}"{{if .Current}} selected{{end}}>{{.Label}}</option>{{end}}
+</select>
+<button type="submit">Switch</button>
+</form>
 {{end}}
 {{if .Sprints}}
-<div class="team-switcher"><span class="team-label">Sprint:</span> {{range .Sprints}}<a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}</div>
+<form method="get" action="/dashboard/teams" class="team-select-form">
+<input type="hidden" name="repo" value="{{.Repository}}">
+{{if .SelectedRef}}<input type="hidden" name="ref" value="{{.SelectedRef}}">{{end}}
+<label class="team-label" for="team-sprint-select">Sprint</label>
+<input type="search" class="team-select-search" data-filter-select="team-sprint-select" placeholder="Filter sprints" aria-label="Filter sprints">
+<select id="team-sprint-select" name="sprint" data-auto-submit="true" aria-label="Sprint">
+{{range .Sprints}}<option value="{{.Value}}"{{if .Current}} selected{{end}}>{{.Label}}</option>{{end}}
+</select>
+<button type="submit">Switch</button>
+</form>
 {{end}}
 </div>
 {{end}}
@@ -133,3 +163,4 @@
 {{end}}
 {{end}}
 {{end}}
+{{define "filter"}}{{if not .Data.Selected}}<form method="get" action="/dashboard/teams" class="filter" role="search"><label>Search <input type="search" name="q" value="{{.Data.Search}}" maxlength="256" placeholder="repository, sprint, member or role"></label>{{if ne .Data.Status "active"}}<input type="hidden" name="status" value="{{.Data.Status}}">{{end}} <button type="submit">Search</button>{{if .Data.Search}} <a href="{{.Data.ClearHref}}">Clear</a>{{end}}</form>{{end}}{{end}}
