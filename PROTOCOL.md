@@ -1107,7 +1107,10 @@ be the binary's skill byte for byte (`pickup_entry_missing`, `pickup_entry_diffe
 (`pickup_entry_shadowed`, naming the file); an unknown directory is `pickup_entry_unverified`.
 The pickup checks the entry again, after the clear reloaded the skills.
 
-The adapter is ready for input when the composer between the last two rules holds no text, no
+The adapter is ready for input when the composer between the last two rules (skipping a trailing
+background-task drawer box of status-glyph + `[HH:MM:SS]` rows and optional `↑/↓ N more` scroll
+markers below the composer, as seen on Antigravity CLI 1.5.30 on Linux, #1058; any other box
+remains a non-composer screen) holds no text, no
 menu is open, the footer shows `? for shortcuts` (a running turn shows `esc to cancel`) and no
 dialog shows; after the clear the screen must still be the cleared one. A draft is reported as
 `input_not_empty` and left as it is. The clear types `/clear` and submits it with one Enter only

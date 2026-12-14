@@ -67,6 +67,8 @@ var (
 	agyTaskDrawerLine = regexp.MustCompile(`^\s*[○●✓✗•⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]\s+\[\d{2}:\d{2}:\d{2}\]\s+\S`)
 )
 
+// agyTaskDrawerBox reports a non-empty Antigravity background-task drawer box between two
+// rules (status-glyph + [HH:MM:SS] task rows, optional scroll markers, and blank lines).
 func agyTaskDrawerBox(lines []string) bool {
 	tasks := 0
 	for _, raw := range lines {
@@ -107,8 +109,9 @@ type agyRow struct {
 	selected          bool
 }
 
-// agyLayout is a screen with a composer: the input between the last two rules, and below them
-// at most the slash-command menu above the footer.
+// agyLayout is a screen with a composer: the input between its enclosing rules, optionally
+// followed by a background-task drawer box, and below that at most the slash-command menu above
+// the footer.
 type agyLayout struct {
 	upper, lower, footer int
 	text                 string
@@ -116,8 +119,8 @@ type agyLayout struct {
 	complete             bool // the menu shows no scroll marker
 }
 
-// agyComposer reads the composer layout, or reports false for any other screen, such as a
-// dialog.
+// agyComposer reads the composer layout (skipping a trailing background-task drawer box when
+// present), or reports false for any other screen, such as a dialog.
 func agyComposer(c codexScreen) (agyLayout, bool) {
 	footer, _ := agyFooter(c)
 	lower, upper := -1, -1
