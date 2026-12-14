@@ -302,7 +302,7 @@ type DecisionCreated struct {
 	FormNotes []string `json:"form_notes,omitempty"`
 }
 
-// DecisionEdited is the compact reply returned by POST /v1/decisions/edit (#1041, #1050).
+// DecisionEdited is the compact reply returned by POST /v1/decisions/edit.
 type DecisionEdited struct {
 	Reference  string              `json:"reference"`
 	Revision   int64               `json:"revision"`
@@ -313,7 +313,7 @@ type DecisionEdited struct {
 	FormNotes  []string            `json:"form_notes,omitempty"`
 }
 
-// DecisionClosed is the compact reply returned by POST /v1/decisions/close (#1041, #1050).
+// DecisionClosed is the compact reply returned by POST /v1/decisions/close.
 type DecisionClosed struct {
 	Reference   string `json:"reference"`
 	Revision    int64  `json:"revision"`
@@ -323,7 +323,7 @@ type DecisionClosed struct {
 	OutcomeNote string `json:"outcome_note,omitempty"`
 }
 
-// DecisionVerdictSummary omits the full card snapshot and deliveries from a verdict (#1041, #1050).
+// DecisionVerdictSummary is a verdict without its card snapshot or deliveries.
 type DecisionVerdictSummary struct {
 	ID           int64  `json:"verdict_id"`
 	Revision     int64  `json:"revision"`
@@ -333,7 +333,7 @@ type DecisionVerdictSummary struct {
 	SupersededAt int64  `json:"superseded_at,omitempty"`
 }
 
-// DecisionItemSummary is the compact reply for decision_get with summary true (#1041, #1050).
+// DecisionItemSummary is the compact reply for decision_get with summary true.
 type DecisionItemSummary struct {
 	Reference        string                  `json:"reference"`
 	Order            int64                   `json:"order"`
@@ -354,12 +354,13 @@ type DecisionItemSummary struct {
 	OutcomeNote      string                  `json:"outcome_note,omitempty"`
 	Verdict          *DecisionVerdictSummary `json:"verdict"`
 	Verdicts         int64                   `json:"verdicts"`
+	Record           *DecisionRecord         `json:"record,omitempty"`
 	Withdrawn        bool                    `json:"withdrawn,omitempty"`
 	Changes          string                  `json:"changes"`
 	Review           DecisionReview          `json:"review"`
 }
 
-// EditedSummary projects a full DecisionItem into the slim edit reply.
+// EditedSummary returns the compact edit reply for a DecisionItem.
 func (i DecisionItem) EditedSummary() DecisionEdited {
 	recipients := i.Recipients
 	if recipients == nil {
@@ -376,7 +377,7 @@ func (i DecisionItem) EditedSummary() DecisionEdited {
 	}
 }
 
-// ClosedSummary projects a full DecisionItem into the slim close reply.
+// ClosedSummary returns the compact close reply for a DecisionItem.
 func (i DecisionItem) ClosedSummary() DecisionClosed {
 	return DecisionClosed{
 		Reference:   i.Reference,
@@ -388,8 +389,7 @@ func (i DecisionItem) ClosedSummary() DecisionClosed {
 	}
 }
 
-// Summarized omits full markdown bodies, commands, prior cards, audit runs, withdrawals,
-// and verdict snapshots from a DecisionItem (#1041, #1050).
+// Summarized returns the compact summary of a DecisionItem.
 func (i DecisionItem) Summarized() DecisionItemSummary {
 	recipients := i.Recipients
 	if recipients == nil {
@@ -405,6 +405,10 @@ func (i DecisionItem) Summarized() DecisionItemSummary {
 			At:           i.Verdict.At,
 			SupersededAt: i.Verdict.SupersededAt,
 		}
+	}
+	var record *DecisionRecord
+	if i.Record != nil {
+		record = &DecisionRecord{Instruction: i.Record.Instruction}
 	}
 	return DecisionItemSummary{
 		Reference:        i.Reference,
@@ -426,6 +430,7 @@ func (i DecisionItem) Summarized() DecisionItemSummary {
 		OutcomeNote:      i.OutcomeNote,
 		Verdict:          verdict,
 		Verdicts:         i.Verdicts,
+		Record:           record,
 		Withdrawn:        i.Withdrawn,
 		Changes:          i.Changes,
 		Review:           i.Review,

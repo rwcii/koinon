@@ -5,11 +5,11 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
-- Slimmed `decision_close` and `decision_edit` replies to compact summaries, added optional
-  `summary` to `decision_get` (MCP and CLI `koinon decision get --summary`), and clarified
+- Changed `decision_close` and `decision_edit` replies to compact summaries (callers that need
+  the full card read it with `decision_get`), added optional `summary` to `decision_get` (MCP and
+  CLI `koinon decision get --summary`, preserving `record.instruction`), and clarified
   `koinon decision get` CLI usage when `--reference` is omitted or passed positionally
   (#1041, #1050).
-
 - Fixed Antigravity (`agy`) composer detection (`agyComposer`) to skip an intervening
   background-task drawer box between the composer and footer, preventing false
   `not_idle.input_line_not_found` / `receiver_busy` wake and context-cycle failures when

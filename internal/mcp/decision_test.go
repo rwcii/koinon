@@ -281,7 +281,6 @@ func TestDecisionPendingSummaryWithRealVerdict(t *testing.T) {
 		t.Fatalf("summary delivery missing identifiers or disposition: %v", sumRow)
 	}
 
-	// decision_get with summary true omits full markdown bodies and verdict snapshot (#1041, #1050).
 	getSum, failed := h.tool("decision_get", with(map[string]any{"reference": ref, "summary": true}), c.meta)
 	if failed {
 		t.Fatalf("decision_get summary: %v", getSum)
@@ -290,10 +289,15 @@ func TestDecisionPendingSummaryWithRealVerdict(t *testing.T) {
 	if getSumRes["reference"] != ref || getSumRes["title"] != "Synthetic summary test" {
 		t.Fatalf("decision_get summary fields: %v", getSumRes)
 	}
-	for _, omitted := range []string{"context", "recommendation", "agent_text", "prior", "commands", "record"} {
+	for _, omitted := range []string{"context", "recommendation", "agent_text", "prior", "commands"} {
 		if _, present := getSumRes[omitted]; present {
 			t.Fatalf("decision_get summary leaked %s: %v", omitted, getSumRes)
 		}
+	}
+	if rec, _ := getSumRes["record"].(map[string]any); rec == nil || rec["instruction"] == "" {
+		t.Fatalf("decision_get summary missing record instruction: %v", getSumRes)
+	} else if _, hasEntry := rec["entry"]; hasEntry {
+		t.Fatalf("decision_get summary record leaked entry: %v", rec)
 	}
 	if v, _ := getSumRes["verdict"].(map[string]any); v == nil || v["verdict"] != "approved" {
 		t.Fatalf("decision_get summary verdict: %v", getSumRes)
