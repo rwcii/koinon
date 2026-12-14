@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -162,8 +163,13 @@ func cleanFixLoopRepo(ctx context.Context, raw string) (string, error) {
 	}
 	s = filepath.Clean(s)
 	if _, statErr := os.Stat(s); statErr == nil {
-		if common, err := repository(ctx, s); err == nil && common != "" && len(common) <= fixLoopMaxRepoBytes && validRepository(common) {
+		common, err := repository(ctx, s)
+		if err == nil && common != "" && len(common) <= fixLoopMaxRepoBytes && validRepository(common) {
 			return common, nil
+		}
+		var timeout RepositoryGitTimeout
+		if errors.As(err, &timeout) || errors.Is(err, ErrRepositoryGitUnavailable) {
+			return "", err
 		}
 		if resolved, err := filepath.EvalSymlinks(s); err == nil && filepath.IsAbs(resolved) && len(resolved) <= fixLoopMaxRepoBytes && validRepository(resolved) {
 			return resolved, nil
@@ -258,13 +264,10 @@ func isTerminalPRClearSource(source string) bool {
 }
 
 func fixLoopSourceMatchesClear(source, lastSource string) bool {
-	if source == lastSource {
-		return true
-	}
 	if strings.Contains(source, ":") {
 		return false
 	}
-	if lastSource == "" || source == "review_passed" {
+	if source == lastSource || lastSource == "" || source == "review_passed" {
 		return true
 	}
 	lastFamily, _, _ := strings.Cut(lastSource, ":")
@@ -423,9 +426,6 @@ func (s *Store) RecordReviewOutcome(ctx context.Context, req FixLoopRecordReques
 	blockedHeads := decodeStringSlice(blockedHeadsJSON)
 	prevTouched := decodeStringSlice(lastTouchedJSON)
 	repeatedFiles := decodeStringSlice(repeatedFilesJSON)
-	if firstReviewAt == 0 {
-		firstReviewAt = nowMs
-	}
 
 	isBlocking := verdict == "reject" && severity != "low"
 	shouldClear := verdict == "pass" && (isTerminalPRClearSource(source) || (!slices.Contains(blockedHeads, head) && fixLoopSourceMatchesClear(source, lastSource)))
@@ -449,6 +449,9 @@ func (s *Store) RecordReviewOutcome(ctx context.Context, req FixLoopRecordReques
 		warnAlertedStreak = 0
 		pauseAlertedStreak = 0
 	} else if isBlocking && !slices.Contains(blockedHeads, head) {
+		if firstReviewAt == 0 {
+			firstReviewAt = nowMs
+		}
 		blockedHeads = append(blockedHeads, head)
 		if len(blockedHeads) > fixLoopMaxBlockedHeads {
 			blockedHeads = blockedHeads[len(blockedHeads)-fixLoopMaxBlockedHeads:]

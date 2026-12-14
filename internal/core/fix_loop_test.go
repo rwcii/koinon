@@ -72,7 +72,15 @@ func TestFixLoopCountingAndRelease(t *testing.T) {
 	headInfra := strings.Repeat("6", 40)
 	headPass := strings.Repeat("7", 40)
 
-	// Round 1 blocking reject on head1 -> streak 1, state ok, 0 alerts.
+	// A non-blocking pending outcome before the first reject must NOT start first_review_at / age_seconds.
+	if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository: repo, ItemKey: "fix/1043-loop", HeadSHA: headPending, Source: "ci", Verdict: "pending",
+	}); err != nil {
+		t.Fatalf("pre-streak pending: %v", err)
+	}
+	now = now.Add(10 * time.Minute)
+
+	// Round 1 blocking reject on head1 -> streak 1, state ok.
 	it, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
 		Repository:   repo,
 		ItemKey:      "fix/1043-loop",
@@ -212,13 +220,21 @@ func TestFixLoopCountingAndRelease(t *testing.T) {
 	if err != nil || afterSameSourcePass.Streak != 0 || afterSameSourcePass.State != FixLoopStateOK || afterSameSourcePass.ResolvedBy != "" {
 		t.Fatalf("same-source pass on unblocked head should clear streak with empty actor: %+v err=%v", afterSameSourcePass, err)
 	}
-	// Unknown severity counts as blocking; aggregate family pass (preflight) clears a preflight:code streak.
+	// Unknown severity counts as blocking; a same-lens pass (preflight:code) on a new head
+	// must NOT clear the streak before a sibling lens (preflight:docs) rejects that head.
 	unk, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
 		Repository: repo, ItemKey: "fix/1043-pass", HeadSHA: head3, Source: "preflight:code", Verdict: "reject", Severity: "unknown",
 	})
 	if err != nil || unk.Streak != 1 {
 		t.Fatalf("unknown severity reject should count as blocking: %+v err=%v", unk, err)
 	}
+	sameLensPass, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository: repo, ItemKey: "fix/1043-pass", HeadSHA: headPass, Source: "preflight:code", Verdict: "pass",
+	})
+	if err != nil || sameLensPass.Streak != 1 {
+		t.Fatalf("same-lens family:lens pass must not clear before sibling lens runs: %+v err=%v", sameLensPass, err)
+	}
+	// Aggregate family pass (preflight, no ':') on an unblocked head clears the preflight:code streak.
 	aggClear, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
 		Repository: repo, ItemKey: "fix/1043-pass", HeadSHA: headPass, Source: "preflight", Verdict: "pass",
 	})

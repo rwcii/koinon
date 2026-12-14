@@ -1063,6 +1063,12 @@ See Decision 7 below for how `koinon install` completes official feedback survey
     agy defaults allowed it; Grok's and OpenCode's did not, so a Grok session stopped at a
     prompt on each approved command. The rules test of #961 found the gap. The options were
     adding the rule to both families or keeping the prompt.
+  - **Decision:** Robert Capps directed: “Yes, … add it! This is a bug, a defect in your
+    original config.” Grok's defaults add `Bash(koinon verdict exec *)`; OpenCode's bash
+    allows add `koinon verdict exec *`.
+  - **Reason and scope:** `koinon verdict exec` runs only a command that an approved card
+    names and refuses any other (PDR 005, Decision 3), as for Claude, Codex and agy. Scope is
+    Grok's `~/.grok/config.toml` `[permission] allow` and OpenCode's `permission.bash`.
 - **Follow-up (`koinon fix-loop` kept out of Claude default Bash allow rules, #1043):**
   - **Decided by:** Robert Capps.
   - **Date:** 2026-12-14 05:00:29 UTC (decision board, revision 2, “Approved”).
@@ -1077,12 +1083,6 @@ See Decision 7 below for how `koinon install` completes official feedback survey
     tool under the server rule, and a wildcard Bash allow rule would allow unprompted
     `koinon fix-loop release`. Scope is Claude's recommended default Bash rules (`ClaudeCommands`
     and `docs/PERMISSIONS.md`).
-  - **Decision:** Robert Capps directed: “Yes, … add it! This is a bug, a defect in your
-    original config.” Grok's defaults add `Bash(koinon verdict exec *)`; OpenCode's bash
-    allows add `koinon verdict exec *`.
-  - **Reason and scope:** `koinon verdict exec` runs only a command that an approved card
-    names and refuses any other (PDR 005, Decision 3), as for Claude, Codex and agy. Scope is
-    Grok's `~/.grok/config.toml` `[permission] allow` and OpenCode's `permission.bash`.
 - **Follow-up (Chunk 02 preflight policy resolutions: review/check rules, bare `git diff --check`, Grok glob/`WebFetch` risk acceptance, attribution opt-in, and acceptance 3, #961, #930, #933, #937):**
   - **Decided by:** Robert Capps.
   - **Date:** 2026-12-07 03:56 UTC (decision board, revision 1, “Approved”).
