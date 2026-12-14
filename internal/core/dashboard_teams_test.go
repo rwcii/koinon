@@ -826,11 +826,16 @@ func TestDashboardTeamsKanbanLinksHTML(t *testing.T) {
 
 func TestGitOriginGitHubRepoIgnoresGlobalConfig(t *testing.T) {
 	repo, _ := initTeamSprintRepo(t)
-	globalCfg := filepath.Join(t.TempDir(), "gitconfig")
-	if err := os.WriteFile(globalCfg, []byte("[remote \"origin\"]\n\turl = https://github.com/wrong/global.git\n"), 0600); err != nil {
+	fakeHome := t.TempDir()
+	if err := os.WriteFile(filepath.Join(fakeHome, ".gitconfig"), []byte("[remote \"origin\"]\n\turl = https://github.com/wrong/global.git\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("GIT_CONFIG_GLOBAL", globalCfg)
+	t.Setenv("HOME", fakeHome)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(fakeHome, ".config"))
+	out, _, err := runTeamGitBounded(context.Background(), repo, 1024, "config", "--get", "remote.origin.url")
+	if err != nil || strings.TrimSpace(string(out)) != "https://github.com/wrong/global.git" {
+		t.Fatalf("expected unscoped git config to see global origin, got %q err=%v", strings.TrimSpace(string(out)), err)
+	}
 	if got := gitOriginGitHubRepo(context.Background(), repo); got != "" {
 		t.Fatalf("gitOriginGitHubRepo with only global origin = %q, want empty", got)
 	}
