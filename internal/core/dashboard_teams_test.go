@@ -518,3 +518,107 @@ func TestDashboardTeamsDefaultDocSkipsNonUTF8(t *testing.T) {
 		t.Fatalf("explicit doc=sprint.md must still fail with 500, got %v", err)
 	}
 }
+
+func TestDashboardTeamsIndexFilterAndSearch(t *testing.T) {
+	parallelTest(t)
+	s, _ := testStore(t)
+	ctx := context.Background()
+
+	initNamedRepo := func(name string) string {
+		t.Helper()
+		dir := filepath.Join(t.TempDir(), name)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if resolved, err := filepath.EvalSymlinks(dir); err == nil {
+			dir = resolved
+		}
+		cmd := exec.Command("git", "init", "-q", "-b", "develop")
+		cmd.Dir = dir
+		cmd.Env = append(CleanGitEnvironment(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git init %s: %v\n%s", name, err, out)
+		}
+		return filepath.Join(dir, ".git")
+	}
+
+	activeRepo := initNamedRepo("alpha-team")
+	inactiveRepo := initNamedRepo("beta-team")
+
+	join(t, s, "codex", "alpha-active", activeRepo)
+	join(t, s, "codex", "beta-retired", inactiveRepo)
+	if _, err := s.db.ExecContext(ctx, `UPDATE sessions SET retired_at=? WHERE family=? AND id=?`, s.now().UnixMilli(), "codex", "beta-retired"); err != nil {
+		t.Fatal(err)
+	}
+
+	def, err := s.dashboardTeams(ctx, url.Values{})
+	if err != nil {
+		t.Fatalf("default index: %v", err)
+	}
+	if def.Status != "active" || def.Counts["active"] != 1 || def.Counts["inactive"] != 1 || def.Counts["all"] != 2 {
+		t.Fatalf("counts/status = %s %+v, want active 1/1/2", def.Status, def.Counts)
+	}
+	if len(def.Teams) != 1 || def.Teams[0].Repository != activeRepo || def.Teams[0].ActiveSessions != 1 {
+		t.Fatalf("expected active team alpha-team with 1 session, got %+v", def.Teams)
+	}
+
+	inactive, err := s.dashboardTeams(ctx, url.Values{"status": {"inactive"}})
+	if err != nil {
+		t.Fatalf("inactive index: %v", err)
+	}
+	if len(inactive.Teams) != 1 || inactive.Teams[0].Repository != inactiveRepo || inactive.Teams[0].ActiveSessions != 0 {
+		t.Fatalf("expected inactive team beta-team, got %+v", inactive.Teams)
+	}
+
+	all, err := s.dashboardTeams(ctx, url.Values{"status": {"all"}})
+	if err != nil {
+		t.Fatalf("all index: %v", err)
+	}
+	if len(all.Teams) != 2 {
+		t.Fatalf("expected 2 teams in all, got %+v", all.Teams)
+	}
+
+	searched, err := s.dashboardTeams(ctx, url.Values{"status": {"all"}, "q": {"beta-team"}})
+	if err != nil {
+		t.Fatalf("search index: %v", err)
+	}
+	if len(searched.Teams) != 1 || searched.Teams[0].Repository != inactiveRepo {
+		t.Fatalf("expected search match %s, got %+v", inactiveRepo, searched.Teams)
+	}
+
+	if _, err := s.dashboardTeams(ctx, url.Values{"status": {"bogus"}}); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("bad status: got %v want ErrInvalid", err)
+	}
+	if _, err := s.dashboardTeams(ctx, url.Values{"q": {strings.Repeat("a", 257)}}); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("oversized q: got %v want ErrInvalid", err)
+	}
+}
+
+func TestDashboardTeamsDropdownHTML(t *testing.T) {
+	parallelTest(t)
+	d, root := startTestDaemon(t)
+	secret, err := ReadSecret(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo, _ := initTeamSprintRepo(t)
+	join(t, d.store, "codex", "teams-dropdown-1", repo)
+	cookie := dashboardLogin(t, d, secret)
+
+	q := url.Values{"repo": {repo}}
+	r := dashboardDo(t, d, "GET", "/dashboard/teams?"+q.Encode(), cookie, nil, nil)
+	if r.status != http.StatusOK {
+		t.Fatalf("GET detail: status=%d", r.status)
+	}
+	for _, want := range []string{
+		`id="team-ref-select"`,
+		`data-filter-select="team-ref-select"`,
+		`id="team-sprint-select"`,
+		`data-filter-select="team-sprint-select"`,
+		`data-auto-submit="true"`,
+	} {
+		if !strings.Contains(r.body, want) {
+			t.Errorf("detail HTML missing %q", want)
+		}
+	}
+}

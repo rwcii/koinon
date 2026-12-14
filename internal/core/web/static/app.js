@@ -319,3 +319,76 @@
     }
   });
 })();
+(function () {
+  "use strict";
+  document.addEventListener("input", function (event) {
+    var input = event.target;
+    if (!input || !input.matches("input[data-filter-select]")) {
+      return;
+    }
+    var select = document.getElementById(input.dataset.filterSelect);
+    if (!select) {
+      return;
+    }
+    var needle = input.value.trim().toLowerCase();
+    for (var i = 0; i < select.options.length; i++) {
+      var opt = select.options[i];
+      var match = needle === "" || opt.textContent.toLowerCase().indexOf(needle) !== -1;
+      opt.hidden = !match && !opt.selected;
+      opt.disabled = !match && !opt.selected;
+    }
+  });
+  document.addEventListener("keydown", function (event) {
+    var target = event.target;
+    if (target && target.matches('select[data-auto-submit="true"]')) {
+      if (event.key === "Enter" && target.form) {
+        delete target.dataset.kbNav;
+        event.preventDefault();
+        target.form.submit();
+      } else if (/^(ArrowUp|ArrowDown|Home|End|PageUp|PageDown)$/.test(event.key)) {
+        target.dataset.kbNav = "1";
+      }
+      return;
+    }
+    if (event.key !== "Enter" || !target || !target.matches("input[data-filter-select]")) {
+      return;
+    }
+    var select = document.getElementById(target.dataset.filterSelect);
+    if (!select || !select.form) {
+      return;
+    }
+    var needle = target.value.trim().toLowerCase();
+    if (needle !== "") {
+      var matched = false;
+      for (var i = 0; i < select.options.length; i++) {
+        var opt = select.options[i];
+        if (!opt.hidden && !opt.disabled && opt.textContent.toLowerCase().indexOf(needle) !== -1) {
+          select.selectedIndex = i;
+          matched = true;
+          break;
+        }
+      }
+      if (!matched) {
+        event.preventDefault();
+        return;
+      }
+    }
+    event.preventDefault();
+    select.form.submit();
+  });
+  document.addEventListener("pointerdown", function (event) {
+    var select = event.target;
+    if (select && select.matches('select[data-auto-submit="true"]')) {
+      delete select.dataset.kbNav;
+    }
+  });
+  document.addEventListener("change", function (event) {
+    var select = event.target;
+    if (select && select.matches('select[data-auto-submit="true"]') && select.form) {
+      if (select.dataset.kbNav === "1") {
+        return;
+      }
+      select.form.submit();
+    }
+  });
+})();

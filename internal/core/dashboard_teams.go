@@ -32,8 +32,15 @@ const (
 // teamsData is the /dashboard/teams view: either the repository-cohort index (Selected == nil)
 // or one selected team's roster, sprint Kanban board, and read-only Git-tracked sprint explorer.
 type teamsData struct {
-	Teams    []teamSummary
-	Selected *teamDetail
+	Teams        []teamSummary
+	Selected     *teamDetail
+	Status       string
+	Search       string
+	Counts       map[string]int
+	ActiveHref   string
+	InactiveHref string
+	AllHref      string
+	ClearHref    string
 }
 
 type teamSummary struct {
@@ -141,6 +148,41 @@ type teamWorkRow struct {
 	Checkpoint       string
 }
 
+func teamIndexHref(status, search string) string {
+	q := url.Values{}
+	if status != "" && status != "active" {
+		q.Set("status", status)
+	}
+	if search != "" {
+		q.Set("q", search)
+	}
+	if encoded := q.Encode(); encoded != "" {
+		return "/dashboard/teams?" + encoded
+	}
+	return "/dashboard/teams"
+}
+
+func teamMatchesSearch(t teamSummary, query string) bool {
+	if query == "" {
+		return true
+	}
+	needle := strings.ToLower(query)
+	if strings.Contains(strings.ToLower(t.Label), needle) ||
+		strings.Contains(strings.ToLower(t.Repository), needle) ||
+		strings.Contains(strings.ToLower(t.ActiveSprint), needle) {
+		return true
+	}
+	for _, m := range t.Members {
+		if strings.Contains(strings.ToLower(m.Name), needle) ||
+			strings.Contains(strings.ToLower(m.Address), needle) ||
+			strings.Contains(strings.ToLower(m.Role), needle) ||
+			strings.Contains(strings.ToLower(m.Family), needle) {
+			return true
+		}
+	}
+	return false
+}
+
 func teamRepoLabel(repo string) string {
 	clean := filepath.Clean(strings.TrimSpace(repo))
 	if clean == "" || clean == "." || clean == "/" {
@@ -219,6 +261,19 @@ func (s *Store) dashboardTeams(ctx context.Context, q url.Values) (teamsData, er
 		return teamsData{Selected: &detail}, nil
 	}
 
+	status := strings.TrimSpace(q.Get("status"))
+	switch status {
+	case "", "active":
+		status = "active"
+	case "inactive", "all":
+	default:
+		return teamsData{}, ErrInvalid
+	}
+	search := strings.TrimSpace(q.Get("q"))
+	if len(search) > 256 {
+		return teamsData{}, ErrInvalid
+	}
+
 	allRepos := make([]string, 0, len(repoSet))
 	for r := range repoSet {
 		allRepos = append(allRepos, r)
@@ -231,11 +286,25 @@ func (s *Store) dashboardTeams(ctx context.Context, q url.Values) (teamsData, er
 		return allRepos[i] < allRepos[j]
 	})
 
+	counts := map[string]int{"active": 0, "inactive": 0, "all": len(allRepos)}
+	statusRepos := make([]string, 0, len(allRepos))
+	for _, repo := range allRepos {
+		active := len(membersByRepo[repo]) > 0
+		if active {
+			counts["active"]++
+		} else {
+			counts["inactive"]++
+		}
+		if status == "all" || (status == "active" && active) || (status == "inactive" && !active) {
+			statusRepos = append(statusRepos, repo)
+		}
+	}
+
 	indexGitCtx, cancel := context.WithTimeout(ctx, sprintDetailGitTimeout)
 	defer cancel()
 
-	summaries := make([]teamSummary, 0, len(allRepos))
-	for _, repo := range allRepos {
+	summaries := make([]teamSummary, 0, len(statusRepos))
+	for _, repo := range statusRepos {
 		openWork := 0
 		for _, w := range workByRepo[repo] {
 			if w.Lifecycle != "finished" {
@@ -254,7 +323,7 @@ func (s *Store) dashboardTeams(ctx context.Context, q url.Values) (teamsData, er
 				}
 			}
 		}
-		summaries = append(summaries, teamSummary{
+		summary := teamSummary{
 			Repository:       repo,
 			Label:            teamRepoLabel(repo),
 			Href:             teamHref(repo, "", "", ""),
@@ -263,9 +332,21 @@ func (s *Store) dashboardTeams(ctx context.Context, q url.Values) (teamsData, er
 			OpenWork:         openWork,
 			ActiveSprint:     activeSprint,
 			Members:          membersByRepo[repo],
-		})
+		}
+		if teamMatchesSearch(summary, search) {
+			summaries = append(summaries, summary)
+		}
 	}
-	return teamsData{Teams: summaries}, nil
+	return teamsData{
+		Teams:        summaries,
+		Status:       status,
+		Search:       search,
+		Counts:       counts,
+		ActiveHref:   teamIndexHref("active", search),
+		InactiveHref: teamIndexHref("inactive", search),
+		AllHref:      teamIndexHref("all", search),
+		ClearHref:    teamIndexHref(status, ""),
+	}, nil
 }
 
 func (s *Store) teamRepositoryCohorts(ctx context.Context) ([]string, map[string][]teamMemberRow, error) {
