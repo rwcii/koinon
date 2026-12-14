@@ -541,7 +541,7 @@ func (s *Store) RecordReviewOutcome(ctx context.Context, req FixLoopRecordReques
 		return FixLoopItem{}, tx.fail(err)
 	}
 
-	if err := pruneFixLoopItemsTx(ctx, tx, repo, itemKey); err != nil {
+	if err := pruneFixLoopItemsTx(ctx, tx); err != nil {
 		return FixLoopItem{}, tx.fail(err)
 	}
 
@@ -739,7 +739,7 @@ func pruneFixLoopItemsTx(ctx context.Context, tx interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
 	ExecContext(context.Context, string, ...any) (sql.Result, error)
-}, currentRepo, currentItem string) error {
+}) error {
 	var total int
 	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM fix_loop_state`).Scan(&total); err != nil {
 		return err
@@ -748,10 +748,17 @@ func pruneFixLoopItemsTx(ctx context.Context, tx interface {
 	if excess <= 0 {
 		return nil
 	}
+	var paused int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM fix_loop_state WHERE state=?`, FixLoopStatePaused).Scan(&paused); err != nil {
+		return err
+	}
+	if paused >= fixLoopMaxItems {
+		return ErrFixLoopFull
+	}
 	rows, err := tx.QueryContext(ctx, `SELECT repository, item_key FROM fix_loop_state
-		WHERE state != ? AND NOT (repository = ? AND item_key = ?)
+		WHERE state != ?
 		ORDER BY CASE WHEN streak=0 AND state='ok' THEN 0 ELSE 1 END ASC, updated_at ASC, repository ASC, item_key ASC
-		LIMIT ?`, FixLoopStatePaused, currentRepo, currentItem, excess)
+		LIMIT ?`, FixLoopStatePaused, excess)
 	if err != nil {
 		return err
 	}

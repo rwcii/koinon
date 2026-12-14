@@ -605,7 +605,6 @@ func TestFixLoopStorageBounds(t *testing.T) {
 		t.Fatalf("active streak=1 item should survive streak=0 eviction: %+v err=%v", st1.Item, err)
 	}
 
-	// 4. Flooding fixLoopMaxItems blocking rejects on new items must never evict a paused item.
 	for i := 0; i < fixLoopMaxItems+5; i++ {
 		now = now.Add(time.Second)
 		if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
@@ -619,8 +618,41 @@ func TestFixLoopStorageBounds(t *testing.T) {
 		t.Fatalf("paused item evicted by blocking-reject flood: %+v err=%v", stAfterFlood.Item, err)
 	}
 
-	// 5. When all fixLoopMaxItems slots are paused, a new item is refused with ErrFixLoopFull
-	// without evicting any paused item.
+	sActive, _ := testStore(t)
+	activeNow := time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC)
+	sActive.now = func() time.Time { return activeNow }
+	activeRepo := filepath.Join(t.TempDir(), "active.git")
+	for i := 0; i < fixLoopMaxItems; i++ {
+		activeNow = activeNow.Add(time.Second)
+		if _, err := sActive.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+			Repository: activeRepo,
+			ItemKey:    fmt.Sprintf("active-%03d", i),
+			HeadSHA:    fmt.Sprintf("%040x", i+1),
+			Source:     "preflight:code",
+			Verdict:    "reject",
+			Severity:   "medium",
+		}); err != nil {
+			t.Fatalf("seed active %d: %v", i, err)
+		}
+	}
+	activeNow = activeNow.Add(time.Second)
+	if _, err := sActive.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository: activeRepo,
+		ItemKey:    "pending-zero",
+		HeadSHA:    strings.Repeat("e", 40),
+		Source:     "ci",
+		Verdict:    "pending",
+	}); err != nil {
+		t.Fatalf("pending on 256 active store: %v", err)
+	}
+	var activeCount int
+	if err := sActive.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM fix_loop_state WHERE streak=1`).Scan(&activeCount); err != nil {
+		t.Fatal(err)
+	}
+	if activeCount != fixLoopMaxItems {
+		t.Fatalf("active streak=1 count after pending = %d, want %d", activeCount, fixLoopMaxItems)
+	}
+
 	sFull, _ := testStore(t)
 	fullNow := time.Date(2026, 12, 12, 10, 0, 0, 0, time.UTC)
 	sFull.now = func() time.Time { return fullNow }
