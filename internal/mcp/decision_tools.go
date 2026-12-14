@@ -43,7 +43,7 @@ var decisionTools = []map[string]any{
 	{"name": "decision_history", "description": "Page one item's verdicts. withdrawals true pages agent withdrawals instead. Page with next_after.",
 		"inputSchema": object(map[string]any{"reference": decisionReferenceSchema, "after": integer,
 			"limit": map[string]any{"type": "integer", "minimum": 0, "maximum": 16}, "withdrawals": map[string]any{"type": "boolean"}}, "reference")},
-	{"name": "decision_pending", "description": "List unacknowledged verdicts for this session or held participant. Feedback returns the item to its author. summary true omits entry. Page carries record instruction; then call decision_ack. computer or pair queries a paired computer.",
+	{"name": "decision_pending", "description": "List unacknowledged verdicts for this session or held participant. Feedback returns the item to its author. summary true omits entry. Page carries record: how to record the decision. Then call decision_ack. computer or pair queries a paired computer.",
 		"inputSchema": object(map[string]any{"after": integer, "limit": map[string]any{"type": "integer", "minimum": 0, "maximum": 100}, "summary": map[string]any{"type": "boolean"}, "computer": decisionComputerSchema, "pair": decisionPairSchema})},
 	{"name": "decision_ack", "description": "Acknowledge handled verdicts by verdict ID, at most 32. With computer or pair, the IDs are that computer's. link_uncertain means the answer was lost; a retry is safe.",
 		"inputSchema": object(map[string]any{"verdict_ids": map[string]any{"type": "array", "minItems": 1, "maxItems": 32, "items": integer}, "computer": decisionComputerSchema, "pair": decisionPairSchema}, "verdict_ids")},
