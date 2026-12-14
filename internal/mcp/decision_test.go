@@ -280,4 +280,58 @@ func TestDecisionPendingSummaryWithRealVerdict(t *testing.T) {
 		sumRow["at"].(float64) <= 0 {
 		t.Fatalf("summary delivery missing identifiers or disposition: %v", sumRow)
 	}
+
+	// decision_get with summary true omits full markdown bodies and verdict snapshot (#1041, #1050).
+	getSum, failed := h.tool("decision_get", with(map[string]any{"reference": ref, "summary": true}), c.meta)
+	if failed {
+		t.Fatalf("decision_get summary: %v", getSum)
+	}
+	getSumRes := getSum["result"].(map[string]any)
+	if getSumRes["reference"] != ref || getSumRes["title"] != "Synthetic summary test" {
+		t.Fatalf("decision_get summary fields: %v", getSumRes)
+	}
+	for _, omitted := range []string{"context", "recommendation", "agent_text", "prior", "commands", "record"} {
+		if _, present := getSumRes[omitted]; present {
+			t.Fatalf("decision_get summary leaked %s: %v", omitted, getSumRes)
+		}
+	}
+	if v, _ := getSumRes["verdict"].(map[string]any); v == nil || v["verdict"] != "approved" {
+		t.Fatalf("decision_get summary verdict: %v", getSumRes)
+	} else if _, hasSnap := v["snapshot"]; hasSnap {
+		t.Fatalf("decision_get summary verdict leaked snapshot: %v", v)
+	}
+
+	// decision_close returns a slim summary reply without full card bodies or verdict snapshot.
+	closeRes, failed := h.tool("decision_close", with(map[string]any{
+		"reference": ref, "if_revision": 1, "note": "Shipped.", "key": "close-sum-1", "deadline": deadline,
+	}), c.meta)
+	if failed {
+		t.Fatalf("decision_close: %v", closeRes)
+	}
+	closed := closeRes["result"].(map[string]any)
+	if closed["reference"] != ref || closed["state"] != "archived" || closed["outcome_note"] != "Shipped." {
+		t.Fatalf("decision_close fields: %v", closed)
+	}
+	for _, omitted := range []string{"context", "recommendation", "agent_text", "prior", "verdict", "record"} {
+		if _, present := closed[omitted]; present {
+			t.Fatalf("decision_close leaked %s: %v", omitted, closed)
+		}
+	}
+
+	// decision_edit returns a slim summary reply without full card bodies.
+	editRes, failed := h.tool("decision_edit", with(map[string]any{
+		"reference": ref, "if_revision": 1, "title": "Edited summary test",
+	}), c.meta)
+	if failed {
+		t.Fatalf("decision_edit: %v", editRes)
+	}
+	edited := editRes["result"].(map[string]any)
+	if edited["reference"] != ref || edited["revision"] != float64(2) || edited["state"] != "active" {
+		t.Fatalf("decision_edit fields: %v", edited)
+	}
+	for _, omitted := range []string{"context", "recommendation", "agent_text", "prior", "verdict", "record"} {
+		if _, present := edited[omitted]; present {
+			t.Fatalf("decision_edit leaked %s: %v", omitted, edited)
+		}
+	}
 }

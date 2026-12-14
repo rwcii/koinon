@@ -302,6 +302,136 @@ type DecisionCreated struct {
 	FormNotes []string `json:"form_notes,omitempty"`
 }
 
+// DecisionEdited is the compact reply returned by POST /v1/decisions/edit (#1041, #1050).
+type DecisionEdited struct {
+	Reference  string              `json:"reference"`
+	Revision   int64               `json:"revision"`
+	State      string              `json:"state"`
+	UpdatedAt  int64               `json:"updated_at"`
+	Recipients []DecisionRecipient `json:"recipients"`
+	Review     DecisionReview      `json:"review"`
+	FormNotes  []string            `json:"form_notes,omitempty"`
+}
+
+// DecisionClosed is the compact reply returned by POST /v1/decisions/close (#1041, #1050).
+type DecisionClosed struct {
+	Reference   string `json:"reference"`
+	Revision    int64  `json:"revision"`
+	State       string `json:"state"`
+	ClosedBy    string `json:"closed_by,omitempty"`
+	ClosedAt    int64  `json:"closed_at,omitempty"`
+	OutcomeNote string `json:"outcome_note,omitempty"`
+}
+
+// DecisionVerdictSummary omits the full card snapshot and deliveries from a verdict (#1041, #1050).
+type DecisionVerdictSummary struct {
+	ID           int64  `json:"verdict_id"`
+	Revision     int64  `json:"revision"`
+	Verdict      string `json:"verdict"`
+	Note         string `json:"note,omitempty"`
+	At           int64  `json:"at"`
+	SupersededAt int64  `json:"superseded_at,omitempty"`
+}
+
+// DecisionItemSummary is the compact reply for decision_get with summary true (#1041, #1050).
+type DecisionItemSummary struct {
+	Reference        string                  `json:"reference"`
+	Order            int64                   `json:"order"`
+	Title            string                  `json:"title"`
+	Where            string                  `json:"where"`
+	Kind             string                  `json:"kind"`
+	State            string                  `json:"state"`
+	Revision         int64                   `json:"revision"`
+	Recipients       []DecisionRecipient     `json:"recipients"`
+	AuthorFamily     string                  `json:"author_family"`
+	AuthorName       string                  `json:"author_name"`
+	AuthorRepository string                  `json:"author_repository,omitempty"`
+	CreatedAt        int64                   `json:"created_at"`
+	UpdatedAt        int64                   `json:"updated_at"`
+	ArchivedAt       int64                   `json:"archived_at,omitempty"`
+	ClosedBy         string                  `json:"closed_by,omitempty"`
+	ClosedAt         int64                   `json:"closed_at,omitempty"`
+	OutcomeNote      string                  `json:"outcome_note,omitempty"`
+	Verdict          *DecisionVerdictSummary `json:"verdict"`
+	Verdicts         int64                   `json:"verdicts"`
+	Withdrawn        bool                    `json:"withdrawn,omitempty"`
+	Changes          string                  `json:"changes"`
+	Review           DecisionReview          `json:"review"`
+}
+
+// EditedSummary projects a full DecisionItem into the slim edit reply.
+func (i DecisionItem) EditedSummary() DecisionEdited {
+	recipients := i.Recipients
+	if recipients == nil {
+		recipients = []DecisionRecipient{}
+	}
+	return DecisionEdited{
+		Reference:  i.Reference,
+		Revision:   i.Revision,
+		State:      i.State,
+		UpdatedAt:  i.UpdatedAt,
+		Recipients: recipients,
+		Review:     i.Review,
+		FormNotes:  i.FormNotes,
+	}
+}
+
+// ClosedSummary projects a full DecisionItem into the slim close reply.
+func (i DecisionItem) ClosedSummary() DecisionClosed {
+	return DecisionClosed{
+		Reference:   i.Reference,
+		Revision:    i.Revision,
+		State:       i.State,
+		ClosedBy:    i.ClosedBy,
+		ClosedAt:    i.ClosedAt,
+		OutcomeNote: i.OutcomeNote,
+	}
+}
+
+// Summarized omits full markdown bodies, commands, prior cards, audit runs, withdrawals,
+// and verdict snapshots from a DecisionItem (#1041, #1050).
+func (i DecisionItem) Summarized() DecisionItemSummary {
+	recipients := i.Recipients
+	if recipients == nil {
+		recipients = []DecisionRecipient{}
+	}
+	var verdict *DecisionVerdictSummary
+	if i.Verdict != nil {
+		verdict = &DecisionVerdictSummary{
+			ID:           i.Verdict.ID,
+			Revision:     i.Verdict.Revision,
+			Verdict:      i.Verdict.Verdict,
+			Note:         i.Verdict.Note,
+			At:           i.Verdict.At,
+			SupersededAt: i.Verdict.SupersededAt,
+		}
+	}
+	return DecisionItemSummary{
+		Reference:        i.Reference,
+		Order:            i.Order,
+		Title:            i.Title,
+		Where:            i.Where,
+		Kind:             i.Kind,
+		State:            i.State,
+		Revision:         i.Revision,
+		Recipients:       recipients,
+		AuthorFamily:     i.AuthorFamily,
+		AuthorName:       i.AuthorName,
+		AuthorRepository: i.AuthorRepository,
+		CreatedAt:        i.CreatedAt,
+		UpdatedAt:        i.UpdatedAt,
+		ArchivedAt:       i.ArchivedAt,
+		ClosedBy:         i.ClosedBy,
+		ClosedAt:         i.ClosedAt,
+		OutcomeNote:      i.OutcomeNote,
+		Verdict:          verdict,
+		Verdicts:         i.Verdicts,
+		Withdrawn:        i.Withdrawn,
+		Changes:          i.Changes,
+		Review:           i.Review,
+	}
+}
+
 func decisionInvalid(field, rule string) error {
 	return workError("invalid_request", field+" "+rule)
 }

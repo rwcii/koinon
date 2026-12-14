@@ -117,18 +117,42 @@ func TestDecisionCommandsOfTheDeepSeekGuide(t *testing.T) {
 	if err != nil || len(reply["result"].(map[string]any)["commands"].([]any)) != 2 {
 		t.Fatalf("get: %v %v", reply, err)
 	}
+	reply, err = run([]string{"get", "--as", "deepseek:synthetic-guide", "--reference", "G-2", "--summary"})
+	if err != nil || reply["result"].(map[string]any)["title"] != "Two commands" {
+		t.Fatalf("get --summary: %v %v", reply, err)
+	}
+	if _, hasContext := reply["result"].(map[string]any)["context"]; hasContext {
+		t.Fatalf("get --summary leaked context: %v", reply)
+	}
+	if _, err := run([]string{"get", "--as", "deepseek:synthetic-guide"}); err == nil || !strings.Contains(err.Error(), "--reference REF") {
+		t.Fatalf("get without --reference should explain usage, got: %v", err)
+	}
+	if _, err := run([]string{"get", "--as", "deepseek:synthetic-guide", "G-2"}); err == nil || !strings.Contains(err.Error(), "--reference REF") {
+		t.Fatalf("get with positional arg should explain usage, got: %v", err)
+	}
 	// A false clear flag changes nothing.
 	reply, err = run([]string{"edit", "--as", "deepseek:synthetic-guide", "--reference", "G-2", "--if-revision", "1", "--title", "Kept lists",
 		"--no-commands=false", "--no-recipients=false"})
-	if err != nil || len(reply["result"].(map[string]any)["commands"].([]any)) != 2 || len(reply["result"].(map[string]any)["recipients"].([]any)) != 1 {
+	if err != nil || len(reply["result"].(map[string]any)["recipients"].([]any)) != 1 {
 		t.Fatalf("false clear flags: %v %v", reply, err)
+	}
+	if _, hasContext := reply["result"].(map[string]any)["context"]; hasContext {
+		t.Fatalf("edit should return slim payload without context: %v", reply)
+	}
+	reply, err = run([]string{"get", "--as", "deepseek:synthetic-guide", "--reference", "G-2"})
+	if err != nil || len(reply["result"].(map[string]any)["commands"].([]any)) != 2 {
+		t.Fatalf("get after false clear flags: %v %v", reply, err)
 	}
 	if _, err := run([]string{"edit", "--as", "deepseek:synthetic-guide", "--reference", "G-2", "--if-revision", "2", "--command", "ls", "--no-commands=false"}); err != nil {
 		t.Fatalf("--command with --no-commands=false: %v", err)
 	}
 	reply, err = run([]string{"edit", "--as", "deepseek:synthetic-guide", "--reference", "G-2", "--if-revision", "3", "--no-commands", "--no-recipients"})
-	if err != nil || len(reply["result"].(map[string]any)["commands"].([]any)) != 0 || len(reply["result"].(map[string]any)["recipients"].([]any)) != 0 {
+	if err != nil || len(reply["result"].(map[string]any)["recipients"].([]any)) != 0 {
 		t.Fatalf("clear lists: %v %v", reply, err)
+	}
+	reply, err = run([]string{"get", "--as", "deepseek:synthetic-guide", "--reference", "G-2"})
+	if err != nil || len(reply["result"].(map[string]any)["commands"].([]any)) != 0 {
+		t.Fatalf("get after clear lists: %v %v", reply, err)
 	}
 	if _, err := run([]string{"edit", "--as", "deepseek:synthetic-guide", "--reference", "G-2", "--if-revision", "4", "--command", "ls", "--no-commands"}); err == nil {
 		t.Fatal("--command with --no-commands")
