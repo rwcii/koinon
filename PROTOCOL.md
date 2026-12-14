@@ -3097,10 +3097,9 @@ call the cycle routes, `context_show`, `context_set`, `context_enable`, `context
 `context_model_threshold` call the context routes (both described above), `monitor`
 (`action` of `start`, `stop`, `list` or `reset`, `kind`, optional `repo`, `pr`,
 `members`, `kinds`, and `member_kinds`) calls `POST /v1/monitor` ([Push monitors](#push-monitors-892)),
-and `fix_loop` (`action` of `record`, `status`, or `release`; optional `repository` defaulting to
-the calling session's repository, `item_key`, `head_sha`, `source`, `verdict`, `severity`,
-`summary`, `touched_files`, and `reason`) calls `POST /v1/fix-loop/record`,
-`POST /v1/fix-loop/status`, or `POST /v1/fix-loop/release` ([Fix-loop tracking](#fix-loop-tracking-1043)).
+and `fix_loop` (read-only; optional `repository` defaulting to
+the calling session's repository and optional `item_key`) calls `POST /v1/fix-loop/status`
+([Fix-loop tracking](#fix-loop-tracking-1043)).
 They take no model-supplied consumer or caller identity. A tool
 error is a result with `isError` and a JSON text `{"ok": false, "code": ...}`: the daemon's code,
 `daemon_unavailable`, `identity_unavailable`, `grok_leader_mode`, `invalid_arguments` or `unknown_tool`, with the
@@ -4474,25 +4473,29 @@ unavailable. Private diagnostics exclude raw credentials and message bodies.
 
 ## Fix-loop tracking (#1043)
 
-- `POST /v1/fix-loop/record`, `POST /v1/fix-loop/status`, `POST /v1/fix-loop/release` (MCP tool
-  `fix_loop`, CLI `koinon fix-loop record|status|release`; schema 44: `review_outcomes` and
-  `fix_loop_state`; `#1043`, WDR 003 Decision 6): record structured review outcomes (`repository`
-  <= 512 bytes, canonicalized to the absolute git-common-dir path when on disk, or derived from the
-  calling session when omitted; non-empty single-line `item_key` <= 256 bytes and `source` <= 128
-  bytes without whitespace or control/format characters, 40-hex `head_sha`, `verdict` in
+- `POST /v1/fix-loop/record`, `POST /v1/fix-loop/status`, and maintainer-authenticated
+  `POST /v1/maintainer/fix-loop-release` (read-only MCP tool `fix_loop` for `status`, CLI
+  `koinon fix-loop record|status`; schema 44: `review_outcomes` and `fix_loop_state`; `#1043`,
+  WDR 003 Decision 6): record structured review outcomes (`repository` <= 512 bytes, canonicalized
+  to the absolute git-common-dir path when on disk, or derived from the calling session when
+  omitted; non-empty single-line `item_key` <= 256 bytes and `source` <= 128 bytes without
+  whitespace or control/format characters, 40-hex `head_sha`, `verdict` in
   `pass|reject|pending|infra_error`, optional `severity` in `high|medium|low|unknown`, `summary`
   truncated to 512 bytes, `touched_files` bounded to 32 paths <= 256 bytes and 4096 bytes encoded
-  without rejecting oversize lists), inspect streak state (`ok`, `warn` at round 2, `paused` at
-  round 3+) and recent outcomes (listing at most 50 active items when `item_key` is omitted; when
-  `repository` is omitted and a calling session has a registered repository, `status` scopes to that
-  repository; sessions without a repository fall back to the active list), or explicitly release an
-  existing item with a non-empty `reason` <= 512 bytes without control/format characters (`404` when
-  no row exists; `400` on invalid input; retains `blocked_heads_json` so same-head reruns do not
-  re-count; records the caller's peer name when a registered session is supplied). Only a blocking `reject`
+  without rejecting oversize lists; `POST /v1/fix-loop/record` rejects `pr_merged` and `pr_closed`
+  with `400` so terminal PR clears stay internal to the daemon PR monitor), inspect streak state
+  (`ok`, `warn` at round 2, `paused` at round 3+) and recent outcomes (listing at most 50 active
+  items when `item_key` is omitted; when `repository` is omitted and a calling session has a
+  registered repository, `status` scopes to that repository; sessions without a repository fall
+  back to the active list), or explicitly release an existing item via `POST /v1/maintainer/fix-loop-release`
+  with a maintainer session token and a non-empty `reason` <= 512 bytes without control/format
+  characters (`409` `maintainer_token_expired` without a valid maintainer token; `404` when no row exists; `400` on invalid
+  input; retains `blocked_heads_json` so same-head reruns do not re-count; records the maintainer
+  origin in `resolved_by` and commits an accepted `fix-loop-release` audit entry atomically). Only a blocking `reject`
   (`high`, `medium`, `unknown`, or unspecified severity) on an unblocked 40-hex head increments
   `streak`; same-head reruns, `low`-only rejects, `pending`, and `infra_error` do not increment
   `streak`. A `pass` clears an active streak (retaining `blocked_heads_json` so same-head reruns do
-  not re-count) on a terminal PR source (`pr_merged`, `pr_closed`, even on a blocked head), or on
+  not re-count) on an internal terminal PR clear (`pr_merged`, `pr_closed`, even on a blocked head), or on
   an unblocked head when the source matches `last_source`, or has no `:` sub-lens suffix and
   matches `last_source`'s aggregate family prefix or `review_passed` (recording the caller's peer
   name when a registered session is supplied); sibling `family:lens` passes and unrelated-source

@@ -43,24 +43,11 @@ func TestParseFixLoopCommand(t *testing.T) {
 		t.Fatalf("parse status --item with --as: path=%q err=%v", path, err)
 	}
 
-	path, _, _, err = parseFixLoopCommand([]string{"release", "--repo", "/repo/.git", "--item", "fix/1043", "--reason", "approved"}, "/tmp/state")
-	if err != nil || path != "/v1/fix-loop/release" {
-		t.Fatalf("parse release with --repo only: path=%q err=%v", path, err)
-	}
-
-	path, _, _, err = parseFixLoopCommand([]string{"release", "--as", "agy:sess-1", "--item", "fix/1043", "--reason", "approved"}, "/tmp/state")
-	if err != nil || path != "/v1/fix-loop/release" {
-		t.Fatalf("parse release with --as only: path=%q err=%v", path, err)
-	}
-
 	if _, _, _, err := parseFixLoopCommand([]string{"status", "--item", "fix/1043"}, "/tmp/state"); err == nil {
 		t.Fatal("expected error when status --item omits both --repo and --as")
 	}
-	if _, _, _, err := parseFixLoopCommand([]string{"release", "--repo", "/repo/.git", "--item", "fix/1043", "--as", "agy:sess-1"}, "/tmp/state"); err == nil {
-		t.Fatal("expected error when release omits --reason")
-	}
-	if _, _, _, err := parseFixLoopCommand([]string{"release", "--item", "fix/1043", "--reason", "approved"}, "/tmp/state"); err == nil {
-		t.Fatal("expected error when release omits both --repo and --as")
+	if _, _, _, err := parseFixLoopCommand([]string{"release", "--repo", "/repo/.git", "--item", "fix/1043", "--reason", "approved"}, "/tmp/state"); err == nil {
+		t.Fatal("expected error for removed CLI release subcommand")
 	}
 
 	// Duplicate paths are deduplicated before capping, and multibyte UTF-8 summaries truncate on a rune boundary.

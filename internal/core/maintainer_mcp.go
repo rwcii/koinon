@@ -453,4 +453,25 @@ func (d *Daemon) maintainerSessionRoutes(mux *http.ServeMux) {
 		}
 		maintainerRead(w, status, err)
 	})
+	maintainerRoute(d, mux, "fix-loop-release", 16384, func(ctx context.Context, w http.ResponseWriter, q struct {
+		maintainerToken
+		Repository string `json:"repository"`
+		ItemKey    string `json:"item_key"`
+		Reason     string `json:"reason"`
+	}) {
+		target := "fix-loop invalid"
+		itemKey, keyErr := cleanFixLoopToken(q.ItemKey, fixLoopMaxItemBytes)
+		reason, reasonErr := cleanFixLoopText(q.Reason, fixLoopMaxReasonBytes)
+		valid := strings.TrimSpace(q.Repository) != "" && keyErr == nil && reasonErr == nil && reason != ""
+		if keyErr == nil {
+			target = "fix-loop " + itemKey
+		}
+		d.maintainerAct(ctx, w, "fix-loop-release", target, valid, func(ctx context.Context) (any, error) {
+			return d.store.ReleaseFixLoop(ctx, FixLoopReleaseRequest{
+				Repository: q.Repository,
+				ItemKey:    itemKey,
+				Reason:     reason,
+			})
+		})
+	})
 }

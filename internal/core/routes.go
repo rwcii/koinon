@@ -245,6 +245,10 @@ func (d *Daemon) messageRoutes(mux *http.ServeMux) {
 			failure(w, err)
 			return
 		}
+		if isTerminalPRClearSource(request.Source) {
+			failure(w, ErrInvalid)
+			return
+		}
 		if request.Caller.Family != "" && request.Caller.ID != "" {
 			d.store.ToolCall(request.Caller)
 		}
@@ -270,21 +274,5 @@ func (d *Daemon) messageRoutes(mux *http.ServeMux) {
 			return
 		}
 		respond(w, 200, map[string]any{"ok": true, "fix_loop": result})
-	})
-	mux.HandleFunc("POST /v1/fix-loop/release", func(w http.ResponseWriter, r *http.Request) {
-		var request FixLoopReleaseRequest
-		if err := decode(w, r, &request); err != nil {
-			failure(w, err)
-			return
-		}
-		if request.Caller.Family != "" && request.Caller.ID != "" {
-			d.store.ToolCall(request.Caller)
-		}
-		item, err := d.store.ReleaseFixLoop(r.Context(), request)
-		if err != nil {
-			failure(w, err)
-			return
-		}
-		respond(w, 200, map[string]any{"ok": true, "fix_loop": item})
 	})
 }

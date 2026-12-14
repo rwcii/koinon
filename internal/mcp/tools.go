@@ -69,19 +69,11 @@ var toolList = []map[string]any{
 			"kinds":        map[string]any{"type": "array", "items": text},
 			"member_kinds": map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "array", "items": text}},
 		}, "action")},
-	{"name": "fix_loop", "description": "Record review outcomes, inspect fix-loop status, or release a round-3 pause (#1043).",
+	{"name": "fix_loop", "description": "Inspect deterministic fix-loop status for one item or list active items (#1043). Read-only.",
 		"inputSchema": object(map[string]any{
-			"action":        map[string]any{"type": "string", "enum": []string{"record", "status", "release"}},
-			"repository":    text,
-			"item_key":      text,
-			"head_sha":      text,
-			"source":        text,
-			"verdict":       map[string]any{"type": "string", "enum": []string{"pass", "reject", "pending", "infra_error"}},
-			"severity":      map[string]any{"type": "string", "enum": []string{"high", "medium", "low", "unknown"}},
-			"summary":       text,
-			"touched_files": map[string]any{"type": "array", "items": text},
-			"reason":        text,
-		}, "action")},
+			"repository": text,
+			"item_key":   text,
+		})},
 	{"name": "library_list", "description": "List the installed skill and setup catalog, with metadata for this session's family. Page with next_after.",
 		"inputSchema": object(map[string]any{"after": text, "limit": map[string]any{"type": "integer", "minimum": 0, "maximum": 33}})},
 	{"name": "library_read", "description": "Read one catalog item by item_id, including its canonical content. Reading writes nothing.",
@@ -347,37 +339,13 @@ func (s *server) call(ctx context.Context, raw json.RawMessage) map[string]any {
 		}
 	case "fix_loop":
 		var a struct {
-			Action       string   `json:"action"`
-			Repository   string   `json:"repository"`
-			ItemKey      string   `json:"item_key"`
-			HeadSHA      string   `json:"head_sha"`
-			Source       string   `json:"source"`
-			Verdict      string   `json:"verdict"`
-			Severity     string   `json:"severity"`
-			Summary      string   `json:"summary"`
-			TouchedFiles []string `json:"touched_files"`
-			Reason       string   `json:"reason"`
+			Repository string `json:"repository"`
+			ItemKey    string `json:"item_key"`
 		}
 		err = decodeArgs(p.Arguments, &a)
 		if err == nil {
-			switch a.Action {
-			case "record":
-				path = "/v1/fix-loop/record"
-				summary := core.NormalizeFixLoopSummary(a.Summary)
-				body["repository"], body["item_key"], body["head_sha"] = a.Repository, a.ItemKey, a.HeadSHA
-				body["source"], body["verdict"], body["severity"], body["summary"] = a.Source, a.Verdict, a.Severity, summary
-				if files := core.NormalizeFixLoopFiles(a.TouchedFiles); len(files) > 0 {
-					body["touched_files"] = files
-				}
-			case "status":
-				path = "/v1/fix-loop/status"
-				body["repository"], body["item_key"] = a.Repository, a.ItemKey
-			case "release":
-				path = "/v1/fix-loop/release"
-				body["repository"], body["item_key"], body["reason"] = a.Repository, a.ItemKey, a.Reason
-			default:
-				err = errors.New("action must be record, status, or release")
-			}
+			path = "/v1/fix-loop/status"
+			body["repository"], body["item_key"] = a.Repository, a.ItemKey
 		}
 	case "context_set":
 		var a struct {

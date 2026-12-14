@@ -194,7 +194,7 @@ State-changing tools send messages, advance acknowledgements or write shared wor
 | `context_threshold` | Set or clear a session's own context threshold; the audit log names this session. |
 | `context_model_threshold` | Set or clear a per-model context handoff threshold; the audit log names this session. |
 | `monitor` | Manage this session's push-monitor subscriptions for team alerts and GitHub PR/CI checks. |
-| `fix_loop` | Record review outcomes, check deterministic fix-loop streaks, or release a round-3 pause. |
+| `fix_loop` | Inspect deterministic fix-loop status for one item or list active items (read-only). |
 | `memory_ack` | Advance the memory cursor after processing all pages/deltas. |
 | `memory_record` | Write a memory entry. |
 | `decision_create` | Create a decision-board item for the maintainer, who gives the verdict in the dashboard or a maintainer client. |
@@ -287,8 +287,8 @@ the managed checkout and `koinon review-worktree delete-branch` for a merged loc
 They leave out `install`, `uninstall`,
 `upgrade`, `serve`, `setup`, `maintainer`, `dashboard` (it gives a login), `context set`,
 `enable`, `disable`, `threshold`, `sessions`, `participant holder`, and `fix-loop` (PDR 003,
-Decision 4: agents use the `fix_loop` MCP tool under the server rule, and a wildcard Bash rule
-would auto-allow `fix-loop release`).
+Decision 4: agents inspect fix-loop state through the read-only `fix_loop` MCP tool, and
+explicit release is maintainer-authenticated via `POST /v1/maintainer/fix-loop-release`).
 The offered Bash rules match only `context show` among the `context` subcommands.
 For per-model thresholds (#912, PDR 006 Decision 1), Claude can also use the
 `context_model_threshold` tool under the server rule.

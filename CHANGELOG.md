@@ -6,7 +6,8 @@ into a dated release section when promoted to `main`.
 ## Unreleased
 
 - Added programmatic daemon fix-loop tracking (SQLite schema 44 tables `review_outcomes` and
-  `fix_loop_state`, `/v1/fix-loop/record|status|release` endpoints, `koinon fix-loop` CLI,
+  `fix_loop_state`, `/v1/fix-loop/record|status` and maintainer-authenticated
+  `/v1/maintainer/fix-loop-release` endpoints, `koinon fix-loop record|status` CLI, read-only
   `fix_loop` MCP tool, and `koinon guide` tool entry; tightened repeated MCP parameter
   descriptions without dropping semantics to stay within per-family token load budgets;
   WDR 003 Decision 6, #1043 PR 1).

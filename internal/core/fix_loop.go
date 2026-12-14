@@ -669,13 +669,17 @@ func (s *Store) ReleaseFixLoop(ctx context.Context, req FixLoopReleaseRequest) (
 	}
 
 	nowMs := s.now().UnixMilli()
-	tx, err := s.begin(ctx, ordinary)
+	tx, err := s.begin(ctx, control)
 	if err != nil {
 		return FixLoopItem{}, err
 	}
 	defer tx.Rollback()
+	tx.audited = true
 
-	actor, _ := lookupFixLoopActorTx(ctx, tx, req.Caller)
+	actor := originOf(ctx)
+	if actor == "" {
+		actor, _ = lookupFixLoopActorTx(ctx, tx, req.Caller)
+	}
 
 	res, err := tx.ExecContext(ctx, `UPDATE fix_loop_state SET
 		streak=0,

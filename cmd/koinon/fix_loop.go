@@ -15,7 +15,6 @@ import (
 //
 //	koinon fix-loop record [--repo REPO] --item ITEM --head SHA --source SRC --verdict pass|reject|pending|infra_error [--severity high|medium|low|unknown] [--summary TEXT] [--files F1,F2] [--as FAMILY:ID]
 //	koinon fix-loop status [--repo REPO] [--item ITEM] [--as FAMILY:ID]
-//	koinon fix-loop release [--repo REPO] --item ITEM --reason TEXT [--as FAMILY:ID]
 func fixLoopCommand(ctx context.Context, args []string, out io.Writer) error {
 	path, payload, flags, err := parseFixLoopCommand(args, "")
 	if err != nil {
@@ -60,7 +59,7 @@ func parseOptionalAs(raw string) (core.Key, error) {
 }
 
 func parseFixLoopCommand(args []string, stateDefault string) (string, any, *flag.FlagSet, error) {
-	const usage = "use koinon fix-loop record|status|release"
+	const usage = "use koinon fix-loop record|status"
 	if len(args) == 0 {
 		return "", nil, nil, usageError{"invalid_request", usage}
 	}
@@ -131,29 +130,6 @@ func parseFixLoopCommand(args []string, stateDefault string) (string, any, *flag
 			Caller:     caller,
 			Repository: strings.TrimSpace(*repo),
 			ItemKey:    strings.TrimSpace(*item),
-		}, flags, nil
-
-	case "release":
-		reason := flags.String("reason", "", "reason for clearing the fix-loop streak")
-		if err := flags.Parse(rest); err != nil {
-			return "", nil, nil, usageError{"invalid_request", err.Error()}
-		}
-		if flags.NArg() != 0 {
-			return "", nil, nil, usageError{"invalid_request", "fix-loop release takes no positional arguments"}
-		}
-		caller, err := parseOptionalAs(*as)
-		if err != nil {
-			return "", nil, nil, err
-		}
-		hasCaller := caller.Family != "" && caller.ID != ""
-		if (strings.TrimSpace(*repo) == "" && !hasCaller) || strings.TrimSpace(*item) == "" || strings.TrimSpace(*reason) == "" {
-			return "", nil, nil, usageError{"invalid_request", "fix-loop release requires --repo (or --as FAMILY:ID), --item, and --reason"}
-		}
-		return "/v1/fix-loop/release", core.FixLoopReleaseRequest{
-			Caller:     caller,
-			Repository: strings.TrimSpace(*repo),
-			ItemKey:    strings.TrimSpace(*item),
-			Reason:     strings.TrimSpace(*reason),
 		}, flags, nil
 
 	default:

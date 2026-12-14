@@ -1039,13 +1039,12 @@ cycle summary), run `koinon cycle-orient --as FAMILY:ID` or call MCP `context_cy
   koinon monitor reset --as FAMILY:ID
   ```
 
-- **Programmatic fix-loop tracking (`#1043`, WDR 003 Decision 6):** Record review outcomes,
-  inspect active streaks, or release a round-3 pause via the `fix_loop` MCP tool or CLI:
+- **Programmatic fix-loop tracking (`#1043`, WDR 003 Decision 6):** Record review outcomes or
+  inspect active streaks via the CLI (or inspect read-only status via the `fix_loop` MCP tool):
 
   ```sh
   koinon fix-loop record [--repo REPO] --item ITEM --head SHA --source SRC --verdict pass|reject|pending|infra_error [--severity high|medium|low|unknown] [--summary TEXT] [--files F1,F2] [--as FAMILY:ID]
   koinon fix-loop status [--repo REPO] [--item ITEM] [--as FAMILY:ID]
-  koinon fix-loop release [--repo REPO] --item ITEM --reason TEXT [--as FAMILY:ID]
   ```
 
   `--repo` is the canonical absolute git-common-dir path (derived from `--as` or the MCP
@@ -1053,12 +1052,13 @@ cycle summary), run `koinon cycle-orient --as FAMILY:ID` or call MCP `context_cy
   Blocking rejects (`high`, `medium`, `unknown`, or unspecified severity) on distinct advanced
   heads increment the streak (`warn` at round 2, `paused` at round 3+). A same-source or
   aggregate-family `pass` (matching `last_source`, or without a `:` sub-lens suffix matching its
-  family prefix or `review_passed`) on an unblocked head, a `pass` with source `pr_merged` or
-  `pr_closed` (even on a blocked head), or `fix-loop release` clears the streak (retaining
+  family prefix or `review_passed`) on an unblocked head clears the streak (retaining
   `blocked_heads` so same-head reruns do not re-count) and records the reason (and caller peer
-  name when `--as` or MCP session identity is present). Sibling `family:lens` and unrelated-source
-  passes are recorded without clearing the streak. Same-head reruns, `low`-only rejects, `pending`,
-  and `infra_error` do not increment the streak.
+  name when `--as` is present). External `record` calls reject `pr_merged` and `pr_closed`
+  (terminal PR clears stay internal to the daemon), and explicit release requires maintainer
+  authentication (`POST /v1/maintainer/fix-loop-release`). Sibling `family:lens` and
+  unrelated-source passes are recorded without clearing the streak. Same-head reruns, `low`-only
+  rejects, `pending`, and `infra_error` do not increment the streak.
 
 - **Diagnostics (`koinon doctor`, #911):** Inspect daemon health, Claude Code CLI version
   changes, `~/.claude/settings.json` `autoCompactWindow`, and any active effective-window shrink.

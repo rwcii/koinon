@@ -708,17 +708,56 @@ func TestFixLoopHTTPRoutes(t *testing.T) {
 		t.Fatalf("status response = %s err=%v", raw, err)
 	}
 
-	raw, err = Call(ctx, addr, secret, "/v1/fix-loop/release", FixLoopReleaseRequest{
-		Repository: repo, ItemKey: "feat/http", Reason: "http release",
+	// External /v1/fix-loop/record must reject terminal PR clear sources (pr_merged, pr_closed).
+	for _, termSrc := range []string{"pr_merged", "pr_closed"} {
+		if _, err := Call(ctx, addr, secret, "/v1/fix-loop/record", FixLoopRecordRequest{
+			Repository: repo, ItemKey: "feat/http", HeadSHA: head, Source: termSrc, Verdict: "pass",
+		}); err == nil {
+			t.Fatalf("POST /v1/fix-loop/record accepted terminal source %q, want error", termSrc)
+		}
+	}
+
+	// Agent /v1/fix-loop/release route must not exist.
+	if _, err := Call(ctx, addr, secret, "/v1/fix-loop/release", FixLoopReleaseRequest{
+		Repository: repo, ItemKey: "feat/http", Reason: "agent release",
+	}); err == nil {
+		t.Fatal("POST /v1/fix-loop/release unexpectedly succeeded, want error")
+	}
+
+	// Maintainer-authenticated /v1/maintainer/fix-loop-release requires a valid maintainer token
+	// and commits an accepted audit record atomically with the release.
+	if _, err := d.changeSecret(ctx, "set", testSecret); err != nil {
+		t.Fatal(err)
+	}
+	if status, reply := post(t, addr, secret, "/v1/maintainer/fix-loop-release", map[string]any{
+		"repository": repo, "item_key": "feat/http", "reason": "no token",
+	}); status != 409 || reply["code"] != "maintainer_token_expired" {
+		t.Fatalf("maintainer release without token: status=%d reply=%v, want 409 maintainer_token_expired", status, reply)
+	}
+	sessStatus, sessReply := post(t, addr, secret, "/v1/maintainer/session", map[string]any{
+		"secret": testSecret, "client": "fix-loop-test",
 	})
-	if err != nil {
-		t.Fatalf("POST /v1/fix-loop/release: %v", err)
+	tok, _ := sessReply["token"].(string)
+	if sessStatus != 200 || tok == "" {
+		t.Fatalf("maintainer session login: %d %v", sessStatus, sessReply)
 	}
-	var relResp struct {
-		OK      bool        `json:"ok"`
-		FixLoop FixLoopItem `json:"fix_loop"`
+	relStatus, relReply := maintainerCall(t, d, secret, tok, "fix-loop-release", map[string]any{
+		"repository": repo, "item_key": "feat/http", "reason": "maintainer release",
+	})
+	if relStatus != 200 || relReply["ok"] != true {
+		t.Fatalf("POST /v1/maintainer/fix-loop-release: %d %v", relStatus, relReply)
 	}
-	if err := json.Unmarshal(raw, &relResp); err != nil || !relResp.OK || relResp.FixLoop.State != FixLoopStateOK {
-		t.Fatalf("release response = %s err=%v", raw, err)
+	resMap, _ := relReply["result"].(map[string]any)
+	if resMap["state"] != FixLoopStateOK || resMap["resolved_by"] != "mcp:fix-loop-test" {
+		t.Fatalf("maintainer release result = %v, want ok with resolved_by=mcp:fix-loop-test", resMap)
+	}
+	var auditCount int
+	if err := d.store.db.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM audit WHERE action='fix-loop-release' AND result='accepted' AND target LIKE '%mcp:fix-loop-test%'`).
+		Scan(&auditCount); err != nil {
+		t.Fatal(err)
+	}
+	if auditCount != 1 {
+		t.Fatalf("audit accepted fix-loop-release count = %d, want 1", auditCount)
 	}
 }

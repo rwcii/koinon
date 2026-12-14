@@ -893,55 +893,52 @@ func TestMCPFixLoopTool(t *testing.T) {
 	repo := filepath.Join(t.TempDir(), "mcp.git")
 	head := strings.Repeat("e", 40)
 
-	dupFiles := make([]string, 0, 33)
-	for i := 0; i < 32; i++ {
-		dupFiles = append(dupFiles, "a.go")
+	// Seed an active item via daemon HTTP record endpoint; MCP fix_loop is read-only.
+	addr := h.d.Addresses()[0]
+	secret, err := core.ClientSecret(h.root, addr)
+	if err != nil {
+		t.Fatalf("client secret: %v", err)
 	}
-	dupFiles = append(dupFiles, "b.go")
-	utf8Summary := strings.Repeat("x", 511) + "é"
+	if _, err := core.Call(context.Background(), addr, secret, "/v1/fix-loop/record", core.FixLoopRecordRequest{
+		Repository:   repo,
+		ItemKey:      "feat/mcp-loop",
+		HeadSHA:      head,
+		Source:       "preflight:code",
+		Verdict:      "reject",
+		Severity:     "medium",
+		Summary:      strings.Repeat("x", 511) + "é",
+		TouchedFiles: []string{"a.go", "b.go"},
+	}); err != nil {
+		t.Fatalf("seed fix-loop record: %v", err)
+	}
 
 	reply, isError := h.tool("fix_loop", map[string]any{
-		"action":        "record",
-		"repository":    repo,
-		"item_key":      "feat/mcp-loop",
-		"head_sha":      head,
-		"source":        "preflight:code",
-		"verdict":       "reject",
-		"severity":      "medium",
-		"summary":       utf8Summary,
-		"touched_files": dupFiles,
+		"repository": repo,
+		"item_key":   "feat/mcp-loop",
 	}, meta)
 	if isError {
-		t.Fatalf("fix_loop record: %v", reply)
+		t.Fatalf("fix_loop item status: %v", reply)
 	}
-	item, _ := reply["fix_loop"].(map[string]any)
+	statusObj, _ := reply["fix_loop"].(map[string]any)
+	item, _ := statusObj["item"].(map[string]any)
 	if item["streak"] != float64(1) {
-		t.Fatalf("record streak = %v, want 1 (reply=%v)", item["streak"], reply)
-	}
-	touched, _ := item["last_touched"].([]any)
-	if len(touched) != 2 || touched[0] != "a.go" || touched[1] != "b.go" {
-		t.Fatalf("last_touched = %v, want [a.go b.go]", touched)
-	}
-	gotSummary, _ := item["last_summary"].(string)
-	if !utf8.ValidString(gotSummary) || len(gotSummary) > 512 {
-		t.Fatalf("last_summary invalid UTF-8 or too long: len=%d valid=%v", len(gotSummary), utf8.ValidString(gotSummary))
+		t.Fatalf("item streak = %v, want 1 (reply=%v)", item["streak"], reply)
 	}
 
 	reply, isError = h.tool("fix_loop", map[string]any{
-		"action":     "status",
 		"repository": repo,
 	}, meta)
 	if isError {
-		t.Fatalf("fix_loop status: %v", reply)
+		t.Fatalf("fix_loop repo status: %v", reply)
 	}
-	statusObj, _ := reply["fix_loop"].(map[string]any)
+	statusObj, _ = reply["fix_loop"].(map[string]any)
 	items, _ := statusObj["items"].([]any)
 	if len(items) != 1 {
 		t.Fatalf("status items = %v, want 1 (reply=%v)", items, reply)
 	}
 
-	// Repoless session calling status with no repository falls back to the active list.
-	reply, isError = h.tool("fix_loop", map[string]any{"action": "status"}, meta)
+	// Repoless session calling fix_loop with no arguments falls back to the active list.
+	reply, isError = h.tool("fix_loop", map[string]any{}, meta)
 	if isError {
 		t.Fatalf("fix_loop status (repoless session): %v", reply)
 	}
@@ -951,18 +948,13 @@ func TestMCPFixLoopTool(t *testing.T) {
 		t.Fatalf("repoless status items = %v, want 1 (reply=%v)", items, reply)
 	}
 
-	reply, isError = h.tool("fix_loop", map[string]any{
+	// Write fields like action=release must be rejected by the read-only MCP schema.
+	if _, isError = h.tool("fix_loop", map[string]any{
 		"action":     "release",
 		"repository": repo,
 		"item_key":   "feat/mcp-loop",
-		"reason":     "resolved via mcp",
-	}, meta)
-	if isError {
-		t.Fatalf("fix_loop release: %v", reply)
-	}
-	item, _ = reply["fix_loop"].(map[string]any)
-	resolvedBy, _ := item["resolved_by"].(string)
-	if item["state"] != "ok" || resolvedBy == "" {
-		t.Fatalf("release item = %v, want ok with non-empty resolved_by", item)
+		"reason":     "self-release attempt",
+	}, meta); !isError {
+		t.Fatal("fix_loop MCP accepted action=release, want error")
 	}
 }

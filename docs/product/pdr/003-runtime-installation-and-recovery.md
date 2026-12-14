@@ -1079,10 +1079,11 @@ See Decision 7 below for how `koinon install` completes official feedback survey
   - **Decision:** Robert Capps answered “Approved” to: “Keep `fix-loop` out of `ClaudeCommands`
     in `internal/setup/permissions.go`; agents use the `fix_loop` MCP tool and Bash wildcard
     would auto-allow `release`.”
-  - **Reason and scope:** Agents already reach fix-loop operations through the `fix_loop` MCP
-    tool under the server rule, and a wildcard Bash allow rule would allow unprompted
-    `koinon fix-loop release`. Scope is Claude's recommended default Bash rules (`ClaudeCommands`
-    and `docs/PERMISSIONS.md`).
+  - **Reason and scope:** Agents inspect fix-loop state through the read-only `fix_loop` MCP
+    tool under the server rule, and explicit release is maintainer-authenticated via
+    `POST /v1/maintainer/fix-loop-release` (2026-12-14 07:06:17 UTC follow-up; see WDR 003
+    Decision 6), so `koinon fix-loop` needs no Claude default Bash allow rule. Scope is Claude's
+    recommended default Bash rules (`ClaudeCommands` and `docs/PERMISSIONS.md`).
 - **Follow-up (Chunk 02 preflight policy resolutions: review/check rules, bare `git diff --check`, Grok glob/`WebFetch` risk acceptance, attribution opt-in, and acceptance 3, #961, #930, #933, #937):**
   - **Decided by:** Robert Capps.
   - **Date:** 2026-12-07 03:56 UTC (decision board, revision 1, “Approved”).
