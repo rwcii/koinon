@@ -251,8 +251,6 @@ In `~/.claude/settings.json` (`$CLAUDE_CONFIG_DIR/settings.json` when overridden
       "Bash(koinon memory *)",
       "Bash(koinon monitor)",
       "Bash(koinon monitor *)",
-      "Bash(koinon fix-loop)",
-      "Bash(koinon fix-loop *)",
       "Bash(koinon room list)",
       "Bash(koinon room list *)",
       "Bash(koinon room members)",
@@ -281,14 +279,16 @@ The first rule covers the configured `koinon` server; an individual rule is, for
 `mcp__koinon__inbox`. The Bash entries permit, with and without their arguments, the commands
 that agents run (CLI-RULES-550 in PDR 003, Decision 4): `guide`,
 `status`, `context show`, `peers`, `peer-status`, `inbox`, `ack`, `send`,
-`decision`, `work`, `claim renew`, `memory`, `monitor`, `fix-loop`, `room list`,
+`decision`, `work`, `claim renew`, `memory`, `monitor`, `room list`,
 `room members`, `room post`, `room read`, `library` and `review-worktree`. They also permit
 `git worktree prune`, `git worktree list`, `git status --ignored --short`, and `git diff --check`. Use
 `koinon review-worktree clean` for known scratch, `koinon review-worktree remove` for
 the managed checkout and `koinon review-worktree delete-branch` for a merged local branch.
 They leave out `install`, `uninstall`,
 `upgrade`, `serve`, `setup`, `maintainer`, `dashboard` (it gives a login), `context set`,
-`enable`, `disable`, `threshold`, `sessions` and `participant holder`.
+`enable`, `disable`, `threshold`, `sessions`, `participant holder`, and `fix-loop` (PDR 003,
+Decision 4: agents use the `fix_loop` MCP tool under the server rule, and a wildcard Bash rule
+would auto-allow `fix-loop release`).
 The offered Bash rules match only `context show` among the `context` subcommands.
 For per-model thresholds (#912, PDR 006 Decision 1), Claude can also use the
 `context_model_threshold` tool under the server rule.

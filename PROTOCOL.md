@@ -3099,7 +3099,7 @@ call the cycle routes, `context_show`, `context_set`, `context_enable`, `context
 and `fix_loop` (`action` of `record`, `status`, or `release`; optional `repository` defaulting to
 the calling session's repository, `item_key`, `head_sha`, `source`, `verdict`, `severity`,
 `summary`, `touched_files`, and `reason`) calls `POST /v1/fix-loop/record`,
-`POST /v1/fix-loop/status`, or `POST /v1/fix-loop/release`.
+`POST /v1/fix-loop/status`, or `POST /v1/fix-loop/release` ([Fix-loop tracking](#fix-loop-tracking-1043)).
 They take no model-supplied consumer or caller identity. A tool
 error is a result with `isError` and a JSON text `{"ok": false, "code": ...}`: the daemon's code,
 `daemon_unavailable`, `identity_unavailable`, `grok_leader_mode`, `invalid_arguments` or `unknown_tool`, with the
@@ -4470,23 +4470,27 @@ unavailable. Private diagnostics exclude raw credentials and message bodies.
   first failing/errored check per head and each settled check-run set, including on the first poll
   if already failing or settled; #1038), and `pr_error` (one
   deduplicated notice per PR fetch failure streak, re-armed after a successful fetch).
+## Fix-loop tracking (#1043)
+
 - `POST /v1/fix-loop/record`, `POST /v1/fix-loop/status`, `POST /v1/fix-loop/release` (MCP tool
   `fix_loop`, CLI `koinon fix-loop record|status|release`; schema 44: `review_outcomes` and
   `fix_loop_state`; `#1043`, WDR 003 Decision 6): record structured review outcomes (`repository`
   canonicalized to the absolute git-common-dir path when on disk, or derived from the calling
   session when omitted; single-line identifier `item_key` and `source`, 40-hex `head_sha`,
   `verdict` in `pass|reject|pending|infra_error`, optional `severity` in `high|medium|low|unknown`,
-  `summary`, `touched_files`), inspect streak state (`ok`, `warn` at round 2, `paused` at round 3+)
-  and recent outcomes (when `repository` is omitted and a calling session has a registered
-  repository, `status` scopes to that repository; sessions without a repository fall back to the
-  active list), or explicitly release a paused/warned item with a
-  reason (`404` when no row exists; `400` on invalid input; records the caller's peer name when
-  a registered session is supplied). Only a blocking `reject` (`high`, `medium`, `unknown`, or
-  unspecified severity) on an unblocked 40-hex head increments `streak`; same-head reruns,
-  `low`-only rejects, `pending`, and `infra_error` do not increment `streak`. An aggregate `pass`
-  (no `:` sub-lens suffix) on an unblocked head—or a `pass` with terminal PR source `pr_merged`
-  or `pr_closed` (even on a blocked head)—clears an active streak (recording the caller's peer
-  name when a registered session is supplied); per-lens `family:lens` passes are recorded without
-  clearing. `review_outcomes` keeps at most the latest 32 rows per `(repository, item_key)`
-  (`touched_files_json` bounded to 32 files and 4096 bytes), `blocked_heads_json` keeps at most
-  64 heads, and `fix_loop_state` keeps at most 256 items globally.
+  `summary` truncated to 512 bytes, `touched_files` bounded to 32 paths <= 256 bytes and 4096 bytes
+  encoded without rejecting oversize lists), inspect streak state (`ok`, `warn` at round 2, `paused`
+  at round 3+) and recent outcomes (when `repository` is omitted and a calling session has a
+  registered repository, `status` scopes to that repository; sessions without a repository fall back
+  to the active list), or explicitly release an existing item with a reason (`404` when no row
+  exists; `400` on invalid input; retains `blocked_heads_json` so same-head reruns do not re-count;
+  records the caller's peer name when a registered session is supplied). Only a blocking `reject`
+  (`high`, `medium`, `unknown`, or unspecified severity) on an unblocked 40-hex head increments
+  `streak`; same-head reruns, `low`-only rejects, `pending`, and `infra_error` do not increment
+  `streak`. A `pass` clears an active streak only on a terminal PR source (`pr_merged`, `pr_closed`,
+  even on a blocked head), or on an unblocked head when the source matches `last_source`, its
+  aggregate family prefix before `:`, or `review_passed` (recording the caller's peer name when a
+  registered session is supplied); sibling `family:lens` or unrelated-source passes are recorded
+  without clearing. `review_outcomes` keeps at most the latest 32 rows per `(repository, item_key)`,
+  `blocked_heads_json` keeps at most 64 heads, and `fix_loop_state` keeps at most 256 items globally
+  (evicting oldest `streak=0` cleared items first, then oldest active items at saturation).

@@ -241,7 +241,7 @@ func (d *Daemon) messageRoutes(mux *http.ServeMux) {
 	})
 	mux.HandleFunc("POST /v1/fix-loop/record", func(w http.ResponseWriter, r *http.Request) {
 		var request FixLoopRecordRequest
-		if err := decode(w, r, &request); err != nil {
+		if err := decodeLimit(w, r, &request, 65536); err != nil {
 			failure(w, err)
 			return
 		}

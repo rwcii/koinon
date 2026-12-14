@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 const (
@@ -118,6 +119,24 @@ func cleanFixLoopText(raw string, maxBytes int) (string, error) {
 	return s, nil
 }
 
+// truncateFixLoopText strips control/format runes and truncates at a UTF-8 rune boundary.
+func truncateFixLoopText(raw string, maxBytes int) string {
+	s := strings.TrimSpace(strings.ToValidUTF8(raw, ""))
+	var b strings.Builder
+	b.Grow(min(len(s), maxBytes))
+	for _, r := range s {
+		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
+			r = ' '
+		}
+		rl := utf8.RuneLen(r)
+		if rl < 0 || b.Len()+rl > maxBytes {
+			break
+		}
+		b.WriteRune(r)
+	}
+	return strings.TrimSpace(b.String())
+}
+
 // cleanFixLoopToken validates item_key and source as non-empty single-line identifiers
 // without whitespace or control characters.
 func cleanFixLoopToken(raw string, maxBytes int) (string, error) {
@@ -171,18 +190,15 @@ func (s *Store) resolveFixLoopRepo(ctx context.Context, raw string, caller Key) 
 	return cleanFixLoopRepo(ctx, sessionRepo)
 }
 
-func normalizeFixLoopFiles(raw []string) ([]string, error) {
+func normalizeFixLoopFiles(raw []string) []string {
 	if len(raw) == 0 {
-		return nil, nil
+		return nil
 	}
-	seen := make(map[string]struct{}, len(raw))
+	seen := make(map[string]struct{}, min(len(raw), fixLoopMaxFiles))
 	out := make([]string, 0, min(len(raw), fixLoopMaxFiles))
 	for _, item := range raw {
 		f, err := cleanFixLoopText(item, fixLoopMaxFileBytes)
-		if err != nil {
-			return nil, err
-		}
-		if f == "" {
+		if err != nil || f == "" {
 			continue
 		}
 		if _, dup := seen[f]; dup {
@@ -198,7 +214,7 @@ func normalizeFixLoopFiles(raw []string) ([]string, error) {
 	for len(out) > 0 && len(encodeStringSlice(out)) > fixLoopMaxTouchedBytes {
 		out = out[:len(out)-1]
 	}
-	return out, nil
+	return out
 }
 
 func validFixLoopHead(head string) bool {
@@ -239,6 +255,20 @@ func isTerminalPRClearSource(source string) bool {
 	default:
 		return false
 	}
+}
+
+func fixLoopSourceMatchesClear(source, lastSource string) bool {
+	if source == lastSource {
+		return true
+	}
+	if strings.Contains(source, ":") {
+		return false
+	}
+	if lastSource == "" || source == "review_passed" {
+		return true
+	}
+	lastFamily, _, _ := strings.Cut(lastSource, ":")
+	return source == lastFamily
 }
 
 func intersectSortedStrings(a, b []string) []string {
@@ -332,14 +362,8 @@ func (s *Store) RecordReviewOutcome(ctx context.Context, req FixLoopRecordReques
 	if !validFixLoopSeverity(severity) {
 		return FixLoopItem{}, ErrInvalid
 	}
-	summary, err := cleanFixLoopText(req.Summary, fixLoopMaxSummaryBytes)
-	if err != nil {
-		return FixLoopItem{}, ErrInvalid
-	}
-	files, err := normalizeFixLoopFiles(req.TouchedFiles)
-	if err != nil {
-		return FixLoopItem{}, ErrInvalid
-	}
+	summary := truncateFixLoopText(req.Summary, fixLoopMaxSummaryBytes)
+	files := normalizeFixLoopFiles(req.TouchedFiles)
 
 	now := s.now()
 	nowMs := now.UnixMilli()
@@ -404,11 +428,7 @@ func (s *Store) RecordReviewOutcome(ctx context.Context, req FixLoopRecordReques
 	}
 
 	isBlocking := verdict == "reject" && severity != "low"
-	// An aggregate pass (no ':' sub-lens suffix) on an unblocked head, or a pass from a
-	// terminal PR source (pr_merged/pr_closed, even on a blocked head), clears an active streak.
-	// Sub-lens passes (e.g. preflight:security) are recorded without clearing so parallel lenses
-	// finishing out of order cannot reset the streak before a sibling lens rejects.
-	shouldClear := verdict == "pass" && (isTerminalPRClearSource(source) || (!strings.Contains(source, ":") && !slices.Contains(blockedHeads, head)))
+	shouldClear := verdict == "pass" && (isTerminalPRClearSource(source) || (!slices.Contains(blockedHeads, head) && fixLoopSourceMatchesClear(source, lastSource)))
 
 	if shouldClear {
 		if streak > 0 || state != FixLoopStateOK {
@@ -621,7 +641,6 @@ func (s *Store) ReleaseFixLoop(ctx context.Context, req FixLoopReleaseRequest) (
 	res, err := tx.ExecContext(ctx, `UPDATE fix_loop_state SET
 		streak=0,
 		last_blocked_head='',
-		blocked_heads_json='[]',
 		repeated_files_json='[]',
 		first_review_at=0,
 		updated_at=?,
@@ -675,7 +694,7 @@ func pruneFixLoopItemsTx(ctx context.Context, tx interface {
 	}
 	rows, err := tx.QueryContext(ctx, `SELECT repository, item_key FROM fix_loop_state
 		WHERE NOT (repository=? AND item_key=?)
-		ORDER BY CASE WHEN state='ok' THEN 0 ELSE 1 END ASC, updated_at ASC
+		ORDER BY CASE WHEN streak=0 AND state='ok' THEN 0 ELSE 1 END ASC, updated_at ASC
 		LIMIT ?`, keepRepo, keepItem, excess)
 	if err != nil {
 		return err

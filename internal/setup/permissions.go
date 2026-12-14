@@ -27,7 +27,7 @@ import (
 // holder stay out. The cycle-status, cycle-ready and cycle-pickup commands are for DeepSeek only
 // (cmd/koinon refuses them for another family), so they are not here (#961).
 var ClaudeCommands = []string{"guide", "status", "context show", "peers", "peer-status", "inbox", "ack", "send",
-	"decision", "work", "claim renew", "memory", "monitor", "fix-loop",
+	"decision", "work", "claim renew", "memory", "monitor",
 	"room list", "room members", "room post", "room read", "library", "review-worktree"}
 
 // claudeCleanupRules cover the Git commands used during review and cleanup.
