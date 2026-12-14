@@ -434,6 +434,14 @@ func (s *Store) RecordReviewOutcome(ctx context.Context, req FixLoopRecordReques
 	prevTouched := decodeStringSlice(lastTouchedJSON)
 	repeatedFiles := decodeStringSlice(repeatedFilesJSON)
 
+	if clearedHead != "" && head != clearedHead {
+		priorStreak = 0
+		clearedHead = ""
+		if streak == 0 {
+			firstReviewAt = 0
+		}
+	}
+
 	isBlocking := verdict == "reject" && severity != "low"
 	shouldClear := verdict == "pass" && (isTerminalPRClearSource(source) || (!slices.Contains(blockedHeads, head) && fixLoopSourceMatchesClear(source, lastSource)))
 
@@ -446,6 +454,7 @@ func (s *Store) RecordReviewOutcome(ctx context.Context, req FixLoopRecordReques
 			if isTerminalPRClearSource(source) {
 				priorStreak = 0
 				clearedHead = ""
+				firstReviewAt = 0
 			} else {
 				priorStreak = streak
 				clearedHead = head
@@ -453,29 +462,31 @@ func (s *Store) RecordReviewOutcome(ctx context.Context, req FixLoopRecordReques
 		} else if isTerminalPRClearSource(source) {
 			priorStreak = 0
 			clearedHead = ""
+			firstReviewAt = 0
 		}
 		streak = 0
 		lastBlockedHead = ""
 		lastSource = source
 		lastSummary = summary
-		prevTouched = files
+		if len(files) > 0 || clearedHead == "" {
+			prevTouched = files
+		}
 		repeatedFiles = nil
-		firstReviewAt = 0
 		state = FixLoopStateOK
 		warnAlertedStreak = 0
 		pauseAlertedStreak = 0
 	} else if isBlocking && !slices.Contains(blockedHeads, head) {
+		if streak == 0 && clearedHead == head && priorStreak > 0 {
+			streak = priorStreak + 1
+		} else {
+			streak++
+		}
 		if firstReviewAt == 0 {
 			firstReviewAt = nowMs
 		}
 		blockedHeads = append(blockedHeads, head)
 		if len(blockedHeads) > fixLoopMaxBlockedHeads {
 			blockedHeads = blockedHeads[len(blockedHeads)-fixLoopMaxBlockedHeads:]
-		}
-		if streak == 0 && clearedHead == head && priorStreak > 0 {
-			streak = priorStreak + 1
-		} else {
-			streak++
 		}
 		priorStreak = 0
 		clearedHead = ""

@@ -301,11 +301,13 @@ func TestFixLoopCountingAndRelease(t *testing.T) {
 	rotA := strings.Repeat("1", 39) + "a"
 	rotB := strings.Repeat("2", 39) + "b"
 	rotC := strings.Repeat("3", 39) + "c"
+	rotD := strings.Repeat("4", 39) + "d"
 	if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
 		Repository: repo, ItemKey: "fix/1043-rotate", HeadSHA: rotA, Source: "preflight:code", Verdict: "reject", Severity: "medium",
 	}); err != nil {
 		t.Fatalf("rotate A: %v", err)
 	}
+	now = now.Add(5 * time.Minute)
 	if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
 		Repository: repo, ItemKey: "fix/1043-rotate", HeadSHA: rotB, Source: "preflight:code", Verdict: "pass",
 	}); err != nil {
@@ -314,8 +316,8 @@ func TestFixLoopCountingAndRelease(t *testing.T) {
 	rot2, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
 		Repository: repo, ItemKey: "fix/1043-rotate", HeadSHA: rotB, Source: "preflight:docs", Verdict: "reject", Severity: "medium",
 	})
-	if err != nil || rot2.Streak != 2 || rot2.State != FixLoopStateWarn {
-		t.Fatalf("rotate B docs reject = %+v err=%v, want streak=2 warn", rot2, err)
+	if err != nil || rot2.Streak != 2 || rot2.State != FixLoopStateWarn || rot2.AgeSeconds != 300 {
+		t.Fatalf("rotate B docs reject = %+v err=%v, want streak=2 warn age=300", rot2, err)
 	}
 	if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
 		Repository: repo, ItemKey: "fix/1043-rotate", HeadSHA: rotC, Source: "preflight:docs", Verdict: "pass",
@@ -327,6 +329,34 @@ func TestFixLoopCountingAndRelease(t *testing.T) {
 	})
 	if err != nil || rot3.Streak != 3 || rot3.State != FixLoopStatePaused || !rot3.Paused {
 		t.Fatalf("rotate C code reject = %+v err=%v, want streak=3 paused", rot3, err)
+	}
+
+	// Advancing to a newer head D closes the restore window on C so a late reject on C does not restore streak 3.
+	if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository: repo, ItemKey: "fix/1043-stale-restore", HeadSHA: rotA, Source: "preflight:code", Verdict: "reject", Severity: "high",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository: repo, ItemKey: "fix/1043-stale-restore", HeadSHA: rotB, Source: "preflight:code", Verdict: "reject", Severity: "medium",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository: repo, ItemKey: "fix/1043-stale-restore", HeadSHA: rotC, Source: "preflight:code", Verdict: "pass",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository: repo, ItemKey: "fix/1043-stale-restore", HeadSHA: rotD, Source: "preflight:code", Verdict: "pass",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	lateC, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository: repo, ItemKey: "fix/1043-stale-restore", HeadSHA: rotC, Source: "preflight:docs", Verdict: "reject", Severity: "medium",
+	})
+	if err != nil || lateC.Streak != 1 || lateC.Paused {
+		t.Fatalf("late reject on superseded head C = %+v err=%v, want streak=1 not paused", lateC, err)
 	}
 }
 
