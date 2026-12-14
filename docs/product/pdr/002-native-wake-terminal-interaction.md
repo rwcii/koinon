@@ -207,13 +207,19 @@ sends an `unsent_input` alert to subscribed team monitors (#932). `delivery` sho
 - **Decision:** Robert Capps answered `"approved"` on 2026-12-14 16:56:05 UTC (board revision 4)
   to the proposal to: (1) remove `isKoinonWakeNoticeText` from `grokIdlePlaceholder` so dimmed or
   italic-gray history suggestions without `Enter:send`/`Enter:queue` count as empty (allowing
-  wakes with no monitor alert) while undimmed text and `Enter:send` stay non-idle; (2) capture
-  pre- and post-send panes with `-p -e -J`, confirm submission only when the matching transcript
-  count increases or the transcript above the box changes with a matching row, and gate
-  `Enter`-only retry and `C-u` cleanup on `grokComposer` (actual typed wakes only); and
-  (3) update `classifyGrokPane` to read Grok's boxed composer via `grokComposer` for
-  `unsent_input` and detect busy turns via `grokRunning` or shortcut-bar `ctrl+c:cancel` for
-  `unchanged_output`.
+  wakes with no monitor alert) while undimmed text and `Enter:send` stay non-idle; (2) compare
+  matching transcript counts before and after sending in `wakeGrok`/`grokSubmitted` so an older
+  identical row plus a dimmed suggestion cannot confirm a new wake, while keeping `Enter`-only
+  retry and `C-u` cleanup for actual typed wakes; and (3) update `classifyGrokPane` to read
+  Grok's boxed composer via `grokComposer` for `unsent_input` and detect busy turns via
+  `grokRunning` or shortcut-bar `ctrl+c:cancel` for `unchanged_output`.
+- **Implementation detail (agents' design):** `wakeGrok` captures both pre- and post-send panes
+  with `-p -e -J`, gates `Enter`-only retry and `C-u` cleanup on `grokComposer` (excluding dimmed
+  ghost suggestions), and compares the slice of matching prompt rows (`grokTranscriptMatchingPrompts`,
+  including each row's trailing timestamp) so confirmation succeeds when either the matching
+  count increases or the matching prompt rows themselves change (for example, a new timestamped
+  prompt after an older match scrolled off), while unrelated transcript changes leave a stale
+  match unconfirmed.
 - **Reason and scope:** Stops Grok `receiver_busy` stalls on dimmed wake history suggestions,
   prevents false submission confirmation on repeated wake text, and fixes Grok pane monitoring.
   Covers Grok pane wakes and Grok pane-monitor classification (`internal/core/wake_grok.go`,

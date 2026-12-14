@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -120,8 +121,7 @@ func (s *Store) wakeGrok(ctx context.Context, session Session, notice string) wa
 	if !grokIdle(screen) {
 		return waiting("receiver_busy")
 	}
-	beforeMatches := grokTranscriptNoticeCount(screen, notice)
-	beforeTranscript := grokTranscriptAboveBox(screen)
+	beforeMatches := grokTranscriptMatchingPrompts(screen, notice)
 	if err := checkPaneMode(ctx, h, socket, pane); err != nil {
 		if errors.Is(err, errPaneInMode) {
 			return waiting(errPaneInMode.Error())
@@ -143,7 +143,7 @@ func (s *Store) wakeGrok(ctx context.Context, session Session, notice string) wa
 		for attempt := 0; attempt < 5; attempt++ {
 			time.Sleep(100 * time.Millisecond)
 			screen, err = h.tmux(ctx, socket, "capture-pane", "-p", "-e", "-J", "-t", pane)
-			if err == nil && grokSubmittedAfter(screen, notice, beforeMatches, beforeTranscript) {
+			if err == nil && grokSubmittedAfter(screen, notice, beforeMatches) {
 				return accepted()
 			}
 		}
@@ -155,7 +155,7 @@ func (s *Store) wakeGrok(ctx context.Context, session Session, notice string) wa
 			continue
 		}
 		screen = fresh
-		if grokSubmittedAfter(fresh, notice, beforeMatches, beforeTranscript) {
+		if grokSubmittedAfter(fresh, notice, beforeMatches) {
 			return accepted()
 		}
 		if grokHasDialogOrRunningTurn(fresh) {
@@ -570,50 +570,25 @@ var grokTrailingClock = regexp.MustCompile(`\s{2,}\d{1,2}:\d{2}(?:\s*[AP]M)?\s*$
 // box is empty and a transcript block above it (single-line or wrapped by Grok's TUI)
 // shows the prompt mark and the notice.
 func grokSubmitted(screen, notice string) bool {
-	return grokSubmittedAfter(screen, notice, 0, "")
+	return grokSubmittedAfter(screen, notice, nil)
 }
 
-func grokSubmittedAfter(screen, notice string, beforeMatches int, beforeTranscript string) bool {
+func grokSubmittedAfter(screen, notice string, beforeMatches []string) bool {
 	text, _, found := grokComposer(screen)
 	if !found || text != "" {
 		return false
 	}
-	afterMatches := grokTranscriptNoticeCount(screen, notice)
-	if afterMatches > beforeMatches {
+	afterMatches := grokTranscriptMatchingPrompts(screen, notice)
+	if len(afterMatches) > len(beforeMatches) {
 		return true
 	}
-	return afterMatches > 0 && beforeTranscript != "" && grokTranscriptAboveBox(screen) != beforeTranscript
+	return len(afterMatches) > 0 && len(beforeMatches) > 0 && !slices.Equal(afterMatches, beforeMatches)
 }
 
-func grokTranscriptAboveBox(screen string) string {
-	lines := strings.Split(strings.TrimRight(screen, "\n"), "\n")
-	cut := len(lines)
-	for i := len(lines) - 1; i >= 0; i-- {
-		plain, _ := sgrText(lines[i])
-		trimmed := strings.TrimSpace(plain)
-		if strings.HasPrefix(trimmed, "│") && strings.Contains(trimmed, "❯") {
-			cut = i
-			if i > 0 {
-				prevPlain, _ := sgrText(lines[i-1])
-				if strings.HasPrefix(strings.TrimSpace(prevPlain), "╭") {
-					cut = i - 1
-				}
-			}
-			break
-		}
-	}
-	plain := make([]string, 0, cut)
-	for _, line := range lines[:cut] {
-		p, _ := sgrText(line)
-		plain = append(plain, strings.TrimRight(p, " \t"))
-	}
-	return strings.Join(plain, "\n")
-}
-
-func grokTranscriptNoticeCount(screen, notice string) int {
+func grokTranscriptMatchingPrompts(screen, notice string) []string {
 	want := normalizeGrokComposerText(notice)
 	lines := strings.Split(strings.TrimRight(screen, "\n"), "\n")
-	matches := 0
+	var matches []string
 	for i := 0; i < len(lines); i++ {
 		plain, _ := sgrText(lines[i])
 		trimmed := strings.TrimSpace(plain)
@@ -622,7 +597,9 @@ func grokTranscriptNoticeCount(screen, notice string) int {
 		}
 		first := grokTrailingClock.ReplaceAllString(strings.TrimPrefix(trimmed, "❯ "), "")
 		parts := []string{strings.TrimSpace(first)}
-		for j := i + 1; j < len(lines); j++ {
+		rawParts := []string{trimmed}
+		matched := strings.HasPrefix(normalizeGrokComposerText(parts[0]), want)
+		for j := i + 1; !matched && j < len(lines); j++ {
 			nextPlain, _ := sgrText(lines[j])
 			nextTrim := strings.TrimSpace(nextPlain)
 			if nextTrim == "" {
@@ -635,9 +612,13 @@ func grokTranscriptNoticeCount(screen, notice string) int {
 				break
 			}
 			parts = append(parts, nextTrim)
+			rawParts = append(rawParts, nextTrim)
+			if strings.HasPrefix(normalizeGrokComposerText(strings.Join(parts, " ")), want) {
+				matched = true
+			}
 		}
-		if strings.HasPrefix(normalizeGrokComposerText(strings.Join(parts, " ")), want) {
-			matches++
+		if matched {
+			matches = append(matches, normalizeGrokComposerText(strings.Join(rawParts, " ")))
 		}
 	}
 	return matches

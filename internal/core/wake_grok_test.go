@@ -1097,4 +1097,39 @@ func TestGrokWakeOldTranscriptWithDimmedSuggestion(t *testing.T) {
 	if got != accepted() {
 		t.Fatalf("scrolled viewport with new timestamped transcript row = %+v, want %+v", got, accepted())
 	}
+
+	bgBefore := "  ❯ " + notice + "   8:35 PM\n" +
+		"  Background task running\n" +
+		"╭───────╮\n│ ❯ \x1b[2m" + notice + "\x1b[0m │\n╰───────╯\n" +
+		"  Tab/→:accept suggestion  │  Shift+Tab:mode\n"
+	bgAfter := "  ❯ " + notice + "   8:35 PM\n" +
+		"  Background task done\n" +
+		"╭───────╮\n│ ❯ \x1b[2m" + notice + "\x1b[0m │\n╰───────╯\n" +
+		"  Tab/→:accept suggestion  │  Shift+Tab:mode\n"
+	sent = false
+	s.tmux = func(ctx context.Context, executable, socket string, args ...string) (string, error) {
+		switch args[0] {
+		case "display-message":
+			if args[len(args)-1] == "#{pane_in_mode}" {
+				return "0\n", nil
+			}
+			return "%1 100\n", nil
+		case "capture-pane":
+			if !sent {
+				return bgBefore, nil
+			}
+			return bgAfter, nil
+		case "send-keys":
+			if len(args) >= 4 && args[3] == "Enter" {
+				sent = true
+			}
+			return "", nil
+		default:
+			return "", nil
+		}
+	}
+	got = s.wakeGrok(ctx, member, notice)
+	if got.State != "uncertain" || got.Reason != "pane_submission_unconfirmed" {
+		t.Fatalf("unrelated background line change with stale prompt = %+v, want uncertain/pane_submission_unconfirmed", got)
+	}
 }
