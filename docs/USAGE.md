@@ -1041,6 +1041,29 @@ cycle summary), run `koinon cycle-orient --as FAMILY:ID` or call MCP `context_cy
   koinon monitor reset --as FAMILY:ID
   ```
 
+- **Programmatic fix-loop tracking (`#1043`, WDR 003 Decision 6):** Record review outcomes or
+  inspect active streaks via the CLI (or inspect read-only status via the `fix_loop` MCP tool):
+
+  ```sh
+  koinon fix-loop record [--repo REPO] --item ITEM --head SHA --source SRC --verdict pass|reject|pending|infra_error [--severity high|medium|low|unknown] [--summary TEXT] [--files F1,F2] [--as FAMILY:ID]
+  koinon fix-loop status [--repo REPO] [--item ITEM] [--as FAMILY:ID]
+  ```
+
+  `--repo` is the canonical absolute git-common-dir path (derived from `--as` or the MCP
+  session when omitted) and `--item` is a single-line identifier (by convention, the branch name).
+  Blocking rejects (`high`, `medium`, `unknown`, or unspecified severity) on distinct advanced
+  heads increment the streak (`warn` at round 2, `paused` at round 3+). On an unpaused item
+  (`streak < 3`), a same-source or aggregate-family `pass` (matching `last_source`, or without a
+  `:` sub-lens suffix matching its family prefix or `review_passed`) on an unblocked head clears
+  the streak (retaining `blocked_heads` so same-head reruns do not re-count) and records the reason
+  (and caller peer name when `--as` is present). Once an item reaches `paused` (round 3+),
+  non-terminal passes are recorded without lifting the pause; lifting a pause requires an internal
+  terminal PR clear (`pr_merged`/`pr_closed`, rejected on external `record` calls) or explicit
+  maintainer release via raw `POST /v1/maintainer/fix-loop-release` with a maintainer token
+  (dashboard release UI lands in `#1070`). Sibling `family:lens` and
+  unrelated-source passes are recorded without clearing the streak. Same-head reruns, `low`-only
+  rejects, `pending`, and `infra_error` do not increment the streak.
+
 - **Diagnostics (`koinon doctor`, #911):** Inspect daemon health, Claude Code CLI version
   changes, `~/.claude/settings.json` `autoCompactWindow`, and any active effective-window shrink.
   It also reports each family's feedback-survey opt-out state (`set`, `not set`, `not available`,

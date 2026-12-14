@@ -1,0 +1,825 @@
+package core
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestFixLoopSchema43Migration(t *testing.T) {
+	parallelTest(t)
+	s, dir := testStore(t)
+	if _, err := fixtureExec(s, undoSchemaFortyFour+`PRAGMA user_version=43`); err != nil {
+		t.Fatalf("downgrade to schema 43: %v", err)
+	}
+	if err := checkCatalog(s.db, 43); err != nil {
+		t.Fatalf("check schema 43 catalog: %v", err)
+	}
+	if err := s.db.Close(); err != nil {
+		t.Fatalf("close before upgrade: %v", err)
+	}
+	upgraded, err := openStore(dir)
+	if err != nil {
+		t.Fatalf("reopen to upgrade schema 43->44: %v", err)
+	}
+	defer upgraded.db.Close()
+
+	var version int
+	if err := upgraded.db.QueryRow(`PRAGMA user_version`).Scan(&version); err != nil {
+		t.Fatalf("read user_version: %v", err)
+	}
+	if version != schemaVersion {
+		t.Fatalf("schema version = %d, want %d", version, schemaVersion)
+	}
+	item, err := upgraded.RecordReviewOutcome(context.Background(), FixLoopRecordRequest{
+		Repository: filepath.Join(t.TempDir(), "repo.git"),
+		ItemKey:    "feat/test",
+		HeadSHA:    strings.Repeat("a", 40),
+		Source:     "preflight:code",
+		Verdict:    "reject",
+		Severity:   "medium",
+	})
+	if err != nil {
+		t.Fatalf("record after schema 44 upgrade: %v", err)
+	}
+	if item.Streak != 1 || item.State != FixLoopStateOK {
+		t.Fatalf("got streak=%d state=%s, want 1/ok", item.Streak, item.State)
+	}
+}
+
+func TestFixLoopCountingAndRelease(t *testing.T) {
+	parallelTest(t)
+	ctx := context.Background()
+	s, _ := testStore(t)
+	now := time.Date(2026, 12, 12, 6, 0, 0, 0, time.UTC)
+	s.now = func() time.Time { return now }
+
+	repoDir := testRepo(t)
+	coordSess := registerLaunchCohort(t, s, "agy", "fl-coord", 1, repoDir)[0]
+	repo := coordSess.Repository
+	coord := Key{Family: coordSess.Family, ID: coordSess.ID}
+
+	head1 := strings.Repeat("1", 40)
+	head2 := strings.Repeat("2", 40)
+	head3 := strings.Repeat("3", 40)
+	headLow := strings.Repeat("4", 40)
+	headPending := strings.Repeat("5", 40)
+	headInfra := strings.Repeat("6", 40)
+	headPass := strings.Repeat("7", 40)
+
+	// A non-blocking pending outcome before the first reject must NOT start first_review_at / age_seconds.
+	if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository: repo, ItemKey: "fix/1043-loop", HeadSHA: headPending, Source: "ci", Verdict: "pending",
+	}); err != nil {
+		t.Fatalf("pre-streak pending: %v", err)
+	}
+	now = now.Add(10 * time.Minute)
+
+	// Round 1 blocking reject on head1 -> streak 1, state ok.
+	it, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository:   repo,
+		ItemKey:      "fix/1043-loop",
+		HeadSHA:      head1,
+		Source:       "preflight:security",
+		Verdict:      "reject",
+		Severity:     "high",
+		Summary:      "round 1 reject",
+		TouchedFiles: []string{"internal/core/pane_watch.go", "PROTOCOL.md"},
+	})
+	if err != nil {
+		t.Fatalf("round 1: %v", err)
+	}
+	if it.Streak != 1 || it.State != FixLoopStateOK || it.Paused {
+		t.Fatalf("round 1 = %+v, want streak=1 state=ok", it)
+	}
+
+	// Same-head rerun, Low-only reject, pending, and infra_error must NOT increment streak.
+	for _, req := range []FixLoopRecordRequest{
+		{Repository: repo, ItemKey: "fix/1043-loop", HeadSHA: head1, Source: "preflight:code", Verdict: "reject", Severity: "medium"},
+		{Repository: repo, ItemKey: "fix/1043-loop", HeadSHA: headLow, Source: "preflight:wording", Verdict: "reject", Severity: "low"},
+		{Repository: repo, ItemKey: "fix/1043-loop", HeadSHA: headPending, Source: "ci", Verdict: "pending"},
+		{Repository: repo, ItemKey: "fix/1043-loop", HeadSHA: headInfra, Source: "preflight", Verdict: "infra_error"},
+	} {
+		it, err = s.RecordReviewOutcome(ctx, req)
+		if err != nil {
+			t.Fatalf("non-counting outcome %+v: %v", req, err)
+		}
+		if it.Streak != 1 || it.State != FixLoopStateOK {
+			t.Fatalf("non-counting outcome changed streak/state: %+v", it)
+		}
+	}
+
+	// Advance clock and record Round 2 blocking reject on head2 -> warn + repeated_files + 1 fix_loop_warn alert.
+	now = now.Add(2 * time.Minute)
+	it, err = s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository:   repo,
+		ItemKey:      "fix/1043-loop",
+		HeadSHA:      head2,
+		Source:       "peer-review",
+		Verdict:      "reject",
+		Severity:     "medium",
+		Summary:      "round 2 reject",
+		TouchedFiles: []string{"internal/core/pane_watch.go", "docs/USAGE.md"},
+	})
+	if err != nil {
+		t.Fatalf("round 2: %v", err)
+	}
+	if it.Streak != 2 || it.State != FixLoopStateWarn || it.Paused {
+		t.Fatalf("round 2 = %+v, want streak=2 state=warn", it)
+	}
+	if !slices.Equal(it.RepeatedFiles, []string{"internal/core/pane_watch.go"}) {
+		t.Fatalf("repeated_files = %v, want [internal/core/pane_watch.go]", it.RepeatedFiles)
+	}
+	if it.AgeSeconds != 120 {
+		t.Fatalf("age_seconds = %d, want 120", it.AgeSeconds)
+	}
+
+	if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository: repo,
+		ItemKey:    "fix/1043-loop",
+		HeadSHA:    head2,
+		Source:     "preflight:code",
+		Verdict:    "reject",
+		Severity:   "medium",
+	}); err != nil {
+		t.Fatalf("round 2 rerun: %v", err)
+	}
+
+	now = now.Add(2 * time.Minute)
+	it, err = s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository:   repo,
+		ItemKey:      "fix/1043-loop",
+		HeadSHA:      head3,
+		Source:       "preflight:security,code",
+		Verdict:      "reject",
+		Severity:     "high",
+		Summary:      "round 3 reject",
+		TouchedFiles: []string{"internal/core/pane_watch.go"},
+	})
+	if err != nil {
+		t.Fatalf("round 3: %v", err)
+	}
+	if it.Streak != 3 || it.State != FixLoopStatePaused || !it.Paused {
+		t.Fatalf("round 3 = %+v, want streak=3 state=paused", it)
+	}
+	forgedPassHead := strings.Repeat("f", 40)
+	for _, src := range []string{"review_passed", "preflight", "preflight:code"} {
+		stillPaused, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+			Repository: repo, ItemKey: "fix/1043-loop", HeadSHA: forgedPassHead, Source: src, Verdict: "pass",
+		})
+		if err != nil {
+			t.Fatalf("pass %s on paused item: %v", src, err)
+		}
+		if stillPaused.Streak != 3 || stillPaused.State != FixLoopStatePaused || !stillPaused.Paused {
+			t.Fatalf("non-terminal pass %s cleared paused item: %+v, want streak=3 paused", src, stillPaused)
+		}
+	}
+
+	rel, err := s.ReleaseFixLoop(ctx, FixLoopReleaseRequest{
+		Caller:     coord,
+		Repository: repo,
+		ItemKey:    "fix/1043-loop",
+		Reason:     "maintainer approved Option 1 scope simplification",
+	})
+	if err != nil {
+		t.Fatalf("release: %v", err)
+	}
+	if rel.State != FixLoopStateOK || rel.Paused || rel.ResolvedBy != coordSess.Name || !slices.Contains(rel.BlockedHeads, head3) {
+		t.Fatalf("release = %+v, want ok resolved_by=%s retaining blocked head %s", rel, coordSess.Name, head3)
+	}
+	// Release keeps the released head blocked so a same-head rerun does not count as round 1.
+	rerunAfterRel, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository: repo, ItemKey: "fix/1043-loop", HeadSHA: head3, Source: "preflight:code", Verdict: "reject", Severity: "high",
+	})
+	if err != nil || rerunAfterRel.Streak != 0 || rerunAfterRel.State != FixLoopStateOK {
+		t.Fatalf("same-head rerun after release should not re-count: %+v err=%v", rerunAfterRel, err)
+	}
+
+	// Pass on an already-blocked head must NOT clear the streak.
+	if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository: repo, ItemKey: "fix/1043-pass", HeadSHA: head1, Source: "peer-review", Verdict: "reject",
+	}); err != nil {
+		t.Fatalf("seed pass test: %v", err)
+	}
+	stillBlocked, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Caller: coord, Repository: repo, ItemKey: "fix/1043-pass", HeadSHA: head1, Source: "peer-review", Verdict: "pass",
+	})
+	if err != nil || stillBlocked.Streak != 1 {
+		t.Fatalf("pass on already-blocked head must not clear streak: %+v err=%v", stillBlocked, err)
+	}
+	// Sub-lens pass (preflight:security) or unrelated-source pass (observer) on a new head must NOT clear a peer-review streak.
+	subPass, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository: repo, ItemKey: "fix/1043-pass", HeadSHA: head2, Source: "preflight:security", Verdict: "pass",
+	})
+	if err != nil || subPass.Streak != 1 {
+		t.Fatalf("sub-lens pass must not clear streak before sibling lens runs: %+v err=%v", subPass, err)
+	}
+	otherPass, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository: repo, ItemKey: "fix/1043-pass", HeadSHA: head2, Source: "observer", Verdict: "pass",
+	})
+	if err != nil || otherPass.Streak != 1 {
+		t.Fatalf("unrelated-source pass must not clear peer-review streak: %+v err=%v", otherPass, err)
+	}
+	// Same-source pass (peer-review, without a caller) on an unblocked head clears the streak.
+	afterSameSourcePass, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository: repo, ItemKey: "fix/1043-pass", HeadSHA: head2, Source: "peer-review", Verdict: "pass",
+	})
+	if err != nil || afterSameSourcePass.Streak != 0 || afterSameSourcePass.State != FixLoopStateOK || afterSameSourcePass.ResolvedBy != "" {
+		t.Fatalf("same-source pass on unblocked head should clear streak with empty actor: %+v err=%v", afterSameSourcePass, err)
+	}
+	// Unknown severity counts as blocking; a same-source pass (preflight:code) on an unblocked head clears the streak.
+	unk, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository: repo, ItemKey: "fix/1043-pass", HeadSHA: head3, Source: "preflight:code", Verdict: "reject", Severity: "unknown",
+	})
+	if err != nil || unk.Streak != 1 {
+		t.Fatalf("unknown severity reject should count as blocking: %+v err=%v", unk, err)
+	}
+	sameSourcePass, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository: repo, ItemKey: "fix/1043-pass", HeadSHA: headPass, Source: "preflight:code", Verdict: "pass",
+	})
+	if err != nil || sameSourcePass.Streak != 0 || sameSourcePass.State != FixLoopStateOK {
+		t.Fatalf("same-source pass on unblocked head should clear streak: %+v err=%v", sameSourcePass, err)
+	}
+	// Aggregate family pass (preflight, no ':') on an unblocked head clears a preflight:code streak.
+	head4 := strings.Repeat("8", 40)
+	head5 := strings.Repeat("9", 40)
+	if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository: repo, ItemKey: "fix/1043-pass", HeadSHA: head4, Source: "preflight:code", Verdict: "reject",
+	}); err != nil {
+		t.Fatalf("seed aggregate pass test: %v", err)
+	}
+	aggClear, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository: repo, ItemKey: "fix/1043-pass", HeadSHA: head5, Source: "preflight", Verdict: "pass",
+	})
+	if err != nil || aggClear.Streak != 0 || aggClear.State != FixLoopStateOK {
+		t.Fatalf("aggregate preflight pass should clear preflight:code streak: %+v err=%v", aggClear, err)
+	}
+	// Terminal pr_merged pass clears even on a blocked head and retains blocked_heads so late reruns do not re-count.
+	head6 := strings.Repeat("a", 40)
+	if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository: repo, ItemKey: "fix/1043-pass", HeadSHA: head6, Source: "preflight:code", Verdict: "reject",
+	}); err != nil {
+		t.Fatalf("seed pr_merged test: %v", err)
+	}
+	mergedClear, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository: repo, ItemKey: "fix/1043-pass", HeadSHA: head6, Source: "pr_merged", Verdict: "pass",
+	})
+	if err != nil || mergedClear.Streak != 0 || mergedClear.State != FixLoopStateOK {
+		t.Fatalf("pr_merged pass should clear even a blocked head: %+v err=%v", mergedClear, err)
+	}
+	lateRerun, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository: repo, ItemKey: "fix/1043-pass", HeadSHA: head6, Source: "refusal-review", Verdict: "reject",
+	})
+	if err != nil || lateRerun.Streak != 0 || lateRerun.State != FixLoopStateOK {
+		t.Fatalf("late rerun on cleared blocked head should not re-count: %+v err=%v", lateRerun, err)
+	}
+	// Registered caller recording a pass on an unblocked head clears the streak and records actor.
+	head7 := strings.Repeat("b", 40)
+	head8 := strings.Repeat("c", 40)
+	if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository: repo, ItemKey: "fix/1043-pass", HeadSHA: head7, Source: "peer-review", Verdict: "reject",
+	}); err != nil {
+		t.Fatalf("re-seed pass test: %v", err)
+	}
+	cleared, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Caller: coord, Repository: repo, ItemKey: "fix/1043-pass", HeadSHA: head8, Source: "peer-review", Verdict: "pass",
+	})
+	if err != nil {
+		t.Fatalf("clear on peer-review pass: %v", err)
+	}
+	if cleared.Streak != 0 || cleared.State != FixLoopStateOK || cleared.ResolvedBy != coordSess.Name {
+		t.Fatalf("expected peer-review pass on new head to clear streak and record actor, got %+v", cleared)
+	}
+	// Anonymous release clears an existing row with empty resolved_by.
+	if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository: repo, ItemKey: "fix/1043-anon-rel", HeadSHA: head1, Source: "preflight", Verdict: "reject",
+	}); err != nil {
+		t.Fatalf("seed anon release: %v", err)
+	}
+	anonRel, err := s.ReleaseFixLoop(ctx, FixLoopReleaseRequest{
+		Repository: repo, ItemKey: "fix/1043-anon-rel",
+	})
+	if err != nil || anonRel.State != FixLoopStateOK || anonRel.ResolvedBy != "" || anonRel.ResolvedReason != "maintainer release" {
+		t.Fatalf("anonymous release with default reason = %+v err=%v, want ok with default reason", anonRel, err)
+	}
+
+	// Parallel rotating lenses: a same-source pass on head B followed by a sibling-lens reject
+	// on the same head B restores the streak to 2 (and on head C to 3 / paused), independent of arrival order.
+	rotA := strings.Repeat("1", 39) + "a"
+	rotB := strings.Repeat("2", 39) + "b"
+	rotC := strings.Repeat("3", 39) + "c"
+	rotD := strings.Repeat("4", 39) + "d"
+	if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository: repo, ItemKey: "fix/1043-rotate", HeadSHA: rotA, Source: "preflight:code", Verdict: "reject", Severity: "medium",
+		TouchedFiles: []string{"common.go"},
+	}); err != nil {
+		t.Fatalf("rotate A: %v", err)
+	}
+	now = now.Add(5 * time.Minute)
+	if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository: repo, ItemKey: "fix/1043-rotate", HeadSHA: rotB, Source: "preflight:code", Verdict: "pass",
+		TouchedFiles: []string{"current.go"},
+	}); err != nil {
+		t.Fatalf("rotate B code pass: %v", err)
+	}
+	rot2, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository: repo, ItemKey: "fix/1043-rotate", HeadSHA: rotB, Source: "preflight:docs", Verdict: "reject", Severity: "medium",
+		TouchedFiles: []string{"common.go", "current.go"},
+	})
+	if err != nil || rot2.Streak != 2 || rot2.State != FixLoopStateWarn || rot2.AgeSeconds != 300 || !slices.Equal(rot2.RepeatedFiles, []string{"common.go"}) {
+		t.Fatalf("rotate B docs reject = %+v err=%v, want streak=2 warn age=300 repeated=[common.go]", rot2, err)
+	}
+	if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository: repo, ItemKey: "fix/1043-rotate", HeadSHA: rotC, Source: "preflight:docs", Verdict: "pass",
+	}); err != nil {
+		t.Fatalf("rotate C docs pass: %v", err)
+	}
+	rot3, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository: repo, ItemKey: "fix/1043-rotate", HeadSHA: rotC, Source: "preflight:code", Verdict: "reject", Severity: "medium",
+	})
+	if err != nil || rot3.Streak != 3 || rot3.State != FixLoopStatePaused || !rot3.Paused {
+		t.Fatalf("rotate C code reject = %+v err=%v, want streak=3 paused", rot3, err)
+	}
+
+	// Advancing to a newer head D closes the restore window on C so a late reject on C does not restore streak 3.
+	if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository: repo, ItemKey: "fix/1043-stale-restore", HeadSHA: rotA, Source: "preflight:code", Verdict: "reject", Severity: "high",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository: repo, ItemKey: "fix/1043-stale-restore", HeadSHA: rotB, Source: "preflight:code", Verdict: "reject", Severity: "medium",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository: repo, ItemKey: "fix/1043-stale-restore", HeadSHA: rotC, Source: "preflight:code", Verdict: "pass",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository: repo, ItemKey: "fix/1043-stale-restore", HeadSHA: rotD, Source: "preflight:code", Verdict: "pass",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	lateC, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository: repo, ItemKey: "fix/1043-stale-restore", HeadSHA: rotC, Source: "preflight:docs", Verdict: "reject", Severity: "medium",
+	})
+	if err != nil || lateC.Streak != 1 || lateC.Paused {
+		t.Fatalf("late reject on superseded head C = %+v err=%v, want streak=1 not paused", lateC, err)
+	}
+
+	// Non-counting outcomes and late results on an already-blocked head must NOT close the restore window.
+	if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository: repo, ItemKey: "fix/1043-late-older-head", HeadSHA: rotA, Source: "preflight:code", Verdict: "reject", Severity: "medium",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository: repo, ItemKey: "fix/1043-late-older-head", HeadSHA: rotB, Source: "preflight:code", Verdict: "pass",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, nonAdvancing := range []FixLoopRecordRequest{
+		{Repository: repo, ItemKey: "fix/1043-late-older-head", HeadSHA: rotA, Source: "preflight:docs", Verdict: "reject", Severity: "medium"},
+		{Repository: repo, ItemKey: "fix/1043-late-older-head", HeadSHA: rotA, Source: "ci", Verdict: "pending"},
+		{Repository: repo, ItemKey: "fix/1043-late-older-head", HeadSHA: rotC, Source: "ci", Verdict: "infra_error"},
+		{Repository: repo, ItemKey: "fix/1043-late-older-head", HeadSHA: rotC, Source: "preflight:wording", Verdict: "reject", Severity: "low"},
+	} {
+		if _, err := s.RecordReviewOutcome(ctx, nonAdvancing); err != nil {
+			t.Fatalf("non-advancing %+v: %v", nonAdvancing, err)
+		}
+	}
+	restoredB, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository: repo, ItemKey: "fix/1043-late-older-head", HeadSHA: rotB, Source: "preflight:docs", Verdict: "reject", Severity: "medium",
+	})
+	if err != nil || restoredB.Streak != 2 || restoredB.State != FixLoopStateWarn {
+		t.Fatalf("sibling reject on B after late older-head outcomes = %+v err=%v, want streak=2 warn", restoredB, err)
+	}
+}
+
+func TestFixLoopValidation(t *testing.T) {
+	parallelTest(t)
+	ctx := context.Background()
+	s, _ := testStore(t)
+	repo := filepath.Join(t.TempDir(), "repo.git")
+
+	if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository: repo, ItemKey: "item", HeadSHA: "not-a-sha", Source: "preflight", Verdict: "reject",
+	}); err != ErrInvalid {
+		t.Fatalf("bad head sha: got %v, want ErrInvalid", err)
+	}
+	if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository: "owner/repo", ItemKey: "item", HeadSHA: strings.Repeat("a", 40), Source: "preflight", Verdict: "reject",
+	}); err != ErrInvalid {
+		t.Fatalf("non-absolute repository: got %v, want ErrInvalid", err)
+	}
+	if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository: repo, ItemKey: "item\ninjected", HeadSHA: strings.Repeat("a", 40), Source: "preflight", Verdict: "reject",
+	}); err != ErrInvalid {
+		t.Fatalf("newline in item_key: got %v, want ErrInvalid", err)
+	}
+	if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository: repo, ItemKey: "item", HeadSHA: strings.Repeat("a", 40), Source: "preflight bad", Verdict: "reject",
+	}); err != ErrInvalid {
+		t.Fatalf("whitespace in source: got %v, want ErrInvalid", err)
+	}
+	if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository: repo, ItemKey: "item", HeadSHA: strings.Repeat("a", 40), Source: "preflight", Verdict: "bogus",
+	}); err != ErrInvalid {
+		t.Fatalf("bad verdict: got %v, want ErrInvalid", err)
+	}
+	if _, err := s.ReleaseFixLoop(ctx, FixLoopReleaseRequest{
+		Repository: repo, ItemKey: "missing-item", Reason: "no row",
+	}); err != ErrMissing {
+		t.Fatalf("release missing row: got %v, want ErrMissing", err)
+	}
+}
+
+func TestFixLoopRepoCanonicalizationAndMissingRelease(t *testing.T) {
+	parallelTest(t)
+	ctx := context.Background()
+	s, _ := testStore(t)
+	now := time.Date(2026, 12, 12, 8, 30, 0, 0, time.UTC)
+	s.now = func() time.Time { return now }
+
+	repoRoot := testRepo(t)
+	team := registerLaunchCohort(t, s, "agy", "coord-canon", 1, repoRoot)
+	coordKey := Key{Family: team[0].Family, ID: team[0].ID}
+	canonRepo, err := repository(ctx, repoRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Release on absent row returns ErrMissing instead of upserting a bogus ok row.
+	if _, err := s.ReleaseFixLoop(ctx, FixLoopReleaseRequest{
+		Caller: coordKey, Repository: repoRoot, ItemKey: "nonexistent", Reason: "test",
+	}); err != ErrMissing {
+		t.Fatalf("release absent row: got %v, want ErrMissing", err)
+	}
+
+	// Record using trailing-slash worktree root; status using .git/ and omitted repo with caller must all hit the same canonical row.
+	h1 := strings.Repeat("a", 40)
+	rec, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository: repoRoot + "/", ItemKey: "feat/canon", HeadSHA: h1, Source: "preflight:code", Verdict: "reject", Severity: "medium",
+	})
+	if err != nil {
+		t.Fatalf("record via root/: %v", err)
+	}
+	if rec.Repository != canonRepo || rec.Streak != 1 {
+		t.Fatalf("recorded repo=%q streak=%d, want %q streak=1", rec.Repository, rec.Streak, canonRepo)
+	}
+
+	st, err := s.FixLoopStatus(ctx, FixLoopStatusRequest{
+		Caller: coordKey, ItemKey: "feat/canon",
+	})
+	if err != nil {
+		t.Fatalf("status with omitted repo: %v", err)
+	}
+	if st.Item == nil || st.Item.Repository != canonRepo || st.Item.Streak != 1 {
+		t.Fatalf("status mismatch: %+v", st.Item)
+	}
+
+	// Release with omitted repo clears the canonical row.
+	rel, err := s.ReleaseFixLoop(ctx, FixLoopReleaseRequest{
+		Caller: coordKey, ItemKey: "feat/canon", Reason: "approved",
+	})
+	if err != nil {
+		t.Fatalf("release via session repo: %v", err)
+	}
+	if rel.Repository != canonRepo || rel.State != FixLoopStateOK || rel.ResolvedBy == "" {
+		t.Fatalf("unexpected release result: %+v", rel)
+	}
+}
+
+func TestFixLoopOutcomesPrunedToBound(t *testing.T) {
+	parallelTest(t)
+	ctx := context.Background()
+	s, _ := testStore(t)
+	now := time.Date(2026, 12, 12, 8, 40, 0, 0, time.UTC)
+	s.now = func() time.Time { return now }
+	repo := filepath.Join(t.TempDir(), "prune.git")
+
+	h := strings.Repeat("f", 40)
+	for i := 0; i < fixLoopMaxOutcomesPerItem+10; i++ {
+		if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+			Repository: repo, ItemKey: "feat/prune", HeadSHA: h, Source: "preflight", Verdict: "pass",
+		}); err != nil {
+			t.Fatalf("record %d: %v", i, err)
+		}
+	}
+	var count int
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM review_outcomes WHERE repository=? AND item_key=?`,
+		repo, "feat/prune").Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != fixLoopMaxOutcomesPerItem {
+		t.Fatalf("review_outcomes count = %d, want %d", count, fixLoopMaxOutcomesPerItem)
+	}
+}
+
+func TestFixLoopStorageBounds(t *testing.T) {
+	parallelTest(t)
+	ctx := context.Background()
+	s, _ := testStore(t)
+	now := time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC)
+	s.now = func() time.Time { return now }
+	repo := filepath.Join(t.TempDir(), "bounds.git")
+
+	// 1. Blocked heads per item is bounded to fixLoopMaxBlockedHeads while streak stays monotonic.
+	var last FixLoopItem
+	for i := 0; i < fixLoopMaxBlockedHeads+5; i++ {
+		head := fmt.Sprintf("%040x", i+1)
+		var err error
+		last, err = s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+			Repository: repo, ItemKey: "feat/many-heads", HeadSHA: head, Source: "preflight", Verdict: "reject",
+		})
+		if err != nil {
+			t.Fatalf("blocked head %d: %v", i, err)
+		}
+	}
+	if last.Streak != fixLoopMaxBlockedHeads+5 {
+		t.Fatalf("streak = %d, want %d", last.Streak, fixLoopMaxBlockedHeads+5)
+	}
+	if len(last.BlockedHeads) != fixLoopMaxBlockedHeads {
+		t.Fatalf("blocked_heads len = %d, want %d", len(last.BlockedHeads), fixLoopMaxBlockedHeads)
+	}
+
+	// 2. Oversize summary and file lists are truncated/dropped rather than rejected.
+	bigFiles := make([]string, 0, fixLoopMaxFiles+10)
+	bigFiles = append(bigFiles, strings.Repeat("x", fixLoopMaxFileBytes+20))
+	for i := 0; i < fixLoopMaxFiles+8; i++ {
+		bigFiles = append(bigFiles, fmt.Sprintf("dir/file-%03d.go", i))
+	}
+	trunc, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository:   repo,
+		ItemKey:      "feat/round1-live",
+		HeadSHA:      strings.Repeat("a", 40),
+		Source:       "preflight:code",
+		Verdict:      "reject",
+		Summary:      strings.Repeat("s", fixLoopMaxSummaryBytes+100),
+		TouchedFiles: bigFiles,
+	})
+	if err != nil || trunc.Streak != 1 || len(trunc.LastSummary) > fixLoopMaxSummaryBytes || len(trunc.LastTouched) > fixLoopMaxFiles {
+		t.Fatalf("oversize summary/files should truncate cleanly: %+v err=%v", trunc, err)
+	}
+
+	// 3. Global fix_loop_state rows are bounded to fixLoopMaxItems, evicting streak=0 ok items first
+	// along with their review_outcomes rows, while preserving both paused and streak=1 active items.
+	head := strings.Repeat("b", 40)
+	for i := 0; i < fixLoopMaxItems+10; i++ {
+		now = now.Add(time.Second)
+		if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+			Repository: repo, ItemKey: fmt.Sprintf("item-%d", i), HeadSHA: head, Source: "preflight", Verdict: "pass",
+		}); err != nil {
+			t.Fatalf("item %d: %v", i, err)
+		}
+	}
+	var stateCount int
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM fix_loop_state`).Scan(&stateCount); err != nil {
+		t.Fatal(err)
+	}
+	if stateCount != fixLoopMaxItems {
+		t.Fatalf("fix_loop_state count = %d, want %d", stateCount, fixLoopMaxItems)
+	}
+	var orphaned int
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM review_outcomes WHERE item_key='item-0'`).Scan(&orphaned); err != nil {
+		t.Fatal(err)
+	}
+	if orphaned != 0 {
+		t.Fatalf("evicted item-0 still has %d review_outcomes rows", orphaned)
+	}
+	// Active paused item feat/many-heads and streak=1 item feat/round1-live must survive streak=0 eviction.
+	st, err := s.FixLoopStatus(ctx, FixLoopStatusRequest{Repository: repo, ItemKey: "feat/many-heads"})
+	if err != nil || st.Item == nil || !st.Item.Paused {
+		t.Fatalf("active paused item should survive ok-item eviction: %+v err=%v", st.Item, err)
+	}
+	st1, err := s.FixLoopStatus(ctx, FixLoopStatusRequest{Repository: repo, ItemKey: "feat/round1-live"})
+	if err != nil || st1.Item == nil || st1.Item.Streak != 1 {
+		t.Fatalf("active streak=1 item should survive streak=0 eviction: %+v err=%v", st1.Item, err)
+	}
+
+	for i := 0; i < fixLoopMaxItems+5; i++ {
+		now = now.Add(time.Second)
+		if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+			Repository: repo, ItemKey: fmt.Sprintf("flood-reject-%d", i), HeadSHA: head, Source: "preflight:code", Verdict: "reject", Severity: "high",
+		}); err != nil {
+			t.Fatalf("flood reject %d: %v", i, err)
+		}
+	}
+	stAfterFlood, err := s.FixLoopStatus(ctx, FixLoopStatusRequest{Repository: repo, ItemKey: "feat/many-heads"})
+	if err != nil || stAfterFlood.Item == nil || !stAfterFlood.Item.Paused || stAfterFlood.Item.Streak != fixLoopMaxBlockedHeads+5 {
+		t.Fatalf("paused item evicted by blocking-reject flood: %+v err=%v", stAfterFlood.Item, err)
+	}
+
+	sActive, _ := testStore(t)
+	activeNow := time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC)
+	sActive.now = func() time.Time { return activeNow }
+	activeRepo := filepath.Join(t.TempDir(), "active.git")
+	for i := 0; i < fixLoopMaxItems; i++ {
+		activeNow = activeNow.Add(time.Second)
+		if _, err := sActive.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+			Repository: activeRepo,
+			ItemKey:    fmt.Sprintf("active-%03d", i),
+			HeadSHA:    fmt.Sprintf("%040x", i+1),
+			Source:     "preflight:code",
+			Verdict:    "reject",
+			Severity:   "medium",
+		}); err != nil {
+			t.Fatalf("seed active %d: %v", i, err)
+		}
+	}
+	activeNow = activeNow.Add(time.Second)
+	if _, err := sActive.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository: activeRepo,
+		ItemKey:    "pending-zero",
+		HeadSHA:    strings.Repeat("e", 40),
+		Source:     "ci",
+		Verdict:    "pending",
+	}); err != nil {
+		t.Fatalf("pending on 256 active store: %v", err)
+	}
+	var activeCount int
+	if err := sActive.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM fix_loop_state WHERE streak=1`).Scan(&activeCount); err != nil {
+		t.Fatal(err)
+	}
+	if activeCount != fixLoopMaxItems {
+		t.Fatalf("active streak=1 count after pending = %d, want %d", activeCount, fixLoopMaxItems)
+	}
+
+	sFull, _ := testStore(t)
+	fullNow := time.Date(2026, 12, 12, 10, 0, 0, 0, time.UTC)
+	sFull.now = func() time.Time { return fullNow }
+	fullRepo := filepath.Join(t.TempDir(), "full.git")
+	for i := 0; i < fixLoopMaxItems; i++ {
+		key := fmt.Sprintf("paused-%03d", i)
+		for round := 0; round < 3; round++ {
+			fullNow = fullNow.Add(time.Second)
+			if _, err := sFull.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+				Repository: fullRepo,
+				ItemKey:    key,
+				HeadSHA:    fmt.Sprintf("%040x", i*10+round+1),
+				Source:     "preflight:code",
+				Verdict:    "reject",
+				Severity:   "high",
+			}); err != nil {
+				t.Fatalf("seed paused %s round %d: %v", key, round, err)
+			}
+		}
+	}
+	fullNow = fullNow.Add(time.Second)
+	if _, err := sFull.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository: fullRepo,
+		ItemKey:    "pending-new",
+		HeadSHA:    strings.Repeat("f", 40),
+		Source:     "ci",
+		Verdict:    "pending",
+	}); !errors.Is(err, ErrFixLoopFull) {
+		t.Fatalf("new item on all-paused store: got %v, want ErrFixLoopFull", err)
+	}
+	oldestPaused, err := sFull.FixLoopStatus(ctx, FixLoopStatusRequest{Repository: fullRepo, ItemKey: "paused-000"})
+	if err != nil || oldestPaused.Item == nil || !oldestPaused.Item.Paused || oldestPaused.Item.Streak != 3 {
+		t.Fatalf("oldest paused item evicted by new item on saturated store: %+v err=%v", oldestPaused.Item, err)
+	}
+	var fullCount int
+	if err := sFull.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM fix_loop_state`).Scan(&fullCount); err != nil {
+		t.Fatal(err)
+	}
+	if fullCount != fixLoopMaxItems {
+		t.Fatalf("saturated fix_loop_state count = %d, want %d", fullCount, fixLoopMaxItems)
+	}
+}
+
+func TestFixLoopStatusScopesToCallerRepo(t *testing.T) {
+	parallelTest(t)
+	ctx := context.Background()
+	s, _ := testStore(t)
+	repoA := testRepo(t)
+	repoB := filepath.Join(t.TempDir(), "other.git")
+	sessA := registerLaunchCohort(t, s, "agy", "scope-a", 1, repoA)[0]
+	callerA := Key{Family: sessA.Family, ID: sessA.ID}
+	head := strings.Repeat("c", 40)
+
+	if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository: sessA.Repository, ItemKey: "feat/a", HeadSHA: head, Source: "preflight", Verdict: "reject",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository: repoB, ItemKey: "feat/b", HeadSHA: head, Source: "preflight", Verdict: "reject",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	st, err := s.FixLoopStatus(ctx, FixLoopStatusRequest{Caller: callerA})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(st.Items) != 1 || st.Items[0].ItemKey != "feat/a" {
+		t.Fatalf("status with caller and no repo = %+v, want only feat/a", st.Items)
+	}
+}
+
+func TestFixLoopHTTPRoutes(t *testing.T) {
+	parallelTest(t)
+	ctx := context.Background()
+	root := filepath.Join(t.TempDir(), "state")
+	d, err := Start(Config{StateDir: root, Listen: []string{"127.0.0.1:0"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { d.Close() })
+	addr := d.Addresses()[0]
+	secret, err := ClientSecret(root, addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo := filepath.Join(t.TempDir(), "http.git")
+	head := strings.Repeat("d", 40)
+
+	raw, err := Call(ctx, addr, secret, "/v1/fix-loop/record", FixLoopRecordRequest{
+		Repository: repo, ItemKey: "feat/http", HeadSHA: head, Source: "preflight", Verdict: "reject", Severity: "high",
+	})
+	if err != nil {
+		t.Fatalf("POST /v1/fix-loop/record: %v", err)
+	}
+	var recResp struct {
+		OK      bool        `json:"ok"`
+		FixLoop FixLoopItem `json:"fix_loop"`
+	}
+	if err := json.Unmarshal(raw, &recResp); err != nil || !recResp.OK || recResp.FixLoop.Streak != 1 {
+		t.Fatalf("record response = %s err=%v", raw, err)
+	}
+
+	raw, err = Call(ctx, addr, secret, "/v1/fix-loop/status", FixLoopStatusRequest{
+		Repository: repo, ItemKey: "feat/http",
+	})
+	if err != nil {
+		t.Fatalf("POST /v1/fix-loop/status: %v", err)
+	}
+	var stResp struct {
+		OK      bool                `json:"ok"`
+		FixLoop FixLoopStatusResult `json:"fix_loop"`
+	}
+	if err := json.Unmarshal(raw, &stResp); err != nil || !stResp.OK || stResp.FixLoop.Item == nil || stResp.FixLoop.Item.Streak != 1 {
+		t.Fatalf("status response = %s err=%v", raw, err)
+	}
+
+	// External /v1/fix-loop/record must reject terminal PR clear sources (pr_merged, pr_closed).
+	for _, termSrc := range []string{"pr_merged", "pr_closed"} {
+		if _, err := Call(ctx, addr, secret, "/v1/fix-loop/record", FixLoopRecordRequest{
+			Repository: repo, ItemKey: "feat/http", HeadSHA: head, Source: termSrc, Verdict: "pass",
+		}); err == nil {
+			t.Fatalf("POST /v1/fix-loop/record accepted terminal source %q, want error", termSrc)
+		}
+	}
+
+	// Agent /v1/fix-loop/release route must not exist.
+	if _, err := Call(ctx, addr, secret, "/v1/fix-loop/release", FixLoopReleaseRequest{
+		Repository: repo, ItemKey: "feat/http", Reason: "agent release",
+	}); err == nil {
+		t.Fatal("POST /v1/fix-loop/release unexpectedly succeeded, want error")
+	}
+
+	// Maintainer-authenticated /v1/maintainer/fix-loop-release requires a valid maintainer token
+	// and commits an accepted audit record atomically with the release.
+	if _, err := d.changeSecret(ctx, "set", testSecret); err != nil {
+		t.Fatal(err)
+	}
+	if status, reply := post(t, addr, secret, "/v1/maintainer/fix-loop-release", map[string]any{
+		"repository": repo, "item_key": "feat/http", "reason": "no token",
+	}); status != 409 || reply["code"] != "maintainer_token_expired" {
+		t.Fatalf("maintainer release without token: status=%d reply=%v, want 409 maintainer_token_expired", status, reply)
+	}
+	sessStatus, sessReply := post(t, addr, secret, "/v1/maintainer/session", map[string]any{
+		"secret": testSecret, "client": "fix-loop-test",
+	})
+	tok, _ := sessReply["token"].(string)
+	if sessStatus != 200 || tok == "" {
+		t.Fatalf("maintainer session login: %d %v", sessStatus, sessReply)
+	}
+	relStatus, relReply := maintainerCall(t, d, secret, tok, "fix-loop-release", map[string]any{
+		"repository": repo, "item_key": "feat/http", "reason": "maintainer release",
+	})
+	if relStatus != 200 || relReply["ok"] != true {
+		t.Fatalf("POST /v1/maintainer/fix-loop-release: %d %v", relStatus, relReply)
+	}
+	resMap, _ := relReply["result"].(map[string]any)
+	if resMap["state"] != FixLoopStateOK || resMap["resolved_by"] != "mcp:fix-loop-test" {
+		t.Fatalf("maintainer release result = %v, want ok with resolved_by=mcp:fix-loop-test", resMap)
+	}
+	var auditCount int
+	if err := d.store.db.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM audit WHERE action='fix-loop-release' AND result='accepted' AND target LIKE '%mcp:fix-loop-test%'`).
+		Scan(&auditCount); err != nil {
+		t.Fatal(err)
+	}
+	if auditCount != 1 {
+		t.Fatalf("audit accepted fix-loop-release count = %d, want 1", auditCount)
+	}
+}

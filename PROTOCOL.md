@@ -403,7 +403,7 @@ with one `[y/N]` question; on yes it runs `sudo tailscale set --operator=NAME` a
 argument list and posts `enable` once more (PDR 010, Decision 6).
 | `POST /v1/maintainer/secret` | Set, generate or clear the maintainer secret (`action`, `secret`); ends every dashboard login and maintainer token. |
 | `POST /v1/maintainer/session` | Exchange the maintainer secret for a maintainer token (`secret`, `client`); see Maintainer mode. |
-| `POST /v1/maintainer/ROUTE` | The maintainer's reads and actions with a maintainer token: `board-list`, `decision-get`, `decision-history`, `decision-verdict`, `inbox`, `ack`, `send`, `room-list`, `room-read`, `room-post`, `room-create`, `room-add`, `room-remove`, `peers`, `peer-status`, the link's `link-name`, `link-invite`, `link-join`, `link-unpair`, `link-leave`, `link-cancel`, `link-rename`, `link-queue` and `link-cancel-message`, and the long poll `changes`; see Maintainer mode. |
+| `POST /v1/maintainer/ROUTE` | The maintainer's reads and actions with a maintainer token: `board-list`, `decision-get`, `decision-history`, `decision-verdict`, `fix-loop-release`, `inbox`, `ack`, `send`, `room-list`, `room-read`, `room-post`, `room-create`, `room-add`, `room-remove`, `peers`, `peer-status`, the link's `link-name`, `link-invite`, `link-join`, `link-unpair`, `link-leave`, `link-cancel`, `link-rename`, `link-queue` and `link-cancel-message`, and the long poll `changes`; see Maintainer mode. |
 | `GET /v1/participants` | Each participant's `address`, `family`, `repository`, optional `role`, active `holder` peer name, `conflict` and `last_event`, at most 1,000 with `truncated` (`koinon participant list`, #398). |
 | `POST /v1/participants/holder` | The maintainer's holder choice from the command line (`koinon participant holder`, #398): `address`, `peer` and an optional `if_revision`, the session's current revision when absent. It makes what the dashboard's **Make holder** makes and is audited as `participant-holder` by `cli`. It returns `holder` and `former`; refusals are `invalid_request`, `peer_not_found`, `not_participant`, `session_not_active` and `revision_changed`. |
 | `POST /v1/storage/recover` | Prove the write-ahead log empty again, return free pages and clear a blocked state. |
@@ -1590,6 +1590,20 @@ The socket is an absolute clean path without control characters, at most 4,096 b
 pane matches `%` followed by 1–9 digits. The optional `executable` (#418) is the absolute tmux
 that the session's own terminal runs, with the same path rules as the socket. Invalid values
 return `invalid_request`.
+
+Schema 44 (#1043) adds `review_outcomes` (`id`, `repository`, `item_key`, `head_sha`, `source`,
+`verdict`, `severity`, `summary`, `touched_files_json`, `created_at`, indexed on
+`(repository, item_key, id)`) and `fix_loop_state` (`repository`, `item_key`, `streak`,
+`last_blocked_head`, `blocked_heads_json`, `last_source`, `last_summary`, `last_touched_json`,
+`repeated_files_json`, `first_review_at`, `updated_at`, `state`, `warn_alerted_streak`,
+`pause_alerted_streak`, `prior_streak`, `cleared_head`, `resolved_by`, `resolved_reason`,
+`resolved_at`) for deterministic
+fix-loop tracking. Existing databases migrate cleanly with both tables empty. Each
+`(repository, item_key)` keeps at most the latest 32 rows in `review_outcomes` (with
+`touched_files_json` bounded to 32 files and 4096 bytes) and at most 64 blocked heads in
+`blocked_heads_json`; `fix_loop_state` keeps at most 256 items globally (pruning oldest
+cleared `ok` items first, then oldest active items, along with their `review_outcomes` rows).
+A schema 43 binary refuses the upgraded store.
 
 Schema 43 (#955) adds `changes TEXT NOT NULL DEFAULT ''`, `review_by TEXT NOT NULL DEFAULT ''`,
 `review_revision INTEGER NOT NULL DEFAULT 0` and `review_result TEXT NOT NULL DEFAULT ''` to
@@ -3085,9 +3099,12 @@ room routes.
 decision routes, refuse any other argument by name and call those routes.
 `context_cycle_status`, `context_cycle_ready`, `context_cycle_pickup` and `context_cycle_orient`
 call the cycle routes, `context_show`, `context_set`, `context_enable`, `context_threshold` and
-`context_model_threshold` call the context routes (both described above), and `monitor`
+`context_model_threshold` call the context routes (both described above), `monitor`
 (`action` of `start`, `stop`, `list` or `reset`, `kind`, optional `repo`, `pr`,
-`members`, `kinds`, and `member_kinds`) calls `POST /v1/monitor` ([Push monitors](#push-monitors-892)).
+`members`, `kinds`, and `member_kinds`) calls `POST /v1/monitor` ([Push monitors](#push-monitors-892)),
+and `fix_loop` (read-only; optional `repository` defaulting to
+the calling session's repository and optional `item_key`) calls `POST /v1/fix-loop/status`
+([Fix-loop tracking](#fix-loop-tracking-1043)).
 They take no model-supplied consumer or caller identity. A tool
 error is a result with `isError` and a JSON text `{"ok": false, "code": ...}`: the daemon's code,
 `daemon_unavailable`, `identity_unavailable`, `grok_leader_mode`, `invalid_arguments` or `unknown_tool`, with the
@@ -3253,6 +3270,10 @@ from elsewhere. Peer message bodies appear here, escaped, and nowhere else outsi
     `feedback`, `completed` or `acknowledged`, `note`, required for `feedback`): the
     dashboard's verdict, with its refusals (`stale_revision` with `current_revision`,
     `not_found`, `decided`, `invalid_verdict`, `feedback_required`, `hidden_command`). The result is the verdict with `via`.
+  - `fix-loop-release` (`repository`, `item_key`, optional `reason`): releases an existing fix-loop
+    item while retaining its blocked-head history and writing a `fix-loop-release` audit entry;
+    returns the updated fix-loop state, with refusals `invalid_request` and `session_not_found`
+    (`404` when no row exists; see Fix-loop tracking (#1043)).
   - `inbox` (`after`, `limit` 1–100) reads the maintainer's own inbox as an agent's inbox read
     pages its own; `ack` (`through`) acknowledges it (`ack_beyond_last`).
   - `send` (`to`, `body`): the dashboard's send (`peer_not_found`, `alias_unheld`,
@@ -4458,3 +4479,41 @@ unavailable. Private diagnostics exclude raw credentials and message bodies.
   first failing/errored check per head and each settled check-run set, including on the first poll
   if already failing or settled; #1038), and `pr_error` (one
   deduplicated notice per PR fetch failure streak, re-armed after a successful fetch).
+
+## Fix-loop tracking (#1043)
+
+- `POST /v1/fix-loop/record`, `POST /v1/fix-loop/status`, and maintainer-authenticated
+  `POST /v1/maintainer/fix-loop-release` (read-only MCP tool `fix_loop` for `status`, CLI
+  `koinon fix-loop record|status`; schema 44: `review_outcomes` and `fix_loop_state`; `#1043`,
+  WDR 003 Decision 6): record structured review outcomes (`repository` <= 512 bytes, canonicalized
+  to the absolute git-common-dir path when on disk, or derived from the calling session when
+  omitted; non-empty single-line `item_key` <= 256 bytes and `source` <= 128 bytes without
+  whitespace or control/format characters, 40-hex `head_sha`, `verdict` in
+  `pass|reject|pending|infra_error`, optional `severity` in `high|medium|low|unknown`, `summary`
+  truncated to 512 bytes, `touched_files` bounded to 32 paths <= 256 bytes and 4096 bytes encoded
+  without rejecting oversize lists; `POST /v1/fix-loop/record` rejects `pr_merged` and `pr_closed`
+  with `400` so terminal PR clears stay internal to the daemon PR monitor), inspect streak state
+  (`ok`, `warn` at round 2, `paused` at round 3+) and recent outcomes (listing at most 50 active
+  items when `item_key` is omitted; when `repository` is omitted and a calling session has a
+  registered repository, `status` scopes to that repository; sessions without a repository fall
+  back to the active list), or explicitly release an existing item via `POST /v1/maintainer/fix-loop-release`
+  with a maintainer session token and an optional `reason` <= 512 bytes without control/format
+  characters (defaulting to `"maintainer release"` when empty; `409` `maintainer_token_expired` without a valid maintainer token; `404` `session_not_found` when no row exists; `400` on invalid
+  input; retains `blocked_heads_json` so same-head reruns do not re-count; records the maintainer
+  origin in `resolved_by` and commits an accepted `fix-loop-release` audit entry atomically). Only a blocking `reject`
+  (`high`, `medium`, `unknown`, or unspecified severity) on an unblocked 40-hex head increments
+  `streak`; same-head reruns, `low`-only rejects, `pending`, and `infra_error` do not increment
+  `streak`. A `pass` clears an active streak (retaining `blocked_heads_json` so same-head reruns do
+  not re-count) on an internal terminal PR clear (`pr_merged`, `pr_closed`, even on a blocked or
+  paused item), or on an unpaused item (`state != "paused"`) with an unblocked head when the source
+  matches `last_source`, or has no `:` sub-lens suffix and matches `last_source`'s aggregate family
+  prefix or `review_passed` (recording the caller's peer name when a registered session is
+  supplied); non-terminal passes never clear a `paused` item (`streak >= 3`, which requires
+  maintainer-authenticated `POST /v1/maintainer/fix-loop-release` or an internal terminal PR clear),
+  and sibling `family:lens` passes and unrelated-source passes are recorded without clearing. If a blocking `reject` subsequently arrives for the same
+  head that just cleared the streak via a non-terminal `pass`, the streak restores to
+  `prior_streak + 1` so parallel lens completion order cannot reset a rotating loop. `review_outcomes` keeps at most the latest
+  32 rows per `(repository, item_key)`, `blocked_heads_json` keeps at most 64 heads, and
+  `fix_loop_state` keeps at most 256 items globally (evicting oldest `streak=0` cleared items first,
+  then oldest unpaused active items at saturation, never evicting `paused` items, and refusing a
+  new item with `409` `fix_loop_full` when all 256 slots are `paused`).

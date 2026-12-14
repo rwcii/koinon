@@ -183,7 +183,7 @@ func TestProtocol(t *testing.T) {
 			}
 		}
 	}
-	if strings.Join(names, ",") != "peers,peer_status,send,inbox,ack,delivery,context_cycle_status,context_cycle_ready,context_cycle_pickup,context_cycle_orient,context_show,context_set,context_enable,context_threshold,context_model_threshold,monitor,library_list,library_read,library_state,library_decision,room_list,room_members,room_post,room_read,memory_status,memory_sync,memory_ack,memory_record,memory_recall,work_checkout,work_checkout_request,decision_create,decision_edit,decision_list,decision_get,decision_history,decision_pending,decision_ack,decision_close,decision_withdraw,decision_restore,work_create,work_get,work_list,work_propose,work_edit,work_start,work_update,work_release,work_finish,claim_renew,work_report,work_accept,work_reject" {
+	if strings.Join(names, ",") != "peers,peer_status,send,inbox,ack,delivery,context_cycle_status,context_cycle_ready,context_cycle_pickup,context_cycle_orient,context_show,context_set,context_enable,context_threshold,context_model_threshold,monitor,fix_loop,library_list,library_read,library_state,library_decision,room_list,room_members,room_post,room_read,memory_status,memory_sync,memory_ack,memory_record,memory_recall,work_checkout,work_checkout_request,decision_create,decision_edit,decision_list,decision_get,decision_history,decision_pending,decision_ack,decision_close,decision_withdraw,decision_restore,work_create,work_get,work_list,work_propose,work_edit,work_start,work_update,work_release,work_finish,claim_renew,work_report,work_accept,work_reject" {
 		t.Fatalf("tools: %v", names)
 	}
 	if reply := h.request("ping", nil); reply["result"] == nil {
@@ -883,5 +883,78 @@ func TestDaemonRestartOnAnotherPort(t *testing.T) {
 	h.s.c.Resolve = resolve
 	if reply, isError := h.tool("inbox", map[string]any{}, b); isError {
 		t.Fatalf("after the move: %v", reply)
+	}
+}
+
+func TestMCPFixLoopTool(t *testing.T) {
+	h := newHarness(t, "codex-mcp-client")
+	h.launch("codex")
+	meta := map[string]any{"threadId": "fix-loop-mcp"}
+	repo := filepath.Join(t.TempDir(), "mcp.git")
+	head := strings.Repeat("e", 40)
+
+	// Seed an active item via daemon HTTP record endpoint; MCP fix_loop is read-only.
+	addr := h.d.Addresses()[0]
+	secret, err := core.ClientSecret(h.root, addr)
+	if err != nil {
+		t.Fatalf("client secret: %v", err)
+	}
+	if _, err := core.Call(context.Background(), addr, secret, "/v1/fix-loop/record", core.FixLoopRecordRequest{
+		Repository:   repo,
+		ItemKey:      "feat/mcp-loop",
+		HeadSHA:      head,
+		Source:       "preflight:code",
+		Verdict:      "reject",
+		Severity:     "medium",
+		Summary:      strings.Repeat("x", 511) + "é",
+		TouchedFiles: []string{"a.go", "b.go"},
+	}); err != nil {
+		t.Fatalf("seed fix-loop record: %v", err)
+	}
+
+	reply, isError := h.tool("fix_loop", map[string]any{
+		"repository": repo,
+		"item_key":   "feat/mcp-loop",
+	}, meta)
+	if isError {
+		t.Fatalf("fix_loop item status: %v", reply)
+	}
+	statusObj, _ := reply["fix_loop"].(map[string]any)
+	item, _ := statusObj["item"].(map[string]any)
+	if item["streak"] != float64(1) {
+		t.Fatalf("item streak = %v, want 1 (reply=%v)", item["streak"], reply)
+	}
+
+	reply, isError = h.tool("fix_loop", map[string]any{
+		"repository": repo,
+	}, meta)
+	if isError {
+		t.Fatalf("fix_loop repo status: %v", reply)
+	}
+	statusObj, _ = reply["fix_loop"].(map[string]any)
+	items, _ := statusObj["items"].([]any)
+	if len(items) != 1 {
+		t.Fatalf("status items = %v, want 1 (reply=%v)", items, reply)
+	}
+
+	// Repoless session calling fix_loop with no arguments falls back to the active list.
+	reply, isError = h.tool("fix_loop", map[string]any{}, meta)
+	if isError {
+		t.Fatalf("fix_loop status (repoless session): %v", reply)
+	}
+	statusObj, _ = reply["fix_loop"].(map[string]any)
+	items, _ = statusObj["items"].([]any)
+	if len(items) != 1 {
+		t.Fatalf("repoless status items = %v, want 1 (reply=%v)", items, reply)
+	}
+
+	// Write fields like action=release must be rejected by the read-only MCP schema.
+	if _, isError = h.tool("fix_loop", map[string]any{
+		"action":     "release",
+		"repository": repo,
+		"item_key":   "feat/mcp-loop",
+		"reason":     "self-release attempt",
+	}, meta); !isError {
+		t.Fatal("fix_loop MCP accepted action=release, want error")
 	}
 }
