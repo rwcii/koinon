@@ -13,9 +13,9 @@ import (
 
 // fixLoopCommand manages deterministic daemon fix-loop tracking (#1043):
 //
-//	koinon fix-loop record --repo REPO --item ITEM --head SHA --source SRC --verdict pass|reject|pending|infra_error [--severity high|medium|low] [--summary TEXT] [--files F1,F2] [--as FAMILY:ID]
+//	koinon fix-loop record [--repo REPO] --item ITEM --head SHA --source SRC --verdict pass|reject|pending|infra_error [--severity high|medium|low] [--summary TEXT] [--files F1,F2] [--as FAMILY:ID]
 //	koinon fix-loop status [--repo REPO] [--item ITEM] [--as FAMILY:ID]
-//	koinon fix-loop release --repo REPO --item ITEM --reason TEXT --as FAMILY:ID
+//	koinon fix-loop release [--repo REPO] --item ITEM --reason TEXT [--as FAMILY:ID]
 func fixLoopCommand(ctx context.Context, args []string, out io.Writer) error {
 	path, payload, flags, err := parseFixLoopCommand(args, "")
 	if err != nil {
@@ -69,7 +69,7 @@ func parseFixLoopCommand(args []string, stateDefault string) (string, any, *flag
 	flags.SetOutput(io.Discard)
 	flags.String("state-dir", stateDefault, "private Go state directory")
 	addressFlag(flags)
-	as := flags.String("as", "", "calling session as FAMILY:ID (required for release)")
+	as := flags.String("as", "", "calling session as FAMILY:ID (derives --repo when omitted; records actor on release/clear)")
 	repo := flags.String("repo", "", "canonical absolute repository path (git common dir)")
 	item := flags.String("item", "", "item key (branch name, e.g. feat/1043-fix-loop-detection)")
 
@@ -91,9 +91,10 @@ func parseFixLoopCommand(args []string, stateDefault string) (string, any, *flag
 		if err != nil {
 			return "", nil, nil, err
 		}
-		if strings.TrimSpace(*repo) == "" || strings.TrimSpace(*item) == "" || strings.TrimSpace(*head) == "" ||
+		hasCaller := caller.Family != "" && caller.ID != ""
+		if (strings.TrimSpace(*repo) == "" && !hasCaller) || strings.TrimSpace(*item) == "" || strings.TrimSpace(*head) == "" ||
 			strings.TrimSpace(*source) == "" || strings.TrimSpace(*verdict) == "" {
-			return "", nil, nil, usageError{"invalid_request", "fix-loop record requires --repo, --item, --head, --source, and --verdict"}
+			return "", nil, nil, usageError{"invalid_request", "fix-loop record requires --repo (or --as FAMILY:ID), --item, --head, --source, and --verdict"}
 		}
 		var files []string
 		if strings.TrimSpace(*filesFlag) != "" {
@@ -126,8 +127,8 @@ func parseFixLoopCommand(args []string, stateDefault string) (string, any, *flag
 		if err != nil {
 			return "", nil, nil, err
 		}
-		if strings.TrimSpace(*item) != "" && strings.TrimSpace(*repo) == "" {
-			return "", nil, nil, usageError{"invalid_request", "fix-loop status --item requires --repo"}
+		if strings.TrimSpace(*item) != "" && strings.TrimSpace(*repo) == "" && (caller.Family == "" || caller.ID == "") {
+			return "", nil, nil, usageError{"invalid_request", "fix-loop status --item requires --repo or --as FAMILY:ID"}
 		}
 		return "/v1/fix-loop/status", core.FixLoopStatusRequest{
 			Caller:     caller,
@@ -147,11 +148,9 @@ func parseFixLoopCommand(args []string, stateDefault string) (string, any, *flag
 		if err != nil {
 			return "", nil, nil, err
 		}
-		if caller.Family == "" || caller.ID == "" {
-			return "", nil, nil, usageError{"invalid_request", "fix-loop release requires --as FAMILY:ID"}
-		}
-		if strings.TrimSpace(*repo) == "" || strings.TrimSpace(*item) == "" || strings.TrimSpace(*reason) == "" {
-			return "", nil, nil, usageError{"invalid_request", "fix-loop release requires --repo, --item, --reason, and --as FAMILY:ID"}
+		hasCaller := caller.Family != "" && caller.ID != ""
+		if (strings.TrimSpace(*repo) == "" && !hasCaller) || strings.TrimSpace(*item) == "" || strings.TrimSpace(*reason) == "" {
+			return "", nil, nil, usageError{"invalid_request", "fix-loop release requires --repo (or --as FAMILY:ID), --item, and --reason"}
 		}
 		return "/v1/fix-loop/release", core.FixLoopReleaseRequest{
 			Caller:     caller,

@@ -2,6 +2,9 @@ package core
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -34,7 +37,7 @@ func TestFixLoopSchema43Migration(t *testing.T) {
 		t.Fatalf("schema version = %d, want %d", version, schemaVersion)
 	}
 	item, err := upgraded.RecordReviewOutcome(context.Background(), FixLoopRecordRequest{
-		Repository: "/tmp/repo.git",
+		Repository: filepath.Join(t.TempDir(), "repo.git"),
 		ItemKey:    "feat/test",
 		HeadSHA:    strings.Repeat("a", 40),
 		Source:     "preflight:code",
@@ -170,32 +173,31 @@ func TestFixLoopCountingAndRelease(t *testing.T) {
 		t.Fatalf("release = %+v, want ok resolved_by=%s", rel, coordSess.Name)
 	}
 
-	// Author preflight pass between peer-review rejects must NOT reset the streak.
+	// Pass on an already-blocked head must NOT clear the streak.
 	if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
 		Repository: repo, ItemKey: "fix/1043-pass", HeadSHA: head1, Source: "peer-review", Verdict: "reject",
 	}); err != nil {
 		t.Fatalf("seed pass test: %v", err)
 	}
-	afterPreflightPass, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
-		Repository: repo, ItemKey: "fix/1043-pass", HeadSHA: head2, Source: "preflight", Verdict: "pass",
-	})
-	if err != nil || afterPreflightPass.Streak != 1 {
-		t.Fatalf("preflight pass must not clear peer-review streak: %+v err=%v", afterPreflightPass, err)
-	}
-	// Pass on an already-blocked head must NOT clear the streak.
 	stillBlocked, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
 		Caller: coord, Repository: repo, ItemKey: "fix/1043-pass", HeadSHA: head1, Source: "peer-review", Verdict: "pass",
 	})
 	if err != nil || stillBlocked.Streak != 1 {
 		t.Fatalf("pass on already-blocked head must not clear streak: %+v err=%v", stillBlocked, err)
 	}
-	// Anonymous pass on a clearing source while streak > 0 must be refused (ErrInvalid).
-	if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
-		Repository: repo, ItemKey: "fix/1043-pass", HeadSHA: headPass, Source: "peer-review", Verdict: "pass",
-	}); err != ErrInvalid {
-		t.Fatalf("anonymous clearing pass: got %v, want ErrInvalid", err)
+	// Any pass (including preflight, without a caller) on an unblocked head clears the streak.
+	afterPreflightPass, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository: repo, ItemKey: "fix/1043-pass", HeadSHA: head2, Source: "preflight", Verdict: "pass",
+	})
+	if err != nil || afterPreflightPass.Streak != 0 || afterPreflightPass.State != FixLoopStateOK || afterPreflightPass.ResolvedBy != "" {
+		t.Fatalf("preflight pass on unblocked head should clear streak with empty actor: %+v err=%v", afterPreflightPass, err)
 	}
-	// Registered caller recording peer-review pass on an unblocked head clears the streak and records actor.
+	// Registered caller recording a pass on an unblocked head clears the streak and records actor.
+	if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository: repo, ItemKey: "fix/1043-pass", HeadSHA: head3, Source: "peer-review", Verdict: "reject",
+	}); err != nil {
+		t.Fatalf("re-seed pass test: %v", err)
+	}
 	cleared, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
 		Caller: coord, Repository: repo, ItemKey: "fix/1043-pass", HeadSHA: headPass, Source: "peer-review", Verdict: "pass",
 	})
@@ -205,15 +207,28 @@ func TestFixLoopCountingAndRelease(t *testing.T) {
 	if cleared.Streak != 0 || cleared.State != FixLoopStateOK || cleared.ResolvedBy != coordSess.Name {
 		t.Fatalf("expected peer-review pass on new head to clear streak and record actor, got %+v", cleared)
 	}
+	// Anonymous release clears an existing row with empty resolved_by.
+	if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository: repo, ItemKey: "fix/1043-anon-rel", HeadSHA: head1, Source: "preflight", Verdict: "reject",
+	}); err != nil {
+		t.Fatalf("seed anon release: %v", err)
+	}
+	anonRel, err := s.ReleaseFixLoop(ctx, FixLoopReleaseRequest{
+		Repository: repo, ItemKey: "fix/1043-anon-rel", Reason: "manual release",
+	})
+	if err != nil || anonRel.State != FixLoopStateOK || anonRel.ResolvedBy != "" {
+		t.Fatalf("anonymous release = %+v err=%v, want ok with empty resolved_by", anonRel, err)
+	}
 }
 
 func TestFixLoopValidation(t *testing.T) {
 	parallelTest(t)
 	ctx := context.Background()
 	s, _ := testStore(t)
+	repo := filepath.Join(t.TempDir(), "repo.git")
 
 	if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
-		Repository: "/repo/.git", ItemKey: "item", HeadSHA: "not-a-sha", Source: "preflight", Verdict: "reject",
+		Repository: repo, ItemKey: "item", HeadSHA: "not-a-sha", Source: "preflight", Verdict: "reject",
 	}); err != ErrInvalid {
 		t.Fatalf("bad head sha: got %v, want ErrInvalid", err)
 	}
@@ -223,29 +238,24 @@ func TestFixLoopValidation(t *testing.T) {
 		t.Fatalf("non-absolute repository: got %v, want ErrInvalid", err)
 	}
 	if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
-		Repository: "/repo/.git", ItemKey: "item\ninjected", HeadSHA: strings.Repeat("a", 40), Source: "preflight", Verdict: "reject",
+		Repository: repo, ItemKey: "item\ninjected", HeadSHA: strings.Repeat("a", 40), Source: "preflight", Verdict: "reject",
 	}); err != ErrInvalid {
 		t.Fatalf("newline in item_key: got %v, want ErrInvalid", err)
 	}
 	if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
-		Repository: "/repo/.git", ItemKey: "item", HeadSHA: strings.Repeat("a", 40), Source: "preflight;rm", Verdict: "reject",
+		Repository: repo, ItemKey: "item", HeadSHA: strings.Repeat("a", 40), Source: "preflight;rm", Verdict: "reject",
 	}); err != ErrInvalid {
 		t.Fatalf("shell metachar in source: got %v, want ErrInvalid", err)
 	}
 	if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
-		Repository: "/repo/.git", ItemKey: "item", HeadSHA: strings.Repeat("a", 40), Source: "preflight", Verdict: "bogus",
+		Repository: repo, ItemKey: "item", HeadSHA: strings.Repeat("a", 40), Source: "preflight", Verdict: "bogus",
 	}); err != ErrInvalid {
 		t.Fatalf("bad verdict: got %v, want ErrInvalid", err)
 	}
 	if _, err := s.ReleaseFixLoop(ctx, FixLoopReleaseRequest{
-		Repository: "/repo/.git", ItemKey: "item", Reason: "no caller",
-	}); err != ErrInvalid {
-		t.Fatalf("anonymous release: got %v, want ErrInvalid", err)
-	}
-	if _, err := s.ReleaseFixLoop(ctx, FixLoopReleaseRequest{
-		Caller: Key{Family: "agy", ID: "unknown-session"}, Repository: "/repo/.git", ItemKey: "item", Reason: "unregistered caller",
+		Repository: repo, ItemKey: "missing-item", Reason: "no row",
 	}); err != ErrMissing {
-		t.Fatalf("unregistered caller release: got %v, want ErrMissing", err)
+		t.Fatalf("release missing row: got %v, want ErrMissing", err)
 	}
 }
 
@@ -311,21 +321,170 @@ func TestFixLoopOutcomesPrunedToBound(t *testing.T) {
 	s, _ := testStore(t)
 	now := time.Date(2026, 12, 12, 8, 40, 0, 0, time.UTC)
 	s.now = func() time.Time { return now }
+	repo := filepath.Join(t.TempDir(), "prune.git")
 
 	h := strings.Repeat("f", 40)
 	for i := 0; i < fixLoopMaxOutcomesPerItem+10; i++ {
 		if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
-			Repository: "/repo/prune/.git", ItemKey: "feat/prune", HeadSHA: h, Source: "preflight", Verdict: "pass",
+			Repository: repo, ItemKey: "feat/prune", HeadSHA: h, Source: "preflight", Verdict: "pass",
 		}); err != nil {
 			t.Fatalf("record %d: %v", i, err)
 		}
 	}
 	var count int
 	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM review_outcomes WHERE repository=? AND item_key=?`,
-		"/repo/prune/.git", "feat/prune").Scan(&count); err != nil {
+		repo, "feat/prune").Scan(&count); err != nil {
 		t.Fatal(err)
 	}
 	if count != fixLoopMaxOutcomesPerItem {
 		t.Fatalf("review_outcomes count = %d, want %d", count, fixLoopMaxOutcomesPerItem)
+	}
+}
+
+func TestFixLoopStorageBounds(t *testing.T) {
+	parallelTest(t)
+	ctx := context.Background()
+	s, _ := testStore(t)
+	now := time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC)
+	s.now = func() time.Time { return now }
+	repo := filepath.Join(t.TempDir(), "bounds.git")
+
+	// 1. Blocked heads per item is bounded to fixLoopMaxBlockedHeads while streak stays monotonic.
+	var last FixLoopItem
+	for i := 0; i < fixLoopMaxBlockedHeads+5; i++ {
+		head := fmt.Sprintf("%040x", i+1)
+		var err error
+		last, err = s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+			Repository: repo, ItemKey: "feat/many-heads", HeadSHA: head, Source: "preflight", Verdict: "reject",
+		})
+		if err != nil {
+			t.Fatalf("blocked head %d: %v", i, err)
+		}
+	}
+	if last.Streak != fixLoopMaxBlockedHeads+5 {
+		t.Fatalf("streak = %d, want %d", last.Streak, fixLoopMaxBlockedHeads+5)
+	}
+	if len(last.BlockedHeads) != fixLoopMaxBlockedHeads {
+		t.Fatalf("blocked_heads len = %d, want %d", len(last.BlockedHeads), fixLoopMaxBlockedHeads)
+	}
+
+	// 2. Global fix_loop_state rows are bounded to fixLoopMaxItems, evicting ok items first
+	// along with their review_outcomes rows.
+	head := strings.Repeat("b", 40)
+	for i := 0; i < fixLoopMaxItems+10; i++ {
+		now = now.Add(time.Second)
+		if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+			Repository: repo, ItemKey: fmt.Sprintf("item-%d", i), HeadSHA: head, Source: "preflight", Verdict: "pass",
+		}); err != nil {
+			t.Fatalf("item %d: %v", i, err)
+		}
+	}
+	var stateCount int
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM fix_loop_state`).Scan(&stateCount); err != nil {
+		t.Fatal(err)
+	}
+	if stateCount != fixLoopMaxItems {
+		t.Fatalf("fix_loop_state count = %d, want %d", stateCount, fixLoopMaxItems)
+	}
+	var orphaned int
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM review_outcomes WHERE item_key='item-0'`).Scan(&orphaned); err != nil {
+		t.Fatal(err)
+	}
+	if orphaned != 0 {
+		t.Fatalf("evicted item-0 still has %d review_outcomes rows", orphaned)
+	}
+	// Active paused item feat/many-heads must survive ok-item eviction.
+	st, err := s.FixLoopStatus(ctx, FixLoopStatusRequest{Repository: repo, ItemKey: "feat/many-heads"})
+	if err != nil || st.Item == nil || !st.Item.Paused {
+		t.Fatalf("active paused item should survive ok-item eviction: %+v err=%v", st.Item, err)
+	}
+}
+
+func TestFixLoopStatusScopesToCallerRepo(t *testing.T) {
+	parallelTest(t)
+	ctx := context.Background()
+	s, _ := testStore(t)
+	repoA := testRepo(t)
+	repoB := filepath.Join(t.TempDir(), "other.git")
+	sessA := registerLaunchCohort(t, s, "agy", "scope-a", 1, repoA)[0]
+	callerA := Key{Family: sessA.Family, ID: sessA.ID}
+	head := strings.Repeat("c", 40)
+
+	if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository: sessA.Repository, ItemKey: "feat/a", HeadSHA: head, Source: "preflight", Verdict: "reject",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository: repoB, ItemKey: "feat/b", HeadSHA: head, Source: "preflight", Verdict: "reject",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	st, err := s.FixLoopStatus(ctx, FixLoopStatusRequest{Caller: callerA})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(st.Items) != 1 || st.Items[0].ItemKey != "feat/a" {
+		t.Fatalf("status with caller and no repo = %+v, want only feat/a", st.Items)
+	}
+}
+
+func TestFixLoopHTTPRoutes(t *testing.T) {
+	parallelTest(t)
+	ctx := context.Background()
+	root := filepath.Join(t.TempDir(), "state")
+	d, err := Start(Config{StateDir: root, Listen: []string{"127.0.0.1:0"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { d.Close() })
+	addr := d.Addresses()[0]
+	secret, err := ClientSecret(root, addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo := filepath.Join(t.TempDir(), "http.git")
+	head := strings.Repeat("d", 40)
+
+	raw, err := Call(ctx, addr, secret, "/v1/fix-loop/record", FixLoopRecordRequest{
+		Repository: repo, ItemKey: "feat/http", HeadSHA: head, Source: "preflight", Verdict: "reject", Severity: "high",
+	})
+	if err != nil {
+		t.Fatalf("POST /v1/fix-loop/record: %v", err)
+	}
+	var recResp struct {
+		OK      bool        `json:"ok"`
+		FixLoop FixLoopItem `json:"fix_loop"`
+	}
+	if err := json.Unmarshal(raw, &recResp); err != nil || !recResp.OK || recResp.FixLoop.Streak != 1 {
+		t.Fatalf("record response = %s err=%v", raw, err)
+	}
+
+	raw, err = Call(ctx, addr, secret, "/v1/fix-loop/status", FixLoopStatusRequest{
+		Repository: repo, ItemKey: "feat/http",
+	})
+	if err != nil {
+		t.Fatalf("POST /v1/fix-loop/status: %v", err)
+	}
+	var stResp struct {
+		OK      bool                `json:"ok"`
+		FixLoop FixLoopStatusResult `json:"fix_loop"`
+	}
+	if err := json.Unmarshal(raw, &stResp); err != nil || !stResp.OK || stResp.FixLoop.Item == nil || stResp.FixLoop.Item.Streak != 1 {
+		t.Fatalf("status response = %s err=%v", raw, err)
+	}
+
+	raw, err = Call(ctx, addr, secret, "/v1/fix-loop/release", FixLoopReleaseRequest{
+		Repository: repo, ItemKey: "feat/http", Reason: "http release",
+	})
+	if err != nil {
+		t.Fatalf("POST /v1/fix-loop/release: %v", err)
+	}
+	var relResp struct {
+		OK      bool        `json:"ok"`
+		FixLoop FixLoopItem `json:"fix_loop"`
+	}
+	if err := json.Unmarshal(raw, &relResp); err != nil || !relResp.OK || relResp.FixLoop.State != FixLoopStateOK {
+		t.Fatalf("release response = %s err=%v", raw, err)
 	}
 }

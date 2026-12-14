@@ -59,7 +59,7 @@ var toolList = []map[string]any{
 		"inputSchema": object(map[string]any{"peer": text, "threshold": map[string]any{"type": "integer", "minimum": 0, "maximum": 100}}, "threshold")},
 	{"name": "context_model_threshold", "description": "Set a model's context threshold, 1 to 100, or 0 to use the family threshold. Precedence is session, then model, then family.",
 		"inputSchema": object(map[string]any{"model": text, "threshold": map[string]any{"type": "integer", "minimum": 0, "maximum": 100}}, "model", "threshold")},
-	{"name": "monitor", "description": "Manage push monitors (team alerts or GitHub PR/CI). Team start takes optional members, kinds (permission_prompt, limit_or_model_dialog, unsent_input, unchanged_output, member_idle, context_limit), and member_kinds; PR start takes repo, pr, optional kinds (pr_state, pr_checks, pr_checks_settled, pr_error). reset replaces an unreadable row. Active team (same repo) and pr monitors carry over on managed pickup.",
+	{"name": "monitor", "description": "Manage push-monitor subscriptions (team pane/idle/context alerts or GitHub PR/CI checks). Team start takes members (participant addresses or peer names across repos; omit for launch cohort), optional kinds (team: permission_prompt, limit_or_model_dialog, unsent_input, unchanged_output, member_idle, context_limit; pr: pr_state, pr_checks, pr_checks_settled, pr_error), and optional member_kinds overrides per member. Per subscriber and member, member_idle alerts and reminders for an open permission_prompt are sent at most once per 5 minutes. reset replaces an unreadable monitor.subscriptions.v1 row with an empty row. Active subscriptions (team: same repository) carry over on managed pickup.",
 		"inputSchema": object(map[string]any{
 			"action":       map[string]any{"type": "string", "enum": []string{"start", "stop", "list", "reset"}},
 			"kind":         map[string]any{"type": "string", "enum": []string{"team", "pr"}},
@@ -118,7 +118,7 @@ var (
 	// retryDeadline is the deadline that goes with key: fixed before the first call and sent
 	// again unchanged on each retry (#534).
 	retryDeadline = map[string]any{"type": "number", "description": "Unix time in seconds. Set it once, at most 86400 s ahead, and send that same value on each retry."}
-	consumerField = map[string]any{"type": "string", "description": "Cursor name. Default is participant:<address> for its holder, otherwise this peer name."}
+	consumerField = map[string]any{"type": "string", "description": "Cursor name (default: participant:<address> if held, else this peer name)."}
 )
 
 // memoryArgs are the arguments each memory tool accepts besides consumer.

@@ -63,8 +63,8 @@ var decisionReferenceSchema = map[string]any{"type": "string", "pattern": "^[A-Z
 // which wins and which a rename never changes.
 var (
 	decisionRemoteReferenceSchema = map[string]any{"type": "string", "pattern": "^[A-Za-z0-9-]{1,32}(@[a-z0-9.-]{1,253})?$"}
-	decisionComputerSchema        = map[string]any{"type": "string", "pattern": "^[a-z0-9.-]{1,253}$", "description": "A paired computer's name, as the decision notice names it."}
-	decisionPairSchema            = map[string]any{"type": "string", "pattern": "^[0-9a-f]{32}$", "description": "A paired computer's pair ID, as the decision notice names it; it wins over computer."}
+	decisionComputerSchema        = map[string]any{"type": "string", "pattern": "^[a-z0-9.-]{1,253}$", "description": "Paired computer name from the decision notice."}
+	decisionPairSchema            = map[string]any{"type": "string", "pattern": "^[0-9a-f]{32}$", "description": "Paired computer pair ID from the decision notice (wins over computer)."}
 )
 
 func decisionSchema(extra map[string]any, required ...string) map[string]any {

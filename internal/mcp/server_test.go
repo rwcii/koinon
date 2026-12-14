@@ -885,3 +885,55 @@ func TestDaemonRestartOnAnotherPort(t *testing.T) {
 		t.Fatalf("after the move: %v", reply)
 	}
 }
+
+func TestMCPFixLoopTool(t *testing.T) {
+	h := newHarness(t, "codex-mcp-client")
+	h.launch("codex")
+	meta := map[string]any{"threadId": "fix-loop-mcp"}
+	repo := filepath.Join(t.TempDir(), "mcp.git")
+	head := strings.Repeat("e", 40)
+
+	reply, isError := h.tool("fix_loop", map[string]any{
+		"action":     "record",
+		"repository": repo,
+		"item_key":   "feat/mcp-loop",
+		"head_sha":   head,
+		"source":     "preflight:code",
+		"verdict":    "reject",
+		"severity":   "medium",
+	}, meta)
+	if isError {
+		t.Fatalf("fix_loop record: %v", reply)
+	}
+	item, _ := reply["fix_loop"].(map[string]any)
+	if item["streak"] != float64(1) {
+		t.Fatalf("record streak = %v, want 1 (reply=%v)", item["streak"], reply)
+	}
+
+	reply, isError = h.tool("fix_loop", map[string]any{
+		"action":     "status",
+		"repository": repo,
+	}, meta)
+	if isError {
+		t.Fatalf("fix_loop status: %v", reply)
+	}
+	statusObj, _ := reply["fix_loop"].(map[string]any)
+	items, _ := statusObj["items"].([]any)
+	if len(items) != 1 {
+		t.Fatalf("status items = %v, want 1 (reply=%v)", items, reply)
+	}
+
+	reply, isError = h.tool("fix_loop", map[string]any{
+		"action":     "release",
+		"repository": repo,
+		"item_key":   "feat/mcp-loop",
+		"reason":     "resolved via mcp",
+	}, meta)
+	if isError {
+		t.Fatalf("fix_loop release: %v", reply)
+	}
+	item, _ = reply["fix_loop"].(map[string]any)
+	if item["state"] != "ok" || item["resolved_by"] == "" {
+		t.Fatalf("release item = %v, want ok with resolved_by", item)
+	}
+}

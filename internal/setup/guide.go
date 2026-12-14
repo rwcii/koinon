@@ -45,6 +45,7 @@ your messages to other agents, also to another session of your own family, throu
   origin.
 - monitor: start, stop, or list this session's push-monitor subscriptions for team alerts and
   GitHub PR/CI checks. Read koinon guide --agent FAMILY --section monitors.
+- fix_loop: record review outcomes, inspect fix-loop status, or release a round-3 pause (#1043).
 - library_list, library_read: list the installed skill/setup catalog and read an item by
   item_id. Page list with next_after; content comes from the installed binary.
 - library_state: inspect selected catalog items in verified machine or project scope;

@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -30,6 +29,8 @@ const (
 	fixLoopMaxFileBytes       = 256
 	fixLoopMaxOutcomesList    = 50
 	fixLoopMaxOutcomesPerItem = 64
+	fixLoopMaxBlockedHeads    = 64
+	fixLoopMaxItems           = 512
 )
 
 // FixLoopRecordRequest records one structured review outcome for a repository item (#1043).
@@ -239,18 +240,6 @@ func isTerminalPRClearSource(source string) bool {
 	}
 }
 
-// isReviewClearSource returns true for independent review or terminal PR sources whose pass
-// clears an active fix-loop streak on an unblocked head. Author preflight passes do not clear
-// review streaks so peer-review/refusal-review loops still reach round 2 and round 3.
-func isReviewClearSource(source string) bool {
-	switch strings.ToLower(strings.TrimSpace(source)) {
-	case "peer-review", "refusal-review", "review_passed", "pr_merged", "pr_closed":
-		return true
-	default:
-		return false
-	}
-}
-
 func intersectSortedStrings(a, b []string) []string {
 	if len(a) == 0 || len(b) == 0 {
 		return nil
@@ -414,19 +403,11 @@ func (s *Store) RecordReviewOutcome(ctx context.Context, req FixLoopRecordReques
 	}
 
 	isBlocking := verdict == "reject" && severity != "low"
-	// Only an independent review pass on an unblocked head, or a terminal PR merge/close pass,
-	// clears an active streak, and clearing requires a registered caller.
-	shouldClear := verdict == "pass" && isReviewClearSource(source) && (isTerminalPRClearSource(source) || !slices.Contains(blockedHeads, head))
+	shouldClear := verdict == "pass" && (isTerminalPRClearSource(source) || !slices.Contains(blockedHeads, head))
 
 	if shouldClear {
 		if streak > 0 || state != FixLoopStateOK {
-			if req.Caller.Family == "" || req.Caller.ID == "" {
-				return FixLoopItem{}, ErrInvalid
-			}
-			actor, ok := lookupFixLoopActorTx(ctx, tx, req.Caller)
-			if !ok {
-				return FixLoopItem{}, ErrMissing
-			}
+			actor, _ := lookupFixLoopActorTx(ctx, tx, req.Caller)
 			resolvedBy = actor
 			resolvedReason = "cleared on pass: " + source
 			resolvedAt = nowMs
@@ -444,7 +425,10 @@ func (s *Store) RecordReviewOutcome(ctx context.Context, req FixLoopRecordReques
 		pauseAlertedStreak = 0
 	} else if isBlocking && !slices.Contains(blockedHeads, head) {
 		blockedHeads = append(blockedHeads, head)
-		streak = len(blockedHeads)
+		if len(blockedHeads) > fixLoopMaxBlockedHeads {
+			blockedHeads = blockedHeads[len(blockedHeads)-fixLoopMaxBlockedHeads:]
+		}
+		streak++
 		if streak >= 2 {
 			repeatedFiles = intersectSortedStrings(prevTouched, files)
 		} else {
@@ -490,6 +474,10 @@ func (s *Store) RecordReviewOutcome(ctx context.Context, req FixLoopRecordReques
 		return FixLoopItem{}, tx.fail(err)
 	}
 
+	if err := pruneFixLoopItemsTx(ctx, tx, repo, itemKey); err != nil {
+		return FixLoopItem{}, tx.fail(err)
+	}
+
 	outcomes, err := loadFixLoopOutcomesTx(ctx, tx, repo, itemKey)
 	if err != nil {
 		return FixLoopItem{}, tx.fail(err)
@@ -522,7 +510,7 @@ func (s *Store) FixLoopStatus(ctx context.Context, req FixLoopStatusRequest) (Fi
 			return FixLoopStatusResult{}, err
 		}
 	}
-	if itemKey != "" && repo == "" {
+	if repo == "" && (itemKey != "" || (req.Caller.Family != "" && req.Caller.ID != "")) {
 		var err error
 		repo, err = s.resolveFixLoopRepo(ctx, "", req.Caller)
 		if err != nil {
@@ -595,8 +583,7 @@ func (s *Store) FixLoopStatus(ctx context.Context, req FixLoopStatusRequest) (Fi
 	return FixLoopStatusResult{Items: items}, nil
 }
 
-// ReleaseFixLoop clears a fix-loop streak after maintainer decision or recorded coordinator resolution.
-// Requires a registered calling session so every release records a verified actor.
+// ReleaseFixLoop clears a fix-loop streak with a recorded reason.
 func (s *Store) ReleaseFixLoop(ctx context.Context, req FixLoopReleaseRequest) (FixLoopItem, error) {
 	repo, err := s.resolveFixLoopRepo(ctx, req.Repository, req.Caller)
 	if err != nil {
@@ -610,9 +597,6 @@ func (s *Store) ReleaseFixLoop(ctx context.Context, req FixLoopReleaseRequest) (
 	if err != nil || reason == "" {
 		return FixLoopItem{}, ErrInvalid
 	}
-	if req.Caller.Family == "" || req.Caller.ID == "" {
-		return FixLoopItem{}, ErrInvalid
-	}
 
 	nowMs := s.now().UnixMilli()
 	tx, err := s.begin(ctx, ordinary)
@@ -621,10 +605,7 @@ func (s *Store) ReleaseFixLoop(ctx context.Context, req FixLoopReleaseRequest) (
 	}
 	defer tx.Rollback()
 
-	actor, ok := lookupFixLoopActorTx(ctx, tx, req.Caller)
-	if !ok {
-		return FixLoopItem{}, ErrMissing
-	}
+	actor, _ := lookupFixLoopActorTx(ctx, tx, req.Caller)
 
 	res, err := tx.ExecContext(ctx, `UPDATE fix_loop_state SET
 		streak=0,
@@ -666,51 +647,52 @@ func (s *Store) ReleaseFixLoop(ctx context.Context, req FixLoopReleaseRequest) (
 	}, nil
 }
 
-// clearFixLoopsForPRTerminal records pr_merged or pr_closed for active fix-loop rows
-// matching a watched PR that just merged or closed (#1043).
-func (s *Store) clearFixLoopsForPRTerminal(ctx context.Context, caller Key, githubRepo string, pr int, headRef, headSHA string, merged bool) {
-	if !validFixLoopHead(strings.ToLower(strings.TrimSpace(headSHA))) {
-		return
+// pruneFixLoopItemsTx bounds total fix_loop_state rows and cascades deletion to review_outcomes,
+// evicting oldest cleared ("ok") items first, then oldest active items, never evicting the current key.
+func pruneFixLoopItemsTx(ctx context.Context, tx interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+	ExecContext(context.Context, string, ...any) (sql.Result, error)
+}, keepRepo, keepItem string) error {
+	var total int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM fix_loop_state`).Scan(&total); err != nil {
+		return err
 	}
-	repo, err := s.resolveFixLoopRepo(ctx, "", caller)
-	if err != nil || repo == "" {
-		return
+	excess := total - fixLoopMaxItems
+	if excess <= 0 {
+		return nil
 	}
-	candidates := make([]string, 0, 3)
-	if tok, err := cleanFixLoopToken(headRef, fixLoopMaxItemBytes); err == nil {
-		candidates = append(candidates, tok)
+	rows, err := tx.QueryContext(ctx, `SELECT repository, item_key FROM fix_loop_state
+		WHERE NOT (repository=? AND item_key=?)
+		ORDER BY CASE WHEN state='ok' THEN 0 ELSE 1 END ASC, updated_at ASC
+		LIMIT ?`, keepRepo, keepItem, excess)
+	if err != nil {
+		return err
 	}
-	if tok, err := cleanFixLoopToken(fmt.Sprintf("pr:%s#%d", githubRepo, pr), fixLoopMaxItemBytes); err == nil {
-		candidates = append(candidates, tok)
-	}
-	if tok, err := cleanFixLoopToken(fmt.Sprintf("#%d", pr), fixLoopMaxItemBytes); err == nil {
-		candidates = append(candidates, tok)
-	}
-	if len(candidates) == 0 {
-		return
-	}
-	source := "pr_closed"
-	if merged {
-		source = "pr_merged"
-	}
-	for _, itemKey := range candidates {
-		var streak int
-		var state string
-		err := s.db.QueryRowContext(ctx, `SELECT streak, state FROM fix_loop_state WHERE repository=? AND item_key=?`,
-			repo, itemKey).Scan(&streak, &state)
-		if err != nil || (streak == 0 && state == FixLoopStateOK) {
-			continue
+	type pair struct{ repo, item string }
+	var evict []pair
+	for rows.Next() {
+		var p pair
+		if err := rows.Scan(&p.repo, &p.item); err != nil {
+			rows.Close()
+			return err
 		}
-		_, _ = s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
-			Caller:     caller,
-			Repository: repo,
-			ItemKey:    itemKey,
-			HeadSHA:    headSHA,
-			Source:     source,
-			Verdict:    "pass",
-			Summary:    fmt.Sprintf("%s %s#%d", source, githubRepo, pr),
-		})
+		evict = append(evict, p)
 	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return err
+	}
+	rows.Close()
+	for _, p := range evict {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM review_outcomes WHERE repository=? AND item_key=?`, p.repo, p.item); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM fix_loop_state WHERE repository=? AND item_key=?`, p.repo, p.item); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func loadFixLoopItemTx(ctx context.Context, tx *sql.Tx, nowMs int64, repo, itemKey string) (FixLoopItem, bool, error) {

@@ -1598,8 +1598,10 @@ Schema 44 (#1043) adds `review_outcomes` (`id`, `repository`, `item_key`, `head_
 `repeated_files_json`, `first_review_at`, `updated_at`, `state`, `warn_alerted_streak`,
 `pause_alerted_streak`, `resolved_by`, `resolved_reason`, `resolved_at`) for deterministic
 fix-loop tracking. Existing databases migrate cleanly with both tables empty. Each
-`(repository, item_key)` keeps at most the latest 64 rows in `review_outcomes`. A schema 43
-binary refuses the upgraded store.
+`(repository, item_key)` keeps at most the latest 64 rows in `review_outcomes` and at most
+64 blocked heads in `blocked_heads_json`; `fix_loop_state` keeps at most 512 items globally
+(pruning oldest cleared `ok` items first, then oldest active items, along with their
+`review_outcomes` rows). A schema 43 binary refuses the upgraded store.
 
 Schema 43 (#955) adds `changes TEXT NOT NULL DEFAULT ''`, `review_by TEXT NOT NULL DEFAULT ''`,
 `review_revision INTEGER NOT NULL DEFAULT 0` and `review_result TEXT NOT NULL DEFAULT ''` to
@@ -4474,10 +4476,13 @@ unavailable. Private diagnostics exclude raw credentials and message bodies.
   session when omitted; single-line identifier `item_key` and `source`, 40-hex `head_sha`,
   `verdict` in `pass|reject|pending|infra_error`, optional `severity` in `high|medium|low`,
   `summary`, `touched_files`), inspect streak state (`ok`, `warn` at round 2, `paused` at round 3+)
-  and recent outcomes, or explicitly release a paused/warned item with a registered caller and
-  reason (`404` when no row exists). Only a blocking `reject` (`high`, `medium`, or unspecified
+  and recent outcomes (when `repository` is omitted and a calling session is present, `status`
+  scopes to that session's repository), or explicitly release a paused/warned item with a
+  reason (`404` when no row exists; `400` on invalid input; records the caller's peer name when
+  a registered session is supplied). Only a blocking `reject` (`high`, `medium`, or unspecified
   severity) on an unblocked 40-hex head increments `streak`; same-head reruns, `low`-only rejects,
-  `pending`, and `infra_error` do not increment `streak`. A `pass` clears an active streak only
-  with a registered caller for an independent review source (`peer-review`, `refusal-review`,
-  `review_passed`) on an unblocked head, or a terminal PR source (`pr_merged`, `pr_closed`).
-  `review_outcomes` keeps at most the latest 64 rows per `(repository, item_key)`.
+  `pending`, and `infra_error` do not increment `streak`. Any `pass` on an unblocked head, or a
+  terminal PR source (`pr_merged`, `pr_closed`), clears an active streak (recording the caller's
+  peer name when a registered session is supplied). `review_outcomes` keeps at most the latest 64
+  rows per `(repository, item_key)`, `blocked_heads_json` keeps at most 64 heads, and
+  `fix_loop_state` keeps at most 512 items globally.

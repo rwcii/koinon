@@ -37,7 +37,7 @@ its own worktree.
 The maintainer approved the driver and observer split, the detached scratch copy for
 observers (#795), the 2026-11-01 steps against swapping roles with an accepted blocker
 or an unfinished fix or check, the built artifact checks and checkpoint evidence (#855), the pair quality report
-at sprint closeout (#858), and programmatic daemon fix-loop detection with a round-3 stop (#1043).
+at sprint closeout (#858), and programmatic daemon fix-loop detection with a round-3 stop (#1043; PR 1 ships tracking, API, CLI, and MCP; PR 2 ships the round-3 stop hook, alerts, and dashboard badges).
 The other practices shipped in the shared skills without a recorded maintainer decision.
 This record remains a draft.
 
@@ -508,7 +508,7 @@ writes to", and in PR #207 (merge commit 10ea1e4) for "in an isolated worktree" 
 
 ### Decision
 
-- **Status:** In force.
+- **Status:** In force for PR 1 scope (schema 44 tracking, `/v1/fix-loop/*` API, `koinon fix-loop` CLI, and `fix_loop` MCP tool); round-3 preflight stop hook, push alerts, and dashboard badges land in `#1043` PR 2.
 - **Decided by:** Robert Capps.
 - **Date:** 2026-12-12 07:10:36 UTC (decision board `"approved"` on the `#1043` recommendation, confirming the 2026-12-12 terminal `"approved"` on issue `#1043`).
 - **Context:** Repeated preflight and peer-review rejections on an item could burn unbounded rounds across context cycles before a coordinator or maintainer noticed. The options considered on `#1043` were relying on prompt-only LLM self-policing or tracking structured review outcomes deterministically in the Koinon daemon with zero LLM detection.
@@ -520,8 +520,8 @@ writes to", and in PR #207 (merge commit 10ea1e4) for "in an isolated worktree" 
   > 4. Record the counting, pause, and resume rules in WDR 003 and PDR 002, and update `PROTOCOL.md`, `docs/USAGE.md`, `CHANGELOG.md`, and the `preflight`, `ship`, and `coordinate` skills.
   (Shipped in two focused PRs per WDR 007: PR 1 adds schema 44, core daemon state/counting, `/v1/fix-loop/*` routes, `koinon fix-loop` CLI, and `fix_loop` MCP tool; PR 2 adds push alerts, Attention/Teams badges, `scripts/preflight-run.sh` hook, and skills.)
 - **Agents' design (`#1043`, PR 1):**
-  1. *Storage & keys:* Schema 44 adds `review_outcomes` (pruned to the latest 64 rows per item) and `fix_loop_state` keyed by `(repository, item_key)`, where `repository` is canonicalized via `git rev-parse --git-common-dir` / `EvalSymlinks` when on disk (or derived from the calling session when omitted) and `item_key` is a single-line identifier.
-  2. *Blocking & clearing rules:* A `reject` with severity `high`, `medium`, or unspecified counts as blocking on an unblocked 40-hex `head_sha`. A `pass` clears an active streak for an independent review source (`peer-review`, `refusal-review`, `review_passed`—never `preflight`) on an unblocked head, or for a terminal PR source (`pr_merged`, `pr_closed`), and requires a registered calling session (`lookupFixLoopActorTx`), recording its peer name and reason. `POST /v1/fix-loop/release` likewise requires a registered calling session (`--as FAMILY:ID` or MCP session identity), returns not-found if no row exists, and records the peer name and reason; the daemon enforces verified session identity and audit trail rather than a role-based ACL so solo drivers with maintainer approval can still release.
+  1. *Storage & bounds:* Schema 44 adds `review_outcomes` (pruned to the latest 64 rows per item) and `fix_loop_state` (capped at 512 items globally, evicting oldest cleared `ok` items first along with their outcomes, and capping `blocked_heads_json` at 64 heads per item) keyed by `(repository, item_key)`, where `repository` is canonicalized via `git rev-parse --git-common-dir` / `EvalSymlinks` when on disk (or derived from the calling session when omitted) and `item_key` is a single-line identifier.
+  2. *Blocking & clearing rules:* A `reject` with severity `high`, `medium`, or unspecified counts as blocking on an unblocked 40-hex `head_sha`. Any `pass` on an unblocked head, or a terminal PR source (`pr_merged`, `pr_closed`), clears an active streak; `POST /v1/fix-loop/release` clears an existing row with a required `reason` (`404` when absent). When a registered calling session is supplied (`--as FAMILY:ID` or MCP session identity), `resolved_by` records its peer name; otherwise `resolved_by` stays empty.
 - **Reason and scope:** Deterministic daemon tracking catches fix loops without burning model tokens or losing streak state across context cycles. Scope of PR 1 is Koinon's daemon SQLite store (schema 44), `/v1/fix-loop/*` API, `koinon fix-loop` CLI, and `fix_loop` MCP tool.
 
 ### Alternatives Considered
@@ -529,12 +529,10 @@ writes to", and in PR #207 (merge commit 10ea1e4) for "in an isolated worktree" 
 | Option | Description | Why Not Chosen |
 | --- | --- | --- |
 | Prompt-only LLM self-detection | Ask agents to count their own fix rounds in prose | Streak state is lost across context cycles and agents rationalize rotating findings as unrelated issues |
-| Anonymous local release / env-var skip | Allow unauthenticated release or `KOINON_FIX_LOOP_SKIP` | Allows bypassing the round-3 stop without a recorded actor or reason |
 
 ### Rationale
 
 1. Counting distinct advanced heads in SQLite survives context cycles, base backmerges, and rotating finding IDs.
-2. Requiring a registered caller on `release` and clearing passes ensures every cleared streak records who authorized it and why.
 
 ---
 
