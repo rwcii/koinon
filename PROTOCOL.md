@@ -4476,16 +4476,18 @@ unavailable. Private diagnostics exclude raw credentials and message bodies.
 - `POST /v1/fix-loop/record`, `POST /v1/fix-loop/status`, `POST /v1/fix-loop/release` (MCP tool
   `fix_loop`, CLI `koinon fix-loop record|status|release`; schema 44: `review_outcomes` and
   `fix_loop_state`; `#1043`, WDR 003 Decision 6): record structured review outcomes (`repository`
-  canonicalized to the absolute git-common-dir path when on disk, or derived from the calling
-  session when omitted; single-line identifier `item_key` and `source`, 40-hex `head_sha`,
-  `verdict` in `pass|reject|pending|infra_error`, optional `severity` in `high|medium|low|unknown`,
-  `summary` truncated to 512 bytes, `touched_files` bounded to 32 paths <= 256 bytes and 4096 bytes
-  encoded without rejecting oversize lists), inspect streak state (`ok`, `warn` at round 2, `paused`
-  at round 3+) and recent outcomes (when `repository` is omitted and a calling session has a
-  registered repository, `status` scopes to that repository; sessions without a repository fall back
-  to the active list), or explicitly release an existing item with a reason (`404` when no row
-  exists; `400` on invalid input; retains `blocked_heads_json` so same-head reruns do not re-count;
-  records the caller's peer name when a registered session is supplied). Only a blocking `reject`
+  <= 512 bytes, canonicalized to the absolute git-common-dir path when on disk, or derived from the
+  calling session when omitted; non-empty single-line `item_key` <= 256 bytes and `source` <= 128
+  bytes without whitespace or control/format characters, 40-hex `head_sha`, `verdict` in
+  `pass|reject|pending|infra_error`, optional `severity` in `high|medium|low|unknown`, `summary`
+  truncated to 512 bytes, `touched_files` bounded to 32 paths <= 256 bytes and 4096 bytes encoded
+  without rejecting oversize lists), inspect streak state (`ok`, `warn` at round 2, `paused` at
+  round 3+) and recent outcomes (listing at most 50 active items when `item_key` is omitted; when
+  `repository` is omitted and a calling session has a registered repository, `status` scopes to that
+  repository; sessions without a repository fall back to the active list), or explicitly release an
+  existing item with a non-empty `reason` <= 512 bytes without control/format characters (`404` when
+  no row exists; `400` on invalid input; retains `blocked_heads_json` so same-head reruns do not
+  re-count; records the caller's peer name when a registered session is supplied). Only a blocking `reject`
   (`high`, `medium`, `unknown`, or unspecified severity) on an unblocked 40-hex head increments
   `streak`; same-head reruns, `low`-only rejects, `pending`, and `infra_error` do not increment
   `streak`. A `pass` clears an active streak only on a terminal PR source (`pr_merged`, `pr_closed`,
