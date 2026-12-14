@@ -305,7 +305,6 @@ func TestDecisionPendingSummaryWithRealVerdict(t *testing.T) {
 		t.Fatalf("decision_get summary verdict leaked snapshot: %v", v)
 	}
 
-	// decision_close returns a slim summary reply without full card bodies or verdict snapshot.
 	closeRes, failed := h.tool("decision_close", with(map[string]any{
 		"reference": ref, "if_revision": 1, "note": "Shipped.", "key": "close-sum-1", "deadline": deadline,
 	}), c.meta)
@@ -322,7 +321,6 @@ func TestDecisionPendingSummaryWithRealVerdict(t *testing.T) {
 		}
 	}
 
-	// decision_edit returns a slim summary reply without full card bodies.
 	editRes, failed := h.tool("decision_edit", with(map[string]any{
 		"reference": ref, "if_revision": 1, "title": "Edited summary test",
 	}), c.meta)
