@@ -3,7 +3,7 @@ pdr: "007"
 title: "Human Decision Board"
 status: draft
 created: "2026-10-12"
-updated: "2026-12-12"
+updated: "2026-12-14"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -52,8 +52,9 @@ is agent-written and the requester's original words were not located.
 4. Decision 3: Command code blocks hold printable ASCII only
 5. Decision 4: Each recipient reads the verdict record once
 6. Decision 5: A card that changes an earlier decision says so, and names its review
-7. Conclusion
-8. Document History
+7. Decision 6: Compact replies on `decision_close` and `decision_edit`, opt-in `summary` on `decision_get` (#1041, #1050)
+8. Conclusion
+9. Document History
 
 ---
 
@@ -370,6 +371,7 @@ question.
 
 **Provenance (2026-11-27, #800):**
 
+- **Status:** In force.
 - **Decided by:** Robert Capps.
 - **Date:** 2026-11-27.
 - **Context:** on 2026-11-23 (v0.13.3), a note that Robert Capps typed for a card of another
@@ -641,6 +643,7 @@ full card read it with `decision_get`). `decision_get` keeps returning the full 
 and adds optional `summary: true` (MCP and CLI `koinon decision get --summary`) to omit full
 Markdown bodies, `prior` cards, and verdict snapshots while keeping `record.instruction`.
 
+- **Status:** In force.
 - **Decided by:** Robert Capps.
 - **Date:** 2026-12-14 05:36:52 UTC (decision board, revision 3, `"Approved"`).
 - **Context:** Issues `#1041` and `#1050` reported that `decision_close`, `decision_edit`, and

@@ -87,9 +87,9 @@ for retained context; current members can reply.
   unresolved audiences and notification saturation.
 
 ## Decisions
-Get decision status with decision_list and decision_get (summary true omits full text, prior
-cards and snapshot while keeping record.instruction; waiting, active, returned,
-in_progress, archived or mine, paged with next_after). decision_create needs reference, title,
+Get decision status with decision_list (waiting, active, returned, in_progress, archived or mine,
+paged with next_after) and decision_get (summary true omits full text, prior cards and snapshot
+while keeping record.instruction). decision_create needs reference, title,
 kind, key and deadline; decision_close and decision_withdraw also need key and deadline
 (decision_close and decision_edit return compact summaries; read the full card with decision_get). The kind is decision (the maintainer approves, declines or gives
 feedback), task (work that the maintainer must do: completed, declined or feedback) or fyi
