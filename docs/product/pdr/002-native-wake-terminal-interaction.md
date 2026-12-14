@@ -215,11 +215,12 @@ sends an `unsent_input` alert to subscribed team monitors (#932). `delivery` sho
   `grokRunning` or shortcut-bar `ctrl+c:cancel` for `unchanged_output`.
 - **Implementation detail (agents' design):** `wakeGrok` captures both pre- and post-send panes
   with `-p -e -J`, gates `Enter`-only retry and `C-u` cleanup on `grokComposer` (excluding dimmed
-  ghost suggestions), and compares the slice of matching prompt rows (`grokTranscriptMatchingPrompts`,
-  including each row's trailing timestamp) so confirmation succeeds when either the matching
-  count increases or the matching prompt rows themselves change (for example, a new timestamped
-  prompt after an older match scrolled off), while unrelated transcript changes leave a stale
-  match unconfirmed.
+  ghost suggestions), and compares the multiset of matching prompt rows
+  (`grokTranscriptMatchingPrompts`, including each row's trailing timestamp) so confirmation
+  succeeds only when a matching prompt row appears with higher multiplicity than before sending
+  (covering both increased count and a newly observed timestamped row after an older match
+  scrolled off), while a scrolled-off row, unrelated redraw, or same-minute indistinguishable
+  replacement stays conservatively `uncertain`.
 - **Reason and scope:** Stops Grok `receiver_busy` stalls on dimmed wake history suggestions,
   prevents false submission confirmation on repeated wake text, and fixes Grok pane monitoring.
   Covers Grok pane wakes and Grok pane-monitor classification (`internal/core/wake_grok.go`,
@@ -1252,4 +1253,4 @@ current practice. This record remains a draft.
 | 2026-12-12 | Decision 5: record Robert Capps's 2026-12-12 07:52:44 UTC and 16:45:15 UTC `"approved"` decisions adding selectable PR monitor kind `pr_checks_settled` with same-head re-arming on late/re-run checks, and agents' design for first-poll actionable delivery and deduplication (#1038) |
 | 2026-12-12 | Decision 5: record Robert Capps's 2026-12-12 16:45:04 UTC `"approved"` decision (board revision 1) for `grokDialog` accepting strictly increasing sparse numbered options bounded by `lo..hi` (e.g. `1/5:select` with rows `1, 3, 4, 5`) so Grok auto-review prompts emit `permission_prompt` alerts (#1045) |
 | 2026-12-12 | Decision 1: record Robert Capps's 2026-12-12 17:45:18 UTC `"approved"` decision extending Grok Build `"Build anything"` idle placeholder recognition from SGR-2 dim to include muted neutral 24-bit truecolor gray (`38;2;R;G;B` with `R == G == B <= 128`) (#1047) |
-| 2026-12-14 | Decision 1: record Robert Capps's 2026-12-14 16:56:05 UTC `"approved"` decision (board revision 4) treating dimmed/italic-gray Grok wake-history suggestions without `Enter:send`/`Enter:queue` as empty (keeping #932's `Enter`-only / no-`Tab` rule), requiring `wakeGrok` pre/post matching transcript-count increase with `-p -e -J` and `grokComposer`-gated retry/`C-u`, and updating `classifyGrokPane` to use `grokComposer`, `grokRunning`, and `ctrl+c:cancel` (#1030) |
+| 2026-12-14 | Decision 1: record Robert Capps's 2026-12-14 16:56:05 UTC `"approved"` decision (board revision 4) treating dimmed/italic-gray Grok wake-history suggestions without `Enter:send`/`Enter:queue` as empty (keeping #932's `Enter`-only / no-`Tab` rule), requiring a newly observed or more numerous matching prompt row in `wakeGrok` (multiset check with `-p -e -J` and `grokComposer`-gated retry/`C-u`, agents' design), and updating `classifyGrokPane` to use `grokComposer`, `grokRunning`, and shortcut-bar `ctrl+c:cancel` (#1030) |

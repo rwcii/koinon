@@ -1132,4 +1132,39 @@ func TestGrokWakeOldTranscriptWithDimmedSuggestion(t *testing.T) {
 	if got.State != "uncertain" || got.Reason != "pane_submission_unconfirmed" {
 		t.Fatalf("unrelated background line change with stale prompt = %+v, want uncertain/pane_submission_unconfirmed", got)
 	}
+
+	twoOldBefore := "  ❯ " + notice + "   8:35 PM\n" +
+		"  ❯ " + notice + "   8:38 PM\n" +
+		"╭───────╮\n│ ❯ \x1b[2m" + notice + "\x1b[0m │\n╰───────╯\n" +
+		"  Tab/→:accept suggestion  │  Shift+Tab:mode\n"
+	oneScrolledOffAfter := "  ❯ " + notice + "   8:38 PM\n" +
+		"  Background task done\n" +
+		"╭───────╮\n│ ❯ \x1b[2m" + notice + "\x1b[0m │\n╰───────╯\n" +
+		"  Tab/→:accept suggestion  │  Shift+Tab:mode\n"
+	sent = false
+	s.tmux = func(ctx context.Context, executable, socket string, args ...string) (string, error) {
+		switch args[0] {
+		case "display-message":
+			if args[len(args)-1] == "#{pane_in_mode}" {
+				return "0\n", nil
+			}
+			return "%1 100\n", nil
+		case "capture-pane":
+			if !sent {
+				return twoOldBefore, nil
+			}
+			return oneScrolledOffAfter, nil
+		case "send-keys":
+			if len(args) >= 4 && args[3] == "Enter" {
+				sent = true
+			}
+			return "", nil
+		default:
+			return "", nil
+		}
+	}
+	got = s.wakeGrok(ctx, member, notice)
+	if got.State != "uncertain" || got.Reason != "pane_submission_unconfirmed" {
+		t.Fatalf("two old rows with one scrolled off = %+v, want uncertain/pane_submission_unconfirmed", got)
+	}
 }

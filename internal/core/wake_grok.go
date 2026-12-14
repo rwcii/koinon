@@ -6,7 +6,6 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -579,10 +578,21 @@ func grokSubmittedAfter(screen, notice string, beforeMatches []string) bool {
 		return false
 	}
 	afterMatches := grokTranscriptMatchingPrompts(screen, notice)
-	if len(afterMatches) > len(beforeMatches) {
-		return true
+	if len(afterMatches) == 0 {
+		return false
 	}
-	return len(afterMatches) > 0 && len(beforeMatches) > 0 && !slices.Equal(afterMatches, beforeMatches)
+	beforeCounts := make(map[string]int, len(beforeMatches))
+	for _, row := range beforeMatches {
+		beforeCounts[row]++
+	}
+	afterCounts := make(map[string]int, len(afterMatches))
+	for _, row := range afterMatches {
+		afterCounts[row]++
+		if afterCounts[row] > beforeCounts[row] {
+			return true
+		}
+	}
+	return false
 }
 
 func grokTranscriptMatchingPrompts(screen, notice string) []string {

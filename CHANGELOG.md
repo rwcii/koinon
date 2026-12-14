@@ -7,8 +7,10 @@ into a dated release section when promoted to `main`.
 
 - Fixed Grok wake stalls when Grok's history shows an earlier `Koinon inbox ...` wake line as a
   dimmed/italic-gray autosuggestion without `Enter:send`/`Enter:queue` (keeping #932's
-  `Enter`-only / no-`Tab` rule), and fixed `classifyGrokPane` to read Grok's boxed `│ ❯`
-  composer and detect `grokRunning` / `ctrl+c:cancel` busy states for `unsent_input` and
+  `Enter`-only / no-`Tab` rule), required a newly observed or more numerous matching `❯` prompt
+  row before confirming a Grok wake as `notified` (gating `Enter`-only retry and `C-u` cleanup
+  on actual typed wakes), and fixed `classifyGrokPane` to read Grok's boxed `│ ❯` composer and
+  detect `grokRunning` / shortcut-bar `ctrl+c:cancel` busy states for `unsent_input` and
   `unchanged_output` push-monitor alerts (PDR 002 Decision 1, #1030).
 - Changed `decision_close` and `decision_edit` replies to compact summaries (callers that need
   the full card read it with `decision_get`), added optional `summary` to `decision_get` (MCP and
