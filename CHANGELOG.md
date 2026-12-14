@@ -5,6 +5,13 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- Added programmatic daemon fix-loop tracking (SQLite schema 44 tables `review_outcomes` and
+  `fix_loop_state`, `/v1/fix-loop/record|status` and maintainer-authenticated
+  `/v1/maintainer/fix-loop-release` endpoints, `koinon fix-loop record|status` CLI, read-only
+  `fix_loop` MCP tool, and `koinon guide` tool entry; tightened repeated MCP parameter
+  descriptions without dropping semantics to stay within per-family token load budgets;
+  WDR 003 Decision 6, #1043 PR 1). A schema 43 binary refuses the upgraded store; see
+  `docs/INSTALL.md` for backup and rollback steps.
 - Fixed Grok wake stalls when Grok's history shows an earlier `Koinon inbox ...` wake line as a
   dimmed/italic-gray autosuggestion without `Enter:send`/`Enter:queue` (keeping #932's
   `Enter`-only / no-`Tab` rule), required a newly observed or more numerous matching `❯` prompt

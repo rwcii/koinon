@@ -3,7 +3,7 @@ wdr: "003"
 title: "Pairing and Independent Review"
 status: draft
 created: "2026-10-12"
-updated: "2026-12-07"
+updated: "2026-12-14"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -36,8 +36,8 @@ its own worktree.
 
 The maintainer approved the driver and observer split, the detached scratch copy for
 observers (#795), the 2026-11-01 steps against swapping roles with an accepted blocker
-or an unfinished fix or check, the built artifact checks and checkpoint evidence (#855), and the pair quality report
-at sprint closeout (#858).
+or an unfinished fix or check, the built artifact checks and checkpoint evidence (#855), the pair quality report
+at sprint closeout (#858), and programmatic daemon fix-loop detection with a round-3 stop (#1043; PR 1 ships tracking, API, CLI, and MCP; PR 2 ships the round-3 stop hook, alerts, and dashboard badges).
 The other practices shipped in the shared skills without a recorded maintainer decision.
 This record remains a draft.
 
@@ -51,8 +51,9 @@ This record remains a draft.
 4. Decision 3: The other family reviews and records the verdict
 5. Decision 4: Findings carry evidence and a triage
 6. Decision 5: Each change has its own worktree
-7. Conclusion
-8. Document History
+7. Decision 6: Programmatic fix-loop detection, escalation, and round-3 stop (#1043)
+8. Conclusion
+9. Document History
 
 ---
 
@@ -503,6 +504,68 @@ writes to", and in PR #207 (merge commit 10ea1e4) for "in an isolated worktree" 
 
 ---
 
+## 7. Decision 6: Programmatic Fix-Loop Detection, Escalation, and Round-3 Stop (#1043)
+
+### Decision
+
+- **Status:** In force for PR 1 scope (schema 44 tracking, `/v1/fix-loop/*` API, `koinon fix-loop` CLI, and `fix_loop` MCP tool); round-3 preflight stop hook, push alerts, and dashboard badges land in `#1043` PR 2.
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-12 07:10:36 UTC (decision board `"approved"` on the `#1043` recommendation, confirming the 2026-12-12 terminal `"approved"` on issue `#1043`).
+- **Context:** Repeated preflight and peer-review rejections on an item could burn unbounded rounds across context cycles before a coordinator or maintainer noticed. The options considered on `#1043` were relying on prompt-only LLM self-policing or tracking structured review outcomes deterministically in the Koinon daemon with zero LLM detection.
+- **Maintainer approval:** On 2026-12-12, Robert Capps answered `"approved"` to the `#1043` recommendation:
+  > Build and merge #1043 on `feat/1043-fix-loop-detection` -> `develop`:
+  > 1. Add SQLite schema 44 table `review_outcomes` and daemon API/CLI/MCP endpoints to record structured review outcomes `(repo, item_key, head_sha, source, verdict, severity, touched_files, created_at)` and compute deterministic fix-round streaks (increment only on an advanced head receiving a blocking verdict; never reset on rotating finding IDs, backmerges, or context cycles; never count same-head reruns, Low-only findings, pending checks, or infra faults; clear on pass, merge/close, or explicit release).
+  > 2. Emit deduplicated `fix_loop_warn` (round 2) and `pr_fix_loop` (round 3) push alerts to subscribed coordinators and surface a compact Fix Loop badge on the Attention and Teams dashboard views.
+  > 3. Wire `scripts/preflight-run.sh` to record preflight outcomes into the daemon and stop before running round 3+ when an item is paused in a fix loop (keeping read-only diagnosis unlocked).
+  > 4. Record the counting, pause, and resume rules in WDR 003 and PDR 002, and update `PROTOCOL.md`, `docs/USAGE.md`, `CHANGELOG.md`, and the `preflight`, `ship`, and `coordinate` skills.
+  (Shipped in two focused PRs per WDR 007: PR 1 adds schema 44, core daemon state/counting, `/v1/fix-loop/*` routes, `koinon fix-loop` CLI, and `fix_loop` MCP tool; PR 2 adds push alerts, Attention/Teams badges, `scripts/preflight-run.sh` hook, PDR 002 alert/pause/resume rules, and skills.)
+- **Follow-up rules approval (clear-on-pass, release, and storage caps):**
+  - **Decided by:** Robert Capps.
+  - **Date:** 2026-12-14 05:00:29 UTC (decision board, revision 2, `"Approved"`).
+  - **Context:** Local preflight on `#1043` PR 1 surfaced two open questions on the 2026-12-12 approval: (1) whether any `pass` from any source clears a streak (which would reset a streak when a fast lens or unrelated source passes before a slower lens rejects) or whether clearing requires an aggregate or same-source `pass` on an unblocked head (plus `pr_merged`/`pr_closed` and `release` keeping the released head blocked); and (2) whether fix-loop storage should stay unbounded or be capped at 256 items / 32 outcomes / 64 blocked heads / 32 files (4096 bytes) with truncation and `streak=0`-first eviction (evicting oldest active items only at saturation to protect the 1 GiB store cap). (The third item of the same verdict, keeping `fix-loop` out of Claude's default Bash allow rules, is recorded in PDR 003 Decision 4.)
+  - **Decision:** Robert Capps answered `"Approved"` (revision 2) to:
+    > 1. Clear a streak only on an aggregate or same-source `pass` on an unblocked head, a `pr_merged`/`pr_closed` pass, or explicit `release` (keeping the released head blocked).
+    > 2. Cap fix-loop storage at 256 items (evict `streak=0` first, then oldest active), 32 outcomes/item, 64 blocked heads, and 32 files / 4096 bytes per row (truncate oversize lists/summaries).
+  - **Reason and scope:** Prevents parallel lenses or unrelated sources from resetting active streaks before a sibling lens rejects, prevents same-head reruns after a release from re-counting, and bounds worst-case fix-loop storage under 45 MB (<5% of the daemon's 1 GiB store cap) without losing records on large diffs. Scope is Koinon's daemon fix-loop store and `/v1/fix-loop/*` endpoints (`#1043` PR 1).
+- **Follow-up auth & surface approval (read-only MCP `fix_loop`, `maintainerRoute` release, and internal-only terminal PR clears):**
+  - **Decided by:** Robert Capps.
+  - **Date:** 2026-12-14 07:19:34 UTC (decision board, revision 3, `"Approved"`).
+  - **Context:** A local unpublished security preflight run on `#1043` PR 1 (relayed from `agy`'s local run) flagged that Claude's `mcp__koinon__*` rule auto-allowed MCP `fix_loop(action="release")` and that `/v1/fix-loop/record` accepted unverified `pr_merged`/`pr_closed` clears without maintainer auth or an audit entry. The options were making MCP `fix_loop` read-only (`status` only), rejecting external `pr_merged`/`pr_closed` on `/v1/fix-loop/record`, and moving release behind `maintainerRoute` (`POST /v1/maintainer/fix-loop-release`, `maintainerToken`, `internal/core/maintainer_mcp.go`) with atomic `withAudit` and a 1-shot stop-loss (tracking PR 2 enforcement, dashboard release UI, and daemon PR monitor clears in `#1070`), or closing PR `#1069` immediately to re-scope `#1043` later.
+  - **Decision:** Robert Capps answered `"Approved"` (revision 3) to:
+    > 1. Make MCP `fix_loop` read-only (`status` only).
+    > 2. Reject `pr_merged`/`pr_closed` on `/v1/fix-loop/record` (`400`); keep terminal clears internal for #1070's PR monitor.
+    > 3. Move release behind `maintainerRoute` (`POST /v1/maintainer/fix-loop-release`, `maintainerToken`, `internal/core/maintainer_mcp.go`) with atomic `withAudit` (removing agent `/v1/fix-loop/release` and CLI `fix-loop release`).
+    > 4. Joint check with `codex-koinon` before preflight, then one final preflight + review shot. If it fails, close PR #1069, ship #1050/#1041 and #1030 first, and re-scope #1043.
+  - **Reason and scope:** Closes explicit self-release and forged terminal clears cleanly (ordinary review recording and clear-on-pass remain in scope) before PR 2 (`#1070`) enforces the round-3 stop, records every explicit release atomically in `audit` (`s.begin(ctx, control)` with `tx.audited = true`), and sets a hard 1-shot stop-loss on PR `#1069`. Scope is Koinon's daemon fix-loop routes, CLI, and MCP tool (`#1043` PR 1).
+- **Follow-up pause-bypass approval (non-terminal pass scope, optional release reason, and non-eviction of paused items):**
+  - **Decided by:** Robert Capps.
+  - **Date:** 2026-12-14 21:03:08 UTC (decision board, revision 5, `"Approved"`).
+  - **Context:** Local preflight on `#1043` PR 1 surfaced two gaps between the earlier 05:00:29 UTC clear-on-pass / active-eviction rules and the 07:19:34 UTC maintainer-only pause-release rule: an agent could clear its own `paused` item via `/v1/fix-loop/record` with a non-terminal `pass` on a random head, or flood 256 new blocking items to evict a `paused` item with no maintainer token or audit entry. The question was whether to close both pause-bypass gaps (narrowing non-terminal pass clears to unpaused streaks, making release `reason` optional with a default, and never evicting `paused` rows at the global 256-item cap) or leave the earlier clear-on-pass and active-eviction rules unchanged.
+  - **Decision:** Robert Capps answered `"Approved"` (revision 5) to:
+    > 1. Non-terminal `pass` clears only unpaused streaks (`streak < 3`). A `paused` item (`streak >= 3`) is lifted only by internal `pr_merged`/`pr_closed` or maintainer-authenticated `POST /v1/maintainer/fix-loop-release` (optional `reason`, defaulting to `"maintainer release"`, recorded with the authenticated maintainer origin and `fix-loop-release` audit entry in the same transaction).
+    > 2. At the global 256-item cap, `pruneFixLoopItemsTx` evicts `ok` first, then oldest unpaused active, and never evicts `paused` items. Existing-item operations stay allowed; a new item rolls back with `409 fix_loop_full` if all 256 slots are `paused`.
+  - **Reason and scope:** Closes both remaining agent self-unpause bypasses so maintainer-only pause release holds in practice while keeping existing-item operations working at saturation. Scope is Koinon's daemon fix-loop store (`internal/core/fix_loop.go`), HTTP error mapping (`internal/core/server.go`), maintainer release route (`internal/core/maintainer_mcp.go`), tests, `PROTOCOL.md`, `docs/USAGE.md`, and `CHANGELOG.md` (`#1043` PR 1); PR 2 enforcement, alerts, and dashboard UI remain tracked in `#1070`.
+- **Agents' design (`#1043`, PR 1):**
+  1. *Keys, input limits & status cap:* `review_outcomes` and `fix_loop_state` are keyed by `(repository, item_key)`, where `repository` (<= 512 bytes) is canonicalized via `git rev-parse --git-common-dir` / `EvalSymlinks` when on disk (or derived from the calling session when omitted), `item_key` (<= 256 bytes) and `source` (<= 128 bytes) are non-empty single-line identifiers without whitespace or control/format characters, and optional release `reason` (<= 512 bytes, defaulting to `"maintainer release"` when empty) has no control/format characters (`400` on violation). Oversize summaries (>512 bytes) and file lists (>32 files, >4096 bytes, or paths >256 bytes) are truncated/dropped rather than rejecting the record. `status` without `item_key` lists at most 50 active items.
+  2. *Blocking, clearing & release:* A `reject` with severity `high`, `medium`, `unknown`, or unspecified counts as blocking on an unblocked 40-hex `head_sha`. A `pass` clears an active streak (retaining `blocked_heads_json` so same-head reruns do not re-count) on an internal terminal PR clear (`pr_merged`/`pr_closed`, rejected with `400` on external `POST /v1/fix-loop/record`), or on an unpaused item (`state != "paused"`) when the head is unblocked and the source matches `last_source`, or has no `:` sub-lens suffix and matches `last_source`'s aggregate family prefix or `review_passed` (so sibling `family:lens` and unrelated-source passes do not clear). If a blocking `reject` later arrives for that same head after a non-terminal `pass` cleared the streak, the streak restores to `prior_streak + 1` so parallel lens completion order cannot defeat the round-3 stop. `POST /v1/maintainer/fix-loop-release` requires a valid maintainer session token (`409` `maintainer_token_expired` when missing/invalid), clears an existing row with an optional `reason` (`404` `session_not_found` when absent) while retaining `blocked_heads_json`, records the maintainer origin in `resolved_by`, and commits an accepted `fix-loop-release` audit entry atomically.
+- **Reason and scope:** Deterministic daemon tracking catches fix loops without burning model tokens or losing streak state across context cycles. Scope of PR 1 is Koinon's daemon SQLite store (schema 44), `/v1/fix-loop/record|status`, `/v1/maintainer/fix-loop-release`, `koinon fix-loop record|status` CLI, and read-only `fix_loop` MCP tool.
+
+### Alternatives Considered
+
+| Option | Description | Why Not Chosen |
+| --- | --- | --- |
+| Prompt-only LLM self-detection | Ask agents to count their own fix rounds in prose | Streak state is lost across context cycles and agents rationalize rotating findings as unrelated issues |
+| Any pass clears (#1043) | Reset an active streak whenever any `pass` arrives from any review source | A fast sibling lens or unrelated source passing on a new head would reset the streak before a slower lens rejects |
+| Unbounded fix-loop storage (#1043) | Keep all fix-loop items, outcomes, blocked heads, and file lists without caps | Unbounded growth risks exhausting the daemon's 1 GiB store cap on large diffs or long-lived repositories |
+| Agent/CLI fix-loop release (#1043) | Expose `release` on MCP `fix_loop` or agent CLI `koinon fix-loop release` | `mcp__koinon__*` auto-allows MCP release in Claude and shared-bearer CLI `--as` does not prevent an agent from lifting its own round-3 pause |
+| Keep pass-clear and active eviction on paused items (#1043) | Allow non-terminal `pass` records to clear `paused` items and allow 256-item cap eviction to delete `paused` rows | Leaves two agent self-unpause bypasses open against maintainer-only pause release (forged random-head `pass` and 256-item flood eviction) |
+
+### Rationale
+
+1. Counting distinct advanced heads in SQLite survives context cycles, base backmerges, and rotating finding IDs.
+
+---
+
 ## Conclusion
 
 Koinon currently pairs with one driver per checkout, trades roles at a committed and checked
@@ -513,7 +576,9 @@ detached scratch copy (#795), the 2026-11-01 steps against swapping roles with a
 blocker or an unfinished fix or check, the 2026-11-25 authority for `codex-koinon` to set
 `peer-review` and `refusal-review` statuses on exact heads it reviews in `rwcii/koinon`
 (#823), the built artifact checks and checkpoint evidence (#855),
-and the pair quality report at sprint closeout (#858).
+the pair quality report at sprint closeout (#858), and programmatic daemon fix-loop detection
+with a round-3 stop (#1043; PR 1 ships tracking, API, CLI, and MCP; PR 2 ships the round-3
+stop hook, alerts, PDR 002 rules, and dashboard badges).
 The other practices shipped in the shared skills without a recorded maintainer decision.
 #487 removed the limits on the review and worktree steps described in Decisions 3, 4 and 5.
 
@@ -537,3 +602,4 @@ The other practices shipped in the shared skills without a recorded maintainer d
 | 2026-12-03 | Decision 1: the observer's scratch copy is a managed review checkout under `~/.cache/koinon/review-worktrees` (#836) |
 | 2026-12-04 | Decision 3: record the review-status question and available options (#823) |
 | 2026-12-07 | Decision 3: record Robert Capps's approval gating `Written by:` and `koinon-review` blocks behind the opt-in `Attribution blocks` repository fact (default `none`, enabled for `rwcii/koinon`) (#961) |
+| 2026-12-14 | Decision 6: record Robert Capps's 2026-12-12 `"approved"` decision on #1043, 2026-12-14 rev 2 follow-up rules (clear-on-pass, storage caps with truncation, and release keeping blocked heads), 2026-12-14 07:19:34 UTC rev 3 follow-up (read-only MCP `fix_loop`, maintainer-authenticated `/v1/maintainer/fix-loop-release`, and internal-only terminal PR clears), and 2026-12-14 21:03:08 UTC rev 5 follow-up (non-terminal `pass` clears only `streak < 3`, optional release `reason` defaulting to `"maintainer release"`, and never evicting `paused` items with `409 fix_loop_full` at saturation) for schema 44 programmatic daemon fix-loop tracking (PR 1 of #1043) |

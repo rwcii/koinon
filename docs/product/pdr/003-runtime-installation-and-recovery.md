@@ -3,7 +3,7 @@ pdr: "003"
 title: "Runtime Installation and Recovery"
 status: draft
 created: "2026-10-12"
-updated: "2026-12-11"
+updated: "2026-12-14"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -1069,6 +1069,21 @@ See Decision 7 below for how `koinon install` completes official feedback survey
   - **Reason and scope:** `koinon verdict exec` runs only a command that an approved card
     names and refuses any other (PDR 005, Decision 3), as for Claude, Codex and agy. Scope is
     Grok's `~/.grok/config.toml` `[permission] allow` and OpenCode's `permission.bash`.
+- **Follow-up (`koinon fix-loop` kept out of Claude default Bash allow rules, #1043):**
+  - **Decided by:** Robert Capps.
+  - **Date:** 2026-12-14 05:00:29 UTC (decision board, revision 2, “Approved”).
+  - **Context:** `#1043` PR 1 adds `koinon fix-loop` (CLI) and `fix_loop` (MCP tool). The
+    options were keeping `fix-loop` out of `ClaudeCommands` in `internal/setup/permissions.go`
+    or adding `Bash(koinon fix-loop record *)` and `Bash(koinon fix-loop status *)` while
+    keeping `release` prompted.
+  - **Decision:** Robert Capps answered “Approved” to: “Keep `fix-loop` out of `ClaudeCommands`
+    in `internal/setup/permissions.go`; agents use the `fix_loop` MCP tool and Bash wildcard
+    would auto-allow `release`.”
+  - **Reason and scope:** Agents inspect fix-loop state through the read-only `fix_loop` MCP
+    tool under the server rule, and explicit release is maintainer-authenticated via
+    `POST /v1/maintainer/fix-loop-release` (2026-12-14 07:19:34 UTC follow-up; see WDR 003
+    Decision 6), so `koinon fix-loop` needs no Claude default Bash allow rule. Scope is Claude's
+    recommended default Bash rules (`ClaudeCommands` and `docs/PERMISSIONS.md`).
 - **Follow-up (Chunk 02 preflight policy resolutions: review/check rules, bare `git diff --check`, Grok glob/`WebFetch` risk acceptance, attribution opt-in, and acceptance 3, #961, #930, #933, #937):**
   - **Decided by:** Robert Capps.
   - **Date:** 2026-12-07 03:56 UTC (decision board, revision 1, “Approved”).
@@ -1213,6 +1228,7 @@ See Decision 7 below for how `koinon install` completes official feedback survey
 | Decline Grok web search and fetch defaults (#933) | Leave `WebSearch` and `WebFetch` out of `GrokDefaultPermissions` | Grok keeps prompting on every web fetch during research |
 | Leave the section commands unallowed (#915) | Add no Antigravity, OpenCode or DeepSeek section rule | OpenCode and DeepSeek would have no grant for the section commands. A setup with no broader `koinon` prefix would not receive the Antigravity regex. An existing `command(koinon guide --agent agy)` already covers that regex |
 | One exact OpenCode key per section (#915) | Replace `koinon guide --agent opencode --section *` with one allow key for each section name | The approved rule keeps OpenCode's glob. A later change can tighten it to the closed list |
+| Claude Bash rules for `fix-loop record`/`status` (#1043) | Add `Bash(koinon fix-loop record *)` and `Bash(koinon fix-loop status *)` to `ClaudeCommands` while keeping `release` prompted | Claude already has the `fix_loop` MCP tool, so adding default Bash allow rules widens shell permissions unnecessarily |
 
 ### Rationale
 
@@ -1494,3 +1510,4 @@ the approval of a plan; the rest is shipped behavior the maintainer has not yet 
 | 2026-12-07 | Decision 4: record Robert Capps's approval adding user-wide Grok glob/`WebFetch` disclosure, recording `notAgentRun` coordinator/runner exemptions, and recording `#937`'s advisory `permissions_missing`/`permission_notes` (`current: true`) plan design (#961, #937) |
 | 2026-12-09 | Decision 4: record Robert Capps's approval of the guide section rules: an Antigravity regex for the closed section-name list, the OpenCode allow key `koinon guide --agent opencode --section *`, and the DeepSeek manual list of each section command (#915) |
 | 2026-12-11 | Decision 7: setup turns off each family's dedicated official feedback survey, and records the per-family audit (#1011) |
+| 2026-12-14 | Decision 4: record Robert Capps's approval keeping `koinon fix-loop` out of Claude's default Bash allow rules (`ClaudeCommands` / `docs/PERMISSIONS.md`) because agents use the `fix_loop` MCP tool and a wildcard Bash rule would auto-allow `release` (#1043) |

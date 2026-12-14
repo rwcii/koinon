@@ -69,6 +69,11 @@ var toolList = []map[string]any{
 			"kinds":        map[string]any{"type": "array", "items": text},
 			"member_kinds": map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "array", "items": text}},
 		}, "action")},
+	{"name": "fix_loop", "description": "Inspect deterministic fix-loop status for one item or list active items (#1043). Read-only.",
+		"inputSchema": object(map[string]any{
+			"repository": text,
+			"item_key":   text,
+		})},
 	{"name": "library_list", "description": "List the installed skill and setup catalog, with metadata for this session's family. Page with next_after.",
 		"inputSchema": object(map[string]any{"after": text, "limit": map[string]any{"type": "integer", "minimum": 0, "maximum": 33}})},
 	{"name": "library_read", "description": "Read one catalog item by item_id, including its canonical content. Reading writes nothing.",
@@ -105,7 +110,7 @@ var (
 	// retryDeadline is the deadline that goes with key: fixed before the first call and sent
 	// again unchanged on each retry (#534).
 	retryDeadline = map[string]any{"type": "number", "description": "Unix time in seconds. Set it once, at most 86400 s ahead, and send that same value on each retry."}
-	consumerField = map[string]any{"type": "string", "description": "Cursor name. Default is participant:<address> for its holder, otherwise this peer name."}
+	consumerField = map[string]any{"type": "string", "description": "Cursor name (default: participant:<address> if held, else this peer name)."}
 )
 
 // memoryArgs are the arguments each memory tool accepts besides consumer.
@@ -331,6 +336,16 @@ func (s *server) call(ctx context.Context, raw json.RawMessage) map[string]any {
 		}
 		if len(a.MemberKinds) > 0 {
 			body["member_kinds"] = a.MemberKinds
+		}
+	case "fix_loop":
+		var a struct {
+			Repository string `json:"repository"`
+			ItemKey    string `json:"item_key"`
+		}
+		err = decodeArgs(p.Arguments, &a)
+		if err == nil {
+			path = "/v1/fix-loop/status"
+			body["repository"], body["item_key"] = a.Repository, a.ItemKey
 		}
 	case "context_set":
 		var a struct {
