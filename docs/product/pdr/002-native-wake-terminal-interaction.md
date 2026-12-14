@@ -173,11 +173,12 @@ sends an `unsent_input` alert to subscribed team monitors (#932). `delivery` sho
   in `internal/core/wake.go`).
 - **Design and reason:**
   1. **Dimmed ghost-suggestion idle check:** `grokIdle` captures the pane with ANSI attributes
-     (`capture-pane -p -e`) and treats a dimmed (SGR-2) ghost suggestion under
-     `Tab/→:accept suggestion` (with no `Enter:send` or `Enter:queue`) as an empty box unless
-     the box holds Koinon's own wake notice; text without a qualifying style is always treated
-     as a draft. (Extended to post-Enter submit confirmation in `wakeGrok` by #986, and amended
-     by #981 below so italic 256-color gray ghost suggestions also count as empty.)
+     (`capture-pane -p -e -J`) and treats a dimmed (SGR-2) ghost suggestion under
+     `Tab/→:accept suggestion` (with no `Enter:send` or `Enter:queue`) as an empty box
+     (amended by #1030 below so dimmed history suggestions of earlier `Koinon inbox ...` wake
+     lines also count as empty). Text without a qualifying style is always treated as a draft.
+     (Extended to post-Enter submit confirmation in `wakeGrok` by #986, and amended by #981
+     below so italic 256-color gray ghost suggestions also count as empty.)
   2. **Failed adapter delivery recording:** `deliverWake`, `submitWake`, and `recordWake` in
      `internal/core/wake.go` accept `failed` adapter results, record `delivery_reason`, clear
      `wake_next_at` (matching `failUnhandledQuery` so automatic wakes stop until the
@@ -185,6 +186,33 @@ sends an `unsent_input` alert to subscribed team monitors (#932). `delivery` sho
      at least one row was updated. Scope is `internal/core/wake_grok.go` and
      `internal/core/wake.go` (including `failed` adapter recording for any family that returns
      it).
+
+**Grok dimmed wake-history suggestions, submission baseline count, and pane-monitor classification (#1030).**
+
+- **Decided by:** Robert Capps (`"approved"`, board revision 4).
+- **Date:** 2026-12-14 16:56:05 UTC.
+- **Context:** Grok sat idle when its history showed an earlier `Koinon inbox ...` line as a
+  dimmed autosuggestion (`Tab/→:accept suggestion`, no `Enter:send`), because
+  `grokIdlePlaceholder` exempted `isKoinonWakeNoticeText`. Separately, `classifyGrokPane` checked
+  bare `❯ ` instead of Grok's boxed `│ ❯` and omitted `grokRunning`/`ctrl+c:cancel`. Options
+  considered were: (1) remove the `isKoinonWakeNoticeText` exemption so dimmed suggestions count
+  as empty while keeping #932's `Enter`-only / no-`Tab` rule, compare pre- and post-send matching
+  transcript counts in `wakeGrok`/`grokSubmitted` so an older identical row plus a dimmed
+  suggestion cannot falsely confirm a new wake, and update `classifyGrokPane` with distinct
+  states for idle dimmed suggestions, persistent actual drafts (`unsent_input`), and stalled
+  running turns (`unchanged_output`); or (2) send `Tab` + `Enter` on dimmed wake suggestions
+  (ruled out by #932 because `Tab` can accept unreviewed model text).
+- **Decision:** Adopt option 1. Dimmed/italic-gray suggestions without `Enter:send`/`Enter:queue`
+  count as empty (wakes proceed, no monitor alert); undimmed text and `Enter:send` stay non-idle.
+  `wakeGrok` captures pre- and post-send panes with `-p -e -J`, confirms submission only when
+  the matching transcript-row count increases above the pre-send baseline, and applies
+  `Enter`-only retry and `C-u` failure cleanup only to actual typed wakes (`grokComposer`).
+  `classifyGrokPane` reads Grok's boxed composer via `grokComposer` for `unsent_input` and
+  detects busy turns via `grokRunning` or `ctrl+c:cancel` for `unchanged_output`.
+- **Reason and scope:** Stops Grok `receiver_busy` stalls on dimmed wake history suggestions,
+  prevents false submission confirmation on repeated wake text, and fixes Grok pane monitoring.
+  Scope is `internal/core/wake_grok.go`, `internal/core/pane_watch.go`, tests, `PROTOCOL.md`,
+  `CHANGELOG.md`, and PDR 002 Decision 1.
 
 **Grok Build `Build anything` idle placeholder check (#986 — agents' design).**
 
@@ -1209,3 +1237,4 @@ current practice. This record remains a draft.
 | 2026-12-12 | Decision 5: record Robert Capps's 2026-12-12 07:52:44 UTC and 16:45:15 UTC `"approved"` decisions adding selectable PR monitor kind `pr_checks_settled` with same-head re-arming on late/re-run checks, and agents' design for first-poll actionable delivery and deduplication (#1038) |
 | 2026-12-12 | Decision 5: record Robert Capps's 2026-12-12 16:45:04 UTC `"approved"` decision (board revision 1) for `grokDialog` accepting strictly increasing sparse numbered options bounded by `lo..hi` (e.g. `1/5:select` with rows `1, 3, 4, 5`) so Grok auto-review prompts emit `permission_prompt` alerts (#1045) |
 | 2026-12-12 | Decision 1: record Robert Capps's 2026-12-12 17:45:18 UTC `"approved"` decision extending Grok Build `"Build anything"` idle placeholder recognition from SGR-2 dim to include muted neutral 24-bit truecolor gray (`38;2;R;G;B` with `R == G == B <= 128`) (#1047) |
+| 2026-12-14 | Decision 1: record Robert Capps's 2026-12-14 16:56:05 UTC `"approved"` decision (board revision 4) treating dimmed/italic-gray Grok wake-history suggestions without `Enter:send`/`Enter:queue` as empty (keeping #932's `Enter`-only / no-`Tab` rule), requiring `wakeGrok` pre/post matching transcript-count increase with `-p -e -J` and `grokComposer`-gated retry/`C-u`, and updating `classifyGrokPane` to use `grokComposer`, `grokRunning`, and `ctrl+c:cancel` (#1030) |

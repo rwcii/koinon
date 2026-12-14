@@ -712,3 +712,28 @@ func TestClaudeSkippedTickDoesNotClearVisibleDialogAlert(t *testing.T) {
 		t.Fatalf("expected 1 deduplicated alert across skipped tick and fallback capture, got %d", got)
 	}
 }
+
+func TestClassifyGrokPaneUnsentAndBusy(t *testing.T) {
+	parallelTest(t)
+	box := "  ╭──────────────────────────────────────╮\n  │ ❯ %s │\n  ╰──────────────────────────────────────╯\n"
+
+	unsent := classifyGrokPane(strings.Replace(box, "%s", "Koinon inbox waiting", 1) + "  Enter:send  │  Shift+Tab:mode\n")
+	if unsent.busy || unsent.unsentInput != "Koinon inbox waiting" {
+		t.Fatalf("boxed unsent input = %+v, want busy=false unsentInput=%q", unsent, "Koinon inbox waiting")
+	}
+
+	dimGhost := classifyGrokPane(strings.Replace(box, "%s", "\x1b[2mKoinon inbox waiting\x1b[0m", 1) + "  Tab/→:accept suggestion  │  Shift+Tab:mode\n")
+	if dimGhost.busy || dimGhost.unsentInput != "" {
+		t.Fatalf("dimmed ghost suggestion = %+v, want busy=false unsentInput empty", dimGhost)
+	}
+
+	spinnerBusy := classifyGrokPane("  ⠋ Working... [stop]\n" + strings.Replace(box, "%s", "    ", 1) + "  Shift+Tab:mode\n")
+	if !spinnerBusy.busy || spinnerBusy.unsentInput != "" {
+		t.Fatalf("spinner busy = %+v, want busy=true unsentInput empty", spinnerBusy)
+	}
+
+	footerBusy := classifyGrokPane(strings.Replace(box, "%s", "    ", 1) + "  Ctrl+c:cancel  │  Shift+Tab:mode\n")
+	if !footerBusy.busy || footerBusy.unsentInput != "" {
+		t.Fatalf("ctrl+c:cancel busy = %+v, want busy=true unsentInput empty", footerBusy)
+	}
+}

@@ -966,13 +966,24 @@ func classifyGrokPane(raw string) paneObservation {
 		obs.limitDialog = tail
 		return obs
 	}
-	obs.busy = tailHasBusyHint(c.plain, []string{"esc to interrupt", "esc to cancel"})
+	obs.busy = grokScreenRunning(c.plain) || tailHasBusyHint(c.plain, []string{"ctrl+c:cancel", "esc to interrupt", "esc to cancel"})
 	if !obs.busy {
-		if input := promptPrefixUnsentInput(c, "❯"); input != "" {
+		if input, _, found := grokComposer(raw); found {
+			obs.unsentInput = input
+		} else if input := promptPrefixUnsentInput(c, "❯"); input != "" {
 			obs.unsentInput = input
 		}
 	}
 	return obs
+}
+
+func grokScreenRunning(plain []string) bool {
+	for _, line := range plain {
+		if grokRunning(line) {
+			return true
+		}
+	}
+	return false
 }
 
 func codexUnsentInput(c codexScreen) string {

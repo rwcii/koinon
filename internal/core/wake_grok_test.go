@@ -363,20 +363,21 @@ func TestGrokIdleScreens(t *testing.T) {
 		// Conversation text that mentions [stop] is not the running-turn status.
 		"     ❯ Explain the [stop] marker\n" + strings.Replace(box, "%s", "    ", 1) + "  Shift+Tab:mode  │  Ctrl+x:shortcuts\n": true,
 		// Dimmed ghost prompt suggestion in an idle box (Grok Build 1.0.100, #932): SGR dim + Tab/→:accept suggestion with no Enter:send.
-		strings.Replace(box, "%s", "\x1b[2mrun go test ./...\x1b[0m", 1) + "  Tab/→:accept suggestion  │  Shift+Tab:mode  │  Ctrl+x:shortcuts\n":                true,
-		strings.Replace(box, "%s", "\x1b[3m\x1b[38;5;244mrun go test ./...\x1b[0m", 1) + "  Tab/→:accept suggestion  │  Shift+Tab:mode  │  Ctrl+x:shortcuts\n":  true,
-		strings.Replace(box, "%s", "\x1b[3;38;5;244mrun go test ./...\x1b[0m", 1) + "  Tab/→:accept suggestion  │  Shift+Tab:mode  │  Ctrl+x:shortcuts\n":       true,
-		strings.Replace(box, "%s", "\x1b[3;38;5;244mBuild anything\x1b[0m", 1) + "  Ctrl+e:expand thinking  │  Space:prompt  │  Ctrl+x:shortcuts\n":             false,
-		strings.Replace(box, "%s", "\x1b[3mitalic only\x1b[0m", 1) + "  Tab/→:accept suggestion  │  Shift+Tab:mode  │  Ctrl+x:shortcuts\n":                      false,
-		strings.Replace(box, "%s", "\x1b[38;5;244mgray only\x1b[0m", 1) + "  Tab/→:accept suggestion  │  Shift+Tab:mode  │  Ctrl+x:shortcuts\n":                 false,
-		strings.Replace(box, "%s", "\x1b[3m\x1b[38;5;244m"+grokTestNotice+"\x1b[0m", 1) + "  Tab/→:accept suggestion  │  Shift+Tab:mode  │  Ctrl+x:shortcuts\n": false,
+		strings.Replace(box, "%s", "\x1b[2mrun go test ./...\x1b[0m", 1) + "  Tab/→:accept suggestion  │  Shift+Tab:mode  │  Ctrl+x:shortcuts\n":               true,
+		strings.Replace(box, "%s", "\x1b[3m\x1b[38;5;244mrun go test ./...\x1b[0m", 1) + "  Tab/→:accept suggestion  │  Shift+Tab:mode  │  Ctrl+x:shortcuts\n": true,
+		strings.Replace(box, "%s", "\x1b[3;38;5;244mrun go test ./...\x1b[0m", 1) + "  Tab/→:accept suggestion  │  Shift+Tab:mode  │  Ctrl+x:shortcuts\n":      true,
+		strings.Replace(box, "%s", "\x1b[3;38;5;244mBuild anything\x1b[0m", 1) + "  Ctrl+e:expand thinking  │  Space:prompt  │  Ctrl+x:shortcuts\n":            false,
+		strings.Replace(box, "%s", "\x1b[3mitalic only\x1b[0m", 1) + "  Tab/→:accept suggestion  │  Shift+Tab:mode  │  Ctrl+x:shortcuts\n":                     false,
+		strings.Replace(box, "%s", "\x1b[38;5;244mgray only\x1b[0m", 1) + "  Tab/→:accept suggestion  │  Shift+Tab:mode  │  Ctrl+x:shortcuts\n":                false,
+		// Dimmed/italic-gray history suggestion of an earlier Koinon wake notice without Enter:send is empty (#1030).
+		strings.Replace(box, "%s", "\x1b[3m\x1b[38;5;244m"+grokTestNotice+"\x1b[0m", 1) + "  Tab/→:accept suggestion  │  Shift+Tab:mode  │  Ctrl+x:shortcuts\n": true,
+		strings.Replace(box, "%s", "\x1b[2m"+grokTestNotice+"\x1b[0m", 1) + "  Tab/→:accept suggestion  │  Shift+Tab:mode  │  Ctrl+x:shortcuts\n":               true,
+		strings.Replace(box, "%s", "\x1b[2m"+grokTestNotice+"\x1b[0m", 1) + "  Enter:send  │  Tab/→:accept suggestion  │  Shift+Tab:mode\n":                     false,
 		strings.Replace(box, "%s", "\x1b[3m\x1b[38;5;244mrun\x1b[23m draft\x1b[0m", 1) + "  Tab/→:accept suggestion  │  Shift+Tab:mode  │  Ctrl+x:shortcuts\n":  false,
 		strings.Replace(box, "%s", "\x1b[3m\x1b[38;5;244mrun\x1b[39m draft\x1b[0m", 1) + "  Tab/→:accept suggestion  │  Shift+Tab:mode  │  Ctrl+x:shortcuts\n":  false,
 		strings.Replace(box, "%s", "\x1b[3m\x1b[38;5;244mrun go test\x1b[0m", 1) + "  Enter:send  │  Tab/→:accept suggestion  │  Shift+Tab:mode\n":              false,
-		// Undimmed real user draft under Tab/→:accept suggestion (even without Enter:send) is never treated as empty (#932).
-		strings.Replace(box, "%s", "rm the old fixtures and", 1) + "  Tab/→:accept suggestion  │  Shift+Tab:mode  │  Ctrl+x:shortcuts\n": false,
-		// An unsent Koinon wake notice in the box (single-line or wrapped, even dimmed) is never treated as an empty ghost suggestion (#932).
-		strings.Replace(box, "%s", "\x1b[2m"+grokTestNotice+"\x1b[0m", 1) + "  Tab/→:accept suggestion  │  Shift+Tab:mode  │  Ctrl+x:shortcuts\n":        false,
+		// Undimmed real user draft or unsent wake notice under Tab/→:accept suggestion (even without Enter:send) is never treated as empty (#932, #1030).
+		strings.Replace(box, "%s", "rm the old fixtures and", 1) + "  Tab/→:accept suggestion  │  Shift+Tab:mode  │  Ctrl+x:shortcuts\n":                 false,
 		"  ╭────╮\n  │ ❯ Koinon inbox │\n  │   Read your Koinon inbox. │\n  ╰────╯\n  Tab/→:accept suggestion  │  Shift+Tab:mode  │  Ctrl+x:shortcuts\n": false,
 		// A real user draft with an inline suggestion still shows Enter:send and is not idle.
 		strings.Replace(box, "%s", "draft", 1) + "  Enter:send  │  Tab/→:accept suggestion  │  Shift+Tab:mode\n": false,
@@ -967,5 +968,105 @@ func TestGrokWakeRetriesEnterAndAlertsOnUnsentNotice(t *testing.T) {
 	}
 	if !strings.Contains(maintBody, "pane_wake_unsent") {
 		t.Fatalf("expected maintainer notice for pane_wake_unsent, got %q", maintBody)
+	}
+}
+
+func TestGrokWakeOldTranscriptWithDimmedSuggestion(t *testing.T) {
+	parallelTest(t)
+	s, _ := testStore(t)
+	ctx := context.Background()
+	repo := namedRepo(t, "grok-old")
+	s.processStart = func(pid int) (int64, error) { return 42, nil }
+	s.processParent = func(pid int) (int, error) { return 1, nil }
+	s.processCommand = func(pid int) (string, []string, error) { return "/opt/xai/grok/bin/grok-native", []string{"grok"}, nil }
+
+	launchID, err := s.CreateLaunch(ctx, LaunchTarget{Family: "grok", Directory: repo, CLI: "/opt/xai/grok/bin/grok-native", HostPID: 100})
+	if err != nil {
+		t.Fatal(err)
+	}
+	member, err := s.Register(ctx, Registration{
+		Family: "grok", ID: "grok-old", Repository: repo, Directory: repo, TTLSeconds: 900, LaunchID: launchID,
+		Ancestors: []int{100}, Tmux: &TmuxPane{Socket: "/synthetic/tmux", Pane: "%1"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	notice := wakeNotice(wakeBatch{Session: member, Target: member, First: 1, Last: 1})
+	oldTranscriptAndGhost := "  ❯ " + notice + "   8:35 PM\n" +
+		"╭───────╮\n│ ❯ \x1b[2m" + notice + "\x1b[0m │\n╰───────╯\n" +
+		"  Tab/→:accept suggestion  │  Shift+Tab:mode\n"
+	newTranscript := "  ❯ " + notice + "   8:35 PM\n" +
+		"  ❯ " + notice + "   8:40 PM\n" +
+		"╭───────╮\n│ ❯   │\n╰───────╯\n" +
+		"  Shift+Tab:mode\n"
+
+	// Case 1: screen stays on old transcript + dimmed same-notice suggestion -> must NOT confirm or send C-u.
+	var keys []string
+	var captureHasJ []bool
+	s.tmux = func(ctx context.Context, executable, socket string, args ...string) (string, error) {
+		switch args[0] {
+		case "display-message":
+			if args[len(args)-1] == "#{pane_in_mode}" {
+				return "0\n", nil
+			}
+			return "%1 100\n", nil
+		case "capture-pane":
+			hasJ := false
+			for _, a := range args {
+				if a == "-J" {
+					hasJ = true
+				}
+			}
+			captureHasJ = append(captureHasJ, hasJ)
+			return oldTranscriptAndGhost, nil
+		case "send-keys":
+			if len(args) >= 4 && args[3] == "-l" {
+				keys = append(keys, "LITERAL")
+				return "", nil
+			}
+			keys = append(keys, args[len(args)-1])
+			return "", nil
+		default:
+			return "", nil
+		}
+	}
+	got := s.wakeGrok(ctx, member, notice)
+	if got.State != "uncertain" || got.Reason != "pane_submission_unconfirmed" {
+		t.Fatalf("stale transcript + dimmed suggestion = %+v, want uncertain/pane_submission_unconfirmed", got)
+	}
+	if strings.Join(keys, ",") != "LITERAL,Enter" {
+		t.Fatalf("keys sent on dimmed suggestion = %q, want LITERAL,Enter", strings.Join(keys, ","))
+	}
+	if len(captureHasJ) < 2 || !captureHasJ[0] || !captureHasJ[1] {
+		t.Fatalf("expected -J on both pre-send and post-send captures, got %v", captureHasJ)
+	}
+
+	// Case 2: a second matching transcript row appears after send -> confirmed accepted.
+	sent := false
+	s.tmux = func(ctx context.Context, executable, socket string, args ...string) (string, error) {
+		switch args[0] {
+		case "display-message":
+			if args[len(args)-1] == "#{pane_in_mode}" {
+				return "0\n", nil
+			}
+			return "%1 100\n", nil
+		case "capture-pane":
+			if !sent {
+				return oldTranscriptAndGhost, nil
+			}
+			return newTranscript, nil
+		case "send-keys":
+			if len(args) >= 4 && args[3] == "Enter" {
+				sent = true
+			}
+			return "", nil
+		default:
+			return "", nil
+		}
+	}
+	got = s.wakeGrok(ctx, member, notice)
+	if got != accepted() {
+		t.Fatalf("second matching transcript row = %+v, want %+v", got, accepted())
 	}
 }
