@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"os/exec"
 	"regexp"
 	"slices"
@@ -114,6 +115,7 @@ type prSnapshot struct {
 	BaseRef          string
 	BaseRepo         string
 	DefaultBranch    string
+	BaseProtected    bool
 	ChecksSummary    string
 	ChecksDigest     string
 	ChecksHasFailure bool
@@ -2357,6 +2359,16 @@ func readGitHubPR(repo string, pr int, gh func(...string) ([]byte, error)) (prSn
 		DefaultBranch: defaultBranch,
 	}
 	if snap.State == "closed" || snap.Merged {
+		if snap.Merged && snap.BaseRef != "" && snap.BaseRef != snap.DefaultBranch {
+			if brOut, brErr := gh("api", fmt.Sprintf("repos/%s/branches/%s", repo, url.PathEscape(snap.BaseRef))); brErr == nil {
+				var br struct {
+					Protected bool `json:"protected"`
+				}
+				if json.Unmarshal(brOut, &br) == nil {
+					snap.BaseProtected = br.Protected
+				}
+			}
+		}
 		return snap, nil
 	}
 	out, err = gh("api", "--paginate", fmt.Sprintf("repos/%s/commits/%s/check-runs?per_page=100", repo, snap.HeadSHA))

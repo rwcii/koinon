@@ -1301,11 +1301,13 @@ func (s *Store) retryPendingPRTerminalClears(ctx context.Context) {
 }
 
 func (s *Store) clearFixLoopsForPRTerminal(ctx context.Context, caller Key, githubRepo string, pr int, snap prSnapshot) bool {
-	// Only a PR merged into the repository's default branch triggers an automatic
-	// terminal clear. Unmerged closes and merges into non-default branches are
-	// ignored so an agent cannot bypass round-2 warnings or round-3 pauses via
-	// close/reopen or merging into a throwaway branch.
-	if !snap.Merged || snap.DefaultBranch == "" || snap.BaseRef != snap.DefaultBranch {
+	// Only a PR merged into the repository's default branch or a GitHub-protected
+	// base branch (e.g. develop) triggers an automatic terminal clear. Unmerged
+	// closes and merges into unprotected non-default branches are ignored so an
+	// agent cannot bypass round-2 warnings or round-3 pauses via close/reopen or
+	// merging into a throwaway branch.
+	trustedBase := (snap.DefaultBranch != "" && snap.BaseRef == snap.DefaultBranch) || snap.BaseProtected
+	if !snap.Merged || !trustedBase {
 		return true
 	}
 	if snap.BaseRepo != "" && !strings.EqualFold(snap.BaseRepo, githubRepo) {

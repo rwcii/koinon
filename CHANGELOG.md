@@ -8,8 +8,9 @@ into a dated release section when promoted to `main`.
 - Added daemon fix-loop push alerts (`fix_loop_warn` at round 2, `pr_fix_loop` once per pause
   episode at round 3+, selectable via `team` monitor `kinds` with atomic `fix_loop.alerted.v1`
   per-subscriber deduplication, quoted item/source labels, and 30 s retry) and internal PR monitor
-  terminal clears (`pr_merged` into `base.repo.default_branch` only — unmerged closes and
-  non-default-base merges do not auto-clear, preventing close/reopen and throwaway-base bypasses;
+  terminal clears (`pr_merged` into `base.repo.default_branch` or a GitHub-protected base branch
+  only — unmerged closes and unprotected non-default-base merges do not auto-clear, preventing
+  close/reopen and throwaway-base bypasses;
   guarded by canonical `origin` repo, same-repo-only branch matching, ancestor-head proof,
   in-transaction `(last_blocked_head, first_review_at)` revalidation, atomic
   `fix-loop-terminal-clear` audit, and 30 s in-memory retry; PDR 002 Decision 5, WDR 003 Decision 6,
