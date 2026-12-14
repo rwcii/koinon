@@ -61,10 +61,27 @@ const agyIdleFooter = "? for shortcuts"
 const agyMenuHint = "↑/↓ Navigate · enter Select · tab Complete"
 
 var (
-	agyMenuRowLine = regexp.MustCompile(`^(> |  )(/\S+)(?:\s+(.*?))?\s*$`)
-	agyScroll      = regexp.MustCompile(`^[↑↓] \d+ more$`)
-	agyBannerLine  = regexp.MustCompile(`[▄▀]\s+Antigravity CLI \d+\.\d+\.\d+\s*$`)
+	agyMenuRowLine    = regexp.MustCompile(`^(> |  )(/\S+)(?:\s+(.*?))?\s*$`)
+	agyScroll         = regexp.MustCompile(`^[↑↓] \d+ more$`)
+	agyBannerLine     = regexp.MustCompile(`[▄▀]\s+Antigravity CLI \d+\.\d+\.\d+\s*$`)
+	agyTaskDrawerLine = regexp.MustCompile(`^\s*[○●✓✗•⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]\s+\[\d{2}:\d{2}:\d{2}\]\s+\S`)
 )
+
+func agyTaskDrawerBox(lines []string) bool {
+	tasks := 0
+	for _, raw := range lines {
+		line := strings.TrimSpace(raw)
+		switch {
+		case line == "":
+		case agyTaskDrawerLine.MatchString(raw):
+			tasks++
+		case agyScroll.MatchString(line):
+		default:
+			return false
+		}
+	}
+	return tasks > 0
+}
 
 // agyRule reports a full-width rule, a line of ─ only.
 func agyRule(line string) bool {
@@ -114,12 +131,23 @@ func agyComposer(c codexScreen) (agyLayout, bool) {
 			}
 		}
 	}
+	menuStart := lower + 1
+	if upper >= 0 && !strings.HasPrefix(c.plain[upper+1], ">") && agyTaskDrawerBox(c.plain[upper+1:lower]) {
+		lower = upper
+		upper = -1
+		for i := lower - 1; i >= 0; i-- {
+			if agyRule(c.plain[i]) {
+				upper = i
+				break
+			}
+		}
+	}
 	if upper < 0 || !strings.HasPrefix(c.plain[upper+1], ">") {
 		return agyLayout{}, false
 	}
 	l := agyLayout{upper: upper, lower: lower, footer: footer, complete: true}
 	hint := false
-	for i := lower + 1; i < footer; i++ {
+	for i := menuStart; i < footer; i++ {
 		line := strings.TrimSpace(c.plain[i])
 		switch m := agyMenuRowLine.FindStringSubmatch(c.plain[i]); {
 		case line == "":
