@@ -179,6 +179,7 @@ wake accounting can still update internal metadata while these tools read that d
 | `decision_get` | Read one decision-board item and its recipients; it moves no cursor. |
 | `decision_history` | Page a decision-board item's verdicts and snapshots; it moves no cursor. |
 | `decision_pending` | List this session's unacknowledged verdict deliveries; it moves no cursor. |
+| `fix_loop` | Inspect deterministic fix-loop status for one item or list active items; it writes no state. |
 
 State-changing tools send messages, advance acknowledgements or write shared work/memory.
 
@@ -194,7 +195,6 @@ State-changing tools send messages, advance acknowledgements or write shared wor
 | `context_threshold` | Set or clear a session's own context threshold; the audit log names this session. |
 | `context_model_threshold` | Set or clear a per-model context handoff threshold; the audit log names this session. |
 | `monitor` | Manage this session's push-monitor subscriptions for team alerts and GitHub PR/CI checks. |
-| `fix_loop` | Inspect deterministic fix-loop status for one item or list active items (read-only). |
 | `memory_ack` | Advance the memory cursor after processing all pages/deltas. |
 | `memory_record` | Write a memory entry. |
 | `decision_create` | Create a decision-board item for the maintainer, who gives the verdict in the dashboard or a maintainer client. |

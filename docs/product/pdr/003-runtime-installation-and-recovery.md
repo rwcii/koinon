@@ -1081,7 +1081,7 @@ See Decision 7 below for how `koinon install` completes official feedback survey
     would auto-allow `release`.”
   - **Reason and scope:** Agents inspect fix-loop state through the read-only `fix_loop` MCP
     tool under the server rule, and explicit release is maintainer-authenticated via
-    `POST /v1/maintainer/fix-loop-release` (2026-12-14 07:06:17 UTC follow-up; see WDR 003
+    `POST /v1/maintainer/fix-loop-release` (2026-12-14 07:19:34 UTC follow-up; see WDR 003
     Decision 6), so `koinon fix-loop` needs no Claude default Bash allow rule. Scope is Claude's
     recommended default Bash rules (`ClaudeCommands` and `docs/PERMISSIONS.md`).
 - **Follow-up (Chunk 02 preflight policy resolutions: review/check rules, bare `git diff --check`, Grok glob/`WebFetch` risk acceptance, attribution opt-in, and acceptance 3, #961, #930, #933, #937):**
