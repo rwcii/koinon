@@ -77,7 +77,7 @@ var toolList = []map[string]any{
 			"head_sha":      text,
 			"source":        text,
 			"verdict":       map[string]any{"type": "string", "enum": []string{"pass", "reject", "pending", "infra_error"}},
-			"severity":      map[string]any{"type": "string", "enum": []string{"high", "medium", "low"}},
+			"severity":      map[string]any{"type": "string", "enum": []string{"high", "medium", "low", "unknown"}},
 			"summary":       text,
 			"touched_files": map[string]any{"type": "array", "items": text},
 			"reason":        text,

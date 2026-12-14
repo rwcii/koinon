@@ -13,7 +13,7 @@ import (
 
 // fixLoopCommand manages deterministic daemon fix-loop tracking (#1043):
 //
-//	koinon fix-loop record [--repo REPO] --item ITEM --head SHA --source SRC --verdict pass|reject|pending|infra_error [--severity high|medium|low] [--summary TEXT] [--files F1,F2] [--as FAMILY:ID]
+//	koinon fix-loop record [--repo REPO] --item ITEM --head SHA --source SRC --verdict pass|reject|pending|infra_error [--severity high|medium|low|unknown] [--summary TEXT] [--files F1,F2] [--as FAMILY:ID]
 //	koinon fix-loop status [--repo REPO] [--item ITEM] [--as FAMILY:ID]
 //	koinon fix-loop release [--repo REPO] --item ITEM --reason TEXT [--as FAMILY:ID]
 func fixLoopCommand(ctx context.Context, args []string, out io.Writer) error {
@@ -78,7 +78,7 @@ func parseFixLoopCommand(args []string, stateDefault string) (string, any, *flag
 		head := flags.String("head", "", "40-hex commit SHA")
 		source := flags.String("source", "", "review source (preflight, peer-review, refusal-review, review_passed, pr_merged, pr_closed, observer)")
 		verdict := flags.String("verdict", "", "pass, reject, pending, or infra_error")
-		severity := flags.String("severity", "", "optional severity: high, medium, or low")
+		severity := flags.String("severity", "", "optional severity: high, medium, low, or unknown")
 		summary := flags.String("summary", "", "optional bounded finding summary")
 		filesFlag := flags.String("files", "", "comma-separated touched file paths")
 		if err := flags.Parse(rest); err != nil {

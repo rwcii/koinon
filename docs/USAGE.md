@@ -1043,18 +1043,20 @@ cycle summary), run `koinon cycle-orient --as FAMILY:ID` or call MCP `context_cy
   inspect active streaks, or release a round-3 pause via the `fix_loop` MCP tool or CLI:
 
   ```sh
-  koinon fix-loop record [--repo REPO] --item ITEM --head SHA --source SRC --verdict pass|reject|pending|infra_error [--severity high|medium|low] [--summary TEXT] [--files F1,F2] [--as FAMILY:ID]
+  koinon fix-loop record [--repo REPO] --item ITEM --head SHA --source SRC --verdict pass|reject|pending|infra_error [--severity high|medium|low|unknown] [--summary TEXT] [--files F1,F2] [--as FAMILY:ID]
   koinon fix-loop status [--repo REPO] [--item ITEM] [--as FAMILY:ID]
   koinon fix-loop release [--repo REPO] --item ITEM --reason TEXT [--as FAMILY:ID]
   ```
 
   `--repo` is the canonical absolute git-common-dir path (derived from `--as` or the MCP
   session when omitted) and `--item` is a single-line identifier (branch name by default).
-  Blocking rejects on distinct advanced heads increment the streak (`warn` at round 2, `paused`
-  at round 3+). A `pass` on an unblocked head (or `pr_merged`/`pr_closed`) or
-  `fix-loop release` clears the streak and records the reason (and caller peer name when `--as`
-  or MCP session identity is present). Same-head reruns, `low`-only rejects, `pending`, and
-  `infra_error` do not increment the streak.
+  Blocking rejects (`high`, `medium`, `unknown`, or unspecified severity) on distinct advanced
+  heads increment the streak (`warn` at round 2, `paused` at round 3+). An aggregate `pass` (no
+  `:` sub-lens suffix) on an unblocked head, a `pass` with source `pr_merged` or `pr_closed`
+  (even on a blocked head), or `fix-loop release` clears the streak and records the reason (and
+  caller peer name when `--as` or MCP session identity is present). Per-lens `family:lens`
+  passes are recorded without clearing the streak. Same-head reruns, `low`-only rejects,
+  `pending`, and `infra_error` do not increment the streak.
 
 - **Diagnostics (`koinon doctor`, #911):** Inspect daemon health, Claude Code CLI version
   changes, `~/.claude/settings.json` `autoCompactWindow`, and any active effective-window shrink.

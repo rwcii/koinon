@@ -1050,7 +1050,7 @@ func migrate(db *sql.DB, version, target int, links ...migrationLink) error {
 				head_sha TEXT NOT NULL,
 				source TEXT NOT NULL,
 				verdict TEXT NOT NULL CHECK (verdict IN ('pass','reject','pending','infra_error')),
-				severity TEXT NOT NULL DEFAULT '' CHECK (severity IN ('','high','medium','low')),
+				severity TEXT NOT NULL DEFAULT '' CHECK (severity IN ('','high','medium','low','unknown')),
 				summary TEXT NOT NULL DEFAULT '',
 				touched_files_json TEXT NOT NULL DEFAULT '[]',
 				created_at INTEGER NOT NULL

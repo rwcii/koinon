@@ -923,6 +923,17 @@ func TestMCPFixLoopTool(t *testing.T) {
 		t.Fatalf("status items = %v, want 1 (reply=%v)", items, reply)
 	}
 
+	// Repoless session calling status with no repository falls back to the active list.
+	reply, isError = h.tool("fix_loop", map[string]any{"action": "status"}, meta)
+	if isError {
+		t.Fatalf("fix_loop status (repoless session): %v", reply)
+	}
+	statusObj, _ = reply["fix_loop"].(map[string]any)
+	items, _ = statusObj["items"].([]any)
+	if len(items) != 1 {
+		t.Fatalf("repoless status items = %v, want 1 (reply=%v)", items, reply)
+	}
+
 	reply, isError = h.tool("fix_loop", map[string]any{
 		"action":     "release",
 		"repository": repo,

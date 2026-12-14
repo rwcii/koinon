@@ -185,12 +185,32 @@ func TestFixLoopCountingAndRelease(t *testing.T) {
 	if err != nil || stillBlocked.Streak != 1 {
 		t.Fatalf("pass on already-blocked head must not clear streak: %+v err=%v", stillBlocked, err)
 	}
-	// Any pass (including preflight, without a caller) on an unblocked head clears the streak.
+	// Sub-lens pass (preflight:security) on a new head BEFORE a sibling lens rejects must NOT clear the streak.
+	subPass, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository: repo, ItemKey: "fix/1043-pass", HeadSHA: head2, Source: "preflight:security", Verdict: "pass",
+	})
+	if err != nil || subPass.Streak != 1 {
+		t.Fatalf("sub-lens pass must not clear streak before sibling lens runs: %+v err=%v", subPass, err)
+	}
+	// Aggregate pass (including preflight, without a caller) on an unblocked head clears the streak.
 	afterPreflightPass, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
 		Repository: repo, ItemKey: "fix/1043-pass", HeadSHA: head2, Source: "preflight", Verdict: "pass",
 	})
 	if err != nil || afterPreflightPass.Streak != 0 || afterPreflightPass.State != FixLoopStateOK || afterPreflightPass.ResolvedBy != "" {
 		t.Fatalf("preflight pass on unblocked head should clear streak with empty actor: %+v err=%v", afterPreflightPass, err)
+	}
+	// Unknown severity counts as blocking; terminal pr_merged/pr_closed pass clears even on a blocked head.
+	unk, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository: repo, ItemKey: "fix/1043-pass", HeadSHA: head3, Source: "preflight:code", Verdict: "reject", Severity: "unknown",
+	})
+	if err != nil || unk.Streak != 1 {
+		t.Fatalf("unknown severity reject should count as blocking: %+v err=%v", unk, err)
+	}
+	mergedClear, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository: repo, ItemKey: "fix/1043-pass", HeadSHA: head3, Source: "pr_merged", Verdict: "pass",
+	})
+	if err != nil || mergedClear.Streak != 0 || mergedClear.State != FixLoopStateOK {
+		t.Fatalf("pr_merged pass should clear even a blocked head: %+v err=%v", mergedClear, err)
 	}
 	// Registered caller recording a pass on an unblocked head clears the streak and records actor.
 	if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
@@ -243,9 +263,9 @@ func TestFixLoopValidation(t *testing.T) {
 		t.Fatalf("newline in item_key: got %v, want ErrInvalid", err)
 	}
 	if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
-		Repository: repo, ItemKey: "item", HeadSHA: strings.Repeat("a", 40), Source: "preflight;rm", Verdict: "reject",
+		Repository: repo, ItemKey: "item", HeadSHA: strings.Repeat("a", 40), Source: "preflight bad", Verdict: "reject",
 	}); err != ErrInvalid {
-		t.Fatalf("shell metachar in source: got %v, want ErrInvalid", err)
+		t.Fatalf("whitespace in source: got %v, want ErrInvalid", err)
 	}
 	if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
 		Repository: repo, ItemKey: "item", HeadSHA: strings.Repeat("a", 40), Source: "preflight", Verdict: "bogus",

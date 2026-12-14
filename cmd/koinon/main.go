@@ -522,9 +522,9 @@ const usage = `Usage: koinon install [--prefix DIR] [--state-dir DIR] [--port N]
        koinon monitor pr stop OWNER/REPO NUMBER --as FAMILY:ID
        koinon monitor list --as FAMILY:ID
        koinon monitor reset --as FAMILY:ID
-       koinon fix-loop record --repo REPO --item ITEM --head SHA --source SRC --verdict pass|reject|pending|infra_error [--severity high|medium|low] [--summary TEXT] [--files F1,F2] [--as FAMILY:ID]
+       koinon fix-loop record [--repo REPO] --item ITEM --head SHA --source SRC --verdict pass|reject|pending|infra_error [--severity high|medium|low|unknown] [--summary TEXT] [--files F1,F2] [--as FAMILY:ID]
        koinon fix-loop status [--repo REPO] [--item ITEM] [--as FAMILY:ID]
-       koinon fix-loop release --repo REPO --item ITEM --reason TEXT --as FAMILY:ID
+       koinon fix-loop release [--repo REPO] --item ITEM --reason TEXT [--as FAMILY:ID]
        koinon room list --as FAMILY:ID [--after ROOM_ID] [--limit N]
        koinon room members ROOM_ID --as FAMILY:ID [--after ORDINAL] [--limit N]
        koinon room post ROOM_ID BODY --as FAMILY:ID --key KEY --deadline UNIX_SECONDS

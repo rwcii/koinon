@@ -25,12 +25,13 @@ const (
 	fixLoopMaxSourceBytes     = 128
 	fixLoopMaxSummaryBytes    = 512
 	fixLoopMaxReasonBytes     = 512
-	fixLoopMaxFiles           = 128
+	fixLoopMaxFiles           = 32
 	fixLoopMaxFileBytes       = 256
-	fixLoopMaxOutcomesList    = 50
-	fixLoopMaxOutcomesPerItem = 64
+	fixLoopMaxTouchedBytes    = 4096
+	fixLoopMaxOutcomesList    = 32
+	fixLoopMaxOutcomesPerItem = 32
 	fixLoopMaxBlockedHeads    = 64
-	fixLoopMaxItems           = 512
+	fixLoopMaxItems           = 256
 )
 
 // FixLoopRecordRequest records one structured review outcome for a repository item (#1043).
@@ -117,18 +118,15 @@ func cleanFixLoopText(raw string, maxBytes int) (string, error) {
 	return s, nil
 }
 
-// cleanFixLoopToken restricts item_key and source to single-line identifier characters
-// so they are safe in fixed-text daemon alerts and shell/terminal output.
+// cleanFixLoopToken validates item_key and source as non-empty single-line identifiers
+// without whitespace or control characters.
 func cleanFixLoopToken(raw string, maxBytes int) (string, error) {
 	s, err := cleanFixLoopText(raw, maxBytes)
 	if err != nil || s == "" {
 		return "", ErrInvalid
 	}
-	for i := 0; i < len(s); i++ {
-		c := s[i]
-		ok := (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
-			c == '.' || c == '_' || c == '-' || c == '/' || c == ':' || c == ',' || c == '#' || c == '@' || c == '+'
-		if !ok {
+	for _, r := range s {
+		if unicode.IsSpace(r) {
 			return "", ErrInvalid
 		}
 	}
@@ -177,11 +175,8 @@ func normalizeFixLoopFiles(raw []string) ([]string, error) {
 	if len(raw) == 0 {
 		return nil, nil
 	}
-	if len(raw) > fixLoopMaxFiles {
-		return nil, ErrInvalid
-	}
 	seen := make(map[string]struct{}, len(raw))
-	out := make([]string, 0, len(raw))
+	out := make([]string, 0, min(len(raw), fixLoopMaxFiles))
 	for _, item := range raw {
 		f, err := cleanFixLoopText(item, fixLoopMaxFileBytes)
 		if err != nil {
@@ -197,6 +192,12 @@ func normalizeFixLoopFiles(raw []string) ([]string, error) {
 		out = append(out, f)
 	}
 	sort.Strings(out)
+	if len(out) > fixLoopMaxFiles {
+		out = out[:fixLoopMaxFiles]
+	}
+	for len(out) > 0 && len(encodeStringSlice(out)) > fixLoopMaxTouchedBytes {
+		out = out[:len(out)-1]
+	}
 	return out, nil
 }
 
@@ -224,7 +225,7 @@ func validFixLoopVerdict(v string) bool {
 
 func validFixLoopSeverity(s string) bool {
 	switch s {
-	case "", "high", "medium", "low":
+	case "", "high", "medium", "low", "unknown":
 		return true
 	default:
 		return false
@@ -403,7 +404,11 @@ func (s *Store) RecordReviewOutcome(ctx context.Context, req FixLoopRecordReques
 	}
 
 	isBlocking := verdict == "reject" && severity != "low"
-	shouldClear := verdict == "pass" && (isTerminalPRClearSource(source) || !slices.Contains(blockedHeads, head))
+	// An aggregate pass (no ':' sub-lens suffix) on an unblocked head, or a pass from a
+	// terminal PR source (pr_merged/pr_closed, even on a blocked head), clears an active streak.
+	// Sub-lens passes (e.g. preflight:security) are recorded without clearing so parallel lenses
+	// finishing out of order cannot reset the streak before a sibling lens rejects.
+	shouldClear := verdict == "pass" && (isTerminalPRClearSource(source) || (!strings.Contains(source, ":") && !slices.Contains(blockedHeads, head)))
 
 	if shouldClear {
 		if streak > 0 || state != FixLoopStateOK {
@@ -510,11 +515,17 @@ func (s *Store) FixLoopStatus(ctx context.Context, req FixLoopStatusRequest) (Fi
 			return FixLoopStatusResult{}, err
 		}
 	}
-	if repo == "" && (itemKey != "" || (req.Caller.Family != "" && req.Caller.ID != "")) {
-		var err error
-		repo, err = s.resolveFixLoopRepo(ctx, "", req.Caller)
-		if err != nil {
-			return FixLoopStatusResult{}, err
+	if repo == "" {
+		if itemKey != "" {
+			var err error
+			repo, err = s.resolveFixLoopRepo(ctx, "", req.Caller)
+			if err != nil {
+				return FixLoopStatusResult{}, err
+			}
+		} else if req.Caller.Family != "" && req.Caller.ID != "" {
+			if derived, err := s.resolveFixLoopRepo(ctx, "", req.Caller); err == nil {
+				repo = derived
+			}
 		}
 	}
 
