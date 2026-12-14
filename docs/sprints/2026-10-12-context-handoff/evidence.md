@@ -644,3 +644,19 @@ tool-call arguments were read, never message text; the fixtures are synthetic.
   Each message has `info.role` and `info.time.created` in milliseconds.
 - DeepSeek Harness 0.2.0-rc.2: each `session/page` event has `seq` and `time` in milliseconds, as
   the #514 evidence above records; no new live run.
+
+### Antigravity CLI 1.5.30 background-task drawer (#1058)
+
+Live observation on Linux (2026-12-14) via `tmux capture-pane` on an active Antigravity CLI
+1.5.30 session while background shell tasks were running:
+
+- **Screen layout:** Directly below the composer's lower `────` rule and above the footer,
+  Antigravity renders a third `────` rule enclosing one or more running task rows of the form
+  `  ○ [HH:MM:SS] <command> running`. The footer shows `? for shortcuts` on the left when idle and
+  `· N task(s) · /tasks` on the right.
+- **Observed failure before fix:** The two-rule `agyComposer` scan took the drawer's enclosing
+  rules instead of the composer's, returning `ok = false` (`not_idle.input_line_not_found` on
+  context cycles and `receiver_busy` on wakes).
+- **Result after fix:** Skipping the bottom box only when every non-blank row matches
+  `○ [HH:MM:SS] ... running` and the footer contains `· N task(s) · /tasks` restores composer and
+  idle detection while keeping dialogs and uncorroborated boxes rejected (`TestAgyComposerTaskDrawer`).

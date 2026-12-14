@@ -1107,7 +1107,11 @@ be the binary's skill byte for byte (`pickup_entry_missing`, `pickup_entry_diffe
 (`pickup_entry_shadowed`, naming the file); an unknown directory is `pickup_entry_unverified`.
 The pickup checks the entry again, after the clear reloaded the skills.
 
-The adapter is ready for input when the composer between the last two rules holds no text, no
+The adapter is ready for input when the composer between the last two rules (skipping a trailing
+background-task drawer box of `○ [HH:MM:SS] ... running` rows when corroborated by a
+`· N task(s) · /tasks` footer indicator, as observed on Antigravity CLI 1.5.30 on Linux, #1058,
+`docs/sprints/2026-10-12-context-handoff/evidence.md#antigravity-cli-1530-background-task-drawer-1058`;
+any other or uncorroborated box remains a non-composer screen) holds no text, no
 menu is open, the footer shows `? for shortcuts` (a running turn shows `esc to cancel`) and no
 dialog shows; after the clear the screen must still be the cleared one. A draft is reported as
 `input_not_empty` and left as it is. The clear types `/clear` and submits it with one Enter only
@@ -2099,7 +2103,8 @@ An idle screen can establish readiness while the status line still reports `busy
 A draft, a running turn or an approval dialog defers with `receiver_busy`, except that a leftover draft
 matching the current or earlier typed notice for this target (with no running turn, menu or
 dialog) is erased with `C-u` on a later pass so the wake can recover. An idle screen has an empty
-composer with its menu closed and its idle footer. Only then does the daemon prove the host
+composer (as the agy cycle adapter reads it, including the corroborated background-task drawer
+skip, #1058) with its menu closed and its idle footer. Only then does the daemon prove the host
 and foreground group as the Antigravity cycle adapter does and read the screen again.
 Tmux copy mode defers with `pane_in_mode` and the daemon sends no keys while it is active.
 A failed proof or capture waits with
