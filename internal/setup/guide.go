@@ -87,9 +87,11 @@ for retained context; current members can reply.
   unresolved audiences and notification saturation.
 
 ## Decisions
-Get decision status with decision_list and decision_get (waiting, active, returned,
+Get decision status with decision_list and decision_get (summary true omits full text, prior
+cards and snapshot while keeping record.instruction; waiting, active, returned,
 in_progress, archived or mine, paged with next_after). decision_create needs reference, title,
-kind, key and deadline; decision_close and decision_withdraw also need key and deadline. The kind is decision (the maintainer approves, declines or gives
+kind, key and deadline; decision_close and decision_withdraw also need key and deadline
+(decision_close and decision_edit return compact summaries; read the full card with decision_get). The kind is decision (the maintainer approves, declines or gives
 feedback), task (work that the maintainer must do: completed, declined or feedback) or fyi
 (information only, which the maintainer acknowledges; fyi does not enter the waiting decision
 queue — never use fyi when maintainer action, confirmation, or a decision is needed; PDR 007,
@@ -736,7 +738,7 @@ DeepSeek uses the command path until its MCP support is verified, with this sess
   koinon room read --as deepseek:$DSH_SESSION_ID ROOM_ID
   koinon room post --as deepseek:$DSH_SESSION_ID ROOM_ID 'message' --key KEY --deadline UNIX_SECONDS
   koinon decision list --as deepseek:$DSH_SESSION_ID --filter waiting
-  koinon decision get --as deepseek:$DSH_SESSION_ID --reference REF
+  koinon decision get --as deepseek:$DSH_SESSION_ID --reference REF [--summary]
   koinon decision create --as deepseek:$DSH_SESSION_ID --reference REF --title 'title' --kind decision --context fact --changes none --key KEY --deadline UNIX_SECONDS
   koinon decision edit --as deepseek:$DSH_SESSION_ID --reference REF --if-revision REVISION --title 'title'
   koinon decision history --as deepseek:$DSH_SESSION_ID --reference REF
