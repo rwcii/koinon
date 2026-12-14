@@ -627,7 +627,6 @@ func TestTeamsKanbanOrderLabelsAndLinks(t *testing.T) {
 	parallelTest(t)
 	ctx := context.Background()
 
-	// Verify parseGitHubOwnerRepo.
 	for _, tc := range []struct {
 		in, want string
 	}{
@@ -646,7 +645,6 @@ func TestTeamsKanbanOrderLabelsAndLinks(t *testing.T) {
 		}
 	}
 
-	// Verify extractGitHubLinks (upgrade issues -> pull on same num, dedup, cross-repo).
 	ghLinks := extractGitHubLinks("rwcii/koinon",
 		"Work on #1065 and PR #1065 plus https://github.com/other/repo/pull/42 and #990",
 		"repeat #990",
@@ -664,7 +662,6 @@ func TestTeamsKanbanOrderLabelsAndLinks(t *testing.T) {
 		t.Errorf("link[2] = %+v", ghLinks[2])
 	}
 
-	// Verify extractDecisionLinks (whole-token only).
 	waiting := []DecisionSummary{{Reference: "WAIT-1065", Title: "Approve #1065"}}
 	if got := extractDecisionLinks(waiting, "not WAIT-10650 or XWAIT-1065"); len(got) != 0 {
 		t.Fatalf("expected no false-positive decision links, got %+v", got)
@@ -674,7 +671,6 @@ func TestTeamsKanbanOrderLabelsAndLinks(t *testing.T) {
 		t.Fatalf("unexpected decision links: %+v", decLinks)
 	}
 
-	// Verify left-to-right column order, descriptive labels, reported -> In Progress, and card links.
 	detail := teamDetail{
 		Repository:     "/tmp/demo/.git",
 		SelectedSprint: "2026-12-10-demo",
@@ -788,6 +784,19 @@ func TestDashboardTeamsKanbanLinksHTML(t *testing.T) {
 	})); err != nil {
 		t.Fatalf("Work update blocked: %v", err)
 	}
+	wRep := create(t, d.store, caller, "Reported item without inline PR")
+	genRep := mustStart(t, d.store, caller, wRep, nil)
+	if _, err := d.store.Work(context.Background(), caller, "work-report", rawMap(map[string]any{
+		"work_id":          wRep,
+		"if_revision":      revision(t, d.store, caller, wRep),
+		"claim_generation": genRep,
+		"summary":          "Ready for review",
+		"references":       []string{"https://github.com/rwcii/koinon/pull/1067"},
+		"key":              "rep-link-1",
+		"deadline":         deadline,
+	})); err != nil {
+		t.Fatalf("Work report: %v", err)
+	}
 	cookie := dashboardLogin(t, d, secret)
 
 	r := dashboardDo(t, d, "GET", "/dashboard/teams?"+url.Values{"repo": {repo}}.Encode(), cookie, nil, nil)
@@ -805,11 +814,24 @@ func TestDashboardTeamsKanbanLinksHTML(t *testing.T) {
 	}
 	for _, want := range []string{
 		`href="https://github.com/rwcii/koinon/pull/1066" target="_blank" rel="noopener noreferrer">PR #1066</a>`,
+		`href="https://github.com/rwcii/koinon/pull/1067" target="_blank" rel="noopener noreferrer">PR #1067</a>`,
 		`href="https://github.com/rwcii/koinon/issues/1" target="_blank" rel="noopener noreferrer">#1</a>`,
 		`<dt>Decision</dt><dd><a href="/dashboard/decisions?ref=BLK-CARD-1">BLK-CARD-1</a></dd>`,
 	} {
 		if !strings.Contains(r.body, want) {
 			t.Errorf("detail HTML missing %q", want)
 		}
+	}
+}
+
+func TestGitOriginGitHubRepoIgnoresGlobalConfig(t *testing.T) {
+	repo, _ := initTeamSprintRepo(t)
+	globalCfg := filepath.Join(t.TempDir(), "gitconfig")
+	if err := os.WriteFile(globalCfg, []byte("[remote \"origin\"]\n\turl = https://github.com/wrong/global.git\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GIT_CONFIG_GLOBAL", globalCfg)
+	if got := gitOriginGitHubRepo(context.Background(), repo); got != "" {
+		t.Fatalf("gitOriginGitHubRepo with only global origin = %q, want empty", got)
 	}
 }

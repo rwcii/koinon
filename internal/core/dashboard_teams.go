@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"html/template"
@@ -154,6 +155,7 @@ type teamWorkRow struct {
 	ProposedAssignee string
 	Blocker          string
 	Checkpoint       string
+	References       []string
 }
 
 func teamIndexHref(status, search string) string {
@@ -499,7 +501,7 @@ func (s *Store) teamWorkItems(ctx context.Context) (map[string][]teamWorkRow, er
 	byRepo := map[string][]teamWorkRow{}
 	rows, err := s.db.QueryContext(ctx, `SELECT m.repository,w.work_id,w.title,w.lifecycle,COALESCE(w.outcome,''),
 		COALESCE((SELECT b.consumer FROM claim_bundles b WHERE b.store=w.store AND b.work_id=w.work_id AND b.active=1 AND b.expires_at>? LIMIT 1),''),
-		COALESCE(w.proposed_assignee,''),w.blocker,w.checkpoint
+		COALESCE(w.proposed_assignee,''),w.blocker,w.checkpoint,COALESCE(w.references_json,'')
 		FROM work_items w JOIN memory_stores m ON m.store_id=w.store
 		WHERE m.repository!='' AND (w.expires_at IS NULL OR w.expires_at>?)
 		ORDER BY m.repository,w.work_id`, nowSec, nowSec)
@@ -508,10 +510,13 @@ func (s *Store) teamWorkItems(ctx context.Context) (map[string][]teamWorkRow, er
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var repo string
+		var repo, refsJSON string
 		var w teamWorkRow
-		if err := rows.Scan(&repo, &w.WorkID, &w.Title, &w.Lifecycle, &w.Outcome, &w.Owner, &w.ProposedAssignee, &w.Blocker, &w.Checkpoint); err != nil {
+		if err := rows.Scan(&repo, &w.WorkID, &w.Title, &w.Lifecycle, &w.Outcome, &w.Owner, &w.ProposedAssignee, &w.Blocker, &w.Checkpoint, &refsJSON); err != nil {
 			return nil, err
+		}
+		if refsJSON != "" {
+			_ = json.Unmarshal([]byte(refsJSON), &w.References)
 		}
 		byRepo[repo] = append(byRepo[repo], w)
 	}
@@ -800,14 +805,14 @@ func buildKanbanAndSummary(ctx context.Context, detail *teamDetail, sprintDirs [
 			if card.Owner == "" {
 				card.Proposed = w.ProposedAssignee
 			}
-			card.GitHubLinks = extractGitHubLinks(detail.GitHubRepo, c.Title, c.Outcome, c.Issues, w.Title, w.Checkpoint, w.Blocker)
+			card.GitHubLinks = extractGitHubLinks(detail.GitHubRepo, append([]string{c.Title, c.Outcome, c.Issues, w.Title, w.Checkpoint, w.Blocker}, w.References...)...)
 			switch w.Lifecycle {
 			case "blocked":
 				card.Col, card.Pill = "you", "blocked"
 				if w.Blocker != "" {
 					card.Note = w.Blocker
 				}
-				card.DecisionLinks = extractDecisionLinks(waitingCards, w.Blocker, w.Checkpoint, w.Title)
+				card.DecisionLinks = extractDecisionLinks(waitingCards, append([]string{w.Blocker, w.Checkpoint, w.Title}, w.References...)...)
 				step.Status, step.Class = "Blocked", "you"
 				colYou.Cards = append(colYou.Cards, card)
 			case "active":
@@ -850,7 +855,7 @@ func buildKanbanAndSummary(ctx context.Context, detail *teamDetail, sprintDirs [
 					Owner:       extra.Owner,
 					Href:        "/dashboard/work?store=" + url.QueryEscape(detail.Repository) + "&item=" + url.QueryEscape(extra.WorkID),
 					LinkLabel:   "Work item",
-					GitHubLinks: extractGitHubLinks(detail.GitHubRepo, extra.Title, extra.Checkpoint, extra.Blocker),
+					GitHubLinks: extractGitHubLinks(detail.GitHubRepo, append([]string{extra.Title, extra.Checkpoint, extra.Blocker}, extra.References...)...),
 				}
 				if extraCard.Owner == "" {
 					extraCard.Proposed = extra.ProposedAssignee
@@ -861,7 +866,7 @@ func buildKanbanAndSummary(ctx context.Context, detail *teamDetail, sprintDirs [
 					if extra.Blocker != "" {
 						extraCard.Note = extra.Blocker
 					}
-					extraCard.DecisionLinks = extractDecisionLinks(waitingCards, extra.Blocker, extra.Checkpoint, extra.Title)
+					extraCard.DecisionLinks = extractDecisionLinks(waitingCards, append([]string{extra.Blocker, extra.Checkpoint, extra.Title}, extra.References...)...)
 					colYou.Cards = append(colYou.Cards, extraCard)
 				case "active":
 					extraCard.Col, extraCard.Pill = "doing", "in progress"
@@ -902,7 +907,7 @@ func buildKanbanAndSummary(ctx context.Context, detail *teamDetail, sprintDirs [
 			Owner:       w.Owner,
 			Href:        "/dashboard/work?store=" + url.QueryEscape(detail.Repository) + "&item=" + url.QueryEscape(w.WorkID),
 			LinkLabel:   "Work item",
-			GitHubLinks: extractGitHubLinks(detail.GitHubRepo, w.Title, w.Checkpoint, w.Blocker),
+			GitHubLinks: extractGitHubLinks(detail.GitHubRepo, append([]string{w.Title, w.Checkpoint, w.Blocker}, w.References...)...),
 		}
 		if card.Owner == "" {
 			card.Proposed = w.ProposedAssignee
@@ -913,7 +918,7 @@ func buildKanbanAndSummary(ctx context.Context, detail *teamDetail, sprintDirs [
 			if w.Blocker != "" {
 				card.Note = w.Blocker
 			}
-			card.DecisionLinks = extractDecisionLinks(waitingCards, w.Blocker, w.Checkpoint, w.Title)
+			card.DecisionLinks = extractDecisionLinks(waitingCards, append([]string{w.Blocker, w.Checkpoint, w.Title}, w.References...)...)
 			colYou.Cards = append(colYou.Cards, card)
 		case "active":
 			card.Col, card.Pill = "doing", "in progress"
@@ -1577,7 +1582,7 @@ var (
 )
 
 func gitOriginGitHubRepo(ctx context.Context, gitDir string) string {
-	out, truncated, err := runTeamGitBounded(ctx, gitDir, 1024, "config", "--get", "remote.origin.url")
+	out, truncated, err := runTeamGitBounded(ctx, gitDir, 1024, "config", "--local", "--get", "remote.origin.url")
 	if err != nil || truncated {
 		return ""
 	}
