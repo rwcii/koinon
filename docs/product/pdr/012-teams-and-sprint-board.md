@@ -3,7 +3,7 @@ pdr: "012"
 title: "Teams and Sprint Board"
 status: accepted
 created: "2026-12-11"
-updated: "2026-12-13"
+updated: "2026-12-14"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -115,9 +115,23 @@ Giving the maintainer a read-only **Teams** view directly in the existing Koinon
 
 ---
 
-## 5. User Impact
+## 5. Decision 4: Left-to-right Kanban flow, descriptive labels, and GitHub + blocking decision links (#1065)
 
-- **Maintainers (local and remote console):** Gain a **Teams** navigation entry (`/dashboard/teams`) showing active registered repository cohorts by default (with **Inactive** and **All** filter pills and search), each team's live member roster, a 5-column Sprint Kanban board, and a read-only committed sprint document explorer with searchable **Branch** and **Sprint** dropdowns. Existing dashboard views, authentication, and mobile layouts are unchanged.
+- **Status:** In force (supersedes Decision 1's column order, column labels, and `reported` column placement).
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-14 01:56:35 UTC (terminal direction 2026-12-13 + decision board revision 3, `"approved"`, with no note).
+- **Context:** On 2026-12-13 (terminal, #1065), Robert Capps requested reordering the Teams Kanban columns left-to-right with descriptive labels (*"yes. let's also label the cards more descriptively (later should be planned, etc)."*) and linking GitHub PRs/issues and blocking decision cards directly from Kanban cards. Question: keep Decision 1's right-to-left column order (`Needs decision`, `In progress`, `Next`, `Later`, `Done`) and single-link cards, or adopt left-to-right progression with descriptive labels and structured GitHub + decision links?
+- **Decision:** The approved recommendation (revision 3) specifies:
+  1. Reorder Kanban columns left-to-right in `internal/core/dashboard_teams.go` and `internal/core/web/teams.html`: **Planned** (unmapped chunks) -> **Ready** (`open` work items) -> **In Progress** (`active` and `reported`/`in review` work items) -> **Blocked / Needs Decision** (waiting decision cards and `blocked` work items) -> **Done** (`completed` work and tracked-completed chunks), updating summary tiles and step badges to match.
+  2. Add structured GitHub PR/issue links (`#NNN` and GitHub PR/issue URLs resolved from the repository's local `origin` remote) and blocking decision-card links (`/dashboard/decisions?ref=...` on work items referencing waiting decision cards) to Kanban cards, using only local git metadata and stored text (no GitHub API calls from the daemon).
+- **Agents' design (#1065, no separate maintainer decision):** Parsing `origin` remotes for `github.com` over HTTPS, SSH (`git@github.com:owner/repo`), or `ssh://` while ignoring non-GitHub remotes and missing `origin` configs; upgrading duplicate `#NNN` + `PR #NNN` mentions on the same card to `/pull/NNN`; matching blocking decision references only as whole tokens against the repository's waiting decision cards so arbitrary uppercase words never become broken links; and rendering external GitHub links with `target="_blank" rel="noopener noreferrer"`.
+- **Reason and scope:** Aligns the sprint board with left-to-right workflow progression, replaces vague column labels, and lets the maintainer jump directly from a card to its GitHub PR/issue or blocking decision card without adding daemon network calls. Scope is `/dashboard/teams`.
+
+---
+
+## 6. User Impact
+
+- **Maintainers (local and remote console):** Gain a **Teams** navigation entry (`/dashboard/teams`) showing active registered repository cohorts by default (with **Inactive** and **All** filter pills and search), each team's live member roster, a left-to-right 5-column Sprint Kanban board (**Planned** -> **Ready** -> **In Progress** -> **Blocked / Needs Decision** -> **Done**) with GitHub PR/issue and blocking decision-card links, and a read-only committed sprint document explorer with searchable **Branch** and **Sprint** dropdowns. Existing dashboard views, authentication, and mobile layouts are unchanged.
 - **Agents and daemon state:** No new CLI commands, MCP tools, schema tables, or write paths are added.
 
 ---

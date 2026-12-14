@@ -767,19 +767,21 @@ without a host record resolves when that predecessor expires: the successor take
 registration or renewal. **Make holder** only makes that immediate. After a daemon restart, the guard
 waits at least one guard period because earlier tool-call activity is unknown.
 
-The dashboard **Teams** page (`/dashboard/teams`, #990, #1065, PDR 012, Decisions 1–3; implementation
+The dashboard **Teams** page (`/dashboard/teams`, #990, #1065, PDR 012, Decisions 1–4; implementation
 mechanics such as hiding `withdrawn` work, HTTP fault handling, listing bounds, truncation guards,
 and exact passing-word matching are agents' design) lists teams grouped by registered
 repository,
 defaulting to **Active** teams (`status=active`, with **Inactive** and **All** filter pills and a
 search box `q` matching repository label or path, latest sprint, and member name, address, role, or family), showing active sessions, waiting
 decisions, open work, and the latest tracked sprint.
-Selecting a team opens its live roster, summary tiles, horizontal chunk strip, 5-column Kanban
-board (**Needs decision** for waiting decision cards and `blocked` work, **In progress** for
-`active` work, **Next** for `open` and `reported` (`in review`) work, **Later** for unmapped
-chunks, and **Done** for `completed` work or explicitly verified chunks; `withdrawn` items are
-hidden, and **Owner** reflects only the current live claim while unowned proposals show under
-**Proposed**), and a read-only **Sprint documents** explorer for committed Markdown files under
+Selecting a team opens its live roster, summary tiles, horizontal chunk strip, left-to-right
+5-column Kanban board (**Planned** for unmapped chunks, **Ready** for `open` work, **In Progress**
+for `active` and `reported` (`in review`) work, **Blocked / Needs Decision** for waiting decision
+cards and `blocked` work, and **Done** for `completed` work or explicitly verified chunks;
+`withdrawn` items are hidden, **Owner** reflects only the current live claim while unowned
+proposals show under **Proposed**, and cards render GitHub PR/issue links resolved from local
+`origin` plus blocking decision-card links for referenced waiting decisions), and a read-only
+**Sprint documents** explorer for committed Markdown files under
 `docs/sprints/` with searchable **Branch** and **Sprint** dropdowns (`develop`, `main`, any local
 branch, or `HEAD`, pinned to one commit per render). Live `work_items` attach to sprint chunks only when a single unique
 `<sprint>/<NN>` token appears in the work item's `title` (bare, ambiguous, cross-sprint, or unmatched items
@@ -787,7 +789,7 @@ appear as standalone cards). When a chunk has no live work item, tracked complet
 untruncated `sprint.md`'s `Status` column, marking the chunk **Done** only when the cell is an
 exact passing word (`passed`, `pass`, `verified`, `merged`, `done`, `complete`, `completed`, or
 `shipped`, with optional trailing `.` or `!`). Any other, qualified, or blank status—or a truncated
-`sprint.md`—keeps the chunk in **Later** (`unmapped`); `verification.md` and other sprint documents
+`sprint.md`—keeps the chunk in **Planned**; `verification.md` and other sprint documents
 remain readable in the Sprint Explorer.
 
 The dashboard **Settings** page shows and changes the session timing: the registration
