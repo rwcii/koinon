@@ -1596,7 +1596,8 @@ Schema 44 (#1043) adds `review_outcomes` (`id`, `repository`, `item_key`, `head_
 `(repository, item_key, id)`) and `fix_loop_state` (`repository`, `item_key`, `streak`,
 `last_blocked_head`, `blocked_heads_json`, `last_source`, `last_summary`, `last_touched_json`,
 `repeated_files_json`, `first_review_at`, `updated_at`, `state`, `warn_alerted_streak`,
-`pause_alerted_streak`, `resolved_by`, `resolved_reason`, `resolved_at`) for deterministic
+`pause_alerted_streak`, `prior_streak`, `cleared_head`, `resolved_by`, `resolved_reason`,
+`resolved_at`) for deterministic
 fix-loop tracking. Existing databases migrate cleanly with both tables empty. Each
 `(repository, item_key)` keeps at most the latest 32 rows in `review_outcomes` (with
 `touched_files_json` bounded to 32 files and 4096 bytes) and at most 64 blocked heads in
@@ -4495,7 +4496,9 @@ unavailable. Private diagnostics exclude raw credentials and message bodies.
   an unblocked head when the source matches `last_source`, or has no `:` sub-lens suffix and
   matches `last_source`'s aggregate family prefix or `review_passed` (recording the caller's peer
   name when a registered session is supplied); sibling `family:lens` passes and unrelated-source
-  passes are recorded without clearing. `review_outcomes` keeps at most the latest
+  passes are recorded without clearing. If a blocking `reject` subsequently arrives for the same
+  head that just cleared the streak via a non-terminal `pass`, the streak restores to
+  `prior_streak + 1` so parallel lens completion order cannot reset a rotating loop. `review_outcomes` keeps at most the latest
   32 rows per `(repository, item_key)`, `blocked_heads_json` keeps at most 64 heads, and
   `fix_loop_state` keeps at most 256 items globally (evicting oldest `streak=0` cleared items first,
   then oldest active items at saturation).

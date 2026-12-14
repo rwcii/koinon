@@ -177,8 +177,8 @@ func TestFixLoopCountingAndRelease(t *testing.T) {
 	if err != nil {
 		t.Fatalf("release: %v", err)
 	}
-	if rel.State != FixLoopStateOK || rel.Paused || rel.ResolvedBy != coordSess.Name {
-		t.Fatalf("release = %+v, want ok resolved_by=%s", rel, coordSess.Name)
+	if rel.State != FixLoopStateOK || rel.Paused || rel.ResolvedBy != coordSess.Name || !slices.Contains(rel.BlockedHeads, head3) {
+		t.Fatalf("release = %+v, want ok resolved_by=%s retaining blocked head %s", rel, coordSess.Name, head3)
 	}
 	// Release keeps the released head blocked so a same-head rerun does not count as round 1.
 	rerunAfterRel, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
@@ -294,6 +294,39 @@ func TestFixLoopCountingAndRelease(t *testing.T) {
 	})
 	if err != nil || anonRel.State != FixLoopStateOK || anonRel.ResolvedBy != "" {
 		t.Fatalf("anonymous release = %+v err=%v, want ok with empty resolved_by", anonRel, err)
+	}
+
+	// Parallel rotating lenses: a same-source pass on head B followed by a sibling-lens reject
+	// on the same head B restores the streak to 2 (and on head C to 3 / paused), independent of arrival order.
+	rotA := strings.Repeat("1", 39) + "a"
+	rotB := strings.Repeat("2", 39) + "b"
+	rotC := strings.Repeat("3", 39) + "c"
+	if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository: repo, ItemKey: "fix/1043-rotate", HeadSHA: rotA, Source: "preflight:code", Verdict: "reject", Severity: "medium",
+	}); err != nil {
+		t.Fatalf("rotate A: %v", err)
+	}
+	if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository: repo, ItemKey: "fix/1043-rotate", HeadSHA: rotB, Source: "preflight:code", Verdict: "pass",
+	}); err != nil {
+		t.Fatalf("rotate B code pass: %v", err)
+	}
+	rot2, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository: repo, ItemKey: "fix/1043-rotate", HeadSHA: rotB, Source: "preflight:docs", Verdict: "reject", Severity: "medium",
+	})
+	if err != nil || rot2.Streak != 2 || rot2.State != FixLoopStateWarn {
+		t.Fatalf("rotate B docs reject = %+v err=%v, want streak=2 warn", rot2, err)
+	}
+	if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository: repo, ItemKey: "fix/1043-rotate", HeadSHA: rotC, Source: "preflight:docs", Verdict: "pass",
+	}); err != nil {
+		t.Fatalf("rotate C docs pass: %v", err)
+	}
+	rot3, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository: repo, ItemKey: "fix/1043-rotate", HeadSHA: rotC, Source: "preflight:code", Verdict: "reject", Severity: "medium",
+	})
+	if err != nil || rot3.Streak != 3 || rot3.State != FixLoopStatePaused || !rot3.Paused {
+		t.Fatalf("rotate C code reject = %+v err=%v, want streak=3 paused", rot3, err)
 	}
 }
 

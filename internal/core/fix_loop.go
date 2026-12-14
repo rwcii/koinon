@@ -406,6 +406,8 @@ func (s *Store) RecordReviewOutcome(ctx context.Context, req FixLoopRecordReques
 		state              string
 		warnAlertedStreak  int
 		pauseAlertedStreak int
+		priorStreak        int
+		clearedHead        string
 		resolvedBy         string
 		resolvedReason     string
 		resolvedAt         int64
@@ -413,11 +415,13 @@ func (s *Store) RecordReviewOutcome(ctx context.Context, req FixLoopRecordReques
 	err = tx.QueryRowContext(ctx, `SELECT
 		streak, last_blocked_head, blocked_heads_json, last_source, last_summary,
 		last_touched_json, repeated_files_json, first_review_at, state,
-		warn_alerted_streak, pause_alerted_streak, resolved_by, resolved_reason, resolved_at
+		warn_alerted_streak, pause_alerted_streak, prior_streak, cleared_head,
+		resolved_by, resolved_reason, resolved_at
 		FROM fix_loop_state WHERE repository=? AND item_key=?`, repo, itemKey).Scan(
 		&streak, &lastBlockedHead, &blockedHeadsJSON, &lastSource, &lastSummary,
 		&lastTouchedJSON, &repeatedFilesJSON, &firstReviewAt, &state,
-		&warnAlertedStreak, &pauseAlertedStreak, &resolvedBy, &resolvedReason, &resolvedAt,
+		&warnAlertedStreak, &pauseAlertedStreak, &priorStreak, &clearedHead,
+		&resolvedBy, &resolvedReason, &resolvedAt,
 	)
 	if err != nil && err != sql.ErrNoRows {
 		return FixLoopItem{}, tx.fail(err)
@@ -439,6 +443,16 @@ func (s *Store) RecordReviewOutcome(ctx context.Context, req FixLoopRecordReques
 			resolvedBy = actor
 			resolvedReason = "cleared on pass: " + source
 			resolvedAt = nowMs
+			if isTerminalPRClearSource(source) {
+				priorStreak = 0
+				clearedHead = ""
+			} else {
+				priorStreak = streak
+				clearedHead = head
+			}
+		} else if isTerminalPRClearSource(source) {
+			priorStreak = 0
+			clearedHead = ""
 		}
 		streak = 0
 		lastBlockedHead = ""
@@ -458,7 +472,13 @@ func (s *Store) RecordReviewOutcome(ctx context.Context, req FixLoopRecordReques
 		if len(blockedHeads) > fixLoopMaxBlockedHeads {
 			blockedHeads = blockedHeads[len(blockedHeads)-fixLoopMaxBlockedHeads:]
 		}
-		streak++
+		if streak == 0 && clearedHead == head && priorStreak > 0 {
+			streak = priorStreak + 1
+		} else {
+			streak++
+		}
+		priorStreak = 0
+		clearedHead = ""
 		if streak >= 2 {
 			repeatedFiles = intersectSortedStrings(prevTouched, files)
 		} else {
@@ -478,8 +498,8 @@ func (s *Store) RecordReviewOutcome(ctx context.Context, req FixLoopRecordReques
 		repository, item_key, streak, last_blocked_head, blocked_heads_json,
 		last_source, last_summary, last_touched_json, repeated_files_json,
 		first_review_at, updated_at, state, warn_alerted_streak, pause_alerted_streak,
-		resolved_by, resolved_reason, resolved_at
-	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		prior_streak, cleared_head, resolved_by, resolved_reason, resolved_at
+	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	ON CONFLICT(repository, item_key) DO UPDATE SET
 		streak=excluded.streak,
 		last_blocked_head=excluded.last_blocked_head,
@@ -493,13 +513,15 @@ func (s *Store) RecordReviewOutcome(ctx context.Context, req FixLoopRecordReques
 		state=excluded.state,
 		warn_alerted_streak=excluded.warn_alerted_streak,
 		pause_alerted_streak=excluded.pause_alerted_streak,
+		prior_streak=excluded.prior_streak,
+		cleared_head=excluded.cleared_head,
 		resolved_by=excluded.resolved_by,
 		resolved_reason=excluded.resolved_reason,
 		resolved_at=excluded.resolved_at`,
 		repo, itemKey, streak, lastBlockedHead, encodeStringSlice(blockedHeads),
 		lastSource, lastSummary, encodeStringSlice(prevTouched), encodeStringSlice(repeatedFiles),
 		firstReviewAt, nowMs, state, warnAlertedStreak, pauseAlertedStreak,
-		resolvedBy, resolvedReason, resolvedAt,
+		priorStreak, clearedHead, resolvedBy, resolvedReason, resolvedAt,
 	); err != nil {
 		return FixLoopItem{}, tx.fail(err)
 	}
@@ -652,6 +674,8 @@ func (s *Store) ReleaseFixLoop(ctx context.Context, req FixLoopReleaseRequest) (
 		state='ok',
 		warn_alerted_streak=0,
 		pause_alerted_streak=0,
+		prior_streak=0,
+		cleared_head='',
 		resolved_by=?,
 		resolved_reason=?,
 		resolved_at=?
@@ -668,18 +692,22 @@ func (s *Store) ReleaseFixLoop(ctx context.Context, req FixLoopReleaseRequest) (
 	if affected == 0 {
 		return FixLoopItem{}, ErrMissing
 	}
+	item, found, err := loadFixLoopItemTx(ctx, tx, nowMs, repo, itemKey)
+	if err != nil {
+		return FixLoopItem{}, tx.fail(err)
+	}
+	if !found {
+		return FixLoopItem{}, ErrMissing
+	}
+	outcomes, err := loadFixLoopOutcomesTx(ctx, tx, repo, itemKey)
+	if err != nil {
+		return FixLoopItem{}, tx.fail(err)
+	}
+	item.Outcomes = outcomes
 	if err := tx.Commit(); err != nil {
 		return FixLoopItem{}, err
 	}
-	return FixLoopItem{
-		Repository:     repo,
-		ItemKey:        itemKey,
-		State:          FixLoopStateOK,
-		UpdatedAt:      nowMs,
-		ResolvedBy:     actor,
-		ResolvedReason: reason,
-		ResolvedAt:     nowMs,
-	}, nil
+	return item, nil
 }
 
 // pruneFixLoopItemsTx bounds total fix_loop_state rows and cascades deletion to review_outcomes,
@@ -730,7 +758,9 @@ func pruneFixLoopItemsTx(ctx context.Context, tx interface {
 	return nil
 }
 
-func loadFixLoopItemTx(ctx context.Context, tx *sql.Tx, nowMs int64, repo, itemKey string) (FixLoopItem, bool, error) {
+func loadFixLoopItemTx(ctx context.Context, tx interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}, nowMs int64, repo, itemKey string) (FixLoopItem, bool, error) {
 	row := tx.QueryRowContext(ctx, `SELECT
 		repository, item_key, streak, last_blocked_head, blocked_heads_json,
 		last_source, last_summary, last_touched_json, repeated_files_json,

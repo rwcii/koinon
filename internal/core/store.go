@@ -1071,6 +1071,8 @@ func migrate(db *sql.DB, version, target int, links ...migrationLink) error {
 				state TEXT NOT NULL DEFAULT 'ok' CHECK (state IN ('ok','warn','paused')),
 				warn_alerted_streak INTEGER NOT NULL DEFAULT 0,
 				pause_alerted_streak INTEGER NOT NULL DEFAULT 0,
+				prior_streak INTEGER NOT NULL DEFAULT 0,
+				cleared_head TEXT NOT NULL DEFAULT '',
 				resolved_by TEXT NOT NULL DEFAULT '',
 				resolved_reason TEXT NOT NULL DEFAULT '',
 				resolved_at INTEGER NOT NULL DEFAULT 0,
