@@ -404,7 +404,7 @@ func checkFormat(db *sql.DB, path string) error {
 	return nil
 }
 
-const schemaVersion = 43
+const schemaVersion = 44
 
 // workItemsV16Columns are the work item columns before schema 17, which its rebuild copies.
 const workItemsV16Columns = `store,work_id,revision,lifecycle,title,criteria,non_goals,proposed_assignee,created_at,created_consumer,
@@ -1038,6 +1038,44 @@ func migrate(db *sql.DB, version, target int, links ...migrationLink) error {
 			ALTER TABLE decision_items ADD COLUMN review_by TEXT NOT NULL DEFAULT '';
 			ALTER TABLE decision_items ADD COLUMN review_revision INTEGER NOT NULL DEFAULT 0;
 			ALTER TABLE decision_items ADD COLUMN review_result TEXT NOT NULL DEFAULT '';`); err != nil {
+			return err
+		}
+	}
+	if version < 44 && target >= 44 {
+		// Version 44 stores structured review outcomes and deterministic fix-loop state (#1043).
+		if _, err := tx.Exec(`CREATE TABLE review_outcomes (
+				id INTEGER PRIMARY KEY AUTOINCREMENT,
+				repository TEXT NOT NULL,
+				item_key TEXT NOT NULL,
+				head_sha TEXT NOT NULL,
+				source TEXT NOT NULL,
+				verdict TEXT NOT NULL CHECK (verdict IN ('pass','reject','pending','infra_error')),
+				severity TEXT NOT NULL DEFAULT '' CHECK (severity IN ('','high','medium','low')),
+				summary TEXT NOT NULL DEFAULT '',
+				touched_files_json TEXT NOT NULL DEFAULT '[]',
+				created_at INTEGER NOT NULL
+			);
+			CREATE INDEX review_outcomes_item ON review_outcomes(repository, item_key, id);
+			CREATE TABLE fix_loop_state (
+				repository TEXT NOT NULL,
+				item_key TEXT NOT NULL,
+				streak INTEGER NOT NULL DEFAULT 0,
+				last_blocked_head TEXT NOT NULL DEFAULT '',
+				blocked_heads_json TEXT NOT NULL DEFAULT '[]',
+				last_source TEXT NOT NULL DEFAULT '',
+				last_summary TEXT NOT NULL DEFAULT '',
+				last_touched_json TEXT NOT NULL DEFAULT '[]',
+				repeated_files_json TEXT NOT NULL DEFAULT '[]',
+				first_review_at INTEGER NOT NULL DEFAULT 0,
+				updated_at INTEGER NOT NULL DEFAULT 0,
+				state TEXT NOT NULL DEFAULT 'ok' CHECK (state IN ('ok','warn','paused')),
+				warn_alerted_streak INTEGER NOT NULL DEFAULT 0,
+				pause_alerted_streak INTEGER NOT NULL DEFAULT 0,
+				resolved_by TEXT NOT NULL DEFAULT '',
+				resolved_reason TEXT NOT NULL DEFAULT '',
+				resolved_at INTEGER NOT NULL DEFAULT 0,
+				PRIMARY KEY (repository, item_key)
+			);`); err != nil {
 			return err
 		}
 	}

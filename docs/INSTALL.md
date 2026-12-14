@@ -1149,7 +1149,10 @@ through v0.13.8 refuse the store. A rollback to v0.13.8 requires a private pre-u
 schema 41 backup of the state root. v0.13.10 upgrades the store to schema 43 for
 decision-card `changes` and `review` fields (#955). After the migration, binaries through
 v0.13.9 refuse the store. A rollback to v0.13.9 requires a private pre-upgrade schema 42
-backup of the state root. v0.13.11, v0.13.12, and v0.13.13 keep schema 43. See the backup and rollback steps above.
+backup of the state root. v0.13.11, v0.13.12, and v0.13.13 keep schema 43. Unreleased (schema 44,
+`#1043`) adds `review_outcomes` and `fix_loop_state` for programmatic fix-loop detection; after
+upgrading to schema 44, binaries through v0.13.13 refuse the store, so rolling back to v0.13.13
+requires a private pre-upgrade schema 43 backup of the state root. See the backup and rollback steps above.
 
 Schema 29 originally added the secret's salted-key table; upgrading a pre-secret store
 starts with no secret set.

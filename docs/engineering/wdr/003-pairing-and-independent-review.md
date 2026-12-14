@@ -3,7 +3,7 @@ wdr: "003"
 title: "Pairing and Independent Review"
 status: draft
 created: "2026-10-12"
-updated: "2026-12-07"
+updated: "2026-12-14"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -36,8 +36,8 @@ its own worktree.
 
 The maintainer approved the driver and observer split, the detached scratch copy for
 observers (#795), the 2026-11-01 steps against swapping roles with an accepted blocker
-or an unfinished fix or check, the built artifact checks and checkpoint evidence (#855), and the pair quality report
-at sprint closeout (#858).
+or an unfinished fix or check, the built artifact checks and checkpoint evidence (#855), the pair quality report
+at sprint closeout (#858), and programmatic daemon fix-loop detection with a round-3 stop (#1043).
 The other practices shipped in the shared skills without a recorded maintainer decision.
 This record remains a draft.
 
@@ -51,8 +51,9 @@ This record remains a draft.
 4. Decision 3: The other family reviews and records the verdict
 5. Decision 4: Findings carry evidence and a triage
 6. Decision 5: Each change has its own worktree
-7. Conclusion
-8. Document History
+7. Decision 6: Programmatic fix-loop detection, escalation, and round-3 stop (#1043)
+8. Conclusion
+9. Document History
 
 ---
 
@@ -503,6 +504,40 @@ writes to", and in PR #207 (merge commit 10ea1e4) for "in an isolated worktree" 
 
 ---
 
+## 7. Decision 6: Programmatic Fix-Loop Detection, Escalation, and Round-3 Stop (#1043)
+
+### Decision
+
+- **Status:** In force.
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-12 07:10:36 UTC (decision board `"approved"` on the `#1043` recommendation, confirming the 2026-12-12 terminal `"approved"` on issue `#1043`).
+- **Context:** Repeated preflight and peer-review rejections on an item could burn unbounded rounds across context cycles before a coordinator or maintainer noticed. The options considered on `#1043` were relying on prompt-only LLM self-policing or tracking structured review outcomes deterministically in the Koinon daemon with zero LLM detection.
+- **Maintainer approval:** On 2026-12-12, Robert Capps answered `"approved"` to the `#1043` recommendation:
+  > Build and merge #1043 on `feat/1043-fix-loop-detection` -> `develop`:
+  > 1. Add SQLite schema 44 table `review_outcomes` and daemon API/CLI/MCP endpoints to record structured review outcomes `(repo, item_key, head_sha, source, verdict, severity, touched_files, created_at)` and compute deterministic fix-round streaks (increment only on an advanced head receiving a blocking verdict; never reset on rotating finding IDs, backmerges, or context cycles; never count same-head reruns, Low-only findings, pending checks, or infra faults; clear on pass, merge/close, or explicit release).
+  > 2. Emit deduplicated `fix_loop_warn` (round 2) and `pr_fix_loop` (round 3) push alerts to subscribed coordinators and surface a compact Fix Loop badge on the Attention and Teams dashboard views.
+  > 3. Wire `scripts/preflight-run.sh` to record preflight outcomes into the daemon and stop before running round 3+ when an item is paused in a fix loop (keeping read-only diagnosis unlocked).
+  > 4. Record the counting, pause, and resume rules in WDR 003 and PDR 002, and update `PROTOCOL.md`, `docs/USAGE.md`, `CHANGELOG.md`, and the `preflight`, `ship`, and `coordinate` skills.
+  (Shipped in two focused PRs per WDR 007: PR 1 adds schema 44, core daemon state/counting, `/v1/fix-loop/*` routes, `koinon fix-loop` CLI, and `fix_loop` MCP tool; PR 2 adds push alerts, Attention/Teams badges, `scripts/preflight-run.sh` hook, and skills.)
+- **Agents' design (`#1043`, PR 1):**
+  1. *Storage & keys:* Schema 44 adds `review_outcomes` (pruned to the latest 64 rows per item) and `fix_loop_state` keyed by `(repository, item_key)`, where `repository` is canonicalized via `git rev-parse --git-common-dir` / `EvalSymlinks` when on disk (or derived from the calling session when omitted) and `item_key` is a single-line identifier.
+  2. *Blocking & clearing rules:* A `reject` with severity `high`, `medium`, or unspecified counts as blocking on an unblocked 40-hex `head_sha`. A `pass` clears an active streak for an independent review source (`peer-review`, `refusal-review`, `review_passed`—never `preflight`) on an unblocked head, or for a terminal PR source (`pr_merged`, `pr_closed`), and requires a registered calling session (`lookupFixLoopActorTx`), recording its peer name and reason. `POST /v1/fix-loop/release` likewise requires a registered calling session (`--as FAMILY:ID` or MCP session identity), returns not-found if no row exists, and records the peer name and reason; the daemon enforces verified session identity and audit trail rather than a role-based ACL so solo drivers with maintainer approval can still release.
+- **Reason and scope:** Deterministic daemon tracking catches fix loops without burning model tokens or losing streak state across context cycles. Scope of PR 1 is Koinon's daemon SQLite store (schema 44), `/v1/fix-loop/*` API, `koinon fix-loop` CLI, and `fix_loop` MCP tool.
+
+### Alternatives Considered
+
+| Option | Description | Why Not Chosen |
+| --- | --- | --- |
+| Prompt-only LLM self-detection | Ask agents to count their own fix rounds in prose | Streak state is lost across context cycles and agents rationalize rotating findings as unrelated issues |
+| Anonymous local release / env-var skip | Allow unauthenticated release or `KOINON_FIX_LOOP_SKIP` | Allows bypassing the round-3 stop without a recorded actor or reason |
+
+### Rationale
+
+1. Counting distinct advanced heads in SQLite survives context cycles, base backmerges, and rotating finding IDs.
+2. Requiring a registered caller on `release` and clearing passes ensures every cleared streak records who authorized it and why.
+
+---
+
 ## Conclusion
 
 Koinon currently pairs with one driver per checkout, trades roles at a committed and checked
@@ -537,3 +572,4 @@ The other practices shipped in the shared skills without a recorded maintainer d
 | 2026-12-03 | Decision 1: the observer's scratch copy is a managed review checkout under `~/.cache/koinon/review-worktrees` (#836) |
 | 2026-12-04 | Decision 3: record the review-status question and available options (#823) |
 | 2026-12-07 | Decision 3: record Robert Capps's approval gating `Written by:` and `koinon-review` blocks behind the opt-in `Attribution blocks` repository fact (default `none`, enabled for `rwcii/koinon`) (#961) |
+| 2026-12-14 | Decision 6: record Robert Capps's 2026-12-12 `"approved"` decision on #1043 and agents' design for schema 44 programmatic daemon fix-loop tracking, `/v1/fix-loop/*` API, CLI, and MCP tool (PR 1 of #1043) |

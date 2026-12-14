@@ -5,6 +5,9 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- Added programmatic daemon fix-loop tracking (SQLite schema 44 tables `review_outcomes` and
+  `fix_loop_state`, `/v1/fix-loop/record|status|release` endpoints, `koinon fix-loop` CLI, and
+  `fix_loop` MCP tool; WDR 003 Decision 6, #1043 PR 1).
 - Fixed Antigravity (`agy`) composer detection (`agyComposer`) to skip an intervening
   background-task drawer box between the composer and footer, preventing false
   `not_idle.input_line_not_found` / `receiver_busy` wake and context-cycle failures when

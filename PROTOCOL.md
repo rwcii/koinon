@@ -1591,6 +1591,16 @@ pane matches `%` followed by 1–9 digits. The optional `executable` (#418) is t
 that the session's own terminal runs, with the same path rules as the socket. Invalid values
 return `invalid_request`.
 
+Schema 44 (#1043) adds `review_outcomes` (`id`, `repository`, `item_key`, `head_sha`, `source`,
+`verdict`, `severity`, `summary`, `touched_files_json`, `created_at`, indexed on
+`(repository, item_key, id)`) and `fix_loop_state` (`repository`, `item_key`, `streak`,
+`last_blocked_head`, `blocked_heads_json`, `last_source`, `last_summary`, `last_touched_json`,
+`repeated_files_json`, `first_review_at`, `updated_at`, `state`, `warn_alerted_streak`,
+`pause_alerted_streak`, `resolved_by`, `resolved_reason`, `resolved_at`) for deterministic
+fix-loop tracking. Existing databases migrate cleanly with both tables empty. Each
+`(repository, item_key)` keeps at most the latest 64 rows in `review_outcomes`. A schema 43
+binary refuses the upgraded store.
+
 Schema 43 (#955) adds `changes TEXT NOT NULL DEFAULT ''`, `review_by TEXT NOT NULL DEFAULT ''`,
 `review_revision INTEGER NOT NULL DEFAULT 0` and `review_result TEXT NOT NULL DEFAULT ''` to
 `decision_items`. Existing cards stay readable and start with those columns empty. A decision
@@ -3080,9 +3090,13 @@ room routes.
 decision routes, refuse any other argument by name and call those routes.
 `context_cycle_status`, `context_cycle_ready`, `context_cycle_pickup` and `context_cycle_orient`
 call the cycle routes, `context_show`, `context_set`, `context_enable`, `context_threshold` and
-`context_model_threshold` call the context routes (both described above), and `monitor`
+`context_model_threshold` call the context routes (both described above), `monitor`
 (`action` of `start`, `stop`, `list` or `reset`, `kind`, optional `repo`, `pr`,
-`members`, `kinds`, and `member_kinds`) calls `POST /v1/monitor` ([Push monitors](#push-monitors-892)).
+`members`, `kinds`, and `member_kinds`) calls `POST /v1/monitor` ([Push monitors](#push-monitors-892)),
+and `fix_loop` (`action` of `record`, `status`, or `release`; optional `repository` defaulting to
+the calling session's repository, `item_key`, `head_sha`, `source`, `verdict`, `severity`,
+`summary`, `touched_files`, and `reason`) calls `POST /v1/fix-loop/record`,
+`POST /v1/fix-loop/status`, or `POST /v1/fix-loop/release`.
 They take no model-supplied consumer or caller identity. A tool
 error is a result with `isError` and a JSON text `{"ok": false, "code": ...}`: the daemon's code,
 `daemon_unavailable`, `identity_unavailable`, `grok_leader_mode`, `invalid_arguments` or `unknown_tool`, with the
@@ -4453,3 +4467,17 @@ unavailable. Private diagnostics exclude raw credentials and message bodies.
   first failing/errored check per head and each settled check-run set, including on the first poll
   if already failing or settled; #1038), and `pr_error` (one
   deduplicated notice per PR fetch failure streak, re-armed after a successful fetch).
+- `POST /v1/fix-loop/record`, `POST /v1/fix-loop/status`, `POST /v1/fix-loop/release` (MCP tool
+  `fix_loop`, CLI `koinon fix-loop record|status|release`; schema 44: `review_outcomes` and
+  `fix_loop_state`; `#1043`, WDR 003 Decision 6): record structured review outcomes (`repository`
+  canonicalized to the absolute git-common-dir path when on disk, or derived from the calling
+  session when omitted; single-line identifier `item_key` and `source`, 40-hex `head_sha`,
+  `verdict` in `pass|reject|pending|infra_error`, optional `severity` in `high|medium|low`,
+  `summary`, `touched_files`), inspect streak state (`ok`, `warn` at round 2, `paused` at round 3+)
+  and recent outcomes, or explicitly release a paused/warned item with a registered caller and
+  reason (`404` when no row exists). Only a blocking `reject` (`high`, `medium`, or unspecified
+  severity) on an unblocked 40-hex head increments `streak`; same-head reruns, `low`-only rejects,
+  `pending`, and `infra_error` do not increment `streak`. A `pass` clears an active streak only
+  with a registered caller for an independent review source (`peer-review`, `refusal-review`,
+  `review_passed`) on an unblocked head, or a terminal PR source (`pr_merged`, `pr_closed`).
+  `review_outcomes` keeps at most the latest 64 rows per `(repository, item_key)`.

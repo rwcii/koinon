@@ -239,4 +239,52 @@ func (d *Daemon) messageRoutes(mux *http.ServeMux) {
 		}
 		respond(w, 200, map[string]any{"ok": true})
 	})
+	mux.HandleFunc("POST /v1/fix-loop/record", func(w http.ResponseWriter, r *http.Request) {
+		var request FixLoopRecordRequest
+		if err := decode(w, r, &request); err != nil {
+			failure(w, err)
+			return
+		}
+		if request.Caller.Family != "" && request.Caller.ID != "" {
+			d.store.ToolCall(request.Caller)
+		}
+		item, err := d.store.RecordReviewOutcome(r.Context(), request)
+		if err != nil {
+			failure(w, err)
+			return
+		}
+		respond(w, 200, map[string]any{"ok": true, "fix_loop": item})
+	})
+	mux.HandleFunc("POST /v1/fix-loop/status", func(w http.ResponseWriter, r *http.Request) {
+		var request FixLoopStatusRequest
+		if err := decode(w, r, &request); err != nil {
+			failure(w, err)
+			return
+		}
+		if request.Caller.Family != "" && request.Caller.ID != "" {
+			d.store.ToolCall(request.Caller)
+		}
+		result, err := d.store.FixLoopStatus(r.Context(), request)
+		if err != nil {
+			failure(w, err)
+			return
+		}
+		respond(w, 200, map[string]any{"ok": true, "fix_loop": result})
+	})
+	mux.HandleFunc("POST /v1/fix-loop/release", func(w http.ResponseWriter, r *http.Request) {
+		var request FixLoopReleaseRequest
+		if err := decode(w, r, &request); err != nil {
+			failure(w, err)
+			return
+		}
+		if request.Caller.Family != "" && request.Caller.ID != "" {
+			d.store.ToolCall(request.Caller)
+		}
+		item, err := d.store.ReleaseFixLoop(r.Context(), request)
+		if err != nil {
+			failure(w, err)
+			return
+		}
+		respond(w, 200, map[string]any{"ok": true, "fix_loop": item})
+	})
 }
