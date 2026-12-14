@@ -4519,14 +4519,17 @@ unavailable. Private diagnostics exclude raw credentials and message bodies.
   supplied); non-terminal passes and `pr_closed` never clear a `paused` item (`streak >= 3`, which requires
   maintainer-authenticated `POST /v1/maintainer/fix-loop-release` or internal `pr_merged`),
   and sibling `family:lens` passes and unrelated-source passes are recorded without clearing.
-  Daemon PR monitor terminal clears match active `fix_loop_state` rows only in canonical local
+  Daemon PR monitor terminal clears trigger only on `pr_merged` into the repository's default
+  branch (`base.ref == base.repo.default_branch`; unmerged `pr_closed` and merges into non-default
+  branches do not auto-clear, preventing close/reopen round-2 resets and throwaway-base merge
+  bypasses). They match active `fix_loop_state` rows only in canonical local
   repositories whose `remote.origin.url` parses to `OWNER/REPO`, matching `pr:OWNER/REPO#N` or
   `#N` for any PR and bare `head.ref` only for same-repo PRs (`head.repo.full_name` equals
   `OWNER/REPO`, never fork or deleted-fork PRs), requiring `last_blocked_head` equal to or an
   ancestor of `head.sha` (keeping the streak when proof is unavailable), revalidating
   `(last_blocked_head, first_review_at)` inside the write transaction, recording an atomic
-  `fix-loop-terminal-clear` audit entry, and retrying transient clear failures on the 30-second
-  monitor tick (#1070). If a blocking `reject` subsequently arrives for the same
+  `fix-loop-terminal-clear` audit entry, and retrying transient clear failures in memory on the
+  30-second monitor tick (#1070). If a blocking `reject` subsequently arrives for the same
   head that just cleared the streak via a non-terminal `pass`, the streak restores to
   `prior_streak + 1` so parallel lens completion order cannot reset a rotating loop. `review_outcomes` keeps at most the latest
   32 rows per `(repository, item_key)`, `blocked_heads_json` keeps at most 64 heads, and

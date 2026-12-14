@@ -1032,18 +1032,18 @@ func TestFixLoopPRMonitorTerminalClearGuards(t *testing.T) {
 	parallelTest(t)
 	ctx := context.Background()
 
-	// Verify readGitHubPR parses head.repo.full_name, base.repo.full_name, and null head.repo (deleted fork).
+	// Verify readGitHubPR parses head.repo.full_name, base.ref, base.repo.full_name, base.repo.default_branch, and null head.repo (deleted fork).
 	headSHA := strings.Repeat("a", 40)
 	snapFork, err := readGitHubPR("rwcii/koinon", 42, func(args ...string) ([]byte, error) {
-		return []byte(`{"state":"closed","merged":true,"head":{"sha":"` + headSHA + `","ref":"feat/same-branch","repo":{"full_name":"forkuser/koinon"}},"base":{"repo":{"full_name":"rwcii/koinon"}}}`), nil
+		return []byte(`{"state":"closed","merged":true,"head":{"sha":"` + headSHA + `","ref":"feat/same-branch","repo":{"full_name":"forkuser/koinon"}},"base":{"ref":"develop","repo":{"full_name":"rwcii/koinon","default_branch":"develop"}}}`), nil
 	})
-	if err != nil || snapFork.HeadRepo != "forkuser/koinon" || snapFork.BaseRepo != "rwcii/koinon" || snapFork.HeadRef != "feat/same-branch" {
+	if err != nil || snapFork.HeadRepo != "forkuser/koinon" || snapFork.BaseRepo != "rwcii/koinon" || snapFork.BaseRef != "develop" || snapFork.DefaultBranch != "develop" || snapFork.HeadRef != "feat/same-branch" {
 		t.Fatalf("readGitHubPR fork = %+v err=%v", snapFork, err)
 	}
 	snapDeletedFork, err := readGitHubPR("rwcii/koinon", 42, func(args ...string) ([]byte, error) {
-		return []byte(`{"state":"closed","merged":false,"head":{"sha":"` + headSHA + `","ref":"feat/same-branch","repo":null},"base":{"repo":{"full_name":"rwcii/koinon"}}}`), nil
+		return []byte(`{"state":"closed","merged":false,"head":{"sha":"` + headSHA + `","ref":"feat/same-branch","repo":null},"base":{"ref":"develop","repo":{"full_name":"rwcii/koinon","default_branch":"develop"}}}`), nil
 	})
-	if err != nil || snapDeletedFork.HeadRepo != "" || snapDeletedFork.BaseRepo != "rwcii/koinon" {
+	if err != nil || snapDeletedFork.HeadRepo != "" || snapDeletedFork.BaseRepo != "rwcii/koinon" || snapDeletedFork.DefaultBranch != "develop" {
 		t.Fatalf("readGitHubPR deleted fork = %+v err=%v", snapDeletedFork, err)
 	}
 
@@ -1099,10 +1099,10 @@ func TestFixLoopPRMonitorTerminalClearGuards(t *testing.T) {
 	seedWarn(repoOther, "feat/same-branch", h1, h2)
 	seedWarn(repoOther, "#42", h1, h2)
 
-	// 1. Fork PR merged at h2: clears pr:rwcii/koinon#42 and #42 in repoMatch, NOT bare branch feat/same-branch and NOT repoOther.
+	// 1. Fork PR merged into default branch at h2: clears pr:rwcii/koinon#42 and #42 in repoMatch, NOT bare branch feat/same-branch and NOT repoOther.
 	s.clearFixLoopsForPRTerminal(ctx, coord, "rwcii/koinon", 42, prSnapshot{
 		State: "closed", Merged: true, HeadSHA: h2, HeadRef: "feat/same-branch",
-		HeadRepo: "forkuser/koinon", BaseRepo: "rwcii/koinon",
+		HeadRepo: "forkuser/koinon", BaseRef: "develop", BaseRepo: "rwcii/koinon", DefaultBranch: "develop",
 	})
 	checkState := func(repo, itemKey, wantState string) {
 		t.Helper()
@@ -1122,12 +1122,19 @@ func TestFixLoopPRMonitorTerminalClearGuards(t *testing.T) {
 
 	// 2. Late terminal snapshot on reused branch name (hNew is NOT an ancestor of hOld): must NOT clear.
 	s.clearFixLoopsForPRTerminal(ctx, coord, "rwcii/koinon", 43, prSnapshot{
-		State: "closed", Merged: false, HeadSHA: hOld, HeadRef: "feat/reused-branch",
-		HeadRepo: "rwcii/koinon", BaseRepo: "rwcii/koinon",
+		State: "closed", Merged: true, HeadSHA: hOld, HeadRef: "feat/reused-branch",
+		HeadRepo: "rwcii/koinon", BaseRef: "develop", BaseRepo: "rwcii/koinon", DefaultBranch: "develop",
 	})
 	checkState(repoMatch, "feat/reused-branch", FixLoopStateWarn)
 
-	// 3. Same-repo PR merged on descendant head h3 (h2 is ancestor of h3) via deliverPRUpdates: clears feat/same-branch in repoMatch only.
+	// 2b. Unmerged close at round 2 (warn) must NOT clear (prevents close/reopen cycle bypass).
+	s.clearFixLoopsForPRTerminal(ctx, coord, "rwcii/koinon", 43, prSnapshot{
+		State: "closed", Merged: false, HeadSHA: hNew, HeadRef: "feat/reused-branch",
+		HeadRepo: "rwcii/koinon", BaseRef: "develop", BaseRepo: "rwcii/koinon", DefaultBranch: "develop",
+	})
+	checkState(repoMatch, "feat/reused-branch", FixLoopStateWarn)
+
+	// 3. Same-repo PR merged into default branch on descendant head h3 (h2 is ancestor of h3) via deliverPRUpdates: clears feat/same-branch in repoMatch only.
 	if _, err := s.MonitorManage(ctx, MonitorRequest{Caller: coord, Action: "start", Kind: "pr", Repo: "rwcii/koinon", PR: 44}); err != nil {
 		t.Fatalf("start PR monitor: %v", err)
 	}
@@ -1137,7 +1144,7 @@ func TestFixLoopPRMonitorTerminalClearGuards(t *testing.T) {
 	s.monitor.mu.Unlock()
 	s.deliverPRUpdates(ctx, now, pk, sub, prSnapshot{
 		State: "closed", Merged: true, HeadSHA: h3, HeadRef: "feat/same-branch",
-		HeadRepo: "rwcii/koinon", BaseRepo: "rwcii/koinon",
+		HeadRepo: "rwcii/koinon", BaseRef: "develop", BaseRepo: "rwcii/koinon", DefaultBranch: "develop",
 	})
 	checkState(repoMatch, "feat/same-branch", FixLoopStateOK)
 	checkState(repoOther, "feat/same-branch", FixLoopStateWarn)
@@ -1170,8 +1177,9 @@ func TestFixLoopPRMonitorTerminalClearGuards(t *testing.T) {
 	}
 	checkState(repoMatch, "feat/reused-branch", FixLoopStateWarn)
 
-	// 5. Security: pr_closed must NOT lift a paused item (prevents self-close/reopen bypass);
-	// pr_merged DOES lift a paused item and writes an accepted fix-loop-terminal-clear audit entry.
+	// 5. Security: unmerged pr_closed and pr_merged into a non-default base branch must NOT lift
+	// a paused item (prevents self-close/reopen and throwaway-base merge bypasses);
+	// pr_merged into base.repo.default_branch DOES lift it and writes an accepted fix-loop-terminal-clear audit entry.
 	hPause1 := strings.Repeat("b", 40)
 	hPause2 := strings.Repeat("c", 40)
 	hPause3 := strings.Repeat("d", 40)
@@ -1185,12 +1193,17 @@ func TestFixLoopPRMonitorTerminalClearGuards(t *testing.T) {
 	checkState(repoMatch, "pr:rwcii/koinon#55", FixLoopStatePaused)
 	s.clearFixLoopsForPRTerminal(ctx, coord, "rwcii/koinon", 55, prSnapshot{
 		State: "closed", Merged: false, HeadSHA: hPause3, HeadRef: "feat/paused-55",
-		HeadRepo: "rwcii/koinon", BaseRepo: "rwcii/koinon",
+		HeadRepo: "rwcii/koinon", BaseRef: "develop", BaseRepo: "rwcii/koinon", DefaultBranch: "develop",
 	})
 	checkState(repoMatch, "pr:rwcii/koinon#55", FixLoopStatePaused)
 	s.clearFixLoopsForPRTerminal(ctx, coord, "rwcii/koinon", 55, prSnapshot{
 		State: "closed", Merged: true, HeadSHA: hPause3, HeadRef: "feat/paused-55",
-		HeadRepo: "rwcii/koinon", BaseRepo: "rwcii/koinon",
+		HeadRepo: "rwcii/koinon", BaseRef: "scratch-base", BaseRepo: "rwcii/koinon", DefaultBranch: "develop",
+	})
+	checkState(repoMatch, "pr:rwcii/koinon#55", FixLoopStatePaused)
+	s.clearFixLoopsForPRTerminal(ctx, coord, "rwcii/koinon", 55, prSnapshot{
+		State: "closed", Merged: true, HeadSHA: hPause3, HeadRef: "feat/paused-55",
+		HeadRepo: "rwcii/koinon", BaseRef: "develop", BaseRepo: "rwcii/koinon", DefaultBranch: "develop",
 	})
 	checkState(repoMatch, "pr:rwcii/koinon#55", FixLoopStateOK)
 	var termAuditCount int

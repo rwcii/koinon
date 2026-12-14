@@ -111,7 +111,9 @@ type prSnapshot struct {
 	HeadSHA          string
 	HeadRef          string
 	HeadRepo         string
+	BaseRef          string
 	BaseRepo         string
+	DefaultBranch    string
 	ChecksSummary    string
 	ChecksDigest     string
 	ChecksHasFailure bool
@@ -2321,8 +2323,10 @@ func readGitHubPR(repo string, pr int, gh func(...string) ([]byte, error)) (prSn
 			} `json:"repo"`
 		} `json:"head"`
 		Base struct {
+			Ref  string `json:"ref"`
 			Repo *struct {
-				FullName string `json:"full_name"`
+				FullName      string `json:"full_name"`
+				DefaultBranch string `json:"default_branch"`
 			} `json:"repo"`
 		} `json:"base"`
 	}
@@ -2337,16 +2341,20 @@ func readGitHubPR(repo string, pr int, gh func(...string) ([]byte, error)) (prSn
 		headRepo = strings.TrimSpace(pull.Head.Repo.FullName)
 	}
 	baseRepo := ""
+	defaultBranch := ""
 	if pull.Base.Repo != nil {
 		baseRepo = strings.TrimSpace(pull.Base.Repo.FullName)
+		defaultBranch = strings.TrimSpace(pull.Base.Repo.DefaultBranch)
 	}
 	snap := prSnapshot{
-		State:    pull.State,
-		Merged:   pull.Merged,
-		HeadSHA:  pull.Head.SHA,
-		HeadRef:  pull.Head.Ref,
-		HeadRepo: headRepo,
-		BaseRepo: baseRepo,
+		State:         pull.State,
+		Merged:        pull.Merged,
+		HeadSHA:       pull.Head.SHA,
+		HeadRef:       pull.Head.Ref,
+		HeadRepo:      headRepo,
+		BaseRef:       strings.TrimSpace(pull.Base.Ref),
+		BaseRepo:      baseRepo,
+		DefaultBranch: defaultBranch,
 	}
 	if snap.State == "closed" || snap.Merged {
 		return snap, nil

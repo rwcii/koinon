@@ -1232,13 +1232,26 @@ func (s *Store) dispatchFixLoopAlertsForRepo(ctx context.Context, now time.Time,
 				if alertKind == paneAlertPRFixLoop {
 					col = "pause_alerted_streak"
 				}
-				_, _ = s.db.ExecContext(ctx,
-					`UPDATE fix_loop_state SET `+col+`=? WHERE repository=? AND item_key=? AND state=? AND streak=? AND first_review_at=?`,
-					r.streak, repo, r.itemKey, r.state, r.streak, r.firstReviewAt,
-				)
+				s.stampFixLoopAlertedStreak(ctx, col, r.streak, repo, r.itemKey, r.state, r.firstReviewAt)
 			}
 		}
 	}
+}
+
+func (s *Store) stampFixLoopAlertedStreak(ctx context.Context, col string, streak int, repo, itemKey, state string, firstReviewAt int64) {
+	tx, err := s.begin(noAudit(ctx), ordinary)
+	if err != nil {
+		return
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE fix_loop_state SET `+col+`=? WHERE repository=? AND item_key=? AND state=? AND streak=? AND first_review_at=?`,
+		streak, repo, itemKey, state, streak, firstReviewAt,
+	); err != nil {
+		_ = tx.fail(err)
+		return
+	}
+	_ = tx.Commit()
 }
 
 func gitIsAncestor(ctx context.Context, gitDir, ancestor, descendant string) bool {
@@ -1288,6 +1301,16 @@ func (s *Store) retryPendingPRTerminalClears(ctx context.Context) {
 }
 
 func (s *Store) clearFixLoopsForPRTerminal(ctx context.Context, caller Key, githubRepo string, pr int, snap prSnapshot) bool {
+	// Only a PR merged into the repository's default branch triggers an automatic
+	// terminal clear. Unmerged closes and merges into non-default branches are
+	// ignored so an agent cannot bypass round-2 warnings or round-3 pauses via
+	// close/reopen or merging into a throwaway branch.
+	if !snap.Merged || snap.DefaultBranch == "" || snap.BaseRef != snap.DefaultBranch {
+		return true
+	}
+	if snap.BaseRepo != "" && !strings.EqualFold(snap.BaseRepo, githubRepo) {
+		return true
+	}
 	headSHA := strings.ToLower(strings.TrimSpace(snap.HeadSHA))
 	if !validFixLoopHead(headSHA) || !validGitHubRepo(githubRepo) || pr <= 0 {
 		return true
@@ -1329,17 +1352,12 @@ func (s *Store) clearFixLoopsForPRTerminal(ctx context.Context, caller Key, gith
 	prFullKey := fmt.Sprintf("pr:%s#%d", githubRepo, pr)
 	prShortKey := fmt.Sprintf("#%d", pr)
 
-	source := "pr_closed"
-	if snap.Merged {
-		source = "pr_merged"
-	}
-
 	allOK := true
 	for _, repo := range candidateRepos {
 		if !strings.EqualFold(originFn(ctx, repo), githubRepo) {
 			continue
 		}
-		itemRows, err := s.db.QueryContext(ctx, `SELECT item_key, last_blocked_head, first_review_at, state FROM fix_loop_state
+		itemRows, err := s.db.QueryContext(ctx, `SELECT item_key, last_blocked_head, first_review_at FROM fix_loop_state
 			WHERE repository=? AND (streak > 0 OR state IN ('warn','paused'))`, repo)
 		if err != nil {
 			allOK = false
@@ -1349,15 +1367,11 @@ func (s *Store) clearFixLoopsForPRTerminal(ctx context.Context, caller Key, gith
 			itemKey         string
 			lastBlockedHead string
 			firstReviewAt   int64
-			state           string
 		}
 		var matched []activeItem
 		for itemRows.Next() {
 			var it activeItem
-			if err := itemRows.Scan(&it.itemKey, &it.lastBlockedHead, &it.firstReviewAt, &it.state); err != nil {
-				continue
-			}
-			if !snap.Merged && it.state == FixLoopStatePaused {
+			if err := itemRows.Scan(&it.itemKey, &it.lastBlockedHead, &it.firstReviewAt); err != nil {
 				continue
 			}
 			isPRKey := strings.EqualFold(it.itemKey, prFullKey) || it.itemKey == prShortKey
@@ -1378,9 +1392,9 @@ func (s *Store) clearFixLoopsForPRTerminal(ctx context.Context, caller Key, gith
 				Repository:              repo,
 				ItemKey:                 it.itemKey,
 				HeadSHA:                 headSHA,
-				Source:                  source,
+				Source:                  "pr_merged",
 				Verdict:                 "pass",
-				Summary:                 fmt.Sprintf("%s %s#%d", source, githubRepo, pr),
+				Summary:                 fmt.Sprintf("pr_merged %s#%d -> %s", githubRepo, pr, snap.BaseRef),
 				ExpectedLastBlockedHead: it.lastBlockedHead,
 				ExpectedFirstReviewAt:   it.firstReviewAt,
 			}); err != nil {
