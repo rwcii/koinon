@@ -188,6 +188,13 @@ type persistedFixLoopAlert struct {
 	FirstReviewAt int64  `json:"first_review_at"`
 }
 
+type pendingPRTerminalClear struct {
+	caller     Key
+	githubRepo string
+	pr         int
+	snap       prSnapshot
+}
+
 // monitorState holds team and PR/CI push subscriptions tied to active session lifetimes
 // and mirrored in the daemon store so active subscriptions survive a daemon restart.
 type monitorState struct {
@@ -198,6 +205,7 @@ type monitorState struct {
 	idleAlertAt          map[paneAlertKey]time.Time
 	fixLoopAlerted       map[fixLoopAlertKey]fixLoopAlertEpisode
 	fixLoopAlertedLoaded bool
+	pendingPRClears      []pendingPRTerminalClear
 	fetchPR              func(ctx context.Context, repo string, pr int) (prSnapshot, error)
 	sendFixLoopAlert     func(ctx context.Context, now time.Time, recipient Key, body string) error
 	originGitHubRepo     func(ctx context.Context, gitDir string) string
@@ -1995,6 +2003,7 @@ func (d *Daemon) maintainGitHubMonitors() {
 
 func (s *Store) githubMonitorStep(ctx context.Context) {
 	s.dispatchFixLoopAlerts(ctx, s.now())
+	s.retryPendingPRTerminalClears(ctx)
 	s.monitor.mu.Lock()
 	if len(s.monitor.prSubs) == 0 {
 		s.monitor.mu.Unlock()
@@ -2161,7 +2170,14 @@ func (s *Store) deliverPRFetchError(ctx context.Context, now time.Time, k prMoni
 
 func (s *Store) deliverPRUpdates(ctx context.Context, now time.Time, k prMonitorKey, sub *prMonitorSub, snap prSnapshot) {
 	if s.deliverPRUpdatesLocked(ctx, now, k, sub, snap) {
-		s.clearFixLoopsForPRTerminal(ctx, k.subscriber, k.repo, k.pr, snap)
+		if !s.clearFixLoopsForPRTerminal(ctx, k.subscriber, k.repo, k.pr, snap) {
+			s.enqueuePendingPRTerminalClear(pendingPRTerminalClear{
+				caller:     k.subscriber,
+				githubRepo: k.repo,
+				pr:         k.pr,
+				snap:       snap,
+			})
+		}
 	}
 }
 

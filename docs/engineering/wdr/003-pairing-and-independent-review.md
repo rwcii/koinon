@@ -508,7 +508,7 @@ writes to", and in PR #207 (merge commit 10ea1e4) for "in an isolated worktree" 
 
 ### Decision
 
-- **Status:** In force for PR 1 scope (schema 44 tracking, `/v1/fix-loop/*` API, `koinon fix-loop` CLI, and `fix_loop` MCP tool); round-3 preflight stop hook, push alerts, and dashboard badges land in `#1043` PR 2.
+- **Status:** In force for PR 1 (`#1081`, schema 44 tracking, `/v1/fix-loop/*` API, `koinon fix-loop` CLI, `fix_loop` MCP tool) and PR 2a (`#1070`, daemon `fix_loop_warn`/`pr_fix_loop` push alerts and guarded PR monitor terminal clears; see PDR 002 Decision 5). Dashboard UI/release (PR 2b) and `scripts/preflight-run.sh` stop hook + remaining skills (PR 2c) follow under `#1070`.
 - **Decided by:** Robert Capps.
 - **Date:** 2026-12-12 07:10:36 UTC (decision board `"approved"` on the `#1043` recommendation, confirming the 2026-12-12 terminal `"approved"` on issue `#1043`).
 - **Context:** Repeated preflight and peer-review rejections on an item could burn unbounded rounds across context cycles before a coordinator or maintainer noticed. The options considered on `#1043` were relying on prompt-only LLM self-policing or tracking structured review outcomes deterministically in the Koinon daemon with zero LLM detection.
@@ -518,7 +518,7 @@ writes to", and in PR #207 (merge commit 10ea1e4) for "in an isolated worktree" 
   > 2. Emit deduplicated `fix_loop_warn` (round 2) and `pr_fix_loop` (round 3) push alerts to subscribed coordinators and surface a compact Fix Loop badge on the Attention and Teams dashboard views.
   > 3. Wire `scripts/preflight-run.sh` to record preflight outcomes into the daemon and stop before running round 3+ when an item is paused in a fix loop (keeping read-only diagnosis unlocked).
   > 4. Record the counting, pause, and resume rules in WDR 003 and PDR 002, and update `PROTOCOL.md`, `docs/USAGE.md`, `CHANGELOG.md`, and the `preflight`, `ship`, and `coordinate` skills.
-  (Shipped in two focused PRs per WDR 007: PR 1 adds schema 44, core daemon state/counting, `/v1/fix-loop/*` routes, `koinon fix-loop` CLI, and `fix_loop` MCP tool; PR 2 adds push alerts, Attention/Teams badges, `scripts/preflight-run.sh` hook, PDR 002 alert/pause/resume rules, and skills.)
+  (Shipped in single-layer PRs per WDR 007: PR 1 (`#1081`) adds schema 44, core daemon state/counting, `/v1/fix-loop/*` and `/v1/maintainer/fix-loop-release` routes, `koinon fix-loop` CLI, and `fix_loop` MCP tool; `#1070` splits PR 2 into PR 2a daemon push alerts + PR monitor terminal clears (`pr_merged`-only lift for `paused` items, recorded in PDR 002 Decision 5), PR 2b dashboard Attention/Teams badges + release action, and PR 2c `scripts/preflight-run.sh` hook + remaining skills.)
 - **Follow-up rules approval (clear-on-pass, release, and storage caps):**
   - **Decided by:** Robert Capps.
   - **Date:** 2026-12-14 05:00:29 UTC (decision board, revision 2, `"Approved"`).

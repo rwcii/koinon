@@ -1018,7 +1018,7 @@ func TestFixLoopPushAlertsDedupAndRetry(t *testing.T) {
 	}
 	foundPause := false
 	for _, m := range inboxRes.Messages {
-		if strings.Contains(m.Body, "[pr_fix_loop]") && strings.Contains(m.Body, "feat/alerts") {
+		if strings.Contains(m.Body, "[pr_fix_loop]") && strings.Contains(m.Body, `item "feat/alerts"`) && strings.Contains(m.Body, `source "preflight:code"`) {
 			foundPause = true
 			break
 		}
@@ -1169,4 +1169,37 @@ func TestFixLoopPRMonitorTerminalClearGuards(t *testing.T) {
 		t.Fatalf("stale expected episode clear: %v", err)
 	}
 	checkState(repoMatch, "feat/reused-branch", FixLoopStateWarn)
+
+	// 5. Security: pr_closed must NOT lift a paused item (prevents self-close/reopen bypass);
+	// pr_merged DOES lift a paused item and writes an accepted fix-loop-terminal-clear audit entry.
+	hPause1 := strings.Repeat("b", 40)
+	hPause2 := strings.Repeat("c", 40)
+	hPause3 := strings.Repeat("d", 40)
+	for _, h := range []string{hPause1, hPause2, hPause3} {
+		if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+			Repository: repoMatch, ItemKey: "pr:rwcii/koinon#55", HeadSHA: h, Source: "preflight:code", Verdict: "reject", Severity: "high",
+		}); err != nil {
+			t.Fatalf("seed paused #55: %v", err)
+		}
+	}
+	checkState(repoMatch, "pr:rwcii/koinon#55", FixLoopStatePaused)
+	s.clearFixLoopsForPRTerminal(ctx, coord, "rwcii/koinon", 55, prSnapshot{
+		State: "closed", Merged: false, HeadSHA: hPause3, HeadRef: "feat/paused-55",
+		HeadRepo: "rwcii/koinon", BaseRepo: "rwcii/koinon",
+	})
+	checkState(repoMatch, "pr:rwcii/koinon#55", FixLoopStatePaused)
+	s.clearFixLoopsForPRTerminal(ctx, coord, "rwcii/koinon", 55, prSnapshot{
+		State: "closed", Merged: true, HeadSHA: hPause3, HeadRef: "feat/paused-55",
+		HeadRepo: "rwcii/koinon", BaseRepo: "rwcii/koinon",
+	})
+	checkState(repoMatch, "pr:rwcii/koinon#55", FixLoopStateOK)
+	var termAuditCount int
+	if err := s.db.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM audit WHERE action='fix-loop-terminal-clear' AND result='accepted' AND target LIKE '%pr:rwcii/koinon#55%'`).
+		Scan(&termAuditCount); err != nil {
+		t.Fatal(err)
+	}
+	if termAuditCount != 1 {
+		t.Fatalf("fix-loop-terminal-clear audit count = %d, want 1", termAuditCount)
+	}
 }

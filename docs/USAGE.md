@@ -983,10 +983,12 @@ cycle summary), run `koinon cycle-orient --as FAMILY:ID` or call MCP `context_cy
   retained until pickup or cycle end, with one GitHub fetch per active target per tick, idempotent starts, and
   one deduplicated `pr_error` notice per fetch failure streak, re-armed after a successful
   fetch). Pass optional `kinds` (`--kinds K,...`) on `team start` (`permission_prompt`,
-  `limit_or_model_dialog`, `unsent_input`, `unchanged_output`, `member_idle`, `context_limit`)
+  `limit_or_model_dialog`, `unsent_input`, `unchanged_output`, `member_idle`, `context_limit`,
+  `fix_loop_warn`, `pr_fix_loop`)
   or `pr start` (`pr_state`, `pr_checks`, `pr_checks_settled`, `pr_error`) to select only the alert
   kinds you want; omitting `kinds` subscribes to the default kinds (`pr_state`, `pr_checks`,
-  `pr_error` for `pr`). Select `pr_checks_settled` instead of `pr_checks` to suppress intermediate
+  `pr_error` for `pr`; all eight team kinds including repository-scoped `fix_loop_warn` at round 2
+  and `pr_fix_loop` once per pause episode at round 3+ for `team`). Select `pr_checks_settled` instead of `pr_checks` to suppress intermediate
   passing check-count ticks and wake only once per head on the first failing/errored check and once
   when all checks settle (re-arming if additional or re-run checks appear on the same head; #1038). On `team start`, pass optional
   `member_kinds` (`--member-kinds MEMBER=K,...`, repeatable) to override `kinds` for specific

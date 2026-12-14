@@ -465,7 +465,8 @@ func (s *Store) RecordReviewOutcome(ctx context.Context, req FixLoopRecordReques
 	repeatedFiles := decodeStringSlice(repeatedFilesJSON)
 
 	isBlocking := verdict == "reject" && severity != "low"
-	shouldClear := verdict == "pass" && (isTerminalPRClearSource(source) || (state != FixLoopStatePaused && !slices.Contains(blockedHeads, head) && fixLoopSourceMatchesClear(source, lastSource)))
+	shouldClear := verdict == "pass" && (source == "pr_merged" ||
+		(state != FixLoopStatePaused && (source == "pr_closed" || (!slices.Contains(blockedHeads, head) && fixLoopSourceMatchesClear(source, lastSource)))))
 
 	if shouldClear {
 		if streak > 0 || state != FixLoopStateOK {
@@ -474,6 +475,12 @@ func (s *Store) RecordReviewOutcome(ctx context.Context, req FixLoopRecordReques
 			resolvedReason = "cleared on pass: " + source
 			resolvedAt = nowMs
 			if isTerminalPRClearSource(source) {
+				if _, err := tx.ExecContext(ctx,
+					`INSERT INTO audit(at,action,target,result) VALUES (?,'fix-loop-terminal-clear',?,'accepted')`,
+					nowMs, fmt.Sprintf("%s %s (%s)", repo, itemKey, summary),
+				); err != nil {
+					return FixLoopItem{}, tx.fail(err)
+				}
 				priorStreak = 0
 				clearedHead = ""
 				firstReviewAt = 0
@@ -1061,30 +1068,33 @@ func (s *Store) emitFixLoopAlertAtomic(ctx context.Context, now time.Time, recip
 }
 
 func (s *Store) pruneFixLoopAlertCache(ctx context.Context, repo, itemKey string) {
-	tx, err := s.begin(noAudit(ctx), ordinary)
-	if err != nil {
-		return
-	}
-	defer tx.Rollback()
-	entries, err := loadFixLoopAlertEntriesTx(ctx, tx)
-	if err != nil {
-		return
-	}
-	changed := false
-	for k := range entries {
-		if k.repo == repo && k.itemKey == itemKey {
-			delete(entries, k)
-			changed = true
-		}
-	}
-	if changed {
-		if err := saveFixLoopAlertEntriesTx(ctx, tx, entries, s.now().UnixMilli()); err != nil {
+	// Complete and close the write transaction before taking s.monitor.mu so
+	// storage.mu is never held while acquiring monitor.mu.
+	func() {
+		tx, err := s.begin(noAudit(ctx), ordinary)
+		if err != nil {
 			return
 		}
-		if err := tx.Commit(); err != nil {
+		defer tx.Rollback()
+		entries, err := loadFixLoopAlertEntriesTx(ctx, tx)
+		if err != nil {
 			return
 		}
-	}
+		changed := false
+		for k := range entries {
+			if k.repo == repo && k.itemKey == itemKey {
+				delete(entries, k)
+				changed = true
+			}
+		}
+		if changed {
+			if err := saveFixLoopAlertEntriesTx(ctx, tx, entries, s.now().UnixMilli()); err != nil {
+				return
+			}
+			_ = tx.Commit()
+		}
+	}()
+
 	s.monitor.mu.Lock()
 	for k := range s.monitor.fixLoopAlerted {
 		if k.repo == repo && k.itemKey == itemKey {
@@ -1190,7 +1200,7 @@ func (s *Store) dispatchFixLoopAlertsForRepo(ctx context.Context, now time.Time,
 			}
 			age := (time.Duration(ageSec) * time.Second).String()
 			repeatedCount := len(decodeStringSlice(r.repeatedFilesJSON))
-			body := fmt.Sprintf("%s [%s] for %s (repo %s): round %d blocked at %s (%s); repeated_files=%d; age=%s. Inspect with fix_loop status.",
+			body := fmt.Sprintf("%s [%s] for item %q (repo %s): round %d blocked at %s (source %q); repeated_files=%d; age=%s. Inspect with fix_loop status.",
 				label, alertKind, r.itemKey, repoLabel, r.streak, shortHead, r.lastSource, repeatedCount, age)
 
 			eligibleCount := 0
@@ -1242,10 +1252,45 @@ func gitIsAncestor(ctx context.Context, gitDir, ancestor, descendant string) boo
 	return err == nil
 }
 
-func (s *Store) clearFixLoopsForPRTerminal(ctx context.Context, caller Key, githubRepo string, pr int, snap prSnapshot) {
+func (s *Store) enqueuePendingPRTerminalClear(item pendingPRTerminalClear) {
+	s.monitor.mu.Lock()
+	defer s.monitor.mu.Unlock()
+	if len(s.monitor.pendingPRClears) >= 64 {
+		s.monitor.pendingPRClears = s.monitor.pendingPRClears[1:]
+	}
+	s.monitor.pendingPRClears = append(s.monitor.pendingPRClears, item)
+}
+
+func (s *Store) retryPendingPRTerminalClears(ctx context.Context) {
+	s.monitor.mu.Lock()
+	if len(s.monitor.pendingPRClears) == 0 {
+		s.monitor.mu.Unlock()
+		return
+	}
+	pending := s.monitor.pendingPRClears
+	s.monitor.pendingPRClears = nil
+	s.monitor.mu.Unlock()
+
+	var remaining []pendingPRTerminalClear
+	for _, item := range pending {
+		if !s.clearFixLoopsForPRTerminal(ctx, item.caller, item.githubRepo, item.pr, item.snap) {
+			remaining = append(remaining, item)
+		}
+	}
+	if len(remaining) > 0 {
+		s.monitor.mu.Lock()
+		s.monitor.pendingPRClears = append(remaining, s.monitor.pendingPRClears...)
+		if len(s.monitor.pendingPRClears) > 64 {
+			s.monitor.pendingPRClears = s.monitor.pendingPRClears[len(s.monitor.pendingPRClears)-64:]
+		}
+		s.monitor.mu.Unlock()
+	}
+}
+
+func (s *Store) clearFixLoopsForPRTerminal(ctx context.Context, caller Key, githubRepo string, pr int, snap prSnapshot) bool {
 	headSHA := strings.ToLower(strings.TrimSpace(snap.HeadSHA))
 	if !validFixLoopHead(headSHA) || !validGitHubRepo(githubRepo) || pr <= 0 {
-		return
+		return true
 	}
 
 	s.monitor.mu.Lock()
@@ -1261,7 +1306,7 @@ func (s *Store) clearFixLoopsForPRTerminal(ctx context.Context, caller Key, gith
 
 	repoRows, err := s.db.QueryContext(ctx, `SELECT DISTINCT repository FROM fix_loop_state WHERE streak > 0 OR state IN ('warn','paused')`)
 	if err != nil {
-		return
+		return false
 	}
 	var candidateRepos []string
 	for repoRows.Next() {
@@ -1289,24 +1334,30 @@ func (s *Store) clearFixLoopsForPRTerminal(ctx context.Context, caller Key, gith
 		source = "pr_merged"
 	}
 
+	allOK := true
 	for _, repo := range candidateRepos {
 		if !strings.EqualFold(originFn(ctx, repo), githubRepo) {
 			continue
 		}
-		itemRows, err := s.db.QueryContext(ctx, `SELECT item_key, last_blocked_head, first_review_at FROM fix_loop_state
+		itemRows, err := s.db.QueryContext(ctx, `SELECT item_key, last_blocked_head, first_review_at, state FROM fix_loop_state
 			WHERE repository=? AND (streak > 0 OR state IN ('warn','paused'))`, repo)
 		if err != nil {
+			allOK = false
 			continue
 		}
 		type activeItem struct {
 			itemKey         string
 			lastBlockedHead string
 			firstReviewAt   int64
+			state           string
 		}
 		var matched []activeItem
 		for itemRows.Next() {
 			var it activeItem
-			if err := itemRows.Scan(&it.itemKey, &it.lastBlockedHead, &it.firstReviewAt); err != nil {
+			if err := itemRows.Scan(&it.itemKey, &it.lastBlockedHead, &it.firstReviewAt, &it.state); err != nil {
+				continue
+			}
+			if !snap.Merged && it.state == FixLoopStatePaused {
 				continue
 			}
 			isPRKey := strings.EqualFold(it.itemKey, prFullKey) || it.itemKey == prShortKey
@@ -1322,7 +1373,7 @@ func (s *Store) clearFixLoopsForPRTerminal(ctx context.Context, caller Key, gith
 		itemRows.Close()
 
 		for _, it := range matched {
-			_, _ = s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+			if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
 				Caller:                  caller,
 				Repository:              repo,
 				ItemKey:                 it.itemKey,
@@ -1332,7 +1383,10 @@ func (s *Store) clearFixLoopsForPRTerminal(ctx context.Context, caller Key, gith
 				Summary:                 fmt.Sprintf("%s %s#%d", source, githubRepo, pr),
 				ExpectedLastBlockedHead: it.lastBlockedHead,
 				ExpectedFirstReviewAt:   it.firstReviewAt,
-			})
+			}); err != nil {
+				allOK = false
+			}
 		}
 	}
+	return allOK
 }
