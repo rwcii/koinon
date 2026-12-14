@@ -519,38 +519,34 @@ func TestDashboardTeamsDefaultDocSkipsNonUTF8(t *testing.T) {
 	}
 }
 
-func TestCanonicalTeamRepo(t *testing.T) {
-	parallelTest(t)
-	cases := []struct {
-		in, want string
-	}{
-		{"/tmp/proj/.git", "/tmp/proj/.git"},
-		{"/tmp/proj/.git/worktrees/review-abc", "/tmp/proj/.git"},
-		{"/tmp/proj/.git/worktrees/wt-1/modules/sub", "/tmp/proj/.git/worktrees/wt-1/modules/sub"},
-		{"", ""},
-	}
-	for _, c := range cases {
-		if got := canonicalTeamRepo(c.in); got != c.want {
-			t.Errorf("canonicalTeamRepo(%q) = %q, want %q", c.in, got, c.want)
-		}
-	}
-}
-
-func TestDashboardTeamsIndexFilterSearchAndWorktreeDedup(t *testing.T) {
+func TestDashboardTeamsIndexFilterAndSearch(t *testing.T) {
 	parallelTest(t)
 	s, _ := testStore(t)
 	ctx := context.Background()
 
-	activeRepo, _ := initTeamSprintRepo(t)
-	inactiveRepo, _ := initTeamSprintRepo(t)
-	worktreeRepo := filepath.Join(activeRepo, "worktrees", "review-01")
+	initNamedRepo := func(name string) string {
+		t.Helper()
+		dir := filepath.Join(t.TempDir(), name)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if resolved, err := filepath.EvalSymlinks(dir); err == nil {
+			dir = resolved
+		}
+		cmd := exec.Command("git", "init", "-q", "-b", "develop")
+		cmd.Dir = dir
+		cmd.Env = append(CleanGitEnvironment(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git init %s: %v\n%s", name, err, out)
+		}
+		return filepath.Join(dir, ".git")
+	}
+
+	activeRepo := initNamedRepo("alpha-team")
+	inactiveRepo := initNamedRepo("beta-team")
 
 	join(t, s, "codex", "alpha-active", activeRepo)
-	join(t, s, "codex", "alpha-worktree", activeRepo)
 	join(t, s, "codex", "beta-retired", inactiveRepo)
-	if _, err := s.db.ExecContext(ctx, `UPDATE sessions SET repository=? WHERE family=? AND id=?`, worktreeRepo, "codex", "alpha-worktree"); err != nil {
-		t.Fatal(err)
-	}
 	if _, err := s.db.ExecContext(ctx, `UPDATE sessions SET retired_at=? WHERE family=? AND id=?`, s.now().UnixMilli(), "codex", "beta-retired"); err != nil {
 		t.Fatal(err)
 	}
@@ -562,8 +558,8 @@ func TestDashboardTeamsIndexFilterSearchAndWorktreeDedup(t *testing.T) {
 	if def.Status != "active" || def.Counts["active"] != 1 || def.Counts["inactive"] != 1 || def.Counts["all"] != 2 {
 		t.Fatalf("counts/status = %s %+v, want active 1/1/2", def.Status, def.Counts)
 	}
-	if len(def.Teams) != 1 || def.Teams[0].Repository != activeRepo || def.Teams[0].ActiveSessions != 2 {
-		t.Fatalf("expected deduplicated active team with 2 sessions, got %+v", def.Teams)
+	if len(def.Teams) != 1 || def.Teams[0].Repository != activeRepo || def.Teams[0].ActiveSessions != 1 {
+		t.Fatalf("expected active team alpha-team with 1 session, got %+v", def.Teams)
 	}
 
 	inactive, err := s.dashboardTeams(ctx, url.Values{"status": {"inactive"}})
@@ -571,7 +567,7 @@ func TestDashboardTeamsIndexFilterSearchAndWorktreeDedup(t *testing.T) {
 		t.Fatalf("inactive index: %v", err)
 	}
 	if len(inactive.Teams) != 1 || inactive.Teams[0].Repository != inactiveRepo || inactive.Teams[0].ActiveSessions != 0 {
-		t.Fatalf("expected inactive team beta, got %+v", inactive.Teams)
+		t.Fatalf("expected inactive team beta-team, got %+v", inactive.Teams)
 	}
 
 	all, err := s.dashboardTeams(ctx, url.Values{"status": {"all"}})
@@ -582,7 +578,7 @@ func TestDashboardTeamsIndexFilterSearchAndWorktreeDedup(t *testing.T) {
 		t.Fatalf("expected 2 teams in all, got %+v", all.Teams)
 	}
 
-	searched, err := s.dashboardTeams(ctx, url.Values{"status": {"all"}, "q": {teamRepoLabel(inactiveRepo)}})
+	searched, err := s.dashboardTeams(ctx, url.Values{"status": {"all"}, "q": {"beta-team"}})
 	if err != nil {
 		t.Fatalf("search index: %v", err)
 	}

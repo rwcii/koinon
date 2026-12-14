@@ -148,22 +148,6 @@ type teamWorkRow struct {
 	Checkpoint       string
 }
 
-func canonicalTeamRepo(repo string) string {
-	clean := filepath.Clean(strings.TrimSpace(repo))
-	if clean == "" || clean == "." {
-		return ""
-	}
-	slash := filepath.ToSlash(clean)
-	const marker = "/.git/worktrees/"
-	if idx := strings.Index(slash, marker); idx > 0 {
-		rest := slash[idx+len(marker):]
-		if rest != "" && !strings.Contains(rest, "/") {
-			return filepath.FromSlash(slash[:idx] + "/.git")
-		}
-	}
-	return clean
-}
-
 func teamIndexHref(status, search string) string {
 	q := url.Values{}
 	if status != "" && status != "active" {
@@ -252,12 +236,12 @@ func (s *Store) dashboardTeams(ctx context.Context, q url.Values) (teamsData, er
 		repoSet[r] = struct{}{}
 	}
 	for r := range waitingByRepo {
-		if r = canonicalTeamRepo(r); r != "" {
+		if r != "" {
 			repoSet[r] = struct{}{}
 		}
 	}
 	for r := range workByRepo {
-		if r = canonicalTeamRepo(r); r != "" {
+		if r != "" {
 			repoSet[r] = struct{}{}
 		}
 	}
@@ -267,7 +251,6 @@ func (s *Store) dashboardTeams(ctx context.Context, q url.Values) (teamsData, er
 		if !validRepository(selectedRepo) {
 			return teamsData{}, ErrInvalid
 		}
-		selectedRepo = canonicalTeamRepo(selectedRepo)
 		if _, ok := repoSet[selectedRepo]; !ok {
 			return teamsData{}, ErrInvalid
 		}
@@ -380,11 +363,10 @@ func (s *Store) teamRepositoryCohorts(ctx context.Context) ([]string, map[string
 		if err != nil {
 			return nil, nil, err
 		}
-		repo := canonicalTeamRepo(sess.Repository)
-		if repo == "" {
+		if sess.Repository == "" {
 			continue
 		}
-		repoSet[repo] = struct{}{}
+		repoSet[sess.Repository] = struct{}{}
 		ctxPct := "—"
 		ev := s.contextEvidence(Key{sess.Family, sess.ID})
 		if ev.Found && now-ev.ConfirmedAt <= observationFreshness["context"].Milliseconds() && (ev.UsedPercent != nil || (ev.UsedTokens != nil && ev.LimitTokens != nil)) {
@@ -395,7 +377,7 @@ func (s *Store) teamRepositoryCohorts(ctx context.Context) ([]string, map[string
 			}
 			ctxPct = formatTeamContextPct(v)
 		}
-		byRepo[repo] = append(byRepo[repo], teamMemberRow{
+		byRepo[sess.Repository] = append(byRepo[sess.Repository], teamMemberRow{
 			Name:       sess.Name,
 			Address:    sess.Alias,
 			Family:     sess.Family,
@@ -417,7 +399,7 @@ func (s *Store) teamRepositoryCohorts(ctx context.Context) ([]string, map[string
 		if err := knownRows.Scan(&r); err != nil {
 			return nil, nil, err
 		}
-		if r = canonicalTeamRepo(r); r != "" {
+		if r != "" {
 			repoSet[r] = struct{}{}
 		}
 	}
@@ -490,12 +472,11 @@ func (s *Store) teamWaitingDecisions(ctx context.Context) (map[string]int, map[s
 			return nil, nil, err
 		}
 		for _, item := range page.Items {
-			repo := canonicalTeamRepo(item.AuthorRepository)
-			if repo == "" {
+			if item.AuthorRepository == "" {
 				continue
 			}
-			counts[repo]++
-			cards[repo] = append(cards[repo], item)
+			counts[item.AuthorRepository]++
+			cards[item.AuthorRepository] = append(cards[item.AuthorRepository], item)
 		}
 		if !page.More || page.NextAfter == nil {
 			break
@@ -524,9 +505,7 @@ func (s *Store) teamWorkItems(ctx context.Context) (map[string][]teamWorkRow, er
 		if err := rows.Scan(&repo, &w.WorkID, &w.Title, &w.Lifecycle, &w.Outcome, &w.Owner, &w.ProposedAssignee, &w.Blocker, &w.Checkpoint); err != nil {
 			return nil, err
 		}
-		if repo = canonicalTeamRepo(repo); repo != "" {
-			byRepo[repo] = append(byRepo[repo], w)
-		}
+		byRepo[repo] = append(byRepo[repo], w)
 	}
 	return byRepo, rows.Err()
 }

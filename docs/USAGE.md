@@ -770,7 +770,7 @@ waits at least one guard period because earlier tool-call activity is unknown.
 The dashboard **Teams** page (`/dashboard/teams`, #990, #1065, PDR 012, Decisions 1–3; implementation
 mechanics such as hiding `withdrawn` work, HTTP fault handling, listing bounds, truncation guards,
 and exact passing-word matching are agents' design) lists teams grouped by registered
-repository (collapsing single-segment linked `.git/worktrees/<name>` paths to their common `.git` repository),
+repository,
 defaulting to **Active** teams (`status=active`, with **Inactive** and **All** filter pills and a
 search box `q` matching repository label or path, latest sprint, and member name, address, role, or family), showing active sessions, waiting
 decisions, open work, and the latest tracked sprint.

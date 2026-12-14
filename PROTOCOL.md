@@ -3561,13 +3561,11 @@ from elsewhere. Peer message bodies appear here, escaped, and nowhere else outsi
     `GET /dashboard/remote/qr` is a PNG QR of the dashboard URL only (`ORIGIN/dashboard/`),
     404 when remote access is off.
 - **Views.** `attention` (`GET /dashboard/attention`, below), `teams` (`GET /dashboard/teams`, read-only;
-  lists labeled repository cohorts — collapsing single-segment linked `.git/worktrees/<name>`
-  paths into their common `.git` repository — with the counts of active sessions, waiting decisions
+  lists labeled repository cohorts with the counts of active sessions, waiting decisions
   and open work, and the latest sprint's name; optional `status=active|inactive|all` defaults to
   `active` (teams with active sessions) and optional `q` (at most 256 bytes) filters by repository
   label or path, latest sprint, and member name, address, role, or family, refusing unknown `status`
-  or oversized `q` with 400; `repo=REPOSITORY` (also canonicalized for single-segment worktree
-  paths) opens one registered repository's team roster, summary tiles,
+  or oversized `q` with 400; `repo=REPOSITORY` opens one registered repository's team roster, summary tiles,
   horizontal chunk strip, 5-column Kanban board — **Needs decision** for waiting decisions and
   `blocked` work, **In progress** for `active` work, **Next** for `open` and `reported` (`in review`)
   work, **Later** for unmapped chunks, and **Done** for `completed` work or explicitly verified
@@ -3587,7 +3585,7 @@ from elsewhere. Peer message bodies appear here, escaped, and nowhere else outsi
   search, searchable Branch/Sprint dropdowns, 5-column Kanban board, exact
   `<sprint>/<NN>` correlation, read-only sprint explorer with 64 KiB cap and deferred writes, and
   `sprint.md`-only v1 tracked completion are maintainer-approved; hiding `withdrawn` work, HTTP fault
-  mapping (including 400 on unknown `status` or `q` > 256 bytes), single-segment worktree collapsing,
+  mapping (including 400 on unknown `status` or `q` > 256 bytes),
   1 MiB listing bounds, truncation guards, and exact passing-word matching are agents' design), `sessions` (100 per page, with the counts of active, expired and retired
   sessions; names, family, repository and working directory, state and times, the
   observations below with their source and time, and the live claims held under the session

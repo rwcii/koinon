@@ -7,9 +7,8 @@ into a dated release section when promoted to `main`.
 
 - Updated the dashboard **Teams** page (`/dashboard/teams`, PDR 012 Decision 3) to default to
   active teams only with Sessions-style `Active` / `Inactive` / `All` filter pills and search
-  (`q`), collapse linked `.git/worktrees/<name>` paths into their common `.git` repository, and
-  replace the inline Branch and Sprint button lists on the team detail page with searchable
-  dropdowns (#1065).
+  (`q`), and replaced the inline Branch and Sprint button lists on the team detail page with
+  searchable dropdowns (#1065).
 - Clarified decision-board `kind` semantics (`decision`, `task`, `fyi`) in the `decision_create` /
   `decision_edit` MCP schema, CLI usage, `koinon guide` (core, `--section decisions`, and
   `--agent agy --section family`), `skill.card`, and `skill.coordinate`; added an advisory

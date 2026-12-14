@@ -110,8 +110,8 @@ Giving the maintainer a read-only **Teams** view directly in the existing Koinon
   > 1. Add Sessions-style status filter pills (`Active` default, `Inactive`, `All` with counts) and a search box (`q`) to `/dashboard/teams`, and collapse linked `.git/worktrees/<name>` paths to their common `.git` repo (`internal/core/dashboard_teams.go`, `web/teams.html`, `dashboard.go`).
   > 2. Replace the Branch and Sprint button lists on the selected team page with searchable `<select>` dropdowns + live filter inputs (`web/teams.html`, `web/static/app.js`, `web/static/app.css`), keeping full no-JS form submission support.
   > 3. Update `internal/core/dashboard_teams_test.go`, `docs/product/pdr/012-teams-and-sprint-board.md`, `docs/USAGE.md`, and `CHANGELOG.md`.
-- **Agents' design (#1065, no separate maintainer decision):** Returning HTTP 400 (`ErrInvalid`) for unknown `status` values or `q` longer than 256 bytes (matching the Sessions `dashboardSearchMax` precedent), limiting worktree path collapsing to single-segment `.git/worktrees/<name>` paths so nested submodule Git directories stay separate, and matching `q` against repository label, repository path, latest sprint, and member name, address, role, and family.
-- **Reason and scope:** Keeps `/dashboard/teams` focused on active repository teams by default, deduplicates linked worktrees, and replaces unbounded branch/sprint link lists with compact searchable dropdowns while preserving no-JS form submission.
+- **Agents' design (#1065, no separate maintainer decision):** Returning HTTP 400 (`ErrInvalid`) for unknown `status` values or `q` longer than 256 bytes (matching the Sessions `dashboardSearchMax` precedent), and matching `q` against repository label, repository path, latest sprint, and member name, address, role, and family. Note: `store.go` already stores every session's repository as `git rev-parse --git-common-dir`, so linked worktrees are already grouped under their common `.git` repository without additional path rewriting; the `Active` default filter hides inactive historical cohorts by default.
+- **Reason and scope:** Keeps `/dashboard/teams` focused on active repository teams by default and replaces unbounded branch/sprint link lists with compact searchable dropdowns while preserving no-JS form submission.
 
 ---
 
@@ -134,4 +134,4 @@ PDR 012 establishes the read-only **Teams** console view as the built-in surface
 | ------- | ---- | ------ | ------- |
 | 1.0 | 2026-12-11 | Robert Capps | Accepted Decision 1 for the read-only Teams console view, Sprint Kanban board, and Git-tracked Sprint Explorer (#990). |
 | 1.1 | 2026-12-12 | Robert Capps | Recorded Decision 2 restricting v1 tracked Done completion to `sprint.md`'s explicit `Status` column (#990). |
-| 1.2 | 2026-12-13 | Robert Capps | Recorded Decision 3 defaulting `/dashboard/teams` to active teams with Sessions-style filter pills and search, collapsing linked worktrees to their common `.git` repo, and replacing branch/sprint button lists with searchable dropdowns (#1065). |
+| 1.2 | 2026-12-13 | Robert Capps | Recorded Decision 3 defaulting `/dashboard/teams` to active teams with Sessions-style filter pills and search, and replacing branch/sprint button lists with searchable dropdowns (#1065). |
