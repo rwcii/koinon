@@ -738,7 +738,8 @@ DeepSeek uses the command path until its MCP support is verified, with this sess
   koinon room read --as deepseek:$DSH_SESSION_ID ROOM_ID
   koinon room post --as deepseek:$DSH_SESSION_ID ROOM_ID 'message' --key KEY --deadline UNIX_SECONDS
   koinon decision list --as deepseek:$DSH_SESSION_ID --filter waiting
-  koinon decision get --as deepseek:$DSH_SESSION_ID --reference REF [--summary]
+  koinon decision get --as deepseek:$DSH_SESSION_ID --reference REF
+  koinon decision get --as deepseek:$DSH_SESSION_ID --reference REF --summary
   koinon decision create --as deepseek:$DSH_SESSION_ID --reference REF --title 'title' --kind decision --context fact --changes none --key KEY --deadline UNIX_SECONDS
   koinon decision edit --as deepseek:$DSH_SESSION_ID --reference REF --if-revision REVISION --title 'title'
   koinon decision history --as deepseek:$DSH_SESSION_ID --reference REF
