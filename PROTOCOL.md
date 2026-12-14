@@ -3566,10 +3566,12 @@ from elsewhere. Peer message bodies appear here, escaped, and nowhere else outsi
   `active` (teams with active sessions) and optional `q` (at most 256 bytes) filters by repository
   label or path, latest sprint, and member name, address, role, or family, refusing unknown `status`
   or oversized `q` with 400; `repo=REPOSITORY` opens one registered repository's team roster, summary tiles,
-  horizontal chunk strip, 5-column Kanban board — **Needs decision** for waiting decisions and
-  `blocked` work, **In progress** for `active` work, **Next** for `open` and `reported` (`in review`)
-  work, **Later** for unmapped chunks, and **Done** for `completed` work or explicitly verified
-  chunks, hiding `withdrawn` work and showing live claim **Owner** and **Proposed** assignee —
+  horizontal chunk strip, left-to-right 5-column Kanban board — **Planned** for unmapped chunks,
+  **Ready** for `open` and `reported` (`in review`) work, **In Progress** for `active` work,
+  **Blocked / Needs Decision** for waiting decisions and `blocked` work, and **Done** for
+  `completed` work or explicitly verified chunks, hiding `withdrawn` work, showing live claim
+  **Owner** and **Proposed** assignee, and rendering GitHub PR/issue links resolved from local
+  `origin` plus blocking decision-card links on blocked work items referencing waiting decisions —
   and a Git-committed regular-blob `.md` explorer under `docs/sprints/`; live `work_items` attach
   to sprint chunks only when a single unique `<sprint>/<NN>` token appears in `title`; optional
   `ref=BRANCH` selects any local `refs/heads/*` branch or `HEAD`, defaulting `develop` -> `main` ->
@@ -3581,12 +3583,14 @@ from elsewhere. Peer message bodies appear here, escaped, and nowhere else outsi
   truncated listings) or explicitly requested non-UTF-8 docs with 500 + `dashboard_view_failed`
   (default doc selection skips non-UTF-8 blobs; a non-UTF-8 unselected `sprint.md` omits the chunk
   table so work items appear as standalone cards, and index sprint previews degrade to `—` on Git error or timeout); #990, #1065, PDR
-  012, Decisions 1–3 — the Teams view, repository cohorts, active-only default with filter pills and
-  search, searchable Branch/Sprint dropdowns, 5-column Kanban board, exact
+  012, Decisions 1–4 — the Teams view, repository cohorts, active-only default with filter pills and
+  search, searchable Branch/Sprint dropdowns, left-to-right 5-column Kanban board with descriptive
+  labels and GitHub/decision links, exact
   `<sprint>/<NN>` correlation, read-only sprint explorer with 64 KiB cap and deferred writes, and
   `sprint.md`-only v1 tracked completion are maintainer-approved; hiding `withdrawn` work, HTTP fault
   mapping (including 400 on unknown `status` or `q` > 256 bytes),
-  1 MiB listing bounds, truncation guards, and exact passing-word matching are agents' design), `sessions` (100 per page, with the counts of active, expired and retired
+  1 MiB listing bounds, 1024-byte `origin` URL bound, truncation guards, whole-token decision-ref
+  matching, and exact passing-word matching are agents' design), `sessions` (100 per page, with the counts of active, expired and retired
   sessions; names, family, repository and working directory, state and times, the
   observations below with their source and time, and the live claims held under the session
   key `FAMILY:ID`; `q=TEXT`, at most 256 bytes, lists only the sessions whose peer name,

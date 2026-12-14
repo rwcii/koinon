@@ -622,3 +622,221 @@ func TestDashboardTeamsDropdownHTML(t *testing.T) {
 		}
 	}
 }
+
+func TestTeamsKanbanOrderLabelsAndLinks(t *testing.T) {
+	parallelTest(t)
+	ctx := context.Background()
+
+	for _, tc := range []struct {
+		in, want string
+	}{
+		{"https://github.com/rwcii/koinon.git", "rwcii/koinon"},
+		{"https://github.com/rwcii/koinon/", "rwcii/koinon"},
+		{"git@github.com:rwcii/koinon.git", "rwcii/koinon"},
+		{"ssh://git@github.com/rwcii/koinon.git", "rwcii/koinon"},
+		{"https://gitlab.com/rwcii/koinon.git", ""},
+		{"https://github.com.evil.com/rwcii/koinon.git", ""},
+		{"https://github.com/rwcii/koinon/extra", ""},
+		{"https://github.com/rwcii/koinon?foo=bar", ""},
+		{"https://github.com/../koinon", ""},
+	} {
+		if got := parseGitHubOwnerRepo(tc.in); got != tc.want {
+			t.Errorf("parseGitHubOwnerRepo(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+
+	ghLinks := extractGitHubLinks("rwcii/koinon",
+		"Work on #1065 and PR #1065 plus https://github.com/other/repo/pull/42 and #990",
+		"repeat #990",
+	)
+	if len(ghLinks) != 3 {
+		t.Fatalf("expected 3 GitHub links, got %+v", ghLinks)
+	}
+	if ghLinks[0].Label != "other/repo PR #42" || ghLinks[0].Href != "https://github.com/other/repo/pull/42" {
+		t.Errorf("link[0] = %+v", ghLinks[0])
+	}
+	if ghLinks[1].Label != "PR #1065" || ghLinks[1].Href != "https://github.com/rwcii/koinon/pull/1065" {
+		t.Errorf("link[1] = %+v", ghLinks[1])
+	}
+	if ghLinks[2].Label != "#990" || ghLinks[2].Href != "https://github.com/rwcii/koinon/issues/990" {
+		t.Errorf("link[2] = %+v", ghLinks[2])
+	}
+
+	waiting := []DecisionSummary{{Reference: "WAIT-1065", Title: "Approve #1065"}}
+	if got := extractDecisionLinks(waiting, "not WAIT-10650 or XWAIT-1065"); len(got) != 0 {
+		t.Fatalf("expected no false-positive decision links, got %+v", got)
+	}
+	decLinks := extractDecisionLinks(waiting, "Blocked on WAIT-1065 (see WAIT-1065)")
+	if len(decLinks) != 1 || decLinks[0].Label != "WAIT-1065" || decLinks[0].Href != "/dashboard/decisions?ref=WAIT-1065" {
+		t.Fatalf("unexpected decision links: %+v", decLinks)
+	}
+
+	detail := teamDetail{
+		Repository:     "/tmp/demo/.git",
+		SelectedSprint: "2026-12-10-demo",
+		GitHubRepo:     "rwcii/koinon",
+	}
+	chunks := []sprintChunkSpec{
+		{ID: "01", Title: "Planned chunk", Issues: "#101"},
+		{ID: "02", Title: "Review chunk", Issues: "PR #102"},
+	}
+	work := []teamWorkRow{
+		{WorkID: "w-rev", Title: "2026-12-10-demo/02 in review", Lifecycle: "reported", Owner: "codex"},
+		{WorkID: "w-act", Title: "Active standalone #105", Lifecycle: "active", Owner: "agy"},
+		{WorkID: "w-open", Title: "Ready standalone #103", Lifecycle: "open"},
+		{WorkID: "w-blk", Title: "Blocked standalone", Lifecycle: "blocked", Blocker: "Waiting on WAIT-1065 for #104"},
+		{WorkID: "w-done", Title: "Done standalone", Lifecycle: "finished", Outcome: "completed"},
+	}
+	buildKanbanAndSummary(ctx, &detail, []string{"2026-12-10-demo"}, chunks, "", false, waiting, work)
+
+	wantCols := []struct{ id, title string }{
+		{"later", "Planned"},
+		{"next", "Ready"},
+		{"doing", "In Progress"},
+		{"you", "Blocked / Needs Decision"},
+		{"done", "Done"},
+	}
+	if len(detail.Columns) != len(wantCols) {
+		t.Fatalf("columns len=%d, want %d", len(detail.Columns), len(wantCols))
+	}
+	for i, wc := range wantCols {
+		if detail.Columns[i].ID != wc.id || detail.Columns[i].Title != wc.title {
+			t.Errorf("col[%d] = {%q, %q}, want {%q, %q}", i, detail.Columns[i].ID, detail.Columns[i].Title, wc.id, wc.title)
+		}
+	}
+	if len(detail.Columns[0].Cards) != 1 || detail.Columns[0].Cards[0].Pill != "planned" {
+		t.Errorf("Planned col = %+v", detail.Columns[0].Cards)
+	}
+	if len(detail.Columns[1].Cards) != 2 || detail.Columns[1].Cards[0].Pill != "in review" || detail.Columns[1].Cards[1].Pill != "ready" {
+		t.Errorf("Ready col = %+v", detail.Columns[1].Cards)
+	}
+	if len(detail.Columns[2].Cards) != 1 || detail.Columns[2].Cards[0].Pill != "in progress" {
+		t.Errorf("In Progress col = %+v", detail.Columns[2].Cards)
+	}
+	if len(detail.Columns[3].Cards) != 2 {
+		t.Fatalf("Blocked / Needs Decision col = %+v", detail.Columns[3].Cards)
+	}
+	blockedCard := detail.Columns[3].Cards[1]
+	if len(blockedCard.DecisionLinks) != 1 || blockedCard.DecisionLinks[0].Label != "WAIT-1065" {
+		t.Errorf("blocked card missing decision link: %+v", blockedCard.DecisionLinks)
+	}
+	if len(blockedCard.GitHubLinks) != 1 || blockedCard.GitHubLinks[0].Href != "https://github.com/rwcii/koinon/issues/104" {
+		t.Errorf("blocked card missing GitHub link: %+v", blockedCard.GitHubLinks)
+	}
+	if len(detail.Steps) != 2 || detail.Steps[0].Status != "Planned" || detail.Steps[1].Status != "In Review" {
+		t.Errorf("unexpected steps: %+v", detail.Steps)
+	}
+}
+
+func TestDashboardTeamsKanbanLinksHTML(t *testing.T) {
+	parallelTest(t)
+	d, root := startTestDaemon(t)
+	secret, err := ReadSecret(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo, _ := initTeamSprintRepo(t)
+	cmd := exec.Command("git", "--git-dir", repo, "remote", "add", "origin", "https://github.com/rwcii/koinon.git")
+	cmd.Env = append(CleanGitEnvironment(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git remote add: %v: %s", err, out)
+	}
+	sess := join(t, d.store, "codex", "teams-links-1", repo)
+	ptr := func(v string) *string { return &v }
+	emptyRecip := []string{}
+	deadline := float64(d.store.clock() + 3600)
+	if _, err := d.store.DecisionCreate(context.Background(), Key{sess.Family, sess.ID}, "BLK-CARD-1", DecisionFields{
+		Title:          ptr("Approve PR #1066"),
+		Kind:           ptr("decision"),
+		Context:        ptr("- Checked 2026-12-14."),
+		Recommendation: ptr("## Recommendation: Approve.\n\n**What:** Test.\n\n**Why:** Test.\n\n**Fast or complete:** Complete.\n\n**Fix loop:** no.\n\n**On track:** on track."),
+		Changes:        ptr("none"),
+		Recipients:     &emptyRecip,
+	}, "blk-card-1", deadline); err != nil {
+		t.Fatalf("DecisionCreate: %v", err)
+	}
+	caller := MemoryCaller{Repository: repo, Family: sess.Family, Name: sess.Name, Consumer: sess.Family + ":" + sess.ID}
+	wid := create(t, d.store, caller, "Blocked item #1065")
+	gen := mustStart(t, d.store, caller, wid, nil)
+	rawMap := func(m map[string]any) map[string]json.RawMessage {
+		out := make(map[string]json.RawMessage, len(m))
+		for k, v := range m {
+			b, err := json.Marshal(v)
+			if err != nil {
+				t.Fatal(err)
+			}
+			out[k] = b
+		}
+		return out
+	}
+	if _, err := d.store.Work(context.Background(), caller, "work-update", rawMap(map[string]any{
+		"work_id":           wid,
+		"if_revision":       revision(t, d.store, caller, wid),
+		"claim_generation":  gen,
+		"lifecycle":         "blocked",
+		"blocker":           "Waiting on BLK-CARD-1",
+		"progress":          "investigated",
+		"checkpoint":        "blocked on decision",
+		"next_artifact":     "PR 2",
+		"progress_deadline": deadline,
+		"key":               "blk-link-1",
+		"deadline":          deadline,
+	})); err != nil {
+		t.Fatalf("Work update blocked: %v", err)
+	}
+	wRep := create(t, d.store, caller, "Reported item without inline PR")
+	genRep := mustStart(t, d.store, caller, wRep, nil)
+	if _, err := d.store.Work(context.Background(), caller, "work-report", rawMap(map[string]any{
+		"work_id":          wRep,
+		"if_revision":      revision(t, d.store, caller, wRep),
+		"claim_generation": genRep,
+		"summary":          "Ready for review",
+		"references":       []string{"https://github.com/rwcii/koinon/pull/1067"},
+		"key":              "rep-link-1",
+		"deadline":         deadline,
+	})); err != nil {
+		t.Fatalf("Work report: %v", err)
+	}
+	cookie := dashboardLogin(t, d, secret)
+
+	r := dashboardDo(t, d, "GET", "/dashboard/teams?"+url.Values{"repo": {repo}}.Encode(), cookie, nil, nil)
+	if r.status != http.StatusOK {
+		t.Fatalf("GET detail: status=%d", r.status)
+	}
+	plannedIdx := strings.Index(r.body, "<h4>Planned ")
+	readyIdx := strings.Index(r.body, "<h4>Ready ")
+	inProgIdx := strings.Index(r.body, "<h4>In Progress ")
+	blockedIdx := strings.Index(r.body, "<h4>Blocked / Needs Decision ")
+	doneIdx := strings.Index(r.body, "<h4>Done ")
+	if !(plannedIdx > 0 && plannedIdx < readyIdx && readyIdx < inProgIdx && inProgIdx < blockedIdx && blockedIdx < doneIdx) {
+		t.Fatalf("expected left-to-right Kanban columns, indices: planned=%d ready=%d inProg=%d blocked=%d done=%d",
+			plannedIdx, readyIdx, inProgIdx, blockedIdx, doneIdx)
+	}
+	for _, want := range []string{
+		`href="https://github.com/rwcii/koinon/pull/1066" target="_blank" rel="noopener noreferrer">PR #1066</a>`,
+		`href="https://github.com/rwcii/koinon/pull/1067" target="_blank" rel="noopener noreferrer">PR #1067</a>`,
+		`href="https://github.com/rwcii/koinon/issues/1" target="_blank" rel="noopener noreferrer">#1</a>`,
+		`<dt>Decision</dt><dd><a href="/dashboard/decisions?ref=BLK-CARD-1">BLK-CARD-1</a></dd>`,
+	} {
+		if !strings.Contains(r.body, want) {
+			t.Errorf("detail HTML missing %q", want)
+		}
+	}
+}
+
+func TestGitOriginGitHubRepoIgnoresGlobalConfig(t *testing.T) {
+	repo, _ := initTeamSprintRepo(t)
+	fakeHome := t.TempDir()
+	if err := os.WriteFile(filepath.Join(fakeHome, ".gitconfig"), []byte("[remote \"origin\"]\n\turl = https://github.com/wrong/global.git\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", fakeHome)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(fakeHome, ".config"))
+	out, _, err := runTeamGitBounded(context.Background(), repo, 1024, "config", "--get", "remote.origin.url")
+	if err != nil || strings.TrimSpace(string(out)) != "https://github.com/wrong/global.git" {
+		t.Fatalf("expected unscoped git config to see global origin, got %q err=%v", strings.TrimSpace(string(out)), err)
+	}
+	if got := gitOriginGitHubRepo(context.Background(), repo); got != "" {
+		t.Fatalf("gitOriginGitHubRepo with only global origin = %q, want empty", got)
+	}
+}

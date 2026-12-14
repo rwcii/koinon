@@ -3,7 +3,7 @@ pdr: "012"
 title: "Teams and Sprint Board"
 status: accepted
 created: "2026-12-11"
-updated: "2026-12-13"
+updated: "2026-12-14"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -58,7 +58,7 @@ Kanban board (**Needs decision**, **In progress**, **Next**, **Later**, **Done**
 read-only Git-tracked sprint explorer for committed Markdown sprint documents from the
 repository's `docs/sprints/` tree.
 
-- **Status:** In force.
+- **Status:** Partly superseded by Decision 4 (column order and column labels).
 - **Decided by:** Robert Capps (a Teams console view with repository-cohort teams, a 5-column Kanban board, exact `<sprint>/<NN>` work-item correlation, a read-only Git-tracked sprint explorer with committed regular blobs and a 64 KiB document cap, and deferred write actions, multi-team manifests, PR/CI status, and non-Markdown artifacts); the specific implementation mechanics below (HTTP 400/500 fault mapping, 1 MiB Git listing cap, 6-second deadline, Owner/Proposed display, horizontal Kanban scroll preservation, and exact passing-word matching) are **agents' design** (no maintainer decision found).
 - **Date:** 2026-12-11 (decision board; initial request 2026-12-08 in #990 and terminal priority 2026-12-11).
 - **Context:** Question: what should Koinon's v1 Teams console view include to visualize teams, sprints, chunks, and artifacts, and when should it ship? Options were a v1 Teams view combining repository cohorts, live Koinon work/decision state, and a read-only Git-tracked `docs/sprints/` Markdown explorer, or a work-items-only Kanban without reading `docs/sprints/`.
@@ -67,8 +67,8 @@ repository's `docs/sprints/` tree.
 - **Agents' design (#990):**
   - **Repository discovery:** v1 derives registered repositories from sessions, memory stores, waiting decisions, or unexpired work items.
   - **Git fault handling and listing bounds:** Git runs only against repositories already registered in Koinon's private store; registered repositories whose Git directory is absent render live roster, work, and decision state without Git sprint data and refuse `ref`, `sprint`, or `doc` parameters with HTTP 400. Git metadata listings are capped at 1 MiB and share a 6-second deadline so a large repository cannot exhaust dashboard memory or response timeouts. Unregistered repositories, invalid refs, missing sprints or docs, symlinks, and untracked files return HTTP 400; detail-view Git faults (including truncated metadata listings) and explicitly requested non-UTF-8 docs fail with HTTP 500 (`dashboard_view_failed`), while default doc selection skips non-UTF-8 blobs, a non-UTF-8 unselected `sprint.md` omits the chunk table (rendering work items as standalone cards), and index sprint previews degrade to `—`.
-  - **Card presentation and refresh:** `withdrawn` work items are hidden from the board rather than placed in **Later**; card **Owner** shows only the current live claim, unowned proposals show under **Proposed**, and horizontal Kanban scroll is preserved across automatic fragment refreshes.
-  - **Strict status-word matching:** Tracked completion (Decision 2) matches only an exact passing word (`passed`, `pass`, `verified`, `merged`, `done`, `complete`, `completed`, or `shipped`, with optional trailing `.` or `!`) in untruncated `sprint.md`'s `Status` column; any other, qualified, or blank status—or a truncated `sprint.md`—keeps the chunk in **Later** (`unmapped`).
+  - **Card presentation and refresh:** `withdrawn` work items are hidden from the board rather than placed in **Later** (now **Planned** under Decision 4); card **Owner** shows only the current live claim, unowned proposals show under **Proposed**, and horizontal Kanban scroll is preserved across automatic fragment refreshes.
+  - **Strict status-word matching:** Tracked completion (Decision 2) matches only an exact passing word (`passed`, `pass`, `verified`, `merged`, `done`, `complete`, `completed`, or `shipped`, with optional trailing `.` or `!`) in untruncated `sprint.md`'s `Status` column; any other, qualified, or blank status—or a truncated `sprint.md`—keeps the chunk in **Later** (`unmapped`, now **Planned** under Decision 4).
 
 ---
 
@@ -115,9 +115,27 @@ Giving the maintainer a read-only **Teams** view directly in the existing Koinon
 
 ---
 
-## 5. User Impact
+## 5. Decision 4: Left-to-right Kanban flow, descriptive labels, and GitHub + blocking decision links (#1065)
 
-- **Maintainers (local and remote console):** Gain a **Teams** navigation entry (`/dashboard/teams`) showing active registered repository cohorts by default (with **Inactive** and **All** filter pills and search), each team's live member roster, a 5-column Sprint Kanban board, and a read-only committed sprint document explorer with searchable **Branch** and **Sprint** dropdowns. Existing dashboard views, authentication, and mobile layouts are unchanged.
+- **Status:** In force (supersedes Decision 1's column order and column labels).
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-14 01:56:35 UTC (terminal reply 2026-12-13 + decision board revision 3, `"approved"`, with no note).
+- **Context:** On 2026-12-13 (terminal, #1065), in reply to a proposal to reorder the Teams Kanban board left-to-right and add GitHub PR/issue and blocking decision-card links, Robert Capps answered: *"yes. let's also label the cards more descriptively (later should be planned, etc)."* Question: keep Decision 1's column order (`Needs decision`, `In progress`, `Next`, `Later`, `Done`) and single-link cards, or adopt left-to-right progression with descriptive labels and structured GitHub + blocking decision links?
+- **Decision:** The recommendation that Robert Capps approved on the decision board (revision 3) says:
+  > Build and merge PR 2 of #1065 on `feat/1065-teams-kanban-and-links` -> `develop`:
+  > 1. Reorder Kanban columns left-to-right in `internal/core/dashboard_teams.go` and `internal/core/web/teams.html`: `Planned` -> `Ready` -> `In Progress` -> `Blocked / Needs Decision` -> `Done`. Update summary tiles and step badges to match.
+  > 2. Add GitHub PR/issue links (`#NNN` / GitHub URLs resolved from `origin`) and blocking decision-card links (`/dashboard/decisions?ref=...` on blocked work items) to `teamKanbanCard` and `internal/core/web/teams.html`.
+  > 3. Update `dashboard_teams_test.go`, `docs/product/pdr/012-teams-and-sprint-board.md`, `docs/USAGE.md`, and `CHANGELOG.md`.
+  >
+  > **Fast or complete:** Complete for PR 2 (closes #1065 once PR #1066 lands). Uses only local git remote metadata and stored text (no daemon GitHub API calls).
+- **Agents' design (#1065, no separate maintainer decision):** Reading `remote.origin.url` via bounded local git (`1024`-byte cap; truncated, missing, or non-GitHub remotes degrade silently to no `#NNN` links); parsing `github.com` over HTTPS, SSH (`git@github.com:owner/repo`), or `ssh://`; upgrading duplicate `#NNN` + `PR #NNN` mentions on the same card to `/pull/NNN`; matching blocking decision references only as whole tokens against the repository's waiting decision cards on blocked work items so arbitrary uppercase words never become broken links; and rendering external GitHub links with `target="_blank" rel="noopener noreferrer"`.
+- **Reason and scope:** Aligns the sprint board with left-to-right workflow progression, replaces terse column labels, and lets the maintainer jump directly from a card to its GitHub PR/issue or blocking decision card without adding daemon network calls. Scope is `/dashboard/teams`.
+
+---
+
+## 6. User Impact
+
+- **Maintainers (local and remote console):** Gain a **Teams** navigation entry (`/dashboard/teams`) showing active registered repository cohorts by default (with **Inactive** and **All** filter pills and search), each team's live member roster, a left-to-right 5-column Sprint Kanban board (**Planned** -> **Ready** -> **In Progress** -> **Blocked / Needs Decision** -> **Done**) with GitHub PR/issue and blocking decision-card links, and a read-only committed sprint document explorer with searchable **Branch** and **Sprint** dropdowns. Existing dashboard views, authentication, and mobile layouts are unchanged.
 - **Agents and daemon state:** No new CLI commands, MCP tools, schema tables, or write paths are added.
 
 ---
@@ -135,3 +153,4 @@ PDR 012 establishes the read-only **Teams** console view as the built-in surface
 | 1.0 | 2026-12-11 | Robert Capps | Accepted Decision 1 for the read-only Teams console view, Sprint Kanban board, and Git-tracked Sprint Explorer (#990). |
 | 1.1 | 2026-12-12 | Robert Capps | Recorded Decision 2 restricting v1 tracked Done completion to `sprint.md`'s explicit `Status` column (#990). |
 | 1.2 | 2026-12-13 | Robert Capps | Recorded Decision 3 defaulting `/dashboard/teams` to active teams with Sessions-style filter pills and search, and replacing branch/sprint button lists with searchable dropdowns (#1065). |
+| 1.3 | 2026-12-14 | Robert Capps | Recorded Decision 4 reordering Kanban columns left-to-right with descriptive labels (`Planned` -> `Ready` -> `In Progress` -> `Blocked / Needs Decision` -> `Done`) and adding GitHub PR/issue and blocking decision links (#1065). |
