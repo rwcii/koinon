@@ -1227,6 +1227,7 @@ See Decision 7 below for how `koinon install` completes official feedback survey
 | Decline Grok web search and fetch defaults (#933) | Leave `WebSearch` and `WebFetch` out of `GrokDefaultPermissions` | Grok keeps prompting on every web fetch during research |
 | Leave the section commands unallowed (#915) | Add no Antigravity, OpenCode or DeepSeek section rule | OpenCode and DeepSeek would have no grant for the section commands. A setup with no broader `koinon` prefix would not receive the Antigravity regex. An existing `command(koinon guide --agent agy)` already covers that regex |
 | One exact OpenCode key per section (#915) | Replace `koinon guide --agent opencode --section *` with one allow key for each section name | The approved rule keeps OpenCode's glob. A later change can tighten it to the closed list |
+| Claude Bash rules for `fix-loop record`/`status` (#1043) | Add `Bash(koinon fix-loop record *)` and `Bash(koinon fix-loop status *)` to `ClaudeCommands` while keeping `release` prompted | Claude already has the `fix_loop` MCP tool, so adding default Bash allow rules widens shell permissions unnecessarily |
 
 ### Rationale
 

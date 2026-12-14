@@ -537,6 +537,8 @@ writes to", and in PR #207 (merge commit 10ea1e4) for "in an isolated worktree" 
 | Option | Description | Why Not Chosen |
 | --- | --- | --- |
 | Prompt-only LLM self-detection | Ask agents to count their own fix rounds in prose | Streak state is lost across context cycles and agents rationalize rotating findings as unrelated issues |
+| Any pass clears (#1043) | Reset an active streak whenever any `pass` arrives from any review source | A fast sibling lens or unrelated source passing on a new head would reset the streak before a slower lens rejects |
+| Unbounded fix-loop storage (#1043) | Keep all fix-loop items, outcomes, blocked heads, and file lists without caps | Unbounded growth risks exhausting the daemon's 1 GiB store cap on large diffs or long-lived repositories |
 
 ### Rationale
 
