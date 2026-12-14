@@ -319,7 +319,6 @@
     }
   });
 })();
-// Teams view: live option filter for Branch/Sprint dropdowns and auto-submit on selection.
 (function () {
   "use strict";
   document.addEventListener("input", function (event) {
@@ -360,12 +359,18 @@
     }
     var needle = target.value.trim().toLowerCase();
     if (needle !== "") {
+      var matched = false;
       for (var i = 0; i < select.options.length; i++) {
         var opt = select.options[i];
         if (!opt.hidden && !opt.disabled && opt.textContent.toLowerCase().indexOf(needle) !== -1) {
           select.selectedIndex = i;
+          matched = true;
           break;
         }
+      }
+      if (!matched) {
+        event.preventDefault();
+        return;
       }
     }
     event.preventDefault();

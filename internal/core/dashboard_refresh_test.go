@@ -191,7 +191,7 @@ func TestRefreshKeepsFormsInUse(t *testing.T) {
 const selectAllScript = `
 const fs = require('fs');
 const vm = require('vm');
-let change;
+const changeListeners = [];
 const box = (row) => ({ checked: false, indeterminate: false,
   matches(selector) { return row && selector === 'input[form=bulk][name=s]'; } });
 const rows = [box(true), box(true), box(true)];
@@ -210,10 +210,10 @@ const list = {
   }
 };
 const document = { getElementById(id) { return id === "list" ? list : null; }, visibilityState: 'visible',
-  addEventListener(type, f) { if (type === 'change') { change = f; } } };
+  addEventListener(type, f) { if (type === 'change') { changeListeners.push(f); } } };
 vm.runInNewContext(fs.readFileSync(process.argv[2], 'utf8'), { document, URL, window: { location: { href: 'http://localhost/dashboard/sessions' }, setInterval() {} } });
 const show = (name) => console.log(name + ' ' + rows.map(r => r.checked ? 'x' : '-').join('') + ' all=' + all.checked + ' some=' + all.indeterminate);
-const send = (target) => change({ target });
+const send = (target) => changeListeners.forEach((f) => f({ target }));
 all.checked = true; send(all); show('select-all');
 rows[1].checked = false; send(rows[1]); show('clear-one');
 rows[1].checked = true; send(rows[1]); show('check-last');
@@ -251,5 +251,72 @@ func TestSelectAllSessions(t *testing.T) {
 		"clear-all --- all=false some=false\ncheck-one x-- all=false some=true\noutside x-- all=false some=true\n"
 	if string(out) != want {
 		t.Fatalf("select all:\n%s\nwant:\n%s", out, strings.TrimSpace(want))
+	}
+}
+
+const teamsDropdownScript = `
+const fs = require('fs');
+const vm = require('vm');
+const listeners = {};
+let submits = 0;
+const form = { submit() { submits++; } };
+const opt = (text, selected) => ({ textContent: text, selected: !!selected, hidden: false, disabled: false });
+const select = {
+  options: [opt('develop', true), opt('feat/one', false), opt('main', false)],
+  selectedIndex: 0,
+  dataset: { autoSubmit: 'true' },
+  form,
+  matches(s) { return s === 'select[data-auto-submit="true"]'; }
+};
+const input = {
+  value: '',
+  dataset: { filterSelect: 'branch-select' },
+  matches(s) { return s === 'input[data-filter-select]'; }
+};
+const document = {
+  getElementById(id) { return id === 'branch-select' ? select : null; },
+  visibilityState: 'visible',
+  addEventListener(type, f) { (listeners[type] = listeners[type] || []).push(f); }
+};
+vm.runInNewContext(fs.readFileSync(process.argv[2], 'utf8'), { document, URL, window: { location: { href: 'http://localhost/dashboard/teams' }, setInterval() {} } });
+const emit = (type, ev) => (listeners[type] || []).forEach((f) => f(ev));
+input.value = 'no-result';
+emit('input', { target: input });
+let prevented = false;
+emit('keydown', { key: 'Enter', target: input, preventDefault() { prevented = true; } });
+console.log('no-match submits=' + submits + ' idx=' + select.selectedIndex + ' prevented=' + prevented);
+input.value = 'feat';
+emit('input', { target: input });
+prevented = false;
+emit('keydown', { key: 'Enter', target: input, preventDefault() { prevented = true; } });
+console.log('match submits=' + submits + ' idx=' + select.selectedIndex + ' prevented=' + prevented);
+`
+
+func TestTeamsDropdownFilter(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		if os.Getenv("CI") != "" {
+			t.Fatal("node required in CI")
+		}
+		t.Skip("node not installed")
+	}
+	dir := t.TempDir()
+	script := filepath.Join(dir, "teams-dropdown.js")
+	if err := os.WriteFile(script, []byte(teamsDropdownScript), 0600); err != nil {
+		t.Fatal(err)
+	}
+	app, err := filepath.Abs(filepath.Join("web", "static", "app.js"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(node, script, app)
+	cmd.Dir = dir
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("node: %v %s", err, out)
+	}
+	want := "no-match submits=0 idx=0 prevented=true\nmatch submits=1 idx=1 prevented=true\n"
+	if string(out) != want {
+		t.Fatalf("teams dropdown:\n%s\nwant:\n%s", out, strings.TrimSpace(want))
 	}
 }
