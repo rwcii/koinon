@@ -220,47 +220,62 @@ func TestFixLoopCountingAndRelease(t *testing.T) {
 	if err != nil || afterSameSourcePass.Streak != 0 || afterSameSourcePass.State != FixLoopStateOK || afterSameSourcePass.ResolvedBy != "" {
 		t.Fatalf("same-source pass on unblocked head should clear streak with empty actor: %+v err=%v", afterSameSourcePass, err)
 	}
-	// Unknown severity counts as blocking; a same-lens pass (preflight:code) on a new head
-	// must NOT clear the streak before a sibling lens (preflight:docs) rejects that head.
+	// Unknown severity counts as blocking; a same-source pass (preflight:code) on an unblocked head clears the streak.
 	unk, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
 		Repository: repo, ItemKey: "fix/1043-pass", HeadSHA: head3, Source: "preflight:code", Verdict: "reject", Severity: "unknown",
 	})
 	if err != nil || unk.Streak != 1 {
 		t.Fatalf("unknown severity reject should count as blocking: %+v err=%v", unk, err)
 	}
-	sameLensPass, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+	sameSourcePass, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
 		Repository: repo, ItemKey: "fix/1043-pass", HeadSHA: headPass, Source: "preflight:code", Verdict: "pass",
 	})
-	if err != nil || sameLensPass.Streak != 1 {
-		t.Fatalf("same-lens family:lens pass must not clear before sibling lens runs: %+v err=%v", sameLensPass, err)
+	if err != nil || sameSourcePass.Streak != 0 || sameSourcePass.State != FixLoopStateOK {
+		t.Fatalf("same-source pass on unblocked head should clear streak: %+v err=%v", sameSourcePass, err)
 	}
-	// Aggregate family pass (preflight, no ':') on an unblocked head clears the preflight:code streak.
+	// Aggregate family pass (preflight, no ':') on an unblocked head clears a preflight:code streak.
+	head4 := strings.Repeat("8", 40)
+	head5 := strings.Repeat("9", 40)
+	if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository: repo, ItemKey: "fix/1043-pass", HeadSHA: head4, Source: "preflight:code", Verdict: "reject",
+	}); err != nil {
+		t.Fatalf("seed aggregate pass test: %v", err)
+	}
 	aggClear, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
-		Repository: repo, ItemKey: "fix/1043-pass", HeadSHA: headPass, Source: "preflight", Verdict: "pass",
+		Repository: repo, ItemKey: "fix/1043-pass", HeadSHA: head5, Source: "preflight", Verdict: "pass",
 	})
 	if err != nil || aggClear.Streak != 0 || aggClear.State != FixLoopStateOK {
 		t.Fatalf("aggregate preflight pass should clear preflight:code streak: %+v err=%v", aggClear, err)
 	}
-	// Terminal pr_merged pass clears even on a blocked head.
+	// Terminal pr_merged pass clears even on a blocked head and retains blocked_heads so late reruns do not re-count.
+	head6 := strings.Repeat("a", 40)
 	if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
-		Repository: repo, ItemKey: "fix/1043-pass", HeadSHA: head3, Source: "preflight:code", Verdict: "reject",
+		Repository: repo, ItemKey: "fix/1043-pass", HeadSHA: head6, Source: "preflight:code", Verdict: "reject",
 	}); err != nil {
 		t.Fatalf("seed pr_merged test: %v", err)
 	}
 	mergedClear, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
-		Repository: repo, ItemKey: "fix/1043-pass", HeadSHA: head3, Source: "pr_merged", Verdict: "pass",
+		Repository: repo, ItemKey: "fix/1043-pass", HeadSHA: head6, Source: "pr_merged", Verdict: "pass",
 	})
 	if err != nil || mergedClear.Streak != 0 || mergedClear.State != FixLoopStateOK {
 		t.Fatalf("pr_merged pass should clear even a blocked head: %+v err=%v", mergedClear, err)
 	}
+	lateRerun, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository: repo, ItemKey: "fix/1043-pass", HeadSHA: head6, Source: "refusal-review", Verdict: "reject",
+	})
+	if err != nil || lateRerun.Streak != 0 || lateRerun.State != FixLoopStateOK {
+		t.Fatalf("late rerun on cleared blocked head should not re-count: %+v err=%v", lateRerun, err)
+	}
 	// Registered caller recording a pass on an unblocked head clears the streak and records actor.
+	head7 := strings.Repeat("b", 40)
+	head8 := strings.Repeat("c", 40)
 	if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
-		Repository: repo, ItemKey: "fix/1043-pass", HeadSHA: head3, Source: "peer-review", Verdict: "reject",
+		Repository: repo, ItemKey: "fix/1043-pass", HeadSHA: head7, Source: "peer-review", Verdict: "reject",
 	}); err != nil {
 		t.Fatalf("re-seed pass test: %v", err)
 	}
 	cleared, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
-		Caller: coord, Repository: repo, ItemKey: "fix/1043-pass", HeadSHA: headPass, Source: "peer-review", Verdict: "pass",
+		Caller: coord, Repository: repo, ItemKey: "fix/1043-pass", HeadSHA: head8, Source: "peer-review", Verdict: "pass",
 	})
 	if err != nil {
 		t.Fatalf("clear on peer-review pass: %v", err)

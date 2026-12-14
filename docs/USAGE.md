@@ -1051,14 +1051,14 @@ cycle summary), run `koinon cycle-orient --as FAMILY:ID` or call MCP `context_cy
   `--repo` is the canonical absolute git-common-dir path (derived from `--as` or the MCP
   session when omitted) and `--item` is a single-line identifier (by convention, the branch name).
   Blocking rejects (`high`, `medium`, `unknown`, or unspecified severity) on distinct advanced
-  heads increment the streak (`warn` at round 2, `paused` at round 3+). An aggregate or
-  same-source `pass` (without a `:` sub-lens suffix, matching `last_source`, its family prefix, or
-  `review_passed`) on an unblocked head, a `pass` with source `pr_merged` or `pr_closed` (even on
-  a blocked head), or `fix-loop release` (which keeps the released head blocked against same-head
-  reruns) clears the streak and records the reason (and caller peer name when `--as` or MCP
-  session identity is present). Per-lens `family:lens` and unrelated-source passes are recorded
-  without clearing the streak. Same-head reruns, `low`-only rejects, `pending`, and `infra_error`
-  do not increment the streak.
+  heads increment the streak (`warn` at round 2, `paused` at round 3+). A same-source or
+  aggregate-family `pass` (matching `last_source`, or without a `:` sub-lens suffix matching its
+  family prefix or `review_passed`) on an unblocked head, a `pass` with source `pr_merged` or
+  `pr_closed` (even on a blocked head), or `fix-loop release` clears the streak (retaining
+  `blocked_heads` so same-head reruns do not re-count) and records the reason (and caller peer
+  name when `--as` or MCP session identity is present). Sibling `family:lens` and unrelated-source
+  passes are recorded without clearing the streak. Same-head reruns, `low`-only rejects, `pending`,
+  and `infra_error` do not increment the streak.
 
 - **Diagnostics (`koinon doctor`, #911):** Inspect daemon health, Claude Code CLI version
   changes, `~/.claude/settings.json` `autoCompactWindow`, and any active effective-window shrink.

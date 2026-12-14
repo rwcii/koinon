@@ -944,7 +944,8 @@ func TestMCPFixLoopTool(t *testing.T) {
 		t.Fatalf("fix_loop release: %v", reply)
 	}
 	item, _ = reply["fix_loop"].(map[string]any)
-	if item["state"] != "ok" || item["resolved_by"] == "" {
-		t.Fatalf("release item = %v, want ok with resolved_by", item)
+	resolvedBy, _ := item["resolved_by"].(string)
+	if item["state"] != "ok" || resolvedBy == "" {
+		t.Fatalf("release item = %v, want ok with non-empty resolved_by", item)
 	}
 }

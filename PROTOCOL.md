@@ -4490,11 +4490,12 @@ unavailable. Private diagnostics exclude raw credentials and message bodies.
   re-count; records the caller's peer name when a registered session is supplied). Only a blocking `reject`
   (`high`, `medium`, `unknown`, or unspecified severity) on an unblocked 40-hex head increments
   `streak`; same-head reruns, `low`-only rejects, `pending`, and `infra_error` do not increment
-  `streak`. A `pass` clears an active streak only on a terminal PR source (`pr_merged`, `pr_closed`,
-  even on a blocked head), or on an unblocked head when the source has no `:` sub-lens suffix and
-  matches `last_source`, its aggregate family prefix before `:`, or `review_passed` (recording the
-  caller's peer name when a registered session is supplied); `family:lens` sub-lens passes and
-  unrelated-source passes are recorded without clearing. `review_outcomes` keeps at most the latest
+  `streak`. A `pass` clears an active streak (retaining `blocked_heads_json` so same-head reruns do
+  not re-count) on a terminal PR source (`pr_merged`, `pr_closed`, even on a blocked head), or on
+  an unblocked head when the source matches `last_source`, or has no `:` sub-lens suffix and
+  matches `last_source`'s aggregate family prefix or `review_passed` (recording the caller's peer
+  name when a registered session is supplied); sibling `family:lens` passes and unrelated-source
+  passes are recorded without clearing. `review_outcomes` keeps at most the latest
   32 rows per `(repository, item_key)`, `blocked_heads_json` keeps at most 64 heads, and
   `fix_loop_state` keeps at most 256 items globally (evicting oldest `streak=0` cleared items first,
   then oldest active items at saturation).

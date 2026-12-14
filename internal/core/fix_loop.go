@@ -264,10 +264,13 @@ func isTerminalPRClearSource(source string) bool {
 }
 
 func fixLoopSourceMatchesClear(source, lastSource string) bool {
+	if source == lastSource {
+		return true
+	}
 	if strings.Contains(source, ":") {
 		return false
 	}
-	if source == lastSource || lastSource == "" || source == "review_passed" {
+	if lastSource == "" || source == "review_passed" {
 		return true
 	}
 	lastFamily, _, _ := strings.Cut(lastSource, ":")
@@ -439,7 +442,6 @@ func (s *Store) RecordReviewOutcome(ctx context.Context, req FixLoopRecordReques
 		}
 		streak = 0
 		lastBlockedHead = ""
-		blockedHeads = nil
 		lastSource = source
 		lastSummary = summary
 		prevTouched = files
