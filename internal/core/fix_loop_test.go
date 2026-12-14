@@ -358,6 +358,34 @@ func TestFixLoopCountingAndRelease(t *testing.T) {
 	if err != nil || lateC.Streak != 1 || lateC.Paused {
 		t.Fatalf("late reject on superseded head C = %+v err=%v, want streak=1 not paused", lateC, err)
 	}
+
+	// Non-counting outcomes and late results on an already-blocked head must NOT close the restore window.
+	if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository: repo, ItemKey: "fix/1043-late-older-head", HeadSHA: rotA, Source: "preflight:code", Verdict: "reject", Severity: "medium",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository: repo, ItemKey: "fix/1043-late-older-head", HeadSHA: rotB, Source: "preflight:code", Verdict: "pass",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, nonAdvancing := range []FixLoopRecordRequest{
+		{Repository: repo, ItemKey: "fix/1043-late-older-head", HeadSHA: rotA, Source: "preflight:docs", Verdict: "reject", Severity: "medium"},
+		{Repository: repo, ItemKey: "fix/1043-late-older-head", HeadSHA: rotA, Source: "ci", Verdict: "pending"},
+		{Repository: repo, ItemKey: "fix/1043-late-older-head", HeadSHA: rotC, Source: "ci", Verdict: "infra_error"},
+		{Repository: repo, ItemKey: "fix/1043-late-older-head", HeadSHA: rotC, Source: "preflight:wording", Verdict: "reject", Severity: "low"},
+	} {
+		if _, err := s.RecordReviewOutcome(ctx, nonAdvancing); err != nil {
+			t.Fatalf("non-advancing %+v: %v", nonAdvancing, err)
+		}
+	}
+	restoredB, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository: repo, ItemKey: "fix/1043-late-older-head", HeadSHA: rotB, Source: "preflight:docs", Verdict: "reject", Severity: "medium",
+	})
+	if err != nil || restoredB.Streak != 2 || restoredB.State != FixLoopStateWarn {
+		t.Fatalf("sibling reject on B after late older-head outcomes = %+v err=%v, want streak=2 warn", restoredB, err)
+	}
 }
 
 func TestFixLoopValidation(t *testing.T) {

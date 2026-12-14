@@ -434,14 +434,6 @@ func (s *Store) RecordReviewOutcome(ctx context.Context, req FixLoopRecordReques
 	prevTouched := decodeStringSlice(lastTouchedJSON)
 	repeatedFiles := decodeStringSlice(repeatedFilesJSON)
 
-	if clearedHead != "" && head != clearedHead {
-		priorStreak = 0
-		clearedHead = ""
-		if streak == 0 {
-			firstReviewAt = 0
-		}
-	}
-
 	isBlocking := verdict == "reject" && severity != "low"
 	shouldClear := verdict == "pass" && (isTerminalPRClearSource(source) || (!slices.Contains(blockedHeads, head) && fixLoopSourceMatchesClear(source, lastSource)))
 
@@ -459,7 +451,7 @@ func (s *Store) RecordReviewOutcome(ctx context.Context, req FixLoopRecordReques
 				priorStreak = streak
 				clearedHead = head
 			}
-		} else if isTerminalPRClearSource(source) {
+		} else if isTerminalPRClearSource(source) || (clearedHead != "" && head != clearedHead) {
 			priorStreak = 0
 			clearedHead = ""
 			firstReviewAt = 0
@@ -480,6 +472,9 @@ func (s *Store) RecordReviewOutcome(ctx context.Context, req FixLoopRecordReques
 			streak = priorStreak + 1
 		} else {
 			streak++
+			if streak == 1 {
+				firstReviewAt = nowMs
+			}
 		}
 		if firstReviewAt == 0 {
 			firstReviewAt = nowMs
