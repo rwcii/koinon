@@ -363,27 +363,11 @@ func (s *server) call(ctx context.Context, raw json.RawMessage) map[string]any {
 			switch a.Action {
 			case "record":
 				path = "/v1/fix-loop/record"
-				summary := strings.TrimSpace(a.Summary)
-				if len(summary) > 512 {
-					summary = summary[:512]
-				}
+				summary := core.NormalizeFixLoopSummary(a.Summary)
 				body["repository"], body["item_key"], body["head_sha"] = a.Repository, a.ItemKey, a.HeadSHA
 				body["source"], body["verdict"], body["severity"], body["summary"] = a.Source, a.Verdict, a.Severity, summary
-				if len(a.TouchedFiles) > 0 {
-					files := make([]string, 0, min(len(a.TouchedFiles), 32))
-					for _, f := range a.TouchedFiles {
-						f = strings.TrimSpace(f)
-						if f == "" || len(f) > 256 {
-							continue
-						}
-						files = append(files, f)
-						if len(files) >= 32 {
-							break
-						}
-					}
-					if len(files) > 0 {
-						body["touched_files"] = files
-					}
+				if files := core.NormalizeFixLoopFiles(a.TouchedFiles); len(files) > 0 {
+					body["touched_files"] = files
 				}
 			case "status":
 				path = "/v1/fix-loop/status"

@@ -893,14 +893,23 @@ func TestMCPFixLoopTool(t *testing.T) {
 	repo := filepath.Join(t.TempDir(), "mcp.git")
 	head := strings.Repeat("e", 40)
 
+	dupFiles := make([]string, 0, 33)
+	for i := 0; i < 32; i++ {
+		dupFiles = append(dupFiles, "a.go")
+	}
+	dupFiles = append(dupFiles, "b.go")
+	utf8Summary := strings.Repeat("x", 511) + "é"
+
 	reply, isError := h.tool("fix_loop", map[string]any{
-		"action":     "record",
-		"repository": repo,
-		"item_key":   "feat/mcp-loop",
-		"head_sha":   head,
-		"source":     "preflight:code",
-		"verdict":    "reject",
-		"severity":   "medium",
+		"action":        "record",
+		"repository":    repo,
+		"item_key":      "feat/mcp-loop",
+		"head_sha":      head,
+		"source":        "preflight:code",
+		"verdict":       "reject",
+		"severity":      "medium",
+		"summary":       utf8Summary,
+		"touched_files": dupFiles,
 	}, meta)
 	if isError {
 		t.Fatalf("fix_loop record: %v", reply)
@@ -908,6 +917,14 @@ func TestMCPFixLoopTool(t *testing.T) {
 	item, _ := reply["fix_loop"].(map[string]any)
 	if item["streak"] != float64(1) {
 		t.Fatalf("record streak = %v, want 1 (reply=%v)", item["streak"], reply)
+	}
+	touched, _ := item["last_touched"].([]any)
+	if len(touched) != 2 || touched[0] != "a.go" || touched[1] != "b.go" {
+		t.Fatalf("last_touched = %v, want [a.go b.go]", touched)
+	}
+	gotSummary, _ := item["last_summary"].(string)
+	if !utf8.ValidString(gotSummary) || len(gotSummary) > 512 {
+		t.Fatalf("last_summary invalid UTF-8 or too long: len=%d valid=%v", len(gotSummary), utf8.ValidString(gotSummary))
 	}
 
 	reply, isError = h.tool("fix_loop", map[string]any{

@@ -588,6 +588,50 @@ func TestFixLoopStorageBounds(t *testing.T) {
 	if err != nil || st1.Item == nil || st1.Item.Streak != 1 {
 		t.Fatalf("active streak=1 item should survive streak=0 eviction: %+v err=%v", st1.Item, err)
 	}
+
+	// 4. When all fixLoopMaxItems slots are paused, a pending (streak=0) record on a new item
+	// must evict that streak=0 item rather than any existing paused item.
+	sFull, _ := testStore(t)
+	fullNow := time.Date(2026, 12, 12, 10, 0, 0, 0, time.UTC)
+	sFull.now = func() time.Time { return fullNow }
+	fullRepo := filepath.Join(t.TempDir(), "full.git")
+	for i := 0; i < fixLoopMaxItems; i++ {
+		key := fmt.Sprintf("paused-%03d", i)
+		for round := 0; round < 3; round++ {
+			fullNow = fullNow.Add(time.Second)
+			if _, err := sFull.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+				Repository: fullRepo,
+				ItemKey:    key,
+				HeadSHA:    fmt.Sprintf("%040x", i*10+round+1),
+				Source:     "preflight:code",
+				Verdict:    "reject",
+				Severity:   "high",
+			}); err != nil {
+				t.Fatalf("seed paused %s round %d: %v", key, round, err)
+			}
+		}
+	}
+	fullNow = fullNow.Add(time.Second)
+	if _, err := sFull.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository: fullRepo,
+		ItemKey:    "pending-new",
+		HeadSHA:    strings.Repeat("f", 40),
+		Source:     "ci",
+		Verdict:    "pending",
+	}); err != nil {
+		t.Fatalf("record pending on saturated store: %v", err)
+	}
+	oldestPaused, err := sFull.FixLoopStatus(ctx, FixLoopStatusRequest{Repository: fullRepo, ItemKey: "paused-000"})
+	if err != nil || oldestPaused.Item == nil || !oldestPaused.Item.Paused || oldestPaused.Item.Streak != 3 {
+		t.Fatalf("oldest paused item evicted by pending record: %+v err=%v", oldestPaused.Item, err)
+	}
+	var fullCount int
+	if err := sFull.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM fix_loop_state`).Scan(&fullCount); err != nil {
+		t.Fatal(err)
+	}
+	if fullCount != fixLoopMaxItems {
+		t.Fatalf("saturated fix_loop_state count = %d, want %d", fullCount, fixLoopMaxItems)
+	}
 }
 
 func TestFixLoopStatusScopesToCallerRepo(t *testing.T) {

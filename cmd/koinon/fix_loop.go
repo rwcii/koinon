@@ -98,21 +98,9 @@ func parseFixLoopCommand(args []string, stateDefault string) (string, any, *flag
 		}
 		var files []string
 		if strings.TrimSpace(*filesFlag) != "" {
-			for _, part := range strings.Split(*filesFlag, ",") {
-				f := strings.TrimSpace(part)
-				if f == "" || len(f) > 256 {
-					continue
-				}
-				files = append(files, f)
-				if len(files) >= 32 {
-					break
-				}
-			}
+			files = core.NormalizeFixLoopFiles(strings.Split(*filesFlag, ","))
 		}
-		summaryText := strings.TrimSpace(*summary)
-		if len(summaryText) > 512 {
-			summaryText = summaryText[:512]
-		}
+		summaryText := core.NormalizeFixLoopSummary(*summary)
 		return "/v1/fix-loop/record", core.FixLoopRecordRequest{
 			Caller:       caller,
 			Repository:   strings.TrimSpace(*repo),

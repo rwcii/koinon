@@ -120,7 +120,7 @@ func cleanFixLoopText(raw string, maxBytes int) (string, error) {
 	return s, nil
 }
 
-// truncateFixLoopText strips control/format runes and truncates at a UTF-8 rune boundary.
+// truncateFixLoopText replaces control and format runes with spaces and truncates at a UTF-8 rune boundary.
 func truncateFixLoopText(raw string, maxBytes int) string {
 	s := strings.TrimSpace(strings.ToValidUTF8(raw, ""))
 	var b strings.Builder
@@ -196,7 +196,13 @@ func (s *Store) resolveFixLoopRepo(ctx context.Context, raw string, caller Key) 
 	return cleanFixLoopRepo(ctx, sessionRepo)
 }
 
-func normalizeFixLoopFiles(raw []string) []string {
+// NormalizeFixLoopSummary replaces control and format runes with spaces and truncates at a UTF-8 rune boundary.
+func NormalizeFixLoopSummary(raw string) string {
+	return truncateFixLoopText(raw, fixLoopMaxSummaryBytes)
+}
+
+// NormalizeFixLoopFiles trims, validates, deduplicates, sorts, and bounds touched file paths.
+func NormalizeFixLoopFiles(raw []string) []string {
 	if len(raw) == 0 {
 		return nil
 	}
@@ -368,8 +374,8 @@ func (s *Store) RecordReviewOutcome(ctx context.Context, req FixLoopRecordReques
 	if !validFixLoopSeverity(severity) {
 		return FixLoopItem{}, ErrInvalid
 	}
-	summary := truncateFixLoopText(req.Summary, fixLoopMaxSummaryBytes)
-	files := normalizeFixLoopFiles(req.TouchedFiles)
+	summary := NormalizeFixLoopSummary(req.Summary)
+	files := NormalizeFixLoopFiles(req.TouchedFiles)
 
 	now := s.now()
 	nowMs := now.UnixMilli()
@@ -532,7 +538,7 @@ func (s *Store) RecordReviewOutcome(ctx context.Context, req FixLoopRecordReques
 		return FixLoopItem{}, tx.fail(err)
 	}
 
-	if err := pruneFixLoopItemsTx(ctx, tx, repo, itemKey); err != nil {
+	if err := pruneFixLoopItemsTx(ctx, tx); err != nil {
 		return FixLoopItem{}, tx.fail(err)
 	}
 
@@ -717,12 +723,12 @@ func (s *Store) ReleaseFixLoop(ctx context.Context, req FixLoopReleaseRequest) (
 }
 
 // pruneFixLoopItemsTx bounds total fix_loop_state rows and cascades deletion to review_outcomes,
-// evicting oldest cleared ("ok") items first, then oldest active items, never evicting the current key.
+// evicting oldest cleared ("ok") items first, then oldest active items.
 func pruneFixLoopItemsTx(ctx context.Context, tx interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
 	ExecContext(context.Context, string, ...any) (sql.Result, error)
-}, keepRepo, keepItem string) error {
+}) error {
 	var total int
 	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM fix_loop_state`).Scan(&total); err != nil {
 		return err
@@ -732,9 +738,8 @@ func pruneFixLoopItemsTx(ctx context.Context, tx interface {
 		return nil
 	}
 	rows, err := tx.QueryContext(ctx, `SELECT repository, item_key FROM fix_loop_state
-		WHERE NOT (repository=? AND item_key=?)
-		ORDER BY CASE WHEN streak=0 AND state='ok' THEN 0 ELSE 1 END ASC, updated_at ASC
-		LIMIT ?`, keepRepo, keepItem, excess)
+		ORDER BY CASE WHEN streak=0 AND state='ok' THEN 0 ELSE 1 END ASC, updated_at ASC, repository ASC, item_key ASC
+		LIMIT ?`, excess)
 	if err != nil {
 		return err
 	}
