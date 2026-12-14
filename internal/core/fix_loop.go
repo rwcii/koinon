@@ -466,7 +466,7 @@ func (s *Store) RecordReviewOutcome(ctx context.Context, req FixLoopRecordReques
 		lastBlockedHead = ""
 		lastSource = source
 		lastSummary = summary
-		if len(files) > 0 || clearedHead == "" {
+		if clearedHead == "" {
 			prevTouched = files
 		}
 		repeatedFiles = nil

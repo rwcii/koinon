@@ -179,7 +179,7 @@ wake accounting can still update internal metadata while these tools read that d
 | `decision_get` | Read one decision-board item and its recipients; it moves no cursor. |
 | `decision_history` | Page a decision-board item's verdicts and snapshots; it moves no cursor. |
 | `decision_pending` | List this session's unacknowledged verdict deliveries; it moves no cursor. |
-| `fix_loop` | Inspect deterministic fix-loop status for one item or list active items; it writes no state. |
+| `fix_loop` | Inspect deterministic fix-loop status for one item or list active items; it changes no fix-loop state. |
 
 State-changing tools send messages, advance acknowledgements or write shared work/memory.
 

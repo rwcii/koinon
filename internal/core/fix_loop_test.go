@@ -304,20 +304,23 @@ func TestFixLoopCountingAndRelease(t *testing.T) {
 	rotD := strings.Repeat("4", 39) + "d"
 	if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
 		Repository: repo, ItemKey: "fix/1043-rotate", HeadSHA: rotA, Source: "preflight:code", Verdict: "reject", Severity: "medium",
+		TouchedFiles: []string{"common.go"},
 	}); err != nil {
 		t.Fatalf("rotate A: %v", err)
 	}
 	now = now.Add(5 * time.Minute)
 	if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
 		Repository: repo, ItemKey: "fix/1043-rotate", HeadSHA: rotB, Source: "preflight:code", Verdict: "pass",
+		TouchedFiles: []string{"current.go"},
 	}); err != nil {
 		t.Fatalf("rotate B code pass: %v", err)
 	}
 	rot2, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
 		Repository: repo, ItemKey: "fix/1043-rotate", HeadSHA: rotB, Source: "preflight:docs", Verdict: "reject", Severity: "medium",
+		TouchedFiles: []string{"common.go", "current.go"},
 	})
-	if err != nil || rot2.Streak != 2 || rot2.State != FixLoopStateWarn || rot2.AgeSeconds != 300 {
-		t.Fatalf("rotate B docs reject = %+v err=%v, want streak=2 warn age=300", rot2, err)
+	if err != nil || rot2.Streak != 2 || rot2.State != FixLoopStateWarn || rot2.AgeSeconds != 300 || !slices.Equal(rot2.RepeatedFiles, []string{"common.go"}) {
+		t.Fatalf("rotate B docs reject = %+v err=%v, want streak=2 warn age=300 repeated=[common.go]", rot2, err)
 	}
 	if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
 		Repository: repo, ItemKey: "fix/1043-rotate", HeadSHA: rotC, Source: "preflight:docs", Verdict: "pass",
