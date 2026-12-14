@@ -64,20 +64,18 @@ var (
 	agyMenuRowLine    = regexp.MustCompile(`^(> |  )(/\S+)(?:\s+(.*?))?\s*$`)
 	agyScroll         = regexp.MustCompile(`^[↑↓] \d+ more$`)
 	agyBannerLine     = regexp.MustCompile(`[▄▀]\s+Antigravity CLI \d+\.\d+\.\d+\s*$`)
-	agyTaskDrawerLine = regexp.MustCompile(`^\s*[○●✓✗•⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]\s+\[\d{2}:\d{2}:\d{2}\]\s+\S`)
+	agyTaskDrawerLine = regexp.MustCompile(`^\s*○\s+\[\d{2}:\d{2}:\d{2}\]\s+\S.*\brunning\s*$`)
+	agyTaskFooter     = regexp.MustCompile(`·\s+\d+\s+tasks?\s+·\s+/tasks\b`)
 )
 
-// agyTaskDrawerBox reports a non-empty Antigravity background-task drawer box between two
-// rules (status-glyph + [HH:MM:SS] task rows, optional scroll markers, and blank lines).
+// agyTaskDrawerBox reports a non-empty Antigravity background-task drawer.
 func agyTaskDrawerBox(lines []string) bool {
 	tasks := 0
 	for _, raw := range lines {
-		line := strings.TrimSpace(raw)
 		switch {
-		case line == "":
+		case strings.TrimSpace(raw) == "":
 		case agyTaskDrawerLine.MatchString(raw):
 			tasks++
-		case agyScroll.MatchString(line):
 		default:
 			return false
 		}
@@ -109,9 +107,7 @@ type agyRow struct {
 	selected          bool
 }
 
-// agyLayout is a screen with a composer: the input between its enclosing rules, optionally
-// followed by a background-task drawer box, and below that at most the slash-command menu above
-// the footer.
+// agyLayout is a screen with a composer and any slash-command menu above the footer.
 type agyLayout struct {
 	upper, lower, footer int
 	text                 string
@@ -119,8 +115,7 @@ type agyLayout struct {
 	complete             bool // the menu shows no scroll marker
 }
 
-// agyComposer reads the composer layout (skipping a trailing background-task drawer box when
-// present), or reports false for any other screen, such as a dialog.
+// agyComposer reads the composer layout, or reports false for any other screen.
 func agyComposer(c codexScreen) (agyLayout, bool) {
 	footer, _ := agyFooter(c)
 	lower, upper := -1, -1
@@ -135,7 +130,7 @@ func agyComposer(c codexScreen) (agyLayout, bool) {
 		}
 	}
 	menuStart := lower + 1
-	if upper >= 0 && !strings.HasPrefix(c.plain[upper+1], ">") && agyTaskDrawerBox(c.plain[upper+1:lower]) {
+	if upper >= 0 && !strings.HasPrefix(c.plain[upper+1], ">") && agyTaskFooter.MatchString(c.plain[footer]) && agyTaskDrawerBox(c.plain[upper+1:lower]) {
 		lower = upper
 		upper = -1
 		for i := lower - 1; i >= 0; i-- {

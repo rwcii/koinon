@@ -776,13 +776,24 @@ func TestAgyComposerTaskDrawer(t *testing.T) {
 		"> ",
 		rule,
 		"  ○ [01:36:14] go test -race ./... running",
-		"  ✓ [01:35:02] go vet ./... done",
-		"  ↓ 1 more",
+		"  ○ [01:35:02] go vet ./... running",
 		rule,
-		idleFooter,
+		agyIdleFooter + "    Gemini · 2 tasks · /tasks",
 	}, "\n"))
 	if l, ok := agyComposer(multiTaskDrawer); !ok || l.text != "" || !agyIdle(multiTaskDrawer) {
 		t.Fatalf("multi-task drawer: layout=%+v ok=%v idle=%v", l, ok, agyIdle(multiTaskDrawer))
+	}
+
+	uncorroboratedDrawer := readCodexScreen(strings.Join([]string{
+		rule,
+		"> ",
+		rule,
+		"  ○ [01:36:14] sh scripts/preflight-run.sh running",
+		rule,
+		agyIdleFooter + "    Gemini",
+	}, "\n"))
+	if l, ok := agyComposer(uncorroboratedDrawer); ok {
+		t.Fatalf("drawer without footer task indicator must not match composer: %+v", l)
 	}
 
 	draftWithDrawer := readCodexScreen(strings.Join([]string{
