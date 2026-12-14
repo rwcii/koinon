@@ -289,10 +289,13 @@ func TestDecisionPendingSummaryWithRealVerdict(t *testing.T) {
 	if getSumRes["reference"] != ref || getSumRes["title"] != "Synthetic summary test" {
 		t.Fatalf("decision_get summary fields: %v", getSumRes)
 	}
-	for _, omitted := range []string{"context", "recommendation", "agent_text", "prior", "commands"} {
+	for _, omitted := range []string{"context", "recommendation", "agent_text", "prior"} {
 		if _, present := getSumRes[omitted]; present {
 			t.Fatalf("decision_get summary leaked %s: %v", omitted, getSumRes)
 		}
+	}
+	if _, hasCommands := getSumRes["commands"]; !hasCommands {
+		t.Fatalf("decision_get summary missing commands: %v", getSumRes)
 	}
 	if rec, _ := getSumRes["record"].(map[string]any); rec == nil || rec["instruction"] == "" {
 		t.Fatalf("decision_get summary missing record instruction: %v", getSumRes)

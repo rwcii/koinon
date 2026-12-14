@@ -2838,9 +2838,10 @@ of items. Reads move no inbox read or acknowledgement marker and no memory curso
   computer, or with a `computer` that names another computer, is `invalid_request`. Without
   them, the routes answer as below.
 - `POST /v1/decisions/get` takes `caller`, `reference`, and optional `summary` (boolean; #1041, #1050).
-  When `summary` is `true`, it returns metadata, a compact `verdict` summary, and `record.instruction`
-  (when decided, omitting `record.entry`), without full markdown bodies (`agent_text`, `context`,
-  `recommendation`), `commands`, `prior`, `runs`, `withdrawals`, or verdict snapshots. Otherwise it returns every field with
+  When `summary` is `true`, it returns metadata, `commands`, `runs`, `withdrawals`, a `verdict`
+  summary with `deliveries`, and `record.instruction` (when decided, omitting `record.entry`),
+  without full markdown bodies (`agent_text`, `context`, `recommendation`), `prior` cards, or
+  verdict snapshots. Otherwise it returns every field with
   `state`, `revision`, `author_family`, `author_name`, times, the last close (`closed_by`,
   `closed_at`, `outcome_note`), the current `verdict` with its snapshot and deliveries (or
   `null`), `verdicts` (the number of verdicts in its history), `changes`, `review`, `prior`

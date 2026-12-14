@@ -371,7 +371,6 @@ question.
 
 **Provenance (2026-11-27, #800):**
 
-- **Status:** In force.
 - **Decided by:** Robert Capps.
 - **Date:** 2026-11-27.
 - **Context:** on 2026-11-23 (v0.13.3), a note that Robert Capps typed for a card of another
