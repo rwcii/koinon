@@ -524,12 +524,14 @@ into a new revision, which waits for you again, or withdraws it; an item can get
 than once. Each other verdict archives the item. Each named agent and the item's author get an inbox
 message and a wake that name the verdict ID, for every verdict, so the author of an fyi item
 knows that you read it. An agent reads it with
-`decision_get` (`koinon decision get`), handles it and acknowledges it with `decision_ack`
+`decision_get` (`koinon decision get --as FAMILY:ID --reference REF [--summary]`; pass `summary: true`
+or `--summary` to omit full card text, prior cards, and verdict snapshots), handles it and acknowledges it with `decision_ack`
 (`koinon decision ack --verdict ID`); `decision_pending` (`koinon decision pending`) lists
 the verdicts it has not acknowledged. Use MCP `summary: true` or CLI `--summary` to
 list verdict references and status without card text. When the approved work is done, the agent closes the
 item with `decision_close` (`koinon decision close --reference REF --if-revision N --key KEY
---deadline UNIX_SECONDS`), which archives it. An agent edit of a decided item reopens it for a
+--deadline UNIX_SECONDS`), which archives it and returns a compact summary (`decision_edit` likewise
+returns a compact summary). An agent edit of a decided item reopens it for a
 new verdict, except an edit that sets only `review`: that edit keeps the verdict, the state and
 the revision. `decision_history` pages every verdict with its snapshot.
 

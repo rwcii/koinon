@@ -3,7 +3,7 @@ pdr: "007"
 title: "Human Decision Board"
 status: draft
 created: "2026-10-12"
-updated: "2026-12-12"
+updated: "2026-12-14"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -52,8 +52,9 @@ is agent-written and the requester's original words were not located.
 4. Decision 3: Command code blocks hold printable ASCII only
 5. Decision 4: Each recipient reads the verdict record once
 6. Decision 5: A card that changes an earlier decision says so, and names its review
-7. Conclusion
-8. Document History
+7. Decision 6: Compact replies on `decision_close` and `decision_edit`, opt-in `summary` on `decision_get` (#1041, #1050)
+8. Conclusion
+9. Document History
 
 ---
 
@@ -631,6 +632,43 @@ make that reversal visible, and the review field shows whether anyone read the c
 
 ---
 
+## 7. Decision 6: Compact replies on `decision_close` and `decision_edit`, opt-in `summary` on `decision_get` (#1041, #1050)
+
+### Decision
+
+`decision_close` (including retries) and `decision_edit` return compact summary replies by default
+(omitting full Markdown card bodies, `prior` cards, and verdict snapshots; callers that need the
+full card read it with `decision_get`). `decision_get` keeps returning the full card by default
+and adds optional `summary: true` (MCP and CLI `koinon decision get --summary`) to omit full
+Markdown bodies, `prior` cards, and verdict snapshots while keeping `record.instruction`.
+
+- **Status:** In force.
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-14 05:36:52 UTC (decision board, revision 3, `"Approved"`).
+- **Context:** Issues `#1041` and `#1050` reported that `decision_close`, `decision_edit`, and
+  `decision_get` returned full card bodies, verdict snapshots, and `prior` cards (~20 KB per
+  call), spending agent context windows on fields callers already held. The options were returning
+  compact summaries by default on `decision_close` and `decision_edit` while keeping `decision_get`
+  full by default with opt-in `summary: true`, or making `decision_close` and `decision_edit`
+  opt-in summary too (leaving existing callers paying ~20 KB per write).
+- **Decision:** Robert Capps answered `"Approved"` (revision 3) to:
+  > 1. Return compact summary replies from `decision_close` and `decision_edit` (callers read the full card with `decision_get`).
+  > 2. Add optional `summary: true` to `decision_get` and `--summary` to `koinon decision get` (omits markdown bodies, prior cards, and verdict snapshots while keeping the record instruction).
+  > 3. Clarify `koinon decision get` CLI usage when `--reference` is omitted or passed positionally.
+- **Reason and scope:** Stops `decision_close` and `decision_edit` from spending ~20 KB of agent
+  context per write without changing `decision_get`'s default full-card read contract. Scope is
+  the daemon decision routes, MCP `decision_close`/`decision_edit`/`decision_get` tools, and
+  `koinon decision get` CLI (`#1041`, `#1050`).
+
+### Alternatives Considered
+
+| Alternative | Description | Why Rejected |
+| ----------- | ----------- | ------------ |
+| Opt-in summary on `decision_close` and `decision_edit` | Keep returning full ~20 KB items by default on close and edit unless callers pass `summary: true` | Leaves existing agent write calls spending ~20 KB of context on card text they just wrote or closed |
+| Compact summary by default on `decision_get` | Omit full card bodies on `decision_get` unless callers ask for full text | Breaks callers whose purpose in calling `decision_get` is reading the full card text and verdict snapshot |
+
+---
+
 ## Conclusion
 
 #206 asks for one board in the dashboard where agents write items, only the human records
@@ -675,3 +713,4 @@ blocks, which the maintainer copies into a terminal, hold printable ASCII only. 
 | 2026-12-12 | Decision 1: record Robert Capps's 2026-12-12 terminal direction and board approval keeping the 2500/3000-character ceilings while adding non-refusing advisory `form_notes` for soft targets (1200/1500) and dense blocks (>300 characters) (#1048) |
 | 2026-12-12 | Decision 1: record Robert Capps's 2026-12-12 17:42:41 UTC and 19:05:06 UTC `"approved"` decisions (with no note) for dashboard decision-card and read-only lookup `<details>` progressive disclosure (`Earlier approved recommendations` collapsible and open by default above `Recommendation`; `Context`, `Agent text`, `Withdrawals`, and `Recipients` collapsed below `Commands`, with unresolved recipients open by default) and `app.js` open/closed state persistence across live refreshes (#1048) |
 | 2026-12-13 | Decision 1: record Robert Capps's 2026-12-13 07:20:31 UTC `"approved"` decision (board revision 1, with no note) adding the advisory `fyi` `form_notes` warning (`CardFYINote`) for non-empty `commands` or `recommendation` and clarifying `kind` across schema, CLI usage, guide, and skills (#1062) |
+| 2026-12-14 | Decision 6: record Robert Capps's 2026-12-14 05:36:52 UTC `"Approved"` decision (board revision 3) making `decision_close` and `decision_edit` return compact summaries by default, adding opt-in `summary` / `--summary` to `decision_get` (preserving `record.instruction`), and clarifying `koinon decision get` CLI usage (#1041, #1050) |

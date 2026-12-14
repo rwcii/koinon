@@ -2800,7 +2800,7 @@ of items. Reads move no inbox read or acknowledgement marker and no memory curso
   `archived` item reopens it: the item becomes `active`, its current verdict gets `superseded_at`, in the
   same transaction; the verdict's deliveries do not change. An edit that sets only `review` does not:
   the verdict, the state and the revision stay, and an in-progress deep-archive mark is cleared.
-  The result is the full item, at its new revision unless the edit set only `review`, with `form_notes` for the item's text as on a create, the recipients
+  The result is a compact summary (`reference`, `revision`, `state`, `updated_at`, `recipients`, `review`, and `form_notes` for the item's text as on a create; #1041, #1050), at its new revision unless the edit set only `review`, with the recipients
   note when the edit leaves `recipients` out of a `decision` or `task` item that has none, and the `fyi` note when an `fyi` item carries non-empty `commands` or a non-blank `recommendation`.
   Setting `context` or `changes` to empty on a `decision` or `task`, or changing the kind into
   one of those with either field empty, is `context_required` or `changes_required`. An edit
@@ -2837,7 +2837,11 @@ of items. Reads move no inbox read or acknowledgement marker and no memory curso
   computer or pair is `link_computer_unknown`; a reference with `@` and no reference or no
   computer, or with a `computer` that names another computer, is `invalid_request`. Without
   them, the routes answer as below.
-- `POST /v1/decisions/get` takes `caller` and `reference` and returns every field with
+- `POST /v1/decisions/get` takes `caller`, `reference`, and optional `summary` (boolean; #1041, #1050).
+  When `summary` is `true`, it returns metadata, `commands`, `runs`, `withdrawals`, a `verdict`
+  summary with `deliveries`, and `record.instruction` (when decided, omitting `record.entry`),
+  without full markdown bodies (`agent_text`, `context`, `recommendation`), `prior` cards, or
+  verdict snapshots. Otherwise it returns every field with
   `state`, `revision`, `author_family`, `author_name`, times, the last close (`closed_by`,
   `closed_at`, `outcome_note`), the current `verdict` with its snapshot and deliveries (or
   `null`), `verdicts` (the number of verdicts in its history), `changes`, `review`, `prior`
@@ -2943,8 +2947,9 @@ acknowledgements do not change.
   stay queued. Delivery and acknowledgement record only that.
 - `POST /v1/decisions/close` takes `caller`, `reference`, `if_revision`, optional `note`
   (Markdown, 4 KiB), `key` and `deadline`, and moves an `in_progress` item to `archived` with
-  the caller's peer name, the time and the note; another state is `not_in_progress`. A retry
-  with the same key returns the item as this close returned it, also after a later edit or
+  the caller's peer name, the time and the note; another state is `not_in_progress`. It returns
+  a compact summary (`reference`, `revision`, `state`, `closed_by`, `closed_at`, `outcome_note`; #1041, #1050). A retry
+  with the same key returns the same summary, also after a later edit or
   verdict. Create and close keep separate key spaces; create keys are unchanged from schema
   25, so a create receipt from before the upgrade still answers its retry.
 - `POST /v1/decisions/withdraw` (#504) takes `caller`, `reference`, `if_revision`, `reason`

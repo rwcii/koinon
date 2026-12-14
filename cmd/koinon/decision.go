@@ -71,6 +71,7 @@ func decisionCommand(ctx context.Context, args []string, out io.Writer) error {
 		text("repository", "limit the inventory to an exact author repository")
 	case "get":
 		text("reference", "item reference, or REFERENCE@COMPUTER for a card on a paired computer")
+		summary = flags.Bool("summary", false, "return item metadata without full card text or prior cards")
 	case "export":
 		text("path", "the new file that gets the export, outside a Git work tree (or give it as the argument)")
 	case "restore":
@@ -117,6 +118,9 @@ func decisionCommand(ctx context.Context, args []string, out io.Writer) error {
 		}
 	}
 	if flags.NArg() != 0 {
+		if op == "get" {
+			return usageError{"invalid_request", "koinon decision get takes flags only (use: koinon decision get --as FAMILY:ID --reference REF [--summary])"}
+		}
 		return usageError{"invalid_request", "koinon decision " + op + " takes flags only"}
 	}
 	family, id, found := strings.Cut(*as, ":")
@@ -145,6 +149,13 @@ func decisionCommand(ctx context.Context, args []string, out io.Writer) error {
 	case "edit":
 		if !set["if-revision"] {
 			return usageError{"invalid_request", "koinon decision edit needs --if-revision"}
+		}
+	case "get":
+		if !set["reference"] || strings.TrimSpace(*strs["reference"]) == "" {
+			return usageError{"invalid_request", "koinon decision get needs --reference REF (use: koinon decision get --as FAMILY:ID --reference REF [--summary])"}
+		}
+		if *summary {
+			body["summary"] = true
 		}
 	case "list", "history", "pending":
 		body["limit"] = *limit

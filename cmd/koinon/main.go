@@ -533,7 +533,7 @@ const usage = `Usage: koinon install [--prefix DIR] [--state-dir DIR] [--port N]
          --recommendation: ` + core.CardRecommendationForm + `
          ` + core.CardFormReply + `
        koinon decision list --as FAMILY:ID --filter waiting|active|returned|in_progress|archived|mine [--repository REPO] [--after ID] [--limit N]
-       koinon decision get --as FAMILY:ID --reference REF
+       koinon decision get --as FAMILY:ID --reference REF [--summary] [--computer NAME] [--pair PAIR_ID]
        koinon decision history --as FAMILY:ID --reference REF [--withdrawals] [--after ID] [--limit N]
        koinon decision pending --as FAMILY:ID [--after VERDICT_ID] [--limit N] [--summary]
        koinon decision ack --as FAMILY:ID --verdict VERDICT_ID...

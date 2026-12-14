@@ -302,6 +302,157 @@ type DecisionCreated struct {
 	FormNotes []string `json:"form_notes,omitempty"`
 }
 
+// DecisionEdited is the compact reply returned by POST /v1/decisions/edit.
+type DecisionEdited struct {
+	Reference  string              `json:"reference"`
+	Revision   int64               `json:"revision"`
+	State      string              `json:"state"`
+	UpdatedAt  int64               `json:"updated_at"`
+	Recipients []DecisionRecipient `json:"recipients"`
+	Review     DecisionReview      `json:"review"`
+	FormNotes  []string            `json:"form_notes,omitempty"`
+}
+
+// DecisionClosed is the compact reply returned by POST /v1/decisions/close.
+type DecisionClosed struct {
+	Reference   string `json:"reference"`
+	Revision    int64  `json:"revision"`
+	State       string `json:"state"`
+	ClosedBy    string `json:"closed_by,omitempty"`
+	ClosedAt    int64  `json:"closed_at,omitempty"`
+	OutcomeNote string `json:"outcome_note,omitempty"`
+}
+
+// DecisionVerdictSummary is a verdict without its card snapshot.
+type DecisionVerdictSummary struct {
+	ID           int64              `json:"verdict_id"`
+	Revision     int64              `json:"revision"`
+	Verdict      string             `json:"verdict"`
+	Note         string             `json:"note,omitempty"`
+	At           int64              `json:"at"`
+	SupersededAt int64              `json:"superseded_at,omitempty"`
+	Deliveries   []DecisionDelivery `json:"deliveries,omitempty"`
+}
+
+// DecisionItemSummary is the compact reply for decision_get with summary true.
+type DecisionItemSummary struct {
+	Reference        string                  `json:"reference"`
+	Order            int64                   `json:"order"`
+	Title            string                  `json:"title"`
+	Where            string                  `json:"where"`
+	Kind             string                  `json:"kind"`
+	State            string                  `json:"state"`
+	Revision         int64                   `json:"revision"`
+	Commands         []string                `json:"commands"`
+	HiddenCommands   int                     `json:"hidden_commands,omitempty"`
+	Recipients       []DecisionRecipient     `json:"recipients"`
+	AuthorFamily     string                  `json:"author_family"`
+	AuthorName       string                  `json:"author_name"`
+	AuthorRepository string                  `json:"author_repository,omitempty"`
+	CreatedAt        int64                   `json:"created_at"`
+	UpdatedAt        int64                   `json:"updated_at"`
+	ArchivedAt       int64                   `json:"archived_at,omitempty"`
+	ClosedBy         string                  `json:"closed_by,omitempty"`
+	ClosedAt         int64                   `json:"closed_at,omitempty"`
+	OutcomeNote      string                  `json:"outcome_note,omitempty"`
+	Verdict          *DecisionVerdictSummary `json:"verdict"`
+	Verdicts         int64                   `json:"verdicts"`
+	Runs             []AuditRecord           `json:"runs,omitempty"`
+	Withdrawals      []DecisionWithdrawal    `json:"withdrawals,omitempty"`
+	WithdrawalCount  int64                   `json:"withdrawal_count,omitempty"`
+	Record           *DecisionRecord         `json:"record,omitempty"`
+	Withdrawn        bool                    `json:"withdrawn,omitempty"`
+	Changes          string                  `json:"changes"`
+	Review           DecisionReview          `json:"review"`
+}
+
+// EditedSummary returns the compact edit reply for a DecisionItem.
+func (i DecisionItem) EditedSummary() DecisionEdited {
+	recipients := i.Recipients
+	if recipients == nil {
+		recipients = []DecisionRecipient{}
+	}
+	return DecisionEdited{
+		Reference:  i.Reference,
+		Revision:   i.Revision,
+		State:      i.State,
+		UpdatedAt:  i.UpdatedAt,
+		Recipients: recipients,
+		Review:     i.Review,
+		FormNotes:  i.FormNotes,
+	}
+}
+
+// ClosedSummary returns the compact close reply for a DecisionItem.
+func (i DecisionItem) ClosedSummary() DecisionClosed {
+	return DecisionClosed{
+		Reference:   i.Reference,
+		Revision:    i.Revision,
+		State:       i.State,
+		ClosedBy:    i.ClosedBy,
+		ClosedAt:    i.ClosedAt,
+		OutcomeNote: i.OutcomeNote,
+	}
+}
+
+// Summarized returns the compact summary of a DecisionItem.
+func (i DecisionItem) Summarized() DecisionItemSummary {
+	commands := i.Commands
+	if commands == nil {
+		commands = []string{}
+	}
+	recipients := i.Recipients
+	if recipients == nil {
+		recipients = []DecisionRecipient{}
+	}
+	var verdict *DecisionVerdictSummary
+	if i.Verdict != nil {
+		verdict = &DecisionVerdictSummary{
+			ID:           i.Verdict.ID,
+			Revision:     i.Verdict.Revision,
+			Verdict:      i.Verdict.Verdict,
+			Note:         i.Verdict.Note,
+			At:           i.Verdict.At,
+			SupersededAt: i.Verdict.SupersededAt,
+			Deliveries:   i.Verdict.Deliveries,
+		}
+	}
+	var record *DecisionRecord
+	if i.Record != nil {
+		record = &DecisionRecord{Instruction: i.Record.Instruction}
+	}
+	return DecisionItemSummary{
+		Reference:        i.Reference,
+		Order:            i.Order,
+		Title:            i.Title,
+		Where:            i.Where,
+		Kind:             i.Kind,
+		State:            i.State,
+		Revision:         i.Revision,
+		Commands:         commands,
+		HiddenCommands:   i.HiddenCommands,
+		Recipients:       recipients,
+		AuthorFamily:     i.AuthorFamily,
+		AuthorName:       i.AuthorName,
+		AuthorRepository: i.AuthorRepository,
+		CreatedAt:        i.CreatedAt,
+		UpdatedAt:        i.UpdatedAt,
+		ArchivedAt:       i.ArchivedAt,
+		ClosedBy:         i.ClosedBy,
+		ClosedAt:         i.ClosedAt,
+		OutcomeNote:      i.OutcomeNote,
+		Verdict:          verdict,
+		Verdicts:         i.Verdicts,
+		Runs:             i.Runs,
+		Withdrawals:      i.Withdrawals,
+		WithdrawalCount:  i.WithdrawalCount,
+		Record:           record,
+		Withdrawn:        i.Withdrawn,
+		Changes:          i.Changes,
+		Review:           i.Review,
+	}
+}
+
 func decisionInvalid(field, rule string) error {
 	return workError("invalid_request", field+" "+rule)
 }
