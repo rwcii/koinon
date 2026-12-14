@@ -686,6 +686,7 @@ func TestTeamsKanbanOrderLabelsAndLinks(t *testing.T) {
 	}
 	work := []teamWorkRow{
 		{WorkID: "w-rev", Title: "2026-12-10-demo/02 in review", Lifecycle: "reported", Owner: "codex"},
+		{WorkID: "w-act", Title: "Active standalone #105", Lifecycle: "active", Owner: "agy"},
 		{WorkID: "w-open", Title: "Ready standalone #103", Lifecycle: "open"},
 		{WorkID: "w-blk", Title: "Blocked standalone", Lifecycle: "blocked", Blocker: "Waiting on WAIT-1065 for #104"},
 		{WorkID: "w-done", Title: "Done standalone", Lifecycle: "finished", Outcome: "completed"},
@@ -710,11 +711,11 @@ func TestTeamsKanbanOrderLabelsAndLinks(t *testing.T) {
 	if len(detail.Columns[0].Cards) != 1 || detail.Columns[0].Cards[0].Pill != "planned" {
 		t.Errorf("Planned col = %+v", detail.Columns[0].Cards)
 	}
-	if len(detail.Columns[1].Cards) != 1 || detail.Columns[1].Cards[0].Pill != "ready" {
+	if len(detail.Columns[1].Cards) != 2 || detail.Columns[1].Cards[0].Pill != "in review" || detail.Columns[1].Cards[1].Pill != "ready" {
 		t.Errorf("Ready col = %+v", detail.Columns[1].Cards)
 	}
-	if len(detail.Columns[2].Cards) != 1 || detail.Columns[2].Cards[0].Pill != "in review" {
-		t.Errorf("In Progress col (reported) = %+v", detail.Columns[2].Cards)
+	if len(detail.Columns[2].Cards) != 1 || detail.Columns[2].Cards[0].Pill != "in progress" {
+		t.Errorf("In Progress col = %+v", detail.Columns[2].Cards)
 	}
 	if len(detail.Columns[3].Cards) != 2 {
 		t.Fatalf("Blocked / Needs Decision col = %+v", detail.Columns[3].Cards)

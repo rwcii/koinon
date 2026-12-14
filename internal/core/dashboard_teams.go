@@ -801,13 +801,13 @@ func buildKanbanAndSummary(ctx context.Context, detail *teamDetail, sprintDirs [
 				card.Proposed = w.ProposedAssignee
 			}
 			card.GitHubLinks = extractGitHubLinks(detail.GitHubRepo, c.Title, c.Outcome, c.Issues, w.Title, w.Checkpoint, w.Blocker)
-			card.DecisionLinks = extractDecisionLinks(waitingCards, w.Blocker, w.Checkpoint, w.Title)
 			switch w.Lifecycle {
 			case "blocked":
 				card.Col, card.Pill = "you", "blocked"
 				if w.Blocker != "" {
 					card.Note = w.Blocker
 				}
+				card.DecisionLinks = extractDecisionLinks(waitingCards, w.Blocker, w.Checkpoint, w.Title)
 				step.Status, step.Class = "Blocked", "you"
 				colYou.Cards = append(colYou.Cards, card)
 			case "active":
@@ -815,9 +815,9 @@ func buildKanbanAndSummary(ctx context.Context, detail *teamDetail, sprintDirs [
 				step.Status, step.Class = "In Progress", "now"
 				colDoing.Cards = append(colDoing.Cards, card)
 			case "reported":
-				card.Col, card.Pill = "doing", "in review"
+				card.Col, card.Pill = "next", "in review"
 				step.Status, step.Class = "In Review", "now"
-				colDoing.Cards = append(colDoing.Cards, card)
+				colNext.Cards = append(colNext.Cards, card)
 			case "open":
 				card.Col, card.Pill = "next", "ready"
 				step.Status, step.Class = "Ready", ""
@@ -844,14 +844,13 @@ func buildKanbanAndSummary(ctx context.Context, detail *teamDetail, sprintDirs [
 					continue
 				}
 				extraCard := teamKanbanCard{
-					Tag:           "Chunk " + c.ID,
-					Title:         extra.Title,
-					Note:          extra.Checkpoint,
-					Owner:         extra.Owner,
-					Href:          "/dashboard/work?store=" + url.QueryEscape(detail.Repository) + "&item=" + url.QueryEscape(extra.WorkID),
-					LinkLabel:     "Work item",
-					GitHubLinks:   extractGitHubLinks(detail.GitHubRepo, extra.Title, extra.Checkpoint, extra.Blocker),
-					DecisionLinks: extractDecisionLinks(waitingCards, extra.Blocker, extra.Checkpoint, extra.Title),
+					Tag:         "Chunk " + c.ID,
+					Title:       extra.Title,
+					Note:        extra.Checkpoint,
+					Owner:       extra.Owner,
+					Href:        "/dashboard/work?store=" + url.QueryEscape(detail.Repository) + "&item=" + url.QueryEscape(extra.WorkID),
+					LinkLabel:   "Work item",
+					GitHubLinks: extractGitHubLinks(detail.GitHubRepo, extra.Title, extra.Checkpoint, extra.Blocker),
 				}
 				if extraCard.Owner == "" {
 					extraCard.Proposed = extra.ProposedAssignee
@@ -862,13 +861,14 @@ func buildKanbanAndSummary(ctx context.Context, detail *teamDetail, sprintDirs [
 					if extra.Blocker != "" {
 						extraCard.Note = extra.Blocker
 					}
+					extraCard.DecisionLinks = extractDecisionLinks(waitingCards, extra.Blocker, extra.Checkpoint, extra.Title)
 					colYou.Cards = append(colYou.Cards, extraCard)
 				case "active":
 					extraCard.Col, extraCard.Pill = "doing", "in progress"
 					colDoing.Cards = append(colDoing.Cards, extraCard)
 				case "reported":
-					extraCard.Col, extraCard.Pill = "doing", "in review"
-					colDoing.Cards = append(colDoing.Cards, extraCard)
+					extraCard.Col, extraCard.Pill = "next", "in review"
+					colNext.Cards = append(colNext.Cards, extraCard)
 				case "open":
 					extraCard.Col, extraCard.Pill = "next", "ready"
 					colNext.Cards = append(colNext.Cards, extraCard)
@@ -896,14 +896,13 @@ func buildKanbanAndSummary(ctx context.Context, detail *teamDetail, sprintDirs [
 
 	for _, w := range standaloneWork {
 		card := teamKanbanCard{
-			Tag:           w.WorkID,
-			Title:         w.Title,
-			Note:          w.Checkpoint,
-			Owner:         w.Owner,
-			Href:          "/dashboard/work?store=" + url.QueryEscape(detail.Repository) + "&item=" + url.QueryEscape(w.WorkID),
-			LinkLabel:     "Work item",
-			GitHubLinks:   extractGitHubLinks(detail.GitHubRepo, w.Title, w.Checkpoint, w.Blocker),
-			DecisionLinks: extractDecisionLinks(waitingCards, w.Blocker, w.Checkpoint, w.Title),
+			Tag:         w.WorkID,
+			Title:       w.Title,
+			Note:        w.Checkpoint,
+			Owner:       w.Owner,
+			Href:        "/dashboard/work?store=" + url.QueryEscape(detail.Repository) + "&item=" + url.QueryEscape(w.WorkID),
+			LinkLabel:   "Work item",
+			GitHubLinks: extractGitHubLinks(detail.GitHubRepo, w.Title, w.Checkpoint, w.Blocker),
 		}
 		if card.Owner == "" {
 			card.Proposed = w.ProposedAssignee
@@ -914,13 +913,14 @@ func buildKanbanAndSummary(ctx context.Context, detail *teamDetail, sprintDirs [
 			if w.Blocker != "" {
 				card.Note = w.Blocker
 			}
+			card.DecisionLinks = extractDecisionLinks(waitingCards, w.Blocker, w.Checkpoint, w.Title)
 			colYou.Cards = append(colYou.Cards, card)
 		case "active":
 			card.Col, card.Pill = "doing", "in progress"
 			colDoing.Cards = append(colDoing.Cards, card)
 		case "reported":
-			card.Col, card.Pill = "doing", "in review"
-			colDoing.Cards = append(colDoing.Cards, card)
+			card.Col, card.Pill = "next", "in review"
+			colNext.Cards = append(colNext.Cards, card)
 		case "open":
 			card.Col, card.Pill = "next", "ready"
 			colNext.Cards = append(colNext.Cards, card)
@@ -947,7 +947,7 @@ func buildKanbanAndSummary(ctx context.Context, detail *teamDetail, sprintDirs [
 	detail.Summary = []teamSummaryTile{
 		{Label: "Chunks", Value: chunkTileVal, Note: chunkTileNote},
 		{Label: "Blocked / Needs Decision", Value: itoaInt(len(colYou.Cards)), Note: "waiting cards & blocked"},
-		{Label: "In Progress", Value: itoaInt(len(colDoing.Cards)), Note: "active & in review"},
+		{Label: "In Progress", Value: itoaInt(len(colDoing.Cards)), Note: "active items"},
 		{Label: "Open items", Value: itoaInt(openCount), Note: "planned, ready, active, blocked"},
 		{Label: "Team members", Value: itoaInt(len(detail.Members)), Note: "active sessions"},
 	}

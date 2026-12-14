@@ -58,7 +58,7 @@ Kanban board (**Needs decision**, **In progress**, **Next**, **Later**, **Done**
 read-only Git-tracked sprint explorer for committed Markdown sprint documents from the
 repository's `docs/sprints/` tree.
 
-- **Status:** Partly superseded by Decision 4 (column order, column labels, and `reported` column placement).
+- **Status:** Partly superseded by Decision 4 (column order and column labels).
 - **Decided by:** Robert Capps (a Teams console view with repository-cohort teams, a 5-column Kanban board, exact `<sprint>/<NN>` work-item correlation, a read-only Git-tracked sprint explorer with committed regular blobs and a 64 KiB document cap, and deferred write actions, multi-team manifests, PR/CI status, and non-Markdown artifacts); the specific implementation mechanics below (HTTP 400/500 fault mapping, 1 MiB Git listing cap, 6-second deadline, Owner/Proposed display, horizontal Kanban scroll preservation, and exact passing-word matching) are **agents' design** (no maintainer decision found).
 - **Date:** 2026-12-11 (decision board; initial request 2026-12-08 in #990 and terminal priority 2026-12-11).
 - **Context:** Question: what should Koinon's v1 Teams console view include to visualize teams, sprints, chunks, and artifacts, and when should it ship? Options were a v1 Teams view combining repository cohorts, live Koinon work/decision state, and a read-only Git-tracked `docs/sprints/` Markdown explorer, or a work-items-only Kanban without reading `docs/sprints/`.
@@ -117,7 +117,7 @@ Giving the maintainer a read-only **Teams** view directly in the existing Koinon
 
 ## 5. Decision 4: Left-to-right Kanban flow, descriptive labels, and GitHub + blocking decision links (#1065)
 
-- **Status:** In force (supersedes Decision 1's column order, column labels, and `reported` column placement).
+- **Status:** In force (supersedes Decision 1's column order and column labels).
 - **Decided by:** Robert Capps.
 - **Date:** 2026-12-14 01:56:35 UTC (terminal reply 2026-12-13 + decision board revision 3, `"approved"`, with no note).
 - **Context:** On 2026-12-13 (terminal, #1065), in reply to a proposal to reorder the Teams Kanban board left-to-right and add GitHub PR/issue and blocking decision-card links, Robert Capps answered: *"yes. let's also label the cards more descriptively (later should be planned, etc)."* Question: keep Decision 1's column order (`Needs decision`, `In progress`, `Next`, `Later`, `Done`) and single-link cards, or adopt left-to-right progression with descriptive labels and structured GitHub + blocking decision links?
@@ -128,7 +128,7 @@ Giving the maintainer a read-only **Teams** view directly in the existing Koinon
   > 3. Update `dashboard_teams_test.go`, `docs/product/pdr/012-teams-and-sprint-board.md`, `docs/USAGE.md`, and `CHANGELOG.md`.
   >
   > **Fast or complete:** Complete for PR 2 (closes #1065 once PR #1066 lands). Uses only local git remote metadata and stored text (no daemon GitHub API calls).
-- **Agents' design (#1065, no separate maintainer decision):** Moving `reported` (`in review`) work items from **Next** into **In Progress**; reading `remote.origin.url` via bounded local git (`1024`-byte cap; truncated, missing, or non-GitHub remotes degrade silently to no `#NNN` links); parsing `github.com` over HTTPS, SSH (`git@github.com:owner/repo`), or `ssh://`; upgrading duplicate `#NNN` + `PR #NNN` mentions on the same card to `/pull/NNN`; matching blocking decision references only as whole tokens against the repository's waiting decision cards so arbitrary uppercase words never become broken links; and rendering external GitHub links with `target="_blank" rel="noopener noreferrer"`.
+- **Agents' design (#1065, no separate maintainer decision):** Reading `remote.origin.url` via bounded local git (`1024`-byte cap; truncated, missing, or non-GitHub remotes degrade silently to no `#NNN` links); parsing `github.com` over HTTPS, SSH (`git@github.com:owner/repo`), or `ssh://`; upgrading duplicate `#NNN` + `PR #NNN` mentions on the same card to `/pull/NNN`; matching blocking decision references only as whole tokens against the repository's waiting decision cards on blocked work items so arbitrary uppercase words never become broken links; and rendering external GitHub links with `target="_blank" rel="noopener noreferrer"`.
 - **Reason and scope:** Aligns the sprint board with left-to-right workflow progression, replaces terse column labels, and lets the maintainer jump directly from a card to its GitHub PR/issue or blocking decision card without adding daemon network calls. Scope is `/dashboard/teams`.
 
 ---

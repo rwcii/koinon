@@ -3567,11 +3567,11 @@ from elsewhere. Peer message bodies appear here, escaped, and nowhere else outsi
   label or path, latest sprint, and member name, address, role, or family, refusing unknown `status`
   or oversized `q` with 400; `repo=REPOSITORY` opens one registered repository's team roster, summary tiles,
   horizontal chunk strip, left-to-right 5-column Kanban board — **Planned** for unmapped chunks,
-  **Ready** for `open` work, **In Progress** for `active` and `reported` (`in review`) work,
+  **Ready** for `open` and `reported` (`in review`) work, **In Progress** for `active` work,
   **Blocked / Needs Decision** for waiting decisions and `blocked` work, and **Done** for
   `completed` work or explicitly verified chunks, hiding `withdrawn` work, showing live claim
   **Owner** and **Proposed** assignee, and rendering GitHub PR/issue links resolved from local
-  `origin` plus blocking decision-card links for referenced waiting decisions —
+  `origin` plus blocking decision-card links on blocked work items referencing waiting decisions —
   and a Git-committed regular-blob `.md` explorer under `docs/sprints/`; live `work_items` attach
   to sprint chunks only when a single unique `<sprint>/<NN>` token appears in `title`; optional
   `ref=BRANCH` selects any local `refs/heads/*` branch or `HEAD`, defaulting `develop` -> `main` ->

@@ -775,12 +775,12 @@ defaulting to **Active** teams (`status=active`, with **Inactive** and **All** f
 search box `q` matching repository label or path, latest sprint, and member name, address, role, or family), showing active sessions, waiting
 decisions, open work, and the latest tracked sprint.
 Selecting a team opens its live roster, summary tiles, horizontal chunk strip, left-to-right
-5-column Kanban board (**Planned** for unmapped chunks, **Ready** for `open` work, **In Progress**
-for `active` and `reported` (`in review`) work, **Blocked / Needs Decision** for waiting decision
-cards and `blocked` work, and **Done** for `completed` work or explicitly verified chunks;
+5-column Kanban board (**Planned** for unmapped chunks, **Ready** for `open` and `reported`
+(`in review`) work, **In Progress** for `active` work, **Blocked / Needs Decision** for waiting
+decision cards and `blocked` work, and **Done** for `completed` work or explicitly verified chunks;
 `withdrawn` items are hidden, **Owner** reflects only the current live claim while unowned
 proposals show under **Proposed**, and cards render GitHub PR/issue links resolved from local
-`origin` plus blocking decision-card links for referenced waiting decisions), and a read-only
+`origin` plus blocking decision-card links on blocked work items referencing waiting decisions), and a read-only
 **Sprint documents** explorer for committed Markdown files under
 `docs/sprints/` with searchable **Branch** and **Sprint** dropdowns (`develop`, `main`, any local
 branch, or `HEAD`, pinned to one commit per render). Live `work_items` attach to sprint chunks only when a single unique

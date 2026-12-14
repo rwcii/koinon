@@ -6,9 +6,9 @@ into a dated release section when promoted to `main`.
 ## Unreleased
 
 - Reordered the dashboard **Teams** Sprint Kanban board left-to-right with descriptive labels
-  (**Planned** -> **Ready** -> **In Progress** -> **Blocked / Needs Decision** -> **Done**, moving
-  `in review` items into **In Progress**), and added GitHub PR/issue links (resolved from local
-  `origin` remote) and blocking decision-card links to Kanban cards (PDR 012 Decision 4, #1065).
+  (**Planned** -> **Ready** -> **In Progress** -> **Blocked / Needs Decision** -> **Done**), and
+  added GitHub PR/issue links (resolved from local `origin` remote) and blocking decision-card
+  links on blocked work items (PDR 012 Decision 4, #1065).
 - Updated the dashboard **Teams** page (`/dashboard/teams`, PDR 012 Decision 3) to default to
   active teams only with Sessions-style `Active` / `Inactive` / `All` filter pills and search
   (`q`), and replaced the inline Branch and Sprint button lists on the team detail page with
