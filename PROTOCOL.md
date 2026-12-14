@@ -4401,7 +4401,7 @@ unavailable. Private diagnostics exclude raw credentials and message bodies.
   bytes, a C0 control, or DEL is an invalid request. Surrounding whitespace is removed
   before that check. `kinds` is accepted only on `start` (for `team`: `permission_prompt`,
   `limit_or_model_dialog`, `unsent_input`, `unchanged_output`, `member_idle`,
-  `context_limit`; for `pr`: `pr_state`, `pr_checks`, `pr_checks_settled`, `pr_error`); unknown or
+  `context_limit`, `fix_loop_warn`, `pr_fix_loop`; for `pr`: `pr_state`, `pr_checks`, `pr_checks_settled`, `pr_error`); unknown or
   duplicate values are refused as invalid, and omitting `kinds` subscribes to the default alert
   types for that monitor (`pr_state`, `pr_checks`, `pr_error` for `pr`; `pr_checks_settled` is
   opt-in and emits at most one wake per head on the first failing/errored check and one wake when

@@ -26,12 +26,15 @@ import (
 const (
 	paneAlertMemberIdle      = "member_idle"
 	paneAlertContextLimit    = "context_limit"
+	paneAlertFixLoopWarn     = "fix_loop_warn"
+	paneAlertPRFixLoop       = "pr_fix_loop"
 	paneAlertPRState         = "pr_state"
 	paneAlertPRChecks        = "pr_checks"
 	paneAlertPRChecksSettled = "pr_checks_settled"
 	paneAlertPRError         = "pr_error"
 
 	monitorSubscriptionsSetting = "monitor.subscriptions.v1"
+	fixLoopAlertedSetting       = "fix_loop.alerted.v1"
 
 	githubMonitorInterval = 30 * time.Second
 	memberIdleAlertWindow = 5 * time.Minute
@@ -106,6 +109,9 @@ type prSnapshot struct {
 	State            string
 	Merged           bool
 	HeadSHA          string
+	HeadRef          string
+	HeadRepo         string
+	BaseRepo         string
 	ChecksSummary    string
 	ChecksDigest     string
 	ChecksHasFailure bool
@@ -163,15 +169,39 @@ type persistedMonitorSubscriptions struct {
 	Idle []persistedIdleAlert   `json:"idle,omitempty"`
 }
 
+type fixLoopAlertKey struct {
+	subscriber Key
+	repo       string
+	itemKey    string
+	kind       string
+}
+
+type fixLoopAlertEpisode struct {
+	firstReviewAt int64
+}
+
+type persistedFixLoopAlert struct {
+	Subscriber    Key    `json:"subscriber"`
+	Repo          string `json:"repo"`
+	ItemKey       string `json:"item_key"`
+	Kind          string `json:"kind"`
+	FirstReviewAt int64  `json:"first_review_at"`
+}
+
 // monitorState holds team and PR/CI push subscriptions tied to active session lifetimes
 // and mirrored in the daemon store so active subscriptions survive a daemon restart.
 type monitorState struct {
-	mu          sync.Mutex
-	idleSend    sync.Mutex
-	teamSubs    map[teamMonitorKey]teamSub
-	prSubs      map[prMonitorKey]*prMonitorSub
-	idleAlertAt map[paneAlertKey]time.Time
-	fetchPR     func(ctx context.Context, repo string, pr int) (prSnapshot, error)
+	mu                   sync.Mutex
+	idleSend             sync.Mutex
+	teamSubs             map[teamMonitorKey]teamSub
+	prSubs               map[prMonitorKey]*prMonitorSub
+	idleAlertAt          map[paneAlertKey]time.Time
+	fixLoopAlerted       map[fixLoopAlertKey]fixLoopAlertEpisode
+	fixLoopAlertedLoaded bool
+	fetchPR              func(ctx context.Context, repo string, pr int) (prSnapshot, error)
+	sendFixLoopAlert     func(ctx context.Context, now time.Time, recipient Key, body string) error
+	originGitHubRepo     func(ctx context.Context, gitDir string) string
+	isGitAncestor        func(ctx context.Context, gitDir, ancestor, descendant string) bool
 	// failIdleBound makes the next member_idle bound write fail after its inbox
 	// insert is staged, so the one transaction rolls both back. Tests set it.
 	failIdleBound bool
@@ -842,7 +872,8 @@ func restoreAlertKinds(monitorKind string, raw []string) (kinds []string, change
 		case "team":
 			switch kind {
 			case paneAlertPermission, paneAlertLimitDialog, paneAlertUnsentInput,
-				paneAlertUnchangedOutput, paneAlertMemberIdle, paneAlertContextLimit:
+				paneAlertUnchangedOutput, paneAlertMemberIdle, paneAlertContextLimit,
+				paneAlertFixLoopWarn, paneAlertPRFixLoop:
 				valid = true
 			}
 		case "pr":
@@ -885,7 +916,8 @@ func normalizeAlertKinds(monitorKind string, raw []string) ([]string, error) {
 		case "team":
 			switch kind {
 			case paneAlertPermission, paneAlertLimitDialog, paneAlertUnsentInput,
-				paneAlertUnchangedOutput, paneAlertMemberIdle, paneAlertContextLimit:
+				paneAlertUnchangedOutput, paneAlertMemberIdle, paneAlertContextLimit,
+				paneAlertFixLoopWarn, paneAlertPRFixLoop:
 				valid = true
 			}
 		case "pr":
@@ -1962,6 +1994,7 @@ func (d *Daemon) maintainGitHubMonitors() {
 }
 
 func (s *Store) githubMonitorStep(ctx context.Context) {
+	s.dispatchFixLoopAlerts(ctx, s.now())
 	s.monitor.mu.Lock()
 	if len(s.monitor.prSubs) == 0 {
 		s.monitor.mu.Unlock()
@@ -2127,14 +2160,20 @@ func (s *Store) deliverPRFetchError(ctx context.Context, now time.Time, k prMoni
 }
 
 func (s *Store) deliverPRUpdates(ctx context.Context, now time.Time, k prMonitorKey, sub *prMonitorSub, snap prSnapshot) {
+	if s.deliverPRUpdatesLocked(ctx, now, k, sub, snap) {
+		s.clearFixLoopsForPRTerminal(ctx, k.subscriber, k.repo, k.pr, snap)
+	}
+}
+
+func (s *Store) deliverPRUpdatesLocked(ctx context.Context, now time.Time, k prMonitorKey, sub *prMonitorSub, snap prSnapshot) bool {
 	s.monitor.mu.Lock()
 	defer s.monitor.mu.Unlock()
 
 	if s.monitor.prSubs[k] != sub {
-		return
+		return false
 	}
 	if !s.isActiveMonitorSubscriber(ctx, k.subscriber, sub.lifetimeToken) {
-		return
+		return false
 	}
 	stateKey := fmt.Sprintf("%s|%t|%s", snap.State, snap.Merged, snap.HeadSHA)
 	terminal := snap.State == "closed" || snap.Merged
@@ -2143,7 +2182,7 @@ func (s *Store) deliverPRUpdates(ctx context.Context, now time.Time, k prMonitor
 		body := fmt.Sprintf("PR update [%s] for %s: state=%s merged=%t head=%s",
 			paneAlertPRState, target, snap.State, snap.Merged, snap.HeadSHA)
 		if err := s.emitMonitorAlert(ctx, now, k.subscriber, body); err != nil {
-			return
+			return false
 		}
 		sub.fetchErrorNotified = false
 		sub.stateKey = stateKey
@@ -2160,33 +2199,33 @@ func (s *Store) deliverPRUpdates(ctx context.Context, now time.Time, k prMonitor
 		if s.monitor.subscriptionsLoaded {
 			tx, err := s.begin(noAudit(ctx), ordinary)
 			if err != nil {
-				return
+				return false
 			}
 			defer tx.Rollback()
 			if !isActiveMonitorSubscriberTx(ctx, tx, k.subscriber, sub.lifetimeToken, s.now().UnixMilli()) {
-				return
+				return false
 			}
 			if err := writeMonitorSetting(ctx, tx, s.snapshotLocked(s.monitor.teamSubs, nextPRs), s.now().UnixMilli()); err != nil {
 				_ = tx.fail(err)
-				return
+				return false
 			}
 			if err := tx.Commit(); err != nil {
-				return
+				return false
 			}
 		} else if !s.isActiveMonitorSubscriber(ctx, k.subscriber, sub.lifetimeToken) {
-			return
+			return false
 		}
 		sub.fetchErrorNotified = false
 		sub.stateKey = stateKey
 		sub.initialized = true
 		s.monitor.prSubs = nextPRs
-		return
+		return true
 	}
 	if sub.initialized && snap.ChecksDigest != "" && snap.ChecksDigest != sub.checksDigest && kindAllowed(sub.kinds, paneAlertPRChecks) {
 		body := fmt.Sprintf("PR update [%s] for %s: checks for %s: %s",
 			paneAlertPRChecks, target, snap.HeadSHA, snap.ChecksSummary)
 		if err := s.emitMonitorAlert(ctx, now, k.subscriber, body); err != nil {
-			return
+			return false
 		}
 		sub.checksDigest = snap.ChecksDigest
 	}
@@ -2212,7 +2251,7 @@ func (s *Store) deliverPRUpdates(ctx context.Context, now time.Time, k prMonitor
 				body := fmt.Sprintf("PR update [%s] for %s: %s for %s: %s",
 					paneAlertPRChecksSettled, target, reason, snap.HeadSHA, snap.ChecksSummary)
 				if err := s.emitMonitorAlert(ctx, now, k.subscriber, body); err != nil {
-					return
+					return false
 				}
 				if wantFailure {
 					failureNotified = true
@@ -2232,6 +2271,7 @@ func (s *Store) deliverPRUpdates(ctx context.Context, now time.Time, k prMonitor
 	sub.fetchErrorNotified = false
 	sub.stateKey = stateKey
 	sub.initialized = true
+	return false
 }
 
 func fetchGitHubPR(ctx context.Context, repo string, pr int) (prSnapshot, error) {
@@ -2258,8 +2298,17 @@ func readGitHubPR(repo string, pr int, gh func(...string) ([]byte, error)) (prSn
 		State  string `json:"state"`
 		Merged bool   `json:"merged"`
 		Head   struct {
-			SHA string `json:"sha"`
+			SHA  string `json:"sha"`
+			Ref  string `json:"ref"`
+			Repo *struct {
+				FullName string `json:"full_name"`
+			} `json:"repo"`
 		} `json:"head"`
+		Base struct {
+			Repo *struct {
+				FullName string `json:"full_name"`
+			} `json:"repo"`
+		} `json:"base"`
 	}
 	if err := json.Unmarshal(out, &pull); err != nil {
 		return prSnapshot{}, err
@@ -2267,7 +2316,22 @@ func readGitHubPR(repo string, pr int, gh func(...string) ([]byte, error)) (prSn
 	if (pull.State != "open" && pull.State != "closed") || !githubHeadPattern.MatchString(pull.Head.SHA) {
 		return prSnapshot{}, ErrInvalid
 	}
-	snap := prSnapshot{State: pull.State, Merged: pull.Merged, HeadSHA: pull.Head.SHA}
+	headRepo := ""
+	if pull.Head.Repo != nil {
+		headRepo = strings.TrimSpace(pull.Head.Repo.FullName)
+	}
+	baseRepo := ""
+	if pull.Base.Repo != nil {
+		baseRepo = strings.TrimSpace(pull.Base.Repo.FullName)
+	}
+	snap := prSnapshot{
+		State:    pull.State,
+		Merged:   pull.Merged,
+		HeadSHA:  pull.Head.SHA,
+		HeadRef:  pull.Head.Ref,
+		HeadRepo: headRepo,
+		BaseRepo: baseRepo,
+	}
 	if snap.State == "closed" || snap.Merged {
 		return snap, nil
 	}

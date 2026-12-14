@@ -1186,6 +1186,41 @@ A cycled agent resumes with its participant address, claims and handoff.
   `.opencode/commands/coordinate.md`, `internal/contributor/coordinate_push_wake_test.go`,
   `CHANGELOG.md`, and PDR 002 Decision 5.
 
+### 2026-12-14 Fix-loop push alerts and PR monitor terminal clears (#1043, #1070)
+
+- **Decided by:** Robert Capps (2026-12-13 `"approved"` on `v0.13.14` scope including `#1043`;
+  2026-12-12 `"approved"` on `#1043` fix-loop detection) and agents' design for delivery
+  deduplication, retry, and terminal-clear matching.
+- **Date:** 2026-12-14.
+- **Context:** PR 1 (`#1081`, `develop` `5bea9b46`) landed the fix-loop store and read/record/release
+  endpoints (WDR 003 Decision 6). Coordinators also need push alerts when an item enters `warn`
+  (round 2) or `paused` (round 3+) and automatic terminal streak clears when the daemon PR monitor
+  observes a PR merged or closed, without false clears from fork PRs, wrong repositories, or late
+  terminal snapshots.
+- **Decision:**
+  1. Add selectable `team` monitor alert kinds `fix_loop_warn` (round 2) and `pr_fix_loop`
+     (crossing round 3; round 4+ within the same pause episode does not re-alert), included in
+     default `team` subscriptions and filterable via `kinds`.
+  2. Deduplicate alerts per `(subscriber, repository, item_key, kind, first_review_at)` and
+     commit the inbox alert row and `settings` (`fix_loop.alerted.v1`) persistence atomically in
+     one SQLite write transaction so there is no crash window between delivery and persistence.
+     Persist `warn_alerted_streak`/`pause_alerted_streak` once all active eligible subscribers
+     succeed, and retry failed deliveries on the 30-second monitor tick so each eligible
+     subscriber receives an episode once even across partial failures or daemon restarts
+     (agents' design).
+  3. On `pr_merged`/`pr_closed` observed by the daemon PR monitor, invoke the internal store
+     terminal-clear path only for active `fix_loop_state` rows in canonical local repositories whose
+     `remote.origin.url` parses to `OWNER/REPO`. Match PR-scoped keys (`pr:OWNER/REPO#N`, `#N`) for
+     any PR, and bare branch keys (`head.ref`) only for same-repo PRs (`head.repo.full_name` equals
+     `OWNER/REPO`, never fork or deleted-fork PRs). Require `last_blocked_head` equal to or an
+     ancestor of `head.sha` (keeping the streak when proof is unavailable), and revalidate both
+     `last_blocked_head` and `first_review_at` inside the write transaction before clearing
+     (agents' design).
+- **Reason and scope:** Delivers reliable zero-LLM fix-loop notifications and safe automatic clears
+  in one single-layer daemon PR (WDR 007). Scope is `internal/core/fix_loop.go`,
+  `internal/core/monitor.go`, `internal/core/fix_loop_test.go`, `internal/mcp/tools.go`,
+  `PROTOCOL.md`, `CHANGELOG.md`, and PDR 002 Decision 5.
+
 ---
 
 ## 7. Statements this record does not adopt
@@ -1254,3 +1289,4 @@ current practice. This record remains a draft.
 | 2026-12-12 | Decision 5: record Robert Capps's 2026-12-12 16:45:04 UTC `"approved"` decision (board revision 1) for `grokDialog` accepting strictly increasing sparse numbered options bounded by `lo..hi` (e.g. `1/5:select` with rows `1, 3, 4, 5`) so Grok auto-review prompts emit `permission_prompt` alerts (#1045) |
 | 2026-12-12 | Decision 1: record Robert Capps's 2026-12-12 17:45:18 UTC `"approved"` decision extending Grok Build `"Build anything"` idle placeholder recognition from SGR-2 dim to include muted neutral 24-bit truecolor gray (`38;2;R;G;B` with `R == G == B <= 128`) (#1047) |
 | 2026-12-14 | Decision 1: record Robert Capps's 2026-12-14 16:56:05 UTC `"approved"` decision (board revision 4) treating dimmed/italic-gray Grok wake-history suggestions without `Enter:send`/`Enter:queue` as empty (keeping #932's `Enter`-only / no-`Tab` rule), requiring a newly observed or more numerous matching prompt row in `wakeGrok` (multiset check with `-p -e -J` and `grokComposer`-gated retry/`C-u`, agents' design), and updating `classifyGrokPane` to use `grokComposer`, `grokRunning`, and shortcut-bar `ctrl+c:cancel` (#1030) |
+| 2026-12-14 | Decision 5: add selectable `team` monitor alert kinds `fix_loop_warn` (round 2) and `pr_fix_loop` (once per pause episode at round 3+) with persisted per-subscriber deduplication (`fix_loop.alerted.v1`) and 30 s retry across partial failures/restarts, and wire daemon PR monitor `pr_merged`/`pr_closed` terminal clears with canonical `origin` repo, same-repo-only branch, ancestor-head proof, and in-transaction `last_blocked_head` revalidation (#1043, #1070) |

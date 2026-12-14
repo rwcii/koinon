@@ -5,6 +5,12 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- Added daemon fix-loop push alerts (`fix_loop_warn` at round 2, `pr_fix_loop` once per pause
+  episode at round 3+, selectable via `team` monitor `kinds` with persisted per-subscriber
+  deduplication in `fix_loop.alerted.v1` and 30 s retry across partial failures/restarts) and
+  internal PR monitor terminal clears (`pr_merged`/`pr_closed` guarded by canonical `origin`
+  repository matching, same-repo-only branch matching, ancestor-head proof, and in-transaction
+  `last_blocked_head` revalidation; PDR 002 Decision 5, #1043, #1070 PR 2a).
 - Added programmatic daemon fix-loop tracking (SQLite schema 44 tables `review_outcomes` and
   `fix_loop_state`, `/v1/fix-loop/record|status` and maintainer-authenticated
   `/v1/maintainer/fix-loop-release` endpoints, `koinon fix-loop record|status` CLI, read-only

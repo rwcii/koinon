@@ -5,11 +5,13 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 )
@@ -50,6 +52,12 @@ type FixLoopRecordRequest struct {
 	Severity     string   `json:"severity,omitempty"`
 	Summary      string   `json:"summary,omitempty"`
 	TouchedFiles []string `json:"touched_files,omitempty"`
+	// ExpectedLastBlockedHead and ExpectedFirstReviewAt are internal-only optimistic
+	// locks used by PR monitor terminal clears to revalidate the exact active
+	// episode inside the write transaction so a late snapshot cannot clear a newer
+	// blocked round or replacement episode.
+	ExpectedLastBlockedHead string `json:"-"`
+	ExpectedFirstReviewAt   int64  `json:"-"`
 }
 
 // FixLoopStatusRequest queries one item (when Repository and ItemKey are set) or lists active fix-loop items.
@@ -439,6 +447,19 @@ func (s *Store) RecordReviewOutcome(ctx context.Context, req FixLoopRecordReques
 		state = FixLoopStateOK
 	}
 
+	if req.ExpectedLastBlockedHead != "" &&
+		(lastBlockedHead != req.ExpectedLastBlockedHead ||
+			(req.ExpectedFirstReviewAt > 0 && firstReviewAt != req.ExpectedFirstReviewAt) ||
+			(streak == 0 && state == FixLoopStateOK)) {
+		outcomes, err := loadFixLoopOutcomesTx(ctx, tx, repo, itemKey)
+		if err != nil {
+			return FixLoopItem{}, tx.fail(err)
+		}
+		return buildFixLoopItem(nowMs, repo, itemKey, state, streak, lastBlockedHead, decodeStringSlice(blockedHeadsJSON),
+			lastSource, lastSummary, decodeStringSlice(lastTouchedJSON), decodeStringSlice(repeatedFilesJSON),
+			firstReviewAt, nowMs, resolvedBy, resolvedReason, resolvedAt, outcomes), nil
+	}
+
 	blockedHeads := decodeStringSlice(blockedHeadsJSON)
 	prevTouched := decodeStringSlice(lastTouchedJSON)
 	repeatedFiles := decodeStringSlice(repeatedFilesJSON)
@@ -556,6 +577,11 @@ func (s *Store) RecordReviewOutcome(ctx context.Context, req FixLoopRecordReques
 	item := buildFixLoopItem(nowMs, repo, itemKey, state, streak, lastBlockedHead, blockedHeads,
 		lastSource, lastSummary, prevTouched, repeatedFiles, firstReviewAt, nowMs,
 		resolvedBy, resolvedReason, resolvedAt, outcomes)
+	if state == FixLoopStateWarn || state == FixLoopStatePaused {
+		s.dispatchFixLoopAlertsForRepo(ctx, s.now(), repo)
+	} else {
+		s.pruneFixLoopAlertCache(ctx, repo, itemKey)
+	}
 	return item, nil
 }
 
@@ -729,6 +755,7 @@ func (s *Store) ReleaseFixLoop(ctx context.Context, req FixLoopReleaseRequest) (
 	if err := tx.Commit(); err != nil {
 		return FixLoopItem{}, err
 	}
+	s.pruneFixLoopAlertCache(ctx, repo, itemKey)
 	return item, nil
 }
 
@@ -899,4 +926,413 @@ func loadFixLoopOutcomesTx(ctx context.Context, tx interface {
 	}
 	slices.Reverse(out)
 	return out, nil
+}
+
+func (s *Store) loadFixLoopAlertCache(ctx context.Context) {
+	s.monitor.mu.Lock()
+	if s.monitor.fixLoopAlertedLoaded {
+		s.monitor.mu.Unlock()
+		return
+	}
+	s.monitor.mu.Unlock()
+
+	var raw string
+	err := s.db.QueryRowContext(ctx, `SELECT value FROM settings WHERE name=?`, fixLoopAlertedSetting).Scan(&raw)
+	loaded := make(map[fixLoopAlertKey]fixLoopAlertEpisode)
+	if err == nil && raw != "" {
+		var entries []persistedFixLoopAlert
+		if json.Unmarshal([]byte(raw), &entries) == nil {
+			for _, e := range entries {
+				loaded[fixLoopAlertKey{
+					subscriber: e.Subscriber,
+					repo:       e.Repo,
+					itemKey:    e.ItemKey,
+					kind:       e.Kind,
+				}] = fixLoopAlertEpisode{firstReviewAt: e.FirstReviewAt}
+			}
+		}
+	}
+
+	s.monitor.mu.Lock()
+	if !s.monitor.fixLoopAlertedLoaded {
+		if s.monitor.fixLoopAlerted == nil {
+			s.monitor.fixLoopAlerted = loaded
+		} else {
+			for k, v := range loaded {
+				if _, exists := s.monitor.fixLoopAlerted[k]; !exists {
+					s.monitor.fixLoopAlerted[k] = v
+				}
+			}
+		}
+		s.monitor.fixLoopAlertedLoaded = true
+	}
+	s.monitor.mu.Unlock()
+}
+
+func loadFixLoopAlertEntriesTx(ctx context.Context, tx *writeTx) (map[fixLoopAlertKey]fixLoopAlertEpisode, error) {
+	var raw string
+	err := tx.QueryRowContext(ctx, `SELECT value FROM settings WHERE name=?`, fixLoopAlertedSetting).Scan(&raw)
+	entries := make(map[fixLoopAlertKey]fixLoopAlertEpisode)
+	if errors.Is(err, sql.ErrNoRows) || raw == "" {
+		return entries, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var list []persistedFixLoopAlert
+	if err := json.Unmarshal([]byte(raw), &list); err != nil {
+		return entries, nil
+	}
+	for _, e := range list {
+		entries[fixLoopAlertKey{
+			subscriber: e.Subscriber,
+			repo:       e.Repo,
+			itemKey:    e.ItemKey,
+			kind:       e.Kind,
+		}] = fixLoopAlertEpisode{firstReviewAt: e.FirstReviewAt}
+	}
+	return entries, nil
+}
+
+func saveFixLoopAlertEntriesTx(ctx context.Context, tx *writeTx, entries map[fixLoopAlertKey]fixLoopAlertEpisode, nowMs int64) error {
+	list := make([]persistedFixLoopAlert, 0, len(entries))
+	for k, ep := range entries {
+		list = append(list, persistedFixLoopAlert{
+			Subscriber:    k.subscriber,
+			Repo:          k.repo,
+			ItemKey:       k.itemKey,
+			Kind:          k.kind,
+			FirstReviewAt: ep.firstReviewAt,
+		})
+	}
+	data, err := json.Marshal(list)
+	if err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx,
+		`INSERT INTO settings(name, value, updated_at) VALUES (?, ?, ?)
+		 ON CONFLICT(name) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at`,
+		fixLoopAlertedSetting, string(data), nowMs,
+	)
+	return err
+}
+
+func (s *Store) emitFixLoopAlertAtomic(ctx context.Context, now time.Time, recipient Key, lifetimeToken string, ak fixLoopAlertKey, episode fixLoopAlertEpisode, body string, sendFn func(context.Context, time.Time, Key, string) error) error {
+	tx, err := s.begin(noAudit(ctx), ordinary)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	nowMs := now.UnixMilli()
+	if !isActiveMonitorSubscriberTx(ctx, tx, recipient, lifetimeToken, nowMs) {
+		return nil
+	}
+	entries, err := loadFixLoopAlertEntriesTx(ctx, tx)
+	if err != nil {
+		return tx.fail(err)
+	}
+	if entries[ak] == episode {
+		return nil
+	}
+	if sendFn != nil {
+		if err := sendFn(ctx, now, recipient, body); err != nil {
+			return err
+		}
+	} else {
+		if err := s.insertMonitorAlert(ctx, tx, now, recipient, body); err != nil {
+			return tx.fail(err)
+		}
+	}
+	entries[ak] = episode
+	if err := saveFixLoopAlertEntriesTx(ctx, tx, entries, nowMs); err != nil {
+		return tx.fail(err)
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	s.monitor.mu.Lock()
+	if s.monitor.fixLoopAlerted == nil {
+		s.monitor.fixLoopAlerted = make(map[fixLoopAlertKey]fixLoopAlertEpisode)
+	}
+	s.monitor.fixLoopAlerted[ak] = episode
+	s.monitor.mu.Unlock()
+	return nil
+}
+
+func (s *Store) pruneFixLoopAlertCache(ctx context.Context, repo, itemKey string) {
+	tx, err := s.begin(noAudit(ctx), ordinary)
+	if err != nil {
+		return
+	}
+	defer tx.Rollback()
+	entries, err := loadFixLoopAlertEntriesTx(ctx, tx)
+	if err != nil {
+		return
+	}
+	changed := false
+	for k := range entries {
+		if k.repo == repo && k.itemKey == itemKey {
+			delete(entries, k)
+			changed = true
+		}
+	}
+	if changed {
+		if err := saveFixLoopAlertEntriesTx(ctx, tx, entries, s.now().UnixMilli()); err != nil {
+			return
+		}
+		if err := tx.Commit(); err != nil {
+			return
+		}
+	}
+	s.monitor.mu.Lock()
+	for k := range s.monitor.fixLoopAlerted {
+		if k.repo == repo && k.itemKey == itemKey {
+			delete(s.monitor.fixLoopAlerted, k)
+		}
+	}
+	s.monitor.mu.Unlock()
+}
+
+func (s *Store) dispatchFixLoopAlerts(ctx context.Context, now time.Time) {
+	s.dispatchFixLoopAlertsForRepo(ctx, now, "")
+}
+
+func (s *Store) dispatchFixLoopAlertsForRepo(ctx context.Context, now time.Time, filterRepo string) {
+	type target struct {
+		subscriber    Key
+		lifetimeToken string
+		kinds         []string
+	}
+	byRepo := make(map[string][]target)
+	s.monitor.mu.Lock()
+	sendFn := s.monitor.sendFixLoopAlert
+	seen := make(map[teamMonitorKey]struct{})
+	for tk, sub := range s.monitor.teamSubs {
+		if filterRepo != "" && tk.repo != filterRepo {
+			continue
+		}
+		if !kindAllowed(sub.kinds, paneAlertFixLoopWarn) && !kindAllowed(sub.kinds, paneAlertPRFixLoop) {
+			continue
+		}
+		if _, dup := seen[tk]; dup {
+			continue
+		}
+		seen[tk] = struct{}{}
+		byRepo[tk.repo] = append(byRepo[tk.repo], target{
+			subscriber:    tk.subscriber,
+			lifetimeToken: sub.token,
+			kinds:         slices.Clone(sub.kinds),
+		})
+	}
+	s.monitor.mu.Unlock()
+	if len(byRepo) == 0 {
+		return
+	}
+	s.loadFixLoopAlertCache(ctx)
+
+	nowMs := now.UnixMilli()
+	for repo, targets := range byRepo {
+		type alertRow struct {
+			itemKey            string
+			state              string
+			streak             int
+			lastBlockedHead    string
+			lastSource         string
+			repeatedFilesJSON  string
+			firstReviewAt      int64
+			warnAlertedStreak  int
+			pauseAlertedStreak int
+		}
+		rows, err := s.db.QueryContext(ctx, `SELECT
+			item_key, state, streak, last_blocked_head, last_source, repeated_files_json,
+			first_review_at, warn_alerted_streak, pause_alerted_streak
+			FROM fix_loop_state
+			WHERE repository=? AND state IN ('warn','paused')`, repo)
+		if err != nil {
+			continue
+		}
+		var activeRows []alertRow
+		for rows.Next() {
+			var r alertRow
+			if err := rows.Scan(
+				&r.itemKey, &r.state, &r.streak, &r.lastBlockedHead, &r.lastSource,
+				&r.repeatedFilesJSON, &r.firstReviewAt, &r.warnAlertedStreak, &r.pauseAlertedStreak,
+			); err != nil {
+				continue
+			}
+			activeRows = append(activeRows, r)
+		}
+		rows.Close()
+
+		for _, r := range activeRows {
+			alertKind := paneAlertFixLoopWarn
+			alertedStreak := r.warnAlertedStreak
+			label := "Fix-loop warning"
+			if r.state == FixLoopStatePaused {
+				alertKind = paneAlertPRFixLoop
+				alertedStreak = r.pauseAlertedStreak
+				label = "Fix-loop pause"
+			}
+			if alertedStreak > 0 {
+				continue
+			}
+
+			episode := fixLoopAlertEpisode{firstReviewAt: r.firstReviewAt}
+			shortHead := r.lastBlockedHead
+			if len(shortHead) > 8 {
+				shortHead = shortHead[:8]
+			}
+			repoLabel := memberRepoLabel(repo)
+			ageSec := int64(0)
+			if r.firstReviewAt > 0 && nowMs > r.firstReviewAt {
+				ageSec = (nowMs - r.firstReviewAt) / 1000
+			}
+			age := (time.Duration(ageSec) * time.Second).String()
+			repeatedCount := len(decodeStringSlice(r.repeatedFilesJSON))
+			body := fmt.Sprintf("%s [%s] for %s (repo %s): round %d blocked at %s (%s); repeated_files=%d; age=%s. Inspect with fix_loop status.",
+				label, alertKind, r.itemKey, repoLabel, r.streak, shortHead, r.lastSource, repeatedCount, age)
+
+			eligibleCount := 0
+			deliveredCount := 0
+			for _, t := range targets {
+				if !kindAllowed(t.kinds, alertKind) {
+					continue
+				}
+				if !s.isActiveMonitorSubscriber(ctx, t.subscriber, t.lifetimeToken) {
+					continue
+				}
+				eligibleCount++
+				ak := fixLoopAlertKey{subscriber: t.subscriber, repo: repo, itemKey: r.itemKey, kind: alertKind}
+				s.monitor.mu.Lock()
+				alreadySent := s.monitor.fixLoopAlerted[ak] == episode
+				s.monitor.mu.Unlock()
+				if alreadySent {
+					deliveredCount++
+					continue
+				}
+				if err := s.emitFixLoopAlertAtomic(ctx, now, t.subscriber, t.lifetimeToken, ak, episode, body, sendFn); err != nil {
+					continue
+				}
+				deliveredCount++
+			}
+
+			if eligibleCount > 0 && deliveredCount == eligibleCount {
+				col := "warn_alerted_streak"
+				if alertKind == paneAlertPRFixLoop {
+					col = "pause_alerted_streak"
+				}
+				_, _ = s.db.ExecContext(ctx,
+					`UPDATE fix_loop_state SET `+col+`=? WHERE repository=? AND item_key=? AND state=? AND streak=? AND first_review_at=?`,
+					r.streak, repo, r.itemKey, r.state, r.streak, r.firstReviewAt,
+				)
+			}
+		}
+	}
+}
+
+func gitIsAncestor(ctx context.Context, gitDir, ancestor, descendant string) bool {
+	if !validFixLoopHead(ancestor) || !validFixLoopHead(descendant) {
+		return false
+	}
+	if ancestor == descendant {
+		return true
+	}
+	_, _, err := runTeamGitBounded(ctx, gitDir, 64, "merge-base", "--is-ancestor", ancestor, descendant)
+	return err == nil
+}
+
+func (s *Store) clearFixLoopsForPRTerminal(ctx context.Context, caller Key, githubRepo string, pr int, snap prSnapshot) {
+	headSHA := strings.ToLower(strings.TrimSpace(snap.HeadSHA))
+	if !validFixLoopHead(headSHA) || !validGitHubRepo(githubRepo) || pr <= 0 {
+		return
+	}
+
+	s.monitor.mu.Lock()
+	originFn := s.monitor.originGitHubRepo
+	ancestorFn := s.monitor.isGitAncestor
+	s.monitor.mu.Unlock()
+	if originFn == nil {
+		originFn = gitOriginGitHubRepo
+	}
+	if ancestorFn == nil {
+		ancestorFn = gitIsAncestor
+	}
+
+	repoRows, err := s.db.QueryContext(ctx, `SELECT DISTINCT repository FROM fix_loop_state WHERE streak > 0 OR state IN ('warn','paused')`)
+	if err != nil {
+		return
+	}
+	var candidateRepos []string
+	for repoRows.Next() {
+		var r string
+		if err := repoRows.Scan(&r); err == nil && r != "" {
+			candidateRepos = append(candidateRepos, r)
+		}
+	}
+	repoRows.Close()
+
+	sameRepoHead := snap.HeadRepo != "" &&
+		strings.EqualFold(snap.HeadRepo, githubRepo) &&
+		(snap.BaseRepo == "" || strings.EqualFold(snap.BaseRepo, githubRepo))
+	headRefKey := ""
+	if sameRepoHead {
+		if tok, err := cleanFixLoopToken(snap.HeadRef, fixLoopMaxItemBytes); err == nil {
+			headRefKey = tok
+		}
+	}
+	prFullKey := fmt.Sprintf("pr:%s#%d", githubRepo, pr)
+	prShortKey := fmt.Sprintf("#%d", pr)
+
+	source := "pr_closed"
+	if snap.Merged {
+		source = "pr_merged"
+	}
+
+	for _, repo := range candidateRepos {
+		if !strings.EqualFold(originFn(ctx, repo), githubRepo) {
+			continue
+		}
+		itemRows, err := s.db.QueryContext(ctx, `SELECT item_key, last_blocked_head, first_review_at FROM fix_loop_state
+			WHERE repository=? AND (streak > 0 OR state IN ('warn','paused'))`, repo)
+		if err != nil {
+			continue
+		}
+		type activeItem struct {
+			itemKey         string
+			lastBlockedHead string
+			firstReviewAt   int64
+		}
+		var matched []activeItem
+		for itemRows.Next() {
+			var it activeItem
+			if err := itemRows.Scan(&it.itemKey, &it.lastBlockedHead, &it.firstReviewAt); err != nil {
+				continue
+			}
+			isPRKey := strings.EqualFold(it.itemKey, prFullKey) || it.itemKey == prShortKey
+			isBranchKey := sameRepoHead && headRefKey != "" && it.itemKey == headRefKey
+			if !isPRKey && !isBranchKey {
+				continue
+			}
+			if it.lastBlockedHead == "" || (it.lastBlockedHead != headSHA && !ancestorFn(ctx, repo, it.lastBlockedHead, headSHA)) {
+				continue
+			}
+			matched = append(matched, it)
+		}
+		itemRows.Close()
+
+		for _, it := range matched {
+			_, _ = s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+				Caller:                  caller,
+				Repository:              repo,
+				ItemKey:                 it.itemKey,
+				HeadSHA:                 headSHA,
+				Source:                  source,
+				Verdict:                 "pass",
+				Summary:                 fmt.Sprintf("%s %s#%d", source, githubRepo, pr),
+				ExpectedLastBlockedHead: it.lastBlockedHead,
+				ExpectedFirstReviewAt:   it.firstReviewAt,
+			})
+		}
+	}
 }

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -822,4 +823,350 @@ func TestFixLoopHTTPRoutes(t *testing.T) {
 	if auditCount != 1 {
 		t.Fatalf("audit accepted fix-loop-release count = %d, want 1", auditCount)
 	}
+}
+
+func TestFixLoopPushAlertsDedupAndRetry(t *testing.T) {
+	parallelTest(t)
+	ctx := context.Background()
+	s, _ := testStore(t)
+	now := time.Date(2026, 12, 14, 22, 0, 0, 0, time.UTC)
+	s.now = func() time.Time { return now }
+
+	repoDir := testRepo(t)
+	otherRepoDir := testRepo(t)
+
+	coordASess := registerLaunchCohort(t, s, "agy", "coord-a", 1, repoDir)[0]
+	coordBSess := registerLaunchCohort(t, s, "codex", "coord-b", 1, repoDir)[0]
+	coordFilteredSess := registerLaunchCohort(t, s, "claude", "coord-filtered", 1, repoDir)[0]
+	coordOtherSess := registerLaunchCohort(t, s, "grok", "coord-other", 1, otherRepoDir)[0]
+
+	repo := coordASess.Repository
+	coordA := Key{Family: coordASess.Family, ID: coordASess.ID}
+	coordB := Key{Family: coordBSess.Family, ID: coordBSess.ID}
+	coordFiltered := Key{Family: coordFilteredSess.Family, ID: coordFilteredSess.ID}
+	coordOther := Key{Family: coordOtherSess.Family, ID: coordOtherSess.ID}
+
+	if _, err := s.MonitorManage(ctx, MonitorRequest{Caller: coordA, Action: "start", Kind: "team"}); err != nil {
+		t.Fatalf("start coordA monitor: %v", err)
+	}
+	if _, err := s.MonitorManage(ctx, MonitorRequest{Caller: coordB, Action: "start", Kind: "team", Kinds: []string{paneAlertFixLoopWarn, paneAlertPRFixLoop}}); err != nil {
+		t.Fatalf("start coordB monitor: %v", err)
+	}
+	if _, err := s.MonitorManage(ctx, MonitorRequest{Caller: coordFiltered, Action: "start", Kind: "team", Kinds: []string{paneAlertPermission}}); err != nil {
+		t.Fatalf("start coordFiltered monitor: %v", err)
+	}
+	if _, err := s.MonitorManage(ctx, MonitorRequest{Caller: coordOther, Action: "start", Kind: "team"}); err != nil {
+		t.Fatalf("start coordOther monitor: %v", err)
+	}
+
+	var mu sync.Mutex
+	failCoordB := true
+	delivered := map[Key][]string{}
+	s.monitor.mu.Lock()
+	s.monitor.sendFixLoopAlert = func(_ context.Context, _ time.Time, recipient Key, body string) error {
+		mu.Lock()
+		defer mu.Unlock()
+		if recipient == coordB && failCoordB {
+			return errors.New("transient delivery failure")
+		}
+		delivered[recipient] = append(delivered[recipient], body)
+		return nil
+	}
+	s.monitor.mu.Unlock()
+
+	h1 := strings.Repeat("1", 40)
+	h2 := strings.Repeat("2", 40)
+	h3 := strings.Repeat("3", 40)
+	h4 := strings.Repeat("4", 40)
+	h5 := strings.Repeat("5", 40)
+
+	// Round 1: no alert.
+	if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository: repo, ItemKey: "feat/alerts", HeadSHA: h1, Source: "preflight:code", Verdict: "reject", Severity: "medium",
+	}); err != nil {
+		t.Fatalf("round 1: %v", err)
+	}
+	mu.Lock()
+	if len(delivered) != 0 {
+		t.Fatalf("round 1 emitted alerts: %+v", delivered)
+	}
+	mu.Unlock()
+
+	// Round 2 (warn): coordA succeeds, coordB fails -> DB warn_alerted_streak stays 0.
+	if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository: repo, ItemKey: "feat/alerts", HeadSHA: h2, Source: "preflight:code", Verdict: "reject", Severity: "medium",
+	}); err != nil {
+		t.Fatalf("round 2: %v", err)
+	}
+	mu.Lock()
+	if len(delivered[coordA]) != 1 || !strings.Contains(delivered[coordA][0], "[fix_loop_warn]") {
+		t.Fatalf("coordA alerts after round 2 = %v, want 1 fix_loop_warn", delivered[coordA])
+	}
+	if len(delivered[coordB]) != 0 || len(delivered[coordFiltered]) != 0 || len(delivered[coordOther]) != 0 {
+		t.Fatalf("unexpected alerts after round 2: %+v", delivered)
+	}
+	mu.Unlock()
+
+	var warnStreak int
+	if err := s.db.QueryRowContext(ctx, `SELECT warn_alerted_streak FROM fix_loop_state WHERE repository=? AND item_key=?`, repo, "feat/alerts").Scan(&warnStreak); err != nil {
+		t.Fatal(err)
+	}
+	if warnStreak != 0 {
+		t.Fatalf("warn_alerted_streak = %d while coordB delivery failed, want 0", warnStreak)
+	}
+
+	// Simulate a daemon restart before retry (clear in-memory cache), then clear coordB failure
+	// and run monitor tick: coordB retries, coordA is NOT duplicated because fix_loop.alerted.v1 persisted.
+	s.monitor.mu.Lock()
+	s.monitor.fixLoopAlerted = nil
+	s.monitor.fixLoopAlertedLoaded = false
+	s.monitor.mu.Unlock()
+	mu.Lock()
+	failCoordB = false
+	mu.Unlock()
+	s.githubMonitorStep(ctx)
+
+	mu.Lock()
+	if len(delivered[coordA]) != 1 || len(delivered[coordB]) != 1 || !strings.Contains(delivered[coordB][0], "[fix_loop_warn]") {
+		t.Fatalf("alerts after retry tick = A:%v B:%v, want 1 each", delivered[coordA], delivered[coordB])
+	}
+	mu.Unlock()
+	if err := s.db.QueryRowContext(ctx, `SELECT warn_alerted_streak FROM fix_loop_state WHERE repository=? AND item_key=?`, repo, "feat/alerts").Scan(&warnStreak); err != nil {
+		t.Fatal(err)
+	}
+	if warnStreak != 2 {
+		t.Fatalf("warn_alerted_streak = %d after retry succeeded, want 2", warnStreak)
+	}
+
+	// Another tick and same-head rerun must not duplicate alerts.
+	s.githubMonitorStep(ctx)
+	if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository: repo, ItemKey: "feat/alerts", HeadSHA: h2, Source: "preflight:code", Verdict: "reject", Severity: "medium",
+	}); err != nil {
+		t.Fatalf("same-head rerun: %v", err)
+	}
+	mu.Lock()
+	if len(delivered[coordA]) != 1 || len(delivered[coordB]) != 1 {
+		t.Fatalf("duplicate alerts after rerun/tick: A=%d B=%d", len(delivered[coordA]), len(delivered[coordB]))
+	}
+	mu.Unlock()
+
+	// Round 3 (paused): both receive pr_fix_loop.
+	if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository: repo, ItemKey: "feat/alerts", HeadSHA: h3, Source: "preflight:code", Verdict: "reject", Severity: "high",
+	}); err != nil {
+		t.Fatalf("round 3: %v", err)
+	}
+	mu.Lock()
+	if len(delivered[coordA]) != 2 || !strings.Contains(delivered[coordA][1], "[pr_fix_loop]") ||
+		len(delivered[coordB]) != 2 || !strings.Contains(delivered[coordB][1], "[pr_fix_loop]") {
+		t.Fatalf("alerts after round 3 = A:%v B:%v", delivered[coordA], delivered[coordB])
+	}
+	mu.Unlock()
+
+	// Round 4 within the same pause episode must NOT re-alert.
+	h3b := strings.Repeat("6", 40)
+	if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository: repo, ItemKey: "feat/alerts", HeadSHA: h3b, Source: "preflight:code", Verdict: "reject", Severity: "high",
+	}); err != nil {
+		t.Fatalf("round 4: %v", err)
+	}
+	mu.Lock()
+	if len(delivered[coordA]) != 2 || len(delivered[coordB]) != 2 {
+		t.Fatalf("round 4 re-alerted within same pause episode: A=%d B=%d", len(delivered[coordA]), len(delivered[coordB]))
+	}
+	mu.Unlock()
+
+	// Release and start a new episode: warn alert fires again for the new episode.
+	if _, err := s.ReleaseFixLoop(ctx, FixLoopReleaseRequest{Repository: repo, ItemKey: "feat/alerts", Reason: "reset"}); err != nil {
+		t.Fatalf("release: %v", err)
+	}
+	now = now.Add(time.Minute)
+	if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository: repo, ItemKey: "feat/alerts", HeadSHA: h4, Source: "preflight:code", Verdict: "reject", Severity: "medium",
+	}); err != nil {
+		t.Fatalf("new episode round 1: %v", err)
+	}
+	if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository: repo, ItemKey: "feat/alerts", HeadSHA: h5, Source: "preflight:code", Verdict: "reject", Severity: "medium",
+	}); err != nil {
+		t.Fatalf("new episode round 2: %v", err)
+	}
+	mu.Lock()
+	if len(delivered[coordA]) != 3 || !strings.Contains(delivered[coordA][2], "[fix_loop_warn]") ||
+		len(delivered[coordB]) != 3 || !strings.Contains(delivered[coordB][2], "[fix_loop_warn]") {
+		t.Fatalf("alerts after new episode = A:%v B:%v", delivered[coordA], delivered[coordB])
+	}
+	if len(delivered[coordFiltered]) != 0 || len(delivered[coordOther]) != 0 {
+		t.Fatalf("filtered or other-repo subscribers received alerts: %+v", delivered)
+	}
+	mu.Unlock()
+
+	// Real atomic inbox + settings persistence path (no sendFixLoopAlert hook).
+	s.monitor.mu.Lock()
+	s.monitor.sendFixLoopAlert = nil
+	s.monitor.mu.Unlock()
+	h6 := strings.Repeat("7", 40)
+	if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Repository: repo, ItemKey: "feat/alerts", HeadSHA: h6, Source: "preflight:code", Verdict: "reject", Severity: "high",
+	}); err != nil {
+		t.Fatalf("real atomic pause alert: %v", err)
+	}
+	inboxRes, err := s.ReadInbox(ctx, coordA, 0, 10)
+	if err != nil {
+		t.Fatalf("inbox coordA: %v", err)
+	}
+	foundPause := false
+	for _, m := range inboxRes.Messages {
+		if strings.Contains(m.Body, "[pr_fix_loop]") && strings.Contains(m.Body, "feat/alerts") {
+			foundPause = true
+			break
+		}
+	}
+	if !foundPause {
+		t.Fatalf("coordA inbox missing atomic pr_fix_loop alert: %+v", inboxRes.Messages)
+	}
+}
+
+func TestFixLoopPRMonitorTerminalClearGuards(t *testing.T) {
+	parallelTest(t)
+	ctx := context.Background()
+
+	// Verify readGitHubPR parses head.repo.full_name, base.repo.full_name, and null head.repo (deleted fork).
+	headSHA := strings.Repeat("a", 40)
+	snapFork, err := readGitHubPR("rwcii/koinon", 42, func(args ...string) ([]byte, error) {
+		return []byte(`{"state":"closed","merged":true,"head":{"sha":"` + headSHA + `","ref":"feat/same-branch","repo":{"full_name":"forkuser/koinon"}},"base":{"repo":{"full_name":"rwcii/koinon"}}}`), nil
+	})
+	if err != nil || snapFork.HeadRepo != "forkuser/koinon" || snapFork.BaseRepo != "rwcii/koinon" || snapFork.HeadRef != "feat/same-branch" {
+		t.Fatalf("readGitHubPR fork = %+v err=%v", snapFork, err)
+	}
+	snapDeletedFork, err := readGitHubPR("rwcii/koinon", 42, func(args ...string) ([]byte, error) {
+		return []byte(`{"state":"closed","merged":false,"head":{"sha":"` + headSHA + `","ref":"feat/same-branch","repo":null},"base":{"repo":{"full_name":"rwcii/koinon"}}}`), nil
+	})
+	if err != nil || snapDeletedFork.HeadRepo != "" || snapDeletedFork.BaseRepo != "rwcii/koinon" {
+		t.Fatalf("readGitHubPR deleted fork = %+v err=%v", snapDeletedFork, err)
+	}
+
+	s, _ := testStore(t)
+	now := time.Date(2026, 12, 14, 22, 10, 0, 0, time.UTC)
+	s.now = func() time.Time { return now }
+
+	repoMatchDir := testRepo(t)
+	repoOtherDir := testRepo(t)
+	coordSess := registerLaunchCohort(t, s, "agy", "coord-pr", 1, repoMatchDir)[0]
+	otherSess := registerLaunchCohort(t, s, "codex", "coord-other-pr", 1, repoOtherDir)[0]
+	repoMatch := coordSess.Repository
+	repoOther := otherSess.Repository
+	coord := Key{Family: coordSess.Family, ID: coordSess.ID}
+
+	h1 := strings.Repeat("1", 40)
+	h2 := strings.Repeat("2", 40)
+	h3 := strings.Repeat("3", 40)
+	hOld := strings.Repeat("4", 40)
+	hNew := strings.Repeat("5", 40)
+
+	s.monitor.mu.Lock()
+	s.monitor.originGitHubRepo = func(_ context.Context, gitDir string) string {
+		switch gitDir {
+		case repoMatch:
+			return "rwcii/koinon"
+		case repoOther:
+			return "rwcii/other"
+		default:
+			return ""
+		}
+	}
+	s.monitor.isGitAncestor = func(_ context.Context, gitDir, ancestor, descendant string) bool {
+		return gitDir == repoMatch && ancestor == h2 && descendant == h3
+	}
+	s.monitor.mu.Unlock()
+
+	seedWarn := func(repo, itemKey, first, second string) {
+		t.Helper()
+		for _, h := range []string{first, second} {
+			if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+				Repository: repo, ItemKey: itemKey, HeadSHA: h, Source: "preflight:code", Verdict: "reject", Severity: "medium",
+			}); err != nil {
+				t.Fatalf("seed %s %s: %v", repo, itemKey, err)
+			}
+		}
+	}
+
+	seedWarn(repoMatch, "feat/same-branch", h1, h2)
+	seedWarn(repoMatch, "pr:rwcii/koinon#42", h1, h2)
+	seedWarn(repoMatch, "#42", h1, h2)
+	seedWarn(repoMatch, "feat/reused-branch", h1, hNew)
+	seedWarn(repoOther, "feat/same-branch", h1, h2)
+	seedWarn(repoOther, "#42", h1, h2)
+
+	// 1. Fork PR merged at h2: clears pr:rwcii/koinon#42 and #42 in repoMatch, NOT bare branch feat/same-branch and NOT repoOther.
+	s.clearFixLoopsForPRTerminal(ctx, coord, "rwcii/koinon", 42, prSnapshot{
+		State: "closed", Merged: true, HeadSHA: h2, HeadRef: "feat/same-branch",
+		HeadRepo: "forkuser/koinon", BaseRepo: "rwcii/koinon",
+	})
+	checkState := func(repo, itemKey, wantState string) {
+		t.Helper()
+		res, err := s.FixLoopStatus(ctx, FixLoopStatusRequest{Repository: repo, ItemKey: itemKey})
+		if err != nil || res.Item == nil {
+			t.Fatalf("status %s %s: %+v err=%v", repo, itemKey, res, err)
+		}
+		if res.Item.State != wantState {
+			t.Fatalf("status %s %s = %s (streak=%d), want %s", repo, itemKey, res.Item.State, res.Item.Streak, wantState)
+		}
+	}
+	checkState(repoMatch, "pr:rwcii/koinon#42", FixLoopStateOK)
+	checkState(repoMatch, "#42", FixLoopStateOK)
+	checkState(repoMatch, "feat/same-branch", FixLoopStateWarn)
+	checkState(repoOther, "feat/same-branch", FixLoopStateWarn)
+	checkState(repoOther, "#42", FixLoopStateWarn)
+
+	// 2. Late terminal snapshot on reused branch name (hNew is NOT an ancestor of hOld): must NOT clear.
+	s.clearFixLoopsForPRTerminal(ctx, coord, "rwcii/koinon", 43, prSnapshot{
+		State: "closed", Merged: false, HeadSHA: hOld, HeadRef: "feat/reused-branch",
+		HeadRepo: "rwcii/koinon", BaseRepo: "rwcii/koinon",
+	})
+	checkState(repoMatch, "feat/reused-branch", FixLoopStateWarn)
+
+	// 3. Same-repo PR merged on descendant head h3 (h2 is ancestor of h3) via deliverPRUpdates: clears feat/same-branch in repoMatch only.
+	if _, err := s.MonitorManage(ctx, MonitorRequest{Caller: coord, Action: "start", Kind: "pr", Repo: "rwcii/koinon", PR: 44}); err != nil {
+		t.Fatalf("start PR monitor: %v", err)
+	}
+	pk := prMonitorKey{subscriber: coord, repo: "rwcii/koinon", pr: 44}
+	s.monitor.mu.Lock()
+	sub := s.monitor.prSubs[pk]
+	s.monitor.mu.Unlock()
+	s.deliverPRUpdates(ctx, now, pk, sub, prSnapshot{
+		State: "closed", Merged: true, HeadSHA: h3, HeadRef: "feat/same-branch",
+		HeadRepo: "rwcii/koinon", BaseRepo: "rwcii/koinon",
+	})
+	checkState(repoMatch, "feat/same-branch", FixLoopStateOK)
+	checkState(repoOther, "feat/same-branch", FixLoopStateWarn)
+
+	// 4. In-transaction revalidation: stale ExpectedLastBlockedHead or stale ExpectedFirstReviewAt
+	// (replacement-episode protection) must not clear the active episode.
+	if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Caller:                  coord,
+		Repository:              repoMatch,
+		ItemKey:                 "feat/reused-branch",
+		HeadSHA:                 hOld,
+		Source:                  "pr_merged",
+		Verdict:                 "pass",
+		ExpectedLastBlockedHead: h2, // stale; current last_blocked_head is hNew
+	}); err != nil {
+		t.Fatalf("stale expected head clear: %v", err)
+	}
+	checkState(repoMatch, "feat/reused-branch", FixLoopStateWarn)
+	if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Caller:                  coord,
+		Repository:              repoMatch,
+		ItemKey:                 "feat/reused-branch",
+		HeadSHA:                 hNew,
+		Source:                  "pr_merged",
+		Verdict:                 "pass",
+		ExpectedLastBlockedHead: hNew,
+		ExpectedFirstReviewAt:   1, // stale episode timestamp; replacement-episode protection
+	}); err != nil {
+		t.Fatalf("stale expected episode clear: %v", err)
+	}
+	checkState(repoMatch, "feat/reused-branch", FixLoopStateWarn)
 }
