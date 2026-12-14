@@ -1000,8 +1000,10 @@ func TestGrokWakeOldTranscriptWithDimmedSuggestion(t *testing.T) {
 		"  ❯ " + notice + "   8:40 PM\n" +
 		"╭───────╮\n│ ❯   │\n╰───────╯\n" +
 		"  Shift+Tab:mode\n"
+	scrolledTranscript := "  ❯ " + notice + "   8:40 PM\n" +
+		"╭───────╮\n│ ❯   │\n╰───────╯\n" +
+		"  Shift+Tab:mode\n"
 
-	// Case 1: screen stays on old transcript + dimmed same-notice suggestion -> must NOT confirm or send C-u.
 	var keys []string
 	var captureHasJ []bool
 	s.tmux = func(ctx context.Context, executable, socket string, args ...string) (string, error) {
@@ -1042,7 +1044,6 @@ func TestGrokWakeOldTranscriptWithDimmedSuggestion(t *testing.T) {
 		t.Fatalf("expected -J on both pre-send and post-send captures, got %v", captureHasJ)
 	}
 
-	// Case 2: a second matching transcript row appears after send -> confirmed accepted.
 	sent := false
 	s.tmux = func(ctx context.Context, executable, socket string, args ...string) (string, error) {
 		switch args[0] {
@@ -1068,5 +1069,32 @@ func TestGrokWakeOldTranscriptWithDimmedSuggestion(t *testing.T) {
 	got = s.wakeGrok(ctx, member, notice)
 	if got != accepted() {
 		t.Fatalf("second matching transcript row = %+v, want %+v", got, accepted())
+	}
+
+	sent = false
+	s.tmux = func(ctx context.Context, executable, socket string, args ...string) (string, error) {
+		switch args[0] {
+		case "display-message":
+			if args[len(args)-1] == "#{pane_in_mode}" {
+				return "0\n", nil
+			}
+			return "%1 100\n", nil
+		case "capture-pane":
+			if !sent {
+				return oldTranscriptAndGhost, nil
+			}
+			return scrolledTranscript, nil
+		case "send-keys":
+			if len(args) >= 4 && args[3] == "Enter" {
+				sent = true
+			}
+			return "", nil
+		default:
+			return "", nil
+		}
+	}
+	got = s.wakeGrok(ctx, member, notice)
+	if got != accepted() {
+		t.Fatalf("scrolled viewport with new timestamped transcript row = %+v, want %+v", got, accepted())
 	}
 }

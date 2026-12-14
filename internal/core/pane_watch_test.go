@@ -722,6 +722,11 @@ func TestClassifyGrokPaneUnsentAndBusy(t *testing.T) {
 		t.Fatalf("boxed unsent input = %+v, want busy=false unsentInput=%q", unsent, "Koinon inbox waiting")
 	}
 
+	cancelInDraft := classifyGrokPane(strings.Replace(box, "%s", "Explain the Ctrl+c:cancel shortcut", 1) + "  Enter:send  │  Shift+Tab:mode\n")
+	if cancelInDraft.busy || cancelInDraft.unsentInput != "Explain the Ctrl+c:cancel shortcut" {
+		t.Fatalf("draft mentioning Ctrl+c:cancel = %+v, want busy=false unsentInput=%q", cancelInDraft, "Explain the Ctrl+c:cancel shortcut")
+	}
+
 	dimGhost := classifyGrokPane(strings.Replace(box, "%s", "\x1b[2mKoinon inbox waiting\x1b[0m", 1) + "  Tab/→:accept suggestion  │  Shift+Tab:mode\n")
 	if dimGhost.busy || dimGhost.unsentInput != "" {
 		t.Fatalf("dimmed ghost suggestion = %+v, want busy=false unsentInput empty", dimGhost)

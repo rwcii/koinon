@@ -121,6 +121,7 @@ func (s *Store) wakeGrok(ctx context.Context, session Session, notice string) wa
 		return waiting("receiver_busy")
 	}
 	beforeMatches := grokTranscriptNoticeCount(screen, notice)
+	beforeTranscript := grokTranscriptAboveBox(screen)
 	if err := checkPaneMode(ctx, h, socket, pane); err != nil {
 		if errors.Is(err, errPaneInMode) {
 			return waiting(errPaneInMode.Error())
@@ -142,7 +143,7 @@ func (s *Store) wakeGrok(ctx context.Context, session Session, notice string) wa
 		for attempt := 0; attempt < 5; attempt++ {
 			time.Sleep(100 * time.Millisecond)
 			screen, err = h.tmux(ctx, socket, "capture-pane", "-p", "-e", "-J", "-t", pane)
-			if err == nil && grokSubmittedAfter(screen, notice, beforeMatches) {
+			if err == nil && grokSubmittedAfter(screen, notice, beforeMatches, beforeTranscript) {
 				return accepted()
 			}
 		}
@@ -154,7 +155,7 @@ func (s *Store) wakeGrok(ctx context.Context, session Session, notice string) wa
 			continue
 		}
 		screen = fresh
-		if grokSubmittedAfter(fresh, notice, beforeMatches) {
+		if grokSubmittedAfter(fresh, notice, beforeMatches, beforeTranscript) {
 			return accepted()
 		}
 		if grokHasDialogOrRunningTurn(fresh) {
@@ -569,15 +570,44 @@ var grokTrailingClock = regexp.MustCompile(`\s{2,}\d{1,2}:\d{2}(?:\s*[AP]M)?\s*$
 // box is empty and a transcript block above it (single-line or wrapped by Grok's TUI)
 // shows the prompt mark and the notice.
 func grokSubmitted(screen, notice string) bool {
-	return grokSubmittedAfter(screen, notice, 0)
+	return grokSubmittedAfter(screen, notice, 0, "")
 }
 
-func grokSubmittedAfter(screen, notice string, beforeMatches int) bool {
+func grokSubmittedAfter(screen, notice string, beforeMatches int, beforeTranscript string) bool {
 	text, _, found := grokComposer(screen)
 	if !found || text != "" {
 		return false
 	}
-	return grokTranscriptNoticeCount(screen, notice) > beforeMatches
+	afterMatches := grokTranscriptNoticeCount(screen, notice)
+	if afterMatches > beforeMatches {
+		return true
+	}
+	return afterMatches > 0 && beforeTranscript != "" && grokTranscriptAboveBox(screen) != beforeTranscript
+}
+
+func grokTranscriptAboveBox(screen string) string {
+	lines := strings.Split(strings.TrimRight(screen, "\n"), "\n")
+	cut := len(lines)
+	for i := len(lines) - 1; i >= 0; i-- {
+		plain, _ := sgrText(lines[i])
+		trimmed := strings.TrimSpace(plain)
+		if strings.HasPrefix(trimmed, "│") && strings.Contains(trimmed, "❯") {
+			cut = i
+			if i > 0 {
+				prevPlain, _ := sgrText(lines[i-1])
+				if strings.HasPrefix(strings.TrimSpace(prevPlain), "╭") {
+					cut = i - 1
+				}
+			}
+			break
+		}
+	}
+	plain := make([]string, 0, cut)
+	for _, line := range lines[:cut] {
+		p, _ := sgrText(line)
+		plain = append(plain, strings.TrimRight(p, " \t"))
+	}
+	return strings.Join(plain, "\n")
 }
 
 func grokTranscriptNoticeCount(screen, notice string) int {
