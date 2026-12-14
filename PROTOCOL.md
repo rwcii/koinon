@@ -2006,16 +2006,16 @@ is idle: every line of the last input box (`│ ❯` and its bordered continuati
 empty (a dimmed SGR-2 or italic 256-color gray `3`+`38;5;244` ghost suggestion with footer
 `Tab/→:accept suggestion`, or Grok Build's dimmed SGR-2 or neutral dark truecolor gray
 (`38;2;R;G;B` with `R == G == B <= 128`) `Build anything` placeholder, is
-treated as empty only when neither `Enter:send` nor `Enter:queue` appears in the footer and
-the box does not hold Koinon's wake notice; text without a qualifying style is always treated
-as a draft; #986, #981), no line is the running-turn status (a spinner glyph that ends with `[stop]`), and no
+treated as empty only when neither `Enter:send` nor `Enter:queue` appears in the footer;
+this includes a dimmed or italic-gray history suggestion of an earlier `Koinon inbox …` wake line,
+while text without a qualifying style is always treated as a draft; #986, #981, #1030), no line is the running-turn status (a spinner glyph that ends with `[stop]`), and no
 line below the box shows a cancel shortcut (Grok Build 1.0.50 keeps the box empty during a
 turn; conversation text that mentions `[stop]` does not count). Otherwise it waits with `receiver_busy`. For Grok targets, the content-free wake notice ends with `"Read your Koinon inbox and do the work that its messages ask for."` (#953). It sends the notice with `send-keys -l`, rechecks the pane mode, and
 then sends Enter. When typing the notice or checking the pane mode before Enter fails, it sends no Enter and records `uncertain` with `pane_enter_not_sent` (#842); typed text can stay in the input box, the attempt uses none of the four notices, and a later attempt that sees the retained text waits as `receiver_busy`. After Enter, it checks whether the notice left the input box: if the box still holds the exact
-notice Koinon typed (after normalizing whitespace/wrapping), it takes a fresh capture, verifies
+typed notice Koinon sent (after normalizing whitespace/wrapping, excluding dimmed ghost suggestions), it takes a fresh capture, verifies
 no approval dialog or running turn appeared and the pane is not in copy mode, and retries
 `Enter` only (never `Tab`) up to 3 total attempts. It records `notified` only when a read after Enter shows the box empty
-and the notice as a submitted prompt (`❯ NOTICE`, single-line or wrapped). If the exact notice still sits in the input box after 3 attempts (with no dialog or running turn), it tries to clear the box with `C-u` (when the pane is not in a mode and the send succeeds) so later batches are not stuck on `receiver_busy`, records `failed` with `pane_wake_unsent` (stopping automatic wakes for that batch until the participant holder changes, putting a notice in the maintainer's inbox in the same transaction when a row was updated, and sending a fixed-text `unsent_input` `pane_alert` to subscribed team monitors; #932); otherwise (including when sending Enter fails or a dialog appears) it records `uncertain` with
+and a new submitted prompt (`❯ NOTICE`, single-line or wrapped, with a matching prompt row appearing at higher multiplicity than in the pre-send capture—for example, an additional matching row or a new timestamped prompt after an older match scrolled off; a same-minute scrolled-off replacement stays conservatively `uncertain`; #1030). If the exact typed notice still sits in the input box after 3 attempts (with no dialog or running turn), it tries to clear the box with `C-u` (when the pane is not in a mode and the send succeeds) so later batches are not stuck on `receiver_busy`, records `failed` with `pane_wake_unsent` (stopping automatic wakes for that batch until the participant holder changes, putting a notice in the maintainer's inbox in the same transaction when a row was updated, and sending a fixed-text `unsent_input` `pane_alert` to subscribed team monitors; #932); otherwise (including when sending Enter fails or a dialog appears) it records `uncertain` with
 `pane_submission_unconfirmed`. A directly started Grok session has no host record and gets
 no pane wake. Leader mode stays refused.
 
