@@ -36,9 +36,8 @@ peer-review and refusal-review outcomes with `koinon fix-loop record` using the 
 item key (`source` `peer-review` or `refusal-review`; `verdict` `pass` or `reject` with highest
 severity, or `infra_error` on runner failure): at `warn` (round 2 blocked), diagnose the root
 cause before round 3; once a third blocking review sets `paused` (round 3+, where the preflight
-runner stops before spawning workers), follow the project's declared pause policy and open a
-decision card for maintainer-only release (`POST /v1/maintainer/fix-loop-release` or
-`/dashboard/attention`), because neither non-terminal passes nor daemon `pr_merged` clears lift
+runner stops before spawning workers), open a decision card for maintainer-only release
+(`POST /v1/maintainer/fix-loop-release` or `/dashboard/attention`), because neither non-terminal passes nor daemon `pr_merged` clears lift
 a `paused` item (unpaused streaks clear on a matching/aggregate `pass` or daemon `pr_merged`
 into the default or a protected base branch). Merge with exact-head CI and the review gates passed, under
 the declared merge policy, with auto-merge when the policy uses it. Read back the merge and
