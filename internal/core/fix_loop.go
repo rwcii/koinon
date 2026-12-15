@@ -500,11 +500,11 @@ func (s *Store) RecordReviewOutcome(ctx context.Context, req FixLoopRecordReques
 		lastSummary = summary
 		if clearedHead == "" {
 			prevTouched = files
+			warnAlertedStreak = 0
+			pauseAlertedStreak = 0
 		}
 		repeatedFiles = nil
 		state = FixLoopStateOK
-		warnAlertedStreak = 0
-		pauseAlertedStreak = 0
 	} else if isBlocking && !slices.Contains(blockedHeads, head) {
 		if streak == 0 && clearedHead == head && priorStreak > 0 {
 			streak = priorStreak + 1
@@ -512,6 +512,8 @@ func (s *Store) RecordReviewOutcome(ctx context.Context, req FixLoopRecordReques
 			streak++
 			if streak == 1 {
 				firstReviewAt = nowMs
+				warnAlertedStreak = 0
+				pauseAlertedStreak = 0
 			}
 		}
 		if firstReviewAt == 0 {
@@ -570,7 +572,8 @@ func (s *Store) RecordReviewOutcome(ctx context.Context, req FixLoopRecordReques
 		return FixLoopItem{}, tx.fail(err)
 	}
 
-	if err := pruneFixLoopItemsTx(ctx, tx); err != nil {
+	evicted, err := pruneFixLoopItemsTx(ctx, tx)
+	if err != nil {
 		return FixLoopItem{}, tx.fail(err)
 	}
 
@@ -582,12 +585,15 @@ func (s *Store) RecordReviewOutcome(ctx context.Context, req FixLoopRecordReques
 		return FixLoopItem{}, err
 	}
 
+	for _, ev := range evicted {
+		s.pruneFixLoopAlertCache(ctx, ev.repo, ev.item)
+	}
 	item := buildFixLoopItem(nowMs, repo, itemKey, state, streak, lastBlockedHead, blockedHeads,
 		lastSource, lastSummary, prevTouched, repeatedFiles, firstReviewAt, nowMs,
 		resolvedBy, resolvedReason, resolvedAt, outcomes)
 	if state == FixLoopStateWarn || state == FixLoopStatePaused {
 		s.dispatchFixLoopAlertsForRepo(ctx, s.now(), repo)
-	} else {
+	} else if clearedHead == "" {
 		s.pruneFixLoopAlertCache(ctx, repo, itemKey)
 	}
 	return item, nil
@@ -767,6 +773,11 @@ func (s *Store) ReleaseFixLoop(ctx context.Context, req FixLoopReleaseRequest) (
 	return item, nil
 }
 
+type fixLoopEvictedItem struct {
+	repo string
+	item string
+}
+
 // pruneFixLoopItemsTx bounds total fix_loop_state rows and cascades deletion to review_outcomes,
 // evicting oldest cleared ("ok") items first, then oldest unpaused active items, and never
 // evicting paused items (returning ErrFixLoopFull if all slots are paused).
@@ -774,56 +785,55 @@ func pruneFixLoopItemsTx(ctx context.Context, tx interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
 	ExecContext(context.Context, string, ...any) (sql.Result, error)
-}) error {
+}) ([]fixLoopEvictedItem, error) {
 	var total int
 	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM fix_loop_state`).Scan(&total); err != nil {
-		return err
+		return nil, err
 	}
 	excess := total - fixLoopMaxItems
 	if excess <= 0 {
-		return nil
+		return nil, nil
 	}
 	var paused int
 	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM fix_loop_state WHERE state=?`, FixLoopStatePaused).Scan(&paused); err != nil {
-		return err
+		return nil, err
 	}
 	if paused >= fixLoopMaxItems {
-		return ErrFixLoopFull
+		return nil, ErrFixLoopFull
 	}
 	rows, err := tx.QueryContext(ctx, `SELECT repository, item_key FROM fix_loop_state
 		WHERE state != ?
 		ORDER BY CASE WHEN streak=0 AND state='ok' THEN 0 ELSE 1 END ASC, updated_at ASC, repository ASC, item_key ASC
 		LIMIT ?`, FixLoopStatePaused, excess)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	type pair struct{ repo, item string }
-	var evict []pair
+	var evict []fixLoopEvictedItem
 	for rows.Next() {
-		var p pair
+		var p fixLoopEvictedItem
 		if err := rows.Scan(&p.repo, &p.item); err != nil {
 			rows.Close()
-			return err
+			return nil, err
 		}
 		evict = append(evict, p)
 	}
 	if err := rows.Err(); err != nil {
 		rows.Close()
-		return err
+		return nil, err
 	}
 	rows.Close()
 	if len(evict) < excess {
-		return ErrFixLoopFull
+		return nil, ErrFixLoopFull
 	}
 	for _, p := range evict {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM review_outcomes WHERE repository=? AND item_key=?`, p.repo, p.item); err != nil {
-			return err
+			return nil, err
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM fix_loop_state WHERE repository=? AND item_key=?`, p.repo, p.item); err != nil {
-			return err
+			return nil, err
 		}
 	}
-	return nil
+	return evict, nil
 }
 
 func loadFixLoopItemTx(ctx context.Context, tx interface {
@@ -1300,20 +1310,26 @@ func (s *Store) retryPendingPRTerminalClears(ctx context.Context) {
 		fetch = fetchGitHubPR
 	}
 
+	const maxPendingPRClearAttempts = 10
 	var remaining []pendingPRTerminalClear
 	for _, item := range pending {
+		item.attempts++
 		snap := item.snap
 		if snap.BaseProtectedUnknown {
 			refetched, err := fetch(ctx, item.githubRepo, item.pr)
 			if err != nil {
-				remaining = append(remaining, item)
+				if item.attempts < maxPendingPRClearAttempts {
+					remaining = append(remaining, item)
+				}
 				continue
 			}
 			snap = refetched
 			item.snap = refetched
 		}
 		if !s.clearFixLoopsForPRTerminal(ctx, item.caller, item.githubRepo, item.pr, snap) {
-			remaining = append(remaining, item)
+			if item.attempts < maxPendingPRClearAttempts {
+				remaining = append(remaining, item)
+			}
 		}
 	}
 	if len(remaining) > 0 {
@@ -1338,10 +1354,8 @@ func (s *Store) clearFixLoopsForPRTerminal(ctx context.Context, caller Key, gith
 		return true
 	}
 	isDefaultBase := snap.DefaultBranch != "" && snap.BaseRef == snap.DefaultBranch
-	if !isDefaultBase && !snap.BaseProtected {
-		if snap.BaseProtectedUnknown {
-			return false
-		}
+	protectionUnknown := !isDefaultBase && !snap.BaseProtected && snap.BaseProtectedUnknown
+	if !isDefaultBase && !snap.BaseProtected && !protectionUnknown {
 		return true
 	}
 	headSHA := strings.ToLower(strings.TrimSpace(snap.HeadSHA))
@@ -1422,6 +1436,10 @@ func (s *Store) clearFixLoopsForPRTerminal(ctx context.Context, caller Key, gith
 		}
 		itemRows.Close()
 
+		if len(matched) > 0 && protectionUnknown {
+			allOK = false
+			continue
+		}
 		for _, it := range matched {
 			if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
 				Caller:                  caller,

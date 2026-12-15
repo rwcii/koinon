@@ -4531,7 +4531,7 @@ unavailable. Private diagnostics exclude raw credentials and message bodies.
   historical merged PRs cannot clear a newer episode) and `last_blocked_head` equal to or an
   ancestor of `head.sha` (keeping the streak when proof is unavailable), revalidating
   `state != "paused"` and `(last_blocked_head, first_review_at)` inside the same write transaction
-  as the clear and atomic `fix-loop-terminal-clear` audit entry, and retrying transient clear failures in memory (up to 64 queued entries, evicting the oldest at saturation) on the
+  as the clear and atomic `fix-loop-terminal-clear` audit entry, and retrying transient clear failures in memory (up to 64 queued entries and 10 retry attempts per entry, evicting the oldest at saturation) on the
   30-second monitor tick (#1070). If a blocking `reject` subsequently arrives for the same
   head that just cleared the streak via a non-terminal `pass`, the streak restores to
   `prior_streak + 1` so parallel lens completion order cannot reset a rotating loop. `review_outcomes` keeps at most the latest

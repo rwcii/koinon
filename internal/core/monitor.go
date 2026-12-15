@@ -199,6 +199,7 @@ type pendingPRTerminalClear struct {
 	githubRepo string
 	pr         int
 	snap       prSnapshot
+	attempts   int
 }
 
 // monitorState holds team and PR/CI push subscriptions tied to active session lifetimes

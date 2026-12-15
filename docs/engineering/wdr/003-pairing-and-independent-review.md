@@ -560,7 +560,7 @@ writes to", and in PR #207 (merge commit 10ea1e4) for "in an isolated worktree" 
   - **Context:** Local security preflight on `#1070` PR 2a found that replaying a historical merged PR on an older ancestor SHA could lift a newer round-3 pause, and local refusal preflight flagged both the `merged_at >= first_review_at` fix and canonical-repo team alert scoping for maintainer approval. See PDR 002 Decision 5 for the full options and quoted text.
   - **Decision:** Approved requiring parseable GitHub `merged_at >= first_review_at` (`first_review_at > 0`) before `pr_merged` clears a fix-loop streak (conservatively skipping same-second merges when `first_review_at` has nonzero milliseconds), and routing `fix_loop_warn`/`pr_fix_loop` to active `team` subscriptions keyed to the item's canonical repository (`tk.repo`, without requiring subscriber sessions to be registered in that repository and leaving named cross-repository member alerts intact).
   - **Reason and scope:** Closes the historical-PR forged-ancestor pause bypass and avoids cross-repository fix-loop alert noise. Scope is `#1070` PR 2a (details in PDR 002 Decision 5).
-- **Follow-up PR 2a pause-release approval (unpaused-only `pr_merged` auto-clears):**
+- **Follow-up PR 2a unpaused-only `pr_merged` approval:**
   - **Decided by:** Robert Capps.
   - **Date:** 2026-12-15 01:12:25 UTC (decision board, revision 2, `"Approved"`).
   - **Context:** Local security preflight on `#1070` PR 2a found that an agent with shell access and `gh` could rewrite local `remote.origin.url` to a repo it owns and merge a PR there to lift a round-3 `paused` item via `pr_merged`. See PDR 002 Decision 5 for the full options and quoted text.

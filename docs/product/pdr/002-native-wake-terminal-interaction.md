@@ -1273,8 +1273,9 @@ A cycled agent resumes with its participant address, claims and handoff.
   throwaway base, `protected` heuristic) at the root. Limits: merging a paused PR on GitHub no
   longer auto-clears its badge (the maintainer releases it explicitly), round-2 (`streak < 3`)
   automatic clears still rely on local `origin`/GitHub metadata as a workflow heuristic, and the
-  in-memory retry queue for transient PR terminal clear failures is capped at 64 entries (agents'
-  design, evicting the oldest entry at saturation to bound daemon memory). Scope is
+  in-memory retry queue for transient PR terminal clear failures is capped at 64 entries and 10
+  retry attempts per entry (agents'
+  design, evicting the oldest entry at saturation to bound daemon memory and API calls). Scope is
   `#1070` PR 2a (`internal/core/fix_loop.go`, `internal/core/fix_loop_test.go`, `PROTOCOL.md`,
   `docs/USAGE.md`, `CHANGELOG.md`, WDR 003 Decision 6, and PDR 002 Decision 5).
 
