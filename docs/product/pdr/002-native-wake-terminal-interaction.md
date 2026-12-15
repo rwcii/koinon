@@ -323,6 +323,23 @@ sends an `unsent_input` alert to subscribed team monitors (#932). `delivery` sho
   managed cycles, and the team pane watcher. Scope is `internal/core/wake_codex.go`,
   `internal/core/codex_narrow_test.go`, `PROTOCOL.md`, `CHANGELOG.md`, and PDR 002 Decision 1.
 
+**Antigravity background-task drawer composer detection (#1058 — agents' design).**
+
+- **Status and source:** In force. No maintainer decision found; agents' design for field bug
+  #1058 (observed on Antigravity CLI 1.5.30 on Linux, recorded in
+  `docs/sprints/2026-10-12-context-handoff/evidence.md#antigravity-cli-1530-background-task-drawer-1058`,
+  where an intervening background-task drawer box between the composer and footer caused false
+  `not_idle.input_line_not_found` and `receiver_busy` failures).
+- **Design and reason:** Options considered were unconditionally skipping any trailing bordered
+  box above the footer (risking misclassifying a permission dialog or selection menu as an idle
+  composer) or skipping a trailing box only when its rows match the background-task drawer
+  pattern (`○ [HH:MM:SS] ... running`) and the footer corroborates it with `· N task(s) · /tasks`.
+  `agyComposer` implements the corroborated skip so any other or uncorroborated box remains a
+  non-composer screen while restoring Antigravity wake and managed context-cycle readiness when
+  background tasks are displayed. Scope is `internal/core/cycle_agy.go`,
+  `internal/core/wake_agy.go`, their tests, `PROTOCOL.md`, `CHANGELOG.md`, and PDR 002
+  Decision 1.
+
 **Signal-driven wake loop with 60-second idle fallback (#959 — agents' design).**
 
 - **Status and source:** No maintainer decision found. Agents' design within the 2026-12-06
@@ -1350,3 +1367,4 @@ current practice. This record remains a draft.
 | 2026-12-15 | Decision 5: record Robert Capps's 2026-12-15 00:09:48 UTC `"approved"` decision (board revision 9) for `#1070` PR 2a: `fix_loop_warn` (round 2) and `pr_fix_loop` (once per pause episode at round 3+) push alerts with atomic `fix_loop.alerted.v1` per-subscriber deduplication, `s.begin` alert-streak stamping, and 30 s retry; and automatic PR monitor terminal clears restricted to `pr_merged` into `base.repo.default_branch` or a GitHub-protected base branch (workflow heuristic, failing closed on lookup error) with `origin`/same-repo/ancestor/in-transaction revalidation and `fix-loop-terminal-clear` audit (#1043, #1070) |
 | 2026-12-15 | Decision 5: record Robert Capps's 2026-12-15 00:46:02 UTC `"Approved"` decision (board revision 4) for `#1070` PR 2a: require parseable GitHub `merged_at >= first_review_at` (`first_review_at > 0`; conservative on same-second merges with nonzero ms) before `pr_merged` clears a fix-loop streak, and route `fix_loop_warn`/`pr_fix_loop` to active `team` subscriptions keyed to the item's canonical repository (`tk.repo`) while preserving named cross-repository member alerts (#1070) |
 | 2026-12-15 | Decision 5: record Robert Capps's 2026-12-15 01:12:25 UTC `"Approved"` decision (board revision 2) for `#1070` PR 2a: restrict daemon `pr_merged` auto-clears to unpaused streaks (`streak < 3`) with an in-transaction `state != paused` check alongside the clear and accepted `fix-loop-terminal-clear` audit, keeping `paused` (`streak >= 3`) liftable only via maintainer-authenticated release (#1070) |
+| 2026-12-15 | Decision 1: record agents' design for corroborated Antigravity background-task drawer skip in `agyComposer` (`○ [HH:MM:SS] ... running` rows with `· N task(s) · /tasks` footer indicator, #1058) |

@@ -1602,7 +1602,9 @@ fix-loop tracking. Existing databases migrate cleanly with both tables empty. Ea
 `(repository, item_key)` keeps at most the latest 32 rows in `review_outcomes` (with
 `touched_files_json` bounded to 32 files and 4096 bytes) and at most 64 blocked heads in
 `blocked_heads_json`; `fix_loop_state` keeps at most 256 items globally (pruning oldest
-cleared `ok` items first, then oldest active items, along with their `review_outcomes` rows).
+cleared `ok` items first, then oldest unpaused active items (`streak > 0`, `ok` or `warn`),
+along with their `review_outcomes` rows; `paused` items are never evicted, and a new item is
+refused with `409 fix_loop_full` when every slot is `paused`, WDR 003 Decision 6).
 A schema 43 binary refuses the upgraded store.
 
 Schema 43 (#955) adds `changes TEXT NOT NULL DEFAULT ''`, `review_by TEXT NOT NULL DEFAULT ''`,
