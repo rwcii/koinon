@@ -1576,8 +1576,11 @@ func TestPreflightRunScript(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(repo, "café.txt"), []byte("utf8\n"), 0600); err != nil {
 			t.Fatal(err)
 		}
-		git("add", "café.txt")
-		git("commit", "-q", "-m", "add non-ascii file")
+		if err := os.WriteFile(filepath.Join(repo, `notes "draft".md`), []byte("quoted\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		git("add", "café.txt", `notes "draft".md`)
+		git("commit", "-q", "-m", "add non-ascii and quoted filenames")
 		git("tag", "main")
 		head := git("rev-parse", "HEAD")
 
@@ -1592,8 +1595,8 @@ func TestPreflightRunScript(t *testing.T) {
 		if !strings.Contains(calls, "--item main ") || strings.Contains(calls, "--item heads/main") {
 			t.Fatalf("expected branch key main even with same-name tag, got:\n%s", calls)
 		}
-		if !strings.Contains(calls, "café.txt") || strings.Contains(calls, `\303\251`) {
-			t.Fatalf("expected unquoted non-ASCII filename café.txt, got:\n%s", calls)
+		if !strings.Contains(calls, `--files .koinon/preflight/lenses.md,café.txt,file,notes "draft".md`) || strings.Contains(calls, `\303\251`) || strings.Contains(calls, `\"draft\"`) {
+			t.Fatalf("expected lossless unquoted filenames, got:\n%s", calls)
 		}
 		rejIdx := strings.Index(calls, "--source preflight:security --verdict reject --severity high")
 		passIdx := strings.Index(calls, "--source preflight:code --verdict pass")

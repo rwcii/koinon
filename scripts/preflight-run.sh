@@ -645,7 +645,7 @@ fi
 mv "$out/result.tmp" "$out/result.json"
 echo "preflight-run: result $out/result.json"
 if [ -z "$verify" ] && [ "$fl_daemon_ok" = true ] && [ -n "$fl_repo" ] && [ -n "$fl_item" ]; then
-	fl_files=$(git -c core.quotePath=false diff --name-only "$merge_base" "$head" 2>/dev/null | awk 'length($0) > 0 && length($0) <= 256 && index($0, ",") == 0' | head -n 128 | paste -sd, - || true)
+	fl_files=$(git diff -z --name-only "$merge_base" "$head" 2>/dev/null | jq -Rr -s 'split("\u0000") | map(select(length > 0 and length <= 256 and (contains(",") | not) and (test("[\r\n]") | not))) | .[0:128] | join(",")' || true)
 	fl_rec_warned=false
 	record_fl() {
 		if ! koinon fix-loop record --repo "$fl_repo" --item "$fl_item" --head "$head" "$@" >/dev/null 2>&1; then
