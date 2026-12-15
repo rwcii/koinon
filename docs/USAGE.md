@@ -1064,8 +1064,9 @@ cycle summary), run `koinon cycle-orient --as FAMILY:ID` or call MCP `context_cy
   auto-clear, and `pr_merged`/`pr_closed` are rejected on external `record` calls). Once an item
   reaches `paused` (round 3+), neither non-terminal passes nor daemon `pr_merged` clears lift the
   pause; lifting a pause requires explicit maintainer release via
-  `POST /v1/maintainer/fix-loop-release` with a maintainer token (dashboard release UI lands in
-  `#1070` PR 2b). Sibling `family:lens` and
+  `POST /v1/maintainer/fix-loop-release` with a maintainer token or from the Attention/Teams
+  Fix Loop badges in the dashboard (`POST /dashboard/actions/fix-loop-release`, `#1070` PR 2b).
+  Sibling `family:lens` and
   unrelated-source passes are recorded without clearing the streak. Same-head reruns, `low`-only
   rejects, `pending`, and `infra_error` do not increment the streak.
 

@@ -51,6 +51,7 @@ type teamSummary struct {
 	ActiveSessions   int
 	WaitingDecisions int
 	OpenWork         int
+	FixLoopCount     int
 	ActiveSprint     string
 	Members          []teamMemberRow
 }
@@ -75,6 +76,7 @@ type teamDetail struct {
 	Sprints        []teamNavLink
 	SelectedSprint string
 	GitHubRepo     string
+	FixLoops       []FixLoopBadge
 	Summary        []teamSummaryTile
 	Steps          []teamStepItem
 	Columns        []teamKanbanColumn
@@ -240,6 +242,10 @@ func (s *Store) dashboardTeams(ctx context.Context, q url.Values) (teamsData, er
 	if err != nil {
 		return teamsData{}, err
 	}
+	fixLoopsByRepo, err := s.teamFixLoops(ctx)
+	if err != nil {
+		return teamsData{}, err
+	}
 
 	repoSet := map[string]struct{}{}
 	for _, r := range repos {
@@ -251,6 +257,11 @@ func (s *Store) dashboardTeams(ctx context.Context, q url.Values) (teamsData, er
 		}
 	}
 	for r := range workByRepo {
+		if r != "" {
+			repoSet[r] = struct{}{}
+		}
+	}
+	for r := range fixLoopsByRepo {
 		if r != "" {
 			repoSet[r] = struct{}{}
 		}
@@ -268,6 +279,7 @@ func (s *Store) dashboardTeams(ctx context.Context, q url.Values) (teamsData, er
 		if err != nil {
 			return teamsData{}, err
 		}
+		detail.FixLoops = fixLoopsByRepo[selectedRepo]
 		return teamsData{Selected: &detail}, nil
 	}
 
@@ -340,6 +352,7 @@ func (s *Store) dashboardTeams(ctx context.Context, q url.Values) (teamsData, er
 			ActiveSessions:   len(membersByRepo[repo]),
 			WaitingDecisions: waitingByRepo[repo],
 			OpenWork:         openWork,
+			FixLoopCount:     len(fixLoopsByRepo[repo]),
 			ActiveSprint:     activeSprint,
 			Members:          membersByRepo[repo],
 		}

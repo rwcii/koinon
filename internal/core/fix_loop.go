@@ -111,6 +111,19 @@ type FixLoopItem struct {
 	Outcomes       []FixLoopOutcome `json:"outcomes,omitempty"`
 }
 
+// FixLoopBadge is a compact summary of one active warn/paused fix loop for dashboard views.
+type FixLoopBadge struct {
+	Repository    string
+	RepoLabel     string
+	ItemKey       string
+	State         string // warn, paused
+	Streak        int
+	LastSource    string
+	LastSummary   string
+	RepeatedFiles string
+	Age           string
+}
+
 // FixLoopStatusResult is returned by FixLoopStatus.
 type FixLoopStatusResult struct {
 	Item  *FixLoopItem  `json:"item,omitempty"`
@@ -1477,4 +1490,102 @@ func (s *Store) clearFixLoopsForPRTerminal(ctx context.Context, caller Key, gith
 		}
 	}
 	return allOK
+}
+
+// activeFixLoopsTx returns warn/paused fix-loop badges for Attention (limit > 0) or Teams (limit == 0).
+func activeFixLoopsTx(ctx context.Context, tx *sql.Tx, nowMs int64, repo string, limit int) ([]FixLoopBadge, error) {
+	var (
+		rows *sql.Rows
+		err  error
+	)
+	switch {
+	case repo != "" && limit > 0:
+		rows, err = tx.QueryContext(ctx, `SELECT
+			repository, item_key, state, streak, last_source, last_summary, repeated_files_json, first_review_at
+			FROM fix_loop_state
+			WHERE repository=? AND state IN ('warn','paused')
+			ORDER BY streak DESC, updated_at DESC LIMIT ?`, repo, limit)
+	case repo != "":
+		rows, err = tx.QueryContext(ctx, `SELECT
+			repository, item_key, state, streak, last_source, last_summary, repeated_files_json, first_review_at
+			FROM fix_loop_state
+			WHERE repository=? AND state IN ('warn','paused')
+			ORDER BY streak DESC, updated_at DESC`, repo)
+	case limit > 0:
+		rows, err = tx.QueryContext(ctx, `SELECT
+			repository, item_key, state, streak, last_source, last_summary, repeated_files_json, first_review_at
+			FROM fix_loop_state
+			WHERE state IN ('warn','paused')
+			ORDER BY streak DESC, updated_at DESC LIMIT ?`, limit)
+	default:
+		rows, err = tx.QueryContext(ctx, `SELECT
+			repository, item_key, state, streak, last_source, last_summary, repeated_files_json, first_review_at
+			FROM fix_loop_state
+			WHERE state IN ('warn','paused')
+			ORDER BY streak DESC, updated_at DESC`)
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var out []FixLoopBadge
+	for rows.Next() {
+		var (
+			r, itemKey, state, lastSource, lastSummary, repeatedJSON string
+			streak                                                   int
+			firstReviewAt                                            int64
+		)
+		if err := rows.Scan(&r, &itemKey, &state, &streak, &lastSource, &lastSummary, &repeatedJSON, &firstReviewAt); err != nil {
+			return nil, err
+		}
+		repeated := decodeStringSlice(repeatedJSON)
+		repText := ""
+		if len(repeated) > 0 {
+			capN := len(repeated)
+			if capN > 3 {
+				capN = 3
+			}
+			repText = strings.Join(repeated[:capN], ", ")
+			if len(repeated) > capN {
+				repText += fmt.Sprintf(" (+%d)", len(repeated)-capN)
+			}
+		}
+		ageText := "0s"
+		if firstReviewAt > 0 && nowMs > firstReviewAt {
+			ageText = (time.Duration(nowMs-firstReviewAt) * time.Millisecond).Round(time.Second).String()
+		}
+		out = append(out, FixLoopBadge{
+			Repository:    r,
+			RepoLabel:     memberRepoLabel(r),
+			ItemKey:       itemKey,
+			State:         state,
+			Streak:        streak,
+			LastSource:    lastSource,
+			LastSummary:   lastSummary,
+			RepeatedFiles: repText,
+			Age:           ageText,
+		})
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (s *Store) teamFixLoops(ctx context.Context) (map[string][]FixLoopBadge, error) {
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	all, err := activeFixLoopsTx(ctx, tx, s.now().UnixMilli(), "", 0)
+	if err != nil {
+		return nil, err
+	}
+	byRepo := make(map[string][]FixLoopBadge)
+	for _, b := range all {
+		byRepo[b.Repository] = append(byRepo[b.Repository], b)
+	}
+	return byRepo, nil
 }

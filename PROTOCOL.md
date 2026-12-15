@@ -4347,7 +4347,7 @@ Authenticated, origin-checked browser routes (all POSTs also require current CSR
   restart that came before the retry. `revoke-all` also cancels outstanding sign-in
   tickets; one device's revoke keeps them.
 - `GET /dashboard/attention`: one source snapshot of waiting decisions, browser
-  unread cursors, observed problems and the newest 20 unexpired receipts of this origin. `POST /dashboard/actions/attention-read`
+  unread cursors, observed problems, up to 20 active warn/paused fix loops across repositories, and the newest 20 unexpired receipts of this origin. `POST /dashboard/actions/attention-read`
   with `direct` and `room` source heads advances only this browser's read cursors.
 - Receipt-supported remote `send`, `room-post` and decision verdict forms accept
   `operation_id` (16–128 alphanumeric/underscore/hyphen characters) and
@@ -4507,7 +4507,13 @@ unavailable. Private diagnostics exclude raw credentials and message bodies.
   with a maintainer session token and an optional `reason` <= 512 bytes without control/format
   characters (defaulting to `"maintainer release"` when empty; `409` `maintainer_token_expired` without a valid maintainer token; `404` `session_not_found` when no row exists; `400` on invalid
   input; retains `blocked_heads_json` so same-head reruns do not re-count; records the maintainer
-  origin in `resolved_by` and commits an accepted `fix-loop-release` audit entry atomically). Only a blocking `reject`
+  origin in `resolved_by` and commits an accepted `fix-loop-release` audit entry atomically; the
+  dashboard also exposes `POST /dashboard/actions/fix-loop-release` under the standard Origin/CSRF
+  and authenticated dashboard session guard, targeting exact `(repository, item_key)` with optional
+  `reason`, atomic `fix-loop-release` audit, dashboard maintainer attribution, and retained
+  `blocked_heads_json`, paired with compact Fix Loop badges on `/dashboard/attention` (up to 20
+  active items across repos) and `/dashboard/teams` (repository-scoped counts and detail lists,
+  #1070 PR 2b)). Only a blocking `reject`
   (`high`, `medium`, `unknown`, or unspecified severity) on an unblocked 40-hex head increments
   `streak`; same-head reruns, `low`-only rejects, `pending`, and `infra_error` do not increment
   `streak`. A `pass` clears an active streak (retaining `blocked_heads_json` so same-head reruns do

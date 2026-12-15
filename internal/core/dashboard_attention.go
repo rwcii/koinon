@@ -19,6 +19,7 @@ type attentionData struct {
 	DirectHead, RoomHead              int64
 	Decisions, Messages, Posts        []attentionLink
 	Problems                          []attentionLink
+	FixLoops                          []FixLoopBadge
 	UnknownActivities                 int64
 	Receipts                          []OperationReceipt
 	At                                int64
@@ -128,6 +129,9 @@ func (s *Store) attention(ctx context.Context, browser string, origins ...string
 		origin = origins[0]
 	}
 	if data.Receipts, err = recentReceipts(ctx, tx, data.At, origin, 20); err != nil {
+		return data, err
+	}
+	if data.FixLoops, err = activeFixLoopsTx(ctx, tx, data.At, "", 20); err != nil {
 		return data, err
 	}
 
