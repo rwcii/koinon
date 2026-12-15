@@ -1223,6 +1223,33 @@ A cycled agent resumes with its participant address, claims and handoff.
   inspect who is authorized to merge); revisit if a repository needs an explicit per-repository
   trusted-integration-branch allowlist with merge-control checks.
 
+**2026-12-15 Fix-loop PR terminal-clear timestamp gate and canonical-repo team alert scoping (#1070):**
+
+- **Status:** In force.
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-15 00:46:02 UTC (decision board, revision 4, `"Approved"`).
+- **Context:** Local security preflight on `#1070` PR 2a found a pause bypass where an agent could
+  record a blocking reject on an older ancestor SHA and start a PR monitor on a historical merged
+  PR to clear a newer round-3 pause. Local refusal preflight then flagged that both the
+  `merged_at >= first_review_at` clear gate and scoping `fix_loop_warn`/`pr_fix_loop` delivery to
+  active `team` subscriptions keyed to the item's canonical repository needed explicit maintainer
+  approval. Options considered were: (a) dropping `merged_at >= first_review_at` (reopening the
+  historical-PR pause bypass) or broadcasting fix-loop alerts across all repositories (sending
+  unrelated repo noise); or (b) approving both narrow guardrails while preserving existing named
+  cross-repository member alerts.
+- **Decision:** On 2026-12-15 00:46:02 UTC (decision board, revision 4), Robert Capps answered
+  `"Approved"` to:
+  > 1. Require parseable GitHub `merged_at >= first_review_at` (`first_review_at > 0`) before `pr_merged` clears a fix-loop streak (`fix_loop.go:1307-1386`, `monitor.go:2353-2358`).
+  > 2. Route `fix_loop_warn`/`pr_fix_loop` to active `team` subscriptions keyed to the item's canonical repo (`tk.repo`, `fix_loop.go:1121-1137`). Subscriber sessions need not be registered there; named cross-repo member alerts stay intact.
+  > 3. Record both in PDR 002 Decision 5 and WDR 003 Decision 6, rerun local preflight on the final head, and ship PR 2a.
+- **Reason and scope:** Closes the forged-ancestor historical-PR pause bypass and prevents
+  cross-repository fix-loop alert noise while keeping named cross-repository member alerts intact.
+  Because GitHub returns second-resolution `merged_at` while Koinon stores millisecond-resolution
+  `first_review_at`, a PR merged in the exact same UTC second as `first_review_at` (with nonzero
+  milliseconds) is conservatively not auto-cleared. Scope is `#1070` PR 2a
+  (`internal/core/fix_loop.go`, `internal/core/monitor.go`, `internal/core/fix_loop_test.go`,
+  `PROTOCOL.md`, `docs/USAGE.md`, WDR 003 Decision 6, and PDR 002 Decision 5).
+
 ---
 
 ## 7. Statements this record does not adopt
@@ -1292,3 +1319,4 @@ current practice. This record remains a draft.
 | 2026-12-12 | Decision 1: record Robert Capps's 2026-12-12 17:45:18 UTC `"approved"` decision extending Grok Build `"Build anything"` idle placeholder recognition from SGR-2 dim to include muted neutral 24-bit truecolor gray (`38;2;R;G;B` with `R == G == B <= 128`) (#1047) |
 | 2026-12-14 | Decision 1: record Robert Capps's 2026-12-14 16:56:05 UTC `"approved"` decision (board revision 4) treating dimmed/italic-gray Grok wake-history suggestions without `Enter:send`/`Enter:queue` as empty (keeping #932's `Enter`-only / no-`Tab` rule), requiring a newly observed or more numerous matching prompt row in `wakeGrok` (multiset check with `-p -e -J` and `grokComposer`-gated retry/`C-u`, agents' design), and updating `classifyGrokPane` to use `grokComposer`, `grokRunning`, and shortcut-bar `ctrl+c:cancel` (#1030) |
 | 2026-12-15 | Decision 5: record Robert Capps's 2026-12-15 00:09:48 UTC `"approved"` decision (board revision 9) for `#1070` PR 2a: `fix_loop_warn` (round 2) and `pr_fix_loop` (once per pause episode at round 3+) push alerts with atomic `fix_loop.alerted.v1` per-subscriber deduplication, `s.begin` alert-streak stamping, and 30 s retry; and automatic PR monitor terminal clears restricted to `pr_merged` into `base.repo.default_branch` or a GitHub-protected base branch (workflow heuristic, failing closed on lookup error) with `origin`/same-repo/ancestor/in-transaction revalidation and `fix-loop-terminal-clear` audit (#1043, #1070) |
+| 2026-12-15 | Decision 5: record Robert Capps's 2026-12-15 00:46:02 UTC `"Approved"` decision (board revision 4) for `#1070` PR 2a: require parseable GitHub `merged_at >= first_review_at` (`first_review_at > 0`; conservative on same-second merges with nonzero ms) before `pr_merged` clears a fix-loop streak, and route `fix_loop_warn`/`pr_fix_loop` to active `team` subscriptions keyed to the item's canonical repository (`tk.repo`) while preserving named cross-repository member alerts (#1070) |
