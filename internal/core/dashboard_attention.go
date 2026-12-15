@@ -153,6 +153,9 @@ func (s *Store) attentionWithTarget(ctx context.Context, browser, origin, fixLoo
 			}
 			if ok {
 				data.FixLoops = append([]FixLoopBadge{badge}, data.FixLoops...)
+				if len(data.FixLoops) > 20 {
+					data.FixLoops = data.FixLoops[:20]
+				}
 			}
 		}
 	}

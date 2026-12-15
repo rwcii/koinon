@@ -4354,7 +4354,7 @@ Authenticated, origin-checked browser routes (all POSTs also require current CSR
   restart that came before the retry. `revoke-all` also cancels outstanding sign-in
   tickets; one device's revoke keeps them.
 - `GET /dashboard/attention`: one source snapshot of waiting decisions, browser
-  unread cursors, observed problems, up to 20 active warn/paused fix loops across repositories (plus an optional targeted active item when `fix_loop_repo` and `fix_loop_key` query parameters name an active item outside the 20-item preview), and the newest 20 unexpired receipts of this origin. `POST /dashboard/actions/attention-read`
+  unread cursors, observed problems, up to 20 active warn/paused fix loops across repositories (when `fix_loop_repo` and `fix_loop_key` query parameters name an active item outside the top 20, that item is placed first within the 20-item cap), and the newest 20 unexpired receipts of this origin. `POST /dashboard/actions/attention-read`
   with `direct` and `room` source heads advances only this browser's read cursors.
 - Receipt-supported remote `send`, `room-post` and decision verdict forms accept
   `operation_id` (16–128 alphanumeric/underscore/hyphen characters) and

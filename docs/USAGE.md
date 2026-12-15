@@ -777,7 +777,7 @@ defaulting to **Active** teams (`status=active`, with **Inactive** and **All** f
 search box `q` matching repository label or path, latest sprint, and member name, address, role, or family), showing active sessions, waiting
 decisions, open work, repository-scoped active Fix Loop counts, and the latest tracked sprint.
 Selecting a team opens its summary tiles, repository-scoped read-only active **Fix loops** list
-(each item linking to `/dashboard/attention?fix_loop_repo=...&fix_loop_key=...` so Attention includes the item's release form even beyond its 20-item preview), horizontal chunk strip, left-to-right
+(each item linking to `/dashboard/attention?fix_loop_repo=...&fix_loop_key=...` so Attention places that active item first within its 20-item preview), horizontal chunk strip, left-to-right
 5-column Kanban board (**Planned** for unmapped chunks, **Ready** for `open` and `reported`
 (`in review`) work, **In Progress** for `active` work, **Blocked / Needs Decision** for waiting
 decision cards and `blocked` work, and **Done** for `completed` work or explicitly verified chunks;

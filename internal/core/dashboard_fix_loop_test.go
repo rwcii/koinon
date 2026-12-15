@@ -366,7 +366,7 @@ func TestDashboardFixLoopTeamsTargetedAttentionLinkBeyondPreview(t *testing.T) {
 		t.Fatalf("GET targeted Attention status = %d, want 200", targeted.status)
 	}
 	for _, want := range []string{
-		"Fix loops (21)",
+		"Fix loops (20)",
 		"feat/warn-21",
 		"Release feat/warn-21 (" + html.EscapeString(warnRepo) + ")",
 	} {
