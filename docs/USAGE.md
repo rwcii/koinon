@@ -1069,7 +1069,12 @@ cycle summary), run `koinon cycle-orient --as FAMILY:ID` or call MCP `context_cy
   Fix Loop release form in the dashboard (`POST /dashboard/actions/fix-loop-release`, `#1070` PR 2b).
   Sibling `family:lens` and
   unrelated-source passes are recorded without clearing the streak. Same-head reruns, `low`-only
-  rejects, `pending`, and `infra_error` do not increment the streak.
+  rejects, `pending`, and `infra_error` do not increment the streak. `scripts/preflight-run.sh`
+  consults `koinon fix-loop status` before spawning workers (blocking on a confirmed `paused: true`
+  item, warning and proceeding when `koinon` or the daemon is unavailable, and keeping read-only
+  `--verify-result` unlocked), records each lens (`preflight:<lens>`) plus an aggregate `preflight`
+  `pass` when all enabled lenses approve, and resolves the item key from `PREFLIGHT_FIX_LOOP_ITEM`,
+  the current branch name, or a head-scoped `detached:<head>` fallback (`#1070` PR 2c).
 
 - **Diagnostics (`koinon doctor`, #911):** Inspect daemon health, Claude Code CLI version
   changes, `~/.claude/settings.json` `autoCompactWindow`, and any active effective-window shrink.

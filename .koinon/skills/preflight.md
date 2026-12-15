@@ -18,7 +18,12 @@ preflight
 Before this command, complete the WDR 007 pre-preflight self-audit (wiring, `PROTOCOL.md`,
 `CHANGELOG.md`, PDR/WDR attribution, and portable skill opt-in). Then run
 `scripts/preflight-run.sh --base origin/develop`, for an author of any family. It records
-the exact head and keeps the first complete review of the content (WDR 004, Decision 8).
+the exact head and keeps the first complete review of the content (WDR 004, Decision 8), and
+consults the local Koinon daemon's fix-loop tracker when available (stopping before spawning
+workers on a confirmed `paused: true` item, warning and proceeding when offline/unavailable,
+keeping `--verify-result` unlocked, and recording per-lens plus all-approved aggregate outcomes;
+pass `PREFLIGHT_FIX_LOOP_ITEM` in detached checkouts to match the branch key, because the
+`detached:<head>` fallback is head-scoped; WDR 003, Decision 6).
 Each missing lens uses a fresh Claude worker in a detached worktree with the change in
 .preflight/change.diff, no forge credential and no Koinon connection. Use PREFLIGHT_MODEL
 to select the Claude model. Its default is opus.

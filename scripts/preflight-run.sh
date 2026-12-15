@@ -126,6 +126,40 @@ elif [ "$policy_commit" != "$head" ] &&
 	# receipt path at bootstrap using base-side evidence only (#917).
 	review_reuse=on
 fi
+sanitize_fl_token() {
+	printf '%s' "$1" | LC_ALL=C tr -c 'A-Za-z0-9._/:,#@+-' '_' | cut -c 1-"$2"
+}
+fl_repo=
+fl_item=
+fl_daemon_ok=false
+if [ -z "$verify" ]; then
+	fl_repo=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)
+	if [ -n "${PREFLIGHT_FIX_LOOP_ITEM:-}" ]; then
+		fl_item_raw=$PREFLIGHT_FIX_LOOP_ITEM
+	elif fl_branch=$(git symbolic-ref --short HEAD 2>/dev/null) && [ -n "$fl_branch" ]; then
+		fl_item_raw=$fl_branch
+	else
+		fl_item_raw="detached:$head"
+	fi
+	fl_item=$(sanitize_fl_token "$fl_item_raw" 256)
+	if [ -n "$fl_repo" ] && [ -n "$fl_item" ]; then
+		if ! command -v koinon >/dev/null 2>&1; then
+			printf 'preflight-run: warning: koinon CLI not found; proceeding without fix-loop pause check\n' >&2
+		elif fl_json=$(koinon fix-loop status --repo "$fl_repo" --item "$fl_item" 2>/dev/null) &&
+			fl_paused=$(printf '%s' "$fl_json" | jq -er 'if (.ok == true) then (if (.fix_loop.item.paused == true) then "true" else "false" end) else error("not ok") end' 2>/dev/null); then
+			fl_daemon_ok=true
+			if [ "$fl_paused" = "true" ]; then
+				fl_streak=$(printf '%s' "$fl_json" | jq -r '.fix_loop.item.streak // 0')
+				fl_src=$(printf '%s' "$fl_json" | jq -r '.fix_loop.item.last_source // "unknown"')
+				fl_rep=$(printf '%s' "$fl_json" | jq -r '(.fix_loop.item.repeated_files // []) | length')
+				fl_heads=$(printf '%s' "$fl_json" | jq -r '(.fix_loop.item.blocked_heads // []) | map(.[0:8]) | join(", ")')
+				die "fix-loop pause active for $fl_item (round $fl_streak blocked; heads: $fl_heads; last: $fl_src; repeated_files: $fl_rep). Open a decision for maintainer release via /dashboard/attention or POST /v1/maintainer/fix-loop-release; read-only --verify-result stays unlocked."
+			fi
+		else
+			printf 'preflight-run: warning: koinon fix-loop status unavailable; proceeding without fix-loop pause check\n' >&2
+		fi
+	fi
+fi
 skill_path=agents/skills/preflight/SKILL.md
 # brief_of LENS prints the lens's brief: its section's text, or, when the section has no text,
 # the standard lens of that name in the repository's preflight skill at the policy's commit,
@@ -610,4 +644,55 @@ else
 fi
 mv "$out/result.tmp" "$out/result.json"
 echo "preflight-run: result $out/result.json"
+if [ -z "$verify" ] && [ "$fl_daemon_ok" = true ] && [ -n "$fl_repo" ] && [ -n "$fl_item" ]; then
+	fl_files=$(git diff --name-only "$merge_base" "$head" 2>/dev/null | awk 'length($0) > 0 && length($0) <= 256 && index($0, ",") == 0' | head -n 128 | paste -sd, - || true)
+	fl_rec_warned=false
+	record_fl() {
+		if ! koinon fix-loop record --repo "$fl_repo" --item "$fl_item" --head "$head" "$@" >/dev/null 2>&1; then
+			if [ "$fl_rec_warned" = false ]; then
+				fl_rec_warned=true
+				printf 'preflight-run: warning: koinon fix-loop record failed; continuing\n' >&2
+			fi
+		fi
+	}
+	fl_rows=$(jq -r '
+		(.lenses // [])
+		| sort_by(if .verdict == "reject" then 0 elif .verdict == "approve" then 1 else 2 end)
+		| .[]
+		| [
+			.lens,
+			.verdict,
+			(if .verdict == "reject" then
+				([(.findings // [])[] | select(type == "string") | ascii_downcase]
+				 | if any(startswith("high ")) then "high"
+				   elif any(startswith("medium ")) then "medium"
+				   elif length > 0 and all(startswith("low ")) then "low"
+				   else "unknown" end)
+			 else "" end),
+			(.reason // "")
+		  ] | @tsv' "$out/result.json" 2>/dev/null || true)
+	if [ -n "$fl_rows" ]; then
+		fl_tab=$(printf '\t')
+		printf '%s\n' "$fl_rows" | while IFS=$fl_tab read -r fl_lens fl_verdict fl_sev fl_reason; do
+			[ -n "$fl_lens" ] || continue
+			fl_src=$(sanitize_fl_token "preflight:$fl_lens" 128)
+			case "$fl_verdict" in
+			approve)
+				record_fl --source "$fl_src" --verdict pass --files "$fl_files"
+				;;
+			reject)
+				fl_sum=$(printf 'preflight:%s rejected (%s)' "$fl_lens" "$fl_sev" | cut -c 1-512)
+				record_fl --source "$fl_src" --verdict reject --severity "$fl_sev" --summary "$fl_sum" --files "$fl_files"
+				;;
+			*)
+				fl_sum=$(printf 'preflight:%s %s' "$fl_lens" "${fl_reason:-worker error}" | cut -c 1-512)
+				record_fl --source "$fl_src" --verdict infra_error --summary "$fl_sum" --files "$fl_files"
+				;;
+			esac
+		done
+	fi
+	if [ "$status" -eq 0 ]; then
+		record_fl --source preflight --verdict pass --files "$fl_files"
+	fi
+fi
 exit "$status"

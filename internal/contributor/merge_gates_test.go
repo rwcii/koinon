@@ -125,6 +125,22 @@ if [ "$1" = preflight ]; then
 	cat "$FAKE/brief-$3"
 	exit 0
 fi
+if [ "$1" = fix-loop ]; then
+	if [ "$2" = status ]; then
+		[ ! -f "$FAKE/fix-loop-fail" ] || { echo "daemon unavailable" >&2; exit 1; }
+		if [ -f "$FAKE/fix-loop-status.json" ]; then
+			cat "$FAKE/fix-loop-status.json"
+		else
+			echo '{"ok":true,"fix_loop":{"item":null}}'
+		fi
+		exit 0
+	fi
+	if [ "$2" = record ]; then
+		[ ! -f "$FAKE/fix-loop-fail" ] || { echo "daemon unavailable" >&2; exit 1; }
+		echo '{"ok":true,"fix_loop":{"state":"ok","streak":0}}'
+		exit 0
+	fi
+fi
 cat "$FAKE/card.json"
 `
 
@@ -1481,7 +1497,7 @@ func TestPreflightRunScript(t *testing.T) {
 		reports := t.TempDir()
 		out, err := e.run(t, repo, "preflight-run.sh", []string{"PREFLIGHT_REPORTS=" + reports}, "--base", "base")
 		prompts, _ := filepath.Glob(filepath.Join(reports, "*", "*", "wording.prompt.md"))
-		if err != nil || len(prompts) != 1 || strings.Contains(e.read("koinon-calls"), "preflight") {
+		if err != nil || len(prompts) != 1 || strings.Contains(e.read("koinon-calls"), "preflight brief") {
 			t.Fatalf("%v %s %s", err, out, e.read("koinon-calls"))
 		}
 		if b, _ := os.ReadFile(prompts[0]); strings.Contains(string(b), "Synthetic installed") || !strings.Contains(string(b), "Synthetic standard wording brief.") {
@@ -1531,6 +1547,126 @@ func TestPreflightRunScript(t *testing.T) {
 		out, err := e.run(t, repo, "preflight-run.sh", []string{"PREFLIGHT_REPORTS=" + t.TempDir()}, "--base", "base")
 		if err == nil || !strings.Contains(out, "commit your change first") || e.read("workers") != "" {
 			t.Fatalf("%v %s", err, out)
+		}
+	})
+	t.Run("fix-loop pause stops before workers, keeps verify-result unlocked, warns offline, and records per-lens outcomes", func(t *testing.T) {
+		e := newGateEnv(t)
+		repo := gateRepositoryWithReuse(t, e, true, "on")
+		reports := t.TempDir()
+		headOut, err := exec.Command("git", "-C", repo, "rev-parse", "HEAD").CombinedOutput()
+		if err != nil {
+			t.Fatalf("rev-parse HEAD: %v %s", err, headOut)
+		}
+		head := strings.TrimSpace(string(headOut))
+
+		// 1. Confirmed paused: true stops before spawning any worker.
+		e.write(t, "fix-loop-status.json", `{"ok":true,"fix_loop":{"item":{"state":"paused","paused":true,"streak":3,"last_source":"preflight:security","blocked_heads":["1111111111111111111111111111111111111111"],"repeated_files":["file"]}}}`)
+		out, err := e.run(t, repo, "preflight-run.sh", []string{"PREFLIGHT_REPORTS=" + reports}, "--base", "base")
+		if err == nil || !strings.Contains(out, "fix-loop pause active") || e.read("workers") != "" {
+			t.Fatalf("expected pause stop with zero workers, got err=%v workers=%q out=%s", err, e.read("workers"), out)
+		}
+
+		// 2. Unpaused run with mixed verdicts: security rejects (High), code approves -> records reject before pass, no aggregate pass.
+		os.Remove(filepath.Join(e.fake, "fix-loop-status.json"))
+		os.Remove(filepath.Join(e.fake, "koinon-calls"))
+		e.write(t, "answer-security.json", `{"result":"Finding.\nPAIR-FINDING: High `+head+` sec-bug\n\nVERDICT: REJECT","session_id":"synthetic","usage":{"input_tokens":10,"output_tokens":2},"modelUsage":{"example-review-model":{}},"total_cost_usd":0.01}`)
+		e.write(t, "exit-security", "0")
+		e.write(t, "verdict-code", "APPROVE")
+		out, err = e.run(t, repo, "preflight-run.sh", []string{"PREFLIGHT_REPORTS=" + reports}, "--base", "base")
+		if err == nil {
+			t.Fatalf("expected reject exit, got nil: %s", out)
+		}
+		calls := e.read("koinon-calls")
+		rejIdx := strings.Index(calls, "--source preflight:security --verdict reject --severity high")
+		passIdx := strings.Index(calls, "--source preflight:code --verdict pass")
+		if rejIdx < 0 || passIdx < 0 || rejIdx > passIdx {
+			t.Fatalf("expected reject recorded before sibling pass, got:\n%s", calls)
+		}
+		if strings.Contains(calls, "--source preflight --verdict pass") {
+			t.Fatalf("unexpected aggregate pass on rejected run:\n%s", calls)
+		}
+
+		// 3. Low-only reject records severity=low (non-counting) and worker error records infra_error.
+		os.Remove(filepath.Join(e.fake, "koinon-calls"))
+		e.write(t, "answer-security.json", `{"result":"Finding.\nPAIR-FINDING: Low `+head+` minor-nit\n\nVERDICT: REJECT","session_id":"synthetic","usage":{"input_tokens":10,"output_tokens":2},"modelUsage":{"example-review-model":{}},"total_cost_usd":0.01}`)
+		e.write(t, "verdict-code", "EXIT")
+		out, err = e.run(t, repo, "preflight-run.sh", []string{"PREFLIGHT_REPORTS=" + t.TempDir()}, "--base", "base")
+		if err == nil {
+			t.Fatalf("expected non-zero exit on low reject + failed lens: %s", out)
+		}
+		calls = e.read("koinon-calls")
+		if !strings.Contains(calls, "--source preflight:security --verdict reject --severity low") ||
+			!strings.Contains(calls, "--source preflight:code --verdict infra_error") {
+			t.Fatalf("expected low reject + infra_error calls, got:\n%s", calls)
+		}
+
+		// 4. All lenses approve -> records per-lens pass AND aggregate preflight pass.
+		os.Remove(filepath.Join(e.fake, "answer-security.json"))
+		os.Remove(filepath.Join(e.fake, "exit-security"))
+		os.Remove(filepath.Join(e.fake, "koinon-calls"))
+		e.write(t, "verdict-security", "APPROVE")
+		e.write(t, "verdict-code", "APPROVE")
+		reports = t.TempDir()
+		out, err = e.run(t, repo, "preflight-run.sh", []string{"PREFLIGHT_REPORTS=" + reports}, "--base", "base")
+		if err != nil {
+			t.Fatalf("expected approve exit 0, got err=%v out=%s", err, out)
+		}
+		calls = e.read("koinon-calls")
+		for _, want := range []string{
+			"--head " + head + " --source preflight:security --verdict pass",
+			"--head " + head + " --source preflight:code --verdict pass",
+			"--head " + head + " --source preflight --verdict pass",
+		} {
+			if !strings.Contains(calls, want) {
+				t.Fatalf("missing expected record %q in:\n%s", want, calls)
+			}
+		}
+
+		// 5. Read-only --verify-result stays unlocked even when paused: true.
+		resultPath := ""
+		for _, line := range strings.Split(out, "\n") {
+			if strings.HasPrefix(line, "preflight-run: result ") {
+				resultPath = strings.TrimSpace(strings.TrimPrefix(line, "preflight-run: result "))
+			}
+		}
+		if resultPath == "" {
+			t.Fatalf("could not parse result path from %s", out)
+		}
+		e.write(t, "fix-loop-status.json", `{"ok":true,"fix_loop":{"item":{"state":"paused","paused":true,"streak":3}}}`)
+		os.Remove(filepath.Join(e.fake, "koinon-calls"))
+		if out, err := e.run(t, repo, "preflight-run.sh", []string{"PREFLIGHT_REPORTS=" + reports}, "--verify-result", resultPath, "--base", "base"); err != nil {
+			t.Fatalf("expected --verify-result unlocked while paused, got err=%v out=%s", err, out)
+		}
+		if strings.Contains(e.read("koinon-calls"), "fix-loop") {
+			t.Fatalf("expected --verify-result to skip fix-loop calls, got:\n%s", e.read("koinon-calls"))
+		}
+
+		// 6. Daemon unreachable warns to stderr and proceeds without blocking.
+		os.Remove(filepath.Join(e.fake, "fix-loop-status.json"))
+		e.write(t, "fix-loop-fail", "1")
+		out, err = e.run(t, repo, "preflight-run.sh", []string{"PREFLIGHT_REPORTS=" + reports}, "--base", "base")
+		if err != nil || !strings.Contains(out, "warning: koinon fix-loop status unavailable") {
+			t.Fatalf("expected offline warn-and-proceed, got err=%v out=%s", err, out)
+		}
+
+		// 7. Detached HEAD uses detached:<head> by default and honors PREFLIGHT_FIX_LOOP_ITEM override.
+		os.Remove(filepath.Join(e.fake, "fix-loop-fail"))
+		if detOut, err := exec.Command("git", "-C", repo, "checkout", "-q", "--detach", head).CombinedOutput(); err != nil {
+			t.Fatalf("git checkout --detach: %v %s", err, detOut)
+		}
+		os.Remove(filepath.Join(e.fake, "koinon-calls"))
+		if out, err := e.run(t, repo, "preflight-run.sh", []string{"PREFLIGHT_REPORTS=" + reports}, "--base", "base"); err != nil {
+			t.Fatalf("detached run failed: %v %s", err, out)
+		}
+		if !strings.Contains(e.read("koinon-calls"), "--item detached:"+head) {
+			t.Fatalf("expected detached:<head> fallback, got:\n%s", e.read("koinon-calls"))
+		}
+		os.Remove(filepath.Join(e.fake, "koinon-calls"))
+		if out, err := e.run(t, repo, "preflight-run.sh", []string{"PREFLIGHT_REPORTS=" + reports, "PREFLIGHT_FIX_LOOP_ITEM=feat/custom-key"}, "--base", "base"); err != nil {
+			t.Fatalf("override detached run failed: %v %s", err, out)
+		}
+		if !strings.Contains(e.read("koinon-calls"), "--item feat/custom-key") {
+			t.Fatalf("expected PREFLIGHT_FIX_LOOP_ITEM override, got:\n%s", e.read("koinon-calls"))
 		}
 	})
 }

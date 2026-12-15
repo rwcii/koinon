@@ -10,7 +10,11 @@ Koinon's procedure source is [PDR 008](https://github.com/rwcii/koinon/blob/deve
 `agents/skills/AGENTS.md` when you edit a canonical skill.
 
 A preflight is an author check, not an independent review. The project's independent reviews
-stay required. Their round and stop rules apply to those reviews, not to preflight runs.
+stay required. When the preflight runner consults Koinon's daemon fix-loop tracker (WDR 003,
+Decision 6), repeated blocking preflight rejections on distinct heads count toward the item's
+fix-round streak: round 2 enters `warn`, the third blocking review sets `paused`, and a
+subsequent run stops before spawning workers (read-only `--verify-result` stays unlocked; when
+the CLI or daemon is unavailable, the runner warns and proceeds).
 
 Load the Review run command, Review publish command, Lens policy, Base ref, Review reuse, and
 Docs and agent files facts. When the
@@ -43,7 +47,14 @@ project declares a Review tool pin, use a review tool built from that exact sour
 4. Apply the fixes that those outcomes require.
 5. Send work outside the item to the project's decision owner as a decision.
 6. Commit the fixes.
-7. Run section 1 again at the new head. Then section 3 has a result for the pull request head.
+7. Run section 1 again at the new head. When Koinon's daemon fix-loop tracker is available:
+   keep one item key across branch, PR, and detached runs (defaulting to the branch name; pass
+   `PREFLIGHT_FIX_LOOP_ITEM` in a detached checkout because the `detached:<head>` fallback is
+   head-scoped); at `warn` (round 2 blocked), diagnose the root cause before round 3; once a
+   third blocking review sets `paused` and a subsequent run stops before spawning workers, do
+   not retry — open a decision card for maintainer-only release (`POST /v1/maintainer/fix-loop-release`
+   or `/dashboard/attention`), while read-only `--verify-result` remains unlocked (WDR 003,
+   Decision 6). Then section 3 has a result for the pull request head.
 
 Each run writes usage files with a stable event key for each entry. Import each usage file with
 the Usage import step. When that fact is "none", report the usage files as not imported.
