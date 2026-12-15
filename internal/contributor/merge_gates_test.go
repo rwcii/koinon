@@ -1596,8 +1596,8 @@ func TestPreflightRunScript(t *testing.T) {
 		}
 		calls = e.read("koinon-calls")
 		if !strings.Contains(calls, "--source preflight:security --verdict reject --severity low") ||
-			!strings.Contains(calls, "--source preflight:code --verdict infra_error") {
-			t.Fatalf("expected low reject + infra_error calls, got:\n%s", calls)
+			!strings.Contains(calls, "--source preflight:code --verdict infra_error --summary preflight:code the claude worker exited with status 3") {
+			t.Fatalf("expected low reject + infra_error with worker exit reason, got:\n%s", calls)
 		}
 
 		// 4. All lenses approve -> records per-lens pass AND aggregate preflight pass.
@@ -1667,6 +1667,33 @@ func TestPreflightRunScript(t *testing.T) {
 		}
 		if !strings.Contains(e.read("koinon-calls"), "--item feat/custom-key") {
 			t.Fatalf("expected PREFLIGHT_FIX_LOOP_ITEM override, got:\n%s", e.read("koinon-calls"))
+		}
+
+		// 8. Reused cached reject on an amended commit (identical tree, new head) is not recorded as a new round.
+		reuseReports := t.TempDir()
+		e.write(t, "answer-security.json", `{"result":"Finding.\nPAIR-FINDING: High `+head+` sec-bug\n\nVERDICT: REJECT","session_id":"synthetic","usage":{"input_tokens":10,"output_tokens":2},"modelUsage":{"example-review-model":{}},"total_cost_usd":0.01}`)
+		e.write(t, "exit-security", "0")
+		e.write(t, "verdict-code", "APPROVE")
+		if _, err := e.run(t, repo, "preflight-run.sh", []string{"PREFLIGHT_REPORTS=" + reuseReports}, "--base", "base"); err == nil {
+			t.Fatal("expected initial reject")
+		}
+		if amendOut, err := exec.Command("git", "-c", "user.name=synthetic", "-c", "user.email=synthetic@example.invalid", "-c", "commit.gpgsign=false", "-C", repo, "commit", "--amend", "-q", "-m", "reworded same tree").CombinedOutput(); err != nil {
+			t.Fatalf("git commit --amend: %v %s", err, amendOut)
+		}
+		newHeadOut, err := exec.Command("git", "-C", repo, "rev-parse", "HEAD").CombinedOutput()
+		if err != nil {
+			t.Fatalf("rev-parse new HEAD: %v %s", err, newHeadOut)
+		}
+		newHead := strings.TrimSpace(string(newHeadOut))
+		if newHead == head {
+			t.Fatal("expected amended commit to have a new head SHA")
+		}
+		os.Remove(filepath.Join(e.fake, "koinon-calls"))
+		if _, err := e.run(t, repo, "preflight-run.sh", []string{"PREFLIGHT_REPORTS=" + reuseReports}, "--base", "base"); err == nil {
+			t.Fatal("expected cached reject to still exit non-zero")
+		}
+		if strings.Contains(e.read("koinon-calls"), "fix-loop record") {
+			t.Fatalf("cached reject reused from %s must not record on amended head %s:\n%s", head, newHead, e.read("koinon-calls"))
 		}
 	})
 }

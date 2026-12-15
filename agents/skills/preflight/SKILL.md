@@ -48,9 +48,8 @@ project declares a Review tool pin, use a review tool built from that exact sour
 5. Send work outside the item to the project's decision owner as a decision.
 6. Commit the fixes.
 7. Run section 1 again at the new head. When Koinon's daemon fix-loop tracker is available:
-   keep one item key across branch, PR, and detached runs (defaulting to the branch name; pass
-   `PREFLIGHT_FIX_LOOP_ITEM` in a detached checkout because the `detached:<head>` fallback is
-   head-scoped); at `warn` (round 2 blocked), diagnose the root cause before round 3; once a
+   keep one item key across branch, PR, and detached runs, as the project's Review run command
+   documents; at `warn` (round 2 blocked), diagnose the root cause before round 3; once a
    third blocking review sets `paused` and a subsequent run stops before spawning workers, do
    not retry — open a decision card for maintainer-only release (`POST /v1/maintainer/fix-loop-release`
    or `/dashboard/attention`), while read-only `--verify-result` remains unlocked (WDR 003,

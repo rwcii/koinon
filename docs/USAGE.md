@@ -218,7 +218,15 @@ section with no text turns on the standard lens NAME of the `preflight` skill. T
 brief from `agents/skills/preflight/SKILL.md` at the same commit when the repository's copy has
 that lens, and otherwise from the installed release. Each lens has a deadline of 1,800
 seconds by default. Set `PREFLIGHT_WORKER_TIMEOUT_SECONDS` to a positive integer to change
-it. The runner records an expired lens as failed and continues with the next lens.
+it. The runner records an expired lens as failed and continues with the next lens. Before
+spawning workers (skipped for read-only `--verify-result`), the runner consults
+`koinon fix-loop status` for the repository's canonical git-common-dir and item key
+(`PREFLIGHT_FIX_LOOP_ITEM`, current branch name, or a head-scoped `detached:<head>` fallback):
+if confirmed `paused: true`, it exits non-zero to block round 3+; if `koinon` or the daemon is
+unavailable, it warns to stderr and proceeds so offline and CI runs stay unblocked. After the
+run, it records each newly evaluated lens (`preflight:<lens>`, skipping cached lenses reused
+from an earlier head so identical-tree amends/rebases stay idempotent) and an aggregate
+`preflight` `pass` when every enabled lens approves (WDR 003, Decision 6).
 To retrieve the installed wording brief, run
 
 ```sh

@@ -141,7 +141,7 @@ if [ -z "$verify" ]; then
 	else
 		fl_item_raw="detached:$head"
 	fi
-	fl_item=$(sanitize_fl_token "$fl_item_raw" 256)
+	fl_item=$(printf '%s' "$fl_item_raw" | tr -d '\r\n' | cut -c 1-256)
 	if [ -n "$fl_repo" ] && [ -n "$fl_item" ]; then
 		if ! command -v koinon >/dev/null 2>&1; then
 			printf 'preflight-run: warning: koinon CLI not found; proceeding without fix-loop pause check\n' >&2
@@ -655,8 +655,10 @@ if [ -z "$verify" ] && [ "$fl_daemon_ok" = true ] && [ -n "$fl_repo" ] && [ -n "
 			fi
 		fi
 	}
-	fl_rows=$(jq -r '
-		(.lenses // [])
+	fl_rows=$(jq -r --arg head "$head" '
+		((.sources // []) | map({key: .lens, value: .head}) | from_entries) as $src_heads
+		| (.lenses // [])
+		| map(select(($src_heads[.lens] // $head) == $head))
 		| sort_by(if .verdict == "reject" then 0 elif .verdict == "approve" then 1 else 2 end)
 		| .[]
 		| [
@@ -669,11 +671,11 @@ if [ -z "$verify" ] && [ "$fl_daemon_ok" = true ] && [ -n "$fl_repo" ] && [ -n "
 				   elif length > 0 and all(startswith("low ")) then "low"
 				   else "unknown" end)
 			 else "" end),
-			(.reason // "")
-		  ] | @tsv' "$out/result.json" 2>/dev/null || true)
+			((.reason // "") | gsub("[\u001f\r\n]"; " "))
+		  ] | join("\u001f")' "$out/result.json" 2>/dev/null || true)
 	if [ -n "$fl_rows" ]; then
-		fl_tab=$(printf '\t')
-		printf '%s\n' "$fl_rows" | while IFS=$fl_tab read -r fl_lens fl_verdict fl_sev fl_reason; do
+		fl_sep=$(printf '\037')
+		printf '%s\n' "$fl_rows" | while IFS=$fl_sep read -r fl_lens fl_verdict fl_sev fl_reason; do
 			[ -n "$fl_lens" ] || continue
 			fl_src=$(sanitize_fl_token "preflight:$fl_lens" 128)
 			case "$fl_verdict" in
