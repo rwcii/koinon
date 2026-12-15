@@ -32,7 +32,7 @@ run the fact's status command for that pull request, head and card. For fixes, c
 forward unchanged review and verify the accepted findings and the behavior they affect; collect
 the failures and fix them together. When the adopting project's declared `Extra checks` or
 `PR and merge policy` facts enable Koinon fix-loop tracking (WDR 003, Decision 6), record
-peer-review and refusal-review outcomes with `koinon fix-loop record` using the work branch's
+peer-review and refusal-review outcomes via the daemon's fix-loop recording endpoint (`POST /v1/fix-loop/record`) using the work branch's
 item key (`source` `peer-review` or `refusal-review`; `verdict` `pass` or `reject` with highest
 severity, or `infra_error` on runner failure): at `warn` (round 2 blocked), diagnose the root
 cause before round 3; once a third blocking review sets `paused` (round 3+, where the preflight
