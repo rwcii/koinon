@@ -4401,7 +4401,7 @@ unavailable. Private diagnostics exclude raw credentials and message bodies.
   bytes, a C0 control, or DEL is an invalid request. Surrounding whitespace is removed
   before that check. `kinds` is accepted only on `start` (for `team`: `permission_prompt`,
   `limit_or_model_dialog`, `unsent_input`, `unchanged_output`, `member_idle`,
-  `context_limit`; for `pr`: `pr_state`, `pr_checks`, `pr_checks_settled`, `pr_error`); unknown or
+  `context_limit`, `fix_loop_warn`, `pr_fix_loop`; for `pr`: `pr_state`, `pr_checks`, `pr_checks_settled`, `pr_error`); unknown or
   duplicate values are refused as invalid, and omitting `kinds` subscribes to the default alert
   types for that monitor (`pr_state`, `pr_checks`, `pr_error` for `pr`; `pr_checks_settled` is
   opt-in and emits at most one wake per head on the first failing/errored check and one wake when
@@ -4432,6 +4432,13 @@ unavailable. Private diagnostics exclude raw credentials and message bodies.
   result includes `team_members`, the stored names for that caller. `member_idle`,
   `context_limit`, permission prompts, usage-limit dialogs, unsent input, and unchanged busy output go only to
   subscribers that stored the member and selected that alert kind. An empty stored list sends none of those.
+  `fix_loop_warn` (round 2) and `pr_fix_loop` (crossing round 3; round 4+ within the same pause episode does
+  not re-alert) are repository-scoped: they go to every active `team` subscriber in the item's repository that
+  selected the alert kind (regardless of stored `members`), quote the agent-supplied `item_key` and `source`,
+  commit the inbox row and per-subscriber `settings` entry `fix_loop.alerted.v1` (keyed by
+  `(subscriber, repository, item_key, kind, first_review_at)`) atomically in one transaction, and retry failed
+  deliveries on the 30-second monitor tick without duplicating delivered subscribers across partial failures or
+  daemon restarts (#1043, #1070; PDR 002, Decision 5).
   `member_idle` is sent at most once per member for each subscriber in five minutes. The inbox row and that
   bound commit in one transaction, and the bound is restored with the subscription row,
   including after a subscription prune. A failed bound write stores neither. A permission
@@ -4475,7 +4482,7 @@ unavailable. Private diagnostics exclude raw credentials and message bodies.
   #1014). PR notices use a PR-specific header
   and fixed aggregate check statuses (check names stay out of inbox notices). Alert kinds:
   `permission_prompt`, `limit_or_model_dialog`, `unsent_input`, `unchanged_output`, `member_idle`,
-  `context_limit`, `pr_state`, `pr_checks`, `pr_checks_settled` (opt-in terminal-only check wakes:
+  `context_limit`, `fix_loop_warn`, `pr_fix_loop`, `pr_state`, `pr_checks`, `pr_checks_settled` (opt-in terminal-only check wakes:
   first failing/errored check per head and each settled check-run set, including on the first poll
   if already failing or settled; #1038), and `pr_error` (one
   deduplicated notice per PR fetch failure streak, re-armed after a successful fetch).
@@ -4504,13 +4511,28 @@ unavailable. Private diagnostics exclude raw credentials and message bodies.
   (`high`, `medium`, `unknown`, or unspecified severity) on an unblocked 40-hex head increments
   `streak`; same-head reruns, `low`-only rejects, `pending`, and `infra_error` do not increment
   `streak`. A `pass` clears an active streak (retaining `blocked_heads_json` so same-head reruns do
-  not re-count) on an internal terminal PR clear (`pr_merged`, `pr_closed`, even on a blocked or
-  paused item), or on an unpaused item (`state != "paused"`) with an unblocked head when the source
+  not re-count) on an unpaused item (`state != "paused"`, `streak < 3`) via an internal terminal
+  `pr_merged` clear or an unblocked-head pass when the source
   matches `last_source`, or has no `:` sub-lens suffix and matches `last_source`'s aggregate family
   prefix or `review_passed` (recording the caller's peer name when a registered session is
-  supplied); non-terminal passes never clear a `paused` item (`streak >= 3`, which requires
-  maintainer-authenticated `POST /v1/maintainer/fix-loop-release` or an internal terminal PR clear),
-  and sibling `family:lens` passes and unrelated-source passes are recorded without clearing. If a blocking `reject` subsequently arrives for the same
+  supplied); neither non-terminal passes nor daemon `pr_merged` clears ever lift a `paused` item
+  (`streak >= 3`, which requires maintainer-authenticated `POST /v1/maintainer/fix-loop-release`),
+  `pr_closed` is reserved/rejected externally and never emitted by the daemon,
+  and sibling `family:lens` passes and unrelated-source passes are recorded without clearing.
+  Daemon PR monitor terminal clears trigger only on unpaused items (`streak < 3`) for `pr_merged` into the repository's default
+  branch (`base.ref == base.repo.default_branch`) or a GitHub-protected base branch
+  (`repos/{OWNER}/{REPO}/branches/{base.ref}` reports `protected: true`, failing closed on lookup
+  error; local `origin` and GitHub `protected` are zero-config workflow heuristics for unpaused streaks;
+  unmerged `pr_closed` and merges into unprotected non-default branches do not
+  auto-clear). They match active unpaused `fix_loop_state` rows only in canonical local
+  repositories whose `remote.origin.url` parses to `OWNER/REPO`, matching `pr:OWNER/REPO#N` or
+  `#N` for any PR and bare `head.ref` only for same-repo PRs (`head.repo.full_name` equals
+  `OWNER/REPO`, never fork or deleted-fork PRs), requiring `merged_at >= first_review_at` (so
+  historical merged PRs cannot clear a newer episode) and `last_blocked_head` equal to or an
+  ancestor of `head.sha` (keeping the streak when proof is unavailable), revalidating
+  `state != "paused"` and `(last_blocked_head, first_review_at)` inside the same write transaction
+  as the clear and atomic `fix-loop-terminal-clear` audit entry, and retrying transient clear failures in memory (up to 64 queued entries and 10 retry attempts per entry, evicting the oldest at saturation) on the
+  30-second monitor tick (#1070). If a blocking `reject` subsequently arrives for the same
   head that just cleared the streak via a non-terminal `pass`, the streak restores to
   `prior_streak + 1` so parallel lens completion order cannot reset a rotating loop. `review_outcomes` keeps at most the latest
   32 rows per `(repository, item_key)`, `blocked_heads_json` keeps at most 64 heads, and

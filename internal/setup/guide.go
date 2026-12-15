@@ -336,7 +336,7 @@ while fresh and for the current published name.
     koinon monitor reset --as FAMILY:ID
 - A team start replaces stored members, kinds, and optional member_kinds overrides (omitting kinds
   resets to the default alert types: team permission_prompt, limit_or_model_dialog, unsent_input,
-  unchanged_output, member_idle, context_limit; pr pr_state, pr_checks, pr_error; pr_checks_settled
+  unchanged_output, member_idle, context_limit, fix_loop_warn, pr_fix_loop; pr pr_state, pr_checks, pr_error; pr_checks_settled
   is opt-in via kinds for terminal-only PR check wakes on first failure or all checks settled). A team
   start with no members watches sessions in your repo sharing your launch ID. Name peer names or
   participant addresses across repos on this computer; a known unheld participant address is
