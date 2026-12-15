@@ -30,16 +30,13 @@ merge-only card uses `OWNER/REPO#PR->BASE@FULLHEAD` and gives the review evidenc
 head needs a new approved merge-only card or revision. After the reviews and approval pass,
 run the fact's status command for that pull request, head and card. For fixes, carry
 forward unchanged review and verify the accepted findings and the behavior they affect; collect
-the failures and fix them together. When the adopting project's declared `Extra checks` or
-`PR and merge policy` facts enable Koinon fix-loop tracking (WDR 003, Decision 6), record
-peer-review and refusal-review outcomes via the daemon's fix-loop recording endpoint (`POST /v1/fix-loop/record`) using the work branch's
-item key (`source` `peer-review` or `refusal-review`; `verdict` `pass` or `reject` with highest
-severity, or `infra_error` on runner failure): at `warn` (round 2 blocked), diagnose the root
-cause before round 3; once a third blocking review sets `paused` (round 3+, where the preflight
-runner stops before spawning workers), open a decision card for maintainer-only release
-(`POST /v1/maintainer/fix-loop-release` or `/dashboard/attention`), because neither non-terminal passes nor daemon `pr_merged` clears lift
-a `paused` item (unpaused streaks clear on a matching/aggregate `pass` or daemon `pr_merged`
-into the default or a protected base branch). Merge with exact-head CI and the review gates passed, under
+the failures and fix them together. When Koinon's daemon fix-loop tracker reports `warn`
+(round 2 blocked) for the work item, diagnose the root cause before round 3; once a third
+blocking review sets `paused` (round 3+, where the preflight runner stops before spawning
+workers), open a decision card for maintainer-only release (`POST /v1/maintainer/fix-loop-release`
+or `/dashboard/attention`), because neither non-terminal passes nor daemon `pr_merged` clears
+lift a `paused` item (unpaused streaks clear on a matching/aggregate `pass` or daemon `pr_merged`
+into the default or a protected base branch; WDR 003, Decision 6). Merge with exact-head CI and the review gates passed, under
 the declared merge policy, with auto-merge when the policy uses it. Read back the merge and
 issue states. After the merge, remove each review checkout this item made with `koinon review-worktree remove ID`. Run `git worktree prune` once. Run `git worktree list` and report the count of linked worktrees that remain. A checkout that Git refuses stays, and the report names it. Pass no `--force` (PDR 003, Decision 4). Close the delivered issues, record the evidence and finish the issue's work item;
 release it with a checkpoint when a later chunk or another driver has work left. Use the release
