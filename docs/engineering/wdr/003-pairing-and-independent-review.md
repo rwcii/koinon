@@ -3,7 +3,7 @@ wdr: "003"
 title: "Pairing and Independent Review"
 status: draft
 created: "2026-10-12"
-updated: "2026-12-14"
+updated: "2026-12-15"
 authors:
   - "Robert Capps"
 reviewers: []
