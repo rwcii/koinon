@@ -95,8 +95,8 @@ func TestDashboardFixLoopBadgesAndRelease(t *testing.T) {
 	if detailA.status != http.StatusOK {
 		t.Fatalf("GET /dashboard/teams repoA status = %d, want 200", detailA.status)
 	}
-	if !strings.Contains(detailA.body, "Fix loops (2)") || !strings.Contains(detailA.body, "feat/warn-a") || strings.Contains(detailA.body, "preflight:security") {
-		t.Fatalf("GET /dashboard/teams repoA did not scope fix loops to repoA")
+	if !strings.Contains(detailA.body, "Fix loops (2)") || !strings.Contains(detailA.body, "feat/warn-a") || strings.Contains(detailA.body, "preflight:security") || strings.Contains(detailA.body, "/dashboard/actions/fix-loop-release") {
+		t.Fatalf("GET /dashboard/teams repoA did not scope read-only fix loops to repoA")
 	}
 
 	detailB := dashboardDo(t, d, "GET", "/dashboard/teams?"+url.Values{"repo": {repoB}}.Encode(), client.cookie, nil, nil)
@@ -166,7 +166,6 @@ func TestDashboardFixLoopBadgesAndRelease(t *testing.T) {
 		"repository": {repoA},
 		"item_key":   {"feat/shared-key"},
 		"updated_at": {updatedAtStr},
-		"view":       {"teams"},
 		"reason":     {"maintainer cleared repoA"},
 	}
 	res := dashboardDo(t, d, "POST", "/dashboard/actions/fix-loop-release", client.cookie, client.sameOrigin, form)
@@ -174,8 +173,8 @@ func TestDashboardFixLoopBadgesAndRelease(t *testing.T) {
 	if res.status != http.StatusSeeOther || err != nil {
 		t.Fatalf("release POST = %d loc=%q err=%v", res.status, res.header.Get("Location"), err)
 	}
-	if loc.Path != "/dashboard/teams" || loc.Query().Get("notice") != "fix_loop_released" || loc.Query().Get("repo") != repoA {
-		t.Fatalf("release redirect = %q, want /dashboard/teams?notice=fix_loop_released&repo=%s", res.header.Get("Location"), repoA)
+	if loc.Path != "/dashboard/attention" || loc.Query().Get("notice") != "fix_loop_released" {
+		t.Fatalf("release redirect = %q, want /dashboard/attention?notice=fix_loop_released", res.header.Get("Location"))
 	}
 
 	stA, err := d.store.FixLoopStatus(ctx, FixLoopStatusRequest{Repository: repoA, ItemKey: "feat/shared-key"})

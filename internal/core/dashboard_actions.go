@@ -442,15 +442,7 @@ func (d *Daemon) dashboardActions(mux *http.ServeMux, authed func(int64, func(ht
 		if repoErr == nil && repo != "" && keyErr == nil {
 			target = repo + " " + itemKey
 		}
-		view := "attention"
-		var query url.Values
-		if r.PostForm.Get("view") == "teams" {
-			view = "teams"
-			if valid && validRepository(repo) {
-				query = url.Values{"repo": {repo}}
-			}
-		}
-		run(w, r, "fix-loop-release", target, view, query, valid,
+		run(w, r, "fix-loop-release", target, "attention", nil, valid,
 			func(ctx context.Context) error {
 				_, err := d.store.ReleaseFixLoop(ctx, FixLoopReleaseRequest{
 					Repository:        repo,

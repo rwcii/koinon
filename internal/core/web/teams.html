@@ -88,8 +88,8 @@
 <h3>Fix loops ({{len .FixLoops}})</h3>
 {{range .FixLoops}}
 <p><span class="tag">{{.State}} · round {{.Streak}}</span> <code>{{.ItemKey}}</code> <small>{{.LastSource}}{{if .RepeatedFiles}} · repeated: {{.RepeatedFiles}}{{end}} · age {{.Age}}</small></p>
-<form method="post" action="/dashboard/actions/fix-loop-release"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="repository" value="{{.Repository}}"><input type="hidden" name="item_key" value="{{.ItemKey}}"><input type="hidden" name="updated_at" value="{{.UpdatedAt}}"><input type="hidden" name="view" value="teams"><input type="text" name="reason" maxlength="512" placeholder="Optional release reason"> <button type="submit">Release {{.ItemKey}}</button></form>
 {{end}}
+<p><small><a href="/dashboard/attention">Release from Attention</a></small></p>
 </section>
 {{end}}
 
