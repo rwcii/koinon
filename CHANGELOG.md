@@ -5,6 +5,16 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- Wired `scripts/preflight-run.sh` (and the embedded catalog item `setup.preflight-runner`,
+  installed by adopting projects as `scripts/koinon-preflight-run.sh`) to the daemon fix-loop
+  tracker: resolves canonical repository, item key (`PREFLIGHT_FIX_LOOP_ITEM`, current branch
+  name, or head-scoped `detached:<head>`), and frozen 40-hex head; checks `koinon fix-loop status`
+  before spawning workers (blocking on confirmed `paused: true`, warning and proceeding when
+  offline/unavailable, keeping read-only `--verify-result` unlocked); records per-lens
+  (`preflight:<lens>`, skipping cached lenses reused from an earlier head) pass/reject/low-only/infra_error
+  outcomes and aggregate `preflight` `pass` when all enabled lenses approve; and aligned the
+  `preflight` and `ship` skills for round-2 warn, round-3 pause stop, and maintainer-only release
+  (WDR 003 Decision 6, #1043, #1070 PR 2c).
 - Added compact Fix Loop badges (state, round, item, source, repeated files, age) to
   `/dashboard/attention` (up to 20 active items across repositories, showing the canonical
   repository path next to each release form) and `/dashboard/teams` (repository-scoped counts

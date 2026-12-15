@@ -218,7 +218,15 @@ section with no text turns on the standard lens NAME of the `preflight` skill. T
 brief from `agents/skills/preflight/SKILL.md` at the same commit when the repository's copy has
 that lens, and otherwise from the installed release. Each lens has a deadline of 1,800
 seconds by default. Set `PREFLIGHT_WORKER_TIMEOUT_SECONDS` to a positive integer to change
-it. The runner records an expired lens as failed and continues with the next lens.
+it. The runner records an expired lens as failed and continues with the next lens. Before
+spawning workers (skipped for read-only `--verify-result`), the runner consults
+`koinon fix-loop status` for the repository's canonical git-common-dir and item key
+(`PREFLIGHT_FIX_LOOP_ITEM`, current branch name, or a head-scoped `detached:<head>` fallback):
+if confirmed `paused: true`, it exits non-zero to block round 3+; if `koinon` or the daemon is
+unavailable, it warns to stderr and proceeds so offline and CI runs stay unblocked. After the
+run, it records each newly evaluated lens (`preflight:<lens>`, skipping cached lenses reused
+from an earlier head so identical-tree amends/rebases stay idempotent) and an aggregate
+`preflight` `pass` when every enabled lens approves (WDR 003, Decision 6).
 To retrieve the installed wording brief, run
 
 ```sh
@@ -1069,7 +1077,12 @@ cycle summary), run `koinon cycle-orient --as FAMILY:ID` or call MCP `context_cy
   Fix Loop release form in the dashboard (`POST /dashboard/actions/fix-loop-release`, `#1070` PR 2b).
   Sibling `family:lens` and
   unrelated-source passes are recorded without clearing the streak. Same-head reruns, `low`-only
-  rejects, `pending`, and `infra_error` do not increment the streak.
+  rejects, `pending`, and `infra_error` do not increment the streak. `scripts/preflight-run.sh`
+  consults `koinon fix-loop status` before spawning workers (blocking on a confirmed `paused: true`
+  item, warning and proceeding when `koinon` or the daemon is unavailable, and keeping read-only
+  `--verify-result` unlocked), records each lens (`preflight:<lens>`) plus an aggregate `preflight`
+  `pass` when all enabled lenses approve, and resolves the item key from `PREFLIGHT_FIX_LOOP_ITEM`,
+  the current branch name, or a head-scoped `detached:<head>` fallback (`#1070` PR 2c).
 
 - **Diagnostics (`koinon doctor`, #911):** Inspect daemon health, Claude Code CLI version
   changes, `~/.claude/settings.json` `autoCompactWindow`, and any active effective-window shrink.
