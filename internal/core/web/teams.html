@@ -87,9 +87,8 @@
 <section aria-label="Fix loops">
 <h3>Fix loops ({{len .FixLoops}})</h3>
 {{range .FixLoops}}
-<p><span class="tag">{{.State}} · round {{.Streak}}</span> <code>{{.ItemKey}}</code> <small>{{.LastSource}}{{if .RepeatedFiles}} · repeated: {{.RepeatedFiles}}{{end}} · age {{.Age}}</small></p>
+<p><span class="tag">{{.State}} · round {{.Streak}}</span> <code>{{.ItemKey}}</code> <small>{{.LastSource}}{{if .RepeatedFiles}} · repeated: {{.RepeatedFiles}}{{end}} · age {{.Age}} · <a href="/dashboard/attention?fix_loop_repo={{urlquery .Repository}}&amp;fix_loop_key={{urlquery .ItemKey}}">Release on Attention</a></small></p>
 {{end}}
-<p><small><a href="/dashboard/attention">Release from Attention</a></small></p>
 </section>
 {{end}}
 

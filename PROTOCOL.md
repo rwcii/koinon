@@ -3596,7 +3596,7 @@ from elsewhere. Peer message bodies appear here, escaped, and nowhere else outsi
   open work, and repository-scoped active `warn`/`paused` fix loops (`FixLoopCount`), and the latest sprint's name; optional `status=active|inactive|all` defaults to
   `active` (teams with active sessions) and optional `q` (at most 256 bytes) filters by repository
   label or path, latest sprint, and member name, address, role, or family, refusing unknown `status`
-  or oversized `q` with 400; `repo=REPOSITORY` opens one registered repository's summary tiles, repository-scoped read-only active `FixLoops` list (linking to `/dashboard/attention` for release), horizontal chunk strip, left-to-right 5-column Kanban board, and team roster — **Planned** for unmapped chunks,
+  or oversized `q` with 400; `repo=REPOSITORY` opens one registered repository's summary tiles, repository-scoped read-only active `FixLoops` list (each item linking to `/dashboard/attention?fix_loop_repo=...&fix_loop_key=...` for release), horizontal chunk strip, left-to-right 5-column Kanban board, and team roster — **Planned** for unmapped chunks,
   **Ready** for `open` and `reported` (`in review`) work, **In Progress** for `active` work,
   **Blocked / Needs Decision** for waiting decisions and `blocked` work, and **Done** for
   `completed` work or explicitly verified chunks, hiding `withdrawn` work, showing live claim
@@ -4354,7 +4354,7 @@ Authenticated, origin-checked browser routes (all POSTs also require current CSR
   restart that came before the retry. `revoke-all` also cancels outstanding sign-in
   tickets; one device's revoke keeps them.
 - `GET /dashboard/attention`: one source snapshot of waiting decisions, browser
-  unread cursors, observed problems, up to 20 active warn/paused fix loops across repositories, and the newest 20 unexpired receipts of this origin. `POST /dashboard/actions/attention-read`
+  unread cursors, observed problems, up to 20 active warn/paused fix loops across repositories (plus an optional targeted active item when `fix_loop_repo` and `fix_loop_key` query parameters name an active item outside the 20-item preview), and the newest 20 unexpired receipts of this origin. `POST /dashboard/actions/attention-read`
   with `direct` and `room` source heads advances only this browser's read cursors.
 - Receipt-supported remote `send`, `room-post` and decision verdict forms accept
   `operation_id` (16–128 alphanumeric/underscore/hyphen characters) and

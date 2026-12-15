@@ -1388,9 +1388,7 @@ func (s *Store) retryPendingPRTerminalClears(ctx context.Context) {
 func (s *Store) clearFixLoopsForPRTerminal(ctx context.Context, caller Key, githubRepo string, pr int, snap prSnapshot) bool {
 	// Only a PR merged into the repository's default branch or a GitHub-protected
 	// base branch (e.g. develop) triggers an automatic terminal clear, and only
-	// for unpaused streaks (streak < 3). Paused items lift only via
-	// maintainer-authenticated POST /v1/maintainer/fix-loop-release or
-	// authenticated dashboard POST /dashboard/actions/fix-loop-release.
+	// for unpaused streaks (streak < 3). Paused items are not cleared here.
 	if !snap.Merged || snap.MergedAt <= 0 {
 		return true
 	}
@@ -1542,47 +1540,70 @@ func activeFixLoopsTx(ctx context.Context, tx *sql.Tx, nowMs int64, repo string,
 
 	var out []FixLoopBadge
 	for rows.Next() {
-		var (
-			r, itemKey, state, lastSource, lastSummary, repeatedJSON string
-			streak                                                   int
-			firstReviewAt, updatedAt                                 int64
-		)
-		if err := rows.Scan(&r, &itemKey, &state, &streak, &lastSource, &lastSummary, &repeatedJSON, &firstReviewAt, &updatedAt); err != nil {
+		badge, err := scanFixLoopBadge(nowMs, rows.Scan)
+		if err != nil {
 			return nil, err
 		}
-		repeated := decodeStringSlice(repeatedJSON)
-		repText := ""
-		if len(repeated) > 0 {
-			capN := len(repeated)
-			if capN > 3 {
-				capN = 3
-			}
-			repText = strings.Join(repeated[:capN], ", ")
-			if len(repeated) > capN {
-				repText += fmt.Sprintf(" (+%d)", len(repeated)-capN)
-			}
-		}
-		ageText := "0s"
-		if firstReviewAt > 0 && nowMs > firstReviewAt {
-			ageText = (time.Duration(nowMs-firstReviewAt) * time.Millisecond).Round(time.Second).String()
-		}
-		out = append(out, FixLoopBadge{
-			Repository:    r,
-			RepoLabel:     memberRepoLabel(r),
-			ItemKey:       itemKey,
-			State:         state,
-			Streak:        streak,
-			LastSource:    lastSource,
-			LastSummary:   lastSummary,
-			RepeatedFiles: repText,
-			Age:           ageText,
-			UpdatedAt:     updatedAt,
-		})
+		out = append(out, badge)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
 	return out, nil
+}
+
+func scanFixLoopBadge(nowMs int64, scan func(...any) error) (FixLoopBadge, error) {
+	var (
+		r, itemKey, state, lastSource, lastSummary, repeatedJSON string
+		streak                                                   int
+		firstReviewAt, updatedAt                                 int64
+	)
+	if err := scan(&r, &itemKey, &state, &streak, &lastSource, &lastSummary, &repeatedJSON, &firstReviewAt, &updatedAt); err != nil {
+		return FixLoopBadge{}, err
+	}
+	repeated := decodeStringSlice(repeatedJSON)
+	repText := ""
+	if len(repeated) > 0 {
+		capN := len(repeated)
+		if capN > 3 {
+			capN = 3
+		}
+		repText = strings.Join(repeated[:capN], ", ")
+		if len(repeated) > capN {
+			repText += fmt.Sprintf(" (+%d)", len(repeated)-capN)
+		}
+	}
+	ageText := "0s"
+	if firstReviewAt > 0 && nowMs > firstReviewAt {
+		ageText = (time.Duration(nowMs-firstReviewAt) * time.Millisecond).Round(time.Second).String()
+	}
+	return FixLoopBadge{
+		Repository:    r,
+		RepoLabel:     memberRepoLabel(r),
+		ItemKey:       itemKey,
+		State:         state,
+		Streak:        streak,
+		LastSource:    lastSource,
+		LastSummary:   lastSummary,
+		RepeatedFiles: repText,
+		Age:           ageText,
+		UpdatedAt:     updatedAt,
+	}, nil
+}
+
+func activeFixLoopItemTx(ctx context.Context, tx *sql.Tx, nowMs int64, repo, itemKey string) (FixLoopBadge, bool, error) {
+	row := tx.QueryRowContext(ctx, `SELECT
+		repository, item_key, state, streak, last_source, last_summary, repeated_files_json, first_review_at, updated_at
+		FROM fix_loop_state
+		WHERE repository=? AND item_key=? AND state IN ('warn','paused')`, repo, itemKey)
+	badge, err := scanFixLoopBadge(nowMs, row.Scan)
+	if err == sql.ErrNoRows {
+		return FixLoopBadge{}, false, nil
+	}
+	if err != nil {
+		return FixLoopBadge{}, false, err
+	}
+	return badge, true, nil
 }
 
 func (s *Store) teamFixLoops(ctx context.Context) (map[string][]FixLoopBadge, error) {

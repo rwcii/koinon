@@ -2,8 +2,13 @@ package core
 
 import (
 	"context"
+	"fmt"
+	"html"
 	"net/http"
 	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -231,5 +236,142 @@ func TestDashboardFixLoopBadgesAndRelease(t *testing.T) {
 	}
 	if acceptedCount != 1 {
 		t.Fatalf("accepted fix-loop-release audit count after refused ok re-release = %d, want 1", acceptedCount)
+	}
+}
+
+func initNamedGitRepo(t *testing.T, dir string) string {
+	t.Helper()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("git", "init", "-q", dir)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git init %s: %v: %s", dir, err, out)
+	}
+	return dir
+}
+
+func TestDashboardFixLoopDisambiguatesSameBasenameRepos(t *testing.T) {
+	parallelTest(t)
+	d, root := startTestDaemon(t)
+	client := newActionClient(t, d, root)
+	ctx := context.Background()
+
+	dirA := initNamedGitRepo(t, filepath.Join(t.TempDir(), "alpha", "repo"))
+	dirB := initNamedGitRepo(t, filepath.Join(t.TempDir(), "beta", "repo"))
+	sessA := join(t, d.store, "claude", "same-base-a", dirA)
+	sessB := join(t, d.store, "codex", "same-base-b", dirB)
+	repoA := sessA.Repository
+	repoB := sessB.Repository
+	if memberRepoLabel(repoA) != memberRepoLabel(repoB) {
+		t.Fatalf("expected identical basenames, got %q and %q", memberRepoLabel(repoA), memberRepoLabel(repoB))
+	}
+
+	h1 := strings.Repeat("a", 40)
+	h2 := strings.Repeat("b", 40)
+	for _, repo := range []string{repoA, repoB} {
+		for _, h := range []string{h1, h2} {
+			if _, err := d.store.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+				Repository: repo,
+				ItemKey:    "feat/shared",
+				HeadSHA:    h,
+				Source:     "preflight:code",
+				Verdict:    "reject",
+				Severity:   "medium",
+			}); err != nil {
+				t.Fatalf("seed %s %s: %v", repo, h[:8], err)
+			}
+		}
+	}
+
+	att := dashboardDo(t, d, "GET", "/dashboard/attention", client.cookie, nil, nil)
+	if att.status != http.StatusOK {
+		t.Fatalf("GET /dashboard/attention status = %d, want 200", att.status)
+	}
+	for _, want := range []string{
+		"<code>" + html.EscapeString(repoA) + "</code>",
+		"<code>" + html.EscapeString(repoB) + "</code>",
+		"Release feat/shared (" + html.EscapeString(repoA) + ")",
+		"Release feat/shared (" + html.EscapeString(repoB) + ")",
+	} {
+		if !strings.Contains(att.body, want) {
+			t.Fatalf("GET /dashboard/attention missing distinct repository label %q", want)
+		}
+	}
+}
+
+func TestDashboardFixLoopTeamsTargetedAttentionLinkBeyondPreview(t *testing.T) {
+	parallelTest(t)
+	d, root := startTestDaemon(t)
+	client := newActionClient(t, d, root)
+	ctx := context.Background()
+
+	busyDir := testRepo(t)
+	warnDir := testRepo(t)
+	sessBusy := join(t, d.store, "claude", "fl-busy", busyDir)
+	sessWarn := join(t, d.store, "codex", "fl-warn", warnDir)
+	busyRepo := sessBusy.Repository
+	warnRepo := sessWarn.Repository
+
+	h1 := strings.Repeat("1", 40)
+	h2 := strings.Repeat("2", 40)
+	h3 := strings.Repeat("3", 40)
+	for i := 0; i < 20; i++ {
+		key := fmt.Sprintf("feat/paused-%02d", i)
+		for _, h := range []string{h1, h2, h3} {
+			if _, err := d.store.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+				Repository: busyRepo,
+				ItemKey:    key,
+				HeadSHA:    h,
+				Source:     "preflight:code",
+				Verdict:    "reject",
+				Severity:   "high",
+			}); err != nil {
+				t.Fatalf("seed %s: %v", key, err)
+			}
+		}
+	}
+	for _, h := range []string{h1, h2} {
+		if _, err := d.store.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+			Repository: warnRepo,
+			ItemKey:    "feat/warn-21",
+			HeadSHA:    h,
+			Source:     "preflight:standards",
+			Verdict:    "reject",
+			Severity:   "medium",
+		}); err != nil {
+			t.Fatalf("seed warn-21: %v", err)
+		}
+	}
+
+	att := dashboardDo(t, d, "GET", "/dashboard/attention", client.cookie, nil, nil)
+	if att.status != http.StatusOK {
+		t.Fatalf("GET /dashboard/attention status = %d, want 200", att.status)
+	}
+	if !strings.Contains(att.body, "Fix loops (20)") || strings.Contains(att.body, "feat/warn-21") {
+		t.Fatalf("unfiltered Attention should cap global preview at 20 paused items and omit 21st warn item")
+	}
+
+	detail := dashboardDo(t, d, "GET", "/dashboard/teams?"+url.Values{"repo": {warnRepo}}.Encode(), client.cookie, nil, nil)
+	if detail.status != http.StatusOK {
+		t.Fatalf("GET /dashboard/teams warnRepo status = %d, want 200", detail.status)
+	}
+	targetQuery := "/dashboard/attention?fix_loop_repo=" + url.QueryEscape(warnRepo) + "&fix_loop_key=" + url.QueryEscape("feat/warn-21")
+	if !strings.Contains(detail.body, html.EscapeString(targetQuery)) || strings.Contains(detail.body, "/dashboard/actions/fix-loop-release") {
+		t.Fatalf("GET /dashboard/teams warnRepo missing targeted read-only Attention link %q", targetQuery)
+	}
+
+	targeted := dashboardDo(t, d, "GET", targetQuery, client.cookie, nil, nil)
+	if targeted.status != http.StatusOK {
+		t.Fatalf("GET targeted Attention status = %d, want 200", targeted.status)
+	}
+	for _, want := range []string{
+		"Fix loops (21)",
+		"feat/warn-21",
+		"Release feat/warn-21 (" + html.EscapeString(warnRepo) + ")",
+	} {
+		if !strings.Contains(targeted.body, want) {
+			t.Fatalf("GET targeted Attention missing %q", want)
+		}
 	}
 }

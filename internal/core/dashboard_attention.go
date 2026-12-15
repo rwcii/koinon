@@ -38,6 +38,14 @@ func (d *Daemon) attentionBrowser(id string) string {
 }
 
 func (s *Store) attention(ctx context.Context, browser string, origins ...string) (attentionData, error) {
+	origin := ""
+	if len(origins) > 0 {
+		origin = origins[0]
+	}
+	return s.attentionWithTarget(ctx, browser, origin, "", "")
+}
+
+func (s *Store) attentionWithTarget(ctx context.Context, browser, origin, fixLoopRepo, fixLoopKey string) (attentionData, error) {
 	data := attentionData{At: s.now().UnixMilli(), Oldest: "none waiting"}
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
@@ -124,15 +132,29 @@ func (s *Store) attention(ctx context.Context, browser string, origins ...string
 	if err != nil {
 		return data, err
 	}
-	origin := ""
-	if len(origins) > 0 {
-		origin = origins[0]
-	}
 	if data.Receipts, err = recentReceipts(ctx, tx, data.At, origin, 20); err != nil {
 		return data, err
 	}
 	if data.FixLoops, err = activeFixLoopsTx(ctx, tx, data.At, "", 20); err != nil {
 		return data, err
+	}
+	if fixLoopRepo != "" && fixLoopKey != "" {
+		found := false
+		for _, b := range data.FixLoops {
+			if b.Repository == fixLoopRepo && b.ItemKey == fixLoopKey {
+				found = true
+				break
+			}
+		}
+		if !found {
+			badge, ok, err := activeFixLoopItemTx(ctx, tx, data.At, fixLoopRepo, fixLoopKey)
+			if err != nil {
+				return data, err
+			}
+			if ok {
+				data.FixLoops = append([]FixLoopBadge{badge}, data.FixLoops...)
+			}
+		}
 	}
 
 	// Session membership is read from the same database snapshot. Cached observations
