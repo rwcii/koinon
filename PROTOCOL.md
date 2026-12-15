@@ -4522,8 +4522,9 @@ unavailable. Private diagnostics exclude raw credentials and message bodies.
   Daemon PR monitor terminal clears trigger only on `pr_merged` into the repository's default
   branch (`base.ref == base.repo.default_branch`) or a GitHub-protected base branch
   (`repos/{OWNER}/{REPO}/branches/{base.ref}` reports `protected: true`, failing closed on lookup
-  error; unmerged `pr_closed` and merges into unprotected non-default branches do not auto-clear,
-  preventing close/reopen round-2 resets and throwaway-base merge bypasses). They match active `fix_loop_state` rows only in canonical local
+  error; this is a zero-config workflow heuristic that checks GitHub's `protected` flag rather than
+  who can merge; unmerged `pr_closed` and merges into unprotected non-default branches do not
+  auto-clear, preventing close/reopen round-2 resets and throwaway-base merge bypasses). They match active `fix_loop_state` rows only in canonical local
   repositories whose `remote.origin.url` parses to `OWNER/REPO`, matching `pr:OWNER/REPO#N` or
   `#N` for any PR and bare `head.ref` only for same-repo PRs (`head.repo.full_name` equals
   `OWNER/REPO`, never fork or deleted-fork PRs), requiring `last_blocked_head` equal to or an

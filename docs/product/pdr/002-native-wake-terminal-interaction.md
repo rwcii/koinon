@@ -1186,53 +1186,42 @@ A cycled agent resumes with its participant address, claims and handoff.
   `.opencode/commands/coordinate.md`, `internal/contributor/coordinate_push_wake_test.go`,
   `CHANGELOG.md`, and PDR 002 Decision 5.
 
-**2026-12-14 Fix-loop push alerts and PR monitor terminal clears (#1043, #1070):**
+**2026-12-15 Fix-loop push alerts and protected/default-branch PR monitor terminal clears (#1043, #1070):**
 
-- **Status:** Active for `fix_loop_warn`/`pr_fix_loop` alerts (approved 2026-12-12 in WDR 003
-  Decision 6); protected/default-branch `pr_merged`-only terminal clears pending maintainer verdict
-  on `#1070` PR 2a.
+- **Status:** In force.
 - **Decided by:** Robert Capps (2026-12-12 07:10:36 UTC decision board `"approved"` on `#1043`,
-  recorded in WDR 003 Decision 6: `"Emit deduplicated fix_loop_warn (round 2) and pr_fix_loop
-  (round 3) push alerts to subscribed coordinators"`) and agents' design for delivery
-  deduplication, atomic persistence, retry, and PR terminal-clear guards.
-- **Date:** 2026-12-14.
-- **Context:** WDR 003 Decision 6 approved deduplicated `fix_loop_warn` (round 2) and
-  `pr_fix_loop` (round 3) push alerts and internal PR terminal clears; PR 1 (`#1081`, `5bea9b46`)
-  landed the core store and endpoints. The options considered for PR 2a were: (1) allowing any
-  `pr_closed` or `pr_merged` into any base branch to clear streaks, which lets an agent reset
-  round-2 warnings via `gh pr close`/`gh pr reopen` or lift round-3 pauses by merging into a
-  throwaway base branch; or (2) committing per-subscriber alert delivery atomically with
-  `fix_loop.alerted.v1`, stamping alerted streaks via `s.begin`, retrying on the 30-second tick,
-  and restricting automatic PR monitor clears to `pr_merged` into `base.repo.default_branch` with
-  `origin`/same-repo/ancestor/in-transaction `(last_blocked_head, first_review_at)` revalidation
-  and an atomic `fix-loop-terminal-clear` audit row.
-- **Decision:**
-  1. *(Maintainer-approved in WDR 003 Decision 6, 2026-12-12):* Add selectable `team` monitor
-     alert kinds `fix_loop_warn` (round 2) and `pr_fix_loop` (crossing round 3; round 4+ within
-     the same pause episode does not re-alert), included in default `team` subscriptions and
-     filterable via `kinds`, delivered to all active `team` subscribers in the item's repository.
-  2. *(Agents' design):* Quote agent-supplied `item_key` and `source` in alert text, deduplicate
-     per `(subscriber, repository, item_key, kind, first_review_at)`, commit the inbox alert row
-     and `settings` (`fix_loop.alerted.v1`) atomically in one SQLite write transaction, stamp
-     `warn_alerted_streak`/`pause_alerted_streak` via `s.begin` once all active eligible
-     subscribers succeed, and retry failed deliveries on the 30-second monitor tick.
-  3. *(Pending maintainer verdict on `#1070` PR 2a):* Restrict automatic daemon PR monitor clears
-     to `pr_merged` into `base.repo.default_branch` or a GitHub-protected base branch
-     (`repos/{OWNER}/{REPO}/branches/{base.ref}` reports `protected: true`, failing closed on
-     lookup error; unmerged `pr_closed` and unprotected non-default merges do not auto-clear). Match active `fix_loop_state` rows only in canonical local
-     repositories whose `remote.origin.url` parses to `OWNER/REPO`, matching `pr:OWNER/REPO#N` and
-     `#N` for any PR and bare `head.ref` only for same-repo PRs (`head.repo.full_name` equals
-     `OWNER/REPO`, never fork or deleted-fork PRs). Require `last_blocked_head` equal to or an
-     ancestor of `head.sha` (keeping the streak when proof is unavailable), revalidate
-     `(last_blocked_head, first_review_at)` inside the write transaction, record an atomic
-     `fix-loop-terminal-clear` audit entry, and retry transient failures in memory on the 30-second
-     monitor tick.
-- **Reason and scope:** Delivers reliable zero-LLM fix-loop notifications, closes both the
-  round-2 close/reopen reset and throwaway-base merge pause bypasses, and keeps PR 2a single-layer
-  per WDR 007. Scope is `internal/core/fix_loop.go`, `internal/core/monitor.go`,
+  recorded in WDR 003 Decision 6; and 2026-12-15 00:09:48 UTC decision board, revision 9,
+  `"approved"` on `#1070` PR 2a).
+- **Date:** 2026-12-15.
+- **Context:** WDR 003 Decision 6 (2026-12-12 and 2026-12-14 21:03:08 UTC) approved deduplicated
+  `fix_loop_warn` (round 2) and `pr_fix_loop` (round 3) push alerts and allowed both internal
+  `pr_merged` and `pr_closed` to lift paused streaks; PR 1 (`#1081`, `5bea9b46`) landed the core
+  store and endpoints. Local preflight on PR 2a proved two bypasses: (1) merging into a throwaway
+  unprotected base branch lifted a round-3 pause via `pr_merged`, and (2) closing and reopening a
+  PR at round 2 (`warn`) reset the streak before round 3. Options considered were: (a) keeping
+  `pr_closed` or merges to any base branch clearing streaks; (b) restricting auto-clears to
+  `base.repo.default_branch` only (which leaves normal `develop` PRs requiring manual release when
+  the default branch is `main`); (c) requiring a per-repository configured trusted-integration-branch
+  allowlist; or (d) restricting automatic PR monitor clears to `pr_merged` into
+  `base.repo.default_branch` or a GitHub-protected base branch (`branches/{base.ref}.protected ==
+  true`, failing closed on lookup error) as a zero-config workflow heuristic, alongside atomic
+  per-subscriber alert persistence and the WDR 007 three-PR split (PR 2a/2b/2c).
+- **Decision:** On 2026-12-15 00:09:48 UTC (decision board, revision 9), Robert Capps answered
+  `"approved"` to:
+  > Approve the PR 2a/2b/2c split under WDR 007 and build, review, and merge `#1070` PR 2a on `feat/1070-fix-loop-daemon-alerts` -> `develop`:
+  > 1. Emit `fix_loop_warn` once at round 2 and `pr_fix_loop` once per pause episode (crossing round 3; no round 4+ re-alert), quoting `item_key`/`source`. Dedupe per `(subscriber, repo, item_key, kind, first_review_at)`, commit inbox alert + `fix_loop.alerted.v1` atomically, stamp alerted streak via `s.begin`, and retry failed deliveries on the 30s tick.
+  > 2. Restrict automatic daemon PR monitor clears to `pr_merged` into `base.repo.default_branch` or a GitHub-protected base branch (`repos/{OWNER}/{REPO}/branches/{base.ref}` -> `protected: true`, failing closed on lookup error) as a zero-config workflow heuristic; unmerged `pr_closed` and unprotected non-default merges do not auto-clear. Match local repos whose `origin` equals `OWNER/REPO`, `pr:OWNER/REPO#N`/`#N` for any PR, `head.ref` only for same-repo PRs, require `last_blocked_head` equal to or an ancestor of `head.sha`, revalidate `(last_blocked_head, first_review_at)` in-transaction, record atomic `fix-loop-terminal-clear` audit, and retry transient failures in memory on the 30s tick.
+  > 3. Add unit tests and update PDR 002 Decision 5, WDR 003 Decision 6, `PROTOCOL.md`, `docs/USAGE.md`, `internal/setup/guide.go`, `agents/skills/coordinate/SKILL.md`, and `CHANGELOG.md`.
+- **Reason and scope:** Delivers reliable zero-LLM fix-loop notifications, auto-clears PRs merged
+  to protected integration branches such as `develop` and `main`, closes both the round-2
+  close/reopen reset and throwaway-base merge pause bypasses, and keeps PR 2a single-layer per
+  WDR 007. Scope is `internal/core/fix_loop.go`, `internal/core/monitor.go`,
   `internal/core/fix_loop_test.go`, `internal/mcp/tools.go`, `internal/setup/guide.go`,
   `agents/skills/coordinate/SKILL.md`, `PROTOCOL.md`, `docs/USAGE.md`, `CHANGELOG.md`, WDR 003
   Decision 6, and PDR 002 Decision 5.
+- **Review when:** GitHub's `protected` flag is a zero-config workflow heuristic (it does not
+  inspect who is authorized to merge); revisit if a repository needs an explicit per-repository
+  trusted-integration-branch allowlist with merge-control checks.
 
 ---
 
@@ -1302,4 +1291,4 @@ current practice. This record remains a draft.
 | 2026-12-12 | Decision 5: record Robert Capps's 2026-12-12 16:45:04 UTC `"approved"` decision (board revision 1) for `grokDialog` accepting strictly increasing sparse numbered options bounded by `lo..hi` (e.g. `1/5:select` with rows `1, 3, 4, 5`) so Grok auto-review prompts emit `permission_prompt` alerts (#1045) |
 | 2026-12-12 | Decision 1: record Robert Capps's 2026-12-12 17:45:18 UTC `"approved"` decision extending Grok Build `"Build anything"` idle placeholder recognition from SGR-2 dim to include muted neutral 24-bit truecolor gray (`38;2;R;G;B` with `R == G == B <= 128`) (#1047) |
 | 2026-12-14 | Decision 1: record Robert Capps's 2026-12-14 16:56:05 UTC `"approved"` decision (board revision 4) treating dimmed/italic-gray Grok wake-history suggestions without `Enter:send`/`Enter:queue` as empty (keeping #932's `Enter`-only / no-`Tab` rule), requiring a newly observed or more numerous matching prompt row in `wakeGrok` (multiset check with `-p -e -J` and `grokComposer`-gated retry/`C-u`, agents' design), and updating `classifyGrokPane` to use `grokComposer`, `grokRunning`, and shortcut-bar `ctrl+c:cancel` (#1030) |
-| 2026-12-14 | Decision 5: record WDR 003 Decision 6's 2026-12-12 approval for `fix_loop_warn` (round 2) and `pr_fix_loop` (round 3+) push alerts alongside agents' design for atomic `fix_loop.alerted.v1` per-subscriber deduplication, `s.begin` alert-streak stamping, 30 s retry, and protected/default-branch `pr_merged`-only PR monitor terminal clears (`origin`/same-repo/ancestor/in-transaction revalidation + `fix-loop-terminal-clear` audit, pending maintainer verdict on `#1070` PR 2a) |
+| 2026-12-15 | Decision 5: record Robert Capps's 2026-12-15 00:09:48 UTC `"approved"` decision (board revision 9) for `#1070` PR 2a: `fix_loop_warn` (round 2) and `pr_fix_loop` (once per pause episode at round 3+) push alerts with atomic `fix_loop.alerted.v1` per-subscriber deduplication, `s.begin` alert-streak stamping, and 30 s retry; and automatic PR monitor terminal clears restricted to `pr_merged` into `base.repo.default_branch` or a GitHub-protected base branch (workflow heuristic, failing closed on lookup error) with `origin`/same-repo/ancestor/in-transaction revalidation and `fix-loop-terminal-clear` audit (#1043, #1070) |
