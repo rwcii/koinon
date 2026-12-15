@@ -1188,7 +1188,7 @@ A cycled agent resumes with its participant address, claims and handoff.
 
 **2026-12-15 Fix-loop push alerts and protected/default-branch PR monitor terminal clears (#1043, #1070):**
 
-- **Status:** In force.
+- **Status:** In force as amended by the 2026-12-15 00:46:02 UTC and 01:12:25 UTC follow-ups below (automatic `pr_merged` clears apply only to unpaused streaks `streak < 3` with `merged_at >= first_review_at`; `paused` items lift only via maintainer-authenticated release).
 - **Decided by:** Robert Capps (2026-12-12 07:10:36 UTC decision board `"approved"` on `#1043`,
   recorded in WDR 003 Decision 6; and 2026-12-15 00:09:48 UTC decision board, revision 9,
   `"approved"` on `#1070` PR 2a).
@@ -1225,7 +1225,7 @@ A cycled agent resumes with its participant address, claims and handoff.
 
 **2026-12-15 Fix-loop PR terminal-clear timestamp gate and canonical-repo team alert scoping (#1070):**
 
-- **Status:** In force.
+- **Status:** In force as amended by the 2026-12-15 01:12:25 UTC follow-up below (`pr_merged` auto-clears apply only to unpaused streaks `streak < 3`).
 - **Decided by:** Robert Capps.
 - **Date:** 2026-12-15 00:46:02 UTC (decision board, revision 4, `"Approved"`).
 - **Context:** Local security preflight on `#1070` PR 2a found a pause bypass where an agent could
@@ -1271,8 +1271,10 @@ A cycled agent resumes with its participant address, claims and handoff.
   > 3. Update tests, `PROTOCOL.md`, `docs/USAGE.md`, PDR 002 Decision 5, and WDR 003 Decision 6; rerun preflight and ship PR 2a.
 - **Reason and scope:** Eliminates the entire `pr_merged` pause-bypass class (`origin` spoof,
   throwaway base, `protected` heuristic) at the root. Limits: merging a paused PR on GitHub no
-  longer auto-clears its badge (the maintainer releases it explicitly), and round-2 (`streak < 3`)
-  automatic clears still rely on local `origin`/GitHub metadata as a workflow heuristic. Scope is
+  longer auto-clears its badge (the maintainer releases it explicitly), round-2 (`streak < 3`)
+  automatic clears still rely on local `origin`/GitHub metadata as a workflow heuristic, and the
+  in-memory retry queue for transient PR terminal clear failures is capped at 64 entries (agents'
+  design, evicting the oldest entry at saturation to bound daemon memory). Scope is
   `#1070` PR 2a (`internal/core/fix_loop.go`, `internal/core/fix_loop_test.go`, `PROTOCOL.md`,
   `docs/USAGE.md`, `CHANGELOG.md`, WDR 003 Decision 6, and PDR 002 Decision 5).
 
