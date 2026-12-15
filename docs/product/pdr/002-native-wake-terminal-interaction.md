@@ -3,7 +3,7 @@ pdr: "002"
 title: "Native Wake and Terminal Interaction"
 status: draft
 created: "2026-10-12"
-updated: "2026-12-12"
+updated: "2026-12-15"
 authors:
   - "Robert Capps"
 reviewers: []
