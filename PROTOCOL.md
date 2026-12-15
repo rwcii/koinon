@@ -3795,7 +3795,7 @@ from elsewhere. Peer message bodies appear here, escaped, and nowhere else outsi
     releases an existing active (`warn` or `paused`) fix-loop item targeting exact
     `(repository, item_key)` fenced on the displayed `updated_at` timestamp through
     `Store.ReleaseFixLoop` with atomic `fix-loop-release` audit,
-    dashboard maintainer origin in `resolved_by`, and retained `blocked_heads_json` (#1070 PR 2b).
+    dashboard maintainer origin in `resolved_by`, and retained `blocked_heads_json` (WDR 003 Decision 6, #1070 PR 2b).
     Redirects 303 to `/dashboard/attention` (or `/dashboard/teams?repo=REPOSITORY` when
     `view=teams` and `repository` is valid) with notice `fix_loop_released`; invalid input returns
     `invalid_request` and a missing, already-`ok`, or stale-`updated_at` row returns

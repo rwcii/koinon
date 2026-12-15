@@ -32,8 +32,8 @@ tags:
 
 This record decides how Koinon's console UI visualizes repository teams, their live member
 rosters, a 5-column Sprint Kanban board, and committed Markdown sprint documents under
-`docs/sprints/` (#990). The view is read-only, reuses Koinon's existing session, work-item
-(PDR 004), and decision-board (PDR 007) state, and replaces manually maintained static HTML
+`docs/sprints/` (#990). The Sprint Explorer is read-only; the view reuses Koinon's existing session, work-item
+(PDR 004), decision-board (PDR 007), and fix-loop (WDR 003 Decision 6) state, and replaces manually maintained static HTML
 sprint boards.
 
 ---
@@ -58,7 +58,7 @@ Kanban board (**Needs decision**, **In progress**, **Next**, **Later**, **Done**
 read-only Git-tracked sprint explorer for committed Markdown sprint documents from the
 repository's `docs/sprints/` tree.
 
-- **Status:** Partly superseded by Decision 4 (column order and column labels) and WDR 003 Decision 6 (`#1070` PR 2b: repository-scoped Fix Loop badges and authenticated `POST /dashboard/actions/fix-loop-release` forms on `/dashboard/teams`).
+- **Status:** Partly superseded by Decision 4 (column order and column labels); see WDR 003 Decision 6 (`#1070` PR 2b) for repository-scoped Fix Loop badges on `/dashboard/teams` (approved) and placing authenticated `POST /dashboard/actions/fix-loop-release` forms beside them (agents' design).
 - **Decided by:** Robert Capps (a Teams console view with repository-cohort teams, a 5-column Kanban board, exact `<sprint>/<NN>` work-item correlation, a read-only Git-tracked sprint explorer with committed regular blobs and a 64 KiB document cap, and deferred write actions, multi-team manifests, PR/CI status, and non-Markdown artifacts); the specific implementation mechanics below (HTTP 400/500 fault mapping, 1 MiB Git listing cap, 6-second deadline, Owner/Proposed display, horizontal Kanban scroll preservation, and exact passing-word matching) are **agents' design** (no maintainer decision found).
 - **Date:** 2026-12-11 (decision board; initial request 2026-12-08 in #990 and terminal priority 2026-12-11).
 - **Context:** Question: what should Koinon's v1 Teams console view include to visualize teams, sprints, chunks, and artifacts, and when should it ship? Options were a v1 Teams view combining repository cohorts, live Koinon work/decision state, and a read-only Git-tracked `docs/sprints/` Markdown explorer, or a work-items-only Kanban without reading `docs/sprints/`.
@@ -154,4 +154,4 @@ PDR 012 establishes the **Teams** console view as the built-in surface for team 
 | 1.1 | 2026-12-12 | Robert Capps | Recorded Decision 2 restricting v1 tracked Done completion to `sprint.md`'s explicit `Status` column (#990). |
 | 1.2 | 2026-12-13 | Robert Capps | Recorded Decision 3 defaulting `/dashboard/teams` to active teams with Sessions-style filter pills and search, and replacing branch/sprint button lists with searchable dropdowns (#1065). |
 | 1.3 | 2026-12-14 | Robert Capps | Recorded Decision 4 reordering Kanban columns left-to-right with descriptive labels (`Planned` -> `Ready` -> `In Progress` -> `Blocked / Needs Decision` -> `Done`) and adding GitHub PR/issue and blocking decision links (#1065). |
-| 1.4 | 2026-12-15 | Robert Capps | Noted Decision 1's write-action deferral is partly superseded by WDR 003 Decision 6 (`#1070` PR 2b: repository-scoped Fix Loop badges and authenticated `POST /dashboard/actions/fix-loop-release` forms on `/dashboard/teams`). |
+| 1.4 | 2026-12-15 | Agents | Noted WDR 003 Decision 6 (`#1070` PR 2b) adds approved repository-scoped Fix Loop badges on `/dashboard/teams` and places authenticated `POST /dashboard/actions/fix-loop-release` forms beside them (agents' design). |
