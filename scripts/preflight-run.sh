@@ -32,11 +32,6 @@
 # _preflight/HEAD/RUN/ in the main checkout, or to $PREFLIGHT_REPORTS/HEAD/RUN/; the run writes
 # a .gitignore of "*" in its new run folder and content folder to keep reports out of Git.
 # PREFLIGHT_MODEL selects the Claude model, with opus as the default.
-# Before spawning workers (skipped for --verify-result), the runner checks `koinon fix-loop status`
-# for the canonical git-common-dir and item key (PREFLIGHT_FIX_LOOP_ITEM, current branch name, or
-# head-scoped detached:<head>); a confirmed paused item exits 2, while an absent CLI or unreachable
-# daemon warns to stderr and proceeds. After the run, newly evaluated lenses are recorded via
-# `koinon fix-loop record` (plus aggregate `preflight` pass on exit 0; WDR 003, Decision 6).
 # Exit status 0: every lens approves. 1: a lens rejects. 2: a lens failed, the item is paused in a
 # fix loop, or the run could not start.
 set -eu
