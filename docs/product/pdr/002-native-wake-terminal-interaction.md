@@ -323,6 +323,23 @@ sends an `unsent_input` alert to subscribed team monitors (#932). `delivery` sho
   managed cycles, and the team pane watcher. Scope is `internal/core/wake_codex.go`,
   `internal/core/codex_narrow_test.go`, `PROTOCOL.md`, `CHANGELOG.md`, and PDR 002 Decision 1.
 
+**Antigravity background-task drawer composer detection (#1058 — agents' design).**
+
+- **Status and source:** In force. No maintainer decision found; agents' design for field bug
+  #1058 (observed on Antigravity CLI 1.5.30 on Linux, recorded in
+  `docs/sprints/2026-10-12-context-handoff/evidence.md#antigravity-cli-1530-background-task-drawer-1058`,
+  where an intervening background-task drawer box between the composer and footer caused false
+  `not_idle.input_line_not_found` and `receiver_busy` failures).
+- **Design and reason:** Options considered were unconditionally skipping any trailing bordered
+  box above the footer (risking misclassifying a permission dialog or selection menu as an idle
+  composer) or skipping a trailing box only when its rows match the background-task drawer
+  pattern (`○ [HH:MM:SS] ... running`) and the footer corroborates it with `· N task(s) · /tasks`.
+  `agyComposer` implements the corroborated skip so any other or uncorroborated box remains a
+  non-composer screen while restoring Antigravity wake and managed context-cycle readiness when
+  background tasks are displayed. Scope is `internal/core/cycle_agy.go`,
+  `internal/core/wake_agy.go`, their tests, `PROTOCOL.md`, `CHANGELOG.md`, and PDR 002
+  Decision 1.
+
 **Signal-driven wake loop with 60-second idle fallback (#959 — agents' design).**
 
 - **Status and source:** No maintainer decision found. Agents' design within the 2026-12-06

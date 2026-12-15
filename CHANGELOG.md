@@ -67,7 +67,7 @@ and boxed composer detection (#1030) and Antigravity background-task drawer comp
 - Fixed Antigravity (`agy`) composer detection (`agyComposer`) to skip an intervening
   background-task drawer box between the composer and footer, preventing false
   `not_idle.input_line_not_found` / `receiver_busy` wake and context-cycle failures when
-  background tasks are displayed (#1058).
+  background tasks are displayed (PDR 002 Decision 1, #1058).
 - Reordered the dashboard **Teams** Sprint Kanban board left-to-right with descriptive labels
   (**Planned** -> **Ready** -> **In Progress** -> **Blocked / Needs Decision** -> **Done**), and
   added GitHub PR/issue links (resolved from local `origin` remote) and blocking decision-card
