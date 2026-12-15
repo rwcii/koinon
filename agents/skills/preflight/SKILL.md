@@ -37,7 +37,8 @@ project declares a Review tool pin, use a review tool built from that exact sour
 3. Give the run no forge credential. No worker or candidate test gets a credential.
 4. Find the reports and usage files in the Report folder for the head and run.
 5. Exit status 0 means that each lens approves.
-6. Any other status means that a lens rejects or failed.
+6. Any other status means that a lens rejects or failed, or the run stopped before review
+   because the fix-loop item is paused (see section 2, step 7).
 
 ## 2. Handle the findings
 

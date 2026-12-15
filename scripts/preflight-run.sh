@@ -136,8 +136,8 @@ if [ -z "$verify" ]; then
 	fl_repo=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)
 	if [ -n "${PREFLIGHT_FIX_LOOP_ITEM:-}" ]; then
 		fl_item_raw=$PREFLIGHT_FIX_LOOP_ITEM
-	elif fl_branch=$(git symbolic-ref --short HEAD 2>/dev/null) && [ -n "$fl_branch" ]; then
-		fl_item_raw=$fl_branch
+	elif fl_ref=$(git symbolic-ref -q HEAD 2>/dev/null) && [ -n "$fl_ref" ]; then
+		fl_item_raw=${fl_ref#refs/heads/}
 	else
 		fl_item_raw="detached:$head"
 	fi
@@ -645,7 +645,7 @@ fi
 mv "$out/result.tmp" "$out/result.json"
 echo "preflight-run: result $out/result.json"
 if [ -z "$verify" ] && [ "$fl_daemon_ok" = true ] && [ -n "$fl_repo" ] && [ -n "$fl_item" ]; then
-	fl_files=$(git diff --name-only "$merge_base" "$head" 2>/dev/null | awk 'length($0) > 0 && length($0) <= 256 && index($0, ",") == 0' | head -n 128 | paste -sd, - || true)
+	fl_files=$(git -c core.quotePath=false diff --name-only "$merge_base" "$head" 2>/dev/null | awk 'length($0) > 0 && length($0) <= 256 && index($0, ",") == 0' | head -n 128 | paste -sd, - || true)
 	fl_rec_warned=false
 	record_fl() {
 		if ! koinon fix-loop record --repo "$fl_repo" --item "$fl_item" --head "$head" "$@" >/dev/null 2>&1; then

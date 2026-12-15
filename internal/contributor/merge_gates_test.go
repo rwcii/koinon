@@ -1549,34 +1549,52 @@ func TestPreflightRunScript(t *testing.T) {
 			t.Fatalf("%v %s", err, out)
 		}
 	})
-	t.Run("fix-loop pause stops before workers, keeps verify-result unlocked, warns offline, and records per-lens outcomes", func(t *testing.T) {
+	t.Run("fix-loop pause stops before workers", func(t *testing.T) {
 		e := newGateEnv(t)
 		repo := gateRepositoryWithReuse(t, e, true, "on")
 		reports := t.TempDir()
-		headOut, err := exec.Command("git", "-C", repo, "rev-parse", "HEAD").CombinedOutput()
-		if err != nil {
-			t.Fatalf("rev-parse HEAD: %v %s", err, headOut)
-		}
-		head := strings.TrimSpace(string(headOut))
-
-		// 1. Confirmed paused: true stops before spawning any worker.
 		e.write(t, "fix-loop-status.json", `{"ok":true,"fix_loop":{"item":{"state":"paused","paused":true,"streak":3,"last_source":"preflight:security","blocked_heads":["1111111111111111111111111111111111111111"],"repeated_files":["file"]}}}`)
 		out, err := e.run(t, repo, "preflight-run.sh", []string{"PREFLIGHT_REPORTS=" + reports}, "--base", "base")
 		if err == nil || !strings.Contains(out, "fix-loop pause active") || e.read("workers") != "" {
 			t.Fatalf("expected pause stop with zero workers, got err=%v workers=%q out=%s", err, e.read("workers"), out)
 		}
+	})
+	t.Run("fix-loop records per-lens, aggregate, verify-result, offline, item-key, quoting, and cache reuse", func(t *testing.T) {
+		e := newGateEnv(t)
+		repo := gateRepositoryWithReuse(t, e, true, "on")
+		git := func(args ...string) string {
+			t.Helper()
+			cmd := exec.Command("git", append([]string{"-c", "user.name=synthetic", "-c", "user.email=synthetic@example.invalid",
+				"-c", "commit.gpgsign=false", "-C", repo}, args...)...)
+			cmd.Env = append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+os.DevNull)
+			out, err := cmd.CombinedOutput()
+			if err != nil {
+				t.Fatalf("git %v: %v %s", args, err, out)
+			}
+			return strings.TrimSpace(string(out))
+		}
+		if err := os.WriteFile(filepath.Join(repo, "café.txt"), []byte("utf8\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		git("add", "café.txt")
+		git("commit", "-q", "-m", "add non-ascii file")
+		git("tag", "main")
+		head := git("rev-parse", "HEAD")
 
-		// 2. Unpaused run with mixed verdicts: security rejects (High), code approves -> records reject before pass, no aggregate pass.
-		os.Remove(filepath.Join(e.fake, "fix-loop-status.json"))
-		os.Remove(filepath.Join(e.fake, "koinon-calls"))
 		e.write(t, "answer-security.json", `{"result":"Finding.\nPAIR-FINDING: High `+head+` sec-bug\n\nVERDICT: REJECT","session_id":"synthetic","usage":{"input_tokens":10,"output_tokens":2},"modelUsage":{"example-review-model":{}},"total_cost_usd":0.01}`)
 		e.write(t, "exit-security", "0")
 		e.write(t, "verdict-code", "APPROVE")
-		out, err = e.run(t, repo, "preflight-run.sh", []string{"PREFLIGHT_REPORTS=" + reports}, "--base", "base")
+		out, err := e.run(t, repo, "preflight-run.sh", []string{"PREFLIGHT_REPORTS=" + t.TempDir()}, "--base", "base")
 		if err == nil {
 			t.Fatalf("expected reject exit, got nil: %s", out)
 		}
 		calls := e.read("koinon-calls")
+		if !strings.Contains(calls, "--item main ") || strings.Contains(calls, "--item heads/main") {
+			t.Fatalf("expected branch key main even with same-name tag, got:\n%s", calls)
+		}
+		if !strings.Contains(calls, "café.txt") || strings.Contains(calls, `\303\251`) {
+			t.Fatalf("expected unquoted non-ASCII filename café.txt, got:\n%s", calls)
+		}
 		rejIdx := strings.Index(calls, "--source preflight:security --verdict reject --severity high")
 		passIdx := strings.Index(calls, "--source preflight:code --verdict pass")
 		if rejIdx < 0 || passIdx < 0 || rejIdx > passIdx {
@@ -1586,7 +1604,6 @@ func TestPreflightRunScript(t *testing.T) {
 			t.Fatalf("unexpected aggregate pass on rejected run:\n%s", calls)
 		}
 
-		// 3. Low-only reject records severity=low (non-counting) and worker error records infra_error.
 		os.Remove(filepath.Join(e.fake, "koinon-calls"))
 		e.write(t, "answer-security.json", `{"result":"Finding.\nPAIR-FINDING: Low `+head+` minor-nit\n\nVERDICT: REJECT","session_id":"synthetic","usage":{"input_tokens":10,"output_tokens":2},"modelUsage":{"example-review-model":{}},"total_cost_usd":0.01}`)
 		e.write(t, "verdict-code", "EXIT")
@@ -1600,13 +1617,12 @@ func TestPreflightRunScript(t *testing.T) {
 			t.Fatalf("expected low reject + infra_error with worker exit reason, got:\n%s", calls)
 		}
 
-		// 4. All lenses approve -> records per-lens pass AND aggregate preflight pass.
 		os.Remove(filepath.Join(e.fake, "answer-security.json"))
 		os.Remove(filepath.Join(e.fake, "exit-security"))
 		os.Remove(filepath.Join(e.fake, "koinon-calls"))
 		e.write(t, "verdict-security", "APPROVE")
 		e.write(t, "verdict-code", "APPROVE")
-		reports = t.TempDir()
+		reports := t.TempDir()
 		out, err = e.run(t, repo, "preflight-run.sh", []string{"PREFLIGHT_REPORTS=" + reports}, "--base", "base")
 		if err != nil {
 			t.Fatalf("expected approve exit 0, got err=%v out=%s", err, out)
@@ -1622,7 +1638,6 @@ func TestPreflightRunScript(t *testing.T) {
 			}
 		}
 
-		// 5. Read-only --verify-result stays unlocked even when paused: true.
 		resultPath := ""
 		for _, line := range strings.Split(out, "\n") {
 			if strings.HasPrefix(line, "preflight-run: result ") {
@@ -1641,7 +1656,6 @@ func TestPreflightRunScript(t *testing.T) {
 			t.Fatalf("expected --verify-result to skip fix-loop calls, got:\n%s", e.read("koinon-calls"))
 		}
 
-		// 6. Daemon unreachable warns to stderr and proceeds without blocking.
 		os.Remove(filepath.Join(e.fake, "fix-loop-status.json"))
 		e.write(t, "fix-loop-fail", "1")
 		out, err = e.run(t, repo, "preflight-run.sh", []string{"PREFLIGHT_REPORTS=" + reports}, "--base", "base")
@@ -1649,11 +1663,8 @@ func TestPreflightRunScript(t *testing.T) {
 			t.Fatalf("expected offline warn-and-proceed, got err=%v out=%s", err, out)
 		}
 
-		// 7. Detached HEAD uses detached:<head> by default and honors PREFLIGHT_FIX_LOOP_ITEM override.
 		os.Remove(filepath.Join(e.fake, "fix-loop-fail"))
-		if detOut, err := exec.Command("git", "-C", repo, "checkout", "-q", "--detach", head).CombinedOutput(); err != nil {
-			t.Fatalf("git checkout --detach: %v %s", err, detOut)
-		}
+		git("checkout", "-q", "--detach", head)
 		os.Remove(filepath.Join(e.fake, "koinon-calls"))
 		if out, err := e.run(t, repo, "preflight-run.sh", []string{"PREFLIGHT_REPORTS=" + reports}, "--base", "base"); err != nil {
 			t.Fatalf("detached run failed: %v %s", err, out)
@@ -1669,7 +1680,6 @@ func TestPreflightRunScript(t *testing.T) {
 			t.Fatalf("expected PREFLIGHT_FIX_LOOP_ITEM override, got:\n%s", e.read("koinon-calls"))
 		}
 
-		// 8. Reused cached reject on an amended commit (identical tree, new head) is not recorded as a new round.
 		reuseReports := t.TempDir()
 		e.write(t, "answer-security.json", `{"result":"Finding.\nPAIR-FINDING: High `+head+` sec-bug\n\nVERDICT: REJECT","session_id":"synthetic","usage":{"input_tokens":10,"output_tokens":2},"modelUsage":{"example-review-model":{}},"total_cost_usd":0.01}`)
 		e.write(t, "exit-security", "0")
@@ -1677,14 +1687,8 @@ func TestPreflightRunScript(t *testing.T) {
 		if _, err := e.run(t, repo, "preflight-run.sh", []string{"PREFLIGHT_REPORTS=" + reuseReports}, "--base", "base"); err == nil {
 			t.Fatal("expected initial reject")
 		}
-		if amendOut, err := exec.Command("git", "-c", "user.name=synthetic", "-c", "user.email=synthetic@example.invalid", "-c", "commit.gpgsign=false", "-C", repo, "commit", "--amend", "-q", "-m", "reworded same tree").CombinedOutput(); err != nil {
-			t.Fatalf("git commit --amend: %v %s", err, amendOut)
-		}
-		newHeadOut, err := exec.Command("git", "-C", repo, "rev-parse", "HEAD").CombinedOutput()
-		if err != nil {
-			t.Fatalf("rev-parse new HEAD: %v %s", err, newHeadOut)
-		}
-		newHead := strings.TrimSpace(string(newHeadOut))
+		git("commit", "--amend", "-q", "-m", "reworded same tree")
+		newHead := git("rev-parse", "HEAD")
 		if newHead == head {
 			t.Fatal("expected amended commit to have a new head SHA")
 		}
