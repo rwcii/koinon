@@ -880,7 +880,6 @@ func TestFixLoopPushAlertsDedupAndRetry(t *testing.T) {
 	h4 := strings.Repeat("4", 40)
 	h5 := strings.Repeat("5", 40)
 
-	// Round 1: no alert.
 	if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
 		Repository: repo, ItemKey: "feat/alerts", HeadSHA: h1, Source: "preflight:code", Verdict: "reject", Severity: "medium",
 	}); err != nil {
@@ -951,7 +950,6 @@ func TestFixLoopPushAlertsDedupAndRetry(t *testing.T) {
 	}
 	mu.Unlock()
 
-	// Round 3 (paused): both receive pr_fix_loop.
 	if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
 		Repository: repo, ItemKey: "feat/alerts", HeadSHA: h3, Source: "preflight:code", Verdict: "reject", Severity: "high",
 	}); err != nil {
@@ -964,7 +962,6 @@ func TestFixLoopPushAlertsDedupAndRetry(t *testing.T) {
 	}
 	mu.Unlock()
 
-	// Round 4 within the same pause episode must NOT re-alert.
 	h3b := strings.Repeat("6", 40)
 	if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
 		Repository: repo, ItemKey: "feat/alerts", HeadSHA: h3b, Source: "preflight:code", Verdict: "reject", Severity: "high",
@@ -1277,5 +1274,190 @@ func TestFixLoopPRMonitorTerminalClearGuards(t *testing.T) {
 	}
 	if termAuditCount != 1 {
 		t.Fatalf("fix-loop-terminal-clear audit count = %d, want 1", termAuditCount)
+	}
+}
+
+func TestFixLoopPendingWarnRetriedAfterPause(t *testing.T) {
+	parallelTest(t)
+	ctx := context.Background()
+	s, _ := testStore(t)
+	now := time.Date(2026, 12, 15, 1, 0, 0, 0, time.UTC)
+	s.now = func() time.Time { return now }
+	repoDir := testRepo(t)
+	coordASess := registerLaunchCohort(t, s, "claude", "coord-warn-a", 1, repoDir)[0]
+	coordBSess := registerLaunchCohort(t, s, "codex", "coord-warn-b", 1, repoDir)[0]
+	repo := coordASess.Repository
+	coordA := Key{Family: coordASess.Family, ID: coordASess.ID}
+	coordB := Key{Family: coordBSess.Family, ID: coordBSess.ID}
+	for _, c := range []Key{coordA, coordB} {
+		if _, err := s.MonitorManage(ctx, MonitorRequest{
+			Caller: c, Action: "start", Kind: "team",
+			Kinds: []string{paneAlertFixLoopWarn, paneAlertPRFixLoop},
+		}); err != nil {
+			t.Fatalf("monitor start %v: %v", c, err)
+		}
+	}
+
+	var mu sync.Mutex
+	failCoordB := true
+	delivered := map[Key][]string{}
+	s.monitor.mu.Lock()
+	s.monitor.sendFixLoopAlert = func(_ context.Context, _ time.Time, subscriber Key, body string) error {
+		mu.Lock()
+		defer mu.Unlock()
+		if subscriber == coordB && failCoordB {
+			return errors.New("simulated coordB outage")
+		}
+		delivered[subscriber] = append(delivered[subscriber], body)
+		return nil
+	}
+	s.monitor.mu.Unlock()
+
+	h1 := strings.Repeat("1", 40)
+	h2 := strings.Repeat("2", 40)
+	h3 := strings.Repeat("3", 40)
+	for _, h := range []string{h1, h2, h3} {
+		if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+			Repository: repo, ItemKey: "feat/warn-then-pause", HeadSHA: h, Source: "preflight:code", Verdict: "reject", Severity: "high",
+		}); err != nil {
+			t.Fatalf("record %s: %v", h[:8], err)
+		}
+	}
+
+	mu.Lock()
+	failCoordB = false
+	mu.Unlock()
+	s.githubMonitorStep(ctx)
+
+	mu.Lock()
+	aAlerts := append([]string(nil), delivered[coordA]...)
+	bAlerts := append([]string(nil), delivered[coordB]...)
+	mu.Unlock()
+
+	countKind := func(msgs []string, kind string) int {
+		n := 0
+		for _, m := range msgs {
+			if strings.Contains(m, "["+kind+"]") {
+				n++
+			}
+		}
+		return n
+	}
+	if countKind(aAlerts, paneAlertFixLoopWarn) != 1 || countKind(aAlerts, paneAlertPRFixLoop) != 1 {
+		t.Fatalf("coordA alerts = %v, want 1 warn and 1 pause", aAlerts)
+	}
+	if countKind(bAlerts, paneAlertFixLoopWarn) != 1 || countKind(bAlerts, paneAlertPRFixLoop) != 1 {
+		t.Fatalf("coordB alerts = %v, want 1 warn and 1 pause after recovery", bAlerts)
+	}
+	var warnStreak, pauseStreak int
+	if err := s.db.QueryRowContext(ctx, `SELECT warn_alerted_streak, pause_alerted_streak FROM fix_loop_state WHERE repository=? AND item_key=?`, repo, "feat/warn-then-pause").Scan(&warnStreak, &pauseStreak); err != nil {
+		t.Fatal(err)
+	}
+	if warnStreak == 0 || pauseStreak == 0 {
+		t.Fatalf("alerted streaks = warn:%d pause:%d, want both non-zero", warnStreak, pauseStreak)
+	}
+}
+
+func TestFixLoopPRTerminalClearRetriesUnknownBranchProtection(t *testing.T) {
+	parallelTest(t)
+	ctx := context.Background()
+	s, _ := testStore(t)
+	now := time.Date(2026, 12, 15, 1, 0, 0, 0, time.UTC)
+	s.now = func() time.Time { return now }
+	repoDir := testRepo(t)
+	coordSess := registerLaunchCohort(t, s, "claude", "coord-branch-prot", 1, repoDir)[0]
+	repo := coordSess.Repository
+	coord := Key{Family: coordSess.Family, ID: coordSess.ID}
+
+	h1 := strings.Repeat("1", 40)
+	h2 := strings.Repeat("2", 40)
+	for _, key := range []string{"pr:rwcii/koinon#77", "pr:rwcii/koinon#78"} {
+		for _, h := range []string{h1, h2} {
+			if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+				Repository: repo, ItemKey: key, HeadSHA: h, Source: "preflight:code", Verdict: "reject", Severity: "high",
+			}); err != nil {
+				t.Fatalf("seed %s: %v", key, err)
+			}
+		}
+	}
+
+	if _, err := s.MonitorManage(ctx, MonitorRequest{
+		Caller: coord, Action: "start", Kind: "pr", Repo: "rwcii/koinon", PR: 77,
+	}); err != nil {
+		t.Fatalf("monitor start #77: %v", err)
+	}
+	if _, err := s.MonitorManage(ctx, MonitorRequest{
+		Caller: coord, Action: "start", Kind: "pr", Repo: "rwcii/koinon", PR: 78,
+	}); err != nil {
+		t.Fatalf("monitor start #78: %v", err)
+	}
+
+	mergedAtRFC := s.now().Add(time.Minute).UTC().Format(time.RFC3339)
+	var mu sync.Mutex
+	branchAttempts := 0
+	s.monitor.mu.Lock()
+	s.monitor.originGitHubRepo = func(_ context.Context, _ string) string { return "rwcii/koinon" }
+	s.monitor.isGitAncestor = func(_ context.Context, _, _, _ string) bool { return true }
+	s.monitor.fetchPR = func(_ context.Context, ghRepo string, pr int) (prSnapshot, error) {
+		return readGitHubPR(ghRepo, pr, func(args ...string) ([]byte, error) {
+			if len(args) >= 2 && strings.Contains(args[1], "/pulls/") {
+				baseRef := "develop"
+				if pr == 78 {
+					baseRef = "scratch"
+				}
+				return []byte(fmt.Sprintf(`{"state":"closed","merged":true,"merged_at":%q,"head":{"sha":%q,"ref":"feat/x","repo":{"full_name":"rwcii/koinon"}},"base":{"ref":%q,"repo":{"full_name":"rwcii/koinon","default_branch":"main"}}}`, mergedAtRFC, h2, baseRef)), nil
+			}
+			if len(args) >= 2 && strings.HasSuffix(args[1], "/branches/develop") {
+				mu.Lock()
+				branchAttempts++
+				attempt := branchAttempts
+				mu.Unlock()
+				if attempt == 1 {
+					return nil, errors.New("simulated 503 on branch lookup")
+				}
+				return []byte(`{"protected":true}`), nil
+			}
+			if len(args) >= 2 && strings.HasSuffix(args[1], "/branches/scratch") {
+				return []byte(`{"protected":false}`), nil
+			}
+			return nil, errors.New("unexpected gh call")
+		})
+	}
+	s.monitor.mu.Unlock()
+
+	// First tick: #77 branch lookup fails -> stays warn and queues retry; #78 verified unprotected -> stays warn, no retry.
+	s.githubMonitorStep(ctx)
+
+	st77, err := s.FixLoopStatus(ctx, FixLoopStatusRequest{Repository: repo, ItemKey: "pr:rwcii/koinon#77"})
+	if err != nil || st77.Item == nil || st77.Item.State != FixLoopStateWarn {
+		t.Fatalf("after failed lookup #77 = %+v err=%v, want warn", st77.Item, err)
+	}
+	st78, err := s.FixLoopStatus(ctx, FixLoopStatusRequest{Repository: repo, ItemKey: "pr:rwcii/koinon#78"})
+	if err != nil || st78.Item == nil || st78.Item.State != FixLoopStateWarn {
+		t.Fatalf("after verified unprotected #78 = %+v err=%v, want warn", st78.Item, err)
+	}
+	s.monitor.mu.Lock()
+	pendingAfterTick1 := len(s.monitor.pendingPRClears)
+	s.monitor.mu.Unlock()
+	if pendingAfterTick1 != 1 {
+		t.Fatalf("pendingPRClears after tick 1 = %d, want 1 (#77 only)", pendingAfterTick1)
+	}
+
+	// Second tick: #77 lookup recovers -> clears to ok; pending queue drains.
+	s.githubMonitorStep(ctx)
+
+	st77, err = s.FixLoopStatus(ctx, FixLoopStatusRequest{Repository: repo, ItemKey: "pr:rwcii/koinon#77"})
+	if err != nil || st77.Item == nil || st77.Item.State != FixLoopStateOK {
+		t.Fatalf("after lookup recovery #77 = %+v err=%v, want ok", st77.Item, err)
+	}
+	st78, err = s.FixLoopStatus(ctx, FixLoopStatusRequest{Repository: repo, ItemKey: "pr:rwcii/koinon#78"})
+	if err != nil || st78.Item == nil || st78.Item.State != FixLoopStateWarn {
+		t.Fatalf("after tick 2 #78 = %+v err=%v, want warn", st78.Item, err)
+	}
+	s.monitor.mu.Lock()
+	pendingAfterTick2 := len(s.monitor.pendingPRClears)
+	s.monitor.mu.Unlock()
+	if pendingAfterTick2 != 0 {
+		t.Fatalf("pendingPRClears after tick 2 = %d, want 0", pendingAfterTick2)
 	}
 }

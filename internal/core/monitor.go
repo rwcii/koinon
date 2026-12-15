@@ -107,20 +107,21 @@ type prMonitorSub struct {
 }
 
 type prSnapshot struct {
-	State            string
-	Merged           bool
-	MergedAt         int64
-	HeadSHA          string
-	HeadRef          string
-	HeadRepo         string
-	BaseRef          string
-	BaseRepo         string
-	DefaultBranch    string
-	BaseProtected    bool
-	ChecksSummary    string
-	ChecksDigest     string
-	ChecksHasFailure bool
-	ChecksSettled    bool
+	State                string
+	Merged               bool
+	MergedAt             int64
+	HeadSHA              string
+	HeadRef              string
+	HeadRepo             string
+	BaseRef              string
+	BaseRepo             string
+	DefaultBranch        string
+	BaseProtected        bool
+	BaseProtectedUnknown bool
+	ChecksSummary        string
+	ChecksDigest         string
+	ChecksHasFailure     bool
+	ChecksSettled        bool
 }
 
 // teamMonitorKey identifies one session's team alert subscription in a repository.
@@ -2369,11 +2370,16 @@ func readGitHubPR(repo string, pr int, gh func(...string) ([]byte, error)) (prSn
 	}
 	if snap.State == "closed" || snap.Merged {
 		if snap.Merged && snap.BaseRef != "" && snap.BaseRef != snap.DefaultBranch {
-			if brOut, brErr := gh("api", fmt.Sprintf("repos/%s/branches/%s", repo, url.PathEscape(snap.BaseRef))); brErr == nil {
+			brOut, brErr := gh("api", fmt.Sprintf("repos/%s/branches/%s", repo, url.PathEscape(snap.BaseRef)))
+			if brErr != nil {
+				snap.BaseProtectedUnknown = true
+			} else {
 				var br struct {
 					Protected bool `json:"protected"`
 				}
-				if json.Unmarshal(brOut, &br) == nil {
+				if json.Unmarshal(brOut, &br) != nil {
+					snap.BaseProtectedUnknown = true
+				} else {
 					snap.BaseProtected = br.Protected
 				}
 			}

@@ -1177,15 +1177,27 @@ func (s *Store) dispatchFixLoopAlertsForRepo(ctx context.Context, now time.Time,
 		rows.Close()
 
 		for _, r := range activeRows {
-			alertKind := paneAlertFixLoopWarn
-			alertedStreak := r.warnAlertedStreak
-			label := "Fix-loop warning"
-			if r.state == FixLoopStatePaused {
-				alertKind = paneAlertPRFixLoop
-				alertedStreak = r.pauseAlertedStreak
-				label = "Fix-loop pause"
+			type alertSpec struct {
+				kind  string
+				label string
+				col   string
 			}
-			if alertedStreak > 0 {
+			var specs []alertSpec
+			if r.warnAlertedStreak == 0 {
+				specs = append(specs, alertSpec{
+					kind:  paneAlertFixLoopWarn,
+					label: "Fix-loop warning",
+					col:   "warn_alerted_streak",
+				})
+			}
+			if r.state == FixLoopStatePaused && r.pauseAlertedStreak == 0 {
+				specs = append(specs, alertSpec{
+					kind:  paneAlertPRFixLoop,
+					label: "Fix-loop pause",
+					col:   "pause_alerted_streak",
+				})
+			}
+			if len(specs) == 0 {
 				continue
 			}
 
@@ -1201,39 +1213,38 @@ func (s *Store) dispatchFixLoopAlertsForRepo(ctx context.Context, now time.Time,
 			}
 			age := (time.Duration(ageSec) * time.Second).String()
 			repeatedCount := len(decodeStringSlice(r.repeatedFilesJSON))
-			body := fmt.Sprintf("%s [%s] for item %q (repo %s): round %d blocked at %s (source %q); repeated_files=%d; age=%s. Inspect with fix_loop status.",
-				label, alertKind, r.itemKey, repoLabel, r.streak, shortHead, r.lastSource, repeatedCount, age)
 
-			eligibleCount := 0
-			deliveredCount := 0
-			for _, t := range targets {
-				if !kindAllowed(t.kinds, alertKind) {
-					continue
-				}
-				if !s.isActiveMonitorSubscriber(ctx, t.subscriber, t.lifetimeToken) {
-					continue
-				}
-				eligibleCount++
-				ak := fixLoopAlertKey{subscriber: t.subscriber, repo: repo, itemKey: r.itemKey, kind: alertKind}
-				s.monitor.mu.Lock()
-				alreadySent := s.monitor.fixLoopAlerted[ak] == episode
-				s.monitor.mu.Unlock()
-				if alreadySent {
+			for _, spec := range specs {
+				body := fmt.Sprintf("%s [%s] for item %q (repo %s): round %d blocked at %s (source %q); repeated_files=%d; age=%s. Inspect with fix_loop status.",
+					spec.label, spec.kind, r.itemKey, repoLabel, r.streak, shortHead, r.lastSource, repeatedCount, age)
+
+				eligibleCount := 0
+				deliveredCount := 0
+				for _, t := range targets {
+					if !kindAllowed(t.kinds, spec.kind) {
+						continue
+					}
+					if !s.isActiveMonitorSubscriber(ctx, t.subscriber, t.lifetimeToken) {
+						continue
+					}
+					eligibleCount++
+					ak := fixLoopAlertKey{subscriber: t.subscriber, repo: repo, itemKey: r.itemKey, kind: spec.kind}
+					s.monitor.mu.Lock()
+					alreadySent := s.monitor.fixLoopAlerted[ak] == episode
+					s.monitor.mu.Unlock()
+					if alreadySent {
+						deliveredCount++
+						continue
+					}
+					if err := s.emitFixLoopAlertAtomic(ctx, now, t.subscriber, t.lifetimeToken, ak, episode, body, sendFn); err != nil {
+						continue
+					}
 					deliveredCount++
-					continue
 				}
-				if err := s.emitFixLoopAlertAtomic(ctx, now, t.subscriber, t.lifetimeToken, ak, episode, body, sendFn); err != nil {
-					continue
-				}
-				deliveredCount++
-			}
 
-			if eligibleCount > 0 && deliveredCount == eligibleCount {
-				col := "warn_alerted_streak"
-				if alertKind == paneAlertPRFixLoop {
-					col = "pause_alerted_streak"
+				if eligibleCount > 0 && deliveredCount == eligibleCount {
+					s.stampFixLoopAlertedStreak(ctx, spec.col, r.streak, repo, r.itemKey, r.state, r.firstReviewAt)
 				}
-				s.stampFixLoopAlertedStreak(ctx, col, r.streak, repo, r.itemKey, r.state, r.firstReviewAt)
 			}
 		}
 	}
@@ -1283,11 +1294,25 @@ func (s *Store) retryPendingPRTerminalClears(ctx context.Context) {
 	}
 	pending := s.monitor.pendingPRClears
 	s.monitor.pendingPRClears = nil
+	fetch := s.monitor.fetchPR
 	s.monitor.mu.Unlock()
+	if fetch == nil {
+		fetch = fetchGitHubPR
+	}
 
 	var remaining []pendingPRTerminalClear
 	for _, item := range pending {
-		if !s.clearFixLoopsForPRTerminal(ctx, item.caller, item.githubRepo, item.pr, item.snap) {
+		snap := item.snap
+		if snap.BaseProtectedUnknown {
+			refetched, err := fetch(ctx, item.githubRepo, item.pr)
+			if err != nil {
+				remaining = append(remaining, item)
+				continue
+			}
+			snap = refetched
+			item.snap = refetched
+		}
+		if !s.clearFixLoopsForPRTerminal(ctx, item.caller, item.githubRepo, item.pr, snap) {
 			remaining = append(remaining, item)
 		}
 	}
@@ -1306,11 +1331,17 @@ func (s *Store) clearFixLoopsForPRTerminal(ctx context.Context, caller Key, gith
 	// base branch (e.g. develop) triggers an automatic terminal clear, and only
 	// for unpaused streaks (streak < 3). Paused items lift only via
 	// maintainer-authenticated POST /v1/maintainer/fix-loop-release.
-	trustedBase := (snap.DefaultBranch != "" && snap.BaseRef == snap.DefaultBranch) || snap.BaseProtected
-	if !snap.Merged || !trustedBase || snap.MergedAt <= 0 {
+	if !snap.Merged || snap.MergedAt <= 0 {
 		return true
 	}
 	if snap.BaseRepo != "" && !strings.EqualFold(snap.BaseRepo, githubRepo) {
+		return true
+	}
+	isDefaultBase := snap.DefaultBranch != "" && snap.BaseRef == snap.DefaultBranch
+	if !isDefaultBase && !snap.BaseProtected {
+		if snap.BaseProtectedUnknown {
+			return false
+		}
 		return true
 	}
 	headSHA := strings.ToLower(strings.TrimSpace(snap.HeadSHA))
