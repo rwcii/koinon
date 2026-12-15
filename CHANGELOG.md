@@ -6,9 +6,12 @@ into a dated release section when promoted to `main`.
 ## Unreleased
 
 - Added compact Fix Loop badges (state, round, item, source, repeated files, age) to
-  `/dashboard/attention` (up to 20 active items across repositories) and `/dashboard/teams`
-  (repository-scoped counts on team cards and repository-scoped lists on team detail), plus
-  authenticated `POST /dashboard/actions/fix-loop-release` with Origin/CSRF checks, exact
+  `/dashboard/attention` (up to 20 active items across repositories, showing the canonical
+  repository path next to each release form) and `/dashboard/teams` (repository-scoped counts
+  on team cards and read-only repository-scoped lists on team detail, where each badge links to
+  `/dashboard/attention?fix_loop_repo=...&fix_loop_key=...` so Attention includes that active
+  item even beyond the 20-item preview), plus authenticated
+  `POST /dashboard/actions/fix-loop-release` with Origin/CSRF checks, exact
   `(repository, item_key)` targeting, atomic `fix-loop-release` audit, dashboard maintainer
   attribution, and retained `blocked_heads_json` (WDR 003 Decision 6, #1043, #1070 PR 2b).
 - Added daemon fix-loop push alerts (`fix_loop_warn` at round 2, `pr_fix_loop` once per pause
