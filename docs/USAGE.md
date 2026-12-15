@@ -769,20 +769,21 @@ without a host record resolves when that predecessor expires: the successor take
 registration or renewal. **Make holder** only makes that immediate. After a daemon restart, the guard
 waits at least one guard period because earlier tool-call activity is unknown.
 
-The dashboard **Teams** page (`/dashboard/teams`, #990, #1065, PDR 012, Decisions 1–4; implementation
+The dashboard **Teams** page (`/dashboard/teams`, #990, #1065, PDR 012, Decisions 1–4; Fix Loop badges per WDR 003 Decision 6, #1070 PR 2b; implementation
 mechanics such as hiding `withdrawn` work, HTTP fault handling, listing bounds, truncation guards,
 and exact passing-word matching are agents' design) lists teams grouped by registered
 repository,
 defaulting to **Active** teams (`status=active`, with **Inactive** and **All** filter pills and a
 search box `q` matching repository label or path, latest sprint, and member name, address, role, or family), showing active sessions, waiting
-decisions, open work, and the latest tracked sprint.
-Selecting a team opens its live roster, summary tiles, horizontal chunk strip, left-to-right
+decisions, open work, repository-scoped active Fix Loop counts, and the latest tracked sprint.
+Selecting a team opens its summary tiles, repository-scoped read-only active **Fix loops** list
+(each item linking to `/dashboard/attention?fix_loop_repo=...&fix_loop_key=...` so Attention places that active item first within its 20-item preview), horizontal chunk strip, left-to-right
 5-column Kanban board (**Planned** for unmapped chunks, **Ready** for `open` and `reported`
 (`in review`) work, **In Progress** for `active` work, **Blocked / Needs Decision** for waiting
 decision cards and `blocked` work, and **Done** for `completed` work or explicitly verified chunks;
 `withdrawn` items are hidden, **Owner** reflects only the current live claim while unowned
 proposals show under **Proposed**, and cards render GitHub PR/issue links resolved from local
-`origin` plus blocking decision-card links on blocked work items referencing waiting decisions), and a read-only
+`origin` plus blocking decision-card links on blocked work items referencing waiting decisions), live roster, and a read-only
 **Sprint documents** explorer for committed Markdown files under
 `docs/sprints/` with searchable **Branch** and **Sprint** dropdowns (`develop`, `main`, any local
 branch, or `HEAD`, pinned to one commit per render). Live `work_items` attach to sprint chunks only when a single unique
@@ -1064,8 +1065,9 @@ cycle summary), run `koinon cycle-orient --as FAMILY:ID` or call MCP `context_cy
   auto-clear, and `pr_merged`/`pr_closed` are rejected on external `record` calls). Once an item
   reaches `paused` (round 3+), neither non-terminal passes nor daemon `pr_merged` clears lift the
   pause; lifting a pause requires explicit maintainer release via
-  `POST /v1/maintainer/fix-loop-release` with a maintainer token (dashboard release UI lands in
-  `#1070` PR 2b). Sibling `family:lens` and
+  `POST /v1/maintainer/fix-loop-release` with a maintainer token or from the Attention
+  Fix Loop release form in the dashboard (`POST /dashboard/actions/fix-loop-release`, `#1070` PR 2b).
+  Sibling `family:lens` and
   unrelated-source passes are recorded without clearing the streak. Same-head reruns, `low`-only
   rejects, `pending`, and `infra_error` do not increment the streak.
 

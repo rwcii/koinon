@@ -54,6 +54,8 @@ var noticeText = map[string]string{
 	"remote_secret_required":    "Set your maintainer secret on this computer before enabling remote access.",
 	"remote_audit_unavailable":  "The remote action completed, but its audit record could not be written. Check the current remote status.",
 	"participant_chosen":        "The session now holds the participant address.",
+	"fix_loop_released":         "The fix loop was released and its round count reset; blocked heads remain recorded.",
+	"fix_loop_not_found":        "Refused: no active fix-loop item matches that snapshot; it may already have been released or updated.",
 	"settings_saved":            "The session timing was saved and applies now.",
 	"context_policy_saved":      "The family's context mode and threshold were saved; no session was enabled.",
 	"context_enable_saved":      "The session's context-cycle Enable was saved.",
@@ -427,6 +429,34 @@ func (d *Daemon) dashboardActions(mux *http.ServeMux, authed func(int64, func(ht
 					return "session_not_active"
 				}
 				return "revision_changed"
+			})
+	}))
+
+	mux.HandleFunc("POST /dashboard/actions/fix-loop-release", authed(actionFormLimit, func(w http.ResponseWriter, r *http.Request, _ string) {
+		repo, repoErr := cleanFixLoopText(r.PostForm.Get("repository"), fixLoopMaxRepoBytes)
+		itemKey, keyErr := cleanFixLoopToken(r.PostForm.Get("item_key"), fixLoopMaxItemBytes)
+		reason, reasonErr := cleanFixLoopText(r.PostForm.Get("reason"), fixLoopMaxReasonBytes)
+		updatedAt, updatedOK := formInt(r, "updated_at")
+		valid := repoErr == nil && repo != "" && keyErr == nil && reasonErr == nil && updatedOK && updatedAt > 0
+		target := "fix-loop invalid"
+		if repoErr == nil && repo != "" && keyErr == nil {
+			target = repo + " " + itemKey
+		}
+		run(w, r, "fix-loop-release", target, "attention", nil, valid,
+			func(ctx context.Context) error {
+				_, err := d.store.ReleaseFixLoop(ctx, FixLoopReleaseRequest{
+					Repository:        repo,
+					ItemKey:           itemKey,
+					Reason:            reason,
+					RequireActive:     true,
+					ExpectedUpdatedAt: updatedAt,
+				})
+				return err
+			}, "fix_loop_released", func(err error) string {
+				if errors.Is(err, ErrMissing) {
+					return "fix_loop_not_found"
+				}
+				return errorCode(err)
 			})
 	}))
 

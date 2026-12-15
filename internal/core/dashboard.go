@@ -727,7 +727,7 @@ func (d *Daemon) dashboardData(r *http.Request, view string) (any, error) {
 	switch view {
 	case "attention":
 		id, _ := d.requestSession(r)
-		return d.store.attention(ctx, d.attentionBrowser(id), remoteOrigin(r))
+		return d.store.attentionWithTarget(ctx, d.attentionBrowser(id), remoteOrigin(r), q.Get("fix_loop_repo"), q.Get("fix_loop_key"))
 	case "teams":
 		return d.store.dashboardTeams(ctx, q)
 	case "sessions":
