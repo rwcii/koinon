@@ -1366,8 +1366,10 @@ func TestFixLoopPRTerminalClearRetriesUnknownBranchProtection(t *testing.T) {
 	s.now = func() time.Time { return now }
 	repoDir := testRepo(t)
 	coordSess := registerLaunchCohort(t, s, "claude", "coord-branch-prot", 1, repoDir)[0]
+	coord2Sess := registerLaunchCohort(t, s, "codex", "coord-branch-prot-2", 1, repoDir)[0]
 	repo := coordSess.Repository
 	coord := Key{Family: coordSess.Family, ID: coordSess.ID}
+	coord2 := Key{Family: coord2Sess.Family, ID: coord2Sess.ID}
 
 	h1 := strings.Repeat("1", 40)
 	h2 := strings.Repeat("2", 40)
@@ -1385,6 +1387,11 @@ func TestFixLoopPRTerminalClearRetriesUnknownBranchProtection(t *testing.T) {
 		Caller: coord, Action: "start", Kind: "pr", Repo: "rwcii/koinon", PR: 77,
 	}); err != nil {
 		t.Fatalf("monitor start #77: %v", err)
+	}
+	if _, err := s.MonitorManage(ctx, MonitorRequest{
+		Caller: coord2, Action: "start", Kind: "pr", Repo: "rwcii/koinon", PR: 77,
+	}); err != nil {
+		t.Fatalf("monitor start #77 coord2: %v", err)
 	}
 	if _, err := s.MonitorManage(ctx, MonitorRequest{
 		Caller: coord, Action: "start", Kind: "pr", Repo: "rwcii/koinon", PR: 78,
@@ -1459,6 +1466,12 @@ func TestFixLoopPRTerminalClearRetriesUnknownBranchProtection(t *testing.T) {
 	s.monitor.mu.Unlock()
 	if pendingAfterTick2 != 0 {
 		t.Fatalf("pendingPRClears after tick 2 = %d, want 0", pendingAfterTick2)
+	}
+	mu.Lock()
+	totalBranchAttempts := branchAttempts
+	mu.Unlock()
+	if totalBranchAttempts != 2 {
+		t.Fatalf("branch protection lookups across 2 ticks with 2 subscribers = %d, want 2 (coalesced per PR)", totalBranchAttempts)
 	}
 }
 

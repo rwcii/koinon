@@ -1290,6 +1290,12 @@ func gitIsAncestor(ctx context.Context, gitDir, ancestor, descendant string) boo
 func (s *Store) enqueuePendingPRTerminalClear(item pendingPRTerminalClear) {
 	s.monitor.mu.Lock()
 	defer s.monitor.mu.Unlock()
+	for i, existing := range s.monitor.pendingPRClears {
+		if strings.EqualFold(existing.githubRepo, item.githubRepo) && existing.pr == item.pr {
+			s.monitor.pendingPRClears[i].snap = item.snap
+			return
+		}
+	}
 	if len(s.monitor.pendingPRClears) >= 64 {
 		s.monitor.pendingPRClears = s.monitor.pendingPRClears[1:]
 	}
@@ -1334,10 +1340,24 @@ func (s *Store) retryPendingPRTerminalClears(ctx context.Context) {
 	}
 	if len(remaining) > 0 {
 		s.monitor.mu.Lock()
-		s.monitor.pendingPRClears = append(remaining, s.monitor.pendingPRClears...)
-		if len(s.monitor.pendingPRClears) > 64 {
-			s.monitor.pendingPRClears = s.monitor.pendingPRClears[len(s.monitor.pendingPRClears)-64:]
+		merged := make([]pendingPRTerminalClear, 0, len(remaining)+len(s.monitor.pendingPRClears))
+		seen := make(map[prTarget]struct{}, len(remaining)+len(s.monitor.pendingPRClears))
+		for _, item := range s.monitor.pendingPRClears {
+			seen[prTarget{repo: strings.ToLower(item.githubRepo), pr: item.pr}] = struct{}{}
 		}
+		for _, item := range remaining {
+			tk := prTarget{repo: strings.ToLower(item.githubRepo), pr: item.pr}
+			if _, dup := seen[tk]; dup {
+				continue
+			}
+			seen[tk] = struct{}{}
+			merged = append(merged, item)
+		}
+		merged = append(merged, s.monitor.pendingPRClears...)
+		if len(merged) > 64 {
+			merged = merged[len(merged)-64:]
+		}
+		s.monitor.pendingPRClears = merged
 		s.monitor.mu.Unlock()
 	}
 }
