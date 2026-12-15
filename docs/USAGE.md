@@ -1058,11 +1058,12 @@ cycle summary), run `koinon cycle-orient --as FAMILY:ID` or call MCP `context_cy
   (`streak < 3`), a same-source or aggregate-family `pass` (matching `last_source`, or without a
   `:` sub-lens suffix matching its family prefix or `review_passed`) on an unblocked head clears
   the streak (retaining `blocked_heads` so same-head reruns do not re-count) and records the reason
-  (and caller peer name when `--as` is present). Once an item reaches `paused` (round 3+),
-  non-terminal passes are recorded without lifting the pause; lifting a pause requires an internal
-  daemon `pr_merged` into the repository's default branch or a GitHub-protected base branch (with
-  `merged_at >= first_review_at`; unmerged closes do not auto-clear, and `pr_merged`/`pr_closed`
-  are rejected on external `record` calls) or explicit maintainer release via
+  (and caller peer name when `--as` is present). Daemon `pr_merged` auto-clears apply only to
+  unpaused streaks (`streak < 3`) merged into the repository's default branch or a
+  GitHub-protected base branch (with `merged_at >= first_review_at`; unmerged closes do not
+  auto-clear, and `pr_merged`/`pr_closed` are rejected on external `record` calls). Once an item
+  reaches `paused` (round 3+), neither non-terminal passes nor daemon `pr_merged` clears lift the
+  pause; lifting a pause requires explicit maintainer release via
   `POST /v1/maintainer/fix-loop-release` with a maintainer token (dashboard release UI lands in
   `#1070` PR 2b). Sibling `family:lens` and
   unrelated-source passes are recorded without clearing the streak. Same-head reruns, `low`-only

@@ -4511,27 +4511,27 @@ unavailable. Private diagnostics exclude raw credentials and message bodies.
   (`high`, `medium`, `unknown`, or unspecified severity) on an unblocked 40-hex head increments
   `streak`; same-head reruns, `low`-only rejects, `pending`, and `infra_error` do not increment
   `streak`. A `pass` clears an active streak (retaining `blocked_heads_json` so same-head reruns do
-  not re-count) on an internal terminal `pr_merged` clear (lifting any item including `paused`),
-  or on an unpaused item (`state != "paused"`) with an unblocked head when the source
+  not re-count) on an unpaused item (`state != "paused"`, `streak < 3`) via an internal terminal
+  `pr_merged` clear or an unblocked-head pass when the source
   matches `last_source`, or has no `:` sub-lens suffix and matches `last_source`'s aggregate family
   prefix or `review_passed` (recording the caller's peer name when a registered session is
-  supplied); non-terminal passes never clear a `paused` item (`streak >= 3`, which requires
-  maintainer-authenticated `POST /v1/maintainer/fix-loop-release` or internal `pr_merged`),
+  supplied); neither non-terminal passes nor daemon `pr_merged` clears ever lift a `paused` item
+  (`streak >= 3`, which requires maintainer-authenticated `POST /v1/maintainer/fix-loop-release`),
   `pr_closed` is reserved/rejected externally and never emitted by the daemon,
   and sibling `family:lens` passes and unrelated-source passes are recorded without clearing.
-  Daemon PR monitor terminal clears trigger only on `pr_merged` into the repository's default
+  Daemon PR monitor terminal clears trigger only on unpaused items (`streak < 3`) for `pr_merged` into the repository's default
   branch (`base.ref == base.repo.default_branch`) or a GitHub-protected base branch
   (`repos/{OWNER}/{REPO}/branches/{base.ref}` reports `protected: true`, failing closed on lookup
-  error; this is a zero-config workflow heuristic that checks GitHub's `protected` flag rather than
-  who can merge; unmerged `pr_closed` and merges into unprotected non-default branches do not
-  auto-clear, preventing close/reopen round-2 resets and throwaway-base merge bypasses). They match active `fix_loop_state` rows only in canonical local
+  error; local `origin` and GitHub `protected` are zero-config workflow heuristics for unpaused streaks;
+  unmerged `pr_closed` and merges into unprotected non-default branches do not
+  auto-clear). They match active unpaused `fix_loop_state` rows only in canonical local
   repositories whose `remote.origin.url` parses to `OWNER/REPO`, matching `pr:OWNER/REPO#N` or
   `#N` for any PR and bare `head.ref` only for same-repo PRs (`head.repo.full_name` equals
   `OWNER/REPO`, never fork or deleted-fork PRs), requiring `merged_at >= first_review_at` (so
   historical merged PRs cannot clear a newer episode) and `last_blocked_head` equal to or an
   ancestor of `head.sha` (keeping the streak when proof is unavailable), revalidating
-  `(last_blocked_head, first_review_at)` inside the write transaction, recording an atomic
-  `fix-loop-terminal-clear` audit entry, and retrying transient clear failures in memory on the
+  `state != "paused"` and `(last_blocked_head, first_review_at)` inside the same write transaction
+  as the clear and atomic `fix-loop-terminal-clear` audit entry, and retrying transient clear failures in memory on the
   30-second monitor tick (#1070). If a blocking `reject` subsequently arrives for the same
   head that just cleared the streak via a non-terminal `pass`, the streak restores to
   `prior_streak + 1` so parallel lens completion order cannot reset a rotating loop. `review_outcomes` keeps at most the latest

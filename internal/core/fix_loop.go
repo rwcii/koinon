@@ -450,6 +450,7 @@ func (s *Store) RecordReviewOutcome(ctx context.Context, req FixLoopRecordReques
 	if req.ExpectedLastBlockedHead != "" &&
 		(lastBlockedHead != req.ExpectedLastBlockedHead ||
 			(req.ExpectedFirstReviewAt > 0 && firstReviewAt != req.ExpectedFirstReviewAt) ||
+			(isTerminalPRClearSource(source) && state == FixLoopStatePaused) ||
 			(streak == 0 && state == FixLoopStateOK)) {
 		outcomes, err := loadFixLoopOutcomesTx(ctx, tx, repo, itemKey)
 		if err != nil {
@@ -465,8 +466,8 @@ func (s *Store) RecordReviewOutcome(ctx context.Context, req FixLoopRecordReques
 	repeatedFiles := decodeStringSlice(repeatedFilesJSON)
 
 	isBlocking := verdict == "reject" && severity != "low"
-	shouldClear := verdict == "pass" && (source == "pr_merged" ||
-		(state != FixLoopStatePaused && !slices.Contains(blockedHeads, head) && fixLoopSourceMatchesClear(source, lastSource)))
+	shouldClear := verdict == "pass" && state != FixLoopStatePaused && (source == "pr_merged" ||
+		(!slices.Contains(blockedHeads, head) && fixLoopSourceMatchesClear(source, lastSource)))
 
 	if shouldClear {
 		if streak > 0 || state != FixLoopStateOK {
@@ -1302,10 +1303,9 @@ func (s *Store) retryPendingPRTerminalClears(ctx context.Context) {
 
 func (s *Store) clearFixLoopsForPRTerminal(ctx context.Context, caller Key, githubRepo string, pr int, snap prSnapshot) bool {
 	// Only a PR merged into the repository's default branch or a GitHub-protected
-	// base branch (e.g. develop) triggers an automatic terminal clear. Unmerged
-	// closes and merges into unprotected non-default branches are ignored so an
-	// agent cannot bypass round-2 warnings or round-3 pauses via close/reopen or
-	// merging into a throwaway branch.
+	// base branch (e.g. develop) triggers an automatic terminal clear, and only
+	// for unpaused streaks (streak < 3). Paused items lift only via
+	// maintainer-authenticated POST /v1/maintainer/fix-loop-release.
 	trustedBase := (snap.DefaultBranch != "" && snap.BaseRef == snap.DefaultBranch) || snap.BaseProtected
 	if !snap.Merged || !trustedBase || snap.MergedAt <= 0 {
 		return true
@@ -1329,7 +1329,7 @@ func (s *Store) clearFixLoopsForPRTerminal(ctx context.Context, caller Key, gith
 		ancestorFn = gitIsAncestor
 	}
 
-	repoRows, err := s.db.QueryContext(ctx, `SELECT DISTINCT repository FROM fix_loop_state WHERE streak > 0 OR state IN ('warn','paused')`)
+	repoRows, err := s.db.QueryContext(ctx, `SELECT DISTINCT repository FROM fix_loop_state WHERE state != 'paused' AND (streak > 0 OR state = 'warn')`)
 	if err != nil {
 		return false
 	}
@@ -1360,7 +1360,7 @@ func (s *Store) clearFixLoopsForPRTerminal(ctx context.Context, caller Key, gith
 			continue
 		}
 		itemRows, err := s.db.QueryContext(ctx, `SELECT item_key, last_blocked_head, first_review_at FROM fix_loop_state
-			WHERE repository=? AND (streak > 0 OR state IN ('warn','paused'))`, repo)
+			WHERE repository=? AND state != 'paused' AND (streak > 0 OR state = 'warn')`, repo)
 		if err != nil {
 			allOK = false
 			continue

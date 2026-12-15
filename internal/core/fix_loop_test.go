@@ -1185,16 +1185,20 @@ func TestFixLoopPRMonitorTerminalClearGuards(t *testing.T) {
 	}
 	checkState(repoMatch, "feat/reused-branch", FixLoopStateWarn)
 
-	// 5. Security: unmerged pr_closed and pr_merged into an unprotected non-default base branch must NOT lift
-	// a paused item (prevents self-close/reopen and throwaway-base merge bypasses);
-	// pr_merged into a protected base branch (e.g. develop when default_branch is main) DOES lift it and writes an accepted audit entry.
+	// 5. Security: daemon pr_merged auto-clears apply only to unpaused streaks (streak < 3);
+	// paused items (streak >= 3) must NOT be lifted by pr_closed or pr_merged (even into a
+	// protected base branch or via a concurrent in-tx pr_merged call), and must write 0 accepted
+	// fix-loop-terminal-clear audit entries.
 	hPause1 := strings.Repeat("b", 40)
 	hPause2 := strings.Repeat("c", 40)
 	hPause3 := strings.Repeat("d", 40)
+	var pausedItem FixLoopItem
 	for _, h := range []string{hPause1, hPause2, hPause3} {
-		if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		var err error
+		pausedItem, err = s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
 			Repository: repoMatch, ItemKey: "pr:rwcii/koinon#55", HeadSHA: h, Source: "preflight:code", Verdict: "reject", Severity: "high",
-		}); err != nil {
+		})
+		if err != nil {
 			t.Fatalf("seed paused #55: %v", err)
 		}
 	}
@@ -1206,23 +1210,68 @@ func TestFixLoopPRMonitorTerminalClearGuards(t *testing.T) {
 	checkState(repoMatch, "pr:rwcii/koinon#55", FixLoopStatePaused)
 	s.clearFixLoopsForPRTerminal(ctx, coord, "rwcii/koinon", 55, prSnapshot{
 		State: "closed", Merged: true, MergedAt: mergedAfter, HeadSHA: hPause3, HeadRef: "feat/paused-55",
-		HeadRepo: "rwcii/koinon", BaseRef: "scratch-base", BaseRepo: "rwcii/koinon", DefaultBranch: "main", BaseProtected: false,
-	})
-	checkState(repoMatch, "pr:rwcii/koinon#55", FixLoopStatePaused)
-	// Historical PR merged before first_review_at must NOT lift a paused item even on a matching head/ancestor.
-	s.clearFixLoopsForPRTerminal(ctx, coord, "rwcii/koinon", 55, prSnapshot{
-		State: "closed", Merged: true, MergedAt: mergedBefore, HeadSHA: hPause3, HeadRef: "feat/paused-55",
 		HeadRepo: "rwcii/koinon", BaseRef: "develop", BaseRepo: "rwcii/koinon", DefaultBranch: "main", BaseProtected: true,
 	})
 	checkState(repoMatch, "pr:rwcii/koinon#55", FixLoopStatePaused)
-	s.clearFixLoopsForPRTerminal(ctx, coord, "rwcii/koinon", 55, prSnapshot{
-		State: "closed", Merged: true, MergedAt: mergedAfter, HeadSHA: hPause3, HeadRef: "feat/paused-55",
-		HeadRepo: "rwcii/koinon", BaseRef: "develop", BaseRepo: "rwcii/koinon", DefaultBranch: "main", BaseProtected: true,
-	})
-	checkState(repoMatch, "pr:rwcii/koinon#55", FixLoopStateOK)
-	var termAuditCount int
+	// Transactional race guard: even a direct in-tx pr_merged pass with matching expected fields must not lift paused.
+	if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+		Caller:                  coord,
+		Repository:              repoMatch,
+		ItemKey:                 "pr:rwcii/koinon#55",
+		HeadSHA:                 hPause3,
+		Source:                  "pr_merged",
+		Verdict:                 "pass",
+		Summary:                 "pr_merged rwcii/koinon#55 -> develop",
+		ExpectedLastBlockedHead: hPause3,
+		ExpectedFirstReviewAt:   pausedItem.FirstReviewAt,
+	}); err != nil {
+		t.Fatalf("direct pr_merged on paused #55: %v", err)
+	}
+	checkState(repoMatch, "pr:rwcii/koinon#55", FixLoopStatePaused)
+	var pausedAuditCount int
 	if err := s.db.QueryRowContext(ctx,
 		`SELECT COUNT(*) FROM audit WHERE action='fix-loop-terminal-clear' AND result='accepted' AND target LIKE '%pr:rwcii/koinon#55%'`).
+		Scan(&pausedAuditCount); err != nil {
+		t.Fatal(err)
+	}
+	if pausedAuditCount != 0 {
+		t.Fatalf("fix-loop-terminal-clear audit count for paused #55 = %d, want 0", pausedAuditCount)
+	}
+
+	// 6. Unpaused warn item (streak=2): unmerged pr_closed, unprotected non-default base, and
+	// historical merged_at < first_review_at must NOT clear; pr_merged into a protected base
+	// branch with merged_at >= first_review_at DOES clear and writes 1 accepted audit entry.
+	for _, h := range []string{hPause1, hPause2} {
+		if _, err := s.RecordReviewOutcome(ctx, FixLoopRecordRequest{
+			Repository: repoMatch, ItemKey: "pr:rwcii/koinon#56", HeadSHA: h, Source: "preflight:code", Verdict: "reject", Severity: "high",
+		}); err != nil {
+			t.Fatalf("seed warn #56: %v", err)
+		}
+	}
+	checkState(repoMatch, "pr:rwcii/koinon#56", FixLoopStateWarn)
+	s.clearFixLoopsForPRTerminal(ctx, coord, "rwcii/koinon", 56, prSnapshot{
+		State: "closed", Merged: false, HeadSHA: hPause2, HeadRef: "feat/warn-56",
+		HeadRepo: "rwcii/koinon", BaseRef: "develop", BaseRepo: "rwcii/koinon", DefaultBranch: "main", BaseProtected: true,
+	})
+	checkState(repoMatch, "pr:rwcii/koinon#56", FixLoopStateWarn)
+	s.clearFixLoopsForPRTerminal(ctx, coord, "rwcii/koinon", 56, prSnapshot{
+		State: "closed", Merged: true, MergedAt: mergedAfter, HeadSHA: hPause2, HeadRef: "feat/warn-56",
+		HeadRepo: "rwcii/koinon", BaseRef: "scratch-base", BaseRepo: "rwcii/koinon", DefaultBranch: "main", BaseProtected: false,
+	})
+	checkState(repoMatch, "pr:rwcii/koinon#56", FixLoopStateWarn)
+	s.clearFixLoopsForPRTerminal(ctx, coord, "rwcii/koinon", 56, prSnapshot{
+		State: "closed", Merged: true, MergedAt: mergedBefore, HeadSHA: hPause2, HeadRef: "feat/warn-56",
+		HeadRepo: "rwcii/koinon", BaseRef: "develop", BaseRepo: "rwcii/koinon", DefaultBranch: "main", BaseProtected: true,
+	})
+	checkState(repoMatch, "pr:rwcii/koinon#56", FixLoopStateWarn)
+	s.clearFixLoopsForPRTerminal(ctx, coord, "rwcii/koinon", 56, prSnapshot{
+		State: "closed", Merged: true, MergedAt: mergedAfter, HeadSHA: hPause2, HeadRef: "feat/warn-56",
+		HeadRepo: "rwcii/koinon", BaseRef: "develop", BaseRepo: "rwcii/koinon", DefaultBranch: "main", BaseProtected: true,
+	})
+	checkState(repoMatch, "pr:rwcii/koinon#56", FixLoopStateOK)
+	var termAuditCount int
+	if err := s.db.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM audit WHERE action='fix-loop-terminal-clear' AND result='accepted' AND target LIKE '%pr:rwcii/koinon#56%'`).
 		Scan(&termAuditCount); err != nil {
 		t.Fatal(err)
 	}

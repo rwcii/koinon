@@ -1250,6 +1250,32 @@ A cycled agent resumes with its participant address, claims and handoff.
   (`internal/core/fix_loop.go`, `internal/core/monitor.go`, `internal/core/fix_loop_test.go`,
   `PROTOCOL.md`, `docs/USAGE.md`, WDR 003 Decision 6, and PDR 002 Decision 5).
 
+**2026-12-15 Unpaused-only `pr_merged` auto-clears and maintainer-only pause release (#1070):**
+
+- **Status:** In force.
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-15 01:12:25 UTC (decision board, revision 2, `"Approved"`).
+- **Context:** Local security preflight on `#1070` PR 2a found a Medium pause bypass
+  (`origin-remote-spoof-pause-bypass`): an agent with shell access and `gh` could rewrite local
+  `remote.origin.url` to a GitHub repository it owns, merge a PR there, and lift its own round-3
+  `paused` state via `pr_merged`. Options considered were: (a) accepting `remote.origin.url` as a
+  workflow heuristic (keeping `pr_merged` pause clearing, leaving `origin` spoofing open); (b)
+  pinning `origin` per repository in daemon `settings` (blocking post-pause rewrites, adding
+  state/reset surface and keeping the `protected` heuristic); or (c) restricting daemon `pr_merged`
+  auto-clears to unpaused streaks (`streak < 3`) and keeping `paused` (`streak >= 3`) liftable only
+  via maintainer-authenticated release.
+- **Decision:** On 2026-12-15 01:12:25 UTC (decision board, revision 2), Robert Capps answered
+  `"Approved"` to:
+  > 1. Restrict daemon `pr_merged` auto-clears to unpaused items (`streak < 3`), verifying `state != paused` inside the same write transaction as the clear and accepted `fix-loop-terminal-clear` audit (`fix_loop.go`).
+  > 2. Keep `paused` (`streak >= 3`) liftable only via maintainer-authenticated `POST /v1/maintainer/fix-loop-release` (and PR 2b dashboard release).
+  > 3. Update tests, `PROTOCOL.md`, `docs/USAGE.md`, PDR 002 Decision 5, and WDR 003 Decision 6; rerun preflight and ship PR 2a.
+- **Reason and scope:** Eliminates the entire `pr_merged` pause-bypass class (`origin` spoof,
+  throwaway base, `protected` heuristic) at the root. Limits: merging a paused PR on GitHub no
+  longer auto-clears its badge (the maintainer releases it explicitly), and round-2 (`streak < 3`)
+  automatic clears still rely on local `origin`/GitHub metadata as a workflow heuristic. Scope is
+  `#1070` PR 2a (`internal/core/fix_loop.go`, `internal/core/fix_loop_test.go`, `PROTOCOL.md`,
+  `docs/USAGE.md`, `CHANGELOG.md`, WDR 003 Decision 6, and PDR 002 Decision 5).
+
 ---
 
 ## 7. Statements this record does not adopt
@@ -1320,3 +1346,4 @@ current practice. This record remains a draft.
 | 2026-12-14 | Decision 1: record Robert Capps's 2026-12-14 16:56:05 UTC `"approved"` decision (board revision 4) treating dimmed/italic-gray Grok wake-history suggestions without `Enter:send`/`Enter:queue` as empty (keeping #932's `Enter`-only / no-`Tab` rule), requiring a newly observed or more numerous matching prompt row in `wakeGrok` (multiset check with `-p -e -J` and `grokComposer`-gated retry/`C-u`, agents' design), and updating `classifyGrokPane` to use `grokComposer`, `grokRunning`, and shortcut-bar `ctrl+c:cancel` (#1030) |
 | 2026-12-15 | Decision 5: record Robert Capps's 2026-12-15 00:09:48 UTC `"approved"` decision (board revision 9) for `#1070` PR 2a: `fix_loop_warn` (round 2) and `pr_fix_loop` (once per pause episode at round 3+) push alerts with atomic `fix_loop.alerted.v1` per-subscriber deduplication, `s.begin` alert-streak stamping, and 30 s retry; and automatic PR monitor terminal clears restricted to `pr_merged` into `base.repo.default_branch` or a GitHub-protected base branch (workflow heuristic, failing closed on lookup error) with `origin`/same-repo/ancestor/in-transaction revalidation and `fix-loop-terminal-clear` audit (#1043, #1070) |
 | 2026-12-15 | Decision 5: record Robert Capps's 2026-12-15 00:46:02 UTC `"Approved"` decision (board revision 4) for `#1070` PR 2a: require parseable GitHub `merged_at >= first_review_at` (`first_review_at > 0`; conservative on same-second merges with nonzero ms) before `pr_merged` clears a fix-loop streak, and route `fix_loop_warn`/`pr_fix_loop` to active `team` subscriptions keyed to the item's canonical repository (`tk.repo`) while preserving named cross-repository member alerts (#1070) |
+| 2026-12-15 | Decision 5: record Robert Capps's 2026-12-15 01:12:25 UTC `"Approved"` decision (board revision 2) for `#1070` PR 2a: restrict daemon `pr_merged` auto-clears to unpaused streaks (`streak < 3`) with an in-transaction `state != paused` check alongside the clear and accepted `fix-loop-terminal-clear` audit, keeping `paused` (`streak >= 3`) liftable only via maintainer-authenticated release (#1070) |
