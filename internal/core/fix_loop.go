@@ -466,7 +466,7 @@ func (s *Store) RecordReviewOutcome(ctx context.Context, req FixLoopRecordReques
 
 	isBlocking := verdict == "reject" && severity != "low"
 	shouldClear := verdict == "pass" && (source == "pr_merged" ||
-		(state != FixLoopStatePaused && (source == "pr_closed" || (!slices.Contains(blockedHeads, head) && fixLoopSourceMatchesClear(source, lastSource)))))
+		(state != FixLoopStatePaused && !slices.Contains(blockedHeads, head) && fixLoopSourceMatchesClear(source, lastSource)))
 
 	if shouldClear {
 		if streak > 0 || state != FixLoopStateOK {
@@ -1307,7 +1307,7 @@ func (s *Store) clearFixLoopsForPRTerminal(ctx context.Context, caller Key, gith
 	// agent cannot bypass round-2 warnings or round-3 pauses via close/reopen or
 	// merging into a throwaway branch.
 	trustedBase := (snap.DefaultBranch != "" && snap.BaseRef == snap.DefaultBranch) || snap.BaseProtected
-	if !snap.Merged || !trustedBase {
+	if !snap.Merged || !trustedBase || snap.MergedAt <= 0 {
 		return true
 	}
 	if snap.BaseRepo != "" && !strings.EqualFold(snap.BaseRepo, githubRepo) {
@@ -1379,6 +1379,9 @@ func (s *Store) clearFixLoopsForPRTerminal(ctx context.Context, caller Key, gith
 			isPRKey := strings.EqualFold(it.itemKey, prFullKey) || it.itemKey == prShortKey
 			isBranchKey := sameRepoHead && headRefKey != "" && it.itemKey == headRefKey
 			if !isPRKey && !isBranchKey {
+				continue
+			}
+			if it.firstReviewAt <= 0 || snap.MergedAt < it.firstReviewAt {
 				continue
 			}
 			if it.lastBlockedHead == "" || (it.lastBlockedHead != headSHA && !ancestorFn(ctx, repo, it.lastBlockedHead, headSHA)) {

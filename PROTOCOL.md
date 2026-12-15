@@ -4511,13 +4511,13 @@ unavailable. Private diagnostics exclude raw credentials and message bodies.
   (`high`, `medium`, `unknown`, or unspecified severity) on an unblocked 40-hex head increments
   `streak`; same-head reruns, `low`-only rejects, `pending`, and `infra_error` do not increment
   `streak`. A `pass` clears an active streak (retaining `blocked_heads_json` so same-head reruns do
-  not re-count) on an internal terminal PR clear (`pr_merged` lifts any item including `paused`;
-  `pr_closed` clears only unpaused items `streak < 3` so an agent cannot self-close and reopen a PR
-  to bypass a round-3 pause), or on an unpaused item (`state != "paused"`) with an unblocked head when the source
+  not re-count) on an internal terminal `pr_merged` clear (lifting any item including `paused`),
+  or on an unpaused item (`state != "paused"`) with an unblocked head when the source
   matches `last_source`, or has no `:` sub-lens suffix and matches `last_source`'s aggregate family
   prefix or `review_passed` (recording the caller's peer name when a registered session is
-  supplied); non-terminal passes and `pr_closed` never clear a `paused` item (`streak >= 3`, which requires
+  supplied); non-terminal passes never clear a `paused` item (`streak >= 3`, which requires
   maintainer-authenticated `POST /v1/maintainer/fix-loop-release` or internal `pr_merged`),
+  `pr_closed` is reserved/rejected externally and never emitted by the daemon,
   and sibling `family:lens` passes and unrelated-source passes are recorded without clearing.
   Daemon PR monitor terminal clears trigger only on `pr_merged` into the repository's default
   branch (`base.ref == base.repo.default_branch`) or a GitHub-protected base branch
@@ -4527,7 +4527,8 @@ unavailable. Private diagnostics exclude raw credentials and message bodies.
   auto-clear, preventing close/reopen round-2 resets and throwaway-base merge bypasses). They match active `fix_loop_state` rows only in canonical local
   repositories whose `remote.origin.url` parses to `OWNER/REPO`, matching `pr:OWNER/REPO#N` or
   `#N` for any PR and bare `head.ref` only for same-repo PRs (`head.repo.full_name` equals
-  `OWNER/REPO`, never fork or deleted-fork PRs), requiring `last_blocked_head` equal to or an
+  `OWNER/REPO`, never fork or deleted-fork PRs), requiring `merged_at >= first_review_at` (so
+  historical merged PRs cannot clear a newer episode) and `last_blocked_head` equal to or an
   ancestor of `head.sha` (keeping the streak when proof is unavailable), revalidating
   `(last_blocked_head, first_review_at)` inside the write transaction, recording an atomic
   `fix-loop-terminal-clear` audit entry, and retrying transient clear failures in memory on the

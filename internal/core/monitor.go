@@ -109,6 +109,7 @@ type prMonitorSub struct {
 type prSnapshot struct {
 	State            string
 	Merged           bool
+	MergedAt         int64
 	HeadSHA          string
 	HeadRef          string
 	HeadRepo         string
@@ -2315,9 +2316,10 @@ func readGitHubPR(repo string, pr int, gh func(...string) ([]byte, error)) (prSn
 		return prSnapshot{}, err
 	}
 	var pull struct {
-		State  string `json:"state"`
-		Merged bool   `json:"merged"`
-		Head   struct {
+		State    string `json:"state"`
+		Merged   bool   `json:"merged"`
+		MergedAt string `json:"merged_at"`
+		Head     struct {
 			SHA  string `json:"sha"`
 			Ref  string `json:"ref"`
 			Repo *struct {
@@ -2348,9 +2350,16 @@ func readGitHubPR(repo string, pr int, gh func(...string) ([]byte, error)) (prSn
 		baseRepo = strings.TrimSpace(pull.Base.Repo.FullName)
 		defaultBranch = strings.TrimSpace(pull.Base.Repo.DefaultBranch)
 	}
+	var mergedAt int64
+	if ts := strings.TrimSpace(pull.MergedAt); ts != "" {
+		if parsed, parseErr := time.Parse(time.RFC3339, ts); parseErr == nil {
+			mergedAt = parsed.UnixMilli()
+		}
+	}
 	snap := prSnapshot{
 		State:         pull.State,
 		Merged:        pull.Merged,
+		MergedAt:      mergedAt,
 		HeadSHA:       pull.Head.SHA,
 		HeadRef:       pull.Head.Ref,
 		HeadRepo:      headRepo,
