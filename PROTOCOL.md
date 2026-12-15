@@ -3592,11 +3592,11 @@ from elsewhere. Peer message bodies appear here, escaped, and nowhere else outsi
     `GET /dashboard/remote/qr` is a PNG QR of the dashboard URL only (`ORIGIN/dashboard/`),
     404 when remote access is off.
 - **Views.** `attention` (`GET /dashboard/attention`, below), `teams` (`GET /dashboard/teams`, read-only;
-  lists labeled repository cohorts with the counts of active sessions, waiting decisions
-  and open work, and the latest sprint's name; optional `status=active|inactive|all` defaults to
+  lists labeled repository cohorts with the counts of active sessions, waiting decisions,
+  open work, and repository-scoped active `warn`/`paused` fix loops (`FixLoopCount`), and the latest sprint's name; optional `status=active|inactive|all` defaults to
   `active` (teams with active sessions) and optional `q` (at most 256 bytes) filters by repository
   label or path, latest sprint, and member name, address, role, or family, refusing unknown `status`
-  or oversized `q` with 400; `repo=REPOSITORY` opens one registered repository's team roster, summary tiles,
+  or oversized `q` with 400; `repo=REPOSITORY` opens one registered repository's team roster, repository-scoped active `FixLoops` list with release forms, summary tiles,
   horizontal chunk strip, left-to-right 5-column Kanban board — **Planned** for unmapped chunks,
   **Ready** for `open` and `reported` (`in review`) work, **In Progress** for `active` work,
   **Blocked / Needs Decision** for waiting decisions and `blocked` work, and **Done** for
@@ -3791,6 +3791,13 @@ from elsewhere. Peer message bodies appear here, escaped, and nowhere else outsi
   - `release` (`repository`, `work_id`, `revision`, `generation`, `consumer`): the work release
     of the claim's owner, with the checkpoint `Released by the maintainer from the dashboard`;
     the work event names family and name `maintainer`. Stale values get the work refusal codes.
+  - `fix-loop-release` (`repository`, `item_key`, optional `reason`, optional `view=attention|teams`):
+    releases an existing active (`warn` or `paused`) fix-loop item targeting exact
+    `(repository, item_key)` through `Store.ReleaseFixLoop` with atomic `fix-loop-release` audit,
+    dashboard maintainer origin in `resolved_by`, and retained `blocked_heads_json` (#1070 PR 2b).
+    Redirects 303 to `/dashboard/attention` (or `/dashboard/teams?repo=REPOSITORY` when
+    `view=teams` and `repository` is valid) with notice `fix_loop_released`; invalid input returns
+    `invalid_request` and a missing row returns `session_not_found`.
   - `acknowledge` (`family`, `id`, `through`) and `clear` (`family`, `id`): acknowledge any
     existing inbox, also of an expired or retired session, through a sequence or through the
     newest sequence at the request. Both only move forward and share the wake submission
@@ -4522,7 +4529,8 @@ unavailable. Private diagnostics exclude raw credentials and message bodies.
   matches `last_source`, or has no `:` sub-lens suffix and matches `last_source`'s aggregate family
   prefix or `review_passed` (recording the caller's peer name when a registered session is
   supplied); neither non-terminal passes nor daemon `pr_merged` clears ever lift a `paused` item
-  (`streak >= 3`, which requires maintainer-authenticated `POST /v1/maintainer/fix-loop-release`),
+  (`streak >= 3`, which requires maintainer-authenticated `POST /v1/maintainer/fix-loop-release` or
+  authenticated dashboard `POST /dashboard/actions/fix-loop-release`),
   `pr_closed` is reserved/rejected externally and never emitted by the daemon,
   and sibling `family:lens` passes and unrelated-source passes are recorded without clearing.
   Daemon PR monitor terminal clears trigger only on unpaused items (`streak < 3`) for `pr_merged` into the repository's default

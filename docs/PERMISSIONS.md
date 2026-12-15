@@ -288,7 +288,8 @@ They leave out `install`, `uninstall`,
 `upgrade`, `serve`, `setup`, `maintainer`, `dashboard` (it gives a login), `context set`,
 `enable`, `disable`, `threshold`, `sessions`, `participant holder`, and `fix-loop` (PDR 003,
 Decision 4: agents inspect fix-loop state through the read-only `fix_loop` MCP tool, and
-explicit release is maintainer-authenticated via `POST /v1/maintainer/fix-loop-release`).
+explicit release is maintainer-authenticated via `POST /v1/maintainer/fix-loop-release` or
+the authenticated dashboard `POST /dashboard/actions/fix-loop-release`).
 The offered Bash rules match only `context show` among the `context` subcommands.
 For per-model thresholds (#912, PDR 006 Decision 1), Claude can also use the
 `context_model_threshold` tool under the server rule.

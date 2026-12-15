@@ -1379,7 +1379,8 @@ func (s *Store) clearFixLoopsForPRTerminal(ctx context.Context, caller Key, gith
 	// Only a PR merged into the repository's default branch or a GitHub-protected
 	// base branch (e.g. develop) triggers an automatic terminal clear, and only
 	// for unpaused streaks (streak < 3). Paused items lift only via
-	// maintainer-authenticated POST /v1/maintainer/fix-loop-release.
+	// maintainer-authenticated POST /v1/maintainer/fix-loop-release or
+	// authenticated dashboard POST /dashboard/actions/fix-loop-release.
 	if !snap.Merged || snap.MergedAt <= 0 {
 		return true
 	}
