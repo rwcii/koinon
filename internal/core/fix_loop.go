@@ -69,10 +69,12 @@ type FixLoopStatusRequest struct {
 
 // FixLoopReleaseRequest explicitly clears/releases a fix-loop streak after review or maintainer resolution.
 type FixLoopReleaseRequest struct {
-	Caller     Key    `json:"caller"`
-	Repository string `json:"repository"`
-	ItemKey    string `json:"item_key"`
-	Reason     string `json:"reason"`
+	Caller            Key    `json:"caller"`
+	Repository        string `json:"repository"`
+	ItemKey           string `json:"item_key"`
+	Reason            string `json:"reason"`
+	RequireActive     bool   `json:"-"`
+	ExpectedUpdatedAt int64  `json:"-"`
 }
 
 // FixLoopOutcome is one recorded review outcome row.
@@ -122,6 +124,7 @@ type FixLoopBadge struct {
 	LastSummary   string
 	RepeatedFiles string
 	Age           string
+	UpdatedAt     int64
 }
 
 // FixLoopStatusResult is returned by FixLoopStatus.
@@ -740,7 +743,7 @@ func (s *Store) ReleaseFixLoop(ctx context.Context, req FixLoopReleaseRequest) (
 		actor, _ = lookupFixLoopActorTx(ctx, tx, req.Caller)
 	}
 
-	res, err := tx.ExecContext(ctx, `UPDATE fix_loop_state SET
+	query := `UPDATE fix_loop_state SET
 		streak=0,
 		last_blocked_head='',
 		repeated_files_json='[]',
@@ -754,9 +757,16 @@ func (s *Store) ReleaseFixLoop(ctx context.Context, req FixLoopReleaseRequest) (
 		resolved_by=?,
 		resolved_reason=?,
 		resolved_at=?
-		WHERE repository=? AND item_key=?`,
-		nowMs, actor, reason, nowMs, repo, itemKey,
-	)
+		WHERE repository=? AND item_key=?`
+	args := []any{nowMs, actor, reason, nowMs, repo, itemKey}
+	if req.RequireActive {
+		query += ` AND state IN ('warn','paused')`
+	}
+	if req.ExpectedUpdatedAt > 0 {
+		query += ` AND updated_at=?`
+		args = append(args, req.ExpectedUpdatedAt)
+	}
+	res, err := tx.ExecContext(ctx, query, args...)
 	if err != nil {
 		return FixLoopItem{}, tx.fail(err)
 	}
@@ -1502,25 +1512,25 @@ func activeFixLoopsTx(ctx context.Context, tx *sql.Tx, nowMs int64, repo string,
 	switch {
 	case repo != "" && limit > 0:
 		rows, err = tx.QueryContext(ctx, `SELECT
-			repository, item_key, state, streak, last_source, last_summary, repeated_files_json, first_review_at
+			repository, item_key, state, streak, last_source, last_summary, repeated_files_json, first_review_at, updated_at
 			FROM fix_loop_state
 			WHERE repository=? AND state IN ('warn','paused')
 			ORDER BY streak DESC, updated_at DESC LIMIT ?`, repo, limit)
 	case repo != "":
 		rows, err = tx.QueryContext(ctx, `SELECT
-			repository, item_key, state, streak, last_source, last_summary, repeated_files_json, first_review_at
+			repository, item_key, state, streak, last_source, last_summary, repeated_files_json, first_review_at, updated_at
 			FROM fix_loop_state
 			WHERE repository=? AND state IN ('warn','paused')
 			ORDER BY streak DESC, updated_at DESC`, repo)
 	case limit > 0:
 		rows, err = tx.QueryContext(ctx, `SELECT
-			repository, item_key, state, streak, last_source, last_summary, repeated_files_json, first_review_at
+			repository, item_key, state, streak, last_source, last_summary, repeated_files_json, first_review_at, updated_at
 			FROM fix_loop_state
 			WHERE state IN ('warn','paused')
 			ORDER BY streak DESC, updated_at DESC LIMIT ?`, limit)
 	default:
 		rows, err = tx.QueryContext(ctx, `SELECT
-			repository, item_key, state, streak, last_source, last_summary, repeated_files_json, first_review_at
+			repository, item_key, state, streak, last_source, last_summary, repeated_files_json, first_review_at, updated_at
 			FROM fix_loop_state
 			WHERE state IN ('warn','paused')
 			ORDER BY streak DESC, updated_at DESC`)
@@ -1535,9 +1545,9 @@ func activeFixLoopsTx(ctx context.Context, tx *sql.Tx, nowMs int64, repo string,
 		var (
 			r, itemKey, state, lastSource, lastSummary, repeatedJSON string
 			streak                                                   int
-			firstReviewAt                                            int64
+			firstReviewAt, updatedAt                                 int64
 		)
-		if err := rows.Scan(&r, &itemKey, &state, &streak, &lastSource, &lastSummary, &repeatedJSON, &firstReviewAt); err != nil {
+		if err := rows.Scan(&r, &itemKey, &state, &streak, &lastSource, &lastSummary, &repeatedJSON, &firstReviewAt, &updatedAt); err != nil {
 			return nil, err
 		}
 		repeated := decodeStringSlice(repeatedJSON)
@@ -1566,6 +1576,7 @@ func activeFixLoopsTx(ctx context.Context, tx *sql.Tx, nowMs int64, repo string,
 			LastSummary:   lastSummary,
 			RepeatedFiles: repText,
 			Age:           ageText,
+			UpdatedAt:     updatedAt,
 		})
 	}
 	if err := rows.Err(); err != nil {

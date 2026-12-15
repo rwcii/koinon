@@ -462,7 +462,9 @@ source, real proxy, platform, and physical-device evidence.
 
 The remote landing page is **Attention**: pending maintainer decisions and their
 oldest age, unread maintainer direct messages and canonical room posts, cached
-agent problems, a handoff cycle that waits on text in a session's input box, and recent
+agent problems, a handoff cycle that waits on text in a session's input box, up to 20 active
+`warn`/`paused` fix loops across repositories with authenticated release forms
+(`POST /dashboard/actions/fix-loop-release`), and recent
 action receipts. Unknown activity is labeled. Counts
 and source links come from one SQLite snapshot; the receipts are this origin's
 unexpired ones. **Mark displayed snapshot read on this browser** advances only this

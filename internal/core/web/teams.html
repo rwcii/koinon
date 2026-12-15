@@ -22,7 +22,7 @@
 <div class="team-card-head">
 <h3><a href="{{.Href}}">{{.Label}}</a></h3>
 <span class="tag">{{.ActiveSessions}} active</span>
-{{if .FixLoopCount}}<span class="tag">{{.FixLoopCount}} fix loop</span>{{end}}
+{{if .FixLoopCount}}<span class="tag">{{.FixLoopCount}} fix {{if eq .FixLoopCount 1}}loop{{else}}loops{{end}}</span>{{end}}
 </div>
 <p><small><code>{{.Repository}}</code></small></p>
 <dl class="team-meta">
@@ -88,7 +88,7 @@
 <h3>Fix loops ({{len .FixLoops}})</h3>
 {{range .FixLoops}}
 <p><span class="tag">{{.State}} · round {{.Streak}}</span> <code>{{.ItemKey}}</code> <small>{{.LastSource}}{{if .RepeatedFiles}} · repeated: {{.RepeatedFiles}}{{end}} · age {{.Age}}</small></p>
-<form method="post" action="/dashboard/actions/fix-loop-release"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="repository" value="{{.Repository}}"><input type="hidden" name="item_key" value="{{.ItemKey}}"><input type="hidden" name="view" value="teams"><input type="text" name="reason" maxlength="512" placeholder="Optional release reason"> <button type="submit">Release {{.ItemKey}}</button></form>
+<form method="post" action="/dashboard/actions/fix-loop-release"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="repository" value="{{.Repository}}"><input type="hidden" name="item_key" value="{{.ItemKey}}"><input type="hidden" name="updated_at" value="{{.UpdatedAt}}"><input type="hidden" name="view" value="teams"><input type="text" name="reason" maxlength="512" placeholder="Optional release reason"> <button type="submit">Release {{.ItemKey}}</button></form>
 {{end}}
 </section>
 {{end}}

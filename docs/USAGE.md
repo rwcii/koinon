@@ -775,8 +775,9 @@ and exact passing-word matching are agents' design) lists teams grouped by regis
 repository,
 defaulting to **Active** teams (`status=active`, with **Inactive** and **All** filter pills and a
 search box `q` matching repository label or path, latest sprint, and member name, address, role, or family), showing active sessions, waiting
-decisions, open work, and the latest tracked sprint.
-Selecting a team opens its live roster, summary tiles, horizontal chunk strip, left-to-right
+decisions, open work, repository-scoped active Fix Loop counts, and the latest tracked sprint.
+Selecting a team opens its live roster, repository-scoped active **Fix loops** list with
+authenticated release forms (`POST /dashboard/actions/fix-loop-release`), summary tiles, horizontal chunk strip, left-to-right
 5-column Kanban board (**Planned** for unmapped chunks, **Ready** for `open` and `reported`
 (`in review`) work, **In Progress** for `active` work, **Blocked / Needs Decision** for waiting
 decision cards and `blocked` work, and **Done** for `completed` work or explicitly verified chunks;

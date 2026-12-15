@@ -261,11 +261,6 @@ func (s *Store) dashboardTeams(ctx context.Context, q url.Values) (teamsData, er
 			repoSet[r] = struct{}{}
 		}
 	}
-	for r := range fixLoopsByRepo {
-		if r != "" {
-			repoSet[r] = struct{}{}
-		}
-	}
 
 	selectedRepo := strings.TrimSpace(q.Get("repo"))
 	if selectedRepo != "" {

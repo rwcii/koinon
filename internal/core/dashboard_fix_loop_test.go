@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -86,7 +87,7 @@ func TestDashboardFixLoopBadgesAndRelease(t *testing.T) {
 	if teams.status != http.StatusOK {
 		t.Fatalf("GET /dashboard/teams status = %d, want 200", teams.status)
 	}
-	if !strings.Contains(teams.body, "2 fix loop") || !strings.Contains(teams.body, "1 fix loop") {
+	if !strings.Contains(teams.body, "2 fix loops") || !strings.Contains(teams.body, "1 fix loop") {
 		t.Fatalf("GET /dashboard/teams missing per-repo fix loop counts")
 	}
 
@@ -106,10 +107,17 @@ func TestDashboardFixLoopBadgesAndRelease(t *testing.T) {
 		t.Fatalf("GET /dashboard/teams repoB did not scope fix loops to repoB")
 	}
 
+	beforeA, err := d.store.FixLoopStatus(ctx, FixLoopStatusRequest{Repository: repoA, ItemKey: "feat/shared-key"})
+	if err != nil || beforeA.Item == nil || beforeA.Item.UpdatedAt <= 0 {
+		t.Fatalf("beforeA status = %+v err=%v", beforeA, err)
+	}
+	updatedAtStr := strconv.FormatInt(beforeA.Item.UpdatedAt, 10)
+
 	unauth := dashboardDo(t, d, "POST", "/dashboard/actions/fix-loop-release", "", client.sameOrigin, url.Values{
 		"csrf":       {client.csrf},
 		"repository": {repoA},
 		"item_key":   {"feat/shared-key"},
+		"updated_at": {updatedAtStr},
 	})
 	if unauth.status != http.StatusUnauthorized {
 		t.Fatalf("unauthenticated POST status = %d, want 401", unauth.status)
@@ -121,6 +129,7 @@ func TestDashboardFixLoopBadgesAndRelease(t *testing.T) {
 		"csrf":       {client.csrf},
 		"repository": {repoA},
 		"item_key":   {"feat/shared-key"},
+		"updated_at": {updatedAtStr},
 	})
 	if badOrigin.status != http.StatusForbidden {
 		t.Fatalf("cross-origin POST status = %d, want 403", badOrigin.status)
@@ -130,6 +139,7 @@ func TestDashboardFixLoopBadgesAndRelease(t *testing.T) {
 		"csrf":       {"wrong-token"},
 		"repository": {repoA},
 		"item_key":   {"feat/shared-key"},
+		"updated_at": {updatedAtStr},
 	})
 	if badCSRF.status != http.StatusForbidden {
 		t.Fatalf("bad CSRF POST status = %d, want 403", badCSRF.status)
@@ -138,14 +148,24 @@ func TestDashboardFixLoopBadgesAndRelease(t *testing.T) {
 	if code := client.do("fix-loop-release", url.Values{
 		"repository": {repoA + "\nforged"},
 		"item_key":   {"feat/shared-key"},
+		"updated_at": {updatedAtStr},
 	}); code != "invalid_request" {
 		t.Fatalf("invalid repository notice = %q, want invalid_request", code)
+	}
+
+	if code := client.do("fix-loop-release", url.Values{
+		"repository": {repoA},
+		"item_key":   {"feat/shared-key"},
+		"updated_at": {strconv.FormatInt(beforeA.Item.UpdatedAt-1, 10)},
+	}); code != "fix_loop_not_found" {
+		t.Fatalf("stale updated_at notice = %q, want fix_loop_not_found", code)
 	}
 
 	form := url.Values{
 		"csrf":       {client.csrf},
 		"repository": {repoA},
 		"item_key":   {"feat/shared-key"},
+		"updated_at": {updatedAtStr},
 		"view":       {"teams"},
 		"reason":     {"maintainer cleared repoA"},
 	}
@@ -191,5 +211,26 @@ func TestDashboardFixLoopBadgesAndRelease(t *testing.T) {
 	}
 	if !strings.Contains(auditTarget, repoA+" feat/shared-key") {
 		t.Fatalf("accepted fix-loop-release audit target = %q, want substring %q", auditTarget, repoA+" feat/shared-key")
+	}
+
+	if code := client.do("fix-loop-release", url.Values{
+		"repository": {repoA},
+		"item_key":   {"feat/shared-key"},
+		"updated_at": {strconv.FormatInt(stA.Item.UpdatedAt, 10)},
+		"reason":     {"second release on ok row"},
+	}); code != "fix_loop_not_found" {
+		t.Fatalf("re-release ok row notice = %q, want fix_loop_not_found", code)
+	}
+	afterReRelease, err := d.store.FixLoopStatus(ctx, FixLoopStatusRequest{Repository: repoA, ItemKey: "feat/shared-key"})
+	if err != nil || afterReRelease.Item == nil || afterReRelease.Item.ResolvedReason != "maintainer cleared repoA" {
+		t.Fatalf("re-release overwrote resolved_reason: %+v err=%v", afterReRelease.Item, err)
+	}
+	var acceptedCount int
+	if err := d.store.db.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM audit WHERE action='fix-loop-release' AND result='accepted'`).Scan(&acceptedCount); err != nil {
+		t.Fatal(err)
+	}
+	if acceptedCount != 1 {
+		t.Fatalf("accepted fix-loop-release audit count after refused ok re-release = %d, want 1", acceptedCount)
 	}
 }
