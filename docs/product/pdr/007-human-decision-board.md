@@ -3,7 +3,7 @@ pdr: "007"
 title: "Human Decision Board"
 status: draft
 created: "2026-10-12"
-updated: "2026-12-12"
+updated: "2026-12-14"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -52,8 +52,9 @@ is agent-written and the requester's original words were not located.
 4. Decision 3: Command code blocks hold printable ASCII only
 5. Decision 4: Each recipient reads the verdict record once
 6. Decision 5: A card that changes an earlier decision says so, and names its review
-7. Conclusion
-8. Document History
+7. Decision 6: Compact replies on `decision_close` and `decision_edit`, opt-in `summary` on `decision_get` (#1041, #1050)
+8. Conclusion
+9. Document History
 
 ---
 
@@ -135,7 +136,9 @@ over 1500 characters). The 2500/3000-character ceilings stay for rare exceptions
 targets to fill (#1048). A note refuses nothing and changes
 no state; the author corrects the card with `decision_edit` (CARD-FORM-AT-WRITE-635, #635).
 A `decision` or `task` card that leaves its recipients out and has none also gets a form note;
-Decision 4 holds that note (#805).
+Decision 4 holds that note (#805). An `fyi` card that carries non-empty `commands` or a
+non-blank `recommendation` also gets an advisory form note warning that `fyi` does not enter
+the waiting decision queue (#1062).
 
 **Provenance:** Requested in #206 (issue body, requirements 1, 2, 5, 6, 8, 10, 11, 12 and
 the settled point on rows); a request record. Agent withdrawal: requested in #504 (issue body,
@@ -180,7 +183,9 @@ has nothing to say. Card form at the write:
   characters and a recommendation under 3114. A note does not refuse, under "remove all limit
   text" (#487), so an agent can leave a note unanswered. Scope: the text form notes are for
   `decision` items; tasks and fyi items get none. The recipients note on `decision` and `task`
-  cards is in Decision 4 (#805). It is the agents' design, not part of this decision.
+  cards is in Decision 4 (#805); it is the agents' design, not part of this decision. The
+  advisory `fyi` note for non-empty `commands` or `recommendation` is a separate 2026-12-13
+  maintainer decision recorded below (#1062).
 - **Review when:** agents leave notes unanswered and cards drift again.
 
 Card density and soft-target advisory notes (#1048, PR 1 of the two-PR approval):
@@ -205,6 +210,24 @@ Card density and soft-target advisory notes (#1048, PR 1 of the two-PR approval)
   target lengths (>1200 context / >1500 recommendation).").
 - **Reason and scope:** Guides agents toward short, active ASD-STE100 bullets at write time
   without blocking legitimate complex cards. Applies to `decision` cards in `CardFormNotes`.
+
+Advisory `fyi` guardrail note and `kind` clarity (#1062):
+- **Decided by:** Robert Capps, 2026-12-13 07:20:31 UTC, on the decision board (revision 1,
+  `"approved"`, with no note; the same board approval covers both this entry and PDR 005
+  Decision 5).
+- **Context:** Field report relayed by an Antigravity session of another project in #1062 (2026-12-13): an agent filed a
+  refused-action blocker as `kind: "fyi"` with `commands` and a `recommendation`; because `fyi`
+  cards skip the waiting decision queue, the blocker went unseen. The other option listed on the
+  card was: "Reject `fyi` cards with commands/recommendation as hard errors: breaks existing
+  callers; advisory `form_notes` matches Koinon's card-form pattern."
+- **Decision:** The recommendation that Robert approved (revision 1) says:
+  > Build and merge #1062 as one small PR (`fix/1062-decision-kind-clarity` -> `develop`):
+  > 1. Add an advisory `form_notes` warning when `kind == "fyi"` carries non-empty `commands` or `recommendation` (`internal/core/decision_form.go`, `decision_routes.go`, tests).
+  > 2. Clarify `kind` (`decision` vs `task` vs `fyi`) in `decision_create` schema (`internal/mcp/decision_tools.go`), `internal/mcp/server.go`, `internal/setup/guide.go` (core, `--section decisions`, `--agent agy --section family`), `agents/skills/card/SKILL.md`, and `agents/skills/coordinate/SKILL.md`.
+  > 3. State explicitly in the guide and AGY family section never to ask the maintainer plain-text chat questions (including yes/no or scheduling questions); always file a `decision` or `task` card.
+- **Reason and scope:** Prevents blockers from disappearing into `fyi` without refusing any
+  card; applies to `fyi` creates and edits carrying non-empty `commands` or a non-blank
+  `recommendation`, and clarifies `kind` across the schema, CLI usage, guide, and skills.
 
 Fix loop and On track:
 - **Decided by:** Robert Capps, 2026-11-09, on the decision board, "approved", with no note.
@@ -609,6 +632,43 @@ make that reversal visible, and the review field shows whether anyone read the c
 
 ---
 
+## 7. Decision 6: Compact replies on `decision_close` and `decision_edit`, opt-in `summary` on `decision_get` (#1041, #1050)
+
+### Decision
+
+`decision_close` (including retries) and `decision_edit` return compact summary replies by default
+(omitting full Markdown card bodies, `prior` cards, and verdict snapshots; callers that need the
+full card read it with `decision_get`). `decision_get` keeps returning the full card by default
+and adds optional `summary: true` (MCP and CLI `koinon decision get --summary`) to omit full
+Markdown bodies, `prior` cards, and verdict snapshots while keeping `record.instruction`.
+
+- **Status:** In force.
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-14 05:36:52 UTC (decision board, revision 3, `"Approved"`).
+- **Context:** Issues `#1041` and `#1050` reported that `decision_close`, `decision_edit`, and
+  `decision_get` returned full card bodies, verdict snapshots, and `prior` cards (~20 KB per
+  call), spending agent context windows on fields callers already held. The options were returning
+  compact summaries by default on `decision_close` and `decision_edit` while keeping `decision_get`
+  full by default with opt-in `summary: true`, or making `decision_close` and `decision_edit`
+  opt-in summary too (leaving existing callers paying ~20 KB per write).
+- **Decision:** Robert Capps answered `"Approved"` (revision 3) to:
+  > 1. Return compact summary replies from `decision_close` and `decision_edit` (callers read the full card with `decision_get`).
+  > 2. Add optional `summary: true` to `decision_get` and `--summary` to `koinon decision get` (omits markdown bodies, prior cards, and verdict snapshots while keeping the record instruction).
+  > 3. Clarify `koinon decision get` CLI usage when `--reference` is omitted or passed positionally.
+- **Reason and scope:** Stops `decision_close` and `decision_edit` from spending ~20 KB of agent
+  context per write without changing `decision_get`'s default full-card read contract. Scope is
+  the daemon decision routes, MCP `decision_close`/`decision_edit`/`decision_get` tools, and
+  `koinon decision get` CLI (`#1041`, `#1050`).
+
+### Alternatives Considered
+
+| Alternative | Description | Why Rejected |
+| ----------- | ----------- | ------------ |
+| Opt-in summary on `decision_close` and `decision_edit` | Keep returning full ~20 KB items by default on close and edit unless callers pass `summary: true` | Leaves existing agent write calls spending ~20 KB of context on card text they just wrote or closed |
+| Compact summary by default on `decision_get` | Omit full card bodies on `decision_get` unless callers ask for full text | Breaks callers whose purpose in calling `decision_get` is reading the full card text and verdict snapshot |
+
+---
+
 ## Conclusion
 
 #206 asks for one board in the dashboard where agents write items, only the human records
@@ -652,3 +712,5 @@ blocks, which the maintainer copies into a terminal, hold printable ASCII only. 
 | 2026-12-08 | Decision 5: the review-write refusals and the dashboard review check are agents' design. A later session of the author's participant is that author |
 | 2026-12-12 | Decision 1: record Robert Capps's 2026-12-12 terminal direction and board approval keeping the 2500/3000-character ceilings while adding non-refusing advisory `form_notes` for soft targets (1200/1500) and dense blocks (>300 characters) (#1048) |
 | 2026-12-12 | Decision 1: record Robert Capps's 2026-12-12 17:42:41 UTC and 19:05:06 UTC `"approved"` decisions (with no note) for dashboard decision-card and read-only lookup `<details>` progressive disclosure (`Earlier approved recommendations` collapsible and open by default above `Recommendation`; `Context`, `Agent text`, `Withdrawals`, and `Recipients` collapsed below `Commands`, with unresolved recipients open by default) and `app.js` open/closed state persistence across live refreshes (#1048) |
+| 2026-12-13 | Decision 1: record Robert Capps's 2026-12-13 07:20:31 UTC `"approved"` decision (board revision 1, with no note) adding the advisory `fyi` `form_notes` warning (`CardFYINote`) for non-empty `commands` or `recommendation` and clarifying `kind` across schema, CLI usage, guide, and skills (#1062) |
+| 2026-12-14 | Decision 6: record Robert Capps's 2026-12-14 05:36:52 UTC `"Approved"` decision (board revision 3) making `decision_close` and `decision_edit` return compact summaries by default, adding opt-in `summary` / `--summary` to `decision_get` (preserving `record.instruction`), and clarifying `koinon decision get` CLI usage (#1041, #1050) |

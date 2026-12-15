@@ -51,8 +51,14 @@ func (d *Daemon) decisionRoutes(mux *http.ServeMux) {
 			return
 		}
 		d.store.ToolCall(request.Caller)
-		result.FormNotes = cardRecipientNotes(CardFormNotes(deref(request.Kind), deref(request.Context), deref(request.Recommendation)),
-			deref(request.Kind), request.Recipients == nil, len(result.Recipients))
+		commands := 0
+		if request.Commands != nil {
+			commands = len(*request.Commands)
+		}
+		result.FormNotes = cardFYINotes(
+			cardRecipientNotes(CardFormNotes(deref(request.Kind), deref(request.Context), deref(request.Recommendation)),
+				deref(request.Kind), request.Recipients == nil, len(result.Recipients)),
+			deref(request.Kind), deref(request.Recommendation), commands)
 		respond(w, 200, map[string]any{"ok": true, "result": result})
 	})
 	mux.HandleFunc("POST /v1/decisions/edit", func(w http.ResponseWriter, r *http.Request) {
@@ -76,9 +82,11 @@ func (d *Daemon) decisionRoutes(mux *http.ServeMux) {
 			return
 		}
 		d.store.ToolCall(request.Caller)
-		item.FormNotes = cardRecipientNotes(CardFormNotes(item.Kind, item.Context, item.Recommendation),
-			item.Kind, request.Recipients == nil, len(item.Recipients))
-		respond(w, 200, map[string]any{"ok": true, "result": item})
+		item.FormNotes = cardFYINotes(
+			cardRecipientNotes(CardFormNotes(item.Kind, item.Context, item.Recommendation),
+				item.Kind, request.Recipients == nil, len(item.Recipients)),
+			item.Kind, item.Recommendation, len(item.Commands))
+		respond(w, 200, map[string]any{"ok": true, "result": item.EditedSummary()})
 	})
 	mux.HandleFunc("POST /v1/decisions/list", func(w http.ResponseWriter, r *http.Request) {
 		var request struct {
@@ -122,6 +130,7 @@ func (d *Daemon) decisionRoutes(mux *http.ServeMux) {
 			Reference string `json:"reference"`
 			Computer  string `json:"computer"`
 			Pair      string `json:"pair"`
+			Summary   bool   `json:"summary"`
 		}
 		if err := decode(w, r, &request); err != nil {
 			failure(w, err)
@@ -141,6 +150,10 @@ func (d *Daemon) decisionRoutes(mux *http.ServeMux) {
 		}
 		if computer != "" || request.Pair != "" {
 			item, err := d.RemoteDecisionGet(r.Context(), request.Caller, computer, request.Pair, reference)
+			if err == nil && request.Summary {
+				d.remoteRespond(w, request.Caller, RemoteItemSummary{DecisionItemSummary: item.Summarized(), Origin: item.Origin}, nil)
+				return
+			}
 			d.remoteRespond(w, request.Caller, item, err)
 			return
 		}
@@ -150,6 +163,10 @@ func (d *Daemon) decisionRoutes(mux *http.ServeMux) {
 			return
 		}
 		d.store.ToolCall(request.Caller)
+		if request.Summary {
+			respond(w, 200, map[string]any{"ok": true, "result": item.Summarized()})
+			return
+		}
 		respond(w, 200, map[string]any{"ok": true, "result": item})
 	})
 	// One page of the board's export (#589).
@@ -270,7 +287,7 @@ func (d *Daemon) decisionRoutes(mux *http.ServeMux) {
 			return
 		}
 		d.store.ToolCall(request.Caller)
-		respond(w, 200, map[string]any{"ok": true, "result": item})
+		respond(w, 200, map[string]any{"ok": true, "result": item.ClosedSummary()})
 	})
 	mux.HandleFunc("POST /v1/decisions/withdraw", func(w http.ResponseWriter, r *http.Request) {
 		var request struct {

@@ -20,7 +20,9 @@ Read the private, ignored team manifest for the members, their panes and their a
 
 The coordinator assigns work, relays the maintainer's verdicts, writes and checks decision
 cards, and manages peer permission prompts (answering prompts for approved work and rejecting
-unauthorized ones). The pair builds, tests, reviews,
+unauthorized ones). Put every question or request for the maintainer on the decision board at
+once and continue work that does not wait. Do not ask in plain chat text (even yes/no or
+scheduling); file a decision or task card (PDR 005, Decision 5). The pair builds, tests, reviews,
 merges branches and watches CI. The writer and the observer message each other directly.
 The coordinator reads the observer's report and does not repeat the pair's review (no
 rerunning its tests, diffs or review subagents), except for the review-before-relay check
@@ -71,7 +73,7 @@ Decision 3).
 - When a tool or an approval check refuses an action that is already approved, report the refused
   attempt in one terminal line, reuse the existing approval with no duplicate card for the same
   approval, and open one immediate blocker card with the exact command and the refusal text
-  (PDR 005, Decision 5).
+  (use kind `decision` or `task`, never `fyi`, including for a family auto-review refusal; PDR 005, Decision 5).
 - At each team check, report corrections made, team size, inbox rate and context cycles today.
   When the current load prevents reviewing each claim, recommend splitting the workload (no
   fixed number).
@@ -91,8 +93,12 @@ input, and unchanged busy output (`unchanged_output`; PDR 002, Decision 5; #892)
    to watch that session; named members may belong to any repository on the same computer, and a
    known participant address that no active session holds is accepted and followed once held. Pass
    `kinds` (`--kinds K,...`) to select only the team alert kinds you want (`permission_prompt`,
-   `limit_or_model_dialog`, `unsent_input`, `unchanged_output`, `member_idle`, `context_limit`);
-   omitting `kinds` subscribes to all six. Pass `member_kinds` (`--member-kinds MEMBER=K,...`)
+   `limit_or_model_dialog`, `unsent_input`, `unchanged_output`, `member_idle`, `context_limit`,
+   `fix_loop_warn`, `pr_fix_loop`);
+   omitting `kinds` subscribes to all eight (`fix_loop_warn` fires once at round 2 and `pr_fix_loop`
+   fires once per pause episode at round 3+ for any item in your repository; when one arrives,
+   inspect with `fix_loop` `status`, diagnose the repeated failure, and put paused items on the
+   decision board for maintainer release). Pass `member_kinds` (`--member-kinds MEMBER=K,...`)
    to override alert kinds for specific members in the roster (#1014). The subscription stores the session that held a peer
    name. A later session that receives that peer name is not watched until you start again. A
    participant address follows the session that holds it, including after that member's context

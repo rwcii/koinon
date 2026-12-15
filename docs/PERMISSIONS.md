@@ -179,6 +179,7 @@ wake accounting can still update internal metadata while these tools read that d
 | `decision_get` | Read one decision-board item and its recipients; it moves no cursor. |
 | `decision_history` | Page a decision-board item's verdicts and snapshots; it moves no cursor. |
 | `decision_pending` | List this session's unacknowledged verdict deliveries; it moves no cursor. |
+| `fix_loop` | Inspect deterministic fix-loop status for one item or list active items; it changes no fix-loop state. |
 
 State-changing tools send messages, advance acknowledgements or write shared work/memory.
 
@@ -285,7 +286,10 @@ that agents run (CLI-RULES-550 in PDR 003, Decision 4): `guide`,
 the managed checkout and `koinon review-worktree delete-branch` for a merged local branch.
 They leave out `install`, `uninstall`,
 `upgrade`, `serve`, `setup`, `maintainer`, `dashboard` (it gives a login), `context set`,
-`enable`, `disable`, `threshold`, `sessions` and `participant holder`.
+`enable`, `disable`, `threshold`, `sessions`, `participant holder`, and `fix-loop` (PDR 003,
+Decision 4: agents inspect fix-loop state through the read-only `fix_loop` MCP tool, and
+explicit release is maintainer-authenticated via `POST /v1/maintainer/fix-loop-release` or
+the authenticated dashboard `POST /dashboard/actions/fix-loop-release`).
 The offered Bash rules match only `context show` among the `context` subcommands.
 For per-model thresholds (#912, PDR 006 Decision 1), Claude can also use the
 `context_model_threshold` tool under the server rule.

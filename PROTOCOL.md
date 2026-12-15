@@ -403,7 +403,7 @@ with one `[y/N]` question; on yes it runs `sudo tailscale set --operator=NAME` a
 argument list and posts `enable` once more (PDR 010, Decision 6).
 | `POST /v1/maintainer/secret` | Set, generate or clear the maintainer secret (`action`, `secret`); ends every dashboard login and maintainer token. |
 | `POST /v1/maintainer/session` | Exchange the maintainer secret for a maintainer token (`secret`, `client`); see Maintainer mode. |
-| `POST /v1/maintainer/ROUTE` | The maintainer's reads and actions with a maintainer token: `board-list`, `decision-get`, `decision-history`, `decision-verdict`, `inbox`, `ack`, `send`, `room-list`, `room-read`, `room-post`, `room-create`, `room-add`, `room-remove`, `peers`, `peer-status`, the link's `link-name`, `link-invite`, `link-join`, `link-unpair`, `link-leave`, `link-cancel`, `link-rename`, `link-queue` and `link-cancel-message`, and the long poll `changes`; see Maintainer mode. |
+| `POST /v1/maintainer/ROUTE` | The maintainer's reads and actions with a maintainer token: `board-list`, `decision-get`, `decision-history`, `decision-verdict`, `fix-loop-release`, `inbox`, `ack`, `send`, `room-list`, `room-read`, `room-post`, `room-create`, `room-add`, `room-remove`, `peers`, `peer-status`, the link's `link-name`, `link-invite`, `link-join`, `link-unpair`, `link-leave`, `link-cancel`, `link-rename`, `link-queue` and `link-cancel-message`, and the long poll `changes`; see Maintainer mode. |
 | `GET /v1/participants` | Each participant's `address`, `family`, `repository`, optional `role`, active `holder` peer name, `conflict` and `last_event`, at most 1,000 with `truncated` (`koinon participant list`, #398). |
 | `POST /v1/participants/holder` | The maintainer's holder choice from the command line (`koinon participant holder`, #398): `address`, `peer` and an optional `if_revision`, the session's current revision when absent. It makes what the dashboard's **Make holder** makes and is audited as `participant-holder` by `cli`. It returns `holder` and `former`; refusals are `invalid_request`, `peer_not_found`, `not_participant`, `session_not_active` and `revision_changed`. |
 | `POST /v1/storage/recover` | Prove the write-ahead log empty again, return free pages and clear a blocked state. |
@@ -1107,7 +1107,11 @@ be the binary's skill byte for byte (`pickup_entry_missing`, `pickup_entry_diffe
 (`pickup_entry_shadowed`, naming the file); an unknown directory is `pickup_entry_unverified`.
 The pickup checks the entry again, after the clear reloaded the skills.
 
-The adapter is ready for input when the composer between the last two rules holds no text, no
+The adapter is ready for input when the composer between the last two rules (skipping a trailing
+background-task drawer box of `○ [HH:MM:SS] ... running` rows when corroborated by a
+`· N task(s) · /tasks` footer indicator, as observed on Antigravity CLI 1.5.30 on Linux, #1058,
+`docs/sprints/2026-10-12-context-handoff/evidence.md#antigravity-cli-1530-background-task-drawer-1058`;
+any other or uncorroborated box remains a non-composer screen) holds no text, no
 menu is open, the footer shows `? for shortcuts` (a running turn shows `esc to cancel`) and no
 dialog shows; after the clear the screen must still be the cleared one. A draft is reported as
 `input_not_empty` and left as it is. The clear types `/clear` and submits it with one Enter only
@@ -1587,6 +1591,22 @@ pane matches `%` followed by 1–9 digits. The optional `executable` (#418) is t
 that the session's own terminal runs, with the same path rules as the socket. Invalid values
 return `invalid_request`.
 
+Schema 44 (#1043) adds `review_outcomes` (`id`, `repository`, `item_key`, `head_sha`, `source`,
+`verdict`, `severity`, `summary`, `touched_files_json`, `created_at`, indexed on
+`(repository, item_key, id)`) and `fix_loop_state` (`repository`, `item_key`, `streak`,
+`last_blocked_head`, `blocked_heads_json`, `last_source`, `last_summary`, `last_touched_json`,
+`repeated_files_json`, `first_review_at`, `updated_at`, `state`, `warn_alerted_streak`,
+`pause_alerted_streak`, `prior_streak`, `cleared_head`, `resolved_by`, `resolved_reason`,
+`resolved_at`) for deterministic
+fix-loop tracking. Existing databases migrate cleanly with both tables empty. Each
+`(repository, item_key)` keeps at most the latest 32 rows in `review_outcomes` (with
+`touched_files_json` bounded to 32 files and 4096 bytes) and at most 64 blocked heads in
+`blocked_heads_json`; `fix_loop_state` keeps at most 256 items globally (pruning oldest
+cleared `ok` items first, then oldest unpaused active items (`streak > 0`, `ok` or `warn`),
+along with their `review_outcomes` rows; `paused` items are never evicted, and a new item is
+refused with `409 fix_loop_full` when every slot is `paused`, WDR 003 Decision 6).
+A schema 43 binary refuses the upgraded store.
+
 Schema 43 (#955) adds `changes TEXT NOT NULL DEFAULT ''`, `review_by TEXT NOT NULL DEFAULT ''`,
 `review_revision INTEGER NOT NULL DEFAULT 0` and `review_result TEXT NOT NULL DEFAULT ''` to
 `decision_items`. Existing cards stay readable and start with those columns empty. A decision
@@ -2002,16 +2022,16 @@ is idle: every line of the last input box (`│ ❯` and its bordered continuati
 empty (a dimmed SGR-2 or italic 256-color gray `3`+`38;5;244` ghost suggestion with footer
 `Tab/→:accept suggestion`, or Grok Build's dimmed SGR-2 or neutral dark truecolor gray
 (`38;2;R;G;B` with `R == G == B <= 128`) `Build anything` placeholder, is
-treated as empty only when neither `Enter:send` nor `Enter:queue` appears in the footer and
-the box does not hold Koinon's wake notice; text without a qualifying style is always treated
-as a draft; #986, #981), no line is the running-turn status (a spinner glyph that ends with `[stop]`), and no
+treated as empty only when neither `Enter:send` nor `Enter:queue` appears in the footer;
+this includes a dimmed or italic-gray history suggestion of an earlier `Koinon inbox …` wake line,
+while text without a qualifying style is always treated as a draft; #986, #981, #1030), no line is the running-turn status (a spinner glyph that ends with `[stop]`), and no
 line below the box shows a cancel shortcut (Grok Build 1.0.50 keeps the box empty during a
 turn; conversation text that mentions `[stop]` does not count). Otherwise it waits with `receiver_busy`. For Grok targets, the content-free wake notice ends with `"Read your Koinon inbox and do the work that its messages ask for."` (#953). It sends the notice with `send-keys -l`, rechecks the pane mode, and
 then sends Enter. When typing the notice or checking the pane mode before Enter fails, it sends no Enter and records `uncertain` with `pane_enter_not_sent` (#842); typed text can stay in the input box, the attempt uses none of the four notices, and a later attempt that sees the retained text waits as `receiver_busy`. After Enter, it checks whether the notice left the input box: if the box still holds the exact
-notice Koinon typed (after normalizing whitespace/wrapping), it takes a fresh capture, verifies
+typed notice Koinon sent (after normalizing whitespace/wrapping, excluding dimmed ghost suggestions), it takes a fresh capture, verifies
 no approval dialog or running turn appeared and the pane is not in copy mode, and retries
 `Enter` only (never `Tab`) up to 3 total attempts. It records `notified` only when a read after Enter shows the box empty
-and the notice as a submitted prompt (`❯ NOTICE`, single-line or wrapped). If the exact notice still sits in the input box after 3 attempts (with no dialog or running turn), it tries to clear the box with `C-u` (when the pane is not in a mode and the send succeeds) so later batches are not stuck on `receiver_busy`, records `failed` with `pane_wake_unsent` (stopping automatic wakes for that batch until the participant holder changes, putting a notice in the maintainer's inbox in the same transaction when a row was updated, and sending a fixed-text `unsent_input` `pane_alert` to subscribed team monitors; #932); otherwise (including when sending Enter fails or a dialog appears) it records `uncertain` with
+and a new submitted prompt (`❯ NOTICE`, single-line or wrapped, with a matching prompt row appearing at higher multiplicity than in the pre-send capture—for example, an additional matching row or a new timestamped prompt after an older match scrolled off; a same-minute scrolled-off replacement stays conservatively `uncertain`; #1030). If the exact typed notice still sits in the input box after 3 attempts (with no dialog or running turn), it tries to clear the box with `C-u` (when the pane is not in a mode and the send succeeds) so later batches are not stuck on `receiver_busy`, records `failed` with `pane_wake_unsent` (stopping automatic wakes for that batch until the participant holder changes, putting a notice in the maintainer's inbox in the same transaction when a row was updated, and sending a fixed-text `unsent_input` `pane_alert` to subscribed team monitors; #932); otherwise (including when sending Enter fails or a dialog appears) it records `uncertain` with
 `pane_submission_unconfirmed`. A directly started Grok session has no host record and gets
 no pane wake. Leader mode stays refused.
 
@@ -2099,7 +2119,8 @@ An idle screen can establish readiness while the status line still reports `busy
 A draft, a running turn or an approval dialog defers with `receiver_busy`, except that a leftover draft
 matching the current or earlier typed notice for this target (with no running turn, menu or
 dialog) is erased with `C-u` on a later pass so the wake can recover. An idle screen has an empty
-composer with its menu closed and its idle footer. Only then does the daemon prove the host
+composer (as the agy cycle adapter reads it, including the corroborated background-task drawer
+skip, #1058) with its menu closed and its idle footer. Only then does the daemon prove the host
 and foreground group as the Antigravity cycle adapter does and read the screen again.
 Tmux copy mode defers with `pane_in_mode` and the daemon sends no keys while it is active.
 A failed proof or capture waits with
@@ -2784,7 +2805,9 @@ of items. Reads move no inbox read or acknowledgement marker and no memory curso
   a list of what to correct, from the request, so a retry gets the same notes. A `decision` or
   `task` item whose request leaves `recipients` out and that has none also gets a note about
   the missing recipients, because its verdict reaches only its author; an explicit empty list
-  gets none (#805). A note refuses
+  gets none (#805). An `fyi` item that carries non-empty `commands` or a non-blank
+  `recommendation` also gets an advisory note warning that `fyi` does not enter the waiting
+  decision queue (#1062). A note refuses
   nothing and changes no state. Expired retry records are deleted by the maintenance sweep in bounded control
   deletions.
 - `POST /v1/decisions/edit` takes `caller`, `reference`, `if_revision` and at least one
@@ -2793,8 +2816,8 @@ of items. Reads move no inbox read or acknowledgement marker and no memory curso
   `archived` item reopens it: the item becomes `active`, its current verdict gets `superseded_at`, in the
   same transaction; the verdict's deliveries do not change. An edit that sets only `review` does not:
   the verdict, the state and the revision stay, and an in-progress deep-archive mark is cleared.
-  The result is the full item, at its new revision unless the edit set only `review`, with `form_notes` for the item's text as on a create, and the recipients
-  note when the edit leaves `recipients` out of a `decision` or `task` item that has none.
+  The result is a compact summary (`reference`, `revision`, `state`, `updated_at`, `recipients`, `review`, and `form_notes` for the item's text as on a create; #1041, #1050), at its new revision unless the edit set only `review`, with the recipients
+  note when the edit leaves `recipients` out of a `decision` or `task` item that has none, and the `fyi` note when an `fyi` item carries non-empty `commands` or a non-blank `recommendation`.
   Setting `context` or `changes` to empty on a `decision` or `task`, or changing the kind into
   one of those with either field empty, is `context_required` or `changes_required`. An edit
   that does not set those fields can still change a card stored before schema 43. An edit that
@@ -2830,7 +2853,11 @@ of items. Reads move no inbox read or acknowledgement marker and no memory curso
   computer or pair is `link_computer_unknown`; a reference with `@` and no reference or no
   computer, or with a `computer` that names another computer, is `invalid_request`. Without
   them, the routes answer as below.
-- `POST /v1/decisions/get` takes `caller` and `reference` and returns every field with
+- `POST /v1/decisions/get` takes `caller`, `reference`, and optional `summary` (boolean; #1041, #1050).
+  When `summary` is `true`, it returns metadata, `commands`, `runs`, `withdrawals`, a `verdict`
+  summary with `deliveries`, and `record.instruction` (when decided, omitting `record.entry`),
+  without full markdown bodies (`agent_text`, `context`, `recommendation`), `prior` cards, or
+  verdict snapshots. Otherwise it returns every field with
   `state`, `revision`, `author_family`, `author_name`, times, the last close (`closed_by`,
   `closed_at`, `outcome_note`), the current `verdict` with its snapshot and deliveries (or
   `null`), `verdicts` (the number of verdicts in its history), `changes`, `review`, `prior`
@@ -2936,8 +2963,9 @@ acknowledgements do not change.
   stay queued. Delivery and acknowledgement record only that.
 - `POST /v1/decisions/close` takes `caller`, `reference`, `if_revision`, optional `note`
   (Markdown, 4 KiB), `key` and `deadline`, and moves an `in_progress` item to `archived` with
-  the caller's peer name, the time and the note; another state is `not_in_progress`. A retry
-  with the same key returns the item as this close returned it, also after a later edit or
+  the caller's peer name, the time and the note; another state is `not_in_progress`. It returns
+  a compact summary (`reference`, `revision`, `state`, `closed_by`, `closed_at`, `outcome_note`; #1041, #1050). A retry
+  with the same key returns the same summary, also after a later edit or
   verdict. Create and close keep separate key spaces; create keys are unchanged from schema
   25, so a create receipt from before the upgrade still answers its retry.
 - `POST /v1/decisions/withdraw` (#504) takes `caller`, `reference`, `if_revision`, `reason`
@@ -3073,9 +3101,12 @@ room routes.
 decision routes, refuse any other argument by name and call those routes.
 `context_cycle_status`, `context_cycle_ready`, `context_cycle_pickup` and `context_cycle_orient`
 call the cycle routes, `context_show`, `context_set`, `context_enable`, `context_threshold` and
-`context_model_threshold` call the context routes (both described above), and `monitor`
+`context_model_threshold` call the context routes (both described above), `monitor`
 (`action` of `start`, `stop`, `list` or `reset`, `kind`, optional `repo`, `pr`,
-`members`, `kinds`, and `member_kinds`) calls `POST /v1/monitor` ([Push monitors](#push-monitors-892)).
+`members`, `kinds`, and `member_kinds`) calls `POST /v1/monitor` ([Push monitors](#push-monitors-892)),
+and `fix_loop` (read-only; optional `repository` defaulting to
+the calling session's repository and optional `item_key`) calls `POST /v1/fix-loop/status`
+([Fix-loop tracking](#fix-loop-tracking-1043)).
 They take no model-supplied consumer or caller identity. A tool
 error is a result with `isError` and a JSON text `{"ok": false, "code": ...}`: the daemon's code,
 `daemon_unavailable`, `identity_unavailable`, `grok_leader_mode`, `invalid_arguments` or `unknown_tool`, with the
@@ -3241,6 +3272,10 @@ from elsewhere. Peer message bodies appear here, escaped, and nowhere else outsi
     `feedback`, `completed` or `acknowledged`, `note`, required for `feedback`): the
     dashboard's verdict, with its refusals (`stale_revision` with `current_revision`,
     `not_found`, `decided`, `invalid_verdict`, `feedback_required`, `hidden_command`). The result is the verdict with `via`.
+  - `fix-loop-release` (`repository`, `item_key`, optional `reason`): releases an existing fix-loop
+    item while retaining its blocked-head history and writing a `fix-loop-release` audit entry;
+    returns the updated fix-loop state, with refusals `invalid_request` and `session_not_found`
+    (`404` when no row exists; see Fix-loop tracking (#1043)).
   - `inbox` (`after`, `limit` 1–100) reads the maintainer's own inbox as an agent's inbox read
     pages its own; `ack` (`through`) acknowledges it (`ack_beyond_last`).
   - `send` (`to`, `body`): the dashboard's send (`peer_not_found`, `alias_unheld`,
@@ -3559,12 +3594,16 @@ from elsewhere. Peer message bodies appear here, escaped, and nowhere else outsi
     `GET /dashboard/remote/qr` is a PNG QR of the dashboard URL only (`ORIGIN/dashboard/`),
     404 when remote access is off.
 - **Views.** `attention` (`GET /dashboard/attention`, below), `teams` (`GET /dashboard/teams`, read-only;
-  lists labeled repository cohorts with the counts of active sessions, waiting decisions and open
-  work, and the latest sprint's name; `repo=REPOSITORY` opens one registered repository's team roster, summary tiles,
-  horizontal chunk strip, 5-column Kanban board — **Needs decision** for waiting decisions and
-  `blocked` work, **In progress** for `active` work, **Next** for `open` and `reported` (`in review`)
-  work, **Later** for unmapped chunks, and **Done** for `completed` work or explicitly verified
-  chunks, hiding `withdrawn` work and showing live claim **Owner** and **Proposed** assignee —
+  lists labeled repository cohorts with the counts of active sessions, waiting decisions,
+  open work, and repository-scoped active `warn`/`paused` fix loops (`FixLoopCount`), and the latest sprint's name; optional `status=active|inactive|all` defaults to
+  `active` (teams with active sessions) and optional `q` (at most 256 bytes) filters by repository
+  label or path, latest sprint, and member name, address, role, or family, refusing unknown `status`
+  or oversized `q` with 400; `repo=REPOSITORY` opens one registered repository's summary tiles, repository-scoped read-only active `FixLoops` list (each item linking to `/dashboard/attention?fix_loop_repo=...&fix_loop_key=...` for release), horizontal chunk strip, left-to-right 5-column Kanban board, and team roster — **Planned** for unmapped chunks,
+  **Ready** for `open` and `reported` (`in review`) work, **In Progress** for `active` work,
+  **Blocked / Needs Decision** for waiting decisions and `blocked` work, and **Done** for
+  `completed` work or explicitly verified chunks, hiding `withdrawn` work, showing live claim
+  **Owner** and **Proposed** assignee, and rendering GitHub PR/issue links resolved from local
+  `origin` plus blocking decision-card links on blocked work items referencing waiting decisions —
   and a Git-committed regular-blob `.md` explorer under `docs/sprints/`; live `work_items` attach
   to sprint chunks only when a single unique `<sprint>/<NN>` token appears in `title`; optional
   `ref=BRANCH` selects any local `refs/heads/*` branch or `HEAD`, defaulting `develop` -> `main` ->
@@ -3575,11 +3614,15 @@ from elsewhere. Peer message bodies appear here, escaped, and nowhere else outsi
   or docs, symlinks, and untracked files with 400 and failing detail-view Git faults (including
   truncated listings) or explicitly requested non-UTF-8 docs with 500 + `dashboard_view_failed`
   (default doc selection skips non-UTF-8 blobs; a non-UTF-8 unselected `sprint.md` omits the chunk
-  table so work items appear as standalone cards, and index sprint previews degrade to `—` on Git error or timeout); #990, PDR
-  012, Decisions 1 and 2 — the Teams view, repository cohorts, 5-column Kanban board, exact
+  table so work items appear as standalone cards, and index sprint previews degrade to `—` on Git error or timeout); #990, #1065, PDR
+  012, Decisions 1–4 — the Teams view, repository cohorts, active-only default with filter pills and
+  search, searchable Branch/Sprint dropdowns, left-to-right 5-column Kanban board with descriptive
+  labels and GitHub/decision links, exact
   `<sprint>/<NN>` correlation, read-only sprint explorer with 64 KiB cap and deferred writes, and
   `sprint.md`-only v1 tracked completion are maintainer-approved; hiding `withdrawn` work, HTTP fault
-  mapping, 1 MiB listing bounds, truncation guards, and exact passing-word matching are agents' design), `sessions` (100 per page, with the counts of active, expired and retired
+  mapping (including 400 on unknown `status` or `q` > 256 bytes),
+  1 MiB listing bounds, 1024-byte `origin` URL bound, truncation guards, whole-token decision-ref
+  matching, and exact passing-word matching are agents' design), `sessions` (100 per page, with the counts of active, expired and retired
   sessions; names, family, repository and working directory, state and times, the
   observations below with their source and time, and the live claims held under the session
   key `FAMILY:ID`; `q=TEXT`, at most 256 bytes, lists only the sessions whose peer name,
@@ -3749,6 +3792,14 @@ from elsewhere. Peer message bodies appear here, escaped, and nowhere else outsi
   - `release` (`repository`, `work_id`, `revision`, `generation`, `consumer`): the work release
     of the claim's owner, with the checkpoint `Released by the maintainer from the dashboard`;
     the work event names family and name `maintainer`. Stale values get the work refusal codes.
+  - `fix-loop-release` (`repository`, `item_key`, `updated_at`, optional `reason`):
+    releases an existing active (`warn` or `paused`) fix-loop item targeting exact
+    `(repository, item_key)` fenced on the displayed `updated_at` timestamp through
+    `Store.ReleaseFixLoop` with atomic `fix-loop-release` audit,
+    dashboard maintainer origin in `resolved_by`, and retained `blocked_heads_json` (WDR 003 Decision 6, #1070 PR 2b).
+    Submitted from `/dashboard/attention`; redirects 303 to `/dashboard/attention` with notice
+    `fix_loop_released`; invalid input returns `invalid_request` and a missing, already-`ok`, or
+    stale-`updated_at` row returns `fix_loop_not_found`.
   - `acknowledge` (`family`, `id`, `through`) and `clear` (`family`, `id`): acknowledge any
     existing inbox, also of an expired or retired session, through a sequence or through the
     newest sequence at the request. Both only move forward and share the wake submission
@@ -4305,7 +4356,7 @@ Authenticated, origin-checked browser routes (all POSTs also require current CSR
   restart that came before the retry. `revoke-all` also cancels outstanding sign-in
   tickets; one device's revoke keeps them.
 - `GET /dashboard/attention`: one source snapshot of waiting decisions, browser
-  unread cursors, observed problems and the newest 20 unexpired receipts of this origin. `POST /dashboard/actions/attention-read`
+  unread cursors, observed problems, up to 20 active warn/paused fix loops across repositories (when `fix_loop_repo` and `fix_loop_key` query parameters name an active item outside the top 20, that item is placed first within the 20-item cap), and the newest 20 unexpired receipts of this origin. `POST /dashboard/actions/attention-read`
   with `direct` and `room` source heads advances only this browser's read cursors.
 - Receipt-supported remote `send`, `room-post` and decision verdict forms accept
   `operation_id` (16–128 alphanumeric/underscore/hyphen characters) and
@@ -4359,7 +4410,7 @@ unavailable. Private diagnostics exclude raw credentials and message bodies.
   bytes, a C0 control, or DEL is an invalid request. Surrounding whitespace is removed
   before that check. `kinds` is accepted only on `start` (for `team`: `permission_prompt`,
   `limit_or_model_dialog`, `unsent_input`, `unchanged_output`, `member_idle`,
-  `context_limit`; for `pr`: `pr_state`, `pr_checks`, `pr_checks_settled`, `pr_error`); unknown or
+  `context_limit`, `fix_loop_warn`, `pr_fix_loop`; for `pr`: `pr_state`, `pr_checks`, `pr_checks_settled`, `pr_error`); unknown or
   duplicate values are refused as invalid, and omitting `kinds` subscribes to the default alert
   types for that monitor (`pr_state`, `pr_checks`, `pr_error` for `pr`; `pr_checks_settled` is
   opt-in and emits at most one wake per head on the first failing/errored check and one wake when
@@ -4390,6 +4441,13 @@ unavailable. Private diagnostics exclude raw credentials and message bodies.
   result includes `team_members`, the stored names for that caller. `member_idle`,
   `context_limit`, permission prompts, usage-limit dialogs, unsent input, and unchanged busy output go only to
   subscribers that stored the member and selected that alert kind. An empty stored list sends none of those.
+  `fix_loop_warn` (round 2) and `pr_fix_loop` (crossing round 3; round 4+ within the same pause episode does
+  not re-alert) are repository-scoped: they go to every active `team` subscriber in the item's repository that
+  selected the alert kind (regardless of stored `members`), quote the agent-supplied `item_key` and `source`,
+  commit the inbox row and per-subscriber `settings` entry `fix_loop.alerted.v1` (keyed by
+  `(subscriber, repository, item_key, kind, first_review_at)`) atomically in one transaction, and retry failed
+  deliveries on the 30-second monitor tick without duplicating delivered subscribers across partial failures or
+  daemon restarts (#1043, #1070; PDR 002, Decision 5).
   `member_idle` is sent at most once per member for each subscriber in five minutes. The inbox row and that
   bound commit in one transaction, and the bound is restored with the subscription row,
   including after a subscription prune. A failed bound write stores neither. A permission
@@ -4433,7 +4491,67 @@ unavailable. Private diagnostics exclude raw credentials and message bodies.
   #1014). PR notices use a PR-specific header
   and fixed aggregate check statuses (check names stay out of inbox notices). Alert kinds:
   `permission_prompt`, `limit_or_model_dialog`, `unsent_input`, `unchanged_output`, `member_idle`,
-  `context_limit`, `pr_state`, `pr_checks`, `pr_checks_settled` (opt-in terminal-only check wakes:
+  `context_limit`, `fix_loop_warn`, `pr_fix_loop`, `pr_state`, `pr_checks`, `pr_checks_settled` (opt-in terminal-only check wakes:
   first failing/errored check per head and each settled check-run set, including on the first poll
   if already failing or settled; #1038), and `pr_error` (one
   deduplicated notice per PR fetch failure streak, re-armed after a successful fetch).
+
+## Fix-loop tracking (#1043)
+
+- `POST /v1/fix-loop/record`, `POST /v1/fix-loop/status`, and maintainer-authenticated
+  `POST /v1/maintainer/fix-loop-release` (read-only MCP tool `fix_loop` for `status`, CLI
+  `koinon fix-loop record|status`; schema 44: `review_outcomes` and `fix_loop_state`; `#1043`,
+  WDR 003 Decision 6): record structured review outcomes (`repository` <= 512 bytes, canonicalized
+  to the absolute git-common-dir path when on disk, or derived from the calling session when
+  omitted; non-empty single-line `item_key` <= 256 bytes and `source` <= 128 bytes without
+  whitespace or control/format characters, 40-hex `head_sha`, `verdict` in
+  `pass|reject|pending|infra_error`, optional `severity` in `high|medium|low|unknown`, `summary`
+  truncated to 512 bytes, `touched_files` bounded to 32 paths <= 256 bytes and 4096 bytes encoded
+  without rejecting oversize lists; `POST /v1/fix-loop/record` rejects `pr_merged` and `pr_closed`
+  with `400` so terminal PR clears stay internal to the daemon PR monitor), inspect streak state
+  (`ok`, `warn` at round 2, `paused` at round 3+) and recent outcomes (listing at most 50 active
+  items when `item_key` is omitted; when `repository` is omitted and a calling session has a
+  registered repository, `status` scopes to that repository; sessions without a repository fall
+  back to the active list), or explicitly release an existing item via `POST /v1/maintainer/fix-loop-release`
+  with a maintainer session token and an optional `reason` <= 512 bytes without control/format
+  characters (defaulting to `"maintainer release"` when empty; `409` `maintainer_token_expired` without a valid maintainer token; `404` `session_not_found` when no row exists; `400` on invalid
+  input; retains `blocked_heads_json` so same-head reruns do not re-count; records the maintainer
+  origin in `resolved_by` and commits an accepted `fix-loop-release` audit entry atomically; the
+  dashboard also exposes `POST /dashboard/actions/fix-loop-release` under the standard Origin/CSRF
+  and authenticated dashboard session guard, targeting exact `(repository, item_key)` with optional
+  `reason`, atomic `fix-loop-release` audit, dashboard maintainer attribution, and retained
+  `blocked_heads_json`, paired with compact Fix Loop badges on `/dashboard/attention` (up to 20
+  active items across repos) and `/dashboard/teams` (repository-scoped counts and detail lists,
+  #1070 PR 2b)). Only a blocking `reject`
+  (`high`, `medium`, `unknown`, or unspecified severity) on an unblocked 40-hex head increments
+  `streak`; same-head reruns, `low`-only rejects, `pending`, and `infra_error` do not increment
+  `streak`. A `pass` clears an active streak (retaining `blocked_heads_json` so same-head reruns do
+  not re-count) on an unpaused item (`state != "paused"`, `streak < 3`) via an internal terminal
+  `pr_merged` clear or an unblocked-head pass when the source
+  matches `last_source`, or has no `:` sub-lens suffix and matches `last_source`'s aggregate family
+  prefix or `review_passed` (recording the caller's peer name when a registered session is
+  supplied); neither non-terminal passes nor daemon `pr_merged` clears ever lift a `paused` item
+  (`streak >= 3`, which requires maintainer-authenticated `POST /v1/maintainer/fix-loop-release` or
+  authenticated dashboard `POST /dashboard/actions/fix-loop-release`),
+  `pr_closed` is reserved/rejected externally and never emitted by the daemon,
+  and sibling `family:lens` passes and unrelated-source passes are recorded without clearing.
+  Daemon PR monitor terminal clears trigger only on unpaused items (`streak < 3`) for `pr_merged` into the repository's default
+  branch (`base.ref == base.repo.default_branch`) or a GitHub-protected base branch
+  (`repos/{OWNER}/{REPO}/branches/{base.ref}` reports `protected: true`, failing closed on lookup
+  error; local `origin` and GitHub `protected` are zero-config workflow heuristics for unpaused streaks;
+  unmerged `pr_closed` and merges into unprotected non-default branches do not
+  auto-clear). They match active unpaused `fix_loop_state` rows only in canonical local
+  repositories whose `remote.origin.url` parses to `OWNER/REPO`, matching `pr:OWNER/REPO#N` or
+  `#N` for any PR and bare `head.ref` only for same-repo PRs (`head.repo.full_name` equals
+  `OWNER/REPO`, never fork or deleted-fork PRs), requiring `merged_at >= first_review_at` (so
+  historical merged PRs cannot clear a newer episode) and `last_blocked_head` equal to or an
+  ancestor of `head.sha` (keeping the streak when proof is unavailable), revalidating
+  `state != "paused"` and `(last_blocked_head, first_review_at)` inside the same write transaction
+  as the clear and atomic `fix-loop-terminal-clear` audit entry, and retrying transient clear failures in memory (up to 64 queued entries and 10 retry attempts per entry, evicting the oldest at saturation) on the
+  30-second monitor tick (#1070). If a blocking `reject` subsequently arrives for the same
+  head that just cleared the streak via a non-terminal `pass`, the streak restores to
+  `prior_streak + 1` so parallel lens completion order cannot reset a rotating loop. `review_outcomes` keeps at most the latest
+  32 rows per `(repository, item_key)`, `blocked_heads_json` keeps at most 64 heads, and
+  `fix_loop_state` keeps at most 256 items globally (evicting oldest `streak=0` cleared items first,
+  then oldest unpaused active items at saturation, never evicting `paused` items, and refusing a
+  new item with `409` `fix_loop_full` when all 256 slots are `paused`).

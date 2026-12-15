@@ -141,3 +141,27 @@ does that work. PDR 005, Decision 5 records it in the chunk's pull request.
   `#1047`), both halves of `#1048`, and WDR 007 to installed hosts without delaying for new
   multi-PR work. Scope is the `v0.13.13` release preparation and promotion from `develop` to
   `main`.
+
+## Release cut for fix-loop enforcement, Teams Kanban UX, wake fixes, and slimmed decision payloads (`v0.13.14`)
+
+- **Decided by:** Robert Capps. **Date:** 2026-12-13 20:42 UTC (terminal scope approval),
+  2026-12-14 18:45 UTC (terminal deferral of `#1072`–`#1079`), and 2026-12-15 06:36:22 UTC
+  (decision board, revision 5, approved).
+- **Context:** After `#1062` (PR `#1064`), `#1065` (PRs `#1066`, `#1067`), `#1058` (PR `#1068`),
+  `#1041`/`#1050` (PR `#1071`), `#1030` (PR `#1080`), `#1043` PR 1 (PR `#1081`), and `#1070`
+  PRs 2a–2c (PRs `#1082`, `#1083`, `#1084`) merged into `develop` (`a3b0541b`, schema 44), the
+  options were cutting `v0.13.14` now from `develop` (`a3b0541b`) to `main` (recommended, with
+  release prep pinning the native Go upgrade fixture to `v0.13.13` at
+  `802d22ad76bf5f3afe6d503afc2d9155300652e1` and requiring exact-candidate Linux/macOS CI
+  lifecycle evidence) versus holding `v0.13.14` to include `#1063` or `#1072`–`#1079`.
+- **Decision:** Robert Capps answered `"approved"` to the `v0.13.14` scope (2026-12-13), `"yes"`
+  and `".15 is fine"` to deferring `#1063` and `#1072`–`#1079` to `v0.13.15` (2026-12-14), and
+  approved cutting `v0.13.14` from `develop` (`a3b0541b`) via `release/v0.13.14` -> `develop`
+  and `develop` -> `main` (2026-12-15; promotion merge to `main` waits for a separate maintainer
+  verdict per WDR 004, Decision 8).
+- **Reason and scope:** Ships the completed programmatic fix-loop enforcement (`#1043`, `#1070`,
+  schema 44), Teams Kanban UX (`#1065`), Grok and Antigravity wake/composer fixes (`#1030`,
+  `#1058`), slimmed decision payloads (`#1041`, `#1050`), and decision-board `kind`/`fyi`
+  guardrails (`#1062`) with verified `v0.13.13` -> `v0.13.14` upgrade proof, without delaying
+  for `#1063` or `#1072`–`#1079`. Scope is the `v0.13.14` release preparation and promotion from
+  `develop` to `main`.

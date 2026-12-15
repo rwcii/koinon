@@ -752,3 +752,99 @@ func TestAgyTurnAfterReady(t *testing.T) {
 		t.Fatalf("quiet clear: %v %v %q", received, err, a.sent())
 	}
 }
+
+func TestAgyComposerTaskDrawer(t *testing.T) {
+	rule := strings.Repeat("─", 40)
+	idleFooter := agyIdleFooter + "    Gemini · 1 task · /tasks"
+
+	idleWithDrawer := readCodexScreen(strings.Join([]string{
+		"Earlier output",
+		rule,
+		"> ",
+		rule,
+		"  ○ [01:36:14] sh scripts/preflight-run.sh running",
+		rule,
+		idleFooter,
+	}, "\n"))
+	l, ok := agyComposer(idleWithDrawer)
+	if !ok || l.text != "" || !agyIdle(idleWithDrawer) || agyNotReady(CycleTarget{}, idleWithDrawer) != "" {
+		t.Fatalf("idle with task drawer: layout=%+v ok=%v idle=%v notReady=%q", l, ok, agyIdle(idleWithDrawer), agyNotReady(CycleTarget{}, idleWithDrawer))
+	}
+
+	multiTaskDrawer := readCodexScreen(strings.Join([]string{
+		rule,
+		"> ",
+		rule,
+		"  ○ [01:36:14] go test -race ./... running",
+		"  ○ [01:35:02] go vet ./... running",
+		rule,
+		agyIdleFooter + "    Gemini · 2 tasks · /tasks",
+	}, "\n"))
+	if l, ok := agyComposer(multiTaskDrawer); !ok || l.text != "" || !agyIdle(multiTaskDrawer) {
+		t.Fatalf("multi-task drawer: layout=%+v ok=%v idle=%v", l, ok, agyIdle(multiTaskDrawer))
+	}
+
+	uncorroboratedDrawer := readCodexScreen(strings.Join([]string{
+		rule,
+		"> ",
+		rule,
+		"  ○ [01:36:14] sh scripts/preflight-run.sh running",
+		rule,
+		agyIdleFooter + "    Gemini",
+	}, "\n"))
+	if l, ok := agyComposer(uncorroboratedDrawer); ok {
+		t.Fatalf("drawer without footer task indicator must not match composer: %+v", l)
+	}
+
+	draftWithDrawer := readCodexScreen(strings.Join([]string{
+		rule,
+		"> some draft",
+		rule,
+		"  ○ [01:36:14] sh scripts/preflight-run.sh running",
+		rule,
+		"enter Send    Gemini · 1 task · /tasks",
+	}, "\n"))
+	if l, ok := agyComposer(draftWithDrawer); !ok || l.text != "some draft" || agyNotReady(CycleTarget{}, draftWithDrawer) != "input_not_empty" {
+		t.Fatalf("draft with drawer: layout=%+v ok=%v notReady=%q", l, ok, agyNotReady(CycleTarget{}, draftWithDrawer))
+	}
+
+	menuWithDrawer := readCodexScreen(strings.Join([]string{
+		rule,
+		"> /clear",
+		rule,
+		"  ○ [01:36:14] sh scripts/preflight-run.sh running",
+		rule,
+		"> /clear   Clear conversation",
+		agyMenuHint,
+		"enter Select    Gemini · 1 task · /tasks",
+	}, "\n"))
+	if l, ok := agyComposer(menuWithDrawer); !ok || l.text != "/clear" || len(l.menu) != 1 || !agyMenuReady(menuWithDrawer, "/clear", nil) {
+		t.Fatalf("menu with drawer: layout=%+v ok=%v", l, ok)
+	}
+
+	dialogWithDrawer := readCodexScreen(strings.Join([]string{
+		rule,
+		"Allow running command?",
+		"1. Yes",
+		"2. No",
+		rule,
+		"  ○ [01:36:14] sh scripts/preflight-run.sh running",
+		rule,
+		idleFooter,
+	}, "\n"))
+	if l, ok := agyComposer(dialogWithDrawer); ok {
+		t.Fatalf("dialog above task drawer must not match composer: %+v", l)
+	}
+
+	unknownBox := readCodexScreen(strings.Join([]string{
+		rule,
+		"> ",
+		rule,
+		"Allow running command?",
+		rule,
+		idleFooter,
+	}, "\n"))
+	if l, ok := agyComposer(unknownBox); ok {
+		t.Fatalf("non-task box below composer must not be skipped: %+v", l)
+	}
+}

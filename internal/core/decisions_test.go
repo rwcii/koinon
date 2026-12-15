@@ -558,7 +558,7 @@ func TestDecisionSchemaUpgradeKeepsRetainedState(t *testing.T) {
 	m := MemoryCaller{Family: "codex", Repository: "/synthetic/schema25/.git", Consumer: "synthetic-schema25", Name: "synthetic-schema25"}
 	note(t, s, m, MemoryRecordRequest{Type: "finding", Body: "synthetic retained schema24 note"})
 	before := rowsOf(t, s.db)
-	if _, err := fixtureExec(s, undoSchemaFortyThree+undoSchemaFortyTwo+undoSchemaFortyOne+undoSchemaForty+undoSchemaThirtyNine+undoSchemaThirtyEight+undoSchemaThirtySeven+undoSchemaThirtySix+undoSchemaThirtyFour+undoSchemaThirtyThree+undoSchemaThirtyTwo+undoSchemaThirtyOne+undoSchemaThirty+undoSchemaTwentyNine+undoSchemaTwentyEight+undoSchemaTwentySeven+undoSchemaTwentySix+undoSchemaTwentyFive+`PRAGMA user_version=24`); err != nil {
+	if _, err := fixtureExec(s, undoSchemaFortyFour+undoSchemaFortyThree+undoSchemaFortyTwo+undoSchemaFortyOne+undoSchemaForty+undoSchemaThirtyNine+undoSchemaThirtyEight+undoSchemaThirtySeven+undoSchemaThirtySix+undoSchemaThirtyFour+undoSchemaThirtyThree+undoSchemaThirtyTwo+undoSchemaThirtyOne+undoSchemaThirty+undoSchemaTwentyNine+undoSchemaTwentyEight+undoSchemaTwentySeven+undoSchemaTwentySix+undoSchemaTwentyFive+`PRAGMA user_version=24`); err != nil {
 		t.Fatal(err)
 	}
 	if err := checkCatalog(s.db, 24); err != nil {
@@ -833,7 +833,7 @@ func TestDecisionSchema43ReadsSchema42Card(t *testing.T) {
 	ctx := context.Background()
 	session := join(t, s, "claude", "synthetic-schema42", "")
 	caller := Key{session.Family, session.ID}
-	if _, err := fixtureExec(s, undoSchemaFortyThree+`PRAGMA user_version=42`); err != nil {
+	if _, err := fixtureExec(s, undoSchemaFortyFour+undoSchemaFortyThree+`PRAGMA user_version=42`); err != nil {
 		t.Fatal(err)
 	}
 	if err := checkCatalog(s.db, 42); err != nil {

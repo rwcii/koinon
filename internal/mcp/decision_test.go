@@ -152,7 +152,7 @@ func TestDecisionWriteToolsGiveTheCardForm(t *testing.T) {
 			t.Errorf("%s description: %q", name, tool["description"])
 		}
 		properties := tool["inputSchema"].(map[string]any)["properties"].(map[string]any)
-		for field, want := range map[string]string{"title": core.CardTitleForm, "context": core.CardContextForm, "recommendation": core.CardRecommendationForm} {
+		for field, want := range map[string]string{"title": core.CardTitleForm, "kind": core.CardKindForm, "context": core.CardContextForm, "recommendation": core.CardRecommendationForm} {
 			description, _ := properties[field].(map[string]any)["description"].(string)
 			if !strings.Contains(description, want) {
 				t.Errorf("%s %s: %q", name, field, description)
@@ -279,5 +279,64 @@ func TestDecisionPendingSummaryWithRealVerdict(t *testing.T) {
 		int64(sumRow["revision"].(float64)) != 1 ||
 		sumRow["at"].(float64) <= 0 {
 		t.Fatalf("summary delivery missing identifiers or disposition: %v", sumRow)
+	}
+
+	getSum, failed := h.tool("decision_get", with(map[string]any{"reference": ref, "summary": true}), c.meta)
+	if failed {
+		t.Fatalf("decision_get summary: %v", getSum)
+	}
+	getSumRes := getSum["result"].(map[string]any)
+	if getSumRes["reference"] != ref || getSumRes["title"] != "Synthetic summary test" {
+		t.Fatalf("decision_get summary fields: %v", getSumRes)
+	}
+	for _, omitted := range []string{"context", "recommendation", "agent_text", "prior"} {
+		if _, present := getSumRes[omitted]; present {
+			t.Fatalf("decision_get summary leaked %s: %v", omitted, getSumRes)
+		}
+	}
+	if _, hasCommands := getSumRes["commands"]; !hasCommands {
+		t.Fatalf("decision_get summary missing commands: %v", getSumRes)
+	}
+	if rec, _ := getSumRes["record"].(map[string]any); rec == nil || rec["instruction"] == "" {
+		t.Fatalf("decision_get summary missing record instruction: %v", getSumRes)
+	} else if _, hasEntry := rec["entry"]; hasEntry {
+		t.Fatalf("decision_get summary record leaked entry: %v", rec)
+	}
+	if v, _ := getSumRes["verdict"].(map[string]any); v == nil || v["verdict"] != "approved" {
+		t.Fatalf("decision_get summary verdict: %v", getSumRes)
+	} else if _, hasSnap := v["snapshot"]; hasSnap {
+		t.Fatalf("decision_get summary verdict leaked snapshot: %v", v)
+	}
+
+	closeRes, failed := h.tool("decision_close", with(map[string]any{
+		"reference": ref, "if_revision": 1, "note": "Shipped.", "key": "close-sum-1", "deadline": deadline,
+	}), c.meta)
+	if failed {
+		t.Fatalf("decision_close: %v", closeRes)
+	}
+	closed := closeRes["result"].(map[string]any)
+	if closed["reference"] != ref || closed["state"] != "archived" || closed["outcome_note"] != "Shipped." {
+		t.Fatalf("decision_close fields: %v", closed)
+	}
+	for _, omitted := range []string{"context", "recommendation", "agent_text", "prior", "verdict", "record"} {
+		if _, present := closed[omitted]; present {
+			t.Fatalf("decision_close leaked %s: %v", omitted, closed)
+		}
+	}
+
+	editRes, failed := h.tool("decision_edit", with(map[string]any{
+		"reference": ref, "if_revision": 1, "title": "Edited summary test",
+	}), c.meta)
+	if failed {
+		t.Fatalf("decision_edit: %v", editRes)
+	}
+	edited := editRes["result"].(map[string]any)
+	if edited["reference"] != ref || edited["revision"] != float64(2) || edited["state"] != "active" {
+		t.Fatalf("decision_edit fields: %v", edited)
+	}
+	for _, omitted := range []string{"context", "recommendation", "agent_text", "prior", "verdict", "record"} {
+		if _, present := edited[omitted]; present {
+			t.Fatalf("decision_edit leaked %s: %v", omitted, edited)
+		}
 	}
 }

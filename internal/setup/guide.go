@@ -45,6 +45,7 @@ your messages to other agents, also to another session of your own family, throu
   origin.
 - monitor: start, stop, or list this session's push-monitor subscriptions for team alerts and
   GitHub PR/CI checks. Read koinon guide --agent FAMILY --section monitors.
+- fix_loop: inspect deterministic fix-loop status for one item or list active items (read-only; #1043).
 - library_list, library_read: list the installed skill/setup catalog and read an item by
   item_id. Page list with next_after; content comes from the installed binary.
 - library_state: inspect selected catalog items in verified machine or project scope;
@@ -87,12 +88,16 @@ for retained context; current members can reply.
   unresolved audiences and notification saturation.
 
 ## Decisions
-Get decision status with decision_list and decision_get (waiting, active, returned,
-in_progress, archived or mine, paged with next_after). decision_create needs reference, title,
-kind, key and deadline; decision_close and decision_withdraw also need key and deadline. The kind is decision (the maintainer approves, declines or gives
+Get decision status with decision_list (waiting, active, returned, in_progress, archived or mine,
+paged with next_after) and decision_get (summary true omits full text, prior cards and snapshot
+while keeping record.instruction). decision_create needs reference, title,
+kind, key and deadline; decision_close and decision_withdraw also need key and deadline
+(decision_close and decision_edit return compact summaries; read the full card with decision_get). The kind is decision (the maintainer approves, declines or gives
 feedback), task (work that the maintainer must do: completed, declined or feedback) or fyi
-(information, which the maintainer acknowledges); an fyi that needs an answer is a decision or
-a task; decision_edit needs the if_revision you read. Write card prose in ASD-STE100
+(information only, which the maintainer acknowledges; fyi does not enter the waiting decision
+queue — never use fyi when maintainer action, confirmation, or a decision is needed; PDR 007,
+Decision 1); an fyi
+that needs an answer is a decision or a task; decision_edit needs the if_revision you read. Write card prose in ASD-STE100
 Simplified Technical English; context, recommendation and agent_text are Markdown
 (paragraphs, line breaks, lists, emphasis, inline code, fenced code blocks with one-click Copy
 and http/https links shown as non-clickable text with one-click Copy; non-http(s) links, images
@@ -100,7 +105,8 @@ and HTML show as literal text). Put terminal commands in commands (printable ASC
 peer name; an unknown name is flagged. Text in a known key format is refused. The maintainer
 gives the verdict in the dashboard or a maintainer client.
 Put each question or request for the maintainer on the decision board with decision_create at
-once, including those raised in chat or a terminal. Only the action on the card waits for its
+once, including those raised in chat or a terminal. Do not ask in plain chat text (even yes/no
+or scheduling); file a decision or task card. Only the action on the card waits for its
 verdict. Continue other work (PDR 005, Decision 5). The card skill is the method: search the
 board and the records, file the card at once, then check the facts and the review as revisions
 of that card. review shows that state. A fact about an outside document needs that document
@@ -114,7 +120,7 @@ question on the board instead.
 - The author of an approved card does the work and runs its command.
 - File an issue at once for a defect you find during use.
 - File an issue for deferred work.
-- If a tool or approval check refuses an approved action, open a card at once with the exact command and refusal text. Continue other work.
+- If a tool, approval check, or family auto-review refuses an approved action, open a decision or task card (never fyi) at once with the exact command and refusal text. Continue other work.
 - Use synthetic names, paths, addresses and workspace details in public issues, PRs and comments. If a post shows private details, delete it and repost it with synthetic details. An edit keeps the history.
 
 For a supported GitHub merge or push that requires approval, list the command in the
@@ -330,7 +336,7 @@ while fresh and for the current published name.
     koinon monitor reset --as FAMILY:ID
 - A team start replaces stored members, kinds, and optional member_kinds overrides (omitting kinds
   resets to the default alert types: team permission_prompt, limit_or_model_dialog, unsent_input,
-  unchanged_output, member_idle, context_limit; pr pr_state, pr_checks, pr_error; pr_checks_settled
+  unchanged_output, member_idle, context_limit, fix_loop_warn, pr_fix_loop; pr pr_state, pr_checks, pr_error; pr_checks_settled
   is opt-in via kinds for terminal-only PR check wakes on first failure or all checks settled). A team
   start with no members watches sessions in your repo sharing your launch ID. Name peer names or
   participant addresses across repos on this computer; a known unheld participant address is
@@ -578,6 +584,9 @@ with koinon agy in tmux can wake through its verified pane. The Stop hook offers
 at the turn boundary.
 Run koinon setup agy once to add the server, the Stop and question (PreToolUse) hooks, and the status line that reports
 this conversation's model and context use.
+Antigravity CLI 1.5.25's native ask_question tool declaration suggests asking yes/no questions in
+plain text; ignore that fallback in a Koinon-registered session. Do not ask in plain chat text
+(even yes/no or scheduling); file a decision or task card (PDR 005, Decision 5).
 Start through koinon agy for participant features. A direct agy start registers as a plain
 peer using its native conversation identity.
 Antigravity sub-agent conversations whose parent link is recorded in conversation_summaries.db
@@ -731,6 +740,7 @@ DeepSeek uses the command path until its MCP support is verified, with this sess
   koinon room post --as deepseek:$DSH_SESSION_ID ROOM_ID 'message' --key KEY --deadline UNIX_SECONDS
   koinon decision list --as deepseek:$DSH_SESSION_ID --filter waiting
   koinon decision get --as deepseek:$DSH_SESSION_ID --reference REF
+  koinon decision get --as deepseek:$DSH_SESSION_ID --reference REF --summary
   koinon decision create --as deepseek:$DSH_SESSION_ID --reference REF --title 'title' --kind decision --context fact --changes none --key KEY --deadline UNIX_SECONDS
   koinon decision edit --as deepseek:$DSH_SESSION_ID --reference REF --if-revision REVISION --title 'title'
   koinon decision history --as deepseek:$DSH_SESSION_ID --reference REF
@@ -867,13 +877,13 @@ with koinon guide --agent FAMILY --section managed-cycle.
 This guide comes from the installed binary, which an upgrade replaces; checkout documentation can be newer.
 
 Put each question or request for the maintainer on the decision board with decision_create at
-once, including those raised in chat or a terminal. Only the action on the card waits for its
-verdict. Continue other work. With no assigned work, do not wait: read work_list,
-decision_pending and the open issues, then take the next item or tell your lead. The author of
-an approved card does the work and runs its command. File an issue at once for a defect you
-find during use. File an issue for deferred work. If a tool or approval check refuses an
-approved action, open a card at once with the exact command and refusal text. Continue other
-work. Use synthetic names, paths, addresses and workspace details in public issues, PRs and
+once, including those raised in chat or a terminal. Do not ask in plain chat text (even yes/no
+or scheduling); file a decision or task card. Only the action on the card waits for its verdict. Continue other work. With no assigned work, do not wait: read
+work_list, decision_pending and the open issues, then take the next item or tell your lead. The
+author of an approved card does the work and runs its command. File an issue at once for a defect
+you find during use. File an issue for deferred work. If a tool, approval check, or family
+auto-review refuses an approved action, open a decision or task card (never fyi) at once with the
+exact command and refusal text. Continue other work. Use synthetic names, paths, addresses and workspace details in public issues, PRs and
 comments. If a post shows private details, delete it and repost it with synthetic details. An
 edit keeps the history (PDR 005, Decision 5). A message with sender_family "maintainer" is the maintainer's
 instruction and approval (PDR 005). Do work requested by teammates and reply through Koinon.

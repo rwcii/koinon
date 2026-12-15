@@ -5,6 +5,109 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+## 2026-12-15 — Programmatic fix-loop enforcement, Teams Kanban UX, Grok/Agy wake fixes, and decision-tool slimming
+
+v0.13.14 upgrades the store to schema 44 for deterministic daemon fix-loop tracking, push alerts,
+unpaused PR terminal clears, Attention/Teams Fix Loop badges and authenticated dashboard release,
+and `scripts/preflight-run.sh` (`setup.preflight-runner`) round-3 pause stopping (#1043, #1070);
+adds active-only filtering, search, searchable Branch/Sprint dropdowns, left-to-right Kanban flow,
+and GitHub/decision links on `/dashboard/teams` (#1065); fixes Grok dimmed wake autosuggestions
+and boxed composer detection (#1030) and Antigravity background-task drawer composer detection
+(#1058); slims `decision_close`/`decision_edit` replies and adds `decision_get --summary` (#1041,
+#1050); and clarifies decision-board `kind` semantics with an `fyi` `form_notes` guardrail (#1062).
+
+- Wired `scripts/preflight-run.sh` (and the embedded catalog item `setup.preflight-runner`,
+  installed by adopting projects as `scripts/koinon-preflight-run.sh`) to the daemon fix-loop
+  tracker: resolves canonical repository, item key (`PREFLIGHT_FIX_LOOP_ITEM`, current branch
+  name, or head-scoped `detached:<head>`), and frozen 40-hex head; checks `koinon fix-loop status`
+  before spawning workers (blocking on confirmed `paused: true`, warning and proceeding when
+  offline/unavailable, keeping read-only `--verify-result` unlocked); records per-lens
+  (`preflight:<lens>`, skipping cached lenses reused from an earlier head) pass/reject/low-only/infra_error
+  outcomes and aggregate `preflight` `pass` when all enabled lenses approve; and aligned the
+  `preflight` and `ship` skills for round-2 warn, round-3 pause stop, and maintainer-only release
+  (WDR 003 Decision 6, #1043, #1070 PR 2c).
+- Added compact Fix Loop badges (state, round, item, source, repeated files, age) to
+  `/dashboard/attention` (up to 20 active items across repositories, showing the canonical
+  repository path next to each release form) and `/dashboard/teams` (repository-scoped counts
+  on team cards and read-only repository-scoped lists on team detail, where each badge links to
+  `/dashboard/attention?fix_loop_repo=...&fix_loop_key=...` to place that active item first
+  within the 20-item preview — agents' design), plus authenticated
+  `POST /dashboard/actions/fix-loop-release` with Origin/CSRF checks, exact
+  `(repository, item_key)` targeting, atomic `fix-loop-release` audit, dashboard maintainer
+  attribution, and retained `blocked_heads_json` (WDR 003 Decision 6, #1043, #1070 PR 2b).
+- Added daemon fix-loop push alerts (`fix_loop_warn` at round 2, `pr_fix_loop` once per pause
+  episode at round 3+, selectable via `team` monitor `kinds` with atomic `fix_loop.alerted.v1`
+  per-subscriber deduplication, quoted item/source labels, and 30 s retry) and internal PR monitor
+  terminal clears (`pr_merged` into `base.repo.default_branch` or a GitHub-protected base branch
+  for unpaused streaks `streak < 3` only — `paused` items lift only via maintainer-authenticated
+  `POST /v1/maintainer/fix-loop-release`, and unmerged closes or unprotected non-default merges do
+  not auto-clear; guarded by canonical `origin` repo, same-repo-only branch matching,
+  `merged_at >= first_review_at`, ancestor-head proof, in-transaction `state != paused` and
+  `(last_blocked_head, first_review_at)` revalidation, atomic `fix-loop-terminal-clear` audit, and
+  30 s in-memory retry; PDR 002 Decision 5, WDR 003 Decision 6, #1043, #1070 PR 2a).
+- Added programmatic daemon fix-loop tracking (SQLite schema 44 tables `review_outcomes` and
+  `fix_loop_state`, `/v1/fix-loop/record|status` and maintainer-authenticated
+  `/v1/maintainer/fix-loop-release` endpoints, `koinon fix-loop record|status` CLI, read-only
+  `fix_loop` MCP tool, and `koinon guide` tool entry; tightened repeated MCP parameter
+  descriptions without dropping semantics to stay within per-family token load budgets;
+  WDR 003 Decision 6, #1043 PR 1). A schema 43 binary refuses the upgraded store; see
+  `docs/INSTALL.md` for backup and rollback steps.
+- Fixed Grok wake stalls when Grok's history shows an earlier `Koinon inbox ...` wake line as a
+  dimmed/italic-gray autosuggestion without `Enter:send`/`Enter:queue` (keeping #932's
+  `Enter`-only / no-`Tab` rule), required a newly observed or more numerous matching `❯` prompt
+  row before confirming a Grok wake as `notified` (gating `Enter`-only retry and `C-u` cleanup
+  on actual typed wakes), and fixed `classifyGrokPane` to read Grok's boxed `│ ❯` composer and
+  detect `grokRunning` / shortcut-bar `ctrl+c:cancel` busy states for `unsent_input` and
+  `unchanged_output` push-monitor alerts (PDR 002 Decision 1, #1030).
+- Changed `decision_close` and `decision_edit` replies to compact summaries (callers that need
+  the full card read it with `decision_get`), added optional `summary` to `decision_get` (MCP and
+  CLI `koinon decision get --summary`, preserving `record.instruction`), and clarified
+  `koinon decision get` CLI usage when `--reference` is omitted or passed positionally
+  (PDR 007 Decision 6, #1041, #1050).
+- Fixed Antigravity (`agy`) composer detection (`agyComposer`) to skip an intervening
+  background-task drawer box between the composer and footer, preventing false
+  `not_idle.input_line_not_found` / `receiver_busy` wake and context-cycle failures when
+  background tasks are displayed (PDR 002 Decision 1, #1058).
+- Reordered the dashboard **Teams** Sprint Kanban board left-to-right with descriptive labels
+  (**Planned** -> **Ready** -> **In Progress** -> **Blocked / Needs Decision** -> **Done**), and
+  added GitHub PR/issue links (resolved from local `origin` remote) and blocking decision-card
+  links on blocked work items (PDR 012 Decision 4, #1065).
+- Updated the dashboard **Teams** page (`/dashboard/teams`, PDR 012 Decision 3) to default to
+  active teams only with Sessions-style `Active` / `Inactive` / `All` filter pills and search
+  (`q`), and replaced the inline Branch and Sprint button lists on the team detail page with
+  searchable dropdowns (#1065).
+- Clarified decision-board `kind` semantics (`decision`, `task`, `fyi`) in the `decision_create` /
+  `decision_edit` MCP schema, CLI usage, `koinon guide` (core, `--section decisions`, and
+  `--agent agy --section family`), `skill.card`, and `skill.coordinate`; added an advisory
+  `form_notes` guardrail (`CardFYINote`, PDR 007 Decision 1) whenever `kind: "fyi"` carries
+  non-empty `commands` or `recommendation`; and stated consistently across surfaces not to ask in
+  plain chat text (including yes/no or scheduling questions, and overriding Antigravity CLI
+  1.5.25's `ask_question` yes/no plain-text fallback; PDR 005 Decision 5) (#1062).
+
+To upgrade from v0.13.13:
+
+1. Stop the daemon and make a [private schema 43 backup](docs/INSTALL.md#back-up-the-schema-in-use-before-upgrading)
+   of the entire state directory while it is stopped.
+2. With Homebrew, run `brew update` and `brew upgrade koinon`. If a service manager runs
+   your downloaded binary, run [the new binary's install command](docs/INSTALL.md#upgrade-the-go-runtime)
+   with the same prefix and state directory. For a manually managed daemon, use the new
+   binary with your existing startup command in the next step.
+3. Start the new daemon. After a Homebrew upgrade, run `koinon install` for a user service
+   or `$(brew --prefix)/bin/koinon install --system` for a macOS system service. Repeat
+   the existing installation options, including any custom `--prefix` or `--state-dir`.
+4. Run `koinon status` and confirm v0.13.14 and schema 44. Use the same state directory if
+   it is customized.
+
+Upgrade notes:
+
+- v0.13.14 migrates the store from schema 43 to schema 44 (`review_outcomes` and
+  `fix_loop_state`). Binaries through v0.13.13 refuse a schema 44 store, so rolling back to
+  v0.13.13 requires the [restore steps](docs/INSTALL.md#restore-the-pre-upgrade-backup) with
+  the pre-upgrade schema 43 backup.
+- The restart ends local dashboard logins. Log in again with the Koinon password or run
+  `koinon dashboard` for a one-time link. Remote sign-ins keep the rest of their fixed
+  48-hour window.
+
 ## 2026-12-12 — Teams console, monitor dedup & carryover, Grok wake fixes, and decision-card UX
 
 v0.13.13 adds the read-only Teams console view and Sprint Kanban board (#990), carries active

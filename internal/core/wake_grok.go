@@ -113,13 +113,14 @@ func (s *Store) wakeGrok(ctx context.Context, session Session, notice string) wa
 		}
 		return waiting(tmuxReason(err, "grok_target_unavailable"))
 	}
-	screen, err := h.tmux(ctx, socket, "capture-pane", "-p", "-e", "-t", pane)
+	screen, err := h.tmux(ctx, socket, "capture-pane", "-p", "-e", "-J", "-t", pane)
 	if err != nil {
 		return waiting(tmuxReason(err, "grok_target_unavailable"))
 	}
 	if !grokIdle(screen) {
 		return waiting("receiver_busy")
 	}
+	beforeMatches := grokTranscriptMatchingPrompts(screen, notice)
 	if err := checkPaneMode(ctx, h, socket, pane); err != nil {
 		if errors.Is(err, errPaneInMode) {
 			return waiting(errPaneInMode.Error())
@@ -141,7 +142,7 @@ func (s *Store) wakeGrok(ctx context.Context, session Session, notice string) wa
 		for attempt := 0; attempt < 5; attempt++ {
 			time.Sleep(100 * time.Millisecond)
 			screen, err = h.tmux(ctx, socket, "capture-pane", "-p", "-e", "-J", "-t", pane)
-			if err == nil && grokSubmitted(screen, notice) {
+			if err == nil && grokSubmittedAfter(screen, notice, beforeMatches) {
 				return accepted()
 			}
 		}
@@ -153,14 +154,14 @@ func (s *Store) wakeGrok(ctx context.Context, session Session, notice string) wa
 			continue
 		}
 		screen = fresh
-		if grokSubmitted(fresh, notice) {
+		if grokSubmittedAfter(fresh, notice, beforeMatches) {
 			return accepted()
 		}
 		if grokHasDialogOrRunningTurn(fresh) {
 			return uncertain("pane_submission_unconfirmed")
 		}
-		raw, _, _, _, found := grokComposerRaw(fresh)
-		if !found || normalizeGrokComposerText(raw) != wantNotice {
+		text, _, found := grokComposer(fresh)
+		if !found || normalizeGrokComposerText(text) != wantNotice {
 			continue
 		}
 		if err := checkPaneMode(ctx, h, socket, pane); err != nil {
@@ -171,7 +172,7 @@ func (s *Store) wakeGrok(ctx context.Context, session Session, notice string) wa
 		}
 	}
 	if err == nil {
-		if raw, _, _, _, found := grokComposerRaw(screen); found && normalizeGrokComposerText(raw) == wantNotice && !grokHasDialogOrRunningTurn(screen) {
+		if text, _, found := grokComposer(screen); found && normalizeGrokComposerText(text) == wantNotice && !grokHasDialogOrRunningTurn(screen) {
 			if checkPaneMode(ctx, h, socket, pane) == nil {
 				_, _ = h.tmux(ctx, socket, "send-keys", "-t", pane, "C-u")
 			}
@@ -349,7 +350,7 @@ func grokGhostSuggestion(below []string) bool {
 }
 
 func grokIdlePlaceholder(joined string, below []string, nonDim, nonGhostStyled bool) bool {
-	if grokHasSubmitBar(below) || isKoinonWakeNoticeText(joined) {
+	if grokHasSubmitBar(below) {
 		return false
 	}
 	if grokGhostSuggestion(below) {
@@ -360,10 +361,6 @@ func grokIdlePlaceholder(joined string, below []string, nonDim, nonGhostStyled b
 
 func normalizeGrokComposerText(s string) string {
 	return strings.Join(strings.Fields(s), " ")
-}
-
-func isKoinonWakeNoticeText(s string) bool {
-	return strings.HasPrefix(normalizeGrokComposerText(s), "Koinon inbox ")
 }
 
 type grokSGRState struct {
@@ -572,12 +569,36 @@ var grokTrailingClock = regexp.MustCompile(`\s{2,}\d{1,2}:\d{2}(?:\s*[AP]M)?\s*$
 // box is empty and a transcript block above it (single-line or wrapped by Grok's TUI)
 // shows the prompt mark and the notice.
 func grokSubmitted(screen, notice string) bool {
+	return grokSubmittedAfter(screen, notice, nil)
+}
+
+func grokSubmittedAfter(screen, notice string, beforeMatches []string) bool {
 	text, _, found := grokComposer(screen)
 	if !found || text != "" {
 		return false
 	}
+	afterMatches := grokTranscriptMatchingPrompts(screen, notice)
+	if len(afterMatches) == 0 {
+		return false
+	}
+	beforeCounts := make(map[string]int, len(beforeMatches))
+	for _, row := range beforeMatches {
+		beforeCounts[row]++
+	}
+	afterCounts := make(map[string]int, len(afterMatches))
+	for _, row := range afterMatches {
+		afterCounts[row]++
+		if afterCounts[row] > beforeCounts[row] {
+			return true
+		}
+	}
+	return false
+}
+
+func grokTranscriptMatchingPrompts(screen, notice string) []string {
 	want := normalizeGrokComposerText(notice)
 	lines := strings.Split(strings.TrimRight(screen, "\n"), "\n")
+	var matches []string
 	for i := 0; i < len(lines); i++ {
 		plain, _ := sgrText(lines[i])
 		trimmed := strings.TrimSpace(plain)
@@ -586,7 +607,9 @@ func grokSubmitted(screen, notice string) bool {
 		}
 		first := grokTrailingClock.ReplaceAllString(strings.TrimPrefix(trimmed, "❯ "), "")
 		parts := []string{strings.TrimSpace(first)}
-		for j := i + 1; j < len(lines); j++ {
+		rawParts := []string{trimmed}
+		matched := strings.HasPrefix(normalizeGrokComposerText(parts[0]), want)
+		for j := i + 1; !matched && j < len(lines); j++ {
 			nextPlain, _ := sgrText(lines[j])
 			nextTrim := strings.TrimSpace(nextPlain)
 			if nextTrim == "" {
@@ -599,10 +622,14 @@ func grokSubmitted(screen, notice string) bool {
 				break
 			}
 			parts = append(parts, nextTrim)
+			rawParts = append(rawParts, nextTrim)
+			if strings.HasPrefix(normalizeGrokComposerText(strings.Join(parts, " ")), want) {
+				matched = true
+			}
 		}
-		if strings.HasPrefix(normalizeGrokComposerText(strings.Join(parts, " ")), want) {
-			return true
+		if matched {
+			matches = append(matches, normalizeGrokComposerText(strings.Join(rawParts, " ")))
 		}
 	}
-	return false
+	return matches
 }

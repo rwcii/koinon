@@ -61,10 +61,27 @@ const agyIdleFooter = "? for shortcuts"
 const agyMenuHint = "↑/↓ Navigate · enter Select · tab Complete"
 
 var (
-	agyMenuRowLine = regexp.MustCompile(`^(> |  )(/\S+)(?:\s+(.*?))?\s*$`)
-	agyScroll      = regexp.MustCompile(`^[↑↓] \d+ more$`)
-	agyBannerLine  = regexp.MustCompile(`[▄▀]\s+Antigravity CLI \d+\.\d+\.\d+\s*$`)
+	agyMenuRowLine    = regexp.MustCompile(`^(> |  )(/\S+)(?:\s+(.*?))?\s*$`)
+	agyScroll         = regexp.MustCompile(`^[↑↓] \d+ more$`)
+	agyBannerLine     = regexp.MustCompile(`[▄▀]\s+Antigravity CLI \d+\.\d+\.\d+\s*$`)
+	agyTaskDrawerLine = regexp.MustCompile(`^\s*○\s+\[\d{2}:\d{2}:\d{2}\]\s+\S.*\brunning\s*$`)
+	agyTaskFooter     = regexp.MustCompile(`·\s+\d+\s+tasks?\s+·\s+/tasks\b`)
 )
+
+// agyTaskDrawerBox reports a non-empty Antigravity background-task drawer.
+func agyTaskDrawerBox(lines []string) bool {
+	tasks := 0
+	for _, raw := range lines {
+		switch {
+		case strings.TrimSpace(raw) == "":
+		case agyTaskDrawerLine.MatchString(raw):
+			tasks++
+		default:
+			return false
+		}
+	}
+	return tasks > 0
+}
 
 // agyRule reports a full-width rule, a line of ─ only.
 func agyRule(line string) bool {
@@ -90,8 +107,7 @@ type agyRow struct {
 	selected          bool
 }
 
-// agyLayout is a screen with a composer: the input between the last two rules, and below them
-// at most the slash-command menu above the footer.
+// agyLayout is a screen with a composer and any slash-command menu above the footer.
 type agyLayout struct {
 	upper, lower, footer int
 	text                 string
@@ -99,8 +115,7 @@ type agyLayout struct {
 	complete             bool // the menu shows no scroll marker
 }
 
-// agyComposer reads the composer layout, or reports false for any other screen, such as a
-// dialog.
+// agyComposer reads the composer layout, or reports false for any other screen.
 func agyComposer(c codexScreen) (agyLayout, bool) {
 	footer, _ := agyFooter(c)
 	lower, upper := -1, -1
@@ -114,12 +129,23 @@ func agyComposer(c codexScreen) (agyLayout, bool) {
 			}
 		}
 	}
+	menuStart := lower + 1
+	if upper >= 0 && !strings.HasPrefix(c.plain[upper+1], ">") && agyTaskFooter.MatchString(c.plain[footer]) && agyTaskDrawerBox(c.plain[upper+1:lower]) {
+		lower = upper
+		upper = -1
+		for i := lower - 1; i >= 0; i-- {
+			if agyRule(c.plain[i]) {
+				upper = i
+				break
+			}
+		}
+	}
 	if upper < 0 || !strings.HasPrefix(c.plain[upper+1], ">") {
 		return agyLayout{}, false
 	}
 	l := agyLayout{upper: upper, lower: lower, footer: footer, complete: true}
 	hint := false
-	for i := lower + 1; i < footer; i++ {
+	for i := menuStart; i < footer; i++ {
 		line := strings.TrimSpace(c.plain[i])
 		switch m := agyMenuRowLine.FindStringSubmatch(c.plain[i]); {
 		case line == "":

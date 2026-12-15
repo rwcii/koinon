@@ -190,6 +190,9 @@ meter { width: 8em; }
 .team-header h2 { margin: 2px 0 4px; font-size: 20px; }
 .team-back { margin: 0 0 4px; }
 .team-controls { display: flex; flex-direction: column; gap: 6px; }
+.team-select-form { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.team-select-search { width: 11em; font-size: 13px; }
+.team-select-form select { max-width: 24em; font-size: 13px; }
 .team-switcher { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .team-label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .03em; }
 .team-switcher a { display: inline-block; padding: 2px 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--row); color: var(--muted); text-decoration: none; font-size: 13px; }

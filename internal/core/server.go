@@ -428,6 +428,8 @@ func plainError(err error) (int, string) {
 		status, code = http.StatusConflict, "ack_beyond_last"
 	case errors.Is(err, ErrMessageNotFound):
 		status, code = http.StatusNotFound, "message_not_found"
+	case errors.Is(err, ErrFixLoopFull):
+		status, code = http.StatusConflict, "fix_loop_full"
 	}
 	return status, code
 }

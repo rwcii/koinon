@@ -218,7 +218,15 @@ section with no text turns on the standard lens NAME of the `preflight` skill. T
 brief from `agents/skills/preflight/SKILL.md` at the same commit when the repository's copy has
 that lens, and otherwise from the installed release. Each lens has a deadline of 1,800
 seconds by default. Set `PREFLIGHT_WORKER_TIMEOUT_SECONDS` to a positive integer to change
-it. The runner records an expired lens as failed and continues with the next lens.
+it. The runner records an expired lens as failed and continues with the next lens. Before
+spawning workers (skipped for read-only `--verify-result`), the runner consults
+`koinon fix-loop status` for the repository's canonical git-common-dir and item key
+(`PREFLIGHT_FIX_LOOP_ITEM`, current branch name, or a head-scoped `detached:<head>` fallback):
+if confirmed `paused: true`, it exits non-zero to block round 3+; if `koinon` or the daemon is
+unavailable, it warns to stderr and proceeds so offline and CI runs stay unblocked. After the
+run, it records each newly evaluated lens (`preflight:<lens>`, skipping cached lenses reused
+from an earlier head so identical-tree amends/rebases stay idempotent) and an aggregate
+`preflight` `pass` when every enabled lens approves (WDR 003, Decision 6).
 To retrieve the installed wording brief, run
 
 ```sh
@@ -458,8 +466,10 @@ Use the card form in the guide's Decisions section (`koinon guide --agent FAMILY
 card prose in ASD-STE100; context, recommendation and agent text are Markdown, and
 terminal-copy commands are printable ASCII. The `decision_create` and `decision_edit` field
 text gives the form at each write, and the reply has `form_notes` when a decision card does
-not follow it, for example a missing **Fix loop:** or **On track:** label or an answer that
-is not one of the fixed answers: correct the card with `decision_edit`. A decision or task card
+not follow it (for example a missing **Fix loop:** or **On track:** label or an answer that
+is not one of the fixed answers), when a decision or task request leaves `recipients` out and
+the item has none, or when an `fyi` card carries `commands` or a `recommendation` (`fyi` does
+not enter the waiting decision queue): correct the card with `decision_edit`. A decision or task card
 with an empty Context is refused. `changes` lists the earlier card references or record
 decisions the card changes, or `none`. It is required when a decision or task card is
 created, when an edit sets it, and when an edit changes the kind into a decision or task.
@@ -522,12 +532,14 @@ into a new revision, which waits for you again, or withdraws it; an item can get
 than once. Each other verdict archives the item. Each named agent and the item's author get an inbox
 message and a wake that name the verdict ID, for every verdict, so the author of an fyi item
 knows that you read it. An agent reads it with
-`decision_get` (`koinon decision get`), handles it and acknowledges it with `decision_ack`
+`decision_get` (`koinon decision get --as FAMILY:ID --reference REF [--summary]`; pass `summary: true`
+or `--summary` to omit full card text, prior cards, and verdict snapshots), handles it and acknowledges it with `decision_ack`
 (`koinon decision ack --verdict ID`); `decision_pending` (`koinon decision pending`) lists
 the verdicts it has not acknowledged. Use MCP `summary: true` or CLI `--summary` to
 list verdict references and status without card text. When the approved work is done, the agent closes the
 item with `decision_close` (`koinon decision close --reference REF --if-revision N --key KEY
---deadline UNIX_SECONDS`), which archives it. An agent edit of a decided item reopens it for a
+--deadline UNIX_SECONDS`), which archives it and returns a compact summary (`decision_edit` likewise
+returns a compact summary). An agent edit of a decided item reopens it for a
 new verdict, except an edit that sets only `review`: that edit keeps the verdict, the state and
 the revision. `decision_history` pages every verdict with its snapshot.
 
@@ -765,24 +777,30 @@ without a host record resolves when that predecessor expires: the successor take
 registration or renewal. **Make holder** only makes that immediate. After a daemon restart, the guard
 waits at least one guard period because earlier tool-call activity is unknown.
 
-The dashboard **Teams** page (`/dashboard/teams`, #990, PDR 012, Decisions 1 and 2; implementation
+The dashboard **Teams** page (`/dashboard/teams`, #990, #1065, PDR 012, Decisions 1–4; Fix Loop badges per WDR 003 Decision 6, #1070 PR 2b; implementation
 mechanics such as hiding `withdrawn` work, HTTP fault handling, listing bounds, truncation guards,
 and exact passing-word matching are agents' design) lists teams grouped by registered
-repository, showing active sessions, waiting decisions, open work, and the latest tracked sprint.
-Selecting a team opens its live roster, summary tiles, horizontal chunk strip, 5-column Kanban
-board (**Needs decision** for waiting decision cards and `blocked` work, **In progress** for
-`active` work, **Next** for `open` and `reported` (`in review`) work, **Later** for unmapped
-chunks, and **Done** for `completed` work or explicitly verified chunks; `withdrawn` items are
-hidden, and **Owner** reflects only the current live claim while unowned proposals show under
-**Proposed**), and a read-only **Sprint documents** explorer for committed Markdown files under
-`docs/sprints/` on a selectable local branch ref (`develop`, `main`, any local branch, or `HEAD`,
-pinned to one commit per render). Live `work_items` attach to sprint chunks only when a single unique
+repository,
+defaulting to **Active** teams (`status=active`, with **Inactive** and **All** filter pills and a
+search box `q` matching repository label or path, latest sprint, and member name, address, role, or family), showing active sessions, waiting
+decisions, open work, repository-scoped active Fix Loop counts, and the latest tracked sprint.
+Selecting a team opens its summary tiles, repository-scoped read-only active **Fix loops** list
+(each item linking to `/dashboard/attention?fix_loop_repo=...&fix_loop_key=...` so Attention places that active item first within its 20-item preview), horizontal chunk strip, left-to-right
+5-column Kanban board (**Planned** for unmapped chunks, **Ready** for `open` and `reported`
+(`in review`) work, **In Progress** for `active` work, **Blocked / Needs Decision** for waiting
+decision cards and `blocked` work, and **Done** for `completed` work or explicitly verified chunks;
+`withdrawn` items are hidden, **Owner** reflects only the current live claim while unowned
+proposals show under **Proposed**, and cards render GitHub PR/issue links resolved from local
+`origin` plus blocking decision-card links on blocked work items referencing waiting decisions), live roster, and a read-only
+**Sprint documents** explorer for committed Markdown files under
+`docs/sprints/` with searchable **Branch** and **Sprint** dropdowns (`develop`, `main`, any local
+branch, or `HEAD`, pinned to one commit per render). Live `work_items` attach to sprint chunks only when a single unique
 `<sprint>/<NN>` token appears in the work item's `title` (bare, ambiguous, cross-sprint, or unmatched items
 appear as standalone cards). When a chunk has no live work item, tracked completion reads only
 untruncated `sprint.md`'s `Status` column, marking the chunk **Done** only when the cell is an
 exact passing word (`passed`, `pass`, `verified`, `merged`, `done`, `complete`, `completed`, or
 `shipped`, with optional trailing `.` or `!`). Any other, qualified, or blank status—or a truncated
-`sprint.md`—keeps the chunk in **Later** (`unmapped`); `verification.md` and other sprint documents
+`sprint.md`—keeps the chunk in **Planned**; `verification.md` and other sprint documents
 remain readable in the Sprint Explorer.
 
 The dashboard **Settings** page shows and changes the session timing: the registration
@@ -974,10 +992,12 @@ cycle summary), run `koinon cycle-orient --as FAMILY:ID` or call MCP `context_cy
   retained until pickup or cycle end, with one GitHub fetch per active target per tick, idempotent starts, and
   one deduplicated `pr_error` notice per fetch failure streak, re-armed after a successful
   fetch). Pass optional `kinds` (`--kinds K,...`) on `team start` (`permission_prompt`,
-  `limit_or_model_dialog`, `unsent_input`, `unchanged_output`, `member_idle`, `context_limit`)
+  `limit_or_model_dialog`, `unsent_input`, `unchanged_output`, `member_idle`, `context_limit`,
+  `fix_loop_warn`, `pr_fix_loop`)
   or `pr start` (`pr_state`, `pr_checks`, `pr_checks_settled`, `pr_error`) to select only the alert
   kinds you want; omitting `kinds` subscribes to the default kinds (`pr_state`, `pr_checks`,
-  `pr_error` for `pr`). Select `pr_checks_settled` instead of `pr_checks` to suppress intermediate
+  `pr_error` for `pr`; all eight team kinds including repository-scoped `fix_loop_warn` at round 2
+  and `pr_fix_loop` once per pause episode at round 3+ for `team`). Select `pr_checks_settled` instead of `pr_checks` to suppress intermediate
   passing check-count ticks and wake only once per head on the first failing/errored check and once
   when all checks settle (re-arming if additional or re-run checks appear on the same head; #1038). On `team start`, pass optional
   `member_kinds` (`--member-kinds MEMBER=K,...`, repeatable) to override `kinds` for specific
@@ -1031,6 +1051,38 @@ cycle summary), run `koinon cycle-orient --as FAMILY:ID` or call MCP `context_cy
   koinon monitor list --as FAMILY:ID
   koinon monitor reset --as FAMILY:ID
   ```
+
+- **Programmatic fix-loop tracking (`#1043`, WDR 003 Decision 6):** Record review outcomes or
+  inspect active streaks via the CLI (or inspect read-only status via the `fix_loop` MCP tool):
+
+  ```sh
+  koinon fix-loop record [--repo REPO] --item ITEM --head SHA --source SRC --verdict pass|reject|pending|infra_error [--severity high|medium|low|unknown] [--summary TEXT] [--files F1,F2] [--as FAMILY:ID]
+  koinon fix-loop status [--repo REPO] [--item ITEM] [--as FAMILY:ID]
+  ```
+
+  `--repo` is the canonical absolute git-common-dir path (derived from `--as` or the MCP
+  session when omitted) and `--item` is a single-line identifier (by convention, the branch name).
+  Blocking rejects (`high`, `medium`, `unknown`, or unspecified severity) on distinct advanced
+  heads increment the streak (`warn` at round 2, `paused` at round 3+). On an unpaused item
+  (`streak < 3`), a same-source or aggregate-family `pass` (matching `last_source`, or without a
+  `:` sub-lens suffix matching its family prefix or `review_passed`) on an unblocked head clears
+  the streak (retaining `blocked_heads` so same-head reruns do not re-count) and records the reason
+  (and caller peer name when `--as` is present). Daemon `pr_merged` auto-clears apply only to
+  unpaused streaks (`streak < 3`) merged into the repository's default branch or a
+  GitHub-protected base branch (with `merged_at >= first_review_at`; unmerged closes do not
+  auto-clear, and `pr_merged`/`pr_closed` are rejected on external `record` calls). Once an item
+  reaches `paused` (round 3+), neither non-terminal passes nor daemon `pr_merged` clears lift the
+  pause; lifting a pause requires explicit maintainer release via
+  `POST /v1/maintainer/fix-loop-release` with a maintainer token or from the Attention
+  Fix Loop release form in the dashboard (`POST /dashboard/actions/fix-loop-release`, `#1070` PR 2b).
+  Sibling `family:lens` and
+  unrelated-source passes are recorded without clearing the streak. Same-head reruns, `low`-only
+  rejects, `pending`, and `infra_error` do not increment the streak. `scripts/preflight-run.sh`
+  consults `koinon fix-loop status` before spawning workers (blocking on a confirmed `paused: true`
+  item, warning and proceeding when `koinon` or the daemon is unavailable, and keeping read-only
+  `--verify-result` unlocked), records each lens (`preflight:<lens>`) plus an aggregate `preflight`
+  `pass` when all enabled lenses approve, and resolves the item key from `PREFLIGHT_FIX_LOOP_ITEM`,
+  the current branch name, or a head-scoped `detached:<head>` fallback (`#1070` PR 2c).
 
 - **Diagnostics (`koinon doctor`, #911):** Inspect daemon health, Claude Code CLI version
   changes, `~/.claude/settings.json` `autoCompactWindow`, and any active effective-window shrink.

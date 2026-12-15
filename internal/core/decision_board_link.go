@@ -87,6 +87,11 @@ type RemoteItem struct {
 	Origin BoardOrigin `json:"origin"`
 }
 
+type RemoteItemSummary struct {
+	DecisionItemSummary
+	Origin BoardOrigin `json:"origin"`
+}
+
 type RemotePage struct {
 	DecisionPage
 	Origin BoardOrigin `json:"origin"`

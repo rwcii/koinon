@@ -59,6 +59,8 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 		return roomCommand(ctx, args[1:], out)
 	case "monitor":
 		return monitorCommand(ctx, args[1:], out)
+	case "fix-loop":
+		return fixLoopCommand(ctx, args[1:], out)
 	case "decision":
 		return decisionCommand(ctx, args[1:], out)
 	case "verdict":
@@ -520,6 +522,8 @@ const usage = `Usage: koinon install [--prefix DIR] [--state-dir DIR] [--port N]
        koinon monitor pr stop OWNER/REPO NUMBER --as FAMILY:ID
        koinon monitor list --as FAMILY:ID
        koinon monitor reset --as FAMILY:ID
+       koinon fix-loop record [--repo REPO] --item ITEM --head SHA --source SRC --verdict pass|reject|pending|infra_error [--severity high|medium|low|unknown] [--summary TEXT] [--files F1,F2] [--as FAMILY:ID]
+       koinon fix-loop status [--repo REPO] [--item ITEM] [--as FAMILY:ID]
        koinon room list --as FAMILY:ID [--after ROOM_ID] [--limit N]
        koinon room members ROOM_ID --as FAMILY:ID [--after ORDINAL] [--limit N]
        koinon room post ROOM_ID BODY --as FAMILY:ID --key KEY --deadline UNIX_SECONDS
@@ -527,12 +531,13 @@ const usage = `Usage: koinon install [--prefix DIR] [--state-dir DIR] [--port N]
        koinon decision create --as FAMILY:ID --reference REF --title TITLE --kind decision|task|fyi --key KEY --deadline UNIX_SECONDS [--order N] [--where TEXT] [--agent-text TEXT] [--context TEXT] [--changes TEXT] [--recommendation TEXT] [--command CMD]... [--recipient NAME]... [--no-commands] [--no-recipients]
        koinon decision edit --as FAMILY:ID --reference REF --if-revision N [field flags as for create] [--review-by NAME --review-revision N --review-result TEXT]
          --title: ` + core.CardTitleForm + `
+         --kind: ` + core.CardKindForm + `
          --where: ` + core.CardWhereForm + `
          --context: ` + core.CardContextForm + `
          --recommendation: ` + core.CardRecommendationForm + `
          ` + core.CardFormReply + `
        koinon decision list --as FAMILY:ID --filter waiting|active|returned|in_progress|archived|mine [--repository REPO] [--after ID] [--limit N]
-       koinon decision get --as FAMILY:ID --reference REF
+       koinon decision get --as FAMILY:ID --reference REF [--summary] [--computer NAME] [--pair PAIR_ID]
        koinon decision history --as FAMILY:ID --reference REF [--withdrawals] [--after ID] [--limit N]
        koinon decision pending --as FAMILY:ID [--after VERDICT_ID] [--limit N] [--summary]
        koinon decision ack --as FAMILY:ID --verdict VERDICT_ID...

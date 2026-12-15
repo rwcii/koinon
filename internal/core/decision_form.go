@@ -20,6 +20,7 @@ const (
 
 	// The card form rules are shared by the tool field text and the command usage.
 	CardTitleForm = "The action, in one line."
+	CardKindForm  = "decision (verdict), task (maintainer work), or fyi (information only; skips waiting queue)."
 	CardWhereForm = "For a GitHub merge-only card, use OWNER/REPO#PR->BASE@FULLHEAD in Where. " +
 		"For an item card covering pushes and its merge, use OWNER/REPO:refs/heads/WORK-BRANCH->BASE for a future PR or OWNER/REPO:refs/heads/WORK-BRANCH#PR->BASE for a numbered PR. " +
 		"For a non-force push of the item's own work branch, use OWNER/REPO:refs/heads/WORK-BRANCH. " +
@@ -60,10 +61,11 @@ const (
 	CardRecipientsNote = "recipients: name the agents that act on the verdict; with no recipient, only the card's " +
 		"author gets the verdict and the board shows no agent for it. Send an empty list for a card that no other " +
 		"agent acts on."
+	// CardFYINote is the form note for an fyi card with commands or a recommendation.
+	CardFYINote = "kind: fyi does not enter the waiting decision queue; use kind \"decision\" or \"task\" when " +
+		"maintainer action, confirmation, or a decision is needed, or remove commands and recommendation if this is purely informational."
 	// CardFormReply tells an author what form_notes in a reply means.
-	CardFormReply = "The reply has form_notes when a decision card does not follow the form, or a decision or task card " +
-		"leaves its recipients out and has none: correct the card " +
-		"with decision_edit. A note does not refuse the card."
+	CardFormReply = "form_notes lists form issues, missing recipients, or fyi commands or recommendation. Fix with decision_edit. A note does not refuse."
 )
 
 var (
@@ -142,6 +144,13 @@ func CardFormNotes(kind, context, recommendation string) []string {
 func cardRecipientNotes(notes []string, kind string, omitted bool, recipients int) []string {
 	if (kind == "decision" || kind == "task") && omitted && recipients == 0 {
 		return append(notes, CardRecipientsNote)
+	}
+	return notes
+}
+
+func cardFYINotes(notes []string, kind, recommendation string, commands int) []string {
+	if kind == "fyi" && (commands > 0 || strings.TrimSpace(recommendation) != "") {
+		return append(notes, CardFYINote)
 	}
 	return notes
 }
