@@ -890,7 +890,7 @@ The status-line command then runs every 30 seconds in each Grok session; it call
 
 Claude Code sessions launched with `koinon claude` on Linux and macOS can run the cycle, and
 Codex sessions launched with `koinon codex` in tmux on Linux and macOS can run it too (family
-mode `handoff_cycle`) while they hold their participant address. agy sessions launched with
+mode `handoff_cycle`), with or without a held participant address (PDR 006, Decision 1; #1093). agy sessions launched with
 `koinon agy` in tmux on Linux can run it the same way, with Koinon's agy status line set up by
 `koinon setup agy`; macOS waits for native evidence. OpenCode sessions launched with
 `koinon opencode` in tmux on Linux can run it too: instead of a clear, the daemon creates a new
@@ -900,8 +900,8 @@ pane shows the new session's Koinon tool calls. macOS waits for native evidence.
 sessions registered with their harness URL and credential file on Linux can run it too, while
 their model is the harness's default model: once the session is idle after `koinon cycle-ready`,
 the daemon creates a new harness session in the same directory and enters `/koinon-pickup`
-there; the new session registers with the same `--repository`, takes the address once the
-pickup's receipt is recorded and reports with `koinon cycle-pickup`. The daemon never changes a
+there; the new session registers with the same `--repository`, takes the address (when held at
+admission) once the pickup's receipt is recorded and reports with `koinon cycle-pickup`. The daemon never changes a
 harness setting, so a session on another model shows `model_not_default`. macOS waits for
 native evidence. Grok Build sessions launched with `koinon grok` in tmux on Linux can run it
 too, with Koinon's Grok status line set up by `koinon setup grok`: the cycle enters `/new`,
@@ -917,7 +917,7 @@ replace agy's entry, so the Sessions page names it as `pickup_entry_shadowed` un
 same file. It loads the catalog's canonical pickup
 procedure, so a project's own `pickup` skill neither blocks the cycle nor is changed by it
 ([INSTALL.md](INSTALL.md#install), step 7). For Codex, agy and OpenCode, the new thread, conversation or session after the
-reset takes the address and reports the pickup. An enabled session
+reset takes the address (when held at admission) and reports the pickup. An enabled session
 whose context reaches its threshold gets a request from `overwatch`, Koinon's reserved system
 requester, in its inbox; `context_cycle_status` (DeepSeek: `koinon cycle-status`) reads the
 session's own cycle: its ID, revision, stage, deadlines and history. The request asks the session to pause at a safe stopping point, start no new work for this

@@ -1330,19 +1330,24 @@ func (s *Store) cycleFence(c cycleRow) CycleFence {
 			}
 			return err
 		}
-		// A host-less cycle's input also stops when its requester no longer holds the address or
-		// registered another harness target (#514).
+		// A host-less cycle's input also stops when its requester registered another harness
+		// target, or no longer holds the address it held at admission (#514, #1093).
 		if _, hostless := cycleAdapterOf(current.Family).(HostlessAdapter); hostless {
-			var holder string
-			if err := tx.QueryRowContext(ctx, `SELECT holder_id FROM names WHERE kind='alias' AND name=? AND family=?`,
-				current.Address, current.Family).Scan(&holder); err != nil && !errors.Is(err, sql.ErrNoRows) {
-				return err
+			if current.Held {
+				var holder string
+				if err := tx.QueryRowContext(ctx, `SELECT holder_id FROM names WHERE kind='alias' AND name=? AND family=?`,
+					current.Address, current.Family).Scan(&holder); err != nil && !errors.Is(err, sql.ErrNoRows) {
+					return err
+				}
+				if holder != current.SessionID {
+					return ErrCycleChanged
+				}
 			}
 			ok, err := hostlessTargets(ctx, tx, current.ID, Key{current.Family, current.SessionID})
 			if err != nil {
 				return err
 			}
-			if !ok || holder != current.SessionID {
+			if !ok {
 				return ErrCycleChanged
 			}
 		}

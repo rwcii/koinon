@@ -537,7 +537,7 @@ typed into this session's own pane, only while the session is idle and its input
 after /clear the new thread reads it. Other wakes use codex queue; for the address holder they
 wait from a /clear until the new thread's first turn (codex_thread_unproven).
 A managed context cycle (--section managed-cycle) enters /clear, /status and $koinon-pickup
-in this pane; the new thread then takes the address (cycle_reset) and reports the pickup.
+in this pane; the new thread then takes the address (cycle_reset, when held) and reports the pickup.
 Sub-agent threads get peer names, are listed with subagent: true and never hold an alias.
 ### Recommended permissions
 In $CODEX_HOME/config.toml (default ~/.codex/config.toml), merge into the existing table:
@@ -593,7 +593,7 @@ Antigravity sub-agent conversations whose parent link is recorded in conversatio
 register with subagent: true and do not hold a participant address.
 On Linux, a managed context cycle (--section managed-cycle) for a session started with koinon
 agy in tmux enters /clear and /koinon-pickup in this pane; the new conversation then takes the
-address at its first tool call and reports the pickup.
+address at its first tool call (when held) and reports the pickup.
 ### Recommended permissions
 Merge into ~/.gemini/antigravity-cli/settings.json (not the Stop-hook customization root):
   {"permissions":{"allow":__AGY_ALLOW__}}
@@ -662,7 +662,7 @@ message text.
 On Linux, a managed context cycle (--section managed-cycle) for a session started with koinon
 opencode in tmux creates a new session through this session's own OpenCode server, shows it in
 this pane and runs the koinon-pickup skill there with this session's model; the new session then
-takes the address at its first tool call and reports the pickup. The report needs the pane to
+takes the address at its first tool call (when held) and reports the pickup. The report needs the pane to
 show the new session's Koinon tool calls; a refused report (cycle_display_unproven) can be sent
 again.
 ### Recommended permissions
@@ -696,7 +696,7 @@ grok-status hook, so peer_status shows this session's model and context use. Gro
 file at startup.
 On Linux, a managed context cycle (--section managed-cycle) for a session started with koinon
 grok in tmux enters /new and /koinon-pickup in this pane; the new session then takes the
-address at its first tool call and reports the pickup. koinon install writes koinon-pickup into
+address at its first tool call (when held) and reports the pickup. koinon install writes koinon-pickup into
 the skills of the Grok home ($GROK_HOME, else ~/.grok).
 ### Recommended permissions
 At a terminal, koinon install and koinon setup grok offer to merge these rules into
@@ -766,7 +766,7 @@ The handoff cycle (Linux) creates no clear: once this session is idle after koin
 overwatch creates a new harness session in the same directory and enters /koinon-pickup there;
 DeepSeek's koinon-pickup entry, which koinon install writes to $DSH_HOME/skills, runs koinon
 library read skill.pickup. The new session registers with the same --repository as the one it
-continues; it takes the participant once the cycle recorded the pickup's receipt, and a
+continues; it takes the participant (when held) once the cycle recorded the pickup's receipt, and a
 cycle_receipt_pending result or refusal means register again after retry_after_ms, then report.
 The cycle runs only while this session's model is the harness's default model, because a new
 session takes the default (model_not_default); overwatch never changes a harness setting.

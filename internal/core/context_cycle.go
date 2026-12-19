@@ -437,8 +437,7 @@ type CycleTarget struct {
 	// its reading (#564): the input then reads the rollout and needs it unchanged since. Else
 	// nil.
 	RolloutEnd *RolloutEnd
-	// Holds reports that the session holds a participant address, which a new native session
-	// after the reset must take over to report the pickup (Codex).
+	// Holds reports whether the session holds a participant address.
 	Holds bool
 	// Pickup is the koinon-pickup skill that the installed file must equal (#406).
 	Pickup PickupEntry
@@ -1332,8 +1331,9 @@ func (s *Store) cycleOfCaller(ctx context.Context, q querier, caller Key, id str
 	return c, "successor", nil
 }
 
-// successorOf reports whether caller is a managed successor of c: an active session of the
-// same family in the same host and pane that holds c's participant address.
+// successorOf reports whether caller is a managed successor of c: an active non-subagent
+// session of the same family in the same host and pane that holds c's participant address
+// (when c.Held) or matches c's proven successor_epoch (when !c.Held; #1093).
 func (s *Store) successorOf(ctx context.Context, q querier, c cycleRow, caller Key, now int64) (bool, error) {
 	switch c.State {
 	case cycleResetVerified, cyclePickupIntent, cycleWaitingPickup, cycleWaitingPrompt, cyclePromptIntent:
@@ -1774,6 +1774,9 @@ func (s *Store) ContextCyclePickup(ctx context.Context, caller Key, epoch, id st
 			now, current.Family, current.SessionID); err != nil {
 			return err
 		}
+		if err := carryUnheldCycleClaims(ctx, tx, current, caller); err != nil {
+			return err
+		}
 		carriedMonitors, err = carryMonitorSubscriptionsTx(ctx, tx.Tx, Key{current.Family, current.SessionID}, caller, now)
 		return err
 	}
@@ -1811,7 +1814,7 @@ func hostlessPending(ctx context.Context, q querier, caller Key, id string, notF
 	if err != nil {
 		return err
 	}
-	if len(cycles) == 0 {
+	if len(cycles) == 0 || !cycles[0].Held {
 		return notFound
 	}
 	// A created session that already holds the address is not waiting for the transfer.

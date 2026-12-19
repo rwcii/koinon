@@ -236,10 +236,9 @@ func (page *dashboardCycles) addPending(ctx context.Context, q querier, sessions
 			key := Key{session.Family, session.Address}
 			byAddress[key] = session
 			heldArgs = append(heldArgs, key.Family, key.ID)
-		} else {
-			byEpoch[k] = session
-			unheldArgs = append(unheldArgs, k.Family, k.ID)
 		}
+		byEpoch[k] = session
+		unheldArgs = append(unheldArgs, k.Family, k.ID)
 	}
 	if len(heldArgs) == 0 && len(unheldArgs) == 0 {
 		return nil

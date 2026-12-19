@@ -8,7 +8,8 @@ into a dated release section when promoted to `main`.
 - Removed the `participant_unheld` probe refusal from `agy`, `codex`, `opencode`, `deepseek`,
   and `grok` context-cycle adapters so sessions launched without a `--role` (or without holding a
   participant address) can enable and complete managed context cycles, matching unheld post-clear
-  successors by pinned host/pane and proven `successor_epoch` (PDR 006 Decision 1, #1093).
+  successors by pinned host/pane and proven `successor_epoch` and transferring Enable and active
+  work claims on pickup (PDR 006 Decisions 1 and 2, #1093).
 
 ## 2026-12-15 — Programmatic fix-loop enforcement, Teams Kanban UX, Grok/Agy wake fixes, and decision-tool slimming
 

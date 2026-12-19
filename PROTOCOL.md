@@ -778,8 +778,10 @@ caller, epoch, host, pane, socket or another session.
   `resumed` and `paused` complete the cycle without scheduling a wake. A cycle at
   `reset_verified` or `waiting_pickup` completes when the caller runs under a new epoch (the
   epoch that the adapter proved) and is the requester itself or a managed successor: an active
-  session of the same family in the same host and pane that holds the cycle's participant
-  address, with or without a repository. At `reset_verified` the session restored the handoff
+  non-subagent session of the same family in the same host and pane that holds the cycle's
+  participant address (when the requester held it at admission) or whose session ID matches the
+  proven `successor_epoch` (when the requester did not hold a participant address; #1093), with
+  or without a repository. At `reset_verified` the session restored the handoff
   before Koinon entered the pickup (#588). The `revision` is one that the caller read while
   the cycle accepted the report: that of its `reset_verified` or `waiting_pickup` stage, or of
   a later stage of a prompt wait that began at either (#520). The
@@ -792,7 +794,8 @@ caller, epoch, host, pane, socket or another session.
   report to an active cycle at another stage is refused with `cycle_pickup_not_ready` (HTTP 409)
   and the current cycle in `details`; its `error` names the stage, says "the reset is not
   verified yet" before `reset_verified` and "Koinon is entering the pickup" at `pickup_intent`.
-  A successor's completion moves the Enable to it. The report is private runtime data; status,
+  A successor's completion moves the Enable to it (and, for an unheld cycle, transfers active
+  requester work claims in the repository's work store to the successor; #1093). The report is private runtime data; status,
   audit and the dashboard show its size only.
 
 Ready and pickup check in their write transaction that the cycle is before its stage and cycle
@@ -1416,7 +1419,8 @@ request runs on the controller's tick or under the wake lock: the quiet point an
 (`clear_received`) each run in one of the bounded cycle workers, as the pickup does, and a later
 step applies the result only while the cycle is still at the revision and stage that started
 it; at a stage timeout the tick reads no harness. Each effect's fence also checks that the
-requester still holds the address and is still registered with the pinned harness target. The cycle's
+requester is still registered with the pinned harness target (and still holds the address when
+the requester held it at admission; #1093). The cycle's
 request asks the session to run `koinon cycle-ready`, and the ready reply says that overwatch
 starts a new harness session once this one is idle.
 
@@ -1499,9 +1503,10 @@ applies the result are OpenCode's; a restart reads the receipt back and sends no
 
 The created session runs `koinon-pickup`, DeepSeek's entry, which reads `skill.pickup` with
 `koinon library read`, registers with `koinon register` (see Verified succession) and reports
-with `koinon cycle-pickup`. A report from it before it holds the address is refused with
-`cycle_receipt_pending` (HTTP 409), and the cycle stays in its stage: it registers again and
-reports again. From the create on, its `koinon cycle-status` returns the cycle as its successor,
+with `koinon cycle-pickup`. For a cycle admitted with a held address, a report from it before
+it holds the address is refused with `cycle_receipt_pending` (HTTP 409), and the cycle stays in
+its stage: it registers again and reports again; an unheld cycle's created session matches by
+`successor_epoch` and reports without taking an address (#1093). From the create on, its `koinon cycle-status` returns the cycle as its successor,
 also before it holds the address. The report needs the created session and the requester still
 registered with the pinned target, and reads the harness again within the deadlines: the
 created session's `request/header` configs and the `message.source` of each `assistant/message`
