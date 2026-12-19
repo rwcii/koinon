@@ -473,7 +473,8 @@ optional repository fact "Docs and agent files" names the files; its default is 
 user docs, the agent instruction files and the project's skills. When code, routes, scripts or
 operational procedures change, the author also updates every affected active runbook
 in the same change and removes outdated status banners and retired steps. Koinon's
-`.koinon/skills/ship.md` and `.koinon/skills/release.md` name Koinon's own files.
+`.koinon/skills/ship.md`, `.koinon/skills/preflight.md` and `.koinon/skills/release.md` provide
+the file lists.
 
 - Decided by: Robert Capps, 2026-11-23, in a Claude Code terminal session: "can you validate
   that the main readme and other in-repo docs are consistent with the current repo. the main
