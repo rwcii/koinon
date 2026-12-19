@@ -1772,6 +1772,12 @@ func (s *Store) ContextCyclePickup(ctx context.Context, caller Key, epoch, id st
 			now, current.Family, current.SessionID); err != nil {
 			return err
 		}
+		if !current.Held {
+			if _, err := tx.ExecContext(ctx, `UPDATE sessions SET retired_at=?,revision=revision+1 WHERE family=? AND id=? AND retired_at=0`,
+				now, current.Family, current.SessionID); err != nil {
+				return err
+			}
+		}
 		carriedMonitors, err = carryMonitorSubscriptionsTx(ctx, tx.Tx, Key{current.Family, current.SessionID}, caller, now)
 		return err
 	}

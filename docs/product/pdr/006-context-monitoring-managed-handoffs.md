@@ -231,8 +231,8 @@ until it is enabled again.
 - **Decided by:** Robert Capps
 - **Date:** 2026-12-19 22:14 UTC
 - **Context:** Non-Claude cycle adapters (`codex`, `agy`, `opencode`, `deepseek`, `grok`) refused `Probe` with `participant_unheld` when a session did not hold its participant address (for example, a second bare session in the same repository launched without `--role`). That workaround was added by agents in sprint chunk 04 (#368, C14) because `matchesSuccessor` only linked post-clear successors through participant-address succession. The options were keeping `participant_unheld` (forcing every concurrent session in a repository to pass `--role`) versus removing `participant_unheld` and linking unheld cycles' post-clear successors directly by pinned host, pane, and proven `successor_epoch`.
-- **Decision:** Robert Capps directed (2026-12-19 22:12–22:14 UTC terminal): `"an agent does not need a role to get context management"` and `"fix it."` **Agents' design:** remove the `participant_unheld` check from `agy`, `codex`, `opencode`, `deepseek`, and `grok` `Probe` implementations; guard DeepSeek's host-less `cycleFence` address-holder check and `hostlessPending` by `held == true`; and when a cycle was admitted without a held participant (`held == false`), match its post-clear successor in `matchesSuccessor` and `dashboardCycles.addPending` by active non-subagent session, pinned host/pane, and exact proven `successor_epoch` (preserving held-address succession checks unchanged when `held == true`, and leaving PDR 004 Decision 1's non-transfer of native-session work claims unchanged).
-- **Reason and scope:** Allows any session to use managed context cycles without requiring `--role` or holding the repository's bare participant address, while preserving Enable carry-over and PDR 004 Decision 1 claim ownership rules. Applies to `internal/core/cycle_agy.go`, `internal/core/cycle_codex.go`, `internal/core/cycle_opencode.go`, `internal/core/cycle_deepseek.go`, `internal/core/cycle_grok.go`, `internal/core/context_cycle.go`, `internal/core/context_cycle_controller.go`, `internal/core/dashboard_cycles.go`, `internal/setup/guide.go`, `docs/USAGE.md`, and `PROTOCOL.md`.
+- **Decision:** Robert Capps directed (2026-12-19 22:12–22:14 UTC terminal): `"an agent does not need a role to get context management"` and `"fix it."` **Agents' design:** remove the `participant_unheld` check from `agy`, `codex`, `opencode`, `deepseek`, and `grok` `Probe` implementations; guard DeepSeek's host-less `cycleFence` address-holder check and `hostlessPending` by `held == true`; scope maintainer `holder_changed` cycle fencing to `held=1`; retire the old unheld requester on pickup; and when a cycle was admitted without a held participant (`held == false`), match its post-clear successor in `matchesSuccessor` and `dashboardCycles.addPending` by active non-subagent session, pinned host/pane, and exact proven `successor_epoch` (preserving held-address succession checks unchanged when `held == true`, and leaving PDR 004 Decision 1's non-transfer of native-session work claims unchanged).
+- **Reason and scope:** Allows any session to use managed context cycles without requiring `--role` or holding the repository's bare participant address, while preserving Enable carry-over and PDR 004 Decision 1 claim ownership rules. Applies to `internal/core/cycle_agy.go`, `internal/core/cycle_codex.go`, `internal/core/cycle_opencode.go`, `internal/core/cycle_deepseek.go`, `internal/core/cycle_grok.go`, `internal/core/context_cycle.go`, `internal/core/context_cycle_controller.go`, `internal/core/dashboard_cycles.go`, `internal/core/participants.go`, `internal/setup/guide.go`, `docs/USAGE.md`, and `PROTOCOL.md`.
 
 **Provenance:** Managed context cycles without a held participant address (#1093): Robert Capps,
 2026-12-19 22:12–22:14 UTC terminal (`"an agent does not need a role to get context management"`,
@@ -347,10 +347,11 @@ from the dashboard, a shell or an agent; a session can keep its own threshold.
 A session's Enable carries over to the session that follows a managed reset only when the
 cycle proves the new session is in the same pane and participant (or, for a cycle admitted
 without a held participant address under Decision 1 `#1093`, in the same pinned host and pane
-with the proven `successor_epoch`). It also carries over on a
+with the proven `successor_epoch`, without checking participant ownership — agents' design). It also carries over on a
 successful succession with evidence `same_host`, when the host process, the pane (including
-its tmux socket) and the participant stay the same (#621). A different pane or participant,
-or a succession with evidence `host_cleared` or `same_pane` outside the existing managed-reset
+its tmux socket) and the participant stay the same (#621). A different pane (or a different
+participant on a held cycle or same-host succession), or a succession with evidence
+`host_cleared` or `same_pane` outside the existing managed-reset
 proof, does not carry it. A failed or uncertain cycle otherwise ends the Enable; the
 maintainer enables again, and
 the new Enable lets the next fresh reading at the threshold start a cycle in the same epoch
@@ -450,7 +451,10 @@ Antigravity decision below adds a case.
 
 **Provenance:** Robert Capps, 2026-10-12: "gate A approved, and enable carries over as you
 recommend, gate b 145 approved.  the rest come after" (#196 comment 6116403721), answering
-the recommendation quoted in that comment.
+the recommendation quoted in that comment. Unheld-cycle Enable carry-over by pinned host, pane,
+and proven `successor_epoch` without a participant check (#1093): agents' design under Robert
+Capps's 2026-12-19 22:12–22:14 UTC terminal direction (`"an agent does not need a role to get
+context management"`, `"fix it."`).
 
 ### Alternatives Considered
 

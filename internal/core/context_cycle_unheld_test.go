@@ -165,6 +165,9 @@ func TestContextCycleUnheldSessionLifecycle(t *testing.T) {
 	if enables[unheldKey].Enabled {
 		t.Fatalf("old unheld requester still enabled after pickup: %+v", enables[unheldKey])
 	}
+	if old := f.reload(t, unheldKey); old.State != "retired" {
+		t.Fatalf("old unheld requester state = %q, want retired", old.State)
+	}
 	if !enables[succKey].Enabled || enables[succKey].Threshold != 60 {
 		t.Fatalf("unheld successor enable = %+v, want enabled=true threshold=60", enables[succKey])
 	}
