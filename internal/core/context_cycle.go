@@ -1331,9 +1331,7 @@ func (s *Store) cycleOfCaller(ctx context.Context, q querier, caller Key, id str
 	return c, "successor", nil
 }
 
-// successorOf reports whether caller is a managed successor of c: an active non-subagent
-// session of the same family in the same host and pane that holds c's participant address
-// (when c.Held) or matches c's proven successor_epoch (when !c.Held; #1093).
+// successorOf reports whether caller is a managed successor of c.
 func (s *Store) successorOf(ctx context.Context, q querier, c cycleRow, caller Key, now int64) (bool, error) {
 	switch c.State {
 	case cycleResetVerified, cyclePickupIntent, cycleWaitingPickup, cycleWaitingPrompt, cyclePromptIntent:

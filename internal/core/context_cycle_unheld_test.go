@@ -39,21 +39,18 @@ func TestContextCycleUnheldSessionLifecycle(t *testing.T) {
 		return f.reload(t, Key{"agy", sess.ID})
 	}
 
-	// First bare agy session holds the repository's participant address in pane %1.
 	holderKey := Key{"agy", "conv-holder-1093"}
 	holder := registerWithHost(holderKey.ID, false, 4242, 77, "%1")
 	if !holder.HoldsAddress {
 		t.Fatalf("holder expected HoldsAddress=true, got %+v", holder)
 	}
 
-	// Second bare agy session in another pane (%2) does not hold the participant address.
 	unheldKey := Key{"agy", "conv-unheld-1093"}
 	unheld := registerWithHost(unheldKey.ID, false, 4242, 77, "%2")
 	if unheld.HoldsAddress {
 		t.Fatalf("unheld expected HoldsAddress=false, got %+v", unheld)
 	}
 
-	// Enable context management with a custom threshold on the unheld session.
 	if _, err := f.s.SetContextEnable(roomCtx("context-enable"), unheld.Name, unheld.Revision, 0, true); err != nil {
 		t.Fatalf("SetContextEnable on unheld session: %v", err)
 	}
@@ -61,7 +58,6 @@ func TestContextCycleUnheldSessionLifecycle(t *testing.T) {
 		t.Fatalf("SetContextThreshold on unheld session: %v", err)
 	}
 
-	// Cross threshold and admit a managed cycle (Held == false).
 	f.clock = f.clock.Add(time.Millisecond)
 	if err := f.s.Observe(ctx, Observation{
 		Caller: unheldKey,
@@ -77,14 +73,12 @@ func TestContextCycleUnheldSessionLifecycle(t *testing.T) {
 		t.Fatalf("admitted unheld cycle = %+v, want waiting_ready", v)
 	}
 
-	// Write handoff and mark ready.
 	artifact := f.handoff(t, "agy", "2026-12-19-221500.md", "synthetic unheld handoff")
 	ready, err := f.s.ContextCycleReady(ctx, unheldKey, unheldKey.ID, v.ID, v.Revision, artifact)
 	if err != nil {
 		t.Fatalf("ContextCycleReady on unheld session: %v", err)
 	}
 
-	// Advance cycle through reset_verified -> waiting_pickup with proven successor epoch.
 	succKey := Key{"agy", "conv-succ-1093"}
 	rev := ready.Revision
 	if next, err := f.s.advanceCycle(ctx, v.ID, rev, cycleReady, cycleResetVerified, "", nil, func(n *cycleRow) {
@@ -100,7 +94,6 @@ func TestContextCycleUnheldSessionLifecycle(t *testing.T) {
 		rev = next.Revision
 	}
 
-	// Negative guards tested directly on matchesSuccessor with exact proven epoch.
 	cycleRowNow, err := scanCycle(f.s.db.QueryRow(`SELECT `+cycleColumns+` FROM context_cycles WHERE cycle_id=?`, v.ID))
 	if err != nil {
 		t.Fatal(err)
@@ -117,13 +110,11 @@ func TestContextCycleUnheldSessionLifecycle(t *testing.T) {
 		t.Fatal("matchesSuccessor accepted wrong session ID in pinned pane")
 	}
 
-	// Register the proven successor in the same host and pane (still unheld).
 	succ := registerWithHost(succKey.ID, false, 4242, 77, "%2")
 	if succ.HoldsAddress {
 		t.Fatalf("successor expected HoldsAddress=false while holder is active, got %+v", succ)
 	}
 
-	// Successor sees the cycle via ContextCycleStatus, ContextCycleOrient, and dashboardCycles.
 	gotStatus := f.status(t, succKey)
 	if gotStatus == nil || gotStatus.ID != v.ID || gotStatus.Role != "successor" {
 		t.Fatalf("successor ContextCycleStatus = %+v, want cycle %s role successor", gotStatus, v.ID)
@@ -150,7 +141,6 @@ func TestContextCycleUnheldSessionLifecycle(t *testing.T) {
 	if row := page.rows[succKey]; row.cycle.ID != v.ID || !row.pending {
 		t.Fatalf("dashboardCycles pending row for unheld successor = %+v, want cycle %s pending=true", row, v.ID)
 	}
-	// Also verify dashboardCycles finds the held=0 cycle if the successor later holds the address.
 	succHeld := succ
 	succHeld.HoldsAddress = true
 	pageHeld, err := f.s.dashboardCycles(ctx, []Session{unheld, succHeld}, enables, pins)
@@ -161,7 +151,6 @@ func TestContextCycleUnheldSessionLifecycle(t *testing.T) {
 		t.Fatalf("dashboardCycles pending row when unheld cycle successor holds address = %+v, want cycle %s pending=true", row, v.ID)
 	}
 
-	// Complete pickup and verify Enable + custom threshold + work claim carried over to successor.
 	done, err := f.s.ContextCyclePickup(ctx, succKey, succKey.ID, v.ID, rev, artifact, PickupResumeNextTurn, "resumed unheld session")
 	if err != nil {
 		t.Fatalf("ContextCyclePickup on unheld successor: %v", err)
@@ -188,7 +177,6 @@ func TestDeepSeekCycleFenceAllowsUnheldSession(t *testing.T) {
 	f := newCycleFixture(t)
 	ctx := context.Background()
 
-	// Register a synthetic HostlessAdapter for deepseek.
 	prev := cycleAdapters["deepseek"]
 	cycleAdapters["deepseek"] = &deepSeekCycle{}
 	t.Cleanup(func() { cycleAdapters["deepseek"] = prev })
@@ -219,7 +207,6 @@ func TestDeepSeekCycleFenceAllowsUnheldSession(t *testing.T) {
 		t.Fatalf("deepseek unheld expected HoldsAddress=false")
 	}
 
-	// Insert an active unheld DeepSeek cycle pinned to targetJSON and verify cycleFence passes.
 	now := f.s.now().UnixMilli()
 	var target wakeTarget
 	if err := json.Unmarshal(targetJSON, &target); err != nil {

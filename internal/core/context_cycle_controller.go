@@ -1330,8 +1330,6 @@ func (s *Store) cycleFence(c cycleRow) CycleFence {
 			}
 			return err
 		}
-		// A host-less cycle's input also stops when its requester registered another harness
-		// target, or no longer holds the address it held at admission (#514, #1093).
 		if _, hostless := cycleAdapterOf(current.Family).(HostlessAdapter); hostless {
 			if current.Held {
 				var holder string
