@@ -1040,8 +1040,7 @@ Probe needs Linux or macOS (`platform_unverified` elsewhere); the session
 thread's own rollout under the host's `CODEX_HOME` (else `~/.codex`), whose first record is the
 thread's `session_meta` from the interactive CLI (`native_registry_unavailable`), with any
 `cli_version` (PDR 006, Decision 5; the native checks ran with 0.162.0, 0.162.1 and 0.163.0); the pane
-(`pane_unproven`, or `tmux_unavailable`); the session's participant address held (`participant_unheld`: the thread
-after `/clear` is a new session that reports only as the address holder); and the pickup
+(`pane_unproven`, or `tmux_unavailable`); and the pickup
 entry, the `koinon-pickup` skill in the host's `~/.agents/skills` (#406), a root that Codex
 lists for every session. It is checked as for Claude Code (`pickup_entry_missing`,
 `pickup_entry_differs`, `pickup_entry_unreadable`, each with the install step). Other skills,
@@ -1093,8 +1092,7 @@ shows exactly that text.
 
 Probe needs Linux (`platform_unverified` elsewhere: macOS has no native evidence yet); the
 host's `HOME` (`native_registry_unavailable`); the pane (`pane_unproven`, or `tmux_unavailable`);
-the session's participant address held (`participant_unheld`: the conversation after `/clear` is
-a new session, which takes the address over at its first tool call); before the clear, the
+before the clear, the
 session's own conversation as its latest context epoch (`epoch_unverified`); Koinon's status
 line: the `statusLine` entry of the host's `~/.gemini/antigravity-cli/settings.json` must equal the
 enabled entry that `agy-statusline.json` records and run `hook agy-status`
@@ -1183,9 +1181,7 @@ Typed text that is not submitted is cleared with `C-u`, which clears the whole i
 while a fresh read shows exactly that text.
 
 Probe needs Linux (`platform_unverified` elsewhere); the host's `HOME`, and its environment read
-for `GROK_HOME` (`native_registry_unavailable`: a failed read is not an unset variable); the pane (`pane_unproven`, or `tmux_unavailable`); the participant address held
-(`participant_unheld`: the session after `/new` is a new Koinon session, which takes the address
-over at its first tool call); before the reset, the session itself as its latest context epoch
+for `GROK_HOME` (`native_registry_unavailable`: a failed read is not an unset variable); the pane (`pane_unproven`, or `tmux_unavailable`); before the reset, the session itself as its latest context epoch
 (`epoch_unverified`); Koinon's status line: the `[ui.status_line]` `type` and `command` of the
 host's Grok `config.toml` (in the host's `$GROK_HOME`, else `~/.grok`) must equal the enabled
 wrapper that `grok-statusline.json` records and run `hook grok-status` (`statusline_unverified`,
@@ -1301,9 +1297,7 @@ command (a typed `/koinon-pickup` shows `No matching items`), so the reset creat
 and the pickup runs the skill command by API.
 
 Probe needs Linux (`platform_unverified` elsewhere); the session's launched server
-(`native_registry_unavailable`); the pane (`pane_unproven`, or `tmux_unavailable`); the
-session's participant address held (`participant_unheld`: the created session is a new session,
-which takes the address over at its first tool call); the model that the pickup asks for
+(`native_registry_unavailable`); the pane (`pane_unproven`, or `tmux_unavailable`); the model that the pickup asks for
 (`model_unavailable`): the `providerID` and `modelID` of the requester's newest finished reply,
 with no `/` in the provider, so that the command's `provider/model` string gives them back
 unchanged; and the effective pickup entry. `GET /command` must list exactly one
@@ -1427,8 +1421,7 @@ request asks the session to run `koinon cycle-ready`, and the ready reply says t
 starts a new harness session once this one is idle.
 
 Probe needs Linux (`platform_unverified`), the session's harness target
-(`harness_target_missing`, `harness_unreachable`), its participant address held
-(`participant_unheld`), its `session/list` row with an absolute `cwd`
+(`harness_target_missing`, `harness_unreachable`), its `session/list` row with an absolute `cwd`
 (`harness_session_unknown`), and its model, `modelSelection.next` or else `lastUsed` from
 `session/projections`, equal in provider, model and reasoning effort to the harness default of
 `session/modelCatalog` (`model_unknown`, `model_not_default`). A new harness session takes that

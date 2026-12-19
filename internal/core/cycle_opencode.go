@@ -347,9 +347,6 @@ func (openCodeCycle) Probe(ctx context.Context, t CycleTarget) CycleProbe {
 	if err := provePane(ctx, t.tools, t.HostPID, t.HostStart, t.Socket, t.Pane); err != nil {
 		return CycleProbe{Reason: tmuxReason(err, "pane_unproven")}
 	}
-	if !t.Holds {
-		return CycleProbe{Reason: "participant_unheld"}
-	}
 	if _, err := openCodeRequesterPair(ctx, t); err != nil {
 		return CycleProbe{Reason: errOpenCodeModel.Error()}
 	}

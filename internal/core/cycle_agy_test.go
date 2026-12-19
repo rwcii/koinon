@@ -286,9 +286,13 @@ func TestAgyProbe(t *testing.T) {
 	if probe := (agyCycle{}).Probe(ctx, a.target()); probe.Reason != "" || probe.Entry != PickupSkillName {
 		t.Fatalf("probe: %+v", probe)
 	}
+	unheld := a.target()
+	unheld.Holds = false
+	if probe := (agyCycle{}).Probe(ctx, unheld); probe.Reason != "" || probe.Entry != PickupSkillName {
+		t.Fatalf("unheld probe: %+v", probe)
+	}
 	for name, change := range map[string]func(*CycleTarget){
-		"participant_unheld": func(t *CycleTarget) { t.Holds = false },
-		"epoch_unverified":   func(t *CycleTarget) { t.observedEpoch = "conv-other" },
+		"epoch_unverified": func(t *CycleTarget) { t.observedEpoch = "conv-other" },
 		"pane_unproven": func(t *CycleTarget) {
 			commands := map[int]string{5151: "/synthetic/agy", 5152: "/synthetic/agy"}
 			t.tools.processCommand = func(pid int) (string, []string, error) { return commands[pid], nil, nil }

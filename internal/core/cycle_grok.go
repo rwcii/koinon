@@ -603,9 +603,6 @@ func (grokCycle) Probe(ctx context.Context, t CycleTarget) CycleProbe {
 	if err := grokForeground(ctx, t); err != nil {
 		return CycleProbe{Reason: tmuxReason(err, "pane_unproven")}
 	}
-	if !t.Holds {
-		return CycleProbe{Reason: "participant_unheld"}
-	}
 	// Before the reset, the status line's latest reading must name this session.
 	if t.SuccessorEpoch == "" && t.observedEpoch != t.SessionID {
 		return CycleProbe{Reason: "epoch_unverified"}

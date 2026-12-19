@@ -329,8 +329,8 @@ func TestCodexProbe(t *testing.T) {
 	}
 	unheld := target
 	unheld.Holds = false
-	if got := (codexCycle{}).Probe(ctx, unheld); got.Reason != "participant_unheld" {
-		t.Fatalf("no participant held: %+v", got)
+	if got := (codexCycle{}).Probe(ctx, unheld); got.Reason != "" || got.Entry != PickupSkillName {
+		t.Fatalf("unheld participant probe: %+v", got)
 	}
 	unproven := target
 	unproven.tools.processGroups = func() (map[int]platform.ProcessGroup, error) { return nil, errors.New("synthetic") }

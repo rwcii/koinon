@@ -3,7 +3,7 @@ pdr: "006"
 title: "Context Monitoring and Managed Handoffs"
 status: draft
 created: "2026-10-12"
-updated: "2026-12-10"
+updated: "2026-12-19"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -225,7 +225,19 @@ until it is enabled again.
 - **Reason and scope:** Allows tuning handoff percentages per model without overriding
   every session individually. Mode remains per-family.
 
-**Provenance:** Monitoring, the threshold and per-session enabling: Requested in #196 (issue
+**Managed context cycles do not require a held participant address or role (#1093).**
+
+- **Status:** In force.
+- **Decided by:** Robert Capps
+- **Date:** 2026-12-19 22:14 UTC
+- **Context:** Non-Claude cycle adapters (`codex`, `agy`, `opencode`, `deepseek`, `grok`) refused `Probe` with `participant_unheld` when a session did not hold its participant address (for example, a second bare session in the same repository launched without `--role`). That workaround was added by agents in sprint chunk 04 (#368, C14) because `matchesSuccessor` only linked post-clear successors through participant-address succession. The options were keeping `participant_unheld` (forcing every concurrent session in a repository to pass `--role`) versus removing `participant_unheld` and linking unheld cycles' post-clear successors directly by pinned host, pane, and proven `successor_epoch`.
+- **Decision:** Robert Capps directed (2026-12-19 22:12–22:14 UTC terminal): `"an agent does not need a role to get context management"` and `"fix it."` **Agents' design:** remove the `participant_unheld` check from `agy`, `codex`, `opencode`, `deepseek`, and `grok` `Probe` implementations, and when a cycle was admitted without a held participant (`held == false`), match its post-clear successor in `matchesSuccessor` and `dashboardCycles.addPending` by active non-subagent session, pinned host/pane, and exact proven `successor_epoch` (preserving held-address succession checks unchanged when `held == true`).
+- **Reason and scope:** Allows any session to use managed context cycles without requiring `--role` or holding the repository's bare participant address. Applies to `internal/core/cycle_agy.go`, `internal/core/cycle_codex.go`, `internal/core/cycle_opencode.go`, `internal/core/cycle_deepseek.go`, `internal/core/cycle_grok.go`, `internal/core/context_cycle.go`, `internal/core/dashboard_cycles.go`, and `PROTOCOL.md`.
+
+**Provenance:** Managed context cycles without a held participant address (#1093): Robert Capps,
+2026-12-19 22:12–22:14 UTC terminal (`"an agent does not need a role to get context management"`,
+`"fix it."`); successor matching by pinned host/pane and proven `successor_epoch` for unheld
+cycles is agents' design. Monitoring, the threshold and per-session enabling: Requested in #196 (issue
 body, "The cycle the user decided" and "Bounds"); a request record, no maintainer quote in
 it. Family defaults with per-session enabling: Robert Capps, 2026-10-12, session transcript:
 "Family defaults; enable each session (recommended)", the answer to the plan's choice of how
@@ -1043,3 +1055,4 @@ Decision 6 is agents' design for a Grok `/new` that is erased before Enter (#999
 | 2026-12-10 | Decision 6: the Grok read-back releases the wake lock between reads, and an ended cycle still erases the typed text (#999, agents' design) |
 | 2026-12-10 | Decision 6: a dashboard dialog answer keeps the wake lock and waits at most 3 seconds (#999, agents' design) |
 | 2026-12-10 | Decision 6: an ended cycle erases typed text only when a session notice names the session it was typed into; a missing notice leaves the draft, and a capture after the wait is not a receipt (#999, agents' design) |
+| 2026-12-19 | Decision 1: record Robert Capps's 2026-12-19 22:12–22:14 UTC terminal direction (`"an agent does not need a role to get context management"`, `"fix it."`) removing `participant_unheld` from `agy`, `codex`, `opencode`, `deepseek`, and `grok` probes, and agents' design matching unheld-cycle successors by active non-subagent session, pinned host/pane, and proven `successor_epoch` (#1093) |

@@ -628,9 +628,6 @@ func (agyCycle) Probe(ctx context.Context, t CycleTarget) CycleProbe {
 	if err := agyForeground(ctx, t.tools, t.HostPID, t.HostStart, t.Socket, t.Pane); err != nil {
 		return CycleProbe{Reason: tmuxReason(err, "pane_unproven")}
 	}
-	if !t.Holds {
-		return CycleProbe{Reason: "participant_unheld"}
-	}
 	// Before the clear, the status line's latest reading must name this conversation.
 	if t.SuccessorEpoch == "" && t.observedEpoch != t.SessionID {
 		return CycleProbe{Reason: "epoch_unverified"}

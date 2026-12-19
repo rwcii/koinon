@@ -1367,8 +1367,13 @@ func (s *Store) successorOf(ctx context.Context, q querier, c cycleRow, caller K
 }
 
 func (c cycleRow) matchesSuccessor(session Session, pin sessionHostPin) bool {
-	return session.State == "active" && pin.pid == c.HostPID && pin.start == c.HostStart && pin.socket == c.Socket && pin.pane == c.Pane &&
-		c.Address != "" && session.Address == c.Address && session.HoldsAddress
+	if session.State != "active" || session.Subagent || pin.pid != c.HostPID || pin.start != c.HostStart || pin.socket != c.Socket || pin.pane != c.Pane {
+		return false
+	}
+	if c.Held {
+		return c.Address != "" && session.Address == c.Address && session.HoldsAddress
+	}
+	return session.ID != c.SessionID && c.SuccessorEpoch != "" && session.ID == c.SuccessorEpoch
 }
 
 // ContextCycleStatus returns the caller's current cycle, or its newest retained one, as its

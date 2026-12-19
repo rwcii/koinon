@@ -320,7 +320,6 @@ func TestDeepSeekCycleProbe(t *testing.T) {
 	}{
 		{"platform", "platform_unverified", func(*dshFake, *CycleTarget) { deepSeekCyclePlatforms = map[string]bool{} }},
 		{"target", "harness_target_missing", func(_ *dshFake, t *CycleTarget) { t.deepSeek = nil }},
-		{"participant", "participant_unheld", func(_ *dshFake, t *CycleTarget) { t.Holds = false }},
 		{"credential", "harness_unreachable", func(_ *dshFake, t *CycleTarget) {
 			other := *t.deepSeek
 			other.DSHCredentials = "/nonexistent/credentials.yaml"

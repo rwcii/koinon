@@ -5,6 +5,11 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- Removed the `participant_unheld` probe refusal from `agy`, `codex`, `opencode`, `deepseek`,
+  and `grok` context-cycle adapters so sessions launched without a `--role` (or without holding a
+  participant address) can enable and complete managed context cycles, matching unheld post-clear
+  successors by pinned host/pane and proven `successor_epoch` (PDR 006 Decision 1, #1093).
+
 ## 2026-12-15 — Programmatic fix-loop enforcement, Teams Kanban UX, Grok/Agy wake fixes, and decision-tool slimming
 
 v0.13.14 upgrades the store to schema 44 for deterministic daemon fix-loop tracking, push alerts,

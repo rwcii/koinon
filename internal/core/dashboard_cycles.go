@@ -225,22 +225,39 @@ func (page *dashboardCycles) loadKeptReads(ctx context.Context, q querier) error
 
 func (page *dashboardCycles) addPending(ctx context.Context, q querier, sessions []Session, enables map[Key]ContextEnable, pins map[Key]sessionHostPin) error {
 	byAddress := make(map[Key]Session)
-	var args []any
+	byEpoch := make(map[Key]Session)
+	var heldArgs, unheldArgs []any
 	for _, session := range sessions {
 		k := Key{session.Family, session.ID}
-		if session.State != "active" || !session.HoldsAddress || session.Address == "" || enables[k].Enabled || page.rows[k].cycle.ID != "" {
+		if session.State != "active" || session.Subagent || enables[k].Enabled || page.rows[k].cycle.ID != "" {
 			continue
 		}
-		key := Key{session.Family, session.Address}
-		byAddress[key] = session
-		args = append(args, key.Family, key.ID)
+		if session.HoldsAddress && session.Address != "" {
+			key := Key{session.Family, session.Address}
+			byAddress[key] = session
+			heldArgs = append(heldArgs, key.Family, key.ID)
+		} else {
+			byEpoch[k] = session
+			unheldArgs = append(unheldArgs, k.Family, k.ID)
+		}
 	}
-	if len(args) == 0 {
+	if len(heldArgs) == 0 && len(unheldArgs) == 0 {
 		return nil
 	}
-	values := strings.TrimSuffix(strings.Repeat("(?,?),", len(args)/2), ",")
+	var matchClauses []string
+	var args []any
+	if len(heldArgs) > 0 {
+		values := strings.TrimSuffix(strings.Repeat("(?,?),", len(heldArgs)/2), ",")
+		matchClauses = append(matchClauses, `(held=1 AND (family,address) IN (VALUES `+values+`))`)
+		args = append(args, heldArgs...)
+	}
+	if len(unheldArgs) > 0 {
+		values := strings.TrimSuffix(strings.Repeat("(?,?),", len(unheldArgs)/2), ",")
+		matchClauses = append(matchClauses, `(held=0 AND (family,successor_epoch) IN (VALUES `+values+`))`)
+		args = append(args, unheldArgs...)
+	}
 	candidates, err := cyclesWhere(ctx, q, `state IN ('reset_verified','pickup_intent','waiting_pickup','waiting_prompt','prompt_intent')
-		AND (family,address) IN (VALUES `+values+`)
+		AND (`+strings.Join(matchClauses, ` OR `)+`)
 		AND EXISTS (SELECT 1 FROM context_enables e WHERE e.family=context_cycles.family
 			AND e.session_id=context_cycles.session_id AND e.enabled=1 AND e.revision=context_cycles.enable_revision)
 		ORDER BY rowid`, args...)
@@ -249,7 +266,16 @@ func (page *dashboardCycles) addPending(ctx context.Context, q querier, sessions
 	}
 	hostless := make(map[string]Session)
 	for _, cycle := range candidates {
-		session := byAddress[Key{cycle.Family, cycle.Address}]
+		var session Session
+		var ok bool
+		if cycle.Held {
+			session, ok = byAddress[Key{cycle.Family, cycle.Address}]
+		} else {
+			session, ok = byEpoch[Key{cycle.Family, cycle.SuccessorEpoch}]
+		}
+		if !ok {
+			continue
+		}
 		k := Key{session.Family, session.ID}
 		if session.ID == cycle.SessionID || page.rows[k].cycle.ID != "" || !cycle.matchesSuccessor(session, pins[k]) {
 			continue

@@ -357,7 +357,6 @@ func TestOpenCodeProbe(t *testing.T) {
 		{"platform", "platform_unverified", func(*fakeOpenCode, *CycleTarget) { openCodeEvidencedPlatforms = map[string]bool{} }},
 		{"server", "native_registry_unavailable", func(_ *fakeOpenCode, t *CycleTarget) { t.openCode = nil }},
 		{"pane", "pane_unproven", func(_ *fakeOpenCode, t *CycleTarget) { t.HostStart = 1 }},
-		{"participant", "participant_unheld", func(_ *fakeOpenCode, t *CycleTarget) { t.Holds = false }},
 		{"no reply", "model_unavailable", func(f *fakeOpenCode, _ *CycleTarget) { f.messages[ocRequester] = nil }},
 		{"provider with a slash", "model_unavailable", func(f *fakeOpenCode, _ *CycleTarget) { f.requesterReply("a/b", "c") }},
 		{"no entry", "pickup_entry_missing", func(f *fakeOpenCode, _ *CycleTarget) { f.commands = f.commands[:1] }},

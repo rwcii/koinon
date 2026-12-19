@@ -331,8 +331,12 @@ func TestGrokProbe(t *testing.T) {
 	if probe := (grokCycle{}).Probe(ctx, g.target()); probe.Reason != "" || probe.Entry != PickupSkillName {
 		t.Fatalf("probe: %+v", probe)
 	}
+	unheld := g.target()
+	unheld.Holds = false
+	if probe := (grokCycle{}).Probe(ctx, unheld); probe.Reason != "" || probe.Entry != PickupSkillName {
+		t.Fatalf("unheld probe: %+v", probe)
+	}
 	for name, change := range map[string]func(*CycleTarget){
-		"participant_unheld":      func(t *CycleTarget) { t.Holds = false },
 		"epoch_unverified":        func(t *CycleTarget) { t.observedEpoch = "grok-other" },
 		"pickup_entry_unverified": func(t *CycleTarget) { t.Directory = "" },
 		"statusline_unverified":   func(t *CycleTarget) { t.stateRoot = "" },
