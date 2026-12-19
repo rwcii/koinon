@@ -257,3 +257,75 @@ func TestDeepSeekCycleFenceAllowsUnheldSession(t *testing.T) {
 		t.Fatalf("cycleFence on unheld DeepSeek cycle failed: %v", err)
 	}
 }
+
+func TestMaintainerHolderChoiceUnheldCycles(t *testing.T) {
+	f := newCycleFixture(t)
+	ctx := context.Background()
+
+	prevAgy := cycleAdapters["agy"]
+	cycleAdapters["agy"] = f.adapter
+	t.Cleanup(func() { cycleAdapters["agy"] = prevAgy })
+
+	if err := f.s.SetContextPolicy(roomCtx("context-family-settings"), "agy", ContextHandoffCycle, 75); err != nil {
+		t.Fatal(err)
+	}
+
+	reg := func(id, pane string) Session {
+		t.Helper()
+		sess, err := f.s.Register(ctx, withLaunch(t, f.s, Registration{
+			Family: "agy", ID: id, Directory: f.repo, Repository: f.repo, ToolCall: true,
+			Tmux: &TmuxPane{Socket: "/tmp/synthetic-socket", Pane: pane},
+		}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := fixtureExec(f.s, `UPDATE sessions SET host_pid=4242,host_start=77,tmux_socket='/tmp/synthetic-socket',tmux_pane=? WHERE family='agy' AND id=?`,
+			pane, id); err != nil {
+			t.Fatal(err)
+		}
+		return f.reload(t, Key{"agy", sess.ID})
+	}
+
+	holder := reg("conv-h-1093", "%1")
+	unheldB := reg("conv-b-1093", "%2")
+	unheldC := reg("conv-c-1093", "%3")
+	if !holder.HoldsAddress || unheldB.HoldsAddress || unheldC.HoldsAddress {
+		t.Fatalf("unexpected initial holder state: holder=%v B=%v C=%v", holder.HoldsAddress, unheldB.HoldsAddress, unheldC.HoldsAddress)
+	}
+
+	if _, err := f.s.SetContextEnable(roomCtx("context-enable"), unheldB.Name, unheldB.Revision, 0, true); err != nil {
+		t.Fatal(err)
+	}
+	f.clock = f.clock.Add(time.Millisecond)
+	if err := f.s.Observe(ctx, Observation{
+		Caller: Key{"agy", unheldB.ID},
+		Context: &ObservedValue{
+			Source: "agy_statusline", At: f.s.now().UnixMilli(),
+			LimitTokens: int64p(1000), UsedTokens: int64p(900), Epoch: unheldB.ID,
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	vB := f.status(t, Key{"agy", unheldB.ID})
+	if vB == nil || vB.State != cycleWaitingReady {
+		t.Fatalf("unheld B cycle = %+v, want waiting_ready", vB)
+	}
+
+	if err := f.s.ChooseHolder(roomCtx("participant-holder"), holder.Address, Key{"agy", unheldC.ID}, unheldC.Revision); err != nil {
+		t.Fatalf("ChooseHolder(C): %v", err)
+	}
+	if afterC := f.status(t, Key{"agy", unheldB.ID}); afterC == nil || afterC.State != cycleWaitingReady {
+		t.Fatalf("choosing unrelated C fenced B's unheld cycle: %+v", afterC)
+	}
+
+	unheldB = f.reload(t, Key{"agy", unheldB.ID})
+	if err := f.s.ChooseHolder(roomCtx("participant-holder"), holder.Address, Key{"agy", unheldB.ID}, unheldB.Revision); err != nil {
+		t.Fatalf("ChooseHolder(B): %v", err)
+	}
+	if afterB := f.status(t, Key{"agy", unheldB.ID}); afterB == nil || afterB.State != cycleCancelled || afterB.Reason != "holder_changed" {
+		t.Fatalf("choosing B did not fence B's own unheld cycle: %+v", afterB)
+	}
+	if reloadedB := f.reload(t, Key{"agy", unheldB.ID}); !reloadedB.HoldsAddress || reloadedB.State != "active" {
+		t.Fatalf("chosen holder B state = (%v, %q), want (true, active)", reloadedB.HoldsAddress, reloadedB.State)
+	}
+}

@@ -146,8 +146,7 @@ func (s *Store) chooseHolder(ctx context.Context, address string, k Key, revisio
 		}
 	}
 	if holder != k.ID {
-		// The maintainer's holder choice ends the address's managed cycle (#196).
-		if err := s.fenceCyclesTx(ctx, tx, "holder_changed", `held=1 AND address=?`, address); err != nil {
+		if err := s.fenceCyclesTx(ctx, tx, "holder_changed", `(held=1 AND address=?) OR (family=? AND session_id=?)`, address, k.Family, k.ID); err != nil {
 			return "", tx.fail(err)
 		}
 		if err := setHolder(ctx, tx.Tx, now, address, holder, k.ID, "maintainer_choice", "maintainer", details); err != nil {

@@ -1773,8 +1773,10 @@ func (s *Store) ContextCyclePickup(ctx context.Context, caller Key, epoch, id st
 			return err
 		}
 		if !current.Held {
-			if _, err := tx.ExecContext(ctx, `UPDATE sessions SET retired_at=?,revision=revision+1 WHERE family=? AND id=? AND retired_at=0`,
-				now, current.Family, current.SessionID); err != nil {
+			if _, err := tx.ExecContext(ctx, `UPDATE sessions SET retired_at=?,revision=revision+1
+				WHERE family=? AND id=? AND retired_at=0
+				AND NOT EXISTS (SELECT 1 FROM names WHERE kind='alias' AND family=? AND holder_id=?)`,
+				now, current.Family, current.SessionID, current.Family, current.SessionID); err != nil {
 				return err
 			}
 		}
