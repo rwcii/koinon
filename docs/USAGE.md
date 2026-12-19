@@ -923,7 +923,8 @@ requester, in its inbox; `context_cycle_status` (DeepSeek: `koinon cycle-status`
 session's own cycle: its ID, revision, stage, deadlines and history. The request asks the session to pause at a safe stopping point, start no new work for this
 cycle (the handoff does not record the pause as a rule), write its handoff and report it with `context_cycle_ready`, then end its turn and stay idle. The
 daemon clears the session's context in its tmux pane only at its idle prompt, enters its
-pickup, and the new context reports with `context_cycle_pickup`. When the session does not
+pickup, and the new context reports with `context_cycle_pickup` (for an unheld cycle, pickup
+completion also retires the old requester session when it holds no alias; #1093). When the session does not
 become idle within two minutes of its ready report, `overwatch` sends the request again under a
 new revision, and the session pauses, writes its handoff and reports ready again; the cycle's
 30-minute lifetime and its event limit bound the repeats. The Sessions page shows
@@ -931,7 +932,7 @@ each session's current or newest cycle: its stage, the stage deadline and each r
 While the newest repeat found text in the session's input box, the Sessions row and the
 Attention page say so: clear the input box so that the cycle can clear the context.
 Disabling, retiring or purging the session, a family mode change, or a holder
-choice for its address ends the cycle; a cycle that fails or cannot be proven ends the
+choice (for held cycles on that address and any cycle of the newly chosen holder; #1093) ends the cycle; a cycle that fails or cannot be proven ends the
 session's Enable.
 
 In `native_compaction`, an enabled Codex session launched with `koinon codex` in tmux gets

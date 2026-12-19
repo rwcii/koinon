@@ -795,7 +795,7 @@ caller, epoch, host, pane, socket or another session.
   and the current cycle in `details`; its `error` names the stage, says "the reset is not
   verified yet" before `reset_verified` and "Koinon is entering the pickup" at `pickup_intent`.
   A successor's completion moves the Enable to it (and, for an unheld cycle, retires the old
-  requester session in the same transaction; per PDR 004 Decision 1, native-session work
+  requester session in the same transaction when it holds no alias; per PDR 004 Decision 1, native-session work
   claims are not transferred across sessions; an unheld cycle protects them only during the
   cycle, and the successor claims after release or expiry; #1093). The report is private runtime data; status,
   audit and the dashboard show its size only.

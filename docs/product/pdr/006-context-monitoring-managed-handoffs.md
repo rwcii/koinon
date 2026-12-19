@@ -346,7 +346,7 @@ from the dashboard, a shell or an agent; a session can keep its own threshold.
 
 A session's Enable carries over to the session that follows a managed reset only when the
 cycle proves the new session is in the same pane and participant (or, for a cycle admitted
-without a held participant address under Decision 1 `#1093`, in the same pinned host and pane
+without a held participant address under Decision 1 (#1093), in the same pinned host and pane
 with the proven `successor_epoch`, without checking participant ownership — agents' design). It also carries over on a
 successful succession with evidence `same_host`, when the host process, the pane (including
 its tmux socket) and the participant stay the same (#621). A different pane (or a different
