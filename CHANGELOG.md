@@ -5,6 +5,9 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- The ship and preflight docs gates now require updating every affected runbook in the
+  same change and removing outdated status banners and retired steps (WDR 004 Decision 7).
+
 ## 2026-12-15 — Programmatic fix-loop enforcement, Teams Kanban UX, Grok/Agy wake fixes, and decision-tool slimming
 
 v0.13.14 upgrades the store to schema 44 for deterministic daemon fix-loop tracking, push alerts,

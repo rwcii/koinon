@@ -3,7 +3,7 @@ wdr: "004"
 title: "Publication and Verification"
 status: draft
 created: "2026-10-12"
-updated: "2026-12-05"
+updated: "2026-12-19"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -490,6 +490,21 @@ user docs, the agent instruction files and the project's skills. Koinon's
 - Review when: a deterministic check can compare a doc with the code, for example the skill
   lists with the catalog.
 
+**Runbook maintenance**
+
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-19, 18:32:14 UTC.
+- **Context:** The maintainer requested a shared rule for keeping runbooks current, as relayed
+  by the Unify coordinator. The options were adding the rule to Koinon's canonical checklists
+  or relying on each adopting repository's local instructions.
+- **Decision:** The maintainer approved the recommendation beginning “Add the rule to the
+  canonical change and rollout checklists”. When code, routes, scripts or operational procedures
+  change, update every affected runbook in the same change. Remove outdated status banners
+  and retired steps.
+- **Reason and scope:** Operators and agents need runbooks that reflect the procedures they
+  use. The docs gates in `ship` and `preflight` apply the rule. The `release` skill runs the
+  `ship` docs gate on the release candidate.
+
 ### Alternatives Considered
 
 | Alternative | Description | Why Rejected |
@@ -851,3 +866,4 @@ the target base branch, which the executor checks live along with the head. The 
 | 2026-12-04 | Decision 8: distinguish the maintainer’s target base-branch requirement from the agents’ Where design and carry the live base check through the rationale and conclusion (#882) |
 | 2026-12-04 | Decision 8: keep the first complete preflight result for unchanged review content (#917) |
 | 2026-12-05 | #917 implementation: the publisher posts `LENS.public.md` with or without a receipt, and `review_content` is `unknown` when the result has none (#942) |
+| 2026-12-19 | Decision 7: update all affected runbooks in the same change and remove outdated banners and retired steps |
