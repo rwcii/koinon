@@ -86,9 +86,10 @@ gh pr merge --auto --squash
 
 The `release` skill prepares the promotion of `develop` to `main` with the account of failed CI
 runs (WDR 004, Decision 6); the maintainer merges it, and the agent then pushes the tag and
-checks the publish steps (WDR 004, Decision 8). The `ship` and `release` skills run a docs
-gate: the docs and agent files in `.koinon/skills/ship.md` agree with the code at the head
-(WDR 004, Decision 7).
+checks the publish steps (WDR 004, Decision 8). The `ship`, `preflight` and `release` skills
+run a docs gate to keep the listed docs and agent files consistent with the code at the head.
+When code, routes, scripts or operational procedures change, update every affected runbook
+in the same change and remove outdated status banners and retired steps (WDR 004, Decision 7).
 
 ## Commit conventions
 
