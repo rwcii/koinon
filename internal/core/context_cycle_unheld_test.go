@@ -53,14 +53,6 @@ func TestContextCycleUnheldSessionLifecycle(t *testing.T) {
 		t.Fatalf("unheld expected HoldsAddress=false, got %+v", unheld)
 	}
 
-	// Claim a work item as the unheld requester to verify claim continuity across pickup.
-	reqCaller, err := f.s.ResolveWorkCaller(ctx, unheldKey, nil)
-	if err != nil {
-		t.Fatalf("ResolveWorkCaller(unheld): %v", err)
-	}
-	workID := create(t, f.s, reqCaller, "unheld cycle work item")
-	gen := mustStart(t, f.s, reqCaller, workID, map[string]any{"lease_seconds": 60})
-
 	// Enable context management with a custom threshold on the unheld session.
 	if _, err := f.s.SetContextEnable(roomCtx("context-enable"), unheld.Name, unheld.Revision, 0, true); err != nil {
 		t.Fatalf("SetContextEnable on unheld session: %v", err)
@@ -190,16 +182,6 @@ func TestContextCycleUnheldSessionLifecycle(t *testing.T) {
 	if enables[holderKey].Enabled {
 		t.Fatalf("unrelated holder unexpectedly enabled: %+v", enables[holderKey])
 	}
-
-	// Successor can renew the carried work claim under its own native session identity.
-	succCaller, err := f.s.ResolveWorkCaller(ctx, succKey, nil)
-	if err != nil {
-		t.Fatalf("ResolveWorkCaller(succ): %v", err)
-	}
-	mustWork(t, f.s, succCaller, "claim-renew", map[string]any{
-		"work_id": workID, "claim_generation": gen, "if_claim_revision": 1,
-		"lease_seconds": 120, "key": key(), "deadline": float64(f.s.now().UnixMilli())/1000 + 600,
-	})
 }
 
 func TestDeepSeekCycleFenceAllowsUnheldSession(t *testing.T) {

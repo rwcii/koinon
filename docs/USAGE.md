@@ -906,7 +906,7 @@ harness setting, so a session on another model shows `model_not_default`. macOS 
 native evidence. Grok Build sessions launched with `koinon grok` in tmux on Linux can run it
 too, with Koinon's Grok status line set up by `koinon setup grok`: the cycle enters `/new`,
 which starts a new Grok session in the same pane, and then `/koinon-pickup`; the new session
-takes the address at its first tool call. macOS waits for native evidence. After the clear the cycle enters
+takes the address (when held at admission) at its first tool call. macOS waits for native evidence. After the clear the cycle enters
 `/koinon-pickup` (Claude Code, agy) or `$koinon-pickup` (Codex): Koinon's own pickup skill,
 which the daemon at each start and `koinon install` write for you under `~/.claude/skills`
 (or `$CLAUDE_CONFIG_DIR/skills`), `~/.agents/skills`, `~/.gemini/config/skills`, OpenCode's

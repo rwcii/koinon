@@ -1774,9 +1774,6 @@ func (s *Store) ContextCyclePickup(ctx context.Context, caller Key, epoch, id st
 			now, current.Family, current.SessionID); err != nil {
 			return err
 		}
-		if err := carryUnheldCycleClaims(ctx, tx, current, caller); err != nil {
-			return err
-		}
 		carriedMonitors, err = carryMonitorSubscriptionsTx(ctx, tx.Tx, Key{current.Family, current.SessionID}, caller, now)
 		return err
 	}
