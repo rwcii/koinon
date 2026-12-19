@@ -471,8 +471,8 @@ corrections in the same change. The `release` skill runs the same gate on the ca
 the released baseline as its base, and merges its corrections before the promotion. The
 optional repository fact "Docs and agent files" names the files; its default is the README, the
 user docs, the agent instruction files and the project's skills. When code, routes, scripts or
-operational procedures change, the author also updates every affected runbook in the same
-change and removes outdated status banners and retired steps. Koinon's
+operational procedures change, the author also updates every affected active runbook
+in the same change and removes outdated status banners and retired steps. Koinon's
 `.koinon/skills/ship.md` and `.koinon/skills/release.md` name Koinon's own files.
 
 - Decided by: Robert Capps, 2026-11-23, in a Claude Code terminal session: "can you validate
@@ -512,7 +512,9 @@ change and removes outdated status banners and retired steps. Koinon's
   use. The `ship` and `preflight` docs gates cover each active runbook with affected operating
   instructions, including files outside the Docs and agent files list. Preserve documents
   labeled historical as records of earlier procedures. The `release` skill runs the `ship`
-  docs gate on the release candidate.
+  docs gate on the release candidate. The `check` skill runs the project's required tests,
+  and `sprint-closeout` verifies the resulting repository state. The author checks runbooks
+  through the existing docs gates.
 
 ### Alternatives Considered
 
@@ -522,6 +524,7 @@ change and removes outdated status banners and retired steps. Koinon's
 | Delta only | Read only the files that describe a changed item | A statement that an earlier change made wrong stays wrong |
 | A deterministic check only | A contributor test compares the docs with the code | It covers lists and names, not the description of a feature |
 | No gate | Fix the docs when a reader finds a gap | The README went out of sync over several releases (#791) |
+| Local runbook rules only | Rely on instructions in each adopting repository | Shared checklists would omit the maintenance rule |
 
 ### Rationale
 
