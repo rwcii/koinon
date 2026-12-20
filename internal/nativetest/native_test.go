@@ -5,7 +5,7 @@
 // 11, workflow native-go-lifecycle.yml). It changes the account's services, so it runs
 // only on a disposable CI runner, with KOINON_NATIVE_JOB=1 and `go test -tags native`.
 // The upgrades start from the pinned Python main release and the current Go main release
-// (v0.13.13), taken by `git archive` from history (never from this checkout's Python code),
+// (v0.13.14), taken by `git archive` from history (never from this checkout's Python code),
 // and from the committed fixture trees.
 package nativetest
 
@@ -41,9 +41,9 @@ const baseline = "3d60c73c88f3110ca4bc91a9a0cc7e16f7daf827"
 // goRelease is the commit of the current main release, goReleaseVersion, that a Go upgrade
 // starts from, and goReleaseSchema its state schema.
 const (
-	goRelease        = "802d22ad76bf5f3afe6d503afc2d9155300652e1"
-	goReleaseVersion = "v0.13.13"
-	goReleaseSchema  = 43
+	goRelease        = "fd33c2046da97cb47a3c1da6359544398b0c258f"
+	goReleaseVersion = "v0.13.14"
+	goReleaseSchema  = 44
 )
 
 var binary string

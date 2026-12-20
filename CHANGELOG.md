@@ -5,6 +5,12 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+## 2026-12-20 — Sessions dashboard responsiveness and managed handoffs
+
+v0.13.15 limits the time the Sessions dashboard spends on live probes (#1089),
+supports managed context cycles for sessions without a held participant address
+(#1093), and requires affected active runbooks to be updated with the change (#1092).
+
 - The Sessions page now bounds live row checks to three seconds with eight workers and
   16 concurrent probes across requests, and caches Codex rollout paths for display. A
   `probe_timeout` row keeps its cycle details and Enable action, shows an unknown live
@@ -20,7 +26,19 @@ into a dated release section when promoted to `main`.
   holders (#1093, PDR 006 Decision 1).
 - The ship and preflight docs gates now require updating every affected active runbook
   in the same change and removing outdated status banners and retired steps
-  (WDR 004 Decision 7).
+  (#1092, WDR 004 Decision 7).
+
+To upgrade from v0.13.14:
+
+1. Stop the daemon and make a [private schema 44 backup](docs/INSTALL.md#back-up-the-schema-in-use-before-upgrading)
+   of the entire state directory while it is stopped.
+2. Follow the [Go runtime upgrade steps](docs/INSTALL.md#upgrade-the-go-runtime).
+   Keep your existing service mode, installation prefix, and state directory.
+3. Run `koinon status` and confirm v0.13.15 and schema 44. Use the same state directory
+   if it is customized.
+
+v0.13.15 keeps schema 44. If you need to roll back, use the
+[pre-upgrade backup and restore steps](docs/INSTALL.md#restore-the-pre-upgrade-backup).
 
 ## 2026-12-15 — Programmatic fix-loop enforcement, Teams Kanban UX, Grok/Agy wake fixes, and decision-tool slimming
 
