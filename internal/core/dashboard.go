@@ -479,6 +479,7 @@ type contextRow struct {
 	Threshold             int64
 	ThresholdSource       string
 	Model                 string
+	ProbeTimedOut         bool
 	Available             bool   // the family's adapter can run this session's cycle (its Probe)
 	Unavailable           string // Probe's fixed reason when it cannot
 	UnavailableStep       string // the action that removes that reason, such as the install command, or ""
@@ -491,7 +492,8 @@ type contextRow struct {
 	Managed *CycleView
 	// Dialog is the native dialog that the managed cycle waits on and that the adapter does
 	// not answer itself: the maintainer's response applies only to this dialog.
-	Dialog *CycleDialog
+	Dialog         *CycleDialog
+	DialogTimedOut bool
 	// DraftBlocks is draftBlockedText while the requester's handoff cycle waits on text in
 	// its input box, else "" (#711).
 	DraftBlocks string
@@ -508,10 +510,10 @@ type contextRow struct {
 // contextRowOf selects a session's trigger state from the stored policy and evidence. It
 // writes nothing and marks no latch.
 func (s *Store) contextRowOf(session Session, enable ContextEnable, now int64) contextRow {
-	return s.contextRowWithCycles(context.Background(), session, enable, now, nil)
+	return s.contextRowWithCycles(context.Background(), session, enable, now, nil, false)
 }
 
-func (s *Store) contextRowWithCycles(ctx context.Context, session Session, enable ContextEnable, now int64, page *dashboardCycles) contextRow {
+func (s *Store) contextRowWithCycles(ctx context.Context, session Session, enable ContextEnable, now int64, page *dashboardCycles, probeTimedOut bool) contextRow {
 	k := Key{session.Family, session.ID}
 	policy, thresholdSource, observedModel := s.sessionContextPolicyWithSource(k, enable, now)
 	evidence := s.contextEvidence(k)
@@ -521,7 +523,10 @@ func (s *Store) contextRowWithCycles(ctx context.Context, session Session, enabl
 	s.observed.mu.Lock()
 	latched := s.latches.latched(k, evidence, policy.Threshold)
 	s.observed.mu.Unlock()
-	probe := contextCycleProbe(s, withDashboardCycles(ctx, page), k)
+	probe := CycleProbe{Reason: "probe_timeout"}
+	if !probeTimedOut {
+		probe = contextCycleProbe(s, withDashboardCycles(ctx, page), k)
+	}
 	available := probe.Reason == ""
 	var conflict, awaiting bool
 	if page != nil {
@@ -535,7 +540,7 @@ func (s *Store) contextRowWithCycles(ctx context.Context, session Session, enabl
 	eligible, reason := SelectContextTrigger(ContextTriggerInput{Active: session.State == "active", Enabled: enable.Enabled, Policy: policy,
 		CycleAvailable: available, OverwatchConflict: conflict, Evidence: evidence, Now: rowNow, LatchedEpoch: latched, AwaitingRead: awaiting})
 	row := contextRow{Enable: enable, Mode: policy.Mode, Threshold: policy.Threshold, ThresholdSource: thresholdSource, Model: observedModel,
-		Available: available, Unavailable: probe.Reason,
+		ProbeTimedOut: probeTimedOut, Available: available, Unavailable: probe.Reason,
 		UnavailableStep: probe.Step, Pickup: probe.Entry, Eligible: eligible, Reason: reason, SourceAge: -1, ConfirmAge: -1}
 	if evidence.Found {
 		row.SourceAge, row.ConfirmAge = max(0, rowNow-evidence.SourceAt)/1000, max(0, rowNow-evidence.ConfirmedAt)/1000
@@ -584,6 +589,9 @@ func (s *Store) contextRowWithCycles(ctx context.Context, session Session, enabl
 		}
 		if view.State == cycleWaitingReady && cycle.Family == "claude" {
 			row.Subagents = "unknown"
+			if probeTimedOut {
+				return row
+			}
 			requested := cycle.CreatedAt
 			known := true
 			if page != nil {
@@ -616,6 +624,9 @@ func (s *Store) contextRowWithCycles(ctx context.Context, session Session, enabl
 	}
 	if _, hostless := cycleAdapterOf(cycle.Family).(HostlessAdapter); !selected.pending && hostless && cycle.SuccessorEpoch != "" {
 		row.CreatedSession = cycle.SuccessorEpoch
+		if probeTimedOut {
+			return row
+		}
 		// Only a valid loopback origin is shown, as the wake would use it.
 		var target CycleTarget
 		if page != nil {
@@ -629,7 +640,7 @@ func (s *Store) contextRowWithCycles(ctx context.Context, session Session, enabl
 			}
 		}
 	}
-	if view.State == cycleWaitingPrompt {
+	if view.State == cycleWaitingPrompt && !probeTimedOut {
 		// A pickup's prompt wait can show no dialog between two (#520).
 		var (
 			dialog CycleDialog
@@ -786,8 +797,10 @@ func (d *Daemon) dashboardData(r *http.Request, view string) (any, error) {
 			Computers: remoteGroups(d.remoteRows())}
 		for _, s := range sessions {
 			result.Rows = append(result.Rows, sessionRow{Session: s, Work: claims[s.Family+":"+s.ID], Observed: d.store.sessionObservations(pull, s), Participant: byAddress[s.Address],
-				Cycle: d.store.contextRowWithCycles(ctx, s, enables[Key{s.Family, s.ID}], now, &cycles),
 				Fence: sessionFence(s.Address, pins[Key{s.Family, s.ID}])})
+		}
+		for i, row := range d.store.dashboardContextRows(ctx, sessions, enables, now, &cycles) {
+			result.Rows[i].Cycle = row
 		}
 		return result, nil
 	case "rooms":

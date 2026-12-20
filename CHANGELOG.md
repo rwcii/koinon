@@ -5,6 +5,11 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- The Sessions page now bounds live row checks to three seconds with eight workers and
+  16 concurrent probes across requests, and caches Codex rollout paths for display. A
+  `probe_timeout` row keeps its cycle details and Enable action, shows an unknown live
+  Claude subagent count, and gets a separate one-second dialog read with eight fallback
+  slots across requests (#1089, PDR 006 Decision 1).
 - Agy, Codex, DeepSeek, Grok and OpenCode can run managed handoffs without a role or a held
   participant address. Pickup can retire the cleared unheld peer and keeps its direct inbox
   and native-session work claims with that identity. Both managed context modes refuse

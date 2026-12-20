@@ -956,6 +956,16 @@ Sessions page shows the newest compaction with its steps and result. A session m
 the session shows a dialog that the cycle does not answer itself, the Sessions page shows it
 with one button per option; your choice applies only to that dialog.
 
+The Sessions page gives its live availability checks three seconds across eight workers,
+with at most 16 checks across requests. A row that could not be checked shows
+**probe timed out (not verified)** and keeps its stored cycle history. Enable still runs
+a fresh check when you click it, and the live Claude background subagent count shows
+**unknown**. On a timed-out row, the page separately gives waiting native dialogs up to one
+second, with at most eight of those reads across requests. If it cannot read a dialog in
+that budget, it shows **native dialog: not read (reload to retry)**. Codex rollout-path
+lookups are cached for the Sessions display. Enable, admission and cycle execution read
+the rollout path directly (#1089, PDR 006, Decision 1).
+
 Without the dashboard, a shell on the same computer (for example over SSH) or an agent session
 changes the same settings (#391). Each change is in the audit log with its origin:
 

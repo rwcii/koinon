@@ -33,6 +33,7 @@ func dashboardCyclesFromContext(ctx context.Context) *dashboardCycles {
 }
 
 type dashboardCycles struct {
+	rollouts        *dashboardRolloutCache
 	rows            map[Key]dashboardCycleRow
 	events          map[string][]CycleEvent
 	refusals        map[string][]CycleRefusal
@@ -51,6 +52,7 @@ func (s *Store) dashboardCycles(ctx context.Context, sessions []Session, enables
 		bySession[Key{sess.Family, sess.ID}] = sess
 	}
 	page := dashboardCycles{
+		rollouts: &s.dashboardRollouts,
 		rows:     make(map[Key]dashboardCycleRow, len(sessions)),
 		pins:     pins,
 		sessions: bySession,
