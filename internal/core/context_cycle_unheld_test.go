@@ -632,9 +632,23 @@ func TestCodexUnheldClearedThreadMarkedUnproven(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !f.s.codexThreadUnproven(ctx, unheld) {
-		t.Fatal("unheld codex session not marked unproven after clear_intent")
+		t.Fatal("unheld codex session not marked unproven during unresolved clear_intent")
 	}
-	if _, err := f.s.advanceCycle(ctx, v.ID, next.Revision, cycleClearIntent, cycleUncertain, "pickup_unreceipted", nil, nil); err != nil {
+	returned, err := f.s.advanceCycle(ctx, v.ID, next.Revision, cycleClearIntent, cycleReady, "pane_busy", nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.s.codexThreadUnproven(ctx, unheld) {
+		t.Fatal("definitely-unsent return to ready did not resolve clear_intent")
+	}
+	secondIntent, err := f.s.advanceCycle(ctx, v.ID, returned.Revision, cycleReady, cycleClearIntent, "", nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !f.s.codexThreadUnproven(ctx, unheld) {
+		t.Fatal("second unresolved clear_intent did not mark unheld codex session unproven")
+	}
+	if _, err := f.s.advanceCycle(ctx, v.ID, secondIntent.Revision, cycleClearIntent, cycleUncertain, "pickup_unreceipted", nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	if !f.s.codexThreadUnproven(ctx, unheld) {

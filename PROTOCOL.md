@@ -2116,7 +2116,11 @@ unless the child has ended. A sub-agent's server starts within the holder's turn
 wake waits for the turn anyway; one started in the last 2 seconds of that turn delays the wake
 until the holder's next call or turn. Tool-call stamps and observations are kept in memory:
 after a daemon restart the proof is the first registration until the session's server reports
-the rollout again. A session that holds no participant address keeps the queue.
+the rollout again. A session that holds no participant address keeps the queue, except when a
+managed handoff cycle for that Codex session has an unresolved `clear_intent` (not followed by a
+definitely-unsent return to `ready` or `waiting_ready`) or evidence of a clear or reset (a
+`clear_received` event or a non-empty `successor_epoch`), which waits with `codex_thread_unproven`
+so `codex queue` does not run a hidden turn in the cleared thread (#1093, PDR 006 Decision 1).
 
 On Linux (checked against Antigravity CLI 1.5.22), Antigravity (#844) can take a session or
 participant notice in the tmux pane recorded by `koinon agy`. On other platforms the wake worker

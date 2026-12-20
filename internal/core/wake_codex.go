@@ -128,15 +128,20 @@ const startUncertainty = time.Second
 // within startUncertainty before it, may serve a thread that replaced the holder. While the wait lasts, a cleared thread runs no
 // turn, so a later rollout event proves the holder. Anything unreadable counts as unproven.
 // A session that holds no participant address is never held: its own inbox has no other
-// reader, except once a managed handoff cycle has cleared its thread (#1093).
+// reader, except when a managed handoff cycle has an unresolved clear_intent (not followed by
+// a definitely-unsent return to ready or waiting_ready) or evidence of a clear/reset
+// (clear_received or a non-empty successor_epoch) (#1093, PDR 006 Decision 1).
 func (s *Store) codexThreadUnproven(ctx context.Context, session Session) bool {
 	var holds, cleared bool
 	var pid, start, proof int64
 	if err := s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM names WHERE kind='alias' AND family='codex' AND holder_id=s.id),
 		EXISTS(SELECT 1 FROM context_cycles c WHERE c.family='codex' AND c.session_id=s.id AND c.mode=?
-			AND (c.successor_epoch!='' OR EXISTS(SELECT 1 FROM context_cycle_events e WHERE e.cycle_id=c.cycle_id AND e.stage IN (?,?)))),
+			AND (c.successor_epoch!=''
+				OR EXISTS(SELECT 1 FROM context_cycle_events e WHERE e.cycle_id=c.cycle_id AND e.stage=?)
+				OR EXISTS(SELECT 1 FROM context_cycle_events e1 WHERE e1.cycle_id=c.cycle_id AND e1.stage=?
+					AND NOT EXISTS(SELECT 1 FROM context_cycle_events e2 WHERE e2.cycle_id=c.cycle_id AND e2.ordinal>e1.ordinal AND e2.stage IN (?,?))))),
 		host_pid,host_start,registered_at FROM sessions s WHERE family='codex' AND id=?`,
-		ContextHandoffCycle, cycleClearIntent, cycleClearReceived, session.ID).Scan(&holds, &cleared, &pid, &start, &proof); err != nil {
+		ContextHandoffCycle, cycleClearReceived, cycleClearIntent, cycleReady, cycleWaitingReady, session.ID).Scan(&holds, &cleared, &pid, &start, &proof); err != nil {
 		return true
 	}
 	if cleared {
