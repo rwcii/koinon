@@ -660,6 +660,18 @@ calling session). Without `peer`, a request with a caller names the caller's own
 No route, command or MCP tool answers a native dialog: the Sessions page does, or keys in the
 session's own pane (#391).
 
+The Sessions page shares a three-second row-probe budget across eight workers, with at most
+16 live probes across requests (#1089, PDR 006, Decision 1). Its Codex rollout-path cache
+keeps hits for 15 seconds and misses for five seconds, checks a hit still exists, and stores
+no ambiguous result as a verified path. Enable, admission and cycle execution resolve the
+rollout directly. A deadline or full probe pool leaves the stored row visible with
+`probe_timeout`. Enable still runs its own checks, and a live Claude subagent count is
+omitted in favor of “unknown.” For a timed-out row at `waiting_prompt`, the page attempts
+the native dialog separately, with a one-second budget and at most eight concurrent fallback
+reads across requests. A missed deadline or slot shows a reload hint. Completed probe rows
+keep their inline dialog reads. Choosing an option still needs the current cycle revision
+and dialog digest.
+
 The trigger selection reads the session's state, Enable, family policy, cycle availability
 and its stored context observation. When `used_percent` is present, it must be between 0
 and 100 inclusive, and the trigger compares it with the threshold. When the percentage

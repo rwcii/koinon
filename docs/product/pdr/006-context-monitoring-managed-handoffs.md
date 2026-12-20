@@ -225,6 +225,40 @@ until it is enabled again.
 - **Reason and scope:** Allows tuning handoff percentages per model without overriding
   every session individually. Mode remains per-family.
 
+**Dashboard Sessions probe bounds ([#1089](https://github.com/rwcii/koinon/issues/1089)).**
+
+- **Status:** In force.
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-17 01:40 UTC, 01:44:49 UTC and 02:24:41 UTC.
+- **Context:** The authenticated Sessions page could run past the server's 10-second write
+  timeout and return a proxy 502 (EOF). The page probed each row in sequence, and each Codex
+  rollout lookup scanned the session directory tree. Raising the timeout would leave that work
+  on the request path.
+- **Decision:** Robert reported the 502 and said “fix it.” His 01:44:49 UTC verdict was
+  “Approved” on revision 1 of the cache and probe recommendation. It called for a
+  “bounded cache, os.Stat verification before falling back to filepath.Glob” and per-session
+  probes “concurrently with a bounded worker pool and a shared short context budget (well
+  under the 10s WriteTimeout).” His 02:24:41 UTC verdict was “Approved” on revision 2 of
+  the dialog follow-up. It said “Restore `waiting_prompt` dialog controls on timed-out rows
+  in `internal/core/dashboard.go` and add timeout/slot-cap tests.”
+- **Reason and scope:** Keep the Sessions page responsive without extending the connection
+  timeout. Keep a waiting native dialog actionable when the page can still verify it, even
+  if the row's availability probe took too long.
+- **Agents' design:** Only the Sessions page caches Codex rollout paths, using 15-second hits
+  and 5-second misses, with a fresh file stat for cached hits. Enable, admission and cycle
+  execution resolve paths directly. The page preserves display order while probing with eight
+  workers, a shared three-second budget and 16 concurrent reads across requests. An unfinished
+  or slot-capped row retains stored cycle state and reports `probe_timeout`. Its Enable
+  action remains available for a fresh check, and a Claude background subagent count shows
+  unknown without a live read. An unfinished row at `waiting_prompt` gets an independent
+  one-second dialog read, with eight concurrent fallback reads across requests. If that read
+  does not finish, the page shows “native dialog: not read (reload to retry).” Completed
+  probe rows keep their inline dialog read, and Choose still checks the cycle revision and
+  dialog digest.
+- **Provenance:** December 17 terminal report, cache and probe recommendation, and dialog
+  follow-up described above. The old branch's fix-loop release was specific to that branch.
+  The TTLs, worker counts, slot limits and display wording are implementation choices.
+
 **Managed cycles without a held participant ([#1093](https://github.com/rwcii/koinon/issues/1093)).**
 
 - **Status:** In force.
@@ -377,6 +411,9 @@ record ties a reading to a closed turn with its model and window (#571).
 | Require the participant address | Make every simultaneous managed session take a role | A proven reset can identify its successor without a held address (#1093) |
 | Refuse subagents only in handoff mode | Allow native compaction on a subagent's pane | The pane may be shared with its parent in either mode (#1093) |
 | Move unread direct messages | Transfer the retired peer's inbox to its successor | PDR 001, Decision 6 keeps peer inboxes with their native sessions (#1093) |
+| Raise the server write timeout | Give serial Sessions probes longer to finish | Leaves repeated directory scans and serial waits on the request path (#1089) |
+| Disable Enable on a timed-out row | Treat an unavailable display probe as an unavailable cycle | The Enable action can run its own current checks (#1089) |
+| Mark a timed-out row verified | Reuse the stored cycle view as proof of current availability | Stored cycle state provides no current adapter evidence (#1089) |
 
 ### Rationale
 
@@ -1114,3 +1151,4 @@ Decision 6 is agents' design for a Grok `/new` that is erased before Enter (#999
 | 2026-12-10 | Decision 6: a dashboard dialog answer keeps the wake lock and waits at most 3 seconds (#999, agents' design) |
 | 2026-12-10 | Decision 6: an ended cycle erases typed text only when a session notice names the session it was typed into; a missing notice leaves the draft, and a capture after the wait is not a receipt (#999, agents' design) |
 | 2026-12-20 | Decisions 1 and 2 record unheld managed handoffs, subagent refusal in both modes and the scope of requester retirement on pickup (#1093). |
+| 2026-12-20 | Decision 1 records the Sessions probe bounds, dashboard-only rollout cache and fallback native-dialog reads (#1089). |

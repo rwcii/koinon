@@ -276,7 +276,7 @@ func (codexCycle) Probe(ctx context.Context, t CycleTarget) CycleProbe {
 		return CycleProbe{Reason: "native_registry_unavailable"}
 	}
 	// A Codex session's ID is its thread ID; a session without a cycle has no epoch yet.
-	path, err := codexRolloutPath(codex, t.SessionID)
+	path, err := codexProbeRolloutPath(ctx, codex, t.SessionID)
 	if err != nil || path == "" {
 		return CycleProbe{Reason: "native_registry_unavailable"}
 	}
@@ -307,7 +307,7 @@ func (codexCycle) CompactProbe(ctx context.Context, t CycleTarget) CycleProbe {
 	if err != nil {
 		return CycleProbe{Reason: "native_registry_unavailable"}
 	}
-	path, err := codexRolloutPath(codex, t.SessionID)
+	path, err := codexProbeRolloutPath(ctx, codex, t.SessionID)
 	if err != nil || path == "" {
 		return CycleProbe{Reason: "native_registry_unavailable"}
 	}
