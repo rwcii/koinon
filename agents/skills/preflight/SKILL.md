@@ -87,7 +87,10 @@ compare the files in the Docs and agent files fact with the code at the head:
    error codes, routes, paths, versions, features and skills.
 2. Read each file in the fact at the head. Check first the parts that describe a changed item,
    then the rest of the file, because a statement can be wrong from an earlier change.
-3. Correct each statement that the code at the head contradicts.
+3. Correct each statement that the code at the head contradicts. When code, routes, scripts
+   or operational procedures change, find every affected active runbook and update it in the same
+   change. Remove outdated status banners and retired steps. Preserve documents labeled
+   historical as records of earlier procedures.
 4. Describe each new user-visible feature in the file where a reader looks for it.
 5. Make the version numbers, release names and skill lists in those files agree with the code
    at the head.

@@ -3,7 +3,7 @@ wdr: "004"
 title: "Publication and Verification"
 status: draft
 created: "2026-10-12"
-updated: "2026-12-05"
+updated: "2026-12-19"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -470,8 +470,11 @@ feature, makes the versions, release names and skill lists agree with the code, 
 corrections in the same change. The `release` skill runs the same gate on the candidate, with
 the released baseline as its base, and merges its corrections before the promotion. The
 optional repository fact "Docs and agent files" names the files; its default is the README, the
-user docs, the agent instruction files and the project's skills. Koinon's
-`.koinon/skills/ship.md` and `.koinon/skills/release.md` name Koinon's own files.
+user docs, the agent instruction files and the project's skills. When code, routes, scripts or
+operational procedures change, the author also updates every affected active runbook
+in the same change and removes outdated status banners and retired steps. Koinon's
+`.koinon/skills/ship.md`, `.koinon/skills/preflight.md` and `.koinon/skills/release.md` provide
+the file lists.
 
 - Decided by: Robert Capps, 2026-11-23, in a Claude Code terminal session: "can you validate
   that the main readme and other in-repo docs are consistent with the current repo. the main
@@ -490,6 +493,30 @@ user docs, the agent instruction files and the project's skills. Koinon's
 - Review when: a deterministic check can compare a doc with the code, for example the skill
   lists with the catalog.
 
+**Runbook maintenance**
+
+- **Status:** In force.
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-19, 18:32:14 UTC, decision board.
+- **Context:** On 2026-12-19, the Unify coordinator relayed the maintainer's request via
+  the Koinon bridge: “Please add the standing runbook-maintenance rule to the appropriate
+  canonical Koinon skills (for example ship, preflight, check, release, or sprint-closeout
+  — whichever canonical skills own change and rollout checklists).” The relayed rule was:
+  “When code, routes, scripts, or operational procedures change, update every affected runbook
+  in the same change and remove outdated status banners or retired steps so operators and
+  agents do not rely on stale runbooks.” The board asked whether to add the rule to the
+  canonical checklists or rely on adopting repositories' local instructions.
+- **Decision:** The maintainer selected “Approved” for this recommendation: “Add the rule to
+  the canonical change and rollout checklists, record the decision, and run the repository's
+  contributor checks and review for a documentation PR to develop.”
+- **Reason and scope:** Operators and agents need runbooks that reflect the procedures they
+  use. The `ship` and `preflight` docs gates cover each active runbook with affected operating
+  instructions, including files outside the Docs and agent files list. Preserve documents
+  labeled historical as records of earlier procedures. The `release` skill runs the `ship`
+  docs gate on the release candidate. The `check` skill runs the project's required tests,
+  and `sprint-closeout` verifies the resulting repository state. The author checks runbooks
+  through the existing docs gates.
+
 ### Alternatives Considered
 
 | Alternative | Description | Why Rejected |
@@ -498,6 +525,7 @@ user docs, the agent instruction files and the project's skills. Koinon's
 | Delta only | Read only the files that describe a changed item | A statement that an earlier change made wrong stays wrong |
 | A deterministic check only | A contributor test compares the docs with the code | It covers lists and names, not the description of a feature |
 | No gate | Fix the docs when a reader finds a gap | The README went out of sync over several releases (#791) |
+| Local runbook rules only | Rely on instructions in each adopting repository | Shared checklists would omit the maintenance rule |
 
 ### Rationale
 
@@ -851,3 +879,4 @@ the target base branch, which the executor checks live along with the head. The 
 | 2026-12-04 | Decision 8: distinguish the maintainer’s target base-branch requirement from the agents’ Where design and carry the live base check through the rationale and conclusion (#882) |
 | 2026-12-04 | Decision 8: keep the first complete preflight result for unchanged review content (#917) |
 | 2026-12-05 | #917 implementation: the publisher posts `LENS.public.md` with or without a receipt, and `review_content` is `unknown` when the result has none (#942) |
+| 2026-12-19 | Decision 7: update all affected runbooks in the same change and remove outdated banners and retired steps (Runbook maintenance) |
