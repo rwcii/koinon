@@ -1330,6 +1330,16 @@ func (s *Store) cycleFence(c cycleRow) CycleFence {
 			}
 			return err
 		}
+		var subagent int
+		if err := tx.QueryRowContext(ctx, `SELECT subagent FROM sessions WHERE family=? AND id=?`, current.Family, current.SessionID).Scan(&subagent); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return ErrCycleChanged
+			}
+			return err
+		}
+		if subagent != 0 {
+			return ErrCycleChanged
+		}
 		if _, hostless := cycleAdapterOf(current.Family).(HostlessAdapter); hostless {
 			if current.Held {
 				var holder string

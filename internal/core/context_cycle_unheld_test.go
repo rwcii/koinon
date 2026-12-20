@@ -368,12 +368,10 @@ func TestSubagentContextCycleRefused(t *testing.T) {
 		t.Fatalf("expected subagent session, got %+v", sub)
 	}
 
-	// Direct sessionProbe refuses sub-agent sessions before calling the adapter.
 	if probe := f.s.sessionProbe(ctx, Key{"codex", sub.ID}); probe.Reason != "subagent" {
 		t.Fatalf("direct sessionProbe(subagent) = %+v, want Reason=subagent", probe)
 	}
 
-	// Dashboard page sessionProbe also refuses sub-agent sessions.
 	page, err := f.s.dashboardCycles(ctx, []Session{parent, sub}, nil, map[Key]sessionHostPin{
 		{"codex", parent.ID}: {pid: 4242, start: 77, socket: "/tmp/synthetic-socket", pane: "%5"},
 		{"codex", sub.ID}:    {pid: 4242, start: 77, socket: "/tmp/synthetic-socket", pane: "%5"},
@@ -385,12 +383,16 @@ func TestSubagentContextCycleRefused(t *testing.T) {
 		t.Fatalf("page sessionProbe(subagent) = %+v, want Reason=subagent", probe)
 	}
 
-	// SetContextEnable refuses sub-agents even if contextCycleProbe is stubbed to pass.
+	prevProbe := contextCycleProbe
+	contextCycleProbe = func(_ *Store, _ context.Context, _ Key) CycleProbe {
+		return CycleProbe{Entry: PickupSkillName}
+	}
+	t.Cleanup(func() { contextCycleProbe = prevProbe })
+
 	if _, err := f.s.SetContextEnable(roomCtx("context-enable"), sub.Name, sub.Revision, 0, true); !errors.Is(err, ErrContextCycleUnavailable) {
 		t.Fatalf("SetContextEnable(subagent) err = %v, want ErrContextCycleUnavailable", err)
 	}
 
-	// Defense-in-depth: even if an Enable row already exists, admitContextCycle refuses sub-agents.
 	now := f.s.now().UnixMilli()
 	if _, err := fixtureExec(f.s, `INSERT INTO context_enables(family,session_id,enabled,revision,session_revision,address,host_pid,host_start,tmux_socket,tmux_pane,updated_at)
 		VALUES('codex',?,1,1,?,'',4242,77,'/tmp/synthetic-socket','%5',?)`, sub.ID, sub.Revision, now); err != nil {
@@ -408,5 +410,126 @@ func TestSubagentContextCycleRefused(t *testing.T) {
 	}
 	if v := f.status(t, Key{"codex", sub.ID}); v != nil {
 		t.Fatalf("subagent admitted a cycle: %+v", v)
+	}
+
+	// Reclassifying an already-admitted requester as a sub-agent fences its open cycle.
+	parent = f.reload(t, Key{"codex", parent.ID})
+	if _, err := f.s.SetContextEnable(roomCtx("context-enable"), parent.Name, parent.Revision, 0, true); err != nil {
+		t.Fatal(err)
+	}
+	f.clock = f.clock.Add(time.Millisecond)
+	if err := f.s.Observe(ctx, Observation{
+		Caller: Key{"codex", parent.ID},
+		Context: &ObservedValue{
+			Source: "codex_rollout", At: f.s.now().UnixMilli(),
+			LimitTokens: int64p(1000), UsedTokens: int64p(900), Epoch: parent.ID,
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	vParent := f.status(t, Key{"codex", parent.ID})
+	if vParent == nil || vParent.State != cycleWaitingReady {
+		t.Fatalf("parent cycle = %+v, want waiting_ready", vParent)
+	}
+	row, err := scanCycle(f.s.db.QueryRowContext(ctx, `SELECT `+cycleColumns+` FROM context_cycles WHERE cycle_id=?`, vParent.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.s.cycleFence(row)(ctx); err != nil {
+		t.Fatalf("cycleFence before reclassification = %v, want nil", err)
+	}
+	if _, err := fixtureExec(f.s, `UPDATE sessions SET subagent=1 WHERE family='codex' AND id=?`, parent.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.s.cycleFence(row)(ctx); !errors.Is(err, ErrCycleChanged) {
+		t.Fatalf("cycleFence after reclassification = %v, want ErrCycleChanged", err)
+	}
+	pinned, err := requesterPinned(ctx, f.s.db, row, f.s.now().UnixMilli())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pinned {
+		t.Fatalf("requesterPinned after reclassification = true, want false")
+	}
+}
+
+func TestUnheldPickupSkipsRetireWhenRequesterHoldsAlias(t *testing.T) {
+	f := newCycleFixture(t)
+	ctx := context.Background()
+
+	prevAgy := cycleAdapters["agy"]
+	cycleAdapters["agy"] = f.adapter
+	t.Cleanup(func() { cycleAdapters["agy"] = prevAgy })
+
+	if err := f.s.SetContextPolicy(roomCtx("context-family-settings"), "agy", ContextHandoffCycle, 75); err != nil {
+		t.Fatal(err)
+	}
+
+	reg := func(id, pane string) Session {
+		t.Helper()
+		sess, err := f.s.Register(ctx, withLaunch(t, f.s, Registration{
+			Family: "agy", ID: id, Directory: f.repo, Repository: f.repo, ToolCall: true,
+			Tmux: &TmuxPane{Socket: "/tmp/synthetic-socket", Pane: pane},
+		}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := fixtureExec(f.s, `UPDATE sessions SET host_pid=4242,host_start=77,tmux_socket='/tmp/synthetic-socket',tmux_pane=? WHERE family='agy' AND id=?`,
+			pane, id); err != nil {
+			t.Fatal(err)
+		}
+		return f.reload(t, Key{"agy", sess.ID})
+	}
+
+	_ = reg("conv-holder-alias-1093", "%1")
+	req := reg("conv-req-alias-1093", "%2")
+	succ := reg("conv-succ-alias-1093", "%2")
+	if req.HoldsAddress {
+		t.Fatalf("expected req to start unheld")
+	}
+	if _, err := f.s.SetContextEnable(roomCtx("context-enable"), req.Name, req.Revision, 0, true); err != nil {
+		t.Fatal(err)
+	}
+	f.clock = f.clock.Add(time.Millisecond)
+	if err := f.s.Observe(ctx, Observation{
+		Caller: Key{"agy", req.ID},
+		Context: &ObservedValue{
+			Source: "agy_statusline", At: f.s.now().UnixMilli(),
+			LimitTokens: int64p(1000), UsedTokens: int64p(900), Epoch: req.ID,
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	v := f.status(t, Key{"agy", req.ID})
+	if v == nil || v.State != cycleWaitingReady {
+		t.Fatalf("req cycle = %+v, want waiting_ready", v)
+	}
+	artifact := f.handoff(t, "agy", "2026-12-20-001000.md", "synthetic alias handoff")
+	ready, err := f.s.ContextCycleReady(ctx, Key{"agy", req.ID}, req.ID, v.ID, v.Revision, artifact)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rev := ready.Revision
+	if next, err := f.s.advanceCycle(ctx, v.ID, rev, cycleReady, cycleResetVerified, "", nil, func(n *cycleRow) {
+		n.SuccessorEpoch = succ.ID
+	}); err != nil {
+		t.Fatal(err)
+	} else {
+		rev = next.Revision
+	}
+	if next, err := f.s.advanceCycle(ctx, v.ID, rev, cycleResetVerified, cycleWaitingPickup, "", nil, nil); err != nil {
+		t.Fatal(err)
+	} else {
+		rev = next.Revision
+	}
+	if _, err := fixtureExec(f.s, `INSERT INTO names(kind,name,family,session_id,holder_id,repository,role) VALUES('alias','custom-alias-1093','agy','',?,'/elsewhere','x')`,
+		req.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.s.ContextCyclePickup(ctx, Key{"agy", succ.ID}, succ.ID, v.ID, rev, artifact, PickupResumeNextTurn, "resumed"); err != nil {
+		t.Fatalf("ContextCyclePickup: %v", err)
+	}
+	if reloaded := f.reload(t, Key{"agy", req.ID}); reloaded.State != "active" {
+		t.Fatalf("alias-holding requester state = %q, want active", reloaded.State)
 	}
 }

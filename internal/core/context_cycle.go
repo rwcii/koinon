@@ -1171,7 +1171,7 @@ func requesterPinned(ctx context.Context, q querier, c cycleRow, now int64) (boo
 		Scan(&hostPID, &hostStart, &socket, &pane); err != nil {
 		return false, err
 	}
-	return session.State == "active" && hostPID == c.HostPID && hostStart == c.HostStart && socket == c.Socket && pane == c.Pane &&
+	return session.State == "active" && !session.Subagent && hostPID == c.HostPID && hostStart == c.HostStart && socket == c.Socket && pane == c.Pane &&
 		session.Address == c.Address && (!c.Held || session.HoldsAddress), nil
 }
 

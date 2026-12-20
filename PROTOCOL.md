@@ -597,8 +597,9 @@ pane. A malformed fence is `invalid_request`. Enabling needs an active session w
 pinned host and pane (the cycle adapters below; in `native_compaction`, the compaction's own
 checks); otherwise it refuses with
 `context_cycle_unavailable` and writes nothing. Before the adapter's Probe, a sub-agent session (`subagent: true`) is unavailable as `subagent`
-(#1093, ADR 001 Decision 1) so a sub-agent sharing its parent's host and pane cannot drive a cycle
-in the parent's pane, and a session with a
+in both `handoff_cycle` and `native_compaction` modes (#1093, PDR 006 Decision 1) so a sub-agent
+sharing its parent's host and pane cannot clear or compact the parent (and an already-open cycle
+is fenced if re-registration reclassifies its requester as a sub-agent), and a session with a
 host process (every family but DeepSeek) whose recorded host is gone, or whose process ID now
 names a process with another start, is unavailable as `host_ended` (#637); a recorded start of
 0 or another read error leaves the decision to the Probe. Disabling is always
@@ -797,7 +798,10 @@ caller, epoch, host, pane, socket or another session.
   and the current cycle in `details`; its `error` names the stage, says "the reset is not
   verified yet" before `reset_verified` and "Koinon is entering the pickup" at `pickup_intent`.
   A successor's completion moves the Enable to it (and, for an unheld cycle, retires the old
-  requester session in the same transaction when it holds no alias; per PDR 004 Decision 1, native-session work
+  requester session in the same transaction when it holds no alias; per PDR 001 Decision 6 and
+  PDR 006 Decision 1, direct-to-peer messages sent to the cleared session's old peer name remain
+  in its retired inbox and do not transfer to the new session, matching held cycles' direct-to-peer
+  behavior; per PDR 004 Decision 1, native-session work
   claims are not transferred across sessions; an unheld cycle protects them only during the
   cycle, and the successor claims after release or expiry; #1093). The report is private runtime data; status,
   audit and the dashboard show its size only.
