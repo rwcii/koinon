@@ -933,9 +933,9 @@ and writes an `enable_kept` event with reason `ready_timeout.history_unread`. It
 the `waiting_ready_timeout` retry and leaves the crossing selected in memory until a new
 epoch or a reading below the threshold clears it. After a daemon restart, a fresh eligible
 reading can start another cycle in the same epoch. Admission funds every remaining transition:
-a credit of 4,760 pages covers 14 stages of 280 pages and a terminal outcome of 840.
+a credit of 4,832 pages covers 14 stages of 280 pages and a terminal outcome of 912.
 Cycles admitted before the increase keep their remaining credit, including the
-original 491-page terminal reservation. Each
+prior 840-page and original 491-page terminal reservations. Each
 stage, and each audit record it writes, is a control write that debits 280 pages; the terminal
 outcome and these controls release the rest. The page debt includes every unfinished cycle's
 remaining credit ([derivation](docs/CONTEXT-CYCLE-STORAGE.md)). Finished cycles are kept for 30 days, at most

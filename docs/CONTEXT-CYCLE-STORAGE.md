@@ -82,8 +82,8 @@ a per-cycle bound, that rewrite uses the shared 2,048-page control reserve, like
 legacy continuation write above, instead of adding a fixed page credit to
 `cycleTerminalPages`.
 
-At most 16 cycles are unfinished, so the cycle debt is at most 16 × 4,760 = 76,160 pages
-(about 298 MiB). `debtPages` adds the remaining credits of the unfinished cycles to the work
+At most 16 cycles are unfinished, so the cycle debt is at most 16 × 4,832 = 77,312 pages
+(about 302 MiB). `debtPages` adds the remaining credits of the unfinished cycles to the work
 debt, and every write ceiling subtracts it after the mutation. An admission that does not fit
 below the ordinary ceiling with its credit is refused and stores nothing.
 

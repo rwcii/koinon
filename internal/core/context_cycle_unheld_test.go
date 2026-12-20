@@ -563,3 +563,81 @@ func TestUnheldPickupSkipsRetireWhenRequesterHoldsAlias(t *testing.T) {
 		t.Fatalf("alias-holding requester state = %q, want active", reloaded.State)
 	}
 }
+
+func TestCodexUnheldClearedThreadMarkedUnproven(t *testing.T) {
+	f := newCycleFixture(t)
+	ctx := context.Background()
+
+	prevCodex := cycleAdapters["codex"]
+	cycleAdapters["codex"] = f.adapter
+	t.Cleanup(func() { cycleAdapters["codex"] = prevCodex })
+
+	if err := f.s.SetContextPolicy(roomCtx("context-family-settings"), "codex", ContextHandoffCycle, 75); err != nil {
+		t.Fatal(err)
+	}
+
+	reg := func(id, pane string) Session {
+		t.Helper()
+		sess, err := f.s.Register(ctx, withLaunch(t, f.s, Registration{
+			Family: "codex", ID: id, Directory: f.repo, Repository: f.repo, ToolCall: true,
+			Tmux: &TmuxPane{Socket: "/tmp/synthetic-socket", Pane: pane},
+		}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := fixtureExec(f.s, `UPDATE sessions SET host_pid=4242,host_start=77,tmux_socket='/tmp/synthetic-socket',tmux_pane=? WHERE family='codex' AND id=?`,
+			pane, id); err != nil {
+			t.Fatal(err)
+		}
+		return f.reload(t, Key{"codex", sess.ID})
+	}
+
+	_ = reg("codex-holder-1093", "%1")
+	unheld := reg("codex-unheld-1093", "%2")
+	if unheld.HoldsAddress {
+		t.Fatalf("expected unheld codex session")
+	}
+	if f.s.codexThreadUnproven(ctx, unheld) {
+		t.Fatal("unheld codex session marked unproven before any cycle")
+	}
+
+	if _, err := f.s.SetContextEnable(roomCtx("context-enable"), unheld.Name, unheld.Revision, 0, true); err != nil {
+		t.Fatal(err)
+	}
+	f.clock = f.clock.Add(time.Millisecond)
+	if err := f.s.Observe(ctx, Observation{
+		Caller: Key{"codex", unheld.ID},
+		Context: &ObservedValue{
+			Source: "codex_rollout", At: f.s.now().UnixMilli(),
+			LimitTokens: int64p(1000), UsedTokens: int64p(900), Epoch: unheld.ID,
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	v := f.status(t, Key{"codex", unheld.ID})
+	if v == nil || v.State != cycleWaitingReady {
+		t.Fatalf("unheld codex cycle = %+v, want waiting_ready", v)
+	}
+	if f.s.codexThreadUnproven(ctx, unheld) {
+		t.Fatal("unheld codex session marked unproven before clear_intent")
+	}
+
+	artifact := f.handoff(t, "codex", "2026-12-20-012000.md", "synthetic codex handoff")
+	ready, err := f.s.ContextCycleReady(ctx, Key{"codex", unheld.ID}, unheld.ID, v.ID, v.Revision, artifact)
+	if err != nil {
+		t.Fatal(err)
+	}
+	next, err := f.s.advanceCycle(ctx, v.ID, ready.Revision, cycleReady, cycleClearIntent, "", nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !f.s.codexThreadUnproven(ctx, unheld) {
+		t.Fatal("unheld codex session not marked unproven after clear_intent")
+	}
+	if _, err := f.s.advanceCycle(ctx, v.ID, next.Revision, cycleClearIntent, cycleUncertain, "pickup_unreceipted", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if !f.s.codexThreadUnproven(ctx, unheld) {
+		t.Fatal("unheld codex session not kept unproven after post-clear uncertain failure")
+	}
+}
