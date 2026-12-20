@@ -910,7 +910,7 @@ stored `bootstrap_intent` or `bootstrap_verified`) cancels the cycle (`epoch_cha
 in `bootstrap_intent`, whose input is unproven). Disable, a family mode change (it ends the
 family's cycles of the other modes), retiring or purging the
 requester or successor, deleting it and the maintainer's holder choice (for held cycles on that
-address and any cycle of the newly chosen holder; #1093) end
+address and any cycle of the newly chosen or former holder; #1093) end
 the cycle in their own transaction. A cycle that ends after an input whose effect is not
 proven (an intent, or `clear_received` without a proven reset) is `uncertain`, with the
 reason of whatever ended it. Failed, cancelled and uncertain cycles end the session's Enable; a

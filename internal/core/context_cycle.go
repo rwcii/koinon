@@ -51,13 +51,14 @@ const (
 // Page credits of one cycle (docs/CONTEXT-CYCLE-STORAGE.md). Admission funds every remaining
 // transition: each non-terminal stage is a control write that debits cycleStagePages (the
 // cycle row rewrite, its event, its audit row and audit_at entry), and the terminal outcome
-// (with two Enable rows, an Enable key and an optional continuation message) releases
-// the rest. Every event slot but the
+// (with two Enable rows, an Enable key, an optional unheld requester retirement, and an
+// optional continuation message) releases the rest. Every event slot but the
 // admission's and the one kept for the terminal outcome is a funded stage.
 const (
 	cycleStagePages          = 280
 	legacyCycleTerminalPages = 491
-	cycleTerminalPages       = 840
+	prevCycleTerminalPages   = 840
+	cycleTerminalPages       = 912
 	cycleFundedStages        = maxCycleEvents - 2
 	cycleCreditPages         = cycleFundedStages*cycleStagePages + cycleTerminalPages
 )
@@ -67,8 +68,11 @@ const (
 // the original reservation across a daemon upgrade.
 func cycleCanAdvance(credit int64) bool {
 	terminal := int64(cycleTerminalPages)
-	if credit%cycleStagePages == legacyCycleTerminalPages%cycleStagePages {
+	switch credit % cycleStagePages {
+	case legacyCycleTerminalPages % cycleStagePages:
 		terminal = legacyCycleTerminalPages
+	case prevCycleTerminalPages % cycleStagePages:
+		terminal = prevCycleTerminalPages
 	}
 	return credit >= cycleStagePages+terminal
 }

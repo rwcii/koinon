@@ -14,7 +14,7 @@ into a dated release section when promoted to `main`.
   address-based match), carrying Enable and retiring the
   old unheld requester on pickup (when it holds no alias; direct-to-peer messages sent to the old
   peer name stay in its retired inbox), and scoping maintainer `holder_changed`
-  cycle fencing to held cycles on the address plus any cycle of the newly chosen or retired former
+  cycle fencing to held cycles on the address plus any cycle of the newly chosen or former
   holder (PDR 006 Decisions 1 and 2, #1093).
 
 ## 2026-12-15 — Programmatic fix-loop enforcement, Teams Kanban UX, Grok/Agy wake fixes, and decision-tool slimming

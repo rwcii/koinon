@@ -932,7 +932,7 @@ each session's current or newest cycle: its stage, the stage deadline and each r
 While the newest repeat found text in the session's input box, the Sessions row and the
 Attention page say so: clear the input box so that the cycle can clear the context.
 Disabling, retiring or purging the session, a family mode change, or a holder
-choice (for held cycles on that address and any cycle of the newly chosen or retired former holder; #1093) ends the cycle; a cycle that fails or cannot be proven ends the
+choice (for held cycles on that address and any cycle of the newly chosen or former holder; #1093) ends the cycle; a cycle that fails or cannot be proven ends the
 session's Enable.
 
 In `native_compaction`, an enabled Codex session launched with `koinon codex` in tmux gets

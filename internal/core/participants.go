@@ -146,6 +146,8 @@ func (s *Store) chooseHolder(ctx context.Context, address string, k Key, revisio
 		}
 	}
 	if holder != k.ID {
+		// The maintainer's holder choice ends held cycles on the address and any cycle of
+		// the newly chosen or former holder (#196, PDR 006 Decision 1).
 		if err := s.fenceCyclesTx(ctx, tx, "holder_changed", `(held=1 AND address=?) OR (family=? AND session_id IN (?,?))`, address, k.Family, k.ID, holder); err != nil {
 			return "", tx.fail(err)
 		}

@@ -28,7 +28,7 @@ funded, as the plan's shared contract requires:
 - A stage that would take the 16th event slot ends the cycle instead, so a cycle never needs
   more than 14 stage debits and one terminal outcome.
 
-The credit at admission is 14 × 280 + 840 = **4,760 pages**. A cycle that ends early releases
+The credit at admission is 14 × 280 + 912 = **4,832 pages**. A cycle that ends early releases
 the rest at its terminal commit.
 
 ## Allocation of a stage
@@ -47,8 +47,8 @@ stays a single page that never splits, and the rewrite allocates nothing.
 
 ## Allocation of a terminal outcome
 
-The largest terminal outcome is a completion by a successor that moves the Enable
-and queues a continuation message.
+The largest terminal outcome is an unheld completion by a successor that moves the Enable,
+retires the old requester session (when it holds no alias; #1093), and queues a continuation message.
 
 | Changed object | Pages |
 | --- | ---: |
@@ -59,19 +59,19 @@ and queues a continuation message.
 | the requester's `context_enables` row (it holds the socket path) | 69 + 2 |
 | the successor's `context_enables` row | 69 + 2 |
 | its primary-key index entry `(family, session_id)` | 69 |
+| the unheld requester's `sessions` row, retiring it when it holds no alias | 69 + 3 |
 | the successor's `sessions` row, advancing its inbox sequence | 69 + 3 |
 | the fixed-text `messages` row and its inbox, sender and wake index entries | 4 × 69 |
 
-The sum is 828 pages and 9 overflow pages, 837 pages, with ceil(837 / 819) + 1 = 3
-pointer-map pages, **840**. Other terminal outcomes change a subset of these objects. A dashboard action
+The sum is 897 pages and 12 overflow pages, 909 pages, with ceil(909 / 819) + 1 = 3
+pointer-map pages, **912**. Other terminal outcomes change a subset of these objects. A dashboard action
 that ends a cycle also writes its own change and its own audit record; those are control writes
 that use the 2,048-page reserve, as retirement, purge and the holder choice did before this
 chunk.
 
-A cycle admitted before continuation wakes were supported keeps its former 491-page
-terminal reservation and its remaining funded stages. Legacy clients complete those
-cycles without a continuation message. If a current client requests one on an older
-cycle, the extra objects use the shared control reserve.
+A cycle admitted before unheld-requester retirement keeps its prior 840-page terminal reservation
+(and one admitted before continuation wakes keeps its 491-page reservation) across an upgrade.
+Any extra object on an older cycle uses the shared control reserve.
 
 When a successor completes pickup and the predecessor holds active push-monitor
 subscriptions (#1015), the same terminal transaction also rewrites the
@@ -137,7 +137,7 @@ other row deleted) and fills ordinary storage. Then one cycle spends all 14 fund
 the most prompt rounds the event bound allows and ends at the bound. Three clear, prove the
 reset and enter pickup. One completes as the retained caller and two successors complete with
 1,024-byte reports and continuation messages. Each successor has only its terminal credit
-left, one at 840 pages and one at the legacy 491. The test checks that any legacy excess
+left, one at 912 pages and one at the legacy 491. The test checks that any legacy excess
 fits in the difference from the current reservation, using the shared control reserve.
 The other cycles end by Disable, retirement and timeouts. The work finish and verdict also
 commit. The test checks each control's page growth and verifies that no cycle or verdict
