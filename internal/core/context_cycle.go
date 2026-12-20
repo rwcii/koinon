@@ -1380,11 +1380,8 @@ func (c cycleRow) matchesSuccessor(session Session, pin sessionHostPin) bool {
 	if session.State != "active" || session.Subagent || pin.pid != c.HostPID || pin.start != c.HostStart || pin.socket != c.Socket || pin.pane != c.Pane {
 		return false
 	}
-	if c.Address != "" && session.Address == c.Address && session.HoldsAddress {
-		return true
-	}
-	if c.Held {
-		return false
+	if c.Held || c.Family == "claude" {
+		return c.Address != "" && session.Address == c.Address && session.HoldsAddress
 	}
 	return session.ID != c.SessionID && c.SuccessorEpoch != "" && session.ID == c.SuccessorEpoch
 }

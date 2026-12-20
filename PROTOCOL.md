@@ -782,8 +782,9 @@ caller, epoch, host, pane, socket or another session.
   `reset_verified` or `waiting_pickup` completes when the caller runs under a new epoch (the
   epoch that the adapter proved) and is the requester itself or a managed successor: an active
   non-subagent session of the same family in the same host and pane that holds the cycle's
-  participant address (when the requester held it at admission) or whose session ID matches the
-  proven `successor_epoch` (when the requester did not hold a participant address; #1093), with
+  participant address (when the requester held it at admission, or for Claude's existing
+  address-based match) or whose session ID matches the
+  proven `successor_epoch` (for non-Claude adapters when the requester did not hold a participant address; #1093), with
   or without a repository. At `reset_verified` the session restored the handoff
   before Koinon entered the pickup (#588). The `revision` is one that the caller read while
   the cycle accepted the report: that of its `reset_verified` or `waiting_pickup` stage, or of

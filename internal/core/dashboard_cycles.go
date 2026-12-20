@@ -247,12 +247,12 @@ func (page *dashboardCycles) addPending(ctx context.Context, q querier, sessions
 	var args []any
 	if len(heldArgs) > 0 {
 		values := strings.TrimSuffix(strings.Repeat("(?,?),", len(heldArgs)/2), ",")
-		matchClauses = append(matchClauses, `((family,address) IN (VALUES `+values+`))`)
+		matchClauses = append(matchClauses, `((held=1 OR family='claude') AND (family,address) IN (VALUES `+values+`))`)
 		args = append(args, heldArgs...)
 	}
 	if len(unheldArgs) > 0 {
 		values := strings.TrimSuffix(strings.Repeat("(?,?),", len(unheldArgs)/2), ",")
-		matchClauses = append(matchClauses, `(held=0 AND (family,successor_epoch) IN (VALUES `+values+`))`)
+		matchClauses = append(matchClauses, `(held=0 AND family!='claude' AND (family,successor_epoch) IN (VALUES `+values+`))`)
 		args = append(args, unheldArgs...)
 	}
 	candidates, err := cyclesWhere(ctx, q, `state IN ('reset_verified','pickup_intent','waiting_pickup','waiting_prompt','prompt_intent')
@@ -267,10 +267,9 @@ func (page *dashboardCycles) addPending(ctx context.Context, q querier, sessions
 	for _, cycle := range candidates {
 		var session Session
 		var ok bool
-		if cycle.Address != "" {
+		if cycle.Held || cycle.Family == "claude" {
 			session, ok = byAddress[Key{cycle.Family, cycle.Address}]
-		}
-		if (!ok || !cycle.matchesSuccessor(session, pins[Key{session.Family, session.ID}])) && !cycle.Held {
+		} else {
 			session, ok = byEpoch[Key{cycle.Family, cycle.SuccessorEpoch}]
 		}
 		if !ok {
