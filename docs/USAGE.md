@@ -890,7 +890,7 @@ The status-line command then runs every 30 seconds in each Grok session; it call
 
 Claude Code sessions launched with `koinon claude` on Linux and macOS can run the cycle, and
 Codex sessions launched with `koinon codex` in tmux on Linux and macOS can run it too (family
-mode `handoff_cycle`), with or without a held participant address (PDR 006, Decision 1; #1093). agy sessions launched with
+mode `handoff_cycle`), with or without a held participant address (PDR 006, Decision 1; #1093). Sub-agent sessions (`subagent: true`) are unavailable (`subagent`) and cannot be enabled in either `handoff_cycle` or `native_compaction` mode, because a sub-agent shares its parent's host and pane (PDR 006, Decision 1). agy sessions launched with
 `koinon agy` in tmux on Linux can run it the same way, with Koinon's agy status line set up by
 `koinon setup agy`; macOS waits for native evidence. OpenCode sessions launched with
 `koinon opencode` in tmux on Linux can run it too: instead of a clear, the daemon creates a new
@@ -932,7 +932,7 @@ each session's current or newest cycle: its stage, the stage deadline and each r
 While the newest repeat found text in the session's input box, the Sessions row and the
 Attention page say so: clear the input box so that the cycle can clear the context.
 Disabling, retiring or purging the session, a family mode change, or a holder
-choice (for held cycles on that address and any cycle of the newly chosen holder; #1093) ends the cycle; a cycle that fails or cannot be proven ends the
+choice (for held cycles on that address and any cycle of the newly chosen or retired former holder; #1093) ends the cycle; a cycle that fails or cannot be proven ends the
 session's Enable.
 
 In `native_compaction`, an enabled Codex session launched with `koinon codex` in tmux gets

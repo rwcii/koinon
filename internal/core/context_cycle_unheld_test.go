@@ -329,6 +329,36 @@ func TestMaintainerHolderChoiceUnheldCycles(t *testing.T) {
 	if reloadedB := f.reload(t, Key{"agy", unheldB.ID}); !reloadedB.HoldsAddress || reloadedB.State != "active" {
 		t.Fatalf("chosen holder B state = (%v, %q), want (true, active)", reloadedB.HoldsAddress, reloadedB.State)
 	}
+
+	// A former holder whose open cycle was admitted with held=0 is also fenced when replaced.
+	unheldD := reg("conv-d-1093", "%4")
+	if _, err := f.s.SetContextEnable(roomCtx("context-enable"), unheldD.Name, unheldD.Revision, 0, true); err != nil {
+		t.Fatal(err)
+	}
+	f.clock = f.clock.Add(time.Millisecond)
+	if err := f.s.Observe(ctx, Observation{
+		Caller: Key{"agy", unheldD.ID},
+		Context: &ObservedValue{
+			Source: "agy_statusline", At: f.s.now().UnixMilli(),
+			LimitTokens: int64p(1000), UsedTokens: int64p(900), Epoch: unheldD.ID,
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fixtureExec(f.s, `UPDATE names SET holder_id=? WHERE kind='alias' AND name=? AND family='agy'`, unheldD.ID, holder.Address); err != nil {
+		t.Fatal(err)
+	}
+	unheldE := reg("conv-e-1093", "%5")
+	if err := f.s.ChooseHolder(roomCtx("participant-holder"), holder.Address, Key{"agy", unheldE.ID}, unheldE.Revision); err != nil {
+		t.Fatalf("ChooseHolder(E): %v", err)
+	}
+	rowD, err := scanCycle(f.s.db.QueryRowContext(ctx, `SELECT `+cycleColumns+` FROM context_cycles WHERE family='agy' AND session_id=?`, unheldD.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rowD.State != cycleCancelled || rowD.Reason != "holder_changed" {
+		t.Fatalf("replacing former holder D did not fence D's held=0 cycle: state=%q reason=%q", rowD.State, rowD.Reason)
+	}
 }
 
 func TestSubagentContextCycleRefused(t *testing.T) {

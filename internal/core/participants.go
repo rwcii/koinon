@@ -146,7 +146,7 @@ func (s *Store) chooseHolder(ctx context.Context, address string, k Key, revisio
 		}
 	}
 	if holder != k.ID {
-		if err := s.fenceCyclesTx(ctx, tx, "holder_changed", `(held=1 AND address=?) OR (family=? AND session_id=?)`, address, k.Family, k.ID); err != nil {
+		if err := s.fenceCyclesTx(ctx, tx, "holder_changed", `(held=1 AND address=?) OR (family=? AND session_id IN (?,?))`, address, k.Family, k.ID, holder); err != nil {
 			return "", tx.fail(err)
 		}
 		if err := setHolder(ctx, tx.Tx, now, address, holder, k.ID, "maintainer_choice", "maintainer", details); err != nil {

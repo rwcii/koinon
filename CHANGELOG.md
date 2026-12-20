@@ -9,12 +9,13 @@ into a dated release section when promoted to `main`.
   and `grok` context-cycle adapters so non-subagent sessions launched without a `--role` (or without holding a
   participant address) can enable and complete managed context cycles, explicitly refusing sub-agent
   sessions (`subagent`) in both `handoff_cycle` and `native_compaction` modes (including fencing
-  active cycles on reclassification), matching unheld post-clear
-  successors by pinned host/pane and proven `successor_epoch`, carrying Enable and retiring the
+  active cycles on reclassification), matching non-Claude unheld post-clear
+  successors by pinned host/pane and proven `successor_epoch` (preserving Claude's existing
+  address-based match), carrying Enable and retiring the
   old unheld requester on pickup (when it holds no alias; direct-to-peer messages sent to the old
   peer name stay in its retired inbox), and scoping maintainer `holder_changed`
-  cycle fencing to held cycles on the address plus the newly chosen holder (PDR 006 Decisions 1
-  and 2, #1093).
+  cycle fencing to held cycles on the address plus any cycle of the newly chosen or retired former
+  holder (PDR 006 Decisions 1 and 2, #1093).
 
 ## 2026-12-15 — Programmatic fix-loop enforcement, Teams Kanban UX, Grok/Agy wake fixes, and decision-tool slimming
 
