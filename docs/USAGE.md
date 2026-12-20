@@ -388,7 +388,8 @@ thread stays the holder. On Linux and macOS, a participant notice for a session 
 new thread's first turn reads it. A wake for the holder that still goes through `codex queue`
 (outside tmux, or a notice for the session's own inbox) waits with `codex_thread_unproven` from
 the `/clear` until the new thread's first turn moves the address, so the cleared thread does
-not read the message (#275).
+not read the message (#275). A managed clear also fences queue delivery to an unheld Codex
+requester until it has newer thread proof or registers on a different host and pane (#1093).
 
 Shell `--as` selects an already registered session; it does not create a replacement
 conversation. Refresh discovery before sending. A delayed notice for an acknowledged sequence
@@ -819,7 +820,12 @@ The Settings page also sets each family's context handoff mode and threshold, in
 row of the Context handoff table: its Mode drop-down and Threshold field show the current
 values, and its Save changes that family only (#720). The defaults are Claude
 `handoff_cycle`, Codex `native_compaction` and the others `observe`, at 75 percent; only Codex
-offers `native_compaction`.
+offers `native_compaction`. Agy, Codex, DeepSeek, Grok and OpenCode can run managed handoffs
+without a role or a held participant address. Subagents cannot enable either managed mode.
+After an unheld reset the proven successor keeps Enable. When pickup retires the old session,
+direct messages and native-session work claims stay with its old identity. Use the new peer
+name in team monitors that watched that session. Concurrent bare sessions still share the
+family's handoff directory (#1095).
 These are defaults only: a session runs no handoff cycle or compaction until it is enabled on
 the Sessions page, and changing a family enables nothing. The Sessions page shows
 each session's mode, threshold, Enable, whether its family has a verified cycle, and why it is

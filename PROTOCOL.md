@@ -600,7 +600,7 @@ checks); otherwise it refuses with
 host process (every family but DeepSeek) whose recorded host is gone, or whose process ID now
 names a process with another start, is unavailable as `host_ended` (#637); a recorded start of
 0 or another read error leaves the decision to the Probe. Disabling is always
-accepted. Enabling an active successor while an in-flight managed cycle is carrying
+accepted. A session marked `subagent: true` has probe reason `subagent` and cannot enable either managed mode. Admission, requester reports and the input fence also refuse a requester classified as a subagent. Enabling an active successor while an in-flight managed cycle is carrying
 its predecessor's Enable refuses `cycle_carry_pending` and writes nothing (PDR 006, Decision 2; #926). When the session revision has moved, a matching fence permits the action so a
 plain renewal can keep the Enable request valid. A missing or non-matching fence with
 a moved revision is `revision_changed`. A changed Enable is `context_enable_changed`.
@@ -778,8 +778,11 @@ caller, epoch, host, pane, socket or another session.
   `resumed` and `paused` complete the cycle without scheduling a wake. A cycle at
   `reset_verified` or `waiting_pickup` completes when the caller runs under a new epoch (the
   epoch that the adapter proved) and is the requester itself or a managed successor: an active
-  session of the same family in the same host and pane that holds the cycle's participant
-  address, with or without a repository. At `reset_verified` the session restored the handoff
+  non-subagent session of the same family in the pinned host and pane. Claude cycles and cycles
+  admitted with a held participant address require the successor to hold that address. For an
+  unheld agy, Codex, DeepSeek, Grok or OpenCode cycle, the successor's native session ID must
+  equal the proven successor epoch. DeepSeek also checks both registrations against the pinned
+  harness target in place of the pane. At `reset_verified` the session restored the handoff
   before Koinon entered the pickup (#588). The `revision` is one that the caller read while
   the cycle accepted the report: that of its `reset_verified` or `waiting_pickup` stage, or of
   a later stage of a prompt wait that began at either (#520). The
@@ -792,8 +795,13 @@ caller, epoch, host, pane, socket or another session.
   report to an active cycle at another stage is refused with `cycle_pickup_not_ready` (HTTP 409)
   and the current cycle in `details`; its `error` names the stage, says "the reset is not
   verified yet" before `reset_verified` and "Koinon is entering the pickup" at `pickup_intent`.
-  A successor's completion moves the Enable to it. The report is private runtime data; status,
-  audit and the dashboard show its size only.
+  A successor's completion enables it. For an unheld cycle, pickup rechecks the requester's
+  recorded binding in the write transaction before disabling its Enable, carrying its monitor
+  subscriptions or retiring it. If the requester is still bound there and holds no alias, pickup
+  retires it. Direct messages and native-session work claims remain with the old session. Team
+  monitors that watch its peer name need the successor's peer name. If the requester moved,
+  pickup leaves its registration, Enable and monitor subscriptions in place. The report is
+  private runtime data. Status, audit and the dashboard show its size only.
 
 Ready and pickup check in their write transaction that the cycle is before its stage and cycle
 deadlines, that the Enable that admitted it is unchanged, and that the caller is still in the
@@ -890,15 +898,17 @@ consumer is the session's peer name, its `FAMILY:ID` or its role-bound native wo
 those of its participant address when it held the address at admission. The claim's revision,
 generation, renewal time and progress do not change, and an expired claim stays expired. While
 the cycle is unfinished, `claim-renew` of such a claim, by the session or by its managed
-successor, keeps the longer of the new and the current expiry. A longer expiry stays after the
-cycle ends; the pickup procedure renews the claims as it reconciles them.
+successor, keeps the longer of the new and the current expiry, preserving the floor set at
+admission (cycle deadline plus 60 seconds). A longer expiry stays after the cycle ends. The
+pickup procedure renews the claims as it reconciles them.
 
 A new native epoch of the requester before the managed clear (`waiting_ready`, `ready`, or a
 stored `bootstrap_intent` or `bootstrap_verified`) cancels the cycle (`epoch_changed`; uncertain
 in `bootstrap_intent`, whose input is unproven). Disable, a family mode change (it ends the
 family's cycles of the other modes), retiring or purging the
-requester or successor, deleting it and the maintainer's holder choice for its address end
-the cycle in their own transaction. A cycle that ends after an input whose effect is not
+requester or successor, and deleting it end the cycle in their own transaction. A maintainer
+holder change ends held and Claude cycles for the chosen address and any cycle of the former
+or newly chosen holder. A cycle that ends after an input whose effect is not
 proven (an intent, or `clear_received` without a proven reset) is `uncertain`, with the
 reason of whatever ended it. Failed, cancelled and uncertain cycles end the session's Enable; a
 later cycle needs a new Enable and a new handoff. PDR 006, Decision 2 records two exceptions.
@@ -920,9 +930,9 @@ and writes an `enable_kept` event with reason `ready_timeout.history_unread`. It
 the `waiting_ready_timeout` retry and leaves the crossing selected in memory until a new
 epoch or a reading below the threshold clears it. After a daemon restart, a fresh eligible
 reading can start another cycle in the same epoch. Admission funds every remaining transition:
-a credit of 4,760 pages covers 14 stages of 280 pages and a terminal outcome of 840.
-Cycles admitted before the increase keep their remaining credit, including the
-original 491-page terminal reservation. Each
+a credit of 4,832 pages covers 14 stages of 280 pages and a terminal outcome of 912.
+Existing cycles keep their remaining credit, including their 840-page or 491-page terminal
+reservation. Each
 stage, and each audit record it writes, is a control write that debits 280 pages; the terminal
 outcome and these controls release the rest. The page debt includes every unfinished cycle's
 remaining credit ([derivation](docs/CONTEXT-CYCLE-STORAGE.md)). Finished cycles are kept for 30 days, at most
@@ -1040,8 +1050,7 @@ Probe needs Linux or macOS (`platform_unverified` elsewhere); the session
 thread's own rollout under the host's `CODEX_HOME` (else `~/.codex`), whose first record is the
 thread's `session_meta` from the interactive CLI (`native_registry_unavailable`), with any
 `cli_version` (PDR 006, Decision 5; the native checks ran with 0.162.0, 0.162.1 and 0.163.0); the pane
-(`pane_unproven`, or `tmux_unavailable`); the session's participant address held (`participant_unheld`: the thread
-after `/clear` is a new session that reports only as the address holder); and the pickup
+(`pane_unproven`, or `tmux_unavailable`); and the pickup
 entry, the `koinon-pickup` skill in the host's `~/.agents/skills` (#406), a root that Codex
 lists for every session. It is checked as for Claude Code (`pickup_entry_missing`,
 `pickup_entry_differs`, `pickup_entry_unreadable`, each with the install step). Other skills,
@@ -1093,8 +1102,7 @@ shows exactly that text.
 
 Probe needs Linux (`platform_unverified` elsewhere: macOS has no native evidence yet); the
 host's `HOME` (`native_registry_unavailable`); the pane (`pane_unproven`, or `tmux_unavailable`);
-the session's participant address held (`participant_unheld`: the conversation after `/clear` is
-a new session, which takes the address over at its first tool call); before the clear, the
+before the clear, the
 session's own conversation as its latest context epoch (`epoch_unverified`); Koinon's status
 line: the `statusLine` entry of the host's `~/.gemini/antigravity-cli/settings.json` must equal the
 enabled entry that `agy-statusline.json` records and run `hook agy-status`
@@ -1183,9 +1191,7 @@ Typed text that is not submitted is cleared with `C-u`, which clears the whole i
 while a fresh read shows exactly that text.
 
 Probe needs Linux (`platform_unverified` elsewhere); the host's `HOME`, and its environment read
-for `GROK_HOME` (`native_registry_unavailable`: a failed read is not an unset variable); the pane (`pane_unproven`, or `tmux_unavailable`); the participant address held
-(`participant_unheld`: the session after `/new` is a new Koinon session, which takes the address
-over at its first tool call); before the reset, the session itself as its latest context epoch
+for `GROK_HOME` (`native_registry_unavailable`: a failed read is not an unset variable); the pane (`pane_unproven`, or `tmux_unavailable`); before the reset, the session itself as its latest context epoch
 (`epoch_unverified`); Koinon's status line: the `[ui.status_line]` `type` and `command` of the
 host's Grok `config.toml` (in the host's `$GROK_HOME`, else `~/.grok`) must equal the enabled
 wrapper that `grok-statusline.json` records and run `hook grok-status` (`statusline_unverified`,
@@ -1301,9 +1307,8 @@ command (a typed `/koinon-pickup` shows `No matching items`), so the reset creat
 and the pickup runs the skill command by API.
 
 Probe needs Linux (`platform_unverified` elsewhere); the session's launched server
-(`native_registry_unavailable`); the pane (`pane_unproven`, or `tmux_unavailable`); the
-session's participant address held (`participant_unheld`: the created session is a new session,
-which takes the address over at its first tool call); the model that the pickup asks for
+(`native_registry_unavailable`); the pane (`pane_unproven`, or `tmux_unavailable`); the model
+that the pickup asks for
 (`model_unavailable`): the `providerID` and `modelID` of the requester's newest finished reply,
 with no `/` in the provider, so that the command's `provider/model` string gives them back
 unchanged; and the effective pickup entry. `GET /command` must list exactly one
@@ -1427,8 +1432,7 @@ request asks the session to run `koinon cycle-ready`, and the ready reply says t
 starts a new harness session once this one is idle.
 
 Probe needs Linux (`platform_unverified`), the session's harness target
-(`harness_target_missing`, `harness_unreachable`), its participant address held
-(`participant_unheld`), its `session/list` row with an absolute `cwd`
+(`harness_target_missing`, `harness_unreachable`), its `session/list` row with an absolute `cwd`
 (`harness_session_unknown`), and its model, `modelSelection.next` or else `lastUsed` from
 `session/projections`, equal in provider, model and reasoning effort to the harness default of
 `session/modelCatalog` (`model_unknown`, `model_not_default`). A new harness session takes that
@@ -2108,7 +2112,12 @@ unless the child has ended. A sub-agent's server starts within the holder's turn
 wake waits for the turn anyway; one started in the last 2 seconds of that turn delays the wake
 until the holder's next call or turn. Tool-call stamps and observations are kept in memory:
 after a daemon restart the proof is the first registration until the session's server reports
-the rollout again. A session that holds no participant address keeps the queue.
+the rollout again. A managed Codex handoff, held or unheld, also makes the queue wait with
+`codex_thread_unproven` if the same recorded host and pane have a qualifying event at or
+after that proof. Qualifying events are `clear_received`, `reset_verified` and a
+`clear_intent` without a later definitely-unsent return to `ready` or `waiting_ready`.
+An unrelated transition such as a timeout does not advance that event's time. Newer proof
+or registration on another binding lifts the managed-clear fence (PDR 006, Decision 1).
 
 On Linux (checked against Antigravity CLI 1.5.22), Antigravity (#844) can take a session or
 participant notice in the tmux pane recorded by `koinon agy`. On other platforms the wake worker

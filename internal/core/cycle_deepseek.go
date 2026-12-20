@@ -477,9 +477,6 @@ func (a deepSeekCycle) Probe(ctx context.Context, t CycleTarget) CycleProbe {
 	if t.deepSeek == nil {
 		return CycleProbe{Reason: "harness_target_missing"}
 	}
-	if !t.Holds {
-		return CycleProbe{Reason: "participant_unheld"}
-	}
 	c, err := a.client(ctx, t)
 	if err != nil {
 		return CycleProbe{Reason: "harness_unreachable"}

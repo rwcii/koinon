@@ -100,9 +100,9 @@ input, and unchanged busy output (`unchanged_output`; PDR 002, Decision 5; #892)
    inspect with `fix_loop` `status`, diagnose the repeated failure, and put paused items on the
    decision board for maintainer release). Pass `member_kinds` (`--member-kinds MEMBER=K,...`)
    to override alert kinds for specific members in the roster (#1014). The subscription stores the session that held a peer
-   name. A later session that receives that peer name is not watched until you start again. A
-   participant address follows the session that holds it, including after that member's context
-   cycle. `member_idle`, `context_limit`, permission prompts, usage-limit dialogs, unsent input,
+   name. A later session that receives that peer name is not watched until you start again. When
+   an unheld cycle retires a watched peer, update the subscription with the successor's new
+   peer name. A participant address follows its current holder through a context cycle. `member_idle`, `context_limit`, permission prompts, usage-limit dialogs, unsent input,
    and unchanged busy output go only to subscribers that stored the member and selected that alert
    kind (`permission_prompt` and `limit_or_model_dialog` also fire during an active managed
    context cycle).
