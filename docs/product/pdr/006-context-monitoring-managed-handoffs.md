@@ -227,9 +227,10 @@ until it is enabled again.
 
 **Managed cycles without a held participant ([#1093](https://github.com/rwcii/koinon/issues/1093)).**
 
+- **Status:** In force.
 - **Decided by:** Robert Capps.
 - **Date:** 2026-12-19 22:14 UTC, with the subagent and retirement decision on
-  2026-12-20 00:11 UTC.
+  2026-12-20 00:11:48 UTC.
 - **Context:** Codex's original handoff adapter required the requester to hold a participant
   address because only the new address holder could report pickup. Agy, DeepSeek, Grok and
   OpenCode adopted that requirement too. Sessions sharing a repository without roles could
@@ -263,9 +264,17 @@ until it is enabled again.
   terminal reservation and keep existing reservations.
 
 **Provenance (#1093):** Robert Capps's December 19 terminal instruction set the policy
-on roles. His December 20 decision board verdict, revision 2, approved refusing subagents
-in both context modes and retaining the direct inbox with the retired requester. The
-December 19 verdict on directory isolation deferred it to #1095. The adapters' reset and
+on roles. His December 20 verdict was “Approved” on revision 2. The two policy provisions
+in the approved recommendation were:
+
+> 1. Record maintainer approval in PDR 006 Decision 1 to refuse `subagent: true` sessions
+>    in both `handoff_cycle` and `native_compaction` (`sessionProbe`, `setContextEnable`,
+>    `admitContextCycle`, `cycleFence`, `requesterPinned`).
+> 2. Keep retiring the cleared unheld requester on pickup (when it holds no alias) and
+>    document in `PROTOCOL.md` and PDR 006 that direct-to-peer messages sent to the old
+>    peer name do not transfer.
+
+The December 19 verdict on directory isolation deferred it to #1095. The adapters' reset and
 binding checks, holder-choice scope, effect fences, pickup binding check, Codex
 event-timestamp comparison and storage accounting are the implementation design described
 above. The fresh implementation assignment on December 20 carries those decisions forward.

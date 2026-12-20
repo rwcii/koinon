@@ -9,6 +9,9 @@ into a dated release section when promoted to `main`.
   participant address. Pickup can retire the cleared unheld peer and keeps its direct inbox
   and native-session work claims with that identity. Both managed context modes refuse
   subagents (#1093, PDR 006 Decisions 1 and 2).
+- After a managed Codex clear, queue wakes wait for fresh proof that the thread is current.
+  Changing a participant holder also ends any unheld cycles of the former and selected
+  holders (#1093, PDR 006 Decision 1).
 
 - The ship and preflight docs gates now require updating every affected active runbook
   in the same change and removing outdated status banners and retired steps

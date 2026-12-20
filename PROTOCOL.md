@@ -600,7 +600,10 @@ checks); otherwise it refuses with
 host process (every family but DeepSeek) whose recorded host is gone, or whose process ID now
 names a process with another start, is unavailable as `host_ended` (#637); a recorded start of
 0 or another read error leaves the decision to the Probe. Disabling is always
-accepted. A session marked `subagent: true` has probe reason `subagent` and cannot enable either managed mode. Admission, requester reports and the input fence also refuse a requester classified as a subagent. Enabling an active successor while an in-flight managed cycle is carrying
+accepted. A session marked `subagent: true` has probe reason `subagent` and cannot enable
+either managed mode. Admission, requester reports and the input fence also refuse a requester
+classified as a subagent (PDR 006, Decision 1). Enabling an active successor while an in-flight
+managed cycle is carrying
 its predecessor's Enable refuses `cycle_carry_pending` and writes nothing (PDR 006, Decision 2; #926). When the session revision has moved, a matching fence permits the action so a
 plain renewal can keep the Enable request valid. A missing or non-matching fence with
 a moved revision is `revision_changed`. A changed Enable is `context_enable_changed`.
@@ -908,7 +911,7 @@ in `bootstrap_intent`, whose input is unproven). Disable, a family mode change (
 family's cycles of the other modes), retiring or purging the
 requester or successor, and deleting it end the cycle in their own transaction. A maintainer
 holder change ends held and Claude cycles for the chosen address and any cycle of the former
-or newly chosen holder. A cycle that ends after an input whose effect is not
+or newly chosen holder (PDR 006, Decision 1). A cycle that ends after an input whose effect is not
 proven (an intent, or `clear_received` without a proven reset) is `uncertain`, with the
 reason of whatever ended it. Failed, cancelled and uncertain cycles end the session's Enable; a
 later cycle needs a new Enable and a new handoff. PDR 006, Decision 2 records two exceptions.
@@ -1426,8 +1429,9 @@ request runs on the controller's tick or under the wake lock: the quiet point an
 (`ready`, `reset_verified`), the create (`clear_intent`) and the reset's proof
 (`clear_received`) each run in one of the bounded cycle workers, as the pickup does, and a later
 step applies the result only while the cycle is still at the revision and stage that started
-it; at a stage timeout the tick reads no harness. Each effect's fence also checks that the
-requester still holds the address and is still registered with the pinned harness target. The cycle's
+it; at a stage timeout the tick reads no harness. Each effect's fence checks that the
+requester remains registered with the pinned harness target. For a held cycle it also checks
+that the requester still holds the address (PDR 006, Decision 1). The cycle's
 request asks the session to run `koinon cycle-ready`, and the ready reply says that overwatch
 starts a new harness session once this one is idle.
 
@@ -1510,10 +1514,11 @@ applies the result are OpenCode's; a restart reads the receipt back and sends no
 
 The created session runs `koinon-pickup`, DeepSeek's entry, which reads `skill.pickup` with
 `koinon library read`, registers with `koinon register` (see Verified succession) and reports
-with `koinon cycle-pickup`. A report from it before it holds the address is refused with
-`cycle_receipt_pending` (HTTP 409), and the cycle stays in its stage: it registers again and
-reports again. From the create on, its `koinon cycle-status` returns the cycle as its successor,
-also before it holds the address. The report needs the created session and the requester still
+with `koinon cycle-pickup`. For a held cycle, a report before the created session takes the
+address returns `cycle_receipt_pending` (HTTP 409). The cycle stays in its stage and the
+session registers and reports again. For an unheld cycle, pickup matches the proven successor
+epoch without waiting for an address (PDR 006, Decision 1). From the create on,
+`koinon cycle-status` returns the cycle to the created session as its successor. The report needs the created session and the requester still
 registered with the pinned target, and reads the harness again within the deadlines: the
 created session's `request/header` configs and the `message.source` of each `assistant/message`
 name the pinned provider and model (and reasoning effort for the headers), with at least one of
