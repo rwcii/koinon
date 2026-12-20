@@ -247,7 +247,7 @@ func (page *dashboardCycles) addPending(ctx context.Context, q querier, sessions
 	var args []any
 	if len(heldArgs) > 0 {
 		values := strings.TrimSuffix(strings.Repeat("(?,?),", len(heldArgs)/2), ",")
-		matchClauses = append(matchClauses, `(held=1 AND (family,address) IN (VALUES `+values+`))`)
+		matchClauses = append(matchClauses, `((family,address) IN (VALUES `+values+`))`)
 		args = append(args, heldArgs...)
 	}
 	if len(unheldArgs) > 0 {
@@ -267,9 +267,10 @@ func (page *dashboardCycles) addPending(ctx context.Context, q querier, sessions
 	for _, cycle := range candidates {
 		var session Session
 		var ok bool
-		if cycle.Held {
+		if cycle.Address != "" {
 			session, ok = byAddress[Key{cycle.Family, cycle.Address}]
-		} else {
+		}
+		if (!ok || !cycle.matchesSuccessor(session, pins[Key{session.Family, session.ID}])) && !cycle.Held {
 			session, ok = byEpoch[Key{cycle.Family, cycle.SuccessorEpoch}]
 		}
 		if !ok {
