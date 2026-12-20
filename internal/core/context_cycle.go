@@ -650,10 +650,19 @@ func (s *Store) sessionProbe(ctx context.Context, k Key) CycleProbe {
 		if !ok {
 			return CycleProbe{Reason: "session_unknown"}
 		}
+		if page.sessions[k].Subagent {
+			return CycleProbe{Reason: "subagent"}
+		}
 		row.HostPID, row.HostStart, row.Socket, row.Pane = pin.pid, pin.start, pin.socket, pin.pane
-	} else if err := s.db.QueryRowContext(ctx, `SELECT host_pid,host_start,tmux_socket,tmux_pane FROM sessions WHERE family=? AND id=?`, k.Family, k.ID).
-		Scan(&row.HostPID, &row.HostStart, &row.Socket, &row.Pane); err != nil {
-		return CycleProbe{Reason: "session_unknown"}
+	} else {
+		var subagent int
+		if err := s.db.QueryRowContext(ctx, `SELECT host_pid,host_start,tmux_socket,tmux_pane,subagent FROM sessions WHERE family=? AND id=?`, k.Family, k.ID).
+			Scan(&row.HostPID, &row.HostStart, &row.Socket, &row.Pane, &subagent); err != nil {
+			return CycleProbe{Reason: "session_unknown"}
+		}
+		if subagent != 0 {
+			return CycleProbe{Reason: "subagent"}
+		}
 	}
 	if _, hostless := adapter.(HostlessAdapter); !hostless && (row.HostPID <= 0 || row.Pane == "") {
 		return CycleProbe{Reason: "host_unpinned"}
@@ -885,6 +894,9 @@ func (s *Store) admitContextCycle(ctx context.Context, k Key) (bool, error) {
 	session, err := scanSession(tx.QueryRowContext(ctx, sessionQuery+` WHERE s.family=? AND s.id=?`, k.Family, k.ID), now)
 	if err != nil {
 		return false, err
+	}
+	if session.Subagent {
+		return false, nil
 	}
 	enable, err := contextEnableOf(ctx, tx.Tx, k)
 	if err != nil {

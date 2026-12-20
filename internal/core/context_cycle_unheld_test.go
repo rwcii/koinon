@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"testing"
 	"time"
 )
@@ -327,5 +328,85 @@ func TestMaintainerHolderChoiceUnheldCycles(t *testing.T) {
 	}
 	if reloadedB := f.reload(t, Key{"agy", unheldB.ID}); !reloadedB.HoldsAddress || reloadedB.State != "active" {
 		t.Fatalf("chosen holder B state = (%v, %q), want (true, active)", reloadedB.HoldsAddress, reloadedB.State)
+	}
+}
+
+func TestSubagentContextCycleRefused(t *testing.T) {
+	f := newCycleFixture(t)
+	ctx := context.Background()
+
+	prevCodex := cycleAdapters["codex"]
+	cycleAdapters["codex"] = f.adapter
+	t.Cleanup(func() { cycleAdapters["codex"] = prevCodex })
+
+	if err := f.s.SetContextPolicy(roomCtx("context-family-settings"), "codex", ContextHandoffCycle, 75); err != nil {
+		t.Fatal(err)
+	}
+
+	parent, err := f.s.Register(ctx, withLaunch(t, f.s, Registration{
+		Family: "codex", ID: "thread-parent-1093", Directory: f.repo, Repository: f.repo, ToolCall: true,
+		Tmux: &TmuxPane{Socket: "/tmp/synthetic-socket", Pane: "%5"},
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sub, err := f.s.Register(ctx, withLaunch(t, f.s, Registration{
+		Family: "codex", ID: "thread-subagent-1093", Directory: f.repo, Repository: f.repo, ToolCall: true,
+		Subagent: true,
+		Tmux:     &TmuxPane{Socket: "/tmp/synthetic-socket", Pane: "%5"},
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{parent.ID, sub.ID} {
+		if _, err := fixtureExec(f.s, `UPDATE sessions SET host_pid=4242,host_start=77,tmux_socket='/tmp/synthetic-socket',tmux_pane='%5' WHERE family='codex' AND id=?`, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sub = f.reload(t, Key{"codex", sub.ID})
+	if !sub.Subagent {
+		t.Fatalf("expected subagent session, got %+v", sub)
+	}
+
+	// Direct sessionProbe refuses sub-agent sessions before calling the adapter.
+	if probe := f.s.sessionProbe(ctx, Key{"codex", sub.ID}); probe.Reason != "subagent" {
+		t.Fatalf("direct sessionProbe(subagent) = %+v, want Reason=subagent", probe)
+	}
+
+	// Dashboard page sessionProbe also refuses sub-agent sessions.
+	page, err := f.s.dashboardCycles(ctx, []Session{parent, sub}, nil, map[Key]sessionHostPin{
+		{"codex", parent.ID}: {pid: 4242, start: 77, socket: "/tmp/synthetic-socket", pane: "%5"},
+		{"codex", sub.ID}:    {pid: 4242, start: 77, socket: "/tmp/synthetic-socket", pane: "%5"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if probe := f.s.sessionProbe(withDashboardCycles(ctx, &page), Key{"codex", sub.ID}); probe.Reason != "subagent" {
+		t.Fatalf("page sessionProbe(subagent) = %+v, want Reason=subagent", probe)
+	}
+
+	// SetContextEnable refuses sub-agents even if contextCycleProbe is stubbed to pass.
+	if _, err := f.s.SetContextEnable(roomCtx("context-enable"), sub.Name, sub.Revision, 0, true); !errors.Is(err, ErrContextCycleUnavailable) {
+		t.Fatalf("SetContextEnable(subagent) err = %v, want ErrContextCycleUnavailable", err)
+	}
+
+	// Defense-in-depth: even if an Enable row already exists, admitContextCycle refuses sub-agents.
+	now := f.s.now().UnixMilli()
+	if _, err := fixtureExec(f.s, `INSERT INTO context_enables(family,session_id,enabled,revision,session_revision,address,host_pid,host_start,tmux_socket,tmux_pane,updated_at)
+		VALUES('codex',?,1,1,?,'',4242,77,'/tmp/synthetic-socket','%5',?)`, sub.ID, sub.Revision, now); err != nil {
+		t.Fatal(err)
+	}
+	f.clock = f.clock.Add(time.Millisecond)
+	if err := f.s.Observe(ctx, Observation{
+		Caller: Key{"codex", sub.ID},
+		Context: &ObservedValue{
+			Source: "codex_rollout", At: f.s.now().UnixMilli(),
+			LimitTokens: int64p(1000), UsedTokens: int64p(900), Epoch: sub.ID,
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if v := f.status(t, Key{"codex", sub.ID}); v != nil {
+		t.Fatalf("subagent admitted a cycle: %+v", v)
 	}
 }

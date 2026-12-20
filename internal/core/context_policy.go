@@ -522,6 +522,9 @@ func (s *Store) setContextEnable(ctx context.Context, resolve func(querier) (Key
 		if err := active(ctx, tx.Tx, now, k); err != nil {
 			return current, err
 		}
+		if session.Subagent {
+			return current, ErrContextCycleUnavailable
+		}
 		if pending, err := s.pendingCarryCycle(ctx, tx.Tx, k, now); err != nil {
 			return current, err
 		} else if pending != nil {

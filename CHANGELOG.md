@@ -6,8 +6,9 @@ into a dated release section when promoted to `main`.
 ## Unreleased
 
 - Removed the `participant_unheld` probe refusal from `agy`, `codex`, `opencode`, `deepseek`,
-  and `grok` context-cycle adapters so sessions launched without a `--role` (or without holding a
-  participant address) can enable and complete managed context cycles, matching unheld post-clear
+  and `grok` context-cycle adapters so non-subagent sessions launched without a `--role` (or without holding a
+  participant address) can enable and complete managed context cycles, explicitly refusing sub-agent
+  sessions (`subagent`) from enabling or admitting cycles in their parent's pane, matching unheld post-clear
   successors by pinned host/pane and proven `successor_epoch`, carrying Enable and retiring the
   old unheld requester on pickup (when it holds no alias), and scoping maintainer `holder_changed`
   cycle fencing to held cycles on the address plus the newly chosen holder (PDR 006 Decisions 1
