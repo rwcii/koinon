@@ -287,12 +287,6 @@ func (codexCycle) Probe(ctx context.Context, t CycleTarget) CycleProbe {
 	if err := codexForeground(ctx, t.tools, t.HostPID, t.HostStart, t.Socket, t.Pane); err != nil {
 		return CycleProbe{Reason: tmuxReason(err, "pane_unproven")}
 	}
-	// The thread after /clear is a new session, which reports the pickup only as the holder
-	// of this session's participant address (successorOf): without it, the clear would leave
-	// a cycle that cannot complete.
-	if !t.Holds {
-		return CycleProbe{Reason: "participant_unheld"}
-	}
 	if probe := codexPickupEntry(t); probe.Reason != "" {
 		return probe
 	}

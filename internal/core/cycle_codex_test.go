@@ -241,7 +241,7 @@ func (c *codexTerminal) tmux(_ context.Context, socket string, args ...string) (
 
 func (c *codexTerminal) target(t *testing.T) CycleTarget {
 	return CycleTarget{CycleID: "synthetic", Family: "codex", SessionID: "thread-a", HostPID: c.pid, HostStart: c.start,
-		Socket: "/tmp/synthetic-socket", Pane: "%4", Epoch: "thread-a", Holds: true, Pickup: pickupSkillEntry(),
+		Socket: "/tmp/synthetic-socket", Pane: "%4", Epoch: "thread-a", Pickup: pickupSkillEntry(),
 		tools: hostTools{tmux: c.tmux,
 			processStart:   func(pid int) (int64, error) { return c.start, nil },
 			processParent:  parentIn(map[int]int{}),
@@ -326,11 +326,6 @@ func TestCodexProbe(t *testing.T) {
 	other.SessionID = "thread-without-rollout"
 	if got := (codexCycle{}).Probe(ctx, other); got.Reason != "native_registry_unavailable" {
 		t.Fatalf("no rollout: %+v", got)
-	}
-	unheld := target
-	unheld.Holds = false
-	if got := (codexCycle{}).Probe(ctx, unheld); got.Reason != "participant_unheld" {
-		t.Fatalf("no participant held: %+v", got)
 	}
 	unproven := target
 	unproven.tools.processGroups = func() (map[int]platform.ProcessGroup, error) { return nil, errors.New("synthetic") }

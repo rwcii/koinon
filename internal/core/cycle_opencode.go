@@ -335,8 +335,7 @@ func openCodePickupEntry(ctx context.Context, t CycleTarget) (string, CycleProbe
 }
 
 // Probe decides whether the session's cycle can run: an evidenced platform, the launched
-// server, the pane, the participant address that the created session takes over, the model
-// that the pickup asks for and the pickup entry.
+// server, the pane, the model that the pickup asks for and the pickup entry.
 func (openCodeCycle) Probe(ctx context.Context, t CycleTarget) CycleProbe {
 	if !openCodeEvidencedPlatforms[runtime.GOOS] {
 		return CycleProbe{Reason: "platform_unverified"}
@@ -346,9 +345,6 @@ func (openCodeCycle) Probe(ctx context.Context, t CycleTarget) CycleProbe {
 	}
 	if err := provePane(ctx, t.tools, t.HostPID, t.HostStart, t.Socket, t.Pane); err != nil {
 		return CycleProbe{Reason: tmuxReason(err, "pane_unproven")}
-	}
-	if !t.Holds {
-		return CycleProbe{Reason: "participant_unheld"}
 	}
 	if _, err := openCodeRequesterPair(ctx, t); err != nil {
 		return CycleProbe{Reason: errOpenCodeModel.Error()}

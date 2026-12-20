@@ -52,7 +52,7 @@ func newCompactFixture(t *testing.T) *compactFixture {
 	s, root := testStore(t)
 	// The handoff cycle's Probe fails: a compaction needs neither the pickup skill nor the
 	// participant address.
-	compactor := &fakeCompactor{fakeAdapter: &fakeAdapter{pane: PaneState{Idle: true}, probe: CycleProbe{Reason: "participant_unheld"}},
+	compactor := &fakeCompactor{fakeAdapter: &fakeAdapter{pane: PaneState{Idle: true}, probe: CycleProbe{Reason: "pickup_entry_missing"}},
 		compactProbe: CycleProbe{Entry: "/compact"}, submitted: true, received: true}
 	f := &compactFixture{cycleFixture: &cycleFixture{s: s, root: root, adapter: compactor.fakeAdapter}, compactor: compactor}
 	f.clock = time.Now().Truncate(time.Millisecond)
@@ -360,7 +360,7 @@ func TestCompactionProbe(t *testing.T) {
 // The Sessions page names a compaction as such: its checks, its Enable button and the newest
 // compaction with its stages and result.
 func TestCompactionSessionsPage(t *testing.T) {
-	compactor := &fakeCompactor{fakeAdapter: &fakeAdapter{pane: PaneState{Idle: true}, probe: CycleProbe{Reason: "participant_unheld"}},
+	compactor := &fakeCompactor{fakeAdapter: &fakeAdapter{pane: PaneState{Idle: true}, probe: CycleProbe{Reason: "pickup_entry_missing"}},
 		compactProbe: CycleProbe{Entry: "/compact"}, submitted: true, received: true}
 	previous := cycleAdapters
 	cycleAdapters = map[string]CycleAdapter{"codex": compactor}

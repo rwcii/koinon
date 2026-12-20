@@ -225,6 +225,65 @@ until it is enabled again.
 - **Reason and scope:** Allows tuning handoff percentages per model without overriding
   every session individually. Mode remains per-family.
 
+**Managed cycles without a held participant ([#1093](https://github.com/rwcii/koinon/issues/1093)).**
+
+- **Status:** In force.
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-19 22:14 UTC, with the subagent and retirement decision on
+  2026-12-20 00:11:48 UTC.
+- **Context:** Codex's original handoff adapter required the requester to hold a participant
+  address because only the new address holder could report pickup. Agy, DeepSeek, Grok and
+  OpenCode adopted that requirement too. Sessions sharing a repository without roles could
+  therefore lose managed context even in separate panes. The choices were to keep the
+  requirement or identify the successor from the reset itself, to exclude subagents from
+  one or both modes, and to keep the old peer inbox with its session or move it on pickup.
+- **Decision:** On December 19 Robert directed, “an agent does not need a role to get context
+  management” and “fix it.” On December 20 he approved refusing sessions marked
+  `subagent: true` in both `handoff_cycle` and `native_compaction`, and retiring the
+  cleared unheld requester when it holds no alias. Direct-to-peer messages remain in that
+  session's inbox (PDR 001, Decision 6). Native-session claims remain with their owner
+  (PDR 004, Decision 1).
+- **Reason and scope:** A verified session can manage context without claiming a role or
+  the repository's address. Subagents can share their parent's pane, so neither a clear
+  nor a compaction may act there for the subagent. Applies to the five adapters, the
+  shared admission, dashboard, effect and reporting paths, holder choice, Codex wake
+  delivery, and the protocol, usage, storage and installed guide documentation. Shared
+  handoff directories are tracked separately in [#1095](https://github.com/rwcii/koinon/issues/1095).
+- **Agents' design:** Remove the five adapters' holder checks. Use the proven successor
+  epoch and pinned host and pane, or DeepSeek harness target, in both status and the
+  dashboard. Preserve address matching for held cycles and Claude. Keep the DeepSeek
+  target fence on every cycle and its holder check and address-transfer wait for held cycles.
+  A maintainer holder change fences address-bound cycles and cycles belonging to the chosen
+  and former holders. Check the subagent flag at probe, Enable, admission under the write
+  transaction, requester reports and the effect fence. Recheck the requester's binding
+  when carrying Enable and monitor subscriptions, and retire it only while it is still
+  bound there and alias-free. For a launched Codex requester, compare the timestamps of
+  qualifying clear or reset events on the same binding with the latest thread proof. A
+  definitely-unsent return to readiness resolves its clear intent and a timeout does not
+  move the time of the clear evidence. Fund the additional retirement write with a 912-page
+  terminal reservation and keep existing reservations.
+
+**Provenance (#1093):** Robert Capps's December 19 terminal instruction set the policy
+on roles. His December 20 verdict was “Approved” on revision 2. The two policy provisions
+in the approved recommendation were:
+
+> 1. Record maintainer approval in PDR 006 Decision 1 to refuse `subagent: true` sessions
+>    in both `handoff_cycle` and `native_compaction` (`sessionProbe`, `setContextEnable`,
+>    `admitContextCycle`, `cycleFence`, `requesterPinned`).
+> 2. Keep retiring the cleared unheld requester on pickup (when it holds no alias) and
+>    document in `PROTOCOL.md` and PDR 006 that direct-to-peer messages sent to the old
+>    peer name do not transfer.
+
+On December 19 at 23:13:57 UTC, Robert Capps gave the verdict “Approved” on revision 2 of
+“Ship PR #1094 without changing handoff directories, and defer #1093 item 3 to a follow-up
+issue.” The alternatives were to isolate concurrent bare sessions' handoff directories as
+part of #1093, including the WDR 005 skill and upgrade changes, or to track that work
+separately in [#1095](https://github.com/rwcii/koinon/issues/1095).
+
+The adapters' reset and binding checks, holder-choice scope, effect fences, pickup binding
+check, Codex event-timestamp comparison and storage accounting are the implementation
+design described above.
+
 **Provenance:** Monitoring, the threshold and per-session enabling: Requested in #196 (issue
 body, "The cycle the user decided" and "Bounds"); a request record, no maintainer quote in
 it. Family defaults with per-session enabling: Robert Capps, 2026-10-12, session transcript:
@@ -315,6 +374,9 @@ record ties a reading to a closed turn with its model and window (#571).
 | Family-wide enable | Turning on a family enables all its sessions | Replaced by the per-session choice recorded on #196 |
 | Per-session settings only | Each session sets its own mode and threshold | More dashboard work for the same values; a per-session threshold that replaces the family's is adopted (#391) |
 | Dashboard-only changes | Only the dashboard changes the settings and the Enable | The maintainer cannot always reach the dashboard (#391) |
+| Require the participant address | Make every simultaneous managed session take a role | A proven reset can identify its successor without a held address (#1093) |
+| Refuse subagents only in handoff mode | Allow native compaction on a subagent's pane | The pane may be shared with its parent in either mode (#1093) |
+| Move unread direct messages | Transfer the retired peer's inbox to its successor | PDR 001, Decision 6 keeps peer inboxes with their native sessions (#1093) |
 
 ### Rationale
 
@@ -332,9 +394,11 @@ from the dashboard, a shell or an agent; a session can keep its own threshold.
 
 ### Decision
 
-A session's Enable carries over to the session that follows a managed reset only when the
-cycle proves the new session is in the same pane and participant. It also carries over on a
-successful succession with evidence `same_host`, when the host process, the pane (including
+A session's Enable carries over to a proven managed successor. The successor of a held cycle
+or a Claude cycle proves the same pane and participant. An unheld agy, Codex, DeepSeek, Grok
+or OpenCode cycle proves the successor's exact native epoch in the pinned pane or harness,
+as recorded in Decision 1. If the unheld requester has moved when pickup completes, it keeps
+its own Enable and subscriptions. Enable also carries over on a successful succession with evidence `same_host`, when the host process, the pane (including
 its tmux socket) and the participant stay the same (#621). A different pane or participant,
 or a succession with evidence `host_cleared` or `same_pane` outside the existing managed-reset
 proof, does not carry it. A failed or uncertain cycle otherwise ends the Enable; the
@@ -384,6 +448,10 @@ terminal-input rules still apply.
   refusing `revision_changed` when address, host, or pane changed. Bulk action partial-refusal
   notices are authenticated with a length-prefixed signature under a refusal-only key so
   arbitrary query strings cannot forge a refusal banner.
+
+**Provenance (unheld managed pickup):** Robert Capps's December 19 and 20 decisions on
+#1093 are recorded under Decision 1. The binding recheck at pickup and the controlled carry
+of Enable to the proven successor implement that scope.
 
 **Provenance (same-host succession):** Robert Capps, 2026-11-05, decision board item
 `ENABLE-SAME-HOST-621`, revision 1, "approved"
@@ -448,12 +516,14 @@ the recommendation quoted in that comment.
 
 ### Rationale
 
-1. A proven same-pane, same-participant successor continues the same work.
+1. A proven successor in the pinned pane or harness can continue the managed work. Held and
+   Claude cycles prove the address holder. Other unheld cycles prove the successor epoch.
 
 ### User Impact
 
-A long-running session keeps its cycle across resets without re-enabling, until a cycle
-fails or the session moves. A same-host MCP-server restart in the same pane and participant
+A long-running session keeps its cycle across proven resets without re-enabling, including
+when an unheld cycle identifies the next native session by epoch. If the old peer is retired,
+direct messages and native-session claims stay with it. A same-host MCP-server restart in the same pane and participant
 also keeps Enable; it starts a new cycle from a fresh reading rather than resuming an
 interrupted one.
 
@@ -1043,3 +1113,4 @@ Decision 6 is agents' design for a Grok `/new` that is erased before Enter (#999
 | 2026-12-10 | Decision 6: the Grok read-back releases the wake lock between reads, and an ended cycle still erases the typed text (#999, agents' design) |
 | 2026-12-10 | Decision 6: a dashboard dialog answer keeps the wake lock and waits at most 3 seconds (#999, agents' design) |
 | 2026-12-10 | Decision 6: an ended cycle erases typed text only when a session notice names the session it was typed into; a missing notice leaves the draft, and a capture after the wait is not a receipt (#999, agents' design) |
+| 2026-12-20 | Decisions 1 and 2 record unheld managed handoffs, subagent refusal in both modes and the scope of requester retirement on pickup (#1093). |

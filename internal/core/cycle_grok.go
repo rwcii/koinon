@@ -590,8 +590,7 @@ func grokStatusLine(t CycleTarget, grokDir string) CycleProbe {
 }
 
 // Probe decides whether the session's cycle can run: an evidenced platform, the pane, the
-// participant address that the session after /new takes over, the session itself as the
-// latest observed epoch, the status line and the pickup entry.
+// session itself as the latest observed epoch, the status line and the pickup entry.
 func (grokCycle) Probe(ctx context.Context, t CycleTarget) CycleProbe {
 	if !grokEvidencedPlatforms[runtime.GOOS] {
 		return CycleProbe{Reason: "platform_unverified"}
@@ -602,9 +601,6 @@ func (grokCycle) Probe(ctx context.Context, t CycleTarget) CycleProbe {
 	}
 	if err := grokForeground(ctx, t); err != nil {
 		return CycleProbe{Reason: tmuxReason(err, "pane_unproven")}
-	}
-	if !t.Holds {
-		return CycleProbe{Reason: "participant_unheld"}
 	}
 	// Before the reset, the status line's latest reading must name this session.
 	if t.SuccessorEpoch == "" && t.observedEpoch != t.SessionID {

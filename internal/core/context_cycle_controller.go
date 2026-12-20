@@ -1333,16 +1333,22 @@ func (s *Store) cycleFence(c cycleRow) CycleFence {
 		// A host-less cycle's input also stops when its requester no longer holds the address or
 		// registered another harness target (#514).
 		if _, hostless := cycleAdapterOf(current.Family).(HostlessAdapter); hostless {
-			var holder string
-			if err := tx.QueryRowContext(ctx, `SELECT holder_id FROM names WHERE kind='alias' AND name=? AND family=?`,
-				current.Address, current.Family).Scan(&holder); err != nil && !errors.Is(err, sql.ErrNoRows) {
-				return err
+			if current.Held {
+				var stillHeld bool
+				if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM names
+					WHERE kind='alias' AND name=? AND family=? AND holder_id=?)`,
+					current.Address, current.Family, current.SessionID).Scan(&stillHeld); err != nil {
+					return err
+				}
+				if !stillHeld {
+					return ErrCycleChanged
+				}
 			}
 			ok, err := hostlessTargets(ctx, tx, current.ID, Key{current.Family, current.SessionID})
 			if err != nil {
 				return err
 			}
-			if !ok || holder != current.SessionID {
+			if !ok {
 				return ErrCycleChanged
 			}
 		}
@@ -1409,8 +1415,6 @@ func (s *Store) cycleTarget(ctx context.Context, c cycleRow) CycleTarget {
 	if c.Family == "deepseek" {
 		t.Pickup = deepSeekPickupEntry()
 	}
-	var held int
-	t.Holds = s.db.QueryRowContext(ctx, `SELECT 1 FROM names WHERE kind='alias' AND family=? AND holder_id=? LIMIT 1`, c.Family, c.SessionID).Scan(&held) == nil
 	switch c.State {
 	case cycleReady, cycleClearIntent, cycleClearReceived:
 		// The ready report's own event has no reason; a resolved dialog's is prompt_resolved
@@ -1593,7 +1597,6 @@ func (s *Store) cycleTargetFromPage(ctx context.Context, c cycleRow, page *dashb
 	if c.Family == "deepseek" {
 		t.Pickup = deepSeekPickupEntry()
 	}
-	t.Holds = pin.holdsAlias
 	switch c.State {
 	case cycleReady, cycleClearIntent, cycleClearReceived:
 		t.ReadyAt = c.CreatedAt

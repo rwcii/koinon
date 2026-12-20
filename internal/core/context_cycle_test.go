@@ -975,6 +975,9 @@ func TestContextCycleControlsAtSaturation(t *testing.T) {
 			t.Fatalf("%s has unexpected remaining credit %d", label, current(i).Credit)
 		}
 		pickup(i, successors[i], label, PickupResumeNextTurn, cycleTerminalPages-terminal)
+		if f.reload(t, keys[i]).RetiredAt == 0 {
+			t.Fatalf("%s did not retire its unheld requester", label)
+		}
 		if n := count(t, f.s, `SELECT COUNT(*) FROM messages WHERE recipient_family=? AND recipient_id=? AND cycle_id=? AND system_kind=?`,
 			successors[i].Family, successors[i].ID, cycles[i].ID, cycleResumeKind); n != 1 {
 			t.Fatalf("%s wrote %d continuation messages", label, n)

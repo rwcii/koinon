@@ -615,8 +615,7 @@ func agyStatusLine(t CycleTarget, home string) CycleProbe {
 }
 
 // Probe decides whether the session's cycle can run: an evidenced platform, the pane, the
-// participant address that the conversation after /clear takes over, the session's own
-// conversation as the latest observed epoch, the status line and the pickup entry.
+// session's own conversation as the latest observed epoch, the status line and the pickup entry.
 func (agyCycle) Probe(ctx context.Context, t CycleTarget) CycleProbe {
 	if !agyEvidencedPlatforms[runtime.GOOS] {
 		return CycleProbe{Reason: "platform_unverified"}
@@ -627,9 +626,6 @@ func (agyCycle) Probe(ctx context.Context, t CycleTarget) CycleProbe {
 	}
 	if err := agyForeground(ctx, t.tools, t.HostPID, t.HostStart, t.Socket, t.Pane); err != nil {
 		return CycleProbe{Reason: tmuxReason(err, "pane_unproven")}
-	}
-	if !t.Holds {
-		return CycleProbe{Reason: "participant_unheld"}
 	}
 	// Before the clear, the status line's latest reading must name this conversation.
 	if t.SuccessorEpoch == "" && t.observedEpoch != t.SessionID {

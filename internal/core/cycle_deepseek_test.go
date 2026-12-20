@@ -277,7 +277,7 @@ func (f *dshFake) serve(w http.ResponseWriter, r *http.Request) {
 }
 
 func (f *dshFake) target(target wakeTarget, state string) CycleTarget {
-	t := CycleTarget{CycleID: "synthetic-cycle", Family: "deepseek", SessionID: dshRequester, Epoch: dshRequester, Holds: true,
+	t := CycleTarget{CycleID: "synthetic-cycle", Family: "deepseek", SessionID: dshRequester, Epoch: dshRequester,
 		Pickup: deepSeekPickupEntry(), State: state, deepSeek: &target}
 	if state != cycleReady && state != cycleClearIntent {
 		t.SuccessorEpoch = deepSeekSuccessorID(t)
@@ -320,7 +320,6 @@ func TestDeepSeekCycleProbe(t *testing.T) {
 	}{
 		{"platform", "platform_unverified", func(*dshFake, *CycleTarget) { deepSeekCyclePlatforms = map[string]bool{} }},
 		{"target", "harness_target_missing", func(_ *dshFake, t *CycleTarget) { t.deepSeek = nil }},
-		{"participant", "participant_unheld", func(_ *dshFake, t *CycleTarget) { t.Holds = false }},
 		{"credential", "harness_unreachable", func(_ *dshFake, t *CycleTarget) {
 			other := *t.deepSeek
 			other.DSHCredentials = "/nonexistent/credentials.yaml"
@@ -1339,5 +1338,39 @@ func TestDeepSeekCycleTurnAfterReady(t *testing.T) {
 	}
 	if c := g.stepTo(t, v.ID, cycleWaitingReady); c.State != cycleWaitingReady || c.Reason != "not_idle."+turnAfterReady {
 		t.Fatalf("asked again after the refused create: %+v", c)
+	}
+}
+
+func TestUnheldDeepSeekPickupKeepsOtherHolder(t *testing.T) {
+	ctx := context.Background()
+	g := newDSHFixture(t)
+	holder := g.register(t, "session-other-holder")
+	requester := g.s.reloadSession(t, g.k)
+	if _, err := fixtureExec(g.s, `UPDATE names SET holder_id=? WHERE kind='alias' AND name=?`, holder.ID, requester.Address); err != nil {
+		t.Fatal(err)
+	}
+	v := g.ready(t)
+	c := g.toWaitingPickup(t, v.ID)
+	if c.Held {
+		t.Fatal("cycle should have been admitted without an address")
+	}
+	successor := Key{"deepseek", c.SuccessorEpoch}
+	g.registerAt(t, successor.ID, "http://127.0.0.1:1")
+	if _, err := g.s.ContextCyclePickup(ctx, successor, successor.ID, c.ID, c.Revision, g.name, "paused", "synthetic"); !errors.Is(err, ErrCycleNotFound) {
+		t.Fatalf("different harness target: %v", err)
+	}
+	if session := g.register(t, successor.ID); session.HoldsAddress {
+		t.Fatal("the unheld cycle took the other holder's address")
+	}
+	g.fake.set(func(f *dshFake) { f.turn(successor.ID, dshModel) })
+	done, err := g.s.ContextCyclePickup(ctx, successor, successor.ID, c.ID, c.Revision, g.name, "paused", "synthetic")
+	if err != nil || done.State != cycleComplete {
+		t.Fatalf("unheld pickup: %+v %v", done, err)
+	}
+	if old := g.s.reloadSession(t, g.k); old.RetiredAt == 0 {
+		t.Fatal("unheld requester is still active")
+	}
+	if still := g.s.reloadSession(t, Key{"deepseek", holder.ID}); !still.HoldsAddress {
+		t.Fatal("unrelated holder lost the address")
 	}
 }
