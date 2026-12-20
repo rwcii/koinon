@@ -165,3 +165,24 @@ does that work. PDR 005, Decision 5 records it in the chunk's pull request.
   guardrails (`#1062`) with verified `v0.13.13` -> `v0.13.14` upgrade proof, without delaying
   for `#1063` or `#1072`–`#1079`. Scope is the `v0.13.14` release preparation and promotion from
   `develop` to `main`.
+
+## Prepare the Sessions dashboard and managed handoff release (`v0.13.15`)
+
+- **Decided by:** Robert Capps. **Date:** 2026-12-20 19:18 UTC (terminal direction) and
+  23:06:49 UTC (decision board, revision 1, “Approved”).
+- **Context:** The release preparation raised a scope question: cut v0.13.15 once the
+  Sessions page timeout fix (#1089) reached `develop`, or hold the release for #1063 and
+  #1072–#1079, which the v0.13.14 release record had deferred to v0.13.15. The candidate at
+  `7e85fc596da576ba0c3d3e8b674514645065cb86` contains #1089, managed context cycles for
+  unheld sessions (#1093), and the gate for updating affected runbooks (#1092).
+- **Decision:** Robert directed the team to prepare the release after the dashboard fix:
+  “Dispatch #1089 next and cut v0.13.15 cleanly.” He then gave the verdict “Approved” on
+  revision 1 of the decision board recommendation “Cut v0.13.15 from the completed
+  candidate and defer #1063 and #1072–#1079 again”. The recommendation states, “Confirm
+  those issues stay outside v0.13.15.”
+- **Reason and scope:** The approved recommendation limits the release to the merged
+  candidate so it delivers #1089, #1093 and #1092 without expanding the candidate after
+  review. The deferred issues remain available for a future release. Verify the upgrade
+  from the published v0.13.14 baseline. Both versions use schema 44. Promotion follows
+  WDR 004, Decision 8.
+- **Status:** In force.
