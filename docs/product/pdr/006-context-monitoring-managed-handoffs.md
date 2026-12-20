@@ -274,10 +274,15 @@ in the approved recommendation were:
 >    document in `PROTOCOL.md` and PDR 006 that direct-to-peer messages sent to the old
 >    peer name do not transfer.
 
-The December 19 verdict on directory isolation deferred it to #1095. The adapters' reset and
-binding checks, holder-choice scope, effect fences, pickup binding check, Codex
-event-timestamp comparison and storage accounting are the implementation design described
-above. The fresh implementation assignment on December 20 carries those decisions forward.
+On December 19 at 23:13:57 UTC, Robert Capps gave the verdict “Approved” on revision 2 of
+“Ship PR #1094 without changing handoff directories, and defer #1093 item 3 to a follow-up
+issue.” The alternatives were to isolate concurrent bare sessions' handoff directories as
+part of #1093, including the WDR 005 skill and upgrade changes, or to track that work
+separately in [#1095](https://github.com/rwcii/koinon/issues/1095).
+
+The adapters' reset and binding checks, holder-choice scope, effect fences, pickup binding
+check, Codex event-timestamp comparison and storage accounting are the implementation
+design described above.
 
 **Provenance:** Monitoring, the threshold and per-session enabling: Requested in #196 (issue
 body, "The cycle the user decided" and "Bounds"); a request record, no maintainer quote in
