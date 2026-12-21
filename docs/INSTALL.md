@@ -1100,7 +1100,7 @@ preserves this state-root configuration along with other retained state.
 2. Copy the entire state directory, including any SQLite sidecar files, to a new directory
    inside a private backup directory you own. Use `cp -a` to preserve modes. Use storage
    outside shared or synced folders. Name the backup for the schema in use before the
-   upgrade. For the schema 44 store that v0.13.14 uses, and the default state location:
+   upgrade. For a schema 44 store in the default state location, use:
 
    ```sh
    umask 077

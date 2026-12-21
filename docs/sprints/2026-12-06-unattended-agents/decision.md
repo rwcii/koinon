@@ -186,3 +186,24 @@ does that work. PDR 005, Decision 5 records it in the chunk's pull request.
   from the published v0.13.14 baseline. Both versions use schema 44. Promotion follows
   WDR 004, Decision 8.
 - **Status:** In force.
+
+## Prepare the context checks and status-line release (`v0.13.16`)
+
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-21 19:32 UTC (terminal direction) and 22:44:11 UTC
+  (decision board, revision 1, “Approved”).
+- **Context:** Robert directed the team to “cut the release after #1106 + #1103 land.”
+  After those fixes reached `develop` at `a8c990af8bf1e6782fc59c72907430cbbcf67139`,
+  the choice was to prepare v0.13.16 with the five merged fixes or wait for more backlog work.
+- **Decision:** Robert approved the five-fix scope for v0.13.16: bounded bulk dashboard
+  probes (#1100), Antigravity status-line setup (#1101), status-line checks in
+  `koinon doctor` (#1102), bounded `koinon context show` probes (#1106), and public
+  pull request review comment privacy (#1103). The approved preparation calls for
+  `chore/release-v0.13.16` from that base, the dated changelog heading
+  `[0.13.16] - 2026-12-21`, release notes, a cold check, Option A preflight, and
+  independent reviews of the prepared head.
+- **Reason and scope:** The five fixes satisfy the requested context-monitoring,
+  status-line, and review improvements. Issues #1105, #1088, #1090, #1091, #1095 and
+  #1063 are deferred past v0.13.16. Verify the upgrade from published v0.13.15.
+  Both versions use schema 44. Release-prep publication, promotion, tagging, and
+  host upgrades require their own approvals (WDR 004, Decision 8).
