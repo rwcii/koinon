@@ -3,7 +3,7 @@ wdr: "003"
 title: "Pairing and Independent Review"
 status: draft
 created: "2026-10-12"
-updated: "2026-12-15"
+updated: "2026-12-21"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -403,13 +403,19 @@ adopting projects and leaves its own `Pair quality report command` fact unset
   diagnostics and private runtime session IDs. The question was whether to authorize the
   local build and review of a fix before v0.13.16. The option presented was to revise
   peer-review and the sibling publication skills and add contributor coverage.
-- **Decision:** Robert answered “Approved” to the local implementation and review plan,
-  including keeping internal lookup diagnostics, “No attribution block” notices and internal
-  session IDs out of public pull request comments.
+- **Decision:** Robert answered “Approved” to the local implementation and review plan. Its
+  #1103 term reads:
+
+  > Build #1103 (`fix/1103-peer-review-public-comment-hygiene`): update
+  > `agents/skills/peer-review/SKILL.md` (and sibling public-PR-comment review skills) +
+  > contributor tests so internal lookup diagnostics, "No attribution block" notices, and
+  > internal session IDs never appear in public PR comments.
+
 - **Reason and scope:** Public review comments should carry findings and the evidence needed
-  to act on them. This covers the public pull request and issue comments prepared by the
-  canonical peer-review, source-review and pair skills. ADR 001, Decision 2 keeps private
-  runtime data in the daemon's private store.
+  to act on them. The scope is limited to public pull request comments prepared by the
+  canonical peer-review, source-review and pair skills. Preflight result publication follows
+  the separate publication contract below. ADR 001, Decision 2 keeps private runtime data in
+  the daemon's private store.
 - **Agents' design:** Keep missing optional fact-file notices and default-fallback notes
   private. When `Attribution blocks` is `none`, omit the review block and any attribution
   line silently. Repositories that opt in still get their declared blocks. Agent names in

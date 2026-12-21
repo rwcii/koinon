@@ -6,7 +6,7 @@ into a dated release section when promoted to `main`.
 ## Unreleased
 
 - The peer-review, source-review and pair skills keep lookup diagnostics and internal session
-  IDs out of public GitHub comments and silently omit attribution when it is disabled
+  IDs out of public pull request comments and silently omit attribution when it is disabled
   (#1103, WDR 003 Decision 3).
 
 - `koinon doctor` now reports `statusline_changed` and `statusline_unverified` for

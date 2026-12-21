@@ -108,7 +108,7 @@ func TestPublicReviewCommentPrivacy(t *testing.T) {
 		normalized := strings.Join(strings.Fields(text), " ")
 		for _, phrase := range []string{
 			"Keep skill lookup diagnostics private (WDR 003, Decision 3)",
-			"Public pull request and issue comments must omit",
+			"Public pull request comments must omit",
 			"missing optional fact-file notices, default-fallback notes, “No attribution block” notices, and internal session IDs",
 			"Use public peer names for agent names in enabled attribution",
 			"When `Attribution blocks` is `none` (the default), silently omit",
