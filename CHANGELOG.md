@@ -6,7 +6,8 @@ into a dated release section when promoted to `main`.
 ## Unreleased
 
 - `koinon context show` checks active sessions concurrently within a three-second budget per
-  page. Sessions with unfinished live checks remain in the output with `probe_timeout` (#1106).
+  page. Sessions with unfinished live checks remain in the output with `probe_timeout` and
+  can still show a waiting dialog through a separate bounded read (#1106, PDR 006 Decision 1).
 
 - `koinon doctor` now reports `statusline_changed` and `statusline_unverified` for
   configured Claude, Antigravity and Grok status lines. Text and JSON reports identify the

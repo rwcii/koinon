@@ -168,6 +168,50 @@ func TestContextShowReturnsWithinProbeBudget(t *testing.T) {
 	}
 }
 
+func TestContextShowReadsWaitingDialogWhenProbeSlotsAreFull(t *testing.T) {
+	f := newCycleFixture(t)
+	adapter := &fakeAdapter{pane: PaneState{Idle: true}, probe: CycleProbe{Entry: PickupSkillName},
+		dialog: CycleDialog{Options: []string{"1"}, Digest: "synthetic-dialog"}}
+	key, ready := grokReadySession(t, f, adapter)
+	ctx := context.Background()
+	waiting, err := f.s.advanceCycle(ctx, ready.ID, ready.Revision, cycleReady, cycleWaitingPrompt,
+		"native_dialog", nil, func(n *cycleRow) { n.PromptFrom = cycleReady })
+	if err != nil {
+		t.Fatal(err)
+	}
+	peer := scanTestSession(t, f.s, key).Name
+	for range cap(f.s.dashboardProbeSlots) {
+		f.s.dashboardProbeSlots <- struct{}{}
+	}
+
+	check := func(t *testing.T, wantDialog bool) {
+		t.Helper()
+		_, views, _, err := f.s.ContextShow(ctx, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, view := range views {
+			if view.Peer != peer {
+				continue
+			}
+			if view.Available || view.Unavailable != "probe_timeout" || view.CycleState != cycleWaitingPrompt ||
+				view.CycleID != waiting.ID || view.CycleRevision != waiting.Revision {
+				t.Fatalf("timed-out view: %+v", view)
+			}
+			if (view.Dialog != nil) != wantDialog || (view.Dialog != nil && view.Dialog.Digest != adapter.dialog.Digest) {
+				t.Fatalf("waiting dialog: %+v, want dialog %v", view.Dialog, wantDialog)
+			}
+			return
+		}
+		t.Fatalf("waiting peer %s missing: %+v", peer, views)
+	}
+	t.Run("independent dialog slots", func(t *testing.T) { check(t, true) })
+	for range cap(f.s.dashboardDialogSlots) {
+		f.s.dashboardDialogSlots <- struct{}{}
+	}
+	t.Run("dialog slots full", func(t *testing.T) { check(t, false) })
+}
+
 func scanTestSession(t *testing.T, s *Store, k Key) Session {
 	t.Helper()
 	session, err := scanSession(s.db.QueryRowContext(context.Background(), sessionQuery+` WHERE s.family=? AND s.id=?`, k.Family, k.ID), s.now().UnixMilli())

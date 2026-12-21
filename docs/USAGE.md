@@ -991,9 +991,9 @@ and the dashboard `Settings` page) apply between per-session and per-family thre
 `koinon context show` and `context_show` report configured model thresholds, each session's
 `threshold_source` (`session`, `model`, or `family`), and any active Claude effective
 context-window shrink (`window_shrinks`, #911).
-When a live check cannot finish within the three-second page budget, the session remains in
-the output with `probe_timeout` and its stored context readings. Run the command again to retry
-the live check.
+When all shared probe slots are busy or a live check exceeds the three-second page budget,
+the session remains in the output with `probe_timeout` alongside any stored cycle state.
+JSON also includes the stored context readings. Run the command again to retry the live check.
 
 Read the managed cycle instructions with `koinon guide --agent FAMILY --section managed-cycle`.
 Managed pickup reports the next action and ends its turn (PDR 006, Decision 4). When work is ready, the
@@ -1157,9 +1157,10 @@ or `peer_not_found`. With `--json`, read the `pickup_headroom` object described 
 
 Agents use the MCP tools `context_show`, `context_set`, `context_enable` and
 `context_threshold`; without `peer`, `context_enable` and `context_threshold` change the
-calling session. `koinon context show` shows a waiting dialog when the live check can read it
-within the page budget. Without the dashboard, answer it with its option key in the session's
-own tmux pane, as the maintainer or an agent that manages the session.
+calling session. `koinon context show` can show a waiting dialog even after a live probe times
+out, using a separate one-second page budget and separate shared slots. If the dialog cannot
+be read in that time, rerun the command or open the session's pane. Answer the dialog with its
+option key in that pane, as the maintainer or an agent that manages the session.
 While a retained name record is called `overwatch`, no cycle starts and the Sessions page
 names the conflict. See PROTOCOL.md, Managed context cycles.
 

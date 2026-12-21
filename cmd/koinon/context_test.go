@@ -90,6 +90,15 @@ func TestPrintContextShowsTheCycleReason(t *testing.T) {
 	if !strings.Contains(out.String(), "cycle failed (ready_timeout.status_busy)") {
 		t.Fatalf("table: %s", out.String())
 	}
+	out.Reset()
+	reply.Sessions[0].Available = false
+	reply.Sessions[0].Unavailable = "probe_timeout"
+	if err := printContext(&out, reply); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "cycle failed (ready_timeout.status_busy) (probe_timeout)") {
+		t.Fatalf("timed-out cycle row: %s", out.String())
+	}
 }
 
 func TestPickupHeadroom(t *testing.T) {
