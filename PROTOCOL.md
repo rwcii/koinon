@@ -1119,9 +1119,12 @@ Probe needs Linux (`platform_unverified` elsewhere: macOS has no native evidence
 host's `HOME` (`native_registry_unavailable`); the pane (`pane_unproven`, or `tmux_unavailable`);
 before the clear, the
 session's own conversation as its latest context epoch (`epoch_unverified`); Koinon's status
-line: the `statusLine` entry of the host's `~/.gemini/antigravity-cli/settings.json` must equal the
-enabled entry that `agy-statusline.json` records and run `hook agy-status`
-(`statusline_unverified`, with the setup step); and the effective pickup entry. agy lists
+line (`statusline_unverified`, with the setup step); and the effective pickup entry. The
+`statusLine` entry of the host's `~/.gemini/antigravity-cli/settings.json` must match the enabled
+entry that `agy-statusline.json` records and run `hook agy-status`. The check treats an absent
+`enabled` field as equivalent to `enabled: true` and requires all other fields to match.
+
+Antigravity lists
 `~/.gemini/config/skills/koinon-pickup/SKILL.md` as `/koinon-pickup` unless the session's
 directory has `.agent/skills/koinon-pickup/SKILL.md` or `.agents/skills/koinon-pickup/SKILL.md`,
 which replaces it (in that order; a workspace `.gemini/skills` does not). The personal file must
@@ -4119,10 +4122,14 @@ unknown; Koinon makes no reading of its own, so after `/compact` the context is 
 until agy's next status-line input. `koinon setup agy` makes it the `statusLine` entry of the
 Antigravity CLI settings file (`antigravity-cli/settings.json` beside the `--agy-config` root,
 default `~/.gemini/antigravity-cli/settings.json`) with the same rules, saving the previous entry
-in `agy-statusline.json` in the Go state root. Without a previous entry it writes
+in `agy-statusline.json` in the Go state root. If the CLI adds only `enabled: true` to the
+wrapper, setup leaves the settings entry in place and records the live entry. The Linux
+settings for Antigravity CLI 1.6.0 contained this marker alongside `hook agy-status` (#1101).
+Without a previous entry setup writes
 `"stack_with_default": true`, so agy keeps its own status line. `koinon setup agy
---remove-status-line` and the agy removal restore it; the Claude and agy status lines are set up
-and removed independently. The hook also reports `agent_state` as activity (`idle`; `working` and
+--remove-status-line` and the agy removal restore the previous entry while the wrapper still
+matches, including when the CLI has added only `enabled: true`. The Claude and agy status lines
+are set up and removed independently. The hook also reports `agent_state` as activity (`idle`; `working` and
 `tool_use` as busy; any other state, such as `authenticating`, is unknown) and gives each
 conversation to the agy cycle witness (see "agy cycle adapter").
 

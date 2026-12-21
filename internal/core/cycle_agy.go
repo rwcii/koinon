@@ -582,9 +582,7 @@ type agyStatusLineRecord struct {
 // agyStatusLineStep names the command that sets the status line up.
 const agyStatusLineStep = "run koinon setup agy to set up the agy status line"
 
-// AgyStatusLineMatches compares two Antigravity status-line entries. Antigravity can
-// add an explicit enabled: true to a working entry. An omitted marker has the same
-// meaning, while a disabled entry or a change to any other field differs.
+// AgyStatusLineMatches compares enabled Antigravity status-line entries, treating an omitted marker as true.
 func AgyStatusLineMatches(entry, wrapper json.RawMessage) bool {
 	normalized := func(raw json.RawMessage) map[string]any {
 		var fields map[string]any

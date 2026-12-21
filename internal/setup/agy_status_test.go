@@ -280,17 +280,19 @@ func TestAgyStatusLinePreservesCLIEnabledMarker(t *testing.T) {
 	for _, tc := range []struct {
 		name, extra, outcome, removal string
 		editCommand                   bool
+		originalExtra                 string
 	}{
-		{"adopt enabled", `,"enabled":true`, "unchanged", "restored", false},
-		{"remove before adoption", `,"enabled":true`, "", "restored", false},
-		{"keep disabled", `,"enabled":false`, "changed", "changed", false},
-		{"keep edited command", `,"enabled":true`, "changed", "changed", true},
-		{"keep other fields", `,"enabled":true,"padding":1`, "changed", "changed", false},
+		{"adopt enabled", `,"enabled":true`, "unchanged", "restored", false, ""},
+		{"remove before adoption", `,"enabled":true`, "", "restored", false, ""},
+		{"restore originally disabled", "", "unchanged", "restored", false, `,"enabled":false`},
+		{"keep disabled", `,"enabled":false`, "changed", "changed", false, ""},
+		{"keep edited command", `,"enabled":true`, "changed", "changed", true, ""},
+		{"keep other fields", `,"enabled":true,"padding":1`, "changed", "changed", false, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
 			settings, state := filepath.Join(dir, "settings.json"), filepath.Join(dir, "state")
-			original := `{"type":"command","command":"custom-status"}`
+			original := `{"type":"command","command":"custom-status"` + tc.originalExtra + "}"
 			if err := os.WriteFile(settings, []byte(`{"statusLine":`+original+`}`), 0600); err != nil {
 				t.Fatal(err)
 			}

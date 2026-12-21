@@ -534,10 +534,7 @@ func (l statusLine) save(r statusRecord) error {
 func active(r statusRecord) bool { return r.State == "enabled" || r.State == "pending" }
 
 func (l statusLine) sameWrapper(entry, wrapper json.RawMessage) bool {
-	if l.hook == "agy-status" {
-		return core.AgyStatusLineMatches(entry, wrapper)
-	}
-	return equal(entry, wrapper)
+	return equal(entry, wrapper) || (l.hook == "agy-status" && core.AgyStatusLineMatches(entry, wrapper))
 }
 
 // setUp makes the hook the statusLine command at the user's request, saving the previous

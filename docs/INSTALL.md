@@ -900,8 +900,10 @@ after `/clear` from it ([PROTOCOL.md](../PROTOCOL.md#agy-cycle-adapter)). It wra
 entry's command and keeps its other fields; without one, or with an entry that has no command
 and no type (Antigravity CLI keeps `{"type": "", "command": "", "enabled": true}`), it sets
 `"stack_with_default": true` and agy's own status line stays as it was. A `stack_with_default`
-that the entry has is kept. The previous entry is saved in the Go state directory, and `koinon setup agy
---remove-status-line` or `koinon uninstall` restores it while the entry is still Koinon's. It is
+that the entry has is kept. When the CLI adds only `enabled: true` to the wrapper, setup keeps
+the marker and updates its saved wrapper to match. The previous entry is saved in the Go state
+directory. `koinon setup agy --remove-status-line` or `koinon uninstall` restores it while the
+wrapper still matches, including with the added marker. The Antigravity status line is
 separate from the Claude status line. Setup skips it when the `antigravity-cli` directory does
 not exist. When that directory exists, `koinon setup agy` also sets `showFeedbackSurvey` to
 `false` in `~/.gemini/antigravity-cli/settings.json` (#1011, PDR 003 Decision 7);
