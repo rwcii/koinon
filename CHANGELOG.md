@@ -7,7 +7,8 @@ into a dated release section when promoted to `main`.
 
 - Antigravity setup and managed context checks accept an explicit `enabled: true` on the
   recorded Koinon status line. Setup preserves that entry, and removal can restore the
-  saved original (#1101).
+  saved original. If setup recorded a disabled status line, the managed context check
+  explains how to restore and enable the original before running setup again (#1101).
 - The Sessions dashboard checks cycle availability concurrently when turning context on for
   multiple sessions. If a check cannot finish in time, the dashboard reports which sessions
   were refused and still applies the eligible selections (#1100).
