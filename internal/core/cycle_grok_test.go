@@ -291,7 +291,7 @@ func (g *grokTerminal) tmux(_ context.Context, socket string, args ...string) (s
 
 func (g *grokTerminal) target() CycleTarget {
 	return CycleTarget{CycleID: "synthetic", Family: "grok", SessionID: "grok-a", HostPID: g.pid, HostStart: g.start,
-		Socket: "/tmp/synthetic-socket", Pane: "%6", Epoch: "grok-a", Holds: true, Pickup: pickupSkillEntry(), State: cycleReady,
+		Socket: "/tmp/synthetic-socket", Pane: "%6", Epoch: "grok-a", Pickup: pickupSkillEntry(), State: cycleReady,
 		Directory: g.dir, observedEpoch: "grok-a", stateRoot: g.state,
 		tools: hostTools{tmux: g.tmux,
 			processStart:  func(pid int) (int64, error) { return g.start, nil },
@@ -322,8 +322,7 @@ func (g *grokTerminal) sent() []string {
 	return slices.Clone(g.keys)
 }
 
-// Probe needs the platform, the host leading the pane's foreground group, the participant
-// address, the session itself as the latest epoch, Koinon's recorded status line and the
+// Probe needs the platform, the host leading the pane's foreground group, the session itself as the latest epoch, Koinon's recorded status line and the
 // effective pickup entry.
 func TestGrokProbe(t *testing.T) {
 	ctx := context.Background()
@@ -332,7 +331,6 @@ func TestGrokProbe(t *testing.T) {
 		t.Fatalf("probe: %+v", probe)
 	}
 	for name, change := range map[string]func(*CycleTarget){
-		"participant_unheld":      func(t *CycleTarget) { t.Holds = false },
 		"epoch_unverified":        func(t *CycleTarget) { t.observedEpoch = "grok-other" },
 		"pickup_entry_unverified": func(t *CycleTarget) { t.Directory = "" },
 		"statusline_unverified":   func(t *CycleTarget) { t.stateRoot = "" },

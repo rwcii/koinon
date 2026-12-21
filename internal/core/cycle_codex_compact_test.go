@@ -21,12 +21,11 @@ func TestCodexCompactProbe(t *testing.T) {
 	ctx := context.Background()
 	term := newCodexTerminal(t)
 	target := term.target(t)
-	target.Holds = false
 	if got := (codexCycle{}).CompactProbe(ctx, target); got != (CycleProbe{Entry: "/compact"}) {
 		t.Fatalf("probe: %+v", got)
 	}
 	if got := (codexCycle{}).Probe(ctx, target); got.Reason == "" {
-		t.Fatalf("the handoff probe passed without the address and the skill: %+v", got)
+		t.Fatalf("the handoff probe passed without the pickup skill: %+v", got)
 	}
 	target.SessionID = "thread-z"
 	if got := (codexCycle{}).CompactProbe(ctx, target); got.Reason != "native_registry_unavailable" {

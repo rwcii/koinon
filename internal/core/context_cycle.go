@@ -51,13 +51,14 @@ const (
 // Page credits of one cycle (docs/CONTEXT-CYCLE-STORAGE.md). Admission funds every remaining
 // transition: each non-terminal stage is a control write that debits cycleStagePages (the
 // cycle row rewrite, its event, its audit row and audit_at entry), and the terminal outcome
-// (with two Enable rows, an Enable key and an optional continuation message) releases
+// (with two Enable rows, an Enable key, requester retirement and an optional continuation message) releases
 // the rest. Every event slot but the
 // admission's and the one kept for the terminal outcome is a funded stage.
 const (
 	cycleStagePages          = 280
 	legacyCycleTerminalPages = 491
-	cycleTerminalPages       = 840
+	priorCycleTerminalPages  = 840
+	cycleTerminalPages       = 912
 	cycleFundedStages        = maxCycleEvents - 2
 	cycleCreditPages         = cycleFundedStages*cycleStagePages + cycleTerminalPages
 )
@@ -67,8 +68,11 @@ const (
 // the original reservation across a daemon upgrade.
 func cycleCanAdvance(credit int64) bool {
 	terminal := int64(cycleTerminalPages)
-	if credit%cycleStagePages == legacyCycleTerminalPages%cycleStagePages {
+	switch credit % cycleStagePages {
+	case legacyCycleTerminalPages % cycleStagePages:
 		terminal = legacyCycleTerminalPages
+	case priorCycleTerminalPages % cycleStagePages:
+		terminal = priorCycleTerminalPages
 	}
 	return credit >= cycleStagePages+terminal
 }
@@ -437,9 +441,6 @@ type CycleTarget struct {
 	// its reading (#564): the input then reads the rollout and needs it unchanged since. Else
 	// nil.
 	RolloutEnd *RolloutEnd
-	// Holds reports that the session holds a participant address, which a new native session
-	// after the reset must take over to report the pickup (Codex).
-	Holds bool
 	// Pickup is the koinon-pickup skill that the installed file must equal (#406).
 	Pickup PickupEntry
 	// ReadyAt is when the session made its current ready report, in Unix milliseconds, while
@@ -645,6 +646,7 @@ func (s *Store) sessionProbe(ctx context.Context, k Key) CycleProbe {
 		return CycleProbe{Reason: "context_cycle_unavailable"}
 	}
 	page := dashboardCyclesFromContext(ctx)
+	var subagent bool
 	row := cycleRow{Family: k.Family, SessionID: k.ID}
 	if page != nil {
 		pin, ok := page.pins[k]
@@ -652,9 +654,13 @@ func (s *Store) sessionProbe(ctx context.Context, k Key) CycleProbe {
 			return CycleProbe{Reason: "session_unknown"}
 		}
 		row.HostPID, row.HostStart, row.Socket, row.Pane = pin.pid, pin.start, pin.socket, pin.pane
-	} else if err := s.db.QueryRowContext(ctx, `SELECT host_pid,host_start,tmux_socket,tmux_pane FROM sessions WHERE family=? AND id=?`, k.Family, k.ID).
-		Scan(&row.HostPID, &row.HostStart, &row.Socket, &row.Pane); err != nil {
+		subagent = page.sessions[k].Subagent
+	} else if err := s.db.QueryRowContext(ctx, `SELECT host_pid,host_start,tmux_socket,tmux_pane,subagent FROM sessions WHERE family=? AND id=?`, k.Family, k.ID).
+		Scan(&row.HostPID, &row.HostStart, &row.Socket, &row.Pane, &subagent); err != nil {
 		return CycleProbe{Reason: "session_unknown"}
+	}
+	if subagent {
+		return CycleProbe{Reason: "subagent", Step: "manage context from the parent session"}
 	}
 	if _, hostless := adapter.(HostlessAdapter); !hostless && (row.HostPID <= 0 || row.Pane == "") {
 		return CycleProbe{Reason: "host_unpinned"}
@@ -901,7 +907,7 @@ func (s *Store) admitContextCycle(ctx context.Context, k Key) (bool, error) {
 	if awaiting, err = awaitingRead(ctx, tx, k, enable.Revision, evidence.Epoch); err != nil {
 		return false, err
 	}
-	eligible, _ := SelectContextTrigger(ContextTriggerInput{Active: session.State == "active", Enabled: enable.Enabled, Policy: policy,
+	eligible, _ := SelectContextTrigger(ContextTriggerInput{Active: session.State == "active" && !session.Subagent, Enabled: enable.Enabled, Policy: policy,
 		CycleAvailable: true, OverwatchConflict: conflict, Evidence: evidence, Now: now, LatchedEpoch: latched, AwaitingRead: awaiting})
 	if !eligible {
 		return false, nil
@@ -1132,11 +1138,12 @@ func pickupPromptDeadline(ctx context.Context, q querier, c cycleRow) (int64, er
 	return at.Int64 + cyclePromptWait.Milliseconds(), nil
 }
 
-// cycleEnabled reports whether the requester's Enable is still the one that admitted c.
+// cycleEnabled checks the admitting Enable and that its requester can still act on the shared pane.
 func cycleEnabled(ctx context.Context, q querier, c cycleRow) (bool, error) {
 	var enabled bool
 	var revision int64
-	err := q.QueryRowContext(ctx, `SELECT enabled,revision FROM context_enables WHERE family=? AND session_id=?`, c.Family, c.SessionID).
+	err := q.QueryRowContext(ctx, `SELECT e.enabled,e.revision FROM context_enables e JOIN sessions s ON s.family=e.family AND s.id=e.session_id
+		WHERE e.family=? AND e.session_id=? AND s.subagent=0`, c.Family, c.SessionID).
 		Scan(&enabled, &revision)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
@@ -1160,7 +1167,7 @@ func requesterPinned(ctx context.Context, q querier, c cycleRow, now int64) (boo
 		Scan(&hostPID, &hostStart, &socket, &pane); err != nil {
 		return false, err
 	}
-	return session.State == "active" && hostPID == c.HostPID && hostStart == c.HostStart && socket == c.Socket && pane == c.Pane &&
+	return session.State == "active" && !session.Subagent && hostPID == c.HostPID && hostStart == c.HostStart && socket == c.Socket && pane == c.Pane &&
 		session.Address == c.Address && (!c.Held || session.HoldsAddress), nil
 }
 
@@ -1366,9 +1373,20 @@ func (s *Store) successorOf(ctx context.Context, q querier, c cycleRow, caller K
 	return c.matchesSuccessor(session, sessionHostPin{pid: hostPID, start: hostStart, socket: socket, pane: pane}), nil
 }
 
+// Claude keeps address-based succession even when its cycle began without a holder.
+func (c cycleRow) usesSuccessorAddress() bool {
+	return c.Held || c.Family == "claude"
+}
+
 func (c cycleRow) matchesSuccessor(session Session, pin sessionHostPin) bool {
-	return session.State == "active" && pin.pid == c.HostPID && pin.start == c.HostStart && pin.socket == c.Socket && pin.pane == c.Pane &&
-		c.Address != "" && session.Address == c.Address && session.HoldsAddress
+	if session.Family != c.Family || session.State != "active" || session.Subagent ||
+		pin.pid != c.HostPID || pin.start != c.HostStart || pin.socket != c.Socket || pin.pane != c.Pane {
+		return false
+	}
+	if c.usesSuccessorAddress() {
+		return c.Address != "" && session.Address == c.Address && session.HoldsAddress
+	}
+	return c.SuccessorEpoch != "" && session.ID == c.SuccessorEpoch
 }
 
 // ContextCycleStatus returns the caller's current cycle, or its newest retained one, as its
@@ -1706,8 +1724,17 @@ func (s *Store) ContextCyclePickup(ctx context.Context, caller Key, epoch, id st
 	if s.pickupWrite != nil {
 		s.pickupWrite()
 	}
+	var retiredRequester Key
 	s.monitor.mu.Lock()
-	defer s.monitor.mu.Unlock()
+	defer func() {
+		// Registration takes the wake lock first.
+		s.monitor.mu.Unlock()
+		if retiredRequester.ID != "" {
+			s.wake.mu.Lock()
+			delete(s.wake.lastAgyNotice, retiredRequester)
+			s.wake.mu.Unlock()
+		}
+	}()
 	tx, err := s.begin(noAudit(ctx), control)
 	if err != nil {
 		return CycleView{}, err
@@ -1749,27 +1776,60 @@ func (s *Store) ContextCyclePickup(ctx context.Context, caller Key, epoch, id st
 	}
 	current.SuccessorID, current.SuccessorEpoch, current.Report = caller.ID, epoch, report
 	var carriedMonitors monitorCarryResult
+	var retired bool
 	carry := func() error {
 		if caller.ID == current.SessionID {
 			return nil // the retained caller keeps its own Enable
 		}
 		// The Enable moves to the proven successor, pinned to the same host and pane.
 		// The requester's own threshold (#391) moves with it.
+		address := current.Address
+		if !current.usesSuccessorAddress() {
+			session, err := scanSession(tx.QueryRowContext(ctx, sessionQuery+` WHERE s.family=? AND s.id=?`, caller.Family, caller.ID), now)
+			if err != nil {
+				return err
+			}
+			address = session.Address
+		}
 		_, err := tx.ExecContext(ctx, `INSERT INTO context_enables(family,session_id,enabled,revision,session_revision,address,host_pid,host_start,tmux_socket,tmux_pane,updated_at,threshold)
 			SELECT s.family,s.id,1,1,s.revision,?,s.host_pid,s.host_start,s.tmux_socket,s.tmux_pane,?,
 			COALESCE((SELECT threshold FROM context_enables WHERE family=? AND session_id=?),0) FROM sessions s WHERE s.family=? AND s.id=?
 			ON CONFLICT(family,session_id) DO UPDATE SET enabled=1,revision=context_enables.revision+1,session_revision=excluded.session_revision,
 			address=excluded.address,host_pid=excluded.host_pid,host_start=excluded.host_start,tmux_socket=excluded.tmux_socket,
-			tmux_pane=excluded.tmux_pane,updated_at=excluded.updated_at,threshold=excluded.threshold`, current.Address, now,
+			tmux_pane=excluded.tmux_pane,updated_at=excluded.updated_at,threshold=excluded.threshold`, address, now,
 			current.Family, current.SessionID, caller.Family, caller.ID)
 		if err != nil {
 			return err
+		}
+		requester := Key{current.Family, current.SessionID}
+		if !current.Held {
+			var samePane bool
+			if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM sessions
+				WHERE family=? AND id=? AND host_pid=? AND host_start=? AND tmux_socket=? AND tmux_pane=?)`,
+				requester.Family, requester.ID, current.HostPID, current.HostStart, current.Socket, current.Pane).Scan(&samePane); err != nil {
+				return err
+			}
+			if !samePane {
+				return nil // The old session is in use on another binding.
+			}
+			result, err := tx.ExecContext(ctx, `UPDATE sessions SET retired_at=?,revision=revision+1
+				WHERE family=? AND id=? AND retired_at=0
+				AND NOT EXISTS (SELECT 1 FROM names WHERE kind='alias' AND family=? AND holder_id=?)`,
+				now, requester.Family, requester.ID, requester.Family, requester.ID)
+			if err != nil {
+				return err
+			}
+			affected, err := result.RowsAffected()
+			if err != nil {
+				return err
+			}
+			retired = affected != 0
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE context_enables SET enabled=0,revision=revision+1,updated_at=? WHERE family=? AND session_id=? AND enabled=1`,
 			now, current.Family, current.SessionID); err != nil {
 			return err
 		}
-		carriedMonitors, err = carryMonitorSubscriptionsTx(ctx, tx.Tx, Key{current.Family, current.SessionID}, caller, now)
+		carriedMonitors, err = carryMonitorSubscriptionsTx(ctx, tx.Tx, requester, caller, now)
 		return err
 	}
 	if err := s.endCycleTx(ctx, tx, &current, cycleComplete, outcome, carry); err != nil {
@@ -1792,6 +1852,9 @@ func (s *Store) ContextCyclePickup(ctx context.Context, caller Key, epoch, id st
 		return CycleView{}, err
 	}
 	s.carryMonitorSubscriptionsLocked(carriedMonitors)
+	if retired {
+		retiredRequester = Key{current.Family, current.SessionID}
+	}
 	return current.view(ctx, s.db, "successor")
 }
 
@@ -1806,7 +1869,7 @@ func hostlessPending(ctx context.Context, q querier, caller Key, id string, notF
 	if err != nil {
 		return err
 	}
-	if len(cycles) == 0 {
+	if len(cycles) == 0 || !cycles[0].Held {
 		return notFound
 	}
 	// A created session that already holds the address is not waiting for the transfer.

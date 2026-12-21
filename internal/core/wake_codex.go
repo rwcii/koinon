@@ -119,7 +119,7 @@ const rolloutMargin = 2 * time.Second
 // that started up to this long before the proof, or at the same time, counts as later.
 const startUncertainty = time.Second
 
-// codexThreadUnproven reports whether the host of a launched Codex holder may show another
+// codexThreadUnproven reports whether the host of a launched Codex session may show another
 // thread, so that `codex queue` would run a turn in a thread the host no longer shows (#275).
 // Codex CLI 0.162.0 with --no-daemon, as koinon codex starts it, starts a new koinon mcp server
 // under the host at each /clear, before the new thread's first turn, and for a sub-agent. The
@@ -127,16 +127,28 @@ const startUncertainty = time.Second
 // first registration, its last tool call, or its last rollout event less the margin), or
 // within startUncertainty before it, may serve a thread that replaced the holder. While the wait lasts, a cleared thread runs no
 // turn, so a later rollout event proves the holder. Anything unreadable counts as unproven.
-// A session that holds no participant address is never held: its own inbox has no other
-// reader.
+// A managed cycle also blocks the queue after a clear in the same host and pane, including
+// for an unheld session. A later timeout does not change the time of the clear evidence.
 func (s *Store) codexThreadUnproven(ctx context.Context, session Session) bool {
 	var holds bool
-	var pid, start, proof int64
+	var pid, start, proof, clearEvidenceAt int64
 	if err := s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM names WHERE kind='alias' AND family='codex' AND holder_id=s.id),
-		host_pid,host_start,registered_at FROM sessions s WHERE family='codex' AND id=?`, session.ID).Scan(&holds, &pid, &start, &proof); err != nil {
+		host_pid,host_start,registered_at,
+		COALESCE((SELECT MAX(event.at)
+			FROM context_cycles cycle JOIN context_cycle_events event ON event.cycle_id=cycle.cycle_id
+			WHERE cycle.family=s.family AND cycle.session_id=s.id AND cycle.mode=?
+			AND cycle.host_pid=s.host_pid AND cycle.host_start=s.host_start
+			AND cycle.tmux_socket=s.tmux_socket AND cycle.tmux_pane=s.tmux_pane
+			AND (event.stage IN (?,?) OR (event.stage=? AND NOT EXISTS (
+				SELECT 1 FROM context_cycle_events later WHERE later.cycle_id=event.cycle_id
+				AND later.ordinal>event.ordinal AND later.stage IN (?,?)
+			)))),0)
+		FROM sessions s WHERE family='codex' AND id=?`,
+		ContextHandoffCycle, cycleClearReceived, cycleResetVerified, cycleClearIntent, cycleReady, cycleWaitingReady, session.ID).
+		Scan(&holds, &pid, &start, &proof, &clearEvidenceAt); err != nil {
 		return true
 	}
-	if !holds {
+	if !holds && clearEvidenceAt == 0 {
 		return false
 	}
 	key := Key{"codex", session.ID}
@@ -148,6 +160,12 @@ func (s *Store) codexThreadUnproven(ctx context.Context, session Session) bool {
 	s.observed.mu.Unlock()
 	if activity.Source == "codex_rollout" {
 		proof = max(proof, activity.At-rolloutMargin.Milliseconds())
+	}
+	if clearEvidenceAt != 0 && clearEvidenceAt >= proof {
+		return true
+	}
+	if !holds {
+		return false
 	}
 	if pid <= 0 || s.processParents == nil || s.processCommand == nil || s.processStartTime == nil {
 		return true

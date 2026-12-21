@@ -91,7 +91,7 @@ func TestContextCyclePickupContinuationIsDurable(t *testing.T) {
 }
 
 func TestContextCycleAdvancePreservesStoredTerminalReservation(t *testing.T) {
-	for _, terminal := range []int64{legacyCycleTerminalPages, cycleTerminalPages} {
+	for _, terminal := range []int64{legacyCycleTerminalPages, priorCycleTerminalPages, cycleTerminalPages} {
 		if !cycleCanAdvance(terminal + cycleStagePages) {
 			t.Errorf("cycle with terminal reservation %d lost its last funded stage", terminal)
 		}

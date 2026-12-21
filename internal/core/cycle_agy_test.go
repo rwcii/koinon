@@ -241,7 +241,7 @@ func (a *agyTerminal) tmux(_ context.Context, socket string, args ...string) (st
 
 func (a *agyTerminal) target() CycleTarget {
 	return CycleTarget{CycleID: "synthetic", Family: "agy", SessionID: "conv-a", HostPID: a.pid, HostStart: a.start,
-		Socket: "/tmp/synthetic-socket", Pane: "%6", Epoch: "conv-a", Holds: true, Pickup: pickupSkillEntry(), State: cycleReady,
+		Socket: "/tmp/synthetic-socket", Pane: "%6", Epoch: "conv-a", Pickup: pickupSkillEntry(), State: cycleReady,
 		Directory: a.dir, observedEpoch: "conv-a", stateRoot: a.state,
 		tools: hostTools{tmux: a.tmux,
 			processStart:  func(pid int) (int64, error) { return a.start, nil },
@@ -278,7 +278,7 @@ func (a *agyTerminal) sent() []string {
 }
 
 // Probe needs the platform, the pane with only non-agent descendants in the host's foreground
-// group, the participant address, the session's own conversation as the latest epoch, Koinon's
+// group, the session's own conversation as the latest epoch, Koinon's
 // recorded status line and the effective pickup entry.
 func TestAgyProbe(t *testing.T) {
 	ctx := context.Background()
@@ -287,8 +287,7 @@ func TestAgyProbe(t *testing.T) {
 		t.Fatalf("probe: %+v", probe)
 	}
 	for name, change := range map[string]func(*CycleTarget){
-		"participant_unheld": func(t *CycleTarget) { t.Holds = false },
-		"epoch_unverified":   func(t *CycleTarget) { t.observedEpoch = "conv-other" },
+		"epoch_unverified": func(t *CycleTarget) { t.observedEpoch = "conv-other" },
 		"pane_unproven": func(t *CycleTarget) {
 			commands := map[int]string{5151: "/synthetic/agy", 5152: "/synthetic/agy"}
 			t.tools.processCommand = func(pid int) (string, []string, error) { return commands[pid], nil, nil }

@@ -388,7 +388,8 @@ thread stays the holder. On Linux and macOS, a participant notice for a session 
 new thread's first turn reads it. A wake for the holder that still goes through `codex queue`
 (outside tmux, or a notice for the session's own inbox) waits with `codex_thread_unproven` from
 the `/clear` until the new thread's first turn moves the address, so the cleared thread does
-not read the message (#275).
+not read the message (#275). A managed clear also fences queue delivery to an unheld Codex
+requester until it has newer thread proof or registers on a different host and pane (#1093).
 
 Shell `--as` selects an already registered session; it does not create a replacement
 conversation. Refresh discovery before sending. A delayed notice for an acknowledged sequence
@@ -819,7 +820,12 @@ The Settings page also sets each family's context handoff mode and threshold, in
 row of the Context handoff table: its Mode drop-down and Threshold field show the current
 values, and its Save changes that family only (#720). The defaults are Claude
 `handoff_cycle`, Codex `native_compaction` and the others `observe`, at 75 percent; only Codex
-offers `native_compaction`.
+offers `native_compaction`. Agy, Codex, DeepSeek, Grok and OpenCode can run managed handoffs
+without a role or a held participant address. Subagents cannot enable either managed mode.
+After an unheld reset the proven successor keeps Enable. When pickup retires the old session,
+direct messages and native-session work claims stay with its old identity. Use the new peer
+name in team monitors that watched that session. Concurrent bare sessions still share the
+family's handoff directory (#1095).
 These are defaults only: a session runs no handoff cycle or compaction until it is enabled on
 the Sessions page, and changing a family enables nothing. The Sessions page shows
 each session's mode, threshold, Enable, whether its family has a verified cycle, and why it is
@@ -890,7 +896,7 @@ The status-line command then runs every 30 seconds in each Grok session; it call
 
 Claude Code sessions launched with `koinon claude` on Linux and macOS can run the cycle, and
 Codex sessions launched with `koinon codex` in tmux on Linux and macOS can run it too (family
-mode `handoff_cycle`) while they hold their participant address. agy sessions launched with
+mode `handoff_cycle`). agy sessions launched with
 `koinon agy` in tmux on Linux can run it the same way, with Koinon's agy status line set up by
 `koinon setup agy`; macOS waits for native evidence. OpenCode sessions launched with
 `koinon opencode` in tmux on Linux can run it too: instead of a clear, the daemon creates a new
@@ -900,13 +906,13 @@ pane shows the new session's Koinon tool calls. macOS waits for native evidence.
 sessions registered with their harness URL and credential file on Linux can run it too, while
 their model is the harness's default model: once the session is idle after `koinon cycle-ready`,
 the daemon creates a new harness session in the same directory and enters `/koinon-pickup`
-there; the new session registers with the same `--repository`, takes the address once the
-pickup's receipt is recorded and reports with `koinon cycle-pickup`. The daemon never changes a
+there. The new session registers with the same `--repository` and reports with
+`koinon cycle-pickup` after the daemon records the pickup receipt. The daemon never changes a
 harness setting, so a session on another model shows `model_not_default`. macOS waits for
 native evidence. Grok Build sessions launched with `koinon grok` in tmux on Linux can run it
 too, with Koinon's Grok status line set up by `koinon setup grok`: the cycle enters `/new`,
-which starts a new Grok session in the same pane, and then `/koinon-pickup`; the new session
-takes the address at its first tool call. macOS waits for native evidence. After the clear the cycle enters
+which starts a new Grok session in the same pane, and then `/koinon-pickup`. macOS waits for
+native evidence. After the clear the cycle enters
 `/koinon-pickup` (Claude Code, agy) or `$koinon-pickup` (Codex): Koinon's own pickup skill,
 which the daemon at each start and `koinon install` write for you under `~/.claude/skills`
 (or `$CLAUDE_CONFIG_DIR/skills`), `~/.agents/skills`, `~/.gemini/config/skills`, OpenCode's
@@ -916,8 +922,9 @@ never into a repository. A workspace `.agent/skills/koinon-pickup` or `.agents/s
 replace agy's entry, so the Sessions page names it as `pickup_entry_shadowed` unless it is the
 same file. It loads the catalog's canonical pickup
 procedure, so a project's own `pickup` skill neither blocks the cycle nor is changed by it
-([INSTALL.md](INSTALL.md#install), step 7). For Codex, agy and OpenCode, the new thread, conversation or session after the
-reset takes the address and reports the pickup. An enabled session
+([INSTALL.md](INSTALL.md#install), step 7). The successor reports the pickup after the reset.
+For a held cycle, it first takes the participant address. An unheld cycle in agy, Codex,
+DeepSeek, Grok or OpenCode can finish pickup without a participant address. An enabled session
 whose context reaches its threshold gets a request from `overwatch`, Koinon's reserved system
 requester, in its inbox; `context_cycle_status` (DeepSeek: `koinon cycle-status`) reads the
 session's own cycle: its ID, revision, stage, deadlines and history. The request asks the session to pause at a safe stopping point, start no new work for this
@@ -930,9 +937,9 @@ new revision, and the session pauses, writes its handoff and reports ready again
 each session's current or newest cycle: its stage, the stage deadline and each recorded step.
 While the newest repeat found text in the session's input box, the Sessions row and the
 Attention page say so: clear the input box so that the cycle can clear the context.
-Disabling, retiring or purging the session, a family mode change, or a holder
-choice for its address ends the cycle; a cycle that fails or cannot be proven ends the
-session's Enable.
+Disabling, retiring or purging the session or changing the family mode ends the cycle.
+Choosing a holder ends address-bound cycles and any cycles of the former and selected holders
+(PDR 006, Decision 1). A cycle that fails or cannot be proven ends the session's Enable.
 
 In `native_compaction`, an enabled Codex session launched with `koinon codex` in tmux gets
 Codex's own `/compact` when its context reaches the threshold: the daemon types it in the
@@ -948,6 +955,16 @@ proven, ends the session's Enable, so `/compact` is never typed twice for one cr
 Sessions page shows the newest compaction with its steps and result. A session must report its pickup within five minutes of the pickup input. When
 the session shows a dialog that the cycle does not answer itself, the Sessions page shows it
 with one button per option; your choice applies only to that dialog.
+
+The Sessions page gives its live availability checks three seconds across eight workers,
+with at most 16 checks across requests. A row that could not be checked shows
+**probe timed out (not verified)** and keeps its stored cycle history. Enable still runs
+a fresh check when you click it, and the live Claude background subagent count shows
+**unknown**. On a timed-out row, the page separately gives waiting native dialogs up to one
+second, with at most eight of those reads across requests. If it cannot read a dialog in
+that budget, it shows **native dialog: not read (reload to retry)**. Codex rollout-path
+lookups are cached for the Sessions display. Enable, admission and cycle execution read
+the rollout path directly (#1089, PDR 006, Decision 1).
 
 Without the dashboard, a shell on the same computer (for example over SSH) or an agent session
 changes the same settings (#391). Each change is in the audit log with its origin:

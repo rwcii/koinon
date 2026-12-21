@@ -276,7 +276,7 @@ func (codexCycle) Probe(ctx context.Context, t CycleTarget) CycleProbe {
 		return CycleProbe{Reason: "native_registry_unavailable"}
 	}
 	// A Codex session's ID is its thread ID; a session without a cycle has no epoch yet.
-	path, err := codexRolloutPath(codex, t.SessionID)
+	path, err := codexProbeRolloutPath(ctx, codex, t.SessionID)
 	if err != nil || path == "" {
 		return CycleProbe{Reason: "native_registry_unavailable"}
 	}
@@ -286,12 +286,6 @@ func (codexCycle) Probe(ctx context.Context, t CycleTarget) CycleProbe {
 	}
 	if err := codexForeground(ctx, t.tools, t.HostPID, t.HostStart, t.Socket, t.Pane); err != nil {
 		return CycleProbe{Reason: tmuxReason(err, "pane_unproven")}
-	}
-	// The thread after /clear is a new session, which reports the pickup only as the holder
-	// of this session's participant address (successorOf): without it, the clear would leave
-	// a cycle that cannot complete.
-	if !t.Holds {
-		return CycleProbe{Reason: "participant_unheld"}
 	}
 	if probe := codexPickupEntry(t); probe.Reason != "" {
 		return probe
@@ -313,7 +307,7 @@ func (codexCycle) CompactProbe(ctx context.Context, t CycleTarget) CycleProbe {
 	if err != nil {
 		return CycleProbe{Reason: "native_registry_unavailable"}
 	}
-	path, err := codexRolloutPath(codex, t.SessionID)
+	path, err := codexProbeRolloutPath(ctx, codex, t.SessionID)
 	if err != nil || path == "" {
 		return CycleProbe{Reason: "native_registry_unavailable"}
 	}

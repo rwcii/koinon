@@ -164,6 +164,12 @@ type Store struct {
 	cycleActiveInterval time.Duration
 	cycleIdleInterval   time.Duration
 	paneWatchInterval   time.Duration
+
+	// Sessions page caches and slots bound dashboard-only live reads (#1089).
+	dashboardRollouts    dashboardRolloutCache
+	dashboardProbeSlots  chan struct{}
+	dashboardDialogSlots chan struct{}
+
 	// agyWitness holds the agy cycles' host-linked conversation reports, memory-only (#512).
 	agyWitness agyWitnessState
 	// openCodeContext holds the last OpenCode context reading recorded per session (#513).
@@ -338,6 +344,7 @@ func openStoreFile(root, name string) (*Store, error) {
 		processEnvironment: platform.ProcessEnvironment, tmux: runTmux,
 		processGroups: platform.ProcessGroups,
 		codexPane:     runtime.GOOS == "linux" || runtime.GOOS == "darwin", processStartTime: platform.ProcessStartTime,
+		dashboardProbeSlots: make(chan struct{}, 16), dashboardDialogSlots: make(chan struct{}, 8),
 		wakeSignal:  make(chan struct{}, 1),
 		cycleSignal: make(chan struct{}, 1)}
 	if err := s.loadContextPolicy(context.Background()); err != nil {
