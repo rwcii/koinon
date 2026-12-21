@@ -5,6 +5,9 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- `koinon context show` checks active sessions concurrently within a three-second budget per
+  page. Sessions with unfinished live checks remain in the output with `probe_timeout` (#1106).
+
 - `koinon doctor` now reports `statusline_changed` and `statusline_unverified` for
   configured Claude, Antigravity and Grok status lines. Text and JSON reports identify the
   affected family and give a recovery step. A finding makes the command exit nonzero.

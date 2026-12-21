@@ -86,7 +86,7 @@ func (s *Store) ContextShow(ctx context.Context, after string) ([]ContextFamilyP
 	if err != nil {
 		return nil, nil, "", err
 	}
-	views, next := []ContextSessionView{}, ""
+	sessions, next := make([]Session, 0, len(keys)), ""
 	for _, k := range keys {
 		session, err := scanSession(s.db.QueryRowContext(ctx, sessionQuery+` WHERE s.family=? AND s.id=?`, k.Family, k.ID), now)
 		if err != nil {
@@ -95,10 +95,31 @@ func (s *Store) ContextShow(ctx context.Context, after string) ([]ContextFamilyP
 		if len(keys) == contextShowPage {
 			next = session.Name
 		}
-		if session.State != "active" {
-			continue
+		if session.State == "active" {
+			sessions = append(sessions, session)
 		}
-		row := s.contextRowOf(session, enables[k], now)
+	}
+	indices := make([]int, len(sessions))
+	for i := range indices {
+		indices[i] = i
+	}
+	probeCtx, cancelProbes := context.WithTimeout(ctx, dashboardProbeBudget)
+	probed := dashboardReads(probeCtx, s.dashboardProbeSlots, indices, func(ctx context.Context, i int) (contextRow, bool) {
+		session := sessions[i]
+		key := Key{session.Family, session.ID}
+		return s.contextRowWithCycles(ctx, session, enables[key], now, nil, false), true
+	})
+	cancelProbes()
+	if err := ctx.Err(); err != nil {
+		return nil, nil, "", err
+	}
+	views := make([]ContextSessionView, 0, len(sessions))
+	for i, session := range sessions {
+		k := Key{session.Family, session.ID}
+		row, ok := probed[i]
+		if !ok {
+			row = s.contextRowWithCycles(ctx, session, enables[k], now, nil, true)
+		}
 		evidence := s.contextEvidence(k)
 		stale := false
 		if evidence.Found {

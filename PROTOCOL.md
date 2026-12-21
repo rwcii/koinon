@@ -635,6 +635,10 @@ calling session). Without `peer`, a request with a caller names the caller's own
   `available`, `unavailable`, `eligible`, `reason`, and its newest cycle's `cycle_id`,
   `cycle_revision`, `cycle_state`, `cycle_reason` and waiting native `dialog` (`lines`,
   `options`, `digest`). The table shows the cycle's reason after its state.
+  Live checks use a shared concurrency limit and a three-second budget per page. A session
+  whose check does not finish within that budget stays in the response with `available: false`
+  and `unavailable: "probe_timeout"`. Its stored context and cycle data still appear.
+  A live waiting dialog is omitted for that row.
 - The CLI's `context show --json` adds `pickup_headroom` when `--pickup-peer` and
   `--pickup-base-tokens` are supplied. It contains `peer`, `required_tokens`,
   and `state` (`fits`, `at_or_above_threshold`, `window_unknown` or `peer_not_found`).
