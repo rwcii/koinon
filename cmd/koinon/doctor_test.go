@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/rwcii/koinon/internal/core"
+	"github.com/rwcii/koinon/internal/setup"
 )
 
 func TestDoctorDetectsShrinkAndClaudeUpdate(t *testing.T) {
@@ -237,4 +238,154 @@ func TestDoctorVersionFileDoesNotFollowSymlink(t *testing.T) {
 	if info.Mode()&os.ModeSymlink == 0 {
 		t.Fatal("version file symlink was replaced")
 	}
+}
+
+func TestDoctorStatusLineFindings(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("HOME", root)
+	t.Setenv("GROK_HOME", filepath.Join(root, "grok"))
+	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(root, "claude"))
+	state := filepath.Join(root, "state")
+	daemon, err := core.Start(core.Config{StateDir: state, Listen: []string{"127.0.0.1:0"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer daemon.Close()
+	oldReader := claudeVersionReader
+	claudeVersionReader = func(context.Context) string { return "" }
+	t.Cleanup(func() { claudeVersionReader = oldReader })
+	args := []string{"--state-dir", state, "--address", daemon.Addresses()[0]}
+	type statusLineCase struct {
+		name, family, state, wrapper, live, code, step string
+	}
+	tests := []statusLineCase{
+		{"Claude match", "claude", "enabled", `{"type":"command","command":"koinon hook claude-status"}`, `{"statusLine":{"type":"command","command":"koinon hook claude-status"}}`, "", ""},
+		{"Claude missing hook", "claude", "enabled", `{"type":"command","command":"koinon hook claude-status"}`, `{}`, "statusline_unverified", "run koinon setup claude"},
+		{"Claude edited", "claude", "enabled", `{"type":"command","command":"koinon hook claude-status"}`, `{"statusLine":{"type":"command","command":"custom"}}`, "statusline_changed", "restore the status-line wrapper"},
+		{"Agy true marker", "agy", "enabled", `{"type":"command","command":"koinon hook agy-status"}`, `{"statusLine":{"type":"command","command":"koinon hook agy-status","enabled":true}}`, "", ""},
+		{"Agy disabled live", "agy", "enabled", `{"type":"command","command":"koinon hook agy-status"}`, `{"statusLine":{"type":"command","command":"koinon hook agy-status","enabled":false}}`, "statusline_changed", "restore the status-line wrapper"},
+		{"Agy recorded disabled", "agy", "enabled", `{"type":"command","command":"koinon hook agy-status","enabled":false}`, `{"statusLine":{"type":"command","command":"koinon hook agy-status","enabled":false}}`, "statusline_changed", "set the restored statusLine.enabled to true"},
+		{"Agy malformed settings", "agy", "enabled", `{"type":"command","command":"koinon hook agy-status"}`, `{"statusLine":`, "statusline_unverified", "readable, valid regular settings file"},
+		{"Grok match", "grok", "enabled", `{"type":"command","command":"koinon hook grok-status","refresh_interval":30}`, "[ui.status_line]\ntype = 'command'\ncommand = 'koinon hook grok-status'\nrefresh_interval = 30\n", "", ""},
+		{"Grok legacy match", "grok", "enabled", `{"type":"command","command":"koinon hook grok-status"}`, "[ui.status_line]\ntype = 'command'\ncommand = 'koinon hook grok-status'\nrefresh_interval = 9\n", "", ""},
+		{"Grok edited interval", "grok", "enabled", `{"type":"command","command":"koinon hook grok-status","refresh_interval":30}`, "[ui.status_line]\ntype = 'command'\ncommand = 'koinon hook grok-status'\nrefresh_interval = 15\n", "statusline_changed", "restore the status-line wrapper"},
+		{"Grok absent file", "grok", "enabled", `{"type":"command","command":"koinon hook grok-status","refresh_interval":30}`, "", "", ""},
+		{"Grok declined", "grok", "declined", "null", "[ui.status_line]\ncommand = 'custom'\n", "", ""},
+		{"Agy absent record", "agy", "", "", `{"statusLine":{"type":"command","command":"custom"}}`, "", ""},
+		{"Agy pending", "agy", "pending", `{"type":"command","command":"koinon hook agy-status"}`, `{"statusLine":{"type":"command","command":"koinon hook agy-status"}}`, "statusline_unverified", "run koinon setup agy"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			paths := map[string]string{
+				"claude": filepath.Join(root, "claude", "settings.json"),
+				"agy":    filepath.Join(root, "agy-custom", "settings.json"),
+				"grok":   filepath.Join(root, "grok", "config.toml"),
+			}
+			settings := paths[tc.family]
+			record := filepath.Join(state, tc.family+"-statusline.json")
+			var recordBytes []byte
+			if tc.state != "" {
+				encoded, err := json.Marshal(struct {
+					State        string          `json:"state"`
+					SettingsFile string          `json:"settings_file"`
+					Wrapper      json.RawMessage `json:"wrapper"`
+				}{tc.state, settings, json.RawMessage(tc.wrapper)})
+				if err != nil {
+					t.Fatal(err)
+				}
+				recordBytes = encoded
+			}
+			files := map[string][]byte{record: recordBytes, settings: []byte(tc.live)}
+			for path, contents := range files {
+				if len(contents) == 0 {
+					continue
+				}
+				if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(path, contents, 0o600); err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() {
+					if err := os.Remove(path); err != nil {
+						t.Error(err)
+					}
+				})
+			}
+			for _, format := range []string{"text", "json"} {
+				commandArgs := append([]string(nil), args...)
+				if format == "json" {
+					commandArgs = append(commandArgs, "--json")
+				}
+				var out bytes.Buffer
+				err := doctorCommand(context.Background(), commandArgs, &out)
+				if tc.code == "" && err != nil || tc.code != "" && !errors.Is(err, errDoctorNotOK) {
+					t.Fatalf("%s doctor exit = %v, output = %s", format, err, &out)
+				}
+				if format == "json" {
+					var report doctorReport
+					if err := json.Unmarshal(out.Bytes(), &report); err != nil {
+						t.Fatal(err)
+					}
+					if tc.code == "" {
+						if !report.OK || len(report.StatusLines) != 0 {
+							t.Fatalf("healthy report = %+v", report)
+						}
+					} else if report.OK || len(report.StatusLines) != 1 || report.StatusLines[0].Code != tc.code ||
+						report.StatusLines[0].Family != tc.family || report.StatusLines[0].Path != settings ||
+						!strings.Contains(report.StatusLines[0].Step, tc.step) {
+						t.Fatalf("mismatch report = %+v", report)
+					}
+				} else if tc.code != "" && (!strings.Contains(out.String(), tc.family+" "+tc.code) || !strings.Contains(out.String(), tc.step)) {
+					t.Fatalf("text report = %s", &out)
+				}
+			}
+			for path, before := range files {
+				got, err := os.ReadFile(path)
+				if len(before) == 0 {
+					if !errors.Is(err, os.ErrNotExist) {
+						t.Fatalf("doctor created %s: %v", path, err)
+					}
+				} else if err != nil || !bytes.Equal(got, before) {
+					t.Fatalf("doctor changed %s: %v", path, err)
+				}
+			}
+		})
+	}
+
+	t.Run("Agy recovery", func(t *testing.T) {
+		settings := filepath.Join(root, ".gemini", "antigravity-cli", "settings.json")
+		if err := os.MkdirAll(filepath.Dir(settings), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		writeOriginal := func(enabled bool) {
+			t.Helper()
+			data := fmt.Sprintf(`{"statusLine":{"type":"command","command":"custom-status","enabled":%t}}`, enabled)
+			if err := os.WriteFile(settings, []byte(data), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		run := func(remove bool, want string) {
+			t.Helper()
+			result, err := setup.AgyStatusLine("/opt/koinon", state, settings, remove)
+			if err != nil || result.Outcome != want {
+				t.Fatalf("setup remove=%v: %+v %v, want %s", remove, result, err, want)
+			}
+		}
+
+		writeOriginal(false)
+		run(false, "set_up")
+		var out bytes.Buffer
+		if err := doctorCommand(context.Background(), args, &out); !errors.Is(err, errDoctorNotOK) ||
+			!strings.Contains(out.String(), "koinon setup agy --remove-status-line") {
+			t.Fatalf("doctor exit = %v, output = %s", err, &out)
+		}
+		run(true, "restored")
+		writeOriginal(true)
+		run(false, "set_up")
+		out.Reset()
+		if err := doctorCommand(context.Background(), args, &out); err != nil {
+			t.Fatalf("doctor after recovery: %v, output = %s", err, &out)
+		}
+	})
 }
