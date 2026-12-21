@@ -13,6 +13,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/rwcii/koinon/internal/core"
 	"github.com/rwcii/koinon/internal/platform"
 )
 
@@ -532,6 +533,13 @@ func (l statusLine) save(r statusRecord) error {
 
 func active(r statusRecord) bool { return r.State == "enabled" || r.State == "pending" }
 
+func (l statusLine) sameWrapper(entry, wrapper json.RawMessage) bool {
+	if l.hook == "agy-status" {
+		return core.AgyStatusLineMatches(entry, wrapper)
+	}
+	return equal(entry, wrapper)
+}
+
 // setUp makes the hook the statusLine command at the user's request, saving the previous
 // entry once. An entry the user changed after set-up is wrapped again, except an edited
 // wrapper, which is left alone and reported.
@@ -555,7 +563,7 @@ func (l statusLine) setUp() (StatusLineResult, error) {
 	now := lookup(fields, "statusLine")
 	var original json.RawMessage
 	switch {
-	case active(record) && equal(now, record.Wrapper):
+	case active(record) && l.sameWrapper(now, record.Wrapper):
 		original = record.Original
 	case record.State == "pending" && equal(now, record.Original):
 		original = record.Original
@@ -575,7 +583,7 @@ func (l statusLine) setUp() (StatusLineResult, error) {
 		original = now
 	}
 	entry := l.wrapperEntry(original)
-	if equal(entry, now) {
+	if l.sameWrapper(now, entry) {
 		result.Outcome = "unchanged"
 		if l.dry {
 			return result, nil
@@ -622,7 +630,7 @@ func (l statusLine) remove() (StatusLineResult, error) {
 	switch {
 	case record.State == "pending" && equal(now, record.Original):
 		result.Outcome = "restored"
-	case !equal(now, record.Wrapper):
+	case !l.sameWrapper(now, record.Wrapper):
 		result.Outcome, result.Reason = "changed", "statusline_changed"
 	default:
 		if err := l.write(raw, replace(fields, "statusLine", record.Original)); err != nil {

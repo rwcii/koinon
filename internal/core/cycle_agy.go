@@ -582,6 +582,27 @@ type agyStatusLineRecord struct {
 // agyStatusLineStep names the command that sets the status line up.
 const agyStatusLineStep = "run koinon setup agy to set up the agy status line"
 
+// AgyStatusLineMatches compares two Antigravity status-line entries. Antigravity can
+// add an explicit enabled: true to a working entry. An omitted marker has the same
+// meaning, while a disabled entry or a change to any other field differs.
+func AgyStatusLineMatches(entry, wrapper json.RawMessage) bool {
+	normalized := func(raw json.RawMessage) map[string]any {
+		var fields map[string]any
+		if json.Unmarshal(raw, &fields) != nil {
+			return nil
+		}
+		if enabled, present := fields["enabled"]; present {
+			if enabled != true {
+				return nil
+			}
+			delete(fields, "enabled")
+		}
+		return fields
+	}
+	current, saved := normalized(entry), normalized(wrapper)
+	return current != nil && saved != nil && reflect.DeepEqual(current, saved)
+}
+
 // agyStatusLine checks that the host's Antigravity CLI settings run Koinon's agy-status hook as
 // its statusLine entry, the one that setup recorded as enabled; the witness and the context
 // readings come from it.
@@ -601,13 +622,11 @@ func agyStatusLine(t CycleTarget, home string) CycleProbe {
 	if err != nil || json.Unmarshal(settings, &members) != nil {
 		return unverified
 	}
-	var entry, wrapper any
 	var command struct {
 		Type    string `json:"type"`
 		Command string `json:"command"`
 	}
-	if json.Unmarshal(members["statusLine"], &entry) != nil || json.Unmarshal(record.Wrapper, &wrapper) != nil ||
-		!reflect.DeepEqual(entry, wrapper) || json.Unmarshal(record.Wrapper, &command) != nil ||
+	if !AgyStatusLineMatches(members["statusLine"], record.Wrapper) || json.Unmarshal(record.Wrapper, &command) != nil ||
 		command.Type != "command" || !strings.Contains(command.Command, " hook agy-status") {
 		return unverified
 	}

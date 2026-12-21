@@ -275,3 +275,72 @@ func TestAgySettingsFileBesideTheRoot(t *testing.T) {
 		t.Fatalf("AgySettings precedence: %s", got)
 	}
 }
+
+func TestAgyStatusLinePreservesCLIEnabledMarker(t *testing.T) {
+	for _, tc := range []struct {
+		name, extra, outcome, removal string
+		editCommand                   bool
+	}{
+		{"adopt enabled", `,"enabled":true`, "unchanged", "restored", false},
+		{"remove before adoption", `,"enabled":true`, "", "restored", false},
+		{"keep disabled", `,"enabled":false`, "changed", "changed", false},
+		{"keep edited command", `,"enabled":true`, "changed", "changed", true},
+		{"keep other fields", `,"enabled":true,"padding":1`, "changed", "changed", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			settings, state := filepath.Join(dir, "settings.json"), filepath.Join(dir, "state")
+			original := `{"type":"command","command":"custom-status"}`
+			if err := os.WriteFile(settings, []byte(`{"statusLine":`+original+`}`), 0600); err != nil {
+				t.Fatal(err)
+			}
+			run := func(remove bool, want, reason string) {
+				t.Helper()
+				result, err := AgyStatusLine("/opt/koinon", state, settings, remove)
+				if err != nil || result.Outcome != want || result.Reason != reason {
+					t.Fatalf("remove=%v: %+v %v, want %s %s", remove, result, err, want, reason)
+				}
+			}
+			run(false, "set_up", "")
+			wrapper := string(readJSON(t, settings)["statusLine"])
+			if tc.editCommand {
+				wrapper = strings.Replace(wrapper, "custom-status", "edited-status", 1)
+			}
+			entry := strings.TrimSuffix(wrapper, "}") + tc.extra + "}"
+			settingsBytes := []byte("{\n  \"statusLine\": " + entry + "\n}\n")
+			if err := os.WriteFile(settings, settingsBytes, 0600); err != nil {
+				t.Fatal(err)
+			}
+			unchanged := func() {
+				t.Helper()
+				got, err := os.ReadFile(settings)
+				if err != nil || !bytes.Equal(got, settingsBytes) {
+					t.Fatalf("setup changed CLI settings to %s: %v", got, err)
+				}
+			}
+			if tc.outcome == "unchanged" {
+				for range 2 {
+					run(false, "unchanged", "")
+					unchanged()
+				}
+				record := readJSON(t, filepath.Join(state, "agy-statusline.json"))
+				if !equal(record["wrapper"], json.RawMessage(entry)) {
+					t.Fatalf("setup did not adopt live status line: %s", record["wrapper"])
+				}
+			}
+			if tc.outcome == "changed" {
+				run(false, "changed", "statusline_changed")
+				unchanged()
+			}
+			if tc.removal == "changed" {
+				run(true, "changed", "statusline_changed")
+				unchanged()
+			} else {
+				run(true, "restored", "")
+				if got := readJSON(t, settings)["statusLine"]; !equal(got, json.RawMessage(original)) {
+					t.Fatalf("removal restored %s, want %s", got, original)
+				}
+			}
+		})
+	}
+}
