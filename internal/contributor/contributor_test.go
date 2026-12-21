@@ -107,13 +107,14 @@ func TestPublicReviewCommentPrivacy(t *testing.T) {
 		text := read(t, "agents/skills/"+name+"/SKILL.md")
 		normalized := strings.Join(strings.Fields(text), " ")
 		for _, phrase := range []string{
+			"Keep skill lookup diagnostics private (WDR 003, Decision 3)",
 			"Public pull request and issue comments must omit",
 			"missing optional fact-file notices, default-fallback notes, “No attribution block” notices, and internal session IDs",
-			"Use only public peer names in enabled attribution",
+			"Use public peer names for agent names in enabled attribution",
 			"When `Attribution blocks` is `none` (the default), silently omit",
 		} {
 			if !strings.Contains(normalized, phrase) {
-				t.Errorf("%s lacks public review guidance %q", name, phrase)
+				t.Errorf("%s lacks WDR 003 Decision 3 public review guidance %q", name, phrase)
 			}
 		}
 	}

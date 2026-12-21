@@ -26,9 +26,10 @@ and the evidence, or finish. Do not swap during an unfinished fix or check. The 
 verifies that hash and the checkout state, then continues. Use the project's extra gates and checkpoint location when the facts declare
 them.
 
-Keep skill lookup diagnostics private. Public pull request and issue comments must omit missing
-optional fact-file notices, default-fallback notes, “No attribution block” notices, and internal
-session IDs. Use only public peer names in enabled attribution.
+Keep skill lookup diagnostics private (WDR 003, Decision 3). Public pull request and issue
+comments must omit missing optional fact-file notices, default-fallback notes, “No attribution
+block” notices, and internal session IDs. Use public peer names for agent names in enabled
+attribution.
 When `Attribution blocks` is `none` (the default), silently omit the `Written by:` line and the
 `koinon-review` block. When the project explicitly enables attribution, write one
 `Written by: NAME, FAMILY, MODEL-ID` line on the paired pull request and end each checkpoint

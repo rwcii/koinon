@@ -95,9 +95,10 @@ or comments they add or change.
 Record the verdict at the project's review checkpoint, bound to the full hash, in its declared
 verdict format. The reviewer records its own gate. Read back the status and the evidence link.
 
-Keep skill lookup diagnostics private. Public pull request and issue comments must omit missing
-optional fact-file notices, default-fallback notes, “No attribution block” notices, and internal
-session IDs. Use only public peer names in enabled attribution.
+Keep skill lookup diagnostics private (WDR 003, Decision 3). Public pull request and issue
+comments must omit missing optional fact-file notices, default-fallback notes, “No attribution
+block” notices, and internal session IDs. Use public peer names for agent names in enabled
+attribution.
 When `Attribution blocks` is `none` (the default), silently omit attribution. When the project
 explicitly enables it, end the verdict comment with the `koinon-review` block in
 [WDR 003](https://github.com/rwcii/koinon/blob/develop/docs/engineering/wdr/003-pairing-and-independent-review.md),
