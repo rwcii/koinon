@@ -916,8 +916,8 @@ Run `koinon doctor` to check saved Claude, Antigravity and Grok status lines aga
 settings files. For a missing hook, run the reported `koinon setup FAMILY` command with the
 same state directory and settings. If a settings symlink is managed elsewhere, restore the
 saved wrapper in the source that supplies the settings. For an edited wrapper, use the saved
-`wrapper` from the record named by `koinon doctor` to restore its fields before running setup again. In Grok's TOML file,
-restore only the saved fields of `[ui.status_line]`. For an originally disabled Antigravity
+`wrapper` from the record named by `koinon doctor` to restore its fields before running setup
+again. In Grok's TOML file, restore only the saved fields of `[ui.status_line]`. For an originally disabled Antigravity
 wrapper, follow the removal, enable and setup sequence above. The check itself leaves the
 settings and status-line records unchanged.
 

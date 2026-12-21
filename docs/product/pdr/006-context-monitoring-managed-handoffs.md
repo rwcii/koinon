@@ -196,6 +196,24 @@ until it is enabled again.
   fixed; reporting the gap immediately lets the maintainer decide whether to opt into the
   1M automatic compact window. Applies to Claude Code installations and observations.
 
+**Status-line findings in `koinon doctor` (#1102).**
+
+- **Status:** Approved and in force for the #1102 doctor check.
+- **Decided by:** Robert Capps, on Koinon's decision board.
+- **Date:** 2026-12-21 15:24:51 UTC.
+- **Context:** Issue [#1102](https://github.com/rwcii/koinon/issues/1102) asks doctor to report
+  configured status-line mismatches and recovery steps. The options were to make a finding
+  fail the command, as an effective-window shrink does, or to report it while preserving the
+  previous exit status, as the feedback-survey check does.
+- **Decision:** Robert Capps answered “Approved” to “Return `ok: false` and a nonzero exit
+  when doctor reports `statusline_changed` or `statusline_unverified`.” This applies to
+  configured Claude, Antigravity and Grok status lines in text and JSON modes. An absent or
+  declined record or a missing settings file is unconfigured for this check.
+- **Reason and scope:** An invalid configured hook can stop live context readings or cycle
+  evidence. The exit status lets scripts detect the same finding that doctor reports to the
+  user. The decision applies to doctor diagnostics. The check reads settings and status-line
+  records without changing them.
+
 **Per-model context handoff thresholds (#912).**
 
 - **Decided by:** Robert Capps (direction to set handoff levels by model); precedence, clear
@@ -1178,3 +1196,4 @@ Decision 6 is agents' design for a Grok `/new` that is erased before Enter (#999
 | 2026-12-20 | Decisions 1 and 2 record unheld managed handoffs, subagent refusal in both modes and the scope of requester retirement on pickup (#1093). |
 | 2026-12-20 | Decision 1 records the Sessions probe bounds, dashboard-only rollout cache and fallback native-dialog reads (#1089). |
 | 2026-12-21 | Decision 1 records Robert Capps’s approval of a distinct timeout refusal for unfinished bulk context-on checks (#1100). |
+| 2026-12-21 | Decision 1 records Robert Capps’s approval that configured status-line findings fail `koinon doctor` (#1102). |

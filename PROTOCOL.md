@@ -4195,12 +4195,12 @@ for another `config.toml` while one is set up reports `changed` (`statusline_oth
 missing Grok home is skipped (`grok_config_missing`).
 
 `koinon doctor --json` reports configured Claude, Antigravity and Grok status-line
-findings in `status_lines` (#1102). Each entry has `family`, `code`, `path` and `step`.
+findings in `status_lines` (#1102, PDR 006 Decision 1). Each entry has `family`, `code`, `path` and `step`.
 `statusline_changed` reports a wrapper that differs from the saved entry or a disabled Antigravity
 wrapper. `statusline_unverified` reports an active or pending record whose hook cannot be
-verified, such as a missing entry, a replacement command, unreadable settings or an unfinished setup. Doctor reads the
-settings path saved in the record, falling back to the family's configured path for an older
-record without a path. Doctor can read through a settings symlink to a regular file. A missing
+verified, such as a missing entry, a replacement command, unreadable settings or unfinished
+setup. Doctor reads the settings path saved in the record and uses the family's configured path
+for an older record without a path. Doctor can read through a settings symlink to a regular file. A missing
 file, absent record or declined record is skipped. Antigravity
 checks accept an omitted `enabled` field and boolean `true` equally. Legacy Grok records compare
 the fields they originally owned. Doctor leaves settings and records unchanged. Any finding sets
