@@ -184,9 +184,10 @@ func (s *Store) dashboardContextRows(ctx context.Context, sessions []Session, en
 		indices[i] = i
 	}
 	probeCtx, cancelProbes := context.WithTimeout(ctx, dashboardProbeBudget)
+	probe := contextCycleProbe
 	probed := dashboardReads(probeCtx, s.dashboardProbeSlots, indices, func(ctx context.Context, i int) (contextRow, bool) {
 		session := sessions[i]
-		return s.contextRowWithCycles(ctx, session, enables[Key{session.Family, session.ID}], now, page, false), true
+		return s.contextRowWithCycles(ctx, session, enables[Key{session.Family, session.ID}], now, page, probe), true
 	})
 	cancelProbes()
 
@@ -198,7 +199,7 @@ func (s *Store) dashboardContextRows(ctx context.Context, sessions []Session, en
 			continue
 		}
 		key := Key{session.Family, session.ID}
-		rows[i] = s.contextRowWithCycles(ctx, session, enables[key], now, page, true)
+		rows[i] = s.contextRowWithCycles(ctx, session, enables[key], now, page, nil)
 		if rows[i].Managed != nil && rows[i].Managed.State == cycleWaitingPrompt {
 			rows[i].DialogTimedOut = true
 			waiting = append(waiting, i)

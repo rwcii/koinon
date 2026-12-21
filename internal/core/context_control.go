@@ -104,10 +104,11 @@ func (s *Store) ContextShow(ctx context.Context, after string) ([]ContextFamilyP
 		indices[i] = i
 	}
 	probeCtx, cancelProbes := context.WithTimeout(ctx, dashboardProbeBudget)
+	probe := contextCycleProbe
 	probed := dashboardReads(probeCtx, s.dashboardProbeSlots, indices, func(ctx context.Context, i int) (contextRow, bool) {
 		session := sessions[i]
 		key := Key{session.Family, session.ID}
-		return s.contextRowWithCycles(ctx, session, enables[key], now, nil, false), true
+		return s.contextRowWithCycles(ctx, session, enables[key], now, nil, probe), true
 	})
 	cancelProbes()
 	if err := ctx.Err(); err != nil {
@@ -119,7 +120,7 @@ func (s *Store) ContextShow(ctx context.Context, after string) ([]ContextFamilyP
 		k := Key{session.Family, session.ID}
 		row, ok := probed[i]
 		if !ok {
-			row = s.contextRowWithCycles(ctx, session, enables[k], now, nil, true)
+			row = s.contextRowWithCycles(ctx, session, enables[k], now, nil, nil)
 		}
 		evidence := s.contextEvidence(k)
 		stale := false

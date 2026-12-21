@@ -306,7 +306,9 @@ until it is enabled again.
 - **Decided by:** Robert Capps, on Koinon's decision board.
 - **Date:** 2026-12-21 19:48:56 UTC.
 - **Context:** Serial session probes could exhaust the client timeout on busy hosts. The
-  recommendation was to replace the serial reads with bounded concurrent probes.
+  question was whether to authorize the local build and review of a fix before v0.13.16.
+  The option presented was to replace the serial reads with bounded concurrent probes and
+  add a regression test with many slow sessions.
 - **Decision:** Robert answered “Approved” to the local implementation and review plan,
   including “bound and parallelize per-session probes in `context show` with a multi-session
   slow-probe regression test.”
@@ -1215,4 +1217,4 @@ Decision 6 is agents' design for a Grok `/new` that is erased before Enter (#999
 | 2026-12-20 | Decision 1 records the Sessions probe bounds, dashboard-only rollout cache and fallback native-dialog reads (#1089). |
 | 2026-12-21 | Decision 1 records Robert Capps’s approval of a distinct timeout refusal for unfinished bulk context-on checks (#1100). |
 | 2026-12-21 | Decision 1 records Robert Capps’s approval that configured status-line findings fail `koinon doctor` (#1102). |
-| 2026-12-21 | Decision 1 records Robert Capps's approval of bounded concurrent context show probes and the agents' dialog fallback design (#1106). |
+| 2026-12-21 | Decision 1 records Robert Capps’s approval of bounded concurrent context show probes and the agents’ dialog fallback design (#1106). |
