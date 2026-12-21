@@ -9,6 +9,10 @@ into a dated release section when promoted to `main`.
   IDs out of public pull request comments and silently omit attribution when it is disabled
   (#1103, WDR 003 Decision 3).
 
+- `koinon context show` checks active sessions concurrently within a three-second budget per
+  page. Sessions with unfinished live checks remain in the output with `probe_timeout` and
+  can still show a waiting dialog through a separate bounded read (#1106, PDR 006 Decision 1).
+
 - `koinon doctor` now reports `statusline_changed` and `statusline_unverified` for
   configured Claude, Antigravity and Grok status lines. Text and JSON reports identify the
   affected family and give a recovery step. A finding makes the command exit nonzero.

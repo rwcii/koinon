@@ -86,7 +86,7 @@ func (s *Store) ContextShow(ctx context.Context, after string) ([]ContextFamilyP
 	if err != nil {
 		return nil, nil, "", err
 	}
-	views, next := []ContextSessionView{}, ""
+	sessions, next := make([]Session, 0, len(keys)), ""
 	for _, k := range keys {
 		session, err := scanSession(s.db.QueryRowContext(ctx, sessionQuery+` WHERE s.family=? AND s.id=?`, k.Family, k.ID), now)
 		if err != nil {
@@ -95,10 +95,33 @@ func (s *Store) ContextShow(ctx context.Context, after string) ([]ContextFamilyP
 		if len(keys) == contextShowPage {
 			next = session.Name
 		}
-		if session.State != "active" {
-			continue
+		if session.State == "active" {
+			sessions = append(sessions, session)
 		}
-		row := s.contextRowOf(session, enables[k], now)
+	}
+	indices := make([]int, len(sessions))
+	for i := range indices {
+		indices[i] = i
+	}
+	probeCtx, cancelProbes := context.WithTimeout(ctx, dashboardProbeBudget)
+	probe := contextCycleProbe
+	probed := dashboardReads(probeCtx, s.dashboardProbeSlots, indices, func(ctx context.Context, i int) (contextRow, bool) {
+		session := sessions[i]
+		key := Key{session.Family, session.ID}
+		return s.contextRowWithCycles(ctx, session, enables[key], now, nil, probe), true
+	})
+	cancelProbes()
+	if err := ctx.Err(); err != nil {
+		return nil, nil, "", err
+	}
+	views := make([]ContextSessionView, 0, len(sessions))
+	var waiting []int
+	for i, session := range sessions {
+		k := Key{session.Family, session.ID}
+		row, ok := probed[i]
+		if !ok {
+			row = s.contextRowWithCycles(ctx, session, enables[k], now, nil, nil)
+		}
 		evidence := s.contextEvidence(k)
 		stale := false
 		if evidence.Found {
@@ -127,8 +150,22 @@ func (s *Store) ContextShow(ctx context.Context, after string) ([]ContextFamilyP
 		if row.Managed != nil {
 			v.CycleID, v.CycleRevision, v.CycleState, v.Dialog = row.Managed.ID, row.Managed.Revision, row.Managed.State, row.Dialog
 			v.CycleReason = row.Managed.Reason
+			if !ok && v.CycleState == cycleWaitingPrompt {
+				waiting = append(waiting, i)
+			}
 		}
 		views = append(views, v)
+	}
+	if len(waiting) > 0 {
+		dialogCtx, cancelDialogs := context.WithTimeout(ctx, dashboardDialogBudget)
+		defer cancelDialogs()
+		dialogs := dashboardReads(dialogCtx, s.dashboardDialogSlots, waiting, func(ctx context.Context, i int) (CycleDialog, bool) {
+			dialog, err := s.CycleDialogOf(ctx, views[i].CycleID)
+			return dialog, err == nil && dialog.Digest != ""
+		})
+		for i, dialog := range dialogs {
+			views[i].Dialog = &dialog
+		}
 	}
 	return s.ContextPolicy(), views, next, nil
 }
