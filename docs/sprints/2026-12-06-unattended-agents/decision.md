@@ -195,15 +195,25 @@ does that work. PDR 005, Decision 5 records it in the chunk's pull request.
 - **Context:** Robert directed the team to “cut the release after #1106 + #1103 land.”
   After those fixes reached `develop` at `a8c990af8bf1e6782fc59c72907430cbbcf67139`,
   the choice was to prepare v0.13.16 with the five merged fixes or wait for more backlog work.
-- **Decision:** Robert approved the five-fix scope for v0.13.16: bounded bulk dashboard
-  probes (#1100), Antigravity status-line setup (#1101), status-line checks in
-  `koinon doctor` (#1102), bounded `koinon context show` probes (#1106), and public
-  pull request review comment privacy (#1103). The approved preparation calls for
-  `chore/release-v0.13.16` from that base, the dated changelog heading
-  `[0.13.16] - 2026-12-21`, release notes, a cold check, Option A preflight, and
-  independent reviews of the prepared head.
-- **Reason and scope:** The five fixes satisfy the requested context-monitoring,
-  status-line, and review improvements. Issues #1105, #1088, #1090, #1091, #1095 and
-  #1063 are deferred past v0.13.16. Verify the upgrade from published v0.13.15.
-  Both versions use schema 44. Release-prep publication, promotion, tagging, and
-  host upgrades require their own approvals (WDR 004, Decision 8).
+- **Decision:** Robert gave the verdict “Approved” on the recommendation “Confirm v0.13.16
+  release scope (#1100, #1101, #1102, #1106, #1103) and authorize local release-prep on
+  chore/release-v0.13.16 from develop a8c990af.” The recommendation specified:
+
+  > Have `codex-koinon` + `grok-koinon` prepare `chore/release-v0.13.16` from `a8c990af`
+  > (update `CHANGELOG.md` `[0.13.16] - 2026-12-21` and release notes, run cold-check +
+  > Option A preflight + exact-head reviews).
+
+  It also specified “Follow with separate cards for merging `chore/release-v0.13.16` into
+  `develop` and for promoting `develop -> main`, tagging `v0.13.16`, and upgrading hosts
+  (PDR 005 Decision 3).”
+- **Reason and scope:** The five fixes cover bounded bulk dashboard probes (#1100),
+  Antigravity status-line setup (#1101), status-line checks in `koinon doctor` (#1102),
+  bounded `koinon context show` probes (#1106), and public pull request review comment
+  privacy (#1103). The scope context states, “Non-release backlog (#1105 acceptance test
+  suite, #1088, #1090, #1091, #1095, #1063) stays deferred past v0.13.16.”
+- **Preparation evidence:** In this work, Option A refers to the preflight runner's
+  security, code, standards, refusal, and wording checks
+  ([preflight skill](../../../agents/skills/preflight/SKILL.md)).
+  The native Go upgrade fixture starts from published v0.13.15. Both versions use schema 44.
+  Promotion follows WDR 004, Decision 8.
+- **Status:** In force.
