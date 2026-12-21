@@ -268,9 +268,16 @@ until it is enabled again.
   dashboard write timeout. When checks moved to a shared deadline, an unfinished check could
   be reported as an unavailable cycle. The options were to keep that refusal or report that
   the check did not finish.
-- **Decision:** Bulk `context-on` uses `context_probe_timeout` for a fresh check that cannot
-  obtain a slot or finish within three seconds. The signed partial result names the refused
-  session and tells the maintainer to retry it. The per-session audit records the same code.
+- **Decision:** Robert answered “Approved” to this recommendation:
+
+  > Use a distinct dashboard bulk context-on refusal code `context_probe_timeout` when a live
+  > probe does not finish or cannot get a slot before the three-second probe deadline. Tell
+  > the maintainer the check did not complete and to retry the refused selection. Keep actual
+  > completed unavailable probes under `context_cycle_unavailable`. Preserve existing
+  > validation precedence, selection order, signed partial notices and per-session audit.
+
+  The signed partial result names the refused session and the per-session audit records
+  `context_probe_timeout`.
 - **Reason and scope:** An unfinished check leaves availability unknown. A completed check
   that finds no available cycle still gives `context_cycle_unavailable`. Existing refusal
   precedence and selection order apply. This decision covers the modifying bulk action.
@@ -430,6 +437,7 @@ record ties a reading to a closed turn with its model and window (#571).
 | Raise the server write timeout | Give serial Sessions probes longer to finish | Leaves repeated directory scans and serial waits on the request path (#1089) |
 | Disable Enable on a timed-out row | Treat an unavailable display probe as an unavailable cycle | The Enable action can run its own current checks (#1089) |
 | Mark a timed-out row verified | Reuse the stored cycle view as proof of current availability | Stored cycle state provides no current adapter evidence (#1089) |
+| Report an unfinished bulk context-on check as an unavailable cycle | Return `context_cycle_unavailable` when the bulk probe stops at its deadline | An unfinished probe leaves availability unknown. A distinct refusal tells the maintainer which selection to retry (#1100) |
 
 ### Rationale
 
@@ -1168,3 +1176,4 @@ Decision 6 is agents' design for a Grok `/new` that is erased before Enter (#999
 | 2026-12-10 | Decision 6: an ended cycle erases typed text only when a session notice names the session it was typed into; a missing notice leaves the draft, and a capture after the wait is not a receipt (#999, agents' design) |
 | 2026-12-20 | Decisions 1 and 2 record unheld managed handoffs, subagent refusal in both modes and the scope of requester retirement on pickup (#1093). |
 | 2026-12-20 | Decision 1 records the Sessions probe bounds, dashboard-only rollout cache and fallback native-dialog reads (#1089). |
+| 2026-12-21 | Decision 1 records Robert Capps’s approval of a distinct timeout refusal for unfinished bulk context-on checks (#1100). |
