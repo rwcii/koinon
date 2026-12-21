@@ -505,7 +505,8 @@ terminal-input rules still apply.
   accepts any moved session revision when the 64-hex fence over address, host, and pane still
   matches (which checks those fields rather than proving the change was a plain renewal),
   while still requiring the Enable revision itself to match
-  (`internal/core/context_policy.go:505-514`, `internal/core/dashboard_actions.go`) and
+  (`Store.setContextEnable` in `internal/core/context_policy.go`, called from
+  `internal/core/dashboard_actions.go`) and
   refusing `revision_changed` when address, host, or pane changed. Bulk action partial-refusal
   notices are authenticated with a length-prefixed signature under a refusal-only key so
   arbitrary query strings cannot forge a refusal banner.
