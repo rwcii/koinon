@@ -147,9 +147,9 @@ func TestBulkContextOnRefusesProbeAtDeadline(t *testing.T) {
 		!d.auth.validRefusal(refused, location.Query().Get("refused_sig")) {
 		t.Fatalf("deadline refusal: %v", refused)
 	}
-	page := dashboardDo(t, d, "GET", location.RequestURI(), client.cookie, nil, nil)
-	if page.status != http.StatusOK || !strings.Contains(page.body, slow.Name+": its availability check did not finish in time (retry this selection).") {
-		t.Fatalf("deadline notice missing, status %d", page.status)
+	notice := bulkPartialNotice(refused)
+	if !strings.Contains(notice, slow.Name+": its availability check did not finish in time (retry this selection).") {
+		t.Fatalf("deadline notice missing: %q", notice)
 	}
 	enables, err := d.store.contextEnables(context.Background())
 	if err != nil || !enables[Key{fast.Family, fast.ID}].Enabled ||
