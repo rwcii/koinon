@@ -456,6 +456,7 @@ record ties a reading to a closed turn with its model and window (#571).
 | Disable Enable on a timed-out row | Treat an unavailable display probe as an unavailable cycle | The Enable action can run its own current checks (#1089) |
 | Mark a timed-out row verified | Reuse the stored cycle view as proof of current availability | Stored cycle state provides no current adapter evidence (#1089) |
 | Report an unfinished bulk context-on check as an unavailable cycle | Return `context_cycle_unavailable` when the bulk probe stops at its deadline | An unfinished probe leaves availability unknown. A distinct refusal tells the maintainer which selection to retry (#1100) |
+| Keep the previous doctor exit status | Report the status-line finding while keeping the exit status, as the feedback-survey check does | A configured hook can stop live context readings or cycle evidence. A nonzero exit lets scripts detect the finding (#1102) |
 
 ### Rationale
 
