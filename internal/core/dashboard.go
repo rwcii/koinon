@@ -510,10 +510,10 @@ type contextRow struct {
 // contextRowOf selects a session's trigger state from the stored policy and evidence. It
 // writes nothing and marks no latch.
 func (s *Store) contextRowOf(session Session, enable ContextEnable, now int64) contextRow {
-	return s.contextRowWithCycles(context.Background(), session, enable, now, nil, false)
+	return s.contextRowWithCycles(context.Background(), session, enable, now, nil, contextCycleProbe)
 }
 
-func (s *Store) contextRowWithCycles(ctx context.Context, session Session, enable ContextEnable, now int64, page *dashboardCycles, probeTimedOut bool) contextRow {
+func (s *Store) contextRowWithCycles(ctx context.Context, session Session, enable ContextEnable, now int64, page *dashboardCycles, probeSession func(*Store, context.Context, Key) CycleProbe) contextRow {
 	k := Key{session.Family, session.ID}
 	policy, thresholdSource, observedModel := s.sessionContextPolicyWithSource(k, enable, now)
 	evidence := s.contextEvidence(k)
@@ -523,9 +523,10 @@ func (s *Store) contextRowWithCycles(ctx context.Context, session Session, enabl
 	s.observed.mu.Lock()
 	latched := s.latches.latched(k, evidence, policy.Threshold)
 	s.observed.mu.Unlock()
+	probeTimedOut := probeSession == nil
 	probe := CycleProbe{Reason: "probe_timeout"}
 	if !probeTimedOut {
-		probe = contextCycleProbe(s, withDashboardCycles(ctx, page), k)
+		probe = probeSession(s, withDashboardCycles(ctx, page), k)
 	}
 	available := probe.Reason == ""
 	var conflict, awaiting bool

@@ -253,6 +253,9 @@ func printContext(out io.Writer, reply contextShow) error {
 		case s.Eligible:
 			state = "threshold reached"
 		}
+		if s.CycleState != "" && s.Unavailable == "probe_timeout" {
+			state += " (probe_timeout)"
+		}
 		_, err := fmt.Fprintf(out, "%-32s %-11s %-8s %-15s %s\n", s.Peer, s.Family, enabled,
 			fmt.Sprintf("%d%% (%s)", s.Threshold, s.ThresholdSource), state)
 		if err != nil {
