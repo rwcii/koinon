@@ -4198,9 +4198,10 @@ missing Grok home is skipped (`grok_config_missing`).
 findings in `status_lines` (#1102). Each entry has `family`, `code`, `path` and `step`.
 `statusline_changed` reports a wrapper that differs from the saved entry or a disabled Antigravity
 wrapper. `statusline_unverified` reports an active or pending record whose hook cannot be
-verified, such as a missing entry, unreadable settings or an unfinished setup. Doctor reads the
+verified, such as a missing entry, a replacement command, unreadable settings or an unfinished setup. Doctor reads the
 settings path saved in the record, falling back to the family's configured path for an older
-record without a path. A missing file, absent record or declined record is skipped. Antigravity
+record without a path. Doctor can read through a settings symlink to a regular file. A missing
+file, absent record or declined record is skipped. Antigravity
 checks accept an omitted `enabled` field and boolean `true` equally. Legacy Grok records compare
 the fields they originally owned. Doctor leaves settings and records unchanged. Any finding sets
 `ok` to false and produces a nonzero exit in text and JSON modes. The JSON field is omitted

@@ -261,14 +261,16 @@ func TestDoctorStatusLineFindings(t *testing.T) {
 	tests := []statusLineCase{
 		{"Claude match", "claude", "enabled", `{"type":"command","command":"koinon hook claude-status"}`, `{"statusLine":{"type":"command","command":"koinon hook claude-status"}}`, "", ""},
 		{"Claude missing hook", "claude", "enabled", `{"type":"command","command":"koinon hook claude-status"}`, `{}`, "statusline_unverified", "run koinon setup claude"},
-		{"Claude edited", "claude", "enabled", `{"type":"command","command":"koinon hook claude-status"}`, `{"statusLine":{"type":"command","command":"custom"}}`, "statusline_changed", "restore the status-line wrapper"},
+		{"Claude replacement command", "claude", "enabled", `{"type":"command","command":"koinon hook claude-status"}`, `{"statusLine":{"type":"command","command":"custom"}}`, "statusline_unverified", "run koinon setup claude"},
+		{"Claude edited wrapper", "claude", "enabled", `{"type":"command","command":"koinon hook claude-status"}`, `{"statusLine":{"type":"command","command":"koinon hook claude-status --command custom"}}`, "statusline_changed", "restore the status-line wrapper"},
 		{"Agy true marker", "agy", "enabled", `{"type":"command","command":"koinon hook agy-status"}`, `{"statusLine":{"type":"command","command":"koinon hook agy-status","enabled":true}}`, "", ""},
 		{"Agy disabled live", "agy", "enabled", `{"type":"command","command":"koinon hook agy-status"}`, `{"statusLine":{"type":"command","command":"koinon hook agy-status","enabled":false}}`, "statusline_changed", "restore the status-line wrapper"},
 		{"Agy recorded disabled", "agy", "enabled", `{"type":"command","command":"koinon hook agy-status","enabled":false}`, `{"statusLine":{"type":"command","command":"koinon hook agy-status","enabled":false}}`, "statusline_changed", "set the restored statusLine.enabled to true"},
-		{"Agy malformed settings", "agy", "enabled", `{"type":"command","command":"koinon hook agy-status"}`, `{"statusLine":`, "statusline_unverified", "readable, valid regular settings file"},
+		{"Agy malformed settings", "agy", "enabled", `{"type":"command","command":"koinon hook agy-status"}`, `{"statusLine":`, "statusline_unverified", "correct the JSON"},
 		{"Grok match", "grok", "enabled", `{"type":"command","command":"koinon hook grok-status","refresh_interval":30}`, "[ui.status_line]\ntype = 'command'\ncommand = 'koinon hook grok-status'\nrefresh_interval = 30\n", "", ""},
 		{"Grok legacy match", "grok", "enabled", `{"type":"command","command":"koinon hook grok-status"}`, "[ui.status_line]\ntype = 'command'\ncommand = 'koinon hook grok-status'\nrefresh_interval = 9\n", "", ""},
 		{"Grok edited interval", "grok", "enabled", `{"type":"command","command":"koinon hook grok-status","refresh_interval":30}`, "[ui.status_line]\ntype = 'command'\ncommand = 'koinon hook grok-status'\nrefresh_interval = 15\n", "statusline_changed", "restore the status-line wrapper"},
+		{"Grok unusual shape", "grok", "enabled", `{"type":"command","command":"koinon hook grok-status","refresh_interval":30}`, "[ui]\nstatus_line = 'custom'\n", "statusline_unverified", "plain [ui.status_line] table"},
 		{"Grok absent file", "grok", "enabled", `{"type":"command","command":"koinon hook grok-status","refresh_interval":30}`, "", "", ""},
 		{"Grok declined", "grok", "declined", "null", "[ui.status_line]\ncommand = 'custom'\n", "", ""},
 		{"Agy absent record", "agy", "", "", `{"statusLine":{"type":"command","command":"custom"}}`, "", ""},
@@ -352,6 +354,57 @@ func TestDoctorStatusLineFindings(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("managed settings symlink", func(t *testing.T) {
+		settings := filepath.Join(root, ".gemini", "antigravity-cli", "settings.json")
+		source := filepath.Join(root, "managed-settings.json")
+		if err := os.MkdirAll(filepath.Dir(settings), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		writeSource := func(data string) {
+			t.Helper()
+			if err := os.WriteFile(source, []byte(data), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		writeSource(`{}`)
+		if _, err := setup.AgyStatusLine("/opt/koinon", state, source, false); err != nil {
+			t.Fatal(err)
+		}
+		record := filepath.Join(state, "agy-statusline.json")
+		recordBytes, err := os.ReadFile(record)
+		if err != nil {
+			t.Fatal(err)
+		}
+		recordBytes = bytes.ReplaceAll(recordBytes, []byte(source), []byte(settings))
+		if err := os.WriteFile(record, recordBytes, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(source, settings); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			for _, path := range []string{settings, source, record} {
+				if err := os.Remove(path); err != nil {
+					t.Error(err)
+				}
+			}
+		})
+
+		var out bytes.Buffer
+		if err := doctorCommand(context.Background(), args, &out); err != nil {
+			t.Fatalf("doctor with linked settings: %v, output = %s", err, &out)
+		}
+		writeSource(`{}`)
+		out.Reset()
+		if err := doctorCommand(context.Background(), args, &out); !errors.Is(err, errDoctorNotOK) ||
+			!strings.Contains(out.String(), "in the source that provides") {
+			t.Fatalf("doctor with changed linked settings: %v, output = %s", err, &out)
+		}
+		if target, err := os.Readlink(settings); err != nil || target != source {
+			t.Fatalf("doctor changed the settings symlink: target %q, error %v", target, err)
+		}
+	})
 
 	t.Run("Agy recovery", func(t *testing.T) {
 		settings := filepath.Join(root, ".gemini", "antigravity-cli", "settings.json")
