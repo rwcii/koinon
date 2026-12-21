@@ -118,7 +118,6 @@ func (l statusLine) doctorFinding(family string) (StatusLineFinding, bool) {
 	return finding, true
 }
 
-// readStatusLineSettings reads a bounded regular file through the CLI's settings path.
 func readStatusLineSettings(path string) ([]byte, error) {
 	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
