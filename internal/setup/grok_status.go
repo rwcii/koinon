@@ -97,6 +97,10 @@ func (g grokStatusFile) read() (grokConfig, error) {
 	if raw == nil || err != nil {
 		return grokConfig{raw: raw, value: map[string]any{}}, err
 	}
+	return g.parse(raw)
+}
+
+func (g grokStatusFile) parse(raw []byte) (grokConfig, error) {
 	value, err := decodeTOML(raw)
 	if err != nil {
 		return grokConfig{}, SettingsError{"settings_invalid", "the Grok configuration is not valid TOML; not changed", g.settings}

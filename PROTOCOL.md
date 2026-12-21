@@ -4194,6 +4194,19 @@ Koinon binary and after a removal that kept it, with the Claude Code rule. Setup
 for another `config.toml` while one is set up reports `changed` (`statusline_other_file`). A
 missing Grok home is skipped (`grok_config_missing`).
 
+`koinon doctor --json` reports configured Claude, Antigravity and Grok status-line
+findings in `status_lines` (#1102, PDR 006 Decision 1). Each entry has `family`, `code`, `path` and `step`.
+`statusline_changed` reports a wrapper that differs from the saved entry or a disabled Antigravity
+wrapper. `statusline_unverified` reports an active or pending record whose hook cannot be
+verified, such as a missing entry, a replacement command, unreadable settings or unfinished
+setup. Doctor reads the settings path saved in the record and uses the family's configured path
+for an older record without a path. Doctor can read through a settings symlink to a regular file. A missing
+file, absent record or declined record is skipped. Antigravity
+checks accept an omitted `enabled` field and boolean `true` equally. Legacy Grok records compare
+the fields they originally owned. Doctor leaves settings and records unchanged. Any finding sets
+`ok` to false and produces a nonzero exit in text and JSON modes. The JSON field is omitted
+when there are no findings.
+
 `koinon setup FAMILY` also reports, in `permissions`, the family's recommended permission
 rules of docs/PERMISSIONS.md: `family`, `settings_file`, `outcome` and, by outcome, `missing`,
 `added`, `different`, `reason` or `note`. `outcome` is `present`, `missing`, `added`,

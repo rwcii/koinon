@@ -5,6 +5,11 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- `koinon doctor` now reports `statusline_changed` and `statusline_unverified` for
+  configured Claude, Antigravity and Grok status lines. Text and JSON reports identify the
+  affected family and give a recovery step. A finding makes the command exit nonzero.
+  The check skips unconfigured status lines and leaves settings unchanged (#1102).
+
 - Antigravity setup and managed context checks accept an explicit `enabled: true` on the
   recorded Koinon status line. Setup preserves that entry, and removal can restore the
   saved original. If setup recorded a disabled status line, the managed context check

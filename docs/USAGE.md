@@ -1113,8 +1113,13 @@ cycle summary), run `koinon cycle-orient --as FAMILY:ID` or call MCP `context_cy
   or `error` in text; in `--json`, the `surveys` array holds `family`, `state` as `opt_out_set`,
   `opt_out_needed`, `no_opt_out`, or `error`, optional `path`, and `detail`). A missing opt-out
   does not fail the check (#1011).
-  It exits non-zero when the daemon is down, Claude settings cannot be read, or a context window
-  has shrunk:
+  It also checks the saved Claude, Antigravity and Grok status-line wrappers against their
+  CLI settings (#1102, PDR 006 Decision 1). A finding names the family, settings path, code and
+  recovery step. The check reads settings and status-line records without changing them. A missing settings file,
+  absent record or declined record is treated as unconfigured for this check. In `--json`,
+  findings appear in `status_lines` with `family`, `code`, `path` and `step`.
+  Doctor exits nonzero when it reports a status-line finding, when the daemon is down, when
+  Claude settings cannot be read, or when a context window has shrunk:
 
   ```sh
   koinon doctor [--json] [--state-dir DIR] [--address 127.0.0.1:PORT] [--claude-config DIR]
