@@ -5,6 +5,10 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- The peer-review, source-review and pair skills keep lookup diagnostics and internal session
+  IDs out of public pull request comments and silently omit attribution when it is disabled
+  (#1103, WDR 003 Decision 3).
+
 - `koinon context show` checks active sessions concurrently within a three-second budget per
   page. Sessions with unfinished live checks remain in the output with `probe_timeout` and
   can still show a waiting dialog through a separate bounded read (#1106, PDR 006 Decision 1).
