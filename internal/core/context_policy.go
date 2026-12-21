@@ -454,14 +454,22 @@ func (s *Store) SetContextEnableOfShown(ctx context.Context, k Key, sessionRevis
 	return s.setContextEnableOfShown(ctx, k, sessionRevision, ifRevision, enabled, shownFence, nil)
 }
 
-func (s *Store) setContextEnableOfShown(ctx context.Context, k Key, sessionRevision, ifRevision int64, enabled bool, shownFence string, bulkProbe *CycleProbe) (ContextEnable, error) {
+// A bulk result can be incomplete even when the underlying adapter would report availability.
+type bulkContextProbe struct {
+	result   CycleProbe
+	complete bool
+}
+
+const contextProbeTimeout = "context_probe_timeout"
+
+func (s *Store) setContextEnableOfShown(ctx context.Context, k Key, sessionRevision, ifRevision int64, enabled bool, shownFence string, bulkProbe *bulkContextProbe) (ContextEnable, error) {
 	if !validKey(k.Family, k.ID) || k.Family == "maintainer" {
 		return ContextEnable{}, ErrInvalid
 	}
 	return s.setContextEnable(ctx, func(querier) (Key, error) { return k, nil }, sessionRevision, ifRevision, enabled, shownFence, bulkProbe)
 }
 
-func (s *Store) setContextEnable(ctx context.Context, resolve func(querier) (Key, error), sessionRevision, ifRevision int64, enabled bool, shownFence string, bulkProbe *CycleProbe) (ContextEnable, error) {
+func (s *Store) setContextEnable(ctx context.Context, resolve func(querier) (Key, error), sessionRevision, ifRevision int64, enabled bool, shownFence string, bulkProbe *bulkContextProbe) (ContextEnable, error) {
 	if sessionRevision < 1 || ifRevision < 0 {
 		return ContextEnable{}, ErrInvalid
 	}
@@ -471,7 +479,7 @@ func (s *Store) setContextEnable(ctx context.Context, resolve func(querier) (Key
 	var probe CycleProbe
 	if enabled {
 		if bulkProbe != nil {
-			probe = *bulkProbe
+			probe = bulkProbe.result
 		} else if k, err := resolve(s.db); err == nil {
 			probe = contextCycleProbe(s, ctx, k)
 		}
@@ -531,6 +539,9 @@ func (s *Store) setContextEnable(ctx context.Context, resolve func(querier) (Key
 			return current, err
 		} else if pending != nil {
 			return current, ErrCycleCarryPending
+		}
+		if bulkProbe != nil && !bulkProbe.complete {
+			return current, Refusal{contextProbeTimeout, "the availability check did not finish in time"}
 		}
 		if probe.Reason != "" || probe.Entry == "" {
 			return current, ErrContextCycleUnavailable

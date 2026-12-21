@@ -259,6 +259,22 @@ until it is enabled again.
   follow-up described above. The old branch's fix-loop release was specific to that branch.
   The TTLs, worker counts, slot limits and display wording are implementation choices.
 
+**Bulk context-on availability deadline ([#1100](https://github.com/rwcii/koinon/issues/1100)).**
+
+- **Status:** In force.
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-21 04:11:31 UTC.
+- **Context:** Checking selected sessions' cycle availability in sequence could exhaust the
+  dashboard write timeout. When checks moved to a shared deadline, an unfinished check could
+  be reported as an unavailable cycle. The options were to keep that refusal or report that
+  the check did not finish.
+- **Decision:** Bulk `context-on` uses `context_probe_timeout` for a fresh check that cannot
+  obtain a slot or finish within three seconds. The signed partial result names the refused
+  session and tells the maintainer to retry it. The per-session audit records the same code.
+- **Reason and scope:** An unfinished check leaves availability unknown. A completed check
+  that finds no available cycle still gives `context_cycle_unavailable`. Existing refusal
+  precedence and selection order apply. This decision covers the modifying bulk action.
+
 **Managed cycles without a held participant ([#1093](https://github.com/rwcii/koinon/issues/1093)).**
 
 - **Status:** In force.

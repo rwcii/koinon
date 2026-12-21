@@ -111,15 +111,20 @@ func TestBulkContextOnRefusesProbeAtDeadline(t *testing.T) {
 	client := newActionClient(t, d, root)
 	fast := join(t, d.store, "agy", "synthetic-fast", "")
 	slow := join(t, d.store, "agy", "synthetic-slow", "")
+	stale := join(t, d.store, "agy", "synthetic-stale", "")
 	form := url.Values{"action": {"context-on"}, "csrf": {client.csrf}}
-	for _, x := range []Session{fast, slow} {
-		form.Add("s", x.Family+":"+x.ID+":"+strconv.FormatInt(x.Revision, 10))
+	for _, x := range []Session{fast, slow, stale} {
+		revision := x.Revision
+		if x.ID == stale.ID {
+			revision++
+		}
+		form.Add("s", x.Family+":"+x.ID+":"+strconv.FormatInt(revision, 10))
 		form.Set("enable:"+x.Family+":"+x.ID, "0")
 	}
 	prior := contextCycleProbe
 	t.Cleanup(func() { contextCycleProbe = prior })
 	contextCycleProbe = func(_ *Store, ctx context.Context, k Key) CycleProbe {
-		if k.ID == slow.ID {
+		if k.ID != fast.ID {
 			select {
 			case <-ctx.Done():
 			case <-time.After(10 * time.Second):
@@ -138,16 +143,21 @@ func TestBulkContextOnRefusesProbeAtDeadline(t *testing.T) {
 		t.Fatalf("bulk result: %d %q %v", res.status, res.header.Get("Location"), err)
 	}
 	refused := location.Query()["refused"]
-	if !slices.Equal(refused, []string{slow.Name + "=context_cycle_unavailable"}) ||
+	if !slices.Equal(refused, []string{slow.Name + "=context_probe_timeout", stale.Name + "=revision_changed"}) ||
 		!d.auth.validRefusal(refused, location.Query().Get("refused_sig")) {
 		t.Fatalf("deadline refusal: %v", refused)
 	}
+	page := dashboardDo(t, d, "GET", location.RequestURI(), client.cookie, nil, nil)
+	if page.status != http.StatusOK || !strings.Contains(page.body, slow.Name+": its availability check did not finish in time (retry this selection).") {
+		t.Fatalf("deadline notice missing, status %d", page.status)
+	}
 	enables, err := d.store.contextEnables(context.Background())
-	if err != nil || !enables[Key{fast.Family, fast.ID}].Enabled || enables[Key{slow.Family, slow.ID}].Enabled {
+	if err != nil || !enables[Key{fast.Family, fast.ID}].Enabled ||
+		enables[Key{slow.Family, slow.ID}].Enabled || enables[Key{stale.Family, stale.ID}].Enabled {
 		t.Fatalf("enables after deadline: %+v %v", enables, err)
 	}
 	records := auditAll(t, d.store)
-	if row := records[0]; row.Action != "context-enable" || row.Result != "refused" || row.Reason != "context_cycle_unavailable" ||
+	if row := records[1]; row.Action != "context-enable" || row.Result != "refused" || row.Reason != "context_probe_timeout" ||
 		row.Target != slow.Family+":"+slow.ID+" by dashboard" {
 		t.Fatalf("deadline audit: %+v", row)
 	}

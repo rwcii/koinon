@@ -136,8 +136,6 @@ var noticeText = map[string]string{
 
 var noticeCode = regexp.MustCompile(`^[a-z_]{1,40}$`)
 
-// notice is the text of a notice code. A fixed refusal code without its own text is
-// shown as the code itself; anything else shows nothing.
 type dashboardBulkSelection struct {
 	key              Key
 	revision, enable int64
@@ -172,6 +170,8 @@ func parseDashboardBulkSelection(value string, form url.Values, contextEnable bo
 	return row
 }
 
+// notice is the text of a notice code. A fixed refusal code without its own text is
+// shown as the code itself; anything else shows nothing.
 func notice(code string) string {
 	if text, ok := noticeText[code]; ok {
 		return text
@@ -191,6 +191,8 @@ func bulkRefusalReason(code string) string {
 		return "the Enable changed since the page was loaded"
 	case "context_cycle_unavailable":
 		return "its cycle is unavailable"
+	case contextProbeTimeout:
+		return "its availability check did not finish in time (retry this selection)"
 	case "session_not_active":
 		return "the session is not active"
 	case "maintainer_session":
@@ -597,9 +599,9 @@ func (d *Daemon) dashboardActions(mux *http.ServeMux, authed func(int64, func(ht
 			switch {
 			case err != nil:
 			case action == "context-on":
-				// A missing probe is unavailable. The transaction still checks the shown
-				// revisions and fence, in the same order as for a completed probe.
-				probe := probes[i]
+				// The store checks the shown revisions and fence before the probe result.
+				result, complete := probes[i]
+				probe := bulkContextProbe{result: result, complete: complete}
 				_, err = d.store.setContextEnableOfShown(ctx, k, row.revision, row.enable, true, row.fence, &probe)
 			case action == "context-off":
 				_, err = d.store.SetContextEnableOfShown(ctx, k, row.revision, row.enable, false, row.fence)
