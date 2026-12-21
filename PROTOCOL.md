@@ -665,10 +665,12 @@ The Sessions page shares a three-second row-probe budget across eight workers, w
 keeps hits for 15 seconds and misses for five seconds, checks a hit still exists, and stores
 no ambiguous result as a verified path. Enable, admission and cycle execution resolve the
 rollout directly. A deadline or full probe pool leaves the stored row visible with
-`probe_timeout`. Enable still runs its own checks, and a live Claude subagent count is
-omitted in favor of “unknown.” For a timed-out row at `waiting_prompt`, the page attempts
-the native dialog separately, with a one-second budget and at most eight concurrent fallback
-reads across requests. A missed deadline or slot shows a reload hint. Completed probe rows
+`probe_timeout` and the live Claude subagent count unknown. Single-session Enable runs a
+fresh availability check. Bulk `context-on` runs fresh checks across up to eight workers
+within a shared three-second budget, using the same 16 live probe slots as the Sessions
+page (#1100). Both actions probe independently of the Sessions page. For a timed-out row at
+`waiting_prompt`, the page attempts the native dialog separately, with a one-second budget
+and at most eight concurrent fallback reads across requests. A missed deadline or slot shows a reload hint. Completed probe rows
 keep their inline dialog reads. Choosing an option still needs the current cycle revision
 and dialog digest.
 
@@ -3816,8 +3818,11 @@ from elsewhere. Peer message bodies appear here, escaped, and nowhere else outsi
     sends `enable:family:id` with the Enable revision and `fence:family:id` with the optional
     session fence. The selected key binds the change. Each session gets its own
     `context-enable` audit record. A changed Enable is `context_enable_changed`, an
-    unavailable cycle is `context_cycle_unavailable`, a successor awaiting carry is `cycle_carry_pending` (#926), and a missing or malformed Enable
-    revision or malformed fence is `invalid_request` for that session only.
+    unavailable cycle is `context_cycle_unavailable`, and a successor awaiting carry is
+    `cycle_carry_pending` (#926). A missing or malformed Enable revision or malformed fence
+    is `invalid_request` for that session only. For `context-on`, a check that does not
+    finish within the shared probe budget is `context_probe_timeout` for that session (#1100).
+    Session, revision and fence checks still apply before any probe refusal.
   - `release` (`repository`, `work_id`, `revision`, `generation`, `consumer`): the work release
     of the claim's owner, with the checkpoint `Released by the maintainer from the dashboard`;
     the work event names family and name `maintainer`. Stale values get the work refusal codes.
