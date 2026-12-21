@@ -582,6 +582,8 @@ type agyStatusLineRecord struct {
 // agyStatusLineStep names the command that sets the status line up.
 const agyStatusLineStep = "run koinon setup agy to set up the agy status line"
 
+const agyDisabledStatusLineStep = "restore the recorded Antigravity status line if edited, run koinon setup agy --remove-status-line, set statusLine.enabled to true, then run koinon setup agy"
+
 // AgyStatusLineMatches compares enabled Antigravity status-line entries, treating an omitted marker as true.
 func AgyStatusLineMatches(entry, wrapper json.RawMessage) bool {
 	normalized := func(raw json.RawMessage) map[string]any {
@@ -621,11 +623,19 @@ func agyStatusLine(t CycleTarget, home string) CycleProbe {
 		return unverified
 	}
 	var command struct {
-		Type    string `json:"type"`
-		Command string `json:"command"`
+		Type    string          `json:"type"`
+		Command string          `json:"command"`
+		Enabled json.RawMessage `json:"enabled"`
 	}
-	if !AgyStatusLineMatches(members["statusLine"], record.Wrapper) || json.Unmarshal(record.Wrapper, &command) != nil ||
+	if json.Unmarshal(record.Wrapper, &command) != nil ||
 		command.Type != "command" || !strings.Contains(command.Command, " hook agy-status") {
+		return unverified
+	}
+	if len(command.Enabled) != 0 && string(command.Enabled) != "true" {
+		unverified.Step = agyDisabledStatusLineStep
+		return unverified
+	}
+	if !AgyStatusLineMatches(members["statusLine"], record.Wrapper) {
 		return unverified
 	}
 	return CycleProbe{}

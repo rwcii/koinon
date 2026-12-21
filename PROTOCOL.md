@@ -1125,6 +1125,10 @@ line (`statusline_unverified`, with the setup step); and the effective pickup en
 `statusLine` entry of the host's `~/.gemini/antigravity-cli/settings.json` must match the enabled
 entry that `agy-statusline.json` records and run `hook agy-status`. The check treats an absent
 `enabled` field as equivalent to `enabled: true` and requires all other fields to match.
+An explicitly disabled wrapper cannot prove the active hook required for context cycles
+(#1101), even when it matches the saved wrapper. The probe reports `statusline_unverified`
+and gives the removal and setup steps for a recorded disabled wrapper. Setup preserves the
+disabled setting until the user enables the original entry and runs setup again.
 
 Antigravity lists
 `~/.gemini/config/skills/koinon-pickup/SKILL.md` as `/koinon-pickup` unless the session's

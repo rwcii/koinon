@@ -877,3 +877,24 @@ func TestAgyStatusLineAcceptsExplicitEnabledMarker(t *testing.T) {
 		})
 	}
 }
+
+func TestAgyStatusLineReportsRecoveryForRecordedDisabledWrapper(t *testing.T) {
+	a := newAgyTerminal(t)
+	a.statusLine(t, true)
+	settings := filepath.Join(a.home, ".gemini", "antigravity-cli", "settings.json")
+	wrapper := json.RawMessage(`{"type":"command","command":"'/opt/koinon' hook agy-status","enabled":false}`)
+	data, err := json.Marshal(agyStatusLineRecord{State: "enabled", SettingsFile: settings, Wrapper: wrapper})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(a.state, "agy-statusline.json"), data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(settings, []byte(`{"statusLine":`+string(wrapper)+`}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got := agyStatusLine(a.target(), a.home)
+	if got.Reason != "statusline_unverified" || got.Step != agyDisabledStatusLineStep {
+		t.Fatalf("status line probe = %+v, want disabled status line recovery", got)
+	}
+}

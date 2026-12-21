@@ -903,8 +903,11 @@ and no type (Antigravity CLI keeps `{"type": "", "command": "", "enabled": true}
 that the entry has is kept. When the CLI adds only `enabled: true` to the wrapper, setup keeps
 the marker and updates its saved wrapper to match. The previous entry is saved in the Go state
 directory. `koinon setup agy --remove-status-line` or `koinon uninstall` restores it while the
-wrapper still matches, including with the added marker. The Antigravity status line is
-separate from the Claude status line. Setup skips it when the `antigravity-cli` directory does
+wrapper still matches, including with the added marker. If setup wrapped an originally disabled
+Antigravity status line, the managed context check asks you to restore the recorded wrapper if
+it was edited, run `koinon setup agy --remove-status-line`, set the restored entry's
+`statusLine.enabled` to `true`, and run `koinon setup agy` again. The Antigravity status line
+is separate from the Claude status line. Setup skips it when the `antigravity-cli` directory does
 not exist. When that directory exists, `koinon setup agy` also sets `showFeedbackSurvey` to
 `false` in `~/.gemini/antigravity-cli/settings.json` (#1011, PDR 003 Decision 7);
 `koinon uninstall` leaves it in place.
