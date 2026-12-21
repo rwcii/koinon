@@ -898,7 +898,9 @@ Claude Code sessions launched with `koinon claude` on Linux and macOS can run th
 Codex sessions launched with `koinon codex` in tmux on Linux and macOS can run it too (family
 mode `handoff_cycle`). agy sessions launched with
 `koinon agy` in tmux on Linux can run it the same way, with Koinon's agy status line set up by
-`koinon setup agy`; macOS waits for native evidence. OpenCode sessions launched with
+`koinon setup agy`; macOS waits for native evidence. A wrapper saved with the status line
+disabled needs the [Antigravity status-line recovery steps](INSTALL.md#configuration-and-agent-access)
+before it can prove a context cycle. OpenCode sessions launched with
 `koinon opencode` in tmux on Linux can run it too: instead of a clear, the daemon creates a new
 session through the session's own OpenCode server, shows it in the pane and runs the
 `koinon-pickup` skill command there with the requester's model; the report is accepted once the
