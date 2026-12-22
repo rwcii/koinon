@@ -46,6 +46,8 @@ func TestGrokUnifiedAgentHostIdentityAndEnvRecovery(t *testing.T) {
 			return hostStart.Load(), nil
 		case agentHostPID:
 			return 5002, nil
+		case supervisorPID:
+			return 5001, nil
 		default:
 			return 0, errors.New("unknown pid")
 		}
@@ -489,13 +491,14 @@ func TestGrokUnifiedRefusesPlainCursorAndLeaderMode(t *testing.T) {
 	t.Run("agent-host under grok leader", func(t *testing.T) {
 		h := newHarness(t, "")
 		h.s.c.ParentPID = 4002
+		h.s.c.ProcessStart = func(pid int) (int64, error) { return int64(pid), nil }
 		h.s.c.Parents = func() (map[int]int, error) { return map[int]int{4002: 4001, 4001: 4000}, nil }
 		h.s.c.Command = func(pid int) (string, []string, error) {
 			switch pid {
 			case 4002:
 				return "/usr/bin/node", []string{"node", "/opt/xai/grok/xai-grok-agent-host.cjs", "--hosted-mcp-routing"}, nil
 			case 4001:
-				return "/bin/sh", []string{"/bin/sh", "-c", "grok-agent-host-supervisor"}, nil
+				return "/synthetic/renamed-relay", []string{"renamed-relay", "--hosted-mcp-routing"}, nil
 			case 4000:
 				return "/opt/xai/renamed-terminal", []string{"renamed-terminal", "agent", "leader"}, nil
 			default:
