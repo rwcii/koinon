@@ -151,6 +151,7 @@ func (f *namingFixture) server(env map[string]string) *server {
 	return &server{c: Config{
 		Getenv:  func(name string) string { return env[name] },
 		Command: f.command, Tmux: f.tmux, Parents: platform.ProcessParents, Now: time.Now,
+		ProcessEnvironment: func(int, string) (string, error) { return "", nil },
 	}, sessions: map[core.Key]registered{}, named: map[core.Key]string{}, naming: map[core.Key]bool{}}
 }
 
@@ -395,9 +396,10 @@ func TestRegistrationPaneReportsItsTmux(t *testing.T) {
 		s := &server{c: Config{ParentPID: 200, Getenv: func(k string) string {
 			return map[string]string{"TMUX": "/synthetic/tmux/default,1,2", "TMUX_PANE": "%3"}[k]
 		}, Parents: func() (map[int]int, error) { return map[int]int{200: 100}, nil },
-			Command:        func(int) (string, []string, error) { return "/synthetic/sh", nil, nil },
-			Tmux:           func(context.Context, string, ...string) (string, error) { return "%3\t100\t$1\n", nil },
-			TmuxExecutable: func() (string, error) { return c.executable, c.err }}}
+			Command:            func(int) (string, []string, error) { return "/synthetic/sh", nil, nil },
+			ProcessEnvironment: func(int, string) (string, error) { return "", nil },
+			Tmux:               func(context.Context, string, ...string) (string, error) { return "%3\t100\t$1\n", nil },
+			TmuxExecutable:     func() (string, error) { return c.executable, c.err }}}
 		got := s.registrationPane(context.Background())
 		if got == nil || got.Socket != "/synthetic/tmux/default" || got.Pane != "%3" || got.Executable != c.want {
 			t.Fatalf("%q: pane %+v", c.executable, got)

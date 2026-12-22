@@ -43,29 +43,29 @@ func grokProcess(command func(int) (string, []string, error), parents func() (ma
 	if command == nil || pid <= 1 {
 		return grokNone
 	}
-	executable, args, err := command(pid)
+	_, args, err := command(pid)
 	if err != nil || len(args) == 0 {
 		return grokNone
 	}
 	if platform.GrokLeader(args) {
 		return grokLeader
 	}
-	if parents == nil || platform.AgentCommand(executable, args) || platform.GrokSessionArg(args) != "" {
+	if parents == nil || platform.GrokSessionArg(args) != "" {
 		return grokTUI
 	}
 	table, err := parents()
 	if err != nil {
-		return grokNone
+		return grokTUI
 	}
 	for ancestor, hops := table[pid], 0; ancestor > 1 && hops < 4; ancestor, hops = table[ancestor], hops+1 {
-		executable, args, err := command(ancestor)
+		_, args, err := command(ancestor)
 		if err != nil {
-			return grokNone
+			break
 		}
 		if platform.GrokLeader(args) {
 			return grokLeader
 		}
-		if platform.AgentCommand(executable, args) || platform.GrokSessionArg(args) != "" {
+		if platform.GrokSessionArg(args) != "" {
 			break
 		}
 	}
@@ -101,38 +101,33 @@ func grokUnifiedAncestor(parentPID int, parents func() (map[int]int, error), com
 	for pid, hops := parentPID, 0; pid > 1 && hops <= 4; pid, hops = table[pid], hops+1 {
 		hostStart := parentStart
 		args := parentArgs
-		var executable string
 		if pid != parentPID {
-			hostStart, startErr = start(pid)
-			if startErr != nil {
-				hostStart = 0
+			hostStart, err = start(pid)
+			if err != nil || hostStart <= 0 {
+				break
 			}
-			executable, args, err = command(pid)
+			_, args, err = command(pid)
 			if err != nil {
 				break
 			}
 		}
-		leader := platform.GrokLeader(args)
-		if leader {
+		if platform.GrokLeader(args) {
 			return grokAncestry{kind: grokLeader, hostPID: pid}
 		}
-		sessionArg := platform.GrokSessionArg(args)
-		knownAgent := platform.AgentCommand(executable, args)
-		if hostStart <= 0 || parentStart <= 0 {
-			if sessionArg != "" || knownAgent || pid == routedPID {
-				break
-			}
-			continue
+		if parentStart <= 0 || hostStart <= 0 {
+			break
 		}
 		host := grokAncestry{kind: grokTUI, hostPID: pid, hostStart: hostStart, parentStart: parentStart}
 		id, _ := platform.GrokActiveSession(grokIdentityHome(env, getenv, parentPID, pid), pid, hostStart)
-		if id != "" || sessionArg != "" || pid == routedPID {
+		if id != "" || platform.GrokSessionArg(args) != "" || pid == routedPID {
 			if routedPID == 0 || pid == routedPID {
 				return host
 			}
 			break
 		}
-		if knownAgent {
+		// A PID route can traverse anonymous wrappers, but otherwise the first
+		// process not proven to be a routing relay could be the unresolved host.
+		if routedPID == 0 && pid != parentPID && !platform.GrokRouting(args, env, pid, table[pid]) {
 			break
 		}
 	}
@@ -188,22 +183,31 @@ func GrokUnifiedDaemonEnv(parentPID int, parents func() (map[int]int, error), co
 		return "", ""
 	}
 	host := grokUnifiedAncestor(parentPID, parents, command, env, start, getenv)
-	if host.kind != grokTUI {
+	if host.kind == grokLeader || host.parentStart <= 0 {
 		return "", ""
 	}
 	if current, err := start(parentPID); err != nil || current != host.parentStart {
 		return "", ""
 	}
-	if current, err := start(host.hostPID); err != nil || current != host.hostStart {
-		return "", ""
+	if state, address := grokProcessDaemonEnv(env, parentPID); state != "" {
+		return state, address
 	}
-	for _, pid := range []int{parentPID, host.hostPID} {
-		if v, err := env(pid, "KOINON_STATE_DIR"); err == nil && platform.CleanAbsolutePath(v) {
-			addr, _ := env(pid, "KOINON_DAEMON_ADDRESS")
-			return v, addr
+	if host.kind == grokTUI && host.hostPID != parentPID {
+		if current, err := start(host.hostPID); err != nil || current != host.hostStart {
+			return "", ""
 		}
+		return grokProcessDaemonEnv(env, host.hostPID)
 	}
 	return "", ""
+}
+
+func grokProcessDaemonEnv(env func(int, string) (string, error), pid int) (string, string) {
+	state, err := env(pid, "KOINON_STATE_DIR")
+	if err != nil || !platform.CleanAbsolutePath(state) {
+		return "", ""
+	}
+	address, _ := env(pid, "KOINON_DAEMON_ADDRESS")
+	return state, address
 }
 
 func (s *server) grokSessionID() string {

@@ -828,6 +828,25 @@ func TestGrokClassicLeaderBehindWrapper(t *testing.T) {
 	}
 }
 
+func TestGrokClassicRenamedParentWithUnreadableAncestor(t *testing.T) {
+	h := newHarness(t, "")
+	h.env["GROK_SESSION_ID"] = "synthetic-classic"
+	h.s.c.Parents = func() (map[int]int, error) { return map[int]int{4242: 4100}, nil }
+	h.s.c.Command = func(pid int) (string, []string, error) {
+		if pid == 4242 {
+			return "/synthetic/renamed-grok", []string{"renamed-grok"}, nil
+		}
+		return "", nil, os.ErrPermission
+	}
+	h.request("initialize", map[string]any{"protocolVersion": "2025-06-18", "clientInfo": map[string]any{"name": "grok-shell-koinon"}})
+	if reply, isError := h.tool("peers", map[string]any{}, nil); isError {
+		t.Fatalf("renamed Grok reply: %+v", reply)
+	}
+	if sessions := h.sessions(); len(sessions) != 1 || sessions[0].ID != "synthetic-classic" {
+		t.Fatalf("renamed Grok session: %+v", sessions)
+	}
+}
+
 // The context tools change the settings as the calling session, which the audit names (#391).
 func TestContextTools(t *testing.T) {
 	h := newHarness(t, "codex")

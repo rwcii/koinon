@@ -95,3 +95,16 @@ func TestAgentProcessUsesOwnedGrokRegistry(t *testing.T) {
 		t.Fatal("a tool shell with inherited session metadata was treated as a separate agent")
 	}
 }
+
+func TestGrokRoutingAcceptsDirectAppMarker(t *testing.T) {
+	const marker = "GROK_AGENT_HOST_HOST_APP_NAME"
+	env := func(pid int, name string) (string, error) {
+		if pid == 300 && name == marker {
+			return "grok-build-tui", nil
+		}
+		return "", nil
+	}
+	if !GrokRouting([]string{"renamed-helper"}, env, 300, 200) {
+		t.Fatal("direct app marker should identify the routing helper")
+	}
+}

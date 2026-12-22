@@ -3189,16 +3189,18 @@ call whose arguments hold `caller`, `family`, `id`, `as`, `session` or `session_
 | Antigravity | `_meta["antigravity.google/conversation_id"]`. The server checks `$HOME/.gemini/antigravity-cli/conversation_summaries.db` read-only (`parent_conversation_id`/`nesting_depth` in `conversation_summaries`, or `parent_id` in `conversation_parents`) and marks confirmed sub-agent conversations as `subagent` (#934); if the database is missing or lacks both tables/columns, the caller is cached as not a sub-agent, while an unreadable or unowned database or an absent row leaves the caller unmarked and re-checked on later calls. |
 | Claude | `CLAUDE_CODE_SESSION_ID` in the server's environment, only when `initialize` names the client `claude-code` and the server has a parent process. |
 | OpenCode | The `koinon_session` argument that the Koinon plugin sets from the calling session's ID; accepted only from the `opencode` client. The server checks `$XDG_DATA_HOME/opencode/opencode.db` (default `$HOME/.local/share/opencode/opencode.db`) read-only (`session.parent_id`) and marks confirmed child sessions as `subagent` (#935); if the database is missing or lacks `session.parent_id`, the caller is cached as not a sub-agent, while an unreadable or unowned database or an absent row leaves the caller unmarked and re-checked on later calls. |
-| Grok | Classic mode uses `GROK_SESSION_ID` in the MCP server's environment with client `grok-shell-koinon` and an inspectable parent. Unified mode requires client `Cursor` and the immediate parent's `--grok-host-server`, `--hosted-mcp-routing`, or its own `GROK_AGENT_HOST_HOST_APP_NAME=grok-build-tui` marker. Koinon checks the parent and up to four ancestors for the nearest host and pins it before reading the active session. It retries host discovery on a tool call when the registry was not ready. An owned `active_sessions.json` supplies the current ID, with the host's `--session-id` used when the registry is absent. Executable and script names are not identity conditions (#1117). |
+| Grok | Classic mode uses `GROK_SESSION_ID` in the MCP server's environment with client `grok-shell-koinon` and an inspectable parent. Unified mode requires client `Cursor` and the immediate parent's `--grok-host-server`, `--hosted-mcp-routing`, or its own `GROK_AGENT_HOST_HOST_APP_NAME=grok-build-tui` marker. Koinon checks the routed parent and at most four ancestors. It follows an explicit routed PID or a verified relay and stops at the first unresolved potential host. It retries host discovery on a tool call when the registry was not ready. An owned `active_sessions.json` supplies the current ID, with the host's `--session-id` used when the registry is absent. Executable and script names are not identity conditions (#1117). |
 
-The unified Grok server pins both process start times at `initialize` and carries them
-across binary replacement. It refuses identity and host environment reads after a PID
+The unified Grok server pins the routed parent's start at `initialize` and the host's start
+when the host is identified. It carries both across binary replacement. It refuses identity and host environment reads after a PID
 changes start time or becomes unreadable. It reads the registry from absolute `GROK_HOME`
 or `$HOME/.grok`, up to 1 MiB, matching the pinned host PID and any non-null integer
 `pid_start`. An unreadable registry, missing matching row, invalid start time, or ambiguous
 session IDs produces `identity_unavailable`. Unified mode does not use the inherited
-`GROK_SESSION_ID` to choose a session. Before initialization the same ancestry can recover
-`KOINON_STATE_DIR` and `KOINON_DAEMON_ADDRESS` together from one process (#549).
+`GROK_SESSION_ID` to choose a session. Before initialization, the routed parent can supply `KOINON_STATE_DIR` and
+`KOINON_DAEMON_ADDRESS` together, even while the host is unresolved. A verified host can
+supply the pair when the parent has no state directory (#549). If no daemon pair was
+supplied at startup, a host verified later can provide it before the first authenticated call.
 It also recovers `KOINON_LAUNCH_ID`, `GROK_HOME`, `TMUX`, and `TMUX_PANE` from the
 immediate parent or the pinned host for registration. An explicit `agent leader` command
 returns `grok_leader_mode` because the leader's server has the first terminal's directory

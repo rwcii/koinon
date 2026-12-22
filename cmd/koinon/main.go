@@ -203,7 +203,8 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 		os.Unsetenv(mcpResumeVariable)
 		changed, replace := mcpReplacement()
 		return mcp.Serve(ctx, mcp.Config{StateDir: *state, Address: *address, Resolve: followAddress(*state, given), Getenv: os.Getenv,
-			ParentPID: os.Getppid(), Command: platform.ProcessCommand, ProcessEnvironment: platform.ProcessEnvironment, Directory: directory, Now: time.Now,
+			RecoverLateGrokDaemon: !stateGiven && !given && os.Getenv("KOINON_STATE_DIR") == "",
+			ParentPID:             os.Getppid(), Command: platform.ProcessCommand, ProcessEnvironment: platform.ProcessEnvironment, Directory: directory, Now: time.Now,
 			TmuxSession: mcp.TmuxSessionName,
 			Tmux:        mcp.RunTmux, Parents: platform.ProcessParents, TmuxExecutable: mcp.LookTmux,
 			Version: version, Changed: changed, Replace: replace, Resume: []byte(resume), Stderr: os.Stderr}, in, out)

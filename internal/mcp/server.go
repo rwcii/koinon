@@ -32,6 +32,9 @@ type Config struct {
 	// the server follows a daemon that restarts on another recorded port (#549); nil keeps
 	// Address.
 	Resolve func() (string, error)
+	// RecoverLateGrokDaemon allows a routed host to supply a daemon pair when
+	// startup did not receive a state directory or explicit daemon address.
+	RecoverLateGrokDaemon bool
 	// Environment and process facts, injected so that tests use synthetic values.
 	Getenv             func(string) string
 	ParentPID          int
@@ -94,6 +97,8 @@ type server struct {
 	grokHostPID       int
 	grokHostStart     int64
 	grokParentStart   int64
+	grokDaemonState   string
+	grokDaemonAddress string
 	claudeHostChecked bool
 	claudeHostStart   int64
 
@@ -318,6 +323,14 @@ func (s *server) resolveGrokHost() {
 	if host.kind == grokTUI {
 		s.grokUnified = true
 		s.grokHostStart = host.hostStart
+		if s.c.RecoverLateGrokDaemon && s.grokDaemonState == "" {
+			if _, alive := s.grokHostAlive(host.hostPID, host.hostStart, host.parentStart); alive {
+				s.grokDaemonState, s.grokDaemonAddress = grokProcessDaemonEnv(s.processEnv, host.hostPID)
+				if s.grokDaemonState != "" {
+					s.secret = ""
+				}
+			}
+		}
 	}
 }
 

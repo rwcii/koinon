@@ -600,23 +600,29 @@ func code(err error) string {
 // daemon calls the API with the private secret, reading it again after a failure so a
 // recreated state root is picked up, at the address that Resolve gives now.
 func (s *server) daemon(ctx context.Context, path string, body any) (json.RawMessage, error) {
-	address := s.c.Address
-	if s.c.Resolve != nil {
-		var err error
-		if address, err = s.c.Resolve(); err != nil {
-			return nil, err
-		}
-	}
 	s.mu.Lock()
-	secret := s.secret
+	secret, grokState, grokAddress := s.secret, s.grokDaemonState, s.grokDaemonAddress
 	s.mu.Unlock()
+	state, address := s.c.StateDir, s.c.Address
+	var err error
+	if grokState != "" {
+		state = grokState
+		env := map[string]string{"KOINON_STATE_DIR": grokState, "KOINON_DAEMON_ADDRESS": grokAddress}
+		address, err = core.DaemonAddress(state, func(name string) string { return env[name] })
+	} else if s.c.Resolve != nil {
+		address, err = s.c.Resolve()
+	}
+	if err != nil {
+		return nil, err
+	}
 	if secret == "" {
-		var err error
-		if secret, err = core.ReadSecret(s.c.StateDir); err != nil {
+		if secret, err = core.ReadSecret(state); err != nil {
 			return nil, core.ErrUnavailable
 		}
 		s.mu.Lock()
-		s.secret = secret
+		if s.grokDaemonState == grokState {
+			s.secret = secret
+		}
 		s.mu.Unlock()
 	}
 	data, err := core.Call(ctx, address, secret, path, body)

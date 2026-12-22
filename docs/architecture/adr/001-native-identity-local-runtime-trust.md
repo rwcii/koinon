@@ -168,8 +168,8 @@ change. The Grok leader-mode refusal is PDR 001 (Decision 1).
   caller identity and removes the executable-name condition from Grok cycle foreground proof.
 - **Agents' design:** Unified Grok requires routing evidence on the immediate parent.
   A plain Cursor process launched from a Grok tool shell can inherit the app marker,
-  so the inherited value alone cannot bind it to the enclosing Grok. A supervisor and
-  host that share this value use a routing flag. A `--grok-host-server` reference to
+  so the inherited value alone cannot bind it to the enclosing Grok. An agent host that
+  shares its supervisor's marker and supplies no routing flag remains unresolved. A `--grok-host-server` reference to
   `/proc/PID/exe` binds the lookup to that PID within the process walk, so an outer
   Grok's registry row cannot override an inner routed host. Koinon pins the nearest
   host's and immediate parent's starts as soon as the host is identified, reads the
@@ -183,6 +183,31 @@ change. The Grok leader-mode refusal is PDR 001 (Decision 1).
   expected session refuses the key. The input sequence checks for a change of
   executable after its first read so an exec between keys cannot redirect input.
   Pane guards also recognize a live Grok PID in its owned registry.
+
+**Follow-up for nested Grok startup (#1117).**
+
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-22 18:30:50 UTC (decision board, revision 2, “Approved”).
+- **Context:** Review found that a renamed inner Grok can be skipped while its registry
+  entry is being written. The lookup could then pin the outer session. The options were
+  to retain the released identity behavior or limit discovery to the nearest host and
+  verified relays.
+- **Decision:** Robert approved the recommendation to “Keep the caller unresolved until
+  evidence identifies the nearest native host. Do not use the outer host when a nearer
+  process could be the caller.” It also says to “Recover the daemon pair only from a
+  verified process and preserve positive host pins through replacement.”
+- **Reason and scope:** The same user's nested Grok processes can each have their own
+  messages and work. A late registry entry must bind calls to the inner session once
+  native evidence appears. This applies to #1117 in Unreleased.
+- **Agents' design:** The process walk stops at an unresolved candidate unless a verified
+  routing flag or app marker identifies it as another relay, or the parent routes to an
+  explicit PID in the same ancestry. Command names do not select or exclude a host.
+  Before the host resolves, Koinon can read the daemon pair from the pinned routed parent.
+  If startup had no supplied pair, a late verified host can supply it before its first call.
+  On binary replacement, the recovered pair is retained and missing saved host evidence leaves
+  a newly verified pin intact.
+  The existing pane checks may still recognize legacy agent commands to exclude a known
+  intervening agent from somebody else's pane.
 
 **Grok 2.0.15+ unified (`agent-host`) native identity and stripped-environment recovery (#1002 — agents' design).**
 

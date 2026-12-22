@@ -338,11 +338,16 @@ func TestGrokUnifiedReadsLateRegistryInHostsGrokHome(t *testing.T) {
 			h.env["HOME"] = t.TempDir()
 			dir := t.TempDir()
 			path := filepath.Join(dir, "active_sessions.json")
-			if err := os.WriteFile(path, []byte("[]"), 0600); err != nil {
+			if err := os.WriteFile(path, []byte(`[{"session_id":"synthetic-outer","pid":7099,"pid_start":7099}]`), 0600); err != nil {
 				t.Fatal(err)
 			}
 			h.s.c.ParentPID = 7102
-			h.s.c.Parents = func() (map[int]int, error) { return map[int]int{7102: 7100}, nil }
+			if !routed {
+				h.s.c.StateDir = t.TempDir()
+				h.s.c.Address = "127.0.0.1:1"
+				h.s.c.RecoverLateGrokDaemon = true
+			}
+			h.s.c.Parents = func() (map[int]int, error) { return map[int]int{7102: 7100, 7100: 7099}, nil }
 			h.s.c.ProcessStart = func(pid int) (int64, error) { return int64(pid), nil }
 			h.s.c.Command = func(pid int) (string, []string, error) {
 				if pid == 7102 {
@@ -357,10 +362,23 @@ func TestGrokUnifiedReadsLateRegistryInHostsGrokHome(t *testing.T) {
 				return "/synthetic/terminal", []string{"terminal"}, nil
 			}
 			h.s.c.ProcessEnvironment = func(pid int, name string) (string, error) {
-				if pid == 7100 && name == "GROK_HOME" {
+				if (pid == 7100 || pid == 7099) && name == "GROK_HOME" {
 					return dir, nil
 				}
+				if (routed && pid == 7102 || !routed && pid == 7100) && name == "KOINON_STATE_DIR" {
+					return h.root, nil
+				}
+				if (routed && pid == 7102 || !routed && pid == 7100) && name == "KOINON_DAEMON_ADDRESS" {
+					return h.d.Addresses()[0], nil
+				}
 				return "", nil
+			}
+			state, address := GrokUnifiedDaemonEnv(7102, h.s.c.Parents, h.s.c.Command, h.s.c.ProcessEnvironment, h.s.c.ProcessStart, h.s.c.Getenv)
+			if routed && (state != h.root || address != h.d.Addresses()[0]) {
+				t.Fatal("routed parent did not provide the daemon pair")
+			}
+			if !routed && (state != "" || address != "") {
+				t.Fatal("unverified host provided a daemon pair")
 			}
 			h.request("initialize", map[string]any{
 				"protocolVersion": "2025-06-18",
@@ -369,7 +387,17 @@ func TestGrokUnifiedReadsLateRegistryInHostsGrokHome(t *testing.T) {
 			if reply, isError := h.tool("peers", map[string]any{}, nil); !isError || reply["code"] != "identity_unavailable" {
 				t.Fatalf("empty registry reply: %+v", reply)
 			}
+			resume, err := json.Marshal(h.s.state())
+			if err != nil {
+				t.Fatal(err)
+			}
 			if err := os.WriteFile(path, []byte(`[{"session_id":"synthetic-live","pid":7100,"pid_start":7100}]`), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if reply, isError := h.tool("peers", map[string]any{}, nil); isError {
+				t.Fatalf("late discovery reply: %+v", reply)
+			}
+			if err := h.s.resume(resume); err != nil {
 				t.Fatal(err)
 			}
 			if reply, isError := h.tool("peers", map[string]any{}, nil); isError {
