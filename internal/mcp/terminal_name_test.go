@@ -297,7 +297,7 @@ func TestTerminalNamedAgainWhenAliasChanges(t *testing.T) {
 	}
 
 	// A session that registered without a launch record is never named, nor a Claude
-	// session whose server is not the child of Claude.
+	// session whose client does not identify as Claude Code.
 	codex := core.Key{Family: "codex", ID: "synthetic-codex"}
 	s.nameAfterRegistration(codex, core.Session{Family: "codex", Name: "codex-koinon-1a", WakeTarget: unlaunched})
 	s.claude = false

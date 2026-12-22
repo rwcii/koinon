@@ -166,10 +166,9 @@ change. The Grok leader-mode refusal is PDR 001 (Decision 1).
 - **Reason and scope:** Agent releases can rename the executable or helper without
   changing the session identity they provide. The approved work covers Grok and Claude
   caller identity and removes the executable-name condition from Grok cycle foreground proof.
-- **Agents' design:** Unified Grok requires routing evidence on the immediate parent.
-  A plain Cursor process launched from a Grok tool shell can inherit the app marker,
-  so the inherited value alone cannot bind it to the enclosing Grok. An agent host that
-  shares its supervisor's marker and supplies no routing flag remains unresolved. A `--grok-host-server` reference to
+- **Agents' design:** A routing argument is needed to follow an ancestor. A transport
+  with only the app marker resolves through its own matching registry row. This keeps
+  an inherited marker from binding the transport to an enclosing session. A `--grok-host-server` reference to
   `/proc/PID/exe` binds the lookup to that PID within the process walk, so an outer
   Grok's registry row cannot override an inner routed host. Koinon pins the immediate parent at
   initialization and the nearest host when it is identified. It reads the
@@ -200,8 +199,8 @@ change. The Grok leader-mode refusal is PDR 001 (Decision 1).
   messages and work. A late registry entry must bind calls to the inner session once
   native evidence appears. This applies to #1117 in Unreleased.
 - **Agents' design:** The process walk stops at an unresolved candidate unless a verified
-  routing flag or app marker identifies it as another relay, or the parent routes to an
-  explicit PID in the same ancestry. Command names do not select or exclude a host.
+  routing argument identifies it as a relay or the parent routes to an explicit PID in
+  the same ancestry. Command names do not select or exclude a host.
   Before the host resolves, Koinon can read the daemon pair from the pinned routed parent.
   If startup had no supplied pair, a late verified host can supply it before its first call.
   On binary replacement, the recovered pair is retained and missing saved host evidence leaves

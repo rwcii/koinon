@@ -408,6 +408,24 @@ func TestGrokUnifiedReadsLateRegistryInHostsGrokHome(t *testing.T) {
 			if sessions := h.sessions(); len(sessions) != 1 || sessions[0].ID != "synthetic-live" {
 				t.Fatalf("session from late registry: %+v", sessions)
 			}
+			if !routed {
+				saved, err := json.Marshal(h.s.state())
+				if err != nil {
+					t.Fatal(err)
+				}
+				c := h.s.c
+				c.RecoverLateGrokDaemon = false
+				h.s = &server{c: c, out: json.NewEncoder(h.out), sessions: map[core.Key]registered{}}
+				if err := h.s.resume(saved); err != nil {
+					t.Fatal(err)
+				}
+				if h.s.grokDaemonState != h.root || h.s.grokDaemonAddress != h.d.Addresses()[0] {
+					t.Fatal("the late daemon pair was not carried across replacement")
+				}
+				if reply, isError := h.tool("peers", map[string]any{}, nil); isError {
+					t.Fatalf("resumed daemon reply: %+v", reply)
+				}
+			}
 		})
 	}
 }
