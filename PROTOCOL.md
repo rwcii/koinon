@@ -1210,12 +1210,10 @@ acts only in the session's own tmux pane, with the agy adapter's proof before ev
 the host leading the terminal's foreground process group, every other member of that group an
 ancestor of the host or a descendant that is no agent CLI (Grok keeps its `koinon mcp` servers
 and its status-line command in their own groups), and the cycle's fence. The host's command is
-also read at each proof, because an exec keeps the PID and start: it must be a Grok terminal
-session using `grok-native`, `grok`, `grok-linux-x86_64`, `grok-linux-aarch64`, or
-`grok-VERSION-OS-ARCH` (see the
-[Linux installer evidence](docs/sprints/2026-10-12-grok-family/spike.md#linux-installer-executable-names-843)).
-The Grok executable check ignores the ` (deleted)` suffix that Linux reports for a replaced
-executable. Koinon refuses a Grok process with arguments that begin with `agent leader`.
+also read at each proof because an exec keeps the PID and start time. A Grok host proves
+its session through its owned active-session registry or through a session argument or
+environment marker matching the cycle's session (#1117). Koinon refuses an explicit
+`agent leader` command.
 Typed text that is not submitted is cleared with `C-u`, which clears the whole input box, only
 while a fresh read shows exactly that text.
 
