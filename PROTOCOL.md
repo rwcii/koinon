@@ -3171,7 +3171,9 @@ a file and runs `<file> version` for at most 10 seconds. Only when that prints
 process with the same arguments and environment and `KOINON_MCP_RESUME`, a JSON object with
 `v` 1, the agreed `protocol_version`, the `client` name and `capabilities`, the registered
 `sessions` (`family`, `id`, `revision`, `retry_after_ms` left of a `holder_active` wait),
-`latest`, `renewal_seconds`, `subagents` and the `claude_host_start` that `initialize` pinned. The new program removes the variable from its
+`latest`, `renewal_seconds`, `subagents`, and `claude_host_start`. Unified Grok state
+can also include `grok_host_pid`, `grok_host_start`, `grok_parent_start`, and the recovered
+`grok_daemon_state` and `grok_daemon_address` pair. The new program removes the variable from its
 environment, restores that state, renews the latest session at once and sends
 `notifications/tools/list_changed` before it reads a request. State that it cannot read, or
 that has no protocol version, starts it as a new server with one line on standard error. A
@@ -3189,7 +3191,7 @@ call whose arguments hold `caller`, `family`, `id`, `as`, `session` or `session_
 | Antigravity | `_meta["antigravity.google/conversation_id"]`. The server checks `$HOME/.gemini/antigravity-cli/conversation_summaries.db` read-only (`parent_conversation_id`/`nesting_depth` in `conversation_summaries`, or `parent_id` in `conversation_parents`) and marks confirmed sub-agent conversations as `subagent` (#934); if the database is missing or lacks both tables/columns, the caller is cached as not a sub-agent, while an unreadable or unowned database or an absent row leaves the caller unmarked and re-checked on later calls. |
 | Claude | `CLAUDE_CODE_SESSION_ID` in the server's environment, only when `initialize` names the client `claude-code` and the server has a parent process. |
 | OpenCode | The `koinon_session` argument that the Koinon plugin sets from the calling session's ID; accepted only from the `opencode` client. The server checks `$XDG_DATA_HOME/opencode/opencode.db` (default `$HOME/.local/share/opencode/opencode.db`) read-only (`session.parent_id`) and marks confirmed child sessions as `subagent` (#935); if the database is missing or lacks `session.parent_id`, the caller is cached as not a sub-agent, while an unreadable or unowned database or an absent row leaves the caller unmarked and re-checked on later calls. |
-| Grok | Classic mode uses `GROK_SESSION_ID` in the MCP server's environment with client `grok-shell-koinon` and an inspectable parent. Unified mode requires client `Cursor` and the immediate parent's `--grok-host-server`, `--hosted-mcp-routing`, or its own `GROK_AGENT_HOST_HOST_APP_NAME=grok-build-tui` marker. Koinon checks the routed parent and at most four ancestors. It follows an explicit routed PID or a verified relay and stops at the first unresolved potential host. It retries host discovery on a tool call when the registry was not ready. An owned `active_sessions.json` supplies the current ID, with the host's `--session-id` used when the registry is absent. Executable and script names are not identity conditions (#1117). |
+| Grok | Classic mode uses the MCP server's `GROK_SESSION_ID` with client `grok-shell-koinon` and an inspectable parent. The unified Grok and Cursor binary uses client `Cursor`. A native routing argument can identify an ancestor host, with a bound of four ancestors. A parent carrying only `GROK_AGENT_HOST_HOST_APP_NAME=grok-build-tui` uses its own matching owned `active_sessions.json` row. An unresolved process does not inherit an outer session. A routed host can use `--session-id` when the registry is absent. Executable and script names are not identity conditions (#1117). |
 
 The unified Grok server pins the routed parent's start at `initialize` and the host's start
 when the host is identified. It carries both across binary replacement. It refuses identity and host environment reads after a PID
@@ -4072,9 +4074,9 @@ session registered without a harness target has `no_source`. The cycle is under 
 adapter". The native source was read with DeepSeek Harness 0.2.0-rc.2.
 
 One MCP server can serve several sessions, so its environment proves nothing about a session.
-The daemon accepts a terminal only for a session registered with a verified launch ID or a
-Claude session whose MCP client identifies as `claude-code` and provides its native session ID;
-other terminal reports return `terminal_unverified`.
+The daemon accepts terminal reports for sessions registered with a verified launch ID and for
+Claude-family sessions. Other terminal reports return `terminal_unverified`. When the report
+comes from Claude Code, `koinon mcp` checks the client name and native session ID.
 
 For sessions registered with a verified launch record, `koinon mcp` names the terminal after
 the session's published name (the participant address while held, else the peer name) after a

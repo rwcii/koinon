@@ -687,9 +687,9 @@ paths/connections and optional terminal operations.
 	"grok": `
 ## Grok
 Koinon knows this Grok Build session by GROK_SESSION_ID (classic mode, where /clear starts a
-new session). In unified agent-host mode, routing evidence identifies the nearest host, and
-its active_sessions.json entry supplies the session ID. If that file is absent, Koinon uses
-the host's --session-id. Run koinon setup grok once to add the server.
+new session). For the unified Grok and Cursor binary, routing evidence can identify the nearest
+host. A transport with only the Grok app marker uses its own active_sessions.json entry.
+A routed host can use --session-id if the registry is absent. Run koinon setup grok once to add the server.
 Start through koinon grok for participant features; it chooses the first session's ID.
 A direct grok start registers as a plain peer. Use Grok's default mode: a leader-mode session
 ([cli] use_leader on) is refused with grok_leader_mode.

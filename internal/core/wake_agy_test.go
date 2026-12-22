@@ -28,6 +28,7 @@ func attachAgyWakePane(t *testing.T, s *Store, receiver Session) *agyTerminal {
 	s.processStart = target.tools.processStart
 	s.processParent = target.tools.processParent
 	s.processCommand = target.tools.processCommand
+	s.processEnvironment = target.tools.processEnvironment
 	s.processGroups = target.tools.processGroups
 	s.wake.send = s.providerWake
 	if _, err := fixtureExec(s, `UPDATE sessions SET host_pid=?,host_start=?,tmux_socket=?,tmux_pane=? WHERE family='agy' AND id=?`,

@@ -99,8 +99,8 @@ Koinon takes the calling session from the agent's own source: Codex `_meta.threa
 OpenCode plugin's `koinon_session` argument (client `opencode` only), or Grok's classic
 `GROK_SESSION_ID` in the MCP server's environment (client `grok-shell-koinon` with an
 inspectable parent process). For Grok unified mode (client `Cursor`), Koinon identifies a
-host in the process ancestry when the server's immediate parent provides Grok routing
-evidence. Koinon pins the nearest evidenced host and reads its owned
+host through a routing argument, or resolves the marked parent from its own live registry
+row. Koinon pins the nearest evidenced host and reads its owned
 `active_sessions.json` on each call. The native `--session-id` supplies the ID when the
 registry is absent. A call whose arguments
 hold `caller`, `family`, `id`, `as`, `session` or `session_id` is refused with
@@ -171,8 +171,8 @@ change. The Grok leader-mode refusal is PDR 001 (Decision 1).
   so the inherited value alone cannot bind it to the enclosing Grok. An agent host that
   shares its supervisor's marker and supplies no routing flag remains unresolved. A `--grok-host-server` reference to
   `/proc/PID/exe` binds the lookup to that PID within the process walk, so an outer
-  Grok's registry row cannot override an inner routed host. Koinon pins the nearest
-  host's and immediate parent's starts as soon as the host is identified, reads the
+  Grok's registry row cannot override an inner routed host. Koinon pins the immediate parent at
+  initialization and the nearest host when it is identified. It reads the
   live session on each call, and retries discovery if the registry was not ready.
   An existing registry remains authoritative over the launch-time session argument.
   The daemon uses a Koinon launch record during registration to bind the identified
@@ -209,10 +209,35 @@ change. The Grok leader-mode refusal is PDR 001 (Decision 1).
   The existing pane checks may still recognize legacy agent commands to exclude a known
   intervening agent from somebody else's pane.
 
+**Session evidence for the unified Grok and Cursor binary (#1117).**
+
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-22 18:46:56 UTC (feedback) and 18:47:53 UTC (decision board,
+  revision 2, “Approved”).
+- **Context:** Robert said, “Grok and Cursor are one and the same. Grok CLI isn't a
+  thing anymore. They merged them into one binary.” The choices were to require a
+  routing argument in every case or to accept direct evidence of the transport's
+  own live session as an alternative.
+- **Decision:** Robert approved the recommendation to “Use a verified routing argument
+  to follow an ancestor route. For a marker-only transport, use its own matching
+  active-session registry row. Never infer the session of an outer host from the app
+  marker.” It also says to “Verify the process start and preserve the session and
+  daemon binding through binary replacement. Keep the leader and forged-field refusals.”
+- **Reason and scope:** Processes using the same binary and MCP client name can own
+  different sessions. An app marker can be passed through a shell and survive exec.
+  Its own registry row can identify a live host, while an ancestor's row belongs
+  to that ancestor. The same-user loopback daemon and private state remain the trust
+  boundary.
+- **Agents' design:** Ancestor traversal stops at an unresolved process unless it has
+  an explicit relay argument or the native route names the host PID. An older supervisor
+  that provides neither signal is unresolved unless a PID route covers it. In classic
+  mode, the leader check looks through shell wrappers and stops at a direct terminal
+  even when a leader is farther up the process tree.
+
 **Grok 2.0.15+ unified (`agent-host`) native identity and stripped-environment recovery (#1002 — agents' design).**
 
-This subsection records the original #1002 design. The #1117 decision above supersedes
-its executable and script name conditions.
+This subsection records the original #1002 design. The #1117 decisions above supersede
+its filename conditions, host discovery, pin timing, and daemon-pair recovery.
 
 - **Status and source:** Proposed (draft ADR; agents' design for field bug `#1002` under ADR 001
   Requirement 1 and WDR 001 Decision 2; ships with `#1002` before a separate record-confirmation

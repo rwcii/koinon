@@ -412,6 +412,49 @@ func TestGrokUnifiedReadsLateRegistryInHostsGrokHome(t *testing.T) {
 	}
 }
 
+func TestGrokUnifiedMarkerUsesItsOwnRegistryRow(t *testing.T) {
+	h := newHarness(t, "")
+	const binary = "/synthetic/agent-host-2.0.25-linux-x86_64"
+	dir := t.TempDir()
+	path := filepath.Join(dir, "active_sessions.json")
+	h.env["GROK_HOME"] = dir
+	h.s.c.ParentPID = 7201
+	h.s.c.Parents = func() (map[int]int, error) { return map[int]int{7201: 7200}, nil }
+	h.s.c.Command = func(int) (string, []string, error) { return binary, []string{binary}, nil }
+	h.s.c.ProcessStart = func(pid int) (int64, error) { return int64(pid), nil }
+	h.s.c.ProcessEnvironment = func(pid int, name string) (string, error) {
+		if pid == 7201 && name == "GROK_AGENT_HOST_HOST_APP_NAME" {
+			return "grok-build-tui", nil
+		}
+		if pid == 7201 && name == "KOINON_STATE_DIR" {
+			return h.root, nil
+		}
+		return "", nil
+	}
+	if err := os.WriteFile(path, []byte(`[{"session_id":"synthetic-outer","pid":7200,"pid_start":7200}]`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	h.request("initialize", map[string]any{
+		"protocolVersion": "2025-06-18",
+		"clientInfo":      map[string]any{"name": "Cursor"},
+	})
+	if got, _ := GrokUnifiedDaemonEnv(7201, h.s.c.Parents, h.s.c.Command, h.s.c.ProcessEnvironment, h.s.c.ProcessStart, h.s.c.Getenv); got != "" {
+		t.Fatal("marker without its own row unexpectedly selected a daemon")
+	}
+	if reply, isError := h.tool("peers", map[string]any{}, nil); !isError || reply["code"] != "identity_unavailable" {
+		t.Fatalf("marker incorrectly accepted an outer session: %+v", reply)
+	}
+	if err := os.WriteFile(path, []byte(`[{"session_id":"synthetic-outer","pid":7200,"pid_start":7200},{"session_id":"synthetic-inner","pid":7201,"pid_start":7201}]`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if reply, isError := h.tool("peers", map[string]any{}, nil); isError {
+		t.Fatalf("marker with its own row was refused: %+v", reply)
+	}
+	if sessions := h.sessions(); len(sessions) != 1 || sessions[0].ID != "synthetic-inner" {
+		t.Fatalf("session from the marker's own row: %+v", sessions)
+	}
+}
+
 func TestGrokUnifiedKeepsNearestSessionBoundary(t *testing.T) {
 	const outerID = "00000000-0000-4000-8000-000000007001"
 	const innerID = "00000000-0000-4000-8000-000000007002"

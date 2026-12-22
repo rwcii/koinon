@@ -847,6 +847,26 @@ func TestGrokClassicRenamedParentWithUnreadableAncestor(t *testing.T) {
 	}
 }
 
+func TestGrokClassicDoesNotUseOuterLeader(t *testing.T) {
+	h := newHarness(t, "")
+	h.env["GROK_SESSION_ID"] = "synthetic-inner"
+	h.s.c.Parents = func() (map[int]int, error) { return map[int]int{4242: 4100, 4100: 4000}, nil }
+	h.s.c.Command = func(pid int) (string, []string, error) {
+		switch pid {
+		case 4242:
+			return "/synthetic/renamed-grok", []string{"renamed-grok"}, nil
+		case 4100:
+			return "/bin/sh", []string{"sh", "-c", "synthetic"}, nil
+		default:
+			return "/synthetic/renamed-grok", []string{"renamed-grok", "agent", "leader"}, nil
+		}
+	}
+	h.request("initialize", map[string]any{"protocolVersion": "2025-06-18", "clientInfo": map[string]any{"name": "grok-shell-koinon"}})
+	if reply, isError := h.tool("peers", map[string]any{}, nil); isError {
+		t.Fatalf("outer leader denied the inner session: %+v", reply)
+	}
+}
+
 // The context tools change the settings as the calling session, which the audit names (#391).
 func TestContextTools(t *testing.T) {
 	h := newHarness(t, "codex")

@@ -120,24 +120,15 @@ func GrokLeader(args []string) bool {
 	return len(args) >= 3 && args[1] == "agent" && args[2] == "leader"
 }
 
-// GrokRouting reports whether a process serves Grok's unified MCP transport.
-func GrokRouting(args []string, env func(int, string) (string, error), pid, parent int) bool {
+// GrokRouting reports whether the command explicitly routes Grok MCP.
+func GrokRouting(args []string) bool {
 	for i := 1; i < len(args); i++ {
 		name, _, _ := strings.Cut(args[i], "=")
 		if name == "--grok-host-server" || name == "--hosted-mcp-routing" {
 			return true
 		}
 	}
-	if env == nil || parent <= 1 {
-		return false
-	}
-	const marker = "GROK_AGENT_HOST_HOST_APP_NAME"
-	app, err := env(pid, marker)
-	if err != nil || app != "grok-build-tui" {
-		return false
-	}
-	inherited, err := env(parent, marker)
-	return err == nil && app != inherited
+	return false
 }
 
 const grokActiveSessionsMaxBytes = 1 << 20

@@ -43,14 +43,14 @@ func grokProcess(command func(int) (string, []string, error), parents func() (ma
 	if command == nil || pid <= 1 {
 		return grokNone
 	}
-	_, args, err := command(pid)
+	executable, args, err := command(pid)
 	if err != nil || len(args) == 0 {
 		return grokNone
 	}
 	if platform.GrokLeader(args) {
 		return grokLeader
 	}
-	if parents == nil || platform.GrokSessionArg(args) != "" {
+	if parents == nil || !classicGrokShellWrapper(executable, args) {
 		return grokTUI
 	}
 	table, err := parents()
@@ -58,31 +58,46 @@ func grokProcess(command func(int) (string, []string, error), parents func() (ma
 		return grokTUI
 	}
 	for ancestor, hops := table[pid], 0; ancestor > 1 && hops < 4; ancestor, hops = table[ancestor], hops+1 {
-		_, args, err := command(ancestor)
+		executable, args, err := command(ancestor)
 		if err != nil {
 			break
 		}
 		if platform.GrokLeader(args) {
 			return grokLeader
 		}
-		if platform.GrokSessionArg(args) != "" {
+		if !classicGrokShellWrapper(executable, args) {
 			break
 		}
 	}
 	return grokTUI
 }
 
+// The classic transport is normally a direct child. Only a shell command or
+// script can take this leader check past an intervening process.
+func classicGrokShellWrapper(executable string, args []string) bool {
+	if len(args) < 2 {
+		return false
+	}
+	switch filepath.Base(executable) {
+	case "sh", "dash", "bash", "zsh", "ksh", "fish":
+		return true
+	default:
+		return false
+	}
+}
+
 type grokAncestry struct {
 	kind                   grokParent
 	hostPID                int
 	hostStart, parentStart int64
+	routed                 bool
 }
 
 // grokUnifiedAncestor resolves Cursor's Grok host through the local process tree.
-// The immediate parent must provide Grok routing evidence. The nearest host
-// evidence then binds the session, even under a renamed host or relay.
+// A routing command can name a host in the ancestry. A marker-only process
+// can supply its own session, identified by the registry and pinned start.
 func grokUnifiedAncestor(parentPID int, parents func() (map[int]int, error), command func(int) (string, []string, error), env func(int, string) (string, error), start func(int) (int64, error), getenv func(string) string) grokAncestry {
-	if parentPID <= 1 || parents == nil || command == nil || start == nil {
+	if parentPID <= 1 || command == nil || start == nil {
 		return grokAncestry{}
 	}
 	parentStart, startErr := start(parentPID)
@@ -93,8 +108,30 @@ func grokUnifiedAncestor(parentPID int, parents func() (map[int]int, error), com
 	if err != nil {
 		return grokAncestry{}
 	}
+	if !platform.GrokRouting(parentArgs) {
+		// An inherited marker can identify only its own live session. It
+		// cannot authorize following a parent or recovering the parent's state.
+		if env == nil || parentStart <= 0 {
+			return grokAncestry{}
+		}
+		app, err := env(parentPID, "GROK_AGENT_HOST_HOST_APP_NAME")
+		if err != nil || app != "grok-build-tui" {
+			return grokAncestry{}
+		}
+		if platform.GrokLeader(parentArgs) {
+			return grokAncestry{kind: grokLeader, hostPID: parentPID}
+		}
+		dir := grokIdentityHome(env, getenv, parentPID, parentPID)
+		if id, _ := platform.GrokActiveSession(dir, parentPID, parentStart); id != "" {
+			return grokAncestry{kind: grokTUI, hostPID: parentPID, hostStart: parentStart, parentStart: parentStart}
+		}
+		return grokAncestry{parentStart: parentStart}
+	}
+	if parents == nil {
+		return grokAncestry{}
+	}
 	table, err := parents()
-	if err != nil || !platform.GrokRouting(parentArgs, env, parentPID, table[parentPID]) {
+	if err != nil {
 		return grokAncestry{}
 	}
 	routedPID := grokRoutedHostPID(parentArgs)
@@ -117,7 +154,7 @@ func grokUnifiedAncestor(parentPID int, parents func() (map[int]int, error), com
 		if parentStart <= 0 || hostStart <= 0 {
 			break
 		}
-		host := grokAncestry{kind: grokTUI, hostPID: pid, hostStart: hostStart, parentStart: parentStart}
+		host := grokAncestry{kind: grokTUI, hostPID: pid, hostStart: hostStart, parentStart: parentStart, routed: true}
 		id, _ := platform.GrokActiveSession(grokIdentityHome(env, getenv, parentPID, pid), pid, hostStart)
 		if id != "" || platform.GrokSessionArg(args) != "" || pid == routedPID {
 			if routedPID == 0 || pid == routedPID {
@@ -127,11 +164,11 @@ func grokUnifiedAncestor(parentPID int, parents func() (map[int]int, error), com
 		}
 		// A PID route can traverse anonymous wrappers, but otherwise the first
 		// process not proven to be a routing relay could be the unresolved host.
-		if routedPID == 0 && pid != parentPID && !platform.GrokRouting(args, env, pid, table[pid]) {
+		if routedPID == 0 && pid != parentPID && !platform.GrokRouting(args) {
 			break
 		}
 	}
-	return grokAncestry{parentStart: parentStart}
+	return grokAncestry{parentStart: parentStart, routed: true}
 }
 
 // Grok can name its terminal directly with a /proc/PID/exe routing argument.
@@ -183,7 +220,7 @@ func GrokUnifiedDaemonEnv(parentPID int, parents func() (map[int]int, error), co
 		return "", ""
 	}
 	host := grokUnifiedAncestor(parentPID, parents, command, env, start, getenv)
-	if host.kind == grokLeader || host.parentStart <= 0 {
+	if host.kind == grokLeader || host.parentStart <= 0 || host.kind == grokNone && !host.routed {
 		return "", ""
 	}
 	if current, err := start(parentPID); err != nil || current != host.parentStart {
@@ -228,13 +265,9 @@ func (s *server) grokSessionID() string {
 	if id, filePresent := platform.GrokActiveSession(grokDir, hostPID, hostStart); filePresent {
 		return id
 	}
-	if s.c.Command != nil && s.c.Parents != nil {
-		parents, err := s.c.Parents()
-		if err != nil {
-			return ""
-		}
+	if s.c.Command != nil {
 		_, parentArgs, err := s.c.Command(s.c.ParentPID)
-		if err != nil || !platform.GrokRouting(parentArgs, s.processEnv, s.c.ParentPID, parents[s.c.ParentPID]) {
+		if err != nil || !platform.GrokRouting(parentArgs) {
 			return ""
 		}
 		if _, args, err := s.c.Command(hostPID); err == nil {
