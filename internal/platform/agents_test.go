@@ -66,3 +66,28 @@ func TestLiteralDeletedSuffixNotRecognizedByClassifiers(t *testing.T) {
 		})
 	}
 }
+
+func TestAgentProcessUsesNativeSessionMarker(t *testing.T) {
+	const exe = "/synthetic/renamed-terminal"
+	for _, marker := range []string{"GROK_SESSION_ID", "CLAUDE_CODE_SESSION_ID"} {
+		t.Run(marker, func(t *testing.T) {
+			parentValue := ""
+			env := func(pid int, name string) (string, error) {
+				if name != marker {
+					return "", nil
+				}
+				if pid == 300 {
+					return "synthetic-session", nil
+				}
+				return parentValue, nil
+			}
+			if !AgentProcess(exe, nil, 300, 200, env, nil) {
+				t.Fatal("renamed process with its own session marker was missed")
+			}
+			parentValue = "synthetic-session"
+			if AgentProcess(exe, nil, 300, 200, env, nil) {
+				t.Fatal("an inherited marker was treated as a separate agent")
+			}
+		})
+	}
+}

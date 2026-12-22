@@ -60,11 +60,11 @@ func TestGrokUnifiedAgentHostIdentityAndEnvRecovery(t *testing.T) {
 	h.s.c.Command = func(pid int) (string, []string, error) {
 		switch pid {
 		case agentHostPID:
-			return "/usr/bin/node", []string{"node", "/opt/xai/grok/xai-grok-agent-host.cjs", "--grok-host-server", "/proc/1000/exe", "--hosted-mcp-routing"}, nil
+			return "/opt/xai/agent-host-2.0.25-linux-x86_64", []string{"agent-host-2.0.25-linux-x86_64", "--grok-host-server", "/proc/1000/exe", "--hosted-mcp-routing"}, nil
 		case supervisorPID:
-			return "/opt/xai/grok/bin/grok-agent-host-supervisor", []string{"grok-agent-host-supervisor"}, nil
+			return "/opt/xai/renamed-relay", []string{"renamed-relay"}, nil
 		case grokPID:
-			return "/opt/xai/grok/bin/grok", []string{"grok", "--session-id", sessionUUID}, nil
+			return "/opt/xai/renamed-terminal", []string{"renamed-terminal", "--session-id", sessionUUID}, nil
 		case 900:
 			return "/bin/bash", []string{"-bash"}, nil
 		default:
@@ -111,6 +111,11 @@ func TestGrokUnifiedAgentHostIdentityAndEnvRecovery(t *testing.T) {
 	if isError {
 		t.Fatalf("peers failed under Grok unified agent-host: %+v", reply)
 	}
+	for _, field := range callerFields {
+		if reply, isError := h.tool("peers", map[string]any{field: "other"}, nil); !isError || reply["code"] != "identity_unavailable" {
+			t.Fatalf("caller field %q was accepted: %+v", field, reply)
+		}
+	}
 	sessions := h.sessions()
 	if len(sessions) != 1 {
 		t.Fatalf("sessions = %d, want 1", len(sessions))
@@ -127,7 +132,7 @@ func TestGrokUnifiedAgentHostIdentityAndEnvRecovery(t *testing.T) {
 		t.Fatalf("registrationPane = %+v, want proven %%99 on /tmp/synthetic-tmux.sock", pane)
 	}
 
-	recoveredState, recoveredAddr := GrokUnifiedDaemonEnv(agentHostPID, h.s.c.Parents, h.s.c.Command, h.s.c.ProcessEnvironment)
+	recoveredState, recoveredAddr := GrokUnifiedDaemonEnv(agentHostPID, h.s.c.Parents, h.s.c.Command, h.s.c.ProcessEnvironment, h.s.c.ProcessStart, h.s.c.Getenv)
 	if recoveredState != h.root || recoveredAddr != h.d.Addresses()[0] {
 		t.Fatalf("GrokUnifiedDaemonEnv = (%q, %q), want (%q, %q)", recoveredState, recoveredAddr, h.root, h.d.Addresses()[0])
 	}
@@ -173,9 +178,9 @@ func TestGrokUnifiedActiveSessionsFallback(t *testing.T) {
 	h.s.c.Command = func(pid int) (string, []string, error) {
 		switch pid {
 		case 2002:
-			return "/usr/bin/node", []string{"node", "/opt/xai/grok/xai-grok-agent-host.cjs", "--hosted-mcp-routing"}, nil
+			return "/opt/xai/renamed-host", []string{"renamed-host"}, nil
 		case 2000:
-			return "/opt/xai/grok/bin/grok", []string{"grok"}, nil
+			return "/opt/xai/renamed-terminal", []string{"renamed-terminal"}, nil
 		default:
 			return "", nil, errors.New("unknown pid")
 		}
@@ -332,7 +337,7 @@ func TestGrokUnifiedRefusesPlainCursorAndLeaderMode(t *testing.T) {
 		h.s.c.ParentPID = 3002
 		h.s.c.Parents = func() (map[int]int, error) { return map[int]int{3002: 3000}, nil }
 		h.s.c.Command = func(pid int) (string, []string, error) {
-			return "/opt/cursor/cursor", []string{"cursor"}, nil
+			return "/opt/cursor/cursor", []string{"cursor", "--session-id", "synthetic-cursor"}, nil
 		}
 		h.s.c.ProcessEnvironment = func(int, string) (string, error) { return "", nil }
 		h.request("initialize", map[string]any{
@@ -356,7 +361,7 @@ func TestGrokUnifiedRefusesPlainCursorAndLeaderMode(t *testing.T) {
 			case 4001:
 				return "/bin/sh", []string{"/bin/sh", "-c", "grok-agent-host-supervisor"}, nil
 			case 4000:
-				return "/opt/xai/grok/bin/grok", []string{"grok", "agent", "leader"}, nil
+				return "/opt/xai/renamed-terminal", []string{"renamed-terminal", "agent", "leader"}, nil
 			default:
 				return "", nil, errors.New("unknown")
 			}

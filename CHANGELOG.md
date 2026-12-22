@@ -5,6 +5,11 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- Grok and Claude Code MCP sessions keep their identity when agent executables are
+  renamed. Grok's unified process lookup and cycle foreground checks use native session
+  evidence, while plain Cursor clients and Grok's leader mode remain refused (#1117,
+  ADR 001 Decision 1).
+
 ## [0.13.16] - 2026-12-21
 
 v0.13.16 bounds live context checks in the dashboard and CLI, fixes Antigravity

@@ -184,7 +184,7 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 	stateGiven := stateDirGiven(flags)
 	if args[0] == "mcp" {
 		recoverGrokUnifiedDaemonEnv(flags, stateGiven, given, os.Getenv, os.Setenv, os.Unsetenv, func() (string, string) {
-			return mcp.GrokUnifiedDaemonEnv(os.Getppid(), platform.ProcessParents, platform.ProcessCommand, platform.ProcessEnvironment)
+			return mcp.GrokUnifiedDaemonEnv(os.Getppid(), platform.ProcessParents, platform.ProcessCommand, platform.ProcessEnvironment, platform.ProcessStart, os.Getenv)
 		})
 	}
 	if err := resolveAddress(flags); err != nil {

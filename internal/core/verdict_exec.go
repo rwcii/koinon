@@ -306,12 +306,11 @@ func (s *Store) verdictCaller(ctx context.Context, reporter *ObservationReporter
 			peer, hostPID, hostStart = matches[0].name, pid, matches[0].start
 		default:
 			executable, args, err := s.processCommand(pid)
-			if err != nil || platform.AgentCommand(executable, args) {
+			parent, parentErr := parentOf(s.processParent, pid)
+			if err != nil || parentErr != nil || platform.AgentProcess(executable, args, pid, parent, s.processEnvironment, s.processStart) {
 				return "cli"
 			}
-			if pid, err = parentOf(s.processParent, pid); err != nil {
-				return "cli"
-			}
+			pid = parent
 		}
 	}
 	if peer == "" {

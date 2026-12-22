@@ -148,6 +148,7 @@ func newGrokTerminal(t *testing.T) *grokTerminal {
 		env:       map[string]string{},
 		groups:    map[int]platform.ProcessGroup{6161: {Group: 6161, Terminal: 7, Foreground: 6161}, 6162: {Group: 6162, Terminal: 7, Foreground: 6161}},
 		parents:   map[int]int{6162: 6161},
+		args:      map[int][]string{6161: {"grok", "--session-id", "grok-a"}},
 		commands:  map[int]string{6161: "/usr/local/bin/grok", 6162: "/synthetic/koinon"}}
 	g.env["HOME"] = g.home
 	// A repository root at the working directory stops the pickup entry's upward walk inside the
@@ -363,16 +364,11 @@ func TestGrokProbe(t *testing.T) {
 		args       []string
 		ok         bool
 	}{
-		{"/usr/local/bin/grok", []string{"grok", "--session-id", "grok-a"}, true},
-		{"/home/agent/.grok/bin/grok-native", []string{"grok-native"}, true},
-		{"/home/agent/.grok/downloads/grok-linux-x86_64", []string{"grok"}, true},
-		{"/home/agent/.grok/downloads/grok-linux-aarch64", []string{"grok"}, true},
-		{"/home/agent/.grok/downloads/grok-1.0.100-linux-x86_64", []string{"grok"}, true},
-		{"/home/agent/.grok/downloads/grok-1.0.100-macos-aarch64", []string{"grok"}, true},
-		{"/home/agent/.grok/downloads/grok-linux-x86_64 (deleted)", []string{"grok"}, false},
-		{"/home/agent/.grok/downloads/grok-1.0.100-linux-x86_64", []string{"grok-1.0.100-linux-x86_64", "agent", "leader"}, false},
+		{"/opt/xai/agent-host-2.0.25-linux-x86_64", []string{"agent-host-2.0.25-linux-x86_64", "--session-id", "grok-a"}, true},
+		{"/opt/xai/renamed-terminal", []string{"renamed-terminal", "--session-id=grok-a"}, true},
+		{"/opt/xai/renamed-terminal", []string{"renamed-terminal", "--session-id", "another-session"}, false},
+		{"/opt/xai/renamed-terminal", []string{"renamed-terminal", "agent", "leader", "--session-id", "grok-a"}, false},
 		{"/bin/bash", []string{"bash"}, false},
-		{"/home/agent/.grok/bin/grok-native", []string{"grok-native", "agent", "leader"}, false},
 		{"", nil, false},
 	} {
 		h := newGrokTerminal(t)
@@ -421,6 +417,26 @@ func TestGrokProbe(t *testing.T) {
 // The effective koinon-pickup entry (N1): ~/.grok wins over ~/.agents and ~/.claude, the
 // working directory's .agents copy over every user copy, and copies whose order is not verified
 // must be the installed skill. [skills] disabled hides it; an ignored copy is no candidate.
+func TestGrokForegroundUsesOwnedSessionWithRenamedHost(t *testing.T) {
+	g := newGrokTerminal(t)
+	target := g.target()
+	g.commands[6161] = "/opt/xai/agent-host-2.0.25-linux-x86_64"
+	g.args[6161] = []string{"agent-host-2.0.25-linux-x86_64"}
+	path := filepath.Join(g.home, ".grok", "active_sessions.json")
+	if err := os.WriteFile(path, []byte(`[{"session_id":"grok-a","pid":6161,"pid_start":99}]`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := grokForeground(context.Background(), target); err != nil {
+		t.Fatalf("renamed foreground host: %v", err)
+	}
+	if err := os.WriteFile(path, []byte(`[{"session_id":"grok-a","pid":6161,"pid_start":98}]`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := grokForeground(context.Background(), target); !errors.Is(err, errPaneUnproven) {
+		t.Fatalf("stale registry start time: %v", err)
+	}
+}
+
 func TestGrokPickupEntry(t *testing.T) {
 	g := newGrokTerminal(t)
 	entry := func() string { return grokPickupEntry(g.target()).Reason }
@@ -600,6 +616,7 @@ func TestGrokClear(t *testing.T) {
 		g.fences++
 		if g.fences == 1 {
 			g.commands[6161] = "/bin/bash"
+			g.args[6161] = []string{"bash"}
 		}
 		return nil
 	}

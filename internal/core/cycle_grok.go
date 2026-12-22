@@ -417,24 +417,38 @@ func grokHome(t CycleTarget) (home, grok string, err error) {
 	return home, GrokHome(grok, home), nil
 }
 
-// grokForeground proves the pane's foreground (agyForeground) and that the pinned host is still
-// a Grok terminal session. An exec keeps the PID and start, so each proof checks the
-// executable and rejects the leader's `agent leader` arguments.
+// grokForeground verifies foreground ownership and native Grok evidence at the
+// pinned host. The process can exec without changing its PID or start time.
 func grokForeground(ctx context.Context, t CycleTarget) error {
 	if err := agyForeground(ctx, t.tools, t.HostPID, t.HostStart, t.Socket, t.Pane); err != nil {
 		return err
 	}
-	executable, args, err := t.tools.processCommand(int(t.HostPID))
-	if err != nil {
+	pid := int(t.HostPID)
+	_, args, err := t.tools.processCommand(pid)
+	if err != nil || len(args) == 0 || platform.GrokLeader(args) {
 		return errPaneUnproven
 	}
-	if !platform.GrokExecutable(executable) {
-		return errPaneUnproven
+	if t.tools.processEnvironment != nil {
+		if _, dir, err := grokHome(t); err == nil {
+			if id, present := platform.GrokActiveSession(dir, pid, t.HostStart); present {
+				if id != "" {
+					return nil
+				}
+				return errPaneUnproven
+			}
+		}
+		if id, err := t.tools.processEnvironment(pid, "GROK_SESSION_ID"); err == nil && grokTargetSession(t, id) {
+			return nil
+		}
 	}
-	if len(args) >= 3 && args[1] == "agent" && args[2] == "leader" {
-		return errPaneUnproven
+	if grokTargetSession(t, platform.GrokSessionArg(args)) {
+		return nil
 	}
-	return nil
+	return errPaneUnproven
+}
+
+func grokTargetSession(t CycleTarget, id string) bool {
+	return id != "" && (id == t.SessionID || id == t.Epoch || id == t.SuccessorEpoch)
 }
 
 // grokSkillSettings is the [skills] table of Grok's config.toml.

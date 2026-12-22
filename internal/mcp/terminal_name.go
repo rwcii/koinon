@@ -239,7 +239,7 @@ func (s *server) hostPane(ctx context.Context, socket, pane string, host int) (s
 	}
 	// The pane must hold the host, with no other agent between them.
 	for pid, steps := host, 0; pid != panePID; steps++ {
-		if pid != host && s.agentProcess(pid) {
+		if pid != host && s.agentProcess(pid, parents[pid]) {
 			return "", "", "", nil, "nested_agent"
 		}
 		parent, found := parents[pid]
@@ -248,7 +248,7 @@ func (s *server) hostPane(ctx context.Context, socket, pane string, host int) (s
 		}
 		pid = parent
 	}
-	if panePID != host && s.agentProcess(panePID) {
+	if panePID != host && s.agentProcess(panePID, parents[panePID]) {
 		return "", "", "", nil, "nested_agent"
 	}
 	return socket, paneID, sessionID, parents, ""
@@ -356,11 +356,11 @@ func (s *server) nameAttached(ctx context.Context, sessionID, name string) strin
 
 // attachClient reports whether pid is a Claude Code `claude attach <short>` client.
 func (s *server) attachClient(pid int, short string) bool {
-	if !claudeProcess(s.c.Command, pid) {
+	if s.c.Command == nil || pid <= 1 {
 		return false
 	}
-	_, args, err := s.c.Command(pid)
-	if err != nil {
+	executable, args, err := s.c.Command(pid)
+	if err != nil || !platform.ClaudeCommand(executable, args) {
 		return false
 	}
 	if len(args) == 0 {
@@ -405,7 +405,7 @@ func (s *server) otherAgentPane(ctx context.Context, socket, sessionID, paneID s
 			}
 			pid := queue[0]
 			queue = append(queue[1:], children[pid]...)
-			if s.agentProcess(pid) {
+			if s.agentProcess(pid, parents[pid]) {
 				return true, true
 			}
 		}
@@ -414,7 +414,7 @@ func (s *server) otherAgentPane(ctx context.Context, socket, sessionID, paneID s
 }
 
 // agentProcess reports whether pid runs an agent CLI: Claude Code, Codex, agy, OpenCode or Grok.
-func (s *server) agentProcess(pid int) bool {
+func (s *server) agentProcess(pid, parent int) bool {
 	executable, args, err := s.c.Command(pid)
-	return err == nil && platform.AgentCommand(executable, args)
+	return err == nil && platform.AgentProcess(executable, args, pid, parent, s.processEnv, s.processStart)
 }

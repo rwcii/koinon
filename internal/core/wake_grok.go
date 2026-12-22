@@ -298,22 +298,25 @@ func provenPane(ctx context.Context, h hostTools, pid, start int64, socket, pane
 	if err != nil || panePID <= 1 {
 		return 0, errPaneUnproven
 	}
-	agent := func(pid int) bool {
+	agent := func(pid, parent int) bool {
 		executable, args, err := h.processCommand(pid)
-		return err != nil || platform.AgentCommand(executable, args)
+		return err != nil || platform.AgentProcess(executable, args, pid, parent, h.processEnvironment, h.processStart)
 	}
 	for current, steps := int(pid), 0; current != panePID; steps++ {
-		if current != int(pid) && agent(current) {
-			return 0, errPaneUnproven
-		}
 		parent, err := parentOf(h.processParent, current)
 		if err != nil || parent <= 1 || steps >= maxGrokAncestors {
 			return 0, errPaneUnproven
 		}
+		if current != int(pid) && agent(current, parent) {
+			return 0, errPaneUnproven
+		}
 		current = parent
 	}
-	if panePID != int(pid) && agent(panePID) {
-		return 0, errPaneUnproven
+	if panePID != int(pid) {
+		parent, err := parentOf(h.processParent, panePID)
+		if err != nil || agent(panePID, parent) {
+			return 0, errPaneUnproven
+		}
 	}
 	return panePID, nil
 }

@@ -1,6 +1,9 @@
 package platform
 
 import (
+	"encoding/json"
+	"io"
+	"os"
 	"path/filepath"
 	"strings"
 )
@@ -106,6 +109,129 @@ func AgentCommand(executable string, args []string) bool {
 		}
 		switch filepath.Base(candidate) {
 		case "codex", "agy", "opencode":
+			return true
+		}
+	}
+	return false
+}
+
+// GrokLeader reports the explicit leader subcommand.
+func GrokLeader(args []string) bool {
+	return len(args) >= 3 && args[1] == "agent" && args[2] == "leader"
+}
+
+// GrokRouting reports whether a process serves Grok's unified MCP transport.
+func GrokRouting(args []string, env func(int, string) (string, error), pid int) bool {
+	for i := 1; i < len(args); i++ {
+		name, _, _ := strings.Cut(args[i], "=")
+		if name == "--grok-host-server" || name == "--hosted-mcp-routing" {
+			return true
+		}
+	}
+	if env == nil {
+		return false
+	}
+	app, err := env(pid, "GROK_AGENT_HOST_HOST_APP_NAME")
+	return err == nil && app == "grok-build-tui"
+}
+
+const grokActiveSessionsMaxBytes = 1 << 20
+
+// GrokSessionArg returns the native session ID passed to the Grok terminal.
+func GrokSessionArg(args []string) string {
+	for i := 1; i < len(args); i++ {
+		if args[i] == "--session-id" && i+1 < len(args) {
+			return strings.TrimSpace(args[i+1])
+		}
+		if v, ok := strings.CutPrefix(args[i], "--session-id="); ok {
+			return strings.TrimSpace(v)
+		}
+	}
+	return ""
+}
+
+// GrokActiveSession reads the owned registry and matches the pinned host. The
+// second result distinguishes an absent file from evidence that failed to verify.
+func GrokActiveSession(grokDir string, hostPID int, hostStart int64) (string, bool) {
+	if !filepath.IsAbs(grokDir) || hostPID <= 1 || hostStart <= 0 {
+		return "", false
+	}
+	path := filepath.Join(grokDir, "active_sessions.json")
+	f, err := OpenOwned(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return "", false
+		}
+		return "", true
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, grokActiveSessionsMaxBytes+1))
+	if err != nil || len(data) > grokActiveSessionsMaxBytes {
+		return "", true
+	}
+	type activeSession struct {
+		SessionID string          `json:"session_id"`
+		PID       int             `json:"pid"`
+		PIDStart  json.RawMessage `json:"pid_start"`
+	}
+	var list []activeSession
+	if json.Unmarshal(data, &list) != nil {
+		return "", true
+	}
+	var match string
+	for _, entry := range list {
+		if entry.PID != hostPID || entry.SessionID == "" {
+			continue
+		}
+		rawStart := strings.TrimSpace(string(entry.PIDStart))
+		if rawStart != "" && rawStart != "null" {
+			var parsed int64
+			if json.Unmarshal(entry.PIDStart, &parsed) != nil || parsed != hostStart {
+				continue
+			}
+		}
+		if match != "" && match != entry.SessionID {
+			return "", true
+		}
+		match = entry.SessionID
+	}
+	return match, true
+}
+
+// AgentProcess also recognizes a pinned Grok registry entry or a native session marker
+// introduced by the process. Inherited markers alone do not identify a second agent.
+func AgentProcess(executable string, args []string, pid, parent int, env func(int, string) (string, error), start func(int) (int64, error)) bool {
+	if AgentCommand(executable, args) {
+		return true
+	}
+	if env == nil {
+		return false
+	}
+	if GrokSessionArg(args) != "" && start != nil {
+		dir, err := env(pid, "GROK_HOME")
+		if err == nil && dir == "" {
+			if home, err := env(pid, "HOME"); err == nil && filepath.IsAbs(home) {
+				dir = filepath.Join(home, ".grok")
+			}
+		}
+		if filepath.IsAbs(dir) {
+			if stamp, err := start(pid); err == nil {
+				if id, _ := GrokActiveSession(dir, pid, stamp); id != "" {
+					return true
+				}
+			}
+		}
+	}
+	if parent <= 1 {
+		return false
+	}
+	for _, name := range []string{"GROK_SESSION_ID", "CLAUDE_CODE_SESSION_ID", "CLAUDECODE"} {
+		value, err := env(pid, name)
+		if err != nil || value == "" {
+			continue
+		}
+		inherited, err := env(parent, name)
+		if err == nil && value != inherited {
 			return true
 		}
 	}

@@ -282,9 +282,8 @@ func (s *server) setClient(protocol, client string, capabilities json.RawMessage
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.protocol, s.client, s.capabilities = protocol, client, capabilities
-	// Trust a Claude session ID from the environment only when the client is Claude Code
-	// and this server's parent is a Claude process (spike fact 1).
-	s.claude = s.client == "claude-code" && claudeProcess(s.c.Command, s.c.ParentPID)
+	// Claude supplies the session ID in the MCP server's own environment.
+	s.claude = s.client == "claude-code" && s.c.ParentPID > 1 && s.c.Getenv != nil
 	s.grok = grokNone
 	s.grokUnified = false
 	s.grokHostPID = 0
@@ -297,18 +296,12 @@ func (s *server) setClient(protocol, client string, capabilities json.RawMessage
 			s.grokHostPID = s.c.ParentPID
 		}
 	case grokUnifiedClient:
-		s.grok, s.grokHostPID = grokUnifiedAncestor(s.c.ParentPID, s.c.Parents, s.c.Command, s.processEnv)
-		if s.grok == grokTUI && s.grokHostPID > 1 {
-			hostStart, hostErr := s.processStart(s.grokHostPID)
-			parentStart, parentErr := s.processStart(s.c.ParentPID)
-			if hostErr == nil && hostStart > 0 && parentErr == nil && parentStart > 0 {
-				s.grokUnified = true
-				s.grokHostStart = hostStart
-				s.grokParentStart = parentStart
-			} else {
-				s.grok = grokNone
-				s.grokHostPID = 0
-			}
+		host := grokUnifiedAncestor(s.c.ParentPID, s.c.Parents, s.c.Command, s.processEnv, s.processStart, s.c.Getenv)
+		s.grok, s.grokHostPID = host.kind, host.hostPID
+		if s.grok == grokTUI {
+			s.grokUnified = true
+			s.grokHostStart = host.hostStart
+			s.grokParentStart = host.parentStart
 		}
 	}
 	if s.claude && !s.claudeHostChecked {

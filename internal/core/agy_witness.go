@@ -169,12 +169,11 @@ func (s *Store) witness(ctx context.Context, family string, w AgyWitness) error 
 		default:
 			// An unregistered nested agent CLI is islanded, not a reporter for a farther host.
 			executable, args, err := s.processCommand(pid)
-			if err != nil || platform.AgentCommand(executable, args) {
+			parent, parentErr := parentOf(s.processParent, pid)
+			if err != nil || parentErr != nil || platform.AgentProcess(executable, args, pid, parent, s.processEnvironment, s.processStart) {
 				return agyWitnessRefusal()
 			}
-			if pid, err = parentOf(s.processParent, pid); err != nil {
-				return agyWitnessRefusal()
-			}
+			pid = parent
 		}
 	}
 	if host == nil {

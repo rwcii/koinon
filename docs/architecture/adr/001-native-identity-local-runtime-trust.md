@@ -3,7 +3,7 @@ adr: "001"
 title: "Native Identity and Local Runtime Trust"
 status: draft
 created: "2026-10-12"
-updated: "2026-12-09"
+updated: "2026-12-22"
 parent_adr: ""
 authors:
   - "Robert Capps"
@@ -38,8 +38,7 @@ notices carry no peer text, and provider socket paths stay literal. The dashboar
 browser login and request checks. The upgrade from the Python runtime runs that runtime's own
 uninstaller.
 
-Every decision here is shipped behavior with no maintainer decision found, so the record is a
-draft: it states what Koinon currently does and why. The private Tailscale Serve dashboard
+This draft records shipped behavior and marks the decisions that have a maintainer source. The private Tailscale Serve dashboard
 surface, accepted by Robert Capps on 2026-11-12 (#645), is recorded in [ADR 002](002-private-remote-dashboard-transport.md);
 it retains the loopback agent API boundary and the existing LAN dashboard. Its Decision 4 adds
 a second loopback listener for the link between the maintainer's Koinon computers (#670).
@@ -94,17 +93,16 @@ Inventory rows: C006, C007, C044, C047, C053, C058, C063, C064, C065, C066, C067
 
 ### Decision
 
-Koinon currently takes the calling session from the agent's own per-call source, not from tool
-arguments: Codex `_meta.threadId` (client named `codex…`), Antigravity
-`_meta["antigravity.google/conversation_id"]`, Claude `CLAUDE_CODE_SESSION_ID` (client
-`claude-code` whose process is the server's parent), the OpenCode plugin's `koinon_session`
-argument (client `opencode` only), Grok `GROK_SESSION_ID` (client `grok-shell-koinon` whose
-parent is a Grok terminal process, not Grok's leader; #254), and Grok 2.0.15+ unified
-`agent-host` (`active_sessions.json` or `--session-id` under a verified Grok terminal ancestor
-when `clientInfo.name` is `Cursor` and the parent is `xai-grok-agent-host.cjs`, walking up to
-four ancestors through optional `grok-agent-host-supervisor` processes; #1002). A call whose arguments hold `caller`, `family`, `id`, `as`,
-`session` or `session_id` is refused with `identity_unavailable`. DeepSeek has no MCP identity
-source yet and uses the `koinon` commands with `--as`.
+Koinon takes the calling session from the agent's own source: Codex `_meta.threadId`
+(client named `codex…`), Antigravity `_meta["antigravity.google/conversation_id"]`, Claude
+`CLAUDE_CODE_SESSION_ID` in the MCP server's environment (client `claude-code`), the
+OpenCode plugin's `koinon_session` argument (client `opencode` only), or Grok's classic
+`GROK_SESSION_ID` in the MCP server's environment (client `grok-shell-koinon` with an
+inspectable parent process). For Grok unified mode (client `Cursor`), Koinon identifies a
+host in the process ancestry by its owned `active_sessions.json` entry or by a Grok routing
+marker on the server's parent and the host's `--session-id` argument. A call whose arguments
+hold `caller`, `family`, `id`, `as`, `session` or `session_id` is refused with
+`identity_unavailable`. DeepSeek uses the `koinon` commands with `--as`.
 
 On that identity, a caller reads and acknowledges only its own inbox and the participant inbox it
 holds. An acknowledgement only moves forward, and a memory snapshot is acknowledged only after
@@ -149,7 +147,32 @@ session that made the call, and it stops no work." Without the refusal, a call c
 identity, and an agent could read another session's inbox or send as that session. Scope: this refusal; the code does not
 change. The Grok leader-mode refusal is PDR 001 (Decision 1).
 
+**Grok and Claude caller identity across executable renames (#1117).**
+
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-22 (terminal direction and 17:42:29 UTC decision board approval).
+- **Context:** Grok's updated `agent-host-2.0.25-linux-x86_64` could no longer call Koinon's
+  MCP tools. The choices were adding the new filename to the allowlist or using the
+  agents' native evidence across executable renames.
+- **Decision:** Robert said, “We cannot build these brittle controls. They cause
+  operational failures when a lab changes the binary name of their agent. We don't need
+  to be this strict.” He approved identifying Grok and Claude “via MCP `clientInfo.name`,
+  Grok env/flags, Koinon `launches`, or `active_sessions.json` without filename allowlists
+  (keep forged-caller-arg and `agent leader` refusals).”
+- **Reason and scope:** Agent releases can rename the executable or helper without
+  changing the session identity they provide. The decision applies to Grok and Claude
+  caller identity and Grok cycle foreground verification.
+- **Agents' design:** Grok's unified lookup reads the current parent and up to four
+  ancestors. An owned registry entry for a live ancestor or a Grok routing marker
+  paired with a native session argument identifies the host. The MCP server pins the
+  native host and immediate parent's start times. The Grok cycle combines session
+  evidence with its existing pinned foreground proof. Pane guards still recognize known
+  commands and also recognize session markers introduced by a process.
+
 **Grok 2.0.15+ unified (`agent-host`) native identity and stripped-environment recovery (#1002 — agents' design).**
+
+This subsection records the original #1002 design. The #1117 decision above supersedes
+its executable and script name conditions.
 
 - **Status and source:** Proposed (draft ADR; agents' design for field bug `#1002` under ADR 001
   Requirement 1 and WDR 001 Decision 2; ships with `#1002` before a separate record-confirmation
@@ -556,3 +579,4 @@ agent.
 | 2026-12-07 | Decision 1: record read-only owner-checked sub-agent lookups in Antigravity `conversation_summaries.db` and OpenCode `opencode.db` (#934, #935; 2026-12-06 sprint scope decision, PDR 001 Decision 2). |
 | 2026-12-07 | Decision 3: record Robert Capps's decision-board approval amending Grok's content-free wake notice wording (#953). |
 | 2026-12-09 | Decision 1: record agents' design for Grok 2.0.15+ unified `agent-host` (`xai-grok-agent-host.cjs` under verified Grok terminal ancestor) identity with pinned host/parent start times, owner-checked `GROK_HOME`/`active_sessions.json` (`pid_start` checked on Linux Grok 1.0.106) and `--session-id` lookup, and stripped `KOINON_*`/`GROK_HOME`/`TMUX*` ancestor recovery (#1002). |
+| 2026-12-22 | Decision 1: record native caller identity across Grok and Claude executable renames (#1117). |
