@@ -99,8 +99,9 @@ Koinon takes the calling session from the agent's own source: Codex `_meta.threa
 OpenCode plugin's `koinon_session` argument (client `opencode` only), or Grok's classic
 `GROK_SESSION_ID` in the MCP server's environment (client `grok-shell-koinon` with an
 inspectable parent process). For Grok unified mode (client `Cursor`), Koinon identifies a
-host in the process ancestry by its owned `active_sessions.json` entry or by a Grok routing
-marker on the server's parent and the host's `--session-id` argument. A call whose arguments
+host in the process ancestry when the server's immediate parent provides Grok routing
+evidence. The nearest host supplies an owned `active_sessions.json` entry or its native
+`--session-id` argument when the registry is absent. A call whose arguments
 hold `caller`, `family`, `id`, `as`, `session` or `session_id` is refused with
 `identity_unavailable`. DeepSeek uses the `koinon` commands with `--as`.
 
@@ -163,11 +164,13 @@ change. The Grok leader-mode refusal is PDR 001 (Decision 1).
   changing the session identity they provide. The decision applies to Grok and Claude
   caller identity and Grok cycle foreground verification.
 - **Agents' design:** Grok's unified lookup reads the current parent and up to four
-  ancestors. An owned registry entry for a live ancestor or a Grok routing marker
-  paired with a native session argument identifies the host. The MCP server pins the
+  ancestors after verifying a routing flag or a Grok app marker introduced by the
+  immediate parent. It stops at the nearest host evidence. A present registry needs an owned
+  entry for that host. When the registry is absent, the host can supply a native session argument.
+  A `--grok-host-server` reference to `/proc/PID/exe` also binds the lookup to that PID in the walk. The MCP server pins the
   native host and immediate parent's start times. The Grok cycle combines session
   evidence with its existing pinned foreground proof. Pane guards still recognize known
-  commands and also recognize session markers introduced by a process.
+  commands and also recognize a live Grok PID in its owned registry.
 
 **Grok 2.0.15+ unified (`agent-host`) native identity and stripped-environment recovery (#1002 — agents' design).**
 

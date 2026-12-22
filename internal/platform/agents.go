@@ -121,18 +121,23 @@ func GrokLeader(args []string) bool {
 }
 
 // GrokRouting reports whether a process serves Grok's unified MCP transport.
-func GrokRouting(args []string, env func(int, string) (string, error), pid int) bool {
+func GrokRouting(args []string, env func(int, string) (string, error), pid, parent int) bool {
 	for i := 1; i < len(args); i++ {
 		name, _, _ := strings.Cut(args[i], "=")
 		if name == "--grok-host-server" || name == "--hosted-mcp-routing" {
 			return true
 		}
 	}
-	if env == nil {
+	if env == nil || parent <= 1 {
 		return false
 	}
-	app, err := env(pid, "GROK_AGENT_HOST_HOST_APP_NAME")
-	return err == nil && app == "grok-build-tui"
+	const marker = "GROK_AGENT_HOST_HOST_APP_NAME"
+	app, err := env(pid, marker)
+	if err != nil || app != "grok-build-tui" {
+		return false
+	}
+	inherited, err := env(parent, marker)
+	return err == nil && app != inherited
 }
 
 const grokActiveSessionsMaxBytes = 1 << 20
@@ -198,42 +203,30 @@ func GrokActiveSession(grokDir string, hostPID int, hostStart int64) (string, bo
 	return match, true
 }
 
-// AgentProcess also recognizes a pinned Grok registry entry or a native session marker
-// introduced by the process. Inherited markers alone do not identify a second agent.
-func AgentProcess(executable string, args []string, pid, parent int, env func(int, string) (string, error), start func(int) (int64, error)) bool {
+// AgentProcess also recognizes a live Grok host through its owned active-session
+// entry. Session variables inherited by tool shells are not a separate agent.
+func AgentProcess(executable string, args []string, pid int, env func(int, string) (string, error), start func(int) (int64, error)) bool {
 	if AgentCommand(executable, args) {
 		return true
 	}
-	if env == nil {
+	if env == nil || start == nil {
 		return false
 	}
-	if GrokSessionArg(args) != "" && start != nil {
-		dir, err := env(pid, "GROK_HOME")
-		if err == nil && dir == "" {
-			if home, err := env(pid, "HOME"); err == nil && filepath.IsAbs(home) {
-				dir = filepath.Join(home, ".grok")
-			}
-		}
-		if filepath.IsAbs(dir) {
-			if stamp, err := start(pid); err == nil {
-				if id, _ := GrokActiveSession(dir, pid, stamp); id != "" {
-					return true
-				}
-			}
-		}
-	}
-	if parent <= 1 {
+	dir, err := env(pid, "GROK_HOME")
+	if err != nil {
 		return false
 	}
-	for _, name := range []string{"GROK_SESSION_ID", "CLAUDE_CODE_SESSION_ID", "CLAUDECODE"} {
-		value, err := env(pid, name)
-		if err != nil || value == "" {
-			continue
+	if dir == "" {
+		home, err := env(pid, "HOME")
+		if err != nil || !filepath.IsAbs(home) {
+			return false
 		}
-		inherited, err := env(parent, name)
-		if err == nil && value != inherited {
-			return true
-		}
+		dir = filepath.Join(home, ".grok")
 	}
-	return false
+	stamp, err := start(pid)
+	if err != nil {
+		return false
+	}
+	id, _ := GrokActiveSession(dir, pid, stamp)
+	return id != ""
 }

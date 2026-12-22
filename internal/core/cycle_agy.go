@@ -409,7 +409,7 @@ func agyForeground(ctx context.Context, h hostTools, pid, start int64, socket, p
 			continue
 		}
 		executable, args, err := h.processCommand(member)
-		if !descendant(member) || err != nil || platform.AgentProcess(executable, args, member, parents[member], h.processEnvironment, h.processStart) {
+		if !descendant(member) || err != nil || platform.AgentProcess(executable, args, member, h.processEnvironment, h.processStart) {
 			return errPaneUnproven
 		}
 	}

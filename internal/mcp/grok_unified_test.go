@@ -178,7 +178,7 @@ func TestGrokUnifiedActiveSessionsFallback(t *testing.T) {
 	h.s.c.Command = func(pid int) (string, []string, error) {
 		switch pid {
 		case 2002:
-			return "/opt/xai/renamed-host", []string{"renamed-host"}, nil
+			return "/opt/xai/renamed-host", []string{"renamed-host", "--hosted-mcp-routing"}, nil
 		case 2000:
 			return "/opt/xai/renamed-terminal", []string{"renamed-terminal"}, nil
 		default:
@@ -329,6 +329,63 @@ func TestGrokUnifiedActiveSessionsFallback(t *testing.T) {
 			})
 		}
 	})
+}
+
+func TestGrokUnifiedKeepsNearestSessionBoundary(t *testing.T) {
+	const outerID = "00000000-0000-4000-8000-000000007001"
+	const innerID = "00000000-0000-4000-8000-000000007002"
+	for _, scenario := range []string{"plain Cursor", "inherited routing marker", "nearest routed host", "explicit routed PID"} {
+		t.Run(scenario, func(t *testing.T) {
+			h := newHarness(t, "")
+			dir := t.TempDir()
+			h.env["GROK_HOME"] = dir
+			data, err := json.Marshal([]map[string]any{{"session_id": outerID, "pid": 7000, "pid_start": int64(7000)}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, "active_sessions.json"), data, 0600); err != nil {
+				t.Fatal(err)
+			}
+			h.s.c.ParentPID = 7002
+			h.s.c.Parents = func() (map[int]int, error) { return map[int]int{7002: 7001, 7001: 7000}, nil }
+			h.s.c.ProcessStart = func(pid int) (int64, error) { return int64(pid), nil }
+			h.s.c.Command = func(pid int) (string, []string, error) {
+				switch pid {
+				case 7000:
+					return "/synthetic/outer", []string{"outer", "--session-id", outerID}, nil
+				case 7001:
+					if scenario == "nearest routed host" {
+						return "/synthetic/inner", []string{"inner", "--session-id", innerID}, nil
+					}
+					return "/bin/sh", []string{"sh"}, nil
+				default:
+					if scenario == "nearest routed host" {
+						return "/synthetic/host", []string{"host", "--hosted-mcp-routing"}, nil
+					}
+					if scenario == "explicit routed PID" {
+						return "/synthetic/host", []string{"host", "--grok-host-server", "/proc/7001/exe"}, nil
+					}
+					return "/synthetic/cursor", []string{"cursor"}, nil
+				}
+			}
+			h.s.c.ProcessEnvironment = func(pid int, name string) (string, error) {
+				if scenario == "inherited routing marker" && pid >= 7001 && name == "GROK_AGENT_HOST_HOST_APP_NAME" {
+					return "grok-build-tui", nil
+				}
+				return "", nil
+			}
+			h.request("initialize", map[string]any{
+				"protocolVersion": "2025-06-18",
+				"clientInfo":      map[string]any{"name": "Cursor"},
+			})
+			if reply, isError := h.tool("peers", map[string]any{}, nil); !isError || reply["code"] != "identity_unavailable" {
+				t.Fatalf("wrong session accepted: %+v", reply)
+			}
+			if sessions := h.sessions(); len(sessions) != 0 {
+				t.Fatalf("unexpected session: %+v", sessions)
+			}
+		})
+	}
 }
 
 func TestGrokUnifiedRefusesPlainCursorAndLeaderMode(t *testing.T) {

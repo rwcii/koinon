@@ -821,8 +821,8 @@ for an old path stay. Setup does not create an agent conversation.
 Codex and Antigravity identify the calling conversation on every MCP call. Claude Code
 uses the native session environment it gives Koinon's MCP server. OpenCode needs the
 managed identity plugin. Classic Grok uses the MCP server's `GROK_SESSION_ID`. Unified Grok
-uses an owned registry entry for its native host, or the host's `--session-id` when its
-parent shows Grok routing markers and the registry is absent. Grok and Claude caller
+checks its parent's Grok routing markers and uses the nearest host's owned registry entry,
+or the host's `--session-id` when the registry is absent. Grok and Claude caller
 identity work when the agent executable is renamed (ADR 001, Decision 1).
 Start Claude Code, Codex, Antigravity, OpenCode
 and Grok Build through `koinon claude`, `koinon codex`, `koinon agy`, `koinon opencode` and

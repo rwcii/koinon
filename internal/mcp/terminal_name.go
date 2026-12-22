@@ -239,7 +239,7 @@ func (s *server) hostPane(ctx context.Context, socket, pane string, host int) (s
 	}
 	// The pane must hold the host, with no other agent between them.
 	for pid, steps := host, 0; pid != panePID; steps++ {
-		if pid != host && s.agentProcess(pid, parents[pid]) {
+		if pid != host && s.agentProcess(pid) {
 			return "", "", "", nil, "nested_agent"
 		}
 		parent, found := parents[pid]
@@ -248,7 +248,7 @@ func (s *server) hostPane(ctx context.Context, socket, pane string, host int) (s
 		}
 		pid = parent
 	}
-	if panePID != host && s.agentProcess(panePID, parents[panePID]) {
+	if panePID != host && s.agentProcess(panePID) {
 		return "", "", "", nil, "nested_agent"
 	}
 	return socket, paneID, sessionID, parents, ""
@@ -405,7 +405,7 @@ func (s *server) otherAgentPane(ctx context.Context, socket, sessionID, paneID s
 			}
 			pid := queue[0]
 			queue = append(queue[1:], children[pid]...)
-			if s.agentProcess(pid, parents[pid]) {
+			if s.agentProcess(pid) {
 				return true, true
 			}
 		}
@@ -414,7 +414,7 @@ func (s *server) otherAgentPane(ctx context.Context, socket, sessionID, paneID s
 }
 
 // agentProcess reports whether pid runs an agent CLI: Claude Code, Codex, agy, OpenCode or Grok.
-func (s *server) agentProcess(pid, parent int) bool {
+func (s *server) agentProcess(pid int) bool {
 	executable, args, err := s.c.Command(pid)
-	return err == nil && platform.AgentProcess(executable, args, pid, parent, s.processEnv, s.processStart)
+	return err == nil && platform.AgentProcess(executable, args, pid, s.processEnv, s.processStart)
 }

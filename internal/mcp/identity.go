@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -58,8 +59,8 @@ type grokAncestry struct {
 }
 
 // grokUnifiedAncestor resolves Cursor's Grok host through the local process tree.
-// A routing marker permits reading the ancestor's native session metadata. An owned
-// active session can identify the host even when there is no routing marker.
+// The immediate parent must provide Grok routing evidence. The nearest host
+// evidence then binds the session, even under a renamed host or relay.
 func grokUnifiedAncestor(parentPID int, parents func() (map[int]int, error), command func(int) (string, []string, error), env func(int, string) (string, error), start func(int) (int64, error), getenv func(string) string) grokAncestry {
 	if parentPID <= 1 || parents == nil || command == nil || start == nil {
 		return grokAncestry{}
@@ -72,31 +73,36 @@ func grokUnifiedAncestor(parentPID int, parents func() (map[int]int, error), com
 	if err != nil {
 		return grokAncestry{}
 	}
-	routed := platform.GrokRouting(parentArgs, env, parentPID)
 	table, err := parents()
-	if err != nil {
+	if err != nil || !platform.GrokRouting(parentArgs, env, parentPID, table[parentPID]) {
 		return grokAncestry{}
 	}
 	dir := grokIdentityHome(env, getenv, parentPID)
-	var fallback grokAncestry
+	routedPID := grokRoutedHostPID(parentArgs)
 	for pid, hops := parentPID, 0; pid > 1 && hops <= 4; pid, hops = table[pid], hops+1 {
 		hostStart := parentStart
 		args := parentArgs
+		var executable string
 		if pid != parentPID {
 			hostStart, startErr = start(pid)
 			if startErr != nil {
 				hostStart = 0
 			}
-			_, args, err = command(pid)
+			executable, args, err = command(pid)
 			if err != nil {
 				break
 			}
 		}
 		leader := platform.GrokLeader(args)
-		if routed && leader {
+		if leader {
 			return grokAncestry{kind: grokLeader, hostPID: pid}
 		}
+		sessionArg := platform.GrokSessionArg(args)
+		knownAgent := platform.AgentCommand(executable, args)
 		if hostStart <= 0 || parentStart <= 0 {
+			if sessionArg != "" || knownAgent || pid == routedPID {
+				break
+			}
 			continue
 		}
 		host := grokAncestry{kind: grokTUI, hostPID: pid, hostStart: hostStart, parentStart: parentStart}
@@ -104,17 +110,37 @@ func grokUnifiedAncestor(parentPID int, parents func() (map[int]int, error), com
 		if hostDir == "" {
 			hostDir = grokIdentityHome(env, getenv, pid)
 		}
-		if id, _ := platform.GrokActiveSession(hostDir, pid, hostStart); id != "" {
-			if leader {
-				host.kind = grokLeader
+		id, present := platform.GrokActiveSession(hostDir, pid, hostStart)
+		if id != "" || sessionArg != "" && !present {
+			if routedPID == 0 || pid == routedPID {
+				return host
 			}
-			return host
+			break
 		}
-		if routed && fallback.hostPID == 0 && platform.GrokSessionArg(args) != "" {
-			fallback = host
+		if sessionArg != "" || knownAgent || pid == routedPID {
+			break
 		}
 	}
-	return fallback
+	return grokAncestry{}
+}
+
+// Grok can name its terminal directly with a /proc/PID/exe routing argument.
+func grokRoutedHostPID(args []string) int {
+	for i := 1; i < len(args); i++ {
+		name, value, inline := strings.Cut(args[i], "=")
+		if name != "--grok-host-server" {
+			continue
+		}
+		if !inline && i+1 < len(args) {
+			value = args[i+1]
+		}
+		path, proc := strings.CutPrefix(value, "/proc/")
+		pidText, exe := strings.CutSuffix(path, "/exe")
+		if pid, err := strconv.Atoi(pidText); proc && exe && err == nil && pid > 1 {
+			return pid
+		}
+	}
+	return 0
 }
 
 func grokIdentityHome(env func(int, string) (string, error), getenv func(string) string, pid int) string {
@@ -181,9 +207,13 @@ func (s *server) grokSessionID() string {
 	if id, filePresent := platform.GrokActiveSession(grokDir, hostPID, hostStart); filePresent {
 		return id
 	}
-	if s.c.Command != nil {
+	if s.c.Command != nil && s.c.Parents != nil {
+		parents, err := s.c.Parents()
+		if err != nil {
+			return ""
+		}
 		_, parentArgs, err := s.c.Command(s.c.ParentPID)
-		if err != nil || !platform.GrokRouting(parentArgs, s.processEnv, s.c.ParentPID) {
+		if err != nil || !platform.GrokRouting(parentArgs, s.processEnv, s.c.ParentPID, parents[s.c.ParentPID]) {
 			return ""
 		}
 		if _, args, err := s.c.Command(hostPID); err == nil {

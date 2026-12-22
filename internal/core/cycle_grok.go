@@ -431,7 +431,7 @@ func grokForeground(ctx context.Context, t CycleTarget) error {
 	if t.tools.processEnvironment != nil {
 		if _, dir, err := grokHome(t); err == nil {
 			if id, present := platform.GrokActiveSession(dir, pid, t.HostStart); present {
-				if id != "" {
+				if id != "" && id == grokTypedSession(t) {
 					return nil
 				}
 				return errPaneUnproven

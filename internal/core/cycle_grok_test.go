@@ -435,6 +435,12 @@ func TestGrokForegroundUsesOwnedSessionWithRenamedHost(t *testing.T) {
 	if err := grokForeground(context.Background(), target); !errors.Is(err, errPaneUnproven) {
 		t.Fatalf("stale registry start time: %v", err)
 	}
+	if err := os.WriteFile(path, []byte(`[{"session_id":"other-session","pid":6161,"pid_start":99}]`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := grokForeground(context.Background(), target); !errors.Is(err, errPaneUnproven) {
+		t.Fatalf("registry identifies another session: %v", err)
+	}
 }
 
 func TestGrokPickupEntry(t *testing.T) {
