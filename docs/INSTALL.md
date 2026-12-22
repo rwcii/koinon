@@ -33,7 +33,7 @@ sections describe. Run from the Homebrew binary in user mode, the install links
 `<prefix>/bin/koinon` to the formula's stable path, `$(brew --prefix)/opt/koinon/bin/koinon`,
 instead of copying it. Each `brew upgrade` moves that path to the new version, the daemon finds
 that its executable changed and exits, and the service manager starts the new binary, which
-migrates the state. Before upgrading from v0.13.14 to v0.13.15, make a
+migrates the state. Before upgrading from v0.13.15 to v0.13.16, make a
 [stopped-state schema 44 backup](#back-up-the-schema-in-use-before-upgrading). Then upgrade:
 
 ```sh
@@ -536,7 +536,7 @@ queued with the reason `tmux_unavailable`.
 
 ### Upgrade the Go runtime
 
-Before upgrading from v0.13.14 to v0.13.15, make a
+Before upgrading from v0.13.15 to v0.13.16, make a
 [stopped-state schema 44 backup](#back-up-the-schema-in-use-before-upgrading).
 
 With Homebrew, follow the upgrade and restart steps under Homebrew above.
@@ -900,12 +900,26 @@ after `/clear` from it ([PROTOCOL.md](../PROTOCOL.md#agy-cycle-adapter)). It wra
 entry's command and keeps its other fields; without one, or with an entry that has no command
 and no type (Antigravity CLI keeps `{"type": "", "command": "", "enabled": true}`), it sets
 `"stack_with_default": true` and agy's own status line stays as it was. A `stack_with_default`
-that the entry has is kept. The previous entry is saved in the Go state directory, and `koinon setup agy
---remove-status-line` or `koinon uninstall` restores it while the entry is still Koinon's. It is
-separate from the Claude status line. Setup skips it when the `antigravity-cli` directory does
+that the entry has is kept. When the CLI adds only `enabled: true` to the wrapper, setup keeps
+the marker and updates its saved wrapper to match. The previous entry is saved in the Go state
+directory. `koinon setup agy --remove-status-line` or `koinon uninstall` restores it while the
+wrapper still matches, including with the added marker. If setup wrapped an originally disabled
+Antigravity status line, the managed context check asks you to restore the recorded wrapper if
+it was edited, run `koinon setup agy --remove-status-line`, set the restored entry's
+`statusLine.enabled` to `true`, and run `koinon setup agy` again. The Antigravity status line
+is separate from the Claude status line. Setup skips it when the `antigravity-cli` directory does
 not exist. When that directory exists, `koinon setup agy` also sets `showFeedbackSurvey` to
 `false` in `~/.gemini/antigravity-cli/settings.json` (#1011, PDR 003 Decision 7);
 `koinon uninstall` leaves it in place.
+
+Run `koinon doctor` to check saved Claude, Antigravity and Grok status lines against their
+settings files. For a missing hook, run the reported `koinon setup FAMILY` command with the
+same state directory and settings. If a settings symlink is managed elsewhere, restore the
+saved wrapper in the source that supplies the settings. For an edited wrapper, use the saved
+`wrapper` from the record named by `koinon doctor` to restore its fields before running setup
+again. In Grok's TOML file, restore only the saved fields of `[ui.status_line]`. For an originally disabled Antigravity
+wrapper, follow the removal, enable and setup sequence above. The check itself leaves the
+settings and status-line records unchanged.
 
 `koinon install` also completes the status line (Claude, agy, Grok) and the official feedback
 survey opt-out (Claude, agy) of a family that an earlier setup configured, when missing or out
@@ -1086,7 +1100,7 @@ preserves this state-root configuration along with other retained state.
 2. Copy the entire state directory, including any SQLite sidecar files, to a new directory
    inside a private backup directory you own. Use `cp -a` to preserve modes. Use storage
    outside shared or synced folders. Name the backup for the schema in use before the
-   upgrade. For the schema 44 store that v0.13.14 uses, and the default state location:
+   upgrade. For a schema 44 store in the default state location, use:
 
    ```sh
    umask 077
@@ -1112,7 +1126,7 @@ undoes revocations saved after that time.
 Before the first start of the release you return to, move any restored `remote-dashboard.json` and
 `dashboard-address.json` out of the restored state directory and keep them private. This
 keeps both optional listeners off during recovery. Start that release against the restored
-state. To roll back from v0.13.15 to v0.13.14, use the pre-upgrade schema 44
+state. To roll back from v0.13.16 to v0.13.15, use the pre-upgrade schema 44
 backup. Run `koinon remote disable` to end restored remote logins and set a new password with
 `koinon maintainer secret set`. Reapply post-backup key changes and revocations before
 reconfiguring either listener.
@@ -1153,7 +1167,7 @@ backup of the state root. v0.13.11, v0.13.12, and v0.13.13 keep schema 43. v0.13
 store to schema 44 (`#1043`), adding `review_outcomes` and `fix_loop_state` for programmatic
 fix-loop detection; after upgrading to schema 44, binaries through v0.13.13 refuse the store, so
 rolling back to v0.13.13 requires a private pre-upgrade schema 43 backup of the state root.
-v0.13.15 keeps schema 44. See the backup and rollback steps above.
+v0.13.15 and v0.13.16 keep schema 44. See the backup and rollback steps above.
 
 Schema 29 originally added the secret's salted-key table; upgrading a pre-secret store
 starts with no secret set.

@@ -419,7 +419,7 @@ func (s *Store) SetContextEnable(ctx context.Context, peer string, sessionRevisi
 			return k, ErrPeerNotFound
 		}
 		return k, err
-	}, sessionRevision, ifRevision, enabled, "")
+	}, sessionRevision, ifRevision, enabled, "", nil)
 }
 
 // SetContextEnableShown is SetContextEnable for a dashboard form that also sends the
@@ -436,7 +436,7 @@ func (s *Store) SetContextEnableShown(ctx context.Context, peer string, sessionR
 			return k, ErrPeerNotFound
 		}
 		return k, err
-	}, sessionRevision, ifRevision, enabled, shownFence)
+	}, sessionRevision, ifRevision, enabled, shownFence, nil)
 }
 
 // SetContextEnableOf turns the Enable of the session with key k on or off, as SetContextEnable
@@ -446,18 +446,30 @@ func (s *Store) SetContextEnableOf(ctx context.Context, k Key, sessionRevision, 
 	if !validKey(k.Family, k.ID) || k.Family == "maintainer" {
 		return ContextEnable{}, ErrInvalid
 	}
-	return s.setContextEnable(ctx, func(querier) (Key, error) { return k, nil }, sessionRevision, ifRevision, enabled, "")
+	return s.setContextEnable(ctx, func(querier) (Key, error) { return k, nil }, sessionRevision, ifRevision, enabled, "", nil)
 }
 
 // SetContextEnableOfShown is SetContextEnableOf with the session fence the page showed (#907).
 func (s *Store) SetContextEnableOfShown(ctx context.Context, k Key, sessionRevision, ifRevision int64, enabled bool, shownFence string) (ContextEnable, error) {
+	return s.setContextEnableOfShown(ctx, k, sessionRevision, ifRevision, enabled, shownFence, nil)
+}
+
+// A bulk result can be incomplete even when the underlying adapter would report availability.
+type bulkContextProbe struct {
+	result   CycleProbe
+	complete bool
+}
+
+const contextProbeTimeout = "context_probe_timeout"
+
+func (s *Store) setContextEnableOfShown(ctx context.Context, k Key, sessionRevision, ifRevision int64, enabled bool, shownFence string, bulkProbe *bulkContextProbe) (ContextEnable, error) {
 	if !validKey(k.Family, k.ID) || k.Family == "maintainer" {
 		return ContextEnable{}, ErrInvalid
 	}
-	return s.setContextEnable(ctx, func(querier) (Key, error) { return k, nil }, sessionRevision, ifRevision, enabled, shownFence)
+	return s.setContextEnable(ctx, func(querier) (Key, error) { return k, nil }, sessionRevision, ifRevision, enabled, shownFence, bulkProbe)
 }
 
-func (s *Store) setContextEnable(ctx context.Context, resolve func(querier) (Key, error), sessionRevision, ifRevision int64, enabled bool, shownFence string) (ContextEnable, error) {
+func (s *Store) setContextEnable(ctx context.Context, resolve func(querier) (Key, error), sessionRevision, ifRevision int64, enabled bool, shownFence string, bulkProbe *bulkContextProbe) (ContextEnable, error) {
 	if sessionRevision < 1 || ifRevision < 0 {
 		return ContextEnable{}, ErrInvalid
 	}
@@ -466,7 +478,9 @@ func (s *Store) setContextEnable(ctx context.Context, resolve func(querier) (Key
 	// revision.
 	var probe CycleProbe
 	if enabled {
-		if k, err := resolve(s.db); err == nil {
+		if bulkProbe != nil {
+			probe = bulkProbe.result
+		} else if k, err := resolve(s.db); err == nil {
 			probe = contextCycleProbe(s, ctx, k)
 		}
 	}
@@ -525,6 +539,9 @@ func (s *Store) setContextEnable(ctx context.Context, resolve func(querier) (Key
 			return current, err
 		} else if pending != nil {
 			return current, ErrCycleCarryPending
+		}
+		if bulkProbe != nil && !bulkProbe.complete {
+			return current, Refusal{contextProbeTimeout, "the availability check did not finish in time"}
 		}
 		if probe.Reason != "" || probe.Entry == "" {
 			return current, ErrContextCycleUnavailable

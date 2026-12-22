@@ -21,7 +21,12 @@ fixes, the behavior they affect and the required gates, and carries forward unch
 Record the verdict at the project's review checkpoint, bound to the full hash, in its declared
 format, with the extra review gates that the project declares. Read back the status and the
 evidence link.
-Only when the project's `Attribution blocks` fact explicitly enables them (default: `none`), end the verdict comment with the `koinon-review` block in WDR 003, Decision 3, using `kind: peer-review` and recording the actual reviewer family and model when known.
+Keep skill lookup diagnostics private (WDR 003, Decision 3). Public pull request comments
+must omit missing optional fact-file notices, default-fallback notes, “No attribution block”
+notices, and internal session IDs. Use public peer names for agent names in enabled attribution.
+When `Attribution blocks` is `none` (the default), silently omit attribution. When the project
+explicitly enables it, end the verdict comment with the `koinon-review` block in WDR 003,
+Decision 3, using `kind: peer-review` and recording the actual reviewer family and model when known.
 For each finding, keep its short identifier and first observed head in subsequent reviews.
 
 When the installed family guide gives checkout and cleanup steps for reviews, follow those

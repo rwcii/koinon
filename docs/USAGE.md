@@ -898,7 +898,9 @@ Claude Code sessions launched with `koinon claude` on Linux and macOS can run th
 Codex sessions launched with `koinon codex` in tmux on Linux and macOS can run it too (family
 mode `handoff_cycle`). agy sessions launched with
 `koinon agy` in tmux on Linux can run it the same way, with Koinon's agy status line set up by
-`koinon setup agy`; macOS waits for native evidence. OpenCode sessions launched with
+`koinon setup agy`; macOS waits for native evidence. A wrapper saved with the status line
+disabled needs the [Antigravity status-line recovery steps](INSTALL.md#configuration-and-agent-access)
+before it can prove a context cycle. OpenCode sessions launched with
 `koinon opencode` in tmux on Linux can run it too: instead of a clear, the daemon creates a new
 session through the session's own OpenCode server, shows it in the pane and runs the
 `koinon-pickup` skill command there with the requester's model; the report is accepted once the
@@ -958,13 +960,17 @@ with one button per option; your choice applies only to that dialog.
 
 The Sessions page gives its live availability checks three seconds across eight workers,
 with at most 16 checks across requests. A row that could not be checked shows
-**probe timed out (not verified)** and keeps its stored cycle history. Enable still runs
-a fresh check when you click it, and the live Claude background subagent count shows
-**unknown**. On a timed-out row, the page separately gives waiting native dialogs up to one
-second, with at most eight of those reads across requests. If it cannot read a dialog in
-that budget, it shows **native dialog: not read (reload to retry)**. Codex rollout-path
-lookups are cached for the Sessions display. Enable, admission and cycle execution read
-the rollout path directly (#1089, PDR 006, Decision 1).
+**probe timed out (not verified)** and keeps its stored cycle history. Its live Claude
+background subagent count shows **unknown**. A single Enable click runs its own fresh
+check. When you turn context on for several sessions, the dashboard checks them again
+using up to eight workers in three seconds. It applies eligible selections and reports
+refusals for the others (#1100). If an availability check runs out of time, the notice
+names the session so you can retry that selection. On a timed-out display row, the page
+separately gives waiting native dialogs up to one second, with at most eight of those reads
+across requests. If it cannot read a dialog in that budget, it shows **native dialog: not
+read (reload to retry)**. Codex rollout-path lookups are cached for the Sessions display.
+Enable, admission and cycle execution read the rollout path directly (#1089, PDR 006,
+Decision 1).
 
 Without the dashboard, a shell on the same computer (for example over SSH) or an agent session
 changes the same settings (#391). Each change is in the audit log with its origin:
@@ -985,6 +991,9 @@ and the dashboard `Settings` page) apply between per-session and per-family thre
 `koinon context show` and `context_show` report configured model thresholds, each session's
 `threshold_source` (`session`, `model`, or `family`), and any active Claude effective
 context-window shrink (`window_shrinks`, #911).
+When all shared probe slots are busy or a live check exceeds the three-second page budget,
+the session remains in the output with `probe_timeout` alongside any stored cycle state.
+JSON also includes the stored context readings. Run the command again to retry the live check.
 
 Read the managed cycle instructions with `koinon guide --agent FAMILY --section managed-cycle`.
 Managed pickup reports the next action and ends its turn (PDR 006, Decision 4). When work is ready, the
@@ -1107,8 +1116,13 @@ cycle summary), run `koinon cycle-orient --as FAMILY:ID` or call MCP `context_cy
   or `error` in text; in `--json`, the `surveys` array holds `family`, `state` as `opt_out_set`,
   `opt_out_needed`, `no_opt_out`, or `error`, optional `path`, and `detail`). A missing opt-out
   does not fail the check (#1011).
-  It exits non-zero when the daemon is down, Claude settings cannot be read, or a context window
-  has shrunk:
+  It also checks the saved Claude, Antigravity and Grok status-line wrappers against their
+  CLI settings (#1102, PDR 006 Decision 1). A finding names the family, settings path, code and
+  recovery step. The check reads settings and status-line records without changing them. A missing settings file,
+  absent record or declined record is treated as unconfigured for this check. In `--json`,
+  findings appear in `status_lines` with `family`, `code`, `path` and `step`.
+  Doctor exits nonzero when it reports a status-line finding, when the daemon is down, when
+  Claude settings cannot be read, or when a context window has shrunk:
 
   ```sh
   koinon doctor [--json] [--state-dir DIR] [--address 127.0.0.1:PORT] [--claude-config DIR]
@@ -1143,9 +1157,10 @@ or `peer_not_found`. With `--json`, read the `pickup_headroom` object described 
 
 Agents use the MCP tools `context_show`, `context_set`, `context_enable` and
 `context_threshold`; without `peer`, `context_enable` and `context_threshold` change the
-calling session. `koinon context show` also shows a waiting dialog. Without the dashboard, answer
-it with its option key in the session's own tmux pane, as the maintainer or an agent that
-manages the session.
+calling session. `koinon context show` can show a waiting dialog even after a live probe times
+out, using a separate one-second page budget and separate shared slots. If the dialog cannot
+be read in that time, rerun the command or open the session's pane. Answer the dialog with its
+option key in that pane, as the maintainer or an agent that manages the session.
 While a retained name record is called `overwatch`, no cycle starts and the Sessions page
 names the conflict. See PROTOCOL.md, Managed context cycles.
 
