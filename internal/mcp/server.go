@@ -254,7 +254,7 @@ func (s *server) initialize(r rpcRequest) {
 			version = v
 		}
 	}
-	s.setClient(version, p.ClientInfo.Name, p.Capabilities)
+	s.setClient(version, p.ClientInfo.Name, p.Capabilities, nil)
 	s.reply(r.ID, map[string]any{
 		"protocolVersion": version,
 		"capabilities":    map[string]any{"tools": map[string]any{"listChanged": true}},
@@ -283,7 +283,7 @@ func (s *server) release() string {
 
 // setClient records what initialize agreed with the client, as initialize or a replaced
 // program's state gives it.
-func (s *server) setClient(protocol, client string, capabilities json.RawMessage) {
+func (s *server) setClient(protocol, client string, capabilities json.RawMessage, saved *resumeState) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.protocol, s.client, s.capabilities = protocol, client, capabilities
@@ -301,6 +301,17 @@ func (s *server) setClient(protocol, client string, capabilities json.RawMessage
 			s.grokHostPID = s.c.ParentPID
 		}
 	case grokUnifiedClient:
+		if saved != nil && saved.GrokParentStart > 0 {
+			s.grokHostPID = saved.GrokHostPID
+			s.grokHostStart = saved.GrokHostStart
+			s.grokParentStart = saved.GrokParentStart
+			// A live saved pin supplies host facts to immediate renewal, even
+			// while identity still needs a current session from the provider.
+			_, s.grokUnified = s.grokHostAlive(s.grokHostPID, s.grokHostStart, s.grokParentStart)
+			if platform.CleanAbsolutePath(saved.GrokDaemonState) {
+				s.grokDaemonState, s.grokDaemonAddress = saved.GrokDaemonState, saved.GrokDaemonAddress
+			}
+		}
 		s.resolveGrokHost()
 	}
 	if s.claude && !s.claudeHostChecked {

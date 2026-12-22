@@ -243,11 +243,28 @@ change. The Grok leader-mode refusal is PDR 001 (Decision 1).
   for a renamed Grok process. Treating the overlap as missing evidence allowed
   Koinon to walk past the process and use an outer session. The choices were to keep
   the released behavior and defer the change or separate process and session proof.
-- **Decision:** One or more verified rows identify the nearer host for process
-  lookup and nested-host guards. Multiple distinct matching session IDs leave the
-  caller unresolved until one remains.
+- **Decision:** Robert approved the recommendation to “Separate proof that a registry row
+  belongs to a live PID from proof of one current session ID. Stop at that PID and leave the
+  caller unresolved while multiple IDs match.” It also says to “Use verified PID evidence
+  in nested-host guards.”
 - **Reason and scope:** The outer session cannot identify the current session of a
   nearer process. This applies to unified caller lookup and pane guards in #1117.
+
+**Verified Grok host during MCP replacement (#1117).**
+
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-22 19:50:57 UTC (decision board, revision 1, “Approved”).
+- **Context:** A replacement starts renewing immediately. The verified host's
+  registry row can be temporarily missing while both pinned processes stay alive.
+  The choices were to preserve the verified binding for renewal or to leave the
+  branch unpublished.
+- **Decision:** Robert approved the recommendation to “Use the saved unified host
+  for renewal and environment lookups when both saved process starts still match.
+  Preserve leader refusal and require a unique current provider session for MCP
+  tools. Align the pane guard's handling of relative GROK_HOME with caller discovery.”
+- **Reason and scope:** Renewal needs the existing host and launch before the
+  first tool call. A saved process binding can provide those host facts during MCP
+  replacement while current-session proof still governs Grok tool calls.
 
 **Grok 2.0.15+ unified (`agent-host`) native identity and stripped-environment recovery (#1002 — agents' design).**
 

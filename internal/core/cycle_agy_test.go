@@ -315,8 +315,16 @@ func TestAgyProbe(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.commands[5152] = "/synthetic/renamed-terminal"
-	if probe := (agyCycle{}).Probe(ctx, a.target()); probe.Reason != "pane_unproven" {
-		t.Fatalf("renamed nested Grok with overlapping sessions: %+v", probe)
+	targetWithNestedGrok := a.target()
+	nativeEnv := targetWithNestedGrok.tools.processEnvironment
+	targetWithNestedGrok.tools.processEnvironment = func(pid int, key string) (string, error) {
+		if pid == 5152 && key == "GROK_HOME" {
+			return "relative/grok", nil
+		}
+		return nativeEnv(pid, key)
+	}
+	if probe := (agyCycle{}).Probe(ctx, targetWithNestedGrok); probe.Reason != "pane_unproven" {
+		t.Fatalf("renamed nested Grok with relative GROK_HOME and overlapping sessions: %+v", probe)
 	}
 	if err := os.Remove(filepath.Join(grokDir, "active_sessions.json")); err != nil {
 		t.Fatal(err)

@@ -214,7 +214,7 @@ func AgentProcess(executable string, args []string, pid int, env func(int, strin
 	if err != nil {
 		return false
 	}
-	if dir == "" {
+	if !filepath.IsAbs(dir) {
 		home, err := env(pid, "HOME")
 		if err != nil || !filepath.IsAbs(home) {
 			return false

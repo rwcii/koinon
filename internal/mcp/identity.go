@@ -119,7 +119,7 @@ func grokUnifiedAncestor(parentPID int, parents func() (map[int]int, error), com
 			return grokAncestry{}
 		}
 		if platform.GrokLeader(parentArgs) {
-			return grokAncestry{kind: grokLeader, hostPID: parentPID}
+			return grokAncestry{kind: grokLeader, hostPID: parentPID, hostStart: parentStart, parentStart: parentStart}
 		}
 		dir := grokIdentityHome(env, getenv, parentPID, parentPID)
 		if platform.GrokActiveSession(dir, parentPID, parentStart).HostMatched {
@@ -149,7 +149,7 @@ func grokUnifiedAncestor(parentPID int, parents func() (map[int]int, error), com
 			}
 		}
 		if platform.GrokLeader(args) {
-			return grokAncestry{kind: grokLeader, hostPID: pid}
+			return grokAncestry{kind: grokLeader, hostPID: pid, hostStart: hostStart, parentStart: parentStart}
 		}
 		if parentStart <= 0 || hostStart <= 0 {
 			break

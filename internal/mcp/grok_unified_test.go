@@ -349,6 +349,19 @@ func TestGrokUnifiedReadsLateRegistryInHostsGrokHome(t *testing.T) {
 				h.s.c.Address = "127.0.0.1:1"
 				h.s.c.RecoverLateGrokDaemon = true
 			}
+			var launchID string
+			if !routed {
+				secret, err := core.ReadSecret(h.root)
+				if err != nil {
+					t.Fatal(err)
+				}
+				launchID, err = core.CreateLaunch(context.Background(), h.d.Addresses()[0], secret, core.LaunchTarget{
+					Family: "grok", Directory: h.s.c.Directory, CLI: "/synthetic/terminal", HostPID: 7100,
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
 			h.s.c.Parents = func() (map[int]int, error) { return map[int]int{7102: 7100, 7100: 7099}, nil }
 			h.s.c.ProcessStart = func(pid int) (int64, error) { return int64(pid), nil }
 			h.s.c.Command = func(pid int) (string, []string, error) {
@@ -364,6 +377,9 @@ func TestGrokUnifiedReadsLateRegistryInHostsGrokHome(t *testing.T) {
 				return "/synthetic/terminal", []string{"terminal"}, nil
 			}
 			h.s.c.ProcessEnvironment = func(pid int, name string) (string, error) {
+				if pid == 7100 && name == "KOINON_LAUNCH_ID" {
+					return launchID, nil
+				}
 				if (pid == 7100 || pid == 7099) && name == "GROK_HOME" {
 					return dir, nil
 				}
@@ -393,7 +409,8 @@ func TestGrokUnifiedReadsLateRegistryInHostsGrokHome(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := os.WriteFile(path, []byte(`[{"session_id":"synthetic-live","pid":7100,"pid_start":7100}]`), 0600); err != nil {
+			row := []byte(`[{"session_id":"synthetic-live","pid":7100,"pid_start":7100}]`)
+			if err := os.WriteFile(path, row, 0600); err != nil {
 				t.Fatal(err)
 			}
 			if reply, isError := h.tool("peers", map[string]any{}, nil); isError {
@@ -415,12 +432,30 @@ func TestGrokUnifiedReadsLateRegistryInHostsGrokHome(t *testing.T) {
 				}
 				c := h.s.c
 				c.RecoverLateGrokDaemon = false
+				if err := os.WriteFile(path, []byte("[]"), 0600); err != nil {
+					t.Fatal(err)
+				}
 				h.s = &server{c: c, out: json.NewEncoder(h.out), sessions: map[core.Key]registered{}}
 				if err := h.s.resume(saved); err != nil {
 					t.Fatal(err)
 				}
 				if h.s.grokDaemonState != h.root || h.s.grokDaemonAddress != h.d.Addresses()[0] {
 					t.Fatal("the late daemon pair was not carried across replacement")
+				}
+				if pid, launch := h.s.hostPID(), h.s.hostEnv("KOINON_LAUNCH_ID"); pid != 7100 || launch != launchID {
+					t.Fatalf("resumed before registry returns: host PID %d, launch %q", pid, launch)
+				}
+				key := core.Key{Family: "grok", ID: "synthetic-live"}
+				revision := h.s.sessions[key].revision
+				h.s.renew(context.Background())
+				if after := h.s.sessions[key].revision; after != revision+1 {
+					t.Fatalf("immediate renewal revision = %d, want %d", after, revision+1)
+				}
+				if reply, isError := h.tool("peers", map[string]any{}, nil); !isError || reply["code"] != "identity_unavailable" {
+					t.Fatalf("resumed call while registry row is missing: %+v", reply)
+				}
+				if err := os.WriteFile(path, row, 0600); err != nil {
+					t.Fatal(err)
 				}
 				if reply, isError := h.tool("peers", map[string]any{}, nil); isError {
 					t.Fatalf("resumed daemon reply: %+v", reply)
@@ -637,6 +672,34 @@ func TestGrokUnifiedRefusesPlainCursorAndLeaderMode(t *testing.T) {
 		})
 		if reply, isError := h.tool("peers", map[string]any{}, nil); !isError || reply["code"] != "grok_leader_mode" {
 			t.Fatalf("unified leader reply = %+v (isError=%v), want grok_leader_mode", reply, isError)
+		}
+	})
+
+	t.Run("leader discovered after a failed process read", func(t *testing.T) {
+		h := newHarness(t, "")
+		h.s.c.ParentPID = 4102
+		h.s.c.Parents = func() (map[int]int, error) { return map[int]int{4102: 4100}, nil }
+		h.s.c.ProcessStart = func(pid int) (int64, error) { return int64(pid), nil }
+		leaderVisible := false
+		h.s.c.Command = func(pid int) (string, []string, error) {
+			if pid == 4102 {
+				return "/synthetic/helper", []string{"helper", "--hosted-mcp-routing"}, nil
+			}
+			if !leaderVisible {
+				return "", nil, errors.New("leader command temporarily unavailable")
+			}
+			return "/synthetic/terminal", []string{"terminal", "agent", "leader"}, nil
+		}
+		h.request("initialize", map[string]any{
+			"protocolVersion": "2025-06-18",
+			"clientInfo":      map[string]any{"name": "Cursor"},
+		})
+		if reply, isError := h.tool("peers", map[string]any{}, nil); !isError || reply["code"] != "identity_unavailable" {
+			t.Fatalf("unreadable leader reply: %+v", reply)
+		}
+		leaderVisible = true
+		if reply, isError := h.tool("peers", map[string]any{}, nil); !isError || reply["code"] != "grok_leader_mode" {
+			t.Fatalf("late leader reply: %+v", reply)
 		}
 	})
 

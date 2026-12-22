@@ -3193,9 +3193,13 @@ call whose arguments hold `caller`, `family`, `id`, `as`, `session` or `session_
 | OpenCode | The `koinon_session` argument that the Koinon plugin sets from the calling session's ID; accepted only from the `opencode` client. The server checks `$XDG_DATA_HOME/opencode/opencode.db` (default `$HOME/.local/share/opencode/opencode.db`) read-only (`session.parent_id`) and marks confirmed child sessions as `subagent` (#935); if the database is missing or lacks `session.parent_id`, the caller is cached as not a sub-agent, while an unreadable or unowned database or an absent row leaves the caller unmarked and re-checked on later calls. |
 | Grok | Classic mode uses the MCP server's `GROK_SESSION_ID` with client `grok-shell-koinon` and an inspectable parent. The unified Grok and Cursor binary uses client `Cursor`. A native routing argument can identify an ancestor host, with a bound of four ancestors. A parent carrying only `GROK_AGENT_HOST_HOST_APP_NAME=grok-build-tui` uses its own matching owned `active_sessions.json` row. An unresolved process does not inherit an outer session. Multiple distinct matching IDs pin the host and return `identity_unavailable` until its session is unique. A routed host can use `--session-id` when the registry is absent. Executable and script names are not identity conditions (#1117). |
 
-The unified Grok server pins the routed parent's start at `initialize` and the host's start
-when the host is identified. It carries both across binary replacement. It refuses identity and host environment reads after a PID
-changes start time or becomes unreadable. It reads the registry from absolute `GROK_HOME`
+The unified Grok server pins its immediate parent's start at `initialize` when native
+routing or the Grok app marker identifies that transport. It pins the host's PID and
+start when the host is identified. It carries these pins across binary replacement.
+If both saved starts still match, renewal can use the saved host even while its
+registry row is temporarily absent. Tool calls still require a unique current session
+ID. It refuses identity and host environment reads after a pinned PID changes start
+time or becomes unreadable. It reads the registry from absolute `GROK_HOME`
 or `$HOME/.grok`, up to 1 MiB, matching the pinned host PID and any non-null integer
 `pid_start`. An unreadable registry, missing matching row, invalid start time, or ambiguous
 session IDs produces `identity_unavailable`. Unified mode does not use the inherited

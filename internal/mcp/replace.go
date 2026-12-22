@@ -179,28 +179,12 @@ func (s *server) resume(data []byte) error {
 	if r.Protocol == "" {
 		return errors.New("no initialized session")
 	}
-	s.setClient(r.Protocol, r.Client, r.Capabilities)
+	s.setClient(r.Protocol, r.Client, r.Capabilities, &r)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.claude && r.ClaudeHostStart > 0 {
 		// The host stays the one pinned at the first initialize, never a reused PID.
 		s.claudeHostStart = r.ClaudeHostStart
-	}
-	if s.client == grokUnifiedClient && r.GrokParentStart > 0 {
-		if s.grokUnified && r.GrokHostPID > 0 && r.GrokHostPID != s.grokHostPID {
-			s.grok = grokNone
-			s.grokUnified = false
-		}
-		if r.GrokHostPID > 0 {
-			s.grokHostPID = r.GrokHostPID
-		}
-		if r.GrokHostStart > 0 {
-			s.grokHostStart = r.GrokHostStart
-		}
-		s.grokParentStart = r.GrokParentStart
-		if platform.CleanAbsolutePath(r.GrokDaemonState) {
-			s.grokDaemonState, s.grokDaemonAddress = r.GrokDaemonState, r.GrokDaemonAddress
-		}
 	}
 	now := s.c.Now()
 	for _, session := range r.Sessions {

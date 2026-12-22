@@ -13,7 +13,8 @@ into a dated release section when promoted to `main`.
   sessions overlap in the same process, retry after the switch finishes. If an
   older helper with only an app marker or an unmarked supervisor loses Koinon
   access after an upgrade, restart the session with a provider version that
-  supplies one of those signals.
+  supplies one of those signals. On MCP binary replacement, renewal keeps using
+  the verified host while its registry row is temporarily absent.
 
 ## [0.13.16] - 2026-12-21
 
