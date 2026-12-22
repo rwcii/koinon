@@ -417,8 +417,8 @@ func grokHome(t CycleTarget) (home, grok string, err error) {
 	return home, GrokHome(grok, home), nil
 }
 
-// grokForeground verifies foreground ownership and native Grok evidence at the
-// pinned host. The process can exec without changing its PID or start time.
+// grokForeground verifies the pinned pane and process group. A readable native
+// session record can identify a different foreground session in the same host.
 func grokForeground(ctx context.Context, t CycleTarget) error {
 	if err := agyForeground(ctx, t.tools, t.HostPID, t.HostStart, t.Socket, t.Pane); err != nil {
 		return err
@@ -430,25 +430,13 @@ func grokForeground(ctx context.Context, t CycleTarget) error {
 	}
 	if t.tools.processEnvironment != nil {
 		if _, dir, err := grokHome(t); err == nil {
-			if id, present := platform.GrokActiveSession(dir, pid, t.HostStart); present {
-				if id != "" && id == grokTypedSession(t) {
-					return nil
-				}
+			id, _ := platform.GrokActiveSession(dir, pid, t.HostStart)
+			if want := grokTypedSession(t); id != "" && want != "" && id != want {
 				return errPaneUnproven
 			}
 		}
-		if id, err := t.tools.processEnvironment(pid, "GROK_SESSION_ID"); err == nil && grokTargetSession(t, id) {
-			return nil
-		}
 	}
-	if grokTargetSession(t, platform.GrokSessionArg(args)) {
-		return nil
-	}
-	return errPaneUnproven
-}
-
-func grokTargetSession(t CycleTarget, id string) bool {
-	return id != "" && (id == t.SessionID || id == t.Epoch || id == t.SuccessorEpoch)
+	return nil
 }
 
 // grokSkillSettings is the [skills] table of Grok's config.toml.
@@ -801,6 +789,24 @@ func grokMenuMiss(text string) error {
 // again; a draft that someone started is never touched.
 func (g grokCycle) command(ctx context.Context, t CycleTarget, fence CycleFence, text string, match func(grokRow) bool,
 	done func(before, after codexScreen) bool, final func(codexScreen) error) (bool, error) {
+	// Watch for exec between typing, submitting and erasing without depending
+	// on the executable's name. The pinned PID and start time survive exec.
+	pid := int(t.HostPID)
+	command := t.tools.processCommand
+	if command == nil {
+		return false, errAgyUnproven
+	}
+	executable, _, err := command(pid)
+	if err != nil || executable == "" {
+		return false, errAgyUnproven
+	}
+	t.tools.processCommand = func(process int) (string, []string, error) {
+		path, args, err := command(process)
+		if err == nil && process == pid && path != executable {
+			err = errPaneUnproven
+		}
+		return path, args, err
+	}
 	seen := ""
 	ready := func(s codexScreen) bool {
 		seen = grokNotReady(t, s)

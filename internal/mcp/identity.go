@@ -37,17 +37,37 @@ const (
 	grokLeader                   // Grok process with arguments that begin with `agent leader`
 )
 
-// grokProcess checks the classic client's parent for the unsupported leader mode.
-func grokProcess(command func(int) (string, []string, error), pid int) grokParent {
+// grokProcess checks the classic client's parent and intervening wrappers for
+// leader mode. The native client name and environment supply the session.
+func grokProcess(command func(int) (string, []string, error), parents func() (map[int]int, error), pid int) grokParent {
 	if command == nil || pid <= 1 {
 		return grokNone
 	}
-	_, args, err := command(pid)
+	executable, args, err := command(pid)
 	if err != nil || len(args) == 0 {
 		return grokNone
 	}
 	if platform.GrokLeader(args) {
 		return grokLeader
+	}
+	if parents == nil || platform.AgentCommand(executable, args) || platform.GrokSessionArg(args) != "" {
+		return grokTUI
+	}
+	table, err := parents()
+	if err != nil {
+		return grokNone
+	}
+	for ancestor, hops := table[pid], 0; ancestor > 1 && hops < 4; ancestor, hops = table[ancestor], hops+1 {
+		executable, args, err := command(ancestor)
+		if err != nil {
+			return grokNone
+		}
+		if platform.GrokLeader(args) {
+			return grokLeader
+		}
+		if platform.AgentCommand(executable, args) || platform.GrokSessionArg(args) != "" {
+			break
+		}
 	}
 	return grokTUI
 }
@@ -77,7 +97,6 @@ func grokUnifiedAncestor(parentPID int, parents func() (map[int]int, error), com
 	if err != nil || !platform.GrokRouting(parentArgs, env, parentPID, table[parentPID]) {
 		return grokAncestry{}
 	}
-	dir := grokIdentityHome(env, getenv, parentPID)
 	routedPID := grokRoutedHostPID(parentArgs)
 	for pid, hops := parentPID, 0; pid > 1 && hops <= 4; pid, hops = table[pid], hops+1 {
 		hostStart := parentStart
@@ -106,22 +125,18 @@ func grokUnifiedAncestor(parentPID int, parents func() (map[int]int, error), com
 			continue
 		}
 		host := grokAncestry{kind: grokTUI, hostPID: pid, hostStart: hostStart, parentStart: parentStart}
-		hostDir := dir
-		if hostDir == "" {
-			hostDir = grokIdentityHome(env, getenv, pid)
-		}
-		id, present := platform.GrokActiveSession(hostDir, pid, hostStart)
-		if id != "" || sessionArg != "" && !present {
+		id, _ := platform.GrokActiveSession(grokIdentityHome(env, getenv, parentPID, pid), pid, hostStart)
+		if id != "" || sessionArg != "" || pid == routedPID {
 			if routedPID == 0 || pid == routedPID {
 				return host
 			}
 			break
 		}
-		if sessionArg != "" || knownAgent || pid == routedPID {
+		if knownAgent {
 			break
 		}
 	}
-	return grokAncestry{}
+	return grokAncestry{parentStart: parentStart}
 }
 
 // Grok can name its terminal directly with a /proc/PID/exe routing argument.
@@ -143,15 +158,20 @@ func grokRoutedHostPID(args []string) int {
 	return 0
 }
 
-func grokIdentityHome(env func(int, string) (string, error), getenv func(string) string, pid int) string {
+func grokIdentityHome(env func(int, string) (string, error), getenv func(string) string, parent, host int) string {
 	if getenv != nil {
 		if dir := getenv("GROK_HOME"); filepath.IsAbs(dir) {
 			return dir
 		}
 	}
 	if env != nil {
-		if dir, err := env(pid, "GROK_HOME"); err == nil && filepath.IsAbs(dir) {
+		if dir, err := env(parent, "GROK_HOME"); err == nil && filepath.IsAbs(dir) {
 			return dir
+		}
+		if host != parent {
+			if dir, err := env(host, "GROK_HOME"); err == nil && filepath.IsAbs(dir) {
+				return dir
+			}
 		}
 	}
 	if getenv != nil {
@@ -200,10 +220,7 @@ func (s *server) grokSessionID() string {
 	if !alive {
 		return ""
 	}
-	grokDir := grokIdentityHome(s.processEnv, s.c.Getenv, s.c.ParentPID)
-	if grokDir == "" {
-		grokDir = grokIdentityHome(s.processEnv, s.c.Getenv, hostPID)
-	}
+	grokDir := grokIdentityHome(s.processEnv, s.c.Getenv, s.c.ParentPID, hostPID)
 	if id, filePresent := platform.GrokActiveSession(grokDir, hostPID, hostStart); filePresent {
 		return id
 	}
@@ -451,6 +468,9 @@ func (s *server) identity(meta map[string]json.RawMessage, args map[string]json.
 		}
 	}
 	s.mu.Lock()
+	if s.client == grokUnifiedClient && s.grok == grokNone {
+		s.resolveGrokHost()
+	}
 	client, claude, grok := s.client, s.claude, s.grok
 	s.mu.Unlock()
 	text := func(raw json.RawMessage) string {

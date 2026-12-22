@@ -100,8 +100,9 @@ OpenCode plugin's `koinon_session` argument (client `opencode` only), or Grok's 
 `GROK_SESSION_ID` in the MCP server's environment (client `grok-shell-koinon` with an
 inspectable parent process). For Grok unified mode (client `Cursor`), Koinon identifies a
 host in the process ancestry when the server's immediate parent provides Grok routing
-evidence. The nearest host supplies an owned `active_sessions.json` entry or its native
-`--session-id` argument when the registry is absent. A call whose arguments
+evidence. Koinon pins the nearest evidenced host and reads its owned
+`active_sessions.json` on each call. The native `--session-id` supplies the ID when the
+registry is absent. A call whose arguments
 hold `caller`, `family`, `id`, `as`, `session` or `session_id` is refused with
 `identity_unavailable`. DeepSeek uses the `koinon` commands with `--as`.
 
@@ -157,20 +158,31 @@ change. The Grok leader-mode refusal is PDR 001 (Decision 1).
   agents' native evidence across executable renames.
 - **Decision:** Robert said, “We cannot build these brittle controls. They cause
   operational failures when a lab changes the binary name of their agent. We don't need
-  to be this strict.” He approved identifying Grok and Claude “via MCP `clientInfo.name`,
+  to be this strict.” He approved the recommendation to “Remove brittle binary/script-name
+  gates in `internal/mcp/identity.go`, `internal/core/cycle_grok.go`, and
+  `internal/platform/agents.go`” and “Identify Grok and Claude via MCP `clientInfo.name`,
   Grok env/flags, Koinon `launches`, or `active_sessions.json` without filename allowlists
   (keep forged-caller-arg and `agent leader` refusals).”
 - **Reason and scope:** Agent releases can rename the executable or helper without
-  changing the session identity they provide. The decision applies to Grok and Claude
-  caller identity and Grok cycle foreground verification.
-- **Agents' design:** Grok's unified lookup reads the current parent and up to four
-  ancestors after verifying a routing flag or a Grok app marker introduced by the
-  immediate parent. It stops at the nearest host evidence. A present registry needs an owned
-  entry for that host. When the registry is absent, the host can supply a native session argument.
-  A `--grok-host-server` reference to `/proc/PID/exe` also binds the lookup to that PID in the walk. The MCP server pins the
-  native host and immediate parent's start times. The Grok cycle combines session
-  evidence with its existing pinned foreground proof. Pane guards still recognize known
-  commands and also recognize a live Grok PID in its owned registry.
+  changing the session identity they provide. The approved work covers Grok and Claude
+  caller identity and removes the executable-name condition from Grok cycle foreground proof.
+- **Agents' design:** Unified Grok requires routing evidence on the immediate parent.
+  A plain Cursor process launched from a Grok tool shell can inherit the app marker,
+  so the inherited value alone cannot bind it to the enclosing Grok. A supervisor and
+  host that share this value use a routing flag. A `--grok-host-server` reference to
+  `/proc/PID/exe` binds the lookup to that PID within the process walk, so an outer
+  Grok's registry row cannot override an inner routed host. Koinon pins the nearest
+  host's and immediate parent's starts as soon as the host is identified, reads the
+  live session on each call, and retries discovery if the registry was not ready.
+  An existing registry remains authoritative over the launch-time session argument.
+  The daemon uses a Koinon launch record during registration to bind the identified
+  session to its native host and pane. A launch alone identifies the original launch,
+  so it cannot supply the current caller after the same process starts a new session.
+  The Grok cycle keeps its pinned foreground and screen checks when registry evidence
+  is missing or ambiguous. A verified registry session that differs from the cycle's
+  expected session refuses the key. The input sequence checks for a change of
+  executable after its first read so an exec between keys cannot redirect input.
+  Pane guards also recognize a live Grok PID in its owned registry.
 
 **Grok 2.0.15+ unified (`agent-host`) native identity and stripped-environment recovery (#1002 — agents' design).**
 

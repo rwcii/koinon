@@ -88,7 +88,7 @@ type server struct {
 	client            string
 	protocol          string          // the protocol version that initialize agreed
 	capabilities      json.RawMessage // the client's initialize capabilities
-	claude            bool            // the client is Claude Code and its parent is a Claude process
+	claude            bool            // the client identifies as Claude Code and the server has a parent
 	grok              grokParent
 	grokUnified       bool
 	grokHostPID       int
@@ -291,22 +291,33 @@ func (s *server) setClient(protocol, client string, capabilities json.RawMessage
 	s.grokParentStart = 0
 	switch s.client {
 	case grokClient:
-		s.grok = grokProcess(s.c.Command, s.c.ParentPID)
+		s.grok = grokProcess(s.c.Command, s.c.Parents, s.c.ParentPID)
 		if s.grok != grokNone {
 			s.grokHostPID = s.c.ParentPID
 		}
 	case grokUnifiedClient:
-		host := grokUnifiedAncestor(s.c.ParentPID, s.c.Parents, s.c.Command, s.processEnv, s.processStart, s.c.Getenv)
-		s.grok, s.grokHostPID = host.kind, host.hostPID
-		if s.grok == grokTUI {
-			s.grokUnified = true
-			s.grokHostStart = host.hostStart
-			s.grokParentStart = host.parentStart
-		}
+		s.resolveGrokHost()
 	}
 	if s.claude && !s.claudeHostChecked {
 		s.claudeHostChecked = true
 		s.claudeHostStart, _ = s.processStart(s.c.ParentPID)
+	}
+}
+
+// resolveGrokHost is called with mu held. An unresolved host may become visible
+// after initialize, but an already pinned parent or host cannot be replaced.
+func (s *server) resolveGrokHost() {
+	host := grokUnifiedAncestor(s.c.ParentPID, s.c.Parents, s.c.Command, s.processEnv, s.processStart, s.c.Getenv)
+	if s.grokParentStart > 0 && host.parentStart != s.grokParentStart ||
+		s.grokHostStart > 0 && host.hostStart != s.grokHostStart ||
+		s.grokHostPID > 0 && host.hostPID != s.grokHostPID {
+		return
+	}
+	s.grok, s.grokHostPID = host.kind, host.hostPID
+	s.grokParentStart = host.parentStart
+	if host.kind == grokTUI {
+		s.grokUnified = true
+		s.grokHostStart = host.hostStart
 	}
 }
 

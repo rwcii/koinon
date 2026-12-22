@@ -358,7 +358,7 @@ func TestGrokProbe(t *testing.T) {
 		}
 	}
 	// The pinned host must still be a Grok terminal session after a possible exec.
-	// Refuse a shell, Grok's leader, or an unreadable command.
+	// Refuse Grok's leader or an unreadable command.
 	for _, host := range []struct {
 		executable string
 		args       []string
@@ -366,9 +366,9 @@ func TestGrokProbe(t *testing.T) {
 	}{
 		{"/opt/xai/agent-host-2.0.25-linux-x86_64", []string{"agent-host-2.0.25-linux-x86_64", "--session-id", "grok-a"}, true},
 		{"/opt/xai/renamed-terminal", []string{"renamed-terminal", "--session-id=grok-a"}, true},
-		{"/opt/xai/renamed-terminal", []string{"renamed-terminal", "--session-id", "another-session"}, false},
+		{"/opt/xai/renamed-terminal", []string{"renamed-terminal", "--session-id", "previous-session"}, true},
+		{"/opt/xai/renamed-terminal", []string{"renamed-terminal"}, true},
 		{"/opt/xai/renamed-terminal", []string{"renamed-terminal", "agent", "leader", "--session-id", "grok-a"}, false},
-		{"/bin/bash", []string{"bash"}, false},
 		{"", nil, false},
 	} {
 		h := newGrokTerminal(t)
@@ -414,9 +414,6 @@ func TestGrokProbe(t *testing.T) {
 	grokEvidencedPlatforms = previous
 }
 
-// The effective koinon-pickup entry (N1): ~/.grok wins over ~/.agents and ~/.claude, the
-// working directory's .agents copy over every user copy, and copies whose order is not verified
-// must be the installed skill. [skills] disabled hides it; an ignored copy is no candidate.
 func TestGrokForegroundUsesOwnedSessionWithRenamedHost(t *testing.T) {
 	g := newGrokTerminal(t)
 	target := g.target()
@@ -432,8 +429,8 @@ func TestGrokForegroundUsesOwnedSessionWithRenamedHost(t *testing.T) {
 	if err := os.WriteFile(path, []byte(`[{"session_id":"grok-a","pid":6161,"pid_start":98}]`), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := grokForeground(context.Background(), target); !errors.Is(err, errPaneUnproven) {
-		t.Fatalf("stale registry start time: %v", err)
+	if err := grokForeground(context.Background(), target); err != nil {
+		t.Fatalf("stale registry does not override pinned host: %v", err)
 	}
 	if err := os.WriteFile(path, []byte(`[{"session_id":"other-session","pid":6161,"pid_start":99}]`), 0600); err != nil {
 		t.Fatal(err)
@@ -441,8 +438,19 @@ func TestGrokForegroundUsesOwnedSessionWithRenamedHost(t *testing.T) {
 	if err := grokForeground(context.Background(), target); !errors.Is(err, errPaneUnproven) {
 		t.Fatalf("registry identifies another session: %v", err)
 	}
+	target.SuccessorEpoch = "grok-b"
+	if err := os.WriteFile(path, []byte(`[{"session_id":"grok-a","pid":6161,"pid_start":99},{"session_id":"grok-b","pid":6161,"pid_start":99}]`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := grokForeground(context.Background(), target); err != nil {
+		t.Fatalf("pinned host with both cycle sessions in the registry: %v", err)
+	}
+
 }
 
+// The effective koinon-pickup entry (N1): ~/.grok wins over ~/.agents and ~/.claude, the
+// working directory's .agents copy over every user copy, and copies whose order is not verified
+// must be the installed skill. [skills] disabled hides it; an ignored copy is no candidate.
 func TestGrokPickupEntry(t *testing.T) {
 	g := newGrokTerminal(t)
 	entry := func() string { return grokPickupEntry(g.target()).Reason }

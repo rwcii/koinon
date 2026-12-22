@@ -128,8 +128,7 @@ func (s *server) nameAfterRegistration(caller core.Key, session core.Session) {
 		return
 	}
 	s.mu.Lock()
-	// Only a session that registered with its launch record is named; a Claude session
-	// also needs this server to be the child of its Claude process.
+	// Terminal naming uses the verified launch and Claude's native client identity.
 	launched, background := launchOf(session)
 	attributed := launched && (caller.Family != "claude" || s.claude)
 	// A sub-agent, and a non-holder whose host another session's held address names, share

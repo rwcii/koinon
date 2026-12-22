@@ -331,6 +331,57 @@ func TestGrokUnifiedActiveSessionsFallback(t *testing.T) {
 	})
 }
 
+func TestGrokUnifiedReadsLateRegistryInHostsGrokHome(t *testing.T) {
+	for _, routed := range []bool{true, false} {
+		t.Run(map[bool]string{true: "explicit host", false: "registry-only host evidence"}[routed], func(t *testing.T) {
+			h := newHarness(t, "")
+			h.env["HOME"] = t.TempDir()
+			dir := t.TempDir()
+			path := filepath.Join(dir, "active_sessions.json")
+			if err := os.WriteFile(path, []byte("[]"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			h.s.c.ParentPID = 7102
+			h.s.c.Parents = func() (map[int]int, error) { return map[int]int{7102: 7100}, nil }
+			h.s.c.ProcessStart = func(pid int) (int64, error) { return int64(pid), nil }
+			h.s.c.Command = func(pid int) (string, []string, error) {
+				if pid == 7102 {
+					if routed {
+						return "/synthetic/helper", []string{"helper", "--grok-host-server", "/proc/7100/exe"}, nil
+					}
+					return "/synthetic/helper", []string{"helper", "--hosted-mcp-routing"}, nil
+				}
+				if routed {
+					return "/synthetic/terminal", []string{"terminal", "--session-id", "synthetic-old"}, nil
+				}
+				return "/synthetic/terminal", []string{"terminal"}, nil
+			}
+			h.s.c.ProcessEnvironment = func(pid int, name string) (string, error) {
+				if pid == 7100 && name == "GROK_HOME" {
+					return dir, nil
+				}
+				return "", nil
+			}
+			h.request("initialize", map[string]any{
+				"protocolVersion": "2025-06-18",
+				"clientInfo":      map[string]any{"name": "Cursor"},
+			})
+			if reply, isError := h.tool("peers", map[string]any{}, nil); !isError || reply["code"] != "identity_unavailable" {
+				t.Fatalf("empty registry reply: %+v", reply)
+			}
+			if err := os.WriteFile(path, []byte(`[{"session_id":"synthetic-live","pid":7100,"pid_start":7100}]`), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if reply, isError := h.tool("peers", map[string]any{}, nil); isError {
+				t.Fatalf("late registry reply: %+v", reply)
+			}
+			if sessions := h.sessions(); len(sessions) != 1 || sessions[0].ID != "synthetic-live" {
+				t.Fatalf("session from late registry: %+v", sessions)
+			}
+		})
+	}
+}
+
 func TestGrokUnifiedKeepsNearestSessionBoundary(t *testing.T) {
 	const outerID = "00000000-0000-4000-8000-000000007001"
 	const innerID = "00000000-0000-4000-8000-000000007002"

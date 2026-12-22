@@ -33,6 +33,7 @@ func witnessFixture(t *testing.T, family, state string) (*cycleFixture, string, 
 		return 0, errors.New("no process")
 	}
 	f.s.processParent = parentIn(map[int]int{9001: 9000, 9000: 4242, 4242: 1})
+	f.s.processEnvironment = func(int, string) (string, error) { return "", nil }
 	f.s.processCommand = func(pid int) (string, []string, error) {
 		if pid == 4242 {
 			return "/synthetic/" + family, nil, nil

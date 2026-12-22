@@ -62,7 +62,8 @@ func newHarness(t *testing.T, client string) *harness {
 		Command: func(int) (string, []string, error) { return h.parent, []string{h.parent}, nil },
 		Now:     time.Now,
 		// PID 4242 can be a real process on the test host: never read its start time.
-		ProcessStart: func(int) (int64, error) { return 0, errors.New("synthetic parent has no process") }}, sessions: map[core.Key]registered{}}
+		ProcessStart:       func(int) (int64, error) { return 0, errors.New("synthetic parent has no process") },
+		ProcessEnvironment: func(int, string) (string, error) { return "", nil }}, sessions: map[core.Key]registered{}}
 	h.s.out = json.NewEncoder(h.out)
 	if client != "" {
 		h.request("initialize", map[string]any{"protocolVersion": "2025-06-18", "clientInfo": map[string]any{"name": client, "version": "1"}, "capabilities": map[string]any{}})
@@ -808,6 +809,22 @@ func TestGrokLeaderModeRefused(t *testing.T) {
 	h.request("initialize", map[string]any{"protocolVersion": "2025-06-18", "clientInfo": map[string]any{"name": "grok-shell-koinon"}})
 	if reply, isError := h.tool("peers", map[string]any{}, nil); isError || len(h.sessions()) != 1 || h.sessions()[0].Family != "grok" {
 		t.Fatalf("terminal session: %v %v", reply, h.sessions())
+	}
+}
+
+func TestGrokClassicLeaderBehindWrapper(t *testing.T) {
+	h := newHarness(t, "")
+	h.env["GROK_SESSION_ID"] = "synthetic-grok-leader"
+	h.s.c.Parents = func() (map[int]int, error) { return map[int]int{4242: 4100}, nil }
+	h.s.c.Command = func(pid int) (string, []string, error) {
+		if pid == 4242 {
+			return "/bin/sh", []string{"sh", "wrapper"}, nil
+		}
+		return "/synthetic/renamed-grok", []string{"renamed-grok", "agent", "leader"}, nil
+	}
+	h.request("initialize", map[string]any{"protocolVersion": "2025-06-18", "clientInfo": map[string]any{"name": "grok-shell-koinon"}})
+	if reply, isError := h.tool("peers", map[string]any{}, nil); !isError || reply["code"] != "grok_leader_mode" {
+		t.Fatalf("wrapped leader was accepted: %+v", reply)
 	}
 }
 
