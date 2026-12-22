@@ -179,7 +179,9 @@ change. The Grok leader-mode refusal is PDR 001 (Decision 1).
   so it cannot supply the current caller after the same process starts a new session.
   The Grok cycle keeps its pinned foreground and screen checks when registry evidence
   is missing or ambiguous. A verified registry session that differs from the cycle's
-  expected session refuses the key. The input sequence checks for a change of
+  expected session refuses the key. A new session can take over the same process
+  before its pane redraws, so the previous session's visible text alone cannot
+  authorize input. The input sequence checks for a change of
   executable after its first read so an exec between keys cannot redirect input.
   Pane guards also recognize a live Grok PID in its owned registry.
 
@@ -232,6 +234,20 @@ change. The Grok leader-mode refusal is PDR 001 (Decision 1).
   that provides neither signal is unresolved unless a PID route covers it. In classic
   mode, the leader check looks through shell wrappers and stops at a direct terminal
   even when a leader is farther up the process tree.
+
+**Overlapping sessions in one Grok process (#1117).**
+
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-22 19:16:48 UTC (decision board, revision 1, “Approved”).
+- **Context:** During a session change, the owned registry can show two live sessions
+  for a renamed Grok process. Treating the overlap as missing evidence allowed
+  Koinon to walk past the process and use an outer session. The choices were to keep
+  the released behavior and defer the change or separate process and session proof.
+- **Decision:** One or more verified rows identify the nearer host for process
+  lookup and nested-host guards. Multiple distinct matching session IDs leave the
+  caller unresolved until one remains.
+- **Reason and scope:** The outer session cannot identify the current session of a
+  nearer process. This applies to unified caller lookup and pane guards in #1117.
 
 **Grok 2.0.15+ unified (`agent-host`) native identity and stripped-environment recovery (#1002 — agents' design).**
 

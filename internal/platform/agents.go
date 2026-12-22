@@ -146,24 +146,31 @@ func GrokSessionArg(args []string) string {
 	return ""
 }
 
-// GrokActiveSession reads the owned registry and matches the pinned host. The
-// second result distinguishes an absent file from evidence that failed to verify.
-func GrokActiveSession(grokDir string, hostPID int, hostStart int64) (string, bool) {
+// GrokRegistryMatch distinguishes evidence of a host from a unique session ID.
+type GrokRegistryMatch struct {
+	Present     bool
+	HostMatched bool
+	SessionID   string
+}
+
+// GrokActiveSession reads the owned registry for the pinned host. A present
+// registry takes precedence over a launch argument, even if no ID can be read.
+func GrokActiveSession(grokDir string, hostPID int, hostStart int64) GrokRegistryMatch {
 	if !filepath.IsAbs(grokDir) || hostPID <= 1 || hostStart <= 0 {
-		return "", false
+		return GrokRegistryMatch{}
 	}
 	path := filepath.Join(grokDir, "active_sessions.json")
 	f, err := OpenOwned(path)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return "", false
+			return GrokRegistryMatch{}
 		}
-		return "", true
+		return GrokRegistryMatch{Present: true}
 	}
 	defer f.Close()
 	data, err := io.ReadAll(io.LimitReader(f, grokActiveSessionsMaxBytes+1))
 	if err != nil || len(data) > grokActiveSessionsMaxBytes {
-		return "", true
+		return GrokRegistryMatch{Present: true}
 	}
 	type activeSession struct {
 		SessionID string          `json:"session_id"`
@@ -172,7 +179,7 @@ func GrokActiveSession(grokDir string, hostPID int, hostStart int64) (string, bo
 	}
 	var list []activeSession
 	if json.Unmarshal(data, &list) != nil {
-		return "", true
+		return GrokRegistryMatch{Present: true}
 	}
 	var match string
 	for _, entry := range list {
@@ -187,11 +194,11 @@ func GrokActiveSession(grokDir string, hostPID int, hostStart int64) (string, bo
 			}
 		}
 		if match != "" && match != entry.SessionID {
-			return "", true
+			return GrokRegistryMatch{Present: true, HostMatched: true}
 		}
 		match = entry.SessionID
 	}
-	return match, true
+	return GrokRegistryMatch{Present: true, HostMatched: match != "", SessionID: match}
 }
 
 // AgentProcess also recognizes a live Grok host through its owned active-session
@@ -218,6 +225,5 @@ func AgentProcess(executable string, args []string, pid int, env func(int, strin
 	if err != nil {
 		return false
 	}
-	id, _ := GrokActiveSession(dir, pid, stamp)
-	return id != ""
+	return GrokActiveSession(dir, pid, stamp).HostMatched
 }

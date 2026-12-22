@@ -473,6 +473,69 @@ func TestGrokUnifiedMarkerUsesItsOwnRegistryRow(t *testing.T) {
 	}
 }
 
+func TestGrokUnifiedPinsAmbiguousRegistryHost(t *testing.T) {
+	for _, route := range []string{"direct parent", "routing relay", "app marker"} {
+		t.Run(route, func(t *testing.T) {
+			h := newHarness(t, "")
+			dir := t.TempDir()
+			h.env["GROK_HOME"] = dir
+			registry := filepath.Join(dir, "active_sessions.json")
+			writeRegistry := func(rows string) {
+				t.Helper()
+				if err := os.WriteFile(registry, []byte(rows), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			const outer = `{"session_id":"synthetic-outer","pid":7200,"pid_start":7200}`
+			const inner = `{"session_id":"synthetic-inner","pid":7201,"pid_start":7201}`
+			const next = `{"session_id":"synthetic-next","pid":7201,"pid_start":7201}`
+			writeRegistry("[" + outer + "," + inner + "," + next + "]")
+			h.s.c.ParentPID = 7201
+			if route == "routing relay" {
+				h.s.c.ParentPID = 7202
+			}
+			h.s.c.Parents = func() (map[int]int, error) { return map[int]int{7202: 7201, 7201: 7200}, nil }
+			h.s.c.ProcessStart = func(pid int) (int64, error) { return int64(pid), nil }
+			h.s.c.Command = func(int) (string, []string, error) {
+				const binary = "/synthetic/renamed-terminal"
+				args := []string{binary}
+				if route != "app marker" {
+					args = append(args, "--hosted-mcp-routing")
+				}
+				return binary, args, nil
+			}
+			h.s.c.ProcessEnvironment = func(pid int, key string) (string, error) {
+				if route == "app marker" && pid == 7201 && key == "GROK_AGENT_HOST_HOST_APP_NAME" {
+					return "grok-build-tui", nil
+				}
+				return "", nil
+			}
+			h.request("initialize", map[string]any{
+				"protocolVersion": "2025-06-18",
+				"clientInfo":      map[string]any{"name": "Cursor"},
+			})
+			if reply, isError := h.tool("peers", map[string]any{}, nil); !isError || reply["code"] != "identity_unavailable" {
+				t.Fatalf("ambiguous host reply: %+v", reply)
+			}
+			if h.s.grokHostPID != 7201 {
+				t.Fatalf("pinned host PID = %d, want 7201", h.s.grokHostPID)
+			}
+			// A pinned host still cannot use the outer session if its rows disappear.
+			writeRegistry("[" + outer + "]")
+			if reply, isError := h.tool("peers", map[string]any{}, nil); !isError || reply["code"] != "identity_unavailable" {
+				t.Fatalf("missing inner rows reply: %+v", reply)
+			}
+			writeRegistry("[" + outer + "," + next + "]")
+			if reply, isError := h.tool("peers", map[string]any{}, nil); isError {
+				t.Fatalf("unique inner row reply: %+v", reply)
+			}
+			if sessions := h.sessions(); len(sessions) != 1 || sessions[0].ID != "synthetic-next" {
+				t.Fatalf("registered sessions: %+v", sessions)
+			}
+		})
+	}
+}
+
 func TestGrokUnifiedKeepsNearestSessionBoundary(t *testing.T) {
 	const outerID = "00000000-0000-4000-8000-000000007001"
 	const innerID = "00000000-0000-4000-8000-000000007002"

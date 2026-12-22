@@ -823,8 +823,13 @@ uses the native session environment it gives Koinon's MCP server. OpenCode needs
 managed identity plugin. Older classic Grok uses the MCP server's `GROK_SESSION_ID`.
 For the unified Grok and Cursor binary, native routing can identify the nearest host.
 Koinon reads the host's owned registry entry, or the host's `--session-id` when that
-registry is absent. A parent with only the Grok app marker needs its own registry row. Grok and Claude caller
-identity work when the agent executable is renamed (ADR 001, Decision 1).
+registry is absent. A parent with only the Grok app marker needs its own registry
+row. If two sessions overlap in that host, retry the tool after the session switch
+finishes. If an already open Grok session keeps returning `identity_unavailable`
+after a Koinon upgrade, restart the agent session so the MCP transport can establish
+a fresh host binding. A provider version whose helper lacks both a matching row and
+a verified routing argument needs an upgrade. Grok and Claude caller identity work
+when the agent executable is renamed (ADR 001, Decision 1).
 Start Claude Code, Codex, Antigravity, OpenCode
 and Grok Build through `koinon claude`, `koinon codex`, `koinon agy`, `koinon opencode` and
 `koinon grok` for participant features. After setup, a

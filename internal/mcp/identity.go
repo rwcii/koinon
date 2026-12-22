@@ -122,7 +122,7 @@ func grokUnifiedAncestor(parentPID int, parents func() (map[int]int, error), com
 			return grokAncestry{kind: grokLeader, hostPID: parentPID}
 		}
 		dir := grokIdentityHome(env, getenv, parentPID, parentPID)
-		if id, _ := platform.GrokActiveSession(dir, parentPID, parentStart); id != "" {
+		if platform.GrokActiveSession(dir, parentPID, parentStart).HostMatched {
 			return grokAncestry{kind: grokTUI, hostPID: parentPID, hostStart: parentStart, parentStart: parentStart}
 		}
 		return grokAncestry{parentStart: parentStart}
@@ -155,8 +155,9 @@ func grokUnifiedAncestor(parentPID int, parents func() (map[int]int, error), com
 			break
 		}
 		host := grokAncestry{kind: grokTUI, hostPID: pid, hostStart: hostStart, parentStart: parentStart, routed: true}
-		id, _ := platform.GrokActiveSession(grokIdentityHome(env, getenv, parentPID, pid), pid, hostStart)
-		if id != "" || platform.GrokSessionArg(args) != "" || pid == routedPID {
+		match := platform.GrokActiveSession(grokIdentityHome(env, getenv, parentPID, pid), pid, hostStart)
+		// Multiple live rows prove the host and leave its session unresolved.
+		if match.HostMatched || platform.GrokSessionArg(args) != "" || pid == routedPID {
 			if routedPID == 0 || pid == routedPID {
 				return host
 			}
@@ -262,8 +263,8 @@ func (s *server) grokSessionID() string {
 		return ""
 	}
 	grokDir := grokIdentityHome(s.processEnv, s.c.Getenv, s.c.ParentPID, hostPID)
-	if id, filePresent := platform.GrokActiveSession(grokDir, hostPID, hostStart); filePresent {
-		return id
+	if match := platform.GrokActiveSession(grokDir, hostPID, hostStart); match.Present {
+		return match.SessionID
 	}
 	if s.c.Command != nil {
 		_, parentArgs, err := s.c.Command(s.c.ParentPID)
