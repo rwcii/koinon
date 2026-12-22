@@ -62,7 +62,8 @@ func newHarness(t *testing.T, client string) *harness {
 		Command: func(int) (string, []string, error) { return h.parent, []string{h.parent}, nil },
 		Now:     time.Now,
 		// PID 4242 can be a real process on the test host: never read its start time.
-		ProcessStart: func(int) (int64, error) { return 0, errors.New("synthetic parent has no process") }}, sessions: map[core.Key]registered{}}
+		ProcessStart:       func(int) (int64, error) { return 0, errors.New("synthetic parent has no process") },
+		ProcessEnvironment: func(int, string) (string, error) { return "", nil }}, sessions: map[core.Key]registered{}}
 	h.s.out = json.NewEncoder(h.out)
 	if client != "" {
 		h.request("initialize", map[string]any{"protocolVersion": "2025-06-18", "clientInfo": map[string]any{"name": client, "version": "1"}, "capabilities": map[string]any{}})
@@ -340,7 +341,7 @@ func TestIdentitySources(t *testing.T) {
 	}{
 		{"claude trusted", "claude-code", "/opt/claude/versions/2.1.290", map[string]string{"CLAUDE_CODE_SESSION_ID": "synthetic-claude"}, nil, nil, "claude", "synthetic-claude"},
 		{"claude npm", "claude-code", "/usr/bin/node", map[string]string{"CLAUDE_CODE_SESSION_ID": "synthetic-claude"}, nil, nil, "", ""},
-		{"claude wrong parent", "claude-code", "/usr/bin/bash", map[string]string{"CLAUDE_CODE_SESSION_ID": "synthetic-claude"}, nil, nil, "", ""},
+		{"claude renamed terminal", "claude-code", "/usr/bin/bash", map[string]string{"CLAUDE_CODE_SESSION_ID": "synthetic-claude"}, nil, nil, "claude", "synthetic-claude"},
 		{"claude env under another client", "synthetic-client", "/opt/claude/versions/2.1.290", map[string]string{"CLAUDE_CODE_SESSION_ID": "synthetic-claude"}, nil, nil, "", ""},
 		{"claude no id", "claude-code", "/opt/claude/bin/claude", nil, nil, nil, "", ""},
 		{"codex", "codex-mcp-client", "/opt/agent/bin/codex", nil, codexMeta, nil, "codex", "synthetic-thread"},
@@ -355,11 +356,11 @@ func TestIdentitySources(t *testing.T) {
 		{"grok Linux x86_64", "grok-shell-koinon", "/opt/xai/grok/downloads/grok-linux-x86_64", map[string]string{"GROK_SESSION_ID": "synthetic-grok"}, nil, nil, "grok", "synthetic-grok"},
 		{"grok versioned Linux x86_64", "grok-shell-koinon", "/opt/xai/grok/downloads/grok-1.0.100-linux-x86_64", map[string]string{"GROK_SESSION_ID": "synthetic-grok"}, nil, nil, "grok", "synthetic-grok"},
 		{"grok versioned macOS", "grok-shell-koinon", "/opt/xai/grok/downloads/grok-1.0.100-macos-aarch64", map[string]string{"GROK_SESSION_ID": "synthetic-grok"}, nil, nil, "grok", "synthetic-grok"},
-		{"grok literal deleted suffix", "grok-shell-koinon", "/opt/xai/grok/downloads/grok-linux-x86_64 (deleted)", map[string]string{"GROK_SESSION_ID": "synthetic-grok"}, nil, nil, "", ""},
-		{"grok versioned literal deleted suffix", "grok-shell-koinon", "/opt/xai/grok/downloads/grok-1.0.100-linux-x86_64 (deleted)", map[string]string{"GROK_SESSION_ID": "synthetic-grok"}, nil, nil, "", ""},
+		{"grok literal deleted suffix", "grok-shell-koinon", "/opt/xai/grok/downloads/grok-linux-x86_64 (deleted)", map[string]string{"GROK_SESSION_ID": "synthetic-grok"}, nil, nil, "grok", "synthetic-grok"},
+		{"grok versioned literal deleted suffix", "grok-shell-koinon", "/opt/xai/grok/downloads/grok-1.0.100-linux-x86_64 (deleted)", map[string]string{"GROK_SESSION_ID": "synthetic-grok"}, nil, nil, "grok", "synthetic-grok"},
 		{"grok Linux aarch64", "grok-shell-koinon", "/opt/xai/grok/downloads/grok-linux-aarch64", map[string]string{"GROK_SESSION_ID": "synthetic-grok"}, nil, nil, "grok", "synthetic-grok"},
-		{"grok wrong parent", "grok-shell-koinon", "/usr/bin/bash", map[string]string{"GROK_SESSION_ID": "synthetic-grok"}, nil, nil, "", ""},
-		{"grok name only in argv[0]", "grok-shell-koinon", "/usr/bin/bash", map[string]string{"GROK_SESSION_ID": "synthetic-grok"}, nil, nil, "", ""},
+		{"grok renamed terminal", "grok-shell-koinon", "/usr/bin/bash", map[string]string{"GROK_SESSION_ID": "synthetic-grok"}, nil, nil, "grok", "synthetic-grok"},
+		{"grok name only in argv[0]", "grok-shell-koinon", "/usr/bin/bash", map[string]string{"GROK_SESSION_ID": "synthetic-grok"}, nil, nil, "grok", "synthetic-grok"},
 		{"grok link on macOS", "grok-shell-koinon", "/usr/local/bin/grok", map[string]string{"GROK_SESSION_ID": "synthetic-grok"}, nil, nil, "grok", "synthetic-grok"},
 		{"grok env under another client", "synthetic-client", "/opt/xai/grok/bin/grok-native", map[string]string{"GROK_SESSION_ID": "synthetic-grok"}, nil, nil, "", ""},
 		{"grok no id", "grok-shell-koinon", "/opt/xai/grok/bin/grok-native", nil, nil, nil, "", ""},
@@ -779,8 +780,8 @@ func TestWorkTools(t *testing.T) {
 func TestGrokLeaderModeRefused(t *testing.T) {
 	for _, executable := range []string{
 		"/opt/xai/grok/bin/grok-native",
-		"/opt/xai/grok/downloads/grok-linux-x86_64",
-		"/opt/xai/grok/downloads/grok-1.0.100-linux-x86_64",
+		"/opt/xai/agent-host-2.0.25-linux-x86_64",
+		"/opt/xai/renamed-terminal",
 	} {
 		for _, launched := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/launched-%v", executable, launched), func(t *testing.T) {
@@ -808,6 +809,61 @@ func TestGrokLeaderModeRefused(t *testing.T) {
 	h.request("initialize", map[string]any{"protocolVersion": "2025-06-18", "clientInfo": map[string]any{"name": "grok-shell-koinon"}})
 	if reply, isError := h.tool("peers", map[string]any{}, nil); isError || len(h.sessions()) != 1 || h.sessions()[0].Family != "grok" {
 		t.Fatalf("terminal session: %v %v", reply, h.sessions())
+	}
+}
+
+func TestGrokClassicLeaderBehindWrapper(t *testing.T) {
+	h := newHarness(t, "")
+	h.env["GROK_SESSION_ID"] = "synthetic-grok-leader"
+	h.s.c.Parents = func() (map[int]int, error) { return map[int]int{4242: 4100}, nil }
+	h.s.c.Command = func(pid int) (string, []string, error) {
+		if pid == 4242 {
+			return "/bin/sh", []string{"sh", "wrapper"}, nil
+		}
+		return "/synthetic/renamed-grok", []string{"renamed-grok", "agent", "leader"}, nil
+	}
+	h.request("initialize", map[string]any{"protocolVersion": "2025-06-18", "clientInfo": map[string]any{"name": "grok-shell-koinon"}})
+	if reply, isError := h.tool("peers", map[string]any{}, nil); !isError || reply["code"] != "grok_leader_mode" {
+		t.Fatalf("wrapped leader was accepted: %+v", reply)
+	}
+}
+
+func TestGrokClassicRenamedParentWithUnreadableAncestor(t *testing.T) {
+	h := newHarness(t, "")
+	h.env["GROK_SESSION_ID"] = "synthetic-classic"
+	h.s.c.Parents = func() (map[int]int, error) { return map[int]int{4242: 4100}, nil }
+	h.s.c.Command = func(pid int) (string, []string, error) {
+		if pid == 4242 {
+			return "/synthetic/renamed-grok", []string{"renamed-grok"}, nil
+		}
+		return "", nil, os.ErrPermission
+	}
+	h.request("initialize", map[string]any{"protocolVersion": "2025-06-18", "clientInfo": map[string]any{"name": "grok-shell-koinon"}})
+	if reply, isError := h.tool("peers", map[string]any{}, nil); isError {
+		t.Fatalf("renamed Grok reply: %+v", reply)
+	}
+	if sessions := h.sessions(); len(sessions) != 1 || sessions[0].ID != "synthetic-classic" {
+		t.Fatalf("renamed Grok session: %+v", sessions)
+	}
+}
+
+func TestGrokClassicDoesNotUseOuterLeader(t *testing.T) {
+	h := newHarness(t, "")
+	h.env["GROK_SESSION_ID"] = "synthetic-inner"
+	h.s.c.Parents = func() (map[int]int, error) { return map[int]int{4242: 4100, 4100: 4000}, nil }
+	h.s.c.Command = func(pid int) (string, []string, error) {
+		switch pid {
+		case 4242:
+			return "/synthetic/renamed-grok", []string{"renamed-grok"}, nil
+		case 4100:
+			return "/bin/sh", []string{"sh", "-c", "synthetic"}, nil
+		default:
+			return "/synthetic/renamed-grok", []string{"renamed-grok", "agent", "leader"}, nil
+		}
+	}
+	h.request("initialize", map[string]any{"protocolVersion": "2025-06-18", "clientInfo": map[string]any{"name": "grok-shell-koinon"}})
+	if reply, isError := h.tool("peers", map[string]any{}, nil); isError {
+		t.Fatalf("outer leader denied the inner session: %+v", reply)
 	}
 }
 

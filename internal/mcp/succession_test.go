@@ -196,17 +196,18 @@ func TestSuccessionRegistrationPane(t *testing.T) {
 					return "%3"
 				}
 				return ""
-			}, Parents: func() (map[int]int, error) { return c.parents, nil }, Command: func(pid int) (string, []string, error) {
-				if c.nested && pid == 150 {
-					return "/synthetic/claude", nil, nil
-				}
-				return "/synthetic/sh", nil, nil
-			}, Tmux: func(ctx context.Context, socket string, args ...string) (string, error) {
-				if len(args) != 5 || args[0] != "display-message" || socket != "/synthetic/tmux/default" {
-					t.Fatalf("non-observation tmux call: %s %v", socket, args)
-				}
-				return fmt.Sprintf("%%3\t%d\t$1\n", c.panePID), nil
-			}}}
+			}, Parents: func() (map[int]int, error) { return c.parents, nil },
+				ProcessEnvironment: func(int, string) (string, error) { return "", nil }, Command: func(pid int) (string, []string, error) {
+					if c.nested && pid == 150 {
+						return "/synthetic/claude", nil, nil
+					}
+					return "/synthetic/sh", nil, nil
+				}, Tmux: func(ctx context.Context, socket string, args ...string) (string, error) {
+					if len(args) != 5 || args[0] != "display-message" || socket != "/synthetic/tmux/default" {
+						t.Fatalf("non-observation tmux call: %s %v", socket, args)
+					}
+					return fmt.Sprintf("%%3\t%d\t$1\n", c.panePID), nil
+				}}}
 			got := s.registrationPane(context.Background())
 			if (got != nil) != c.want {
 				t.Fatalf("pane: %+v", got)

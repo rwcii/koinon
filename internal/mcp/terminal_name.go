@@ -128,8 +128,7 @@ func (s *server) nameAfterRegistration(caller core.Key, session core.Session) {
 		return
 	}
 	s.mu.Lock()
-	// Only a session that registered with its launch record is named; a Claude session
-	// also needs this server to be the child of its Claude process.
+	// Terminal naming uses the verified launch and Claude's native client identity.
 	launched, background := launchOf(session)
 	attributed := launched && (caller.Family != "claude" || s.claude)
 	// A sub-agent, and a non-holder whose host another session's held address names, share
@@ -356,11 +355,11 @@ func (s *server) nameAttached(ctx context.Context, sessionID, name string) strin
 
 // attachClient reports whether pid is a Claude Code `claude attach <short>` client.
 func (s *server) attachClient(pid int, short string) bool {
-	if !claudeProcess(s.c.Command, pid) {
+	if s.c.Command == nil || pid <= 1 {
 		return false
 	}
-	_, args, err := s.c.Command(pid)
-	if err != nil {
+	executable, args, err := s.c.Command(pid)
+	if err != nil || !platform.ClaudeCommand(executable, args) {
 		return false
 	}
 	if len(args) == 0 {
@@ -416,5 +415,5 @@ func (s *server) otherAgentPane(ctx context.Context, socket, sessionID, paneID s
 // agentProcess reports whether pid runs an agent CLI: Claude Code, Codex, agy, OpenCode or Grok.
 func (s *server) agentProcess(pid int) bool {
 	executable, args, err := s.c.Command(pid)
-	return err == nil && platform.AgentCommand(executable, args)
+	return err == nil && platform.AgentProcess(executable, args, pid, s.processEnv, s.processStart)
 }

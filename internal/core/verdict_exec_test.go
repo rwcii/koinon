@@ -873,6 +873,13 @@ func TestVerdictExecRecordsCallerSession(t *testing.T) {
 	}
 	f.s.processCommand = func(pid int) (string, []string, error) { return commands[pid], nil, nil }
 
+	f.s.processEnvironment = func(pid int, name string) (string, error) {
+		if pid == 4100 && name == "CLAUDECODE" {
+			return "1", nil
+		}
+		return "", nil
+	}
+
 	if got := f.s.verdictCaller(ctx, &ObservationReporter{PID: 4200, Start: 420}); got != "agent "+peerName {
 		t.Fatalf("verified caller = %q, want %q", got, "agent "+peerName)
 	}

@@ -417,22 +417,24 @@ func grokHome(t CycleTarget) (home, grok string, err error) {
 	return home, GrokHome(grok, home), nil
 }
 
-// grokForeground proves the pane's foreground (agyForeground) and that the pinned host is still
-// a Grok terminal session. An exec keeps the PID and start, so each proof checks the
-// executable and rejects the leader's `agent leader` arguments.
+// grokForeground verifies the pinned pane and process group. A readable native
+// session record can identify a different foreground session in the same host.
 func grokForeground(ctx context.Context, t CycleTarget) error {
 	if err := agyForeground(ctx, t.tools, t.HostPID, t.HostStart, t.Socket, t.Pane); err != nil {
 		return err
 	}
-	executable, args, err := t.tools.processCommand(int(t.HostPID))
-	if err != nil {
+	pid := int(t.HostPID)
+	_, args, err := t.tools.processCommand(pid)
+	if err != nil || len(args) == 0 || platform.GrokLeader(args) {
 		return errPaneUnproven
 	}
-	if !platform.GrokExecutable(executable) {
-		return errPaneUnproven
-	}
-	if len(args) >= 3 && args[1] == "agent" && args[2] == "leader" {
-		return errPaneUnproven
+	if t.tools.processEnvironment != nil {
+		if _, dir, err := grokHome(t); err == nil {
+			id := platform.GrokActiveSession(dir, pid, t.HostStart).SessionID
+			if want := grokTypedSession(t); id != "" && want != "" && id != want {
+				return errPaneUnproven
+			}
+		}
 	}
 	return nil
 }
@@ -787,6 +789,24 @@ func grokMenuMiss(text string) error {
 // again; a draft that someone started is never touched.
 func (g grokCycle) command(ctx context.Context, t CycleTarget, fence CycleFence, text string, match func(grokRow) bool,
 	done func(before, after codexScreen) bool, final func(codexScreen) error) (bool, error) {
+	// Watch for exec between typing, submitting and erasing without depending
+	// on the executable's name. The pinned PID and start time survive exec.
+	pid := int(t.HostPID)
+	command := t.tools.processCommand
+	if command == nil {
+		return false, errAgyUnproven
+	}
+	executable, _, err := command(pid)
+	if err != nil || executable == "" {
+		return false, errAgyUnproven
+	}
+	t.tools.processCommand = func(process int) (string, []string, error) {
+		path, args, err := command(process)
+		if err == nil && process == pid && path != executable {
+			err = errPaneUnproven
+		}
+		return path, args, err
+	}
 	seen := ""
 	ready := func(s codexScreen) bool {
 		seen = grokNotReady(t, s)

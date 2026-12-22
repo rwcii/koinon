@@ -1210,12 +1210,10 @@ acts only in the session's own tmux pane, with the agy adapter's proof before ev
 the host leading the terminal's foreground process group, every other member of that group an
 ancestor of the host or a descendant that is no agent CLI (Grok keeps its `koinon mcp` servers
 and its status-line command in their own groups), and the cycle's fence. The host's command is
-also read at each proof, because an exec keeps the PID and start: it must be a Grok terminal
-session using `grok-native`, `grok`, `grok-linux-x86_64`, `grok-linux-aarch64`, or
-`grok-VERSION-OS-ARCH` (see the
-[Linux installer evidence](docs/sprints/2026-10-12-grok-family/spike.md#linux-installer-executable-names-843)).
-The Grok executable check ignores the ` (deleted)` suffix that Linux reports for a replaced
-executable. Koinon refuses a Grok process with arguments that begin with `agent leader`.
+also read at each proof because an exec keeps the PID and start time. Koinon refuses input
+after the executable changes during a command, when the command is `agent leader`, or when
+a verified registry row identifies a different session. A missing or inconclusive registry
+leaves the pinned foreground and screen checks in effect (#1117).
 Typed text that is not submitted is cleared with `C-u`, which clears the whole input box, only
 while a fresh read shows exactly that text.
 
@@ -3173,7 +3171,9 @@ a file and runs `<file> version` for at most 10 seconds. Only when that prints
 process with the same arguments and environment and `KOINON_MCP_RESUME`, a JSON object with
 `v` 1, the agreed `protocol_version`, the `client` name and `capabilities`, the registered
 `sessions` (`family`, `id`, `revision`, `retry_after_ms` left of a `holder_active` wait),
-`latest`, `renewal_seconds`, `subagents` and the `claude_host_start` that `initialize` pinned. The new program removes the variable from its
+`latest`, `renewal_seconds`, `subagents`, and `claude_host_start`. Unified Grok state
+can also include `grok_host_pid`, `grok_host_start`, `grok_parent_start`, and the recovered
+`grok_daemon_state` and `grok_daemon_address` pair. The new program removes the variable from its
 environment, restores that state, renews the latest session at once and sends
 `notifications/tools/list_changed` before it reads a request. State that it cannot read, or
 that has no protocol version, starts it as a new server with one line on standard error. A
@@ -3189,9 +3189,29 @@ call whose arguments hold `caller`, `family`, `id`, `as`, `session` or `session_
 | --- | --- |
 | Codex | `_meta.threadId`, from a client whose name starts with `codex`; each thread is its own session. `x-codex-turn-metadata.thread_source` in the call metadata marks a non-empty value other than `user` as `subagent`; turn metadata may be an object or a JSON string. Missing metadata does not mark a sub-agent. |
 | Antigravity | `_meta["antigravity.google/conversation_id"]`. The server checks `$HOME/.gemini/antigravity-cli/conversation_summaries.db` read-only (`parent_conversation_id`/`nesting_depth` in `conversation_summaries`, or `parent_id` in `conversation_parents`) and marks confirmed sub-agent conversations as `subagent` (#934); if the database is missing or lacks both tables/columns, the caller is cached as not a sub-agent, while an unreadable or unowned database or an absent row leaves the caller unmarked and re-checked on later calls. |
-| Claude | `CLAUDE_CODE_SESSION_ID` in the server's environment, only when `initialize` names the client `claude-code` and the server's parent process is a Claude Code executable. |
+| Claude | `CLAUDE_CODE_SESSION_ID` in the server's environment, only when `initialize` names the client `claude-code` and the server has a parent process. |
 | OpenCode | The `koinon_session` argument that the Koinon plugin sets from the calling session's ID; accepted only from the `opencode` client. The server checks `$XDG_DATA_HOME/opencode/opencode.db` (default `$HOME/.local/share/opencode/opencode.db`) read-only (`session.parent_id`) and marks confirmed child sessions as `subagent` (#935); if the database is missing or lacks `session.parent_id`, the caller is cached as not a sub-agent, while an unreadable or unowned database or an absent row leaves the caller unmarked and re-checked on later calls. |
-| Grok | Classic mode: `GROK_SESSION_ID` in the server's environment when `initialize` names the client `grok-shell-koinon` and the server's parent is a Grok terminal process. Unified `agent-host` mode (Grok 2.0.15+, #1002): owner-checked (1 MiB capped) `GROK_HOME`/`$HOME/.grok/active_sessions.json` (or the Grok ancestor's `--session-id` argument only when `active_sessions.json` is absent or no absolute `GROK_HOME`/`HOME` is set), accepted when `initialize` names the client `Cursor`, the server's parent is `xai-grok-agent-host.cjs` (with `--grok-host-server`, `--hosted-mcp-routing`, or `GROK_AGENT_HOST_HOST_APP_NAME=grok-build-tui`), and walking at most four ancestors (bounded against process-table cycles) through optional `grok-agent-host-supervisor` processes (executable basename or argument substring `grok-agent-host-supervisor`) reaches a Grok terminal process. Before `initialize`, `koinon mcp` uses that same verified ancestry to recover `KOINON_STATE_DIR` and `KOINON_DAEMON_ADDRESS` as a pair from the same ancestor (unsetting any stray `KOINON_DAEMON_ADDRESS` when the ancestor sets only `KOINON_STATE_DIR`) so `core.DaemonAddress` keeps state-directory pairing and port following (#549). In unified mode (`Cursor` with verified ancestry), `koinon mcp` pins both the Grok host's and `agent-host` parent's `platform.ProcessStart` at `initialize` (and carries them across binary replacement), ignores `GROK_SESSION_ID` in the environment, refuses `grokSessionID` and `hostEnv` if `ProcessStart` fails or changes, matches `active_sessions.json` rows by `pid` while requiring any non-null `pid_start` to parse as an integer matching the pinned `platform.ProcessStart` (checked on Linux Grok 1.0.106 as `/proc/<pid>/stat` field 22, provisional on Grok 2.0.15 and macOS) and refusing unreadable files, missing PID rows, mismatched/non-integer `pid_start`, or ambiguous multi-ID matches with `identity_unavailable`, and recovers stripped `KOINON_LAUNCH_ID`, `GROK_HOME`, `TMUX`, and `TMUX_PANE` from the `agent-host` or Grok ancestor while proving the tmux pane against the Grok host PID. The Grok process's executable basename must be `grok-native`, `grok`, `grok-linux-x86_64`, `grok-linux-aarch64`, or `grok-VERSION-OS-ARCH` where VERSION is `X.Y.Z` or `X.Y.Z-suffix` and OS-ARCH is `linux` or `macos` with `x86_64` or `aarch64` (#901). Koinon ignores the Linux ` (deleted)` executable suffix. The arguments only distinguish the leader from a terminal session. Koinon returns `grok_leader_mode` for arguments that begin with `agent leader`, including for a versioned name or under unified `agent-host` (PDR 001, Decision 1). Koinon supports Grok's default mode only, because a leader-mode server has the first terminal's directory and pane. A Grok sub-agent's call carries its parent's session identity (via `GROK_SESSION_ID` in classic mode, or the parent's pinned host PID in unified mode) with no per-call marker and acts as the parent session (PDR 001, Decision 2). |
+| Grok | Classic mode uses the MCP server's `GROK_SESSION_ID` with client `grok-shell-koinon` and an inspectable parent. The unified Grok and Cursor binary uses client `Cursor`. A native routing argument can identify an ancestor host, with a bound of four ancestors. A parent carrying only `GROK_AGENT_HOST_HOST_APP_NAME=grok-build-tui` uses its own matching owned `active_sessions.json` row. An unresolved process does not inherit an outer session. Multiple distinct matching IDs pin the host and return `identity_unavailable` until its session is unique. A routed host can use `--session-id` when the registry is absent. Executable and script names are not identity conditions (#1117). |
+
+The unified Grok server pins its immediate parent's start at `initialize` when native
+routing or the Grok app marker identifies that transport. It pins the host's PID and
+start when the host is identified. It carries these pins across binary replacement.
+If both saved starts still match, renewal can use the saved host even while its
+registry row is temporarily absent. Tool calls still require a unique current session
+ID. It refuses identity and host environment reads after a pinned PID changes start
+time or becomes unreadable. It reads the registry from absolute `GROK_HOME`
+or `$HOME/.grok`, up to 1 MiB, matching the pinned host PID and any non-null integer
+`pid_start`. An unreadable registry, missing matching row, invalid start time, or ambiguous
+session IDs produces `identity_unavailable`. Unified mode does not use the inherited
+`GROK_SESSION_ID` to choose a session. Before initialization, the routed parent can supply `KOINON_STATE_DIR` and
+`KOINON_DAEMON_ADDRESS` together, even while the host is unresolved. A verified host can
+supply the pair when the parent has no state directory (#549). If no daemon pair was
+supplied at startup, a host verified later can provide it before the first authenticated call.
+It also recovers `KOINON_LAUNCH_ID`, `GROK_HOME`, `TMUX`, and `TMUX_PANE` from the
+immediate parent or the pinned host for registration. An explicit `agent leader` command
+returns `grok_leader_mode` because the leader's server has the first terminal's directory
+and pane. A Grok sub-agent's call carries its parent's session identity (PDR 001,
+Decisions 1 and 2).
 
 Claude keeps the MCP server's startup `CLAUDE_CODE_SESSION_ID` as the registered caller
 through `/clear`. The registry's new transcript epoch proves the cycle while the registration
@@ -4058,16 +4078,15 @@ session registered without a harness target has `no_source`. The cycle is under 
 adapter". The native source was read with DeepSeek Harness 0.2.0-rc.2.
 
 One MCP server can serve several sessions, so its environment proves nothing about a session.
-The daemon accepts a terminal only for a session registered with a verified launch ID or a
-Claude session, whose server is the child of that Claude process; any other terminal report is
-refused with `terminal_unverified`, and the view shows that reason.
+The daemon accepts terminal reports for sessions registered with a verified launch ID and for
+Claude-family sessions. Other terminal reports return `terminal_unverified`. When the report
+comes from Claude Code, `koinon mcp` checks the client name and native session ID.
 
 For sessions registered with a verified launch record, `koinon mcp` names the terminal after
 the session's published name (the participant address while held, else the peer name) after a
 registration or renewal when that name changed or the previous result permits a retry.
-Claude also requires its MCP server to be a child of its Claude process. `TMUX` and
-`TMUX_PANE` only select the tmux server and a candidate
-pane. The pane counts as the session's own only when its process is the session's host
+Claude's MCP server supplies its parent PID as the host PID. `TMUX` and
+`TMUX_PANE` select the tmux server and a candidate pane. The pane counts as the session's own only when its process is the session's host
 process from the wake target (the Claude process, or the launched CLI) or an ancestor of it,
 with no Claude Code, Codex, `agy`, OpenCode or Grok process between them (`pane_not_host`,
 `nested_agent`). When another pane of the same tmux session holds an agent process, only this

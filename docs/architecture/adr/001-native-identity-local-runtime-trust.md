@@ -3,7 +3,7 @@ adr: "001"
 title: "Native Identity and Local Runtime Trust"
 status: draft
 created: "2026-10-12"
-updated: "2026-12-09"
+updated: "2026-12-22"
 parent_adr: ""
 authors:
   - "Robert Capps"
@@ -38,8 +38,7 @@ notices carry no peer text, and provider socket paths stay literal. The dashboar
 browser login and request checks. The upgrade from the Python runtime runs that runtime's own
 uninstaller.
 
-Every decision here is shipped behavior with no maintainer decision found, so the record is a
-draft: it states what Koinon currently does and why. The private Tailscale Serve dashboard
+This draft records shipped behavior and marks the decisions that have a maintainer source. The private Tailscale Serve dashboard
 surface, accepted by Robert Capps on 2026-11-12 (#645), is recorded in [ADR 002](002-private-remote-dashboard-transport.md);
 it retains the loopback agent API boundary and the existing LAN dashboard. Its Decision 4 adds
 a second loopback listener for the link between the maintainer's Koinon computers (#670).
@@ -94,17 +93,18 @@ Inventory rows: C006, C007, C044, C047, C053, C058, C063, C064, C065, C066, C067
 
 ### Decision
 
-Koinon currently takes the calling session from the agent's own per-call source, not from tool
-arguments: Codex `_meta.threadId` (client named `codex…`), Antigravity
-`_meta["antigravity.google/conversation_id"]`, Claude `CLAUDE_CODE_SESSION_ID` (client
-`claude-code` whose process is the server's parent), the OpenCode plugin's `koinon_session`
-argument (client `opencode` only), Grok `GROK_SESSION_ID` (client `grok-shell-koinon` whose
-parent is a Grok terminal process, not Grok's leader; #254), and Grok 2.0.15+ unified
-`agent-host` (`active_sessions.json` or `--session-id` under a verified Grok terminal ancestor
-when `clientInfo.name` is `Cursor` and the parent is `xai-grok-agent-host.cjs`, walking up to
-four ancestors through optional `grok-agent-host-supervisor` processes; #1002). A call whose arguments hold `caller`, `family`, `id`, `as`,
-`session` or `session_id` is refused with `identity_unavailable`. DeepSeek has no MCP identity
-source yet and uses the `koinon` commands with `--as`.
+Koinon takes the calling session from the agent's own source: Codex `_meta.threadId`
+(client named `codex…`), Antigravity `_meta["antigravity.google/conversation_id"]`, Claude
+`CLAUDE_CODE_SESSION_ID` in the MCP server's environment (client `claude-code`), the
+OpenCode plugin's `koinon_session` argument (client `opencode` only), or Grok's classic
+`GROK_SESSION_ID` in the MCP server's environment (client `grok-shell-koinon` with an
+inspectable parent process). For Grok unified mode (client `Cursor`), Koinon identifies a
+host through a routing argument, or resolves the marked parent from its own live registry
+row. Koinon pins the nearest evidenced host and reads its owned
+`active_sessions.json` on each call. The native `--session-id` supplies the ID when the
+registry is absent. A call whose arguments
+hold `caller`, `family`, `id`, `as`, `session` or `session_id` is refused with
+`identity_unavailable`. DeepSeek uses the `koinon` commands with `--as`.
 
 On that identity, a caller reads and acknowledges only its own inbox and the participant inbox it
 holds. An acknowledgement only moves forward, and a memory snapshot is acknowledged only after
@@ -149,7 +149,127 @@ session that made the call, and it stops no work." Without the refusal, a call c
 identity, and an agent could read another session's inbox or send as that session. Scope: this refusal; the code does not
 change. The Grok leader-mode refusal is PDR 001 (Decision 1).
 
+**Grok and Claude caller identity across executable renames (#1117).**
+
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-22 (terminal direction and 17:42:29 UTC decision board approval).
+- **Context:** Grok's updated `agent-host-2.0.25-linux-x86_64` could no longer call Koinon's
+  MCP tools. The choices were adding the new filename to the allowlist or using the
+  agents' native evidence across executable renames.
+- **Decision:** Robert said, “We cannot build these brittle controls. They cause
+  operational failures when a lab changes the binary name of their agent. We don't need
+  to be this strict.” He approved the recommendation to “Remove brittle binary/script-name
+  gates in `internal/mcp/identity.go`, `internal/core/cycle_grok.go`, and
+  `internal/platform/agents.go`” and “Identify Grok and Claude via MCP `clientInfo.name`,
+  Grok env/flags, Koinon `launches`, or `active_sessions.json` without filename allowlists
+  (keep forged-caller-arg and `agent leader` refusals).”
+- **Reason and scope:** Agent releases can rename the executable or helper without
+  changing the session identity they provide. The approved work covers Grok and Claude
+  caller identity and removes the executable-name condition from Grok cycle foreground proof.
+- **Agents' design:** A routing argument is needed to follow an ancestor. A transport
+  with only the app marker resolves through its own matching registry row. This keeps
+  an inherited marker from binding the transport to an enclosing session. A `--grok-host-server` reference to
+  `/proc/PID/exe` binds the lookup to that PID within the process walk, so an outer
+  Grok's registry row cannot override an inner routed host. Koinon pins the immediate parent at
+  initialization and the nearest host when it is identified. It reads the
+  live session on each call, and retries discovery if the registry was not ready.
+  An existing registry remains authoritative over the launch-time session argument.
+  The daemon uses a Koinon launch record during registration to bind the identified
+  session to its native host and pane. A launch alone identifies the original launch,
+  so it cannot supply the current caller after the same process starts a new session.
+  The Grok cycle keeps its pinned foreground and screen checks when registry evidence
+  is missing or ambiguous. A verified registry session that differs from the cycle's
+  expected session refuses the key. A new session can take over the same process
+  before its pane redraws, so the previous session's visible text alone cannot
+  authorize input. The input sequence checks for a change of
+  executable after its first read so an exec between keys cannot redirect input.
+  Pane guards also recognize a live Grok PID in its owned registry.
+
+**Follow-up for nested Grok startup (#1117).**
+
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-22 18:30:50 UTC (decision board, revision 2, “Approved”).
+- **Context:** Review found that a renamed inner Grok can be skipped while its registry
+  entry is being written. The lookup could then pin the outer session. The options were
+  to retain the released identity behavior or limit discovery to the nearest host and
+  verified relays.
+- **Decision:** Robert approved the recommendation to “Keep the caller unresolved until
+  evidence identifies the nearest native host. Do not use the outer host when a nearer
+  process could be the caller.” It also says to “Recover the daemon pair only from a
+  verified process and preserve positive host pins through replacement.”
+- **Reason and scope:** The same user's nested Grok processes can each have their own
+  messages and work. A late registry entry must bind calls to the inner session once
+  native evidence appears. This applies to #1117 in Unreleased.
+- **Agents' design:** The process walk stops at an unresolved candidate unless a verified
+  routing argument identifies it as a relay or the parent routes to an explicit PID in
+  the same ancestry. Command names do not select or exclude a host.
+  Before the host resolves, Koinon can read the daemon pair from the pinned routed parent.
+  If startup had no supplied pair, a late verified host can supply it before its first call.
+  On binary replacement, the recovered pair is retained and missing saved host evidence leaves
+  a newly verified pin intact.
+  The existing pane checks may still recognize legacy agent commands to exclude a known
+  intervening agent from somebody else's pane.
+
+**Session evidence for the unified Grok and Cursor binary (#1117).**
+
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-22 18:46:56 UTC (feedback) and 18:47:53 UTC (decision board,
+  revision 2, “Approved”).
+- **Context:** Robert said, “Grok and Cursor are one and the same. Grok CLI isn't a
+  thing anymore. They merged them into one binary.” The choices were to require a
+  routing argument in every case or to accept direct evidence of the transport's
+  own live session as an alternative.
+- **Decision:** Robert approved the recommendation to “Use a verified routing argument
+  to follow an ancestor route. For a marker-only transport, use its own matching
+  active-session registry row. Never infer the session of an outer host from the app
+  marker.” It also says to “Verify the process start and preserve the session and
+  daemon binding through binary replacement. Keep the leader and forged-field refusals.”
+- **Reason and scope:** Processes using the same binary and MCP client name can own
+  different sessions. An app marker can be passed through a shell and survive exec.
+  Its own registry row can identify a live host, while an ancestor's row belongs
+  to that ancestor. The same-user loopback daemon and private state remain the trust
+  boundary.
+- **Agents' design:** Ancestor traversal stops at an unresolved process unless it has
+  an explicit relay argument or the native route names the host PID. An older supervisor
+  that provides neither signal is unresolved unless a PID route covers it. In classic
+  mode, the leader check looks through shell wrappers and stops at a direct terminal
+  even when a leader is farther up the process tree.
+
+**Overlapping sessions in one Grok process (#1117).**
+
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-22 19:16:48 UTC (decision board, revision 1, “Approved”).
+- **Context:** During a session change, the owned registry can show two live sessions
+  for a renamed Grok process. Treating the overlap as missing evidence allowed
+  Koinon to walk past the process and use an outer session. The choices were to keep
+  the released behavior and defer the change or separate process and session proof.
+- **Decision:** Robert approved the recommendation to “Separate proof that a registry row
+  belongs to a live PID from proof of one current session ID. Stop at that PID and leave the
+  caller unresolved while multiple IDs match.” It also says to “Use verified PID evidence
+  in nested-host guards.”
+- **Reason and scope:** The outer session cannot identify the current session of a
+  nearer process. This applies to unified caller lookup and pane guards in #1117.
+
+**Verified Grok host during MCP replacement (#1117).**
+
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-22 19:50:57 UTC (decision board, revision 1, “Approved”).
+- **Context:** A replacement starts renewing immediately. The verified host's
+  registry row can be temporarily missing while both pinned processes stay alive.
+  The choices were to preserve the verified binding for renewal or to leave the
+  branch unpublished.
+- **Decision:** Robert approved the recommendation to “Use the saved unified host
+  for renewal and environment lookups when both saved process starts still match.
+  Preserve leader refusal and require a unique current provider session for MCP
+  tools. Align the pane guard's handling of relative GROK_HOME with caller discovery.”
+- **Reason and scope:** Renewal needs the existing host and launch before the
+  first tool call. A saved process binding can provide those host facts during MCP
+  replacement while current-session proof still governs Grok tool calls.
+
 **Grok 2.0.15+ unified (`agent-host`) native identity and stripped-environment recovery (#1002 — agents' design).**
+
+This subsection records the original #1002 design. The #1117 decisions above supersede
+its filename conditions, host discovery, pin timing, and daemon-pair recovery.
 
 - **Status and source:** Proposed (draft ADR; agents' design for field bug `#1002` under ADR 001
   Requirement 1 and WDR 001 Decision 2; ships with `#1002` before a separate record-confirmation
@@ -556,3 +676,4 @@ agent.
 | 2026-12-07 | Decision 1: record read-only owner-checked sub-agent lookups in Antigravity `conversation_summaries.db` and OpenCode `opencode.db` (#934, #935; 2026-12-06 sprint scope decision, PDR 001 Decision 2). |
 | 2026-12-07 | Decision 3: record Robert Capps's decision-board approval amending Grok's content-free wake notice wording (#953). |
 | 2026-12-09 | Decision 1: record agents' design for Grok 2.0.15+ unified `agent-host` (`xai-grok-agent-host.cjs` under verified Grok terminal ancestor) identity with pinned host/parent start times, owner-checked `GROK_HOME`/`active_sessions.json` (`pid_start` checked on Linux Grok 1.0.106) and `--session-id` lookup, and stripped `KOINON_*`/`GROK_HOME`/`TMUX*` ancestor recovery (#1002). |
+| 2026-12-22 | Decision 1: record native caller identity across Grok and Claude executable renames (#1117). |
