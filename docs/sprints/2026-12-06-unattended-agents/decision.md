@@ -217,3 +217,19 @@ does that work. PDR 005, Decision 5 records it in the chunk's pull request.
   The native Go upgrade fixture starts from published v0.13.15. Both versions use schema 44.
   Promotion follows WDR 004, Decision 8.
 - **Status:** In force.
+
+## Prepare the native agent identity release (`v0.13.17`)
+
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-27 22:08 UTC (decision board, “Approved”).
+- **Context:** The native identity fix (#1117) reached `develop` at
+  `ff8960d176d092769a68bbbcdea6100800d5a03c` after v0.13.16 was promoted.
+  The dashboard spoken-alert fix (#1120) still needed independent review.
+- **Decision:** “Cut v0.13.17 (#1117 only), skip separate v0.13.16 host rollout,
+  and install v0.13.17” on the three rollout hosts. Publish v0.13.16 as the
+  release and upgrade-test baseline. Move #1120 to v0.13.18. Prepare the
+  changelog, run the docs gate and CI audit, and verify the upgrade from
+  v0.13.16. Follow with approval of the exact promotion, signed tag, and rollout.
+- **Reason and scope:** Ship support for renamed agent executables promptly,
+  with one stopped-state backup and daemon restart per host. Both releases
+  use schema 44.
