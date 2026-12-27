@@ -225,6 +225,10 @@ does that work. PDR 005, Decision 5 records it in the chunk's pull request.
 - **Context:** The native identity fix (#1117) reached `develop` at
   `ff8960d176d092769a68bbbcdea6100800d5a03c` after v0.13.16 was promoted.
   The dashboard spoken-alert fix (#1120) still needed independent review.
+  The question was when to ship #1117 and which versions to install. The
+  choices were to publish v0.13.16 as the baseline and deploy v0.13.17 with
+  #1117 only, deploy v0.13.16 and then v0.13.17 in separate rollouts, or wait
+  for #1120 and ship both fixes in v0.13.17.
 - **Decision:** “Cut v0.13.17 (#1117 only), skip separate v0.13.16 host rollout,
   and install v0.13.17” on the three rollout hosts. Publish v0.13.16 as the
   release and upgrade-test baseline. Move #1120 to v0.13.18. Prepare the
