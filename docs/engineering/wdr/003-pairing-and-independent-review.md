@@ -3,7 +3,7 @@ wdr: "003"
 title: "Pairing and Independent Review"
 status: draft
 created: "2026-10-12"
-updated: "2026-12-15"
+updated: "2026-12-21"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -394,6 +394,33 @@ adopting projects and leaves its own `Pair quality report command` fact unset
   skills safe for repositories that forbid AI attribution. Scope is the canonical `pair`,
   `peer-review`, and `source-review` skills and `rwcii/koinon`'s `.koinon/skills/` facts.
 
+**Private skill diagnostics in public review comments ([#1103](https://github.com/rwcii/koinon/issues/1103)).**
+
+- **Status:** Approved for implementation and review.
+- **Decided by:** Robert Capps, on Koinon's decision board.
+- **Date:** 2026-12-21 19:48:56 UTC.
+- **Context:** Review comments in adopting repositories exposed optional skill-fact lookup
+  diagnostics and private runtime session IDs. The question was whether to authorize the
+  local build and review of a fix before v0.13.16. The option presented was to revise
+  peer-review and the sibling publication skills and add contributor coverage.
+- **Decision:** Robert answered “Approved” to the local implementation and review plan. Its
+  #1103 term reads:
+
+  > Build #1103 (`fix/1103-peer-review-public-comment-hygiene`): update
+  > `agents/skills/peer-review/SKILL.md` (and sibling public-PR-comment review skills) +
+  > contributor tests so internal lookup diagnostics, "No attribution block" notices, and
+  > internal session IDs never appear in public PR comments.
+
+- **Reason and scope:** Public review comments should carry findings and the evidence needed
+  to act on them. The scope is limited to public pull request comments prepared by the
+  canonical peer-review, source-review and pair skills. Preflight result publication follows
+  the separate publication contract below. ADR 001, Decision 2 keeps private runtime data in
+  the daemon's private store.
+- **Agents' design:** Keep missing optional fact-file notices and default-fallback notes
+  private. When `Attribution blocks` is `none`, omit the review block and any attribution
+  line silently. Repositories that opt in still get their declared blocks. Agent names in
+  those blocks are public peer names.
+
 **Review-comment author verification and portable publication contract (#874).**
 
 - **Decided by:** Robert Capps.
@@ -631,3 +658,4 @@ The other practices shipped in the shared skills without a recorded maintainer d
 | 2026-12-15 | Decision 6: record Robert Capps's 2026-12-15 01:12:25 UTC `"Approved"` decision (board revision 2) for `#1070` PR 2a: restrict daemon `pr_merged` auto-clears to unpaused streaks (`streak < 3`) with an in-transaction `state != paused` check alongside the clear and accepted `fix-loop-terminal-clear` audit, keeping `paused` (`streak >= 3`) liftable only via maintainer-authenticated release (see PDR 002 Decision 5) |
 | 2026-12-15 | Decision 6: record Robert Capps's 2026-12-15 00:09:56 UTC `"Approved"` decision (board revision 2) for `#1070` PR 2b: Attention (up to 20 active items) and read-only Teams (repository-scoped) Fix Loop badges and authenticated `POST /dashboard/actions/fix-loop-release` with Origin/CSRF checks, exact `(repository, item_key)` targeting, atomic `fix-loop-release` audit, dashboard origin in `resolved_by`, and retained `blocked_heads_json`, plus agents' design notes for `updated_at` fencing, canonical repository labels, and targeted `fix_loop_repo`/`fix_loop_key` selection within the 20-item cap (#1070 PR 2b) |
 | 2026-12-15 | Decision 6: record Robert Capps's 2026-12-15 00:10:03 UTC `"Approved"` decision (board revision 2) for `#1070` PR 2c: `scripts/preflight-run.sh` pre-run confirmed-pause stop hook (offline/CI warn-and-proceed, `--verify-result` unlocked), per-lens and all-approved aggregate fix-loop outcome recording, and `preflight`/`ship` skill updates (#1070 PR 2c) |
+| 2026-12-21 | Decision 3: record Robert Capps's approval of the review-comment privacy fix and its scope (#1103). |

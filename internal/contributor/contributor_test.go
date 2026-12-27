@@ -102,6 +102,24 @@ func TestSharedSkillsAndGuidance(t *testing.T) {
 	}
 }
 
+func TestPublicReviewCommentPrivacy(t *testing.T) {
+	for _, name := range []string{"peer-review", "source-review", "pair"} {
+		text := read(t, "agents/skills/"+name+"/SKILL.md")
+		normalized := strings.Join(strings.Fields(text), " ")
+		for _, phrase := range []string{
+			"Keep skill lookup diagnostics private (WDR 003, Decision 3)",
+			"Public pull request comments must omit",
+			"missing optional fact-file notices, default-fallback notes, “No attribution block” notices, and internal session IDs",
+			"Use public peer names for agent names in enabled attribution",
+			"When `Attribution blocks` is `none` (the default), silently omit",
+		} {
+			if !strings.Contains(normalized, phrase) {
+				t.Errorf("%s lacks WDR 003 Decision 3 public review guidance %q", name, phrase)
+			}
+		}
+	}
+}
+
 // TestPairAndCheckNameTheSameArtifactFact checks the shared optional fact and its
 // evidence steps from #855 (WDR 003, Decision 2).
 func TestPairAndCheckNameTheSameArtifactFact(t *testing.T) {

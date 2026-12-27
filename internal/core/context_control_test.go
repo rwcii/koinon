@@ -3,6 +3,9 @@ package core
 import (
 	"context"
 	"errors"
+	"fmt"
+	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -73,6 +76,140 @@ func TestContextSessionThreshold(t *testing.T) {
 	if row := s.contextRowOf(session, enableOf(), now); row.Reason != "below_threshold" || row.Threshold != contextDefaultThreshold {
 		t.Fatalf("family threshold: %+v", row)
 	}
+}
+
+func TestContextShowReturnsWithinProbeBudget(t *testing.T) {
+	d, root := startTestDaemon(t)
+	secret, err := ReadSecret(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sessions := make([]Session, 22)
+	for i := range sessions {
+		sessions[i] = join(t, d.store, "claude", fmt.Sprintf("synthetic-show-%d", i), "")
+	}
+	slices.SortFunc(sessions, func(a, b Session) int { return strings.Compare(a.Name, b.Name) })
+	ready, unavailable := sessions[0], sessions[1]
+	want := make([]string, 0, len(sessions))
+	for _, session := range sessions {
+		want = append(want, session.Name)
+	}
+	slow := sessions[2]
+	if err := d.store.Observe(context.Background(), Observation{
+		Caller: Key{slow.Family, slow.ID},
+		Context: &ObservedValue{Source: "claude_statusline", At: d.store.now().UnixMilli(),
+			LimitTokens: int64p(1000), UsedTokens: int64p(500), Epoch: "synthetic-epoch"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	var active, peak atomic.Int32
+	prior := contextCycleProbe
+	t.Cleanup(func() { contextCycleProbe = prior })
+	release, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	timer := time.AfterFunc(5*time.Second, cancel)
+	defer timer.Stop()
+	contextCycleProbe = func(_ *Store, ctx context.Context, k Key) CycleProbe {
+		switch k.ID {
+		case ready.ID:
+			return CycleProbe{Entry: "koinon-pickup"}
+		case unavailable.ID:
+			return CycleProbe{Reason: "pickup_skill_missing", Step: "install the pickup skill"}
+		}
+		count := active.Add(1)
+		defer active.Add(-1)
+		for old := peak.Load(); count > old && !peak.CompareAndSwap(old, count); old = peak.Load() {
+		}
+		select {
+		case <-ctx.Done():
+		case <-release.Done():
+		}
+		return CycleProbe{}
+	}
+
+	start := time.Now()
+	status, reply := post(t, d.Addresses()[0], secret, "/v1/context/show", map[string]any{})
+	if elapsed := time.Since(start); elapsed >= 4*time.Second {
+		t.Fatalf("context show took %s", elapsed)
+	}
+	if n := peak.Load(); n < 2 || n > dashboardReadWorkers {
+		t.Fatalf("peak probe concurrency = %d", n)
+	}
+	if status != 200 || reply["ok"] != true {
+		t.Fatalf("show: %d %v", status, reply)
+	}
+	rows := reply["sessions"].([]any)
+	got := make([]string, 0, len(rows))
+	for _, value := range rows {
+		row := value.(map[string]any)
+		peer := row["peer"].(string)
+		got = append(got, peer)
+		switch peer {
+		case ready.Name:
+			if row["available"] != true || row["unavailable"] != nil {
+				t.Fatalf("ready probe: %v", row)
+			}
+		case unavailable.Name:
+			if row["available"] != false || row["unavailable"] != "pickup_skill_missing" || row["unavailable_step"] != "install the pickup skill" {
+				t.Fatalf("completed refusal: %v", row)
+			}
+		default:
+			if row["available"] != false || row["unavailable"] != "probe_timeout" {
+				t.Fatalf("timed-out probe: %v", row)
+			}
+		}
+		if peer == slow.Name && (row["used_tokens"] != float64(500) || row["observation_stale"] != nil) {
+			t.Fatalf("stored observation on a timed-out probe: %v", row)
+		}
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("sessions = %v, want %v", got, want)
+	}
+}
+
+func TestContextShowReadsWaitingDialogWhenProbeSlotsAreFull(t *testing.T) {
+	f := newCycleFixture(t)
+	adapter := &fakeAdapter{pane: PaneState{Idle: true}, probe: CycleProbe{Entry: PickupSkillName},
+		dialog: CycleDialog{Options: []string{"1"}, Digest: "synthetic-dialog"}}
+	key, ready := grokReadySession(t, f, adapter)
+	ctx := context.Background()
+	waiting, err := f.s.advanceCycle(ctx, ready.ID, ready.Revision, cycleReady, cycleWaitingPrompt,
+		"native_dialog", nil, func(n *cycleRow) { n.PromptFrom = cycleReady })
+	if err != nil {
+		t.Fatal(err)
+	}
+	peer := scanTestSession(t, f.s, key).Name
+	for range cap(f.s.dashboardProbeSlots) {
+		f.s.dashboardProbeSlots <- struct{}{}
+	}
+
+	check := func(t *testing.T, wantDialog bool) {
+		t.Helper()
+		_, views, _, err := f.s.ContextShow(ctx, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, view := range views {
+			if view.Peer != peer {
+				continue
+			}
+			if view.Available || view.Unavailable != "probe_timeout" || view.CycleState != cycleWaitingPrompt ||
+				view.CycleID != waiting.ID || view.CycleRevision != waiting.Revision {
+				t.Fatalf("timed-out view: %+v", view)
+			}
+			if (view.Dialog != nil) != wantDialog || (view.Dialog != nil && view.Dialog.Digest != adapter.dialog.Digest) {
+				t.Fatalf("waiting dialog: %+v, want dialog %v", view.Dialog, wantDialog)
+			}
+			return
+		}
+		t.Fatalf("waiting peer %s missing: %+v", peer, views)
+	}
+	t.Run("independent dialog slots", func(t *testing.T) { check(t, true) })
+	for range cap(f.s.dashboardDialogSlots) {
+		f.s.dashboardDialogSlots <- struct{}{}
+	}
+	t.Run("dialog slots full", func(t *testing.T) { check(t, false) })
 }
 
 func scanTestSession(t *testing.T, s *Store, k Key) Session {

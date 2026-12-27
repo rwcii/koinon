@@ -136,6 +136,40 @@ var noticeText = map[string]string{
 
 var noticeCode = regexp.MustCompile(`^[a-z_]{1,40}$`)
 
+type dashboardBulkSelection struct {
+	key              Key
+	revision, enable int64
+	fence            string
+	err              error
+}
+
+func parseDashboardBulkSelection(value string, form url.Values, contextEnable bool) dashboardBulkSelection {
+	family, rest, _ := strings.Cut(value, ":")
+	id, revisionText := rest, ""
+	// Session IDs can contain colons. The last one separates the revision.
+	if i := strings.LastIndex(rest, ":"); i >= 0 {
+		id, revisionText = rest[:i], rest[i+1:]
+	}
+	row := dashboardBulkSelection{key: Key{family, id}}
+	revision, err := strconv.ParseInt(revisionText, 10, 64)
+	switch {
+	case err != nil || !validKey(family, id) || revision < 1 || len(value) > 512:
+		row.err = ErrInvalid
+	case row.key == maintainerKey:
+		row.err = Refusal{"maintainer_session", "the maintainer session is built in"}
+	default:
+		row.revision = revision
+		if contextEnable {
+			row.enable, err = strconv.ParseInt(form.Get("enable:"+family+":"+id), 10, 64)
+			row.fence = form.Get("fence:" + family + ":" + id)
+			if err != nil || row.enable < 0 || !validFence(row.fence) {
+				row.err = ErrInvalid
+			}
+		}
+	}
+	return row
+}
+
 // notice is the text of a notice code. A fixed refusal code without its own text is
 // shown as the code itself; anything else shows nothing.
 func notice(code string) string {
@@ -157,6 +191,8 @@ func bulkRefusalReason(code string) string {
 		return "the Enable changed since the page was loaded"
 	case "context_cycle_unavailable":
 		return "its cycle is unavailable"
+	case contextProbeTimeout:
+		return "its availability check did not finish in time (retry this selection)"
 	case "session_not_active":
 		return "the session is not active"
 	case "maintainer_session":
@@ -541,47 +577,40 @@ func (d *Daemon) dashboardActions(mux *http.ServeMux, authed func(int64, func(ht
 			done(w, r, "sessions", nil, "confirmation_required")
 			return
 		}
+		contextEnable := action == "context-on" || action == "context-off"
+		audited := action
+		if contextEnable {
+			// Each session's Enable is audited as the single action audits it (#718).
+			audited = "context-enable"
+		}
+		selections := make([]dashboardBulkSelection, len(selected))
+		for i, value := range selected {
+			selections[i] = parseDashboardBulkSelection(value, r.PostForm, contextEnable)
+		}
+		var probes map[int]CycleProbe
+		if action == "context-on" {
+			probes = d.store.bulkContextProbes(r.Context(), selections)
+		}
 		var refused []string
-		for _, value := range selected {
-			family, rest, _ := strings.Cut(value, ":")
-			i := strings.LastIndex(rest, ":")
-			id, revision := rest, int64(-1)
-			if i >= 0 {
-				id = rest[:i]
-				if n, err := strconv.ParseInt(rest[i+1:], 10, 64); err == nil {
-					revision = n
-				}
-			}
-			k := Key{family, id}
-			audited := action
-			if action == "context-on" || action == "context-off" {
-				// Each session's Enable is audited as the single action audits it (#718).
-				audited = "context-enable"
-			}
-			ctx, pending := withAudit(r.Context(), audited, family+":"+id)
-			var err error
+		for i, row := range selections {
+			k := row.key
+			ctx, pending := withAudit(r.Context(), audited, k.Family+":"+k.ID)
+			err := row.err
 			switch {
-			case !validKey(family, id) || revision < 1 || len(value) > 512:
-				err = ErrInvalid
-			case k == maintainerKey:
-				err = Refusal{"maintainer_session", "the maintainer session is built in"}
-			case action == "context-on" || action == "context-off":
-				// The page carries the Enable revision it showed for each session, so an
-				// Enable that changed since then is refused, as the single action refuses it.
-				// The fence is the address, host and pane; a plain renewal leaves it the same (#907).
-				enable, perr := strconv.ParseInt(r.PostForm.Get("enable:"+family+":"+id), 10, 64)
-				fence := r.PostForm.Get("fence:" + family + ":" + id)
-				if perr != nil || enable < 0 || !validFence(fence) {
-					err = ErrInvalid
-				} else {
-					_, err = d.store.SetContextEnableOfShown(ctx, k, revision, enable, action == "context-on", fence)
-				}
+			case err != nil:
+			case action == "context-on":
+				// The store checks the shown revisions and fence before the probe result.
+				result, complete := probes[i]
+				probe := bulkContextProbe{result: result, complete: complete}
+				_, err = d.store.setContextEnableOfShown(ctx, k, row.revision, row.enable, true, row.fence, &probe)
+			case action == "context-off":
+				_, err = d.store.SetContextEnableOfShown(ctx, k, row.revision, row.enable, false, row.fence)
 			case action == "retire":
-				_, err = d.store.Mutate(ctx, Mutation{Family: family, ID: id, IfRevision: revision}, true)
+				_, err = d.store.Mutate(ctx, Mutation{Family: k.Family, ID: k.ID, IfRevision: row.revision}, true)
 			case action == "purge" || action == "unpurge":
-				err = d.store.markPurge(ctx, k, revision, action == "purge")
+				err = d.store.markPurge(ctx, k, row.revision, action == "purge")
 			default:
-				_, err = d.store.ackAt(ctx, k, revision)
+				_, err = d.store.ackAt(ctx, k, row.revision)
 			}
 			if err != nil {
 				code := errorCode(err)

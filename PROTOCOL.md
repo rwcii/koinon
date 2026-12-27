@@ -635,6 +635,11 @@ calling session). Without `peer`, a request with a caller names the caller's own
   `available`, `unavailable`, `eligible`, `reason`, and its newest cycle's `cycle_id`,
   `cycle_revision`, `cycle_state`, `cycle_reason` and waiting native `dialog` (`lines`,
   `options`, `digest`). The table shows the cycle's reason after its state.
+  Live checks use a shared concurrency limit and a three-second budget per page. A session
+  whose check cannot get a slot or misses that budget stays in the response with `available: false`
+  and `unavailable: "probe_timeout"`. Its stored context and cycle data still appear. Timed-out
+  rows at `waiting_prompt` get a separate dialog read with shared slots and a one-second page
+  budget. The table shows the probe timeout alongside the cycle state (PDR 006, Decision 1).
 - The CLI's `context show --json` adds `pickup_headroom` when `--pickup-peer` and
   `--pickup-base-tokens` are supplied. It contains `peer`, `required_tokens`,
   and `state` (`fits`, `at_or_above_threshold`, `window_unknown` or `peer_not_found`).
@@ -665,10 +670,12 @@ The Sessions page shares a three-second row-probe budget across eight workers, w
 keeps hits for 15 seconds and misses for five seconds, checks a hit still exists, and stores
 no ambiguous result as a verified path. Enable, admission and cycle execution resolve the
 rollout directly. A deadline or full probe pool leaves the stored row visible with
-`probe_timeout`. Enable still runs its own checks, and a live Claude subagent count is
-omitted in favor of “unknown.” For a timed-out row at `waiting_prompt`, the page attempts
-the native dialog separately, with a one-second budget and at most eight concurrent fallback
-reads across requests. A missed deadline or slot shows a reload hint. Completed probe rows
+`probe_timeout` and the live Claude subagent count unknown. Single-session Enable runs a
+fresh availability check. Bulk `context-on` runs fresh checks across up to eight workers
+within a shared three-second budget, using the same 16 live probe slots as the Sessions
+page (#1100). Both actions probe independently of the Sessions page. For a timed-out row at
+`waiting_prompt`, the page attempts the native dialog separately, with a one-second budget
+and at most eight concurrent fallback reads across requests. A missed deadline or slot shows a reload hint. Completed probe rows
 keep their inline dialog reads. Choosing an option still needs the current cycle revision
 and dialog digest.
 
@@ -1119,9 +1126,16 @@ Probe needs Linux (`platform_unverified` elsewhere: macOS has no native evidence
 host's `HOME` (`native_registry_unavailable`); the pane (`pane_unproven`, or `tmux_unavailable`);
 before the clear, the
 session's own conversation as its latest context epoch (`epoch_unverified`); Koinon's status
-line: the `statusLine` entry of the host's `~/.gemini/antigravity-cli/settings.json` must equal the
-enabled entry that `agy-statusline.json` records and run `hook agy-status`
-(`statusline_unverified`, with the setup step); and the effective pickup entry. agy lists
+line (`statusline_unverified`, with the setup step); and the effective pickup entry. The
+`statusLine` entry of the host's `~/.gemini/antigravity-cli/settings.json` must match the enabled
+entry that `agy-statusline.json` records and run `hook agy-status`. The check treats an absent
+`enabled` field as equivalent to `enabled: true` and requires all other fields to match.
+An explicitly disabled wrapper cannot prove the active hook required for context cycles
+(#1101), even when it matches the saved wrapper. The probe reports `statusline_unverified`
+and gives the removal and setup steps for a recorded disabled wrapper. Setup preserves the
+disabled setting until the user enables the original entry and runs setup again.
+
+Antigravity lists
 `~/.gemini/config/skills/koinon-pickup/SKILL.md` as `/koinon-pickup` unless the session's
 directory has `.agent/skills/koinon-pickup/SKILL.md` or `.agents/skills/koinon-pickup/SKILL.md`,
 which replaces it (in that order; a workspace `.gemini/skills` does not). The personal file must
@@ -3813,8 +3827,11 @@ from elsewhere. Peer message bodies appear here, escaped, and nowhere else outsi
     sends `enable:family:id` with the Enable revision and `fence:family:id` with the optional
     session fence. The selected key binds the change. Each session gets its own
     `context-enable` audit record. A changed Enable is `context_enable_changed`, an
-    unavailable cycle is `context_cycle_unavailable`, a successor awaiting carry is `cycle_carry_pending` (#926), and a missing or malformed Enable
-    revision or malformed fence is `invalid_request` for that session only.
+    unavailable cycle is `context_cycle_unavailable`, and a successor awaiting carry is
+    `cycle_carry_pending` (#926). A missing or malformed Enable revision or malformed fence
+    is `invalid_request` for that session only. For `context-on`, a check that does not
+    finish within the shared probe budget is `context_probe_timeout` for that session (#1100).
+    Session, revision and fence checks still apply before any probe refusal.
   - `release` (`repository`, `work_id`, `revision`, `generation`, `consumer`): the work release
     of the claim's owner, with the checkpoint `Released by the maintainer from the dashboard`;
     the work event names family and name `maintainer`. Stale values get the work refusal codes.
@@ -4119,10 +4136,14 @@ unknown; Koinon makes no reading of its own, so after `/compact` the context is 
 until agy's next status-line input. `koinon setup agy` makes it the `statusLine` entry of the
 Antigravity CLI settings file (`antigravity-cli/settings.json` beside the `--agy-config` root,
 default `~/.gemini/antigravity-cli/settings.json`) with the same rules, saving the previous entry
-in `agy-statusline.json` in the Go state root. Without a previous entry it writes
+in `agy-statusline.json` in the Go state root. If the CLI adds only `enabled: true` to the
+wrapper, setup leaves the settings entry in place and records the live entry. The Linux
+settings for Antigravity CLI 1.6.0 contained this marker alongside `hook agy-status` (#1101).
+Without a previous entry setup writes
 `"stack_with_default": true`, so agy keeps its own status line. `koinon setup agy
---remove-status-line` and the agy removal restore it; the Claude and agy status lines are set up
-and removed independently. The hook also reports `agent_state` as activity (`idle`; `working` and
+--remove-status-line` and the agy removal restore the previous entry while the wrapper still
+matches, including when the CLI has added only `enabled: true`. The Claude and agy status lines
+are set up and removed independently. The hook also reports `agent_state` as activity (`idle`; `working` and
 `tool_use` as busy; any other state, such as `authenticating`, is unknown) and gives each
 conversation to the agy cycle witness (see "agy cycle adapter").
 
@@ -4177,6 +4198,19 @@ wrapper that the user edited is left alone (`statusline_changed`), also when it 
 Koinon binary and after a removal that kept it, with the Claude Code rule. Setup
 for another `config.toml` while one is set up reports `changed` (`statusline_other_file`). A
 missing Grok home is skipped (`grok_config_missing`).
+
+`koinon doctor --json` reports configured Claude, Antigravity and Grok status-line
+findings in `status_lines` (#1102, PDR 006 Decision 1). Each entry has `family`, `code`, `path` and `step`.
+`statusline_changed` reports a wrapper that differs from the saved entry or a disabled Antigravity
+wrapper. `statusline_unverified` reports an active or pending record whose hook cannot be
+verified, such as a missing entry, a replacement command, unreadable settings or unfinished
+setup. Doctor reads the settings path saved in the record and uses the family's configured path
+for an older record without a path. Doctor can read through a settings symlink to a regular file. A missing
+file, absent record or declined record is skipped. Antigravity
+checks accept an omitted `enabled` field and boolean `true` equally. Legacy Grok records compare
+the fields they originally owned. Doctor leaves settings and records unchanged. Any finding sets
+`ok` to false and produces a nonzero exit in text and JSON modes. The JSON field is omitted
+when there are no findings.
 
 `koinon setup FAMILY` also reports, in `permissions`, the family's recommended permission
 rules of docs/PERMISSIONS.md: `family`, `settings_file`, `outcome` and, by outcome, `missing`,

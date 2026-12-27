@@ -847,3 +847,54 @@ func TestAgyComposerTaskDrawer(t *testing.T) {
 		t.Fatalf("non-task box below composer must not be skipped: %+v", l)
 	}
 }
+
+func TestAgyStatusLineAcceptsExplicitEnabledMarker(t *testing.T) {
+	a := newAgyTerminal(t)
+	a.statusLine(t, true)
+	settings := filepath.Join(a.home, ".gemini", "antigravity-cli", "settings.json")
+	for _, tc := range []struct {
+		name, command, extra, reason string
+	}{
+		{"absent", "'/opt/koinon' hook agy-status", "", ""},
+		{"true", "'/opt/koinon' hook agy-status", `,"enabled":true`, ""},
+		{"false", "'/opt/koinon' hook agy-status", `,"enabled":false`, "statusline_unverified"},
+		{"null", "'/opt/koinon' hook agy-status", `,"enabled":null`, "statusline_unverified"},
+		{"edited command", "'/opt/koinon' hook agy-status --command custom", `,"enabled":true`, "statusline_unverified"},
+		{"another field", "'/opt/koinon' hook agy-status", `,"enabled":true,"padding":1`, "statusline_unverified"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			command, err := json.Marshal(tc.command)
+			if err != nil {
+				t.Fatal(err)
+			}
+			data := `{"statusLine":{"type":"command","command":` + string(command) + `,"stack_with_default":true` + tc.extra + `}}`
+			if err := os.WriteFile(settings, []byte(data), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if got := agyStatusLine(a.target(), a.home); got.Reason != tc.reason || tc.reason != "" && got.Step != agyStatusLineStep {
+				t.Fatalf("status line probe = %+v, want reason %q", got, tc.reason)
+			}
+		})
+	}
+}
+
+func TestAgyStatusLineReportsRecoveryForRecordedDisabledWrapper(t *testing.T) {
+	a := newAgyTerminal(t)
+	a.statusLine(t, true)
+	settings := filepath.Join(a.home, ".gemini", "antigravity-cli", "settings.json")
+	wrapper := json.RawMessage(`{"type":"command","command":"'/opt/koinon' hook agy-status","enabled":false}`)
+	data, err := json.Marshal(agyStatusLineRecord{State: "enabled", SettingsFile: settings, Wrapper: wrapper})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(a.state, "agy-statusline.json"), data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(settings, []byte(`{"statusLine":`+string(wrapper)+`}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got := agyStatusLine(a.target(), a.home)
+	if got.Reason != "statusline_unverified" || got.Step != agyDisabledStatusLineStep {
+		t.Fatalf("status line probe = %+v, want disabled status line recovery", got)
+	}
+}

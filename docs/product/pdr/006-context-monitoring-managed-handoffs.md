@@ -196,6 +196,24 @@ until it is enabled again.
   fixed; reporting the gap immediately lets the maintainer decide whether to opt into the
   1M automatic compact window. Applies to Claude Code installations and observations.
 
+**Status-line findings in `koinon doctor` (#1102).**
+
+- **Status:** Approved and in force for the #1102 doctor check.
+- **Decided by:** Robert Capps, on Koinon's decision board.
+- **Date:** 2026-12-21 15:24:51 UTC.
+- **Context:** Issue [#1102](https://github.com/rwcii/koinon/issues/1102) asks doctor to report
+  configured status-line mismatches and recovery steps. The options were to make a finding
+  fail the command, as an effective-window shrink does, or to report it while preserving the
+  previous exit status, as the feedback-survey check does.
+- **Decision:** Robert Capps answered “Approved” to “Return `ok: false` and a nonzero exit
+  when doctor reports `statusline_changed` or `statusline_unverified`.” This applies to
+  configured Claude, Antigravity and Grok status lines in text and JSON modes. An absent or
+  declined record or a missing settings file is unconfigured for this check.
+- **Reason and scope:** An invalid configured hook can stop live context readings or cycle
+  evidence. The exit status lets scripts detect the same finding that doctor reports to the
+  user. The decision applies to doctor diagnostics. The check reads settings and status-line
+  records without changing them.
+
 **Per-model context handoff thresholds (#912).**
 
 - **Decided by:** Robert Capps (direction to set handoff levels by model); precedence, clear
@@ -258,6 +276,48 @@ until it is enabled again.
 - **Provenance:** December 17 terminal report, cache and probe recommendation, and dialog
   follow-up described above. The old branch's fix-loop release was specific to that branch.
   The TTLs, worker counts, slot limits and display wording are implementation choices.
+
+**Bulk context-on availability deadline ([#1100](https://github.com/rwcii/koinon/issues/1100)).**
+
+- **Status:** In force.
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-21 04:11:31 UTC.
+- **Context:** Checking selected sessions' cycle availability in sequence could exhaust the
+  dashboard write timeout. When checks moved to a shared deadline, an unfinished check could
+  be reported as an unavailable cycle. The options were to keep that refusal or report that
+  the check did not finish.
+- **Decision:** Robert answered “Approved” to this recommendation:
+
+  > Use a distinct dashboard bulk context-on refusal code `context_probe_timeout` when a live
+  > probe does not finish or cannot get a slot before the three-second probe deadline. Tell
+  > the maintainer the check did not complete and to retry the refused selection. Keep actual
+  > completed unavailable probes under `context_cycle_unavailable`. Preserve existing
+  > validation precedence, selection order, signed partial notices and per-session audit.
+
+  The signed partial result names the refused session and the per-session audit records
+  `context_probe_timeout`.
+- **Reason and scope:** An unfinished check leaves availability unknown. A completed check
+  that finds no available cycle still gives `context_cycle_unavailable`. Existing refusal
+  precedence and selection order apply. This decision covers the modifying bulk action.
+
+**Bounded context show probes ([#1106](https://github.com/rwcii/koinon/issues/1106)).**
+
+- **Status:** Approved for implementation and review.
+- **Decided by:** Robert Capps, on Koinon's decision board.
+- **Date:** 2026-12-21 19:48:56 UTC.
+- **Context:** Serial session probes could exhaust the client timeout on busy hosts. The
+  question was whether to authorize the local build and review of a fix before v0.13.16.
+  The option presented was to replace the serial reads with bounded concurrent probes and
+  add a regression test with many slow sessions.
+- **Decision:** Robert answered “Approved” to the local implementation and review plan,
+  including “bound and parallelize per-session probes in `context show` with a multi-session
+  slow-probe regression test.”
+- **Reason and scope:** Keep the read-only CLI and MCP context listings responsive as the
+  number of active sessions grows.
+- **Agents' design:** Each page shares the Sessions page's probe pool and three-second budget.
+  A row whose probe cannot get a slot or misses the budget keeps its stored data and reports
+  `probe_timeout`. A timed-out row at `waiting_prompt` can still read a dialog through the
+  separate shared one-second dialog budget. The dialog does not verify the availability probe.
 
 **Managed cycles without a held participant ([#1093](https://github.com/rwcii/koinon/issues/1093)).**
 
@@ -414,6 +474,8 @@ record ties a reading to a closed turn with its model and window (#571).
 | Raise the server write timeout | Give serial Sessions probes longer to finish | Leaves repeated directory scans and serial waits on the request path (#1089) |
 | Disable Enable on a timed-out row | Treat an unavailable display probe as an unavailable cycle | The Enable action can run its own current checks (#1089) |
 | Mark a timed-out row verified | Reuse the stored cycle view as proof of current availability | Stored cycle state provides no current adapter evidence (#1089) |
+| Report an unfinished bulk context-on check as an unavailable cycle | Return `context_cycle_unavailable` when the bulk probe stops at its deadline | An unfinished probe leaves availability unknown. A distinct refusal tells the maintainer which selection to retry (#1100) |
+| Keep the previous doctor exit status | Report the status-line finding while keeping the exit status, as the feedback-survey check does | A configured hook can stop live context readings or cycle evidence. A nonzero exit lets scripts detect the finding (#1102) |
 
 ### Rationale
 
@@ -481,7 +543,8 @@ terminal-input rules still apply.
   accepts any moved session revision when the 64-hex fence over address, host, and pane still
   matches (which checks those fields rather than proving the change was a plain renewal),
   while still requiring the Enable revision itself to match
-  (`internal/core/context_policy.go:505-514`, `internal/core/dashboard_actions.go`) and
+  (`Store.setContextEnable` in `internal/core/context_policy.go`, called from
+  `internal/core/dashboard_actions.go`) and
   refusing `revision_changed` when address, host, or pane changed. Bulk action partial-refusal
   notices are authenticated with a length-prefixed signature under a refusal-only key so
   arbitrary query strings cannot forge a refusal banner.
@@ -1152,3 +1215,6 @@ Decision 6 is agents' design for a Grok `/new` that is erased before Enter (#999
 | 2026-12-10 | Decision 6: an ended cycle erases typed text only when a session notice names the session it was typed into; a missing notice leaves the draft, and a capture after the wait is not a receipt (#999, agents' design) |
 | 2026-12-20 | Decisions 1 and 2 record unheld managed handoffs, subagent refusal in both modes and the scope of requester retirement on pickup (#1093). |
 | 2026-12-20 | Decision 1 records the Sessions probe bounds, dashboard-only rollout cache and fallback native-dialog reads (#1089). |
+| 2026-12-21 | Decision 1 records Robert Capps’s approval of a distinct timeout refusal for unfinished bulk context-on checks (#1100). |
+| 2026-12-21 | Decision 1 records Robert Capps’s approval that configured status-line findings fail `koinon doctor` (#1102). |
+| 2026-12-21 | Decision 1 records Robert Capps’s approval of bounded concurrent context show probes and the agents’ dialog fallback design (#1106). |

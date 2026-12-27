@@ -89,6 +89,19 @@ func (c *dashboardRolloutCache) path(home, thread string, now func() time.Time) 
 // actually finish, including reads that cannot honor cancellation. The caller owns the
 // returned results and can render immediately at the deadline.
 func dashboardReads[T any](ctx context.Context, slots chan struct{}, rows []int, read func(context.Context, int) (T, bool)) map[int]T {
+	return dashboardReadRows(ctx, rows, func(ctx context.Context, row int) (T, bool) {
+		select {
+		case slots <- struct{}{}:
+			defer func() { <-slots }()
+			return read(ctx, row)
+		default:
+			var empty T
+			return empty, false
+		}
+	})
+}
+
+func dashboardReadRows[T any](ctx context.Context, rows []int, read func(context.Context, int) (T, bool)) map[int]T {
 	type result struct {
 		row      int
 		value    T
@@ -109,15 +122,8 @@ func dashboardReads[T any](ctx context.Context, slots chan struct{}, rows []int,
 				if ctx.Err() != nil {
 					return
 				}
-				out := result{row: row}
-				select {
-				case slots <- struct{}{}:
-					out.value, out.complete = read(ctx, row)
-					<-slots
-				default:
-				}
-				out.complete = out.complete && ctx.Err() == nil
-				results <- out
+				value, complete := read(ctx, row)
+				results <- result{row, value, complete && ctx.Err() == nil}
 			}
 		}()
 	}
@@ -145,15 +151,43 @@ func dashboardReads[T any](ctx context.Context, slots chan struct{}, rows []int,
 	return completed
 }
 
+// bulkContextProbes uses the dashboard's shared probe capacity, waiting for a slot
+// within the probe budget. Leave the rest of the HTTP write window for the ordered
+// transactions and audits. Probes have no page cache and never mutate the store.
+func (s *Store) bulkContextProbes(ctx context.Context, selections []dashboardBulkSelection) map[int]CycleProbe {
+	var indices []int
+	for i, selection := range selections {
+		if selection.err == nil {
+			indices = append(indices, i)
+		}
+	}
+	ctx, cancel := context.WithTimeout(ctx, dashboardProbeBudget)
+	defer cancel()
+	probe := contextCycleProbe
+	return dashboardReadRows(ctx, indices, func(ctx context.Context, i int) (CycleProbe, bool) {
+		select {
+		case s.dashboardProbeSlots <- struct{}{}:
+			defer func() { <-s.dashboardProbeSlots }()
+		case <-ctx.Done():
+			return CycleProbe{}, false
+		}
+		if ctx.Err() != nil {
+			return CycleProbe{}, false
+		}
+		return probe(s, ctx, selections[i].key), true
+	})
+}
+
 func (s *Store) dashboardContextRows(ctx context.Context, sessions []Session, enables map[Key]ContextEnable, now int64, page *dashboardCycles) []contextRow {
 	indices := make([]int, len(sessions))
 	for i := range indices {
 		indices[i] = i
 	}
 	probeCtx, cancelProbes := context.WithTimeout(ctx, dashboardProbeBudget)
+	probe := contextCycleProbe
 	probed := dashboardReads(probeCtx, s.dashboardProbeSlots, indices, func(ctx context.Context, i int) (contextRow, bool) {
 		session := sessions[i]
-		return s.contextRowWithCycles(ctx, session, enables[Key{session.Family, session.ID}], now, page, false), true
+		return s.contextRowWithCycles(ctx, session, enables[Key{session.Family, session.ID}], now, page, probe), true
 	})
 	cancelProbes()
 
@@ -165,7 +199,7 @@ func (s *Store) dashboardContextRows(ctx context.Context, sessions []Session, en
 			continue
 		}
 		key := Key{session.Family, session.ID}
-		rows[i] = s.contextRowWithCycles(ctx, session, enables[key], now, page, true)
+		rows[i] = s.contextRowWithCycles(ctx, session, enables[key], now, page, nil)
 		if rows[i].Managed != nil && rows[i].Managed.State == cycleWaitingPrompt {
 			rows[i].DialogTimedOut = true
 			waiting = append(waiting, i)
