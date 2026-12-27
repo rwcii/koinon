@@ -32,6 +32,9 @@ type Config struct {
 	// the server follows a daemon that restarts on another recorded port (#549); nil keeps
 	// Address.
 	Resolve func() (string, error)
+	// RecoverLateGrokDaemon allows a routed host to supply a daemon pair when
+	// startup did not receive a state directory or explicit daemon address.
+	RecoverLateGrokDaemon bool
 	// Environment and process facts, injected so that tests use synthetic values.
 	Getenv             func(string) string
 	ParentPID          int
@@ -88,12 +91,14 @@ type server struct {
 	client            string
 	protocol          string          // the protocol version that initialize agreed
 	capabilities      json.RawMessage // the client's initialize capabilities
-	claude            bool            // the client is Claude Code and its parent is a Claude process
+	claude            bool            // the client identifies as Claude Code and the server has a parent
 	grok              grokParent
 	grokUnified       bool
 	grokHostPID       int
 	grokHostStart     int64
 	grokParentStart   int64
+	grokDaemonState   string
+	grokDaemonAddress string
 	claudeHostChecked bool
 	claudeHostStart   int64
 
@@ -249,7 +254,7 @@ func (s *server) initialize(r rpcRequest) {
 			version = v
 		}
 	}
-	s.setClient(version, p.ClientInfo.Name, p.Capabilities)
+	s.setClient(version, p.ClientInfo.Name, p.Capabilities, nil)
 	s.reply(r.ID, map[string]any{
 		"protocolVersion": version,
 		"capabilities":    map[string]any{"tools": map[string]any{"listChanged": true}},
@@ -278,13 +283,12 @@ func (s *server) release() string {
 
 // setClient records what initialize agreed with the client, as initialize or a replaced
 // program's state gives it.
-func (s *server) setClient(protocol, client string, capabilities json.RawMessage) {
+func (s *server) setClient(protocol, client string, capabilities json.RawMessage, saved *resumeState) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.protocol, s.client, s.capabilities = protocol, client, capabilities
-	// Trust a Claude session ID from the environment only when the client is Claude Code
-	// and this server's parent is a Claude process (spike fact 1).
-	s.claude = s.client == "claude-code" && claudeProcess(s.c.Command, s.c.ParentPID)
+	// Claude supplies the session ID in the MCP server's own environment.
+	s.claude = s.client == "claude-code" && s.c.ParentPID > 1 && s.c.Getenv != nil
 	s.grok = grokNone
 	s.grokUnified = false
 	s.grokHostPID = 0
@@ -292,28 +296,52 @@ func (s *server) setClient(protocol, client string, capabilities json.RawMessage
 	s.grokParentStart = 0
 	switch s.client {
 	case grokClient:
-		s.grok = grokProcess(s.c.Command, s.c.ParentPID)
+		s.grok = grokProcess(s.c.Command, s.c.Parents, s.c.ParentPID)
 		if s.grok != grokNone {
 			s.grokHostPID = s.c.ParentPID
 		}
 	case grokUnifiedClient:
-		s.grok, s.grokHostPID = grokUnifiedAncestor(s.c.ParentPID, s.c.Parents, s.c.Command, s.processEnv)
-		if s.grok == grokTUI && s.grokHostPID > 1 {
-			hostStart, hostErr := s.processStart(s.grokHostPID)
-			parentStart, parentErr := s.processStart(s.c.ParentPID)
-			if hostErr == nil && hostStart > 0 && parentErr == nil && parentStart > 0 {
-				s.grokUnified = true
-				s.grokHostStart = hostStart
-				s.grokParentStart = parentStart
-			} else {
-				s.grok = grokNone
-				s.grokHostPID = 0
+		if saved != nil && saved.GrokParentStart > 0 {
+			s.grokHostPID = saved.GrokHostPID
+			s.grokHostStart = saved.GrokHostStart
+			s.grokParentStart = saved.GrokParentStart
+			// A live saved pin supplies host facts to immediate renewal, even
+			// while identity still needs a current session from the provider.
+			_, s.grokUnified = s.grokHostAlive(s.grokHostPID, s.grokHostStart, s.grokParentStart)
+			if platform.CleanAbsolutePath(saved.GrokDaemonState) {
+				s.grokDaemonState, s.grokDaemonAddress = saved.GrokDaemonState, saved.GrokDaemonAddress
 			}
 		}
+		s.resolveGrokHost()
 	}
 	if s.claude && !s.claudeHostChecked {
 		s.claudeHostChecked = true
 		s.claudeHostStart, _ = s.processStart(s.c.ParentPID)
+	}
+}
+
+// resolveGrokHost is called with mu held. An unresolved host may become visible
+// after initialize, but an already pinned parent or host cannot be replaced.
+func (s *server) resolveGrokHost() {
+	host := grokUnifiedAncestor(s.c.ParentPID, s.c.Parents, s.c.Command, s.processEnv, s.processStart, s.c.Getenv)
+	if s.grokParentStart > 0 && host.parentStart != s.grokParentStart ||
+		s.grokHostStart > 0 && host.hostStart != s.grokHostStart ||
+		s.grokHostPID > 0 && host.hostPID != s.grokHostPID {
+		return
+	}
+	s.grok, s.grokHostPID = host.kind, host.hostPID
+	s.grokParentStart = host.parentStart
+	if host.kind == grokTUI {
+		s.grokUnified = true
+		s.grokHostStart = host.hostStart
+		if s.c.RecoverLateGrokDaemon && s.grokDaemonState == "" {
+			if _, alive := s.grokHostAlive(host.hostPID, host.hostStart, host.parentStart); alive {
+				s.grokDaemonState, s.grokDaemonAddress = grokProcessDaemonEnv(s.processEnv, host.hostPID)
+				if s.grokDaemonState != "" {
+					s.secret = ""
+				}
+			}
+		}
 	}
 }
 

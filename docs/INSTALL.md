@@ -818,13 +818,19 @@ installed binary; run it once. It rewrites an unedited Koinon MCP entry and stat
 status line that you edited stays as it is (`statusline_changed`); change its path yourself.
 Permission rules for the new path are offered as before, only after a yes at a terminal; rules
 for an old path stay. Setup does not create an agent conversation.
-Codex and Antigravity identify the calling conversation on every MCP call; Claude uses its
-native session environment and verified executable; OpenCode needs the managed identity
-plugin; Grok uses the `GROK_SESSION_ID` that Grok Build gives its MCP server (with a verified
-Grok terminal process as the server's parent). Under Grok 2.0.15+ unified `agent-host`
-(`xai-grok-agent-host.cjs` under a verified Grok terminal ancestor), Koinon recovers the
-session ID from owner-checked `active_sessions.json` or, when that file is absent (or no
-absolute `GROK_HOME`/`HOME` is set), the Grok ancestor's `--session-id` argument (#1002). Start Claude Code, Codex, Antigravity, OpenCode
+Codex and Antigravity identify the calling conversation on every MCP call. Claude Code
+uses the native session environment it gives Koinon's MCP server. OpenCode needs the
+managed identity plugin. Older classic Grok uses the MCP server's `GROK_SESSION_ID`.
+For the unified Grok and Cursor binary, native routing can identify the nearest host.
+Koinon reads the host's owned registry entry, or the host's `--session-id` when that
+registry is absent. A parent with only the Grok app marker needs its own registry
+row. If two sessions overlap in that host, retry the tool after the session switch
+finishes. If an already open Grok session keeps returning `identity_unavailable`
+after a Koinon upgrade, restart the agent session so the MCP transport can establish
+a fresh host binding. A provider version whose helper lacks both a matching row and
+a verified routing argument needs an upgrade. Grok and Claude caller identity work
+when the agent executable is renamed (ADR 001, Decision 1).
+Start Claude Code, Codex, Antigravity, OpenCode
 and Grok Build through `koinon claude`, `koinon codex`, `koinon agy`, `koinon opencode` and
 `koinon grok` for participant features. After setup, a
 native CLI started directly registers as a plain peer at its first tool call. It can use its

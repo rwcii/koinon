@@ -5,6 +5,17 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- Grok and Claude Code MCP sessions keep their identity when agent executables are
+  renamed. Grok's unified process lookup and cycle foreground checks use native session
+  evidence. The shared Grok and Cursor binary uses native process evidence to identify
+  each session, including when nested (#1117, ADR 001 Decision 1). A unified
+  helper needs its own active-session row or a verified route to its host. If two
+  sessions overlap in the same process, retry after the switch finishes. If an
+  older helper with only an app marker or an unmarked supervisor loses Koinon
+  access after an upgrade, restart the session with a provider version that
+  supplies one of those signals. On MCP binary replacement, renewal keeps using
+  the verified host while its registry row is temporarily absent.
+
 ## [0.13.16] - 2026-12-21
 
 v0.13.16 bounds live context checks in the dashboard and CLI, fixes Antigravity

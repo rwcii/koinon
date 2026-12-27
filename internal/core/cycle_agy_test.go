@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -305,6 +306,30 @@ func TestAgyProbe(t *testing.T) {
 	if probe := (agyCycle{}).Probe(ctx, a.target()); probe.Reason != "pane_unproven" {
 		t.Fatalf("nested Grok in the foreground group: %+v", probe)
 	}
+	grokDir := filepath.Join(a.home, ".grok")
+	if err := os.MkdirAll(grokDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(grokDir, "active_sessions.json"), []byte(
+		fmt.Sprintf(`[{"pid":5152,"pid_start":%d,"session_id":"old"},{"pid":5152,"pid_start":%d,"session_id":"new"}]`, a.start, a.start)), 0600); err != nil {
+		t.Fatal(err)
+	}
+	a.commands[5152] = "/synthetic/renamed-terminal"
+	targetWithNestedGrok := a.target()
+	nativeEnv := targetWithNestedGrok.tools.processEnvironment
+	targetWithNestedGrok.tools.processEnvironment = func(pid int, key string) (string, error) {
+		if pid == 5152 && key == "GROK_HOME" {
+			return "relative/grok", nil
+		}
+		return nativeEnv(pid, key)
+	}
+	if probe := (agyCycle{}).Probe(ctx, targetWithNestedGrok); probe.Reason != "pane_unproven" {
+		t.Fatalf("renamed nested Grok with relative GROK_HOME and overlapping sessions: %+v", probe)
+	}
+	if err := os.Remove(filepath.Join(grokDir, "active_sessions.json")); err != nil {
+		t.Fatal(err)
+	}
+
 	a.commands[5152] = "/synthetic/koinon"
 	// A process of the foreground group that is not the host's descendant is refused.
 	a.groups[6000] = platform.ProcessGroup{Group: 5151, Terminal: 7, Foreground: 5151}

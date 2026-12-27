@@ -1,6 +1,10 @@
 package platform
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
 
 func TestGrokCommands(t *testing.T) {
 	for _, tc := range []struct {
@@ -64,5 +68,30 @@ func TestLiteralDeletedSuffixNotRecognizedByClassifiers(t *testing.T) {
 				t.Errorf("AgentCommand(%q, %q) = true, want false", tc.executable, args)
 			}
 		})
+	}
+}
+
+func TestAgentProcessUsesOwnedGrokRegistry(t *testing.T) {
+	const exe = "/synthetic/renamed-terminal"
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "active_sessions.json"), []byte(`[{"pid":300,"pid_start":7,"session_id":"synthetic"}]`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	env := func(_ int, name string) (string, error) {
+		switch name {
+		case "GROK_HOME":
+			return dir, nil
+		case "GROK_SESSION_ID":
+			return "synthetic", nil
+		default:
+			return "", nil
+		}
+	}
+	start := func(int) (int64, error) { return 7, nil }
+	if !AgentProcess(exe, nil, 300, env, start) {
+		t.Fatal("renamed host with an owned registry entry was missed")
+	}
+	if AgentProcess(exe, nil, 301, env, start) {
+		t.Fatal("a tool shell with inherited session metadata was treated as a separate agent")
 	}
 }
