@@ -149,9 +149,9 @@ func newFakeOpenCode(t *testing.T) *fakeOpenCode {
 	f.installSkill(t, filepath.Join(f.home, ".config", "opencode", "skills"))
 	f.server = httptest.NewServer(http.HandlerFunc(f.serve))
 	t.Cleanup(f.server.Close)
-	previous := openCodeEvidencedPlatforms
-	openCodeEvidencedPlatforms = map[string]bool{runtime.GOOS: true}
-	t.Cleanup(func() { openCodeEvidencedPlatforms = previous })
+	previous := openCodeCyclePlatforms
+	openCodeCyclePlatforms = map[string]bool{runtime.GOOS: true}
+	t.Cleanup(func() { openCodeCyclePlatforms = previous })
 	return f
 }
 
@@ -354,7 +354,7 @@ func TestOpenCodeProbe(t *testing.T) {
 		name, want string
 		change     func(*fakeOpenCode, *CycleTarget)
 	}{
-		{"platform", "platform_unverified", func(*fakeOpenCode, *CycleTarget) { openCodeEvidencedPlatforms = map[string]bool{} }},
+		{"platform", "platform_unverified", func(*fakeOpenCode, *CycleTarget) { openCodeCyclePlatforms = map[string]bool{} }},
 		{"server", "native_registry_unavailable", func(_ *fakeOpenCode, t *CycleTarget) { t.openCode = nil }},
 		{"pane", "pane_unproven", func(_ *fakeOpenCode, t *CycleTarget) { t.HostStart = 1 }},
 		{"no reply", "model_unavailable", func(f *fakeOpenCode, _ *CycleTarget) { f.messages[ocRequester] = nil }},
@@ -386,7 +386,7 @@ func TestOpenCodeProbe(t *testing.T) {
 		if p := a.Probe(context.Background(), target); p.Reason != c.want {
 			t.Fatalf("%s: %+v", c.name, p)
 		}
-		openCodeEvidencedPlatforms = map[string]bool{runtime.GOOS: true}
+		openCodeCyclePlatforms = map[string]bool{runtime.GOOS: true}
 	}
 	// An equal copy that OpenCode lists from the person's ~/.claude runs as well.
 	f = newFakeOpenCode(t)

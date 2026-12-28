@@ -29,8 +29,7 @@ import (
 // grokCycleVersion is the adapter's version, stored with each cycle.
 const grokCycleVersion = "grok-tmux-1"
 
-// grokEvidencedPlatforms are the operating systems with native evidence for this adapter.
-var grokEvidencedPlatforms = map[string]bool{"linux": true}
+var grokCyclePlatforms = map[string]bool{"linux": true, "darwin": true}
 
 // grokKeyWait bounds the read-back after each Grok key.
 var grokKeyWait = 10 * time.Second
@@ -591,10 +590,10 @@ func grokStatusLine(t CycleTarget, grokDir string) CycleProbe {
 	return CycleProbe{}
 }
 
-// Probe decides whether the session's cycle can run: an evidenced platform, the pane, the
+// Probe decides whether the session's cycle can run: a supported platform, the pane, the
 // session itself as the latest observed epoch, the status line and the pickup entry.
 func (grokCycle) Probe(ctx context.Context, t CycleTarget) CycleProbe {
-	if !grokEvidencedPlatforms[runtime.GOOS] {
+	if !grokCyclePlatforms[runtime.GOOS] {
 		return CycleProbe{Reason: "platform_unverified"}
 	}
 	_, grokDir, err := grokHome(t)

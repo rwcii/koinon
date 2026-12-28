@@ -35,8 +35,7 @@ import (
 // openCodeCycleVersion is the adapter's version, stored with each cycle.
 const openCodeCycleVersion = "opencode-server-1"
 
-// openCodeEvidencedPlatforms are the operating systems with native evidence for this adapter.
-var openCodeEvidencedPlatforms = map[string]bool{"linux": true}
+var openCodeCyclePlatforms = map[string]bool{"linux": true, "darwin": true}
 
 var (
 	// openCodeCommandTimeout ends the pickup request: OpenCode answers it only after the whole
@@ -334,10 +333,10 @@ func openCodePickupEntry(ctx context.Context, t CycleTarget) (string, CycleProbe
 	return "", unverified
 }
 
-// Probe decides whether the session's cycle can run: an evidenced platform, the launched
+// Probe decides whether the session's cycle can run: a supported platform, the launched
 // server, the pane, the model that the pickup asks for and the pickup entry.
 func (openCodeCycle) Probe(ctx context.Context, t CycleTarget) CycleProbe {
-	if !openCodeEvidencedPlatforms[runtime.GOOS] {
+	if !openCodeCyclePlatforms[runtime.GOOS] {
 		return CycleProbe{Reason: "platform_unverified"}
 	}
 	if t.openCode == nil {

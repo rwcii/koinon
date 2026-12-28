@@ -124,9 +124,9 @@ type agyTerminal struct {
 
 func enableAgyTestPlatform(t *testing.T) {
 	t.Helper()
-	previous := agyEvidencedPlatforms
-	agyEvidencedPlatforms = map[string]bool{runtime.GOOS: true}
-	t.Cleanup(func() { agyEvidencedPlatforms = previous })
+	previous := agyCyclePlatforms
+	agyCyclePlatforms = map[string]bool{runtime.GOOS: true}
+	t.Cleanup(func() { agyCyclePlatforms = previous })
 }
 
 func newAgyTerminal(t *testing.T) *agyTerminal {
@@ -379,12 +379,12 @@ func TestAgyProbe(t *testing.T) {
 			t.Fatalf("%s equal copy: %+v", root, probe)
 		}
 	}
-	previous := agyEvidencedPlatforms
-	agyEvidencedPlatforms = map[string]bool{}
+	previous := agyCyclePlatforms
+	agyCyclePlatforms = map[string]bool{}
 	if probe := (agyCycle{}).Probe(ctx, a.target()); probe.Reason != "platform_unverified" {
 		t.Fatalf("platform: %+v", probe)
 	}
-	agyEvidencedPlatforms = previous
+	agyCyclePlatforms = previous
 }
 
 // Inspect keeps a draft, and reports a running turn, an open dialog and a pane in copy mode

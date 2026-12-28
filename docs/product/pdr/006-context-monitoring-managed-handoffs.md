@@ -3,7 +3,7 @@ pdr: "006"
 title: "Context Monitoring and Managed Handoffs"
 status: draft
 created: "2026-10-12"
-updated: "2026-12-10"
+updated: "2026-12-28"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -1022,18 +1022,33 @@ it is; `koinon install` keeps the one Koinon skill per family that the cycle nee
 
 ### Decision
 
-A family's cycle adapter is available on a platform once its native checks pass there. The
-checks record the CLI version they ran with; the adapter runs with any version of that CLI,
-and a newer version is not refused. This holds for the Claude Code, the Codex, the agy, the
-OpenCode, the DeepSeek and the Grok adapters; the agy checks ran with Antigravity CLI 1.4.7 on
+The six cycle adapters are available on Linux and macOS. Antigravity pane wake uses the
+same platform admission as its cycle. Each adapter accepts any version of its CLI. Native
+checks record the version they ran with. The Antigravity checks ran with Antigravity CLI 1.4.7 on
 Linux (#512), the OpenCode checks with opencode 1.18.35 on Linux (#513), the DeepSeek checks with
 DeepSeek Harness 0.2.0-rc.2 on Linux (#514), the Grok checks with Grok Build 1.0.50 on Linux
 (#515).
 Koinon shows no certified or not-certified status for a session's version; the release notes
 and the native evidence record name the versions that the checks ran with. The adapter's
-per-step proofs (pane, fence, read-back) still stop a cycle whose screen does not match.
+per-step proofs (pane, fence, read-back, or the provider API checks the adapter uses) must
+pass before it proceeds.
 
-**Provenance:** Robert Capps, 2026-10-16, #196. The question: the macOS checks of the Codex
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-28.
+- **Context:** Antigravity returned `platform_unverified` on Darwin arm64 in tmux. The
+  same Linux-only admission excluded macOS for Grok, OpenCode and DeepSeek. The
+  options were to admit Darwin with the existing checks or keep the gate until native
+  macOS evidence was available for each adapter.
+- **Decision:** Robert approved “Add darwin to the four adapter platform maps (or remove
+  the OS refusal) and rely on per-step pane proofs.” Koinon adds Darwin to the four
+  maps, including the shared Antigravity wake check.
+- **Reason and scope:** The shared process APIs have Darwin implementations. Approving
+  the operating system lets the adapter evaluate the actual target while retaining its
+  pane, fence and read-back checks. This changes platform admission for those four
+  cycles and Antigravity pane wake. The Antigravity macOS screen checks remain tracked
+  in [#872](https://github.com/rwcii/koinon/issues/872).
+
+**CLI version provenance:** Robert Capps, 2026-10-16, #196. The question: the macOS checks of the Codex
 adapter passed across two Codex CLI versions (0.162.1: X0, X1, X3; 0.163.0: X0, X2), so no
 single version had every row, and the adapter refused every version outside an exact list.
 The answer: "codex is a moving target.  we will never be able to clear all versions, nor do

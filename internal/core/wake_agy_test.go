@@ -315,7 +315,7 @@ func TestAgyWakeUnsupportedPlatformLeavesStopDue(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	agyEvidencedPlatforms = nil // The fixture restores the platform map.
+	agyCyclePlatforms = nil // The fixture restores the platform map.
 	if result := s.providerWake(context.Background(), receiver, "synthetic notice"); result != waiting("platform_unverified") {
 		t.Fatalf("platform result: %+v", result)
 	}
