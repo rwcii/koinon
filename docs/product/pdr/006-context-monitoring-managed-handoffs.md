@@ -1233,3 +1233,4 @@ Decision 6 is agents' design for a Grok `/new` that is erased before Enter (#999
 | 2026-12-21 | Decision 1 records Robert Capps’s approval of a distinct timeout refusal for unfinished bulk context-on checks (#1100). |
 | 2026-12-21 | Decision 1 records Robert Capps’s approval that configured status-line findings fail `koinon doctor` (#1102). |
 | 2026-12-21 | Decision 1 records Robert Capps’s approval of bounded concurrent context show probes and the agents’ dialog fallback design (#1106). |
+| 2026-12-28 | Decision 5 records Robert Capps’s approval to admit macOS for Antigravity pane wake and the Antigravity, Grok, OpenCode and DeepSeek cycle adapters with per-step checks. |
