@@ -705,11 +705,31 @@ agents `"Don't use it for trivial yes/no questions; ask those in plain text"` (c
 > 3. State explicitly in the guide and AGY family section never to ask the maintainer plain-text chat questions (including yes/no or scheduling questions); always file a `decision` or `task` card.
 
 Naming a family auto-review alongside tool and approval checks in the refused-action wording is
-the agents' clarification of that existing Decision 5 rule.
+the agents' clarification at the time. The 2026-12-28 decision below removes it.
 
 **Reason and scope.** Keeps Decision 5 visible on every surface, overrides Antigravity CLI
 1.5.25's plain-text yes/no fallback without adding a new hard hook refusal, and clarifies that
 refused-action blocker cards use `decision` or `task` rather than `fyi`.
+
+---
+
+### One-time permission prompts and refused actions (#1128)
+
+**Decided by** Robert Capps. **Date** 2026-12-28 15:53:53 UTC.
+
+**Context.** PR #1062 added family auto-review to the refused-action wording as an agent
+clarification. That wording led agents to file blocker cards for Grok dialogs that still
+offered a one-time permission choice. Robert asked on 2026-12-28 at 08:55 UTC to clarify
+the prompt and said he had never requested that rule.
+
+**Decision.** Remove the family auto-review wording from the agent primer, guide, and shared
+skills. In the coordination skill, treat a live Grok dialog with a one-time permission choice
+as a permission prompt. Confirm the exact action is already approved before choosing the
+one-time option. PDR 002 Decision 5 describes detection of these dialogs (#954, #1045).
+
+**Reason and scope.** A pending prompt can be answered under the existing approval for the
+action. A refusal by a tool, approval check, or the maintainer still follows Decision 5's
+blocker-card procedure.
 
 ---
 
@@ -757,3 +777,4 @@ questions and continue the work that can proceed (#870).
 | 2026-12-09 | Decision 5: the default guide keeps the five rules and does not carry one index line per skill (#915) |
 | 2026-12-09 | Decision 5: a later measurement is 29 bytes above the 16:01:22 figures; Grok fixed is 61558 and the room is 631 (#915) |
 | 2026-12-13 | Decision 5: record Robert Capps's 2026-12-13 07:20:31 UTC `"approved"` decision (board revision 1, with no note) stating the plain-chat question rule across surfaces (overriding Antigravity CLI 1.5.25's `ask_question` plain-text yes/no fallback) and clarifying `decision`/`task` vs `fyi` for refused actions (#1062) |
+| 2026-12-28 | Decision 5: record Robert Capps's removal of the PR #1062 family auto-review wording and clarify one-time permission prompts (#1128) |

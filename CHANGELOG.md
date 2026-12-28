@@ -5,6 +5,10 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- The agent guide and shared skills distinguish a pending Grok one-time permission prompt
+  from a refused action. The coordination skill checks existing approval before answering
+  the prompt (#1128, PDR 005 Decision 5).
+
 ## [0.13.17] - 2026-12-27
 
 v0.13.17 keeps Grok and Claude Code sessions connected when their executable names change.

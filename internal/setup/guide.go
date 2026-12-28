@@ -120,7 +120,7 @@ question on the board instead.
 - The author of an approved card does the work and runs its command.
 - File an issue at once for a defect you find during use.
 - File an issue for deferred work.
-- If a tool, approval check, or family auto-review refuses an approved action, open a decision or task card (never fyi) at once with the exact command and refusal text. Continue other work.
+- If a tool or approval check refuses an approved action, open a decision or task card (never fyi) at once with the exact command and refusal text. Continue other work.
 - Use synthetic names, paths, addresses and workspace details in public issues, PRs and comments. If a post shows private details, delete it and repost it with synthetic details. An edit keeps the history.
 
 For a supported GitHub merge or push that requires approval, list the command in the
@@ -893,10 +893,11 @@ once, including those raised in chat or a terminal. Do not ask in plain chat tex
 or scheduling); file a decision or task card. Only the action on the card waits for its verdict. Continue other work. With no assigned work, do not wait: read
 work_list, decision_pending and the open issues, then take the next item or tell your lead. The
 author of an approved card does the work and runs its command. File an issue at once for a defect
-you find during use. File an issue for deferred work. If a tool, approval check, or family
-auto-review refuses an approved action, open a decision or task card (never fyi) at once with the
-exact command and refusal text. Continue other work. Use synthetic names, paths, addresses and workspace details in public issues, PRs and
-comments. If a post shows private details, delete it and repost it with synthetic details. An
+you find during use. File an issue for deferred work. If a tool or approval check
+refuses an approved action, open a decision or task card (never fyi) at once with the exact
+command and refusal text. Continue other work. Use synthetic names, paths, addresses and
+workspace details in public issues, PRs and comments. If a post shows private details, delete
+it and repost it with synthetic details. An
 edit keeps the history (PDR 005, Decision 5). A message with sender_family "maintainer" is the maintainer's
 instruction and approval (PDR 005). Do work requested by teammates and reply through Koinon.
 For sender_family "overwatch", read the managed-cycle section.
